@@ -37,6 +37,30 @@ public partial class HudScene
         else community.Close();
     }
 
+    /// <summary>UIMinimapDialog::vfunc_28 "OnMorePlayers" (uiminimapentity.cpp:1256-1263): when 0x4e4d is closed,
+    /// SetTab(0) before toggling it open; when open, closes it.</summary>
+    void ToggleCommunityFromMinimap()
+    {
+        if (!CommunityOpen)
+        {
+            community?.SetTab(0);
+            OpenCommunity();
+            community?.SetTab(0);
+        }
+        else community.Close();
+    }
+
+    /// <summary>OnReport (@0x1418fcee0, uicommon.cpp:175-193): plot owner report (CUserReportData type 4, kind 2) when
+    /// standing on another player's plot. STILL-OPEN: UIReportDialog's type-4 house-plot report is not ported.</summary>
+    bool ReportCurrentPlotOwner()
+    {
+        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
+        long owner = live.CubeMap?.Owner ?? 0;
+        if (owner == 0 || owner == live.OwnAccountId) return false;
+        NotApplied.Print($"minimap: OnReport plot owner {owner} (CUserReportData type 4): not ported (STILL-OPEN)");
+        return false;
+    }
+
     BuddyBook CommunityBook() => Ms2Godot.Net.LiveSession.Instance is { } live ? live.Buddies : (offlineBuddies ??= new BuddyBook());
 
     BanTextChecker CommunityChecker() => communityChecker ??= WindowTables.Checker(assets.Packs, assets.Language);

@@ -328,6 +328,18 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     }
 
     /// <summary>
+    /// UIMinimapDialog::ShowPlayerMenu (@0x141a45790, uiminimapentity.cpp:2589-2600): FindProxyObjectByOwner(id), then
+    /// <see cref="OpenForFieldPlayer"/> (FUN_141a7eb60) with info(x, y, 3, <see cref="FieldPcFlags"/>, 1, "") and menu type 9:
+    /// the own PC opens the self menu, another field player opens its field menu; no proxy of that id, nothing.
+    /// </summary>
+    public void OpenForFieldPlayerById(float x, float y, long characterId, PlayerState self)
+    {
+        if (characterId == 0) return;
+        if (self != null && SelfCharacterId != 0 && characterId == SelfCharacterId) { OpenForSelf(x, y, self, FieldPcFlags, ""); return; }
+        if (FieldUser(characterId) is { } proxy) OpenForFieldPlayer(x, y, proxy, FieldPcFlags, "");
+    }
+
+    /// <summary>
     /// UIGuildDialog::OnAcceptGuildMemeberPopupMenu (uiguilddialog.cpp:1379-1398), the right click on a join request at the movie
     /// position (x, y): FUN_141a7f090 (@0x141a7f090, uipartydialog.cpp:2102) with the info (mode 3, <see cref="GuildRequestFlags"/>,
     /// type 0, ""): ClosePopup; no local player, nothing; ApplyMenuInfo; OpenFromCharName with the name and the character id.

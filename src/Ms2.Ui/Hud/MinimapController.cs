@@ -63,6 +63,13 @@ public sealed partial class MinimapController : UiController
         public bool Moves;
         /// <summary>The field's taxi station (BuildTaxi's UIMinimapEntityTaxi, m_taxi).</summary>
         public bool IsTaxi;
+        /// <summary>UIMinimapEntityTaxi::m_best (uiminimapentity.cpp:974, :991-995): best driver taxi tooltip.</summary>
+        public bool IsBestTaxi;
+        /// <summary>Explicit tooltip text for non-portal marks (UIMinimapEntityMapObject::GetText :943-951,
+        /// UIMinimapEntity::GetText types 3/4/6 :546-559).</summary>
+        public string TooltipText;
+        /// <summary>UIMinimapEntity::m_type (1 proxy, 2 taxi, 3 telescope, 4 home, 7 trigger, 8 map object, 10 ping).</summary>
+        public int GroupType = 1;
         /// <summary>A trigger object's mark (AddTrigger, uiminimapentity.cpp:2818): <see cref="TriggerId"/> is its id, the key of
         /// m_triggers that SetTriggerVisible looks up.</summary>
         public bool IsTrigger;
@@ -71,9 +78,8 @@ public sealed partial class MinimapController : UiController
         /// m_nType and m_nId.</summary>
         public bool HasPortal;
         public int PortalType, PortalId;
-        /// <summary>The entity's userFunction (UIMinimapEntity::BuildData, uiminimapentity.cpp:391-393): the movie calls it with "click"
-        /// (OnUserFunction @0x141a32120, :495-503). Made when the entity is. STILL-OPEN: its "tooltip" call
-        /// (BuildTooltip @0x141a32260) is not ported for the marks and answers nothing.</summary>
+        /// <summary>The entity's userFunction (UIMinimapEntity::BuildData, uiminimapentity.cpp:391-393): handles "tooltip"
+        /// (BuildTooltip @0x141a32260, GetText @0x141a32500) and "click" (OnUserFunction @0x141a32120, :495-504).</summary>
         public Func<object[], object> UserFunction { get; internal set; }
         /// <summary>The entity the movie made for it (null before the field image loads).</summary>
         public AsObject Clip { get; internal set; }
@@ -204,6 +210,8 @@ public sealed partial class MinimapController : UiController
         public string State { get; internal set; } = "";
         public string Layer { get; internal set; } = "";
         internal bool Visible;
+        /// <summary>UIMinimapEntity::OnUserFunction for this pc proxy ("tooltip" -> BuildTooltip with m_text).</summary>
+        public Func<object[], object> UserFunction { get; internal set; }
     }
 
     /// <summary>m_proxies' other pcs by object id, in the order they were added.</summary>
@@ -263,7 +271,9 @@ public sealed partial class MinimapController : UiController
                 ("onDelay", 300), ("offDelay", 60000)))));
         p.Visible = true;
         UpdateOtherPlayer(p);
-        p.Clip = Create("other", p.State, p.Layer, p.Name ?? "", false, false, false, p.Position(), true);
+        var other = p;
+        p.UserFunction ??= a => OnUserFunction(a, () => BuildTooltip(Host.Obj(), other.Name));
+        p.Clip = Create("other", p.State, p.Layer, p.Name ?? "", false, false, false, p.Position(), true, userFunction: p.UserFunction);
     }
 
     /// <summary>
@@ -412,11 +422,12 @@ public sealed partial class MinimapController : UiController
     /// <summary>PlaySystemSound(key, ""); null = no sound player.</summary>
     public Action<string> SystemSound;
 
-    /// <summary>A UIMinimapEntityPing: its clip and m_text / m_guideName.</summary>
+    /// <summary>A UIMinimapEntityPing: its clip, userFunction and m_text / m_guideName.</summary>
     sealed class Ping
     {
         public AsObject Clip;
         public string Text = "";
+        public Func<object[], object> UserFunction;
     }
 
     /// <summary>m_pings: the pings by uid.</summary>
@@ -430,6 +441,9 @@ public sealed partial class MinimapController : UiController
         clip = p.Clip; text = p.Text;
         return true;
     }
+
+    /// <summary>The ping's userFunction (for tooltip verification in tests).</summary>
+    public Func<object[], object> PingUserFunction(long uid) => pings.TryGetValue(uid, out var p) ? p.UserFunction : null;
 
     public const string RedPingSound = "System_RedPing_01", BluePingSound = "System_BluePing_01";   // :338, :337
 
@@ -475,11 +489,13 @@ public sealed partial class MinimapController : UiController
         if (!PingAllowed) return;
         if (pings.TryGetValue(uid, out var p)) { UpdatePing(uid, color, p, pos); return; }
         if (Host?.Entity == null) return;
-        var clip = Create("ping", "red_flag", "player", "", true, true, false, pos, true, 10);
+        p = new Ping();
+        p.UserFunction = a => OnUserFunction(a, () => BuildTooltip(Host.Obj(), p.Text));
+        var clip = Create("ping", "red_flag", "player", "", true, true, false, pos, true, 10, p.UserFunction);
         if (clip == null) return;
         Host.Invoke("onTabKeyDown");
         Host.Invoke("onTabKeyUp");
-        p = new Ping { Clip = clip };
+        p.Clip = clip;
         pings[uid] = p;
         UpdatePing(uid, color, p, pos);
     }
@@ -519,7 +535,7 @@ public sealed partial class MinimapController : UiController
             ("minimize", Minimize),
             ("fullmap", FullMap),
             ("forceMinimize", force),
-            ("reportVisible", false),
+            ("reportVisible", ReportVisible),
             ("width", 0), ("height", 0), ("scale", 1.0f), ("bgAlpha", 30), ("mapAlpha", 100),
             ("showentity", ShowEntities()),
             ("channel", channels),
@@ -531,18 +547,58 @@ public sealed partial class MinimapController : UiController
         maxPanel = Host.Child("m_maxpanel") as AsObject;     // m_maxPanel = GetChild("m_maxpanel") (uiminimapentity.cpp:3471)
     }
 
+    /// <summary>BuildShowAttributes' default entries (uiminimapentity.cpp:2190-2198): layer, default state, textKey.</summary>
+    static readonly (string Layer, int State, string TextKey)[] DefaultShowAttrs =
+    {
+        ("shop", 1, "$s_minimap_shop"),
+        ("friendly", 0, "$s_minimap_friendly_npc"),
+        ("taming_pet", 1, "$s_minimap_taming_pet"),
+        ("portal", 1, "$s_minimap_portal"),
+        ("buddy", 1, "$s_minimap_buddy"),
+        ("pc", 1, "$s_minimap_other_pc"),
+        ("text", 1, "$s_minimap_text"),
+    };
+
+    /// <summary>m_showAttrs (uiminimapentity.cpp:2190-2198, :1264-1273): layer -> checked state (0/1).</summary>
+    readonly Dictionary<string, int> showAttrs = InitShowAttrs();
+
+    static Dictionary<string, int> InitShowAttrs()
+    {
+        var d = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (layer, state, _) in DefaultShowAttrs) d[layer] = state;
+        return d;
+    }
+
+    /// <summary>Current checked state (0/1) of a minimap icon filter layer in m_showAttrs, or -1 if unknown.</summary>
+    public int IconFilterState(string layer) => layer != null && showAttrs.TryGetValue(layer, out int s) ? s : -1;
+
     /// <summary>
-    /// m_showAttrs as BuildUIData sends it (uiminimapentity.cpp:3505-3521): the layers the icon options toggle, with
-    /// BuildShowAttributes' default state (the friendly npc layer starts off); the player has no saved iconCheck options.
+    /// m_showAttrs as BuildUIData sends it (uiminimapentity.cpp:3500-3516): the layers the icon options toggle, with
+    /// BuildShowAttributes' default state and textKey (the friendly npc layer starts off).
     /// </summary>
     List<object> ShowEntities()
     {
         var l = new List<object>();
         int order = 0;
-        foreach (var (layer, on) in new[] { ("shop", true), ("friendly", false), ("taming_pet", true), ("portal", true), ("buddy", true), ("pc", true), ("text", true) })
-            l.Add(new Dictionary<string, object> { ["layer"] = layer, ["state"] = on ? 1 : 0, ["textKey"] = "", ["displayOrder"] = order++, ["iconSuffix"] = layer });
+        foreach (var (layer, _, textKey) in DefaultShowAttrs)
+            l.Add(new Dictionary<string, object> { ["layer"] = layer, ["state"] = showAttrs[layer], ["textKey"] = textKey, ["displayOrder"] = order++, ["iconSuffix"] = layer });
         return l;
     }
+
+    /// <summary>m_1fa: when set, OnPopupMenu does nothing (uiminimapentity.cpp:1283).</summary>
+    public bool PopupDisabled;
+    /// <summary>Whether the house report button is visible in BuildUIData.</summary>
+    public bool ReportVisible;
+    /// <summary>OnToggleMode (uiminimapentity.cpp:1239-1245, FUN_141a458d0 -> vfunc_63): fired after Minimize changes.</summary>
+    public event Action<bool> ToggleModeChanged;
+    /// <summary>OnCheckIcon (uiminimapentity.cpp:1264-1273): fired after a known m_showAttrs entry changes.</summary>
+    public event Action<string, bool> IconFilterChanged;
+    /// <summary>OnMorePlayers (uiminimapentity.cpp:1256-1263): sets CommunityDialog (0x4e4d) tab 0 when closed and toggles it.</summary>
+    public event Action MorePlayers;
+    /// <summary>OnPopupMenu (uiminimapentity.cpp:1282-1292, ShowPlayerMenu @0x141a45790 :2589-2600): (x, y, characterId).</summary>
+    public event Action<float, float, long> PopupMenu;
+    /// <summary>OnReport (uiminimapentity.cpp:1301-1302, uicommon.cpp:175-193): returns true when plot-owner report opened.</summary>
+    public Func<bool> Report;
 
     /// <summary>BuildField (uiminimapentity.cpp:2697): removeField, then createFieldEntity(0, image name).</summary>
     void BuildField()
@@ -620,14 +676,27 @@ public sealed partial class MinimapController : UiController
         Host.Invoke("buildPlayers");
     }
 
-    /// <summary>A mark's entity made (AddProxy's FUN_141a3e7d0), with the click userFunction for a portal.</summary>
+    /// <summary>UIMinimapEntity::GetText (@0x141a32500, uiminimapentity.cpp:546-559), UIMinimapEntityProxy::vfunc_5 (:718),
+    /// UIMinimapEntityTaxi::GetText (@0x141a34c30, :991-995), UIMinimapEntityMapObject::GetText (@0x141a34700, :943-951).</summary>
+    string MarkTooltipText(Mark m)
+    {
+        if (m.IsTaxi)
+            return Model.Tables.Common(m.IsBestTaxi ? "s_word_besttaxistation" : "s_word_taxistation") ?? "";
+        if (!string.IsNullOrEmpty(m.TooltipText))
+            return m.TooltipText;
+        if (m.HasPortal)
+            return m.Entity?.Label ?? "";
+        return "";
+    }
+
+    /// <summary>A mark's entity made (AddProxy's FUN_141a3e7d0), with OnUserFunction for tooltip and portal click.</summary>
     void CreateMark(Mark m)
     {
         m.Visible = m.Entity.Visible;
         var mark = m;
-        mark.UserFunction = a => { if (a.Length > 0 && Rt.ToString(a[0]) == "click") ClickMark(mark); return null; };
+        mark.UserFunction = a => OnUserFunction(a, () => BuildTooltip(Host.Obj(), MarkTooltipText(mark)), mark.HasPortal ? () => ClickMark(mark) : null);
         m.Clip = Create(m.Entity.Icon, m.Entity.Frame, m.Entity.Layer, m.Entity.Label ?? "", !string.IsNullOrEmpty(m.Entity.Label),
-            m.ShowGuide && m.Visible, m.Entity.InFieldNpc, m.Position(), m.Visible, userFunction: m.HasPortal ? mark.UserFunction : null);
+            m.ShowGuide && m.Visible, m.Entity.InFieldNpc, m.Position(), m.Visible, m.GroupType, userFunction: mark.UserFunction);
     }
 
     /// <summary>
@@ -875,9 +944,32 @@ public sealed partial class MinimapController : UiController
                 // PopInt; WorldService::FUN_141bc80c0(channel) false: ApplySelectedChannel (uiminimapentity.cpp:1274)
                 if (args.Length > 0 && !ChangeChannel(Rt.ToInt32(args[0]))) ApplySelectedChannel();
                 return true;
-            case "OnToggleMode": case "OnCheckIcon":
-            case "OnMorePlayers": case "OnReport": case "OnPopupMenu":
-                return true;        // the other dialogs, server and options they reach are not here
+            case "OnToggleMode":
+                // uiminimapentity.cpp:1239-1245 -> FUN_141a458d0 (:2491-2494) -> UIDialog::vfunc_63(bEnabled)
+                if (args.Length > 0) { Minimize = Rt.ToBoolean(args[0]); ToggleModeChanged?.Invoke(Minimize); }
+                return true;
+            case "OnCheckIcon":
+                // uiminimapentity.cpp:1264-1273: lookup layer in m_showAttrs and store checked state (0/1)
+                if (args.Length >= 2)
+                {
+                    string layer = Rt.ToString(args[0]);
+                    bool on = Rt.ToBoolean(args[1]);
+                    if (showAttrs.ContainsKey(layer)) { showAttrs[layer] = on ? 1 : 0; IconFilterChanged?.Invoke(layer, on); }
+                }
+                return true;
+            case "OnMorePlayers":
+                // uiminimapentity.cpp:1256-1263: SetTab(0) when 0x4e4d closed, then ToggleDialog(0x4e4d)
+                MorePlayers?.Invoke();
+                return true;
+            case "OnPopupMenu":
+                // uiminimapentity.cpp:1282-1292 -> ShowPlayerMenu(x, y, _atoi64(id)) when !m_1fa
+                if (!PopupDisabled && args.Length >= 3
+                    && long.TryParse(Rt.ToString(args[2]), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long charId))
+                    PopupMenu?.Invoke((float)Num(args[0]), (float)Num(args[1]), charId);
+                return true;
+            case "OnReport":
+                // uiminimapentity.cpp:1301-1302 -> OnReport() (uicommon.cpp:175-193)
+                return Report?.Invoke() ?? false;
         }
         return false;
     }

@@ -1,0 +1,221 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Model;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// Minimap UI callbacks (UIMinimapDialog::vfunc_28, uiminimapentity.cpp:1235-1302) and non-NPC minimap mark tooltips
+/// (UIMinimapEntity::OnUserFunction / BuildTooltip / GetText, uiminimapentity.cpp:490-559, :718, :943-951, :991-995, :1062-1066).
+/// </summary>
+[DataFixture]
+public sealed class MinimapCallbacksAndTooltipsTests
+{
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+
+    static readonly MinimapInfo View = new()
+    {
+        FrLeft = -5000, FrRight = 5000, FrBottom = -5000, FrTop = 5000,
+        ScrLeft = 0, ScrRight = 1024, ScrBottom = 1024, ScrTop = 0,
+        ImgLeft = 0, ImgRight = 1024, ImgTop = 0, ImgBottom = 1024,
+    };
+
+    static (UiHost Host, UiModel Model) OpenMinimap(MinimapController c)
+    {
+        if (packsBySet.Value == null)
+        {
+            var p = TestData.Packs(DataSets.Dir());
+            srcBySet.Value = TestData.Movies(p);
+            packsBySet.Value = p;
+        }
+        var model = new UiModel(new GameTables(packsBySet.Value, "en"))
+        {
+            FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packsBySet.Value, f),
+        };
+        var (_, player) = srcBySet.Value.Open(c.Movie, r => r.Budget = 200_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var host = new UiHost(player, c, model);
+        Assert.That(host.Load(), Is.True);
+        return (host, model);
+    }
+
+    [Test]
+    [GameData]
+    public void MinimapCallbacksDispatchToggleModeCheckIconMorePlayersPopupMenuAndReport()
+    {
+        var c = new MinimapController
+        {
+            ImageName = "map/minimap/02000001.dds",
+            LocalPlayer = () => (default, 0f, false),
+            Viewport = View,
+        };
+        bool? toggled = null;
+        string checkedLayer = null;
+        bool? checkedVal = null;
+        int morePlayers = 0;
+        (float X, float Y, long Id)? popup = null;
+        int reportCalls = 0;
+        bool reportResult = true;
+
+        c.ToggleModeChanged += v => toggled = v;
+        c.IconFilterChanged += (layer, on) => { checkedLayer = layer; checkedVal = on; };
+        c.MorePlayers += () => morePlayers++;
+        c.PopupMenu += (x, y, id) => popup = (x, y, id);
+        c.Report = () => { reportCalls++; return reportResult; };
+
+        OpenMinimap(c);
+
+        // OnToggleMode (uiminimapentity.cpp:1239-1245 -> vfunc_63)
+        Assert.That(c.Minimize, Is.False);
+        Assert.That(c.OnCallback("OnToggleMode", new object[] { true }), Is.True);
+        Assert.That(c.Minimize, Is.True);
+        Assert.That(toggled, Is.True);
+        Assert.That(c.OnCallback("OnToggleMode", new object[] { false }), Is.True);
+        Assert.That(c.Minimize, Is.False);
+
+        // OnCheckIcon (uiminimapentity.cpp:1264-1273 -> m_showAttrs lookup)
+        Assert.That(c.IconFilterState("shop"), Is.EqualTo(1));
+        Assert.That(c.IconFilterState("friendly"), Is.EqualTo(0));
+        Assert.That(c.OnCallback("OnCheckIcon", new object[] { "friendly", true }), Is.True);
+        Assert.That(c.IconFilterState("friendly"), Is.EqualTo(1));
+        Assert.That(checkedLayer, Is.EqualTo("friendly"));
+        Assert.That(checkedVal, Is.True);
+        Assert.That(c.OnCallback("OnCheckIcon", new object[] { "unknown_layer", true }), Is.True);
+        Assert.That(c.IconFilterState("unknown_layer"), Is.EqualTo(-1));
+
+        // OnMorePlayers (uiminimapentity.cpp:1256-1263)
+        Assert.That(c.OnCallback("OnMorePlayers", Array.Empty<object>()), Is.True);
+        Assert.That(morePlayers, Is.EqualTo(1));
+
+        // OnPopupMenu (uiminimapentity.cpp:1282-1292)
+        Assert.That(c.OnCallback("OnPopupMenu", new object[] { 123.5, 456.25, "9876543210" }), Is.True);
+        Assert.That(popup, Is.EqualTo((123.5f, 456.25f, 9876543210L)));
+        popup = null;
+        c.PopupDisabled = true;
+        Assert.That(c.OnCallback("OnPopupMenu", new object[] { 10.0, 20.0, "9876543210" }), Is.True);
+        Assert.That(popup, Is.Null, "m_1fa suppresses OnPopupMenu");
+
+        // OnReport (uiminimapentity.cpp:1301-1302 -> OnReport() return value)
+        Assert.That(c.OnCallback("OnReport", Array.Empty<object>()), Is.True);
+        Assert.That(reportCalls, Is.EqualTo(1));
+        reportResult = false;
+        Assert.That(c.OnCallback("OnReport", Array.Empty<object>()), Is.False);
+        Assert.That(reportCalls, Is.EqualTo(2));
+    }
+
+    [Test]
+    [GameData]
+    public void NonNpcMarksPingsAndOtherPlayersAnswerTooltipCallback()
+    {
+        var c = new MinimapController
+        {
+            ImageName = "map/minimap/02000001.dds",
+            LocalPlayer = () => (default, 0f, false),
+            Viewport = View,
+            PingAllowed = true,
+            CharacterName = id => id == 42 ? "Scout" : "",
+        };
+
+        uint clickedRoom = 0;
+        c.OpenDungeonOrRoomDialog = id => { clickedRoom = id; return true; };
+
+        var portal = new MinimapController.Mark
+        {
+            Entity = new MinimapIcons.Entity("dungeon", "", "portal", "TriaGate", true, false),
+            Position = () => new Vec3(100, 100, 0),
+            HasPortal = true,
+            PortalType = 8,
+            PortalId = 77,
+        };
+        var normalTaxi = new MinimapController.Mark
+        {
+            Entity = MinimapIcons.Taxi(true, false),
+            Position = () => new Vec3(200, 100, 0),
+            IsTaxi = true,
+            IsBestTaxi = false,
+            GroupType = 2,
+        };
+        var bestTaxi = new MinimapController.Mark
+        {
+            Entity = MinimapIcons.Taxi(true, true),
+            Position = () => new Vec3(300, 100, 0),
+            IsTaxi = true,
+            IsBestTaxi = true,
+            GroupType = 2,
+        };
+        var mapObj = new MinimapController.Mark
+        {
+            Entity = MinimapIcons.MapObject("portal"),
+            Position = () => new Vec3(400, 100, 0),
+            TooltipText = "LandmarkSign",
+            GroupType = 8,
+        };
+        var triggerNoTip = new MinimapController.Mark
+        {
+            Entity = MinimapIcons.TriggerObject("portal", true),
+            Position = () => new Vec3(500, 100, 0),
+            IsTrigger = true,
+            TriggerId = 1,
+            GroupType = 7,
+        };
+        c.Marks.AddRange(new[] { portal, normalTaxi, bestTaxi, mapObj, triggerNoTip });
+
+        var other = new MinimapController.OtherPlayer
+        {
+            ObjectId = 10,
+            CharacterId = 55,
+            Name = "AllyPlayer",
+            Position = () => new Vec3(150, 150, 0),
+        };
+        c.AddOtherPlayer(other);
+
+        var (host, model) = OpenMinimap(c);
+        var flat = new FlatLibrary(packsBySet.Value).Get("MS2Minimap");
+        Assert.That(flat?.Props.ContainsKey("MinimapIconToolTip"), Is.True, "MS2Minimap.flat declares MinimapIconToolTip");
+        Assert.That(c.OnCallback("onFieldLoadComplete", new object[] { c.FieldClip }), Is.True);
+
+        // Portal mark: tooltip returns destination label AND click still opens dungeon room
+        Assert.That(portal.UserFunction, Is.Not.Null);
+        var portalTip = portal.UserFunction(new object[] { "tooltip" }) as AsObject;
+        Assert.That(portalTip, Is.Not.Null);
+        Assert.That(Rt.ToString(host.Get(portalTip, "text")), Is.EqualTo("TriaGate"));
+        portal.UserFunction(new object[] { "click" });
+        Assert.That(clickedRoom, Is.EqualTo(77u));
+
+        // Normal & Best Taxi marks: s_word_taxistation / s_word_besttaxistation
+        var taxiTip = normalTaxi.UserFunction(new object[] { "tooltip" }) as AsObject;
+        Assert.That(taxiTip, Is.Not.Null);
+        Assert.That(Rt.ToString(host.Get(taxiTip, "text")), Is.EqualTo(model.Tables.Common("s_word_taxistation")));
+
+        var bestTip = bestTaxi.UserFunction(new object[] { "tooltip" }) as AsObject;
+        Assert.That(bestTip, Is.Not.Null);
+        Assert.That(Rt.ToString(host.Get(bestTip, "text")), Is.EqualTo(model.Tables.Common("s_word_besttaxistation")));
+
+        // Map object mark: explicit tooltip text
+        var objTip = mapObj.UserFunction(new object[] { "tooltip" }) as AsObject;
+        Assert.That(objTip, Is.Not.Null);
+        Assert.That(Rt.ToString(host.Get(objTip, "text")), Is.EqualTo("LandmarkSign"));
+
+        // Trigger mark with empty text: BuildTooltip returns null (uiminimapentity.cpp:513-517)
+        Assert.That(triggerNoTip.UserFunction(new object[] { "tooltip" }), Is.Null);
+
+        // Other player proxy: tooltip returns player name
+        Assert.That(other.UserFunction, Is.Not.Null);
+        var otherTip = other.UserFunction(new object[] { "tooltip" }) as AsObject;
+        Assert.That(otherTip, Is.Not.Null);
+        Assert.That(Rt.ToString(host.Get(otherTip, "text")), Is.EqualTo("AllyPlayer"));
+
+        // Ping entity: tooltip returns sender name (UIMinimapEntityPing::GetText, :1062-1066)
+        c.AddPing(42, 0, new Vec3(50, 50, 0));
+        var pingFn = c.PingUserFunction(42);
+        Assert.That(pingFn, Is.Not.Null);
+        var pingTip = pingFn(new object[] { "tooltip" }) as AsObject;
+        Assert.That(pingTip, Is.Not.Null);
+        Assert.That(Rt.ToString(host.Get(pingTip, "text")), Is.EqualTo("Scout"));
+    }
+}

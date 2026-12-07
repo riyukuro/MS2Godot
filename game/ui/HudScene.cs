@@ -1648,6 +1648,9 @@ public partial class HudScene : Node, IUiStageHost
         WireMinimapDungeons(c);
         c.DepthLayerSwapped += MinimapDepthLayer;
         c.WorldMap += ToggleWorldMap;       // OnWorldMap (uiminimapentity.cpp:1253): ToggleDialog(0x4e42)
+        c.MorePlayers += ToggleCommunityFromMinimap;    // OnMorePlayers (uiminimapentity.cpp:1256-1263): SetTab(0) if closed, ToggleDialog(0x4e4d)
+        c.PopupMenu += (x, y, charId) => EnsurePopupMenu().OpenForFieldPlayerById(x, y, charId, hudModel.Player);   // OnPopupMenu (:1282-1292)
+        c.Report = ReportCurrentPlotOwner;              // OnReport (:1301-1302, uicommon.cpp:175-193)
         try { MinimapMarks(fc, c); }
         catch (Exception e) { GD.PushWarning("minimap marks: " + e.Message); }
         try { MinimapNpcs(fc, c, model); }
@@ -1787,11 +1790,15 @@ public partial class HudScene : Node, IUiStageHost
             }
         static bool IsModel(FieldEntity e, string model) =>
             string.Equals(e.ModelName, model, StringComparison.OrdinalIgnoreCase) || e.HasMixin(model);
-        void Place(MinimapIcons.Entity e, Vec3 at, bool taxi = false) { if (e != null) marks.Add(new() { Entity = e, Position = () => at, IsTaxi = taxi }); }
+        void Place(MinimapIcons.Entity e, Vec3 at, bool taxi = false, bool bestTaxi = false, string tooltip = null, int groupType = 1)
+        {
+            if (e != null) marks.Add(new() { Entity = e, Position = () => at, IsTaxi = taxi, IsBestTaxi = bestTaxi, TooltipText = tooltip, GroupType = groupType });
+        }
         if (icons.HasTaxi(fc.FieldId) && fc.Map?.Entities.FirstOrDefault(e => IsModel(e, "MS2TaxiStation")) is { } taxi)
         {
             int bestLevel = (int)Ms2.Ui.FeatureElements.Constants(assets.Packs).Float("TaxiCallBestDriverLevel", 25);
-            Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), PlayerLevel >= bestLevel), taxi.Position, taxi: true);
+            bool best = PlayerLevel >= bestLevel;
+            Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), best), taxi.Position, taxi: true, bestTaxi: best, groupType: 2);
         }
         // BuildTriggers (before BuildMapObjects): the trigger meshes and actors with an icon, shown and hidden by their events
         // (an actor's IsVisible as its events left it, read at the build)
@@ -1800,11 +1807,16 @@ public partial class HudScene : Node, IUiStageHost
         {
             var at = t.Position;
             var entity = fieldTriggers?.ActorShown(t.Id) is bool shown ? t.Entity with { Visible = shown } : t.Entity;
-            marks.Add(new() { Entity = entity, Position = () => at, IsTrigger = true, TriggerId = t.Id });
+            marks.Add(new() { Entity = entity, Position = () => at, IsTrigger = true, TriggerId = t.Id, GroupType = 7 });
         }
         WatchMinimapTriggers(c);
         foreach (var e in fc.Map?.Entities.Where(e => IsModel(e, "MS2Minimap")) ?? Enumerable.Empty<FieldEntity>())
-            Place(MinimapIcons.MapObject(e.Get("MinimapIconFrame")), e.Position);
+        {
+            // UIMinimapEntityMapObject::GetText (@0x141a34700, uiminimapentity.cpp:943-951): property 0x794e257e (MinimapIconToolTip) via GetStringByKey
+            string key = e.Get("MinimapIconToolTip");
+            string tip = !string.IsNullOrEmpty(key) ? hudModel.Tables.Common(key) ?? "" : null;
+            Place(MinimapIcons.MapObject(e.Get("MinimapIconFrame")), e.Position, tooltip: tip, groupType: 8);
+        }
     }
 
     Action unwatchMinimapTriggers;
