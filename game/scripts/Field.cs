@@ -359,14 +359,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         {
             Interacts.SpawnWith(contents.Actors, contents.ActorParent);   // the chests the server spawns (mode 9)
             Interacts.Bind(lsInteract.InteractObjects, contents.InteractActors);
-            lsInteract.InteractStateDrawn = Interacts.Apply;
-            lsInteract.InteractRemoved = Interacts.Remove;
-            lsInteract.InteractEffect = Interacts.Effect;
-            lsInteract.InteractStateEffect = Interacts.StateEffect;
-            lsInteract.InteractReactionEffect = Interacts.ReactionEffect;
-            lsInteract.InteractReactObjectAni = Interacts.ReactObjectAni;
-            lsInteract.InteractHighlight = Interacts.Highlight;
-            lsInteract.WeaponHighlight = Interacts.HighlightCube;
+            BindInteracts(lsInteract, Interacts);
         }
         devBreakables?.AttachField(map.Entities);
         DevBreakableStates();
@@ -597,7 +590,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Vibrates?.Detach();
         if (Interacts != null)
         {
-            if (Net.LiveSession.Instance is { } ls && ls.InteractStateDrawn == Interacts.Apply) { ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null; ls.InteractReactionEffect = null; ls.InteractReactObjectAni = null; ls.InteractHighlight = null; }
+            if (Net.LiveSession.Instance is { } ls) UnbindInteracts(ls, Interacts);
             Interacts.Detach();
         }
         Liftables?.Detach();
@@ -612,6 +605,29 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // the root viewport outlives the field: a size change during the scene change (the HUD scene restoring the window's
         // content scale mode as it leaves) must not reach a field that is no longer in the tree
         if (rasterSource != null) { rasterSource.SizeChanged -= RasterOrigin; rasterSource = null; }
+    }
+
+    /// <summary>The session's interact object and map weapon hooks to this field's draws (<see cref="UnbindInteracts"/> takes
+    /// every one back as the field leaves).</summary>
+    internal static void BindInteracts(Net.LiveSession ls, World.FieldInteractDraws d)
+    {
+        ls.InteractStateDrawn = d.Apply;
+        ls.InteractRemoved = d.Remove;
+        ls.InteractEffect = d.Effect;
+        ls.InteractStateEffect = d.StateEffect;
+        ls.InteractReactionEffect = d.ReactionEffect;
+        ls.InteractReactObjectAni = d.ReactObjectAni;
+        ls.InteractHighlight = d.Highlight;
+        ls.WeaponHighlight = d.HighlightCube;
+    }
+
+    /// <summary>The hooks <see cref="BindInteracts"/> set, when they are still this field's: a packet between fields (a pull
+    /// weapon poll, an interact state) then reaches no freed field's draws. A later field's hooks are left alone.</summary>
+    internal static void UnbindInteracts(Net.LiveSession ls, World.FieldInteractDraws d)
+    {
+        if (ls.InteractStateDrawn?.Target != d) return;
+        ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null;
+        ls.InteractReactionEffect = null; ls.InteractReactObjectAni = null; ls.InteractHighlight = null; ls.WeaponHighlight = null;
     }
 
     FieldLightSet lightSet;         // this field's lights (FieldLights.Add), dropped when it leaves
