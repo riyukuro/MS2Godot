@@ -17,6 +17,7 @@ public partial class HudScene
     WatchAGameDialogController watchAGame;
     MovieDialog watchAGameMovie;
     Action unwatchHideAndSeek;
+    bool hideAndSeekHudActive;
     HideAndSeekResultDialogController hideAndSeekResult;
     MovieDialog hideAndSeekResultMovie;
 
@@ -43,7 +44,7 @@ public partial class HudScene
         Action<HideAndSeekLife> onLife = l => EnsureArcadeLife().SetLife(l.Life, l.Max);
         live.HideAndSeekLifeReceived += onLife;
         // mode 3 for the own PC (scenestategame.cpp:5274-5287): SetHideAndSeekSlotMode(false), SetHideReason(2, true), CloseDialog(0x4efc)
-        Action<HideAndSeekEnd> onEnd = _ => RestoreHideAndSeekHud();
+        Action<HideAndSeekEnd> onEnd = _ => RestoreHideAndSeekHud(fromEndPacket: true);
         live.HideAndSeekEndReceived += onEnd;
         unwatchHideAndSeek = () =>
         {
@@ -64,6 +65,7 @@ public partial class HudScene
 
     void OnHideAndSeekLifeBar(HideAndSeekLifeBar b)
     {
+        hideAndSeekHudActive = true;
         var bar = EnsureArcadeLife();
         if (b.Type == 2)
         {
@@ -79,11 +81,15 @@ public partial class HudScene
         UpperHpBarLoaded(false);   // CUIService::FUN_141add0b0(0x4e3d), scenestategame.cpp:5271
     }
 
-    void RestoreHideAndSeekHud()
+    void RestoreHideAndSeekHud(bool fromEndPacket = false)
     {
-        playerInfo?.SetHideAndSeekSlotMode(false);
-        playerInfo?.SetHideReason(MainPlayerInfoController.ArcadeHideReason, true);
-        UpperHpBarLoaded(true);
+        if (fromEndPacket || hideAndSeekHudActive)
+        {
+            hideAndSeekHudActive = false;
+            playerInfo?.SetHideAndSeekSlotMode(false);
+            playerInfo?.SetHideReason(MainPlayerInfoController.ArcadeHideReason, true);
+            UpperHpBarLoaded(true);
+        }
         if (arcadeLife is { IsClosed: false } && arcadeLifeMovie != null) arcadeLife.Close();
         (field ?? FindField(this))?.RestoreHiddenEntities();
     }

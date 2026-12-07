@@ -45,6 +45,7 @@ public partial class ObserverReviewDriver : Node
         {
             CheckObserverPendingLocalCamera();
             CheckObserverReviveFromDead();
+            CheckHideAndSeekSwapFieldGuard();
             CheckDamageTextObserverReset();
         }
         catch (Exception e)
@@ -142,6 +143,37 @@ public partial class ObserverReviewDriver : Node
         enter.Invoke(pc, new object[] { Player.MoveState.Idle });
         Expect(pc.State == Player.MoveState.Idle && pc.BodyVisible && shadow.Enabled && pc.ShadowShown && !pc.HidesNameTag,
             $"HudScene post-revive Idle (Stat-before-Revival) visibility mismatch: state={pc.State}, body={pc.BodyVisible}, shadowEn={shadow.Enabled}, shadowVis={pc.ShadowShown}, hideTag={pc.HidesNameTag}");
+    }
+
+    void CheckHideAndSeekSwapFieldGuard()
+    {
+        var info = Get(hud, "playerInfo") as Ms2.Ui.Hud.MainPlayerInfoController;
+        var model = Get(hud, "hudModel") as Ms2.Ui.UiModel;
+        Expect(info != null && model != null, "playerInfo or hudModel missing on HudScene");
+        if (info == null || model == null) return;
+
+        // Mounted with useRidingUI (not in HideAndSeek): SwapField must NOT clear SlotMode
+        model.Player.Riding = true;
+        model.Player.Ridee = new Ms2.Ui.RideeRow(99910090, 0, true, true, false, false, false);
+        model.Notify(Ms2.Ui.StatusEvent.Riding);
+        Expect(info.SlotMode == 1, $"riding useRidingUI did not set SlotMode=1 (got {info.SlotMode})");
+
+        hud.SwapField();
+        Expect(info.SlotMode == 1,
+            $"SwapField clobbered mounted useRidingUI SlotMode: expected 1, got {info.SlotMode}");
+
+        // Dismount, then enter HideAndSeek seeker mode (type 2): SwapField MUST restore SlotMode=0
+        model.Player.Riding = false;
+        model.Player.Ridee = null;
+        model.Notify(Ms2.Ui.StatusEvent.Riding);
+        Expect(info.SlotMode == 0, $"dismount did not restore SlotMode=0 (got {info.SlotMode})");
+
+        Method(hud, "OnHideAndSeekLifeBar")?.Invoke(hud, new object[] { new Ms2.Net.Packets.HideAndSeekLifeBar(1, 2, 1, 5, 5) });
+        Expect(info.SlotMode == 1, $"HideAndSeek seeker did not set SlotMode=1 (got {info.SlotMode})");
+
+        hud.SwapField();
+        Expect(info.SlotMode == 0,
+            $"SwapField did not restore HideAndSeek SlotMode=0 after mode 2: got {info.SlotMode}");
     }
     void CheckDamageTextObserverReset()
     {
