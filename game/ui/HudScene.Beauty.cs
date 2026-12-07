@@ -114,6 +114,9 @@ public partial class HudScene
             live.Me.OwnItemPutOn -= OnOwnPutOn;
             live.BeautyPacketReceived -= OnBeautyPacket;
             beautyFlow.Shutdown();
+            // vfunc_52 / vfunc_56 (uiscenegame.cpp:481-485, 300-309): leaving the field runs vfunc_49, so a cube's scene
+            // sends its close here too; a second Leave after the flow's own is a no-op
+            beautyScene.Leave();
             CloseBeautySceneMovie();
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);

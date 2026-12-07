@@ -609,4 +609,27 @@ public class FunctionCubesTests
         scene.OnExit();
         Assert.That(sent, Is.EqualTo(new[] { new FunctionCubeStoreCloseRequest(c.Id) }));
     }
+
+    /// <summary>Leaving the field in a mirror's scene (vfunc_52 @0x141ac8310 / vfunc_56 @0x141ac78f0, uiscenegame.cpp:481-485,
+    /// 300-309) runs vfunc_49 without the Exit button: the cube closes once, and the hud teardown takes that path.</summary>
+    [Test]
+    public void LeavingTheFieldInAMirrorSceneClosesTheCubeOnce()
+    {
+        var scene = new Ms2.Ui.Hud.BeautyShopScene();
+        var sent = new List<FunctionCubeStoreCloseRequest>();
+        scene.Send = sent.Add;
+        scene.EnterFromCube("4_100_200_300");
+        scene.Leave();
+        scene.Leave();
+        Assert.That(sent, Is.EqualTo(new[] { new FunctionCubeStoreCloseRequest("4_100_200_300") }));
+        Assert.That(scene.CubeId, Is.Empty);
+
+        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MS2Godot.sln"))) dir = dir.Parent;
+        Assert.That(dir, Is.Not.Null);
+        string beauty = File.ReadAllText(Path.Combine(dir!.FullName, "game", "ui", "HudScene.Beauty.cs"));
+        var m = Regex.Match(beauty, @"unwatchBeauty = \(\) =>\s*\{(?<body>.*?)\n        \};", RegexOptions.Singleline);
+        Assert.That(m.Success, Is.True);
+        Assert.That(m.Groups["body"].Value, Does.Contain("beautyScene.Leave()"), "the hud teardown closes a cube's scene");
+    }
 }
