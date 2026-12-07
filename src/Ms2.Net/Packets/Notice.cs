@@ -14,6 +14,8 @@ public sealed record StringIdText(bool Formatted, int Kind, int Id, string[] Arg
         if (!formatted) return new StringIdText(false, kind, 0, Array.Empty<string>(), r.ReadUnicodeString());
         int id = r.ReadInt();
         uint count = (uint)r.ReadInt();
+        // Each argument is at least its u16 length: a count past the bytes left is a broken packet, not an allocation.
+        if (count > (uint) r.Available / 2) throw new PacketLayoutException($"notice argument count {count}");
         var args = new string[count];
         for (uint i = 0; i < count; i++) args[i] = r.ReadUnicodeString();
         return new StringIdText(true, kind, id, args, "");

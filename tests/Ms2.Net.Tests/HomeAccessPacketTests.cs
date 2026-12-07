@@ -137,6 +137,10 @@ public class HomeAccessPacketTests {
         Assert.That((p.CubeKey, p.Name, p.Trigger, p.TargetType, p.Target), Is.EqualTo((0x010203, "Gate", (byte) 1, (byte) 2, "77")));
         Assert.That(p.Names, Is.EqualTo(new[] { "B", "A" }));
         Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(6); w.WriteByte(1); })), Is.EqualTo(new HomeActionPacket.Other(6, 1)));
+        Assert.Throws<PacketLayoutException>(() => HomeActionPacket.Read(R(w => {
+            w.WriteByte(6); w.WriteByte(0); w.WriteInt(1); w.WriteUnicodeString("Gate"); w.WriteByte(1); w.WriteByte(2);
+            w.WriteUnicodeString("77"); w.WriteInt(1000); w.WriteUnicodeString("B");
+        })), "a name count past the bytes left");
         Assert.That(Bytes(new HomeActionPortalSet(0x010203, "Gate", 1, 0, "A")),
             Is.EqualTo(B(w => { w.WriteByte(6); w.WriteByte(0); w.WriteInt(0x010203); w.WriteUnicodeString("Gate"); w.WriteByte(1); w.WriteByte(0); w.WriteUnicodeString("A"); })));
     }

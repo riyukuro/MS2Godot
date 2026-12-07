@@ -189,6 +189,8 @@ public abstract record HomeActionPacket {
                 byte trigger = r.ReadByte(), targetType = r.ReadByte();
                 string target = r.ReadUnicodeString();
                 int count = r.ReadInt();
+                // Each name is at least its u16 length: a count past the bytes left is a broken packet, not an allocation.
+                if (count > r.Available / 2) throw new PacketLayoutException($"portal name count {count}");
                 var names = new string[Math.Max(count, 0)];
                 for (int i = 0; i < names.Length; i++) names[i] = r.ReadUnicodeString();
                 return new PortalSettings(key, name, trigger, targetType, target, names);

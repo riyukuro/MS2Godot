@@ -53,4 +53,13 @@ public class NoticeTests {
             Assert.That(r.Available, Is.EqualTo(flags == 0x204 ? 4 : 0), $"0x{flags:x}");
         }
     }
+
+    /// <summary>An argument count past the bytes left (each argument is at least its u16 length) is a layout error before any
+    /// array is made; a negative count reads as a huge unsigned one.</summary>
+    [Test]
+    public void AnArgumentCountPastTheBytesLeftIsALayoutError() {
+        Assert.Throws<PacketLayoutException>(() => StringIdText.Read(R(w => { w.WriteBool(true); w.WriteInt(1); w.WriteInt(74); w.WriteInt(1000); w.WriteUnicodeString("a"); })));
+        Assert.Throws<PacketLayoutException>(() => StringIdText.Read(R(w => { w.WriteBool(true); w.WriteInt(1); w.WriteInt(74); w.WriteInt(-1); })));
+        Assert.That(StringIdText.Read(R(w => { w.WriteBool(true); w.WriteInt(1); w.WriteInt(74); w.WriteInt(1); w.WriteUnicodeString(""); })).Args, Is.EqualTo(new[] { "" }));
+    }
 }
