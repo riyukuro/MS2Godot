@@ -97,6 +97,12 @@ public sealed class BeautyItemSlots
         if (d == null) return null;
         var slot = SlotOfId(itemId);
         if (slot == 0) return null;
-        return new EquipItem { Id = itemId, Rarity = d.Rank == 0 ? 1 : d.Rank, Slot = slot };
+        return new EquipItem
+        {
+            Id = itemId,
+            Rarity = d.Rank == 0 ? 1 : d.Rank,
+            Slot = slot,
+            Appearance = CreateItem.DefaultAppearance(slot),
+        };
     }
 }

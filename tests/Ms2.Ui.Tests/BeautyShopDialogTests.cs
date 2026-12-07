@@ -1,6 +1,7 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -1007,5 +1008,159 @@ public class BeautyShopDialogTests
         caps.Clear();
         r2.C.OnCallback("OnCheckPreviewWithCap", new object[] { true });
         Assert.That(caps, Is.Empty, "other shops ignore the box");
+    }
+
+    /// <summary>Customize::Equipment::SendColors / SendAdded / SendModified / SendRemoved (customize.cpp:1421-1489) and
+    /// CItem::WriteItemBody (item.cpp:799, itemextradata.cpp:193,513,646,784) wired through BeautyShopFlow and
+    /// BeautyShopDialogController.WireCommit on both KMS (with Context) and GMS2 (without Context).</summary>
+    [GameData]
+    [Test]
+    public void WiredCommitSendsExactBeautyPacketsForAddedModifiedColorsAndRejectsUnaffordable()
+    {
+        static byte[] Bytes(IProfileOutPacket p, ProtocolProfile prof)
+        {
+            var w = new Maple2.PacketLib.Tools.ByteWriter();
+            p.Write(w, prof);
+            return w.Buffer.AsSpan(0, w.Length).ToArray();
+        }
+
+        var me = new MyCharacter
+        {
+            User = new UserBlock { Skin = new SkinColor(new Rgba(1, 2, 3, 255), new Rgba(4, 5, 6, 255)) },
+            Equips = new List<EquipItem>
+            {
+                new EquipItem
+                {
+                    Id = 10200001, Uid = 10, Slot = EquipSlot.HR,
+                    Color = new EquipColor(new Rgba(10, 20, 30, 255), default, default, 1, 2),
+                    Appearance = CreateItem.DefaultAppearance(EquipSlot.HR),
+                },
+            },
+            Outfit2 = new List<EquipItem>(),
+        };
+        var avatar = new BeautyOwnAvatar(me, _ => 0);
+        long nextUid = -1;
+        var cust = new BeautyCustomize(avatar)
+        {
+            SlotOfId = _ => EquipSlot.HR,
+            HasItemData = _ => true,
+            NewItem = id => new EquipItem { Id = id, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) },
+            NextUid = () => nextUid--,
+        };
+        Assert.That(cust.Init(), Is.True);
+
+        var r = new Rig();
+        r.C.Customize = cust;
+        r.C.SlotOfKind = BeautyStyleDialogController.SlotOfKind;
+        r.C.CommitSendsPorted = false;
+        r.C.StyleSelectPorted = false;
+        r.C.WireCommit(cust);
+        Assert.That((r.C.CommitSendsPorted, r.C.StyleSelectPorted), Is.EqualTo((true, true)));
+
+        var open = Rig.Open(BeautyShopDialogController.PageItems);
+        open.Context = 0x1122334455667788L;
+        r.C.OnPacket(open);
+
+        // Preview a new hair (added item)
+        var addedHair = cust.CreateItem(10200099);
+        addedHair.Color = new EquipColor(new Rgba(0x11, 0x22, 0x33, 0xFF), default, default, 5, 7);
+        addedHair.Appearance[0] = 0.75f;
+        cust.Equip(addedHair, (int)EquipSlot.HR);
+
+        // Unaffordable buy refuses and sends nothing
+        r.C.CanPay = (_, _) => false;
+        r.C.OnBillAnswer(0, false);
+        Assert.That(r.Sent, Is.Empty, "unaffordable buy sends nothing");
+
+        // Affordable buy with coupon checked commits slot 1 -> BeautyAddedRequest (mode 3)
+        r.C.CanPay = (_, _) => true;
+        r.C.OnBillAnswer(0, true);
+        var addedPkt = r.Sent.OfType<BeautyAddedRequest>().Single();
+        Assert.That((addedPkt.ShopId, addedPkt.FreeTry, addedPkt.ItemId, addedPkt.Context),
+            Is.EqualTo(((byte)0, (byte)1, 10200099, 0x1122334455667788L)));
+        // KMS: 1 (mode) + 1 (shop) + 1 (freeTry) + 4 (id) + 8 (context) + 20 (EquipColor) + 56 (14 hair floats) = 91 bytes
+        var kmsBytes = Bytes(addedPkt, ProtocolProfile.Kms2525);
+        Assert.That(kmsBytes.Length, Is.EqualTo(91));
+        Assert.That(kmsBytes[0], Is.EqualTo(3));
+        // GMS2 omits the 8-byte Context: 83 bytes
+        var gmsBytes = Bytes(addedPkt, ProtocolProfile.Gms2);
+        Assert.That(gmsBytes.Length, Is.EqualTo(83));
+        Assert.That(gmsBytes[0], Is.EqualTo(3));
+
+        // Modified color on original item + skin color change -> BeautyColorsRequest (mode 6) + BeautyModifiedRequest (mode 5)
+        r.Sent.Clear();
+        r.C.OnItemEvent();
+        avatar.SetSkinColor(0, 0x00AABBCC);
+        me.Equips[0].Color = new EquipColor(new Rgba(0x44, 0x55, 0x66, 0xFF), default, default, 9, 2);
+        cust.SelectSlot((int)EquipSlot.HR);
+        r.C.OnBillAnswer(0, false);
+        var colorPkt = r.Sent.OfType<BeautyColorsRequest>().Single();
+        Assert.That((colorPkt.ShopId, colorPkt.Color0, colorPkt.FreeTry), Is.EqualTo(((byte)0, 0x00AABBCC, (byte)0)));
+        var modPkt = r.Sent.OfType<BeautyModifiedRequest>().Single();
+        Assert.That((modPkt.ShopId, modPkt.FreeTry, modPkt.Uid), Is.EqualTo(((byte)0, (byte)0, 10L)));
+        // Mode 5: 1 (mode) + 1 (shop) + 1 (freeTry) + 8 (uid) + 20 (EquipColor) + 56 (14 hair floats) = 87 bytes
+        Assert.That(Bytes(modPkt, ProtocolProfile.Kms2525).Length, Is.EqualTo(87));
+
+        // SendRemoved callback emits BeautyRemovedRequest (mode 4)
+        r.Sent.Clear();
+        cust.SendRemoved(me.Equips[0]);
+        var remPkt = r.Sent.OfType<BeautyRemovedRequest>().Single();
+        Assert.That(remPkt.Uid, Is.EqualTo(10L));
+    }
+
+    [GameData]
+    [Test]
+    public void PurchaseSyncKeepsNewHairAndSkinColorAfterOnItemEventAndLeave()
+    {
+        // Customize::vfunc_21/24/25 (customize.cpp:2171,2201,2215): sync clone snapshot before UIBeautyShopDialog::OnItemEvent
+        var oldHair = new EquipItem { Uid = 10, Id = 10200001, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) };
+        var equips = new List<EquipItem> { oldHair };
+        var me = new MyCharacter
+        {
+            User = new UserBlock { Skin = new SkinColor(new Rgba(1, 2, 3, 255), new Rgba(4, 5, 6, 255)) },
+            Equips = equips,
+            Outfit2 = new List<EquipItem>(),
+        };
+        var avatar = new BeautyOwnAvatar(me, _ => 0);
+        long nextUid = -1;
+        var cust = new BeautyCustomize(avatar)
+        {
+            SlotOfId = _ => EquipSlot.HR,
+            HasItemData = _ => true,
+            NewItem = id => new EquipItem { Id = id, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) },
+            NextUid = () => nextUid--,
+        };
+        Assert.That(cust.Init(), Is.True);
+
+        var r = new Rig();
+        r.C.Customize = cust;
+        r.C.SlotOfKind = BeautyStyleDialogController.SlotOfKind;
+        r.C.WireCommit(cust);
+        r.C.OnPacket(Rig.Open(BeautyShopDialogController.PageItems));
+
+        // Preview new hair, then server equips the purchased hair with a new real UID and fires OwnItemPutOn
+        var previewHair = cust.CreateItem(10200099);
+        cust.Equip(previewHair, (int)EquipSlot.HR);
+        var serverHair = new EquipItem { Uid = 999, Id = 10200099, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) };
+        me.Equips = new List<EquipItem> { serverHair };
+        r.C.OnItemEvent(serverHair.Id, ownEquip: true);
+        Assert.That((me.Equips[0].Uid, me.Equips[0].Id), Is.EqualTo((999L, 10200099)), "OnItemEvent must keep the purchased hair");
+
+        // Server updates color on the purchased hair via ItemUpdate
+        var dyedColor = new EquipColor(new Rgba(0x12, 0x34, 0x56, 0xFF), default, default, 3, 4);
+        me.Equips[0].Color = dyedColor;
+        r.C.OnItemEvent(serverHair.Id);
+        Assert.That(me.Equips[0].Color.Primary, Is.EqualTo(dyedColor.Primary), "OnItemEvent must keep the updated hair color");
+
+        // Server updates skin color via UserSkinColor (0x30)
+        me.User.Skin = new SkinColor(new Rgba(0x22, 0x33, 0x44, 0xFF), new Rgba(0x55, 0x66, 0x77, 0xFF));
+        cust.SaveColors();
+        r.C.OnItemEvent();
+
+        // Leaving the shop must retain the purchased hair, color, and skin color instead of reverting to the pre-purchase snapshot
+        r.C.Leave();
+        Assert.That((me.Equips[0].Uid, me.Equips[0].Id), Is.EqualTo((999L, 10200099)), "Leave must not revert to pre-purchase hair");
+        Assert.That(me.Equips[0].Color.Primary, Is.EqualTo(dyedColor.Primary));
+        Assert.That(me.User.Skin.Primary, Is.EqualTo(new Rgba(0x22, 0x33, 0x44, 0xFF)));
     }
 }

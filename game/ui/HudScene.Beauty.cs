@@ -11,12 +11,10 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The beauty shop dialog UIBeautyShopDialog (0x4eee) with its C++ side as <see cref="BeautyShopDialogController"/>. Live only:
-/// the beauty item's use (ItemUse mode 6, <see cref="Ms2Godot.Net.LiveSession.BeautyRequested"/>) opens it and the shop packets
-/// (inbound 0x31) go to it while it is open, as the client's handler does. STILL-OPEN: the open from the NPC talk (the enter
-/// request's reader side), the own-avatar Customize and the style dialog (step 3). The price text is GetFeePriceText @0x14134a220;
-/// CanPayFee @0x14134a1d0 is wired and the bill is modal over the shop. STILL-OPEN: no buy is made yet. The items, colour and skin pages commit through the
-/// Customize's sends (SendColors, SendAdded, SendModified), and the special hair page's mode-7 buy needs the 0xb answer (the keep-old or keep-new choice);
-/// none is ported, so <see cref="BeautyShopDialogController.CommitSendsPorted"/> and <see cref="BeautyShopDialogController.StyleSelectPorted"/> stay false and a bill's OK does nothing.
+/// the beauty item's use (ItemUse mode 6, <see cref="Ms2Godot.Net.LiveSession.BeautyRequested"/>) and NPC talk open it, and the
+/// shop packets (inbound 0x31) go to it while open. The price text is GetFeePriceText @0x14134a220; CanPayFee @0x14134a1d0 is
+/// wired, the bill is modal over the shop, BeautyCustomize's commit sends (SendColors, SendAdded, SendModified, SendRemoved)
+/// are wired via <see cref="BeautyShopDialogController.WireCommit"/>, and the special hair mode-0xb style select is enabled.
 /// </summary>
 public partial class HudScene
 {
@@ -79,18 +77,35 @@ public partial class HudScene
         itemEditFlow.Log = m => GD.Print(m);
         itemEditFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         void OnBeautyPacket(byte[] body) => BeautyPacketRouter.Route(body, beautyFlow, beautyStyleFlow, m => GD.Print(m), itemColoringFlow, live.GameProfile, itemEditFlow);
-        void OnOwnItem(int itemId)   // vfunc_24 of the item event listeners
+        void SyncCustomizeItem(BeautyCustomize bc, int itemId)
         {
+            if (bc == null) return;
+            foreach (var w in live.Me.Equips) if (w.Id == itemId) bc.SyncItem(w);
+            foreach (var w in live.Me.Outfit2) if (w.Id == itemId) bc.SyncItem(w);
+        }
+        void OnOwnItem(int itemId)   // vfunc_24 of the item event listeners (Customize first, then dialogs)
+        {
+            SyncCustomizeItem(beautyStyleFlow.Current?.Customize as BeautyCustomize, itemId);
+            SyncCustomizeItem(itemEditFlow.Current?.Customize as BeautyCustomize, itemId);
             itemColoringFlow.Current?.OnItemDyed(itemId);
             itemEditFlow.Current?.OnItemUpdated();   // vfunc_24 @0x1419bd210
-            beautyFlow.Current?.OnItemEvent();   // vfunc_24 (uibeautyshopdialog.cpp:896-925)
+            beautyFlow.Current?.OnItemEvent(itemId);   // vfunc_24 (uibeautyshopdialog.cpp:896-925)
         }
         // OnItemPutOn (scenestategame.cpp:3112-3123): with the beauty shop's sub scene the hub's vfunc_20 runs for slots 1, 3 and 2 only
         void OnOwnPutOn(Ms2.Net.Packets.EquipItem item)
         {
-            if (beautyFlow.Current is { } shop && (int)item.Slot is 1 or 2 or 3) shop.OnItemEvent(item.Id, ownEquip: true);
+            if ((int)item.Slot is 1 or 2 or 3)
+            {
+                (beautyStyleFlow.Current?.Customize as BeautyCustomize)?.SyncEquipment();
+                if (beautyFlow.Current is { } shop) shop.OnItemEvent(item.Id, ownEquip: true);
+            }
         }
-        void OnOwnSkinColor() => beautyFlow.Current?.OnItemEvent();   // hub slot 0 -> vfunc_25 (uibeautyshopdialog.cpp:896-925), no item stored
+        void OnOwnSkinColor()   // hub slot 0 -> Customize::vfunc_25 then UIBeautyShopDialog::vfunc_25
+        {
+            (beautyFlow.Current?.Customize as BeautyCustomize)?.SaveColors();
+            (beautyStyleFlow.Current?.Customize as BeautyCustomize)?.SaveColors();
+            beautyFlow.Current?.OnItemEvent();
+        }
         live.BeautyRequested += OnRequested;
         live.OwnItemUpdated += OnOwnItem;
         live.OwnSkinColor += OnOwnSkinColor;
@@ -121,6 +136,8 @@ public partial class HudScene
         BeautyShopDialogController cRef = null;
         var c = cRef = new BeautyShopDialogController
         {
+            CommitSendsPorted = true,
+            StyleSelectPorted = true,
             CameraEnable = CameraEditEnable,   // m_1c8->SetEnableFlagIfHidden (uibeautyshopdialog.cpp:610-611)
             Sales = live.BeautySales,
             PlayerLevel = () => live.Me.User?.Level ?? 0,
@@ -158,7 +175,7 @@ public partial class HudScene
                 if (d == null || live.Me.User == null || !d.IsGenderAllowed(live.Me.User.Gender)) return;
                 if (cRef.Customize is not BeautyCustomize cust) return;
                 var item = cust.CreateItem(id);
-                if (item != null) cust.Apply(item, cRef.SlotOfKind(cRef.ShopKind));
+                if (item != null) cust.Equip(item, cRef.SlotOfKind(cRef.ShopKind));
             },
             // CEquipment::FUN_1411e0c30 (equipment.cpp:653): an item of the id is among the player's shown items
             IsItemShown = id => live.Me.User != null
@@ -188,10 +205,8 @@ public partial class HudScene
     /// <summary>
     /// The own-avatar Customize over the live own player (<see cref="BeautyOwnAvatar"/>): the preview dresses the same lists the
     /// 3D avatar copy redraws from. Null without a worn item (CloneItems::Init @0x140ccf010 fails), so the flows stay shut as for
-    /// no Customize. STILL-OPEN: the packets the Customize sends (Equipment::SendColors / SendAdded / SendModified / SendRemoved)
-    /// need the free-try byte, the sale context and CItem::WriteItemBody, none recovered, so they stay unset and the commit does
-    /// not send them; the worn-pair slot of a hand item (FUN_141420b30) stays unset, so such an item's slot is unknown and its
-    /// preview does nothing.
+    /// no Customize. Commit sends (SendColors/SendAdded/SendModified/SendRemoved) are wired by <see cref="BeautyShopFlow.Open"/>
+    /// via <see cref="BeautyShopDialogController.WireCommit"/>.
     /// </summary>
     BeautyCustomize CreateBeautyCustomize(Ms2Godot.Net.LiveSession live)
     {

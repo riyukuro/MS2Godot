@@ -217,12 +217,26 @@ public sealed class BeautyShopDialogController : UiController
         EquipPreview?.Invoke(id);
     }
 
-    /// <summary>The Customize's commit sends (SendColors, SendAdded, SendModified) behind CommitSlot on the items, colour and skin pages are
-    /// ported. STILL-OPEN: they are not, so without this the buy on those pages does nothing (no local commit, no send).</summary>
+    /// <summary>The Customize's commit sends (SendColors, SendAdded, SendModified, SendRemoved) behind CommitSlot on the items,
+    /// colour and skin pages are enabled (wired by <see cref="WireCommit"/> or the host).</summary>
     public bool CommitSendsPorted;
-    /// <summary>The answer of the special hair buy (mode 0xb: m_2b8 kept before the send, OpenStyleSelectDialog @0x1418cb000) is ported.
-    /// STILL-OPEN: it is not, so without this the mode-7 send is not made.</summary>
+    /// <summary>The answer of the special hair buy (mode 0xb: m_2b8 kept before the send, OpenStyleSelectDialog @0x1418cb000)
+    /// is enabled (wired by <see cref="WireCommit"/> or the host).</summary>
     public bool StyleSelectPorted;
+    /// <summary>IItemCustomizeEventListener::GetShopId (m_08, uibeautyshopstyledialog.h:34,53): 0 for UIBeautyShopDialog.</summary>
+    public byte ListenerShopId;
+    /// <summary>IItemCustomizeEventListener::UseFreeTry (m_10 set from UIBillDialog at uibeautyshopdialog.cpp:658, :59).</summary>
+    public byte UseFreeTry => (byte)(couponChecked ? 1 : 0);
+
+    /// <summary>Wires <paramref name="cust"/>'s SendColors/SendAdded/SendModified/SendRemoved callbacks to this dialog's
+    /// <see cref="Send"/> and enables both <see cref="CommitSendsPorted"/> and <see cref="StyleSelectPorted"/>.</summary>
+    public void WireCommit(BeautyCustomize cust)
+    {
+        if (cust == null) return;
+        cust.WireCommit(p => Send(p), () => ListenerShopId, () => UseFreeTry, () => Context);
+        CommitSendsPorted = true;
+        StyleSelectPorted = true;
+    }
     /// <summary>m_2b5: the style select dialog is open.</summary>
     public bool StyleSelectOpen;
     /// <summary>m_2ac: "preview with cap".</summary>
@@ -419,6 +433,7 @@ public sealed class BeautyShopDialogController : UiController
         Host.Invoke(Host.Entity, "initData", Host.Obj(
             ("type", Page), ("category", ShopKind), ("isEquipCap", IsEquipCap?.Invoke() ?? false), ("isPcBang", sale),
             ("useDetailColor", false)));
+        Customize?.SelectSlot(WornSlot());   // uibeautyshopdialog.cpp:1654
         PageBuilt = true;
         RefreshButtons();
     }
@@ -632,6 +647,12 @@ public sealed class BeautyShopDialogController : UiController
         Waiting = false;
         if (Customize != null)               // m_1b8 == 0 (:1871): the restore, the input and the rest do not run
         {
+            // Customize::vfunc_21/24 (customize.cpp:2171,2201) refreshes CloneItems before UIBeautyShopDialog calls RestoreSlot
+            if (Customize is BeautyCustomize bc)
+            {
+                if (ownEquip) bc.SyncEquipment();
+                else if (newItemId != 0) bc.SyncItemById(newItemId);
+            }
             Customize.RestoreSlot(WornSlot());
             InputOff = false;               // FUN_1412761e0(m_30, 1)
         }
