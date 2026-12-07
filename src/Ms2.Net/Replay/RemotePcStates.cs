@@ -218,7 +218,7 @@ public sealed class RemotePcStates
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
         StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b,
-        StateFallDamage = 0x1f, StateBanner = 0x3b, StateMicroGameRps = 0x3c;
+        StateFallDamage = 0x1f, StatePlayInstrument = 0x2f, StateBanner = 0x3b, StateMicroGameRps = 0x3c;
     /// <summary>StateBanner::vfunc_2's subs (@0x140b7eff0): 0x97 shows the banner, 0x98 takes it down.</summary>
     public const int SubBannerShow = 0x97, SubBannerHide = 0x98;
 
@@ -251,6 +251,14 @@ public sealed class RemotePcStates
     public Action CoupleEntered, CoupleLeft;
     public Action<float> CoupleFrame;
     public Func<int> CoupleAniOf;
+
+    /// <summary>The last StatePlayInstrument (0x2f) record's instrument item id (StatePlayInstrumentData::vfunc_2 m_n64,
+    /// stateplayinstrumentdata.cpp:193-197) and lifecycle callbacks (vfunc_4 enter, vfunc_2 sub change, vfunc_5 leave, frame).</summary>
+    public int PlayInstrumentItemId { get; private set; }
+    public Action<int, int> PlayInstrumentEntered;
+    public Action<int> PlayInstrumentSubChanged;
+    public Action PlayInstrumentLeft;
+    public Action<float> PlayInstrumentFrame;
 
     /// <summary>
     /// PCBase::FUN_1416700b0 (@0x1416700b0, pcbase.cpp:2285) as StateBanner (statebannerdata.cpp, state 0x3b) calls it: the
@@ -1046,6 +1054,8 @@ public sealed class RemotePcStates
         if (r.State == StateCoupleEmotion) { CoupleEmotion = r.SkillId; CoupleTail = r.SpecialTail; }
         // StateMicroGameRpsData::vfunc_2 (@0x1417c1620, state.cpp:2181-2189): the partner, card, mode and action
         if (r.State == StateMicroGameRps) RpsTail = r.SpecialTail;
+        // StatePlayInstrumentData::vfunc_2 (@0x140dde180, stateplayinstrumentdata.cpp:193-197): item id in m_n64 (Flag1Value)
+        if (r.State == StatePlayInstrument) PlayInstrumentItemId = r.SkillId;
         // pActor->vfunc_59 (statemanager.cpp:637) -> PCBase::vfunc_59 (pcbase.cpp:1098-1112), the PC taken as ready (m_unk_b4):
         // in StateRide with a ridee (m_spB10) the record's state goes to the ridee's vfunc_59 and the rider keeps its own
         // (the ridee's manager takes only the ids it registered, ridee.cpp:365-374)
@@ -1118,6 +1128,7 @@ public sealed class RemotePcStates
             if (sub != 0) subs[Cur] = sub;
             if (sub != 0 && Cur == StateStun) { Stun.SetSub(sub); StunShow(); }   // StateStun::vfunc_2 (statestun.cpp:202-210)
             if (sub != 0 && Cur == StateBanner) BannerSub(sub);                  // StateBanner::vfunc_2 (@0x140b7eff0)
+            if (sub != 0 && Cur == StatePlayInstrument) PlayInstrumentSubChanged?.Invoke(sub);   // StatePlayInstrument::vfunc_2 (@0x140ddf9e0)
             NotifyWeaponKey();
             return;
         }
@@ -1628,6 +1639,12 @@ public sealed class RemotePcStates
                 coupleSavedRotZ = pc.RotationZ;
                 CoupleEntered?.Invoke();
                 break;
+            case StatePlayInstrument:
+                // StatePlayInstrument::vfunc_4 (@0x140dde460, stateplayinstrumentdata.cpp:227-330): enters at sub 0x7d (or record sub)
+                pc.AnimSpeed = 1f;
+                if (subs[StatePlayInstrument] == 0) subs[StatePlayInstrument] = PlayInstrumentState.SubIdle;
+                PlayInstrumentEntered?.Invoke(PlayInstrumentItemId, subs[StatePlayInstrument]);
+                break;
         }
     }
 
@@ -1688,6 +1705,12 @@ public sealed class RemotePcStates
                 CoupleLeft?.Invoke();
                 if (next == StateCoupleEmotion) { pc.RotationZ = coupleSavedRotZ; TargetYaw = coupleSavedRotZ; }
                 break;
+            case StatePlayInstrument:
+                // StatePlayInstrument::vfunc_5 (@0x140ddf110, stateplayinstrumentdata.cpp:333-382): cleans up and resets anim speed
+                subs[s] = 0;
+                pc.AnimSpeed = 1f;
+                PlayInstrumentLeft?.Invoke();
+                break;
             case StateStun:
                 // StateStun::vfunc_5 (statestun.cpp:116-120): FUN_14123d7a0("stun", 0), the body plays on
                 Stun.Leave();
@@ -1718,8 +1741,9 @@ public sealed class RemotePcStates
             case StateLand:
             case StateDead:
             case StateFallDamage:
-                // StateIdle::vfunc_3 / StateLand::vfunc_3 / StateDead::vfunc_3 / StateFallDamage::vfunc_3 (@0x1417c7fb0,
-                // statefalldamage.cpp:82-87): vfunc_68 with a zero move
+            case StatePlayInstrument:
+                // StateIdle / StateLand / StateDead / StateFallDamage / StatePlayInstrument::vfunc_3
+                // (stateplayinstrumentdata.cpp:421-422): vfunc_68 with a zero move
                 MoveBy(Vector3.Zero, dt);
                 break;
             case StateMicroGameRps:
@@ -1865,6 +1889,7 @@ public sealed class RemotePcStates
             case StateEmotionIdle: EmotionIdleFrame(dt); break;
             case StateCoupleEmotion: CoupleFrame?.Invoke(dt); break;
             case StateMicroGameRps: RpsFrame(); break;
+            case StatePlayInstrument: PlayInstrumentFrame?.Invoke(dt); break;
             case StateSwim:
                 // StateSwim::vfunc_9 (@0x1417fac90, stateswim.cpp:228-263), no ridee: StateSwim::vfunc_10
                 // (@0x1417fafb0, stateswim.cpp:266-270) sets m_f938 and PlayAnimation passes FUN_1416713c0().

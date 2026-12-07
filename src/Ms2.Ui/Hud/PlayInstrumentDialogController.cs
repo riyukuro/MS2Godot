@@ -425,6 +425,10 @@ public sealed class PlayInstrumentDialogController : UiController
     /// <summary>The close box (ShowMessageBox of <see cref="AskCloseKey"/>, tag askClose): yes closes.</summary>
     public Action<MessageBoxData> ShowCloseBox = MessageBoxQueue.Show;
 
+    /// <summary>UIPlayInstrumentDialog::vfunc_67 (@0x14100ad90, uiplayinstrumentdialog.cpp:489-490): leaves state 0x2f
+    /// so StatePlayInstrument::vfunc_5 calls CInstrumentManager::Stop() acyclically.</summary>
+    public Action LeavePlayState;
+
     /// <summary>vfunc_71 (@0x14100b0f0): while a score plays the close asks first; else the dialog closes.</summary>
     public void RequestClose()
     {
@@ -436,28 +440,32 @@ public sealed class PlayInstrumentDialogController : UiController
 
     bool closing;
 
-    /// <summary>The manager's Stop raises its Closed event, which the host answers by closing this dialog; the flag keeps that call from re-entering.</summary>
+    /// <summary>UIPlayInstrumentDialog::vfunc_67 (@0x14100ad90, uiplayinstrumentdialog.cpp:486-500): closes the dialog first,
+    /// then leaves state 0x2f via <see cref="LeavePlayState"/> so StatePlayInstrument::vfunc_5 calls CInstrumentManager::Stop
+    /// acyclically (falling back to Manager.Stop when hosted without a player state machine).</summary>
     public override void Close()
     {
         if (closing || IsClosed) return;
         closing = true;
         try
         {
-            if (Manager != null)
+            var mgr = Manager;
+            if (mgr != null)
             {
-                Manager.InstrumentSet -= OnInstrumentSet;
-                Manager.ScorePlayStarted -= OnScorePlayStart;
-                Manager.ScorePlayEnded -= OnScorePlayEnd;
-                Manager.PlayModeReset -= ResetMode;
-                // the state exit (stateplayinstrumentdata.cpp:381) runs the manager's Stop once, never onStopNote
+                mgr.InstrumentSet -= OnInstrumentSet;
+                mgr.ScorePlayStarted -= OnScorePlayStart;
+                mgr.ScorePlayEnded -= OnScorePlayEnd;
+                mgr.PlayModeReset -= ResetMode;
                 Stopped = true; AutoPlay = false;
-                Manager.Stop();
             }
             base.Close();
             page = scorePage = tab = fold = stopButton = playButton = timeText = null;
             shownElapsed = shownTotal = shownScore = -1;
             Mode = 0; AutoPlay = false;
             Array.Clear(Scores);
+
+            if (LeavePlayState != null) LeavePlayState();
+            if (mgr != null && (LeavePlayState == null || mgr.InstrumentSelected)) mgr.Stop();
         }
         finally { closing = false; }
     }

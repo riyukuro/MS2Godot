@@ -33,6 +33,7 @@ public partial class HudScene
         Action<int, long> entered = (_, _) =>
         {
             if (InstrumentOpen) instrumentDialog.Close();
+            live.LeaveOwnPlayInstrument();
             mgr.OnMapLeft();
             mgr.OnMapEntered();
         };
@@ -46,6 +47,7 @@ public partial class HudScene
         {
             live.InstrumentReceived -= got; live.FieldEntered -= entered; live.FieldPcLeft -= pcLeft; SoundBuses.InstrumentMuteChanged -= mute; instrumentWatched = false;
             if (InstrumentOpen) instrumentDialog.Close();
+            live.LeaveOwnPlayInstrument();
             mgr.OnMapLeft();
             if (instrumentAudio != null && IsInstanceValid(instrumentAudio))
             {
@@ -101,11 +103,16 @@ public partial class HudScene
             ListenInRadius = tables.MusicListenInRadius,
             ListenOutRadius = tables.MusicListenOutRadius,
             ReadScoreXml = ReadMusicScoreXml,
+            ActorExists = live.InstrumentActorExists,
+            ActorInPlayState = live.InstrumentActorInPlayState,
+            SetActorAnimSpeed = live.SetInstrumentActorAnimSpeed,
+            SetActorMotionLevel = live.SetInstrumentActorMotionLevel,
             ServerTime = () => live.ServerTime,
             ClientTick = () => live.ClientTick,
             ServerTick = () => live.ServerTick,
         };
         mgr.OnMapEntered();
+        mgr.PcStateChanged += sub => live.SetOwnPlayInstrumentSub(sub);
         mgr.Closed += () =>
         {
             if (InstrumentOpen) instrumentDialog.Close();
@@ -161,6 +168,15 @@ public partial class HudScene
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         var mgr = EnsureInstrumentManager(live);
+        var inst = hudModel.Tables.Instruments.FindInstrument(item.Data.InstrumentId);
+        var anims = inst is { } d
+            ? new Ms2.Net.Replay.InstrumentAnimations(d.AnimationReady, d.AnimationPlayIdle, d.AnimationPlayLevel1, d.AnimationPlayLevel2, d.AnimationPlayLevel3, d.AnimationPlayLevel4)
+            : default;
+        if (!live.EnterOwnPlayInstrument(item.Data.Id, item.Data.InstrumentId, anims, () =>
+        {
+            // StatePlayInstrument::vfunc_5 (@0x140ddf110, stateplayinstrumentdata.cpp:380-381): leaves state 0x2f -> Stop()
+            if (mgr.InstrumentSelected || InstrumentOpen) mgr.Stop();
+        })) return;
         mgr.EnterPcState();
         var c = new PlayInstrumentDialogController
         {
@@ -170,6 +186,7 @@ public partial class HudScene
             Notice = key => mgr.Notice(key),
             IsPartyLeader = () => live.Party.IsLeader(live.CharacterId),
             Tick = () => live.ClientTick,
+            LeavePlayState = live.LeaveOwnPlayInstrument,
             SavedTab = instrumentTab,
             SlotItemUid = key => inventory?.FindSlotItem(key)?.Uid ?? 0,
             InventoryClosed = () => !InventoryOpen,

@@ -1,0 +1,89 @@
+using System;
+using Ms2.Net.Replay;
+using Ms2.Ui;
+
+namespace Ms2Godot.Net;
+
+/// <summary>
+/// StatePlayInstrument (state 0x2f, client/ms2/stateplayinstrumentdata.cpp:210-690) on a remote PC, driven by its
+/// StateSync records (<see cref="RemotePcStates.PlayInstrumentEntered"/>, <see cref="RemotePcStates.PlayInstrumentSubChanged"/>,
+/// <see cref="RemotePcStates.PlayInstrumentLeft"/>, <see cref="RemotePcStates.PlayInstrumentFrame"/>) and by
+/// CInstrumentManager::PlayEvents tempo / motion level events.
+/// </summary>
+public sealed partial class RemotePc
+{
+    public Func<int, InstrumentTable.Instrument?> PlayInstrumentLookup;
+    public readonly PlayInstrumentState PlayInstrument = new();
+
+    static readonly Func<int, int, int> RemoteInstrumentRandom = (range, @base) =>
+        @base + (range <= 0 ? 0 : Random.Shared.Next(range));
+
+    /// <summary>Hooks StatePlayInstrument lifecycle onto this remote PC's state machine.</summary>
+    public void HookPlayInstrument()
+    {
+        States.PlayInstrumentEntered = OnPlayInstrumentEnter;
+        States.PlayInstrumentSubChanged = OnPlayInstrumentSubChanged;
+        States.PlayInstrumentLeft = OnPlayInstrumentExit;
+        States.PlayInstrumentFrame = OnPlayInstrumentFrame;
+    }
+
+    void OnPlayInstrumentEnter(int itemId, int sub)
+    {
+        var inst = PlayInstrumentLookup?.Invoke(itemId);
+        var anims = inst is { } d
+            ? new InstrumentAnimations(d.AnimationReady, d.AnimationPlayIdle, d.AnimationPlayLevel1, d.AnimationPlayLevel2, d.AnimationPlayLevel3, d.AnimationPlayLevel4)
+            : default;
+        string first = PlayInstrument.Enter(itemId, inst?.Id ?? 0, anims, Position);
+        if (sub != 0 && sub != PlayInstrumentState.SubIdle)
+        {
+            string subAnim = PlayInstrument.SetSub(sub);
+            if (!string.IsNullOrEmpty(subAnim)) first = subAnim;
+        }
+        ApplyRemoteInstrumentAnim(first);
+    }
+
+    void OnPlayInstrumentSubChanged(int sub)
+    {
+        string anim = PlayInstrument.SetSub(sub);
+        if (!string.IsNullOrEmpty(anim)) ApplyRemoteInstrumentAnim(anim);
+    }
+
+    void OnPlayInstrumentFrame(float dt)
+    {
+        if (!PlayInstrument.Active || Anim == null) return;
+        if (!Anim.IsPlaying())
+        {
+            string next = PlayInstrument.OnEndOfSequence(1, RemoteInstrumentRandom);
+            if (!string.IsNullOrEmpty(next)) ApplyRemoteInstrumentAnim(next);
+        }
+    }
+
+    void OnPlayInstrumentExit()
+    {
+        PlayInstrument.Exit();
+        AnimSpeed = 1f;
+        if (Anim != null) Anim.SpeedScale = 1f;
+    }
+
+    /// <summary>CInstrumentManager::PlayEvents tempo event (instrumentmanager.cpp:1388) and OnPerformEnd reset (:1012).</summary>
+    public void SetPlayInstrumentAnimSpeed(float speed)
+    {
+        float clamped = PlayInstrument.SetTempoSpeed(speed);
+        AnimSpeed = clamped;
+        if (States.Cur == RemotePcStates.StatePlayInstrument && Anim != null) Anim.SpeedScale = clamped;
+    }
+
+    /// <summary>StatePlayInstrument::FUN_140de0410 (stateplayinstrumentdata.cpp:591): remote score motion level event.</summary>
+    public void OnPlayInstrumentMotionLevel(int level)
+    {
+        if (States.Cur != RemotePcStates.StatePlayInstrument || !PlayInstrument.Active) return;
+        string anim = PlayInstrument.OnScoreMotionEvent(level, 1);
+        if (!string.IsNullOrEmpty(anim)) ApplyRemoteInstrumentAnim(anim);
+    }
+
+    void ApplyRemoteInstrumentAnim(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        PlaySequence(name, PlayInstrument.AnimSpeed);
+    }
+}
