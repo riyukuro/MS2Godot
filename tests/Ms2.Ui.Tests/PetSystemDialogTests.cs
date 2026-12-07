@@ -517,6 +517,26 @@ public class PetSystemDialogTests
         tip.Fill(At((ushort)t.PetMaxLevel, 5));
         Assert.That(tip.Data["itemEnchantExpPercent"], Is.EqualTo(100));
         Assert.That(tip.Data["itemEnchantExpString"], Is.EqualTo(t.Common("s_mag_skillbook_max_level")));
+
+        // CItem::GetPetLevel (item.cpp:455) returns 0 when no server EquipItem record is attached (previews, shops, rewards)
+        var bare = Item.Create(t.Items, d.Id, 1);
+        var bareTip = new ItemTooltip(model, 0);
+        Assert.DoesNotThrow(() => bareTip.Fill(bare));
+        var bareRow = (Dictionary<string, object>)bareTip.Data["statDescription"];
+        if (Ms2.Quest.ClientFormat.Format(t.Common("s_word_petlevel_sizeup"), 0).Length > 0)
+            Assert.That((string)bareRow["text"], Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common("s_word_petlevel_sizeup"), 0)));
+
+        // a type-0 (non-taming) pet has neither the size-up statDescription row nor the exp gauge
+        var nonTaming = t.Pets.Ids.Select(t.Pets.Find).FirstOrDefault(x => x.Type == 0
+            && t.Items.Get((int)x.GetItemId()) is { IsPetItem: true } nd && nd.PetId == x.Id
+            && t.ItemDescription(nd.Id, "mainDescription").Length == 0);
+        Assert.That(nonTaming, Is.Not.Null, "expected a type-0 pet item without mainDescription");
+        var plain = Item.Create(t.Items, (int)nonTaming.GetItemId(), 1);
+        plain.Record = new EquipItem { Id = plain.Data.Id, Uid = 2, PetLevel = 2 };
+        var plainTip = new ItemTooltip(model, 0);
+        plainTip.Fill(plain);
+        Assert.That(plainTip.Data.ContainsKey("statDescription"), Is.False, "a type-0 pet has no size-up row");
+        Assert.That(plainTip.Data.ContainsKey("itemEnchantExpPercent"), Is.False, "a type-0 pet has no exp gauge");
     }
 
     /// <summary>CItemOption::FUN_1405cb900 (itemoptiondata_1.cpp:156): a pet's group 2 names come in GetDisplayOrder order (special
