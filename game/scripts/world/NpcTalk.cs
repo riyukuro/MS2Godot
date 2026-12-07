@@ -749,7 +749,7 @@ public sealed partial class NpcTalk : Node
         };
         // the page's voice (ShowPage :430, PlayVoiceAt at the talk npc) is TalkVoice's, which stops it as the talk moves on
         side.PlaySystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound, through the UI sound player (and the live check's request log)
-        side.CloseComplete += () => CallDeferred(nameof(Teardown));
+        side.CloseComplete += TeardownLater;
         if (live != null)
         {
             // FindTalkCinematic(0x4e40)->GetLoaded for OpenOrQueueDialog, and OpenPendingDialogs at the end of OnLoadComplete
@@ -1079,6 +1079,7 @@ public sealed partial class NpcTalk : Node
         var npc = talking ?? liveTalking;
         if (npc == null) return;
         script = FindTalkScript(npc, scriptId);
+        if (reload) { ReloadScript(npc, scriptId, buttonSet); return; }
         if (script == null && side != null && IsPortedTalkUi(TalkUiOf(npc)))
         {
             // ShowCurrentPage (uitalkcinematic.cpp:1636-1663) with no script: CNpc::OpenTalkUi (the shop of a trade pick), then
@@ -1120,6 +1121,27 @@ public sealed partial class NpcTalk : Node
         side.Flags = flags;
         side.QuestIds.Clear(); side.QuestIds.AddRange(talkQuests);
         side.OnServerPage(ContentOf(script.Contents[page]), buttonSet);
+    }
+
+    /// <summary>
+    /// Modes 8 and 9 end in ReloadScript (uitalkcinematic.cpp:983-1002, :1570-1575, the same in the GMS2 client): the script is found again
+    /// and only a found script calls SetSubScene(0x6200031); no script does nothing, it never sends NpcTalk 0 and never shows a page by
+    /// itself. SetSubScene (gfxsceneservice.cpp:125-143) is a no-op while the talk scene is current, so an open window keeps its page; a
+    /// window that was hidden for a talk ui, or none, opens again (a hidden window still waiting for its deferred teardown is torn
+    /// down first, and that teardown no longer reaches the new window).
+    /// </summary>
+    void ReloadScript(FieldNpcs.Placed npc, int scriptId, int buttonSet)
+    {
+        if (script == null) { GD.Print($"talk: reload of script {scriptId}: not in the client's scripts, nothing opens"); return; }
+        if (page >= script.Contents.Count) { GD.Print($"talk: reload of script {scriptId} page {page}: past the script's {script.Contents.Count} page(s), nothing shown"); return; }
+        if (window != null && side is { IsLoaded: true, Talking: true })
+        {
+            side.Flags = flags;
+            side.QuestIds.Clear(); side.QuestIds.AddRange(talkQuests);
+            return;
+        }
+        if (window != null) { keepTalkingAfterTeardown = true; Teardown(); }
+        OpenWindow(npc, buttonSet, talkQuests.ToList());
     }
 
     /// <summary>FUN_141b70ea0 for an illust path (./Data/Resource/Image/...): the image is in the data.</summary>
@@ -1217,7 +1239,14 @@ public sealed partial class NpcTalk : Node
     void LeaveForField()
     {
         keepTalkingAfterTeardown = true;
-        CallDeferred(nameof(Teardown));
+        TeardownLater();
+    }
+
+    /// <summary>Teardown at the end of the frame, for the window that asked: a window opened by a reload in between is left alone.</summary>
+    void TeardownLater()
+    {
+        var asked = window;
+        Callable.From(() => { if (asked == window) Teardown(); }).CallDeferred();
     }
 
     void Teardown()
