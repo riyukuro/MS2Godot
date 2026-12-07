@@ -439,6 +439,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (player != null) { UpdateCamera(); AttachMovementOptions(builder); }
         TriggerCamera = new World.TriggerCamera(this);
         Triggers.Bind(TriggerCamera, packs, builder?.Spec);   // the camera trigger objects' steps
+        cameraMoveSpec = builder?.Spec;
         // WorldService::FUN_141bbd640 (worldservice_1.cpp:10223-10253): the field's local cameras into CameraMgr
         TriggerCamera.Setups.AddRange(Ms2.Ui.LocalCameraSetup.All(map.Entities));
         // WorldService (worldservice_1.cpp:6951-6952): with useFileSetting, LoadMapLocalTargetCamera reads the field's camera
@@ -606,6 +607,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public override void _ExitTree()
     {
         if (Active == this) { Active = null; Net.CameraShakes.Effects.Clear(); }   // CameraMgr::FUN_140aead90 (camera.cpp:853-866)
+        TriggerCamera?.StopEffects();   // FUN_140aead90's FUN_140af1a90 (:866): a running camera path lets go of this field's model
         Breakables?.Detach();
         Vibrates?.Detach();
         if (Interacts != null)
@@ -1470,7 +1472,63 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>The camera manager the camera trigger objects drive; while its mode is not the follow one it places the camera.</summary>
     public World.TriggerCamera TriggerCamera { get; private set; }
+
+    Ms2.Formats.Nif.NifSpec cameraMoveSpec;
+    readonly Dictionary<string, Ms2.Formats.World.ActionCameraPath> cameraMovePaths = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// CameraMgr::FUN_140af0e40 (camera.cpp:2199-2313) for a cameraMove part: with attachToNode it needs the camera target
+    /// (FUN_140a38d60), whose model root the camera path hangs under (<see cref="World.TriggerCamera.StartMove"/>); the path
+    /// is the part's nif in Resource/Model/Camera, loaded once per field. True when the path started.
+    /// STILL-OPEN: a camera target other than the own player (a trigger's npc target, an observed player) takes no path here.
+    /// </summary>
+    public bool StartCameraMove(Ms2.Formats.World.EffectCameraMoveParam p, float startDelay)
+    {
+        if (TriggerCamera == null || player == null || CameraOffOwnPlayer || p == null) return false;
+        if (!cameraMovePaths.TryGetValue(p.FilePath, out var path))
+            cameraMovePaths[p.FilePath] = path = Ms2.Formats.World.ActionCameraPath.Load(packs, new Ms2.Formats.World.ActionCameraData("", p.FilePath, false, 0f), cameraMoveSpec);
+        var model = Net.EffectAttach.SkeletonOf(player)?.GetParentOrNull<Node3D>();
+        return TriggerCamera.StartMove(p, startDelay, path, model);
+    }
+
+    /// <summary>
+    /// CameraMgr::FUN_140af1f70 (camera.cpp:2318-2379), after the mode's frame and its shakes (CameraMgr::Update, :826-839):
+    /// a running camera path places the shown camera and its fov (the mode's vfunc_11); at its end the fov the field had
+    /// comes back (m_effect.m_fFOV, the trigger camera's when it places the camera). While the fly-by or action mode runs
+    /// (m_108 off, <see cref="World.TriggerCamera.MoveAllowed"/>) the path only keeps its time.
+    /// </summary>
+    void MoveCamera(float dt)
+    {
+        var step = TriggerCamera.MoveFrame(dt, out var shown, out var fov);
+        bool ended = (step & World.TriggerCamera.MoveStep.Ended) != 0;
+        if ((step & World.TriggerCamera.MoveStep.Placed) != 0)
+        {
+            camera.GlobalTransform = shown;
+            if (!ended && fov is { } f && camera.Fov != f) { camera.Fov = f; RasterOrigin(); }
+            CameraAtPlacedView = false;
+            cameraMoveShown = true;
+            CameraMoves++;
+        }
+        if (ended) MoveFovBack();
+    }
+
+    /// <summary>
+    /// The fov the field had, back after the path placed the camera (m_effect.m_fFOV, camera.cpp:2324/2372): at the path's
+    /// end, and also when another stop took the path first (a trigger camera's start, a new move). The client's
+    /// FUN_140af1a90 gives the follow mode no fov back then (only a remembered setting, :1674-1682), so the path's last fov
+    /// stayed on the follow view; here the follow view gets its own back.
+    /// </summary>
+    void MoveFovBack()
+    {
+        cameraMoveShown = false;
+        float back = TriggerCamera?.Shown?.Fov ?? modeFov;
+        if (camera.Fov != back) { camera.Fov = back; RasterOrigin(); }
+    }
+
+    /// <summary>Frames a cameraMove part's path placed the camera (<see cref="MoveCamera"/>).</summary>
+    public int CameraMoves { get; private set; }
     bool triggerCameraShown;   // the trigger camera placed the camera last frame
+    bool cameraMoveShown;      // a camera path placed the camera and has not given the fov back
 
     /// <summary>The follow mode's setting as CameraMgr reads it: the camera's fov, the CCameraMode near and far
     /// (cameramode.cpp:305-307), the placed eye and the camera's euler, in MS2 axes.</summary>
@@ -1858,6 +1916,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 if (triggerCameraShown) { camera.Fov = modeFov; RasterOrigin(); triggerCameraShown = false; }
                 UpdateCamera(delta);
             }
+            if (TriggerCamera?.MoveOn == true) MoveCamera((float)delta);
+            else if (cameraMoveShown) MoveFovBack();
             if (targetSubMode)
             {
                 // STILL-OPEN: what the client's move input reads of the camera in the local mode; here the shown camera's

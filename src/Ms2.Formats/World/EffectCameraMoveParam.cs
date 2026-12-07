@@ -11,8 +11,10 @@ namespace Ms2.Formats.World;
 ///   and a true one also sets both update bits), applyNodeTransform (false when absent) and parentNode;
 /// - the first &lt;update&gt;'s translate and rotation, over those bits (m_update bit 0 translate, bit 1 rotation).
 /// The part is in the data only once on both data sets (ch/common/eff_camera_cast_01.xml, the GM filming skill's cast).
-/// STILL-OPEN: the playback (CCameraMoveEffect::vfunc_3 @0x140afec50 hands the param to CameraMgr::FUN_140af0e40, the camera
-/// nif player that the trigger camera's FUN_140aefb20 is also waiting on) is not ported; no caller plays the part.
+/// CCameraMoveEffect::vfunc_3 @0x140afec50 hands the param to CameraMgr::FUN_140af0e40, the camera nif player (the game's
+/// TriggerCamera.StartMove / MoveFrame, with attachToNode only).
+/// STILL-OPEN: a part without attachToNode (the effect root with the swapped camera axes, FUN_140af1f70 :2340-2360) and the
+/// trigger camera's own wait on the same player (FUN_140aefb20) are not played; no data has either.
 /// </summary>
 public sealed class EffectCameraMoveParam
 {

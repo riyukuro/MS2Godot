@@ -209,6 +209,12 @@ void fragment() {
                 else EffectsNotNif++;
                 continue;
             }
+            if (part.TypeId == Ms2.Formats.World.EffectSkipTable.TypeCameraMove)
+            {
+                // the camera nif path on the field camera (CCameraMoveEffect::vfunc_3 @0x140afec50)
+                if (!CameraMoveEffect.Play(part, owner)) EffectsNotNif++;
+                continue;
+            }
             if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath)) { EffectsNotNif++; continue; }
             // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
             if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
