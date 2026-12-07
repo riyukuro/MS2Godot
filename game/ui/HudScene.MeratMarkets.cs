@@ -37,8 +37,10 @@ public partial class HudScene
     BlueprintMarketDialogController blueprintMarket;
     MovieDialog blueprintMarketMovie;
 
-    string BanTextOrNull(string text) =>
-        (partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language)).CheckCharacterName(text, out var msg, false) == 0 ? null : msg;
+    Ms2.Formats.Text.BanTextChecker MarketChecker() => partyNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language);
+    string BanMarketSearchOrNull(string text) => MarketChecker().CheckMarketSearchText(text, out var msg) == 0 ? null : (msg ?? "");
+    string BanMarketDescOrNull(string text) => MarketChecker().CheckMarketDescription(text, out var msg) == 0 ? null : (msg ?? "");
+    string BanMarketNameOrNull(string text) => MarketChecker().CheckMarketProductName(text, hudModel.Tables.UgcTagLengthMax, out var msg) == 0 ? null : (msg ?? "");
 
     bool MarketFeature(int id) => hudModel.IsFeatureEnabled(id);
 
@@ -83,7 +85,7 @@ public partial class HudScene
             CharacterId = () => live?.CharacterId ?? 0,
             Categories = ShopCategories,
             Jobs = () => MarketJobDropdown(t),
-            BanText = BanTextOrNull,
+            BanText = BanMarketSearchOrNull,
             OpenTab = tab,
             Report = OpenReportDesignItem,
             Notice = SystemNoticeText,
@@ -302,8 +304,8 @@ public partial class HudScene
             Candidates = () => CollectRegisterCandidates(live, t.Items),
             CanList = item => MeratMarketRegisterDialogController.CanRegisterItem(item, t.Items, MarketFeature),
             CostTable = () => live?.MeratHeld.CostTable,
-            BanDescription = BanTextOrNull,
-            BanName = BanTextOrNull,
+            BanDescription = BanMarketDescOrNull,
+            BanName = BanMarketNameOrNull,
             HasFunds = fee => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) >= fee,
             Mode = mode,
             ResaleKey = resaleKey,
@@ -397,7 +399,7 @@ public partial class HudScene
         var c = new BlueprintMarketDialogController
         {
             Send = p => live?.SendTalk(p),
-            BanText = BanTextOrNull,
+            BanText = BanMarketSearchOrNull,
             Notice = ShowSystemText,
             PreviewCooldownMs = () => (live?.BlueprintPreviewCooldownSeconds ?? 0) * 1000L,
             HomeItemInfo = (name, seller) => { if (HomeInfoOpen) homeInfo.SetItemInfo(name, seller); },

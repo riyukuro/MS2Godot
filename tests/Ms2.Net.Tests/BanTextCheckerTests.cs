@@ -127,4 +127,63 @@ public class BanTextCheckerTests
         Assert.That(c.CheckMusicTitle(title, out var m), Is.EqualTo(expected));
         Assert.That(m, Is.EqualTo(message));
     }
+
+    static BanTextChecker MarketChecker() => new(file => file switch
+    {
+        "reserveIDAll.xml" => Table("Admin"),
+        "reserveIDAny.xml" => Table("gm"),
+        "reserveWord.xml" => Table("rsv"),
+        "banWord.xml" => Table("bad"),
+        "ugcBanWord.xml" => Table("ugc"),
+        "startWithWord.xml" => Table("sys"),
+        "banWordAll.xml" => Table("whole"),
+        _ => null,
+    }, key => "<" + key + ">{0}");
+
+    // CheckMarketSearchText (FUN_1402261e0, commonstringtable.cpp:958), CheckMarketDescription (:994),
+    // and CheckMarketProductName (:1002): CheckTypes(0xf8, true) checks ReserveWord|BanWord|UgcBanWord|StartWith|BanWordAll
+    // (NOT Limit, ReserveIdAll, or ReserveIdAny) and allows spaces.
+    [TestCase("test market score", 0, null)]
+    [TestCase("admin", 0, null)]                                    // ReserveIdAll (0x02) not in 0xf8
+    [TestCase("TheGMx", 0, null)]                                   // ReserveIdAny (0x04) not in 0xf8
+    [TestCase("my rsv item", 7, "<s_ban_check_err_any_word>rsv")]   // ReserveWord (0x08)
+    [TestCase("my bad item", 8, "<s_ban_check_err_any_word>bad")]   // BanWord (0x10)
+    [TestCase("my ugc item", 8, "<s_ban_check_err_any_word>ugc")]   // UgcBanWord (0x20)
+    [TestCase("sysop item", 8, "<s_ban_check_err_any_word>sys")]    // StartWith (0x40)
+    [TestCase("whole", 9, "<s_ban_check_err_all_word>")]            // BanWordAll (0x80) without Limit -> all_word
+    public void MarketChecksEnforce0xf8TablesAndAllowSpaces(string text, int expected, string message)
+    {
+        var c = MarketChecker();
+
+        Assert.That(c.CheckMarketSearchText(text, out var searchMsg), Is.EqualTo(expected));
+        Assert.That(searchMsg, Is.EqualTo(message));
+
+        Assert.That(c.CheckMarketDescription(text, out var descMsg), Is.EqualTo(expected));
+        Assert.That(descMsg, Is.EqualTo(message));
+
+        Assert.That(c.CheckMarketProductName(text, 10, out var nameMsg), Is.EqualTo(expected));
+        Assert.That(nameMsg, Is.EqualTo(message));
+    }
+
+    // CheckMarketDescription (commonstringtable.cpp:994): nMax = 200.
+    // CheckMarketProductName (commonstringtable.cpp:1002): nMax = tagMax * 3 + 10 (including tagMax <= 0).
+    [Test]
+    public void MarketDescriptionAndProductNameEnforceClientLengthBounds()
+    {
+        var c = MarketChecker();
+
+        Assert.That(c.CheckMarketDescription(new string('a', 200), out _), Is.EqualTo(0));
+        Assert.That(c.CheckMarketDescription(new string('a', 201), out _), Is.EqualTo(2));
+
+        Assert.That(c.CheckMarketProductName(new string('a', 40), 10, out _), Is.EqualTo(0));
+        Assert.That(c.CheckMarketProductName(new string('a', 41), 10, out _), Is.EqualTo(2));
+
+        Assert.That(c.CheckMarketProductName(new string('a', 10), 0, out _), Is.EqualTo(0));
+        Assert.That(c.CheckMarketProductName(new string('a', 11), 0, out _), Is.EqualTo(2));
+
+        Assert.That(c.CheckMarketProductName(new string('a', 4), -2, out _), Is.EqualTo(0));
+        Assert.That(c.CheckMarketProductName(new string('a', 5), -2, out _), Is.EqualTo(2));
+
+        Assert.That(c.CheckMarketProductName("", -4, out _), Is.EqualTo(2));
+    }
 }
