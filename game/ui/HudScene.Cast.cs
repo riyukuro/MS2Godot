@@ -524,8 +524,9 @@ public partial class HudScene
 
     bool pollRefusedNoRecord;                      // the refused poll made no record (vfunc_104 null: the auto change goes)
 
-    /// <summary>The poll's world for the keys' skills (QuickSlotWorld), taken once per state. The buffs' skill mask is read
-    /// again each call: SkillSlot::IsDisabled asks PCBase::GetSkillUseDisableMask (pcbase.cpp:3461-3470) at every check, so a
+    /// <summary>The poll's world for the keys' skills (QuickSlotWorld), taken once per state. The level, hp, sp, ep and their
+    /// maxima, meso, ride and the buffs' skill mask are read again each call (the auto change's CreateSkillRecord checks them,
+    /// stateskill.cpp:2161-2199): SkillSlot::IsDisabled asks PCBase::GetSkillUseDisableMask (pcbase.cpp:3461-3470) at every check, so a
     /// silence that comes while no skill state runs holds the polled keys at once.</summary>
     SlotWorld OwnPollWorld()
     {
@@ -536,7 +537,13 @@ public partial class HudScene
         }
         else
         {
+            // the cast check (FUN_14176a380) reads the pc's stats and ride at each call, as the hold check's world does
+            var p = hudModel.Player;
+            ownPollWorld.Level = p.Level; ownPollWorld.Hp = p.HpCur; ownPollWorld.Sp = p.SpCur; ownPollWorld.Ep = p.EpCur;
+            ownPollWorld.MaxHp = p.HpMax; ownPollWorld.MaxSp = p.SpMax; ownPollWorld.MaxEp = p.EpMax;
+            ownPollWorld.Meso = p.Mesos;
             ownPollWorld.BuffSkillMask = ownBuffs?.SkillUseDisableMask ?? 0;
+            SetSlotWorldRide(ownPollWorld);
             SlotWorldLive(ownPollWorld, Net.LiveSession.Instance);
         }
         return ownPollWorld;

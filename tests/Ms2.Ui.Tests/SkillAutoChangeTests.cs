@@ -125,20 +125,29 @@ public class SkillAutoChangeTests
     }
 
     [Test]
-    public void ARefusedChangeIsNotAskedAgainInTheSameWindow()
+    public void ARefusedChangeIsCheckedAgainEachFrameWithoutANewCastId()
     {
+        // stateskill.cpp:2161-2199: the poll makes the change's request each frame, so sp that comes back within the same
+        // window lets it go at once
         Buff900();
         var poll = new SkillCast.AutoChangePoll();
         var run = Running(44);
         var win = new SkillFollow.Window { AutoChangeOn = true };
         Assert.That(poll.Get(w, c, run, 0, ref win, NextId, () => 1), Is.Null, "45 costs 500 sp");
-        Assert.That(poll.LastWhy, Is.Not.Zero);
+        int why = poll.LastWhy;
+        Assert.That(why, Is.Not.Zero);
         Assert.That(win.AutoChanged, Is.False);
         Assert.That(poll.Get(w, c, run, 0, ref win, NextId, () => 1), Is.Null);
-        Assert.That(castIdCalls, Is.EqualTo(1), "one request for the window");
+        Assert.That(poll.LastWhy, Is.EqualTo(why));
+        Assert.That(castIdCalls, Is.EqualTo(1), "a refused check takes no cast id");
+        Func<long> id = NextId;
+        Func<int> tick = () => 1;
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) poll.Get(w, c, run, 0, ref win, id, tick); }), Is.Zero,
+            "a refused frame allocates nothing");
         w.Sp = 1000;
-        win.InputCombo = true;
-        Assert.That(poll.Get(w, c, run, 0, ref win, NextId, () => 1)?.Skill.Id, Is.EqualTo(45u), "asked again once the window changed");
+        Assert.That(poll.Get(w, c, run, 0, ref win, NextId, () => 1)?.Skill.Id, Is.EqualTo(45u), "the same window, sp back");
+        Assert.That(castIdCalls, Is.EqualTo(2));
+        Assert.That(win.AutoChanged, Is.True);
     }
 
     [Test]

@@ -284,14 +284,15 @@ public static class SkillCast
     /// tick, no key, m_b38 set, no position: the aim sets it), and on success m_b11d is cleared and m_b11e set.
     /// The state's poll asks this each frame (FUN_1417eeb10, :3009) and the client makes a new record each time; here the
     /// record made for the same running record, skill and level is given again (the flags set again), and a refused
-    /// request is not asked again for them until the window's flags change, so a frame costs 0 B after the first.
+    /// request is checked again each frame (FUN_141769b70 on a kept request, <see cref="Check"/>) without a cast id or a
+    /// record, so the change goes in the frame its sp, cooldown or state allows it, and a frame costs 0 B after the first.
     /// </summary>
     public sealed class AutoChangePoll
     {
         CastRecord running, record;
         uint skillId;
         ushort level;
-        SkillFollow.Window refusedIn;
+        readonly CastRequest again = new(0, 0, 0, 0);   // the refused request, checked again
         public int LastWhy { get; private set; }
 
         public void Clear() { running = null; record = null; LastWhy = 0; }
@@ -311,21 +312,32 @@ public static class SkillCast
             if ((object)running != run || skillId != id || level != lv)
             {
                 running = run; skillId = id; level = lv; record = null; LastWhy = 0;
-                Make(w, c, castId, tick, win);
+                Make(w, c, castId, tick);
             }
-            else if (record == null && !refusedIn.Same(win)) Make(w, c, castId, tick, win);
+            else if (record == null && Retry(w, c)) Make(w, c, castId, tick);
             if (record == null) return null;
             win.AutoChangeEnd = false;
             win.AutoChanged = true;
             return record;
         }
 
-        void Make(SlotWorld w, CastWorld c, Func<long> castId, Func<int> tick, in SkillFollow.Window win)
+        void Make(SlotWorld w, CastWorld c, Func<long> castId, Func<int> tick)
         {
             var res = CreateRecord(w, c, new CastRequest(skillId, level, castId(), tick()));
             record = res.Record;
             LastWhy = res.Why;
-            refusedIn = win;
+        }
+
+        /// <summary>Whether the refused request now passes CreateRecord's check (the level row and <see cref="Check"/>, with
+        /// the same request fields bar the cast id and tick, which the check does not read). 0 B.</summary>
+        bool Retry(SlotWorld w, CastWorld c)
+        {
+            var lv = w.Tables.Skills.GetSkillLevelData(skillId, level);
+            if (lv == null) return false;
+            again.SkillId = skillId; again.Level = level;
+            int why = Check(w, c, lv, again);
+            if (why != 0) { LastWhy = why; return false; }
+            return true;
         }
     }
 
