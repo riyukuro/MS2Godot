@@ -265,7 +265,7 @@ public partial class FieldContents : Node3D
 
     static bool IsModel(FieldEntity e, string model) => string.Equals(e.ModelName, model, StringComparison.OrdinalIgnoreCase) || e.HasMixin(model);
     static QuestMaskTable maskTable;
-    internal static QuestMaskTable Masks(PackSet packs) => maskTable ??= new QuestMaskTable(packs);
+    internal static QuestMaskTable Masks(PackSet packs) => maskTable ??= new QuestMaskTable(packs, e => Ms2.Ui.FeatureElements.IsAvailable(packs, e));   // IsElementAvailable on each <mask> (questmasktable.cpp:353)
     static ClientConstants constantTable;
     internal static ClientConstants Constants(PackSet packs) => constantTable ??= Ms2.Ui.FeatureElements.Constants(packs);
     static UiAssets uiAssets;
