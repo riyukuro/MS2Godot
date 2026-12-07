@@ -93,8 +93,7 @@ public partial class LiveSession
     void OnReconnectSessionEnded()
     {
         GD.PushWarning("live: reconnect session ended (kind 3)");
-        ReconnectProgressHidden?.Invoke();
-        _ = SendRequestQuitAndDisconnect();
+        _ = SendRequestQuitAndDisconnect();   // the progress notice hides in ReturnToLoginScene's ResetReconnect
         ReturnToLoginScene();
         string text = Ms2.Ui.DisconnectNotice.FormatSessionEnded(Ms2.Ui.Hud.MessageBoxData.Common);
         if (!string.IsNullOrEmpty(text)) Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
@@ -123,8 +122,7 @@ public partial class LiveSession
     /// <summary>WindowService uMsg 0x465's unhandled branch (windowservice.cpp:482-553): scene 0x6200009, then the disconnect box.</summary>
     void ShowDisconnect(int code)
     {
-        ReconnectProgressHidden?.Invoke();
-        ReturnToLoginScene();
+        ReturnToLoginScene();   // its ResetReconnect hides the progress notice
         string text = Ms2.Ui.DisconnectNotice.FormatDisconnect(code, Ms2.Ui.Hud.MessageBoxData.Common);
         if (!string.IsNullOrEmpty(text)) Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
     }

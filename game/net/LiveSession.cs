@@ -2222,10 +2222,14 @@ public partial class LiveSession : Node
 
     CharacterEntry chosen;
 
+    /// <summary>The game state's leave ran (<see cref="LeaveGame"/>); the next entry taken (<see cref="TakeEntry"/>) starts a new one.</summary>
+    bool gameLeft;
+
     /// <summary>A game server's entry (the login's, or the next server's after a GameToGame): what it sent before the field
     /// enter, in arrival order, through the read loop's handler, then its RequestFieldEnter becomes the current entry.</summary>
     void TakeEntry()
     {
+        gameLeft = false;   // a game state to leave again
         if (entry.Enter != null) { NoteServerEnter(entry.Enter.Channel); Housing.ServerEnter(); UpdateReconnectIdentity(); }
         // a new game scene: the old one's OnLeave ran GameEventManagerCli::Clear (scenestategame.cpp:1314)
         InteractShutdowns.Clear();
@@ -4500,8 +4504,16 @@ public partial class LiveSession : Node
         SendGuideStates();
         var active = game ?? login;
         StopCombatEffects();   // before the player goes, so the blink's end restores its alpha (as OnGameToLogin)
-        if (player != null && IsInstanceValid(player)) { player.Live = false; player.DeadFlag = false; }
+        if (player != null && IsInstanceValid(player))
+        {
+            // the leave that follows (ReturnToLoginScene -> DropOwnPc) finds no player: its kept effects stop here (~State, state.cpp:574-577)
+            player.SwimEffectsFree();
+            player.StateEffects.StopAll();
+            player.Live = false; player.DeadFlag = false;
+        }
         player = null;
+        // reconnectionmanagercli.cpp:322-327 resets the reconnect manager before this send; the leave's ResetReconnect finds no game
+        game?.Reconnection.Reset();
         var g = game; game = null;
         gameGeneration++;
         var l = login; login = null;

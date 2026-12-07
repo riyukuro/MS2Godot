@@ -151,10 +151,13 @@ public partial class LiveSession
     /// The game state's leave, the same on every way out of it (CSceneStateGame::OnLeave @0x14170bfd0, scenestategame.cpp:1309-1323,
     /// runs whatever the next scene is): the time scale and blink end on the own PC first, the character goes
     /// (<see cref="LeaveCharacter"/>), the game scene's services shut down (CubeMapInformationService::OnShutdown @0x1410cef40 ->
-    /// FUN_1410d0310, cubemapinformationservice_3.cpp:1107, 5455-5475) and no portal stays chosen.
+    /// FUN_1410d0310, cubemapinformationservice_3.cpp:1107, 5455-5475) and no portal stays chosen. It runs once per game state
+    /// (<see cref="gameLeft"/>): a return to character select that fails after its leave reaches the login scene with no second one.
     /// </summary>
     void LeaveGame()
     {
+        if (gameLeft) return;
+        gameLeft = true;
         StopCombatEffects();
         LeaveCharacter();
         ResetCubeService();

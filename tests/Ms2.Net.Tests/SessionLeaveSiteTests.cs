@@ -167,6 +167,37 @@ public class SessionLeaveSiteTests
         Assert.That(Block(mig, "async Task MigrateAsync("), Does.Contain("ServerMove(GetTree(), entry.Field.MapId, abandoned: () => ticket != moveTicket)"));
     }
 
+    /// <summary>
+    /// The quit-and-disconnect ahead of a return to the login scene (the reconnect's session end, the rename quit, the forced
+    /// quit) dropped the player and the game connection before the leave ran, so the leave stopped none of the player's kept
+    /// effects and never reset the reconnect manager; and a return to character select that failed after its own leave ran
+    /// the whole leave a second time at the login scene.
+    /// </summary>
+    [Test]
+    public void TheGameStateIsLeftOnceAndWholly()
+    {
+        var game = GameDir();
+        var live = File.ReadAllText(Path.Combine(game, "net", "LiveSession.cs"));
+        var quit = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Quit.cs"));
+        var rc = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Reconnect.cs"));
+
+        var leave = Block(quit, "void LeaveGame()");
+        Assert.That(leave, Does.Contain("if (gameLeft) return;\n        gameLeft = true;"), "the leave runs once per game state");
+        Assert.That(Block(live, "void TakeEntry()"), Does.Contain("gameLeft = false;"), "a new entry is a new game state");
+
+        var send = Block(live, "public System.Threading.Tasks.Task SendRequestQuitAndDisconnect()");
+        int gone = send.IndexOf("player = null;", StringComparison.Ordinal);
+        Assert.That(send.IndexOf("player.SwimEffectsFree();", StringComparison.Ordinal), Is.InRange(0, gone), "swim effects freed before the player goes");
+        Assert.That(send.IndexOf("player.StateEffects.StopAll();", StringComparison.Ordinal), Is.InRange(0, gone), "state effects stopped before the player goes");
+        Assert.That(send.IndexOf("game?.Reconnection.Reset();", StringComparison.Ordinal),
+            Is.InRange(0, send.IndexOf("game = null;", StringComparison.Ordinal)), "the reconnect manager reset before the game connection goes");
+
+        foreach (var header in new[] { "void OnReconnectSessionEnded()", "void ShowDisconnect(int code)" })
+            Assert.That(Block(rc, header), Does.Not.Contain("ReconnectProgressHidden?.Invoke();"),
+                header + ": ReturnToLoginScene's ResetReconnect hides the notice, once");
+        Assert.That(Block(rc, "void ResetReconnect()"), Does.Contain("ReconnectProgressHidden?.Invoke();"));
+    }
+
     /// <summary>The text from <paramref name="header"/> to the brace that closes the block it opens.</summary>
     static string Block(string text, string header)
     {
