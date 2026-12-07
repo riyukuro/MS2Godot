@@ -124,6 +124,64 @@ public partial class TextureOverrideCheck : Node3D
             o.Mi.SetSurfaceOverrideMaterial(o.I, o.Over);
         }
 
+        // a dye-less INSTANCE_PARAMS override with a different BaseTex is not clobbered on Stop
+        {
+            var fxTex = TextureOverrideEffect.Make(part, actor, builder);
+            actor.AddChild(fxTex);
+            var o = own[0];
+            var instMat = ModelBuilder.InstanceCopy((ShaderMaterial)(o.Over ?? o.Mi.Mesh.SurfaceGetMaterial(o.I)));
+            instMat.SetShaderParameter(ShaderParam.HasCtrl, false);
+            instMat.SetShaderParameter(ShaderParam.HasTex, true);
+            using var origTex = Variant.From(o.Tex);
+            instMat.SetShaderParameter(ShaderParam.BaseTex, origTex);
+            o.Mi.SetSurfaceOverrideMaterial(o.I, instMat);
+            actor.RemoveChild(fxTex); fxTex.Free();
+            Check(o.Mi.GetSurfaceOverrideMaterial(o.I) == instMat, "a different-BaseTex INSTANCE_PARAMS override was clobbered");
+            o.Mi.SetSurfaceOverrideMaterial(o.I, o.Over);
+            instMat.Dispose();
+        }
+
+        // 20-cycle ObjectCount check without forcing GC: s.Mine wrappers must be disposed on Stop
+        {
+            // warm up one cycle so caches are settled
+            var warm = TextureOverrideEffect.Make(part, actor, builder);
+            actor.AddChild(warm);
+            actor.RemoveChild(warm); warm.Free();
+            long startObj = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);
+            for (int c = 0; c < 20; c++)
+            {
+                var cyc = TextureOverrideEffect.Make(part, actor, builder);
+                actor.AddChild(cyc);
+                actor.RemoveChild(cyc); cyc.Free();
+            }
+            long endObj = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);
+            Check(endObj == startObj, $"20-cycle ObjectCount grew by {endObj - startObj} without GC ({startObj} -> {endObj})");
+        }
+
+        // mesh cleared (Mesh = null) and mesh freed mid-override: Stop must not fail bounds checks
+        {
+            var o = own[0];
+            var savedMesh = o.Mi.Mesh;
+            var fxNull = TextureOverrideEffect.Make(part, actor, builder);
+            actor.AddChild(fxNull);
+            o.Mi.Mesh = null;
+            actor.RemoveChild(fxNull); fxNull.Free();
+            o.Mi.Mesh = savedMesh;
+            foreach (var r in own) r.Mi.SetSurfaceOverrideMaterial(r.I, r.Over);
+
+            var tempOwner = new Node3D { Name = "TempOwner" };
+            var tempMesh = new MeshInstance3D { Name = "TempMesh", Mesh = savedMesh };
+            tempMesh.SetMeta(ChaosLayers.Meta, true);
+            tempOwner.AddChild(tempMesh);
+            AddChild(tempOwner);
+            var fxFree = TextureOverrideEffect.Make(part, tempOwner, builder);
+            tempOwner.AddChild(fxFree);
+            Check(fxFree.Swapped > 0, "mesh-freed setup did not swap");
+            tempOwner.RemoveChild(tempMesh); tempMesh.Free();
+            tempOwner.RemoveChild(fxFree); fxFree.Free();
+            RemoveChild(tempOwner); tempOwner.Free();
+        }
+
         // a part that lasts: ends by itself
         {
             var p = new EffectPart { Type = "textureoverride", TypeId = EffectSkipTable.TypeTextureOverride, OverrideTexture = part.OverrideTexture, Duration = 0.1f };

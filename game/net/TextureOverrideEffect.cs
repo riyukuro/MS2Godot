@@ -107,20 +107,40 @@ public sealed partial class TextureOverrideEffect : Node3D
     {
         if (stopped) return;
         stopped = true;
-        // the last first, as the layers came on
+        // the last first, as the layers came on (TextureOverrideEffect::FUN_14184bd70 @0x14184bd70, textureoverrideeffectparam.cpp:152-160)
         for (int k = swaps.Count - 1; k >= 0; k--)
         {
             var s = swaps[k];
-            if (!IsInstanceValid(s.Mesh)) continue;
-            var now = s.Mesh.GetSurfaceOverrideMaterial(s.Surface);
-            if (now == s.Mine) { s.Mesh.SetSurfaceOverrideMaterial(s.Surface, s.Before); continue; }
-            // the INSTANCE_PARAMS copy of this override (ModelBuilder.UseInstanceParams after the start): the old material in
-            // that form, so the instance values set on the mesh stay declared
-            if (now is ShaderMaterial cur && ModelBuilder.HasInstanceParams(cur.Shader) && !ModelBuilder.HasInstanceParams(s.Mine.Shader)
-                && cur.GetShaderParameter(ShaderParam.HasCtrl).AsBool() == false
-                && (s.Before ?? s.Mesh.Mesh?.SurfaceGetMaterial(s.Surface)) is ShaderMaterial old)
-                s.Mesh.SetSurfaceOverrideMaterial(s.Surface, ModelBuilder.InstanceCopy(old) ?? old);
+            if (IsInstanceValid(s.Mesh) && s.Mesh.Mesh != null && s.Surface < s.Mesh.GetSurfaceOverrideMaterialCount())
+            {
+                var now = s.Mesh.GetSurfaceOverrideMaterial(s.Surface);
+                if (now == s.Mine) s.Mesh.SetSurfaceOverrideMaterial(s.Surface, s.Before);
+                // the INSTANCE_PARAMS copy of this override (ModelBuilder.UseInstanceParams after the start): match HasCtrl == false
+                // and BaseTex so a dye-less material upgraded with a different texture is not clobbered
+                else if (now is ShaderMaterial cur && ModelBuilder.HasInstanceParams(cur.Shader) && !ModelBuilder.HasInstanceParams(s.Mine.Shader)
+                    && !HasCtrlParam(cur) && SameOverrideTex(cur, texture)
+                    && (s.Before ?? s.Mesh.Mesh.SurfaceGetMaterial(s.Surface)) is ShaderMaterial old)
+                    s.Mesh.SetSurfaceOverrideMaterial(s.Surface, ModelBuilder.InstanceCopy(old) ?? old);
+            }
+            s.Mine?.Dispose();
         }
         swaps.Clear();
+    }
+
+    static bool HasCtrlParam(ShaderMaterial cur)
+    {
+        using var hc = cur.GetShaderParameter(ShaderParam.HasCtrl);
+        return hc.AsBool();
+    }
+
+    static bool SameOverrideTex(ShaderMaterial cur, Texture2D tex)
+    {
+        if (tex == null)
+        {
+            using var ht = cur.GetShaderParameter(ShaderParam.HasTex);
+            return !ht.AsBool();
+        }
+        using var bt = cur.GetShaderParameter(ShaderParam.BaseTex);
+        return bt.As<Texture2D>() == tex;
     }
 }
