@@ -133,55 +133,270 @@ static class Builtins
         Runtime.Method(t, "filter", (s, a) => { var f = (AsFunction)A(a, 0); var l = Me(s).Items.ToList(); return New(s, l.Where((x, i) => Rt.ToBoolean(f.Call(A(a, 1), new[] { x, Rt.Box(i), s })))); });
         Runtime.Method(t, "some", (s, a) => { var f = (AsFunction)A(a, 0); var l = Me(s).Items.ToList(); for (int i = 0; i < l.Count; i++) if (Rt.ToBoolean(f.Call(A(a, 1), new[] { l[i], Rt.Box(i), s }))) return Rt.True; return Rt.False; });
         Runtime.Method(t, "every", (s, a) => { var f = (AsFunction)A(a, 0); var l = Me(s).Items.ToList(); for (int i = 0; i < l.Count; i++) if (!Rt.ToBoolean(f.Call(A(a, 1), new[] { l[i], Rt.Box(i), s }))) return Rt.False; return Rt.True; });
+        // Array::AS3sort (@0x1423ffba0, sfr_as3_03.cpp): the elements are collected with their index (and their number or string
+        // key), sorted by the client's quicksort (QuickSortSafe, sf_alg.h) and copied back; UniqueSort gives null when two
+        // neighbours compare equal, ReturnIndexedArray the original indices.
         Runtime.Method(t, "sort", (s, a) =>
         {
             var l = Me(s).Items;
             AsFunction f = A(a, 0) as AsFunction;
-            int opts = f == null ? Rt.ToInt32(A(a, 0)) : Rt.ToInt32(A(a, 1));
-            Comparison<object> cmp = f != null ? (x, y) => Math.Sign(Rt.ToNumber(f.Call(null, new[] { x, y })))
-                : Cmp(opts);
-            var sorted = StableSort(l, cmp);
-            if ((opts & 8) != 0) return New(s, sorted.Select(x => Rt.Box(l.IndexOf(x))));
-            l.Clear(); l.AddRange(sorted);
-            return s;
+            int opts = a.Length > 1 ? Rt.ToInt32(a[1]) : f == null ? Rt.ToInt32(A(a, 0)) : 0;
+            // VectorSort (sfr_as3_20.cpp:1995): the same sort, but Numeric is always ascending, a numeric UniqueSort tie returns 0
+            // and ReturnIndexedArray returns a new Vector of the sorted elements.
+            bool vector = cls() != rt.ArrayClass;
+            var e = Collect(l, f != null ? 0 : (opts & 16) != 0 ? 1 : 2);
+            bool unique;
+            if (f != null) { var by = new ByFunction(f); unique = SortUnique(e, ref by, opts); }
+            else if ((opts & 16) != 0)
+            {
+                var by = new ByNumber(!vector && (opts & 2) != 0);
+                unique = SortUnique(e, ref by, opts);
+                if (!unique && vector) return Rt.Box(0);
+            }
+            else { var by = new ByString((opts & 2) != 0, (opts & 1) != 0, (opts & 0x400) != 0); unique = SortUnique(e, ref by, opts); }
+            if (!unique) return null;
+            if (vector && (opts & 8) != 0)
+            {
+                var sorted = new object[e.Length];
+                for (int i = 0; i < e.Length; i++) sorted[i] = e[i].V;
+                return New(s, sorted);
+            }
+            return CopyBack(s, l, e, opts);
         });
+        // Array::AS3sortOn (@0x142400500): one field name or an array of them, one set of option bits or an array with one per
+        // field (used only when the lengths agree); the first field's bits decide the unique and indexed results.
         Runtime.Method(t, "sortOn", (s, a) =>
         {
             var l = Me(s).Items;
             var fields = A(a, 0) is AsArray fa ? fa.Items.Select(Rt.ToString).ToArray() : new[] { Rt.ToString(A(a, 0)) };
             var optsV = A(a, 1);
-            int[] opts = fields.Select((_, i) => optsV is AsArray oa ? Rt.ToInt32(i < oa.Items.Count ? oa.Items[i] : 0) : Rt.ToInt32(optsV)).ToArray();
-            Comparison<object> cmp = (x, y) =>
-            {
-                for (int i = 0; i < fields.Length; i++)
-                {
-                    var vx = x is AsObject ox ? rt.GetProperty(ox, Name.Public(fields[i])) : Rt.Undef;
-                    var vy = y is AsObject oy ? rt.GetProperty(oy, Name.Public(fields[i])) : Rt.Undef;
-                    int r = Cmp(opts[i])(vx, vy);
-                    if (r != 0) return r;
-                }
-                return 0;
-            };
-            var sorted = StableSort(l, cmp);
-            if (opts.Length > 0 && (opts[0] & 8) != 0) return New(s, sorted.Select(x => Rt.Box(l.IndexOf(x))));
-            l.Clear(); l.AddRange(sorted);
-            return s;
+            var opts = new int[fields.Length];
+            if (optsV is AsArray oa) { if (oa.Items.Count == fields.Length) for (int i = 0; i < opts.Length; i++) opts[i] = Rt.ToInt32(oa.Items[i]); }
+            else if (!Rt.IsNullish(optsV)) Array.Fill(opts, Rt.ToInt32(optsV));
+            var e = Collect(l, 0);
+            var by = new ByFields(rt, fields, opts);
+            int first = opts.Length > 0 ? opts[0] : 0;
+            return SortUnique(e, ref by, first) ? CopyBack(s, l, e, first) : null;
         });
+        object CopyBack(object s, List<object> l, SortEntry[] e, int opts)
+        {
+            if ((opts & 8) != 0)
+            {
+                var idx = new object[e.Length];
+                for (int i = 0; i < e.Length; i++) idx[i] = Rt.Box(e[i].I);
+                return New(s, idx);
+            }
+            for (int i = 0; i < e.Length; i++) l[i] = e[i].V;
+            return s;
+        }
     }
 
-    static List<object> StableSort(List<object> l, Comparison<object> cmp) => l.Select((x, i) => (x, i)).OrderBy(p => p, Comparer<(object x, int i)>.Create((p, q) => { int r = cmp(p.x, q.x); return r != 0 ? r : p.i.CompareTo(q.i); })).Select(p => p.x).ToList();
-
-    static Comparison<object> Cmp(int opts)
+    /// <summary>A collected element: the value, its index and its key (ValuePtrPair / NumberValueTriple / StringValueTriple,
+    /// as3_obj_arraysort.h).</summary>
+    struct SortEntry
     {
-        bool num = (opts & 16) != 0, ci = (opts & 1) != 0, desc = (opts & 2) != 0;
-        return (x, y) =>
+        public object V;
+        public int I;
+        public double N;
+        public string S;
+    }
+
+    interface ISortLess
+    {
+        bool Less(in SortEntry a, in SortEntry b);
+        bool Equal(in SortEntry a, in SortEntry b);
+    }
+
+    /// <summary>The collectors (SparseArray::ForEach visits every element): kind 0 keeps the value only, 1 its number, 2 its string.</summary>
+    static SortEntry[] Collect(List<object> l, int kind)
+    {
+        var e = new SortEntry[l.Count];
+        for (int i = 0; i < e.Length; i++)
         {
-            int r;
-            if (Rt.IsUndef(x) || Rt.IsUndef(y)) r = Rt.IsUndef(x) ? (Rt.IsUndef(y) ? 0 : 1) : -1;
-            else if (num) r = Rt.ToNumber(x).CompareTo(Rt.ToNumber(y));
-            else r = ci ? string.Compare(Rt.ToString(x), Rt.ToString(y), StringComparison.OrdinalIgnoreCase) : string.CompareOrdinal(Rt.ToString(x), Rt.ToString(y));
-            return desc ? -r : r;
-        };
+            var v = l[i];
+            e[i].V = v;
+            e[i].I = i;
+            if (kind == 1) e[i].N = Rt.ToNumber(v);
+            else if (kind == 2) e[i].S = Rt.ToString(v);
+        }
+        return e;
+    }
+
+    static bool SortUnique<L>(SortEntry[] e, ref L by, int opts) where L : struct, ISortLess
+    {
+        QuickSortSlicedSafe(e, 0, e.Length, ref by);
+        if ((opts & 4) != 0)
+            for (int i = 1; i < e.Length; i++) if (by.Equal(e[i - 1], e[i])) return false;
+        return true;
+    }
+
+    /// <summary>Alg::QuickSortSlicedSafe (sf_alg.h): quicksort of [start, end) with the middle element swapped to the front, a median of
+    /// three and an explicit range stack, insertion sort for ranges of 9 or fewer. The same compares and swaps as the client, so equal
+    /// keys end where the client puts them (the sort is not stable). False when a scan leaves the range (an inconsistent compare).</summary>
+    static bool QuickSortSlicedSafe<L>(SortEntry[] arr, int start, int end, ref L less) where L : struct, ISortLess
+    {
+        const int InsertionSortMax = 9;
+        if (end - start < 2) return true;
+        Span<int> ranges = stackalloc int[80];
+        int top = 0, lo = start, hi = end;
+        for (;;)
+        {
+            int count = hi - lo;
+            int i, j;
+            if (count > InsertionSortMax)
+            {
+                Swap(arr, lo, lo + count / 2);
+                i = lo + 1;
+                j = hi - 1;
+                if (less.Less(arr[j], arr[i])) Swap(arr, j, i);
+                if (less.Less(arr[lo], arr[i])) Swap(arr, lo, i);
+                if (less.Less(arr[j], arr[lo])) Swap(arr, j, lo);
+                for (;;)
+                {
+                    do { if (++i >= hi) return false; } while (less.Less(arr[i], arr[lo]));
+                    do { if (--j < 0) return false; } while (less.Less(arr[lo], arr[j]));
+                    if (i > j) break;
+                    Swap(arr, i, j);
+                }
+                Swap(arr, lo, j);
+                // keep sorting the smaller part, remember the larger one
+                if (j - lo > hi - i) { ranges[top] = lo; ranges[top + 1] = j; lo = i; }
+                else { ranges[top] = i; ranges[top + 1] = hi; hi = j; }
+                top += 2;
+            }
+            else
+            {
+                for (j = lo, i = lo + 1; i < hi; j = i, ++i)
+                    for (; less.Less(arr[j + 1], arr[j]); --j)
+                    {
+                        Swap(arr, j + 1, j);
+                        if (j == lo) break;
+                    }
+                if (top <= 0) return true;
+                top -= 2;
+                lo = ranges[top];
+                hi = ranges[top + 1];
+            }
+        }
+    }
+
+    static void Swap(SortEntry[] arr, int a, int b) => (arr[a], arr[b]) = (arr[b], arr[a]);
+
+    /// <summary>CompareValuePtr::Compare (@0x142406e70): the script function's result as a number; below zero or -0 is -1, anything
+    /// else (+0 and NaN too) is 1.</summary>
+    struct ByFunction : ISortLess
+    {
+        readonly AsFunction f;
+        public ByFunction(AsFunction f) { this.f = f; }
+        int Compare(object x, object y)
+        {
+            double n = Rt.ToNumber(f.Call(null, new[] { x, y }));
+            return n < 0 || (n == 0 && double.IsNegative(n)) ? -1 : 1;
+        }
+        public bool Less(in SortEntry a, in SortEntry b) => Compare(a.V, b.V) < 0;
+        public bool Equal(in SortEntry a, in SortEntry b) => Compare(a.V, b.V) == 0;
+    }
+
+    /// <summary>CompareAsNumber: the keys by &lt; (NaN never less), Descending swaps them.</summary>
+    readonly struct ByNumber : ISortLess
+    {
+        readonly bool desc;
+        public ByNumber(bool desc) { this.desc = desc; }
+        public bool Less(in SortEntry a, in SortEntry b) => desc ? b.N < a.N : a.N < b.N;
+        public bool Equal(in SortEntry a, in SortEntry b) => a.N == b.N;
+    }
+
+    /// <summary>CompareAsString::Compare (@0x1424066d0): strcmp, _stricmp with CaseInsensitive, the locale compare with Locale;
+    /// Descending negates.</summary>
+    readonly struct ByString : ISortLess
+    {
+        readonly bool desc, ci, locale;
+        public ByString(bool desc, bool ci, bool locale) { this.desc = desc; this.ci = ci; this.locale = locale; }
+        public bool Less(in SortEntry a, in SortEntry b) => CompareStrings(a.S, b.S, desc, ci, locale) < 0;
+        public bool Equal(in SortEntry a, in SortEntry b) => CompareStrings(a.S, b.S, desc, ci, locale) == 0;
+    }
+
+    static int CompareStrings(string a, string b, bool desc, bool ci, bool locale)
+    {
+        if (locale)
+        {
+            var o = ci ? CompareOptions.IgnoreCase : CompareOptions.None;
+            return desc ? string.Compare(b, a, CultureInfo.InvariantCulture, o) : string.Compare(a, b, CultureInfo.InvariantCulture, o);
+        }
+        int r = ByteOrder(a, b, ci);
+        return desc ? -r : r;
+    }
+
+    /// <summary>strcmp of the UTF-8 strings (code point order: a surrogate pair sorts above U+E000-U+FFFF); _stricmp folds A-Z only.</summary>
+    static int ByteOrder(string a, string b, bool ci)
+    {
+        int n = Math.Min(a.Length, b.Length);
+        for (int i = 0; i < n; i++)
+        {
+            int x = a[i], y = b[i];
+            if (x == y) continue;
+            if (ci)
+            {
+                if (x >= 'A' && x <= 'Z') x += 32;
+                if (y >= 'A' && y <= 'Z') y += 32;
+                if (x == y) continue;
+            }
+            return CodeOrder(x) - CodeOrder(y);
+        }
+        return a.Length - b.Length;
+    }
+
+    static int CodeOrder(int c) => c >= 0xD800 && c <= 0xDFFF ? c + 0x2000 : c >= 0xE000 ? c - 0x800 : c;
+
+    /// <summary>CompareOn::Compare (@0x1424067e0): the first field both elements have whose compare is not 0 decides; Numeric compares
+    /// (int)(a - b) (truncated, the x64 conversion: NaN and out of range are int.MinValue), else the string compare of the field's
+    /// bits; Descending negates.</summary>
+    readonly struct ByFields : ISortLess
+    {
+        readonly Runtime rt;
+        readonly Name[] names;
+        readonly int[] opts;
+        public ByFields(Runtime rt, string[] fields, int[] opts)
+        {
+            this.rt = rt;
+            this.opts = opts;
+            names = new Name[fields.Length];
+            for (int i = 0; i < fields.Length; i++) names[i] = Name.Public(fields[i]);
+        }
+
+        bool Find(object o, in Name n, out object v)
+        {
+            if (o is AsObject ao)
+            {
+                if (!rt.HasProperty(ao, n)) { v = null; return false; }
+                v = rt.GetProperty(ao, n);
+                return true;
+            }
+            v = Rt.IsNullish(o) ? Rt.Undef : rt.GetProperty(o, n);
+            return !Rt.IsUndef(v);
+        }
+
+        int Compare(object x, object y)
+        {
+            int result = 0;
+            for (int i = 0; i < names.Length && result == 0; i++)
+            {
+                if (!Find(x, names[i], out var vx) || !Find(y, names[i], out var vy)) continue;
+                int f = opts[i], r;
+                if ((f & 16) != 0)
+                {
+                    double d = Rt.ToNumber(vx) - Rt.ToNumber(vy);
+                    r = double.IsNaN(d) || d >= 2147483648.0 || d <= -2147483649.0 ? int.MinValue : (int)d;
+                    result = (f & 2) != 0 ? unchecked(-r) : r;
+                }
+                else
+                    result = CompareStrings(Rt.ToString(vx), Rt.ToString(vy), (f & 2) != 0, (f & 1) != 0, (f & 0x400) != 0);
+            }
+            return result;
+        }
+
+        public bool Less(in SortEntry a, in SortEntry b) => Compare(a.V, b.V) < 0;
+        public bool Equal(in SortEntry a, in SortEntry b) => Compare(a.V, b.V) == 0;
     }
 
     static int Rel(double v, int n) => double.IsNaN(v) ? 0 : v < 0 ? (int)Math.Max(0, n + v) : (int)Math.Min(v, n);
