@@ -129,6 +129,26 @@ public class WeddingHallReservationDialogTests
 
     static long TodayAt(int hour) => WeddingHallReservationDialogController.TruncateToDay(Now) + hour * 3600L;
 
+    /// <summary>The pre-open step looks the planner up by the npc data id (GetTalkNpcId returns CNpc::GetNpcId): the planner's data id
+    /// finds its package and the mode argument, a field object id finds nothing, and no package ends the action.</summary>
+    [Test, GameData("kms")]
+    public void ThePreOpenStepFindsThePlannerByTheNpcDataId()
+    {
+        var halls = WeddingHallTable.Load(Packs());
+        Assert.That(WeddingHallReservationDialogController.TryPrepare(halls, 11004707, "reservationCancel", out int package, out int mode), Is.True);
+        Assert.That(package, Is.EqualTo(1));
+        Assert.That(mode, Is.EqualTo(WeddingHallReservationDialogController.ModeCancel));
+        Assert.That(WeddingHallReservationDialogController.TryPrepare(halls, 11004708, null, out package, out mode), Is.True);
+        Assert.That(package, Is.EqualTo(2));
+        Assert.That(mode, Is.EqualTo(WeddingHallReservationDialogController.ModeReservation));
+        Assert.That(WeddingHallReservationDialogController.TryPrepare(halls, 11004709, "RESERVATIONCHANGE", out package, out mode), Is.True);
+        Assert.That(package, Is.EqualTo(3));
+        Assert.That(mode, Is.EqualTo(WeddingHallReservationDialogController.ModeChange));
+        Assert.That(WeddingHallReservationDialogController.TryPrepare(halls, 50001, "reservation", out package, out _), Is.False, "a field object id is no planner");
+        Assert.That(package, Is.Zero);
+        Assert.That(WeddingHallReservationDialogController.TryPrepare(halls, 0, "reservation", out _, out _), Is.False, "no talk open");
+    }
+
     [Test]
     [GameData]
     public void TheMaintenanceFileLoads()

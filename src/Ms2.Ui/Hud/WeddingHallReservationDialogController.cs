@@ -90,6 +90,16 @@ public sealed class WeddingHallReservationDialogController : UiController
         _ => new[] { PageSelect, PageSchedule, PageConfirm },
     };
 
+    /// <summary>The talk action's pre-open step (uitalkcinematic.cpp:1229-1244): the package of the planner the talk is with, found by
+    /// the npc data id (GetTalkNpcId @0x141b212f0 returns CNpc::GetNpcId, not the field object id), and the mode argument; no package
+    /// (the npc is no planner, or no talk is open) ends the action.</summary>
+    public static bool TryPrepare(WeddingHallTable halls, int talkNpcDataId, string argument, out int package, out int mode)
+    {
+        package = halls.PackageByPlanner(talkNpcDataId);
+        mode = ModeOf(argument);
+        return package != 0;
+    }
+
     /// <summary>The talk action's mode argument (UITalkManager :1229): "reservation", "reservationChange", "reservationCancel".</summary>
     public static int ModeOf(string argument) => (argument ?? "").ToLowerInvariant() switch
     {

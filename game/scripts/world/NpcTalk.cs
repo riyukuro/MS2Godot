@@ -363,7 +363,10 @@ public sealed partial class NpcTalk : Node
     public void SandboxForget(int questId) { if (live == null) Records.Forget(questId); }
 
     /// <summary>The own character's level: the live user's (LevelSource), the stub's offline.</summary>
-    int PlayerLevel() => live != null ? live.Me.User?.Level ?? StubHudData.Instance.Player.Level : StubHudData.Instance.Player.Level;
+    int PlayerLevel() => PlayerStats().Level;
+
+    (int Level, int JobGroup) PlayerStats() => TalkPlayerStats.Resolve(live != null, live?.Me.User?.Level, live?.Me.User?.JobCode,
+        StubHudData.Instance.Player.Level, StubHudData.Instance.Player.Job);
 
     /// <summary>The complete talk's reward figures (FUN_140761ba0 ... FUN_140761ea0, FUN_140761c60) from the quest table.</summary>
     TalkCinematicController.QuestReward RewardOf(int quest)
@@ -770,7 +773,7 @@ public sealed partial class NpcTalk : Node
         if (npc != null) Sound(npc.Row.SoundStart, npc.Position);   // CNpc::PlayStartSound (FUN_141b1ff80: only with the npc found)
         var model = new UiModel(tables);
         model.Player.Level = PlayerLevel();
-        model.Player.JobGroup = live != null ? live.Me.User?.JobCode ?? 0 : StubHudData.Instance.Player.Job;     // the complete talk's reward items (FUN_140748050)
+        model.Player.JobGroup = PlayerStats().JobGroup;     // the complete talk's reward items (FUN_140748050)
         window = new MovieDialog(ui, side, model, size);
         layer.AddChild(window);
         Talks++;

@@ -27,11 +27,10 @@ public partial class HudScene
     bool PrepareWeddingReservation(string argument)
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
-        int package = hudModel.Tables.WeddingHalls.PackageByPlanner(live.TalkNpcDataId);   // GetTalkNpcId @0x141b212f0: the npc data id, not the field object id
-        if (package == 0) return false;
+        if (!WeddingHallReservationDialogController.TryPrepare(hudModel.Tables.WeddingHalls, live.TalkNpcDataId, argument, out int package, out int mode)) return false;
         weddingResvPackage = package;
-        weddingResvMode = WeddingHallReservationDialogController.ModeOf(argument);
-        if (WeddingResvOpen) { weddingResv.Package = package; weddingResv.Mode = weddingResvMode; }
+        weddingResvMode = mode;
+        if (WeddingResvOpen) { weddingResv.Package = package; weddingResv.Mode = mode; }
         return true;
     }
 
