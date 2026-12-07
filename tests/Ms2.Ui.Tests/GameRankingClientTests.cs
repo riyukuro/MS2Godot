@@ -502,4 +502,28 @@ public class GameRankingClientTests
         Assert.That(board.Search("RealOne")?.GetFirstItem()?.Rank, Is.EqualTo(1));
         Assert.That(board.Search("RealTwo")?.GetFirstItem()?.Rank, Is.EqualTo(2));
     }
+
+    /// <summary>ResetHudBindings releases scene-captured lookup and formatting delegates so an exited HUD is not retained on LiveSession.GameRanking.</summary>
+    [Test]
+    public void ResetHudBindingsReleasesSceneCapturedDelegates()
+    {
+        var cli = new GameRankingClient();
+        int sceneHits = 0;
+        var sceneSentinel = new object();
+        cli.RoomLookup = id => { sceneHits += sceneSentinel.GetHashCode() == 0 ? 0 : 1; return (id, 100); };
+        cli.FormatTime = unix => { sceneHits += sceneSentinel.GetHashCode() == 0 ? 0 : 1; return "scene-time-" + unix; };
+        cli.FormatAttackTime = (m, s) => { sceneHits += sceneSentinel.GetHashCode() == 0 ? 0 : 1; return $"{m}:{s}"; };
+        cli.PvpGradeName = g => { sceneHits += sceneSentinel.GetHashCode() == 0 ? 0 : 1; return "scene-grade-" + g; };
+
+        cli.ResetHudBindings();
+
+        Assert.That(cli.RoomLookup, Is.Null);
+        Assert.That(cli.FormatTime.Target, Is.Null);
+        Assert.That(cli.FormatAttackTime.Target, Is.Null);
+        Assert.That(cli.PvpGradeName.Target, Is.Null);
+        Assert.That(cli.FormatAttackTime(2, 5), Is.EqualTo("2:05"));
+        Assert.That(cli.PvpGradeName(3), Is.EqualTo(""));
+        Assert.That(cli.FormatTime(0), Is.Not.Null);
+        Assert.That(sceneHits, Is.EqualTo(0));
+    }
 }

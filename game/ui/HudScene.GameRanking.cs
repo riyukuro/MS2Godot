@@ -76,7 +76,12 @@ public partial class HudScene
         return gameRanking = c;
     }
 
-    void UnwatchGameRanking() => unwatchGameRanking?.Invoke();
+    void UnwatchGameRanking()
+    {
+        unwatchGameRanking?.Invoke();
+        if (Ms2Godot.Net.LiveSession.Instance?.GameRanking is { } cli)
+            cli.ResetHudBindings();
+    }
 
     /// <summary>CGameRankingCli::Update (worldservice_1.cpp:9831) + UIGameRankingDialog::vfunc_72 (missing mark refresh).</summary>
     void GameRankingTick()

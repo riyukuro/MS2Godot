@@ -1178,14 +1178,30 @@ public sealed class GameRankingClient
     public Func<(int UserType, long AccountId, long CharacterId)> User = () => (0, 0, 0);
     /// <summary>CGuildManager::GetGuildId (0 when not in a guild).</summary>
     public Func<long> GuildId = () => 0;
+    static string DefaultFormatTimeImpl(long unix) => MailTexts.DateString(unix, 0);
+    static string DefaultFormatAttackTimeImpl(int m, int s) => $"{m}:{s:00}";
+    static string DefaultPvpGradeNameImpl(int _) => "";
+    static readonly Func<long, string> DefaultFormatTime = DefaultFormatTimeImpl;
+    static readonly Func<int, int, string> DefaultFormatAttackTime = DefaultFormatAttackTimeImpl;
+    static readonly Func<int, string> DefaultPvpGradeName = DefaultPvpGradeNameImpl;
+
     /// <summary>DungeonRoomTable::GetRoom(id) -> (groupType, gearScore) for Key::Category.</summary>
     public Func<int, (int GroupType, int GearScore)?> RoomLookup;
     /// <summary>CGameRankingData::Convert formatting and image prefetch hooks.</summary>
-    public Func<long, string> FormatTime = unix => MailTexts.DateString(unix, 0);
-    public Func<int, int, string> FormatAttackTime = (m, s) => $"{m}:{s:00}";
-    public Func<int, string> PvpGradeName = _ => "";
+    public Func<long, string> FormatTime = DefaultFormatTime;
+    public Func<int, int, string> FormatAttackTime = DefaultFormatAttackTime;
+    public Func<int, string> PvpGradeName = DefaultPvpGradeName;
     public Action<long, string> PrefetchProfile;
     public Action<long, string> PrefetchGuildMark;
+
+    /// <summary>Resets scene-bound lookup and formatting delegates back to stateless defaults when a HUD leaves the tree.</summary>
+    public void ResetHudBindings()
+    {
+        RoomLookup = null;
+        FormatTime = DefaultFormatTime;
+        FormatAttackTime = DefaultFormatAttackTime;
+        PvpGradeName = DefaultPvpGradeName;
+    }
 
     /// <summary>
     /// Off-thread HTTP POST to irrq.aspx (CSoapClient::RequestGameRanking, soapclient.cpp:176-241). Arguments:
