@@ -507,12 +507,11 @@ public sealed class FieldTriggers
             camera.SetSetting(set);
         }
         camera.Effects.EndInterpolation = dur;
-        if (mode == TriggerCamera.Action && actionData != null)
+        if (mode == TriggerCamera.Action && actionPath != null)
         {
-            // triggeractioncli.cpp:939-943: data's InterpolationTime < 0 takes the trigger object's EndInterpolationTime
-            var effectivePath = actionPath ?? ActionCameraPath.FromSampler(0f, actionData.StayLocked,
-                actionData.InterpolationTime < 0f ? dur : actionData.InterpolationTime, null);
-            camera.SetActionPath(effectivePath);
+            // triggeractioncli.cpp:939-945 & camera.cpp:2386-2438: only a loaded camera NIF sets StayLocked / EndInterpolation
+            camera.SetActionPath(actionPath);
+            if (actionData.InterpolationTime < 0f) camera.Effects.EndInterpolation = dur;
         }
         if (mode == TriggerCamera.Lock) EndNpcTalk?.Invoke();   // triggeractioncli.cpp:946-947: SendNpcTalkMode0
         camera.SetMode(mode, false);

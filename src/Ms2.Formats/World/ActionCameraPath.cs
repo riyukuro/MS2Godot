@@ -72,69 +72,141 @@ public sealed class ActionCameraPath
             if (nodeIdx < 0 && string.Equals(name, "Camera01", StringComparison.OrdinalIgnoreCase)) nodeIdx = i;
             if (camIdx < 0 && b.Type == "NiCamera") camIdx = i;
         }
-        int targetIdx = nodeIdx >= 0 ? nodeIdx : camIdx;
-        if (targetIdx < 0) return new ActionCameraPath(0f, data.StayLocked, data.InterpolationTime, null);
+        if (nodeIdx < 0 && camIdx < 0) return new ActionCameraPath(0f, false, data.InterpolationTime, null);
 
-        // Build parent chain from root to targetIdx so world transforms compose cleanly at any sample time.
+        // Build parent map from NifReader's long[] Children arrays.
         var parentOf = new int[blocks.Count];
         Array.Fill(parentOf, -1);
         for (int i = 0; i < blocks.Count; i++)
         {
             var b = blocks[i];
             if (!b.Has("Children")) continue;
-            if (b["Children"] is List<object> children)
+            foreach (long rawChild in b.Ints("Children"))
             {
-                foreach (var c in children)
-                {
-                    int ci = Convert.ToInt32(c);
-                    if (ci >= 0 && ci < blocks.Count && parentOf[ci] < 0) parentOf[ci] = i;
-                }
+                int ci = (int)rawChild;
+                if (ci >= 0 && ci < blocks.Count && parentOf[ci] < 0) parentOf[ci] = i;
             }
         }
-        var chain = new List<int>();
-        for (int cur = targetIdx; cur >= 0 && chain.Count < 64; cur = parentOf[cur]) chain.Add(cur);
-        chain.Reverse();
+
+        // actioncameramode.cpp:55-63: position comes from m_spCameraNode ("Camera01") and rotation from m_pCamera (NiCamera).
+        int posIdx = nodeIdx >= 0 ? nodeIdx : camIdx;
+        int rotIdx = camIdx >= 0 ? camIdx : nodeIdx;
+        var rotChain = BuildChain(parentOf, rotIdx);
+        int posStepInRot = rotChain.IndexOf(posIdx);
+        var posChain = posStepInRot >= 0 ? null : BuildChain(parentOf, posIdx);
 
         var anim = KfAnimation.FromControllers(nif);
         float maxTime = 0f;
-        foreach (int idx in chain)
+        foreach (int idx in rotChain)
             maxTime = MathF.Max(maxTime, ControllerMaxTime(blocks, idx));
-        if (camIdx >= 0 && camIdx != targetIdx)
-            maxTime = MathF.Max(maxTime, ControllerMaxTime(blocks, camIdx));
+        if (posChain != null)
+            foreach (int idx in posChain)
+                maxTime = MathF.Max(maxTime, ControllerMaxTime(blocks, idx));
 
         // Optional NiFOVController -> NiFloatInterpolator -> NiFloatData on the NiCamera block (camera.cpp:2408-2419).
         Func<float, float?> fovEval = camIdx >= 0 ? BuildFovSampler(blocks, camIdx, ref maxTime) : null;
 
-        // Pre-read static local transforms along the chain once.
-        var baseXforms = new Xform[chain.Count];
-        var names = new string[chain.Count];
-        for (int i = 0; i < chain.Count; i++)
-        {
-            baseXforms[i] = ReadLocalXform(blocks[chain[i]]);
-            names[i] = nif.NodeName(chain[i]);
-        }
+        var rotData = BuildChainData(nif, blocks, rotChain, anim);
+        var posData = posChain != null ? BuildChainData(nif, blocks, posChain, anim) : null;
 
         return new ActionCameraPath(maxTime, data.StayLocked, data.InterpolationTime, time =>
         {
             float t = Math.Clamp(time, 0f, maxTime);
-            var world = Xform.Identity;
-            for (int i = 0; i < chain.Count; i++)
+            Span<double> worldR = stackalloc double[9];
+            Vector3 pos;
+            if (posData == null)
             {
-                var local = baseXforms[i];
-                if (anim != null && !string.IsNullOrEmpty(names[i]) && anim.Channels.TryGetValue(names[i], out var ch))
-                {
-                    var tr = ch.T != null ? ch.T(t) : local.T;
-                    var rot = ch.R != null ? QuatToMat(ch.R(t)) : local.R;
-                    var sc = ch.S != null ? (float)ch.S(t) : local.S;
-                    local = new Xform(tr, rot, sc);
-                }
-                world = world.Compose(local);
+                EvaluateChain(t, rotData, posStepInRot, out pos, worldR);
             }
-            var pos = new Vector3((float)world.T.X, (float)world.T.Y, (float)world.T.Z);
-            var rotDeg = MatrixToNegatedEulerDeg(world.R);
+            else
+            {
+                Span<double> unusedR = stackalloc double[9];
+                EvaluateChain(t, posData, posData.Count - 1, out pos, unusedR);
+                EvaluateChain(t, rotData, -1, out _, worldR);
+            }
+            var rotDeg = MatrixToNegatedEulerDeg(worldR);
             float? fov = fovEval?.Invoke(t);
             return (pos, rotDeg, fov);
         });
+    }
+
+    sealed class ChainData
+    {
+        public int Count;
+        public Vec3[] BaseT;
+        public double[][] BaseR;
+        public float[] BaseS;
+        public KfChannel[] Channels;
+    }
+
+    static List<int> BuildChain(int[] parentOf, int leafIdx)
+    {
+        var chain = new List<int>();
+        for (int cur = leafIdx; cur >= 0 && chain.Count < 64; cur = parentOf[cur]) chain.Add(cur);
+        chain.Reverse();
+        return chain;
+    }
+
+    static ChainData BuildChainData(NifFile nif, IReadOnlyList<NifStruct> blocks, List<int> chain, KfAnimation anim)
+    {
+        int n = chain.Count;
+        var d = new ChainData
+        {
+            Count = n,
+            BaseT = new Vec3[n],
+            BaseR = new double[n][],
+            BaseS = new float[n],
+            Channels = new KfChannel[n],
+        };
+        for (int i = 0; i < n; i++)
+        {
+            var xf = ReadLocalXform(blocks[chain[i]]);
+            d.BaseT[i] = xf.T;
+            d.BaseR[i] = xf.R;
+            d.BaseS[i] = (float)xf.S;
+            string name = nif.NodeName(chain[i]);
+            if (anim != null && !string.IsNullOrEmpty(name) && anim.Channels.TryGetValue(name, out var ch))
+                d.Channels[i] = ch;
+        }
+        return d;
+    }
+
+    static void EvaluateChain(float t, ChainData d, int posStep, out Vector3 capturedPos, Span<double> worldR)
+    {
+        double tx = 0, ty = 0, tz = 0, ws = 1.0;
+        worldR[0] = 1; worldR[1] = 0; worldR[2] = 0;
+        worldR[3] = 0; worldR[4] = 1; worldR[5] = 0;
+        worldR[6] = 0; worldR[7] = 0; worldR[8] = 1;
+        Span<double> localR = stackalloc double[9];
+        Span<double> tmpR = stackalloc double[9];
+        capturedPos = default;
+
+        for (int i = 0; i < d.Count; i++)
+        {
+            var ch = d.Channels[i];
+            var lt = ch?.T != null ? ch.T(t) : d.BaseT[i];
+            if (ch?.R != null) QuatToMat(ch.R(t), localR);
+            else d.BaseR[i].AsSpan().CopyTo(localR);
+            double ls = ch?.S != null ? ch.S(t) : d.BaseS[i];
+
+            // world = world.Compose(local): T' = ws * (worldR * lt) + T; R' = worldR * localR; S' = ws * ls
+            tx += ws * (worldR[0] * lt.X + worldR[1] * lt.Y + worldR[2] * lt.Z);
+            ty += ws * (worldR[3] * lt.X + worldR[4] * lt.Y + worldR[5] * lt.Z);
+            tz += ws * (worldR[6] * lt.X + worldR[7] * lt.Y + worldR[8] * lt.Z);
+            for (int r = 0; r < 3; r++)
+            {
+                int ro = r * 3;
+                double a0 = worldR[ro], a1 = worldR[ro + 1], a2 = worldR[ro + 2];
+                tmpR[ro] = a0 * localR[0] + a1 * localR[3] + a2 * localR[6];
+                tmpR[ro + 1] = a0 * localR[1] + a1 * localR[4] + a2 * localR[7];
+                tmpR[ro + 2] = a0 * localR[2] + a1 * localR[5] + a2 * localR[8];
+            }
+            tmpR.CopyTo(worldR);
+            ws *= ls;
+
+            if (i == posStep)
+                capturedPos = new Vector3((float)tx, (float)ty, (float)tz);
+        }
     }
 
     /// <summary>Evaluates the camera path at <paramref name="time"/> seconds, clamped to [0, <see cref="MaxTime"/>].</summary>
@@ -144,7 +216,10 @@ public sealed class ActionCameraPath
     /// <summary>
     /// NiMatrix3::ToEulerAnglesXYZ negated and converted to degrees (actioncameramode.cpp:74-77, triggeractioncli.cpp:932-934).
     /// </summary>
-    public static Vector3 MatrixToNegatedEulerDeg(double[] m)
+    public static Vector3 MatrixToNegatedEulerDeg(double[] m) => MatrixToNegatedEulerDeg(m.AsSpan());
+
+    /// <summary>Zero-allocation span overload of <see cref="MatrixToNegatedEulerDeg(double[])"/>.</summary>
+    public static Vector3 MatrixToNegatedEulerDeg(ReadOnlySpan<double> m)
     {
         double r02 = Math.Clamp(m[2], -1.0, 1.0);
         double ry = Math.Asin(r02);
@@ -225,13 +300,10 @@ public sealed class ActionCameraPath
     {
         var list = new List<(float, float)>();
         if (keyGroup == null || !keyGroup.Has("Keys")) return list;
-        if (keyGroup["Keys"] is List<object> raw)
+        foreach (var k in keyGroup.Structs("Keys"))
         {
-            foreach (var item in raw)
-            {
-                if (item is NifStruct k && k.Has("Time") && k.Has("Value"))
-                    list.Add((k.Float("Time"), k.Float("Value")));
-            }
+            if (k != null && k.Has("Time") && k.Has("Value"))
+                list.Add((k.Float("Time"), k.Float("Value")));
         }
         return list;
     }
@@ -271,17 +343,14 @@ public sealed class ActionCameraPath
         m.Float("m31"), m.Float("m32"), m.Float("m33"),
     };
 
-    static double[] QuatToMat(Quat q)
+    static void QuatToMat(Quat q, Span<double> o)
     {
         double w = q.W, x = q.X, y = q.Y, z = q.Z;
         double xx = x * x, yy = y * y, zz = z * z;
         double xy = x * y, xz = x * z, yz = y * z;
         double wx = w * x, wy = w * y, wz = w * z;
-        return new[]
-        {
-            1 - 2 * (yy + zz), 2 * (xy - wz), 2 * (xz + wy),
-            2 * (xy + wz), 1 - 2 * (xx + zz), 2 * (yz - wx),
-            2 * (xz - wy), 2 * (yz + wx), 1 - 2 * (xx + yy),
-        };
+        o[0] = 1 - 2 * (yy + zz); o[1] = 2 * (xy - wz); o[2] = 2 * (xz + wy);
+        o[3] = 2 * (xy + wz); o[4] = 1 - 2 * (xx + zz); o[5] = 2 * (yz - wx);
+        o[6] = 2 * (xz - wy); o[7] = 2 * (yz + wx); o[8] = 1 - 2 * (xx + yy);
     }
 }

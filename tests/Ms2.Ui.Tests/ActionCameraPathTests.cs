@@ -1,4 +1,5 @@
 using System.Numerics;
+using Ms2.Formats.Nif;
 using Ms2.Formats.World;
 using Ms2.Net;
 using Ms2.Ui;
@@ -12,6 +13,90 @@ namespace Ms2.Ui.Tests;
 /// </summary>
 public class ActionCameraPathTests
 {
+    static NifStruct Vec3Struct(float x, float y, float z) => new() { ["x"] = x, ["y"] = y, ["z"] = z };
+
+    static NifStruct Mat3Struct(double[] m) => new()
+    {
+        ["m11"] = (float)m[0], ["m12"] = (float)m[1], ["m13"] = (float)m[2],
+        ["m21"] = (float)m[3], ["m22"] = (float)m[4], ["m23"] = (float)m[5],
+        ["m31"] = (float)m[6], ["m32"] = (float)m[7], ["m33"] = (float)m[8],
+    };
+
+    static NifFile BuildTestCameraNif(float camYawDeg)
+    {
+        var nif = new NifFile();
+        nif.Strings.AddRange(new[] { "Scene Root", "Camera01", "Camera01_Cam" });
+
+        double[] eye = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+        double[] camRot = new double[9];
+        CameraMath.FromEuler(0f, 0f, -camYawDeg, camRot);
+
+        var root = new NifStruct
+        {
+            Type = "NiNode",
+            ["Name"] = 0L,
+            ["Translation"] = Vec3Struct(10f, 0f, 0f),
+            ["Rotation"] = Mat3Struct(eye),
+            ["Scale"] = 1f,
+            ["Children"] = new long[] { 1L },
+        };
+        var camNode = new NifStruct
+        {
+            Type = "NiNode",
+            ["Name"] = 1L,
+            ["Translation"] = Vec3Struct(100f, 200f, 300f),
+            ["Rotation"] = Mat3Struct(eye),
+            ["Scale"] = 1f,
+            ["Children"] = new long[] { 2L },
+        };
+        var niCam = new NifStruct
+        {
+            Type = "NiCamera",
+            ["Name"] = 2L,
+            ["Translation"] = Vec3Struct(5f, 0f, 0f),
+            ["Rotation"] = Mat3Struct(camRot),
+            ["Scale"] = 1f,
+        };
+        nif.Blocks.Add(root);
+        nif.Blocks.Add(camNode);
+        nif.Blocks.Add(niCam);
+        nif.Roots.Add(0);
+        return nif;
+    }
+
+    [Test]
+    public void FromNifUsesCamera01PositionAndNiCameraWorldRotation()
+    {
+        var nif = BuildTestCameraNif(30f);
+        var data = new ActionCameraData("test", "test.nif", StayLocked: true, InterpolationTime: 0.5f);
+        var path = ActionCameraPath.FromNif(nif, data);
+        Assert.That(path, Is.Not.Null);
+        Assert.That(path.HasCamera, Is.True);
+
+        var (pos, rotDeg, _) = path.Sample(0f);
+        // Position comes from Camera01 (Scene Root 10 + Camera01 100 = 110; NOT NiCamera's +5 offset)
+        Assert.That(pos.X, Is.EqualTo(110f).Within(1e-3f));
+        Assert.That(pos.Y, Is.EqualTo(200f).Within(1e-3f));
+        Assert.That(pos.Z, Is.EqualTo(300f).Within(1e-3f));
+        // Rotation comes from NiCamera (Z = +30 deg, NOT Camera01's 0 deg)
+        Assert.That(rotDeg.Z, Is.EqualTo(30f).Within(1e-2f));
+    }
+
+    [Test]
+    public void SampleAllocatesZeroBytesPerFrame()
+    {
+        var nif = BuildTestCameraNif(25f);
+        var data = new ActionCameraData("test", "test.nif", StayLocked: false, InterpolationTime: 0f);
+        var path = ActionCameraPath.FromNif(nif, data);
+        // Warm up JIT
+        for (int i = 0; i < 10; i++) _ = path.Sample(0f);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) _ = path.Sample(0f);
+        long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(alloc, Is.EqualTo(0), $"ActionCameraPath.Sample allocated {alloc} B across 100 calls");
+    }
+
     [Test]
     public void MatrixToNegatedEulerDegRoundTripsCameraMathFromEuler()
     {
