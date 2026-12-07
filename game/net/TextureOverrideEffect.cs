@@ -24,6 +24,7 @@ namespace Ms2Godot.Net;
 public sealed partial class TextureOverrideEffect : Node3D
 {
     public static int Made;
+    static readonly List<TextureOverrideEffect> Active = new();
     struct Swap { public MeshInstance3D Mesh; public int Surface; public Material Before; public ShaderMaterial Mine; }
     readonly List<Swap> swaps = new();
     Node3D owner;
@@ -76,6 +77,7 @@ public sealed partial class TextureOverrideEffect : Node3D
         started = true;
         // a null texture still makes the layers (the client's layer takes a null base texture): the mesh shows no texture
         if (owner != null && IsInstanceValid(owner)) Walk(owner);
+        if (swaps.Count > 0) Active.Add(this);
     }
 
     void Walk(Node n)
@@ -108,23 +110,75 @@ public sealed partial class TextureOverrideEffect : Node3D
         if (stopped) return;
         stopped = true;
         // the last first, as the layers came on (TextureOverrideEffect::FUN_14184bd70 @0x14184bd70, textureoverrideeffectparam.cpp:152-160)
+        Active.Remove(this);
         for (int k = swaps.Count - 1; k >= 0; k--)
         {
             var s = swaps[k];
+            bool disposeMine = false;
+            var before = s.Before != null && IsInstanceValid(s.Before) ? s.Before : null;
             if (IsInstanceValid(s.Mesh) && s.Mesh.Mesh != null && s.Surface < s.Mesh.GetSurfaceOverrideMaterialCount())
             {
                 var now = s.Mesh.GetSurfaceOverrideMaterial(s.Surface);
-                if (now == s.Mine) s.Mesh.SetSurfaceOverrideMaterial(s.Surface, s.Before);
+                if (now == s.Mine)
+                {
+                    s.Mesh.SetSurfaceOverrideMaterial(s.Surface, before);
+                    disposeMine = true;
+                }
+                // another active override stacked on top of ours: splice our slot out of its restore chain (TextureLayerManager::RemoveLayer)
+                else if (UnlinkBefore(s.Mesh, s.Surface, s.Mine, before))
+                    disposeMine = true;
                 // the INSTANCE_PARAMS copy of this override (ModelBuilder.UseInstanceParams after the start): match HasCtrl == false
                 // and BaseTex so a dye-less material upgraded with a different texture is not clobbered
                 else if (now is ShaderMaterial cur && ModelBuilder.HasInstanceParams(cur.Shader) && !ModelBuilder.HasInstanceParams(s.Mine.Shader)
-                    && !HasCtrlParam(cur) && SameOverrideTex(cur, texture)
-                    && (s.Before ?? s.Mesh.Mesh.SurfaceGetMaterial(s.Surface)) is ShaderMaterial old)
+                    && !HasCtrlParam(cur) && SameOverrideTex(cur, texture) && !OwnedByActive(s.Mesh, s.Surface, cur)
+                    && (before ?? s.Mesh.Mesh.SurfaceGetMaterial(s.Surface)) is ShaderMaterial old)
+                {
                     s.Mesh.SetSurfaceOverrideMaterial(s.Surface, ModelBuilder.InstanceCopy(old) ?? old);
+                    disposeMine = true;
+                }
             }
-            s.Mine?.Dispose();
+            else
+            {
+                UnlinkBefore(s.Mesh, s.Surface, s.Mine, before);
+                disposeMine = true;
+            }
+            if (disposeMine) s.Mine?.Dispose();
         }
         swaps.Clear();
+    }
+
+    static bool UnlinkBefore(MeshInstance3D mesh, int surface, ShaderMaterial mine, Material before)
+    {
+        bool unlinked = false;
+        for (int i = 0; i < Active.Count; i++)
+        {
+            var other = Active[i];
+            for (int j = 0; j < other.swaps.Count; j++)
+            {
+                var os = other.swaps[j];
+                if (os.Mesh == mesh && os.Surface == surface && os.Before == mine)
+                {
+                    os.Before = before;
+                    other.swaps[j] = os;
+                    unlinked = true;
+                }
+            }
+        }
+        return unlinked;
+    }
+
+    static bool OwnedByActive(MeshInstance3D mesh, int surface, ShaderMaterial mat)
+    {
+        for (int i = 0; i < Active.Count; i++)
+        {
+            var other = Active[i];
+            for (int j = 0; j < other.swaps.Count; j++)
+            {
+                var os = other.swaps[j];
+                if (os.Mesh == mesh && os.Surface == surface && os.Mine == mat) return true;
+            }
+        }
+        return false;
     }
 
     static bool HasCtrlParam(ShaderMaterial cur)

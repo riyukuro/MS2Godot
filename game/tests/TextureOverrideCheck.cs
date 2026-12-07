@@ -182,6 +182,45 @@ public partial class TextureOverrideCheck : Node3D
             RemoveChild(tempOwner); tempOwner.Free();
         }
 
+        // two overlapping overrides on one actor: first stops before second -> every surface restores with no ObjectDisposedException
+        {
+            var fxA = TextureOverrideEffect.Make(part, actor, builder);
+            actor.AddChild(fxA);
+            var fxB = TextureOverrideEffect.Make(part, actor, builder);
+            actor.AddChild(fxB);
+            actor.RemoveChild(fxA); fxA.Free();
+            foreach (var o in own)
+                Check(Base(o.Mi, o.I) == fxB.Texture && !Ctrl(o.Mi, o.I), $"stacked mid: {o.Mi.Name}/{o.I} lost second override");
+            try
+            {
+                actor.RemoveChild(fxB); fxB.Free();
+            }
+            catch (System.Exception ex)
+            {
+                Check(false, $"stacked override stop threw {ex.GetType().Name}: {ex.Message}");
+            }
+            foreach (var o in own)
+                Check(o.Mi.GetSurfaceOverrideMaterial(o.I) == o.Over && Base(o.Mi, o.I) == o.Tex && Ctrl(o.Mi, o.I) == o.Ctrl,
+                    $"stacked off: {o.Mi.Name}/{o.I} not restored");
+            foreach (var o in own) o.Mi.SetSurfaceOverrideMaterial(o.I, o.Over);
+        }
+
+        // two overlapping overrides on one actor: second stops before first -> first stays on until it stops
+        {
+            var fxA = TextureOverrideEffect.Make(part, actor, builder);
+            actor.AddChild(fxA);
+            var fxB = TextureOverrideEffect.Make(part, actor, builder);
+            actor.AddChild(fxB);
+            actor.RemoveChild(fxB); fxB.Free();
+            foreach (var o in own)
+                Check(Base(o.Mi, o.I) == fxA.Texture && !Ctrl(o.Mi, o.I), $"stacked lifo mid: {o.Mi.Name}/{o.I} lost first override");
+            actor.RemoveChild(fxA); fxA.Free();
+            foreach (var o in own)
+                Check(o.Mi.GetSurfaceOverrideMaterial(o.I) == o.Over && Base(o.Mi, o.I) == o.Tex && Ctrl(o.Mi, o.I) == o.Ctrl,
+                    $"stacked lifo off: {o.Mi.Name}/{o.I} not restored");
+            foreach (var o in own) o.Mi.SetSurfaceOverrideMaterial(o.I, o.Over);
+        }
+
         // a part that lasts: ends by itself
         {
             var p = new EffectPart { Type = "textureoverride", TypeId = EffectSkipTable.TypeTextureOverride, OverrideTexture = part.OverrideTexture, Duration = 0.1f };
