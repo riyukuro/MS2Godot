@@ -208,6 +208,7 @@ public partial class HudScene
             book.VoteStarted -= voteStarted; book.VoteEnded -= voteEnded; book.Noted -= noted; book.ChaosMeterAsked -= ChaosDpsOnPartyOpen;
             if (live != null) { live.PartyWindowOpen = () => false; live.DungeonMatchErrorReceived -= matchError; live.RoomDungeonErrorReceived -= notices.OnRoomDungeonError; live.DungeonWaitingReceived -= OnDungeonWaiting; live.ShadowExpeditionReceived -= OnShadowExpedition; live.DarkStreamReceived -= OnDarkStream; UnhookFishing(live); live.DungeonRewardReceived -= OnDungeonReward; live.DungeonRewardOpenRequested -= OnDungeonRewardOpenRequested; live.DungeonClosingPhotoReceived -= OnDungeonClosingPhoto; }
             ChatLog.PartyLinks = null;
+            if (partyMissionHandler != null) { live?.DungeonMissionHandlers.Unregister(partyMissionHandler); partyMissionHandler = null; }   // the window's handler leaves with the HUD
         };
         if (book.IsInParty) OpenParty();
     }
@@ -217,6 +218,25 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         try { return live?.FieldId is { } id ? FieldData.FindById(assets.Packs, id) : FieldData.FindByXBlock(assets.Packs, xblock); }
         catch (Exception e) { GD.PushWarning("party field data: " + e.Message); return null; }
+    }
+
+    /// <summary>The open party window's 0x100 handler (OnLoadComplete's RegisterHandler, uipartydialog.cpp:600), while it is registered.</summary>
+    Action<Maple2.PacketLib.Tools.ByteReader> partyMissionHandler;
+
+    /// <summary>
+    /// The field entry for a party window kept open: the client's CloseClosableDialogs closes it at the field leave and the open list
+    /// reopens it (uiservice.cpp:1496, :747), so its OnLoadComplete runs RefreshAll and registers its 0x100 handler again, after any
+    /// handler registered meanwhile (uipartydialog.cpp:598-600). Ours keeps the window (ReopenedAtFieldEnter), so it does those two here.
+    /// </summary>
+    void PartyOnFieldEntry()
+    {
+        if (!PartyWindowOpen) return;
+        if (partyMissionHandler != null && Ms2Godot.Net.LiveSession.Instance is { } live)
+        {
+            live.DungeonMissionHandlers.Unregister(partyMissionHandler);
+            live.DungeonMissionHandlers.Register(partyMissionHandler);
+        }
+        party.RefreshAll();
     }
 
     /// <summary>OpenDialog(0x4e45) = FUN_141924680: opens only a closed dialog; the movie loads and OnLoadComplete fills it.</summary>
@@ -255,9 +275,11 @@ public partial class HudScene
         // OnLoadComplete's RegisterHandler(0x100) (uipartydialog.cpp:600), dropped by vfunc_26 at the unload (:617).
         Action<Maple2.PacketLib.Tools.ByteReader> missionHandler = c.OnDungeonMissionPacket;
         live?.DungeonMissionHandlers.Register(missionHandler);
+        partyMissionHandler = missionHandler;
         c.Unloaded += () =>
         {
             live?.DungeonMissionHandlers.Unregister(missionHandler);
+            if (partyMissionHandler == missionHandler) partyMissionHandler = null;
             m.Host.Unload();
             m.QueueFree();
             if (partyMovie == m) { partyMovie = null; party = null; }

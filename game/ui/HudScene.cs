@@ -2031,6 +2031,7 @@ public partial class HudScene : Node, IUiStageHost
         OpenHomeInfoOnEntry();
         OpenHomeResizeOnEntry();
         HouseMarksOnEntry();
+        PartyOnFieldEntry();        // the open list's 0x4e45 (uiservice.cpp:747): the kept party window refreshes and registers again
         ChaosDpsOnEntry();          // the open list's 0x4f23 runs at every field entry (uiservice.cpp:751-754)
     }
 
