@@ -14,6 +14,19 @@ public partial class LiveSession
 
     /// <summary>Session-lived PC bang play bonus &amp; gift state (UIPcBangDialog 0x4ecf, uipcbangdialog.cpp).</summary>
     public readonly Ms2.Ui.PcBangState PcBang = new();
+
+    /// <summary>Session-lived cash shop state (CCashMarketMan, cashinventorybag.cpp).</summary>
+    public readonly Ms2.Ui.CashMarketState CashMarket = new();
+
+    /// <summary>Sends an outbound Cash request (SendOp 0x6A KMS / 0x6B GMS2).</summary>
+    public void SendCash(IOutPacket packet) { if (packet != null) Send(packet); }
+
+    /// <summary>CCashMarketMan::OnCash (@0x140b06020, cashinventorybag.cpp:304, networkservice.cpp:694).</summary>
+    void OnCash(CashPacket m)
+    {
+        CashMarket.Apply(m);
+        if (LogPackets) GD.Print($"live: Cash mode={m.Mode} kind={m.Kind} code={m.ResultCode} cash={CashMarket.Balance} enabled={CashMarket.Enabled}");
+    }
     bool? pcBangFeature;
     bool PcBangFeature()
     {

@@ -55,6 +55,8 @@ public static class GameMenuBindings
         0x4e5b,
         // the VIP / Premium Club window (0x4f1b): entry 23 "vip" (FUN_14193bda0, feature 0x4a)
         0x4f1b,
+        // the cash shop window (0x4ebc): entry 16 "cashshop" (FUN_14193b5b0, gated by CCashMarketMan::GetFlag)
+        0x4ebc,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -66,14 +68,13 @@ public static class GameMenuBindings
         GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop, GameMenuActions.ToggleUgcDesign,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun, GameMenuActions.ToggleCashAttend,
         GameMenuActions.OpenLongTermAttendGift, GameMenuActions.ToggleRps, GameMenuActions.ToggleGallery,
-        GameMenuActions.ToggleVip,
+        GameMenuActions.ToggleVip, GameMenuActions.ToggleCashShop,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
     public static readonly IReadOnlyDictionary<int, string> NotPorted = new Dictionary<int, string>
     {
         [14] = "maver (maview): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
-        [16] = "cashshop: dialog 0x4ebc is not ported (FUN_14193b5b0 shows common box 0xa69 without the cash market flag)",
         [22] = "home: the home return flow (FUN_14193b750) and the no-home dialog 0x4f3f are not ported",
         [30] = "beauty_hair: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [31] = "beauty_item: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
@@ -145,6 +146,7 @@ public static class GameMenuBindings
         GameMenuActions.ToggleRps => RpsEventDialogController.UiId,
         GameMenuActions.ToggleGallery => GalleryEventDialogController.UiId,
         GameMenuActions.ToggleVip => featureEnabled?.Invoke(VipDialogController.FeatureId) == true ? VipDialogController.UiId : 0,
+        GameMenuActions.ToggleCashShop => CashShopDialogController.UiId,
         null => def.UiId,
         _ => 0,
     };

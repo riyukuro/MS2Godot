@@ -1,0 +1,83 @@
+using Godot;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The cash shop window, UICashShopDialog (0x4ebc, movie uicashshopdialog, <see cref="CashShopDialogController"/>)
+/// over the live session's <see cref="CashMarketState"/>. Opened from game menu entry 16 ("cashshop",
+/// UIGameMenuDialog::FUN_14193b5b0, uigamemenudialog.cpp:1805). External real-money charge/unlock flows stay no-ops.
+/// </summary>
+public partial class HudScene
+{
+    CashShopDialogController cashShop;
+    MovieDialog cashShopMovie;
+    bool cashShopWatched;
+    Action unwatchCashShop;
+    readonly CashMarketState offlineCashMarket = new();
+
+    bool CashShopOpen => cashShop != null && !cashShop.IsClosed && cashShopMovie != null;
+    public bool CashShopOpenScripted => CashShopOpen;
+
+    CashMarketState ActiveCashMarket => Ms2Godot.Net.LiveSession.Instance?.CashMarket ?? offlineCashMarket;
+
+    void WatchCashShop()
+    {
+        if (cashShopWatched) return;
+        cashShopWatched = true;
+        var state = ActiveCashMarket;
+        Action<int> onBox = id => MessageBoxQueue.ShowMessageBox(hudModel.Tables.Common(id) ?? "", 0, null, "");
+        Action<int> onNotice = id => SystemNoticeText(hudModel.Tables.Common(id) ?? "");
+        state.ErrorBoxId += onBox;
+        state.ErrorNoticeId += onNotice;
+        unwatchCashShop = () =>
+        {
+            state.ErrorBoxId -= onBox;
+            state.ErrorNoticeId -= onNotice;
+            if (cashShop != null && cashShopMovie != null) cashShop.CloseAtOnce();
+            if (cashShopMovie != null) { cashShopMovie.Host.Unload(); cashShopMovie.QueueFree(); cashShopMovie = null; }
+            cashShop = null;
+            cashShopWatched = false;
+            unwatchCashShop = null;
+        };
+    }
+
+    /// <summary>UIGameMenuDialog::FUN_14193b5b0 (@0x14193b5b0, uigamemenudialog.cpp:1805).</summary>
+    public void ToggleCashShop()
+    {
+        if (!ActiveCashMarket.Enabled)
+        {
+            MessageBoxQueue.ShowMessageBox(hudModel.Tables.Common(CashShopDialogController.ClosedBoxStringId) ?? "", 0, null, "");
+            return;
+        }
+        if (CashShopOpen) { cashShop.Close(); return; }
+        OpenCashShop();
+    }
+
+    public void OpenCashShop()
+    {
+        if (GuideRefusesOpen("CashShopDialog")) return;
+        WatchCashShop();
+        if (CashShopOpen) return;
+        if (cashShopMovie != null) { cashShopMovie.Host.Unload(); cashShopMovie.QueueFree(); cashShopMovie = null; }
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var c = new CashShopDialogController(ActiveCashMarket)
+        {
+            Send = p => live?.SendCash(p),
+            ShowBoxId = id => MessageBoxQueue.ShowMessageBox(hudModel.Tables.Common(id) ?? "", 0, null, ""),
+            ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        };
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            m.Host.Unload();
+            m.QueueFree();
+            if (cashShopMovie == m) { cashShopMovie = null; cashShop = null; }
+        };
+        cashShop = c;
+        cashShopMovie = m;
+        GD.Print($"cash shop: load={m.Loaded}");
+        uiRoot.AddChild(m);
+    }
+}

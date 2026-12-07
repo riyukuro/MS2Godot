@@ -279,6 +279,7 @@ public enum Inbound : ushort {
     SetPcBang = 0xB5,           // RecvOp SetPcBang (commonfiles/opcodes.h): CSceneStateGame::OnSetPcbang @0x141733f50 (scenestategame.cpp:7952); GMS2 0xB7
     SteamCashShop = 0xED,       // RecvOp SteamCashShop (commonfiles/opcodes.h): CNetworkService::OnPacket -> IClientPlatform::vfunc_42 (networkservice.cpp:703, ms2clientplatformbase.cpp:338, ms2clientplatformtencent.cpp:163); GMS2 0xEF
     PcBangBonus = 0xA5,         // RecvOp PcBangBonus (commonfiles/opcodes.h): UIPcBangDialog::OnPacket @0x141323f40 (uipcbangdialog.cpp:269); GMS2 0xA7
+    Cash = 0xAD,                // RecvOp Cash (commonfiles/opcodes.h): CCashMarketMan::OnCash @0x140b06020 (networkservice.cpp:694, cashinventorybag.cpp:304); GMS2 0xAF
 }
 
 public enum Outbound : ushort {
@@ -451,4 +452,5 @@ public enum Outbound : ushort {
     ItemBillboard = 0x9E,   // SendOp::ItemBillboard: UIItemBillBoardDialog::SendItemBillboard @0x140c33fd0 and the install form (uiitembillboarddialog.cpp:560); GMS2 0x9F
     PremiumClub = 0x8E,     // SendOp::PremiumClub: UIVIPDialog (uivipdialog.cpp:156, 206) and UIVIPGoodsShopDialog (uivipgoodsshopdialog.cpp:182, 536); GMS2 0x8F
     PcBangBonus = 0x67,     // SendOp::PcBangBonus: UIPcBangDialog (uipcbangdialog.cpp:257, 389, 581, 699) and UIUpperHudDialog (uiupperhuddialog.cpp:499); GMS2 0x68
+    Cash = 0x6A,            // SendOp::Cash: CCashMarketMan::SendCashMode0..7 (cashinventorybag.cpp:332-415); GMS2 0x6B
 }

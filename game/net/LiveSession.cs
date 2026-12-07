@@ -4300,6 +4300,8 @@ public partial class LiveSession : Node
                 OnSetPcBang(Ms2.Net.Packets.SetPcBang.Read(p.Reader()));   // OnSetPcbang (scenestategame.cpp:7952)
             else if (game.Is(p, Inbound.PcBangBonus))
                 OnPcBangBonus(Ms2.Net.Packets.PcBangBonus.Read(p.Reader()));   // UIPcBangDialog::OnPacket (uipcbangdialog.cpp:269)
+            else if (game.Is(p, Inbound.Cash))
+                OnCash(Ms2.Net.Packets.CashPacket.Read(p.Reader()));   // CCashMarketMan::OnCash (cashinventorybag.cpp:304)
             else if (game.Is(p, Inbound.SteamCashShop))
                 OnSteamCashShop(Ms2.Net.Packets.SteamCashShop.Read(p.Reader()));   // SteamCashShop (networkservice.cpp:703)
             else if (game.Is(p, Inbound.ResponsePet))
