@@ -195,6 +195,17 @@ public partial class LiveSession : Node
     /// <summary>The last character list's EndList flag (m_1e8, OnCharacterListPacket mode 4): the game start checks the
     /// name first (<see cref="Ms2.Ui.InvalidNameRename"/>).</summary>
     public bool CheckNames;
+    /// <summary>DAT_143ab2a30 (uicharacterlistdialog.cpp:900,1105,1113; storeslot.cpp:454,480): whether the account
+    /// currently has character <paramref name="characterId"/> on the live character list. Returns true when the list is
+    /// empty (offline or mid-return to character select) so a living alt is never falsely treated as deleted.</summary>
+    public bool AccountHasCharacter(long characterId)
+    {
+        var list = Session.Characters;
+        if (list == null || list.Count == 0) return true;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].User.CharacterId == characterId) return true;
+        return false;
+    }
     /// <summary>The quest state the quest packets build (live only; the quest log reads it, offline it stays empty).</summary>
     public readonly QuestBook Quests = new();
     /// <summary>CPartyManager's party from the party packets (0x53); live only.</summary>

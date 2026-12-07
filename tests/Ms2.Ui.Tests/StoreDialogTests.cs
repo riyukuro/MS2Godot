@@ -737,4 +737,27 @@ public class StoreDialogTests
         inv.SlotDroppedOn(InventoryController.SlotName(0), "Scroll.0", scroll);
         Assert.That(scroll.Removed, Is.EqualTo(new[] { "Scroll.0" }));
     }
+
+    [Test]
+    [GameData]
+    public void UnwiredAccountHasCharacterNeverOffersDeleteForOtherCharacter()
+    {
+        var itemId = RealId(Rig().Model);
+        var rec = Item(itemId, 89, 0, 1);
+        rec.Transfer.HasBinding = true;
+        rec.Transfer.BindingId = 999;
+        rec.Transfer.BindingName = "LivingAlt";
+        var (bag, _) = BagWith();
+        var w = BankedRig(rec, bag);
+        w.Model.HasLocalPlayer = true;
+        w.C.SelfId = () => 1;
+        w.C.AccountHasCharacter = null;   // unwired default must assume character exists, never offer mode-10 delete
+        var plainBoxes = new List<string>();
+        w.C.ShowBox = (m, _) => plainBoxes.Add(m);
+
+        Assert.That(w.C.WithdrawSlot(0), Is.True);
+        Assert.That(w.Sent, Is.Empty, "bound to other character never withdraws");
+        Assert.That(w.Boxes, Is.Empty, "unwired AccountHasCharacter must never open destroy_store_item");
+        Assert.That(plainBoxes, Is.EqualTo(new[] { w.Model.Tables.Common(0xfc) }), "shows bound-to-alt box 0xfc");
+    }
 }

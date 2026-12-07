@@ -135,6 +135,7 @@ public partial class HudScene
         c.IsTalking = () => live.IsTalking();
         c.EndTalk = live.EndTalk;
         c.SelfId = () => live.CharacterId;
+        c.AccountHasCharacter = live.AccountHasCharacter;
         c.LocalPlayerDead = () => live.Me is { Dead: true };
         c.LinkItem = ChatLog.LinkItem;
         c.DestroySound = PlayDestroySound;

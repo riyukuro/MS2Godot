@@ -328,7 +328,7 @@ public class StoreDialogController : UiController, IStoreSlotOwner
         if (item == null) return false;
 
         long self = SelfId();
-        Func<long, bool> hasChar = AccountHasCharacter ?? (id => id == self);
+        Func<long, bool> hasChar = AccountHasCharacter ?? (static _ => true);
         string msg = "";
 
         // FUN_1406344b0 (itemsocketsystemutil.cpp:2550-2581): transfer binding (kind 1), then socket gem binding (kind 2)
