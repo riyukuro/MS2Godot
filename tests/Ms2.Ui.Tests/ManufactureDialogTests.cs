@@ -206,4 +206,30 @@ public class ManufactureDialogTests
         Assert.That(layers.IsVisible(manu.LoadLayer), Is.True, "must remain visible while UITalkCinematic is open");
         Assert.That(layers.IsVisible(maid.LoadLayer), Is.True, "must remain visible while UITalkCinematic is open");
     }
+
+    [Test]
+    [GameData]
+    public void UpperHudMaidStatusButtonListensForItsClick()
+    {
+        // OnLoadComplete (uiupperhuddialog.cpp:262) adds the buttonClick listener of m_maidStatusButton (OnMaidStatusClick :485)
+        var c = new UpperHudController();
+        Load(c);
+        var btn = c.Host.Child("m_maidStatusButton");
+        Assert.That(btn, Is.Not.Null);
+        Assert.That(Rt.ToBoolean(c.Host.Invoke(btn, "hasEventListener", "buttonClick")), Is.True);
+    }
+
+    [Test]
+    [GameData]
+    public void UpperHudMaidStatusButtonRaisesToggleMaidStatus()
+    {
+        var c = new UpperHudController();
+        int clicks = 0;
+        c.ToggleMaidStatus += () => clicks++;
+        Load(c);
+        var btn = c.Host.Child("m_maidStatusButton");
+        Assert.That(btn, Is.Not.Null);
+        c.Host.Invoke(btn, "dispatchEvent", c.Host.RT.Construct(c.Host.RT.GetClass("scaleform.clik.events.ButtonEvent"), new object[] { "buttonClick" }));
+        Assert.That(clicks, Is.EqualTo(1), "OnMaidStatusClick (uiupperhuddialog.cpp:262,485) toggles 0x4ec9");
+    }
 }

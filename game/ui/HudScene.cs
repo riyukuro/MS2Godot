@@ -1079,6 +1079,7 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide.ToggleDictionary += ToggleGameDictionary;
         upperHudSide.ToggleFishingBook += ToggleFishingBook;
         upperHudSide.ToggleTokenPocket += ToggleTokenPocket;
+        upperHudSide.ToggleMaidStatus += ToggleManufactureStatus;
         upperHudSide.ToggleKeySettingSelect += ToggleKeySettingSelect;
         upperHudSide.ToggleKeyboardGuide += ToggleKeyboardGuide;
         upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));

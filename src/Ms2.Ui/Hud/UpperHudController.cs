@@ -46,6 +46,8 @@ public sealed class UpperHudController : UiController
         }
         if (Host.Child("m_tokenPocketButton") is { } tokenPocket)
             Listen(tokenPocket, "buttonClick", () => ToggleTokenPocket?.Invoke());     // AddClickHandler(OnTokenPocketClick)
+        if (Host.Child("m_maidStatusButton") is { } maidStatus)
+            Listen(maidStatus, "buttonClick", () => ToggleMaidStatus?.Invoke());       // AddClickHandler(OnMaidStatusClick, :262-263)
         if (Host.Child("m_fishingBookButton") is { } fishingBook)
             Listen(fishingBook, "buttonClick", () => ToggleFishingBook?.Invoke());   // AddClickHandler(OnFishingBookClick)
         if (Host.Child("m_keyboardGuideButton") is { } keyboardGuide)
@@ -109,6 +111,9 @@ public sealed class UpperHudController : UiController
 
     /// <summary>OnTokenPocketClick (@0x141356cd0, uiupperhuddialog.cpp:479): CUIService::ToggleDialog(0x4ece), the token pocket.</summary>
     public event Action ToggleTokenPocket;
+
+    /// <summary>OnMaidStatusClick (@0x141356d00, uiupperhuddialog.cpp:485): CUIService::ToggleDialog(0x4ec9), UIManufactureStatus.</summary>
+    public event Action ToggleMaidStatus;
 
     /// <summary>OnFishingBookClick (@uiupperhuddialog.cpp:507): CUIService::ToggleDialog(0x4ee6), the fishing book.</summary>
     public event Action ToggleFishingBook;
