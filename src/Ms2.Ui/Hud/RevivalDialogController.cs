@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -330,7 +331,17 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         return true;
     }
 
-    bool CouponChecked() => CouponEnabled && CouponSelected;
+    /// <summary>FUN_141abc9d0 (@0x141abc9d0, uirevivaldialog.cpp:605-615): the movie's m_coupon box, enabled and selected; a
+    /// click in the movie changes the box itself, so the box is read, not the last state the dialog set. Without the movie
+    /// (the client returns 0 there) the state the dialog set stands in.</summary>
+    bool CouponChecked()
+    {
+        if (CouponBox() is { } box) return Rt.ToBoolean(Host.Get(box, "enabled")) && Rt.ToBoolean(Host.Get(box, "selected"));
+        return CouponEnabled && CouponSelected;
+    }
+
+    /// <summary>The m_coupon child of the entity (the btn2 frame's check box), null without the movie or the frame.</summary>
+    object CouponBox() => Host?.Entity != null ? Host.Child("m_coupon") : null;
 
     // ---- the mode and the costs ----
 
@@ -454,18 +465,36 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "setData", msg, Env.RevivalBlocked() ? 1 : 0);
     }
 
-    /// <summary>FUN_141abd640 (@0x141abd640): the coupon check box is on and enabled only with a paid mode and the coupon item.</summary>
+    /// <summary>FUN_141abd640 (@0x141abd640, uirevivaldialog.cpp:747-768): the coupon check box is on and enabled only with a
+    /// paid mode (m_1b4) and the coupon item (FindItemByTag(4)); a box already enabled keeps its selection. The client sets
+    /// the movie's m_coupon (SetSelected, SetEnabled); the dialog's own state follows it.</summary>
     void UpdateCoupon()
     {
+        var box = CouponBox();
         if (PaidMode != 0 && Env.HasCoupon())
         {
-            if (!CouponEnabled) { CouponSelected = true; CouponEnabled = true; }
+            bool enabled = box != null ? Rt.ToBoolean(Host.Get(box, "enabled")) : CouponEnabled;
+            if (!enabled) SetCouponBox(box, true, true);
         }
-        else { CouponSelected = false; CouponEnabled = false; }
+        else SetCouponBox(box, false, false);
+    }
+
+    void SetCouponBox(object box, bool selected, bool enabled)
+    {
+        CouponSelected = selected;
+        CouponEnabled = enabled;
+        if (box == null) return;
+        Host.Set(box, "selected", selected);
+        Host.Set(box, "enabled", enabled);
     }
 
     /// <summary>The check box's click (ASCheckBox::SetSelected on m_coupon).</summary>
-    public void SetCouponSelected(bool selected) { if (CouponEnabled) CouponSelected = selected; }
+    public void SetCouponSelected(bool selected)
+    {
+        if (!CouponEnabled) return;
+        CouponSelected = selected;
+        if (CouponBox() is { } box) Host.Set(box, "selected", selected);
+    }
 
     void SetLabel(int button, string text)
     {

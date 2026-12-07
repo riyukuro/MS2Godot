@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Ms2.Avm2;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
 using Ms2.Formats.World;
@@ -219,5 +220,40 @@ public class RevivalDataSweepTests
         TestContext.Progress.WriteLine($"{DataSets.Var}: {want.Count} rooms, {problems.Count} differences; revival limit {limited}, " +
             $"limitMesoRevival {noMeso}, limitMeratRevival {noMerat}");
         Assert.That(problems, Is.Empty, string.Join("\n", problems.Take(40)));
+    }
+
+    /// <summary>FUN_141abd640 and FUN_141abc9d0 (uirevivaldialog.cpp:747-768, 605-615): the paid mode with the coupon item
+    /// enables and selects the movie's m_coupon box, and the revive reads the box back, so a player who unticks it in the
+    /// movie revives without spending the coupon (the coupon byte is 0).</summary>
+    [Test, GameData]
+    public void TheCouponByteReadsTheMoviesCheckBox()
+    {
+        var sent = new List<string>();
+        var c = new RevivalDialogController { CommonById = id => $"#{id:x}", CommonByKey = k => k + "|{0}" };
+        var e = c.Env;
+        e.HasPlayer = () => true;
+        e.IsDead = () => true;
+        e.Level = () => 50;
+        e.Meso = () => 1_000_000;
+        e.FieldId = () => 2000001;
+        e.Field = () => new RevivalField(2000001, 1, false, false);
+        e.PaidRevivalWired = () => true;
+        e.MesoRevivalRemaining = () => 3;
+        e.HasCoupon = () => true;
+        e.Send = p => sent.Add($"{p.Op}:{Convert.ToHexString(RevivalDialogTests.Bytes(p))}");
+        e.ShowBox = _ => { };
+        e.Notice = _ => { };
+        e.NoticeById = _ => { };
+        var h = HudTests.Load(c, HudTests.Model());
+        for (int i = 0; i < 10; i++) h.Player.Tick();
+
+        var box = h.Child("m_coupon");
+        Assert.That(box, Is.Not.Null, "the btn2 frame's m_coupon");
+        Assert.That(Rt.ToBoolean(h.Get(box, "enabled")), Is.True, "SetEnabled(1) on the movie's box");
+        Assert.That(Rt.ToBoolean(h.Get(box, "selected")), Is.True, "SetSelected(1) on the movie's box");
+
+        h.Set(box, "selected", false);
+        c.OnRevival(2);
+        Assert.That(sent, Is.EqualTo(new[] { "Revival:0200" }), "an unticked box sends coupon 0, not 0201");
     }
 }
