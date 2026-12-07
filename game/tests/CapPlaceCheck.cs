@@ -36,6 +36,7 @@ public partial class CapPlaceCheck : Node3D
     }
 
     const int Crown = 11300000;
+    const int NonCapAttachHat = 11300001;
 
     async System.Threading.Tasks.Task Run(List<string> fails)
     {
@@ -112,6 +113,42 @@ public partial class CapPlaceCheck : Node3D
             if (skel.GetBoneGlobalPose(head).Origin.DistanceTo(skel.GetBoneGlobalRest(head).Origin) < 0.01f)
                 fails.Add("idle_a at 0 s leaves the head bone at its rest: the posed case checks nothing");
         }
+        v.Free();
+
+        // 20 unrelated Reapply calls (toggling SH) must not drift either a capAttach hat (11300000) or a non-capAttach
+        // hat (11300001 with nonzero CCapExtraData Appearance[6..11]).
+        await CheckTwentyReapplies(fails, builder, packs, md, gender, start,
+            new EquipItem { Id = Crown, Uid = 9002, Slot = EquipSlot.CP }, "capAttach crown");
+        var customApp = new float[13];
+        customApp[6] = 5f; customApp[7] = 0f; customApp[8] = 3f;
+        customApp[9] = 0f; customApp[10] = 0f; customApp[11] = 15f;
+        await CheckTwentyReapplies(fails, builder, packs, md, gender, start,
+            new EquipItem { Id = NonCapAttachHat, Uid = 9003, Slot = EquipSlot.CP, Appearance = customApp }, "non-capAttach hat");
+    }
+
+    async System.Threading.Tasks.Task CheckTwentyReapplies(List<string> fails, ModelBuilder builder, PackSet packs,
+        Ms2.Formats.Model.ModelData md, int gender, List<EquipItem> start, EquipItem cap, string label)
+    {
+        var v = builder.Build(md, "ReapplyCap");
+        AddChild(v);
+        var equip = new EquipApplier(packs, builder);
+        var withoutShoes = start.Where(i => i.Slot != EquipSlot.SH).Append(cap).ToList();
+        var withShoes = start.Append(cap).ToList();
+        equip.Apply(v, md, gender, withShoes);
+        await Settle();
+        var skel = v.GetNode<Skeleton3D>("Model/" + ModelBuilder.SkeletonName);
+        var initial = Bounds(skel, Meshes(skel, cap.Id));
+        if (initial == null) { fails.Add($"{label}: no cap vertices after Apply"); v.Free(); return; }
+        for (int i = 0; i < 20; i++)
+            equip.Reapply(v, (i & 1) == 0 ? withoutShoes : withShoes);
+        await Settle();
+        var after = Bounds(skel, Meshes(skel, cap.Id));
+        if (after == null) { fails.Add($"{label}: no cap vertices after 20 Reapplies"); v.Free(); return; }
+        float centerDrift = initial.Value.GetCenter().DistanceTo(after.Value.GetCenter());
+        float sizeDrift = initial.Value.Size.DistanceTo(after.Value.Size);
+        GD.Print($"cap place 20x reapply ({label}): init={initial.Value.GetCenter()} size={initial.Value.Size} after={after.Value.GetCenter()} size={after.Value.Size} drift=({centerDrift:F5}, {sizeDrift:F5})");
+        if (centerDrift > 1e-3f || sizeDrift > 1e-3f)
+            fails.Add($"{label}: drifted after 20 unrelated Reapplies: init center {initial.Value.GetCenter()} size {initial.Value.Size}, after center {after.Value.GetCenter()} size {after.Value.Size}");
         v.Free();
     }
 

@@ -225,6 +225,8 @@ public sealed class EquipApplier
         public readonly List<SelfRoot> Roots = new();       // the nodes its self nodes place (GetRoots, equipmodel.cpp:906)
         public readonly List<(MeshInstance3D Node, ModelMesh Mesh)> Picks = new();   // its meshes with their file triangles (the cap pick)
         public float? CapScale;                             // the first model part's capscale (ModelPart +0x40, itemdatastruct.cpp:311)
+        public Vec3 CapDeltaPos, CapDeltaRot;               // last FUN_1411ef2e0 pos/rot applied to capModels[0] (m_pos60 / m_pos6c)
+        public float AppliedCapScale = 1f;                  // last vfunc_22 hair capscale applied to KFM roots
     }
 
     /// <summary>
@@ -243,6 +245,7 @@ public sealed class EquipApplier
         public string Key; public Node3D Node; public Transform3D Prefix, Local, Rel;
         public Skeleton3D Bones; public int Bone = -1;
         public ModelMesh Mesh; public MeshInstance3D Drawn;
+        public int ModelIndex; public bool IsKfm;
     }
 
     /// <summary>A root's transform on its attach node: the node's local transform, or the self bone's pose.</summary>
@@ -362,8 +365,11 @@ public sealed class EquipApplier
     /// CEquipment::FUN_1411e5c10 (@0x1411e5c10, equipment.cpp:2794-2917), which FUN_1411e6ab0 (equipment.cpp:1716-1726) runs
     /// each time the character's models are on:
     /// - A cap without capAttach (equipment.cpp:2824-2836, FUN_1411ef2e0 @0x1411ef2e0, :2450) multiplies its first model's
-    ///   roots on the right by kDelta from CCapExtraData m_kCapPos[0] / m_kCapRot[0] (Appearance[6..11]), applies hair
-    ///   capscale (vfunc_22), and sets the "Editable Mesh" blend shape weight to m_f58 (Appearance[12]).
+    ///   roots on the right by kDelta from CCapExtraData m_kCapPos[0] / m_kCapRot[0] (Appearance[6..11]) relative to the
+    ///   previously applied pos/rot, and applies hair capscale (vfunc_22) on KFM roots only (CKfmModel::vfunc_22 sets the
+    ///   entity scale property 0x2d7cad2d, kfmmodel.cpp:696-701; CEquipModel::vfunc_22 on NIF models only stores m_fScale44,
+    ///   equipmodel.cpp:468-471). STILL-OPEN: SetMorphWeight(spRoot, "Editable Mesh", pRecord->m_f58) (equipment.cpp:2833,
+    ///   equipmodelpartscenehelpers.cpp:135-156) drives NiMorphWeightsController, which ModelBuilder does not import yet.
     /// - A cap with capAttach sits on the worn hair (slot HR) using capTransform and a ray pick against the hair meshes.
     /// </summary>
     void PlaceCap(BuiltLook look)
@@ -374,23 +380,36 @@ public sealed class EquipApplier
         var roots = cap.Roots.Where(r => GodotObject.IsInstanceValid(r.Node)).GroupBy(r => r.Key).ToList();
         if (!CapAttach(FindItem(cap.Item.Id)?.Element("customize")))
         {
-            // CEquipment::FUN_1411ef2e0 (@0x1411ef2e0, equipment.cpp:2450, :2824-2836)
-            var delta = ModelBuilder.ToGodot(CapPlacementMath.LocalDelta(cap.Item.Appearance));
-            float morph = CapPlacementMath.MorphWeight(cap.Item.Appearance);
-            var scaleXform = new Transform3D(Basis.Identity.Scaled(new Vector3(fScale, fScale, fScale)), Vector3.Zero);
-            foreach (var g in roots)
+            // CEquipment::FUN_1411ef2e0 (@0x1411ef2e0, equipment.cpp:2450, :2824-2836): capModels[0] only, idempotent across Reapply.
+            var pos = cap.Item.Appearance is { Length: >= 12 } a ? new Vec3(a[6], a[7], a[8]) : default;
+            var rot = cap.Item.Appearance is { Length: >= 12 } b ? new Vec3(b[9], b[10], b[11]) : default;
+            if (pos != cap.CapDeltaPos || rot != cap.CapDeltaRot)
             {
-                foreach (var r in g)
-                {
-                    var cur = r.Prefix.AffineInverse() * LocalOf(r) * r.Rel.AffineInverse();
-                    var next = cur * delta * scaleXform;
-                    SetLocal(r, r.Prefix * next * r.Rel);
-                }
+                var delta = ModelBuilder.ToGodot(CapPlacementMath.LocalDelta(cap.Item.Appearance, cap.CapDeltaPos, cap.CapDeltaRot));
+                foreach (var g in roots)
+                    foreach (var r in g)
+                    {
+                        if (r.ModelIndex != 0) continue;
+                        var cur = r.Prefix.AffineInverse() * LocalOf(r) * r.Rel.AffineInverse();
+                        SetLocal(r, r.Prefix * (cur * delta) * r.Rel);
+                    }
+                cap.CapDeltaPos = pos;
+                cap.CapDeltaRot = rot;
             }
-            if (morph != 0f)
-                foreach (var (mi, _) in cap.Picks)
-                    if (GodotObject.IsInstanceValid(mi) && mi.FindBlendShapeByName(CapPlacementMath.MorphMeshName) is int bs and >= 0)
-                        mi.SetBlendShapeValue(bs, morph);
+            // CKfmModel::vfunc_22 (kfmmodel.cpp:696-701): scale KFM roots idempotently by fScale / cap.AppliedCapScale.
+            if (fScale > 0f && MathF.Abs(fScale - cap.AppliedCapScale) > 1e-5f)
+            {
+                float ratio = fScale / cap.AppliedCapScale;
+                var scaleXform = new Transform3D(Basis.Identity.Scaled(new Vector3(ratio, ratio, ratio)), Vector3.Zero);
+                foreach (var g in roots)
+                    foreach (var r in g)
+                    {
+                        if (!r.IsKfm) continue;
+                        var cur = r.Prefix.AffineInverse() * LocalOf(r) * r.Rel.AffineInverse();
+                        SetLocal(r, r.Prefix * (cur * scaleXform) * r.Rel);
+                    }
+                cap.AppliedCapScale = fScale;
+            }
             look.Cap = new CapPlacement { Roots = roots.Count };
             return;
         }
@@ -628,6 +647,7 @@ public sealed class EquipApplier
         look.Parts[item.Slot] = part;
         if (im == null) { NoModelEntry++; MissingIds.Add(item.Id); return; }
         int subtype = part.Subtype;
+        int modelIndex = 0;
         foreach (var slot in im.Element("slots")?.Elements("slot") ?? Enumerable.Empty<XElement>())
         {
             var asset = slot.Elements("asset").FirstOrDefault(a => ForGender(a, gender));
@@ -662,8 +682,15 @@ public sealed class EquipApplier
             else
             {
                 List<WeaponHook> hooks = null;
+                int rootsBefore = part.Roots.Count;
                 var made = isNif ? Attach(part, skel, body, md, asset, item, gender, subtype, out hooks) : AttachKfm(part, skel, body, asset, item, gender, -1);
                 if (made == null) { MissingIds.Add(item.Id); continue; }
+                for (int ri = rootsBefore; ri < part.Roots.Count; ri++)
+                {
+                    part.Roots[ri].ModelIndex = modelIndex;
+                    part.Roots[ri].IsKfm = !isNif;
+                }
+                modelIndex++;
                 part.CapScale ??= CapScaleOf(asset);
                 if (hooks != null) AddWeaponBindings(part.Bindings, skel, body, asset, slotName, item, gender, subtype, hooks);
                 if (md != null) NoteNodes(part, md);
@@ -676,8 +703,15 @@ public sealed class EquipApplier
             foreach (var pony in slot.Elements("asset").Where(a => a != asset && (string)a.Attribute("pony") == "1"
                          && ForGender(a, gender)))
             {
+                int ponyRootsBefore = part.Roots.Count;
                 var p = AttachKfm(part, skel, body, pony, item, gender, ponyIndex++);
                 if (p == null) continue;
+                for (int ri = ponyRootsBefore; ri < part.Roots.Count; ri++)
+                {
+                    part.Roots[ri].ModelIndex = modelIndex;
+                    part.Roots[ri].IsKfm = true;
+                }
+                modelIndex++;
                 part.CapScale ??= CapScaleOf(pony);
                 if (DyeOf(item, im) is { } pd)
                     foreach (var n in p) SetColors(n, false, pd.Primary, pd.Secondary, pd.Tertiary);

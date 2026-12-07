@@ -38,6 +38,13 @@ public class EquipmentAbilitiesAndCapTests
         // Short appearance array produces identity delta and 0 morph weight
         var id = CapPlacementMath.LocalDelta(Array.Empty<float>());
         Assert.That((id.T.X, id.S, CapPlacementMath.MorphWeight(Array.Empty<float>())), Is.EqualTo((0.0, 1.0, 0f)));
+
+        // Re-applying the same pos/rot produces an identity delta (no compounding across Reapply).
+        var sameDelta = CapPlacementMath.LocalDelta(appearance, new Vec3(10, -5, 3.5), new Vec3(0, 0, 90));
+        Assert.That((sameDelta.T.X, sameDelta.T.Y, sameDelta.T.Z), Is.EqualTo((0.0, 0.0, 0.0)));
+        Assert.That(sameDelta.R[0], Is.EqualTo(1.0).Within(1e-5));
+        Assert.That(sameDelta.R[4], Is.EqualTo(1.0).Within(1e-5));
+        Assert.That(sameDelta.R[8], Is.EqualTo(1.0).Within(1e-5));
     }
 
     [Test]
