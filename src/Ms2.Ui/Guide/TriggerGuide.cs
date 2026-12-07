@@ -21,14 +21,16 @@ namespace Ms2.Ui.Guide;
 /// (FUN_141864010 @0x141864010, :1033-1050), the one name replayed until the duration in ms has passed (mode 1, the flag
 /// and the duration read, bForce 1). Without a local player the client reads no more and does nothing. Sub 9
 /// (FUN_1418641e0 @0x1418641e0, :1052-1068) is the face emotion of the object of that id, a pc or an npc
-/// (<see cref="FaceEmotion.Trigger"/>), through the host's hook.
-/// Sub 0xc (the typing game) is forwarded through <paramref name="unapplied"/> to the typing game dialog listener.
+/// (<see cref="FaceEmotion.Trigger"/>), through the host's hook. Sub 0xc (CTriggerService::OnTypingGame @0x141863030,
+/// triggerservice.cpp:769) starts the typing game (UITypingGameDialog 0x4f89, uitypinggamedialog.cpp) with the digit count
+/// and limit in ms through the host's hook.
 /// </summary>
 public static class TriggerGuide
 {
     public const byte ShowSummary = TriggerObjects.UiShowSummary, HideSummary = TriggerObjects.UiHideSummary,
         StartMovie = TriggerObjects.UiStartMovie, StopMovie = TriggerObjects.UiStopMovie,
-        EmotionList = TriggerObjects.UiEmotions, EmotionTimed = TriggerObjects.UiEmotion, Face = TriggerObjects.UiFaceEmotion;
+        EmotionList = TriggerObjects.UiEmotions, EmotionTimed = TriggerObjects.UiEmotion, Face = TriggerObjects.UiFaceEmotion,
+        TypingGame = TriggerObjects.UiTypingGame;
 
     /// <summary>
     /// Applies a Trigger packet's body if its type is the Ui type (<see cref="TriggerObjects.Ui"/>, after
@@ -36,12 +38,14 @@ public static class TriggerGuide
     /// field's trigger objects. <paramref name="guide"/> takes sub 1 (null: the session's, <see cref="GuideManager.Current"/>);
     /// <paramref name="turnTo"/> gets sub 0xa's yaw (MS2 Z rotation, degrees); <paramref name="emotion"/> is the own pc's
     /// vfunc_59(0x35) for subs 7 and 8, null without a local player; <paramref name="face"/> gets sub 9's object id and
-    /// name; <paramref name="unapplied"/> gets every sub this does not apply.
+    /// name; <paramref name="typingGame"/> gets sub 0xc's digit count and time limit in ms; <paramref name="unapplied"/> gets
+    /// every sub this does not apply.
     /// </summary>
     public static bool Apply(byte[] body, ProtocolProfile profile, IGuideEventPane pane, CutSceneMovie movie = null,
         GuideManager guide = null, System.Action<float> turnTo = null, System.Action<TriggerUiCommand> unapplied = null,
         System.Action<TriggerEmotionData> emotion = null, System.Action<int, string> face = null,
-        System.Action<float> snapRotZ = null, System.Action<System.Numerics.Vector3, bool> lookAt = null)
+        System.Action<float> snapRotZ = null, System.Action<System.Numerics.Vector3, bool> lookAt = null,
+        System.Action<int, int> typingGame = null)
     {
         var r = new ByteReader(body);
         if (r.Available < 1 || TriggerObjects.ClientType(r.ReadByte(), profile) != TriggerObjects.Ui) return false;
@@ -82,6 +86,9 @@ public static class TriggerGuide
                 break;
             case TriggerObjects.UiLookAt when lookAt != null:
                 lookAt(c.Point, c.Move);
+                break;
+            case TypingGame when typingGame != null:
+                typingGame(c.Id, c.Value);
                 break;
             default:
                 unapplied?.Invoke(c);

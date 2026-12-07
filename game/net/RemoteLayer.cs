@@ -998,9 +998,10 @@ public sealed partial class RemoteLayer : Node3D
     /// </summary>
     public void HitCandidates(List<Ms2.Ui.Skills.HitCandidate> into)
     {
-        var party = LiveSession.Instance?.Party;
+        var live = LiveSession.Instance;
+        var party = live?.Party;
         foreach (var (id, r) in users)
-            if (r.Pc != null) into.Add(PcCandidate(id, r, party));
+            if (r.Pc != null) into.Add(PcCandidate(id, r, party, live));
         int from = into.Count;
         npcs.HitCandidates(into);
         // an npc's additional effect list (CNpc's FUN_1416749a0) is held here, made at its FieldAddNpc
@@ -1009,12 +1010,13 @@ public sealed partial class RemoteLayer : Node3D
             span[i].Buffs = npcBuffs.GetValueOrDefault(span[i].Id);
     }
 
-    static Ms2.Ui.Skills.HitCandidate PcCandidate(int id, Remote r, PartyBook party)
+    static Ms2.Ui.Skills.HitCandidate PcCandidate(int id, Remote r, PartyBook party, LiveSession live = null)
     {
         var p = r.Pc.Position;
         long partyId = party is { PartyId: not 0 } && party.Find(r.CharacterId) != null ? party.PartyId : 0;
+        int team = live != null ? live.PcTeamOf(id, r.Pvp) : r.Pvp.PcTeam;
         return new Ms2.Ui.Skills.HitCandidate { Id = id, Position = p, Body = Ms2.Ui.Skills.SkillHit.PlayerBody(p, r.Pc.RotationZ),
-            Kind = Ms2.Ui.Skills.HitKind.Pc, Team = r.Pvp.PcTeam, PvPPoint = r.Pvp.HasPoint, Hp = r.HpCur, HpMax = r.HpMax,
+            Kind = Ms2.Ui.Skills.HitKind.Pc, Team = team, PvPPoint = r.Pvp.HasPoint, Hp = r.HpCur, HpMax = r.HpMax,
             Buffs = r.Buffs, GuildName = r.GuildName, PartyId = partyId,
             PvpOnOff = r.Buffs.IsPvpOnOff,
             ForceApplyTarget = r.Buffs.ForceApplyTarget,
@@ -1026,7 +1028,8 @@ public sealed partial class RemoteLayer : Node3D
     /// false for any other id.</summary>
     public bool TryPcCandidate(int id, out Ms2.Ui.Skills.HitCandidate c)
     {
-        if (users.TryGetValue(id, out var r) && r.Pc != null) { c = PcCandidate(id, r, LiveSession.Instance?.Party); return true; }
+        var live = LiveSession.Instance;
+        if (users.TryGetValue(id, out var r) && r.Pc != null) { c = PcCandidate(id, r, live?.Party, live); return true; }
         c = default;
         return false;
     }

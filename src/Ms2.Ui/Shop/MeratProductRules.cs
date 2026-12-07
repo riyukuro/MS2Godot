@@ -22,6 +22,46 @@ public sealed class MeratBuyer
 /// <summary>The premium product checks of the meret market (meratmarketman.cpp, uimeratmarketcommon.cpp, meratmarketbasketinfo.cpp).</summary>
 public static class MeratProductRules
 {
+    /// <summary>FUN_14069c3e0 (meratmarketman.cpp:310): a market currency (0 meso, 1 merat, 2 red merat, 3 game merat) as the
+    /// bill's pay type. The merat market, the blueprint market and the payback dialog all build their bills with it.</summary>
+    public static int PayTypeOfCurrency(int c) => c switch { 0 => 1, 1 => 3, 2 => 9, 3 => 0x11, _ => 3 };
+
+    /// <summary>CMeratMarketProduct::GetPayCurrency (@0x1406a48d0, meratmarketbasketinfo.cpp:2195): the product's currency, 3 paid as 1.</summary>
+    public static int PayCurrency(byte currency) => currency == 3 ? 1 : currency;
+
+    /// <summary>CMeratMarketBuy::FUN_140d604c0 (@0x140d604c0, meratmarketman.cpp:3037): builds the exact BuyPacket fields.</summary>
+    public static MeretMarketBuy BuildBuyPacket(MarketBillRow r, int sourceKind, int shopId, bool gift, string receiver, string message)
+    {
+        var p = r.MarketProduct;
+        var buy = new MeretMarketBuy
+        {
+            Kind = sourceKind,
+            PremiumId = p.Key.PremiumId,
+            UgcId = p.Key.UgcId,
+            Quantity = 1,
+            Option = p.Kind == 0 ? r.Option : 0,
+            BookmarkId = p.Kind == 1 ? r.SellerId : 0,
+            ShopId = shopId,
+            Gift = gift ? 1 : 0,
+            Receiver = gift ? (receiver ?? "") : "",
+            Message = gift ? (message ?? "") : "",
+            Price = r.Price,
+            StarPoint = r.StarPointText.Length > 0,
+            PayType = r.PayType,
+        };
+        if (p.Kind == 0 && p.Premium is { } m)
+        {
+            if (m.Type == 6)
+            {
+                buy.HomeA = m.RandomArg1;
+                buy.HomeB = m.RandomArg2;
+                buy.HomeCount = Math.Max(0, m.LimitCount - m.HomeSoldCount);
+            }
+            if (m.Type is 7 or 8) buy.RandomRate = m.RandomRate;
+        }
+        return buy;
+    }
+
     /// <summary>FUN_1402227e0: the job bit of a job group (200 every job).</summary>
     public static int JobBit(int job) => job switch
     {

@@ -375,7 +375,7 @@ public sealed class BlueprintMarketDialogController : UiController
                 return;
             }
         }
-        var buy = MeratMarketDialogController.BuildBuyPacket(row, pa.SourceKind, pa.ShopId, gift, name, message);
+        var buy = MeratProductRules.BuildBuyPacket(row, pa.SourceKind, pa.ShopId, gift, name, message);
         Purchases.Queue(new MeratPurchaseQueue.Pending { Buy = buy, Name = row.Name, PayType = row.PayType }, pa.SourceKind);
         Purchases.Start(pa.SourceKind);
     }

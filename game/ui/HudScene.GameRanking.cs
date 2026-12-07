@@ -69,8 +69,8 @@ public partial class HudScene
                 unwatchGameRanking = null;
             };
         }
-        // STILL-OPEN: ArcadeOpen (CGameEventValueArcadeOpen::Get, uigamerankingdialog.cpp:705) stays at its default false until the
-        // GameEvent decoder reads the ArcadeOpen event, so the isEventArcade rows get no tab; UgcRecommender (web data) is not wired.
+        c.ArcadeOpen = id => Ms2Godot.Net.LiveSession.Instance?.IsArcadeOpen(id) == true;
+        // STILL-OPEN: UgcRecommender (web data) is not wired.
         c.HomeVisitRequested += RequestRankingHomeVisit;
         c.Unloaded += () => { gameRankingMovie?.Host.Unload(); gameRankingMovie?.QueueFree(); gameRankingMovie = null; };
         return gameRanking = c;

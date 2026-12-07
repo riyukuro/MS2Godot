@@ -64,6 +64,7 @@ public partial class MovieDialog : Node2D
         var (rt, p) = src.Open(controller.Movie, r => r.Budget = 20_000_000, controller.Libraries);
         perf?.Step("layout+abc-load");
         Player = p;
+        stageController = controller;
         Resize(window);
         view = new As3View(p, assets);
         AddChild(view);
@@ -144,9 +145,15 @@ public partial class MovieDialog : Node2D
         };
     }
 
+    readonly UiController stageController;
+
+    /// <summary>The UI scale option this movie is drawn with (<see cref="UiController.StageOption"/>): the player's
+    /// <see cref="UiScale.OptionScale"/> for most movies.</summary>
+    float Option(Vector2 window) => stageController.StageOption(window.X, UiScale.ViewportFactor(window.X), UiScale.OptionScale);
+
     void Resize(Vector2 window)
     {
-        var stage = UiScale.MovieStage(window);
+        var stage = UiScale.MovieStage(window, Option(window));
         Player.StageW = stage.X;
         Player.StageH = stage.Y;
     }
@@ -160,7 +167,7 @@ public partial class MovieDialog : Node2D
     void Place(Vector2 window)
     {
         this.window = window;
-        view.StageScale = UiScale.For(window);
+        view.StageScale = UiScale.For(window, Option(window));
         if (IsInsideTree()) view.GlobalPosition = GetCanvasTransform().AffineInverse() * UiScale.MovieOrigin;
     }
 
@@ -255,7 +262,7 @@ public partial class MovieDialog : Node2D
     /// <summary>The client size times the UI scale (DAT_143af62d4 times FUN_141276490), a dialog's saved rates' base.</summary>
     void SetClientStage(Vector2 window)
     {
-        var s = UiScale.Stage(window);
+        var s = UiScale.Stage(window, Option(window));
         Host.ClientStageW = s.X;
         Host.ClientStageH = s.Y;
     }

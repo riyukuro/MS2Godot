@@ -209,6 +209,21 @@ public class GalleryEventTests
         Assert.That(r.Sent, Has.Count.EqualTo(2), "at the limit: the box, no request");
         Assert.That(o.Boxes, Has.Count.EqualTo(1));
         Assert.That(c.OnCallback("OnPreviewItem", new object[] { 1u, 1u }), Is.True, "answered");
+        // UIGalleryEventDialog::OpenItemPreview (@0x140c18e10, uigalleryeventdialog.cpp:500-507):
+        // requires action key 300038 held AND ItemPreviewMgr::IsHudOn.
+        var previewed = new List<int>();
+        bool keyHeld = false, hudOn = false;
+        c.ActionKeyDown = key => key == GalleryEventDialogController.PreviewAction && keyHeld;
+        c.IsPreviewHudOn = () => hudOn;
+        c.PreviewItem = item => previewed.Add(item.Data.Id);
+        Assert.That(c.OnCallback("OnPreviewItem", new object[] { (uint)RewardA, 1u }), Is.True);
+        Assert.That(previewed, Is.Empty, "no preview when key not held");
+        keyHeld = true;
+        Assert.That(c.OnCallback("OnPreviewItem", new object[] { (uint)RewardA, 1u }), Is.True);
+        Assert.That(previewed, Is.Empty, "no preview when preview HUD is off");
+        hudOn = true;
+        Assert.That(c.OnCallback("OnPreviewItem", new object[] { (uint)RewardA, 1u }), Is.True);
+        Assert.That(previewed, Is.EqualTo(new[] { RewardA }), "preview opens when key held and HUD on");
         Assert.That(o.Rt.Errors, Is.Empty);
     }
 

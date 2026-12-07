@@ -20,11 +20,9 @@ public sealed record MicrogameBox(string Tag, string Text, string Name, int Valu
 /// (UIMessageBox::HandleRpsGameRequestButton @0x1419ffb20, HandleCoupleDanceRequestButton @0x1419fff10). The local player's micro game
 /// state (MyPC state ids 0x3b banner, 0x3c rock paper scissors, 0x45 couple dance, 1 idle) is kept here with its partner and sub state.
 /// The scene supplies the boxes, notices and the player's checks.
-/// The own rock paper scissors state (StateMicroGameRps, its PlayCard and rounds) is the player's (<see cref="MicroGameRpsState"/>),
-/// following <see cref="StateChanged"/>.
-/// STILL-OPEN: the couple dance state's animation and stage machine (StateMicroGameCoupleDance::FUN_140b89510 / FUN_140b89880;
-/// only the dance stage is kept, <see cref="DanceRound"/>), the boxes'
-/// timer constant (m_boxSeconds), the reward notify dialog 0x4e5d, the buddy block check,
+/// The own rock paper scissors state (StateMicroGameRps, <see cref="MicroGameRpsState"/>) and couple dance state
+/// (StateMicroGameCoupleDance, <see cref="MicroGameCoupleDanceState"/>) follow <see cref="StateChanged"/>.
+/// STILL-OPEN: the boxes' timer constant (m_boxSeconds), the reward notify dialog 0x4e5d, the buddy block check,
 /// the cube mode and sub scene checks, and the banner listeners' FUN_140b883c0 / FUN_140b884e0 / FUN_140b887b0 position and state
 /// checks (their delegates default to passing).
 /// </summary>
@@ -90,9 +88,7 @@ public sealed class MicrogameManager
     public long Partner { get; private set; }
     public int SubState { get; private set; }
     public int BannerId { get; private set; }
-    /// <summary>The couple dance stage of the own player (StateMicroGameCoupleDance::m_nStage, the round its pick sends): 0 at the start
-    /// (FUN_140b8b020), the answered stage + 1 after an answer (FUN_140b89880 sets the stage, the stage's end adds one).
-    /// STILL-OPEN: kept here until the dance state machine (its stage timers) is ported.</summary>
+    /// <summary>The couple dance stage fallback when no own PC state machine is attached (see <see cref="MicroGameCoupleDanceState.Stage"/>).</summary>
     public int DanceRound { get; private set; }
 
     MicrogameBox request, waiting;

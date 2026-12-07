@@ -773,7 +773,7 @@ public partial class HudScene
     /// filter's owner side) and its buff list's pvp on/off and forceApplyTarget bits.</summary>
     HitCandidate OwnPcRelation(Net.LiveSession live) => new()
     {
-        Id = live?.SelfObjectId ?? 0, Kind = HitKind.Pc, Team = live?.OwnPvp.PcTeam ?? 1, PvPPoint = live?.OwnPvp.HasPoint ?? false,
+        Id = live?.SelfObjectId ?? 0, Kind = HitKind.Pc, Team = live?.OwnPcTeam ?? 1, PvPPoint = live?.OwnPvp.HasPoint ?? false,
         PartyId = live?.Party?.PartyId ?? 0, GuildName = live?.Me.GuildName,
         PvpOnOff = ownBuffs?.IsPvpOnOff ?? false, ForceApplyTarget = ownBuffs?.ForceApplyTarget ?? 0,
     };
@@ -840,7 +840,7 @@ public partial class HudScene
         var live = Net.LiveSession.Instance;
         var t = player.HoldLookup?.Invoke(holdId, holdNode) ?? default;
         if (!HoldAttack.StartAllowed(hudModel.IsFeatureEnabled(HoldAttack.Feature), true, live?.Me.User?.JobCode ?? 0,
-                t.Kind != Ms2.Net.Replay.HoldKind.None, live?.OwnPvp.PcTeam ?? 1, t.Team, t.Kind == Ms2.Net.Replay.HoldKind.Npc))
+                t.Kind != Ms2.Net.Replay.HoldKind.None, live?.OwnPcTeam ?? 1, t.Team, t.Kind == Ms2.Net.Replay.HoldKind.Npc))
             return false;
         return HoldAttackRecord(holdId, holdNode) is { } r && UseOwnRecord(player, r);
     }

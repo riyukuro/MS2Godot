@@ -133,6 +133,8 @@ public sealed partial class NpcTalk : Node
     /// <summary>The script's content <paramref name="offset"/> pages from the one shown (0 the shown page, 1 the next), null past either end.</summary>
     public NpcScriptTable.Content ContentAt(int offset) =>
         script != null && page + offset >= 0 && page + offset < script.Contents.Count ? script.Contents[page + offset] : null;
+    /// <summary>UITalkManager::GetCurrentPageName (@0x141b20ed0, uitalkcinematic.cpp:1693-1700): the current script page text, or "".</summary>
+    public string CurrentPageName => ContentAt(0)?.Text ?? "";
     /// <summary>NpcTalk mode 3 sub 1 (UITalkManager::SetNpcNameTag): the talk npc's name tag text, for its emoticon.</summary>
     public event Action<FieldNpcs.Placed, string> NpcNameTag;
     /// <summary>NpcTalk mode 10 sub 1 (OnTalkPacket, uitalkcinematic.cpp:1054-1062): the npc's balloon line, for its chat

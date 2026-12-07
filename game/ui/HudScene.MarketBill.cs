@@ -9,8 +9,10 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The merat bill dialog (UIMarketBillDialog 0x4f17, <see cref="MarketBillDialogController"/>), opened by buying a star item
 /// from the shop or a merat market / limited-bundle product and answered by the merat market buy packets (send 0x39, answer
-/// 0x6C). Live only. Closing 0x4f17 never cancels pending purchases (CMeratMarketMan::OnDialogClosed, meratmarketman.cpp:1602-1611,
-/// only cancels on 0x4ec1 or 0x4e3b while buyType == 4; UIMarketBillDialog::OnClickBuy closes 0x4f17 immediately after starting).
+/// 0x6C). Live only. STILL-OPEN: see the controller's and <see cref="MeratPurchaseQueue"/>'s notes. Closing the bill ends no
+/// run: CMeratMarketMan::OnDialogClosed (meratmarketman.cpp:1602-1611) finishes the queue only for the market (0x4ec1) or the shop
+/// (0x4e3b) while a shop buy runs, so a confirmed buy's 0x6C answer still lands after UIMarketBillDialog::OnClickBuy
+/// (uimarketbilldialog.cpp:871-883) closed the bill.
 /// </summary>
 public partial class HudScene
 {

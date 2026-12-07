@@ -261,6 +261,70 @@ public class AttendGiftStateTests
     }
 
     [Test]
+    public void EarlySelectAndErrorBeforeHudAttachesAreQueuedAndFlushed()
+    {
+        var attend = new AttendEvents();
+        var values = new GameEventUserValues(() => Now);
+        var s = new AttendGiftState(attend, values, () => Now);
+        attend.Apply(Msg(0, Event(4)));
+        s.OnAttendance(new AttendanceMessage.SelectEvent(4));
+        s.OnAttendance(new AttendanceMessage.Error(2));
+        Assert.That(s.EventId, Is.EqualTo(4));
+        Assert.That(s.HasPendingOpen, Is.True);
+        int opened = 0;
+        var notices = new List<string>();
+        s.AttachUi(() => opened++, notices.Add);
+        Assert.That(s.HasPendingOpen, Is.False);
+        Assert.That(opened, Is.EqualTo(1));
+        Assert.That(notices, Is.EqualTo(new[] { "s_attendGift_payAttend_result_lackMerat" }));
+        // Subsequent AttachUi does not re-fire flushed events.
+        s.AttachUi(() => opened++, notices.Add);
+        Assert.That(opened, Is.EqualTo(1));
+        Assert.That(notices, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void PacketsBetweenOneHudDetachingAndTheNextAttachingReachOnlyTheNextHud()
+    {
+        var attend = new AttendEvents();
+        var values = new GameEventUserValues(() => Now);
+        var s = new AttendGiftState(attend, values, () => Now);
+        attend.Apply(Msg(0, Event(4)));
+        int opened1 = 0, opened2 = 0;
+        var notices1 = new List<string>();
+        var notices2 = new List<string>();
+        s.AttachUi(() => opened1++, notices1.Add);
+        s.DetachUi();                                         // the first field's HUD leaves the tree
+        s.OnAttendance(new AttendanceMessage.SelectEvent(4));
+        s.OnAttendance(new AttendanceMessage.Error(2));
+        Assert.That(opened1, Is.EqualTo(0), "the freed HUD is not opened");
+        Assert.That(notices1, Is.Empty, "the freed HUD shows no notice");
+        s.AttachUi(() => opened2++, notices2.Add);            // the next field's HUD
+        Assert.That(opened2, Is.EqualTo(1));
+        Assert.That(notices2, Is.EqualTo(new[] { "s_attendGift_payAttend_result_lackMerat" }));
+        s.AttachUi(() => opened2++, notices2.Add);
+        Assert.That(opened2, Is.EqualTo(1), "a second attach replays nothing");
+        Assert.That(notices2, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void LeavingTheGameStateDropsPacketsQueuedForItsHud()
+    {
+        var attend = new AttendEvents();
+        var values = new GameEventUserValues(() => Now);
+        var s = new AttendGiftState(attend, values, () => Now);
+        attend.Apply(Msg(0, Event(4)));
+        s.OnAttendance(new AttendanceMessage.SelectEvent(4));
+        s.OnAttendance(new AttendanceMessage.Error(2));
+        s.DropPending();
+        int opened = 0;
+        var notices = new List<string>();
+        s.AttachUi(() => opened++, notices.Add);
+        Assert.That(opened, Is.EqualTo(0));
+        Assert.That(notices, Is.Empty);
+    }
+
+    [Test]
     public void EveryResultByteTheClientHandlesHasItsStringAndTheRestNone()
     {
         var keys = Enumerable.Range(0, 256).Select(i => (i, AttendGiftState.ErrorKey((byte)i))).Where(p => p.Item2 != null).ToArray();

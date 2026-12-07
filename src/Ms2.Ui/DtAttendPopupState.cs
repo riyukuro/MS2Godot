@@ -21,6 +21,8 @@ public sealed class DtAttendPopupState
     public const int CountedSecondsType = 0x6a;
     /// <summary>vfunc_72's tick (:Check(1000)) and Request's gate (:Check(5000)), in ms.</summary>
     public const uint TickMs = 1000, RequestMs = 5000;
+    /// <summary>OnPacket (@0x140c04640, uidtattendpopup.cpp:85): ResponseTimeSync command 3 refreshes popup visibility.</summary>
+    public const byte TimeSyncCommand = 3;
 
     readonly AttendGiftState attend;
     readonly GameEventUserValues values;
@@ -183,7 +185,7 @@ public sealed class DtAttendPopupState
     /// <summary>OnPacket @0x140c04640 (:85): the time sync command 3 re-reads the visibility.</summary>
     public void OnTimeSync(byte command)
     {
-        if (command == 3) RefreshVisibility();
+        if (command == TimeSyncCommand) RefreshVisibility();
     }
 
     /// <summary>OnNotify @0x140c04780 (:90): the game scene opening re-reads the visibility.</summary>

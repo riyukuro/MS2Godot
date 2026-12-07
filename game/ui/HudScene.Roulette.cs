@@ -42,6 +42,14 @@ public partial class HudScene
             StopSound = handle => FieldAudio.Instance?.StopUi(handle),
             RewardNotice = (id, rank) => EnsureRewardNotify().ShowItemReward(id, rank),
             SendTalkEnd = live.EndTalk,
+            CurrentPageName = () => World.NpcTalk.Current?.CurrentPageName ?? "",
+            ReplaceWords = ReplaceWords,
+            ShowSpinPage = (item, title, page) =>
+            {
+                if (World.NpcTalk.Current?.Cinematic is not { } talk) return;
+                if (item != null) talk.ShowRewardPage(new[] { item }, title, 0, 0, 0);
+                talk.ModifyScript(page, "");
+            },
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

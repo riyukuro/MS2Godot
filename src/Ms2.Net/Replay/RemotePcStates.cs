@@ -218,7 +218,7 @@ public sealed class RemotePcStates
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
         StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b,
-        StateFallDamage = 0x1f, StatePlayInstrument = 0x2f, StateBanner = 0x3b, StateMicroGameRps = 0x3c, StateFishing = 0x2d;
+        StateFallDamage = 0x1f, StatePlayInstrument = 0x2f, StateBanner = 0x3b, StateMicroGameRps = 0x3c, StateFishing = 0x2d, StateMicroGameCoupleDance = 0x45;
     /// <summary>StateFishing sub-states (statefishingdata.cpp:205,314,370,406,410).</summary>
     public const int SubFishingStart = 0x75, SubFishingIdle = 0x76, SubFishingBore = 0x77, SubFishingReelIn = 0x78, SubFishingEnd = 0x79;
     /// <summary>StateBanner::vfunc_2's subs (@0x140b7eff0): 0x97 shows the banner, 0x98 takes it down.</summary>
@@ -255,6 +255,19 @@ public sealed class RemotePcStates
     /// <summary>GetRpsResult (statemicrogame.cpp): -1 unless the PC is in StateMicroGameRps, else its played card
     /// (GetPlayedCard @0x140b871c0, m_n1c).</summary>
     public int RpsCard => Cur == StateMicroGameRps && rpsRead ? rps.Card : -1;
+
+    /// <summary>The last StateMicroGameCoupleDance record's StateSyncObjectMicroGameCoupleDance fields
+    /// (<see cref="CoupleDanceSyncTail"/>: partner, good flag, action name), raw; kept until the next such record.</summary>
+    public byte[] CoupleDanceTail
+    {
+        get => coupleDanceTail;
+        private set { coupleDanceTail = value; coupleDanceRead = CoupleDanceSyncTail.TryRead(value, out coupleDance); }
+    }
+    byte[] coupleDanceTail = Array.Empty<byte>();
+    CoupleDanceSyncTail coupleDance;
+    bool coupleDanceRead;
+    /// <summary>StateMicroGameCoupleDance::GetPartnerActorId (@0x140b894c0): partner actor id while in 0x45, else 0.</summary>
+    public int CoupleDancePartner => Cur == StateMicroGameCoupleDance && coupleDanceRead ? coupleDance.Partner : 0;
     /// <summary>A field PC's position by object id (GetRpsPC's lookup of m_n18), null when it is not in the field.</summary>
     public Func<int, Vector3?> ActorPosition;
 
@@ -1077,6 +1090,8 @@ public sealed class RemotePcStates
         if (r.State == StateMicroGameRps) RpsTail = r.SpecialTail;
         // StatePlayInstrumentData::vfunc_2 (@0x140dde180, stateplayinstrumentdata.cpp:193-197): item id in m_n64 (Flag1Value)
         if (r.State == StatePlayInstrument) PlayInstrumentItemId = r.SkillId;
+        // StateMicroGameCoupleDanceData::vfunc_2 (@0x1417c1910, state.cpp:2228-2236): the partner, good flag and action
+        if (r.State == StateMicroGameCoupleDance) CoupleDanceTail = r.SpecialTail;
         // pActor->vfunc_59 (statemanager.cpp:637) -> PCBase::vfunc_59 (pcbase.cpp:1098-1112), the PC taken as ready (m_unk_b4):
         // in StateRide with a ridee (m_spB10) the record's state goes to the ridee's vfunc_59 and the rider keeps its own
         // (the ridee's manager takes only the ids it registered, ridee.cpp:365-374)
@@ -1126,6 +1141,7 @@ public sealed class RemotePcStates
         : Cur == StateCoupleEmotion ? subs[StateCoupleEmotion] != r.Sub    // StateCoupleEmotion::vfunc_28 @0x140b81f70
         : Cur == StateFishing ? subs[StateFishing] != r.Sub                // StateFishing::vfunc_22 @0x140ddb4e0 (statefishingdata.cpp:418-425)
         : Cur == StateMicroGameRps ? subs[StateMicroGameRps] != r.Sub || !RpsSame(r.SpecialTail)   // StateMicroGameRps::vfunc_28 @0x140b87100
+        : Cur == StateMicroGameCoupleDance ? subs[StateMicroGameCoupleDance] != r.Sub || !CoupleDanceSame(r.SpecialTail)   // StateMicroGameCoupleDance::vfunc_28 @0x140b89350
         : Cur == StateEmotion && (!emotionData || emotionId != r.SkillId);
 
     /// <summary>FUN_140b87210 -> StateMicroGameRpsData::FUN_1417c16b0: the kept data's card, mode and action are the record's
@@ -1133,6 +1149,10 @@ public sealed class RemotePcStates
     bool RpsSame(byte[] tail) =>
         rpsRead && RpsSyncTail.TryRead(tail, out var b)
         && rps.Card == b.Card && rps.Mode == b.Mode && rps.Action == b.Action;
+
+    /// <summary>FUN_140b89410 -> StateMicroGameCoupleDanceData::FUN_1417c1990 (state.cpp:2239): compares m_str.</summary>
+    bool CoupleDanceSame(byte[] tail) =>
+        coupleDanceRead && CoupleDanceSyncTail.TryRead(tail, out var b) && coupleDance.Action == b.Action;
 
     /// <summary>A swim gem put on this PC: the current state's vfunc_29 (SwimEffects.SwimGemEquipped).</summary>
     public void SwimGemEquipped() => SwimTubes.SwimGemEquipped(Cur, subs[Cur]);
@@ -1791,6 +1811,14 @@ public sealed class RemotePcStates
                     MoveBy(Vector3.Zero, dt);
                 }
                 break;
+            case StateMicroGameCoupleDance:
+                // StateMicroGameCoupleDance::vfunc_3 (@0x140b88c90, statemicrogame.cpp:740-757): face partner, zero move
+                if (coupleDanceRead && ActorPosition?.Invoke(coupleDance.Partner) is { } danceAt)
+                {
+                    TargetYaw = RpsFacing(pc.Position, danceAt);
+                    MoveBy(Vector3.Zero, dt);
+                }
+                break;
             case StateEmotion:
                 // StateEmotion::vfunc_3 (@0x1417c3fe0, stateemotionidle.cpp:300-322): no data does nothing; the learned
                 // test is MyPC's (FUN_1417b84b0); no loop goes to StateIdle, else a zero move
@@ -1941,6 +1969,7 @@ public sealed class RemotePcStates
             case StateCoupleEmotion: CoupleFrame?.Invoke(dt); break;
             case StateMicroGameRps: RpsFrame(); break;
             case StatePlayInstrument: PlayInstrumentFrame?.Invoke(dt); break;
+            case StateMicroGameCoupleDance: CoupleDanceFrame(); break;
             case StateSwim:
                 // StateSwim::vfunc_9 (@0x1417fac90, stateswim.cpp:228-263), no ridee: StateSwim::vfunc_10
                 // (@0x1417fafb0, stateswim.cpp:266-270) sets m_f938 and PlayAnimation passes FUN_1416713c0().
@@ -1977,6 +2006,21 @@ public sealed class RemotePcStates
         }
         if (Emotion == null || !rpsRead || string.IsNullOrEmpty(rps.Action)) return;
         if (Emotion.Animation(rps.Action, 0) is { } anim) Emotion.Play(anim, false);
+    }
+
+    /// <summary>
+    /// StateMicroGameCoupleDance::vfunc_9 (@0x140b89160, statemicrogame.cpp:810-820): empty m_str plays idle
+    /// (FUN_140b89e40: ActBattleIdle/ActIdle + FaceRest); non-empty plays GetEmotionAnimation(m_str, 0) unforced.
+    /// </summary>
+    void CoupleDanceFrame()
+    {
+        if (!coupleDanceRead || string.IsNullOrEmpty(coupleDance.Action))
+        {
+            int key = pc.BattleStance ? ActBattleIdle : ActIdle;
+            if (!pc.IsAction(key)) { pc.PlayAction(key, pc.AnimSpeed, false); Emotion?.FaceRest(); }
+            return;
+        }
+        if (Emotion != null && Emotion.Animation(coupleDance.Action, 0) is { } anim) Emotion.Play(anim, false);
     }
 
     /// <summary>

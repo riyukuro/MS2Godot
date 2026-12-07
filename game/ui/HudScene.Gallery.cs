@@ -94,6 +94,9 @@ public partial class HudScene
             CardReward = id => table.Quest(id)?.Complete.ChoiceRewards is { Count: > 0 } r ? (r[0].ItemId, r[0].Rank, r[0].Count) : null,
             EventMission = id => table.Quest(id)?.EventMission,
             Notice = SystemNotice,
+            ActionKeyDown = CompactActionDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,            // ItemPreviewMgr::IsHudOn (uigalleryeventdialog.cpp:505)
+            PreviewItem = item => OpenItemPreview(item, 0),     // ItemPreviewMgr::OpenPreview(item, 0) (uigalleryeventdialog.cpp:505)
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

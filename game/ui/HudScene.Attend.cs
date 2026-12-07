@@ -10,9 +10,8 @@ namespace Ms2Godot.Ui;
 /// the movie is made on each open). Openers: the game menu entry "attend" (id 38, ToggleDialog(0x4eb8)), whose visibility is
 /// CGameMenuItem::IsVisible's attendGift filter (the dialog has active events, gameeventmanagercli.cpp:345-350) and whose badge is
 /// GetTotalUsablePoints (uigamemenudialog.cpp:1359-1363); and the Attendance packet's "select event" kind (the state's Open).
-/// STILL-OPEN: the item preview of the right click needs ItemPreviewMgr::m_bHudOn, which no source here sets (the shop leaves it
-/// unset too); the game menu's badge is read when the menu refreshes (its own trigger for this id is not recovered); the event
-/// openers of the popup (UIDTAttendPopup), the cash attendance (0x4eb9) and the long term attendance are later parts of the row.
+/// Right-click item preview reads <see cref="itemPreviewHudOn"/> (ItemPreviewMgr::IsHudOn, uiattendgiftdialog.cpp:628).
+/// STILL-OPEN: the game menu's badge is read when the menu refreshes (its own trigger for this id is not recovered).
 /// </summary>
 public partial class HudScene
 {
@@ -33,12 +32,11 @@ public partial class HudScene
         attendWatched = true;
         Ms2Godot.Net.LiveSession.EventStringOf = key => hudModel.Tables.GameEventStrings.GetString(key);
         var state = live.AttendDialog;
-        state.SystemNotice = key => SystemNoticeText(hudModel.Tables.Common(key) ?? "");
-        state.Open = () => OpenAttendGift();
+        state.AttachUi(() => OpenAttendGift(), key => SystemNoticeText(hudModel.Tables.Common(key) ?? ""));
         var attend = live.Attend;
         attend.Started += AttendMenuDirty;
         attend.Ended += AttendMenuDirty;
-        unwatchAttend = () => { attend.Started -= AttendMenuDirty; attend.Ended -= AttendMenuDirty; attendWatched = false; };
+        unwatchAttend = () => { attend.Started -= AttendMenuDirty; attend.Ended -= AttendMenuDirty; state.DetachUi(); attendWatched = false; };
     }
 
     /// <summary>An attendance event's start or end: the game menu's attendGift entry reads again.</summary>
@@ -73,6 +71,7 @@ public partial class HudScene
             FindItemUid = live.FirstItemUid,
             Language = ClientLanguageIndex,
             ActionKeyDown = CompactActionDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,            // ItemPreviewMgr::IsHudOn (uiattendgiftdialog.cpp:628)
             PreviewItem = item => OpenItemPreview(item, 0),     // ItemPreviewMgr::OpenPreview(item, 0) (uiattendgiftdialog.cpp:628)
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));

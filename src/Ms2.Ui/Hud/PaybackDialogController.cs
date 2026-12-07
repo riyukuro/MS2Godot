@@ -1,6 +1,8 @@
 using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Quest;
+using Ms2.Ui.Items;
+using Ms2.Ui.Shop;
 
 namespace Ms2.Ui.Hud;
 
@@ -9,16 +11,18 @@ namespace Ms2.Ui.Hud;
 /// uipaybackdialog, type name "PaybackDialog") over <see cref="PaybackManager"/>: one setEntity row per payback level (level, the merat
 /// of the level, its percent, the player's level, the red flag), the merat line (setPaybackMerat) and the period line (setPeriod).
 /// The window closes when the payback is not available, when the status packet says so, and on the 0x10b packet (the daily reset)
-/// inside the reset window. The movie's "OnBuy" asks for the bill of the first product on sale.
-/// STILL-OPEN: the bill of OnBuy. The client builds a TMeratMarketBillDataParam (the product, its icon slot, ASMeratMarketBuyBillData) and
-/// opens the market bill dialog 0x4f17 with the merat market's buy and gift callbacks (FUN_140ebded0, FUN_140ebef60); here the buy path
-/// is the shop's own (ShopController, tied to a shop id), so <see cref="OpenBill"/> is the owner's hook and nothing is bought without one.
+/// inside the reset window. The movie's "OnBuy" builds a <see cref="MarketBillParam"/> (TMeratMarketBillDataParam, SourceKind 1,
+/// Gift false, slot flags 0x1c03f) for the first product on sale and opens the market bill dialog 0x4f17 (uipaybackdialog.cpp:141-200).
 /// </summary>
 public sealed class PaybackDialogController : UiController
 {
     public const int UiId = 0x4f93;
     /// <summary>The market bill dialog OnBuy opens (FindMarketBillDialog(0x4f17)).</summary>
     public const int BillUiId = 0x4f17;
+    /// <summary>spParam->SetSourceKind(1) (uipaybackdialog.cpp:169).</summary>
+    public const int BillSourceKind = 1;
+    /// <summary>spSlot->FUN_1409c3860(spItem, pPlayer, 0x1c03f) (uipaybackdialog.cpp:179).</summary>
+    public const int BillSlotFlags = 0x1c03f;
 
     public override string Movie => "uipaybackdialog";
     protected override string EntityMethod => "setEntity";
@@ -48,8 +52,21 @@ public sealed class PaybackDialogController : UiController
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
     /// <summary>FUN_141275260(id, 1, 1): a system notice of a common string.</summary>
     public Action<string> Notice = _ => { };
-    /// <summary>FindMarketBillDialog(0x4f17) with the bill of the product (the STILL-OPEN above): true when the bill opened.</summary>
-    public Func<MeratProduct, bool> OpenBill = _ => false;
+    /// <summary>Optional custom override for OnBuy; when null, <see cref="BuildBill"/> constructs the 0x4f17 bill and invokes <see cref="OpenMarketBill"/>.</summary>
+    public Func<MeratProduct, bool> OpenBill;
+    /// <summary>CUIService::OpenDialog(0x4f17) after SetParam (uipaybackdialog.cpp:193-194).</summary>
+    public Action<MarketBillParam> OpenMarketBill;
+    /// <summary>FUN_140ebc590: whether the local player holds at least amount of ui currency (1 meso, 3 merat, 9 red merat).</summary>
+    public Func<int, long, bool> HasEnoughCurrency = (_, _) => false;
+    /// <summary>FUN_140ebcc20: inventory tab of an item (-1 unknown) and empty slot count in that tab.</summary>
+    public Func<int, int> ItemTab = _ => -1;
+    public Func<int, int> EmptySlotCount = _ => int.MaxValue;
+    public Func<int, string> InventoryTabName = _ => "";
+    /// <summary>CDBPremiumProduct::GetSalePrice with running sale events.</summary>
+    public Func<MeratPremiumProduct, long> SalePrice = p => p.SalePrice;
+    /// <summary>CMeratMarketMan's purchase queue (QueuePurchase / StartPendingPurchases, uimeratmarketcommon.cpp:620-645): the one
+    /// the shop and the merat markets use, so a run of one buy type at a time.</summary>
+    public MeratPurchaseQueue Purchases { get; set; } = new();
 
     /// <summary>
     /// OnLoadComplete (@0x140e6ef20): UIDialog's; without the local player nothing more; a payback that is not available closes the
@@ -83,8 +100,94 @@ public sealed class PaybackDialogController : UiController
             Notice(Model.Tables.Common(0xa0f) ?? "");
             return false;
         }
-        return OpenBill(product);
+        if (OpenBill != null) return OpenBill(product);
+        if (OpenMarketBill == null) return false;
+        var param = BuildBill(product);
+        if (param == null) return false;
+        OpenMarketBill(param);
+        return true;
     }
+
+    /// <summary>
+    /// Builds the TMeratMarketBillDataParam (uipaybackdialog.cpp:161-194) for <paramref name="product"/> and attaches the
+    /// FUN_140ebded0 buy callback (uimeratmarketcommon.cpp:543-648). Nothing is sent until the bill dialog invokes Buy;
+    /// cancel or any failed currency / bag-room / availability check sends nothing.
+    /// </summary>
+    public MarketBillParam BuildBill(MeratProduct product)
+    {
+        if (product is not { Kind: 0, Premium: { } prem }) return null;
+        var item = Item.Create(Model.Tables.Items, prem.ItemId, prem.Grade);
+        if (item == null) return null;
+        int currency = MeratProductRules.PayTypeOfCurrency(MeratProductRules.PayCurrency(prem.Currency));   // uipaybackdialog.cpp:166-167
+        long price = SalePrice(prem);
+        string name = prem.Type == 3 && !string.IsNullOrEmpty(prem.Name) ? prem.Name : Model.Tables.ItemName(prem.ItemId) ?? "";
+        var icon = new List<(string, object)>();
+        ItemSlot.Build(icon, item, Model.HasLocalPlayer, BillSlotFlags, Model, Model.ItemSlotSources);
+        var row = new MarketBillRow
+        {
+            ItemId = prem.ItemId,
+            Name = name,
+            Icon = icon,
+            Price = price,
+            PrevPrice = price,
+            PayType = currency,
+            EnableGift = false,
+            SerialId = prem.Id,
+            Option = 0,
+            MarketProduct = product,
+        };
+        var param = new MarketBillParam
+        {
+            Type = 1,                                          // a TMeratMarketBillDataParam's own type; SetGift(false) keeps it buy only
+            DialogId = UiId,
+            Currency = currency,
+            Gift = false,
+            ShopId = 0,
+            SourceKind = BillSourceKind,
+        };
+        param.Rows.Add(row);
+        param.Buy = (pa, prices) => ConfirmBuy(item, row, pa, prices);
+        return param;
+    }
+
+    /// <summary>FUN_140ebded0 (@0x140ebded0, uimeratmarketcommon.cpp:543-648) for the payback bill row: the payment map payable
+    /// (FUN_140ebc590, a lack notice) and the bag room (FUN_140ebcc20, message 0xa01), :590-595; then the buy
+    /// (CMeratMarketBuy::FUN_140d604c0, <see cref="MeratProductRules.BuildBuyPacket"/>) is queued and the run started (:620-645).
+    /// The product was the first one on sale when OnBuy built the bill (GetFirstSellingProduct); this callback checks nothing more.</summary>
+    void ConfirmBuy(Item item, MarketBillRow row, MarketBillParam pa, IReadOnlyDictionary<int, long> prices)
+    {
+        if (pa == null || pa.Rows.Count == 0 || row.MarketProduct == null) return;
+        if (prices != null && prices.Count > 0)
+        {
+            foreach (var (payType, amount) in prices)
+            {
+                if (amount <= 0 || HasEnoughCurrency(payType, amount)) continue;
+                Notice(Model.Tables.Common(LackCurrencyKey(payType)) ?? "");
+                return;
+            }
+        }
+        else if (row.Price > 0 && !HasEnoughCurrency(row.PayType, row.Price))
+        {
+            Notice(Model.Tables.Common(LackCurrencyKey(row.PayType)) ?? "");
+            return;
+        }
+        int tab = ItemTab(item.Data.Id);
+        if (tab >= 0 && tab < 15 && EmptySlotCount(tab) < 1)
+        {
+            ShowBox(MessageBoxQueue.Create(0, ClientFormat.Format(Model.Tables.Common(0xa01) ?? "", InventoryTabName(tab), 1), null, ""));
+            return;
+        }
+        var buy = MeratProductRules.BuildBuyPacket(row, pa.SourceKind, pa.ShopId, false, "", "");
+        Purchases.Queue(new MeratPurchaseQueue.Pending { Buy = buy, Name = row.Name, PayType = row.PayType }, pa.SourceKind);
+        Purchases.Start(pa.SourceKind);
+    }
+
+    static string LackCurrencyKey(int payType) => payType switch
+    {
+        9 => "s_err_lack_redmerat",
+        1 => "s_err_lack_meso",
+        _ => "s_err_lack_merat",
+    };
 
     /// <summary>OnPaybackPacket (@0x140e6f7c0), the 0x10b handler: an open window (FUN_141924630) closes on the daily reset inside the reset window.</summary>
     public void OnDailyReset()

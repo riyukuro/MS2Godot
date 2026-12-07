@@ -30,6 +30,7 @@ public partial class LiveSession
         ActionKeyTarget.TreeWatering => TreeWateringAction.ActionKey,
         ActionKeyTarget.Fishing => 5,
         ActionKeyTarget.FittingDoll => 0xe,   // FittingDollAction::vfunc_5 (@0x14095ba40, actionkeyobject.cpp:2126)
+        ActionKeyTarget.Nurturing => NurturingState.ActionKey,
         _ => Ms2.Ui.Hud.ActionTooltipController.NoAction,
     };
 
@@ -53,6 +54,7 @@ public partial class LiveSession
                     functionCubeCaption = functionCubeAction.Caption(FieldCubeCells()?.Functions, t.Common, t.ItemName);
                 }
                 return functionCubeCaption;
+            case NurturingState.ActionKey: return NurturingCaption();
             case 4: return InteractObjects?.GatheringCaption() ?? "";
             case 6: return HoldCaption(CaptionTables());
             case 0x11:

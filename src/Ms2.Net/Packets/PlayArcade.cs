@@ -85,8 +85,8 @@ public sealed record PlayArcadeDanceRequest(int Code) : IOutPacket
 
 /// <summary>
 /// Outbound PlayArcade ranking region request, UIArcadeMainDialog::OnLoadComplete (uiarcademaindialog.cpp:309): the client
-/// writes a single Encode4(9), when the season's region differs from the stored one. STILL-OPEN: the decompile shows an
-/// i32 here where every other mode of this opcode is a u8, so the width of the mode is unconfirmed; ported as decompiled.
+/// writes a single Encode4(9) (mode byte 9 + 3 zero bytes, matching the Maple2 server's PlayArcadeHandler) when the season's
+/// region differs from the stored one.
 /// </summary>
 public sealed record PlayArcadeRegionRequest() : IOutPacket
 {

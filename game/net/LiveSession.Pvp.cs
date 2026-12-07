@@ -337,8 +337,8 @@ public partial class LiveSession
     }
 
     /// <summary>HomeAction (RecvOp 0xEA, CSceneStateGame::OnHomeAction): kind 10 is the UGC OX quiz event (FUN_140dff600), its
-    /// stage sub types (FUN_140e00b40) and the other sub types (HudScene.Quiz) drive the quiz event dialogs. STILL-OPEN: the host's key
-    /// table (FUN_140e00fd0 quick slots, SendKeyTableMode7); the kinds 4 (alarm), 6 (portal cube), 7 (ball),
+    /// stage sub types (FUN_140e00b40) and the other sub types (HudScene.Quiz) drive the quiz event dialogs and host quick slots.
+    /// STILL-OPEN: the kinds 4 (alarm), 6 (portal cube), 7 (ball),
     /// 8 (the formatted system message, FUN_141739220), 11 (roll), 12 (notice cube) and the kind 14 sub types after 0 (PvP control). Each kind not read is logged once.</summary>
     void OnHomeAction(Ms2.Net.Packets.HomeActionMessage m)
     {

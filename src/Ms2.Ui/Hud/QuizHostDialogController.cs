@@ -11,6 +11,8 @@ namespace Ms2.Ui.Hud;
 public sealed class QuizHostDialogController : UiController
 {
     public const int UiId = 0x4f44;
+    /// <summary>FUN_140e00fd0 (@0x140e00fd0, unit_140dfef30_ugcoxevent.cpp:657-674): the 13 quick-slot item ids applied for the UGC OX host (8 empty + 0x1c9c703..0x1c9c707).</summary>
+    public static readonly int[] HostQuickSlotItems = { 0, 0, 0, 0, 0, 0, 0, 0, 0x1c9c703, 0x1c9c704, 0x1c9c705, 0x1c9c706, 0x1c9c707 };
     public const string Name = "QuizHostDialog";
     /// <summary>FUN_1412751b0's kind of the finish refusal (@0x140e7e220): 20, the system notice chat line.</summary>
     public const int FinishFailChatKind = 20;

@@ -188,4 +188,21 @@ public class TriggerGuideTests
         Assert.That(movie.IsPlaying, Is.False, "id 0: Exit stops without a request");
         Assert.That(sent, Is.Empty);
     }
+
+    [TestCase(9, false)]
+    [TestCase(8, true)]
+    public void SubTwelveDispatchesTypingGameDigitsAndTimeLimit(byte inType, bool gms2)
+    {
+        var profile = gms2 ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        var started = new List<(int Digits, int LimitMs)>();
+        var left = new List<TriggerUiCommand>();
+        var body = Body(inType, TriggerGuide.TypingGame, 6, 12000);
+        Assert.That(TriggerGuide.Apply(body, profile, null, unapplied: left.Add,
+            typingGame: (digits, limit) => started.Add((digits, limit))), Is.True);
+        Assert.That(started, Is.EqualTo(new[] { (6, 12000) }));
+        Assert.That(left, Is.Empty, "handled directly by TriggerGuide.Apply");
+        // Without a handler, falls through to unapplied
+        Assert.That(TriggerGuide.Apply(body, profile, null, unapplied: left.Add), Is.True);
+        Assert.That(left.Select(c => c.Sub), Is.EqualTo(new byte[] { TriggerGuide.TypingGame }));
+    }
 }

@@ -4,6 +4,7 @@ using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -204,6 +205,57 @@ public class RouletteDialogTests
         Assert.That(notices, Is.Empty, "the reward notice is the single spin's");
         Assert.That(o.Sent.OfType<BonusGameRequest>().Count(r => r.Command == BonusGameRequest.EndCommand), Is.EqualTo(1));
         Assert.That(o.Board.SpinIndex, Is.EqualTo(3));
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void MultiSpinCallsShowRewardPageAndModifyScriptOnOpenTalk(string set)
+    {
+        var o = OpenDialog(set);
+        if (o == null) { Assert.Pass(NoMovie); return; }
+        var (packs, src) = SetData();
+        var tables = new GameTables(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var talk = new TalkCinematicController
+        {
+            Talking = true,
+            TalkNpcId = 11000001,
+            Content = new TalkCinematicController.TalkContent { Script = "Spin result" },
+            ButtonSet = 16,
+            ClientWidth = 1280,
+            ClientHeight = 720,
+            MovieScale = 1.43,
+        };
+        var (tRt, tP) = src.Open(talk.Movie, x => x.Budget = 40_000_000);
+        tP.StageW = 1837; tP.StageH = 1034;
+        var tHost = new UiHost(tP, talk, model);
+        Assert.That(tHost.Load(), Is.True, "talk load: " + string.Join("; ", tRt.Errors));
+        Assert.That(talk.ShowRewardPage(Array.Empty<Item>(), "before"), Is.False, "no page shown before load");
+        for (int i = 0; i < 60 && !talk.IsLoaded; i++) tP.Tick();
+        Assert.That(talk.IsLoaded, Is.True, "talk loaded");
+        if (!talk.IsTalkComplete) talk.OnCallback("OnTalkComplete", Array.Empty<object>());
+
+        int rewardCalls = 0, modifyCalls = 0;
+        var c = o.C;
+        c.CurrentPageName = () => "Next spin text";
+        c.ReplaceWords = s => "[" + s + "]";
+        c.ShowSpinPage = (item, title, page) =>
+        {
+            if (item != null && talk.ShowRewardPage(new[] { item }, title, 0, 0, 0)) rewardCalls++;
+            if (talk.ModifyScript(page, "")) modifyCalls++;
+        };
+        int rewardItemId = o.Board.Items[0].ItemId;
+        o.Board.Apply(new RouletteMessage(RouletteMessage.Spin, 0, Array.Empty<RouletteItem>(), 0,
+            new[] { new RouletteSpin(0, rewardItemId, 2, 1), new RouletteSpin(5, rewardItemId, 2, 1) }));
+        c.StartSpins();
+        c.OnCallback("onSpinComplete", Array.Empty<object>());
+        for (int i = 0; i < 10; i++) tP.Tick();
+
+        Assert.That(rewardCalls, Is.EqualTo(1), "ShowRewardPage invoked on intermediate multi-spin (uitalkcinematic.cpp:365, uirewardnotify.cpp:969)");
+        Assert.That(modifyCalls, Is.EqualTo(1), "ModifyScript invoked after ShowRewardPage (uirewardnotify.cpp:970)");
+        Assert.That(model.ItemSlots.ContainsKey($"{talk.TypeName}_0"), Is.True, "reward1 item slot registered");
+        Assert.That(tRt.Errors, Is.Empty);
         Assert.That(o.Rt.Errors, Is.Empty);
     }
 }

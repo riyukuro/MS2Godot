@@ -601,4 +601,19 @@ public class GameEventPacketTests
         Assert.That((bool)readBody.Invoke(null, Args("EnchantRate", r2)), Is.True);
         Assert.That(r2.Available, Is.EqualTo(0), "EnchantRate must consume id, level, and rate even when contexts is null");
     }
+
+    [Test]
+    public void ArcadeOpenDecodesEventAndArcadeId()
+    {
+        // GameEventArcadeOpen (gameevent.cpp:6692 -> ArcadeOpenContext::Read @0x140405c90, gameeventcontext.cpp:2225)
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(2);
+            w.WriteUnicodeString("ArcadeOpen"); w.WriteInt(501); w.WriteInt(6);
+            w.WriteUnicodeString("ArcadeOpen"); w.WriteInt(502); w.WriteInt(7);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.EventContexts.OfType<ArcadeOpenEvent>().ToArray(),
+            Is.EqualTo(new[] { new ArcadeOpenEvent(501, 6), new ArcadeOpenEvent(502, 7) }));
+    }
 }

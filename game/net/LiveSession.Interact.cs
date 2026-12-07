@@ -644,7 +644,7 @@ public partial class LiveSession
     /// furniture state 0x29, each logged. The home-made
     /// modes (9, 10) have no cube subclass here and are logged as read. 0x0D (:2581-2597) of the own pc shows the nest's error
     /// notice once per approach (<see cref="Ms2.Ui.FunctionCubes.NurtureError"/>); the use check FUN_14122bda0, which also
-    /// handles m_bNotice, is not ported.
+    /// handles m_bNotice, is <see cref="Ms2.Ui.FunctionCubes.CanUseNurturing"/>.
     /// </summary>
     void OnFunctionCube(Ms2.Net.Wire.RawPacket p)
     {
@@ -860,6 +860,14 @@ public partial class LiveSession
         long uid = 0;
         foreach (var (u, id) in StoredFurnishing) if (id == itemId) { uid = u; break; }
         if (game != null) Send(new CraftModeStartRequest(1, new CubeItemInfo { ItemId = itemId, InstanceId = uid, Count = 1 }));
+    }
+
+    /// <summary>RequestCube mode 1 (<see cref="CubeCraftItemRequest"/>) for <paramref name="itemId"/> after the palette has opened.</summary>
+    public void SendCraftSelect(int itemId)
+    {
+        long uid = 0;
+        foreach (var (u, id) in StoredFurnishing) if (id == itemId) { uid = u; break; }
+        if (game != null) Send(new CubeCraftItemRequest(new CubeItemInfo { ItemId = itemId, InstanceId = uid, Count = 1 }));
     }
 
     /// <summary>MyPC::FUN_14152feb0 (@0x14152feb0, mypc.cpp:4151-4191) with mode 1 and no palette ask (the home menu's build mode,
@@ -1188,6 +1196,7 @@ public partial class LiveSession
         Rps.Apply(m);
         CollectItemGroups.Apply(m);
         Galleries.Apply(m);
+        ArcadeOpens.Apply(m);
         GD.Print($"live: GameEvent kind {m.Kind}: {m.Shutdowns.Count} shutdown events, {m.HotTimes.Count} hot times, {m.RemovedIds.Count} removed{(m.Truncated ? ", stopped at an unregistered type" : "")}");
     }
 

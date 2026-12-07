@@ -38,6 +38,7 @@ public partial class HudScene
             unwatchDtAttend = null;
         };
         state.OnNotify(DtAttendPopupState.GameSubScene);           // NotifyOpenDialogByScene: this HUD is the game scene
+        if (live.ConsumePendingDtTimeSync()) state.OnTimeSync(DtAttendPopupState.TimeSyncCommand);
     }
 
     /// <summary>FUN_141924680 (uidialog.cpp:445): the movie made when it is not up.</summary>

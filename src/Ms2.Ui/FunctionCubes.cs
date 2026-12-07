@@ -394,6 +394,109 @@ public sealed class FunctionCubes
     public static bool OwnNurture(FunctionCubes cubes, long owner, string id, long ownCharacterId) =>
         owner == ownCharacterId && cubes?.Find(id) is { Kind: 0xd, Nurture: not null };
 
+    /// <summary>FUN_1408a1360 (@0x1408a1360, ugcmapdata_1.cpp:268): both positions share the same 150-unit cube Z layer.</summary>
+    public static bool SameCubeLayer(Vector3 a, Vector3 b) => (int)(a.Z / 150f) == (int)(b.Z / 150f);
+
+    /// <summary>CNurturingCubeObject::GetPetNpcId (@0x14122c410, functioncubeobject.cpp:2003): the level's pluralNpcID.</summary>
+    public static int PetNpcId(Cube c)
+    {
+        if (c?.Nurture is not { } n) return 0;
+        return c.Data?.Nurture?.PluralNpcIds.TryGetValue((short)n.Level, out int npc) == true ? npc : 0;
+    }
+
+    /// <summary>CNurturingCubeObject::FUN_14122c340 (@0x14122c340, functioncubeobject.cpp:1988-2001): true on the owner's
+    /// home when the pet reached max level and max growth (ready to gift).</summary>
+    public static bool IsGiftReady(Cube c, bool ownHome)
+    {
+        if (!ownHome || c?.Nurture is not { } n) return false;
+        if (n.Level > n.MaxLevel) return true;
+        return n.Growth >= n.MaxGrowth && n.Level == n.MaxLevel;
+    }
+
+    /// <summary>CNurturingCubeObject::FUN_14122d200 (@0x14122d200, functioncubeobject.cpp:2183-2198): the StateNurturing
+    /// sub-state (0xa7 gift, 0xa5 eat, 0xa6 play; 0 without a pet).</summary>
+    public static int NurturingActionSub(Cube c, bool ownHome)
+    {
+        if (c?.Nurture?.Pet == null) return 0;
+        if (ownHome) return IsGiftReady(c, true) ? NurturingPetStates.SubGift : NurturingPetStates.SubEat;
+        return NurturingPetStates.SubPlay;
+    }
+
+    /// <summary>CNurturingCubeObject::ShowNoticeOnce (@0x14122d2a0, functioncubeobject.cpp:2201-2208): the notice only when
+    /// m_bNotice is armed, which it disarms, so it shows once per approach.</summary>
+    static NurtureNotice? ShowNoticeOnce(Nurturing n, NurtureNotice notice)
+    {
+        if (!n.Notice) return null;
+        n.Notice = false;
+        return notice;
+    }
+
+    /// <summary>CNurturingCubeObject::ShowErrorNotice (@0x14122c7b0, functioncubeobject.cpp:2048-2075) of a nest: error 1
+    /// "s_error_nurturing_invalid_item" (as it is), 2 "s_error_nurturing_eat_maxcount", 3 "s_error_nurturing_play_maxcount" and
+    /// 4 "s_error_nurturing_invalid_play" (with the level's npc, <see cref="PetNpcId"/>), through ShowNoticeOnce. Null for no notice.</summary>
+    static NurtureNotice? ShowErrorNotice(Cube c, int error)
+    {
+        if (c?.Nurture is not { } n) return null;
+        string key = error switch
+        {
+            1 => "s_error_nurturing_invalid_item",
+            2 => "s_error_nurturing_eat_maxcount",
+            3 => "s_error_nurturing_play_maxcount",
+            4 => "s_error_nurturing_invalid_play",
+            _ => null,
+        };
+        if (key == null) return null;
+        return ShowNoticeOnce(n, error == 1 ? new NurtureNotice(key, 0, false, 0, 0, Named: false) : new NurtureNotice(key, PetNpcId(c), false, 0, 0));
+    }
+
+    /// <summary>CNurturingCubeObject::FUN_14122bda0 (@0x14122bda0, functioncubeobject.cpp:1924-1985): checks whether the local
+    /// player can nurture the nest now, optionally emitting a one-shot near notice when refused.</summary>
+    public static bool CanUseNurturing(Cube c, string questTag, bool termTagRunning, bool ownHome, bool hasFeedItem,
+        int eatenToday, uint eatMax, bool playedThisCube, int playedToday, uint playMax, out NurtureNotice? notice)
+    {
+        notice = null;
+        if (c?.Nurture is not { } n || c.Data?.Nurture is not { } row) return false;
+        if (string.IsNullOrEmpty(questTag) || !string.Equals(row.QuestTag, questTag, StringComparison.Ordinal) || !termTagRunning)
+            return false;
+        if (IsGiftReady(c, ownHome))
+        {
+            n.Notice = false;
+            return true;
+        }
+        if (ownHome)
+        {
+            if (n.Growth >= n.MaxGrowth && n.Level < n.MaxLevel)
+            {
+                notice = ShowNoticeOnce(n, new NurtureNotice("s_error_nurturing_invalid_eat", PetNpcId(c), false, 0, 0));
+                return false;
+            }
+            if (!hasFeedItem)
+            {
+                notice = ShowErrorNotice(c, 1);
+                return false;
+            }
+            if (eatMax == 0 || (uint)eatenToday < eatMax)
+            {
+                n.Notice = false;
+                return true;
+            }
+            notice = ShowNoticeOnce(n, new NurtureNotice("s_error_nurturing_invalid_eat", PetNpcId(c), false, 0, 0));
+            return false;
+        }
+        if (playedThisCube)
+        {
+            notice = ShowErrorNotice(c, 4);
+            return false;
+        }
+        if ((uint)playedToday < playMax)
+        {
+            n.Notice = false;
+            return true;
+        }
+        notice = ShowErrorNotice(c, 3);
+        return false;
+    }
+
     /// <summary>The notice FUN_14122c460 shows: the key (a common string, formatted with the pet's npc name and, unless
     /// <see cref="Counted"/> is false, the day's count and its maximum). <see cref="Named"/> false: the common string as it is.</summary>
     public readonly record struct NurtureNotice(string Key, int NpcId, bool Counted, uint Done, uint Max, bool Named = true);
@@ -425,23 +528,8 @@ public sealed class FunctionCubes
     /// @0x14122c410: pluralNpcID of m_nLevel, else 0); shown once (ShowNoticeOnce @0x14122d2a0): only with m_bNotice, which
     /// it clears. Null for no notice.
     /// </summary>
-    public NurtureNotice? NurtureError(string id, int error)
-    {
-        if (Find(id) is not { Kind: 0xd, Nurture: { } n } c) return null;
-        string key = error switch
-        {
-            1 => "s_error_nurturing_invalid_item",
-            2 => "s_error_nurturing_eat_maxcount",
-            3 => "s_error_nurturing_play_maxcount",
-            4 => "s_error_nurturing_invalid_play",
-            _ => null,
-        };
-        if (key == null || !n.Notice) return null;
-        n.Notice = false;
-        if (error == 1) return new NurtureNotice(key, 0, false, 0, 0, Named: false);
-        int npc = c.Data?.Nurture?.PluralNpcIds.TryGetValue((short)n.Level, out int v) == true ? v : 0;
-        return new NurtureNotice(key, npc, false, 0, 0);
-    }
+    public NurtureNotice? NurtureError(string id, int error) =>
+        Find(id) is { Kind: 0xd, Nurture: not null } c ? ShowErrorNotice(c, error) : null;
 
     /// <summary>
     /// FUN_14122c460(nMode) (@0x14122c460): with the nest's pet, its bar again (FUN_140a4f230(m_nE0, m_nE8), <see cref="NurtureChanged"/>);

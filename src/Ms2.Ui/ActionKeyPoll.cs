@@ -36,6 +36,8 @@ public enum ActionKeyTarget
     Fishing,
     /// <summary>FittingDollAction (0xe, actionkeyobject.cpp:2124-2193), in the normal map only: opens UIFittingDollDialog (0x4e77).</summary>
     FittingDoll,
+    /// <summary>NurturingCubeAction (3, actionkeyobject.cpp:2685-2755): feed, play with, or claim gift from a nearby nurturing nest.</summary>
+    Nurturing,
 }
 
 /// <summary>
@@ -64,11 +66,12 @@ public struct ActionKeyPoll
         return true;
     }
 
-    /// <summary>The first action that applies, by key: function cube (1), interact (4 / 0x11 / 0x12), fitting doll (0xe),
+    /// <summary>The first action that applies, by key: function cube (1), nurturing (3), interact (4 / 0x11 / 0x12), fitting doll (0xe),
     /// portal (0x13), talk (0x14), lift (0x15), billboard (0x18), reactor (0x1a), hold pc (0x1b), tree watering (0x1c).</summary>
     public static ActionKeyTarget Pick(bool interact, bool portal, bool talk, bool lift, bool billBoard, bool reactor = false,
-        bool holdPc = false, bool treeWatering = false, bool functionCube = false, bool fittingDoll = false) =>
+        bool holdPc = false, bool treeWatering = false, bool functionCube = false, bool fittingDoll = false, bool nurturing = false) =>
         functionCube ? ActionKeyTarget.FunctionCube
+        : nurturing ? ActionKeyTarget.Nurturing
         : interact ? ActionKeyTarget.Interact
         : fittingDoll ? ActionKeyTarget.FittingDoll
         : portal ? ActionKeyTarget.Portal

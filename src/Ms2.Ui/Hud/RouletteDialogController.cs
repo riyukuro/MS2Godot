@@ -12,8 +12,7 @@ namespace Ms2.Ui.Hud;
 /// select sound) and "onSpinComplete" (the reward is announced, the next spin started or, after the last, BonusGame 3 sent and the dialog hidden);
 /// "onHideComplete" closes the dialog and ends the talk (SendNpcTalkMode0). The movie's tooltips "resultItem" (a slot of the result) and "slot_N"
 /// are the item tooltips of the slots (vfunc_49 @0x141ac5540).
-/// STILL-OPEN: the talk window's reward page and script text of each further spin (ShowRewardPage and ModifyScript of UITalkCinematic) have no port,
-/// so they are seams the HUD does not wire; vfunc_43's place under the talk window's lower cut (the dialog stays where it loads); the reward
+/// STILL-OPEN: vfunc_43's place under the talk window's lower cut (the dialog stays where it loads); the reward
 /// notify's FUN_141abf6e0 toast is the item reward notice.
 /// </summary>
 public sealed class RouletteDialogController : UiController
@@ -47,7 +46,7 @@ public sealed class RouletteDialogController : UiController
     public Action<int, int> RewardNotice = (_, _) => { };
     /// <summary>SendNpcTalkMode0: the talk ends (the talk's NpcTalk 0).</summary>
     public Action SendTalkEnd = () => { };
-    /// <summary>The talk window's page after a further spin: UITalkCinematic::ShowRewardPage(item, title) and ModifyScript(page name); not wired.</summary>
+    /// <summary>The talk window's page after a further spin: UITalkCinematic::ShowRewardPage(item, title) and ModifyScript(page name) (uirewardnotify.cpp:966-971).</summary>
     public Action<Item, string, string> ShowSpinPage = (_, _, _) => { };
     /// <summary>UITalkManager::GetCurrentPageName.</summary>
     public Func<string> CurrentPageName = () => "";

@@ -1155,7 +1155,6 @@ public sealed partial class MeratMarketDialogController
     }
 
     static int ProductCurrency(MeratProduct p) => p.Kind == 0 && p.Premium != null ? (p.Premium.Currency is 2 ? 2 : 1) : 1;
-    static int PayTypeOfCurrency(int c) => c switch { 0 => 1, 1 => 3, 2 => 9, 3 => 0x11, _ => 3 };
 
     string ProductDisplayName(MeratProduct p) => p.Kind == 1
         ? MeratMarketRows.ProductName(p, Model)
@@ -1170,7 +1169,7 @@ public sealed partial class MeratMarketDialogController
         {
             Type = billType,
             DialogId = UiId,
-            Currency = PayTypeOfCurrency(entries[0].Currency),
+            Currency = MeratProductRules.PayTypeOfCurrency(entries[0].Currency),
             SourceKind = sourceKind,
             Gift = false,
         };
@@ -1179,7 +1178,7 @@ public sealed partial class MeratMarketDialogController
         {
             if (p == null) continue;
             if (!ValidateCanBuyProduct(p, currency)) return false;
-            int payType = PayTypeOfCurrency(currency);
+            int payType = MeratProductRules.PayTypeOfCurrency(currency);
             long price = p.Kind == 1 ? (p.Ugc?.Price ?? 0) : SalePrice(p.Premium);
             int itemId = p.Kind == 1 ? (p.Ugc?.ItemId ?? 0) : (p.Premium?.ItemId ?? 0);
             int rarity = p.Kind == 1 ? (Model?.Tables.Items.Get(itemId)?.Rank ?? 0) : (p.Premium?.Grade ?? 0);
@@ -1225,7 +1224,7 @@ public sealed partial class MeratMarketDialogController
             if (u.State == 4) { ShowData(MessageBoxQueue.Create(0, Common(0xa15), null, "")); return false; }
             if (u.State == 3) { ShowData(MessageBoxQueue.Create(0, Common(0xa0e), null, "")); return false; }
             if (IsOwnUgc(u)) { ShowData(MessageBoxQueue.Create(0, Common(0xa14), null, "")); return false; }
-            if (!CanAfford(PayTypeOfCurrency(currency), u.Price)) return false;
+            if (!CanAfford(MeratProductRules.PayTypeOfCurrency(currency), u.Price)) return false;
             return true;
         }
         if (p.Kind == 0 && p.Premium is { } m)
@@ -1248,7 +1247,7 @@ public sealed partial class MeratMarketDialogController
                 HasAchieve, TaggedAchieveTitle,
                 CommonKey, Common, Notice))
                 return false;
-            if (!CanAfford(PayTypeOfCurrency(currency), SalePrice(m))) return false;
+            if (!CanAfford(MeratProductRules.PayTypeOfCurrency(currency), SalePrice(m))) return false;
             return true;
         }
         return false;
@@ -1316,43 +1315,10 @@ public sealed partial class MeratMarketDialogController
         }
         foreach (var r in rows)
         {
-            var buy = BuildBuyPacket(r, pa.SourceKind, pa.ShopId, gift, name, message);
+            var buy = MeratProductRules.BuildBuyPacket(r, pa.SourceKind, pa.ShopId, gift, name, message);
             Purchases.Queue(new MeratPurchaseQueue.Pending { Buy = buy, Name = r.Name, PayType = r.PayType }, pa.SourceKind);
         }
         Purchases.Start(pa.SourceKind);
-    }
-
-    /// <summary>CMeratMarketBuy::FUN_140d604c0 (@0x140d604c0, meratmarketman.cpp:3037): builds the exact BuyPacket fields.</summary>
-    public static MeretMarketBuy BuildBuyPacket(MarketBillRow r, int sourceKind, int shopId, bool gift, string receiver, string message)
-    {
-        var p = r.MarketProduct;
-        var buy = new MeretMarketBuy
-        {
-            Kind = sourceKind,
-            PremiumId = p.Key.PremiumId,
-            UgcId = p.Key.UgcId,
-            Quantity = 1,
-            Option = p.Kind == 0 ? r.Option : 0,
-            BookmarkId = p.Kind == 1 ? r.SellerId : 0,
-            ShopId = shopId,
-            Gift = gift ? 1 : 0,
-            Receiver = gift ? (receiver ?? "") : "",
-            Message = gift ? (message ?? "") : "",
-            Price = r.Price,
-            StarPoint = r.StarPointText.Length > 0,
-            PayType = r.PayType,
-        };
-        if (p.Kind == 0 && p.Premium is { } m)
-        {
-            if (m.Type == 6)
-            {
-                buy.HomeA = m.RandomArg1;
-                buy.HomeB = m.RandomArg2;
-                buy.HomeCount = Math.Max(0, m.LimitCount - m.HomeSoldCount);
-            }
-            if (m.Type is 7 or 8) buy.RandomRate = m.RandomRate;
-        }
-        return buy;
     }
 
     MeratKey ExtractOid(object arg)

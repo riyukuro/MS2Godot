@@ -67,6 +67,14 @@ public sealed record AttendanceTimeRequest : IOutPacket
     public void Write(ByteWriter w) => w.WriteByte(0);
 }
 
+/// <summary>SendOp::Attendance mode 1 (WorldService::OnGameStart @0x141bcf9f0, worldservice_1.cpp:5776-5778): initial attendance
+/// sync sent once the local player enters the game, right before ResetIdleTimer.</summary>
+public sealed record AttendanceInitRequest : IOutPacket
+{
+    public Outbound Op => Outbound.Attendance;
+    public void Write(ByteWriter w) => w.WriteByte(1);
+}
+
 /// <summary>SendOp::Attendance mode 3 (FUN_14102f080 @0x14102f080, :375-378): the merat pay attend was chosen.</summary>
 public sealed record AttendanceMeratPay : IOutPacket
 {

@@ -240,4 +240,69 @@ public class QuizDialogsTests
         c.UpdatePromoteState(new UgcOxPromoteState(1, 30000, 5, 60000));
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    [Test, GameData]
+    public void UgcOxHostQuickSlotsApplyAndReleaseWithKeyTableMode7()
+    {
+        Setup();
+        var t = new ServerKeyTable();
+        t.Apply(new Maple2.PacketLib.Tools.ByteReader(ServerKeyTable.Write(0, false, Array.Empty<KeyBinding>(), 0,
+            new IReadOnlyList<(int, QuickSlotEntry)>[] { new[] { (3, new QuickSlotEntry(10500001, 0, 0)) } })));
+        var m = new UiModel(tables) { HasLocalPlayer = true, ServerKeys = t };
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var modes = new List<bool>();
+        var info = new MainPlayerInfoController { Send = sent.Add };
+        info.SkillSetModeChanged += modes.Add;
+        var (rt, p) = src.Open(info.Movie, x => x.Budget = 40_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var h = new UiHost(p, info, m);
+        Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 30; i++) p.Tick();
+
+        // FUN_140e00fd0 (unit_140dfef30_ugcoxevent.cpp:657-674) -> CKeyTable::ApplyItemListToQuickSlots (keytable.cpp:1836-1870)
+        info.ApplyItemListToQuickSlots(QuizHostDialogController.HostQuickSlotItems);
+        Assert.That((t.Locked, m.Keys.Locked), Is.EqualTo((true, true)));
+        Assert.That(modes, Is.EqualTo(new[] { true }));
+        for (int s = 0; s < 8; s++)
+            Assert.That(info.ShownEntry(s), Is.EqualTo(default(QuickSlotEntry)), $"slot {s} cleared");
+        int[] expected = { 0x1c9c703, 0x1c9c704, 0x1c9c705, 0x1c9c706, 0x1c9c707 };
+        for (int k = 0; k < expected.Length; k++)
+        {
+            Assert.That(info.ShownEntry(8 + k), Is.EqualTo(new QuickSlotEntry(0, expected[k], 0)), $"slot {8 + k}");
+            Assert.That(t.Entry(0, 8 + k), Is.EqualTo(new QuickSlotEntry(0, expected[k], 0)), $"page entry {8 + k}");
+        }
+
+        // SendKeyTableMode7 (keytable.cpp:2021-2034): unlocks, clears slots, sends KeyTableUnlockRequest
+        info.ReleaseSkillSet();
+        Assert.That((t.Locked, m.Keys.Locked), Is.EqualTo((false, false)));
+        Assert.That(modes, Is.EqualTo(new[] { true, false }));
+        Assert.That(info.ShownEntry(8), Is.EqualTo(default(QuickSlotEntry)));
+        Assert.That(sent, Is.EqualTo(new Ms2.Net.Wire.IOutPacket[] { new KeyTableUnlockRequest() }));
+
+        // the server's mode 7 pages are read again once unlocked (keytable.cpp:355-356) and fill the quick slots
+        t.Apply(new Maple2.PacketLib.Tools.ByteReader(ServerKeyTable.Write(7, false, null, 0,
+            new IReadOnlyList<(int, QuickSlotEntry)>[] { new[] { (3, new QuickSlotEntry(10500001, 0, 0)) } })));
+        info.OnKeyTable();
+        Assert.That(info.ShownEntry(3), Is.EqualTo(new QuickSlotEntry(10500001, 0, 0)), "the hotbar is back after the host's release");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void AHostsLockedKeyTableIsLiftedWhenTheMyPcGoesWithNoSkillSet()
+    {
+        // the host leaves the field or logs out with the item list still applied: the new MyPC's CSkillSystem::Init applies
+        // no set, so CKeyTable::SendKeyTableMode7 (keytable.cpp:2021-2034) unlocks; the next mode 7 pages are read again
+        var page = new IReadOnlyList<(int, QuickSlotEntry)>[] { new[] { (3, new QuickSlotEntry(10500001, 0, 0)) } };
+        var keys = new ServerKeyTable();
+        keys.Apply(new Maple2.PacketLib.Tools.ByteReader(ServerKeyTable.Write(0, false, Array.Empty<KeyBinding>(), 0, page)));
+        keys.Locked = true;                                    // ApplyItemListToQuickSlots (keytable.cpp:1836-1870)
+        keys.ClearPages();
+        var sets = new Ms2.Ui.Skills.SkillSetList();
+        int applied = 0;
+
+        sets.Drop(Ms2.Ui.Skills.SkillSetTable.Load(System.Xml.Linq.XDocument.Parse("<ms2/>"), _ => true), keys, () => applied++);
+        Assert.That((keys.Locked, applied), Is.EqualTo((false, 1)));
+        keys.Apply(new Maple2.PacketLib.Tools.ByteReader(ServerKeyTable.Write(7, false, null, 0, page)));
+        Assert.That(keys.Entry(0, 3).SkillId, Is.EqualTo(10500001), "the next field's pages fill the quick slots");
+    }
 }

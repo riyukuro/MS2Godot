@@ -21,7 +21,9 @@ namespace Ms2Godot.Ui;
 /// The own rock paper scissors state (StateMicroGameRps 0x3c, <see cref="Player.Rps"/>) follows the manager: its enter and leave,
 /// the round reset, the card (PlayCard) and the random chat line (FUN_140b877c0); the state's result, partner notice and exit come
 /// back here (<see cref="WireRpsPlayer"/>).
-/// STILL-OPEN: the couple dance state's animation and stage machine, and the open of the event window from the game menu.
+/// The own couple dance state (StateMicroGameCoupleDance 0x45, <see cref="Player.Dance"/>) follows the manager: its enter
+/// and leave, stage intro/picker/answer/end/finish transitions and emotions, and the stage message dialog 0x4f72.
+/// STILL-OPEN: the open of the event window from the game menu.
 /// <para>
 /// The rock paper scissors emoticons hang on those states (statemicrogame.cpp). PlayCard (@0x140b87310) runs only at sub state 0x9a.
 /// It hides 0x4f60, keeps the card, the mode and the card's action name, and goes to 0x9b, where the PC plays that emotion. Once
@@ -92,16 +94,29 @@ public partial class HudScene
             microRps?.Hide();
             me.Rps.PlayCard(c.Mode, c.Card, c.Pick, live.RpsGame());
         };
-        // the own PC's state follows the manager's (vfunc_59(0x3c, partner, sub) and vfunc_59(1))
-        Action state = () => SyncRpsState(live);
+        // the own PC's states follow the manager's (vfunc_59(0x3c/0x45, partner, sub) and vfunc_59(1))
+        Action state = () => { SyncRpsState(live); SyncDanceState(live); };
         Action<DanceStartMessage> start = st =>
         {
+            if (DanceReady(live) is { } me && me.Dance.Active)
+            {
+                me.StartDance(st.Stages);
+                return;
+            }
             var c = EnsureMicroDance();
             if (st.Stages.Count > 0) c.SetPrevious(st.Stages[0]);
             c.Show(0, MicroGameCoupleDanceController.MicroGameSeconds);
             OpenMicroDance();
         };
-        Action<DanceAnswerMessage> answer = _ => microDance?.Hide();
+        Action<DanceAnswerMessage> answer = an =>
+        {
+            if (DanceReady(live) is { } me && me.Dance.Active)
+            {
+                me.AnswerDance(an.Time, an.Flag, an.A, an.B);
+                return;
+            }
+            microDance?.Hide();
+        };
         // GameEventCoupleDanceCli::OnStart: the event window follows the step values (0x834 / 0x835) through the user value listeners.
         Action<GameEventVariable> steps = _ => OnCoupleDanceSteps();
         m.RpsRoundReset += reset;
@@ -134,6 +149,13 @@ public partial class HudScene
             Net.LiveBanners.Clicked = null;
             foreach (var b in microgameBoxes.Values) MessageBoxQueue.Remove(b);
             microgameBoxes.Clear();
+            if (microRps != null) microRps.Hide();
+            if (microDance != null && microDance.Mode == 0) microDance.Hide();
+            if (player != null && IsInstanceValid(player))
+            {
+                if (player.Rps.Active) player.LeaveRps();
+                if (player.Dance.Active) player.LeaveDance();
+            }
             FreeMovie(ref microRpsMovie);
             FreeMovie(ref microDanceMovie);
             FreeMovie(ref microDanceMessageMovie);
@@ -216,6 +238,68 @@ public partial class HudScene
     void OpenMicroRps() { if (microRpsMovie == null) OpenMovie(microRps, ref microRpsMovie); }
 
     Player rpsPlayer;
+    Player dancePlayer;
+
+    /// <summary>The own PC with its couple dance hooks, set the first time a PC is seen; null without one.</summary>
+    Player DanceReady(Net.LiveSession live)
+    {
+        if (CoupleReady(live) == null) return null;
+        if (dancePlayer != player) WireDancePlayer(player);
+        return player;
+    }
+
+    void WireDancePlayer(Player me)
+    {
+        dancePlayer = me;
+        me.DanceEvent = () => Net.LiveSession.Instance?.CoupleDanceValue.Get();
+        me.DanceUi += OnDanceUi;
+        me.DanceLeft += DanceClosed;
+    }
+
+    void SyncDanceState(Net.LiveSession live)
+    {
+        if (microgame == null || DanceReady(live) is not { } me) return;
+        bool inDance = microgame.State == MicrogameManager.StateDance;
+        if (inDance && !me.Dance.Active)
+        {
+            if (live.FieldObjectOfCharacter(microgame.Partner) is { } partner) me.EnterDance(partner, microgame.SubState);
+        }
+        else if (!inDance && me.Dance.Active) me.LeaveDance();
+    }
+
+    void OnDanceUi(DanceStepUi ui)
+    {
+        switch (ui.Kind)
+        {
+            case DanceUiKind.ShowMessage:
+                OpenMicroDanceMessage().ShowMessage(MicroText(ui.MessageKey), ui.DurationMs);
+                break;
+            case DanceUiKind.ShowStageMessage:
+                OpenMicroDanceMessage().ShowStageMessage(ui.StageNumber, MicroText(ui.MessageKey), ui.DurationMs);
+                break;
+            case DanceUiKind.ShowPicker:
+            {
+                var c = EnsureMicroDance();
+                c.SetPrevious(ui.PreviousDance);
+                c.Show(0, 0);
+                OpenMicroDance();
+                break;
+            }
+            case DanceUiKind.HidePickerAndShowMessage:
+                microDance?.Hide();
+                OpenMicroDanceMessage().ShowMessage(MicroText(ui.MessageKey), ui.DurationMs);
+                break;
+            case DanceUiKind.OpenEventDialog:
+                if (coupleDanceEventMovie == null) OpenCoupleDanceEvent();
+                break;
+        }
+    }
+
+    void DanceClosed()
+    {
+        if (microDance != null && microDance.Mode == 0) microDance.Hide();
+        if (microgame?.State == MicrogameManager.StateDance) microgame.ToIdle();
+    }
 
     /// <summary>The own PC with its rock paper scissors hooks, set the first time a PC is seen; null without one.</summary>
     Player RpsReady(Net.LiveSession live)
@@ -295,7 +379,9 @@ public partial class HudScene
             Send = p => Net.LiveSession.Instance?.SendMicrogame(p),
             PlayArcade = code => Net.LiveSession.Instance?.SendMinigame(new PlayArcadeDanceRequest(code)),
             Context = () => Net.LiveSession.Instance?.CoupleDanceValue.Get() is { } e ? (e.EventId, e.Dances.Count) : ((int, int)?)null,
-            Round = () => microgame?.State == MicrogameManager.StateDance ? microgame.DanceRound : null,
+            Round = () => player != null && IsInstanceValid(player) && player.Dance.Active
+                ? player.Dance.Stage
+                : microgame?.State == MicrogameManager.StateDance ? microgame.DanceRound : null,
         };
         c.Unloaded += () => FreeMovie(ref microDanceMovie);
         return microDance = c;
