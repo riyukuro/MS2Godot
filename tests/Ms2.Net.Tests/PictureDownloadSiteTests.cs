@@ -109,7 +109,7 @@ public class PictureDownloadSiteTests
         var svc = Read("ProfileImageService.cs");
         int timer = svc.IndexOf("CreateTimer(0.5", StringComparison.Ordinal);
         Assert.That(timer, Is.GreaterThan(0));
-        int retry = svc.IndexOf("Post(url, body, tries - 1", timer, StringComparison.Ordinal);
+        int retry = svc.IndexOf("Post(url, sendBody, tries - 1", timer, StringComparison.Ordinal);
         Assert.That(retry, Is.GreaterThan(timer));
         Assert.That(svc[timer..retry], Does.Contain("IsInstanceValid(this)"), "the next try on a freed service");
     }
