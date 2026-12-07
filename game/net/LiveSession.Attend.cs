@@ -8,8 +8,9 @@ namespace Ms2Godot.Net;
 /// @0x14102EBB0, uiattendgiftdialog.cpp:345-354). The client registers the handler in the dialog's constructor (:201) and the
 /// dialog is a DT dialog the game scene keeps (FindDTDialog&lt;UIAttendGiftDialog&gt;(0x4eb8), gameeventcli.cpp:406), so the packet is
 /// handled whether the window is shown or not: kind 6 sets the character's times (CMyCharacter m_times); kinds 5, 7 and 9 act on
-/// the dialog, so they are handed to it through <see cref="AttendanceReceived"/>.
-/// STILL-OPEN: when the game scene builds the DT dialog (the packets before that have no handler).
+/// the dialog, so they are handed to it through <see cref="AttendanceReceived"/>. Early SelectEvent/Error and ResponseTimeSync
+/// packets arriving before the HUD binds are buffered on <see cref="AttendDialog"/> and <see cref="pendingDtTimeSync"/> and
+/// flushed once the HUD attaches (WatchAttend / WatchDtAttend).
 /// </summary>
 public partial class LiveSession
 {
@@ -34,8 +35,16 @@ public partial class LiveSession
         Send = Send,
     };
     Ms2.Ui.DtAttendPopupState dtAttendPopup;
+    bool pendingDtTimeSync;
     /// <summary>The popup's state when something made it (the per frame tick does not make it).</summary>
     public Ms2.Ui.DtAttendPopupState DtAttendPopupIfMade => dtAttendPopup;
+    /// <summary>Returns and clears whether a ResponseTimeSync command 3 arrived before the HUD constructed <see cref="DtAttendPopup"/>.</summary>
+    public bool ConsumePendingDtTimeSync()
+    {
+        if (!pendingDtTimeSync) return false;
+        pendingDtTimeSync = false;
+        return true;
+    }
 
     /// <summary>
     /// The cash attendance dialog's persistent part (<see cref="Ms2.Ui.CashAttendState"/>, UICashAttendDialog 0x4eb9): it takes the

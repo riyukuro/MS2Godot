@@ -8,7 +8,6 @@ namespace Ms2.Ui;
 /// the character's quest records of its cards and the attend table values of the event (list 0, DAT_143ab2fc0, under the event id): 0x640 how many
 /// cards were opened, 0x641 whether the board reward was received. The three requests keep the client's guards (SendEventRewardMode7 @0x140c184c0,
 /// Mode8 @0x140c18610, Mode9 @0x140c18760).
-/// STILL-OPEN: the card item preview (OnPreviewItem, ItemPreviewMgr::OpenPreview of the hud) is not in the game.
 /// </summary>
 public sealed class GalleryBoard
 {

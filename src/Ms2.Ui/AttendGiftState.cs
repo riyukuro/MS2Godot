@@ -37,13 +37,57 @@ public sealed class AttendGiftState
     /// <summary>The window's values (the use-point button reads bool 100, the pay box 0x67).</summary>
     public GameEventUserValues Values => values;
 
+    static readonly Action NoOpOpen = () => { };
+    static readonly Action<string> NoOpNotice = _ => { };
+    bool pendingOpen;
+    List<string> pendingNotices;
+
     /// <summary>FUN_1422dc2d0: the movie is loaded; set by the window.</summary>
     public Func<bool> IsLoaded = () => false;
     public Action UpdateUsePointButton = () => { };
     /// <summary>FUN_141924680: open the window (the select-event packet when it is closed); set by the owner.</summary>
-    public Action Open = () => { };
+    public Action Open = NoOpOpen;
     /// <summary>FUN_140d73ff0 (ShowSystemNotice of a common string key, 1, 1); set by the owner.</summary>
-    public Action<string> SystemNotice = _ => { };
+    public Action<string> SystemNotice = NoOpNotice;
+
+    /// <summary>Whether an early SelectEvent packet arrived before <see cref="Open"/> was bound.</summary>
+    public bool HasPendingOpen => pendingOpen;
+
+    /// <summary>Binds the HUD's open and notice handlers and flushes any Attendance packets (SelectEvent/Error) that arrived before the game scene attached.</summary>
+    public void AttachUi(Action open, Action<string> notice)
+    {
+        Open = open ?? NoOpOpen;
+        SystemNotice = notice ?? NoOpNotice;
+        if (pendingNotices != null)
+        {
+            var copy = pendingNotices;
+            pendingNotices = null;
+            foreach (var key in copy) SystemNotice(key);
+        }
+        if (pendingOpen)
+        {
+            pendingOpen = false;
+            if (!IsOpen()) Open();
+        }
+    }
+
+    /// <summary>The HUD that bound <see cref="AttachUi"/> left the tree (a field or server switch): its handlers go, so a SelectEvent
+    /// or Error that arrives before the next HUD attaches is queued for that HUD instead of reaching the freed one. The client's DT
+    /// dialog outlives its game scene's windows (FindDTDialog 0x4eb8, gameeventcli.cpp:406; handler registered in the dialog's
+    /// constructor, uiattendgiftdialog.cpp:201), so no packet is lost between the two.</summary>
+    public void DetachUi()
+    {
+        Open = NoOpOpen;
+        SystemNotice = NoOpNotice;
+    }
+
+    /// <summary>The game state is left (logout, character select): queued packets of that game state are dropped, the next one
+    /// starts from its own (CSceneStateGame::OnLeave, scenestategame.cpp:1309-1323).</summary>
+    public void DropPending()
+    {
+        pendingOpen = false;
+        pendingNotices = null;
+    }
 
     /// <summary>FUN_14102d610 (:308): a changed attended-days value refreshes a loaded window.</summary>
     void OnAttendedDaysChanged(GameEventVariable _) { if (IsLoaded()) RefreshAll(); }
@@ -67,10 +111,16 @@ public sealed class AttendGiftState
             case AttendanceMessage.SelectEvent s:
                 if (!events.ContainsKey((int)s.EventId)) return;
                 SetEventId((int)s.EventId);
-                if (IsOpen()) RefreshAll(); else Open();
+                if (IsOpen()) RefreshAll();
+                else if (ReferenceEquals(Open, NoOpOpen)) pendingOpen = true;
+                else Open();
                 break;
             case AttendanceMessage.Error e:
-                if (ErrorKey(e.Result) is { } key) SystemNotice(key);
+                if (ErrorKey(e.Result) is { } key)
+                {
+                    if (ReferenceEquals(SystemNotice, NoOpNotice)) (pendingNotices ??= new List<string>()).Add(key);
+                    else SystemNotice(key);
+                }
                 break;
         }
     }

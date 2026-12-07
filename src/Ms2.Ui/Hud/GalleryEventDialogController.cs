@@ -13,14 +13,17 @@ namespace Ms2.Ui.Hud;
 /// (setOpenCount). The movie answers a card click with onCardOpen (the limit's box, else mode 7), the quest reward button with onQuestReward (mode 8)
 /// and the board reward with onBoardReward (mode 9). The server's answers (<see cref="OnGrant"/>, FUN_140c17200) open a card, mark its quest claimed and
 /// show the board reward's items; a quest of event mission kind 4 changing (<see cref="OnQuestEvent"/>, vfunc_o178_10) updates its card and the rewards.
-/// STILL-OPEN: no event row with a gallery event in either data set (only injected events and the unit tests cover it); OnPreviewItem (the hud's
-/// item preview with the action key held) is accepted and does nothing because the hud has no item preview.
+/// OnPreviewItem (OpenItemPreview @0x140c18e10, uigalleryeventdialog.cpp:500-507) opens the HUD item preview when the preview action key (300038)
+/// is held and the preview HUD is on.
+/// STILL-OPEN: no event row with a gallery event in either data set (only injected events and the unit tests cover it).
 /// </summary>
 public sealed class GalleryEventDialogController : UiController
 {
     public const int UiId = 0x4f59;
     /// <summary>The quest event mission kind of a gallery card quest (CQuestData m_350).</summary>
     public const int GalleryMission = 4;
+    /// <summary>IsActionKeyDown(300038, 0, 0) in UIGalleryEventDialog::OpenItemPreview (@0x140c18e10, uigalleryeventdialog.cpp:502).</summary>
+    public const long PreviewAction = 0x49406;
 
     public override string Movie => "uigalleryeventdialog";
     protected override string EntityMethod => "addCard";
@@ -50,6 +53,11 @@ public sealed class GalleryEventDialogController : UiController
     public Action<string> Notice = _ => { };
     /// <summary>ShowMessageBox(text, 0, 0, ""): a plain box.</summary>
     public Action<string> ShowText = t => MessageBoxQueue.ShowMessageBox(t, 0, null, "");
+    /// <summary>CInputKeyHandler::IsActionKeyDown(300038, 0, 0) (uigalleryeventdialog.cpp:502).</summary>
+    public Func<long, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn and OpenPreview(item, 0) (uigalleryeventdialog.cpp:505).</summary>
+    public Func<bool> IsPreviewHudOn = () => false;
+    public Action<Item> PreviewItem = _ => { };
 
     string Common(string key) => Model.Tables.Common(key) ?? "";
 
@@ -167,8 +175,24 @@ public sealed class GalleryEventDialogController : UiController
             else board.SendQuestReward((int)Rt.ToUint32(args[0]));
             return true;
         }
-        if (name.Equals("OnPreviewItem", StringComparison.OrdinalIgnoreCase)) return args is { Length: >= 2 };   // the hud has no item preview
+        if (name.Equals("OnPreviewItem", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args is not { Length: >= 2 }) return false;
+            OpenItemPreview((int)Rt.ToUint32(args[0]), (int)Rt.ToUint32(args[1]));
+            return true;
+        }
         return base.OnCallback(name, args);
+    }
+
+    /// <summary>UIGalleryEventDialog::OpenItemPreview (@0x140c18e10, uigalleryeventdialog.cpp:500-507): requires loaded movie,
+    /// preview action key 300038 held, valid item, and ItemPreviewMgr::IsHudOn before calling OpenPreview(item, 0).</summary>
+    void OpenItemPreview(int id, int rank)
+    {
+        if (Host?.Entity == null) return;
+        if (!ActionKeyDown(PreviewAction)) return;
+        var item = Item.Create(Model.Tables.Items, id, rank);
+        if (item == null) return;
+        if (IsPreviewHudOn()) PreviewItem(item);
     }
 
     /// <summary>vfunc_45 (@0x140c16950): getTooltipQuest(quest) is the text of its conditions, only for a quest that is active or rewarded;

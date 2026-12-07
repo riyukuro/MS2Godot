@@ -12,8 +12,8 @@ namespace Ms2Godot.Net;
 /// answer RelocateWorld 5, networkservice.cpp:861-868), the waiting ticket box (scenestatemulti.cpp:733-763),
 /// BypassKey's value in ResponseLogin, and
 /// these packets on the login connection (LoginClient reads none of them). The idle timer (<see cref="IdleTimer"/>) is ported
-/// with its four callers; STILL-OPEN there: the Attendance packet WorldService::OnGameStart sends before ResetIdleTimer
-/// (worldservice_1.cpp:5776-5779), the start's skip while the sub scene is 0x620001b (:823), and the other Unk_PCMove::IsActionKeyDown users
+/// with its four callers, and WorldService::OnGameStart (@0x141bcf9f0, worldservice_1.cpp:5774-5781) sends Attendance mode 1
+/// before ResetIdleTimer; STILL-OPEN there: the start's skip while the sub scene is 0x620001b (:823), and the other Unk_PCMove::IsActionKeyDown users
 /// (the get key 0x493e3 mypc.cpp:4740, the ride attack 0x49401 ridee.cpp:719, the zoom actions 300008/300009 of the console and RPG camera modes, consolecameramode.cpp:142 and rpgcameramode.cpp:145-147; the target and home modes' are polled by HudScene.TickCameraZoomKeys).
 /// </summary>
 public partial class LiveSession
@@ -32,11 +32,12 @@ public partial class LiveSession
     bool gameStartPending;
 
     /// <summary>WorldService::FUN_141bca240 (@0x141bca240, worldservice_1.cpp:817-834) up to its OnGameStart branch: with the own pc
-    /// in and a start pending, OnGameStart (@0x141bcf9f0, :5774-5782) resets the idle timer, once per EnterGame.</summary>
+    /// in and a start pending, OnGameStart (@0x141bcf9f0, :5774-5782) sends Attendance mode 1 and resets the idle timer, once per EnterGame.</summary>
     internal void TickGameStart()
     {
         if (!gameStartPending || player == null || !IsInstanceValid(player) || !player.Live) return;
         gameStartPending = false;
+        Send(new AttendanceInitRequest());
         IdleTimer.ResetIdleTimer();
     }
 
@@ -67,8 +68,11 @@ public partial class LiveSession
         if (game.Is(p, Inbound.ResponseTimeSync))
         {
             // UIDTAttendPopup::OnPacket @0x140c04640 (uidtattendpopup.cpp:85): its handler of opcode 0x11 reads the command byte; command 3
-            // (the time CMainSystem keeps, applied by the session) makes the popup read its visibility again.
-            dtAttendPopup?.OnTimeSync(p.Reader().ReadByte());
+            // (the time CMainSystem keeps, applied by the session) makes the popup read its visibility again. Packets arriving before the
+            // HUD builds the popup are queued via QueueDtTimeSync so WatchDtAttend replays them.
+            byte cmd = p.Reader().ReadByte();
+            if (dtAttendPopup != null) dtAttendPopup.OnTimeSync(cmd);
+            else if (cmd == Ms2.Ui.DtAttendPopupState.TimeSyncCommand) pendingDtTimeSync = true;
             return true;
         }
         // CNetworkService::OnNpsInfo (networkservice.cpp:1075) feeds CNPSMan, the publisher's analytics; CSceneStateMulti::OnServerTimePacket
