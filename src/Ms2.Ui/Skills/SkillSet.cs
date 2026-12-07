@@ -131,8 +131,9 @@ public sealed class SkillSetList
     /// <summary>
     /// ~CSkillSystem @0x141764900 (skillslot.cpp:1829-1836) with the old MyPC at a field change or a character's leave: each
     /// listed set is removed (an open set's layout saved), so the next MyPC's skill system starts with none. With a set
-    /// listed, <paramref name="applied"/> (the HUD's ApplySkillSet, which without a set leaves skill set mode) runs and the
-    /// key table's lock is lifted.
+    /// listed, or with the key table locked by an item list (the OX quiz host's quick slots, keytable.cpp:1836-1870),
+    /// <paramref name="applied"/> (the HUD's ApplySkillSet, which without a set leaves skill set mode) runs and the key
+    /// table's lock is lifted, so no lock outlives the MyPC that set it.
     /// <para>The client lifts the lock one step later: the new MyPC's CSkillSystem::Init (@0x141764a80, :1839-1846) applies
     /// no set, and CKeyTable::SendKeyTableMode7 (@0x14142f700, keytable.cpp:2021-2034) empties the slots, unlocks and sends
     /// KeyTable mode 7, which the server answers with the pages. Both servers here send the pages (mode 7) before the new
@@ -141,7 +142,7 @@ public sealed class SkillSetList
     /// </summary>
     public void Drop(SkillSetTable table, Ms2.Net.Packets.ServerKeyTable keys, Action applied = null)
     {
-        if (ids.Count == 0) return;
+        if (ids.Count == 0 && keys is not { Locked: true }) return;
         while (ids.Count > 0) Remove(ids[0], table);
         applied?.Invoke();
         if (keys != null) keys.Locked = false;

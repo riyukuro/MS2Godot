@@ -13,10 +13,9 @@ namespace Ms2Godot.Ui;
 /// create confirmation and the move confirmation, the stage packets (0xd-0xf) the welcome 0x4f48 and host 0x4f44 views, and the
 /// host state (0xc) the host's submit and finish buttons and the answer pad 0x4f45. Each controller is made once and its movie
 /// loaded per open (the client keeps the dialog objects; the host's round is set before the host dialog opens).
-/// STILL-OPEN: the host's key table (FUN_140e00fd0 quick slots 0x1c9c703-0x1c9c707, SendKeyTableMode7), the chat commands of the
-/// movie (FUN_140dffeb0: camera, next, answer, remove_wall, resurrect), the leave warning (ShowLeaveWarning @0x140dffb50), the
-/// client's open of the quiz buttons on entering the OX field (vfunc_65 and the FUN_1418fd280 field checks), and the move home
-/// confirmation (FUN_140dff3a0).
+/// STILL-OPEN: the chat commands of the movie (FUN_140dffeb0: camera, next, answer, remove_wall, resurrect), the leave warning
+/// (ShowLeaveWarning @0x140dffb50), the client's open of the quiz buttons on entering the OX field (vfunc_65 and the FUN_1418fd280
+/// field checks), and the move home confirmation (FUN_140dff3a0).
 /// </summary>
 public partial class HudScene
 {
@@ -267,7 +266,9 @@ public partial class HudScene
         byte type = s.Sub;
         if (type == 0xf)
         {
-            // STILL-OPEN: the host's key table (FUN_140e00fd0) when it is not locked
+            // unit_140dfef30_ugcoxevent.cpp:563-569: when host and key table is not locked, apply the host quick slots
+            if (ugcOxHost && hudModel?.ServerKeys?.Locked != true)
+                playerInfo?.ApplyItemListToQuickSlots(QuizHostDialogController.HostQuickSlotItems);
             return;
         }
         if (ugcOxHost) UgcOxHostView(type, s.Step);
@@ -297,18 +298,20 @@ public partial class HudScene
         }
     }
 
-    /// <summary>The host's question input: the key table (STILL-OPEN, FUN_140e00fd0), the welcome closed, the host dialog opened.</summary>
+    /// <summary>The host's question input (unit_140dfef30_ugcoxevent.cpp:594, 611): apply host key table (FUN_140e00fd0), close welcome, open host dialog.</summary>
     void UgcOxHostInput()
     {
+        playerInfo?.ApplyItemListToQuickSlots(QuizHostDialogController.HostQuickSlotItems);
         CloseQuizDialog(quizWelcome, quizWelcomeMovie);
         QuizOpen(EnsureQuizHost(), ref quizHostMovie);
     }
 
-    /// <summary>The host's views for the other steps: both dialogs closed (SendKeyTableMode7 is STILL-OPEN).</summary>
+    /// <summary>The host's views for the other steps (unit_140dfef30_ugcoxevent.cpp:604, 621): close both dialogs and release host key table (SendKeyTableMode7).</summary>
     void UgcOxHostClose()
     {
         CloseQuizDialog(quizWelcome, quizWelcomeMovie);
         CloseQuizDialog(quizHost, quizHostMovie);
+        playerInfo?.ReleaseSkillSet();
     }
 
     /// <summary>FUN_140e00f00 @0x140e00f00.</summary>

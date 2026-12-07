@@ -869,6 +869,37 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     }
 
     /// <summary>
+    /// CKeyTable::ApplyItemListToQuickSlots @0x14142ece0 (keytable.cpp:1836-1870): locks the key table, empties quick slot
+    /// pages keeping their count, posts NotifySkillSetMode(true), and fills the 25 slots in UpdateOrder (4..7, 0..3, 8..24)
+    /// with (skill 0, itemIds[n], uid 0) for each n &lt; itemIds.Count, marking every slot fixed and pushing it.
+    /// Used by UGC OX quiz host (FUN_140e00fd0, unit_140dfef30_ugcoxevent.cpp:657-674).
+    /// </summary>
+    public void ApplyItemListToQuickSlots(IReadOnlyList<int> itemIds)
+    {
+        if (Model.ServerKeys is not { } t) return;
+        t.Locked = true;
+        Model.Keys.Locked = true;
+        t.ClearPages();
+        if (!t.HasPage(t.CurrentPage)) return;
+        OnSkillSetMode(true);
+        if (Host?.Entity == null) return;                                       // FindMainPlayerInfo(0x4e5f)
+        SlotFieldsPage = t.CurrentPage;
+        for (int n = 0; n < UpdateOrder.Length; n++)
+        {
+            int i = UpdateOrder[n];
+            ClearSlot(i);                                                       // vfunc_11
+            if (itemIds != null && n < itemIds.Count)
+            {
+                var e = new Ms2.Net.Packets.QuickSlotEntry(0, itemIds[n], 0);
+                t.SetEntry(t.CurrentPage, i, e);
+                slotFields[i] = e;
+            }
+            fixedSlots[i] = true;                                               // SetFixed(1)
+            Host.Push(SlotBag + "." + i);                                       // vfunc_10
+        }
+    }
+
+    /// <summary>
     /// CKeyTable::SendKeyTableMode7 @0x14142f700 (keytable.cpp:2021-2034): nothing unless locked; the quick slots empty
     /// (UIMainPlayerInfo::ClearQuickSlots @0x1419f2a90, vfunc_11 in the update order), the lock is lifted, NotifySkillSetMode(false)
     /// turns the page buttons on, the changed keys go out (SendKeysToServer), then KeyTable mode 7 asks the server for the
