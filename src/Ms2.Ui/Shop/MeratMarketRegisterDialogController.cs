@@ -22,10 +22,7 @@ namespace Ms2.Ui.Shop;
 /// <see cref="MeretMarketResaleRequest"/> with the fee re-checked).</item>
 /// </list>
 /// STILL-OPEN: the client's lua scripts calcMarketRegisterFee and calcMarketSellPriceMinMaxMusicScore are not readable; the host's
-/// <see cref="Fee"/> and <see cref="ScoreMinPrice"/> follow the Maple2 server's rules (UgcMarketRules). Also open: the dedupe of one
-/// design uid among the candidates, the candidates themselves (the host passes the bag, worn, warehouse and cube stock items),
-/// FUN_140633d50 (the item is allowed to be listed; the host's <see cref="CanList"/>), and the selected-item and royalty
-/// tooltips (vfunc_49).
+/// <see cref="Fee"/> and <see cref="ScoreMinPrice"/> follow the Maple2 server's rules (UgcMarketRules).
 /// </summary>
 public sealed class MeratMarketRegisterDialogController : ModalDialogController
 {
@@ -60,8 +57,10 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     public Func<Item, bool> IsListed = _ => false;
     /// <summary>The register fee of an item (GetMarketRegisterFee of the count of listed designs); 0 for a music score.</summary>
     public Func<Item, long> Fee = _ => 0;
-    /// <summary>FUN_140633d50: the item may be listed. STILL-OPEN: the rule.</summary>
+    /// <summary>FUN_140633d50 (itemsocketsystemutil.cpp:2407): CItemData::CanRegisterMeratMarket + socket gem check.</summary>
     public Func<Item, bool> CanList = _ => true;
+    /// <summary>CUgcGetCostTable (Inbound Ugc 0x15, ugcdef.cpp:2642) for m_btnRoyaltyInfo tooltip (vfunc_49, uimeratmarketregisterdialog.cpp:268).</summary>
+    public Func<IReadOnlyDictionary<long, int>> CostTable = () => null;
     /// <summary>FUN_1418ff110(3, fee, true): the meret balance covers the fee.</summary>
     public Func<long, bool> HasFunds = _ => true;
     /// <summary>CanFindItem: the item is still where the player keeps it.</summary>
@@ -207,16 +206,84 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
 
     // ---- the grid -------------------------------------------------------------------------------------------------------
 
-    /// <summary>BuildItemGrid (@0x14131a880) with CollectListableItems: the unlisted items first, the listed ones after; the bag is padded to
-    /// whole lines of the grid.</summary>
+    /// <summary>
+    /// FUN_140633d50 (@0x140633d50, itemsocketsystemutil.cpp:2407): CItemTransfer::CanRegisterMeratMarket (CItemData::CanRegisterMeratMarket
+    /// itemdata.cpp:1104) and CItemSocket::CheckGemsMeratMarketRegistrable (itemsocket.cpp:835, 732: every slotted gem has
+    /// enableRegisterMeratMarket).
+    /// </summary>
+    public static bool CanRegisterItem(Item item, ItemDataTable itemTable, Func<int, bool> feature)
+    {
+        if (item?.Data == null) return false;
+        var d = item.Data;
+        bool allowed;
+        if (d.IsUgcType) allowed = (feature?.Invoke(0xec) ?? false) && d.EnableRegisterMeratMarket;
+        else if (d.IsScoreItem) allowed = (feature?.Invoke(0xa9) ?? false) && d.EnableRegisterMeratMarket;
+        else allowed = d.EnableRegisterMeratMarket;
+        if (!allowed) return false;
+        if (item.Record?.Socket is { Gems.Count: > 0 } sock && itemTable != null)
+        {
+            foreach (var g in sock.Gems)
+            {
+                if (g == null || g.GemId == 0) continue;
+                if (itemTable.Get(g.GemId) is not { EnableRegisterMeratMarket: true }) return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// FUN_1406a5a50 (@0x1406a5a50, meratmarketbasketinfo.cpp:2597): whether an item from the bag, worn, warehouse or cube
+    /// stock can be listed on the UGC market by <paramref name="accountId"/> (blueprint with feature 0xec, UGC design with
+    /// non-zero ugc uid, or written rarity-2 music score with feature 0xa9 and state 0, each passing <see cref="CanRegisterItem"/>).
+    /// </summary>
+    public static bool IsListableCandidate(Item item, long accountId, ItemDataTable itemTable, Func<int, bool> feature)
+    {
+        if (item?.Data == null || item.Record == null) return false;
+        var d = item.Data;
+        var r = item.Record;
+        if (d.IsUgcType)
+        {
+            if (!(feature?.Invoke(0xec) ?? false)) return false;
+            if (r.Ugc is not { Uid: > 0 } u) return false;
+            // meratmarketbasketinfo.cpp:2614: requires exact owner match (AccountId == 0 must not bypass).
+            if (accountId != 0 && u.AccountId != accountId) return false;
+            return CanRegisterItem(item, itemTable, feature);
+        }
+        if (d.HasCubeTextureMesh || r.HasUgc)
+        {
+            if (r.Ugc is not { Uid: > 0 } u) return false;
+            // meratmarketbasketinfo.cpp:2625: CItem::FUN_140526060 requires exact owner match.
+            if (accountId != 0 && u.AccountId != accountId) return false;
+            return CanRegisterItem(item, itemTable, feature);
+        }
+        if ((feature?.Invoke(0xa9) ?? false) && r.HasMusic && !string.IsNullOrEmpty(r.MusicWriter))
+        {
+            if (r.MusicState != 0 || item.Rarity != 2) return false;
+            // meratmarketbasketinfo.cpp:2644-2646 (CItem::FUN_140527340 item.cpp:371 vs ItemMusicScore::GetPlayCount):
+            // only unused scores (RemainUses == MusicPlayCount) may be listed.
+            if (d.MusicPlayCount > 0 && r.RemainUses != d.MusicPlayCount) return false;
+            return CanRegisterItem(item, itemTable, feature);
+        }
+        return false;
+    }
+
+    /// <summary>BuildItemGrid (@0x14131a880) with CollectListableItems (@0x141319920, uimeratmarketregisterdialog.cpp:614):
+    /// dedupes designs by UGC uid (m_mapUgc), keeps written scores, places unlisted items first and listed ones after;
+    /// the bag is padded to whole lines of the grid.</summary>
     public bool BuildItemGrid(int columns, int rows)
     {
         if (Host?.Entity == null || columns <= 0 || rows <= 0) return false;
         Items.Clear();
         var listed = new List<Item>();
+        var seenUgc = new HashSet<long>();
         foreach (var it in Candidates())
         {
             if (it == null) continue;
+            if (it.Record != null && (it.Data?.HasCubeTextureMesh == true || it.Data?.IsUgcType == true || it.Record.HasUgc))
+            {
+                long ugcUid = it.Record.Ugc?.Uid ?? 0;
+                if (ugcUid == 0 || !seenUgc.Add(ugcUid)) continue;
+            }
             if (IsListed(it)) listed.Add(it); else Items.Add(it);
         }
         AlreadyIndex = Items.Count;
@@ -263,6 +330,32 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
         if (Model == null || !Model.HasLocalPlayer) return new AsTooltip();
         var tip = new ItemTooltip(Model, 0x20) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
         return item == null || !tip.Fill(item) ? new AsTooltip() : tip.Data;
+    }
+
+    /// <summary>vfunc_49 (@0x141317860, uimeratmarketregisterdialog.cpp:262): m_btnRoyaltyInfo formats CUgcGetCostTable
+    /// charge brackets into s_meratmarket_tooltip_charge (align 5); m_selectedItem delegates to the slot tooltip at args[1].</summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        if (args == null || args.Length == 0 || Model == null) return null;
+        string name = Rt.ToString(args[0]) ?? "";
+        if (string.Equals(name, "m_btnRoyaltyInfo", StringComparison.OrdinalIgnoreCase))
+        {
+            var table = CostTable?.Invoke();
+            if (table == null || table.Count == 0) return null;
+            string charge = MeratMarketRows.FormatChargeTable(table, Model, false, 0);
+            var tip = new AsTooltip();
+            tip["tooltip"] = "export_common_tooltip_tooltipText";
+            tip["text"] = ClientFormat.Format(ByKey("s_meratmarket_tooltip_charge"), charge);
+            tip.SetTooltipAlign(5);
+            return tip;
+        }
+        if (string.Equals(name, "m_selectedItem", StringComparison.OrdinalIgnoreCase) && args.Length >= 2)
+        {
+            int index = (int)Rt.ToNumber(args[1]);
+            if (index < 0 || ItemAt(index) == null) return null;
+            return GetSlotTooltip(SlotName(index));
+        }
+        return base.GetTooltip(args);
     }
 
     // ---- the resale form ---------------------------------------------------------------------------------------------

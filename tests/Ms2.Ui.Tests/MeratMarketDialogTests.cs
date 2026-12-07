@@ -1163,6 +1163,57 @@ public partial class MeratMarketDialogTests
     }
 
     [Test, GameData]
+    public void RegisterDialogDedupesUgcUidEnforcesCanListAndBuildsTooltips()
+    {
+        var (t, model) = Tables();
+        var designData = new Ms2.Ui.Items.ItemData { Id = 11400003, Type = 1, UccMesh = "mesh", EnableRegisterMeratMarket = true };
+        var nonRegData = new Ms2.Ui.Items.ItemData { Id = 11400004, Type = 1, UccMesh = "mesh", EnableRegisterMeratMarket = false };
+
+        var d1 = Ms2.Ui.Items.Item.Create(designData, 1);
+        d1.Uid = 101;
+        d1.Record = new EquipItem { Id = 11400003, Uid = 101, HasUgc = true, Ugc = new UgcLook { Uid = 5555, AccountId = 10 } };
+        var d1Dup = Ms2.Ui.Items.Item.Create(designData, 1);
+        d1Dup.Uid = 102;
+        d1Dup.Record = new EquipItem { Id = 11400003, Uid = 102, HasUgc = true, Ugc = new UgcLook { Uid = 5555, AccountId = 10 } };
+        var d2 = Ms2.Ui.Items.Item.Create(designData, 1);
+        d2.Uid = 103;
+        d2.Record = new EquipItem { Id = 11400003, Uid = 103, HasUgc = true, Ugc = new UgcLook { Uid = 6666, AccountId = 10 } };
+        var foreign = Ms2.Ui.Items.Item.Create(designData, 1);
+        foreign.Uid = 104;
+        foreign.Record = new EquipItem { Id = 11400003, Uid = 104, HasUgc = true, Ugc = new UgcLook { Uid = 7777, AccountId = 99 } };
+        var blocked = Ms2.Ui.Items.Item.Create(nonRegData, 1);
+        blocked.Uid = 105;
+        blocked.Record = new EquipItem { Id = 11400004, Uid = 105, HasUgc = true, Ugc = new UgcLook { Uid = 8888, AccountId = 10 } };
+
+        // FUN_1406a5a50 + FUN_140633d50
+        Assert.That(MeratMarketRegisterDialogController.IsListableCandidate(d1, 10, t.Items, _ => true), Is.True);
+        Assert.That(MeratMarketRegisterDialogController.IsListableCandidate(foreign, 10, t.Items, _ => true), Is.False, "other account design rejected");
+        Assert.That(MeratMarketRegisterDialogController.IsListableCandidate(blocked, 10, t.Items, _ => true), Is.False, "non-registrable item rejected");
+
+        // Dedupe by UGC uid in BuildItemGrid + tooltips (m_btnRoyaltyInfo and m_selectedItem)
+        var costs = new SortedDictionary<long, int> { [0] = 70, [10000] = 80 };
+        var c = new MeratMarketRegisterDialogController
+        {
+            Candidates = () => new[] { d1, d1Dup, d2 },
+            CanList = it => MeratMarketRegisterDialogController.CanRegisterItem(it, t.Items, _ => true),
+            CostTable = () => costs,
+            PlaySound = _ => { },
+        };
+        Load(c, model);
+        Assert.That(c.Items.Select(x => x.Uid), Is.EqualTo(new[] { 101L, 103L }), "duplicate UGC uid 5555 deduped");
+
+        var royaltyTip = c.GetTooltip(new object[] { "m_btnRoyaltyInfo" });
+        Assert.That(royaltyTip, Is.Not.Null);
+        string royaltyText = (string)royaltyTip["text"];
+        string royaltyFmt = t.Common("s_meratmarket_tooltip_charge") ?? "";
+        if (royaltyFmt.Contains("{0}")) Assert.That(royaltyText, Does.Contain("30").And.Contain("20"));
+        else Assert.That(royaltyText, Is.EqualTo(royaltyFmt).And.Not.Empty);
+
+        var selTip = c.GetTooltip(new object[] { "m_selectedItem", 0 });
+        Assert.That(selTip, Is.Not.Null);
+    }
+
+    [Test, GameData]
     public void FreeRelistSendsNineByteMode13IdRequest()
     {
         var (t, model) = Tables();
@@ -1544,6 +1595,44 @@ public partial class MeratMarketDialogTests
         Assert.That(c.Held.SellerState, Is.EqualTo(0));
         Assert.That(c.Held.SettledTotal, Is.EqualTo(0));
         Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(new[] { Ms2.Quest.ClientFormat.Format(t.Common(0xa36) ?? "", "300") }));
+    }
+
+    [Test, GameData]
+    public void RegisterCandidateRejectsZeroAccountIdAndUsedMusicScore()
+    {
+        var (t, _) = Tables();
+        var designData = new Ms2.Ui.Items.ItemData { Id = 11400003, Type = 1, UccMesh = "mesh", EnableRegisterMeratMarket = true };
+        var zeroAccDesign = Ms2.Ui.Items.Item.Create(designData, 1);
+        zeroAccDesign.Uid = 201;
+        zeroAccDesign.Record = new EquipItem { Id = 11400003, Uid = 201, HasUgc = true, Ugc = new UgcLook { Uid = 5555, AccountId = 0 } };
+        Assert.That(MeratMarketRegisterDialogController.IsListableCandidate(zeroAccDesign, 10, t.Items, _ => true), Is.False,
+            "design with AccountId == 0 must be rejected when accountId == 10");
+
+        var bpData = new Ms2.Ui.Items.ItemData { Id = 11400005, Type = 0x1e, EnableRegisterMeratMarket = true };
+        var zeroAccBp = Ms2.Ui.Items.Item.Create(bpData, 1);
+        zeroAccBp.Uid = 202;
+        zeroAccBp.Record = new EquipItem { Id = 11400005, Uid = 202, HasUgc = true, Ugc = new UgcLook { Uid = 5556, AccountId = 0 } };
+        Assert.That(MeratMarketRegisterDialogController.IsListableCandidate(zeroAccBp, 10, t.Items, _ => true), Is.False,
+            "blueprint with AccountId == 0 must be rejected when accountId == 10");
+
+        // Real game-data music score verifies ItemData.LoadMusicScore parses playCount on both KMS and GMS2
+        var realScore = t.Items.Get(35100001);
+        Assert.That(realScore, Is.Not.Null);
+        Assert.That(realScore.MusicPlayCount, Is.EqualTo(10), "ItemData.LoadMusicScore must parse playCount from MusicScore XML");
+
+        var scoreData = new Ms2.Ui.Items.ItemData { Id = 35100001, Type = 0xc, EnableRegisterMeratMarket = true, MusicPlayCount = realScore.MusicPlayCount };
+
+        var unusedScore = Ms2.Ui.Items.Item.Create(scoreData, 2);
+        unusedScore.Uid = 203;
+        unusedScore.Record = new EquipItem { Id = scoreData.Id, Uid = 203, HasMusic = true, MusicWriter = "Composer", MusicState = 0, RemainUses = scoreData.MusicPlayCount };
+        var usedScore = Ms2.Ui.Items.Item.Create(scoreData, 2);
+        usedScore.Uid = 204;
+        usedScore.Record = new EquipItem { Id = scoreData.Id, Uid = 204, HasMusic = true, MusicWriter = "Composer", MusicState = 0, RemainUses = scoreData.MusicPlayCount - 1 };
+
+        Assert.That(MeratMarketRegisterDialogController.IsListableCandidate(unusedScore, 10, t.Items, _ => true), Is.True,
+            "unused score (RemainUses == MusicPlayCount) is listable");
+        Assert.That(MeratMarketRegisterDialogController.IsListableCandidate(usedScore, 10, t.Items, _ => true), Is.False,
+            "partially used score (RemainUses < MusicPlayCount) must be rejected");
     }
 
     [Test, GameData]

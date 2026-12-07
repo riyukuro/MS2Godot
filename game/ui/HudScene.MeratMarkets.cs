@@ -260,8 +260,9 @@ public partial class HudScene
         var c = new MeratMarketRegisterDialogController
         {
             Send = p => live?.SendTalk(p),
-            Candidates = () => live == null ? Array.Empty<Ms2.Ui.Items.Item>()
-                : live.Items.All.Select(e => InventoryController.ToItem(e, t.Items)).Where(i => i != null).ToList(),
+            Candidates = () => CollectRegisterCandidates(live, t.Items),
+            CanList = item => MeratMarketRegisterDialogController.CanRegisterItem(item, t.Items, MarketFeature),
+            CostTable = () => live?.MeratHeld.CostTable,
             BanDescription = BanTextOrNull,
             BanName = BanTextOrNull,
             HasFunds = fee => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) >= fee,
@@ -296,6 +297,42 @@ public partial class HudScene
         meratRegister = c; meratRegisterMovie = m;
         uiRoot.AddChild(m);
         return c;
+    }
+
+    /// <summary>CollectListableItems (@0x141319920, uimeratmarketregisterdialog.cpp:614-648): collects listable candidates
+    /// from inventory bags, home furnishing storage (DAT_143ab2e20), cube stock (DAT_143ab2e50) and worn equipment
+    /// (Me.Equips); never Bank Safe (live.Storage, CStore DAT_143ab2d80).</summary>
+    IReadOnlyList<Ms2.Ui.Items.Item> CollectRegisterCandidates(Ms2Godot.Net.LiveSession live, Ms2.Ui.Items.ItemDataTable items)
+    {
+        if (live == null) return Array.Empty<Ms2.Ui.Items.Item>();
+        var list = new List<Ms2.Ui.Items.Item>();
+        long acc = live.OwnAccountId;
+        void AddFrom(IEnumerable<EquipItem> source)
+        {
+            if (source == null) return;
+            foreach (var e in source)
+            {
+                var it = InventoryController.ToItem(e, items);
+                if (it != null && MeratMarketRegisterDialogController.IsListableCandidate(it, acc, items, MarketFeature))
+                    list.Add(it);
+            }
+        }
+        AddFrom(live.Items.All);
+        if (live.Furnishing != null)
+        {
+            foreach (var s in live.Furnishing.StorageItems)
+                if (s.Item is { } r && InventoryController.ToItem(r, items) is { } it
+                    && MeratMarketRegisterDialogController.IsListableCandidate(it, acc, items, MarketFeature))
+                    list.Add(it);
+            // Unk_CubeStock::FUN_140dfcd00 (@0x140dfcd00, ugcmapitem.cpp:243): synthesizes a CItem carrying the cube look.
+            foreach (var s in live.Furnishing.StockItems)
+                if (s.Look != null && InventoryController.ToItem(
+                        new EquipItem { Id = s.ItemId, Uid = s.Uid, Amount = 1, HasUgc = true, Ugc = s.Look }, items) is { } it
+                    && MeratMarketRegisterDialogController.IsListableCandidate(it, acc, items, MarketFeature))
+                    list.Add(it);
+        }
+        AddFrom(live.Me.Equips);
+        return list;
     }
 
     /// <summary>FUN_141318aa0's FindItemIndex(&amp;product.m_ugc): the bag item a registered product names, by its design's ugc

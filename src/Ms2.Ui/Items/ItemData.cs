@@ -194,8 +194,8 @@ public sealed class ItemData
     /// <summary>The score's &lt;MusicScore&gt; (ItemMusicScore::LoadElement, itemdatastruct.cpp:1883; <see cref="LoadMusicScore"/>): the play time in milliseconds
     /// (GetMusicDuration of a table score), the recommended instrument category and the score file's name.</summary>
     public int MusicPlayTime, MusicRecommendCategory;
-    /// <summary>ItemMusicScore noteLengthMax (itemdatastruct.cpp:1888): the longest score text the write dialog takes (0 = none).</summary>
-    public int MusicNoteLengthMax;
+    /// <summary>ItemMusicScore noteLengthMax and playCount (itemdatastruct.cpp:1885, 1888): max score text length and max uses (0 = none).</summary>
+    public int MusicNoteLengthMax, MusicPlayCount;
     public string MusicFileName = "";
     /// <summary>ItemMaterial::Load @0x1405473c0 (itemdatastruct.cpp:1086): &lt;material attack&gt;, the CItemData +0x10c a worn
     /// weapon gives a hit sound whose attack has no attackMaterial (CMagic::PlayHitEffects, magicdata.cpp:1709).</summary>
@@ -213,6 +213,7 @@ public sealed class ItemData
     internal void LoadMusicScore(XElement ms)
     {
         CustomNote = ((string)ms.Attribute("isCustomNote"))?.ToLowerInvariant() is "true" or "1";
+        Int(ms, "playCount", ref MusicPlayCount);
         Int(ms, "playTime", ref MusicPlayTime);
         Int(ms, "recommendCategoryId", ref MusicRecommendCategory);
         Int(ms, "noteLengthMax", ref MusicNoteLengthMax);
