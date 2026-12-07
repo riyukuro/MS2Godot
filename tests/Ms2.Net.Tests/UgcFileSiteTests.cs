@@ -78,7 +78,8 @@ public class UgcFileSiteTests
         Assert.That(Block(cam, "bool SaveBackBuffer("), Does.Contain("Net.UgcFileService.GlobalUnderRoot(path)"));
         var svc = File.ReadAllText(Path.Combine(game, "net", "ProfileImageService.cs"));
         Assert.That(Block(svc, "static Texture2D Load("), Does.Contain("string g = UnderUgc(dir + name);").And.Contain("if (g == null) return null;"));
-        Assert.That(Block(svc, "void Fetch("), Does.Contain("if (UnderUgc(dir + name) == null || UnderUgc(part) == null) { done(false); return; }"));
+        Assert.That(Block(svc, "void Fetch("), Does.Contain("string targetGlobal = UnderUgc(dir + name);")
+            .And.Contain("if (part == null || targetGlobal == null || UnderUgc(part) == null) { done(false); return; }"));
     }
 
     [Test]

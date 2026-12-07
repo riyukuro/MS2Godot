@@ -122,6 +122,9 @@ public class DialogDepthLayerTests
         [typeof(RouletteDialogController)] = 0xc,           // uirewardnotify.cpp:859
         [typeof(CameraEditDialogController)] = 0xc,         // uicameraeditdialog.cpp:222
         [typeof(BannerAdvertisingDialogController)] = 0x22, // uiattendgiftdialog.cpp:632
+        [typeof(MaidDialogController)] = 0xc,               // uimaiddialog.cpp:111
+        [typeof(ManufactureDialogController)] = 0xc,        // uimanufacturedialog.cpp:234
+        [typeof(SmartRecommendBillingDialogController)] = 0x1a, // uismartrecommendbillingdialog.cpp:104
     };
 
     /// <summary>The movie's ItemGetOptionDialog constructor calls setTopMostEnable(false): a click on it sends nothing.</summary>
