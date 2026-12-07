@@ -8,17 +8,30 @@ namespace Ms2.Ui.Hud;
 /// UIPlayInstrumentDialog (client/ms2/uiplayinstrumentdialog.cpp, "PlayInstrumentDialog", UI id 0x4eec, movie uiplayinstrumentdialog): the
 /// instrument window opened by the server's answer to the OpenInstrument item use (<see cref="InstrumentManager.SetInstrument"/>). Tab 0
 /// is the keyboard (OnKeyPress / OnKeyUp play <c>octave * 12 + 11 + key</c> through <see cref="InstrumentManager.NoteOn"/> and NoteOff,
-/// OnOctave moves the octave inside 1..7, default 4), tab 1 is the score page: three score slots (drag a score item in, onClearSlot empties
-/// one), onPlayNote plays the first filled slot solo or as the party's ensemble, onStopNote stops it. SetMode: 1 idle (play button), 2 locked
-/// waiting for the server, 3 playing (stop button and the time text).
-/// STILL-OPEN: the mastery bar (UpdateMasteryBar, the player's instrument mastery is not held), the keyboard-key handling of the ensemble
-/// (the dialog's per-frame key scan with its 5 s idle reset) and the auto-play pane 0x4f07 with its volume notice (onStopNote / vfunc_67,
-/// uiplayinstrumentdialog.cpp:640-660: no pane controller).
+/// OnOctave moves the octave inside 1..7, default 4; per-frame keyboard scan plays <c>octave * 12 + 12 + index</c> with 5 s idle reset),
+/// tab 1 is the score page: mastery bar (<see cref="UpdateMasteryBar"/>), three score slots (drag a score item in, onClearSlot empties
+/// one), onPlayNote plays the first filled slot solo or as the party's ensemble, onStopNote stops it and closes auto-play pane 0x4f07.
+/// SetMode: 1 idle (play button), 2 locked waiting for the server, 3 playing (stop button and the time text).
 /// </summary>
 public sealed class PlayInstrumentDialogController : UiController
 {
     public const int UiId = 0x4eec;
     public const int ScoreSlots = 3, MinOctave = 1, MaxOctave = 7, DefaultOctave = 4;
+    public const int OctaveDownValue = 100, OctaveUpValue = 101, EnsembleIdleResetMs = 5000;
+
+    /// <summary>The 24 keyboard scan codes bound to m_key1..m_key24 (BindKeyButtons @0x14100e060, uiplayinstrumentdialog.cpp:1094-1095).</summary>
+    public static readonly int[] NoteScanKeys =
+    {
+        0x2c, 0x1f, 0x2d, 0x20, 0x2e, 0x2f, 0x22, 0x30, 0x23, 0x31, 0x24, 0x32,
+        0x15, 0x08, 0x16, 0x09, 0x17, 0x18, 0x0b, 0x19, 0x0c, 0x1a, 0x0d, 0x1b,
+    };
+
+    /// <summary>The 10 octave scan codes (F1..F8 -> 1..8, LShift -> 100 down, RShift -> 101 up; uiplayinstrumentdialog.cpp:1105-1114).</summary>
+    public static readonly (int Key, int Value)[] OctaveScanKeys =
+    {
+        (0x3b, 1), (0x3c, 2), (0x3d, 3), (0x3e, 4), (0x3f, 5), (0x40, 6), (0x41, 7), (0x42, 8),
+        (0x2a, OctaveDownValue), (0x36, OctaveUpValue),
+    };
 
     public override string Movie => "uiplayinstrumentdialog";
     protected override string EntityMethod => "";
@@ -51,8 +64,27 @@ public sealed class PlayInstrumentDialogController : UiController
     public Action<Ms2.Ui.Hud.MessageBoxData> ShowBox = MessageBoxQueue.Show;
     /// <summary>The local player is the leader of the party (the play button of an ensemble reads "play" instead of "ready").</summary>
     public Func<bool> IsPartyLeader = () => false;
-    /// <summary>The client tick in ms (the playing time text).</summary>
+    /// <summary>The client tick in ms (the playing time text and 5 s keyboard idle reset).</summary>
     public Func<int> Tick = () => 0;
+    /// <summary>PC::GetMastery(2) (uiplayinstrumentdialog.cpp:802): instrument mastery exp.</summary>
+    public Func<uint> GetMasteryExp = () => 0u;
+    /// <summary>PC::GetMasteryGrade(2) (uiplayinstrumentdialog.cpp:803): instrument mastery grade (1..4).</summary>
+    public Func<int> GetMasteryGrade = () => 1;
+    /// <summary>CMasteryTable::Value(2, level) (uiplayinstrumentdialog.cpp:822-823): mastery exp threshold for grade.</summary>
+    public Func<int, uint> MasteryGradeValue;
+    /// <summary>CUIService::IsDialogOpen(0x4f07) (uiplayinstrumentdialog.cpp:494,666): UISystemShopDialog auto-play pane open.</summary>
+    public Func<bool> IsAutoPlayPaneOpen = () => false;
+    /// <summary>CUIService::CloseDialog(0x4f07) (uiplayinstrumentdialog.cpp:495,667): closes the auto-play pane.</summary>
+    public Action CloseAutoPlayPane = () => { };
+    /// <summary>CKeyTable::GetKeyName(key) (uiplayinstrumentdialog.cpp:1101): key label on m_key1..m_key24.</summary>
+    public Func<int, string> KeyName;
+    /// <summary>CKeyTable::GetKeyDisplayName(key) (uiplayinstrumentdialog.cpp:1127,1132,1137): key label on octave buttons.</summary>
+    public Func<int, string> KeyDisplayName;
+    /// <summary>WasKeyPressedGated / WasKeyReleasedGated (uiplayinstrumentdialog.cpp:564,575,591).</summary>
+    public Func<int, bool> WasKeyPressed = _ => false;
+    public Func<int, bool> WasKeyReleased = _ => false;
+    /// <summary>CUIService::IsTextFieldFocused (uiplayinstrumentdialog.cpp:560).</summary>
+    public Func<bool> IsTextFieldFocused = () => false;
     /// <summary>The unfinished score page's saved tab and ensemble choice (the movie's history).</summary>
     public int SavedTab;
 
@@ -74,25 +106,44 @@ public sealed class PlayInstrumentDialogController : UiController
     public int SlotCount { get; private set; } = 1;
     public readonly Item[] Scores = new Item[ScoreSlots];
 
-    object page, scorePage, tab, fold, stopButton, playButton, timeText;
+    object page, scorePage, tab, fold, stopButton, playButton, timeText, lowerOctave, upperOctave;
+    readonly object[] keyButtons = new object[24];
+    readonly int[] pressedNotes = new int[24]; // -1 = not pressed; 0+ = MIDI note pressed on NoteScanKeys[i]
+    int pressedCount;
+    int idleTick;
 
-    /// <summary>OnLoadComplete @0x14100a470 (uiplayinstrumentdialog.cpp:419): the pages, the octave clamped and shown, m_tab (a movie
-    /// without it fails the load), m_nKind 0, the saved tab selected (SetSelectedIndex, then the root's onSelectTab, which answers
-    /// OnSelectTab); an unknown instrument stops here. Else the name text, m_nCurrent 0, the slot count of the instrument
-    /// (UpdateSlotCount) and a closed inventory opened at tab 7.</summary>
+    /// <summary>Last mastery bar values passed to m_playScorePage.SetMasteryExp (for tests and diagnostics).</summary>
+    public string MasteryProgressText { get; private set; } = "";
+    public float MasteryProgress { get; private set; }
+    public string MasteryGradeText { get; private set; } = "";
+
+    /// <summary>OnLoadComplete @0x14100a470 (uiplayinstrumentdialog.cpp:419): the pages, key bindings, the octave clamped and shown,
+    /// m_tab (a movie without it fails the load), UpdateMasteryBar, m_nKind 0, the saved tab selected (SetSelectedIndex, then the root's
+    /// onSelectTab, which answers OnSelectTab); an unknown instrument stops here. Else the name text, m_nCurrent 0, the slot count of the
+    /// instrument (UpdateSlotCount) and a closed inventory opened at tab 7.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Array.Fill(pressedNotes, -1);
+        pressedCount = 0;
+        idleTick = 0;
         page = Host.Child("m_playDirectPage");
+        if (page != null)
+        {
+            lowerOctave = Host.Child("m_lowerOctave", page);
+            upperOctave = Host.Child("m_upperOctave", page);
+        }
         scorePage = Host.Child("m_playScorePage");
         fold = Host.Child("m_foldText");
+        BindKeyButtons();
+        ClampAndApplyOctave();
         tab = Host.Child("m_tab");
         if (tab == null) { Close(); return; }                          // GfxExceptionSwfLoad (:438)
         Manager.InstrumentSet += OnInstrumentSet;
         Manager.ScorePlayStarted += OnScorePlayStart;
         Manager.ScorePlayEnded += OnScorePlayEnd;
         Manager.PlayModeReset += ResetMode;
-        ClampAndApplyOctave();
+        UpdateMasteryBar();
         Kind = 0;
         Host.Set(tab, "selectedIndex", SavedTab);
         Call(Host.Entity, "onSelectTab", SavedTab);
@@ -102,6 +153,79 @@ public sealed class PlayInstrumentDialogController : UiController
         SlotCount = inst.SoloRelayScoreCount;
         UpdateSlotCount();
         if (InventoryClosed()) OpenInventoryAtTab(7);
+    }
+
+    /// <summary>BindKeyButtons @0x14100e060 (uiplayinstrumentdialog.cpp:1090-1141): binds m_key1..m_key24 and octave keys.</summary>
+    void BindKeyButtons()
+    {
+        Array.Clear(keyButtons);
+        if (page == null) return;
+        Func<int, string> keyName = KeyName ?? (k => Model?.Keys?.GetKeyName(k) ?? "");
+        Func<int, string> dispName = KeyDisplayName ?? (k => Model?.Keys?.GetKeyDisplayName(k) ?? keyName(k));
+        for (int i = 0; i < NoteScanKeys.Length; i++)
+        {
+            var btn = Host.Child("m_key" + (i + 1), page);
+            keyButtons[i] = btn;
+            if (btn != null) Host.Set(btn, "label", keyName(NoteScanKeys[i]));
+        }
+        for (int i = 0; i < OctaveScanKeys.Length; i++)
+        {
+            var (key, val) = OctaveScanKeys[i];
+            string label = dispName(key);
+            if (val <= 8)
+            {
+                var ctrl = Host.Child("m_octave" + val, page);
+                var tf = ctrl != null ? Host.Child("textField", ctrl) : null;
+                if (tf != null) Host.Set(tf, "text", label);
+            }
+            else if (val == OctaveDownValue && lowerOctave != null) Host.Set(lowerOctave, "label", label);
+            else if (val == OctaveUpValue && upperOctave != null) Host.Set(upperOctave, "label", label);
+        }
+    }
+
+    /// <summary>UpdateMasteryBar @0x14100c2c0 (uiplayinstrumentdialog.cpp:794-831, scenestategame.cpp:3954): updates
+    /// m_playScorePage.SetMasteryExp(progressText, progress, gradeText) from instrument mastery (type 2).</summary>
+    public void UpdateMasteryBar()
+    {
+        if (Model == null || !Model.HasLocalPlayer || scorePage == null) return;
+        int exp = (int)GetMasteryExp();
+        int level = GetMasteryGrade();
+        string grade = level is >= 1 and <= 4 ? Common("s_play_instrument_grade_Lv" + level) : "";
+        string progressText;
+        float progress;
+        if (level == 4)
+        {
+            progressText = "MAX";
+            progress = 1.0f;
+        }
+        else
+        {
+            Func<int, uint> valOf = MasteryGradeValue ?? (g => Model.Tables.MasteryRecipes.Value(2, g));
+            uint startU = valOf(level), endU = valOf(level + 1);
+            int start = startU == uint.MaxValue ? 0 : (int)startU;
+            int end = endU == uint.MaxValue ? 0 : (int)endU;
+            int need = end - start;
+            int have = exp - start;
+            progress = need != 0 ? (float)have / need : 0f;
+            progressText = ClientFormat.Format("{0} / {1}", have, need);
+        }
+        MasteryProgressText = progressText;
+        MasteryProgress = progress;
+        MasteryGradeText = grade;
+        Call(scorePage, "SetMasteryExp", progressText, (double)progress, grade);
+    }
+
+    /// <summary>UIPlayInstrumentDialog::vfunc_45 @0x14100afc0 (uiplayinstrumentdialog.cpp:521-534): getItemTooltip(uid).</summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        if (args == null || args.Length == 0 || Model == null) return null;
+        string s = Rt.IsNullish(args[0]) ? "" : Rt.ToString(args[0]);
+        if (!long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long uid) || uid == 0)
+            return null;
+        var it = FindItem(uid);
+        if (it == null) return null;
+        var tip = new ItemTooltip(Model, 0x20);
+        return tip.Fill(it) ? tip.Data : null;
     }
 
     void OnInstrumentSet(int id) { SetText("m_currentInstrument", InstrumentName()); }
@@ -286,7 +410,18 @@ public sealed class PlayInstrumentDialogController : UiController
         Stopped = true;
         if (Mode == 3) Manager.StopPerform();
         else if (Mode == 2) { if (Kind == 0) Manager.StopPerform(); else Manager.StopEnsemble(); }
+        CancelAutoPlayPane();
         AutoPlay = false;
+    }
+
+    /// <summary>uiplayinstrumentdialog.cpp:492-499,664-671: when not remote, closes auto-play pane 0x4f07 if open, notices
+    /// extension cancel when AutoPlayVolume &gt; 0, and resets AutoPlayVolume to 0.</summary>
+    void CancelAutoPlayPane()
+    {
+        if (Manager == null || Manager.Remote) return;
+        if (IsAutoPlayPaneOpen()) CloseAutoPlayPane();
+        if (Manager.AutoPlayVolume > 0) Notice("s_msg_auto_play_instrument_extend_cancel");
+        Manager.SetAutoPlayVolume(0);
     }
 
     void Box(string key) => Manager.Box(key);
@@ -377,7 +512,8 @@ public sealed class PlayInstrumentDialogController : UiController
         Current = 0;
     }
 
-    /// <summary>vfunc_72 @0x14100b1e0: a passed end tick stops the play and clears both ticks, then UpdatePlayTimer and TickAutoPlay.</summary>
+    /// <summary>vfunc_72 @0x14100b1e0 (uiplayinstrumentdialog.cpp:548-620): a passed end tick stops the play and clears both ticks,
+    /// UpdatePlayTimer, TickAutoPlay, then keyboard note/octave scan and 5 s idle reset while in keyboard (ensemble) mode.</summary>
     public void Update()
     {
         if (Host?.Entity == null || IsClosed) return;
@@ -385,6 +521,54 @@ public sealed class PlayInstrumentDialogController : UiController
         if (EndTick != 0 && EndTick < now) { Manager.StopPerform(); StartTick = EndTick = 0; }
         UpdatePlayTimer(now);
         TickAutoPlay();
+        TickKeyboardKeys(now);
+    }
+
+    /// <summary>vfunc_72 keyboard scan (uiplayinstrumentdialog.cpp:558-619): zero allocations per frame.</summary>
+    void TickKeyboardKeys(int now)
+    {
+        if (Manager == null || !Manager.Ensemble || IsTextFieldFocused()) return;
+        for (int i = 0; i < NoteScanKeys.Length; i++)
+        {
+            if (WasKeyPressed(NoteScanKeys[i]))
+            {
+                int note = Octave * 12 + 12 + i;
+                if (pressedNotes[i] < 0) pressedCount++;
+                pressedNotes[i] = note;
+                Manager.NoteOn(note);
+                if (keyButtons[i] != null) Call(keyButtons[i], "onForcePress");
+            }
+        }
+        for (int i = 0; i < OctaveScanKeys.Length; i++)
+        {
+            var (key, val) = OctaveScanKeys[i];
+            if (WasKeyPressed(key))
+            {
+                if (val == OctaveDownValue) Octave--;
+                else if (val == OctaveUpValue) Octave++;
+                else Octave = val;
+                ClampAndApplyOctave();
+            }
+        }
+        int before = pressedCount;
+        for (int i = 0; i < NoteScanKeys.Length; i++)
+        {
+            if (pressedNotes[i] >= 0 && WasKeyReleased(NoteScanKeys[i]))
+            {
+                int note = pressedNotes[i];
+                pressedNotes[i] = -1;
+                pressedCount--;
+                Manager.NoteOff(note);
+                if (keyButtons[i] != null) Call(keyButtons[i], "onForceRelease");
+            }
+        }
+        if (before != 0 && pressedCount == 0) idleTick = now;
+        if (pressedCount == 0 && idleTick != 0 && unchecked((uint)(idleTick + EnsembleIdleResetMs)) < unchecked((uint)now))
+        {
+            idleTick = 0;
+            Manager.SetEnsemble(false);
+            Manager.SetEnsemble(true);
+        }
     }
 
     int shownElapsed = -1, shownTotal = -1, shownScore = -1;
@@ -440,9 +624,9 @@ public sealed class PlayInstrumentDialogController : UiController
 
     bool closing;
 
-    /// <summary>UIPlayInstrumentDialog::vfunc_67 (@0x14100ad90, uiplayinstrumentdialog.cpp:486-500): closes the dialog first,
-    /// then leaves state 0x2f via <see cref="LeavePlayState"/> so StatePlayInstrument::vfunc_5 calls CInstrumentManager::Stop
-    /// acyclically (falling back to Manager.Stop when hosted without a player state machine).</summary>
+    /// <summary>UIPlayInstrumentDialog::vfunc_67 (@0x14100ad90, uiplayinstrumentdialog.cpp:486-500): closes the dialog and
+    /// auto-play pane first, then leaves state 0x2f via <see cref="LeavePlayState"/> so StatePlayInstrument::vfunc_5 calls
+    /// CInstrumentManager::Stop acyclically (falling back to Manager.Stop when hosted without a player state machine).</summary>
     public override void Close()
     {
         if (closing || IsClosed) return;
@@ -456,10 +640,15 @@ public sealed class PlayInstrumentDialogController : UiController
                 mgr.ScorePlayStarted -= OnScorePlayStart;
                 mgr.ScorePlayEnded -= OnScorePlayEnd;
                 mgr.PlayModeReset -= ResetMode;
+                // vfunc_67 (uiplayinstrumentdialog.cpp:492-499) closes 0x4f07 and cancels any auto-play extension
+                CancelAutoPlayPane();
                 Stopped = true; AutoPlay = false;
             }
             base.Close();
-            page = scorePage = tab = fold = stopButton = playButton = timeText = null;
+            page = scorePage = tab = fold = stopButton = playButton = timeText = lowerOctave = upperOctave = null;
+            Array.Clear(keyButtons);
+            Array.Fill(pressedNotes, -1);
+            pressedCount = 0; idleTick = 0;
             shownElapsed = shownTotal = shownScore = -1;
             Mode = 0; AutoPlay = false;
             Array.Clear(Scores);

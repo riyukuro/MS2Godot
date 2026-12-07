@@ -40,8 +40,14 @@ public partial class HudScene
             SetBaitId = id => fishingBaitId = id,
             GetAutoFishingCount = () => fishingAutoCount,
             SetAutoFishingCount = n => { fishingAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshFishing(); },
-            GetAutoInstrumentCount = () => instrumentAutoCount,
-            SetAutoInstrumentCount = n => { instrumentAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshInstrument(); },
+            GetAutoInstrumentCount = () => instrumentManager != null ? (uint)System.Math.Max(0, instrumentManager.AutoPlayVolume) : instrumentAutoCount,
+            SetAutoInstrumentCount = n =>
+            {
+                instrumentAutoCount = n;
+                if (instrumentManager != null) instrumentManager.SetAutoPlayVolume((int)n);
+                else if (SystemShopDialogOpen) systemShop.RefreshInstrument();
+            },
+            CanPlayEnsemble = () => instrumentManager?.CanPlayEnsemble() ?? false,
         };
         c.Unloaded += () =>
         {

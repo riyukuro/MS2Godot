@@ -114,9 +114,8 @@ public sealed class WriteMusicSession
 /// make (<see cref="InstrumentManager.SendCompose"/>), save / load of .ms2mml files and the ask-close while the score is unsaved.
 /// OnLoadComplete @0x140fedde0, Close @0x140fee720, vfunc_28 @0x140fee900, OnMessage @0x140fef2f0, vfunc_71 @0x140fef5d0, per frame @0x140fef6c0,
 /// OnClickMake @0x140ff03b0, OnClickPlayStart @0x140ff12d0, DrawPianoRollPage @0x140ff4a80.
-/// STILL-OPEN: the keyboard writing guide (FUN_140d73cd0), the story book 0x4e87 (needs the book window), the terms link (Common 0x9cf) is
-/// not laid out in the box, the movie lock (FUN_1412761e0) is approximated by the movie's mouseChildren, the sound of a preview (the
-/// <see cref="IInstrumentSound"/> synth), the native file dialogs (<see cref="PickSavePath"/> / <see cref="PickLoadPath"/> are injected).
+/// STILL-OPEN: the terms link (Common 0x9cf) is not laid out in the box, the movie lock (FUN_1412761e0) is approximated
+/// by the movie's mouseChildren, and the native file dialogs (<see cref="PickSavePath"/> / <see cref="PickLoadPath"/> are injected).
 /// </summary>
 public sealed class WriteMusicDialogController : UiController
 {
@@ -157,6 +156,8 @@ public sealed class WriteMusicDialogController : UiController
     /// <summary>onClickHelpStoryBook (uiwritemusicdialog.cpp:473-481): the cartoon dialog's OpenBook(<see cref="StoryBookId"/>, 0x22,
     /// this dialog's entity layer).</summary>
     public Action<int> OpenBook = _ => { };
+    /// <summary>vfunc_67 (uiwritemusicdialog.cpp:448-453): closes cartoon dialog 0x4e87 if it is open on <see cref="StoryBookId"/>.</summary>
+    public Action<int> CloseStoryBook = _ => { };
     /// <summary>The save / open file dialogs (FUN_141b6e6f0 / FUN_141b6e360, util.cpp) in ./Custom/Music for "ms2mml Files"; the
     /// client's are modal, these answer later; null or "" cancels.</summary>
     public Action<Action<string>> PickSavePath = done => done(null), PickLoadPath = done => done(null);
@@ -271,6 +272,7 @@ public sealed class WriteMusicDialogController : UiController
         Draft.Reset();
         ClearNotes();
         pages.Clear();
+        if (StoryBookId != 0) CloseStoryBook(StoryBookId); // uiwritemusicdialog.cpp:448-453
         Manager?.RemoveFlags(1);
         if (Session != null)
         {
@@ -318,7 +320,8 @@ public sealed class WriteMusicDialogController : UiController
             case "onclickplaystart": OnClickPlayStart(Arg(0), args != null && args.Length > 1 ? args[1] : null, args != null && args.Length > 2 ? Rt.ToNumber(args[2]) : 0); return true;
             case "onclickplaystop": StopPlayback(); return true;
             case "onclickplaypause": PausePlayback(); return true;
-            case "onclickwritekeyboard": return true;
+            // uiwritemusicdialog.cpp:512-515 -> FUN_140d73cd0 (unit_140d73aa0_messageboxfactory.cpp:98-101): common string 0x302 box
+            case "onclickwritekeyboard": ShowBox(MessageBoxQueue.Create(0, Session.CommonById(0x302), null, "")); return true;
             case "onclicktabmusicaddmaxcount": ShowError("s_writemusic_error_add_tab_maxcount"); return true;
             case "onaskremovetabmusic": OnAskRemoveTab(Arg(0)); return true;
             case "onclickcopymusicnote": if (Str(0).Length > 0) ClipboardSet(Str(0)); return true;

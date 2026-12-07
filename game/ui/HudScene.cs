@@ -2556,6 +2556,7 @@ public partial class HudScene : Node, IUiStageHost
     /// </summary>
     bool DialogKeys(InputEvent e)
     {
+        InstrumentKeyEvent(e);
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return false;
         // a Godot text control has the focus: only the walk runs, over the dialogs with m_5c (uiswfentitymanager.cpp:296)
         if (UiFocus.IsTyping) return k.Keycode == Key.Escape && Ms2.Ui.Hud.DialogGates.EscapeKey(MovieDialog.Live, true);

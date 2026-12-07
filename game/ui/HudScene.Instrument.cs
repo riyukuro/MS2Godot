@@ -56,6 +56,7 @@ public partial class HudScene
             }
             instrumentAudio = null;
             instrumentManager = null;
+            Ms2.Ui.InputBlock.InstrumentEnsemble = () => false;
         };
     }
 
@@ -87,6 +88,9 @@ public partial class HudScene
             Box = key => MessageBoxQueue.Show(MessageBoxQueue.Create(0, tables.Common(key) ?? "", null, "")),
             FeatureEnabled = hudModel.IsFeatureEnabled,
             InParty = () => live.Party.IsInParty,
+            CanPlayEnsemble = () => live.OwnEventBuff(4),
+            OpenAutoPlayPane = () => { if (!SystemShopDialogOpen) OpenSystemShopDialog(5); },
+            RefreshAutoPlayPane = () => { if (SystemShopDialogOpen && systemShop.Mode == 5) systemShop.RefreshInstrument(); },
             IsBlocked = live.IsActorBlockedBuddy,
             OffBgmWhilePlayInstrument = () => GameOptions.Current.SoundOption.OffBgmWhilePlayInstrument,
             ReapplySoundVolumes = () => FieldAudio.ApplyVolumes(Ms2.Formats.Options.SoundVolumes.From(GameOptions.Current.SoundOption, mgr.Refs > 0, Ms2.Formats.Options.SoundMix.Shared.AppActive)),
@@ -118,6 +122,8 @@ public partial class HudScene
             if (InstrumentOpen) instrumentDialog.Close();
         };
         instrumentManager = mgr;
+        // CInputKeyHandler::FUN_14116d7a0(0xf) bit 4 (inputkeyhandler.cpp:130-141): keyboard play blocks action/quickslot keys
+        Ms2.Ui.InputBlock.InstrumentEnsemble = () => instrumentManager is { Ensemble: true };
         return mgr;
     }
 
@@ -187,6 +193,16 @@ public partial class HudScene
             IsPartyLeader = () => live.Party.IsLeader(live.CharacterId),
             Tick = () => live.ClientTick,
             LeavePlayState = live.LeaveOwnPlayInstrument,
+            GetMasteryExp = () => live.Mastery.Loaded ? live.Mastery.Get(2) : (live.Me.User?.Mastery.Length > 2 ? (uint)live.Me.User.Mastery[2] : 0u),
+            GetMasteryGrade = () => live.MasteryGradeOf(2),
+            MasteryGradeValue = g => hudModel.Tables.MasteryRecipes.Value(2, g),
+            IsAutoPlayPaneOpen = () => SystemShopDialogOpen && systemShop.Mode == 5,
+            CloseAutoPlayPane = () => { if (SystemShopDialogOpen && systemShop.Mode == 5) systemShop.Close(); },
+            KeyName = k => hudModel.Keys?.GetKeyName(k) ?? "",
+            KeyDisplayName = k => hudModel.Keys?.GetKeyDisplayName(k) ?? "",
+            WasKeyPressed = InstrumentKeyPressed,
+            WasKeyReleased = InstrumentKeyReleased,
+            IsTextFieldFocused = () => UiFocus.IsTyping || Ms2.Ui.InputBlock.TextFieldFocused(),
             SavedTab = instrumentTab,
             SlotItemUid = key => inventory?.FindSlotItem(key)?.Uid ?? 0,
             InventoryClosed = () => !InventoryOpen,
@@ -211,12 +227,36 @@ public partial class HudScene
     }
 
     int instrumentTab;
+    readonly bool[] instrumentKeyPressed = new bool[Ms2.Ui.KeyboardKeys.Count];
+    readonly bool[] instrumentKeyReleased = new bool[Ms2.Ui.KeyboardKeys.Count];
+    bool instrumentKeysDirty;
+
+    bool InstrumentKeyPressed(int key) => (uint)key < (uint)instrumentKeyPressed.Length && instrumentKeyPressed[key];
+    bool InstrumentKeyReleased(int key) => (uint)key < (uint)instrumentKeyReleased.Length && instrumentKeyReleased[key];
+
+    /// <summary>Records non-echo key press/release edges for UIPlayInstrumentDialog::vfunc_72's keyboard scan (0 allocations).</summary>
+    void InstrumentKeyEvent(InputEvent e)
+    {
+        if (!InstrumentOpen || instrumentManager is not { Ensemble: true }) return;
+        if (e is not InputEventKey { Echo: false } k) return;
+        int id = IdOfKey(k);
+        if ((uint)id >= (uint)instrumentKeyPressed.Length) return;
+        if (k.Pressed) instrumentKeyPressed[id] = true;
+        else instrumentKeyReleased[id] = true;
+        instrumentKeysDirty = true;
+    }
 
     /// <summary>CInstrumentManager::Update (instrumentmanager.cpp:511) and UIPlayInstrumentDialog::vfunc_72, per frame.</summary>
     void InstrumentTick()
     {
         instrumentManager?.Update();
         if (InstrumentOpen) instrumentDialog.Update();
+        if (instrumentKeysDirty)
+        {
+            Array.Clear(instrumentKeyPressed);
+            Array.Clear(instrumentKeyReleased);
+            instrumentKeysDirty = false;
+        }
     }
 
     // the live run's steps
