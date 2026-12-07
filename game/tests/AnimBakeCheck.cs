@@ -378,7 +378,6 @@ public partial class AnimBakeCheck : Node3D
             .FirstOrDefault(m => m.HasMeta(NodeFade.Swap) && m.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off);
         if (mi == null) { fails.Add("the baked body has no opaque shadow-casting mesh: the fade twin check cannot tell"); body.QueueFree(); return; }
         NodeFade.Set(body, 0.5f, false);
-        bp.Update(AnimClock.Now);
         var twin = mi.GetNodeOrNull<MeshInstance3D>("node_fade_shadow");
         Variant Get(MeshInstance3D m, string n) => RenderingServer.InstanceGeometryGetShaderParameter(m.GetInstance(), n);
         bool Same(string when)
@@ -394,7 +393,14 @@ public partial class AnimBakeCheck : Node3D
             Same("after a clip change");
         }
         NodeFade.Set(body, 1f, true);
-        if (NodeFade.Twins.ContainsKey(mi.GetInstance())) fails.Add("the restore left the fade's shadow twin in NodeFade.Twins");
+        if (bp.TwinCount != 0) fails.Add($"the restore left {bp.TwinCount} shadow twin(s) with the baked player");
+        // a twin freed with its model with no restore (a fade that never ended) leaves the player at its next push
+        NodeFade.Set(body, 0.5f, false);
+        int made = bp.TwinCount;
+        if (made == 0) fails.Add("the second fade made no shadow twin");
+        mi.GetNodeOrNull("node_fade_shadow")?.Free();
+        bp.Play(clips[0], AnimClock.Now, fade: 0, restart: true);
+        if (bp.TwinCount != made - 1) fails.Add($"a freed shadow twin stayed with the baked player ({bp.TwinCount} of {made})");
         body.QueueFree();
     }
 

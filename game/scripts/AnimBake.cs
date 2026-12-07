@@ -829,6 +829,7 @@ public sealed class AnimBake
         foreach (var mi in all)
             if (mi.HasMeta(ModelBuilder.MeshIndexMeta) && mi.Mesh != null) index[mi.Mesh] = mi.GetMeta(ModelBuilder.MeshIndexMeta).AsInt32();
         var rids = new List<Rid>();
+        var drawn = new List<MeshInstance3D>();
         foreach (var g in all)
         {
             if (g.Mesh == null || !index.TryGetValue(g.Mesh, out int i) || (uint)i >= (uint)Meshes.Length || Meshes[i] == null) continue;
@@ -843,9 +844,12 @@ public sealed class AnimBake
             g.Transform = Transform3D.Identity;
             g.CustomAabb = Bounds;
             rids.Add(g.GetInstance());
+            drawn.Add(g);
         }
         if (stopPlayer && root.GetNodeOrNull<AnimationPlayer>(PlayerPath) is { } player) player.Active = false;
-        return new BakedPlayer(this, rids.ToArray());
+        var made = new BakedPlayer(this, rids.ToArray());
+        foreach (var g in drawn) BakedPlayer.Owners.AddOrUpdate(g, made);
+        return made;
     }
 
     /// <summary>Marks the BAKED_SKIN forms <see cref="Apply"/> would give <paramref name="root"/>'s meshes (their materials,
@@ -1122,9 +1126,8 @@ public sealed class BakedPlayer
     int curLoop, prevLoop;
     AnimBake.Clip queued;
     static readonly StringName A = "bake_a", B = "bake_b", T = "bake_t";
-    // the shadow twins of a fade on these meshes (NodeFade.Twins), as of twinStamp, and the values last pushed
-    Rid[] twins = System.Array.Empty<Rid>();
-    int twinStamp;
+    // the shadow twins a fade (NodeFade) made on these meshes, allocated by the first one, and the values last pushed
+    List<MeshInstance3D> twins;
     Vector4 lastA, lastB, lastT;
     bool pushed;
 
@@ -1180,7 +1183,6 @@ public sealed class BakedPlayer
     /// run is re-based before the clock's wrap. True when a clip ended.</summary>
     public bool Update(double now)
     {
-        SyncTwins();
         if (cur == null) return false;
         if (queued != null && curLoop == AnimBake.LoopHold && speed > 0)
         {
@@ -1215,37 +1217,43 @@ public sealed class BakedPlayer
         var b = prev == null ? new Vector4(0, 1, 0, 0) : new Vector4(prev.Row * 4 + prevLoop, prev.Frames, (float)phaseB, (float)RateOf(prev));
         var t = new Vector4(Wrapped(t0A), Wrapped(t0B), Wrapped(fadeStart), prev == null ? 0f : (float)fadeLen);
         lastA = a; lastB = b; lastT = t; pushed = true;
-        SyncTwins();
-        Write(rids, a, b, t);
-        Write(twins, a, b, t);
-    }
-
-    static void Write(Rid[] to, Vector4 a, Vector4 b, Vector4 t)
-    {
-        foreach (var r in to)
+        foreach (var r in rids) Write(r, a, b, t);
+        if (twins == null) return;
+        // a twin freed with its model (a fade the restore never reached) is dropped here
+        for (int i = twins.Count - 1; i >= 0; i--)
         {
-            RenderingServer.InstanceGeometrySetShaderParameter(r, A, a);
-            RenderingServer.InstanceGeometrySetShaderParameter(r, B, b);
-            RenderingServer.InstanceGeometrySetShaderParameter(r, T, t);
+            if (!GodotObject.IsInstanceValid(twins[i])) { twins.RemoveAt(i); continue; }
+            Write(twins[i].GetInstance(), a, b, t);
         }
-        Writes += to.Length * 3;
     }
 
-    /// <summary>Takes the shadow twins a fade (NodeFade) made or dropped on these meshes since the last look, and gives a new
-    /// one the pose last pushed; a C# lookup per mesh, only when a twin anywhere changed.</summary>
-    void SyncTwins()
+    static void Write(Rid r, Vector4 a, Vector4 b, Vector4 t)
     {
-        if (twinStamp == NodeFade.TwinStamp) return;
-        twinStamp = NodeFade.TwinStamp;
-        int n = 0;
-        foreach (var r in rids) if (NodeFade.Twins.ContainsKey(r)) n++;
-        if (n == 0 && twins.Length == 0) return;
-        var now = n == 0 ? System.Array.Empty<Rid>() : new Rid[n];
-        n = 0;
-        foreach (var r in rids) if (NodeFade.Twins.TryGetValue(r, out var tw)) now[n++] = tw;
-        twins = now;
-        if (pushed) Write(twins, lastA, lastB, lastT);
+        RenderingServer.InstanceGeometrySetShaderParameter(r, A, a);
+        RenderingServer.InstanceGeometrySetShaderParameter(r, B, b);
+        RenderingServer.InstanceGeometrySetShaderParameter(r, T, t);
+        Writes += 3;
     }
+
+    /// <summary>The instance each baked mesh belongs to (weak: it goes with the mesh).</summary>
+    public static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MeshInstance3D, BakedPlayer> Owners = new();
+
+    /// <summary>The shadow twin <paramref name="twin"/> a fade (NodeFade.Apply) made for <paramref name="mesh"/>, one of this
+    /// instance's meshes: it draws the baked material, whose pose is in the instance's own values, so it takes the pose last
+    /// pushed at once and each push after. Nothing for a mesh of another instance.</summary>
+    public void TwinAdded(Rid mesh, MeshInstance3D twin)
+    {
+        if (System.Array.IndexOf(rids, mesh) < 0) return;
+        twins ??= new List<MeshInstance3D>(2);
+        if (!twins.Contains(twin)) twins.Add(twin);
+        if (pushed) Write(twin.GetInstance(), lastA, lastB, lastT);
+    }
+
+    /// <summary>The fade's restore drops <paramref name="twin"/> (NodeFade.Apply).</summary>
+    public void TwinRemoved(MeshInstance3D twin) => twins?.Remove(twin);
+
+    /// <summary>The shadow twins held (for the checks).</summary>
+    public int TwinCount => twins?.Count ?? 0;
 
     /// <summary>The row pair and the fraction between them of clip <paramref name="c"/> at phase <paramref name="p"/> (frames
     /// of the clip's rate), wrapped, held or mirrored by <paramref name="loop"/> (as the shader's bake_frames).</summary>
