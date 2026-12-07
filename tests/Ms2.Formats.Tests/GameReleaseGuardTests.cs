@@ -32,6 +32,10 @@ public class GameReleaseGuardTests
         Assert.That(stop, Does.Contain("yTex = cbTex = crTex = null"));
         Assert.That(stop, Does.Contain("SetShaderParameter(TexCb, default(Variant))"));
         Assert.That(stop, Does.Contain("SetShaderParameter(TexCr, default(Variant))"));
+        Assert.That(stop, Does.Contain("yTex?.Dispose()").And.Contain("cbTex?.Dispose()").And.Contain("crTex?.Dispose()"),
+            "the wrappers are disposed, not left to a collection");
+        var plane = Body(Code("video/VideoPlayerNode.cs"), "static void Plane(");
+        Assert.That(plane, Does.Contain("tex?.Dispose()"), "a resized plane disposes the texture it replaces");
     }
 
     [Test]

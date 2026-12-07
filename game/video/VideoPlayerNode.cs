@@ -241,10 +241,12 @@ public partial class VideoPlayerNode : Node2D
         playback = null;
         picW = picH = 0;
         // the last frame's planes (a luma texture of the movie's size and two chroma ones) are let go with the picture;
-        // the material's references go too, so a stopped player holds no texture until the next movie's first frame
-        yTex = cbTex = crTex = null;
+        // the material's references go too, so a stopped player holds no texture until the next movie's first frame; the
+        // wrappers are disposed, so the textures go now and not at a later collection
         material?.SetShaderParameter(TexCb, default(Variant));
         material?.SetShaderParameter(TexCr, default(Variant));
+        yTex?.Dispose(); cbTex?.Dispose(); crTex?.Dispose();
+        yTex = cbTex = crTex = null;
         QueueRedraw();
     }
 
@@ -304,7 +306,7 @@ public partial class VideoPlayerNode : Node2D
     static void Plane(ref ImageTexture tex, byte[] data, int w, int h)
     {
         using var next = Image.CreateFromData(w, h, false, Image.Format.L8, data);
-        if (tex == null || tex.GetWidth() != w || tex.GetHeight() != h) tex = ImageTexture.CreateFromImage(next);
+        if (tex == null || tex.GetWidth() != w || tex.GetHeight() != h) { tex?.Dispose(); tex = ImageTexture.CreateFromImage(next); }
         else tex.Update(next);
     }
 
