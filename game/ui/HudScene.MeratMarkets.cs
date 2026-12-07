@@ -65,20 +65,46 @@ public partial class HudScene
             BlueBalance = () => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player),
             RedBalance = () => hudModel.Player.RedMerat,
             PlayerGender = () => hudModel.Player.Gender,
-            PlayerJob = () => hudModel.Player.SubJob,
+            PlayerJob = () => hudModel.Player.JobGroup,
+            PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
+            AccountId = () => live?.OwnAccountId ?? 0,
+            CharacterId = () => live?.CharacterId ?? 0,
             Categories = ShopCategories,
+            Jobs = () => MarketJobDropdown(t),
             BanText = BanTextOrNull,
             OpenTab = tab,
             Report = OpenReportDesignItem,
-            Command = (name, args) => GD.Print($"merat market: {name} is not in this HUD"),
+            Notice = SystemNoticeText,
+            ChatNotice = text => ChatLog.AddSystemLine(text, Ms2.Ui.Hud.TalkKind.SystemNotice),
+            OpenMarketBill = OpenMarketBill,
+            OpenRegisterDialog = (mode, key) => OpenMeratMarketRegister(mode, key),
+            OpenMaidRecipe = OpenMaidRecipeList,
             OpenInteriorPreview = OpenInteriorPreview,
+            OpenCoinShop = itemId => live?.SendShop(new SystemShopCoinRequest(itemId)),
+            StarShop = () => ToggleShopTab(8),
+            EmptySlotCount = bag => live?.Inventory?.Cells(bag).Count(cell => cell.Empty) ?? 0,
+            ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,
+            InventoryTabName = bag => inventory?.Tabs.FirstOrDefault(x => x.Tab == bag).Name is { } n ? t.Common("s_inventory_tab_" + n) ?? "" : "",
+            TaggedAchieveTitle = (id, grade, fmt) => achieveTexts?.TaggedTitle(id, grade, fmt) ?? "",
+            RequireAchieveTooltipText = (id, grade) => achieveTexts?.RequireText(id, grade) ?? "",
+            PcBangGrade = () => live?.Me.User?.PcBangGrade ?? 0,
+            SendChatCommand = cmd => live?.SendChat(new Ms2.Net.Packets.UserChatRequest(0, cmd, "", 0)),
+            BringDialogToFront = () => { if (meratMarketMovie != null) uiRoot.MoveChild(meratMarketMovie, -1); },
         };
         Action<int> ads = null, lists = null;
         Action<MeratProduct> registered = null, removed = null, updated = null;
+        Action myShopLoaded = null, sellerHistory = null, bmLoaded = null, saleNotice = null;
+        Action<long> bmAdded = null, bmRemoved = null, bmUpdated = null;
+        Action<long, int, long> sellerSettled = null;
+        Action<MeratMarketError> errorReceived = null;
+        Action<int, int, int, int, bool> searchArrived = null;
+        Action<MeratBasketEntry, int> basketAdded = null;
+        Action<int> basketRemoved = null;
         if (live != null)
         {
             c.BookMarkCount = () => live.MeratHeld.BookMarkCount;
             c.Held = live.MeratHeld;
+            if (liveShop != null) c.Purchases = liveShop.Purchases;
             c.Buyer = new Ms2.Ui.Shop.MeratBuyer
             {
                 HasPlayer = () => live.HasLocalPlayer,
@@ -98,10 +124,34 @@ public partial class HudScene
             registered = p => { if (!c.IsClosed) c.OnRegisterItem(p); };
             removed = p => { if (!c.IsClosed) c.OnRemoveItem(p); };
             updated = p => { if (!c.IsClosed) c.OnUpdateItem(p); };
+            myShopLoaded = () => { if (!c.IsClosed) { c.RefreshMyShopPage(); c.InitMarketData(); } };
+            sellerHistory = () => { if (!c.IsClosed) c.RefreshSellerInfo(); };
+            sellerSettled = (id, res, amt) => { if (!c.IsClosed) c.OnSellerSettled(id, res, amt); };
+            errorReceived = err => { if (!c.IsClosed) c.OnMarketError(err); };
+            bmLoaded = () => { if (!c.IsClosed) c.UpdateSellerList(); };
+            bmAdded = id => { if (!c.IsClosed) c.ShowSellerProducts(id); };
+            bmRemoved = id => { if (!c.IsClosed) c.OnRemoveSellerComplete(id); };
+            bmUpdated = id => { if (!c.IsClosed) c.ShowSellerShop(id, true); };
+            saleNotice = () => { if (!c.IsClosed) c.RefreshSellerInfo(); };
+            searchArrived = (page, first, last, total, end) => { if (!c.IsClosed) c.ShowSearchPage(page, first, last, total, end); };
+            basketAdded = (e, idx) => { if (!c.IsClosed) c.OnBasketAdded(e, idx); };
+            basketRemoved = idx => { if (!c.IsClosed) c.OnBasketRemoved(idx); };
             live.MeratHeld.ListsArrived += lists;
             live.MeratHeld.Registered += registered;
             live.MeratHeld.Removed += removed;
             live.MeratHeld.Updated += updated;
+            live.MeratHeld.MyShopLoaded += myShopLoaded;
+            live.MeratHeld.SellerHistoryLoaded += sellerHistory;
+            live.MeratHeld.SellerSettled += sellerSettled;
+            live.MeratHeld.ErrorReceived += errorReceived;
+            live.MeratHeld.BookMarksLoaded += bmLoaded;
+            live.MeratHeld.BookMarkAdded += bmAdded;
+            live.MeratHeld.BookMarkRemoved += bmRemoved;
+            live.MeratHeld.BookMarkUpdated += bmUpdated;
+            live.MeratHeld.SaleNoticeUpdated += saleNotice;
+            live.MeratHeld.SearchResultArrived += searchArrived;
+            live.MeratHeld.BasketAdded += basketAdded;
+            live.MeratHeld.BasketRemoved += basketRemoved;
         }
         c.ShowHelperMark = on => gameMenu?.SetEventMark(on);
         c.CloseRegisterDialog = () => { if (meratRegister is { IsClosed: false }) meratRegister.Close(); };
@@ -112,6 +162,7 @@ public partial class HudScene
         if (meratMarketMovie != null) { meratMarketMovie.Host.Unload(); meratMarketMovie.QueueFree(); meratMarketMovie = null; }
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        HookMeratMarketAvatar(m, c);
         c.Unloaded += () =>
         {
             if (ads != null)
@@ -121,6 +172,18 @@ public partial class HudScene
                 live.MeratHeld.Registered -= registered;
                 live.MeratHeld.Removed -= removed;
                 live.MeratHeld.Updated -= updated;
+                live.MeratHeld.MyShopLoaded -= myShopLoaded;
+                live.MeratHeld.SellerHistoryLoaded -= sellerHistory;
+                live.MeratHeld.SellerSettled -= sellerSettled;
+                live.MeratHeld.ErrorReceived -= errorReceived;
+                live.MeratHeld.BookMarksLoaded -= bmLoaded;
+                live.MeratHeld.BookMarkAdded -= bmAdded;
+                live.MeratHeld.BookMarkRemoved -= bmRemoved;
+                live.MeratHeld.BookMarkUpdated -= bmUpdated;
+                live.MeratHeld.SaleNoticeUpdated -= saleNotice;
+                live.MeratHeld.SearchResultArrived -= searchArrived;
+                live.MeratHeld.BasketAdded -= basketAdded;
+                live.MeratHeld.BasketRemoved -= basketRemoved;
                 // OnDialogClosed(0x4ec1) (meratmarketman.cpp:1602): the page lists cleared and the pending buys finished
                 live.MeratHeld.ClearLists();
                 liveShop?.Purchases.MarketClosed();
@@ -144,6 +207,47 @@ public partial class HudScene
             return open;
         }
         return OpenMeratMarket(8, text);
+    }
+
+    static readonly int[] MarketJobGroups = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
+
+    static IReadOnlyList<(int Code, string Name)> MarketJobDropdown(GameTables t)
+    {
+        var list = new List<(int, string)>();
+        foreach (int g in MarketJobGroups)
+        {
+            int sub = t.Skills.Jobs.GetSubJob1(g);
+            if (sub <= 0) continue;
+            string name = t.StringTableText(6, sub);
+            if (!string.IsNullOrEmpty(name)) list.Add((g, name));
+        }
+        return list;
+    }
+
+    /// <summary>Preview avatar render target for UIMeratMarketDialog (uimeratmarketdialog.cpp:2611 InitAvatars):
+    /// serves img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt; using AvatarView dressed with MeratMarketDialogController.AvatarPreview.</summary>
+    void HookMeratMarketAvatar(MovieDialog m, MeratMarketDialogController c)
+    {
+        string prefix = "img://" + m.Host.Id + ":avatar/";
+        AvatarView view = null;
+        var avatar = new Ms2.Ui.Hud.AvatarControl(avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs), 0, 0, Ms2.Ui.Hud.AvatarControl.PlayerStartZ);
+        for (int i = 0; i < m.GetChildCount(); i++)
+            if (m.GetChild(i) is As3View v) v.ImageLookup = url =>
+            {
+                if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || c.AvatarPreview == null) return null;
+                if (view == null && AvatarView.SizeOf(url) is { } size
+                    && (view = AvatarView.Create(assets.Packs, Settings.NifXml, size, avatar, ShopController.PreviewMinDistance,
+                        own => c.AvatarPreview?.Dress(own, null) ?? own)) != null)
+                {
+                    AddChild(view);
+                    var shown = view;
+                    c.PreviewChanged += shown.Refresh;
+                }
+                return view?.Image;
+            };
+        // MovieDialog loads synchronously in its constructor before ImageLookup is attached; re-trigger loadRenderTarget now.
+        if (m.Host?.Entity != null) m.Host.Invoke(m.Host.Entity, "loadRenderTarget");
+        c.Unloaded += () => { view?.QueueFree(); view = null; };
     }
 
     /// <summary>UIMeratMarketRegisterDialog (0x4ec5): the item listing dialog.</summary>

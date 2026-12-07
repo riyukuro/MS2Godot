@@ -960,4 +960,619 @@ public partial class MeratMarketDialogTests
         public void SetLatch(bool mine, bool on) { }
         public void RequestFailed(int result) { }
     }
+
+    [Test, GameData]
+    public void MeratMarketBuildsShopRowsCategoriesAndSearchPages()
+    {
+        var (_, model) = Tables();
+        model.Player.JobGroup = 10;
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketDialogController { Categories = ShopCategoryTable.Of(packs), Send = sent.Add };
+        Load(c, model);
+
+        // Switching to Blue Shop (tab 1) populates categories via BuildCategoryList and sort dropdown
+        c.ChangeTab(1);
+        var shopProduct = new MeratProduct
+        {
+            Kind = 0,
+            Key = new MeratKey(5001, 0),
+            Premium = new MeratPremiumProduct { Id = 5001, Type = 2, ItemId = 11400003, Grade = 1, Currency = 1, Price = 500, SalePrice = 300, SaleTag = 4, JobFlags = 0xfff },
+        };
+        var row = MeratMarketRows.Product(shopProduct, new MeratRowEnv { Model = model, Now = 1000, SalePrice = p => p.SalePrice });
+        Assert.That(row, Is.Not.Null);
+        Assert.That(row["productOID"], Is.EqualTo("P_5001"));
+        Assert.That(row["isPremium"], Is.EqualTo(true));
+        Assert.That(row["price"], Is.EqualTo("500"));
+        Assert.That((string)row["saleTagText"], Does.Contain("40"));
+
+        // Mode 0x65 page 1 -> BuildItemList(1) builds shop rows without throwing
+        var page1 = new MeretMarketBrowse { Mode = 0x65, Page = 1, Products = new List<MeratProduct> { shopProduct } };
+        c.Held.Apply(page1);
+        Assert.DoesNotThrow(() => c.BuildItemList(1));
+
+        // Mode 0x1b search result -> SearchResultArrived -> ShowSearchPage + onChangePage BuildPage
+        int arrivedCount = 0;
+        c.Held.SearchResultArrived += (pg, first, last, total, end) => { arrivedCount++; c.ShowSearchPage(pg, first, last, total, end); };
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x1b, Page = 1, Count = 1, Total = 1, Products = new List<MeratProduct> { shopProduct } });
+        Assert.That(arrivedCount, Is.EqualTo(1));
+        Assert.That(c.OnCallback("onChangePage", new object[] { 0, 18 }), Is.True);
+    }
+
+    [Test, GameData]
+    public void MeratMarketCommandsEnforceRulesAndSendExactPackets()
+    {
+        var (t, model) = Tables();
+        model.Player.JobGroup = 10;
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        var notices = new List<string>();
+        var buys = new List<MeretMarketBuy>();
+        MarketBillParam openedBill = null;
+        int regOpenedMode = -1;
+        MeratKey regOpenedKey = default;
+        var c = new MeratMarketDialogController
+        {
+            Categories = ShopCategoryTable.Of(packs),
+            Send = sent.Add,
+            ShowData = boxes.Add,
+            Notice = notices.Add,
+            BlueBalance = () => 10000,
+            AccountId = () => 100,
+            CharacterId = () => 200,
+            OpenMarketBill = b => openedBill = b,
+            OpenRegisterDialog = (m, k) => { regOpenedMode = m; regOpenedKey = k; },
+        };
+        c.Purchases.Send = b => { buys.Add(b); return true; };
+        var (h, _, _) = Load(c, model);
+
+        // Own UGC product: buy and basket both refuse with 0xa14 and send nothing
+        var ownUgc = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 9001),
+            Ugc = new MeratUgcProduct { Uid = 9001, State = 2, ItemId = 11400003, Price = 200, Title = "MyCoat", User = new MeratUgcUser(0, 100, 200, "", "Me") },
+        };
+        var otherUgc = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 9002),
+            Ugc = new MeratUgcProduct { Uid = 9002, State = 2, ItemId = 11400003, Price = 250, Title = "OtherCoat", User = new MeratUgcUser(0, 999, 888, "", "Seller") },
+        };
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x1b, Page = 1, Count = 2, Total = 2, Products = new List<MeratProduct> { ownUgc, otherUgc } });
+
+        c.OnCallback("OnClickBuy", new object[] { h.Obj(("productOID", "U_9001")) });
+        Assert.That(openedBill, Is.Null, "own UGC buy must be refused");
+        Assert.That(buys, Is.Empty);
+        Assert.That(boxes.Last().Msg, Is.EqualTo(t.Common(0xa14)));
+
+        // Other UGC product: buy opens bill, confirming queues exact MeretMarketBuy packet
+        c.OnCallback("OnClickBuy", new object[] { h.Obj(("productOID", "U_9002")) });
+        Assert.That(openedBill, Is.Not.Null);
+        Assert.That(openedBill.Rows.Count, Is.EqualTo(1));
+        openedBill.Buy(openedBill, new Dictionary<int, long>());
+        Assert.That(buys.Count, Is.EqualTo(1));
+        Assert.That((buys[0].Kind, buys[0].PremiumId, buys[0].UgcId, buys[0].Price, buys[0].PayType, buys[0].Quantity, buys[0].Gift),
+            Is.EqualTo((1, 0, 9002L, 250L, 3, 1, 0)));
+
+        // Basket: add otherUgc succeeds; ownUgc refused with 0xa14
+        boxes.Clear();
+        c.OnCallback("OnClickBasket", new object[] { h.Obj(("productOID", "U_9001")) });
+        Assert.That(c.Held.Basket.Count, Is.EqualTo(0));
+        c.OnCallback("OnClickBasket", new object[] { h.Obj(("productOID", "U_9002")) });
+        Assert.That(c.Held.Basket.Count, Is.EqualTo(1));
+
+        // Bookmark: sends mode 0x17; duplicate refused with 0xa02
+        sent.Clear();
+        c.OnCallback("onClickBookMark", new object[] { "888" });
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Single(), Is.EqualTo(new MeretMarketIdRequest(0x17, 888)));
+
+        // MyShop: onClickStopSale asks confirm 0xa2b then sends mode 0x0f; onClickReSale opens register in mode 1
+        c.Held.Add(ownUgc);
+        c.ChangeTab(4);
+        sent.Clear(); boxes.Clear();
+        c.OnCallback("onClickStopSale", new object[] { "U_9001" });
+        Assert.That(boxes.Count, Is.EqualTo(1));
+        boxes[0].InvokeCallback(0, null);
+        Assert.That(sent.OfType<MeretMarketProductRequest>().Single(), Is.EqualTo(new MeretMarketProductRequest(0x0f, new MeratKey(0, 9001), 9001)));
+
+        ownUgc.Ugc.State = 3;
+        c.OnCallback("onClickReSale", new object[] { "U_9001" });
+        Assert.That((regOpenedMode, regOpenedKey), Is.EqualTo((1, new MeratKey(0, 9001))));
+
+        // Preview avatar state: OnSelectItem previews item, OnClickUnequipAll / OnClickShowMyEquip clear it
+        c.OnCallback("OnSelectItem", new object[] { h.Obj(("productOID", "U_9002")) });
+        Assert.That(c.SelectedProduct, Is.SameAs(otherUgc));
+        Assert.That(c.PreviewEquip.Count, Is.GreaterThan(0));
+        c.OnCallback("onClickShowMyEquip", Array.Empty<object>());
+        Assert.That(c.PreviewEquip, Is.Empty);
+
+        // SearchByCategory switches tab via searchFromItemLink and queues search for category 40600 (index 1 in tab 1)
+        sent.Clear();
+        c.SearchByCategory(1, 40600);
+        c.Tick();
+        var catReq = sent.OfType<MeretMarketSearchRequest>().Single();
+        Assert.That((catReq.Mode, catReq.Cond.A), Is.EqualTo(((byte)0x1b, 40600)));
+    }
+
+    [Test, GameData]
+    public void FreeRelistSendsNineByteMode13IdRequest()
+    {
+        var (t, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        var c = new MeratMarketDialogController { Send = sent.Add, ShowData = boxes.Add };
+        Load(c, model);
+
+        var expiredFree = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 9001),
+            Ugc = new MeratUgcProduct
+            {
+                Uid = 9001, State = 3, SellKind = 3, ItemId = 11400003, Price = 200, Title = "MyCoat",
+                User = new MeratUgcUser(0, 100, 200, "", "Me"),
+            },
+        };
+        c.Held.Add(expiredFree);
+        c.ChangeTab(4);
+        sent.Clear(); boxes.Clear();
+
+        c.OnCallback("onClickReSale", new object[] { "U_9001" });
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].Msg, Is.EqualTo(t.Common(0xa37)));
+        boxes[0].InvokeCallback(0, null);
+
+        Assert.That(sent.OfType<MeretMarketProductRequest>(), Is.Empty, "mode 0x13 must not send 21-byte MeretMarketProductRequest");
+        var req = sent.OfType<MeretMarketIdRequest>().Single();
+        Assert.That(req, Is.EqualTo(new MeretMarketIdRequest(0x13, 9001)));
+
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        req.Write(w);
+        var bytes = w.ToArray();
+        Assert.That(bytes.Length, Is.EqualTo(9), "CMeratMarketMan::SendMeretMarketMode19 (meratmarketman.cpp:513) writes u8 0x13 + i64 uid");
+        Assert.That(bytes[0], Is.EqualTo(0x13));
+        Assert.That(BitConverter.ToInt64(bytes, 1), Is.EqualTo(9001L));
+    }
+
+    [Test, GameData]
+    public void ValidateCanBuyOrderNoticesAndGiftRulesMatchClient()
+    {
+        var (t, model) = Tables();
+        var notices = new List<string>();
+        var buys = new List<MeretMarketBuy>();
+        MarketBillParam opened = null;
+        var features = new HashSet<int> { 0x45, 0x46 }; // Gift + GiftUgc enabled; GiftPremium (0x47) off
+        var c = new MeratMarketDialogController
+        {
+            Send = _ => { },
+            Feature = id => features.Contains(id),
+            Notice = notices.Add,
+            BlueBalance = () => 10000,
+            AccountId = () => 100,
+            CharacterId = () => 200,
+            PcBangGrade = () => 0,
+            TaggedAchieveTitle = (id, g, _) => $"ACH_{id}_{g}",
+            OpenMarketBill = p => opened = p,
+            Buyer = new MeratBuyer { HasPlayer = () => true, JobGroup = () => 10, Level = () => 30, LevelCap = () => 99, ServerTime = () => 1500 },
+        };
+        c.Purchases.Send = b => { buys.Add(b); return true; };
+        Load(c, model);
+
+        // 1. Wrong job with PcCafe > 0 AND off-sale: job check runs first (not 0xa17, not PC bang)
+        var wrongJob = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(6001, 0),
+            Premium = new MeratPremiumProduct { Id = 6001, Type = 1, ItemId = 11400003, Price = 100, SalePrice = 100, JobFlags = MeratProductRules.JobBit(20), PcCafe = 1, StartDate = 2000, EndDate = 3000 },
+        };
+        Assert.That(c.OpenBuyBill(new[] { (wrongJob, 0L, 1) }, 1, 1), Is.False);
+        Assert.That(notices.Last(), Is.Not.EqualTo(t.Common(0xa17)), "wrong job must emit specific job limit notice, not generic 0xa17");
+        int sub20 = t.Skills.Jobs.GetSubJob1(20);
+        string job20 = t.StringTableText(6, sub20);
+        Assert.That(notices.Last(), Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common("s_meratmarket_error_buy_limit_job_detail") ?? "", job20)));
+
+        // 2. Wrong level emits s_meratmarket_error_buy_limit_level_range (not 0xa17)
+        notices.Clear();
+        var wrongLevel = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(6002, 0),
+            Premium = new MeratPremiumProduct { Id = 6002, Type = 1, ItemId = 11400003, Price = 100, SalePrice = 100, JobFlags = 0xfff, MinLevel = 50, MaxLevel = 60 },
+        };
+        Assert.That(c.OpenBuyBill(new[] { (wrongLevel, 0L, 1) }, 1, 1), Is.False);
+        Assert.That(notices.Last(), Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common("s_meratmarket_error_buy_limit_level_range") ?? "", 50, 60)));
+
+        // 3. Missing achievement emits Common(0x5c, TaggedAchieveTitle) (not 0xa17)
+        notices.Clear();
+        var missingAchieve = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(6003, 0),
+            Premium = new MeratPremiumProduct { Id = 6003, Type = 1, ItemId = 11400003, Price = 100, SalePrice = 100, JobFlags = 0xfff, AchievementId = 1234, AchievementRank = 2 },
+        };
+        Assert.That(c.OpenBuyBill(new[] { (missingAchieve, 0L, 1) }, 1, 1), Is.False);
+        Assert.That(notices.Last(), Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common(0x5c) ?? "", "ACH_1234_2")));
+
+        // 4. Premium product gift disabled when GiftPremium (0x47) off or Giftable == 0 or BuyLimit != 0 or Type != 1;
+        //    enabled only when 0x45 && 0x47 && Giftable != 0 && BuyLimit == 0 && Type == 1 (CMeratMarketPremiumProduct::IsGiftable)
+        opened = null;
+        var premNoGift = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(6004, 0),
+            Premium = new MeratPremiumProduct { Id = 6004, Type = 1, ItemId = 11400003, Price = 100, SalePrice = 100, JobFlags = 0xfff, Giftable = 0 },
+        };
+        Assert.That(c.OpenBuyBill(new[] { (premNoGift, 0L, 1) }, 1, 1), Is.True);
+        Assert.That((opened.Gift, opened.HasUgc, opened.Rows[0].EnableGift), Is.EqualTo((false, false, false)));
+
+        opened = null;
+        var premGiftable = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(6005, 0),
+            Premium = new MeratPremiumProduct { Id = 6005, Type = 1, ItemId = 11400003, Price = 100, SalePrice = 100, JobFlags = 0xfff, Giftable = 1 },
+        };
+        Assert.That(c.OpenBuyBill(new[] { (premGiftable, 0L, 1) }, 1, 1), Is.True);
+        Assert.That(opened.Gift, Is.False, "GiftPremium (0x47) disabled disables gift on premium item");
+
+        features.Add(0x47);
+        opened = null;
+        Assert.That(c.OpenBuyBill(new[] { (premGiftable, 0L, 1) }, 1, 1), Is.True);
+        Assert.That((opened.Gift, opened.HasUgc, opened.Rows[0].EnableGift), Is.EqualTo((true, false, true)));
+
+        // BuyLimit != 0 disables gift even with GiftPremium enabled
+        premGiftable.Premium.BuyLimit = 1;
+        premGiftable.Premium.BuyLimitMax = 5;
+        opened = null;
+        Assert.That(c.OpenBuyBill(new[] { (premGiftable, 0L, 1) }, 1, 1), Is.True);
+        Assert.That((opened.Gift, opened.Rows[0].EnableGift), Is.EqualTo((false, false)));
+
+        // 5. UGC product enables gift (0x45 && 0x46 && !own) and sets HasUgc = true
+        opened = null;
+        var ugcProd = new MeratProduct
+        {
+            Kind = 1, Key = new MeratKey(0, 9100),
+            Ugc = new MeratUgcProduct { Uid = 9100, State = 2, ItemId = 11400003, Price = 200, Title = "Hat", User = new MeratUgcUser(0, 999, 888, "", "Seller") },
+        };
+        Assert.That(c.OpenBuyBill(new[] { (ugcProd, 888L, 1) }, 1, 1), Is.True);
+        Assert.That((opened.Gift, opened.HasUgc, opened.Rows[0].EnableGift), Is.EqualTo((true, true, true)));
+
+        // 6. Gift confirm (FUN_140ebef60) does not re-check buyer job/level/achieve and skips rows with EnableGift == false
+        var giftParam = new MarketBillParam { Type = 1, DialogId = MeratMarketDialogController.UiId, Currency = 3, SourceKind = 1, Gift = true };
+        giftParam.Rows.Add(new MarketBillRow { ItemId = 11400003, Name = "GiftOk", Price = 100, PayType = 3, MarketProduct = wrongJob, EnableGift = true });
+        giftParam.Rows.Add(new MarketBillRow { ItemId = 11400003, Name = "SkipMe", Price = 100, PayType = 3, MarketProduct = premNoGift, EnableGift = false });
+        buys.Clear();
+        opened.GiftBuy(giftParam, new Dictionary<int, long>(), "Friend", "Enjoy");
+        Assert.That(buys, Has.Count.EqualTo(1), "gift buy sends only rows with EnableGift == true without buyer job/level gate");
+        Assert.That((buys[0].PremiumId, buys[0].Gift, buys[0].Receiver, buys[0].Message), Is.EqualTo((6001, 1, "Friend", "Enjoy")));
+    }
+
+    [Test, GameData]
+    public void CalculateSalesPreventsDoubleSendRemovesSettledAndChainsNext()
+    {
+        var (t, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        long now = 2_000_000_000L;
+        var c = new MeratMarketDialogController
+        {
+            Categories = ShopCategoryTable.Of(packs),
+            Send = sent.Add,
+            ShowData = boxes.Add,
+            Buyer = new MeratBuyer { HasPlayer = () => true, ServerTime = () => now },
+        };
+        c.Held.SellerSettled += c.OnSellerSettled;
+        Load(c, model);
+
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x6b, Settings = new[] { 0, 0, 0, 10 } });
+        var s1 = new MeratSeller(101L, 0, "ItemA", 0, null, 1, 500, now - 11 * 86400L, 550);
+        var s2 = new MeratSeller(102L, 0, "ItemB", 0, null, 1, 300, now - 12 * 86400L, 330);
+        var pending = new MeratSeller(103L, 0, "ItemC", 0, null, 1, 900, now - 2 * 86400L, 990);
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x0c, Sellers = new List<MeratSeller> { s1, s2, pending } });
+        c.ChangeTab(4);
+        sent.Clear(); boxes.Clear();
+
+        // Double-click Collect: sends exactly one 9-byte mode 0x14 for s1 (no duplicate)
+        c.OnCallback("onClickCalculate", new object[] { true });
+        c.OnCallback("onClickCalculate", new object[] { true });
+        var firstReqs = sent.OfType<MeretMarketIdRequest>().Where(r => r.Mode == 0x14).ToList();
+        Assert.That(firstReqs, Has.Count.EqualTo(1), "double-clicking Collect must not send a second 0x14");
+        Assert.That(firstReqs[0], Is.EqualTo(new MeretMarketIdRequest(0x14, 101L)));
+        var w1 = new Maple2.PacketLib.Tools.ByteWriter();
+        firstReqs[0].Write(w1);
+        Assert.That(w1.ToArray().Length, Is.EqualTo(9));
+        Assert.That(w1.ToArray()[0], Is.EqualTo(0x14));
+        Assert.That(BitConverter.ToInt64(w1.ToArray(), 1), Is.EqualTo(101L));
+
+        // Inbound 0x14 for s1: removes s1 from Held.Sellers and automatically chains 0x14 for s2
+        sent.Clear();
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x14, Id = 101L, Result = 0x3fa, Amount = 500 });
+        Assert.That(c.Held.Sellers.Select(s => s.Id), Is.EqualTo(new[] { 102L, 103L }));
+        Assert.That(c.Held.SellerState, Is.EqualTo(1));
+        var secondReq = sent.OfType<MeretMarketIdRequest>().Single(r => r.Mode == 0x14);
+        Assert.That(secondReq, Is.EqualTo(new MeretMarketIdRequest(0x14, 102L)));
+
+        // Inbound 0x14 for s2: removes s2, stops at unsettled pending row, resets SellerState == 0, shows 0xa36 with 800
+        sent.Clear();
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x14, Id = 102L, Result = 0x3fa, Amount = 300 });
+        Assert.That(c.Held.Sellers.Select(s => s.Id), Is.EqualTo(new[] { 103L }));
+        Assert.That(c.Held.SellerState, Is.EqualTo(0));
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Where(r => r.Mode == 0x14), Is.Empty);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common(0xa36) ?? "", "800")));
+    }
+
+    [Test, GameData]
+    public void CalculateSalesErrorReplyMidChainAndFirstItemResetsStateShowsNoticesAndAllowsRetry()
+    {
+        var (t, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        long now = 2_000_000_000L;
+        var c = new MeratMarketDialogController
+        {
+            OpenTab = 4,
+            Categories = ShopCategoryTable.Of(packs),
+            Send = sent.Add,
+            ShowData = boxes.Add,
+            Buyer = new MeratBuyer { HasPlayer = () => true, ServerTime = () => now },
+        };
+        Action<long, int, long> settledSub = c.OnSellerSettled;
+        Action<MeratMarketError> errorSub = c.OnMarketError;
+        c.Held.SellerSettled += settledSub;
+        c.Held.ErrorReceived += errorSub;
+        c.Unloaded += () =>
+        {
+            c.Held.SellerSettled -= settledSub;
+            c.Held.ErrorReceived -= errorSub;
+        };
+        var (host, _, tick) = Load(c, model);
+        tick();
+
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x6b, Settings = new[] { 0, 0, 0, 10 } });
+        var s1 = new MeratSeller(201L, 0, "ItemA", 0, null, 1, 500, now - 11 * 86400L, 550);
+        var s2 = new MeratSeller(202L, 0, "ItemB", 0, null, 1, 300, now - 12 * 86400L, 330);
+        var pending = new MeratSeller(203L, 0, "ItemC", 0, null, 1, 900, now - 2 * 86400L, 990);
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x0c, Sellers = new List<MeratSeller> { s1, s2, pending } });
+        c.RefreshSellerInfo();
+        var page4 = c.Page(4);
+        Assert.That(page4, Is.Not.Null, "MyShop tab 4 Flash page must be loaded");
+        var calcBtn = host.Get(page4, "m_btnCalculate");
+        Assert.That(calcBtn, Is.Not.Null.And.Not.EqualTo(Undefined.Value));
+        sent.Clear(); boxes.Clear();
+
+        // First-item failure (0x00 Kind == 0x14 while SettledTotal == 0): shows only 0xa04, resets collect state, keeps s1, retryable
+        c.OnCallback("onClickCalculate", new object[] { true });
+        Assert.That(Rt.ToString(host.Get(calcBtn, "label")), Is.EqualTo("$s_meratmarket_btn_calculating"));
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Single(r => r.Mode == 0x14), Is.EqualTo(new MeretMarketIdRequest(0x14, 201L)));
+
+        // Unrelated 0x00 error (Kind != 0x14) must not disturb collect state
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x00, Error = new MeratMarketError(0x1b, 0xbc, default, 0, 0) });
+        Assert.That(c.Held.SellerState, Is.EqualTo(1));
+        Assert.That(boxes, Is.Empty);
+
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x00, Error = new MeratMarketError(0x14, 0xbc, default, 0, 0) });
+        Assert.That(c.Held.SellerState, Is.EqualTo(0), "0x00 Kind 0x14 must clear SellerState");
+        Assert.That(c.Held.SettledTotal, Is.EqualTo(0));
+        Assert.That(c.Held.Sellers.Select(s => s.Id), Is.EqualTo(new[] { 201L, 202L, 203L }), "error must not remove failed seller");
+        Assert.That(Rt.ToString(host.Get(calcBtn, "label")), Is.EqualTo("$s_meratmarket_btn_calculate"), "SetCollectState(0, 0) must reset Flash button label");
+        Assert.That(Rt.ToBoolean(host.Get(calcBtn, "enabled")), Is.True, "RefreshSellerInfo must keep Collect enabled while settleable sales remain");
+        Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(new[] { t.Common(0xa04) ?? "" }), "SettledTotal == 0 shows only 0xa04");
+
+        // Retry with double-click after first-item failure: sends exactly one 0x14 for s1
+        sent.Clear(); boxes.Clear();
+        c.OnCallback("onClickCalculate", new object[] { true });
+        c.OnCallback("onClickCalculate", new object[] { true });
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Where(r => r.Mode == 0x14).ToList(), Is.EqualTo(new[] { new MeretMarketIdRequest(0x14, 201L) }),
+            "double-click after failure must send only one 0x14");
+        Assert.That(Rt.ToString(host.Get(calcBtn, "label")), Is.EqualTo("$s_meratmarket_btn_calculating"));
+
+        // s1 settles (+500) and chains s2, then mid-chain 0x00 Kind == 0x14 arrives
+        sent.Clear();
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x14, Id = 201L, Result = 0x3fa, Amount = 500 });
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Single(r => r.Mode == 0x14), Is.EqualTo(new MeretMarketIdRequest(0x14, 202L)));
+        Assert.That(c.Held.SettledTotal, Is.EqualTo(500));
+
+        sent.Clear(); boxes.Clear();
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x00, Error = new MeratMarketError(0x14, 0xbc, default, 0, 0) });
+        Assert.That(c.Held.SellerState, Is.EqualTo(0));
+        Assert.That(c.Held.SettledTotal, Is.EqualTo(0), "mid-chain 0x00 Kind 0x14 must clear SettledTotal");
+        Assert.That(c.Held.Sellers.Select(s => s.Id), Is.EqualTo(new[] { 202L, 203L }));
+        Assert.That(Rt.ToString(host.Get(calcBtn, "label")), Is.EqualTo("$s_meratmarket_btn_calculate"));
+        Assert.That(Rt.ToBoolean(host.Get(calcBtn, "enabled")), Is.True);
+        Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(new[]
+        {
+            Ms2.Quest.ClientFormat.Format(t.Common(0xa36) ?? "", "500"),
+            t.Common(0xa04) ?? "",
+        }), "mid-chain error shows 0xa36 for earlier settled sum then 0xa04");
+
+        // Retry with double-click after mid-chain failure: sends exactly one 0x14 for s2 and finishes with 300 (not 800)
+        sent.Clear(); boxes.Clear();
+        c.OnCallback("onClickCalculate", new object[] { true });
+        c.OnCallback("onClickCalculate", new object[] { true });
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Where(r => r.Mode == 0x14).ToList(), Is.EqualTo(new[] { new MeretMarketIdRequest(0x14, 202L) }));
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x14, Id = 202L, Result = 0x3fa, Amount = 300 });
+        Assert.That(c.Held.SellerState, Is.EqualTo(0));
+        Assert.That(c.Held.SettledTotal, Is.EqualTo(0));
+        Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(new[] { Ms2.Quest.ClientFormat.Format(t.Common(0xa36) ?? "", "300") }));
+
+        // Closing dialog unsubscribes ErrorReceived; late 0x00 Kind 0x14 still clears Held.SellerState without invoking closed dialog
+        c.CloseAtOnce();
+        boxes.Clear();
+        c.Held.SetSellerState(1);
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x00, Error = new MeratMarketError(0x14, 0xbc, default, 0, 0) });
+        Assert.That(c.Held.SellerState, Is.EqualTo(0));
+        Assert.That(boxes, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void CalculateSalesNonSettledReplyFirstAndMidChainResetsCollectStateAndAllowsRetry()
+    {
+        var (t, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        long now = 2_000_000_000L;
+        var c = new MeratMarketDialogController
+        {
+            OpenTab = 4,
+            Categories = ShopCategoryTable.Of(packs),
+            Send = sent.Add,
+            ShowData = boxes.Add,
+            Buyer = new MeratBuyer { HasPlayer = () => true, ServerTime = () => now },
+        };
+        c.Held.SellerSettled += c.OnSellerSettled;
+        var (host, _, tick) = Load(c, model);
+        tick();
+
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x6b, Settings = new[] { 0, 0, 0, 10 } });
+        var s1 = new MeratSeller(301L, 0, "ItemA", 0, null, 1, 400, now - 11 * 86400L, 440);
+        var s2 = new MeratSeller(302L, 0, "ItemB", 0, null, 1, 500, now - 12 * 86400L, 550);
+        var s3 = new MeratSeller(303L, 0, "ItemC", 0, null, 1, 200, now - 13 * 86400L, 220);
+        var s4 = new MeratSeller(304L, 0, "ItemD", 0, null, 1, 300, now - 14 * 86400L, 330);
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x0c, Sellers = new List<MeratSeller> { s1, s2, s3, s4 } });
+        c.RefreshSellerInfo();
+        var page4 = c.Page(4);
+        Assert.That(page4, Is.Not.Null, "MyShop tab 4 Flash page must be loaded");
+        var calcBtn = host.Get(page4, "m_btnCalculate");
+        Assert.That(calcBtn, Is.Not.Null.And.Not.EqualTo(Undefined.Value));
+        sent.Clear(); boxes.Clear();
+
+        // First-item non-0x3fa reply: resets SellerState, SettledTotal and Flash Collect button state despite Apply resetting SellerState first
+        c.OnCallback("onClickCalculate", new object[] { true });
+        Assert.That(Rt.ToString(host.Get(calcBtn, "label")), Is.EqualTo("$s_meratmarket_btn_calculating"));
+        sent.Clear();
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x14, Id = 301L, Result = 0, Amount = 0 });
+        Assert.That(c.Held.Sellers.Select(s => s.Id), Is.EqualTo(new[] { 302L, 303L, 304L }));
+        Assert.That(c.Held.SellerState, Is.EqualTo(0));
+        Assert.That(c.Held.SettledTotal, Is.EqualTo(0));
+        Assert.That(Rt.ToString(host.Get(calcBtn, "label")), Is.EqualTo("$s_meratmarket_btn_calculate"),
+            "first-item non-0x3fa reply must still call SetCollectState(0, 0)");
+        Assert.That(Rt.ToBoolean(host.Get(calcBtn, "enabled")), Is.True);
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Where(r => r.Mode == 0x14), Is.Empty);
+        Assert.That(boxes, Is.Empty);
+
+        // Retry with double-click after first-item failure -> s2 succeeds (+500) and chains s3
+        c.OnCallback("onClickCalculate", new object[] { true });
+        c.OnCallback("onClickCalculate", new object[] { true });
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Where(r => r.Mode == 0x14).ToList(), Is.EqualTo(new[] { new MeretMarketIdRequest(0x14, 302L) }),
+            "double-click after first-item failure must send only one 0x14");
+        sent.Clear();
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x14, Id = 302L, Result = 0x3fa, Amount = 500 });
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Single(r => r.Mode == 0x14), Is.EqualTo(new MeretMarketIdRequest(0x14, 303L)));
+        Assert.That(c.Held.SettledTotal, Is.EqualTo(500));
+
+        // Mid-chain non-0x3fa reply on s3: resets SellerState, SettledTotal (from 500 -> 0) and Flash Collect button state
+        sent.Clear();
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x14, Id = 303L, Result = 0, Amount = 0 });
+        Assert.That(c.Held.Sellers.Select(s => s.Id), Is.EqualTo(new[] { 304L }));
+        Assert.That(c.Held.SellerState, Is.EqualTo(0));
+        Assert.That(c.Held.SettledTotal, Is.EqualTo(0), "mid-chain non-0x3fa reply must reset SettledTotal");
+        Assert.That(Rt.ToString(host.Get(calcBtn, "label")), Is.EqualTo("$s_meratmarket_btn_calculate"),
+            "mid-chain non-0x3fa reply must still call SetCollectState(0, 0)");
+        Assert.That(Rt.ToBoolean(host.Get(calcBtn, "enabled")), Is.True);
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Where(r => r.Mode == 0x14), Is.Empty);
+
+        // Retry with double-click after mid-chain failure -> collects s4 and shows 300 (not 800)
+        c.OnCallback("onClickCalculate", new object[] { true });
+        c.OnCallback("onClickCalculate", new object[] { true });
+        Assert.That(sent.OfType<MeretMarketIdRequest>().Where(r => r.Mode == 0x14).ToList(), Is.EqualTo(new[] { new MeretMarketIdRequest(0x14, 304L) }),
+            "double-click after mid-chain failure must send only one 0x14");
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x14, Id = 304L, Result = 0x3fa, Amount = 300 });
+        Assert.That(c.Held.SellerState, Is.EqualTo(0));
+        Assert.That(c.Held.SettledTotal, Is.EqualTo(0));
+        Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(new[] { Ms2.Quest.ClientFormat.Format(t.Common(0xa36) ?? "", "300") }));
+    }
+
+    [Test, GameData]
+    public void RandomSaleExpiryChecksRandomSaleDayForBuyAndPick()
+    {
+        var (t, model) = Tables();
+        long now = 1_700_100_000L;
+        var sent = new List<IOutPacket>();
+        var notices = new List<string>();
+        MarketBillParam opened = null;
+        var c = new MeratMarketDialogController
+        {
+            Categories = ShopCategoryTable.Of(packs),
+            Send = sent.Add,
+            Notice = notices.Add,
+            BlueBalance = () => 10000,
+            OpenMarketBill = p => opened = p,
+            Buyer = new MeratBuyer { HasPlayer = () => true, JobGroup = () => 10, Level = () => 50, LevelCap = () => 99, ServerTime = () => now },
+        };
+        var (h, _, _) = Load(c, model);
+
+        var randProd = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(7050, 0),
+            Premium = new MeratPremiumProduct
+            {
+                Id = 7050, Type = 7, ItemId = 11400003, Grade = 1, Currency = 1,
+                Price = 1000, SalePrice = 800, JobFlags = 0xfff,
+                RandomSale = 1, RandomSaleDay = now - 86400L, // yesterday -> expired
+            },
+        };
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x65, Page = 0, Products = new List<MeratProduct> { randProd } });
+        sent.Clear(); notices.Clear();
+
+        // Expired yesterday coupon: OnClickBuy refuses with s_meratmarket_error_random_expired
+        c.OnCallback("OnClickBuy", new object[] { h.Obj(("productOID", "P_7050")) });
+        Assert.That(opened, Is.Null, "expired random coupon must not open buy bill");
+        Assert.That(notices, Has.Count.EqualTo(1));
+        Assert.That(notices.Last(), Is.EqualTo(t.Common("s_meratmarket_error_random_expired") ?? ""));
+
+        // Expired yesterday coupon: OnClickRandomSalePick sends mode 0x72 to roll a new coupon
+        notices.Clear();
+        c.OnCallback("OnClickRandomSalePick", new object[] { h.Obj(("productOID", "P_7050")) });
+        var pickReq = sent.OfType<MeretMarketRandomCouponPickRequest>().Single();
+        Assert.That((pickReq.ProductId, pickReq.Type), Is.EqualTo((7050, (byte)7)));
+
+        // Today's coupon: OnClickRandomSalePick refuses with s_meratmarket_error_random_already_exist, OnClickBuy opens bill
+        randProd.Premium.RandomSaleDay = now;
+        sent.Clear(); notices.Clear();
+        c.OnCallback("OnClickRandomSalePick", new object[] { h.Obj(("productOID", "P_7050")) });
+        Assert.That(sent.OfType<MeretMarketRandomCouponPickRequest>(), Is.Empty);
+        Assert.That(notices, Has.Count.EqualTo(1));
+        Assert.That(notices.Last(), Is.EqualTo(t.Common("s_meratmarket_error_random_already_exist") ?? ""));
+
+        c.OnCallback("OnClickBuy", new object[] { h.Obj(("productOID", "P_7050")) });
+        Assert.That(opened, Is.Not.Null);
+    }
+
+    [Test, GameData]
+    public void SearchByCategoryUsesSelectedCategoryIndexAndSearchFromItemLink()
+    {
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var c = new MeratMarketDialogController
+        {
+            Categories = ShopCategoryTable.Of(packs),
+            Send = sent.Add,
+        };
+        var (h, errs, tick) = Load(c, model);
+
+        // Pre-load BuildQueryObject inspection: selectedCategoryIndex matches StaticTabsWithDepth(100000) index of 40600 (index 1)
+        var c2 = new MeratMarketDialogController { Categories = ShopCategoryTable.Of(packs), Send = sent.Add };
+        int expectedIdx = c2.FindCategoryIndex(1, 40600);
+        Assert.That(expectedIdx, Is.EqualTo(1), "40600 is at index 1 of tab 1 category list (100000) on both KMS and GMS2");
+        Assert.That(c2.FindCategoryIndex(3, 200), Is.GreaterThan(0), "category 200 resolves to its index in tab 3 list (110000)");
+        Assert.That(c2.FindCategoryIndex(8, 1), Is.EqualTo(0), "tab 8 resolves selectedCategoryIndex to 0");
+
+        // Re-seed pending query before invoking BuildQueryObject to check exact serialized keys
+        c.CloseAtOnce();
+        c.SearchByCategory(1, 40600);
+        var qObj = c.BuildQueryObject();
+        Assert.That(Ms2.Avm2.Rt.IsNullish(h.Get(qObj, "categoryIndex")), Is.True, "BuildQuery must not emit old 'categoryIndex' key");
+        Assert.That((int)Ms2.Avm2.Rt.ToNumber(h.Get(qObj, "selectedCategoryIndex")), Is.EqualTo(expectedIdx));
+        Assert.That((int)Ms2.Avm2.Rt.ToNumber(h.Get(qObj, "selectedTab")), Is.EqualTo(1));
+
+        // On an already-loaded dialog, SearchByCategory(1, 40600) invokes searchFromItemLink (switching tab 1 + highlighting index 1 -> 40600)
+        var (_, errs2, tick2) = Load(c2, model);
+        tick2();
+        sent.Clear();
+        c2.SearchByCategory(1, 40600);
+        tick2();
+        c2.Tick();
+        Assert.That(c2.Tab, Is.EqualTo(1));
+        Assert.That(c2.Category, Is.EqualTo(40600));
+        var req = sent.OfType<MeretMarketSearchRequest>().Single();
+        Assert.That((req.Mode, req.Cond.A), Is.EqualTo(((byte)0x1b, 40600)));
+        Assert.That(errs2.Where(e => !e.Contains("TreeViewDataProvider")), Is.Empty);
+        Assert.That(errs, Is.Empty);
+    }
 }

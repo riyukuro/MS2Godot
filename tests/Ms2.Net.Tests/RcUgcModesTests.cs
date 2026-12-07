@@ -77,7 +77,6 @@ public class RcUgcModesTests {
         Assert.That(r2.Available, Is.EqualTo(0), "the 34-byte banner and reserve entries must be read");
     }
 
-    [Ignore("GMS2 Ugc mode not read yet")]
     [Test] public void Gms2Mode15ReadsTheCostTable() {
         var r = new ByteReader(Mode15);
         var p = UgcMessage.Read(r);
@@ -91,7 +90,6 @@ public class RcUgcModesTests {
         Assert.That(r.Available, Is.EqualTo(0), "the i32 count and the i64/i32 row must be read");
     }
 
-    [Ignore("GMS2 Ugc mode not read yet")]
     [Test] public void KmsMode15ReadsTheCostTable() {
         var r = new ByteReader(KmsMode15);
         var p = UgcMessage.Read(r);

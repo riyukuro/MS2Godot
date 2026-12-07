@@ -21,6 +21,8 @@ public sealed class MarketBillRow
     public bool Checked = true;         // IsChecked (basket)
     public bool Hidden;                 // FUN_140eacf20: not counted in the total text
     public Ms2.Net.Packets.PremiumProduct Premium;
+    public Ms2.Net.Packets.MeratProduct MarketProduct;
+    public long SellerId;
     public int Option;
 }
 
@@ -31,7 +33,8 @@ public sealed class MarketBillParam
     public int Type = 3;                // m_nType: 1 buy or gift, 3 buy, 4 basket
     public int DialogId;                // m_nDialogId: the opener's (0x4ec1 the market, 0x4ebc the cash shop, 0x4e3b the shop)
     public int Currency = 1;            // m_nCurrency
-    public bool Gift;                   // m_b2c: gifting allowed
+    public bool Gift;                   // TMarketBillDataParam::m_b2c (FUN_140eab940): gifting allowed (Flash "gift")
+    public bool HasUgc;                 // TMeratMarketBillDataParam::m_bGift (SetGift): any UGC row (selects noticeKey)
     public bool Fixed;                  // m_b2d: HasFixedPrice
     public long FixedPrice;             // m_n30
     public int FixedPaybackType;        // m_n38
@@ -151,7 +154,7 @@ public sealed class MarketBillDialogController : ModalDialogController
             }
             o.Add(("totalText", ClientFormat.Format(TextId?.Invoke(0xa40) ?? Model.Tables.Common(0xa40) ?? "", count)));
             string notice = "", noticeGift = "";
-            if (Param.DialogId == 0x4ec1) { notice = noticeGift = Param.Gift ? "$s_marketbill_notice_meratmarket" : "$s_marketbill_notice_meratmarket_only_premium"; }
+            if (Param.DialogId == 0x4ec1) { notice = noticeGift = Param.HasUgc ? "$s_marketbill_notice_meratmarket" : "$s_marketbill_notice_meratmarket_only_premium"; }
             else if (Param.DialogId == 0x4ebc) { notice = "$s_marketbill_notice_cashshop"; noticeGift = "$s_marketbill_notice_cashshop_gift"; }
             o.Add(("noticeKey", notice)); o.Add(("noticeGiftKey", noticeGift));
             o.Add(("gift", Param.Gift));

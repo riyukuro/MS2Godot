@@ -32,6 +32,9 @@ public sealed class MeratHeldProducts
 
     /// <summary>m_n1b0: the seller's sales total of the last 0x0b list.</summary>
     public long SalesTotal { get; private set; }
+    /// <summary>m_ne0 (meratmarketman.cpp:540, 2345, 988): accumulated settled merets across the current collect run.</summary>
+    public long SettledTotal { get; private set; }
+    public void ResetSettledTotal() => SettledTotal = 0;
     /// <summary>GetProductCount (@0x140d56160): every held product. GetRegisteredDesignCount (@0x140d5b170) is
     /// <see cref="DesignCount"/>.</summary>
     public int Count => products.Count;
@@ -48,16 +51,109 @@ public sealed class MeratHeldProducts
     /// <summary>The page lists of a 0x65 (its page 0..2) or 0x66 (3) answer: the open market's BuildItemList(page)
     /// (meratmarketman.cpp:2058-2060, 2206-2208).</summary>
     public event Action<int> ListsArrived;
+    /// <summary>0x0b OnMySaleProducts (@0x140d5cb90): RefreshMyShopPage + InitMarketData.</summary>
+    public event Action MyShopLoaded;
+    /// <summary>0x0c OnSellerList (@0x140d5cf10): RefreshSellerInfo / InitMarketData.</summary>
+    public event Action SellerHistoryLoaded;
+    /// <summary>0x14 OnSellerSettled (@0x140d5d510): (id, result, amount).</summary>
+    public event Action<long, int, long> SellerSettled;
+    /// <summary>0x00 OnErrorReply (@0x140d5f610, meratmarketman.cpp:2804): HandleErrorByRequestKind.</summary>
+    public event Action<MeratMarketError> ErrorReceived;
+    /// <summary>0x16 OnBookMarkList: UpdateSellerList.</summary>
+    public event Action BookMarksLoaded;
+    /// <summary>0x17 OnBookMarkAdded: ShowSellerProducts(sellerId).</summary>
+    public event Action<long> BookMarkAdded;
+    /// <summary>0x18 OnBookMarkRemoved: OnRemoveSellerComplete(sellerId).</summary>
+    public event Action<long> BookMarkRemoved;
+    /// <summary>0x19 OnBookMarkUpdated: OnSellerChanged(sellerId).</summary>
+    public event Action<long> BookMarkUpdated;
+    /// <summary>0x1a OnSaleNoticeTimes: UpdateSaleNotice.</summary>
+    public event Action SaleNoticeUpdated;
+    /// <summary>0x1b / 0x20 / 0x21 OnSearchResultPage (meratmarketman.cpp:2498): (page, first, last, total, endPage).</summary>
+    public event Action<int, int, int, int, bool> SearchResultArrived;
+    /// <summary>0x6e OnHomeRefreshPacket (meratmarketman.cpp:2571).</summary>
+    public event Action HomeRefreshArrived;
+    /// <summary>0x72 OnRandomCouponPick (meratmarketman.cpp:2581).</summary>
+    public event Action<MeratRandomPick> RandomPickArrived;
+    /// <summary>AddBasketLine / RemoveBasketLine (meratmarketman.cpp): the basket changed.</summary>
+    public event Action<MeratBasketEntry, int> BasketAdded;
+    public event Action<int> BasketRemoved;
 
-    readonly List<MeratProduct> premium = new(), second = new();
+    readonly List<MeratProduct> premium = new(), second = new(), searchProducts = new();
+    readonly List<MeratSeller> sellers = new();
+    readonly List<MeratBasketEntry> basket = new();
     /// <summary>m_228: the home page's products (its three groups, then the flagged ones) or a category page's, or the ugc
     /// products of home category 1 (0x66).</summary>
     public IReadOnlyList<MeratProduct> Premium => premium;
     /// <summary>m_248: the ugc products of home category 2 (0x66).</summary>
     public IReadOnlyList<MeratProduct> Second => second;
+    /// <summary>m_100: the products of the last 0x1b / 0x20 / 0x21 search answer (meratmarketman.cpp:2498).</summary>
+    public IReadOnlyList<MeratProduct> SearchProducts => searchProducts;
+    /// <summary>m_history: the seller settlement history of mode 0x0c (meratmarketman.cpp:2250).</summary>
+    public IReadOnlyList<MeratSeller> Sellers => sellers;
+    /// <summary>m_basket: the basket lines (cap 16, uimeratmarketdialog.cpp:4097).</summary>
+    public IReadOnlyList<MeratBasketEntry> Basket => basket;
+    /// <summary>Mode 0x6b settle settings (meratmarketman.cpp:2476): [0] settle days, [1..3].</summary>
+    public int[] SettleSettings { get; private set; } = Array.Empty<int>();
+    /// <summary>CUgcGetCostTable (Inbound Ugc mode 0x15, ugcdef.cpp:2642): sorted threshold -> fee percent.</summary>
+    public SortedDictionary<long, int> CostTable { get; } = new();
 
-    /// <summary>ClearLists (@0x140d57e40, meratmarketman.cpp:1213): m_1f8, m_228 and m_248 emptied.</summary>
-    public void ClearLists() { premium.Clear(); second.Clear(); }
+    /// <summary>The basket cap (0x10, uimeratmarketdialog.cpp:4097).</summary>
+    public const int BasketCap = 16;
+
+    /// <summary>AddBasketLine (meratmarketman.cpp): appends a product to the basket up to 16 entries.</summary>
+    public bool AddBasketLine(MeratBasketEntry entry)
+    {
+        if (entry?.Product == null || basket.Count >= BasketCap) return false;
+        int idx = basket.Count;
+        basket.Add(entry);
+        BasketAdded?.Invoke(entry, idx);
+        return true;
+    }
+
+    /// <summary>RemoveBasketLine (meratmarketman.cpp): removes the basket entry at <paramref name="index"/>.</summary>
+    public bool RemoveBasketLine(int index)
+    {
+        if (index < 0 || index >= basket.Count) return false;
+        basket.RemoveAt(index);
+        BasketRemoved?.Invoke(index);
+        return true;
+    }
+
+    /// <summary>GetBasketLine (meratmarketman.cpp): the basket line at <paramref name="index"/>, null when out of range.</summary>
+    public MeratBasketEntry GetBasketLine(int index) => index >= 0 && index < basket.Count ? basket[index] : null;
+
+    /// <summary>m_n1c4 (OnSettleSettings, meratmarketman.cpp:2476): days until a sale is collectable.</summary>
+    public int SettleDays => SettleSettings.Length >= 4 ? SettleSettings[3] : 0;
+
+    /// <summary>CMeratMarketMan::IsSettled (@0x140d567c0, meratmarketman.cpp:975): sale time (m_n88) + settle days &lt;= now.</summary>
+    public bool IsSettled(MeratSeller s, long now) => s != null && s.Value88 + SettleDays * 86400L <= now;
+
+    /// <summary>FUN_140d56470 (meratmarketman.cpp:905): sum of collectable seller proceeds (IsSettled).</summary>
+    public long SettleableAmount(long now)
+    {
+        long total = 0;
+        foreach (var s in sellers) if (IsSettled(s, now)) total += s.Value80;
+        return total;
+    }
+
+    /// <summary>FUN_140d56490 (meratmarketman.cpp:911): sum of all seller proceeds in history.</summary>
+    public long TotalHistoryAmount()
+    {
+        long total = 0;
+        foreach (var s in sellers) if (s != null) total += s.Value80;
+        return total;
+    }
+
+    /// <summary>First settled seller entry ready for mode 0x14 collection (FUN_140d54ac0, meratmarketman.cpp:544).</summary>
+    public MeratSeller NextSettleable(long now)
+    {
+        foreach (var s in sellers) if (IsSettled(s, now)) return s;
+        return null;
+    }
+
+    /// <summary>ClearLists (@0x140d57e40, meratmarketman.cpp:1213): m_1f8, m_228, m_248 and search results emptied.</summary>
+    public void ClearLists() { premium.Clear(); second.Clear(); searchProducts.Clear(); }
 
     /// <summary>CloseMarketAndClearAds (@0x140d5a290, meratmarketman.cpp:1615): OnDialogClosed(0x4ec1) (ClearLists, the pending
     /// purchases finished: <see cref="MeratPurchaseQueue.Cancel"/> by the caller), OnDialogClosed(0x4f7f) (nothing for that id)
@@ -71,6 +167,33 @@ public sealed class MeratHeldProducts
 
     /// <summary>FindProduct: the held product of a key, null when none.</summary>
     public MeratProduct Find(MeratKey key) => products.TryGetValue(key, out var p) ? p : null;
+
+    /// <summary>FindAdProduct: the ad product of <paramref name="key"/> in m_270, null when none.</summary>
+    public MeratProduct FindAdProduct(MeratKey key)
+    {
+        for (int i = 0; i < adProducts.Count; i++) if (adProducts[i].Key.Equals(key)) return adProducts[i];
+        return null;
+    }
+
+    /// <summary>FUN_140d57150 (meratmarketman.cpp): finds a product by key across a bookmarked seller's list (sellerId != 0),
+    /// the current shop/home page lists (isShop), the search results, own products, or ad products.</summary>
+    public MeratProduct FindProduct(MeratKey key, long sellerId = 0, bool isShop = false)
+    {
+        if (sellerId != 0 && bookMarkEntries.TryGetValue(sellerId, out var bm))
+        {
+            foreach (var p in bm.Products) if (p != null && p.Key.Equals(key)) return p;
+        }
+        if (isShop)
+        {
+            foreach (var p in premium) if (p != null && p.Key.Equals(key)) return p;
+            foreach (var p in second) if (p != null && p.Key.Equals(key)) return p;
+        }
+        foreach (var p in searchProducts) if (p != null && p.Key.Equals(key)) return p;
+        foreach (var p in premium) if (p != null && p.Key.Equals(key)) return p;
+        foreach (var p in second) if (p != null && p.Key.Equals(key)) return p;
+        if (Find(key) is { } own) return own;
+        return FindAdProduct(key);
+    }
 
     /// <summary>FindProductByDesignUid (meratmarketman.cpp:769): the first product whose look uid
     /// (m_ugc.m_look.m_n18) is the design's ugc uid.</summary>
@@ -125,16 +248,22 @@ public sealed class MeratHeldProducts
     }
 
     readonly HashSet<long> bookMarks = new();
+    readonly Dictionary<long, MeratBookMarkEntry> bookMarkEntries = new();
 
     /// <summary>GetBookMarkCount (@0x140d56e40): the held bookmarks (m_bookMarks).</summary>
     public int BookMarkCount => bookMarks.Count;
     public bool HasBookMark(long id) => bookMarks.Contains(id);
+    public IEnumerable<MeratBookMarkEntry> BookMarkEntries => bookMarkEntries.Values;
+    public MeratBookMarkEntry FindBookMark(long id) => bookMarkEntries.TryGetValue(id, out var e) ? e : null;
 
     /// <summary>AddBookMark (@0x140d56b40, meratmarketman.cpp:1002): none past 16 (0x10), none twice.</summary>
-    void AddBookMark(long id)
+    bool AddBookMark(MeratBookMark bm, IReadOnlyList<MeratProduct> items = null)
     {
-        if (bookMarks.Count >= BookMarkCap) return;
-        bookMarks.Add(id);
+        if (bm == null || bookMarks.Count >= BookMarkCap || !bookMarks.Add(bm.Id)) return false;
+        var entry = new MeratBookMarkEntry { Info = bm };
+        if (items != null) foreach (var p in items) if (p != null) entry.Products.Add(p);
+        bookMarkEntries[bm.Id] = entry;
+        return true;
     }
 
     /// <summary>The bookmark cap of AddBookMark and the market's onClickBookMark (0x10).</summary>
@@ -143,8 +272,9 @@ public sealed class MeratHeldProducts
     /// <summary>~CMeratMarketMan (meratmarketman.cpp:322-333): everything held; see the class text for when the client runs it.</summary>
     public void Clear()
     {
-        products.Clear(); bookMarks.Clear(); SalesTotal = 0;
+        products.Clear(); bookMarks.Clear(); bookMarkEntries.Clear(); SalesTotal = 0; SettledTotal = 0;
         adProducts.Clear(); AdFlags = 0; SellerState = 0;
+        sellers.Clear(); basket.Clear(); SettleSettings = Array.Empty<int>();
         ClearLists();
     }
 
@@ -185,10 +315,24 @@ public sealed class MeratHeldProducts
         if (m == null) return;
         switch (m.Mode)
         {
+            case 0x00:                                       // OnErrorReply / HandleErrorByRequestKind (@0x140d5fea0, meratmarketman.cpp:2749, 2804)
+                if (m.Error != null)
+                {
+                    if (m.Error.Kind == 0x14) SetSellerState(0);
+                    ErrorReceived?.Invoke(m.Error);
+                    if (m.Error.Kind == 0x14 && SellerState == 0) ResetSettledTotal();
+                }
+                break;
             case 0x0b:
                 products.Clear();
                 SalesTotal = m.SalesTotal;
                 foreach (var p in m.Products) Add(p);
+                MyShopLoaded?.Invoke();
+                break;
+            case 0x0c:                                       // OnSellerList (meratmarketman.cpp:2250)
+                sellers.Clear();
+                if (m.Sellers != null) sellers.AddRange(m.Sellers);
+                SellerHistoryLoaded?.Invoke();
                 break;
             case 0x0d:
                 if (m.Products.Count > 0 && Add(m.Products[0])) Registered?.Invoke(m.Products[0]);
@@ -203,6 +347,17 @@ public sealed class MeratHeldProducts
                     Updated?.Invoke(held);
                 }
                 break;
+            case 0x14:                                       // OnSellerSettled (@0x140d5d500, meratmarketman.cpp:2334-2360)
+            {
+                int idx = sellers.FindIndex(s => s != null && s.Id == m.Id);
+                if (idx < 0) break;
+                sellers.RemoveAt(idx);
+                if (m.Result == 0x3fa) SettledTotal += m.Amount;
+                else SetSellerState(0);
+                SellerSettled?.Invoke(m.Id, m.Result, m.Amount);
+                if (m.Result != 0x3fa && SellerState == 0) ResetSettledTotal();
+                break;
+            }
             case 0x65:                                       // OnMainPageProducts (meratmarketman.cpp:2043-2128)
                 if (m.Page <= 2)
                 {
@@ -221,23 +376,61 @@ public sealed class MeratHeldProducts
                 break;
             case 0x16:                                       // OnBookMarkList (@0x140d5da10): ClearBookMarks, then each read
                 bookMarks.Clear();
-                if (m.BookMarks != null) foreach (var b in m.BookMarks) AddBookMark(b.Id);
+                bookMarkEntries.Clear();
+                if (m.BookMarks != null) foreach (var b in m.BookMarks) AddBookMark(b);
+                BookMarksLoaded?.Invoke();
                 break;
             case 0x17:                                       // OnBookMarkAdded (@0x140d5dba0): a held id changes nothing
-                if (m.BookMarks is { Count: > 0 } added) AddBookMark(added[0].Id);
+                if (m.BookMarks is { Count: > 0 } added && AddBookMark(added[0], m.Products))
+                    BookMarkAdded?.Invoke(added[0].Id);
                 break;
             case 0x18:                                       // OnBookMarkRemoved (@0x140d5dcf0)
                 bookMarks.Remove(m.Id);
+                bookMarkEntries.Remove(m.Id);
+                BookMarkRemoved?.Invoke(m.Id);
+                break;
+            case 0x19:                                       // OnBookMarkUpdated (meratmarketman.cpp:2440)
+                if (m.BookMarks is { Count: > 0 } upd && bookMarkEntries.TryGetValue(upd[0].Id, out var bmEntry))
+                {
+                    bmEntry.Info = upd[0];
+                    bmEntry.Products.Clear();
+                    foreach (var p in m.Products) if (p != null) bmEntry.Products.Add(p);
+                    BookMarkUpdated?.Invoke(upd[0].Id);
+                }
                 break;
             case 0x1a:                                       // OnSaleNoticeTimes (meratmarketman.cpp:2454-2466)
                 SalesTotal = m.SalesTotal;
                 foreach (var p in products.Values) if (p?.Ugc is { } saleUgc) saleUgc.Time88 = m.SaleEnd;
+                SaleNoticeUpdated?.Invoke();
                 break;
+            case 0x1b: case 0x20: case 0x21:                 // OnSearchResultPage (meratmarketman.cpp:2498)
+            {
+                int page = m.Page;
+                bool more = false;
+                if (page > 1 && m.Count == 0) { page--; more = true; }
+                else searchProducts.Clear();
+                int first = Math.Max(page - 1, 0) % MeratMarketDialogController.UnitPageCount * 18;
+                foreach (var p in m.Products) if (p != null) searchProducts.Add(p);
+                int end = first + 17;
+                int last = Math.Min(end, searchProducts.Count - 1);
+                if (!more) more = last < end;
+                SearchResultArrived?.Invoke(page, first, last, m.Total, more);
+                break;
+            }
             case 0x67:                                       // OnAdProducts (meratmarketman.cpp:2129-2181)
                 adProducts.Clear();
                 foreach (var p in m.Products) if (p is { Kind: not 1 }) adProducts.Add(p);
                 AdProductsArrived?.Invoke(AdFlags);
                 AdFlags = 0;
+                break;
+            case 0x6b:                                       // OnSettleSettings (meratmarketman.cpp:2476)
+                if (m.Settings != null) SettleSettings = m.Settings;
+                break;
+            case 0x6e:                                       // OnHomeRefreshPacket (meratmarketman.cpp:2571)
+                HomeRefreshArrived?.Invoke();
+                break;
+            case 0x72:                                       // OnRandomCouponPick (meratmarketman.cpp:2581)
+                if (m.RandomPick != null) RandomPickArrived?.Invoke(m.RandomPick);
                 break;
             case 0x15:
                 if (Find(m.Key) is { Ugc: { } s } changed)
@@ -250,4 +443,20 @@ public sealed class MeratHeldProducts
                 break;
         }
     }
+}
+
+/// <summary>CUgcCharBookMark (meratmarketman.cpp): a bookmarked seller and its cached product list.</summary>
+public sealed class MeratBookMarkEntry
+{
+    public MeratBookMark Info;
+    public readonly List<MeratProduct> Products = new();
+}
+
+/// <summary>CMeratMarketBasket (meratmarketbasketinfo.cpp): one line in the market basket.</summary>
+public sealed class MeratBasketEntry
+{
+    public MeratProduct Product;
+    public long SellerId;
+    public int Currency = 1;
+    public int Option;
 }

@@ -16,27 +16,23 @@ namespace Ms2.Ui.Shop;
 /// one runs), the selected tab, unitPageCount 5, the model counts, the radio labels, the balances, the notice and the search drop-down
 /// (BuildSearchProvider @0x1412fcda0).</item>
 /// <item>OnChangeTab (@0x1412fe0d0): the tab is stored and its page filled once (LoadTab @0x1412f3b00: initDataTo with the page's data,
-/// the gender and job drop-downs; my shop asks modes 0x0b and 0x0c); the home tab and a shop tab ask the category (mode 0x65, my
-/// designers' mode 0x66); the limited tab, once loaded, asks mode 0x67 and leaving it after its event ended drops the tab
-/// (<see cref="HasEventTab"/>); leaving my shop clears the seller state and refreshes the shop's counter (:3497-3501).</item>
+/// category list BuildCategoryList, sort dropdown SetMarketInitData, the gender and job drop-downs; my shop asks modes 0x0b and 0x0c);
+/// the home tab and a shop tab ask the category (mode 0x65, my designers' mode 0x66); the limited tab, once loaded, asks mode 0x67 and
+/// leaving it after its event ended drops the tab (<see cref="HasEventTab"/>); leaving my shop clears the seller state and refreshes
+/// the shop's counter (:3497-3501).</item>
 /// <item><see cref="Open"/> (vfunc_65 @0x1412ec7d0) asks modes 0x6b, 0x16 and 0x67; the 0x67 answer adds or shows the limited tab
 /// (<see cref="RefreshLimitedTab"/>).</item>
 /// <item>The search (OnClickSearchAll @0x14130e350 with ApplySearchAll @0x141310110 and FillSearchData @0x14130fc10) reads the movie's
 /// getSearchAllData, runs the ban check, fills the condition and marks a send; <see cref="Tick"/> (vfunc_15) sends it, mode 0x68 for a
 /// search and 0x1b for a category list. A page request (OnChangePageRequest) sets the page and the direction and marks a send.</item>
-/// <item>The home tab (feature 0x108): the merat ad banners (<see cref="ApplyBanners"/>, the "banners" data and
-/// homeBannerShowTick), the home rows of the page 0 answer (<see cref="BuildItemList"/>, FillBannerProducts kind 2) and the limited
-/// rows (<see cref="BuildLimitedRows"/>); my shop's register / remove / update callers (<see cref="OnRegisterItem"/>).</item>
+/// <item>Shop rows, search paging, MyShop/Basket/Bookmark/Limited commands, buy/gift/basket/bookmark/recipe/preview, preview avatar
+/// state, random sale picks, queries (<see cref="SearchByCategory"/>) and tooltips (vfunc_49) are in
+/// <c>MeratMarketDialogController.Commands.cs</c>.</item>
 /// </list>
-/// STILL-OPEN: the shop rows and the result paging of the answers (the premium row writer, CMeratMarketPremiumProduct rows, the category
-/// lists BuildCategoryList and BuildShopTabs, the best pages, BuildItemList's kinds 1-3 and the home without feature 0x108), the
-/// banner image and link kind, the random sale picks, my shop / basket / bookmark tab commands (OnCommandMyShop, OnCommandBasket, OnCommandBookmark, OnCommandLimited), the
-/// avatars (InitAvatars, OnChangeModel, equip all, un-equip, preview coloring), buy / report / recipe / preview / basket / bookmark
-/// of a row, the ugc terms box (ShowUgcTerms, region 1 only), the refresh buttons' cool-down gate (vfunc_43 of the platform), the star
-/// shop, the model house button (feature 0xec), the blind targets, the big-data log, FUN_1418bee30(data, 10000), the market mode 0x65
-/// search of the whole answer. IsShopTab is taken as a category of 10 or more (10 the hot list, 11 the new list).
+/// STILL-OPEN: banner image download URL (FUN_14102a0b0), UGC terms box (region 1 only), refresh button cooldown gate (platform
+/// vfunc_43), big-data log, and FUN_1418bee30(data, 10000).
 /// </summary>
-public sealed class MeratMarketDialogController : UiController
+public sealed partial class MeratMarketDialogController : UiController
 {
     public const int UiId = 0x4ec1;
     public const int UnitPageCount = 5;
@@ -122,10 +118,10 @@ public sealed class MeratMarketDialogController : UiController
     readonly SortedDictionary<string, MeratBanner> banners = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>m_dirty flag 2: the home banners are to be built again at the next frame.</summary>
     bool bannersDirty;
-    /// <summary>m_2f3: the dialog was opened on a query (SearchByText / RunQuery).</summary>
+    /// <summary>m_2f3: the dialog was opened on a query (<see cref="SearchByCategory"/>, <see cref="SearchByText"/>).</summary>
     bool queryOpened;
     /// <summary>m_query.m_strText for SearchByText (@0x14130fa40, uimeratmarketdialog.cpp:6551): pending text search on tab 8.</summary>
-    public string PendingSearchText { get; private set; }
+    public string PendingSearchText => queryActive && queryKind == 4 ? queryText : null;
     /// <summary>OnClickPreview (@0x141301710): GetInteriorPreviewDialog(0x4ee3)->FUN_140f4cd90(item id).</summary>
     public Action<int> OpenInteriorPreview;
 
@@ -200,7 +196,9 @@ public sealed class MeratMarketDialogController : UiController
         data.Add(("useMeratRefreshButton", false));   // IsRegionCN
         data.Add(("useStarShop", false));             // IsStarPointEventActive: STILL-OPEN
         Host.Invoke(Host.Entity, "initData", Host.Obj(data.ToArray()));
+        InitAvatars();
         loadDone = true;
+        if (queryActive) RunQuery();
     }
 
     /// <summary>vfunc_65 (@0x1412ec7d0, uimeratmarketdialog.cpp:1157-1178): the sale settings (0x6b), the bookmarks (0x16) and the
@@ -228,36 +226,27 @@ public sealed class MeratMarketDialogController : UiController
         Array.Clear(loaded);
         SendPending = SearchPending = false;
         eventTabAdded = LimitedShown = loadDone = queryOpened = bannersDirty = false;
-        PendingSearchText = null;
+        ClearQuery();
+        ResetPreviewState();
     }
 
     /// <summary>
-    /// UIMeratMarketDialog::SearchByText (@0x14130fa40, uimeratmarketdialog.cpp:6551-6560) and RunQuery (@0x141308ce0,
-    /// :5216-5242): sets a tab-8 text query; when the movie is already loaded, clears any pending search and invokes
-    /// searchFromItemLink on it; when not yet open/loaded, holds the query for LoadTab(8) (searchItemLinkData, :1417-1421).
+    /// UIMeratMarketDialog::SearchByText (@0x14130fa80, uimeratmarketdialog.cpp:6551-6560) and RunQuery (@0x141308de0,
+    /// :5216-5242): sets a tab-8 text query (category 4); when the movie is already loaded, clears any pending search and
+    /// invokes searchFromItemLink on it; when not yet open/loaded, holds the query for LoadTab(8) (searchItemLinkData, :1417-1421).
     /// </summary>
     public void SearchByText(string text)
     {
-        string q = text ?? "";
-        PendingSearchText = q;
+        ClearQuery();
+        queryActive = true;
+        queryKind = 4;
+        queryTab = 8;
+        queryCategory = 1;
+        queryText = text ?? "";
         queryOpened = true;
         OpenTab = 8;
-        if (!IsClosed && loadDone && Host?.Entity != null)
-        {
-            SendPending = SearchPending = false;
-            var obj = BuildTextSearchQuery(q);
-            PendingSearchText = null;
-            Host.Invoke(Host.Entity, "searchFromItemLink", obj);
-        }
+        RunQuery();
     }
-
-    /// <summary>UIMeratMarketDialog::BuildQuery (@0x1412efa90, uimeratmarketdialog.cpp:1665-1684) for a text query (category 4, tab 8).</summary>
-    object BuildTextSearchQuery(string text) => Host.Obj(
-        ("marketSN", ""),
-        ("selectedTab", 8),
-        ("selectedCategoryIndex", 0),
-        ("isUgc", false),
-        ("searchText", text ?? ""));
 
     /// <summary>
     /// CUIService::FUN_141add520 (@0x141add520, uiservice.cpp:1129-1138) and its callback FUN_141add880 (@0x141add880,
@@ -518,19 +507,37 @@ public sealed class MeratMarketDialogController : UiController
     }
 
     /// <summary>
-    /// BuildItemList (@0x14130c670, uimeratmarketdialog.cpp:5974), after a 0x65 page or the 0x66 list: on the home tab with feature
-    /// 0x108, buildHomeItemList with the home rows of the held page list (m_228).
-    /// STILL-OPEN: the shop tabs (kinds 1 and 2: buildItemList of the first 18 rows with the page data), the old home (no 0x108:
-    /// arr and arr1) and the designers' list (kind 3) go through FillProductRow, whose premium row (ASMeratMarketProduct of a
-    /// premium product) and ugc icon (CUgcManager FUN_141885d20 / FUN_1418841f0) are not ported, so they draw nothing.
+    /// BuildItemList (@0x14130c670, uimeratmarketdialog.cpp:5974), after a 0x65 page or the 0x66 list:
+    /// kinds 1 and 2 build up to 18 rows of Held.Premium with page info; kind 0 with feature 0x108 calls buildHomeItemList
+    /// with FillBannerProducts(2); kind 0 without 0x108 and kind 3 (designers) call buildHomeItemList with arr (Held.Premium)
+    /// and arr1 (Held.Second).
     /// </summary>
     public void BuildItemList(int kind)
     {
         if (Host?.Entity == null || kind is < 0 or > 3 || Page(kind) is not { } page) return;
-        if (kind != 0 || !Feature(0x108)) return;
-        var rows = new List<object>();
-        if (Held.Premium.Count > 0) FillBannerProducts(2, rows, Held.Premium);
-        Host.Invoke(page, "buildHomeItemList", Host.Obj(("arr", ToArray(rows))));
+        if (kind == 1 || kind == 2)
+        {
+            var rows = new List<object>();
+            int total = Held.Premium.Count;
+            int to = Math.Min(17, total - 1);
+            int count = FillPageRows(0, to, rows, Held.Premium);
+            int endPage = total / 18;
+            var info = Host.Obj(("isPrevList", false), ("curPage", 1), ("isSearchItemLink", false), ("isEndPage", false), ("endPage", endPage));
+            Host.Invoke(page, "buildItemList", ToArray(rows), count, true, info);
+            return;
+        }
+        if (kind == 0 && Feature(0x108))
+        {
+            var rows = new List<object>();
+            if (Held.Premium.Count > 0) FillBannerProducts(2, rows, Held.Premium);
+            Host.Invoke(page, "buildHomeItemList", Host.Obj(("arr", ToArray(rows))));
+            return;
+        }
+        var rowsA = new List<object>();
+        if (Held.Premium.Count > 0) FillPageRows(0, Held.Premium.Count - 1, rowsA, Held.Premium);
+        var rowsB = new List<object>();
+        if (Held.Second.Count > 0) FillPageRows(0, Held.Second.Count - 1, rowsB, Held.Second);
+        Host.Invoke(page, "buildHomeItemList", Host.Obj(("arr", ToArray(rowsA)), ("arr1", ToArray(rowsB))));
     }
 
     /// <summary>FUN_14130db60 (@0x14130db60, uimeratmarketdialog.cpp:6171): on the limited tab, buildItemList of the limited rows
@@ -693,7 +700,7 @@ public sealed class MeratMarketDialogController : UiController
         if (prev == 4 && tab != prev)
         {
             // SetSellerState(0) tells the open market (SetCollectState with m_nd8, the settled sum, not held: the tab is no longer 4).
-            if (Held.SetSellerState(0)) SetCollectState(0, 0);
+            if (Held.SetSellerState(0)) { Held.ResetSettledTotal(); SetCollectState(0, 0); }
             RefreshMyShop();
         }
     }
@@ -716,24 +723,32 @@ public sealed class MeratMarketDialogController : UiController
                 break;
             case 5:
                 data.Add(("sellerMax", 16));
-                data.Add(("arrSeller", ToArray(Array.Empty<object>())));
+                data.Add(("arrSeller", ToArray(BuildSellerRows())));
+                AddSortDropDown(data, 1);
                 AddGenderJob(data, true);
                 break;
             case 6:
-                data.Add(("arrItems", ToArray(Array.Empty<object>())));
+                data.Add(("arrItems", ToArray(BuildBasketRows())));
                 break;
             case 1: case 2: case 3:
                 shop = tab == 3 ? 1 : 0;
+                if (Page(tab) is { } shopPage) BuildCategoryList(shopPage, tab);
+                AddSortDropDown(data, shop);
                 AddGenderJob(data, true);
+                if (queryActive && queryTab == tab)
+                {
+                    data.Add(("searchItemLinkData", BuildQueryObject()));
+                    ClearQuery();
+                }
                 data.Add(("bestPageClsName", shop == 0 ? "UIMeratMarketDialog_shop_bestpage" : "UIMeratMarketDialog_shop_bestpage_2"));
                 break;
             case 8:
                 data.Add(("arrSearch", ToArray(new[] { Host.Obj(("label", "$s_meratmarket_search_category"), ("findWord", ""), ("id", 1)) })));
                 AddGenderJob(data, false);
-                if (!string.IsNullOrEmpty(PendingSearchText))
+                if (queryActive && queryTab == 8)
                 {
-                    data.Add(("searchItemLinkData", BuildTextSearchQuery(PendingSearchText)));
-                    PendingSearchText = null;
+                    data.Add(("searchItemLinkData", BuildQueryObject()));
+                    ClearQuery();
                 }
                 break;
         }
@@ -921,10 +936,18 @@ public sealed class MeratMarketDialogController : UiController
                 return true;
             case "onclickreport":
                 if (args.Length >= 4)
-                    Report?.Invoke(NumberText.ParseInt64W(Rt.ToString(args[1])), Rt.ToString(args[2]) ?? "", Rt.ToString(args[3]) ?? "");
+                {
+                    string seller = Rt.ToString(args[3]) ?? "";
+                    if (!string.Equals(PlayerName(), seller, StringComparison.OrdinalIgnoreCase))
+                        Report?.Invoke(NumberText.ParseInt64W(Rt.ToString(args[1])), Rt.ToString(args[2]) ?? "", seller);
+                }
                 return true;
             case "onchangepage":
-                // BuildPage (@0x1412f6a50): the held rows of the page; the rows are STILL-OPEN
+                if (args.Length >= 2)
+                {
+                    int first = (int)Rt.ToNumber(args[0]), count = (int)Rt.ToNumber(args[1]);
+                    BuildPage(first, first + count);
+                }
                 return true;
             case "onchangepagerequest":
                 if (args.Length >= 2 && !IsShopCategory(Category))
@@ -955,8 +978,8 @@ public sealed class MeratMarketDialogController : UiController
             return true;
         }
         if (string.Equals(name, "onClickPreview", StringComparison.OrdinalIgnoreCase)) { OnClickPreview(args); return true; }
-        if (Commands.Contains(name)) { Command(name, args); return true; }
-        if (Tab is 4 or 5 or 6 or 7) { Command(name, args); return base.OnCallback(name, args); }
+        if (HandleMarketCommand(name, args)) return true;
+        if (Tab is 4 or 5 or 6 or 7 && HandleTabCommand(Tab, name, args)) return true;
         return base.OnCallback(name, args);
     }
 

@@ -180,6 +180,26 @@ public sealed class ShopCategoryTable
         return list;
     }
 
+    /// <summary>BuildShopTabs (@0x141348530, unit_141347b10.cpp:255) preserving each static tab's nesting depth for
+    /// BuildCategoryList (uimeratmarketdialog.cpp:3248, unit_141347b10.cpp:335).</summary>
+    public List<(ShopTab Tab, int Depth)> StaticTabsWithDepth(int category)
+    {
+        var list = new List<(ShopTab, int)>();
+        var seen = new HashSet<ShopTab>();
+        if (GetTabs(category) is { Count: > 0 } tree) AddStaticWithDepth(list, seen, tree, 0);
+        return list;
+    }
+
+    static void AddStaticWithDepth(List<(ShopTab, int)> list, HashSet<ShopTab> seen, IReadOnlyList<ShopTab> tree, int depth)
+    {
+        foreach (var tab in tree)
+        {
+            if (tab == null || tab.Static == 0) continue;
+            if (seen.Add(tab)) list.Add((tab, depth));
+            if (tab.SubTabs.Count > 0) AddStaticWithDepth(list, seen, tab.SubTabs, depth + 1);
+        }
+    }
+
     static void AddStatic(List<ShopTab> list, IReadOnlyList<ShopTab> tree)
     {
         foreach (var tab in tree)

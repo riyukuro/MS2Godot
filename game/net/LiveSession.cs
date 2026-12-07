@@ -4413,6 +4413,10 @@ public partial class LiveSession : Node
                     case UgcBlueprintLookChanged bl: OnUgcBlueprintLook(bl); break;
                     case UgcUploadAccepted ua: GD.Print($"live: ugc upload accepted kind {ua.Kind} uid {ua.Uid}"); UgcUploadAnswer?.Invoke(ua); break;
                     case UgcUploadPath up: GD.Print($"live: ugc upload stored kind {up.Kind} uid {up.Uid} path {up.Path}"); UgcUploadAnswer?.Invoke(up); break;
+                    case UgcGetCostTable ct:
+                        MeratHeld.CostTable.Clear();
+                        foreach (var kv in ct.Steps) MeratHeld.CostTable[kv.Key] = kv.Value;
+                        break;
                     case var other: GD.Print($"live: ugc mode 0x{other.Mode:x2} (not read)"); break;
                 }
             }

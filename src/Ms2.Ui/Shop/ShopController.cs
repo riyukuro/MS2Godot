@@ -1372,58 +1372,21 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
     bool CanBuyMerat(PremiumProduct p)
     {
         if (Model == null || !Model.HasLocalPlayer) return false;
-        // IsJobAllowed (uimeratmarketcommon.cpp:899, CheckJobLimit @0x1406a59f0 meratmarketbasketinfo.cpp:2584)
-        if ((p.JobMask & MeratProductRules.JobBit(Pc.JobGroup)) == 0)
-        {
-            var jobNames = new List<string>();
-            for (int i = 0; i < 12; i++)                                                  // FUN_140222a70 (unit_1402226b0_featureenumhelpers.cpp:136)
-            {
-                if ((p.JobMask & (1 << i)) == 0) continue;
-                int groupId = i == 0 ? 1 : i * 10;
-                int subJob = Model.Tables.Skills?.Jobs?.GetSubJob1(groupId) ?? 0;
-                string jName = Model.Tables.StringTableText(6, subJob);
-                if (!string.IsNullOrEmpty(jName)) jobNames.Add(jName);
-            }
-            SystemNotice?.Invoke(Common("s_meratmarket_error_buy_limit_job_detail", string.Join(", ", jobNames)));
-            return false;
-        }
-        int level = Pc.Level;
-        if (level != 0 && ((ushort)p.MinLevel != 0 || (ushort)p.MaxLevel != 0))           // IsLevelAllowed (uimeratmarketcommon.cpp:830)
-        {
-            int min = (ushort)p.MinLevel == 0 ? 1 : (ushort)p.MinLevel;
-            int maxRaw = (ushort)p.MaxLevel;
-            int max = maxRaw == 0 ? LevelCap() : maxRaw;
-            if (level < min || max < level)
-            {
-                string key = "s_meratmarket_error_buy_limit_";
-                SystemNotice?.Invoke((ushort)p.MinLevel > 0 && maxRaw > 0
-                    ? (min == maxRaw ? Common(key + "level_only", min) : Common(key + "level_range", min, maxRaw))
-                    : (ushort)p.MinLevel > 0 ? Common(key + "level_min", min) : Common(key + "level_max", maxRaw));
-                return false;
-            }
-        }
-        if (p.PcBangLevel != 0)                                                           // FUN_140ebfe30 (uimeratmarketcommon.cpp:867)
-        {
-            int grade = PcBangGrade();
-            if (grade == 0) { SystemNotice?.Invoke(Common("s_meratmarket_error_buy_not_pcbang")); return false; }
-            if (p.PcBangLevel > grade) { SystemNotice?.Invoke(Common("s_meratmarket_error_buy_low_pcbang_level")); return false; }
-        }
-        if (p.AchieveId != 0 && !HasAchieve(p.AchieveId, p.AchieveGrade))                 // FUN_140ebfb90 (uimeratmarketcommon.cpp:814)
-        {
-            SystemNotice?.Invoke(Common(0x5c, TaggedAchieveTitle(p.AchieveId, p.AchieveGrade, Common(0x308))));
-            return false;
-        }
         long now = ServerTime();
         bool selling = (p.StartDate == 0 && p.EndDate == 0) || (now >= p.StartDate && now <= p.EndDate);
         bool eventPeriod = !(p.EventStart == 0 && p.EventEnd == 0) && now >= p.EventStart && now <= p.EventEnd && !selling;
-        if (MeratBuyLimitReached(p) || (p.Type == 3 && p.LimitCount != 0 && p.SoldCount >= p.LimitCount)
-            || (p.Type == 6 && p.LimitCount != 0 && p.HomeSoldCount >= p.LimitCount)
-            || !selling || eventPeriod)
-        {
-            SystemNotice?.Invoke(Common(0xa17));
-            return false;
-        }
-        return true;
+        bool soldOut = MeratBuyLimitReached(p)
+            || (p.Type == 3 && p.LimitCount != 0 && p.SoldCount >= p.LimitCount)
+            || (p.Type == 6 && p.LimitCount != 0 && p.HomeSoldCount >= p.LimitCount);
+        return MeratProductRules.CheckCanBuyPremium(
+            Model.Tables,
+            p.JobMask, (short)p.MinLevel, (short)p.MaxLevel, (byte)p.PcBangLevel,
+            p.AchieveId, p.AchieveGrade,
+            soldOut, selling, eventPeriod,
+            Pc.JobGroup, Pc.Level, LevelCap(), PcBangGrade(),
+            HasAchieve, TaggedAchieveTitle,
+            (k, a) => Common(k, a), (id, a) => Common(id, a),
+            msg => SystemNotice?.Invoke(msg));
     }
 
     /// <summary>GetStarPointText (uimeratmarketcommon.cpp:1047): with the star point event and a point price, the product's

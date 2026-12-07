@@ -15,6 +15,17 @@ public static class MeratMarketRows
     /// <summary>The key text (the row's productOID).</summary>
     public static string Key(MeratKey key) => key.PremiumId != 0 ? "P_" + key.PremiumId : key.UgcId != 0 ? "U_" + key.UgcId : "0_0";
 
+    /// <summary>Unk_MeratProductKey::ParseOid (meratmarketbasketinfo.cpp): parses "P_&lt;id&gt;" or "U_&lt;id&gt;" back into a key.</summary>
+    public static MeratKey ParseKey(string oid)
+    {
+        if (string.IsNullOrEmpty(oid) || oid.Length < 3 || oid[1] != '_') return default;
+        if (oid[0] == 'P' && int.TryParse(oid.AsSpan(2), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int pid))
+            return new MeratKey(pid, 0);
+        if (oid[0] == 'U' && long.TryParse(oid.AsSpan(2), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long uid))
+            return new MeratKey(0, uid);
+        return default;
+    }
+
     /// <summary>FUN_140222b90 (@0x140222b90): the packet's gender as the movie's (3 to 2, 1 to 0, 2 to 1, else 3).</summary>
     public static int Gender(int g) => g switch { 3 => 2, 1 => 0, 2 => 1, _ => 3 };
 
@@ -29,27 +40,168 @@ public static class MeratMarketRows
     }
 
     /// <summary>The user-designed row of <paramref name="p"/> (null for a premium product or none).</summary>
-    public static Dictionary<string, object> Ugc(MeratProduct p, UiModel model)
+    public static Dictionary<string, object> Ugc(MeratProduct p, UiModel model, MeratRowEnv env = null, bool myShop = false, Func<long, bool> isBlind = null)
     {
         if (p?.Ugc is not { } u) return null;
         var data = model.Tables.Items.Get(u.ItemId);
+        int currency = MoneyKind(1);
         var row = new Dictionary<string, object>
         {
             ["asProductType"] = p.Kind,
             ["productOID"] = Key(p.Key),
             ["itemID"] = u.ItemId.ToString(System.Globalization.CultureInfo.InvariantCulture),   // FUN_141b71990: the id as text
             ["isPremium"] = false,
+            ["createtime"] = u.CreationTime.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["itemGrade"] = data?.Rank ?? 0,
             ["gender"] = Gender(u.Gender),
             ["sn"] = u.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture),   // the ugc's +0x20 (asitemslot.cpp:2062), the listing id OnRemoveItem matches
             ["ugctag"] = data != null ? 1 : 0,
-            ["itemName"] = u.Title ?? "",
+            ["itemName"] = ProductName(p, model) is { Length: > 0 } pn ? pn : (u.Title ?? ""),
+            ["iconPath"] = data?.IconPath ?? "",
+            ["saleState"] = (int)u.State,
             ["seller"] = u.SellerName ?? "",
             ["sellerCharSN"] = u.User?.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0",
+            ["soldOut"] = u.State == 3,
             ["saleCount"] = u.SalesCount,
-            ["isBlind"] = false,
+            ["isBlind"] = isBlind?.Invoke(u.Uid) ?? false,
+            ["price"] = "",
+            ["salePrice"] = ShopController.FormatCurrencyPrice(model.Tables, model.IsFeatureEnabled(Feature.RedMerat), currency, u.Price),
         };
+        if (u.SellKind == 3) row["resaleTooltip"] = "$s_meratmarketreg_tooltip_btn_free_resale";
+        if (data != null && model.HasLocalPlayer)
+            row["disable"] = !(data.IsJobRecommended(model.Player.JobGroup) && data.IsGenderAllowed(model.Player.Gender));
+        if (myShop)
+        {
+            row["sellCount"] = Ms2.Quest.ClientFormat.Format(model.Tables.Common(0xa27) ?? "", u.SalesCount);
+            if (u.SaleEnd <= 0) row["period"] = "-";
+            else
+            {
+                var tm = Ms2.Net.MsTime.LocalTm(u.SaleEnd);
+                row["period"] = $"{tm.Year:0000}-{tm.Month:00}-{tm.Day:00} {tm.Hour:00}:{tm.Minute:00}";
+            }
+        }
+        else row["saleCountTotal"] = u.SalesCount;
         return row;
+    }
+
+    /// <summary>
+    /// ASMeratMarketProduct::vfunc_1 (@0x1409bc8b0, asitemslot.cpp:1987-2129) + FUN_1409bd940 (@0x1409bd940, :2138-2174):
+    /// builds a shop/search/bookmark/my-shop row for either a premium product (Kind == 0) or a UGC product (Kind == 1).
+    /// </summary>
+    public static Dictionary<string, object> Product(MeratProduct p, MeratRowEnv env, bool myShop = false,
+        Func<int, int, bool> hasAchieve = null, Func<int, int, string, string> taggedAchieveTitle = null, Func<long, bool> isBlind = null)
+    {
+        if (p == null || env?.Model == null) return null;
+        if (p.Kind == 1) return Ugc(p, env.Model, env, myShop, isBlind);
+        if (p.Premium is not { } m) return null;
+        var model = env.Model;
+        var data = model.Tables.Items.Get(m.ItemId);
+        var row = new Dictionary<string, object>
+        {
+            ["asProductType"] = p.Kind,
+            ["productOID"] = Key(p.Key),
+            ["itemID"] = m.ItemId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["isPremium"] = true,
+            ["sn"] = m.Id,
+            ["itemGrade"] = (int)m.Grade,
+            ["saleTag"] = m.SaleTag,
+            ["specialBg"] = m.SaleTag == 2,
+            ["isBlind"] = 0,
+            ["seller"] = "",
+            ["sellerCharSN"] = "",
+            ["ugctag"] = 0,
+            ["soldOut"] = MeratProductRules.IsBuyLimitReached(m),
+            ["isPcBang"] = m.PcCafe > 0,
+        };
+        if (data != null)
+        {
+            row["iconPath"] = data.IconPath ?? "";
+            row["itemName"] = model.Tables.ItemName(m.ItemId) ?? (m.Name ?? "");
+            if (model.HasLocalPlayer)
+                row["disable"] = !(data.IsJobRecommended(model.Player.JobGroup) && data.IsGenderAllowed(model.Player.Gender));
+            row["showRecipe"] = data.MaidId > 0;
+            row["showPreview"] = string.Equals(data.FunctionName, "UGCMapPackage", StringComparison.Ordinal);
+            if (data.SlotMax > 1) row["itemCount"] = m.Quantity;
+        }
+        else
+        {
+            row["iconPath"] = "";
+            row["itemName"] = m.Name ?? "";
+        }
+        if (m.AchievementId != 0 && !(hasAchieve?.Invoke(m.AchievementId, m.AchievementRank) ?? false))
+        {
+            string fmt = model.Tables.Common(0x308) ?? "";
+            row["requireAchieve"] = taggedAchieveTitle?.Invoke(m.AchievementId, m.AchievementRank, fmt) ?? "";
+        }
+        // FUN_1409bd940 (asitemslot.cpp:2138-2174): price, salePrice, saleTagText
+        long price = m.Price;
+        long sale = env.SalePrice(m);
+        bool onSale = price > sale;
+        if (m.SaleTag == 4 && price > 0 && onSale)
+        {
+            int rate = (int)((price - sale) * 100 / price);
+            if (rate > 0) row["saleTagText"] = Ms2.Quest.ClientFormat.Format(model.Tables.Common("s_common_saletag_sale") ?? "", rate);
+        }
+        int payType = MoneyKind(m.Currency);
+        row["price"] = onSale ? AchieveTexts.Group(price) : "";
+        row["salePrice"] = ShopController.FormatCurrencyPrice(model.Tables, model.IsFeatureEnabled(Feature.RedMerat), payType, sale);
+        return row;
+    }
+
+    /// <summary>FillBasketRow (@0x1412ef120, uimeratmarketdialog.cpp:1593): product row plus basket index.</summary>
+    public static Dictionary<string, object> BasketRow(MeratBasketEntry entry, int index, MeratRowEnv env,
+        Func<int, int, bool> hasAchieve = null, Func<int, int, string, string> taggedAchieveTitle = null, Func<long, bool> isBlind = null)
+    {
+        if (entry?.Product == null) return null;
+        var row = Product(entry.Product, env, false, hasAchieve, taggedAchieveTitle, isBlind);
+        if (row == null) return null;
+        row["index"] = index;
+        return row;
+    }
+
+    /// <summary>BuildSellerRow (@0x1412ef5b0, uimeratmarketdialog.cpp:1648): one row of the bookmarked sellers list.</summary>
+    public static Dictionary<string, object> SellerRow(MeratBookMark bm, string tooltipCaption)
+    {
+        if (bm == null) return null;
+        return new Dictionary<string, object>
+        {
+            ["id"] = bm.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["name"] = bm.Name ?? "",
+            ["url"] = bm.Url ?? "",
+            ["tooltip"] = tooltipCaption ?? "",
+        };
+    }
+
+    /// <summary>FUN_140ebd9d0 (@0x140ebd9d0, uimeratmarketcommon.cpp:999): formats CUgcGetCostTable steps for the
+    /// royalty / settlement charge tooltip, highlighting the bracket containing <paramref name="current"/> when <paramref name="select"/> is true.</summary>
+    public static string FormatChargeTable(IReadOnlyDictionary<long, int> table, UiModel model, bool select = false, long current = 0)
+    {
+        if (table == null || table.Count == 0 || model == null) return "";
+        var ordered = new List<KeyValuePair<long, int>>(table);
+        ordered.Sort((a, b) => a.Key.CompareTo(b.Key));
+        var sb = new System.Text.StringBuilder();
+        string rowFmt = model.Tables.Common("s_meratmarket_tooltip_table_charge_row") ?? "";
+        string maxFmt = model.Tables.Common("s_meratmarket_tooltip_table_charge_row_max") ?? "";
+        string selFmt = model.Tables.Common("s_meratmarket_tooltip_table_charge_select") ?? "{0}";
+        bool red = model.IsFeatureEnabled(Feature.RedMerat);
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            long step = ordered[i].Key + 1;
+            int pct = 100 - ordered[i].Value;
+            if (sb.Length > 0) sb.Append('\n');
+            if (i == ordered.Count - 1)
+            {
+                string line = Ms2.Quest.ClientFormat.Format(maxFmt, ShopController.FormatCurrencyPrice(model.Tables, red, 3, step), pct);
+                sb.Append(select && step <= current ? Ms2.Quest.ClientFormat.Format(selFmt, line) : line);
+            }
+            else
+            {
+                long nextStep = ordered[i + 1].Key;
+                string line = Ms2.Quest.ClientFormat.Format(rowFmt, AchieveTexts.Group(step), ShopController.FormatCurrencyPrice(model.Tables, red, 3, nextStep), pct);
+                sb.Append(select && current >= step && current < nextStep ? Ms2.Quest.ClientFormat.Format(selFmt, line) : line);
+            }
+        }
+        return sb.ToString();
     }
 
     /// <summary>FUN_14069c3e0 (meratmarketbasketinfo.cpp:217): the price type's money kind (1 the merets, 2 the red merets).</summary>

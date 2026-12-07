@@ -90,4 +90,86 @@ public static class MeratProductRules
     /// <summary>IsEventPeriod (@0x1406a0ea0): inside the event dates while the product is not on sale.</summary>
     public static bool IsEventPeriod(MeratPremiumProduct p, long now) =>
         !(p.EventStart == 0 && p.EventEnd == 0) && now >= p.EventStart && now <= p.EventEnd && !IsSelling(p, now);
+
+    /// <summary>CMeratMarketPremiumProduct::IsGiftable(0) (@0x1406a1c70, meratmarketbasketinfo.cpp:1384-1396) with
+    /// FUN_1406a5840 (:2539): requires features 0x45 (Gift) and 0x47 (GiftPremium), Giftable (m_n58) != 0, BuyLimit == 0,
+    /// and Type == 1.</summary>
+    public static bool IsPremiumGiftable(MeratPremiumProduct p, Func<int, bool> feature) =>
+        p != null && feature != null && feature(0x45) && feature(0x47) && p.Giftable != 0 && p.BuyLimit == 0 && p.Type == 1;
+
+    /// <summary>CUgcMarketProduct::FUN_1408963f0 (@0x1408963f0, ugcdef.cpp:2213) with FUN_1406a5800
+    /// (meratmarketbasketinfo.cpp:2530): not own UGC and features 0x45 (Gift) and 0x46 (GiftUgc) enabled.</summary>
+    public static bool IsUgcGiftable(bool isOwnUgc, Func<int, bool> feature) =>
+        !isOwnUgc && feature != null && feature(0x45) && feature(0x46);
+
+    /// <summary>
+    /// CMeratMarketMan::CanBuyPremiumProduct (@0x140d5b280, meratmarketman.cpp:1745-1762) with its exact client check order
+    /// and notices: IsJobAllowed (uimeratmarketcommon.cpp:899), IsLevelAllowed (:830), PC bang grade (FUN_140ebfe30, :867),
+    /// achievement (FUN_140ebfb90, :814), and sold-out / selling window / event period (:1756 -> 0xa17).
+    /// Shared by ShopController.CanBuyMerat and MeratMarketDialogController.ValidateCanBuyProduct.
+    /// </summary>
+    public static bool CheckCanBuyPremium(
+        GameTables tables,
+        int jobFlags, short minLevel, short maxLevel, byte pcBangLevel,
+        int achieveId, int achieveRank,
+        bool soldOut, bool selling, bool eventPeriod,
+        int playerJobGroup, int playerLevel, int levelCap, int playerPcBangGrade,
+        Func<int, int, bool> hasAchieve,
+        Func<int, int, string, string> taggedAchieveTitle,
+        Func<string, object[], string> commonKey,
+        Func<int, object[], string> commonId,
+        Action<string> notice)
+    {
+        if (tables == null) return false;
+        // 1. IsJobAllowed (uimeratmarketcommon.cpp:899, CheckJobLimit @0x1406a59f0 meratmarketbasketinfo.cpp:2584)
+        if ((jobFlags & JobBit(playerJobGroup)) == 0)
+        {
+            var jobNames = new List<string>();
+            for (int i = 0; i < 12; i++)                                                  // FUN_140222a70 (unit_1402226b0_featureenumhelpers.cpp:136)
+            {
+                if ((jobFlags & (1 << i)) == 0) continue;
+                int groupId = i == 0 ? 1 : i * 10;
+                int subJob = tables.Skills?.Jobs?.GetSubJob1(groupId) ?? 0;
+                string jName = tables.StringTableText(6, subJob);
+                if (!string.IsNullOrEmpty(jName)) jobNames.Add(jName);
+            }
+            notice?.Invoke(commonKey("s_meratmarket_error_buy_limit_job_detail", new object[] { string.Join(", ", jobNames) }));
+            return false;
+        }
+        // 2. IsLevelAllowed (uimeratmarketcommon.cpp:830)
+        if (playerLevel != 0 && ((ushort)minLevel != 0 || (ushort)maxLevel != 0))
+        {
+            int min = (ushort)minLevel == 0 ? 1 : (ushort)minLevel;
+            int maxRaw = (ushort)maxLevel;
+            int max = maxRaw == 0 ? levelCap : maxRaw;
+            if (playerLevel < min || max < playerLevel)
+            {
+                string key = "s_meratmarket_error_buy_limit_";
+                notice?.Invoke((ushort)minLevel > 0 && maxRaw > 0
+                    ? (min == maxRaw ? commonKey(key + "level_only", new object[] { min }) : commonKey(key + "level_range", new object[] { min, maxRaw }))
+                    : (ushort)minLevel > 0 ? commonKey(key + "level_min", new object[] { min }) : commonKey(key + "level_max", new object[] { maxRaw }));
+                return false;
+            }
+        }
+        // 3. PC bang grade (FUN_140ebfe30, uimeratmarketcommon.cpp:867)
+        if (pcBangLevel != 0)
+        {
+            if (playerPcBangGrade == 0) { notice?.Invoke(commonKey("s_meratmarket_error_buy_not_pcbang", Array.Empty<object>())); return false; }
+            if (pcBangLevel > playerPcBangGrade) { notice?.Invoke(commonKey("s_meratmarket_error_buy_low_pcbang_level", Array.Empty<object>())); return false; }
+        }
+        // 4. Achievement (FUN_140ebfb90, uimeratmarketcommon.cpp:814)
+        if (achieveId != 0 && !(hasAchieve?.Invoke(achieveId, achieveRank) ?? false))
+        {
+            string fmt = commonId(0x308, Array.Empty<object>());
+            notice?.Invoke(commonId(0x5c, new object[] { taggedAchieveTitle?.Invoke(achieveId, achieveRank, fmt) ?? "" }));
+            return false;
+        }
+        // 5. Sold-out / selling window / event period (meratmarketman.cpp:1756)
+        if (soldOut || !selling || eventPeriod)
+        {
+            notice?.Invoke(commonId(0xa17, Array.Empty<object>()));
+            return false;
+        }
+        return true;
+    }
 }

@@ -1,0 +1,1253 @@
+using System.Globalization;
+using Ms2.Avm2;
+using Ms2.Net.Packets;
+using Ms2.Quest;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Shop;
+
+public sealed partial class MeratMarketDialogController
+{
+    // ---- host delegates for market commands, bills, avatars & tooltips -------------------------------------------------
+    /// <summary>The local player's name (MyPC::vfunc_77), for self-report skip and bill gift checks.</summary>
+    public Func<string> PlayerName = () => "";
+    /// <summary>Local player's account id and character id (for own-item buy/basket refusal, uimeratmarketcommon.cpp:1162).</summary>
+    public Func<long> AccountId = () => 0;
+    public Func<long> CharacterId = () => 0;
+    /// <summary>GM level (DAT_143ab2914 >= 50 for OnClickSaleCommand, uimeratmarketdialog.cpp:4550).</summary>
+    public Func<int> GmLevel = () => 0;
+    /// <summary>System notice (ShowSystemNotice, uimeratmarketdialog.cpp).</summary>
+    public Action<string> Notice = _ => { };
+    /// <summary>Chat line (FUN_1412751b0, type 0x14, uimeratmarketdialog.cpp:4441).</summary>
+    public Action<string> ChatNotice = _ => { };
+    /// <summary>Open MarketBillDialog (0x4f17) with the prepared bill param (uimeratmarketcommon.cpp:1206).</summary>
+    public Action<MarketBillParam> OpenMarketBill;
+    /// <summary>Open MeratMarketRegisterDialog (0x4ec5) in mode 0 (new) or mode 1 (resale with key) (uimeratmarketdialog.cpp:3379, 4520).</summary>
+    public Action<int, MeratKey> OpenRegisterDialog;
+    /// <summary>Open MaidRecipeListDialog (0x4ecb) at (maidId, x, y) (uimeratmarketdialog.cpp:4021).</summary>
+    public Action<int, float, float> OpenMaidRecipe;
+    /// <summary>Open coin shop by item id (OnClickExtraButton, uimeratmarketdialog.cpp:4145).</summary>
+    public Action<int> OpenCoinShop;
+    /// <summary>Right-click popup menu on a bookmarked seller (OnRightClickSeller, uimeratmarketdialog.cpp:4399): (x, y, charId, name).</summary>
+    public Action<float, float, long, string> OpenSellerPopup;
+    /// <summary>Blocked action check (FindBlockedAction: 0x21 register, 0x23 settle): returns notice text or null.</summary>
+    public Func<int, string> BlockedAction = _ => null;
+    /// <summary>Tagged achieve title (FUN_14093bad0) and require-achieve tooltip text (GetRequireAchieveText).</summary>
+    public Func<int, int, string, string> TaggedAchieveTitle = (_, _, _) => "";
+    public Func<int, int, string> RequireAchieveTooltipText = (_, _) => "";
+    /// <summary>Blind manager check for UGC product uid (IsBlockedId(3, uid)).</summary>
+    public Func<long, bool> IsBlindProduct = _ => false;
+    /// <summary>Empty inventory slot count per tab & item tab lookup (FUN_140ebcc20, uimeratmarketcommon.cpp:594).</summary>
+    public Func<int, int> EmptySlotCount = _ => 99;
+    public Func<int, int> ItemTab = _ => -1;
+    public Func<int, string> InventoryTabName = _ => "";
+    /// <summary>Purchase queue used by OnBillBuy / OnBillGift (CMeratMarketMan::QueuePurchase / StartPendingPurchases).</summary>
+    public MeratPurchaseQueue Purchases { get; set; } = new();
+    /// <summary>PC bang grade (PC::FUN_141658f10) for CanBuyPremiumProduct.</summary>
+    public Func<int> PcBangGrade = () => 0;
+    /// <summary>Send chat command for GM OnClickSaleCommand (uimeratmarketdialog.cpp:4559).</summary>
+    public Action<string> SendChatCommand = _ => { };
+    /// <summary>Bring this dialog to front (SetTopMostLayer, uichatemoticondialog.cpp:151).</summary>
+    public Action BringDialogToFront = () => { };
+
+    // ---- query state (SearchByCategory / SearchByText / BuildQuery / RunQuery) -----------------------------------------
+    bool queryActive;
+    int queryKind;          // m_nCategory: 1 text, 2 seller, 3 category, 4 product
+    int queryTab;           // m_44: target tab
+    int queryCategory;      // m_30: category id
+    string queryText = "";  // m_strText
+    string queryMarketSn = "";
+    bool queryIsUgc;
+    long selectedSellerId;  // m_2a0: current bookmark seller id
+
+    // ---- preview avatar state (InitAvatars / OnChangeModel / OnSelectItem / OnUnEquip) ---------------------------------
+    /// <summary>Active preview avatar index (0 = my character, 1..4 = mannequins/views, uimeratmarketdialog.cpp:2611).</summary>
+    public int ModelIndex { get; private set; }
+    /// <summary>Preview coloring toggle (OnCheckPreviewColoring, uimeratmarketdialog.cpp:3573).</summary>
+    public bool PreviewColoring { get; private set; }
+    /// <summary>Currently selected product in the preview pane (m_spProduct).</summary>
+    public MeratProduct SelectedProduct { get; private set; }
+    /// <summary>Previewed items equipped on the active preview model, keyed by slot index (uimeratmarketdialog.cpp:2487).</summary>
+    public readonly Dictionary<int, (Item Item, MeratProduct Product, long SellerId)> PreviewEquip = new();
+    /// <summary>Optional avatar preview helper (same ItemPreview dressing used by ShopController.Avatar.cs).</summary>
+    public ShopAvatarPreview AvatarPreview { get; private set; }
+    /// <summary>Raised when preview items or active model change so HUD AvatarView refreshes.</summary>
+    public event Action PreviewChanged;
+
+    MeratRowEnv RowEnv() => new() { Model = Model, Now = Buyer.ServerTime(), SalePrice = SalePrice };
+    string Common(int id, params object[] args) => ClientFormat.Format(Model?.Tables.Common(id) ?? "", args);
+    string CommonKey(string key, params object[] args) => ClientFormat.Format(Model?.Tables.Common(key) ?? "", args);
+    bool HasAchieve(int id, int grade) => Buyer.BeforeStartGrade(id, grade);
+
+    // ---- categories & sort dropdown (uimeratmarketdialog.cpp:3244, uimeratmarketcommon.cpp:1061) -----------------------
+
+    /// <summary>LoadSearchResult (@0x1412fd140, uimeratmarketdialog.cpp:3244) + BuildCategoryList (unit_141347b10.cpp:335)
+    /// with OnSearchLoaded (showFoldArrow = true, :3256).</summary>
+    void BuildCategoryList(object page, int tabKind)
+    {
+        int listId = tabKind switch { 1 => 100000, 2 => 100001, 3 => 110000, _ => 0 };
+        if (listId == 0 || page == null) return;
+        var entries = Categories.StaticTabsWithDepth(listId);
+        var rows = new List<object>(entries.Count);
+        int maxDepth = 0;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var (t, depth) = entries[i];
+            var o = new List<(string, object)>();
+            if (t.Id != -1) o.Add(("id", t.Id));
+            o.Add(("symbol", t.Symbol));
+            o.Add(("priority", t.Priority));
+            o.Add(("name", Model.Tables.CategoryName(t.NameId)));
+            if (t.Static == 1 && IsShopCategory(t.Id)) o.Add(("bestPage", true));
+            o.Add(("alwaysOpen", t.AlwaysOpen));
+            o.Add(("depth", depth));
+            maxDepth = Math.Max(maxDepth, depth);
+            o.Add(("tabindex", (uint)i));
+            o.Add(("space", 1));
+            o.Add(("showFoldArrow", true));   // OnSearchLoaded (@0x1412fd2e0, uimeratmarketdialog.cpp:3256)
+            rows.Add(Host.Obj(o.ToArray()));
+        }
+        Host.Invoke(page, "buildCategoryList", ToArray(rows), maxDepth);
+    }
+
+    /// <summary>SetMarketInitData (@0x1412fd310) -> FUN_140ec0700 (uimeratmarketcommon.cpp:1061): fills dpDropDownSort.</summary>
+    void AddSortDropDown(List<(string, object)> data, int shopKind)
+    {
+        var list = new List<object>();
+        if (shopKind == 0)
+        {
+            list.Add(Host.Obj(("label", "$s_meratmarket_dropdown_premium_sort_chartorder"), ("sortValue", 5)));
+            list.Add(Host.Obj(("label", "$s_meratmarket_dropdown_premium_sort_price_low"), ("sortValue", 2)));
+            list.Add(Host.Obj(("label", "$s_meratmarket_dropdown_premium_sort_price_high"), ("sortValue", 3)));
+            list.Add(Host.Obj(("label", "$s_meratmarket_dropdown_premium_sort_create"), ("sortValue", 4)));
+        }
+        else if (shopKind == 1)
+        {
+            list.Add(Host.Obj(("label", "$s_meratmarket_dropdown_ugc_sort_create"), ("sortValue", 4), ("sortDataName", "createtime"), ("sortOpt", 2u)));
+            list.Add(Host.Obj(("label", "$s_meratmarket_dropdown_ugc_sort_buy"), ("sortValue", 1), ("sortDataName", "saleCount"), ("sortOpt", 0x12u)));
+            list.Add(Host.Obj(("label", "$s_meratmarket_dropdown_ugc_sort_buy_total"), ("sortValue", 6), ("sortDataName", "saleCountTotal"), ("sortOpt", 0x12u)));
+        }
+        data.Add(("dpDropDownSort", DataProvider(list)));
+        data.Add(("dpDropDownSortSelectedIndex", 0));
+    }
+
+    // ---- page rows & search paging (uimeratmarketdialog.cpp:2881, 2971, 6101) ------------------------------------------
+
+    /// <summary>FillPage (@0x1412f9fe0, uimeratmarketdialog.cpp:2881): up to 18 rows from <paramref name="list"/>.</summary>
+    int FillPageRows(int first, int last, List<object> rows, IReadOnlyList<MeratProduct> list, bool myShop = false)
+    {
+        if (list == null || list.Count == 0 || first < 0 || first > last) return 0;
+        last = Math.Min(Math.Min(first + 17, last), list.Count - 1);
+        var env = RowEnv();
+        for (int i = first; i <= last; i++)
+        {
+            var p = list[i];
+            if (p == null) continue;
+            var row = MeratMarketRows.Product(p, env, myShop, HasAchieve, TaggedAchieveTitle, IsBlindProduct);
+            if (row != null) rows.Add(Host.ToAs(row));
+        }
+        return list.Count;
+    }
+
+    /// <summary>BuildPage (@0x1412fa7b0, uimeratmarketdialog.cpp:2971): serves onChangePage from the held list.</summary>
+    public void BuildPage(int first, int last)
+    {
+        if (Host?.Entity == null || Page(Tab) is not { } page) return;
+        var list = IsCurrentShopTab() ? Held.Premium : Held.SearchProducts;
+        var rows = new List<object>();
+        FillPageRows(first, last, rows, list);
+        Host.Invoke(page, "buildPage", ToArray(rows));
+    }
+
+    /// <summary>ShowSearchPage (@0x14130d390, uimeratmarketdialog.cpp:6101): renders a 0x1b / 0x20 / 0x21 search page.</summary>
+    public void ShowSearchPage(int page, int first, int last, int total, bool endPage)
+    {
+        if (Host?.Entity == null || !Buyer.HasPlayer() || Tab is 0 or 4 or 5 or 6 or 7) return;
+        if (Page(Tab) is not { } pageObj) return;
+        bool firstPage = page == 1;
+        string notice = "";
+        bool isLink = queryActive;
+        if (queryActive)
+        {
+            if (first == 0 && first >= last)
+                notice = queryKind != 0 ? Common(0xa12) : !string.IsNullOrEmpty(queryText) ? Common(0xa11, queryText) : "";
+        }
+        else if (!string.IsNullOrEmpty(SearchText))
+        {
+            notice = Common(0xa10, SearchText);
+        }
+        if (firstPage && Tab == 8)
+        {
+            int limit = SearchTabIndex == 0 ? 0xb4 : 0x10e;
+            if (total >= limit)
+                ShowData(MessageBoxQueue.CreateWithCallback(CommonKey("s_meratmarket_notice_too_many_search_result"), 0, (_, _) => true));
+        }
+        var rows = new List<object>();
+        int count = FillPageRows(first, last, rows, Held.SearchProducts);
+        var info = Host.Obj(
+            ("isPrevList", SearchBack),
+            ("curPage", page),
+            ("isSearchItemLink", isLink),
+            ("isEndPage", endPage));
+        Host.Invoke(pageObj, "buildItemList", ToArray(rows), count, true, info);
+        if (firstPage && count == 0 && notice.Length > 0) Host.Invoke(pageObj, "updateNoticeText", notice);
+        if (queryActive) ClearQuery();
+    }
+
+    // ---- query entry points (uimeratmarketdialog.cpp:1665, 3702, 5216, 6563) -------------------------------------------
+
+    /// <summary>SearchByCategory (@0x14130fac0, uimeratmarketdialog.cpp:6563): opens or switches to <paramref name="tab"/>
+    /// and selects <paramref name="category"/> (used by UIChatEmoticonDialog::OnClickShopButton with (1, 0x9dd0)).</summary>
+    public void SearchByCategory(int tab, int category)
+    {
+        if (tab < 0 || tab >= TabCount) return;
+        ClearQuery();
+        queryActive = true;
+        queryKind = 3;
+        queryTab = tab;
+        queryCategory = category;
+        queryOpened = true;
+        OpenTab = tab;
+        RunQuery();
+    }
+
+    void ClearQuery() { queryActive = false; queryKind = 0; queryTab = 0; queryCategory = 0; queryText = ""; queryMarketSn = ""; queryIsUgc = false; }
+
+    /// <summary>FindCategoryIndex (@0x140ec1d00, uimeratmarketcommon.cpp:1288-1303) inside BuildQuery
+    /// (uimeratmarketdialog.cpp:1665-1676): 0-based index of <paramref name="category"/> in <paramref name="tab"/>'s
+    /// category list, 0 when category is 0 or tab is 8, or -1 if not found.</summary>
+    public int FindCategoryIndex(int tab, int category)
+    {
+        int listId = tab switch { 1 => 100000, 2 => 100001, 3 => 110000, _ => 0 };
+        if (listId != 0)
+        {
+            if (category <= 0) return 0;
+            if (Categories == null) return -1;
+            var entries = Categories.StaticTabsWithDepth(listId);
+            for (int i = 0; i < entries.Count; i++)
+                if (entries[i].Tab.Id == category) return i;
+            return -1;
+        }
+        return tab == 8 ? 0 : -1;
+    }
+
+    /// <summary>BuildQuery (@0x1412efc30, uimeratmarketdialog.cpp:1665-1684): serializes the pending query for the movie
+    /// with "selectedCategoryIndex" matching the tab's category list.</summary>
+    internal object BuildQueryObject()
+    {
+        int catIndex = FindCategoryIndex(queryTab, queryCategory);
+        var fields = new List<(string, object)>(5)
+        {
+            ("marketSN", queryMarketSn),
+            ("selectedTab", queryTab),
+            ("selectedCategoryIndex", catIndex),
+            ("isUgc", queryIsUgc),
+        };
+        if (queryKind == 4) fields.Add(("searchText", queryText));
+        return Host.Obj(fields.ToArray());
+    }
+
+    /// <summary>RunQuery (@0x141308de0, uimeratmarketdialog.cpp:5216-5242): when the movie is loaded, clears pending
+    /// searches and invokes searchFromItemLink with BuildQueryObject() so Flash highlights selectedCategoryIndex.</summary>
+    void RunQuery()
+    {
+        if (IsClosed || !loadDone || Host?.Entity == null) return;
+        SendPending = SearchPending = false;
+        var obj = BuildQueryObject();
+        Host.Invoke(Host.Entity, "searchFromItemLink", obj);
+        ClearQuery();
+    }
+
+    /// <summary>OnSearchItemLink (@0x1412ff230, uimeratmarketdialog.cpp:3702): text search, comma-separated product id
+    /// batch (0x20 / 0x21), or single product find (0x1d).</summary>
+    void OnSearchItemLink(object[] args)
+    {
+        if (args.Length == 0 || Rt.IsNullish(args[0])) return;
+        var obj = args[0];
+        int tab = (int)Rt.ToNumber(Host.Get(obj, "selectedTab"));
+        string text = Rt.IsNullish(Host.Get(obj, "searchText")) ? "" : (Rt.ToString(Host.Get(obj, "searchText")) ?? "");
+        if (text.Length > 0)
+        {
+            var cond = new MeratSearchCond(1, (byte)GenderCode(2), 0xfff, 0, text, 1, 1, 0, 0, ConditionTail);
+            Send(new MeretMarketSortedSearchRequest(cond, 0));
+            return;
+        }
+        string sn = Rt.IsNullish(Host.Get(obj, "marketSN")) ? "" : (Rt.ToString(Host.Get(obj, "marketSN")) ?? "");
+        if (tab is not (1 or 2 or 3 or 8) || sn.Length == 0) return;
+        bool premium = !Rt.ToBoolean(Host.Get(obj, "isUgc"));
+        if (sn.Contains(','))
+        {
+            var parts = sn.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (premium)
+            {
+                var ids = new List<int>();
+                foreach (var s in parts) if (int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)) ids.Add(v);
+                if (ids.Count > 0) Send(new MeretMarketPremiumIdsRequest(ids.ToArray()));
+            }
+            else
+            {
+                var ids = new List<long>();
+                foreach (var s in parts) if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out long v)) ids.Add(v);
+                if (ids.Count > 0) Send(new MeretMarketUgcIdsRequest(ids.ToArray()));
+            }
+        }
+        else if (long.TryParse(sn, NumberStyles.Integer, CultureInfo.InvariantCulture, out long single) && single > 0)
+        {
+            Send(new MeretMarketFindRequest(premium, single, false));
+        }
+    }
+
+    // ---- avatars & preview (uimeratmarketdialog.cpp:2611, 3530, 3573, 3584, 3678, 3771, 3793) --------------------------
+
+    /// <summary>InitAvatars (@0x1412f7e40, uimeratmarketdialog.cpp:2611): initializes preview model state (slot 0 = my PC).</summary>
+    void InitAvatars()
+    {
+        ModelIndex = 0;
+        PreviewColoring = false;
+        AvatarPreview = new ShopAvatarPreview(Model?.Tables.ItemModels) { Gender = PlayerGender, Now = Buyer.ServerTime };
+        if (Host?.Entity != null) Host.Invoke(Host.Entity, "loadRenderTarget");
+    }
+
+    void ResetPreviewState()
+    {
+        ModelIndex = 0;
+        PreviewColoring = false;
+        SelectedProduct = null;
+        PreviewEquip.Clear();
+        AvatarPreview?.ShowMyEquip();
+        AvatarPreview = null;
+    }
+
+    void OnChangeModel(object[] args)
+    {
+        if (args.Length > 0) ModelIndex = (int)Rt.ToNumber(args[0]);
+        PreviewChanged?.Invoke();
+    }
+
+    void OnCheckPreviewColoring(object[] args)
+    {
+        if (args.Length > 0) PreviewColoring = Rt.ToBoolean(args[0]);
+        PreviewChanged?.Invoke();
+    }
+
+    void OnClickShowMyEquip()
+    {
+        PreviewEquip.Clear();
+        AvatarPreview?.ShowMyEquip();
+        PreviewChanged?.Invoke();
+    }
+
+    void OnClickUnequipAll()
+    {
+        PreviewEquip.Clear();
+        AvatarPreview?.ResetAvatarOutfit();
+        PreviewChanged?.Invoke();
+    }
+
+    void OnUnEquip(object[] args)
+    {
+        if (args.Length == 0) return;
+        int slot = (int)Rt.ToNumber(args[0]);
+        if (PreviewEquip.Remove(slot, out var entry) && entry.Item != null)
+            AvatarPreview?.Unequip(entry.Item.Uid);
+        PreviewChanged?.Invoke();
+    }
+
+    void OnSelectItem(object[] args)
+    {
+        if (args.Length == 0 || Rt.IsNullish(args[0])) return;
+        var key = ExtractOid(args[0]);
+        var product = Tab == 7 ? Held.FindAdProduct(key) : Held.FindProduct(key, CurrentSearchId(), IsCurrentShopTab());
+        if (product == null) return;
+        PreviewProduct(product);
+    }
+
+    /// <summary>OpenProduct (@0x1412f0600, uimeratmarketdialog.cpp:1744): equips/previews <paramref name="product"/> on the preview avatar.</summary>
+    public void PreviewProduct(MeratProduct product)
+    {
+        if (product == null) return;
+        SelectedProduct = product;
+        int itemId = product.Kind == 0 ? (product.Premium?.ItemId ?? 0) : (product.Ugc?.ItemId ?? 0);
+        int rarity = product.Kind == 0 ? (product.Premium?.Grade ?? 0) : (Model?.Tables.Items.Get(itemId)?.Rank ?? 0);
+        if (itemId != 0 && Model?.Tables.Items.Get(itemId) is { } data && Item.Create(data, rarity) is { } item)
+        {
+            int slot = data.IsEquipItem ? data.EquipSubtype : 0;
+            AvatarPreview?.TryOnItem(item);
+            var worn = AvatarPreview?.Items.LastOrDefault() ?? item;
+            PreviewEquip[slot] = (worn, product, CurrentSearchId());
+        }
+        PreviewChanged?.Invoke();
+    }
+
+    long CurrentSearchId() => Tab == 5 ? selectedSellerId : 0;
+
+    // ---- row & tab command dispatch (uimeratmarketdialog.cpp:3298, 3386, 3427, 3823-4180) ------------------------------
+
+    bool HandleMarketCommand(string name, object[] args)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "onchangemodel": OnChangeModel(args); Command(name, args); return true;
+            case "oncheckpreviewcoloring": OnCheckPreviewColoring(args); Command(name, args); return true;
+            case "onclickshowmyequip": OnClickShowMyEquip(); Command(name, args); return true;
+            case "onclickunequipall": OnClickUnequipAll(); Command(name, args); return true;
+            case "onunequip": OnUnEquip(args); Command(name, args); return true;
+            case "onselectitem": OnSelectItem(args); Command(name, args); return true;
+            case "onclickbuy": OnClickBuy(args); Command(name, args); return true;
+            case "onclickrandomsalepick": OnClickRandomSalePick(args); Command(name, args); return true;
+            case "onclickbuyequipall": OnClickBuyEquipAll(); Command(name, args); return true;
+            case "onclickbookmark": OnClickBookMark(args); Command(name, args); return true;
+            case "onclickrecipe": OnClickRecipe(args); Command(name, args); return true;
+            case "onclickbasket": OnClickBasket(args); Command(name, args); return true;
+            case "onsearchitemlink": OnSearchItemLink(args); Command(name, args); return true;
+            case "onclickbanner": OnClickBanner(args); Command(name, args); return true;
+            case "onclickextrabutton": OnClickExtraButton(args); Command(name, args); return true;
+            default: return false;
+        }
+    }
+
+    bool HandleTabCommand(int tab, string name, object[] args)
+    {
+        bool handled = tab switch
+        {
+            4 => OnCommandMyShop(name, args),
+            5 => OnCommandBookmark(name, args),
+            6 => OnCommandBasket(name, args),
+            7 => false,   // OnCommandLimited (@0x1412fdf10, uimeratmarketdialog.cpp:3461) returns 0
+            _ => false,
+        };
+        if (handled) Command(name, args);
+        return handled;
+    }
+
+    // ---- My Shop commands (uimeratmarketdialog.cpp:3298, 4471-4637, 6343-6405) -----------------------------------------
+
+    bool OnCommandMyShop(string name, object[] args)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "onclickstopsale": OnClickCancelSale(args); return true;
+            case "onclickresale": OnClickReSale(args); return true;
+            case "onclickremove": OnClickRemoveSale(args); return true;
+            case "onclickpasssuccess":
+            case "onclickpassfailed": OnClickSaleCommand(args); return true;
+            case "onclickhistory": OnShowHistory(); return true;
+            case "onclickcalculate": OnClickCalculateSales(args); return true;
+            case "onclickaddnewitem": OnClickAddNewItem(); return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>RefreshMyShopPage (@0x14130eaa0, uimeratmarketdialog.cpp:6343): populates my shop list &amp; counter.</summary>
+    public void RefreshMyShopPage()
+    {
+        if (Host?.Entity == null || IsClosed) return;
+        RefreshSellerList();
+        RefreshMyShop();
+    }
+
+    /// <summary>RefreshSellerList (@0x1412f9d10, uimeratmarketdialog.cpp:2852): builds my shop rows on tab 4.</summary>
+    public bool RefreshSellerList()
+    {
+        if (Host?.Entity == null || Tab != 4 || Page(4) is not { } page) return false;
+        var rows = new List<object>();
+        var env = RowEnv();
+        foreach (var p in Held.All)
+        {
+            if (p == null) continue;
+            var row = MeratMarketRows.Product(p, env, true, HasAchieve, TaggedAchieveTitle, IsBlindProduct);
+            if (row != null) rows.Add(Host.ToAs(row));
+        }
+        Host.Invoke(page, "buildItemList", ToArray(rows));
+        return true;
+    }
+
+    /// <summary>InitMarketData (@0x14130eaf0, uimeratmarketdialog.cpp:6352): initializes MyShop seller info.</summary>
+    public void InitMarketData()
+    {
+        if (Host?.Entity == null || IsClosed || Page(4) is not { } page) return;
+        var info = BuildSellerInfoObject();
+        Host.Invoke(page, "initData", info);
+    }
+
+    /// <summary>RefreshSellerInfo (@0x141305a20, uimeratmarketdialog.cpp:4609): updates MyShop proceeds/calculate state.</summary>
+    public void RefreshSellerInfo()
+    {
+        if (!loaded[4] || Host?.Entity == null || Page(4) is not { } page) return;
+        Host.Invoke(page, "updateData", BuildSellerInfoObject());
+    }
+
+    object BuildSellerInfoObject()
+    {
+        long now = Buyer.ServerTime();
+        long calc = Held.SettleableAmount(now);
+        return Host.Obj(
+            ("notice", Common(0xa2a, Money(Held.TotalHistoryAmount()), Held.SettleDays)),
+            ("calcMerat", Money(calc)),
+            ("enableCalculate", calc > 0),
+            ("noticeForSales", ""),
+            ("noticeImageForSalesTitle", ""));
+    }
+
+    void OnClickCancelSale(object[] args)
+    {
+        if (args.Length == 0) return;
+        string oid = Rt.ToString(args[0]) ?? "";
+        var key = MeratMarketRows.ParseKey(oid);
+        if (Held.Find(key) is not { Ugc.State: 2 }) return;
+        ShowData(MessageBoxQueue.CreateWithCallback(Common(0xa2b), 1, (btn, _) =>
+        {
+            if (btn == 0 && Held.Find(key) is { Ugc: { } u }) Send(new MeretMarketProductRequest(0x0f, key, u.Uid));
+            return true;
+        }));
+    }
+
+    void OnClickReSale(object[] args)
+    {
+        if (args.Length == 0) return;
+        string oid = Rt.ToString(args[0]) ?? "";
+        var key = MeratMarketRows.ParseKey(oid);
+        if (Held.Find(key) is not { Ugc: { State: 3 } u }) return;
+        if (BlockedAction(0x21) is { } blocked) { Notice(blocked); return; }
+        if (u.SellKind == 3)
+        {
+            ShowData(MessageBoxQueue.CreateWithCallback(Common(0xa37), 1, (btn, _) =>
+            {
+                // CMeratMarketMan::SendMeretMarketMode19 (@0x140d54960, meratmarketman.cpp:513-524): u8 0x13 + i64 listing uid (9 bytes)
+                if (btn == 0 && Held.Find(key) is { Ugc: { } cur }) Send(new MeretMarketIdRequest(0x13, cur.Uid));
+                return true;
+            }));
+        }
+        else
+        {
+            CloseRegisterDialog();
+            OpenRegisterDialog?.Invoke(1, key);
+        }
+    }
+
+    void OnClickRemoveSale(object[] args)
+    {
+        if (args.Length == 0) return;
+        string oid = Rt.ToString(args[0]) ?? "";
+        var key = MeratMarketRows.ParseKey(oid);
+        if (Held.Find(key) is not { Ugc: { } u }) return;
+        if (u.State == 2) { ShowData(MessageBoxQueue.Create(0, Common(0xa03), null, "")); return; }
+        ShowData(MessageBoxQueue.CreateWithCallback(Common(0xa2c), 1, (btn, _) =>
+        {
+            if (btn == 0 && Held.Find(key) is { Ugc: { } cur }) Send(new MeretMarketProductRequest(0x0e, key, cur.Uid));
+            return true;
+        }));
+    }
+
+    void OnClickSaleCommand(object[] args)
+    {
+        if (GmLevel() < 50 || args.Length < 2) return;
+        var key = MeratMarketRows.ParseKey(Rt.ToString(args[0]) ?? "");
+        int count = (int)Rt.ToNumber(args[1]);
+        if (Held.Find(key) is not { Ugc: { } u }) return;
+        SendChatCommand($"/UgcProductSale {(ulong)u.Uid} {count}");
+    }
+
+    void OnShowHistory()
+    {
+        string text;
+        if (Held.Sellers.Count == 0) text = Common(0xa2d);
+        else
+        {
+            var sb = new System.Text.StringBuilder();
+            long now = Buyer.ServerTime();
+            bool red = RedEnabled;
+            foreach (var s in Held.Sellers)
+            {
+                if (s == null) continue;
+                int stateId = Held.IsSettled(s, now) ? 0xa2f : 0xa30;
+                string sellerName = string.IsNullOrEmpty(s.Name) ? Common(0x573) : s.Name;
+                var tm = Ms2.Net.MsTime.LocalTm(s.Value88);
+                string date = $"{tm.Year:0000}-{tm.Month:00}-{tm.Day:00}";
+                string line = Common(0xa2e, date, sellerName, s.Value78,
+                    ShopController.FormatCurrencyPrice(Model.Tables, red, 3, s.Value90),
+                    Common(stateId),
+                    ShopController.FormatCurrencyPrice(Model.Tables, red, 3, s.Value80));
+                if (!string.IsNullOrEmpty(line)) sb.Append(line);
+            }
+            text = sb.ToString();
+        }
+        var box = MessageBoxQueue.Create(0x10, text, null, "");
+        box.Title = Common(0xa31);
+        ShowData(box);
+    }
+
+    void OnClickCalculateSales(object[] args)
+    {
+        if (BlockedAction(0x23) is { } blocked) { Notice(blocked); return; }
+        bool start = args.Length > 0 && Rt.ToBoolean(args[0]);
+        if (start)
+        {
+            long now = Buyer.ServerTime();
+            // CMeratMarketMan::FUN_140d54ac0 (meratmarketman.cpp:538-552): guard against double-click via SetSellerState(1).
+            if (Held.NextSettleable(now) is { } next && Held.SetSellerState(1))
+            {
+                Held.ResetSettledTotal();
+                SetCollectState(1, Held.SettleableAmount(now));
+                Send(new MeretMarketIdRequest(0x14, next.Id));
+            }
+        }
+        else if (Held.SetSellerState(0))
+        {
+            Held.ResetSettledTotal();
+            SetCollectState(0, 0);
+            RefreshSellerInfo();
+        }
+    }
+
+    /// <summary>CMeratMarketMan::OnSellerSettled (@0x140d5d500, meratmarketman.cpp:2334-2360) and ShowSettlementResult
+    /// (@0x140d56840, :984-998): chains the next settled seller (mode 0x14) while collecting, or finishes and shows 0xa36.</summary>
+    public void OnSellerSettled(long id, int result, long amount)
+    {
+        long now = Buyer.ServerTime();
+        if (result == 0x3fa && Held.SellerState != 0)
+        {
+            if (Held.NextSettleable(now) is { } next)
+            {
+                SetCollectState(1, Held.SettleableAmount(now));
+                Send(new MeretMarketIdRequest(0x14, next.Id));
+                RefreshSellerInfo();
+                return;
+            }
+            long total = Held.SettledTotal;
+            Held.SetSellerState(0);
+            Held.ResetSettledTotal();
+            SetCollectState(0, 0);
+            if (total > 0) ShowData(MessageBoxQueue.Create(0, Common(0xa36, Money(total)), null, ""));
+            RefreshSellerInfo();
+            return;
+        }
+        Held.SetSellerState(0);
+        Held.ResetSettledTotal();
+        SetCollectState(0, 0);
+        RefreshSellerInfo();
+    }
+
+    /// <summary>CMeratMarketMan::HandleErrorByRequestKind (@0x140d5fea0, meratmarketman.cpp:2749-2757) and
+    /// ShowSettlementResult (@0x140d56840, :984-998): on kind 0x14, finishes the collect run, shows 0xa36 when
+    /// earlier sales in the run settled, shows 0xa04 (settle failed), and resets MyShop collect state for retry.</summary>
+    public void OnMarketError(MeratMarketError err)
+    {
+        if (err is not { Kind: 0x14 }) return;
+        long total = Held.SettledTotal;
+        Held.SetSellerState(0);
+        Held.ResetSettledTotal();
+        SetCollectState(0, 0);
+        if (total > 0) ShowData(MessageBoxQueue.Create(0, Common(0xa36, Money(total)), null, ""));
+        ShowData(MessageBoxQueue.Create(0, Common(0xa04), null, ""));
+        RefreshSellerInfo();
+    }
+
+    void OnClickAddNewItem()
+    {
+        if (Held.Count >= MeratMarketRegisterDialogController.ProductCap)
+        {
+            ShowData(MessageBoxQueue.Create(0, Common(0xa29, MeratMarketRegisterDialogController.ProductCap), null, ""));
+            return;
+        }
+        if (BlockedAction(0x21) is { } blocked) { Notice(blocked); return; }
+        OpenRegisterDialog?.Invoke(0, default);
+    }
+
+    // ---- Basket commands (uimeratmarketdialog.cpp:3386, 4056, 4253-4370) -----------------------------------------------
+
+    bool OnCommandBasket(string name, object[] args)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "onclickbasketitem":
+                if (args.Length > 0 && Held.GetBasketLine((int)Rt.ToNumber(args[0])) is { Product: { } bp }) PreviewProduct(bp);
+                return true;
+            case "onclickremovebasketitem":
+                if (args.Length > 0) Held.RemoveBasketLine((int)Rt.ToNumber(args[0]));
+                return true;
+            case "onclickbuybasketitem": OnBuyBasketItem(args); return true;
+            case "onclickbuybasketitemall": OnBuySelected(args, false); return true;
+            case "onclickgiftbasketitemall": OnBuySelected(args, true); return true;
+            default: return false;
+        }
+    }
+
+    List<object> BuildBasketRows()
+    {
+        var rows = new List<object>(Held.Basket.Count);
+        var env = RowEnv();
+        for (int i = 0; i < Held.Basket.Count; i++)
+        {
+            var row = MeratMarketRows.BasketRow(Held.Basket[i], i, env, HasAchieve, TaggedAchieveTitle, IsBlindProduct);
+            if (row != null) rows.Add(Host.ToAs(row));
+        }
+        return rows;
+    }
+
+    /// <summary>AddBasket (@0x14130f010, uimeratmarketdialog.cpp:6410): notice 0xa23 and refreshes basket page.</summary>
+    public void OnBasketAdded(MeratBasketEntry entry, int index)
+    {
+        if (Host?.Entity == null || entry?.Product == null) return;
+        Notice(Common(0xa23, ProductDisplayName(entry.Product)));
+        if (loaded[6] && Page(6) is { } page)
+        {
+            var row = MeratMarketRows.BasketRow(entry, index, RowEnv(), HasAchieve, TaggedAchieveTitle, IsBlindProduct);
+            if (row != null) Host.Invoke(page, "addBasketItem", Host.ToAs(row));
+        }
+    }
+
+    public void OnBasketRemoved(int index)
+    {
+        if (Host?.Entity == null || !loaded[6] || Page(6) is not { } page) return;
+        Host.Invoke(page, "removeBasketItem", index);
+    }
+
+    void OnClickBasket(object[] args)
+    {
+        if (args.Length == 0 || Rt.IsNullish(args[0])) return;
+        var key = ExtractOid(args[0]);
+        long seller = Tab == 5 ? CurrentSearchId() : 0;
+        var p = Held.FindProduct(key, seller, IsCurrentShopTab());
+        if (p == null) return;
+        if (p.Kind == 1 && p.Ugc != null)
+        {
+            if (IsOwnUgc(p.Ugc)) { ShowData(MessageBoxQueue.Create(0, Common(0xa14), null, "")); return; }
+            if (MeratHeldProducts.IsMusicType(p.Ugc)) { ShowData(MessageBoxQueue.Create(0, CommonKey("s_meratmarket_error_add_basket_by_music_score"), null, "")); return; }
+        }
+        if (p.Kind == 0 && p.Premium != null && MeratProductRules.HasLimit(p.Premium))
+        {
+            ShowData(MessageBoxQueue.Create(0, Common(0xa16), null, ""));
+            return;
+        }
+        if (Held.Basket.Count >= MeratHeldProducts.BasketCap)
+        {
+            Notice(Common(0xa21, MeratHeldProducts.BasketCap));
+            return;
+        }
+        Held.AddBasketLine(new MeratBasketEntry { Product = p, SellerId = seller, Currency = ProductCurrency(p) });
+    }
+
+    void OnBuyBasketItem(object[] args)
+    {
+        if (args.Length == 0 || Rt.IsNullish(args[0])) return;
+        int idx = (int)Rt.ToNumber(Host.Get(args[0], "index"));
+        if (Held.GetBasketLine(idx) is not { Product: { } p } entry) return;
+        OpenBuyBill(new[] { (p, entry.SellerId, entry.Currency) }, 1, 2);
+    }
+
+    void OnBuySelected(object[] args, bool gift)
+    {
+        var items = new List<(MeratProduct, long, int)>();
+        if (args.Length > 0 && !Rt.IsNullish(args[0]))
+        {
+            int len = (int)Rt.ToNumber(Host.Get(args[0], "length"));
+            for (int i = 0; i < len; i++)
+            {
+                var el = Host.Get(args[0], i.ToString(CultureInfo.InvariantCulture));
+                if (Rt.IsNullish(el)) continue;
+                int idx = (int)Rt.ToNumber(Host.Get(el, "index"));
+                if (Held.GetBasketLine(idx) is { Product: { } p } entry) items.Add((p, entry.SellerId, entry.Currency));
+            }
+        }
+        if (items.Count == 0)
+        {
+            ShowData(MessageBoxQueue.Create(0, gift ? CommonKey("s_meratmarket_basket_empty_giftall") : Common(0xa22), null, ""));
+            return;
+        }
+        OpenBuyBill(items, gift ? 2 : 1, 2);
+    }
+
+    // ---- Bookmark commands (uimeratmarketdialog.cpp:3427, 2986-3092, 3982, 4373-4468, 6196-6215) -----------------------
+
+    bool OnCommandBookmark(string name, object[] args)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "onclickremoveseller":
+                if (args.Length > 0 && long.TryParse(Rt.ToString(args[0]), NumberStyles.Integer, CultureInfo.InvariantCulture, out long rid) && rid > 0)
+                    Send(new MeretMarketIdRequest(0x18, rid));
+                return true;
+            case "onchangeindexseller":
+                if (args.Length > 0)
+                {
+                    long.TryParse(Rt.ToString(args[0]), NumberStyles.Integer, CultureInfo.InvariantCulture, out selectedSellerId);
+                    string sname = args.Length > 1 ? (Rt.ToString(args[1]) ?? "") : "";
+                    if (sname.Length > 0 && args.Length > 2 && !Rt.IsNullish(args[2]))
+                        Host.Set(args[2], "text", Common(0xa10, sname));
+                }
+                return true;
+            case "ongetsellerproductlist":
+                if (args.Length > 0 && long.TryParse(Rt.ToString(args[0]), NumberStyles.Integer, CultureInfo.InvariantCulture, out long sid) && sid > 0)
+                    Send(new MeretMarketIdRequest(0x19, sid));
+                return true;
+            case "onrightclickseller":
+                if (args.Length >= 4)
+                {
+                    float x = (float)Rt.ToNumber(args[0]), y = (float)Rt.ToNumber(args[1]);
+                    long.TryParse(Rt.ToString(args[2]), NumberStyles.Integer, CultureInfo.InvariantCulture, out long cid);
+                    string cname = Rt.ToString(args[3]) ?? "";
+                    if (cid > 0) OpenSellerPopup?.Invoke(x, y, cid, cname);
+                }
+                return true;
+            default: return false;
+        }
+    }
+
+    List<object> BuildSellerRows()
+    {
+        var rows = new List<object>();
+        string cap = Common(0x9de);
+        foreach (var entry in Held.BookMarkEntries)
+            if (MeratMarketRows.SellerRow(entry.Info, cap) is { } r) rows.Add(Host.ToAs(r));
+        return rows;
+    }
+
+    /// <summary>UpdateSellerList (@0x14130ed10, uimeratmarketdialog.cpp:6374): refreshes tab 5 seller list.</summary>
+    public void UpdateSellerList()
+    {
+        if (Host?.Entity == null || IsClosed || !loaded[5] || Page(5) is not { } page) return;
+        Host.Invoke(page, "buildSellerList", ToArray(BuildSellerRows()));
+    }
+
+    /// <summary>ShowSellerProducts (@0x141304270, uimeratmarketdialog.cpp:4422): called on 0x17 OnBookMarkAdded.</summary>
+    public void ShowSellerProducts(long sellerId)
+    {
+        if (Host?.Entity == null || Held.FindBookMark(sellerId) is not { Info: { } bm } entry) return;
+        string msg = Common(0xa1d, bm.Name ?? "");
+        ShowData(MessageBoxQueue.Create(0, msg, null, ""));
+        ChatNotice(msg);
+        var rows = new List<object>();
+        var env = RowEnv();
+        foreach (var p in entry.Products)
+            if (MeratMarketRows.Product(p, env, false, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } r) rows.Add(Host.ToAs(r));
+        var sellerRow = MeratMarketRows.SellerRow(bm, Common(0x9de));
+        if (Page(5) is { } page && sellerRow != null)
+            Host.Invoke(page, "addSellerComplete", Host.ToAs(sellerRow), ToArray(rows), rows.Count, true);
+    }
+
+    /// <summary>ShowSellerShop (@0x1412fa950, uimeratmarketdialog.cpp:2986): called on 0x19 OnBookMarkUpdated.</summary>
+    public void ShowSellerShop(long sellerId, bool force)
+    {
+        if (Host?.Entity == null || Held.FindBookMark(sellerId) is not { } entry) return;
+        if (entry.Products.Count == 0 && !force) { Send(new MeretMarketIdRequest(0x19, sellerId)); return; }
+        var rows = new List<object>();
+        var env = RowEnv();
+        foreach (var p in entry.Products)
+            if (MeratMarketRows.Product(p, env, false, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } r) rows.Add(Host.ToAs(r));
+        if (Page(5) is { } page)
+            Host.Invoke(page, "buildSellerItemList", sellerId.ToString(CultureInfo.InvariantCulture), ToArray(rows), rows.Count, true, "");
+    }
+
+    /// <summary>OnRemoveSellerComplete (@0x14130de20, uimeratmarketdialog.cpp:6196): called on 0x18 OnBookMarkRemoved.</summary>
+    public void OnRemoveSellerComplete(long sellerId)
+    {
+        if (Host?.Entity == null || !loaded[5] || Page(5) is not { } page) return;
+        Host.Invoke(page, "removeSellerComplete", sellerId.ToString(CultureInfo.InvariantCulture));
+    }
+
+    void OnClickBookMark(object[] args)
+    {
+        if (args.Length == 0) return;
+        if (!long.TryParse(Rt.ToString(args[0]), NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) || id <= 0) return;
+        if (Held.HasBookMark(id)) { ShowData(MessageBoxQueue.Create(0, Common(0xa02), null, "")); return; }
+        Send(new MeretMarketIdRequest(0x17, id));
+    }
+
+    // ---- Buy, RandomSalePick, Recipe, ExtraButton, Banner, ShowProduct, Tooltip ----------------------------------------
+
+    /// <summary>CDBPremiumProduct::IsRandomSaleExpired (@0x1406a0090, meratmarketbasketinfo.cpp:830-837):
+    /// expired when RandomSale == 0 or RandomSaleDay is not on the current server day (IsNotRecentDayChange).</summary>
+    public bool IsRandomSaleExpired(MeratPremiumProduct p) =>
+        p == null || p.RandomSale == 0 || Ms2.Net.MsTime.IsNotRecentDayChange(p.RandomSaleDay, Buyer.ServerTime()) != 0;
+
+    void OnClickBuy(object[] args)
+    {
+        if (args.Length == 0 || Rt.IsNullish(args[0])) return;
+        var key = ExtractOid(args[0]);
+        long seller = CurrentSearchId();
+        var product = Tab == 7 ? Held.FindAdProduct(key) : Held.FindProduct(key, seller, IsCurrentShopTab());
+        if (product == null) return;
+        if (product.Kind == 0 && product.Premium is { Type: 7 or 8 } rand && IsRandomSaleExpired(rand))
+        {
+            Notice(CommonKey("s_meratmarket_error_random_expired"));
+            return;
+        }
+        int currency = ExtractPriceType(args[0], product);
+        OpenBuyBill(new[] { (product, seller, currency) }, 1, 1);
+        ShowProduct(product);
+    }
+
+    void OnClickBuyEquipAll()
+    {
+        if (PreviewEquip.Count == 0) return;
+        var items = new List<(MeratProduct, long, int)>();
+        foreach (var (_, (_, p, seller)) in PreviewEquip)
+        {
+            if (p == null) continue;
+            if (p.Kind == 0 && p.Premium is { Type: 6 }) continue;
+            items.Add((p, seller, ProductCurrency(p)));
+        }
+        if (items.Count == 0) return;
+        OpenBuyBill(items, 1, 3);
+    }
+
+    /// <summary>OnClickRandomSalePick (@0x1413000d0, uimeratmarketdialog.cpp:3867): sends mode 0x72 for type 7 / 8.</summary>
+    void OnClickRandomSalePick(object[] args)
+    {
+        if (args.Length == 0 || Rt.IsNullish(args[0])) return;
+        var key = ExtractOid(args[0]);
+        var product = Held.FindProduct(key, CurrentSearchId(), IsCurrentShopTab());
+        if (product == null) return;
+        if (product.Kind != 0 || product.Premium is not { Type: 7 or 8 } prem)
+        {
+            Notice(CommonKey("s_meratmarket_error_random_create_fail"));
+            return;
+        }
+        if (!IsRandomSaleExpired(prem))
+        {
+            Notice(CommonKey("s_meratmarket_error_random_already_exist"));
+            return;
+        }
+        Send(new MeretMarketRandomCouponPickRequest(prem.Id, (byte)prem.Type));
+    }
+
+    /// <summary>OnClickRecipe (@0x141301360, uimeratmarketdialog.cpp:3994): opens UIMaidRecipeListDialog (0x4ecb).</summary>
+    void OnClickRecipe(object[] args)
+    {
+        if (args.Length < 2) return;
+        string idStr = args[1] is string s ? s : Rt.ToString(args[1]) ?? "";
+        if (!int.TryParse(idStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int itemId)) return;
+        if (Model?.Tables.Items.Get(itemId) is not { MaidId: > 0 } data) return;
+        var (dx, dy) = OpenPosition();
+        OpenMaidRecipe?.Invoke(data.MaidId, dx + 90f, dy + 240f);
+    }
+
+    void OnClickBanner(object[] args)
+    {
+        if (args.Length == 0) return;
+        string name = Rt.ToString(args[0]) ?? "";
+        if (FindBanner(name) is not { } b) return;
+        if (b.Key.PremiumId != 0 || b.Key.UgcId != 0)
+        {
+            if (Held.FindProduct(b.Key) is { } p) PreviewProduct(p);
+        }
+    }
+
+    void OnClickExtraButton(object[] args)
+    {
+        if (args.Length == 0 || Rt.IsNullish(args[0])) return;
+        var key = ExtractOid(args[0]);
+        if (Held.FindProduct(key, CurrentSearchId(), IsCurrentShopTab()) is not { Kind: 0, Premium: { } prem }) return;
+        int coinId = Model?.Tables.GachaBoxes.CoinItemIdByShopId(prem.ItemId) ?? 0;
+        if (coinId != 0) OpenCoinShop?.Invoke(coinId);
+    }
+
+    /// <summary>ShowProduct (@0x1412ec020, uimeratmarketdialog.cpp:1060): refreshes a single product row on its page.</summary>
+    public void ShowProduct(MeratProduct p)
+    {
+        if (Host?.Entity == null || p == null) return;
+        var env = RowEnv();
+        if (p.Kind == 0 && p.Premium is { Type: 3 })
+        {
+            if (Page(7) is { } p7 && MeratMarketRows.Limited(p, null, env) is { } r7) Host.Invoke(p7, "updateItemData", Host.ToAs(r7));
+        }
+        else if ((p.Kind == 0 && p.Premium is { Type: 6 or 7 or 8 }) || Tab == 0)
+        {
+            if (Page(0) is { } p0 && MeratMarketRows.Home(p, null, env) is { } r0) Host.Invoke(p0, "updateItemData", Host.ToAs(r0));
+        }
+        else if (Page(Tab) is { } pt && MeratMarketRows.Product(p, env, Tab == 4, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } rt)
+        {
+            Host.Invoke(pt, "updateItemData", Host.ToAs(rt));
+        }
+    }
+
+    /// <summary>OnProductSelected (@0x14130ea00, uimeratmarketdialog.cpp:6335): called by UIRandomCoupon onButtonShow.</summary>
+    public void OnProductSelected(MeratProduct p)
+    {
+        if (Host?.Entity == null || p == null) return;
+        ShowProduct(p);
+    }
+
+    /// <summary>vfunc_49 (@0x1412ec1e0, uimeratmarketdialog.cpp:1107): m_bgCalculate charge tooltip on tab 4, else item tooltip.</summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        if (args == null || args.Length == 0 || Model == null) return null;
+        string name = Rt.ToString(args[0]) ?? "";
+        if (Tab == 4 && string.Equals(name, "m_bgCalculate", StringComparison.Ordinal))
+        {
+            long charge = Held.SalesTotal;
+            string timeText = ShopController.FormatCurrencyPrice(Model.Tables, RedEnabled, 3, charge);
+            string tableText = MeratMarketRows.FormatChargeTable(Held.CostTable, Model, true, charge);
+            string full = Common(0x9df, timeText, tableText);
+            var tip = new AsTooltip();
+            tip["tooltip"] = "export_common_tooltip_tooltipText";
+            tip["text"] = full;
+            tip["offsetX"] = 0;
+            tip["offsetY"] = 0;
+            tip["offDelay"] = -1;
+            tip.SetTooltipAlign(5);
+            return tip;
+        }
+        var key = MeratMarketRows.ParseKey(name);
+        MeratProduct p = Tab switch
+        {
+            4 => Held.Find(key),
+            6 when args.Length > 1 => Held.GetBasketLine((int)Rt.ToNumber(args[1]))?.Product,
+            7 => Held.FindAdProduct(key),
+            _ => Held.FindProduct(key, CurrentSearchId(), IsCurrentShopTab()),
+        };
+        return p == null ? null : BuildProductTooltip(p, Model, Host?.Player?.Translate, RequireAchieveTooltipText);
+    }
+
+    /// <summary>SetProductTooltip (uimeratmarketcommon.cpp:193) + CreateProductItem (:254): builds the item tooltip for a market product.</summary>
+    public static IDictionary<string, object> BuildProductTooltip(MeratProduct p, UiModel model, Func<string, string> localize, Func<int, int, string> requireAchieveText = null)
+    {
+        if (p == null || model == null || !model.HasLocalPlayer) return null;
+        int itemId = p.Kind == 0 ? (p.Premium?.ItemId ?? 0) : (p.Ugc?.ItemId ?? 0);
+        int rarity = p.Kind == 0 ? (p.Premium?.Grade ?? 0) : (model.Tables.Items.Get(itemId)?.Rank ?? 0);
+        var item = Item.Create(model.Tables.Items, itemId, rarity);
+        if (item == null) return null;
+        var tip = new ItemTooltip(model, 0x20) { Localize = k => localize?.Invoke(k) ?? k };
+        return tip.Fill(item) ? tip.Data : null;
+    }
+
+    // ---- Bill preparation & purchase queue (uimeratmarketcommon.cpp:543, 685, 1139; meratmarketman.cpp:3037) ----------
+
+    bool IsOwnUgc(MeratUgcProduct u)
+    {
+        if (u?.User == null) return false;
+        long acc = AccountId(), chr = CharacterId();
+        return (acc != 0 && u.User.AccountId == acc) || (chr != 0 && u.User.CharacterId == chr);
+    }
+
+    static int ProductCurrency(MeratProduct p) => p.Kind == 0 && p.Premium != null ? (p.Premium.Currency is 2 ? 2 : 1) : 1;
+    static int PayTypeOfCurrency(int c) => c switch { 0 => 1, 1 => 3, 2 => 9, 3 => 0x11, _ => 3 };
+
+    string ProductDisplayName(MeratProduct p) => p.Kind == 1
+        ? MeratMarketRows.ProductName(p, Model)
+        : (Model?.Tables.ItemName(p.Premium?.ItemId ?? 0) is { Length: > 0 } n ? n : (p.Premium?.Name ?? ""));
+
+    /// <summary>FUN_140ec0c70 (uimeratmarketcommon.cpp:1139) + CreateBillParam (uimeratmarketdialog.cpp:5015):
+    /// validates UGC state/ownership, premium availability/limits and affordability, then opens MarketBillDialog (0x4f17).</summary>
+    public bool OpenBuyBill(IReadOnlyList<(MeratProduct Product, long SellerId, int Currency)> entries, int billType, int sourceKind)
+    {
+        if (entries == null || entries.Count == 0 || OpenMarketBill == null) return false;
+        var param = new MarketBillParam
+        {
+            Type = billType,
+            DialogId = UiId,
+            Currency = PayTypeOfCurrency(entries[0].Currency),
+            SourceKind = sourceKind,
+            Gift = false,
+        };
+        bool anyUgc = false;
+        foreach (var (p, seller, currency) in entries)
+        {
+            if (p == null) continue;
+            if (!ValidateCanBuyProduct(p, currency)) return false;
+            int payType = PayTypeOfCurrency(currency);
+            long price = p.Kind == 1 ? (p.Ugc?.Price ?? 0) : SalePrice(p.Premium);
+            int itemId = p.Kind == 1 ? (p.Ugc?.ItemId ?? 0) : (p.Premium?.ItemId ?? 0);
+            int rarity = p.Kind == 1 ? (Model?.Tables.Items.Get(itemId)?.Rank ?? 0) : (p.Premium?.Grade ?? 0);
+            var preview = Model != null ? Item.Create(Model.Tables.Items, itemId, rarity) : null;
+            var icon = new List<(string, object)>();
+            if (preview != null && Model != null) ItemSlot.Build(icon, preview, Model.HasLocalPlayer, 0x415, Model, Model.ItemSlotSources);
+            var row = new MarketBillRow
+            {
+                ItemId = itemId,
+                Name = ProductDisplayName(p),
+                Icon = icon,
+                Price = price,
+                PrevPrice = price,
+                PayType = payType,
+                SerialId = p.Key.PremiumId != 0 ? p.Key.PremiumId : (int)p.Key.UgcId,
+                MarketProduct = p,
+                SellerId = seller,
+                // ASMeratMarketBuyBillData::SetProductInfo (asbilldata.cpp:391-392, 424-425):
+                // UGC uses CUgcMarketProduct::FUN_1408963f0 (0x45 && 0x46 && !own);
+                // Premium uses CMeratMarketPremiumProduct::IsGiftable(0) (0x45 && 0x47 && Giftable != 0 && BuyLimit == 0 && Type == 1).
+                EnableGift = p.Kind == 1
+                    ? MeratProductRules.IsUgcGiftable(IsOwnUgc(p.Ugc), Feature)
+                    : MeratProductRules.IsPremiumGiftable(p.Premium, Feature),
+            };
+            if (p.Kind == 1) anyUgc = true;
+            param.Rows.Add(row);
+        }
+        if (param.Rows.Count == 0) return false;
+        // TMarketBillDataParam::FUN_140eab940 (uimarketbilldialog.cpp:242-245): m_b2c = Feature(0x45) && any row EnableGift;
+        // TMeratMarketBillDataParam::SetGift (uimeratmarketcommon.cpp:1203, uimeratmarketdialog.cpp:3972,4279): m_bGift = anyUgc (noticeKey).
+        param.Gift = Feature(0x45) && param.Rows.Any(r => r.EnableGift);
+        param.HasUgc = anyUgc;
+        param.Buy = (pa, _) => QueueMarketBuys(pa, false, "", "");
+        param.GiftBuy = (pa, _, name, msg) => QueueMarketBuys(pa, true, name, msg);
+        OpenMarketBill(param);
+        return true;
+    }
+
+    bool ValidateCanBuyProduct(MeratProduct p, int currency)
+    {
+        if (p.Kind == 1 && p.Ugc is { } u)
+        {
+            if (u.State == 4) { ShowData(MessageBoxQueue.Create(0, Common(0xa15), null, "")); return false; }
+            if (u.State == 3) { ShowData(MessageBoxQueue.Create(0, Common(0xa0e), null, "")); return false; }
+            if (IsOwnUgc(u)) { ShowData(MessageBoxQueue.Create(0, Common(0xa14), null, "")); return false; }
+            if (!CanAfford(PayTypeOfCurrency(currency), u.Price)) return false;
+            return true;
+        }
+        if (p.Kind == 0 && p.Premium is { } m)
+        {
+            // FUN_140ec0c70 (uimeratmarketcommon.cpp:1170-1179): limit sold-out pre-check before CanBuyProduct.
+            if (MeratProductRules.HasLimit(m) && MeratProductRules.IsSoldOut(m))
+            {
+                Notice(Common(0xa17));
+                return false;
+            }
+            long now = Buyer.ServerTime();
+            // CMeratMarketMan::CanBuyPremiumProduct (@0x140d5b280, meratmarketman.cpp:1745-1762):
+            // exact order: job -> level -> PC bang -> achievement -> sold-out/selling/eventPeriod.
+            if (!MeratProductRules.CheckCanBuyPremium(
+                Model?.Tables,
+                m.JobFlags, m.MinLevel, m.MaxLevel, m.PcCafe,
+                m.AchievementId, m.AchievementRank,
+                MeratProductRules.IsSoldOut(m), MeratProductRules.IsSelling(m, now), MeratProductRules.IsEventPeriod(m, now),
+                Buyer.JobGroup(), Buyer.Level(), Buyer.LevelCap(), PcBangGrade(),
+                HasAchieve, TaggedAchieveTitle,
+                CommonKey, Common, Notice))
+                return false;
+            if (!CanAfford(PayTypeOfCurrency(currency), SalePrice(m))) return false;
+            return true;
+        }
+        return false;
+    }
+
+    bool CanAfford(int payType, long price)
+    {
+        if (price <= 0) return true;
+        long have = payType == 9 ? RedBalance() : BlueBalance();
+        if (have >= price) return true;
+        Notice(CommonKey(payType == 9 ? "s_err_lack_redmerat" : "s_err_lack_merat"));
+        return false;
+    }
+
+    /// <summary>FUN_140ebded0 / FUN_140ebef60 (uimeratmarketcommon.cpp:543 / :685) + CMeratMarketBuy::FUN_140d604c0
+    /// (meratmarketman.cpp:3037): checks affordability, bag room and per-product rules, then queues exact MeretMarketBuy packets.</summary>
+    void QueueMarketBuys(MarketBillParam pa, bool gift, string name, string message)
+    {
+        if (pa == null || pa.Rows.Count == 0) return;
+        var rows = new List<MarketBillRow>();
+        foreach (var r in pa.Rows)
+        {
+            // FUN_140ebef60 (uimeratmarketcommon.cpp:712): gift mode filters by spBill->IsChecked() (m_b40 = EnableGift).
+            if (gift && !r.EnableGift) continue;
+            if (r.MarketProduct != null) rows.Add(r);
+        }
+        if (rows.Count == 0) return;
+        var pay = new Dictionary<int, long>();
+        foreach (var r in rows) pay[r.PayType] = pay.GetValueOrDefault(r.PayType) + r.Price;
+        foreach (var kv in pay) if (!CanAfford(kv.Key, kv.Value)) return;
+        if (!gift)
+        {
+            var need = new Dictionary<int, int>();
+            foreach (var r in rows)
+            {
+                if (r.ItemId == 0) continue;
+                int tab = ItemTab(r.ItemId);
+                if (tab >= 0 && tab < 15) need[tab] = need.GetValueOrDefault(tab) + 1;
+            }
+            for (int tab = 0; tab < 15; tab++)
+            {
+                if (!need.TryGetValue(tab, out int n) || n <= 0 || EmptySlotCount(tab) >= n) continue;
+                ShowData(MessageBoxQueue.Create(0, Common(0xa01, InventoryTabName(tab), n), null, ""));
+                return;
+            }
+            foreach (var r in rows)
+            {
+                int currency = r.PayType == 9 ? 2 : 1;
+                if (!ValidateCanBuyProduct(r.MarketProduct, currency)) return;
+            }
+        }
+        else
+        {
+            // FUN_140ebef60 (uimeratmarketcommon.cpp:685-731): gift confirm checks affordability and UGC state/ownership only
+            // (not the buyer's job/level/PC-bang/achievement limits).
+            foreach (var r in rows)
+            {
+                if (r.MarketProduct is { Kind: 1, Ugc: { } u })
+                {
+                    if (u.State == 4) { ShowData(MessageBoxQueue.Create(0, Common(0xa15), null, "")); return; }
+                    if (u.State == 3) { ShowData(MessageBoxQueue.Create(0, Common(0xa0e), null, "")); return; }
+                    if (IsOwnUgc(u)) { ShowData(MessageBoxQueue.Create(0, Common(0xa14), null, "")); return; }
+                }
+            }
+        }
+        foreach (var r in rows)
+        {
+            var buy = BuildBuyPacket(r, pa.SourceKind, pa.ShopId, gift, name, message);
+            Purchases.Queue(new MeratPurchaseQueue.Pending { Buy = buy, Name = r.Name, PayType = r.PayType }, pa.SourceKind);
+        }
+        Purchases.Start(pa.SourceKind);
+    }
+
+    /// <summary>CMeratMarketBuy::FUN_140d604c0 (@0x140d604c0, meratmarketman.cpp:3037): builds the exact BuyPacket fields.</summary>
+    public static MeretMarketBuy BuildBuyPacket(MarketBillRow r, int sourceKind, int shopId, bool gift, string receiver, string message)
+    {
+        var p = r.MarketProduct;
+        var buy = new MeretMarketBuy
+        {
+            Kind = sourceKind,
+            PremiumId = p.Key.PremiumId,
+            UgcId = p.Key.UgcId,
+            Quantity = 1,
+            Option = p.Kind == 0 ? r.Option : 0,
+            BookmarkId = p.Kind == 1 ? r.SellerId : 0,
+            ShopId = shopId,
+            Gift = gift ? 1 : 0,
+            Receiver = gift ? (receiver ?? "") : "",
+            Message = gift ? (message ?? "") : "",
+            Price = r.Price,
+            StarPoint = r.StarPointText.Length > 0,
+            PayType = r.PayType,
+        };
+        if (p.Kind == 0 && p.Premium is { } m)
+        {
+            if (m.Type == 6)
+            {
+                buy.HomeA = m.RandomArg1;
+                buy.HomeB = m.RandomArg2;
+                buy.HomeCount = Math.Max(0, m.LimitCount - m.HomeSoldCount);
+            }
+            if (m.Type is 7 or 8) buy.RandomRate = m.RandomRate;
+        }
+        return buy;
+    }
+
+    MeratKey ExtractOid(object arg)
+    {
+        if (arg is string s) return MeratMarketRows.ParseKey(s);
+        var oid = Host.Get(arg, "productOID");
+        if (!Rt.IsNullish(oid)) return MeratMarketRows.ParseKey(Rt.ToString(oid) ?? "");
+        var data = Host.Get(arg, "data");
+        if (!Rt.IsNullish(data))
+        {
+            var inner = Host.Get(data, "productOID");
+            if (!Rt.IsNullish(inner)) return MeratMarketRows.ParseKey(Rt.ToString(inner) ?? "");
+        }
+        return default;
+    }
+
+    int ExtractPriceType(object arg, MeratProduct p)
+    {
+        if (arg != null && arg is not string && !Rt.IsNullish(arg))
+        {
+            var pt = Host.Get(arg, "priceType");
+            if (!Rt.IsNullish(pt))
+            {
+                int v = (int)Rt.ToNumber(pt);
+                if (v is 1 or 2) return v;
+            }
+        }
+        return ProductCurrency(p);
+    }
+}

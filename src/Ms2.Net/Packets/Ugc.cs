@@ -14,6 +14,7 @@ namespace Ms2.Net.Packets;
 /// <item>0x10 (<see cref="UgcBlueprintLookChanged"/>): a blueprint item's look changed (OnBlueprintLookChanged @0x14188e930).</item>
 /// <item>0x02 (<see cref="UgcUploadAccepted"/>): the game server took an upload (OnUploadAccepted @0x14188dd70).</item>
 /// <item>0x04 (<see cref="UgcUploadPath"/>): the game server stored a confirmed upload (CheckUploadResponse @0x14188e0d0).</item>
+/// <item>0x15 (<see cref="UgcGetCostTable"/>): CUgcGetCostTable::Read (ugcmanager_4.cpp:2777, ugcdef.cpp:2642): charge steps.</item>
 /// </list>
 /// Other modes are kept as their mode alone.
 /// </summary>
@@ -31,6 +32,17 @@ public abstract record UgcMessage(byte Mode) {
                 return new UgcBlueprintLookChanged(r.ReadInt(), r.ReadLong(), r.ReadLong(), r.ReadInt(), r.ReadUnicodeString(), ItemReader.ReadUgcLook(r));
             case 0x02: return new UgcUploadAccepted(r.ReadByte(), r.ReadLong(), r.ReadUnicodeString());
             case 0x04: return new UgcUploadPath(r.ReadByte(), r.ReadLong(), r.ReadUnicodeString());
+            case 0x15: {
+                int n = r.ReadInt();
+                var map = new SortedDictionary<long, int>();
+                var entries = new List<UgcCostEntry>(Math.Max(0, n));
+                for (int i = 0; i < n; i++) {
+                    long k = r.ReadLong(); int pct = r.ReadInt();
+                    map[k] = pct;
+                    entries.Add(new UgcCostEntry(k, pct));
+                }
+                return new UgcGetCostTable(map, entries);
+            }
             default: r.ReadBytes(r.Available); return new UgcOther(mode);
         }
     }
@@ -74,6 +86,14 @@ public sealed record UgcUploadAccepted(byte Kind, long Uid, string Name) : UgcMe
 /// <summary>Mode 4: u8 the upload kind, i64 the uid (CheckUploadResponse @0x14188e0d0), then unicode the stored path
 /// OnUgc hands to FUN_141883860.</summary>
 public sealed record UgcUploadPath(byte Kind, long Uid, string Path) : UgcMessage(0x04);
+
+/// <summary>One step of CUgcGetCostTable (ugcdef.cpp:2642): threshold key and fee percent.</summary>
+public readonly record struct UgcCostEntry(long Key, int Percent);
+
+/// <summary>Mode 0x15: CUgcGetCostTable::Read (ugcmanager_4.cpp:2777, ugcdef.cpp:2642): i32 count, then (i64 threshold, i32 percent) steps.</summary>
+public sealed record UgcGetCostTable(IReadOnlyDictionary<long, int> Steps, IReadOnlyList<UgcCostEntry> Entries) : UgcMessage(0x15) {
+    public int Count => Entries.Count;
+}
 
 /// <summary>A mode not read here.</summary>
 public sealed record UgcOther(byte OtherMode) : UgcMessage(OtherMode);
