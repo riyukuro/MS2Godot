@@ -18,16 +18,13 @@ namespace Ms2.Ui.Hud;
 /// itemsocketsystemutil.cpp:2534: the transfer's binding and every socketed gem's bind must be the character).
 /// </para>
 /// <para>
-/// This is the worn gem's gate: not valid for layer-2 outfits or custom-note scores (both skipped, unreachable for a
-/// gem). Also not ported, each unreachable for a worn gem: the customize preview's flag 1 (CItem::SetFlags,
-/// customize.cpp:217; a packet item never has it, so the pc bang / vip / wedding tests run), the feature-0xd4 fitting
-/// doll skip of the bind (pc.cpp:4696: no FittingDollPC exists in this field, so the bind is always checked), m_n1198 of
-/// IsVip (set only by the fitting doll slot, fittingdollslot_1.cpp:264) and the layer test (GetVariant == 2,
-/// pc.cpp:4704: m_24 is only set on the layer-2 outfits, SetVariant(2) at scenestategame.cpp:11264, never on a
-/// PCGemEquip badge, and the data's kind fallback is 0, 1 or 3, item.cpp:1629). STILL-OPEN: the custom-note parts of
-/// FUN_140528980 (FUN_140525730 / FUN_140525680, item.cpp:813/1745: the musicscore row's IsCustomNote and the score's
-/// m_n38, neither parsed) — a worn gem is never a score item (type 0xc), so the score branch keeps only the client's
-/// remaining-uses gate here.
+/// This is the worn gem's gate: not valid for layer-2 outfits (skipped, unreachable for a gem). Also not ported, each
+/// unreachable for a worn gem: the customize preview's flag 1 (CItem::SetFlags, customize.cpp:217; a packet item never
+/// has it, so the pc bang / vip / wedding tests run), the feature-0xd4 fitting doll skip of the bind (pc.cpp:4696: no
+/// FittingDollPC exists in this field, so the bind is always checked), m_n1198 of IsVip (set only by the fitting doll
+/// slot, fittingdollslot_1.cpp:264) and the layer test (GetVariant == 2, pc.cpp:4704: m_24 is only set on the layer-2
+/// outfits, SetVariant(2) at scenestategame.cpp:11264, never on a PCGemEquip badge, and the data's kind fallback is 0,
+/// 1 or 3, item.cpp:1629).
 /// </para>
 /// </summary>
 public static class PcItemUse
@@ -118,15 +115,22 @@ public static class PcItemUse
     }
 
     /// <summary>
-    /// CItem::FUN_140528980 (item.cpp:1717): an expired item is unusable unless it is a pet (data type 0xb,
-    /// itemdata.cpp:675) or has a maid id (type 6, subtype 7, param2, itemdata.cpp:1163); a score item (type 0xc) needs
-    /// a use left (m_a0, the record's RemainUses).
+    /// CItem::FUN_140528980 (@0x140528980, item.cpp:1717-1738): an expired item is unusable unless it is a pet (data
+    /// type 0xb, itemdata.cpp:675) or has a maid id (type 6, subtype 7, param2, itemdata.cpp:1163); a score item (type
+    /// 0xc) needs either an empty custom score (FUN_140525730, item.cpp:813) or remaining uses &gt;= 1 (m_a0,
+    /// FUN_140527340, item.cpp:371), and a custom-note score (FUN_140525680, item.cpp:780) needs its music block with
+    /// state m_n38 equal to 0 or 1.
     /// </summary>
     public static bool ItemUsable(EquipItem item, ItemData data, Pc pc)
     {
         bool expired = item.ExpiryTime > 0 && item.ExpiryTime <= pc.ServerTime();   // CItem::IsExpired (item.cpp:1303, m_80)
         if (expired && !data.IsPetItem && !data.HasMaidId) return false;
-        if (data.IsScoreItem && item.RemainUses < 1) return false;
+        if (data.IsScoreItem)
+        {
+            bool empty = data.CustomNote && item.HasMusic && item.MusicWriter.Length == 0;   // FUN_140525730 (item.cpp:813)
+            if (!empty && item.RemainUses < 1) return false;                                 // FUN_140527340 (item.cpp:371)
+            if (data.CustomNote && (!item.HasMusic || item.MusicState > 1)) return false;    // FUN_140525680 / m_n38 (item.cpp:1731-1733)
+        }
         return true;
     }
 }
