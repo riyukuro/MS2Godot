@@ -82,12 +82,18 @@ public sealed partial class InventoryController
 
     int BagCount(int itemId) => BagCountOf(itemId);
 
-    /// <summary>FUN_140a5f410: the count of the same id and rarity.</summary>
-    int BagCountSameRarity(Item item)
+    int BagCountSameRarity(Item item) => BagCountSameRarity(View, Model?.Tables.Items, item);
+
+    /// <summary>FUN_140a5f410 (@0x140a5f410, inventory.cpp:806): the count of the same id and rarity as the reference item; 0 when the
+    /// reference fails PC::CanUseItem (:823, checked on the reference, not on each bag item). STILL-OPEN: the client also requires the
+    /// bag item's FUN_140529640 to equal the reference's and adds the reference's own count per match; the bag item amounts are summed here.</summary>
+    public static int BagCountSameRarity(InventoryView view, ItemDataTable table, Item item)
     {
+        if (view == null || item == null) return 0;
+        if (item.Record != null && !InventoryCount.CanUse(item.Record, table, view.CharacterId(), view.ServerTime())) return 0;
         int n = 0;
-        foreach (var c in View.Cells(View.TabOfItem(item.ItemId)))
-            if (!c.Empty && c.ItemId == item.ItemId && FindItem(c.Uid) is { } o && o.Rarity == item.Rarity) n += c.Amount;
+        foreach (var c in view.Cells(view.TabOfItem(item.ItemId)))
+            if (!c.Empty && c.ItemId == item.ItemId && FindItem(view, table, c.Uid) is { } o && o.Rarity == item.Rarity) n += c.Amount;
         return n;
     }
 
