@@ -37,11 +37,19 @@ public class HtmlTextAllocTests
         string a = Html(0), b = Html(1);
         const int n = 200;
         void Sets() { for (int i = 0; i < n; i++) tf.htmlText = (i & 1) == 0 ? a : b; }
-        Sets();
-        long bytes = Alloc.Least(Sets) / n;
-        var sw = Stopwatch.StartNew();
-        Sets();
-        double ms = sw.Elapsed.TotalMilliseconds / n;
+        // the parse itself: an html set again is otherwise kept (HtmlParseKeepTests)
+        long bytes;
+        double ms;
+        AsTextField.ParsedHtml.Off = true;
+        try
+        {
+            Sets();
+            bytes = Alloc.Least(Sets) / n;
+            var sw = Stopwatch.StartNew();
+            Sets();
+            ms = sw.Elapsed.TotalMilliseconds / n;
+        }
+        finally { AsTextField.ParsedHtml.Off = false; }
         TestContext.WriteLine($"htmlText set ({a.Length} chars): {bytes} B, {ms:F3} ms per set");
         Assert.That(rt.Errors, Is.Empty);
         Assert.That(bytes, Is.LessThan(MaxBytes));

@@ -90,7 +90,7 @@ public class AsTextField : AsInteractiveObject
     RectD box = new(0, 0, 100, 100);
     AsTextFormat format;
     int version;
-    public string Text { get => plainText; set { if (plainText != value) { plainText = value; MarkChanged(); } } }
+    public string Text { get => plainText; set { parsedFrom = null; if (plainText != value) { plainText = value; MarkChanged(); } } }
     /// <summary>The last htmlText assigned (kept for the renderer).</summary>
     public string Html { get => html; set { if (html != value) { html = value; MarkChanged(); } } }
     public bool IsHtml { get => isHtml; set { if (isHtml != value) { isHtml = value; MarkChanged(); } } }
@@ -570,6 +570,19 @@ public class AsTextField : AsInteractiveObject
         Html = html ?? "";
         IsHtml = true;
         var src = translate ? Tr(Html) : Html;
+        if (ParsedHtml.Find(src, multiline) is { } hit)
+        {
+            bool hitBreak = hit.EndsInBreak && EndsParagraph(Html);
+            string hs = hitBreak ? hit.TextLessBreak : hit.Text;
+            if (translate && src == Html && hs != Html && Tr(hs) is var ht && ht != hs) { SetHtml(ht, false); return; }
+            Text = hs;
+            SetFormats(hit.Formats, hit.Styled, hitBreak, hit.Paras);
+            // the formats are shared with every field this html was set on: appendHtml parses the whole html again
+            htmlParser = null;
+            htmlParsed = Html;
+            parsedFrom = hit;
+            return;
+        }
         var parser = new HtmlText.Parser(multiline, '\r', false, true, HtmlText.TextCapacity(src));
         parser.Feed(src);
         bool endBreak = parser.Length > 0 && parser.At(parser.Length - 1) == '\r' && EndsParagraph(Html);
@@ -579,7 +592,88 @@ public class AsTextField : AsInteractiveObject
         SetFormats(parser.Formats, parser.Styled, endBreak, parser.Paragraphs);
         htmlParser = translate && src == Html ? parser : null;      // what appendHtml goes on from
         htmlParsed = Html;
+        ParsedHtml.Saw(src, multiline, parser, s, endBreak);
     }
+
+    /// <summary>
+    /// The text and formats an html parses to, for an html set again: the AS3 tooltips build a new tooltip, its fields and
+    /// their htmlText on each rollOver, the same html for the same slot, and the parse was a format per char each time.
+    /// An html is kept the second time it is set (one set once is only remembered), per thread, for a bounded number of
+    /// short htmls. The kept arrays are copies no field writes to (replaceText and setTextFormat make new ones; appendHtml
+    /// on a field set from here parses the whole html again).
+    /// </summary>
+    internal sealed class ParsedHtml
+    {
+        public string Text, TextLessBreak;      // TextLessBreak: without the last char, the line break an end P makes (EndsInBreak)
+        public bool EndsInBreak, Styled;
+        public HtmlFormat[] Formats;
+        public (int Start, ParaFormat Format)[] Paras;
+        // the last GetHtml of a field with these formats: its defaults, whether the break was in the document, the html
+        public HtmlText.Defaults BuiltFor;
+        public bool BuiltBreak;
+        public string Built;
+
+        internal const int MaxEntries = 128, MaxSeen = 512, MaxChars = 8192, MaxBudgetBytes = 4 << 20;
+        [ThreadStatic] static Dictionary<(string, bool), ParsedHtml> entries;
+        [ThreadStatic] static HashSet<(string, bool)> seen;
+        [ThreadStatic] static int budgetBytes;
+
+        /// <summary>Tests that measure the parse itself turn the keeping off on their thread.</summary>
+        [ThreadStatic] internal static bool Off;
+
+        internal static int BudgetBytes => budgetBytes;
+
+        public static ParsedHtml Find(string src, bool multiline) =>
+            !Off && entries != null && src.Length <= MaxChars && entries.TryGetValue((src, multiline), out var e) ? e : null;
+
+        /// <summary>The html was parsed (it was not kept): kept now if it was set before.</summary>
+        public static void Saw(string src, bool multiline, HtmlText.Parser parser, string text, bool endBreak)
+        {
+            if (Off || src.Length > MaxChars || src.Length == 0) return;
+            seen ??= new();
+            if (seen.Add((src, multiline)))
+            {
+                if (seen.Count > MaxSeen) { seen.Clear(); seen.Add((src, multiline)); }
+                return;
+            }
+            bool ends = parser.Length > 0 && parser.At(parser.Length - 1) == '\r';
+            var paras = parser.Paragraphs;
+            int formatCount = Math.Min(parser.Formats.Length, Math.Max(parser.Count, parser.Length));
+            var fullText = endBreak ? parser.Text(0) : text;
+            var lessBreak = !ends ? null : endBreak ? text : parser.Text(1);
+            int cost = src.Length * 2 + (fullText?.Length ?? 0) * 2 + (lessBreak?.Length ?? 0) * 2
+                + formatCount * 40 + paras.Count * 64;
+            if (cost > MaxBudgetBytes / 8) return;
+            entries ??= new();
+            if (entries.Count >= MaxEntries || budgetBytes + cost > MaxBudgetBytes)
+            {
+                entries.Clear();
+                budgetBytes = 0;
+            }
+            var e = new ParsedHtml
+            {
+                EndsInBreak = ends,
+                Text = fullText,
+                TextLessBreak = lessBreak,
+                Styled = parser.Styled,
+                // the parser's array is longer than its text (the rest is default) and grows in place on an append: a copy
+                // as long as the text or the formats
+                Formats = parser.Formats.AsSpan(0, formatCount).ToArray(),
+                Paras = paras.Count == 0 ? Array.Empty<(int, ParaFormat)>() : [.. paras],
+            };
+            if (entries.TryAdd((src, multiline), e)) budgetBytes += cost;
+        }
+
+        /// <summary>Forgets every kept parse on this thread (teardown and tests).</summary>
+        internal static void Clear()
+        {
+            entries?.Clear();
+            seen?.Clear();
+            budgetBytes = 0;
+        }
+    }
+
+    ParsedHtml parsedFrom;      // the kept parse the field's formats are, while they are (GetHtml)
 
     /// <summary>The html ends with an end P and white space only (the line break its end makes is not kept in the text).</summary>
     public static bool EndsParagraph(string html)
@@ -638,6 +732,7 @@ public class AsTextField : AsInteractiveObject
         paraFormats = formats != null && paras is { Count: > 0 } ? paras : null;
         formatsText = Text;
         formatsBreak = endBreak;
+        parsedFrom = null;
     }
 
     HtmlFormat[] Formats => formats != null && ReferenceEquals(formatsText, Text) ? formats : null;
@@ -705,11 +800,20 @@ public class AsTextField : AsInteractiveObject
     public string GetHtml()
     {
         bool own = ReferenceEquals(formatsText, Text);
-        var doc = own && formatsBreak ? Text + "\r" : Text;
         double? Opt(object v) => v is { } x && !Rt.IsNullish(x) && Rt.ToNumber(x) != 0 ? Rt.ToNumber(x) : null;
         var d = new HtmlText.Defaults(FontName, Size, textColor, Format?.align as string ?? "left",
             Opt(Format?.leftMargin), Opt(Format?.rightMargin), Opt(Format?.indent), Opt(Format?.leading), Opt(Format?.blockIndent), TabStopsOf(Format?.tabStops));
-        return HtmlText.Build(doc, Formats, d, own ? Paras : null);
+        // a field whose text and formats are still a kept parse's (the AS3 tooltip code reads the html it just set back) builds
+        // the same html as the last field that had them, over the same defaults
+        var kept = parsedFrom;
+        bool sameParas = kept != null && (kept.Paras.Length == 0 ? paraFormats == null : ReferenceEquals(paraFormats, kept.Paras));
+        bool fromKept = kept != null && own && sameParas && ReferenceEquals(formats, kept.Formats)
+            && (ReferenceEquals(Text, kept.Text) || ReferenceEquals(Text, kept.TextLessBreak));
+        if (fromKept && kept.Built != null && kept.BuiltBreak == formatsBreak && kept.BuiltFor == d) return kept.Built;
+        var doc = own && formatsBreak ? Text + "\r" : Text;
+        var html = HtmlText.Build(doc, Formats, d, own ? Paras : null);
+        if (fromKept) { kept.BuiltFor = d; kept.BuiltBreak = formatsBreak; kept.Built = html; }
+        return html;
     }
 
     /// <summary>The html the renderer draws the text from: the last html set, or, once the chars' formats were edited
@@ -799,7 +903,7 @@ public class AsTextField : AsInteractiveObject
             var v = value ?? "";
             var t = Tr(v);
             if (!ReferenceEquals(t, v) && t != v) SetHtml(t);
-            else { Text = v; Html = null; IsHtml = false; }       // textSet (sfr_as3_13.cpp:2233): the html flag off
+            else { Text = v; Html = null; IsHtml = false; parsedFrom = null; }       // textSet (sfr_as3_13.cpp:2233): the html flag off
             Changed();
             needGeom = true;
         }
