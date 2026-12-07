@@ -12,10 +12,8 @@ public partial class HudScene
 {
     readonly CompactCast compact = new();
     IReadOnlyList<SkillMacroTab> compactFed;           // the configs last given to SetCompactConfigs
-    SlotWorld compactWorld;                            // the pick's world, taken again when the book, job or field changes
-    SkillBook compactWorldBook;
-    int compactWorldSubJob;
-    int? compactWorldField;
+    SlotWorld compactWorld;                            // the pick's world, taken again when the book, job, field or worn list changes
+    SlotWorldStamp compactWorldStamp;
     WeaponAction compactHeld;
     Func<long, bool> compactActionDown, compactShortKey;
     Action<int> compactNotice;
@@ -30,19 +28,20 @@ public partial class HudScene
         return hudModel?.Keys is { } keys && keys.IsActionKeyDown(action, pollKeyDown);
     }
 
-    /// <summary>The pick's world (<see cref="QuickSlotWorld"/>) kept while the live book, the sub job and the field stay, with
-    /// the level, hp, sp, ep and their maxima, meso, ride and the buffs' skill mask read again each call (the cast check,
-    /// FUN_14176a380). 0 B while kept.</summary>
+    /// <summary>The pick's world (<see cref="QuickSlotWorld"/>) kept while the live book, the sub job, the field and the own
+    /// worn list stay (<see cref="SlotWorldStamp"/>: a put-on, put-off or own user block replaces the list, so the hands are
+    /// taken again even without EquipChanged), with the level, hp, sp, ep and their maxima, meso, ride and the buffs' skill
+    /// mask read again each call (the cast check, FUN_14176a380). 0 B while kept.</summary>
     SlotWorld CompactWorld()
     {
         var live = Net.LiveSession.Instance;
         var book = live?.SkillBook;
         int subJob = hudModel.Player.SubJob;
         int? field = live?.FieldId;
-        if (compactWorld == null || (object)compactWorldBook != book || compactWorldSubJob != subJob || compactWorldField != field)
+        var worn = (live != null ? live.Me : OfflineMe())?.Equips;
+        if (compactWorldStamp.Take(book, subJob, field, worn) | compactWorld == null)
         {
             compactWorld = QuickSlotWorld();
-            compactWorldBook = book; compactWorldSubJob = subJob; compactWorldField = field;
             compactHeld = compactWorld.Weapon is { } h ? weaponActions.FindAction(h.Right, h.Left) : null;
             return compactWorld;
         }
