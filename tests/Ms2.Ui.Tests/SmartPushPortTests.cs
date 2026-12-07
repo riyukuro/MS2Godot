@@ -16,6 +16,9 @@ public sealed class SmartPushPortTests
         "<push id='5' content='AutoMining' actionType='autoInteraction' actionValue='2' requireMerat='0' requireItem='30000100:pick,1,1' imgPath='mine.png'/>" +
         "<push id='6' content='AutoFarming' actionType='autoInteraction' actionValue='3' requireMerat='0' requireItem='30000200:,1,1' imgPath='farm.png'/>" +
         "<push id='7' content='AutoMiningBuff' actionType='autoInteraction' actionValue='2' requireMerat='0' imgPath='minebuff.png'/>" +
+        "<push id='8' content='AutoGatheringBuff' actionType='autoInteraction' actionValue='1' requireMerat='0' imgPath='gatherbuff.png'/>" +
+        "<push id='9' content='AutoBreedingBuff' actionType='autoInteraction' actionValue='3' requireMerat='0' imgPath='breedbuff.png'/>" +
+        "<push id='10' content='AutoFarmingBuff' actionType='autoInteraction' actionValue='4' requireMerat='0' imgPath='farmbuff.png'/>" +
         "</ms2>";
 
     const string PackageXml = "<ms2>" +
@@ -77,6 +80,12 @@ public sealed class SmartPushPortTests
             ItemName = id => $"Item{id}",
             ShowSystemNotice = systemNotices.Add,
             StartAutoInteraction = (id, count, recipe) => started.Add((id, count, recipe)),
+            CreateRequireItem = (id, count) =>
+            {
+                var item = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = (int)id, Rank = 1, SlotMax = 99 }, 1);
+                item.Count = (uint)count;
+                return (item, $"Item{id}", _ => 0xffffffu);
+            },
         };
 
         var strip = new FakeStrip();
@@ -95,13 +104,21 @@ public sealed class SmartPushPortTests
         nearbyGather = 401;
         nearbyCube = 502;
         mgr.Update(200);
-        Assert.That(strip.Added, Is.EquivalentTo(new[] { 5, 6, 7 }));
+        Assert.That(strip.Added, Is.EquivalentTo(new[] { 5, 6, 7, 9 }));
 
-        // Click AutoMining -> 0x26 box with maxCount = min(3, 5) = 3
+        // Click AutoMining -> 0x26 box with SetItemEntry(count=1, max=min(3,5)=3, price=-1, unitCount=1)
         mgr.OnPushClicked(5);
         Assert.That(boxes, Has.Count.EqualTo(1));
         Assert.That(boxes[0].Type, Is.EqualTo(0x26));
-        Assert.That(boxes[0].Values["maxCount"], Is.EqualTo(3));
+        Assert.That(boxes[0].ItemEntry, Is.Not.Null);
+        Assert.That(boxes[0].ItemEntry.Item.ItemId, Is.EqualTo(30000100));
+        Assert.That(boxes[0].ItemEntry.Count, Is.EqualTo(1));
+        Assert.That(boxes[0].ItemEntry.Max, Is.EqualTo(3));
+        Assert.That(boxes[0].ItemEntry.Price, Is.EqualTo(-1));
+        Assert.That(boxes[0].ItemEntry.UnitCount, Is.EqualTo(1));
+        Assert.That(boxes[0].Values.ContainsKey("maxCount"), Is.False);
+        Assert.That(boxes[0].Values.ContainsKey("requireItemId"), Is.False);
+        Assert.That(boxes[0].Values.ContainsKey("requireItemCount"), Is.False);
         boxes[0].ClickedTag = "2";
         boxes[0].Callback(0, boxes[0]);
         Assert.That(started, Is.EqualTo(new[] { (5, 2, 401) }));
@@ -157,7 +174,8 @@ public sealed class SmartPushPortTests
             CanPayMeso = _ => canPay,
             ShowLackMerat = () => lackMerat++,
             ShowSystemNotice = sysNotices.Add,
-            FormatCommon = (id, a) => id switch { 0x97c => $"{a[0]}m", 0x97d => $"{a[0]}h", 0x97f => $"{a[0]}h{a[1]}m", 0xc68 => "Extend", _ => "" },
+            FormatCommon = (id, a) => id switch { 0x97c => $"{a[0]}m", 0x97d => $"{a[0]}h", 0x97f => $"{a[0]}h{a[1]}m", 0xc66 => $"FishMax:{a[0]}", 0xc68 => "Extend", _ => "" },
+            BuffTooltipDesc = (id, lv) => $"Tip:{id}:{lv}",
         };
 
         var mgr = new SmartPushManager(t, notices, k => k switch
@@ -168,10 +186,14 @@ public sealed class SmartPushPortTests
             _ => k,
         }, field) { Strip = new FakeStrip() };
 
-        // Click AutoFishing -> 0x24 box with 2 packages
+        // Click AutoFishing -> 0x24 box with 2 packages and SetBuff populated
         mgr.OnPushClicked(1);
         Assert.That(boxes, Has.Count.EqualTo(1));
         Assert.That(boxes[0].Type, Is.EqualTo(0x24));
+        Assert.That(boxes[0].BuffId, Is.EqualTo(70000001));
+        Assert.That(boxes[0].BuffLevel, Is.EqualTo(1));
+        Assert.That(boxes[0].BuffDesc, Is.EqualTo("Tip:70000001:1"));
+        Assert.That(boxes[0].BuffExtra, Is.EqualTo("FishMax:10"));
         Assert.That(boxes[0].Values["packageCount"], Is.EqualTo(2));
 
         // Malformed / out-of-range ClickedTag sends nothing
@@ -243,10 +265,11 @@ public sealed class SmartPushPortTests
         var notices = new SmartPushNotices(t, k => k, (_, _) => "") { ShowBox = boxes.Add };
 
         int bestItem = 0;
+        var queriedAbilities = new List<int>();
         var field = new SmartPushField
         {
             HasPlayer = () => true,
-            FindBestBuffItemId = _ => bestItem,
+            FindBestBuffItemId = ability => { queriedAbilities.Add(ability); return bestItem; },
             ItemName = id => $"Buff{id}",
             ShowSimpleBox = simpleBoxes.Add,
             UseBuffItem = used.Add,
@@ -256,11 +279,19 @@ public sealed class SmartPushPortTests
             "s_mastery_autointeraction_lack_buff_item" => "NoBuff:{0}",
             "s_mastery_autointeraction_buff_use" => "Use:{0}",
             "s_mastery_autominingbuff_button" => "MineBuff",
+            "s_mastery_autogatheringbuff_button" => "GatherBuff",
+            "s_mastery_autobreedingbuff_button" => "BreedBuff",
+            "s_mastery_autofarmingbuff_button" => "FarmBuff",
             _ => k,
         }, field);
 
-        mgr.OnPushClicked(7);
-        Assert.That(simpleBoxes, Is.EqualTo(new[] { "NoBuff:MineBuff" }));
+        // Verify all 4 *Buff classes pass client m_nAbility (0x43, 0x47, 0x44, 0x48), not ActionValue (1..4)
+        mgr.OnPushClicked(7);  // AutoMiningBuff -> 0x43
+        mgr.OnPushClicked(8);  // AutoGatheringBuff -> 0x47
+        mgr.OnPushClicked(9);  // AutoBreedingBuff -> 0x44
+        mgr.OnPushClicked(10); // AutoFarmingBuff -> 0x48
+        Assert.That(queriedAbilities, Is.EqualTo(new[] { 0x43, 0x47, 0x44, 0x48 }));
+        Assert.That(simpleBoxes[0], Is.EqualTo("NoBuff:MineBuff"));
 
         bestItem = 20000999;
         mgr.OnPushClicked(7);

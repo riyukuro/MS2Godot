@@ -63,6 +63,15 @@ public sealed class MessageBoxData
     public int BuffId, BuffLevel;
     public string BuffDesc = "", BuffExtra = "";
 
+    /// <summary>CMsgBoxData::SetBuff (@0x141a02880, unit_141a00db0.cpp:406-412): records buff id, level, tooltip description, and extra text.</summary>
+    public void SetBuff(int buffId, int level, string desc, string extra)
+    {
+        BuffId = buffId;
+        BuffLevel = level;
+        BuffDesc = desc ?? "";
+        BuffExtra = extra ?? "";
+    }
+
     /// <summary>m_args (a CAtlArray&lt;CStringW&gt;): the arguments a tag handler reads back, kept as text.</summary>
     public readonly List<string> Args = new();
     /// <summary>m_30 (SetItemUid @0x141a01600): the item a tag handler finds again (FindItemByUid).</summary>

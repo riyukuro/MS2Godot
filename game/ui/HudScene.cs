@@ -1972,6 +1972,13 @@ public partial class HudScene : Node, IUiStageHost
                 ShowSystemNotice = SystemNoticeText,
                 ShowSimpleBox = msg => MessageBoxQueue.ShowMessageBox(msg, 0, null, ""),
                 FormatCommon = (id, args) => Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(id), args),
+                BuffTooltipDesc = (id, lv) => hudModel.Tables.AdditionalDescription((uint)id, (ushort)lv, "tooltipDescription"),
+                CreateRequireItem = (itemId, count) =>
+                {
+                    if (hudModel.Tables.Items.Get((int)itemId) is not { } d || Ms2.Ui.Items.Item.Create(d, d.Rank) is not { } item) return null;
+                    item.SetCountClamped(count);
+                    return (item, new Ms2.Ui.Items.ItemTooltip(hudModel, 0).Name(item), hudModel.Tables.Items.TextColor);
+                },
             })
             {
                 Strip = strip,

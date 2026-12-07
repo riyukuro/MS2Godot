@@ -85,6 +85,10 @@ public sealed class SmartPushField
     public Action<string> ShowSimpleBox;
     /// <summary>FormatCommon(stringId, args): formats common string by numeric id (0x97c/0x97d/0x97f, 0xc66, 0xc68).</summary>
     public Func<int, object[], string> FormatCommon;
+    /// <summary>CStringTable::FUN_141812290(buffId, level, "tooltipDescription") used by CMsgBoxData::SetBuff (@0x141a02880).</summary>
+    public Func<int, int, string> BuffTooltipDesc;
+    /// <summary>Creates the required CItem and its display name + rarity color function for CSmartPushAutoInteraction::vfunc_3 SetItemEntry (:1158-1167).</summary>
+    public Func<uint, int, (Items.Item Item, string Name, Func<int, uint> TextColor)?> CreateRequireItem;
 }
 
 /// <summary>
@@ -190,6 +194,16 @@ public sealed class SmartPushManager
 
     static bool IsBuffItemContent(string content) =>
         content is "AutoGatheringBuff" or "AutoMiningBuff" or "AutoBreedingBuff" or "AutoFarmingBuff";
+
+    /// <summary>m_nAbility per buff-item subclass (smartpush.h:242-266): Gathering 0x47, Mining 0x43, Breeding 0x44, Farming 0x48.</summary>
+    public static int BuffAbilityOf(string content) => content switch
+    {
+        "AutoGatheringBuff" => 0x47,
+        "AutoMiningBuff" => 0x43,
+        "AutoBreedingBuff" => 0x44,
+        "AutoFarmingBuff" => 0x48,
+        _ => 0,
+    };
 
     /// <summary>The player rides, on a ridee whose type is neither 1 nor 2 (the shared head of the riding pushes' vfunc_6).</summary>
     static bool RidesWater(SmartPushField f)
@@ -436,9 +450,11 @@ public sealed class SmartPushManager
         if (p.Data.Content == "AutoFishing")
         {
             if (table.GetPackageCount(field.AutoFishingPackageName()) == 0) return;
+            string buffExtra = field.FormatCommon?.Invoke(0xc66, new object[] { field.ExtendAutoFishMaxCount() })
+                ?? ClientFormat.Format(common("s_msg_autofishing_extend_desc"), field.ExtendAutoFishMaxCount());
             ShowAutoActionConfirm(p, field.AutoFishingPackageName(), "s_auto_action_fishing",
                 field.FormatCommon?.Invoke(0xc68, Array.Empty<object>()) ?? common("s_system_autofishing_extend"),
-                field.FirstUseRedMerat(1), field.Sale("AutoFishing"),
+                buffExtra, field.FirstUseRedMerat(1), field.Sale("AutoFishing"),
                 (pkgIdx, extendChecked) =>
                 {
                     p.N1c = pkgIdx;
@@ -457,9 +473,10 @@ public sealed class SmartPushManager
         if (p.Data.Content == "AutoPlayInstrument")
         {
             if (table.GetPackageCount(field.AutoInstrumentPackageName()) == 0) return;
+            string buffExtra = ClientFormat.Format(common("s_msg_auto_play_instrument_extend_desc"), field.ExtendAutoInstrumentMaxCount());
             ShowAutoActionConfirm(p, field.AutoInstrumentPackageName(), "s_auto_action_play_instrument",
                 common("s_system_auto_play_instrument_extend"),
-                field.FirstUseRedMerat(4), field.Sale("AutoPlayInstrument"),
+                buffExtra, field.FirstUseRedMerat(4), field.Sale("AutoPlayInstrument"),
                 (pkgIdx, extendChecked) =>
                 {
                     p.N1c = pkgIdx;
@@ -495,12 +512,13 @@ public sealed class SmartPushManager
             return true;
         });
         box.SetButtonPreset(1);                                                       // :296 yes / no
+        box.SetBuff(p.Data.ActionValue, 1, field.BuffTooltipDesc?.Invoke(p.Data.ActionValue, 1) ?? "", ""); // :298
         box.EnterAllowed = false;                                                     // :301 FUN_141a024a0(0)
         notices.ShowBox?.Invoke(box);
     }
 
     void ShowAutoActionConfirm(Push p, string packageName, string actionNameKey, string checkboxText,
-        bool firstUseRedMerat, uint saleRate, Action<int, bool> onConfirm)
+        string buffExtra, bool firstUseRedMerat, uint saleRate, Action<int, bool> onConfirm)
     {
         var pkgs = table.GetPackages(packageName);
         var box = MessageBoxQueue.CreateWithCallback("", 0x24, (result, b) =>
@@ -516,6 +534,7 @@ public sealed class SmartPushManager
             return true;
         });
         box.SetButtonPreset(1);
+        box.SetBuff(p.Data.ActionValue, 1, field.BuffTooltipDesc?.Invoke(p.Data.ActionValue, 1) ?? "", buffExtra); // :469, :721
         box.EnterAllowed = false;
         box.SetCheckbox0(checkboxText ?? "", false);
         for (int i = 0; i < pkgs.Count; i++)
@@ -568,9 +587,9 @@ public sealed class SmartPushManager
         box.EnterAllowed = false;
         box.Values["buffIcon"] = p.Data.ImgPath;
         box.Values["buffDesc"] = buffDesc;
-        box.Values["maxCount"] = useCount;
-        box.Values["requireItemId"] = p.Data.RequireItemId;
-        box.Values["requireItemCount"] = p.Data.RequireItemCount;
+        // smartpush.cpp:1158-1167: CItem + SetItemEntry(item, name, 1, requireCount, useCount, -1, 1)
+        if (field.CreateRequireItem?.Invoke(p.Data.RequireItemId, (int)p.Data.RequireItemCount) is { Item: not null } req)
+            box.SetItemEntry(req.Item, req.Name, 1, (int)p.Data.RequireItemCount, useCount, -1, 1, req.TextColor);
         notices.ShowBox?.Invoke(box);
     }
 
@@ -578,7 +597,7 @@ public sealed class SmartPushManager
     void ShowBuffItemConfirm(Push p)
     {
         string lower = p.Data.Content.ToLowerInvariant();
-        int itemId = field.FindBestBuffItemId(p.Data.ActionValue);
+        int itemId = field.FindBestBuffItemId(BuffAbilityOf(p.Data.Content));
         if (itemId == 0)
         {
             string btn = common($"s_mastery_{lower}_button");
