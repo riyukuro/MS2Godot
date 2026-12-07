@@ -34,6 +34,8 @@ public static class SubSceneId
 public sealed class MovieLayers
 {
     readonly bool[] visible = new bool[CommonDepth.Max];
+    bool moviesVisible = true;
+    int visibleStep;
 
     public MovieLayers() { Array.Fill(visible, true); }
 
@@ -43,14 +45,88 @@ public sealed class MovieLayers
     /// <summary>CFeatureManager::IsFeatureEnabled; null: every feature off.</summary>
     public Func<int, bool> FeatureEnabled;
 
-    public bool IsVisible(int layer) => layer < 0 || layer >= visible.Length || visible[layer];
+    /// <summary>GFxManager::SetMoviesVisible (@0x1422ae960, gfxmanager.cpp:370): global movie visibility (false in 0x6200020).</summary>
+    public bool MoviesVisible => moviesVisible;
+
+    /// <summary>CUIService::m_nCursor (0..3, uiservice.cpp:1798): the active CommonDepth.setVisibleStep step.</summary>
+    public int VisibleStep => visibleStep;
+
+    public bool IsVisible(int layer) => moviesVisible && (layer < 0 || layer >= visible.Length || visible[layer]);
 
     /// <summary>CUIService::SetMovieLayerVisible. setVisibleLayer ignores a layer CommonDepth has no sprite for.</summary>
     public void SetVisible(int layer, bool on)
     {
         if (layer < 0 || layer >= visible.Length || visible[layer] == on) return;
+        bool was = IsVisible(layer);
         visible[layer] = on;
-        Changed?.Invoke(layer, on);
+        bool now = IsVisible(layer);
+        if (was != now) Changed?.Invoke(layer, now);
+    }
+
+    /// <summary>GFxManager::SetMoviesVisible (@0x1422ae960, gfxmanager.cpp:370-382): hides or restores every layer without
+    /// altering individual layer flags.</summary>
+    public void SetMoviesVisible(bool on)
+    {
+        if (moviesVisible == on) return;
+        moviesVisible = on;
+        for (int i = 0; i < visible.Length; i++)
+            if (visible[i]) Changed?.Invoke(i, on);
+    }
+
+    /// <summary>
+    /// CUIService::CycleCursor (@0x141adbb40, uiservice.cpp:1798-1804): steps m_nCursor 0..3 and runs
+    /// <see cref="SetVisibleStep"/>.
+    /// </summary>
+    public int CycleVisibleStep()
+    {
+        visibleStep = (visibleStep + 1) % 4;
+        SetVisibleStep(visibleStep);
+        return visibleStep;
+    }
+
+    /// <summary>
+    /// CommonDepth.setVisibleStep via GFxManager::SetMoviesVisibleStep (@0x1422aeaa0, gfxmanager.cpp:386-398):
+    /// step 0 shows every layer; step 1 keeps Damage, KillCount, UpperHpBar and ScreenMask; step 2 keeps Damage and
+    /// ScreenMask; step 3 keeps only ScreenMask.
+    /// </summary>
+    public void SetVisibleStep(int step)
+    {
+        visibleStep = step;
+        for (int i = 0; i < visible.Length; i++)
+            SetVisible(i, step == 0);
+        if (step == 1)
+        {
+            SetVisible(CommonDepth.Damage, true);
+            SetVisible(CommonDepth.KillCount, true);
+            SetVisible(CommonDepth.UpperHpBar, true);
+            SetVisible(CommonDepth.ScreenMask, true);
+        }
+        else if (step == 2)
+        {
+            SetVisible(CommonDepth.Damage, true);
+            SetVisible(CommonDepth.ScreenMask, true);
+        }
+        else if (step == 3)
+        {
+            SetVisible(CommonDepth.ScreenMask, true);
+        }
+    }
+
+    /// <summary>UISceneGameScreenShot::vfunc_48 (@0x141acd290, uiscenegame.cpp:1689-1723): enters sub scene 0x6200020 and
+    /// calls SetMoviesVisible(0).</summary>
+    public void EnterUiHidden()
+    {
+        EnterSubScene(SubSceneId.UiHidden);
+        SetMoviesVisible(false);
+    }
+
+    /// <summary>UISceneGameScreenShot::vfunc_49 (@0x141acd5e0, uiscenegame.cpp:1727-1744): leaves sub scene 0x6200020 and
+    /// calls SetMoviesVisible(1).</summary>
+    public void LeaveUiHidden()
+    {
+        if (OtherSubScene != SubSceneId.UiHidden) return;
+        LeaveSubScene(SubSceneId.UiHidden);
+        SetMoviesVisible(true);
     }
 
     /// <summary>
