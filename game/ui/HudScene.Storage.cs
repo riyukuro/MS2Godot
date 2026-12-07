@@ -69,6 +69,7 @@ public partial class HudScene
             DepositMax = hudModel.Tables.StoreDepositMax,
             WithdrawMax = hudModel.Tables.StoreWithdrawMax,
         };
+        storageSender.ServiceRequested += () => GD.Print("storage: the service purchase dialog is not ported");   // once per sender, not per window open
     }
 
     /// <summary>CStore::OnError's texts (and the checks of the sends that share them).</summary>
@@ -143,7 +144,6 @@ public partial class HudScene
         };
         c.NoticeText += SystemNoticeText;
         c.Button += name => GD.Print($"storage: {name} is not ported");
-        storageSender.ServiceRequested += () => GD.Print("storage: the service purchase dialog is not ported");
         c.Unloaded += () =>
         {
             storeMovie?.Host.Unload(); storeMovie?.QueueFree(); storeMovie = null;

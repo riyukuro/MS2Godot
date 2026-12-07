@@ -166,24 +166,24 @@ public partial class HudScene : Node, IUiStageHost
             livePortals.ChannelsChanged += ChannelsChanged;
             livePortals.GameToGameFailed += OnGameToGameFailed;
             livePortals.CastingBar = CastingBar;
-            livePortals.ItemRank = id => hudModel?.Tables?.Items?.Get(id)?.Rank ?? 0;
-            livePortals.ItemExists = id => hudModel?.Tables?.Items is not { } items || items.Get(id) != null;
-            livePortals.CommonBoxSink = id => MessageBoxQueue.ShowCommon(id, 0, null, "");
+            sinks.Own(v => livePortals.ItemRank = v, () => livePortals.ItemRank, (Func<int, int>)(id => hudModel?.Tables?.Items?.Get(id)?.Rank ?? 0));
+            sinks.Own(v => livePortals.ItemExists = v, () => livePortals.ItemExists, (Func<int, bool>)(id => hudModel?.Tables?.Items is not { } items || items.Get(id) != null));
+            sinks.Own(v => livePortals.CommonBoxSink = v, () => livePortals.CommonBoxSink, (Action<int>)(id => MessageBoxQueue.ShowCommon(id, 0, null, "")));
             livePortals.TaxiKey = TaxiKey;
             livePortals.InteractUiDialog = OpenInteractDialog;
             livePortals.InteractUiDialogClosed = InteractDialogClosed;
             livePortals.InteractUiDialogClose = CloseInteractDialog;
             livePortals.InteractFlagTooltipHide = HideGuildFlagTooltip;
             livePortals.InteractFlagTooltipShow = ShowGuildFlagTooltip;
-            livePortals.TaskEventSink = (m, title) => TaskEventNotices.Show(m, title, EnsureRewardNotify(), key => hudModel.Tables.Common(key), hudModel.Tables.ItemName, SystemNoticeText);
-            livePortals.ReactorRewardSink = (id, grade) => EnsureRewardNotify()?.ShowItemReward(id, grade);
-            livePortals.PickupRewardSink = (id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade);
-            livePortals.TalkRewardSink = (id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade);
-            livePortals.CashCouponSink = id => EnsureRewardNotify()?.ShowCashCoupon(id);
-            livePortals.GameMenuDirty = () => gameMenu?.MarkDirty();
-            livePortals.InventoryButtonsDirty = InventoryLevelButtons;
-            livePortals.PetItemSlotRefresh = uid => inventory?.RefreshItemSlot(uid);   // petmanager.cpp:807, :833: the 0x4e2d dialog when open
-            livePortals.PetInfoInit = (up, attack, auto) => gameMenu?.InitPetInfo(up, attack, auto);   // :810, :836: the 0x4e28 dialog when open
+            sinks.Own(v => livePortals.TaskEventSink = v, () => livePortals.TaskEventSink, (Action<Ms2.Net.Packets.TaskEventMessage, string>)((m, title) => TaskEventNotices.Show(m, title, EnsureRewardNotify(), key => hudModel.Tables.Common(key), hudModel.Tables.ItemName, SystemNoticeText)));
+            sinks.Own(v => livePortals.ReactorRewardSink = v, () => livePortals.ReactorRewardSink, (Action<int, int>)((id, grade) => EnsureRewardNotify()?.ShowItemReward(id, grade)));
+            sinks.Own(v => livePortals.PickupRewardSink = v, () => livePortals.PickupRewardSink, (Action<int, int>)((id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade)));
+            sinks.Own(v => livePortals.TalkRewardSink = v, () => livePortals.TalkRewardSink, (Action<int, int>)((id, grade) => EnsureRewardNotify()?.ShowPickedItem(id, grade)));
+            sinks.Own(v => livePortals.CashCouponSink = v, () => livePortals.CashCouponSink, (Action<int>)(id => EnsureRewardNotify()?.ShowCashCoupon(id)));
+            sinks.Own(v => livePortals.GameMenuDirty = v, () => livePortals.GameMenuDirty, (Action)(() => gameMenu?.MarkDirty()));
+            sinks.Own(v => livePortals.InventoryButtonsDirty = v, () => livePortals.InventoryButtonsDirty, (Action)(InventoryLevelButtons));
+            sinks.Own(v => livePortals.PetItemSlotRefresh = v, () => livePortals.PetItemSlotRefresh, (Action<long>)(uid => inventory?.RefreshItemSlot(uid)));   // petmanager.cpp:807, :833: the 0x4e2d dialog when open
+            sinks.Own(v => livePortals.PetInfoInit = v, () => livePortals.PetInfoInit, (Action<bool, bool, int>)((up, attack, auto) => gameMenu?.InitPetInfo(up, attack, auto)));   // :810, :836: the 0x4e28 dialog when open
             WatchReconnect(livePortals);
         }
         sizeSource = GetViewport();
@@ -191,6 +191,9 @@ public partial class HudScene : Node, IUiStageHost
     }
 
     Action restoreScale;
+
+    /// <summary>The live session's callbacks this scene set; given back in _ExitTree (the session outlives the scene).</summary>
+    readonly OwnedSinks sinks = new();
 
     /// <summary>
     /// The field draws to the whole window, as the client's back buffer is the window's client area and every movie's
@@ -264,6 +267,9 @@ public partial class HudScene : Node, IUiStageHost
                 livePortals.InteractFlagTooltipShow = null;
             }
         }
+        sinks.ReleaseAll();
+        unwatchWedding2?.Invoke();     // the manager's results outlive this scene
+        unwatchWedding2 = null;
         unwatchDamage?.Invoke();
         unwatchDamage = null;
         UnwatchPvp();
