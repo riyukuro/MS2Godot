@@ -15,6 +15,11 @@ public class ChangeAttributesPacketTests {
         p.Write(w);
         return Convert.ToHexString(w.Buffer.AsSpan(0, w.Length).ToArray());
     }
+    static string Hex(IProfileOutPacket p, ProtocolProfile profile) {
+        var w = new ByteWriter();
+        p.Write(w, profile);
+        return Convert.ToHexString(w.Buffer.AsSpan(0, w.Length).ToArray());
+    }
 
     [Test] public void OpcodesMatchBothClients() {
         // KMS2 RecvOp 200 / SendOp 0x75 (commonfiles/opcodes.h:207, :422); GMS2 upstream SendOp / RecvOp ChangeAttributes
@@ -88,13 +93,31 @@ public class ChangeAttributesPacketTests {
         Assert.That(ChangeAttributesRequest.PetRemake(1, 2).SentOn(ProtocolProfile.Gms2), Is.True);
     }
 
-    /// <summary>RemakeOptionDebug::vfunc_1 (@0x1406175b0): mode 7 is the remake record (uid, 0, no locks) then u8 kind and i32
-    /// value; the GMS2 client has no mode 7.</summary>
+    /// <summary>RemakeOptionDebug::vfunc_1 (KMS @0x1406175b0, mode 7; GMS2 @0x140391fe0, mode 5): the remake record
+    /// (uid, ingredient, locks) then u8 kind and i32 value.</summary>
     [Test] public void DebugRollIsTheRemakeRecordThenKindAndValue() {
         Assert.That(Hex(ChangeAttributesRequest.Debug(0x0102)),
             Is.EqualTo("07" + "0201000000000000" + "0000000000000000" + "00" + "00" + "00000000"));
         Assert.That(Hex(ChangeAttributesRequest.Debug(0x0102, 2, 100000)),
             Is.EqualTo("07" + "0201000000000000" + "0000000000000000" + "00" + "02" + "A0860100"));
-        Assert.That(ChangeAttributesRequest.Debug(1).SentOn(ProtocolProfile.Gms2), Is.False);
+        Assert.That(ChangeAttributesRequest.Debug(1).SentOn(ProtocolProfile.Gms2), Is.True);
+        Assert.That(Hex(ChangeAttributesRequest.Debug(0x0102, 2, 100000), ProtocolProfile.Gms2),
+            Is.EqualTo("05" + "0201000000000000" + "0000000000000000" + "00" + "02" + "A0860100"));
+    }
+
+    /// <summary>GMS2 UIItemRemakeOptionDialog::vfunc_79 (@0x1409eaaf0): kinds 1 and 2 carry ApplyUid + body, kind 4 is
+    /// OnRemakeError (u8 flag, i32 code), kind 6 is the 0-byte debug resend.</summary>
+    [Test] public void Gms2ReadsKindsOneTwoFourErrorAndSixDebug() {
+        foreach (byte kind in new byte[] { 1, 2 }) {
+            var w = new ByteWriter(); w.WriteByte(kind); w.WriteLong(55); w.WriteByte(0xEF);
+            var r = Reader(w); var p = ChangeAttributesPacket.Read(r, ProtocolProfile.Gms2);
+            Assert.That((p.IsGms2, p.Kind, p.ApplyUid, p.HasBody, r.Available), Is.EqualTo((true, kind, 55L, true, 1)));
+        }
+        var we = new ByteWriter(); we.WriteByte(4); we.WriteByte(1); we.WriteInt(5);
+        var re = Reader(we); var pe = ChangeAttributesPacket.Read(re, ProtocolProfile.Gms2);
+        Assert.That((pe.IsGms2, pe.Kind, pe.Flag, pe.Code, re.Available), Is.EqualTo((true, (byte)4, (byte)1, 5, 0)));
+        var wd = new ByteWriter(); wd.WriteByte(6);
+        var rd = Reader(wd); var pd = ChangeAttributesPacket.Read(rd, ProtocolProfile.Gms2);
+        Assert.That((pd.IsGms2, pd.Kind, pd.HasBody, rd.Available), Is.EqualTo((true, (byte)6, false, 0)));
     }
 }

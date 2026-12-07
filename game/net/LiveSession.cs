@@ -3536,7 +3536,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.ChangeAttributes))
             {
                 var cr = p.Reader();
-                var ca = ChangeAttributesPacket.Read(cr);   // UIItemRemakeOptionDialog::vfunc_79 (@0x14129daa0)
+                var ca = ChangeAttributesPacket.Read(cr, GameProfile);   // UIItemRemakeOptionDialog::vfunc_79 (KMS @0x14129daa0, GMS2 @0x1409eaaf0)
                 GD.Print($"live: change attributes kind {ca.Kind}");
                 ChangeAttributesReceived?.Invoke(ca, cr);
             }

@@ -132,6 +132,78 @@ public class ItemRemakeOptionDialogTests
 
     [GameData]
     [Test]
+    public void Gms2SelectComputesIngredientsLocallyAndHandlesKindsFourAndSix()
+    {
+        // GMS2 UIItemRemakeOptionDialog::onSelectItem (@0x1409ec180) and vfunc_79 (@0x1409eaaf0):
+        // local ingredient computation (calcGetItemRemakeIngredientNew), kind 4 error, kind 6 debug resend, no mode 3 keep.
+        var r = new Rig(gms2: true);
+        var it = r.AddGood(41, rarity: 4); // armour subtype 13, limitLevel 50, remakeCount 3
+        Assert.That(r.C.OnCallback("onSelectItem", new object[] { "41" }), Is.True);
+        Assert.That(r.Sent, Is.Empty, "GMS2 selects locally without mode 4");
+        Assert.That((r.C.State, r.C.Cur, r.C.OptionCount), Is.EqualTo((2, it, 2)));
+        Assert.That(r.Model.ItemSlots.ContainsKey(ItemRemakeOptionDialogController.IngredientPrefix + "0"), Is.True);
+        Assert.That(r.Model.ItemSlots.ContainsKey(ItemRemakeOptionDialogController.IngredientPrefix + "1"), Is.True);
+        Assert.That(r.Model.ItemSlots.ContainsKey(ItemRemakeOptionDialogController.IngredientPrefix + "2"), Is.True);
+
+        // Short ingredients refuse without sending anything.
+        r.C.OnClickRemake(41, -1);
+        Assert.That((r.Sent.Count, r.Notices.Last(), r.C.State), Is.EqualTo((0, r.T("s_itemremake_error_server_lack_price"), 2)));
+
+        // Supply exact calcGetItemRemakeIngredientNew counts (BlueCrystal=1, CrystalPiece=390, MetaCell=14).
+        r.ByTag[ItemTags.ByName("BlueCrystal")] = 1;
+        r.ByTag[ItemTags.ByName("CrystalPiece")] = 390;
+        r.ByTag[ItemTags.ByName("MetaCell")] = 14;
+        r.C.OnClickRemake(41, -1);
+        Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ChangeAttributesRequest.Remake(41))));
+        Assert.That((r.C.State, r.C.InputLocked), Is.EqualTo((3, true)));
+
+        // GMS2 kind 4 is OnRemakeError (flag 0 returns state 3 -> 2).
+        r.C.OnPacket(new ChangeAttributesPacket(4) { IsGms2 = true, Flag = 0, Code = 5 }, null);
+        Assert.That((r.C.State, r.C.InputLocked, r.Notices.Last()), Is.EqualTo((2, false, r.F("s_itemremake_error_server_lack_price", 0, 5))));
+
+        // GMS2 kind 6 is the GM debug resend (does NOT run KMS OnLastResult).
+        int resends = 0;
+        r.C.DebugResend += () => resends++;
+        r.C.OnPacket(new ChangeAttributesPacket(6) { IsGms2 = true }, null);
+        Assert.That((resends, r.C.State), Is.EqualTo((1, 2)));
+
+        // Kind 1 result followed by keep (0) sends nothing on GMS2.
+        r.Sent.Clear();
+        r.C.OnPacket(new ChangeAttributesPacket(1) { IsGms2 = true, ApplyUid = 41, HasBody = true }, Rig.Body(4, (5, 7)));
+        r.C.OnClickApply(0);
+        Assert.That(r.Sent, Is.Empty, "GMS2 has no mode 3 keep send");
+    }
+
+    [Test]
+    public void Gms2RemakeIngredientsMatchLuaOracle()
+    {
+        static (int c1, int c2, int c3, int t1) Calc(int sub, int cnt, int rar, int lv)
+        {
+            var it = Item.Create(new ItemData { Id = 1, Type = 1, Subtype = sub, LevelLimit = lv }, rar);
+            it.Record = new EquipItem { Id = 1, RemakeCount = cnt };
+            var list = ItemRemakeOptionDialogController.Gms2RemakeIngredients(it);
+            return (list[0].Count, list[1].Count, list[2].Count, list[0].Tag);
+        }
+        int blue = ItemTags.ByName("BlueCrystal"), red = ItemTags.ByName("RedCrystal"), green = ItemTags.ByName("GreenCrystal");
+        Assert.That(Calc(13, 0, 4, 50), Is.EqualTo((1, 200, 11, blue)));
+        Assert.That(Calc(13, 3, 4, 50), Is.EqualTo((1, 390, 14, blue)));
+        Assert.That(Calc(13, 14, 4, 50), Is.EqualTo((1, 4063, 25, blue)));
+        Assert.That(Calc(13, 20, 4, 50), Is.EqualTo((1, 4063, 25, blue)));
+        Assert.That(Calc(13, 3, 5, 60), Is.EqualTo((5, 1600, 210, blue)));
+        Assert.That(Calc(13, 5, 6, 70), Is.EqualTo((5, 3600, 240, blue)));
+        Assert.That(Calc(22, 2, 4, 50), Is.EqualTo((2, 624, 26, blue)));
+        Assert.That(Calc(30, 4, 5, 60), Is.EqualTo((10, 4000, 450, red)));
+        Assert.That(Calc(31, 4, 5, 60), Is.EqualTo((5, 2000, 225, red)));
+        Assert.That(Calc(40, 0, 4, 50), Is.EqualTo((1, 200, 11, red)));
+        Assert.That(Calc(41, 3, 5, 60), Is.EqualTo((5, 1600, 210, red)));
+        Assert.That(Calc(18, 0, 4, 45), Is.EqualTo((2, 200, 11, green)));
+        Assert.That(Calc(18, 0, 5, 42), Is.EqualTo((1, 400, 165, green)));
+        Assert.That(Calc(18, 0, 5, 45), Is.EqualTo((10, 400, 165, green)));
+        Assert.That(Calc(18, 3, 5, 50), Is.EqualTo((25, 1600, 210, green)));
+    }
+
+    [GameData]
+    [Test]
     public void LoadSendsOpenedAndLocksInput()
     {
         // OnLoadComplete (:238): state 0, input off, mode 6 [1]
