@@ -4402,6 +4402,8 @@ public partial class HudScene : Node, IUiStageHost
         return offlineMe = me;
     }
 
+    Action unwatchMyInfoCodi;
+
     /// <summary>CUIService::ToggleDialog(0x2711): open when closed, else vfunc_67.</summary>
     void ToggleMyInfo()
     {
@@ -4419,6 +4421,7 @@ public partial class HudScene : Node, IUiStageHost
     void OpenMyInfo()
     {
         if (GuideRefusesOpen("MyInfoDialog")) return;
+        unwatchMyInfoCodi?.Invoke(); unwatchMyInfoCodi = null;
         if (myInfoMovie != null) { myInfoMovie.Host.Unload(); myInfoMovie.QueueFree(); myInfoMovie = null; }
         var live = Ms2Godot.Net.LiveSession.Instance;
         var me = live != null ? live.Me : OfflineMe();
@@ -4473,16 +4476,24 @@ public partial class HudScene : Node, IUiStageHost
         {
             live.AchievesChanged += Changed; live.OwnMottoChanged += c.TodayMemoChanged;
             live.OwnCodiTabActivated += OnCodiActivated; live.OwnCodiTabActiveChanged += OnCodiActiveChanged;
+            Action unwatchCodi = () =>
+            {
+                live.OwnCodiTabActivated -= OnCodiActivated;
+                live.OwnCodiTabActiveChanged -= OnCodiActiveChanged;
+            };
+            unwatchMyInfoCodi = unwatchCodi;
         }
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var myUnwatchCodi = unwatchMyInfoCodi;
         c.Unloaded += () =>
         {
             me.Changed -= Changed; me.StatPoints.Changed -= Changed; me.EquipChanged -= EquipChanged; me.OtherStatsChanged -= OtherStatsChanged;
             if (live != null)
             {
                 live.AchievesChanged -= Changed; live.OwnMottoChanged -= c.TodayMemoChanged;
-                live.OwnCodiTabActivated -= OnCodiActivated; live.OwnCodiTabActiveChanged -= OnCodiActiveChanged;
             }
+            myUnwatchCodi?.Invoke();
+            if (unwatchMyInfoCodi == myUnwatchCodi) unwatchMyInfoCodi = null;
             m.Host.Unload();
             m.QueueFree();
             if (myInfoMovie == m) myInfoMovie = null;

@@ -52,6 +52,11 @@ public partial class HudScene
         unwatchEnchantScroll = null;
         unwatchAttend?.Invoke();
         unwatchAttend = null;
+        unwatchMyInfoCodi?.Invoke();
+        unwatchMyInfoCodi = null;
+        unwatchCloset?.Invoke();
+        unwatchCloset = null;
+        if (hudModel?.Keys != null) hudModel.Keys.ClosetTabName = null;
         CinematicUnwire();
         if (cooltimesWired != null && playerInfo != null)
         {

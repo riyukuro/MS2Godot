@@ -86,6 +86,21 @@ public class HudTeardownCensusTests
         Assert.That(previewText, Does.Not.Contain("itemPreviewHudOn = now;"), "cursor null check must run before mutating HUD mode state");
     }
 
+    [Test]
+    public void MyInfoCodiClosetAndItemPreviewTeardownAreGuarded()
+    {
+        var ui = UiDir();
+        string teardownText = File.ReadAllText(Path.Combine(ui, "HudScene.Teardown.cs"));
+        string previewText = File.ReadAllText(Path.Combine(ui, "HudScene.ItemPreview.cs"));
+        string closetText = File.ReadAllText(Path.Combine(ui, "HudScene.Closet.cs"));
+
+        Assert.That(teardownText, Does.Contain("unwatchMyInfoCodi"), "MyInfo codi tab subscriptions must unwatch on HUD teardown");
+        Assert.That(teardownText, Does.Contain("ClosetTabName = null"), "ClosetTabName must be cleared on HUD teardown");
+        Assert.That(closetText, Does.Contain("unwatchCloset"), "Closet live subscriptions must unwatch on HUD teardown");
+        Assert.That(previewText, Does.Contain("if (itemPreview == c)"), "ItemPreview Unloaded must guard against stale controller");
+        Assert.That(previewText, Does.Contain("if (itemPreviewMovie == m)"), "ItemPreview Unloaded must guard against stale movie");
+    }
+
     static string UiDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)

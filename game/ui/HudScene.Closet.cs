@@ -13,6 +13,7 @@ public partial class HudScene
 {
     ClosetDialogController closet;                   // from open until the close
     MovieDialog closetMovie;                         // the movie, from open until the unload
+    Action unwatchCloset;                            // live subscriptions + ClosetTabName cleared on unload or HUD teardown
 
     bool ClosetOpen => closet != null && !closet.IsClosed;
 
@@ -20,6 +21,7 @@ public partial class HudScene
     void ToggleCloset()
     {
         if (ClosetOpen) { closet.Close(); return; }
+        unwatchCloset?.Invoke(); unwatchCloset = null;
         if (closetMovie != null) { closetMovie.Host.Unload(); closetMovie.QueueFree(); closetMovie = null; }
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new ClosetDialogController
@@ -28,6 +30,8 @@ public partial class HudScene
             InBattle = () => live?.SelfInBattle ?? false,
             KeyName = id => hudModel.Keys is { } k ? k.GetKeyName(k.FindKeyByActionAndPriority(id, 0)) ?? "" : "",
         };
+        if (!c.CanOpen(hudModel)) return;
+        Action unwatchLive = null;
         if (live != null)
         {
             c.Send = live.SendWardrobe;
@@ -48,7 +52,7 @@ public partial class HudScene
             live.Me.OwnItemPutOn += put;
             live.Me.OwnItemPutOff += put;
             live.Me.OwnItemTakenOff += invalidate;
-            c.Unloaded += () =>
+            unwatchLive = () =>
             {
                 live.WardrobeReceived -= onTab;
                 live.OwnSkinChanged -= invalidate;
@@ -57,16 +61,25 @@ public partial class HudScene
                 live.Me.OwnItemTakenOff -= invalidate;
             };
         }
-        if (!c.CanOpen(hudModel)) return;
         if (hudModel.Keys != null) hudModel.Keys.ClosetTabName = c.TabNameForKeyId;
+        Action unwatch = () =>
+        {
+            unwatchLive?.Invoke();
+            if (hudModel?.Keys != null && hudModel.Keys.ClosetTabName == c.TabNameForKeyId) hudModel.Keys.ClosetTabName = null;
+        };
+        unwatchCloset = unwatch;
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            if (hudModel?.Keys != null && hudModel.Keys.ClosetTabName == c.TabNameForKeyId) hudModel.Keys.ClosetTabName = null;
-            closetMovie?.Host.Unload(); closetMovie?.QueueFree(); closetMovie = null;
+            unwatch();
+            if (unwatchCloset == unwatch) unwatchCloset = null;
+            m.Host.Unload(); m.QueueFree();
+            if (closetMovie == m) closetMovie = null;
+            if (closet == c) closet = null;
         };
         closet = c;
-        closetMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        uiRoot.AddChild(closetMovie);
+        closetMovie = m;
+        uiRoot.AddChild(m);
     }
 
     /// <summary>The live run's closet step: opens the closet and answers a save or a put on of the open tab; false when it

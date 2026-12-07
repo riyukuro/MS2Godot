@@ -79,18 +79,20 @@ public partial class HudScene
         };
         if (live?.GameSession is { } gs) c.Now = () => gs.ServerTime;
         if (!c.Open(hudModel, item, arg)) return;
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            FreeItemPreviewView();
-            itemPreviewMovie?.Host.Unload(); itemPreviewMovie?.QueueFree(); itemPreviewMovie = null;
+            if (itemPreview == c) { FreeItemPreviewView(); itemPreview = null; }
+            m.Host.Unload(); m.QueueFree();
+            if (itemPreviewMovie == m) itemPreviewMovie = null;
         };
         itemPreview = c;
-        itemPreviewMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        HookItemPreviewAvatar(itemPreviewMovie, c);
+        itemPreviewMovie = m;
+        HookItemPreviewAvatar(m, c);
         double openMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         long openBytes = System.GC.GetAllocatedBytesForCurrentThread() - alloc0;
-        GD.Print($"item preview: load={itemPreviewMovie.Loaded} avatar={c.Avatar} openMs={openMs:F2} allocBytes={openBytes}");
-        uiRoot.AddChild(itemPreviewMovie);
+        GD.Print($"item preview: load={m.Loaded} avatar={c.Avatar} openMs={openMs:F2} allocBytes={openBytes}");
+        uiRoot.AddChild(m);
     }
 
     /// <summary>Binds "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;" to AvatarView (or RideeAvatarView for mounts), CubeAvatarView,
