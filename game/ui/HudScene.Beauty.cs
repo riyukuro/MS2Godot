@@ -325,7 +325,7 @@ public partial class HudScene
             Sales = live.BeautySales,
             PlayerLevel = () => live.Me.User?.Level ?? 0,
             Send = live.SendBeauty,
-            ItemCount = id => live.Items.All.Where(e => e.Id == id).Sum(e => (long)e.Amount),   // same sum as the shop's BindLiveState
+            ItemCount = id => live.ItemCount(id, 0),   // FUN_140a5f180(id, 0): the items the character can use
             GuildFund = () => live.Guilds?.Info?.Fund ?? 0,
             ItemName = id => hudModel.Tables.ItemName(id) ?? "",
             EquippedRows = () => OwnColoringRows(live),

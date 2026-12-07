@@ -48,27 +48,18 @@ public partial class HudScene
     Ms2.Ui.Items.Item PetBagItemById(Ms2Godot.Net.LiveSession live, int id)
     {
         if (id == 0 || live == null) return null;
-        var found = FirstOfId(live.Pets.Inventory?.All, id) ?? FirstOfId(live.Items.All, id);
-        return found != null ? InventoryController.ToItem(found, hudModel.Tables.Items) : null;
-    }
-
-    static Ms2.Net.Packets.EquipItem FirstOfId(System.Collections.Generic.IEnumerable<Ms2.Net.Packets.EquipItem> items, int id)
-    {
-        if (items == null) return null;
-        foreach (var e in items)
-            if (e.Id == id) return e;
-        return null;
+        var table = hudModel.Tables.Items;
+        // CPetInventory::FindUsableItemById (petmanager.cpp:252) skips what PC::CanUseItem refuses, then FUN_140a5e2e0 (inventory.cpp:663) does the same
+        var found = Ms2.Ui.Items.InventoryCount.FirstByIdPetBagFirst(live.Pets.Inventory?.All, live.Items.All, table, id, live.CharacterId, live.ServerTime);
+        return found != null ? InventoryController.ToItem(found, table) : null;
     }
 
     /// <summary>CPetManager::CountItems(id, 0) (@0x140c89440): the pet bag's count of the id plus the inventory's (FUN_140a5f180).</summary>
-    static int PetBagCount(Ms2Godot.Net.LiveSession live, int id)
+    int PetBagCount(Ms2Godot.Net.LiveSession live, int id)
     {
         if (live == null) return 0;
-        int n = live.Items.CountById(id, 0);
-        if (live.Pets.Inventory is { } bag)
-            foreach (var e in bag.All)
-                if (e.Id == id) n += e.Amount;
-        return n;
+        // CPetInventory::GetItemCount (petmanager.cpp:396) skips what PC::CanUseItem refuses, as FUN_140a5f180 does (inventory.cpp:798)
+        return Ms2.Ui.Items.InventoryCount.ByIdWithPetBag(live.Pets.Inventory?.All, live.Items.All, hudModel.Tables.Items, id, live.CharacterId, live.ServerTime);
     }
 
     internal bool OpenItemAutoUseScripted() => OpenItemAutoUse() && ItemAutoUseOpen;

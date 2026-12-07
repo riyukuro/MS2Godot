@@ -37,8 +37,8 @@ public partial class HudScene
             BagItems = () => live.Items.All.Where(e => live.Items.TabOf?.Invoke(e.Id) == 0).Select(ItemOf).Where(i => i != null),
             EquippedItems = () => (live.Me.Equips ?? Array.Empty<EquipItem>()).Select(ItemOf).Where(i => i != null),
             Meso = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,
-            CountById = id => live.Items.All.Where(e => e.Id == id).Sum(e => e.Amount),
-            CountByTag = tag => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, tables.Items, tag),
+            CountById = BagCountOf,                                     // FUN_140a5f180(id, 0) (uiitemmergeoptiondialog.cpp:676, :1070)
+            CountByTag = BagCountOfTag,                                 // GetItemCountByTag(tag, 0) (uiitemmergeoptiondialog.cpp:674, :1065)
             Notice = SystemNoticeText,
             MissingBox = text => MessageBoxQueue.Show(MessageBoxQueue.Create(0, text, null, "")),
             ChatLine = text => ChatLog.AddSystemLine(text, TalkKind.SystemNotice),

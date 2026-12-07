@@ -1655,6 +1655,26 @@ public class ShopTests
         Assert.That(sent, Is.EqualTo(new[] { new ShopBuyRequest(1, 1, 106) }));
     }
 
+    /// <summary>FUN_140a5f180(id, 0) (uishopdialog.cpp:866, :2126): the shop's item count skips an expired item and one bound to
+    /// another character, as PC::CanUseItem does.</summary>
+    [Test]
+    [GameData]
+    public void BindLiveStateItemCountSkipsItemsTheCharacterCannotUse()
+    {
+        Packs();
+        var model = NewModel();
+        var (_, c) = Load(model);
+        const long now = 1_000_000, me = 5, other = 9;
+        var items = new List<EquipItem>
+        {
+            new() { Id = 20000028, Uid = 1, Amount = 2, Rarity = 1, ExpiryTime = now - 10 },
+            new() { Id = 20000028, Uid = 2, Amount = 4, Rarity = 1, Transfer = new ItemTransfer { HasBinding = true, BindingId = other } },
+            new() { Id = 20000028, Uid = 3, Amount = 7, Rarity = 1 },
+        };
+        c.BindLiveState(() => null, () => null, () => null, () => null, () => items, () => 0, model.Tables.Items, null, () => me, () => now);
+        Assert.That(c.ItemCount(20000028, 0), Is.EqualTo(7));
+    }
+
     [Test]
     [GameData]
     public void BindLiveStateWiresGuildFundTagCountSummonedPetPlayingScoreAndGates()

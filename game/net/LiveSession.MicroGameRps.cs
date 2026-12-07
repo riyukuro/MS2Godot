@@ -8,7 +8,7 @@ public partial class LiveSession
 {
     /// <summary>FUN_140b883c0 (@0x140b883c0): the rps event (CGameRule::GetRps) is held and the own count of its m_20 item, any
     /// rarity (Unk_Inventory::FUN_140a5f180(m_20, 0)), is above 0.</summary>
-    public bool RpsTicket() => Rps.Current is { } e && Items.CountById(e.UnreadValue, 0) > 0;
+    public bool RpsTicket() => Rps.Current is { } e && ItemCount(e.UnreadValue, 0) > 0;
 
     /// <summary>The held event's game data (GameEventRpsCli::OnStart loads it from the event's text), parsed once per text.</summary>
     public RpsGameData RpsGame()

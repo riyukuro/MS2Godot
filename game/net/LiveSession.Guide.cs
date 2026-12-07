@@ -215,8 +215,8 @@ public partial class LiveSession
         /// <summary>ExistShortcut (unit_1413a9df0.cpp:361): CKeyTable::GetQuickSlotSkillId (keytable.cpp:1478), the skill in
         /// the slot of the current page, 0 when the page or the slot holds none.</summary>
         public override int QuickSlotSkill(int slot) => s.KeyTable.Entry(s.KeyTable.CurrentPage, slot).SkillId;
-        /// <summary>ExistItem (unit_1413a8370.cpp:400): Unk_Inventory::HasItemCount (inventory.cpp:731), the count of any rarity.</summary>
-        public override bool HasItemCount(int itemId, int count) => s.Items.CountById(itemId, 0) >= count;
+        /// <summary>ExistItem (unit_1413a8370.cpp:400): Unk_Inventory::HasItemCount (inventory.cpp:731), the count of any rarity, the items the character can use (FUN_140a5f180).</summary>
+        public override bool HasItemCount(int itemId, int count) => s.ItemCount(itemId, 0) >= count;
         /// <summary>HasMoney (unit_1413a9df0_2.cpp:229-): type 0 is the meso balance DAT_143ab2898. STILL-OPEN: types 1-8
         /// (merat, karma, honor, lu and the four unnamed globals) have no balance here and read 0.</summary>
         public override long Balance(int moneyType) => moneyType == 0 ? s.Me.Meso : 0;

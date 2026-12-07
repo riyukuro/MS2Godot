@@ -64,7 +64,7 @@ public partial class HudScene
         {
             c.BindLiveState(
                 () => live.Guilds, () => live.Achieves, () => achieveTexts, () => live.Me,
-                () => live.Items.All, () => live.PlayingScoreUid, hudModel.Tables.Items, itemUse.Error);
+                () => live.Items.All, () => live.PlayingScoreUid, hudModel.Tables.Items, itemUse.Error, () => live.CharacterId, () => live.ServerTime);
             // PlotIndoorSize stays null: the plot's indoor size (FUN_1408a0d30) is not ported
             c.UgcHome = () => new ShopController.UgcHomeState(live.Home.HasInfo, live.Home.PlotId, null, live.Home.HasNoHome);
             c.BindLiveNetwork(live.SendShop, live.EndTalk);   // Close calls it only while a talk is open: SendNpcTalkMode0 sends NpcTalk 0 and clears the talk (m_nTalking 0, ResetTalk)

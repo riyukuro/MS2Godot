@@ -669,7 +669,7 @@ public partial class HudScene
         if (Net.LiveSession.Instance == null) return true;
         castSlotItemId ??= i => playerInfo?.ShownEntry(i).ItemId ?? 0;
         castKeyItemId ??= k => hudModel?.Keys?.GetQuickSlotItemIdByKey(k, playerInfo != null ? castSlotItemId : null) ?? 0;
-        ownItemCount ??= id => Net.LiveSession.Instance?.Items.CountById(id, 0) ?? 0;
+        ownItemCount ??= id => Net.LiveSession.Instance?.ItemCount(id, 0) ?? 0;
         return SkillCast.KeyItemHeld(key, castKeyItemId, ownItemCount);
     }
 

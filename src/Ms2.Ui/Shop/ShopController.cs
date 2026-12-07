@@ -214,9 +214,12 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         Func<IEnumerable<EquipItem>> items,
         Func<long> playingScoreUid,
         ItemDataTable itemTable,
-        Func<Item, int> itemUseError = null)
+        Func<Item, int> itemUseError = null,
+        Func<long> characterId = null,
+        Func<long> serverTime = null)
     {
-        ItemCount = (id, _) => items?.Invoke()?.Where(e => e.Id == id).Sum(e => (long)e.Amount) ?? 0;
+        // FUN_140a5f180(id, 0) (uishopdialog.cpp:866, :2126): the items the character can use (PC::CanUseItem)
+        ItemCount = (id, _) => InventoryCount.ById(items?.Invoke(), itemTable, id, 0, characterId?.Invoke() ?? 0, serverTime?.Invoke() ?? 0);
         ItemTagCount = tag => CountItemsByTag(items?.Invoke(), itemTable, tag, itemUseError);
         GuildFund = () => guilds?.Invoke()?.Info?.Fund ?? 0;
         IsInGuild = () => guilds?.Invoke()?.InGuild ?? false;

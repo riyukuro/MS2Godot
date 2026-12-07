@@ -21,7 +21,7 @@ public partial class LiveSession
         Event = () => Bingos.Current,
         ServerNow = () => ServerTime,
         ItemRank = id => Ms2.Ui.GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).Items.Get(id)?.Rank ?? 0,
-        ItemCount = (id, rank) => Items.CountById(id, rank),
+        ItemCount = (id, rank) => ItemCount(id, rank),   // GetItemCountByFilter (uibingoeventdialog.cpp:617): the items the character can use
         Send = SendEventBox,
     };
     Ms2.Ui.BingoBoard bingoBoard;
@@ -92,7 +92,7 @@ public partial class LiveSession
     {
         Events = () => CollectItemGroups.All,
         Values = UserValues,
-        ItemCount = (id, rarity) => Items.CountById(id, rarity),
+        ItemCount = (id, rarity) => ItemCount(id, rarity),   // GetItemCountByFilter (uicollectitemgroupeventdialog.cpp:297): the items the character can use
         Worn = id => Me?.Equips?.Any(e => e.Id == id) == true || Me?.Gems?.Any(e => e.Id == id) == true,
         Send = SendEventBox,
         Throttle = Ms2.Ui.PacketThrottle.Global,

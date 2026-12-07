@@ -101,4 +101,28 @@ public partial class InventoryTests
         Assert.That(InventoryCount.ByFilter(v, table, id, 0, false), Is.EqualTo(9), "GetItemCountByFilter(id, 0, 0)");
         Assert.That(InventoryController.BagCountOf(v, table, id), Is.EqualTo(9), "FUN_140a5f180");
     }
+
+    /// <summary>CPetManager::FindItemById / CountItems (petmanager.cpp:688, :704): the pet bag and the inventory each skip an expired
+    /// item and one bound to another character; an expired pet bag potion falls through to the inventory's usable one.</summary>
+    [Test]
+    [GameData]
+    public void ThePetBagReadsSkipItemsTheCharacterCannotUse()
+    {
+        Packs();
+        var table = NewModel().Tables.Items;
+        int id = PlainItemId(table);
+        var pet = new[]
+        {
+            new EquipItem { Id = id, Uid = 11, Amount = 2, Rarity = 1, ExpiryTime = Now - 10 },
+            new EquipItem { Id = id, Uid = 12, Amount = 5, Rarity = 1, Transfer = new ItemTransfer { HasBinding = true, BindingId = Other } },
+        };
+        var bag = new[]
+        {
+            new EquipItem { Id = id, Uid = 21, Amount = 3, Rarity = 1, Transfer = new ItemTransfer { HasBinding = true, BindingId = Other } },
+            new EquipItem { Id = id, Uid = 22, Amount = 4, Rarity = 1 },
+        };
+        Assert.That(InventoryCount.FirstByIdPetBagFirst(pet, bag, table, id, Me, Now)?.Uid, Is.EqualTo(22L), "FindItemById");
+        Assert.That(InventoryCount.ByIdWithPetBag(pet, bag, table, id, Me, Now), Is.EqualTo(4), "CountItems");
+        Assert.That(InventoryCount.ByIdWithPetBag(null, bag, table, id, Me, Now), Is.EqualTo(4), "no pet bag");
+    }
 }

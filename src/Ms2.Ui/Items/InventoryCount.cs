@@ -110,6 +110,16 @@ public static class InventoryCount
         return null;
     }
 
+    /// <summary>CPetManager::FindItemById (@0x140c892c0, petmanager.cpp:688): the pet bag's first item of the id the character can use
+    /// (CPetInventory::FindUsableItemById, :252), else the inventory's (<see cref="FirstById(IEnumerable{EquipItem}, ItemDataTable, int, long, long)"/>).</summary>
+    public static EquipItem FirstByIdPetBagFirst(IEnumerable<EquipItem> petBag, IEnumerable<EquipItem> bag, ItemDataTable table, int itemId, long characterId, long now) =>
+        FirstById(petBag, table, itemId, characterId, now) ?? FirstById(bag, table, itemId, characterId, now);
+
+    /// <summary>CPetManager::CountItems(id, 0) (@0x140c89440, petmanager.cpp:704): the pet bag's count of the id the character can use
+    /// (CPetInventory::GetItemCount, :396) plus the inventory's <see cref="ById(IEnumerable{EquipItem}, ItemDataTable, int, int, long, long)"/>.</summary>
+    public static int ByIdWithPetBag(IEnumerable<EquipItem> petBag, IEnumerable<EquipItem> bag, ItemDataTable table, int itemId, long characterId, long now) =>
+        ById(petBag, table, itemId, 0, characterId, now) + ById(bag, table, itemId, 0, characterId, now);
+
     // The same reads over the bag view the inventory window shows (Unk_Inventory's slots[category] in slot order; the tag reads
     // walk every category), with the view's server time and the local player's character id.
 
