@@ -103,6 +103,7 @@ public class BitmapClickTargetTests
     {
         var none = Make(0, 0);
         Assert.That(none.P.MouseTarget(130, 80), Is.SameAs(none.Row), "no image loaded");
+        Assert.That(none.P.MouseTarget(110, 60), Is.SameAs(none.Row), "no image loaded, at its origin");
         var hidden = Make(40, 40);
         hidden.Picture.visible = false;
         Assert.That(hidden.P.MouseTarget(130, 80), Is.SameAs(hidden.Row), "hidden");

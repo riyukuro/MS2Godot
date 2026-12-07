@@ -1608,13 +1608,12 @@ namespace Ms2.Avm2.Flash
             return TopMostResult.Continue;
         }
 
-        /// <summary>AvmBitmap::GetTopMostMouseEntity (sfr_as3_18.cpp:5881): a visible bitmap is hit inside its image's
-        /// rectangle; the result is its parent.</summary>
+        /// <summary>AvmBitmap::GetTopMostMouseEntity (sfr_as3_18.cpp:5881-5900): a visible bitmap is hit inside its image's
+        /// rectangle (<see cref="AsBitmap.HitsContent"/>); the result is its parent. Without an image (none loaded: 0 x 0 here)
+        /// nothing is found, not even at its origin.</summary>
         static TopMostResult BitmapTopMost(AsBitmap bm, double gx, double gy, TopMostDescr d)
         {
-            if (!bm.IsVisible || bm.bitmapData == null) return TopMostResult.FoundNothing;
-            var (lx, ly) = bm.GlobalToLocal(gx, gy);
-            if (!new RectD(0, 0, bm.bitmapData.width, bm.bitmapData.height).Contains(lx, ly)) return TopMostResult.FoundNothing;
+            if (!bm.IsVisible || !bm.HitsContent(gx, gy)) return TopMostResult.FoundNothing;
             d.Result = bm.Parent as AsInteractiveObject;
             return TopMostResult.Found;
         }
