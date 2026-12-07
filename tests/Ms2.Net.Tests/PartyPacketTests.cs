@@ -201,6 +201,19 @@ public class PartyPacketTests {
     }
 
     [Test]
+    public void TheGms2SurvivalSquadRegisterIsMode0x36() {
+        // The GMS2 client's OnParty takes modes up to 0x36 (0x140b86b1e); 0x36 is the squad register (0x140b8d120: two bools).
+        var r = new ByteReader(Body(w => { w.WriteByte(0x36); w.WriteBool(true); w.WriteBool(true); }));
+        Assert.That(PartyMessage.Read(r, ProtocolProfile.Gms2), Is.EqualTo(new PartySurvivalSquadRegister(true, true)));
+        Assert.That(r.Available, Is.Zero);
+        Assert.That(PartyMessage.Read(new ByteReader(Body(w => { w.WriteByte(0x37); w.WriteBool(true); w.WriteBool(false); })), ProtocolProfile.Gms2),
+            Is.EqualTo(new PartyOtherMode(0x37)));
+        Assert.That(PartyMessage.Read(new ByteReader(Body(w => { w.WriteByte(0x38); w.WriteInt(77); })), ProtocolProfile.Gms2), Is.EqualTo(new PartyOtherMode(0x38)));
+        // KMS keeps 0x37 and 0x38, and 0x36 stays a mode it does not decode
+        Assert.That(PartyMessage.Read(new ByteReader(Body(w => { w.WriteByte(0x36); w.WriteBool(true); w.WriteBool(true); }))), Is.EqualTo(new PartyOtherMode(0x36)));
+    }
+
+    [Test]
     public void TheChatNoticeReadsTheSenderAndItsText() {
         var m = (PartyChatNotice) Read(Body(w => {
             w.WriteByte(0x25); w.WriteLong(55); w.WriteUnicodeString("Sender");

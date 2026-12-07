@@ -137,8 +137,15 @@ public abstract record PartyMessage(int Mode) {
         return m;
     }
 
+    /// <summary>The GMS2 client's OnParty (@0x140b86ae0) switches on modes up to 0x36 (the bound check at 0x140b86b1e): its 0x36 is the
+    /// survival squad register (0x140b8d120 reads two bools and shows s_maple_survival_squad_register_squad, as KMS 0x37 does), and it
+    /// has no 0x37 or 0x38, which are left unread.</summary>
     static PartyMessage ReadBody(ByteReader r, ProtocolProfile profile) {
         int mode = r.ReadByte();
+        if (profile.IsGms2) {
+            if (mode is 0x37 or 0x38) return new PartyOtherMode(mode);
+            if (mode == 0x36) mode = 0x37;
+        }
         switch (mode) {
             case 0: { int result = r.ReadByte(); return new PartyResult(result, r.ReadUnicodeString()); }   // OnPartyResultMessage @0x14162f030 (partymanager.cpp:1370)
             case 0xe: { long id = r.ReadLong(); return new PartyMemberCounters(id) { Counters = ReadCounters(r) }; }       // OnPartyMemberCounters @0x14162e240
