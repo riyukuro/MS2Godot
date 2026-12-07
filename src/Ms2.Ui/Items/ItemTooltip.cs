@@ -243,11 +243,11 @@ public sealed partial class ItemTooltip
     /// full FUN_1409d1d80 (:2379). Both start with the string table's mainDescription as a { type 0, text } row and stop
     /// there (every item has an enchant info: CItemStatus::CItemStatus, itemsocketsystemutil.cpp:1600); then a pet item
     /// (the full layout stops for any pet, the compact one after the size-up row of a type 1 pet); the full layout then
-    /// stops for a ChatEmoticonAdd item (FUN_1409daff0) and a QuestStart item (CItemData::HasQuestStartFunction,
-    /// itemdata.cpp:1093); both then take the constant-stat rows (<see cref="SetConstantStat"/>) and last a score item's
-    /// text (FUN_1409da1c0).
+    /// stops for a ChatEmoticonAdd item (<see cref="ChatEmoticonStatText"/>, FUN_1409daff0) and a QuestStart item
+    /// (CItemData::HasQuestStartFunction, itemdata.cpp:1093); both then take the constant-stat rows
+    /// (<see cref="SetConstantStat"/>) and last a score item's text (FUN_1409da1c0).
     /// A type 1 (taming) pet's row is s_word_petlevel_sizeup with the pet level (FUN_1409d1d80 :2398-2410, FUN_1409d26d0 :2466-2480).
-    /// STILL-OPEN, so nothing is set for them: the emoticon and quest-book text, the score text. A QuestStart item whose first
+    /// STILL-OPEN, so nothing is set for them: the quest-book text, the score text. A QuestStart item whose first
     /// argument is 0 (FUN_1408d1fd0) goes on in the client; it is not an equip item, so only the score text would differ.
     /// </summary>
     public void SetStatDescription(Item item)
@@ -266,7 +266,15 @@ public sealed partial class ItemTooltip
                 };
             return;
         }
-        if ((Flags & 0x800) == 0 && (d.FunctionName == "ChatEmoticonAdd" || d.FunctionName == "QuestStart")) return;
+        if ((Flags & 0x800) == 0)
+        {
+            if (d.FunctionName == "ChatEmoticonAdd")
+            {
+                Data["statDescription"] = new Dictionary<string, object> { ["type"] = 0, ["text"] = ChatEmoticonStatText(d) };
+                return;
+            }
+            if (d.FunctionName == "QuestStart") return;
+        }
         if (SetConstantStat(item)) return;
         // d.IsScoreItem: FUN_1409da1c0, STILL-OPEN
     }
@@ -659,9 +667,8 @@ public sealed partial class ItemTooltip
     /// (IsScoreItem) gets FUN_1409d9c50's text; else a gemstone (FUN_14053d840) with feature 0x2e that has a next tier in
     /// the upgrade table s_msg_tooltip_gemstone_enable_upgrade (0x9c3) and, with ingredients, a line of
     /// s_msg_tooltip_gemstone_enable_upgrade_ingredients listing their names; else a type 0x10 item its mastery recipes
-    /// (<see cref="MasteryRecipeText"/>); else a ChatEmoticonAdd item FUN_1409daa30's emoticons.
-    /// STILL-OPEN: FUN_1409d9c50 (the score item text) and FUN_1409daa30 (the emoticon images) are not ported; the member is
-    /// left out for those items.
+    /// (<see cref="MasteryRecipeText"/>); else a ChatEmoticonAdd item (<see cref="ChatEmoticonExtraComment"/>, FUN_1409daa30).
+    /// STILL-OPEN: FUN_1409d9c50 (the score item text) is not ported; the member is left out for score items.
     /// </summary>
     public void SetExtraComment(Item item)
     {
@@ -688,6 +695,7 @@ public sealed partial class ItemTooltip
             }
         }
         else if (d.Type == 0x10) text = MasteryRecipeText(item);
+        else if (d.FunctionName == "ChatEmoticonAdd") text = ChatEmoticonExtraComment(d);
         if (text.Length != 0) Data["extraComment"] = text;
     }
 

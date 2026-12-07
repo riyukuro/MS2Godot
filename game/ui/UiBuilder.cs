@@ -803,10 +803,11 @@ public partial class TextNode : Node2D
 
     /// <summary>
     /// The IMG url's image when it is no exported name: the movie's image loader (GFxImageLoader::LoadProtocolImage,
-    /// gfxui/gfximageloader.cpp:171). Only its emoticon type is given here (<see cref="UiAssets.EmoticonImage"/>, the chat
-    /// line's "img://emoticon:&lt;id&gt;"). STILL-OPEN: the loader's other url types inside a text field (icon, ugc, keepMem).
+    /// gfxui/gfximageloader.cpp:171). Its emoticon and icon types are given here (<see cref="UiAssets.ProtocolImage"/>,
+    /// chat lines' "img://emoticon:&lt;id&gt;" and HTML tooltip icons' "img://icon:&lt;path&gt;"). STILL-OPEN: the loader's
+    /// other url types inside a text field (ugc, keepMem).
     /// </summary>
-    Texture2D LoadedImage(string src) => imageScope?.Assets.EmoticonImage(src);
+    Texture2D LoadedImage(string src) => imageScope?.Assets.ProtocolImage(src);
 
     ImageBox Box(HtmlImage im)
     {

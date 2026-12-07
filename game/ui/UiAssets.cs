@@ -706,6 +706,23 @@ public sealed class UiAssets
         return path == null ? null : ImageFile(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ResourceImageEntry(path));
     }
 
+    /// <summary>
+    /// GFxImageLoader::LoadProtocolImage (gfxui/gfximageloader.cpp:171) inside an HTML TextField &lt;img&gt;:
+    /// handles <c>img://emoticon:&lt;id&gt;</c> (type 5) and <c>img://icon:&lt;path&gt;</c> (type 1, e.g. sticker pack
+    /// tooltip preview icons from <c>ASTooltip::FUN_1409daa30</c>).
+    /// </summary>
+    public Texture2D ProtocolImage(string url)
+    {
+        if (string.IsNullOrEmpty(url)) return null;
+        if (EmoticonImage(url) is { } emoticon) return emoticon;
+        if (url.IndexOf("img://icon:", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            var path = Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageUrlPath(url);
+            if (!string.IsNullOrEmpty(path)) return ImageFile(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ResourceImageEntry(path));
+        }
+        return null;
+    }
+
     public string Str(string key)
     {
         if (string.IsNullOrEmpty(key)) return key;

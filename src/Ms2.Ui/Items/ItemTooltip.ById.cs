@@ -11,9 +11,7 @@ public sealed partial class ItemTooltip
     /// guide description (FUN_1409d5b70), stat description (FUN_1409d6120), extra description at level 0 (FUN_1409d64a0),
     /// maid row (FUN_1409d6730), piece flag, data period (FUN_1409d6a40 with 0 minutes), UGC market limit
     /// (SetUgcItemLimitRegister by data, @0x1409d8800), gemstone level, super chat preview, break ingredients at the rank
-    /// with no sockets (FUN_1409d8650), season and pet skin flag; the align is 7 with flag 0x40 or 2, else 5.
-    /// STILL-OPEN, so nothing is set for them: a ChatEmoticonAdd item's stat text (FUN_1409daff0) and extra comment
-    /// (FUN_1409d7630 = FUN_1409daa30's emoticons).
+    /// with no sockets (FUN_1409d8650), ChatEmoticonAdd extra comment (FUN_1409d7630), season and pet skin flag; the align is 7 with flag 0x40 or 2, else 5.
     /// </summary>
     public bool FillById(int itemId, int rank)
     {
@@ -52,7 +50,11 @@ public sealed partial class ItemTooltip
         SetGemstoneLevel(itemId);                                                 // FUN_1409d43b0
         SetSuperWorldChatPreview(itemId);                                         // FUN_1409d8300
         SetBreakIngredients(itemId, rank, 0);                                     // FUN_1409d8650
-        // FUN_1409d7630: a ChatEmoticonAdd item's extra comment, STILL-OPEN
+        if (d.FunctionName == "ChatEmoticonAdd")                                  // FUN_1409d7630 (@0x1409d7630, astooltip.cpp:3166)
+        {
+            string extra = ChatEmoticonExtraComment(d);
+            if (extra.Length != 0) Data["extraComment"] = extra;
+        }
         SetItemSeason(itemId);                                                    // FUN_1409d77b0
         Data["itemPetSkin"] = d.GemSubtype == 0xb;                                // SetItemPetSkin
         Data.SetTooltipAlign((Flags & 0x40) != 0 || (Flags & 2) != 0 ? 7 : 5);
@@ -124,10 +126,15 @@ public sealed partial class ItemTooltip
     static string AppendLine(string text, string line) => string.IsNullOrEmpty(text) ? line : text + "\n" + line;
 
     /// <summary>FUN_1409d6120 (astooltip.cpp:2984), "statDescription" by id: the string table's mainDescription as a
-    /// { type 0, text } row when not empty; else a ChatEmoticonAdd item's FUN_1409daff0 text (STILL-OPEN, nothing set).</summary>
+    /// { type 0, text } row when not empty; else a ChatEmoticonAdd item's <see cref="ChatEmoticonStatText"/> (FUN_1409daff0).</summary>
     void SetStatDescriptionById(ItemData d)
     {
         string main = Tables.ItemDescription(d.Id, "mainDescription");
-        if (main.Length != 0) Data["statDescription"] = new Dictionary<string, object> { ["type"] = 0, ["text"] = main };
+        if (main.Length != 0) { Data["statDescription"] = new Dictionary<string, object> { ["type"] = 0, ["text"] = main }; return; }
+        if (d.FunctionName == "ChatEmoticonAdd")
+        {
+            string text = ChatEmoticonStatText(d);
+            if (text.Length != 0) Data["statDescription"] = new Dictionary<string, object> { ["type"] = 0, ["text"] = text };
+        }
     }
 }
