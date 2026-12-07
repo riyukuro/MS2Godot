@@ -70,6 +70,7 @@ public sealed class MasteryRecipeTable
     Dictionary<int, Recipe> recipes;
     Dictionary<int, List<(int RecipeId, int Count)>> byIngredient;
     SortedDictionary<int, GradeRow>[] mastery;
+    GradeRow[][] grades;                                   // mastery[type].Values in grade order, for the per-frame Grade
     Dictionary<int, (uint Factor, string Icon)> differentials;
 
     public static readonly MasteryRecipeTable Empty = new((PackSet)null);
@@ -137,17 +138,18 @@ public sealed class MasteryRecipeTable
     {
         Load();
         if (type < 0 || type >= 12) return 0;
-        foreach (var g in mastery[type].Values)
-            if (g.Value > value) return g.Grade - 1;
-        return MaxGrade(type);
+        var rows = grades[type];
+        for (int i = 0; i < rows.Length; i++)
+            if (rows[i].Value > value) return rows[i].Grade - 1;
+        return rows.Length == 0 ? 0 : rows[^1].Grade;
     }
 
     /// <summary>MaxGrade (:369): the last grade of the type, 0 when none or for a type outside 0..11.</summary>
     public int MaxGrade(int type)
     {
         Load();
-        if (type < 0 || type >= 12 || mastery[type].Count == 0) return 0;
-        return mastery[type].Values.Last().Grade;
+        if (type < 0 || type >= 12 || grades[type].Length == 0) return 0;
+        return grades[type][^1].Grade;
     }
 
     /// <summary>
@@ -434,6 +436,9 @@ public sealed class MasteryRecipeTable
             differentials[ItemData.Atoi((string)e.Attribute("differential") ?? "0")] = (UInt(e, "factor"), (string)e.Attribute("icon") ?? "");
         this.byIngredient = byIngredient;
         this.mastery = mastery;
+        var grades = new GradeRow[12][];
+        for (int i = 0; i < 12; i++) grades[i] = mastery[i].Values.ToArray();
+        this.grades = grades;
         this.differentials = differentials;
         Volatile.Write(ref this.recipes, recipes);
     }

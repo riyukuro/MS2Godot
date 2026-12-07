@@ -133,8 +133,12 @@ public sealed class FunctionCubes
     readonly Dictionary<string, Cube> pending = new(StringComparer.Ordinal);
 
     public int Count => cubes.Count;
+    /// <summary>Bumped whenever a function cube is added or removed, for zero-alloc change detection.</summary>
+    public int Version { get; private set; }
     public int PendingCount => pending.Count;
     public IEnumerable<Cube> All => cubes.Values;
+    /// <summary>The cubes as the concrete value collection: a <c>foreach</c> over it does not box its enumerator.</summary>
+    public Dictionary<string, Cube>.ValueCollection Values => cubes.Values;
 
     /// <summary>A cube was added (AddCube) or removed (RemoveCube); the host follows it (the booty popups, the action key).</summary>
     public Action<Cube> Added, Removed;
@@ -201,6 +205,7 @@ public sealed class FunctionCubes
             if (c.Nurture != null && old.Nurture != null) TakeNurture(c, old.Nurture);
         }
         cubes[c.Id] = c;
+        Version++;
         Added?.Invoke(c);
     }
 
@@ -291,6 +296,7 @@ public sealed class FunctionCubes
     public bool Remove(string id)
     {
         if (!cubes.Remove(id, out var c)) return false;
+        Version++;
         Removed?.Invoke(c);
         if (c.Nurture?.Pet is { } pet)
         {

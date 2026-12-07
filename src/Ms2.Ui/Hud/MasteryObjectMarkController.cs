@@ -19,9 +19,10 @@ namespace Ms2.Ui.Hud;
 /// visible while the tooltip shows or the node can be gathered.</item>
 /// <item>UpdateRecipeMarkTexts (@0x140e5b720): the type, the success chance text (LimitState), the differential status and
 /// the enabled flag; a recipe the player lacks the mastery for is "lock" with the lack_mastery text.</item>
+/// <item>Homemade cube marks (AddCubeMark @0x140e59ea0, UpdateCubeMarks @0x140e5ac30, UpdateCubeMarkTexts @0x140e5b620):
+/// breeding (kind 7) and farming (kind 8) function cubes with owner check, build-mode hide, BreedingObjectMarkOffsetX/Y,
+/// and same-level test (<see cref="IsSameLevel"/>, FUN_1408a1360 @0x1408a1360).</item>
 /// </list>
-/// STILL-OPEN: the homemade cube marks (AddCubeMark @0x140e59ea0, UpdateCubeMarks @0x140e5ac30; breeding / farming cubes) need
-/// the function cube service, which is not ported. FUN_1408a1360's level test is the host's (<see cref="SameLevel"/>).
 /// </summary>
 public sealed class MasteryObjectMarkController : UiController
 {
@@ -37,6 +38,8 @@ public sealed class MasteryObjectMarkController : UiController
     public const float HideDistance = 1000f;
     /// <summary>The height over the object the mark is projected at (Vector3(0, 0, 200), :266).</summary>
     public const float MarkHeight = 200f;
+    /// <summary>FUN_1408a1360 (@0x1408a1360, ugcmapdata_1.cpp:268): two world Z positions are on the same 150 cm level.</summary>
+    public static bool IsSameLevel(float aZ, float bZ) => (int)(aZ / 150f) == (int)(bZ / 150f);
 
     /// <summary>A gathering node as the mark reads it (CInteractGatheringObject).</summary>
     public sealed class Node
@@ -51,10 +54,29 @@ public sealed class MasteryObjectMarkController : UiController
         public float X, Y, Z;
     }
 
+    /// <summary>A homemade cube (CHomemadeCubeObject, ControlType 7 breeding or 8 farming) as the mark reads it.</summary>
+    public sealed class Cube
+    {
+        /// <summary>GetId(): "objCode_cellKey", the map key in m_cubes.</summary>
+        public string Id = "";
+        /// <summary>GetItemId(): CStringTable(1, itemId) gives the cube's display name.</summary>
+        public int ItemId;
+        /// <summary>GetFunctionCubeData()->m_n100: the breeding/farming mastery recipe id.</summary>
+        public int RecipeId;
+        /// <summary>GetPosition(), in MS2 units.</summary>
+        public float X, Y, Z;
+        /// <summary>FUN_140e5cc00() (ForbidExceptOwner == 1) and FUN_140e5cbf0() (owner account id).</summary>
+        public int ForbidExceptOwner;
+        public long OwnerAccountId;
+        /// <summary>m_nState (1 = cooling/used, FUN_141229080 returns 0).</summary>
+        public int State;
+    }
+
     /// <summary>EntityContext (:94, ctor @0x140e5c360): the clip and what was last sent to it.</summary>
     public sealed class Mark
     {
         public Node Node;
+        public Cube Cube;
         public object Clip;
         public int Shown, Enabled;
         public string Prop = "", ObjName = "", Type = "", Status = "";
@@ -82,19 +104,39 @@ public sealed class MasteryObjectMarkController : UiController
     /// <summary>CMasteryManager::FUN_140b6d470(recipe) != 0: the craft precheck fails (the mastery is short).</summary>
     public Func<int, bool> Insufficient = _ => false;
     /// <summary>g_143ab3150: the times each recipe was gathered today (LimitState).</summary>
-    public Func<IReadOnlyDictionary<int, int>> Gathered = () => new Dictionary<int, int>();
+    public Func<IReadOnlyDictionary<int, int>> Gathered = () => NoneGathered;
+    static readonly IReadOnlyDictionary<int, int> NoneGathered = new Dictionary<int, int>();
     /// <summary>CStringTable::FUN_141811980(0xb, rowId): the object's name.</summary>
     public Func<int, string> ObjectName = _ => "";
     /// <summary>The Client::Constants GatheringObjectMarkOffsetX / Y (+0xddd0, +0xde28).</summary>
     public float OffsetX, OffsetY;
+    /// <summary>The Client::Constants BreedingObjectMarkOffsetX / Y (+0xde80, +0xded8) for homemade cube marks.</summary>
+    public float CubeOffsetX, CubeOffsetY;
     /// <summary>MasteryObjectInteractionDistance (+0xdfe0): the tooltip shows within it.</summary>
     public float TooltipDistance = 150f;
+    /// <summary>GetFunctionCubeService()->FindCube(id), narrowed to CHomemadeCubeObject; null when gone.</summary>
+    public Func<string, Cube> FindCube = _ => null;
+    /// <summary>CameraMgr::FUN_140af0700 over the point 200 over a homemade cube.</summary>
+    public Func<Cube, Screen?> ProjectCube = _ => null;
+    /// <summary>CHomemadeCubeObject::FUN_141229080: usable when state != 1, not plot mode 1, and owner allowed.</summary>
+    public Func<Cube, bool> CubeUsable;
+    /// <summary>CubeMapInformationService::FUN_1410c35c0() != 0 (PlotMode == 1): skips UpdateCubeMarks.</summary>
+    public Func<bool> HideCubeMarks = () => false;
+    /// <summary>PC::GetCubeMode() != 0 (uimasteryobjectmark.cpp:336): hides cube marks and tooltips in build mode.</summary>
+    public Func<bool> InCubeMode = () => false;
+    /// <summary>PC::GetAccountId() (uimasteryobjectmark.cpp:327): local account id for ForbidExceptOwner check.</summary>
+    public Func<long> LocalAccountId = () => 0;
+    /// <summary>CStringTable::FUN_141811980(1, itemId): item name for UpdateCubeMarkTexts (:402).</summary>
+    public Func<int, string> ItemName = _ => "";
 
     readonly Dictionary<string, Mark> nodes = new();   // m_nodes (the key is the object's name)
+    readonly Dictionary<string, Mark> cubes = new();   // m_cubes (the key is the cube's id)
     readonly List<string> gone = new();
 
-    /// <summary>The marks, by object name.</summary>
+    /// <summary>The gathering node marks, by object name.</summary>
     public IReadOnlyDictionary<string, Mark> Nodes => nodes;
+    /// <summary>The homemade cube marks, by cube id.</summary>
+    public IReadOnlyDictionary<string, Mark> Cubes => cubes;
     /// <summary>The clips <c>create</c> made.</summary>
     public int Created { get; private set; }
 
@@ -112,7 +154,19 @@ public sealed class MasteryObjectMarkController : UiController
         nodes[n.Name] = new Mark { Node = n, Clip = v };
     }
 
-    /// <summary>OnLoadComplete (@0x140e5a210): every entry made before the movie was up gets its clip when its object is still there.</summary>
+    /// <summary>AddCubeMark (@0x140e59ea0, uimasteryobjectmark.cpp:151-174): creates a hidden mark clip for a homemade cube,
+    /// or queues an empty entry until OnLoadComplete when the movie is not yet loaded.</summary>
+    public void AddCubeMark(Cube c)
+    {
+        if (Host?.Entity == null) { cubes[c.Id] = new Mark { Cube = c }; return; }
+        var v = Host.Invoke(Host.Entity, "create", c.Id, (double)c.X, (double)c.Y);
+        if (Rt.IsNullish(v)) return;
+        Created++;
+        Host.SetVisible(v, false);
+        cubes[c.Id] = new Mark { Cube = c, Clip = v };
+    }
+
+    /// <summary>OnLoadComplete (@0x140e5a210, :191-222): creates clips for pending node and homemade cube entries.</summary>
     public override void OnLoadComplete()
     {
         gone.Clear();
@@ -122,10 +176,16 @@ public sealed class MasteryObjectMarkController : UiController
             if (FindNode(name) is { } n) AddNodeMark(n);
         }
         gone.Clear();
+        foreach (var (id, m) in cubes) if (m.Clip == null) gone.Add(id);
+        foreach (var id in gone)
+        {
+            if (FindCube(id) is { } c) AddCubeMark(c);
+        }
+        gone.Clear();
     }
 
-    /// <summary>The unload (vfunc_3 @0x140e5a1c0): the marks are dropped.</summary>
-    public void Clear() => nodes.Clear();
+    /// <summary>The unload (vfunc_3 @0x140e5a1c0): all node and cube marks are dropped.</summary>
+    public void Clear() { nodes.Clear(); cubes.Clear(); }
 
     public override void Layout(double stageW, double stageH) { }
 
@@ -135,9 +195,10 @@ public sealed class MasteryObjectMarkController : UiController
         if (Host?.Entity == null) return;
         Host.Invoke(Host.Entity, "remove", name);
         nodes.Remove(name);
+        cubes.Remove(name);
     }
 
-    /// <summary>vfunc_15 / FUN_140e5a600 (@0x140e5a600): once per frame.</summary>
+    /// <summary>vfunc_15 (@0x140e5a560): runs FUN_140e5a600 (nodes) and UpdateCubeMarks (@0x140e5ac30) once per frame.</summary>
     public void Process()
     {
         if (Host?.Entity == null || PlayerPosition() is not { } player) return;
@@ -172,6 +233,61 @@ public sealed class MasteryObjectMarkController : UiController
         }
         foreach (var name in gone) RemoveMark(name);
         gone.Clear();
+        UpdateCubeMarks(player);
+    }
+
+    /// <summary>UpdateCubeMarks (@0x140e5ac30, uimasteryobjectmark.cpp:302-373): homemade breeding/farming cube marks.</summary>
+    void UpdateCubeMarks((float X, float Y, float Z) player)
+    {
+        if (cubes.Count == 0 || HideCubeMarks()) return;
+        long myAccount = LocalAccountId();
+        bool inBuild = InCubeMode();
+        gone.Clear();
+        foreach (var (id, m) in cubes)
+        {
+            if (m.Clip == null) continue;
+            if (FindCube(id) is not { } c) { gone.Add(id); continue; }
+            if (c.ForbidExceptOwner == 1 && c.OwnerAccountId != myAccount) { gone.Add(id); continue; }
+            m.Cube = c;
+            float dx = player.X - c.X, dy = player.Y - c.Y, dz = player.Z - c.Z;
+            float dist = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (ProjectCube(c) is not { } s || dist > HideDistance || inBuild)
+            {
+                SetVisible(m, false);
+                if (m.Shown != 0)
+                {
+                    Host.Invoke(m.Clip, "showTooltip", false);
+                    m.Shown = 0;
+                }
+                continue;
+            }
+            double x = s.X + CubeOffsetX, y = s.Y + s.Shift + CubeOffsetY;
+            if (x != m.X || y != m.Y)
+            {
+                Host.Invoke(m.Clip, "setPosition", x, y);
+                m.X = x; m.Y = y;
+            }
+            bool usable = CubeUsable != null ? CubeUsable(c) : c.State != 1;
+            int show = dist < TooltipDistance && usable && IsSameLevel(player.Z, c.Z) ? 1 : 0;
+            if (m.Shown != show)
+            {
+                Host.Invoke(m.Clip, "showTooltip", show != 0);
+                m.Shown = show;
+            }
+            if (UpdateCubeMarkTexts(c, m)) SendMarkData(m);
+            SetVisible(m, show != 0 || m.Enabled != 0);
+        }
+        foreach (var id in gone) RemoveMark(id);
+        gone.Clear();
+    }
+
+    /// <summary>UpdateCubeMarkTexts (@0x140e5b620, uimasteryobjectmark.cpp:399-409): recipe texts + item name (table 1).</summary>
+    public bool UpdateCubeMarkTexts(Cube c, Mark m)
+    {
+        bool changed = UpdateRecipeMarkTexts(c.RecipeId, m);
+        string name = ItemName(c.ItemId) ?? "";
+        if (m.ObjName != name) { m.ObjName = name; changed = true; }
+        return changed;
     }
 
     void SetVisible(Mark m, bool visible)

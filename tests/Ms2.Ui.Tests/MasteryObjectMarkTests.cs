@@ -278,4 +278,95 @@ public class MasteryObjectMarkTests
     {
         Assert.That(new[] { 4, 3, 5, 6, 7 }.Select(MasteryObjectMarkController.TypeClass), Is.EqualTo(new[] { "gathering", "mining", "breeding", "farming", "" }));
     }
+
+    [Test]
+    public void SameLevelFollows150CmGridTruncation()
+    {
+        // FUN_1408a1360 (@0x1408a1360, ugcmapdata_1.cpp:268): (int)(a.z / 150) == (int)(b.z / 150)
+        Assert.That(MasteryObjectMarkController.IsSameLevel(0f, 149.9f), Is.True);
+        Assert.That(MasteryObjectMarkController.IsSameLevel(0f, 150f), Is.False);
+        Assert.That(MasteryObjectMarkController.IsSameLevel(300f, 449f), Is.True);
+        Assert.That(MasteryObjectMarkController.IsSameLevel(300f, 150f), Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void HomemadeCubeMarksProjectFilterOwnerHideInBuildModeAndCheckLevel()
+    {
+        var tables = Tables();
+        var recipe = tables.MasteryRecipes.Recipes(5).Concat(tables.MasteryRecipes.Recipes(6)).First();
+        var r = new Rig(load: true);
+        var liveCubes = new Dictionary<string, MasteryObjectMarkController.Cube>();
+        bool inBuild = false;
+        r.C.FindCube = id => liveCubes.TryGetValue(id, out var c) ? c : null;
+        r.C.ProjectCube = _ => new MasteryObjectMarkController.Screen(100, 200, 0);
+        r.C.LocalAccountId = () => 42;
+        r.C.InCubeMode = () => inBuild;
+        r.C.ItemName = id => $"cube#{id}";
+        r.C.Data.Exp[recipe.Type] = recipe.RequireMastery;
+
+        var mine = new MasteryObjectMarkController.Cube { Id = "own_1", ItemId = 50400001, RecipeId = recipe.Id, X = 10, Y = 0, Z = 50, ForbidExceptOwner = 1, OwnerAccountId = 42 };
+        var other = new MasteryObjectMarkController.Cube { Id = "other_2", ItemId = 50400001, RecipeId = recipe.Id, X = 10, Y = 0, Z = 50, ForbidExceptOwner = 1, OwnerAccountId = 99 };
+        liveCubes[mine.Id] = mine;
+        liveCubes[other.Id] = other;
+        r.C.AddCubeMark(mine);
+        r.C.AddCubeMark(other);
+        r.C.PlayerPosition = () => (0, 0, 50);
+
+        r.C.Process();
+        Assert.That(r.C.Cubes.ContainsKey(other.Id), Is.False, "ForbidExceptOwner removes another owner's cube mark");
+        Assert.That(r.C.Cubes.ContainsKey(mine.Id), Is.True);
+        Assert.That(r.C.Cubes[mine.Id].Shown, Is.EqualTo(1));
+        Assert.That(r.C.Cubes[mine.Id].ObjName, Is.EqualTo("cube#50400001"));
+        Assert.That(r.C.Cubes[mine.Id].Type, Is.EqualTo(MasteryObjectMarkController.TypeClass(recipe.Type)));
+
+        // Different 150 cm level hides tooltip (FUN_1408a1360)
+        r.C.PlayerPosition = () => (0, 0, 200);
+        r.C.Process();
+        Assert.That(r.C.Cubes[mine.Id].Shown, Is.EqualTo(0));
+
+        // Build mode hides clip and clears tooltip (:337-345)
+        r.C.PlayerPosition = () => (0, 0, 50);
+        r.C.Process();
+        Assert.That(r.C.Cubes[mine.Id].Shown, Is.EqualTo(1));
+        inBuild = true;
+        r.C.Process();
+        Assert.That(r.C.Cubes[mine.Id].Shown, Is.EqualTo(0));
+        Assert.That(r.Visible(r.C.Cubes[mine.Id].Clip), Is.False);
+        Assert.That(r.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheFrameWithTwoOrNoCubeMarksAllocatesNothing()
+    {
+        // The per-frame FUN_140e5a600 with UpdateCubeMarks (@0x140e5ac30) in its steady state: 0 B with two homemade cube
+        // marks shown and with none.
+        var tables = Tables();
+        var recipe = tables.MasteryRecipes.Recipes(5).Concat(tables.MasteryRecipes.Recipes(6)).First();
+        var r = new Rig(load: true);
+        var liveCubes = new Dictionary<string, MasteryObjectMarkController.Cube>();
+        r.C.FindCube = id => liveCubes.TryGetValue(id, out var c) ? c : null;
+        r.C.ProjectCube = _ => new MasteryObjectMarkController.Screen(100, 200, 0);
+        r.C.LocalAccountId = () => 42;
+        r.C.ItemName = id => "cube";
+        r.C.Data.Exp[recipe.Type] = recipe.RequireMastery;
+        r.C.PlayerPosition = () => (0, 0, 50);
+
+        long empty = Alloc.Least(() => { for (int i = 0; i < 120; i++) r.C.Process(); });
+        Assert.That(empty, Is.EqualTo(0), "a frame with no cube marks must allocate 0 bytes");
+
+        foreach (var id in new[] { "own_1", "own_2" })
+        {
+            var cube = new MasteryObjectMarkController.Cube { Id = id, ItemId = 50400001, RecipeId = recipe.Id, X = 10, Y = 0, Z = 50, OwnerAccountId = 42 };
+            liveCubes[id] = cube;
+            r.C.AddCubeMark(cube);
+        }
+        for (int i = 0; i < 3; i++) r.C.Process();
+        Assert.That((r.C.Cubes.Count, r.C.Cubes["own_1"].Shown, r.C.Cubes["own_2"].Shown), Is.EqualTo((2, 1, 1)));
+
+        long two = Alloc.Least(() => { for (int i = 0; i < 120; i++) r.C.Process(); });
+        Assert.That(two, Is.EqualTo(0), "a frame with two cube marks shown must allocate 0 bytes");
+        Assert.That(r.RT.Errors, Is.Empty);
+    }
 }
