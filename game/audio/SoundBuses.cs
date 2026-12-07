@@ -53,6 +53,9 @@ public static class SoundBuses
         appliedMovieVolume = movie;
     }
 
+    /// <summary>Callback invoked when app focus mutes/unmutes instrument playback (windowservice.cpp:801-831, gameoptionstruct.cpp:2747).</summary>
+    public static Action<bool> InstrumentMuteChanged;
+
     /// <summary>The window's focus (WM_ACTIVATEAPP, windowservice.cpp:801-831, from GameFlow's notification): the categories
     /// mute or come back unless "play in the background" is on (<see cref="SoundMix.AppActivated"/>).</summary>
     public static void AppFocus(bool active)
@@ -61,6 +64,7 @@ public static class SoundBuses
         if (active == mix.AppActive) return;
         var options = GameOptions.Current?.SoundOption;
         if (active) mix.AppActivated(options); else mix.AppDeactivated(options);
+        InstrumentMuteChanged?.Invoke(!active && options is { PlayAll: false });
         Sync();
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: app {(active ? "active" : "inactive")}: {Describe()}");
     }

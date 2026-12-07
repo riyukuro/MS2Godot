@@ -143,6 +143,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
     /// sounds at once; SetCategoryVolume(2) also sets the music system's volume, applied to the playing cue here.</summary>
     public static void ApplyVolumes(Ms2.Formats.Options.SoundVolumes v)
     {
+        Fades.Cancel(2);
         Ms2.Formats.Options.SoundMix.Shared.Apply(v);
         SoundBuses.Sync();
         Instance?.ApplyMusicVolume();

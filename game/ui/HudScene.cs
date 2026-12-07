@@ -922,7 +922,7 @@ public partial class HudScene : Node, IUiStageHost
     void EnsureOptionHost()
     {
         if (optionDialog != null) return;
-        optionHost = new GameOptionHost(this, assets.Packs, commonStrings) { DamageEffectAlpha = a => damageEffect?.SetAlpha(a), MonsterGaugeValueShown = show => TargetBar?.SetHpTextVisible(show), OnlyMyEffectToMonster = only => TargetBar?.SetBuffFilter(only), FrameRateShown = ShowPerformance, MouseControlApplied = on => { (field ?? FindField(this))?.SetMouseControl(on); upperHudSide?.SetMouseMode(on); }, IndividualMeterShown = ShowIndividualDps, ChaosMeterShown = ShowChaosDps };
+        optionHost = new GameOptionHost(this, assets.Packs, commonStrings) { DamageEffectAlpha = a => damageEffect?.SetAlpha(a), MonsterGaugeValueShown = show => TargetBar?.SetHpTextVisible(show), OnlyMyEffectToMonster = only => TargetBar?.SetBuffFilter(only), FrameRateShown = ShowPerformance, MouseControlApplied = on => { (field ?? FindField(this))?.SetMouseControl(on); upperHudSide?.SetMouseMode(on); }, IndividualMeterShown = ShowIndividualDps, ChaosMeterShown = ShowChaosDps, IsInstrumentPlaying = () => instrumentManager is { Refs: > 0 }, OnUpdateInstrumentVolume = () => instrumentManager?.UpdateVolume(true) };
         optionHost.AgreementReminder += SetAgreementReminder;
         optionHost.HasTutorial = FieldHasTutorial;
         if (hudModel?.Keys is { } k && k != KeyTable.Empty) optionHost.Keys = k;

@@ -30,18 +30,20 @@ public sealed partial class InstrumentManager
 {
     public Func<int, InstrumentTable.Category?> FindCategory = _ => null;
 
-    /// <summary>PreviewScore(text, category, offset) @0x140d099c0: the editor's play. The local voice plays the text from <c>now - offset</c>;
-    /// true when the score ends after now, <paramref name="duration"/> its length from its start.</summary>
+    /// <summary>PreviewScore(text, category, offset) @0x140d099c0 (instrumentmanager.cpp:1029-1051): the editor's play.
+    /// The local voice plays the text from <c>now - offset</c>; true when the score ends after now, <paramref name="duration"/>
+    /// its length from its start.</summary>
     public bool PreviewScore(string text, int category, int offset, out int duration)
     {
         duration = 0;
         if (FindCategory(category) is not { } cat) return false;
-        int slot = GetSlot(0, new Voice(LocalObjectId(), cat.GmId, cat.PercussionId));
+        int owner = LocalObjectId();
+        int slot = GetSlot(0, new Voice(0, owner, LocalPosition(), cat.GmId, cat.PercussionId));
         uint now = unchecked((uint)ClientTick());
         uint start = unchecked(now - (uint)offset); // unsigned, instrumentmanager.cpp:1045-1046
-        Sound.ProgramChange(slot, cat.GmId);
+        int endSigned = PlayScoreText(text, unchecked((int)start), cat.GmId, cat.PercussionId, slot, 0, owner);
         Sound.PlayScore(slot, 1, text, unchecked((int)start));
-        uint end = MmlScore.EndOfText(text, cat.PercussionId, start, now);
+        uint end = unchecked((uint)endSigned);
         duration = unchecked((int)(end - start));
         return end > now;
     }

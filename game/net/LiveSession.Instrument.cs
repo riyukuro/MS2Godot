@@ -57,6 +57,30 @@ public partial class LiveSession
     /// <summary>GetTickCountMs2 of the client session: the clock the instrument manager's start ticks count against.</summary>
     public int ClientTick => game?.Session.ElapsedMs ?? 0;
 
+    /// <summary>The own player's position in MS2 coordinates (pMe->vfunc_18(), instrumentmanager.cpp:624,1293).</summary>
+    public System.Numerics.Vector3 OwnPositionMs2
+    {
+        get
+        {
+            if (player == null || !IsInstanceValid(player)) return default;
+            var p = Ms2Godot.World.FieldPortals.ToMs2(player.GlobalPosition);
+            return new System.Numerics.Vector3((float)p.X, (float)p.Y, (float)p.Z);
+        }
+    }
+
+    /// <summary>True when a local player exists in the field (WorldService::GetLocalPlayer != null).</summary>
+    public bool HasOwnPlayer => selfObject >= 0 && player != null && IsInstanceValid(player);
+
+    /// <summary>CInstrumentManager::IsBlocked @0x140d09dd0 (instrumentmanager.cpp:1113): checks if actor <paramref name="objectId"/>
+    /// is on the local player's buddy block list.</summary>
+    public bool IsActorBlockedBuddy(int objectId)
+    {
+        if (objectId == 0 || objectId == selfObject || remote == null) return false;
+        foreach (var pc in remote.Pcs)
+            if (pc.ObjectId == objectId) return pc.CharacterId != 0 && Buddies.IsBlocked(pc.CharacterId);
+        return false;
+    }
+
     /// <summary>SendOp::PlayInstrument (FUN_140710590).</summary>
     public void SendInstrument(IOutPacket packet) => Send(packet);
 }

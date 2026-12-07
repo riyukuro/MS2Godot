@@ -243,11 +243,15 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public void EnchantEffectChanged(bool on) { }             // WorldService: not ported
 
     public SoundFlag SoundFlag => GameOptions.SoundFlag;
-    public bool InstrumentPlaying => false;
+    /// <summary>CInstrumentManager::GetRefs() > 0 (gameoptionstruct.cpp:2730): suppresses BGM when bOffBgmWhilePlayInstrument is set.</summary>
+    public Func<bool> IsInstrumentPlaying;
+    /// <summary>CInstrumentManager::UpdateVolume(true) (gameoptionstruct.cpp:645, instrumentmanager.cpp:1265).</summary>
+    public Action OnUpdateInstrumentVolume;
+    public bool InstrumentPlaying => IsInstrumentPlaying?.Invoke() ?? false;
     /// <summary>g_bAppActive: the window has the focus (<see cref="SoundMix.AppActive"/>, set by FieldAudio's focus notification).</summary>
     public bool AppActive => SoundMix.Shared.AppActive;
     public void ApplySoundVolumes(SoundVolumes volumes) => FieldAudio.ApplyVolumes(volumes);
-    public void UpdateInstrumentVolume() { }
+    public void UpdateInstrumentVolume() => OnUpdateInstrumentVolume?.Invoke();
 
     // ---- the Game pages --------------------------------------------------------------------------------------------
 

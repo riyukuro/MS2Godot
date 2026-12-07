@@ -30,6 +30,9 @@ public sealed class SoundFades
     /// <summary>StartFadeOut @0x14177dea0 (:1755-1764): mode 2, the volume the category has now, the timer started.</summary>
     public void StartFadeOut(int category, int ms) => fades[category] = new Fade(category, FadeOut, mix.Volume(category), clockMs(), ms);
 
+    /// <summary>Drops any active fade on <paramref name="category"/> so a subsequent <see cref="Update"/> does not overwrite an explicit volume restore.</summary>
+    public void Cancel(int category) => fades.Remove(category);
+
     /// <summary>UpdateFades: a timer that no longer runs (Timer::IsRunning: its period is not 0 and the elapsed time is less than
     /// it) ends its fade with the final volume (0 for a fade out, the stored volume for a fade in) and drops it; a running fade
     /// sets (1 - ratio) * volume or ratio * volume. Returns true when a volume was set.</summary>

@@ -119,6 +119,10 @@ public class PoolThreadEngineCallTests
             "StreamFeeder, the streamed voices' feeder: the decode is Ms2.Audio (MpegStreamCursor, no engine); its engine calls " +
             "(the playbacks' frame counts and pushes, the deferred drain call) run under lock (EngineCalls.Gate) while EngineCalls.Closed " +
             "is unset, and a voice is taken off (StreamFeed.Stop) before its player is freed"),
+        new("audio/InstrumentAudio.cs", "new Thread(FeederLoop)", null,
+            "InstrumentAudio's MIDI feeder thread: MidiOutput.OnTimer and MidiSynth.Mix are Ms2.Audio (no engine) using a thread-safe " +
+            "non-engine clock; its engine calls (playback frame counts, PushBuffer, deferred idle stop) run under lock (EngineCalls.Gate) " +
+            "while EngineCalls.Closed is unset, and _ExitTree stops playback and joins the feeder before freeing"),
         new("scripts/StallRecorder.cs", "new Thread(sampler.Run)", null,
             "the stall recorder's sampler (off unless MS2_STALL is set): reads /proc and writes its TSV, no engine call; the recorder stops and joins it when it leaves the tree"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,

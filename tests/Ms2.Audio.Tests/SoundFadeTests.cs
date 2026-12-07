@@ -97,4 +97,20 @@ public class SoundFadeTests
         fades.Update();
         Assert.That(mix.Version, Is.GreaterThan(v));
     }
+
+    [Test]
+    public void CancelDropsActiveFadeSoSubsequentUpdatesDoNotOverwriteRestoredVolume()
+    {
+        fades.StartFadeOut(2, 300);
+        now += 100;
+        fades.Update();
+        Assert.That(mix.MusicVolume, Is.LessThan(0.8f));
+
+        // Simulate map leave mid-fade: Cancel(2) + restore option volume
+        fades.Cancel(2);
+        mix.SetCategoryVolume(2, 0.8f);
+        now += 500;
+        Assert.That(fades.Update(), Is.False);
+        Assert.That(mix.MusicVolume, Is.EqualTo(0.8f));
+    }
 }
