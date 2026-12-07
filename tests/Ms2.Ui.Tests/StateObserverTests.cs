@@ -253,6 +253,49 @@ public class StateObserverTests
     }
 
     [Test]
+    public void FlushPendingCameraPassesLiveObjectIdAndClearsOnExit()
+    {
+        var proxies = new List<ObservableProxy>
+        {
+            new(55, 912, "Target", 1, new Vector3(10, 0, 0)),
+        };
+        int liveObjId = 0;
+        var triggered = new List<(int CamId, int ObjId)>();
+        var cleared = new List<int>();
+        var c = new StateObserverController
+        {
+            NowMs = () => 1000,
+            FillProxies = dst => { for (int i = 0; i < proxies.Count; i++) dst.Add(proxies[i]); },
+            FindLivePcObjectId = id => id == 55 ? liveObjId : 0,
+            GetOwnerPosition = () => Vector3.Zero,
+            SetOwnerPosition = _ => { },
+            TriggerCamera = (camId, objId) => triggered.Add((camId, objId)),
+            ClearCamera = camId => cleared.Add(camId),
+        };
+        c.Enter(55);
+        c.PendingCameraTargetId = 55;
+
+        // Target not spawned yet: stays pending and triggers nothing
+        c.Tick(ownerBodyVisible: false);
+        Assert.That(triggered, Is.Empty);
+        Assert.That(c.PendingCameraTargetId, Is.EqualTo(55));
+
+        // Target spawned: triggers camera 100 with live object id and clears PendingCameraTargetId
+        liveObjId = 912;
+        c.Tick(ownerBodyVisible: false);
+        Assert.That(triggered, Is.EqualTo(new[] { (StateObserverController.PendingCameraId, 912) }));
+        Assert.That(c.PendingCameraTargetId, Is.EqualTo(0));
+
+        // Leave(0x3f) does not clear camera; Leave(1) clears it once
+        c.Leave(StateObserverController.StateId);
+        Assert.That(cleared, Is.Empty);
+        c.Leave(1);
+        Assert.That(cleared, Is.EqualTo(new[] { StateObserverController.PendingCameraId }));
+        c.ForceLeave();
+        Assert.That(cleared.Count, Is.EqualTo(1));
+    }
+
+    [Test]
     public void OnKillPlayerSwitchesToKillerOrNearestOnSuicide()
     {
         var proxies = new List<ObservableProxy>

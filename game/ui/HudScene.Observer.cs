@@ -107,7 +107,10 @@ public partial class HudScene
                 player.SetObserverTarget(req.TargetId);
             Net.LiveSession.Instance?.SendMinigame(p);
         };
-        stateObserver.TriggerCamera = (camId, _) => (field ?? FindField(this))?.Triggers?.QueueCameraStep(camId, true);
+        stateObserver.TriggerCamera = (camId, objectId) =>
+            (field ?? FindField(this))?.TriggerCamera?.EnterLocal(camId, objectId, true);
+        stateObserver.ClearCamera = camId =>
+            (field ?? FindField(this))?.TriggerCamera?.EnterLocal(camId, 0, false);
     }
 
     StateObserverController.ExitVisibility ObserverExitVisibility(Player p) =>

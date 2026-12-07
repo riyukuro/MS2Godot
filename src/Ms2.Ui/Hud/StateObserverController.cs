@@ -55,6 +55,7 @@ public sealed class StateObserverController
 
     readonly List<ObservableProxy> proxyScratch = new();
     readonly List<long> candidateIds = new();
+    bool localCameraTriggered;
 
     /// <summary>Whether the local player is currently in StateObserver (0x3f).</summary>
     public bool Active { get; private set; }
@@ -111,8 +112,10 @@ public sealed class StateObserverController
     public Action FlushSync;
     /// <summary>FUN_140710590 (:516): sends SpectateMushtopiaRequest (SendOp 0xAB mode 2).</summary>
     public Action<IOutPacket> Send;
-    /// <summary>CameraMgr::FUN_140aecbb0(100, objectId, true) (:494).</summary>
+    /// <summary>CameraMgr::FUN_140aecbb0(100, objectId, true) (:494): enters LocalCamera setup targeting objectId.</summary>
     public Action<int, int> TriggerCamera;
+    /// <summary>CameraMgr::FUN_140aecbb0(100, 0, false): leaves LocalCamera setup entered by <see cref="TriggerCamera"/> on observer exit.</summary>
+    public Action<int> ClearCamera;
 
     /// <summary>WrapIndex (@0x140ac4f90, stateobserver.cpp:135-143): wraps <paramref name="idx"/> into [0, <paramref name="count"/>), or -1 when empty.</summary>
     public static int WrapIndex(int count, int idx)
@@ -178,6 +181,11 @@ public sealed class StateObserverController
         LeavingToState = nextState;
         try
         {
+            if (localCameraTriggered)
+            {
+                localCameraTriggered = false;
+                ClearCamera?.Invoke(PendingCameraId);
+            }
             var vis = ComputeExitVisibility(
                 nextState,
                 IsOwnerDead?.Invoke() == true,
@@ -259,6 +267,7 @@ public sealed class StateObserverController
         int objId = FindLivePcObjectId?.Invoke(PendingCameraTargetId) ?? 0;
         if (objId == 0) return;
         TriggerCamera?.Invoke(PendingCameraId, objId);
+        localCameraTriggered = true;
         PendingCameraTargetId = 0;
     }
 
