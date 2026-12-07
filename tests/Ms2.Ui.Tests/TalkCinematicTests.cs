@@ -1110,4 +1110,48 @@ public class TalkCinematicTests
         Assert.That(script, Is.EqualTo("reloaded_script"));
         Assert.That(specialNpc, Is.EqualTo(11000042));
     }
+
+    /// <summary>
+    /// UITalkManager::ReloadScript (@0x141b20700, uitalkcinematic.cpp:983-1002, :1570-1575; gfxsceneservice.cpp:125-143):
+    /// covers all five reload transitions (null script -> Ignore with no end sent, page past end -> Ignore, open+loaded+talking
+    /// -> UpdateInPlace, hidden/unloaded window -> TeardownAndOpen, no window -> Open).
+    /// </summary>
+    [Test]
+    public void ReloadScriptDecidesEveryWindowState()
+    {
+        // 1. Null script: Ignore (never opens, never tears down, never sends NpcTalk 0)
+        string missing = null;
+        int special = 5;
+        int updates = 0, teardowns = 0, opens = 0;
+        var aNull = TalkReload.Apply(ref missing, ref special, 0, 1, hasWindow: true, loaded: true, talking: true,
+            () => updates++, () => teardowns++, () => opens++);
+        Assert.That(aNull, Is.EqualTo(TalkReloadAction.Ignore));
+        Assert.That((updates, teardowns, opens), Is.EqualTo((0, 0, 0)), "missing script does nothing and never closes talk");
+
+        // 2. Page past script end (or negative): Ignore
+        string s = "script";
+        Assert.That(TalkReload.Apply(ref s, ref special, 2, 2, hasWindow: false, loaded: false, talking: false,
+            () => updates++, () => teardowns++, () => opens++), Is.EqualTo(TalkReloadAction.Ignore));
+        Assert.That(TalkReload.Decide(hasScript: true, page: -1, pageCount: 2, hasWindow: false, loaded: false, talking: false),
+            Is.EqualTo(TalkReloadAction.Ignore));
+        Assert.That((updates, teardowns, opens), Is.EqualTo((0, 0, 0)));
+
+        // 3. Open, loaded, talking: SetSubScene(0x6200031) is a no-op -> UpdateInPlace
+        Assert.That(TalkReload.Apply(ref s, ref special, 0, 1, hasWindow: true, loaded: true, talking: true,
+            () => updates++, () => teardowns++, () => opens++), Is.EqualTo(TalkReloadAction.UpdateInPlace));
+        Assert.That((updates, teardowns, opens), Is.EqualTo((1, 0, 0)));
+
+        // 4. Hidden or unloaded window: TeardownAndOpen
+        Assert.That(TalkReload.Decide(hasScript: true, page: 0, pageCount: 1, hasWindow: true, loaded: false, talking: true),
+            Is.EqualTo(TalkReloadAction.TeardownAndOpen));
+        Assert.That(TalkReload.Decide(hasScript: true, page: 0, pageCount: 1, hasWindow: true, loaded: true, talking: false),
+            Is.EqualTo(TalkReloadAction.TeardownAndOpen));
+        Assert.That(TalkReload.Decide(hasScript: true, page: 0, pageCount: 1, hasWindow: true, loaded: false, talking: false),
+            Is.EqualTo(TalkReloadAction.TeardownAndOpen));
+
+        // 5. No window: Open directly
+        Assert.That(TalkReload.Apply(ref s, ref special, 0, 1, hasWindow: false, loaded: false, talking: false,
+            () => updates++, () => teardowns++, () => opens++), Is.EqualTo(TalkReloadAction.Open));
+        Assert.That((updates, teardowns, opens), Is.EqualTo((1, 0, 1)));
+    }
 }

@@ -32,9 +32,10 @@ public sealed class QuestMaskTable
 
     readonly Dictionary<(int field, int key), Mask> portals = new(), npcs = new();
 
-    /// <param name="available">IsElementAvailable for a &lt;mask&gt; row (its locale and feature); every row when null.</param>
+    /// <param name="available">IsElementAvailable for a &lt;mask&gt; row (questmasktable.cpp:353, locale and feature); defaults to <see cref="Ms2.Ui.FeatureElements.IsAvailable(PackSet, XElement)"/>.</param>
     public QuestMaskTable(PackSet packs, Func<XElement, bool> available = null)
     {
+        available ??= e => Ms2.Ui.FeatureElements.IsAvailable(packs, e);
         Load(packs, "table/questmaskportal.xml", portals, available);
         Load(packs, "table/questmasknpc.xml", npcs, available);
     }
