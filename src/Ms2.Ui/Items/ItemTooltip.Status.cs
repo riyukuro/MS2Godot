@@ -9,8 +9,7 @@ namespace Ms2.Ui.Items;
 /// FUN_1409e5480 (:644) loads.
 /// The item data's additional effects (&lt;AdditionalEffect id level&gt;) are rows of the constant kind, and count in the compact
 /// block (<see cref="VisibleAdditionalEffectNames"/>).
-/// STILL-OPEN, left out (no "itemStatus" member): pets (the pet table, FUN_1405cb900 and the pet exp gauge are not
-/// ported), merge items (subtype 2, FUN_1409cb7b0), and the compact block of an item whose socket max count comes from Lua
+/// A pet item's block is <see cref="SetPetItemStatus"/>. STILL-OPEN, left out (no "itemStatus" member): merge items (subtype 2, FUN_1409cb7b0), and the compact block of an item whose socket max count comes from Lua
 /// (no socketDataId).
 /// </summary>
 public sealed partial class ItemTooltip
@@ -165,7 +164,7 @@ public sealed partial class ItemTooltip
     {
         var d = item.Data;
         if (d.Subtype == 2) return;                         // FUN_1409cb7b0: STILL-OPEN
-        if (d.IsPetItem) return;                            // STILL-OPEN, see the class comment
+        if (d.IsPetItem) { SetPetItemStatus(item); return; }
         var o = Tables.ItemOptions;
         var rec = item.Record;
         var kinds = new StringBuilder[5];
@@ -253,6 +252,40 @@ public sealed partial class ItemTooltip
             {
                 if (text.Length != 0) text.Append(separator);
                 text.Append(ClientFormat.Format(Common("s_tooltip_itemoption_unlimited"), limit.Level, rows.ToString()));
+            }
+        }
+        Data["itemStatus"] = text.ToString();
+    }
+
+    /// <summary>
+    /// A pet item's "itemStatus" (FUN_1409c9170 :1118-1440): the pet-scaled option rows (<see cref="OptionDescription"/>), then for a
+    /// type 1 (taming) pet the exp gauge: the label s_pet_tooltip_exp with "gauge:", itemEnchantExpString = s_common_cur_max_ingredient
+    /// (exp, GetPetExp(level, rarity, level limit)) and itemEnchantExpPercent = exp * 100 / need; at PetMaxLevel the string is
+    /// s_mag_skillbook_max_level and the percent 100. STILL-OPEN: the pet option count row (flag 0x10000, FUN_14072fd00) and the
+    /// additional effect rows after the kind 0 rows.
+    /// </summary>
+    void SetPetItemStatus(Item item)
+    {
+        var text = new StringBuilder(OptionDescription(item));
+        var petRow = Tables.Pets.Find((uint)item.Data.PetId);
+        if (petRow is { Type: 1 })
+        {
+            var rec = item.Record;
+            long exp = rec?.PetExp ?? 0;
+            long need = Tables.PetExp.Need((ushort)(rec?.PetLevel ?? 0), item.Rarity, (ushort)item.Data.LevelLimit);
+            int percent = need > 0 ? (int)(exp * 100 / need) : 0;
+            string separator = Common("s_tooltip_itemoption_kinds_space");
+            if (text.Length != 0) text.Append(separator);
+            text.Append(ClientFormat.Format(Common("s_pet_tooltip_exp"))).Append("gauge:\n\n");
+            if ((rec?.PetLevel ?? 0) < Tables.PetMaxLevel)
+            {
+                Data["itemEnchantExpString"] = ClientFormat.Format(Common("s_common_cur_max_ingredient"), NumberText.Group(exp.ToString(System.Globalization.CultureInfo.InvariantCulture)), NumberText.Group(need.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                Data["itemEnchantExpPercent"] = percent;
+            }
+            else
+            {
+                Data["itemEnchantExpString"] = Common("s_mag_skillbook_max_level");
+                Data["itemEnchantExpPercent"] = 100;
             }
         }
         Data["itemStatus"] = text.ToString();

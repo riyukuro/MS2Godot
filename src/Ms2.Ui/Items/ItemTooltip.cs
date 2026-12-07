@@ -246,8 +246,8 @@ public sealed partial class ItemTooltip
     /// stops for a ChatEmoticonAdd item (FUN_1409daff0) and a QuestStart item (CItemData::HasQuestStartFunction,
     /// itemdata.cpp:1093); both then take the constant-stat rows (<see cref="SetConstantStat"/>) and last a score item's
     /// text (FUN_1409da1c0).
-    /// STILL-OPEN, so nothing is set for them: the pet size-up row (s_word_petlevel_sizeup with the pet level, CPetData
-    /// m_nType is not in the port), the emoticon and quest-book text, the score text. A QuestStart item whose first
+    /// A type 1 (taming) pet's row is s_word_petlevel_sizeup with the pet level (FUN_1409d1d80 :2398-2410, FUN_1409d26d0 :2466-2480).
+    /// STILL-OPEN, so nothing is set for them: the emoticon and quest-book text, the score text. A QuestStart item whose first
     /// argument is 0 (FUN_1408d1fd0) goes on in the client; it is not an equip item, so only the score text would differ.
     /// </summary>
     public void SetStatDescription(Item item)
@@ -255,7 +255,17 @@ public sealed partial class ItemTooltip
         var d = item.Data;
         string main = Tables.ItemDescription(d.Id, "mainDescription");
         if (main.Length > 0) { Data["statDescription"] = new Dictionary<string, object> { ["type"] = 0, ["text"] = main }; return; }
-        if (d.IsPetItem) return;                                           // STILL-OPEN, see above
+        if (d.IsPetItem)
+        {
+            // CPetData m_nType 1: the size-up row; any pet stops here in the full layout (the compact one stops after the row too)
+            if (Tables.Pets.Find((uint)d.PetId) is { Type: 1 })
+                Data["statDescription"] = new Dictionary<string, object>
+                {
+                    ["type"] = 0,
+                    ["text"] = Ms2.Quest.ClientFormat.Format(Common("s_word_petlevel_sizeup"), (ushort)item.Record.PetLevel),
+                };
+            return;
+        }
         if ((Flags & 0x800) == 0 && (d.FunctionName == "ChatEmoticonAdd" || d.FunctionName == "QuestStart")) return;
         if (SetConstantStat(item)) return;
         // d.IsScoreItem: FUN_1409da1c0, STILL-OPEN

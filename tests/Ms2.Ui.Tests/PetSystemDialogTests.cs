@@ -486,6 +486,39 @@ public class PetSystemDialogTests
         Assert.That(new ItemTooltip(model, 0).OptionDescription(null), Is.Empty);
     }
 
+    /// <summary>ASTooltip::FUN_1409d1d30 (astooltip.cpp:2398) and FUN_1409c9170 (:1394-1431): a taming pet's tooltip says its size-up
+    /// level and shows the exp gauge (the max level text and 100 percent at PetMaxLevel); another pet type has neither.</summary>
+    [Test, GameData]
+    public void ATamingPetsTooltipHasTheSizeUpRowAndTheExpGauge()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        var p = t.Pets.Ids.Select(t.Pets.Find).FirstOrDefault(x => x.Type == 1 && t.Items.Get((int)x.GetItemId()) is { IsPetItem: true } d && d.PetId == x.Id);
+        if (p == null) Assert.Ignore("no taming pet item in this data");
+        var d = t.Items.Get((int)p.GetItemId());
+        Item At(ushort level, long exp)
+        {
+            var it = Item.Create(t.Items, d.Id, 1);
+            it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = (short)level, PetExp = exp };
+            return it;
+        }
+        var tip = new ItemTooltip(model, 0);
+        var mid = At(2, 0);
+        tip.SetStatDescription(mid);
+        var row = (Dictionary<string, object>)tip.Data["statDescription"];
+        if (t.Items.Get(d.Id) != null && Ms2.Quest.ClientFormat.Format(t.Common("s_word_petlevel_sizeup"), 2).Length > 0)
+            Assert.That((string)row["text"], Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common("s_word_petlevel_sizeup"), 2)));
+        long need = t.PetExp.Need(2, mid.Rarity, (ushort)d.LevelLimit);
+        tip.Fill(At(2, need / 2));
+        Assert.That(tip.Data["itemEnchantExpPercent"], Is.EqualTo(need > 0 ? 50 : 0));
+        string expText = (string)tip.Data["itemEnchantExpString"];
+        Assert.That(expText, Does.Contain(PetSystemDialogController.Num(need)));
+        tip.Fill(At((ushort)t.PetMaxLevel, 5));
+        Assert.That(tip.Data["itemEnchantExpPercent"], Is.EqualTo(100));
+        Assert.That(tip.Data["itemEnchantExpString"], Is.EqualTo(t.Common("s_mag_skillbook_max_level")));
+    }
+
     /// <summary>CItemOption::FUN_1405cb900 (itemoptiondata_1.cpp:156): a pet's group 2 names come in GetDisplayOrder order (special
     /// 0x18 = 3, special 0x19 = 4, stat 4 through its special key 0xb4 = 5), not the map order (stats first); the Change Attributes
     /// text counts them.</summary>
