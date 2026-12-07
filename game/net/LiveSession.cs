@@ -2288,6 +2288,7 @@ public partial class LiveSession : Node
         NewFieldMaids();
         syncNumber = entry.Sync?.Number ?? 0;
         var f = entry.Field;
+        dungeonRoomId = f.DungeonId;   // OnRequestFieldEnter (FUN_140930ba0): DAT_143ab2884, the entry's as an in-game move's
         if (chosen != null) chosen.User.MapA = f.MapId;
         guide?.QueueOccurrence(GuideOccurrence.FieldId, f.MapId);   // OnRequestFieldEnter after LoadMap (scenestategame.cpp:2353)
         GD.Print($"live: RequestFieldEnter map {f.MapId} pos {f.Position} rot {f.Rotation} portal {f.Portal}");
@@ -2729,15 +2730,7 @@ public partial class LiveSession : Node
             return;
         }
         // a new field: no region skill or trigger object survives it (an error or the loading map again keeps the field)
-        regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); pendingTriggers.Clear(); triggerField = null;
-        EffectNifs.Clear();        // the field's load empties m_848 (WorldService::FUN_141bcda90, worldservice_1.cpp:6950)
-        FieldProperties.Clear();   // ClearFieldProperties on field leave (worldservice_1.cpp:5368)
-        // LoadMap tears the old map down (LoadMap -> FUN_141bbc1d0 -> FUN_141bbc580, worldservice_1.cpp:3320, :3353): a trigger
-        // that moves the player with the cinematic key group on leaves it there
-        Cinematic.FieldUnloaded();
-        FishingFieldLeft();     // FUN_141bbc580 (worldservice_1.cpp:10132) → FUN_140cdac20: fishing ends with the old field
-        EndTaxiCall();          // the call's state goes with the old field's own player (0x6a does not run on in the new field);
-                                // its vfunc_5 shows the body the 0x67 step hid, as the new field's MyPC is
+        LeaveField();
         // the old field's own player stops sending: SetMyPC(0) until the new field's FieldAddUser
         DropOwnPc();
         moveClock.Restart();
@@ -2749,6 +2742,23 @@ public partial class LiveSession : Node
         GD.Print($"live: RequestFieldEnter in game: map {f.MapId} type {f.FieldType} instance {f.InstanceType}/{f.InstanceId} dungeon {f.DungeonId} pos {f.Position} portal {f.Portal}");
         FieldMoveStarted?.Invoke(f);
         Ms2Godot.World.FieldContents.ServerMove(GetTree(), f.MapId);
+    }
+
+    /// <summary>
+    /// The old field's state goes: LoadMap tears the old map down (LoadMap -> FUN_141bbc1d0 -> FUN_141bbc580,
+    /// worldservice_1.cpp:3320, :3353), and OnGameToGame runs the same FUN_141bbc580 (networkservice.cpp:953). It clears the
+    /// region skills (m_3a0, worldservice_1.cpp:10068), the field properties (:10093) and fishing (:10132).
+    /// </summary>
+    void LeaveField()
+    {
+        regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); pendingTriggers.Clear(); triggerField = null;
+        EffectNifs.Clear();        // the field's load empties m_848 (WorldService::FUN_141bcda90, worldservice_1.cpp:6950)
+        FieldProperties.Clear();   // ClearFieldProperties on field leave (worldservice_1.cpp:5368)
+        // a trigger that moves the player with the cinematic key group on leaves it there
+        Cinematic.FieldUnloaded();
+        FishingFieldLeft();     // FUN_141bbc580 (worldservice_1.cpp:10132) → FUN_140cdac20: fishing ends with the old field
+        EndTaxiCall();          // the call's state goes with the old field's own player (0x6a does not run on in the new field);
+                                // its vfunc_5 shows the body the 0x67 step hid, as the new field's MyPC is
     }
 
     /// <summary>Raised when an in-game RequestFieldEnter starts a field move (the field scene is about to change).</summary>

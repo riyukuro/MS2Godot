@@ -50,6 +50,7 @@ public partial class LiveSession
         // FUN_141bbc580: SetMyPC(0), the field's objects go; no input reaches the old field from now
         Ms2.Ui.FieldMoveCover.Raise();
         fieldEntry.TornDown();   // m_state = 6: the next server's entry is a fresh load, the cube map values go
+        LeaveField();            // the same FUN_141bbc580 as LoadMap's: region skills, field properties, fishing, ...
         DropOwnPc();
         PortalAction.Current = null;
         // CStateService::FUN_1417e25a0(0x620003b) runs FUN_14151f460(1) before the scene switch (networkservice.cpp:953):
