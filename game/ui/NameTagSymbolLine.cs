@@ -63,8 +63,7 @@ public sealed class NameTagSymbolLine
     /// <summary>The line set again with its last inputs (after an option change).</summary>
     public void Refresh(MovieClipNode node, UiMovie movie, double scale, NametagSymbols table)
     {
-        if (last is { } k) Set(node, movie, scale, table, k.Id, k.Shown, k.Level, k.AdventureLevel, k.GuildLine, k.Special, k.Trophy,
-            k.Best is { } b ? new[] { (b.Rarity, b.Level) } : null);
+        if (last is { } k) Set(node, movie, scale, table, k.Id, k.Shown, k.Level, k.AdventureLevel, k.GuildLine, k.Special, k.Trophy, k.Best);
     }
 
     /// <summary>The levels the line was last set with ((-1, -1) before any); the checks' view.</summary>
@@ -83,10 +82,10 @@ public sealed class NameTagSymbolLine
     /// change nothing.</summary>
     public void Set(MovieClipNode node, UiMovie movie, double scale, NametagSymbols table, ushort id, bool shown, int level,
                     int adventureLevel, bool guildLine, string special = null, int? trophy = null,
-                    IReadOnlyCollection<(int Rarity, int Enchant)> gear = null)
+                    (int Level, int Rarity)? bestEnchant = null)
     {
         bool visible = OptionShown;
-        var best = special == null && table?.Get(id) is { Condition: NametagSymbols.Condition.Enchant } ? table.BestEnchant(gear) : null;
+        var best = special == null && table?.Get(id) is { Condition: NametagSymbols.Condition.Enchant } ? bestEnchant : null;
         var key = (id, shown, level, adventureLevel, trophy, guildLine, visible, special, best);
         if (last == key || node == null) return;
         last = key;

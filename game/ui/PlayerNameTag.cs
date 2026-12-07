@@ -30,6 +30,7 @@ public sealed partial class PlayerNameTag : CanvasLayer
     readonly NameTagSymbolLine symbol = new();
     readonly float offset;
     readonly Ms2.Formats.Pack.PackSet packs;
+    readonly Ms2.Ui.NametagSymbols symbols;
     IReadOnlyList<EffectDummy> dummies;  // the player's effect dummies (gender row of the pc table)
     Node3D model;                        // the player's model root node
     float u = 1;                         // the movies' draw scale (UiScale)
@@ -38,7 +39,7 @@ public sealed partial class PlayerNameTag : CanvasLayer
     Camera3D camera;
     Color color;                         // NameTagColorMyPC
     bool guildLine;                      // a guild line is shown (the symbol line sits higher)
-    (ushort Id, bool Shown, int Level, int AdventureLevel, string Special, int? Trophy, System.Collections.Generic.IReadOnlyCollection<(int Rarity, int Enchant)> Gear) symbolArgs;   // the last SetSymbol's
+    (ushort Id, bool Shown, int Level, int AdventureLevel, string Special, int? Trophy, (int Level, int Rarity)? BestEnchant) symbolArgs;   // the last SetSymbol's
 
     public PlayerNameTag(UiAssets ui, ClientConstants constants, string name, Vector2 window)
     {
@@ -48,6 +49,7 @@ public sealed partial class PlayerNameTag : CanvasLayer
         Offset = UiScale.MovieOrigin;    // the movie's viewport origin (GFxMovie::vfunc_7); vfunc_6 maps the screen point straight to stage units
         offset = constants.Float("OffsetPcNametag", 30);
         packs = ui.Packs;
+        symbols = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).NametagSymbols;
         var (r, g, b) = constants.Color("NameTagColorMyPC", (1f, 0.812f, 0.106f));
         color = new Color(r, g, b);
         try
@@ -126,10 +128,10 @@ public sealed partial class PlayerNameTag : CanvasLayer
     /// above the guild line when there is one.
     /// </summary>
     public void SetSymbol(ushort id, bool shown, int level, int adventureLevel, string special = null, int? trophy = null,
-                          System.Collections.Generic.IReadOnlyCollection<(int Rarity, int Enchant)> gear = null)
+                          (int Level, int Rarity)? bestEnchant = null)
     {
-        symbolArgs = (id, shown, level, adventureLevel, special, trophy, gear);
-        symbol.Set(node, movie, u, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).NametagSymbols, id, shown, level, adventureLevel, guildLine, special, trophy, gear);
+        symbolArgs = (id, shown, level, adventureLevel, special, trophy, bestEnchant);
+        symbol.Set(node, movie, u, symbols, id, shown, level, adventureLevel, guildLine, special, trophy, bestEnchant);
     }
 
     /// <summary>
@@ -144,8 +146,8 @@ public sealed partial class PlayerNameTag : CanvasLayer
         NpcPresence.SetLabel(node.FindClip("m_guild"), text, null, color);
         ShownGuild = text;
         guildLine = text.Length > 0;
-        var (id, shown, level, adventureLevel, special, trophy, gear) = symbolArgs;
-        SetSymbol(id, shown, level, adventureLevel, special, trophy, gear);
+        var (id, shown, level, adventureLevel, special, trophy, bestEnchant) = symbolArgs;
+        SetSymbol(id, shown, level, adventureLevel, special, trophy, bestEnchant);
     }
 
     /// <summary>The text the own tag's guild line shows.</summary>
@@ -163,7 +165,7 @@ public sealed partial class PlayerNameTag : CanvasLayer
     public override void _Process(double delta)
     {
         if (node == null) return;
-        if (symbol.OptionChanged) symbol.Refresh(node, movie, u, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).NametagSymbols);
+        if (symbol.OptionChanged) symbol.Refresh(node, movie, u, symbols);
         if (player == null || field == null)
         {
             field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;

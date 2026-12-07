@@ -127,6 +127,14 @@ public sealed class NametagSymbols
 
     bool HasEnchant(Player p) => BestEnchant(p.ShownGear) != null;
 
+    /// <summary>Updates <paramref name="best"/> when (<paramref name="rarity"/>, <paramref name="level"/>) meets the
+    /// enchant thresholds and sorts ahead of it (Unk_PCEnchantOrder: higher level, then higher rarity; pc.cpp:3282-3310).</summary>
+    public void ConsiderEnchant(ref (int Level, int Rarity)? best, int rarity, int level)
+    {
+        if (rarity < EnchantItemGrade || level < EnchantLevel) return;
+        if (best is not { } b || level > b.Level || (level == b.Level && rarity > b.Rarity)) best = (level, rarity);
+    }
+
     /// <summary>
     /// PC::FUN_141661e40 (@0x141661e40, pc.cpp:3282-3310): of the shown game-layer items whose rarity reaches
     /// <see cref="EnchantItemGrade"/> and whose enchant level reaches <see cref="EnchantLevel"/> the one that sorts first
@@ -138,13 +146,29 @@ public sealed class NametagSymbols
     {
         if (gear == null) return null;
         (int Level, int Rarity)? best = null;
-        foreach (var (rarity, enchant) in gear)
+        foreach (var (rarity, enchant) in gear) ConsiderEnchant(ref best, rarity, enchant);
+        return best;
+    }
+
+    /// <summary>Zero-allocation PC::FUN_141661e40 (pc.cpp:3282-3310) over a player's worn list: considers only game-layer items
+    /// (non-zero slot where <paramref name="isShownGameItem"/> is true) without allocating a temporary list.</summary>
+    public (int Level, int Rarity)? BestEnchant(IReadOnlyList<Ms2.Net.Packets.EquipItem> worn, Func<int, bool> isShownGameItem)
+    {
+        if (worn == null || isShownGameItem == null) return null;
+        (int Level, int Rarity)? best = null;
+        for (int i = 0; i < worn.Count; i++)
         {
-            if (rarity < EnchantItemGrade || enchant < EnchantLevel) continue;
-            if (best is not { } b || enchant > b.Level || (enchant == b.Level && rarity > b.Rarity)) best = (enchant, rarity);
+            var e = worn[i];
+            if ((int)e.Slot == 0 || !isShownGameItem(e.Id)) continue;
+            ConsiderEnchant(ref best, e.Rarity, e.Enchant?.Level ?? 0);
         }
         return best;
     }
+
+    /// <summary>UINameTag::Entity::FUN_141a5ff60 (uinametag.cpp:518-526): scans <paramref name="worn"/> only when
+    /// <paramref name="id"/> is a <see cref="Condition.Enchant"/> symbol; zero allocations and zero item lookups otherwise.</summary>
+    public (int Level, int Rarity)? BestEnchantFor(ushort id, IReadOnlyList<Ms2.Net.Packets.EquipItem> worn, Func<int, bool> isShownGameItem) =>
+        Get(id) is { Condition: Condition.Enchant } ? BestEnchant(worn, isShownGameItem) : null;
 
     /// <summary>GetIconRanked (@0x1406c61a0): the icon, with the adventure level step (GetAdventureLevelIcon @0x1406c6990)
     /// or the survival level step (GetSurvivalLevelIcon @0x1406c6ab0); "" for an unknown id.</summary>

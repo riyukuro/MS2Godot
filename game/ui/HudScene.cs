@@ -4008,9 +4008,16 @@ public partial class HudScene : Node, IUiStageHost
                 playerNameTag?.SetName(OwnTagName());
             }
             playerNameTag?.SetGuild(live.Me.GuildName);   // PC::vfunc_129's tag refresh (the own FieldAddUser, the guild packets)
-            if (live.Me.User is { } me) playerNameTag?.SetSymbol(live.Me.Insignia, live.Me.InsigniaShown, me.Level, me.PrestigeLevel,
-                NameTagSymbolLine.FieldOrTeam(live.FieldProperties.UserTagSymbol, live.Me.Team, live.Me.PvpPoint, live.Me.PvpMode),
-                live.Me.ProxyTrophySum(live.Me.ObjectId), live.ShownGear(live.Me.Equips));
+            if (live.Me.User is { } me)
+            {
+                // UINameTag::Entity::FUN_141a5ff60 (uinametag.cpp:518-526): only scan worn equips for a Condition.Enchant insignia
+                var symbols = hudModel.Tables.NametagSymbols;
+                var bestEnchant = symbols.Get(live.Me.Insignia) is { Condition: Ms2.Ui.NametagSymbols.Condition.Enchant }
+                    ? live.BestEnchant(live.Me.Equips, symbols) : null;
+                playerNameTag?.SetSymbol(live.Me.Insignia, live.Me.InsigniaShown, me.Level, me.PrestigeLevel,
+                    NameTagSymbolLine.FieldOrTeam(live.FieldProperties.UserTagSymbol, live.Me.Team, live.Me.PvpPoint, live.Me.PvpMode),
+                    live.Me.ProxyTrophySum(live.Me.ObjectId), bestEnchant);
+            }
             if (changed.Contains(Ms2.Ui.StatusEvent.Hp))
             {
                 damageEffect?.Hp(model.Player.HpCur, model.Player.HpMax);

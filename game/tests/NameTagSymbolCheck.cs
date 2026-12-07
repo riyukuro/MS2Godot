@@ -107,7 +107,8 @@ public partial class NameTagSymbolCheck : Node3D
             if (table.Get((ushort)id) is { Condition: Ms2.Ui.NametagSymbols.Condition.Enchant }) enchantId = (ushort)id;
         if (enchantId != 0)
         {
-            tags.ShownGear = worn => worn.Select(e => (e.Rarity, e.Enchant?.Level ?? 0)).ToList();
+            System.Func<int, bool> shownItem = _ => true;
+            tags.BestEnchant = (worn, sym) => sym.BestEnchant(worn, shownItem);
             var eRoot = new Node3D { Name = "Ench" }; var eModel = new Node3D { Name = "Model" };
             AddChild(eRoot); eRoot.AddChild(eModel);
             tags.AddPc(eRoot, eModel, "Model", new FieldAddUser
@@ -133,7 +134,7 @@ public partial class NameTagSymbolCheck : Node3D
                 Insignia = (short)enchantId, InsigniaShown = true,
             }, false);
             Check(tags.ShownMark(bareEnchant) == null, $"an enchant symbol without an enchanted item shows {tags.ShownMark(bareEnchant)}");
-            tags.ShownGear = null;
+            tags.BestEnchant = null;
         }
         // the Display Player Symbol option
         var status = GameOptions.Current?.StatusOption;
@@ -198,6 +199,20 @@ public partial class NameTagSymbolCheck : Node3D
         Check(own.ShownMark == "nametag_mark_red_team", $"the own tag of team 2 with property 5 shows {own.ShownMark}");
         own.SetSymbol(0, false, 50, 10, null);
         Check(own.ShownMark == null, $"the own tag without a team symbol or insignia shows {own.ShownMark}");
+        // steady-state SetSymbol (stat ticks) allocates 0 bytes for both non-enchant and enchant insignias
+        if (enchantId != 0)
+        {
+            own.SetSymbol(enchantId, false, 50, 10, null, null, (12, 5));
+            Check(own.ShownMark == "nametag_mark_legendary", $"own tag enchant symbol shows {own.ShownMark}");
+            long ownBytes = long.MaxValue;
+            for (int w = 0; w < 5 && ownBytes > 0; w++)
+            {
+                long b0 = System.GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 100; i++) own.SetSymbol(enchantId, false, 50, 10, null, null, (12, 5));
+                ownBytes = System.Math.Min(ownBytes, System.GC.GetAllocatedBytesForCurrentThread() - b0);
+            }
+            Check(ownBytes == 0, $"steady-state own.SetSymbol allocated {ownBytes} B");
+        }
         Check(tags.ShownMark(red) == "nametag_mark_red_team" && tags.ShownMark(other) == null, "without property 5 the PvP team again");
         Check(!tags.SetSymbol(new Node3D(), 1, true), "a root with no tag was changed");
         Check(!tags.SetLevels(new Node3D(), 1, 1), "a root with no tag took a level");

@@ -170,6 +170,54 @@ public class NametagSymbolSettingTests
 
     [Test]
     [GameData]
+    public void BestEnchantForIsZeroAllocAndSkipsScanWhenNotEnchant()
+    {
+        // UINameTag::Entity::FUN_141a5ff60 (uinametag.cpp:518-526) & PC::FUN_141661e40 (pc.cpp:3282-3310):
+        // no list allocation or item-table scan on stat ticks when the worn insignia is not Condition.Enchant,
+        // and zero-allocation scan directly over IReadOnlyList<EquipItem> when it is.
+        Packs();
+        var t = new GameTables(packs, "en").NametagSymbols;
+        ushort enchantId = t.Ids.FirstOrDefault(i => i != 0 && t.Get(i).Condition == NametagSymbols.Condition.Enchant);
+        ushort otherId = t.Ids.FirstOrDefault(i => i != 0 && t.Get(i).Condition != NametagSymbols.Condition.Enchant);
+        Assert.That(enchantId, Is.Not.Zero, "an enchant symbol");
+        Assert.That(otherId, Is.Not.Zero, "a non-enchant symbol");
+
+        int g = t.EnchantItemGrade, l = t.EnchantLevel;
+        var worn = new List<EquipItem>
+        {
+            new() { Id = 1, Slot = 0, Rarity = g + 2, Enchant = new ItemEnchant { Level = l + 8 } },                   // empty slot ignored
+            new() { Id = 2, Slot = (EquipSlot)1, Rarity = g + 2, Enchant = new ItemEnchant { Level = l + 7 } },        // skin item ignored
+            new() { Id = 3, Slot = (EquipSlot)2, Rarity = g, Enchant = new ItemEnchant { Level = l + 1 } },
+            new() { Id = 4, Slot = (EquipSlot)3, Rarity = g + 1, Enchant = new ItemEnchant { Level = l + 4 } },
+        };
+        int lookups = 0;
+        Func<int, bool> isShownGame = id => { lookups++; return id != 2; };
+
+        // warmup
+        Assert.That(t.BestEnchantFor(otherId, worn, isShownGame), Is.Null);
+        Assert.That(lookups, Is.Zero, "non-enchant insignia must not scan worn items");
+        Assert.That(t.BestEnchantFor(enchantId, worn, isShownGame), Is.EqualTo((l + 4, g + 1)));
+        Assert.That(lookups, Is.EqualTo(3), "slot 0 skipped before item lookup, skin item filtered");
+
+        (int Level, int Rarity)? sink = null;
+        lookups = 0;
+        long otherBytes = Ms2Godot.Tests.Alloc.Least(() =>
+        {
+            for (int i = 0; i < 100; i++) sink = t.BestEnchantFor(otherId, worn, isShownGame);
+        });
+        Assert.That(otherBytes, Is.Zero, "non-enchant BestEnchantFor must allocate 0 bytes");
+        Assert.That(lookups, Is.Zero, "non-enchant BestEnchantFor must do 0 item lookups");
+
+        long enchantBytes = Ms2Godot.Tests.Alloc.Least(() =>
+        {
+            for (int i = 0; i < 100; i++) sink = t.BestEnchantFor(enchantId, worn, isShownGame);
+        });
+        Assert.That(enchantBytes, Is.Zero, "enchant BestEnchantFor must allocate 0 bytes");
+        Assert.That(sink, Is.EqualTo((l + 4, g + 1)));
+    }
+
+    [Test]
+    [GameData]
     public void TheNameTagIconFollowsGetIcon()
     {
         // GetIcon (@0x1406c6360, nametagsymboltable.cpp:304), the name tag's icon: the trophy step of the proxy's tally (the
