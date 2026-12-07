@@ -55,7 +55,20 @@ public partial class HudScene
         {
             HasLocalPlayer = () => hudModel.HasLocalPlayer,
             Notice = SystemNoticeText,
+            SalePrice = live.SaleEvents.SalePrice,
+            HasEnoughCurrency = (payType, amount) => payType switch
+            {
+                1 => hudModel.Player.Mesos >= amount,
+                9 => hudModel.Player.RedMerat >= amount,
+                3 => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player) >= amount,
+                _ => false,
+            },
+            ItemTab = id => live.Inventory?.TabOfItem(id) ?? -1,
+            EmptySlotCount = tab => EmptyBagCells(live.Inventory, tab),
+            InventoryTabName = InventoryTabName,
+            OpenMarketBill = OpenMarketBill,
         };
+        if (liveShop != null) c.Purchases = liveShop.Purchases;   // CMeratMarketMan's one queue, shared with the shop and the markets
         live.DailyReset += c.OnDailyReset;                 // the 0x10b handler the dialog registers in its constructor
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

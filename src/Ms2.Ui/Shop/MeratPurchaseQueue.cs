@@ -100,9 +100,12 @@ public sealed class MeratPurchaseQueue
         else Finish(false);
     }
 
-    /// <summary>OnDialogClosed (0x4ec1, or the shop 0x4e3b while a shop buy runs): FinishPendingPurchases(1); also the link
-    /// lost. Without a run (the bill closed after the finish already ran) it does nothing.</summary>
+    /// <summary>The link lost: FinishPendingPurchases(1) for a run in progress. Without a run it does nothing.</summary>
     public void Cancel() { if (running) Finish(true); }
+
+    /// <summary>CMeratMarketMan::OnDialogClosed(0x4e3b) (meratmarketman.cpp:1607-1609), the shop closed: FinishPendingPurchases(1)
+    /// only while a run of buy type 4 (the shop's) is going, so a payback or market buy sharing the queue keeps running.</summary>
+    public void ShopClosed() { if (running && buyType == 4) Finish(true); }
 
     /// <summary>CMeratMarketMan::OnDialogClosed(0x4ec1) (@0x140d5a200, meratmarketman.cpp:1602), the market closed (also through
     /// CloseMarketAndClearAds on the field leave): FinishPendingPurchases(1) with no run test, so the bill dialog (0x4f17) closes

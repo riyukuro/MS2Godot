@@ -746,7 +746,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         if (shop != null && Preview != null) Host.Invoke(shop, "unloadRenderTarget");
         CloseAvatar();
         base.Close();
-        Purchases.Cancel();                                                              // OnDialogClosed: Finish(1)
+        Purchases.ShopClosed();                                                          // OnDialogClosed(0x4e3b): a shop run ends
         headerRead = false;
         checkEnableItems = true;
         resetPending = false;

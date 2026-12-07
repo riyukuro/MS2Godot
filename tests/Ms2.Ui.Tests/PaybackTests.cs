@@ -1,5 +1,7 @@
 using System.Xml.Linq;
 using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Shop;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -181,5 +183,16 @@ public class PaybackTests
         var noStart = Manager(T(2026, 11, 20));
         noStart.Table = Table(0, 0);
         Assert.That(noStart.PeriodText(), Is.EqualTo("2026/11/1-2026/11/30"));
+    }
+
+    [Test]
+    public void PayTypeFollowsGetPayCurrencyThenTheCurrencyMap()
+    {
+        // GetPayCurrency (3 paid as 1) then FUN_14069c3e0, as UIPaybackDialog::OnBuy builds the bill's currency
+        int Pay(byte c) => MeratProductRules.PayTypeOfCurrency(MeratProductRules.PayCurrency(c));
+        Assert.That(Pay(0), Is.EqualTo(1), "meso");
+        Assert.That(Pay(1), Is.EqualTo(3), "merat");
+        Assert.That(Pay(3), Is.EqualTo(3), "event merat");
+        Assert.That(Pay(2), Is.EqualTo(9), "red merat");
     }
 }

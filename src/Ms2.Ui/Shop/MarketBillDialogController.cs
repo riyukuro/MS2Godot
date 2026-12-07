@@ -260,7 +260,7 @@ public sealed class MarketBillDialogController : ModalDialogController
     /// <summary>onClickBuy: the basket mode cancels; a blocked buy shows the block notice; else m_dgBuy and the close.</summary>
     public void ClickBuy()
     {
-        if (Param == null) return;
+        if (IsClosed || Param == null) return;                          // the closed bill's late click buys nothing
         if (Mode == 4) { Cancel(); return; }
         if (BuyBlocked() is { } blocked) { Notice(blocked); return; }
         Param.Buy?.Invoke(Param, Prices);
