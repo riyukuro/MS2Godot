@@ -55,7 +55,7 @@ public sealed class FieldSearchProps
                 for (int i = 0; i < raw.Count; i++)
                 {
                     var (mm, idx) = raw[i];
-                    draws.Add(new DrawSlot(mm, idx, mm.GetInstanceTransform(idx)));
+                    draws.Add(new DrawSlot(mm, idx, InstanceRows.Transform(mm, idx)));
                 }
             }
             FieldBuilder.TriggerCollider col = null;
@@ -87,7 +87,7 @@ public sealed class FieldSearchProps
             if (e.Draws != null)
             {
                 for (int d = 0; d < e.Draws.Count; d++)
-                    e.Draws[d].Mm.SetInstanceTransform(e.Draws[d].Index, zero);
+                    InstanceRows.SetTransform(e.Draws[d].Mm, e.Draws[d].Index, zero);
             }
             props?.SetShown(e.Entity, false);
             e.Collider?.SetGroup(HiddenCollisionGroup);
@@ -107,7 +107,7 @@ public sealed class FieldSearchProps
             if (e.Draws != null)
             {
                 for (int d = 0; d < e.Draws.Count; d++)
-                    e.Draws[d].Mm.SetInstanceTransform(e.Draws[d].Index, e.Draws[d].Original);
+                    InstanceRows.SetTransform(e.Draws[d].Mm, e.Draws[d].Index, e.Draws[d].Original);
             }
             props?.SetShown(e.Entity, true);
             e.Collider?.SetGroup(e.Collider.Group);
