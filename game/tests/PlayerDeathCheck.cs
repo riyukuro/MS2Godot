@@ -102,7 +102,7 @@ public partial class PlayerDeathCheck : Node3D
             {
                 case 5: Dead(); break;
                 case 30: Shot("dead.png"); TombHeld(); Revival(); break;
-                case 60: Shot("revival.png"); TombGone(); AfterRevival(); InPlace(); FlagHold(); FlagCleared(); FallDamage(); Bar(); Effects(); Finish(); break;
+                case 60: Shot("revival.png"); TombGone(); AfterRevival(); InPlace(); FlagHold(); FlagCleared(); FallDamage(); ObserverExitVisibility(); Bar(); Effects(); Finish(); break;
             }
         }
         catch (System.Exception e) { fails.Add($"{e.InnerException ?? e}"); Finish(); }
@@ -346,6 +346,47 @@ public partial class PlayerDeathCheck : Node3D
         GD.Print($"player death: fall damage '{seq}': entered {entered}, held {held}, synced {synced}, walked {walked}, idle at the end {idled}, dead kept {deadKept}");
         Expect(entered && held && synced && walked && idled && deadKept,
             $"fall damage: entered {entered}, held {held}, synced {synced}, walked {walked}, idle at the end {idled}, dead kept {deadKept}");
+    }
+
+    /// <summary>StateObserver (0x3f) exit preserves dead, field-hidden, and buff-alpha-0 ghost body/shadow state.</summary>
+    void ObserverExitVisibility()
+    {
+        // Dead player entering and leaving observer keeps body hidden and shadow disabled
+        pc.DeadFlag = true;
+        pc.EnterDead(false, 1);
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool deadBodyHidden = !pc.BodyVisible;
+        bool deadShadowOff = shadow != null && !shadow.Enabled;
+        pc.DeadFlag = false;
+        pc.LeaveDeath();
+
+        // Field-hidden player keeps body hidden and shadow Off while shadow Enabled restores
+        pc.SetHideReason(Player.HideReasonField, true);
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool fieldBodyHidden = !pc.BodyVisible;
+        bool fieldShadowHidden = shadow != null && shadow.Enabled && !pc.ShadowShown;
+        pc.SetHideReason(Player.HideReasonField, false);
+
+        // Buff alpha-0 ghost keeps body hidden and shadow disabled
+        pc.SetHideReason(Net.RemoteLayer.BuffHideReason, true);
+        FieldShadows.SetShadowEnabled(pc, false);
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool ghostBodyHidden = !pc.BodyVisible;
+        bool ghostShadowOff = shadow != null && !shadow.Enabled && !pc.ShadowShown;
+        pc.SetHideReason(Net.RemoteLayer.BuffHideReason, false);
+        FieldShadows.SetShadowEnabled(pc, true);
+
+        // Alive normal player restores body and shadow
+        pc.EnterObserver(10);
+        pc.LeaveObserver();
+        bool aliveRestored = pc.BodyVisible && shadow != null && shadow.Enabled && pc.ShadowShown;
+
+        GD.Print($"player death: observer exit: dead({deadBodyHidden},{deadShadowOff}) field({fieldBodyHidden},{fieldShadowHidden}) ghost({ghostBodyHidden},{ghostShadowOff}) alive({aliveRestored})");
+        Expect(deadBodyHidden && deadShadowOff && fieldBodyHidden && fieldShadowHidden && ghostBodyHidden && ghostShadowOff && aliveRestored,
+            $"observer exit: dead({deadBodyHidden},{deadShadowOff}) field({fieldBodyHidden},{fieldShadowHidden}) ghost({ghostBodyHidden},{ghostShadowOff}) alive({aliveRestored})");
     }
 
     void Finish()

@@ -73,10 +73,12 @@ public partial class Player
         fallStartY = float.NaN;
         airTime = 0;
         fallTimerRunning = false;
-        bool restoreVisible = next != MoveState.Dead && !DeadFlag && hideReasons == 0;
-        SetBodyShown(restoreVisible);
-        FieldShadows.SetShadowEnabled(this, next != MoveState.Dead && !DeadFlag);
-        FieldShadows.SetShadowVisible(this, hideReasons == 0);
+        var vis = Ms2.Ui.Hud.StateObserverController.ComputeExitVisibility(
+            StateId(next), DeadFlag, hideReasons != 0,
+            HasHideReason(Net.RemoteLayer.BuffHideReason), Mount != null, DeadReviveInPlace);
+        SetBodyShown(vis.BodyShown);
+        FieldShadows.SetShadowEnabled(this, vis.ShadowEnabled);
+        FieldShadows.SetShadowVisible(this, vis.ShadowVisible);
         ObserverExited?.Invoke(StateId(next));
     }
 

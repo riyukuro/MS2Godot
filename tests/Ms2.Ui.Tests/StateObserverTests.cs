@@ -91,6 +91,97 @@ public class StateObserverTests
     }
 
     [Test]
+    public void LeaveToDeadDoesNotRestoreBodyOrShadow()
+    {
+        var events = new List<string>();
+        var pos = Vector3.Zero;
+        uint t = 1000;
+        var c = Make(new(), new(), events, () => t, ref pos);
+
+        c.Enter(101);
+        events.Clear();
+        c.Leave(0xc); // StateDead (Mushtopia spectate exit while still dead)
+        Assert.That(c.Active, Is.False);
+        Assert.That(events, Does.Not.Contain("body:show"), "dead owner body must stay hidden on StateObserver exit");
+        Assert.That(events, Does.Not.Contain("shadow:on"), "dead owner shadow must stay disabled on StateObserver exit");
+        Assert.That(events, Is.EqualTo(new[] { "action:on", "dmgfx:show", "info:show", "quest:show", "menu:show" }));
+    }
+
+    [Test]
+    public void ComputeExitVisibilityAndOwnerGuardsRespectDeadHiddenGhostAndRiding()
+    {
+        Assert.That(StateObserverController.ComputeExitVisibility(1, false, false),
+            Is.EqualTo(new StateObserverController.ExitVisibility(true, true, true)), "alive normal");
+        Assert.That(StateObserverController.ComputeExitVisibility(0xc, true, false),
+            Is.EqualTo(new StateObserverController.ExitVisibility(false, false, true)), "normal dead");
+        Assert.That(StateObserverController.ComputeExitVisibility(0xc, true, false, deadReviveInPlace: true),
+            Is.EqualTo(new StateObserverController.ExitVisibility(true, false, true)), "revive-in-place dead");
+        Assert.That(StateObserverController.ComputeExitVisibility(1, false, true),
+            Is.EqualTo(new StateObserverController.ExitVisibility(false, true, false)), "field/ride hide reason");
+        Assert.That(StateObserverController.ComputeExitVisibility(1, false, true, ghostHidden: true),
+            Is.EqualTo(new StateObserverController.ExitVisibility(false, false, false)), "buff alpha-0 ghost");
+        Assert.That(StateObserverController.ComputeExitVisibility(1, false, false, riding: true),
+            Is.EqualTo(new StateObserverController.ExitVisibility(true, true, false)), "mounted rider");
+        Assert.That(StateObserverController.ComputeExitVisibility(0x18, deadFlag: true, isHidden: false),
+            Is.EqualTo(new StateObserverController.ExitVisibility(true, true, true)), "revival with DeadFlag still true before PlayerStat");
+        Assert.That(StateObserverController.ComputeExitVisibility(0x18, deadFlag: false, isHidden: false),
+            Is.EqualTo(new StateObserverController.ExitVisibility(true, true, true)), "revival after PlayerStat cleared DeadFlag");
+        Assert.That(StateObserverController.ComputeExitVisibility(0x18, deadFlag: true, isHidden: true),
+            Is.EqualTo(new StateObserverController.ExitVisibility(false, true, false)), "revival preserves PCBase hide reason");
+        Assert.That(StateObserverController.ComputeExitVisibility(0x18, deadFlag: true, isHidden: true, ghostHidden: true),
+            Is.EqualTo(new StateObserverController.ExitVisibility(false, false, false)), "revival preserves buff alpha-0 ghost");
+
+        var events = new List<string>();
+        var pos = Vector3.Zero;
+        var c = Make(new(), new(), events, () => 1000, ref pos);
+        bool dead = false, hidden = true, ghost = true;
+        c.IsOwnerDead = () => dead;
+        c.IsOwnerHidden = () => hidden;
+        c.IsOwnerGhostHidden = () => ghost;
+
+        c.Enter(101);
+        events.Clear();
+        c.Leave(1);
+        Assert.That(events, Does.Not.Contain("body:show"));
+        Assert.That(events, Does.Not.Contain("shadow:on"));
+
+        // Field hide reason alone (not ghost): body stays hidden, shadow enabled restores (caller keeps simple shadow invisible)
+        ghost = false;
+        c.Enter(101);
+        events.Clear();
+        c.Leave(1);
+        Assert.That(events, Does.Not.Contain("body:show"));
+        Assert.That(events, Does.Contain("shadow:on"));
+
+        // Direct 0x3f -> 0x18 (StateRevival) while DeadFlag is still true (Inbound.Revival before PlayerStat):
+        // StateObserver::vfunc_5 restores body and shadow (stateobserver.cpp:293-301, scenestategame.cpp:7397-7401),
+        // and LeavingToState exposes 0x18 to exit callbacks instead of a stale pre-transition 0x3f state.
+        dead = true;
+        hidden = false;
+        int seenLeavingState = 0;
+        var prevShadow = c.SetShadow;
+        c.SetShadow = on => { if (on) seenLeavingState = c.LeavingToState; prevShadow(on); };
+        c.Enter(101);
+        events.Clear();
+        c.Leave(StateObserverController.RevivalStateId);
+        c.SetShadow = prevShadow;
+        Assert.That(c.Active, Is.False);
+        Assert.That(seenLeavingState, Is.EqualTo(StateObserverController.RevivalStateId));
+        Assert.That(c.LeavingToState, Is.EqualTo(0));
+        Assert.That(events, Does.Contain("body:show"), "0x3f -> 0x18 revival with DeadFlag true must restore body");
+        Assert.That(events, Does.Contain("shadow:on"), "0x3f -> 0x18 revival with DeadFlag true must restore shadow");
+
+        // Direct 0x3f -> 0x18 (StateRevival) when PlayerStat already cleared DeadFlag before Revival:
+        dead = false;
+        c.Enter(101);
+        events.Clear();
+        c.Leave(StateObserverController.RevivalStateId);
+        Assert.That(c.Active, Is.False);
+        Assert.That(events, Does.Contain("body:show"), "0x3f -> 0x18 revival with DeadFlag false must restore body");
+        Assert.That(events, Does.Contain("shadow:on"), "0x3f -> 0x18 revival with DeadFlag false must restore shadow");
+    }
+
+    [Test]
     public void ObserveNextPreviousAndThrottleSkipObserversAndSendMode2()
     {
         var proxies = new List<ObservableProxy>

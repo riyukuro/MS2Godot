@@ -38,6 +38,10 @@ public sealed class StateObserverController
 {
     /// <summary>StateObserver::vfunc_1 (@0x140ac5e90, stateobserver.cpp:559).</summary>
     public const int StateId = 0x3f;
+    /// <summary>StateDead (0xc, statedead.cpp:104): leaving observer to dead keeps normal body and shadow hidden.</summary>
+    public const int DeadStateId = 0xc;
+    /// <summary>StateRevival (0x18, statedead.cpp:365): OnRevival clears IsDead before vfunc_59(0x18) (scenestategame.cpp:7397-7401) and StateObserver::vfunc_5(0x18) restores body and shadow (stateobserver.cpp:293-301).</summary>
+    public const int RevivalStateId = 0x18;
     /// <summary>FUN_140ac4c90 (@0x140ac4c90, stateobserver.cpp:510): minimum ms between observer target switches.</summary>
     public const uint SwitchCooldownMs = 300;
     /// <summary>FUN_140ac48e0 (@0x140ac48e0, stateobserver.cpp:473): snap distance in client units.</summary>
@@ -60,6 +64,8 @@ public sealed class StateObserverController
     public long PendingCameraTargetId { get; set; }
     /// <summary>m_nSwitchTick (stateobserver.cpp:258, :509-518).</summary>
     public uint SwitchTickMs { get; private set; }
+    /// <summary>Next state id while <see cref="Leave"/> is running its exit callbacks, else 0.</summary>
+    public int LeavingToState { get; private set; }
 
     /// <summary>GetTickCountMs2 (stateobserver.cpp:509).</summary>
     public Func<uint> NowMs = () => (uint)Environment.TickCount;
@@ -77,6 +83,16 @@ public sealed class StateObserverController
     public Action<bool> HideBody;
     /// <summary>Owner shadow off/on (m_pOwner->vfunc_31, :288, :299, :312).</summary>
     public Action<bool> SetShadow;
+    /// <summary>Whether the owner is currently dead (DeadFlag / StateDead): leaving observer must not re-show body or shadow.</summary>
+    public Func<bool> IsOwnerDead;
+    /// <summary>Whether the owner died with revive-in-place (MODEPVP_DEAD, statedead.cpp:129-134): body stays visible while shadow stays off.</summary>
+    public Func<bool> IsOwnerDeadReviveInPlace;
+    /// <summary>Whether the owner has any PCBase hide reason (field HideMyPC, hideRider mount, buff alpha-0, spawn hide).</summary>
+    public Func<bool> IsOwnerHidden;
+    /// <summary>Whether the owner has buff alpha-0 hide reason (AdditionalCliList::ComputeAlphaBlending sets vfunc_31(false) + HideReason 3).</summary>
+    public Func<bool> IsOwnerGhostHidden;
+    /// <summary>Whether the owner is mounted (StateRide hides the rider's own simple shadow, statemanager.cpp:1103).</summary>
+    public Func<bool> IsOwnerRiding;
     /// <summary>Owner nameplate hide on enter (vfunc_82()->FUN_140f48dc0(0), :283-285).</summary>
     public Action HideNameplate;
     /// <summary>CloseAllDialogs (:404).</summary>
@@ -128,6 +144,30 @@ public sealed class StateObserverController
         SetGameMenuVisible?.Invoke(false);
     }
 
+    /// <summary>Owner visibility state after leaving StateObserver (0x3f) to another state.</summary>
+    public readonly record struct ExitVisibility(bool BodyShown, bool ShadowEnabled, bool ShadowVisible);
+
+    /// <summary>
+    /// Computes the body and shadow state that must hold after StateObserver::vfunc_5 (@0x140ac3ed0, stateobserver.cpp:293-301)
+    /// hands off to <paramref name="nextState"/>:
+    /// StateObserver::vfunc_5 restores body (vfunc_23(0)) and shadow (vfunc_31(true)) for any nextState != 0x3f before the
+    /// next state's vfunc_4 runs (CStateManager::ChangeState, statemanager.cpp:304-314). Entering StateRevival (0x18) follows
+    /// OnRevival clearing IsDead (scenestategame.cpp:7397-7401) and StateRevival::vfunc_4 (statedead.cpp:325-330) keeps body
+    /// and shadow shown even while DeadFlag is still waiting on the HP PlayerStat; entering StateDead (0xc, statedead.cpp:129-142)
+    /// or force-leaving while still dead keeps shadow disabled and body hidden (unless revive-in-place). PCBase hide reasons
+    /// (pcbase.cpp:1188-1203) keep body and simple shadow hidden while still restoring shadow enabled unless buff alpha-0 ghost
+    /// hide (additionalcli_2.cpp:512) disabled it; riding keeps the rider's simple shadow hidden.
+    /// </summary>
+    public static ExitVisibility ComputeExitVisibility(
+        int nextState, bool deadFlag, bool isHidden, bool ghostHidden = false, bool riding = false, bool deadReviveInPlace = false)
+    {
+        bool dead = nextState == DeadStateId || (deadFlag && nextState != RevivalStateId);
+        bool bodyShown = (!dead || deadReviveInPlace) && !isHidden;
+        bool shadowEnabled = !dead && !ghostHidden;
+        bool shadowVisible = !isHidden && !riding;
+        return new ExitVisibility(bodyShown, shadowEnabled, shadowVisible);
+    }
+
     /// <summary>StateObserver::vfunc_5 (@0x140ac3ed0, stateobserver.cpp:293-301) + FUN_140ac4760 (:418-435): does nothing when staying in 0x3f.</summary>
     public void Leave(int nextState)
     {
@@ -135,13 +175,28 @@ public sealed class StateObserverController
         Active = false;
         TargetId = 0;
         PendingCameraTargetId = 0;
-        HideBody?.Invoke(false);
-        SetShadow?.Invoke(true);
-        SetActionKeyEnabled?.Invoke(true);
-        SetDamageEffectShown?.Invoke(true);
-        SetMainPlayerInfoShown?.Invoke(true);
-        SetQuestGuideVisible?.Invoke(true);
-        SetGameMenuVisible?.Invoke(true);
+        LeavingToState = nextState;
+        try
+        {
+            var vis = ComputeExitVisibility(
+                nextState,
+                IsOwnerDead?.Invoke() == true,
+                IsOwnerHidden?.Invoke() == true,
+                IsOwnerGhostHidden?.Invoke() == true,
+                IsOwnerRiding?.Invoke() == true,
+                IsOwnerDeadReviveInPlace?.Invoke() == true);
+            if (vis.BodyShown) HideBody?.Invoke(false);
+            if (vis.ShadowEnabled) SetShadow?.Invoke(true);
+            SetActionKeyEnabled?.Invoke(true);
+            SetDamageEffectShown?.Invoke(true);
+            SetMainPlayerInfoShown?.Invoke(true);
+            SetQuestGuideVisible?.Invoke(true);
+            SetGameMenuVisible?.Invoke(true);
+        }
+        finally
+        {
+            LeavingToState = 0;
+        }
     }
 
     /// <summary>Guaranteed exit for field change, relogin, or disconnect: leaves observer state and restores all HUD/player flags.</summary>

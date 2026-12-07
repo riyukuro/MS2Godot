@@ -59,13 +59,27 @@ public partial class HudScene
         {
             if (player != null && IsInstanceValid(player)) player.SetObserverClientPosition(pos);
         };
+        stateObserver.IsOwnerDead = () => player != null && IsInstanceValid(player) && (player.DeadFlag || player.State == Player.MoveState.Dead);
+        stateObserver.IsOwnerDeadReviveInPlace = () => player != null && IsInstanceValid(player) && player.DeadReviveInPlace;
+        stateObserver.IsOwnerHidden = () => player != null && IsInstanceValid(player) && player.IsHidden;
+        stateObserver.IsOwnerGhostHidden = () => player != null && IsInstanceValid(player) && player.HasHideReason(Net.RemoteLayer.BuffHideReason);
+        stateObserver.IsOwnerRiding = () => player != null && IsInstanceValid(player) && player.Mount != null;
         stateObserver.HideBody = hide =>
         {
-            if (player != null && IsInstanceValid(player)) player.ShowBody(!hide);
+            if (player == null || !IsInstanceValid(player)) return;
+            if (hide) player.ShowBody(false);
+            else if (ObserverExitVisibility(player).BodyShown) player.ShowBody(true);
         };
         stateObserver.SetShadow = on =>
         {
-            if (player != null && IsInstanceValid(player)) FieldShadows.SetShadowEnabled(player, on);
+            if (player == null || !IsInstanceValid(player)) return;
+            if (!on) FieldShadows.SetShadowEnabled(player, false);
+            else
+            {
+                var vis = ObserverExitVisibility(player);
+                FieldShadows.SetShadowEnabled(player, vis.ShadowEnabled);
+                FieldShadows.SetShadowVisible(player, vis.ShadowVisible);
+            }
         };
         stateObserver.HideNameplate = () =>
         {
@@ -95,6 +109,12 @@ public partial class HudScene
         };
         stateObserver.TriggerCamera = (camId, _) => (field ?? FindField(this))?.Triggers?.QueueCameraStep(camId, true);
     }
+
+    StateObserverController.ExitVisibility ObserverExitVisibility(Player p) =>
+        StateObserverController.ComputeExitVisibility(
+            stateObserver.LeavingToState != 0 ? stateObserver.LeavingToState : p.ClientStateId,
+            p.DeadFlag || p.State == Player.MoveState.Dead, p.IsHidden,
+            p.HasHideReason(Net.RemoteLayer.BuffHideReason), p.Mount != null, p.DeadReviveInPlace);
 
     void BindObserverPlayer()
     {

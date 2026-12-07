@@ -9,6 +9,9 @@ namespace Ms2Godot;
 public partial class Player
 {
     string deadSequence;    // the sequence StateDead::vfunc_4 picked: DEAD, or the revive-in-place MODEPVP_DEAD entry
+    bool deadReviveInPlace; // true while StateDead keeps the body visible (statedead.cpp:129-134)
+    /// <summary>True when StateDead was entered with revive-in-place (body stays shown while shadow is disabled).</summary>
+    public bool DeadReviveInPlace => deadReviveInPlace;
 
     /// <summary>
     /// PC::vfunc_124 (pc.cpp:1199) refuses every state but death and revival (and observer 0x3f): set by the live session from
@@ -47,6 +50,7 @@ public partial class Player
         CancelSkillSequence();          // vfunc_59 leaves StateSkill (State::vfunc_5)
         StopInteractAnim();
         deadSequence = reviveInPlace ? Anims?.NameAt(Act.ModePvpDead, reviveAnim) : Anims?.Name(Act.Dead, WeaponPrefix);
+        deadReviveInPlace = reviveInPlace;
         Enter(MoveState.Dead);
         kVel = Vector3.Zero;
         SetBodyShown(reviveInPlace);
@@ -67,6 +71,7 @@ public partial class Player
     {
         if (RideeRefuses(0x18)) return;   // riding: the ridee has no StateRevival (pcbase.cpp:1107-1110, ridee.cpp:365-374)
         deadSequence = null;
+        deadReviveInPlace = false;
         SetBodyShown(true);
         FieldShadows.SetShadowEnabled(this, true);   // StateDead::vfunc_5
         CancelSkillSequence();
@@ -86,6 +91,7 @@ public partial class Player
     {
         if (State is not (MoveState.Dead or MoveState.Revival)) return;
         deadSequence = null;
+        deadReviveInPlace = false;
         SetBodyShown(true);
         FieldShadows.SetShadowEnabled(this, true);   // StateDead::vfunc_5
         Enter(MoveState.Idle);
