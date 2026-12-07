@@ -499,4 +499,88 @@ public class DynamicActionDialogTests
         k.R.C.OnCallback("onFocusIn", new object[] { 0u });
         Assert.That(k.R.C.CapturingKey, Is.False, "an action id 0 is ignored");
     }
+
+    [Test]
+    [GameData]
+    public void EnterKeyInSearchInputCommitsSearchAndShiftsFocus()
+    {
+        // UIDynamicActionDialog::vfunc_13 @0x14192b520 (uidynamicactiondialog.cpp:210-226)
+        var r = Load(r =>
+        {
+            r.Skill(1); r.Skill(2);
+            r.Names[1] = "Dance"; r.Names[2] = "Wave";
+            r.List.Apply(new EmoteMessage.List(new[] { E(1), E(2) }), 0);
+        });
+        r.C.Model.TopLayer = r.C.Host.Id;
+        var input = r.C.Host.Child("m_inputSearch") ?? r.C.Host.FindNamed("m_inputSearch");
+        if (input == null)
+        {
+            // GMS2 uidynamicaction predates the search box; EnterKey safely returns false (m_1a0 == 0 check)
+            Assert.That(DataSets.Var, Is.EqualTo("MS2_GMS2_DATA"), "KMS uidynamicaction must have m_inputSearch");
+            Assert.That(r.C.EnterKey(), Is.False);
+            Assert.That(Ids(r.C), Is.EqualTo(new uint[] { 1, 2 }));
+            return;
+        }
+        r.C.Host.Set(input, "text", "Wave");
+        r.C.Host.Set(input, "focused", false);
+        Assert.That(r.C.EnterKey(), Is.False, "unfocused input ignores Enter");
+        Assert.That(Ids(r.C), Is.EqualTo(new uint[] { 1, 2 }));
+
+        r.C.Host.Set(input, "focused", true);
+        r.C.Model.TopLayer = "other";
+        Assert.That(r.C.EnterKey(), Is.False, "non-top dialog ignores Enter");
+
+        r.C.Model.TopLayer = r.C.Host.Id;
+        Assert.That(r.C.EnterKey(), Is.True, "focused input on top dialog commits search");
+        Assert.That(r.C.SearchText, Is.EqualTo("Wave"));
+        Assert.That(Ids(r.C), Is.EqualTo(new uint[] { 2 }));
+        Assert.That(Rt.ToBoolean(r.C.Host.Get(input, "focused")), Is.False, "input unfocused after Enter");
+    }
+
+    [Test]
+    [GameData]
+    public void HoverTooltipSetsKeywordsClearsPutonAndFormatsExpiryPeriod()
+    {
+        // UIDynamicActionDialog::vfunc_49 @0x14192bb30 (uidynamicactiondialog.cpp:270-303)
+        Data();
+        uint realSkill = tables.Skills.Skills.Values.First(s => s.MainType == Emotion && tables.DynamicActionReserved(s.Id) != null).Id;
+        long futureExpire = 2_000_000_000L;
+        long pastExpire = 500L;
+        var r = Load(r =>
+        {
+            r.Skills[realSkill] = tables.Skills.GetSkillData(realSkill);
+            r.Reserved[realSkill] = tables.DynamicActionReserved(realSkill).ToArray();
+            r.List.Apply(new EmoteMessage.List(new[] { new EmoteEntry((int)realSkill, 1, false, futureExpire, 0, false) }), 0);
+        });
+        // Unlisted / unknown action returns null
+        Assert.That(r.C.GetTooltip(new object[] { 999999999u }), Is.Null);
+        r.C.HasPlayer = () => false;
+        Assert.That(r.C.GetTooltip(new object[] { realSkill }), Is.Null, "no local player returns null");
+        r.C.HasPlayer = () => true;
+
+        var tip = r.C.GetTooltip(new object[] { realSkill });
+        Assert.That(tip, Is.Not.Null);
+        Assert.That(tip["tooltip"], Is.EqualTo("export_common_tooltip_kindsSkill"));
+        Assert.That(tip["enablePuton"], Is.EqualTo(""));
+        var stat = (Dictionary<string, object>)tip["statDescription"];
+        Assert.That(stat["type"], Is.EqualTo(1));
+        Assert.That(stat["level"], Is.EqualTo(""));
+        Assert.That(stat["cooltime"], Is.EqualTo(r.C.ActionKeywords(realSkill)));
+        Assert.That(tip.ContainsKey("skillPeriod"), Is.True);
+        var tm = Ms2.Net.MsTime.LocalTm(futureExpire);
+        Assert.That(tip["skillPeriod"], Is.EqualTo(Ms2.Quest.ClientFormat.Format(tables.Common(0xb8), tm.Year, tm.Month, tm.Day, tm.Hour, tm.Minute)));
+
+        // Expired emotion uses 0xb9
+        r.C.Now = () => futureExpire + 100;
+        var tipExpired = r.C.GetTooltip(new object[] { realSkill });
+        Assert.That(tipExpired["skillPeriod"], Is.EqualTo(Ms2.Quest.ClientFormat.Format(tables.Common(0xb9), tm.Year, tm.Month, tm.Day, tm.Hour, tm.Minute)));
+
+        // Permanent (expire == 0) omits skillPeriod
+        r.List.Apply(new EmoteMessage.List(new[] { new EmoteEntry((int)realSkill, 1, true, 0, 0, false) }), 0);
+        r.C.Now = () => pastExpire;
+        r.C.Refresh();
+        var tipPerm = r.C.GetTooltip(new object[] { realSkill });
+        Assert.That(tipPerm, Is.Not.Null);
+        Assert.That(tipPerm.ContainsKey("skillPeriod"), Is.False);
+    }
 }

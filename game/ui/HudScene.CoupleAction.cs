@@ -35,6 +35,7 @@ public partial class HudScene
             // WorldService::FUN_141bd1530: the character among the field's users
             HasCharacter = id => Ms2Godot.Net.LiveSession.Instance?.UserInField(id) ?? FixtureUserInField(id),
             UseSkill = UseOwnSkill,
+            TooltipPlayer = () => { QuickSlotWorld(); return SkillTooltipPlayer(slotJobs); },
         };
         c.Unloaded += () =>
         {
@@ -43,6 +44,10 @@ public partial class HudScene
             coupleActionMovie = null;
         };
     }
+
+    /// <summary>UICoupleActionDialog::vfunc_13 @0x140bec570: Enter while m_inputSearch is focused commits the search.</summary>
+    bool CoupleActionKeys(InputEventKey k) =>
+        CoupleActionOpen && k.Keycode is Key.Enter or Key.KpEnter && coupleAction.EnterKey();
 
     /// <summary>OpenCoupleActionDialog (uipartydialog.cpp:3435): OpenDialog(0x4f4e) when it is closed (vfunc_65 clears the
     /// selection and filters), then SetSelectedCharacter(m_a8).</summary>

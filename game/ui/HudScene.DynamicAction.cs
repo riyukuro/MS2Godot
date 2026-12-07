@@ -39,6 +39,7 @@ public partial class HudScene
             InCubeMode = () => Ms2Godot.Net.LiveSession.Instance?.CubeCraft?.InCubeMode == true,
             UseSkill = UseOwnSkill,
             PreviewAction = PreviewSkillAction,
+            TooltipPlayer = () => { QuickSlotWorld(); return SkillTooltipPlayer(slotJobs); },
         };
         c.Unloaded += () =>
         {
@@ -83,10 +84,14 @@ public partial class HudScene
         else OpenDynamicAction();
     }
 
-    /// <summary>The window's keys: while an emotion is focused (onFocusIn took its key off), the next press goes to the bind
-    /// (UIDynamicActionDialog::vfunc_13 @0x14192b520).</summary>
-    bool DynamicActionKeys(InputEventKey k) =>
-        DynamicActionOpen && dynamicAction.CapturingKey && dynamicAction.OnKey(IdOfKey(k));
+    /// <summary>The window's keys: Enter in m_inputSearch commits the search; while an emotion is focused (onFocusIn took
+    /// its key off), the next press goes to the bind (UIDynamicActionDialog::vfunc_13 @0x14192b520).</summary>
+    bool DynamicActionKeys(InputEventKey k)
+    {
+        if (!DynamicActionOpen) return false;
+        if (k.Keycode is Key.Enter or Key.KpEnter && dynamicAction.EnterKey()) return true;
+        return dynamicAction.CapturingKey && dynamicAction.OnKey(IdOfKey(k));
+    }
 
     void OpenDynamicAction()
     {

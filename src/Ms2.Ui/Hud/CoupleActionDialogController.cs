@@ -13,8 +13,8 @@ namespace Ms2.Ui.Hud;
 /// key and isLocked members, with a grid of at least 0x1e cells and no cube mode check.
 /// onFocusIn is an empty branch and onFocusOut only a name compare in vfunc_28 (:347-349); the arrow key helper
 /// FUN_140bee150 and the key bind FUN_140bee5e0 have no caller, and OnMessage only pops the message box (FUN_14151f200).
-/// STILL-OPEN: vfunc_13's Enter in the search box (SetSearchText from m_inputSearch, then the focus moves) and the
-/// tooltip (vfunc_49 @0x140bec760) do nothing here.
+/// Enter in <c>m_inputSearch</c> commits the search text and shifts focus to the dialog (<see cref="EnterKey"/>, vfunc_13);
+/// hovering an emotion builds its tooltip with keywords (<see cref="GetTooltip"/>, vfunc_49).
 /// </summary>
 public sealed class CoupleActionDialogController : UiController
 {
@@ -53,6 +53,10 @@ public sealed class CoupleActionDialogController : UiController
     public Action<IOutPacket> Send = _ => { };
     /// <summary>MyPC::FUN_141525480(id, 0) @0x141525480: the own cast of the skill at GetSkillLevel.</summary>
     public Action<uint> UseSkill = _ => { };
+    /// <summary>The player context for <see cref="SkillTooltip.Build"/> (ASTooltip owner PC, FUN_1409e1b80).</summary>
+    public Func<SkillTooltipPlayer> TooltipPlayer;
+    /// <summary>Optional skill tooltip builder override (tests); null uses <see cref="SkillTooltip.Build"/> with flags 0x10.</summary>
+    public Func<uint, AsTooltip> BuildSkillTooltip;
 
     public CoupleActionDialogController(EmotionList emotions) { this.emotions = emotions; }
 
@@ -258,6 +262,55 @@ public sealed class CoupleActionDialogController : UiController
         if (!HasPlayer()) return;
         if (!HasCharacter(selected)) return;
         UseSkill(id);
+    }
+
+    /// <summary>
+    /// vfunc_13 @0x140bec570 (uicoupleactiondialog.cpp:251-271): Enter (0x1c) while this dialog is on top and
+    /// <c>m_inputSearch</c> has focus commits <see cref="SetSearchText"/>, focuses the dialog, and unfocuses the input.
+    /// </summary>
+    public bool EnterKey()
+    {
+        if (Host?.Entity == null || IsClosed) return false;
+        if (Model.TopLayer != Host.Id) return false;
+        if ((Host.Child("m_inputSearch") ?? Host.FindNamed("m_inputSearch")) is { } input && Rt.ToBoolean(Host.Get(input, "focused")))
+        {
+            SetSearchText(Rt.ToString(Host.Get(input, "text")) ?? "");
+            Host.Set(Host.Entity, "focused", true);
+            Host.Set(input, "focused", false);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// vfunc_49 @0x140bec760 (uicoupleactiondialog.cpp:275-294): couple emotion hover tooltip. Needs a CDynamicActionData
+    /// row and a local player; builds the skill tooltip via FUN_1409e1b80 (flags 0x10), replaces <c>statDescription</c>
+    /// with <c>{ type 1, level "", cooltime keywords }</c>, and clears <c>enablePuton</c>.
+    /// </summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        if (args == null || args.Length == 0) return null;
+        uint emotion = Rt.ToUint32(args[0]);
+        if (Reserved(emotion) == null) return null;
+        if (!HasPlayer()) return null;
+        var tooltip = BuildSkillTooltip != null ? BuildSkillTooltip(emotion) : DefaultSkillTooltip(emotion);
+        if (tooltip == null) return null;
+        tooltip["statDescription"] = new Dictionary<string, object>
+        {
+            ["type"] = 1,
+            ["level"] = "",
+            ["cooltime"] = EmotionKeywords(emotion),
+        };
+        tooltip["enablePuton"] = "";
+        return tooltip;
+    }
+
+    AsTooltip DefaultSkillTooltip(uint emotion)
+    {
+        if (Model?.Tables is not { } tables) return null;
+        var player = TooltipPlayer?.Invoke();
+        int level = player?.Jobs?.FindSkill(emotion) is { } js ? js.Level : 1;
+        return SkillTooltip.Build(tables, player, emotion, level, 0x10, false);
     }
 
     /// <summary>SetSearchText (@0x140bede70): an equal text (CompareNoCase) changes nothing; else it is kept and the list

@@ -11,10 +11,10 @@ namespace Ms2.Ui.Hud;
 /// filters, the favorite toggle (Emote mode 4) and the use of a clicked emotion (onSelectEmotion, <see cref="UseAction"/>).
 /// The hot key bind: onFocusIn takes the focused action's key off (<see cref="FocusIn"/>), the next key press binds it
 /// (<see cref="OnKey"/>, vfunc_13) and the 0x84f box answer decides a used key (<see cref="OnMessageBox"/>).
-/// STILL-OPEN: vfunc_13's Enter in the search box (SetSearchText from m_inputSearch, then the focus moves), the tooltip
-/// (vfunc_49 @0x14192bb30) do nothing here, and FUN_14142a8b0 (the binding's name-changed
-/// notify) has no reader. onShiftRClick is <see cref="PreviewAction"/>. NotifyClearAchieve (FUN_14192c660) is <see cref="Refresh"/>, which the HUD
-/// calls on a trophy clear.
+/// Enter in <c>m_inputSearch</c> commits the search text and shifts focus to the dialog (<see cref="EnterKey"/>, vfunc_13);
+/// hovering an emotion builds its tooltip with keywords and expiry period (<see cref="GetTooltip"/>, vfunc_49).
+/// STILL-OPEN: FUN_14142a8b0 (the binding's name-changed notify) has no reader. onShiftRClick is
+/// <see cref="PreviewAction"/>. NotifyClearAchieve (FUN_14192c660) is <see cref="Refresh"/>, which the HUD calls on a trophy clear.
 /// </summary>
 public sealed class DynamicActionDialogController : UiController, IMessageBoxListener
 {
@@ -62,6 +62,10 @@ public sealed class DynamicActionDialogController : UiController, IMessageBoxLis
 
     /// <summary>The message box show (ShowMessageBox / FUN_140d73bc0).</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>The player context for <see cref="SkillTooltip.Build"/> (ASTooltip owner PC, FUN_1409e1b80).</summary>
+    public Func<SkillTooltipPlayer> TooltipPlayer;
+    /// <summary>Optional skill tooltip builder override (tests); null uses <see cref="SkillTooltip.Build"/> with flags 0x10.</summary>
+    public Func<uint, AsTooltip> BuildSkillTooltip;
 
     // m_178 (the action being bound, m_4; its used key, m_8; the box is up, m_0) and m_184 (the focused action and the key it had)
     bool boxUp;
@@ -379,6 +383,65 @@ public sealed class DynamicActionDialogController : UiController, IMessageBoxLis
         if (!HasPlayer()) return;
         if (InCubeMode()) return;
         UseSkill(id);
+    }
+
+    /// <summary>
+    /// vfunc_13 @0x14192b520 (uidynamicactiondialog.cpp:210-226): Enter (0x1c) while this dialog is on top and
+    /// <c>m_inputSearch</c> has focus commits <see cref="SetSearchText"/>, focuses the dialog, and unfocuses the input.
+    /// </summary>
+    public bool EnterKey()
+    {
+        if (Host?.Entity == null || IsClosed) return false;
+        if (Model.TopLayer != Host.Id) return false;
+        if ((Host.Child("m_inputSearch") ?? Host.FindNamed("m_inputSearch")) is { } input && Rt.ToBoolean(Host.Get(input, "focused")))
+        {
+            SetSearchText(Rt.ToString(Host.Get(input, "text")) ?? "");
+            Host.Set(Host.Entity, "focused", true);
+            Host.Set(input, "focused", false);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// vfunc_49 @0x14192bb30 (uidynamicactiondialog.cpp:270-303): emotion hover tooltip. Needs a CDynamicActionData row,
+    /// an entry in <c>m_190</c> (<c>listed</c>), and a local player; builds the skill tooltip via FUN_1409e1b80 (flags 0x10),
+    /// replaces <c>statDescription</c> with <c>{ type 1, level "", cooltime keywords }</c>, clears <c>enablePuton</c>,
+    /// and when the emotion has a positive expiry sets <c>skillPeriod</c> with common string 0xb8 (or 0xb9 if expired).
+    /// </summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        if (args == null || args.Length == 0) return null;
+        uint action = Rt.ToUint32(args[0]);
+        if (Reserved(action) == null) return null;
+        if (!listed.TryGetValue(action, out var e)) return null;
+        if (!HasPlayer()) return null;
+        var tooltip = BuildSkillTooltip != null ? BuildSkillTooltip(action) : DefaultSkillTooltip(action);
+        if (tooltip == null) return null;
+        tooltip["statDescription"] = new Dictionary<string, object>
+        {
+            ["type"] = 1,
+            ["level"] = "",
+            ["cooltime"] = ActionKeywords(action),
+        };
+        tooltip["enablePuton"] = "";
+        long period = e.Entry.Expire;
+        if (period > 0)
+        {
+            var tm = Ms2.Net.MsTime.LocalTm(period);
+            int stringId = Now() > period ? 0xb9 : 0xb8;
+            tooltip["skillPeriod"] = Ms2.Quest.ClientFormat.Format(
+                Model?.Tables?.Common(stringId) ?? "", tm.Year, tm.Month, tm.Day, tm.Hour, tm.Minute);
+        }
+        return tooltip;
+    }
+
+    AsTooltip DefaultSkillTooltip(uint action)
+    {
+        if (Model?.Tables is not { } tables) return null;
+        var player = TooltipPlayer?.Invoke();
+        int level = player?.Jobs?.FindSkill(action) is { } js ? js.Level : 1;
+        return SkillTooltip.Build(tables, player, action, level, 0x10, false);
     }
 
     /// <summary>SetSearchText (@0x14192d790): an equal text (CompareNoCase) changes nothing; else it is kept and the list

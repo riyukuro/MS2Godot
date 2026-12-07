@@ -266,4 +266,65 @@ public class CoupleActionDialogTests
         Assert.That(Ids(r.C), Is.EqualTo(before));
         Assert.That(r.ClosedAfterTween(), Is.False);
     }
+
+    [Test]
+    [GameData]
+    public void EnterKeyInSearchInputCommitsSearchAndShiftsFocus()
+    {
+        // UICoupleActionDialog::vfunc_13 @0x140bec570 (uicoupleactiondialog.cpp:251-271)
+        var r = Load(r =>
+        {
+            r.Skill(1); r.Skill(2);
+            r.Names[1] = "Hug"; r.Names[2] = "HighFive";
+            r.List.Apply(new EmoteMessage.List(new[] { E(1), E(2) }), 0);
+        });
+        r.C.Model.TopLayer = r.C.Host.Id;
+        var input = r.C.Host.Child("m_inputSearch") ?? r.C.Host.FindNamed("m_inputSearch");
+        if (input == null)
+        {
+            // GMS2 uicoupleaction predates the search box; EnterKey safely returns false (m_190 == 0 check)
+            Assert.That(DataSets.Var, Is.EqualTo("MS2_GMS2_DATA"), "KMS uicoupleaction must have m_inputSearch");
+            Assert.That(r.C.EnterKey(), Is.False);
+            Assert.That(Ids(r.C), Is.EqualTo(new uint[] { 1, 2 }));
+            return;
+        }
+        r.C.Host.Set(input, "text", "HighFive");
+        r.C.Host.Set(input, "focused", false);
+        Assert.That(r.C.EnterKey(), Is.False, "unfocused input ignores Enter");
+        Assert.That(Ids(r.C), Is.EqualTo(new uint[] { 1, 2 }));
+
+        r.C.Host.Set(input, "focused", true);
+        Assert.That(r.C.EnterKey(), Is.True, "focused input commits search");
+        Assert.That(r.C.SearchText, Is.EqualTo("HighFive"));
+        Assert.That(Ids(r.C), Is.EqualTo(new uint[] { 2 }));
+        Assert.That(Rt.ToBoolean(r.C.Host.Get(input, "focused")), Is.False, "input unfocused after Enter");
+    }
+
+    [Test]
+    [GameData]
+    public void HoverTooltipSetsKeywordsAndClearsPuton()
+    {
+        // UICoupleActionDialog::vfunc_49 @0x140bec760 (uicoupleactiondialog.cpp:275-294)
+        Data();
+        uint realCouple = tables.Skills.Skills.Values.First(s => s.MainType == Couple && tables.DynamicActionReserved(s.Id) != null).Id;
+        var r = Load(r =>
+        {
+            r.Skills[realCouple] = tables.Skills.GetSkillData(realCouple);
+            r.Reserved[realCouple] = tables.DynamicActionReserved(realCouple).ToArray();
+            r.List.Apply(new EmoteMessage.List(new[] { E((int)realCouple) }), 0);
+        });
+        Assert.That(r.C.GetTooltip(new object[] { 999999999u }), Is.Null);
+        r.C.HasPlayer = () => false;
+        Assert.That(r.C.GetTooltip(new object[] { realCouple }), Is.Null, "no local player returns null");
+        r.C.HasPlayer = () => true;
+
+        var tip = r.C.GetTooltip(new object[] { realCouple });
+        Assert.That(tip, Is.Not.Null);
+        Assert.That(tip["tooltip"], Is.EqualTo("export_common_tooltip_kindsSkill"));
+        Assert.That(tip["enablePuton"], Is.EqualTo(""));
+        var stat = (Dictionary<string, object>)tip["statDescription"];
+        Assert.That(stat["type"], Is.EqualTo(1));
+        Assert.That(stat["level"], Is.EqualTo(""));
+        Assert.That(stat["cooltime"], Is.EqualTo(r.C.EmotionKeywords(realCouple)));
+    }
 }
