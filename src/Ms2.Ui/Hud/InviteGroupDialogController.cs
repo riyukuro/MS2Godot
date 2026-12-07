@@ -10,8 +10,6 @@ namespace Ms2.Ui.Hud;
 /// sets the chat (m_180, <see cref="SetGroupId"/>) and opens it; it lists the party, guild and friend characters not in the
 /// chat, and invites the typed name (Enter, OnInvite) or the checked rows (the movie's onInviteByComunity, one OnInvite each)
 /// through CGroupChatManager::Invite (<see cref="GroupChatBook.Invite"/>).
-/// STILL-OPEN: the guild's members (CollectGuildMembers, CGuildManager m_info.GetMembers) are not kept by the port's guild
-/// book, so none are listed; the rows' image (FUN_141028be0, the UGC picture) is "".
 /// </summary>
 public sealed class InviteGroupDialogController : ModalDialogController
 {
@@ -32,8 +30,12 @@ public sealed class InviteGroupDialogController : ModalDialogController
 
     /// <summary>CPartyManager::GetMembers.</summary>
     public Func<IEnumerable<PartyMember>> PartyMembers = Array.Empty<PartyMember>;
+    /// <summary>CGuildManager::m_info.GetMembers (uiinventorydialog.cpp:2167-2182).</summary>
+    public Func<IEnumerable<GuildMember>> GuildMembers = Array.Empty<GuildMember>;
     /// <summary>CBuddyManager::GetAllBuddies.</summary>
     public Func<IEnumerable<BuddyInfo>> Buddies = Array.Empty<BuddyInfo>;
+    /// <summary>FUN_141028be0(id, image, 1, "") (messengerdata.cpp:899,910,920): the profile image path.</summary>
+    public Func<long, string, string> ProfileImagePath = (_, _) => "";
     /// <summary>GetMessageBoxLayer()->FUN_1419f8270() == 0: a message box is shown.</summary>
     public Func<bool> BoxShown = () => !MessageBoxQueue.IsIdle;
     /// <summary>CUIService::IsTextFieldFocused (<see cref="InputBlock.TextFieldFocused"/>).</summary>
@@ -138,12 +140,14 @@ public sealed class InviteGroupDialogController : ModalDialogController
 
     /// <summary>
     /// The rows of RefreshUserList (@0x1419a0240): CollectPartyMembers (@0x1419a06d0), CollectGuildMembers (@0x1419a07d0,
-    /// STILL-OPEN: none) and AddBuddyEntries (@0x1419a08f0), each skipping IsAlreadyListedOrInGroup (@0x1419a0a10): a member
-    /// of the chat (the window's IsGroupMember) or an id already listed. A party member (Unk_MdEntry SrcB @0x141483580): kind
-    /// not offline, its level (+0x5c) and job (+0x68): the member's user record sits at +0x28, so these are its m_34 and m_40
-    /// (<see cref="PartyUser.Level"/>, <see cref="PartyUser.Job"/>), the job taken as is. A friend (SrcA @0x141483300): kind
-    /// online, its level and GetSubJob1 of CBuddy::GetJobId (buddy.cpp:92, m_a0, <see cref="BuddyInfo.JobGroup"/>). The info
-    /// is common 0x20 of the level and string table 6 of the job.
+    /// uiinventorydialog.cpp:2122,2167) and AddBuddyEntries (@0x1419a08f0), each skipping IsAlreadyListedOrInGroup (@0x1419a0a10):
+    /// a member of the chat (the window's IsGroupMember) or an id already listed. A party member (Unk_MdEntry SrcB @0x141483580):
+    /// kind not offline, its level (+0x5c) and job (+0x68): the member's user record sits at +0x28, so these are its m_34 and m_40
+    /// (<see cref="PartyUser.Level"/>, <see cref="PartyUser.Job"/>), the job taken as is. A guild member (SrcC @0x141483830,
+    /// messengerdata.cpp:916-923): kind m_nState == 0 (<see cref="GuildMember.Offline"/> == 0), id CharId, image Code, name, level
+    /// and GetSubJob1 of m_nClass (<see cref="GuildMember.F14"/>). A friend (SrcA @0x141483300): kind online, its level and
+    /// GetSubJob1 of CBuddy::GetJobId (buddy.cpp:92, m_a0, <see cref="BuddyInfo.JobGroup"/>). The info is common 0x20 of the level
+    /// and string table 6 of the job.
     /// </summary>
     public List<Entry> CollectEntries()
     {
@@ -151,12 +155,20 @@ public sealed class InviteGroupDialogController : ModalDialogController
         foreach (var m in PartyMembers())
         {
             if (m == null || IsAlreadyListedOrInGroup(m.User.CharacterId, entries)) continue;
-            entries.Add(new Entry(m.Offline ? 0 : 1, m.User.CharacterId, "", m.User.Name, Info(m.User.Level, m.User.Job)));
+            entries.Add(new Entry(m.Offline ? 0 : 1, m.User.CharacterId, ProfileImagePath(m.User.CharacterId, m.User.Picture ?? ""),
+                m.User.Name, Info(m.User.Level, m.User.Job)));
+        }
+        foreach (var g in GuildMembers())
+        {
+            if (g == null || IsAlreadyListedOrInGroup(g.CharId, entries)) continue;
+            entries.Add(new Entry(g.Offline == 0 ? 1 : 0, g.CharId, ProfileImagePath(g.CharId, g.Code ?? ""),
+                g.Name ?? "", Info(g.Level, Host?.Model?.Tables?.Skills.Jobs?.GetSubJob1(g.F14) ?? 0)));
         }
         foreach (var b in Buddies())
         {
             if (b == null || IsAlreadyListedOrInGroup(b.CharacterId, entries)) continue;
-            entries.Add(new Entry(b.Online ? 1 : 0, b.CharacterId, "", b.Name, Info(b.Level, Host?.Model?.Tables?.Skills.Jobs?.GetSubJob1(b.JobGroup) ?? 0)));
+            entries.Add(new Entry(b.Online ? 1 : 0, b.CharacterId, ProfileImagePath(b.CharacterId, b.ProfilePath ?? ""),
+                b.Name, Info(b.Level, Host?.Model?.Tables?.Skills.Jobs?.GetSubJob1(b.JobGroup) ?? 0)));
         }
         return entries;
     }

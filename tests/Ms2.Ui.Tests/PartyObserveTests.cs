@@ -1,3 +1,5 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
@@ -170,5 +172,67 @@ public class PartyObserveRoomsDataTests
             $" ({string.Join(" ", observeRooms)}); checkPartyObserve without globalSplit: {(noSplit.Count == 0 ? "none" : string.Join(", ", noSplit))}; lobbies with it: {lobbies}");
         Assert.That(observeRooms, Is.Not.Empty, "the data has rooms that allow party observe");
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
+    }
+
+    [Test, GameData]
+    public void SessionHidesDungeonTogglesEnterButtonAndDungeonName()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var movies = TestData.Movies(packs);
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var book = new PartyBook();
+        book.Apply(new PartyInfo(false, 1, 2, new[]
+        {
+            new PartyInfoMember(false, new PartyUser { CharacterId = 2, Name = "Own", Level = 50, Hp = 100, MaxHp = 100 }),
+            new PartyInfoMember(false, new PartyUser { CharacterId = 3, Name = "Ally", Level = 50, Hp = 100, MaxHp = 100 }),
+        }, true, 23048003), 2, true);
+        bool inDungeon = false;
+        var c = new PartyController
+        {
+            Party = book,
+            SelfCharacterId = 2,
+            DungeonName = _ => "TestDungeon",
+            SessionHidesDungeon = () => inDungeon,
+        };
+        var (_, p) = movies.Open(c.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720; p.Translate = k => k.TrimStart('$');
+        var h = new UiHost(p, c, model);
+        Assert.That(h.Load(), Is.True);
+        bool Shown(string name) => Rt.ToBoolean(h.Get(h.Child(name), "visible"));
+
+        Assert.That(Shown("m_enterDungeon"), Is.True, "outside dungeon: enter button shown while matchmaking");
+        Assert.That(Shown("m_dungeonName"), Is.True, "outside dungeon: dungeon name shown");
+
+        inDungeon = true;
+        c.RefreshAll();
+        Assert.That(Shown("m_enterDungeon"), Is.False, "inside dungeon (FUN_140930b40): enter button hidden");
+        Assert.That(Shown("m_dungeonName"), Is.False, "inside dungeon (FUN_140930b40): dungeon name hidden");
+    }
+
+    [Test, GameData]
+    public void ReturnUserBadgeFollowsMentoringShowIconAndReturnUserKind()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var book = new PartyBook();
+        book.Apply(new PartyInfo(false, 1, 2, new[]
+        {
+            new PartyInfoMember(false, new PartyUser { CharacterId = 2, Name = "Own", ReturnUserKind = 0 }),
+            new PartyInfoMember(false, new PartyUser { CharacterId = 3, Name = "Ret", ReturnUserKind = 2 }),
+        }, false, 0), 2, true);
+        Player StubPlayer() => new(new Runtime(), new System.Text.Json.Nodes.JsonObject { ["movie"] = "test" });
+
+        // MentoringShowIcon true (uipartydialog.cpp:1079-1080): returnUser set to (m_180 == 2)
+        var tOn = new GameTables(packs, "en") { MentoringShowIcon = true };
+        var cOn = new PartyController { Party = book, SelfCharacterId = 2 };
+        _ = new UiHost(StubPlayer(), cOn, new UiModel(tOn));
+        Assert.That(cOn.MemberObject(book.Find(3), 0x1ff)["returnUser"], Is.EqualTo(true));
+        Assert.That(cOn.MemberObject(book.Find(2), 0x1ff)["returnUser"], Is.EqualTo(false));
+        Assert.That(cOn.MemberObject(book.Find(3), 0).ContainsKey("returnUser"), Is.False, "flags & 0x1ff == 0 omits returnUser");
+
+        // MentoringShowIcon false: returnUser omitted
+        var tOff = new GameTables(packs, "en") { MentoringShowIcon = false };
+        var cOff = new PartyController { Party = book, SelfCharacterId = 2 };
+        _ = new UiHost(StubPlayer(), cOff, new UiModel(tOff));
+        Assert.That(cOff.MemberObject(book.Find(3), 0x1ff).ContainsKey("returnUser"), Is.False);
     }
 }

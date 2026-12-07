@@ -582,6 +582,39 @@ public class GroupMessengerTests
         Assert.That(Rt.ToNumber(Rows()), Is.EqualTo(4));
         Assert.That(loadErrors, Is.Empty);
     }
+
+    [Test]
+    public void CollectGuildMembersOrdersBetweenPartyAndFriendsAndSkipsDuplicates()
+    {
+        var (b, d) = Invite(new UiModel(null) { HasLocalPlayer = true });
+        b.FindWindowByGroupId(1).OnCallback("OnShowInviteDialog", Array.Empty<object>());
+        // Guild has: 100 (in chat -> skip), 102 (in party -> skip), 201 (online), 202 (offline), 103 (also in friends -> guild wins)
+        var guild = new[]
+        {
+            new GuildMember { CharId = 100, Name = "Al", Level = 30, Offline = 0, Code = "a.png" },
+            new GuildMember { CharId = 102, Name = "Cy", Level = 30, Offline = 0, Code = "c.png" },
+            new GuildMember { CharId = 201, Name = "GuildOn", Level = 45, Offline = 0, F14 = 10, Code = "g1.png" },
+            new GuildMember { CharId = 202, Name = "GuildOff", Level = 46, Offline = 1, F14 = 20, Code = "g2.png" },
+            new GuildMember { CharId = 103, Name = "Di", Level = 50, Offline = 0, F14 = 10, Code = "d.png" },
+        };
+        d.GuildMembers = () => guild;
+        d.ProfileImagePath = (id, code) => string.IsNullOrEmpty(code) ? "" : $"{id}:{code}";
+
+        var entries = d.CollectEntries();
+        // Order: party (101, 102), then guild (201, 202, 103), then remaining friends (104)
+        Assert.That(entries.Select(e => (e.Id, e.Kind, e.Name)), Is.EqualTo(new[]
+        {
+            (101L, 0, "Bea"),
+            (102L, 1, "Cy"),
+            (201L, 1, "GuildOn"),
+            (202L, 0, "GuildOff"),
+            (103L, 1, "Di"),
+            (104L, 0, "Ed"),
+        }));
+        Assert.That(entries[2].Image, Is.EqualTo("201:g1.png"));
+        Assert.That(entries[2].Info, Is.EqualTo("c20 45"));
+        Assert.That(entries[4].Info, Is.EqualTo("c20 50"), "guild entry precedes friend entry for id 103");
+    }
 }
 
 static class GroupChatTestExtensions

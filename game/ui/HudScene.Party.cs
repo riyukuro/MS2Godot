@@ -255,6 +255,7 @@ public partial class HudScene
             MapName = id => menuModel.Tables.MapName(id),
             LocalPlayerDead = () => live?.Me.Dead ?? false,   // PCBase::IsDead; offline: never dead
             GetStage = () => live?.Stage,
+            SessionHidesDungeon = () => live?.InDungeonField ?? false,   // FUN_140930b40 (uipartydialog.cpp:1118,1130)
         };
         if (live?.GameSession is { } gs) c.ServerNow = () => gs.ServerTime;     // GetServerTime
         c.SlotMenuOpen = () => popupMenu != null && !popupMenu.IsClosed && popupMenu.InfoString == PopupMenuController.PartySlotInfo;

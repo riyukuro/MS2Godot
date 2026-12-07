@@ -81,8 +81,8 @@ public sealed class PartyController : UiController
     public bool IsOpen => open;
 
     /// <summary>The account session state test FUN_140930b40 (unit_14092f420_accountsessionstate.cpp:785: DAT_143ab2878 == 2 or
-    /// DAT_143ab287c == 8). STILL-OPEN: no feed for those globals, so false.</summary>
-    static bool SessionHidesDungeon => false;
+    /// DAT_143ab287c == 8, uipartydialog.cpp:1118,1130): hides the enter-dungeon button and dungeon name while in a dungeon field.</summary>
+    public Func<bool> SessionHidesDungeon = () => false;
 
     /// <summary>OnLoadComplete @0x141a75a80 (:560): the bottom buttons and the dungeon name, the vote page, the click handlers,
     /// RefreshAll. Its 0x53 handler is <see cref="OnPartyMessage"/> and its 0x100 one
@@ -240,8 +240,8 @@ public sealed class PartyController : UiController
     /// <summary>
     /// FillMemberObject @0x141a784b0 (:975): the members <paramref name="flags"/> asks for. 8 level, 4 job, 0x20 name, 2 HP
     /// (hp, maxhp, oriMaxhp = max HP, tombType), 0x10 chief, 1 state and readyState (tombType 0 when offline), 0x80 the channel
-    /// (ch "diff" when the member is elsewhere, chName), 0x100 observeMode; with any of 0x1ff the charSN (and returnUser
-    /// when the name tag option FUN_1406c7610()->m_30 is on: STILL-OPEN, left out).
+    /// (ch "diff" when the member is elsewhere, chName), 0x100 observeMode; with any of 0x1ff the returnUser badge when
+    /// MentoringDataTable's isShowIcon (FUN_1406c7610()->m_30, uipartydialog.cpp:1079-1080) is on and charSN.
     /// </summary>
     public Dictionary<string, object> MemberObject(PartyMember m, int flags)
     {
@@ -278,7 +278,11 @@ public sealed class PartyController : UiController
             o["chName"] = chName;
         }
         if ((flags & 0x100) != 0) o["observeMode"] = ObserveMode(m);
-        if ((flags & 0x1ff) != 0) o["charSN"] = Id(u.CharacterId);
+        if ((flags & 0x1ff) != 0)
+        {
+            if (Host?.Model?.Tables?.MentoringShowIcon == true) o["returnUser"] = u.ReturnUserKind == 2;
+            o["charSN"] = Id(u.CharacterId);
+        }
         return o;
     }
 
@@ -395,13 +399,13 @@ public sealed class PartyController : UiController
         }
     }
 
-    /// <summary>UpdateEnterDungeonButton @0x141a794e0 (:1115): shown while matchmaking.</summary>
-    void UpdateEnterDungeonButton() => Show("m_enterDungeon", !SessionHidesDungeon && Party.Matchmaking);
+    /// <summary>UpdateEnterDungeonButton @0x141a794e0 (:1115): shown while matchmaking and not in a dungeon field.</summary>
+    void UpdateEnterDungeonButton() => Show("m_enterDungeon", !SessionHidesDungeon() && Party.Matchmaking);
 
-    /// <summary>UpdateDungeonName @0x141a79570 (:1125): setDungeonName(the dungeon's name) while the party has a dungeon.</summary>
+    /// <summary>UpdateDungeonName @0x141a79570 (:1125): setDungeonName(the dungeon's name) while the party has a dungeon and not in a dungeon field.</summary>
     void UpdateDungeonName()
     {
-        bool shown = !SessionHidesDungeon && Party.DungeonId != 0;
+        bool shown = !SessionHidesDungeon() && Party.DungeonId != 0;
         Show("m_dungeonName", shown);
         if (shown) Host.Invoke(Host.Entity, "setDungeonName", DungeonName(Party.DungeonId) ?? "");
     }

@@ -2318,7 +2318,9 @@ public partial class HudScene : Node, IUiStageHost
         groupInvite = new InviteGroupDialogController(b)
         {
             PartyMembers = () => live?.Party.Members ?? (IEnumerable<Ms2.Net.Packets.PartyMember>)System.Array.Empty<Ms2.Net.Packets.PartyMember>(),
+            GuildMembers = () => live?.Guilds.Members ?? (IEnumerable<Ms2.Net.Packets.GuildMember>)System.Array.Empty<Ms2.Net.Packets.GuildMember>(),
             Buddies = () => live?.Buddies.Buddies ?? (IEnumerable<Ms2.Net.Packets.BuddyInfo>)System.Array.Empty<Ms2.Net.Packets.BuddyInfo>(),
+            ProfileImagePath = (id, code) => Ms2Godot.Net.ProfileImageService.Images.Path(id, code, true),
         };
         groupInvite.Unloaded += () => { groupInviteMovie?.Host.Unload(); groupInviteMovie?.QueueFree(); groupInviteMovie = null; };
         book.Messenger = () => b;
