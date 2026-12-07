@@ -1766,6 +1766,7 @@ public partial class LiveSession : Node
         WorldIdleTimer.Current = Instance.IdleTimer;   // WorldService::GetInstance() for the callers outside the session
         Field.Built += Instance.OnFieldBuilt;
         ProfileImageService.Attach(Instance);
+        BannerImageService.Attach(Instance);
         ProfileImageService.Images.Arrived += Instance.PictureArrived;
     }
 
@@ -1783,6 +1784,8 @@ public partial class LiveSession : Node
         mentoring?.ClearRoles();
         ProfileImageService.CancelRankings();
         ProfileImageService.CancelUploads();
+        BannerImageService.ReleaseAll();
+        AdBanners.Clear();
         gameRanking?.Clear();
         game?.Dispose(); login?.Dispose();
         if (Instance == this) Instance = null;
@@ -1950,6 +1953,8 @@ public partial class LiveSession : Node
             // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear on server selection/connect
             ProfileImageService.CancelRankings();
             ProfileImageService.CancelUploads();
+        BannerImageService.ReleaseAll();
+        AdBanners.Clear();
             gameRanking?.Clear();
             UseLogin(new TcpTransport());
             var o = await new LoginClient(login) { Ticket = ticket, MachineIdPath = machinePath, Channel = (short)choice.Channel }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
@@ -4693,6 +4698,8 @@ public partial class LiveSession : Node
         // reconnectionmanagercli.cpp:322-327 resets the reconnect manager before this send; the leave's ResetReconnect finds no game
         ProfileImageService.CancelRankings();
         ProfileImageService.CancelUploads();
+        BannerImageService.ReleaseAll();
+        AdBanners.Clear();
         gameRanking?.Clear();
         game?.Reconnection.Reset();
         var g = game; game = null;

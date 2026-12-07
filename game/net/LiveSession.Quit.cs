@@ -178,6 +178,8 @@ public partial class LiveSession
         LeaveGame();
         ProfileImageService.CancelRankings();
         ProfileImageService.CancelUploads();
+        BannerImageService.ReleaseAll();
+        AdBanners.Clear();
         gameRanking?.Clear();   // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear
         ResetReconnect();
         var old = game;

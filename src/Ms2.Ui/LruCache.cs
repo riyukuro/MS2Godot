@@ -62,4 +62,14 @@ public sealed class LruCache<TKey, TValue> where TKey : notnull
         onEvict?.Invoke(node.Value.Value);
         return true;
     }
+
+    /// <summary>Evicts every entry, invoking the evict callback on each value.</summary>
+    public void Clear()
+    {
+        if (onEvict != null)
+            for (var n = order.First; n != null; n = n.Next)
+                onEvict(n.Value.Value);
+        order.Clear();
+        map.Clear();
+    }
 }

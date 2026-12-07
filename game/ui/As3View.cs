@@ -843,6 +843,8 @@ public partial class As3View : Node2D
         if (Ms2.Ui.GuildMarks.FileOfPath(url) is { } mark) return Net.ProfileImageService.MarkTexture(mark);
         // GetWeddingProfileImagePath's "./Custom/Download/WeddingProfile/<file>": a downloaded wedding profile picture
         if (Ms2.Ui.WeddingProfiles.FileOfPath(url) is { } wed) return Net.ProfileImageService.WeddingTexture(wed);
+        // BannerImages "./Custom/Download/Banner/<file>": a downloaded web banner (bounded cache, released on logout)
+        if (Ms2.Ui.Shop.BannerImages.FileOfPath(url) is { } banner) return Net.BannerImageService.Texture(banner);
         var p = Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageUrlPath(url);
         // the upload dialog's "./Custom/Thumbnail/<title>.png" (Common.getImgUrl: "img://icon:" + the path)
         if (p.StartsWith("custom/", StringComparison.OrdinalIgnoreCase)) return Net.UgcFileService.TextureOfPath(p);

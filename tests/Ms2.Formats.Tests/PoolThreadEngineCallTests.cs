@@ -107,6 +107,10 @@ public class PoolThreadEngineCallTests
             "an off-thread UGC upload file read: the path is resolved and checked on the main thread (UgcFileService.Global) before " +
             "the task starts; ReadUploadFile (ProfileImages.ReadUploadFile) only calls System.IO.FileInfo and File.ReadAllBytes (no engine calls), " +
             "and _Process delivers the byte buffer back on the main thread"),
+        new("net/BannerImageService.cs", "Task.Run(() => DecodeOffThread(g, into))", null,
+            "a downloaded web banner image: capped file read and UgcImageInfo header check outside the gate, then Image decode " +
+            "and handoff under EngineCalls.Gate while quit has not closed it and the service has not left (_ExitTree and " +
+            "ReleaseAll dispose queued images under the gate); _Process hands it to the main thread for rename and texture"),
         new("net/NpcLayer.Prep.cs", "Task.Run(() => ReadModel(p))", null,
             "a field npc's model ahead of its prep step or spawn: KfmFile, NifFile and ModelData from PackSet reads (Ms2.Formats, " +
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
