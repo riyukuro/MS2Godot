@@ -168,4 +168,46 @@ public class MouseShapeHitTests
         Assert.That(p.MouseTarget(600 + 100, 400 + 50), Is.SameAs(masked), "hidden diamond of the mask");
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    [Test]
+    public void StaticTextAndMorphShapeHitTheirParentSprite()
+    {
+        // StaticTextCharacter::GetTopMostMouseEntity (sfr_gfx_05d.cpp:544-548) goes to GetTopMostMouseEntityDef
+        // (sfr_gfx_06.cpp:599-625), whose point test for static text is its bounds (StaticTextDef::DefPointTestLocal,
+        // sfr_gfx_05d.cpp:361-365); a morph shape takes the same route. The layout keeps only their bounds, so the bounds
+        // are the test: a hit gives the parent sprite (every object counts on the mouse path).
+        static JsonObject Holder(int id) => new()
+        {
+            ["kind"] = "sprite",
+            ["timeline"] = new JsonObject { ["frames"] = 1, ["children"] = new JsonArray(new JsonObject { ["id"] = id, ["depth"] = 1, ["first"] = 0 }) },
+        };
+        static JsonObject Box() => new() { ["x"] = 0, ["y"] = 0, ["w"] = 100, ["h"] = 30 };
+        var layout = new JsonObject
+        {
+            ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 },
+            ["symbols"] = new JsonObject
+            {
+                ["1"] = new JsonObject { ["kind"] = "staticText", ["bounds"] = Box() },
+                ["2"] = new JsonObject { ["kind"] = "morph", ["bounds"] = Box() },
+                ["3"] = Holder(1),
+                ["4"] = Holder(2),
+            },
+            ["root"] = new JsonObject
+            {
+                ["frames"] = 1,
+                ["children"] = new JsonArray(
+                    new JsonObject { ["id"] = 3, ["depth"] = 1, ["first"] = 0, ["name"] = "text", ["matrix"] = new JsonObject { ["x"] = 10, ["y"] = 10 } },
+                    new JsonObject { ["id"] = 4, ["depth"] = 2, ["first"] = 0, ["name"] = "morph", ["matrix"] = new JsonObject { ["x"] = 10, ["y"] = 60 } }),
+            },
+        };
+        var rt = new Runtime();
+        var p = new Player(rt, layout);
+        Assert.That(p.Start(), Is.True);
+        p.Tick();
+        var root = (AsContainer)p.Root;
+        Assert.That(p.MouseTarget(50, 25), Is.SameAs(Child(root, "text")), "static text");
+        Assert.That(p.MouseTarget(50, 75), Is.SameAs(Child(root, "morph")), "morph shape");
+        Assert.That(p.MouseTarget(150, 25), Is.Null, "right of the text");
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

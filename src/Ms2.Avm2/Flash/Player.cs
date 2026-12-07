@@ -1647,13 +1647,15 @@ namespace Ms2.Avm2.Flash
         /// <summary>
         /// DisplayObjectBase::GetTopMostMouseEntityDef (sfr_gfx_06.cpp:599): when the point is inside the visible,
         /// non-mask character's shape, the nearest parent sprite in button mode (or whose hit area holder is), or any parent
-        /// sprite when every object counts, other than the ignored one.
+        /// sprite when every object counts, other than the ignored one. A shape is tested by its fills; static text by its
+        /// bounds (StaticTextDef::DefPointTestLocal, sfr_gfx_05d.cpp:361-365), and a morph shape too: the layout keeps only
+        /// their bounds.
         /// </summary>
         static AsInteractiveObject TopMostMouseEntityDef(AsDisplayObject o, double gx, double gy, bool testAll, AsDisplayObject ignoreMC)
         {
             if (!o.IsVisible) return null;
             var (lx, ly) = o.GlobalToLocal(gx, gy);
-            if (o.ClipDepth is not (null or 0) || !ShapeDefHit(o.Symbol, lx, ly, true)) return null;
+            if (o.ClipDepth is not (null or 0) || !ShapeDefHit(o.Symbol, lx, ly, shapes: o is AsShape)) return null;
             for (var p = o.Parent; p is AsSprite spr; p = p.Parent)
                 if (testAll || ActsAsButton(spr) || (spr.IsHitAreaOf is { } h && ActsAsButton(h)))
                     if (ignoreMC == null || ignoreMC != spr) return spr;
