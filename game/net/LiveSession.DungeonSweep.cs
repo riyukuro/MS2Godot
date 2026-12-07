@@ -308,18 +308,22 @@ public partial class LiveSession
         }
         finally
         {
-            if (FieldId != home)
-            {
-                int? at = FieldId;
-                bool asked = hud.LeaveFieldScripted();
-                await until(() => FieldId != at, 60 * 25);
-                await frames(120);
-                back = $"{FieldId}";
-                if (FieldId != home && home is int h) { if (broke == "") broke = $"leave: landed in {FieldId}, not {h}"; hud.SubmitChatLine($"/warp {h}"); await until(() => FieldId == h, 60 * 30); await frames(120); }
-            }
-            if (Party.IsInParty) { SendParty(new Ms2.Net.Packets.PartyLeaveRequest()); await until(() => !Party.IsInParty, 60 * 10); }
-            hud.CloseAllDialogsScripted();
             RoomDungeonErrorReceived -= OnErr; DungeonMatchErrorReceived -= OnMatchErr;
+            if (!IsInstanceValid(hud)) { if (broke == "") broke = "session: the hud was freed (disconnected)"; }
+            else
+            {
+                if (FieldId != home)
+                {
+                    int? at = FieldId;
+                    bool asked = hud.LeaveFieldScripted();
+                    await until(() => FieldId != at, 60 * 25);
+                    await frames(120);
+                    back = $"{FieldId}";
+                    if (FieldId != home && home is int h) { if (broke == "") broke = $"leave: landed in {FieldId}, not {h}"; hud.SubmitChatLine($"/warp {h}"); await until(() => FieldId == h, 60 * 30); await frames(120); }
+                }
+                if (Party.IsInParty) { SendParty(new Ms2.Net.Packets.PartyLeaveRequest()); await until(() => !Party.IsInParty, 60 * 10); }
+                hud.CloseAllDialogsScripted();
+            }
             string result = broke == "" ? "pass" : "fail";
             if (!string.IsNullOrEmpty(outPath))
             {
