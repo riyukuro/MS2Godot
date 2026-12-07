@@ -281,6 +281,7 @@ static class Gms2Opcodes {
         [Inbound.UgcItemTitle] = 0xFF,      // opcodes-kms2.tsv (inferred, by-model, shift 2; no upstream name)
         [Inbound.SetPcBang] = 0xB7,         // upstream SendOp SetPcBang
         [Inbound.SteamCashShop] = 0xEF,     // upstream SendOp SteamCashShop
+        [Inbound.PcBangBonus] = 0xA7,       // upstream SendOp PcBangBonus
     };
     public static readonly Dictionary<Outbound, ushort> OutboundNumbers = new() {
         [Outbound.RequestItemCreate] = 0x15,
@@ -445,5 +446,6 @@ static class Gms2Opcodes {
         [Outbound.PlayInstrument] = 0x75,   // opcodes-kms2.tsv (confirmed, shift 1)
         [Outbound.ItemBillboard] = 0x9F,    // opcodes-kms2.tsv (confirmed, shift 1)
         [Outbound.PremiumClub] = 0x8F,      // upstream RecvOp PremiumClub
+        [Outbound.PcBangBonus] = 0x68,      // upstream RecvOp PcBangBonus
     };
 }

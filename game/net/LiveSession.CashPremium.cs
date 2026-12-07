@@ -12,6 +12,28 @@ public partial class LiveSession
     /// <summary>Session-lived VIP claimed benefits &amp; goods counts (UIVIPDialog / UIVIPGoodsShopDialog).</summary>
     public readonly Ms2.Ui.VipState Vip = new();
 
+    /// <summary>Session-lived PC bang play bonus &amp; gift state (UIPcBangDialog 0x4ecf, uipcbangdialog.cpp).</summary>
+    public readonly Ms2.Ui.PcBangState PcBang = new();
+    bool? pcBangFeature;
+    bool PcBangFeature()
+    {
+        if (pcBangFeature is { } on) return on;
+        try { on = Ms2.Ui.LobbyFeatures.IsEnabledByName(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), Ms2.Ui.FeatureTable.Names[Ms2.Ui.PcBangState.FeatureId - 1]); }
+        catch (Exception e) { GD.Print($"live: feature table unavailable ({e.Message})"); on = false; }
+        pcBangFeature = on;
+        return on;
+    }
+
+    /// <summary>Sends an outbound PcBangBonus request (SendOp 0x67 KMS / 0x68 GMS2).</summary>
+    public void SendPcBangBonus(IOutPacket packet) { if (packet != null) Send(packet); }
+
+    /// <summary>UIPcBangDialog::OnPacket (@0x141323f40, uipcbangdialog.cpp:269).</summary>
+    void OnPcBangBonus(PcBangBonus m)
+    {
+        PcBang.Apply(m, PcBangFeature(), (uint)Math.Max(0, ServerTick));
+        if (LogPackets) GD.Print($"live: PcBangBonus mode={m.Mode} kind={m.Kind} grade={PcBang.PcBangGrade} bonuses={PcBang.PlayBonuses.Count} gifts={PcBang.Gifts.Count}");
+    }
+
     /// <summary>Raised when NotifyPcBang fires (OnSetPcbang scenestategame.cpp:7969, UIPcBangDialog::OnPacketInfo/Played).</summary>
     public event Action PcBangChanged;
 

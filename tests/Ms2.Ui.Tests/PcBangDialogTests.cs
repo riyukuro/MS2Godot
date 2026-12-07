@@ -1,0 +1,181 @@
+using Maple2.PacketLib.Tools;
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// UIPcBangDialog (uipcbangdialog, 0x4ecf, uipcbangdialog.cpp), PcBangBonus packet (KMS 0xA5/0x67, GMS2 0xA7/0x68),
+/// and UIUpperHudDialog's PC bang button/badge.
+/// </summary>
+[DataFixture]
+public class PcBangDialogTests
+{
+    // Runtime failing-before proof: compiles on old code (TryInbound returns false on old code).
+    [Test]
+    public void PcBangBonusOpcodesResolveOnBothProfiles()
+    {
+        Assert.That(ProtocolProfile.Kms2525.TryInbound(0xA5, out var kmsIn), Is.True);
+        Assert.That(kmsIn.ToString(), Is.EqualTo("PcBangBonus"));
+        Assert.That(ProtocolProfile.Gms2.TryInbound(0xA7, out var gmsIn), Is.True);
+        Assert.That(gmsIn.ToString(), Is.EqualTo("PcBangBonus"));
+        Assert.That(ProtocolProfile.Kms2525.Number(Outbound.PcBangBonus), Is.EqualTo((ushort)0x67));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.PcBangBonus), Is.EqualTo((ushort)0x68));
+    }
+
+    [Test]
+    public void PcBangBonusReadsAllModesAndWritesAllRequests()
+    {
+        var w = new ByteWriter();
+        w.WriteByte(0); // Info
+        w.WriteByte(1); // grade
+        w.WriteInt(1000); // startTick
+        w.WriteInt(120_000); // playTimeMs
+        w.WriteByte(0x01); // receivedBits (row 0 claimed)
+        w.WriteInt(100000006); // buffId
+        w.WriteInt(2); // 2 play bonuses
+        WriteBonus(w, 20000001, 1, 5, 0, 60_000, 0);
+        WriteBonus(w, 20000002, 2, 1, 0, 300_000, 0);
+        w.WriteInt(1); // 1 gift
+        WriteGift(w, 20000003, 1, 1, 77);
+        w.WriteBool(true); // show
+
+        var info = PcBangBonus.Read(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
+        Assert.That(info.Kind, Is.EqualTo(PcBangBonusKind.Info));
+        Assert.That(info.Grade, Is.EqualTo((byte)1));
+        Assert.That(info.BuffId, Is.EqualTo(100000006));
+        Assert.That(info.PlayBonuses.Count, Is.EqualTo(2));
+        Assert.That(info.PlayBonuses[0].Minutes, Is.EqualTo(1));
+        Assert.That(info.Gifts.Count, Is.EqualTo(1));
+        Assert.That(info.Gifts[0].GiftId, Is.EqualTo(77));
+        Assert.That(info.Show, Is.True);
+
+        var played = PcBangBonus.Read(new ByteReader(new byte[] { 1, 1, 0x03 }));
+        Assert.That(played.Kind, Is.EqualTo(PcBangBonusKind.Played));
+        Assert.That(played.PlayedIndex, Is.EqualTo((byte)1));
+        Assert.That(played.ReceivedBits, Is.EqualTo((byte)0x03));
+
+        var reward = PcBangBonus.Read(new ByteReader(new byte[] { 2, 77, 0, 0, 0 }));
+        Assert.That(reward.Kind, Is.EqualTo(PcBangBonusKind.Reward));
+        Assert.That(reward.RewardGiftId, Is.EqualTo(77));
+
+        var status = PcBangBonus.Read(new ByteReader(new byte[] { 3, 1, 0, 0, 0, 0, 0x60, 0xEA, 0, 0, 0x01 }));
+        Assert.That(status.Kind, Is.EqualTo(PcBangBonusKind.Status));
+        Assert.That(status.PlayTimeMs, Is.EqualTo(60_000));
+
+        var notice = PcBangBonus.Read(new ByteReader(new byte[] { 5, 4 }));
+        Assert.That(notice.Kind, Is.EqualTo(PcBangBonusKind.Notice));
+        Assert.That(notice.NoticeCode, Is.EqualTo((byte)4));
+
+        static byte[] OutBytes(IOutPacket p)
+        {
+            var bw = new ByteWriter();
+            p.Write(bw);
+            return bw.Buffer.AsSpan(0, bw.Length).ToArray();
+        }
+        Assert.That(OutBytes(PcBangBonusRequest.Request(true)), Is.EqualTo(new byte[] { 0, 1 }));
+        Assert.That(OutBytes(PcBangBonusRequest.ClaimPlayBonus(2)), Is.EqualTo(new byte[] { 1, 2 }));
+        Assert.That(OutBytes(PcBangBonusRequest.ReceiveGift(77)), Is.EqualTo(new byte[] { 2, 77, 0, 0, 0 }));
+        Assert.That(OutBytes(PcBangBonusRequest.Load()), Is.EqualTo(new byte[] { 3 }));
+    }
+
+    [Test, GameData]
+    public void PcBangDialogOpensPopulatesRowsClaimsAndReceivesGifts()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var state = new PcBangState();
+        var sent = new List<IOutPacket>();
+        var sounds = new List<string>();
+        var rewardBoxes = new List<int>();
+        bool openFired = false;
+        state.OpenRequested += () => openFired = true;
+
+        int anyItemId = tables.Vip.BenefitItems[0].ItemId;
+        var info = new PcBangBonus(
+            PcBangBonusKind.Info, 0, 1, 1000, 120_000, 0x00, 0,
+            new[]
+            {
+                new PcBangPlayBonus(anyItemId, 1, 1, 0, 60_000, 0),
+                new PcBangPlayBonus(anyItemId, 1, 2, 0, 300_000, 0),
+            },
+            new[] { new PcBangGiftItem(anyItemId, 1, 1, 42) },
+            Show: true, PlayedIndex: 0, RewardGiftId: 0, NoticeCode: 0);
+
+        // With feature off, Info resets and ignores (uipcbangdialog.cpp:287).
+        state.Apply(info, featurePcBangEnabled: false, serverTick: 1000);
+        Assert.That(state.PcBangGrade, Is.EqualTo(-1));
+        Assert.That(openFired, Is.False);
+
+        // With feature on, Info populates state and requests dialog open.
+        state.Apply(info, featurePcBangEnabled: true, serverTick: 1000);
+        Assert.That(state.PcBangGrade, Is.EqualTo(1));
+        Assert.That(state.ReceivableCount, Is.EqualTo(1));
+        Assert.That(openFired, Is.True);
+
+        var c = new PcBangDialogController(state)
+        {
+            Send = p => sent.Add(p),
+            ServerTick = () => 1000,
+            PlaySound = s => sounds.Add(s),
+            ShowRewardBox = g => rewardBoxes.Add(g.GiftId),
+        };
+        var (rt, player) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var host = new UiHost(player, c, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        try
+        {
+            for (int i = 0; i < 10; i++) player.Tick();
+            Assert.That(sent, Is.EqualTo(new IOutPacket[] { PcBangBonusRequest.Load() }));
+
+            Assert.That(c.OnCallback("onClickReceive", new object[] { 42 }), Is.True);
+            Assert.That(sent[^1], Is.EqualTo(PcBangBonusRequest.ReceiveGift(42)));
+
+            state.Apply(new PcBangBonus(PcBangBonusKind.Played, 1, 0, 0, 0, 0x01, 0,
+                Array.Empty<PcBangPlayBonus>(), Array.Empty<PcBangGiftItem>(), false, 0, 0, 0), true, 1000);
+            Assert.That(state.ReceivableCount, Is.EqualTo(0));
+            Assert.That(sounds, Does.Contain("system_pcbang_gift0"));
+
+            state.Apply(new PcBangBonus(PcBangBonusKind.Reward, 2, 0, 0, 0, 0, 0,
+                Array.Empty<PcBangPlayBonus>(), Array.Empty<PcBangGiftItem>(), false, 0, 42, 0), true, 1000);
+            Assert.That(rewardBoxes, Is.EqualTo(new[] { 42 }));
+            Assert.That(sounds, Does.Contain(PcBangDialogController.BuySound));
+
+            Assert.That(c.GetTooltip(new object[] { "giftItem", 42 }), Is.Not.Null);
+            Assert.That(c.GetTooltip(new object[] { "playGift", 0 }), Is.Not.Null);
+        }
+        finally
+        {
+            host.Unload();
+        }
+    }
+
+    static void WriteBonus(ByteWriter w, int itemId, short rank, int count, int giftId, int reqMs, int extra)
+    {
+        WriteItem(w, itemId, rank, count);
+        w.WriteInt(giftId);
+        w.WriteInt(reqMs);
+        w.WriteInt(extra);
+    }
+
+    static void WriteGift(ByteWriter w, int itemId, short rank, int count, int giftId)
+    {
+        WriteItem(w, itemId, rank, count);
+        w.WriteInt(giftId);
+    }
+
+    static void WriteItem(ByteWriter w, int itemId, short rank, int count)
+    {
+        w.WriteInt(itemId);
+        w.WriteShort(rank);
+        w.WriteInt(count);
+        w.WriteBool(false); w.WriteBool(false); w.WriteBool(false); w.WriteBool(false);
+    }
+}

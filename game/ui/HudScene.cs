@@ -435,6 +435,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchStampEvent?.Invoke();
         unwatchCashAttend?.Invoke();
         unwatchVip?.Invoke();
+        unwatchPcBang?.Invoke();
         unwatchLongTermAttend?.Invoke();
         unwatchTimeRun?.Invoke();
         ClosePaybackAtLeave();
@@ -1041,8 +1042,10 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide.ToggleTokenPocket += ToggleTokenPocket;
         upperHudSide.ToggleKeySettingSelect += ToggleKeySettingSelect;
         upperHudSide.ToggleKeyboardGuide += ToggleKeyboardGuide;
+        upperHudSide.PcBangClick += OnUpperHudPcBangClick;
         upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));
         ui.AddChild(upperHud);
+        WatchPcBang();
         WatchLivePlayer(model);     // live, the mesos of ServerEnter and the Meso packets (status event 8)
     }
 
@@ -6151,6 +6154,7 @@ public partial class HudScene : Node, IUiStageHost
         StampEventFrame();                   // NotifyGameStart's FUN_140ed7f90
         CashAttendTick();                    // UICashAttendDialog::vfunc_15
         VipTick();                           // UIVIPDialog::vfunc_72 & UIVIPGoodsShopDialog::vfunc_72
+        PcBangTick();                        // UIPcBangDialog::vfunc_72
         TimeRunTick();                       // UITimeRunEventDialog::vfunc_15
         LongTermAttendFrame();               // UILongTermAttendGiftDialog::SendEventRewardMode27 (NotifyGameStart)
         learningQuest?.Update();             // UILearningQuestDialog::vfunc_72: the new learning quest after MarkDirty
