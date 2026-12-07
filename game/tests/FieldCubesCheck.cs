@@ -136,7 +136,7 @@ public partial class FieldCubesCheck : Node3D
         }));
         steps.Add(("remove", () => { Movement.SceneChange.Read(); cells.RemoveCube(on, true); }, () =>
         {
-            Expect(Movement.SceneChange.Read(), "the remove reports the collider change (FUN_141bc8e00)");
+            Expect(Movement.SceneChange.Read(), "the remove reports the collider change");   // WorldService::FUN_141bc8e00 (cubemapinformationservice_3.cpp:1362)
             Expect(cubes?.BodyAt(on) == null && cubes?.NodeAt(on) == null, "removed cube has no body or node");
             ExpectTop(-5, -5, 0, null, "floor after the remove (the ray misses the cube)");
         }));
