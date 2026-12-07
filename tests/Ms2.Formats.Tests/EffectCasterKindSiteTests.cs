@@ -159,6 +159,8 @@ public class EffectCasterKindSiteTests
         // click to move's click mark: MouseClickEffect.Spawn inserts it through the field's RegionSkills with kind 0
         new("scripts/movement/MouseMove.cs", "Ms2.Ui.MouseClickEffect.Spawn(Effects, at)", "RegionSkills.Insert: CasterSystem",
             "0: CMouseController::SpawnClickEffect's one-shot, request m_nObject 0 (mousecontroller.cpp:469-483)"),
+        new("net/LiveSession.Fishing.cs", "remote.SpawnKeptEffectAt(path,", "RegionSkills.Spawn: CasterSystem",
+            "0: CFishingManager::AddCubeMark's kept fishing cube marker, m_nKind 0 (fishingmanager.cpp:1266)"),
         new("net/RemoteLayer.cs", "combat.PlayEffectOn(fx, actor, self ?", "self ? Ms2.Audio.SoundMusicEffectState.CasterMyPc : Ms2.Audio.SoundMusicEffectState.CasterOtherPc",
             "the job change's PC: GetObjectKind, the own PC 1, another 3 (Job mode 2, scenestategame.cpp:7476-7481)"),
         // the taming miss: the query's kind set to 0

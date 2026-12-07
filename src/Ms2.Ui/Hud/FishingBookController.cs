@@ -14,8 +14,9 @@ namespace Ms2.Ui.Hud;
 /// mode (CInputKeyHandler::IsDebugMode), which is <see cref="DebugMode"/> here, off.
 /// STILL-OPEN: the descriptions keep their "$map:{id}$" words as the client's GetDescription leaves them; the movie's text
 /// handling is not ported past ReplaceBoldWords.
-/// STILL-OPEN: OnFishingResult (fishingmanager.cpp:1382), which mode 8 also runs: the result timer, CloseDialog 0x4ee7, the
-/// guide trigger, the reward notice and the success sound; mode 7 also sets m_bFishing = 0. Only the records are kept here.
+/// OnFishingResult (fishingmanager.cpp:1382: result timer, CloseDialog 0x4ee7, guide trigger 0x16, reward notify, result
+/// sounds, PlaySplashEffect, m_record.AddAttempt) and mode 7 (m_bFishing = 0) are handled by LiveSession.Fishing and
+/// HudScene.Fishing.
 /// The base callbacks are covered: UiHost runs the UIDialog callback (DialogCallback) before OnCallback, and UIObject's
 /// vfunc_49 (GetTooltip, @0x14131edf0) is empty in the client and in <see cref="UiController.GetTooltip"/>.
 /// </remarks>

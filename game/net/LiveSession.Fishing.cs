@@ -46,6 +46,7 @@ public partial class LiveSession
     long fishingResultStart;   // the clock of the last result (m_resultTimer); 0 when none
     int fishingWaitCell;
     readonly LiveFishingVisuals fishingVisuals = new();
+    readonly List<int> fishingCubeMarkEffects = new();
     bool fishingEndingLocal;
 
     /// <summary>The fishing map's poll (FishingAction::vfunc_1 @0x14095cf80 → FUN_140cdb250): the cast key applies.</summary>
@@ -137,13 +138,49 @@ public partial class LiveSession
     /// the bite's start (FUN_140cdd1f0) is the HUD's. Only false is raised.</summary>
     public event Action<bool> FishingReelSound;
 
+    /// <summary>CFishingManager::PlaySplashEffect (@0x140cdcc70, fishingmanager.cpp:1272-1288): plays FISHING_WATER_SPLASH at
+    /// FloatCell * 150 + (0, 0, 150) with caster kind 0 (CasterSystem).</summary>
+    void PlayFishingSplashEffect()
+    {
+        if (remote == null || Fishing.FloatPosition == null) return;
+        string path = CommonEffectPath(Ms2.Ui.FishingState.SplashEffectKey);
+        if (string.IsNullOrEmpty(path)) return;
+        var p = Ms2.Ui.FishingState.SplashPosition(Fishing.FloatCell);
+        var xf = new Ms2.Formats.Model.Xform(new Ms2.Formats.Model.Vec3(p.X, p.Y, p.Z), Ms2.Formats.Model.Xform.Identity.R, 1f);
+        remote.InsertEffectAt(path, xf, Ms2.Audio.SoundMusicEffectState.CasterSystem);
+    }
+
+    /// <summary>CFishingManager::AddCubeMark (@0x140cdcaa0, :1254-1269): spawns FISH_GUIDE_CUBE_EFFECT for each cube.</summary>
+    void SpawnFishingCubeMarks(IReadOnlyList<FishingMessage.Cube> items)
+    {
+        ClearFishingCubeMarks();
+        if (remote == null || items == null || items.Count == 0) return;
+        string path = CommonEffectPath(Ms2.Ui.FishingState.CubeMarkEffectKey);
+        if (string.IsNullOrEmpty(path)) return;
+        for (int i = 0; i < items.Count; i++)
+        {
+            int h = remote.SpawnKeptEffectAt(path, Ms2.Ui.FishingState.CubeMarkPosition(items[i].Id));
+            if (h != 0) fishingCubeMarkEffects.Add(h);
+        }
+    }
+
+    /// <summary>CFishingManager::FUN_140cdcde0 (@0x140cdcde0, :1291-1297): stops all fishing cube mark effects.</summary>
+    void ClearFishingCubeMarks()
+    {
+        if (remote != null)
+            for (int i = 0; i < fishingCubeMarkEffects.Count; i++)
+                remote.StopKeptEffect(fishingCubeMarkEffects[i]);
+        fishingCubeMarkEffects.Clear();
+    }
+
     /// <summary>The field is left (WorldService::FUN_141bbc580, worldservice_1.cpp:10132 → FUN_140cdac20 @0x140cdac20, :747): fishing ends
-    /// as FUN_140cdd030 ends it, without a send. All guides, lines and equipped rod clear with the field.</summary>
+    /// as FUN_140cdd030 ends it, without a send. All guides, lines, cube marks and equipped rod clear with the field.</summary>
     void FishingFieldLeft()
     {
         Fishing.FloatPosition = null;
         Fishing.ClearGuides();
         fishingVisuals.Clear();
+        ClearFishingCubeMarks();
         fishingWaitStart = 0; fishingWaitCell = 0;
         fishingStopSentFor = 0;
         if (player != null && IsInstanceValid(player) && player.State == Player.MoveState.Fishing)
@@ -185,15 +222,21 @@ public partial class LiveSession
                     }
                 }
                 break;
+            case FishingMessage.Cubes cubes when !cubes.Append:
+                SpawnFishingCubeMarks(cubes.Items);                                                // FUN_140cd9840 :575-588
+                break;
             case FishingMessage.Bite:
                 SetFishingStates(Ms2.Ui.FishingState.SubIdle, Ms2.Ui.FishingState.FloatFishing);   // FUN_140cdd1f0 :1349
                 break;
-            case FishingMessage.Result:
+            case FishingMessage.Result res:
                 fishingResultStart = System.Environment.TickCount64;   // OnFishingResult :1384, m_resultTimer.Start(2000)
                 SetFishingStates(Ms2.Ui.FishingState.SubEnd, Ms2.Ui.FishingState.FloatEnd);        // OnFishingResult :1387
+                if (res.Success) guide?.AddTrigger(Ms2.Ui.Guide.GuideTrigger.HookUpFish, (int)res.FishId, 0);   // OnFishingResult :1391
+                PlayFishingSplashEffect();                                                          // OnFishingResult :1421
                 break;
             case FishingMessage.Stop:
                 fishingStopSentFor = 0;
+                ClearFishingCubeMarks();                                                            // FUN_140cdd030 :1332
                 if (player != null && IsInstanceValid(player) && player.State == Player.MoveState.Fishing)
                 {
                     fishingEndingLocal = true;

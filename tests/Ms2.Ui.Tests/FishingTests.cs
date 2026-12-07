@@ -429,6 +429,25 @@ public class FishingTests
         Assert.That(alloc, Is.EqualTo(0), "fishing state/line per-frame math must allocate 0 bytes");
     }
 
+    [Test]
+    public void SplashPositionCubeMarkPositionAndAttemptRecordFollowClient()
+    {
+        int cell = CubeCell.Key(2, -1, 3);
+        Assert.That(FishingState.SplashPosition(cell), Is.EqualTo(new Vector3(300f, -150f, 600f)), "PlaySplashEffect: z + 150");
+        Assert.That(FishingState.CubeMarkPosition(cell), Is.EqualTo(new Vector3(300f, -150f, 599f)), "AddCubeMark: z + 149");
+
+        var s = new FishingState();
+        s.Apply(new FishingMessage.Result(20000001, 45, true, false, new FishingMessage.Record(20000001, 1, 0, 45)));
+        s.Apply(new FishingMessage.Result(20000001, 30, false, false, null));
+        s.Apply(new FishingMessage.Result(20000001, 55, true, false, new FishingMessage.Record(20000001, 2, 1, 55)));
+        Assert.That((s.Record.TryCount, s.Record.SuccessCount, s.Record.Counts[20000001]), Is.EqualTo((3, 2, 2)));
+        s.Record.Disabled = true;
+        s.Record.AddAttempt(20000001, true);
+        Assert.That(s.Record.TryCount, Is.EqualTo(3), "disabled record ignores attempts");
+        s.Record.Reset();
+        Assert.That((s.Record.TryCount, s.Record.SuccessCount, s.Record.Counts.Count), Is.EqualTo((0, 0, 0)));
+    }
+
     // StateFishingFloat::GetGridCell (@0x140ddc3c0): 75 toward the sign of x and y, then the 150 unit cell
     [Test]
     public void TheFloatGridCellRoundsXAndYToTheNearestCubeCentre()

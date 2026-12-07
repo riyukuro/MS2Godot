@@ -25,6 +25,54 @@ public sealed class FishingState
     public const int FluidCubeKind = 0x40;
     /// <summary>Common string notice ids of CFishingManager::FUN_140cdae30 (@0x140cdae30, fishingmanager.cpp:792-825).</summary>
     public const int NoticeInvalidCube = 0xbdd, NoticeNoWater = 0xbde, NoticeInvalidItem = 0xbdf, NoticeRide = 0xbe4, NoticeNoFishingField = 0xbe6;
+    /// <summary>CommonResource keys for fishing effects (commonresource.cpp:212-215).</summary>
+    public const string SplashEffectKey = "FISHING_WATER_SPLASH", CubeMarkEffectKey = "FISH_GUIDE_CUBE_EFFECT";
+
+    /// <summary>CFishingManager::PlaySplashEffect (@0x140cdcc70, fishingmanager.cpp:1272-1288): world position of the splash at
+    /// cell * 150 + (0, 0, 150).</summary>
+    public static Vector3 SplashPosition(int cellKey)
+    {
+        var (x, y, z) = CubeCell.Unpack(cellKey);
+        return new Vector3(x * CubeCell.Size, y * CubeCell.Size, z * CubeCell.Size + 150f);
+    }
+
+    /// <summary>CFishingManager::AddCubeMark (@0x140cdcaa0, fishingmanager.cpp:1254-1269): world position of the cube mark
+    /// effect at cell * 150 + (0, 0, 149).</summary>
+    public static Vector3 CubeMarkPosition(int cellKey)
+    {
+        var (x, y, z) = CubeCell.Unpack(cellKey);
+        return new Vector3(x * CubeCell.Size, y * CubeCell.Size, z * CubeCell.Size + 149f);
+    }
+
+    /// <summary>Unk_FishRecord (fishingmanager.cpp:467-490): tracks catch attempts, successes, and per-fish counts.</summary>
+    public sealed class AttemptRecord
+    {
+        readonly Dictionary<uint, int> counts = new();
+        public bool Disabled;
+        public int TryCount { get; private set; }
+        public int SuccessCount { get; private set; }
+        public IReadOnlyDictionary<uint, int> Counts => counts;
+
+        /// <summary>Unk_FishRecord::AddAttempt (@0x140cd8e70, fishingmanager.cpp:467-480).</summary>
+        public void AddAttempt(uint fishId, bool success)
+        {
+            if (Disabled) return;
+            TryCount++;
+            if (!success) return;
+            SuccessCount++;
+            counts.TryGetValue(fishId, out int n);
+            counts[fishId] = n + 1;
+        }
+
+        /// <summary>Unk_FishRecord::Reset (@0x140cd8f10, fishingmanager.cpp:483-489).</summary>
+        public void Reset()
+        {
+            Disabled = false;
+            TryCount = 0;
+            SuccessCount = 0;
+            counts.Clear();
+        }
+    }
 
     /// <summary>StateFishing (0x2d, statefishingdata.cpp:549) and StateFishingFloat (0x2e, :676) state ids.</summary>
     public const int StateFishingId = 0x2d, StateFishingFloatId = 0x2e;
@@ -172,6 +220,8 @@ public sealed class FishingState
 
     readonly Dictionary<int, FishingMessage.Cube> cubes = new();
     readonly Dictionary<long, GuideEntry> guides = new();
+    /// <summary>m_record (Unk_FishRecord, fishingmanager.cpp:467, :1422).</summary>
+    public readonly AttemptRecord Record = new();
     public bool Fishing { get; private set; }
     public long RodUid { get; private set; }
     public int RodItemId { get; set; }
@@ -427,6 +477,7 @@ public sealed class FishingState
                 AutoFishing = r.Auto;
                 BiteEnd = 0;       // OnFishingResult (:1384-1386)
                 Great = false;
+                Record.AddAttempt(r.FishId, r.Success);   // OnFishingResult (:1422)
                 break;
             case FishingMessage.AutoFishing a:
                 AutoFishing = a.On;
