@@ -2368,6 +2368,7 @@ public partial class LiveSession : Node
         FinishPaybacks.Clear();
         EventStates.Clear();
         Festivals.Clear();
+        BattlePetSpawns.Clear();
         TimeRuns.Clear();
         CashAttends.Clear();
         LongTermAttends.Clear();

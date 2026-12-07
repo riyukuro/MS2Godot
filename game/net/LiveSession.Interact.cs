@@ -1169,6 +1169,7 @@ public partial class LiveSession
         FinishPaybacks.Apply(m);
         EventStates.Apply(m);
         Festivals.Apply(m);
+        BattlePetSpawns.Apply(m);
         TimeRuns.Apply(m);
         CashAttends.Apply(m);
         LongTermAttends.Apply(m);

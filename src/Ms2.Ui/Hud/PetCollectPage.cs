@@ -11,9 +11,8 @@ namespace Ms2.Ui.Hud;
 /// vfunc_3 (@0x140cac5c0) builds the group bar (FUN_140cac8a0), every group's list (FUN_140cacc30), the total and goes to the
 /// pending group; vfunc_4 drops the preview and calls OnLeaveTap; vfunc_5 answers the pet tooltip; vfunc_6 the avatar click.
 /// The preview avatar is the clicked pet's <see cref="PetPreviewAvatar"/> in the page's render target.
-/// The tooltip's taming places are the pet's fields (CFieldMetaTable::GetPetFields) that the world map shows (the map's mapSearch
-/// flag and a world map tile). STILL-OPEN: the event capture places (the game event's battle pet spawns,
-/// CGameEventValueBattlePetSpawn::GetFields) are not kept.
+/// The tooltip's taming places are the pet's fields (CFieldMetaTable::GetPetFields) and active battle pet spawn event fields
+/// (CGameEventValueBattlePetSpawn::GetFields) that the world map shows (the map's mapSearch flag and a world map tile).
 /// </summary>
 public sealed class PetCollectPage : PetSystemTab
 {
@@ -164,9 +163,10 @@ public sealed class PetCollectPage : PetSystemTab
         Host.Invoke(root, "setTotalCount", Host.Obj(("total", F("s_pet_collect_collect_total_cout", TotalCount()))));
     }
 
-    /// <summary>vfunc_5 "getTooltip" "collect_pet" pet: FUN_14183e9c0(s_pet_collect_pet_tooltip_pet_name(table 0x3b name), the
-    /// grade or 1), the kind (type 1 battle, 0 default), the own grade's rank name, the item's levelLimit, the taming places
-    /// (the event places are STILL-OPEN), the bag size when slotNum is above 0; ASTooltip(1, 2) aligned 5.</summary>
+    /// <summary>vfunc_5 (@0x140cad9a0, tabcontentspetcollect.cpp:366) "getTooltip" "collect_pet" pet: FUN_14183e9c0(
+    /// s_pet_collect_pet_tooltip_pet_name(table 0x3b name), the grade or 1), the kind (type 1 battle, 0 default), the own grade's
+    /// rank name, the item's levelLimit, the taming places (s_pet_collect_pet_tooltip_capture_place) and active event taming
+    /// places (s_pet_collect_pet_tooltip_event_capture_place), and the bag size when slotNum is above 0; ASTooltip(1, 2) aligned 5.</summary>
     public override IDictionary<string, object> GetUserData(string name, object[] args)
     {
         if (name != "getTooltip" || args.Length < 2 || Rt.ToString(args[0]) != "collect_pet") return null;
@@ -185,13 +185,28 @@ public sealed class PetCollectPage : PetSystemTab
         else if (row.Type == 0) tip += T("s_pet_collect_pet_tooltip_default_pet");
         if (grade > 0) tip += F("s_pet_collect_pet_tooltip_my_grade", T($"s_word_rank_{grade:00}"));
         tip += F("s_pet_collect_pet_tooltip_limit_level", (uint)item.LevelLimit);
-        // :396-425: the fields the pet is found in that the world map shows, by name, in table order
-        string place = string.Join(", ", c.PetFields(pet).Where(c.FieldOnWorldMap).Select(f => Tables.StringTableText(3, f) ?? ""));
+        // :396-418: the fields the pet is found in that the world map shows, by name, in table order
+        string place = FormatPlaces(c.PetFields(pet));
         if (place.Length > 0) tip += F("s_pet_collect_pet_tooltip_capture_place", place);
+        // :420-444: the active battle pet spawn event fields that the world map shows, by name, in event order
+        string eventPlace = FormatPlaces(c.EventPetFields(pet));
+        if (eventPlace.Length > 0) tip += F("s_pet_collect_pet_tooltip_event_capture_place", eventPlace);
         if (row.SlotNum > 0) tip += F("s_pet_collect_pet_tooltip_bag_size", row.SlotNum);
         var t = new AsTooltip()          /* ASTooltip(1, 2) */;
         t.SetTooltipAlign(5);
         return t.ApplyTextTooltip(tip) ? t : null;
+    }
+
+    string FormatPlaces(IEnumerable<uint> fields)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (uint f in fields)
+        {
+            if (!c.FieldOnWorldMap(f)) continue;
+            if (sb.Length > 0) sb.Append(", ");
+            sb.Append(Tables.StringTableText(3, f) ?? "");
+        }
+        return sb.ToString();
     }
 
     /// <summary>vfunc_6 (@0x140cae560): "OnCollectAvatar"(pet), only for a pet with a row and pet item data, makes the

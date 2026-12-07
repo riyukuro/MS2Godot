@@ -145,6 +145,11 @@ public sealed record FinishPaybackEvent(int Id);
 /// use type the festival items' itemUseType names). CGameEventValueFestival keeps the held ones by id.</summary>
 public sealed record FestivalEvent(int Id, int Value, int UseType);
 
+/// <summary>One GameEventBattlePetSpawn (vfunc_4 @0x1403cca30, commonfiles/gameevent.cpp:4759-4765): the event id (GameEvent::vfunc_4),
+/// the mode byte (m_d0: 0 spawn -> AddSpawn/RemoveSpawn, 1 improve -> AddImprove/RemoveImprove) and the XML values string
+/// (m_d8, parsed by CXmlData in CGameEventValueBattlePetSpawn).</summary>
+public sealed record BattlePetSpawnEvent(int Id, byte Mode, string Values);
+
 /// <summary>One GameEventItemBox (ItemBoxEventContext::Read @0x1403fdf70, commonfiles/gameeventcontext.cpp:857): the event id (GameEvent::vfunc_4),
 /// the field it runs in, the box item, the title, the description, the banner path and the key (m_3c) of the per-user attend value 0x578 that
 /// says on which day the box was last opened.</summary>
@@ -886,9 +891,13 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 for (uint i = 0; i < n; i++) W(r);
                 return true;
             }
-            case "BattlePetSpawn":      // :4759: id, B, W
-                r.ReadInt(); r.ReadByte(); W(r);
+            case "BattlePetSpawn":      // :4759 (vfunc_4 @0x1403cca30): id, B mode (0 spawn, 1 improve), W xml values
+            {
+                int id = r.ReadInt();
+                byte mode = r.ReadByte();
+                contexts?.Add(new BattlePetSpawnEvent(id, mode, r.ReadUnicodeString()));
                 return true;
+            }
             case "Gallery":             // :4831, GalleryContext::Read @0x1403ff0a0
             {
                 int id = r.ReadInt();
