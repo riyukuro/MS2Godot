@@ -2368,6 +2368,9 @@ public partial class LiveSession : Node
         Galleries.Clear();
         ReactorRules.Clear();
         TreeWaterings.Clear();
+        Vip.Reset();
+        PcBang.ResetSession();
+        CashMarket.Reset();
         // the adventure level, quest, item, trophy, title and key table loads among them
         entry.Replay(Handle, () =>
         {
