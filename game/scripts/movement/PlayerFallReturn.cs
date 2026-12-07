@@ -67,6 +67,7 @@ public partial class Player
         public string WeddingAnim;                        // StateWeddingEmotionData::vfunc_1: m_strAnim when !m_b18
         public bool HasRps; public Ms2.Net.Packets.RpsSyncTail Rps;   // state 0x3c's fields as sent, for vfunc_22 without reading the tail back
         public long ObserverTarget;                  // StateObserverData::vfunc_1 (stateobserver.cpp:240-244): m_str70 as target id
+        public bool HasDance; public Ms2.Net.Packets.CoupleDanceSyncTail Dance;   // state 0x45's fields as sent, for vfunc_22 without reading the tail back
         public double Made; public float Time; public bool Sent; public int Cell = int.MaxValue;
         public bool InQueue;              // in the queued list until the next Flush
     }
@@ -128,7 +129,7 @@ public partial class Player
     {
         MoveState.Idle => 1, MoveState.Walk => 2, MoveState.Land => 4, MoveState.Fall => 5, MoveState.Jump => 6,
         MoveState.Ladder => 8, MoveState.Rope => 9, MoveState.Dead => 0xc, MoveState.Hit => 0xd, MoveState.Revival => 0x18, MoveState.Dash => 20, MoveState.Swim => 27, MoveState.SwimDash => 0x1c, MoveState.Climb => 29, MoveState.Hold => 0x20, MoveState.FallDamage => 0x1f, MoveState.TriggerEmotion => 0x35,
-        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.WeddingEmotion => 0x47, MoveState.Observer => 0x3f, MoveState.PlayInstrument => 0x2f, MoveState.Nurturing => 0x40, _ => 1,
+        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.WeddingEmotion => 0x47, MoveState.Observer => 0x3f, MoveState.PlayInstrument => 0x2f, MoveState.Nurturing => 0x40, MoveState.MicroGameCoupleDance => 0x45, _ => 1,
     };
 
     /// <summary>The state's own sub id (FUN_14166cc80, mypc.cpp:2323): Walk 0x18 (statewalk.cpp:86; the gamepad 0x19 is not modelled), Swim 0x84,
@@ -156,6 +157,7 @@ public partial class Player
             MoveState.MicroGameRps => (byte)Rps.Sub,            // StateMicroGameRps m_n10 (0x99-0x9d)
             MoveState.PlayInstrument => (byte)PlayInstrument.Sub, // StatePlayInstrument m_n10 (0x7d-0x81)
             MoveState.Nurturing => (byte)Nurturing.Sub,         // StateNurturing m_n10 (0xa5-0xa7)
+            MoveState.MicroGameCoupleDance => (byte)Dance.Sub,  // StateMicroGameCoupleDance m_n10 (0xa9-0xb1)
             _ => 0,
         };
     }
@@ -275,7 +277,7 @@ public partial class Player
             // state.cpp:600-602, 760-764): no skill id or level in its records; the 0x3b state's attached actor is above
             rec.Emotion = skillNow ? 0 : EmotionId;   // StateEmotionData::vfunc_1 (stateemotionidle.cpp:181-185), StateEmotionIdleData's the same (:631-635)
             // StateCoupleEmotionData::vfunc_1 (statecoupleemotion.cpp:174-186): m_n64 the emotion, and the couple fields
-            rec.CoupleTail = null; rec.WeddingAnim = null; rec.WeddingUseTable = false; rec.WeddingCode = 0; rec.HasRps = false; rec.Rps = default;
+            rec.CoupleTail = null; rec.WeddingAnim = null; rec.WeddingUseTable = false; rec.WeddingCode = 0; rec.HasRps = false; rec.Rps = default; rec.HasDance = false; rec.Dance = default;
             if (!skillNow && State == MoveState.CoupleEmotion && Couple.Active) { rec.Emotion = (int)Couple.Emotion; rec.CoupleTail = Couple.SyncTail(); rec.CoupleAni = Couple.Ani; }
             // StateMicroGameRpsData::vfunc_1 (@0x1417c1590, state.cpp:2171-2179): the partner, card, mode and action
             if (!skillNow && State == MoveState.MicroGameRps && Rps.Active) { rec.Rps = Rps.Tail; rec.HasRps = true; rec.CoupleTail = rec.Rps.ToBytes(); }
@@ -285,6 +287,8 @@ public partial class Player
             rec.ObserverTarget = !skillNow && State == MoveState.Observer ? ObserverTargetId : 0;
             // StatePlayInstrumentData::vfunc_1 (@0x140dde130, stateplayinstrumentdata.cpp:186-190): item id into m_n64 (Flag1Value)
             if (!skillNow && State == MoveState.PlayInstrument && PlayInstrument.Active) rec.Emotion = PlayInstrument.ItemId;
+            // StateMicroGameCoupleDanceData::vfunc_1 (@0x1417c1890, state.cpp:2217-2225): partner, good flag and action
+            if (!skillNow && State == MoveState.MicroGameCoupleDance && Dance.Active) { rec.Dance = Dance.Tail; rec.HasDance = true; rec.CoupleTail = rec.Dance.ToBytes(); }
             if (!skillNow && State == MoveState.TriggerFollowNpc) rec.Emotion = followNpc;   // StateDataTriggerFollowNpc::vfunc_1 (stateemotionidle.cpp:473-476): the npc id
             if (!skillNow && State == MoveState.Hold)
             {
@@ -340,6 +344,9 @@ public partial class Player
             case MoveState.PlayInstrument:
                 // StatePlayInstrument::vfunc_22 (@0x140ddfb10, stateplayinstrumentdata.cpp:464-471): another sub than the record's
                 return current != null && PlayInstrument.RecordDiffers(current.Sub);
+            case MoveState.MicroGameCoupleDance:
+                // StateMicroGameCoupleDance::vfunc_22 (@0x140b88e20): another sub than the record's, or other action (FUN_140b89410)
+                return current != null && (!current.HasDance || Dance.RecordDiffers(current.Sub, current.Dance));
             case MoveState.Swim:
                 if (Mount != null && syncClock - swimRideTick >= 1.0)
                 {

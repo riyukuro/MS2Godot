@@ -2130,6 +2130,26 @@ public class RemotePcStatesTests {
         Assert.That(bytes, Is.Zero, "bytes over 300 rps frames");
     }
 
+    [Test] public void CoupleDanceStateFacesPartnerPlaysEmotionAndAllocatesZeroBytes() {
+        var b = new Body();
+        var e = new Emo();
+        e.Anims[("dance_a", 0)] = "Emotion_CoupleDance_A";
+        e.Seqs["Emotion_CoupleDance_A"] = (1.0, false);
+        var sm = new RemotePcStates(b) { Emotion = e, ActorPosition = static id => id == 0x3003 ? new Vector3(0, 300, 0) : null };
+        sm.Spawn(); Run(sm, 0.5f);
+        sm.Push(Rec(RemotePcStates.StateMicroGameCoupleDance, 0xad, Vector3.Zero, Vector2.Zero, 0f,
+            tail: new CoupleDanceSyncTail(0x3003, true, "dance_a").ToBytes()));
+        Run(sm, 0.2f);
+        Assert.That((sm.Cur, sm.Sub, sm.CoupleDancePartner), Is.EqualTo((RemotePcStates.StateMicroGameCoupleDance, 0xad, 0x3003)));
+        Assert.That(e.Played, Contains.Item(("Emotion_CoupleDance_A", false)));
+        b.Moves.Capacity = b.Moves.Count + 1000; b.MoveFlags.Capacity = b.MoveFlags.Count + 1000;
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 300; i++) sm.Update(1 / 60f);
+        long bytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(sm.TargetYaw, Is.EqualTo(180f).Within(1e-3f));
+        Assert.That(bytes, Is.Zero, "bytes over 300 couple dance frames");
+    }
+
     [Test] public void ACoupleRecordKeepsItsEmotionAndTail() {
         // StateCoupleEmotionData::vfunc_2: the emotion is the record's m_n64, the StateSyncObjectCoupleEmotion fields
         // (requester i32, partner i32, animation u8, end vec3, start vec3) follow the base record
