@@ -3091,6 +3091,7 @@ public partial class LiveSession : Node
                 }
                 if (self && u.Book != null) { SkillBook = u.Book; triggerFieldOf(this)?.EffectPreloader?.AddBook(SkillBook); SkillBookChanged?.Invoke(-1); }
                 if (self) OwnPcCreated?.Invoke();
+                Mentoring.AddUser(u.ObjectId, u.User.MentorRole);   // PC::FUN_14165ffc0(proxy.m_180), scenestategame.cpp:11155
                 if (self || LiveCheck) GD.Print($"live: FieldAddUser object {u.ObjectId} {(self ? "SELF" : "other")} char {u.User.CharacterId} '{u.User.Name}' pos {u.Position}");
             }
             else if (game.Is(p, Inbound.FieldAddItem))

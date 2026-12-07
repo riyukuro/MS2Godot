@@ -63,6 +63,20 @@ public class MentoringBookTests
     // ---- mode 1: OnResult ----
 
     [Test]
+    public void TheFieldAddUserRoleIsThePlayersRoleUntilMode1()
+    {
+        // the fork writes the character's MentorRole in the FieldAddUser character block (4: a mentor who can register);
+        // the client sets it on the new PC (scenestategame.cpp:11155), so the dialog's tabs follow it before any mode 1
+        var r = new Rig();
+        r.Players.Add(7);
+        r.Book.AddUser(7, 4);
+        r.Book.AddUser(8, 1);
+        Assert.That((r.Book.LocalRole(), r.Book.RoleOf(8)), Is.EqualTo(((byte) 4, (byte) 1)));
+        r.Feed(w => { w.WriteByte(1); w.WriteByte(5); w.WriteInt(7); });
+        Assert.That(r.Book.LocalRole(), Is.EqualTo(5));
+    }
+
+    [Test]
     public void Mode1SetsTheRoleOfAPlayerTheFieldHolds()
     {
         var r = new Rig();

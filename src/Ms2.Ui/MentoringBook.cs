@@ -115,6 +115,9 @@ public sealed class MentoringBook
     public byte RoleOf(int objectId) => roles.TryGetValue(objectId, out var r) ? r : (byte) 0;
     /// <summary>FUN_140b71580 (@0x140b71580): the own player's role, 0 without a player.</summary>
     public byte LocalRole() => SelfObject() is var id && id >= 0 ? RoleOf(id) : (byte) 0;
+    /// <summary>A player was added to the field (FieldAddUser, the own one too): the new PC takes the role its character block
+    /// carries (scenestategame.cpp:11155, PC::FUN_14165ffc0(proxy.m_180)), which a later mode 1 replaces.</summary>
+    public void AddUser(int objectId, byte role) => roles[objectId] = role;
     /// <summary>A player left the field: its role goes with its object.</summary>
     public void Forget(int objectId) => roles.Remove(objectId);
 
