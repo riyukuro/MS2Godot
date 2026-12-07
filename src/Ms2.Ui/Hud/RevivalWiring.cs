@@ -59,6 +59,11 @@ public static class RevivalWiring
         e.FieldRevivesForFree = id => fieldOf(id) is { MapType: 3 };
         if (room != null) ConnectRoom(e, room);
         e.FieldName = mapName;                          // CStringTable table 3 (uirevivaldialog.cpp:363, :418)
+        // GetDungeonName (@0x140cd7d20, unit_140cd7ce0_fishinglinehelpers.cpp:25-29): table 3's name of the current field id,
+        // for the room exit box past the revival limit (uirevivaldialog.cpp:400)
+        e.DungeonName = () => fieldId() is int id ? mapName(id) ?? "" : "";
+        // the job system's GetJobGroupID() == 1 (a beginner) takes string 0x27c as the death message (uirevivaldialog.cpp:329)
+        e.IsFirstJobGroup = () => (me.User?.JobCode ?? 0) == 1;
         e.PaidRevivalWired = () => paid != null;
         if (paid != null) ConnectPaid(e, me, paid);
         e.Send = send;

@@ -210,6 +210,34 @@ public class RevivalDialogTests
         me.Die(9);
         return me;
     }
+    /// <summary>The game wiring's job group and dungeon name: a beginner (GetJobGroupID() == 1) gets string 0x27c as the death message
+    /// even on a death penalty field (uirevivaldialog.cpp:329), and the room exit box past the revival limit names the current
+    /// field (GetDungeonName @0x140cd7d20, unit_140cd7ce0_fishinglinehelpers.cpp:25-29; uirevivaldialog.cpp:400).</summary>
+    [Test]
+    public void TheGameWiringGivesTheBeginnersDeathTextAndTheDungeonName()
+    {
+        var me = new Ms2.Net.Packets.MyCharacter();
+        var u = new Ms2.Net.Packets.FieldAddUser { ObjectId = 9, User = new Ms2.Net.Packets.UserBlock { Name = "a", JobCode = 1, Job = 1, Level = 10 } };
+        u.Stats[0].Health = 500; u.Stats[1].Health = 400; u.Stats[2].Health = 480;
+        me.Apply(u);
+        me.Die(9);
+        me.DungeonRevivalsUsed = 3;
+        var boxes = new List<MessageBoxData>();
+        var c = new RevivalDialogController { CommonById = id => $"#{id:x}", CommonByKey = k => k + "|{0}" };
+        RevivalWiring.Connect(c.Env, me, () => 2000099, id => new Ms2.Formats.World.FieldData { Id = id, RevivalReturnId = id, DeathPenalty = 1 },
+            _ => { }, _ => { }, id => $"#{id:x}", id => $"map {id}",
+            room: new RevivalRoomInputs(() => 500, _ => new Ms2.Formats.World.DungeonRoomData { DefaultRevivalLimitCount = 3 }, () => false));
+        c.Env.ShowBox = boxes.Add;
+        c.Refresh();
+        Assert.That(c.DeathMessage, Is.EqualTo("#27c"), "a beginner's death text is 0x27c, not s_msg_die_*");
+        c.OnRevival(1);
+        Assert.That(boxes.Select(b => b.Msg), Is.EqualTo(new[] { "s_room_exit_msg_default_revival_limit_dungeon|map 2000099" }));
+
+        me.User.JobCode = 10;
+        c.Refresh();
+        Assert.That(c.DeathMessage, Does.StartWith("s_msg_die_"), "a knight on the same field gets the penalty text");
+    }
+
     /// <summary>The wiring the game scene uses: the field data feeds Field and FieldId, so the free button sends; the paid ones send nothing.</summary>
     [Test]
     public void TheGameWiringSendsTheFreeReviveFromTheFieldData()
