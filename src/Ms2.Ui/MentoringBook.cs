@@ -122,6 +122,9 @@ public sealed class MentoringBook
     public void Forget(int objectId) => roles.Remove(objectId);
     /// <summary>CSceneStateGame::OnFieldRemoveUser (scenestategame.cpp:2387-2398): the PC with that object id is destroyed, its role with it.</summary>
     public void OnFieldRemoveUser(FieldRemoveUser p) => Forget(p.ObjectId);
+    /// <summary>The field or the session ended (WorldService::FUN_141bbc580, worldservice_1.cpp:10072 and :10104; CSceneStateGame::OnLeave,
+    /// scenestategame.cpp:1319): every PC goes with its role.</summary>
+    public void ClearRoles() => roles.Clear();
 
     /// <summary>GetDaysBetween (timeutil.cpp @0x14086b7d0): the whole days between two times in seconds, whichever comes first.</summary>
     static long DaysBetween(long a, long b) => Math.Abs(b - a) / 86400;

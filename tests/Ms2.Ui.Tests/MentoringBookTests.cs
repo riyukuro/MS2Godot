@@ -88,6 +88,19 @@ public class MentoringBookTests
     }
 
     [Test]
+    public void LeavingTheFieldDropsEveryRoleIncludingTheOwn()
+    {
+        // WorldService::FUN_141bbc580 destroys every PC and the MyPC: a map change, a migration or the end of the session
+        var r = new Rig();
+        r.Book.AddUser(7, 4);
+        r.Book.AddUser(8, 1);
+        r.Book.ClearRoles();
+        Assert.That((r.Book.LocalRole(), r.Book.RoleOf(7), r.Book.RoleOf(8)), Is.EqualTo(((byte) 0, (byte) 0, (byte) 0)));
+        r.Book.AddUser(9, 2);   // the next field's players start from their own blocks
+        Assert.That(r.Book.RoleOf(9), Is.EqualTo(2));
+    }
+
+    [Test]
     public void Mode1SetsTheRoleOfAPlayerTheFieldHolds()
     {
         var r = new Rig();

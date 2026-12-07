@@ -1695,6 +1695,7 @@ public partial class LiveSession : Node
         Ms2.Net.Packets.TermTagStore.Instance.Clear();   // CSceneStateMulti::OnLeave (scenestatemulti.cpp:370)
         StopCombatEffects();                  // nor a time scale change
         ResetReconnect();
+        mentoring?.ClearRoles();
         game?.Dispose(); login?.Dispose();
         if (Instance == this) Instance = null;
         if (WorldIdleTimer.Current == idleTimer) WorldIdleTimer.Current = null;
@@ -2245,6 +2246,7 @@ public partial class LiveSession : Node
         DungeonRoomEvents.Clear();
         Attend.Clear();
         MentoringValue.Clear();
+        mentoring?.ClearRoles();   // the old session's players are gone (WorldService::FUN_141bbc580)
         CoupleDanceValue.Clear();
         UserConditions.Clear();
         ItemBoxes.Clear();
@@ -2648,7 +2650,7 @@ public partial class LiveSession : Node
         // updates on the map's unload (worldservice_1.cpp:10021)
         // the field's effects go with it: the own buffs' keep effect ids are forgotten, kept anew in the next field; the own
         // removes still queued play their held stop effects first, in this field (its effect ids are its own)
-        field.TreeExiting += () => { if (remote == layer) layer.OwnRemovals.FieldLeft(); if (remote == layer) { remote = null; PcHud.Clear(); } guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); TargetBar?.UntrackAll(); };
+        field.TreeExiting += () => { if (remote == layer) layer.OwnRemovals.FieldLeft(); if (remote == layer) { remote = null; PcHud.Clear(); mentoring?.ClearRoles(); } guide?.StopAndUpdate(); OwnBuffList?.ForgetEffects(); TargetBar?.UntrackAll(); };
         AddReactorLayer(field, builder);
         // the field is whole: the entry's answer (the login's comes through the flow as well; only one goes out)
         field.Loaded += FieldLoaded;
@@ -2679,6 +2681,7 @@ public partial class LiveSession : Node
         selfObject = -1;
         OwnHideAndSeek = null;   // the record is the PC's (PC::GetHideAndSeekInfo)
         hideAndSeekRecords.Clear();
+        mentoring?.ClearRoles();   // WorldService::FUN_141bbc580 destroys every PC with its role (worldservice_1.cpp:10072) and the MyPC (:10104)
         WaterGunInfos.Clear();   // the record is the PC's (PC::GetWaterGunInfo)
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
         OwnPassengers.Clear();   // ~MyPC drops m_mapB28 with the pc
@@ -3045,7 +3048,7 @@ public partial class LiveSession : Node
         IdleTimer.CheckIdleTimeout();   // WorldService's update, among the sub-system updates (worldservice_1.cpp:9824)
         inGame ??= () => player != null && player.Live;   // IReconnectHost.InGame: the field was entered
         if (game.InGame != inGame) game.InGame = inGame;
-        if (game.IsClosed) { StopCombatEffects(); GameLinkLost?.Invoke(); GD.PushWarning("live: game connection closed" + (game.Failure != null ? ": " + game.Failure.Message : "")); int lost = game.ReconnectEnded ? 0 : Ms2.Ui.FrontEndConnection.CodeOf(game.Failure); game.Dispose(); game = null; if (player != null) { player.Live = false; player.DeadFlag = false; } OnGameConnectionLost(lost); }   // offline fall-return emulation comes back
+        if (game.IsClosed) { StopCombatEffects(); mentoring?.ClearRoles(); GameLinkLost?.Invoke(); GD.PushWarning("live: game connection closed" + (game.Failure != null ? ": " + game.Failure.Message : "")); int lost = game.ReconnectEnded ? 0 : Ms2.Ui.FrontEndConnection.CodeOf(game.Failure); game.Dispose(); game = null; if (player != null) { player.Live = false; player.DeadFlag = false; } OnGameConnectionLost(lost); }   // offline fall-return emulation comes back
     }
 
     /// <summary>One game server packet: the read loop's, and at the entry the ones that came before the field enter
@@ -3090,8 +3093,8 @@ public partial class LiveSession : Node
                     foreach (var b in u.Buffs) OwnBuff(BuffPacket.FromAdd(b) with { FromList = true });
                 }
                 if (self && u.Book != null) { SkillBook = u.Book; triggerFieldOf(this)?.EffectPreloader?.AddBook(SkillBook); SkillBookChanged?.Invoke(-1); }
+                Mentoring.AddUser(u.ObjectId, u.User.MentorRole);   // PC::FUN_14165ffc0(proxy.m_180), scenestategame.cpp:11155, before OnObjectCreated (:11214)
                 if (self) OwnPcCreated?.Invoke();
-                Mentoring.AddUser(u.ObjectId, u.User.MentorRole);   // PC::FUN_14165ffc0(proxy.m_180), scenestategame.cpp:11155
                 if (self || LiveCheck) GD.Print($"live: FieldAddUser object {u.ObjectId} {(self ? "SELF" : "other")} char {u.User.CharacterId} '{u.User.Name}' pos {u.Position}");
             }
             else if (game.Is(p, Inbound.FieldRemoveUser))
