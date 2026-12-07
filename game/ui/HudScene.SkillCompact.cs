@@ -96,7 +96,32 @@ public partial class HudScene
     bool SkillCompactKeys(InputEventKey k)
     {
         if (!SkillCompactOpen) return false;
+        skillCompact.KeySet = GameOptions.GamePad.Use ? 2 : 0;   // CKeyTable::FUN_1414319f0
         if (skillCompact.CapturingKey) return skillCompact.OnKey(IdOfKey(k));
         return false;
+    }
+
+    /// <summary>The pad's held keys for the hot key capture: Godot's pad 0 buttons by their slot (<see cref="Ms2.Ui.GamePadKeys"/>),
+    /// the triggers by the client's analog threshold.</summary>
+    static bool PadKeyDown(int key)
+    {
+        if (key == Ms2.Ui.GamePadKeys.L2) return Ms2.Ui.GamePadKeys.AnalogDown(Input.GetJoyAxis(0, JoyAxis.TriggerLeft));
+        if (key == Ms2.Ui.GamePadKeys.R2) return Ms2.Ui.GamePadKeys.AnalogDown(Input.GetJoyAxis(0, JoyAxis.TriggerRight));
+        int button = Ms2.Ui.GamePadKeys.ButtonOfKey(key);
+        return button >= 0 && Input.IsJoyButtonPressed(0, (JoyButton)button);
+    }
+
+    static readonly System.Func<int, bool> padKeyDown = PadKeyDown;
+
+    /// <summary>vfunc_13 @0x140f9e700's pad side, each frame while the window's hot key field reads a key and the pad option is
+    /// on (the pad is polled only then, SetGamePadEnabled): FindActiveComboPrefixKey(0) and FindActiveKey(0) over the pad's keys
+    /// (<see cref="Ms2.Ui.Hud.SkillCompactControlController.OnPadKeys"/>). No allocation.</summary>
+    void SkillCompactPadKeys()
+    {
+        if (!SkillCompactOpen || !skillCompact.CapturingKey || !GameOptions.GamePad.Use) return;
+        var keys = hudModel?.Keys;
+        if (keys == null) return;
+        skillCompact.KeySet = 2;                               // CKeyTable::FUN_1414319f0 with the pad option on
+        skillCompact.OnPadKeys(Ms2.Ui.KeyTable.FindActiveComboPrefixKey(padKeyDown), keys.FindActivePadKey(padKeyDown));
     }
 }

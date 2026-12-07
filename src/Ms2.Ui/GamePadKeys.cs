@@ -43,6 +43,27 @@ public static class GamePadKeys
         _ => 0,
     };
 
+    /// <summary>Godot's JoyButton for key id <paramref name="key"/> (<see cref="KeyOfButton"/> the other way); -1 for none (the
+    /// triggers L2 / R2 are axes).</summary>
+    public static int ButtonOfKey(int key) => key switch
+    {
+        South => 0,
+        East => 1,
+        West => 2,
+        North => 3,
+        Select => 4,
+        Start => 6,
+        LeftStick => 7,
+        RightStick => 8,
+        L1 => 9,
+        R1 => 10,
+        DpadUp => 11,
+        DpadDown => 12,
+        DpadLeft => 13,
+        DpadRight => 14,
+        _ => -1,
+    };
+
     /// <summary>NiInputGamePad::ms_iDefaultAnalogThreshold: a trigger at or above it is down.</summary>
     public const int AnalogThreshold = 32;
 

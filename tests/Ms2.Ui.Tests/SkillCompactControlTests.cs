@@ -302,4 +302,100 @@ public class SkillCompactControlTests
         Assert.That(SkillCompactControlController.OpensWithKey(keys, free), Is.True);
         Assert.That(SkillCompactControlController.OpensWithKey(keys, free + 1), Is.False);
     }
+
+    /// <summary>vfunc_13 @0x140f9e700's pad side (DAT_143acbd08): a shoulder key held alone is kept and taken when let go, a
+    /// shoulder with a d-pad or face button is refused, any other combine key is taken, a shoulder bound to an m_1e0 action
+    /// is dropped, a keyboard key drops the kept one.</summary>
+    [Test]
+    [GameData]
+    public void PadShoulderKeysAreTakenWhenLetGoAndTheirCombosByTheTable()
+    {
+        const int L1 = GamePadKeys.L1, R1 = GamePadKeys.R1;
+        var w = Load();
+        w.C.OnSkillMacro(Tabs(new SkillMacroTab("one", 0, Array.Empty<int>()), new SkillMacroTab("two", 0, Array.Empty<int>())));
+        w.C.KeySet = 2;
+        Assert.That(w.C.OnPadKeys(L1, L1), Is.False, "no capture before the field takes focus");
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(0));
+        w.C.OnCallback("onHotKeyFocusIn", Array.Empty<object>());
+
+        // held alone (the shoulder's own key active or none): kept, nothing taken
+        Assert.That(w.C.OnPadKeys(L1, 0), Is.False);
+        Assert.That(w.C.OnPadKeys(L1, L1), Is.False);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(L1));
+        // a shoulder with a d-pad button: refused, the kept key dropped, the capture still on
+        int refused = KeyTable.MakeCombineKey(L1, GamePadKeys.DpadUp, 0xf0);
+        Assert.That(w.C.OnPadKeys(L1, refused), Is.False);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(0));
+        Assert.That(w.C.OnPadKeys(0, 0), Is.False, "nothing kept, nothing held");
+        Assert.That(w.C.CapturingKey, Is.True);
+        Assert.That(w.Boxes, Is.Empty);
+
+        // held, then let go: the shoulder key itself is bound
+        Assert.That(w.C.OnPadKeys(L1, 0), Is.False);
+        Assert.That(w.C.OnPadKeys(0, 0), Is.True);
+        Assert.That(w.Model.Keys.GetKeyAction(L1), Is.EqualTo(0xaae61));
+        Assert.That(w.C.CapturingKey, Is.False);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(0));
+
+        // a shoulder with Start: the combine key is bound to the second tab
+        w.C.OnCallback("onChangeTab", new object[] { "two" });
+        w.C.OnCallback("onHotKeyFocusIn", Array.Empty<object>());
+        int combo = KeyTable.MakeCombineKey(R1, GamePadKeys.Start, 0xf0);
+        Assert.That(w.Model.Keys.GetKeyName(combo), Is.Not.Empty, "the table holds the combine key");
+        Assert.That(w.C.OnPadKeys(R1, combo), Is.True);
+        Assert.That(w.Model.Keys.GetKeyAction(combo), Is.EqualTo(0xaae62));
+
+        // a shoulder bound to an m_1e0 action: dropped when let go
+        w.Model.Keys.SetBinding(R1, 2, 0xc3502, 0, 2);
+        w.C.OnCallback("onHotKeyFocusIn", Array.Empty<object>());
+        Assert.That(w.C.OnPadKeys(R1, 0), Is.False);
+        Assert.That(w.C.OnPadKeys(0, 0), Is.False);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(0));
+        Assert.That(w.C.CapturingKey, Is.True);
+        Assert.That(w.Model.Keys.GetKeyAction(R1), Is.EqualTo(0xc3502));
+
+        // a keyboard key drops a kept shoulder key (and is the other key set's: box 0x855)
+        Assert.That(w.C.OnPadKeys(L1, 0), Is.False);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(L1));
+        w.C.OnKey(0x10);
+        Assert.That(w.C.HeldPrefix, Is.EqualTo(0));
+        Assert.That(w.Boxes.Last().Msg, Is.EqualTo(MessageBoxData.Common(0x855)));
+    }
+
+    /// <summary>FindActiveComboPrefixKey(0) and FindActiveKey(0) over the pad (IsKeyDownGated with the shoulder rule), and
+    /// FUN_141430cb0's list.</summary>
+    [Test]
+    [GameData]
+    public void ThePadsActiveKeyFollowsTheClientsGatedTest()
+    {
+        const int L1 = GamePadKeys.L1, L2 = GamePadKeys.L2, R1 = GamePadKeys.R1;
+        var keys = new KeyTable(Packs(), "en");
+        var held = new HashSet<int>();
+        Func<int, bool> down = held.Contains;
+        Assert.That(KeyTable.FindActiveComboPrefixKey(down), Is.EqualTo(0));
+        Assert.That(keys.FindActivePadKey(down), Is.EqualTo(0));
+
+        held.Add(GamePadKeys.South);
+        Assert.That(keys.FindActivePadKey(down), Is.EqualTo(GamePadKeys.South));
+        held.Add(L2);
+        held.Add(R1);
+        Assert.That(KeyTable.FindActiveComboPrefixKey(down), Is.EqualTo(L2), "the first held of 0x96..0x99");
+        Assert.That(keys.FindActivePadKey(down), Is.EqualTo(KeyTable.MakeCombineKey(R1, GamePadKeys.South, 0xf0)), "the highest combine key");
+        held.Remove(GamePadKeys.South);
+        Assert.That(keys.FindActivePadKey(down), Is.EqualTo(0), "an unbound shoulder is not down by itself");
+        keys.SetBinding(L2, 2, 0x7a121, 0, 2);
+        Assert.That(keys.FindActivePadKey(down), Is.EqualTo(L2), "the first held shoulder, bound");
+        keys.SetBinding(L2, 2, 0xc3501, 0, 2);
+        Assert.That(keys.FindActivePadKey(down), Is.EqualTo(0), "bound to an m_1e0 action");
+        keys.SetBinding(R1, 2, 0x7a122, 0, 2);
+        Assert.That(keys.FindActivePadKey(down), Is.EqualTo(0), "only the first held shoulder counts");
+
+        Assert.That(KeyTable.IsShoulderPadCombo(KeyTable.MakeCombineKey(L1, GamePadKeys.DpadLeft, 0xf0)), Is.True);
+        Assert.That(KeyTable.IsShoulderPadCombo(KeyTable.MakeCombineKey(GamePadKeys.R2, GamePadKeys.East, 0xf0)), Is.True);
+        Assert.That(KeyTable.IsShoulderPadCombo(KeyTable.MakeCombineKey(L1, GamePadKeys.Start, 0xf0)), Is.False);
+        Assert.That(KeyTable.IsShoulderPadCombo(KeyTable.MakeCombineKey(L1, 0xa3, 0xf1)), Is.False);
+        Assert.That(KeyTable.IsShoulderPadCombo(GamePadKeys.DpadLeft), Is.False);
+        for (int k = 0; k <= 0x20; k++)
+            if (GamePadKeys.KeyOfButton(k) is var key and not 0) Assert.That(GamePadKeys.ButtonOfKey(key), Is.EqualTo(k));
+    }
 }

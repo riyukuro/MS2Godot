@@ -12,9 +12,8 @@ namespace Ms2.Ui.Hud;
 /// <para>The skill system side: FUN_141767df0 (the hot key capture flag of CSkillSystem) is raised as
 /// <see cref="HotKeyCapture"/>, FUN_140fa1400 (CSkillSystem::SetCompactConfigs) as <see cref="ConfigsChanged"/>; the compact
 /// auto cast that takes them is <see cref="Skills.CompactCast"/>.</para>
-/// <para>STILL-OPEN: the capture's combo prefix keys (DAT_143acbd08), the
-/// platform check of a typed tab name (IClientPlatform::vfunc_37, taken as accepted), the gamepad key set (FUN_1414319f0,
-/// taken as off) and the hot key's text colour (FUN_140d01340) are not ported.</para>
+/// <para>STILL-OPEN: the
+/// platform check of a typed tab name (IClientPlatform::vfunc_37, taken as accepted) and the hot key's text colour (FUN_140d01340) are not ported.</para>
 /// </summary>
 public sealed class SkillCompactControlController : UiController, IMessageBoxListener
 {
@@ -42,7 +41,7 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
 
     /// <summary>The local player's job system (PC::GetJobSystem).</summary>
     public JobSystem Jobs;
-    /// <summary>CKeyTable::FUN_1414319f0: 2 with the gamepad option on, else 0. STILL-OPEN: no gamepad here, so 0.</summary>
+    /// <summary>CKeyTable::FUN_1414319f0: 2 with the gamepad option on, else 0 (the host sets it from the option).</summary>
     public int KeySet;
     /// <summary>ASTooltip(player, 0x10, 2) + FUN_1409e1b80(skill, 0): the skill's tooltip at its learnt level (1 unknown).</summary>
     public Func<uint, int, AsTooltip> SkillTooltip;
@@ -295,15 +294,67 @@ public sealed class SkillCompactControlController : UiController, IMessageBoxLis
         Host.Set(hot, "focused", 0);                         // SetFocused(0)
     }
 
+    /// <summary>DAT_143acbd08: the shoulder key held alone during the capture, taken when it is let go.</summary>
+    int heldPrefix;
+    /// <summary>The shoulder key waiting to be let go (for the checks).</summary>
+    public int HeldPrefix => heldPrefix;
+
     /// <summary>
-    /// vfunc_13 @0x140f9e700 once FindActiveKey gave <paramref name="key"/> while m_cur has a tab and no box (the combo prefix
-    /// part is STILL-OPEN): a key of the other key set gets box 0x854 / 0x855; a fixed key (IsKeyRebindable) box 0x84c and
-    /// the edit dropped; a free key is bound to the tab; a used one asks with box 0x84f (the action's name, a quick slot's
-    /// with its key) unless the action is in key setting category 12, which is replaced at once. True = taken.
+    /// vfunc_13 @0x140f9e700 (uiskillcompactcontroldialog.cpp:208-268), the pad's side, polled each frame while the capture
+    /// is on and the pad option is on: <paramref name="prefix"/> is FindActiveComboPrefixKey(0) (a held shoulder key),
+    /// <paramref name="active"/> FindActiveKey(0) (<see cref="KeyTable.FindActivePadKey"/>).
+    /// - A shoulder key held with nothing else (or only itself as the active key) is kept in DAT_143acbd08 and waits.
+    /// - A shoulder key with a d-pad or face button (<see cref="KeyTable.IsShoulderPadCombo"/>) is refused: the kept key
+    ///   dropped, nothing taken. Any other combine key is taken.
+    /// - With no shoulder key held, an active key is taken; else a kept shoulder key, let go, is taken itself unless it is
+    ///   bound to an action of m_1e0 (<see cref="KeyTable.IsPrefixOnlyKey"/>), which drops it.
+    /// A taken key goes on as <see cref="OnKey"/>'s. True = a key was taken.
+    /// </summary>
+    public bool OnPadKeys(int prefix, int active)
+    {
+        if (!CapturingKey) return false;
+        int key;
+        if (prefix != 0)
+        {
+            key = active;
+            if (prefix == key) { heldPrefix = prefix; return false; }
+            if (KeyTable.IsShoulderPadCombo(key)) { heldPrefix = 0; return false; }
+            if (key == 0) { heldPrefix = prefix; return false; }
+            heldPrefix = 0;
+        }
+        else
+        {
+            key = active;
+            if (key != 0) heldPrefix = 0;
+            else if (heldPrefix != 0)
+            {
+                if (Keys.IsPrefixOnlyKey(heldPrefix)) { heldPrefix = 0; return false; }
+                key = heldPrefix;
+                heldPrefix = 0;
+            }
+            else return false;
+        }
+        return Take(key);
+    }
+
+    /// <summary>
+    /// vfunc_13 @0x140f9e700 with a keyboard key: no shoulder key held, FindActiveKey gave <paramref name="key"/>, so the kept
+    /// shoulder key is dropped and the key taken (<see cref="OnPadKeys"/> is the pad's side). True = taken.
     /// </summary>
     public bool OnKey(int key)
     {
         if (!CapturingKey || key == 0) return false;
+        heldPrefix = 0;
+        return Take(key);
+    }
+
+    /// <summary>
+    /// vfunc_13's taken key (:268-310) while m_cur has a tab and no box: a key of the other key set gets box 0x854 / 0x855; a fixed key (IsKeyRebindable) box 0x84c and
+    /// the edit dropped; a free key is bound to the tab; a used one asks with box 0x84f (the action's name, a quick slot's
+    /// with its key) unless the action is in key setting category 12, which is replaced at once. True = taken.
+    /// </summary>
+    bool Take(int key)
+    {
         if (KeySet == 2 ? key < 0x91 : key > 0x91)
         {
             ShowBox(MessageBoxQueue.Create(0, MessageBoxData.Common(KeySet == 2 ? 0x855 : 0x854), this, ""));

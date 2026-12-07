@@ -5983,6 +5983,7 @@ public partial class HudScene : Node, IUiStageHost
         ownBuffs?.UpdateEffects();                            // AdditionalCliList::UpdateEffects: the own buffs' keep effects
         playerInfo?.UpdateInfinitySp();                       // AdditionalCliList::Update's UpdateInfinitySP: the SP bar's infinity mark
         TickCompact();                                        // CSkillSystem::Update's compact lists, State::vfunc_8's pick
+        SkillCompactPadKeys();                                // UISkillCompactControlDialog::vfunc_13: the pad's keys for the hot key
         TickConstructHelp();                                  // MyPC::vfunc_135: the build HUD follows the cube mode
         TickCameraZoomKeys();                                 // CTargetCameraMode / CHomeCameraMode::vfunc_9: the zoom actions held
         TickItemPreviewHud();                                 // UISceneGamePlay::vfunc_15: ItemPreviewMgr::SetHudMode from the itemPreview key

@@ -567,6 +567,66 @@ public sealed class KeyTable : IKeyTable
     /// <summary>GetKeyAction: the code bound to <paramref name="key"/> (0 for none or an unknown key).</summary>
     public long GetKeyAction(int key) => keys.TryGetValue(key, out var k) ? k.Code : 0;
 
+    /// <summary>FUN_141430b10 @0x141430b10 (keytable.cpp:2269-2278): the action is in m_1e0, the three actions
+    /// FUN_1414307a0 (:2241-2243) lists (0xc3501..0xc3503): a pad shoulder key bound to one is not a key of its own.</summary>
+    public static bool IsPrefixOnlyAction(long action) => action >= 0xc3501 && action <= 0xc3503;
+
+    /// <summary>FUN_141430b90 @0x141430b90 (:2281-2290): <paramref name="key"/>'s action is <see cref="IsPrefixOnlyAction"/>.</summary>
+    public bool IsPrefixOnlyKey(int key) => keys.TryGetValue(key, out var k) && IsPrefixOnlyAction(k.Code);
+
+    /// <summary>FUN_141430cb0 @0x141430cb0 (:2306-2314): <paramref name="key"/> is in m_240, the combine keys (mode 0xf0) of a
+    /// shoulder key (m_220: 0x96..0x99) with a d-pad or face button (m_200: 0x92..0x95, 0x9a..0x9d), FUN_1414307a0 (:2244-2264).</summary>
+    public static bool IsShoulderPadCombo(int key)
+    {
+        if ((key >> 16) != 0xf0) return false;
+        int first = ((key >> 8) & 0xff) + 0x91, second = (key & 0xff) + 0x91;
+        return first >= 0x96 && first <= 0x99 && ((second >= 0x92 && second <= 0x95) || (second >= 0x9a && second <= 0x9d));
+    }
+
+    /// <summary>FindActiveComboPrefixKey(0) @0x14142e470 (:1670-1687): the first held shoulder key 0x96..0x99
+    /// (IsKeyDownGated(key, 1) is the plain IsKeyDown for them), else 0.</summary>
+    public static int FindActiveComboPrefixKey(Func<int, bool> isDown)
+    {
+        for (int key = 0x96; key <= 0x99; key++)
+            if (isDown(key)) return key;
+        return 0;
+    }
+
+    /// <summary>
+    /// FindActiveKey(0) @0x14142e340 (:1646-1667) over the pad's keys: the key table walked from its highest id down (m_keys is
+    /// ordered by key id), the first one IsKeyDownGated(key, 0) (ms2inputservice.cpp:234-257) holds down:
+    /// - a combine key (mode 0xf0 / 0xf1) is down while both its keys are (IsComboKeyDown @0x140d8b600);
+    /// - a pad key 0x92..0xa1 while a shoulder key is held is down only when it is the first held shoulder key, bound, and not
+    ///   <see cref="IsPrefixOnlyAction"/>; else a pad key is down as it is.
+    /// Keyboard keys are left out (the keyboard's come as key events). No allocation.
+    /// </summary>
+    public int FindActivePadKey(Func<int, bool> isDown)
+    {
+        for (int mode = 0xf1; mode >= 0xf0; mode--)
+            for (int first = 0x99; first >= 0x96; first--)
+            {
+                if (!isDown(first)) continue;
+                int lo = mode == 0xf1 ? 0xa3 : 0x92, hi = mode == 0xf1 ? 0xb2 : 0xa1;
+                for (int second = hi; second >= lo; second--)
+                {
+                    int combo = MakeCombineKey(first, second, mode);
+                    if (keys.ContainsKey(combo) && isDown(second)) return combo;
+                }
+            }
+        int shoulder = FindActiveComboPrefixKey(isDown);
+        for (int key = 0xa1; key >= 0x92; key--)
+        {
+            if (!keys.TryGetValue(key, out var k)) continue;
+            if (shoulder != 0)
+            {
+                if (key == shoulder && k.Code != 0 && !IsPrefixOnlyAction(k.Code)) return key;
+                continue;
+            }
+            if (isDown(key)) return key;
+        }
+        return 0;
+    }
+
     /// <summary>IsKeyRebindable @0x14142cc40 (keytable.cpp:1227): every key but 1, 0x1c, 0x82, 0x83 and 0xa3..0xa6.</summary>
     public static bool IsKeyRebindable(int key) => key != 1 && key != 0x83 && key != 0x82 && key != 0x1c && !(key >= 0xa3 && key <= 0xa6);
 
