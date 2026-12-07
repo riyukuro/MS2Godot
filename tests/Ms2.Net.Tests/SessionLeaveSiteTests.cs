@@ -113,7 +113,23 @@ public class SessionLeaveSiteTests
         Assert.That(mig, Does.Contain("ServerMove(GetTree(), m.FieldId, () => !Migrating, () => ticket != moveTicket)"));
         var flow = File.ReadAllText(Path.Combine(game, "flow", "GameFlow.cs"));
         Assert.That(Block(flow, "public void Go(State next)"), Does.Contain("if (next != State.Loading) AbandonLoading();"));
-        Assert.That(Block(flow, "void AbandonLoading()"), Does.Contain("loadingFrames = -1;").And.Contain("FramePostDraw -="));
+        var abandon = Block(flow, "void AbandonLoading()");
+        Assert.That(abandon, Does.Contain("loadingFrames = -1;").And.Contain("FramePostDraw -="));
+        // given up before the screenshot (loadingFrames still -1) the login entry's move is dropped all the same
+        Assert.That(abandon, Does.Contain("if (!capturing && loadingFrames < 0) return;").And.Contain("AbandonLoad(this, move);"));
+        Assert.That(abandon, Does.Not.Contain("new List<CanvasLayer>()"));
+        Assert.That(Block(flow, "void BeginLoading()"), Does.Contain("loadingMove = Travel.Pending;"));
+        // a screenshot cover over a field that went meanwhile brings the hidden layers back and shows nothing
+        var over = Block(field, "void ShowLoadingOverField(");
+        int restore = over.IndexOf("c.Visible = true;"), gone = over.IndexOf("if (gone) return;");
+        Assert.That(over, Does.Contain("!IsInstanceValid(this) || !IsInsideTree() || (moveAbandoned != null && moveAbandoned())"));
+        Assert.That(restore, Is.GreaterThan(0).And.LessThan(gone), "hidden layers come back before the guard returns");
+        Assert.That(gone, Is.LessThan(over.IndexOf("ShowLoading(null, tip, shot);")));
+        Assert.That(over, Does.Contain("drawn && !gone ? Capture() : null"));
+        // the cover a field move carried to the tree root goes with the return to the login scene
+        Assert.That(Block(quit, "public void ReturnToLoginScene()"), Does.Contain("World.FieldContents.DropCarriedCover();"));
+        Assert.That(Block(field, "public static void DropCarriedCover()"), Does.Contain("carried.Overlay.QueueFree();")
+            .And.Contain("carried = default;").And.Contain("coverOwner = null;").And.Contain("Travel.Pending = null;"));
     }
 
     /// <summary>

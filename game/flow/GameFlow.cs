@@ -41,6 +41,8 @@ public partial class GameFlow : Node
     /// <summary>The loading screenshot not yet taken (BeginLoading) and the canvas layers hidden for it.</summary>
     Action pendingCapture;
     List<CanvasLayer> captureHidden;
+    /// <summary>The move <see cref="BeginLoading"/> set for the login entry's field, until that field is built or the load is given up.</summary>
+    Travel.Move loadingMove;
     string shotDir;
     bool boxScript;
     Action onSelectCharacter;
@@ -756,6 +758,7 @@ public partial class GameFlow : Node
         // the field scene reads this: the chosen character's field (Tria when the data has no such map), no portal
         Travel.Pending = xblock == null ? null : new Travel.Move(map, xblock, 0, 0);
         Travel.Pending = Net.LiveSession.Decorate(Travel.Pending);
+        loadingMove = Travel.Pending;
         GD.Print($"flow: loading map {map} ({xblock ?? "default field"}), screenshot of the select scene");
         // the screenshot is the scene without the UI (GetScreenshotBuffer(1), uiloadingprogress.cpp:304-325): the canvas
         // layers are hidden for the one frame captured
@@ -788,16 +791,21 @@ public partial class GameFlow : Node
     /// </summary>
     void AbandonLoading()
     {
-        if (pendingCapture != null)
+        // given up before the screenshot was taken, the load has not counted a frame yet (loadingFrames is -1 until then),
+        // but its move is set: it is dropped all the same, or the next field load would take it and raise its cover
+        bool capturing = pendingCapture != null;
+        if (capturing)
         {
             RenderingServer.FramePostDraw -= pendingCapture;
             pendingCapture = null;
-            foreach (var c in captureHidden ?? new List<CanvasLayer>()) if (IsInstanceValid(c)) c.Visible = true;
+            if (captureHidden != null) foreach (var c in captureHidden) if (IsInstanceValid(c)) c.Visible = true;
             captureHidden = null;
         }
-        if (loadingFrames < 0) return;
+        if (!capturing && loadingFrames < 0) return;
         loadingFrames = -1;
-        World.FieldContents.AbandonLoad(this, Travel.Pending);
+        var move = loadingMove;
+        loadingMove = null;
+        World.FieldContents.AbandonLoad(this, move);
     }
 
     public override void _Process(double delta)
@@ -811,6 +819,7 @@ public partial class GameFlow : Node
             if (Field.LoadComplete)
             {
                 loadingFrames = -1;
+                loadingMove = null;
                 Current = State.Game;
                 GD.Print("flow: Loading -> Game");
                 Net.LiveSession.Instance?.FieldLoaded();

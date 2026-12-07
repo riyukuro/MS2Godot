@@ -180,6 +180,7 @@ public partial class LiveSession
         old?.Dispose();
         Ms2.Ui.FieldMoveCover.Lower();
         GameFlow.ReturnToLogin();
+        World.FieldContents.DropCarriedCover();   // after the flow's own abandoned load released the cover it started
     }
 
     /// <summary>

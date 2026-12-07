@@ -375,6 +375,19 @@ public partial class FieldContents : Node3D
         ReleaseCover(owner);
     }
 
+    /// <summary>
+    /// The return to the login scene: a loading screen a field move carried to the tree root for the next field (Fire), which
+    /// no field will adopt now, comes down, and the move it was for is dropped (the login scene's fields load none).
+    /// </summary>
+    public static void DropCarriedCover()
+    {
+        if (carried.Overlay != null && GodotObject.IsInstanceValid(carried.Overlay)) carried.Overlay.QueueFree();
+        carried = default;
+        coverOwner = null;
+        shownCover = null;
+        Travel.Pending = null;
+    }
+
     /// <summary>True while a loading screen is carried for the field being built (one started by CoverLoad or a portal move's).</summary>
     public static bool Covered => carried.Overlay != null && GodotObject.IsInstanceValid(carried.Overlay);
 
@@ -470,8 +483,12 @@ public partial class FieldContents : Node3D
         Hide(GetTree().Root);
         AfterDrawnFrame(GetTree(), drawn =>
         {
-            var shot = drawn ? Capture() : null;
+            // the field gone meanwhile (the session went back to the login scene) or its move given up: the hidden layers
+            // come back (the message box layer among them) and nothing is taken or shown over the scene that follows
+            bool gone = !IsInstanceValid(this) || !IsInsideTree() || (moveAbandoned != null && moveAbandoned());
+            var shot = drawn && !gone ? Capture() : null;
             foreach (var c in hidden) if (IsInstanceValid(c)) c.Visible = true;
+            if (gone) return;
             ShowLoading(null, tip, shot);
             then();
         });
