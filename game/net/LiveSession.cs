@@ -4826,6 +4826,23 @@ public partial class LiveSession : Node
             if (createJob != 0 && Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted != createJob)
             { GD.PushWarning($"live: create look page is on job {Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted}, not {createJob}"); tree.Quit(1); return; }
             if (!string.IsNullOrEmpty(turnShots)) await TurnDrag(turnShots, "create_");
+            if (System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_GUIDE") == "1")   // the creation guide movie: up on its own for an account with no character, else the guide button; shot, then Esc closes it
+            {
+                bool auto = Ms2Godot.Ui.Create.CharacterCreateScene.GuideMovieOpenScripted;
+                if (auto) GD.Print("live: create guide movie opened on its own (no character on the account)");
+                bool up = auto || Ms2Godot.Ui.Create.CharacterCreateScene.ClickGuideScripted();
+                await Frames(120);
+                up = Ms2Godot.Ui.Create.CharacterCreateScene.GuideMovieOpenScripted;
+                GD.Print($"live: create guide movie up {up}");
+                if (System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_SHOTS") is { Length: > 0 } gShots)
+                {
+                    DirAccess.MakeDirRecursiveAbsolute(gShots);
+                    flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(gShots, "create_guide_movie.png"));
+                }
+                bool esc = Ms2Godot.Ui.Create.CharacterCreateScene.EscapeGuideScripted();
+                await Frames(60);
+                GD.Print($"live: create guide movie Esc handled {esc}, up after {Ms2Godot.Ui.Create.CharacterCreateScene.GuideMovieOpenScripted}");
+            }
             Ms2Godot.Ui.Create.CharacterCreateScene.ConfirmScripted(newName);
             await Until(() => flow.Current == GameFlow.State.Lobby && Session.List().Count > before, 600); await Frames(60);
             if (Session.List().Count <= before) { GD.PushWarning("live: create did not add a character"); tree.Quit(1); return; }

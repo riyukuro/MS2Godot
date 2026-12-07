@@ -25,6 +25,20 @@ public partial class CharacterCreateScene
         catch { return ""; }
     }
 
+    /// <summary>Scripted runs: whether the creation guide movie (0x4ea7) is up.</summary>
+    public static bool GuideMovieOpenScripted => current != null && current.GuideMovieOpen;
+
+    /// <summary>Scripted runs: the look page's guide button (onclickguide), which opens the movie; whether it is up after.</summary>
+    public static bool ClickGuideScripted()
+    {
+        if (current?.create is not { } c) return false;
+        c.OnCallback("onclickguide", System.Array.Empty<object>());
+        return current.GuideMovieOpen;
+    }
+
+    /// <summary>Scripted runs: Esc on the open movie (vfunc_69 -> onEscapeKey); whether it handled the key.</summary>
+    public static bool EscapeGuideScripted() => current is { GuideMovieOpen: true } s && s.guideMovie.EscapeKey();
+
     void OpenGuideMovie()
     {
         if (GuideMovieOpen) return;

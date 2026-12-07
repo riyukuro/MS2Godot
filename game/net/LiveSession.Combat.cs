@@ -1400,6 +1400,52 @@ public partial class LiveSession
                 Shot("telescope_after.png");
                 continue;
             }
+            if (step.StartsWith("levelguide"))      // levelguide[:level]: the character set to the level, the level-up guide opened, its quests logged, the first claimable one claimed through onReceiveItem
+            {
+                if (step.Contains(':'))
+                {
+                    int lv = int.Parse(step[(step.IndexOf(':') + 1)..]);
+                    hud.SubmitChatLine("/player level " + lv);
+                    await until(() => live.Me?.User?.Level == lv, 60 * 20); await frames(60);
+                }
+                Check($"{step}: the level-up guide opens", hud.OpenWindowScripted("levelupguide"));
+                await frames(90);
+                GD.Print($"live: combat {step}: {hud.LevelGuideStateScripted()}");
+                Shot("levelguide.png");
+                int claimed = hud.LevelGuideClaimScripted(0);
+                GD.Print($"live: combat {step}: claim quest {claimed}");
+                await frames(120);
+                GD.Print($"live: combat {step}: after the claim {hud.LevelGuideStateScripted()}");
+                Shot("levelguide_claimed.png");
+                continue;
+            }
+            if (step.StartsWith("helpopen:"))      // helpopen:<window name>: whether the help window openwin: opened is still open
+            {
+                Check($"{step}: the window is open", hud.WindowOpenScripted(step[9..]));
+                continue;
+            }
+            if (step.StartsWith("autoequip:"))      // autoequip:<item id>:<level>: the item given at the level below, the level reached, the level's auto-equip puts it on (its log lines)
+            {
+                var parts = step[10..].Split(':');
+                int gear = int.Parse(parts[0]), lv = int.Parse(parts[1]);
+                hud.SubmitChatLine("/player level " + (lv - 1));
+                await until(() => live.Me?.User?.Level == lv - 1, 60 * 20); await frames(60);
+                hud.SubmitChatLine($"/item {gear}");
+                await until(() => live.Items.All.Any(e => e.Id == gear), 60 * 10); await frames(30);
+                Check($"{step}: the item {gear} is in the bag", live.Items.All.Any(e => e.Id == gear));
+                hud.SubmitChatLine("/player level " + lv);
+                await until(() => live.Me?.User?.Level == lv, 60 * 20);
+                await until(() => live.Me.Equips?.Any(e => e.Id == gear) == true, 60 * 10); await frames(60);
+                GD.Print($"live: combat {step}: pending {live.AutoEquip.PendingItem}, queued {live.AutoEquip.QueuedCount}, worn {string.Join(' ', live.Me.Equips?.Where(e => e.Id == gear).Select(e => e.Slot.ToString()) ?? new string[0])}");
+                if (live.Items.All.FirstOrDefault(e => e.Id == gear) is { } bagItem && live.AutoEquip.FindItemByUid?.Invoke(bagItem.Uid) is { } why)
+                {
+                    int whySlot = live.AutoEquip.SlotKind(why);
+                    GD.Print($"live: combat {step}: can {live.AutoEquip.CanAutoEquip(why)}, type {why.Data?.Type}, level limit {why.Data?.LevelLimit}, slot kind {whySlot}, worn there {live.AutoEquip.WornAt?.Invoke(whySlot, 0)?.ItemId}, use error {live.AutoEquip.ItemUseError?.Invoke(why)}, excluded {live.AutoEquip.IsExcluded(why.Uid)}");
+                }
+                Check($"{step}: the level's auto-equip put the item on", live.Me.Equips?.Any(e => e.Id == gear) == true);
+                Shot("autoequip.png");
+                continue;
+            }
             if (step == "guidecamera")      // after a warp: the map's field entry starts the guide's camera sequence with the cut scene: the cinematic scene entered, the HUD hidden, Esc skips it and the HUD returns
             {
                 var cine = live.Cinematic;
@@ -2544,6 +2590,7 @@ public partial class LiveSession
                 int presses = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "30"));
                 for (int f = 0; f < presses * 80 && expSeen == 0; f++)
                 {
+                    if (!GodotObject.IsInstanceValid(target.Root)) break;   // the mob died and was freed before its exp showed
                     if (f % 80 == 0) hud.FaceScripted(target.Position);
                     if (f % 80 == 20) hud.AttackScripted();
                     await frames(1);
