@@ -493,6 +493,19 @@ public partial class HudScene
     readonly System.Collections.Generic.List<int> boundKeys = new();
     Func<int, bool> pollKeyDown, pollNoPress, pollShortKey;
     Func<int, SkillData> pollKeySkill;
+    /// <summary>
+    /// The own hands changed: a held item taken or let go (PC::FUN_14165f1f0, pc.cpp:3447, :3457) or a worn item put on or off
+    /// (PC::vfunc_127 / vfunc_128, pc.cpp:1400-1427, whose FUN_141656710 runs UpdateWeaponAction at once, :1454-1459). The
+    /// cast check reads PC::GetWeaponAction live each time (CSkillSystem::FUN_1417674a0 -> FUN_14176a8c0, skillslot.cpp:2446-2508),
+    /// so the kept slot worlds (the compact tab's, the own state's poll and hold) are taken again, and the gray state is queued
+    /// (FUN_1419f37f0(1)).
+    /// </summary>
+    void OwnHandsChanged()
+    {
+        playerInfo?.QueueSlotRefresh(Ms2.Ui.Hud.MainPlayerInfoController.RefreshGray);
+        compactWorld = null; ownPollWorld = null; ownHoldWorld = null;
+    }
+
     SlotWorld ownPollWorld;                         // the poll's world for the keys' skills, taken once per state
     WeaponAction ownPollHeld;
     // the last polled key the request or MayFollow refused, with the state and window it was refused in

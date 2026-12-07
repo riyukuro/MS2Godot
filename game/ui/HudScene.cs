@@ -5416,12 +5416,8 @@ public partial class HudScene : Node, IUiStageHost
         Action onSkillSet = playerInfo.ApplySkillSet;                            // CSkillSystem::ApplySkillSet after Add / Remove
         // PC::FUN_14165f1f0 (pc.cpp:3447, :3457): MyPC holding or letting go an item queues FUN_1419f37f0(1), the gray state.
         // vfunc_127 / vfunc_128 change the layer 5 hands, so PC::UpdateWeaponAction and GetNormalAttackSkillId answer for the
-        // new hands at once: the kept slot worlds (the compact tab's, the own state's poll and hold) are taken again
-        Action onHeld = () =>
-        {
-            playerInfo.QueueSlotRefresh(Ms2.Ui.Hud.MainPlayerInfoController.RefreshGray);
-            compactWorld = null; ownPollWorld = null; ownHoldWorld = null;
-        };
+        // new hands at once; an own put-on / put-off of a worn item does the same (EquipChanged, OwnHandsChanged)
+        Action onHeld = OwnHandsChanged;
         live.SkillBookChanged += onBook;
         live.Items.Changed += onBag;
         live.KeyTableChanged += onKeys;
@@ -5429,6 +5425,7 @@ public partial class HudScene : Node, IUiStageHost
         playerInfo.QuickSlotPageChanged += onPageChanged;
         live.OwnSkillSetApplied += onSkillSet;
         live.HeldItem.Changed += onHeld;
+        live.Me.EquipChanged += onHeld;
         live.OwnSkillSets.SaveKeySetting = playerInfo.SaveKeySetting;           // CKeyTable::SaveKeySetting of an open set
         unwatchQuickSlotState = () =>
         {
@@ -5441,6 +5438,7 @@ public partial class HudScene : Node, IUiStageHost
             playerInfo.QuickSlotPageChanged -= onPageChanged;
             live.OwnSkillSetApplied -= onSkillSet;
             live.HeldItem.Changed -= onHeld;
+            live.Me.EquipChanged -= onHeld;
             live.OwnSkillSets.SaveKeySetting = null;
         };
     }
@@ -5507,8 +5505,7 @@ public partial class HudScene : Node, IUiStageHost
         // PC::GetWeaponAction: the action PC::UpdateWeaponAction (pc.cpp:2838) picks for the own hands, offline the fixture
         // character's. Its hands are the layer 5 item, else FUN_141655ee0(slot, 1), the layer 0 item for a PC with no clone;
         // the equips hold layers 0 and 1 (WornEquips.Hand takes the layer 0 one), the held item is layer 5.
-        // STILL-OPEN: the equips are FieldAddUser's (no ItemPutOn / ItemPutOff yet), so a weapon
-        // change does not reach the slots.
+        // An own put-on / put-off takes this world again (OwnHandsChanged).
         weaponActions ??= assets.Table("table/weaponaction.xml") is { } wa ? Ms2.Ui.Skills.WeaponActionTable.Load(wa) : Ms2.Ui.Skills.WeaponActionTable.Empty;
         var me = live != null ? live.Me : OfflineMe();
         Ms2.Net.Packets.EquipItem Hand(int slot) => Ms2.Net.Packets.WornEquips.Hand(me.Equips, slot, Ms2Godot.Net.LiveSession.WornLayer);
