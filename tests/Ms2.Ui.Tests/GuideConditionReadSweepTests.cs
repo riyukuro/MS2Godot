@@ -38,7 +38,6 @@ public class GuideConditionReadSweepTests
         ["InstrumentTab"] = "the instrument dialog (0x4eec) is not ported",
         ["MentoringPageShown"] = "the mentoring dialog (0x4f4b) is not ported",
         ["PetSummoned"] = "the own summoned pet's uid is not kept",          // PCBase m_nUidB78, set by FUN_1416769a0
-        ["SubSceneId"] = "GFxSceneService's sub scene id is not modelled; the HUD's own scene gates read the same stub",
     };
 
     sealed class RecordingWorld : GuideWorld

@@ -163,6 +163,10 @@ public sealed class MovieLayers
     /// </summary>
     public bool InFieldSubScene => InFieldScene && OtherSubScene == 0;
 
+    /// <summary>GFxSceneService::GetSubSceneId (gfxsceneservice.cpp:125-143), the one scene current: the cut scene (0x6200041) or the
+    /// talk (0x6200031) when one is entered, else one of the <see cref="OtherSubScene"/>s, else the field's 0x620001d.</summary>
+    public int CurrentSubScene => InCutScene ? SubSceneId.CutScene : InTalk ? SubSceneId.Talk : OtherSubScene != 0 ? OtherSubScene : SubSceneId.Field;
+
     /// <summary>
     /// The field gives way to the cut scene (0x6200041): UISceneGamePlay::vfunc_49 (@0x141aca0d0, uiscenegame.cpp:1067-1080;
     /// FUN_141acc6c0 is true for this scene) hides the field's layers (FUN_141adb4c0(0), uiservice.cpp:~1807), then

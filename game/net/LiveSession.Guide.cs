@@ -158,6 +158,12 @@ public partial class LiveSession
 
         public override long ServerTime => s.GameSession?.ServerTime ?? base.ServerTime;
         public override int SceneId => s.fieldEntry.Answered ? 0x620000c : 0;
+        /// <summary>GFxSceneService::GetSubSceneId: the HUD's layer state (talk, cut scene, beauty shop and the like), the field's
+        /// 0x620001d otherwise; 0 before the field is entered. <see cref="GuideConditions"/>' gameScene and input conditions, the guide's talk
+        /// and cut scene holds (guideentity_1b.cpp:357-360, :414-415) and the HUD's own sub scene reads go through it.</summary>
+        public override int SubSceneId => s.fieldEntry.Answered ? Ms2Godot.Ui.MovieLayerHost.Layers.CurrentSubScene : 0;
+        /// <summary>FindCutSceneMovie(0x4e7e)'s loaded/playing test (FUN_1419102c0, uicutscenemovie.cpp:435-438).</summary>
+        public override bool CutScenePlaying => s.Movie.IsPlaying;
         /// <summary>FindCutSceneCinematic(0x4e52): the session's pane model; the HUD makes its movie when the sub scene is entered.
         /// SequenceCamera's SetSubScene, cinematic start and skip listener go through it (<see cref="GuideWorld.SetSubScene"/>).</summary>
         public override Ms2.Ui.Hud.CutSceneCinematic Cinematic => s.Cinematic;
