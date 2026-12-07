@@ -22,6 +22,8 @@ namespace Ms2Godot.Tests;
 /// - a last motion replayed over its own playing sequence ends with that sequence, which goes on from where it was;
 /// - a cast whose sequence did not play (a model without it; a placeholder body takes the same path) counts as over at its
 ///   start: the last motion leaves the state the next frame, a motion with more to come 5 s later;
+/// - a skill cancel of the record's uid leaves the state for StateIdle and its zone; another uid's does not
+///   (CSceneStateGame::OnSkillCancel);
 /// - a dead npc is in 0xc, has no zone and takes no cast.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -115,6 +117,15 @@ public partial class NpcForceCheck : Node3D
         Check(zones.Count == 0, $"an npc out of the skill state gave {zones.Count} zones");
         Check(!npcs.BeginCast(obj, 77, 0, true, motion, anim), "the record already held entered the skill state");
         Check(npcs.StateOf(obj) == 1, $"the held record changed the state to {npcs.StateOf(obj)}");
+
+        // OnSkillCancel of the record's uid (scenestategame.cpp:3409-3420): StateIdleNPC, no zone; another uid keeps the state
+        Check(npcs.BeginCast(obj, 79, 0, false, motion, npcs.PlaySequence(obj, seq)), "a cast to cancel was not taken");
+        Check(!npcs.CancelCast(obj, 1234), "a cancel of another uid was taken");
+        Check(npcs.StateOf(obj) == 0x10, $"a cancel of another uid left the npc in {npcs.StateOf(obj)}");
+        Check(npcs.CancelCast(obj, 79), "the cancel of the record's uid was not taken");
+        npcs.ForceSources(zones);
+        Check(npcs.StateOf(obj) == 1 && zones.Count == 0, $"a cancelled cast left the npc in {npcs.StateOf(obj)} with {zones.Count} zones");
+        Check(!npcs.CancelCast(obj, 79), "a cancel out of the skill state was taken");
 
         // a cast without a push cylinder: in the state, no zone
         Check(npcs.BeginCast(obj, 78, 0, true, none, npcs.PlaySequence(obj, seq)), "a new cast uid was not taken");

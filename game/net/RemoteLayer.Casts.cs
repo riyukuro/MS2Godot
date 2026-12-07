@@ -60,10 +60,18 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
     }
 
     /// <summary>OnSkillCancel @0x141718680 (:3409): the cast of the uid in the skill state leaves it for StateIdle
-    /// (State::vfunc_7(1)), whose sequence takes the body back.</summary>
+    /// (State::vfunc_7(1)), whose sequence takes the body back. WorldService::FUN_141bd1200 (worldservice_1.cpp:6153) finds
+    /// npcs too: an npc's record leaves StateSkill for StateIdleNPC (<see cref="NpcLayer.CancelCast"/>) and its state's
+    /// effects end at once (<see cref="EndNpcSkill"/>, next state 1).</summary>
     void OnSkillCancel(SkillCancelledEvent c)
     {
-        if (!users.TryGetValue(c.ActorId, out var r)) return;
+        if (!users.TryGetValue(c.ActorId, out var r))
+        {
+            if (!npcs.CancelCast(c.ActorId, c.CastUid)) return;
+            if (npcSkillEffects.Remove(c.ActorId, out var e)) EndNpcSkill(c.ActorId, e, 1);
+            CastsCancelled++;
+            return;
+        }
         InSkill(r);
         if (!r.Cast.Cancel(c.CastUid)) return;
         r.Pc.States.CancelSkill();

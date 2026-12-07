@@ -2955,6 +2955,22 @@ public sealed partial class NpcLayer
     }
 
     /// <summary>
+    /// CSceneStateGame::OnSkillCancel (@0x141718680, scenestategame.cpp:3409-3420) on an npc: its cast record of
+    /// <paramref name="castUid"/> in StateSkill (0x10) leaves the state through vfunc_7(1) (stateskill.cpp:576-592) for
+    /// StateIdleNPC, which plays nothing (the next sync block's sequence plays): no force zone, no further loop rounds or keys
+    /// (the record's effects end with the state, RemoteLayer.EndNpcSkill). False when the npc is not in the state or its record
+    /// has another uid.
+    /// </summary>
+    public bool CancelCast(int id, long castUid)
+    {
+        if (!inst.TryGetValue(id, out var i) || i.State != 0x10 || i.Cast == null || i.CastUid != castUid) return false;
+        i.CastEnded = Now;   // no CastLoopStep round from here
+        i.CastLoop.Loop.Reset();
+        i.State = 1;
+        return true;
+    }
+
+    /// <summary>
     /// The npcs WorldService::FUN_141bc8420 takes as force zones (worldservice_1.cpp:5535-5570, the state test at :5542): in
     /// StateSkill (0x10) with a cast record whose motion has a push cylinder, centred at the npc's position (client axes, z
     /// up). Fills <paramref name="into"/> after clearing it.
