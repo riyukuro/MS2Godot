@@ -101,6 +101,14 @@ public class HudTeardownCensusTests
         Assert.That(previewText, Does.Contain("if (itemPreviewMovie == m)"), "ItemPreview Unloaded must guard against stale movie");
     }
 
+    [Test]
+    public void CubeAvatarViewResetZoomPreservesFramedDistances()
+    {
+        string cubeText = File.ReadAllText(Path.Combine(UiDir(), "CubeAvatarView.cs"));
+        Assert.That(cubeText, Does.Not.Contain("new AvatarZoom(DefaultEye"), "ResetZoom must not discard computed framing distances");
+        Assert.That(cubeText, Does.Contain("zoom.Reset()"));
+    }
+
     static string UiDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)

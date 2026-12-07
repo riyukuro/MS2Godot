@@ -15,14 +15,13 @@ namespace Ms2Godot.Ui;
 public sealed partial class CubeAvatarView : Node
 {
     const float Near = 10f, Far = 10000f;
-    const float DefaultEye = 320f, MinDist = 140f, MaxDist = 900f, ZoomSpeed = 1200f;
-    const int ZoomSteps = 5;
 
     SubViewport view;
     Node3D turn;
     Camera3D camera;
     AvatarControl control;
     AvatarZoom zoom;
+    CubeAvatarFraming framing;
     Vector3 target;
     Vector3 dir;
 
@@ -60,10 +59,9 @@ public sealed partial class CubeAvatarView : Node
             // Frame the model's bounds neatly so small props and large multi-block furniture both fit the viewport.
             var bounds = ComputeBounds(model);
             v.target = bounds.Size.LengthSquared() > 1e-4f ? bounds.GetCenter() : new Vector3(0f, 75f, 0f);
-            float radius = MathF.Max(60f, bounds.Size.Length() * 0.5f);
-            float eyeDist = MathF.Max(DefaultEye, radius * 2.6f);
+            v.framing = CubeAvatarFraming.ForRadius(bounds.Size.Length() * 0.5f);
             v.dir = new Vector3(1f, 0.35f, 0.35f).Normalized();
-            v.zoom = new AvatarZoom(eyeDist, MathF.Min(MinDist, eyeDist * 0.5f), MathF.Max(MaxDist, eyeDist * 2.5f), ZoomSpeed, ZoomSteps);
+            v.zoom = v.framing.CreateZoom();
 
             float fov = 2f * MathF.Atan(0.5f * size.Y / Math.Max(size.X, size.Y));
             v.camera = new Camera3D
@@ -122,7 +120,7 @@ public sealed partial class CubeAvatarView : Node
 
     void ResetZoom()
     {
-        zoom = new AvatarZoom(DefaultEye, MinDist, MaxDist, ZoomSpeed, ZoomSteps);
+        zoom.Reset();
         Place();
     }
 

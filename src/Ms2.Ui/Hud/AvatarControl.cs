@@ -256,7 +256,7 @@ public sealed class AvatarControl
 /// </summary>
 public sealed class AvatarZoom
 {
-    readonly float near, far, speed, step;  // m_fMinDistance (farthest), m_fMaxDistance (closest)
+    readonly float initial, near, far, speed, step;  // m_fMinDistance (farthest), m_fMaxDistance (closest)
     int state;                              // m_nZoomState: 0 none, 1 in, 2 out
     float start;                            // m_kZoomStart, as a distance
 
@@ -269,6 +269,7 @@ public sealed class AvatarZoom
     /// from <paramref name="distance"/>; the range stays the one from <paramref name="distance"/>.</summary>
     public AvatarZoom(float distance, float minDistance, float maxDistance, float speed, int steps, int stepsDone = 0)
     {
+        initial = distance;
         Distance = distance;
         near = Math.Max(minDistance, distance);
         far = Math.Min(maxDistance, distance);
@@ -315,4 +316,30 @@ public sealed class AvatarZoom
         Distance = d;
         return moved;
     }
+
+    /// <summary>Resets camera distance to its initial framed eye distance and cancels any in-flight zoom (zero alloc).</summary>
+    public void Reset()
+    {
+        Distance = initial;
+        state = 0;
+    }
+}
+
+/// <summary>Bounding-sphere framing distances for a cube preview camera (<see cref="AvatarZoom"/>: MinDistance is the
+/// farthest zoom-out limit and MaxDistance is the closest zoom-in limit).</summary>
+public readonly record struct CubeAvatarFraming(float EyeDistance, float MinDistance, float MaxDistance)
+{
+    public const float DefaultEye = 320f, ClosestFloor = 140f, FarthestFloor = 900f, ZoomSpeed = 1200f;
+    public const int ZoomSteps = 5;
+
+    public static CubeAvatarFraming ForRadius(float radius)
+    {
+        float r = MathF.Max(60f, radius);
+        float eye = MathF.Max(DefaultEye, r * 2.6f);
+        float minDist = MathF.Max(FarthestFloor, eye * 2.5f);   // farthest zoom-out limit (m_fMinDistance)
+        float maxDist = MathF.Max(ClosestFloor, eye * 0.5f);    // closest zoom-in limit (m_fMaxDistance)
+        return new CubeAvatarFraming(eye, minDist, maxDist);
+    }
+
+    public AvatarZoom CreateZoom() => new(EyeDistance, MinDistance, MaxDistance, ZoomSpeed, ZoomSteps);
 }
