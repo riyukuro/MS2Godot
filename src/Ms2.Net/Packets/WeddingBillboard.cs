@@ -6,7 +6,8 @@ namespace Ms2.Net.Packets;
 /// <summary>
 /// Inbound WeddingBillboard (RecvOp 0x12A): the raw handler UIWeddingBillboardDialog registers while it is open (FUN_140fc3300, uiweddingbillboarddialog.cpp)
 /// reads a u8 type; type 4 clears the list and reads an i32 count and per entry an i64 wedding sn and a WeddingHallTicket (<see cref="WeddingHallTicket.Read"/>).
-/// Other types are not acted on. The GMS2 number of this op is not verified (the opcode table lists 0x12C by model only), so the GMS2 profile has no row.
+/// Other types are not acted on. The GMS2 profile maps this op to 0x12C (the upstream server's SendOp, KMS 0x12A + 2 inside the confirmed
+/// +2 band; Gms2Opcodes), a by-model number not checked against a GMS2 client reader.
 /// </summary>
 public abstract record WeddingBillboardMessage
 {
