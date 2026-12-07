@@ -54,10 +54,11 @@ public static partial class TriggerObjects
     /// byte. KMS2 sends the client's numbers. GMS2 sends types 2, 3 and 5 unchanged and every type from KMS2 9 upward one
     /// lower (the upstream Maple2 server's Command: Ui 8, Dialog 14, SidePopup 18, SetVisibleUi 19; the recorded GMS2
     /// bodies of 8, 0xe, 0x12, 0x13 and 0x14 have the layouts of KMS2 9, 0xf, 0x13, 0x14 and 0x15), so a GMS2 type
-    /// of 8 or more is one more here.
+    /// of 6 or more is one more here: the camera reset the client reads as 7 (CameraFadeOff) is GMS2 6, and GMS2 7 is the
+    /// client's 8, a type the switch does not take.
     /// </summary>
     public static byte ClientType(byte wire, ProtocolProfile profile) =>
-        profile != null && profile.IsGms2 && wire >= 8 ? (byte)(wire + 1) : wire;
+        profile != null && profile.IsGms2 && wire >= 6 && wire < 0xff ? (byte)(wire + 1) : wire;
 
     /// <summary>
     /// The object events of a Trigger packet of type 2 or 3 (an empty list for another type). <paramref name="kindOf"/>

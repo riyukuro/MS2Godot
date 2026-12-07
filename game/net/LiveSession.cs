@@ -2359,7 +2359,7 @@ public partial class LiveSession : Node
             if (TriggerObjects.NotPorted(ct)) TriggerNotApplied(ct, 0);     // the client applies it; this port does not (logged once)
             return;                                                          // a type without a client case does nothing
         }
-        if (triggerField != null && GodotObject.IsInstanceValid(triggerField) && triggerField.Triggers != null) ApplyTrigger(triggerField, body);
+        if (triggerField != null && GodotObject.IsInstanceValid(triggerField) && triggerField.Triggers != null) ApplyTrigger(triggerField, body, game.Profile);
         else pendingTriggers.Add(body);
     }
 
@@ -2552,10 +2552,10 @@ public partial class LiveSession : Node
     /// <summary>The object events the trigger packets applied so far (the live harness's trigger step reads it).</summary>
     internal static int TriggerEventsApplied;
 
-    static void ApplyTrigger(Field field, byte[] body)
+    static void ApplyTrigger(Field field, byte[] body, ProtocolProfile profile)
     {
         if (field.Triggers == null) return;
-        int n = field.Triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(body));
+        int n = field.Triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(body), profile);
         TriggerEventsApplied += n;
         if (n > 0 && LiveCheck) GD.Print($"live: Trigger applied {n} object event(s)");
     }
@@ -2584,7 +2584,7 @@ public partial class LiveSession : Node
         FieldProperties.Lights = field;   // the field's ambient and sun light entities: stored light records apply now
         if (field.TriggerCamera != null) field.TriggerCamera.LocalCamerasOn = FieldProperties.LocalCamerasOn;   // CameraMgr m_24c is not the field's: the list's kind 10 may have come first
         FieldProperties.Scene = field;    // its MS2PhysXScene: a stored gravity record applies now
-        foreach (var body in pendingTriggers) ApplyTrigger(field, body);
+        foreach (var body in pendingTriggers) ApplyTrigger(field, body, game.Profile);
         pendingTriggers.Clear();
         if (pendingBackground != null) { ShowBackground(field, pendingBackground); pendingBackground = null; }
         if (pendingHomeSetting is { } home) { pendingHomeSetting = null; ApplyHomeSetting(home.Bg, home.Light, home.Camera); }

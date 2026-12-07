@@ -16,12 +16,16 @@ public class TriggerObjectsTests
     static TriggerObjectKind? KindOf(int id) => Field.TryGetValue(id, out var k) ? k : null;
 
     [Test]
-    public void Gms2TypesFromEightAreOneLower()
+    public void Gms2TypesFromSixAreOneLower()
     {
         foreach (byte t in new byte[] { 2, 3, 5, 9, 0xf })
             Assert.That(TriggerObjects.ClientType(t, ProtocolProfile.Kms2525), Is.EqualTo(t));
-        foreach (byte t in new byte[] { 0, 1, 2, 3, 5, 7 })
+        foreach (byte t in new byte[] { 0, 1, 2, 3, 5 })
             Assert.That(TriggerObjects.ClientType(t, ProtocolProfile.Gms2), Is.EqualTo(t));
+        // the camera reset the client reads as type 7 comes as GMS2 6 (CTriggerService::FUN_141861840's switch, triggerservice.cpp:366); GMS2 7 is the client's 8, no case
+        Assert.That(TriggerObjects.ClientType(6, ProtocolProfile.Gms2), Is.EqualTo(TriggerObjects.CameraFadeOff));
+        Assert.That(TriggerObjects.ClientType(7, ProtocolProfile.Gms2), Is.EqualTo(8));
+        Assert.That(TriggerObjects.ClientType(6, ProtocolProfile.Kms2525), Is.EqualTo(TriggerObjects.TargetLookCenterCamera));
         Assert.That(TriggerObjects.ClientType(8, ProtocolProfile.Gms2), Is.EqualTo(TriggerObjects.Guide));
         Assert.That(TriggerObjects.ClientType(0xe, ProtocolProfile.Gms2), Is.EqualTo(0xf));
         Assert.That(TriggerObjects.ClientType(0x12, ProtocolProfile.Gms2), Is.EqualTo(0x13));

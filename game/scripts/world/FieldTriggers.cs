@@ -3,6 +3,7 @@ using Maple2.PacketLib.Tools;
 using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2Godot.Movement;
 
@@ -231,10 +232,11 @@ public sealed class FieldTriggers
     public bool? MeshShown(int id) => meshes.TryGetValue(id, out var t) ? t.Shown : null;
 
     /// <summary>Reads one Trigger packet body and applies its object events; the count applied.</summary>
-    public int Apply(ByteReader r)
+    public int Apply(ByteReader r, ProtocolProfile profile = null)
     {
         int n = 0;
         var events = TriggerObjects.Read(r, KindOf, out byte type);
+        type = TriggerObjects.ClientType(type, profile);   // GMS2 numbers its types from 6 one lower than the client's switch
         if (type == TriggerObjects.Load) GD.Print($"trigger load: {events.Count} event(s) on {FieldName}, which holds {kinds.Count} trigger object(s)");
         if (type == TriggerObjects.CameraFadeOff)
         {
