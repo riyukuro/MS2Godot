@@ -38,6 +38,9 @@ public partial class GameFlow : Node
     LoginBgBgmTable loginBgBgm;
     FieldAudio loginAudio;
     int loadingFrames = -1;
+    /// <summary>The loading screenshot not yet taken (BeginLoading) and the canvas layers hidden for it.</summary>
+    Action pendingCapture;
+    List<CanvasLayer> captureHidden;
     string shotDir;
     bool boxScript;
     Action onSelectCharacter;
@@ -250,6 +253,7 @@ public partial class GameFlow : Node
     public void Go(State next)
     {
         GD.Print($"flow: {Current} -> {next}");
+        if (next != State.Loading) AbandonLoading();
         if (Current == State.Game && next != State.Game)
         {
             ModelBuilder.DropUi();   // logout or character select: the kept look is of this character
@@ -765,12 +769,35 @@ public partial class GameFlow : Node
         void Captured()
         {
             RenderingServer.FramePostDraw -= Captured;
+            pendingCapture = null;
+            captureHidden = null;
             var shot = ImageTexture.CreateFromImage(GetViewport().GetTexture().GetImage());
             foreach (var c in hidden) if (IsInstanceValid(c)) c.Visible = true;
             if (Travel.Pending != null) World.FieldContents.CoverLoad(PackSet.Shared(Settings.DataDir), this, shot);
             loadingFrames = 0;                       // the cover draws for a few frames before the scene change blocks
         }
-        RenderingServer.FramePostDraw += Captured;
+        pendingCapture = Captured;
+        captureHidden = hidden;
+        RenderingServer.FramePostDraw += pendingCapture;
+    }
+
+    /// <summary>
+    /// A state change while the login entry's load is still on its way to the game scene (a disconnect box during the load
+    /// sends the session to the login scene): the screenshot not taken is dropped and its hidden layers come back, no
+    /// game scene change follows, and the loading screen GameFlow started (not yet the field's) comes down with its move.
+    /// </summary>
+    void AbandonLoading()
+    {
+        if (pendingCapture != null)
+        {
+            RenderingServer.FramePostDraw -= pendingCapture;
+            pendingCapture = null;
+            foreach (var c in captureHidden ?? new List<CanvasLayer>()) if (IsInstanceValid(c)) c.Visible = true;
+            captureHidden = null;
+        }
+        if (loadingFrames < 0) return;
+        loadingFrames = -1;
+        World.FieldContents.AbandonLoad(this, Travel.Pending);
     }
 
     public override void _Process(double delta)

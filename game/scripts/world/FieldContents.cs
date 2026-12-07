@@ -569,10 +569,11 @@ public partial class FieldContents : Node3D
     /// screenshot of this field), and once it has been drawn the field scene changes with the move <paramref name="move"/>
     /// builds then (a newer move asked meanwhile replaces it: the last one the server sent is the one loaded).
     /// </summary>
-    void BeginMove(int target, Func<Travel.Move> move, Func<bool> ready = null)
+    void BeginMove(int target, Func<Travel.Move> move, Func<bool> ready = null, Func<bool> abandoned = null)
     {
         nextMove = move;
         moveReady = ready;
+        moveAbandoned = abandoned;
         if (moving) return;
         moving = true;
         Travel.ProgressMap = ready != null ? target : 0;   // a GameToGame's screen is started for its field, a field move's for 0
@@ -594,9 +595,12 @@ public partial class FieldContents : Node3D
         void Fire()
         {
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
+            // a move to another server given up (the session went back to the login scene): nothing more loads here
+            if (moveAbandoned != null && moveAbandoned()) { moveReady = null; moveAbandoned = null; nextMove = null; return; }
             // a move to another server: the loading screen stays up until the new server's field entry came
             if (moveReady != null && !moveReady()) { GetTree().CreateTimer(0.05, ignoreTimeScale: true).Timeout += Fire; return; }
             moveReady = null;
+            moveAbandoned = null;
             if (shotDir != null) Shot("loading.png");
             Travel.Pending = nextMove?.Invoke();
             nextMove = null;
@@ -615,6 +619,7 @@ public partial class FieldContents : Node3D
     }
     Func<Travel.Move> nextMove;
     Func<bool> moveReady;
+    Func<bool> moveAbandoned;
 
     /// <summary>
     /// The move's field change, at the end of the frame. Under the HUD only the field scene is swapped
@@ -673,8 +678,9 @@ public partial class FieldContents : Node3D
     /// With <paramref name="ready"/> (a GameToGame: the old field goes at once, the entry comes from the next server) the
     /// field is built only once it returns true; the loading screen stays up until then.
     /// </summary>
-    public static void ServerMove(SceneTree tree, int map, Func<bool> ready = null)
+    public static void ServerMove(SceneTree tree, int map, Func<bool> ready = null, Func<bool> abandoned = null)
     {
+        if (abandoned != null && abandoned()) return;   // given up while it waited: the session went back to the login scene
         Ms2.Ui.FieldMoveCover.Raise();
         var packs = PackSet.Shared(Settings.DataDir);
         Travel.Move Build()
@@ -685,12 +691,12 @@ public partial class FieldContents : Node3D
         }
         if (tree.GetFirstNodeInGroup(Group) is FieldContents here && here.IsInsideTree() && here.player != null)
         {
-            here.BeginMove(map, Build, ready);
+            here.BeginMove(map, Build, ready, abandoned);
             return;
         }
         if (ready != null && !ready())
         {
-            tree.CreateTimer(0.05, ignoreTimeScale: true).Timeout += () => ServerMove(tree, map, ready);
+            tree.CreateTimer(0.05, ignoreTimeScale: true).Timeout += () => ServerMove(tree, map, ready, abandoned);
             return;
         }
         Travel.LoadingImage = null;

@@ -34,7 +34,7 @@ public partial class LiveSession
         {
             Callable.From(() =>
             {
-                if (exitCts.IsCancellationRequested) return;
+                if (exitCts.IsCancellationRequested || game != g) return;
                 ReconnectProgressHidden?.Invoke();
             }).CallDeferred();
         };
@@ -50,7 +50,7 @@ public partial class LiveSession
         {
             Callable.From(() =>
             {
-                if (exitCts.IsCancellationRequested) return;
+                if (exitCts.IsCancellationRequested || game != g) return;
                 OnReconnectGaveUp(code);
             }).CallDeferred();
         };

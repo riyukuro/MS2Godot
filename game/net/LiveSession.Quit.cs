@@ -87,6 +87,8 @@ public partial class LiveSession
         }
         catch (MoveRefusedException e)
         {
+            // the client's box over a login loading screen with no connection is a soft-lock (as MigrateAsync): the login scene
+            ReturnToLoginScene();
             Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FieldMoveError.Text(e.Error, Ms2.Ui.Hud.MessageBoxData.CommonByKey), 0, null, "");
         }
         catch (ReconnectGaveUpException)
@@ -94,8 +96,29 @@ public partial class LiveSession
             if (!exit.IsCancellationRequested) GiveUp();
         }
         catch (System.OperationCanceledException) when (exit.IsCancellationRequested) { }
-        catch (System.Exception e) { GD.PushError($"live: return to character select failed: {e.Message}"); }
+        catch (System.Exception e)
+        {
+            GD.PushWarning($"live: return to character select failed: {e.Message}");
+            ShowDisconnect(DisconnectCode(e));
+        }
     }
+
+    /// <summary>
+    /// The code of the disconnect box for a move that failed after its connect: the socket's error (WSA numbering, as
+    /// CGameSocket::OnClose's nError), WSAETIMEDOUT for our entry's own time bound, else 0.
+    /// </summary>
+    static int DisconnectCode(System.Exception e)
+    {
+        for (var x = e; x != null; x = x.InnerException)
+        {
+            if (x is System.Net.Sockets.SocketException se) return (int)se.SocketErrorCode;
+            if (x is System.TimeoutException) return (int)System.Net.Sockets.SocketError.TimedOut;
+        }
+        return 0;
+    }
+
+    /// <summary>The server move in progress (OnGameToGame); a return to the login scene abandons it (FieldContents.ServerMove).</summary>
+    int moveTicket;
 
     /// <summary>
     /// The game state's leave, the same on every way out of it (CSceneStateGame::OnLeave @0x14170bfd0, scenestategame.cpp:1309-1323,
@@ -120,6 +143,7 @@ public partial class LiveSession
     /// </summary>
     public void ReturnToLoginScene()
     {
+        moveTicket++;   // a server move waiting on the next server's entry is abandoned, not loaded over the login scene
         Migrating = false;
         LeaveGame();
         ResetReconnect();

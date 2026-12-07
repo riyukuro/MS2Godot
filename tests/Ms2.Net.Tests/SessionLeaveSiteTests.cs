@@ -44,6 +44,78 @@ public class SessionLeaveSiteTests
             "OnFieldBuilt reads game.Profile: it must return first when there is no game connection");
     }
 
+    /// <summary>
+    /// A server move that fails after the old connection went (OnGameToGame) or a return to character select that fails
+    /// (OnGameToLogin) has no connection left: the client's MoveResult box keeps its loading screen up for good
+    /// (networkservice.cpp:905, CSceneStateMove takes nothing down) and a close after the connect is the disconnect box
+    /// over the login scene (gamesocket.cpp:219-230). Each such catch goes back to the login scene; before, they returned
+    /// with Migrating set and the loading screen up.
+    /// </summary>
+    [Test]
+    public void FailedMovesGoBackToTheLoginScene()
+    {
+        var game = GameDir();
+        var migrate = Block(File.ReadAllText(Path.Combine(game, "net", "LiveSession.Migration.cs")), "async Task MigrateAsync(");
+        Assert.That(Block(migrate, "catch (MoveRefusedException"), Does.Contain("ReturnToLoginScene();"));
+        Assert.That(Block(migrate, "catch (Exception e)"), Does.Contain("ShowDisconnect("));
+        var quit = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Quit.cs"));
+        Assert.That(Block(quit, "catch (MoveRefusedException"), Does.Contain("ReturnToLoginScene();"));
+        Assert.That(Block(quit, "catch (System.Exception e)"), Does.Contain("ShowDisconnect("));
+    }
+
+    /// <summary>
+    /// A migrate disposes the old transport and attaches the new one; a late event of the old one (its give-up, its progress
+    /// hide) must not act on the live session. Every deferred handler AttachGameReconnect adds checks the transport is
+    /// still the session's.
+    /// </summary>
+    [Test]
+    public void StaleTransportEventsAreDropped()
+    {
+        var text = File.ReadAllText(Path.Combine(GameDir(), "net", "LiveSession.Reconnect.cs"));
+        var attach = Block(text, "void AttachGameReconnect(");
+        var guards = Regex.Matches(attach, @"if \(exitCts\.IsCancellationRequested[^)]*\) return;");
+        Assert.That(guards, Is.Not.Empty);
+        foreach (Match g in guards) Assert.That(g.Value, Does.Contain("game != g"), g.Value);
+    }
+
+    /// <summary>
+    /// A server move waits (FieldContents.ServerMove polling ready) for the next server's entry; a return to the login scene
+    /// meanwhile gives the move up, so nothing loads over the login scene and a later move cannot release the stale one.
+    /// GameFlow's login entry load is given up the same way by any state change but the load's own.
+    /// </summary>
+    [Test]
+    public void AbandonedMovesLoadNothing()
+    {
+        var game = GameDir();
+        var field = File.ReadAllText(Path.Combine(game, "scripts", "world", "FieldContents.cs"));
+        var move = Block(field, "public static void ServerMove(");
+        Assert.That(move.Split('\n')[2], Does.Contain("abandoned()").And.Contain("return;"), "ServerMove checks the abandon first");
+        Assert.That(Block(field, "void Fire()"), Does.Contain("moveAbandoned()"));
+        var quit = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Quit.cs"));
+        Assert.That(Block(quit, "public void ReturnToLoginScene()"), Does.Contain("moveTicket++"));
+        var mig = File.ReadAllText(Path.Combine(game, "net", "LiveSession.Migration.cs"));
+        Assert.That(mig, Does.Contain("ServerMove(GetTree(), m.FieldId, () => !Migrating, () => ticket != moveTicket)"));
+        var flow = File.ReadAllText(Path.Combine(game, "flow", "GameFlow.cs"));
+        Assert.That(Block(flow, "public void Go(State next)"), Does.Contain("if (next != State.Loading) AbandonLoading();"));
+        Assert.That(Block(flow, "void AbandonLoading()"), Does.Contain("loadingFrames = -1;").And.Contain("FramePostDraw -="));
+    }
+
+    /// <summary>The text from <paramref name="header"/> to the brace that closes the block it opens.</summary>
+    static string Block(string text, string header)
+    {
+        text = text.Replace("\r\n", "\n");
+        int at = text.IndexOf(header, StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), header + " not found");
+        int open = text.IndexOf('{', at), depth = 0;
+        for (int i = open; i < text.Length; i++)
+        {
+            if (text[i] == '{') depth++;
+            else if (text[i] == '}' && --depth == 0) return text[at..(i + 1)];
+        }
+        Assert.Fail(header + ": no closing brace");
+        return "";
+    }
+
     static string GameDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)

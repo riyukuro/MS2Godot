@@ -69,7 +69,8 @@ public partial class LiveSession
         game = null;
         old?.Dispose();
         Migrating = true;
-        Ms2Godot.World.FieldContents.ServerMove(GetTree(), m.FieldId, () => !Migrating);
+        int ticket = ++moveTicket;
+        Ms2Godot.World.FieldContents.ServerMove(GetTree(), m.FieldId, () => !Migrating, () => ticket != moveTicket);
         _ = MigrateAsync(m, exitCts.Token);
     }
 
@@ -81,11 +82,12 @@ public partial class LiveSession
     /// networkservice.cpp:951), except that the command line's --ip host, when set, replaces it (<c>host</c>: a test setup whose
     /// servers announce an address this machine cannot reach). Connected, the key check and the entry run as at login (GameClient.EnterAsync:
     /// OnRequestKey's ResponseKey with the GameToGame tokens, OnMoveResult, then the packets up to RequestFieldEnter).
-    /// A MoveResult error shows GetFieldMoveErrorMessage's box (OnMoveResult, networkservice.cpp:905) and the state stays. The
-    /// loading screen stays up over it, as in the client: CSceneStateMove takes nothing down (scenestatemove.cpp), and the
-    /// loading screen's movie is in a higher depth layer than the box's (UILoadingProgress m_2c 0x29, CommonDepth.ClearScreen,
-    /// uiloadingprogress.cpp:63; UIMessageBox m_2c 25, CommonDepth.Dialog, uimessagebox.cpp:374). STILL-OPEN: whether the
-    /// client's loading movie takes the mouse over the box (ours does not: the box still takes clicks and keys).
+    /// A MoveResult error shows GetFieldMoveErrorMessage's box (OnMoveResult, networkservice.cpp:905). In the client the state
+    /// stays: CSceneStateMove takes nothing down (scenestatemove.cpp) and its loading screen stays up over the box with no
+    /// connection left, for good. That soft-lock is not kept: the move goes back to the login scene (<see cref="ReturnToLoginScene"/>)
+    /// and the box shows there. A failure after the connect was made (the connection closed in the entry, our entry's own time
+    /// bound) is the client's CGameSocket::OnClose -> uMsg 0x465 (gamesocket.cpp:219-230): the login scene and the disconnect box
+    /// (<see cref="ShowDisconnect"/>); the client retries only a connect not made (scenestatemove.cpp:79-93).
     /// STILL-OPEN: the first attempt's chat line (Unk_SSGFormatMsg 0x2dd with the address and port) and the retry text on the
     /// loading screen (UILoadingProgress::SetMoveChannelMessage, "s_reconnect_to_server" with the attempt number); after the
     /// sixth attempt, RestoreServerAddress (kind 0x11 only: once more to the saved address, "s_reconnect_to_server_fail") and
@@ -121,6 +123,7 @@ public partial class LiveSession
             catch (MoveRefusedException e)
             {
                 GD.Print($"live: GameToGame key refused, move error {e.Error}");
+                ReturnToLoginScene();
                 Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FieldMoveError.Text(e.Error, Ms2.Ui.Hud.MessageBoxData.CommonByKey), 0, null, "");
                 return;
             }
@@ -152,7 +155,8 @@ public partial class LiveSession
             }
             catch (Exception e)
             {
-                GD.PushWarning($"live: GameToGame failed: {e.Message}; STILL-OPEN: the client's give-up path is not ported");
+                GD.PushWarning($"live: GameToGame failed: {e.Message}");
+                ShowDisconnect(DisconnectCode(e));
                 return;
             }
         }
