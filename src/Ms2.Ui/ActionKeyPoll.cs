@@ -5,6 +5,8 @@ public enum ActionKeyTarget
 {
     /// <summary>m_nCur 0x1e: no action applies.</summary>
     None,
+    /// <summary>FunctionCubeAction (1, actionkeyobject.cpp:515, :2020-2120): the nearest usable function cube in reach.</summary>
+    FunctionCube,
     /// <summary>GatheringAction (4), TaxiStationAction (8), InteractNpcAction (0x11) and InteractAction (0x12).</summary>
     Interact,
     /// <summary>PortalAction (0x13).</summary>
@@ -60,11 +62,12 @@ public struct ActionKeyPoll
         return true;
     }
 
-    /// <summary>The first action that applies, by key: interact (4 / 0x11 / 0x12), portal (0x13), talk (0x14), lift (0x15),
-    /// billboard (0x18), reactor (0x1a), hold pc (0x1b), tree watering (0x1c).</summary>
+    /// <summary>The first action that applies, by key: function cube (1), interact (4 / 0x11 / 0x12), portal (0x13),
+    /// talk (0x14), lift (0x15), billboard (0x18), reactor (0x1a), hold pc (0x1b), tree watering (0x1c).</summary>
     public static ActionKeyTarget Pick(bool interact, bool portal, bool talk, bool lift, bool billBoard, bool reactor = false,
-        bool holdPc = false, bool treeWatering = false) =>
-        interact ? ActionKeyTarget.Interact
+        bool holdPc = false, bool treeWatering = false, bool functionCube = false) =>
+        functionCube ? ActionKeyTarget.FunctionCube
+        : interact ? ActionKeyTarget.Interact
         : portal ? ActionKeyTarget.Portal
         : talk ? ActionKeyTarget.Talk
         : lift ? ActionKeyTarget.Lift

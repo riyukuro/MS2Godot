@@ -15,6 +15,7 @@ public partial class LiveSession
     /// </summary>
     public int ActionKeyCode(ActionKeyTarget target) => target switch
     {
+        ActionKeyTarget.FunctionCube => FunctionCubeActionState.ActionKey,
         ActionKeyTarget.Interact => InteractObjects is { IsGatheringCurrent: true } ? 4
             : holdPolled ? 6 : taxiPolled ? 8 : pullPolled ? 0xd : npcPolled ? 0x11 : 0x12,
         ActionKeyTarget.Hold => 6,
@@ -40,6 +41,17 @@ public partial class LiveSession
     {
         switch (code)
         {
+            case FunctionCubeActionState.ActionKey:
+                var fc = functionCubeAction.Current;
+                if (fc == null) return "";
+                if (fc.Id != functionCubeCaptionId || fc.ItemId != functionCubeCaptionItem || functionCubeCaption == null)
+                {
+                    functionCubeCaptionId = fc.Id;
+                    functionCubeCaptionItem = fc.ItemId;
+                    var t = CaptionTables();
+                    functionCubeCaption = functionCubeAction.Caption(FieldCubeCells()?.Functions, t.Common, t.ItemName);
+                }
+                return functionCubeCaption;
             case 4: return InteractObjects?.GatheringCaption() ?? "";
             case 6: return HoldCaption(CaptionTables());
             case 0x11:
@@ -106,6 +118,9 @@ public partial class LiveSession
     int reactorCaptionId;
     object reactorCaptionState;
     string reactorCaption;
+    string functionCubeCaptionId;
+    int functionCubeCaptionItem;
+    string functionCubeCaption;
 
     /// <summary>The current action's vfunc_12: the interact npc's, the interact object's and the billboard's position, the
     /// polled reactor's (ReactorAction::vfunc_12 @0x14095fb80); none for the actions that keep ActionKeyObject's.</summary>
@@ -126,9 +141,9 @@ public partial class LiveSession
         return null;
     }
 
-    /// <summary>The current action's vfunc_10, the refresh ask (actionkeyobject.cpp:556-560): HoldAction's m_n18, set when
-    /// the held npc or the hold state changes. FunctionCube's and FittingDoll's are not ported (no tooltip action here).</summary>
-    public bool ActionKeyRefreshAsked(int code) => code == 6 && Hold.Refresh;
+    /// <summary>The current action's vfunc_10, the refresh ask (actionkeyobject.cpp:556-560): HoldAction's m_n18 and
+    /// FunctionCubeAction's m_n20 (vfunc_10 @0x14095b690, actionkeyobject.cpp:2027).</summary>
+    public bool ActionKeyRefreshAsked(int code) => code == 6 && Hold.Refresh || code == FunctionCubeActionState.ActionKey && functionCubeAction.Changed;
 
     /// <summary>The current action's vfunc_7 (the title the tooltip compares): InteractAction's object id
     /// (@0x140958c50, the billboard keeps it), ReactorAction's "reactor" (@0x14095faa0); "" for the rest.</summary>

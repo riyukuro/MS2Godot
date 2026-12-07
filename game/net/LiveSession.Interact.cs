@@ -696,6 +696,9 @@ public partial class LiveSession
     /// UIHomeSummonDialog.</summary>
     public event Action<string> HomeSummonRequested;
 
+    /// <summary>A web-link cube's use reply (FUN_14122f270 mode 6, functioncubeobject.cpp:2480-2492): (url, openType 0/1/2).</summary>
+    public event Action<string, int> FunctionCubeWebRequested;
+
     /// <summary>The FunctionCube sends of the object store window (its close, mode 7).</summary>
     public void SendFunctionCube(Ms2.Net.Wire.IOutPacket packet)
     {
@@ -742,8 +745,7 @@ public partial class LiveSession
     }
 
     /// <summary>A scripted use of the nearest usable function cube within <paramref name="range"/> of the own pc: the request
-    /// CFunctionCubeObject::vfunc_8 (@0x1412265d0, functioncubeobject.cpp:608-621) sends for it. Returns the cube, or null.
-    /// STILL-OPEN: the action key does not reach vfunc_8 yet (the pc's interact target pick between cubes, objects and npcs).</summary>
+    /// CFunctionCubeObject::vfunc_8 (@0x1412265d0, functioncubeobject.cpp:608-621) sends for it. Returns the cube, or null.</summary>
     public Ms2.Ui.FunctionCubes.Cube UseNearestFunctionCube(float range)
     {
         var cubes = FieldCubeCells()?.Functions;
@@ -752,6 +754,40 @@ public partial class LiveSession
         var c = cubes.NearestUsable(new System.Numerics.Vector3(g.X, -g.Z, g.Y), range);
         if (c != null) Send(new FunctionCubeUseRequest(c.Id));
         return c;
+    }
+
+    Ms2.Ui.FunctionCubeActionState functionCubeAction;
+    float? functionCubeDistance;
+    float FunctionCubeDistance => functionCubeDistance ??=
+        Constants()?.Float("FunctionCubeDistance", Ms2.Ui.FunctionCubes.DefaultActionRange) ?? Ms2.Ui.FunctionCubes.DefaultActionRange;
+
+    /// <summary>FunctionCubeAction::vfunc_1 (@0x14095ae90, actionkeyobject.cpp:2031-2061): polls the nearest usable
+    /// function cube within FunctionCubeDistance (135 by default). Zero allocations per poll.</summary>
+    public bool PollFunctionCube(Ms2.Formats.Model.Vec3 playerMs2)
+    {
+        if (OwnPlayer == null) return false;
+        var cubes = FieldCubeCells()?.Functions;
+        if (cubes == null || cubes.Count == 0) return false;
+        return functionCubeAction.Poll(cubes, new System.Numerics.Vector3((float)playerMs2.X, (float)playerMs2.Y, (float)playerMs2.Z),
+            FunctionCubeDistance, OwnCurStateIdNow == 0x29);
+    }
+
+    /// <summary>FunctionCubeAction::vfunc_3 (@0x14095b6b0, actionkeyobject.cpp:2110-2119): clears the polled cube when another
+    /// action takes the key.</summary>
+    public void ClearFunctionCubePoll() => functionCubeAction.Clear();
+
+    /// <summary>FunctionCubeAction::vfunc_2 (@0x14095b280, actionkeyobject.cpp:2064-2089) -> CFunctionCubeObject::vfunc_8
+    /// (@0x1412265d0, functioncubeobject.cpp:608-621): Space press on the polled function cube.</summary>
+    public bool UseFunctionCube()
+    {
+        if (OwnPlayer == null || game == null) return false;
+        var cubes = FieldCubeCells()?.Functions;
+        if (cubes == null) return false;
+        bool ownFreeBuild = CubeMap != null && CubeMap.PlotMode == 1 && CubeMap.Owner == OwnAccountId;
+        var mount = player?.Mount;
+        return functionCubeAction.TryUse(cubes, ownFreeBuild, mount != null, mount?.Data != null,
+            mount?.Data?.Type ?? 0, mount?.Data?.EnableRideOffUI ?? false, Send,
+            id => SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(id)));
     }
 
     /// <summary>MyPC::SendRequestHome (@0x14152a240, mypc.cpp:3162-3169), the game menu's go home: RequestHome u8 3, i32 the
@@ -841,6 +877,12 @@ public partial class LiveSession
         {
             if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the home summon");
             HomeSummonRequested(r.Cube.Id);
+            return;
+        }
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenWeb && FunctionCubeWebRequested != null && r.Cube?.Data is { WebUrl.Length: > 0 } web)
+        {
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens web type {web.WebOpenType}");
+            FunctionCubeWebRequested(web.WebUrl, web.WebOpenType);
             return;
         }
         GD.Print($"live: function cube {r.Cube.Id} asks {r.Action}{(r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog ? $" {r.Dialog}" : "")}, not applied");

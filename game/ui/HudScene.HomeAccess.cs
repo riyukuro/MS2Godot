@@ -26,8 +26,16 @@ public partial class HudScene
         UnbindHomeAccess();
         Action<string> onPassword = OpenHomePassword;
         Action<string> onSummon = OpenHomeSummon;
+        Action<string, int> onWeb = (url, openType) =>
+        {
+            // functioncubeobject.cpp:2480-2492: 0 system browser (FUN_1418fe220), 1/2 in-game browser gated by features 0x3b / 0x5c
+            if (openType == 0) OS.ShellOpen(url);
+            else if (openType == 1 && hudModel.IsFeatureEnabled(0x3b)) WebBrowser.Navigate(url);
+            else if (openType == 2 && hudModel.IsFeatureEnabled(0x5c)) WebBrowser.Navigate(url);
+        };
         live.HomePasswordRequested += onPassword;
         live.HomeSummonRequested += onSummon;
+        live.FunctionCubeWebRequested += onWeb;
         var tables = hudModel.Tables;
         var book = CommunityBook();
         var notices = new HomeNotices
@@ -54,6 +62,7 @@ public partial class HudScene
         {
             live.HomePasswordRequested -= onPassword;
             live.HomeSummonRequested -= onSummon;
+            live.FunctionCubeWebRequested -= onWeb;
             live.HomeInviteReceived -= onInvite;
             live.PlayerHostReceived -= onHost;
             live.HomeActionReceived -= onAction;

@@ -445,9 +445,13 @@ public sealed class FunctionCubes
         return default;
     }
 
+    /// <summary>ClientConstants::FunctionCubeDistance (+0xf80, constantsblocks.cpp:775): default reach for Space action key.</summary>
+    public const float DefaultActionRange = 135f;
+
     /// <summary>
     /// FUN_141230f60 (@0x141230f60, functioncubeobject.cpp:2700-2720): the nearest usable cube (vfunc_15) within
     /// <paramref name="range"/> of <paramref name="point"/> (the 3D distance; a tie keeps the later one, `fDist &gt; fBest`).
+    /// Uses Dictionary&lt;string, Cube&gt;.ValueCollection's struct enumerator (0 B allocated).
     /// STILL-OPEN: the home-made cube owner skip (FUN_140e5cc00 / FUN_140e5cbf0) needs the home-made subclass.
     /// </summary>
     public Cube NearestUsable(Vector3 point, float range)
@@ -463,5 +467,114 @@ public sealed class FunctionCubes
             best = d;
         }
         return found;
+    }
+
+    /// <summary>
+    /// CFunctionCubeService::FUN_14122f270 mode 6 web-link cube (functioncubeobject.cpp:2480-2492):
+    /// openType 0 opens the system browser (FUN_1418fe220); openType 1 requires feature 0x3b and navigates UIWebBrowserBase
+    /// (0x4e6a); openType 2 requires feature 0x5c and navigates 0x4e6a. Returns the URL when allowed, else null.
+    /// </summary>
+    public static string ResolveWebUrl(Cube c, Func<int, bool> featureEnabled, out int openType)
+    {
+        openType = 0;
+        if (c?.Data == null || string.IsNullOrEmpty(c.Data.WebUrl)) return null;
+        openType = c.Data.WebOpenType;
+        if (openType == 0) return c.Data.WebUrl;
+        if (openType == 1) return featureEnabled?.Invoke(0x3b) == true ? c.Data.WebUrl : null;
+        if (openType == 2) return featureEnabled?.Invoke(0x5c) == true ? c.Data.WebUrl : null;
+        return null;
+    }
+}
+
+/// <summary>
+/// FunctionCubeAction (key 1 in Unk_ActionKeyManager::m_actions, actionkeyobject.cpp:515, :2020-2120) and
+/// CFunctionCubeObject::vfunc_6 / vfunc_8 / vfunc_9 (functioncubeobject.cpp:587-629): polls the nearest usable function
+/// cube in reach (0 B per poll), tracks target-change refresh (m_n20), formats the action tooltip caption, and sends
+/// FunctionCube mode 5 on Space press.
+/// </summary>
+public struct FunctionCubeActionState
+{
+    /// <summary>Action key code (FunctionCubeAction::vfunc_5 @0x14095b470, actionkeyobject.cpp:2024).</summary>
+    public const int ActionKey = 1;
+    /// <summary>Common string 0x63e prefix in CFunctionCubeObject::vfunc_6 (functioncubeobject.cpp:597).</summary>
+    public const int CaptionPrefixId = 0x63e;
+    /// <summary>Notice 99 when trying to use a trigger-editor cube (subKind 1) in free-build mode (actionkeyobject.cpp:2078).</summary>
+    public const int FreeBuildTriggerEditorNotice = 99;
+
+    /// <summary>m_str18: id of the currently polled cube, "" when none.</summary>
+    public string CurrentId;
+    /// <summary>Cached reference to the polled cube (valid for the last passing Poll).</summary>
+    public FunctionCubes.Cube Current;
+    /// <summary>m_n20 (vfunc_10 @0x14095b690): true when the last poll switched to a different cube id (vfunc_9).</summary>
+    public bool Changed;
+
+    /// <summary>
+    /// FunctionCubeAction::vfunc_1 (@0x14095ae90, actionkeyobject.cpp:2031-2061):
+    /// returns false in furniture state 0x29 or when no usable cube is within <paramref name="range"/>;
+    /// records m_n20 = (found.Id != m_str18) and m_str18 = found.Id, then rejects subKind 2/3, kind 7/8/0xd, or empty id.
+    /// Zero allocations.
+    /// </summary>
+    public bool Poll(FunctionCubes cubes, Vector3 playerPos, float range, bool inFurnitureState)
+    {
+        if (inFurnitureState || cubes == null) return false;
+        var found = cubes.NearestUsable(playerPos, range);
+        if (found == null) return false;
+        Changed = !string.Equals(found.Id, CurrentId ?? "", StringComparison.Ordinal);
+        CurrentId = found.Id;
+        Current = found;
+        if (found.SubKind is 2 or 3) return false;
+        if (found.Kind is 7 or 8 or 0xd) return false;
+        if (string.IsNullOrEmpty(found.Id)) return false;
+        return true;
+    }
+
+    /// <summary>FunctionCubeAction::vfunc_3 (@0x14095b6b0, actionkeyobject.cpp:2110-2119): clears polled state.</summary>
+    public void Clear()
+    {
+        Changed = false;
+        CurrentId = "";
+        Current = null;
+    }
+
+    /// <summary>
+    /// FunctionCubeAction::vfunc_6 (@0x14095b490, actionkeyobject.cpp:2092-2098) -> CFunctionCubeObject::vfunc_6
+    /// (@0x141226250, functioncubeobject.cpp:587-599): for kind 3 or 9, GetStringCommon(0x63e) + " - " + item name.
+    /// </summary>
+    public readonly string Caption(FunctionCubes cubes, Func<int, string> commonById, Func<int, string> itemName)
+    {
+        var c = cubes?.Find(CurrentId);
+        if (c == null || c.Kind is not (3 or 9)) return "";
+        return (commonById?.Invoke(CaptionPrefixId) ?? "") + " - " + (itemName?.Invoke(c.ItemId) ?? "");
+    }
+
+    /// <summary>
+    /// FunctionCubeAction::vfunc_2 (@0x14095b280, actionkeyobject.cpp:2064-2089) -> CFunctionCubeObject::vfunc_8
+    /// (@0x1412265d0, functioncubeobject.cpp:608-621):
+    /// refuses trigger-editor cubes (subKind 1) in own-home free-build mode with notice 99;
+    /// rides off first when riding and the cube has a furniture model (HasModel);
+    /// then sends FunctionCube mode 5 (count 1) for kind 3 or 9 cubes.
+    /// </summary>
+    public readonly bool TryUse(FunctionCubes cubes, bool isFreeBuildOwnHome, bool riding, bool hasRideeData,
+        int rideeType, bool enableRideOffUi, Action<Ms2.Net.Wire.IOutPacket> send, Action<int> notice)
+    {
+        var c = cubes?.Find(CurrentId);
+        if (c == null) return false;
+        if (isFreeBuildOwnHome && c.SubKind == 1)
+        {
+            notice?.Invoke(FreeBuildTriggerEditorNotice);
+            return false;
+        }
+        if (riding && c.HasModel)
+        {
+            var outcome = RideOff.Request(true, hasRideeData, rideeType, enableRideOffUi, 0, false, new RideOffRequest(), send);
+            if (outcome == RideOff.Outcome.CantRide) { notice?.Invoke(RideOff.CantRideNoticeId); return false; }
+            if (outcome != RideOff.Outcome.Sent) return false;
+        }
+        if (c.Kind is 3 or 9)
+        {
+            send?.Invoke(new FunctionCubeUseRequest(c.Id));
+            return true;
+        }
+        return false;
     }
 }
