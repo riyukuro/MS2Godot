@@ -138,13 +138,13 @@ public static class QuickSlotEdit
     /// CKeyTable::FUN_14142f470 @0x14142f470 (keytable.cpp:1976) with (page, slot): for each bag item of category 10
     /// (GetItemsInCategory, in slot order) whose job slot (<see cref="JobItemSlot"/>) is <paramref name="slot"/> and that no
     /// shown slot holds (<see cref="HasSlotMatch"/> over 25), the page's slot takes it (<paramref name="put"/>: SetAt, and on the
-    /// current page the shown slot with SetFixed(0) and vfunc_10), then <see cref="Add"/> sends it. <paramref name="shown"/>
+    /// current page the shown slot with SetFixed(0) and vfunc_10), then <paramref name="rebuildActionKeyMaps"/> runs
+    /// CKeyTable::RebuildActionKeyMaps (@0x1414321f0, keytable.cpp:2654), then <see cref="Add"/> sends it. <paramref name="shown"/>
     /// reads the shown slots as they are: the removed slot still holds its old entry (SkillSlot::vfunc_17 empties it with
     /// vfunc_11 only after SendKeyTableMode5), so removing the job item itself does not put it back. True when one was put back.
-    /// STILL-OPEN: RebuildActionKeyMaps between the put and the send.
     /// </summary>
     public static bool PutBackJobItem(SlotWorld w, Func<int, bool> feature, Action<IOutPacket> send, Action<int> notice,
-        Func<int, QuickSlotEntry> shown, Action<int, QuickSlotEntry> put, int page, int slot)
+        Func<int, QuickSlotEntry> shown, Action<int, QuickSlotEntry> put, int page, int slot, Action rebuildActionKeyMaps = null)
     {
         bool any = false;
         foreach (var item in w.Inventory.Where(i => w.TabOf(i.Id) == 10).OrderBy(i => i.InventorySlot))
@@ -156,6 +156,7 @@ public static class QuickSlotEdit
             if (jobSlot == -1 || slot != jobSlot) continue;
             if (HasSlotMatch(shown, skillId, itemId, itemUid, ShownSlotCount)) continue;
             put(slot, new QuickSlotEntry(skillId, itemId, itemUid));
+            rebuildActionKeyMaps?.Invoke();
             any = true;
             Add(w, feature, send, notice, skillId, itemId, itemUid, page, slot);
         }
@@ -210,17 +211,53 @@ public static class QuickSlotEdit
     public static int ItemSkillId(SlotWorld w, Items.ItemData d) =>
         d.IsRideItem ? w.SummonRideSkill : d.IsPetItem ? w.SummonPetSkill : d.Type == 5 ? w.GlideItemSkill : d.SkillId;
 
+    /// <summary>FUN_141275260(2184, 1, 1): guide restriction 8 notice when using an item skill (inventory.cpp:1315).</summary>
+    public const int ItemRestrictedNotice = 2184;
+
+    /// <summary>Which path FUN_14092f4e0 (unit_14092f420_accountsessionstate.cpp:314) took for a clicked keyless quick slot.</summary>
+    public enum SlotUseKind { None, Restricted, ItemSkill, JobSkill }
+
+    /// <summary>Result of <see cref="ResolveSlotSkill"/>: an item skill (with its bag item uid and sequence flag), a job skill,
+    /// a guide-restricted item skill, or nothing.</summary>
+    public readonly record struct SlotUseOutcome(SlotUseKind Kind, uint SkillId, long ItemUid, bool HasSequence);
+
     /// <summary>
-    /// FUN_14092f4e0 @0x14092f4e0 (unit_14092f420_accountsessionstate.cpp:314), a clicked skill slot without a key: the bag's item
-    /// of the skill first (Unk_Inventory::FUN_140a62d30, inventory.cpp:1310), else a skill the job knows (JobSystemCli vfunc_2,
-    /// <see cref="JobSystem.IsLearned"/>) goes to the cast request (MyPC::FUN_141525480 with the level's sequence flag). True when
-    /// the skill goes to the cast request. The level data's skill (JobSystemCli vfunc_1, <see cref="JobSystem.LevelData"/>) refuses
-    /// when it is a charging skill (:327, SkillData +0xad = m_blockA4.m_bChargingSkill, the level's block on a GMS2 row,
-    /// <see cref="SkillLevelData.Combo"/>); no level data still casts (:332).
-    /// STILL-OPEN: the item skill path (FUN_140a62d30's skill record with the item uid).
+    /// FUN_14092f4e0 @0x14092f4e0 (unit_14092f420_accountsessionstate.cpp:314) and Unk_Inventory::FUN_140a62d30
+    /// @0x140a62d30 (inventory.cpp:1310-1329):
+    /// 1. Look up the first bag item whose data has SkillId == <paramref name="skillId"/> (FindItemBySkillId).
+    ///    When found: check guide limit 8 (notice 2184); require IsConsumable (FUN_14053d270), IsSkillItem or IsRideItem;
+    ///    require SkillLevelData(skillId, 1); return <see cref="SlotUseKind.ItemSkill"/> with item uid and HasSequenceName.
+    /// 2. Otherwise check JobSystemCli::IsLearned and refuse a charging skill (Combo.ChargingSkill); return
+    ///    <see cref="SlotUseKind.JobSkill"/>.
     /// </summary>
+    public static SlotUseOutcome ResolveSlotSkill(SlotWorld w, uint skillId,
+        Func<bool> itemRestricted = null, Action<int> restrictedNotice = null)
+    {
+        if (skillId == 0) return default;
+        var item = FindItem(w, i => w.ItemData(i.Id) is { } d && d.SkillId == (int)skillId);
+        if (item != null)
+        {
+            if (itemRestricted?.Invoke() == true)
+            {
+                restrictedNotice?.Invoke(ItemRestrictedNotice);
+                return new SlotUseOutcome(SlotUseKind.Restricted, 0, 0, false);
+            }
+            var d = w.ItemData(item.Id);
+            if (d != null && (d.IsConsumable || d.IsSkillItem || d.IsRideItem))
+            {
+                var lv = w.Tables?.Skills?.GetSkillLevelData(skillId, 1);
+                if (lv != null)
+                    return new SlotUseOutcome(SlotUseKind.ItemSkill, skillId, item.Uid, lv.HasSequenceName);
+            }
+        }
+        if (w.Jobs != null && w.Jobs.IsLearned(skillId) && w.Jobs.LevelData(skillId) is not { Combo.ChargingSkill: true })
+            return new SlotUseOutcome(SlotUseKind.JobSkill, skillId, 0, false);
+        return default;
+    }
+
+    /// <summary>True when <see cref="ResolveSlotSkill"/> resolves to an item skill or a castable job skill.</summary>
     public static bool UseSkill(SlotWorld w, uint skillId) =>
-        w.Jobs != null && w.Jobs.IsLearned(skillId) && w.Jobs.LevelData(skillId) is not { Combo.ChargingSkill: true };
+        ResolveSlotSkill(w, skillId).Kind is SlotUseKind.ItemSkill or SlotUseKind.JobSkill;
 
     /// <summary>
     /// MyPC::vfunc_104 @0x1415219d0 (client/ms2/mypc.cpp:1687-1700), a key's quick slot item: a non-zero

@@ -24,6 +24,8 @@ public sealed class KeyTable : IKeyTable
     // call where Dictionary allocates none, and the HUD looks keys up per frame (IsKeyOfSkill, GetKeySkillId).
     readonly SortedDictionary<int, Key> keys = new();
     readonly Dictionary<int, Key> byId = new();
+    readonly Dictionary<long, List<int>> actionKeys = new();   // CKeyTable::m_actionKeys (keytable.cpp:2656)
+    readonly Dictionary<int, List<int>> slotKeys = new();      // CKeyTable::m_d8 (keytable.cpp:2657)
     readonly Dictionary<int, (int Type, long Code, int Slot, int Priority)> backup = new();
     readonly Dictionary<string, string> names = new();
     byte[] defaultKeys;
@@ -148,6 +150,7 @@ public sealed class KeyTable : IKeyTable
             else { key.Type = 0; key.Code = 0; key.Priority = 0; }
         }
         IsDirty = true;
+        RebuildActionKeyMaps();
         SendKeysToServer();
         return true;
     }
@@ -187,6 +190,7 @@ public sealed class KeyTable : IKeyTable
             }
         }
         IsDirty = true;
+        RebuildActionKeyMaps();
         if (sendToServer) SendKeysToServer();
         return true;
     }
@@ -237,6 +241,7 @@ public sealed class KeyTable : IKeyTable
         if (backup.Count == 0) return;
         foreach (var (k, b) in backup)
             if (byId.TryGetValue(k, out var v)) { v.Type = b.Type; v.Code = b.Code; v.Slot = b.Slot; v.Priority = b.Priority; }
+        RebuildActionKeyMaps();
     }
 
     /// <summary>CKeyTable::SetKeyBindingAndSync (@0x14142b250, keytable.cpp:703-714): updates key (and its pair key) and sends mode 1 for each.</summary>
@@ -257,6 +262,7 @@ public sealed class KeyTable : IKeyTable
     public void ClearAllBindings()
     {
         foreach (var key in keys.Values) { key.Code = 0; key.Slot = 0; key.Type = 0; }
+        RebuildActionKeyMaps();
     }
 
     /// <summary>FUN_141431c80 (bSave 0): binds <paramref name="key"/>; a quick slot action takes slot 0, an unchanged binding and a
@@ -271,6 +277,7 @@ public sealed class KeyTable : IKeyTable
         {
             t.Type = type; t.Code = code; t.Priority = priority; t.Slot = slot;
         }
+        RebuildActionKeyMaps();
         return true;
     }
 
@@ -322,18 +329,47 @@ public sealed class KeyTable : IKeyTable
     /// <summary>CKeyTable::RemoveShortKey @0x14142e770 (keytable.cpp:1740).</summary>
     public void RemoveShortKey(int key) => shortKeys.Remove(key);
 
+    /// <summary>Raised at the end of <see cref="RebuildActionKeyMaps"/> (ChromaSDK::GetChromaManager()->RefreshKeys, keytable.cpp:2669).</summary>
+    public event Action ActionKeyMapsRebuilt;
+
+    /// <summary>
+    /// CKeyTable::RebuildActionKeyMaps (@0x1414321f0, keytable.cpp:2654-2670): clears m_actionKeys and m_d8, then
+    /// indexes every key in m_keys with a non-zero code by both code (m_actionKeys) and slot (m_d8).
+    /// </summary>
+    public void RebuildActionKeyMaps()
+    {
+        actionKeys.Clear();
+        slotKeys.Clear();
+        foreach (var (k, key) in keys)
+        {
+            if (key.Code == 0) continue;
+            if (!actionKeys.TryGetValue(key.Code, out var byAction)) actionKeys[key.Code] = byAction = new List<int>(2);
+            byAction.Add(k);
+            if (!slotKeys.TryGetValue(key.Slot, out var bySlot)) slotKeys[key.Slot] = bySlot = new List<int>(2);
+            bySlot.Add(k);
+        }
+        ActionKeyMapsRebuilt?.Invoke();
+    }
+
     /// <summary>FindKeyByActionAndPriority (:1160): a key bound to <paramref name="action"/> at that priority; 0 = none.</summary>
     public int FindKeyByActionAndPriority(long action, int priority)
     {
-        if (action == 0) return 0;
-        foreach (var (k, key) in keys)
-            if (key.Code == action && key.Priority == priority) return k;
+        if (action == 0 || !actionKeys.TryGetValue(action, out var list)) return 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            int k = list[i];
+            if (byId.TryGetValue(k, out var key) && key.Priority == priority) return k;
+        }
         return 0;
     }
 
     /// <summary>The keys m_actionKeys holds for an action, any priority (CKeyTable::IsActionKeyDown walks them, keytable.cpp:1037).</summary>
     public IEnumerable<int> KeysOfAction(long action) =>
-        action == 0 ? Enumerable.Empty<int>() : keys.Where(p => p.Value.Code == action).Select(p => p.Key);
+        action != 0 && actionKeys.TryGetValue(action, out var list) ? list : Array.Empty<int>();
+
+    /// <summary>The keys m_d8 holds for a slot after <see cref="RebuildActionKeyMaps"/> (keytable.cpp:2667).</summary>
+    public IReadOnlyList<int> KeysOfSlot(int slot) =>
+        slotKeys.TryGetValue(slot, out var list) ? list : Array.Empty<int>();
 
     /// <summary>FindKeyByQuickSlot (:1202).</summary>
     public int FindKeyByQuickSlot(int index, int priority)

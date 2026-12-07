@@ -260,7 +260,21 @@ public partial class HudScene
     void ClickedSlotSkill(uint skillId)
     {
         var w = QuickSlotWorld();
-        if (!QuickSlotEdit.UseSkill(w, skillId)) return;
+        var outcome = QuickSlotEdit.ResolveSlotSkill(
+            w, skillId,
+            itemRestricted: () => hudModel?.Keys?.ShortcutsRestricted?.Invoke() == true,
+            restrictedNotice: _ => hudModel?.Keys?.ShortcutsRestrictedNotice?.Invoke());
+        if (outcome.Kind == QuickSlotEdit.SlotUseKind.ItemSkill)
+        {
+            if (GetTree().GetFirstNodeInGroup(Player.Group) is not Player me) return;
+            var req = OwnCastRequest(me, 0, 1, 0);
+            FillCastWorld(w, me, false);
+            var res = SkillCast.ItemRequest(w, castWorld, req, outcome.SkillId, outcome.ItemUid);
+            if (res.Record is { } r) RouteOwn(r);
+            else if (SkillCast.ShowsRefusal(castWorld, res.Why)) ShowCastRefusal(res.Why);
+            return;
+        }
+        if (outcome.Kind != QuickSlotEdit.SlotUseKind.JobSkill) return;
         var held = w.Weapon is { } h ? weaponActions.FindAction(h.Right, h.Left) : null;
         CastOwn(w, skillId, held, 0);
     }

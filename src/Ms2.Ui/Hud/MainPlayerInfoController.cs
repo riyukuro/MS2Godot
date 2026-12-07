@@ -1111,7 +1111,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         var w = World();
         if (!Skills.QuickSlotEdit.Remove(w, Send, e.SkillId, e.ItemId, e.ItemUid, page, i,
                 () => Skills.QuickSlotEdit.PutBackJobItem(w, Model.IsFeatureEnabled, Send, Notice, Shown,
-                    (slot, entry) => { t.SetEntry(page, slot, entry); if (page == t.CurrentPage) slotFields[slot] = entry; }, page, i)))
+                    (slot, entry) => { t.SetEntry(page, slot, entry); if (page == t.CurrentPage) slotFields[slot] = entry; }, page, i,
+                    () => Model.Keys?.RebuildActionKeyMaps())))
         {
             Host.Push(SlotBag + "." + i);                                       // vfunc_12
             return;
