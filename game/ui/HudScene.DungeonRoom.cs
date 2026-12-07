@@ -151,7 +151,7 @@ public partial class HudScene
             if (achieve == null) OpenAchieve();
             achieve?.ShowTrophy(id);
         };
-        c.Hooks.OpenVip = () => GD.Print($"dungeon room: the VIP dialog ({InventoryController.VipDialogId:x}) is not in this HUD");   // :1460
+        c.Hooks.OpenVip = ToggleVip;   // :1460
         if (live != null)
         {
             c.Hooks.AchieveCompleted = id => live.Achieves.Find(id)?.IsCompleted ?? false;               // CAchieveManager::IsCompleted, :779

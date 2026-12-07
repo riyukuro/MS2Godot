@@ -444,5 +444,6 @@ static class Gms2Opcodes {
         [Outbound.DpsMode] = 0x57,          // upstream RecvOp DpsMode
         [Outbound.PlayInstrument] = 0x75,   // opcodes-kms2.tsv (confirmed, shift 1)
         [Outbound.ItemBillboard] = 0x9F,    // opcodes-kms2.tsv (confirmed, shift 1)
+        [Outbound.PremiumClub] = 0x8F,      // upstream RecvOp PremiumClub
     };
 }

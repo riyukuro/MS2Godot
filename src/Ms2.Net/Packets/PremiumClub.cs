@@ -1,5 +1,7 @@
 // Inbound 0xED PremiumClub (KMS 0xEB): CSceneStateGame::OnPremiumClub (scenestategame.cpp:8426, @0x141739f90).
+// Outbound 0x8E PremiumClub (GMS2 0x8F): UIVIPDialog (uivipdialog.cpp:156, 206) and UIVIPGoodsShopDialog (uivipgoodsshopdialog.cpp:182, 536).
 using Maple2.PacketLib.Tools;
+using Ms2.Net.Wire;
 
 namespace Ms2.Net.Packets;
 
@@ -72,5 +74,28 @@ public sealed record PremiumClub(
             default:
                 return new PremiumClub(kind, mode, false, 0, 0, None);
         }
+    }
+}
+
+/// <summary>
+/// Outbound 0x8E / GMS2 0x8F (SendOp::PremiumClub):
+/// mode 1 = request claimed benefit list (UIVIPDialog::SendPremiumClubMode1 @0x140fb8620, uivipdialog.cpp:204);
+/// mode 2 = claim benefit item (i32 benefitId, UIVIPDialog::vfunc_28 OnClickGetItem, uivipdialog.cpp:156);
+/// mode 3 = request VIP goods remaining counts (UIVIPGoodsShopDialog::OnLoadComplete, uivipgoodsshopdialog.cpp:182);
+/// mode 4 = purchase VIP goods (i32 goodsId, UIVIPGoodsShopDialog::SendPremiumClubMode4, uivipgoodsshopdialog.cpp:536).
+/// </summary>
+public sealed record PremiumClubRequest(byte Mode, int Id = 0) : IOutPacket
+{
+    public Outbound Op => Outbound.PremiumClub;
+
+    public static PremiumClubRequest LoadClaimedItems() => new(1);
+    public static PremiumClubRequest ClaimItem(int benefitId) => new(2, benefitId);
+    public static PremiumClubRequest LoadGoods() => new(3);
+    public static PremiumClubRequest PurchaseGoods(int goodsId) => new(4, goodsId);
+
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(Mode);
+        if (Mode is 2 or 4) w.WriteInt(Id);
     }
 }

@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Net.Packets;
+using Ms2.Net.Wire;
 
 namespace Ms2Godot.Net;
 
@@ -8,8 +9,30 @@ namespace Ms2Godot.Net;
 /// </summary>
 public partial class LiveSession
 {
+    /// <summary>Session-lived VIP claimed benefits &amp; goods counts (UIVIPDialog / UIVIPGoodsShopDialog).</summary>
+    public readonly Ms2.Ui.VipState Vip = new();
+
     /// <summary>Raised when NotifyPcBang fires (OnSetPcbang scenestategame.cpp:7969, UIPcBangDialog::OnPacketInfo/Played).</summary>
     public event Action PcBangChanged;
+
+    /// <summary>Sends an outbound PremiumClub request (SendOp 0x8E KMS / 0x8F GMS2).</summary>
+    public void SendPremiumClub(IOutPacket packet) { if (packet != null) Send(packet); }
+
+    /// <summary>Routes PremiumClub non-zero modes (1 = claimed list, 2 = claimed item) to <see cref="Vip"/>.</summary>
+    bool HandlePremiumClubDialog(PremiumClub m)
+    {
+        switch (m.Kind)
+        {
+            case PremiumClubKind.ClaimedList:
+                Vip.ApplyClaimedList(m.BenefitIds);
+                return true;
+            case PremiumClubKind.Claimed:
+                if (m.BenefitIds.Count > 0) Vip.ApplyBenefitClaimed(m.BenefitIds[0]);
+                return true;
+            default:
+                return false;
+        }
+    }
 
     /// <summary>
     /// CSceneStateGame::OnSetPcbang (@0x141733f50, scenestategame.cpp:7952): sets the field player's PC bang grade

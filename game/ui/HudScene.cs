@@ -434,6 +434,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchBingo?.Invoke();
         unwatchStampEvent?.Invoke();
         unwatchCashAttend?.Invoke();
+        unwatchVip?.Invoke();
         unwatchLongTermAttend?.Invoke();
         unwatchTimeRun?.Invoke();
         ClosePaybackAtLeave();
@@ -4323,6 +4324,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.ToggleGallery) GalleryMenu();   // FUN_14193cf60 @0x14193cf60, entry 45
         else if (def.Action == GameMenuActions.OpenStampEvent) StampEventMenu();   // OpenStampEventDialog @0x14193c550, uigamemenudialog.cpp:1986
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
+        else if (def.Action == GameMenuActions.ToggleVip) { if (hudModel.IsFeatureEnabled(VipDialogController.FeatureId)) ToggleVip(); }   // FUN_14193bda0, uigamemenudialog.cpp:1902
     }
 
     /// <summary>CUIService::ToggleDialog for a game menu entry, for the dialogs this HUD has (<see cref="GameMenuBindings.BoundUiIds"/>):
@@ -4374,6 +4376,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == Ms2.Ui.Shop.MeratMarketDialogController.UiId) ToggleMeratMarket();   // entry 15 "ugcshop"
         else if (id == UgcCameraDialogController.DialogId) ToggleUgcCamera();   // key row 400008, the menu's OnCamera
         else if (id == ManufactureStatusController.UiId) ToggleManufactureStatus();   // key row 400019
+        else if (id == VipDialogController.UiId) ToggleVip();   // entry 23 "vip", key row 400026
     }
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --
@@ -6147,6 +6150,7 @@ public partial class HudScene : Node, IUiStageHost
         DailyMissionFrame();
         StampEventFrame();                   // NotifyGameStart's FUN_140ed7f90
         CashAttendTick();                    // UICashAttendDialog::vfunc_15
+        VipTick();                           // UIVIPDialog::vfunc_72 & UIVIPGoodsShopDialog::vfunc_72
         TimeRunTick();                       // UITimeRunEventDialog::vfunc_15
         LongTermAttendFrame();               // UILongTermAttendGiftDialog::SendEventRewardMode27 (NotifyGameStart)
         learningQuest?.Update();             // UILearningQuestDialog::vfunc_72: the new learning quest after MarkDirty

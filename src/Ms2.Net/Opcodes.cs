@@ -448,4 +448,5 @@ public enum Outbound : ushort {
     Ugd = 0xAE,                 // SendOp Ugd (commonfiles/opcodes.h:477): UIGameMakerMainDialog OnPlay and OnExecute (uigamemakermaindialog.cpp), i16 0x1e then a string; GMS2 0xB0
     PlayInstrument = 0x74,  // SendOp::PlayInstrument: CInstrumentManager (instrumentmanager.cpp:564-1082) and UIMusicConcertDialog (uimusicconcertdialog.cpp:285-371); GMS2 0x75
     ItemBillboard = 0x9E,   // SendOp::ItemBillboard: UIItemBillBoardDialog::SendItemBillboard @0x140c33fd0 and the install form (uiitembillboarddialog.cpp:560); GMS2 0x9F
+    PremiumClub = 0x8E,     // SendOp::PremiumClub: UIVIPDialog (uivipdialog.cpp:156, 206) and UIVIPGoodsShopDialog (uivipgoodsshopdialog.cpp:182, 536); GMS2 0x8F
 }
