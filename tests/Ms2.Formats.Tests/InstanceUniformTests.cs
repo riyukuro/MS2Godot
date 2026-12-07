@@ -36,10 +36,14 @@ public class InstanceUniformTests
             ("chaos_exponent", "1.0", "ChaosLayers.Apply"),
             ("chaos_dimmer", "1.0", "ChaosLayers.Apply"),
             ("seq_alpha", "-1.0", "a kf sequence's material alpha track (BuildAnimation): built in the instance form for a mesh with an NiAlphaController"),
+            ("seq_flip_base", "-1.0", "a kf sequence's base-map texture flip track (BuildAnimation): built in the instance form (!BAKED_SKIN) for a mesh with FlipMaps"),
+            ("seq_flip_glow", "-1.0", "a kf sequence's glow-map texture flip track (BuildAnimation): built in the instance form (!BAKED_SKIN) for a mesh with FlipMaps"),
         },
         ["field_glow.gdshader"] = new[]
         {
             ("seq_alpha", "-1.0", "the glow twin of a mesh with an NiAlphaController (the same track as the mesh)"),
+            ("seq_flip_base", "-1.0", "the glow twin of a mesh with a kf-driven base flip (the same track as the mesh, !BAKED_SKIN)"),
+            ("seq_flip_glow", "-1.0", "the glow twin of a mesh with a kf-driven glow flip (the same track as the mesh, !BAKED_SKIN)"),
         },
         ["field_lit.gdshader"] = new[]
         {
@@ -108,6 +112,97 @@ public class InstanceUniformTests
         Assert.That(fails, Is.Empty, string.Join("\n", fails));
     }
 
+    /// <summary>
+    /// The sequence-flip samplers and map mask (flip_base_tex, flip_glow_tex, flip_maps) exist only in the shader forms
+    /// that can sample them (INSTANCE_PARAMS without BAKED_SKIN); default and BAKED_SKIN forms declare none of them.
+    /// </summary>
+    [TestCase("character_lit.gdshader")]
+    [TestCase("field_glow.gdshader")]
+    public void FlipSamplersAndUniformsAreGatedToTheirForms(string file)
+    {
+        var path = Path.Combine(GameDir(), "shaders", file);
+        var src = File.ReadAllText(path);
+        var flipNames = new[] { "flip_base_tex", "flip_glow_tex", "flip_maps" };
+
+        static List<string> ActiveLines(string code, params string[] initialDefines)
+        {
+            var defined = new HashSet<string>(initialDefines, StringComparer.Ordinal);
+            var stack = new Stack<(bool parentLive, bool taken)>();
+            bool live = true;
+            var outLines = new List<string>();
+            bool Eval(string t)
+            {
+                if (t.StartsWith("#ifdef ", StringComparison.Ordinal)) return defined.Contains(t.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+                if (t.StartsWith("#ifndef ", StringComparison.Ordinal)) return !defined.Contains(t.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+                if (t.StartsWith("#if ", StringComparison.Ordinal) || t.StartsWith("#elif ", StringComparison.Ordinal))
+                {
+                    var expr = t[(t.IndexOf(' ') + 1)..];
+                    bool all = true;
+                    foreach (var part in expr.Split("&&"))
+                    {
+                        var p = part.Trim();
+                        bool neg = p.StartsWith("!", StringComparison.Ordinal);
+                        if (neg) p = p[1..].Trim();
+                        var m = Regex.Match(p, @"^defined\s*\(\s*(\w+)\s*\)$");
+                        if (!m.Success) return false;
+                        bool has = defined.Contains(m.Groups[1].Value);
+                        if (neg) has = !has;
+                        all = all && has;
+                    }
+                    return all;
+                }
+                return false;
+            }
+            foreach (var raw in code.Split('\n'))
+            {
+                var line = raw.Split("//")[0].Trim();
+                if (line.StartsWith("#ifdef ", StringComparison.Ordinal) || line.StartsWith("#ifndef ", StringComparison.Ordinal) || line.StartsWith("#if ", StringComparison.Ordinal))
+                {
+                    bool c = Eval(line);
+                    stack.Push((live, c));
+                    live = live && c;
+                }
+                else if (line.StartsWith("#elif ", StringComparison.Ordinal))
+                {
+                    var (p, taken) = stack.Pop();
+                    bool c = !taken && Eval(line);
+                    stack.Push((p, taken || c));
+                    live = p && c;
+                }
+                else if (line.StartsWith("#else", StringComparison.Ordinal))
+                {
+                    var (p, taken) = stack.Peek();
+                    live = p && !taken;
+                }
+                else if (line.StartsWith("#endif", StringComparison.Ordinal))
+                {
+                    live = stack.Pop().parentLive;
+                }
+                else if (live)
+                {
+                    if (line.StartsWith("#define ", StringComparison.Ordinal)) defined.Add(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+                    else outLines.Add(line);
+                }
+            }
+            return outLines;
+        }
+
+        foreach (var (form, defs, want) in new[]
+        {
+            ("default", Array.Empty<string>(), false),
+            ("INSTANCE_PARAMS", new[] { "INSTANCE_PARAMS" }, true),
+            ("BAKED_SKIN", new[] { "INSTANCE_PARAMS", "BAKED_SKIN" }, false),
+        })
+        {
+            var lines = ActiveLines(src, defs);
+            foreach (var name in flipNames)
+            {
+                bool has = lines.Any(l => l.Contains(name, StringComparison.Ordinal));
+                Assert.That(has, Is.EqualTo(want), $"{file} ({form}): {name}");
+            }
+        }
+    }
+
     static readonly string[] Archives = { "Resource/Model/Character", "Resource/Model/Effect", "Resource/Model/Item", "Resource/Model/Map", "Resource/Model/Npc" };
 
     /// <summary>
@@ -137,14 +232,15 @@ public class InstanceUniformTests
                 KfmFile kfm;
                 try { kfm = KfmFile.Load(packs.Read(archive, kfmEntry)); } catch (Exception) { continue; }
                 var seqs = new List<KfAnimation>();
-                foreach (var k in kfm.Sequences.Select(s => $"{folder}/{Path.GetFileName(s.KfPath.Replace('\\', '/')).ToLowerInvariant()}").Distinct())
+                foreach (var (k, seqName) in kfm.Sequences
+                    .Select(s => (Entry: $"{folder}/{Path.GetFileName(s.KfPath.Replace('\\', '/')).ToLowerInvariant()}", s.Name)).Distinct())
                 {
                     if (!packs.Exists(archive, k)) continue;
-                    var key = $"{archive}/{k}";
+                    var key = $"{archive}/{k}|{seqName}";
                     if (!alphaKfs.TryGetValue(key, out var kf))
                     {
                         var bytes = packs.Read(archive, k);
-                        kf = bytes.AsSpan().IndexOf(marker) < 0 ? null : KfAnimation.Load(NifFile.Load(spec, bytes));
+                        kf = bytes.AsSpan().IndexOf(marker) < 0 ? null : KfAnimation.Load(NifFile.Load(spec, bytes), seqName);
                         alphaKfs[key] = kf;
                     }
                     if (kf != null && kf.MaterialAlpha.Count > 0) seqs.Add(kf);

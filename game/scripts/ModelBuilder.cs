@@ -100,7 +100,7 @@ public sealed class ModelBuilder
         return md;
     }
 
-    public KfAnimation LoadKf(string entry) => KfAnimation.Load(NifFile.Load(spec, packs.Read(ModelArchive, entry)));
+    public KfAnimation LoadKf(string entry, string sequenceName = null) => KfAnimation.Load(NifFile.Load(spec, packs.Read(ModelArchive, entry)), sequenceName);
 
     /// <summary>A KF sequence sampled on a model (<see cref="BuildAnimation"/>); a kept builder hands out the one it built for the same model.</summary>
     public Animation KfAnimationFor(string entry, ModelData md) =>
@@ -719,8 +719,10 @@ public sealed class ModelBuilder
         if (glow == null && !chaos) return null;
         if (!GlowBlendKept(m)) return null;
         // the twin of a mesh a sequence's alpha can drive takes the instance form, where its seq_alpha track lands (InstanceForm)
-        var sm = new ShaderMaterial { Shader = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, m.HasAlphaController && !chaos) };
-        if (m.HasAlphaController && !chaos) InstanceMaterialMade(sm.Shader, false);
+        // and so does the twin of one whose base or glow map a sequence's flip evaluator can set (HasSeqFlip)
+        bool seqDriven = (m.HasAlphaController || HasSeqFlip(m)) && !chaos;
+        var sm = new ShaderMaterial { Shader = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven) };
+        if (seqDriven) InstanceMaterialMade(sm.Shader, false);
         bool OnUv2(string key) => uv2 && m.Maps.TryGetValue(key, out var map) && map.UvSet == 1;
         var tex = m.Textures.TryGetValue("base", out var baseName) ? Texture(baseName) : null;
         sm.SetShaderParameter(ShaderParam.HasTex, tex != null);
@@ -728,6 +730,7 @@ public sealed class ModelBuilder
         sm.SetShaderParameter(ShaderParam.BaseUv2, OnUv2("base"));
         if (glow != null) sm.SetShaderParameter(ShaderParam.GlowTex, glow);
         if (chaos) sm.SetShaderParameter(ShaderParam.ChaosGlow, true);
+        else SetSeqFlips(sm, m);
         sm.SetShaderParameter(ShaderParam.GlowUv2, OnUv2("glow"));
         // with a detail map the glow is Detail.a * Glow.a (MS2GlowMaterial::HandleGlowColor @0x1427761b0)
         var detail = m.Textures.TryGetValue("detail", out var detailName) ? Texture(detailName) : null;
@@ -1317,8 +1320,11 @@ public sealed class ModelBuilder
     {
         // a mesh a kf sequence's alpha can drive (its material holds an NiAlphaController: the sequence binds to that controller,
         // as KfMaterialAlphaSweepTests) takes the instance form, where BuildAnimation's seq_alpha track lands (InstanceForm)
-        var sm = new ShaderMaterial { Shader = m.HasAlphaController ? InstanceForm(CharacterShader(m)) : CharacterShader(m) };
-        if (m.HasAlphaController) InstanceMaterialMade(sm.Shader, false);
+        // So does one whose base or glow map a sequence's flip evaluator can set (HasSeqFlip), for the seq_flip tracks.
+        bool seqDriven = m.HasAlphaController || HasSeqFlip(m);
+        var sm = new ShaderMaterial { Shader = seqDriven ? InstanceForm(CharacterShader(m)) : CharacterShader(m) };
+        if (seqDriven) InstanceMaterialMade(sm.Shader, false);
+        SetSeqFlips(sm, m);
         // the opacity's terms (ModelMesh.Opacity): the material alpha, its NiAlphaController, the vertex colour's share
         sm.SetShaderParameter(ShaderParam.MatAlpha, m.MaterialAlpha);
         SetAlphaAnim(sm, m);
@@ -1400,6 +1406,33 @@ public sealed class ModelBuilder
     public static int LightForm(ModelMesh m) => ModelData.LightForm(m.ActiveMaterial);
 
     readonly Dictionary<string, Texture2DArray> flipArrays = new();
+
+    /// <summary>The sources a kf sequence's flip evaluator can put on mesh <paramref name="m"/>'s map <paramref name="map"/>
+    /// (<see cref="KfAnimation.TextureFlip"/>): those of the nif's NiFlipController on that map (ModelMesh.FlipMaps), for the
+    /// maps the character and glow shaders draw, base (0) and glow (4), when the mesh has that map (UpdateValue sets nothing
+    /// on a map the property lacks, NiFlipController.cpp:172-176) and every source names a file; null otherwise.</summary>
+    internal static string[] SeqFlipFrames(ModelMesh m, int map)
+    {
+        string slot = map switch { 0 => "base", 4 => "glow", _ => null };
+        return slot != null && m.FlipMaps != null && m.FlipMaps.TryGetValue(map, out var f) && m.Textures.ContainsKey(slot)
+            && Array.TrueForAll(f, x => !string.IsNullOrEmpty(x)) ? f : null;
+    }
+
+    /// <summary>Whether a kf sequence can set mesh <paramref name="m"/>'s base or glow map (<see cref="SeqFlipFrames"/>): its
+    /// material takes the instance form, where <see cref="BuildAnimation"/>'s seq_flip tracks land.</summary>
+    internal static bool HasSeqFlip(ModelMesh m) => m.FlipMaps != null && (SeqFlipFrames(m, 0) != null || SeqFlipFrames(m, 4) != null);
+
+    /// <summary>The flip sources of the maps a sequence can set on <paramref name="m"/> as texture arrays (flip_base_tex,
+    /// flip_glow_tex) and which of them were made (flip_maps: 1 base, 2 glow): a track's index on a map without its array
+    /// leaves the stored map drawn.</summary>
+    void SetSeqFlips(ShaderMaterial sm, ModelMesh m)
+    {
+        if (m.FlipMaps == null) return;
+        int made = 0;
+        if (SeqFlipFrames(m, 0) is { } b && FlipArray(b) is { } ba) { sm.SetShaderParameter(ShaderParam.FlipBaseTex, ba); made |= 1; }
+        if (SeqFlipFrames(m, 4) is { } g && FlipArray(g) is { } ga) { sm.SetShaderParameter(ShaderParam.FlipGlowTex, ga); made |= 2; }
+        if (made != 0) sm.SetShaderParameter(ShaderParam.FlipMaps, made);
+    }
 
     /// <summary>A flipbook's frames as one texture array, or null when a frame is missing or the sizes differ.</summary>
     Texture2DArray FlipArray(string[] frames)
@@ -1602,6 +1635,21 @@ public sealed class ModelBuilder
 
     /// <summary>The value track property of the material alpha a sequence drives (character_lit's seq_alpha).</summary>
     public const string SeqAlphaProperty = "instance_shader_parameters/seq_alpha";
+    /// <summary>The value track properties of the texture index a sequence's flip evaluator picks on the base and the glow map
+    /// (character_lit's and field_glow's seq_flip_base, seq_flip_glow).</summary>
+    public const string SeqFlipBaseProperty = "instance_shader_parameters/seq_flip_base", SeqFlipGlowProperty = "instance_shader_parameters/seq_flip_glow";
+
+    /// <summary>NiFlipController::UpdateValue's index (NiFlipController.cpp:156-165): the value plus 0.01 as an unsigned int,
+    /// the last source past the end.</summary>
+    public static int FlipIndex(double value, int count)
+    {
+        uint i = unchecked((uint)(int)((float)value + 0.01f));
+        return i >= (uint)count ? count - 1 : (int)i;
+    }
+
+    /// <summary>The steps <see cref="BuildAnimation"/> reads a flip evaluator at to find where its index changes: 1/600 s, so
+    /// a key lands within 2 ms of the evaluator's own (the flip keys are steps, 0.05 s apart on the firepots).</summary>
+    const double FlipStep = 1.0 / 600.0;
 
     /// <summary>Samples a KF sequence into a looping Godot animation on the model's skeleton bones, and the material
     /// alpha it drives (<see cref="KfAnimation.MaterialAlpha"/>) as a value track on each mesh of that name.
@@ -1665,6 +1713,35 @@ public sealed class ModelBuilder
                     }
                 }
             }
+        // the texture index each flip evaluator picks (KfAnimation.TextureFlip), keyed where it changes, on each mesh of that
+        // name whose map the bound controller sets (SeqFlipFrames) and its glow twin, which reads the base and the glow map
+        foreach (var ((node, map), index) in kf.TextureFlip)
+        {
+            string prop = map == 0 ? SeqFlipBaseProperty : map == 4 ? SeqFlipGlowProperty : null;
+            if (prop == null) continue;
+            foreach (var m in md.Meshes)
+            {
+                if (m.Name != node || SeqFlipFrames(m, map) is not { } frames) continue;
+                var path = MeshNodePath(md, m);
+                foreach (var target in HasGlowTwin(m) ? new[] { path, path + GlowSuffix } : new[] { path })
+                {
+                    int tr = anim.AddTrack(Animation.TrackType.Value);
+                    anim.TrackSetPath(tr, new NodePath($"{target}:{prop}"));
+                    anim.ValueTrackSetUpdateMode(tr, Animation.UpdateMode.Discrete);
+                    int last = FlipIndex(index(0), frames.Length);
+                    anim.TrackInsertKey(tr, 0, (float)last);
+                    int steps = (int)Math.Ceiling(kf.Duration / FlipStep);
+                    for (int s = 1; s <= steps; s++)
+                    {
+                        double t = Math.Min(kf.Duration, s * FlipStep);
+                        int i = FlipIndex(index(t), frames.Length);
+                        if (i == last) continue;
+                        anim.TrackInsertKey(tr, t, (float)i);
+                        last = i;
+                    }
+                }
+            }
+        }
         return anim;
     }
 

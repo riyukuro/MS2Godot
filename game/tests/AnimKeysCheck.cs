@@ -64,7 +64,7 @@ public partial class AnimKeysCheck : Node3D
             {
                 string entry = $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
                 if (!packs.Exists(Archive, entry)) continue;
-                var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(Archive, entry)));
+                var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(Archive, entry)), seq.Name);
                 if (kf == null) continue;
                 var a = ModelBuilder.BuildAnimation(kf, md);
                 CheckKeys($"{row.Id} {seq.Name}", kf, md, a);

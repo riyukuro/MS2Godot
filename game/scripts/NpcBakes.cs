@@ -219,7 +219,7 @@ public sealed class NpcBakes
             if (!packs.Exists(Archive, entry)) continue;
             try
             {
-                var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(Archive, entry)));
+                var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(Archive, entry)), seq.Name);
                 clips.Add((seq.Id, kf, AnimBake.LoopOf(seq.Name, kf.Cycle)));
             }
             catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException)

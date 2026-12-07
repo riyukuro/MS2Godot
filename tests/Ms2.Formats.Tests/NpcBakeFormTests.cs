@@ -13,7 +13,7 @@ namespace Ms2.Formats.Tests;
 public class NpcBakeFormTests
 {
     /// <summary>The AnimBake.Version the recorded hash was taken at, and the hash of <see cref="BakeCode"/>.</summary>
-    const int RecordedVersion = 2;
+    const int RecordedVersion = 3;
     const string RecordedHash = "4d6300678c546693";
 
     /// <summary>The files the bake's output comes from (under the repository root): the marked regions of AnimBake and of

@@ -236,7 +236,7 @@ public partial class ReplayField : Field
         {
             if (packs.Exists(ModelBuilder.ModelArchive, entry))
             {
-                an = ModelBuilder.BuildAnimation(modelBuilder.LoadKf(entry), Body(gender).md);
+                an = ModelBuilder.BuildAnimation(modelBuilder.LoadKf(entry, seq), Body(gender).md);
                 an.LoopMode = Godot.Animation.LoopModeEnum.None;
             }
         }

@@ -67,10 +67,10 @@ public partial class GlowTwinAlphaCheck : Node
                 string nifEntry = $"{folder}/{Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant()}";
                 if (!packs.Exists(archive, nifEntry)) continue;
                 var kfs = new List<(string entry, KfAnimation kf)>();
-                foreach (var k in kfm.Sequences.Select(s => $"{folder}/{Path.GetFileName(s.KfPath.Replace('\\', '/')).ToLowerInvariant()}").Distinct())
+                foreach (var (k, seqName) in kfm.Sequences.Select(s => ($"{folder}/{Path.GetFileName(s.KfPath.Replace('\\', '/')).ToLowerInvariant()}", s.Name)).Distinct())
                 {
                     if (!packs.Exists(archive, k)) continue;
-                    var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(archive, k)));
+                    var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(archive, k)), seqName);
                     if (kf.MaterialAlpha.Count > 0) kfs.Add((k, kf));
                 }
                 if (kfs.Count == 0) continue;

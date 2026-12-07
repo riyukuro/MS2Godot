@@ -120,7 +120,7 @@ public sealed partial class InstanceUniformCensus : Node
         bool baked = names.Contains("bake_a");
         var rest = names.Where(n => n is not ("bake_a" or "bake_b" or "bake_t")).ToArray();   // perf-ok: env-gated diagnostic
         string shader = rest.Contains("node_alpha") ? "character_lit" : rest.Contains("ms2_light_off") ? "field_lit"
-            : rest.Length == 1 && rest[0] == "seq_alpha" ? "field_glow" : rest.Length == 0 ? "bake_only" : string.Join("+", rest);
+            : rest.Length > 0 && System.Array.TrueForAll(rest, static n => n is "seq_alpha" or "seq_flip_base" or "seq_flip_glow") ? "field_glow" : rest.Length == 0 ? "bake_only" : string.Join("+", rest);   // perf-ok: env-gated diagnostic
         return baked ? "baked " + shader : shader;
     }
 

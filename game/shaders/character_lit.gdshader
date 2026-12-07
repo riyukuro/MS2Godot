@@ -95,6 +95,21 @@ instance uniform float chaos_dimmer = 1.0;
 // NiMaterialProperty::SetAlpha; it stays after the sequence ends, as the property keeps the last value. Below 0, the
 // default, no sequence has set it and the stored alpha draws.
 instance uniform float seq_alpha = -1.0;
+// The texture a playing kf sequence's NiFlipController evaluator picks on the base and the glow map (KfAnimation.TextureFlip,
+// animation tracks of ModelBuilder.BuildAnimation): the layer of flip_base_tex / flip_glow_tex, the controller's sources in
+// order, set as NiFlipController::UpdateValue sets the map's texture; it stays after the sequence ends. Below 0, the
+// default, no sequence has set it and the nif's stored map draws.
+// Only in the INSTANCE_PARAMS form and not in the BAKED_SKIN one: its bake_a/b/t take the last of the 16 instance uniforms a
+// shader may declare (MAX_INSTANCE_UNIFORM_INDICES), and no baked npc mesh has a flip a sequence drives (KfTextureFlipSweepTests);
+// keeping flip_base_tex / flip_glow_tex / flip_maps inside this guard also avoids extra sampler bindings on default and BAKED_SKIN forms.
+#ifndef BAKED_SKIN
+#define HAS_SEQ_FLIP
+instance uniform float seq_flip_base = -1.0;
+instance uniform float seq_flip_glow = -1.0;
+uniform sampler2DArray flip_base_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray flip_glow_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform int flip_maps = 0;   // the flip arrays set: 1 base, 2 glow (ModelBuilder.SetSeqFlips)
+#endif
 #else
 const float own_lights = 0.0;
 const vec3 own_sun_dir = vec3(0.0, -1.0, 0.0);
@@ -109,6 +124,8 @@ const float chaos_boost = 0.0;
 const float chaos_exponent = 1.0;
 const float chaos_dimmer = 1.0;
 const float seq_alpha = -1.0;
+const float seq_flip_base = -1.0;
+const float seq_flip_glow = -1.0;
 #endif
 
 uniform sampler2D base_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -354,7 +371,11 @@ void ms2_std_lights(vec3 p, vec3 n, vec3 v, bool nis, inout vec3 diffuse, inout 
 }
 
 void fragment() {
-	vec4 t = has_tex ? texture(base_tex, UV) : vec4(1.0);
+#ifdef HAS_SEQ_FLIP
+	vec4 t = !has_tex ? vec4(1.0) : seq_flip_base >= 0.0 && (flip_maps & 1) != 0 ? texture(flip_base_tex, vec3(UV, seq_flip_base)) : texture(base_tex, UV);
+#else
+	vec4 t = !has_tex ? vec4(1.0) : texture(base_tex, UV);
+#endif
 	// The opacity (ModelMesh.Opacity): the material alpha, or the NiAlphaController's value in its place, or the vertex alpha
 	// where the vertex colour is the term the opacity is split from (NiStandardMaterial.cpp:4436-4450), times the base map's
 	// alpha (HandleBaseMap, :4503-4525). The alpha test runs on it (HandleAlphaTest after HandleMS2FinalPixelOutputs,
@@ -478,7 +499,11 @@ void fragment() {
 	bool chaos = chaos_on > 0.5;
 	// a chaos material applies no glow map (GLOWMAPCOUNT && !m_bChaos)
 	if (has_glow && !chaos) {
+#ifdef HAS_SEQ_FLIP
+		c += (seq_flip_glow >= 0.0 && (flip_maps & 2) != 0 ? texture(flip_glow_tex, vec3(UV, seq_flip_glow)).rgb : texture(glow_tex, UV).rgb) * glow_scale;
+#else
 		c += texture(glow_tex, UV).rgb * glow_scale;
+#endif
 	}
 	c += spec;
 	// HandleChaosRim: after the lit composite, before the fog, the colour dimmed and the chaos colour added along the rim

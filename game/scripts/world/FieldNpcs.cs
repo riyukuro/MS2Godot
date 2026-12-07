@@ -41,7 +41,7 @@ public sealed class FieldNpcs
     // per model, the reach under each animation it plays (OffscreenAnimation.Reach), worked out as the animation is first
     // made or taken for it: the kf itself (all its channels' keys) is not kept once the animation is built from it
     readonly Dictionary<ModelData, Dictionary<Godot.Animation, float>> reachOf = new();
-    readonly Dictionary<Godot.Animation, string> kfEntryOf = new();
+    readonly Dictionary<Godot.Animation, (string Entry, string SeqName)> kfEntryOf = new();
 
     /// <summary>Stops the placed bodies' players while they cannot be seen (null: they always run).</summary>
     public OffscreenAnimation Gate;
@@ -141,8 +141,9 @@ public sealed class FieldNpcs
         if (had)
         {
             float reach;
-            try { reach = OffscreenAnimation.Reach(m.md, KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(m.archive, kfEntryOf[a])))); }
-            catch (Exception ex) { GD.PushWarning($"kf {kfEntryOf[a]}: {ex.Message}"); reach = Gate.ReachOf(m.md, null); }
+            var (kfe, kfn) = kfEntryOf[a];
+            try { reach = OffscreenAnimation.Reach(m.md, KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(m.archive, kfe)), kfn)); }
+            catch (Exception ex) { GD.PushWarning($"kf {kfe}: {ex.Message}"); reach = Gate.ReachOf(m.md, null); }
             KeepReach(m.md, a, reach);
             KfRereads++;
             return a;
@@ -152,9 +153,9 @@ public sealed class FieldNpcs
         {
             if (packs.Exists(m.archive, entry))
             {
-                var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(m.archive, entry)));
+                var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(m.archive, entry)), seq.Name);
                 a = ModelBuilder.BuildAnimation(kf, m.md);
-                kfEntryOf[a] = entry;
+                kfEntryOf[a] = (entry, seq.Name);
                 if (Gate != null) KeepReach(m.md, a, OffscreenAnimation.Reach(m.md, kf));
                 a.LoopMode = !byCycle ? Godot.Animation.LoopModeEnum.Linear
                     : kf.Cycle switch { 1 => Godot.Animation.LoopModeEnum.Pingpong, 2 => Godot.Animation.LoopModeEnum.None, _ => Godot.Animation.LoopModeEnum.Linear };

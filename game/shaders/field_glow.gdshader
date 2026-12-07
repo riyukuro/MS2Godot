@@ -59,10 +59,22 @@ uniform float mat_alpha = 1.0;   // the NiMaterialProperty alpha (1 without a ma
 // animation track): the glow pass reads the same NiMaterialProperty, so it follows the mesh; -1 = no sequence alpha
 // only in the INSTANCE_PARAMS form (the twin of a mesh with an NiAlphaController, as character_lit's): an instance uniform
 // takes a block of Godot's global shader-parameter buffer for every instance that declares it
+// and the texture a sequence's flip evaluator picks on the base and the glow map (character_lit's seq_flip_base and
+// seq_flip_glow, the same tracks), a layer of flip_base_tex / flip_glow_tex; -1 = the stored map
 #ifdef INSTANCE_PARAMS
 instance uniform float seq_alpha = -1.0;
+#ifndef BAKED_SKIN
+#define HAS_SEQ_FLIP
+instance uniform float seq_flip_base = -1.0;
+instance uniform float seq_flip_glow = -1.0;
+uniform sampler2DArray flip_base_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray flip_glow_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform int flip_maps = 0;   // the flip arrays set: 1 base, 2 glow (ModelBuilder.SetSeqFlips)
+#endif
 #else
 const float seq_alpha = -1.0;
+const float seq_flip_base = -1.0;
+const float seq_flip_glow = -1.0;
 #endif
 #define ALPHA_ANIM_TIME anim_time()
 #include "res://shaders/ms2_alpha_anim.gdshaderinc"
@@ -94,12 +106,21 @@ void vertex() {
 }
 
 void fragment() {
-	float a = (has_tex ? texture(base_tex, base_uv).a : 1.0)
+#ifdef HAS_SEQ_FLIP
+	float a = (!has_tex ? 1.0 : seq_flip_base >= 0.0 && (flip_maps & 1) != 0 ? texture(flip_base_tex, vec3(base_uv, seq_flip_base)).a : texture(base_tex, base_uv).a)
 		* (vc_opacity && vc_source != 0 ? valpha : (seq_alpha >= 0.0 ? seq_alpha : alpha_anim_count > 0 ? alpha_anim() : mat_alpha));
+#else
+	float a = (!has_tex ? 1.0 : texture(base_tex, base_uv).a)
+		* (vc_opacity && vc_source != 0 ? valpha : (seq_alpha >= 0.0 ? seq_alpha : alpha_anim_count > 0 ? alpha_anim() : mat_alpha));
+#endif
 	if (alpha_test && (alpha_clip.x > 0.5 && a > alpha_ref || alpha_clip.y > 0.5 && a < alpha_ref || alpha_clip.z > 0.5 && a == alpha_ref)) {
 		discard;
 	}
+#ifdef HAS_SEQ_FLIP
+	float g = chaos_glow ? 1.0 : seq_flip_glow >= 0.0 && (flip_maps & 2) != 0 ? texture(flip_glow_tex, vec3(glow_uv, seq_flip_glow)).a : texture(glow_tex, glow_uv).a;
+#else
 	float g = chaos_glow ? 1.0 : texture(glow_tex, glow_uv).a;
+#endif
 	if (has_detail) {
 		g *= texture(detail_tex, detail_uv2 ? UV2 : UV).a;
 	}

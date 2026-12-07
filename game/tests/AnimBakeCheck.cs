@@ -105,7 +105,7 @@ public partial class AnimBakeCheck : Node3D
             string e = $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
             if (!packs.Exists(NpcArchive, e)) continue;
             KfAnimation kf;
-            try { kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, e))); }
+            try { kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, e)), seq.Name); }
             catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException) { continue; }
             int loop = AnimBake.LoopOf(seq.Name, kf.Cycle);
             clips.Add((seq.Id, kf, loop));

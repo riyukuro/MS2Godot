@@ -96,7 +96,7 @@ public sealed partial class SelectPosePlayer : Node
             var lib = anim.GetAnimationLibrary("");
             foreach (var (key, seq) in new[] { (Bore, pose.Bore), (BoreIdle, pose.BoreIdle) })
             {
-                var a = ModelBuilder.BuildAnimation(builder.LoadKf($"{dir}/{seq.Name.ToLowerInvariant()}.kf"), md);
+                var a = ModelBuilder.BuildAnimation(builder.LoadKf($"{dir}/{seq.Name.ToLowerInvariant()}.kf", seq.Name), md);
                 a.LoopMode = Animation.LoopModeEnum.None;
                 lib.AddAnimation(key, a);
             }

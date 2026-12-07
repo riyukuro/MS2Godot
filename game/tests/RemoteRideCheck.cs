@@ -295,7 +295,7 @@ public partial class RemoteRideCheck : Node3D
                 if (!caseOnly && exact == null) continue;
                 string kfEntry = $"{entry[..entry.LastIndexOf('/')]}/{kfName.ToLowerInvariant()}";
                 if (!packs.Exists(Mount.NpcArchive, kfEntry)) continue;
-                var own = KfAnimation.Load(Ms2.Formats.Nif.NifFile.Load(builder.Spec, packs.Read(Mount.NpcArchive, kfEntry))).TextKeys;
+                var own = KfAnimation.Load(Ms2.Formats.Nif.NifFile.Load(builder.Spec, packs.Read(Mount.NpcArchive, kfEntry)), sq.Name).TextKeys;
                 var want = new List<(double time, string text)>(own);
                 if (!caseOnly)
                     foreach (var k in exact.Elements("key"))

@@ -70,7 +70,7 @@ public sealed class AnimBake
     /// is recorded (it did not). Code it calls outside those marks (a new helper) goes inside them. The nif.xml the readers
     /// follow is in the key itself (<see cref="NpcBakes"/>).
     /// </summary>
-    public const int Version = 2;
+    public const int Version = 3;
     public readonly ModelData Data;
     public readonly Dictionary<int, Clip> Clips = new();
     public readonly List<(int Bone, Transform3D Bind)> Entries = new();

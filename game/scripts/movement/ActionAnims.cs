@@ -294,7 +294,7 @@ public sealed class ActionAnims
             if (!lib.HasAnimation(key))
             {
                 KfAnimation kf;
-                try { kf = builder.LoadKf($"{bodyDir}/{key}.kf"); }
+                try { kf = builder.LoadKf($"{bodyDir}/{key}.kf", list[0]); }
                 catch (Exception) { continue; }        // the body has no such sequence
                 aa.AppendXmlKeys(key, kf);
                 var anim = ModelBuilder.BuildAnimation(kf, md);
@@ -359,7 +359,7 @@ public sealed class ActionAnims
         if (lib.HasAnimation(key)) return key;
         if (noKf.Contains(key)) return null;
         KfAnimation kf;
-        try { kf = builder.LoadKf(BodySequences.Entry(bodyDir, key)); }
+        try { kf = builder.LoadKf(BodySequences.Entry(bodyDir, key), seq); }
         catch (Exception) { noKf.Add(key); return null; }
         AppendXmlKeys(key, kf);
         var anim = ModelBuilder.BuildAnimation(kf, md);

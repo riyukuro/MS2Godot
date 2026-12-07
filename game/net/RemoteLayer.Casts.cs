@@ -381,7 +381,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
         {
             if (bodies.TryGetValue(gender, out var body) && packs.Exists(ModelBuilder.ModelArchive, entry))
             {
-                var kf = builder.LoadKf(entry);
+                var kf = builder.LoadKf(entry, seq);
                 var an = ModelBuilder.BuildAnimation(kf, body.md);
                 an.LoopMode = Godot.Animation.LoopModeEnum.None;
                 string name = "cast_" + low;

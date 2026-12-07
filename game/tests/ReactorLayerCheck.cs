@@ -95,12 +95,14 @@ public partial class ReactorLayerCheck : Node3D
             var kfm = KfmFile.Load(packs.Read(ReactorLayer.EffectArchive, kfmEntry));
             var seq = kfm.ByName(st.StartAni);
             string kfEntry = kfmEntry[..kfmEntry.LastIndexOf('/')] + "/" + System.IO.Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant();
-            var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(ReactorLayer.EffectArchive, kfEntry)));
+            var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(ReactorLayer.EffectArchive, kfEntry)), seq.Name);
             var want = kf.Cycle switch { 1 => Animation.LoopModeEnum.Pingpong, 2 => Animation.LoopModeEnum.None, _ => Animation.LoopModeEnum.Linear };
             var playing = player?.GetAnimation(player.CurrentAnimation);
             Check(playing != null && playing.LoopMode == want, $"the start's loop mode {playing?.LoopMode}, want {want} (cycle {kf.Cycle})");
             // the sequence block's own field, read apart from KfAnimation: a clamped start plays once
-            var raw = NifFile.Load(builder.Spec, packs.Read(ReactorLayer.EffectArchive, kfEntry)).Blocks.Find(b => b.Type == "NiSequenceData");
+            var kfNif = NifFile.Load(builder.Spec, packs.Read(ReactorLayer.EffectArchive, kfEntry));
+            var raw = kfNif.Blocks.Find(b => b.Type == "NiSequenceData" && string.Equals(kfNif.StrField(b, "Name"), seq.Name, System.StringComparison.OrdinalIgnoreCase))
+                ?? kfNif.Blocks.Find(b => b.Type == "NiSequenceData");
             Check(raw != null && raw.IntOr("Cycle Type", -1) == kf.Cycle && (kf.Cycle != 2 || playing?.LoopMode == Animation.LoopModeEnum.None),
                 $"the start's cycle {kf.Cycle} is not its sequence's Cycle Type {raw?.IntOr("Cycle Type", -1)}, or a clamped start loops");
             GD.Print($"reactor {anim.Id} state {animState}: '{st.KfmName}' start '{st.StartAni}' cycle {kf.Cycle}, idle '{st.IdleAni}'");

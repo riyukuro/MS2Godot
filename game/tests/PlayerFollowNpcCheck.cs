@@ -186,7 +186,7 @@ public partial class PlayerFollowNpcCheck : Node3D
         var (a, kfmEntry) = Mount.FindModel(packs, m.Data.KfmFor(1).ToLowerInvariant() + ".kfm");
         var kfm = Ms2.Formats.Model.KfmFile.Load(packs.Read(a, kfmEntry));
         string kf = kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)] + System.IO.Path.GetFileName(kfm.ByName(seq).KfPath.Replace('\\', '/')).ToLowerInvariant();
-        int c = Ms2.Formats.Model.KfAnimation.Load(Ms2.Formats.Nif.NifFile.Load(ModelBuilder.SharedSpec(Settings.NifXml), packs.Read(a, kf))).Cycle;
+        int c = Ms2.Formats.Model.KfAnimation.Load(Ms2.Formats.Nif.NifFile.Load(ModelBuilder.SharedSpec(Settings.NifXml), packs.Read(a, kf)), seq).Cycle;
         return c == 0 ? Animation.LoopModeEnum.Linear : c == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None;
     }
 

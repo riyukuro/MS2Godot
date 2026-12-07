@@ -47,6 +47,7 @@ static class ShaderParam
         FlipPeriod = "flip_period",
         FlipSlot = "flip_slot",
         FlipTex = "flip_tex",
+        FlipBaseTex = "flip_base_tex", FlipGlowTex = "flip_glow_tex", FlipMaps = "flip_maps",
         FresnelBoost = "fresnel_boost",
         FresnelExponent = "fresnel_exponent",
         GlossTex = "gloss_tex",
