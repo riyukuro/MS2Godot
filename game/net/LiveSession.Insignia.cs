@@ -35,20 +35,13 @@ public partial class LiveSession
         return gear;
     }
 
+    /// <summary>Cached predicate for game-layer items without a skin type (CollectShownItemsInLayer, pc.cpp:3285).</summary>
+    internal static readonly System.Func<int, bool> IsShownGameItem = id => ItemDataOf(id) is { HasSkinType: false };
+
     /// <summary>Zero-allocation PC::FUN_141661e40 (pc.cpp:3282-3310): best qualifying shown game-layer item directly from a
     /// player's worn list without allocating a temporary list.</summary>
-    public (int Level, int Rarity)? BestEnchant(IReadOnlyList<Ms2.Net.Packets.EquipItem> worn, NametagSymbols table)
-    {
-        if (worn == null || table == null) return null;
-        (int Level, int Rarity)? best = null;
-        for (int i = 0; i < worn.Count; i++)
-        {
-            var e = worn[i];
-            if ((int)e.Slot == 0 || ItemDataOf(e.Id) is not { HasSkinType: false }) continue;
-            table.ConsiderEnchant(ref best, e.Rarity, e.Enchant?.Level ?? 0);
-        }
-        return best;
-    }
+    public (int Level, int Rarity)? BestEnchant(IReadOnlyList<Ms2.Net.Packets.EquipItem> worn, NametagSymbols table) =>
+        table?.BestEnchant(worn, IsShownGameItem);
 
     public void SendInsignia(IOutPacket packet)
     {
