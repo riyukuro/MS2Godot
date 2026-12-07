@@ -140,6 +140,14 @@ public class RcRoomDungeonTests {
         Assert.That(m.ClientCommand(ProtocolProfile.Gms2), Is.EqualTo(0));
     }
 
+    // The GMS2 client's listeners of 0x1A (0x140657414, 0x140658e3c, 0x14077c8d1) compare the first byte with 0x18 for the refresh.
+    [Test] public void TheGms2WeeklyRefreshIsByteEighteen() {
+        var m = RoomDungeonReply.Read(new ByteReader(new byte[] { 0x18 }), ProtocolProfile.Gms2);
+        Assert.That(m.Kind, Is.EqualTo(RoomDungeonKind.Unknown));
+        Assert.That(m.ClientCommand(ProtocolProfile.Gms2), Is.EqualTo(RoomDungeonReply.WeeklyRefreshMode));
+        Assert.That(Kms(0x18).ClientCommand(ProtocolProfile.Kms2525), Is.EqualTo(0), "KMS 0x18 is no refresh");
+    }
+
     [Test] public void TheMappedModesKeepTheirCommandNumbers() {
         Assert.That(Gms2(AddRecord, out _).ClientCommand(ProtocolProfile.Gms2), Is.EqualTo(6));
         Assert.That(Kms(7, 1, 0, 0, 0, 0).ClientCommand(ProtocolProfile.Kms2525), Is.EqualTo(7));
