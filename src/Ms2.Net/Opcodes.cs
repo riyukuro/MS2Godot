@@ -199,6 +199,7 @@ public enum Inbound : ushort {
     AttributePoint = 0x45,
     Achieve = 0x5E,
     Mail = 0x54,            // RecvOp Mail (commonfiles/opcodes.h): CSceneStateGame::OnMail
+    Ah = 0x93,              // RecvOp Ah (commonfiles/opcodes.h:155): CNetworkService::OnPacket (networkservice.cpp:689) -> IClientPlatform::vfunc_32 (ms2clientplatformbase.cpp:301, antihackmanager.cpp:79); GMS2 0x95
     BlackMarket = 0x98,     // RecvOp BlackMarket (commonfiles/opcodes.h): CBlackMarketMan::OnBlackMarket (networkservice.cpp:690)
     MesoMarket = 0x99,      // RecvOp MesoMarket (commonfiles/opcodes.h:161): CMesoMarketMan::OnMesoMarket (networkservice.cpp:691)
     TeamPvp = 0x9A,         // RecvOp TeamPvp (commonfiles/opcodes.h): the guild battle HUD (UIPvPGuildTeamDialog::vfunc_79, uipvpguildteamdialog.cpp:230); GMS2 0x9C

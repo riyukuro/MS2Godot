@@ -209,6 +209,7 @@ static class Gms2Opcodes {
         [Inbound.AttributePoint] = 0x46,
         [Inbound.Achieve] = 0x5F,
         [Inbound.Mail] = 0x55,
+        [Inbound.Ah] = 0x95,                // data/names/opcodes-kms2.tsv: recv 0x93 -> 0x95 Ah (shift +2)
         [Inbound.BlackMarket] = 0x9A,
         [Inbound.MesoMarket] = 0x9B,
         [Inbound.TeamPvp] = 0x9C,          // upstream SendOp TeamPvp, after MesoMarket (KMS2 0x98-0x9A run +2 here)

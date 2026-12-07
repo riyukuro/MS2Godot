@@ -149,6 +149,20 @@ public sealed record AaErr
 }
 
 /// <summary>
+/// Inbound 0x93 (GMS2 0x95; RecvOp::Ah, commonfiles/opcodes.h:155):
+/// CNetworkService::OnPacket (@0x141539880, networkservice.cpp:689) forwards the packet to
+/// IClientPlatform::vfunc_32. CClientPlatformBase::vfunc_32 (@0x140c75b20, ms2clientplatformbase.cpp:300-301) is an empty
+/// no-op, and CClientPlatformNexonKorea::vfunc_32 (@0x140c78c80, unnamed/unit_140c77ab0_clientplatformnexonkorea.cpp:375)
+/// calls CAntiHackManager::FUN_1409a3410 (@0x1409a3410, antihackmanager.cpp:79), which leaves the packet body unread and
+/// sends no reply. Accordingly, <see cref="Read"/> intentionally does not call ExpectEnd and accepts any payload length
+/// without throwing or desyncing.
+/// </summary>
+public sealed record AhMessage(int PayloadLength)
+{
+    public static AhMessage Read(ByteReader r) => new(r?.Available ?? 0);
+}
+
+/// <summary>
 /// Outbound SyncWorld (SendOp::SyncWorld, KMS 0xA5 / GMS2 0xA6; WorldService::SendSyncWorld @0x141bca110, worldservice_1.cpp:762-767):
 /// one bool, true when the idle timer ran out (<see cref="WorldIdleTimer.CheckIdleTimeout"/>), false when it is reset or switched off.
 /// </summary>

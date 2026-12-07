@@ -71,6 +71,9 @@ public partial class LiveSession
             dtAttendPopup?.OnTimeSync(p.Reader().ReadByte());
             return true;
         }
+        // CNetworkService::OnPacket case RecvOp::Ah (networkservice.cpp:689) -> IClientPlatform::vfunc_32
+        // (ms2clientplatformbase.cpp:301; antihackmanager.cpp:79): leaves the body unread and sends no reply.
+        if (game.Is(p, Inbound.Ah)) { AhMessage.Read(p.Reader()); return true; }
         // CNetworkService::OnNpsInfo (networkservice.cpp:1075) feeds CNPSMan, the publisher's analytics; CSceneStateMulti::OnServerTimePacket
         // (scenestatemulti.cpp:766) only stores the time for the character select scene. Neither shows anything.
         if (game.Is(p, Inbound.NpsInfo)) { NpsInfo.Read(p.Reader()); return true; }
