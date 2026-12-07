@@ -375,4 +375,18 @@ public class ImageCacheTests
         Assert.That(CacheFile.TmpPid("123-45", out int pid) && pid == 123, Is.True, "the id before the write's number");
         Assert.That(CacheFile.TmpPid("123", out pid) && pid == 123, Is.True, "a name without a number");
     }
+
+    [Test]
+    public void EveryCacheFileReaderLetsARenameReplaceTheFile()
+    {
+        // Windows: a reader without Delete share makes a peer's rename over the file (or its sweep) fail, and a file pending
+        // delete opens as access denied; FileShare is not enforced on Linux, so the readers are checked in the source
+        var code = System.Text.RegularExpressions.Regex.Replace(FormGuard.Read("src/Ms2.Formats/Cache/CacheFile.cs"), @"//.*", "");
+        Assert.That(code, Does.Not.Contain("File.OpenRead("), "OpenRead shares Read only");
+        var opens = System.Text.RegularExpressions.Regex.Matches(code, @"new FileStream\([^;]*FileMode\.Open\b[^;]*;");
+        Assert.That(opens.Count, Is.GreaterThanOrEqualTo(4), "Read, Read into a buffer, IsCurrent, KeyOf");
+        foreach (System.Text.RegularExpressions.Match m in opens) Assert.That(m.Value, Does.Contain("FileShare.Delete"), m.Value);
+        Assert.That(System.Text.RegularExpressions.Regex.Matches(code, @"catch \(UnauthorizedAccessException\)").Count,
+            Is.GreaterThanOrEqualTo(5), "the tmp cleanup and every reader catch access denied");
+    }
 }

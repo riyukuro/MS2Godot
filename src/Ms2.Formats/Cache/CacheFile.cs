@@ -144,7 +144,8 @@ public static class CacheFile
     {
         try
         {
-            using var fs = File.OpenRead(path);
+            // Delete share as in the other readers: a peer's write may rename over this file, or sweep it, while it is read
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.SequentialScan);
             var h = new byte[12];
             if (fs.Read(h) != 12 || BinaryPrimitives.ReadUInt32LittleEndian(h) != Magic) return null;
             int kl = BinaryPrimitives.ReadInt32LittleEndian(h.AsSpan(8));
@@ -154,6 +155,8 @@ public static class CacheFile
             return Encoding.UTF8.GetString(k);
         }
         catch (IOException) { return null; }
+        // a file pending delete (a peer swept it) opens as access denied on Windows
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     static readonly uint[] table = MakeTable();
