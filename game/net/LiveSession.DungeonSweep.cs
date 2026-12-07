@@ -95,11 +95,30 @@ public partial class LiveSession
                 }
                 lobby = $"{FieldId}";
                 await frames(120);
-                // 2. the room's first field (a lobby outside the room's fields: the type 9 portal's request)
+                // 2. the room's first field (a lobby outside the room's fields: stand in the lobby's type-9 enter portal
+                //    and use it through PortalAction::UsePortal (actionkeyobject.cpp:853, MyPC::FUN_141528e50 mypc.cpp:2772)
+                //    after position sync, rather than sending RoomDungeonPortalRequest from the lobby spawn)
                 if (FieldId is int lf && !row.Fields.Contains(lf))
                 {
-                    SendParty(new Ms2.Net.Packets.RoomDungeonPortalRequest());
-                    await until(() => FieldId != lf || errors.Count > 0, 60 * 30);
+                    var enter = Portals?.All.FirstOrDefault(p => p.HasEntity && p.HasBox && p.Type == 9)
+                        ?? Portals?.All.FirstOrDefault(p => p.Glow && p.HasEntity && p.HasBox && row.Fields.Contains(p.TargetMap));
+                    if (enter != null && hud.GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents lobbyFc && lobbyFc.StandInPortal(enter.Id))
+                    {
+                        for (int tryNo = 0; tryNo < 3 && FieldId == lf && errors.Count == 0; tryNo++)
+                        {
+                            if (tryNo > 0) lobbyFc.StandInPortal(enter.Id);
+                            await frames(60 * 3);
+                            if (FieldId != lf) break;
+                            PortalAction.MovedByPortal();
+                            if (lobbyFc.LivePortalPoll()) lobbyFc.LivePortalUse();
+                            await until(() => FieldId != lf || errors.Count > 0, 60 * 8);
+                        }
+                    }
+                    else
+                    {
+                        SendParty(new Ms2.Net.Packets.RoomDungeonPortalRequest());
+                        await until(() => FieldId != lf || errors.Count > 0, 60 * 30);
+                    }
                     if (FieldId == lf) { broke = errors.Count > 0 ? $"field: {string.Join(' ', errors)}" : "field: the lobby's portal request moved nothing in 30 s"; continue; }
                 }
                 await frames(180);

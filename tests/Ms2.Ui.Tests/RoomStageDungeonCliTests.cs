@@ -229,4 +229,23 @@ public class RoomStageDungeonCliTests
         Assert.That(rows, Is.GreaterThan(0));
         Assert.That(wrong, Is.Empty);
     }
+
+    /// <summary>LiveSession.DungeonSweep stands in the lobby's type-9 enter portal and uses it through PortalAction
+    /// (actionkeyobject.cpp:853, mypc.cpp:2772) instead of sending a bare RoomDungeonPortalRequest from lobby spawn.</summary>
+    [Test]
+    public void DungeonSweepWalksIntoLobbyEnterPortal()
+    {
+        string dir = AppContext.BaseDirectory;
+        while (dir != null && !File.Exists(Path.Combine(dir, "game", "net", "LiveSession.DungeonSweep.cs")))
+            dir = Path.GetDirectoryName(dir);
+        Assert.That(dir, Is.Not.Null, "repo root containing game/net/LiveSession.DungeonSweep.cs");
+        string src = File.ReadAllText(Path.Combine(dir!, "game", "net", "LiveSession.DungeonSweep.cs"));
+        int start = src.IndexOf("if (FieldId is int lf && !row.Fields.Contains(lf))", StringComparison.Ordinal);
+        Assert.That(start, Is.GreaterThanOrEqualTo(0));
+        int end = src.IndexOf("if (FieldId is not int fid", start, StringComparison.Ordinal);
+        string step = src.Substring(start, end - start);
+        Assert.That(step, Does.Contain("p.Type == 9"));
+        Assert.That(step, Does.Contain("StandInPortal("));
+        Assert.That(step, Does.Contain("LivePortalUse()"));
+    }
 }
