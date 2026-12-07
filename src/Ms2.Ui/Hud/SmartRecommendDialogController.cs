@@ -22,8 +22,14 @@ public sealed class SmartRecommendNotifyDialogController : UiController
     protected override string EntityMethod => "Open";
     /// <summary>GetTypeName (@0x14134d830, uismartrecommendbillingdialog.cpp:275).</summary>
     public override string TypeName => "SmartRecommendNotifyDialog";
+    /// <summary>Ctor (@0x14134d770, uismartrecommendbillingdialog.cpp:271): SetFlag(0, 1) marks the toast always-on.</summary>
+    public override bool AlwaysOn => true;
+    /// <summary>Ctor (@0x14134d770, uismartrecommendbillingdialog.cpp:268): m_2c = 0x19.</summary>
+    public override int LoadLayer => 0x19;
     /// <summary>Ctor (@0x14134d770, uismartrecommendbillingdialog.cpp:266) does not call SetTweenEnabled(1).</summary>
     protected override bool TweenEnabled => false;
+    /// <summary>vfunc_43 (@0x14134d920, uismartrecommendbillingdialog.cpp:304): pDialog->vfunc_2(8, 0x28, -70).</summary>
+    public override void Layout(double stageW, double stageH) => AlignTo(8, 40, -70);
 
     SmartRecommendItem item;
     string boundSlotKey;
@@ -122,8 +128,12 @@ public sealed class SmartRecommendBillingDialogController : UiController
     protected override string EntityMethod => "Open";
     /// <summary>GetTypeName (@0x14134ca70, uismartrecommendbillingdialog.cpp:109).</summary>
     public override string TypeName => "SmartRecommendBillingDialog";
+    /// <summary>Ctor (@0x14134c9d0, uismartrecommendbillingdialog.cpp:104): m_2c = 0x1a.</summary>
+    public override int LoadLayer => 0x1a;
     /// <summary>Ctor (@0x14134c9d0, uismartrecommendbillingdialog.cpp:102) does not call SetTweenEnabled(1).</summary>
     protected override bool TweenEnabled => false;
+    /// <summary>vfunc_43 (@0x14134cb60, uismartrecommendbillingdialog.cpp:137): pDialog->vfunc_2(0, 0, 0).</summary>
+    public override void Layout(double stageW, double stageH) => AlignTo(0, 0, 0);
 
     SmartRecommendItem item;
     string boundSlotKey;

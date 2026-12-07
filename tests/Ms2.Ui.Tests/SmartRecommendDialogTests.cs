@@ -181,4 +181,69 @@ public class SmartRecommendDialogTests
             billingHost.Unload();
         }
     }
+
+    [Test, GameData]
+    public void NotifyIsAlwaysOnWithClientLayerAndLayout()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        int anyItemId = tables.Vip.BenefitItems[0].ItemId;
+        var offer = new SmartRecommendItem(
+            Code: 11, ItemId: anyItemId, ItemRank: 1, ItemCount: 1,
+            ItemDescription: "desc", StoreDescription: "store", BuyButtonText: "buy",
+            NpcImageType: 1, RequireMoney: 1000, RequireItemId: 0, RequireItemRank: 1, RequireItemCount: 0);
+
+        var notify = new SmartRecommendNotifyDialogController();
+        notify.SetItem(offer);
+        var billing = new SmartRecommendBillingDialogController();
+        billing.SetItem(offer);
+
+        Assert.That(notify.AlwaysOn, Is.True, "UISmartRecommendNotifyDialog calls SetFlag(0, 1)");
+        Assert.That(notify.LoadLayer, Is.EqualTo(0x19));
+        Assert.That(billing.LoadLayer, Is.EqualTo(0x1a));
+
+        var (nRt, nPlayer) = src.Open(notify.Movie, x => x.Budget = 40_000_000);
+        nPlayer.StageW = 1280; nPlayer.StageH = 720;
+        var notifyHost = new UiHost(nPlayer, notify, model);
+        var (bRt, bPlayer) = src.Open(billing.Movie, x => x.Budget = 40_000_000);
+        bPlayer.StageW = 1280; bPlayer.StageH = 720;
+        var billingHost = new UiHost(bPlayer, billing, model);
+        Assert.That(notifyHost.Load(), Is.True, "notify load: " + string.Join("; ", nRt.Errors));
+        Assert.That(billingHost.Load(), Is.True, "billing load: " + string.Join("; ", bRt.Errors));
+        try
+        {
+            for (int i = 0; i < 10; i++) { nPlayer.Tick(); bPlayer.Tick(); }
+
+            // AlignTo(8, 40, -70) on 1280x720 stage.
+            notify.Layout(1280, 720);
+            int nw = (int)Ms2.Avm2.Rt.ToNumber(notifyHost.Get(notifyHost.Entity, "width"));
+            int nh = (int)Ms2.Avm2.Rt.ToNumber(notifyHost.Get(notifyHost.Entity, "height"));
+            double nx = Ms2.Avm2.Rt.ToNumber(notifyHost.Get(notifyHost.Entity, "x"));
+            double ny = Ms2.Avm2.Rt.ToNumber(notifyHost.Get(notifyHost.Entity, "y"));
+            Assert.That(nx, Is.EqualTo(1280 - nw + 40), "notify X must match AlignTo(8, 40, -70)");
+            Assert.That(ny, Is.EqualTo(720 - nh - 70), "notify Y must match AlignTo(8, 40, -70)");
+
+            // AlignTo(0, 0, 0) on 1280x720 stage.
+            billing.Layout(1280, 720);
+            int bw = (int)Ms2.Avm2.Rt.ToNumber(billingHost.Get(billingHost.Entity, "width"));
+            int bh = (int)Ms2.Avm2.Rt.ToNumber(billingHost.Get(billingHost.Entity, "height"));
+            double bx = Ms2.Avm2.Rt.ToNumber(billingHost.Get(billingHost.Entity, "x"));
+            double by = Ms2.Avm2.Rt.ToNumber(billingHost.Get(billingHost.Entity, "y"));
+            Assert.That(bx, Is.EqualTo((int)((1280 - bw) * 0.5f)), "billing X must match AlignTo(0, 0, 0)");
+            Assert.That(by, Is.EqualTo((int)((720 - bh) * 0.5f)), "billing Y must match AlignTo(0, 0, 0)");
+
+            // Esc passes through always-on notify toast, but closes billing dialog.
+            Assert.That(notify.EscapeKey(), Is.False);
+            Assert.That(notify.IsClosed, Is.False);
+            Assert.That(billing.EscapeKey(), Is.True);
+            Assert.That(billing.IsClosed, Is.True);
+        }
+        finally
+        {
+            billingHost.Unload();
+            notifyHost.Unload();
+        }
+    }
 }
