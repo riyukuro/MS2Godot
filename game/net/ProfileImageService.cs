@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Ui;
+using Ms2.Ui.Hud;
 using FileAccess = Godot.FileAccess;
 using HttpClient = Godot.HttpClient;
 using Ms2.Formats.Text;
@@ -23,8 +24,11 @@ public sealed partial class ProfileImageService : Node
     static ProfileImages images;
     static GuildMarks marks;
     static ProfileImageService instance;
-    static readonly Dictionary<string, ImageTexture> textures = new(StringComparer.OrdinalIgnoreCase);
-    static readonly Dictionary<string, ImageTexture> markTextures = new(StringComparer.OrdinalIgnoreCase);
+    static readonly LruCache<string, ImageTexture> textures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase);
+    static readonly LruCache<string, ImageTexture> markTextures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The longest upload answer read (a key and a code, ProfileImages.ParseUploadReply).</summary>
+    const int MaxReplySize = 64 << 10;
 
     /// <summary>The run's paths and downloads; the default image is read from the data on first use.</summary>
     public static ProfileImages Images => images ??= New();
@@ -38,7 +42,7 @@ public sealed partial class ProfileImageService : Node
         var im = new ProfileImages { Exists = name => name.Length > 0 && FileAccess.FileExists(Dir + name) };
         im.NoProfile = CommonResource("DEFAULT_PROFILE_IMAGE_PATH");
         im.DownloadRequested += (key, url, name) =>
-            instance?.Fetch(Images.Host, Dir, key, url, name, ok => { if (ok) textures.Remove(name); Images.Downloaded(key, ok); });
+            instance?.Fetch(Images.Host, Dir, key, url, name, textures, ok => Images.Downloaded(key, ok));
         return im;
     }
 
@@ -47,7 +51,7 @@ public sealed partial class ProfileImageService : Node
         var gm = new GuildMarks { Exists = name => name.Length > 0 && FileAccess.FileExists(GuildDir + name) };
         gm.NoGuild = CommonResource("DEFAULT_GUILD_MARK_IMAGE_PATH");
         gm.DownloadRequested += (key, url, name) =>
-            instance?.Fetch(Marks.Host, GuildDir, key, url, name, ok => { if (ok) markTextures.Remove(name); Marks.Downloaded(key, ok); });
+            instance?.Fetch(Marks.Host, GuildDir, key, url, name, markTextures, ok => Marks.Downloaded(key, ok));
         return gm;
     }
 
@@ -84,35 +88,84 @@ public sealed partial class ProfileImageService : Node
     /// <summary>The downloaded guild mark of a file name, or null while it is not there.</summary>
     public static Texture2D MarkTexture(string name) => Load(GuildDir, name, markTextures);
 
-    static Texture2D Load(string dir, string name, Dictionary<string, ImageTexture> cache)
+    /// <summary>A file already in the folder (a download of this run or an earlier one): read and decoded here, at most
+    /// <see cref="ProfileImages.MaxDownloadSize"/> bytes and <see cref="ProfileImages.MaxPictureSide"/> pixels each way (a
+    /// fresh download is decoded off the main thread by <see cref="Fetch"/> and is in the cache already). A file that is not
+    /// such a picture is deleted, so the next ask downloads it again.</summary>
+    static Texture2D Load(string dir, string name, LruCache<string, ImageTexture> cache)
     {
         if (!Ms2.Ui.UgcPaths.SafeFileName(name)) return null;
         if (cache.TryGetValue(name, out var t)) return t;
         if (!FileAccess.FileExists(dir + name)) return null;
-        var img = Image.LoadFromFile(ProjectSettings.GlobalizePath(dir + name));
-        if (img == null || img.IsEmpty()) return null;
-        return cache[name] = ImageTexture.CreateFromImage(img);
+        string g = ProjectSettings.GlobalizePath(dir + name);
+        using var img = Decode(ReadCapped(g));
+        if (img == null) { DirAccess.RemoveAbsolute(dir + name); return null; }
+        var tex = ImageTexture.CreateFromImage(img);
+        cache.Set(name, tex);
+        return tex;
     }
 
-    /// <summary>A key's download into <paramref name="dir"/> (a .part file renamed when complete); <paramref name="done"/> gets
-    /// whether the file is in. No <paramref name="host"/> (the caller's, which built <paramref name="url"/>): failed at once.</summary>
-    void Fetch(string host, string dir, string key, string url, string name, Action<bool> done)
+    /// <summary>The file's bytes, null when it does not read or is longer than a picture can be.</summary>
+    static byte[] ReadCapped(string path)
+    {
+        try
+        {
+            var f = new System.IO.FileInfo(path);
+            return f.Exists && f.Length > 0 && f.Length <= ProfileImages.MaxDownloadSize ? System.IO.File.ReadAllBytes(path) : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>A downloaded picture's image (any thread): a PNG or JPEG whose header claims no more than
+    /// <see cref="ProfileImages.MaxPictureSide"/> pixels each way, else null (nothing decoded).</summary>
+    static Image Decode(byte[] bytes)
+    {
+        var kind = UgcImageInfo.Decodable(bytes, ProfileImages.MaxPictureSide);
+        if (kind is not (UgcImageInfo.Kind.Png or UgcImageInfo.Kind.Jpeg)) return null;
+        var img = new Image();
+        var err = kind == UgcImageInfo.Kind.Png ? img.LoadPngFromBuffer(bytes) : img.LoadJpgFromBuffer(bytes);
+        if (err == Error.Ok && !img.IsEmpty()) return img;
+        img.Dispose();
+        return null;
+    }
+
+    /// <summary>
+    /// A key's download into <paramref name="dir"/> (a .part file renamed when complete); <paramref name="done"/> gets
+    /// whether the file is in. No <paramref name="host"/> (the caller's, which built <paramref name="url"/>) or a name that is
+    /// not a plain file name: failed at once. The request runs on its own thread and stops at
+    /// <see cref="ProfileImages.MaxDownloadSize"/>; the body is decoded on a worker (<see cref="Decode"/>), and only a
+    /// picture is kept: its texture goes into <paramref name="cache"/> on the main thread before <paramref name="done"/>.
+    /// </summary>
+    void Fetch(string host, string dir, string key, string url, string name, LruCache<string, ImageTexture> cache, Action<bool> done)
     {
         if (string.IsNullOrEmpty(host) || Ms2.Ui.UgcPaths.FileUnder(dir, name) == null) { done(false); return; }
         DirAccess.MakeDirRecursiveAbsolute(dir);
         string part = dir + name + ".part";
-        var http = new HttpRequest { DownloadFile = part, Timeout = 20 };
+        var http = new HttpRequest { DownloadFile = part, Timeout = 20, BodySizeLimit = ProfileImages.MaxDownloadSize, UseThreads = true };
         AddChild(http);
         http.RequestCompleted += (result, code, _, _) =>
         {
-            bool ok = result == (long)HttpRequest.Result.Success && code == 200 && FileAccess.FileExists(part);
-            if (ok) ok = DirAccess.RenameAbsolute(part, dir + name) == Error.Ok;
-            if (!ok && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
-            GD.Print($"ugc images: {(ok ? "downloaded" : $"download failed ({result}, {code})")} {key}");
             http.QueueFree();
-            done(ok);
+            if (result != (long)HttpRequest.Result.Success || code != 200 || !FileAccess.FileExists(part))
+            {
+                Finish(null, $"download failed ({(HttpRequest.Result)result}, {code})");
+                return;
+            }
+            string g = ProjectSettings.GlobalizePath(part);
+            System.Threading.Tasks.Task.Run(() => Decode(ReadCapped(g))).ContinueWith(t =>
+                Callable.From(() => Finish(t.IsCompletedSuccessfully ? t.Result : null, "not a picture")).CallDeferred());
         };
         if (http.Request(url) != Error.Ok) { http.QueueFree(); done(false); }
+
+        void Finish(Image img, string why)
+        {
+            bool ok = img != null && DirAccess.RenameAbsolute(part, dir + name) == Error.Ok;
+            if (ok) cache.Set(name, ImageTexture.CreateFromImage(img));
+            img?.Dispose();
+            if (!ok && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
+            GD.Print($"ugc images: {(ok ? "downloaded" : why)} {key}");
+            done(ok);
+        }
     }
 
     /// <summary>
@@ -130,7 +183,7 @@ public sealed partial class ProfileImageService : Node
 
     void Post(string url, byte[] body, int tries, Action<int, string> done)
     {
-        var http = new HttpRequest { Timeout = 20 };
+        var http = new HttpRequest { Timeout = 20, BodySizeLimit = MaxReplySize, UseThreads = true };
         AddChild(http);
         http.RequestCompleted += (result, code, _, reply) =>
         {
@@ -139,7 +192,12 @@ public sealed partial class ProfileImageService : Node
             if ((c == 5 || c == 6) && tries > 1)
             {
                 GD.Print($"profile images: upload answer {code} '{System.Text.Encoding.UTF8.GetString(reply ?? Array.Empty<byte>())}', trying again");
-                GetTree().CreateTimer(0.5, ignoreTimeScale: true).Timeout += () => Post(url, body, tries - 1, done);
+                GetTree().CreateTimer(0.5, ignoreTimeScale: true).Timeout += () =>
+                {
+                    // the tree's timer outlives the service (the session's end): then this answer is the last one
+                    if (!IsInstanceValid(this) || !IsInsideTree()) { done(c, text); return; }
+                    Post(url, body, tries - 1, done);
+                };
                 return;
             }
             done(c, text);

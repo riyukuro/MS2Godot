@@ -70,7 +70,8 @@ public sealed class UgcFileService : IUgcFiles
         string from = Global(src), to = Global(dst);
         if (from.Length == 0) return 0x3d;
         if (to.Length == 0) return 0x49;
-        var img = Image.LoadFromFile(from);
+        if (!Decodable(from)) return 0x3d;
+        using var img = Image.LoadFromFile(from);
         if (img == null || img.IsEmpty()) return 0x3d;
         if (System.IO.File.Exists(to)) System.IO.File.Delete(to);
         if (img.IsCompressed() && img.Decompress() != Error.Ok) return 0x3f;
@@ -167,7 +168,23 @@ public sealed class UgcFileService : IUgcFiles
 
     // ---- the movies' images ------------------------------------------------------------------------------------------
 
-    static readonly Dictionary<string, (long Write, ImageTexture Texture)> textures = new(StringComparer.Ordinal);
+    /// <summary>The largest Custom image decoded, each way (the upload list keeps UGCImgUploadSizeLimit, 1024 by default;
+    /// the thumbnails are 107): a header that claims more is not decoded.</summary>
+    public const int MaxImageSide = 4096;
+
+    /// <summary>The movies' Custom textures kept: the ones used longest ago go first.</summary>
+    static readonly Ms2.Ui.LruCache<string, (long Write, ImageTexture Texture)> textures = new(64, StringComparer.Ordinal);
+
+    /// <summary>An image file whose header reads (PNG, DDS, JPEG) at no more than <see cref="MaxImageSide"/> each way.</summary>
+    static bool Decodable(string global)
+    {
+        try
+        {
+            using var s = System.IO.File.OpenRead(global);
+            return UgcImageInfo.Decodable(s, MaxImageSide) != UgcImageInfo.Kind.None;
+        }
+        catch (Exception) { return false; }
+    }
 
     /// <summary>
     /// The texture of a movie url's path under Custom (the thumbnails "./Custom/Thumbnail/&lt;title&gt;.png"), null for any
@@ -182,10 +199,11 @@ public sealed class UgcFileService : IUgcFiles
         if (!f.Exists) { textures.Remove(l); return null; }
         long write = f.LastWriteTimeUtc.Ticks;
         if (textures.TryGetValue(l, out var c) && c.Write == write) return c.Texture;
-        var img = Image.LoadFromFile(g);
+        if (!Decodable(g)) return null;
+        using var img = Image.LoadFromFile(g);
         if (img == null || img.IsEmpty()) return null;
         var t = ImageTexture.CreateFromImage(img);
-        textures[l] = (write, t);
+        textures.Set(l, (write, t));
         return t;
     }
 }

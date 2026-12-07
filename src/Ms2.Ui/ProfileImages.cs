@@ -137,6 +137,18 @@ public sealed class ProfileImages
     /// <summary>The upload's size range: 1 byte to under 1 MiB.</summary>
     public const int MaxUploadSize = 1 << 20;
 
+    /// <summary>The longest download body a picture or mark can be: one uploaded is under <see cref="MaxUploadSize"/>; a
+    /// longer answer is not a picture and is cut off (no file written).</summary>
+    public const int MaxDownloadSize = MaxUploadSize;
+
+    /// <summary>The largest picture decoded, each way: the upload folder's UGCImgUploadSizeLimit (its Define default 1024,
+    /// <see cref="GameTables.UGCImgUploadSizeLimit"/>). A downloaded file whose header claims more is not decoded.</summary>
+    public const int MaxPictureSide = 1024;
+
+    /// <summary>The downloaded pictures' textures kept, each kind (profile pictures, guild marks): the ones used longest
+    /// ago go first.</summary>
+    public const int TextureCacheSize = 256;
+
     /// <summary>Where the upload is posted: m_strPath + "urq.aspx"; null without a base (SOAP mode 1).</summary>
     public string UploadUrl => string.IsNullOrEmpty(UploadBase) ? null : UploadBase + "urq.aspx";
 
