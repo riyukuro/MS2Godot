@@ -76,6 +76,7 @@ public partial class HudScene
             OpenUrl = WebBrowser.OpenExternal,                                 // FUN_1418fe1c0
             StoryBookId = t.WriteMusicStoryBookId,
             OpenBook = id => CartoonBookState.OpenBook(id, 0x22, c.EntityLayer, CartoonOpen ? cartoon : null, OpenCartoon),
+            CloseStoryBook = id => { if (CartoonOpen && CartoonBookState.BookId == id) cartoon.Close(); },
             PickSavePath = done => PickMusicFile(true, done),
             PickLoadPath = done => PickMusicFile(false, done),
         };

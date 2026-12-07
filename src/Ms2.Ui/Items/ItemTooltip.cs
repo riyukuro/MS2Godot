@@ -197,35 +197,46 @@ public sealed partial class ItemTooltip
     /// </summary>
     string GemName(Item item) => item.Record is { GemType: 11 } rec ? Tables.StringTableText(0x3b, rec.GemPetId) : "";
 
+    /// <summary>CItem::FUN_140525790 (item.cpp:825): a custom-note score with a non-empty music block (writer set).</summary>
+    static bool IsWrittenCustomScore(Item item) =>
+        item.Data.IsScoreItem && item.Data.CustomNote && item.Record is { HasMusic: true } r && r.MusicWriter.Length > 0;
+
+    /// <summary>CItem::FUN_140525730 (item.cpp:813): a custom-note score with an empty music block (writer empty).</summary>
+    static bool IsEmptyCustomScore(Item item) =>
+        item.Data.IsScoreItem && item.Data.CustomNote && item.Record is { HasMusic: true } r && r.MusicWriter.Length == 0;
+
     /// <summary>
     /// FUN_1409d0710 (astooltip.cpp:2131), "itemDescription": the string table's tooltipDescription with its value words
-    /// replaced (ReplaceValueWords: the local player's name; the gender words read no gender here, none of the item texts
-    /// use them). Not ported, so the member is left out: an item with a UGC block (the UGC text 0xf3 or "" by
-    /// CItemUgc::FUN_1406321a0 and the look path, for a UGC type or cube mesh item) and a score item (a custom score's
-    /// BlockFormat(0x9be, mastery max)); both need what the port does not read.
+    /// replaced (ReplaceValueWords: the local player's name); a written custom score (FUN_140525790, :2154-2163) shows
+    /// BlockFormat(0x9be, masteryValueMax). Not ported: a UGC block item's UGC text 0xf3.
     /// </summary>
     public void SetItemDescription(Item item)
     {
         var d = item.Data;
-        if (item.Record?.HasUgc == true || d.IsScoreItem) return;
+        if (item.Record?.HasUgc == true) return;
+        if (IsWrittenCustomScore(item))
+        {
+            Data["itemDescription"] = Format(Tables.Common(0x9be), d.MusicMasteryValueMax);
+            return;
+        }
         string text = Tables.ItemDescription(d.Id, "tooltipDescription");
         Data["itemDescription"] = Tables.ReservedWords.ReplaceValueWords(text, model.HasLocalPlayer ? model.Player.Name : null);
     }
 
     /// <summary>
     /// FUN_1409d0a80 (astooltip.cpp:2178), "itemGuideDescription": the string table's guideDescription, then m_50 (set
-    /// only by the shop and merat market tooltips, FUN_1409dbc30). Ported: the plain text, with an install object's rights
-    /// (objCode: FormatStringId 0xafa / 0xaf9, <see cref="InstallRights"/>). Not ported, so the member is left out: a UGC
-    /// block, a score, a multi-ride item with feature 0xad (s_multi_riding_item_desc and the UGC counts FUN_141901d20 /
-    /// f70), a gacha box (type 0x1a, its item list), the InstallBillBoard limits, an install item (the housing level and
-    /// trophy lines as by id, then the owner's house forms and the stock counts BlockFormat(0x6fd, FUN_141901f70,
-    /// FUN_141901d20)), and a type 0x19 item (the expiry notice by FUN_1409e0450).
+    /// only by the shop and merat market tooltips, FUN_1409dbc30). A written custom score (FUN_140525790, :2197-2201)
+    /// shows GetStringCommon(0x9bf). Ported: the plain text, with an install object's rights (objCode: FormatStringId
+    /// 0xafa / 0xaf9, <see cref="InstallRights"/>). Not ported: a UGC block, multi-ride item with feature 0xad, gacha
+    /// box (type 0x1a), InstallBillBoard, install item housing/stock counts, type 0x19 expiry notice.
     /// </summary>
     public void SetItemGuideDescription(Item item)
     {
         var d = item.Data;
         string text = null;
-        if (!(item.Record?.HasUgc == true || d.IsScoreItem)
+        if (IsWrittenCustomScore(item))
+            text = Tables.Common(0x9bf);                                                  // astooltip.cpp:2197-2201
+        else if (item.Record?.HasUgc != true
             && !(d.IsMultiRideItem && model.IsFeatureEnabled(0xad))
             && !(d.Type == 0x1a || d.FunctionName == "InstallBillBoard" || d.IsInstallItem || d.Type == 0x19))
             text = InstallRights(d.InstallObjCode, Tables.ItemDescription(d.Id, "guideDescription"));   // :2262-2268
@@ -245,9 +256,9 @@ public sealed partial class ItemTooltip
     /// (the full layout stops for any pet, the compact one after the size-up row of a type 1 pet); the full layout then
     /// stops for a ChatEmoticonAdd item (<see cref="ChatEmoticonStatText"/>, FUN_1409daff0) and a QuestStart item
     /// (CItemData::HasQuestStartFunction, itemdata.cpp:1093); both then take the constant-stat rows
-    /// (<see cref="SetConstantStat"/>) and last a score item's text (FUN_1409da1c0).
+    /// (<see cref="SetConstantStat"/>) and last a score item's text (<see cref="ScoreStatText"/>, FUN_1409da1c0).
     /// A type 1 (taming) pet's row is s_word_petlevel_sizeup with the pet level (FUN_1409d1d80 :2398-2410, FUN_1409d26d0 :2466-2480).
-    /// STILL-OPEN, so nothing is set for them: the quest-book text, the score text. A QuestStart item whose first
+    /// STILL-OPEN, so nothing is set for it: the quest-book text. A QuestStart item whose first
     /// argument is 0 (FUN_1408d1fd0) goes on in the client; it is not an equip item, so only the score text would differ.
     /// </summary>
     public void SetStatDescription(Item item)
@@ -276,7 +287,49 @@ public sealed partial class ItemTooltip
             if (d.FunctionName == "QuestStart") return;
         }
         if (SetConstantStat(item)) return;
-        // d.IsScoreItem: FUN_1409da1c0, STILL-OPEN
+        if (d.IsScoreItem)
+        {
+            string scoreText = ScoreStatText(item);
+            if (scoreText.Length != 0)
+                Data["statDescription"] = new Dictionary<string, object> { ["type"] = 0, ["text"] = scoreText };
+        }
+    }
+
+    /// <summary>ASTooltip::FUN_1409da1c0 @0x1409da1c0 (astooltip.cpp:3656-3670) and FUN_1409da3d0 @0x1409da3d0 (:3674-3694):
+    /// empty custom score -> BlockFormat(0x9c0, noteLengthMax); otherwise BlockFormat(0x9c1, recommendCategoryName, duration).</summary>
+    string ScoreStatText(Item item)
+    {
+        var d = item.Data;
+        string str = "";
+        if (IsEmptyCustomScore(item))
+            str = d.CustomNote
+                ? Format(Tables.Common(0x9c0), d.MusicNoteLengthMax)
+                : Format(Tables.Common(0x9c1), CategoryName(d.MusicRecommendCategory), ScoreTimeSpan((uint)(d.MusicPlayTime / 1000)));
+        if (str.Length == 0)
+        {
+            int durMs = Ms2.Ui.Hud.InstrumentManager.ScoreDuration(item);
+            uint secs = durMs > 0 ? (uint)(durMs / 1000) : 0u;
+            int cat = d.CustomNote ? (item.Record is { HasMusic: true } r ? r.MusicCategory : 0) : d.MusicRecommendCategory;
+            str = Format(Tables.Common(0x9c1), CategoryName(cat), ScoreTimeSpan(secs));
+        }
+        return str;
+    }
+
+    string CategoryName(int categoryId) =>
+        Tables.Instruments.FindCategory(categoryId) is { } c ? Common("s_play_instrument_instrument_category_name_" + c.Id) : "";
+
+    /// <summary>FUN_141b708a0(seconds, true) (util.cpp:999, astooltip.cpp:3666,3690): time span with seconds using Tables.Common.</summary>
+    string ScoreTimeSpan(uint seconds)
+    {
+        if (seconds < 60) return Format(Tables.Common(0x97b), seconds);
+        if (seconds < 3600)
+        {
+            uint m = seconds / 60, s = seconds % 60;
+            return s == 0 ? Format(Tables.Common(0x97c), m) : Format(Tables.Common(0x97e), m, s);
+        }
+        uint h = seconds / 3600, mm = seconds / 60 % 60, rest = seconds % 60;
+        if (rest != 0) return Format(Tables.Common(0x980), h, mm, rest);
+        return mm == 0 ? Format(Tables.Common(0x97d), h) : Format(Tables.Common(0x97f), h, mm);
     }
 
     /// <summary>
@@ -664,17 +717,16 @@ public sealed partial class ItemTooltip
 
     /// <summary>
     /// ASTooltip::FUN_1409d3470 (astooltip.cpp:2574), "extraComment", set only when the text is not empty. A score item
-    /// (IsScoreItem) gets FUN_1409d9c50's text; else a gemstone (FUN_14053d840) with feature 0x2e that has a next tier in
+    /// (IsScoreItem) gets FUN_1409d9c50 (:3609-3651); else a gemstone (FUN_14053d840) with feature 0x2e that has a next tier in
     /// the upgrade table s_msg_tooltip_gemstone_enable_upgrade (0x9c3) and, with ingredients, a line of
     /// s_msg_tooltip_gemstone_enable_upgrade_ingredients listing their names; else a type 0x10 item its mastery recipes
     /// (<see cref="MasteryRecipeText"/>); else a ChatEmoticonAdd item (<see cref="ChatEmoticonExtraComment"/>, FUN_1409daa30).
-    /// STILL-OPEN: FUN_1409d9c50 (the score item text) is not ported; the member is left out for score items.
     /// </summary>
     public void SetExtraComment(Item item)
     {
         var d = item.Data;
         string text = "";
-        if (d.IsScoreItem) { }                                                              // FUN_1409d9c50: STILL-OPEN
+        if (d.IsScoreItem) text = ScoreExtraComment(item);                                  // FUN_1409d9c50 (astooltip.cpp:2581,3609)
         else if (d.IsGemstone)
         {
             if (!model.IsFeatureEnabled(0x2e)) return;
@@ -697,6 +749,19 @@ public sealed partial class ItemTooltip
         else if (d.Type == 0x10) text = MasteryRecipeText(item);
         else if (d.FunctionName == "ChatEmoticonAdd") text = ChatEmoticonExtraComment(d);
         if (text.Length != 0) Data["extraComment"] = text;
+    }
+
+    /// <summary>ASTooltip::FUN_1409d9c50 @0x1409d9c50 (astooltip.cpp:3609-3627) and FUN_1409d9f30 @0x1409d9f30 (:3635-3651):
+    /// empty custom score -> BlockFormat(0x9bd, playCount) (0x9bb if non-custom); otherwise RemainUses &gt; 0 -> BlockFormat(0x9bb, n),
+    /// else BlockFormat(0x9bc, n).</summary>
+    string ScoreExtraComment(Item item)
+    {
+        var d = item.Data;
+        if (!d.IsScoreItem) return "";
+        if (IsEmptyCustomScore(item))
+            return Format(Tables.Common(d.CustomNote ? 0x9bd : 0x9bb), d.MusicPlayCount);
+        int count = item.Record?.RemainUses ?? 0;
+        return Format(Tables.Common(count > 0 ? 0x9bb : 0x9bc), count);
     }
 
     /// <summary>Unk_Inventory::FUN_140a5f180(id, 0) (inventory.cpp:782) on g_143ab2a90: the amounts of the local player's bag
@@ -762,23 +827,29 @@ public sealed partial class ItemTooltip
     /// <summary>
     /// ASTooltip::SetItemCreateTime (astooltip.cpp:1849), "itemCreateTime": for a cube texture mesh item or a UGC type
     /// item with a UGC look, s_ugc_upload_must_profile when the look has no UGC id, else s_item_edit_time with the
-    /// author and the creation time in the server zone, and "designOrgItemName" the item's name. A custom music score's
-    /// writer (s_msg_tooltip_musicscore_writer, by the music score table's custom note) is not ported.
+    /// author and the creation time in the server zone, and "designOrgItemName" the item's name. For a custom music
+    /// score (FUN_140525680, astooltip.cpp:1879-1884), FormatStringId(0x9c2, writer) when writer is non-empty.
     /// </summary>
     public void SetItemCreateTime(Item item)
     {
         var d = item.Data;
-        if (!(d.HasCubeTextureMesh || d.IsUgcType)) return;
-        var look = item.Record?.Ugc;
-        if (look == null) return;
-        if (look.Uid == 0)
+        if (d.HasCubeTextureMesh || d.IsUgcType)
         {
-            Data["itemCreateTime"] = Common("s_ugc_upload_must_profile");                      // 0x46a
-            return;
+            var look = item.Record?.Ugc;
+            if (look == null) return;
+            if (look.Uid == 0)
+            {
+                Data["itemCreateTime"] = Common("s_ugc_upload_must_profile");                      // 0x46a
+                return;
+            }
+            var t = Ms2.Net.MsTime.LocalTm(look.CreationTime);
+            Data["itemCreateTime"] = CommonF("s_item_edit_time", look.Author, t.Year, t.Month, t.Day, t.Hour, t.Minute, t.Second);   // 0xb7
+            Data["designOrgItemName"] = Tables.ItemName(d.Id);                                    // CStringTable::FUN_141811980(1, id)
         }
-        var t = Ms2.Net.MsTime.LocalTm(look.CreationTime);
-        Data["itemCreateTime"] = CommonF("s_item_edit_time", look.Author, t.Year, t.Month, t.Day, t.Hour, t.Minute, t.Second);   // 0xb7
-        Data["designOrgItemName"] = Tables.ItemName(d.Id);                                    // CStringTable::FUN_141811980(1, id)
+        else if (d.IsScoreItem && d.CustomNote && item.Record is { HasMusic: true } rec && !string.IsNullOrEmpty(rec.MusicWriter))
+        {
+            Data["itemCreateTime"] = Format(Tables.Common(0x9c2), rec.MusicWriter);
+        }
     }
 
     /// <summary>

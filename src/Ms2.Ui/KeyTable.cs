@@ -580,6 +580,21 @@ public sealed class KeyTable : IKeyTable
     /// they never carry a DefaultKey binding here.)</summary>
     public string GetKeyName(int key) => byId.TryGetValue(key, out var k) ? k.Name : "";
 
+    /// <summary>CKeyTable::GetKeyDisplayName @0x14142d580 (client/ms2/keytable.cpp:1372-1391): short display label for
+    /// modifier keys (LCtrl/RCtrl/LWindow/RWindow/LAlt/RAlt/LShift/RShift), falling back to <see cref="GetKeyName"/>.</summary>
+    public string GetKeyDisplayName(int key) => key switch
+    {
+        0x1d => "LCtrl",
+        0x6b => "RCtrl",
+        0x82 => "LWindow",
+        0x83 => "RWindow",
+        0x38 => "LAlt",
+        0x76 => "RAlt",
+        0x2a => "LShift",
+        0x36 => "RShift",
+        _ => GetKeyName(key),
+    };
+
     /// <summary>LoadKeySettingTable (:2148): table/keySetting.xml's &lt;key&gt; rows that pass IsElementAvailable and whose
     /// locale is in the list, appended to their category's list.</summary>
     void LoadKeySettingTable(PackSet packs)

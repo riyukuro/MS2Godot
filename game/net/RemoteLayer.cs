@@ -141,6 +141,16 @@ public sealed partial class RemoteLayer : Node3D
     public readonly FieldTracker Tracker = new();
     public int UsersSpawned, NpcsAdded;
     public int UserCount => users.Count;
+    public bool IsUserPlayingInstrument(int objectId) =>
+        users.TryGetValue(objectId, out var r) && r.Pc?.States.Cur == RemotePcStates.StatePlayInstrument;
+    public void SetUserInstrumentAnimSpeed(int objectId, float speed)
+    {
+        if (users.TryGetValue(objectId, out var r)) r.Pc?.SetPlayInstrumentAnimSpeed(speed);
+    }
+    public void OnUserInstrumentMotionLevel(int objectId, int level)
+    {
+        if (users.TryGetValue(objectId, out var r)) r.Pc?.OnPlayInstrumentMotionLevel(level);
+    }
     public int NpcCount => npcs.Count;
     /// <summary><see cref="NpcLayer.PendingBakes"/>.</summary>
     public int NpcPendingBakes => npcs.PendingBakes;
@@ -1292,6 +1302,12 @@ public sealed partial class RemoteLayer : Node3D
         pc.CoupleTable = () => Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).CoupleEmotions;
         pc.CouplePathLoader = CouplePathLoader;
         pc.HookCouple();
+        pc.PlayInstrumentLookup = itemId =>
+        {
+            var t = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+            return t.Items.Get(itemId) is { InstrumentId: > 0 } it ? t.Instruments.FindInstrument(it.InstrumentId) : null;
+        };
+        pc.HookPlayInstrument();
         HookMagics(r);
         pc.Spawn();
         // PC::vfunc_10 (a hurt spawn) and OnAddUser's SetEmotion of the packet's emotion byte (scenestategame.cpp:11188,

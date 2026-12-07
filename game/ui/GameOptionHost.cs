@@ -257,16 +257,16 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public void EnchantEffectChanged(bool on) => EnchantEffectToggled?.Invoke(on);
 
     public SoundFlag SoundFlag => GameOptions.SoundFlag;
-    /// <summary>CInstrumentManager::IsPerforming: whether the local player is currently performing an instrument.</summary>
+    /// <summary>CInstrumentManager::GetRefs() > 0 (gameoptionstruct.cpp:2730): suppresses BGM when bOffBgmWhilePlayInstrument is set.</summary>
     public Func<bool> IsInstrumentPlaying;
     public bool InstrumentPlaying => IsInstrumentPlaying?.Invoke() ?? false;
     /// <summary>g_bAppActive: the window has the focus (<see cref="SoundMix.AppActive"/>, set by FieldAudio's focus notification).</summary>
     public bool AppActive => SoundMix.Shared.AppActive;
     public void ApplySoundVolumes(SoundVolumes volumes) => FieldAudio.ApplyVolumes(volumes);
     /// <summary>
-    /// CGameOptionSoundDefault::vfunc_10 (@0x1412585a0): refreshes active instrument volume from SoundOption.
-    /// SoundDefaultPage.Save() already calls ApplySoundVolumes immediately prior, so this only notifies the
-    /// synth/instrument player. STILL-OPEN: synth/instrument volume subscriber lands with the synth player.
+    /// CGameOptionSoundDefault::vfunc_10 (@0x1412585a0): refreshes active instrument volume from SoundOption via
+    /// CInstrumentManager::UpdateVolume(true) (gameoptionstruct.cpp:645, instrumentmanager.cpp:1265).
+    /// SoundDefaultPage.Save() already calls ApplySoundVolumes immediately prior, so this only notifies the instrument player.
     /// </summary>
     public Action InstrumentVolumeUpdated;
     public void UpdateInstrumentVolume() => InstrumentVolumeUpdated?.Invoke();

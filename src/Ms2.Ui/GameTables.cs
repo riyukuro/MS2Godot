@@ -145,6 +145,8 @@ public sealed partial class GameTables
         RideeCameraMinDistance = k.Float("UgcshopRideeCameraMinDistance", RideeCameraMinDistance);
         RideeCameraZoomVelocity = k.Float("UgcshopRideeCameraZoomVelocity", RideeCameraZoomVelocity);
         WriteMusicStoryBookId = k.Int("WriteMusicStoryBookID", WriteMusicStoryBookId);
+        MusicListenInRadius = k.Float("MusicListenInRadius", MusicListenInRadius);
+        MusicListenOutRadius = k.Float("MusicListenOutRadius", MusicListenOutRadius);
         WeddingInvitationMeso = k.Long("WeddingInvitationMeso", WeddingInvitationMeso);
         WeddingProposeItemId = k.Int("WeddingProposeItemID", WeddingProposeItemId);
         WeddingProposeCooltime = k.Int("WeddingProposeCooltime", WeddingProposeCooltime);
@@ -782,6 +784,9 @@ public sealed partial class GameTables
     }
 
     public int WriteMusicStoryBookId;
+    /// <summary>ClientConstants MusicListenInRadius / MusicListenOutRadius (Define defaults 900 and 2200,
+    /// unit_1402ab440_constantsblocks.cpp:1506-1507): CInstrumentManager::UpdateVolume distance falloff (instrumentmanager.cpp:1294-1340).</summary>
+    public float MusicListenInRadius = 900f, MusicListenOutRadius = 2200f;
     /// <summary>ClientConstants WeddingInvitationMaxCount (Define default 70, unit_1402ab440_constantsblocks.cpp:1223; GetWeddingInvitationMaxCount
     /// @0x140900f00) and WeddingInvitationMeso (default 1000, :1226; GetWeddingInvitationMeso @0x140900da0, the price of one invitation).</summary>
     public int WeddingInvitationMaxCount = 70;

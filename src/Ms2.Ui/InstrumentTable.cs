@@ -13,8 +13,21 @@ namespace Ms2.Ui;
 /// </summary>
 public sealed class InstrumentTable
 {
-    /// <summary>An instrument: its category, the equip item that opens it and how many scores a solo relay holds.</summary>
-    public readonly record struct Instrument(int Id, int Category, int EquipItemId, int SoloRelayScoreCount);
+    /// <summary>An instrument (CInstrumentData, unit_14072bdc0_instrumenttable.cpp:47-66): its category, equip item,
+    /// solo relay count, model/effect assets and ready/play animation sequence names.</summary>
+    public readonly record struct Instrument(int Id, int Category, int EquipItemId, int SoloRelayScoreCount)
+    {
+        public string Asset { get; init; } = "";
+        public string ReadyEffect { get; init; } = "";
+        public string PlayEffect { get; init; } = "";
+        public bool IsExpensive { get; init; }
+        public string AnimationReady { get; init; } = "";
+        public string AnimationPlayIdle { get; init; } = "";
+        public string AnimationPlayLevel1 { get; init; } = "";
+        public string AnimationPlayLevel2 { get; init; } = "";
+        public string AnimationPlayLevel3 { get; init; } = "";
+        public string AnimationPlayLevel4 { get; init; } = "";
+    }
 
     /// <summary>A category: the General MIDI program, the percussion id (above 0: a drum kit) and the default octave text.
     /// CInstrumentCategoryData m_strDefaultOctave is a CString read raw (unit_14072bdc0_instrumenttable.cpp:106, "" without the
@@ -48,7 +61,19 @@ public sealed class InstrumentTable
         var t = new InstrumentTable();
         if (packs == null) return t;
         foreach (var e in Rows(packs, "table/instrumentinfo.xml", "instrument"))
-            t.instruments[Num(e, "id")] = new Instrument(Num(e, "id"), Num(e, "category"), Num(e, "equipItemId"), Num(e, "soloRelayScoreCount"));
+            t.instruments[Num(e, "id")] = new Instrument(Num(e, "id"), Num(e, "category"), Num(e, "equipItemId"), Num(e, "soloRelayScoreCount"))
+            {
+                Asset = (string)e.Attribute("asset") ?? "",
+                ReadyEffect = (string)e.Attribute("readyEffect") ?? "",
+                PlayEffect = (string)e.Attribute("playEffect") ?? "",
+                IsExpensive = ((string)e.Attribute("isExpensive") ?? "") is "1" or "true" or "True",
+                AnimationReady = (string)e.Attribute("animationReady") ?? "",
+                AnimationPlayIdle = (string)e.Attribute("animationPlayIdle") ?? "",
+                AnimationPlayLevel1 = (string)e.Attribute("animationPlayLevel1") ?? "",
+                AnimationPlayLevel2 = (string)e.Attribute("animationPlayLevel2") ?? "",
+                AnimationPlayLevel3 = (string)e.Attribute("animationPlayLevel3") ?? "",
+                AnimationPlayLevel4 = (string)e.Attribute("animationPlayLevel4") ?? "",
+            };
         foreach (var e in Rows(packs, "table/instrumentcategoryinfo.xml", "category"))
             t.categories[Num(e, "id")] = new Category(Num(e, "id"), Num(e, "GMId"), Num(e, "percussionId"), (string)e.Attribute("defaultOctave") ?? "")
                 { Icon = (string)e.Attribute("icon") ?? "" };

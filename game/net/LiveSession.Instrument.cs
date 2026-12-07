@@ -57,6 +57,79 @@ public partial class LiveSession
     /// <summary>GetTickCountMs2 of the client session: the clock the instrument manager's start ticks count against.</summary>
     public int ClientTick => game?.Session.ElapsedMs ?? 0;
 
+    /// <summary>The own player's position in MS2 coordinates (pMe->vfunc_18(), instrumentmanager.cpp:624,1293).</summary>
+    public System.Numerics.Vector3 OwnPositionMs2
+    {
+        get
+        {
+            if (player == null || !IsInstanceValid(player)) return default;
+            var p = Ms2Godot.World.FieldPortals.ToMs2(player.GlobalPosition);
+            return new System.Numerics.Vector3((float)p.X, (float)p.Y, (float)p.Z);
+        }
+    }
+
+    /// <summary>True when a local player exists in the field (WorldService::GetLocalPlayer != null).</summary>
+    public bool HasOwnPlayer => selfObject >= 0 && player != null && IsInstanceValid(player);
+
+    /// <summary>CInstrumentManager::IsBlocked @0x140d09dd0 (instrumentmanager.cpp:1113): checks if actor <paramref name="objectId"/>
+    /// is on the local player's buddy block list.</summary>
+    public bool IsActorBlockedBuddy(int objectId)
+    {
+        if (objectId == 0 || objectId == selfObject || remote == null) return false;
+        foreach (var pc in remote.Pcs)
+            if (pc.ObjectId == objectId) return pc.CharacterId != 0 && Buddies.IsBlocked(pc.CharacterId);
+        return false;
+    }
+
+    /// <summary>Enters StatePlayInstrument (0x2f) on the own PC (StatePlayInstrument::vfunc_4, stateplayinstrumentdata.cpp:227).</summary>
+    public bool EnterOwnPlayInstrument(int itemId, int instrumentId, Ms2.Net.Replay.InstrumentAnimations anims, Action onExited)
+    {
+        if (!HasOwnPlayer) return false;
+        player.InstrumentMasteryGrade = () => MasteryGradeOf(2);
+        if (ownPlayInstrumentExitHook != null) player.PlayInstrumentLeft -= ownPlayInstrumentExitHook;
+        ownPlayInstrumentExitHook = onExited;
+        if (onExited != null) player.PlayInstrumentLeft += onExited;
+        return player.EnterPlayInstrument(itemId, instrumentId, anims);
+    }
+
+    Action ownPlayInstrumentExitHook;
+
+    /// <summary>Updates sub-state (0x7d..0x81) on the own PC's StatePlayInstrument (stateplayinstrumentdata.cpp:436).</summary>
+    public void SetOwnPlayInstrumentSub(int sub)
+    {
+        if (HasOwnPlayer) player.SetPlayInstrumentSub(sub);
+    }
+
+    /// <summary>Leaves StatePlayInstrument (0x2f) to StateIdle on the own PC (uiplayinstrumentdialog.cpp:489-490).</summary>
+    public void LeaveOwnPlayInstrument()
+    {
+        if (HasOwnPlayer) player.LeavePlayInstrument();
+    }
+
+    /// <summary>PlayEvents: returns true if actor <paramref name="objectId"/> exists in the field (WorldService::FindPCById).</summary>
+    public bool InstrumentActorExists(int objectId) =>
+        objectId == selfObject ? HasOwnPlayer : (remote?.HasUser(objectId) ?? false);
+
+    /// <summary>PlayEvents: returns true if actor <paramref name="objectId"/> is currently in state 0x2f (GetCurStateId() == 0x2f).</summary>
+    public bool InstrumentActorInPlayState(int objectId) =>
+        objectId == selfObject
+            ? HasOwnPlayer && player.State == Player.MoveState.PlayInstrument
+            : (remote?.IsUserPlayingInstrument(objectId) ?? false);
+
+    /// <summary>PlayEvents tempo (instrumentmanager.cpp:1389) and OnPerformEnd reset to 1.0f (:1012): PC::FUN_14165ebb0(speed).</summary>
+    public void SetInstrumentActorAnimSpeed(int objectId, float speed)
+    {
+        if (objectId == selfObject) { if (HasOwnPlayer) player.SetPlayInstrumentAnimSpeed(speed); return; }
+        remote?.SetUserInstrumentAnimSpeed(objectId, speed);
+    }
+
+    /// <summary>PlayEvents motion level (instrumentmanager.cpp:1394): StatePlayInstrument::FUN_140de0410(level).</summary>
+    public void SetInstrumentActorMotionLevel(int objectId, int level)
+    {
+        if (objectId == selfObject) { if (HasOwnPlayer) player.OnPlayInstrumentMotionLevel(level); return; }
+        remote?.OnUserInstrumentMotionLevel(objectId, level);
+    }
+
     /// <summary>SendOp::PlayInstrument (FUN_140710590).</summary>
     public void SendInstrument(IOutPacket packet) => Send(packet);
 }

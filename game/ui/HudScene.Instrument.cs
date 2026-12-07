@@ -10,13 +10,13 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// CInstrumentManager (client/ms2/instrumentmanager.cpp) and UIPlayInstrumentDialog (0x4eec, <see cref="PlayInstrumentDialogController"/>): the
 /// item function OpenInstrument (@0x140d23c50) puts the player into the play instrument state and opens the dialog; the PlayInstrument packets
-/// (every mode) go to the manager. Live only; <see cref="WatchInstrument"/> subscribes once while the HUD lives.
-/// STILL-OPEN: the instrument sound (no MIDI / MML synth in the port: <see cref="IInstrumentSound"/> has no player), the player's play instrument
-/// state animation, the buddy block of a remote note; the open checks' STILL-OPEN rows are on <see cref="InstrumentOpenCheck"/>.
+/// (every mode) go to the manager, whose General MIDI audio runs through <see cref="InstrumentAudio"/> with distance rolloff and music ducking.
+/// Live only; <see cref="WatchInstrument"/> subscribes once while the HUD lives.
 /// </summary>
 public partial class HudScene
 {
     InstrumentManager instrumentManager;
+    InstrumentAudio instrumentAudio;
     PlayInstrumentDialogController instrumentDialog;     // from open until the close
     MovieDialog instrumentMovie;                         // the movie, from open until the unload
     bool instrumentWatched;
@@ -30,13 +30,33 @@ public partial class HudScene
         instrumentWatched = true;
         var mgr = EnsureInstrumentManager(live);
         Action<InstrumentMessage> got = mgr.OnPacket;
-        Action<int, long> entered = (_, _) => { mgr.OnMapLeft(); mgr.OnMapEntered(); };
+        Action<int, long> entered = (_, _) =>
+        {
+            if (InstrumentOpen) instrumentDialog.Close();
+            live.LeaveOwnPlayInstrument();
+            mgr.OnMapLeft();
+            mgr.OnMapEntered();
+        };
+        Action<int> pcLeft = mgr.OnActorRemoved;
+        Action<bool> mute = muted => { if (muted) mgr.Mute(); else mgr.Unmute(); };
         live.InstrumentReceived += got;
         live.FieldEntered += entered;
+        live.FieldPcLeft += pcLeft;
+        SoundBuses.InstrumentMuteChanged += mute;
         unwatchInstrument = () =>
         {
-            live.InstrumentReceived -= got; live.FieldEntered -= entered; instrumentWatched = false;
+            live.InstrumentReceived -= got; live.FieldEntered -= entered; live.FieldPcLeft -= pcLeft; SoundBuses.InstrumentMuteChanged -= mute; instrumentWatched = false;
             if (InstrumentOpen) instrumentDialog.Close();
+            live.LeaveOwnPlayInstrument();
+            mgr.OnMapLeft();
+            if (instrumentAudio != null && IsInstanceValid(instrumentAudio))
+            {
+                instrumentAudio.StopPlayback();
+                instrumentAudio.QueueFree();
+            }
+            instrumentAudio = null;
+            instrumentManager = null;
+            Ms2.Ui.InputBlock.InstrumentEnsemble = () => false;
         };
     }
 
@@ -44,25 +64,77 @@ public partial class HudScene
     {
         if (instrumentManager != null) return instrumentManager;
         var tables = hudModel.Tables;
-        var mgr = new InstrumentManager
+        if (instrumentAudio == null || !IsInstanceValid(instrumentAudio))
         {
+            instrumentAudio = new InstrumentAudio { Name = "InstrumentAudio" };
+            instrumentAudio.BindClock(() => live.ClientTick);
+            AddChild(instrumentAudio);
+        }
+        InstrumentManager mgr = null;
+        mgr = new InstrumentManager
+        {
+            Sound = instrumentAudio,
             LocalObjectId = () => live.Me.ObjectId,
+            HasLocalPlayer = () => live.HasOwnPlayer,
+            LocalPosition = () => live.OwnPositionMs2,
             FindItem = uid => live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, tables.Items) : null,
             CategoryOfInstrument = id => tables.Instruments.CategoryOfInstrument(id),
             FindCategory = tables.Instruments.FindCategory,
             Send = live.SendInstrument,
             Notice = key => SystemNoticeText(tables.Common(key) ?? ""),
+            NoticeById = id => SystemNoticeText(tables.Common(id) ?? ""),
+            NotThisPlaceSound = () => FieldAudio.Instance?.PlayUi("system_notice_error_warningNotThisPlace"),
+            PlaceBlocked = () => live.CubeMap.PermissionApplies(3, live.OwnAccountId, hudModel.HasLocalPlayer, live.Party.IsMemberByAccountId),
             Box = key => MessageBoxQueue.Show(MessageBoxQueue.Create(0, tables.Common(key) ?? "", null, "")),
             FeatureEnabled = hudModel.IsFeatureEnabled,
             InParty = () => live.Party.IsInParty,
+            CanPlayEnsemble = () => live.OwnEventBuff(4),
+            OpenAutoPlayPane = () => { if (!SystemShopDialogOpen) OpenSystemShopDialog(5); },
+            RefreshAutoPlayPane = () => { if (SystemShopDialogOpen && systemShop.Mode == 5) systemShop.RefreshInstrument(); },
+            IsBlocked = live.IsActorBlockedBuddy,
+            OffBgmWhilePlayInstrument = () => GameOptions.Current.SoundOption.OffBgmWhilePlayInstrument,
+            ReapplySoundVolumes = () => FieldAudio.ApplyVolumes(Ms2.Formats.Options.SoundVolumes.From(GameOptions.Current.SoundOption, mgr.Refs > 0, Ms2.Formats.Options.SoundMix.Shared.AppActive)),
+            MusicDuck = on =>
+            {
+                if (on) FieldAudio.Fades.StartFadeOut(2, 300);
+                else FieldAudio.Fades.StartFadeIn(2, 5000);
+            },
+            BaseInstrumentVolume = () => InstrumentManager.MidiVolumeFromOptions(
+                GameOptions.Current.SoundOption.MuteAll,
+                GameOptions.Current.SoundOption.InstrumentSoundStep,
+                GameOptions.Current.SoundOption.MainSoundStep),
+            InMusicConcert = () => Ms2.Formats.World.EffectPart.IsMusicConcert(live.CurrentMapId, hudModel.IsFeatureEnabled(0x60)),
+            ListenInRadius = tables.MusicListenInRadius,
+            ListenOutRadius = tables.MusicListenOutRadius,
+            ReadScoreXml = ReadMusicScoreXml,
+            ActorExists = live.InstrumentActorExists,
+            ActorInPlayState = live.InstrumentActorInPlayState,
+            SetActorAnimSpeed = live.SetInstrumentActorAnimSpeed,
+            SetActorMotionLevel = live.SetInstrumentActorMotionLevel,
             ServerTime = () => live.ServerTime,
             ClientTick = () => live.ClientTick,
             ServerTick = () => live.ServerTick,
         };
         mgr.OnMapEntered();
-        mgr.Closed += () => { if (InstrumentOpen) instrumentDialog.Close(); };
+        mgr.PcStateChanged += sub => live.SetOwnPlayInstrumentSub(sub);
+        mgr.Closed += () =>
+        {
+            if (InstrumentOpen) instrumentDialog.Close();
+        };
         instrumentManager = mgr;
+        // CInputKeyHandler::FUN_14116d7a0(0xf) bit 4 (inputkeyhandler.cpp:130-141): keyboard play blocks action/quickslot keys
+        Ms2.Ui.InputBlock.InstrumentEnsemble = () => instrumentManager is { Ensemble: true };
         return mgr;
+    }
+
+    string ReadMusicScoreXml(string name)
+    {
+        if (string.IsNullOrEmpty(name) || assets?.Packs == null) return null;
+        string path = "musicscore/" + name.Replace('\\', '/').TrimStart('/');
+        if (!assets.Packs.Exists("Xml", path)) return null;
+        byte[] raw = assets.Packs.Read("Xml", path);
+        int offset = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF ? 3 : 0;
+        return System.Text.Encoding.UTF8.GetString(raw, offset, raw.Length - offset);
     }
 
     /// <summary>OpenInstrument's checks (@0x140d23c50, <see cref="InstrumentOpenCheck.Decide"/>) in the client's order: the feature, the
@@ -102,6 +174,15 @@ public partial class HudScene
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         var mgr = EnsureInstrumentManager(live);
+        var inst = hudModel.Tables.Instruments.FindInstrument(item.Data.InstrumentId);
+        var anims = inst is { } d
+            ? new Ms2.Net.Replay.InstrumentAnimations(d.AnimationReady, d.AnimationPlayIdle, d.AnimationPlayLevel1, d.AnimationPlayLevel2, d.AnimationPlayLevel3, d.AnimationPlayLevel4)
+            : default;
+        if (!live.EnterOwnPlayInstrument(item.Data.Id, item.Data.InstrumentId, anims, () =>
+        {
+            // StatePlayInstrument::vfunc_5 (@0x140ddf110, stateplayinstrumentdata.cpp:380-381): leaves state 0x2f -> Stop()
+            if (mgr.InstrumentSelected || InstrumentOpen) mgr.Stop();
+        })) return;
         mgr.EnterPcState();
         var c = new PlayInstrumentDialogController
         {
@@ -111,6 +192,17 @@ public partial class HudScene
             Notice = key => mgr.Notice(key),
             IsPartyLeader = () => live.Party.IsLeader(live.CharacterId),
             Tick = () => live.ClientTick,
+            LeavePlayState = live.LeaveOwnPlayInstrument,
+            GetMasteryExp = () => live.Mastery.Loaded ? live.Mastery.Get(2) : (live.Me.User?.Mastery.Length > 2 ? (uint)live.Me.User.Mastery[2] : 0u),
+            GetMasteryGrade = () => live.MasteryGradeOf(2),
+            MasteryGradeValue = g => hudModel.Tables.MasteryRecipes.Value(2, g),
+            IsAutoPlayPaneOpen = () => SystemShopDialogOpen && systemShop.Mode == 5,
+            CloseAutoPlayPane = () => { if (SystemShopDialogOpen && systemShop.Mode == 5) systemShop.Close(); },
+            KeyName = k => hudModel.Keys?.GetKeyName(k) ?? "",
+            KeyDisplayName = k => hudModel.Keys?.GetKeyDisplayName(k) ?? "",
+            WasKeyPressed = InstrumentKeyPressed,
+            WasKeyReleased = InstrumentKeyReleased,
+            IsTextFieldFocused = () => UiFocus.IsTyping || Ms2.Ui.InputBlock.TextFieldFocused(),
             SavedTab = instrumentTab,
             SlotItemUid = key => inventory?.FindSlotItem(key)?.Uid ?? 0,
             InventoryClosed = () => !InventoryOpen,
@@ -135,17 +227,45 @@ public partial class HudScene
     }
 
     int instrumentTab;
+    readonly bool[] instrumentKeyPressed = new bool[Ms2.Ui.KeyboardKeys.Count];
+    readonly bool[] instrumentKeyReleased = new bool[Ms2.Ui.KeyboardKeys.Count];
+    bool instrumentKeysDirty;
 
-    /// <summary>UIPlayInstrumentDialog::vfunc_72, per frame while the dialog lives.</summary>
+    bool InstrumentKeyPressed(int key) => (uint)key < (uint)instrumentKeyPressed.Length && instrumentKeyPressed[key];
+    bool InstrumentKeyReleased(int key) => (uint)key < (uint)instrumentKeyReleased.Length && instrumentKeyReleased[key];
+
+    /// <summary>Records non-echo key press/release edges for UIPlayInstrumentDialog::vfunc_72's keyboard scan (0 allocations).</summary>
+    void InstrumentKeyEvent(InputEvent e)
+    {
+        if (!InstrumentOpen || instrumentManager is not { Ensemble: true }) return;
+        if (e is not InputEventKey { Echo: false } k) return;
+        int id = IdOfKey(k);
+        if ((uint)id >= (uint)instrumentKeyPressed.Length) return;
+        if (k.Pressed) instrumentKeyPressed[id] = true;
+        else instrumentKeyReleased[id] = true;
+        instrumentKeysDirty = true;
+    }
+
+    /// <summary>CInstrumentManager::Update (instrumentmanager.cpp:511) and UIPlayInstrumentDialog::vfunc_72, per frame.</summary>
     void InstrumentTick()
     {
+        instrumentManager?.Update();
         if (InstrumentOpen) instrumentDialog.Update();
+        if (instrumentKeysDirty)
+        {
+            Array.Clear(instrumentKeyPressed);
+            Array.Clear(instrumentKeyReleased);
+            instrumentKeysDirty = false;
+        }
     }
 
     // the live run's steps
     internal bool InstrumentIsOpen => InstrumentOpen;
     internal string InstrumentState => instrumentManager == null ? "none"
-        : $"open={InstrumentOpen} instrument={instrumentManager.InstrumentId} pc={instrumentManager.PcState:x}/{instrumentManager.PcSub:x} mode={instrumentDialog?.Mode} loaded={instrumentMovie?.Loaded}";
+        : $"open={InstrumentOpen} instrument={instrumentManager.InstrumentId} pc={instrumentManager.PcState:x}/{instrumentManager.PcSub:x} mode={instrumentDialog?.Mode} loaded={instrumentMovie?.Loaded} voices={instrumentAudio?.ActiveVoices ?? 0} notes={instrumentAudio?.NotesStarted ?? 0} peak={instrumentAudio?.PeakHeld ?? 0f:F3} refs={instrumentManager.Refs}";
+    internal float InstrumentAudioPeak => instrumentAudio?.PeakHeld ?? 0f;
+    internal long InstrumentAudioNotes => instrumentAudio?.NotesStarted ?? 0;
+    internal void InstrumentResetPeak() => instrumentAudio?.ResetPeak();
     internal bool InstrumentNote(int key) => InstrumentOpen && instrumentManager.NoteOn(instrumentDialog.NoteOf(key));
     internal bool InstrumentNoteOff(int key) => InstrumentOpen && instrumentManager.NoteOff(instrumentDialog.NoteOf(key));
     internal void InstrumentCloseScripted() { if (InstrumentOpen) instrumentDialog.RequestClose(); }

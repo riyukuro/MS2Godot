@@ -355,4 +355,38 @@ public class UiStageTests
         Dispatch(a, events, "dragStart", bag, null, dragged);
         Assert.That(log, Has.Count.EqualTo(3), "a movie that left sends nothing");
     }
+
+    [Test]
+    public void CrossMovieDragEndForwardsDragEventToTargetStage()
+    {
+        var (a, aSlot, _) = Movie();
+        var (b, bSlot, _) = Movie();
+        var aEvents = DragEvents(a.RT);
+        DragEvents(b.RT);
+        var bag = Box(a, aSlot, 100, "InventoryDialog.4");
+        var dragged = Box(a, a.RT.GetClass("flash.display.Sprite"), 100);
+        var target = Box(b, bSlot, 100, "");
+        var stage = new UiStage();
+        stage.Add(a, () => (110, 10), () => 0);
+        stage.Add(b, () => (110, 10), () => 1);
+
+        string heardBinding = null;
+        object heardDrop = null;
+        var listener = new AsPlainFunction(b.RT, new NativeMethod("test.dragEnd", (_, args) =>
+        {
+            if (args.Length > 0 && args[0] is AsObject ev)
+            {
+                heardDrop = b.RT.GetProperty(ev, Name.Public("dropTarget"));
+                var dt = b.RT.GetProperty(ev, Name.Public("dragTarget"));
+                if (dt != null) heardBinding = Rt.ToString(b.RT.GetProperty(dt, Name.Public("binding")));
+            }
+            return Rt.Undef;
+        }));
+        b.Call(b.Stage, "addEventListener", new object[] { "dragEnd", listener });
+
+        Dispatch(a, aEvents, "dragStart", bag, null, dragged);
+        Dispatch(a, aEvents, "dragEnd", bag, dragged.dropTarget, dragged);
+        Assert.That(heardDrop, Is.SameAs(target));
+        Assert.That(heardBinding, Is.EqualTo("InventoryDialog.4"));
+    }
 }

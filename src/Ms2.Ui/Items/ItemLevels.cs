@@ -192,9 +192,7 @@ public static class ItemLevels
         return (min, max);
     }
 
-    /// <summary>CItem::FUN_140528980 (item.cpp:1716) for an equipment item: not expired (CItem::IsExpired, m_80 set and not
-    /// after the server time <paramref name="now"/>), or a pet, or a maid summon (the score-item checks after it are for music
-    /// scores).</summary>
+    /// <summary>CItem::FUN_140528980 (item.cpp:1717-1738): not expired (unless pet or maid summon) and valid music score.</summary>
     public static bool Usable(Item item, long now) =>
-        !(item.ExpiryTime > 0 && item.ExpiryTime <= now) || item.Data.IsPetItem || item.Data.HasMaidId;
+        ItemUse.IsUsable(item, item.ExpiryTime > 0 && item.ExpiryTime <= now);
 }

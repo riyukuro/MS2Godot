@@ -43,12 +43,17 @@ public partial class HudScene
             AutoFishingPackages = () => MapPackages(hudModel.Tables.SmartPush.GetPackages("AutoFishing")),
             SelectAutoFishingPackage = idx => smartPushManager?.SelectPackage("AutoFishing", idx),
             IsFirstUseRedMeratFishing = () => Ms2.Ui.Hud.SmartPushTable.IsFirstUseRedMerat(1, hudModel.IsFeatureEnabled(0x10c)),
-            GetAutoInstrumentCount = () => instrumentAutoCount,
-            SetAutoInstrumentCount = n => { instrumentAutoCount = n; if (SystemShopDialogOpen) systemShop.RefreshInstrument(); },
             AutoInstrumentPackages = () => MapPackages(hudModel.Tables.SmartPush.GetPackages("AutoPlayInstrument")),
             SelectAutoInstrumentPackage = idx => smartPushManager?.SelectPackage("AutoPlayInstrument", idx),
             IsFirstUseRedMeratInstrument = () => Ms2.Ui.Hud.SmartPushTable.IsFirstUseRedMerat(4, hudModel.IsFeatureEnabled(0x10c)),
-            CanPlayEnsemble = () => instrumentManager?.Ensemble == true,
+            GetAutoInstrumentCount = () => instrumentManager != null ? (uint)System.Math.Max(0, instrumentManager.AutoPlayVolume) : instrumentAutoCount,
+            SetAutoInstrumentCount = n =>
+            {
+                instrumentAutoCount = n;
+                if (instrumentManager != null) instrumentManager.SetAutoPlayVolume((int)n);
+                else if (SystemShopDialogOpen) systemShop.RefreshInstrument();
+            },
+            CanPlayEnsemble = () => instrumentManager?.CanPlayEnsemble() ?? false,
         };
         c.Unloaded += () =>
         {

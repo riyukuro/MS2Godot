@@ -194,8 +194,9 @@ public sealed class ItemData
     /// <summary>The score's &lt;MusicScore&gt; (ItemMusicScore::LoadElement, itemdatastruct.cpp:1883; <see cref="LoadMusicScore"/>): the play time in milliseconds
     /// (GetMusicDuration of a table score), the recommended instrument category and the score file's name.</summary>
     public int MusicPlayTime, MusicRecommendCategory;
-    /// <summary>ItemMusicScore noteLengthMax and playCount (itemdatastruct.cpp:1885, 1888): max score text length and max uses (0 = none).</summary>
-    public int MusicNoteLengthMax, MusicPlayCount;
+    /// <summary>ItemMusicScore noteLengthMax, playCount and masteryValueMax (itemdatastruct.cpp:1885-1890): max score text length,
+    /// max uses, and max mastery value (0 = none).</summary>
+    public int MusicNoteLengthMax, MusicPlayCount, MusicMasteryValueMax;
     public string MusicFileName = "";
     /// <summary>ItemMaterial::Load @0x1405473c0 (itemdatastruct.cpp:1086): &lt;material attack&gt;, the CItemData +0x10c a worn
     /// weapon gives a hit sound whose attack has no attackMaterial (CMagic::PlayHitEffects, magicdata.cpp:1709).</summary>
@@ -217,6 +218,7 @@ public sealed class ItemData
         Int(ms, "playTime", ref MusicPlayTime);
         Int(ms, "recommendCategoryId", ref MusicRecommendCategory);
         Int(ms, "noteLengthMax", ref MusicNoteLengthMax);
+        Int(ms, "masteryValueMax", ref MusicMasteryValueMax);
         MusicFileName = (string)ms.Attribute("fileName") ?? "";
     }
 

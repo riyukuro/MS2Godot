@@ -1205,10 +1205,9 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// FUN_140528980 refuses that has not expired.</summary>
     public const string InvalidUseKey = "s_item_err_puton_invalid";
 
-    /// <summary>CItem::FUN_140528980 (item.cpp:1717): an expired item that is not a pet and has no maid id is not usable.
-    /// STILL-OPEN: the music score part (a score item: FUN_140525730 / FUN_140527340 and its CItemCustomMusicScore's m_n38),
-    /// the one way to the 0xea box: the score block is read past, not kept.</summary>
-    static bool Usable(Item item, bool expired) => !(expired && !item.Data.IsPetItem && !item.Data.HasMaidId);
+    /// <summary>CItem::FUN_140528980 (item.cpp:1717-1738): an expired item that is not a pet and has no maid id is not usable;
+    /// a score item also needs remaining uses (unless it is an empty custom score) and, if custom, a score block in state 0 or 1.</summary>
+    static bool Usable(Item item, bool expired) => ItemUse.IsUsable(item, expired);
 
     /// <summary>
     /// CanUseItem (unit_140d1ae30_itemfunctiondispatch.cpp:430): no local player, false; the item's skill still cooling

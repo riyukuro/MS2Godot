@@ -110,12 +110,20 @@ public static class DropPickup
         rarity >= 1 && !meso && !IsTokenId(itemId) && !IsMeratId(itemId) && !IsSpecialId(itemId);
 
     /// <summary>
-    /// CItem::FUN_140528980 (item.cpp:1717), OnPickedUp's test before guide trigger 0xc (ItemPickup): false for an expired item
-    /// (IsExpired: an expiry above 0 and not after the server's now) that is neither a pet nor one with a maid id.
-    /// STILL-OPEN: a score item's tests (its notes and its custom score's state) are taken as passed.
+    /// CItem::FUN_140528980 (item.cpp:1717-1738), OnPickedUp's test before guide trigger 0xc (ItemPickup): false for an expired
+    /// item (IsExpired: an expiry above 0 and not after the server's now) that is neither a pet nor one with a maid id; for a
+    /// score item also requires remaining uses (unless empty custom score) and, if custom, a score block with state 0 or 1.
     /// </summary>
-    public static bool GuideCounts(long expiry, long now, bool pet, bool hasMaidId) =>
-        !(expiry > 0 && expiry <= now && !pet && !hasMaidId);
+    public static bool GuideCounts(long expiry, long now, bool pet, bool hasMaidId,
+        bool isScoreItem = false, bool customNote = false, bool hasMusic = false, bool emptyCustomScore = false,
+        int remainUses = 1, int musicState = 0)
+    {
+        if (expiry > 0 && expiry <= now && !pet && !hasMaidId) return false;
+        if (!isScoreItem) return true;
+        if (!emptyCustomScore && remainUses < 1) return false;
+        if (customNote && (!hasMusic || (musicState != 0 && musicState != 1))) return false;
+        return true;
+    }
 }
 
 /// <summary>One drop as the key handler sees it.</summary>

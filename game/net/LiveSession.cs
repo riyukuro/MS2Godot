@@ -2979,7 +2979,15 @@ public partial class LiveSession : Node
         if (toast) PickupRewardSink?.Invoke(item.ItemId, item.Rarity);
         var k = Kinds();
         bool pet = k.ExtraOf(item.ItemId) is { } x && x.HasFlag(ItemExtra.Pet);
-        bool counts = DropPickup.GuideCounts(item.Item?.ExpiryTime ?? 0, ServerTime, pet, k.HasMaidId(item.ItemId));
+        var p = triggerField?.Packs;
+        var itemData = p != null ? Ms2.Ui.GameTables.Shared(p, GameOptions.StringLanguage).Items.Get(item.ItemId) : null;
+        bool isScore = itemData?.IsScoreItem ?? false;
+        bool customNote = itemData?.CustomNote ?? false;
+        var rec = item.Item;
+        bool hasMusic = rec?.HasMusic ?? false;
+        bool emptyCustom = isScore && customNote && hasMusic && string.IsNullOrEmpty(rec.MusicWriter);
+        bool counts = DropPickup.GuideCounts(rec?.ExpiryTime ?? 0, ServerTime, pet, k.HasMaidId(item.ItemId),
+            isScore, customNote, hasMusic, emptyCustom, rec?.RemainUses ?? 0, rec?.MusicState ?? 0);
         if (counts) guide?.AddTrigger(GuideTrigger.ItemPickup, item.ItemId, 0);
         if (LiveCheck) GD.Print($"live: picked up item {item.ItemId} rarity {item.Rarity}: toast {toast} guide {counts}");
     }
