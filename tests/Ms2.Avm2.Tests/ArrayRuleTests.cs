@@ -144,4 +144,71 @@ public class ArrayRuleTests
         rt.CallProperty(c2, sortOn, new object[] { "k", new AsArray(rt, new object[] { 16, 2 }, rt.ArrayClass) });
         Assert.That(Ids(rt, c2), Is.EqualTo(new[] { 10, 2 }), "mismatched options array falls back to string ascending");
     }
+
+    /// <summary>CompareValuePtr::Compare (@0x142406e70, sfr_as3_03.cpp:1923-1927): passes undefined as this and reuses a single
+    /// 2-element argument array per sort call instead of allocating per comparison.</summary>
+    [Test]
+    public void SortByFunctionReusesCompareArgsAndPassesUndefinedThis()
+    {
+        var rt = new Runtime();
+        Runtime.Current = rt;
+        var sort = Name.Public("sort");
+        var kName = Name.Public("k");
+        bool allThisUndef = true;
+        var byKey = new AsPlainFunction(rt, new NativeMethod("byKey", (self, pair) =>
+        {
+            if (!Rt.IsUndef(self)) allThisUndef = false;
+            return Rt.Box(Rt.ToInt32(rt.GetProperty(pair[0], kName)) - Rt.ToInt32(rt.GetProperty(pair[1], kName)));
+        }));
+        var args = new object[] { byKey };
+
+        var warm = Records(rt, 12, i => i % 2);
+        rt.CallProperty(warm, sort, args);
+
+        var a = Records(rt, 12, i => i % 2);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        rt.CallProperty(a, sort, args);
+        long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(alloc, Is.LessThanOrEqualTo(512), "12-item sort(fn) should allocate only SortEntry[12] + one object[2] (~448 B)");
+            Assert.That(allThisUndef, Is.True, "CompareValuePtr::Compare passes undefined as this");
+            Assert.That(Ids(rt, a), Is.EqualTo(new[] { 8, 6, 2, 10, 4, 0, 9, 1, 7, 5, 3, 11 }));
+        });
+    }
+
+    /// <summary>A nested sort(fn) invoked inside a compare callback builds its own ByFunction and does not clobber the outer sort's
+    /// argument buffer.</summary>
+    [Test]
+    public void SortByFunctionSupportsNestedSortInComparator()
+    {
+        var rt = new Runtime();
+        Runtime.Current = rt;
+        var sort = Name.Public("sort");
+        var kName = Name.Public("k");
+        var innerCmp = new AsPlainFunction(rt, new NativeMethod("innerCmp", (_, pair) =>
+            Rt.Box(Rt.ToInt32(pair[0]) - Rt.ToInt32(pair[1]))));
+        var innerArgs = new object[] { innerCmp };
+        bool argsPreserved = true;
+        int nestedRuns = 0;
+
+        var outerCmp = new AsPlainFunction(rt, new NativeMethod("outerCmp", (_, pair) =>
+        {
+            object x = pair[0], y = pair[1];
+            var inner = new AsArray(rt, new object[] { 4, 1, 3, 2 }, rt.ArrayClass);
+            rt.CallProperty(inner, sort, innerArgs);
+            nestedRuns++;
+            if (!ReferenceEquals(pair[0], x) || !ReferenceEquals(pair[1], y)) argsPreserved = false;
+            if (Rt.ToInt32(inner.Items[0]) != 1 || Rt.ToInt32(inner.Items[3]) != 4) argsPreserved = false;
+            return Rt.Box(Rt.ToInt32(rt.GetProperty(pair[0], kName)) - Rt.ToInt32(rt.GetProperty(pair[1], kName)));
+        }));
+
+        var a = Records(rt, 14, i => i % 3);
+        rt.CallProperty(a, sort, new object[] { outerCmp });
+
+        Assert.That(nestedRuns, Is.GreaterThan(0));
+        Assert.That(argsPreserved, Is.True, "nested sort must not clobber the outer comparator's pair array");
+        Assert.That(Ids(rt, a), Is.EqualTo(new[] { 0, 12, 3, 9, 6, 1, 10, 7, 4, 13, 8, 5, 11, 2 }));
+    }
 }

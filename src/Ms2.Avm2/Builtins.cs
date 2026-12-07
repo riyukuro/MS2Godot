@@ -295,15 +295,19 @@ static class Builtins
 
     static void Swap(SortEntry[] arr, int a, int b) => (arr[a], arr[b]) = (arr[b], arr[a]);
 
-    /// <summary>CompareValuePtr::Compare (@0x142406e70): the script function's result as a number; below zero or -0 is -1, anything
-    /// else (+0 and NaN too) is 1.</summary>
-    struct ByFunction : ISortLess
+    /// <summary>CompareValuePtr::Compare (@0x142406e70, sfr_as3_03.cpp:1923-1927): passes undefined as this and converts the script
+    /// function's result to a number; below zero or -0 is -1, anything else (+0 and NaN too) is 1. Reuses one 2-element argument
+    /// array per sort (Interp.Exec copies args into locals; nested sorts construct their own ByFunction).</summary>
+    readonly struct ByFunction : ISortLess
     {
         readonly AsFunction f;
-        public ByFunction(AsFunction f) { this.f = f; }
+        readonly object[] pair;
+        public ByFunction(AsFunction f) { this.f = f; pair = new object[2]; }
         int Compare(object x, object y)
         {
-            double n = Rt.ToNumber(f.Call(null, new[] { x, y }));
+            pair[0] = x;
+            pair[1] = y;
+            double n = Rt.ToNumber(f.Call(Rt.Undef, pair));
             return n < 0 || (n == 0 && double.IsNegative(n)) ? -1 : 1;
         }
         public bool Less(in SortEntry a, in SortEntry b) => Compare(a.V, b.V) < 0;
