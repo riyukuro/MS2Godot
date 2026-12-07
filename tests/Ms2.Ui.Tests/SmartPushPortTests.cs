@@ -173,11 +173,32 @@ public sealed class SmartPushPortTests
         Assert.That(boxes, Has.Count.EqualTo(1));
         Assert.That(boxes[0].Type, Is.EqualTo(0x24));
         Assert.That(boxes[0].Values["packageCount"], Is.EqualTo(2));
-        boxes[0].ClickedTag = "0";
-        boxes[0].Check0Selected = true;
+
+        // Malformed / out-of-range ClickedTag sends nothing
+        boxes[0].ClickedTag = "";
         boxes[0].Callback(0, boxes[0]);
-        Assert.That(sent, Is.EqualTo(new[] { (1, 0, false) }));
+        boxes[0].ClickedTag = "2";
+        boxes[0].Callback(0, boxes[0]);
+        boxes[0].ClickedTag = "true,0";
+        boxes[0].Callback(0, boxes[0]);
+        boxes[0].ClickedTag = "true,99";
+        boxes[0].Callback(0, boxes[0]);
+        Assert.That(sent, Is.Empty);
+
+        // Flash 0x24 ClickedTag "<bool>,<1-based index>": "true,2" selects package index 1 (meso 50000)
+        // and arms auto-renewal even when Check0Selected stays false
+        boxes[0].Check0Selected = false;
+        boxes[0].ClickedTag = "true,2";
+        boxes[0].Callback(0, boxes[0]);
+        Assert.That(sent, Is.EqualTo(new[] { (1, 1, false) }));
         Assert.That(fishCount, Is.EqualTo(10));
+
+        // "false,1" selects package index 0 (merat 100) and disarms auto-renewal
+        boxes[0].Check0Selected = true;
+        boxes[0].ClickedTag = "false,1";
+        boxes[0].Callback(0, boxes[0]);
+        Assert.That(sent, Is.EqualTo(new[] { (1, 1, false), (1, 0, false) }));
+        Assert.That(fishCount, Is.EqualTo(0));
 
         // Prime WasActive = true for both fishing and instrument
         fishCount = 2;

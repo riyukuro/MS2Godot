@@ -488,8 +488,12 @@ public sealed class SmartPushManager
         var box = MessageBoxQueue.CreateWithCallback("", 0x24, (result, b) =>
         {
             if (result != 0) return true;
-            int idx = int.TryParse(b?.ClickedTag, out int parsed) ? parsed : p.N1c;
-            bool extend = b?.Check0Selected == true;
+            // CSmartPushAutoFishing::FUN_140dd0a00 (smartpush.cpp:591-594) and
+            // CSmartPushAutoPlayInstrument::FUN_140dd1df0 (:844-847): ClickedTag is "<bool>,<1-based index>".
+            var parts = (b?.ClickedTag ?? "").Split(',');
+            bool extend = parts.Length > 0 && string.Equals(parts[0].Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            int idx = parts.Length > 1 ? MessageBoxData.WToI(parts[1]) - 1 : -1;
+            if (idx < 0 || idx >= pkgs.Count) return true;
             onConfirm(idx, extend);
             return true;
         });
