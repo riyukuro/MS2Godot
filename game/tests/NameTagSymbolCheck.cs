@@ -100,6 +100,34 @@ public partial class NameTagSymbolCheck : Node3D
             Check(tags.ShownMark(root) == "nametag_mark_trophy3000", $"a tally of 3000 shows {tags.ShownMark(root)}");
             tags.ProxyTrophy = null;
         }
+        // an enchant symbol (uinametag.cpp:517-525): the best shown enchanted item gives the mark by its rarity (rank 4 excellent,
+        // 5 legendary, 6 artifact) and its level as the text; without such an item the line hides
+        ushort enchantId = 0;
+        for (int id = 1; id < 1000 && enchantId == 0; id++)
+            if (table.Get((ushort)id) is { Condition: Ms2.Ui.NametagSymbols.Condition.Enchant }) enchantId = (ushort)id;
+        if (enchantId != 0)
+        {
+            tags.ShownGear = worn => worn.Select(e => (e.Rarity, e.Enchant?.Level ?? 0)).ToList();
+            var eRoot = new Node3D { Name = "Ench" }; var eModel = new Node3D { Name = "Model" };
+            AddChild(eRoot); eRoot.AddChild(eModel);
+            tags.AddPc(eRoot, eModel, "Model", new FieldAddUser
+            {
+                ObjectId = 12, User = new UserBlock { CharacterId = 120, Name = "Ench", Level = 50, PrestigeLevel = 10 },
+                Insignia = (short)enchantId, InsigniaShown = false,
+                Equips = { new EquipItem { Id = 1, Slot = (EquipSlot)1, Rarity = 5, Enchant = new ItemEnchant { Level = 12 } },
+                           new EquipItem { Id = 2, Slot = (EquipSlot)2, Rarity = 6, Enchant = new ItemEnchant { Level = 9 } } },
+            }, false);
+            Check(tags.ShownMark(eRoot) == "nametag_mark_legendary", $"an enchant symbol with a +12 rarity 5 item shows {tags.ShownMark(eRoot)}");
+            var bareEnchant = new Node3D { Name = "Plain" }; var bareEnchantModel = new Node3D { Name = "Model" };
+            AddChild(bareEnchant); bareEnchant.AddChild(bareEnchantModel);
+            tags.AddPc(bareEnchant, bareEnchantModel, "Model", new FieldAddUser
+            {
+                ObjectId = 13, User = new UserBlock { CharacterId = 130, Name = "Plain", Level = 50, PrestigeLevel = 10 },
+                Insignia = (short)enchantId, InsigniaShown = true,
+            }, false);
+            Check(tags.ShownMark(bareEnchant) == null, $"an enchant symbol without an enchanted item shows {tags.ShownMark(bareEnchant)}");
+            tags.ShownGear = null;
+        }
         // the Display Player Symbol option
         var status = GameOptions.Current?.StatusOption;
         Check(status != null, "no option store");

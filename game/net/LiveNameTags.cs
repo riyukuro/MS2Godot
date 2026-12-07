@@ -43,6 +43,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         public int Level, PrestigeLevel; public bool GuildLine;
         public byte Team, PvpMode; public int PvpPoint;      // players: m_unk_af8 and the PvP info (FieldAddUser)
         public readonly NameTagSymbolLine Symbol = new();   // players: m_symbol
+        public IReadOnlyCollection<(int Rarity, int Enchant)> Gear;   // players: the shown game-layer items (the enchant symbol)
     }
 
     readonly Dictionary<Node3D, Tag> tags = new();
@@ -68,6 +69,8 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     /// <summary>A player's proxy trophy tally by object id, null without its proxy (GetIcon's trophy step,
     /// <see cref="Ms2.Ui.NametagSymbols.Icon"/>); without it a trophy symbol shows its bare icon.</summary>
     public Func<int, int?> ProxyTrophy;
+    /// <summary>The shown game-layer items of a worn list, for the enchant symbol (LiveSession.ShownGear).</summary>
+    public Func<IEnumerable<Ms2.Net.Packets.EquipItem>, IReadOnlyCollection<(int Rarity, int Enchant)>> ShownGear;
     public int Count => tags.Count;
     /// <summary>The tag colour of an actor root now (the live run's view); null without a tag.</summary>
     public Color? ColorOf(Node3D root) => tags.TryGetValue(root, out var t) ? t.Color : null;
@@ -195,6 +198,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             Insignia = (ushort)add.Insignia, InsigniaShown = add.InsigniaShown, Level = user.Level, PrestigeLevel = user.PrestigeLevel,
             GuildLine = guild.Length > 0,
             Team = add.Team, PvpPoint = add.PvpPoint, PvpMode = add.PvpMode,
+            Gear = ShownGear?.Invoke(add.Equips),
             Anchor = () => DummyAnchor.Point(dummies, "Eff_UI", model, rootName) ?? root.GlobalPosition,
         };
         Symbol(t);
@@ -290,7 +294,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     /// <summary>The tag's symbol line (<see cref="NameTagSymbolLine"/>).</summary>
     void Symbol(Tag t) =>
         t.Symbol.Set(t.Node, movie, u, tables.NametagSymbols, t.Insignia, t.InsigniaShown, t.Level, t.PrestigeLevel, t.GuildLine,
-                     NameTagSymbolLine.FieldOrTeam(FieldSymbol(), t.Team, t.PvpPoint, t.PvpMode), ProxyTrophy?.Invoke(t.ObjectId));
+                     NameTagSymbolLine.FieldOrTeam(FieldSymbol(), t.Team, t.PvpPoint, t.PvpMode), ProxyTrophy?.Invoke(t.ObjectId), t.Gear);
 
     void Add(Tag t)
     {

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using Ms2.Ui;
 
@@ -21,14 +22,18 @@ namespace Ms2Godot.Ui;
 /// again when the option changed since (<see cref="OptionChanged"/>).
 /// Before the insignia FUN_141a5ff60 (uinametag.cpp:480-511) takes the field's property 5 symbol for a PC of team 1 or 2,
 /// else a PvP mode 3 team's red_team / blue_team (<see cref="FieldOrTeam"/>); either shows without the shown flag.
-/// STILL-OPEN: an enchant symbol (condition 2) needs the equipment's grade and rank (PC::FUN_141661e40) and is left out.
+/// An enchant symbol (condition 2, uinametag.cpp:517-525) needs no shown flag: the best shown enchanted item
+/// (<see cref="NametagSymbols.BestEnchant"/>) gives "symbol" = enchant, "grade" = its enchant level and "rank" = its rarity;
+/// setSymbol takes the mark class nametag_mark_&lt;excellent|legendary|artifact&gt; of the rank (4, 5, 6; another rank has no
+/// class, so the mark stays) and the level as its text. Without such an item no symbol is set and m_symbol hides.
+/// STILL-OPEN: another player's line is built from the worn items of its FieldAddUser; a later equipment change is not followed.
 /// </summary>
 public sealed class NameTagSymbolLine
 {
     const string Library = "commonNameTag";
     string markClass;
     ushort markSymbol;
-    (ushort Id, bool Shown, int Level, int AdventureLevel, int? Trophy, bool GuildLine, bool Visible, string Special)? last;
+    (ushort Id, bool Shown, int Level, int AdventureLevel, int? Trophy, bool GuildLine, bool Visible, string Special, (int Level, int Rarity)? Best)? last;
 
     /// <summary>
     /// FUN_141a5ff60's symbols before the insignia (uinametag.cpp:480-511): with a field property 5 (FindFieldProperty(5)),
@@ -59,7 +64,8 @@ public sealed class NameTagSymbolLine
     /// <summary>The line set again with its last inputs (after an option change).</summary>
     public void Refresh(MovieClipNode node, UiMovie movie, double scale, NametagSymbols table)
     {
-        if (last is { } k) Set(node, movie, scale, table, k.Id, k.Shown, k.Level, k.AdventureLevel, k.GuildLine, k.Special, k.Trophy);
+        if (last is { } k) Set(node, movie, scale, table, k.Id, k.Shown, k.Level, k.AdventureLevel, k.GuildLine, k.Special, k.Trophy,
+            k.Best is { } b ? new[] { (b.Rarity, b.Level) } : null);
     }
 
     /// <summary>The levels the line was last set with ((-1, -1) before any); the checks' view.</summary>
@@ -77,10 +83,12 @@ public sealed class NameTagSymbolLine
     /// when set; <paramref name="trophy"/> is the player's proxy trophy tally (null without a proxy). The same inputs again
     /// change nothing.</summary>
     public void Set(MovieClipNode node, UiMovie movie, double scale, NametagSymbols table, ushort id, bool shown, int level,
-                    int adventureLevel, bool guildLine, string special = null, int? trophy = null)
+                    int adventureLevel, bool guildLine, string special = null, int? trophy = null,
+                    IReadOnlyCollection<(int Rarity, int Enchant)> gear = null)
     {
         bool visible = OptionShown;
-        var key = (id, shown, level, adventureLevel, trophy, guildLine, visible, special);
+        var best = special == null && table?.Get(id) is { Condition: NametagSymbols.Condition.Enchant } ? table.BestEnchant(gear) : null;
+        var key = (id, shown, level, adventureLevel, trophy, guildLine, visible, special, best);
         if (last == key || node == null) return;
         last = key;
         var symbol = node.FindClip("m_symbol");
@@ -92,7 +100,17 @@ public sealed class NameTagSymbolLine
             icon = special;
             text = icon.Contains("level", StringComparison.OrdinalIgnoreCase) ? "0" : "";
         }
-        else if (!shown || table?.Get(id) is not { } sym || sym.Condition == NametagSymbols.Condition.Enchant)
+        else if (table?.Get(id) is { Condition: NametagSymbols.Condition.Enchant })
+        {
+            if (best is not { } b)
+            {
+                node.SetNamedVisible("m_symbol", false);
+                return;
+            }
+            icon = b.Rarity switch { 4 => "excellent", 5 => "legendary", 6 => "artifact", _ => "undefined" };
+            text = b.Level.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        else if (!shown || table?.Get(id) is not { } sym)
         {
             node.SetNamedVisible("m_symbol", false);
             return;

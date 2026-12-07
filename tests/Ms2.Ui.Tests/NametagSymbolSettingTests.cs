@@ -155,6 +155,21 @@ public class NametagSymbolSettingTests
 
     [Test]
     [GameData]
+    public void TheBestEnchantIsTheHigherLevelThenTheHigherRarity()
+    {
+        // PC::FUN_141661e40 (pc.cpp:3282-3310): the items under the grade or the level constants drop out, the rest sort by
+        // enchant level, then rarity (Unk_PCEnchantOrder), and the first gives "grade" (level) and "rank" (rarity).
+        Packs();
+        var t = new GameTables(packs, "en").NametagSymbols;
+        int g = t.EnchantItemGrade, l = t.EnchantLevel;
+        Assert.That(t.BestEnchant(null), Is.Null);
+        Assert.That(t.BestEnchant(new[] { (g - 1, l + 5), (g, l - 1) }), Is.Null, "under the grade or under the level");
+        Assert.That(t.BestEnchant(new[] { (g, l), (g + 1, l), (g, l + 2) }), Is.EqualTo((l + 2, g)), "the higher level first");
+        Assert.That(t.BestEnchant(new[] { (g, l + 1), (g + 2, l + 1), (g + 1, l + 1) }), Is.EqualTo((l + 1, g + 2)), "then the higher rarity");
+    }
+
+    [Test]
+    [GameData]
     public void TheNameTagIconFollowsGetIcon()
     {
         // GetIcon (@0x1406c6360, nametagsymboltable.cpp:304), the name tag's icon: the trophy step of the proxy's tally (the

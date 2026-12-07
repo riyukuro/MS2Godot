@@ -125,12 +125,25 @@ public sealed class NametagSymbols
         };
     }
 
-    bool HasEnchant(Player p)
+    bool HasEnchant(Player p) => BestEnchant(p.ShownGear) != null;
+
+    /// <summary>
+    /// PC::FUN_141661e40 (@0x141661e40, pc.cpp:3282-3310): of the shown game-layer items whose rarity reaches
+    /// <see cref="EnchantItemGrade"/> and whose enchant level reaches <see cref="EnchantLevel"/> the one that sorts first
+    /// (Unk_PCEnchantOrder: the higher enchant level, then the higher rarity). Null when no item qualifies. The UINameTag call
+    /// (uinametag.cpp:521-525) sets the symbol "enchant" with "grade" = the level (the movie's text) and "rank" = the rarity
+    /// (the movie's mark class: 4 excellent, 5 legendary, 6 artifact).
+    /// </summary>
+    public (int Level, int Rarity)? BestEnchant(IReadOnlyCollection<(int Rarity, int Enchant)> gear)
     {
-        if (p.ShownGear == null) return false;
-        foreach (var (rarity, enchant) in p.ShownGear)
-            if (rarity >= EnchantItemGrade && enchant >= EnchantLevel) return true;
-        return false;
+        if (gear == null) return null;
+        (int Level, int Rarity)? best = null;
+        foreach (var (rarity, enchant) in gear)
+        {
+            if (rarity < EnchantItemGrade || enchant < EnchantLevel) continue;
+            if (best is not { } b || enchant > b.Level || (enchant == b.Level && rarity > b.Rarity)) best = (enchant, rarity);
+        }
+        return best;
     }
 
     /// <summary>GetIconRanked (@0x1406c61a0): the icon, with the adventure level step (GetAdventureLevelIcon @0x1406c6990)

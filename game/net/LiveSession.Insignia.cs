@@ -20,12 +20,19 @@ public partial class LiveSession
     public NametagSymbols.Player SymbolPlayer()
     {
         if (Me.User is not { } u) return null;
-        var gear = new List<(int Rarity, int Enchant)>();
-        if (Me.Equips != null)
-            foreach (var e in Me.Equips)
-                if ((int)e.Slot != 0 && ItemDataOf(e.Id) is { HasSkinType: false }) gear.Add((e.Rarity, e.Enchant?.Level ?? 0));
         return new NametagSymbols.Player(u.Level, u.PrestigeLevel, u.GmGrade, Me.Titles, AchieveSum, ServerTime, Me.PremiumTime,
-            u.Birthday, u.MentorRole, u.SurvivalLevel, gear);
+            u.Birthday, u.MentorRole, u.SurvivalLevel, ShownGear(Me.Equips));
+    }
+
+    /// <summary>The (rarity, enchant level) of the shown game-layer items among a player's worn ones (the symbol conditions'
+    /// input, <see cref="NametagSymbols.Player.ShownGear"/>); a worn item with an empty slot or a skin type is not one.</summary>
+    public List<(int Rarity, int Enchant)> ShownGear(IEnumerable<Ms2.Net.Packets.EquipItem> worn)
+    {
+        var gear = new List<(int Rarity, int Enchant)>();
+        if (worn != null)
+            foreach (var e in worn)
+                if ((int)e.Slot != 0 && ItemDataOf(e.Id) is { HasSkinType: false }) gear.Add((e.Rarity, e.Enchant?.Level ?? 0));
+        return gear;
     }
 
     public void SendInsignia(IOutPacket packet)

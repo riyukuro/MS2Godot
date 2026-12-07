@@ -38,7 +38,7 @@ public sealed partial class PlayerNameTag : CanvasLayer
     Camera3D camera;
     Color color;                         // NameTagColorMyPC
     bool guildLine;                      // a guild line is shown (the symbol line sits higher)
-    (ushort Id, bool Shown, int Level, int AdventureLevel, string Special, int? Trophy) symbolArgs;   // the last SetSymbol's
+    (ushort Id, bool Shown, int Level, int AdventureLevel, string Special, int? Trophy, System.Collections.Generic.IReadOnlyCollection<(int Rarity, int Enchant)> Gear) symbolArgs;   // the last SetSymbol's
 
     public PlayerNameTag(UiAssets ui, ClientConstants constants, string name, Vector2 window)
     {
@@ -125,10 +125,11 @@ public sealed partial class PlayerNameTag : CanvasLayer
     /// (<see cref="NameTagSymbolLine"/>) with the PC's level, adventure level and own proxy trophy tally (null without the proxy),
     /// above the guild line when there is one.
     /// </summary>
-    public void SetSymbol(ushort id, bool shown, int level, int adventureLevel, string special = null, int? trophy = null)
+    public void SetSymbol(ushort id, bool shown, int level, int adventureLevel, string special = null, int? trophy = null,
+                          System.Collections.Generic.IReadOnlyCollection<(int Rarity, int Enchant)> gear = null)
     {
-        symbolArgs = (id, shown, level, adventureLevel, special, trophy);
-        symbol.Set(node, movie, u, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).NametagSymbols, id, shown, level, adventureLevel, guildLine, special, trophy);
+        symbolArgs = (id, shown, level, adventureLevel, special, trophy, gear);
+        symbol.Set(node, movie, u, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).NametagSymbols, id, shown, level, adventureLevel, guildLine, special, trophy, gear);
     }
 
     /// <summary>
@@ -143,8 +144,8 @@ public sealed partial class PlayerNameTag : CanvasLayer
         NpcPresence.SetLabel(node.FindClip("m_guild"), text, null, color);
         ShownGuild = text;
         guildLine = text.Length > 0;
-        var (id, shown, level, adventureLevel, special, trophy) = symbolArgs;
-        SetSymbol(id, shown, level, adventureLevel, special, trophy);
+        var (id, shown, level, adventureLevel, special, trophy, gear) = symbolArgs;
+        SetSymbol(id, shown, level, adventureLevel, special, trophy, gear);
     }
 
     /// <summary>The text the own tag's guild line shows.</summary>
