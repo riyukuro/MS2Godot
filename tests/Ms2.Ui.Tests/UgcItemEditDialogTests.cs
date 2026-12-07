@@ -308,6 +308,11 @@ public class UgcItemEditDialogTests
         Assert.That(r.M.Current.Kind, Is.EqualTo(1));
         Assert.That(r.M.Current.Viewer, Is.TypeOf<UgcItemViewer>());
         Assert.That(r.M.FileCount, Is.EqualTo(2), "the kind's folder was read");
+        var list = r.C.Host.Child("m_imageList");
+        Assert.That(list, Is.Not.Null);
+        var dp = r.C.Host.Get(list, "dataProvider");
+        Assert.That(dp, Is.Not.Null, "buildImageFiles passes a DataProvider, not a raw Array");
+        Assert.That(Rt.ToNumber(r.C.Host.Get(dp, "length")), Is.EqualTo(2));
     }
 
     [GameData]
@@ -634,5 +639,224 @@ public class UgcItemEditDialogTests
         pc.C.OnCallback("OnAvatarMouseDown", new object[] { 1 });
         pc.C.OnCallback("OnAvatarMouseMove", new object[] { 0, -200, 1 });
         Assert.That(pc.C.Avatar.Angle.Y, Is.Not.EqualTo(70f).Within(0.01f), "the PC model keeps the limit");
+    }
+
+    /// <summary>GetModelIndexForItem (@0x141b42b20, uiugcitemeditdialog.cpp:1557) picks 0/1/2 for equips by gender and
+    /// job, 3 for install items (cubes), and 4 for ride items (mounts); FUN_141b3fb60 calls ChangeModel when needed.</summary>
+    [GameData]
+    [Test] public void GetModelIndexForItemAndDefaultBodyDressMatchClient() {
+        var r = new Rig();
+        var t = r.C.Model.Tables;
+        r.C.Design = id => t.UgcDesigns.Get(id)?.Info;
+        r.C.Gender = () => 0;   // male local player
+        r.C.JobGroup = () => 10;
+
+        int maleEquip = 0, femaleEquip = 0, cubeId = 0, rideId = 0;
+        foreach (var row in t.UgcDesigns.All)
+        {
+            var d = t.Items.Get(row.ItemId);
+            if (d == null) continue;
+            if (maleEquip == 0 && d.IsEquip && d.GenderLimit == 0 && d.JobLimit.Count == 0 && t.ItemModels.ForItem(d)?.SlotTypes.Count > 0) maleEquip = row.ItemId;
+            if (femaleEquip == 0 && d.IsEquip && d.GenderLimit == 1 && t.ItemModels.ForItem(d)?.SlotTypes.Count > 0) femaleEquip = row.ItemId;
+            if (cubeId == 0 && d.IsInstallItem) cubeId = row.ItemId;
+            if (rideId == 0 && d.IsRideItem) rideId = row.ItemId;
+        }
+        Assert.That(r.C.ModelGender(0), Is.EqualTo(0), "model 0 = own gender default body");
+        Assert.That(r.C.ModelGender(1), Is.EqualTo(0), "model 1 = local player");
+        Assert.That(r.C.ModelGender(2), Is.EqualTo(1), "model 2 = opposite gender default body");
+        Assert.That(r.C.ModelGender(3), Is.EqualTo(-1), "model 3 = cube");
+        Assert.That(r.C.ModelGender(4), Is.EqualTo(-1), "model 4 = mount");
+
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        if (maleEquip != 0) Assert.That(r.C.GetModelIndexForItem(maleEquip), Is.EqualTo(1));
+        if (femaleEquip != 0) Assert.That(r.C.GetModelIndexForItem(femaleEquip), Is.EqualTo(2));
+        if (cubeId != 0) Assert.That(r.C.GetModelIndexForItem(cubeId), Is.EqualTo(3));
+        if (rideId != 0) Assert.That(r.C.GetModelIndexForItem(rideId), Is.EqualTo(4));
+
+        // On model 0 (default own-gender body), own-gender equip stays on model 0 and wears ONLY the design (no own items)
+        r.C.OnCallback("onChangeModel", new object[] { 0 });
+        if (maleEquip != 0)
+        {
+            Assert.That(r.C.GetModelIndexForItem(maleEquip), Is.EqualTo(0));
+            Assert.That(r.C.OnChangeIndexDesign(r.Row(maleEquip)), Is.True);
+            var own = new List<Ms2.Net.Packets.EquipItem> { new() { Id = 1, Uid = 101, Slot = Ms2.Net.Packets.EquipSlot.SH } };
+            var body0 = r.C.DressPc(own, 0);
+            Assert.That(body0.Select(e => e.Id), Is.EqualTo(new[] { maleEquip }), "default body 0 omits own items");
+        }
+        // Opposite-gender default body 2 wears an opposite-gender equip (omitting own items)
+        if (femaleEquip != 0)
+        {
+            Assert.That(r.C.OnChangeIndexDesign(r.Row(femaleEquip)), Is.True);
+            var own = new List<Ms2.Net.Packets.EquipItem> { new() { Id = 1, Uid = 101, Slot = Ms2.Net.Packets.EquipSlot.SH } };
+            var body2 = r.C.DressPc(own, 2);
+            Assert.That(body2.Select(e => e.Id), Is.EqualTo(new[] { femaleEquip }), "default body 2 wears opposite-gender design only");
+        }
+    }
+
+    /// <summary>UpdateCapture (@0x141b41cd0) waits one frame (m_nCapture 1 -> 2), then calls SaveCapture (@0x141b41a80)
+    /// and clears Capturing.</summary>
+    [GameData]
+    [Test] public void ThumbnailCaptureWaitsOneFrameThenSavesAndClears() {
+        var r = new Rig();
+        var captures = new List<(int L, int T, int R, int B, string Path)>();
+        r.C.CaptureRenderTarget = (l, t, ri, b, path) => { captures.Add((l, t, ri, b, path)); return true; };
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        r.C.OnCallback("onStartCapture", new object[] { 10, 20, 100, 120 });
+        Assert.That(r.C.Capturing, Is.True);
+
+        // Frame 1: advances m_nCapture 1 -> 2 without capturing yet
+        r.C.Tick();
+        Assert.That(captures, Is.Empty);
+        Assert.That(r.C.Capturing, Is.True);
+
+        // Frame 2: runs SaveCapture and resets m_nCapture = 0
+        r.C.Tick();
+        Assert.That(captures, Has.Count.EqualTo(1));
+        Assert.That((captures[0].L, captures[0].T, captures[0].R, captures[0].B), Is.EqualTo((10, 20, 110, 140)));
+        Assert.That(r.C.Capturing, Is.False);
+    }
+
+    /// <summary>UpdateCapture (@0x141b41cd0) from the frame tick: a capture started by onStartCapture ends on the second frame.</summary>
+    [GameData]
+    [Test] public void TwoTicksAfterStartCaptureEndTheCapture() {
+        var r = new Rig();
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        r.C.OnCallback("onStartCapture", new object[] { 10, 20, 100, 120 });
+        Assert.That(r.C.Capturing, Is.True);
+        r.C.Tick();
+        Assert.That(r.C.Capturing, Is.True, "the first frame only advances");
+        r.C.Tick();
+        Assert.That(r.C.Capturing, Is.False, "the second frame saves and ends the capture");
+    }
+
+    /// <summary>FUN_141b3fb60: a picked cube design (an install item) changes the preview to model 3.</summary>
+    [GameData]
+    [Test] public void ACubeDesignShowsTheCubeModel() {
+        var r = new Rig();
+        var t = r.C.Model.Tables;
+        r.C.Design = id => t.UgcDesigns.Get(id)?.Info;
+        r.C.Gender = () => 0;
+        int cube = t.UgcDesigns.All.Select(row => row.ItemId).FirstOrDefault(id => t.Items.Get(id) is { IsInstallItem: true });
+        if (cube == 0) Assert.Ignore("no cube design in this data set");
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        Assert.That(r.C.OnChangeIndexDesign(r.Row(cube)), Is.True);
+        Assert.That(r.C.ModelIndex, Is.EqualTo(3));
+    }
+
+    /// <summary>UIAvatarPC models 0 and 2 are default bodies: an own-gender design on model 0 is worn without the player's items.</summary>
+    [GameData]
+    [Test] public void TheDefaultBodyWearsOnlyTheDesign() {
+        var r = new Rig();
+        var t = r.C.Model.Tables;
+        r.C.Design = id => t.UgcDesigns.Get(id)?.Info;
+        r.C.Gender = () => 0;
+        int equip = t.UgcDesigns.All.Select(row => row.ItemId).FirstOrDefault(id => t.Items.Get(id) is { IsEquip: true, GenderLimit: 0, JobLimit.Count: 0 } d
+            && t.ItemModels.ForItem(d)?.SlotTypes.Count > 0 && !Ms2.Ui.Items.WornEquipment.IsWeapon(d, t.ItemModels));
+        if (equip == 0) Assert.Ignore("no male equip design in this data set");
+        r.C.OnCallback("onChangeModel", new object[] { 0 });
+        Assert.That(r.C.OnChangeIndexDesign(r.Row(equip)), Is.True);
+        Assert.That(r.C.ModelIndex, Is.EqualTo(0), "an own-gender design stays on the default body");
+        var own = new List<Ms2.Net.Packets.EquipItem> { new() { Id = 1, Uid = 101, Slot = Ms2.Net.Packets.EquipSlot.SH } };
+        Assert.That(r.C.DressPc(own).Select(e => e.Id), Is.EqualTo(new[] { equip }), "the default body omits the player's items");
+    }
+
+    /// <summary>OnChangeModel (@0x141b434c0): ShowAvatar comes before SetItem, so the design goes on the model just shown.</summary>
+    [GameData]
+    [Test] public void AModelSwitchShowsTheNewModelBeforeTheDesignIsWorn() {
+        var r = new Rig();
+        r.Ready();
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        var calls = new List<string>();
+        r.C.ModelChanged = m => calls.Add("show " + m);
+        r.C.ItemWorn = id => calls.Add("worn " + id);
+        r.C.OnCallback("onChangeModel", new object[] { 3 });
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        Assert.That(calls, Is.EqualTo(new[] { "show 3", "worn 11100001", "show 1", "worn 11100001" }));
+    }
+
+    /// <summary>GetModelIndexForItem (uiugcitemeditdialog.cpp:1566-1568): only a weapon (FUN_14053d2f0) asks IsJobRecommended;
+    /// a job-limited armour of the player's gender stays on the player's model.</summary>
+    [GameData]
+    [Test] public void OnlyAWeaponAsksForTheRecommendedJob() {
+        var r = new Rig();
+        var t = r.C.Model.Tables;
+        r.C.Gender = () => 0;
+        const int job = 10;
+        r.C.JobGroup = () => job;
+        int armour = 0, weapon = 0;
+        foreach (var row in t.UgcDesigns.All)
+        {
+            var d = t.Items.Get(row.ItemId);
+            if (d == null || !d.IsEquip || !d.IsGenderAllowed(0) || d.IsJobRecommended(job)) continue;
+            bool isWeapon = Ms2.Ui.Items.WornEquipment.IsWeapon(d, t.ItemModels);
+            if (armour == 0 && !isWeapon && d.JobLimit.Count > 0) armour = d.Id;
+            if (weapon == 0 && isWeapon && d.JobLimit.Count == 0) weapon = d.Id;
+            if (armour != 0 && weapon != 0) break;
+        }
+        if (armour == 0 && weapon == 0) Assert.Ignore("no job-limited armour or unrecommended weapon in this data set");
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        if (armour != 0) Assert.That(r.C.GetModelIndexForItem(armour), Is.EqualTo(1), "armour " + armour);
+        if (weapon != 0) Assert.That(r.C.GetModelIndexForItem(weapon), Is.EqualTo(2), "weapon " + weapon);
+    }
+
+    /// <summary>ResetCamera (@0x141b3f180, uiugcitemeditdialog.cpp:913-944): each model radio gets its avatar kind's camera,
+    /// the eye offset moved by the kind's fixed step and placed from the target. The three data sets carry the same
+    /// UgcshopChar/Cube/RideeCamera constants: char (0,0,70) / (220,0,0) / 150, cube (0,0,80) / (420,0,350) / 450, ridee
+    /// (10,-5,50) / (275,0,150) / 250, all at speed 700.</summary>
+    [GameData]
+    [Test] public void EachModelKindGetsItsOwnResetCamera() {
+        var t = new Rig().C.Model.Tables;
+        for (int m = 0; m < 3; m++)
+            Assert.That(UgcItemEditDialogController.ResetCamera(t, m),
+                Is.EqualTo(((0f, 0f, 70f), (210f, 0f, 70f), 150f, 700f)), "the character camera, model " + m);
+        Assert.That(UgcItemEditDialogController.ResetCamera(t, 3),
+            Is.EqualTo(((0f, 0f, 80f), (730f, 0f, 510f), 450f, 700f)), "the cube camera");
+        Assert.That(UgcItemEditDialogController.ResetCamera(t, 4),
+            Is.EqualTo(((10f, -5f, 50f), (510f, -5f, 280f), 250f, 700f)), "the ridee camera");
+    }
+
+    /// <summary>Alloc guard (Release too): the dialog's frame tick (vfunc_72 @0x141b3d1b0) idle, on a capture's first frame
+    /// (UpdateCapture 1 -> 2) and after a sent make, and the preview's zoom frame (UpdateZoomAnimation) from each model's
+    /// ResetCamera, allocate 0 B per frame.</summary>
+    [GameData]
+    [Test] public void TheFrameTickAndThePreviewZoomAllocateNothingPerFrame() {
+        var r = new Rig();
+        r.Ready();
+        r.C.OnCallback("onChangeModel", new object[] { 1 });
+        r.C.Tick();   // the design list's updateDesignData frame
+        r.C.Tick();   // warm the plain frame (first call only)
+        long a = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 120; i++) r.C.Tick();
+        long idle = GC.GetAllocatedBytesForCurrentThread() - a;
+
+        r.C.CaptureRenderTarget = (_, _, _, _, _) => true;
+        r.C.OnCallback("onStartCapture", new object[] { 10, 20, 100, 120 });
+        a = GC.GetAllocatedBytesForCurrentThread();
+        r.C.Tick();
+        long captureFirst = GC.GetAllocatedBytesForCurrentThread() - a;
+        r.C.Tick();
+
+        int count = r.Count;
+        r.C.Model.Player.Mesos = 1_000_000_000;
+        Assert.That(r.C.Send(100L * count, 0), Is.True);
+        r.C.Tick();
+        a = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 120; i++) r.C.Tick();
+        long afterMake = GC.GetAllocatedBytesForCurrentThread() - a;
+
+        var t = r.C.Model.Tables;
+        long zoom = 0;
+        for (int m = 0; m < 5; m++)
+        {
+            var (target, eye, closest, speed) = UgcItemEditDialogController.ResetCamera(t, m);
+            float dx = eye.X - target.X, dy = eye.Y - target.Y, dz = eye.Z - target.Z;
+            var z = new AvatarZoom(MathF.Sqrt(dx * dx + dy * dy + dz * dz), 300f, closest, speed, 5);
+            z.Start(true);
+            z.Update(1f / 60f);
+            a = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 120; i++) { if (!z.Update(1f / 60f)) z.Start(i % 2 == 0); }
+            zoom += GC.GetAllocatedBytesForCurrentThread() - a;
+        }
+        Assert.That((idle, captureFirst, afterMake, zoom), Is.EqualTo((0L, 0L, 0L, 0L)), "idle, capture frame 1, after a make, zoom");
     }
 }

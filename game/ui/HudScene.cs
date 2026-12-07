@@ -4727,6 +4727,7 @@ public partial class HudScene : Node, IUiStageHost
             Voucher = () => BagFirstByTag(5) is { } v ? hudModel.Tables.ItemName(v.ItemId) ?? "" : null,   // the first tag-5 item (FUN_141b40300)
             VoucherCount = () => BagCountOfTag(5),   // GetItemCountByTag(5, 0) (uiugcitemeditdialog.cpp:1121)
             Gender = () => hudModel.HasLocalPlayer ? hudModel.Player.Gender : -1,   // the local player's gender (CreateAvatar, GetGenderList)
+            JobGroup = () => hudModel.HasLocalPlayer ? hudModel.Player.JobGroup : 10,   // GetModelIndexForItem (@0x141b42b20, uiugcitemeditdialog.cpp:1569)
             RotateLimit = avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs),   // UIAvatarPC::vfunc_1 (:2551)
         };
         if (!c.Open()) return null;
@@ -4755,42 +4756,37 @@ public partial class HudScene : Node, IUiStageHost
             case 9: ShowSystemText(hudModel.Tables.Common("s_err_lack_redmerat")); break;
         }
     }
-
-    /// <summary>The item design dialog's preview, for the live check: the drawn view, null before one is made.</summary>
-    public AvatarView UgcItemEditView { get; private set; }
+    /// <summary>The item design dialog's 5-model preview, for the live check: the drawn view, null before one is made.</summary>
+    public UgcItemEditPreview UgcItemEditView { get; private set; }
 
     /// <summary>
-    /// The item design dialog's render target (LoadRenderTarget @0x141b3cd10: "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;"): the paper
-    /// doll view (<see cref="AvatarView"/>) of the local player's model (radio 1, UIAvatarPC of the local player in CreateAvatar
-    /// @0x141b3da90) turned by that model's avatar and dressed in the picked design over the own items
-    /// (<see cref="Ms2.Ui.Hud.UgcItemEditDialogController.DressPc"/>, FUN_141b3fb60). ShowAvatar (@0x141b3e410) moves the one view to the
-    /// shown model: another radio hides the copy (its model is STILL-OPEN, see the controller), and the local player's radio picked
-    /// after the target was loaded without it asks for the target again. Nothing runs per frame but the view's own zoom.
+    /// The item design dialog's render target (LoadRenderTarget @0x141b3cd10: "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;"):
+    /// <see cref="UgcItemEditPreview"/> manages all 5 preview models (0 default own-gender body, 1 local player PC, 2 default
+    /// opposite-gender body, 3 cube, 4 mount), UGC texture preview, and two-frame thumbnail capture; closing frees the
+    /// render target and model nodes while ModelBuilder.Ui reuses cached NIFs on repeat opens.
     /// </summary>
     void BindUgcItemEditAvatar(Ms2.Ui.Hud.UgcItemEditDialogController c, MovieDialog m)
     {
-        const int PcModel = 1;
         string avatar = "img://" + m.Host.Id + ":avatar/";
-        AvatarView view = null;
+        UgcItemEditPreview view = null;
         foreach (var n in m.Kids())
             if (n is As3View v) v.ImageLookup = url =>
             {
-                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.ModelAvatar(PcModel) is not { } a) return null;
+                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase)) return null;
                 if (view == null && AvatarView.SizeOf(url) is { } size
-                    && (view = AvatarView.Create(assets.Packs, Settings.NifXml, size, a, dress: own => c.DressPc(own))) != null)
+                    && (view = UgcItemEditPreview.Create(assets.Packs, Settings.NifXml, hudModel.Tables, size, c)) != null)
                 {
                     AddChild(view);
                     UgcItemEditView = view;
+                    if (c.ModelIndex >= 0) view.ShowModel(c.ModelIndex);
                 }
-                if (view != null) view.ModelShown = c.ModelIndex == PcModel;
                 return view?.Image;
             };
-        c.ModelChanged = model =>
-        {
-            if (view != null) view.ModelShown = model == PcModel;
-            else if (model == PcModel && c.ViewLoaded) m.Host.Invoke(m.Host.Entity, "loadRenderTarget");
-        };
-        c.ItemWorn = _ => view?.Refresh();
+        c.ModelChanged = model => view?.ShowModel(model);
+        c.ItemWorn = id => view?.RefreshItem(id);
+        c.PreviewTexture = file => view == null || view.ApplyPreviewTexture(file.Path);
+        c.RestoreTexture = () => view?.RestorePreviewTexture();
+        c.CaptureRenderTarget = (l, t, r, b, path) => view != null && view.CaptureRect(l, t, r, b, path);
         c.Unloaded += () => { view?.QueueFree(); view = null; UgcItemEditView = null; };
     }
 
