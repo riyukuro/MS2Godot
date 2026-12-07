@@ -171,7 +171,7 @@ public sealed class ActionCameraPath
         return d;
     }
 
-    static void EvaluateChain(float t, ChainData d, int posStep, out Vector3 capturedPos, Span<double> worldR)
+    static void EvaluateChain(float t, ChainData d, int posStep, out Vector3 chainPos, Span<double> worldR)
     {
         double tx = 0, ty = 0, tz = 0, ws = 1.0;
         worldR[0] = 1; worldR[1] = 0; worldR[2] = 0;
@@ -179,7 +179,7 @@ public sealed class ActionCameraPath
         worldR[6] = 0; worldR[7] = 0; worldR[8] = 1;
         Span<double> localR = stackalloc double[9];
         Span<double> tmpR = stackalloc double[9];
-        capturedPos = default;
+        chainPos = default;
 
         for (int i = 0; i < d.Count; i++)
         {
@@ -205,7 +205,7 @@ public sealed class ActionCameraPath
             ws *= ls;
 
             if (i == posStep)
-                capturedPos = new Vector3((float)tx, (float)ty, (float)tz);
+                chainPos = new Vector3((float)tx, (float)ty, (float)tz);
         }
     }
 
