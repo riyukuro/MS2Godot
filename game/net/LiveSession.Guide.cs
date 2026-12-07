@@ -176,12 +176,33 @@ public partial class LiveSession
         /// as the client's while no dialog object is there.</summary>
         public override GuideDialog FindDialog(string name) => s.FindDialogOf?.Invoke(name);
 
+        static readonly Ms2Godot.World.GuideCameraPort NoCamera = new(null, null);
+        Field camField;
+        Ms2Godot.World.FieldTriggers camTriggers;
+        Ms2Godot.World.GuideCameraPort camPort;
+
+        // Separate helper so the lambda capturing f does not hoist a display class into Camera.get's fast path.
+        static Ms2Godot.World.GuideCameraPort MakeCameraPort(Field f, Ms2Godot.World.FieldTriggers t) =>
+            new(t, () => f.CameraModeType, f.ResetTriggerCamera);
+
         /// <summary>The field's trigger objects and camera manager as SequenceCamera uses them (<see cref="Ms2Godot.World.GuideCameraPort"/>):
-        /// the mode type is CameraMgr::GetModeType, which the action waits on to return to 2.</summary>
-        Ms2Godot.World.GuideCameraPort Camera =>
-            s.triggerField != null && GodotObject.IsInstanceValid(s.triggerField)
-                ? new Ms2Godot.World.GuideCameraPort(s.triggerField.Triggers, () => s.triggerField.CameraModeType, s.triggerField.ResetTriggerCamera)
-                : new Ms2Godot.World.GuideCameraPort(null, null);
+        /// cached per field so polling CameraMode allocates nothing; the mode type is CameraMgr::GetModeType, which the action waits on to return to 2.</summary>
+        Ms2Godot.World.GuideCameraPort Camera
+        {
+            get
+            {
+                var f = s.triggerField;
+                if (f == null || !GodotObject.IsInstanceValid(f)) { camField = null; camTriggers = null; camPort = null; return NoCamera; }
+                var t = f.Triggers;
+                if (!ReferenceEquals(camField, f) || !ReferenceEquals(camTriggers, t))
+                {
+                    camField = f;
+                    camTriggers = t;
+                    camPort = MakeCameraPort(f, t);
+                }
+                return camPort;
+            }
+        }
         public override int CameraMode => Camera.ModeType;
         public override void CameraInterpolation(float time) => Camera.Reset(time);
         public override void QueueCameraSteps(IReadOnlyList<int> cameraIds) => Camera.QueueSteps(cameraIds);

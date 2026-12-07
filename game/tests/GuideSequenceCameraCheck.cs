@@ -176,6 +176,40 @@ public partial class GuideSequenceCameraCheck : Node
             }
             finally { field.Free(); }
         }
+
+        // Per-tick allocation guard for LiveGuideWorld.Camera (godot-csharp-perf): polling CameraMode must allocate 0 B/poll.
+        {
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            var session = new Net.LiveSession();
+            var field = new Ms2Godot.Field();
+            try
+            {
+                var t = new FieldTriggers(map.Entities, new Dictionary<FieldEntity, List<(MultiMesh, int)>>());
+                var c = new TriggerCamera(new Follow());
+                t.Bind(c);
+                typeof(Ms2Godot.Field).GetProperty(nameof(Ms2Godot.Field.Triggers), Any).SetValue(field, t);
+                typeof(Ms2Godot.Field).GetProperty(nameof(Ms2Godot.Field.TriggerCamera), Any).SetValue(field, c);
+                typeof(Net.LiveSession).GetField("triggerField", Any).SetValue(session, field);
+                var gwType = typeof(Net.LiveSession).GetNestedType("LiveGuideWorld", Any) ?? throw new InvalidOperationException("LiveGuideWorld not found");
+                var gw = (GuideWorld)Activator.CreateInstance(gwType, Any, null, new object[] { session }, null);
+                int warm = gw.CameraMode;
+                if (warm != TriggerCamera.Target) fails.Add($"camera alloc check: expected mode 2, got {warm}");
+                const int Polls = 1000;
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                int sum = 0;
+                for (int i = 0; i < Polls; i++) sum += gw.CameraMode;
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (sum != Polls * TriggerCamera.Target) fails.Add($"camera alloc check: unexpected sum {sum}");
+                long perPoll = allocated / Polls;
+                notes.Add($"camera poll alloc: {allocated} B / {Polls} polls ({perPoll} B/poll)");
+                if (allocated > 0) fails.Add($"camera poll allocated {allocated} B across {Polls} polls ({perPoll} B/poll, expected 0)");
+            }
+            finally
+            {
+                field.Free();
+                session.Free();
+            }
+        }
     }
 
     void Done()
