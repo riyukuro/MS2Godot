@@ -327,7 +327,10 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public Action<bool> ChaosMeterShown;
     /// <summary>The HUD's personal damage meter (UIIndividualDPSDialog 0x4edf): opened while the meter is on, else closed.</summary>
     public Action<bool> IndividualMeterShown;
-    public void SetMouseControl(bool on) => GD.Print($"options: mouse control {(on ? "on" : "off")} (CMouseController is not ported)");
+    /// <summary>FUN_14125bd20 (gameoptionstruct.cpp:1321-1328): CMouseController::SetEnabled and the upper HUD's input mode indicator,
+    /// at once; the HUD hooks it to the active field.</summary>
+    public Action<bool> MouseControlApplied;
+    public void SetMouseControl(bool on) => MouseControlApplied?.Invoke(on);
     public void ResetUiLayout() => GD.Print("options: UI layout reset (UISwfEntityManager::ResetLayout is not ported)");
     public void UiScaleChanged(float scale) { }   // the UI scale is read from the option at layout (UiScale)
     /// <summary>CGameOptionStatus::vfunc_10's hosted part (gameoptionstruct.cpp:1001-1010): the target HP bar's
