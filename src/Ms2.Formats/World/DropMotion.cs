@@ -36,7 +36,7 @@ public sealed class DropConstants
             PickUpVel = c.Float("DropItemPickUpVel", 0f), PickUpGravity = c.Float("DropItemPickUpGravity", 0f),
             RotateTime = c.Float("DropItemPickUpCompleteRotateTime", 0f), RotateVel = c.Float("DropItemPickUpCompleteRotateVel", 0f),
             FailTime = c.Float("DropItemPickFailTime", 0f), FailHeight = c.Float("DropItemPickFailHeight", 0f),
-            PetTrapVisibleDelayMs = (uint)Math.Max(0f, c.Float("PetTrapDropVisibleDelay", 0f)),
+            PetTrapVisibleDelayMs = (uint)Math.Max(0, c.Int("PetTrapDropVisibleDelay", 0)),
         };
         var b = (DropConstants)k.MemberwiseClone();
         b.TargetZ = c.Float("DropSPEPBallTargetZPos", 0f); b.MaxLength = c.Float("DropSPEPBallMaxLength", 0f);

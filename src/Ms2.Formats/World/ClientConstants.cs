@@ -62,6 +62,18 @@ public sealed class ClientConstants
     public int Int(string key, int def) =>
         values.TryGetValue(key, out var s) && s != null ? ReservedWords.Atoi(s) : def;
 
+    /// <summary>An unsigned int constant (Value&lt;unsigned int&gt;, GetOr): Constants::Lookup(unsigned int*) (@0x1402bb470,
+    /// unit_1402ab440_constantsblocks.cpp:497) reads a set key with ParseUInt (@0x1407181d0, packetlogger.cpp:149),
+    /// (unsigned int)atoi: the leading number, 0 without one, never the default. <paramref name="def"/> only when the tables do not set the key.</summary>
+    public uint UInt(string key, uint def) =>
+        values.TryGetValue(key, out var s) && s != null ? unchecked((uint)ReservedWords.Atoi(s)) : def;
+
+    /// <summary>A 64-bit int constant (Value&lt;__int64&gt;, GetOr): Constants::Lookup(__int64*) (@0x1402bbbd0,
+    /// unit_1402ab440_constantsblocks.cpp:614) reads a set key with FUN_1407182f0 (@0x1407182f0, packetlogger.cpp:166),
+    /// _atoi64: the leading number, 0 without one, never the default. <paramref name="def"/> only when the tables do not set the key.</summary>
+    public long Long(string key, long def) =>
+        values.TryGetValue(key, out var s) && s != null ? ReservedWords.Atoi64(s) : def;
+
     /// <summary>A float constant (Value&lt;float&gt;, GetOr @0x1402bb710): Constants::Lookup(float*) (@0x1402bb680, :532) reads a
     /// set key with FUN_140718450, (float)atof (packetlogger.cpp:186), so the tables' "0.8f" is 0.8 and a value without a
     /// leading number is 0. <paramref name="def"/> only when the tables do not set the key.</summary>

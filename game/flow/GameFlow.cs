@@ -486,7 +486,7 @@ public partial class GameFlow : Node
         {
             var packs = PackSet.Shared(Settings.DataDir);
             var c = Ms2.Ui.FeatureElements.Constants(packs);
-            k = ((int)c.Float("CharacterDestroyDivisionLevel", 20), (uint)c.Float("CharacterDestroyWaitSecond", 86400));
+            k = (c.Int("CharacterDestroyDivisionLevel", 20), c.UInt("CharacterDestroyWaitSecond", 86400));
         }
         catch (Exception ex) { GD.PushWarning("flow constants: " + ex.Message); k = (20, 86400); }
         deleteConstants = k;

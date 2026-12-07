@@ -44,7 +44,7 @@ public sealed partial class BootyPopupLayer : CanvasLayer
         popups = new BootyPopups(c)
         {
             Distance = constants.Float("FunctionCubeDistance", 125),
-            Duration = (int)constants.Float("BootyPopupDuration", 3000),
+            Duration = constants.Int("BootyPopupDuration", 3000),
             TextOf = id => BootyPopup.Text(tables, id),
             Opened = (_, p) => Open(p),
             Closed = (_, p) => Drop(p),

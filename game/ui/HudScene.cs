@@ -1821,7 +1821,7 @@ public partial class HudScene : Node, IUiStageHost
         }
         if (icons.HasTaxi(fc.FieldId) && fc.Map?.Entities.FirstOrDefault(e => IsModel(e, "MS2TaxiStation")) is { } taxi)
         {
-            int bestLevel = (int)Ms2.Ui.FeatureElements.Constants(assets.Packs).Float("TaxiCallBestDriverLevel", 25);
+            int bestLevel = Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("TaxiCallBestDriverLevel", 25);
             bool best = PlayerLevel >= bestLevel;
             Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), best), taxi.Position, taxi: true, bestTaxi: best, groupType: 2);
         }
@@ -2637,8 +2637,8 @@ public partial class HudScene : Node, IUiStageHost
             FieldId = xblockFieldId,
             GotoButtons = (d, q) => QuestCommon.Buttons(d, q, QuestInputs(), meta, log.State, hudModel.Tables.DungeonRooms),
             FeatureOn = id => id >= 1 && id <= Ms2.Ui.FeatureTable.Names.Length && Ms2.Ui.LobbyFeatures.IsEnabledByName(assets.Packs, Ms2.Ui.FeatureTable.Names[id - 1]),
-            PageCount = (int)constants.Float("QuestGuidePageCount", 4),
-            MaxCount = (int)constants.Float("QuestGuideMaxCount", 40),
+            PageCount = constants.Int("QuestGuidePageCount", 4),
+            MaxCount = constants.Int("QuestGuideMaxCount", 40),
             // GetQuestNavigator(): the field's navigator once its contents are up, before that the tracked id it restores
             IsTraced = id => questNavigator?.IsSelected(id) ?? (id != 0 && questNavigationTracked == id),
             SelectTraced = id => { if (questNavigator != null) questNavigator.SelectQuest(id); else questNavigationTracked = id; },
@@ -3005,9 +3005,9 @@ public partial class HudScene : Node, IUiStageHost
         {
             if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
             var k = Ms2.Ui.FeatureElements.Constants(assets.Packs);
-            live.TaxiCallDurationMs = (int)k.Float("TaxiCallDuration", 3000);
-            live.TaxiBestDriverDurationMs = (int)k.Float("TaxiCallBestDriverDuration", 3000);
-            live.TaxiBestDriverLevel = (int)k.Float("TaxiCallBestDriverLevel", 25);
+            live.TaxiCallDurationMs = k.Int("TaxiCallDuration", 3000);
+            live.TaxiBestDriverDurationMs = k.Int("TaxiCallBestDriverDuration", 3000);
+            live.TaxiBestDriverLevel = k.Int("TaxiCallBestDriverLevel", 25);
             live.StartTaxiCall(field, PlayerLevel);
         };
         // the air taxi (CheckCashTaxi, FUN_141b614c0, TakeCashTaxi): the live session's bag, VIP time and cash call

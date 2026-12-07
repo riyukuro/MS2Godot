@@ -241,7 +241,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         var community = GameOptions.Current.CommunityOption;
         balloons = new ChatBalloonController
         {
-            Duration = (int)constants.Float("ChatBalloonDuration", 5000),
+            Duration = constants.Int("ChatBalloonDuration", 5000),
             VisibleDistance = constants.Float("ChatBalloonDistance", 2000),
             DefaultImage = tables.CommonResource("DEFAULT_PROFILE_IMAGE_PATH"),
             DisplayMyBalloon = () => community.DisplayMyChatBalloon,

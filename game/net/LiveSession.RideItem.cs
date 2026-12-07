@@ -18,7 +18,7 @@ public partial class LiveSession
     int? summonRideeDuration;
     /// <summary>ClientConstants SummonRideeDuration (5000 when the tables do not set it).</summary>
     int SummonRideeDuration => summonRideeDuration ??=
-        (int)(Constants()?.Float("SummonRideeDuration", RideItemUse.DefaultSummonDuration) ?? RideItemUse.DefaultSummonDuration);
+        Constants()?.Int("SummonRideeDuration", RideItemUse.DefaultSummonDuration) ?? RideItemUse.DefaultSummonDuration;
 
     int? petSummonCastTime;
     /// <summary>ClientConstants PetSummonCastTime (Value&lt;unsigned int&gt; +0x7d30, 700u by default:

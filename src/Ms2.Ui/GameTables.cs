@@ -97,47 +97,47 @@ public sealed partial class GameTables
         XDocument Xml(string path) => packs.Exists("Xml", path) ? GameStrings.Parse(packs.Read("Xml", path)) : null;
         Fame = r.Fame;
         var k = FeatureElements.Constants(packs);
-        AdventureLevelLvUpExp = (long)k.Float("AdventureLevelLvUpExp", AdventureLevelLvUpExp);
-        AdventureLevelStartLevel = (int)k.Float("AdventureLevelStartLevel", AdventureLevelStartLevel);
+        AdventureLevelLvUpExp = k.Long("AdventureLevelLvUpExp", AdventureLevelLvUpExp);
+        AdventureLevelStartLevel = k.Int("AdventureLevelStartLevel", AdventureLevelStartLevel);
         QuestRewardSaIgnoreLevel = k.Int("QuestRewardSAIgnoreLevel", QuestRewardSaIgnoreLevel);
         BossNotifyAbsLevel = k.Int("BossNotifyAbsLevel", BossNotifyAbsLevel);
         HoldAttackSkillId = k.Int("HoldAttackSkillID", HoldAttackSkillId);
         WorldmapBossTooltipCount = k.Int("WorldmapBossTooltipCount", WorldmapBossTooltipCount);
-        BeautyStyleExpandSlotPrice = (long)k.Float("BeautyStyleExpandSlotPrice", BeautyStyleExpandSlotPrice);
-        BeautyStyleExpandSlotCount1time = (int)k.Float("BeautyStyleExpandSlotCount1time", BeautyStyleExpandSlotCount1time);
-        UgcShopSellMinPrice = (long)k.Float("UGCShopSellMinPrice", UgcShopSellMinPrice);
-        UgcShopSellMaxPrice = (long)k.Float("UGCShopSellMaxPrice", UgcShopSellMaxPrice);
+        BeautyStyleExpandSlotPrice = k.Long("BeautyStyleExpandSlotPrice", BeautyStyleExpandSlotPrice);
+        BeautyStyleExpandSlotCount1time = k.Int("BeautyStyleExpandSlotCount1time", BeautyStyleExpandSlotCount1time);
+        UgcShopSellMinPrice = k.Long("UGCShopSellMinPrice", UgcShopSellMinPrice);
+        UgcShopSellMaxPrice = k.Long("UGCShopSellMaxPrice", UgcShopSellMaxPrice);
         // unit_1402ab440_constantsblocks.cpp:936-937: the minimum floors at 0, the maximum at the minimum
         UgcShopSellMinPrice = Math.Max(0, UgcShopSellMinPrice);
         UgcShopSellMaxPrice = Math.Max(UgcShopSellMinPrice, UgcShopSellMaxPrice);
-        UgcShopAdFeeMerat = (long)k.Float("UGCShopAdFeeMerat", UgcShopAdFeeMerat);
-        UgcShopSaleDay = (int)k.Float("UGCShopSaleDay", UgcShopSaleDay);
-        BeautyStyleDefaultSlotCount = (int)k.Float("BeautyStyleDefaultSlotCount", BeautyStyleDefaultSlotCount);
-        BeautyStyleMaxSlotCount = (int)k.Float("BeautyStyleMaxSlotCount", BeautyStyleMaxSlotCount);
+        UgcShopAdFeeMerat = k.Long("UGCShopAdFeeMerat", UgcShopAdFeeMerat);
+        UgcShopSaleDay = k.Int("UGCShopSaleDay", UgcShopSaleDay);
+        BeautyStyleDefaultSlotCount = k.Int("BeautyStyleDefaultSlotCount", BeautyStyleDefaultSlotCount);
+        BeautyStyleMaxSlotCount = k.Int("BeautyStyleMaxSlotCount", BeautyStyleMaxSlotCount);
         BeautyHairShopGotoFieldId = k.Int("BeautyHairShopGotoFieldID", BeautyHairShopGotoFieldId);
         BeautyColorShopGotoFieldId = k.Int("BeautyColorShopGotoFieldID", BeautyColorShopGotoFieldId);
         BeautyFaceShopGotoFieldId = k.Int("BeautyFaceShopGotoFieldID", BeautyFaceShopGotoFieldId);
-        ItemBoxMultiOpenMaxCount = (int)k.Float("ItemBoxMultiOpenMaxCount", ItemBoxMultiOpenMaxCount);
-        ItemBoxMultiOpenLimitCount = (int)k.Float("ItemBoxMultiOpenLimitCount", ItemBoxMultiOpenLimitCount);
-        MaxClosetMaxCount = (int)k.Float("MaxClosetMaxCount", MaxClosetMaxCount);
+        ItemBoxMultiOpenMaxCount = k.Int("ItemBoxMultiOpenMaxCount", ItemBoxMultiOpenMaxCount);
+        ItemBoxMultiOpenLimitCount = k.Int("ItemBoxMultiOpenLimitCount", ItemBoxMultiOpenLimitCount);
+        MaxClosetMaxCount = k.Int("MaxClosetMaxCount", MaxClosetMaxCount);
         ShowNameTagEnchantItemGrade = k.Int("ShowNameTagEnchantItemGrade", ShowNameTagEnchantItemGrade);
         ShowNameTagEnchantLevel = k.Int("ShowNameTagEnchantLevel", ShowNameTagEnchantLevel);
         MeratMarketHomeBannerShowTick = k.Int("MeratMarketHomeBannerShowTick", MeratMarketHomeBannerShowTick);
-        MaxClosetTabNameLength = (int)k.Float("MaxClosetTabNameLength", MaxClosetTabNameLength);
-        WeddingCoolingOffDay = (int)k.Float("WeddingCoolingOffDay", WeddingCoolingOffDay);
-        WisperIgnoreTime = (int)k.Float("WisperIgnoreTime", WisperIgnoreTime);
-        WisperDurationTime = (int)k.Float("WisperDurationTime", WisperDurationTime);
-        WisperMaxCount = (int)k.Float("WisperMaxCount", WisperMaxCount);
-        UgcHomeExtensionNoticeDate = (int)k.Float("UgcHomeExtensionNoticeDate", UgcHomeExtensionNoticeDate);
-        UgcHomeSaleWaitingTime = (long)k.Float("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
-        WeddingInvitationMaxCount = (int)k.Float("WeddingInvitationMaxCount", WeddingInvitationMaxCount);
+        MaxClosetTabNameLength = k.Int("MaxClosetTabNameLength", MaxClosetTabNameLength);
+        WeddingCoolingOffDay = k.Int("WeddingCoolingOffDay", WeddingCoolingOffDay);
+        WisperIgnoreTime = k.Int("WisperIgnoreTime", WisperIgnoreTime);
+        WisperDurationTime = k.Int("WisperDurationTime", WisperDurationTime);
+        WisperMaxCount = k.Int("WisperMaxCount", WisperMaxCount);
+        UgcHomeExtensionNoticeDate = k.Int("UgcHomeExtensionNoticeDate", UgcHomeExtensionNoticeDate);
+        UgcHomeSaleWaitingTime = k.Long("UgcHomeSaleWaitingTime", UgcHomeSaleWaitingTime);
+        WeddingInvitationMaxCount = k.Int("WeddingInvitationMaxCount", WeddingInvitationMaxCount);
         WriteMusicDetailWebPage = k.String("WriteMusicDetailWebPage", WriteMusicDetailWebPage);
         RideeCameraLookat = Point3(k.String("UgcshopRideeCameraLookat", null), RideeCameraLookat);
         RideeCameraPos = Point3(k.String("UgcshopRideeCameraPos", null), RideeCameraPos);
         RideeCameraMinDistance = k.Float("UgcshopRideeCameraMinDistance", RideeCameraMinDistance);
         RideeCameraZoomVelocity = k.Float("UgcshopRideeCameraZoomVelocity", RideeCameraZoomVelocity);
         WriteMusicStoryBookId = k.Int("WriteMusicStoryBookID", WriteMusicStoryBookId);
-        WeddingInvitationMeso = (long)k.Float("WeddingInvitationMeso", WeddingInvitationMeso);
+        WeddingInvitationMeso = k.Long("WeddingInvitationMeso", WeddingInvitationMeso);
         WeddingProposeItemId = k.Int("WeddingProposeItemID", WeddingProposeItemId);
         WeddingProposeCooltime = k.Int("WeddingProposeCooltime", WeddingProposeCooltime);
         WeddingPromiseLimitDay = k.Int("WeddingPromiseLimitDay", WeddingPromiseLimitDay);
@@ -156,22 +156,22 @@ public sealed partial class GameTables
             PvpOnePunchRewardCounts[i] = k.Int("PvpOnePunchReward" + n + "Count", PvpOnePunchRewardCounts[i]);
         }
         IngredientFeeReduceLimit = k.Float("IngredientFeeReduceLimit", IngredientFeeReduceLimit);
-        CharacterAbilityDefaultPoint = (uint)k.Float("CharacterAbilityDefaultPoint", CharacterAbilityDefaultPoint);
-        CharacterAbilityResetCoolTimeMinute = (uint)k.Float("CharacterAbilityResetCoolTimeMinute", CharacterAbilityResetCoolTimeMinute);
-        CharacterAbilityResetMeso = (long)k.Float("CharacterAbilityResetMeso", CharacterAbilityResetMeso);
-        CharacterAbilityResetMerat = (int)k.Float("CharacterAbilityResetMerat", CharacterAbilityResetMerat);
-        CharacterAbilityOpenQuestID = (uint)k.Float("CharacterAbilityOpenQuestID", CharacterAbilityOpenQuestID);
-        MentorRequireLevel = (uint)k.Float("MentorRequireLevel", MentorRequireLevel);
-        MenteeRequireLevel = (uint)k.Float("MenteeRequireLevel", MenteeRequireLevel);
-        MaxChatLength = (int)k.Float("MaxChatLength", MaxChatLength);
+        CharacterAbilityDefaultPoint = k.UInt("CharacterAbilityDefaultPoint", CharacterAbilityDefaultPoint);
+        CharacterAbilityResetCoolTimeMinute = k.UInt("CharacterAbilityResetCoolTimeMinute", CharacterAbilityResetCoolTimeMinute);
+        CharacterAbilityResetMeso = k.Long("CharacterAbilityResetMeso", CharacterAbilityResetMeso);
+        CharacterAbilityResetMerat = k.Int("CharacterAbilityResetMerat", CharacterAbilityResetMerat);
+        CharacterAbilityOpenQuestID = k.UInt("CharacterAbilityOpenQuestID", CharacterAbilityOpenQuestID);
+        MentorRequireLevel = k.UInt("MentorRequireLevel", MentorRequireLevel);
+        MenteeRequireLevel = k.UInt("MenteeRequireLevel", MenteeRequireLevel);
+        MaxChatLength = k.Int("MaxChatLength", MaxChatLength);
         foreach (var (key, i) in new[] { ("str", 0), ("dex", 1), ("int", 2), ("luk", 3), ("hp", 4), ("cap", 0x11) })
             StatPointLimit[i] = k.Int("StatPointLimit_" + key, StatPointLimit[i]);
-        PetMaxLevel = (uint)k.Float("PetMaxLevel", PetMaxLevel);
-        PetChangeNameMerat = (long)k.Float("PetChangeNameMerat", PetChangeNameMerat);
+        PetMaxLevel = k.UInt("PetMaxLevel", PetMaxLevel);
+        PetChangeNameMerat = k.Long("PetChangeNameMerat", PetChangeNameMerat);
         DailyPetEnchantMaxCount = k.Int("DailyPetEnchantMaxCount", DailyPetEnchantMaxCount);
         TamingPetMaxPoint = k.Int("TamingPetMaxPoint", TamingPetMaxPoint);
         TamingPetEscapeTime = k.Int("TamingPetEscapeTime", TamingPetEscapeTime);
-        GemPetSkinBaseItemID = (uint)k.Float("gemPetSkinBaseItemID", GemPetSkinBaseItemID);
+        GemPetSkinBaseItemID = k.UInt("gemPetSkinBaseItemID", GemPetSkinBaseItemID);
         PetNameLengthMin = k.Int("PetNameLengthMin", PetNameLengthMin);
         PetNameLengthMax = k.Int("PetNameLengthMax", PetNameLengthMax);
         UgcNameLengthMin = k.Int("UgcNameLengthMin", UgcNameLengthMin);
@@ -193,26 +193,26 @@ public sealed partial class GameTables
         PetTrapAreaEffectNormal = k.String("PetTrapAreaEffectNormal", PetTrapAreaEffectNormal);
         PetTrapAreaEffectHard = k.String("PetTrapAreaEffectHard", PetTrapAreaEffectHard);
         PetTrapAreaEffectOtherUser = k.String("PetTrapAreaEffectOtherUser", PetTrapAreaEffectOtherUser);
-        PartyVoteReadyTagExpireSeconds = (int)k.Float("PartyVoteReadyTagExpireSeconds", PartyVoteReadyTagExpireSeconds);
-        PCBangItemDefaultPeriod = (uint)k.Float("PCBangItemDefaultPeriod", PCBangItemDefaultPeriod);
-        MeratConsumeWorldChat = (uint)k.Float("MeratConsumeWorldChat", MeratConsumeWorldChat);
-        MeratConsumeChannelChat = (uint)k.Float("MeratConsumeChannelChat", MeratConsumeChannelChat);
-        foreach (var (cur, key) in TokenCapKeys) TokenCaps[cur] = (long)k.Float(key, TokenCaps[cur]);
+        PartyVoteReadyTagExpireSeconds = k.Int("PartyVoteReadyTagExpireSeconds", PartyVoteReadyTagExpireSeconds);
+        PCBangItemDefaultPeriod = k.UInt("PCBangItemDefaultPeriod", PCBangItemDefaultPeriod);
+        MeratConsumeWorldChat = k.UInt("MeratConsumeWorldChat", MeratConsumeWorldChat);
+        MeratConsumeChannelChat = k.UInt("MeratConsumeChannelChat", MeratConsumeChannelChat);
+        foreach (var (cur, key) in TokenCapKeys) TokenCaps[cur] = k.Long(key, TokenCaps[cur]);
         // ConstantsBlocks (unit_1402ab440_constantsblocks.cpp:1169): read by JobSystem::GetLevelSkillPoint (jobsystem.cpp:301)
-        SkillPointLimitLevel1 = (int)k.Float("SkillPointLimitLevel1", SkillPointLimitLevel1);
-        SkillPointLimitLevel2 = (int)k.Float("SkillPointLimitLevel2", SkillPointLimitLevel2);
-        ChangeJobLevel = (int)k.Float("ChangeJobLevel", ChangeJobLevel);
+        SkillPointLimitLevel1 = k.Int("SkillPointLimitLevel1", SkillPointLimitLevel1);
+        SkillPointLimitLevel2 = k.Int("SkillPointLimitLevel2", SkillPointLimitLevel2);
+        ChangeJobLevel = k.Int("ChangeJobLevel", ChangeJobLevel);
         BothHandGearScorePenaltyDiv = k.Float("BothHandGearScorePenaltyDiv", BothHandGearScorePenaltyDiv);
-        ClubNameLengthMin = (int)k.Float("ClubNameLengthMin", ClubNameLengthMin);
-        ClubNameLengthMax = (int)k.Float("ClubNameLengthMax", ClubNameLengthMax);
-        GuildCreatePrice = (int)k.Float("GuildCreatePrice", GuildCreatePrice);
-        GuildDonateMeso = (int)k.Float("guildDonateMeso", GuildDonateMeso);
-        ShopBuyConfirmPrice = (uint)k.Float("ShopBuyConfirmPrice", ShopBuyConfirmPrice);
-        ShopSellConfirmPrice = (uint)k.Float("ShopSellConfirmPrice", ShopSellConfirmPrice);
-        ExtendAutoFishMaxCount = (uint)k.Float("extendAutoFishMaxCount", ExtendAutoFishMaxCount);
-        ExtendAutoPlayInstrumentMaxCount = (uint)k.Float("extendAutoPlayInstrumentMaxCount", ExtendAutoPlayInstrumentMaxCount);
-        GuildCreateMinLevel = (int)k.Float("GuildCreateMinLevel", GuildCreateMinLevel);
-        PropertyProtectionTime = (int)k.Float("PropertyProtectionTime", PropertyProtectionTime);
+        ClubNameLengthMin = k.Int("ClubNameLengthMin", ClubNameLengthMin);
+        ClubNameLengthMax = k.Int("ClubNameLengthMax", ClubNameLengthMax);
+        GuildCreatePrice = k.Int("GuildCreatePrice", GuildCreatePrice);
+        GuildDonateMeso = k.Int("guildDonateMeso", GuildDonateMeso);
+        ShopBuyConfirmPrice = k.UInt("ShopBuyConfirmPrice", ShopBuyConfirmPrice);
+        ShopSellConfirmPrice = k.UInt("ShopSellConfirmPrice", ShopSellConfirmPrice);
+        ExtendAutoFishMaxCount = k.UInt("extendAutoFishMaxCount", ExtendAutoFishMaxCount);
+        ExtendAutoPlayInstrumentMaxCount = k.UInt("extendAutoPlayInstrumentMaxCount", ExtendAutoPlayInstrumentMaxCount);
+        GuildCreateMinLevel = k.Int("GuildCreateMinLevel", GuildCreateMinLevel);
+        PropertyProtectionTime = k.Int("PropertyProtectionTime", PropertyProtectionTime);
         // std::vector<int> PartySearchRegisterComboValues (clientconstants.h:831, +0xe770): XmlSplit on "," (constantsblocks.cpp:1565)
         PartySearchRegisterComboValues = IntList(k.String("PartySearchRegisterComboValues"));
         // std::vector<unsigned int> DungeonRewardFailEmotions (clientconstants.h:833, +0xe7e0): the same Lookup (constantsblocks.cpp:1567)
@@ -222,36 +222,34 @@ public sealed partial class GameTables
         // Value<__int64> BlackMarketSellMinPrice / BlackMarketSellMaxPrice (read whole: an integer text), min clamped to 0 and
         // max raised to min (unit_1402ab440_constantsblocks.cpp:942-945); Value<int> BlackMarketSellEndDay (:1002)
         (BlackMarketSellMinPrice, BlackMarketSellMaxPrice) = BlackMarketPrices(k.String, BlackMarketSellMinPrice, BlackMarketSellMaxPrice);
-        BlackMarketSellEndDay = (int)k.Float("BlackMarketSellEndDay", BlackMarketSellEndDay);
+        BlackMarketSellEndDay = k.Int("BlackMarketSellEndDay", BlackMarketSellEndDay);
         // Value<int> MailExpiryDays (unit_1402ab440_constantsblocks.cpp:1003)
-        MailExpiryDays = (int)k.Float("MailExpiryDays", MailExpiryDays);
+        MailExpiryDays = k.Int("MailExpiryDays", MailExpiryDays);
         // Value<__int64> MesoMarketBasePrice (read whole), Values<__int64> MesoMarketProductUnit (keys MesoMarketProductUnit0,
         // 1, ... up to the first missing one), Value<int> MesoMarketIconType / MesoMarketBuyPayType and Value<CString>
         // MesoMarketTokenDetailUrl (unit_1402ab440_constantsblocks.cpp:1010-1014, Values<T>::Define :367)
-        MesoMarketBasePrice = whole("MesoMarketBasePrice", MesoMarketBasePrice);
+        MesoMarketBasePrice = k.Long("MesoMarketBasePrice", MesoMarketBasePrice);
         MesoMarketProductUnit = MesoMarketUnits(k.String);
-        MesoMarketIconType = (int)k.Float("MesoMarketIconType", MesoMarketIconType);
-        MesoMarketBuyPayType = (int)k.Float("MesoMarketBuyPayType", MesoMarketBuyPayType);
+        MesoMarketIconType = k.Int("MesoMarketIconType", MesoMarketIconType);
+        MesoMarketBuyPayType = k.Int("MesoMarketBuyPayType", MesoMarketBuyPayType);
         MesoMarketTokenDetailUrl = k.String("MesoMarketTokenDetailUrl", MesoMarketTokenDetailUrl);
-        GuildNameLengthMin = (int)k.Float("GuildNameLengthMin", GuildNameLengthMin);
-        GuildNameLengthMax = (int)k.Float("GuildNameLengthMax", GuildNameLengthMax);
-        UGCImgUploadSizeLimit = (int)k.Float("UGCImgUploadSizeLimit", UGCImgUploadSizeLimit);
-        UGCImgFileCountCheck = (int)k.Float("UGCImgFileCountCheck", UGCImgFileCountCheck);
+        GuildNameLengthMin = k.Int("GuildNameLengthMin", GuildNameLengthMin);
+        GuildNameLengthMax = k.Int("GuildNameLengthMax", GuildNameLengthMax);
+        UGCImgUploadSizeLimit = k.Int("UGCImgUploadSizeLimit", UGCImgUploadSizeLimit);
+        UGCImgFileCountCheck = k.Int("UGCImgFileCountCheck", UGCImgFileCountCheck);
         // Common::Constants Value<__int64> TradeMinMeso / TradeMaxMeso (read whole: an integer text) and Value<int>
         // TradeRequestDuration / TradeFeePercent (unit_1402ab440_constantsblocks.cpp:891, :1007-1009)
-        long whole(string key, long def) => long.TryParse(k.String(key), System.Globalization.NumberStyles.Integer,
-            System.Globalization.CultureInfo.InvariantCulture, out long v) ? v : (long)k.Float(key, def);
-        TradeRequestDuration = (int)whole("TradeRequestDuration", TradeRequestDuration);
-        TradeMinMeso = whole("TradeMinMeso", TradeMinMeso);
-        TradeMaxMeso = whole("TradeMaxMeso", TradeMaxMeso);
-        TradeFeePercent = (int)whole("TradeFeePercent", TradeFeePercent);
+        TradeRequestDuration = k.Int("TradeRequestDuration", TradeRequestDuration);
+        TradeMinMeso = k.Long("TradeMinMeso", TradeMinMeso);
+        TradeMaxMeso = k.Long("TradeMaxMeso", TradeMaxMeso);
+        TradeFeePercent = k.Int("TradeFeePercent", TradeFeePercent);
         // Value<int> StoreExpandMaxSlotCount / StoreExpandPrice1Row / StoreDepositMax / StoreWithdrawMax (constantsblocks.cpp:929-932)
-        StoreExpandMaxSlotCount = (int)whole("StoreExpandMaxSlotCount", StoreExpandMaxSlotCount);
-        StoreExpandPrice1Row = (int)whole("StoreExpandPrice1Row", StoreExpandPrice1Row);
-        StoreDepositMax = (int)whole("StoreDepositMax", StoreDepositMax);
-        StoreWithdrawMax = (int)whole("StoreWithdrawMax", StoreWithdrawMax);
-        InventoryExpandPrice1Row = whole("InventoryExpandPrice1Row", InventoryExpandPrice1Row);
-        ItemUnLockTime = (uint)whole("ItemUnLockTime", ItemUnLockTime);
+        StoreExpandMaxSlotCount = k.Int("StoreExpandMaxSlotCount", StoreExpandMaxSlotCount);
+        StoreExpandPrice1Row = k.Int("StoreExpandPrice1Row", StoreExpandPrice1Row);
+        StoreDepositMax = k.Int("StoreDepositMax", StoreDepositMax);
+        StoreWithdrawMax = k.Int("StoreWithdrawMax", StoreWithdrawMax);
+        InventoryExpandPrice1Row = k.Long("InventoryExpandPrice1Row", InventoryExpandPrice1Row);
+        ItemUnLockTime = k.UInt("ItemUnLockTime", ItemUnLockTime);
         // SkillDataTable::LoadSkillData (skilloverlapcompare.cpp:1195): every ./Data/Xml/SkillData/*.xml (FindSkillFiles
         // :1352, not recursive), read on first use
         List<XElement> collect(XElement parent, string child, string key) => FeatureElements.Collect(packs, parent, child, key);

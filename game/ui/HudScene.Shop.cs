@@ -38,7 +38,7 @@ public partial class HudScene
             Npcs = World.FieldContents.Npcs(assets.Packs),
             ServerTime = Now,
             SaleEvents = live?.SaleEvents ?? new Ms2.Ui.Shop.ShopSaleEvents(),
-            ShopSeedResetTime = (int)Ms2.Ui.FeatureElements.Constants(assets.Packs).Float("ShopSeedResetTime", 0),
+            ShopSeedResetTime = Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("ShopSeedResetTime", 0),
             ItemUseError = itemUse.Error,
             EmptySlotCount = tab => live?.Inventory?.Cells(tab).Count(cell => cell.Empty) ?? 0,
             ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,

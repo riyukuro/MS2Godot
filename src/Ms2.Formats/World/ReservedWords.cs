@@ -306,6 +306,24 @@ public sealed class ReservedWords
         return v > int.MaxValue ? int.MaxValue : v < int.MinValue ? int.MinValue : (int)v;
     }
 
+    /// <summary>_atoi64: leading white space, a sign, then the digits up to the first other character (clamped to long.MinValue..long.MaxValue, 0 without digits).</summary>
+    public static long Atoi64(string s)
+    {
+        int i = 0;
+        while (i < s.Length && (s[i] == ' ' || (s[i] >= '\t' && s[i] <= '\r'))) i++;
+        bool neg = false;
+        if (i < s.Length && (s[i] == '+' || s[i] == '-')) neg = s[i++] == '-';
+        ulong limit = neg ? (ulong)long.MaxValue + 1UL : (ulong)long.MaxValue;
+        ulong v = 0;
+        for (; i < s.Length && s[i] >= '0' && s[i] <= '9'; i++)
+        {
+            ulong d = (ulong)(s[i] - '0');
+            if (v > (limit - d) / 10) return neg ? long.MinValue : long.MaxValue;
+            v = v * 10 + d;
+        }
+        return neg ? unchecked(-(long)v) : (long)v;
+    }
+
     /// <summary>_wcstoui64 base 10: leading white space, a sign, the digits (ulong.MaxValue past its range).</summary>
     public static ulong ParseUInt64(string s)
     {
