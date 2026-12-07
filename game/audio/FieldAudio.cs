@@ -1329,6 +1329,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
             if (IsInstanceValid(n) && n.IsInsideTree() && IsInstanceValid(voices3d[i]))
             {
                 if (n is Ms2Godot.Net.EffectDummyNode3D dummy) dummy.Hold();   // a dummy follows its parent only while something hangs on it
+                else if (n is Ms2Godot.Net.EffectBoneNode3D bone) bone.Hold();   // an npc's skeleton is posed for a bone node only while it is held
                 var at = n.GlobalPosition + followOffset3d[i];
                 voices3d[i].GlobalPosition = at;
                 gains3d.Move(i, ToNumerics(at));

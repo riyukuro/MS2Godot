@@ -17,6 +17,9 @@ namespace Ms2Godot.Tests;
 /// <list type="bullet">
 /// <item>Out of view, on its looping idle past the cross-fade, a mob's player stops.</item>
 /// <item>A dead mob, and a mob with a node hung on its skeleton (an effect on a bone), keep running out of view.</item>
+/// <item>A mob with an effect part on a bone's shared node (EffectAttach's) runs out of view while the part is there; once
+/// the part is gone the empty node stays (it is shared and kept) and the mob stops again. The node taken again is placed at
+/// the pose the mob shows now.</item>
 /// <item>A one-shot played on a stopped mob and on its twin on the same frame: the mob runs while it plays and until the
 /// idle it queued has started, and has its twin's pose at every frame of it; then it stops again.</item>
 /// <item>An effect's one-time read of a stopped mob's bone frames (EffectAttach.FrameOf) pays the time it owes: every bone's
@@ -32,12 +35,13 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class NpcGateCheck : Node3D
 {
-    const int Twin = 1, Subject = 2, DeadOne = 3, Hung = 4, Spare = 5;
+    const int Twin = 1, Subject = 2, DeadOne = 3, Hung = 4, Spare = 5, Released = 6;
     readonly List<string> fails = new();
     NpcLayer npcs;
     OffscreenAnimation gate;
     Camera3D cam;
-    string attack, oneShotName;
+    string attack, oneShotName, releasedBone;
+    Node3D releasedPart;
     int phase, frame, poseFrames, deadClears = -1;
     bool baked;
     float phaseAt;
@@ -70,7 +74,7 @@ public partial class NpcGateCheck : Node3D
             string found = null;
             layer.SequenceId(Twin, n => { if (found == null && n.StartsWith("Attack_", StringComparison.OrdinalIgnoreCase)) found = n; return found != null; });
             if (found == null || layer.SequenceId(Twin, n => string.Equals(n, "Idle_A", StringComparison.OrdinalIgnoreCase)) < 0 || Player(layer, Twin) == null || Skeleton(layer, Twin) == null || layer.CurrentAnimation(Twin) == null) continue;
-            for (int id = Subject; id <= Spare; id++) layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = id, NpcId = row.Id }));
+            for (int id = Subject; id <= Released; id++) layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = id, NpcId = row.Id }));
             attack = found;
             baked = BakedPlayer.Of(Skeleton(layer, Twin)) != null;
             if (baked != Settings.BakedNpcAnimation) fails.Add($"the setting is {(Settings.BakedNpcAnimation ? "on" : "off")}, the npc is {(baked ? "" : "not ")}baked");
@@ -82,7 +86,8 @@ public partial class NpcGateCheck : Node3D
         GetNode<Node3D>($"Npc{DeadOne}").Position = new Vector3(-3000, 0, 0);
         GetNode<Node3D>($"Npc{Hung}").Position = new Vector3(0, 0, 3000);
         GetNode<Node3D>($"Npc{Spare}").Position = new Vector3(0, 0, -3000);
-        for (int id = Twin; id <= Spare; id++)
+        GetNode<Node3D>($"Npc{Released}").Position = new Vector3(3000, 0, 3000);
+        for (int id = Twin; id <= Released; id++)
             if (!gate.Has(Player(layer, id))) fails.Add($"live npc {id} is not registered");
         npcs = layer;
         AddChild(new BeforePlayers { Run = Session });
@@ -107,11 +112,19 @@ public partial class NpcGateCheck : Node3D
                 npcs.Die(DeadOne, true);
                 var sk = Skeleton(npcs, Hung);
                 sk.AddChild(new BoneAttachment3D { BoneName = sk.GetBoneName(0) });
+                // an effect part on a bone's shared node (EffectAttach.BoneNode, here through a sound's parent node)
+                var rsk = Skeleton(npcs, Released);
+                releasedBone = rsk.GetBoneName(System.Math.Max(0, rsk.FindBone("Bip01 R Hand")));
+                releasedPart = new Node3D { Name = "part" };
+                EffectAttach.SoundParent(npcs.RootOf(Released), releasedBone)?.AddChild(releasedPart);
+                if (releasedPart.GetParent() is not EffectBoneNode3D) fails.Add("the effect part is not on a bone node of EffectAttach's");
                 phase = 1; phaseAt = t;
                 break;
             case 2 when t >= phaseAt + 0.5f:
                 // the one-shot on the stopped mob and its twin on the same frame
                 Expect(Subject, true, "out of view on its idle, before the one-shot");
+                Expect(Released, true, "its effect part gone, the empty bone node left, out of view");
+                Retaken();
                 oneShotName = npcs.PlaySequence(Subject, attack);
                 string twin = npcs.PlaySequence(Twin, attack);
                 if (oneShotName == null || oneShotName != twin) fails.Add($"the one-shot {attack} did not play ({oneShotName}, {twin})");
@@ -158,6 +171,8 @@ public partial class NpcGateCheck : Node3D
                     fails.Add($"the twin is not on a looping idle ({Player(npcs, Twin).CurrentAnimation})");
                 Expect(DeadOne, false, "dead, out of view");
                 Expect(Hung, false, "a node on its skeleton, out of view");
+                Expect(Released, false, "an effect part on a bone, out of view");
+                releasedPart.Free();   // the effect ends: its part leaves the shared node, the node stays
                 phase = 2; phaseAt = t;
                 break;
             case 3:
@@ -184,6 +199,20 @@ public partial class NpcGateCheck : Node3D
                 Finish();
                 break;
         }
+    }
+
+    /// <summary>The released mob's bone node taken again by a new effect is at the pose the mob shows now (its stopped player
+    /// pays what it owes first), though nothing posed the skeleton for it while it was empty.</summary>
+    void Retaken()
+    {
+        var root = npcs.RootOf(Released);
+        var sk = Skeleton(npcs, Released);
+        var node = EffectAttach.SoundParent(root, releasedBone);
+        OffscreenAnimation.SettleSkeleton(sk);
+        var want = sk.GlobalTransform * sk.GetBoneGlobalPose(sk.FindBone(releasedBone));
+        float d = node.GlobalPosition.DistanceTo(want.Origin);
+        GD.Print($"npc gate check: the empty bone node taken again is {d:G3} from the pose");
+        if (node is not EffectBoneNode3D || d > 0.01f) fails.Add($"the bone node taken again is {d} from the pose drawn now");
     }
 
     /// <summary>Each bone's frame as an effect reads it (EffectAttach.FrameOf) on the subject, the first read of a stopped one,

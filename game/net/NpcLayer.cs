@@ -1215,7 +1215,7 @@ public sealed partial class NpcLayer
     /// - alive (a death sequence's finish shows its exp), not stun-paused, not in a cast's loop (its steps seek the player);
     /// - on a looping sequence past its cross-fade, or past a one-shot's end and the start of the idle it queued, so nothing
     ///   is queued and no AnimationChanged comes;
-    /// - nothing hung on a bone since the body was built (an effect on a bone or dummy follows the pose).
+    /// - nothing hung under the skeleton (<see cref="Hung"/>: an effect on a bone or dummy follows the pose).
     /// </summary>
     bool MayStop(Inst i)
     {
@@ -1223,7 +1223,28 @@ public sealed partial class NpcLayer
         if (i.CastEnded < 0 && i.CastSeq >= 0 && i.Sequence == i.CastSeq) return false;
         double settled = double.IsPositiveInfinity(i.PlayEnds) ? i.PlayedAt + FadeSettle / i.PlaySpeed : i.PlayEnds + FadeSettle;
         if (Now < settled) return false;
-        return i.Skel == null || i.Skel.GetChildCount() == i.SkelChildren;
+        return i.Skel == null || !Hung(i);
+    }
+
+    /// <summary>
+    /// Whether something added under the skeleton since the body was built follows the pose: an effect's bone node or dummy
+    /// with a part on it or a sound following it (EffectBoneNode3D.Idle, EffectDummyNode3D.Asleep), or any other node (a held
+    /// node). The effect nodes are shared and stay once made, so an empty one left by an ended effect is no reason to pose.
+    /// The added nodes come after the build's (AddChild appends); a build child gone shifts the range onto a build node,
+    /// which counts as hung (the pose goes on, as before).
+    /// </summary>
+    static bool Hung(Inst i)
+    {
+        var sk = i.Skel;
+        int n = sk.GetChildCount();
+        if (n == i.SkelChildren) return false;
+        ulong frame = Engine.GetProcessFrames();
+        for (int k = System.Math.Max(0, i.SkelChildren); k < n; k++)
+        {
+            var c = sk.GetChild(k);
+            if (c is EffectBoneNode3D b ? !b.Idle(frame) : c is not EffectDummyNode3D d || !d.Asleep) return true;
+        }
+        return false;
     }
 
     /// <summary>CAnimationManager::PlayAnimation (animationmanager.cpp:238-290): <paramref name="force"/> (bForce) plays the sequence
@@ -3147,7 +3168,7 @@ public sealed partial class NpcLayer
             {
                 i.Baked.Update(AnimClock.Now);
                 // something hung on a bone (an effect, a held node) follows the pose: the bake's, each frame while it is there
-                if (i.Skel.GetChildCount() != i.SkelChildren) BakedPlayer.Pose(i.Skel);
+                if (Hung(i)) BakedPlayer.Pose(i.Skel);
             }
             i.Face?.Tick(nowMs);                              // PCBase::vfunc_53 (pcbase.cpp:3729): the face first (FUN_14166f940)
             // CNpc::vfunc_53 (:2354-2359): a live boss's distance from the camera point (GameObject m_unk_c4,

@@ -214,17 +214,30 @@ public static class EffectAttach
         return null;
     }
 
-    /// <summary>The shared attachment of a bone (one per bone, named after it), placed at the bone at once.</summary>
+    /// <summary>The shared attachment of a bone (one per bone, named after it), placed at the bone at once when it is made
+    /// and when an idle one is taken again (<see cref="EffectBoneNode3D.Idle"/>: nothing poses a baked or stopped body's
+    /// skeleton for it while it is idle).</summary>
     static BoneAttachment3D BoneNode(Skeleton3D sk, int bone)
     {
         string boneName = sk.GetBoneName(bone);
         string nodeName = ("fx_" + boneName).ValidateNodeName();
-        if (sk.GetNodeOrNull(nodeName) is BoneAttachment3D a) return a;
-        a = new BoneAttachment3D { Name = nodeName, BoneName = boneName };
-        sk.AddChild(a);
-        World.OffscreenAnimation.SettleSkeleton(sk);   // a baked body's skeleton holds no pose of its own until it is read
-        a.GlobalTransform = sk.GlobalTransform * sk.GetBoneGlobalPose(bone);   // the skeleton's next update sets the same
-        return a;
+        if (sk.GetNodeOrNull(nodeName) is BoneAttachment3D a)
+        {
+            if (a is EffectBoneNode3D e && e.Idle(Engine.GetProcessFrames())) Place(sk, e);
+            return a;
+        }
+        var made = new EffectBoneNode3D { Name = nodeName, BoneName = boneName, Bone = bone };
+        sk.AddChild(made);
+        Place(sk, made);
+        return made;
+    }
+
+    /// <summary>The bone node at the pose drawn now: a baked body's skeleton holds no pose of its own until it is read, and a
+    /// stopped player pays what it owes first. The skeleton's next update sets the same.</summary>
+    static void Place(Skeleton3D sk, EffectBoneNode3D a)
+    {
+        World.OffscreenAnimation.SettleSkeleton(sk);
+        a.GlobalTransform = sk.GlobalTransform * sk.GetBoneGlobalPose(a.Bone);
     }
 
     /// <summary>
@@ -236,7 +249,12 @@ public static class EffectAttach
     {
         if (depth > rows.Rows.Count) return null;
         string nodeName = ("fxd_" + d.Name).ValidateNodeName();
-        if (sk.GetNodeOrNull(nodeName) is EffectDummyNode3D made) return made;
+        if (sk.GetNodeOrNull(nodeName) is EffectDummyNode3D made)
+        {
+            // an asleep dummy on an idle bone node: the bone node is placed first, the dummy's Wake reads it
+            if (made.Asleep && made.BoneParent is { } bp && bp.Idle(Engine.GetProcessFrames())) Place(sk, bp);
+            return made;
+        }
         Node3D parent = d.ParentNode == rows.RootName ? model
             : EffectDummyTable.Find(rows.Rows, d.ParentNode) is { } up ? DummyNode(sk, model, rows, up, depth + 1)
             : ModelBuilder.FindBone(sk, d.ParentNode) is int b and >= 0 ? BoneNode(sk, b) : null;
@@ -320,6 +338,21 @@ public partial class EffectDummyNode3D : Node3D
 
     public EffectDummyNode3D() { }
 
+    /// <summary>Not following: no part hung on it and no sound held it for two frames (<see cref="Wake"/>).</summary>
+    public bool Asleep => asleep;
+
+    /// <summary>The bone node at the top of its parent chain (another dummy's parent, and so on), null when the chain ends at
+    /// the model root.</summary>
+    internal EffectBoneNode3D BoneParent
+    {
+        get
+        {
+            Node3D p = parent;
+            for (int n = 0; p is EffectDummyNode3D up && n < 64; n++) p = up.parent;
+            return p as EffectBoneNode3D;
+        }
+    }
+
     public override void _Ready() => Follow();
 
     public override void _Process(double delta)
@@ -369,4 +402,24 @@ public partial class EffectDummyNode3D : Node3D
         var origin = p.Origin + new Vector3(0, 0, t.Z * ps) + target * new Vector3(t.X, t.Y, 0);
         return new Transform3D((target * own).Scaled(new Vector3(s, s, s)), origin);
     }
+}
+
+/// <summary>
+/// The shared attachment of a bone (EffectAttach.BoneNode): the parts hung on the bone are its children, and a sound that
+/// follows the bone holds it each frame (<see cref="Hold"/>, a sound is no child). It is idle once neither holds it: then
+/// nothing needs the skeleton's pose for it, and an npc's baked body or stopped player is not posed for it each frame
+/// (NpcLayer.Hung). An idle node taken again is placed at once (EffectAttach.BoneNode).
+/// </summary>
+public partial class EffectBoneNode3D : BoneAttachment3D
+{
+    ulong held;
+
+    /// <summary>The bone's index on the skeleton.</summary>
+    public int Bone;
+
+    /// <summary>A sound follows the node this frame.</summary>
+    public void Hold() => held = Engine.GetProcessFrames() + 1;
+
+    /// <summary>No part on it and no sound held it this frame or the one before (<paramref name="frame"/>: the process frame now).</summary>
+    public bool Idle(ulong frame) => frame > held && GetChildCount() == 0;
 }
