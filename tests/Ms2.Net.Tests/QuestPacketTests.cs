@@ -23,7 +23,7 @@ public class QuestPacketTests {
         Assert.That(book.Get(1003).State, Is.EqualTo(2)); Assert.That(book.Get(1003).CompleteTime, Is.EqualTo(1234));
         book.Apply(Read(w => { w.WriteByte(9); w.WriteInt(1002); w.WriteBool(false); })); Assert.That(book.Get(1002).Tracked, Is.False);
         book.Apply(Read(w => { w.WriteByte(6); w.WriteInt(1002); })); Assert.That(book.Get(1002), Is.Null);
-        book.Apply(Read(w => { w.WriteByte(7); w.WriteInt(1); w.WriteInt(1001); })); Assert.That(book.Get(1001), Is.Null);
+        book.Apply(Read(w => { w.WriteByte(7); w.WriteInt(1); w.WriteInt(1001); })); Assert.That(book.Get(1001).State, Is.EqualTo(2), "RemoveQuest(id, 0) keeps a rewarded quest (questmanager_2.cpp:1065-1077)");
         Assert.That(seen, Is.EqualTo(new[] { 0, 1003, 1003, 1003, 1002, 1002, 0 }));
     }
 
@@ -53,7 +53,7 @@ public class QuestPacketTests {
         book.Apply(Read(w => { w.WriteByte(2); w.WriteInt(5); w.WriteLong(1); w.WriteBool(false); w.WriteInt(0); }));
         book.Apply(Read(w => { w.WriteByte(5); w.WriteInt(5); w.WriteInt(1); })); Assert.That(book.Get(5), Is.Not.Null);
         book.Apply(Read(w => { w.WriteByte(5); w.WriteInt(5); w.WriteInt(0); })); Assert.That(book.Get(5), Is.Null);
-        Assert.That(Read(w => w.WriteByte(0x26)), Is.EqualTo(new QuestMessage.Other(0x26)));
+        Assert.That(Read(w => w.WriteByte(0x19)), Is.EqualTo(new QuestMessage.Other(0x19)));
     }
 
     [Test] public void SummonPortalReadsItsThreeInts() {

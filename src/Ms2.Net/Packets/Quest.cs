@@ -54,9 +54,14 @@ public abstract record QuestMessage {
     /// <summary>Mode 0x1a: i32 group, the exploration round last rewarded (questmanager_2.cpp:1108: m_group, then the world map's
     /// UpdateFieldMission and the round's reward notice).</summary>
     public sealed record ExplorationReward(int Group) : QuestMessage;
-    /// <summary>Modes the quest book does not apply: 0x1e, 0x22 and 0x23 are map-only or UI-only. 0x19 (drop the guide 3/4 and expired
-    /// guide 5 type 3 quests, questmanager_2.cpp:1083-1107) and 0x26 (drop every type 10 quest, :1172-1180) do change the client's
-    /// book; they are not applied here yet.</summary>
+    /// <summary>Mode 0x1e, no body: the daily reset of the field quests (questmanager_2.cpp:1142-1144, RemoveQuestsByTypeAndState(8, 2, 0):
+    /// every type 8 quest whose repeatable value is 2 is removed, grouped ones too) and the quest dialogs reload.</summary>
+    public sealed record ResetDailyField : QuestMessage;
+    /// <summary>Mode 0x26, no body: every quest of the type 10 list is removed (questmanager_2.cpp:1172-1180).</summary>
+    public sealed record DropType10 : QuestMessage;
+    /// <summary>Modes the quest book does not apply: 0x22 and 0x23 are map-only or UI-only. 0x19 (drop the guide 3/4 and expired
+    /// guide 5 type 3 quests, questmanager_2.cpp:1083-1107) changes the client's book and is not applied here yet (it needs the
+    /// quest table's guide type).</summary>
     public sealed record Other(int Mode) : QuestMessage;
 
     static IReadOnlyList<int> IdList(ByteReader r) { int n = r.ReadInt(); var l = new List<int>(n); for (int i = 0; i < n; i++) l.Add(r.ReadInt()); return l; }
@@ -104,6 +109,8 @@ public abstract record QuestMessage {
             }
             case 0x17: return new Pinned(IdList(r));
             case 0x1a: return new ExplorationReward(r.ReadInt());
+            case 0x1e: return new ResetDailyField();
+            case 0x26: return new DropType10();
             case 0x1f: case 0x20: { bool drop = r.ReadByte() != 0; return new Counts(mode == 0x20, drop, IdList(r)); }
             default: return new Other(mode);
         }
@@ -270,17 +277,36 @@ public sealed class QuestBook {
         return kept;
     }
 
+    /// <summary>CQuest::Init (questmanager_1.cpp:127-136) sizes the counts with one zero per condition of the quest data, and SetProgress
+    /// (:151-155) takes a sent count only for an index inside that array (DecodeStart :392-396, OnQuest mode 0x16 :975-979). A quest
+    /// sent with fewer counts than conditions therefore keeps zeroes for the rest, which Update and Recount then fill. Without the
+    /// condition table the sent counts are kept as they came.</summary>
+    long[] InitProgress(int id, IReadOnlyList<long> sent) {
+        if (ConditionsOf?.Invoke(id) is not { } conds) return sent?.ToArray() ?? Array.Empty<long>();
+        var a = new long[conds.Count];
+        for (int i = 0; sent != null && i < sent.Count && i < a.Length; i++) a[i] = sent[i];
+        return a;
+    }
+
+    /// <summary>Modes 6 and 7 call RemoveQuest(id, 0) (questmanager_2.cpp:861-878, 1058-1075); a rewarded quest (state 2) stays in the
+    /// book then, unless forced. Returns whether the quest left the book; the notices still fire for the id as the client's do.</summary>
+    bool RemoveUnlessRewarded(int id) {
+        if (!quests.TryGetValue(id, out var q)) return false;
+        if (q.State == 2) return true;
+        return quests.Remove(id);
+    }
+
     public void Apply(QuestMessage m) {
         switch (m) {
             case QuestMessage.Reset x: quests.Clear(); pinned.Clear(); Group = x.Group; RefreshCount = x.RefreshCount; Changed?.Invoke(0); break;
             case QuestMessage.Load x:
-                foreach (var q in x.Quests) quests[q.Id] = q;
+                foreach (var q in x.Quests) { q.Progress = InitProgress(q.Id, q.Progress); quests[q.Id] = q; }
                 Changed?.Invoke(0);
                 foreach (var q in x.Quests) Dropped?.Invoke(q.Id);
                 Reloaded?.Invoke();
                 break;
             case QuestMessage.Pinned x: foreach (int id in x.Ids) pinned.Add(id); Changed?.Invoke(0); break;
-            case QuestMessage.Start x: quests[x.Id] = new QuestRecord { Id = x.Id, State = 1, StartTime = x.StartTime, Tracked = x.Tracked, Progress = x.Progress.ToArray() }; Changed?.Invoke(x.Id); Started?.Invoke(x.Id); break;
+            case QuestMessage.Start x: quests[x.Id] = new QuestRecord { Id = x.Id, State = 1, StartTime = x.StartTime, Tracked = x.Tracked, Progress = InitProgress(x.Id, x.Progress) }; Changed?.Invoke(x.Id); Started?.Invoke(x.Id); break;
             case QuestMessage.Update x:
                 if (quests.TryGetValue(x.Id, out var u)) {
                     var before = u.Progress.ToArray();
@@ -293,9 +319,9 @@ public sealed class QuestBook {
                 if (quests.TryGetValue(x.Id, out var c)) { c.State = 2; c.CompletionCount = x.CompletionCount; c.CompleteTime = x.CompleteTime; Changed?.Invoke(x.Id); Rewarded?.Invoke(x.Id); }
                 break;
             case QuestMessage.Result x: if (x.ResultCode == 0 && quests.Remove(x.Id)) Changed?.Invoke(x.Id); ResultReceived?.Invoke(x.Id, x.ResultCode); break;
-            case QuestMessage.Abandon x: if (quests.Remove(x.Id)) { Changed?.Invoke(x.Id); Removed?.Invoke(x.Id); } break;
+            case QuestMessage.Abandon x: if (RemoveUnlessRewarded(x.Id)) { Changed?.Invoke(x.Id); Removed?.Invoke(x.Id); } break;
             case QuestMessage.Expired x: {
-                var gone = x.Ids.Where(quests.Remove).ToList();
+                var gone = x.Ids.Where(RemoveUnlessRewarded).ToList();
                 if (x.Ids.Count > 0) Changed?.Invoke(0);
                 foreach (int id in gone) { Expired?.Invoke(id); Removed?.Invoke(id); }
                 break; }
@@ -314,6 +340,26 @@ public sealed class QuestBook {
                 Changed?.Invoke(0);
                 if (dropped != null) foreach (int id in dropped) Dropped?.Invoke(id);
                 if (x.Drop) Reloaded?.Invoke();
+                break; }
+            case QuestMessage.ResetDailyField: {
+                // OnQuest mode 0x1e: RemoveQuestsByTypeAndState(8, 2, 0) (questmanager_2.cpp:2284-2304), then the dialogs reload.
+                var dropped = new List<int>();
+                if (QuestInfo != null)
+                    foreach (int id in quests.Keys.ToList())
+                        if (QuestInfo(id) is { } row && row.Type == 8 && row.Repeatable == 2 && quests.Remove(id)) dropped.Add(id);
+                Changed?.Invoke(0);
+                foreach (int id in dropped) Dropped?.Invoke(id);
+                Reloaded?.Invoke();
+                break; }
+            case QuestMessage.DropType10: {
+                // OnQuest mode 0x26: the type 10 list is emptied and its ids leave the id map (questmanager_2.cpp:1172-1180)
+                var dropped = new List<int>();
+                if (QuestInfo != null)
+                    foreach (int id in quests.Keys.ToList())
+                        if (QuestInfo(id) is { Type: 10 } && quests.Remove(id)) dropped.Add(id);
+                if (dropped.Count > 0) Changed?.Invoke(0);
+                foreach (int id in dropped) Dropped?.Invoke(id);
+                if (dropped.Count > 0) Reloaded?.Invoke();
                 break; }
             case QuestMessage.ExplorationReward x: Group = x.Group; ExplorationRewarded?.Invoke(); break;
             case QuestMessage.Error x: ErrorReceived?.Invoke(x.Code); break;
