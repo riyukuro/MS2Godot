@@ -39,12 +39,17 @@ public class QuestDialogChapterTextTests
         t.BuildIndexes();   // no chapter 99999 text on purpose
         var state = new State();
         state.ById[50001] = new QuestRecord(50001, 1, 0, 0, 0, false, false);
-        var c = new QuestDialogController { Log = new QuestLog(t, state) };
+        var c = new QuestDialogController { Log = new QuestLog(t, state), OpenSubTab = 1 };
         var packs = TestData.Packs(DataSets.Dir());
         var src = TestData.Movies(packs);
         var (rt, p) = src.Open(c.Movie, r => { r.Budget = 20_000_000; r.FixedWallClock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc); });
         p.StageW = 1920; p.StageH = 1080;
         var h = new UiHost(p, c, new UiModel(new GameTables(packs, "en"))) { Folder = new Folder(), ClientStageW = 1920, ClientStageH = 1080 };
-        Assert.DoesNotThrow(() => { Assert.That(h.Load(), Is.True, string.Join("; ", rt.Errors)); for (int i = 0; i < 30; i++) p.Tick(); });
+        Assert.DoesNotThrow(() =>
+        {
+            Assert.That(h.Load(), Is.True, string.Join("; ", rt.Errors));
+            for (int i = 0; i < 30; i++) p.Tick();
+            c.RefreshTab();
+        });
     }
 }

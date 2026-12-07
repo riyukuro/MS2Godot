@@ -143,10 +143,10 @@ public class QuestNavigatorTests
     [Test]
     public void AFieldQuestIsTrackedWithoutTheTrackingFlag()
     {
-        // CQuest::GetTrackingState (questmanager_1.cpp:203-207, questdata.cpp:1693-1701): a type 8 quest counts as tracked
+        // CQuest::GetTrackingState (questmanager_1.cpp:203-207, questdata.cpp:1693-1701): a type 8 quest counts as tracked even with Tracking=0
         var table = Table(@"<quest id=""80001""><basic questType=""8"" useNavi=""1""/><complete npc=""90""/></quest>");
         var state = new State();
-        var rec = Active(80001);
+        var rec = new QuestRecord(80001, 1, 0, 0, 0, false, false);
         state.List.Add(rec);
         var nav = new QuestNavigator(table, state);
         nav.OnQuestAccepted(rec);
