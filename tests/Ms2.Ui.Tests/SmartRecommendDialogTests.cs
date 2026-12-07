@@ -136,4 +136,49 @@ public class SmartRecommendDialogTests
             notifyHost.Unload();
         }
     }
+
+    [Test, GameData]
+    public void DoubleClickConfirmSendsOnceUntilRejectedReply()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        int anyItemId = tables.Vip.BenefitItems[0].ItemId;
+        var offer = new SmartRecommendItem(
+            Code: 9, ItemId: anyItemId, ItemRank: 1, ItemCount: 1,
+            ItemDescription: "desc", StoreDescription: "store", BuyButtonText: "buy",
+            NpcImageType: 1, RequireMoney: 1000, RequireItemId: 0, RequireItemRank: 1, RequireItemCount: 0);
+
+        var sent = new List<IOutPacket>();
+        var billing = new SmartRecommendBillingDialogController
+        {
+            Send = p => sent.Add(p),
+            PlayerMesos = () => 5000,
+        };
+        billing.SetItem(offer);
+
+        var (bRt, bPlayer) = src.Open(billing.Movie, x => x.Budget = 40_000_000);
+        bPlayer.StageW = 1280; bPlayer.StageH = 720;
+        var billingHost = new UiHost(bPlayer, billing, model);
+        Assert.That(billingHost.Load(), Is.True, "billing load: " + string.Join("; ", bRt.Errors));
+        try
+        {
+            for (int i = 0; i < 10; i++) bPlayer.Tick();
+            Assert.That(billing.OnCallback("OnConfirm", Array.Empty<object>()), Is.True);
+            Assert.That(billing.OnCallback("OnConfirm", Array.Empty<object>()), Is.False,
+                "second confirm while reply is pending must not send a duplicate request");
+            Assert.That(sent.Count, Is.EqualTo(1));
+
+            // Rejected reply clears the in-flight guard without closing the dialog.
+            billing.OnPacket(new SmartRecommendBillingReply(false));
+            Assert.That(billing.IsClosed, Is.False);
+            Assert.That(billing.OnCallback("OnConfirm", Array.Empty<object>()), Is.True);
+            Assert.That(sent.Count, Is.EqualTo(2));
+        }
+        finally
+        {
+            billingHost.Unload();
+        }
+    }
 }

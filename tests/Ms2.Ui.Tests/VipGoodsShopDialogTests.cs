@@ -83,4 +83,48 @@ public class VipGoodsShopDialogTests
             host.Unload();
         }
     }
+
+    [Test, GameData]
+    public void DoubleClickBuySendsPurchaseOnce()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var state = new VipState();
+        var sent = new List<IOutPacket>();
+        var openedBills = new List<MarketBillParam>();
+        long now = 1_700_000_000;
+        var unlimited = tables.Vip.Goods.First(g => !g.HasBuyLimit && (!g.HasSalesPeriod || g.SalesEndDate >= now));
+        model.Player.Merats = Math.Max(unlimited.SalePrice, 100_000);
+        model.Player.RedMerat = Math.Max(unlimited.SalePrice, 100_000);
+
+        var c = new VipGoodsShopDialogController(state)
+        {
+            Send = p => sent.Add(p),
+            VipEndTime = () => 0,
+            ServerTime = () => now,
+            OpenMarketBill = p => openedBills.Add(p),
+        };
+        var (rt, player) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var host = new UiHost(player, c, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        try
+        {
+            for (int i = 0; i < 10; i++) player.Tick();
+            sent.Clear();
+            Assert.That(c.OnCallback("onClickBuyGoods", new object[] { unlimited.Id }), Is.True);
+            Assert.That(openedBills.Count, Is.EqualTo(1));
+            var pay = new Dictionary<int, long> { [unlimited.PayType] = unlimited.SalePrice };
+            openedBills[0].Buy(openedBills[0], pay);
+            openedBills[0].Buy(openedBills[0], pay);
+            Assert.That(sent, Is.EqualTo(new IOutPacket[] { PremiumClubRequest.PurchaseGoods(unlimited.Id) }),
+                "double-clicking Buy must send PremiumClub mode 4 at most once");
+        }
+        finally
+        {
+            host.Unload();
+        }
+    }
 }

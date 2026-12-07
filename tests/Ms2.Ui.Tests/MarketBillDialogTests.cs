@@ -86,6 +86,18 @@ public class MarketBillDialogTests
 
     [GameData]
     [Test]
+    public void DoubleClickBuyDuringCloseTweenCallsBuyOnce()
+    {
+        var r = new Rig();
+        r.C.OnCallback("onClickBuy", Array.Empty<object>());
+        r.C.OnCallback("onClickBuy", Array.Empty<object>());
+        Assert.That(r.Bought, Is.EqualTo(1), "second click during close tween must not invoke Buy again");
+        r.Settle();
+        Assert.That(r.C.IsClosed, Is.True);
+    }
+
+    [GameData]
+    [Test]
     public void ABlockedBuyShowsTheNoticeAndStaysOpen()
     {
         var r = new Rig();

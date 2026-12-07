@@ -277,13 +277,19 @@ public sealed class VipGoodsShopDialogController : UiController
     void OpenBillDialog(VipGoods g)
     {
         int payType = g.PayType;
+        bool buySent = false;
         var param = new MarketBillParam
         {
             Type = 3,
             DialogId = UiId,
             Currency = payType,
             Gift = false,
-            Buy = (p, _) => Send(PremiumClubRequest.PurchaseGoods(g.Id)),
+            Buy = (p, _) =>
+            {
+                if (buySent) return;
+                buySent = true;
+                Send(PremiumClubRequest.PurchaseGoods(g.Id));
+            },
         };
 
         string effectIcon = "";

@@ -127,6 +127,7 @@ public sealed class SmartRecommendBillingDialogController : UiController
 
     SmartRecommendItem item;
     string boundSlotKey;
+    bool confirmPending;
 
     public SmartRecommendItem Item => item;
 
@@ -146,7 +147,11 @@ public sealed class SmartRecommendBillingDialogController : UiController
         Unloaded += ReleasePreviewSlot;
     }
 
-    public void SetItem(SmartRecommendItem recommendItem) => item = recommendItem;
+    public void SetItem(SmartRecommendItem recommendItem)
+    {
+        item = recommendItem;
+        confirmPending = false;
+    }
 
     /// <summary>OnLoadInit (@0x14134cb30 -> FUN_14134cfa0 @0x14134cfa0, uismartrecommendbillingdialog.cpp:130, 222).</summary>
     public override void OnLoadComplete()
@@ -171,6 +176,7 @@ public sealed class SmartRecommendBillingDialogController : UiController
         if (boundSlotKey != null && Model != null)
             Model.ItemSlots.Remove(boundSlotKey);
         boundSlotKey = null;
+        confirmPending = false;
     }
 
     /// <summary>vfunc_28 (@0x14134cd00, uismartrecommendbillingdialog.cpp:174): OnConfirm and OnCancel.</summary>
@@ -179,7 +185,7 @@ public sealed class SmartRecommendBillingDialogController : UiController
         if (base.OnCallback(method, args)) return true;
         if (method.Equals("OnConfirm", StringComparison.OrdinalIgnoreCase))
         {
-            if (item == null) return false;
+            if (item == null || confirmPending) return false;
             if (item.RequireMoney != 0)
             {
                 if (PlayerMesos() < item.RequireMoney)
@@ -196,6 +202,7 @@ public sealed class SmartRecommendBillingDialogController : UiController
                     return false;
                 }
             }
+            confirmPending = true;
             Send(new SmartRecommendBillingRequest(item.Code));
             return true;
         }
@@ -210,7 +217,12 @@ public sealed class SmartRecommendBillingDialogController : UiController
     /// <summary>vfunc_79 (@0x14134cbd0, uismartrecommendbillingdialog.cpp:145): accepted reply closes both dialogs.</summary>
     public void OnPacket(SmartRecommendBillingReply reply)
     {
-        if (reply == null || !reply.Accepted) return;
+        if (reply == null) return;
+        if (!reply.Accepted)
+        {
+            confirmPending = false;
+            return;
+        }
         if (item != null) OnPurchaseAccepted(item);
         Close();
     }

@@ -260,7 +260,7 @@ public sealed class MarketBillDialogController : ModalDialogController
     /// <summary>onClickBuy: the basket mode cancels; a blocked buy shows the block notice; else m_dgBuy and the close.</summary>
     public void ClickBuy()
     {
-        if (Param == null) return;
+        if (Param == null || CloseAsked) return;
         if (Mode == 4) { Cancel(); return; }
         if (BuyBlocked() is { } blocked) { Notice(blocked); return; }
         Param.Buy?.Invoke(Param, Prices);
@@ -270,7 +270,7 @@ public sealed class MarketBillDialogController : ModalDialogController
     /// <summary>Cancel (the basket's onClickBuy): m_dgCancel, then the close.</summary>
     public void Cancel()
     {
-        if (Param == null) return;
+        if (Param == null || CloseAsked) return;
         Param.Cancel?.Invoke(Param);
         Close();
     }
@@ -278,7 +278,7 @@ public sealed class MarketBillDialogController : ModalDialogController
     /// <summary>onClickGiftOk: an empty name is the notice 0xa6d, the own name 0xa6e; else m_dgGift and the close.</summary>
     public void ClickGiftOk(string name, string message)
     {
-        if (Param == null) return;
+        if (Param == null || CloseAsked) return;
         if (name.Length == 0) { Notice(TextId?.Invoke(0xa6d) ?? ""); return; }
         if (string.Equals(name, PlayerName(), StringComparison.OrdinalIgnoreCase)) { Notice(TextId?.Invoke(0xa6e) ?? ""); return; }
         Param.GiftBuy?.Invoke(Param, Prices, name, message);
