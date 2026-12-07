@@ -81,6 +81,53 @@ public partial class HudTests
         Assert.That(h.Get(WhisperRows(h)[^1], "key"), Is.EqualTo("11000001"));
     }
 
+    /// <summary>AddGiftItem (@0x141b52210) sets the UGC tag on every gift slot (SetUgcTag, no condition), 0 for a plain item.</summary>
+    [Test]
+    [GameData]
+    public void TheWhisperNoticeGiftSlotAlwaysHasTheUgcTag()
+    {
+        var m = Model();
+        m.HasLocalPlayer = true;
+        var c = new WhisperNotifyController();
+        var h = Load(c, m);
+        Assume.That(m.Tables.Items.Get(20300327), Is.Not.Null, "20300327 is an item in this data");
+        c.OnGift("sender", 20300327, 1, 1);
+        var slot = (AsObject)c.LastArgs[0];
+        Assert.That(h.Get(slot, "ugctag"), Is.EqualTo(0));
+    }
+
+    /// <summary>The gift mail (scenestategame.cpp:11636-11654): a custom score gift shows the gift's title and the
+    /// instrument category icon of the gift's path read as a number (GetCategoryIconById(FUN_140718170(path)));
+    /// a designed item gift shows the gift's title for an item path (GetUgcItemName with m_n30 = 1) and keeps the data icon.</summary>
+    [Test]
+    [GameData]
+    public void TheWhisperNoticeGiftNamesACustomScoreAndADesignedItem()
+    {
+        var m = Model();
+        m.HasLocalPlayer = true;
+        var c = new WhisperNotifyController();
+        var h = Load(c, m);
+        var t = m.Tables;
+        var ids = ItemFunctionSweepTests.ItemIds(packs);
+
+        int score = ids.FirstOrDefault(i => t.Items.Get(i) is { IsScoreItem: true, CustomNote: true });
+        var category = t.Instruments?.FindCategory(1);
+        Assume.That(score != 0 && category is { Icon.Length: > 0 }, "a custom score item and instrument category 1 in this data");
+        c.OnGift("sender", score, 1, 1, "1", "Song Title");
+        var slot = (AsObject)c.LastArgs[0];
+        Assert.That(h.Get(slot, "iconPath"), Is.EqualTo(category.Value.Icon), "GetCategoryIconById");
+        Assert.That((string)c.LastArgs[1], Does.Contain("Song Title"), "FUN_140529500 title");
+
+        int ugc = ids.FirstOrDefault(i => t.Items.Get(i) is { } d && (d.HasCubeTextureMesh || d.IsUgcType));
+        Assume.That(ugc, Is.Not.Zero, "a designed item in this data");
+        c.OnGift("sender", ugc, 1, 1, "item/ugc/abc.png", "My Design");
+        slot = (AsObject)c.LastArgs[0];
+        Assert.That(h.Get(slot, "iconPath"), Is.EqualTo(t.Items.Get(ugc).IconPath), "no UGC id: the data icon stays");
+        Assert.That((string)c.LastArgs[1], Does.Contain("My Design"), "GetUgcItemName of an item path");
+        c.OnGift("sender", ugc, 1, 1, "http://elsewhere/abc.png", "Other Design");
+        Assert.That((string)c.LastArgs[1], Does.Not.Contain("Other Design"), "another path keeps the table name");
+    }
+
     [Test]
     public void TheWhisperNoticeIsQuietBeforeItsMovieLoads()
     {

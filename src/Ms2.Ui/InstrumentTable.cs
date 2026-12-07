@@ -24,6 +24,9 @@ public sealed class InstrumentTable
     {
         /// <summary>IsPercussion: a percussion id above 0.</summary>
         public bool IsPercussion => PercussionId > 0;
+        /// <summary>m_strIcon, the row's icon attribute (unit_14072bdc0_instrumenttable.cpp:105): GetCategoryIconById
+        /// (@0x14072ceb0) gives it for a gift of a custom score (scenestategame.cpp:11653).</summary>
+        public string Icon { get; init; } = "";
     }
 
     readonly Dictionary<int, Instrument> instruments = new();
@@ -47,7 +50,8 @@ public sealed class InstrumentTable
         foreach (var e in Rows(packs, "table/instrumentinfo.xml", "instrument"))
             t.instruments[Num(e, "id")] = new Instrument(Num(e, "id"), Num(e, "category"), Num(e, "equipItemId"), Num(e, "soloRelayScoreCount"));
         foreach (var e in Rows(packs, "table/instrumentcategoryinfo.xml", "category"))
-            t.categories[Num(e, "id")] = new Category(Num(e, "id"), Num(e, "GMId"), Num(e, "percussionId"), (string)e.Attribute("defaultOctave") ?? "");
+            t.categories[Num(e, "id")] = new Category(Num(e, "id"), Num(e, "GMId"), Num(e, "percussionId"), (string)e.Attribute("defaultOctave") ?? "")
+                { Icon = (string)e.Attribute("icon") ?? "" };
         return t;
     }
 

@@ -90,7 +90,7 @@ public partial class HudScene
         void Sent() { if (MailSendOpen) mailSend.Close(); }
         void SendError(int code) { if (MailSendOpen) mailSend.OnMailError(code); }
         // scenestategame.cpp:11630: the whisper dialog's gift row, when the dialog exists
-        void Gift(Ms2.Net.Packets.MailMessage.Gift g) => whisperNotify?.OnGift(g.Sender, g.ItemId, g.Rarity, g.Count);
+        void Gift(Ms2.Net.Packets.MailMessage.Gift g) => whisperNotify?.OnGift(g.Sender, g.ItemId, g.Rarity, g.Count, g.UgcPath, g.UgcTitle);
         book.Notice += Notice;
         book.ChatLine += Chat;
         book.Box += Box;

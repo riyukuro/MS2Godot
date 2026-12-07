@@ -14,9 +14,9 @@ namespace Ms2.Ui.Hud;
 /// <para>The callers: a received whisper (UIMessengerBrowser, uimessenger.cpp:2884, <see cref="AddWhisper"/>), a gift mail
 /// (scenestategame.cpp:11630, <see cref="AddGiftItem"/>) and the boss notice the side popup has no popup for
 /// (uisidepopuptalk_1.cpp:273, <see cref="SystemWhisperNotice"/>).</para>
-/// <para>STILL-OPEN: a gift of a designed item (its UGC look, CUgcManager FUN_1418841f0) or a score item (the instrument
-/// category icon, CInstrumentDataTable::GetCategoryIconById) shows the item's own icon; updateItemIcon (vfunc_ugc_2, the UGC
-/// item icon download) is not raised.</para>
+/// <para>A gift of a designed item keeps the item's own icon as the client does: the new gift item has no UGC id
+/// (CItem::HasUgcId, item.cpp:1350), so AddGiftItem never starts the look's download and updateItemIcon (vfunc_ugc_2) is not
+/// raised for it.</para>
 /// </summary>
 public sealed class WhisperNotifyController : UiController
 {
@@ -105,35 +105,55 @@ public sealed class WhisperNotifyController : UiController
 
     /// <summary>
     /// The gift mail (scenestategame.cpp:11622, mode 0x16): a new item of the gift's id, rarity and count (InitWithCount;
-    /// nothing for an unknown id), and AddGiftItem with s_mail_get_gift_item of its name in the rarity's colour
-    /// (FUN_14183e9c0) and the sender.
+    /// nothing for an unknown id), then by its kind (:11636-11654):
+    /// <list type="bullet">
+    /// <item>a designed item (HasCubeTextureMesh or a UGC type, FUN_140526010): its look takes the gift's path and title with
+    /// m_n30 = 1, so its name is GetUgcItemName of that look (the title for a local item or blueprint path);</item>
+    /// <item>a custom score (FUN_140525680: a score item whose music score IsCustomNote): FUN_140529500 sets the title its
+    /// name shows (GetMusicTitle, item.cpp:2393: the empty music block gives m_strE0 when set), and the icon is
+    /// CInstrumentDataTable::GetCategoryIconById of the path read as a number (FUN_140718170).</item>
+    /// </list>
+    /// Then AddGiftItem with s_mail_get_gift_item of the name in the rarity's colour (FUN_14183e9c0) and the sender.
     /// </summary>
-    public void OnGift(string sender, int itemId, int rarity, int count)
+    public void OnGift(string sender, int itemId, int rarity, int count, string ugcPath = "", string ugcTitle = "")
     {
         if (Model?.Tables is not { } t) return;
         var item = Item.Create(t.Items, itemId, rarity);
         if (item == null) return;
         item.SetCountClamped(count);
-        string name = $"<FONT color='#{t.Items.TextColor(rarity).ToString("x", CultureInfo.InvariantCulture)}'>{t.ItemName(itemId)}</FONT>";
-        AddGiftItem(item, ClientFormat.Format(t.Common("s_mail_get_gift_item") ?? "", name, sender ?? ""));
+        string name = t.ItemName(itemId), icon = "";
+        if (item.Data.HasCubeTextureMesh || item.Data.IsUgcType)
+        {
+            var look = new Ms2.Net.Packets.UgcLook { Flag30 = 1, Url = ugcPath ?? "", ItemName = ugcTitle ?? "" };
+            name = new ItemTooltip(Model, 0).UgcItemName(look, name);
+        }
+        else if (item.Data.IsScoreItem && item.Data.CustomNote)
+        {
+            if (!string.IsNullOrEmpty(ugcTitle)) name = PlayerText.Escape(ugcTitle);
+            int category = int.TryParse(ugcPath, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0;
+            icon = t.Instruments?.FindCategory(category)?.Icon ?? "";
+        }
+        name = $"<FONT color='#{t.Items.TextColor(rarity).ToString("x", CultureInfo.InvariantCulture)}'>{name}</FONT>";
+        AddGiftItem(item, ClientFormat.Format(t.Common("s_mail_get_gift_item") ?? "", name, sender ?? ""), icon);
     }
 
     /// <summary>
-    /// AddGiftItem (@0x141b52210): an ASSlot(2) of the item's GUID, icon path, grade, count (a stackable item only) and UGC
-    /// tag, and addGiftItem(slot, text). Nothing before the movie is loaded.
+    /// AddGiftItem (@0x141b52210): an ASSlot(2) of the item's GUID, icon path (<paramref name="ugcIcon"/> when one is given,
+    /// else the item's), grade, count (a stackable item only) and UGC tag, and addGiftItem(slot, text). Nothing before the
+    /// movie is loaded. The look download branch (HasUgcId) never runs for a gift item, see the class notes.
     /// </summary>
-    public void AddGiftItem(Item item, string text)
+    public void AddGiftItem(Item item, string text, string ugcIcon = "")
     {
         if (!Loaded || item == null) return;
         var slot = new List<(string, object)>
         {
             ("itemGUID", FormatId(item.Uid)),                       // SetItemGUID(FUN_140719a80(uid))
-            ("iconPath", item.IconPath ?? ""),                      // SetIconPathString
+            ("iconPath", string.IsNullOrEmpty(ugcIcon) ? item.IconPath ?? "" : ugcIcon),   // SetIconPathString(strUgcPath or GetIconPath)
             ("itemGrade", item.Rarity),                             // SetItemGrade
         };
         if (item.Data.SlotMax > 1 && item.Count > 0)                // SetItemCountValue: n > 0 only
             slot.Add(("itemCount", item.Count.ToString(CultureInfo.InvariantCulture)));
-        if (item.UgcTag != 0) slot.Add(("ugctag", item.UgcTag));   // SetUgcTag
+        slot.Add(("ugctag", item.UgcTag));                          // SetUgcTag, always
         Call("addGiftItem", Host.Obj(slot.ToArray()), text ?? "");
     }
 
