@@ -510,4 +510,68 @@ public class ItemBreakDialogTests
         foreach (var k in r.Sounds.Append("Extract_ItemChoice").Append(InventoryController.GenderWarningSound))
             Assert.That(keys, Does.Contain(k), k);
     }
+
+    [GameData]
+    [Test]
+    public void PreviewKeyOnBreakSlotInvokesPreviewItemInsteadOfStubButton()
+    {
+        var r = new Rig();
+        var item = r.Add(5); r.Put(5, 0);
+        Item previewed = null;
+        r.C.ActionKeyDown = k => k == 0x49406;
+        r.C.PreviewItem = it => previewed = it;
+        Assert.That(r.C.OnCallback("notifySlotUse", new object[] { r.C.SlotName(0), 1 }), Is.True);
+        Assert.That(previewed?.Uid, Is.EqualTo(item.Uid));
+    }
+
+    /// <summary>
+    /// FUN_1409e4950 (@0x1409e4950, astooltip.cpp:5272): a rarity-5+ level-50+ item with only a high-roll special ability
+    /// (stat = -1, special = kv.Key) produces non-null <see cref="ItemBreakManager.HighSaOptionText"/> and opens the high-SA
+    /// confirm box without sending dismantle mode 1. KMS-only because GMS2 variation files have no highStat
+    /// (companion: Gms2ItemFileTests.TheGms2RangeIsTheSlotTablesBandTimesTheFactor).
+    /// </summary>
+    [GameData("kms")]
+    [Test]
+    public void HighRollSpecialAbilityShowsHighSaConfirmBoxWithoutSendingModeOne()
+    {
+        var r = new Rig();
+        var opts = r.Model.Tables.ItemOptions;
+        ItemData chosen = null;
+        int chosenSpecial = 0, chosenVal = 0;
+        foreach (int id in new[] { 11300073, 11400073, 11500073, 11600073, 11700073, 15000073, 13200073, 11800073, 11900073, 12000073, 12100073, 12200073 })
+        {
+            var d = r.Model.Tables.Items.Get(id);
+            if (d == null || d.LevelLimit < 50) continue;
+            for (int sp = 1; sp <= 80; sp++)
+            {
+                var range = opts.RandomOptionRange(d, 2, -1, sp);
+                if (range.Last <= 0) continue;
+                int v = range.Last;
+                if (opts.IsHighRoll(d, -1, sp, v) && !opts.IsHighRoll(d, 0, sp, v))
+                {
+                    chosen = d; chosenSpecial = sp; chosenVal = v; break;
+                }
+            }
+            if (chosen != null) break;
+        }
+        Assert.That(chosen, Is.Not.Null, "KMS data must contain a level-50+ item with a high-roll special ability that stat=0 misses");
+
+        var it = Item.Create(chosen, 5);
+        it.Uid = 9901; it.Count = 1; it.Rarity = 5;
+        it.Record = new EquipItem { Uid = 9901, Id = chosen.Id, Rarity = 5 };
+        it.Record.Options.Special[2][chosenSpecial] = chosenVal;
+        r.Inv[9901] = it;
+        r.M.HasIngredients = _ => true;
+        r.M.HighSaOption = item => ItemBreakManager.HighSaOptionText(item, r.Model);
+
+        string text = ItemBreakManager.HighSaOptionText(it, r.Model);
+        Assert.That(text, Is.Not.Null.And.Not.Empty, "high-roll special ability must be detected with stat = -1");
+
+        r.Sent.Clear();
+        r.Boxes.Clear();
+        Assert.That(r.M.TryAddItem(it, 0), Is.EqualTo(1));
+        Assert.That(r.Boxes.Count, Is.EqualTo(1));
+        Assert.That(r.Boxes[0].Type, Is.EqualTo(ItemBreakManager.HighSaBoxType));
+        Assert.That(r.Sent, Is.Empty, "must ask to confirm instead of sending dismantle mode 1");
+    }
 }

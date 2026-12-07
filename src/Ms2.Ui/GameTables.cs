@@ -59,7 +59,7 @@ public sealed partial class GameTables
         this.packs = packs;
         Items = new Items.ItemDataTable(packs);
         GachaBoxes = new Items.GachaBoxTable(packs);
-        BreakIngredients = new Items.ItemBreakIngredientTable(packs, GachaBoxes);
+        BreakIngredients = new Items.ItemBreakIngredientTable(packs, GachaBoxes, Items, Locale == "NA");
         Pets = new Items.PetDataTable(packs);
         PetExp = new Items.PetExpTable(packs);
         ItemSockets = new Items.ItemSocketTable(packs);
@@ -122,6 +122,8 @@ public sealed partial class GameTables
         MaxClosetMaxCount = k.Int("MaxClosetMaxCount", MaxClosetMaxCount);
         ShowNameTagEnchantItemGrade = k.Int("ShowNameTagEnchantItemGrade", ShowNameTagEnchantItemGrade);
         ShowNameTagEnchantLevel = k.Int("ShowNameTagEnchantLevel", ShowNameTagEnchantLevel);
+        EnchantFailStackUsingMaxCount = k.Int("EnchantFailStackUsingMaxCount", EnchantFailStackUsingMaxCount);
+        EnchantItemBindingRequireLevel = k.Int("EnchantItemBindingRequireLevel", EnchantItemBindingRequireLevel);
         MeratMarketHomeBannerShowTick = k.Int("MeratMarketHomeBannerShowTick", MeratMarketHomeBannerShowTick);
         MaxClosetTabNameLength = k.Int("MaxClosetTabNameLength", MaxClosetTabNameLength);
         WeddingCoolingOffDay = k.Int("WeddingCoolingOffDay", WeddingCoolingOffDay);
@@ -737,6 +739,10 @@ public sealed partial class GameTables
     public int MaxClosetMaxCount = 5, MaxClosetTabNameLength = 10;
     /// <summary>The name tag enchant condition's least rarity and enchant level (Client::Constants ShowNameTagEnchantItemGrade,
     /// ShowNameTagEnchantLevel; constantsblocks.cpp:1497-1498).</summary>
+    public int EnchantFailStackUsingMaxCount = 10;
+    /// <summary>Client::Constants EnchantItemBindingRequireLevel (+0x99e0, default 1: constantsblocks.cpp:1179;
+    /// UIItemEnchantDialog::FUN_1419c89b0 uiitemenchantdialog.cpp:1877).</summary>
+    public int EnchantItemBindingRequireLevel = 1;
     public int ShowNameTagEnchantItemGrade = 4, ShowNameTagEnchantLevel = 7;
     /// <summary>ClientConstants MeratMarketHomeBannerShowTick (Define default 6000, unit_1402ab440_constantsblocks.cpp:1499): the
     /// merat market home's banner turn (LoadTab of the home tab: homeBannerShowTick).</summary>

@@ -12,10 +12,8 @@ namespace Ms2.Ui.Hud;
 /// layer of <see cref="WornEquips.PutOn"/>; an item without a model preset (<c>wornLayer</c> null) is not worn, as the client.
 /// <see cref="IsRealItem"/> is FUN_141421690 (customize.cpp:161-215): the customize kind of the item's data (see
 /// <c>WornEquipment.IsCustomizeKind</c>), not an owned-item test; without the kind hook no item is real.
-/// <para>STILL-OPEN: The skin colours (FUN_1414239e0 / FUN_141423650) are the user block's two
-/// colours packed in wire order; setting one is remembered but the player model's skin tint is not redrawn. The "Customize" tag
-/// of a hidden slot (CEquipItem::AddTag) has no effect on a drawn item yet. MyPC::vfunc_127 / vfunc_128 (mypc.cpp:4883-4905) also
-/// re-sample DAT_143aea120 (not here).</para>
+/// <para>STILL-OPEN: The "Customize" tag of a hidden slot (CEquipItem::AddTag) has no effect on a drawn item yet.
+/// MyPC::vfunc_127 / vfunc_128 (mypc.cpp:4883-4905) also re-sample DAT_143aea120 (not here).</para>
 /// <para>MyPC::vfunc_128 calls ExcludeFromAutoEquip for an item it took off (one with a model preset), for a preview too
 /// (customize.cpp's vfunc_128(item, 1)): <see cref="TakenOff"/>.</para>
 /// </summary>
@@ -105,9 +103,17 @@ public sealed class BeautyOwnAvatar : IBeautyAvatar
 
     public bool IsRealItem(EquipItem item) => item != null && isCustomizeKind != null && isCustomizeKind(item.Id);
 
+    /// <summary>Notified when <see cref="SetSkinColor"/> changes a skin colour (FUN_141423650 / FUN_141423760, itemugcmesh.cpp:560,587).</summary>
+    public Action<int, int> SkinChanged;
+
     public int GetSkinColor(int index) => (uint)index < 2 ? skin[index] : 0;
 
-    public void SetSkinColor(int index, int color) { if ((uint)index < 2) skin[index] = color; }
+    public void SetSkinColor(int index, int color)
+    {
+        if ((uint)index >= 2) return;
+        skin[index] = color;
+        SkinChanged?.Invoke(skin[0], skin[1]);
+    }
 
     public void SetSlotHidden(EquipSlot slot, bool hidden) { if (hidden) hiddenSlots.Add(slot); else hiddenSlots.Remove(slot); }
 }

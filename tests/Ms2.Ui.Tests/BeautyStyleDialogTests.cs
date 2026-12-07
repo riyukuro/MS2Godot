@@ -586,4 +586,48 @@ public class BeautyStyleDialogTests
         r.C.OnCallback("OnChangeItem", new object[] { "9", 0, 0, r.Host.Obj(("index", 7)) });
         Assert.That(calls, Is.Empty, "outside the list: nothing");
     }
+
+    /// <summary>InitData (@0x140f06e10) and FUN_140f07e20 (@0x140f07e20) build MaxSlotCount entries (saved via FUN_140f096f0,
+    /// open empty via FUN_140f09810(true), locked via FUN_140f09810(false)), lock input during sends, and live-update via
+    /// updateItem / removeItemAndAdd / updateItems.</summary>
+    [GameData]
+    [Test]
+    public void InitDataBuildsSavedEmptyAndLockedSlotsAndInputLocksDuringSend()
+    {
+        var r = new Rig();
+        r.C.DefaultSlotCount = 1;
+        r.C.MaxExtendSlotCount = 4; // MaxSlotCount = 5
+        r.C.IsGenderAllowed = id => id != 200;
+        r.C.ItemInfo = id => new (string, object)[] { ("itemname", "hair" + id), ("itemid", id.ToString(CultureInfo.InvariantCulture)), ("iconpath", "") };
+        r.C.OnPacket(Rig.Shop(1));
+        r.C.SetOpenSlots(3); // 2 saved, 1 open empty, 2 locked
+        r.List((100, 11), (200, 12));
+
+        Assert.That(r.C.DataReady, Is.True);
+        Assert.That(r.C.BuiltSlots, Is.EqualTo(new[]
+        {
+            (0, 5000u, true, false),   // saved slot 0, gender allowed
+            (1, 5000u, true, true),    // saved slot 1, gender disabled
+            (-1, 0u, true, false),     // open empty slot 2
+            (-1, 0u, false, false),    // locked slot 3
+            (-1, 0u, false, false),    // locked slot 4
+        }));
+
+        // Sending save locks input until the answer arrives.
+        r.C.WornItemUid = _ => 999;
+        r.Worn[999] = new EquipItem { Id = 300, Uid = 999 };
+        Assert.That(r.C.OnCallback("onClickSaveCurStyle", Array.Empty<object>()), Is.True);
+        Assert.That((r.C.Waiting, r.C.InputOff), Is.EqualTo((true, true)));
+        Assert.That(r.C.OnCallback("onClickSaveCurStyle", Array.Empty<object>()), Is.False, "input locked while waiting");
+
+        // Mode 0x10 unlocks input and appends saved item via updateItem.
+        r.C.OnPacket(new BeautyStylePacket(0x10) { Uid = 999, NewUid = 13, Slot = 2, Time = 555 });
+        Assert.That((r.C.Waiting, r.C.InputOff, r.C.Saved.Count), Is.EqualTo((false, false, 3)));
+
+        // Mode 0x14 extends slots via updateItems and mode 0x12 removes via removeItemAndAdd.
+        r.C.OnPacket(new BeautyStylePacket(0x14) { ExtendedSlots = 4 }); // OpenSlots = min(5, 4 + 1) = 5
+        Assert.That(r.C.OpenSlots, Is.EqualTo(5));
+        r.C.OnPacket(new BeautyStylePacket(0x12) { Uid = 12 });
+        Assert.That(r.C.Saved.Select(s => s.Uid), Is.EqualTo(new long[] { 11, 13 }));
+    }
 }

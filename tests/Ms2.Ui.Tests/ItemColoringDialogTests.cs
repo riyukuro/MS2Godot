@@ -488,4 +488,53 @@ public class ItemColoringDialogTests
         Assert.That(ItemColoringPayload.BuildCurrentItem(own, tables), Is.Null);
         Assert.That(ItemColoringPayload.BuildResetItem(own, tables), Is.Null);
     }
+
+    /// <summary>
+    /// Finding 4 round-trip: Rgba(B, G, R, A) packed by <see cref="ItemColoringPayload"/> preserves R and B channels so a
+    /// worn item dyed with a non-grayscale palette row (R != B) matches its swatch index with colorDetail == 0.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void NonGrayscalePaletteColorRoundTripsWithoutRedBlueSwap()
+    {
+        Packs();
+        var tables = new GameTables(packs, "en");
+        // Pick a real dyeable equip item whose palette contains a non-grayscale row (R != B)
+        Ms2.Ui.Items.ItemData chosen = null;
+        Ms2.Ui.Items.ColorPaletteTable.Color chosenRow = null;
+        int chosenIdx = -1;
+        foreach (int id in new[] { 11300001, 11400001, 11500001, 11600001, 11700001, 11300073 })
+        {
+            var d = tables.Items.Get(id);
+            var m = d != null ? tables.ItemModels.ForItem(d) : null;
+            if (m is not { ColorEnabled: true } || m.Palette == 0) continue;
+            var rows = tables.ColorPalettes.Rows(m.Palette);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                uint c0 = rows[i].Ch0;
+                if (((c0 >> 16) & 0xFF) != (c0 & 0xFF) && rows[i].AchieveId == 0)
+                {
+                    chosen = d; chosenRow = rows[i]; chosenIdx = i; break;
+                }
+            }
+            if (chosen != null) break;
+        }
+        Assert.That(chosen, Is.Not.Null, "data must have a dyeable item with a non-grayscale (R != B) palette swatch");
+
+        var avatar = new TestAvatar();
+        var worn = new EquipItem { Uid = 500, Id = chosen.Id, Slot = EquipSlot.CL };
+        avatar.Items.Add(worn);
+        var cust = new BeautyCustomize(avatar);
+        Assert.That(cust.Init(), Is.True);
+        var own = new ItemColoringOwnCustomize(cust, tables.ColorPalettes, _ => false);
+        own.SelectUid(500);
+        own.ApplyPalette((uint)chosenRow.PaletteId, (uint)chosenRow.ColorSN);
+
+        var cur = ItemColoringPayload.BuildCurrentItem(own, tables);
+        Assert.That(cur, Is.Not.Null);
+        Assert.That(cur["color0"], Is.EqualTo(chosenRow.Ch0), "R and B channels must not be swapped");
+        Assert.That(cur["color2"], Is.EqualTo(chosenRow.Ch2));
+        Assert.That(cur["colorSelectedIndex"], Is.EqualTo(chosenIdx), "swatch index must match");
+        Assert.That(cur["colorDetail"], Is.EqualTo(0), "matched swatch must stay in basic palette mode");
+    }
 }

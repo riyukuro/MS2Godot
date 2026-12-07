@@ -697,4 +697,33 @@ public class ItemEnchantDialogTests
         Assert.That(req!.Uid, Is.EqualTo(55));
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
+
+    [GameData]
+    [Test]
+    public void SaleDescEventBonusPeachyExpAndFailStackLimitFollowClient()
+    {
+        // Ophelia: saleDesc, event rate bonus, and failStack maximum = min(item.FailStack, EnchantFailStackUsingMaxCount)
+        var r = new Rig();
+        var it = r.Add(5, level: 9);
+        it.Record.Enchant.FailStack = 14;
+        r.C.SaleRate = () => 0.2f;
+        r.C.EventRateBonus = lvl => lvl == 10 ? 50u : 0u;
+        r.Select(5, r.Info(5, rates: new EnchantRates(20, 0, 0, 5, 0), failMode: 1));
+        var info = r.C.BuildInfo();
+        Assert.That(Rt.ToString(r.Get(info, "saleDesc")), Is.EqualTo(Ms2.Quest.ClientFormat.Format(r.Model.Tables.Common("s_itemenchant_sale"), 20u)));
+        // 20 * 1.5 = 30, + 5 = 35; event line appended
+        Assert.That(r.C.Chance, Is.EqualTo(35f).Within(0.01f));
+        Assert.That(r.C.RateText(), Does.Contain("\n"));
+        var fs = r.Get(info, "failStack");
+        Assert.That(Rt.ToInt32(r.Get(fs, "maximum")), Is.EqualTo(Math.Min(14, r.Model.Tables.EnchantFailStackUsingMaxCount)));
+
+        // Peachy: expPercent = charge * 100 / 10000; curExp = charge / divisor, maxExp = (int)(10000 / divisor + 0.5)
+        var p = new Rig(expMode: 2);
+        var pit = p.Add(6, charge: 5000);
+        pit.Record.Enchant.Level = 10; pit.Record.Enchant.Version = 1; // divisor = 3334 -> curExp = 1, maxExp = 3
+        p.Select(6, p.Info(6, exp: 2));
+        var pinfo = p.C.BuildInfo();
+        Assert.That(Rt.ToInt32(p.Get(pinfo, "expPercent")), Is.EqualTo(50));
+        Assert.That(Rt.ToString(p.Get(pinfo, "expText")), Is.EqualTo("1 / 3"));
+    }
 }

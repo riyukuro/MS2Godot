@@ -1,4 +1,6 @@
+using Maple2.PacketLib.Tools;
 using Ms2.Net.Packets;
+using Ms2.Net.Wire;
 
 namespace Ms2.Ui.Hud;
 
@@ -114,6 +116,34 @@ public sealed class BeautyCustomize : IBeautyCustomize
             if (!slots.ContainsKey(slot)) slots[slot] = clone;
         }
         return items.Count > 0;
+    }
+
+    /// <summary>Customize::vfunc_21 / RebuildEquipment (@0x140cd3ae0, @0x140cd39a0, customize.cpp:2148-2182): refresh clone
+    /// snapshot after a server equip/unequip and re-select the edit item id.</summary>
+    public void SyncEquipment()
+    {
+        int editId = EditItemId;
+        Init();
+        if (editId != 0) SelectId(editId);
+    }
+
+    /// <summary>Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201) -> CloneItems::UpdateItem (:1045): refresh one cloned
+    /// item after a server ItemUpdate so RestoreSlot keeps the saved colour and appearance.</summary>
+    public void SyncItem(EquipItem updated)
+    {
+        if (updated != null && items.TryGetValue(updated.Uid, out var clone))
+        {
+            clone.Color = updated.Color;
+            clone.Appearance = updated.Appearance != null ? (float[])updated.Appearance.Clone() : null;
+        }
+    }
+
+    /// <summary>Refreshes every cloned item matching <paramref name="itemId"/> from the player's current worn list.</summary>
+    public void SyncItemById(int itemId)
+    {
+        if (itemId == 0) return;
+        foreach (var w in pc.Worn)
+            if (w != null && w.Id == itemId) SyncItem(w);
     }
 
     /// <summary>CloneItems::SaveColors @0x140ccef20.</summary>
@@ -301,6 +331,21 @@ public sealed class BeautyCustomize : IBeautyCustomize
         try { ApplyCopies(item, slot); } finally { pc.EndChange(); }
     }
 
+    /// <summary>Customize::Equipment::Equip (@0x140cd03d0, customize.cpp:1287): prepares the slot's pair copies and
+    /// equips <paramref name="item"/> onto the preview avatar (PC::vfunc_127).</summary>
+    public void Equip(EquipItem item, int slot)
+    {
+        if (item == null) return;
+        pc.BeginChange();
+        try
+        {
+            ApplyCopies(item, slot);
+            pc.Equip(item);
+            ReapplyHiddenSlots();
+        }
+        finally { pc.EndChange(); }
+    }
+
     void ApplyCopies(EquipItem item, int slot)
     {
         int orig = slot;
@@ -398,11 +443,13 @@ public sealed class BeautyCustomize : IBeautyCustomize
     /// <summary>The worn item of the uid when it differs from its copy (Equipment::GetModified(uid), customize.cpp:1253), else null.</summary>
     public EquipItem GetModifiedByUid(long uid) => GetModified().TryGetValue(uid, out var i) ? i : null;
 
-    /// <summary>FUN_1414239e0: skin colour <paramref name="index"/> (0 or 1) on the avatar.</summary>
-    public int GetSkinColor(int index) => pc.GetSkinColor(index);
-
     /// <summary>The worn item currently selected as the edit item (EditItems::m_spItem's worn instance).</summary>
     public EquipItem WornEditItem() => WornByUid(EditItemUid);
+
+    /// <summary>Reads or updates the avatar's preview skin colours (FUN_1414239e0 / FUN_141423650 / FUN_141423760, itemugcmesh.cpp:560,587).</summary>
+    public int GetSkinColor(int index) => pc.GetSkinColor(index);
+    public void SetSkinColor(int index, int color) => pc.SetSkinColor(index, color);
+    public void SetSkinColors(int color0, int color1) { pc.SetSkinColor(0, color0); pc.SetSkinColor(1, color1); }
 
     /// <summary>Customize::ResetEdit @0x140cd27a0: a fresh EditItems, nothing selected.</summary>
     public void ResetEdit() { editItem = null; editDataId = 0; }
@@ -532,4 +579,44 @@ public sealed class BeautyCustomize : IBeautyCustomize
 
     /// <summary>The saved colour (CloneItems m_anColor), for the tests.</summary>
     public int SavedColor(int index) => colors[index];
+
+    /// <summary>
+    /// CItem::WriteItemBody (@0x140525590, item.cpp:799 -> CItemExtraData::vfunc_5 @0x1405991e0, itemextradata.cpp:193;
+    /// CDecalExtraData @0x14059a6b0 :513; CHairExtraData @0x14059ae50 :646; CCapExtraData @0x14059b8f0 :784):
+    /// writes EquipColorInfo (20 bytes) followed by the slot's appearance floats (HR 14, FD 4, CP 13, others 0).
+    /// </summary>
+    public static void WriteItemBody(ByteWriter w, EquipItem item)
+    {
+        if (item == null) return;
+        w.WriteEquipColor(item.Color);
+        int n = Ms2.Net.Packets.CreateItem.AppearanceLength(item.Slot);
+        var app = item.Appearance;
+        for (int i = 0; i < n; i++) w.WriteFloat(app != null && i < app.Length ? app[i] : 0f);
+    }
+
+    /// <summary>
+    /// Connects Customize::Equipment::SendColors / SendAdded / SendModified / SendRemoved (customize.cpp:1421, 1444, 1471, 1489)
+    /// to <paramref name="send"/> using the listener's shop id, free-try flag, and beauty shop context.
+    /// </summary>
+    public void WireCommit(Action<IOutPacket> send, Func<byte> shopId, Func<byte> freeTry, Func<long> context)
+    {
+        if (send == null) return;
+        SendColors = (c0, c1) => send(new BeautyColorsRequest(shopId(), c0, c1, freeTry()));
+        SendAdded = item =>
+        {
+            if (item == null) return;
+            var snap = item.Clone();
+            send(new BeautyAddedRequest(shopId(), freeTry(), snap.Id, context(), w => WriteItemBody(w, snap)));
+        };
+        SendModified = item =>
+        {
+            if (item == null) return;
+            var snap = item.Clone();
+            send(new BeautyModifiedRequest(shopId(), freeTry(), snap.Uid, w => WriteItemBody(w, snap)));
+        };
+        SendRemoved = item =>
+        {
+            if (item != null) send(new BeautyRemovedRequest(item.Uid));
+        };
+    }
 }

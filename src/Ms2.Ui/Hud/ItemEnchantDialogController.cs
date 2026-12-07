@@ -11,9 +11,7 @@ namespace Ms2.Ui.Hud;
 /// "ItemEnchantDialog", movie uiitemenchantdialog). The state is <see cref="ItemEnchantBook"/>; this controller binds the two
 /// item bags, writes the movie's setEnchantInfo / setEnchantResult objects from it, handles the movie's callbacks and runs the
 /// confirm box chain (refund, enchanted ingredient, binding, protector, payback).
-/// <para>STILL-OPEN: the sale-rate text (saleDesc),
-/// the event bonus of the rate text, the exp divisor and the fail stack limit,
-/// the failure reward page (inventory 0x4e40), sounds, the over-enchanted ingredient test (FUN_1419c9490) (the debug buttons stay hidden; onForceEnchant is answered at admin level 0x32).</para>
+/// <para>STILL-OPEN: the failure reward page (inventory 0x4e40) and sounds (the debug buttons stay hidden; onForceEnchant is answered at admin level 0x32).</para>
 /// </summary>
 public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
 {
@@ -62,10 +60,16 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     public Func<int> Feature86 = () => 0;
     /// <summary>The account's admin level (DAT_143ab2914, set by the account session state); the debug sends need 0x32.</summary>
     public Func<int> GmLevel = () => 0;
-    /// <summary>The exp divisor (FUN_140528f90) of the peachy gauge; 0 hides the percent.</summary>
-    public Func<Item, int> ExpDivisor = _ => 0;
-    /// <summary>The fail stack limit; 0 = no limit known.</summary>
-    public Func<int> FailStackLimit = () => 0;
+    /// <summary>Whether the GMS2 region table is used in <see cref="ItemEnchantBook.ExpDivisor"/> (CItemEnchantUtil::GetEnchantRate, itemenchantutil.cpp:40).</summary>
+    public bool IsGms2;
+    /// <summary>The exp divisor (CItem::FUN_140528f90, item.cpp:2363) of the peachy gauge; null uses <see cref="ItemEnchantBook.ExpDivisor"/>.</summary>
+    public Func<Item, int> ExpDivisor;
+    /// <summary>The fail stack limit (Client::Constants EnchantFailStackUsingMaxCount, uiitemenchantdialog.cpp:1676); null reads the table (default 10).</summary>
+    public Func<int> FailStackLimit;
+    /// <summary>m_2b4: CGameRule::GetSaleEnchantRate() / 10000f + CEquipment::GetAbilityRate(0x41) (uiitemenchantdialog.cpp:992, :1819).</summary>
+    public Func<float> SaleRate = () => 0f;
+    /// <summary>CGameRule::FUN_14047e370(enchantLevel + 1) (uiitemenchantdialog.cpp:1918): the active EnchantRate event bonus percent for the target level.</summary>
+    public Func<int, uint> EventRateBonus = _ => 0u;
     /// <summary>The NPC talk branch a finished result reports (state 1 success, 2 failure).</summary>
     public event Action<int> TalkBranch;
 
@@ -299,16 +303,34 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     /// <summary>The fee text of a tag 0x60 ingredient that is short.</summary>
     public string FeeText(int have, int need) => Fmt("s_itemenchant_fee", (long)(need - have) * FeePerUnit);
 
-    /// <summary>The chance the rate text shows: base plus the two bonus rates (m_23c = base + m_234 + m_238).</summary>
-    public float Chance => Book.Rates.Base + Book.Rates.RateFourth + Book.Rates.RateFifth;
+    /// <summary>The base chance after any active EnchantRate event bonus (FormatEnchantRateText @0x1419c8ce0, uiitemenchantdialog.cpp:1913).</summary>
+    float EffectiveBaseChance(Item item, out bool hasEventBonus)
+    {
+        uint ev = item != null ? EventRateBonus(item.EnchantLevel + 1) : 0u;
+        if (ev != 0)
+        {
+            hasEventBonus = true;
+            float c = (float)(Book.Rates.Base * (1.0 + 0.009999999776482582 * ev));
+            return c > 100.0f ? 100.0f : c;
+        }
+        hasEventBonus = false;
+        return Book.Rates.Base;
+    }
 
-    /// <summary>FormatEnchantRateText: ophelia mode only.</summary>
+    /// <summary>The chance the rate text shows: effective base plus the two bonus rates (m_23c = chance + m_234 + m_238).</summary>
+    public float Chance => EffectiveBaseChance(Selected, out _) + Book.Rates.RateFourth + Book.Rates.RateFifth;
+
+    /// <summary>FormatEnchantRateText (@0x1419c8ce0, uiitemenchantdialog.cpp:1913): ophelia mode only, with event bonus line when active.</summary>
     public string RateText()
     {
         if (Book.ExpMode != ItemEnchantBook.ExpOphelia) return "";
-        string t = Fmt("s_itemenchant_option_prop", Chance);
-        if (Book.Rates.RateFourth != 0 || Book.Rates.RateFifth != 0)
-            t += Fmt("s_itemenchant_prop_detail", Book.Rates.Base, Book.Rates.RateFourth, Book.Rates.RateFifth);
+        float chance = EffectiveBaseChance(Selected, out bool bonus);
+        float total = chance + Book.Rates.RateFourth + Book.Rates.RateFifth;
+        string t = Fmt("s_itemenchant_option_prop", total);
+        if (MathF.Abs(Book.Rates.RateFourth) >= 1e-6f || MathF.Abs(Book.Rates.RateFifth) >= 1e-6f)
+            t += Fmt("s_itemenchant_prop_detail", chance, Book.Rates.RateFourth, Book.Rates.RateFifth);
+        if (bonus)
+            t += "\n" + Fmt("s_itemenchant_option_prop_event", Book.Rates.Base, chance);
         return t;
     }
 
@@ -339,6 +361,13 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         m.Add(("desc", ""));
         m.Add(("guid", item.Uid.ToString(CultureInfo.InvariantCulture)));
         m.Add(("frame", Frame()));
+        // UpdateEnchantInfo (@0x1419c81a0, uiitemenchantdialog.cpp:1819-1823): saleDesc when m_2b4 > 0
+        float sale = SaleRate();
+        if (sale > 0.0f)
+        {
+            uint salePct = (uint)((sale + 1e-06f) * 100.0f);
+            m.Add(("saleDesc", Fmt("s_itemenchant_sale", salePct)));
+        }
         var options = new List<object>();
         foreach (var kv in Book.Options)
             {
@@ -398,19 +427,33 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         m.Add(("equipList", uids));
     }
 
+    /// <summary>SetFailStackInfo (@0x1419c7610, uiitemenchantdialog.cpp:1665): maximum = min(item.FailStack, EnchantFailStackUsingMaxCount).</summary>
     void AddFailStack(List<(string, object)> m)
     {
         if (Book.Mode != 3 || Book.FailStackMode == 0) return;
-        int max = FailStackLimit();
-        int cur = Book.FailStack;
-        m.Add(("failStack", Host.Obj(("current", cur), ("maximum", max > 0 ? max : cur))));
+        var item = Selected;
+        if (item?.Record?.Enchant is not { } info) return;
+        int limit = FailStackLimit != null ? FailStackLimit() : (Model?.Tables.EnchantFailStackUsingMaxCount ?? 10);
+        int cur = info.FailStack;
+        int maxStack = limit > 0 ? Math.Min(cur, limit) : cur;
+        m.Add(("failStack", Host.Obj(("current", Book.FailStack), ("maximum", maxStack))));
     }
 
+    /// <summary>SetExpInfo (@0x1419c74e0, uiitemenchantdialog.cpp:1647): expPercent = charge * 100 / 10000;
+    /// maxExp = (int)(10000f / divisor + 0.5f), curExp = charge / divisor when divisor &gt; 0.</summary>
     void AddExp(List<(string, object)> m, Item item)
     {
-        int cur = item.Record?.Enchant?.Charge ?? 0, max = ExpDivisor(item);
-        m.Add(("expPercent", max > 0 ? Math.Min(100, cur * 100 / max) : 0));
-        m.Add(("expText", cur.ToString(CultureInfo.InvariantCulture) + " / " + max.ToString(CultureInfo.InvariantCulture)));
+        int charge = item.Record?.Enchant?.Charge ?? 0;
+        int percent = charge * 100 / 10000;
+        int divisor = ExpDivisor != null ? ExpDivisor(item) : ItemEnchantBook.ExpDivisor(item, !IsGms2);
+        int curExp = 0, maxExp = 0;
+        if (divisor > 0)
+        {
+            maxExp = (int)(10000.0f / divisor + 0.5f);
+            curExp = charge / divisor;
+        }
+        m.Add(("expPercent", percent));
+        m.Add(("expText", curExp.ToString(CultureInfo.InvariantCulture) + " / " + maxExp.ToString(CultureInfo.InvariantCulture)));
     }
 
     void UpdateEnchantInfo()
@@ -539,7 +582,8 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         switch (step)
         {
             case EnchantStep.AskRefund: AskRefund(); break;
-            case EnchantStep.AskEnchantedIngredient: Confirm("s_itemenchant_over_enchanted_item", Book.ConfirmEnchantedIngredient); break;
+            case EnchantStep.AskOverEnchantedIngredient: Confirm("s_itemenchant_over_enchanted_item", () => Step(Book.ConfirmOverEnchantedIngredient())); break;
+            case EnchantStep.AskEnchantedIngredient: Confirm("s_itemenchant_enchanted_item", Book.ConfirmEnchantedIngredient); break;
             case EnchantStep.AskBindingCharacter: Confirm("s_itemenchant_binding_character", Book.ConfirmBinding, Model?.Player?.Name ?? ""); break;
             case EnchantStep.AskProtector: AskProtector(); break;
             case EnchantStep.AskPayback: AskPayback(); break;

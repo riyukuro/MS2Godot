@@ -1030,6 +1030,10 @@ public sealed partial class NpcTalk : Node
                 }
                 side?.OnServerEnd();
                 return;
+            case NpcTalkMessage.MovePlayer mv:
+                // UITalkCinematic mode 3 sub 3 (uitalkcinematic.cpp:1083-1093): sends "moveMyPC" (portalId, talkNpcObjectId) to beauty shop scene 0x620001f
+                live.RaiseTalkMovePlayer(mv.Value);
+                return;
             case NpcTalkMessage.OpenDialog d:
                 // FUN_141b1eb90: the dialog by its type name, its argument first (SetModeByName for the enchant dialog)
                 live.RaiseTalkDialogOpen(d.Dialog, d.Argument);

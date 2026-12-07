@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using Ms2.Net.Packets;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>
+/// A live fitting doll entity on the field (FittingDollPC, client/ms2/fittingdollslot_1.cpp:258-509), created by
+/// CSceneStateGame::OnFittingDoll mode 0 (@0x14172b350, scenestategame.cpp:12136) and updated by modes 1, 6, 7 and 8.
+/// </summary>
+public sealed class FittingDollEntity
+{
+    /// <summary>FittingDollPC::vfunc_19 (@0x14121c1c0, fittingdollslot_1.cpp:359): the doll hovers +10 Z above its cell.</summary>
+    public const float HoverZ = 10f;
+
+    public int ObjectId { get; init; }
+    public long InstanceId { get; init; }
+    public int ItemId { get; init; }
+    public bool Skin { get; init; }
+    public int Gender { get; init; }
+    public Vector3 Position { get; init; }
+    public Vector3 Rotation { get; init; }
+    public int[] DefaultItems { get; init; } = Array.Empty<int>();
+    public SkinColor SkinColor { get; init; }
+    public readonly Dictionary<byte, EquipItem> Worn = new();
+    public int LastPoseResult { get; set; }
+
+    public FittingDollView ToView() => new(ItemId, Skin, Gender);
+
+    /// <summary>Combined visual equipment list: default items first, overridden by any currently equipped doll items.</summary>
+    public List<EquipItem> VisualEquips(Func<int, EquipSlot> slotOfId = null)
+    {
+        var list = new List<EquipItem>(DefaultItems.Length + Worn.Count);
+        foreach (int id in DefaultItems)
+        {
+            if (id <= 0) continue;
+            var slot = slotOfId != null ? slotOfId(id) : 0;
+            list.Add(new EquipItem { Id = id, Slot = slot });
+        }
+        foreach (var kv in Worn) list.Add(kv.Value);
+        return list;
+    }
+}
+
+/// <summary>
+/// Field-scoped registry of spawned <see cref="FittingDollEntity"/> instances, driven by <see cref="FittingDollMessage"/>
+/// (CSceneStateGame::OnFittingDoll @0x14172b350, scenestategame.cpp:12129-12253).
+/// </summary>
+public sealed class FittingDollStore
+{
+    readonly Dictionary<long, FittingDollEntity> byUid = new();
+    readonly Dictionary<int, FittingDollEntity> byObjectId = new();
+
+    /// <summary>Resolves doll metadata (gender, skin type, default items, skin colour pair) from a doll item id
+    /// (FittingDollPC::InitFromItem @0x14121bab0, fittingdollslot_1.cpp:258-289).</summary>
+    public Func<int, (int Gender, bool Skin, int[] DefaultItems, SkinColor SkinColor)?> ResolveDollItem;
+
+    public event Action<FittingDollEntity> Spawned;
+    public event Action<int, long> Removed;
+    public event Action<FittingDollEntity> EquipmentChanged;
+    public event Action<FittingDollEntity, int> Posed;
+
+    public int Count => byUid.Count;
+    public IEnumerable<FittingDollEntity> All => byUid.Values;
+    public FittingDollEntity Get(long uid) => byUid.GetValueOrDefault(uid);
+    public FittingDollEntity GetByObjectId(int objectId) => byObjectId.GetValueOrDefault(objectId);
+
+    /// <summary>Parses a fittingdollSkinColor attribute (hex ARGB/RRGGBB or decimal) via FUN_141b6dea0.</summary>
+    public static Rgba ParseSkinColor(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return default;
+        text = text.Trim();
+        if (text.StartsWith('#'))
+        {
+            if (uint.TryParse(text.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint hex))
+                return UserSkinColor.UnpackRgb(unchecked((int)hex));
+        }
+        else if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            if (uint.TryParse(text.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint hex))
+                return UserSkinColor.UnpackRgb(unchecked((int)hex));
+        }
+        else if (uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint dec))
+        {
+            return UserSkinColor.UnpackRgb(unchecked((int)dec));
+        }
+        return default;
+    }
+
+    /// <summary>Reads FittingDoll metadata from <see cref="GameTables"/> (ItemData.InstallObjCode -> ObjectData.Cube.Doll;
+    /// fittingdollslot_1.cpp:270-288, :450-461).</summary>
+    public static (int Gender, bool Skin, int[] DefaultItems, SkinColor SkinColor)? ResolveFromTables(GameTables tables, int itemId)
+    {
+        var item = tables?.Items.Get(itemId);
+        if (item == null || item.InstallObjCode == 0) return null;
+        var doll = tables.ObjectDataOf(item.InstallObjCode)?.Cube?.Doll;
+        if (doll == null) return null;
+        var c0 = ParseSkinColor(doll.SkinColorText[0]);
+        var c1 = ParseSkinColor(doll.SkinColorText[2]);
+        return (doll.Gender, doll.Type != 0, doll.DefaultItems ?? Array.Empty<int>(), new SkinColor(c0, c1));
+    }
+
+    /// <summary>Applies an inbound <see cref="FittingDollMessage"/> (modes 0, 1, 6, 7, 8).</summary>
+    public void Apply(FittingDollMessage message)
+    {
+        switch (message)
+        {
+            case FittingDollMessage.Spawn s:
+                if (byUid.TryGetValue(s.InstanceId, out var prev)) byObjectId.Remove(prev.ObjectId);
+                if (byObjectId.TryGetValue(s.Kind, out var prevObj)) byUid.Remove(prevObj.InstanceId);
+                var meta = ResolveDollItem?.Invoke(s.Field28);
+                var entity = new FittingDollEntity
+                {
+                    ObjectId = s.Kind,
+                    InstanceId = s.InstanceId,
+                    ItemId = s.Field28,
+                    Gender = meta?.Gender ?? 0,
+                    Skin = meta?.Skin ?? false,
+                    Position = s.Position,
+                    Rotation = s.Rotation,
+                    DefaultItems = meta?.DefaultItems ?? Array.Empty<int>(),
+                    SkinColor = meta?.SkinColor ?? default,
+                };
+                if (s.Items != null)
+                {
+                    foreach (var di in s.Items)
+                    {
+                        if (di?.Item == null) continue;
+                        di.Item.Slot = (EquipSlot)di.Slot;
+                        entity.Worn[di.Slot] = di.Item;
+                    }
+                }
+                byUid[entity.InstanceId] = entity;
+                byObjectId[entity.ObjectId] = entity;
+                Spawned?.Invoke(entity);
+                break;
+
+            case FittingDollMessage.Remove r:
+                if (byObjectId.Remove(r.Id, out var gone))
+                {
+                    byUid.Remove(gone.InstanceId);
+                    Removed?.Invoke(gone.ObjectId, gone.InstanceId);
+                }
+                break;
+
+            case FittingDollMessage.Equip e:
+                if (byUid.TryGetValue(e.DollUid, out var ed) && e.Item?.Item != null)
+                {
+                    e.Item.Item.Slot = (EquipSlot)e.Item.Slot;
+                    ed.Worn[e.Item.Slot] = e.Item.Item;
+                    EquipmentChanged?.Invoke(ed);
+                }
+                break;
+
+            case FittingDollMessage.Unequip u:
+                if (byUid.TryGetValue(u.DollUid, out var ud) && ud.Worn.Remove(u.Slot))
+                    EquipmentChanged?.Invoke(ud);
+                break;
+
+            case FittingDollMessage.Pose p:
+                if (byUid.TryGetValue(p.DollUid, out var pd))
+                {
+                    pd.LastPoseResult = p.Result;
+                    if (p.Result != 0x19) Posed?.Invoke(pd, p.Result);
+                }
+                break;
+        }
+    }
+
+    public void Clear()
+    {
+        byUid.Clear();
+        byObjectId.Clear();
+    }
+
+    /// <summary>Nearest doll within <paramref name="maxDistance"/> in MS2 axes (FittingDollAction::vfunc_1 @0x14095b7d0).</summary>
+    public FittingDollEntity FindNearest(Vector3 playerPos, float maxDistance = 200f)
+    {
+        if (byUid.Count == 0) return null;
+        FittingDollEntity best = null;
+        float bestSq = maxDistance * maxDistance;
+        foreach (var d in byUid.Values)
+        {
+            float dSq = Vector3.DistanceSquared(playerPos, d.Position);
+            if (dSq <= bestSq)
+            {
+                bestSq = dSq;
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Plot ownership guard: an unowned/offline plot (owner == 0) is never owned even when accountId == 0.</summary>
+    public static bool OwnsPlot(long plotOwner, long accountId) => plotOwner != 0 && plotOwner == accountId;
+
+    /// <summary>FittingDollAction::vfunc_6 (@0x14095ba60, actionkeyobject.cpp:2179): Common(0x646) + " - " + itemName.</summary>
+    public static string ActionCaption(string baseAction, string itemName) => $"{baseAction} - {itemName}";
+
+    /// <summary>
+    /// UIFittingDollDialog::CanWearEquipment (@0x141934430) &amp; FittingDollPC::FUN_14121c870 / FUN_14121c910
+    /// (fittingdollslot_1.cpp:472-499): checks doll existence, player liveness, plot ownership, and each item's skin kind
+    /// (codes 3/4), gender (codes 7/8), and binding state (triggers confirm box 0x303).
+    /// </summary>
+    public static (int Result, bool Bound) CanWearEquipment(
+        FittingDollEntity doll,
+        bool playerDead,
+        bool ownsPlot,
+        IEnumerable<EquipItem> candidateItems,
+        Func<EquipItem, bool> hasSkin,
+        Func<EquipItem, int, bool> genderAllowed,
+        Func<EquipItem, bool> isBound)
+    {
+        if (doll == null) return (FittingDollDialogController.NoDoll, false);
+        if (playerDead) return (0xb, false);
+        if (!ownsPlot) return (2, false);
+        bool bound = false;
+        foreach (var item in candidateItems ?? Array.Empty<EquipItem>())
+        {
+            if (item == null) continue;
+            if (hasSkin != null && hasSkin(item) != doll.Skin)
+                return (doll.Skin ? 4 : 3, false);
+            if (genderAllowed != null && !genderAllowed(item, doll.Gender))
+                return (doll.Gender == 0 ? 7 : 8, false);
+            if (isBound != null && isBound(item)) bound = true;
+        }
+        return (0, bound);
+    }
+}

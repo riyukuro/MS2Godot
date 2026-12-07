@@ -579,4 +579,26 @@ public class GameEventPacketTests
         Assert.That(m.Names, Is.EqualTo(new[] { (81, "BattlePetSpawn"), (82, "BattlePetSpawn"), (9, GameEventMessage.ShutdownInteractObjectName) }));
         Assert.That(m.Shutdowns.Select(x => x.Id), Is.EqualTo(new[] { 9 }), "the entry after BattlePetSpawn is still read");
     }
+
+    [Test]
+    public void SaleEnchantAndEnchantRateConsumeBodyWhenContextsIsNull()
+    {
+        // GameEventSaleEnchant::vfunc_4 (gameevent.cpp:1183) and GameEventEnchantRate::vfunc_4 (gameevent.cpp:3021)
+        var readBody = typeof(GameEventMessage).GetMethod("ReadBody", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(readBody, Is.Not.Null);
+        object[] Args(string name, ByteReader r)
+        {
+            var ps = readBody.GetParameters();
+            var a = new object[ps.Length];
+            a[0] = name; a[1] = r;
+            return a;
+        }
+        var r1 = Reader(w => { w.WriteInt(10); w.WriteInt(2500); });
+        Assert.That((bool)readBody.Invoke(null, Args("SaleEnchant", r1)), Is.True);
+        Assert.That(r1.Available, Is.EqualTo(0), "SaleEnchant must consume id and rate even when contexts is null");
+
+        var r2 = Reader(w => { w.WriteInt(11); w.WriteInt(10); w.WriteInt(500); });
+        Assert.That((bool)readBody.Invoke(null, Args("EnchantRate", r2)), Is.True);
+        Assert.That(r2.Available, Is.EqualTo(0), "EnchantRate must consume id, level, and rate even when contexts is null");
+    }
 }

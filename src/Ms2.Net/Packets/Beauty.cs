@@ -128,9 +128,14 @@ public sealed record BeautyColorsRequest(byte ShopId, int Color0, int Color1, by
     protected override void WriteBody(ByteWriter w) { w.WriteByte(ShopId); w.WriteInt(Color0); w.WriteInt(Color1); w.WriteByte(FreeTry); }
 }
 
-/// <summary>Mode 7, UIBeautyShopDialog buy: sale event id (i32), coupon-sale flag (byte), sale context (i64).</summary>
+/// <summary>Mode 7, UIBeautyShopDialog buy: sale event id (i32), coupon-sale flag (byte), KMS-only sale context (i64).
+/// GMS2 omits Context (0x140d04d79..0x140d04e03: u8 7, i32 SaleEventId, u8 CouponSale).</summary>
 public sealed record BeautyBuyRequest(int SaleEventId, bool CouponSale, long Context) : BeautyRequest(7) {
-    protected override void WriteBody(ByteWriter w) { w.WriteInt(SaleEventId); w.WriteByte((byte) (CouponSale ? 1 : 0)); w.WriteLong(Context); }
+    protected override void WriteBody(ByteWriter w) => WriteBody(w, ProtocolProfile.Kms2525);
+    protected override void WriteBody(ByteWriter w, ProtocolProfile profile) {
+        w.WriteInt(SaleEventId); w.WriteByte((byte)(CouponSale ? 1 : 0));
+        if (!profile.IsGms2) w.WriteLong(Context);
+    }
 }
 
 /// <summary>Mode 10 (0xa), UIBeautyListDialog / UIGameMenuDialog: the list kind (i16; the kinds seen are inferred from the callers, not from a table).</summary>

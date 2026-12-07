@@ -365,6 +365,13 @@ public sealed class TriggerCamera
     /// <summary>FUN_140aed720 (camera.h:264): m_setting = setting.</summary>
     public void SetSetting(in CameraSetting s) => setting = s;
 
+    /// <summary>CCameraMode::vfunc_11 (@0x140ad4ff0) on an active lock or fly-by mode (e.g. beauty shop CameraEdit close).</summary>
+    public void SetActiveFov(float fov)
+    {
+        if (mode == Lock) { modeSetting.Fov = fov; setting.Fov = fov; }
+        else if (mode == FlyBy) { fly.To.Fov = fov; }
+    }
+
     /// <summary>MakeFlyBy (@0x140aeb1a0, camera.cpp:1252-1270): kind 1, the duration, from the current mode's setting to <paramref name="to"/>.</summary>
     public CameraFlyBy MakeFlyBy(float dur, in CameraSetting to) => new() { Kind = 1, Duration = dur, From = Current, To = to };
 

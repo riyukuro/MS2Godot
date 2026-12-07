@@ -15,11 +15,17 @@ public partial class HudScene
 
     bool BillOpen => billMovie != null && billDialog?.IsClosed == false;
 
-    /// <summary>The sale of the open beauty shop (FUN_1418cda70's shop kind 1: GetDiscountedPrice and GetSaleIndex by its sale event id).</summary>
+    /// <summary>The sale of the open beauty / dye / style shop (FUN_1418cda70, uibeautyshopdialog.cpp:2390: shop kind 0 = item
+    /// colouring, 1 = beauty shop, 2 = style shop).</summary>
     (uint Price, int Sale)? BeautyBillSale(int shopKind, uint price, int level)
     {
-        if (shopKind != 1 || beautyFlow.Current is not { } shop) return null;
-        return (shop.Sales.DiscountedPrice(shop.SaleEventId, price, level), shop.Sales.SaleIndex(shop.SaleEventId, level));
+        if (shopKind == 0 && itemColoringFlow.Current is { } col)
+            return (col.Sales.DiscountedPrice(col.SaleEventId, price, level), col.Sales.SaleIndex(col.SaleEventId, level));
+        if (shopKind == 1 && beautyFlow.Current is { } shop)
+            return (shop.Sales.DiscountedPrice(shop.SaleEventId, price, level), shop.Sales.SaleIndex(shop.SaleEventId, level));
+        if (shopKind == 2 && beautyStyleFlow.Current is { } sty)
+            return (sty.Sales.DiscountedPrice(sty.SaleEventId, price, level), sty.Sales.SaleIndex(sty.SaleEventId, level));
+        return null;
     }
 
     void ShowBill(Ms2Godot.Net.LiveSession live, BillData data)

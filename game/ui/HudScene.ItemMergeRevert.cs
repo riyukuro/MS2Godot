@@ -9,8 +9,7 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The merge revert window: UIItemMergeRevertDialog (0x4f3d) as <see cref="ItemMergeRevertDialogController"/>, opened by using an
-/// "ItemMergeRevert" scroll and answered by ItemMerge mode 6. Live only. STILL-OPEN: the revert price (a game Lua function), the
-/// dock beside the inventory.
+/// "ItemMergeRevert" scroll and answered by ItemMerge mode 6. Live only. STILL-OPEN: the dock beside the inventory.
 /// </summary>
 public partial class HudScene
 {
@@ -33,6 +32,7 @@ public partial class HudScene
             Find = uid => ItemOf(live.Items.Get(uid)),
             Notice = SystemNoticeText,
             DoneNotice = SystemNoticeText,
+            RevertMeso = ItemMergeRevertDialogController.CalcRevertMeso,
             Text = key => tables.Common(key) ?? key,
             ItemName = item => tables.ItemName(item.ItemId) ?? "",
         };

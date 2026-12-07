@@ -666,6 +666,16 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     {
         if (root == null) return;
         c.SetInputEnabled(true);
+        if (p.IsGms2)
+        {
+            switch (p.Kind)
+            {
+                case 1: OnRemakePreview(p, readBody); break;
+                case 2: OnRemakeApplied(p, readBody); break;
+                case 4: OnRemakeError(p); break;
+            }
+            return;
+        }
         switch (p.Kind)
         {
             case 6: OnRemakeResult(p, readBody); break;

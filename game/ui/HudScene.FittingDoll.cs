@@ -1,16 +1,21 @@
+using System.Globalization;
+using System.Linq;
 using Godot;
 using Ms2.Net.Packets;
+using Ms2.Quest;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 
 namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The fitting doll window, UIFittingDollDialog (0x4e77, movie uifittingdolldialog) as <see cref="FittingDollDialogController"/>.
-/// It opens from the action key on a doll (actionkeyobject.cpp:2167); the doll entity is not ported, so only
-/// <see cref="OpenFittingDoll"/> opens it, with the doll's view. The FittingDoll messages (CSceneStateGame::OnFittingDoll
-/// @0x14172b350) reach the open window: equip / unequip (modes 6, 7) set DAT_143af25f8, the doll's result (mode 0xb) is the
-/// window's notice (FUN_14121b840), the pose results 0x17 / 0x18 (mode 8, feature 0xd4) are common string boxes.
+/// Opens from the action key (0xe, FittingDollAction::vfunc_2 @0x14095b940, actionkeyobject.cpp:2155) on a spawned
+/// <see cref="FittingDollEntity"/> (or directly via <see cref="OpenFittingDoll"/>). The FittingDoll messages
+/// (CSceneStateGame::OnFittingDoll @0x14172b350) update <see cref="Ms2Godot.Net.LiveSession.FittingDolls"/> and the open
+/// window: equip / unequip (modes 6, 7) set DAT_143af25f8, mode 0xb shows FUN_14121b840 notices, and pose results 0x17 / 0x18
+/// (mode 8, feature 0xd4) show common string boxes.
 /// </summary>
 public partial class HudScene
 {
@@ -26,16 +31,39 @@ public partial class HudScene
         if (FittingDollOpen) { fittingDoll.Close(); return; }
         if (fittingDollMovie != null) { fittingDollMovie.Host.Unload(); fittingDollMovie.QueueFree(); fittingDollMovie = null; }
         WatchFittingDoll();
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var itemsTable = hudModel.Tables.Items;
         var c = new FittingDollDialogController
         {
             DollId = dollId,
-            Doll = doll,
+            Doll = doll ?? (id => live?.FittingDolls.Get(id)?.ToView()),
             Send = p =>
             {
                 if (Ms2Godot.Net.LiveSession.Instance is { } l) l.SendFittingDoll(p);
                 else GD.Print($"fitting doll: {p.GetType().Name} not sent (offline)");
             },
             HasPlayer = () => GetTree().GetFirstNodeInGroup(Player.Group) is Player,
+            OwnsPlot = _ => live?.CubeMap is { Owner: not 0 } cm && live.Me.User != null && FittingDollStore.OwnsPlot(cm.Owner, live.Me.User.AccountId),
+            PlayerState = () => live?.OwnCurStateIdNow ?? 0,
+            CanWear = id =>
+            {
+                if (live == null) return (FittingDollDialogController.NoDoll, false);
+                var entity = live.FittingDolls.Get(id);
+                bool owns = live.CubeMap is { Owner: not 0 } cm && live.Me.User != null && FittingDollStore.OwnsPlot(cm.Owner, live.Me.User.AccountId);
+                var candidate = entity != null && entity.Skin
+                    ? (live.Me.Outfit2 ?? System.Array.Empty<EquipItem>())
+                    : (live.Me.Equips ?? System.Array.Empty<EquipItem>());
+                return FittingDollStore.CanWearEquipment(
+                    entity,
+                    live.Me.Dead,
+                    owns,
+                    candidate,
+                    e => itemsTable.Get(e.Id)?.HasSkinType == true,
+                    (e, g) => itemsTable.Get(e.Id) is not { } d || d.IsGenderAllowed(g),
+                    e => e.Transfer.HasBinding);
+            },
+            CreateBag = (bag, id, _) => BuildFittingDollBag(live, bag, id),
+            FreeBag = FreeFittingDollBag,
             ShowNotice = FittingDollNoticeShown,
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
@@ -49,11 +77,36 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>FUN_14121b840: the system notice (FUN_141275260 by string id, FUN_1412752d0 by key). STILL-OPEN: the result
-    /// parameter of the default text 0x85e (Unk_FdMessage's argument) is not put into the text.</summary>
+    void BuildFittingDollBag(Ms2Godot.Net.LiveSession live, string bag, long dollId)
+    {
+        FreeFittingDollBag(bag);
+        if (live?.FittingDolls.Get(dollId) is not { } doll) return;
+        var table = hudModel.Tables.Items;
+        foreach (var kv in doll.Worn)
+        {
+            var rec = kv.Value;
+            var item = Item.Create(table, rec.Id, rec.Rarity);
+            if (item == null) continue;
+            item.Uid = rec.Uid;
+            item.Record = rec;
+            string key = bag + "." + kv.Key.ToString(CultureInfo.InvariantCulture);
+            hudModel.ItemSlots[key] = new ItemInfoSlot(key, item, 0, 0x405, 0x2020);
+        }
+    }
+
+    void FreeFittingDollBag(string bag)
+    {
+        if (hudModel == null || string.IsNullOrEmpty(bag)) return;
+        string prefix = bag + ".";
+        var doomed = hudModel.ItemSlots.Keys.Where(k => k.StartsWith(prefix, System.StringComparison.Ordinal)).ToList();
+        foreach (var k in doomed) hudModel.ItemSlots.Remove(k);
+    }
+
+    /// <summary>FUN_14121b840: the system notice (FUN_141275260 by string id, FUN_1412752d0 by key).</summary>
     void FittingDollNoticeShown(FittingDollNotice n)
     {
         if (n.Key != null) SystemNotice(n.Key);
+        else if (n.StringId == 0x85e) SystemNoticeText(ClientFormat.Format(hudModel.Tables.Common(0x85e), n.Param));
         else SystemNoticeId(n.StringId);
     }
 
@@ -84,7 +137,19 @@ public partial class HudScene
                     break;
             }
         }
+        // FittingDollAction::vfunc_2 (@0x14095b940, actionkeyobject.cpp:2155-2170): refuse in cube/build mode with notice 99, else open dialog 0x4e77.
+        void OnAction(long dollUid)
+        {
+            if (live.CubeCraft.InCubeMode) { SystemNoticeId(99); return; }
+            if (live.FittingDolls.Get(dollUid) != null) OpenFittingDoll(dollUid, id => live.FittingDolls.Get(id)?.ToView());
+        }
         live.FittingDollReceived += On;
-        unwatchFittingDoll = () => { live.FittingDollReceived -= On; unwatchFittingDoll = null; };
+        live.FittingDollActionRequested += OnAction;
+        unwatchFittingDoll = () =>
+        {
+            live.FittingDollReceived -= On;
+            live.FittingDollActionRequested -= OnAction;
+            unwatchFittingDoll = null;
+        };
     }
 }

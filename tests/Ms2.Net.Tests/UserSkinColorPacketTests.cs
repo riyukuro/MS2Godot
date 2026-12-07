@@ -12,6 +12,9 @@ public class UserSkinColorPacketTests {
         w.WriteInt(77); w.WriteInt(0x112233); w.WriteInt(0x445566);
         var c = UserSkinColor.Read(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
         Assert.That(c, Is.EqualTo(new UserSkinColor(77, 0x112233, 0x445566)));
+        // FUN_141b6dea0 (util.cpp:245): 0xAARRGGBB -> Rgba(B, G, R, A)
+        Assert.That(c.Skin, Is.EqualTo(new SkinColor(new Rgba(0x33, 0x22, 0x11, 0), new Rgba(0x66, 0x55, 0x44, 0))));
+        Assert.That(UserSkinColor.UnpackRgb(unchecked((int)0xFFAA5511)), Is.EqualTo(new Rgba(0x11, 0x55, 0xAA, 0xFF)));
     }
 
     [Test] public void TheKmsNumberIsOpcode0x30AndGms2HasNone() {

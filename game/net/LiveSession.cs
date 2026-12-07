@@ -1061,6 +1061,12 @@ public partial class LiveSession : Node
         OwnBuffList?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
     }
 
+    /// <summary>PC::FUN_1416591e0 / FUN_141656780 (pc.cpp:1836-1905): re-tints the live own player's 3D skin meshes.</summary>
+    public void PreviewOwnSkinColor(SkinColor skin)
+    {
+        if (player != null && GodotObject.IsInstanceValid(player)) Look.PlayerLook.SetSkinColor(player, skin);
+    }
+
     bool? codiFeature;
     /// <summary>Feature 0x8e (the outfit tab's period, FUN_1411df7d0), as UiModel.IsFeatureEnabled reads it.</summary>
     bool CodiFeature()
@@ -1647,6 +1653,9 @@ public partial class LiveSession : Node
     /// the enchant (uiitemenchantdialog.cpp:567, 748) and merge option (uiitemmergeoptiondialog.cpp:1033) talk reports send.</summary>
     public int TalkNpcDataId => TalkNpcRow?.Id ?? 0;
     public void RaiseTalkDialogOpen(string dialog, string argument) => TalkDialogOpen?.Invoke(dialog, argument);
+    /// <summary>NpcTalk mode 3 sub 3 (MovePlayer, uitalkcinematic.cpp:1083-1093): portal id and the talk NPC's object id.</summary>
+    public event Action<int, uint> TalkMovePlayer;
+    public void RaiseTalkMovePlayer(int portalId) => TalkMovePlayer?.Invoke(portalId, (uint)TalkNpcId);
     /// <summary>The party window's and the popup menu's sends (Party 0x2C, RoomDungeon, DungeonReward, Club).</summary>
     public void SendParty(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
 
@@ -2348,6 +2357,7 @@ public partial class LiveSession : Node
         HotTimes.Clear();
         SaleEvents.Clear();
         BeautySales.Clear();
+        EnchantEvents.Clear();
         MesoRevivals.Clear();
         MasteryReduce.Clear();
         LapenshardUpgradeSales.Clear();
@@ -2740,6 +2750,8 @@ public partial class LiveSession : Node
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
         remote.PcDestroyed += name => FieldPcDestroyed?.Invoke(name);
         remote.PvpPcHpChanged += (id, hp, max) => FieldPvpHpChanged?.Invoke(id, hp, max);
+        EnsureFittingDollResolver();
+        fittingDollLayer = new FittingDollLayer(field, builder, FittingDolls);
         var kinds = Kinds();
         var dropLayer = drops = new DropLayer(field, builder, entry.Enter.CharacterId, kinds.Known,
             id => kinds.ExtraOf(id) is { } x && x.HasFlag(ItemExtra.Pet), kinds.IconPath);
@@ -3389,7 +3401,17 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.UserSkinColor))
             {
                 var c = UserSkinColor.Read(p.Reader());   // CSceneStateGame::OnUserSkinColor (scenestategame.cpp:3239)
-                if (c.ObjectId == selfObject && selfObject > 0) OwnSkinColor?.Invoke();   // :3252-3257: only the own player raises the item event hub's slot 0
+                var skin = c.Skin;
+                if (c.ObjectId == selfObject && selfObject > 0)
+                {
+                    if (Me?.User != null) Me.User.Skin = skin;
+                    PreviewOwnSkinColor(skin);
+                    OwnSkinColor?.Invoke();   // :3252-3257: only the own player raises the item event hub's slot 0
+                }
+                else
+                {
+                    remote?.SetSkinColor(c.ObjectId, skin);
+                }
                 if (LiveCheck) GD.Print($"live: skin colour object {c.ObjectId}");
             }
             else if (game.Is(p, Inbound.BindItem))
@@ -3590,7 +3612,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.ChangeAttributes))
             {
                 var cr = p.Reader();
-                var ca = ChangeAttributesPacket.Read(cr);   // UIItemRemakeOptionDialog::vfunc_79 (@0x14129daa0)
+                var ca = ChangeAttributesPacket.Read(cr, GameProfile);   // UIItemRemakeOptionDialog::vfunc_79 (KMS @0x14129daa0, GMS2 @0x1409eaaf0)
                 GD.Print($"live: change attributes kind {ca.Kind}");
                 ChangeAttributesReceived?.Invoke(ca, cr);
             }

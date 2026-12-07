@@ -80,6 +80,8 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
     public event Action<string> PlaySound;
     /// <summary>vfunc_85(type): NpcTalkModifyRequest of the type (100 picked, 0x66 the remake animation ended, 0x67 applied).</summary>
     public event Action<int> TalkModify;
+    /// <summary>KMS kind 8 (FUN_1412a3460) / GMS2 kind 6 (@0x1409eacb5): GM debug resend trigger.</summary>
+    public event Action DebugResend;
     public event Action Closed;
 
     bool closing;
@@ -425,8 +427,44 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
         return false;
     }
 
+    /// <summary>
+    /// GMS2 local ingredient formula: calcGetItemRemakeIngredientNew(equipSubtype, remakeCount, rarity, limitLevel) in
+    /// GMS2 Precompiled.m2d (luapack64.o, NA locale), called by GMS2 UIItemRemakeOptionDialog::onSelectItem (@0x1409ec180).
+    /// </summary>
+    public static List<EnchantIngredient> Gms2RemakeIngredients(Item item)
+    {
+        var d = item?.Data;
+        if (d == null) return new();
+        int sub = d.EquipSubtype;
+        int slotScore = sub is 22 or 30 or 32 or 33 or (>= 50 and <= 56) ? 2 : 1;
+        string crystalTag = sub is (>= 30 and <= 34) or 40 or 41 or (>= 50 and <= 56) ? "RedCrystal"
+            : sub is 12 or (>= 18 and <= 21) ? "GreenCrystal"
+            : "BlueCrystal";
+        int baseCrystal = crystalTag == "GreenCrystal" ? 5 : 1;
+        int levelLimit = Math.Min(50, d.LevelLimit);
+        int c1 = (int)Math.Floor(baseCrystal * (1.0 + (levelLimit - 50) / 10.0)) * slotScore;
+        int cnt = Math.Min(item.Record?.RemakeCount ?? 0, 14);
+        double rate = cnt < 10 ? 1.25 : 1.24;
+        int c2 = item.Rarity <= 4 ? (int)Math.Floor(200.0 * Math.Pow(rate, cnt)) * slotScore
+            : item.Rarity == 5 ? 400 * (cnt + 1) * slotScore
+            : 600 * (cnt + 1) * slotScore;
+        int c3 = (11 + cnt + Math.Max(0, levelLimit - 50)) * slotScore;
+        if (item.Rarity >= 5)
+        {
+            c3 *= 15;
+            c1 *= 5;
+        }
+        return new List<EnchantIngredient>
+        {
+            new(0, ItemTags.ByName(crystalTag), Math.Max(1, c1)),
+            new(0, ItemTags.ByName("CrystalPiece"), Math.Max(1, c2)),
+            new(0, ItemTags.ByName("MetaCell"), Math.Max(1, c3)),
+        };
+    }
+
     /// <summary>SendChangeAttributesMode4 (@0x14129f740, :602): before the open answer nothing; an item that is gone or can not
-    /// be remade gives its notice (the latter also clears the slot); else mode 4 with the uid.</summary>
+    /// be remade gives its notice (the latter also clears the slot); else mode 4 with the uid on KMS, or local ingredient
+    /// calculation via calcGetItemRemakeIngredientNew on GMS2 (@0x1409ec180).</summary>
     public void SendChangeAttributesMode4(long uid)
     {
         if (State == 0) return;
@@ -437,6 +475,11 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
             Notice("s_itemremake_error_server_impossible");
             ReleaseSlotKeys();
             if (Ani != null) Host.Invoke(Ani, "initEnchantSlot");
+            return;
+        }
+        if (Gms2)
+        {
+            ShowSelectedItem(item, Gms2RemakeIngredients(item));
             return;
         }
         Send(ChangeAttributesRequest.Select(item.Uid));
@@ -555,7 +598,7 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
             Send(ChangeAttributesRequest.Apply(picked.Uid));
             applied = true;
         }
-        else Send(ChangeAttributesRequest.Keep());
+        else if (!Gms2) Send(ChangeAttributesRequest.Keep());
         string final = Tip.RemakeOptionText("s_itemremake_final_random_option", picked, RemakeMode, true, out _);
         Host.Invoke(Ani, "selectComplete", Host.Obj(("remakeStatFinal", final), ("binding", BindItemToSlot(picked, ResultSlot, names198))));
         Store(picked);
@@ -611,13 +654,25 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
     // ---- the answers -------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// vfunc_79 (@0x14129daa0, :322): without the movie nothing; else input on and the kind's handler. <paramref name="readBody"/>
-    /// reads the item body that follows (CItem::ReadFromStream into a copy of the given record); kind 8 is the debug resend.
+    /// vfunc_79 (KMS @0x14129daa0, :322; GMS2 @0x1409eaaf0): without the movie nothing; else input on and the kind's handler.
+    /// <paramref name="readBody"/> reads the item body that follows (CItem::ReadFromStream into a copy of the given record).
+    /// GMS2 handles kinds 1 (remake result), 2 (applied), 4 (OnRemakeError) and 6 (GM debug resend).
     /// </summary>
     public void OnPacket(ChangeAttributesPacket p, Func<EquipItem, EquipItem> readBody)
     {
         if (Host?.Entity == null || closing || Ani == null) return;
         SetInputEnabled(true);
+        if (Gms2 || p.IsGms2)
+        {
+            switch (p.Kind)
+            {
+                case 1: OnRemakeResult(p, readBody); break;
+                case 2: OnApplied(p, readBody); break;
+                case 4: OnRemakeError(p); break;
+                case 6: DebugResend?.Invoke(); break;
+            }
+            return;
+        }
         switch (p.Kind)
         {
             case 6: OnLastResult(p, readBody); break;
@@ -625,6 +680,7 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
             case 1: OnRemakeResult(p, readBody); break;
             case 2: OnApplied(p, readBody); break;
             case 5: OnRemakeError(p); break;
+            case 8: DebugResend?.Invoke(); break;
         }
     }
 
@@ -692,6 +748,13 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
             Host.Invoke(Ani, "initEnchantSlot");
             return;
         }
+        ShowSelectedItem(item, p.Ingredients);
+    }
+
+    void ShowSelectedItem(Item item, List<EnchantIngredient> ingredients)
+    {
+        ResetSelection();
+        State = 2;
         ReleaseSlotKeys();
         Cur = item;
         var m = new List<(string, object)>
@@ -700,13 +763,13 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
             ("remakeCount", Fmt("s_itemremake_remake_count", item.Record?.RemakeCount ?? 0)),
             ("enchantItem", BindItemToSlot(item, SelectedSlot, names198)),            // FUN_1412a0cd0
         };
-        AddIngredients(m, item, p.Ingredients);
+        AddIngredients(m, item, ingredients);
         string option = Tip.RemakeOptionText("s_itemremake_cur_random_option", item, RemakeMode, true, out int count);
         bool enableLock = CanLockOptions(item, Model.Tables.ItemModels, Model.IsFeatureEnabled);
         OptionCount = count;
         m.Add(("option", option));
         m.Add(("optionCount", (uint)count));
-        m.Add(("guid", p.Uid.ToString(CultureInfo.InvariantCulture)));                 // FUN_140719530
+        m.Add(("guid", item.Uid.ToString(CultureInfo.InvariantCulture)));              // FUN_140719530
         m.Add(("enableLock", enableLock));
         Host.Invoke(Ani, "playEnchant", Host.Obj(m.ToArray()));
         TalkModify?.Invoke(100);

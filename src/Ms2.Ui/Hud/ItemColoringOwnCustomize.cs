@@ -6,10 +6,11 @@ namespace Ms2.Ui.Hud;
 /// <summary>
 /// The item colour dialog's Customize over the own avatar (<see cref="BeautyCustomize"/>): the worn item being dyed and the
 /// colour edit of Customize::ApplyPalette (@0x140cd3220), Customize::SetColors (@0x140cd32f0) and Customize::GetModifiedAndSelect
-/// (@0x140cd2360), which go to EditItems::ApplyPalette (customize.cpp:441) and EditItems::SetColors (customize.cpp:460, @0x140ccbc00).
-/// <para>STILL-OPEN: the avatar colour item (skin and hair colour, FUN_141423760 / FUN_141423650) does nothing, so does the
-/// multi-slot colour of an item with m_bMulti (only slot 0 is kept), the owner palette override of Customize::GetPalette, the colour's
-/// delay (m_n2c) and the hair-apply effect, and the redraw of the avatar copy beyond the worn lists changing.</para>
+/// (@0x140cd2360), which go to EditItems::ApplyPalette (customize.cpp:441) and EditItems::SetColors (customize.cpp:460, @0x140ccbc00),
+/// plus avatar colour item preview (FUN_141423760 / FUN_141423650, itemugcmesh.cpp:560,587). Palette lock checks and AS3 colour
+/// payloads live in <see cref="ItemColoringPayload"/>.
+/// <para>STILL-OPEN: multi-slot colour of an item with m_bMulti (only slot 0 is kept), the owner palette override of
+/// Customize::GetPalette, the colour delay (m_n2c) and the hair-apply effect.</para>
 /// </summary>
 public sealed class ItemColoringOwnCustomize : IItemColoringCustomize
 {
@@ -26,7 +27,7 @@ public sealed class ItemColoringOwnCustomize : IItemColoringCustomize
         this.cust = cust; this.palettes = palettes; this.isEyeItem = isEyeItem;
     }
 
-    public bool HasEditItem => cust.EditItemUid != 0;
+    public bool HasEditItem => cust.EditItemUid != 0 || IsEditAvatarColor;
     public long EditItemUid => cust.EditItemUid;
     public int EditItemId => cust.EditItemId;
     /// <summary>The worn item currently selected on the underlying <see cref="BeautyCustomize"/>.</summary>
@@ -42,31 +43,44 @@ public sealed class ItemColoringOwnCustomize : IItemColoringCustomize
 
     static Rgba Rgb(int v) => new((byte)v, (byte)(v >> 8), (byte)(v >> 16), (byte)(v >> 24));
 
-    // The edit item as worn: EditItems::m_spData is set and it is not an avatar colour item (FUN_141423760 is STILL-OPEN).
-    bool CanEdit => cust.EditItemUid != 0 && !cust.IsAvatarColorId(cust.EditItemId);
+    public bool IsEditAvatarColor => cust.EditItemId != 0 && cust.IsAvatarColorId(cust.EditItemId);
+    bool CanEditWorn => cust.EditItemUid != 0 && !cust.IsAvatarColorId(cust.EditItemId);
 
     /// <summary>
-    /// EditItems::ApplyPalette (customize.cpp:441): needs the edit item and a palette; the row of the palette and colour serial
-    /// number (GetPaletteColorBySN) is put on the worn item as FUN_141423cf0 does: its three values, the serial number and the
-    /// palette id, with the eye values for slots 0 and 2 when the palette is the hair palette and the item is an eye item.
+    /// EditItems::ApplyPalette (customize.cpp:441): needs the edit item and a palette; for an avatar colour item applies
+    /// both skin channels (FUN_141423760, itemugcmesh.cpp:587); otherwise puts the row of the palette and colour serial
+    /// number (GetPaletteColorBySN) on the worn item as FUN_141423cf0 does, with the eye values for slots 0 and 2 when
+    /// the palette is the hair palette and the item is an eye item.
     /// </summary>
     public void ApplyPalette(uint palette, uint color)
     {
-        if (!CanEdit || palette == 0) return;
+        if (palette == 0) return;
         var row = palettes.BySN((int)palette, (int)color);
         if (row == null) return;
+        if (IsEditAvatarColor)
+        {
+            cust.SetSkinColors((int)row.Ch0, (int)row.Ch1);
+            return;
+        }
+        if (!CanEditWorn) return;
         bool eye = row.PaletteId == HairPalette && isEyeItem(cust.EditItemId);
         cust.DyeWorn(cust.EditItemUid, _ => new EquipColor(Rgb((int)(eye ? row.Eye0 : row.Ch0)), Rgb((int)row.Ch1),
             Rgb((int)(eye ? row.Eye2 : row.Ch2)), row.ColorSN, row.PaletteId));
     }
 
     /// <summary>
-    /// EditItems::SetColors (customize.cpp:460) as Customize::SetColors(color, slot): CItemExtraData::SetSlotRgbComponent sets one
-    /// of the three values (slot 0 to 2; another does nothing) and clears the serial number (-1) and the palette id (0).
+    /// EditItems::SetColors (customize.cpp:460) as Customize::SetColors(color, slot): for an avatar colour item sets
+    /// skin slot 0 or 1 (FUN_141423650, itemugcmesh.cpp:560); otherwise CItemExtraData::SetSlotRgbComponent sets one
+    /// of the three values (slot 0 to 2) and clears the serial number (-1) and palette id (0).
     /// </summary>
     public void SetColors(int palette, int color)
     {
-        if (!CanEdit || color is < 0 or > 2) return;
+        if (IsEditAvatarColor)
+        {
+            if (color is >= 0 and <= 2) cust.SetSkinColor(color == 0 ? 0 : 1, palette);
+            return;
+        }
+        if (!CanEditWorn || color is < 0 or > 2) return;
         int value = palette;
         cust.DyeWorn(cust.EditItemUid, c =>
         {

@@ -184,4 +184,89 @@ public class FittingDollDialogTests
         Assert.That(r.C.DollId, Is.Zero);
         Assert.That(r.Freed, Is.EqualTo(new[] { "FittingDollDialog" }));
     }
+
+    /// <summary>FittingDollStore (CSceneStateGame::OnFittingDoll @0x14172b350, fittingdollslot_1.cpp:258-509) and
+    /// FittingDollAction (actionkeyobject.cpp:2124-2193): spawn/equip/unequip/pose/remove lifecycle, nearest search,
+    /// ActionKeyTarget.FittingDoll priority, CanWearEquipment checks, and slot bag bindings.</summary>
+    [Test]
+    public void FittingDollStoreTracksLifecycleActionPriorityAndCanWear()
+    {
+        var store = new FittingDollStore
+        {
+            ResolveDollItem = id => id == 50100001
+                ? (1, true, new[] { 10200001 }, new SkinColor(new Rgba(0x33, 0x22, 0x11, 0), new Rgba(0x66, 0x55, 0x44, 0)))
+                : null,
+        };
+        var events = new List<string>();
+        store.Spawned += d => events.Add($"spawn:{d.ObjectId}:{d.InstanceId}:{d.Skin}:{d.Gender}");
+        store.EquipmentChanged += d => events.Add($"equip:{d.InstanceId}:{d.Worn.Count}");
+        store.Posed += (d, res) => events.Add($"pose:{d.InstanceId}:{res}");
+        store.Removed += (obj, uid) => events.Add($"remove:{obj}:{uid}");
+
+        var initItem = new EquipItem { Id = 11400001, Uid = 500, Rarity = 3 };
+        store.Apply(new FittingDollMessage.Spawn(
+            Kind: 42, InstanceId: 9001, Field28: 50100001,
+            Position: new System.Numerics.Vector3(100, 200, 0),
+            Rotation: new System.Numerics.Vector3(0, 0, 90),
+            HasItems: true,
+            Items: new[] { new FittingDollMessage.DollItem(500, (byte)EquipSlot.CL, initItem) }));
+
+        var doll = store.Get(9001);
+        Assert.That(doll, Is.Not.Null);
+        Assert.That(doll.ToView(), Is.EqualTo(new FittingDollView(50100001, true, 1)));
+        Assert.That(doll.Worn[(byte)EquipSlot.CL].Id, Is.EqualTo(11400001));
+        Assert.That(store.FindNearest(new System.Numerics.Vector3(150, 200, 0)), Is.SameAs(doll));
+        Assert.That(store.FindNearest(new System.Numerics.Vector3(900, 200, 0)), Is.Null);
+        Assert.That(FittingDollStore.ActionCaption("Open", "Mannequin"), Is.EqualTo("Open - Mannequin"));
+
+        // ActionKeyPoll priority: functionCube (1) > interact (4..0x12) > fittingDoll (0xe) > portal (0x13) > talk (0x14)
+        Assert.That(ActionKeyPoll.Pick(false, true, true, false, false, fittingDoll: true), Is.EqualTo(ActionKeyTarget.FittingDoll));
+        Assert.That(ActionKeyPoll.Pick(true, false, false, false, false, fittingDoll: true), Is.EqualTo(ActionKeyTarget.Interact));
+        Assert.That(ActionKeyPoll.Pick(true, false, false, false, false, functionCube: true, fittingDoll: true), Is.EqualTo(ActionKeyTarget.FunctionCube));
+
+        // OwnsPlot rejects unowned/offline plots (0 == 0 must be false)
+        Assert.That(FittingDollStore.OwnsPlot(0, 0), Is.False);
+        Assert.That(FittingDollStore.OwnsPlot(42, 42), Is.True);
+        Assert.That(FittingDollStore.OwnsPlot(42, 99), Is.False);
+
+        // Empty FindNearest fast-path allocates 0 bytes (3 rounds for Release tiered JIT)
+        var emptyStore = new FittingDollStore();
+        var pos = new System.Numerics.Vector3(10, 20, 0);
+        for (int i = 0; i < 16; i++) Assert.That(emptyStore.FindNearest(pos), Is.Null);
+        long least = long.MaxValue;
+        for (int round = 0; round < 3; round++)
+        {
+            long b0 = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) emptyStore.FindNearest(pos);
+            least = System.Math.Min(least, System.GC.GetAllocatedBytesForCurrentThread() - b0);
+        }
+        Assert.That(least, Is.Zero);
+
+        // CanWearEquipment: missing doll, dead player, not owner, skin mismatch, gender mismatch, bound item, clean ok
+        Assert.That(FittingDollStore.CanWearEquipment(null, false, true, null, null, null, null), Is.EqualTo((FittingDollDialogController.NoDoll, false)));
+        Assert.That(FittingDollStore.CanWearEquipment(doll, true, true, null, null, null, null), Is.EqualTo((0xb, false)));
+        Assert.That(FittingDollStore.CanWearEquipment(doll, false, false, null, null, null, null), Is.EqualTo((2, false)));
+        var equip = new[] { new EquipItem { Id = 11400002, Uid = 501 } };
+        Assert.That(FittingDollStore.CanWearEquipment(doll, false, true, equip, _ => false, (_, _) => true, _ => false), Is.EqualTo((4, false)), "non-skin on skin doll");
+        Assert.That(FittingDollStore.CanWearEquipment(doll, false, true, equip, _ => true, (_, _) => false, _ => false), Is.EqualTo((8, false)), "gender mismatch on female doll");
+        Assert.That(FittingDollStore.CanWearEquipment(doll, false, true, equip, _ => true, (_, _) => true, _ => true), Is.EqualTo((0, true)), "bound triggers confirm");
+
+        // Equip, Unequip, Pose (0x19 does not pose), Remove
+        store.Apply(new FittingDollMessage.Equip(9001, new FittingDollMessage.DollItem(501, (byte)EquipSlot.SH, equip[0])));
+        Assert.That(doll.Worn.ContainsKey((byte)EquipSlot.SH), Is.True);
+        store.Apply(new FittingDollMessage.Unequip(9001, (byte)EquipSlot.CL));
+        Assert.That(doll.Worn.ContainsKey((byte)EquipSlot.CL), Is.False);
+        store.Apply(new FittingDollMessage.Pose(9001, 0x19));
+        store.Apply(new FittingDollMessage.Pose(9001, 0x17));
+        store.Apply(new FittingDollMessage.Remove(42));
+        Assert.That((store.Count, store.Get(9001)), Is.EqualTo((0, (FittingDollEntity)null)));
+        Assert.That(events, Is.EqualTo(new[]
+        {
+            "spawn:42:9001:True:1",
+            "equip:9001:2",
+            "equip:9001:1",
+            "pose:9001:23",
+            "remove:42:9001",
+        }));
+    }
 }

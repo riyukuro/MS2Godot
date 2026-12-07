@@ -8,9 +8,7 @@ namespace Ms2.Ui.Items;
 /// CItemBreakManager (client commonfiles/itembreakmanager.cpp): the item dismantle list (100 slots), the checks before each add or
 /// remove, the sends of SendOp ItemDismantle and OnItemDismantlePacket's changes. The dialogs (UIItemBreakDialog 0x4e8d, the
 /// donation dialog 0x4e8e) are the host's; they are reached through the events and <see cref="DialogOpen"/>.
-/// STILL-OPEN (injected, default as shown): the break ingredient table (<see cref="HasIngredients"/>, no entry), the skin reward
-/// calculation (<see cref="SkinHasReward"/>), the gem breakable check (<see cref="GemsBreakable"/>), the content shutdown 0x71
-/// and the JP socket rule (not ported), FUN_141902660 (<see cref="BlockAdd"/>), the high SA option test (<see cref="HighSaOption"/>).
+/// STILL-OPEN: content shutdown 0x71 and the JP socket rule.
 /// </summary>
 public sealed class ItemBreakManager
 {
@@ -130,7 +128,51 @@ public sealed class ItemBreakManager
     /// <summary>HasBreakReward: true without a skin; a skin needs an ingredient table entry or the skin reward calculation.</summary>
     bool HasBreakReward(Item it) => !it.Data.HasSkinType || HasIngredients(it.ItemId) || SkinHasReward(it);
 
-    /// <summary>CanBreakItem (@0x140531270).</summary>
+    /// <summary>CItemSocket::CheckGemsBreakable (itemsocket.cpp:724, :821): false if any socketed gemstone is non-empty.</summary>
+    public static bool AreGemsBreakable(Item it)
+    {
+        var gems = it?.Record?.Socket?.Gems;
+        if (gems == null) return true;
+        foreach (var g in gems) if (g != null && g.GemId != 0) return false;
+        return true;
+    }
+
+    /// <summary>CItem::FUN_140526190 (@0x140526190, item.cpp:1793): gacha box dismantle check via GachaDismantleId.</summary>
+    public static bool IsGachaBoxBreakable(Item it, GachaBoxTable gacha, ItemDataTable items)
+    {
+        if (it?.Record is not { GachaDismantleId: not 0 } r || gacha == null || items == null) return false;
+        return gacha.Coin(r.GachaDismantleId) is { ItemId: > 0, Count: > 0 } c && items.Get(c.ItemId) != null;
+    }
+
+    object wiredOwner;
+
+    /// <summary>Runs <paramref name="wire"/> once per host owner so repeated <see cref="CanBreakItem"/> checks avoid per-call closure allocations.</summary>
+    public ItemBreakManager EnsureWired<TState>(object owner, TState state, Action<ItemBreakManager, TState> wire)
+    {
+        if (ReferenceEquals(wiredOwner, owner)) return this;
+        wiredOwner = owner;
+        wire?.Invoke(this, state);
+        return this;
+    }
+
+    /// <summary>Releases the cached wiring owner when the hosting HUD leaves the scene tree.</summary>
+    public void ClearWired(object owner)
+    {
+        if (ReferenceEquals(wiredOwner, owner)) wiredOwner = null;
+    }
+
+    /// <summary>
+    /// FUN_1409e4950 (@0x1409e4950, astooltip.cpp:5272): checks whether any random option (kind 2) on the item is a high roll
+    /// (IsHighRollValue / IsHighRollSpecialValue); returns formatted option text when high-rolled, else null.
+    /// </summary>
+    public static string HighSaOptionText(Item it, UiModel model)
+    {
+        if (it?.Data == null || it.Record == null || model == null) return null;
+        string text = new ItemTooltip(model, 0x20).RemakeHighRollText(it, out bool best);
+        return best && !string.IsNullOrEmpty(text) ? text : null;
+    }
+
+    /// <summary>CanBreakItem (@0x140531270, itembreakmanager.cpp:276; FUN_140633bf0, itemsocketsystemutil.cpp:2376).</summary>
     public bool CanBreakItem(Item it)
     {
         if (it == null || IsLocked(it)) return false;
@@ -138,6 +180,7 @@ public sealed class ItemBreakManager
         long summon = SummonedPetUid();
         if (summon != 0 && summon == it.Uid) return false;
         if (!TransferCanBreak(it)) return false;
+        if (!GemsBreakable(it)) return false;
         return HasBreakReward(it);
     }
 

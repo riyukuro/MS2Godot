@@ -12,8 +12,7 @@ namespace Ms2Godot.Ui;
 /// The item dismantle: CItemBreakManager (the session's <see cref="ItemBreakManager"/>, the ItemDismantle packets 0x96) and its
 /// dialogs UIItemBreakDialog (0x4e8d) and UIItemBreakDonationDialog (0x4e8e) as <see cref="ItemBreakDialogController"/>.
 /// Live only: the inventory's break button opens the break dialog, and a UI interact object opens either
-/// (<see cref="OpenInteractDialog"/>). STILL-OPEN: the break ingredient table, the skin reward calculation, the lullu box opener, the dock beside the inventory, the
-/// extraction scroll dialogs' states (0x4f49, 0x4f4a) in the inventory's button state.
+/// (<see cref="OpenInteractDialog"/>). STILL-OPEN: the extraction scroll dialogs' states (0x4f49, 0x4f4a) in the inventory's button state.
 /// </summary>
 public partial class HudScene
 {
@@ -64,6 +63,53 @@ public partial class HudScene
         if (!InteractDialogClosed(id)) itemBreak.Close();
     }
 
+    Ms2Godot.Net.LiveSession wiredBreakLive;
+
+    /// <summary>Wires CItemBreakManager's eligibility, skin-reward, gem, gacha, pet, and high-option checks once per HUD+session.</summary>
+    ItemBreakManager WireBreakManager(Ms2Godot.Net.LiveSession live)
+    {
+        if (ReferenceEquals(wiredBreakLive, live)) return live.BreakManager;
+        wiredBreakLive = live;
+        return live.BreakManager.EnsureWired(this, (this, live), static (mgr, s) => s.Item1.ApplyBreakManagerWiring(mgr, s.live));
+    }
+
+    void ClearWiredBreakManager()
+    {
+        wiredBreakLive?.BreakManager.ClearWired(this);
+        wiredBreakLive = null;
+    }
+
+    void ApplyBreakManagerWiring(ItemBreakManager mgr, Ms2Godot.Net.LiveSession live)
+    {
+        var tables = hudModel.Tables;
+        bool isNa = live.GameProfile.IsGms2 || tables.Locale == "NA";
+        mgr.Find = uid => live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, tables.Items) : null;
+        mgr.Exists = uid => live.Items.Get(uid) != null;      // RemoveMissingItems runs per frame: no Item built
+        mgr.Send = p => live.SendItemDismantle(p);
+        mgr.Text = key => tables.Common(key) ?? key;
+        mgr.Common = id => tables.Common(id) ?? "";
+        mgr.ServerTime = () => live.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        mgr.NoticeKey = SystemNotice;
+        mgr.NoticeId = (id, arg) =>
+        {
+            string text = tables.Common(id);
+            SystemNoticeText(arg == int.MinValue ? text : ClientFormat.Format(text, arg));
+        };
+        mgr.ShowBox = MessageBoxQueue.Show;
+        mgr.InputText = d => MessageBoxLayer.Instance?.Controller?.InputText(d) ?? "";
+        mgr.Sound = key => FieldAudio.Instance?.PlayUi(key);
+        mgr.ItemName = item => tables.ItemName(item.ItemId) ?? "";
+        mgr.SummonedPetUid = () => live.SummonedPetUid;
+        mgr.CanUseItem = item => ItemTradeRules.NotLocked(item, mgr.ServerTime(), out _);
+        mgr.HasIngredients = id => tables.BreakIngredients.BreakItem(id) is { Count: > 0 };
+        mgr.SkinHasReward = item => ItemBreakIngredientTable.HasMeratSkinBreakReward(item?.Data, item?.Rarity ?? 0, isNa);
+        mgr.GemsBreakable = ItemBreakManager.AreGemsBreakable;
+        mgr.SkinFeature = () => hudModel.IsFeatureEnabled(0x3a);
+        mgr.BlockAdd = item => item?.Record != null && ItemEnchantBook.NeedsRefund(item.Record);
+        mgr.HighSaOption = item => ItemBreakManager.HighSaOptionText(item, hudModel);
+        mgr.GachaBox = item => ItemBreakManager.IsGachaBoxBreakable(item, tables.GachaBoxes, tables.Items);
+    }
+
     /// <summary>CUIService::ToggleDialog(0x4e8d / 0x4e8e): one of the two at a time (IsBreakDialogOpen).</summary>
     void ToggleItemBreak(bool donation)
     {
@@ -71,31 +117,14 @@ public partial class HudScene
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("item break: needs the live session"); return; }
         if (ItemLockOpen) { GD.Print("item break: refused while the item lock dialog is open"); return; }
         if (itemBreakMovie != null) { itemBreakMovie.Host.Unload(); itemBreakMovie.QueueFree(); itemBreakMovie = null; }
-        var mgr = live.BreakManager;
-        mgr.Find = uid => live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, hudModel.Tables.Items) : null;
-        mgr.Exists = uid => live.Items.Get(uid) != null;      // RemoveMissingItems runs per frame: no Item built
-        mgr.Send = p => live.SendItemDismantle(p);
-        mgr.Text = key => hudModel.Tables.Common(key) ?? key;
-        mgr.Common = id => hudModel.Tables.Common(id) ?? "";
-        mgr.ServerTime = () => live.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        mgr.NoticeKey = SystemNotice;
-        mgr.NoticeId = (id, arg) =>
-        {
-            string text = hudModel.Tables.Common(id);
-            SystemNoticeText(arg == int.MinValue ? text : ClientFormat.Format(text, arg));
-        };
-        mgr.ShowBox = MessageBoxQueue.Show;
-        mgr.InputText = d => MessageBoxLayer.Instance?.Controller?.InputText(d) ?? "";
-        mgr.Sound = key => FieldAudio.Instance?.PlayUi(key);
-        mgr.ItemName = item => hudModel.Tables.ItemName(item.ItemId) ?? "";
-        mgr.CanUseItem = item => ItemTradeRules.NotLocked(item, mgr.ServerTime(), out _);
-        mgr.SkinFeature = () => hudModel.IsFeatureEnabled(0x3a);
+        var mgr = WireBreakManager(live);
         var c = new ItemBreakDialogController(donation)
         {
             Mgr = mgr,
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             ActionKeyDown = ActionKeyDown,
             LinkItem = ChatLog.LinkItem,
+            PreviewItem = item => OpenItemPreview(item, 0),
             OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null,
         };
         c.InventoryWindowPos += _ =>

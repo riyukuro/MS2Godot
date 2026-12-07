@@ -34,6 +34,8 @@ public enum ActionKeyTarget
     /// <summary>FishingAction (5, actionkeyobject.cpp:827-838), the only action of the fishing map (m_actionsFishing) the poll uses
     /// while the pc is fishing (GetActiveActionMap @0x140953770): it sends Fishing mode 9 with the float's cell.</summary>
     Fishing,
+    /// <summary>FittingDollAction (0xe, actionkeyobject.cpp:2124-2193), in the normal map only: opens UIFittingDollDialog (0x4e77).</summary>
+    FittingDoll,
 }
 
 /// <summary>
@@ -62,12 +64,13 @@ public struct ActionKeyPoll
         return true;
     }
 
-    /// <summary>The first action that applies, by key: function cube (1), interact (4 / 0x11 / 0x12), portal (0x13),
-    /// talk (0x14), lift (0x15), billboard (0x18), reactor (0x1a), hold pc (0x1b), tree watering (0x1c).</summary>
+    /// <summary>The first action that applies, by key: function cube (1), interact (4 / 0x11 / 0x12), fitting doll (0xe),
+    /// portal (0x13), talk (0x14), lift (0x15), billboard (0x18), reactor (0x1a), hold pc (0x1b), tree watering (0x1c).</summary>
     public static ActionKeyTarget Pick(bool interact, bool portal, bool talk, bool lift, bool billBoard, bool reactor = false,
-        bool holdPc = false, bool treeWatering = false, bool functionCube = false) =>
+        bool holdPc = false, bool treeWatering = false, bool functionCube = false, bool fittingDoll = false) =>
         functionCube ? ActionKeyTarget.FunctionCube
         : interact ? ActionKeyTarget.Interact
+        : fittingDoll ? ActionKeyTarget.FittingDoll
         : portal ? ActionKeyTarget.Portal
         : talk ? ActionKeyTarget.Talk
         : lift ? ActionKeyTarget.Lift

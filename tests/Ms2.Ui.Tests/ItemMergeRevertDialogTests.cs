@@ -222,4 +222,40 @@ public class ItemMergeRevertDialogTests
         var d = new ItemData();
         Assert.That(d.MergeRevertKind, Is.EqualTo(1));
     }
+
+    [Test]
+    public void RevertMesoMatchesPrecompiledLua()
+    {
+        // Verified against calcItemMergeRevertMeso in both KMS and GMS2 Precompiled.m2d (CLua::CalcItemMergeRevertMeso @0x140679790).
+        var c = new ItemMergeRevertDialogController();
+        foreach (int sub in new[] { 0, 1, 13, 21, 23, 31 })
+        {
+            Assert.That(c.RevertMeso(1, sub), Is.EqualTo(0L));
+            Assert.That(c.RevertMeso(2, sub), Is.EqualTo(0L));
+            Assert.That(c.RevertMeso(3, sub), Is.EqualTo(100_000L));
+            Assert.That(c.RevertMeso(4, sub), Is.EqualTo(250_000L));
+            Assert.That(c.RevertMeso(5, sub), Is.EqualTo(500_000L));
+            Assert.That(c.RevertMeso(6, sub), Is.EqualTo(500_000L));
+        }
+        Assert.That(c.RevertMeso(1, 22), Is.EqualTo(0L));
+        Assert.That(c.RevertMeso(2, 22), Is.EqualTo(0L));
+        Assert.That(c.RevertMeso(3, 22), Is.EqualTo(200_000L));
+        Assert.That(c.RevertMeso(4, 22), Is.EqualTo(500_000L));
+        Assert.That(c.RevertMeso(5, 22), Is.EqualTo(1_000_000L));
+        Assert.That(c.RevertMeso(6, 22), Is.EqualTo(1_000_000L));
+    }
+
+    [GameData]
+    [Test]
+    public void PickedItemPassesRevertMesoPriceToMovie()
+    {
+        var r = new Rig();
+        var (_, item) = r.Pair(itemRarity: 3);
+        r.C.UseFromInventory(item);
+        long expected = ItemMergeRevertDialogController.CalcRevertMeso(item.Rarity, item.Data.EquipSubtype);
+        Assert.That(expected, Is.GreaterThan(0L));
+        Assert.That(r.C.LastPrice, Is.EqualTo(expected));
+        r.C.RemoveFromSlot();
+        Assert.That(r.C.LastPrice, Is.EqualTo(0L));
+    }
 }

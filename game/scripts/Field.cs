@@ -1659,6 +1659,94 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         TriggerCamera?.ClearNpcTarget();
     }
 
+    readonly RayQuery beautyRay = RayQuery.CastRay(0x201);
+
+    World.CameraSetting? beautyHomeSaved;
+
+    /// <summary>
+    /// UISceneGameBeautyShop::FUN_141ac8e90 (@0x141ac8e90, uiscenegame.cpp:650-686), RestoreFollowCamera (@0x141ac8660, :538)
+    /// and SetBeautyShopCamera (@0x141ac87b0, :561): positions the player at the salon portal or 100 units in front of the
+    /// NPC, faces south (0, -1, 0), and flies the camera over 0.8s into Lock mode (4).
+    /// </summary>
+    public void EnterBeautyShopCamera(int portalId, uint npcId)
+    {
+        if (player == null || !IsInstanceValid(player) || TriggerCamera == null) return;
+        System.Numerics.Vector3? portalPos = null;
+        if (portalId != 0 && Net.LiveSession.Instance?.Portals?.ById(portalId) is { HasEntity: true } portal)
+            portalPos = new System.Numerics.Vector3((float)portal.Position.X, (float)portal.Position.Y, (float)portal.Position.Z);
+        System.Numerics.Vector3? npcPos = npcId > 0 ? ObjectPosition?.Invoke((int)npcId) : null;
+        World.CameraSetting cur;
+        if (homeCameraOn)
+        {
+            var pose = PoseOf(shownCam ?? camera.GlobalTransform);
+            cur = new World.CameraSetting
+            {
+                Fov = modeFov, DofNear = 250, DofFar = 18000,
+                Position = new Vector3(pose.Position.X, pose.Position.Y, pose.Position.Z),
+                Rotation = new Vector3(pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z),
+            };
+            beautyHomeSaved = cur;
+        }
+        else
+        {
+            cur = TriggerCamera.Current;
+            beautyHomeSaved = null;
+        }
+        var playerMs2 = ToMs2(player.GlobalPosition);
+        var camPosMs2 = new System.Numerics.Vector3(cur.Position.X, cur.Position.Y, cur.Position.Z);
+        var space = GetWorld3D()?.DirectSpaceState;
+        System.Numerics.Vector3? moved = space == null ? null : Ms2.Ui.Hud.BeautyShopScene.ComputePlayerPosition(
+            playerMs2, camPosMs2, portalPos, npcPos, from =>
+            {
+                var gFrom = new Vector3(from.X, from.Z, -from.Y);
+                var hit = RayQuery.CastPosition(space, beautyRay.Set(gFrom, gFrom + new Vector3(0, -100000f, 0), player.GetRid()));
+                return hit is { } h ? ToMs2(h) : null;
+            });
+        if (moved is { } dst)
+        {
+            player.GlobalPosition = new Vector3(dst.X, dst.Z, -dst.Y);
+            playerMs2 = dst;
+        }
+        player.SetRotZ(0f);   // RestoreFollowCamera (:543): face (0, -1, 0) in MS2 axes
+        var curRot = new System.Numerics.Vector3(cur.Rotation.X, cur.Rotation.Y, cur.Rotation.Z);
+        bool homeTopDown = homeCameraOn && MathF.Abs(homeCamera.Up.Z) < 0.5f;
+        var (eye, rot, _) = Ms2.Ui.Hud.BeautyShopScene.ComputeCameraPose(playerMs2, curRot, homeTopDown);
+        var to = cur;
+        to.Position = new Vector3(eye.X, eye.Y, eye.Z);
+        to.Rotation = new Vector3(rot.X, rot.Y, rot.Z);
+        var fb = new World.CameraFlyBy { Kind = 1, Duration = Ms2.Ui.Hud.BeautyShopScene.EnterFlyDuration, From = cur, To = to };
+        TriggerCamera.SetFlyBy(fb, 1, 1.0f);
+        TriggerCamera.SetMode(World.TriggerCamera.Lock, false);
+    }
+
+    /// <summary>
+    /// UISceneGameBeautyShop::FUN_141ac8710 (@0x141ac8710, uiscenegame.cpp:549) and FUN_141ac8900 (@0x141ac8900, :582):
+    /// faces the player south (0, -1, 0) and flies the camera over 1.0s back to the home camera (0x11, keep=false) when
+    /// in a home or to the follow mode (2, keep=true) otherwise.
+    /// </summary>
+    public void LeaveBeautyShopCamera()
+    {
+        if (player != null && IsInstanceValid(player)) player.SetRotZ(0f);
+        if (TriggerCamera == null) return;
+        var (mode, keep) = Ms2.Ui.Hud.BeautyShopScene.LeaveCameraTarget(homeCameraOn);
+        if (mode == HomeCameraMode.ModeId && beautyHomeSaved is { } hs)
+        {
+            var fb = TriggerCamera.MakeFlyBy(Ms2.Ui.Hud.BeautyShopScene.LeaveFlyDuration, hs);
+            TriggerCamera.SetFlyBy(fb, 1, 1.0f);
+            TriggerCamera.SetMode(World.TriggerCamera.Target, keep: false);   // when the fly-by finishes, UpdateCamera resumes UpdateHomeCamera (mode 0x11)
+            beautyHomeSaved = null;
+        }
+        else
+        {
+            var fb = TriggerCamera.MakeFlyBy(Ms2.Ui.Hud.BeautyShopScene.LeaveFlyDuration, TriggerCamera.TargetSetting);
+            TriggerCamera.SetFlyBy(fb, 1, 1.0f);
+            TriggerCamera.SetMode(World.TriggerCamera.Target, keep);
+        }
+    }
+
+    /// <summary>UICameraEditDialog close restore (FUN_140ad4ff0): updates the active beauty lock/fly-by FOV without altering follow modeFov.</summary>
+    public void RestoreBeautyShopCameraFov(float fov) => TriggerCamera?.SetActiveFov(fov);
+
     /// <summary>
     /// CameraMgr::SetTarget (@0x140aeaf40, camera.cpp:882-900): FUN_1416781a0(0) on the old target, the target kept, the current
     /// mode's vfunc_24, then FUN_1416781a0(mode type) on the new target. FUN_1416781a0 (pcbase.cpp:2163) is the pc's m_unk_c00,

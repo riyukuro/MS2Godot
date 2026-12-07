@@ -37,8 +37,32 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
     public Func<long, Item> Find = _ => null;
     /// <summary>ShowSystemNotice(text, 1, 1) and ShowSystemNotice(text, 3, 1).</summary>
     public Action<string> Notice = _ => { }, DoneNotice = _ => { };
-    /// <summary>CLua::CalcItemMergeRevertMeso(rarity, equip subtype).</summary>
-    public Func<int, int, long> RevertMeso = (_, _) => 0;
+    /// <summary>CLua::CalcItemMergeRevertMeso(rarity, equip subtype) (@0x140679790, luautil.cpp:1343, uiitemmergerevertdialog.cpp:209).</summary>
+    public Func<int, int, long> RevertMeso = CalcRevertMeso;
+
+    /// <summary>
+    /// Port of precompiled Lua <c>calcItemMergeRevertMeso(rarity, equipSubtype)</c> (identical in KMS and GMS2 Precompiled.m2d;
+    /// called by CLua::CalcItemMergeRevertMeso @0x140679790, luautil.cpp:1343, uiitemmergerevertdialog.cpp:209):
+    /// base 100000, rarity 3 = 1x, 4 = 2.5x, 5+ = 5x, doubled when equipSubtype == 22, else 0.
+    /// </summary>
+    public static long CalcRevertMeso(int rarity, int equipSubtype)
+    {
+        const double Base = 100000.0;
+        double meso = 0.0;
+        if (equipSubtype == 22)
+        {
+            if (rarity == 3) meso = Base * 2.0;
+            else if (rarity == 4) meso = Base * 2.5 * 2.0;
+            else if (rarity >= 5) meso = Base * 5.0 * 2.0;
+        }
+        else
+        {
+            if (rarity == 3) meso = Base;
+            else if (rarity == 4) meso = Base * 2.5;
+            else if (rarity >= 5) meso = Base * 5.0;
+        }
+        return (long)meso;
+    }
     /// <summary>The common string of a key and the item's name (CItem::FUN_140528160 / FUN_140527b10).</summary>
     public Func<string, string> Text;
     public Func<Item, string> ItemName = _ => "";
@@ -116,6 +140,7 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
     void ShowEmpty()
     {
         Picked = null;
+        LastPrice = 0;
         if (Host?.Entity == null || closing) return;
         Host.Push(TypeName);
         Host.Invoke(Host.Entity, "setData", Host.Obj(("isReady", 1), ("binding", TypeName), ("price", 0)));
@@ -128,14 +153,16 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
         if (Host?.Entity == null || closing || Model == null) return;
         Host.Push(TypeName);
         string text = OptionText = Ms2.Formats.World.ReservedWords.StripTags(ClientFormat.Format("{0}{1}", T("s_tooltip_itemoption_kinds_merge"), OptionDescription(item)));
+        long price = LastPrice = RevertMeso(item.Rarity, item.Data.EquipSubtype);
         Host.Invoke(Host.Entity, "setData", Host.Obj(
             ("isReady", 0), ("binding", TypeName), ("name", ItemName(item)), ("optionStr", text),
             ("enabled", CheckItem(item) == CheckOk), ("itemGUID", item.Uid.ToString(CultureInfo.InvariantCulture)),
-            ("price", RevertMeso(item.Rarity, item.Data.EquipSubtype))));
+            ("price", price)));
     }
 
-    /// <summary>The optionStr last given to the movie's setData.</summary>
+    /// <summary>The optionStr and price last given to the movie's setData.</summary>
     internal string OptionText { get; private set; }
+    internal long LastPrice { get; private set; }
 
     /// <summary>GetMergeOptionDescription(item, 1) (uiitemmergerevertdialog.cpp:198, itemmergeoptiontable.cpp:608): the
     /// tooltip's port, <see cref="ItemTooltip.MergeOptionDescription"/>.</summary>

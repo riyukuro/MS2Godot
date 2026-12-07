@@ -397,6 +397,10 @@ public sealed class AchieveBook
     public bool IsGradeCleared(int id, int grade) =>
         Find(id) is { } a && (a.State == 3 ? a.CurGrade >= grade : a.CurGrade > grade);
 
+    /// <summary>CAchieveManager::IsBeforeStartGrade (@0x140936900, achievemanager.cpp:447): reward claimed / unlocked for grade.</summary>
+    public bool IsBeforeStartGrade(int id, int grade) =>
+        Find(id) is { } a && a.StartGrade > grade;
+
     /// <summary>
     /// The notices of a mode 2 update (achievemanager.cpp:525-556), in the client's order: <see cref="AchieveNotices.NotifyClear"/>
     /// on a new grade or the last one completed (before RebuildTally), then for a trophy not of type 8

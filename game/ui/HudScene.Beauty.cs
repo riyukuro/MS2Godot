@@ -11,12 +11,10 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The beauty shop dialog UIBeautyShopDialog (0x4eee) with its C++ side as <see cref="BeautyShopDialogController"/>. Live only:
-/// the beauty item's use (ItemUse mode 6, <see cref="Ms2Godot.Net.LiveSession.BeautyRequested"/>) opens it and the shop packets
-/// (inbound 0x31) go to it while it is open, as the client's handler does. STILL-OPEN: the open from the NPC talk (the enter
-/// request's reader side), the own-avatar Customize and the style dialog (step 3). The price text is GetFeePriceText @0x14134a220;
-/// CanPayFee @0x14134a1d0 is wired and the bill is modal over the shop. STILL-OPEN: no buy is made yet. The items, colour and skin pages commit through the
-/// Customize's sends (SendColors, SendAdded, SendModified), and the special hair page's mode-7 buy needs the 0xb answer (the keep-old or keep-new choice);
-/// none is ported, so <see cref="BeautyShopDialogController.CommitSendsPorted"/> and <see cref="BeautyShopDialogController.StyleSelectPorted"/> stay false and a bill's OK does nothing.
+/// the beauty item's use (ItemUse mode 6, <see cref="Ms2Godot.Net.LiveSession.BeautyRequested"/>) and NPC talk open it, and the
+/// shop packets (inbound 0x31) go to it while open. The price text is GetFeePriceText @0x14134a220; CanPayFee @0x14134a1d0 is
+/// wired, the bill is modal over the shop, BeautyCustomize's commit sends (SendColors, SendAdded, SendModified, SendRemoved)
+/// are wired via <see cref="BeautyShopDialogController.WireCommit"/>, and the special hair mode-0xb style select is enabled.
 /// </summary>
 public partial class HudScene
 {
@@ -36,27 +34,42 @@ public partial class HudScene
     void WatchBeauty()
     {
         if (unwatchBeauty != null || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
-        beautyFlow.CreateController = () => CreateBeauty(live);
-        beautyFlow.Show = c =>
+        void EnterBeautyScene(int dialogId)
         {
-            // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the shop's leaving returns to the field's scene
+            // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the dialog's leaving returns to the field's scene
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
-            beautyScene.OnMessage("openDialog", 0x4eee);   // SendBeauty's and the talk's "openDialog" to the scene (scenestategame.cpp:8706, uitalkcinematic.cpp:1384)
+            beautyScene.OnMessage("openDialog", dialogId);   // SendBeauty's and the talk's "openDialog" to the scene (scenestategame.cpp:8706, uitalkcinematic.cpp:1384)
+            beautyScene.Enter();   // FUN_141ac8e90 + RestoreFollowCamera + SetBeautyShopCamera (uiscenegame.cpp:538,561,650)
             ShowBeautySceneMovie();   // UISceneEntity::vfunc_48 loads the scene's swf (uisceneentity.cpp:115-122)
             SetCameraEdit(true);   // the scene's open list: 0x4ef2 (uiservice.cpp:782-783)
-            c.Closed += () => { MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop); SetCameraEdit(false); beautyScene.Leave(); CloseBeautySceneMovie(); };   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
-            ShowBeauty(c);
-        };
-        beautyFlow.Log = m => GD.Print(m);
-        beautyScene.Send = live.SendFunctionCube;
-        beautyScene.DialogExit = () => beautyFlow.Current?.RequestClose();   // UIBeautyShopDialog::OnMessage :651
-        beautyScene.LeaveToField = () =>   // SetSubSceneId(0x620001d): no dialog is open, the scene alone goes back to the field
+        }
+        void LeaveBeautyScene()   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
         {
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
             beautyScene.Leave();
             CloseBeautySceneMovie();
+        }
+        beautyFlow.CreateController = () => CreateBeauty(live);
+        beautyFlow.Show = c =>
+        {
+            EnterBeautyScene(0x4eee);
+            c.Closed += LeaveBeautyScene;
+            ShowBeauty(c);
         };
+        beautyFlow.Log = m => GD.Print(m);
+        beautyScene.Send = live.SendFunctionCube;
+        beautyScene.IsInHome = () => (field ?? FindField(this))?.CameraModeId == Ms2.Formats.World.HomeCameraMode.ModeId;
+        beautyScene.OnEnterPositionAndCamera = (portalId, npcId) => (field ?? FindField(this))?.EnterBeautyShopCamera(portalId, npcId);
+        beautyScene.OnLeavePositionAndCamera = () => (field ?? FindField(this))?.LeaveBeautyShopCamera();
+        beautyScene.DialogExit = () =>
+        {
+            if (beautyFlow.Current != null) beautyFlow.Current.RequestClose();   // UIBeautyShopDialog::OnMessage :651
+            else if (beautyStyleFlow.Current != null) beautyStyleFlow.Current.RequestClose();
+            else if (itemColoringFlow.Current != null) itemColoringFlow.Current.RequestClose();
+            else if (itemEditFlow.Current != null) itemEditFlow.Current.RequestClose();
+        };
+        beautyScene.LeaveToField = LeaveBeautyScene;   // SetSubSceneId(0x620001d): no dialog is open, the scene alone goes back to the field
         beautyFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         beautyFlow.SendOpenRequest = uid => live.SendBeauty(new BeautyOpenRequest(uid));   // SendBeauty (scenestategame.cpp:8714)
         beautyTalk = new BeautyTalkCommand
@@ -74,33 +87,52 @@ public partial class HudScene
             ShowBeautySceneMovie();   // no dialog: the scene's own movie, whose OnExit is LeaveToField
             SetCameraEdit(true);
         }
+        void OnTalkMovePlayer(int portalId, uint npcId) => beautyScene.OnMessage("moveMyPC", portalId, npcId);
         beautyStyleFlow.CreateController = () => CreateBeautyStyle(live);
-        beautyStyleFlow.Show = ShowBeautyStyle;
+        beautyStyleFlow.Show = c => { EnterBeautyScene(0x4f03); c.Closed += LeaveBeautyScene; ShowBeautyStyle(c); };
         beautyStyleFlow.Log = m => GD.Print(m);
         beautyStyleFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         itemColoringFlow.CreateController = () => CreateItemColoring(live);
-        itemColoringFlow.Show = ShowItemColoring;
+        itemColoringFlow.Show = c => { EnterBeautyScene(ItemColoringDialogController.UiId); c.Closed += LeaveBeautyScene; ShowItemColoring(c); };
         itemColoringFlow.Log = m => GD.Print(m);
         itemColoringFlow.CreateCustomize = () => CreateItemColoringCustomize(live);
         itemEditFlow.CreateController = () => CreateItemEdit(live);
-        itemEditFlow.Show = ShowItemEdit;
+        itemEditFlow.Show = c => { EnterBeautyScene(ItemEditDialogController.UiId); c.Closed += LeaveBeautyScene; ShowItemEdit(c); };
         itemEditFlow.Log = m => GD.Print(m);
         itemEditFlow.CreateCustomize = () => CreateBeautyCustomize(live);
         void OnBeautyPacket(byte[] body) => BeautyPacketRouter.Route(body, beautyFlow, beautyStyleFlow, m => GD.Print(m), itemColoringFlow, live.GameProfile, itemEditFlow);
-        void OnOwnItem(int itemId)   // vfunc_24 of the item event listeners
+        void SyncCustomizeItem(BeautyCustomize bc, int itemId)
         {
+            if (bc == null) return;
+            foreach (var w in live.Me.Equips) if (w.Id == itemId) bc.SyncItem(w);
+            foreach (var w in live.Me.Outfit2) if (w.Id == itemId) bc.SyncItem(w);
+        }
+        void OnOwnItem(int itemId)   // vfunc_24 of the item event listeners (Customize first, then dialogs)
+        {
+            SyncCustomizeItem(beautyStyleFlow.Current?.Customize as BeautyCustomize, itemId);
+            SyncCustomizeItem(itemEditFlow.Current?.Customize as BeautyCustomize, itemId);
             itemColoringFlow.Current?.OnItemDyed(itemId);
             itemEditFlow.Current?.OnItemUpdated();   // vfunc_24 @0x1419bd210
-            beautyFlow.Current?.OnItemEvent();   // vfunc_24 (uibeautyshopdialog.cpp:896-925)
+            beautyFlow.Current?.OnItemEvent(itemId);   // vfunc_24 (uibeautyshopdialog.cpp:896-925)
         }
         // OnItemPutOn (scenestategame.cpp:3112-3123): with the beauty shop's sub scene the hub's vfunc_20 runs for slots 1, 3 and 2 only
         void OnOwnPutOn(Ms2.Net.Packets.EquipItem item)
         {
-            if (beautyFlow.Current is { } shop && (int)item.Slot is 1 or 2 or 3) shop.OnItemEvent(item.Id, ownEquip: true);
+            if ((int)item.Slot is 1 or 2 or 3)
+            {
+                (beautyStyleFlow.Current?.Customize as BeautyCustomize)?.SyncEquipment();
+                if (beautyFlow.Current is { } shop) shop.OnItemEvent(item.Id, ownEquip: true);
+            }
         }
-        void OnOwnSkinColor() => beautyFlow.Current?.OnItemEvent();   // hub slot 0 -> vfunc_25 (uibeautyshopdialog.cpp:896-925), no item stored
+        void OnOwnSkinColor()   // hub slot 0 -> Customize::vfunc_25 then UIBeautyShopDialog::vfunc_25
+        {
+            (beautyFlow.Current?.Customize as BeautyCustomize)?.SaveColors();
+            (beautyStyleFlow.Current?.Customize as BeautyCustomize)?.SaveColors();
+            beautyFlow.Current?.OnItemEvent();
+        }
         live.BeautyRequested += OnRequested;
         live.CubeSubSceneRequested += OnCubeSubScene;
+        live.TalkMovePlayer += OnTalkMovePlayer;
         live.OwnItemUpdated += OnOwnItem;
         live.OwnSkinColor += OnOwnSkinColor;
         live.Me.OwnItemPutOn += OnOwnPutOn;
@@ -109,6 +141,7 @@ public partial class HudScene
         {
             live.BeautyRequested -= OnRequested;
             live.CubeSubSceneRequested -= OnCubeSubScene;
+            live.TalkMovePlayer -= OnTalkMovePlayer;
             live.OwnItemUpdated -= OnOwnItem;
             live.OwnSkinColor -= OnOwnSkinColor;
             live.Me.OwnItemPutOn -= OnOwnPutOn;
@@ -134,6 +167,8 @@ public partial class HudScene
         BeautyShopDialogController cRef = null;
         var c = cRef = new BeautyShopDialogController
         {
+            CommitSendsPorted = true,
+            StyleSelectPorted = true,
             CameraEnable = CameraEditEnable,   // m_1c8->SetEnableFlagIfHidden (uibeautyshopdialog.cpp:610-611)
             Sales = live.BeautySales,
             PlayerLevel = () => live.Me.User?.Level ?? 0,
@@ -148,20 +183,7 @@ public partial class HudScene
             // choice (the client dereferences the null item at uibeautyshopdialog.cpp:1848); no local player = null, as the `if (pPc)` guard at :1845.
             WornItemId = slot => live.Me.User == null ? null
                 : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Id ?? 0,
-            // WriteItemInfo @0x140f324f0 (charactercustomizepayloadwriters.cpp:128-146). STILL-OPEN: "editable" (the model head's rotation,
-            // translation and scale) has no source in the port's item model table, so it is not sent; "itemmovie" is empty as with bMovie false.
-            ItemInfo = id =>
-            {
-                var t = hudModel.Tables;
-                var d = t.Items.Get(id);
-                if (d == null) return null;
-                int group = t.ItemModels.Get(d.ItemPreset)?.FirstSlotType ?? 0;
-                return new (string, object)[]
-                {
-                    ("itemname", t.ItemName(id)), ("itemid", id.ToString()), ("iconpath", Ms2.Net.Packets.ItemIcon.Path(id, d.SlotIcon)),
-                    ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
-                };
-            },
+            ItemInfo = BuildBeautyItemInfo,
             HasItemData = id => hudModel.Tables.Items.Get(id) != null,   // FUN_14053f870
             // FUN_1418c7fe0 (uibeautyshopdialog.cpp): Customize::EquipItem @0x140cd1c90 (customize.cpp:1668) checks the gender, then equips.
             // STILL-OPEN: the client equips the kept CItem with its colours; the port holds ids only, so the preview has the default colours.
@@ -171,7 +193,7 @@ public partial class HudScene
                 if (d == null || live.Me.User == null || !d.IsGenderAllowed(live.Me.User.Gender)) return;
                 if (cRef.Customize is not BeautyCustomize cust) return;
                 var item = cust.CreateItem(id);
-                if (item != null) cust.Apply(item, cRef.SlotOfKind(cRef.ShopKind));
+                if (item != null) cust.Equip(item, cRef.SlotOfKind(cRef.ShopKind));
             },
             // CEquipment::FUN_1411e0c30 (equipment.cpp:653): an item of the id is among the player's shown items
             IsItemShown = id => live.Me.User != null
@@ -190,6 +212,9 @@ public partial class HudScene
             BillIsOpen = () => BillOpen,
             CloseBill = () => { if (BillOpen) billDialog.Close(); },
             UpdateBill = price => { if (BillOpen) billDialog.UpdatePrice(price); },
+            AchieveLocked = (id, grade) => live.Achieves.Find(id) != null && !live.Achieves.IsBeforeStartGrade(id, grade),
+            IsPaletteColorLocked = (pal, sn) => ItemColoringPayload.IsPaletteColorLocked(
+                hudModel.Tables.ColorPalettes, (uint)pal, (uint)sn, ItemColoringPayload.AchieveLock(live.Achieves)),
         };
         c.NoticeText += SystemNoticeText;
         return c;
@@ -198,10 +223,8 @@ public partial class HudScene
     /// <summary>
     /// The own-avatar Customize over the live own player (<see cref="BeautyOwnAvatar"/>): the preview dresses the same lists the
     /// 3D avatar copy redraws from. Null without a worn item (CloneItems::Init @0x140ccf010 fails), so the flows stay shut as for
-    /// no Customize. STILL-OPEN: the packets the Customize sends (Equipment::SendColors / SendAdded / SendModified / SendRemoved)
-    /// need the free-try byte, the sale context and CItem::WriteItemBody, none recovered, so they stay unset and the commit does
-    /// not send them; the worn-pair slot of a hand item (FUN_141420b30) stays unset, so such an item's slot is unknown and its
-    /// preview does nothing.
+    /// no Customize. Commit sends (SendColors/SendAdded/SendModified/SendRemoved) are wired by <see cref="BeautyShopFlow.Open"/>
+    /// via <see cref="BeautyShopDialogController.WireCommit"/>.
     /// </summary>
     BeautyCustomize CreateBeautyCustomize(Ms2Godot.Net.LiveSession live)
     {
@@ -210,12 +233,16 @@ public partial class HudScene
         var slots = new BeautyItemSlots(tables.Items.Get, tables.ItemModels.Get);
         var avatar = new BeautyOwnAvatar(live.Me, Ms2Godot.Net.LiveSession.WornLayer,
             id => WornEquipment.IsCustomizeKind(tables.Items.Get(id), tables.ItemModels))
-        { TakenOff = live.AutoEquip.ExcludeFromAutoEquip };
+        {
+            TakenOff = live.AutoEquip.ExcludeFromAutoEquip,
+            SkinChanged = (c0, c1) => live.PreviewOwnSkinColor(new SkinColor(UserSkinColor.UnpackRgb(c0), UserSkinColor.UnpackRgb(c1))),
+        };
         return new BeautyCustomize(avatar)
         {
             IsTopBottom = i => slots.IsTopBottom(tables.Items.Get(i.Id)),
             IsTwoHanded = i => slots.IsTwoHanded(tables.Items.Get(i.Id)),
             SlotOfId = slots.SlotOfId,
+            IsAvatarColorId = id => id == WornEquipment.AvatarColorItemId,
             NewItem = slots.NewItem,
             HasItemData = i => tables.Items.Get(i) != null,
             NextUid = () => --beautyPreviewUid,   // GenerateUniqueId is not recovered: a preview uid never meets a real one
@@ -280,8 +307,22 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
-    /// <summary>The saved-styles dialog's controller with the host-set parts. The NPC talk's "BeautyStyleDialog"
-    /// action opens it (<see cref="BeautyTalkCommand"/>, uitalkcinematic.cpp:1190). STILL-OPEN: the payment's "not enough" box and the hair apply effect are unset, so the paths that need them do nothing.</summary>
+    /// <summary>WriteItemInfo (@0x140f324f0, charactercustomizepayloadwriters.cpp:128-146) shared by BeautyShopDialog and BeautyStyleDialog.</summary>
+    IReadOnlyList<(string Name, object Value)> BuildBeautyItemInfo(int id)
+    {
+        var t = hudModel.Tables;
+        var d = t.Items.Get(id);
+        if (d == null) return null;
+        int group = t.ItemModels.Get(d.ItemPreset)?.FirstSlotType ?? 0;
+        return new (string, object)[]
+        {
+            ("itemname", t.ItemName(id)), ("itemid", id.ToString()), ("iconpath", Ms2.Net.Packets.ItemIcon.Path(id, d.SlotIcon)),
+            ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
+        };
+    }
+
+    /// <summary>The saved-styles dialog's controller with the host-set parts (UIBeautyShopStyleDialog, uibeautyshopstyledialog.cpp).
+    /// The NPC talk's "BeautyStyleDialog" action opens it (<see cref="BeautyTalkCommand"/>, uitalkcinematic.cpp:1190).</summary>
     BeautyStyleDialogController CreateBeautyStyle(Ms2Godot.Net.LiveSession live)
     {
         BeautyStyleDialogController cRef = null;
@@ -290,11 +331,17 @@ public partial class HudScene
             Send = live.SendBeauty,
             Sales = live.BeautySales,
             PlayerLevel = () => live.Me.User?.Level ?? 0,
+            ItemName = id => hudModel.Tables.ItemName(id),
+            ItemInfo = BuildBeautyItemInfo,
+            CloneWorn = uid => (live.Me.Outfit2?.FirstOrDefault(e => e.Uid == uid) ?? live.Me.Equips?.FirstOrDefault(e => e.Uid == uid))?.Clone(),
+            IsEquipCap = () => live.Me.User != null
+                && ((live.Me.Outfit2?.Any(e => e.Slot == EquipSlot.CP) ?? false) || (live.Me.Equips?.Any(e => e.Slot == EquipSlot.CP) ?? false)),
             FeePriceText = (fee, amount) => ColoringShop(live).PriceText(fee.Type, fee.ItemId, (uint)amount, fee.IconTag),   // GetFeePriceText @0x14134a220
             CanPay = (fee, amount) => ColoringShop(live).CanPayFee(fee.Type, fee.ItemId, amount),                            // CanPayFee @0x14134a1d0
             NotEnoughFee = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                              // FUN_14134a2e0
+            NotEnough = () => { if (cRef.Shop?.Payment is { } p) ColoringShop(live).ShowLackCurrency(p.Type, p.ItemId, 0); },
             IsGenderAllowed = id => hudModel.Tables.Items.Get(id) is not { } d || live.Me.User == null || d.IsGenderAllowed(live.Me.User.Gender),
-            // Customize::EquipItem @0x140cd1c90 (FUN_140f07a60): the saved style's item is put on its slot (the port holds ids, so default colours)
+            // Customize::EquipItem @0x140cd1c90 (FUN_140f07a60): previews the saved style with its colours and appearance floats
             EquipSaved = saved =>
             {
                 var d = hudModel.Tables.Items.Get(saved.Id);
@@ -302,7 +349,9 @@ public partial class HudScene
                 if (cRef.Customize is not BeautyCustomize cust) return false;
                 var item = cust.CreateItem(saved.Id);
                 if (item == null) return false;
-                cust.Apply(item, BeautyStyleDialogController.SlotOfKind(cRef.ShopKind));
+                item.Color = saved.Color;
+                if (saved.Appearance is { Length: > 0 } app) item.Appearance = (float[])app.Clone();
+                cust.Equip(item, BeautyStyleDialogController.SlotOfKind(cRef.ShopKind));
                 return true;
             },
             SelectId = id => (cRef.Customize as BeautyCustomize)?.SelectId(id),
@@ -315,9 +364,11 @@ public partial class HudScene
             WornItemUid = slot => live.Me.User == null ? 0
                 : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Uid ?? 0,
             OpenBill = data => ShowBill(live, data),
+            BillIsOpen = () => BillOpen,
+            CloseBill = () => { if (BillOpen) billDialog.Close(); },
         };
         c.ApplyTables(hudModel.Tables);
-        c.NoticeText += (text, _) => SystemNoticeText(text);   // STILL-OPEN: what the type argument of FUN_1412752d0 changes
+        c.NoticeText += (text, _) => SystemNoticeText(text);
         return c;
     }
 
@@ -325,15 +376,17 @@ public partial class HudScene
     {
         if (beautyStyleMovie != null) { beautyStyleMovie.Host.Unload(); beautyStyleMovie.QueueFree(); beautyStyleMovie = null; }
         var m = beautyStyleMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        m.View.Blocked = () => BillOpen || c.InputOff;
         c.Unloaded += () => { m.Host.Unload(); m.QueueFree(); if (beautyStyleMovie == m) beautyStyleMovie = null; };
         GD.Print($"beauty style: load={m.Loaded}");
         uiRoot.AddChild(m);
     }
 
-    /// <summary>The item colour dialog's controller with the host-set parts. STILL-OPEN: see <see cref="ItemColoringDialogController"/>.</summary>
+    /// <summary>The item colour dialog's controller with the host-set parts (uiitemcoloringdialog.cpp:707, 1050, 1085).</summary>
     ItemColoringDialogController CreateItemColoring(Ms2Godot.Net.LiveSession live)
     {
         var achieveLock = ItemColoringPayload.AchieveLock(live.Achieves);
+        var tables = hudModel.Tables;
         ItemColoringDialogController cRef = null;
         var c = cRef = new ItemColoringDialogController
         {
@@ -341,22 +394,41 @@ public partial class HudScene
             PlayerLevel = () => live.Me.User?.Level ?? 0,
             Send = live.SendBeauty,
             ItemCount = id => live.ItemCount(id, 0),   // FUN_140a5f180(id, 0): the items the character can use
+            CouponCountOfTag = tag => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, tables.Items, tag, itemUse.Error, 0),
             GuildFund = () => live.Guilds?.Info?.Fund ?? 0,
-            ItemName = id => hudModel.Tables.ItemName(id) ?? "",
+            ItemName = id => tables.ItemName(id) ?? "",
             EquippedRows = () => OwnColoringRows(live),
             FeePriceText = (fee, amount) => ColoringShop(live).PriceText(fee.Type, fee.ItemId, (uint)amount, fee.IconTag),   // GetFeePriceText @0x14134a220
             NotEnough = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                          // FUN_14134a2e0 @0x14134a2e0
+            OpenBillDialog = b => ShowBill(live, new BillData
+            {
+                Answer = cRef.OnBillAnswer,
+                Category = b.Category,
+                Rows = new() { (b.Detail, b.PriceText) },
+                ShopKind = 0,
+                FeeType = b.Fee?.Type ?? 0,
+                FeeItemId = b.Fee?.ItemId ?? 0,
+                FeeIconTag = b.Fee?.IconTag ?? "",
+                Price = b.Total,
+                Checked = b.CouponOffered,
+                CheckText = b.CouponLabel ?? "",
+                Warning = tables.Common(0x997) ?? "",
+            }),
+            CloseBillDialog = () => { if (BillOpen) billDialog.Close(); },
+            UpdateBillPrice = price => { if (BillOpen) billDialog.UpdatePrice(price); },
+            IsBillOpen = () => BillOpen,
             IsFeatureEnabled = hudModel.IsFeatureEnabled,
-            IsPaletteColorLocked = (pal, col) => ItemColoringPayload.IsPaletteColorLocked(hudModel.Tables.ColorPalettes, pal, col, achieveLock),
+            IsPaletteColorLocked = (pal, sn) => ItemColoringPayload.IsPaletteColorLocked(tables.ColorPalettes, pal, sn, achieveLock),
             // FUN_140f32290 / FUN_140f328a0 (unit_140f32290_charactercustomizepayloadwriters.cpp:99-176)
             CurrentItemData = () => cRef.Customize is ItemColoringOwnCustomize own
-                ? ItemColoringPayload.BuildCurrentItem(own, hudModel.Tables, hudModel.IsFeatureEnabled, achieveLock)
+                ? ItemColoringPayload.BuildCurrentItem(own, tables, hudModel.IsFeatureEnabled, achieveLock)
                 : null,
             ResetItemData = () => cRef.Customize is ItemColoringOwnCustomize own
-                ? ItemColoringPayload.BuildResetItem(own, hudModel.Tables, hudModel.IsFeatureEnabled, achieveLock)
+                ? ItemColoringPayload.BuildResetItem(own, tables, hudModel.IsFeatureEnabled, achieveLock)
                 : null,
         };
         c.NoticeText += SystemNoticeText;
+        c.Closed += () => { if (BillOpen) billDialog.Close(); };
         return c;
     }
 
@@ -386,6 +458,7 @@ public partial class HudScene
     {
         if (itemColoringMovie != null) { itemColoringMovie.Host.Unload(); itemColoringMovie.QueueFree(); itemColoringMovie = null; }
         var m = itemColoringMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        m.View.Blocked = () => BillOpen || c.InputLocked;
         c.Unloaded += () => { m.Host.Unload(); m.QueueFree(); if (itemColoringMovie == m) itemColoringMovie = null; };
         GD.Print($"item coloring: load={m.Loaded}");
         uiRoot.AddChild(m);

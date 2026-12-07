@@ -728,6 +728,21 @@ public sealed class EquipApplier
         foreach (var n in nodes) SetColors(n, true, sc, null, look.Shade ?? sc);
     }
 
+    /// <summary>
+    /// PC::FUN_1416591e0 / FUN_141656780 (@0x1416591e0 / @0x141656780, pc.cpp:1836-1905) and CSceneStateGame::OnUserSkinColor
+    /// (@0x141717340, scenestategame.cpp:3239-3258): stores the new skin colour pair on the applied character and re-tints every
+    /// body and worn mesh drawn with MS2CharacterSkinMaterial without rebuilding the skeleton.
+    /// </summary>
+    public bool SetSkinColor(Node3D visual, Rgba primary, Rgba secondary)
+    {
+        if (visual == null || !GodotObject.IsInstanceValid(visual) || !looks.TryGetValue(visual, out var look)) return false;
+        look.Skin = primary;
+        look.Shade = secondary;
+        Skin(look, look.BodyNodes);
+        foreach (var part in look.Parts.Values) Skin(look, part.Meshes);
+        return true;
+    }
+
     /// <summary>Which body and item meshes show, from the parts that are on: the body as built, minus what a replace asset
     /// takes the place of and what an item cuts by name.</summary>
     static void Hide(BuiltLook look)
@@ -851,14 +866,16 @@ public sealed class EquipApplier
     static Vector3 V(Rgba c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
 
     /// <summary>Sets the dye colours of a mesh drawn with the character shader: skin=true for the skin material only, false for the rest.</summary>
-    static void SetColors(MeshInstance3D n, bool skin, Rgba? c0, Rgba? c1, Rgba? c2)
+    internal static void SetColors(MeshInstance3D n, bool skin, Rgba? c0, Rgba? c1, Rgba? c2)
     {
-        if (n.GetActiveMaterial(0) is not ShaderMaterial sm || sm.GetShaderParameter(ShaderParam.Skin).AsBool() != skin) return;
-        var copy = MaterialCopy.Of(sm);
+        var over = n.GetSurfaceOverrideMaterial(0) as ShaderMaterial;
+        var sm = over ?? n.GetActiveMaterial(0) as ShaderMaterial;
+        if (sm == null || sm.GetShaderParameter(ShaderParam.Skin).AsBool() != skin) return;
+        var copy = over ?? MaterialCopy.Of(sm);
         if (c0 is { } a) copy.SetShaderParameter(ShaderParam.Color0, V(a));
         if (c1 is { } b) copy.SetShaderParameter(ShaderParam.Color1, V(b));
         if (c2 is { } c) copy.SetShaderParameter(ShaderParam.Color2, V(c));
-        n.SetSurfaceOverrideMaterial(0, copy);
+        if (over == null) n.SetSurfaceOverrideMaterial(0, copy);
     }
 
     static string BaseName(StringName n) => n.ToString();
