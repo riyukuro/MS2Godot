@@ -367,14 +367,14 @@ public sealed class AdPushDialogTests
     static MeratProduct MakeLimitedBundle(int id, long salePrice = 500, byte currency = 1, bool flag108 = false,
         int jobFlags = 0xfff, short minLevel = 1, short maxLevel = 99, byte pcCafe = 0,
         int achieveId = 0, int achieveRank = 0, int limitCount = 10, int soldCount = 0,
-        bool hasPoint = false, int point = 0, params int[] subItemIds)
+        bool hasPoint = false, int point = 0, long? price = null, params int[] subItemIds)
     {
         var prem = new MeratPremiumProduct
         {
             Id = id,
             Type = 3,
             Name = $"Limited {id}",
-            Price = salePrice + 100,
+            Price = price ?? (salePrice + 100),
             SalePrice = salePrice,
             Currency = currency,
             Flag108 = flag108,
@@ -478,10 +478,45 @@ public sealed class AdPushDialogTests
         Assert.That(sent[0].StarPoint, Is.True);
         Assert.That(sent[0].Gift, Is.EqualTo(0));
 
-        // Double-clicking buy on UIAdPushLimitedDialog while purchase is in-flight sends no repeat.
+        // Double-clicking buy on UIAdPushLimitedDialog while purchase is in-flight sends no repeat,
+        // even after uimarketbilldialog finishes its close tween (meratmarketman.cpp:1602-1611).
+        for (int i = 0; i < 60; i++) billHost.Player.Tick();
+        Assert.That(billCtrl.IsClosed, Is.True);
+        Assert.That(queue.Running, Is.True, "bill close tween must not cancel an in-flight purchase");
         billOpen = false;
         Assert.That(flow.OnClickBuy(bundle), Is.False);
         Assert.That(sent, Has.Count.EqualTo(1));
+
+        // 0x1f (buy failed) resets the queue latch without altering bundle counts; retry opens bill and sends cleanly.
+        queue.OnAnswer(new MeretMarketPacket { Mode = 0x1f, Error = 0x88, Buy = sent[0] });
+        Assert.That(queue.Running, Is.False);
+        Assert.That((product.Premium.BuyCount, product.Premium.SoldCount), Is.EqualTo((0, 0)));
+
+        openedBill = null;
+        Assert.That(flow.OnClickBuy(bundle), Is.True);
+        Assert.That(openedBill, Is.Not.Null);
+        var retryBill = new MarketBillDialogController { Notice = notices.Add, Text = k => k, TextId = _ => "{0}" };
+        retryBill.SetParam(openedBill);
+        var retryHost = HudTests.Load(retryBill, model);
+        Assert.That(retryHost.RT.Errors, Is.Empty);
+        retryBill.OnCallback("onClickBuy", Array.Empty<object>());
+        Assert.That(sent, Has.Count.EqualTo(2));
+        Assert.That(queue.Running, Is.True);
+
+        // 0x1e (buy succeeded) resets the queue latch; a second legitimate purchase on a non-sold-out bundle succeeds.
+        queue.OnAnswer(new MeretMarketPacket { Mode = 0x1e, BuyCount = 1, SoldCount = 1, Buy = sent[1] });
+        Assert.That(queue.Running, Is.False);
+
+        openedBill = null;
+        billOpen = false;
+        Assert.That(flow.OnClickBuy(bundle), Is.True);
+        Assert.That(openedBill, Is.Not.Null);
+        var secondBill = new MarketBillDialogController { Notice = notices.Add, Text = k => k, TextId = _ => "{0}" };
+        secondBill.SetParam(openedBill);
+        var secondHost = HudTests.Load(secondBill, model);
+        Assert.That(secondHost.RT.Errors, Is.Empty);
+        secondBill.OnCallback("onClickBuy", Array.Empty<object>());
+        Assert.That(sent, Has.Count.EqualTo(3));
     }
 
     [Test, GameData]
@@ -568,9 +603,17 @@ public sealed class AdPushDialogTests
         Assert.That(flow.ConfirmFixedPurchase(openedBill, new Dictionary<int, long> { [3] = 500 }), Is.False);
         Assert.That(sent, Is.Empty);
 
-        // 7. Free hidden bundle (Flag108 && SalePrice == 0, uiadpushlimiteddialog.cpp:435-456):
+        // 7. Hidden bundle with regular Price > 0 discounted to SalePrice == 0 must NOT bypass bill confirm
+        // (uiadpushlimiteddialog.cpp:435 checks GetPriceOf(0) == m_nPrice == 0, meratmarketbasketinfo.cpp:1368).
+        openedBill = null;
+        var discountedHidden = new AdPushEntityLimitedBundle(2, MakeLimitedBundle(6019, salePrice: 0, currency: 1, flag108: true, price: 100, subItemIds: new[] { 11300001 }));
+        Assert.That(flow.OnClickBuy(discountedHidden), Is.True);
+        Assert.That(openedBill, Is.Not.Null, "regular Price > 0 must still open MarketBillDialog confirm");
+        Assert.That(sent, Is.Empty, "discounted hidden bundle must not send directly before confirm");
+
+        // 8. True free hidden bundle (Flag108 && Price == 0 && SalePrice == 0, uiadpushlimiteddialog.cpp:435-456):
         // bag full refuses; valid sends once with Price == 0; double-click while running does not repeat.
-        var freeHidden = new AdPushEntityLimitedBundle(2, MakeLimitedBundle(6020, salePrice: 0, currency: 3, flag108: true, subItemIds: new[] { 11300001, 11300002 }));
+        var freeHidden = new AdPushEntityLimitedBundle(3, MakeLimitedBundle(6020, salePrice: 0, currency: 3, flag108: true, price: 0, subItemIds: new[] { 11300001, 11300002 }));
         emptySlots = 1;
         Assert.That(flow.OnClickBuy(freeHidden, clickedPriceType: 2), Is.False);
         Assert.That(sent, Is.Empty);
@@ -583,5 +626,52 @@ public sealed class AdPushDialogTests
         // Repeat click while running is blocked.
         Assert.That(flow.OnClickBuy(freeHidden, clickedPriceType: 2), Is.False);
         Assert.That(sent, Has.Count.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void AdPushLimitedDialog_ClickOutDataReadsBuyBtnDataPriceTypeForRedMeret()
+    {
+        var model = HudTests.Model();
+        var sent = new List<MeretMarketBuy>();
+        var queue = new MeratPurchaseQueue { Send = b => { sent.Add(b); return true; } };
+        MarketBillParam openedBill = null;
+        var buyer = new MeratBuyer { HasPlayer = () => true, Level = () => 50, LevelCap = () => 99, JobGroup = () => 10, ServerTime = () => 1000 };
+        var flow = new AdPushLimitedBuyFlow
+        {
+            Model = model,
+            Buyer = buyer,
+            Purchases = queue,
+            BlueBalance = () => 1000,
+            RedBalance = () => 1000,
+            OpenMarketBill = p => openedBill = p,
+            ItemTab = _ => 0,
+            EmptySlotCount = _ => 5,
+            InventoryTabName = _ => "Equip",
+        };
+
+        var product = MakeLimitedBundle(5001, salePrice: 400, currency: 3, subItemIds: new[] { 11300001 });
+        var bundle = new AdPushEntityLimitedBundle(1, product);
+        var limited = new AdPushLimitedDialogController();
+        limited.SetOwner(bundle);
+        limited.BuyClick += (b, oid, pt) => flow.OnClickBuy(b, oid, pt);
+        var limitedHost = HudTests.Load(limited, model);
+        Assert.That(limitedHost.RT.Errors, Is.Empty);
+
+        // Movie AS3 passes { data: { productOID: "P_5001" }, buyBtnData: { priceType: 2 } } for the Red Meret button.
+        var clickOutData = limitedHost.Obj(
+            ("data", limitedHost.Obj(("productOID", "P_5001"))),
+            ("buyBtnData", limitedHost.Obj(("priceType", 2))));
+        Assert.That(limited.OnCallback("onClickBuy", new object[] { clickOutData }), Is.True);
+        Assert.That(openedBill, Is.Not.Null);
+        Assert.That(openedBill.Currency, Is.EqualTo(9), "buyBtnData.priceType 2 must select Red Meret (payType 9), not Blue Meret (3)");
+        Assert.That(sent, Is.Empty, "must still require MarketBillDialog confirm");
+
+        var billCtrl = new MarketBillDialogController { Text = k => k, TextId = _ => "{0}" };
+        billCtrl.SetParam(openedBill);
+        var billHost = HudTests.Load(billCtrl, model);
+        Assert.That(billHost.RT.Errors, Is.Empty);
+        billCtrl.OnCallback("onClickBuy", Array.Empty<object>());
+        Assert.That(sent, Has.Count.EqualTo(1));
+        Assert.That(sent[0].PayType, Is.EqualTo(9), "confirmed packet must charge Red Meret (payType 9)");
     }
 }

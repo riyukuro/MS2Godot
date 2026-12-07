@@ -164,8 +164,12 @@ public sealed class AdPushLimitedDialogController : UiController
                 if (!Rt.IsNullish(inner)) oid = MeratMarketRows.ParseKey(Rt.ToString(inner) ?? "");
             }
         }
+        // ASClickOutData (uimeratmarketcommon.cpp:740-745, 1454-1469; uiadpushlimiteddialog.cpp:424, 433-434):
+        // the buy button's priceType lives under arg.buyBtnData.priceType (fallback to flat arg.priceType).
         int? priceType = null;
-        var pt = Host.Get(arg, "priceType");
+        var buyBtn = Host.Get(arg, "buyBtnData");
+        object pt = !Rt.IsNullish(buyBtn) ? Host.Get(buyBtn, "priceType") : null;
+        if (Rt.IsNullish(pt)) pt = Host.Get(arg, "priceType");
         if (!Rt.IsNullish(pt))
         {
             int v = (int)Rt.ToNumber(pt);

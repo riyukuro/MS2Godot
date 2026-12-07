@@ -91,8 +91,8 @@ public sealed class AdPushLimitedBuyFlow
         long price = SalePrice != null ? SalePrice(prem) : prem.SalePrice;
         if (price < 0) return false;
 
-        // Branch A: free hidden limited bundle (uiadpushlimiteddialog.cpp:435-456).
-        if (prem.Flag108 && price == 0)
+        // Branch A: free hidden limited bundle (uiadpushlimiteddialog.cpp:435-456; GetPriceOf(0) == m_nPrice, meratmarketbasketinfo.cpp:1368).
+        if (prem.Flag108 && prem.Price == 0 && price == 0)
         {
             if (MeratProductRules.IsSoldOut(prem))
             {
