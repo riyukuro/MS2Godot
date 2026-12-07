@@ -19,7 +19,11 @@ public partial class HudScene
     BannerAdvertisingDialogController bannerAdvertising;
     MovieDialog bannerAdvertisingMovie;
 
-    /// <summary>Opens or refreshes the floating ad-push badge stack (UIAdPushDialog 0x4f34).</summary>
+    /// <summary>
+    /// Opens or refreshes the floating ad-push badge stack (UIAdPushDialog 0x4f34).
+    /// STILL-OPEN: CMeratMarketMan's automatic field-entry push loop (meratmarketman.cpp:2160, 2652, 2977, 2999)
+    /// into EnsureAdPush is deferred until limited-bundle ad products are served and pushed on field entry.
+    /// </summary>
     internal AdPushDialogController EnsureAdPush()
     {
         if (adPush != null) return adPush;
@@ -40,7 +44,12 @@ public partial class HudScene
         return c;
     }
 
-    /// <summary>Opens the maximized limited bundle window (UIAdPushLimitedDialog 0x4f35) for <paramref name="bundle"/>.</summary>
+    /// <summary>
+    /// Opens the maximized limited bundle window (UIAdPushLimitedDialog 0x4f35) for <paramref name="bundle"/>.
+    /// STILL-OPEN: <see cref="AdPushLimitedDialogController.BuyRequested"/> (UIAdPushLimitedDialog::OnClickBuy,
+    /// uiadpushlimiteddialog.cpp:345-415) is deferred because <see cref="Ms2.Ui.Shop.MarketBillParam"/> does not yet
+    /// carry ad-push limited-bundle checkout params; leaving it unwired keeps the money path fail-safe.
+    /// </summary>
     internal void OpenAdPushLimited(AdPushEntityLimitedBundle bundle)
     {
         if (bundle == null || uiRoot == null) return;
@@ -75,7 +84,11 @@ public partial class HudScene
         adPushLimited = null;
     }
 
-    /// <summary>Opens the ref-counted title banner advertising dialog (UIBannerAdvertisingDialog 0x4eca).</summary>
+    /// <summary>
+    /// Opens the ref-counted title banner advertising dialog (UIBannerAdvertisingDialog 0x4eca).
+    /// STILL-OPEN: client callers are UIServerListDialog (uiserverlistdialog.cpp:355, 446, login lobby) and
+    /// ad-tagged UIMessageBox dialogs (uimessagebox.cpp:747, 775), which live outside HudScene and are deferred.
+    /// </summary>
     internal BannerAdvertisingDialogController OpenBannerAdvertising()
     {
         if (bannerAdvertising == null)
@@ -116,8 +129,19 @@ public partial class HudScene
     void CleanupAdPush()
     {
         CloseAdPushLimited();
+        bannerAdvertising?.Close();
         CloseBannerAdvertisingMovie();
-        adPush?.CloseAll();
+        if (adPush != null)
+        {
+            if (!adPush.IsClosed) adPush.Close();
+            else adPush.CloseAll();
+        }
+        if (adPushMovie != null)
+        {
+            adPushMovie.Host.Unload();
+            adPushMovie.QueueFree();
+            adPushMovie = null;
+        }
         adPush = null;
         bannerAdvertising = null;
     }

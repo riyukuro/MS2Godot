@@ -76,6 +76,24 @@ public sealed class AdPushDialogTests
     }
 
     [Test]
+    public void AdPushDialog_CloseClearsActiveAndPendingBundlesAndRaisesRemoved()
+    {
+        var ctrl = new AdPushDialogController { ServerTime = () => 100 };
+        var removed = new List<int>();
+        ctrl.BundleRemoved += b => removed.Add(b.Product.Premium.Id);
+
+        ctrl.Refresh(AdPushDialogController.AllReadyFlags);
+        ctrl.AddBundle(MakeProduct(81));
+        Assert.That(ctrl.Entities, Has.Count.EqualTo(1));
+
+        ctrl.Close();
+        Assert.That(ctrl.Entities, Is.Empty);
+        Assert.That(ctrl.Pending, Is.Empty);
+        Assert.That(removed, Is.EqualTo(new[] { 81 }));
+        Assert.That(ctrl.AddBundle(MakeProduct(81)), Is.Not.Null, "product SN dedupe set cleared by Close");
+    }
+
+    [Test]
     public void AdPushLimitedDialog_ResolvesTitleFallbackBannerAndCallbacks()
     {
         Assert.That(AdPushLimitedDialogController.ResolveTitle("", 0), Is.EqualTo("$s_adpush_title_free"));

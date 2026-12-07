@@ -268,5 +268,12 @@ public sealed class AdPushDialogController : UiController
             BundleRemoved?.Invoke(b);
     }
 
+    /// <summary>Clears all active and pending bundles when the dialog closes.</summary>
+    public override void Close()
+    {
+        CloseAll();
+        if (Host != null) base.Close();
+    }
+
     void OnEntityExpired(AdPushEntityLimitedBundle bundle) => RemoveBundle(bundle);
 }
