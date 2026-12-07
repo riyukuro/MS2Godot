@@ -559,7 +559,7 @@ public sealed class FieldTriggers
     /// mode's position (SetMode(2, 1)); else at once (SetMode(2, 0)).</summary>
     void FlyToFollow(float dur, int kind)
     {
-        if (dur != 0f)
+        if (dur != 0f && camera.ModeType != TriggerCamera.LocalTarget)
         {
             var from = camera.Current;
             from.Ortho = false;
@@ -572,7 +572,11 @@ public sealed class FieldTriggers
             camera.SetFlyBy(new CameraFlyBy { Duration = dur, Kind = kind, From = from, To = to }, kind, 1f);
             camera.SetMode(TriggerCamera.Target, true);
         }
-        else camera.SetMode(TriggerCamera.Target, false);
+        else
+        {
+            camera.SetFlyBy(null, 0, 0);
+            camera.SetMode(TriggerCamera.Target, false);
+        }
     }
 
     /// <summary>The CRT's atoi: leading white space, an optional sign, then decimal digits up to the first other character.</summary>

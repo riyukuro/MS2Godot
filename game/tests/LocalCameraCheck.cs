@@ -159,8 +159,10 @@ public partial class LocalCameraCheck : Node
         // NPC target (objectId != 0): targets the NPC's position, sets HasNpcTarget, fades others, and restores on leave
         var npcPos = new System.Numerics.Vector3(200, 300, 1500);
         var fades = new List<(bool Enter, int SkipId)>();
+        var camOff = new List<bool>();
         c.ObjectPose = id => id == 42 ? (npcPos, 90f) : null;
         c.FadeOthers = (enter, _, skip) => fades.Add((enter, skip));
+        c.SetCameraOffOwnPlayer = on => camOff.Add(on);
         c.EnterLocal(700, 42, true);
         Mode("700 npc target enter", c, TriggerCamera.LocalTarget);
         if (!c.HasNpcTarget || c.NpcTargetId != 42) fails.Add("700 npc target: HasNpcTarget/NpcTargetId not set");
@@ -172,6 +174,61 @@ public partial class LocalCameraCheck : Node
         if (c.HasNpcTarget || c.NpcTargetId != 0) fails.Add("700 npc target leave: target not cleared");
         if (fades.Count != 2 || !fades[0].Enter || fades[0].SkipId != 42 || fades[1].Enter || fades[1].SkipId != 42)
             fails.Add($"700 npc target fades: expected enter/leave skip 42, got {fades.Count}");
+
+        // Cut via SetMode(Target, false) must clear HasNpcTarget, NpcTargetId, SetCameraOffOwnPlayer and restore fades
+        fades.Clear(); camOff.Clear();
+        c.EnterLocal(700, 42, true);
+        c.SetMode(TriggerCamera.Target, false);
+        Mode("700 npc cut SetMode", c, TriggerCamera.Target);
+        if (c.HasNpcTarget || c.NpcTargetId != 0) fails.Add("700 npc cut SetMode: HasNpcTarget/NpcTargetId leaked");
+        if (fades.Count != 2 || fades[1].Enter || fades[1].SkipId != 42)
+            fails.Add($"700 npc cut SetMode: FadeOthers not restored (count={fades.Count})");
+        if (camOff.Count < 2 || camOff[^1]) fails.Add("700 npc cut SetMode: SetCameraOffOwnPlayer(false) not called");
+
+        // Cut via timed FieldTriggers.ResetCamera(0.5f) must not wedge on flyBy guard and must restore NPC target/fades
+        fades.Clear(); camOff.Clear();
+        c.EnterLocal(700, 42, true);
+        p.Triggers.ResetCamera(0.5f);
+        Mode("700 npc cut timed ResetCamera", c, TriggerCamera.Target);
+        if (c.HasNpcTarget || c.NpcTargetId != 0) fails.Add("700 npc cut timed ResetCamera: HasNpcTarget/NpcTargetId leaked");
+        if (fades.Count != 2 || fades[1].Enter || fades[1].SkipId != 42)
+            fails.Add($"700 npc cut timed ResetCamera: FadeOthers not restored (count={fades.Count})");
+
+        // Re-entry with objectId 0 must clear prior NPC target and restore fades
+        fades.Clear(); camOff.Clear();
+        c.EnterLocal(700, 42, true);
+        c.EnterLocal(700, 0, true);
+        Mode("700 npc re-enter 0", c, TriggerCamera.LocalTarget);
+        if (c.HasNpcTarget || c.NpcTargetId != 0) fails.Add("700 npc re-enter 0: prior NPC target leaked");
+        if (fades.Count != 2 || fades[1].Enter || fades[1].SkipId != 42)
+            fails.Add($"700 npc re-enter 0: prior FadeOthers not restored (count={fades.Count})");
+        c.SetMode(TriggerCamera.Target, false);
+
+        // Self-abort (LocalCamerasOn = false) must clear NPC target and restore fades when returning to Target
+        fades.Clear(); camOff.Clear();
+        c.EnterLocal(700, 42, true);
+        Frames(c, 0.5f);
+        c.LocalCamerasOn = false;
+        c.Update(1 / 60f);
+        for (int i = 0; i < 600 && c.ModeType == TriggerCamera.LocalTarget; i++) c.Update(1 / 60f);
+        Mode("700 npc self-abort", c, TriggerCamera.Target);
+        if (c.HasNpcTarget || c.NpcTargetId != 0) fails.Add("700 npc self-abort: HasNpcTarget/NpcTargetId leaked");
+        if (fades.Count != 2 || fades[1].Enter || fades[1].SkipId != 42)
+            fails.Add($"700 npc self-abort: FadeOthers not restored (count={fades.Count})");
+        c.LocalCamerasOn = true;
+
+        // Missing objectId (99999): NpcTargetId stays 0, SetCameraOffOwnPlayer not raised true, fade restored on cut
+        fades.Clear(); camOff.Clear();
+        c.EnterLocal(700, 99999, true);
+        if (!c.HasNpcTarget || c.NpcTargetId != 0) fails.Add("700 missing npc: expected HasNpcTarget=true and NpcTargetId=0");
+        if (camOff.Contains(true)) fails.Add("700 missing npc: SetCameraOffOwnPlayer(true) wrongly called");
+        c.SetMode(TriggerCamera.Target, false);
+        if (c.HasNpcTarget || c.NpcTargetId != 0) fails.Add("700 missing npc cut: HasNpcTarget leaked");
+        if (fades.Count != 2 || fades[1].Enter || fades[1].SkipId != 99999)
+            fails.Add($"700 missing npc cut: FadeOthers not restored with skipId 99999 (count={fades.Count})");
+
+        c.FadeOthers = null;
+        c.SetCameraOffOwnPlayer = null;
 
         f.Taken = null;
         c.EnterLocal(700, 0, true);

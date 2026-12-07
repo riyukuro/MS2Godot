@@ -449,6 +449,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         TriggerCamera.LooseConstants = (looseFinalConst, looseNowConst, looseUpdateConst);
         TriggerCamera.ObjectPosition = id => ObjectPosition?.Invoke(id);   // made once a field: the boss mode reads its boss per frame
         TriggerCamera.ObjectPose = id => ObjectPose?.Invoke(id);
+        TriggerCamera.SetCameraOffOwnPlayer = on => cameraOffOwnPlayer = on;
         TriggerCamera.FadeOthers = (enter, dur, skipId) => FadeOthersForLocalCamera?.Invoke(enter, dur, skipId);
         // WorldService::OnObjectCreated (worldservice_1.cpp:3130-3134): FUN_140aec4c0 loads the map camera (LoadMapCamera) and
         // FUN_140aec8a0(false) applies it; only a bosstarget file changes the mode (Ms2.Ui.BossTargetCamera)
@@ -1561,6 +1562,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         shownCam = null;
         camBlending = false;
         Triggers?.ResetCamera(seconds);
+        TriggerCamera?.ClearNpcTarget();
     }
 
     /// <summary>
@@ -1600,8 +1602,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         other?.SetCameraMode(CameraModeType);
     }
 
+    bool cameraOffOwnPlayer;
+
     /// <summary>The camera's target is not the own player (the spectate's watched pc, LocalCamera NPC target m_ae0, or none).</summary>
-    public bool CameraOffOwnPlayer => cameraTargetNone || cameraTargetOther != null || TriggerCamera?.HasNpcTarget == true;
+    public bool CameraOffOwnPlayer => cameraTargetNone || cameraTargetOther != null || cameraOffOwnPlayer || (TriggerCamera?.NpcTargetId ?? 0) != 0;
 
     /// <summary>CameraMgr::SetTarget(0, 0): no target (FUN_1416781a0(0) on the old one); the follow camera holds where it is
     /// and the listener stays.</summary>

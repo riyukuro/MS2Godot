@@ -147,12 +147,25 @@ public sealed class TriggerCamera
     public bool HasNpcTarget { get; private set; }
     /// <summary>The NPC object id targeted by the active LocalCamera packet (0 when targeting the local player).</summary>
     public int NpcTargetId { get; private set; }
+    int npcFadeSkipId;
     /// <summary>The pose (MS2 position and facing Z rotation in degrees) of a field object by id (WorldService::FUN_141bd1200).</summary>
     public System.Func<int, (System.Numerics.Vector3 Position, float RotZ)?> ObjectPose;
     /// <summary>WorldService::FUN_141bdb5a0(1/0): sets m_ae0 while LocalCamera targets an NPC.</summary>
     public System.Action<bool> SetCameraOffOwnPlayer;
     /// <summary>WorldService::FUN_141bd9e60 (enter, fade duration, skipId) / FUN_141bda050 (leave, 1.0f, skipId).</summary>
     public System.Action<bool, float, int> FadeOthers;
+
+    /// <summary>Clears any active LocalCamera NPC target state and restores faded actors (camera.cpp:1179-1187).</summary>
+    public void ClearNpcTarget()
+    {
+        if (!HasNpcTarget && NpcTargetId == 0 && npcFadeSkipId == 0) return;
+        int prevSkip = npcFadeSkipId != 0 ? npcFadeSkipId : NpcTargetId;
+        HasNpcTarget = false;
+        NpcTargetId = 0;
+        npcFadeSkipId = 0;
+        SetCameraOffOwnPlayer?.Invoke(false);
+        FadeOthers?.Invoke(false, 1f, prevSkip);
+    }
 
     /// <summary>m_entitySetups: the field's local camera setups (WorldService::FUN_141bbd640 at the field load).</summary>
     public readonly List<Ms2.Ui.LocalCameraSetup> Setups = new();
@@ -289,6 +302,7 @@ public sealed class TriggerCamera
         // the old mode's vfunc_7 (localtargetcameramode.cpp:147-155): a local mode started from the follow one hands it its
         // shown and placed cameras, also when the next mode is another local mode
         if (mode == LocalTarget && local.PreviousType == Target) follow?.TakeShown(local.Shown);
+        if (mode == LocalTarget && nMode != LocalTarget) ClearNpcTarget();
         if (flyBy)
         {
             setting = Current;
@@ -524,8 +538,7 @@ public sealed class TriggerCamera
         if (enter)
         {
             if (mode == Target && follow == null) return true;
-            NpcTargetId = 0;
-            HasNpcTarget = false;
+            ClearNpcTarget();
             if (objectId != 0)
             {
                 if (ObjectPose?.Invoke(objectId) != null || ObjectPosition?.Invoke(objectId) != null)
@@ -533,6 +546,7 @@ public sealed class TriggerCamera
                     NpcTargetId = objectId;
                     SetCameraOffOwnPlayer?.Invoke(true);
                 }
+                npcFadeSkipId = objectId;
                 FadeOthers?.Invoke(true, s.InterpolationTime, objectId);
                 HasNpcTarget = true;
             }
@@ -542,6 +556,7 @@ public sealed class TriggerCamera
         {
             HasNpcTarget = false;
             NpcTargetId = 0;
+            npcFadeSkipId = 0;
             Cycle.Reset();   // m_27c = false, FUN_140aeb920 (camera.cpp:1180-1181)
             if (mode == LocalTarget) EnterLocalLeave();
             // SetTarget(player, 1): m_spMode->vfunc_24, the follow mode's when it is current
