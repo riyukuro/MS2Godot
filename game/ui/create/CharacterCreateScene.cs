@@ -199,6 +199,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         listDialog?.Relayout(window);
         selectDialog?.Relayout(window);
         createDialog?.Relayout(window);
+        guideMovieDialog?.Relayout(window);
     }
 
     /// <summary>The window in pixels (LobbyLayout.UseWindowPixels), its UI scale and movie stage (LobbyLayout).</summary>

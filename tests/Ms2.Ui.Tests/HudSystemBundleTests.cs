@@ -254,6 +254,19 @@ public class HudSystemBundleTests
         Assert.That(c.TypeId, Is.EqualTo(0x4ea7));
     }
 
+    // UIIGuideMovieDialog is a UIModalDialog (unit_1412c3ac0_uiiguide-moviedialog.cpp:31, above CommonDepth.Scene) opened during
+    // UICharacterCreateDialog::OnShow (uicameraeditdialog.cpp:1290): it must sit on a modal layer above the customize dialog.
+    [Test]
+    public void GuideMovieOpensOnModalLayerAboveCharacterCreate()
+    {
+        var c = new GuideMovieDialogController();
+        Assert.That(c.LoadLayer, Is.GreaterThan(CommonDepth.Scene));
+        var root = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));
+        var src = File.ReadAllText(Path.Combine(root, "game", "ui", "create", "CharacterCreateScene.GuideMovie.cs"));
+        Assert.That(src, Does.Not.Contain("layer.AddChild(m);"), "must not share layer where BuildCreate adds createDialog afterwards");
+        Assert.That(src, Does.Contain("Layer = layer.Layer + 1").And.Contain("guideMovieLayer.AddChild(m);"));
+    }
+
     // UIBuildBtnGuide::ShowGuide (@0x1418dcde0, uibuildbtnguide.cpp:72-83): setKey + showGuide once per changed guide
     [Test]
     [GameData]

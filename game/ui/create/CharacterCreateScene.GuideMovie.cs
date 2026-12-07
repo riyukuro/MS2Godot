@@ -14,6 +14,7 @@ public partial class CharacterCreateScene
 {
     GuideMovieDialogController guideMovie;
     MovieDialog guideMovieDialog;
+    CanvasLayer guideMovieLayer;
 
     bool GuideMovieOpen => guideMovie != null && !guideMovie.IsClosed;
 
@@ -36,7 +37,15 @@ public partial class CharacterCreateScene
             m.QueueFree();
             if (guideMovieDialog == m) guideMovieDialog = null;
         };
-        layer.AddChild(m);
+        // UIIGuideMovieDialog is a UIModalDialog (unit_1412c3ac0_uiiguide-moviedialog.cpp:31, CommonDepth.Dialog = 25)
+        // opened during UICharacterCreateDialog::OnShow (uicameraeditdialog.cpp:1290) before BuildCreate adds createDialog to
+        // layer: host it on a modal CanvasLayer above layer (and below MessageBoxLayer's 12) so auto-open sits above Customize.
+        if (guideMovieLayer == null)
+        {
+            guideMovieLayer = new CanvasLayer { Name = "GuideMovieLayer", Layer = layer.Layer + 1 };
+            AddChild(guideMovieLayer);
+        }
+        guideMovieLayer.AddChild(m);
         m.AddChild(new MovieVideo(m, uiPacks ?? packs, () => FindVideoPlayer(m)));
     }
 
