@@ -297,4 +297,45 @@ public partial class MeratMarketDialogTests
         Assert.That(c.IsClosed, Is.True);
         Assert.That(c.Key(true), Is.False);
     }
+
+    /// <summary>CUIService::FUN_141add520 (uiservice.cpp:1129) -> FUN_141add880 (:1437) and UIMeratMarketDialog::SearchByText
+    /// (uimeratmarketdialog.cpp:6551): confirm box OK opens the market (empty arg) or searches by text on tab 8.</summary>
+    [Test, GameData]
+    public void AskOpenMeretMarketAndSearchByTextOpenSearchTabOrInvokeMovie()
+    {
+        var boxes = new List<Ms2.Ui.Hud.MessageBoxData>();
+        int opened = 0;
+        var searched = new List<string>();
+
+        // Cancel (result 1) does nothing
+        var b0 = MeratMarketDialogController.ShowAskOpenMeretMarket("need ticket", "Ticket", boxes.Add, () => opened++, searched.Add);
+        b0.Callback(1, b0);
+        Assert.That((opened, searched.Count, b0.Type), Is.EqualTo((0, 0, 1)));
+
+        // OK (result 0) with empty search arg opens market
+        var b1 = MeratMarketDialogController.ShowAskOpenMeretMarket("open market", "", boxes.Add, () => opened++, searched.Add);
+        b1.Callback(0, b1);
+        Assert.That((opened, searched.Count), Is.EqualTo((1, 0)));
+
+        // OK (result 0) with item name searches in market
+        var b2 = MeratMarketDialogController.ShowAskOpenMeretMarket("need ticket", "Alliance Ticket", boxes.Add, () => opened++, searched.Add);
+        b2.Callback(0, b2);
+        Assert.That((opened, searched), Is.EqualTo((1, new[] { "Alliance Ticket" })));
+
+        // Pre-load SearchByText opens on tab 8 and consumes PendingSearchText on LoadTab(8)
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController { Send = _ => { } };
+        c.SearchByText("Alliance Ticket");
+        Assert.That((c.OpenTab, c.PendingSearchText), Is.EqualTo((8, "Alliance Ticket")));
+        var (_, errs, tick) = Load(c, model);
+        tick();
+        Assert.That(c.Tab, Is.EqualTo(8));
+        Assert.That(c.PendingSearchText, Is.Null, "LoadTab(8) handed searchItemLinkData to the movie");
+
+        // Loaded SearchByText invokes searchFromItemLink immediately without leaving pending text or runtime errors
+        c.SearchByText("Second Query");
+        tick();
+        Assert.That(c.PendingSearchText, Is.Null);
+        Assert.That(errs, Is.Empty);
+    }
 }

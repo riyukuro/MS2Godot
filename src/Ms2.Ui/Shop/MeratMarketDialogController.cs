@@ -2,6 +2,7 @@ using System.Globalization;
 using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Shop;
@@ -121,9 +122,10 @@ public sealed class MeratMarketDialogController : UiController
     readonly SortedDictionary<string, MeratBanner> banners = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>m_dirty flag 2: the home banners are to be built again at the next frame.</summary>
     bool bannersDirty;
-    /// <summary>m_2f3: the dialog was opened on a query (OpenBannerProduct, OpenBannerSeller, OpenBannerSearch, OnModelLoaded,
-    /// RunQuery, SearchByText, SearchByCategory). STILL-OPEN: none of these setters is ported, so it stays false.</summary>
+    /// <summary>m_2f3: the dialog was opened on a query (SearchByText / RunQuery).</summary>
     bool queryOpened;
+    /// <summary>m_query.m_strText for SearchByText (@0x14130fa40, uimeratmarketdialog.cpp:6551): pending text search on tab 8.</summary>
+    public string PendingSearchText { get; private set; }
     /// <summary>OnClickPreview (@0x141301710): GetInteriorPreviewDialog(0x4ee3)->FUN_140f4cd90(item id).</summary>
     public Action<int> OpenInteriorPreview;
 
@@ -226,6 +228,58 @@ public sealed class MeratMarketDialogController : UiController
         Array.Clear(loaded);
         SendPending = SearchPending = false;
         eventTabAdded = LimitedShown = loadDone = queryOpened = bannersDirty = false;
+        PendingSearchText = null;
+    }
+
+    /// <summary>
+    /// UIMeratMarketDialog::SearchByText (@0x14130fa40, uimeratmarketdialog.cpp:6551-6560) and RunQuery (@0x141308ce0,
+    /// :5216-5242): sets a tab-8 text query; when the movie is already loaded, clears any pending search and invokes
+    /// searchFromItemLink on it; when not yet open/loaded, holds the query for LoadTab(8) (searchItemLinkData, :1417-1421).
+    /// </summary>
+    public void SearchByText(string text)
+    {
+        string q = text ?? "";
+        PendingSearchText = q;
+        queryOpened = true;
+        OpenTab = 8;
+        if (!IsClosed && loadDone && Host?.Entity != null)
+        {
+            SendPending = SearchPending = false;
+            var obj = BuildTextSearchQuery(q);
+            PendingSearchText = null;
+            Host.Invoke(Host.Entity, "searchFromItemLink", obj);
+        }
+    }
+
+    /// <summary>UIMeratMarketDialog::BuildQuery (@0x1412efa90, uimeratmarketdialog.cpp:1665-1684) for a text query (category 4, tab 8).</summary>
+    object BuildTextSearchQuery(string text) => Host.Obj(
+        ("marketSN", ""),
+        ("selectedTab", 8),
+        ("selectedCategoryIndex", 0),
+        ("isUgc", false),
+        ("searchText", text ?? ""));
+
+    /// <summary>
+    /// CUIService::FUN_141add520 (@0x141add520, uiservice.cpp:1129-1138) and its callback FUN_141add880 (@0x141add880,
+    /// :1437-1451): shows a type-1 confirm box with <paramref name="text"/>; on OK (result 0), opens the Meret Market
+    /// (0x4ec1) when <paramref name="searchArg"/> is empty, else runs SearchByText(<paramref name="searchArg"/>).
+    /// </summary>
+    public static MessageBoxData ShowAskOpenMeretMarket(
+        string text, string searchArg, Action<MessageBoxData> showBox,
+        Action openMarket, Action<string> searchInMarket)
+    {
+        string arg = searchArg ?? "";
+        var box = MessageBoxQueue.CreateWithCallback(text ?? "", 1, (result, _) =>
+        {
+            if (result == 0)
+            {
+                if (arg.Length == 0) openMarket?.Invoke();
+                else searchInMarket?.Invoke(arg);
+            }
+            return true;
+        });
+        showBox?.Invoke(box);
+        return box;
     }
 
     /// <summary>DefaultTab (@0x14130abd0, uimeratmarketdialog.cpp:5603): the asked tab (the client's MeratMarketOpenTab game event),
@@ -676,6 +730,11 @@ public sealed class MeratMarketDialogController : UiController
             case 8:
                 data.Add(("arrSearch", ToArray(new[] { Host.Obj(("label", "$s_meratmarket_search_category"), ("findWord", ""), ("id", 1)) })));
                 AddGenderJob(data, false);
+                if (!string.IsNullOrEmpty(PendingSearchText))
+                {
+                    data.Add(("searchItemLinkData", BuildTextSearchQuery(PendingSearchText)));
+                    PendingSearchText = null;
+                }
                 break;
         }
         if (Page(tab) is { } page)

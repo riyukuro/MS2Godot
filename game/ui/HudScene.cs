@@ -3351,6 +3351,8 @@ public partial class HudScene : Node, IUiStageHost
             // DAT_143ab2878 / DAT_143ab287c, the last RequestFieldEnter (the quest buttons read them the same way)
             FieldEntry = () => Ms2Godot.Net.LiveSession.Instance?.CurrentEntry is { } e ? (e.FieldType, e.InstanceType) : (0, 0),
             AutoOpenOff = () => GameOptions.LearningQuest.Value || learningAutoOpenOff,
+            // MyPC::HasNoHome (mypc.cpp:2075, uilearningquestdialog.cpp:172): true offline or without a home
+            HasNoHome = () => live == null || live.Home.HasNoHome,
             CharacterFile = folders == null ? null : System.IO.Path.Combine(folders.Value.Character, "learningQuestCharacter.xml"),
             AccountFile = folders == null ? null : System.IO.Path.Combine(folders.Value.Account, "learningQuestAccount.xml"),
         };

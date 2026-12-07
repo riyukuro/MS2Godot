@@ -16,9 +16,7 @@ namespace Ms2.Ui.Hud;
 /// quest or level change when a learning quest not seen before can start (vfunc_72).
 /// </summary>
 /// <remarks>
-/// STILL-OPEN: HasNoHome (mypc.cpp:2075) needs the character's UGC map info (m_sp1618), which the HUD is not fed, so
-/// <see cref="HasNoHome"/> answers as the client without it (no home); it then opens the model house dialog 0x4f3f
-/// (<see cref="UgcModelHouseDialogController"/>). The status listener's vfunc_12 and which status events reach vfunc_oa0_9 are not traced; the HUD calls
+/// STILL-OPEN: the status listener's vfunc_12 and which status events reach vfunc_oa0_9 are not traced; the HUD calls
 /// <see cref="MarkDirty"/> on a level change and a quest record change.
 /// </remarks>
 public sealed class LearningQuestController : UiController

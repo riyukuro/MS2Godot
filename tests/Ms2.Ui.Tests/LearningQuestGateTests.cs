@@ -131,4 +131,31 @@ public class LearningQuestGateTests
         Assert.That(c.PickFirst(false), Is.True);
         Assert.That(log, Is.EqualTo(new[] { "open" }));
     }
+
+    /// <summary>UILearningQuestDialog::vfunc_28 (@0x140ea12a0, uilearningquestdialog.cpp:172) with OwnHome.HasNoHome
+    /// (MyPC::HasNoHome, mypc.cpp:2075): gotoField 62000000 opens the model house only while the character has no home.</summary>
+    [Test]
+    public void HomeLearningQuestChecksOwnHomeBeforeOpeningModelHouse()
+    {
+        var c = Guide(out _);
+        c.Rows.Clear();
+        c.Rows[1] = new LearningQuestController.Learning(1, 1, "movie", 1, 100, 0, 62000000, 0, 0);
+        var home = new OwnHome();
+        c.HasNoHome = () => home.HasNoHome;
+        int modelHouse = 0;
+        var started = new List<int>();
+        c.OpenModelHouse += () => modelHouse++;
+        c.SendStart += started.Add;
+        Assert.That(c.PickFirst(false), Is.True);
+
+        // No home info -> HasNoHome true -> opens model house, sends no Quest 0x10
+        c.OnCallback("onOk", Array.Empty<object>());
+        Assert.That((modelHouse, started.Count), Is.EqualTo((1, 0)));
+
+        // Home owned (HomeId != 0) -> HasNoHome false -> sends Quest 0x10, does not open model house
+        home.Apply(new Ms2.Net.Packets.ResponseCubeHomeInfo(1, 1, 2000001, 1, "", 12345, 0, 0, 0), 1, out _);
+        Assert.That(home.HasNoHome, Is.False);
+        c.OnCallback("onOk", Array.Empty<object>());
+        Assert.That((modelHouse, started), Is.EqualTo((1, new[] { 1 })));
+    }
 }

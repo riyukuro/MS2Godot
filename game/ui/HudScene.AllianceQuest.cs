@@ -66,8 +66,15 @@ public partial class HudScene
         {
             if (GetTree().GetFirstNodeInGroup(Player.Group) is Player me) World.NpcTalk.PlayVoiceAt(voice, me.GlobalPosition);
         };
-        // CUIService::FUN_141add520: the meret market (0x4ec1) is not ported, STILL-OPEN
-        c.OpenMeretMarket += (text, item) => GD.Print($"alliance quest: ticket shortage ({item}), the meret market is not ported");
+        // CUIService::FUN_141add520 (@0x141add520, uiservice.cpp:1129) -> FUN_141add880 (:1437): confirm box, OK opens 0x4ec1 or searches by item name
+        c.OpenMeretMarket += (text, item) =>
+        {
+            BindBoxAnswers();
+            Ms2.Ui.Shop.MeratMarketDialogController.ShowAskOpenMeretMarket(
+                text, item, MessageBoxQueue.Show,
+                () => OpenMeratMarket(),
+                search => OpenMeratMarketSearch(search));
+        };
         c.Unloaded += () => { allianceQuestMovie?.Host.Unload(); allianceQuestMovie?.QueueFree(); allianceQuestMovie = null; };
         allianceQuest = c;
         allianceQuestMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));

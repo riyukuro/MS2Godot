@@ -49,8 +49,9 @@ public partial class HudScene
         OpenMeratMarket();
     }
 
-    /// <summary>UIMeratMarketDialog's movie over the HUD, on the tab <paramref name="tab"/> (-1 = the home tab).</summary>
-    public MeratMarketDialogController OpenMeratMarket(int tab = -1)
+    /// <summary>UIMeratMarketDialog's movie over the HUD, on the tab <paramref name="tab"/> (-1 = the home tab),
+    /// optionally pre-seeded with a SearchByText query (<paramref name="searchText"/>).</summary>
+    public MeratMarketDialogController OpenMeratMarket(int tab = -1, string searchText = null)
     {
         if (meratMarket is { IsClosed: false }) return null;
         if (GuideRefusesOpen("MeratMarketDialog")) return null;
@@ -106,6 +107,7 @@ public partial class HudScene
         c.CloseRegisterDialog = () => { if (meratRegister is { IsClosed: false }) meratRegister.Close(); };
         // vfunc_65 (MeretMarket 0x6b, 0x16, 0x67) runs before the movie loads (the MovieDialog loads in its constructor): the 0x67
         // request drops the held ads first, so BuildTabs adds no limited tab from an earlier answer and the answer appends it once
+        if (!string.IsNullOrEmpty(searchText)) c.SearchByText(searchText);
         c.Open();
         if (meratMarketMovie != null) { meratMarketMovie.Host.Unload(); meratMarketMovie.QueueFree(); meratMarketMovie = null; }
         BindBoxAnswers();
@@ -130,6 +132,18 @@ public partial class HudScene
         meratMarket = c; meratMarketMovie = m;
         uiRoot.AddChild(m);
         return c;
+    }
+
+    /// <summary>CUIService::FUN_141add880 (@0x141add880, uiservice.cpp:1444-1447) -> UIMeratMarketDialog::SearchByText
+    /// (@0x14130fa40, uimeratmarketdialog.cpp:6551): runs the text search on the open market, or opens it on tab 8 with it.</summary>
+    public MeratMarketDialogController OpenMeratMarketSearch(string text)
+    {
+        if (meratMarket is { IsClosed: false } open)
+        {
+            open.SearchByText(text);
+            return open;
+        }
+        return OpenMeratMarket(8, text);
     }
 
     /// <summary>UIMeratMarketRegisterDialog (0x4ec5): the item listing dialog.</summary>
