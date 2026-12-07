@@ -12,9 +12,9 @@ namespace Ms2.Ui.Hud;
 /// (PostEmoticonSelected @0x140bd28b0). The dialog is registered with the game scene (CUIService, uiservice.cpp:2658), so
 /// CChatEmoticonCli finds it while closed too (FindChatEmoticonDialog): <see cref="Attach"/> hooks the state for the scene's
 /// life, and a pack added while closed is marked new for the next open; the unload (vfunc_26) clears the marks.
-/// STILL-OPEN: onClickShopButton and the shop tab (-2) open the Merat market dialog (OnClickShopButton @0x140bd2990,
-/// SearchByCategory(1, 0x9dd0)), which is not ported, so they do nothing; onFocusIn / onFocusOut / onShiftRClick are
-/// not handled by the client's vfunc_28 either.
+/// onClickShopButton and the shop tab (-2) open the Merat market dialog on tab 1, category 0x9dd0
+/// (OnClickShopButton @0x140bd2990, uichatemoticondialog.cpp:143); onFocusIn / onFocusOut / onShiftRClick are not
+/// handled by the client's vfunc_28 either.
 /// </summary>
 public sealed class ChatEmoticonDialogController : UiController
 {
@@ -27,6 +27,9 @@ public sealed class ChatEmoticonDialogController : UiController
     public const string FavoritesIcon = "./Data/Resource/Image/Emoticon/Category/tab_bookmark.png";
     /// <summary>The shop tab's id (SelectTab's -2).</summary>
     public const int ShopTab = -2;
+    /// <summary>OnClickShopButton (@0x140bd2990, uichatemoticondialog.cpp:148-150): SearchByCategory(1, 0x9dd0).</summary>
+    public const int ShopMarketTab = 1;
+    public const int ShopMarketCategory = 0x9dd0;
     /// <summary>The guide occurrence AddNewGroup queues (GuideOccurrence.ChatEmoticon).</summary>
     public const int ChatEmoticonOccurrence = 9;
 
@@ -46,6 +49,9 @@ public sealed class ChatEmoticonDialogController : UiController
     public Action<int, int> QueueOccurrence;
     /// <summary>CStringTable common string by id (blocks 0xb8 / 0xb9).</summary>
     public Func<int, string> CommonText = _ => "";
+    /// <summary>OnClickShopButton (@0x140bd2990, uichatemoticondialog.cpp:143): FindMeratMarketDialog(0x4ec1)
+    /// SearchByCategory(tab, category) + SetTopMostLayer.</summary>
+    public Action<int, int> OpenShop = (_, _) => { };
 
     public ChatEmoticonDialogController(ChatEmoticonState state) { this.state = state; }
 
@@ -236,8 +242,9 @@ public sealed class ChatEmoticonDialogController : UiController
     /// <summary>PostEmoticonSelected (@0x140bd28b0): NotifyChatEmoticonSelected(current messenger name, id).</summary>
     public void PostEmoticonSelected(uint id) => Selected(CurrentMessenger() ?? "", id);
 
-    /// <summary>OnClickShopButton (@0x140bd2990). STILL-OPEN: the Merat market dialog (0x4ec1, SearchByCategory(1, 0x9dd0)).</summary>
-    public void OnClickShopButton() { }
+    /// <summary>OnClickShopButton (@0x140bd2990, uichatemoticondialog.cpp:143): opens UIMeratMarketDialog (0x4ec1)
+    /// on tab 1, category 0x9dd0 and brings it to front.</summary>
+    public void OnClickShopButton() => OpenShop(ShopMarketTab, ShopMarketCategory);
 
     /// <summary>GetEmoticonCommand (@0x140bd2720): the emoticon's ":command:", "" when unknown.</summary>
     public string GetEmoticonCommand(uint id) => state.Table.GetEmoticon(id)?.Command ?? "";

@@ -14,7 +14,7 @@ namespace Ms2Godot.Ui;
 /// Offline the state is empty (no packs owned) and nothing is sent.
 /// The group messenger windows use the same dialog, state and send: eventChatEmoticonOpen, ChatSticker 4/5/6, and the preview.
 /// ChatStamp 4 (the answer to a group window's ChatSticker 4) reaches that window's SendEmoticonImage.
-/// STILL-OPEN: the Merat shop button (0x4ec1).
+/// The shop button / shop tab (-2) opens UIMeratMarketDialog (0x4ec1) on tab 1, category 0x9dd0.
 /// </summary>
 public partial class HudScene
 {
@@ -90,6 +90,7 @@ public partial class HudScene
             CurrentMessenger = () => ChatLog.GetCurrentName(),   // PostEmoticonSelected: GetState()->GetCurrentName() (uichatemoticondialog.cpp:504)
             CommonText = id => MessageBoxData.Common(id),
             QueueOccurrence = (kind, arg) => Ms2.Ui.Guide.GuideManager.Current?.QueueOccurrence(kind, arg),
+            OpenShop = OpenMeratMarketCategory,
             Send = p =>
             {
                 if (live != null) live.SendTalk(p);

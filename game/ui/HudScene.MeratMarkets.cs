@@ -49,6 +49,18 @@ public partial class HudScene
         OpenMeratMarket();
     }
 
+    /// <summary>UIChatEmoticonDialog::OnClickShopButton (@0x140bd2990, uichatemoticondialog.cpp:143): opens or focuses
+    /// UIMeratMarketDialog (0x4ec1) on <paramref name="tab"/> and searches <paramref name="category"/>.</summary>
+    public void OpenMeratMarketCategory(int tab, int category)
+    {
+        if (meratMarket is not { IsClosed: false }) OpenMeratMarket(tab);
+        if (meratMarket is { IsClosed: false })
+        {
+            meratMarket.SearchByCategory(tab, category);
+            if (meratMarketMovie != null) uiRoot.MoveChild(meratMarketMovie, -1);
+        }
+    }
+
     /// <summary>UIMeratMarketDialog's movie over the HUD, on the tab <paramref name="tab"/> (-1 = the home tab),
     /// optionally pre-seeded with a SearchByText query (<paramref name="searchText"/>).</summary>
     public MeratMarketDialogController OpenMeratMarket(int tab = -1, string searchText = null)

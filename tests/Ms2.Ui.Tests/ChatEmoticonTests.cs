@@ -480,4 +480,56 @@ public class ChatEmoticonTests
         Assert.That(lines[0].Message, Does.Contain($"vspace='{e.VSpace}'"));
         Assert.That(lines[0].Message.Contains("width=") , Is.EqualTo(e.Width != 0 || e.Height != 0));
     }
+
+    /// <summary>UIChatEmoticonDialog::OnClickShopButton (@0x140bd2990, uichatemoticondialog.cpp:143) and SelectTab(-2)
+    /// (@0x140bd27e0): both invoke OpenShop(1, 0x9dd0), which drives UIMeratMarketDialog::SearchByCategory(1, 0x9dd0)
+    /// while SelectTab(-2) keeps the previous tab selected.</summary>
+    [Test]
+    [GameData]
+    public void ShopButtonAndShopTabOpenMeratMarketCategory0x9dd0()
+    {
+        var t = Table();
+        uint g = BigGroup(t);
+        var s = State(1000);
+        s.AddGroup(g, 5000);
+        var c = Dialog(s, out _, out _);
+        int cat = (int)t.GetEmoticonsByGroup(g)[0].CategoryId;
+        c.SelectTab(cat);
+
+        var shopCalls = new List<(int Tab, int Category)>();
+        var marketSent = new List<IOutPacket>();
+        var market = new Ms2.Ui.Shop.MeratMarketDialogController
+        {
+            Categories = Ms2.Ui.Shop.ShopCategoryTable.Of(packs),
+            Send = marketSent.Add,
+        };
+        c.OpenShop = (tab, category) =>
+        {
+            shopCalls.Add((tab, category));
+            market.SearchByCategory(tab, category);
+        };
+
+        // Both onClickShopButton and shop tab (-2) call OpenShop(1, 0x9dd0)
+        c.OnCallback("onClickShopButton", Array.Empty<object>());
+        c.OnCallback("onSelectTab", new object[] { ChatEmoticonDialogController.ShopTab });
+        Assert.That(shopCalls, Is.EqualTo(new[] { (1, 0x9dd0), (1, 0x9dd0) }));
+        Assert.That(c.SelectedTab, Is.EqualTo(cat), "shop tab (-2) restores previous tab");
+        Assert.That(market.OpenTab, Is.EqualTo(1));
+
+        // Loading the market opens tab 1 with the queued searchItemLinkData; searching an existing tab-1 category (40600) ticks out a search packet
+        var m = new UiModel(tables) { Keys = keys };
+        UiFixture.Apply(m);
+        var (rt, p) = src.Open(market.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1920; p.StageH = 1080;
+        var h = new UiHost(p, market, m);
+        Assert.That(h.Load(), Is.True, market.Movie + " load: " + string.Join("; ", rt.Errors));
+        p.Tick();
+        market.Tick();
+        Assert.That(market.Tab, Is.EqualTo(1));
+        market.SearchByCategory(1, 40600);
+        p.Tick();
+        market.Tick();
+        Assert.That(market.Category, Is.EqualTo(40600));
+        Assert.That(marketSent.OfType<MeretMarketSearchRequest>().Count(), Is.GreaterThanOrEqualTo(1));
+    }
 }
