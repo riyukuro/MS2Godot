@@ -6,18 +6,18 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// UIMasteryDialog (UI id 0x4f1e, ms2/client/ms2/uimasterydialog.cpp): the game menu's mastery dialog. The main tabs are
-/// 0 gathering, 1 manufacturing and 3 magic scroll (ported here), 2 housing (not ported). Each main tab has sub-tabs, one
-/// per mastery type; a sub-tab shows the level control (grade bar and the grade rewards) and the list of recipes, and a
-/// click on a recipe the recipe page with its craft button. The craft box asks for the count, then each craft is a cast of the
-/// casting bar that ends in a Mastery packet (mode 2).
+/// 0 gathering, 1 manufacturing, 2 housing / pet taming, and 3 magic scroll. Each main tab has sub-tabs; a sub-tab shows
+/// the level control (grade bar and the grade rewards) and the list of recipes or housing categories, and a click on a row
+/// opens the recipe or furniture page. The craft box asks for the count, then each craft is a cast of the casting bar that
+/// ends in a Mastery packet (mode 2) or EnchantScroll (mode 4).
 /// </summary>
 /// <remarks>
+/// Main tab 2 (FUN_140eb2460 @0x140eb2460, FUN_140eb24a0, UpdateHousingList @0x140eb2d10, FUN_140eb3010 @0x140eb3010):
+/// slot 8 is housing mastery (grade bar, interior bonus categories, furniture grid with unlock/sort and "housingSlot" tooltip);
+/// slot 9 (feature 0x8d) is pet taming mastery (type 0xb recipes and crafting).
 /// Main tab 3 (UpdateMagicScrollList @0x140eb3460, UpdateMagicScrollPage @0x140eb4210, CraftMagicScroll @0x140eb5e60): the sub-tabs
 /// are the enchant, restore, fracto and protected scroll recipe types; the slot and grade filters (onChangeFilter) pick the
 /// recipes of CEnchantScrollTable; a craft sends EnchantScroll mode 4 per cast (OnCastingFinished @0x140eaf840).
-/// STILL-OPEN: main tab 2 (housing, furniture and the pet taming list): its sub-tabs, lists and
-/// pages are not ported; that tab shows empty sub-tabs and its callbacks do nothing. The game menu's mastery count has no
-/// housing part (FUN_141938ae0(0x4f1e) adds FUN_140930e10's housing grades, which need that tab).
 /// STILL-OPEN: the equipment's ability rate (CEquipment::GetAbilityRate, types 3 to 6 adjust the reward count, types 7 to 10 the
 /// mastery points shown) is not tracked, so it is 0 here and the numbers are the unadjusted ones.
 /// STILL-OPEN: the home text of the production recipes of types 5 and 6 (the house service: "my home" or "other's home") needs
@@ -77,6 +77,18 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// <summary>FUN_140930e10: the housing grades with a reward to claim (<see cref="HousingState.ClaimableGrades"/>), 0 without a
     /// local player.</summary>
     public Func<int> HousingClaimable = () => 0;
+    /// <summary>CMasteryInteriorTable for main tab 2 housing grade bar (FUN_140eb24a0 @0x140eb24a0).</summary>
+    public Func<Ms2.Formats.World.MasteryInteriorTable> MasteryInterior = () => null;
+    /// <summary>The player's housing state (grade, exp, rewarded grades) for main tab 2.</summary>
+    public Func<HousingState> Housing = () => null;
+    /// <summary>CItemDataTable::GetHousingByCategory for main tab 2 furniture page (FUN_140eb3010 @0x140eb3010).</summary>
+    public Func<Ms2.Formats.World.HousingTable> HousingItems = () => null;
+    /// <summary>DAT_143ab2e20.FindItemById (uimasterydialog.cpp:1036): player owns the furniture item.</summary>
+    public Func<int, bool> HasOwnedFurniture = _ => false;
+    /// <summary>Owned furniture item ids for GMS2 per-item category lookup (optional).</summary>
+    public Func<IEnumerable<int>> OwnedFurnitureIds = () => Array.Empty<int>();
+    /// <summary>CAchieveManager::IsGradeCleared (uimasterydialog.cpp:1940): trophy unlock check.</summary>
+    public Func<int, int, bool> IsAchieveGradeCleared = (_, _) => false;
     /// <summary>Mastery mode 2 with the recipe id (<see cref="Ms2.Net.Packets.MasteryCraftRequest"/>).</summary>
     public event Action<int> SendCraft;
     /// <summary>EnchantScroll mode 4 with the recipe id (<see cref="Ms2.Net.Packets.EnchantScrollCraftRequest"/>).</summary>
@@ -247,11 +259,12 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         return n;
     }
 
-    /// <summary>CMasteryManager::GetTotalClaimableRewardLevels (masterymanager.cpp:78): the claimable count of all types,
-    /// the game menu's mastery count (FUN_141938ae0(0x4f1e)) without the housing grades (FUN_140930e10, STILL-OPEN).</summary>
+    /// <summary>CMasteryManager::GetTotalClaimableRewardLevels (masterymanager.cpp:78) + FUN_140930e10 housing grades
+    /// (uigamemenudialog.cpp FUN_141938ae0(0x4f1e)): 0 without a local player.</summary>
     public int TotalClaimableRewardLevels()
     {
-        int n = 0;
+        if (Manager is not { HasLocalPlayer: true }) return 0;
+        int n = HousingClaimable();
         for (int type = 0; type < 12; type++) n += ClaimableRewardLevels(type);
         return n;
     }
@@ -387,8 +400,15 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         if (Is("onSelectMastery"))
         {
             if (!any) return true;
-            if (MainTabIndex() is 0 or 1) SelectMastery(CurrentType(), false);
-            else if (MainTabIndex() == 3) UpdateMagicScrollList();
+            switch (MainTabIndex())
+            {
+                case 0 or 1: SelectMastery(CurrentType(), false); break;
+                case 2:
+                    if (CurrentSlot() == 8) UpdateHousing();
+                    else if (CurrentSlot() == 9) SelectMastery(CurrentType(), false);   // type 0xb (pet taming)
+                    break;
+                case 3: UpdateMagicScrollList(); break;
+            }
             return true;
         }
         if (Is("onSelectList")) { if (any) OnSelectList(Rt.ToInt32(args[0])); return true; }
@@ -406,8 +426,9 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         if (Is("onCraftOk"))
         {
             if (!any) return true;
-            if (MainTabIndex() == 1) OpenCraftBox(Rt.ToInt32(args[0]));
-            else if (MainTabIndex() == 3) CraftMagicScroll(Rt.ToInt32(args[0]));
+            int id = Rt.ToInt32(args[0]);
+            if (MainTabIndex() is 1 or 2) OpenCraftBox(id);       // uimasterydialog.cpp:536-541 (FUN_140eb55e0 / FUN_140eb5e30)
+            else if (MainTabIndex() == 3) CraftMagicScroll(id);
             return true;
         }
         if (Is("onDebug"))
@@ -426,18 +447,35 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         return false;
     }
 
-    /// <summary>vfunc_49 (@0x140eaed30), after UIObject's: "masteryRecipe" on main tab 1: the recipe's first reward item as a tooltip.</summary>
+    /// <summary>vfunc_49 (@0x140eaed30, uimasterydialog.cpp:445-476), after UIObject's: "housingSlot" (flags 8, align 7)
+    /// and "masteryRecipe" on main tab 1 (flags 0x800, align 7).</summary>
     public override IDictionary<string, object> GetTooltip(object[] args)
     {
-        if (args is not { Length: > 1 } || Rt.ToString(args[0]) != "masteryRecipe") return null;
-        if (MainTabIndex() != 1 || !Model.HasLocalPlayer) return null;
-        if (Table.FirstItem(Rt.ToInt32(args[1])) is not { } first) return null;
-        var item = Item.Create(Model.Tables.Items, first.ItemId, first.Rank);
-        if (item == null) return null;
-        var tip = new ItemTooltip(Model, 0x800);
-        if (!tip.Fill(item)) return null;
-        tip.Data.SetTooltipAlign(7);
-        return tip.Data;
+        if (args is not { Length: > 1 } || !Model.HasLocalPlayer) return null;
+        string kind = Rt.ToString(args[0]);
+        if (kind == "housingSlot")
+        {
+            int itemId = (int)Rt.ToUint32(args[1]);
+            int rank = ItemTooltip.ItemRank(Model.Tables.Items, itemId);
+            var item = Item.Create(Model.Tables.Items, itemId, rank);
+            if (item == null) return null;
+            var tip = new ItemTooltip(Model, 8);
+            if (!tip.Fill(item)) return null;
+            tip.Data.SetTooltipAlign(7);
+            return tip.Data;
+        }
+        if (kind == "masteryRecipe")
+        {
+            if (MainTabIndex() != 1) return null;
+            if (Table.FirstItem(Rt.ToInt32(args[1])) is not { } first) return null;
+            var item = Item.Create(Model.Tables.Items, first.ItemId, first.Rank);
+            if (item == null) return null;
+            var tip = new ItemTooltip(Model, 0x800);
+            if (!tip.Fill(item)) return null;
+            tip.Data.SetTooltipAlign(7);
+            return tip.Data;
+        }
+        return null;
     }
 
     // ---- level control, list and page -----------------------------------------------------------------------------
@@ -588,13 +626,167 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         restoring = false;
     }
 
-    /// <summary>OnSelectList (@0x140eb5450): the recipe's page (tabs 0 and 1), the selection kept for the slot.</summary>
+    /// <summary>OnSelectList (@0x140eb5450, uimasterydialog.cpp:1340-1360): recipe page on tabs 0/1 and tab 2 slot 9,
+    /// furniture page on tab 2 slot 8, scroll page on tab 3; selection kept for the slot.</summary>
     void OnSelectList(int id)
     {
-        if (MainTabIndex() is 0 or 1) UpdateRecipePage(id, false);
-        else if (MainTabIndex() == 3) UpdateMagicScrollPage(id);
+        switch (MainTabIndex())
+        {
+            case 0 or 1: UpdateRecipePage(id, false); break;
+            case 2:
+                if (CurrentSlot() == 8) UpdateHousingPage(id);
+                else if (CurrentSlot() == 9) UpdateRecipePage(id, false);
+                break;
+            case 3: UpdateMagicScrollPage(id); break;
+        }
         selected = id;
         if (Host.Child("m_objectList") is { } list) selectedIndex[CurrentSlot()] = Rt.ToInt32(Host.Get(list, "selectedIndex"));
+    }
+
+    // ---- housing tab (main tab 2, slot 8) -------------------------------------------------------------------------
+
+    /// <summary>UIMasteryDialog::FUN_140eb2460 (@0x140eb2460, uimasterydialog.cpp:923-929): refreshes housing level control
+    /// and category list when slot 8 is selected.</summary>
+    public void UpdateHousing()
+    {
+        if (Host?.Entity == null || CurrentSlot() != 8) return;
+        UpdateHousingLevelControl();
+        UpdateHousingList();
+    }
+
+    /// <summary>UIMasteryDialog::FUN_140eb24a0 (@0x140eb24a0, uimasterydialog.cpp:932-981): populates m_levelControl with
+    /// housing grades 1..MaxGrade, job-filtered reward bindings, and setPcGrade.</summary>
+    void UpdateHousingLevelControl()
+    {
+        if (!Model.HasLocalPlayer || Host?.Entity == null || Host.Child("m_levelControl") is not { } level) return;
+        var interior = MasteryInterior();
+        var h = Housing();
+        if (interior == null || h == null) return;
+        Mastery.Clear();
+        Host.Invoke(level, "removeGradeAll");
+        ushort cur = h.Grade;
+        int max = interior.MaxGrade;
+        int sum = 0;
+        ulong sumCur = 0;
+        var rows = new List<object>();
+        for (int g = 1; g <= max; g++)
+        {
+            var jobItems = new List<Ms2.Formats.World.MasteryInteriorTable.GradeItem>();
+            foreach (var it in interior.Items(g))
+                if (it.ItemId != 0 && ItemData((int)it.ItemId) is { } d && d.IsJobRecommended(Pc.JobGroup))
+                    jobItems.Add(it);
+            if (g != 1 && jobItems.Count == 0) continue;
+            int add = (int)(interior.Value(g) ?? 0);
+            sum += add;
+            if (g <= cur) sumCur += (ulong)add;
+            bool rewarded = h.RewardedGrades.Contains(g);
+            string state = rewarded ? "inactive" : cur >= g ? "active" : "lock";
+            var fields = new List<(string, object)>
+            {
+                ("id", g), ("level", (uint)sum), ("levelStr", ClientFormat.Format(Common("s_mastery_housing_grade"), g)),
+                ("state", state),
+            };
+            if (jobItems.Count > 0)
+            {
+                var first = jobItems[0];
+                fields.Add(("binding", Mastery.BindNewItem((int)first.ItemId, first.Rank, first.Count)));
+            }
+            rows.Add(Host.Obj(fields.ToArray()));
+        }
+        ulong curTotal = sumCur + (ulong)Math.Max(0L, h.Exp);
+        Host.Invoke(level, "setGrade", rows, (double)curTotal, 0);
+        string gradeText = ClientFormat.Format("{0} {1}", Common("s_mastery_housing"),
+            ClientFormat.Format(Common("s_mastery_housing_grade"), (int)cur));
+        if (cur >= max && max > 0)
+        {
+            Host.Invoke(level, "setPcGrade", 1, 1, gradeText, 1);
+        }
+        else if (interior.Value(cur + 1) is { } nextVal)
+        {
+            Host.Invoke(level, "setPcGrade", (double)Math.Max(0L, h.Exp), nextVal, gradeText, 0);
+        }
+    }
+
+    /// <summary>UIMasteryDialog::UpdateHousingList (@0x140eb2d10, uimasterydialog.cpp:984-1012): lists bonus interior
+    /// categories when feature 0xdb is enabled, using UIMasteryDialog_renderer_housing (rowHeight 0x39).</summary>
+    void UpdateHousingList()
+    {
+        if (!Model.HasLocalPlayer || Host?.Entity == null) return;
+        ClearPage();
+        ushort cur = Housing()?.Grade ?? 0;
+        if (Host.Child("m_objectList") is not { } list) return;
+        var data = Host.Get(list, "dataProvider");
+        Host.Invoke(data, "cleanUp");
+        Host.Set(list, "itemRendererName", "UIMasteryDialog_renderer_housing");
+        Host.Set(list, "rowHeight", 0x39);
+        if (Model.IsFeatureEnabled(0xdb) && Model.Tables.CubeInteriors is { } interiors)
+        {
+            foreach (int key in interiors.BonusCategories)
+            {
+                ushort reqLv = interiors.RequireLevel(key) ?? 1;
+                Host.Invoke(data, "push", Host.Obj(("id", (uint)key), ("level", (int)reqLv),
+                    ("name", Model.Tables.UgcCubeCategoryName(key)), ("active", cur >= reqLv)));
+            }
+        }
+        RestoreListSelection();
+    }
+
+    /// <summary>UIMasteryDialog::FUN_140eb3010 (@0x140eb3010, uimasterydialog.cpp:1015-1046): builds the furniture page for
+    /// category <paramref name="categoryId"/>, sorted by <see cref="CompareHousingItems"/> and filtered by price/ownership.</summary>
+    void UpdateHousingPage(int categoryId)
+    {
+        if (Host?.Entity == null) return;
+        ClearPage();
+        if (!Model.HasLocalPlayer) return;
+        var interiors = Model.Tables.CubeInteriors;
+        if (interiors == null || interiors.RequireLevel(categoryId) == null) return;
+        var furn = HousingPageRows(categoryId);
+        if (furn == null) return;
+        var page = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        foreach (var row in furn)
+            Host.Invoke(page, "push", Host.Obj(("id", (uint)row.ItemId), ("icon", Model.Tables.Items.Get(row.ItemId).IconPath), ("lock", !IsHousingItemUnlocked(row))));
+        Host.Invoke("setPage", page);
+    }
+
+    /// <summary>FUN_140eb3010's rows (uimasterydialog.cpp:1028-1040): GetHousingByCategory sorted by
+    /// <see cref="CompareHousingItems"/>, an item without data skipped, an unpriced one kept only while the furnishing storage
+    /// (DAT_143ab2e20) holds it; null without a housing table.</summary>
+    public List<Ms2.Formats.World.HousingTable.Row> HousingPageRows(int categoryId)
+    {
+        var housingTable = HousingItems() ?? Model.Tables.Housing;
+        if (housingTable == null) return null;
+        var furn = housingTable.ByCategory(categoryId, OwnedFurnitureIds());
+        furn.Sort(CompareHousingItems);
+        furn.RemoveAll(row => Model.Tables.Items.Get(row.ItemId) == null || (!row.HasPrice && !HasOwnedFurniture(row.ItemId)));
+        return furn;
+    }
+
+    /// <summary>IsHousingItemUnlocked (@0x140eb8cd0, uimasterydialog.cpp:1927-1941).</summary>
+    public bool IsHousingItemUnlocked(Ms2.Formats.World.HousingTable.Row r)
+    {
+        if (r == null) return false;
+        if (r.MoneyType == 3) return true;
+        ushort grade = Housing()?.Grade ?? 0;
+        if (grade < r.InteriorLevel) return false;
+        if (Model?.Tables.CubeInteriors?.RequireLevel(r.CategoryIndex) is not { } reqLv) return false;
+        if (grade < reqLv) return false;
+        if (r.TrophyId == 0) return true;
+        return IsAchieveGradeCleared((int)r.TrophyId, (int)r.TrophyLevel);
+    }
+
+    /// <summary>FUN_140eb8eb0 (@0x140eb8eb0, uimasterydialog.cpp:1944-1951): money type sort key.</summary>
+    static int HousingMoneySortKey(Ms2.Formats.World.HousingTable.Row r) => r.MoneyType == 1 ? 1 : r.MoneyType == 3 ? 2 : 3;
+
+    /// <summary>UIMasteryDialog::CompareHousingItems (@0x140eb8f40, uimasterydialog.cpp:1954-1969): unlocked before locked,
+    /// then money type (1, 3, other), then ascending price.</summary>
+    public int CompareHousingItems(Ms2.Formats.World.HousingTable.Row a, Ms2.Formats.World.HousingTable.Row b)
+    {
+        bool ua = IsHousingItemUnlocked(a), ub = IsHousingItemUnlocked(b);
+        if (ua != ub) return ua ? -1 : 1;
+        int ka = HousingMoneySortKey(a), kb = HousingMoneySortKey(b);
+        if (ka != kb) return ka > kb ? 1 : -1;
+        if (a.Price != b.Price) return a.Price > b.Price ? 1 : -1;
+        return a.ItemId.CompareTo(b.ItemId);
     }
 
     bool HasRequiredLevel(MasteryRecipeTable.Recipe r) =>

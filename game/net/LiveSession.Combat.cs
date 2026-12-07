@@ -2286,6 +2286,19 @@ public partial class LiveSession
                 }
                 continue;
             }
+            if (step.StartsWith("mastery:housing:"))      // mastery:housing:<furniture item>: the mastery dialog's housing tab shows the item's category page; an unpriced item is listed only while the furnishing storage holds it
+            {
+                int fid = int.Parse(step[16..]);
+                string page = "";
+                bool listed = false;
+                for (int t = 0; t < 40 && (page = hud.MasteryHousingPageScripted(fid, out listed)) == "not loaded"; t++) await frames(10);
+                await frames(30);
+                bool stored = live.StoredFurnishing.ContainsValue(fid);
+                GD.Print($"live: combat {step}: stored {stored} ({live.StoredFurnishing.Count} stacks), in the bag {live.Items.All.Any(e => e.Id == fid)}, {page}, listed {listed}");
+                Check($"{step}: the furniture page lists the item exactly when it is priced or stored ({page}, stored {stored}, listed {listed})", page.StartsWith("category") && listed == (page.Contains("priced True") || stored));
+                Shot($"mastery_housing_{fid}.png");
+                continue;
+            }
             if (step.StartsWith("mastery:craft:") || step.StartsWith("mastery:scroll:"))      // mastery:craft:<recipe id> / mastery:scroll:<recipe id>: the mastery dialog's craft box for the recipe answered (the count it holds, 1), the cast, the craft sent (Mastery 2 / EnchantScroll 4) and the answer
             {
                 bool scroll = step.StartsWith("mastery:scroll:");

@@ -521,6 +521,27 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>Harness: the mastery dialog opened if closed, main tab 2's housing slot shown and the furniture page of the
+    /// item's category filled (onSelectList); the category and the page's item ids, or why nothing was shown.</summary>
+    public string MasteryHousingPageScripted(int itemId, out bool listed)
+    {
+        listed = false;
+        if (!MasteryOpen) OpenMastery();
+        if (mastery == null || masteryMovie?.Loaded != true) return "not loaded";
+        var table = mastery.HousingItems() ?? hudModel.Tables.Housing;
+        var row = table?.Rows.FirstOrDefault(r => r.ItemId == itemId);
+        if (row == null) return "no housing row";
+        var host = masteryMovie.Host;
+        host.Invoke(host.Child("m_mainTab"), "setSelectedButtonByIndex", 2);
+        mastery.OnCallback("onSelectCategory", new object[] { 2 });
+        host.Set(host.Child("m_subTab"), "selectedIndex", 0);
+        mastery.OnCallback("onSelectMastery", new object[] { 0 });
+        mastery.OnCallback("onSelectList", new object[] { row.CategoryIndex });
+        var ids = mastery.HousingPageRows(row.CategoryIndex)?.Select(r => r.ItemId).ToList() ?? new System.Collections.Generic.List<int>();
+        listed = ids.Contains(itemId);
+        return $"category {row.CategoryIndex}, priced {row.HasPrice}, page {ids.Count} [{string.Join(" ", ids.Take(40))}]";
+    }
+
     /// <summary>Harness: the mastery craft's state (type, total, done, pending) and why a recipe's precheck would refuse it.</summary>
     public (int Type, int Total, int Done, bool Pending) MasteryCraftStateScripted() => mastery?.CraftState ?? default;
     public string MasteryCraftBlockedScripted(int recipeId)

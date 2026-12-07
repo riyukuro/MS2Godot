@@ -119,6 +119,34 @@ public sealed class HousingTable
         }
     }
 
+    /// <summary>CItemDataTable::GetHousingByCategory (@0x140559c40, uimasterydialog.cpp:1028): all housing rows matching
+    /// <paramref name="categoryIndex"/>. On per-item data (GMS2), checks priced housing items plus any caller-supplied owned ids
+    /// to avoid reading all 35k non-housing item files.</summary>
+    public List<Row> ByCategory(int categoryIndex, IEnumerable<int> extraItemIds = null)
+    {
+        var result = new List<Row>();
+        if (perItemPacks == null)
+        {
+            foreach (var r in rows.Values)
+                if (r.CategoryIndex == categoryIndex) result.Add(r);
+            return result;
+        }
+        var seen = new HashSet<int>();
+        foreach (uint id in prices.Keys)
+        {
+            int iid = (int)id;
+            if (seen.Add(iid) && Get(iid) is { } r && r.CategoryIndex == categoryIndex)
+                result.Add(r);
+        }
+        if (extraItemIds != null)
+        {
+            foreach (int id in extraItemIds)
+                if (seen.Add(id) && Get(id) is { } r && r.CategoryIndex == categoryIndex)
+                    result.Add(r);
+        }
+        return result;
+    }
+
     /// <summary>CPriceTable::GetHousing's row for an id, null when the price table has none.</summary>
     public Price? PriceOf(uint id) => prices.TryGetValue(id, out var p) ? p : null;
 

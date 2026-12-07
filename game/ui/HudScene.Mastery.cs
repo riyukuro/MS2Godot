@@ -76,6 +76,14 @@ public partial class HudScene
             };
             c.HousingClaimable = () => live == null || !hudModel.HasLocalPlayer ? 0
                 : live.Housing.ClaimableGrades(MasteryInterior(), hudModel.Tables.Items.Get, hudModel.Player.JobGroup);
+            c.MasteryInterior = MasteryInterior;
+            c.Housing = () => live?.Housing;
+            c.HousingItems = () => hudModel.Tables.Housing;
+            // uimasterydialog.cpp:1036: DAT_143ab2e20.FindItemById, the furnishing storage OnFurnishingStorage fills
+            // (scenestategame.cpp:2737-2765), not the bag
+            c.HasOwnedFurniture = id => live != null && live.StoredFurnishing.ContainsValue(id);
+            c.OwnedFurnitureIds = () => live == null ? System.Array.Empty<int>() : live.StoredFurnishing.Values;
+            c.IsAchieveGradeCleared = (id, lv) => live?.Achieves.IsGradeCleared(id, lv) == true;
             c.SendCraft += id =>
             {
                 if (live != null) live.SendTalk(new MasteryCraftRequest(id));
@@ -128,11 +136,19 @@ public partial class HudScene
         // MyPC::vfunc_113 posts the damage record of a hit on the own player (mypc.cpp:1265); the dialog cancels the
         // craft when its total damage is negative (OnDamagedMyPC).
         Action<long> onDamage = total => { if (MasteryEvents.CancelsCraft(total)) mastery.OnDamaged(total); };
+        // ResponseCube mode 0x27 (scenestategame.cpp:10578-10588): refreshes housing tab, sub-tabs/rewards, and game menu badge
+        Action onHousingGrade = () =>
+        {
+            mastery.UpdateHousing();
+            mastery.UpdateSubTabsAndRewards();
+            gameMenu?.UpdateNotifyCount(0x4f1e);
+        };
         if (live != null)
         {
             live.Items.Changed += onBag;
             live.MasteryReceived += onMastery;
             live.SelfDamaged += onDamage;
+            live.HousingGradeChanged += onHousingGrade;
         }
         unwatchMastery = () =>
         {
@@ -140,6 +156,7 @@ public partial class HudScene
             live.Items.Changed -= onBag;
             live.MasteryReceived -= onMastery;
             live.SelfDamaged -= onDamage;
+            live.HousingGradeChanged -= onHousingGrade;
         };
     }
 
