@@ -564,4 +564,65 @@ public class PetSystemDialogTests
         Assert.That(ItemOptionTables.DisplayOrder(ItemOptionTables.StatSpecialKey(0x17)), Is.EqualTo(1u));
         Assert.That(ItemOptionTables.DisplayOrder(0x42), Is.Zero, "a key outside the table orders 0");
     }
+
+    /// <summary>FUN_1409c9170 (astooltip.cpp:1257-1264): with flag 0x10000 a pet's kind 2 block gets the option count row
+    /// s_pet_item_option_count (FUN_14072fd00 answers 1), even without options; another flag set has none.</summary>
+    [Test, GameData]
+    public void APetsStatusBlockHasTheOptionCountRowWithFlag10000()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        var d = t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).FirstOrDefault(x => x is { IsPetItem: true });
+        if (d == null) Assert.Ignore("no pet item in this data");
+        var it = Item.Create(t.Items, d.Id, 1);
+        it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = 2 };
+        string row = Ms2.Quest.ClientFormat.Format(t.Common("s_tooltip_itemoption_stat_row"), Ms2.Quest.ClientFormat.Format(t.Common("s_pet_item_option_count"), 1));
+        if (row.Length == 0) Assert.Ignore("no pet option count text in this data");
+        var with = new ItemTooltip(model, 0x10000);
+        with.Fill(it);
+        Assert.That((string)with.Data["itemStatus"], Does.Contain(row));
+        var without = new ItemTooltip(model, 0x80);
+        without.Fill(it);
+        Assert.That(without.Data.TryGetValue("itemStatus", out var plain) ? (string)plain : "", Does.Not.Contain(row));
+    }
+
+    /// <summary>FUN_1409cc090 (astooltip.cpp:1549-1559) and CItem::FUN_14052a060 (item.cpp:2127): a pet's compact block counts its
+    /// options (the kind 0 rows plus the random option's pick count, which a pet takes from its rank's random code) as
+    /// s_pet_item_option_count in white and has no socket row.</summary>
+    [Test, GameData]
+    public void APetsCompactBlockCountsItsOptionsAsPetOptions()
+    {
+        Packs();
+        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var t = model.Tables;
+        int tested = 0;
+        foreach (var d in t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).Where(x => x is { IsPetItem: true, HasAdditionalEffect: false } && x.ConstantId != 0))
+        {
+            for (int rank = 2; rank <= 6; rank++)
+            {
+                var it = Item.Create(t.Items, d.Id, rank);
+                int code = ItemOptionTables.RandomCode(d, it.Rarity);
+                if (code == 0 || t.ItemOptions.RandomHas(code, 0, 0) == null) continue;
+                int picks = t.ItemOptions.PickCount(d, it.Rarity) ?? -1;
+                Assert.That(picks, Is.GreaterThanOrEqualTo(0), $"pet item {d.Id} rank {rank}: its random option {code:x} has a pick count");
+                it.Record = new EquipItem { Id = d.Id, Uid = 1, PetLevel = 2 };
+                var tip = new ItemTooltip(model, 0x800);
+                tip.Fill(it);
+                int skip = 0;
+                foreach (int s in it.Record.Options.Stat[0].Keys) if (d.HasStat(s)) skip = s == 0x1b || s == 0x1c ? 2 : 1;
+                int total = it.Record.Options.Stat[0].Count + it.Record.Options.Special[0].Count - skip + picks;
+                string status = tip.Data.TryGetValue("itemStatus", out var v) ? (string)v : "";
+                if (total >= 1)
+                {
+                    string count = Ms2.Quest.ClientFormat.Format(t.Common("s_pet_item_option_count"), total);
+                    Assert.That(status, Does.Contain(count), $"pet item {d.Id} rank {rank}");
+                    Assert.That(status, Does.Not.Contain(Ms2.Quest.ClientFormat.Format(t.Common("s_itemsocketsystem_socket_maxcount"), 1)));
+                }
+                tested++;
+            }
+        }
+        TestContext.Out.WriteLine($"pet item ranks with a random option: {tested}");
+        if (tested == 0) Assert.Ignore("no pet item with a random option in this data");
+    }
 }

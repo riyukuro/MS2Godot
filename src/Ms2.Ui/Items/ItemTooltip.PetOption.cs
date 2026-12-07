@@ -21,24 +21,30 @@ public sealed partial class ItemTooltip
     /// s_tooltip_itemoption_stat_row_pet_constant_desc with the base, the value at PetMaxLevel and the rate. The kinds (not 4) are
     /// joined with s_tooltip_itemoption_kinds_space, each in its label (<see cref="OptionKindLabel"/>); "" without options.
     /// A pet's kind 2 rows are in display order (<see cref="PetGroupNames"/>, CItemOption::FUN_1405cb900, astooltip.cpp:5136).
+    /// With <paramref name="status"/> it is the item tooltip's block (FUN_1409c9170 :1102-1282, <see cref="SetItemStatusOptions"/>):
+    /// an item without a record has no options but still has its additional effect rows, a pet's kind 2 gets the option count
+    /// row s_pet_item_option_count (flag 0x10000, FUN_14072fd00 answers 1; :1257-1264), and the shown additional effects are
+    /// kind 0 rows (:1266-1281).
     /// </summary>
-    public string OptionDescription(Item item)
+    public string OptionDescription(Item item, bool status = false)
     {
-        if (item?.Data == null || item.Record?.Options is not { } options) return "";
+        if (item?.Data == null) return "";
+        var options = item.Record?.Options;
+        if (options == null && !status) return "";
         var d = item.Data;
         var o = Tables.ItemOptions;
         bool pet = d.IsPetItem;
         var petRow = pet ? Tables.Pets.Find((uint)d.PetId) : null;
-        int petLevel = item.Record.PetLevel;
+        int petLevel = item.Record?.PetLevel ?? 0;
         var kinds = new StringBuilder[5];
         for (int i = 0; i < 5; i++)
         {
             kinds[i] = new StringBuilder();
             if (i == 1) continue;
-            var stats = options.Stat[i] ?? new Dictionary<int, int>();
-            var specials = options.Special[i] ?? new Dictionary<int, int>();
-            var texts = pet && i == 2 ? PetGroupNames(options, i) : new List<string>();
-            if (!(pet && i == 2))
+            var stats = options?.Stat[i] ?? new Dictionary<int, int>();
+            var specials = options?.Special[i] ?? new Dictionary<int, int>();
+            var texts = pet && i == 2 && options != null ? PetGroupNames(options, i) : new List<string>();
+            if (!(pet && i == 2 && options != null))
             {
                 foreach (int s in AtlMapOrder(stats.Keys)) texts.Add(Tables.StatOption(s));
                 foreach (int s in AtlMapOrder(specials.Keys)) texts.Add(o.SpecialOption(s));
@@ -77,6 +83,11 @@ public sealed partial class ItemTooltip
                 kinds[i].Append(ClientFormat.Format(Common("s_tooltip_itemoption_stat_row_pet_constant_desc"),
                     ClientFormat.Format("{0:0.1f}", (float)sv), ClientFormat.Format("{0:0.1f}", smax), ClientFormat.Format("{0:0.1f}", srate)));
             }
+        }
+        if (status)
+        {
+            if (pet && (Flags & 0x10000) != 0) kinds[2].Append(StatusRow(CommonF("s_pet_item_option_count", 1)));
+            foreach (var name in VisibleAdditionalEffectNames(d)) kinds[0].Append(StatusRow(name));
         }
         string separator = Common("s_tooltip_itemoption_kinds_space");   // s_wsText0xbf5
         var text = new StringBuilder();

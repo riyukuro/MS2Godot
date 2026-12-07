@@ -9,7 +9,8 @@ namespace Ms2.Ui.Items;
 /// FUN_1409e5480 (:644) loads.
 /// The item data's additional effects (&lt;AdditionalEffect id level&gt;) are rows of the constant kind, and count in the compact
 /// block (<see cref="VisibleAdditionalEffectNames"/>).
-/// A pet item's block is <see cref="SetPetItemStatus"/>. STILL-OPEN, left out (no "itemStatus" member): merge items (subtype 2, FUN_1409cb7b0), and the compact block of an item whose socket max count comes from Lua
+/// A pet item takes the same blocks: its kind rows scaled by its level (<see cref="OptionDescription"/>), the option count row, then
+/// the exp gauge (<see cref="AppendPetExpGauge"/>). STILL-OPEN, left out (no "itemStatus" member): merge items (subtype 2, FUN_1409cb7b0), and the compact block of an item whose socket max count comes from Lua
 /// (no socketDataId).
 /// </summary>
 public sealed partial class ItemTooltip
@@ -164,46 +165,10 @@ public sealed partial class ItemTooltip
     {
         var d = item.Data;
         if (d.Subtype == 2) return;                         // FUN_1409cb7b0: STILL-OPEN
-        if (d.IsPetItem) { SetPetItemStatus(item); return; }
-        var o = Tables.ItemOptions;
         var rec = item.Record;
-        var kinds = new StringBuilder[5];
-        for (int i = 0; i < 5; i++)
-        {
-            kinds[i] = new StringBuilder();
-            if (i == 1) continue;
-            var stats = rec?.Options.Stat[i] ?? new Dictionary<int, int>();
-            var specials = rec?.Options.Special[i] ?? new Dictionary<int, int>();
-            var texts = new List<string>();                 // Unk_OptionTextMap: by insertion index
-            foreach (int s in AtlMapOrder(stats.Keys)) texts.Add(Tables.StatOption(s));
-            foreach (int s in AtlMapOrder(specials.Keys)) texts.Add(o.SpecialOption(s));
-            foreach (var name in texts)
-            {
-                int stat = o.FindStatByName(name);
-                if (stat != -1)
-                {
-                    if (!stats.TryGetValue(stat, out int v)) continue;
-                    if (i == 0 && d.HasStat(stat)) continue;
-                    kinds[i].Append(RandomOptionRow(item, i, stat, 0, v, StatValue(stat, v)));
-                    continue;
-                }
-                int special = o.FindSpecialByName(name);
-                if (special == 0) continue;
-                if (!specials.TryGetValue(special, out int sv)) continue;
-                var value = SpecialValue(special, sv, d);
-                kinds[i].Append(RandomOptionRow(item, i, -1, special, sv, value));
-            }
-        }
-        // Flag 0x10000 adds a row only for a pet, and pets returned above.
-        foreach (var name in VisibleAdditionalEffectNames(d)) kinds[0].Append(StatusRow(name));   // :1266-1281
         string separator = Common("s_tooltip_itemoption_kinds_space");   // 0xbf5
-        var text = new StringBuilder();
-        for (int k = 0; k < 5; k++)
-        {
-            if (k == 4 || kinds[k].Length == 0) continue;
-            if (separator.Length != 0 && text.Length != 0) text.Append(separator);
-            text.Append(ClientFormat.Format(KindLabel(k), kinds[k].ToString()));   // GetOptionKindLabel: not a pet
-        }
+        var o = Tables.ItemOptions;
+        var text = new StringBuilder(OptionDescription(item, true));      // the kind rows, a pet's own labels and rows included
 
         var enchant = rec?.Enchant;
         var enchantOptions = enchant?.Options ?? new Dictionary<int, int>();
@@ -254,41 +219,35 @@ public sealed partial class ItemTooltip
                 text.Append(ClientFormat.Format(Common("s_tooltip_itemoption_unlimited"), limit.Level, rows.ToString()));
             }
         }
+        if (d.IsPetItem) AppendPetExpGauge(item, text, separator);   // :1388-1431
         Data["itemStatus"] = text.ToString();
     }
 
     /// <summary>
-    /// A pet item's "itemStatus" (FUN_1409c9170 :1118-1440): the pet-scaled option rows (<see cref="OptionDescription"/>), then for a
-    /// type 1 (taming) pet the exp gauge: the label s_pet_tooltip_exp with "gauge:", itemEnchantExpString = s_common_cur_max_ingredient
-    /// (exp, GetPetExp(level, rarity, level limit)) and itemEnchantExpPercent = exp * 100 / need; at PetMaxLevel the string is
-    /// s_mag_skillbook_max_level and the percent 100. STILL-OPEN: the pet option count row (flag 0x10000, FUN_14072fd00) and the
-    /// additional effect rows after the kind 0 rows.
+    /// The tail of a pet item's "itemStatus" (FUN_1409c9170 :1388-1431): for a type 1 (taming) pet the exp gauge: the label
+    /// s_pet_tooltip_exp with "gauge:", itemEnchantExpString = s_common_cur_max_ingredient (exp, GetPetExp(level, rarity, level
+    /// limit)) and itemEnchantExpPercent = exp * 100 / need; at PetMaxLevel the string is s_mag_skillbook_max_level and the percent 100.
     /// </summary>
-    void SetPetItemStatus(Item item)
+    void AppendPetExpGauge(Item item, StringBuilder text, string separator)
     {
-        var text = new StringBuilder(OptionDescription(item));
         var petRow = Tables.Pets.Find((uint)item.Data.PetId);
-        if (petRow is { Type: 1 })
+        if (petRow is not { Type: 1 }) return;
+        var rec = item.Record;
+        long exp = rec?.PetExp ?? 0;
+        long need = Tables.PetExp.Need((ushort)(rec?.PetLevel ?? 0), item.Rarity, (ushort)item.Data.LevelLimit);
+        int percent = need > 0 ? (int)(exp * 100 / need) : 0;
+        if (text.Length != 0) text.Append(separator);
+        text.Append(ClientFormat.Format(Common("s_pet_tooltip_exp"))).Append("gauge:\n\n");
+        if ((rec?.PetLevel ?? 0) < Tables.PetMaxLevel)
         {
-            var rec = item.Record;
-            long exp = rec?.PetExp ?? 0;
-            long need = Tables.PetExp.Need((ushort)(rec?.PetLevel ?? 0), item.Rarity, (ushort)item.Data.LevelLimit);
-            int percent = need > 0 ? (int)(exp * 100 / need) : 0;
-            string separator = Common("s_tooltip_itemoption_kinds_space");
-            if (text.Length != 0) text.Append(separator);
-            text.Append(ClientFormat.Format(Common("s_pet_tooltip_exp"))).Append("gauge:\n\n");
-            if ((rec?.PetLevel ?? 0) < Tables.PetMaxLevel)
-            {
-                Data["itemEnchantExpString"] = ClientFormat.Format(Common("s_common_cur_max_ingredient"), NumberText.Group(exp.ToString(System.Globalization.CultureInfo.InvariantCulture)), NumberText.Group(need.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                Data["itemEnchantExpPercent"] = percent;
-            }
-            else
-            {
-                Data["itemEnchantExpString"] = Common("s_mag_skillbook_max_level");
-                Data["itemEnchantExpPercent"] = 100;
-            }
+            Data["itemEnchantExpString"] = ClientFormat.Format(Common("s_common_cur_max_ingredient"), NumberText.Group(exp.ToString(System.Globalization.CultureInfo.InvariantCulture)), NumberText.Group(need.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Data["itemEnchantExpPercent"] = percent;
         }
-        Data["itemStatus"] = text.ToString();
+        else
+        {
+            Data["itemEnchantExpString"] = Common("s_mag_skillbook_max_level");
+            Data["itemEnchantExpPercent"] = 100;
+        }
     }
 
     /// <summary>
@@ -327,7 +286,6 @@ public sealed partial class ItemTooltip
     void SetItemStatusCount(Item item)
     {
         var d = item.Data;
-        if (d.IsPetItem) return;                            // STILL-OPEN, see the class comment
         var rec = item.Record;
         var stats = rec?.Options.Stat[0] ?? new Dictionary<int, int>();
         int specials = rec?.Options.Special[0].Count ?? 0;
@@ -339,7 +297,13 @@ public sealed partial class ItemTooltip
         uint total = (uint)(stats.Count + specials - skip + picks + additional);
         const string white = "<font color='#ffffff'>{0}</font>";
         var text = new StringBuilder();
-        if (total >= 1) text.Append(ClientFormat.Format(white, ClientFormat.Format(Common("s_maid_recipe_item_option"), total)));
+        if (total >= 1)
+        {
+            // a pet counts its options as s_pet_item_option_count (:1549-1551), any other item as s_maid_recipe_item_option (BlockFormat 0x7a8)
+            string count = d.IsPetItem ? CommonF("s_pet_item_option_count", total) : ClientFormat.Format(Common("s_maid_recipe_item_option"), total);
+            text.Append(ClientFormat.Format(white, count));
+        }
+        if (d.IsPetItem) { Data["itemStatus"] = text.ToString(); return; }          // :1559: a pet has no socket count row
         uint? max = Tables.ItemSockets.GetMaxSocketCount(d, item.Rarity, model.IsFeatureEnabled);
         if (max == null) return;                            // STILL-OPEN: the Lua socket max count
         if (max > 0 && (Flags & 0x4000) == 0)

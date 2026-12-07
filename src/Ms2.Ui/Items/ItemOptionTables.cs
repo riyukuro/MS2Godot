@@ -392,10 +392,11 @@ public sealed class ItemOptionTables
     }
 
     /// <summary>ItemOptionRandom::GetPickCount (itemoptiondata_2.cpp:2021) of the item's random option at
-    /// <paramref name="rank"/>; null without the option (GetRandom, a map find). Not for pets.</summary>
+    /// <paramref name="rank"/>; null without the option (GetRandom, a map find). The option is the one of CItem::FUN_14052a060
+    /// (@0x14052a060): GetRandom(CItemData::FUN_14053eff0(rarity)), a pet's by its rank (<see cref="RandomCode(ItemData, int)"/>).</summary>
     public int? PickCount(ItemData d, int rank)
     {
-        if (!Randoms().TryGetValue(RandomCode(d), out var r)) return null;
+        if (!Randoms().TryGetValue(RandomCode(d, rank), out var r)) return null;
         if (r.PickByGrade != null) return r.PickByGrade.TryGetValue(rank, out int n) ? n : null;     // GMS2 (Gms2Randoms)
         if (r.RarePickOne)
         {
