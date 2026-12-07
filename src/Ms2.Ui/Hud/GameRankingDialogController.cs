@@ -14,11 +14,9 @@ namespace Ms2.Ui.Hud;
 /// opens: SelectCategory before OpenDialog picks the category its load shows (the PvP and guild windows' ranking buttons).
 /// </summary>
 /// <remarks>
-/// STILL-OPEN: the ranking rows and the own rank come from the web ranking service (CGameRankingCli: Read, Query,
-/// QueryPrevious, Search, Request over http), which neither server answers; RequestPage clears the rows and shows the
-/// searching state, the own rank is always 0 (s_gameranking_tab_no_rank) and the page buttons stay as the movie has them. The
-/// guild marks of the rows (vfunc_72's m_missingMarks) come with those rows. The home visit (FUN_1418fd330 and its box
-/// FUN_1418fde20 with kind 0x11) is an event, as the community window's.
+/// Ranking rows, own rank and searches come from <see cref="RankingClient"/> (CGameRankingCli over POST /irrq.aspx).
+/// STILL-OPEN: the home visit (FUN_1418fd330 and its box FUN_1418fde20 with kind 0x11) is an event, as the community
+/// window's.
 /// </remarks>
 public sealed class GameRankingDialogController : UiController
 {
@@ -54,18 +52,18 @@ public sealed class GameRankingDialogController : UiController
         public int SeasonId;
     }
 
-    /// <summary>A party member of a ranking row (the row tooltip's lines).</summary>
-    public sealed class Member
-    {
-        public string Name = "";
-        public int Job, Level;
-    }
-
-    /// <summary>A ranking row (m_rows): only its members are read here (the tooltip); the rows come from the web service.</summary>
-    public sealed class Row
-    {
-        public readonly Member[] Members = new Member[10];
-    }
+    /// <summary>CGameRankingCli web ranking client; null keeps offline/empty behaviour for tests without web.</summary>
+    public GameRankingClient RankingClient;
+    /// <summary>PC::GetGuildName (uigamerankingdialog.cpp:1155) for guild trophy and guild PvP rankText.</summary>
+    public Func<string> GuildName = () => "";
+    /// <summary>FUN_141028be0(charId, image, 1, ""): profile picture path for markURL.</summary>
+    public Func<long, string, string> ProfileImagePath = (_, image) => image ?? "";
+    /// <summary>_waccess(GetDownloadFilePath(5, image), 4) == 0 (uigamerankingdialog.cpp:873).</summary>
+    public Func<string, bool> ProfileImageExists = _ => true;
+    /// <summary>FUN_141029590(guildId, image, "", ""): guild mark path for markURL.</summary>
+    public Func<long, string, string> GuildMarkPath = (_, image) => image ?? "";
+    /// <summary>_waccess(GetDownloadFilePath(6, image), 4) == 0 (uigamerankingdialog.cpp:873).</summary>
+    public Func<string, bool> GuildMarkExists = _ => true;
 
     protected override string EntityMethod => "setList";
     protected override bool TweenEnabled => true;
@@ -97,7 +95,8 @@ public sealed class GameRankingDialogController : UiController
 
     readonly List<Category> categories = new();
     readonly Dictionary<int, List<Tab>> tabs = new();
-    readonly List<Row> rows = new();
+    readonly List<GameRankingRow> rows = new();
+    readonly List<(bool IsGuild, string Image)> missingMarks = new();
     bool categoriesLoaded;
 
     /// <summary>m_nCategory, m_nTab and m_nPage.</summary>
@@ -105,9 +104,11 @@ public sealed class GameRankingDialogController : UiController
     public int TabIndex { get; private set; }
     public int Page { get; private set; } = 1;
     public IReadOnlyList<Category> Categories { get { EnsureCategories(); return categories; } }
-    public IReadOnlyList<Row> Rows => rows;
-    /// <summary>The last setRankInfo object, for checks.</summary>
+    public IReadOnlyList<GameRankingRow> Rows => rows;
+    /// <summary>The last setRankInfo object, setButtonPage args and showSearchResult code, for checks.</summary>
     public IDictionary<string, object> LastRankInfo { get; private set; }
+    public (int Page, int Total)? LastButtonPage { get; private set; }
+    public int? LastSearchResult { get; private set; }
 
     string Common(int id) => T?.Common(id) ?? "";
     string Key(string key) => T?.Common(key) ?? "";
@@ -133,6 +134,7 @@ public sealed class GameRankingDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        LastButtonPage = null;
         if (!FeatureEnabled(Feature)) return;
         categoriesLoaded = true;
         LoadGameRankingCategory();
@@ -154,7 +156,7 @@ public sealed class GameRankingDialogController : UiController
                 CategoryId = Rt.ToInt32(args[0]);
                 if (FindCategory(CategoryId) is { } cat)
                 {
-                    if (HasSubCategories(cat.Id)) { Host?.Invoke(Host.Entity, "showSearchResult", 2); return true; }
+                    if (HasSubCategories(cat.Id)) { ShowSearchResult(2); return true; }
                     FillTabBar(cat);
                 }
                 return true;
@@ -162,7 +164,11 @@ public sealed class GameRankingDialogController : UiController
                 if (!any) return true;
                 TabIndex = Rt.ToInt32(args[0]);
                 SetRankInfo(1);
-                // CGameRankingCli::Query has no page (the web service), so setButtonPage is not called
+                if (RankingClient != null)
+                {
+                    var key = BuildRankingKey(CategoryId);
+                    if (RankingClient.Query(key, 1, true) is { } page) SetButtonPage(1, page.Total);
+                }
                 Page = 1;
                 RequestPage(1, 1, "");
                 return true;
@@ -200,10 +206,76 @@ public sealed class GameRankingDialogController : UiController
         return true;
     }
 
-    /// <summary>FUN_140e34d50: nothing for an empty text; else CGameRankingCli::Search / Request (the web service, STILL-OPEN).</summary>
+    /// <summary>FUN_140e34d50 (@0x140e34d50, uigamerankingdialog.cpp:1253): nothing for an empty text; else Search, falling
+    /// back to CGameRankingCli::Request with m_search set when not cached.</summary>
     void Search(string text)
     {
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text) || RankingClient == null) return;
+        var key = BuildRankingKey(CategoryId);
+        if (RankingClient.Search(key, text, true) == null)
+            RankingClient.Request(RankingClient.NewParam(key, search: text));
+    }
+
+    /// <summary>UIGameRankingDialog::vfunc_72 (@0x140e2dd60, uigamerankingdialog.cpp:422): once every missing profile/guild
+    /// image of the displayed rows has arrived on disk, refresh the current page.</summary>
+    public void Tick()
+    {
+        if (Host?.Entity == null || IsClosed || missingMarks.Count == 0) return;
+        foreach (var (isGuild, image) in missingMarks)
+            if (!(isGuild ? GuildMarkExists(image) : ProfileImageExists(image))) return;
+        missingMarks.Clear();
+        RequestPage(1, 1, "");
+    }
+
+    /// <summary>UIGameRankingDialog::SetButtonPage (@0x140e34ce0, uigamerankingdialog.cpp:1246).</summary>
+    public void SetButtonPage(int page, int total)
+    {
+        LastButtonPage = (page, total);
+        if (Host?.Entity != null) Host.Invoke(Host.Entity, "setButtonPage", page, total);
+    }
+
+    void ShowSearchResult(int code)
+    {
+        LastSearchResult = code;
+        if (Host?.Entity != null) Host.Invoke(Host.Entity, "showSearchResult", code);
+    }
+
+    /// <summary>CGameRankingCli::DeliverRows (@0x140b2ca40, gamerankingcli.cpp:845): updates page buttons, own rank line,
+    /// and loads page 1 when the board is non-empty.</summary>
+    public void OnRowsDelivered(GameRankingPage page)
+    {
+        if (Host?.Entity == null || IsClosed || page == null) return;
+        SetButtonPage(1, page.Total);
+        SetRankInfo(0);
+        if (page.Total != 0) RequestPage(1, 0, "");
+    }
+
+    /// <summary>CGameRankingCli::DeliverPersonal (@0x140b2cd50, gamerankingcli.cpp:886): refreshes the own rank line.</summary>
+    public void OnPersonalDelivered()
+    {
+        if (Host?.Entity == null || IsClosed) return;
+        SetRankInfo(0);
+    }
+
+    /// <summary>UIGameRankingDialog::FUN_140e34eb0 (@0x140e34eb0, uigamerankingdialog.cpp:1270): displays a search result
+    /// row, or showSearchResult(0) when the returned sentinel has rank 0.</summary>
+    public void OnSearchDelivered(GameRankingPage page)
+    {
+        if (Host?.Entity == null || IsClosed || page == null) return;
+        ClearRankRows();
+        var item = page.GetFirstItem();
+        if (item == null) return;
+        var data = RankingClient != null
+            ? RankingClient.ConvertItem(page.RankType, item)
+            : GameRankingCodec.Convert(page.RankType, item, DateText, FormatAttackTime, PvpGradeName);
+        if (data.Rank == 0)
+            ShowSearchResult(0);
+        else
+        {
+            rows.Add(data);
+            ShowSearchResult(1);
+            UpdateRankRows();
+        }
     }
 
     /// <summary>vfunc_49 (@0x140e2dc70): "m_pbname" (name, row, type) → FUN_140e355d0, the party tooltip of the row.</summary>
@@ -228,7 +300,7 @@ public sealed class GameRankingDialogController : UiController
     /// <summary>FUN_140e2dec0, the web service's answers: 0x3ee showSearchResult(0) (no result), 0x457 the box BlockFormat(0x8b7).</summary>
     public void OnWebMessage(int message)
     {
-        if (message == 0x3ee) Host?.Invoke(Host.Entity, "showSearchResult", 0);
+        if (message == 0x3ee) ShowSearchResult(0);
     }
 
     // ---- categories --------------------------------------------------------------------------------------------------
@@ -507,7 +579,7 @@ public sealed class GameRankingDialogController : UiController
     {
         if (FindCategory(CategoryId) is not { } c) return;
         var info = new Dictionary<string, object> { ["type"] = c.Type };
-        OwnRank(info, c);
+        OwnRank(info, c, flag);
         info["desc"] = Description(c);
         switch (c.Type)
         {
@@ -523,38 +595,72 @@ public sealed class GameRankingDialogController : UiController
     }
 
     /// <summary>
-    /// FUN_140e33fb0: the recommender (the GM's UgcMapCommendation event, key category 6) and the rank text by the key's category
-    /// (BuildMyRankKey then Key::GetCategory, FUN_140b3e210). QueryPrevious is the web service's, so the rank is 0 and every
-    /// category of the switch shows s_gameranking_tab_no_rank; a key with no type (no tab, or a mode the board has no key for)
-    /// sets no rank text.
+    /// FUN_140e33fb0 (@0x140e33fb0, uigamerankingdialog.cpp:1110-1189): the recommender (the GM's UgcMapCommendation event,
+    /// key category 6) and the rank text from QueryPrevious by the key's category (BuildMyRankKey then Key::Category).
     /// </summary>
-    void OwnRank(Dictionary<string, object> info, Category c)
+    void OwnRank(Dictionary<string, object> info, Category c, int flag)
     {
-        int keyCategory = MyRankKeyCategory(c);
+        var key = BuildMyRankKey(c.Id);
+        var resp = RankingClient?.QueryPrevious(key, flag != 0);
+        int rank = resp?.Rank ?? 0;
+        int keyCategory = key.Category(RoomInfo);
         if (keyCategory == 6 && UgcRecommender() is { } r)
         {
             info["recommender"] = true;
             info["recommenderName"] = r.Name ?? "";
-            info["recommenderAccountSN"] = ((ulong)r.Account).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            info["recommenderAccountSN"] = MailTexts.IdText(r.Account);
         }
         else info["recommender"] = false;
-        if (keyCategory is >= 1 and <= 0x11 and not 0xd) info["rankText"] = Key("s_gameranking_tab_no_rank");
+        switch (keyCategory)
+        {
+            case 2 or 3 or 4 or 6 or 7 or 8 or 9 or 10 or 11 or 0xc or 0xf or 0x10 or 0x11:
+                info["rankText"] = rank != 0 ? KeyF("s_gameranking_tab_my_rank", rank) : Key("s_gameranking_tab_no_rank");
+                break;
+            case 1 or 5:
+                if (rank != 0)
+                {
+                    string guild = GuildName() ?? "";
+                    info["rankText"] = guild.Length == 0
+                        ? Key("s_gameranking_tab_no_rank")
+                        : KeyF("s_gameranking_tab_guild_rank", guild, rank);
+                }
+                else info["rankText"] = Key("s_gameranking_tab_no_rank");
+                break;
+            case 0xd or 0xe:
+                if (resp is { IsPercent: true })
+                    info["rankText"] = rank >= 0
+                        ? Key("s_gameranking_tab_my_rank_percent_up")
+                        : KeyF("s_gameranking_tab_my_rank_percent_down", -rank);
+                else
+                    info["rankText"] = rank != 0 ? KeyF("s_gameranking_tab_my_rank", rank) : Key("s_gameranking_tab_no_rank");
+                break;
+        }
     }
 
-    /// <summary>UIGameRankingDialog::BuildMyRankKey (no tab → no key) through CGameRankingCli::BuildMyRankKey (gamerankingcli.cpp:595)
-    /// and Key::GetCategory (FUN_140b3e210): the board type of the key, 0 when the key has no type. The boss rooms' key category
-    /// is one of 7/8/9/0xf/0x11 by the room, all in the same rank text case.</summary>
-    int MyRankKeyCategory(Category c)
+    (int GroupType, int GearScore)? RoomInfo(int roomId) =>
+        T?.DungeonRooms.GetRoom(roomId) is { } r ? (r.GroupType, (int)r.GearScore) : null;
+
+    string FormatAttackTime(int min, int sec) => ClientFormat.Format(Common(0x97e), min, sec);
+    string PvpGradeName(int grade) => T?.StringTableText(0x2d, grade) ?? "";
+
+    /// <summary>UIGameRankingDialog::BuildRankingKey (@0x140e351d0, uigamerankingdialog.cpp:1311).</summary>
+    public GameRankingKey BuildRankingKey(int categoryId)
     {
-        if (RankTab(c.Type, TabIndex) == null) return 0;
-        int mode = TabIndex;
-        return c.Type switch
-        {
-            1 or 2 or 3 or 4 or 5 or 6 or 10 or 0xe or 0x10 => c.Type,
-            7 or 8 or 9 or 0xf or 0x11 => mode == 0 ? 7 : 0,
-            0xb or 0xc => mode is 0 or 2 ? c.Type : 0,
-            _ => 0,
-        };
+        if (FindCategory(categoryId) is not { } cat) return default;
+        if (RankTab(cat.Type, TabIndex) is not { } tab) return default;
+        return RankingClient != null
+            ? RankingClient.BuildKey(cat.Type, cat.Sub, TabIndex, tab.SeasonId)
+            : GameRankingClient.BuildKeyFor(Now(), ZoneOffset(), cat.Type, cat.Sub, TabIndex, tab.SeasonId);
+    }
+
+    /// <summary>UIGameRankingDialog::BuildMyRankKey (@0x140e35350, uigamerankingdialog.cpp:1325).</summary>
+    public GameRankingKey BuildMyRankKey(int categoryId)
+    {
+        if (FindCategory(categoryId) is not { } cat) return default;
+        if (RankTab(cat.Type, TabIndex) is not { } tab) return default;
+        return RankingClient != null
+            ? RankingClient.BuildMyRankKey(cat.Type, cat.Sub, TabIndex, tab.SeasonId)
+            : GameRankingClient.BuildMyRankKeyFor(Now(), ZoneOffset(), cat.Type, cat.Sub, TabIndex, tab.SeasonId);
     }
 
     /// <summary>FUN_140e34830: s_gameranking_tab_description(category, sub): the category is table 0x34 of the type for a sub
@@ -568,12 +674,85 @@ public sealed class GameRankingDialogController : UiController
         return KeyF("s_gameranking_tab_description", category, sub);
     }
 
-    /// <summary>RequestPage (@0x140e32f30): ClearRankRows, showSearchResult(1), then CGameRankingCli::Read / Request (the web
-    /// service, STILL-OPEN: no rows come).</summary>
+    /// <summary>UIGameRankingDialog::RequestPage (@0x140e32f30, uigamerankingdialog.cpp:968-1005): clears rows, reads from
+    /// CGameRankingCli or dispatches a web request when forced, and requests the personal rank when absent.</summary>
     void RequestPage(int push, int force, string search)
     {
         ClearRankRows();
-        Host?.Invoke(Host.Entity, "showSearchResult", 1);
+        var key = BuildRankingKey(CategoryId);
+        ShowSearchResult(1);
+        if (RankingClient == null) return;
+        bool checkValid = force != 0;
+        if (RankingClient.Read(key, Page, rows, search, checkValid))
+        {
+            if (push == 1) UpdateRankRows();
+        }
+        else if (force == 1 && string.IsNullOrEmpty(search))
+        {
+            RankingClient.Request(RankingClient.NewParam(key, search: search));
+        }
+        if (string.IsNullOrEmpty(search))
+        {
+            var myKey = BuildMyRankKey(CategoryId);
+            if (RankingClient.QueryPrevious(myKey, checkValid) == null)
+            {
+                long ownerId = RankingClient.OwnerId(myKey.Category(RoomInfo));
+                if (ownerId != 0)
+                    RankingClient.Request(RankingClient.NewParam(myKey, targetId: ownerId));
+            }
+        }
+    }
+
+    /// <summary>UIGameRankingDialog::UpdateRankRows (@0x140e31b00, uigamerankingdialog.cpp:828-888): pushes each row in
+    /// <see cref="rows"/> to m_items, records missing marks/portraits for <see cref="Tick"/>, and validates the list.</summary>
+    void UpdateRankRows()
+    {
+        if (Host?.Entity == null || FindCategory(CategoryId) == null) return;
+        if (Host.Child("m_items") is not { } items) return;
+        var dp = Host.Get(items, "dataProvider");
+        if (Rt.IsNullish(dp))
+        {
+            dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+            Host.Set(items, "dataProvider", dp);
+        }
+        missingMarks.Clear();
+        foreach (var r in rows)
+        {
+            var obj = new Dictionary<string, object>();
+            if (r.Category != 0) obj["ranktype"] = r.Category;
+            if (r.Rank != 0) obj["rank"] = r.Rank;
+            if (r.Point != 0) obj["point"] = AchieveTexts.Group(r.Point);
+            if (r.PvpGrade != 0) obj["pvpGrade"] = r.PvpGrade;
+            if (!string.IsNullOrEmpty(r.Name)) obj["cname"] = r.Name;
+            if (!string.IsNullOrEmpty(r.PartyLeaderName)) obj["pbname"] = r.PartyLeaderName;
+            if (!string.IsNullOrEmpty(r.GuildName)) obj["gname"] = r.GuildName;
+            if (!string.IsNullOrEmpty(r.GuildLeaderName)) obj["gbname"] = r.GuildLeaderName;
+            if (!string.IsNullOrEmpty(r.Date)) obj["registerationDate"] = r.Date;
+            if (!string.IsNullOrEmpty(r.AttackTime)) obj["attackTime"] = r.AttackTime;
+            if (!string.IsNullOrEmpty(r.PvpGradeName)) obj["pvpGradeName"] = r.PvpGradeName;
+            if (!string.IsNullOrEmpty(r.Image))
+            {
+                string url;
+                if (r.GuildId != 0)
+                {
+                    url = GuildMarkPath(r.GuildId, r.Image);
+                    if (!GuildMarkExists(r.Image)) missingMarks.Add((true, r.Image));
+                }
+                else
+                {
+                    url = ProfileImagePath(r.CharacterId, r.Image);
+                    if (!ProfileImageExists(r.Image)) missingMarks.Add((false, r.Image));
+                }
+                obj["markURL"] = url;
+            }
+            if (!string.IsNullOrEmpty(r.HomeName)) obj["homename"] = r.HomeName;
+            if (r.AccountId != 0) obj["accountSN"] = MailTexts.IdText(r.AccountId);
+            if (r.CharacterId != 0) obj["charSN"] = MailTexts.IdText(r.CharacterId);
+            if (r.RankPoint != 0) obj["rankPoint"] = MailTexts.IdText(r.RankPoint);
+            Host.Invoke(dp, "push", Host.ToAs(obj));
+        }
+        Host.Invoke(items, "invalidate");
+        Host.Invoke(items, "validateNow");
     }
 
     /// <summary>ClearRankRows: no rows, m_items cleaned up with no selection.</summary>

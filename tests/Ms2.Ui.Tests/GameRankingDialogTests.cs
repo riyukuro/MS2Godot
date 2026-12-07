@@ -214,4 +214,218 @@ public class GameRankingDialogTests
         Assert.That(GameMenuController.SeasonFilterPasses(tables, entry, 1, zone), Is.False, "before every season");
         Assert.That(GameMenuController.SeasonFilterPasses(tables, new GameMenuItem { FilterType = "attendGift" }, s.Start(zone), zone), Is.False);
     }
+
+    static byte[] ZlibReply(int type, int result, string ts, Action<BinaryWriter> body)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write(type);
+        w.Write(result);
+        byte[] tsBytes = System.Text.Encoding.Unicode.GetBytes(ts);
+        w.Write(tsBytes.Length);
+        w.Write(tsBytes);
+        body(w);
+        w.Flush();
+        return GameRankingCodec.Deflate(ms.ToArray());
+    }
+
+    static void WriteWide(BinaryWriter w, string s)
+    {
+        byte[] b = System.Text.Encoding.Unicode.GetBytes(s ?? "");
+        w.Write(b.Length);
+        w.Write(b);
+    }
+
+    /// <summary>Selecting User Trophy requests board (0x18) + personal (0x16); delivery fills m_items, sets button page,
+    /// updates own rankText, paginates to page 2, and handles search hit and search miss (showSearchResult 0).</summary>
+    [Test, GameData]
+    public void UserTrophyBoardFetchesRowsPersonalRankPaginationAndSearch()
+    {
+        Setup();
+        long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        const string ts = "2026-12-06 12:00:00";
+        var sentTypes = new List<(int Type, string Search)>();
+        var cli = new GameRankingClient
+        {
+            Now = () => now,
+            ZoneOffset = () => 0,
+            User = () => (1, 100L, 200L),
+            PostWeb = (reqBytes, done) =>
+            {
+                int type = BitConverter.ToInt32(reqBytes, 0);
+                int len = BitConverter.ToInt32(reqBytes, 40);
+                string search = len > 0 ? System.Text.Encoding.Unicode.GetString(reqBytes, 44, len) : "";
+                sentTypes.Add((type, search));
+                if (type == 0x18 && search == "")
+                {
+                    done(0, ZlibReply(0x18, 1, ts, w =>
+                    {
+                        w.Write(12);
+                        for (int i = 1; i <= 12; i++)
+                        {
+                            w.Write(i); w.Write(200L + i); WriteWide(w, "Hero" + i); WriteWide(w, "");
+                            w.Write(500 - i); w.Write(0); w.Write(0); w.Write(0);
+                        }
+                    }));
+                }
+                else if (type == 0x16)
+                {
+                    done(0, ZlibReply(0x16, 0, ts, w => w.Write(3)));
+                }
+                else if (type == 0x18 && search == "Nobody")
+                {
+                    done(0, ZlibReply(0x18, 1, ts, w => w.Write(0)));
+                }
+            },
+        };
+
+        var c = Make();
+        c.Now = () => now;
+        c.ZoneOffset = () => 0;
+        c.RankingClient = cli;
+        cli.RowsArrived += c.OnRowsDelivered;
+        cli.PersonalArrived += c.OnPersonalDelivered;
+        cli.SearchArrived += c.OnSearchDelivered;
+
+        var (h, rt) = Load(c);
+        int userTrophy = c.Categories.First(x => x.Type == 2).Id;
+        c.OnCallback("onSelectMainCategory", new object[] { userTrophy });
+        c.OnCallback("onChangeTab", new object[] { 0 });
+        cli.Update();
+
+        Assert.That(sentTypes.Select(x => x.Type), Does.Contain(0x18).And.Contain(0x16));
+        Assert.That(c.LastButtonPage, Is.EqualTo((1, 12)));
+        Assert.That(c.Rows, Has.Count.EqualTo(10));
+        Assert.That(Length(h, h.Child("m_items")), Is.EqualTo(10));
+        Assert.That(c.LastRankInfo["rankText"], Is.EqualTo(Ms2.Quest.ClientFormat.Format(tables.Common("s_gameranking_tab_my_rank"), 3)));
+
+        // Page 2 shows remaining 2 rows
+        c.OnCallback("OnChangePageRequest", new object[] { 2 });
+        Assert.That(c.Rows, Has.Count.EqualTo(2));
+        Assert.That(c.Rows[0].Rank, Is.EqualTo(11));
+        Assert.That(Length(h, h.Child("m_items")), Is.EqualTo(2));
+
+        // Cached search hit
+        c.OnCallback("onSearch", new object[] { "Hero4" });
+        cli.Update();
+        Assert.That(c.LastSearchResult, Is.EqualTo(1));
+        Assert.That(c.Rows, Has.Count.EqualTo(1));
+        Assert.That(c.Rows[0].Name, Is.EqualTo("Hero4"));
+
+        // Search miss triggers web request and shows 0 ("no result")
+        c.OnCallback("onSearch", new object[] { "Nobody" });
+        cli.Update();
+        Assert.That(c.LastSearchResult, Is.EqualTo(0));
+        Assert.That(c.Rows, Is.Empty);
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>Guild Trophy formats guild rank text and Tick refreshes the page once a missing guild mark arrives.</summary>
+    [Test, GameData]
+    public void GuildTrophyShowsGuildRankAndRefreshesMissingMarksOnTick()
+    {
+        Setup();
+        long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        const string ts = "2026-12-06 12:00:00";
+        bool markReady = false;
+        int markPathCalls = 0;
+        var cli = new GameRankingClient
+        {
+            Now = () => now,
+            ZoneOffset = () => 0,
+            User = () => (1, 10L, 20L),
+            GuildId = () => 500L,
+            PostWeb = (reqBytes, done) =>
+            {
+                int type = BitConverter.ToInt32(reqBytes, 0);
+                if (type == 0x0e)
+                    done(0, ZlibReply(0x0e, 0, ts, w =>
+                    {
+                        w.Write(1);
+                        w.Write(1); w.Write(500L); WriteWide(w, "MapleGuild"); WriteWide(w, "guildmark/ms2/01/500/1.png"); WriteWide(w, "Boss");
+                        w.Write(999); w.Write(333); w.Write(333); w.Write(333);
+                    }));
+                else if (type == 0x0c)
+                    done(0, ZlibReply(0x0c, 0, ts, w => w.Write(2)));
+            },
+        };
+
+        var c = Make();
+        c.Now = () => now;
+        c.ZoneOffset = () => 0;
+        c.RankingClient = cli;
+        c.GuildName = () => "MapleGuild";
+        c.GuildMarkPath = (_, img) => { markPathCalls++; return img; };
+        c.GuildMarkExists = _ => markReady;
+        cli.RowsArrived += c.OnRowsDelivered;
+        cli.PersonalArrived += c.OnPersonalDelivered;
+
+        var (h, rt) = Load(c);
+        int guild = c.Categories.First(x => x.Type == 1).Id;
+        c.OnCallback("onSelectMainCategory", new object[] { guild });
+        c.OnCallback("onChangeTab", new object[] { 0 });
+        cli.Update();
+
+        Assert.That(c.LastRankInfo["rankText"], Is.EqualTo(Ms2.Quest.ClientFormat.Format(tables.Common("s_gameranking_tab_guild_rank"), "MapleGuild", 2)));
+        int beforeTick = markPathCalls;
+        Assert.That(beforeTick, Is.GreaterThanOrEqualTo(1));
+
+        // While mark is not on disk, Tick does not re-render; once ready, Tick refreshes the page
+        c.Tick();
+        Assert.That(markPathCalls, Is.EqualTo(beforeTick));
+        markReady = true;
+        c.Tick();
+        Assert.That(markPathCalls, Is.EqualTo(beforeTick + 1));
+        Assert.That(Length(h, h.Child("m_items")), Is.EqualTo(1));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>Boss Hall of Fame (0x51 BossKillRecord) populates party members and builds the m_pbname tooltip.</summary>
+    [Test, GameData]
+    public void BossKillRecordBuildsPartyTooltip()
+    {
+        Setup();
+        long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        const string ts = "2026-12-06 12:00:00";
+        var cli = new GameRankingClient
+        {
+            Now = () => now,
+            ZoneOffset = () => 0,
+            User = () => (1, 10L, 20L),
+            PostWeb = (reqBytes, done) =>
+            {
+                int type = BitConverter.ToInt32(reqBytes, 0);
+                if (type == 0x51)
+                    done(0, ZlibReply(0x51, 0, ts, w =>
+                    {
+                        w.Write(1);
+                        w.Write(1); w.Write(1L); w.Write(301L); w.Write(23200007); w.Write(125); WriteWide(w, ts);
+                        w.Write(2);
+                        w.Write(301L); WriteWide(w, "LeaderA"); WriteWide(w, ""); w.Write(70); w.Write(10);
+                        w.Write(302L); WriteWide(w, "HelperB"); WriteWide(w, ""); w.Write(68); w.Write(20);
+                    }));
+            },
+        };
+
+        var c = Make();
+        c.Now = () => now;
+        c.ZoneOffset = () => 0;
+        c.RankingClient = cli;
+        cli.RowsArrived += c.OnRowsDelivered;
+
+        var (_, rt) = Load(c);
+        var room = c.Categories.FirstOrDefault(x => x.Type is 7 or 8 or 9 or 0xf or 0x11 && x.Parent != 0);
+        if (room == null) Assert.Ignore("no boss ranking room in this data");
+        c.OnCallback("onSelectMainCategory", new object[] { room.Id });
+        c.OnCallback("onChangeTab", new object[] { 1 });
+        cli.Update();
+
+        Assert.That(c.Rows, Has.Count.EqualTo(1));
+        Assert.That(c.Rows[0].PartyLeaderName, Is.EqualTo("LeaderA"));
+        var tip = c.GetTooltip(new object[] { "m_pbname", 0, room.Type });
+        Assert.That(tip, Is.Not.Null);
+        string text = (string)tip["text"];
+        Assert.That(text, Does.Contain("LeaderA").And.Contain("HelperB"));
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }
