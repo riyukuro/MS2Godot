@@ -1349,7 +1349,7 @@ public partial class HudScene : Node, IUiStageHost
     {
         if (id == 0x4f2d)
             return FindGuideDialog("SkillBookTreeDialog_jobchange01") ?? FindGuideDialog("SkillBookTreeDialog");
-        return GuideDialogNamesById.TryGetValue(id, out var name) ? FindGuideDialog(name) : null;
+        return Ms2.Ui.Guide.GuideDialogNames.ById.TryGetValue(id, out var name) ? FindGuideDialog(name) : null;
     }
 
     /// <summary>

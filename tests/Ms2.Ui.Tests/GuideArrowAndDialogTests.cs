@@ -217,6 +217,54 @@ public class GuideArrowAndDialogTests
         Assert.That(host.Log, Is.EqualTo(new[] { "box:0xb0c" }));
     }
 
+    /// <summary>A host that builds a dialog when it is first opened: a closed one has no object, the lookup answers null.</summary>
+    sealed class LazyDialogWorld : GuideWorld
+    {
+        public GuideDialog Found;
+        public readonly List<string> OpenedByName = new();
+        public override GuideDialog FindDialog(string name) => Found;
+        protected override void OpenClosedDialog(string name) => OpenedByName.Add(name);
+    }
+
+    sealed class StubDialog(bool open) : GuideDialog
+    {
+        public int Opens;
+        public override bool Hidden => !open;
+        public override void Open() => Opens++;
+    }
+
+    /// <summary>CGuideActionOpenDialog::vfunc_3 (@0x141383070, guideaction.cpp:385-390): the named dialog opens unless it is open.
+    /// A host with lazily built dialogs finds nothing for a closed one, and that case must still reach the host.</summary>
+    [Test]
+    public void OpenDialogByNameOpensAClosedDialogTheHostBuildsOnDemandAndLeavesAnOpenOneAlone()
+    {
+        var w = new LazyDialogWorld();
+        var g = new GuideManager(w);
+        var action = new OpenDialogAction { DialogName = "KeySettingSelectDialog" };
+
+        action.Start(g);                                    // not built yet: the lookup finds nothing
+        Assert.That(w.OpenedByName, Is.EqualTo(new[] { "KeySettingSelectDialog" }), "a closed dialog the lookup does not find is opened by name");
+
+        w.Found = GuideDialogLookup.Resolve("KeySettingSelectDialog", _ => null);   // what the HUD's lookup answers: the closed stand-in
+        Assert.That(w.Found, Is.InstanceOf<GuideClosedDialog>());
+        action.Start(g);
+        Assert.That(w.OpenedByName.Count, Is.EqualTo(2), "the closed stand-in has no movie to open, so the host opens it by name");
+        w.OpenedByName.RemoveAt(1);
+
+        var closed = new StubDialog(false);
+        w.Found = closed;
+        action.Start(g);                                    // built and hidden: opened through the object
+        Assert.That((closed.Opens, w.OpenedByName.Count), Is.EqualTo((1, 1)));
+
+        var open = new StubDialog(true);
+        w.Found = open;
+        action.Start(g);                                    // open already: untouched
+        Assert.That((open.Opens, w.OpenedByName.Count), Is.EqualTo((0, 1)));
+
+        new OpenDialogAction { DialogName = "" }.Start(g);  // no id and no name: nothing
+        Assert.That(w.OpenedByName.Count, Is.EqualTo(1));
+    }
+
     [Test]
     [GameData]
     public void GuideTableSweepRecognizesEveryCustomArrowKindAndLogsOpenDialogAndSubIndex()
@@ -268,6 +316,12 @@ public class GuideArrowAndDialogTests
         TestContext.WriteLine($"GuideTable ({DataSets.Var}): {count} entities");
         TestContext.WriteLine($"  customPosTypes: {string.Join(", ", customKinds.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}"))}");
         TestContext.WriteLine($"  OpenDialog targets: {string.Join(", ", openDialogs.OrderBy(x => x))}");
+        // the whole list: every dialog the OpenDialog actions name must be one the HUD can open (GuideDialogNames, the table its
+        // by-id and by-name opening reads); a name or id missing there is a guide that would open nothing
+        var unopenable = openDialogs.Where(t => t.StartsWith("0x", StringComparison.Ordinal)
+            ? !GuideDialogNames.ById.ContainsKey(Convert.ToInt32(t, 16)) : !GuideDialogNames.IdByName.ContainsKey(t)).ToList();
+        TestContext.WriteLine($"  OpenDialog targets: {openDialogs.Count}, openable {openDialogs.Count - unopenable.Count}, not openable: {string.Join(", ", unopenable)}");
+        Assert.That(unopenable, Is.Empty, "OpenDialog targets the HUD has no id for");
         TestContext.WriteLine($"  DialogCondition subIndex: {string.Join(", ", subIndexDialogs.OrderBy(x => x))}");
         Assert.That(count, Is.GreaterThan(0));
     }

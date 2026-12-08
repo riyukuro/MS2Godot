@@ -27,7 +27,11 @@ public partial class HudScene
     /// <summary>The game scene's open list (uiservice.cpp:751-754): the meter on and in a party.</summary>
     void ChaosDpsOnEntry()
     {
-        if (ChaosMeterOn() && partyBook?.IsInParty == true) OpenChaosDps();
+        if (ChaosMeterOn() && partyBook?.IsInParty == true)
+        {
+            if (ChaosDpsOpen) chaosDps.RestartAtFieldEntry();   // the client loads the dialog anew here: OnLoadComplete starts the group
+            else OpenChaosDps();
+        }
     }
 
     /// <summary>The party manager's OpenDialog(0x4f23) (<see cref="PartyBook.ChaosMeterAsked"/>: a party info of 2+ members, a member join)

@@ -110,6 +110,21 @@ public class PartyDpsController : UiController
         RebuildRanking();
     }
 
+    /// <summary>
+    /// A kept dialog at a field entry. The client builds the game scene again at every field entry, so a meter in the open list
+    /// (uiservice.cpp:751-754) is loaded anew and its OnLoadComplete (above) runs StartGroupIfInactive; this scene keeps the
+    /// dialog across the move, so the entry runs that part again. The party info that came before the entry
+    /// (CPartyManager::OnPartyInfo, partymanager.cpp:1106-1139, through ClearParty :430 and ClearPartyGroups,
+    /// battlerecordmanager.cpp:358) has stopped and emptied the group, and without this nothing starts it again until the reset button.
+    /// </summary>
+    public void RestartAtFieldEntry()
+    {
+        if (Host?.Entity == null || IsClosed || Closing) return;
+        records.StartGroupIfInactive(GroupId);
+        OnTextToggle();
+        RebuildRanking();
+    }
+
     /// <summary>vfunc_28 (@0x141a7bc70): OnCloseDialog stops the party group and closes, before UIDialog's.</summary>
     public override bool OnCallbackBeforeDialog(string name, object[] args)
     {

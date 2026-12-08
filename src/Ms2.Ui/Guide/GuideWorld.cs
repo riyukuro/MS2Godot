@@ -212,12 +212,20 @@ public class GuideWorld
     public virtual void CameraInterpolation(float time) { }
     /// <summary>Queues trigger camera steps.</summary>
     public virtual void QueueCameraSteps(IReadOnlyList<int> cameraIds) { }
-    /// <summary>Opens a dialog by name when it is hidden (UIDialog FUN_141924630 / FUN_141924680).</summary>
+    /// <summary>CGuideActionOpenDialog::vfunc_3's name branch (@0x141383070, guideaction.cpp:385-390): the dialog of the name
+    /// (Unk_GaGetUIByName, a singleton the client always holds) opens unless it is open (FUN_141924630, then FUN_141924680).
+    /// A host that builds its dialogs when first opened has no object for a closed one, so the lookup answers null and the
+    /// host's <see cref="OpenClosedDialog"/> opens it by name (the lookup's closed stand-in, <see cref="GuideClosedDialog"/>, has
+    /// no movie to open, so it takes that way too); an open one is left alone.</summary>
     public virtual void OpenDialog(string name)
     {
         var d = FindDialog(name);
-        if (d != null && !d.IsOpen) d.Open();
+        if (d is { IsOpen: true }) return;
+        if (d == null || d is GuideClosedDialog) OpenClosedDialog(name);
+        else d.Open();
     }
+    /// <summary>Opens a dialog the lookup did not find (not built yet, so closed); the host does nothing for a name it does not know.</summary>
+    protected virtual void OpenClosedDialog(string name) { }
     /// <summary>CGuideActionSequenceCamera::vfunc_3 (@0x141385770, guideaction.cpp:1163-1175), after its SetSubScene(0x6200041):
     /// the cinematic dialog (0x4e52) starts cinematic 3 with an empty text, shows the skip prompt in state 3 with the key cap
     /// (common 0x666) and the label (0x667), and NotifyCutSceneCinematicSkip runs <paramref name="onSkip"/>. False when the

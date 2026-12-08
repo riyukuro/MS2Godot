@@ -54,63 +54,6 @@ public partial class HudScene : Ms2Godot.Net.IGuideHudState
 
     // ---- guide OpenDialog (CGuideActionOpenDialog::vfunc_3 @0x141383070, guideaction.cpp:377-392) ----------------------
 
-    static readonly Dictionary<int, string> GuideDialogNamesById = new()
-    {
-        [0x2711] = "MyInfoDialog",
-        [0x4e21] = "SystemMenuDialog",
-        [0x4e2d] = "InventoryDialog",
-        [0x4e3e] = "QuestDialog",
-        [0x4e42] = "WorldMapDialog",
-        [0x4e49] = "MailListDialog",
-        [0x4e4d] = "CommunityDialog",
-        [0x4e73] = "AchieveDialog",
-        [0x4e7a] = "DynamicAction",
-        [0x4e85] = "ConstructHelpDialog",
-        [0x4e97] = "BlackMarketDialog",
-        [0x4ec1] = "MeratMarketDialog",
-        [0x4ed8] = "HomeInfoDialog",
-        [0x4ef3] = "GameOptionDialog",
-        [0x4ef6] = "SkillCompactControl",
-        [0x4efa] = "LevelUpGuideDialog",
-        [0x4f0b] = "GameDictionaryDialog",
-        [0x4f18] = "LearningQuestDialog",
-        [0x4f1c] = "DungeonSearchDialog",
-        [0x4f1e] = "MasteryDialog",
-        [0x4f24] = "GameRankingDialog",
-        [0x4f2d] = "SkillBookTreeDialog",
-        [0x4f2f] = "LevelUpPackageDialog",
-        [0x4f67] = "AdventureLevelDialog",
-        [0x4f80] = "ChatEmoticonDialog",
-        [0x4f84] = "DungeonControlCenter",
-        [0x4f87] = "AdventureLevelOldDialog",
-        [GuildDialogController.UiId] = "GuildDialog",
-        [ClubDialogController.UiId] = "ClubDialog",
-        [PartySearchDialogController.UiId] = "PartySearchDialog",
-        [LapenshardSystemController.UiId] = "LapenshardSystemDialog",
-        [GameMenuController.CharacterAbilityUiId] = "CharacterAbilityDialog",
-        [BeautyListDialogController.UiId] = "BeautyListDialog",
-        [ChangeJobDialogController.UiId] = "ChangeJobDialog",
-        [DailyMissionController.UiId] = "DailyMissionDialog",
-        [WeddingDialogController.UiId] = "WeddingDialog",
-        [QuestPostBoxDialogController.UiId] = "QuestPostBoxDialog",
-        [ArcadeMainDialogController.UiId] = "ArcadeMainDialog",
-        [PetSystemDialogController.UiId] = "PetSystemDialog",
-        [ClosetDialogController.UiId] = "ClosetDialog",
-        [0x4ee6] = "FishingBookDialog",
-        [KeySettingSelectController.UiId] = "KeySettingSelectDialog",
-        [KeyboardGuideDialogController.UiId] = "KeyboardGuideDialog",
-    };
-
-    static readonly Dictionary<string, int> GuideDialogIdsByName = BuildGuideDialogIdsByName();
-
-    static Dictionary<string, int> BuildGuideDialogIdsByName()
-    {
-        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var kv in GuideDialogNamesById) map[kv.Value] = kv.Key;
-        map["SkillBookTreeDialog_jobchange01"] = 0x4f2d;
-        return map;
-    }
-
     /// <summary>CUIService::OpenDialog(id) for CGuideActionOpenDialog: opens only when currently closed.</summary>
     void OpenGuideDialogById(int id)
     {
@@ -135,6 +78,6 @@ public partial class HudScene : Ms2Godot.Net.IGuideHudState
     void OpenGuideDialogByName(string name)
     {
         if (string.IsNullOrEmpty(name) || FindGuideDialog(name) is { IsOpen: true }) return;
-        if (GuideDialogIdsByName.TryGetValue(name, out int id)) OpenGuideDialogById(id);
+        if (GuideDialogNames.IdByName.TryGetValue(name, out int id)) OpenGuideDialogById(id);
     }
 }
