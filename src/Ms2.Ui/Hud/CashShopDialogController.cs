@@ -172,11 +172,14 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         ClearInventoryBag();
     }
 
-    /// <summary>Closing the dialog drops the bill's waiting products: no buy is sent for a closed dialog.</summary>
+    /// <summary>UICashShopDialog::vfunc_67 (uicashshopdialog.cpp:375-381): UIDialog's close, then the bag unregistered and
+    /// cleared (FUN_140b05680) at once, before the close tween ends. The bill's waiting products are dropped too: no buy is
+    /// sent for a closed dialog.</summary>
     public override void Close()
     {
         ResetWaiting();
         base.Close();
+        ClearInventoryBag();
     }
 
     void ResetWaiting()
@@ -204,7 +207,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     void OnInventoryPageChanged(int newPage)
     {
         page = newPage;
-        if (!Loaded) return;
+        if (!Loaded || CloseAsked) return;
         UpdatePageControls();
         // FUN_140b08760 (cashinventorybag.cpp:862): IsRegionKR -> SetCategory(page), whose dirty flag 2 the next frame's
         // vfunc_15 (uicashshopdialog.cpp:451-458) takes: the bag rebuilt for the page, then the gift accept boxes.
@@ -222,7 +225,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     /// <see cref="ShowGiftAcceptBoxes"/>.</summary>
     public void RebuildInventoryBag()
     {
-        if (!Loaded || Host.Child("m_inven") is not { } list) return;
+        if (!Loaded || CloseAsked || Host.Child("m_inven") is not { } list) return;
         ClearInventoryBag();
         var rows = state.InventoryProducts;
         for (int i = 0; i < rows.Count && i < InventoryPageSize; i++)
@@ -266,6 +269,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     /// vfunc_14. vfunc_13 and vfunc_14 are both <see cref="AskPickup"/> (cashinventorybag.cpp:1010-1020).</summary>
     bool SlotUse(object[] args)
     {
+        if (!Loaded || CloseAsked) return false;
         int i = args.Length > 0 ? invSlots.IndexOf(Rt.ToString(args[0])) : -1;
         if (i < 0) return false;
         int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;

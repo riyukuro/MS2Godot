@@ -373,4 +373,32 @@ public class CashShopReplayTests
             Assert.That(r.Sent.Concat(r.StateSent), Is.Empty);
         });
     }
+
+    [Test, GameData]
+    public void ClosingTheDialogClearsTheBagAtOnce()
+    {
+        Run(0, r =>
+        {
+            r.State.Apply(Read(Page(1, new Row(0x0008446e, 0x51c3b430, VoucherProduct, VoucherItem))));
+            Assert.That(r.C.InventorySlots, Has.Count.EqualTo(1));
+            Assert.That(r.Model.ItemSlots.ContainsKey("CashShopDialog.0"), Is.True);
+
+            // Close (uicashshopdialog.cpp:375-381) clears the bag before the close tween ends.
+            r.C.Close();
+            Assert.That(r.C.CloseAsked, Is.True);
+            Assert.That(r.C.InventorySlots, Is.Empty);
+            Assert.That(r.Model.ItemSlots.ContainsKey("CashShopDialog.0"), Is.False);
+
+            // A slot click during the tween asks nothing.
+            Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "CashShopDialog.0", 0 }), Is.False);
+            Assert.That(r.Boxes, Is.Empty);
+
+            // A late page with a gift not accepted yet: no bag, no accept box.
+            r.State.Apply(Read(Page(1, new Row(5, 0x500, GiftProduct, GiftItem, 0, Sender, "hi"))));
+            Assert.That(r.C.InventorySlots, Is.Empty);
+            Assert.That(r.Model.ItemSlots.ContainsKey("CashShopDialog.0"), Is.False);
+            Assert.That(r.Boxes, Is.Empty);
+            Assert.That(r.Sent.Concat(r.StateSent), Is.Empty);
+        });
+    }
 }
