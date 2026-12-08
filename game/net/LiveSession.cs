@@ -4725,7 +4725,9 @@ public partial class LiveSession : Node
     /// <summary>UIHomeMenuDialog::SendRequestCube (uihomemenudialog.cpp:759-776): the packet that demolishes the home.</summary>
     public void SendHomeDemolish()
     {
-        if (game != null) Send(new HomeDemolishRequest());
+        if (game == null) return;
+        Send(new HomeDemolishRequest());
+        if (LiveCheck) GD.Print("live: RequestCube 0x1f (home demolish) sent");
     }
 
     /// <summary>UIHomeSaveSlotDialog's sends (unit_140fa9eb0_uihomesaveslotdialog.cpp): RequestCube 0x2e / 0x2f / 0x23 (design) and 0x40 / 0x41 (blueprint).</summary>

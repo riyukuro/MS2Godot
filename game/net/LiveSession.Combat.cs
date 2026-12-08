@@ -2557,6 +2557,18 @@ public partial class LiveSession
                 Shot($"mastery_housing_{fid}.png");
                 continue;
             }
+            if (step.StartsWith("mastery:states:"))      // mastery:states:<sub-tab>:<type>: the gathering tab's sub-tab and the type's first recipes' state texts (in a house field after the home word)
+            {
+                var a = step[15..].Split(':');
+                int sub = int.Parse(a[0]), type = int.Parse(a[1]);
+                string states = "";
+                for (int t = 0; t < 40 && (states = hud.MasteryRecipeStatesScripted(sub, type)) == "not loaded"; t++) await frames(10);
+                await frames(60);
+                GD.Print($"live: combat {step}: map {live.CurrentEntry?.MapId}, plot mode {live.CubeMap.PlotMode}, owner {(live.CubeMap.Owner == live.OwnAccountId ? "own" : "other")}: {states}");
+                Check($"{step}: the recipe state texts ({states})", states != "not loaded" && states.Length > 0);
+                Shot($"mastery_states_{type}.png");
+                continue;
+            }
             if (step.StartsWith("mastery:craft:") || step.StartsWith("mastery:scroll:"))      // mastery:craft:<recipe id> / mastery:scroll:<recipe id>: the mastery dialog's craft box for the recipe answered (the count it holds, 1), the cast, the craft sent (Mastery 2 / EnchantScroll 4) and the answer
             {
                 bool scroll = step.StartsWith("mastery:scroll:");
@@ -4371,6 +4383,18 @@ public partial class LiveSession
                 live.FieldEntered -= Entered;
                 Check($"the field entry after go home (map {live.CurrentEntry?.MapId})", entered > 0);
                 Shot("home.png");
+                continue;
+            }
+            if (step == "homedemolish")      // the home menu's demolish entry (OnHomeDemolish) and its yes: with feature 0xd4 the fitting doll sweep (FittingDoll 9 and 10, logged with MS2_LIVE_PACKETS=1) goes out before RequestCube 0x1f
+            {
+                bool opened = hud.OpenHomeDemolishScripted();
+                await frames(30);
+                var box = hud.ShownBoxScripted();
+                Check($"{step}: the demolish box of the home menu (menu {(opened ? "open" : "closed")}, box {box?.Msg})", opened && box != null);
+                Shot("demolish_box.png");
+                if (box != null) hud.BagBoxAnswerScripted(box, 0, box.Extra ?? "");
+                await frames(240);
+                Shot("demolished.png");
                 continue;
             }
             if (step == "buildmode" || step.StartsWith("buildmode:"))      // buildmode[:item id]: the home menu's build mode (RequestSetCraftMode 1 + first stored cube, or that item), the guide the server creates, a moved guide's cell, the build mode off and the guide removed

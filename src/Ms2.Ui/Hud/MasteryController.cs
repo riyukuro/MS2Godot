@@ -889,6 +889,9 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         Host.Invoke("setPage", Host.Obj(page.ToArray()));
     }
 
+    /// <summary>The state texts of the first <paramref name="count"/> recipes of the type, as its list shows them (for a live check).</summary>
+    public List<string> RecipeStateTexts(int type, int count) => Table.Recipes(type).Take(count).Select(RecipeStateText).ToList();
+
     /// <summary>GetRecipeStateText (@0x140eb71a0, uimasterydialog.cpp:1591): why the recipe is locked, else its success text
     /// (in a house field after the home word) or the craftable count.</summary>
     string RecipeStateText(MasteryRecipeTable.Recipe r)
