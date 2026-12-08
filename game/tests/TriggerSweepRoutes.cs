@@ -249,7 +249,7 @@ public static class TriggerSweepRoutes
         new("WeddingSetUserRotation", "", "wedding_set_user_rotation", Route.Packet, "TriggerPacket.UiPlayerRotation", "", "WeddingSetUserRotation Trigger/TriggerContext.Wedding.cs:118"),
         new("WeddingUserToPatrol", "", "wedding_user_to_patrol", Route.Packet, "FollowNpcPacket.FollowNpc", "", "WeddingUserToPatrol Trigger/TriggerContext.Wedding.cs:125"),
         new("WeddingVowComplete", "", "wedding_vow_complete", Route.Packet, "WeddingPacket.UpdateMarriage,WeddingPacket.InvitationRemove", "", "WeddingVowComplete Trigger/TriggerContext.Wedding.cs:137"),
-        new("WidgetAction", "", "widget_action", Route.Packet, "QuizEventPacket.Question,QuizEventPacket.Answer,TriggerPacket.UiTypingGame,MapleSurvivalPacket.AddZone,MapleSurvivalPacket.UpdateZone,MapleSurvivalPacket.RemoveZone,MapleSurvivalPacket.ClearZones,MapleSurvivalPacket.ReduceReady,MapleSurvivalPacket.ReduceStart,MapleSurvivalPacket.Countdown,DarkStreamPacket.Open,ArcadePacket.ScoreBoard,ArcadePacket.CloseScore,DarkStreamPacket.Score,SoundPacket.System,TriggerPacket.Update[TriggerObjectMesh],HomeActionPacket.UgcOxStage,HomeActionPacket.UgcOxHostDialog,PortalPacket.Update", "the widget's Action: OxQuiz, OxQuizUGC, TypingGame, SurvivalContents, ScoreBoard, RainbowMonster and ReverseRaidPortal send; Guide, Round and SceneMovie only change state", "WidgetAction Trigger/TriggerContext.Interface.cs:257"),
+        new("WidgetAction", "", "widget_action", Route.Packet, "QuizEventPacket.Question,QuizEventPacket.Answer,TriggerPacket.UiTypingGame,MapleSurvivalPacket.AddZone,MapleSurvivalPacket.UpdateZone,MapleSurvivalPacket.RemoveZone,MapleSurvivalPacket.ClearZones,MapleSurvivalPacket.ReduceReady,MapleSurvivalPacket.ReduceStart,MapleSurvivalPacket.Countdown,DarkStreamPacket.Open,ArcadePacket.ScoreBoard,ArcadePacket.CloseScore,DarkStreamPacket.Score,SoundPacket.System,TriggerPacket.Update[TriggerObjectMesh],HomeActionPacket.UgcOxStage,HomeActionPacket.UgcOxHostDialog,PortalPacket.Update,FieldEnterPacket.Request,MigrationPacket.GameToGame,CurrencyPacket.UpdateMeso,NoticePacket.Message", "the widget's Action: OxQuiz, OxQuizUGC, TypingGame, SurvivalContents, ScoreBoard, RainbowMonster and ReverseRaidPortal send; Guide, Round and SceneMovie only change state; OxQuizUGC MoveAllUser returns each pc to its return map (GameSession.ReturnField), its EndGame pays out (FieldManager.CloseUgcOx: meso, a notice, mail)", "WidgetAction Trigger/TriggerContext.Interface.cs:257"),
         new("\uB85C\uADF8\uB97C\uB0A8\uAE34\uB2E4", "", "write_log", Route.ServerOnly, "", "a log line", "WriteLog Trigger/TriggerContext.cs:380"),   // write_log
     };
 
@@ -372,6 +372,7 @@ public static class TriggerSweepRoutes
         new("MassiveEventPacket.Round", 0x0060, "0007000000070000000700000007000000", ""),
         new("MassiveEventPacket.StartRound", 0x0060, "07070000000107000000", ""),
         new("MigrationPacket.GameToGame", 0x0010, null, "needs live objects"),
+        new("NoticePacket.Message", 0x0071, null, "not dumped"),
         new("NoticePacket.Notice", 0x0071, null, "not dumped"),
         new("NpcControlPacket.Control", 0x0058, null, "needs live objects"),
         new("NpcTalkPacket.Close", 0x004B, "00", ""),
