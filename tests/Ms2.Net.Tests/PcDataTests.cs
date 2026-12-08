@@ -34,7 +34,7 @@ public class PcDataTests {
         w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteInt(10000001);
         w.WriteInt(2); w.WriteInt(10000001); w.WriteInt(10000002);
         w.WriteInt(321); w.WriteInt(4); w.WriteLong(5);
-        w.WriteInt(66); w.WriteInt(77); w.WriteInt(0x101010); w.WriteInt(0x202020);
+        w.WriteInt(66); w.WriteInt(77); w.WriteInt(0x112233); w.WriteInt(0x445566);
         w.WriteShort(3); w.WriteUnicodeString("g2"); w.WriteUnicodeString("emblem"); w.WriteLong(88); w.WriteLong(99);
     });
 
@@ -70,6 +70,9 @@ public class PcDataTests {
         Assert.That(i.Equips.Select(e => (e.Id, e.Uid, e.Slot)), Is.EqualTo(new[] { (11200001, 501L, EquipSlot.CL), (11400001, 502L, EquipSlot.RH) }));
         Assert.That((i.CodiActive, i.CodiStart, i.CodiEnd, i.CodiItems), Is.EqualTo((true, 1000L, 2000L, 1)));
         Assert.That(i.Outfit2.Single().Uid, Is.EqualTo(503L));
+        // UIPCInfoDialog::FUN_14132c330 (uipcinfodialog.cpp:339-340) + FUN_141b6dea0 (util.cpp:245): skin colour pair unpacked 0xAARRGGBB -> Rgba(B,G,R,A)
+        Assert.That(i.Skin, Is.EqualTo(new SkinColor(new Rgba(0x33, 0x22, 0x11, 0), new Rgba(0x66, 0x55, 0x44, 0))));
+        Assert.That(WornEquips.Look(i.Equips, i.Outfit2, i.CodiActive).Select(e => e.Uid), Is.EqualTo(new[] { 501L, 502L, 503L }));
         var gem = i.Gems.Single();
         Assert.That((gem.Id, gem.Uid, gem.IsBadge, gem.BadgeSlot), Is.EqualTo((40000001, 601L, true, (byte) 0)), "the slot byte is not kept");
         var pack = PcDataPack.Read(new ByteReader(Bytes(w => { w.WriteLong(1); w.WriteLong(2); w.WriteLong(3);
@@ -77,7 +80,7 @@ public class PcDataTests {
         Assert.That((pack.Value18, pack.Value20, pack.Value28), Is.EqualTo((1L, 2L, 3L)));
         Assert.That((pack.Record.HomeName, pack.Record.HomeMapId, pack.Record.HomeType, pack.Record.HomeValue), Is.EqualTo(("home", 1, 2, 3)));
         Assert.That((pack.Record.Value44, pack.Record.Value3fc, pack.Record.Value400), Is.EqualTo(((byte) 9, 4, 5L)));
-        Assert.That((pack.Record.SkinColor0, pack.Record.SkinColor1, pack.Record.GuildRank), Is.EqualTo((0x101010, 0x202020, (ushort) 3)));
+        Assert.That((pack.Record.SkinColor0, pack.Record.SkinColor1, pack.Record.GuildRank), Is.EqualTo((0x112233, 0x445566, (ushort) 3)));
         Assert.That((pack.Record.GuildName2, pack.Record.GuildEmblemPath, pack.Record.GuildId, pack.Record.GuildEmblem), Is.EqualTo(("g2", "emblem", 88L, 99L)));
     }
 
@@ -97,6 +100,7 @@ public class PcDataTests {
             Assert.That(i.Equips.Select(e => e.Uid), Is.EqualTo(new[] { 501L }));
             Assert.That((i.CodiActive, i.CodiItems), Is.EqualTo((false, 0)));
             Assert.That(i.Outfit2, Is.Empty, "m_mapEquip2 is filled only while m_508");
+            Assert.That(WornEquips.Look(i.Equips, i.Outfit2, i.CodiActive).Select(e => e.Uid), Is.EqualTo(new[] { 501L }));
             Assert.That(i.Gems, Is.Empty);
         } finally { ItemReader.Known = was; }
     }

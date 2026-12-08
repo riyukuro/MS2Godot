@@ -10,9 +10,12 @@ namespace Ms2Godot.Ui;
 /// the own window ("MyInfoDialog", uipcinfodialog.h:27), run by <see cref="MyInfoController"/> with
 /// <see cref="MyInfoController.PcInfoDialog"/>. The popup menu's View Character sends the request (SendOp 0x1E); the answer
 /// (RecvOp 0x78) goes to the request state, which the client keeps in the dialog object between opens
-/// (<see cref="PcInfoRequests"/>), and opens the window or refreshes the loaded one.
-/// STILL-OPEN: the avatar. UIPCInfoDialog builds a UIAvatarPC from the record's equips and the two skin colours
-/// (FUN_14132c330); no remote avatar is ported, so the window's render target stays empty (no image lookup is attached).
+/// (<see cref="PcInfoRequests"/>), and opens the window or refreshes the loaded one. The 3D paper doll
+/// (UIAvatarPC, uipcinfodialog.cpp:275, 332-371, 447-469, vfunc_25 :1809) is built once from the record's equips, active
+/// layer-2 outfits and unpacked skin colours (<see cref="Ms2Godot.Net.CharacterLook.FromPcInfo"/>) and freed on close
+/// (vfunc_67 :490).
+/// STILL-OPEN: transparency gem slot-hiding on UIAvatarPC (uipcinfodialog.cpp:436-446, PCGemEquip::EquipItem) is not
+/// modelled by AvatarView for own or remote paper dolls.
 /// STILL-OPEN: MyPC's ride with m_nHidePCInfo > 1 closes 0x4ec8 with the other info windows (mypc.cpp:3311); no ride is
 /// ported.
 /// </summary>
@@ -21,15 +24,23 @@ public partial class HudScene
     readonly PcInfoRequests pcInfoRequests = new() { TickMs = () => (uint)Time.GetTicksMsec() };
     MyInfoController pcInfo;
     MovieDialog pcInfoMovie;                    // from open until OnEndClose
+    AvatarView pcInfoView;                      // remote UIAvatarPC render target, from first lookup until close/refresh
     Action unwatchPcInfo;
 
     bool PcInfoOpen => pcInfo is { IsClosed: false };
+
+    void FreePcInfoView()
+    {
+        if (pcInfoView == null) return;
+        pcInfoView.QueueFree();
+        pcInfoView = null;
+    }
 
     /// <summary>The answer's subscribers: the session's 0x78 to the request state, and its outcomes to the window.</summary>
     void WatchPcInfo()
     {
         Action open = OpenPcInfo;
-        Action refresh = () => { if (PcInfoOpen) pcInfo.ShowRecord(); };
+        Action refresh = () => { if (!PcInfoOpen) return; FreePcInfoView(); pcInfo.ShowRecord(); };
         Action<int> box = id => MessageBoxQueue.ShowCommon(id, 0, null, "");    // FUN_140d73bc0(0x26, 0, 0, "")
         pcInfoRequests.Open += open; pcInfoRequests.Refresh += refresh; pcInfoRequests.CommonBox += box;
         var live = Ms2Godot.Net.LiveSession.Instance;
@@ -51,6 +62,7 @@ public partial class HudScene
     void OpenPcInfo()
     {
         if (GuideRefusesOpen("MyInfoDialog")) return;
+        FreePcInfoView();
         if (pcInfoMovie != null) { pcInfoMovie.Host.Unload(); pcInfoMovie.QueueFree(); pcInfoMovie = null; }
         if (pcInfoRequests.Info == null) return;
         var live = Ms2Godot.Net.LiveSession.Instance;
@@ -60,6 +72,7 @@ public partial class HudScene
             PcInfoDialog = true, Requests = pcInfoRequests, Record = () => pcInfoRequests.Info, ServerTime = now,
             ActionKeyDown = ActionKeyDown,
             LocalPlayerDead = () => Ms2Godot.Net.LiveSession.Instance?.Me.Dead ?? false,
+            RotateLimit = avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs),
         };
         c.SystemNotice += SystemNotice;
         c.ToggleDialog += id => GD.Print($"character info: dialog 0x{id:x} is not in this HUD");
@@ -69,8 +82,29 @@ public partial class HudScene
         c.ProfileImagePath = pc => Ms2Godot.Net.ProfileImageService.Images.Path(pc.CharacterId, pc.Picture, true);
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        string avatar = "img://" + m.Host.Id + ":avatar/";
+        AvatarView view = null;
+        m.View.ImageLookup = url =>
+        {
+            if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.Avatar == null || c.IsClosed) return null;
+            if (view != null && (!IsInstanceValid(view) || view.IsQueuedForDeletion())) view = null;
+            if (view == null && AvatarView.SizeOf(url) is { } size
+                && Ms2Godot.Net.CharacterLook.FromPcInfo(c.Info) is { } look
+                && (view = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.Avatar, other: look)) != null)
+            {
+                pcInfoView = view;
+                AddChild(view);
+            }
+            return view?.Image;
+        };
         c.Unloaded += () =>
         {
+            if (view != null)
+            {
+                if (IsInstanceValid(view)) view.QueueFree();
+                if (pcInfoView == view) pcInfoView = null;
+                view = null;
+            }
             m.Host.Unload();
             m.QueueFree();
             if (pcInfoMovie == m) pcInfoMovie = null;

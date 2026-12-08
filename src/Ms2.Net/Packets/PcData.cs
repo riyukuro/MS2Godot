@@ -86,10 +86,11 @@ public sealed class PcDataPack {
     /// m_3c0 = 0 (not the local record), m_3c4 gender &lt;- m_n3c, m_3d4 trophy &lt;- m_n3f8, m_3e0 picture &lt;- m_str3a0, m_3e8
     /// name &lt;- m_str28, m_3f8 guild &lt;- m_str3b0, m_400 grade &lt;- m_str3b8, m_408 motto &lt;- m_str3a8, m_3d8 &lt;- m_n408,
     /// m_3dc &lt;- m_n40c, m_530 prestige &lt;- m_n40. Then ReadItems: the equips go to m_mapEquip1 / 0 by HasSkin (as the
-    /// local record's <see cref="PcInfo.Equips"/>), the gems to m_aItems, the outfits to m_mapEquip2 only while m_508.
-    /// Not kept, as no reader of the window's record is ported: m_60 &lt;- m_n44, m_3c8 &lt;- m_n3fc, the guild's rank, emblem
-    /// path, second name, id and emblem (m_n418, m_str428, m_str420, m_n430, m_n438), and the avatar (UIAvatarPC with the
-    /// two skin colours m_an410). The attack range m_3cc / m_3d0 is the window's own sum over the equips.
+    /// local record's <see cref="PcInfo.Equips"/>), the gems to m_aItems, the outfits to m_mapEquip2 only while m_508, and
+    /// the two skin colours (m_an410[0..1], unpacked by FUN_141b6dea0, util.cpp:245) to <see cref="PcInfo.Skin"/> for the
+    /// remote UIAvatarPC.
+    /// Not kept, as no reader of the window's record is ported: m_60 &lt;- m_n44, m_3c8 &lt;- m_n3fc, and the guild's rank, emblem
+    /// path, second name, id and emblem (m_n418, m_str428, m_str420, m_n430, m_n438). The attack range m_3cc / m_3d0 is the window's own sum over the equips.
     /// STILL-OPEN: m_3f0, the address, is CAddressTable::FormatBuddy(m_n20, m_n3c8, m_n3cc, m_n3d0, m_str3c0)
     /// (addresstable.cpp:229), which needs the buddy list (CBuddyManager::FindByAccount) and the ugc map rows and their
     /// string table (FUN_1408a0d30, CStringTable 3); left empty (the local record's is empty too).
@@ -104,6 +105,7 @@ public sealed class PcDataPack {
             PrestigeLevel = d.PrestigeLevel,
             CodiActive = CodiActive, CodiStart = CodiStart, CodiEnd = CodiEnd,
             Equips = Equips, Outfit2 = CodiActive ? Skins : new List<EquipItem>(), Gems = Gems,
+            Skin = new SkinColor(UserSkinColor.UnpackRgb(d.SkinColor0), UserSkinColor.UnpackRgb(d.SkinColor1)),
         };
         i.CodiItems = i.Outfit2.Count;
         foreach (uint t in d.Titles) i.Titles.Add(t);

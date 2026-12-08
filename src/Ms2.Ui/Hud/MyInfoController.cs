@@ -472,6 +472,7 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
         Stats();
         Bag(tab);
         SetProfileImage(ProfilePath());
+        if (info != null) LoadRenderTarget();
     }
 
     /// <summary>RefreshProfileImage (@0x14132fa90): vfunc_98 of GetProfileImagePath, the stored picture again.</summary>
