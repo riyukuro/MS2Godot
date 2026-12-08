@@ -733,6 +733,18 @@ public sealed partial class MeratMarketDialogController : UiController
         return row;
     }
 
+    /// <summary>OnProductStateChanged (@0x14130deb0, uimeratmarketdialog.cpp:6217), from 0x15 (OnProductSaleStateChanged,
+    /// meratmarketman.cpp:2379): my shop's page gets changeState with {saleState, period}, the product key and the preview model's
+    /// index when it shows the product (the preview model m_model is not ported: -1). STILL-OPEN: the item log (0xa32, my shop's
+    /// tab with state 3 and sale kind 1).</summary>
+    public void OnProductStateChanged(MeratProduct p)
+    {
+        if (Host?.Entity == null || p?.Ugc is not { } u) return;
+        if (Page(4) is { } page)
+            Host.Invoke(page, "changeState", Host.Obj(("saleState", (int)u.State), ("period", MeratMarketRows.Period(u.SaleEnd))),
+                MeratMarketRows.Key(p.Key), -1);
+    }
+
     /// <summary>OnRegisterItem (@0x14130e2e0, uimeratmarketdialog.cpp:6262), from 0x0d: on my shop's tab registerItemComplete with
     /// the row, then RefreshMyShop. STILL-OPEN: the item log (FUN_141349ae0 0xa33).</summary>
     public void OnRegisterItem(MeratProduct p)

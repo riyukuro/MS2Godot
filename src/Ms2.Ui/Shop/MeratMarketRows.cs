@@ -39,6 +39,15 @@ public static class MeratMarketRows
         return u.Look == null ? name : new Items.ItemTooltip(model, 0).UgcItemName(u.Look, name);
     }
 
+    /// <summary>A my-shop product's sale end as text (asitemslot.cpp:2105-2111, uimeratmarketdialog.cpp:6228-6234): "-" without an
+    /// end, else FUN_141b70f90 with the common string 0x9dd.</summary>
+    public static string Period(long saleEnd)
+    {
+        if (saleEnd <= 0) return "-";
+        var tm = Ms2.Net.MsTime.LocalTm(saleEnd);
+        return $"{tm.Year:0000}-{tm.Month:00}-{tm.Day:00} {tm.Hour:00}:{tm.Minute:00}";
+    }
+
     /// <summary>The user-designed row of <paramref name="p"/> (null for a premium product or none).</summary>
     public static Dictionary<string, object> Ugc(MeratProduct p, UiModel model, MeratRowEnv env = null, bool myShop = false, Func<long, bool> isBlind = null)
     {
@@ -73,12 +82,7 @@ public static class MeratMarketRows
         if (myShop)
         {
             row["sellCount"] = Ms2.Quest.ClientFormat.Format(model.Tables.Common(0xa27) ?? "", u.SalesCount);
-            if (u.SaleEnd <= 0) row["period"] = "-";
-            else
-            {
-                var tm = Ms2.Net.MsTime.LocalTm(u.SaleEnd);
-                row["period"] = $"{tm.Year:0000}-{tm.Month:00}-{tm.Day:00} {tm.Hour:00}:{tm.Minute:00}";
-            }
+            row["period"] = Period(u.SaleEnd);
         }
         else row["saleCountTotal"] = u.SalesCount;
         return row;
