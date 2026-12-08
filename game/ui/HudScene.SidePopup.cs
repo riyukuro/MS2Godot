@@ -22,6 +22,7 @@ public partial class HudScene
         sidePopup ??= new SidePopupTalkController
         {
             LoadRequested = LoadSidePopup,
+            UnloadRequested = UnloadSidePopup,
             ReplaceObjectAndValueWords = SidePopupWords(),
             SoundState = () => (GameOptions.Current.SoundOption.MuteAll, GameOptions.Current.SoundOption.MovieVolume),
             MinimapAndQuestGuideVisible = SetMinimapAndQuestGuideVisible,
@@ -192,6 +193,18 @@ public partial class HudScene
         if (sidePopupMovie != null) return;
         sidePopupMovie = new MovieDialog(assets, sidePopup, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(sidePopupMovie);
+    }
+
+    /// <summary>UIHeadUpDisplay::vfunc_3 (@0x140e878f0, uisidepopuptalk_1.cpp:189): unload the movie on field leave (uiservice.cpp:890).</summary>
+    void UnloadSidePopup()
+    {
+        if (sidePopupMovie == null) return;
+        var m = sidePopupMovie;
+        sidePopupMovie = null;
+        if (!IsInstanceValid(m)) return;
+        m.Host.Unload();
+        m.GetParent()?.RemoveChild(m);
+        m.QueueFree();
     }
 
     /// <summary>SetMinimapAndQuestGuideVisible (@0x140e886f0): the minimap (0x4e29) and quest guide (0x4e43) entities' visible

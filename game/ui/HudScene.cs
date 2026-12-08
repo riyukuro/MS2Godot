@@ -2151,16 +2151,33 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>
     /// UISceneGame::vfunc_56 (WorldUnLoadComplete, @0x141ac78f0, uiscenegame.cpp:300), in its order: UISceneEntity::vfunc_56
     /// (uisceneentity.cpp:220) hands it to the play scene, UISceneGamePlay::vfunc_56 (@0x141aca500, uiscenegame.cpp:1150), which clears
-    /// the massive event's stage and closes the dialogs (<see cref="CloseClosableDialogs"/>); then FUN_141add0b0 runs vfunc_3 on the
-    /// screen mask (0x4e55, FUN_1422dc080: its movie unloads) and on the system text (0x4e41, @0x141b15e80: its movie
-    /// unloads and the parked line is forgotten). The shown lines go with the movie.
-    /// STILL-OPEN: the play scene's FUN_141adad20 (the HUD movies' unload, reloaded by FUN_141ada6f0 at the next entry) is not
-    /// ported; the HUD strips stay loaded over the move.
+    /// the massive event's stage, closes the closable dialogs (<see cref="CloseClosableDialogs"/>), and runs the play scene's
+    /// FUN_141adad20(0x620001d) overlay unloads (uiservice.cpp:872-898, <see cref="FieldHudUnload.Unload"/>); then FUN_141add0b0
+    /// runs vfunc_3 on the screen mask (0x4e55, FUN_1422dc080: its movie unloads) and on the system text (0x4e41, @0x141b15e80:
+    /// its movie unloads and the parked line is forgotten). The shown lines go with the movie.
     /// </summary>
     void WorldUnLoadComplete()
     {
         massiveEvent?.ClearStage();         // UISceneGamePlay::vfunc_56 (@0x141aca500): FindMassiveEvent(0x4e4c)->ClearStage
         CloseClosableDialogs();
+        FieldHudUnload.Unload(new FieldHudUnload.Overlays
+        {
+            KillCount = KillCount,
+            GuideEvent = GuideEvent,
+            ActionTooltip = ActionTooltip,
+            GuildFlagTooltip = GuildFlagTooltip,
+            PopupMenu = popupMenu,
+            RewardNotify = rewardNotify,
+            CastingBar = CastingBar,
+            SidePopup = sidePopup,
+            FameNotify = FameNotify,
+            MicroRps = microRps,
+            MicroDance = microDance,
+            MicroDanceMessage = microDanceMessage,
+            LapenshardBar = lapenshardBar,
+            HouseMark = houseMark,
+            StanceBar = StanceBar,
+        });
         massiveEvent?.FieldReloaded();      // FUN_141adad20 / FUN_141ada6f0: the pane's unload and reload, its root shown again
         if (screenMask != null) { screenMask.Host.Unload(); screenMaskLayer.QueueFree(); }
         screenMask = null; screenMaskLayer = null;

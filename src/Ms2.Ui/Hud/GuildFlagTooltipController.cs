@@ -117,6 +117,9 @@ public sealed class GuildFlagTooltipController : UiController
         if (!PlaceEntity()) TakeDown();
     }
 
+    /// <summary>vfunc_3 (@0x1412c3f30, uiguildflagtooltip.cpp:76): unload on field leave (CUIService::FUN_141adad20, uiservice.cpp:881).</summary>
+    public void Hide() => TakeDown();
+
     /// <summary>
     /// vfunc_3 (@0x1412c3f30): m_70 and m_78 cleared, then FUN_1422dc080: hidden (vfunc_4) and unloaded
     /// (<see cref="UnloadRequested"/>). The client's unload leaves no entity, so its later ShowTooltip calls show nothing until the

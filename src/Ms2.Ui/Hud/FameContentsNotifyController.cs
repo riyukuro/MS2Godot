@@ -82,6 +82,13 @@ public sealed class FameContentsNotifyController : UiController
         if (list.Count != 0 && !Loaded) LoadMovie?.Invoke();
     }
 
+    /// <summary>vfunc_3 (@0x141ac2450, uirewardnotify.cpp:710): unload the movie on field leave (CUIService::FUN_141adad20,
+    /// uiservice.cpp:891); the queued banners stay so OnFadeInComplete reloads them in the next field.</summary>
+    public void Hide()
+    {
+        if (Loaded) UnloadMovie?.Invoke();
+    }
+
     /// <summary>OnLoadComplete (@0x141ac2470): UIObject's, then the head is shown, or with none the movie unloads.</summary>
     public override void OnLoadComplete()
     {

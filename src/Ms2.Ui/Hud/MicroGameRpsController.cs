@@ -75,12 +75,22 @@ public sealed class MicroGameRpsController : UiController
         Host.Set(Host.Entity, "y", (double)y);
     }
 
+    /// <summary>UIHeadUpDisplay::vfunc_3 (@0x140e66180, uimicrogamerps.cpp:906): the host unloads the movie.</summary>
+    public Action UnloadMovie;
+
     /// <summary>Hide @0x140e663b0.</summary>
     public void Hide()
     {
         if (!Shown) return;
         Shown = false;
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "hide");
+    }
+
+    /// <summary>vfunc_3 (@0x140e66180, uimicrogamerps.cpp:906-910): Hide and unload on field leave (uiservice.cpp:893).</summary>
+    public void Unload()
+    {
+        Hide();
+        UnloadMovie?.Invoke();
     }
 
     /// <summary>OnLoadComplete: a pop up that came before the movie is applied.</summary>

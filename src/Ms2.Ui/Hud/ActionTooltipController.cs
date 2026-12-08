@@ -174,8 +174,8 @@ public sealed class ActionTooltipController : UiController
         // ChromaSDK::OnKeySkill: no keyboard lighting here
     }
 
-    /// <summary>HideAction (@0x1418b1e60): forget the action and play hide.</summary>
-    void HideAction()
+    /// <summary>HideAction (@0x1418b1e60, uiactiontooltip.cpp:124): forget the action and play hide.</summary>
+    public void HideAction()
     {
         if (shownAction < 0) return;
         shownAction = -1;
