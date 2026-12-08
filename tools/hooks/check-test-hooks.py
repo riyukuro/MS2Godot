@@ -8,8 +8,8 @@ The release export (`-c ExportRelease`) defines neither MS2_TESTHOOKS nor MS2_DE
 hook must therefore sit inside `#if MS2_TESTHOOKS` (or `#if MS2_DEVTOOLS`), or read through TestHooks.Env / TestHooks.Args
 (game/scripts/TestHooks.cs), whose reads are empty in the export. This lint scans game/**/*.cs (game/tests, game/devtools
 and TestHooks.cs excepted) outside such blocks for
-  - a call that reads or sets the environment or reads the command line (GetEnvironmentVariable, OS.GetEnvironment,
-    SetEnvironmentVariable, OS.GetCmdlineArgs, OS.GetCmdlineUserArgs), and
+  - a call that reads or sets the environment or reads the command line (GetEnvironmentVariable(s), OS.GetEnvironment,
+    OS.HasEnvironment, SetEnvironmentVariable, OS.GetCmdlineArgs, OS.GetCmdlineUserArgs, Environment.GetCommandLineArgs), and
   - a string literal that names a hook: "MS2_...", "DOTNET_..." or a "--option",
 unless the file or the name is in the lists of settings a player or a packager may set (CALLS_OK, NAMES_OK below).
 It also checks that the Hook and Flag lists of TestHooks.cs are the same with and without MS2_TESTHOOKS, that both export
@@ -37,7 +37,8 @@ NAMES_OK = {
 }
 SKIP = ("game/tests/", "game/devtools/", "game/scripts/TestHooks.cs")
 
-CALL_RE = re.compile(r'\b(GetEnvironmentVariable|SetEnvironmentVariable|GetEnvironment|GetCmdlineArgs|GetCmdlineUserArgs)\s*\(')
+CALL_RE = re.compile(r'\b(GetEnvironmentVariable|GetEnvironmentVariables|SetEnvironmentVariable|GetEnvironment|HasEnvironment'
+                     r'|GetCmdlineArgs|GetCmdlineUserArgs|GetCommandLineArgs)\s*\(')
 NAME_RE = re.compile(r'"(MS2_[A-Za-z0-9_]+|DOTNET_[A-Za-z0-9_]+|--[a-z][a-z0-9-]*)"')
 GATES = ("MS2_TESTHOOKS", "MS2_DEVTOOLS")
 
@@ -195,6 +196,9 @@ def selftest():
     expect("allowed call, other file", 'var v = System.Environment.GetEnvironmentVariable(env);\n', "game/x.cs", 1)
     expect("set", 'System.Environment.SetEnvironmentVariable(a, b);\n', "game/x.cs", 1)
     expect("cmdline", "var a = OS.GetCmdlineUserArgs();\n", "game/x.cs", 1)
+    expect("env cmdline", "var a = System.Environment.GetCommandLineArgs();\n", "game/x.cs", 1)
+    expect("env dict", "var a = System.Environment.GetEnvironmentVariables();\n", "game/x.cs", 1)
+    expect("os has env", 'var a = OS.HasEnvironment("A");\n', "game/x.cs", 1)
     expect("unbalanced", "#if MS2_TESTHOOKS\n", "game/x.cs", 1)
     print("selftest: " + ("failed" if bad else "ok"))
     return 1 if bad else 0
