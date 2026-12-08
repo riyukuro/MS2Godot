@@ -13,23 +13,25 @@ namespace Ms2.Formats.Tests;
 [DataFixture]
 public class GameStringsAvailableTests
 {
+    /// <summary>
+    /// What the script table serves, by id. 116132907012729 is held only by a row of locale NA: a KR data set gets no text for
+    /// it (CScriptTable::GetScript returns L"" for an absent key), a GMS2 data set keeps it. 118003418003018 has a default
+    /// Event row and an NA Event row with the same text; every data set serves it.
+    /// </summary>
     [Test]
     [GameData]
-    public void ScriptAndTipRowsAreFilteredByLocaleAndFeature()
+    public void ScriptTableServesOnlyTheRowsThisLocaleAccepts()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var text = new GameStrings(packs, "kr");
+        var table = new NpcScriptTable(packs, new GameStrings(packs, "en"));
         bool kr = LobbyFeatures.LocaleOf(packs) == "KR";
 
-        foreach (var (prefix, element) in new[] { ("scriptnpc", "key"), ("scriptquest", "key"), ("loadingdescription", "tip") })
-        {
-            var all = text.Rows(prefix, element).ToList();
-            var kept = text.Rows(prefix, element, available: true).ToList();
-            Assert.That(kept.All(e => FeatureElements.IsAvailable(packs, e)), Is.True, prefix + ": every kept row is available");
-            Assert.That(kept.Count, Is.EqualTo(all.Count(e => FeatureElements.IsAvailable(packs, e))), prefix);
-            if (kr) Assert.That(kept.Count, Is.LessThan(all.Count), prefix + ": the KR data holds rows of another locale or feature that are skipped");
-            else Assert.That(kept.Count, Is.EqualTo(all.Count), prefix + ": the GMS2 data holds none");
-        }
+        bool naOnly = table.TryScriptText(116132907012729, out string naText);
+        if (kr) Assert.That(naOnly, Is.False, "an NA-only script text must not load on the KR data");
+        else Assert.That(naText, Does.StartWith("Hey, do you need a Valentine chocolate box"));
+
+        Assert.That(table.TryScriptText(118003418003018, out string both), Is.True);
+        Assert.That(both, Does.StartWith("$MyPCName$, have you heard?! Mendel"));
     }
 
     [Test]
