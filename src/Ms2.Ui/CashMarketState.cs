@@ -4,7 +4,8 @@ namespace Ms2.Ui;
 
 /// <summary>
 /// Session-lived cash shop state mirroring CCashMarketMan (cashinventorybag.cpp:284-961):
-/// enabled flag (mode 9, default true), cash balance (mode 1), sale products (mode 0), and inventory page (mode 5).
+/// enabled flag (mode 9, default true), cash balance (mode 1), sale products (mode 0), inventory page (mode 5) and the results
+/// of buy (2), gift (3), refund (4) and pickup (7).
 /// </summary>
 public sealed class CashMarketState
 {
@@ -35,6 +36,22 @@ public sealed class CashMarketState
     public event Action<int> ErrorNoticeId;
     /// <summary>Raised after a 0xC9 history or a 0xCA row changed the buy limit counts.</summary>
     public event Action BuyLimitsChanged;
+    /// <summary>A successful gift (mode 3 code 1, FUN_140b07cb0, cashinventorybag.cpp:740-746) to the named character: box
+    /// FormatStringId(0xa63, name) whose close shuts the bill dialog the cash shop opened (FUN_140b08fe0, :964).</summary>
+    public event Action<string> GiftSent;
+    /// <summary>A successful pickup (mode 7 code 1, FUN_140b08ab0, cashinventorybag.cpp:897-924), raised before its box.</summary>
+    public event Action<CashPickupResult> PickedUp;
+    /// <summary>A common string box of a successful result (FUN_140d73bc0): pickup 0xa65 / 0xa60 / 0xa61, refund 0xa64.</summary>
+    public event Action<int> ResultBoxId;
+
+    /// <summary>DAT_143ab0248, the client region (0 KR, 1 JP, 2 NA); CFeatureManager::IsRegionKR / IsRegionJP compare the
+    /// region's locale name, which follows it (localepath.cpp:597-607).</summary>
+    public Func<int> Region = () => 0;
+    /// <summary>The Cash request sender (SendOp 0x6A), for the automatic pickup after a page.</summary>
+    public Action<CashRequest> Send = _ => { };
+
+    /// <summary>CashRegionSelectC (cashproductdata.cpp:261): set in the JP region only.</summary>
+    public bool RegionSelectC => Region() == 1;
 
     public void Reset()
     {
@@ -61,6 +78,26 @@ public sealed class CashMarketState
     public bool BuyLimitReached(int productId, bool hasLimit, int limit) => hasLimit && BuyLimitCount(productId) >= limit;
 
     public CashSaleProduct FindSaleProduct(int id) => saleById.TryGetValue(id, out var p) ? p : null;
+
+    /// <summary>FindInventoryProduct (@0x140b06870, cashinventorybag.cpp:454): the page row of serial m_n1c and sub id m_n18.</summary>
+    public CashInventoryProduct FindInventoryProduct(int serial, int subId)
+    {
+        foreach (var p in InventoryProducts)
+            if (p.Serial == serial && p.SubId == subId) return p;
+        return null;
+    }
+
+    /// <summary>GetInventoryProduct (@0x140b067d0, cashinventorybag.cpp:446): the page row at the index, null past the page.</summary>
+    public CashInventoryProduct InventoryProductAt(int index) =>
+        (uint)index < (uint)InventoryProducts.Count ? InventoryProducts[index] : null;
+
+    /// <summary>SendCashMode7 (@0x140b064c0, cashinventorybag.cpp:394): an automatic pickup (flag 1) is not sent unless
+    /// CashRegionSelectC is set.</summary>
+    public void SendPickup(int serial, int subId, int count, byte flag)
+    {
+        if (flag == 1 && !RegionSelectC) return;
+        Send(CashRequest.Pickup(serial, subId, count, flag));
+    }
 
     /// <summary>
     /// FUN_140b06600 / FUN_140b06680 (cashinventorybag.cpp:418-436): 0x6d when the product is not listed, 0x6a when
@@ -146,9 +183,13 @@ public sealed class CashMarketState
             case CashPacketKind.InventoryPage:
                 if (m.ResultCode == 1)
                 {
+                    // FUN_140b08760 (cashinventorybag.cpp:848-877): the page's rows replace the held ones; the dialog takes the
+                    // page (SetCategory, KR); then with CashRegionSelectC the first row is picked up at once (mode 7 flag 1).
                     InventoryPage = m.Page;
                     InventoryProducts = m.InventoryProducts;
                     InventoryPageChanged?.Invoke(m.Page);
+                    if (InventoryProducts.Count > 0 && RegionSelectC)
+                        SendPickup(InventoryProducts[0].Serial, InventoryProducts[0].SubId, 1, 1);
                 }
                 else if (m.ResultCode == 0xff)
                 {
@@ -157,6 +198,43 @@ public sealed class CashMarketState
                 else
                 {
                     ErrorNoticeId?.Invoke(0xa8c);
+                }
+                break;
+
+            case CashPacketKind.GiftResult:
+                if (m.ResultCode == 1) GiftSent?.Invoke(m.GiftTarget ?? "");
+                else DispatchGiftError(m.ResultCode);
+                break;
+
+            case CashPacketKind.RefundResult:
+                // FUN_140b084f0 (cashinventorybag.cpp:814-845)
+                if (m.ResultCode == 1) ResultBoxId?.Invoke(0xa64);
+                else
+                {
+                    int box = m.ResultCode switch { 2 => 0xa93, 4 => 0xa94, 7 => 0xa95, 8 => 0xa96, _ => 0 };
+                    if (box != 0) ErrorBoxId?.Invoke(box);
+                    else ErrorNoticeId?.Invoke(0xa92);
+                }
+                break;
+
+            case CashPacketKind.PickupResult:
+                if (m.ResultCode == 1 && m.Pickup is { } picked)
+                {
+                    // FUN_140b08ab0 (cashinventorybag.cpp:897-924): KR box 0xa65, JP 0xa61 for a product id in
+                    // [900000, 1000000) else 0xa60; another region shows no box. The bag-move sound and the tag 0x13 item's
+                    // constant link are not played or opened (STILL-OPEN).
+                    PickedUp?.Invoke(picked);
+                    int region = Region();
+                    if (region == 0) ResultBoxId?.Invoke(0xa65);
+                    else if (region == 1)
+                        ResultBoxId?.Invoke((uint)picked.ProductId >= 900000 && (uint)picked.ProductId < 1000000 ? 0xa61 : 0xa60);
+                }
+                else if (m.ResultCode != 1)
+                {
+                    int box = m.ResultCode switch { 2 => 0xa8f, 3 => 0xa90, _ => 0 };
+                    if (box != 0) ErrorBoxId?.Invoke(box);
+                    else if (m.ResultCode == 0xff) ErrorNoticeId?.Invoke(0xa91);
+                    else ErrorNoticeId?.Invoke(0xa8e);
                 }
                 break;
 
@@ -192,6 +270,20 @@ public sealed class CashMarketState
         if (box != 0) ErrorBoxId?.Invoke(box);
         else if (code == 0xff) ErrorNoticeId?.Invoke(0xa83);
         else ErrorNoticeId?.Invoke(0xa7c);
+    }
+
+    /// <summary>FUN_140b07cb0 (cashinventorybag.cpp:749-810): the gift's error boxes, 0xff the notice 0xa83, else 0xa9b.</summary>
+    void DispatchGiftError(int code)
+    {
+        int box = code switch
+        {
+            1000 => 0xa97, 0x3e9 => 0xa98, 0x3ea => 0xa99, 0x3eb => 0xa9a, 3 => 0xa7d, 4 => 0xa9c, 0x16 => 0xa7f,
+            0x1a => 0xa80, 0x1e => 0xa81, 0x1f => 0xa82, 0x2afa => 0xa85, 0x1d4eb => 0xa8a, 0x2ee1 => 0xa86,
+            0x2ee2 => 0xa87, 0x2f08 => 0xa88, 0x2f0c => 0xa89, 0x1d4fe => 0xa8b, _ => 0,
+        };
+        if (box != 0) ErrorBoxId?.Invoke(box);
+        else if (code == 0xff) ErrorNoticeId?.Invoke(0xa83);
+        else ErrorNoticeId?.Invoke(0xa9b);
     }
 
     void DispatchCommonError(int code)

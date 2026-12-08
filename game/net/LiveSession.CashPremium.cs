@@ -18,6 +18,13 @@ public partial class LiveSession
     /// <summary>Session-lived cash shop state (CCashMarketMan, cashinventorybag.cpp).</summary>
     public readonly Ms2.Ui.CashMarketState CashMarket = new();
 
+    /// <summary>The cash shop state's own sends (the JP page's automatic pickup) and region (DAT_143ab0248).</summary>
+    void WireCashMarket()
+    {
+        CashMarket.Send = SendCash;
+        CashMarket.Region = () => GameOptions.RegionIndex;
+    }
+
     /// <summary>Sends an outbound Cash request (SendOp 0x6A KMS / 0x6B GMS2).</summary>
     public void SendCash(IOutPacket packet) { if (packet != null) Send(packet); }
 

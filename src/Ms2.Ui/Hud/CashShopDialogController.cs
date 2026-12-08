@@ -17,11 +17,17 @@ namespace Ms2.Ui.Hud;
 /// keeps the rest waiting for the buy results (OnBuy :1058, OnBuyResult :647); its gift confirms and sends mode 3
 /// (OnGift :1126, FUN_141039e80 :1311). The basket (onBasket, onBuyBasketAll), the chat link (OnUseLink) and the two ad
 /// banners (BuildBanners :700, onBannerL / onBannerR, OnBannerClick :680) are the movie's other callbacks.
-/// <para>STILL-OPEN: CanReceiveItem (@0x141037cd0: an inventory or character slot expansion already at its maximum, boxes
+/// The cash inventory page (S5, KR) rebuilds the m_inven bag of <see cref="InventoryPageSize"/> CashInventorySlot rows
+/// (vfunc_15, :451-458); a slot's double or right click asks to move the row to the bag (pickup box, FUN_140b0d440) and the
+/// box's yes sends Cash mode 7 (OnMessage, :485-527); each received gift not yet accepted gets an accept box that sends mode 6
+/// (FUN_141037360 :929, FUN_141039d30 :1285).
+/// <para>STILL-OPEN: the refund ("retraction") answer of the pickup box (SetRetraction, box 0xa58, FUN_141039da0 sending
+/// mode 4) is not offered, as the port's box has no retraction button; the slot's new mark (SetItemNew of
+/// IsProductShown) and its preview (vfunc_16) are not shown. CanReceiveItem (@0x141037cd0: an inventory or character slot expansion already at its maximum, boxes
 /// 0xa5b / 0xa5c) is the <see cref="ReceiveBlock"/> hook and not wired by the HUD; the gift box's item slot
 /// (SetItemById on the box, :1182) is not shown.</para>
 /// </summary>
-public sealed class CashShopDialogController : UiController
+public sealed class CashShopDialogController : UiController, IMessageBoxListener
 {
     public const int UiId = 0x4ebc;
     public const int ClosedBoxStringId = 0xa69;     // s_cashshop_err_closed (uigamemenudialog.cpp:1807)
@@ -35,6 +41,19 @@ public sealed class CashShopDialogController : UiController
     public const int ProductLinkStringId = 0xabf;   // FUN_140d2da30's link text (chatlinkhelpers.cpp:675)
     public const int BannerUgcKind = 0xcb;          // BuildBanners' download kind (:715)
     public const string LackBalanceAskKey = "s_cashshop_lack_balance_ask";  // FUN_141039a90 (:1246)
+    public const int PickupStringId = 0xa56;        // FUN_140b0d440's box text (cashinventorybag.cpp:1074)
+    public const int PickupRefundStringId = 0xa57;  // the same box of a refundable product (m_n50)
+    public const int PickupBoxType = 0x1d;
+    public const int GiftAcceptStringId = 0xa66;    // FUN_141037360's box text (uicashshopdialog.cpp:934)
+    public const int GiftAcceptBoxType = 0x11;
+    public const int UseDoubleClickStringId = 0xa5d; // CashInventorySlot::vfunc_0's SetEnableUseDbClick (cashinventorybag.cpp:1030)
+    /// <summary>CashInventorySlot::vfunc_8 (cashinventorybag.cpp:1040): ASSlot(2).FUN_1409c3860(item, player, 1).</summary>
+    public const int InventoryIconType = 1;
+    /// <summary>CashInventorySlot::vfunc_0: ASTooltip(player, 0x20, 2).</summary>
+    public const int InventoryTooltipFlags = 0x20;
+    /// <summary>The preview action (MS2DragSlot::vfunc_19, ms2dragslot.cpp:60).</summary>
+    public const int PreviewAction = 0x49406;
+    const string PickupTag = "pickup";
 
     public override string Movie => "uicashshopdialog";
     protected override string EntityMethod => "alignment";
@@ -45,6 +64,7 @@ public sealed class CashShopDialogController : UiController
     readonly List<int> basket = new();
     readonly List<int> waiting = new();
     readonly Dictionary<string, Banner> banners = new(StringComparer.Ordinal);
+    readonly List<string> invSlots = new();
     BannerImages imagesSubscribed;
     bool subscribed;
     int cash;
@@ -53,6 +73,7 @@ public sealed class CashShopDialogController : UiController
     public CashShopDialogController(CashMarketState state)
     {
         this.state = state;
+        Region = () => state.Region();
         Unloaded += OnUnloaded;
     }
 
@@ -89,8 +110,13 @@ public sealed class CashShopDialogController : UiController
     public Func<int, bool> FeatureEnabled = _ => false;
     /// <summary>DAT_143ab2943, the account's verification state (7 = verified).</summary>
     public Func<int> AccountState = () => 7;
-    /// <summary>DAT_143ab0248, the client region (0 KR): SendCashMode3 sends only when CashRegionSelectA is set (region 0).</summary>
-    public Func<int> Region = () => 0;
+    /// <summary>DAT_143ab0248, the client region (0 KR, the state's by default): SendCashMode3 sends only when
+    /// CashRegionSelectA is set (region 0); the inventory page rebuilds the bag in KR only (IsRegionKR, S5 :862).</summary>
+    public Func<int> Region;
+    /// <summary>GetKeyState(VK_SHIFT): a held Shift makes a slot's double click do nothing (NotifyDragSlot::SlotUse).</summary>
+    public Func<bool> ShiftHeld = () => false;
+    /// <summary>CKeyTable::IsActionKeyDown.</summary>
+    public Func<int, bool> ActionKeyDown = _ => false;
     /// <summary>CBanTextChecker::FUN_140226260: the error text of a banned gift message, null when allowed.</summary>
     public Func<string, string> BanText = _ => null;
     /// <summary>CanReceiveItem (@0x141037cd0): the refusal's string id (0 = can receive) and inventory tab (-1 = none).</summary>
@@ -138,6 +164,7 @@ public sealed class CashShopDialogController : UiController
         state.BuySucceeded -= OnBuySucceeded;
         if (imagesSubscribed != null) imagesSubscribed.Ready -= OnBannerImage;
         imagesSubscribed = null;
+        ClearInventoryBag();
     }
 
     void OnSaleListChanged()
@@ -155,7 +182,145 @@ public sealed class CashShopDialogController : UiController
     void OnInventoryPageChanged(int newPage)
     {
         page = newPage;
-        if (Loaded) UpdatePageControls();
+        if (!Loaded) return;
+        UpdatePageControls();
+        // FUN_140b08760 (cashinventorybag.cpp:862): IsRegionKR -> SetCategory(page), whose dirty flag 2 the next frame's
+        // vfunc_15 (uicashshopdialog.cpp:451-458) takes: the bag rebuilt for the page, then the gift accept boxes.
+        if (Region() == 0) RebuildInventoryBag();
+    }
+
+    // ---- the cash inventory bag (cashinventorybag.cpp) ----------------------------------------------------------------
+
+    /// <summary>The bag slot names, "CashShopDialog.&lt;row&gt;".</summary>
+    public IReadOnlyList<string> InventorySlots => invSlots;
+
+    /// <summary>vfunc_15's dirty 2 (uicashshopdialog.cpp:451-458), with the m_inven list present: FUN_140b05680 (the old bag's
+    /// slots cleared, its binding gone), CreateCashInventoryBag(type name, page) of 0x1e slots (:212) whose vfunc_16 (:251)
+    /// makes a CashInventorySlot per page row (CItem of the row's item id and rank, :990), the list's bagId, then
+    /// <see cref="ShowGiftAcceptBoxes"/>.</summary>
+    public void RebuildInventoryBag()
+    {
+        if (!Loaded || Host.Child("m_inven") is not { } list) return;
+        ClearInventoryBag();
+        var rows = state.InventoryProducts;
+        for (int i = 0; i < rows.Count && i < InventoryPageSize; i++)
+        {
+            string name = string.Create(CultureInfo.InvariantCulture, $"{TypeName}.{i}");
+            var item = Item.Create(Model.Tables.Items, rows[i].Data.ItemId, rows[i].Data.ItemRank);
+            Model.ItemSlots[name] = new ItemInfoSlot(name, item, i, InventoryIconType, InventoryTooltipFlags);
+            invSlots.Add(name);
+        }
+        Host.Set(list, "bagId", TypeName);
+        Host.Invoke(list, "invalidate");
+        Host.Invoke(list, "validateNow");
+        ShowGiftAcceptBoxes();
+    }
+
+    void ClearInventoryBag()
+    {
+        if (Host?.Model is { } m) foreach (var n in invSlots) m.ItemSlots.Remove(n);
+        invSlots.Clear();
+    }
+
+    public override IEnumerable<string> GetBagSlotBindings(string bag) =>
+        bag == TypeName ? new List<string>(invSlots) : base.GetBagSlotBindings(bag);
+
+    /// <summary>CashInventorySlot::vfunc_0 (cashinventorybag.cpp:1024): the item tooltip (flags 0x20) with the double click
+    /// text 0xa5d.</summary>
+    public override IDictionary<string, object> GetSlotTooltip(string name)
+    {
+        if (name != null && invSlots.Contains(name) && Model.ItemSlots.TryGetValue(name, out var slot) && slot.Item != null)
+        {
+            var tip = new ItemTooltip(Model, InventoryTooltipFlags) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
+            if (!tip.Fill(slot.Item)) return null;
+            tip.SetEnableUseDbClick(TextId(UseDoubleClickStringId) ?? "");
+            return tip.Data;
+        }
+        return base.GetSlotTooltip(name);
+    }
+
+    /// <summary>NotifyDragSlot::SlotUse (notifydragslot.cpp:33) of a bag slot: button 0 (the double click) is vfunc_13 unless
+    /// Shift is held; button 1 (the right click) is the preview with action 0x49406 held (vfunc_16, not ported), else
+    /// vfunc_14. vfunc_13 and vfunc_14 are both <see cref="AskPickup"/> (cashinventorybag.cpp:1010-1020).</summary>
+    bool SlotUse(object[] args)
+    {
+        int i = args.Length > 0 ? invSlots.IndexOf(Rt.ToString(args[0])) : -1;
+        if (i < 0) return false;
+        int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
+        if (button == 0) { if (!ShiftHeld()) AskPickup(i); }
+        else if (button == 1 && !ActionKeyDown(PreviewAction)) AskPickup(i);
+        return true;
+    }
+
+    /// <summary>FUN_140b0d440 (cashinventorybag.cpp:1066): a slot with an item and its page row asks, in box type 0x1d with
+    /// the shop as listener and the tag "pickup:{serial},{sub id}", text 0xa57 for a refundable product else 0xa56, the item
+    /// entry and yes/no.</summary>
+    public MessageBoxData AskPickup(int index)
+    {
+        if (index < 0 || index >= invSlots.Count || !Model.ItemSlots.TryGetValue(invSlots[index], out var slot) || slot.Item is not { } item)
+            return null;
+        var row = state.InventoryProductAt(index);
+        if (row == null) return null;
+        string tag = string.Create(CultureInfo.InvariantCulture, $"{PickupTag}:{row.Serial},{(uint)row.SubId}");
+        var box = MessageBoxQueue.Create(PickupBoxType, TextId(row.Data.CanRefund != 0 ? PickupRefundStringId : PickupStringId) ?? "", this, tag);
+        box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
+        box.SetButtonPreset(1);
+        ShowBox(box);
+        return box;
+    }
+
+    /// <summary>OnMessage (@0x141033e40, uicashshopdialog.cpp:485-527): a yes splits the tag on ":" into exactly 2 parts and a
+    /// "pickup" tag's values on "," into exactly 2 (else unanswered); a row of that serial and sub id sends Cash mode 7 (flag
+    /// 0). Other answers are taken. The "retraction" tag is not made by the port (see the class STILL-OPEN).</summary>
+    public bool OnMessageBox(MessageBoxController sender, int button, string tag)
+    {
+        if (button != 0) return true;
+        var parts = (tag ?? "").Split(':');
+        if (parts.Length != 2) return false;
+        if (tag.Contains(PickupTag, StringComparison.Ordinal))
+        {
+            var values = parts[1].Split(',');
+            if (values.Length != 2) return false;
+            int serial = MessageBoxData.WToI(values[0]);
+            int subId = (int)ParseUInt(values[1]);
+            if (state.FindInventoryProduct(serial, subId) != null) Send(CashRequest.Pickup(serial, subId, 1, 0));
+        }
+        return true;
+    }
+
+    /// <summary>FUN_140718200: wcstoul of the text, base 10 (0 without digits).</summary>
+    static uint ParseUInt(string s)
+    {
+        int i = 0;
+        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+        ulong v = 0;
+        for (; i < s.Length && s[i] >= '0' && s[i] <= '9'; i++) v = Math.Min(v * 10 + (ulong)(s[i] - '0'), uint.MaxValue);
+        return (uint)v;
+    }
+
+    /// <summary>FUN_141037360 (uicashshopdialog.cpp:929): each page row not yet accepted (m_nB8 0) with a sender gets box type
+    /// 0x11 of FormatString(0xa66, sender, message) with the gift's item entry (count 1) and the row's serial and sub id as
+    /// arguments; a row whose item cannot be made is skipped. Its yes sends Cash mode 6 (FUN_141039d30, :1285).</summary>
+    public void ShowGiftAcceptBoxes()
+    {
+        foreach (var row in state.InventoryProducts)
+        {
+            if (row.Flags != 0 || string.IsNullOrEmpty(row.SenderName)) continue;
+            var gift = Item.Create(Model.Tables.Items, row.Data.ItemId, 1);
+            if (gift == null) continue;
+            string text = ClientFormat.Format(TextId(GiftAcceptStringId) ?? "", row.SenderName, row.GiftMessage ?? "");
+            var box = MessageBoxQueue.Create(GiftAcceptBoxType, text, null, "");
+            gift.SetCountClamped(1);
+            box.SetItemEntry(gift, new ItemTooltip(Model, 0).Name(gift), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
+            box.Append(row.Serial);
+            box.Append((uint)row.SubId);
+            box.Callback = (b, d) =>
+            {
+                if (b == 0) Send(CashRequest.GiftAccept(d.ArgInt(0, 0), (int)d.ArgUInt(1, 0)));
+                return true;
+            };
+            ShowBox(box);
+        }
     }
 
     void OnBuySucceeded(IReadOnlyList<int> productIds)
@@ -177,6 +342,7 @@ public sealed class CashShopDialogController : UiController
     public override bool OnCallback(string method, object[] args)
     {
         if (base.OnCallback(method, args)) return true;
+        if (method.Equals("notifySlotUse", StringComparison.OrdinalIgnoreCase)) return SlotUse(args);
         if (method.Equals("onPrevPage", StringComparison.OrdinalIgnoreCase))
         {
             if (page > 1) Send(CashRequest.InventoryPage(page - 1));
