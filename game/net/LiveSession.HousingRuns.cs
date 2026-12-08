@@ -419,7 +419,11 @@ public partial class LiveSession
 
     async Task BannerReserveStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string> shot, Action<string, bool> check)
     {
-        int hour = step.Length > "bannerreserve:".Length ? int.Parse(step["bannerreserve:".Length..]) : 12;
+        // bannerreserve:now asks for the current UTC hour of today (the server takes an hour that has not ended), so a
+        // second client can see the banner in the same run; an hour number asks for that hour of the next day.
+        string arg = step.Length > "bannerreserve:".Length ? step["bannerreserve:".Length..] : "12";
+        bool thisHour = arg == "now";
+        int hour = thisHour ? DateTime.UtcNow.Hour : int.Parse(arg);
         var dlg = hud.BannerDialog;
         if (dlg == null) { check($"{step}: the banner dialog is open", false); return; }
         string dir = ProjectSettings.GlobalizePath("user://ugc/image/");
@@ -431,7 +435,7 @@ public partial class LiveSession
         }
         dlg.RefreshFileList();
         dlg.SelectThumbnail(0);
-        dlg.MoveDay(1);
+        if (!thisHour) dlg.MoveDay(1);
         dlg.SetHourPicked(hour, true);
         await frames(30);
         GD.Print($"live: housing {step}: banner {dlg.BannerId}, files {dlg.Manager.FileCount}, picked {string.Join(",", dlg.PickedHours)}, price {dlg.TotalPrice()} (pay {dlg.PayType()})");
