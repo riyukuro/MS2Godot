@@ -381,12 +381,13 @@ public sealed record UgcUploadRequest(long ItemUid, UgcUploadHead Head, long Gui
 /// unicode name, u8 rarity, i64 price, bool useVoucher (m_nFlags == 1).
 /// </summary>
 public sealed record UgcItemUploadRequest(long ItemUid, UgcUploadHead Head, long ProxyItemUid, int ItemId, int Count,
-    string Name, byte Rarity, long Price, bool UseVoucher) : IOutPacket {
+    string Name, byte Rarity, long Price, bool UseVoucher) : IProfileOutPacket {
     public Outbound Op => Outbound.Ugc;
-    public void Write(ByteWriter w) {
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) {
         w.WriteByte(1);
         w.WriteLong(ItemUid);
-        Head.Write(w);
+        Head.Write(w, profile);
         w.WriteLong(ProxyItemUid);
         w.WriteInt(ItemId);
         w.WriteInt(Count);
@@ -403,12 +404,13 @@ public sealed record UgcItemUploadRequest(long ItemUid, UgcUploadHead Head, long
 /// i64 itemUid, i32 itemId, unicode name.
 /// </summary>
 public sealed record UgcBlueprintUploadRequest(long ItemUid, UgcUploadHead Head, long BlueprintUid, long ProxyItemUid,
-    int ItemId, string Name) : IOutPacket {
+    int ItemId, string Name) : IProfileOutPacket {
     public Outbound Op => Outbound.Ugc;
-    public void Write(ByteWriter w) {
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile) {
         w.WriteByte(1);
         w.WriteLong(ItemUid);
-        Head.Write(w);
+        Head.Write(w, profile);
         w.WriteLong(BlueprintUid);
         w.WriteLong(ProxyItemUid);
         w.WriteInt(ItemId);

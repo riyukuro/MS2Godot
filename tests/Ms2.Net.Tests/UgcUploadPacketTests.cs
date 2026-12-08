@@ -156,4 +156,80 @@ public class UgcUploadPacketTests
         var m = ResponseCubeBlueprintUpload.Read(r);
         Assert.That((m.Ok, m.ItemUid, m.BlueprintUid, m.FieldId, m.Name), Is.EqualTo((true, 0x111L, 0x222L, 63000001, "Home")));
     }
+
+    [Test]
+    public void ItemAndBlueprintUploadRequestsOmitHeadPathOnGms2()
+    {
+        var head = new UgcUploadHead(1, 1, 0x64, 0xc8, 0, "", 0, "kms-only");
+        IOutPacket itemPkt = new UgcItemUploadRequest(0, head, 0x55, 11300001, 2, "Hi", 1, 500, true);
+        Assert.That(itemPkt, Is.InstanceOf<IProfileOutPacket>(), "UgcItemUploadRequest must implement IProfileOutPacket");
+
+        var wg = new ByteWriter();
+        ((IProfileOutPacket)itemPkt).Write(wg, ProtocolProfile.Gms2);
+        var rg = new ByteReader(wg.Buffer.AsSpan(0, wg.Length).ToArray());
+        Assert.That(rg.ReadByte(), Is.EqualTo((byte)1));       // mode 1
+        Assert.That(rg.ReadLong(), Is.EqualTo(0L));            // m_itemUid
+        Assert.That(rg.ReadByte(), Is.EqualTo((byte)1));       // head kind
+        rg.ReadShort(); rg.ReadInt(); rg.ReadLong(); rg.ReadLong();
+        rg.ReadUnicodeString(); rg.ReadUnicodeString();
+        rg.ReadLong(); rg.ReadUnicodeString(); rg.ReadByte();
+        Assert.That(rg.ReadByte(), Is.EqualTo((byte)0xff));    // upload state — GMS2 stops here (no Path)
+        Assert.That(rg.ReadLong(), Is.EqualTo(0x55L));         // proxy itemUid directly after 0xff
+        Assert.That(rg.ReadInt(), Is.EqualTo(11300001));       // itemId aligned
+        Assert.That(rg.ReadInt(), Is.EqualTo(2));
+        Assert.That(rg.ReadUnicodeString(), Is.EqualTo("Hi"));
+        Assert.That(rg.ReadByte(), Is.EqualTo((byte)1));
+        Assert.That(rg.ReadLong(), Is.EqualTo(500L));
+        Assert.That(rg.ReadBool(), Is.True);
+        Assert.That(rg.Available, Is.EqualTo(0));
+
+        IOutPacket bpPkt = new UgcBlueprintUploadRequest(0x99, head with { Kind = 9 }, 0x77, 0x99, 35200000, "Bp");
+        Assert.That(bpPkt, Is.InstanceOf<IProfileOutPacket>(), "UgcBlueprintUploadRequest must implement IProfileOutPacket");
+
+        var wbp = new ByteWriter();
+        ((IProfileOutPacket)bpPkt).Write(wbp, ProtocolProfile.Gms2);
+        var rbp = new ByteReader(wbp.Buffer.AsSpan(0, wbp.Length).ToArray());
+        Assert.That(rbp.ReadByte(), Is.EqualTo((byte)1));
+        Assert.That(rbp.ReadLong(), Is.EqualTo(0x99L));
+        Assert.That(rbp.ReadByte(), Is.EqualTo((byte)9));
+        rbp.ReadShort(); rbp.ReadInt(); rbp.ReadLong(); rbp.ReadLong();
+        rbp.ReadUnicodeString(); rbp.ReadUnicodeString();
+        rbp.ReadLong(); rbp.ReadUnicodeString(); rbp.ReadByte();
+        Assert.That(rbp.ReadByte(), Is.EqualTo((byte)0xff));   // no Path on GMS2
+        Assert.That(rbp.ReadLong(), Is.EqualTo(0x77L));        // blueprintUid aligned
+        Assert.That(rbp.ReadLong(), Is.EqualTo(0x99L));        // proxy itemUid
+        Assert.That(rbp.ReadInt(), Is.EqualTo(35200000));      // itemId
+        Assert.That(rbp.ReadUnicodeString(), Is.EqualTo("Bp"));
+        Assert.That(rbp.Available, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void EveryOutPacketWithProfileAwareMemberImplementsIProfileOutPacket()
+    {
+        // Whole-list census: any IOutPacket carrying a member whose type defines Write(ByteWriter, ProtocolProfile)
+        // must implement IProfileOutPacket so TcpTransport passes the active profile instead of defaulting to KMS.
+        var asm = typeof(IOutPacket).Assembly;
+        bool HasProfileWrite(Type t)
+        {
+            if (t == null || typeof(IOutPacket).IsAssignableFrom(t)) return false;
+            return t.GetMethod("Write", new[] { typeof(ByteWriter), typeof(ProtocolProfile) }) != null;
+        }
+        bool UsesProfileType(Type t)
+        {
+            if (HasProfileWrite(t)) return true;
+            if (t.IsArray) return HasProfileWrite(t.GetElementType());
+            if (t.IsGenericType) return t.GetGenericArguments().Any(HasProfileWrite);
+            return false;
+        }
+        var missing = new List<string>();
+        foreach (var t in asm.GetTypes())
+        {
+            if (t.IsAbstract || !typeof(IOutPacket).IsAssignableFrom(t) || typeof(IProfileOutPacket).IsAssignableFrom(t)) continue;
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            bool carries = t.GetFields(flags).Any(f => UsesProfileType(f.FieldType))
+                || t.GetProperties(flags).Any(p => UsesProfileType(p.PropertyType));
+            if (carries) missing.Add(t.Name);
+        }
+        Assert.That(missing, Is.Empty, "IOutPacket types carrying a profile-aware writer must implement IProfileOutPacket");
+    }
 }
