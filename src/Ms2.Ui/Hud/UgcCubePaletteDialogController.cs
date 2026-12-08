@@ -106,9 +106,15 @@ public sealed class UgcCubePaletteDialogController : UiController
     {
         base.OnLoadComplete();
         if (!HasPc || ActiveCraft == null || Building() || Craft is not { InCubeMode: true }) return;
+        Craft.CurrentItemSelected -= OnCraftItemSelected;
+        Craft.CurrentItemSelected += OnCraftItemSelected;
         FillControls();
         Refresh(1);
     }
+
+    /// <summary>Unk_PCCubeCraft::SetCurrentItem (@0x1410aa5c0, cubecraft_2.cpp:720-722): when the local pc's craft
+    /// receives a new item from ResponseCube 0x1, select it in the holder so Space placement and buy-confirm see it.</summary>
+    void OnCraftItemSelected(CubeItemInfo info) => Holder?.SelectCube(info);
 
     /// <summary>vfunc_43 (@0x140eea720): bottom right, 5 in, above the bottom bar and the adventure bar.</summary>
     public override void Layout(double stageW, double stageH)
@@ -120,6 +126,7 @@ public sealed class UgcCubePaletteDialogController : UiController
     /// <summary>vfunc_67 (@0x140eea550): UIDialog's close, the focus and the timer off and a new filter.</summary>
     public override void Close()
     {
+        if (Craft != null) Craft.CurrentItemSelected -= OnCraftItemSelected;
         base.Close();
         focusActive = false;
         timerArmed = false;
@@ -469,6 +476,10 @@ public sealed class UgcCubePaletteDialogController : UiController
     {
         if (Holder == null || Host.Child("m_cubeList") is not { } list) return;
         Holder.LoadCubes(Filter);
+        // The client keeps CubeHolderManager across the session (mypc.cpp:4181 SelectFirstAllowed / cubecraft_2.cpp:722
+        // SelectCube); here a new holder is made on palette open, so once LoadCubes fills it, select any already-held item.
+        if (Holder.Selected == null && ActiveCraft?.Item is { ItemId: not 0 } held)
+            Holder.SelectCube(held);
         var dp = Host.Get(list, "dataProvider");
         if (Rt.IsNullish(dp)) return;
         Host.Invoke(dp, "cleanUp");

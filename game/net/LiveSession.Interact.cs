@@ -288,8 +288,9 @@ public partial class LiveSession
     }
 
     /// <summary>ResponseCube modes 0 and 1 (scenestategame.cpp:9885-9915): the pc by id, and only a pc in the cube mode with a craft
-    /// (Unk_PCCubeCraft::SetMode / SetCurrentItem, cubecraft_2.cpp:693-715: <see cref="Ms2.Ui.CubeCraftState.SetCraftMode"/> /
-    /// <see cref="Ms2.Ui.CubeCraftState.SetCraftItem"/>, which rebuild the craft's guides). Another pc's go to
+    /// (Unk_PCCubeCraft::SetMode / SetCurrentItem, cubecraft_2.cpp:693-723: <see cref="Ms2.Ui.CubeCraftState.SetCraftMode"/> /
+    /// <see cref="Ms2.Ui.CubeCraftState.SetCraftItem"/>, which rebuild the craft's guides and, for the local pc, select the cube
+    /// in the open palette through <see cref="Ms2.Ui.CubeCraftState.CurrentItemSelected"/>). Another pc's go to
     /// <see cref="RemoteLayer.SetCraftModeAnswer"/> / <see cref="RemoteLayer.SetCraftItemAnswer"/>.
     /// </summary>
     void OnResponseCubeCraft(ResponseCubeCraft m)
@@ -903,15 +904,42 @@ public partial class LiveSession
     /// <see cref="HomeMenuHost.EnterCraftMode"/>): nothing for a dead pc (:4153-4154 returns 0 for modes 1 and 2); RequestSetCraftMode 1 with the palette's first cube
     /// (the first furnishing storage stack here: the palette's holder lives with its dialog, which opens only in the cube mode), or without a cube (u8 0) when there is none.
     /// Returns whether a request went out.
-    /// STILL-OPEN: the free-build conditions and the FUN_1410cdd80 sweep with notice 0x3c, the riding stand-down
-    /// (SendRequestRideMode1(0)), the state 0x20 check (FUN_141527960), the palette's first cube allowed in the current space.</summary>
+    /// Outside a massive construction (FUN_1408a07b0) the pc's cell must be one FUN_1410cd440 marks around the plots it may
+    /// build on (<see cref="Ms2.Ui.CubeCellMap.RebuildBuildCells"/>, FUN_1410cdd80 <see cref="Ms2.Ui.CubeCellMap.InBuildCells"/>);
+    /// else build notice 0x3c and nothing is sent (:4160-4166). A field without a cube map has no such cell.
+    /// STILL-OPEN: the riding stand-down (SendRequestRideMode1(0)), the state 0x20 check (FUN_141527960), the palette's first
+    /// cube allowed in the current space.</summary>
     public bool SendCraftModeEnter()
     {
         if (game == null || Me.Dead) return false;
+        if (!Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId))
+        {
+            var cells = FieldCubeCells();
+            cells?.RebuildBuildCells(accountId, craftOwnerPass, CubeMap?.MapId ?? 0, CurrentFieldData()?.IsIndoor == true, UgcMaps(),
+                fieldEntry.Current?.MapId ?? 0);
+            if (cells == null || OwnPlayer == null || !cells.InBuildCells(OwnMs2Point()))
+            {
+                ShowBuildNotice(BuildModeAskRefusedNotice);
+                return false;
+            }
+        }
         CubeItemInfo item = null;
         foreach (var (uid, id) in StoredFurnishing) { item = new CubeItemInfo { ItemId = id, InstanceId = uid, Count = 1 }; break; }
         Send(new CraftModeStartRequest(1, item));
         return true;
+    }
+
+    /// <summary>MyPC::FUN_14152feb0's notice for a pc off its plots (mypc.cpp:4165, ShowBuildNotice(0x3c)).</summary>
+    public const int BuildModeAskRefusedNotice = 0x3c;
+
+    // FUN_1410cd440's owner pass beside the account: the house owner (IsHousingOwner) or the second owner (FUN_140930d20)
+    System.Func<long, bool> craftOwnerPassFn;
+    System.Func<long, bool> craftOwnerPass => craftOwnerPassFn ??= id => Housing.IsHousingOwner(id) || Housing.IsSecondOwner(id);
+
+    System.Numerics.Vector3 OwnMs2Point()
+    {
+        var g = OwnPlayer.GlobalPosition;
+        return new System.Numerics.Vector3(g.X, -g.Z, g.Y);
     }
 
     /// <summary>MyPC::SendRequestMoveFieldMode3 / 4 / 5 (mypc.cpp:3098-3140: the return, decor planner and blueprint designer moves,

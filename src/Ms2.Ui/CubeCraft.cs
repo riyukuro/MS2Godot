@@ -290,9 +290,14 @@ public sealed class CubeCraftState
         CraftChanged?.Invoke();
     }
 
+    /// <summary>Raised by <see cref="SetCraftItem"/> for the local pc when the craft's current item changes
+    /// (Unk_PCCubeCraft::SetCurrentItem @0x1410aa5c0, cubecraft_2.cpp:720-722: <see cref="Hud.CubeHolder.SelectCube"/>).</summary>
+    public event Action<CubeItemInfo> CurrentItemSelected;
+
     /// <summary>ResponseCube mode 1 for the pc's craft: SetCurrentItem (@0x1410aa5c0, cubecraft_2.cpp:708-722) clears the
     /// pending flag; a null item clears the craft's item; the same instance and item id change nothing; else the item is
-    /// copied and the guides rebuilt. Returns whether it was copied (the local pc then also selects it in the palette, :720-721).</summary>
+    /// copied, the guides rebuilt, and for the local pc <see cref="CurrentItemSelected"/> selects it in the palette (:720-722).
+    /// Returns whether it was copied.</summary>
     public bool SetCraftItem(CubeItemInfo info)
     {
         var c = Current;
@@ -307,6 +312,7 @@ public sealed class CubeCraftState
         if (c.Item.InstanceId == info.InstanceId && c.Item.ItemId == info.ItemId) return false;
         c.Item = new CubeItemInfo { ItemId = info.ItemId, InstanceId = info.InstanceId, Count = info.Count, Look = info.Look };
         RebuildGuides(c);
+        if (Owner?.IsLocal == true) CurrentItemSelected?.Invoke(c.Item);   // :720-721 pPC != 0 && pPC == m_pOwner
         CraftChanged?.Invoke();
         return true;
     }

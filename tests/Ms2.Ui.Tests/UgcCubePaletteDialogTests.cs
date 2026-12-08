@@ -383,4 +383,104 @@ public class UgcCubePaletteDialogTests
         c.Close();
         Assert.That((c.FocusActive, c.TimerArmed, c.Filter.UsableOnly), Is.EqualTo((false, false, false)));
     }
+
+    sealed class FakeCraftOwner(bool isLocal) : ICubeCraftOwner
+    {
+        public bool IsLocal => isLocal;
+        public System.Numerics.Vector3 Point => default;
+        public float RotZ => 0f;
+        public float TargetYaw => 0f;
+        public int StateId => 0;
+        public ICubeCells Cubes => null;
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void SetCraftItemSelectsCubeInPaletteForLocalPcAndEnablesSpacePlacementAndBuyConfirm(string set)
+    {
+        // Unk_PCCubeCraft::SetCurrentItem (@0x1410aa5c0, cubecraft_2.cpp:708-723): copying a new item for the local pc
+        // selects it in CubeHolderManager so Space (0x39 -> PlaceOrBuySelected) places or opens buy-confirm box 0x1a.
+        var r = Open();
+        var c = r.C;
+        c.Tick();
+        int placed = 0;
+        c.ConfirmPlacement = () => placed++;
+        c.NoBoxShown = () => true;
+        c.ServerTime = () => 1_765_000_000;
+
+        var paid = c.Holder.Cubes.First(x => x.Buyable && !x.IsLocked && x.SalePrice > 0 && x.OwnedCount <= x.StockAndPlacedCount);
+        Assert.That(c.Holder.Selected, Is.Null, "nothing held yet");
+
+        // Remote owner must not touch the local palette selection (:721 pPC == m_pOwner)
+        r.Craft.Owner = new FakeCraftOwner(isLocal: false);
+        Assert.That(r.Craft.SetCraftItem(paid.Info), Is.True);
+        Assert.That(c.Holder.Selected, Is.Null);
+        Assert.That(c.PlaceOrBuySelected(), Is.False);
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 0)));
+
+        // Local owner: ResponseCube 0x1 selects the cube in the holder and Space opens buy-confirm box 0x1a
+        r.Craft.SetCraftItem(null);
+        r.Craft.Owner = new FakeCraftOwner(isLocal: true);
+        Assert.That(r.Craft.SetCraftItem(paid.Info), Is.True);
+        Assert.That(c.Holder.Selected, Is.Not.Null);
+        Assert.That(c.Holder.Selected.ItemId, Is.EqualTo(paid.ItemId));
+        Assert.That(c.HotKey(0x39), Is.True, "Space triggers buy-confirm for the selected buyable cube");
+        Assert.That(r.Boxes.Select(b => b.Type), Is.EqualTo(new[] { 0x1a }));
+        Assert.That(placed, Is.EqualTo(0));
+        r.Boxes.Clear();
+
+        // Plot mode 1 (design mode) places the selected cube directly on Space without a buy box
+        r.Ctx.PlotMode = () => 1;
+        Assert.That(c.HotKey(0x39), Is.True);
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 1)));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void PaletteOpenSelectsAlreadyHeldCraftItemAfterLoad(string set)
+    {
+        // When SetCraftMode already populated Craft.Current.Item with the first row before the palette opened,
+        // RequestCubeByIndex sends nothing (same item) so no ResponseCube 0x1 follows; RefreshCubeList must select
+        // the already-held cube so Space places immediately.
+        var (packs, src, tables) = Data();
+        var ctx = new CubePaletteContext
+        {
+            Tables = tables, HasPc = () => true, InOwnersHouse = () => false, PcVip = () => 0,
+            PlotMode = () => 1,
+            Field = () => new FieldData { Id = 1, IndoorMask = 2 },
+            PlacedById = _ => 0, PlacedByIdAndOwner = (_, _) => 0, PlacedByUid = _ => 0,
+        };
+        var probe = new CubeHolder(ctx);
+        probe.LoadCubes(new CubePaletteFilter());
+        var held = probe.Cubes[0];
+
+        var craft = new CubeCraftState { Owner = new FakeCraftOwner(isLocal: true) };
+        craft.NewPc();
+        craft.ModelAttached();
+        craft.Set(1, 0, held.Info, dead: false);
+
+        var holder = new CubeHolder(ctx);
+        var sent = new List<IOutPacket>();
+        int placed = 0;
+        var c = new UgcCubePaletteDialogController
+        {
+            Ctx = ctx, Holder = holder, Craft = craft, NowMs = () => 1000, Send = sent.Add,
+            ConfirmPlacement = () => placed++, NoBoxShown = () => true, ServerTime = () => 1_765_000_000,
+        };
+        holder.SelectRow = c.SelectRow;
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var (rt, p) = src.Open(c.Movie, x => x.Budget = 60_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var host = new UiHost(p, c, model);
+        Assert.That(host.Load(), Is.True);
+        p.Tick();
+        c.Tick();
+
+        Assert.That(sent, Is.Empty, "row 0 already matches the held item, so no RequestCube 1 went out");
+        Assert.That(holder.Selected, Is.Not.Null);
+        Assert.That(holder.Selected.ItemId, Is.EqualTo(held.ItemId));
+        Assert.That(c.HotKey(0x39), Is.True);
+        Assert.That(placed, Is.EqualTo(1), "Space acts on the already-held cube without another ResponseCube 0x1");
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

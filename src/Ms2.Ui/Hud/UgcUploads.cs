@@ -565,6 +565,10 @@ public sealed class UgcManager
     readonly List<Ms2.Net.Packets.UgcBannerRollingImage> rollingBanners = new();
     readonly Dictionary<int, Ms2.Net.Packets.UgcRegistBanner> registeredBanners = new();
 
+    /// <summary>CUgcManager::GetRegistBanner (uipartydialog.cpp:3821): the active registered banner for <paramref name="bannerId"/>, or null.</summary>
+    public Ms2.Net.Packets.UgcRegistBanner GetRegisteredBanner(int bannerId) =>
+        registeredBanners.TryGetValue(bannerId, out var b) ? b : null;
+
     /// <summary>Applies inbound banner packets (modes 0x12, 0x07, 0x08, 0x06, 0x14, 0x00; ugcmanager_4.cpp:2720-2785).</summary>
     public void ApplyBannerPacket(Ms2.Net.Packets.UgcMessage message)
     {

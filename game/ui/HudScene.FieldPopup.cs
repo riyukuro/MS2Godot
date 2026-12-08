@@ -13,9 +13,9 @@ namespace Ms2Godot.Ui;
 /// MS2-FUNCTIONAL: the client picks the scene's meshes (CameraMgr::FUN_140af0850, NiPick); here the ray meets the PCs'
 /// and the npcs' controller capsules (collision layers PcLayer and NpcLayer, and group 5's layer: a pet's row has the capsule
 /// ignore, so its controller is in group 5 (NpcPresence.ControllerGroup) as a dead npc's is; an npc that is no pet opens
-/// nothing, as FUN_141a8ab90's DynamicCast&lt;CPet&gt; fails on it). STILL-OPEN: the
-/// hits without a game object (FUN_141a8b460, FUN_141a8b670: the cube and housing objects) and the scene entity property
-/// lookup (:3678-3685) open nothing here.
+/// nothing, as FUN_141a8ab90's DynamicCast&lt;CPet&gt; fails on it). Non-GameObject hits then check visible MS2UccProp
+/// wall-poster banners (FUN_141a8b460, :3866-3890 -> PopUpMenuForBanner, :3814-3827 -> <see cref="PopupMenuController.OpenForBanner"/>).
+/// STILL-OPEN: FUN_141a8b670 (cube/housing objects) and the scene entity property lookup (:3678-3685) open nothing here.
 /// </summary>
 public partial class HudScene
 {
@@ -64,6 +64,7 @@ public partial class HudScene
         PlaceFieldPopup(menu, camera);
         foreach (var (_, id) in popupHits)
             if (OpenFieldPcPopup(menu, me, id) || OpenFieldPetPopup(menu, id)) return true;
+        if (OpenFieldBannerPopup(menu, from, camera.ProjectRayNormal(at), at)) return true;
         menu.ClosePopup();                                          // ClosePopupMenu (:3690)
         return false;
     }
@@ -103,6 +104,32 @@ public partial class HudScene
             return false;
         menu.OpenOnFieldPet(p.ObjectId, p.Own, p.Target, p.Pet);
         return true;
+    }
+
+    /// <summary>MS2UccProp pick (FUN_141a8b460 @0x141a8b460, uipartydialog.cpp:3866-3890): a shown wall-poster banner's mesh
+    /// under the ray takes the click, its banner id given to PopUpMenuForBanner (@0x141a8b020, :3814-3827,
+    /// <see cref="PopupMenuController.PopUpMenuForBanner"/>), which checks the field scene (0x620000c) and
+    /// CUgcManager::GetRegistBanner itself. False when no banner was hit.</summary>
+    bool OpenFieldBannerPopup(PopupMenuController menu, Vector3 rayOrigin, Vector3 rayDir, Vector2 at)
+    {
+        int bannerId = 0;
+        bool picked = GetTree().GetFirstNodeInGroup(Field.Group) is Field field && field.Banners != null
+            ? field.Banners.TryPickBanner(rayOrigin, rayDir, out bannerId)
+            : Ms2Godot.Net.LiveSession.Instance?.BannerRegistry is { Count: > 0 } reg
+              && TryPickRegistryBanner(reg, rayOrigin, rayDir, out bannerId);
+        if (!picked) return false;
+        return menu.PopUpMenuForBanner(bannerId, at.X / u, at.Y / u, MovieLayerHost.Layers.InFieldScene,
+            ugc?.GetRegisteredBanner(bannerId), hudModel.HasLocalPlayer ? hudModel.Player : null);
+    }
+
+    static bool TryPickRegistryBanner(UgcBannerRegistry reg, Vector3 rayOrigin, Vector3 rayDir, out int bannerId)
+    {
+        var o = World.FieldPortals.ToMs2(rayOrigin);
+        var d = World.FieldPortals.ToMs2(rayDir);
+        return reg.TryPickBanner(
+            new System.Numerics.Vector3((float)o.X, (float)o.Y, (float)o.Z),
+            new System.Numerics.Vector3((float)d.X, (float)d.Y, (float)d.Z),
+            out bannerId);
     }
 
     /// <summary>Open's mode 1 inputs: CameraMgr::FUN_140af0700 at the movie's stage units, GetCameraHeightOffset of the

@@ -380,6 +380,56 @@ public sealed class CubeCellMap : ICubeCells
     public bool OwnsGroupWithCubes(int group, int field, long accountId)
         => Plots.FindOwner(group, field) is { } o && o.OwnerId == accountId && groupKeys.TryGetValue(group, out var set) && set.Count != 0;
 
+    // f298: the cells the pc may ask the build mode from (FUN_1410cd440); refilled on each ask, kept to reuse its buckets
+    readonly HashSet<int> buildCells = new();
+
+    /// <summary>
+    /// FUN_1410cd440 (@0x1410cd440, cubemapinformationservice_3.cpp:5724-5808): f298 cleared, then for each map cube group
+    /// (fd8) but 0 with a plot owner (FindCubeOwner(f138, group, f1b0), <paramref name="mapId"/>) whose group the field's UGC
+    /// map has with sellType 0 (FUN_1408a0890) and whose owner is the account, the house owner (IsHousingOwner) or the second
+    /// owner (FUN_140930d20, <paramref name="housingOrSecondOwner"/>): every group key's cube (GetCubeAtCell), indoors only
+    /// at or past the area box's low corner (p300), one cell lower unless it is ground (field44 1), marks the 3 x 3 cells
+    /// around it from one below up to the height + 1 (the house height indoors, the group's heightLimit outdoors, 0
+    /// without it). The marks are what <see cref="InBuildCells"/> reads.
+    /// STILL-OPEN: p300 before any area rule (no <see cref="Bounds"/>): the indoor corner test is skipped then.
+    /// </summary>
+    public void RebuildBuildCells(long accountId, Func<long, bool> housingOrSecondOwner, int mapId, bool indoor,
+        Ms2.Formats.World.UgcMapTable ugcMaps, int fieldId)
+    {
+        buildCells.Clear();
+        foreach (var (group, keys) in groupKeys)
+        {
+            if (group == 0 || Plots.FindOwner(group, mapId) is not { } owner) continue;
+            if (ugcMaps?.SellTypeOf(fieldId, group) is not 0) continue;
+            if (owner.OwnerId != accountId && housingOrSecondOwner?.Invoke(owner.OwnerId) != true) continue;
+            int top = (indoor ? Height : ugcMaps.HeightLimitOf(fieldId, group)) + 2;
+            foreach (int key in keys)
+            {
+                var cell = CubeCell.Unpack(key);
+                if (!traits.TryGetValue(key, out var t)) continue;
+                if (indoor && Bounds is { } b && !(cell.X >= b.MinX && cell.Y >= b.MinY && cell.Z >= b.MinZ)) continue;
+                if (mapCells.TryGetValue(key, out var mc)) cell = mc.Cell;   // pCube->position
+                if (t.Kind != 1) cell.Z--;
+                for (int dz = -1; dz < top; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                            buildCells.Add(CubeCell.Key(cell.X + dx, cell.Y + dy, cell.Z + dz));
+            }
+        }
+    }
+
+    /// <summary>
+    /// FUN_1410cdd80 (@0x1410cdd80, cubemapinformationservice_3.cpp:2340-2353) with no distance and the zero offset
+    /// (DAT_143ab2398), as MyPC::FUN_14152feb0 asks it (mypc.cpp:4163): the cell of FUN_1410b7ba0's point (snap 0, so the
+    /// facing does not move it: the point moved by half a cell on x and y, <see cref="CubeCell.InFrontOf"/>) is one of the
+    /// last <see cref="RebuildBuildCells"/>. The debug pass (DAT_143ae0fb4) and the massive construction pass are the caller's.
+    /// </summary>
+    public bool InBuildCells(Vector3 pcPoint)
+    {
+        var c = CubeCell.Of(CubeCell.InFrontOf(pcPoint, 0f, -0f, 0));
+        return buildCells.Contains(CubeCell.Key(c.X, c.Y, c.Z));
+    }
+
     /// <summary>
     /// FUN_1410d27c0 (@0x1410d27c0, :4603-4665): the first group in fd8's (ascending) order whose (group, field) plot is the
     /// owner's and that the field's UGC map has (<paramref name="groupRow"/>) gives the limit (<paramref name="limitOf"/>) and

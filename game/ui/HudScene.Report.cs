@@ -9,8 +9,6 @@ namespace Ms2Godot.Ui;
 /// Dispatches all six CClientPlatformBase::vfunc_48 (@0x140c75e70, ms2clientplatformbase.cpp:366-402) categories:
 /// 0 character, 1 chat line, 2 wall poster, 3 design item, 4 home / real estate page, and 7 pet; its send goes out as
 /// RequestReport through the live session.
-/// STILL-OPEN: world-side wall poster banner entity (UgcBannerObject / UIUGCBannerDialog) that triggers PopupMenuController's
-/// case-2 opener belongs to Housing &amp; UGC.
 /// </summary>
 public partial class HudScene
 {

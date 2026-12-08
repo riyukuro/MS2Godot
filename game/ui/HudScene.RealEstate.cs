@@ -39,13 +39,15 @@ public partial class HudScene
         Action onForfeit = () => gameMenu?.UpdateHomeMenu();
         Action onResize = () => { if (HomeResizeOpen) homeResize.Refresh(); };
         Action onSell = ToggleRealEstateSell;
-        // the open list (uiservice.cpp:759-765) runs at the scene movie's load, after LoadUgcMap gave the owner and plot mode;
+        // the open list (uiservice.cpp:759-767) runs at the scene movie's load, after LoadUgcMap gave the owner and plot mode;
         // LoadUgcMap comes before the own FieldAddUser, so the list waits for the local player (_Process). Also refresh the
-        // minimap's report button visibility (uiminimapentity.cpp:3467-3470).
+        // minimap's report button visibility (uiminimapentity.cpp:3467-3470) and an already-open home menu (same-map re-entry
+        // loads uihomemenudialog in WorldLoadComplete before LoadUgcMap sets Owner and PlotMode).
         Action onUgcMap = () =>
         {
             homeOpenListPending = true;
             minimapSide?.SetReportVisible(MinimapController.IsPlotReportable(live.CubeMap?.Owner ?? 0, live.OwnAccountId));
+            if (HomeMenuOpen) HomeMenuEntry.RefreshOnUgcMap(homeMenu);
         };
         live.HomeInfoApplied += onInfo;
         live.HomeContracted += onContract;

@@ -55,6 +55,33 @@ public class FieldShortcutsTests
     [GameData]
     [DataCase("MS2_DATA")]
     [DataCase("MS2_GMS2_DATA")]
+    public void TheInstallActionIsBoundInTheDefaultTableAndTogglesCraftMode(string variable)
+    {
+        // UISceneGame::vfunc_13 (uiscenegame.cpp:1442-1450): action 0x493ed ("install", default B = DIK 0x30)
+        // toggles craft mode unless guide limit 0x13 (CubeKeyAll) holds or no local player exists.
+        var keys = Table(variable);
+        var bound = keys.KeysOfAction(FieldShortcuts.InstallAction).ToList();
+        Assert.That(bound, Does.Contain(0x30), "default key table binds DIK 0x30 (B) to install (0x493ed)");
+        int key = 0x30;
+        Assert.That(FieldShortcuts.DialogOfKey(keys, key, AllFeatures, out _), Is.Zero);
+        Assert.That(FieldShortcuts.ResolveInstallKey(keys, key, restricted: false, hasLocalPlayer: true, inCubeMode: false),
+            Is.EqualTo(FieldShortcuts.InstallKeyAction.Enter));
+        Assert.That(FieldShortcuts.ResolveInstallKey(keys, key, restricted: false, hasLocalPlayer: true, inCubeMode: true),
+            Is.EqualTo(FieldShortcuts.InstallKeyAction.Exit));
+        Assert.That(FieldShortcuts.ResolveInstallKey(keys, key, restricted: true, hasLocalPlayer: true, inCubeMode: false),
+            Is.EqualTo(FieldShortcuts.InstallKeyAction.Blocked));
+        Assert.That(FieldShortcuts.ResolveInstallKey(keys, key, restricted: false, hasLocalPlayer: false, inCubeMode: false),
+            Is.EqualTo(FieldShortcuts.InstallKeyAction.Blocked));
+
+        // Rebinding moves the build-mode hotkey to the new key and drops the old one
+        keys.SetBinding(key, 0, 0, 0, 0);
+        Assert.That(FieldShortcuts.ResolveInstallKey(keys, key, restricted: false, hasLocalPlayer: true, inCubeMode: false),
+            Is.EqualTo(FieldShortcuts.InstallKeyAction.None));
+    }
+
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
     public void ARebindMovesTheShortcutAndTheOldKeyOpensNothing(string variable)
     {
         var keys = Table(variable);
