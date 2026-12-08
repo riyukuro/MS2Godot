@@ -45,6 +45,16 @@ public sealed class MicroGameCoupleDanceMessageController : UiController
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "showStageMessage", type, text, time);
     }
 
+    /// <summary>UIHeadUpDisplay::vfunc_3 (@0x140e65a80, uimicrogamecoupledancemessage.cpp:55-61): the host unloads the movie.</summary>
+    public Action UnloadMovie;
+
+    /// <summary>vfunc_3 (@0x140e65a80, uimicrogamecoupledancemessage.cpp:55-61): unload on field leave (uiservice.cpp:895).</summary>
+    public void Unload()
+    {
+        Last = null;
+        UnloadMovie?.Invoke();
+    }
+
     /// <summary>vfunc_28: only the base (the movie's window callbacks).</summary>
     public override bool OnCallback(string name, object[] args) => base.OnCallback(name, args);
 }

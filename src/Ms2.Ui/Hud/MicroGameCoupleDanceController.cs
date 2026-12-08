@@ -85,6 +85,9 @@ public sealed class MicroGameCoupleDanceController : UiController
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "popUp", dances[0], dances[1], dances[2], time);
     }
 
+    /// <summary>UIHeadUpDisplay::vfunc_3 (@0x140e63fe0, uimicrogamecoupledance.cpp:899): the host unloads the movie.</summary>
+    public Action UnloadMovie;
+
     /// <summary>Hide @0x140e646e0: only while shown (FUN_141986d30), the movie's hide, the dances and the pick cleared.</summary>
     public void Hide()
     {
@@ -93,6 +96,13 @@ public sealed class MicroGameCoupleDanceController : UiController
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "hide");
         for (int i = 0; i < 3; i++) dances[i] = -1;
         Selected = -1;
+    }
+
+    /// <summary>vfunc_3 (@0x140e63fe0, uimicrogamecoupledance.cpp:899): Hide and unload on field leave (uiservice.cpp:894).</summary>
+    public void Unload()
+    {
+        Hide();
+        UnloadMovie?.Invoke();
     }
 
     /// <summary>OnLoadComplete: a popUp that came before the movie is applied again.</summary>

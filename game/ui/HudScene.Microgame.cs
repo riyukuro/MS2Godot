@@ -230,6 +230,7 @@ public partial class HudScene
             RandChat = RpsRandomChat,
             OffsetX = ActionTooltip?.OffsetX ?? ActionTooltipController.DefaultOffsetX,
             OffsetY = ActionTooltip?.OffsetY ?? ActionTooltipController.DefaultOffsetY,
+            UnloadMovie = () => FreeMovie(ref microRpsMovie),
         };
         c.Unloaded += () => FreeMovie(ref microRpsMovie);
         return microRps = c;
@@ -382,6 +383,7 @@ public partial class HudScene
             Round = () => player != null && IsInstanceValid(player) && player.Dance.Active
                 ? player.Dance.Stage
                 : microgame?.State == MicrogameManager.StateDance ? microgame.DanceRound : null,
+            UnloadMovie = () => FreeMovie(ref microDanceMovie),
         };
         c.Unloaded += () => FreeMovie(ref microDanceMovie);
         return microDance = c;
@@ -392,7 +394,7 @@ public partial class HudScene
     MicroGameCoupleDanceMessageController EnsureMicroDanceMessage()
     {
         if (microDanceMessage != null) return microDanceMessage;
-        var c = new MicroGameCoupleDanceMessageController();
+        var c = new MicroGameCoupleDanceMessageController { UnloadMovie = () => FreeMovie(ref microDanceMessageMovie) };
         c.Unloaded += () => FreeMovie(ref microDanceMessageMovie);
         return microDanceMessage = c;
     }

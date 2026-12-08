@@ -50,6 +50,18 @@ public sealed class StanceBarController : UiController, IStanceBar
         UnloadMovie?.Invoke();
     }
 
+    /// <summary>
+    /// Field-leave reset for CUIService::FUN_141adad20(0x620001d) -> FUN_141add0b0(0x4f9a) (uiservice.cpp:898,
+    /// UIStanceBar::vfunc_3 @0x140ba22e0) when the HUD keeps the movie loaded across warps (FUN_141ada6f0 reloads 0x4f9a
+    /// at :828): hides a running stance via stopStance, then resets stopped and step to the post-reload state.
+    /// </summary>
+    public void ResetForFieldUnload()
+    {
+        if (Root is { } root && !stopped) Host.Invoke(root, "stopStance");
+        stopped = false;
+        step = 1;
+    }
+
     /// <summary>StartStance (@0x140ba2390) -> FUN_140ba2520: the state reset, then startStance(m_b, m_a).</summary>
     public void StartStance(uint remain, uint duration)
     {

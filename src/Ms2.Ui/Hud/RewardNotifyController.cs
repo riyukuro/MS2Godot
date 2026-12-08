@@ -36,8 +36,19 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     /// <summary>CUIService::OpenDialog(id): the "onSkillLevelUp" callback opens 0x4f2d.</summary>
     public event Action<int> OpenDialog;
 
+    /// <summary>UIRewardNotify::vfunc_3 (uirewardnotify.cpp:174-178): the host unloads the movie.</summary>
+    public Action UnloadMovie;
+
     /// <summary>Toasts waiting in m_queue.</summary>
     public int Pending => queue.Count;
+
+    /// <summary>vfunc_3 (@0x141abe2d0, uirewardnotify.cpp:174-178): unload the movie and drop queued toasts (CUIService::FUN_141adad20, uiservice.cpp:883).</summary>
+    public void Hide()
+    {
+        queue.Clear();
+        Block = false;
+        UnloadMovie?.Invoke();
+    }
 
     bool Held => Host?.Entity == null || (SubSceneId?.Invoke() ?? 0) == HeldSubScene || Block;
 

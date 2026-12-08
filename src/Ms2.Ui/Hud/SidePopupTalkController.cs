@@ -345,9 +345,14 @@ public sealed class SidePopupTalkController : UiController
         return (int)(expire - ServerTime());
     }
 
+    /// <summary>UIHeadUpDisplay::vfunc_3 (@0x140e878f0, uisidepopuptalk_1.cpp:189): the host unloads the movie on field leave (uiservice.cpp:890).</summary>
+    public Action UnloadRequested;
+
     /// <summary>vfunc_3 (@0x140e878f0): UIHeadUpDisplay's unload, the minimap and quest guide shown, every voice stopped.</summary>
     public void Unload()
     {
+        pending.Clear();
+        UnloadRequested?.Invoke();
         MinimapAndQuestGuideVisible?.Invoke(true);
         foreach (var e in voices.Values) StopEffect?.Invoke(e);
         voices.Clear();

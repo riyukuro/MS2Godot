@@ -87,6 +87,22 @@ public sealed class CastingBarController : UiController
         UnloadMovie?.Invoke();
     }
 
+    /// <summary>
+    /// Field-leave reset for CUIService::FUN_141adad20(0x620001d) -> FUN_141add0b0(0x4e72) (uiservice.cpp:884,
+    /// UICastingBar::vfunc_3 @0x1418e1150) when the HUD keeps the movie loaded across warps (FUN_141ada6f0 reloads 0x4e72
+    /// at :818): stops the visible gauge without calling the caster's OnCastingCancelled and resets all cast fields.
+    /// </summary>
+    public void ResetForFieldUnload()
+    {
+        InvokeStopCasting("");
+        ReleaseWidgets();
+        listener = null;
+        active = false;
+        end = "";
+        finished = false;
+        period = 0;
+    }
+
     /// <summary>vfunc_28 (@0x1418e11f0): "OnCastingComplete".</summary>
     public override bool OnCallback(string name, object[] args)
     {

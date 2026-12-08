@@ -122,10 +122,16 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     uint arrowSoundTick;                          // m_timer
     int loopEffect;                               // m_sound: the loop effect's handle
 
-    /// <summary>vfunc_3 (@0x1419599a0), leaving the game scene: the movie unloads, the tips are dropped and the loop
-    /// effect stops.</summary>
+    /// <summary>vfunc_3 (@0x1419599a0), leaving the game scene / field: the tips, summary and tutorial clear on the kept
+    /// movie, the queue is dropped, and the loop effect stops.</summary>
     public void Hide()
     {
+        if (Loaded)
+        {
+            if (IsTextTipShowing) Host.Invoke("removeTextTip");
+            if (SummaryShowing) Host.Invoke("hideSummary");
+            if (TutorialShowing) Host.Invoke("hideTutorial");
+        }
         tip = 0;
         tipQueue.Clear();
         guide = 0;

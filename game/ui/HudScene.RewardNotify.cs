@@ -19,11 +19,29 @@ public partial class HudScene
     RewardNotifyController EnsureRewardNotify()
     {
         if (rewardNotify != null) return rewardNotify;
-        var c = rewardNotify = new RewardNotifyController { Sound = key => FieldAudio.Instance?.PlayUi(key), SubSceneId = () => Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId ?? 0 };
+        var c = rewardNotify = new RewardNotifyController
+        {
+            Sound = key => FieldAudio.Instance?.PlayUi(key),
+            SubSceneId = () => Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId ?? 0,
+            UnloadMovie = UnloadRewardNotify,
+        };
         c.NotifySkillBookDialog(skillBookOpen);        // kept by the controller, sent when its movie loads
         c.OpenDialog += id => GD.Print($"reward notify: dialog 0x{id:x} is not in this HUD");
         rewardNotifyMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(rewardNotifyMovie);
         return c;
+    }
+
+    /// <summary>UIRewardNotify::vfunc_3 (@0x141abe2d0, uirewardnotify.cpp:174): unload the movie on field leave; EnsureRewardNotify reloads on next toast.</summary>
+    void UnloadRewardNotify()
+    {
+        rewardNotify = null;
+        if (rewardNotifyMovie == null) return;
+        var m = rewardNotifyMovie;
+        rewardNotifyMovie = null;
+        if (!IsInstanceValid(m)) return;
+        m.Host.Unload();
+        m.GetParent()?.RemoveChild(m);
+        m.QueueFree();
     }
 }

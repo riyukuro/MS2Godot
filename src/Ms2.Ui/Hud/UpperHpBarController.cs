@@ -83,18 +83,24 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
     /// <summary>The tracked actor of the object id, or null.</summary>
     public Actor Tracked(int objectId) => actors.TryGetValue(objectId, out var a) ? a : null;
 
-    /// <summary>The actor left the field (the entity event's slot 2, <see cref="Remove"/>), then it is no longer found.</summary>
+    /// <summary>The actor left the field (the entity event's slot 2, <see cref="Remove"/>), then it is no longer found.
+    /// If the lapenshard shield bar still shows this owner's buff and no matching shield remains on the actor's list to play
+    /// its end animation (worldservice_1.cpp:3215-3216), hide the bar immediately.</summary>
     public void Untrack(int objectId)
     {
         if (!actors.Remove(objectId, out var a)) return;
         Remove(a);
+        if (Lapenshard is { IsLoaded: true } ui && ui.Buff?.OwnerId == objectId && ShieldOf(objectId) != ui.Buff)
+            ui.Hide();
     }
 
-    /// <summary>The field changed: every tracked actor leaves, each as <see cref="Untrack"/>.</summary>
+    /// <summary>The field changed: every tracked actor leaves, each as <see cref="Untrack"/>, and UILapenshardShieldBar
+    /// (0x4f73) unloads unconditionally as in CUIService::FUN_141adad20(0x620001d) (uiservice.cpp:896).</summary>
     public void UntrackAll()
     {
         foreach (var a in actors.Values) Remove(a);
         actors.Clear();
+        Lapenshard?.Hide();
     }
 
     /// <summary>
