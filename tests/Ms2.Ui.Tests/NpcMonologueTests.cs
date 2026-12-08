@@ -194,4 +194,34 @@ public class NpcMonologueTests
         Assert.That(e.Active, Is.False);
         Assert.That(npc.Elapsed, Is.EqualTo(0));
     }
+    [Test]
+    [GameData]
+    public void SpawnDrawsEachNpcsHeadStartSoAFieldLoadDoesNotSpeakAtOnce()
+    {
+        var balloons = new ChatBalloonController { ProgressiveLoading = false };
+        Load(balloons);
+        var m = new NpcMonologue(balloons, scripts) { IntervalMs = 15000, RandomMs = 10000, ShowTimeMs = 5000, Rand = Seq(1234, 4321, 999, 3, 0) };
+        // CNpc::vfunc_124's ResetMonologueTimer: Unk_Random(object id * (Rand() % MonologueRandom)), its first draw mod MonologueRandom
+        var npcs = new[] { 101, 102, 103 }.Select(id => m.Spawn(id, 11003520, new ChatBalloonController.Actor { ObjectId = id, IsNpc = true })).ToArray();
+        uint[] draws = { 1234, 4321, 999 };
+        for (int i = 0; i < npcs.Length; i++)
+        {
+            Assert.That(npcs[i].Elapsed, Is.EqualTo(0));
+            Assert.That(npcs[i].HeadStart, Is.EqualTo((int)(new QuestRandom(unchecked(npcs[i].ObjectId * (int)(draws[i] % 10000))).Next() % 10000)));
+        }
+        Assert.That(npcs.Select(n => n.HeadStart).Distinct().Count(), Is.EqualTo(3));
+        // the first monologue comes once m_nDE0 + m_nDE4 reaches 15 s + 10 s: each npc at its own time (the picks draw 3 then 0s)
+        foreach (var n in npcs)
+        {
+            var e = balloons.NpcBalloon(n.Balloon);
+            m.Update(n, (25000 - n.HeadStart - 1) / 1000f);
+            Assert.That(e.Active, Is.False, $"npc {n.ObjectId} early");
+            n.Elapsed = 25000 - n.HeadStart - 1;    // the float step's truncation kept out of the threshold check
+            m.Update(n, 0.001f);
+            Assert.That(e.Active, Is.True, $"npc {n.ObjectId} at {25000 - n.HeadStart} ms");
+        }
+        // no MonologueRandom: no head start
+        var flat = new NpcMonologue(balloons, scripts) { RandomMs = 0, Rand = Seq(1234) };
+        Assert.That(flat.Spawn(104, 11003520, new ChatBalloonController.Actor { ObjectId = 104, IsNpc = true }).HeadStart, Is.EqualTo(0));
+    }
 }

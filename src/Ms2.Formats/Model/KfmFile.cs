@@ -1,4 +1,6 @@
 using System.Text;
+using Ms2.Formats.Nif;
+using Ms2.Formats.Pack;
 
 namespace Ms2.Formats.Model;
 
@@ -38,6 +40,44 @@ public sealed class KfmFile
         foreach (var s in Sequences)        // a loop, not FirstOrDefault: a cast's play asks each time, and the lambda caught name
             if (string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) return s;
         return null;
+    }
+
+    /// <summary>
+    /// The KFM <paramref name="kfmEntry"/> of <paramref name="archive"/> with its unnamed rows named from the kfs beside it
+    /// (<see cref="NameUnnamed"/>): what the actor plays under an id is the kf's sequence, so its name is the one a by-name
+    /// lookup (Idle_A, Walk_A) and the actor manager's GetSequenceData(id)->GetName() see (NiActorManager::AddSequenceData,
+    /// NiActorManager.cpp:293-329).
+    /// </summary>
+    public static KfmFile Load(PackSet packs, string archive, string kfmEntry)
+    {
+        var k = Load(packs.Read(archive, kfmEntry));
+        string folder = kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)];
+        k.NameUnnamed(kf =>
+        {
+            string e = folder + Path.GetFileName(kf.Replace('\\', '/')).ToLowerInvariant();
+            return packs.Exists(archive, e) ? packs.Read(archive, e) : null;
+        });
+        return k;
+    }
+
+    /// <summary>
+    /// Names each row that has no name with its kf's sequence: a row's name picks the kf's NiSequenceData of that name (every
+    /// named row's name is one of its kf's sequences), and a row without one loads the kf's top object 0
+    /// (NiActorManager::AddSequenceData, NiActorManager.cpp:293-329; <see cref="NifFile.RootSequenceName"/>). The kf's sequence name is
+    /// often not its file name (a mount's 11001880_WholeRide_Poclain01_Idle_A.kf holds Idle_A). <paramref name="readKf"/>
+    /// gives a row's kf (its KFM path) or null; a row whose kf is missing stays unnamed. Returns how many were named.
+    /// </summary>
+    public int NameUnnamed(Func<string, byte[]> readKf)
+    {
+        int named = 0;
+        for (int i = 0; i < Sequences.Count; i++)
+        {
+            var s = Sequences[i];
+            if (s.Name.Length > 0 || readKf(s.KfPath) is not { } kf || NifFile.RootSequenceName(kf) is not { Length: > 0 } name) continue;
+            Sequences[i] = s with { Name = name };
+            named++;
+        }
+        return named;
     }
 
     public static KfmFile Load(byte[] d)

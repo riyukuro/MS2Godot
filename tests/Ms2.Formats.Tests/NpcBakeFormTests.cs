@@ -8,13 +8,13 @@ namespace Ms2.Formats.Tests;
 /// The npc bake cache (game/scripts/NpcBakes.cs) is keyed by the Npc archive's stamps and AnimBake.Version, not by the game
 /// build: a game update does not rebake the 2200+ models (153-166 s on 31 threads). So the Version is what says "the output
 /// of the bake changed", and these tests keep that honest: the code the output comes from is hashed here, and an edit to it
-/// fails until the Version is bumped (the output changed) or the new hash is recorded (it did not), either way on purpose.
+/// fails until the Version is bumped (the output changed) or the new hash is pinned (it did not), either way on purpose.
 /// </summary>
 public class NpcBakeFormTests
 {
-    /// <summary>The AnimBake.Version the recorded hash was taken at, and the hash of <see cref="BakeCode"/>.</summary>
-    const int RecordedVersion = 3;
-    const string RecordedHash = "4d6300678c546693";
+    /// <summary>The AnimBake.Version the pinned hash was taken at, and the hash of <see cref="BakeCode"/>.</summary>
+    const int PinnedVersion = 4;
+    const string PinnedHash = "be0f9e678b03eba5";
 
     /// <summary>The files the bake's output comes from (under the repository root): the marked regions of AnimBake and of
     /// ModelBuilder (its sampling helpers; the rest of that file changes for other reasons), whole files for the rest: the
@@ -40,12 +40,12 @@ public class NpcBakeFormTests
     public void BakeCodeIsHashedAtItsVersion()
     {
         var (hash, version) = Current();
-        Assert.That(version, Is.GreaterThanOrEqualTo(RecordedVersion), "AnimBake.Version went down");
-        Assert.That(hash == RecordedHash && version == RecordedVersion, Is.True,
-            $"The bake's code or AnimBake.Version changed (Version {version}, hash {hash}; recorded: Version {RecordedVersion}, hash {RecordedHash}). " +
+        Assert.That(version, Is.GreaterThanOrEqualTo(PinnedVersion), "AnimBake.Version went down");
+        Assert.That(hash == PinnedHash && version == PinnedVersion, Is.True,
+            $"The bake's code or AnimBake.Version changed (Version {version}, hash {hash}; pinned: Version {PinnedVersion}, hash {PinnedHash}). " +
             "The npc bake cache is not keyed by the game build, so a change that alters what the bake writes MUST bump AnimBake.Version " +
             "(every player's cache is then rebaked once, about 160 s). If the edit leaves the output as it was (a rename, a comment, " +
-            "a speed-up with the same values), record the new hash here without a bump; if you bumped, record both.");
+            "a speed-up with the same values), pin the new hash here without a bump; if you bumped, pin both.");
     }
 
     [Test]

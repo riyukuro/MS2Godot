@@ -114,7 +114,7 @@ public sealed class FieldNpcs
         try
         {
             string folder = kfmEntry[..kfmEntry.LastIndexOf('/')];
-            var kfm = KfmFile.Load(packs.Read(archive, kfmEntry));
+            var kfm = KfmFile.Load(packs, archive, kfmEntry);
             string nif = kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant();
             nif = $"{folder}/{Path.GetFileName(nif)}";
             if (packs.Exists(archive, nif)) m = (builder.LoadModel(archive, nif), kfm, folder, archive);

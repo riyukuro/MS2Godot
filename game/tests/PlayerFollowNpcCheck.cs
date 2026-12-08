@@ -13,6 +13,7 @@ namespace Ms2Godot.Tests;
 /// - the pc stands where the npc is and is turned as it is, frame after frame as the npc moves; the move keys do nothing;
 /// - an npc sequence key plays the pc body's sequence of that key (a jump key Jump_Down_A), once per new key, with the kf's own
 ///   cycle: a looping kf keeps playing past its length even when another caller loaded the clip clamped before;
+/// - the keys of a trigger's walk along a path (Walk_A, Run_A, whose KFM rows leave the name empty) play those kfs;
 /// - on a mount (riding 20910003, whose kfm has the pc names Stun_A and Damg_B) the pc still goes where the npc is, the mount
 ///   plays the sequence of the npc's key by name, keeps its last one for a name its kfm lacks, and the rider keeps its riding
 ///   pose;
@@ -36,6 +37,7 @@ public partial class PlayerFollowNpcCheck : Node3D
     const int NpcId = 4711;
     // the npc: its z-up position, rotation z and sync sequence key; null when it left
     (System.Numerics.Vector3 Pos, float RotZ, short AnimKey)? npc;
+    string bodyDir;
 
     public override void _Ready()
     {
@@ -45,7 +47,7 @@ public partial class PlayerFollowNpcCheck : Node3D
         var sb = new StaticBody3D { Position = new Vector3(0, -50, 0) };
         sb.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(4000, 100, 4000) } });
         AddChild(sb);
-        var (visual, anim, md, bodyDir) = Ms2Godot.Look.PlayerLook.Build(builder, packs);
+        (var visual, var anim, var md, bodyDir) = Ms2Godot.Look.PlayerLook.Build(builder, packs);
         pc = Player.Create(visual, anim, faceGrids);
         pc.Anims = ActionAnims.Load(packs, builder, md, anim, bodyDir);
         AddChild(pc);
@@ -136,6 +138,16 @@ public partial class PlayerFollowNpcCheck : Node3D
         npc = (npc.Value.Pos, npc.Value.RotZ, -2);
         Steps(1);
         Expect(pc.CurrentAnim == "jump_down_a", $"key -2: playing {pc.CurrentAnim}, want jump_down_a");
+        // the keys a trigger's walk along a path sends (the dummy npc's Walk_A / Run_A, the body's own ids): the body's KFM names
+        // neither, so the name is the kf's
+        foreach (string want in new[] { "Walk_A", "Run_A" })
+        {
+            short k = KfKey(want);
+            Expect(k > 0, $"the body's KFM has no {want}.kf");
+            npc = (npc.Value.Pos, npc.Value.RotZ, k);
+            Steps(1);
+            Expect(pc.CurrentAnim == want.ToLowerInvariant(), $"path key {k} ({want}.kf): playing {pc.CurrentAnim}, want {want}");
+        }
         // a looping kf loops: past its length it still plays, and the body's one clip keeps the kf's cycle
         var (kl, nl) = LoopingSequence(n1, n2);
         string keyL = nl.ToLowerInvariant();
@@ -153,7 +165,7 @@ public partial class PlayerFollowNpcCheck : Node3D
         held.Clear();
         pc.EnterTriggerFollowNpc(NpcId);
         Expect(held.Count == 0 && pc.State == Player.MoveState.TriggerFollowNpc, $"same npc entered the state again ({held.Count})");
-        GD.Print($"player follow npc: followed through keys {k1} {n1}, {k2} {n2}, -2 and the looping {kl} {nl}; {sent.Count} sync records");
+        GD.Print($"player follow npc: followed through keys {k1} {n1}, {k2} {n2}, -2, the path keys {KfKey("Walk_A")} {KfKey("Run_A")} and the looping {kl} {nl}; {sent.Count} syncs sent");
     }
 
     void Leaves()
@@ -169,6 +181,15 @@ public partial class PlayerFollowNpcCheck : Node3D
         Expect(pc.State != Player.MoveState.TriggerFollowNpc, "a dead pc entered the state");
         pc.DeadFlag = false;
         GD.Print("player follow npc: idle when the npc left; an npc not here and a dead pc do not enter");
+    }
+
+    /// <summary>The pc body KFM's id of the sequence whose kf is <paramref name="name"/>.kf, read from the KFM itself, 0 for none.</summary>
+    short KfKey(string name)
+    {
+        var kfm = Ms2.Formats.Model.KfmFile.Load(packs.Read(ModelBuilder.ModelArchive, $"{bodyDir}/{bodyDir}.kfm"));
+        foreach (var s in kfm.Sequences)
+            if (string.Equals(System.IO.Path.GetFileNameWithoutExtension(s.KfPath.Replace('\\', '/')), name, System.StringComparison.OrdinalIgnoreCase)) return (short)s.Id;
+        return 0;
     }
 
     /// <summary>The pc body's sequence key of a name (the rider's actor manager, NiActorManager::GetSequenceData), 0 for none.</summary>

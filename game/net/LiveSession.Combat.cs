@@ -3612,13 +3612,51 @@ public partial class LiveSession
                 await until(() => pc.State == Player.MoveState.TriggerFollowNpc, 60 * 15);
                 bool followed = pc.State == Player.MoveState.TriggerFollowNpc;
                 int npc = pc.FollowedNpc;
-                await frames(90);
-                Shot("follownpc_on.png");
+                // the walk along the path: every 15 frames the npc's sync key, the pc's sequence and where it stands; shots mid-path
                 var mid = pc.GlobalPosition;
-                await until(() => pc.State != Player.MoveState.TriggerFollowNpc, 60 * 60);
+                var seen = new System.Collections.Generic.HashSet<string>();
+                for (int f = 0; f < 60 * 60 && pc.State == Player.MoveState.TriggerFollowNpc; f += 15)
+                {
+                    var pose = pc.FindNpc?.Invoke(npc);
+                    if (f <= 90) mid = pc.GlobalPosition;
+                    if (f is 45 or 90 or 135) Shot($"follownpc_mid{f}.png");
+                    GD.Print($"live: follownpc frame {f}: npc key {pose?.AnimKey}, pc plays {pc.CurrentAnim}, at {pc.GlobalPosition:F0}");
+                    if (pc.CurrentAnim != null) seen.Add(pc.CurrentAnim);
+                    await frames(15);
+                }
+                await frames(30);
+                GD.Print($"live: follownpc sequences while following: {string.Join(",", seen)}; 0.5 s after: {pc.CurrentAnim} (state {pc.State})");
                 Check($"follownpc {step[10..]}: followed npc {npc} ({followed}, sent {sent}); moved {at0.DistanceTo(mid):F0} in 1.5 s, {at0.DistanceTo(pc.GlobalPosition):F0} in all; state now {pc.State}",
                     followed && at0.DistanceTo(pc.GlobalPosition) > 50 && pc.State != Player.MoveState.TriggerFollowNpc);
+                // the pc takes the followed dummy's sequences (StateTriggerFollowNpc): a path walked in the idle pose is the slide
+                Check($"follownpc {step[10..]} pose: played {string.Join(",", seen)} while following", seen.Any(x => !x.StartsWith("idle", StringComparison.OrdinalIgnoreCase)));
                 Shot("follownpc_off.png");
+                continue;
+            }
+            if (step.StartsWith("balloonopens:"))      // balloonopens:<seconds>: the first open of each npc's balloon in the field, in ms from the step's start; shots at 1/2, 3/4 and the end
+            {
+                int secs = int.Parse(step[13..]);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var opened = new System.Collections.Generic.Dictionary<int, long>();
+                int shotAt = 0;
+                while (clock.ElapsedMilliseconds < secs * 1000L)
+                {
+                    if (World.NpcEmoticons.Live?.Balloons?.Entities is { } ents)
+                        foreach (var (id, e) in ents)
+                            if (e.Active && !opened.ContainsKey(id)) opened[id] = clock.ElapsedMilliseconds;
+                    long ms = clock.ElapsedMilliseconds;
+                    if (shotAt == 0 && ms >= secs * 500L) { Shot("balloonopens_half.png"); shotAt = 1; }
+                    else if (shotAt == 1 && ms >= secs * 750L) { Shot("balloonopens_3q.png"); shotAt = 2; }
+                    await frames(1);
+                }
+                Shot("balloonopens_end.png");
+                var times = opened.Values.OrderBy(x => x).ToList();
+                // opens within one 100 ms window count as at once; the bug opened most of the field's balloons in one window,
+                // each npc's own head start leaves a few per window, so more than a quarter (at least 3) at once fails
+                int distinct = times.Select(x => x / 100).Distinct().Count();
+                int most = times.Count == 0 ? 0 : times.GroupBy(x => x / 100).Max(g => g.Count());
+                Check($"balloonopens {secs} s: {times.Count} npc balloons opened at ms [{string.Join(",", times)}], {distinct} distinct 100 ms windows, at most {most} in one",
+                    times.Count < 3 || most <= Math.Max(2, times.Count / 4));
                 continue;
             }
             if (step.StartsWith("ownstate:"))      // ownstate:<hex id>[:move]: the server's raw UserState for the own pc (its debug packet command), the exit timed

@@ -325,8 +325,13 @@ public sealed class ActionAnims
     public string BodyDir => bodyDir;
 
     /// <summary>The name of the body actor's sequence of a KFM id (NiActorManager::GetSequenceData(id)->GetName()); null when
-    /// the body has no sequence of the id.</summary>
-    public string SequenceName(int id) => kfm?.ById(id)?.Name;
+    /// the body has no sequence of the id. The sequence data comes from the id's kf: a named row picks the kf's sequence of
+    /// that name, an unnamed row loads the kf's top object 0 (NiActorManager::AddSequenceData, NiActorManager.cpp:293-329), so
+    /// the name is the KFM's when the row has one, else the kf's. For the pc bodies that is the kf's file name, which the
+    /// body's library holds it under (KfmUnnamedSequenceTests.PcBodyUnnamedRowsAreNamedAsTheirKfs pins it). The pc bodies leave the name empty for their basic
+    /// sequences (Idle_A, Walk_A, Run_A, Jump_Down_A among them), the keys a trigger's walk along a path sends.</summary>
+    public string SequenceName(int id) => kfm?.ById(id) is not { } s ? null
+        : s.Name.Length > 0 ? s.Name : Path.GetFileNameWithoutExtension(s.KfPath.Replace('\\', '/'));
 
     /// <summary>
     /// The body's key of the sequence CAnimationManager::PlayAnimation (animationmanager.cpp:248-265) plays for

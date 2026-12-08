@@ -73,7 +73,7 @@ public sealed class EffectObjectModel
         {
             if (packs.FindByFileName(archive, file) is not { } entry) continue;
             string folder = entry[..entry.LastIndexOf('/')];
-            var kfm = KfmFile.Load(packs.Read(archive, entry));
+            var kfm = KfmFile.Load(packs, archive, entry);
             string nif = $"{folder}/{Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant()}";
             if (!packs.Exists(archive, nif)) return null;
             // the model's textures sit with the effect textures (or the npc ones)

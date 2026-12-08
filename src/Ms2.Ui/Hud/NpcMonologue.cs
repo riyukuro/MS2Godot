@@ -10,7 +10,7 @@ namespace Ms2.Ui.Hud;
 /// PCBase::ShowChatBalloon (@0x14166fff0, pcbase.cpp:1664).
 /// <para>
 /// Per npc two counters: m_nDE0, the ms since the last show or stop, and m_nDE4, a random head start (both 0 from the CNpc
-/// constructor, :497). An npc with no quest mark (quest state 4) and a balloon not kept for a chat: while the balloon is
+/// constructor, :497, then drawn by the setup from the npc's row, <see cref="Spawn"/>). An npc with no quest mark (quest state 4) and a balloon not kept for a chat: while the balloon is
 /// active, MonologueShowTime ms stop it; else, once m_nDE0 + m_nDE4 reaches MonologueInterval + MonologueRandom, the talk
 /// manager shows a monologue. Either way the timer resets. The three constants are MS2Ticks: seconds in constants.xml,
 /// held in ms (ParseTick, stringconversionhelpers.cpp:63).
@@ -59,6 +59,18 @@ public sealed class NpcMonologue
         this.balloons = balloons; this.scripts = scripts;
         var shared = new QuestRandom(unchecked((int)Environment.TickCount64 + Random.Shared.Next(0x8000)));
         Rand = shared.Next;
+    }
+
+    /// <summary>
+    /// The npc's monologue state as CNpc::vfunc_124 (@0x141090d60, npcactorandvibrate.cpp:2115) leaves it: the setup from the
+    /// npc's row ends with ResetMonologueTimer, so each npc starts with its own head start and the npcs added on one frame (a
+    /// field load) do not all show their first monologue together.
+    /// </summary>
+    public Npc Spawn(int objectId, int npcId, ChatBalloonController.Actor balloon)
+    {
+        var n = new Npc { ObjectId = objectId, NpcId = npcId, Balloon = balloon };
+        ResetTimer(n);
+        return n;
     }
 
     /// <summary>CNpc::UpdateMonologue(fTime), <paramref name="seconds"/> the frame time.</summary>

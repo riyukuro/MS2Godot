@@ -172,7 +172,7 @@ public sealed class NpcBakes
             {
                 try
                 {
-                    var kfm = KfmFile.Load(packs.Read(Archive, e));
+                    var kfm = KfmFile.Load(packs, Archive, e);
                     string folder = e[..e.LastIndexOf('/')];
                     string nif = $"{folder}/{kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant()}";
                     if (packs.Exists(Archive, nif))

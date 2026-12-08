@@ -325,7 +325,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
             x.Balloon = b;
             byBalloon[b] = x;
             if (b.Portrait.Length > 0 && talk?.ScriptTable?.Monologues(n.Row.Id) != null) portraits.Add(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ResourceImageEntry(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageUrlPath(b.Portrait)));
-            x.Monologue = new NpcMonologue.Npc { ObjectId = a.ObjectId, NpcId = n.Row.Id, Balloon = b };
+            // CNpc::vfunc_124's ResetMonologueTimer: each npc's own head start (none without the talk's scripts)
+            x.Monologue = monologue?.Spawn(a.ObjectId, n.Row.Id, b) ?? new NpcMonologue.Npc { ObjectId = a.ObjectId, NpcId = n.Row.Id, Balloon = b };
             byMonologue[x.Monologue] = x;
             a.Balloon = () => balloons.NpcBalloon(b);
         }
