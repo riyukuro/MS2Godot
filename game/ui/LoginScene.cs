@@ -22,11 +22,13 @@ public partial class LoginScene : Control
     UiAssets assets;
     MovieClipNode background;
     LoginBackground.Measure backgroundSize;
-    MovieDialog sceneMovie, dialog;
+    MovieDialog sceneMovie, dialog, serverListDialog;
     UiModel model;
     Vector2 window;
     public readonly LoginDialogController Controller = new();
     public readonly SceneLoginController Scene = new();
+    /// <summary>UIServerListDialog (0x4ef0, uiserverlistdialog.cpp) when open over the login backdrop.</summary>
+    public ServerListDialogController ServerList { get; private set; }
     string shotDir, typeId;
     Vector2I? resizeTo;
     int frames;
@@ -67,7 +69,11 @@ public partial class LoginScene : Control
         GetViewport().SizeChanged += QueueRelayout;
     }
 
-    public override void _ExitTree() => GetViewport().SizeChanged -= QueueRelayout;
+    public override void _ExitTree()
+    {
+        CloseServerList();
+        GetViewport().SizeChanged -= QueueRelayout;
+    }
 
     bool relayoutQueued;
     void QueueRelayout()
@@ -86,6 +92,7 @@ public partial class LoginScene : Control
         if (background != null) LoginBackground.Fit(background, window, backgroundSize);
         sceneMovie?.Relayout(window);
         dialog?.Relayout(window);
+        serverListDialog?.Relayout(window);
     }
 
     /// <summary>
@@ -202,12 +209,63 @@ public partial class LoginScene : Control
         Ms2.Ui.Hud.QuitFlow.ShowExitConfirm(new GameStrings(assets.Packs, assets.Language).Common());
 
     /// <summary>
+    /// Opens UIServerListDialog (0x4ef0, uiserverlistdialog.cpp) over the login backdrop, wiring its banner
+    /// (UIBannerAdvertisingDialog 0x4eca, uiserverlistdialog.cpp:355, :446) through <see cref="MessageBoxLayer"/>.
+    /// </summary>
+    public ServerListDialogController OpenServerList(Ms2.Net.Packets.ServerList list, bool showDialog,
+        Action<string, int, int, string, ushort> onConnect, Action onEnterCharacters, Action onBackToLogin)
+    {
+        CloseServerList();
+        var saved = GameOptions.Current.ConnectOption;
+        var c = new ServerListDialogController
+        {
+            ServerName = saved.WorldName ?? "",
+            SavedChannel = saved.ChannelNumber,
+            ShowServerList = showDialog,
+            ShowBannerAdvertising = () => MessageBoxLayer.Ensure(this).OpenBannerAdvertising(),
+            HideBannerAdvertising = () => MessageBoxLayer.Instance?.ReleaseBannerAdvertising(),
+            GameExit = ShowGameExitBox,
+            GameOption = OpenGameOption,
+            CloseGameOption = () => options?.Close(),
+            SaveChannel = GameOptions.RememberChannel,
+            ShowMessageBox = text =>
+            {
+                MessageBoxLayer.Ensure(this);
+                MessageBoxQueue.Show(MessageBoxQueue.Create(0, text, null, ""));
+            },
+            ConnectRequested = onConnect,
+            EndPopdownToCharacters = onEnterCharacters,
+            EndPopdownToLogin = onBackToLogin,
+        };
+        c.ReceiveServerList(list);
+        ServerList = c;
+        if (dialog != null) dialog.Visible = false;
+        serverListDialog = new MovieDialog(assets, c, model, GetViewportRect().Size);
+        AddChild(serverListDialog);
+        return c;
+    }
+
+    /// <summary>Closes UIServerListDialog (0x4ef0), releasing its banner reference (uiserverlistdialog.cpp:446).</summary>
+    public void CloseServerList()
+    {
+        if (ServerList != null && !ServerList.IsClosed) ServerList.Close();
+        if (serverListDialog != null)
+        {
+            serverListDialog.Host.Unload();
+            serverListDialog.QueueFree();
+            serverListDialog = null;
+        }
+        ServerList = null;
+    }
+
+    /// <summary>
     /// The login background as it is when the character select opens over it: the login dialog gone (the client
     /// pops it down before the list opens), one frame drawn, then kept.
     /// </summary>
     public async System.Threading.Tasks.Task<ImageTexture> CaptureBackdrop()
     {
         if (dialog != null) dialog.Visible = false;
+        if (serverListDialog != null) serverListDialog.Visible = false;
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         return ImageTexture.CreateFromImage(GetViewport().GetTexture().GetImage());
@@ -223,6 +281,14 @@ public partial class LoginScene : Control
         if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && Scene.EscapePressed())
         {
             if (IsInstanceValid(vp)) vp.SetInputAsHandled();
+            return;
+        }
+        if (serverListDialog != null && serverListDialog.Visible && ServerList != null)
+        {
+            if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter } && ServerList.EnterKey())
+            {
+                if (IsInstanceValid(vp)) vp.SetInputAsHandled();
+            }
             return;
         }
         if (dialog == null || !dialog.Visible) return;

@@ -202,9 +202,9 @@ public partial class HudScene
 
     /// <summary>
     /// Opens the ref-counted title banner advertising dialog (UIBannerAdvertisingDialog 0x4eca).
-    /// UIMessageBox ("gameexit" tag, uimessagebox.cpp:747, 775) is wired through <see cref="MessageBoxLayer"/>;
-    /// delegates to <see cref="MessageBoxLayer.OpenBannerAdvertising"/> when present so one ref-counted dialog is shared.
-    /// STILL-OPEN: UIServerListDialog (uiserverlistdialog.cpp:355, 446) is not ported in MS2Godot.
+    /// UIMessageBox ("gameexit" tag, uimessagebox.cpp:747, 775) and UIServerListDialog (uiserverlistdialog.cpp:355, 446)
+    /// are wired through <see cref="MessageBoxLayer"/>; delegates to <see cref="MessageBoxLayer.OpenBannerAdvertising"/>
+    /// when present so one ref-counted dialog is shared.
     /// </summary>
     internal BannerAdvertisingDialogController OpenBannerAdvertising()
     {
