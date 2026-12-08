@@ -761,15 +761,21 @@ public sealed class AdPushDialogTests
         Assert.That(tip, Is.Not.Null);
         Assert.That(tip["tooltip"], Is.EqualTo("export_common_tooltip_item_package"));
 
-        // vfunc_69 (:306-311): onCloseDialog minimizes back to the badge stack.
-        Assert.That(limited.OnCallback("onCloseDialog", Array.Empty<object>()), Is.True);
-        Assert.That((minimized, bundle.Minimized), Is.EqualTo((true, true)));
+        var ei = host.RT.GetClass("flash.external.ExternalInterface");
+        string id = Ms2.Avm2.Rt.ToString(host.Get(host.Entity, "name")) ?? limited.Movie;
 
-        // vfunc_77 (:168-184): OnStopDrag saves maximized coordinates on owner.
+        // vfunc_77 (:168-184): OnStopDrag through ExternalInterface saves maximized coordinates on owner.
+        host.Invoke(ei, "call", id, "OnStartDrag");
         host.Set(host.Entity, "x", 320.0);
         host.Set(host.Entity, "y", 140.0);
-        limited.OnCallback("OnStopDrag", Array.Empty<object>());
+        host.Invoke(ei, "call", id, "OnStopDrag");
         Assert.That((bundle.MaximizeX, bundle.MaximizeY), Is.EqualTo((320f, 140f)));
+        Assert.That(limited.IsClosed, Is.False);
+
+        // vfunc_69 (:306-311): onCloseDialog through ExternalInterface minimizes back to the badge stack instead of closing.
+        host.Invoke(ei, "call", id, "onCloseDialog");
+        Assert.That((minimized, bundle.Minimized), Is.EqualTo((true, true)));
+        Assert.That(limited.IsClosed, Is.False);
 
         // vfunc_43 (:335-355): multi-bundle stagger offset.
         Assert.That(AdPushLimitedDialogController.ComputeStaggerOffset(0, 1, 400, 300), Is.EqualTo((0, 0)));

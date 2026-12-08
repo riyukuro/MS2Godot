@@ -187,7 +187,25 @@ public sealed class AdPushLimitedDialogController : UiController
         Owner.SetMaximizePos(x, y);
     }
 
-    /// <summary>UIAdPushLimitedDialog::vfunc_28 (@0x140e02890, :211-233), vfunc_69 (:306-311), vfunc_77 (:168-184).</summary>
+    /// <summary>UIAdPushLimitedDialog::vfunc_69 (@0x140e02fc0, :306-311) and vfunc_77 (@0x140e02620, :168-184):
+    /// intercepted before UIDialog::DialogCallback so X minimizes back to the badge stack and drag stop saves position.</summary>
+    public override bool OnCallbackBeforeDialog(string name, object[] args)
+    {
+        if (string.Equals(name, "onCloseDialog", StringComparison.OrdinalIgnoreCase))
+        {
+            Owner?.SetMinimized(true);
+            if (Owner != null) MinimizeToggled?.Invoke(Owner, true);
+            return true;
+        }
+        if (string.Equals(name, "OnStopDrag", StringComparison.OrdinalIgnoreCase))
+        {
+            SavePosition();
+            return false; // let UIDialog::StopDrag clear dragging and invoke stopDrag
+        }
+        return base.OnCallbackBeforeDialog(name, args);
+    }
+
+    /// <summary>UIAdPushLimitedDialog::vfunc_28 (@0x140e02890, :211-233).</summary>
     public override bool OnCallback(string name, object[] args)
     {
         if (string.Equals(name, "onClickBuy", StringComparison.OrdinalIgnoreCase))
@@ -206,19 +224,6 @@ public sealed class AdPushLimitedDialogController : UiController
             Owner?.SetMinimized(minimized);
             if (Owner != null) MinimizeToggled?.Invoke(Owner, minimized);
             return true;
-        }
-        if (string.Equals(name, "onCloseDialog", StringComparison.OrdinalIgnoreCase))
-        {
-            // UIAdPushLimitedDialog::vfunc_69 (@0x140e02fc0, :306-311): close minimizes back to the badge stack.
-            Owner?.SetMinimized(true);
-            if (Owner != null) MinimizeToggled?.Invoke(Owner, true);
-            return true;
-        }
-        if (string.Equals(name, "OnStopDrag", StringComparison.OrdinalIgnoreCase))
-        {
-            // UIAdPushLimitedDialog::vfunc_77 (@0x140e02620, :168-184): persist dragged position on owner.
-            SavePosition();
-            return base.OnCallback(name, args);
         }
         return base.OnCallback(name, args);
     }
