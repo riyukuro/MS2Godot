@@ -29,6 +29,29 @@ public static class FieldHudUnload
         public StanceBarController StanceBar { get; init; }                             // 0x4f9a (uiservice.cpp:898)
     }
 
+    /// <summary>
+    /// Tracks CUIService::m_mapOpen2[0x620001d] (uiservice.cpp:793-800, 860-868): once a leave path
+    /// (SceneChange.SceneLeft on GameToGame or WorldUnLoadComplete on same-server warp) has unloaded
+    /// the field's HUD overlays, a second leave call does nothing until WorldLoadComplete re-arms it
+    /// for the next field entry.
+    /// </summary>
+    public struct Gate
+    {
+        bool unloaded;
+
+        public bool IsUnloaded => unloaded;
+
+        public bool UnloadOnce(in Overlays o)
+        {
+            if (unloaded) return false;
+            unloaded = true;
+            Unload(in o);
+            return true;
+        }
+
+        public void Rearm() => unloaded = false;
+    }
+
     /// <summary>Runs the field-leave unload/reset (CUIService::FUN_141adad20(0x620001d), uiservice.cpp:872-898) on every
     /// transient HUD overlay that outlives the field scene.</summary>
     public static void Unload(in Overlays o)

@@ -2160,28 +2160,37 @@ public partial class HudScene : Node, IUiStageHost
     /// runs vfunc_3 on the screen mask (0x4e55, FUN_1422dc080: its movie unloads) and on the system text (0x4e41, @0x141b15e80:
     /// its movie unloads and the parked line is forgotten). The shown lines go with the movie.
     /// </summary>
+    /// <summary>
+    /// CUIService::FUN_141adad20(0x620001d) (uiservice.cpp:860-898): tracks m_mapOpen2[0x620001d] so GameToGame's
+    /// SceneChange.SceneLeft unloads old overlays before MigrateAsync connects, WorldUnLoadComplete skips a second
+    /// pass (preserving new-server overlays opened during TakeEntry), and WorldLoadComplete re-arms it for the next warp.
+    /// </summary>
+    FieldHudUnload.Gate fieldHudUnloadGate;
+
+    void UnloadFieldHudOverlays() => fieldHudUnloadGate.UnloadOnce(new FieldHudUnload.Overlays
+    {
+        KillCount = KillCount,
+        GuideEvent = GuideEvent,
+        ActionTooltip = ActionTooltip,
+        GuildFlagTooltip = GuildFlagTooltip,
+        PopupMenu = popupMenu,
+        RewardNotify = rewardNotify,
+        CastingBar = CastingBar,
+        SidePopup = sidePopup,
+        FameNotify = FameNotify,
+        MicroRps = microRps,
+        MicroDance = microDance,
+        MicroDanceMessage = microDanceMessage,
+        LapenshardBar = lapenshardBar,
+        HouseMark = houseMark,
+        StanceBar = StanceBar,
+    });
+
     void WorldUnLoadComplete()
     {
         massiveEvent?.ClearStage();         // UISceneGamePlay::vfunc_56 (@0x141aca500): FindMassiveEvent(0x4e4c)->ClearStage
         CloseClosableDialogs();
-        FieldHudUnload.Unload(new FieldHudUnload.Overlays
-        {
-            KillCount = KillCount,
-            GuideEvent = GuideEvent,
-            ActionTooltip = ActionTooltip,
-            GuildFlagTooltip = GuildFlagTooltip,
-            PopupMenu = popupMenu,
-            RewardNotify = rewardNotify,
-            CastingBar = CastingBar,
-            SidePopup = sidePopup,
-            FameNotify = FameNotify,
-            MicroRps = microRps,
-            MicroDance = microDance,
-            MicroDanceMessage = microDanceMessage,
-            LapenshardBar = lapenshardBar,
-            HouseMark = houseMark,
-            StanceBar = StanceBar,
-        });
+        UnloadFieldHudOverlays();
         massiveEvent?.FieldReloaded();      // FUN_141adad20 / FUN_141ada6f0: the pane's unload and reload, its root shown again
         if (screenMask != null) { screenMask.Host.Unload(); screenMaskLayer.QueueFree(); }
         screenMask = null; screenMaskLayer = null;
@@ -2227,6 +2236,7 @@ public partial class HudScene : Node, IUiStageHost
     void WorldLoadComplete()
     {
         worldLoadPending = false;
+        fieldHudUnloadGate.Rearm();         // CUIService::FUN_141ada6f0(0x620001d) (uiservice.cpp:793-800)
         ScreenMask();
         if (systemText == null && SystemText != null && systemTextSlot != null && IsInstanceValid(systemTextSlot)) LoadSystemText();
         gameMenu?.UpdateHomeMenu();   // the game menu outlives the field: its home entry follows the new field. A stand-in: the client runs UpdateContractAndHomeMenu from RefreshMenu (the menu's OnLoadComplete and its dirty flag, uigamemenudialog.cpp:855, 1070-1072) and from the UGC events 5/6 (vfunc_ugc_5/6, :2222-2236), which come from ResponseCube 4 and 7 (a plot bought or given up, scenestategame.cpp:9939, 9971; also bound in HudScene.RealEstate); its click re-asks the same test (:1841-1849)

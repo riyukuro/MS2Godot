@@ -298,4 +298,66 @@ public partial class HudTests
             "HudScene.SwapField must detach fieldScene before WorldUnLoadComplete");
         Assert.That(host.RT.Errors, Is.Empty);
     }
+
+    [Test, GameData]
+    public void GameToGameSceneLeftUnloadPreservesNewServerOverlaysAcrossWorldUnLoadComplete()
+    {
+        // Verify GameToGame migration flow:
+        // 1) Old-server SceneLeft runs Gate.UnloadOnce -> unloads old overlays.
+        // 2) New-server TakeEntry opens fresh RewardNotify / SidePopup / GuideEvent overlays.
+        // 3) Deferred WorldUnLoadComplete calls Gate.UnloadOnce -> skipped (new-server overlays stay intact).
+        // 4) WorldLoadComplete calls Gate.Rearm -> next warp's unload runs cleanly.
+        int rewardUnloads = 0, sideUnloads = 0;
+        var reward = new RewardNotifyController { Block = true, UnloadMovie = () => rewardUnloads++ };
+        var rewardHost = Load(reward, Model());
+        var side = new SidePopupTalkController { UnloadRequested = () => sideUnloads++ };
+        var guide = new GuideEventController { Strings = Ms2.Ui.Guide.GuideStrings.Shared(packs, "en") };
+        var guideHost = Load(guide, Model());
+
+        var overlays = new FieldHudUnload.Overlays
+        {
+            RewardNotify = reward,
+            SidePopup = side,
+            GuideEvent = guide,
+        };
+
+        // Old server had overlays open before GameToGame.
+        reward.ShowMeratNotice(100);
+        side.ShowPopup(new SidePopupTalkParam(1, "OldNpc", "", 1000, "", "", "Old"));
+        guide.QueueOrShowTextTip(1, 1);
+
+        var gate = new FieldHudUnload.Gate();
+        Assert.That(gate.UnloadOnce(in overlays), Is.True, "SceneLeft must unload old-server overlays");
+        Assert.That((reward.Pending, rewardUnloads, sideUnloads, guide.IsTextTipShowing), Is.EqualTo((0, 1, 1, false)));
+
+        // New server TakeEntry opens fresh overlays before deferred SwapField -> WorldUnLoadComplete.
+        reward.Block = true;
+        reward.ShowMeratNotice(200);
+        side.ShowPopup(new SidePopupTalkParam(2, "NewNpc", "", 1000, "", "", "New"));
+        guide.QueueOrShowTextTip(2, 2);
+        Assert.That((reward.Pending, guide.IsTextTipShowing), Is.EqualTo((1, true)));
+
+        // WorldUnLoadComplete arrives after TakeEntry: must NOT wipe new-server overlays.
+        Assert.That(gate.UnloadOnce(in overlays), Is.False,
+            "WorldUnLoadComplete after SceneLeft must be gated off so new-server overlays survive GameToGame");
+        Assert.That((reward.Pending, rewardUnloads, sideUnloads, guide.IsTextTipShowing), Is.EqualTo((1, 1, 1, true)),
+            "new-server RewardNotify, SidePopup and GuideEvent must remain intact");
+
+        // WorldLoadComplete re-arms the gate (CUIService::FUN_141ada6f0(0x620001d)) for the next warp.
+        gate.Rearm();
+        Assert.That(gate.UnloadOnce(in overlays), Is.True, "next warp after WorldLoadComplete must unload overlays");
+        Assert.That((reward.Pending, rewardUnloads, sideUnloads, guide.IsTextTipShowing), Is.EqualTo((0, 2, 2, false)));
+
+        // Verify HudScene wires UnloadFieldHudOverlays to SceneLeft, WorldUnLoadComplete, and Rearm to WorldLoadComplete.
+        string hud = File.ReadAllText(HudSceneSourcePath("HudScene.cs"));
+        string party = File.ReadAllText(HudSceneSourcePath("HudScene.Party.cs"));
+        Assert.That(party.Contains("SceneChange.SceneLeft += UnloadFieldHudOverlays;"), Is.True,
+            "HudScene.Party.cs must subscribe UnloadFieldHudOverlays to SceneChange.SceneLeft");
+        Assert.That(party.Contains("SceneChange.SceneLeft -= UnloadFieldHudOverlays;"), Is.True,
+            "HudScene.Party.cs must unsubscribe UnloadFieldHudOverlays from SceneChange.SceneLeft");
+        Assert.That(hud.Contains("fieldHudUnloadGate.Rearm();"), Is.True,
+            "HudScene.WorldLoadComplete must re-arm fieldHudUnloadGate");
+        Assert.That(rewardHost.RT.Errors, Is.Empty);
+        Assert.That(guideHost.RT.Errors, Is.Empty);
+    }
 }

@@ -59,6 +59,7 @@ public partial class LiveSession
         fieldEntry.TornDown();   // m_state = 6: the next server's entry is a fresh load, the cube map values go
         LeaveField();            // the same FUN_141bbc580 as LoadMap's: region skills, field properties, fishing, ...
         DropOwnPc();
+        guide?.StopAndUpdate();  // FUN_141bbc580 (worldservice_1.cpp:10021): stop active guide events before SceneLeft hides UIGuideEvent
         PortalAction.Current = null;
         // CStateService::FUN_1417e25a0(0x620003b) runs FUN_14151f460(1) before the scene switch (networkservice.cpp:953):
         // no message box stays up over the move
