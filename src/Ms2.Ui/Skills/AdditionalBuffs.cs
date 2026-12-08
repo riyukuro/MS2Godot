@@ -1455,16 +1455,22 @@ public sealed class AdditionalBuffList
 
     /// <summary>RemoveBuffUI @0x140973cc0 (additionalcli_2.cpp:1258-1285), whatever the icon state: the local player's
     /// UIMainPlayerInfo::RemoveBuffEffect(key), another owner's that <see cref="OnTargetPanels"/> passes UIUpperHpBar::RemoveBuff(owner,
-    /// key) and UINpcDuelHPBarDialog::RemoveBuffEffect(key); then a level with iconBalloonOnOff hides the owner's balloon by the
-    /// key (:1275-1280); last, a shield level stops the owner's shield bar (vfunc_81's vfunc_3, :1281-1285).</summary>
+    /// key) and UINpcDuelHPBarDialog::RemoveBuffEffect(key); any shield buff that <see cref="KeepShield"/> (additionalcli_2.cpp:220-234)
+    /// could hand to UILapenshardShieldBar (0x4f73) also notifies UIUpperHpBar::RemoveBuff even when OnTargetPanels is false so
+    /// add and remove agree; then a level with iconBalloonOnOff hides the owner's balloon by the key (:1275-1280); last, a shield
+    /// level stops the owner's shield bar (vfunc_81's vfunc_3, :1281-1285).</summary>
     void RemoveBuffUI(AdditionalBuff b)
     {
+        bool upperRemoved = false;
         if (OwnerMine) Strip?.RemoveBuffEffect(b.Key);
         else if (OnTargetPanels(b))
         {
             UpperBar?.Invoke()?.RemoveBuff(b.OwnerId, b.Key);
             DuelBar?.Invoke()?.RemoveBuffEffect(b.Key);
+            upperRemoved = true;
         }
+        if (!upperRemoved && (b == ShieldBuff || b.LevelData?.ShieldUiType != 0))
+            UpperBar?.Invoke()?.RemoveBuff(b.OwnerId, b.Key);
         if (b.LevelData?.IconBalloonOnOff == true && Balloon?.Invoke() is { } balloon) balloon.Hide(b.Key);
         if (b.LevelData?.HasShieldGauge == true) ShieldBar?.Invoke()?.Stop();
     }

@@ -76,8 +76,8 @@ public partial class HudTests
         public double Guide => Rt.ToNumber(Host.Get(Host.Get(Gauge, "m_guideShield"), "width"));
     }
 
-    /// <summary>The target bar with a boss and its list, and the lapenshard bar that the bar's hits load.</summary>
-    static LapenshardRig LapenshardOpen()
+    /// <summary>The target bar with a boss (or normal mob) and its list, and the lapenshard bar that the bar's hits load.</summary>
+    static LapenshardRig LapenshardOpen(int npcClass = 4, bool boss = true)
     {
         const int self = 1;
         var g = new LapenshardRig();
@@ -92,10 +92,10 @@ public partial class HudTests
         g.Bar.OpenRequested = () => { g.Loads++; g.Host = LoadWithLibraries(g.Bar, m); };
         g.Bar.CloseRequested = () => { g.Closes++; g.Host.Unload(); };
         g.Upper.Lapenshard = g.Bar;
-        g.Boss = TrackedNpc(g.Upper, 30, 4, boss: true);
+        g.Boss = TrackedNpc(g.Upper, 30, npcClass, boss: boss);
         g.List = new AdditionalBuffList(tables.Additional.GetLevel)
         {
-            OwnerIsNpc = true, OwnerIsBoss = true, UpperBar = () => g.Upper, UpperTargetId = self, LapenshardBar = () => g.Bar,
+            OwnerIsNpc = true, OwnerIsBoss = boss, UpperBar = () => g.Upper, UpperTargetId = self, LapenshardBar = () => g.Bar,
             ServerTick = () => g.Server,
         };
         g.Upper.ShieldOf = id => id == g.Boss.ObjectId ? g.List.ShieldBuff : null;
@@ -253,6 +253,93 @@ public partial class HudTests
         for (int i = 0; i < 200 && g.Closes == 0; i++) host.Player.Tick();
         Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((1, false, (AdditionalBuff)null)));
         Assert.That(host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// A non-boss mob (class 1, OwnerIsBoss false) with a non-category-9 shield buff (62100016, Category 0, ShieldUiType 3):
+    /// KeepShield (additionalcli_2.cpp:220-234) and UpperHpBarController.Hit (uiupperhpbar.cpp:330-338) open the bar without
+    /// checking OnTargetPanels, so RemoveBuffUI must also clear it on buff remove and on npc buff drop (Untrack + ClearAll).
+    /// </summary>
+    [Test, GameData]
+    public void NonBossNonCategory9ShieldBuffClearsOnRemoveAndNpcBuffDrop()
+    {
+        var g = LapenshardOpen(npcClass: 1, boss: false);
+        Assert.That(tables.Additional.GetLevel(62100016, 1)?.Parent?.Category, Is.Not.EqualTo(9));
+
+        // Open via Hit, then buff Remove clears it
+        g.List.Apply(LapenshardAdd(g, 7));
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That((g.Bar.IsLoaded, g.Bar.Buff?.Key), Is.EqualTo((true, 7)));
+        g.List.Apply(StripRemove(g.Boss.ObjectId, 7));
+        Assert.That(g.Bar.Ended, Is.True, "RemoveBuffUI must reach UpperBar.RemoveBuff for a non-boss, non-category-9 shield");
+        var host1 = g.Host;
+        for (int i = 0; i < 200 && g.Closes == 0; i++) host1.Player.Tick();
+        Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((1, false, (AdditionalBuff)null)));
+
+        // Reopen via KeepShield (target bar already holds the mob), then FieldRemoveNpc (Untrack + ClearAll / DropNpcBuffs)
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        g.List.Apply(LapenshardAdd(g, 8));
+        Assert.That((g.Bar.IsLoaded, g.Bar.Buff?.Key), Is.EqualTo((true, 8)));
+        g.Upper.Untrack(g.Boss.ObjectId);
+        g.List.ClearAll();
+        Assert.That(g.Bar.Ended, Is.True, "DropNpcBuffs ClearAll must end the shield bar for a non-boss mob");
+        var host2 = g.Host;
+        for (int i = 0; i < 200 && g.Closes == 1; i++) host2.Player.Tick();
+        Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((2, false, (AdditionalBuff)null)));
+        Assert.That(host1.RT.Errors, Is.Empty);
+        Assert.That(host2.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// Field unload (CUIService::FUN_141adad20(0x620001d) -> FUN_141add0b0(0x4f73), uiservice.cpp:896): a non-boss,
+    /// non-category-9 mob's shield bar hides immediately on FieldBuffUnload.UnloadField, even without waiting for an end tween
+    /// or when npcBuffs is already empty.
+    /// </summary>
+    [Test, GameData]
+    public void NonBossNonCategory9ShieldBuffHidesImmediatelyOnFieldUnload()
+    {
+        var g = LapenshardOpen(npcClass: 1, boss: false);
+        var npcBuffs = new Dictionary<int, AdditionalBuffList> { [g.Boss.ObjectId] = g.List };
+        bool remoteCleared = false;
+        g.Upper.ShieldOf = id => !remoteCleared && npcBuffs.TryGetValue(id, out var l) ? l.ShieldBuff : null;
+        g.List.Apply(LapenshardAdd(g, 7));
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That(g.Bar.IsLoaded, Is.True);
+
+        g.Upper.RemoveAllBuffDisplays();
+        FieldBuffUnload.UnloadField(npcBuffs, Array.Empty<AdditionalBuffList>(), () => remoteCleared = true, g.Upper);
+        Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((1, false, (AdditionalBuff)null)),
+            "UnloadField / UntrackAll must hide 0x4f73 immediately (uiservice.cpp:896)");
+
+        // Even with an empty buff map, UntrackAll still hides a loaded shield bar on field leave
+        var mob2 = TrackedNpc(g.Upper, 31, 1, boss: false);
+        var list2 = new AdditionalBuffList(tables.Additional.GetLevel)
+        {
+            OwnerIsNpc = true, OwnerIsBoss = false, UpperBar = () => g.Upper, UpperTargetId = 1, LapenshardBar = () => g.Bar,
+            ServerTick = () => g.Server,
+        };
+        g.Upper.ShieldOf = id => id == mob2.ObjectId ? list2.ShieldBuff : null;
+        list2.Apply(new BuffPacket(BuffPacket.Add, mob2.ObjectId, 9, mob2.ObjectId, 0, new BuffState(g.Server, g.Server + 15000, 62100016, 1, 1, 1), 95000));
+        g.Upper.Damaged(mob2.ObjectId, 1, 1);
+        Assert.That(g.Bar.IsLoaded, Is.True);
+        FieldBuffUnload.UnloadField(new Dictionary<int, AdditionalBuffList>(), Array.Empty<AdditionalBuffList>(), null, g.Upper);
+        Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((2, false, (AdditionalBuff)null)));
+    }
+
+    /// <summary>Untracking the owner whose shield bar is open hides the bar when no matching shield buff remains to play its end.</summary>
+    [Test, GameData]
+    public void UntrackingOwnerWithoutMatchingShieldHidesLapenshardBar()
+    {
+        var g = LapenshardOpen(npcClass: 1, boss: false);
+        bool hasShield = true;
+        g.Upper.ShieldOf = id => hasShield && id == g.Boss.ObjectId ? g.List.ShieldBuff : null;
+        g.List.Apply(LapenshardAdd(g, 7));
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That(g.Bar.IsLoaded, Is.True);
+
+        hasShield = false;
+        g.Upper.Untrack(g.Boss.ObjectId);
+        Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((1, false, (AdditionalBuff)null)));
     }
 
     static string ClientFormatOf(string key, string arg) => Ms2.Quest.ClientFormat.Format(tables.Common(key) ?? "", arg);
