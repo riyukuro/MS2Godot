@@ -129,4 +129,35 @@ public class RandomTargetEffectTests
         ctrl.Stop(1500);
         Assert.That(host.Active, Is.Empty);
     }
+
+    [Test]
+    public void FieldChangeResetClearsAllStateAndStopsTickingOnNextFieldHost()
+    {
+        var oldHost = new FakeHost();
+        var ctrl = new RandomTargetEffectController { Host = oldHost };
+
+        ctrl.StartSequence(new[] { 10, 20, 30 }, "fx_seq.xml", 1000);
+        ctrl.Update(1301);
+        Assert.That((ctrl.Mode, ctrl.Index, ctrl.Toggle), Is.EqualTo((1, 1, true)));
+        Assert.That(ctrl.SequenceIds, Is.EqualTo(new[] { 10, 20, 30 }));
+        Assert.That(ctrl.SequenceEffect, Is.EqualTo("fx_seq.xml"));
+
+        // Field transition resets controller (WorldService::LoadMap worldservice_1.cpp:3324) before binding the new field host
+        ctrl.Stop(0);
+        var newHost = new FakeHost();
+        ctrl.Host = newHost;
+
+        Assert.That((ctrl.Mode, ctrl.Index, ctrl.Toggle), Is.EqualTo((0, 0, false)));
+        Assert.That(ctrl.SequenceIds, Is.Empty);
+        Assert.That(ctrl.FlickerIds, Is.Empty);
+        Assert.That(ctrl.SequenceEffect, Is.EqualTo(""));
+        Assert.That(ctrl.FlickerEffect, Is.EqualTo(""));
+        Assert.That(oldHost.Active, Is.Empty);
+
+        // Ticking in the new field must be a no-op
+        ctrl.Update(2000);
+        ctrl.Update(3000);
+        Assert.That((ctrl.Mode, ctrl.Index, ctrl.Toggle), Is.EqualTo((0, 0, false)));
+        Assert.That(newHost.Log, Is.Empty);
+    }
 }
