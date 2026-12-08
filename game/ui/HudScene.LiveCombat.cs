@@ -196,6 +196,7 @@ public partial class HudScene
             case "meratmarket": return OpenMeratMarket() is { IsClosed: false };     // the market's open asks 0x6b, 0x16 and 0x67 (vfunc_65)
             case "meratregister": return OpenMeratMarketRegister() is { IsClosed: false };
             case "blueprintmarket": return OpenBlueprintMarket() is { IsClosed: false };
+            case "cashshop": OpenCashShop(); return CashShopOpen;     // the game menu entry 16 ("cashshop")
             // the game menu entry: it only asks the server (MentoringRequest), the window follows the server's mode 9 (OnShowDialog),
             // so the mentorinvite step (after a wait) checks it
             case "mentoring": MentoringMenu(); GD.Print("live: " + MentoringStateLines()); return true;
