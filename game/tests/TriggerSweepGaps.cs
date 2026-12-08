@@ -9,32 +9,13 @@ public static class TriggerSweepGaps
 {
     public static readonly Dictionary<string, string> Known = new()
     {
-        ["create_field_game"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["create_widget"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["field_game_constant"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["field_war_end"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
+        ["create_field_game"] = "MapleSurvival's start, survivors and own kills (Survival 0x119 modes 0x13, 0x1B, 0x1A) are read but not applied: the client has no handler for the opcode (no case in CSceneStateGame::OnPacket @0x14170c5b0 or CNetworkService::DispatchPacket @0x1415397d0, and no dialog's packet hook (UIDialog vfunc_79) checks it) and the survival UI is not ported",
         ["give_exp"] = "the Maple2 server only logs it: a server gap",
-        ["give_guild_exp"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["give_reward_content"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["guild_vs_game_end_game"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["guild_vs_game_give_contribution"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["guild_vs_game_give_reward"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["guild_vs_game_log_result"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["guild_vs_game_log_won_by_default"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["guild_vs_game_result"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["guild_vs_game_score_by_user"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["room_expire"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["score_board_create"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
-        ["set_breakable"] = "the moving platforms' move cycle is not ported (another lane's work); the packet reads clean",
-        ["shadow_expedition_open_boss_gauge"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["wedding_broken"] = "the Maple2 server only logs it: a server gap",
-        ["widget_action"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
+        ["widget_action"] = "the SurvivalContents widget's zone packets (SurvivalEvent 0x116) are unhandled: the client has no handler for the opcode (no case in CSceneStateGame::OnPacket @0x14170c5b0 or CNetworkService::DispatchPacket @0x1415397d0, and no dialog's packet hook (UIDialog vfunc_79) checks it) and the survival UI is not ported; the widget's other packets apply",
     };
 
     /// <summary>Listed actions whose packets are taken but whose effect is not complete; the sweep cannot see that, so they
     /// stay listed while their packets read clean.</summary>
-    public static readonly HashSet<string> Semantic = new()
-    {
-        "set_breakable",
-    };
+    public static readonly HashSet<string> Semantic = new();
 }

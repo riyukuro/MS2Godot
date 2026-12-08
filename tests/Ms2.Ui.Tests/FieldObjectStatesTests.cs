@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Maple2.PacketLib.Tools;
 using Ms2.Formats.Model;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
@@ -568,6 +569,29 @@ public class FieldObjectStatesTests
         Assert.That(m.Position.Z, Is.EqualTo(337.5));
         b.Update(9000, 9000);
         Assert.That(m.Position.Z, Is.EqualTo(337.5));
+    }
+
+    [Test]
+    public void SetBreakablesPacketStopsThePlatformAtItsFreezePointAndRestartsItFromThere()
+    {
+        // set_breakable on the Maple2 server sends Breakable mode 1 for each changed platform: name, state, the move flag
+        // (m_nSyncA), the added time (m_nSyncB) and the freeze point (m_nSyncC); OnBreakable (scenestategame.cpp:3667-3694)
+        // hands them to FUN_140adeaa0. A stop at server tick 1500 freezes there; a restart at 9000 adds -7500, so the cycle
+        // goes on from the point it stood at (CBreakableObject::Update, breakableobject.cpp:382-392).
+        var (b, m) = OnePlatform(Platform("p"));
+        b.Update(1000, 1000);
+        Assert.That(m.Position.Z, Is.EqualTo(300.0));
+        b.Apply(BreakableUpdate.Read(new ByteReader(Convert.FromHexString("0101007002" + "00" + "00000000" + "DC050000"))));
+        Assert.That((m.State, m.SyncA, m.SyncB, m.SyncC), Is.EqualTo((2, 0, 0, 1500)));
+        b.Update(5000, 5000);
+        Assert.That(m.Position.Z, Is.EqualTo(375.0));
+        b.Update(9000, 9000);
+        Assert.That(m.Position.Z, Is.EqualTo(375.0), "a stopped platform stays at its freeze point");
+        b.Apply(BreakableUpdate.Read(new ByteReader(Convert.FromHexString("0101007002" + "01" + "B4E2FFFF" + "00000000"))));
+        b.Update(9000, 9000);
+        Assert.That(m.Position.Z, Is.EqualTo(375.0), "the restart goes on from the freeze point");
+        b.Update(9250, 9250);
+        Assert.That(m.Position.Z, Is.EqualTo(412.5));
     }
 
     [Test]
