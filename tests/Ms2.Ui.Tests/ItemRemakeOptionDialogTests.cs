@@ -662,4 +662,27 @@ public class ItemRemakeOptionDialogTests
         Assert.That(req, Is.EqualTo(ChangeAttributesRequest.Select(77)));
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
+
+    /// <summary>UIItemRemakeOptionDialog keeps UIItemModifyDialogBase::vfunc_43 (@0x1419be8e0, uiitemenchantdialog.cpp:336-352):
+    /// with the talk window open, align 5 at (illustX - 0x50, lowerCutY - height); without it, align 1 (top centre, y = 0).</summary>
+    [Test]
+    [GameData]
+    public void LayoutPlacesWindowAboveTalkLowerCutAndTopCentreWithoutTalk()
+    {
+        var r = new Rig();
+        var e = r.Host.Entity;
+        int h = (int)Math.Ceiling(Rt.ToNumber(r.Host.Get(e, "height")));
+        Assert.That(h, Is.GreaterThan(0));
+
+        r.C.Layout(1280, 720);
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(0), "without talk window, align 1 puts dialog at y = 0");
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo((int)((1280 - (int)Rt.ToNumber(r.Host.Get(e, "width"))) * 0.5f)));
+
+        int lowerCutY = h + 200, illustX = 400;
+        r.C.LowerCutGlobalY = () => lowerCutY;
+        r.C.IllustGlobalX = () => illustX;
+        r.C.Layout(1280, 720);
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo(illustX - 0x50));
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(lowerCutY - h), "dialog bottom sits flush on lowerCutY");
+    }
 }

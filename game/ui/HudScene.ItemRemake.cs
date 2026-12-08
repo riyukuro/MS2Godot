@@ -38,6 +38,8 @@ public partial class HudScene
             Meso = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,
             AbilityRate = () => live.OwnAbilityRate(0xa9),                                                        // GetAbilityRate(0xa9)
             Store = item => StoreRemade(live, item),
+            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
         };
         c.NoticeText += SystemNoticeText;
         c.ChatLine += (text, kind) => ChatLog.AddSystemLine(text, kind);
