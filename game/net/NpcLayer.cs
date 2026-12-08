@@ -514,7 +514,7 @@ public sealed partial class NpcLayer
         // STILL-OPEN: vfunc_126 returns first for an npc with a quest mask when b is 0 (m_nEB8, QuestMaskTable::HasNpcMask
         // at the load, :2106; the return at :849), so such an npc keeps the controller's group from its creation; that
         // group and the quest mask table are not ported, so it gets 4 or 5 here as well
-        i.Capsule = World.NpcPresence.CapsuleBody(row, World.NpcPresence.ControllerGroup(true, row.CapsuleIgnore));
+        i.Capsule = World.NpcPresence.CapsuleBody(row, World.NpcPresence.ControllerGroup(true, row));
         root.AddChild(i.Capsule);
         parent.AddChild(root);
         root.Position = i.Target;

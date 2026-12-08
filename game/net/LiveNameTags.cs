@@ -134,7 +134,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         if (pet != null && Ms2.Ui.Items.PetActor.TagText(pet.Name, tables.StringTableText(Ms2.Ui.Items.PetActor.PetNameTable, pet.NpcId), row.Nametag,
                 pet.OwnerId, tamingPointMax, tables.Common) is { } petName) name = petName;
         var color = NpcPresence.TagColor(constants, row, false);
-        var node = NpcPresence.BuildTag(movie, u, name, row.Title, color);
+        var node = NpcPresence.BuildTag(movie, u, name, row.NameTagGuild, color);
         if (node == null) return;
         var model = visual?.GetNodeOrNull<Node3D>("Model");
         Add(new Tag

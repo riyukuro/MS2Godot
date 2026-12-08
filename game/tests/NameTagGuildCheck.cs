@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2Godot.Net;
 using Ms2Godot.Ui;
@@ -9,6 +10,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/name_tag_guild.tscn) of the guild line on the players' name tags (PC::vfunc_129, pc.cpp:1511,
 /// then FUN_141a60f00's refresh, setData's StringFormat("&lt;{0}&gt;", GetGuildName()), uinametag.cpp:475-476):
+/// - an npc shows its function name on the second row, a pet too, an npc without one none;
 /// - another player added with a guild shows "&lt;guild&gt;", one without shows none;
 /// - a guild name set on a tag (0x4d: a join or a rename) shows it, "" (0x4e: a leave or a break) clears it, and the
 ///   symbol line moves with it (m_symbol at y -88 over a guild line, -66 without);
@@ -66,6 +68,22 @@ public partial class NameTagGuildCheck : Node3D
         var stray = new Node3D();
         Check(!tags.SetGuild(stray, "X"), "a root with no tag was changed");
         stray.Free();
+
+        // an npc's and a pet's tag: the second row is the npc's function name (CNpc::GetTitle, string table 10), none without one
+        Node3D AddNpcTag(string name, NpcRow row, FieldAddPet pet = null)
+        {
+            var root = new Node3D { Name = name }; var visual = new Node3D { Name = "Visual" };
+            AddChild(root); root.AddChild(visual);
+            tags.AddNpc(root, visual, row, pet);
+            return root;
+        }
+        var withFunction = AddNpcTag("NpcF", new NpcRow { Id = 1, Nametag = true, Name = "Chest", Function = "Upgrades" });
+        var noFunction = AddNpcTag("NpcN", new NpcRow { Id = 2, Nametag = true, Name = "Guard" });
+        var petRoot = AddNpcTag("PetF", new NpcRow { Id = 3, Nametag = true, Name = "Pet", Function = "Companion" },
+            new FieldAddPet(7, 3, 3, System.Numerics.Vector3.Zero, System.Numerics.Vector3.Zero, 1f, 0) { Name = "Pet" });
+        Check(tags.ShownGuild(withFunction) == "Upgrades", $"an npc with a function name shows '{tags.ShownGuild(withFunction)}'");
+        Check(tags.ShownGuild(noFunction) == "", $"an npc without one shows '{tags.ShownGuild(noFunction)}'");
+        Check(tags.ShownGuild(petRoot) == "Companion", $"a pet shows '{tags.ShownGuild(petRoot)}'");
 
         // the own tag (the MyPC's UINameTag entity)
         var own = new PlayerNameTag(new UiAssets(packs), Ms2.Ui.FeatureElements.Constants(packs), "Me", new Vector2(1280, 720));

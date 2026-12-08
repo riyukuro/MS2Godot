@@ -149,7 +149,16 @@ public sealed class NpcRow
     public string ShopIcon = "";                 // environment shopIconName (NpcDataCli m_strShopIcon, npcdatacli.cpp:171)
     public string Illust;                        // environment illust: the talk portrait (Resource/Image quest/illust/<illust>.dds)
     public string Portrait;                      // environment portrait (CNpcData m_strPortrait, npcdata.cpp:1467): the dictionary's picture
-    public string Title;                         // npctitle.xml, shown above the name
+    public string Title;                         // npctitle.xml (string table 19, $npcTitle, FUN_1401aa6a0 "<title> <name>"); not the name tag's row
+    public string Function;                      // npcfunctionname.xml (string table 10, $npcFunction): what the npc does, the name tag's row above the name
+    /// <summary>
+    /// The row above an npc's name on its name tag (UINameTag::Entity::FUN_141a5ff60 setData "guild" for a CNpc,
+    /// uinametag.cpp:540-542): CNpc::GetTitle (@0x141093980, unit_14108e1e0_npcactorandvibrate.cpp:1237) reads string table 10, the npc's
+    /// function name, never npcTitle (table 19). "" when the table has no text for the row.
+    /// STILL-OPEN: a maid npc's own title, else its maid row's title, comes first in GetTitle (the npc's maid is the field or user
+    /// maid manager's by the npc's maid id, CNpc::GetMaid @0x141093800); the live npcs here do not carry that link yet.
+    /// </summary>
+    public string NameTagGuild => Function ?? "";
     public string SoundStart, SoundEnd, SoundDead;   // npcSoundStart/End/Dead: sound event paths like ko/Npc/01000022
     /// <summary>
     /// The environment's bossSoundDistance and bossSoundEndDistance (CNpcData::LoadXml, npcdata.cpp:1470-1471; 2000 and 3000 when
@@ -652,7 +661,7 @@ public sealed class NpcTable
         race > 0 && race < RaceKeys.Length && raceNames != null && raceNames.TryGetValue(RaceKeys[race], out var n) ? n : null;
 
     /// <summary>
-    /// Fills the row names and titles from the npcName and npcTitle string tables, the tables <c>FUN_1401aa6a0</c> reads
+    /// Fills the row names, titles and function names from the npcName, npcTitle and npcFunctionName string tables, the first two being the tables <c>FUN_1401aa6a0</c> reads
     /// (arcademaindata.cpp:60-73): <see cref="GameStrings.Table"/>, so a row with no text or one the data does not offer (locale,
     /// feature) is not kept, a language's placeholder is replaced by the next language's text, and an empty row of the first
     /// language does not hide the text of a later one (stringtable.cpp:1102). A marker no language has real text for is no
@@ -662,11 +671,13 @@ public sealed class NpcTable
     {
         var names = strings.Shared("npcname");
         var titles = strings.Shared("npctitle");
+        var functions = strings.Shared("npcfunctionname");
         foreach (var (id, row) in rows)
         {
             string key = id.ToString(CultureInfo.InvariantCulture);
             if (names.TryGetValue(key, out var name)) row.Name = name;
             if (titles.TryGetValue(key, out var title)) row.Title = title;
+            if (functions.TryGetValue(key, out var function)) row.Function = function;
         }
     }
 

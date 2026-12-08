@@ -189,7 +189,7 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
 
     void AddBody(FieldNpcs.Placed n)
     {
-        n.Root.AddChild(CapsuleBody(n.Row, NpcGroup));
+        n.Root.AddChild(CapsuleBody(n.Row, ControllerGroup(true, n.Row)));
         Bodies++;
     }
 
@@ -197,6 +197,9 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
     /// (<paramref name="alive"/>, its a: m_unk_15c == 0 at the spawn, :541) without the row's capsule ignore, else 5, which
     /// the PC's 0x399 sweep leaves out.</summary>
     public static int ControllerGroup(bool alive, bool capsuleIgnore) => alive && !capsuleIgnore ? NpcGroup : DeadGroup;
+    /// <summary><see cref="ControllerGroup(bool, bool)"/> for a row: a solid prop (<see cref="NpcSolidProps"/>) stands in the dead
+    /// group as well, the player's sweep meets its terrain box instead of the oversized capsule.</summary>
+    public static int ControllerGroup(bool alive, NpcRow row) => ControllerGroup(alive, row.CapsuleIgnore || NpcSolidProps.For(row.Kfm) != null);
     /// <summary>The group of a dead npc's controller (StateDeadNPC::vfunc_4, statedead.cpp:248) and of vfunc_126's else.</summary>
     public const int DeadGroup = 5;
 
@@ -221,13 +224,17 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
     /// CNpc::NxTerrainPhsyx (unit_14108e1e0_npcactorandvibrate.cpp:2293): for a row with <see cref="NpcRow.HasTerrainBox"/> a box of
     /// the row's collision width, depth and height (half extents dimension * 0.01 * 0.5 in metres) standing on <paramref name="feet"/>
     /// (the pose's z is lifted by the half height), turned by the facing <paramref name="yawRadians"/> about the up axis, in the
-    /// terrain group 0 so the pc stops at it. Null for any other row. Client x, y, z are our x, -z, y: width runs along x, depth
+    /// terrain group 0 so the pc stops at it. A solid prop (<see cref="NpcSolidProps"/>) gets the box of its model's mesh in the same
+    /// group (ours: the row has no terrain tag and a capsule far larger than the model). Null for any other row. Client x, y, z are our x, -z, y: width runs along x, depth
     /// along the other floor axis and height up.
     /// </summary>
     public static StaticBody3D TerrainBody(NpcRow row, Vector3 feet, float yawRadians)
     {
-        if (row == null || !row.HasTerrainBox) return null;
-        float width = Math.Max(0, row.CollisionWidth), depth = Math.Max(0, row.CollisionDepth), height = Math.Max(0, row.CollisionHeight);
+        if (row == null) return null;
+        float width, depth, height;
+        if (row.HasTerrainBox) { width = Math.Max(0, row.CollisionWidth); depth = Math.Max(0, row.CollisionDepth); height = Math.Max(0, row.CollisionHeight); }
+        else if (NpcSolidProps.For(row.Kfm) is { } solid) { width = solid.Width; depth = solid.Depth; height = solid.Height; }   // the model's own size
+        else return null;
         var body = new StaticBody3D { Name = "TerrainBox", CollisionMask = 0, Transform = new Transform3D(new Basis(Vector3.Up, yawRadians), feet + new Vector3(0, height / 2, 0)) };
         SetGroup(body, TerrainGroup);
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(width, height, depth) } });
@@ -243,8 +250,8 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
 
     void AddTag(FieldNpcs.Placed n, UiMovie movie, Color color)
     {
-        // setData {name, guild = title, visibleSymbol false, fontSize 18, fontColor}: no symbol or skin for npcs
-        var node = BuildTag(movie, u, n.Row.Name, n.Row.Title, color);
+        // setData {name, guild = CNpc::GetTitle (the function name, string table 10), visibleSymbol false, fontSize 18, fontColor}: no symbol or skin for npcs
+        var node = BuildTag(movie, u, n.Row.Name, n.Row.NameTagGuild, color);
         if (node == null) return;
         AddChild(node);
         tags.Add(new Tag { Npc = n, Node = node });

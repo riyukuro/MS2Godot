@@ -14,7 +14,7 @@ namespace Ms2.Formats.Tests;
 [DataFixture]
 public class SharedNameTablesTests
 {
-    static readonly string[] Names = { "npcname", "npctitle", "mapname" };
+    static readonly string[] Names = { "npcname", "npctitle", "npcfunctionname", "mapname" };
 
     [Test]
     [GameData]
@@ -47,8 +47,8 @@ public class SharedNameTablesTests
     public void ConcurrentFirstReadsShareOneRead()
     {
         using var packs = new PackSet(DataSets.Dir());
-        string[] names = { "npcname", "mapname", "npctitle", "itemname" };
-        const int threads = 8;
+        string[] names = { "npcname", "mapname", "npctitle", "npcfunctionname", "itemname" };
+        const int threads = 10;
         var got = new IReadOnlyDictionary<string, string>[threads];
         var failed = new Exception[threads];
         using var start = new Barrier(threads);
