@@ -283,7 +283,7 @@ public class RidingUiTests
             if (!RideData.HasAvailableRow(ps, id)) continue;
             all++;
             var d = RideData.Load(ps, id);
-            bool hasFace = doc.Root.Element("riding").Element("faceCamera") != null;
+            bool hasFace = doc.Root.Elements("riding").Last(r => FeatureElements.IsAvailable(ps, r)).Element("faceCamera") != null;
             if (hasFace) faced++;
             if (!d.UseRidingUI) continue;
             ui.Add(id);
