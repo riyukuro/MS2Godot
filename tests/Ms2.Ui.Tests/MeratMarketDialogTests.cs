@@ -544,15 +544,51 @@ public partial class MeratMarketDialogTests
         h.Apply(Answer(0x0b, Held(1, 10, 100, lookUid: 55), Held(2, 20, 100, lookUid: 56, state: 1), Held(3, 30, 100, lookUid: 57, state: 3),
             Held(4, 40, 100, lookUid: 58, state: 4), Held(5, 50, 400, musicItem: 99)));
         Assert.That((h.Count, h.DesignCount), Is.EqualTo((5, 1)));
-        Assert.That(MeratHeldProducts.RegisterFee(h.DesignCount), Is.EqualTo(30));
+        Assert.That(MeratHeldProducts.RegisterFee(h.DesignCount, "KR"), Is.EqualTo(30));
     }
 
-    /// <summary>The Maple2 server's register fee (UgcMarketRules.RegisterFee): nothing without a listing, 30 from one, 50 from two,
-    /// 100 from nine.</summary>
-    [Test]
-    public void TheRegisterFeeFollowsTheHeldDesignCount()
+    /// <summary>calcMarketRegisterFee of the data's Lua (luautil.cpp:563-578): the expected fees are the GMS2 chunk run in Lua 5.1
+    /// for the counts -1, 0, 1, 2, 8, 9 and 40 (the KMS chunk gives the same for KR and CN).</summary>
+    [TestCase("KR", new long[] { 100, 0, 30, 50, 50, 100, 100 })]
+    [TestCase("NA", new long[] { 390, 190, 290, 390, 390, 390, 390 })]
+    [TestCase("JP", new long[] { 110, 0, 30, 60, 60, 110, 110 })]
+    [TestCase("CN", new long[] { 300, 0, 120, 200, 200, 300, 300 })]
+    [TestCase("TW", new long[] { 100, 0, 30, 50, 50, 100, 100 })]
+    public void TheRegisterFeeIsTheLuaFeeOfTheLocale(string locale, long[] fees)
     {
-        Assert.That(new[] { 0, 1, 2, 8, 9, 40 }.Select(n => MeratHeldProducts.RegisterFee(n)), Is.EqualTo(new long[] { 0, 30, 50, 50, 100, 100 }));
+        Assert.That(new[] { -1, 0, 1, 2, 8, 9, 40 }.Select(n => MeratHeldProducts.RegisterFee(n, locale)), Is.EqualTo(fees));
+    }
+
+    /// <summary>calcMarketSellPriceMinMaxMusicScore of the data's Lua (luautil.cpp:581-597): KR (15, 0), CN (100, 0), nothing (read as
+    /// (0, 0)) for the other locales of the GMS2 chunk.</summary>
+    [Test]
+    public void TheScorePriceBoundsAreTheLuaBoundsOfTheLocale()
+    {
+        Assert.That(new[] { "KR", "CN", "NA", "JP", "TW" }.Select(MeratHeldProducts.ScoreSellPriceBounds),
+            Is.EqualTo(new (long, long)[] { (15, 0), (100, 0), (0, 0), (0, 0), (0, 0) }));
+    }
+
+    /// <summary>The data's locale picks the Lua's branch: the KR data asks 30 for the second design and keeps a score at 15 or more,
+    /// the NA data asks 290 and keeps a score at the UGCShopSellMinPrice constant (GetSellPriceRange, meratmarketbasketinfo.cpp:2466-2480).</summary>
+    [Test, GameData]
+    public void TheRegisterDialogUsesTheDataLocaleForTheScoreBoundsAndTheFee()
+    {
+        var (t, model) = Tables();
+        var item = Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 35000001, Type = 0xc }, 0);
+        item.Uid = 8;
+        var (c, _, _, _) = Register(model, item, _ => { });
+        long min = c.SellPriceRange(item.Data).Min;
+        if (t.Locale == "NA")
+        {
+            Assert.That(min, Is.EqualTo(Math.Max(0, t.UgcShopSellMinPrice)), "the NA script has no score bounds: the constant stays");
+            Assert.That(MeratHeldProducts.RegisterFee(1, t.Locale), Is.EqualTo(290));
+        }
+        else
+        {
+            Assert.That(t.Locale, Is.EqualTo("KR"));
+            Assert.That(min, Is.EqualTo(15));
+            Assert.That(MeratHeldProducts.RegisterFee(1, t.Locale), Is.EqualTo(30));
+        }
     }
 
     /// <summary>IsAlreadyListed (@0x141319f10): a design by its ugc uid, a written score by its item uid; an empty score is never
@@ -641,7 +677,7 @@ public partial class MeratMarketDialogTests
     }
 
     /// <summary>OnChangeSelectedIndex (@0x14131c570): the selection plays Market_ItemChoice and changes the fee even when the movie
-    /// passes no object; GetSellPriceRange gives a score the script's lowest price, a design its table row's.</summary>
+    /// passes no object; GetSellPriceRange gives a score the script's lowest price (KR) or the constant, a design its table row's.</summary>
     [Test, GameData]
     public void ASelectionWithoutAnObjectStillPlaysTheSoundAndTheScoreKeepsItsLowestPrice()
     {
@@ -653,7 +689,7 @@ public partial class MeratMarketDialogTests
         Assert.That(c.OnCallback("onChangeSelectedIndex", new object[] { 0, false, Undefined.Value }), Is.True);
         Assert.That(c.Selected, Is.SameAs(item));
         Assert.That(sounds, Is.EqualTo(new[] { "Market_ItemChoice" }));
-        Assert.That(c.SellPriceRange(item.Data).Min, Is.EqualTo(15));
+        Assert.That(c.SellPriceRange(item.Data).Min, Is.EqualTo(t.Locale == "KR" ? 15 : Math.Max(0, t.UgcShopSellMinPrice)));
         var row = t.UgcDesigns.All.FirstOrDefault(r => r.MarketMinPrice > 0);
         if (row != null)
         {

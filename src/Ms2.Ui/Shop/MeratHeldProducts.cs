@@ -230,10 +230,35 @@ public sealed class MeratHeldProducts
     /// region also counts state 1, neither KMS nor GMS2 is CN). The Maple2 server counts its active listings the same way.</summary>
     public int DesignCount => products.Values.Count(p => p?.Ugc is { } u && !IsMusicType(u) && u.State == 2);
 
-    /// <summary>The register fee script (calcMarketRegisterFee, not readable) as the Maple2 server works it out: nothing for
-    /// a music score or without a listing yet, 30 from one listing, 50 from two, 100 from nine.</summary>
-    public static long RegisterFee(int designCount) =>
-        designCount <= 0 ? 0 : designCount >= 9 ? 100 : designCount >= 2 ? 50 : 30;
+    /// <summary>GetMarketRegisterFee (@0x1406a5240, meratmarketbasketinfo.cpp:2391) = CLua::CalcMarketRegisterFee(count,
+    /// GetLocaleName()) (luautil.cpp:563-578): the Lua calcMarketRegisterFee(n, locale) of the data's lua/Precompiled.m2d
+    /// (luapack64.o). By locale, for 0 / 1 / 2..8 / any other count (a negative one too): CN 0/120/200/300, NA 190/290/390/390,
+    /// JP 0/30/60/110, every other 0/30/50/100. The KMS chunk has only the CN branch and the 0/30/50/100 rest, so it agrees
+    /// for the KR data; the GMS2 chunk adds NA and JP, so the NA data pays 190 before its first listing. A music score pays
+    /// none (the dialog's GetRegisterFee).</summary>
+    public static long RegisterFee(int designCount, string locale)
+    {
+        var (none, one, few, many) = locale switch
+        {
+            "CN" => (0L, 120L, 200L, 300L),
+            "NA" => (190L, 290L, 390L, 390L),
+            "JP" => (0L, 30L, 60L, 110L),
+            _ => (0L, 30L, 50L, 100L),
+        };
+        return designCount == 0 ? none : designCount == 1 ? one : designCount >= 2 && designCount < 9 ? few : many;
+    }
+
+    /// <summary>CLua::CalcMarketSellPriceMinMaxMusicScore (luautil.cpp:581-597), called by GetSellPriceRange (@0x1406a5480,
+    /// meratmarketbasketinfo.cpp:2472) with GetLocaleName(): the Lua calcMarketSellPriceMinMaxMusicScore reads get_locale()
+    /// (set_locale of the same name, CLuaContext::SetLocale luautil.cpp:249) and returns CN (100, 0), KR (15, 0); the GMS2
+    /// chunk returns nothing for any other locale, which the wrapper reads as (0, 0) (CLuaContext::Number past the top is 0),
+    /// so the constants stay. A bound of 0 keeps the constant.</summary>
+    public static (long Min, long Max) ScoreSellPriceBounds(string locale) => locale switch
+    {
+        "CN" => (100, 0),
+        "KR" => (15, 0),
+        _ => (0, 0),
+    };
 
     /// <summary>CUgcMarketProduct::IsMusicType (ugcdef.cpp:2195): the category m_n30 is in 400..499.</summary>
     public static bool IsMusicType(MeratUgcProduct u) => u.CategoryId >= 400 && u.CategoryId <= 499;

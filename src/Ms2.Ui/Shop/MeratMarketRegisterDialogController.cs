@@ -21,8 +21,8 @@ namespace Ms2.Ui.Shop;
 /// OnClickRegister / OnClickReRegister (item and text checks, the terms box, then <see cref="MeretMarketAddProductRequest"/> or
 /// <see cref="MeretMarketResaleRequest"/> with the fee re-checked).</item>
 /// </list>
-/// STILL-OPEN: the client's lua scripts calcMarketRegisterFee and calcMarketSellPriceMinMaxMusicScore are not readable; the host's
-/// <see cref="Fee"/> and <see cref="ScoreMinPrice"/> follow the Maple2 server's rules (UgcMarketRules).
+/// The register fee and a music score's price bounds are the data's Lua (calcMarketRegisterFee, calcMarketSellPriceMinMaxMusicScore,
+/// <see cref="MeratHeldProducts.RegisterFee"/> and <see cref="MeratHeldProducts.ScoreSellPriceBounds"/>) for the data's locale.
 /// </summary>
 public sealed class MeratMarketRegisterDialogController : ModalDialogController
 {
@@ -87,8 +87,6 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     public Action<string> PlaySound = UiSound.PlayName;
     /// <summary>CGuideManager::AddTrigger(kind, 0, 0).</summary>
     public Action<int> GuideTrigger = _ => { };
-    /// <summary>The music score's lowest price from calcMarketSellPriceMinMaxMusicScore (0 keeps the constant).</summary>
-    public long ScoreMinPrice = 15;
     /// <summary>FUN_140ebc4a0 (uimeratmarketcommon.cpp:317): the basket holds at most 100 products.</summary>
     public const int ProductCap = 100;
 
@@ -169,7 +167,7 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     string PriceRangeText(long min, long max) => ClientFormat.Format(Text(0xa3c), Num(min), Num(max));
 
     /// <summary>GetSellPriceRange (@0x1406a5480, meratmarketbasketinfo.cpp:2449): the constants; a design (HasCubeTextureMesh or
-    /// ugc type) takes the design table's MarketMinPrice / MarketMaxPrice where above 0; a music score the script's lowest price.
+    /// ugc type) takes the design table's MarketMinPrice / MarketMaxPrice where above 0; a music score the script's bounds where above 0.
     /// Never below 0, and the highest is at least the lowest.</summary>
     public (long Min, long Max) SellPriceRange(ItemData data)
     {
@@ -183,7 +181,12 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
                 if (row.MarketMaxPrice > 0) max = row.MarketMaxPrice;
             }
         }
-        else if (data.IsScoreItem && ScoreMinPrice > 0) min = ScoreMinPrice;
+        else if (data.IsScoreItem)
+        {
+            var (scoreMin, scoreMax) = MeratHeldProducts.ScoreSellPriceBounds(Model.Tables.Locale);
+            if (scoreMin > 0) min = scoreMin;
+            if (scoreMax > 0) max = scoreMax;
+        }
         if (min < 0) min = 0;
         return (min, Math.Max(min, max));
     }
