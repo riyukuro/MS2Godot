@@ -423,6 +423,7 @@ public partial class HudScene
             GuildFund = () => live.Guilds?.Info?.Fund ?? 0,
             ItemName = id => tables.ItemName(id) ?? "",
             EquippedRows = () => OwnColoringRows(live),
+            FindWornItem = uid => live.Me.EquipByUid(uid) is { } eq ? InventoryController.ToItem(eq, tables.Items) : null,   // FUN_1419afcd0 (uiitemcoloringdialog.cpp:902)
             FeePriceText = (fee, amount) => ColoringShop(live).PriceText(fee.Type, fee.ItemId, (uint)amount, fee.IconTag),   // GetFeePriceText @0x14134a220
             NotEnough = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                          // FUN_14134a2e0 @0x14134a2e0
             OpenBillDialog = b => ShowBill(live, new BillData

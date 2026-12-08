@@ -815,4 +815,53 @@ public class ItemColoringDialogTests
         }
         Assert.That(r.C.Host.RT.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// UIItemColoringDialog::BuildItems (@0x1419ae170, uiitemcoloringdialog.cpp:624-627) -> FUN_1419afcd0 (@0x1419afcd0,
+    /// :892-910): each item row carries a tooltipFunction that builds ASTooltip(pPc, 0x20, 2) for the worn item, used by
+    /// MiniItemSlotRenderer in both Item Select (m_items) and My Cart (m_basketItems).
+    /// </summary>
+    [GameData]
+    [Test]
+    public void BuildItemsAttachesTooltipFunctionThatBuildsWornItemTooltip()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        int itemId = 0;
+        for (int id = 11400001; id <= 11400500; id++)
+        {
+            if (tables.Items.Get(id) != null && !string.IsNullOrEmpty(tables.ItemName(id))) { itemId = id; break; }
+        }
+        Assert.That(itemId, Is.Not.Zero, "dataset must have a dyeable top/bottom item");
+
+        const long uid = 778899;
+        string expectedName = tables.ItemName(itemId)!;
+        var wornEquip = new EquipItem { Id = itemId, Uid = uid, Slot = EquipSlot.CL, Amount = 1, Rarity = 1 };
+        r.Model.HasLocalPlayer = true;
+        r.Model.LocalPlayer = () => new PcInfo { CharacterId = 42, Name = "Tester", Gender = 0, Equips = new[] { wornEquip } };
+        r.C.EquippedRows = () => new[] { new ColoringRow(uid, itemId, expectedName, "") };
+        r.C.OnPacket(Rig.Open());
+
+        // Inspect Item Select (m_items) renderer 0 -> MiniItemSlotRenderer.getTooltipData() invokes tooltipFunction
+        var itemsList = r.C.Host.Get(r.C.Host.Entity, "m_items");
+        var slot0 = r.C.Host.Invoke(itemsList, "getRendererAt", 0);
+        Assert.That(slot0, Is.Not.Null, "m_items must have renderer 0");
+        var tipObj = r.C.Host.Invoke(slot0, "getTooltipData") as AsObject;
+        Assert.That(tipObj, Is.Not.Null, "Item Select slot must return a populated item tooltip via tooltipFunction");
+        Assert.That(Rt.ToString(r.C.Host.Get(tipObj, "tooltip")), Is.EqualTo("export_common_tooltip_kindsItem"));
+        Assert.That(Rt.ToString(r.C.Host.Get(tipObj, "itemName")), Does.Contain(expectedName));
+
+        // Add item to My Cart (m_basketItems) -> basket renderer shares row data and tooltipFunction
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemUid = uid;
+        r.Cu.EditItemId = itemId;
+        r.C.Host.Invoke(r.C.Host.Entity, "forceAddBasket", 0, 1);
+        var basketList = r.C.Host.Get(r.C.Host.Entity, "m_basketItems");
+        var basket0 = r.C.Host.Invoke(basketList, "getRendererAt", 0);
+        Assert.That(basket0, Is.Not.Null, "m_basketItems must have renderer 0");
+        var basketTip = r.C.Host.Invoke(basket0, "getTooltipData") as AsObject;
+        Assert.That(basketTip, Is.Not.Null, "My Cart slot must also return the item tooltip via tooltipFunction");
+        Assert.That(Rt.ToString(r.C.Host.Get(basketTip, "itemName")), Does.Contain(expectedName));
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
 }

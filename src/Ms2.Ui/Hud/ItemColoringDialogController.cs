@@ -57,7 +57,7 @@ public sealed record ColoringBill(string Category, string PriceText, string Deta
 /// dyeable items (BuildItems), previews a colour on the Customize, keeps a basket of items to dye (AddCurrentItemToBasket,
 /// RemoveBasketItem), shows the fee (SetFee), and sends the basket as Beauty mode 0x16 (@0x1419b0700, <see cref="BeautyColoringRequest"/>).
 /// <para>STILL-OPEN: the camera edit dialog 0x4ef2 drag-enable sync in Tick, the item-event listener's registration (the host calls
-/// <see cref="OnItemDyed"/>), the item row's tooltipFunction, vfunc_8(1) of the page build,
+/// <see cref="OnItemDyed"/>), vfunc_8(1) of the page build,
 /// the Customize's FUN_140cd3820 in <see cref="Restart"/>, the "my colour" tooltip text of OnChangeDetailColor:
 /// each is a host-set hook that does nothing when unset.</para>
 /// </summary>
@@ -92,6 +92,8 @@ public sealed class ItemColoringDialogController : UiController
     public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
     /// <summary>The worn items BuildItems lists (FUN_1411e3000(equips, 4, 0, 1) without the real-item, FUN_1411dcda0 and IsCustomizable skips).</summary>
     public Func<IReadOnlyList<ColoringRow>> EquippedRows;
+    /// <summary>PC::FUN_141655b80(uid) for item row tooltips (FUN_1419afcd0, uiitemcoloringdialog.cpp:892-910); falls back to Model.LocalPlayer.</summary>
+    public Func<long, Item> FindWornItem;
     /// <summary>g_143ab2a90.FUN_140a5f7b0(tag, 0): the bag's count of the items with the coupon tag.</summary>
     public Func<int, int> CouponCountOfTag = _ => 0;
     /// <summary>GetFeePriceText (not recovered): the price text of a payment and an amount.</summary>
@@ -298,16 +300,53 @@ public sealed class ItemColoringDialogController : UiController
         var items = new List<object>();
         foreach (var row in EquippedRows?.Invoke() ?? Array.Empty<ColoringRow>())
         {
+            long uid = row.Uid;
             items.Add(new Dictionary<string, object>
             {
-                ["guid"] = row.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["guid"] = uid.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["itemid"] = row.ItemId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["itemname"] = row.Name,
                 ["iconPath"] = row.IconPath,
+                ["tooltipFunction"] = (Func<object[], object>)(_ => BuildItemTooltip(uid)),
             });
-            Listed.Add(row.Uid);
+            Listed.Add(uid);
         }
         Host.Invoke(Host.Entity, "buildItems", items, -1);
+    }
+
+    /// <summary>UIItemColoringDialog::FUN_1419afcd0 (@0x1419afcd0, uiitemcoloringdialog.cpp:892-910):
+    /// builds ASTooltip(pPc, 0x20, 2) for a listed or basket item on hover.</summary>
+    AsTooltip BuildItemTooltip(long uid)
+    {
+        if (Host?.Entity == null || Listed.Count == 0 || Model?.Tables == null || !Model.HasLocalPlayer) return null;
+        PcInfo pc = null;
+        var item = FindWornItem?.Invoke(uid);
+        if (item == null)
+        {
+            pc = Model.LocalPlayer?.Invoke();
+            var eq = FindWornEquip(pc, uid);
+            if (eq == null) return null;
+            item = InventoryController.ToItem(eq, Model.Tables.Items);
+        }
+        if (item == null) return null;
+        var tip = new ItemTooltip(Model, 0x20)
+        {
+            Owner = pc != null ? (pc.CharacterId, pc.Name) : null,
+            Localize = k => Host?.Player?.Translate?.Invoke(k) ?? k,
+            OwnerWearsUid = Model.ItemSlotSources?.Wears ?? (u => FindWornEquip(pc, u) != null),
+            OwnerGender = pc?.Gender ?? Model.Player.Gender,
+        };
+        return tip.Fill(item) ? tip.Data : null;
+    }
+
+    static EquipItem FindWornEquip(PcInfo pc, long uid)
+    {
+        if (pc == null || uid == 0) return null;
+        if (pc.Equips != null)
+            foreach (var e in pc.Equips) if (e.Uid == uid) return e;
+        if (pc.Outfit2 != null)
+            foreach (var e in pc.Outfit2) if (e.Uid == uid) return e;
+        return null;
     }
 
     // ---- fee ---------------------------------------------------------------------------------------------------------
