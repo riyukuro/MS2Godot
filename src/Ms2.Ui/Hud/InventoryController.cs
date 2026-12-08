@@ -627,9 +627,6 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     public Func<bool> FloorBelow = () => true;
     /// <summary>Unk_Inventory::GetItemUseError (inventory.cpp:1578) for the local player; 0 by default.</summary>
     public Func<Item, int> ItemUseError = _ => 0;
-    /// <summary>FUN_1409e4950 (astooltip.cpp:5272): the high option text of an item, null without. STILL-OPEN: not ported,
-    /// so no host sets it and the destroy box has no option line.</summary>
-    public Func<Item, string> HighOptionText = _ => null;
 
     /// <summary>The quests that use the item (CQuestManager::GetQuestItemLinks, <see cref="UiModel.QuestItemLinks"/>).</summary>
     IReadOnlyList<QuestItemLink> QuestLinks(Item item) => Model?.QuestItemLinks?.Invoke(item) ?? Array.Empty<QuestItemLink>();
@@ -732,7 +729,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         }
         else error = Ms2.Quest.ClientFormat.Format(t.Common(0xd8), t.ItemName(item.ItemId));
         if (error.Length == 0) return false;
-        string prefix = HighOptionText(item);
+        string prefix = ItemBreakManager.HighSaOptionText(item, Model);     // FUN_1409e4950 (invenslot.cpp:1474)
         string text = string.IsNullOrEmpty(prefix) ? error : prefix + "\n" + error;
         var box = MessageBoxQueue.Create(0x11, text, null, DestroyBox);
         box.ItemUid = item.Uid;
@@ -1634,21 +1631,36 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     }
 
     /// <summary>
-    /// FUN_14140cb90 (@0x14140cb90, invenslot.cpp:1882): for a stack of more than 1, opens box 0x12 ("shopTrade") with
-    /// tag "sell", title 0x460, buttons 0x47e/0x476 and the item entry; for a single item, proceeds to
+    /// FUN_14140cb90 (@0x14140cb90, invenslot.cpp:1882-1917): a stack, or an item a quest uses
+    /// (CQuestManager::IsItemUsedByQuest, questmanager_2.cpp:1217), asks first, tag "sell", the item uid, title 0x460,
+    /// buttons 0x47e / 0x476 and the item entry: a stack, type 0x12 with s_msg_item_sell (s_msg_quest_item_sell_stack with
+    /// the quest names when a quest uses it); one quest item, type 0x11 with s_msg_quest_item_sell. Else
     /// <see cref="SellItemConfirmedStep"/> (uimessagebox.cpp:670).
-    /// STILL-OPEN: CQuestManager::IsItemUsedByQuest (quest item sell warning s_msg_quest_item_sell / s_msg_quest_item_sell_stack).
     /// </summary>
     void ShowSellDialog(Item item)
     {
         int count = (int)item.Count;
-        if (count > 1)
+        bool quest = QuestLinks(item).Count != 0;
+        if (count > 1 || quest)
         {
-            var box = MessageBoxQueue.Create(0x12, Model.Tables.Common("s_msg_item_sell") ?? "", null, SellBox);
+            var t = Model.Tables;
+            int type;
+            string text;
+            if (count > 1)
+            {
+                type = 0x12;
+                text = quest ? Ms2.Quest.ClientFormat.Format(t.Common("s_msg_quest_item_sell_stack") ?? "", QuestNames(item)) : t.Common("s_msg_item_sell") ?? "";
+            }
+            else
+            {
+                type = 0x11;
+                text = Ms2.Quest.ClientFormat.Format(t.Common("s_msg_quest_item_sell") ?? "", QuestNames(item));
+            }
+            var box = MessageBoxQueue.Create(type, text, null, SellBox);
             box.ItemUid = item.Uid;
-            box.Title = Model.Tables.Common(0x460);
+            box.Title = t.Common(0x460);
             box.SetButtonLabelIds(0x47e, 0x476, 0);
-            box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, count, count, (int)SellPriceOf(item), 1, Model.Tables.Items.TextColor);
+            box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, count, count, (int)SellPriceOf(item), 1, t.Items.TextColor);
             ShowBox(box);
         }
         else

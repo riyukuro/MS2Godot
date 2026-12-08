@@ -1075,6 +1075,77 @@ public class ShopTests
         Assert.That(sent, Is.EqualTo(new[] { new ShopSellRequest(5003, 3) }));
     }
 
+    /// <summary>
+    /// FUN_14140cb90 (invenslot.cpp:1882-1917): an item a quest uses (CQuestManager::IsItemUsedByQuest,
+    /// questmanager_2.cpp:1217) asks before it is sold: one, type 0x11 with s_msg_quest_item_sell; a stack, type 0x12 with
+    /// s_msg_quest_item_sell_stack; both with the quest names, tag "sell", title 0x460. The box's yes sells one
+    /// (UIMessageBox::HandleSellButton, uimessagebox.cpp:2024-2039).
+    /// </summary>
+    [Test]
+    [GameData]
+    public void AQuestItemAsksBeforeItIsSold()
+    {
+        Packs();
+        var model = NewModel();
+        model.Tables.ShopSellConfirmPrice = 10_000;
+        model.Quests = Ms2.Quest.QuestTable.Load(Packs(), new[] { "en" }, "KR", model.FeatureEnabledByName);
+        var quest = model.Quests.Quests.First(q => model.Quests.QuestName(q.Id).Length != 0);
+        var links = new List<QuestItemLink> { new(quest.Id, 1, 0) };
+        model.QuestItemLinks = it => it.Uid is 5004 or 5005 ? links : new List<QuestItemLink>();
+        var (_, c) = Load(model);
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        c.Send = sent.Add;
+        c.ShowBox = boxes.Add;
+        c.ServerTime = () => 1_000;
+
+        var book = new ItemBook { TabOf = _ => 0, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(0, new List<EquipItem> {
+            new() { Uid = 5001, Id = 20000028, Rarity = 1, Amount = 1, InventorySlot = 0 },
+            new() { Uid = 5004, Id = 20000028, Rarity = 1, Amount = 1, InventorySlot = 1 },
+            new() { Uid = 5005, Id = 20000028, Rarity = 1, Amount = 5, InventorySlot = 2 },
+        }));
+        var inv = new InventoryController
+        {
+            View = new InventoryView(book) { ServerTime = () => 1_000 },
+            Shop = () => c,
+            DialogHead = () => ShopController.UiId,
+            ShowBox = boxes.Add,
+        };
+        var (_, invPlayer) = src.Open(inv.Movie, r => r.Budget = 20_000_000);
+        invPlayer.StageW = 1280; invPlayer.StageH = 720;
+        var invHost = new UiHost(invPlayer, inv, model);
+        Assert.That(invHost.Load(), Is.True);
+        string names = new ItemTooltip(model, 0).QuestNameWithLevel(quest.Id, "s_msg_tooltip_quest_name");
+        Assert.That(names, Does.Contain(model.Quests.QuestName(quest.Id)));
+
+        var plain = inv.FindItem(5001);
+        plain.Data.ShopSell = true; plain.Data.SellPrices = new List<long> { 10 };
+        Assert.That(inv.TrySellItem(plain), Is.EqualTo(1));
+        Assert.That(sent, Is.EqualTo(new[] { new ShopSellRequest(5001, 1) }), "no quest uses it: sold at once");
+        Assert.That(boxes, Is.Empty);
+        sent.Clear();
+
+        Assert.That(inv.TrySellItem(inv.FindItem(5004)), Is.EqualTo(1));
+        Assert.That(sent, Is.Empty, "a quest item asks first");
+        var one = boxes.Single();
+        Assert.That((one.Type, one.Extra, one.ItemUid, one.Title), Is.EqualTo((0x11, InventoryController.SellBox, 5004L, model.Tables.Common(0x460))));
+        Assert.That(one.Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(model.Tables.Common("s_msg_quest_item_sell"), names)));
+        var mb = new MessageBoxController { SellItem = inv.SellCountStep, ItemCountValid = inv.IsItemCountValid, data = one };
+        mb.HandlePlainTag(1, InventoryController.SellBox);
+        Assert.That(sent, Is.Empty, "no: nothing sold");
+        mb.HandlePlainTag(0, InventoryController.SellBox);
+        Assert.That(sent, Is.EqualTo(new[] { new ShopSellRequest(5004, 1) }), "yes: the one item sold");
+        sent.Clear();
+
+        boxes.Clear();
+        Assert.That(inv.TrySellItem(inv.FindItem(5005)), Is.EqualTo(1));
+        var stack = boxes.Single();
+        Assert.That((stack.Type, stack.Extra, stack.ItemUid), Is.EqualTo((0x12, InventoryController.SellBox, 5005L)));
+        Assert.That(stack.Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(model.Tables.Common("s_msg_quest_item_sell_stack"), names)));
+        Assert.That(sent, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void ResetErrorTimerRolloverAndCloseSendExpectedPackets()

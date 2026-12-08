@@ -2232,6 +2232,65 @@ public partial class InventoryTests
         Assert.That(destroyed, Is.EqualTo(new[] { 53L }));
     }
 
+    /// <summary>
+    /// The destroy box (invenslot.cpp:1433-1488) puts the item's high option text (FUN_1409e4950, astooltip.cpp:5272) on a
+    /// line before its reason when a random option is a high roll (:1474); an item without one shows the reason alone.
+    /// KMS only: the GMS2 variation files have no highStat, so nothing is a high roll there.
+    /// </summary>
+    [Test]
+    [GameData("kms")]
+    public void TheDestroyBoxPutsAHighRollOptionLineFirst()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var opts = model.Tables.ItemOptions;
+        ItemData chosen = null;
+        int special = 0, value = 0;
+        foreach (int id in new[] { 11300073, 11400073, 11500073, 11600073, 11700073, 15000073, 13200073, 11800073, 11900073, 12000073, 12100073, 12200073 })
+        {
+            var d = model.Tables.Items.Get(id);
+            if (d == null || d.LevelLimit < 50) continue;
+            for (int sp = 1; sp <= 80 && chosen == null; sp++)
+            {
+                var range = opts.RandomOptionRange(d, 5, -1, sp);
+                if (range.Last > 0 && opts.IsHighRoll(d, 5, -1, sp, range.Last)) { chosen = d; special = sp; value = range.Last; }
+            }
+            if (chosen != null) break;
+        }
+        if (chosen == null) Assert.Ignore("no level 50+ weapon with a high roll special option in this data");
+
+        EquipItem Weapon(long uid, short slot, int v)
+        {
+            var e = Bag(chosen.Id, uid, slot, 1, rule: 0);
+            e.Rarity = 5;
+            if (v != 0) e.Options.Special[2][special] = v;
+            return e;
+        }
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+        int tab = chosen.Id / 10000000;
+        book.Apply(new ItemMessage.LoadTab(tab, new[] { Weapon(70, 0, value), Weapon(71, 1, 0) }));
+        var (h, c, _) = Load(model, book);
+        Assert.That(c.ShowTab(tab), Is.True);
+        for (int i = 0; i < 3; i++) { h.Player.Tick(); c.Process(); }
+        var boxes = new List<MessageBoxData>(); c.ShowBox = boxes.Add;
+        var drops = new List<(long, int)>(); c.View.RequestDrop = (u, n) => drops.Add((u, n));
+        c.CursorOverUi = () => false;
+        string reason = Ms2.Quest.ClientFormat.Format(model.Tables.Common(0xd8), model.Tables.ItemName(chosen.Id));
+
+        c.SlotDropUnresolved("InventoryDialog.0");
+        Assert.That((boxes.Count, drops.Count), Is.EqualTo((1, 0)), "the destroy box, no drop");
+        var box = boxes[0];
+        string high = ItemBreakManager.HighSaOptionText(c.FindItem(70), model);
+        Assert.That(high, Is.Not.Null.And.Not.Empty);
+        Assert.That((box.Type, box.Extra, box.ItemUid), Is.EqualTo((0x11, InventoryController.DestroyBox, 70L)));
+        Assert.That(box.Msg, Is.EqualTo(high + "\n" + reason), "the high roll line, then the reason");
+
+        c.SlotDropUnresolved("InventoryDialog.1");
+        Assert.That(boxes[1].Msg, Is.EqualTo(reason), "no high roll: the reason alone");
+        Assert.That(drops, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void TheDragOutRefusalsComeFirstInTheClientsOrder()
