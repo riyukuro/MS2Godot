@@ -203,4 +203,38 @@ public class MarketBillDialogTests
         Assert.That(r.C.Prices[3], Is.EqualTo(250));
         Assert.That(r.C.Paybacks, Is.Empty);
     }
+
+    [GameData]
+    [Test]
+    public void FillTextsGrowsDialogSoBuyButtonAndNoticeClearTotalFee()
+    {
+        // uimarketbilldialog.cpp:457-488, :605-610: FillFeeTexts grows m_90 height by m_totalFee's height delta and
+        // calls validateNow (vfunc_24(true)) so Constraints.BOTTOM moves m_btnBuy and m_notice below the Total line.
+        foreach (bool hasUgc in new[] { false, true })
+        {
+            var r = new Rig(1, p =>
+            {
+                p.DialogId = MeratMarketDialogController.UiId;
+                p.Type = 1;
+                p.Gift = true;
+                p.HasUgc = hasUgc;
+            });
+            var fee = r.H.Child("m_totalFee");
+            var feeText = r.H.Child("m_totalFeeText");
+            var btnBuy = r.H.Child("m_btnBuy");
+            var notice = r.H.Child("m_notice");
+            Assert.That(fee, Is.Not.Null);
+            Assert.That(btnBuy, Is.Not.Null);
+            double feeBottom = Rt.ToNumber(r.H.Get(fee, "y")) + Rt.ToNumber(r.H.Get(fee, "height"));
+            double buyY = Rt.ToNumber(r.H.Get(btnBuy, "y"));
+            Assert.That(buyY, Is.GreaterThanOrEqualTo(feeBottom - 1.0), $"m_btnBuy (y={buyY}) must sit below m_totalFee (bottom={feeBottom}) hasUgc={hasUgc}");
+            if (notice != null && Rt.ToBoolean(r.H.Get(notice, "visible")))
+            {
+                double noticeY = Rt.ToNumber(r.H.Get(notice, "y"));
+                Assert.That(noticeY, Is.GreaterThanOrEqualTo(feeBottom - 1.0), $"m_notice (y={noticeY}) must sit below m_totalFee (bottom={feeBottom}) hasUgc={hasUgc}");
+            }
+            Assert.That(Rt.ToNumber(r.H.Get(feeText, "x")), Is.EqualTo(Rt.ToNumber(r.H.Get(fee, "x"))).Within(0.5));
+            Assert.That(r.H.RT.Errors, Is.Empty);
+        }
+    }
 }

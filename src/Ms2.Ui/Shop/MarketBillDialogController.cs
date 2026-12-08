@@ -190,55 +190,79 @@ public sealed class MarketBillDialogController : ModalDialogController
         return Host.Obj(o.ToArray());
     }
 
-    /// <summary>FUN_140ea7900 + FillFeeTexts (@0x140ea7e70): "m_totalFee" / "m_totalFeeText" with a line per pay type, the
-    /// gain lines, and "m_totalPayback" for the random payback. Not in the basket mode.</summary>
+    /// <summary>FUN_140ea7900 + FillFeeTexts (@0x140ea7e70) + FillPaybackTexts (@0x140ea8ab0, uimarketbilldialog.cpp:450-655):
+    /// fills "m_totalFee" / "m_totalFeeText" and "m_totalPayback" / "m_totalPaybackText", aligns m_totalFeeText.x to m_totalFee.x,
+    /// and grows the dialog height by the height gained so Constraints.BOTTOM shifts buttons and notice below the total lines.</summary>
     void FillTexts()
     {
         if (Mode == 4 || Mode == 0) { Dirty = false; return; }
-        var names = new List<string>(); var amounts = new List<string>(); var totals = new List<string>();
-        foreach (var (type, value) in Prices)
+        double grow = 0;
+        var fee = Host.Child("m_totalFee");
+        var feeText = Host.Child("m_totalFeeText");
+        if (fee != null && feeText != null)
         {
-            names.Add(CurrencyName(type)); amounts.Add(PriceText(type, value)); totals.Add(PriceText(type, value));
-        }
-        if (totals.Count == 0)
-        {
-            int cur = Param?.Currency ?? 1;
-            names.Add(CurrencyName(cur)); amounts.Add(PriceText(cur, 0)); totals.Add(PriceText(cur, 0));
-        }
-        string nameText = ClientFormat.Format(TextId?.Invoke(0x998) ?? "", string.Join("\n", names));
-        string amountText = ClientFormat.Format(TextId?.Invoke(0x999) ?? "", string.Join("\n", amounts), string.Join("\n", totals));
-        if (totals.Count > 1) nameText += new string('\n', totals.Count - 1);
-        var giveNames = new List<string>(); var giveAmounts = new List<string>();
-        foreach (var (type, value) in Paybacks)
-        {
-            if (value <= 0) continue;
-            giveNames.Add(CurrencyName(type)); giveAmounts.Add(PriceText(type, value));
-        }
-        if (giveAmounts.Count > 0)
-        {
-            nameText += "\n" + ClientFormat.Format(T("s_bill_givename_total"), string.Join("\n", giveNames));
-            amountText += "\n" + ClientFormat.Format(T("s_bill_givepoint_total"), string.Join("\n", giveAmounts));
-        }
-        SetText("m_totalFeeText", nameText);
-        SetText("m_totalFee", amountText);
-        bool any = RandomPaybacks.Values.Any(v => v != 0);
-        SetShown("m_totalPayback", any); SetShown("m_totalPaybackText", any);
-        if (any)
-        {
-            var pn = new List<string>(); var pa = new List<string>();
-            foreach (var (type, value) in RandomPaybacks)
+            int oldHeight = HeightCeil(fee);
+            var names = new List<string>(); var amounts = new List<string>(); var totals = new List<string>();
+            foreach (var (type, value) in Prices)
             {
-                pn.Add(ClientFormat.Format(T("s_meratmarket_random_payback"), CurrencyName(type))); pa.Add(PriceText(type, value));
+                names.Add(CurrencyName(type)); amounts.Add(PriceText(type, value)); totals.Add(PriceText(type, value));
             }
-            SetText("m_totalPaybackText", string.Join("\n", pn));
-            SetText("m_totalPayback", string.Join("\n", pa));
+            if (totals.Count == 0)
+            {
+                int cur = Param?.Currency ?? 1;
+                names.Add(CurrencyName(cur)); amounts.Add(PriceText(cur, 0)); totals.Add(PriceText(cur, 0));
+            }
+            string nameText = ClientFormat.Format(TextId?.Invoke(0x998) ?? "", string.Join("\n", names));
+            string amountText = ClientFormat.Format(TextId?.Invoke(0x999) ?? "", string.Join("\n", amounts), string.Join("\n", totals));
+            if (totals.Count > 1) nameText += new string('\n', totals.Count - 1);
+            var giveNames = new List<string>(); var giveAmounts = new List<string>();
+            foreach (var (type, value) in Paybacks)
+            {
+                if (value <= 0) continue;
+                giveNames.Add(CurrencyName(type)); giveAmounts.Add(PriceText(type, value));
+            }
+            if (giveAmounts.Count > 0)
+            {
+                nameText += "\n" + ClientFormat.Format(T("s_bill_givename_total"), string.Join("\n", giveNames));
+                amountText += "\n" + ClientFormat.Format(T("s_bill_givepoint_total"), string.Join("\n", giveAmounts));
+            }
+            Host.Set(feeText, "htmlText", nameText);
+            Host.Set(fee, "htmlText", amountText);
+            // uimarketbilldialog.cpp:607: spFeeText->SetXFloat(spFee->GetX())
+            Host.Set(feeText, "x", Rt.ToNumber(Host.Get(fee, "x")));
+            grow = HeightCeil(fee) - oldHeight;
+        }
+        var payback = Host.Child("m_totalPayback");
+        var paybackText = Host.Child("m_totalPaybackText");
+        if (payback != null && paybackText != null)
+        {
+            bool any = RandomPaybacks.Values.Any(v => v != 0);
+            Host.Set(payback, "visible", any);
+            Host.Set(paybackText, "visible", any);
+            if (any)
+            {
+                int oldPaybackHeight = HeightCeil(payback);
+                var pn = new List<string>(); var pa = new List<string>();
+                foreach (var (type, value) in RandomPaybacks)
+                {
+                    pn.Add(ClientFormat.Format(T("s_meratmarket_random_payback"), CurrencyName(type))); pa.Add(PriceText(type, value));
+                }
+                Host.Set(paybackText, "htmlText", string.Join("\n", pn));
+                Host.Set(payback, "htmlText", string.Join("\n", pa));
+                grow = Math.Max(grow, HeightCeil(payback) - oldPaybackHeight);
+            }
+        }
+        // uimarketbilldialog.cpp:482-488: grow dialog root height by fGrow and validateNow (ASDialog::vfunc_24(true))
+        if (Host.Entity != null && grow != 0)
+        {
+            double height = Rt.ToNumber(Host.Get(Host.Entity, "height"));
+            Host.Set(Host.Entity, "height", height + grow);
+            Host.Invoke(Host.Entity, "validateNow");
         }
         Dirty = false;
     }
 
-    /// <summary>FUN_1409b4620(name): the text field member of the dialog's movie; SetTextHTMLW (uimarketbilldialog.cpp:605) and visibility.</summary>
-    void SetText(string name, string text) { if (Host.Child(name) is { } t) Host.Set(t, "htmlText", text); }
-    void SetShown(string name, bool shown) { if (Host.Child(name) is { } t) Host.Set(t, "visible", shown); }
+    int HeightCeil(object target) => (int)Math.Ceiling(Rt.ToNumber(Host.Get(target, "height")));
 
     /// <summary>vfunc_49 (@0x140ea8480, uimarketbilldialog.cpp:405-412): forwards tooltip lookup to m_dgTooltip.</summary>
     public override IDictionary<string, object> GetTooltip(object[] args)
