@@ -1057,6 +1057,15 @@ public partial class LiveSession : Node
     /// <summary>The own body follows a change of its worn items (<see cref="Look.PlayerLook.Redress"/>): MyPC::vfunc_127 /
     /// vfunc_128 (mypc.cpp:4892-4915) for a put-on or put-off, the worn item's model update for an ItemUpdate read again, and
     /// the held item on layer 5 (FUN_14165f1f0's vfunc_127 / vfunc_128, pc.cpp:3434-3460) when one is held or let go.</summary>
+    /// <summary>The enchant dialog's re-read item put back where it is held: a worn equip into the worn lists (the client's
+    /// in-place body read, UIItemEnchantDialog::UpdateItemFromPacket) and the own player redressed so its enchant glow follows
+    /// the level; a bag item as an inventory update.</summary>
+    void StoreEnchantedItem(EquipItem item)
+    {
+        if (Me.ReplaceWornItem(item)) RedressOwn(item.Slot);
+        else Items.Apply(new ItemMessage.Update(item.Uid, item));
+    }
+
     void RedressOwn(EquipSlot? force = null)
     {
         if (player == null || !GodotObject.IsInstanceValid(player)) return;
@@ -3752,8 +3761,9 @@ public partial class LiveSession : Node
                 try
                 {
                     EnchantBook.Send = SendEnchant;
-                    EnchantBook.StoreItem = i => Items.Apply(new ItemMessage.Update(i.Uid, i));
-                    var m = ItemEnchantMessage.Read(p.Reader(), Items.Get, game.Profile);   // CSceneStateGame::OnItemEnchant (scenestategame.cpp:6101)
+                    EnchantBook.StoreItem = StoreEnchantedItem;
+                    // CSceneStateGame::OnItemEnchant (scenestategame.cpp:6101): the result's item is FUN_1419be700's, bag or worn
+                    var m = ItemEnchantMessage.Read(p.Reader(), uid => Me.HeldByUid(Items.Get, uid), game.Profile);
                     EnchantBook.Apply(m);
                     GD.Print($"live: item enchant {m.GetType().Name}");
                 }

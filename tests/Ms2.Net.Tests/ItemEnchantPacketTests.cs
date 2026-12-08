@@ -117,4 +117,24 @@ public class ItemEnchantPacketTests {
         var up = (ItemEnchantMessage.ItemUpdate) Read(w => { w.WriteByte(15); w.WriteLong(5); Body(w); }, Known);
         Assert.That(up.Item.Uid, Is.EqualTo(5));
     }
+
+    [Test] public void AWornWeaponsResultIsReadAndGoesBackIntoTheWornList() {
+        // OnItemEnchant (scenestategame.cpp:6113, :6146) finds the item with FUN_1419be700, bag or worn: a worn weapon's
+        // fail result reads its body (the bag-only lookup dropped it, so no result, sound or reward page followed)
+        var worn = new EquipItem { Id = 13000022, Uid = 77, Slot = EquipSlot.RH };
+        var me = new MyCharacter { Equips = new[] { worn }, Outfit2 = System.Array.Empty<EquipItem>() };
+        int changed = 0; me.EquipChanged += () => changed++;
+        var fail = (ItemEnchantMessage.Failure) Read(w => { w.WriteByte(11); w.WriteLong(77); Body(w); w.WriteInt(1); w.WriteInt(2); w.WriteLong(3); w.WriteInt(4); },
+            uid => me.HeldByUid(_ => null, uid));
+        Assert.That(fail.Item, Is.Not.Null);
+        Assert.That((fail.Item.Id, fail.Item.Slot, fail.FailType), Is.EqualTo((13000022, EquipSlot.RH, 4)));
+        // the re-read body replaces the worn one (the client reads it into the worn CItem itself)
+        Assert.That(me.ReplaceWornItem(fail.Item), Is.True);
+        Assert.That(me.EquipByUid(77), Is.SameAs(fail.Item));
+        Assert.That(changed, Is.EqualTo(1));
+        // a bag item is not worn: the store goes to the inventory instead, the worn lists stay
+        Assert.That(me.ReplaceWornItem(new EquipItem { Id = 1, Uid = 5 }), Is.False);
+        Assert.That(changed, Is.EqualTo(1));
+        Assert.That(me.HeldByUid(u => u == 5 ? new EquipItem { Uid = 5 } : null, 5)?.Uid, Is.EqualTo(5));
+    }
 }
