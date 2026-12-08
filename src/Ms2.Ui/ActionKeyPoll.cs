@@ -29,6 +29,9 @@ public enum ActionKeyTarget
     /// <summary>PullObjectWeaponAction (0xd, actionkeyobject.cpp:1809-1968), in the normal map only: pull the object weapon cube
     /// in front off its cell. Polled inside the interact part, after the taxi (8) and before the interact npc (0x11).</summary>
     PullWeapon,
+    /// <summary>RegistUgcAction (0x10, actionkeyobject.cpp:1736-1807), in the normal map only: interact with a nearby visible
+    /// UGC banner entity (MS2UccProp, model 0xc7f9dd65) to open UIUGCBannerDialog (0x4e70) or UIUGCImageUploadDialog (0x4e56).</summary>
+    RegistUgc,
     /// <summary>TreeWateringAction (0x1c, actionkeyobject.cpp:3118-3212), in the normal map only: water the event's tree.</summary>
     TreeWatering,
     /// <summary>FishingAction (5, actionkeyobject.cpp:827-838), the only action of the fishing map (m_actionsFishing) the poll uses
@@ -85,6 +88,27 @@ public struct ActionKeyPoll
 
     /// <summary>The fishing map (m_actionsFishing, :535): FishingAction (5) or nothing.</summary>
     public static ActionKeyTarget PickFishing(bool fishing) => fishing ? ActionKeyTarget.Fishing : ActionKeyTarget.None;
+
+    /// <summary>
+    /// Inserts RegistUgcAction (key 0x10, actionkeyobject.cpp:516) into a normal-map pick in the client's ascending key order:
+    /// 0x10 runs after FunctionCube (1), Gathering (4), Hold (6), Taxi (8), PullWeapon (0xd), and FittingDoll (0xe),
+    /// and ahead of InteractNpc (0x11), Interact (0x12), Portal (0x13), Talk (0x14), Lift (0x15), BillBoard (0x18),
+    /// Reactor (0x1a), HoldPc (0x1b), and TreeWatering (0x1c).
+    /// </summary>
+    public static ActionKeyTarget ApplyRegistUgc(ActionKeyTarget picked, bool registUgc, int interactCode = 0) =>
+        registUgc && RegistUgcReached(picked, interactCode) ? ActionKeyTarget.RegistUgc : picked;
+
+    /// <summary>Whether Unk_ActionKeyManager::Update's walk (actionkeyobject.cpp:561-571) reaches RegistUgcAction (0x10): the
+    /// first action whose vfunc_1 is true ends it, so 0x10's vfunc_1 (which picks the banner) is not called when an action
+    /// of a lower key already won.</summary>
+    public static bool RegistUgcReached(ActionKeyTarget picked, int interactCode = 0)
+    {
+        if (picked == ActionKeyTarget.FunctionCube) return false;
+        if (picked == ActionKeyTarget.Interact && interactCode is > 0 and < 0x10) return false;
+        return picked is ActionKeyTarget.Interact or ActionKeyTarget.Portal or ActionKeyTarget.Talk
+            or ActionKeyTarget.Lift or ActionKeyTarget.BillBoard or ActionKeyTarget.Reactor
+            or ActionKeyTarget.HoldPc or ActionKeyTarget.TreeWatering or ActionKeyTarget.None;
+    }
 
     /// <summary>The cube-mode map (m_actionsCubeMode, actionkeyobject.cpp:531-534), used while the local pc is in cube mode
     /// (GetActiveActionMap @0x140953770, :707-717): put down liftable (0xc), portal (0x13), talk (0x14). Its BuyCubeAction

@@ -36,8 +36,7 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
     /// <summary>m_18c: a thumbnail changed (vfunc_ugc_4), redrawn on the next tick.</summary>
     bool thumbnailChanged;
 
-    /// <summary>UpdateBannerPrice's money check (kind 3) and the banner price (STILL-OPEN: the banner kind does not open
-    /// here).</summary>
+    /// <summary>The player's mesos (DAT_143ab2898), against the banner price of an upload of kind 3 (UploadFile, :425-433).</summary>
     public Func<long> Money = () => 0;
 
     /// <summary>
@@ -56,6 +55,26 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
         OpenKind = ctrl.Kind;
         Host.Invoke(Host.Entity, "changeOpenType", OpenKind);
         BuildFileList();
+        UpdateBannerPrice();
+    }
+
+    /// <summary>UpdateBannerPrice (uiugcimageuploaddialog.cpp:516-525): kind 3 only, changePrice with the price as "%I64d"
+    /// (FUN_140719a00).</summary>
+    void UpdateBannerPrice()
+    {
+        if (OpenKind != UgcManager.BannerKind) return;
+        Host.Invoke(Host.Entity, "changePrice", GetBannerPrice().ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>GetBannerPrice (uiugcimageuploaddialog.cpp:527-540): the current upload's banner, GetCurrentHourly = the
+    /// hourly price at the server clock's hour (FUN_14088dfa0(&amp;t, GetServerTime(), 0)); 0 with no banner.</summary>
+    public long GetBannerPrice()
+    {
+        if (Manager.Current?.Viewer is not BannerUploadViewer viewer) return 0;
+        var banner = Manager.GameTables.FieldBanners.GetBanner(viewer.BannerId);
+        if (banner == null) return 0;
+        long now = (Manager.ServerTime ?? Manager.Now)();
+        return banner.GetHourly(UgcReserveDate.FromUnixSeconds(now, 0).Hour);
     }
 
     /// <summary>IsUploadKind (@0x141b3a780, uiugcimageuploaddialog.cpp:353-361) for the kinds ported: profile (5),
@@ -64,6 +83,7 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
         ctrl.Kind == UgcManager.ProfileKind && ctrl.Viewer is ProfileUploadViewer
         || ctrl.Kind == UgcManager.WeddingProfileKind && ctrl.Viewer is WeddingProfileUploadViewer
         || ctrl.Kind == UgcManager.GuildMarkKind && ctrl.Viewer is GuildMarkUploadViewer
+        || ctrl.Kind == UgcManager.BannerKind && ctrl.Viewer is BannerUploadViewer
         || ctrl.Kind is UgcManager.BlueprintKind or 0xd1 && ctrl.Viewer is UgcBlueprintImageViewer;
 
     /// <summary>vfunc_67 (@0x141b39b40): UIDialog's close, then CUgcManager::OnUploadResult(0x4e56), m_188 0.</summary>
@@ -196,12 +216,13 @@ public sealed class UgcImageUploadController : UiController, IMessageBoxListener
 
     /// <summary>
     /// UploadFile: -1 gives box 0x2e0; a file that is not the previewed one on disk the "noexist" box 0x2e2; else the terms
-    /// box of bit 3, title 0x9d5 and text 0x9cf (kind 6: bit 4 / 0x9d6; kind 8: bit 9 / 0x9d7). The banner's price check
-    /// (0x34) is not opened here. The blueprint kinds (9, 0xd1) hand the file to the blueprint dialog and close (after the exists check).
+    /// box of bit 3, title 0x9d5 and text 0x9cf (kind 6: bit 4 / 0x9d6; kind 8: bit 9 / 0x9d7; uiugcimageuploaddialog.cpp:415-455).
+    /// Kind 3 first checks the banner price against the mesos (box 0x34, :425-433). The blueprint kinds (9, 0xd1) hand the file to the blueprint dialog and close (after the exists check).
     /// </summary>
     void UploadFile(int i)
     {
         if (i == -1) { Manager.Box?.Invoke(0x2e0, null, ""); return; }
+        if (OpenKind == UgcManager.BannerKind && GetBannerPrice() > Money()) { Manager.Box?.Invoke(0x34, null, ""); return; }
         if (!Manager.IsCurrentUploadFile(i)) { Manager.Box?.Invoke(0x2e2, this, "noexist"); return; }
         if (OpenKind is UgcManager.BlueprintKind or 0xd1)
         {

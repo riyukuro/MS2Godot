@@ -2953,6 +2953,7 @@ public partial class LiveSession : Node
         // a trigger that moves the player with the cinematic key group on leaves it there
         Cinematic.FieldUnloaded();
         FishingFieldLeft();     // FUN_141bbc580 (worldservice_1.cpp:10132) → FUN_140cdac20: fishing ends with the old field
+        ClearUgcBanners();      // FUN_141bbc580 empties the banner map m_708 (worldservice_1.cpp:10084)
         EndTaxiCall();          // the call's state goes with the old field's own player (0x6a does not run on in the new field);
                                 // its vfunc_5 shows the body the 0x67 step hid, as the new field's MyPC is
     }
@@ -4318,6 +4319,8 @@ public partial class LiveSession : Node
                 OnBirthdayCard(p);   // CSceneStateGame::OnBirthdayCard (scenestategame.cpp:6683)
             else if (game.Is(p, Inbound.SuperWorldChat))
                 OnSuperWorldChat(p);   // CNetworkService::FUN_14153f8c0 (networkservice.cpp:1204)
+            else if (game.Is(p, Inbound.FieldBanner))
+                OnFieldBanner(p);      // WorldService::FUN_141bd9c20 (worldservice_1.cpp:8622)
             else if (game.Is(p, Inbound.WeddingBillboard))
                 OnWeddingBillboard(p);   // UIWeddingBillboardDialog's raw handler (uiweddingbillboarddialog.cpp, FUN_140fc3300)
             else if (game.Is(p, Inbound.UgcItemTitle)) OnUgcItemTitle(p);
@@ -4474,7 +4477,7 @@ public partial class LiveSession : Node
             }
             else if (game.Is(p, Inbound.Ugc))
             {
-                switch (UgcMessage.Read(p.Reader()))
+                switch (UgcMessage.Read(p.Reader(), game.Profile))
                 {
                     case UgcProfileImage pi: OnProfileImage(pi); break;
                     case UgcSetMode sm: ProfileImageService.Images.Mode = sm.Value; GD.Print($"live: ugc mode {sm.Value}"); break;
@@ -4487,6 +4490,8 @@ public partial class LiveSession : Node
                         MeratHeld.CostTable.Clear();
                         foreach (var kv in ct.Steps) MeratHeld.CostTable[kv.Key] = kv.Value;
                         break;
+                    case var bm when bm is UgcBannersLoaded or UgcBannerRegistration or UgcReserveBannerList or UgcReserveBannersConfirmed or UgcBannerPreReserve:
+                        UgcBannerMessage?.Invoke(bm); break;
                     case var other: GD.Print($"live: ugc mode 0x{other.Mode:x2} (not read)"); break;
                 }
             }

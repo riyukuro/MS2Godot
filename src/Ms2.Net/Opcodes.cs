@@ -249,6 +249,7 @@ public enum Inbound : ushort {
     WorldTimeSync = 0x110,      // RecvOp WorldTimeSync (commonfiles/opcodes.h:272): CNetworkService::OnWorldTimeSync @0x14153a8a0 (networkservice.cpp:806)
     BirthdayCard = 0x111,       // RecvOp BirthdayCard: CSceneStateGame::OnBirthdayCard @0x14173c7a0 (scenestategame.cpp:6683); GMS2 0x113
     SuperWorldChat = 0x112,     // RecvOp SuperWorldChat (commonfiles/opcodes.h:274): CNetworkService::FUN_14153f8c0 @0x14153f8c0 (networkservice.cpp:1204); GMS2 0x114
+    FieldBanner = 0x113,        // RecvOp 0x113 (scenestategame.cpp:1912): WorldService::FUN_141bd9c20 @0x141bd9c20 (worldservice_1.cpp:8622); GMS2 0x115
     HomeAction = 0xEA,          // RecvOp HomeAction (commonfiles/opcodes.h:238): CSceneStateGame::OnHomeAction @0x141738b40 (scenestategame.cpp:8321); read by HomeActionPacket: kinds 4, 8, 11, 12 (the home notices) and 10 (the UGC OX quiz event, FUN_140dff600); GMS2 0xEC
     FieldWar = 0x11F,           // RecvOp FieldWar (commonfiles/opcodes.h:286): CSceneStateGame::OnFieldWar @0x14173dfd0 (scenestategame.cpp:9102); GMS2 0x121
     WorldChampion = 0x11E,      // RecvOp WorldChampion (commonfiles/opcodes.h:285): UIWorldChampionRewardDialog::OnPacket, registered in its ctor (uiworldchampionrewarddialog.cpp:195); GMS2 0x120

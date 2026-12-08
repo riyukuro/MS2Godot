@@ -219,10 +219,7 @@ public partial class LiveSession
         LiftTargets.AttachField(same ? entities : null);
         TaxiAction.Attach(same ? entities : null);
         AttachTreeWateringField(same ? entities : null);   // TreeWateringAction's FindEntityByName(tree name)
-        UgcBanners.Clear();                     // WorldService::FUN_141bd0420(0xc7f9dd65), the mouse's ugc banner pick
-        if (same)
-            foreach (var e in entities)
-                if (e.HasMixin(Ms2.Ui.MouseInteract.UgcBannerMixin)) UgcBanners.Add(e.Position);
+        AttachUgcBanners(same ? entities : null);          // WorldService::RebuildUgcBanners (0xc7f9dd65)
         AutoFindStationsAttached();
         GD.Print($"live: interact objects attached to xblock {xblock}{(same ? "" : $" (different xblock: no entities)")}: {InteractObjects.All.Count} registered, {Breakables.Count} breakables, {Liftables.Count} lifts, {LiftTargets.Count} lift targets, {LiftTargets.Guides.Count} target guides, {Vibrates.Count} vibrate objects");
     }

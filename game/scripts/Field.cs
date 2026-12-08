@@ -85,6 +85,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public World.FieldInteractDraws Interacts { get; private set; }
     /// <summary>The field lifts' fades and removals (live only).</summary>
     public World.FieldLiftables Liftables { get; private set; }
+    /// <summary>The field's ugc banner draws and colliders (UgcBannerObject::SetVisible); null before the build reaches them.</summary>
+    public World.FieldBannerDraws Banners { get; private set; }
     /// <summary>The portal entities' effects, by entity; <see cref="PortalDraws"/> shows them by their CPortal's flag.</summary>
     readonly Dictionary<Ms2.Formats.World.FieldEntity, Node3D> portalEffects = new();
     Ms2.Ui.PortalDraws portalDraws;
@@ -301,6 +303,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         int liftsElsewhere = 0;
         foreach (var e in fb.DrawnElsewhere) if (FieldBuilder.IsLiftable(e)) liftsElsewhere++;
         if (Liftables.Count + liftsElsewhere > 0) GD.Print($"MS2Godot lifts: {Liftables.Count} drawn, {liftsElsewhere} drawn as props (no fade)");
+        Banners = new World.FieldBannerDraws(Net.LiveSession.Instance?.BannerRegistry, fb.BannerMeshDraws, fb.BannerOutlineDraws, fb.BannerColliders);
+        Interacts.BannerDraws = Banners.DrawsOf;   // RegistUgcAction::HighlightUgcEntity's outline
         contents.Props.Entities.AddRange(fb.DrawnElsewhere);
         contents.Props.NotReceiving.UnionWith(fb.NotReceivingElsewhere);
         foreach (var (e, off) in fb.LightOffElsewhere) contents.Props.LightOff[e] = off;
@@ -646,6 +650,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             Interacts.Detach();
         }
         Liftables?.Detach();
+        Banners?.Detach();
         LiftMarkers?.Detach();
         portalDraws?.Detach();
         FieldLights.Clear(lightSet);
@@ -671,6 +676,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         ls.InteractReactObjectAni = d.ReactObjectAni;
         ls.InteractHighlight = d.Highlight;
         ls.WeaponHighlight = d.HighlightCube;
+        ls.RegistUgcAction.Highlight = d.HighlightBanner;   // RegistUgcAction::HighlightUgcEntity (actionkeyobject.cpp:1801-1806)
     }
 
     /// <summary>The hooks <see cref="BindInteracts"/> set, when they are still this field's: a packet between fields (a pull
@@ -680,6 +686,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (ls.InteractStateDrawn?.Target != d) return;
         ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null;
         ls.InteractReactionEffect = null; ls.InteractReactObjectAni = null; ls.InteractHighlight = null; ls.WeaponHighlight = null;
+        ls.RegistUgcAction.Highlight = null;
     }
 
     FieldLightSet lightSet;         // this field's lights (FieldLights.Add), dropped when it leaves

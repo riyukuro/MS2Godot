@@ -827,6 +827,12 @@ public partial class FieldContents : Node3D
                     // PullObjectWeaponAction (0xd) sits after the taxi (8) and before the interact npc (0x11)
                     else if (onInteract && Ms2Godot.Net.LiveSession.Instance is { PullPolled: true })
                         polled = Ms2.Ui.ActionKeyTarget.PullWeapon;
+                    // RegistUgcAction (0x10, actionkeyobject.cpp:516, 1736-1807): after 0xd/0xe, ahead of 0x11..0x1c; polled
+                    // only when no lower key won (the walk stops at the first vfunc_1, :561-571)
+                    if (Ms2Godot.Net.LiveSession.Instance is { } ubls
+                        && Ms2.Ui.ActionKeyPoll.RegistUgcReached(polled, ubls.ActionKeyCode(polled))
+                        && ubls.PollUgcBanner(playerMs2))
+                        polled = Ms2.Ui.ActionKeyTarget.RegistUgc;
                     actionKeys.Offer(polled, acceptPortal ??= LivePortalAccept);
                 }
                 // the current action changed: the old one's vfunc_3 (actionkeyobject.cpp:577); a portal's closes the dungeon room dialog
@@ -834,6 +840,8 @@ public partial class FieldContents : Node3D
                     Ms2Godot.Net.LiveSession.Instance?.LeavePortal();
                 else if (wasCurrent == Ms2.Ui.ActionKeyTarget.FunctionCube && actionKeys.Current != wasCurrent)
                     Ms2Godot.Net.LiveSession.Instance?.ClearFunctionCubePoll();
+                else if (wasCurrent == Ms2.Ui.ActionKeyTarget.RegistUgc && actionKeys.Current != wasCurrent)
+                    Ms2Godot.Net.LiveSession.Instance?.LeaveUgcBanner();   // RegistUgcAction::vfunc_3 (:1756-1760)
                 RefreshActionTooltip();
             }
             LiveInteractTick(playerMs2, player.State != Player.MoveState.Idle);
@@ -887,6 +895,7 @@ public partial class FieldContents : Node3D
         {
             case Ms2.Ui.ActionKeyTarget.FunctionCube: if (Ms2Godot.Net.LiveSession.Instance is { } fcs) fcs.UseFunctionCube(); break;
             case Ms2.Ui.ActionKeyTarget.Nurturing: if (Ms2Godot.Net.LiveSession.Instance is { } nus) nus.UseNurturing(); break;
+            case Ms2.Ui.ActionKeyTarget.RegistUgc: if (Ms2Godot.Net.LiveSession.Instance is { } ubs) ubs.UseUgcBanner(); break;
             case Ms2.Ui.ActionKeyTarget.Interact:
             case Ms2.Ui.ActionKeyTarget.BillBoard: LiveInteractUse(playerMs2); break;
             case Ms2.Ui.ActionKeyTarget.Portal: LivePortalUse(); break;
