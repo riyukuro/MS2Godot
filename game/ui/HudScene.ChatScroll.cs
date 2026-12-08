@@ -302,7 +302,7 @@ public partial class HudScene
             string enc = System.Net.WebUtility.HtmlEncode(sb.ToString().TrimEnd('\n'));
             enc = System.Text.RegularExpressions.Regex.Replace(enc, "(\\w+:)", "<b>$1</b>");
             enc = System.Text.RegularExpressions.Regex.Replace(enc, " {2,}", "  ");
-            string wire = System.Environment.GetEnvironmentVariable("MS2_CHATGM_TEXT");   // a captured notice text, sent as it came
+            string wire = TestHooks.Env(Hook.CHATGM_TEXT);   // a captured notice text, sent as it came
             if (!string.IsNullOrEmpty(wire) && System.IO.File.Exists(wire)) enc = System.IO.File.ReadAllText(wire);
             ChatLog.AddSystemLine(enc, TalkKind.SystemNotice);
             return;

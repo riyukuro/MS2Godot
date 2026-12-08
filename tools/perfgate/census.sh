@@ -52,27 +52,29 @@ if [ -z "$exp" ]; then
   godot=${GODOT:-godot-mono}
   preset=$root/game/export_presets.cfg
   mkdir -p "$exp"
-  if [ -n "${GODOT_TEMPLATE:-}" ]; then
-    [ -x "$GODOT_TEMPLATE" ] || { echo "census: GODOT_TEMPLATE is not an executable" >&2; exit 2; }
-    git -C "$root" diff --quiet -- game/export_presets.cfg || { echo "census: game/export_presets.cfg has local changes; commit or drop them first" >&2; exit 2; }
-    cp "$preset" "$exp/export_presets.cfg.saved" || exit 2
-    trap 'cp "$exp/export_presets.cfg.saved" "$preset"' EXIT
-    python3 -I - "$preset" "$GODOT_TEMPLATE" <<'PY' || exit 2
+  # the census node is a test scene (game/tests/GpuCensus.cs): this export keeps the tests (the presets leave them out) and
+  # builds the test hooks in (Ms2TestHooks, game/MS2Godot.csproj); the preset is put back afterwards
+  [ -z "${GODOT_TEMPLATE:-}" ] || [ -x "$GODOT_TEMPLATE" ] || { echo "census: GODOT_TEMPLATE is not an executable" >&2; exit 2; }
+  git -C "$root" diff --quiet -- game/export_presets.cfg || { echo "census: game/export_presets.cfg has local changes; commit or drop them first" >&2; exit 2; }
+  cp "$preset" "$exp/export_presets.cfg.saved" || exit 2
+  trap 'cp "$exp/export_presets.cfg.saved" "$preset"' EXIT
+  python3 -I - "$preset" "${GODOT_TEMPLATE:-}" <<'PY' || exit 2
 import sys
 p, tp = sys.argv[1], sys.argv[2]
 s = open(p).read()
-s = s.replace("[preset.0.options]\n", f'[preset.0.options]\n\ncustom_template/debug="{tp}"\ncustom_template/release="{tp}"\n', 1)
+s = s.replace(", tests/*", "")
+if tp:
+    s = s.replace("[preset.0.options]\n", f'[preset.0.options]\n\ncustom_template/debug="{tp}"\ncustom_template/release="{tp}"\n', 1)
 open(p, "w").write(s)
 PY
-  fi
   # the export writes a .uid file beside every script that has none (about 600): it takes back out the ones it added
   newuids() { git -C "$root" ls-files --others --exclude-standard -- 'game/*.uid' | sort; }
   newuids > "$exp/uids.before"
   echo "census: exporting the release build to $exp (a few minutes)"
-  (cd "$root/game" && "$godot" --headless --path . --log-file "$exp/export.log" --export-release Linux "$exp/MS2Godot.x86_64" > "$exp/export.out" 2>&1)
+  (cd "$root/game" && Ms2TestHooks=true "$godot" --headless --path . --log-file "$exp/export.log" --export-release Linux "$exp/MS2Godot.x86_64" > "$exp/export.out" 2>&1)
   rc=$?
   newuids | comm -13 "$exp/uids.before" - | (cd "$root" && xargs -r -d '\n' rm -f --)
-  if [ -n "${GODOT_TEMPLATE:-}" ]; then cp "$exp/export_presets.cfg.saved" "$preset"; trap - EXIT; fi
+  cp "$exp/export_presets.cfg.saved" "$preset"; trap - EXIT
   [ $rc = 0 ] && [ -x "$exp/MS2Godot.x86_64" ] || { echo "census: export failed (rc $rc, $exp/export.out; no export templates? set GODOT_TEMPLATE)" >&2; exit 2; }
   # a C# build error still exits 0 and leaves the previous export's assemblies in place: the census would measure old code
   ! grep -qa "Failed to build project" "$exp/export.log" || { echo "census: the C# build failed, the export holds the previous assemblies ($exp/export.log)" >&2; exit 2; }

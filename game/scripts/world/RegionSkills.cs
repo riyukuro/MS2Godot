@@ -123,7 +123,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
     /// <summary>`MS2_PROBE_REGIONSKILL=SKILL,LEVEL,X,Y,Z` (offline only): the field plays that region skill at the point (MS2
     /// coordinates) from its first frame, as a server's RegionSkill Add would, so effect proofs (the move script's shots)
     /// need no server. The offline clock is then the engine's millisecond tick, so the region skill's objects age.</summary>
-    static readonly string OfflineRegionSkill = System.Environment.GetEnvironmentVariable("MS2_PROBE_REGIONSKILL");
+    static readonly string OfflineRegionSkill = TestHooks.Env(Hook.PROBE_REGIONSKILL);
 
     static uint ServerTick => (uint)(LiveSession.Instance?.ServerTick
         ?? (string.IsNullOrEmpty(OfflineRegionSkill) ? 0 : (long)Time.GetTicksMsec()));
@@ -137,7 +137,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             || !float.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y)
             || !float.TryParse(f[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z))
         {
-            GD.PushWarning($"MS2_PROBE_REGIONSKILL: expected SKILL,LEVEL,X,Y,Z, got {OfflineRegionSkill}");
+            GD.PushWarning($"{Hook.PROBE_REGIONSKILL}: expected SKILL,LEVEL,X,Y,Z, got {OfflineRegionSkill}");
             return;
         }
         GD.Print($"[region skill] offline: skill {skill} level {level} at ({x}, {y}, {z})");
@@ -391,7 +391,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
         }
     }
 
-    static readonly bool FxTrace = System.Environment.GetEnvironmentVariable("MS2_LIVE_FX_TRACE") == "1";
+    static readonly bool FxTrace = TestHooks.Env(Hook.LIVE_FX_TRACE) == "1";
 
     /// <summary>The effect xml's parts at a Gamebryo world transform: nif parts through the effect scene runtime (startDelay,
     /// duration; a looping part stays until it is faded), light parts through FieldLights, sound events at the point, soundMusic parts for <paramref name="casterKind"/>. Null

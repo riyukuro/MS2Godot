@@ -73,7 +73,7 @@ public static class UiCode
     {
         if (loaded) return true;
         // MS2_PERF_INTERP (with MS2_PERF): run the movies interpreted, to time them against the translated code
-        if (Ms2Godot.Ui.PerfLog.On && !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_PERF_INTERP"))) return false;
+        if (Ms2Godot.Ui.PerfLog.On && !string.IsNullOrEmpty(TestHooks.Env(Hook.PERF_INTERP))) return false;
         var dll = DllPath(dataDir);
         if (!System.IO.File.Exists(dll)) return false;
         // its precompiled image when the setup step made it (Precompiled.Compile): the same assembly, without the JIT

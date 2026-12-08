@@ -97,7 +97,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>Dev: MS2_BREAKABLE_STATE="name=state[,name=state]" (name * = every marker) gives an offline field breakable list for those states.</summary>
     Ms2.Ui.BreakableObjects DevBreakables() =>
-        Net.LiveSession.Active || string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_BREAKABLE_STATE")) ? null : devBreakables = new();
+        Net.LiveSession.Active || string.IsNullOrEmpty(TestHooks.Env(Hook.BREAKABLE_STATE)) ? null : devBreakables = new();
 
     /// <summary>A trigger cube event on the map cube in the entity's cell (MakeCellKey of its position): the IsVisible
     /// the weapon pick reads (TriggerObjectCube::vfunc_2, triggeractioncli.cpp:818-822). Nothing before the cube map is built;
@@ -108,7 +108,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (devBreakables == null) return;
         var list = new List<Ms2.Net.Packets.BreakableEntry>();
-        foreach (var pair in System.Environment.GetEnvironmentVariable("MS2_BREAKABLE_STATE").Split(','))
+        foreach (var pair in TestHooks.Env(Hook.BREAKABLE_STATE).Split(','))
             if (pair.Split('=') is [var name, var st] && byte.TryParse(st, out byte state))
             {
                 // SyncA 1: the cycle runs on the clock (SyncA 0 holds a moving marker at SyncC's point of it)
@@ -188,16 +188,16 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     async System.Threading.Tasks.Task LoadField()
     {
         string fieldName = FieldNameFor(StartField);
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         bool fieldArg = false;
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--shots") shotDir = args[i + 1];
-            if (args[i] == "--field") { fieldName = args[i + 1]; fieldArg = true; }
+            if (args[i] == Flag.SHOTS) shotDir = args[i + 1];
+            if (args[i] == Flag.FIELD) { fieldName = args[i + 1]; fieldArg = true; }
         }
-        bool navOn = System.Array.IndexOf(args, "--nav") >= 0;
+        bool navOn = System.Array.IndexOf(args, Flag.NAV) >= 0;
         int questNpc = 0;
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--quest-npc") int.TryParse(args[i + 1], out questNpc);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.QUEST_NPC) int.TryParse(args[i + 1], out questNpc);
         if (SpawnsLocalPlayer && World.FieldContents.PendingXBlock != null) fieldName = World.FieldContents.PendingXBlock;   // sandbox portal move
         var data = Settings.DataDir;
         var nifxml = Settings.NifXml;
@@ -208,7 +208,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             return;
         }
 
-        GlowPass.Wanted = OS.GetEnvironment("MS2_NOGLOW") != "1";   // glow twins are built only for a field with the glow pass
+        GlowPass.Wanted = TestHooks.Env(Hook.NOGLOW) != "1";   // glow twins are built only for a field with the glow pass
         var sw = System.Diagnostics.Stopwatch.StartNew();
         packs = PackSet.Shared(data);
         // --field takes an xblock name or a map id; a map id gives the xblock of that map's own fielddata entry (its <xblock name>,
@@ -428,7 +428,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         rasterSource.SizeChanged += RasterOrigin;
         bloom = new Ms2Bloom { Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
         camera.Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { bloom } };
-        if (OS.GetEnvironment("MS2_NOGLOW") != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
+        if (TestHooks.Env(Hook.NOGLOW) != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
         bloom.Glow = glow;   // set once: the render callback reads it, and with HDR off ConvertOnly returns before the read
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
         bloom.Outline = outline;
@@ -973,7 +973,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // the player's CObjectShadow, of the myPC row (MyPC::vfunc_49, mypc.cpp:2879-2887)
         FieldShadows.Character(player, visual, Ms2.Formats.Options.GraphicOptionTable.MyPC, 100f, 3f);
         player.Anims = Movement.ActionAnims.Load(packs, builder, md, anim, bodyDir);
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--battle") >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
+        if (System.Array.IndexOf(TestHooks.Args(), Flag.BATTLE) >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
             player.SetBattleStance(true);
         player.Climbs = Movement.Climbables.From(map);
         player.Cubes = Movement.CubeGrid.From(map);
@@ -986,16 +986,16 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var sp = map.Entities.FirstOrDefault(e => e.ModelName == "SpawnPointPC")
               ?? map.Entities.FirstOrDefault(e => e.ModelName.StartsWith("SpawnPointPC"));
         var pos = sp?.Position ?? new Vec3(0, 0, 0);
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++)
-            if (args[i] == "--spawn")   // x,y,z in field units, for looking at a given spot
+            if (args[i] == Flag.SPAWN)   // x,y,z in field units, for looking at a given spot
             {
                 var v = args[i + 1].Split(',');
                 pos = new Vec3(double.Parse(v[0], CultureInfo.InvariantCulture), double.Parse(v[1], CultureInfo.InvariantCulture), double.Parse(v[2], CultureInfo.InvariantCulture));
             }
         // --effect-light <effect xml>: starts the light parts of that effect at the spawn spot, for a before/after look at an effect light
         for (int i = 0; i + 1 < args.Length; i++)
-            if (args[i] == "--effect-light")
+            if (args[i] == Flag.EFFECT_LIGHT)
                 foreach (var part in new EffectTable(packs).Get(args[i + 1]) ?? new List<EffectPart>())
                     if (part.Light != null)
                         GD.Print("MS2Godot effect light " + (FieldLights.Start(part.Light, new Vec3(pos.X + part.Translate[0], pos.Y + part.Translate[1], pos.Z + part.Translate[2])) != null ? "started" : "not started"));
@@ -1118,12 +1118,12 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     void AttachMovementOptions(ModelBuilder builder)
     {
         bool enableMouse = GameOptions.MouseControl.Value;
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--mouse-move") enableMouse = true;
-            if (args[i] == "--gamepad") Movement.MoveInput.GamePad = true;
-            if (args[i] == "--ride" && i + 1 < args.Length && int.TryParse(args[i + 1], out int ride))
+            if (args[i] == Flag.MOUSE_MOVE) enableMouse = true;
+            if (args[i] == Flag.GAMEPAD) Movement.MoveInput.GamePad = true;
+            if (args[i] == Flag.RIDE && i + 1 < args.Length && int.TryParse(args[i + 1], out int ride))
             {
                 try { player.RideOn(Mount.Load(packs, builder, ride)); GD.Print($"riding {ride}"); }
                 catch (Exception ex) { GD.PushWarning($"ride {ride}: {ex.Message}"); }

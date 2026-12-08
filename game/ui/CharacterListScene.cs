@@ -168,13 +168,13 @@ public partial class CharacterListScene : LobbyFieldScene
 
     protected override string FieldNameFor(string defaultName)
     {
-        var args = OS.GetCmdlineUserArgs();
-        enterShots = args.Contains("--enter");
+        var args = TestHooks.Args();
+        enterShots = args.Contains(Flag.ENTER);
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--shots") shotDir = args[i + 1];
-            if (args[i] == "--resize" && args[i + 1].Split('x') is [var w, var h] && int.TryParse(w, out int rw) && int.TryParse(h, out int rh)) resizeTo = new Vector2I(rw, rh);
-            if (args[i] == "--limit" && int.TryParse(args[i + 1], out int lim)) limitArg = lim;
+            if (args[i] == Flag.SHOTS) shotDir = args[i + 1];
+            if (args[i] == Flag.RESIZE && args[i + 1].Split('x') is [var w, var h] && int.TryParse(w, out int rw) && int.TryParse(h, out int rh)) resizeTo = new Vector2I(rw, rh);
+            if (args[i] == Flag.LIMIT && int.TryParse(args[i + 1], out int lim)) limitArg = lim;
         }
         if (string.IsNullOrEmpty(Settings.DataDir)) return defaultName;
         uiPacks = PackSet.Shared(Settings.DataDir);

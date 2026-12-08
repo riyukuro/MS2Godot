@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,7 +18,7 @@ public partial class LiveSession
     int buddyPackets;       // Buddy packets read, for the live steps
     /// <summary>A scripted run with steps (MS2_LIVE_COMBAT_STEP): only then are the sends and protocols read kept as text
     /// and a list for the steps, so a normal session allocates nothing for them.</summary>
-    static readonly bool CommunitySteps = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_STEP"));
+    static readonly bool CommunitySteps = !string.IsNullOrEmpty(TestHooks.Env(Hook.LIVE_COMBAT_STEP));
 
     static void I64(List<byte> b, long v) { I32(b, (int)v); I32(b, (int)(v >> 32)); }
 
@@ -276,3 +277,4 @@ public partial class LiveSession
     string BuddyLine() => $"badge {Buddies.ReceivedCount} online {Buddies.OnlineCount}/{Buddies.Count}: " + string.Join(" ", Buddies.Buddies.Select(b =>
         $"[{b.Name} id={b.Id} friend={b.IsFriend} received={b.Received} waiting={b.Waiting} blocked={b.Blocked} online={b.Online}]"));
 }
+#endif

@@ -68,9 +68,9 @@ public partial class GameFlow : Node
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--flow-shots") shotDir = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--flow-msgbox") { shotDir = args[i + 1]; boxScript = true; }
+        var args = TestHooks.Args();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.FLOW_SHOTS) shotDir = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.FLOW_MSGBOX) { shotDir = args[i + 1]; boxScript = true; }
         GameOptions.Load();   // the client builds CGameOption (LoadLanguageOption, LoadGameOption) at startup, gameoption.cpp:1678-1685
         ScreenMode.ApplyAtStartup();   // then MS2RenderService::OnInit sizes the window from it (ms2renderservice.cpp:699-743)
         Ms2.Formats.World.EffectLod.Set(GameOptions.Current.GraphicOption.EffectStep);   // CGameOption::FUN_141243860 sets the effect service's step (gameoption.cpp:1925)
@@ -280,7 +280,7 @@ public partial class GameFlow : Node
                 if (GetTree().CurrentScene is Ui.LoginScene login) EnterLobbyFrom(login);
                 else Change(LobbyScene);
                 break;
-            case State.Create: CharacterCreateScene.Enter(GetTree(), int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_JOB"), out int scriptedJob) ? scriptedJob : 0); break;   // scripted runs: the job page opens on this job code
+            case State.Create: CharacterCreateScene.Enter(GetTree(), int.TryParse(TestHooks.Env(Hook.LIVE_CREATE_JOB), out int scriptedJob) ? scriptedJob : 0); break;   // scripted runs: the job page opens on this job code
             case State.Loading: BeginLoading(); break;
         }
     }

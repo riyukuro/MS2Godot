@@ -28,7 +28,7 @@ namespace Ms2Godot;
 /// </summary>
 public sealed partial class MemProbe : Node
 {
-    public static string OutPath => System.Environment.GetEnvironmentVariable("MS2_MEMPROBE");
+    public static string OutPath => TestHooks.Env(Hook.MEMPROBE);
     public static bool Enabled => !string.IsNullOrEmpty(OutPath);
 
     ulong next, intervalMs;
@@ -40,7 +40,7 @@ public sealed partial class MemProbe : Node
 
     public override void _Ready()
     {
-        intervalMs = (ulong)(1000 * (double.TryParse(System.Environment.GetEnvironmentVariable("MS2_MEMPROBE_S"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 60));
+        intervalMs = (ulong)(1000 * (double.TryParse(TestHooks.Env(Hook.MEMPROBE_S), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 60));
         rows = new StreamWriter(OutPath, false) { AutoFlush = true };
         caches = new StreamWriter(OutPath + ".caches.tsv", false) { AutoFlush = true };
         rows.WriteLine("unix\tsec\tstep\trss_mb\trss_anon_mb\trss_file_mb\tswap_mb\tgc_heap_mb\tgc_committed_mb\tgc_frag_mb\tgc_total_mb"

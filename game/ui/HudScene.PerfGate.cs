@@ -24,7 +24,7 @@ namespace Ms2Godot.Ui;
 /// </summary>
 public partial class HudScene
 {
-    static readonly string GatePath = System.Environment.GetEnvironmentVariable("MS2_PERF_GATE") is { Length: > 0 } g ? g : null;
+    static readonly string GatePath = TestHooks.Env(Hook.PERF_GATE) is { Length: > 0 } g ? g : null;
     static readonly string[] GateDialogs = { "inventory", "myinfo", "skill", "quest", "worldmap", "shop", "options" };
     const int GateGpuOpenFrom = 10;   // an open's GPU rows start here: the open's own frames and the measured time's 2-frame lag are past
     const int GateRepeats = 3, GateOpenFrames = 3, GateSettle = 300, GateIdle = 300, GateQuiet = 15, GatePer = 100 + GateRepeats * 100;
@@ -167,7 +167,7 @@ public partial class HudScene
         {
             EffectInstance.Count = true;
             var m = GateMark.Now();
-            gateOut["case"] = System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_CASE") ?? "session";
+            gateOut["case"] = TestHooks.Env(Hook.PERF_GATE_CASE) ?? "session";
             gateOut["field"] = new JsonObject
             {
                 ["map"] = "02000001_tw_tria",   // the offline field hud.tscn loads without --field
@@ -181,8 +181,8 @@ public partial class HudScene
                 ["jit_ms"] = Math.Round(TimeSpan.FromTicks(m.JitTicks).TotalMilliseconds, 3),
             };
             // the inputs' fingerprint (run.sh's MS2_PERF_GATE_INPUTS): compare refuses a run whose inputs are not the baseline's
-            gateOut["inputs"] = System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_INPUTS") is { Length: > 0 } inputs ? JsonNode.Parse(inputs) : null;
-            if (System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_GPU") == "1")
+            gateOut["inputs"] = TestHooks.Env(Hook.PERF_GATE_INPUTS) is { Length: > 0 } inputs ? JsonNode.Parse(inputs) : null;
+            if (TestHooks.Env(Hook.PERF_GATE_GPU) == "1")
             {
                 gateRender = new RenderProbe(GetViewport(), true);
                 gateOut["device"] = RenderProbe.Device();
@@ -202,7 +202,7 @@ public partial class HudScene
         int t = gateFrame - GateSettle;
         if (t == -GateQuiet) GateCollect();
         if (t < 0) return;
-        if (t == 0) { GateIdleStart("idle"); if (System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_ATTRIB") == "1") WrapperAttrib.Install(GetTree().Root); }
+        if (t == 0) { GateIdleStart("idle"); if (TestHooks.Env(Hook.PERF_GATE_ATTRIB) == "1") WrapperAttrib.Install(GetTree().Root); }
         if (t == GateIdle) GateIdleEnd();   // its collection is also the first open's (GateQuiet frames before it)
         t -= GateIdle + GateQuiet;
         if (t < 0) return;
@@ -267,7 +267,7 @@ public partial class HudScene
         {
             GateIdleStart("idle_3_open");
             // the window's own attrib numbers: Install resets them (the idle window before it, and each dialog open, added theirs)
-            if (System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_ATTRIB") == "1") WrapperAttrib.Install(GetTree().Root);
+            if (TestHooks.Env(Hook.PERF_GATE_ATTRIB) == "1") WrapperAttrib.Install(GetTree().Root);
         }
         else if (t == 100 + GateIdle) { GateIdleEnd(); CloseAllDialogs(); skillBook?.Close(); }
         // the live field: the per-frame HUD parts a connected field runs (damage numbers, npc HP bars, chat lines), standing
@@ -372,7 +372,7 @@ public partial class HudScene
         GateCollect();   // the setup's own wrappers (FindPlayer, FindChild, the sort, Stance) are not the window's
         GateIdleStart(name);
         gateChurn = true;
-        if (System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_ATTRIB") == "1") WrapperAttrib.Install(GetTree().Root);
+        if (TestHooks.Env(Hook.PERF_GATE_ATTRIB) == "1") WrapperAttrib.Install(GetTree().Root);
     }
 
     void GateLiveEnd()
@@ -419,7 +419,7 @@ public partial class HudScene
     {
         var m = GateMark.Now();
         var o = GateDelta(gateIdle, m);
-        if (System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_ATTRIB") == "1")
+        if (TestHooks.Env(Hook.PERF_GATE_ATTRIB) == "1")
         {
             o["attrib"] = WrapperAttrib.Result();
             o["attrib_us"] = WrapperAttrib.ResultUs();

@@ -133,22 +133,22 @@ public partial class CharacterCreateScene : LobbyFieldScene
 
     protected override string FieldNameFor(string defaultName)
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         if (!argsRead)
         {
             argsRead = true;
             for (int i = 0; i + 1 < args.Length; i++)
             {
-                if (args[i] == "--page") page = args[i + 1] == "create" ? Page.Create : Page.Select;
-                if (args[i] == "--job" && int.TryParse(args[i + 1], out int j)) job = j;
-                if (args[i] == "--hair" && int.TryParse(args[i + 1], out int h)) hairIndex = h;
-                if (args[i] == "--gender") gender = args[i + 1].StartsWith("m", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+                if (args[i] == Flag.PAGE) page = args[i + 1] == "create" ? Page.Create : Page.Select;
+                if (args[i] == Flag.JOB && int.TryParse(args[i + 1], out int j)) job = j;
+                if (args[i] == Flag.HAIR && int.TryParse(args[i + 1], out int h)) hairIndex = h;
+                if (args[i] == Flag.GENDER) gender = args[i + 1].StartsWith("m", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
             }
         }
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--shots") shotDir = args[i + 1];
-            if (args[i] == "--resize" && args[i + 1].Split('x') is [var w, var h] && int.TryParse(w, out int rw) && int.TryParse(h, out int rh)) resizeTo = new Vector2I(rw, rh);
+            if (args[i] == Flag.SHOTS) shotDir = args[i + 1];
+            if (args[i] == Flag.RESIZE && args[i + 1].Split('x') is [var w, var h] && int.TryParse(w, out int rw) && int.TryParse(h, out int rh)) resizeTo = new Vector2I(rw, rh);
         }
         if (string.IsNullOrEmpty(Settings.DataDir)) return defaultName;
         uiPacks = PackSet.Shared(Settings.DataDir);
@@ -611,7 +611,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
             var head = img.GetRegion(new Rect2I((int)r.Left, (int)r.Top, (int)(r.Right - r.Left), (int)(r.Bottom - r.Top)));
             head.Convert(Image.Format.Rgba8);
             head.Resize(ProfileImages.ThumbnailSize, ProfileImages.ThumbnailSize, Image.Interpolation.Trilinear);
-            if (OS.GetEnvironment("MS2_PROFILE_SHOT") is { Length: > 0 } keep) head.SavePng(keep);   // the shot, for a look
+            if (TestHooks.Env(Hook.PROFILE_SHOT) is { Length: > 0 } keep) head.SavePng(keep);   // the shot, for a look
             GD.Print($"profile shot: rect {r} of {size}");
             return head.SavePngToBuffer();
         }

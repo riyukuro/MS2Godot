@@ -80,6 +80,10 @@ PCK = ["project.binary", ".godot/global_script_class_cache.cfg", ".godot/uid_cac
        "*.tscn.remap", "*.tres.remap", "*.cs", "*.uid", "*.gdshader", "*.gdshaderinc", "*.gdshader.remap",
        "*.gdshaderinc.remap", "*.tres", "*.res", "*.scn", "icon.svg", "default_bus_layout.tres"]
 
+# test and probe scenes: the export presets leave them out (exclude_filter), and a pack holding one fails here
+DEV_SCENES = ["tests/*", "audio_probe.tscn*", "net/Replay.tscn*", "ui/as3view.tscn*", "ui/viewer.tscn*", "ui/loadingshot.tscn*",
+              "ui/native/native_widgets.tscn*"]
+
 # --- what never ships -------------------------------------------------------------------------------------------------
 GAME_EXT = {
     # packs and their contents (Xml.m2d, Resource/*.m2d)
@@ -349,6 +353,8 @@ def check_pck(e, tracked):
         why = game_like(name, head)
         if why:
             bad.append(f"{where}: {why}")
+        elif match(name, DEV_SCENES):
+            bad.append(f"{where}: a test or probe scene (the export presets leave these out)")
         elif not match(name, PCK):
             bad.append(f"{where}: not on the pack allow-list (tools/release/package-check.py)")
         elif name.endswith(".cs") and GENERATED_MARK in data[off:off + size]:

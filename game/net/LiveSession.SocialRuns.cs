@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -246,3 +247,4 @@ public partial class LiveSession
     string MentorLine() =>
         $"mentors [{string.Join("; ", Mentoring.Mentors.Select(m => $"{m.Name} {m.A} online {m.Online}"))}] mentees [{string.Join("; ", Mentoring.Mentees.Select(m => $"{m.Name} {m.A} online {m.Online}"))}]";
 }
+#endif

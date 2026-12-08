@@ -16,7 +16,7 @@ namespace Ms2Godot.Ui;
 /// </summary>
 public partial class HudScene
 {
-    static readonly int GateRemoteCount = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_REMOTES"), out var gr) && gr >= 0 ? gr : 20;
+    static readonly int GateRemoteCount = int.TryParse(TestHooks.Env(Hook.PERF_GATE_REMOTES), out var gr) && gr >= 0 ? gr : 20;
     const int GateRemoteSettle = 120, GateRemoteBase = 0x10000;
     Net.RemoteLayer gateRemotes;
     System.Numerics.Vector3[] gateRemoteAt;      // each player's place, in the packets' coordinates (z up)
@@ -85,7 +85,7 @@ public partial class HudScene
         GateIdleStart("remotes");
         gateRemoteFrame = 0;
         gateRemoteChurn = gateRemotes != null;
-        if (System.Environment.GetEnvironmentVariable("MS2_PERF_GATE_ATTRIB") == "1") WrapperAttrib.Install(GetTree().Root);
+        if (TestHooks.Env(Hook.PERF_GATE_ATTRIB) == "1") WrapperAttrib.Install(GetTree().Root);
     }
 
     void GateRemotesEnd()

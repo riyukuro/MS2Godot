@@ -22,7 +22,7 @@ public static class WebBrowser
     /// file, the address is appended to that file instead and no browser starts (for a check on a display nobody watches).</summary>
     static void Open(string target)
     {
-        string log = System.Environment.GetEnvironmentVariable("MS2_SHELL_OPEN_LOG");
+        string log = TestHooks.Env(Hook.SHELL_OPEN_LOG);
         if (!string.IsNullOrEmpty(log)) { System.IO.File.AppendAllText(log, target + "\n"); return; }
         OS.ShellOpen(target);
     }

@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
@@ -57,7 +58,7 @@ public partial class ReplayField : Field
 
     void ParseArgs()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i < args.Length; i++)
         {
             string v = i + 1 < args.Length ? args[i + 1] : null;
@@ -87,7 +88,7 @@ public partial class ReplayField : Field
     protected override string FieldNameFor(string defaultName)
     {
         ParseArgs();
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--field") return args[i + 1];
         if (recordingPath == null) { GD.PushError("--recording FILE.msb is required"); return defaultName; }
         file = MsbFile.Read(recordingPath);
@@ -119,7 +120,7 @@ public partial class ReplayField : Field
         npcs = new NpcLayer(packs, builder, npcTable, this) { SpawnAnimation = new Ms2.Formats.World.FieldSpawnPoints(map.Entities).Find };
         skills = SkillTable.For(packs);
         combat = new CombatLayer(packs, builder, EffectTable.For(packs), this) { Lease = ModelLease };
-        if (System.Environment.GetEnvironmentVariable("MS2_NOPARTICLES") != null) combat.Particles = false;
+        if (TestHooks.Env(Hook.NOPARTICLES) != null) combat.Particles = false;
         npcs.Combat = combat;
         AddChild(tags = new LiveNameTags(packs));
         npcs.Tags = tags;
@@ -285,7 +286,7 @@ public partial class ReplayField : Field
     {
         int before = combat.ParticleSystemsRun;
         combat.PlayEffect(id, at, yaw, casterKind);
-        if (System.Environment.GetEnvironmentVariable("MS2_FXLOG") != null && combat.ParticleSystemsRun > before) GD.Print($"fx {id} at {replay.Stream.PlayedSeconds:F1}s systems +{combat.ParticleSystemsRun - before}");
+        if (TestHooks.Env(Hook.FXLOG) != null && combat.ParticleSystemsRun > before) GD.Print($"fx {id} at {replay.Stream.PlayedSeconds:F1}s systems +{combat.ParticleSystemsRun - before}");
     }
 
     void OnDamage(SkillDamage d)
@@ -448,3 +449,4 @@ public partial class ReplayField : Field
     void ReportChecks3() => GD.Print($"npcs: {npcs.Spawned} spawned ({npcs.NoRow} without a table row, {npcs.NoModel} without a model in the local data: {string.Join(", ", npcs.MissingModels.Take(8))}), {npcs.SequencesPlayed} sequences played, {npcs.SequencesMissing} sequence ids without a kf; equips: {equip.Loaded} item models applied, {equip.NoModelEntry} items without an itemmodel entry, {equip.NoAsset} without a usable asset, {equip.Failed} failed; {equip.MissingIds.Count} distinct ids missing from the local data");
     void ReportChecks2() => GD.Print($"replay done: {checkedActors} player checks, {mismatches} mismatches");
 }
+#endif

@@ -650,7 +650,7 @@ public partial class As3View : Node2D
     // ---- MS2_PERF_SYNCCHECK ----------------------------------------------------------------------------------------
 
     /// <summary>MS2_PERF_SYNCCHECK: after every sync, a full sync checks that the marked one left nothing to change.</summary>
-    internal static readonly bool SyncCheck = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_PERF_SYNCCHECK"));
+    internal static readonly bool SyncCheck = !string.IsNullOrEmpty(TestHooks.Env(Hook.PERF_SYNCCHECK));
 
     /// <summary>MS2_PERF_SYNCCHECK: this view runs the check sync after each sync (off for a view whose own history is under test).</summary>
     internal bool Checks = SyncCheck;
@@ -716,7 +716,7 @@ public partial class As3View : Node2D
         {
             var o = (at as Entry)?.Obj ?? at as AsDisplayObject;
             string where = o != null ? $"{o.Class?.LocalName} {o.InstanceName}" : at is Node n ? n.Name.ToString() : "";
-            GD.PrintErr($"MS2_PERF_SYNCCHECK {Player.Main?.Key}: {what} at {where}");
+            GD.PrintErr($"{Hook.PERF_SYNCCHECK} {Player.Main?.Key}: {what} at {where}");
         }
     }
 

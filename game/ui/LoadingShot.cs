@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
@@ -26,7 +27,7 @@ public partial class LoadingShot : Node
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         int map = 0;
         for (int i = 0; i < args.Length; i++)
             switch (args[i])
@@ -72,3 +73,4 @@ public partial class LoadingShot : Node
         next++;
     }
 }
+#endif

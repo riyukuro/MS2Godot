@@ -127,6 +127,11 @@ class PackageCheckTest(unittest.TestCase):
         bad = self.run_check(export(self.root, pck_files={**GOOD_PCK, "ui/skin.dds": b"DDS " + b"\0" * 60}))
         self.assert_fails(bad, "ui/skin.dds")
 
+    def test_pack_with_a_test_scene_fails(self):
+        for i, name in enumerate(("tests/hud_once.tscn.remap", "tests/GpuCensus.cs", "audio_probe.tscn.remap", "net/Replay.tscn.remap")):
+            bad = self.run_check(export(os.path.join(self.root, str(i)), pck_files={**GOOD_PCK, name: b"[remap]"}))
+            self.assertTrue(any("test or probe scene" in b for b in bad), (name, bad))
+
     def test_pack_with_game_file_under_an_allowed_name_fails(self):
         bad = self.run_check(export(self.root, pck_files={**GOOD_PCK, "ui/look.tres": b"CWS\x0a" + b"\0" * 60}))
         self.assert_fails(bad, "ui/look.tres: starts like a game file")

@@ -37,7 +37,7 @@ public sealed partial class SwooshEffect : MeshInstance3D
     }
     TrailNode trail1, trail2;
     public static int Made, NodesMissing, Laid;
-    static readonly bool FxTrace = System.Environment.GetEnvironmentVariable("MS2_LIVE_FX_TRACE") == "1";
+    static readonly bool FxTrace = TestHooks.Env(Hook.LIVE_FX_TRACE) == "1";
 
     SwooshEffect(EffectStripParam param, SwooshTrail trail, Node3D actor, Material material, float delay, float life)
     {

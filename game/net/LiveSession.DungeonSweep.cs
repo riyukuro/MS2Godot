@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -51,8 +52,8 @@ public partial class LiveSession
         int clearSecs = a.Length > 1 ? int.Parse(a[1]) : 120;
         int from = a.Length > 2 ? int.Parse(a[2]) : 0;
         int count = a.Length > 3 ? int.Parse(a[3]) : int.MaxValue;
-        string outPath = System.Environment.GetEnvironmentVariable("MS2_DSWEEP_OUT");
-        bool roomEnter = System.Environment.GetEnvironmentVariable("MS2_DSWEEP_ENTER") == "room";
+        string outPath = TestHooks.Env(Hook.DSWEEP_OUT);
+        bool roomEnter = TestHooks.Env(Hook.DSWEEP_ENTER) == "room";
         if (!File.Exists(a[0]) || string.IsNullOrEmpty(outPath)) { check($"{step}: the list file and MS2_DSWEEP_OUT", false); return true; }
         var rows = ReadSweepRows(File.ReadLines(a[0])).Skip(from).Take(count).ToList();
         if (!File.Exists(outPath))
@@ -280,7 +281,7 @@ public partial class LiveSession
         uint[] rooms = a[1] is "" or "none" ? [] : a[1].Split('/').Select(uint.Parse).ToArray();
         int secs = a.Length > 2 ? int.Parse(a[2]) : 120;
         int wait = a.Length > 3 ? int.Parse(a[3]) : 0;
-        string outPath = System.Environment.GetEnvironmentVariable("MS2_MSEARCH_OUT");
+        string outPath = TestHooks.Env(Hook.MSEARCH_OUT);
         var t0 = DateTime.UtcNow;
         int? home = FieldId;
         var errors = new List<string>();
@@ -355,3 +356,4 @@ public partial class LiveSession
         return true;
     }
 }
+#endif

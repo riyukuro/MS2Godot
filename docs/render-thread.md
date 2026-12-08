@@ -215,7 +215,7 @@ Upstream's fix (Godot pull request #123998: the bytes are hashed through `memcpy
 Repro: `engine/repro/bonehash/run.sh <editor> <out dir> <release template>...` exports the project once and runs it on
 each template. 50 rounds of adding, removing, branching out, building off-tree and reparenting `BoneAttachment3D` nodes
 check the connection count 650 times; a template without the fix gets 400 of them wrong and logs 600 disconnect
-errors. In the game, `res://tests/bone_unbind.tscn` (run in an export with `MS2_CHECK_SCENE`) checks the same.
+errors. In the game, `res://tests/bone_unbind.tscn` (run in an export built with `Ms2TestHooks=true` and the preset's `tests/*` exclusion lifted, with `MS2_CHECK_SCENE`; the player export has neither) checks the same.
 
 ### 7. Engine calls into C# scripts ask the managed side for methods the class does not have (fixed upstream in 4.8)
 

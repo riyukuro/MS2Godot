@@ -28,7 +28,7 @@ namespace Ms2Godot;
 /// </summary>
 public sealed partial class StallRecorder : Node
 {
-    public static string OutPath => System.Environment.GetEnvironmentVariable("MS2_STALL");
+    public static string OutPath => TestHooks.Env(Hook.STALL);
     public static bool Enabled => !string.IsNullOrEmpty(OutPath);
     /// <summary>The label of what the game is doing now, written into each row (a live harness step). Set it only from the main thread.</summary>
     public static string Step = "";
@@ -38,10 +38,10 @@ public sealed partial class StallRecorder : Node
     public enum Phase { Input, Physics, Gap, Process, Post, Draw, Count }
     static readonly string[] PhaseNames = { "input", "phys", "gap", "proc", "post", "draw" };
 
-    readonly double thresholdMs = EnvDouble("MS2_STALL_MS", 50);
-    readonly int sampleMs = (int)EnvDouble("MS2_STALL_SAMPLE_MS", 2);
+    readonly double thresholdMs = EnvDouble(Hook.STALL_MS, 50);
+    readonly int sampleMs = (int)EnvDouble(Hook.STALL_SAMPLE_MS, 2);
     static double EnvDouble(string name, double fallback) =>
-        double.TryParse(System.Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0 ? v : fallback;
+        double.TryParse(TestHooks.Env(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0 ? v : fallback;
 
     // Main-thread frame state. The sampler reads frameStart, frameNo and phase without a lock (single writer, torn reads are harmless).
     long frameStart, physStart, physSum, procStart, procEnd, preDraw;

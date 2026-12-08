@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,19 +46,6 @@ public partial class LiveSession
     static int cubeEditKey = -1, cubeEditItem;
     static float cubeEditRotation;
     static int ItemAt(Ms2.Ui.CubeCellMap cells, int key) => cells.TryCubeItemAtKey(key, out var it) && it != null ? it.ItemId : 0;
-    /// <summary>The own skill book's skills listed for the field's effect preload, and their effects' sounds, the attack
-    /// voice and the hit sounds of their attacks decoded ahead (FieldAudio.PredecodeOwnSounds, PredecodeHitSounds).</summary>
-    void ListOwnBook()
-    {
-        var field = triggerFieldOf(this);
-        field?.EffectPreloader?.AddBook(SkillBook);
-        if (field == null || FieldAudio.Instance is not { } audio) return;
-        audio.PredecodeHitSounds(field.EffectPreloader);
-        if (Me.User is { } me) audio.PredecodeOwnSounds(field.EffectPreloader, me.JobCode, me.Gender);
-    }
-
-    static Field triggerFieldOf(LiveSession live) => live.triggerField != null && GodotObject.IsInstanceValid(live.triggerField) ? live.triggerField : null;
-
     static long BagSum(LiveSession live) { long n = 0; foreach (var i in live.Items.All) n += i.Amount; return n; }
 
     /// <summary>The sequence each worn kfm model of the own pc plays (<see cref="EquipApplier.KfmPlaying"/>), one line.</summary>
@@ -86,8 +74,8 @@ public partial class LiveSession
 
     static async Task CombatRunSteps(GameFlow flow, Func<int, Task> frames, Func<Func<bool>, int, Task> until, string stepsOverride)
     {
-        string steps = stepsOverride ?? System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_STEP");
-        string shots = System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_SHOTS");
+        string steps = stepsOverride ?? TestHooks.Env(Hook.LIVE_COMBAT_STEP);
+        string shots = TestHooks.Env(Hook.LIVE_COMBAT_SHOTS);
         if (string.IsNullOrEmpty(steps) || flow.GetTree().CurrentScene is not Ui.HudScene hud || Instance is not { } live) return;
         if (!string.IsNullOrEmpty(shots)) DirAccess.MakeDirRecursiveAbsolute(shots);
         void LogInteract(string step, Ms2.Ui.LiveInteractObject o)
@@ -129,12 +117,12 @@ public partial class LiveSession
                 for (int x = 0; x < img.GetWidth(); x += 24) { float l = img.GetPixel(x, y).Luminance; lo = Mathf.Min(lo, l); hi = Mathf.Max(hi, l); }
             Check($"{what}: the frame is not one colour (luminance {lo:0.00} to {hi:0.00})", hi - lo > 0.05f);
         }
-        string Env(string k, string d) => System.Environment.GetEnvironmentVariable(k) is { Length: > 0 } v ? v : d;
+        string Env(string k, string d) => TestHooks.Env(k) is { Length: > 0 } v ? v : d;
         // MS2_LIVE_BUFF_SHOTS=N: the first N buff keep effects (RemoteLayer.BuffEffectPlayed, on any owner) shot that many frames
         // after they are kept (MS2_LIVE_BUFF_SHOT_FRAMES, "2" by default, "a/b/..." for more), during whatever step waits frames then
-        if (int.TryParse(Env("MS2_LIVE_BUFF_SHOTS", "0"), out int buffShots) && buffShots > 0)
+        if (int.TryParse(Env(Hook.LIVE_BUFF_SHOTS, "0"), out int buffShots) && buffShots > 0)
         {
-            var at = Env("MS2_LIVE_BUFF_SHOT_FRAMES", "2").Split('/').Select(int.Parse).ToArray();
+            var at = Env(Hook.LIVE_BUFF_SHOT_FRAMES, "2").Split('/').Select(int.Parse).ToArray();
             int since = -1, taken = 0;
             string name = null;
             RemoteLayer.BuffEffectPlayed += (fx, owner, h) =>
@@ -160,7 +148,7 @@ public partial class LiveSession
         // worn already, as a created character of another server's data
         bool EquipDirect(int itemId, bool another)
         {
-            if (Env("MS2_LIVE_EQUIP_DIRECT", "0") != "1" || live.Inventory?.RequestEquip is not { } send) return false;
+            if (Env(Hook.LIVE_EQUIP_DIRECT, "0") != "1" || live.Inventory?.RequestEquip is not { } send) return false;
             var worn = live.Me.Equips;
             foreach (var e in live.Items.All)
             {
@@ -347,13 +335,13 @@ public partial class LiveSession
         async Task EnsureCombatWeapon()
         {
             if (live.Me.Equips?.Any(e => e.Slot == Ms2.Net.Packets.EquipSlot.RH) == true) return;
-            int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
+            int weapon = int.Parse(Env(Hook.LIVE_COMBAT_WEAPON, "0"));
             if (weapon <= 0) weapon = Ms2.Ui.Items.WeaponStance.StartItemIds(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), live.Me.User?.JobCode ?? 0).FirstOrDefault(IsWeaponId);
             if (weapon <= 0) { GD.Print($"live: combat: no weapon worn and none known for job {live.Me.User?.JobCode}; the hits are bare-handed"); return; }
             GD.Print($"live: combat: no weapon worn, equipping {weapon}");
             await EquipWeaponItem(weapon);
         }
-        int aimMobs = 0, aimKills = 0, numbers = 0, kills = 0, npcs = 0, storeItem = int.Parse(Env("MS2_LIVE_STORE_ITEM", "0").Split(';')[0]);
+        int aimMobs = 0, aimKills = 0, numbers = 0, kills = 0, npcs = 0, storeItem = int.Parse(Env(Hook.LIVE_STORE_ITEM, "0").Split(';')[0]);
         long mesoDelta = 0, lockUid = 0;
         int lockId = 0;
         var hitCount = new System.Collections.Generic.Dictionary<FieldNpcs.Placed, int>();
@@ -1682,7 +1670,7 @@ public partial class LiveSession
                 var cine = live.Cinematic;
                 var viewLayers = Ms2Godot.Ui.MovieLayerHost.Layers;
                 cine.Apply(new Ms2.Net.Packets.CinematicPacket.KeyMode(true));
-                cine.Apply(new Ms2.Net.Packets.CinematicPacket.SetSkip(2, System.Environment.GetEnvironmentVariable("MS2_LIVE_SKIP_MSG") ?? "1"));
+                cine.Apply(new Ms2.Net.Packets.CinematicPacket.SetSkip(2, TestHooks.Env(Hook.LIVE_SKIP_MSG) ?? "1"));
                 await frames(60);
                 Check($"{step}: the sub scene is up with a skip question to ask (key mode {cine.KeyMode}, skip state {cine.SkipState})", cine.KeyMode && cine.SkipState == 2);
                 Check($"{step}: the box's own layer is hidden in the sub scene", !viewLayers.IsVisible(Ms2.Ui.CommonDepth.Dialog));
@@ -2983,7 +2971,7 @@ public partial class LiveSession
             {
                 int mob = int.Parse(step[7..]);
                 string tag = $"exporb{mob}";
-                double slow = double.Parse(Env("MS2_LIVE_ORB_SCALE", "0.2"), System.Globalization.CultureInfo.InvariantCulture);
+                double slow = double.Parse(Env(Hook.LIVE_ORB_SCALE, "0.2"), System.Globalization.CultureInfo.InvariantCulture);
                 int added = npcs, expSeen = 0, dropFrame = -1, frame = 0;
                 var orbLayer = live.ExpOrbs;
                 Check($"{step}: the field has an exp orb layer", orbLayer != null);
@@ -3001,7 +2989,7 @@ public partial class LiveSession
                 var target = lastNpc;
                 if (target == null || npcs == added) { live.NpcExpShown -= OnExp; live.DropAdded -= OnDrop; Check($"{step}: the mob is in the field", false); continue; }
                 targetId = target.ObjectId;
-                int presses = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "30"));
+                int presses = int.Parse(Env(Hook.LIVE_COMBAT_PRESSES, "30"));
                 for (int f = 0; f < presses * 80 && expSeen == 0; f++)
                 {
                     if (!GodotObject.IsInstanceValid(target.Root)) break;   // the mob died and was freed before its exp showed
@@ -3009,7 +2997,7 @@ public partial class LiveSession
                     if (f % 80 == 20) hud.AttackScripted();
                     await frames(1);
                 }
-                if (expSeen == 0 && Env("MS2_LIVE_LOOT_FINISH", "0") == "1") { hud.SubmitChatLine("/kill near --distance 600"); await until(() => expSeen != 0, 60 * 8); }
+                if (expSeen == 0 && Env(Hook.LIVE_LOOT_FINISH, "0") == "1") { hud.SubmitChatLine("/kill near --distance 600"); await until(() => expSeen != 0, 60 * 8); }
                 Check($"{step}: the death sequence ended with an exp", expSeen != 0);
                 var marks = new[] { 0.1f, 0.4f, 0.7f };
                 int mi = 0, afterArrival = -1;
@@ -3065,7 +3053,7 @@ public partial class LiveSession
             {
                 if (HarnessSteps.Kill(step) is not { } ks) { Check($"{step}: kill:<npc id|any|boss>[:count]", false); continue; }
                 int id = ks.Id, count = ks.Count;
-                int need = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "20")), dead = 0;
+                int need = int.Parse(Env(Hook.LIVE_COMBAT_PRESSES, "20")), dead = 0;
                 string failWhy = null;
                 int? field = live.FieldId;
                 for (int i = 0; i < count && live.FieldId == field; i++)
@@ -3083,7 +3071,7 @@ public partial class LiveSession
                         dist = hud.FaceScripted(target.Position); hud.DriveScripted(new Vector2(0, 1), false); await frames(1);
                     }
                     hud.DriveEnd(); await frames(20);
-                    if (dist > 250 && Alive(target) && Env("MS2_LIVE_WALK_ONLY", "0") == "1")      // as a player: attack from where the walk stopped
+                    if (dist > 250 && Alive(target) && Env(Hook.LIVE_WALK_ONLY, "0") == "1")      // as a player: attack from where the walk stopped
                         GD.Print($"live: combat {step}: the walk stopped at distance {dist:F0} (blocked; MS2_LIVE_WALK_ONLY puts nobody), at {live.player.GlobalPosition}");
                     else if (dist > 250 && Alive(target))
                     {      // no path finding: a wall between stops the straight walk, so the pc is put 150 from the npc on the line to it
@@ -3106,10 +3094,10 @@ public partial class LiveSession
                     bool PcDisabled() => live.Me.Dead || (live.OwnBuffList?.IsStunned ?? false);
                     // a boss takes many more presses than a mob (MS2_LIVE_COMBAT_PRESSES sets either) and a time limit ends a press run
                     // that no hit moves (MS2_LIVE_KILL_SECS, 240)
-                    int cap = Env("MS2_LIVE_COMBAT_PRESSES", "") != "" ? need : (target.Row?.IsBoss == true ? Math.Max(need, 150) : need);
-                    int limitFrames = 60 * int.Parse(Env("MS2_LIVE_KILL_SECS", "240"));
+                    int cap = Env(Hook.LIVE_COMBAT_PRESSES, "") != "" ? need : (target.Row?.IsBoss == true ? Math.Max(need, 150) : need);
+                    int limitFrames = 60 * int.Parse(Env(Hook.LIVE_KILL_SECS, "240"));
                     long hpFirst = Probe().Hp, hpLast = hpFirst;
-                    int frameBudget = limitFrames; bool timedOut = false; var killClock = System.Diagnostics.Stopwatch.StartNew(); int killSecs = int.Parse(Env("MS2_LIVE_KILL_SECS", "240"));      // wall clock too: a run at a few frames a second would take minutes of real time for the frame count
+                    int frameBudget = limitFrames; bool timedOut = false; var killClock = System.Diagnostics.Stopwatch.StartNew(); int killSecs = int.Parse(Env(Hook.LIVE_KILL_SECS, "240"));      // wall clock too: a run at a few frames a second would take minutes of real time for the frame count
                     var lastNpcAt = target.Position; int reput = 0;
                     // a dead pc's press is refused by the client's own cast gate (hp < 1), so pressing on would only pad the count
                     for (; press < cap && Alive(target) && kills == before && questProgress == progressBefore && live.FieldId == field && !live.Me.Dead; press++)
@@ -3120,7 +3108,7 @@ public partial class LiveSession
                         if (!Alive(target)) break;      // it died while the pc waited out a stun
                         lastNpcAt = target.Position;
                         dist = hud.FaceScripted(lastNpcAt);
-                        if (Math.Abs(live.player.GlobalPosition.Y - lastNpcAt.Y) > 150 && reput < 4 && Alive(target) && Env("MS2_LIVE_WALK_ONLY", "0") != "1")
+                        if (Math.Abs(live.player.GlobalPosition.Y - lastNpcAt.Y) > 150 && reput < 4 && Alive(target) && Env(Hook.LIVE_WALK_ONLY, "0") != "1")
                         {      // the pc fell to another floor than the boss's: put it beside the boss again at the boss's own height
                             reput++;
                             var aw = live.player.GlobalPosition - lastNpcAt; aw.Y = 0;
@@ -3131,7 +3119,7 @@ public partial class LiveSession
                             dist = hud.FaceScripted(lastNpcAt = target.Position);
                             GD.Print($"live: combat {step}: the pc stood {live.player.GlobalPosition.Y - lastNpcAt.Y:F0} off the boss's height, put again beside it ({reput}): pc {live.player.GlobalPosition}, npc {lastNpcAt}");
                         }
-                        if (dist > 300 && Alive(target) && Env("MS2_LIVE_WALK_ONLY", "0") != "1")      // the boss moved off: walk to it again
+                        if (dist > 300 && Alive(target) && Env(Hook.LIVE_WALK_ONLY, "0") != "1")      // the boss moved off: walk to it again
                         {
                             far++;
                             for (int walk = 0; walk < 60 * 4 && dist > 200 && Alive(target); walk++) { dist = hud.FaceScripted(lastNpcAt = target.Position); hud.DriveScripted(new Vector2(0, 1), false); await frames(1); frameBudget--; }
@@ -3230,7 +3218,7 @@ public partial class LiveSession
                 Check($"moviereal {how}: a cut scene movie plays ({live.Movie.Path})", live.Movie.IsPlaying);
                 if (!live.Movie.IsPlaying) continue;
                 int id = live.Movie.CutSceneId, sends = live.Movie.Sends;
-                await frames(60 * int.Parse(Env("MS2_LIVE_MOVIE_INTO", "6")));
+                await frames(60 * int.Parse(Env(Hook.LIVE_MOVIE_INTO, "6")));
                 MovieLog("playing");
                 Shot($"moviereal_{how}_playing.png");
                 if (how != "end")
@@ -3869,7 +3857,7 @@ public partial class LiveSession
                 int tries = raw ? 1 : c.Length > 1 ? int.Parse(c[1]) : 4;
                 const int rawKey = 0x7e000003;
                 bool rawRemoved = false;
-                int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                int mob = int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0")), added = npcs;
                 for (int e = 0; e < 3 && hud.EscScripted(); e++) await frames(30);      // the windows a login opens, off the shots
                 hud.SubmitChatLine("/npc " + mob);
                 await until(() => npcs > added, 60 * 5); await frames(120);
@@ -4265,7 +4253,7 @@ public partial class LiveSession
             if (step.StartsWith("killcount:"))      // killcount:<mobs>[:<npc id>[:noai]]: that many mobs (MS2_LIVE_COMBAT_MOB without an id; noai: spawned without their AI, so they stand and never hit back) spawned beside the player, the first one's level checked against the own (calcKillCount counts a mob of level 50 or more, or one at most 5 levels off; the step never changes the character's level: pick a mob within the gap or use a new character), then each faced and attacked in turn; checks: the kill counter shows a count of 3 or more with the movie up, then hides once 5 s pass with no kill
             {
                 var a = step.Split(':');
-                int count = int.Parse(a[1]), mob = a.Length > 2 ? int.Parse(a[2]) : int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0"));
+                int count = int.Parse(a[1]), mob = a.Length > 2 ? int.Parse(a[2]) : int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0"));
                 var kc = live.KillCount;
                 Check("the HUD has the kill counter", kc != null);
                 if (kc == null) continue;
@@ -4340,7 +4328,7 @@ public partial class LiveSession
                 await until(() => npcs - added >= mobs, 60 * 10); await frames(10);
                 // MS2_LIVE_MESOBURST_PRESSES: attack presses at the mobs first, for a server whose GM kill records no damage
                 // dealer and so drops nothing (the upstream server)
-                for (int i = 0, presses = int.Parse(Env("MS2_LIVE_MESOBURST_PRESSES", "0")); i < presses && lastNpc != null; i++)
+                for (int i = 0, presses = int.Parse(Env(Hook.LIVE_MESOBURST_PRESSES, "0")); i < presses && lastNpc != null; i++)
                 {
                     hud.FaceScripted(lastNpc.Position); await frames(4); hud.AttackScripted(); await frames(24);
                 }
@@ -4629,7 +4617,7 @@ public partial class LiveSession
                 if (parts[^1] == "new") parts = parts[..^1];
                 uint sid = uint.Parse(parts[0]);
                 int gap = parts.Length > 1 ? int.Parse(parts[1]) : 165;
-                int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                int mob = int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0")), added = npcs;
                 if (step.EndsWith(":new") || aimMobs == 0 || kills > aimKills)
                 {
                     aimMobs++; aimKills = kills;
@@ -4657,10 +4645,10 @@ public partial class LiveSession
             // spirit and stamina before and after, own buffs, server refusals, kills and the quick slots' cooldown answer
             if (step.StartsWith("sweep:"))
             {
-                int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0"));
-                int watch = int.Parse(Env("MS2_LIVE_SWEEP_FRAMES", "150"));
+                int mob = int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0"));
+                int watch = int.Parse(Env(Hook.LIVE_SWEEP_FRAMES, "150"));
                 // the own pc walks in until the mob is this near (melee skills reach less than the default)
-                float near = float.Parse(Env("MS2_LIVE_SWEEP_NEAR", "200"), System.Globalization.CultureInfo.InvariantCulture);
+                float near = float.Parse(Env(Hook.LIVE_SWEEP_NEAR, "200"), System.Globalization.CultureInfo.InvariantCulture);
                 int fx = 0, buffs = 0, buffEnds = 0, buffUpdates = 0;
                 // the ids the cast's window added (a field's recovery region adds its own again and again, so the ids, not a count)
                 var buffIds = new System.Collections.Generic.List<uint>();
@@ -5482,7 +5470,7 @@ public partial class LiveSession
                 var parts = step[5..].Split(':');
                 uint sid = uint.Parse(parts[0]);
                 int gap = parts.Length > 1 ? int.Parse(parts[1]) : 165;
-                bool onKeep = parts.Length > 2 && System.Environment.GetEnvironmentVariable("MS2_LIVE_FX_TRACE") == "1";
+                bool onKeep = parts.Length > 2 && TestHooks.Env(Hook.LIVE_FX_TRACE) == "1";
                 if (gap > 60 && !onKeep) Shot($"cast{sid}_0.png");
                 int kept = 0, keepShotAt = -1, frame = 0;
                 void Kept(string fx) { kept++; if (keepShotAt < 0) keepShotAt = frame + 2; }
@@ -5623,7 +5611,7 @@ public partial class LiveSession
                     }
                     case "storegive":
                     {
-                        foreach (var cand in Env("MS2_LIVE_STORE_ITEM", "0").Split(';'))      // the first id the GM item command gives
+                        foreach (var cand in Env(Hook.LIVE_STORE_ITEM, "0").Split(';'))      // the first id the GM item command gives
                         {
                             storeItem = sid = int.Parse(cand); bag0 = Bag();
                             hud.SubmitChatLine($"/item {sid} --amount {arg}");
@@ -5741,7 +5729,7 @@ public partial class LiveSession
                         break;
                     case "baggive": case "bagkeep":
                     {
-                        int id = int.Parse(Env(name == "baggive" ? "MS2_LIVE_BAG_ITEM" : "MS2_LIVE_BAG_KEEP", "0"));
+                        int id = int.Parse(Env(name == "baggive" ? Hook.LIVE_BAG_ITEM : Hook.LIVE_BAG_KEEP, "0"));
                         long n0 = Count(id);
                         hud.SubmitChatLine(name == "baggive" ? $"/item {id} --amount {arg}" : $"/item {id}");
                         await until(() => Count(id) != n0, 60 * 5); await frames(30);
@@ -5750,7 +5738,7 @@ public partial class LiveSession
                     }
                     case "bagsort":      // bagsort[:item id]: the tab of that item, else of MS2_LIVE_BAG_ITEM
                     {
-                        int id = arg.Length > 0 ? int.Parse(arg) : int.Parse(Env("MS2_LIVE_BAG_ITEM", "0")); int tab = live.Items.TabOf(id);
+                        int id = arg.Length > 0 ? int.Parse(arg) : int.Parse(Env(Hook.LIVE_BAG_ITEM, "0")); int tab = live.Items.TabOf(id);
                         long n0 = Count(id); int changed = 0;
                         System.Action<long> onChanged = _ => changed++;
                         live.Items.Changed += onChanged;
@@ -5764,7 +5752,7 @@ public partial class LiveSession
                     }
                     case "bagui":
                     {
-                        int id = int.Parse(Env("MS2_LIVE_BAG_ITEM", "0")); long n0 = Count(id);
+                        int id = int.Parse(Env(Hook.LIVE_BAG_ITEM, "0")); long n0 = Count(id);
                         string slot = hud.BagSlotScripted(id, live.Items.TabOf(id));
                         Check("the pointer is over the bag", await Pointer(true));
                         Check($"the drag ended on no slot ({slot})", slot != null && hud.BagDragEndScripted(slot));
@@ -5774,7 +5762,7 @@ public partial class LiveSession
                     }
                     case "bagdrop":
                     {
-                        int id = int.Parse(Env("MS2_LIVE_BAG_ITEM", "0")); long n0 = Count(id); int n = int.Parse(arg);
+                        int id = int.Parse(Env(Hook.LIVE_BAG_ITEM, "0")); long n0 = Count(id); int n = int.Parse(arg);
                         string slot = hud.BagSlotScripted(id, live.Items.TabOf(id));
                         var held = live.Items.All.FirstOrDefault(e => e.Id == id);
                         Check("the pointer is over the field", await Pointer(false));
@@ -5803,7 +5791,7 @@ public partial class LiveSession
                     }
                     case "bagdestroy":
                     {
-                        int id = int.Parse(Env("MS2_LIVE_BAG_KEEP", "0")); long n0 = Count(id);
+                        int id = int.Parse(Env(Hook.LIVE_BAG_KEEP, "0")); long n0 = Count(id);
                         string slot = hud.BagSlotScripted(id, live.Items.TabOf(id));
                         var held = live.Items.All.FirstOrDefault(e => e.Id == id);
                         GD.Print($"live: combat bag destroy target {held?.Uid} rule {held?.Transfer.Rule}");
@@ -5820,7 +5808,7 @@ public partial class LiveSession
                     }
                     case "bagsearch":      // the search of MS2_LIVE_BAG_ITEM's name in another case, then of a name no item has
                     {
-                        int id = int.Parse(Env("MS2_LIVE_BAG_ITEM", "0"));
+                        int id = int.Parse(Env(Hook.LIVE_BAG_ITEM, "0"));
                         string slot = hud.BagSlotScripted(id, live.Items.TabOf(id));
                         string itemName = hud.BagItemName(slot) ?? "";
                         string query = new string(itemName.Select(ch => ch >= 'a' && ch <= 'z' ? (char)(ch - 32) : ch).ToArray());
@@ -5839,7 +5827,7 @@ public partial class LiveSession
                     }
                     case "bagexpand":      // bagexpand[:item id], as bagsort
                     {
-                        int id = arg.Length > 0 ? int.Parse(arg) : int.Parse(Env("MS2_LIVE_BAG_ITEM", "0")); int tab = live.Items.TabOf(id);
+                        int id = arg.Length > 0 ? int.Parse(arg) : int.Parse(Env(Hook.LIVE_BAG_ITEM, "0")); int tab = live.Items.TabOf(id);
                         hud.BagSlotScripted(id, tab);
                         long merat0 = hud.WalletMerat;
                         if (merat0 < 390) { hud.SubmitChatLine("/player currency meret 390"); await until(() => hud.WalletMerat >= 390, 60 * 5); await frames(30); }
@@ -6206,7 +6194,7 @@ public partial class LiveSession
                 {
                     case "lockgive":
                     {
-                        foreach (var cand in Env("MS2_LIVE_LOCK_ITEM", "0").Split(';'))      // the first id the GM item command gives
+                        foreach (var cand in Env(Hook.LIVE_LOCK_ITEM, "0").Split(';'))      // the first id the GM item command gives
                         {
                             lockId = int.Parse(cand);
                             var known = live.Items.All.Select(e => e.Uid).ToHashSet();
@@ -7069,15 +7057,15 @@ public partial class LiveSession
                 switch (step)
                 {
                     case "enchantopen":
-                        Check("the enchant window is open", hud.EnchantOpenScripted(Env("MS2_LIVE_ENCHANT_MODE", "")));
+                        Check("the enchant window is open", hud.EnchantOpenScripted(Env(Hook.LIVE_ENCHANT_MODE, "")));
                         await frames(90); Shot("enchant_open.png");
                         break;
                     case "enchantselect":      // the worn weapon (MS2_LIVE_COMBAT_WEAPON, after the equip step) when MS2_LIVE_ENCHANT_WORN=1, else the first item of the bag
                     {
                         var held = hud.EnchantBagScripted();
                         GD.Print($"live: combat enchant bag: {held.Count} items");
-                        int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
-                        long uid = Env("MS2_LIVE_ENCHANT_WORN", "0") == "1" ? (live.Me.Equips?.FirstOrDefault(e => e.Id == weapon)?.Uid ?? 0) : (held.Count > 0 ? held[0] : 0);
+                        int weapon = int.Parse(Env(Hook.LIVE_COMBAT_WEAPON, "0"));
+                        long uid = Env(Hook.LIVE_ENCHANT_WORN, "0") == "1" ? (live.Me.Equips?.FirstOrDefault(e => e.Id == weapon)?.Uid ?? 0) : (held.Count > 0 ? held[0] : 0);
                         Check("the item is in the enchantable bag", uid != 0 && held.Contains(uid));
                         GD.Print($"live: combat enchant select {uid}: {(hud.EnchantSelectScripted(uid) ? "sent" : "not sent")}");
                         await until(() => hud.EnchantStateScripted().Selected == uid && hud.EnchantStateScripted().Ingredients > 0, 60 * 10); await frames(60);
@@ -7121,7 +7109,7 @@ public partial class LiveSession
                 case "attack":
                 {
                     await EnsureCombatWeapon();
-                    int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                    int mob = int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0")), added = npcs;
                     GD.Print($"live: combat spawn: {(hud.SubmitChatLine("/npc " + mob) ? "sent" : "no chat window")}");
                     await until(() => npcs > added, 60 * 5); await frames(120);
                     Check("the mob is in the field", npcs > added);
@@ -7163,11 +7151,11 @@ public partial class LiveSession
                 }
                 case "deathpush":      // the death push seen: a mob (MS2_LIVE_COMBAT_MOB) spawned and attacked (the skill MS2_LIVE_COMBAT_SKILL when set, else the attack key), each press followed by a strip of 16 shots 5 frames apart (deathpush_p<press>_f<frame>.png) until its kill came back; the throw and landing lines come from NpcLayer ("live: npc ... death push")
                 {
-                    int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                    int mob = int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0")), added = npcs;
                     hud.SubmitChatLine("/npc " + mob);
                     await until(() => npcs > added, 60 * 5); await frames(120);
                     Check("the mob is in the field", npcs > added && lastNpc != null);
-                    uint pushSkill = uint.Parse(Env("MS2_LIVE_COMBAT_SKILL", "0"));
+                    uint pushSkill = uint.Parse(Env(Hook.LIVE_COMBAT_SKILL, "0"));
                     var target = lastNpc;
                     int deadBefore = kills, press = 0;
                     bool killed() => kills > deadBefore || !Alive(target);     // the exp number over the npc, or the npc gone (a server that shows no exp there)
@@ -7184,11 +7172,11 @@ public partial class LiveSession
                 }
                 case "mobhit":      // the own player hit by a mob: a mob (MS2_LIVE_MOB_HIT, default 21001015 whose own skill 40000012 pushes; a hit of no push and no hitImmuneBreak keeps the state) spawned, then made to cast MS2_LIVE_MOB_SKILL (default 40000012) at the own player (the server's mob-attack GM command) every 2 s, up to 20 times, until a record enters the own player's hit state; the reaction lines come from ReactToHits ("live: mode N hit on the own player")
                 {
-                    int mob = int.Parse(Env("MS2_LIVE_MOB_HIT", "21001015")), added = npcs;
+                    int mob = int.Parse(Env(Hook.LIVE_MOB_HIT, "21001015")), added = npcs;
                     hud.SubmitChatLine("/npc " + mob);
                     await until(() => npcs > added, 60 * 5); await frames(120);
                     Check("the mob is in the field", npcs > added && lastNpc != null);
-                    string mobSkill = Env("MS2_LIVE_MOB_SKILL", "40000012");
+                    string mobSkill = Env(Hook.LIVE_MOB_SKILL, "40000012");
                     int hitsBefore = live.LiveOwnHits, statesBefore = live.LiveOwnHitStates, casts = 0;
                     for (; casts < 20 && live.LiveOwnHitStates == statesBefore; casts++)
                     {
@@ -7202,11 +7190,11 @@ public partial class LiveSession
                 }
                 case "aimattack":      // attack, the player turned to the mob before each press; hits (damage numbers) per press
                 {
-                    int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), added = npcs;
+                    int mob = int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0")), added = npcs;
                     hud.SubmitChatLine("/npc " + mob);
                     await until(() => npcs > added, 60 * 5); await frames(120);
                     Check("the mob is in the field", npcs > added && lastNpc != null);
-                    int deadBefore = kills, hitPresses = 0, press = 0, need = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "3"));
+                    int deadBefore = kills, hitPresses = 0, press = 0, need = int.Parse(Env(Hook.LIVE_COMBAT_PRESSES, "3"));
                     for (; press < 12 && press < need; press++)
                     {
                         if (kills > deadBefore)      // the mob died: a fresh one takes the next press, so the count is of presses at a live mob
@@ -7237,7 +7225,7 @@ public partial class LiveSession
                     Check("a cut scene movie plays", live.Movie.IsPlaying);
                     if (!live.Movie.IsPlaying) break;
                     int sends = live.Movie.Sends;
-                    if (step == "skipmoviebutton" || Env("MS2_LIVE_SKIP_BUTTON", "") == "1")      // the exit button clicked on the movie's own m_exit instead of Esc
+                    if (step == "skipmoviebutton" || Env(Hook.LIVE_SKIP_BUTTON, "") == "1")      // the exit button clicked on the movie's own m_exit instead of Esc
                     {
                         await frames(60);
                         Check("the exit button was clicked", hud.CutSceneSwfExitClickScripted());
@@ -7264,11 +7252,11 @@ public partial class LiveSession
                 }
                 case "hitlast":      // the npc the server added last (no spawn of our own), faced and attacked until it dies or the field changes; up to MS2_LIVE_COMBAT_PRESSES presses
                 {
-                    await until(() => lastNpc != null, 60 * int.Parse(Env("MS2_LIVE_NPC_WAIT", "0")));     // MS2_LIVE_NPC_WAIT: seconds to wait for the server's npc
+                    await until(() => lastNpc != null, 60 * int.Parse(Env(Hook.LIVE_NPC_WAIT, "0")));     // MS2_LIVE_NPC_WAIT: seconds to wait for the server's npc
                     await frames(120);
                     // MS2_LIVE_NPC_NEAR=<units>: the own pc placed that far from the npc on the line to it first (no walk; the
                     // position goes out with the next sync, as the portal move step does)
-                    if (lastNpc?.Root != null && GodotObject.IsInstanceValid(lastNpc.Root) && float.TryParse(Env("MS2_LIVE_NPC_NEAR", ""), out float near)
+                    if (lastNpc?.Root != null && GodotObject.IsInstanceValid(lastNpc.Root) && float.TryParse(Env(Hook.LIVE_NPC_NEAR, ""), out float near)
                         && live.player != null && GodotObject.IsInstanceValid(live.player))
                     {
                         var away = live.player.GlobalPosition - lastNpc.Position; away.Y = 0;
@@ -7276,7 +7264,7 @@ public partial class LiveSession
                         live.player.Velocity = Vector3.Zero;
                         await frames(90);
                     }
-                    var target = lastNpc; int deadBefore = kills, press = 0, need = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "20"));
+                    var target = lastNpc; int deadBefore = kills, press = 0, need = int.Parse(Env(Hook.LIVE_COMBAT_PRESSES, "20"));
                     int? field = live.FieldId;
                     Check($"a server npc to attack ({target?.Row?.Id})", target != null);
                     for (; target != null && press < need && kills == deadBefore && live.FieldId == field && GodotObject.IsInstanceValid(target.Root); press++)
@@ -7295,7 +7283,7 @@ public partial class LiveSession
                 }
                 case "death":
                 {
-                    int mob = int.Parse(Env("MS2_LIVE_COMBAT_MOB", "0")), count = int.Parse(Env("MS2_LIVE_COMBAT_MOBS", "3"));
+                    int mob = int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0")), count = int.Parse(Env(Hook.LIVE_COMBAT_MOBS, "3"));
                     for (int i = 0; i < count; i++) { hud.SubmitChatLine("/npc " + mob); await frames(20); }
                     await until(() => live.Me.Dead, 60 * 90); await frames(180);
                     Check("the own character is dead", live.Me.Dead);
@@ -7319,7 +7307,7 @@ public partial class LiveSession
                     break;
                 }
                 case "equip":
-                    await EquipWeaponItem(int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0")));
+                    await EquipWeaponItem(int.Parse(Env(Hook.LIVE_COMBAT_WEAPON, "0")));
                     break;
                 case var wearStep when wearStep.StartsWith("wear:"):     // wear:<item id>: the item given and put on by the equip action; its slot and the own stats logged
                 {
@@ -7341,7 +7329,7 @@ public partial class LiveSession
                 }
                 case "equip2":     // a second copy of the weapon item, put on by the same equip action (the other hand)
                 {
-                    int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
+                    int weapon = int.Parse(Env(Hook.LIVE_COMBAT_WEAPON, "0"));
                     GD.Print($"live: combat weapon item 2: {(hud.SubmitChatLine($"/item {weapon}") ? "sent" : "no chat window")}");
                     await frames(120);
                     GD.Print($"live: combat equip 2: {(hud.EquipScripted(weapon, true) || EquipDirect(weapon, true) ? "sent" : "not sent")}");
@@ -7352,7 +7340,7 @@ public partial class LiveSession
                 }
                 case "lift":      // MS2_LIVE_LIFT_AT=x,y,z (the lift's map point): a run to it, then the action key in its reach
                 {
-                    var p = step.StartsWith("lift:") ? step[5..].Split(' ') : Env("MS2_LIVE_LIFT_AT", "0,0,0").Split(';')[0].Split(',');
+                    var p = step.StartsWith("lift:") ? step[5..].Split(' ') : Env(Hook.LIVE_LIFT_AT, "0,0,0").Split(';')[0].Split(',');
                     var at = new Vector3(float.Parse(p[0]), float.Parse(p[2]), -float.Parse(p[1]));
                     float dist = hud.FaceScripted(at);
                     for (int walk = 0; walk < 60 * 25 && dist > 80; walk++)
@@ -7395,7 +7383,7 @@ public partial class LiveSession
                 }
                 case "guidestep":     // MS2_LIVE_GUIDE_STEP: the saved tutorial step, then 6 s of guide ticks
                 {
-                    GD.Print($"live: combat guide step: {(hud.GuideStepScripted(int.Parse(Env("MS2_LIVE_GUIDE_STEP", "55"))) ? "set" : "no guide")}");
+                    GD.Print($"live: combat guide step: {(hud.GuideStepScripted(int.Parse(Env(Hook.LIVE_GUIDE_STEP, "55"))) ? "set" : "no guide")}");
                     await frames(60 * 8);
                     GD.Print($"live: combat guide state: {hud.GuideStateText()}");
                     break;
@@ -7792,7 +7780,7 @@ public partial class LiveSession
                 }
                 case "equipclick:right": case "equipclick:double":     // MS2_LIVE_COMBAT_STEP=equipclick:right|double — the real slot click on a fresh GM item
                 {
-                    int weapon = int.Parse(Env("MS2_LIVE_COMBAT_WEAPON", "0"));
+                    int weapon = int.Parse(Env(Hook.LIVE_COMBAT_WEAPON, "0"));
                     string arg = step[(step.IndexOf(':') + 1)..];
                     int button = arg == "double" ? 0 : 1;
                     if (!live.Items.All.Any(e => e.Id == weapon))
@@ -7812,7 +7800,7 @@ public partial class LiveSession
                 case "unequip":
                 {
                     // unequip:<item id>, or MS2_LIVE_COMBAT_WEAPON without one
-                    int weapon = int.Parse(step.StartsWith("unequip:") ? step["unequip:".Length..] : Env("MS2_LIVE_COMBAT_WEAPON", "0"));
+                    int weapon = int.Parse(step.StartsWith("unequip:") ? step["unequip:".Length..] : Env(Hook.LIVE_COMBAT_WEAPON, "0"));
                     GD.Print($"live: combat unequip: {(hud.UnequipScripted(weapon) ? "sent" : "not worn")}");
                     await until(() => live.Me.Equips?.Any(e => e.Id == weapon) != true, 60 * 10); await frames(60);
                     Check("the weapon is off", live.Me.Equips?.Any(e => e.Id == weapon) != true);
@@ -7844,7 +7832,7 @@ public partial class LiveSession
                     // a currency or a ball); then shots of the kill's drops on the ground, a run to each with the pickup key held, the bag after
                     // mobloot:<npc id> names the mob; mobmeso:<npc id> is one kill whose mesos are picked up, with no item check
                     bool mesoOnly = step.StartsWith("mobmeso:");
-                    int mob = int.Parse(step.Length > 8 ? step[8..] : Env("MS2_LIVE_COMBAT_MOB", "0")), most = mesoOnly ? 1 : int.Parse(Env("MS2_LIVE_LOOT_KILLS", "8"));
+                    int mob = int.Parse(step.Length > 8 ? step[8..] : Env(Hook.LIVE_COMBAT_MOB, "0")), most = mesoOnly ? 1 : int.Parse(Env(Hook.LIVE_LOOT_KILLS, "8"));
                     string tag = mesoOnly ? "mobmeso" : "mobloot";
                     var made = new System.Collections.Generic.List<Ms2.Net.Packets.FieldAddItem>();
                     void Made(Ms2.Net.Packets.FieldAddItem d, bool shown) { if (shown) made.Add(d); }
@@ -7870,12 +7858,12 @@ public partial class LiveSession
                         if (target == null || npcs == added) { Check("the mob is in the field", false); break; }
                         int deadBefore = kills, press = 0;
                         bool Gone() => kills > deadBefore || !GodotObject.IsInstanceValid(target.Root) || live.NpcDead(target.ObjectId);
-                        int presses = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "30"));
+                        int presses = int.Parse(Env(Hook.LIVE_COMBAT_PRESSES, "30"));
                         for (; press < presses && !Gone(); press++) { hud.FaceScripted(target.Position); await frames(20); hud.AttackScripted(); await frames(60); }
                         // MS2_LIVE_LOOT_FINISH=1: a mob still up after the presses is finished by the GM kill near the player (the
                         // server's kill goes through the same death and the same drops, the player its damage dealer); =all kills
                         // every mob and NPC of the field instead, for a server whose kill near finds none
-                        if (!Gone() && Env("MS2_LIVE_LOOT_FINISH", "0") is "1" or "all") { hud.SubmitChatLine(Env("MS2_LIVE_LOOT_FINISH", "0") == "all" ? "/kill all" : "/kill near --distance 600"); await until(Gone, 60 * 5); }
+                        if (!Gone() && Env(Hook.LIVE_LOOT_FINISH, "0") is "1" or "all") { hud.SubmitChatLine(Env(Hook.LIVE_LOOT_FINISH, "0") == "all" ? "/kill all" : "/kill near --distance 600"); await until(Gone, 60 * 5); }
                         await until(() => made.Any(d => d.SourceObjectId == target.ObjectId), 60 * 6); await frames(60 * 3);
                         mine = made.Where(d => d.SourceObjectId == target.ObjectId).ToList();
                         GD.Print($"live: combat mobloot kill {kill}: npc {target.ObjectId} dead {Gone()} after {press} press(es), drops {string.Join(" ", mine.Select(d => $"{d.ItemId}x{d.Amount}/r{d.Rarity}"))}");
@@ -7949,7 +7937,7 @@ public partial class LiveSession
                     live.DropPickupRead += Pick;
                     live.DropAutoRequest += Auto;
                     live.DropNotice += Notice;
-                    int press = 0, spawns = 0, presses = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "40"));
+                    int press = 0, spawns = 0, presses = int.Parse(Env(Hook.LIVE_COMBAT_PRESSES, "40"));
                     for (; spawns < 3 && !made.Any(d => Wanted(d.ItemId)) && !live.Me.Dead; spawns++)
                     {
                         int added = npcs;
@@ -7978,7 +7966,7 @@ public partial class LiveSession
                         if (live.DropShown(drop.ObjectId) != null) { await frames(10); Shot($"orb_{item}_ground.png"); }
                         // MS2_LIVE_ORB_DRAIN=<skill>x<count>[x<gap frames>]: the skill cast toward the orb that many times before
                         // the pickup, so the EP ball lands on a drained EP (the own EP gauge's refill, scenestategame.cpp:2445)
-                        if (Env("MS2_LIVE_ORB_DRAIN", "").Split('x') is { Length: >= 2 } drain && live.DropShown(drop.ObjectId) is { } at)
+                        if (Env(Hook.LIVE_ORB_DRAIN, "").Split('x') is { Length: >= 2 } drain && live.DropShown(drop.ObjectId) is { } at)
                         {
                             int gap = drain.Length > 2 ? int.Parse(drain[2]) : 15;
                             for (int i = 0, count = int.Parse(drain[1]); i < count && !picks.Any(x => x.ObjectId == drop.ObjectId && x.Picked); i++)
@@ -8071,7 +8059,7 @@ public partial class LiveSession
                     // to the last cell and stack), so the request is refused: notice 0x43, the server's refusal mode 1, which clears the
                     // request flag (scenestategame.cpp:2450-2454), and auto loot asks again once the repeat delay is over.
                     bool full = step.StartsWith("autofull:");
-                    int mob = int.Parse(step[9..]), most = int.Parse(Env("MS2_LIVE_LOOT_KILLS", "8"));
+                    int mob = int.Parse(step[9..]), most = int.Parse(Env(Hook.LIVE_LOOT_KILLS, "8"));
                     var options = GameOptions.AutoLoot;
                     var saved = options.Clone();
                     options.CopyFrom(new Ms2.Formats.Options.GameOption.AutoLoot { Pet = false });
@@ -8089,10 +8077,10 @@ public partial class LiveSession
                         if (target == null || npcs == added) { Check("the mob is in the field", false); break; }
                         int deadBefore = kills, press = 0;
                         bool Gone() => kills > deadBefore || !GodotObject.IsInstanceValid(target.Root) || live.NpcDead(target.ObjectId);
-                        int presses = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "30"));
+                        int presses = int.Parse(Env(Hook.LIVE_COMBAT_PRESSES, "30"));
                         for (; press < presses && !Gone(); press++) { hud.FaceScripted(target.Position); await frames(20); hud.AttackScripted(); await frames(60); }
                         // MS2_LIVE_LOOT_FINISH=1 or all: a mob still up is finished by the GM kill, as in mobloot
-                        if (!Gone() && Env("MS2_LIVE_LOOT_FINISH", "0") is "1" or "all") { hud.SubmitChatLine(Env("MS2_LIVE_LOOT_FINISH", "0") == "all" ? "/kill all" : "/kill near --distance 600"); await until(Gone, 60 * 5); }
+                        if (!Gone() && Env(Hook.LIVE_LOOT_FINISH, "0") is "1" or "all") { hud.SubmitChatLine(Env(Hook.LIVE_LOOT_FINISH, "0") == "all" ? "/kill all" : "/kill near --distance 600"); await until(Gone, 60 * 5); }
                         await until(() => made.Any(d => d.SourceObjectId == target.ObjectId), 60 * 6); await frames(60 * 3);
                         drop = made.FirstOrDefault(d => d.SourceObjectId == target.ObjectId && IsItem(d) && live.DropShown(d.ObjectId) != null);
                         GD.Print($"live: combat autoloot kill {kill}: npc {target.ObjectId} dead {Gone()} after {press} press(es), drops {string.Join(" ", made.Where(d => d.SourceObjectId == target.ObjectId).Select(d => $"{d.ItemId}x{d.Amount}/r{d.Rarity}/kind 0x{d.DropKind:x}"))}");
@@ -8135,7 +8123,7 @@ public partial class LiveSession
                     hud.DriveEnd();
                     await frames(20); Shot(full ? "autofull_asked.png" : "autoloot_asked.png");
                     // MS2_LIVE_LOOT_NO_REFUSAL=1: a server that answers a full-bag request with nothing (no mode 1)
-                    bool refuses = Env("MS2_LIVE_LOOT_NO_REFUSAL", "0") != "1";
+                    bool refuses = Env(Hook.LIVE_LOOT_NO_REFUSAL, "0") != "1";
                     if (full && refuses) await until(() => asks.Count(a => a.What == "request") >= 3, 60 * 8);
                     else if (full) await frames(60 * 8);
                     else await until(() => live.DropShown(drop.ObjectId) == null && BagSum(live) > bag0, 60 * 5);
@@ -8176,7 +8164,7 @@ public partial class LiveSession
                     // battle state and loot flags, each pet request and what the bag got.
                     // petloot:item:<item id> drops that item at the player (the GM item command's drop) instead of a kill.
                     int dropItem = step.StartsWith("petloot:item:") ? int.Parse(step[13..]) : 0;
-                    int mob = dropItem != 0 ? 0 : int.Parse(step[8..]), most = int.Parse(Env("MS2_LIVE_LOOT_KILLS", "8"));
+                    int mob = dropItem != 0 ? 0 : int.Parse(step[8..]), most = int.Parse(Env(Hook.LIVE_LOOT_KILLS, "8"));
                     var options = GameOptions.AutoLoot;
                     var saved = options.Clone();
                     options.CopyFrom(new Ms2.Formats.Options.GameOption.AutoLoot { Pet = false });
@@ -8202,7 +8190,7 @@ public partial class LiveSession
                         if (target == null || npcs == added) { Check("the mob is in the field", false); break; }
                         int deadBefore = kills, press = 0;
                         bool Gone() => kills > deadBefore || !GodotObject.IsInstanceValid(target.Root) || live.NpcDead(target.ObjectId);
-                        int presses = int.Parse(Env("MS2_LIVE_COMBAT_PRESSES", "30"));
+                        int presses = int.Parse(Env(Hook.LIVE_COMBAT_PRESSES, "30"));
                         for (; press < presses && !Gone(); press++) { hud.FaceScripted(target.Position); await frames(20); hud.AttackScripted(); await frames(60); }
                         if (!Gone()) { hud.SubmitChatLine("/kill near --distance 600"); await until(Gone, 60 * 5); }
                         await until(() => made.Count > 0, 60 * 6);
@@ -8231,7 +8219,7 @@ public partial class LiveSession
                 {
                     // MS2_LIVE_WATCH_SECONDS of the field's drops (another player's kill): each add made or not, the pickup key held
                     // where the player stands; checks: drops came, and none owned by another player was made or picked here
-                    int secs = int.Parse(Env("MS2_LIVE_WATCH_SECONDS", "90"));
+                    int secs = int.Parse(Env(Hook.LIVE_WATCH_SECONDS, "90"));
                     var seen = new System.Collections.Generic.List<(Ms2.Net.Packets.FieldAddItem D, bool Made)>();
                     void Seen(Ms2.Net.Packets.FieldAddItem d, bool shown) => seen.Add((d, shown));
                     live.DropAdded += Seen;
@@ -8257,8 +8245,8 @@ public partial class LiveSession
                 }
                 case "loot":
                 {
-                    int item = int.Parse(Env("MS2_LIVE_COMBAT_ITEM", "0")), meso = int.Parse(Env("MS2_LIVE_COMBAT_MESO", "500"));
-                    int mesoItem = int.Parse(Env("MS2_LIVE_COMBAT_MESO_ITEM", "90000001"));
+                    int item = int.Parse(Env(Hook.LIVE_COMBAT_ITEM, "0")), meso = int.Parse(Env(Hook.LIVE_COMBAT_MESO, "500"));
+                    int mesoItem = int.Parse(Env(Hook.LIVE_COMBAT_MESO_ITEM, "90000001"));
                     long bag0 = BagSum(live);
                     GD.Print($"live: combat drop item: {(hud.SubmitChatLine($"/item {item} --drop") ? "sent" : "no chat window")}");
                     await frames(120); Shot("loot_item_dropped.png");
@@ -8292,3 +8280,4 @@ public partial class LiveSession
         }
     }
 }
+#endif

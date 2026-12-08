@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -469,3 +470,4 @@ public partial class LiveSession
         return hud.HomeInfoEditIsOpen;
     }
 }
+#endif

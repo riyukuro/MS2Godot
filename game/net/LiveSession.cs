@@ -44,7 +44,7 @@ public partial class LiveSession : Node
         {
             var a = LaunchArgs();
             if (a.Problem != null) { WarnArgs(a); return null; }
-            return Ms2.Ui.Launch.LaunchRoute.LiveAddress(a, System.Environment.GetEnvironmentVariable("MS2_LIVE_ACCOUNT"));
+            return Ms2.Ui.Launch.LaunchRoute.LiveAddress(a, TestHooks.Env(Hook.LIVE_ACCOUNT));
         }
     }
 
@@ -1454,8 +1454,10 @@ public partial class LiveSession : Node
     {
         if (game == null) return;
         Send(packet);
+#if MS2_TESTHOOKS
         BuddySends++;
         if (CommunitySteps) LastBuddySent = packet.ToString();
+#endif
     }
     /// <summary>CBuddyManager::SendBuddyMode20 (@0x140ae55a0, buddymanager.cpp:243): Buddy mode 20 with auto-reject flag.</summary>
     public void SendBuddyAutoReject(bool disableBuddyRequest) => SendBuddy(new BuddyAutoRejectRequest(disableBuddyRequest));
@@ -1879,7 +1881,7 @@ public partial class LiveSession : Node
     public IEnumerable<string> LogSecrets()
     {
         var list = new List<string> { keptUser, keptPassword };
-        if (System.Environment.GetEnvironmentVariable("MS2_LIVE_ACCOUNT") is { Length: > 0 } env) list.AddRange(env.Split(':', 2));
+        if (TestHooks.Env(Hook.LIVE_ACCOUNT) is { Length: > 0 } env) list.AddRange(env.Split(':', 2));
         list.Add(LaunchArgs().Ticket);
         KeepNames(Session.Characters);
         list.AddRange(ownNames);
@@ -1902,7 +1904,7 @@ public partial class LiveSession : Node
             if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return false; }
             NoteServer(host);
             string user = id, pass = password ?? "";
-            string envAccount = System.Environment.GetEnvironmentVariable("MS2_LIVE_ACCOUNT");
+            string envAccount = TestHooks.Env(Hook.LIVE_ACCOUNT);
             if (again)
             {
                 if (keptList == null) { GD.PushWarning("live: no server list kept to connect again"); return false; }
@@ -2105,7 +2107,7 @@ public partial class LiveSession : Node
         _ => m.GetType().Name };
 
     void ApplyItems(Ms2.Net.Wire.RawPacket p) {
-        if (System.Environment.GetEnvironmentVariable("MS2_LIVE_DUMP") == "1") GD.Print("live: item raw " + Convert.ToHexString(p.Body));
+        if (TestHooks.Env(Hook.LIVE_DUMP) == "1") GD.Print("live: item raw " + Convert.ToHexString(p.Body));
         try {
             var r = p.Reader(); var m = ItemMessage.Read(r, Items.Get, game.Profile);
             bool check = LiveCheck || LogPackets;      // the skipped body's check runs in live checks only
@@ -2592,7 +2594,7 @@ public partial class LiveSession : Node
                 if (!cam.IsPositionBehind(c)) at = cam.UnprojectPosition(c);
             }
             GD.Print($"live: npc face {objectId} '{name}' now '{fe.Current}' frame {fe.Frame} on {mesh?.Name.ToString() ?? "no mesh"} ({target ?? "no texture"}), screen {at?.ToString() ?? "-"}");
-            string dir = System.Environment.GetEnvironmentVariable("MS2_LIVE_CHAT_SHOTS");
+            string dir = TestHooks.Env(Hook.LIVE_CHAT_SHOTS);
             if (string.IsNullOrEmpty(dir)) return;
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             var img = tree.Root.GetTexture().GetImage();
@@ -3066,7 +3068,9 @@ public partial class LiveSession : Node
     {
         var g = game;
         if (g == null) return;
+#if MS2_TESTHOOKS
         SendTap?.Invoke(pk);
+#endif
         g.SendAsync(pk).ContinueWith(t => EngineCalls.Warn($"live: send {pk.GetType().Name} failed: {t.Exception?.GetBaseException().Message}"),
             System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
     }
@@ -3124,7 +3128,7 @@ public partial class LiveSession : Node
     }
 
     /// <summary>MS2_LIVE_SYNC_TRACE=1: each own sync record sent is logged (state, sub state, move direction flags, rotation).</summary>
-    static readonly bool SyncTrace = System.Environment.GetEnvironmentVariable("MS2_LIVE_SYNC_TRACE") == "1";
+    static readonly bool SyncTrace = TestHooks.Env(Hook.LIVE_SYNC_TRACE) == "1";
 
     /// <summary>Field property 3's apply or unapply on the local player (GetLocalPlayer null: nothing, fieldpropertycli.cpp:149).</summary>
     void OnHideMyPC(bool on)
@@ -3226,15 +3230,15 @@ public partial class LiveSession : Node
     /// <summary>MS2_LIVE_PACKETS=1: print each packet this session does not read itself, and each own movement packet it sends
     /// (UserSync, RideSync, StateChange: one per step while walking); a debug switch, off by default (most received ones go to the
     /// field tracker; in a town, NpcControl alone arrives about a thousand times a second).</summary>
-    internal static readonly bool LogPackets = System.Environment.GetEnvironmentVariable("MS2_LIVE_PACKETS") == "1";
+    internal static readonly bool LogPackets = TestHooks.Env(Hook.LIVE_PACKETS) == "1";
 
     /// <summary>The lines a scripted live check reads that fire per packet or per event in play (regions, other players and
     /// npcs, own casts, chat, items, exp and meso, quests, notices, event sounds): on with MS2_LIVE_AUTO=1, the switch every
     /// scripted live run sets, or with MS2_LIVE_PACKETS=1; off in a normal run, where a map's trap region alone prints its
     /// damage line many times a minute. MS2_LIVE_CHECK_LOG=0 or 1 overrides it (0 shows a scripted run what a normal run
     /// prints).</summary>
-    internal static readonly bool LiveCheck = LiveCheckOn(System.Environment.GetEnvironmentVariable("MS2_LIVE_CHECK_LOG"),
-        System.Environment.GetEnvironmentVariable("MS2_LIVE_AUTO"), LogPackets);
+    internal static readonly bool LiveCheck = LiveCheckOn(TestHooks.Env(Hook.LIVE_CHECK_LOG),
+        TestHooks.Env(Hook.LIVE_AUTO), LogPackets);
 
     internal static bool LiveCheckOn(string forced, string auto, bool packets) =>
         forced == "0" ? false : forced == "1" || auto == "1" || packets;
@@ -3890,7 +3894,9 @@ public partial class LiveSession : Node
             {
                 var g = GmCommand.Read(p.Reader(), PopupTextFeature());   // CSceneStateGame::OnGmCommand (scenestategame.cpp:5159); no ExpectEnd: the client ignores trailing bytes
                 GmCommands++;
+#if MS2_TESTHOOKS
                 if (CommunitySteps) LastGmCommand = g.ToString();
+#endif
                 if (LiveCheck) GD.Print($"live: gm command {g}");
                 if (g.IsPopupText) GmPopupText?.Invoke(g);
             }
@@ -4161,8 +4167,10 @@ public partial class LiveSession : Node
             {
                 var m = BuddyMessage.Read(p.Reader());            // CSceneStateGame::OnBuddy -> CBuddyManager::OnBuddy (buddymanager.cpp:95)
                 if (m != null) { Buddies.Apply(m); BuddyPacket?.Invoke(m); }
+#if MS2_TESTHOOKS
                 buddyPackets++;
                 if (CommunitySteps) buddySeen.Add(m?.Protocol ?? -1);
+#endif
                 if (LiveCheck) GD.Print($"live: buddy protocol {m?.Protocol.ToString() ?? "?"} ({Buddies.Count} entries, {Buddies.ReceivedCount} received, online {Buddies.OnlineCount}: {string.Join(",", Buddies.Buddies.Select(b => b.Name + "=" + b.Online))})");
             }
             else if (game.Is(p, Inbound.Club))
@@ -4781,8 +4789,13 @@ public partial class LiveSession : Node
     /// <summary>Headless drive (MS2_LIVE_AUTO=1): the login button, then start with the first character.</summary>
     public static async Task AutoDrive(GameFlow flow)
     {
-        if (System.Environment.GetEnvironmentVariable("MS2_LIVE_AUTO") != "1") return;
-        if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_RELOGIN"), out int relogins) && relogins > 0) { await ReloginDrive(flow, relogins); return; }
+        if (TestHooks.Env(Hook.LIVE_AUTO) != "1") return;
+        if (int.TryParse(TestHooks.Env(Hook.LIVE_RELOGIN), out int relogins) && relogins > 0) {
+#if MS2_TESTHOOKS
+            await ReloginDrive(flow, relogins);
+#endif
+            return;
+        }
         var tree = flow.GetTree();
         // wall-clock waits (LiveWait): the counts are frames at 60 a second, whatever the frame rate is (vsync off runs uncapped)
         Task Frames(int n) => LiveWait.Frames(tree, n);
@@ -4860,8 +4873,8 @@ public partial class LiveSession : Node
             Shot("turn_released.png");
             GD.Print($"live: {prefix}turn released yaw {Yaw():F2}");
         }
-        string turnShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_TURN");
-        string newName = System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE");   // create this character first (slice 6), then enter with it
+        string turnShots = TestHooks.Env(Hook.LIVE_TURN);
+        string newName = TestHooks.Env(Hook.LIVE_CREATE);   // create this character first (slice 6), then enter with it
         if (!string.IsNullOrEmpty(newName))
         {
             UiBridge.Raise(UICharacterListDialogContract.Movie, UICharacterListDialogContract.ToHost.OnCreatePC);
@@ -4869,7 +4882,7 @@ public partial class LiveSession : Node
             int before = Session.List().Count;
             // MS2_LIVE_CREATE_JOB=<job code>: GameFlow opens the page on that job already (KeepJob); the tab is clicked only
             // when the page shows another job, and a page that still shows another job after the clicks stops the run
-            if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_JOB"), out int createJob))
+            if (int.TryParse(TestHooks.Env(Hook.LIVE_CREATE_JOB), out int createJob))
             {
                 int shown = Ms2Godot.Ui.Create.CharacterCreateScene.ShownJobScripted;
                 for (int tries = 1; tries <= 6 && shown != createJob; tries++)
@@ -4887,7 +4900,7 @@ public partial class LiveSession : Node
             if (createJob != 0 && Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted != createJob)
             { GD.PushWarning($"live: create look page is on job {Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted}, not {createJob}"); tree.Quit(1); return; }
             if (!string.IsNullOrEmpty(turnShots)) await TurnDrag(turnShots, "create_");
-            if (System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_GUIDE") == "1")   // the creation guide movie: up on its own for an account with no character, else the guide button; shot, then Esc closes it
+            if (TestHooks.Env(Hook.LIVE_CREATE_GUIDE) == "1")   // the creation guide movie: up on its own for an account with no character, else the guide button; shot, then Esc closes it
             {
                 bool auto = Ms2Godot.Ui.Create.CharacterCreateScene.GuideMovieOpenScripted;
                 if (auto) GD.Print("live: create guide movie opened on its own (no character on the account)");
@@ -4895,7 +4908,7 @@ public partial class LiveSession : Node
                 await Frames(120);
                 up = Ms2Godot.Ui.Create.CharacterCreateScene.GuideMovieOpenScripted;
                 GD.Print($"live: create guide movie up {up}");
-                if (System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_SHOTS") is { Length: > 0 } gShots)
+                if (TestHooks.Env(Hook.LIVE_CREATE_SHOTS) is { Length: > 0 } gShots)
                 {
                     DirAccess.MakeDirRecursiveAbsolute(gShots);
                     flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(gShots, "create_guide_movie.png"));
@@ -4912,17 +4925,17 @@ public partial class LiveSession : Node
             await Until(() => !string.IsNullOrEmpty(made.Picture) && ProfileImageService.Images.Exists(ProfileImages.FileName(made.Picture)), 900); await Frames(60);
             GD.Print($"live: new character {made.User.CharacterId} picture '{made.Picture}'");
             // MS2_LIVE_CREATE_SHOTS=<dir>: the list with the new character's row (create_list.png)
-            if (System.Environment.GetEnvironmentVariable("MS2_LIVE_CREATE_SHOTS") is { Length: > 0 } listShots)
+            if (TestHooks.Env(Hook.LIVE_CREATE_SHOTS) is { Length: > 0 } listShots)
             {
                 DirAccess.MakeDirRecursiveAbsolute(listShots);
                 flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(listShots, "create_list.png"));
             }
         }
-        if (System.Environment.GetEnvironmentVariable("MS2_LIVE_DELETE") == "1")   // delete the last character through the dialog's OnDeletePC, then stop
+        if (TestHooks.Env(Hook.LIVE_DELETE) == "1")   // delete the last character through the dialog's OnDeletePC, then stop
         {
             int n0 = Session.List().Count;
             // MS2_LIVE_DELETE_NAME: that character instead of the last
-            int at = Session.List().FindIndex(c => c.User.Name == System.Environment.GetEnvironmentVariable("MS2_LIVE_DELETE_NAME"));
+            int at = Session.List().FindIndex(c => c.User.Name == TestHooks.Env(Hook.LIVE_DELETE_NAME));
             Session.SelectedIndex = at >= 0 ? at : n0 - 1;
             UiBridge.Raise(UICharacterListDialogContract.Movie, UICharacterListDialogContract.ToHost.OnDeletePC);
             await Frames(30);   // the confirmation box: the checkbox, the character's name, OK
@@ -4937,7 +4950,7 @@ public partial class LiveSession : Node
         }
         // MS2_LIVE_CHAR: enter with this character name, "@last" the last row, "@selected" the row the list selected
         // (the saved CharSN, uicharacterlistdialog.cpp:1365); default the first
-        string pick = System.Environment.GetEnvironmentVariable("MS2_LIVE_CHAR");
+        string pick = TestHooks.Env(Hook.LIVE_CHAR);
         int dialogRow = -1;
         if (pick == "@selected")   // as a player: Start once the dialog takes input (after the select scene's fade-in)
         {
@@ -4961,17 +4974,17 @@ public partial class LiveSession : Node
         UiBridge.Raise(UICharacterListDialogContract.Movie, UICharacterListDialogContract.ToHost.OnGameStart, first.User.CharacterId.ToString());
         await Until(() => flow.Current == GameFlow.State.Game);
         // MS2_LIVE_HOLD: seconds to stay in the field (a movement script runs meanwhile)
-        int hold = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_HOLD"), out var hs) ? hs : 2;
+        int hold = int.TryParse(TestHooks.Env(Hook.LIVE_HOLD), out var hs) ? hs : 2;
         // MS2_LIVE_PROFILE_SHOTS=<dir>: the profile picture's upload through the character window and the upload dialog
         // (0x4e56): MS2_LIVE_PROFILE_IMAGE (a PNG, DDS or JPEG) copied into the upload folder as a player would, the window's
         // picture clicked, the dialog's first thumbnail clicked (the preview), Upload, the terms box agreed; shots of each
         // step and of the window once the own picture came back
-        string profileShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_PROFILE_SHOTS");
+        string profileShots = TestHooks.Env(Hook.LIVE_PROFILE_SHOTS);
         if (!string.IsNullOrEmpty(profileShots) && tree.CurrentScene is Ui.HudScene hud)
         {
             DirAccess.MakeDirRecursiveAbsolute(profileShots);
             void Shot(string name) { flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(profileShots, name)); GD.Print("live: shot " + name); }
-            string image = System.Environment.GetEnvironmentVariable("MS2_LIVE_PROFILE_IMAGE");
+            string image = TestHooks.Env(Hook.LIVE_PROFILE_IMAGE);
             if (!string.IsNullOrEmpty(image) && System.IO.File.Exists(image))
             {
                 string to = UgcFileService.Global(Ms2.Ui.Hud.UgcManager.ImageFolder + "\\" + System.IO.Path.GetFileName(image));
@@ -5009,7 +5022,7 @@ public partial class LiveSession : Node
         // on tab 1 the row's check mark, Collect and the box's OK), then the page's remove button and the box's OK, with a
         // shot after each as mail_<tab>_<step>.png. MS2_LIVE_MAIL_STEPS=list stops each tab at its list shot (no read, take or
         // remove request is sent); =read stops after the read shot (the page stays open for the debug endpoint)
-        string mailShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_MAIL_SHOTS");
+        string mailShots = TestHooks.Env(Hook.LIVE_MAIL_SHOTS);
         if (!string.IsNullOrEmpty(mailShots) && tree.CurrentScene is Ui.HudScene mailHud)
         {
             DirAccess.MakeDirRecursiveAbsolute(mailShots);
@@ -5035,7 +5048,7 @@ public partial class LiveSession : Node
             }
             // MS2_LIVE_MAIL_WARP=<map>: the GM warp line first (the opening maps do not open the mail list), then until the
             // field's entry (at most 20 s); the mail list opens on the HUD of the new field
-            if (System.Environment.GetEnvironmentVariable("MS2_LIVE_MAIL_WARP") is { Length: > 0 } mailWarp)
+            if (TestHooks.Env(Hook.LIVE_MAIL_WARP) is { Length: > 0 } mailWarp)
             {
                 int was = Instance?.FieldId ?? 0;
                 GD.Print($"live: mail: /warp {mailWarp} {(mailHud.SubmitChatLine("/warp " + mailWarp) ? "sent" : "no chat window")}");
@@ -5048,7 +5061,7 @@ public partial class LiveSession : Node
             mailHud.OpenMailScripted();
             await Until(() => mailHud.MailList != null, 600); await Frames(180);
             Shot("mail_open.png");
-            string tabs = System.Environment.GetEnvironmentVariable("MS2_LIVE_MAIL_TABS");
+            string tabs = TestHooks.Env(Hook.LIVE_MAIL_TABS);
             foreach (var tab in (string.IsNullOrEmpty(tabs) ? "0,1" : tabs).Split(','))
             {
                 bool Step(string what, params string[] path)
@@ -5061,11 +5074,11 @@ public partial class LiveSession : Node
                 Step("tab", "m_tab", "tab:" + tab);
                 await Frames(120);
                 Shot($"mail_{tab}_list.png");
-                if (System.Environment.GetEnvironmentVariable("MS2_LIVE_MAIL_STEPS") == "list") continue;
+                if (TestHooks.Env(Hook.LIVE_MAIL_STEPS) == "list") continue;
                 if (!Step("row", "m_list", "row:0")) continue;
                 await Frames(120);
                 Shot($"mail_{tab}_read.png");
-                if (System.Environment.GetEnvironmentVariable("MS2_LIVE_MAIL_STEPS") == "read") continue;
+                if (TestHooks.Env(Hook.LIVE_MAIL_STEPS) == "read") continue;
                 if (tab == "1")
                 {
                     // the player mails' page button is the reply: the take is the row's check mark, the list's Collect
@@ -5092,7 +5105,7 @@ public partial class LiveSession : Node
         // MS2_LIVE_FPS_SHOTS=<dir>: the upper HUD and the frame rate dialog (UIPerformanceDialog). The HUD is shot as it comes
         // up (fps_entry.png: the version field, and the dialog when the options file has it saved on), then the options'
         // Apply with the frame rate on and off (fps_option_on / _off), then left Ctrl+P twice as key events (fps_key_on / _off).
-        string fpsShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_FPS_SHOTS");
+        string fpsShots = TestHooks.Env(Hook.LIVE_FPS_SHOTS);
         if (!string.IsNullOrEmpty(fpsShots) && tree.CurrentScene is Ui.HudScene fpsHud)
         {
             DirAccess.MakeDirRecursiveAbsolute(fpsShots);
@@ -5116,25 +5129,27 @@ public partial class LiveSession : Node
             await Frames(60); GD.Print($"live: fps ctrl+p again: {fpsHud.PerformanceText()}");
             Shot("fps_key_off.png");
         }
-        await CombatRun(flow, Frames, async (c, max) => await Until(c, max));   // MS2_LIVE_COMBAT_STEP (LiveSession.Combat.cs)
+#if MS2_TESTHOOKS
+        await CombatRun(flow, Frames, async (c, max) => await Until(c, max));   // the live combat steps (LiveSession.Combat.cs)
+#endif
         // MS2_LIVE_PREVIEW_SHOTS=<dir>: the model previews. MS2_LIVE_PREVIEW_CMDS ("line|line") goes out through the chat
         // window first (the GM item and currency commands the later steps need). MS2_LIVE_PREVIEW_PET=<pet item id>: that item
         // given and used (the summon), the own pet window opened (PetInfoPreview's model), the avatar's mouse calls (a right-button drag
         // to the right, two wheel steps in) as the movie makes them, then the collect tab (TabContentsPetCollect's model), with
         // the model, distance and yaw printed and a shot after each. MS2_LIVE_PREVIEW_UGC=1: the item design dialog opened
         // and each model radio (OnChangeModel 0..4) picked, a shot of each.
-        string previewShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_PREVIEW_SHOTS");
+        string previewShots = TestHooks.Env(Hook.LIVE_PREVIEW_SHOTS);
         if (!string.IsNullOrEmpty(previewShots) && tree.CurrentScene is Ui.HudScene pvHud)
         {
             DirAccess.MakeDirRecursiveAbsolute(previewShots);
             void Shot(string name) { flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(previewShots, name)); GD.Print("live: shot " + name); }
             await Frames(240);
-            foreach (var line in (System.Environment.GetEnvironmentVariable("MS2_LIVE_PREVIEW_CMDS") ?? "").Split('|', System.StringSplitOptions.RemoveEmptyEntries))
+            foreach (var line in (TestHooks.Env(Hook.LIVE_PREVIEW_CMDS) ?? "").Split('|', System.StringSplitOptions.RemoveEmptyEntries))
             {
                 GD.Print($"live: preview cmd {line}: {(pvHud.SubmitChatLine(line) ? "sent" : "no chat window")}");
                 await Frames(90);
             }
-            if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_PREVIEW_PET"), out int petItem) && Instance is { } pvLive)
+            if (int.TryParse(TestHooks.Env(Hook.LIVE_PREVIEW_PET), out int petItem) && Instance is { } pvLive)
             {
                 int had = pvLive.Items.All.Count(e => e.Id == petItem);
                 GD.Print($"live: preview pet give {petItem}: {(pvHud.SubmitChatLine($"/item {petItem}") ? "sent" : "no chat window")}");
@@ -5168,7 +5183,7 @@ public partial class LiveSession : Node
                 if (pvHud.PetSystemScripted() != null) pvHud.PetSystemToggleScripted();
                 await Frames(60);
             }
-            if (System.Environment.GetEnvironmentVariable("MS2_LIVE_PREVIEW_UGC") == "1")
+            if (TestHooks.Env(Hook.LIVE_PREVIEW_UGC) == "1")
             {
                 var ugc = pvHud.OpenUgcItemEdit();
                 await Until(() => pvHud.UgcItemEditView != null, 600); await Frames(120);
@@ -5191,7 +5206,7 @@ public partial class LiveSession : Node
         // accept. look: the Info and Member pages. checkin: the attend button, then the Info and Skill pages. leave / break:
         // the Info page's button, the box's OK. mark: the guild mark upload. Steps joined with "+" run in order
         // ("create+mark+break").
-        string guildShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_GUILD_SHOTS");
+        string guildShots = TestHooks.Env(Hook.LIVE_GUILD_SHOTS);
         if (!string.IsNullOrEmpty(guildShots) && tree.CurrentScene is Ui.HudScene guildHud)
         {
             DirAccess.MakeDirRecursiveAbsolute(guildShots);
@@ -5201,15 +5216,15 @@ public partial class LiveSession : Node
                 for (int i = 0; i < max; i++) { if (MessageBoxLayer.Instance?.Shown ?? false) return true; await Frames(1); }
                 return false;
             }
-            string[] guildSteps = (System.Environment.GetEnvironmentVariable("MS2_LIVE_GUILD_STEP") ?? "").Split('+');
+            string[] guildSteps = (TestHooks.Env(Hook.LIVE_GUILD_STEP) ?? "").Split('+');
             string step0 = guildSteps[0];
             await Frames(240);
             // MS2_LIVE_TAG_WATCH=<seconds> (with MS2_LIVE_TAG_NAMES=<name>,...): the own tag's guild line and those players'
             // printed and shot on every change while the step runs, then until the seconds are up
             Task tagWatch = Task.CompletedTask;
-            if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_TAG_WATCH"), out int watchSeconds) && watchSeconds > 0)
+            if (int.TryParse(TestHooks.Env(Hook.LIVE_TAG_WATCH), out int watchSeconds) && watchSeconds > 0)
             {
-                var names = (System.Environment.GetEnvironmentVariable("MS2_LIVE_TAG_NAMES") ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries);
+                var names = (TestHooks.Env(Hook.LIVE_TAG_NAMES) ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries);
                 async Task WatchTags()
                 {
                     string last = null; int shots = 0;
@@ -5250,7 +5265,7 @@ public partial class LiveSession : Node
                     GD.Print($"live: guild create page button {(guildHud.ClickGuild(guildHud.GuildDialog.CreatePage, "m_createGuildButton") ? "clicked" : "not there")}");
                     await Frames(60);
                     await BoxUp();
-                    MessageBoxLayer.Instance?.Type(System.Environment.GetEnvironmentVariable("MS2_LIVE_GUILD_NAME") ?? "");
+                    MessageBoxLayer.Instance?.Type(TestHooks.Env(Hook.LIVE_GUILD_NAME) ?? "");
                     await Frames(30);
                     Shot("guild_create_box.png");
                     MessageBoxLayer.Instance?.Click(0);
@@ -5399,7 +5414,7 @@ public partial class LiveSession : Node
                     // and the guild's new mark code waited for, with a shot of each step
                     if (guildHud.GuildDialog == null) { guildHud.OpenGuildScripted(); await Until(() => guildHud.GuildDialog != null, 600); await Frames(180); }   // joining a guild replaces the window
                     if (guildHud.GuildDialog is not { } markDialog) break;
-                    string markImage = System.Environment.GetEnvironmentVariable("MS2_LIVE_GUILD_MARK_IMAGE");
+                    string markImage = TestHooks.Env(Hook.LIVE_GUILD_MARK_IMAGE);
                     if (!string.IsNullOrEmpty(markImage) && System.IO.File.Exists(markImage))
                     {
                         string to = UgcFileService.Global(Ms2.Ui.Hud.UgcManager.FolderOf(Ms2.Ui.Hud.UgcManager.GuildMarkKind) + "\\" + System.IO.Path.GetFileName(markImage));
@@ -5444,8 +5459,8 @@ public partial class LiveSession : Node
         // answer does. sell registers one of that item twice (the register page's OnClickRegister, as the slot and the
         // price box send it, then the boxes' OK) and cancels the second from its row's cancel button; buy searches from the
         // search page's button and buys the first row. A shot after each step as bm_<step>.png.
-        string bmShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_BM_SHOTS");
-        string bm = System.Environment.GetEnvironmentVariable("MS2_LIVE_BM");
+        string bmShots = TestHooks.Env(Hook.LIVE_BM_SHOTS);
+        string bm = TestHooks.Env(Hook.LIVE_BM);
         if (!string.IsNullOrEmpty(bmShots) && !string.IsNullOrEmpty(bm) && tree.CurrentScene is Ui.HudScene bmHud)
         {
             DirAccess.MakeDirRecursiveAbsolute(bmShots);
@@ -5577,10 +5592,10 @@ public partial class LiveSession : Node
         // chat_<n>.png; "@chatup:N" first scrolls the log N lines up from the bottom. "@warp:<map>", "@skillapply", "@lapenunmount:N", "@statplus:N", "@boxclose",
         // "@statusoptions" and "@optionsclose" press the field limit checks' buttons and open the status options (below).
         // "@preview" is the item "@link" sent, previewed with the itemPreview key held (uimessenger.cpp:4643-4652).
-        string chat = System.Environment.GetEnvironmentVariable("MS2_LIVE_CHAT");
+        string chat = TestHooks.Env(Hook.LIVE_CHAT);
         if (!string.IsNullOrEmpty(chat) && tree.CurrentScene is Ui.HudScene chatHud)
         {
-            string chatShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_CHAT_SHOTS");
+            string chatShots = TestHooks.Env(Hook.LIVE_CHAT_SHOTS);
             if (!string.IsNullOrEmpty(chatShots)) DirAccess.MakeDirRecursiveAbsolute(chatShots);
             await Frames(240);
             int n = 0;
@@ -5797,7 +5812,9 @@ public partial class LiveSession : Node
                              + $"{oh.OptionSelectedScripted("m_displayHideOtherPet")?.ToString() ?? "absent"}");
                 }
                 else if (line == "@optionsclose" && tree.CurrentScene is Ui.HudScene ch) { ch.CloseOptionsScripted(); await Frames(60); }
+#if MS2_TESTHOOKS
                 else if (await CallChatStep(line, chatHud, n, Frames, Until)) { }   // the recall and air taxi lines (LiveSession.CallRuns.cs)
+#endif
                 else
                 {
                     bool back = false;
@@ -5823,11 +5840,13 @@ public partial class LiveSession : Node
         // dialogs; "~N" waits N s.
         // The own state and emotion are logged each half second for 6 s after a use; with MS2_LIVE_EMOTE_SHOTS=<dir> a shot after each
         // step as emote_<n>.png.
-        await SoundRun(tree, Frames);   // MS2_LIVE_SOUND (LiveSession.SoundScript.cs)
-        string emoteRun = System.Environment.GetEnvironmentVariable("MS2_LIVE_EMOTE");
+#if MS2_TESTHOOKS
+        await SoundRun(tree, Frames);   // the live sound steps (LiveSession.SoundScript.cs)
+#endif
+        string emoteRun = TestHooks.Env(Hook.LIVE_EMOTE);
         if (!string.IsNullOrEmpty(emoteRun) && tree.CurrentScene is Ui.HudScene eh)
         {
-            string emoteShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_EMOTE_SHOTS");
+            string emoteShots = TestHooks.Env(Hook.LIVE_EMOTE_SHOTS);
             if (!string.IsNullOrEmpty(emoteShots)) DirAccess.MakeDirRecursiveAbsolute(emoteShots);
             await Frames(240);
             GD.Print($"live: emote: {Instance?.Emotions.All.Count ?? 0} learned, {Instance?.ChatEmoticons.Groups.Count ?? 0} sticker groups");
@@ -6022,7 +6041,7 @@ public partial class LiveSession : Node
         // "answer[:<mesos>]" accepts the request box. Round one: the asker adds its first two bag items and takes the first
         // back off, the answerer adds its first; both lock with the mesos and confirm after both locks. Round two: the asker
         // asks again, adds its first item and cancels. The bags and mesos are logged before and after each round.
-        string tradeRun = System.Environment.GetEnvironmentVariable("MS2_LIVE_TRADE");
+        string tradeRun = TestHooks.Env(Hook.LIVE_TRADE);
         if (!string.IsNullOrEmpty(tradeRun) && tree.CurrentScene is Ui.HudScene th)
         {
             var parts = tradeRun.Split(':');
@@ -6116,11 +6135,11 @@ public partial class LiveSession : Node
         // held key must move the player, which shows the injected key works. "combat:<steps>" (comma separated) and the field steps
         // place:, interact:, reactable:, telescope:, sysshop:, displayimage:, trigger:, learningauto: run the combat grammar's step
         // among the moves (HarnessSteps.RunsAmongMoves), after the field the earlier move entered.
-        bool probeInput = System.Environment.GetEnvironmentVariable("MS2_LIVE_MOVE_PROBE") == "1";
-        string moves = System.Environment.GetEnvironmentVariable("MS2_LIVE_MOVES");
+        bool probeInput = TestHooks.Env(Hook.LIVE_MOVE_PROBE) == "1";
+        string moves = TestHooks.Env(Hook.LIVE_MOVES);
         if (!string.IsNullOrEmpty(moves) && Instance is { } live)
         {
-            string moveShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_MOVE_SHOTS");
+            string moveShots = TestHooks.Env(Hook.LIVE_MOVE_SHOTS);
             if (!string.IsNullOrEmpty(moveShots)) DirAccess.MakeDirRecursiveAbsolute(moveShots);
             void MoveShot(string name)
             {
@@ -6180,7 +6199,9 @@ public partial class LiveSession : Node
                 {
                     // the combat grammar's object steps among the moves ("combat:a,b", or place:, interact:, sysshop:, displayimage:, trigger:
                     // and the other field steps alone): the field the last move entered, so interact and the like follow dungeon: or portal:
+#if MS2_TESTHOOKS
                     await CombatRun(flow, Frames, async (c, max) => await Until(c, max), HarnessSteps.CombatSteps(step));
+#endif
                 }
                 else if (step.StartsWith("chat:"))
                 {
@@ -6319,7 +6340,7 @@ public partial class LiveSession : Node
         // box; both windows open; the asker starts a ready check and both answer its box; the asker hands over the lead; the new
         // leader kicks the asker. Round two: the asker invites again, the answerer accepts, the asker leaves. The party book
         // (members, leader) is logged at each step on both sides.
-        string partyRun = System.Environment.GetEnvironmentVariable("MS2_LIVE_PARTY");
+        string partyRun = TestHooks.Env(Hook.LIVE_PARTY);
         if (!string.IsNullOrEmpty(partyRun) && Instance is { } pl && tree.CurrentScene is Ui.HudScene ph)
         {
             var pp = partyRun.Split(':');
@@ -6334,7 +6355,7 @@ public partial class LiveSession : Node
             bool asker = pp[0] is "ask" or "askframes" or "askchat" or "askvote" or "asksearch" or "askdps" or "askgiveup" or "askclub";
             string partner = asker && pp.Length > 1 ? pp[1] : "";
             string role = asker ? "A" : "B";
-            string partyShots = System.Environment.GetEnvironmentVariable("MS2_LIVE_PARTY_SHOTS");
+            string partyShots = TestHooks.Env(Hook.LIVE_PARTY_SHOTS);
             if (!string.IsNullOrEmpty(partyShots)) DirAccess.MakeDirRecursiveAbsolute(partyShots);
             void PShot(string name)
             {
@@ -6530,9 +6551,11 @@ public partial class LiveSession : Node
                 await Frames(60 * 3);
                 GD.Print($"live: party {role}: dps before: {ph.PartyDpsText()}");
                 PShot("dps_open");
-                System.Environment.SetEnvironmentVariable("MS2_LIVE_COMBAT_STEP", "attack");
-                System.Environment.SetEnvironmentVariable("MS2_LIVE_COMBAT_SHOTS", System.IO.Path.Combine(partyShots ?? ".", "combat" + role));
+#if MS2_TESTHOOKS
+                System.Environment.SetEnvironmentVariable(Hook.LIVE_COMBAT_STEP, "attack");
+                System.Environment.SetEnvironmentVariable(Hook.LIVE_COMBAT_SHOTS, System.IO.Path.Combine(partyShots ?? ".", "combat" + role));
                 await CombatRun(flow, Frames, async (c, max) => await Until(c, max));
+#endif
                 await Frames(60 * 4);
                 GD.Print($"live: party {role}: dps after the attack: {ph.PartyDpsText()}");
                 PShot("dps_after");
@@ -6556,7 +6579,7 @@ public partial class LiveSession : Node
                 // MS2_LIVE_PARTY "askchat:<name>" / "answerchat": after the invite and the join the asker selects the party target with
                 // the party command and types a line, the answerer answers with one; the asker then leaves and types again: no party,
                 // so the client sends nothing and shows notice 0x335 (SendChat's party case).
-                string partyCmd = System.Environment.GetEnvironmentVariable("MS2_LIVE_PARTY_CMD") ?? "/p";
+                string partyCmd = TestHooks.Env(Hook.LIVE_PARTY_CMD) ?? "/p";
                 if (asker)
                 {
                     UserBlock who = null;
@@ -6696,7 +6719,7 @@ public partial class LiveSession : Node
                 await Step("key_close", () => ph.DungeonRoomKey());
                 await Step("link_room", () => ph.PartyLinkClick($"dungeonRoom,{dRoom}"));
                 // MS2_LIVE_DUNGEON_ROOMS: more rooms (comma list) opened the same way, one shot each, to see several rooms' panels in one run
-                foreach (var more in (System.Environment.GetEnvironmentVariable("MS2_LIVE_DUNGEON_ROOMS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+                foreach (var more in (TestHooks.Env(Hook.LIVE_DUNGEON_ROOMS) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
                     await Step($"link_{more.Trim()}", () => ph.PartyLinkClick($"dungeonRoom,{more.Trim()}"));
                 await Step("leave_close", () => pl.LeavePortal());
                 await Step("portal_mode3", () => pl.OpenDungeonRoomDialogWithMode?.Invoke(dPortal, 3));
@@ -6725,7 +6748,7 @@ public partial class LiveSession : Node
                     GD.Print($"live: party {role}: {what}: 3 s later -> {ph.DungeonRoomText()}");
                 }
                 string Field() => $"field {pl.FieldId}";
-                int wantField = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_LIVE_DUNGEON_FIELD"), out var wf) ? wf : 0;
+                int wantField = int.TryParse(TestHooks.Env(Hook.LIVE_DUNGEON_FIELD), out var wf) ? wf : 0;
                 if (wantField != 0) { await Until(() => pl.FieldId == wantField, 60 * 60); await Frames(300); }   // the warp has landed and the minimap is built
                 GD.Print($"live: party {role}: dungeonopen start {Field()}");
                 await Open("worldmap_icon", () => ph.WorldMapDungeonIcon(oRoom) ? "icon clicked" : "world map did not open");
@@ -6745,7 +6768,7 @@ public partial class LiveSession : Node
                 var rec = pl.DungeonRecordOf(linkRoom);
                 GD.Print($"live: party {role}: records {pl.DungeonRecordCount}, room {linkRoom}: " +
                     (rec == null ? "no record" : $"total clears {rec.TotalClears} flags {rec.Flags}"));
-                string link = System.Environment.GetEnvironmentVariable("MS2_LIVE_PARTY_CMD")
+                string link = TestHooks.Env(Hook.LIVE_PARTY_CMD)
                     ?? $"{(pp.Length > 1 && pp[1] == "member" ? "joinPartyDungeonMember" : "joinPartyDungeonHelper")},1,Nobody,{linkRoom}";
                 ph.PartyLinkClick(link);
                 await Frames(30);
@@ -6772,7 +6795,7 @@ public partial class LiveSession : Node
                     GD.Print($"live: party A: invite answered, in party {joined}, window {ph.PartyWindowShown}");
                     await Frames(60 * 3);
                     PShot("party");
-                    string own = System.Environment.GetEnvironmentVariable("MS2_LIVE_CHAR") ?? "";
+                    string own = TestHooks.Env(Hook.LIVE_CHAR) ?? "";
                     short level0 = pl.Party.Find(pl.CharacterId)?.User.Level ?? 0;
                     ph.SubmitChatLine("/player level " + (level0 + 7));
                     await Until(() => (pl.Party.Find(pl.CharacterId)?.User.Level ?? 0) != level0, 60 * 10);

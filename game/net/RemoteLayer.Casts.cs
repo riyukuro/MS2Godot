@@ -202,7 +202,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
 
     /// <summary>MS2_LIVE_FX_TRACE=1: each effect another PC's skill state keeps or inserts, and each hit effect, goes to the
     /// log with the parts refused out of view so far (a live run's record; nothing is printed otherwise).</summary>
-    static readonly bool FxTrace = System.Environment.GetEnvironmentVariable("MS2_LIVE_FX_TRACE") == "1";
+    static readonly bool FxTrace = TestHooks.Env(Hook.LIVE_FX_TRACE) == "1";
     /// <summary>With the trace on: each effect file another PC's skill state kept (the live harness's shot of it).</summary>
     internal static event Action<string> RemoteEffectKept;
 

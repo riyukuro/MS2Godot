@@ -33,7 +33,7 @@ namespace Ms2Godot;
 /// </summary>
 public sealed class GcRecorder : EventListener
 {
-    public static string OutPath => System.Environment.GetEnvironmentVariable("MS2_GCLOG");
+    public static string OutPath => TestHooks.Env(Hook.GCLOG);
     public static bool Enabled => !string.IsNullOrEmpty(OutPath);
 
     static GcRecorder instance;
@@ -102,7 +102,7 @@ public sealed class GcRecorder : EventListener
         writer = new StreamWriter(path, false, new UTF8Encoding(false)) { AutoFlush = true };
         writer.WriteLine("# gc recorder: " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription
             + $", gc {UiCode.GcName}, server {System.Runtime.GCSettings.IsServerGC}, latency {System.Runtime.GCSettings.LatencyMode}"
-            + $", concurrent {Ctx("System.GC.Concurrent")}, conserve {Ctx("System.GC.ConserveMemory")}, gen0size {System.Environment.GetEnvironmentVariable("DOTNET_GCgen0size") ?? "-"}"
+            + $", concurrent {Ctx("System.GC.Concurrent")}, conserve {Ctx("System.GC.ConserveMemory")}, gen0size {TestHooks.Env(Hook.GC_GEN0SIZE) ?? "-"}"
             + $", heap limit {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1048576} MiB, cpus {System.Environment.ProcessorCount}");
         writer.WriteLine(string.Join('\t', "kind", "mono_ns", "index", "gen", "type", "reason", "pause_ms", "suspend_ms", "pauses", "step", "covered",
             "gen0_before_kb", "gen0_after_kb", "gen1_before_kb", "gen1_after_kb", "gen2_before_kb", "gen2_after_kb", "loh_before_kb", "loh_after_kb", "poh_after_kb",

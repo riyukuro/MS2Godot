@@ -985,7 +985,7 @@ public partial class HudScene
     Ms2.Net.Replay.SkillTagEffects.MotionEffects ownFx;
     /// <summary>MS2_LIVE_FX_TRACE=1: each keep, stop, release and insert of the own skill state's effects goes to the log
     /// (a live run's record of the slots; nothing is printed otherwise).</summary>
-    static readonly bool OwnFxTrace = System.Environment.GetEnvironmentVariable("MS2_LIVE_FX_TRACE") == "1";
+    static readonly bool OwnFxTrace = TestHooks.Env(Hook.LIVE_FX_TRACE) == "1";
     /// <summary>With the trace on: each effect file the own skill state kept (the live harness's shot of it).</summary>
     internal static event Action<string> OwnEffectKept;
     Action<int> StopOwnEffect => stopOwnTagEffect ??= h =>
