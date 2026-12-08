@@ -13,4 +13,17 @@ namespace Godot
         public static float DegToRad(float degrees) => degrees * (MathF.PI / 180f);
         public static float RadToDeg(float radians) => radians * (180f / MathF.PI);
     }
+
+    public static class GD
+    {
+        public static void PushWarning(string message) { }
+    }
+}
+
+namespace Ms2Godot
+{
+    public static class Settings
+    {
+        public static string DataDir;
+    }
 }

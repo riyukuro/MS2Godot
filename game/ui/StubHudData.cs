@@ -40,25 +40,38 @@ public sealed class StubHudData
     static string featuresDir;
     static HashSet<string> featuresOn;
     static HashSet<string> featuresOff;
-    static void EnsureFeatures()
+    static (HashSet<string> On, HashSet<string> Off) Features()
     {
         string dir = Settings.DataDir;
-        if (string.IsNullOrEmpty(dir)) return;
         lock (featuresGate)
         {
-            if (featuresOn != null && string.Equals(featuresDir, dir, StringComparison.Ordinal)) return;
+            if (string.IsNullOrEmpty(dir))
+            {
+                featuresOn = featuresOff = null;
+                featuresDir = null;
+                return (emptyFeatures, emptyFeatures);
+            }
+            if (featuresOn != null && string.Equals(featuresDir, dir, StringComparison.Ordinal))
+                return (featuresOn, featuresOff);
             try
             {
                 var packs = Ms2.Formats.Pack.PackSet.Shared(dir);
                 featuresOn = Ms2.Ui.LobbyFeatures.Enabled(packs);
                 featuresOff = Ms2.Ui.LobbyFeatures.Disabled(packs);
                 featuresDir = dir;
+                return (featuresOn, featuresOff);
             }
-            catch (Exception e) { Godot.GD.PushWarning("features: " + e.Message); }
+            catch (Exception e)
+            {
+                Godot.GD.PushWarning("features: " + e.Message);
+                featuresOn = featuresOff = null;
+                featuresDir = null;
+                return (emptyFeatures, emptyFeatures);
+            }
         }
     }
-    public HashSet<string> FeaturesOn { get { EnsureFeatures(); return featuresOn ?? emptyFeatures; } }
-    public HashSet<string> FeaturesOff { get { EnsureFeatures(); return featuresOff ?? emptyFeatures; } }
+    public HashSet<string> FeaturesOn => Features().On;
+    public HashSet<string> FeaturesOff => Features().Off;
     /// <summary>The offline player's object id (its buffs' owner and caster).</summary>
     public int ObjectId = 1;
     /// <summary>The own buffs, as the own FieldAddUser's list would add them. The reference run shows Snipe (10500111 level 1,

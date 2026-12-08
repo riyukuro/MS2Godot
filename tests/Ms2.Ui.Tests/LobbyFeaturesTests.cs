@@ -92,3 +92,68 @@ public class LobbyFeaturesTests
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
 }
+
+[NonParallelizable]
+public class StubHudDataFeaturesTests
+{
+    static string MakeClient(string root, int server, string featuresXml)
+    {
+        Directory.CreateDirectory(Path.Combine(root, "Resource"));
+        var table = Path.Combine(root, "Xml", "table");
+        Directory.CreateDirectory(table);
+        File.WriteAllText(Path.Combine(table, "feature_setting.xml"), $"<ms2><setting type=\"Live\" KR=\"{server}\"/></ms2>");
+        File.WriteAllText(Path.Combine(table, "feature.xml"), $"<ms2>{featuresXml}</ms2>");
+        return root;
+    }
+
+    /// <summary>
+    /// StubHudData.FeaturesOn/FeaturesOff clear and return empty sets when Settings.DataDir becomes empty or points to an
+    /// unreadable folder (never returning a previous folder's stale sets), and reload when switching to another folder.
+    /// </summary>
+    [Test]
+    public void FeaturesClearOnEmptyOrFailedDataDirAndReloadOnSwitch()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ms2-stubhud-features-" + Guid.NewGuid().ToString("N"));
+        string prevDir = Ms2Godot.Settings.DataDir;
+        try
+        {
+            var dirA = MakeClient(Path.Combine(root, "a"), 10, "<feature name=\"AlphaOn\" KR=\"5\"/><feature name=\"AlphaOff\" KR=\"20\"/>");
+            var dirB = MakeClient(Path.Combine(root, "b"), 10, "<feature name=\"BetaOn\" KR=\"5\"/><feature name=\"BetaOff\" KR=\"20\"/>");
+            var dirBad = Path.Combine(root, "missing-resource");
+            Directory.CreateDirectory(dirBad);
+
+            var hud = Ms2Godot.Ui.StubHudData.Instance;
+            Ms2Godot.Settings.DataDir = dirA;
+            Assert.That(hud.FeaturesOn, Is.EquivalentTo(new[] { "AlphaOn" }));
+            Assert.That(hud.FeaturesOff, Is.EquivalentTo(new[] { "AlphaOff" }));
+
+            // Empty DataDir must clear and return empty sets (not dirA's stale sets)
+            Ms2Godot.Settings.DataDir = "";
+            Assert.That(hud.FeaturesOn, Is.Empty, "empty DataDir must return empty FeaturesOn");
+            Assert.That(hud.FeaturesOff, Is.Empty, "empty DataDir must return empty FeaturesOff");
+
+            Ms2Godot.Settings.DataDir = null;
+            Assert.That(hud.FeaturesOn, Is.Empty, "null DataDir must return empty FeaturesOn");
+            Assert.That(hud.FeaturesOff, Is.Empty, "null DataDir must return empty FeaturesOff");
+
+            // Reloading dirA after clearing works cleanly
+            Ms2Godot.Settings.DataDir = dirA;
+            Assert.That(hud.FeaturesOn, Is.EquivalentTo(new[] { "AlphaOn" }));
+
+            // Failed load (no Resource/ subdir -> PackSet throws) must clear and return empty sets
+            Ms2Godot.Settings.DataDir = dirBad;
+            Assert.That(hud.FeaturesOn, Is.Empty, "failed DataDir load must return empty FeaturesOn");
+            Assert.That(hud.FeaturesOff, Is.Empty, "failed DataDir load must return empty FeaturesOff");
+
+            // Switching to another valid folder loads its own sets
+            Ms2Godot.Settings.DataDir = dirB;
+            Assert.That(hud.FeaturesOn, Is.EquivalentTo(new[] { "BetaOn" }));
+            Assert.That(hud.FeaturesOff, Is.EquivalentTo(new[] { "BetaOff" }));
+        }
+        finally
+        {
+            Ms2Godot.Settings.DataDir = prevDir;
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+}
