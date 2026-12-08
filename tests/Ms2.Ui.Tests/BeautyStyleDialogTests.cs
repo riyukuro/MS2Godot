@@ -678,4 +678,25 @@ public class BeautyStyleDialogTests
         var dp = r.Host.Get(itemsList, "dataProvider");
         Assert.That(Rt.ToInt32(r.Host.Get(dp, "length")), Is.EqualTo(5), "m_items.dataProvider populated with all 5 slots");
     }
+
+    /// <summary>FUN_140f09630 (uibeautyshopstyledialog.cpp:1868-1882): isEquipCap in InitData is gated on ShopKind == 1.</summary>
+    [GameData]
+    [Test]
+    public void IsEquipCapIsGatedOnHairShopKindInStyleDialog()
+    {
+        var r = new Rig();
+        int capQueries = 0;
+        r.C.IsEquipCap = () => { capQueries++; return true; };
+
+        // Before shop packet (ShopKind == 0) and on non-hair shop (ShopKind == 2): must not report isEquipCap = true
+        r.C.InitData();
+        r.C.OnPacket(Rig.Shop(2));
+        r.C.InitData();
+        Assert.That(capQueries, Is.EqualTo(0), "non-hair or uninitialized style dialog must not report isEquipCap = true");
+
+        // Hair style dialog (ShopKind == 1): queries IsEquipCap
+        r.C.OnPacket(Rig.Shop(1));
+        r.C.InitData();
+        Assert.That(capQueries, Is.EqualTo(1), "hair style dialog must query IsEquipCap");
+    }
 }

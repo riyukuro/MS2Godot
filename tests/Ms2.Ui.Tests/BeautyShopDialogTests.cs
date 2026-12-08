@@ -1598,4 +1598,42 @@ public class BeautyShopDialogTests
             "3D look must restore cap on close");
         Assert.That(hiddenChanges, Is.GreaterThan(beforeClose));
     }
+
+    /// <summary>FUN_1418cbc70 (uibeautyshopdialog.cpp:2163-2177): isEquipCap is only true in the hair shop (ShopKind == 1);
+    /// non-hair shops (makeup, face, skin) must send isEquipCap = false even when the player wears a cap.</summary>
+    [Test, GameData]
+    public void IsEquipCapIsGatedOnHairShopKind()
+    {
+        var r = new Rig();
+        int capQueries = 0;
+        r.C.IsEquipCap = () => { capQueries++; return true; };
+
+        // Makeup shop (ShopKind = 2): wearing a cap must not enable Preview Headgear
+        r.C.OnPacket(new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageItems,
+            SlotCount = 3,
+            Context = 1,
+            Shop = new BeautyShopData(8, 2, 0, false, 0, 0, false, Pay, Recolor),
+        });
+        for (int i = 0; i < 3; i++) r.Host.Player.Tick();
+        Assert.That(capQueries, Is.EqualTo(0), "non-hair shop must not report isEquipCap = true");
+
+        // Hair shop (ShopKind = 1): wearing a cap enables Preview Headgear
+        var rHair = new Rig();
+        int hairCapQueries = 0;
+        rHair.C.IsEquipCap = () => { hairCapQueries++; return true; };
+        rHair.C.OnPacket(new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageItems,
+            SlotCount = 3,
+            Context = 2,
+            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, 0, false, 0, 0, false, Pay, Recolor),
+        });
+        for (int i = 0; i < 3; i++) rHair.Host.Player.Tick();
+        Assert.That(hairCapQueries, Is.EqualTo(1), "hair shop must query IsEquipCap");
+        var customStyle = rHair.Host.Child("m_customStyle");
+        var chk = rHair.Host.Get(customStyle, "m_checkPreviewWithCap");
+        Assert.That(Rt.ToBoolean(rHair.Host.Get(chk, "enabled")), Is.True);
+    }
 }

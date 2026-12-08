@@ -285,7 +285,7 @@ public sealed class BeautyStyleDialogController : UiController
     {
         DataReady = true;
         if (Host?.Entity == null) return;
-        bool bCap = IsEquipCap?.Invoke() ?? false;
+        bool bCap = ShopKind == 1 && (IsEquipCap?.Invoke() ?? false);   // FUN_140f09630 (uibeautyshopstyledialog.cpp:1868-1882)
         bool bSale = SaleEventId > 0 && Sales.SaleIndex(SaleEventId, PlayerLevel()) == 0;
         Host.Invoke(Host.Entity, "initData", "$s_beauty_title_my_style_hair", bCap, bSale);   // :1386
         if (ShopKind == 1) ApplyCapPreview?.Invoke(false);   // FUN_140f079a0 (:1392-1393)

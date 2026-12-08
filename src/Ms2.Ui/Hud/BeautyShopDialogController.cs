@@ -455,7 +455,7 @@ public sealed class BeautyShopDialogController : UiController
         bool useDetailColor = false;
         var initMembers = new List<(string, object)>
         {
-            ("type", Page), ("category", ShopKind), ("isEquipCap", IsEquipCap?.Invoke() ?? false), ("isPcBang", sale),
+            ("type", Page), ("category", ShopKind), ("isEquipCap", ShopKind == KindHair && (IsEquipCap?.Invoke() ?? false)), ("isPcBang", sale),
         };
         if (ShopKind != 4)
         {
