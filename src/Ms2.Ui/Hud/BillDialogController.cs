@@ -37,8 +37,7 @@ public sealed class BillData
 /// The dialog's vfunc_13(mode) is ASMovieClip::vfunc_13 @0x1422c2220 (asmovieclip.cpp:111), gotoAndPlay(label); the check box's
 /// vfunc_24(true) is invalidate + validateNow @0x1422c80c0 (asuicomponent.h:71). The dialog's vfunc_8(1) is the modal open
 /// (UIModalDialog @0x141a55380, uimodaldialog.cpp:32, SetModalDialogId): the host that shows it blocks the shop's input behind it
-/// (<see cref="BeautyShopDialogController.BillIsOpen"/>) and closes it with the shop. STILL-OPEN: the wedding hall's price
-/// (shop kind 3) needs the hall dialog and is the unchanged price.
+/// (<see cref="BeautyShopDialogController.BillIsOpen"/>) and closes it with the shop.
 /// </summary>
 public sealed class BillDialogController : ModalDialogController
 {
@@ -136,6 +135,22 @@ public sealed class BillDialogController : ModalDialogController
         base.Close();
         Data = null;
     }
+
+    /// <summary>
+    /// UIBillDialog::FUN_1418cda70 (@0x1418cda70, uibeautyshopdialog.cpp:2438-2470): resolves the discounted price and sale
+    /// index for the open shop of <paramref name="shopKind"/> (0 item colouring, 1 beauty shop, 2 style shop, 3 wedding hall
+    /// reservation). Returns null when that shop dialog is not open.
+    /// </summary>
+    public static (uint Price, int Sale)? ResolveShopSale(int shopKind, uint price, int level,
+        ItemColoringDialogController coloring = null, BeautyShopDialogController beauty = null,
+        BeautyStyleDialogController style = null, WeddingHallReservationDialogController wedding = null) => shopKind switch
+    {
+        0 when coloring != null => (coloring.Sales.DiscountedPrice(coloring.SaleEventId, price, level), coloring.Sales.SaleIndex(coloring.SaleEventId, level)),
+        1 when beauty != null => (beauty.Sales.DiscountedPrice(beauty.SaleEventId, price, level), beauty.Sales.SaleIndex(beauty.SaleEventId, level)),
+        2 when style != null => (style.Sales.DiscountedPrice(style.SaleEventId, price, level), style.Sales.SaleIndex(style.SaleEventId, level)),
+        3 when wedding != null => (wedding.HallPrice(), BeautyShopSales.NoSale),
+        _ => null,
+    };
 
     /// <summary>FUN_1418cda70 (@0x1418cda70): shows the total (and the price before the sale when one applies) through the movie's setSumPrice.</summary>
     public void UpdatePrice(uint price)

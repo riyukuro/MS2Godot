@@ -273,4 +273,31 @@ public class BillDialogTests
                 $"ShopKind {kind} populates m_list.category");
         }
     }
+
+    /// <summary>
+    /// UIBillDialog::FUN_1418cda70 (@0x1418cda70, uibeautyshopdialog.cpp:2463-2470): for ShopKind 3
+    /// (UIWeddingHallReservationDialog, 0x4f8d), the bill reads GetHallPrice (@0x140fdcb30, uiweddinghallreservationdialog.cpp:431)
+    /// and sets nSale = 2 (NoSale) so setSumPrice receives false and renders $s_bill_total instead of $s_bill_pcbang_total.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void WeddingHallShopKindThreeResolvesHallPriceAndNoSaleInsteadOfPcBangTotal()
+    {
+        var halls = WeddingHallTable.Of((1, 2, new WeddingHallTable.Hall(2000001, 2000001, 750) { Grade = 1 }));
+        var wedding = new WeddingHallReservationDialogController { Halls = halls, Package = 1 };
+        wedding.SelectHall(2);
+
+        var r = new Rig(checkText: "", feeType: 4, shopKind: 3, load: false, rows: new() { ("Hall", "750") }, category: "Grade 1");
+        r.Data.Price = 100; // stale value; client replaces with GetHallPrice() = 750
+        r.C.ShopSale = (k, price, lv) => BillDialogController.ResolveShopSale(k, price, lv, wedding: wedding);
+        Assert.That(r.Host.Load(), Is.True);
+        for (int i = 0; i < 10; i++) r.Host.Player.Tick();
+
+        Assert.That(r.Sums, Has.Count.EqualTo(1));
+        Assert.That(r.Sums[0].PcBangSale, Is.False, "ShopKind 3 sets nSale = 2 so m_sumText is $s_bill_total, not $s_bill_pcbang_total");
+        Assert.That(r.Sums[0].Sum, Does.Contain("750"), "ShopKind 3 uses GetHallPrice() = 750");
+        Assert.That(r.Sums[0].Original, Is.Not.Empty, "nPrice (750) != nOriginal (100) shows original price");
+        var sumText = r.Host.Child("m_sumText");
+        Assert.That(Rt.ToString(r.Host.Get(sumText, "text")), Is.EqualTo("s_bill_total"));
+    }
 }

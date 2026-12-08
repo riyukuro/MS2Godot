@@ -346,6 +346,9 @@ public sealed class WeddingHallReservationDialogController : UiController
         return false;
     }
 
+    /// <summary>GetHallPrice (@0x140fdcb30, uiweddinghallreservationdialog.cpp:431-440): the selected hall's merat price, or 0 if not found.</summary>
+    public uint HallPrice() => (uint)(Halls?.Find(Package, Hall)?.Merat ?? 0);
+
     /// <summary>OpenReservationBill (@0x140fdc180): the bill of the hall, with the class's coupon when the bag has one.</summary>
     public bool OpenReservationBill()
     {

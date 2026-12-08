@@ -4,9 +4,9 @@ using Ms2.Ui.Hud;
 namespace Ms2Godot.Ui;
 
 /// <summary>
-/// UIBillDialog (0x4e7b, movie uibilldialog, uibeautyshopdialog.cpp:2282) as the beauty shop opens it (OnClickSave @0x1418c8700): OpenDialog
-/// shows it, and the shop's sale event refreshes its total (OnGameEventChanged @0x1418c9780). STILL-OPEN: the item colouring (shop kind 0),
-/// style (2) and wedding hall (3) openers, whose sale lookups <see cref="BillDialogController.ShopSale"/> leaves as the unchanged price.
+/// UIBillDialog (0x4e7b, movie uibilldialog, uibeautyshopdialog.cpp:2282) opened by item colouring (0), beauty shop (1),
+/// style shop (2) and wedding hall reservation (3): OpenDialog shows it, and the shop's sale event refreshes its total
+/// (OnGameEventChanged @0x1418c9780).
 /// </summary>
 public partial class HudScene
 {
@@ -15,18 +15,11 @@ public partial class HudScene
 
     bool BillOpen => billMovie != null && billDialog?.IsClosed == false;
 
-    /// <summary>The sale of the open beauty / dye / style shop (FUN_1418cda70, uibeautyshopdialog.cpp:2390: shop kind 0 = item
-    /// colouring, 1 = beauty shop, 2 = style shop).</summary>
-    (uint Price, int Sale)? BeautyBillSale(int shopKind, uint price, int level)
-    {
-        if (shopKind == 0 && itemColoringFlow.Current is { } col)
-            return (col.Sales.DiscountedPrice(col.SaleEventId, price, level), col.Sales.SaleIndex(col.SaleEventId, level));
-        if (shopKind == 1 && beautyFlow.Current is { } shop)
-            return (shop.Sales.DiscountedPrice(shop.SaleEventId, price, level), shop.Sales.SaleIndex(shop.SaleEventId, level));
-        if (shopKind == 2 && beautyStyleFlow.Current is { } sty)
-            return (sty.Sales.DiscountedPrice(sty.SaleEventId, price, level), sty.Sales.SaleIndex(sty.SaleEventId, level));
-        return null;
-    }
+    /// <summary>The sale / price of the open shop (FUN_1418cda70 @0x1418cda70, uibeautyshopdialog.cpp:2438-2470:
+    /// shop kind 0 = item colouring, 1 = beauty shop, 2 = style shop, 3 = wedding hall reservation).</summary>
+    (uint Price, int Sale)? BeautyBillSale(int shopKind, uint price, int level) =>
+        BillDialogController.ResolveShopSale(shopKind, price, level,
+            itemColoringFlow.Current, beautyFlow.Current, beautyStyleFlow.Current, WeddingResvOpen ? weddingResv : null);
 
     void ShowBill(Ms2Godot.Net.LiveSession live, BillData data)
     {
