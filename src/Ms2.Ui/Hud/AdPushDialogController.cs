@@ -39,7 +39,10 @@ public sealed class AdPushEntityLimitedBundle
     public string RemainText { get; private set; } = "";
     public float MaximizeX { get; private set; }
     public float MaximizeY { get; private set; }
+    /// <summary>True once <see cref="SetMaximizePos"/> recorded a dragged/saved dialog position (uiadpushlimiteddialog.cpp:263).</summary>
+    public bool HasMaximizePos { get; private set; }
     public bool Removed { get; private set; }
+    long lastRemainSeconds = -1;
     /// <summary>m_badge: the AdPushLimitedMin clip returned by addLimitedBundle (unit_140e3efd0_uiadpushdialog.cpp:969).</summary>
     internal object Badge;
     /// <summary>m_remain: m_badge.m_remainTime TextField (:894).</summary>
@@ -79,6 +82,7 @@ public sealed class AdPushEntityLimitedBundle
     {
         MaximizeX = x;
         MaximizeY = y;
+        HasMaximizePos = true;
     }
 
     /// <summary>AdPushEntityLimitedBundle::Update (@0x140e42740, :871-880): updates product and removes when sold out.</summary>
@@ -105,6 +109,8 @@ public sealed class AdPushEntityLimitedBundle
             Remove();
             return false;
         }
+        if (left == lastRemainSeconds) return true;
+        lastRemainSeconds = left;
         RemainText = FormatRemainTime(left);
         return true;
     }
@@ -148,6 +154,7 @@ public sealed class AdPushDialogController : UiController
 
     readonly Dictionary<int, AdPushEntityLimitedBundle> pending = new();
     readonly Dictionary<int, AdPushEntityLimitedBundle> active = new();
+    readonly List<AdPushEntityLimitedBundle> tickScratch = new();
     readonly HashSet<int> productIds = new();                 // m_sns
     int nextEntityId = 1;
     long lastTickMs = -1000;
@@ -369,17 +376,20 @@ public sealed class AdPushDialogController : UiController
     /// <summary>UIAdPushDialog::vfunc_72 (@0x140e3f450, :241-261): fixes position if dirty and ticks remaining time every 1000ms.</summary>
     public void Tick(long tickMs)
     {
-        if (active.Count == 0) return;
+        if (IsClosed || active.Count == 0) return;
         if (showStateDirty) FixPosition();
         if (tickMs - lastTickMs < 1000) return;
         lastTickMs = tickMs;
         long now = ServerTime();
-        var list = new List<AdPushEntityLimitedBundle>(active.Values);
-        foreach (var b in list)
+        tickScratch.Clear();
+        foreach (var b in active.Values) tickScratch.Add(b);
+        for (int i = 0; i < tickScratch.Count; i++)
         {
+            var b = tickScratch[i];
             if (b.IsTick && b.UpdateRemainTime(now))
                 UpdateBadgeRemainText(b);
         }
+        tickScratch.Clear();
     }
 
     /// <summary>UIAdPushDialog::MaximizeAll (@0x140e411d0, :577-588) -> AdPushEntityLimitedBundle::vfunc_11 (@0x140e43bc0,
@@ -424,6 +434,8 @@ public sealed class AdPushDialogController : UiController
     public override void Close()
     {
         CloseAll();
+        lastTickMs = -1000;
+        showStateDirty = false;
         limitedBundle = null;
         if (Host != null) base.Close();
     }

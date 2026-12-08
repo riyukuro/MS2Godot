@@ -136,7 +136,42 @@ public sealed class AdPushLimitedDialogController : UiController
         if (Owner?.Product == null || Host == null) return;
         maxComp = Host.Child("m_maxComp");
         limitedRenderer = maxComp != null ? Host.Child("m_limitedRenderer", maxComp) : null;
+        if (Owner.HasMaximizePos && Host.Entity != null)
+        {
+            // UIAdPushLimitedDialog::vfunc_54 (@0x140e02c50, uiadpushlimiteddialog.cpp:259-267): restore saved position.
+            Host.Set(Host.Entity, "x", (double)Owner.MaximizeX);
+            Host.Set(Host.Entity, "y", (double)Owner.MaximizeY);
+            PlacedFromFile = true;
+        }
         Host.Invoke("initData", BuildInitData());
+    }
+
+    /// <summary>UIAdPushLimitedDialog::vfunc_43 (@0x140e03010, uiadpushlimiteddialog.cpp:314-362): restores on-stage saved
+    /// (MaximizeX, MaximizeY) position or applies multi-bundle stagger offset when opened fresh without a badge.</summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity == null) return;
+        if (Owner is { HasMaximizePos: true } && Owner.MaximizeX >= 0 && Owner.MaximizeX <= stageW
+            && Owner.MaximizeY >= 0 && Owner.MaximizeY <= stageH)
+        {
+            Host.Set(Host.Entity, "x", (double)Owner.MaximizeX);
+            Host.Set(Host.Entity, "y", (double)Owner.MaximizeY);
+            PlacedFromFile = true;
+            return;
+        }
+        base.Layout(stageW, stageH);
+        if (!PlacedFromFile && Owner is { Badge: null, GroupSize: > 1 })
+        {
+            double w = Rt.ToNumber(Host.Get(Host.Entity, "width"));
+            double h = Rt.ToNumber(Host.Get(Host.Entity, "height"));
+            if (w <= 0) w = 400;
+            if (h <= 0) h = 300;
+            var (dx, dy) = ComputeStaggerOffset(Owner.Index, Owner.GroupSize, w, h);
+            double x = Rt.ToNumber(Host.Get(Host.Entity, "x"));
+            double y = Rt.ToNumber(Host.Get(Host.Entity, "y"));
+            Host.Set(Host.Entity, "x", x + dx);
+            Host.Set(Host.Entity, "y", y + dy);
+        }
     }
 
     /// <summary>UIAdPushLimitedDialog::FUN_140e036e0 (@0x140e036e0, :394-413): applies newly downloaded banner image;

@@ -783,4 +783,48 @@ public sealed class AdPushDialogTests
         Assert.That(AdPushLimitedDialogController.ComputeStaggerOffset(1, 2, 400, 300), Is.EqualTo((0, 150)));
         Assert.That(AdPushLimitedDialogController.ComputeStaggerOffset(2, 4, 400, 300), Is.EqualTo((200, -150)));
     }
+
+    [Test, GameData]
+    public void AdPushTickIsZeroAllocWhenSteadyAndLimitedLayoutAppliesStaggerAndSavedPos()
+    {
+        // 1. AdPushDialogController.Tick: zero allocation per steady-state tick and no-op after Close (unit_140e3efd0_uiadpushdialog.cpp:241).
+        long now = 2000;
+        var push = new AdPushDialogController { ServerTime = () => now, LocalPlayerReady = () => true };
+        var product = MakeProduct(7001, remainSec: 0);
+        push.AddBundle(product, minimized: false);
+        push.Refresh(AdPushDialogController.AllReadyFlags);
+        push.Tick(1000); // warm up scratch list capacity
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 2; i <= 11; i++) push.Tick(i * 1000L);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(allocated, Is.EqualTo(0), "steady-state Tick must not allocate a List per second");
+
+        // 2. AdPushLimitedDialogController.Layout (vfunc_43, uiadpushlimiteddialog.cpp:314-362):
+        // fresh multi-bundle offer applies ComputeStaggerOffset; re-opening with saved MaximizeX/Y restores it (vfunc_54).
+        var model = HudTests.Model();
+        model.HasLocalPlayer = true;
+        var bundle1 = new AdPushEntityLimitedBundle(1, MakeLimitedBundle(7002, subItemIds: new[] { 11300001 }), minimized: false, index: 0, groupSize: 2);
+        var bundle2 = new AdPushEntityLimitedBundle(2, MakeLimitedBundle(7003, subItemIds: new[] { 11300001 }), minimized: false, index: 1, groupSize: 2);
+        var dlg1 = new AdPushLimitedDialogController { ServerTime = () => now };
+        dlg1.SetOwner(bundle1);
+        var host1 = HudTests.Load(dlg1, model);
+        dlg1.Layout(1280, 720);
+        double y1 = Ms2.Avm2.Rt.ToNumber(host1.Get(host1.Entity, "y"));
+
+        var dlg2 = new AdPushLimitedDialogController { ServerTime = () => now };
+        dlg2.SetOwner(bundle2);
+        var host2 = HudTests.Load(dlg2, model);
+        dlg2.Layout(1280, 720);
+        double y2 = Ms2.Avm2.Rt.ToNumber(host2.Get(host2.Entity, "y"));
+        Assert.That(y2, Is.GreaterThan(y1), "staggered index 1 must sit below index 0 in a 2-bundle group");
+
+        // Saved MaximizeX/MaximizeY restores on load + Layout when on stage (vfunc_54).
+        bundle1.SetMaximizePos(275f, 160f);
+        var dlgRestored = new AdPushLimitedDialogController { ServerTime = () => now };
+        dlgRestored.SetOwner(bundle1);
+        var hostR = HudTests.Load(dlgRestored, model);
+        dlgRestored.Layout(1280, 720);
+        Assert.That(Ms2.Avm2.Rt.ToNumber(hostR.Get(hostR.Entity, "x")), Is.EqualTo(275.0));
+        Assert.That(Ms2.Avm2.Rt.ToNumber(hostR.Get(hostR.Entity, "y")), Is.EqualTo(160.0));
+    }
 }
