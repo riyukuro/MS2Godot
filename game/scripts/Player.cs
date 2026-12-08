@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public static readonly StringName Group = "player";   // one interned name: a string here made a new tracked StringName at each lookup
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, WeddingEmotion, Observer, PlayInstrument, Fishing, UseFurniture, Nurturing, MicroGameCoupleDance }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, WeddingEmotion, Observer, PlayInstrument, Fishing, UseFurniture, Nurturing, MicroGameCoupleDance, WaitingSelect }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -444,7 +444,7 @@ public partial class Player : CharacterBody3D
         SkillSteer = skillInput;
         ReadSwingInput(skill && !DeathHoldsMove, skillInput, JumpHeld);   // the swing cancel's input, before the skill holds it
         if (skill) { input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }   // the skill state (PlayerSkill)
-        if (DeathHoldsMove || State == MoveState.Observer) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival / StateObserver
+        if (DeathHoldsMove || State is MoveState.Observer or MoveState.WaitingSelect) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival / StateObserver / StateWaitingSelect
         // StateTaxiCall (0x25, statetaxicalldata.cpp:302-315): in phase 0x65 a move input leaves for the walk state, in the other phases the state holds the body
         // a click-move target (MouseMove) is kept: CMouseController::FUN_140ad23f0 sets it in any state and StateTaxiCall::vfunc_8 returns
         // before reading the move direction outside 0x65, so it neither reads nor clears it and it survives to idle
@@ -658,6 +658,10 @@ public partial class Player : CharacterBody3D
             case MoveState.MicroGameCoupleDance:
                 DanceUpdate(hasInput, dt);
                 break;
+
+            case MoveState.WaitingSelect:
+                WaitingSelectUpdate();
+                break;
         }
         prevRawInput = rawInput;
         skillHeldLastFrame = skill;
@@ -758,6 +762,7 @@ public partial class Player : CharacterBody3D
         if (old == MoveState.UseFurniture) UseFurnitureExit();                // StateUseFurniture::vfunc_5
         if (old == MoveState.Nurturing) NurturingExit();                      // StateNurturing::vfunc_5
         if (old == MoveState.MicroGameCoupleDance) DanceExit();               // StateMicroGameCoupleDance::vfunc_5
+        if (old == MoveState.WaitingSelect) WaitingSelectExit();              // StateWaitingSelect::vfunc_5 (@0x1417ff370)
         // StateDead::vfunc_5 (statedead.cpp:181) on any exit: the body shown and the shadow on, also when the dead flag was
         // cleared without a revival (the live link off or lost) and the next state is an ordinary one
         if (old == MoveState.Dead && s != MoveState.Dead) { SetBodyShown(true); FieldShadows.SetShadowEnabled(this, true); DeadExit?.Invoke(); }
@@ -934,7 +939,7 @@ public partial class Player : CharacterBody3D
     void Integrate(float dt, Vector3 skillMove, uint exclude = 0)
     {
         var v = new Vector3(kVel.X, 0, kVel.Z);
-        if (State is MoveState.Idle or MoveState.Land or MoveState.Dead or MoveState.Hit or MoveState.FallDamage) v = Vector3.Zero;
+        if (State is MoveState.Idle or MoveState.Land or MoveState.Dead or MoveState.Hit or MoveState.FallDamage or MoveState.WaitingSelect) v = Vector3.Zero;
         // PCBase::vfunc_68 (pcbase.cpp:1771-1775, 1780-1793): the force zone's move comes first; a rising zone sets
         // bNoVelocity, which skips the controller's own step (FUN_1412407f0) whole: no gravity, and the jump clock
         // (m_fJumpTime / m_fJumpHeight) and the lift's (m_fLiftTime / m_fLiftHeight, its falling switch) stand still. The fall

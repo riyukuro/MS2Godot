@@ -54,11 +54,10 @@ public sealed record ColoringBill(string Category, string PriceText, string Deta
 /// the Dye Workshop. The state is the shop packet (inbound 0x31 mode 1: <see cref="BeautyColoringPacket"/>); the dialog lists the worn
 /// dyeable items (BuildItems), previews a colour on the Customize, keeps a basket of items to dye (AddCurrentItemToBasket,
 /// RemoveBasketItem), shows the fee (SetFee), and sends the basket as Beauty mode 0x16 (@0x1419b0700, <see cref="BeautyColoringRequest"/>).
-/// <para>STILL-OPEN: the dye pose and the hair-apply effect (PlayDyePose @0x1419ae790, FUN_1419af750), the pose of PreviewItem, the per-frame
-/// tick (vfunc_15), the camera edit dialog 0x4ef2, the item-event listener's registration (the host calls <see cref="OnItemDyed"/>),
-/// the tooltips (getTooltipFee, getTooltipColor, the row's tooltipFunction), vfunc_8(1) of the page build, the Customize's
-/// FUN_140cd3820 in <see cref="Restart"/>, the "my colour" tooltip text of OnChangeDetailColor, IsPaletteColorLocked, the feature
-/// switches and the UIBillDialog itself: each is a host-set hook that does nothing when unset.</para>
+/// <para>STILL-OPEN: the camera edit dialog 0x4ef2 drag-enable sync in Tick, the item-event listener's registration (the host calls
+/// <see cref="OnItemDyed"/>), the tooltips (getTooltipFee, getTooltipColor, the row's tooltipFunction), vfunc_8(1) of the page build,
+/// the Customize's FUN_140cd3820 in <see cref="Restart"/>, the "my colour" tooltip text of OnChangeDetailColor, IsPaletteColorLocked,
+/// the feature switches and the UIBillDialog itself: each is a host-set hook that does nothing when unset.</para>
 /// </summary>
 public sealed class ItemColoringDialogController : UiController
 {
@@ -129,6 +128,16 @@ public sealed class ItemColoringDialogController : UiController
     public Func<IDictionary<string, object>> CurrentItemData, ResetItemData;
     /// <summary>IsFeatureEnabled(id) of the client's feature switches (0xb6 option, 0xb7 colour scroll).</summary>
     public Func<int, bool> IsFeatureEnabled = _ => false;
+    /// <summary>Ensures player state 0xe (StateWaitingSelect) and sets sub-state (PlayDyePose, PreviewItem weapon, FUN_1419af750).</summary>
+    public Action<int> EnsurePoseSub;
+    /// <summary>Sets the player's current state sub-state (PCBase::FUN_14166cc40; PreviewItem non-weapon 0x4d).</summary>
+    public Action<int> SetPoseSub;
+    /// <summary>FUN_1419af750 (@0x1419af750, uiitemcoloringdialog.cpp:827-831): CommonResource "customizing_Finish" effect on own PC.</summary>
+    public Action PlayDyeAppliedEffect;
+    /// <summary>GetTickCountMs2() for the periodic PlayDyePose timer (vfunc_15 @0x1419ac940, uiitemcoloringdialog.cpp:324, 361).</summary>
+    public Func<uint> ClockMs = () => (uint)Environment.TickCount64;
+    /// <summary>(rand() % 6 + 5) * 1000 ms for the periodic PlayDyePose timer (uiitemcoloringdialog.cpp:325, 364).</summary>
+    public Func<int> NextPoseDelayMs = () => (Random.Shared.Next(6) + 5) * 1000;
     /// <summary>ShowSystemNotice: a notice line.</summary>
     public event Action<string> NoticeText;
     /// <summary>FUN_1419ae940 tail: the page was left (the field camera and the sub scene 0x620001d).</summary>
@@ -153,18 +162,46 @@ public sealed class ItemColoringDialogController : UiController
     public bool UseCoupon;
     public int FreeTries = -1;
     public int ListenerShopId;
+    uint poseTimerTick;                                       // m_198 (uiitemcoloringdialog.cpp:251, 324, 361)
+    uint poseDelayMs = 5000;                                  // m_19c (uiitemcoloringdialog.cpp:251, 325, 364)
 
     public int SaleEventId => Shop?.ShopId ?? 0;           // GetSaleEventId: m_1c0
 
     // ---- load / close ------------------------------------------------------------------------------------------------
 
-    /// <summary>OnLoadComplete @0x1419ac680: the page is built from the shop data that arrived, and m_25c is set.</summary>
+    /// <summary>OnLoadComplete @0x1419ac680: starts the pose timer, builds the page from the shop data that arrived, and sets m_25c.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
         Loaded = true;
         Closing = false;
+        poseTimerTick = ClockMs();
+        poseDelayMs = (uint)Math.Max(0, NextPoseDelayMs());
         BuildPage();
+    }
+
+    /// <summary>vfunc_15 (@0x1419ac940, uiitemcoloringdialog.cpp:349-366): periodically plays the edit item's dye pose every 5-10 s.</summary>
+    public void Tick()
+    {
+        if (!Loaded || Closing || Customize == null) return;
+        uint now = ClockMs();
+        if (unchecked(now - poseTimerTick) > poseDelayMs)
+        {
+            PlayDyePose();
+            poseTimerTick = ClockMs();
+            poseDelayMs = (uint)Math.Max(0, NextPoseDelayMs());
+        }
+    }
+
+    /// <summary>PlayDyePose (@0x1419ae790, uiitemcoloringdialog.cpp:636-664): puts the own PC in state 0xe with the edit item's Equip_Change_* sub.</summary>
+    public int PlayDyePose()
+    {
+        var c = Customize;
+        if (c == null) return 0;
+        var data = Model?.Tables?.Items?.Get(c.EditItemId);
+        int pose = WaitingSelectState.DyePoseSub(data);
+        if (pose != 0) EnsurePoseSub?.Invoke(pose);
+        return pose;
     }
 
     public override void Close()
@@ -172,8 +209,10 @@ public sealed class ItemColoringDialogController : UiController
         if (Closing) return;
         Closing = true;
         Loaded = false; PageBuilt = false;
-        // vfunc_67 (@0x1419ac220): the dialog's state is cleared
+        // vfunc_67 (@0x1419ac220, uiitemcoloringdialog.cpp:279): PlayDyePose before clearing state; leaving the scene then returns to idle
+        PlayDyePose();
         Basket.Clear(); Listed.Clear(); SelectedIndex = -1; PaletteColor = default; Pending = 0; Dyeing = false;
+        poseTimerTick = 0;
         base.Close();
         Closed?.Invoke();
     }
@@ -479,13 +518,20 @@ public sealed class ItemColoringDialogController : UiController
         if (next == "clickSave") OpenBill();
     }
 
-    /// <summary>PreviewItem (@0x1419b02c0): the item is selected on the Customize and the movie builds it. STILL-OPEN: the dye pose.</summary>
+    /// <summary>PreviewItem (@0x1419b02c0, uiitemcoloringdialog.cpp:966-995): selects the item on the Customize, sets sub 0x55
+    /// (in state 0xe) for weapons or sub 0x4d for non-weapons, and builds the movie payload.</summary>
     public void PreviewItem(long uid, int index)
     {
         var c = Customize;
         if (c == null) return;
         c.SelectUid(uid);
         if (!c.HasEditItem) return;
+        if (Model?.Tables?.Items?.Get(c.EditItemId) is { } itemData)
+        {
+            int sub = WaitingSelectState.PreviewItemSub(itemData, Model.Tables.ItemModels);
+            if (sub == WaitingSelectState.SubWeapon) EnsurePoseSub?.Invoke(sub);
+            else SetPoseSub?.Invoke(sub);
+        }
         var data = CurrentItemData != null ? CurrentItemData() : DefaultCurrentItemData();
         if (data != null)
         {
@@ -618,12 +664,15 @@ public sealed class ItemColoringDialogController : UiController
         SetInputEnabled(true);
     }
 
-    /// <summary>OnDyeApplied (@0x1419af840): the fee is refreshed and the movie takes input again. STILL-OPEN: the hair-apply effect (FUN_1419af750).</summary>
+    /// <summary>OnDyeApplied (@0x1419af840, uiitemcoloringdialog.cpp:837-848) + FUN_1419af750 (@0x1419af750, :820-833):
+    /// refreshes the fee, re-enables movie input, enters state 0xe with sub 0x53 (Equip_Change_Shoes_A) and plays customizing_Finish.</summary>
     public bool OnDyeApplied()
     {
         Dyeing = false;
         RefreshBasketState();
         SetInputEnabled(true);
+        EnsurePoseSub?.Invoke(WaitingSelectState.SubShoes);
+        PlayDyeAppliedEffect?.Invoke();
         return true;
     }
 

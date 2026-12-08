@@ -130,12 +130,21 @@ public partial class HudScene
             (beautyStyleFlow.Current?.Customize as BeautyCustomize)?.SaveColors();
             beautyFlow.Current?.OnItemEvent();
         }
+        void OnBeautyOwnDied()
+        {
+            beautyFlow.Shutdown();
+            beautyStyleFlow.Shutdown();
+            itemColoringFlow.Shutdown();
+            itemEditFlow.Shutdown();
+            if (beautyScene.Active) LeaveBeautyScene();
+        }
         live.BeautyRequested += OnRequested;
         live.CubeSubSceneRequested += OnCubeSubScene;
         live.TalkMovePlayer += OnTalkMovePlayer;
         live.OwnItemUpdated += OnOwnItem;
         live.OwnSkinColor += OnOwnSkinColor;
         live.Me.OwnItemPutOn += OnOwnPutOn;
+        live.Me.Died += OnBeautyOwnDied;
         live.BeautyPacketReceived += OnBeautyPacket;
         unwatchBeauty = () =>
         {
@@ -145,6 +154,7 @@ public partial class HudScene
             live.OwnItemUpdated -= OnOwnItem;
             live.OwnSkinColor -= OnOwnSkinColor;
             live.Me.OwnItemPutOn -= OnOwnPutOn;
+            live.Me.Died -= OnBeautyOwnDied;
             live.BeautyPacketReceived -= OnBeautyPacket;
             beautyFlow.Shutdown();
             // vfunc_52 / vfunc_56 (uiscenegame.cpp:481-485, 300-309): leaving the field runs vfunc_49, so a cube's scene
@@ -426,6 +436,10 @@ public partial class HudScene
             ResetItemData = () => cRef.Customize is ItemColoringOwnCustomize own
                 ? ItemColoringPayload.BuildResetItem(own, tables, hudModel.IsFeatureEnabled, achieveLock)
                 : null,
+            EnsurePoseSub = sub => OwnPlayer()?.EnsureWaitingSelectAndSub(sub),
+            SetPoseSub = sub => OwnPlayer()?.SetWaitingSelectSub(sub),
+            PlayDyeAppliedEffect = () => live.PlayOwnCommonEffect(WaitingSelectState.CustomizingFinishEffectKey),
+            ClockMs = () => (uint)Time.GetTicksMsec(),
         };
         c.NoticeText += SystemNoticeText;
         c.Closed += () => { if (BillOpen) billDialog.Close(); };

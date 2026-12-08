@@ -1716,6 +1716,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             playerMs2 = dst;
         }
         player.SetRotZ(0f);   // RestoreFollowCamera (:543): face (0, -1, 0) in MS2 axes
+        player.EnterWaitingSelect();   // RestoreFollowCamera (:544): pPlayer->vfunc_59(0xe, 0, 0, 0)
         var curRot = new System.Numerics.Vector3(cur.Rotation.X, cur.Rotation.Y, cur.Rotation.Z);
         bool homeTopDown = homeCameraOn && MathF.Abs(homeCamera.Up.Z) < 0.5f;
         var (eye, rot, _) = Ms2.Ui.Hud.BeautyShopScene.ComputeCameraPose(playerMs2, curRot, homeTopDown);
@@ -1734,7 +1735,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// </summary>
     public void LeaveBeautyShopCamera()
     {
-        if (player != null && IsInstanceValid(player)) player.SetRotZ(0f);
+        if (player != null && IsInstanceValid(player))
+        {
+            player.SetRotZ(0f);
+            player.LeaveWaitingSelect();   // FUN_141ac8710 (:554-555): sub 0x4d, then vfunc_59(1, 0, 0, 0)
+        }
         if (TriggerCamera == null) return;
         var (mode, keep) = Ms2.Ui.Hud.BeautyShopScene.LeaveCameraTarget(homeCameraOn);
         if (mode == HomeCameraMode.ModeId && beautyHomeSaved is { } hs)
