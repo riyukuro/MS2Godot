@@ -287,4 +287,38 @@ public class ItemSlotTests
             Assert.That(otherTip.Data["iconPath"], Is.EqualTo(badge.Data.IconPath), $"tooltip gem type {gemType}");
         }
     }
+
+    [Test]
+    [GameData]
+    public void Flag0x800NameDoesNotAllocateTooltip()
+    {
+        // ItemSlot.Build flag 0x800 formats itemName through static ItemTooltip.FormatName without allocating a throwaway
+        // ItemTooltip and AsTooltip dictionary per call. Use a score item (returns before GachaBoxes.IsCoinItem) so the
+        // only remaining per-call allocation is GameTables.ItemName's id.ToString (~40 B/call vs ~250+ B/call with new ItemTooltip).
+        var model = NewModel();
+        var data = new[] { 35000001, 35000002, 35000003, 20300327 }
+            .Select(model.Tables.Items.Get)
+            .FirstOrDefault(d => d != null && (d.IsScoreItem || d.OpenGachaBoxParam0 != 0));
+        Assert.That(data, Is.Not.Null);
+        var item = Item.Create(data, 0);
+        string expected = model.Tables.ItemName(item.ItemId);
+        Assert.That(expected, Is.Not.Empty);
+        var slot = new List<(string, object)>(4);
+        for (int i = 0; i < 16; i++)
+        {
+            slot.Clear();
+            Assert.That(ItemSlot.Build(slot, item, false, 0x800, model), Is.True);
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            slot.Clear();
+            ItemSlot.Build(slot, item, false, 0x800, model);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        TestContext.Out.WriteLine($"100x ItemSlot.Build(0x800) item {item.ItemId} allocated {allocated} B ({allocated / 100.0:0.0} B/call)");
+        Assert.That(slot.Count, Is.EqualTo(1));
+        Assert.That(slot[0], Is.EqualTo(("itemName", (object)expected)));
+        Assert.That(allocated, Is.LessThanOrEqualTo(8000), "ItemSlot 0x800 should not allocate an ItemTooltip/AsTooltip per call");
+    }
 }

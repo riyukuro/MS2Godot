@@ -31,7 +31,7 @@ public partial class HudScene
             Find = uid => ItemOf(live.Items.Get(uid)),
             Notice = SystemNoticeText,
             Text = key => tables.Common(key) ?? key,
-            ItemName = item => new ItemTooltip(hudModel, 0).Name(item),
+            ItemName = item => ItemTooltip.FormatName(tables, item),
         };
         c.SetScrollUid(scroll.Uid);
         c.InventoryButtons += InventoryButtonsAndFlags;

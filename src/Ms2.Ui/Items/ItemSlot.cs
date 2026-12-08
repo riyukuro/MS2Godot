@@ -89,7 +89,7 @@ public static class ItemSlot
             Season(slot, data, model.Tables.GachaBoxes);
         }
         if ((flags & 0x400) != 0) slot.Add(("disableDrag", 1));                     // DisableDrag (:946)
-        if ((flags & 0x800) != 0) slot.Add(("itemName", new ItemTooltip(model, 0).Name(item)));   // SetItemName(CItem::FUN_140527b10) (:1305)
+        if ((flags & 0x800) != 0) slot.Add(("itemName", ItemTooltip.FormatName(model.Tables, item)));   // SetItemName(CItem::FUN_140527b10) (:1305)
         // SetItemEquip (:1306): an equipment item the local MyPC wears (GetEquipByUid); nothing otherwise
         if ((flags & 0x20) != 0 && hasPlayer && data.IsEquip && sources?.Wears is { } wears && wears(item.Uid))
             slot.Add(("itemEquip", 1));

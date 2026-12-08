@@ -37,7 +37,7 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     public Action<string> Notice = _ => { };
     /// <summary>CreateMessageBox + FUN_140d73c60: the box shown.</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
-    /// <summary>The common string of a key and the item's name (CItem::FUN_140527b10; null uses <see cref="ItemTooltip.Name"/>).</summary>
+    /// <summary>The common string of a key and the item's name (CItem::FUN_140527b10; null uses <see cref="ItemTooltip.FormatName"/>).</summary>
     public Func<string, string> Text;
     public Func<Item, string> ItemName;
     public event Action Closed;
@@ -60,7 +60,7 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     bool closing;
 
     string T(string key) => Text != null ? Text(key) ?? key : Model?.Tables.Common(key) ?? key;
-    string NameOf(Item item) => ItemName != null ? ItemName(item) ?? "" : Model != null ? new ItemTooltip(Model, 0).Name(item) : "";
+    string NameOf(Item item) => ItemName != null ? ItemName(item) ?? "" : Model != null ? ItemTooltip.FormatName(Model.Tables, item) : "";
     string SlotName(int i) => TypeName + "." + i.ToString(CultureInfo.InvariantCulture);
     Item ItemOf(string name) => name == SlotName(0) ? Pet : name == SlotName(1) ? Badge : null;
     bool IsSlot(string name) => name == SlotName(0) || name == SlotName(1);
