@@ -528,7 +528,10 @@ public class ItemEnchantDialogTests
         r.C.PlaySystemSound += sounds.Add;
         var (h, talk, rt) = TalkOn(r);
         var fired = new List<string>();
-        h.Invoked = (_, name, _) => { if (name == "onFireworkEffect") fired.Add(name); };
+        var order = new List<string>();
+        r.C.PlaySystemSound += order.Add;
+        r.C.TalkBranch += st => order.Add($"talk state {st}");
+        h.Invoked = (_, name, _) => { if (name == "onFireworkEffect") { fired.Add(name); order.Add(name); } };
         r.C.Talk = () => talk;
         r.Add(5); r.Select(5, r.Info(5));
         Assert.That(sounds, Is.EqualTo(new[] { ItemEnchantDialogController.ItemChoiceSound }));
@@ -536,15 +539,22 @@ public class ItemEnchantDialogTests
         sounds.Clear();
         r.Book.Apply(new ItemEnchantMessage.Success(5, body, new Dictionary<int, int> { [1] = 100 }));
         Assert.That(sounds, Is.EqualTo(new[] { ItemEnchantDialogController.ProgressSound }));
+        order.Clear();
         r.C.OnCallback("oncomplete", new object[0]);
         Assert.That(sounds, Is.EqualTo(new[] { ItemEnchantDialogController.ProgressSound, ItemEnchantDialogController.SuccessSound }));
         Assert.That(fired, Is.EqualTo(new[] { "onFireworkEffect" }), "the talk dialog's firework");
+        // OnComplete (uiitemenchantdialog.cpp:764-776): the talk state (UpdateTalkState) after the sound and the firework
+        Assert.That(order, Is.EqualTo(new[] { ItemEnchantDialogController.SuccessSound, "onFireworkEffect", "talk state 1" }));
+        r.C.OnCallback("oncomplete", new object[0]);
+        Assert.That((sounds.Count, fired.Count), Is.EqualTo((2, 1)), "a second oncomplete plays the result again");
 
         r.Select(5, r.Info(5)); sounds.Clear(); fired.Clear();
         r.Book.Apply(new ItemEnchantMessage.Failure(5, body, 0, 0, 0, 1));
         r.C.OnCallback("oncomplete", new object[0]);
         Assert.That(sounds, Is.EqualTo(new[] { ItemEnchantDialogController.ProgressSound, ItemEnchantDialogController.FailSound }));
         Assert.That(fired, Is.Empty, "no firework after a failure");
+        r.C.OnCallback("oncomplete", new object[0]);
+        Assert.That(sounds.Count, Is.EqualTo(2), "a second oncomplete plays the failure again");
         Assert.That(rt.Errors, Is.Empty);
     }
 

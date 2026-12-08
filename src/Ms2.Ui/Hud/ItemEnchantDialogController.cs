@@ -584,14 +584,13 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
                 return true;
             case "oncomplete":
             {
-                int state = Book.State;
-                TalkBranch?.Invoke(state);
-                Book.Complete();
+                // OnComplete (@0x1419c10e0, uiitemenchantdialog.cpp:764-776): step 3 and RestoreItem, the list again, the
+                // success sound and the talk dialog's firework or the failure sound, the talk state last (UpdateTalkState)
+                int state = Book.Complete();
                 BindEnchantable();
-                // OnComplete (@0x1419c10e0, uiitemenchantdialog.cpp:764-776): the success sound and the talk dialog's firework,
-                // or the failure sound
                 if (state == 1) { PlaySystemSound?.Invoke(SuccessSound); Talk()?.PlayFireworkEffect(); }
                 else if (state == 2) PlaySystemSound?.Invoke(FailSound);
+                TalkBranch?.Invoke(state);
                 return true;
             }
             case "onselectequipingredient":
