@@ -130,13 +130,14 @@ public partial class HudScene
             (beautyStyleFlow.Current?.Customize as BeautyCustomize)?.SaveColors();
             beautyFlow.Current?.OnItemEvent();
         }
-        void OnBeautyOwnDied()
+        void CloseBeautyAll()
         {
             beautyFlow.Shutdown();
             beautyStyleFlow.Shutdown();
             itemColoringFlow.Shutdown();
             itemEditFlow.Shutdown();
             if (beautyScene.Active) LeaveBeautyScene();
+            OwnPlayer()?.LeaveWaitingSelect();
         }
         live.BeautyRequested += OnRequested;
         live.CubeSubSceneRequested += OnCubeSubScene;
@@ -144,7 +145,8 @@ public partial class HudScene
         live.OwnItemUpdated += OnOwnItem;
         live.OwnSkinColor += OnOwnSkinColor;
         live.Me.OwnItemPutOn += OnOwnPutOn;
-        live.Me.Died += OnBeautyOwnDied;
+        live.Me.Died += CloseBeautyAll;
+        live.GameLinkLost += CloseBeautyAll;
         live.BeautyPacketReceived += OnBeautyPacket;
         unwatchBeauty = () =>
         {
@@ -154,18 +156,20 @@ public partial class HudScene
             live.OwnItemUpdated -= OnOwnItem;
             live.OwnSkinColor -= OnOwnSkinColor;
             live.Me.OwnItemPutOn -= OnOwnPutOn;
-            live.Me.Died -= OnBeautyOwnDied;
+            live.Me.Died -= CloseBeautyAll;
+            live.GameLinkLost -= CloseBeautyAll;
             live.BeautyPacketReceived -= OnBeautyPacket;
             beautyFlow.Shutdown();
+            beautyStyleFlow.Shutdown();
+            itemColoringFlow.Shutdown();
+            itemEditFlow.Shutdown();
             // vfunc_52 / vfunc_56 (uiscenegame.cpp:481-485, 300-309): leaving the field runs vfunc_49, so a cube's scene
             // sends its close here too; a second Leave after the flow's own is a no-op
             beautyScene.Leave();
             CloseBeautySceneMovie();
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
-            beautyStyleFlow.Shutdown();
-            itemColoringFlow.Shutdown();
-            itemEditFlow.Shutdown();
+            OwnPlayer()?.LeaveWaitingSelect();
             beautyTalk = null;
             unwatchBeauty = null;
         };

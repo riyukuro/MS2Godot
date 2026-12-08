@@ -202,4 +202,52 @@ public class DyeWorkshopPoseTests
         c.Close();
         Assert.That(closed, Is.EqualTo(1));
     }
+
+    [Test]
+    [GameData]
+    public void FlowShutdownBeforeSceneLeaveClearsWaitingSelect()
+    {
+        LoadTables();
+        int capId = FindItem(tables.Items, d => d.EquipSubtype == 0xd, 113);
+        Assert.That(capId, Is.GreaterThan(0));
+
+        var ws = new WaitingSelectState();
+        var scene = new BeautyShopScene
+        {
+            OnEnterPositionAndCamera = (_, _) => ws.Enter(),
+            OnLeavePositionAndCamera = () => ws.Exit(),
+        };
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var movies = TestData.Movies(packs);
+        var flow = new ItemColoringFlow
+        {
+            CreateCustomize = () => new FakeCustomize { EditItemUid = 1, EditItemId = capId },
+            CreateController = () =>
+            {
+                var ctrl = new ItemColoringDialogController
+                {
+                    EnsurePoseSub = sub => { if (!ws.Active) ws.Enter(); ws.SetSub(sub); },
+                    SetPoseSub = sub => ws.SetSub(sub),
+                };
+                var (_, sp) = movies.Open(ctrl.Movie, r => r.Budget = 20_000_000);
+                _ = new UiHost(sp, ctrl, model);
+                return ctrl;
+            },
+            Show = c =>
+            {
+                scene.OnMessage("openDialog", ItemColoringDialogController.UiId);
+                scene.Enter();
+                c.Closed += () => scene.Leave();
+            },
+        };
+
+        flow.Open();
+        Assert.That((flow.IsOpen, scene.Active, ws.Active, ws.Sub), Is.EqualTo((true, true, true, WaitingSelectState.SubIdle)));
+
+        // Shutdown flow before leaving the scene: Close()->PlayDyePose() runs while the scene is still active,
+        // and Closed / scene.Leave() then cleanly exits WaitingSelect.
+        flow.Shutdown();
+        scene.Leave();
+        Assert.That((flow.IsOpen, scene.Active, ws.Active, ws.Sub), Is.EqualTo((false, false, false, 0)));
+    }
 }
