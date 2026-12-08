@@ -57,4 +57,54 @@ public class ServerListPickTests
         Assert.That(ServerListPick.WithChannels(list, "Gone", new ushort[] { 9 }), Is.SameAs(list), "no such server");
         Assert.That(ServerListPick.WithChannels(list, "A", System.Array.Empty<ushort>()), Is.SameAs(list), "no channels yet");
     }
+
+    // The live harness's channel pin (MS2_LIVE_CHANNEL): not the original's rule, so Pick above stays as it is.
+    [Test]
+    public void APinnedChannelThatTheServerListsIsExactlyTheLoginChannel()
+    {
+        // channels {1,2,4} run and the run holds 4: the clamp alone would give 3 (the count)
+        var list = new ServerList("live", new() { Row(1, "A", 1, 2, 4) });
+        Assert.That(ServerListPick.Pick(list, "A", 4).Channel, Is.EqualTo(3), "the original's clamp");
+        var (pinned, problem) = ServerListPick.PickPinned(list, "A", 1, "4");
+        Assert.That(problem, Is.Null);
+        Assert.That((pinned.Server.Name, pinned.ServerId, pinned.Channel), Is.EqualTo(("A", 1, 4)));
+        Assert.That(pinned.Channels, Is.EqualTo(new ushort[] { 1, 2, 4 }));
+    }
+
+    [Test]
+    public void APinnedChannelTheServerDoesNotListFailsWithTheListedChannels()
+    {
+        var list = new ServerList("live", new() { Row(1, "A", 1, 2, 4) });
+        var (choice, problem) = ServerListPick.PickPinned(list, "A", 1, "3");
+        Assert.That(choice, Is.Null, "no clamp to another lane's channel");
+        Assert.That(problem, Is.EqualTo("live: pinned channel 3 not listed (listed: 1, 2, 4)"));
+        Assert.That(ServerListPick.PickPinned(list, "A", 1, "9").Choice, Is.Null);
+        Assert.That(ServerListPick.PickPinned(list, "A", 1, "x").Problem, Does.Contain("not a channel number"));
+        Assert.That(ServerListPick.PickPinned(list, "A", 1, "0").Choice, Is.Null);
+    }
+
+    [Test]
+    public void ThePinFollowsTheChannelsOfAReLogin()
+    {
+        // the re-login (a channel change, GameToGame) picks from the list with the entered server's channels as DynamicChannel set them
+        var list = new ServerList("live", new() { Row(1, "A", 1, 2, 4) });
+        var again = ServerListPick.WithChannels(list, "A", new ushort[] { 2, 4, 5 });
+        Assert.That(ServerListPick.PickPinned(again, "A", 1, "4").Choice.Channel, Is.EqualTo(4));
+        Assert.That(ServerListPick.PickPinned(again, "A", 1, "1").Choice, Is.Null, "channel 1 stopped meanwhile");
+    }
+
+    [Test]
+    public void WithoutAPinTheOriginalsChoiceStands([Values(null, "", "  ")] string pin)
+    {
+        var list = new ServerList("live", new() { Row(1, "A", 1, 2, 4), Row(0, "B", 1) });
+        foreach (var (server, saved) in new[] { ("A", 4), ("A", 2), ("B", 7), ("Gone", 3), (null, 0) })
+        {
+            var want = ServerListPick.Pick(list, server, saved);
+            var (got, problem) = ServerListPick.PickPinned(list, server, saved, pin);
+            Assert.That(problem, Is.Null);
+            Assert.That((got.Server, got.ServerId, got.Channel), Is.EqualTo((want.Server, want.ServerId, want.Channel)), $"{server} {saved}");
+            Assert.That(got.Channels, Is.EqualTo(want.Channels), $"{server} {saved}");
+        }
+        Assert.That(ServerListPick.PickPinned(new ServerList("live", new()), "A", 1, "4"), Is.EqualTo(((ServerListPick.Choice)null, (string)null)), "no server: nothing to pin");
+    }
 }

@@ -40,6 +40,23 @@ public static class ServerListPick
         return new Choice(first, Math.Max(first.ServerId, 1), channel, ChannelIds(first));
     }
 
+    /// <summary>
+    /// A live harness run's channel pin (not the original's rule: the client has no such option). <see cref="Pick"/> clamps the
+    /// saved channel to 1..the number of listed channels (uiserverlistdialog.cpp:473), so a harness that holds channel 4 of
+    /// {1,2,4} would land on 3 once channel 3 is gone. With a pin the choice keeps the server <see cref="Pick"/> chose and
+    /// takes exactly the pinned channel when that server lists it; otherwise <see cref="Choice"/> is null and
+    /// <see cref="Problem"/> says what was listed. An empty <paramref name="pin"/> is no pin: the choice is <see cref="Pick"/>'s.
+    /// </summary>
+    public static (Choice Choice, string Problem) PickPinned(ServerList list, string savedServer, int savedChannel, string pin)
+    {
+        var choice = Pick(list, savedServer, savedChannel);
+        if (string.IsNullOrWhiteSpace(pin) || choice == null) return (choice, null);
+        if (!int.TryParse(pin.Trim(), out int k) || k < 1) return (null, $"live: pinned channel '{pin.Trim()}' is not a channel number");
+        if (!choice.Channels.Contains((ushort)Math.Min(k, ushort.MaxValue)) || k > ushort.MaxValue)
+            return (null, $"live: pinned channel {k} not listed (listed: {string.Join(", ", choice.Channels)})");
+        return (choice with { Channel = k }, null);
+    }
+
     static List<ushort> ChannelIds(ServerListChannelEntry s) => new SortedSet<ushort>(s.Channels).ToList();
 
     /// <summary>
