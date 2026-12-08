@@ -134,16 +134,9 @@ public sealed partial class CreateLook
 
     public string ItemName(int id) => itemNames.GetValueOrDefault(id, "");
 
-    /// <summary>The item's customize icon path (KMS WriteItemInfo @0x140f324f0 property@slotIcon; GMS2 WriteItemInfo @0x1408415e0
-    /// @0x1408416b3 property@slotIconCustom when non-empty and not "icon0.png"), a Resource/Image path.</summary>
-    public string IconPath(int id)
-    {
-        var prop = Data(id)?.Descendants("property").FirstOrDefault();
-        if (prop == null) return "";
-        string custom = (string)prop.Attribute("slotIconCustom") ?? "";
-        if (custom.Length > 0 && !string.Equals(custom, "icon0.png", StringComparison.OrdinalIgnoreCase)) return custom;
-        return (string)prop.Attribute("slotIcon") ?? "";
-    }
+    /// <summary>The item's customize icon path (WriteItemInfo: KMS @0x140f324f0 GetIconPath; GMS2 @0x1408415e0 @0x1408416b3
+    /// property@slotIconCustom), as <see cref="Ms2.Ui.Items.ItemData.CustomIconPath"/> resolves it for either data set.</summary>
+    public string IconPath(int id) => itemTable.Get(id)?.CustomIconPath ?? "";
 
     /// <summary>The item's guide movie (itemdata property movie).</summary>
     public string MovieOf(int id) => (string)Data(id)?.Descendants("property").FirstOrDefault()?.Attribute("movie") ?? "";

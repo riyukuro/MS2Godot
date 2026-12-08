@@ -36,14 +36,17 @@ public class ItemIconResolutionTests
     {
         // GMS2 customize hair (type 1, slot HR): slotIcon="icon0.png", real slotIconCustom
         var hair = ItemData.Load(10200140, MakeItemEnv(1, "HR", "icon0.png", "./Data/Resource/Image/item/icon/customize/10200140.png"));
+        hair.FillGms2File();
         Assert.That(hair.IconPath, Is.EqualTo("./Data/Resource/Image/item/icon/customize/10200140.png"));
 
         // GMS2 starter outfit (type 1, slot CL): general IconPath keeps slotIcon per @0x14052d170 -> @0x140343b10
         var top = ItemData.Load(11400001, MakeItemEnv(1, "CL", "./Data/Resource/Image/item/icon/11400001.png", "./Data/Resource/Image/item/icon/Customize/11400001.png"));
+        top.FillGms2File();
         Assert.That(top.IconPath, Is.EqualTo("./Data/Resource/Image/item/icon/11400001.png"));
 
         // GMS2 regular item: real slotIcon, placeholder slotIconCustom="icon0.png"
         var sword = ItemData.Load(13200028, MakeItemEnv(1, "RH", "./Data/Resource/Image/item/icon/13200028.png", "icon0.png"));
+        sword.FillGms2File();
         Assert.That(sword.IconPath, Is.EqualTo("./Data/Resource/Image/item/icon/13200028.png"));
 
         // KMS item (no slotIconCustom): empty slotIcon falls back to id; non-dot wraps into item/icon/{0}.png
@@ -52,6 +55,55 @@ public class ItemIconResolutionTests
 
         var kmsNamed = ItemData.Load(20000002, MakeItemEnv(2, "", "20000001"));
         Assert.That(kmsNamed.IconPath, Is.EqualTo("./Data/Resource/Image/item/icon/20000001.png"));
+    }
+
+    /// <summary>
+    /// KMS data never reads slotIconCustom (the KMS client parses it and nothing consumes it): a KMS hair item that carries a
+    /// real slotIconCustom still resolves from slotIcon in general slots and in the WriteItemInfo path, while the same
+    /// attributes on a GMS2 item file resolve from slotIconCustom.
+    /// </summary>
+    [Test]
+    public void CustomIconIsGatedByTheGms2ItemFileNotByTheAttributes()
+    {
+        var env = () => MakeItemEnv(1, "HR", "hair/10200140.png", "custom/10200140.png");
+        var kms = ItemData.Load(10200140, env());
+        Assert.That(kms.IsCustomizeIconItem, Is.False);
+        Assert.That(kms.IconPath, Is.EqualTo(ItemIcon.Path(10200140, "hair/10200140.png")));
+        Assert.That(kms.CustomIconPath, Is.EqualTo(kms.IconPath));
+
+        var gms2 = ItemData.Load(10200140, env());
+        gms2.FillGms2File();
+        Assert.That(gms2.IsCustomizeIconItem, Is.True);
+        Assert.That(gms2.IconPath, Is.EqualTo(ItemIcon.Path(10200140, "custom/10200140.png")));
+        Assert.That(gms2.CustomIconPath, Is.EqualTo(gms2.IconPath));
+    }
+
+    /// <summary>
+    /// Package rows (ASObj::FUN_1409c5bd0, GMS2 @0x14052d170 branch @0x14052d2ad): a customize item's row gets itemSkin 0 (it
+    /// draws the custom icon), any other skin item keeps the skin badge.
+    /// </summary>
+    [Test]
+    [GameData("gms2")]
+    public void Gms2PackageRowOfACustomizeItemHasNoSkinBadge()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var tables = new GameTables(packs);
+        var model = new UiModel(tables);
+        var hair = tables.Items.Get(10200001);
+        Assume.That(hair is { HasSkinType: true, IsCustomizeIconItem: true }, "GMS2 hair 10200001 is a customize item with a skin type");
+        var top = tables.Items.Get(11400021);
+        Assume.That(top is { HasSkinType: true, IsCustomizeIconItem: false }, "a skin item that is no customize item");
+
+        var product = new Ms2.Net.Packets.MeratPremiumProduct { Type = 3 };
+        product.LimitProducts.Add(new Ms2.Net.Packets.MeratPremiumProduct { ItemId = 10200001, Quantity = 1, Grade = 1 });
+        product.LimitProducts.Add(new Ms2.Net.Packets.MeratPremiumProduct { ItemId = 11400021, Quantity = 1, Grade = 1 });
+        var tip = new ItemTooltip(model, 0x20);
+        Assert.That(tip.FillLimitedBundle(product, false), Is.True);
+        var rows = ((List<object>)tip.Data["itemPackageList"]).Cast<Dictionary<string, object>>().ToList();
+        Assert.That(rows, Has.Count.EqualTo(2));
+        Assert.That(rows[0]["itemSkin"], Is.EqualTo(false));
+        Assert.That(rows[0]["iconPath"], Is.EqualTo(hair.CustomIconPath));
+        Assert.That(rows[1]["itemSkin"], Is.EqualTo(true));
     }
 
     /// <summary>

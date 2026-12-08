@@ -742,18 +742,21 @@ public sealed class ItemData
     /// <summary>
     /// GMS2 CItemData customize-icon predicate (@0x140343b10): property@type == 1 and the first slot is HR (@0x14034f6b0),
     /// FD (@0x14034f700), FA (@0x14034f750) or empty (@0x14034f570). Used by the GMS2 item slot payload writer (@0x14052d170,
-    /// branch @0x14052d2ad) to choose property@slotIconCustom (+0x338) over property@slotIcon (+0x330).
+    /// branch @0x14052d2ad) to choose property@slotIconCustom (+0x338) over property@slotIcon (+0x330). Only the GMS2 item
+    /// file carries this (<see cref="gms2File"/>): the KMS client never reads slotIconCustom, so KMS data is never a customize
+    /// icon item whatever its attributes hold.
     /// </summary>
-    public bool IsCustomizeIconItem => Type == 1 && FirstSlot is "HR" or "FD" or "FA" or "";
+    public bool IsCustomizeIconItem => gms2File is { Type: 1 } && FirstSlot is "HR" or "FD" or "FA" or "";
 
     static bool HasCustomIcon(string slotIconCustom) =>
         slotIconCustom.Length > 0 && !string.Equals(slotIconCustom, "icon0.png", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Effective slot icon attribute for general item slots, shops, mail and tooltips:
-    /// KMS CItemData::GetIconPath (@0x14053fdd0, itemdata.cpp:2070) reads only property@slotIcon (slotIconCustom is absent
-    /// or "icon0.png" on non-customize items, so KMS results are unchanged).
-    /// GMS2 (@0x14052d170 -> @0x140343b10) reads property@slotIconCustom for customize items and property@slotIcon otherwise.
+    /// Effective slot icon attribute for general item slots, shops, mail and tooltips.
+    /// KMS CItemData::GetIconPath (@0x14053fdd0, itemdata.cpp:2070) reads only property@slotIcon, and so does this on KMS data.
+    /// GMS2 retail reads slotIconCustom only in the package row (@0x14052d170) and WriteItemInfo (@0x1408415e0). General slots use
+    /// GetSlotIcon (@0x140349740, r8d = 0), i.e. slotIcon, which is blank for customize items whose slotIcon file is absent.
+    /// Deviation: we use the custom icon in every slot for GMS2 customize items so they are not blank.
     /// </summary>
     public string EffectiveSlotIcon => IsCustomizeIconItem && HasCustomIcon(SlotIconCustom) ? SlotIconCustom : SlotIcon;
 
@@ -765,10 +768,10 @@ public sealed class ItemData
 
     /// <summary>
     /// Icon path for customize/beauty lists (WriteItemInfo): GMS2 (@0x1408415e0, @0x1408416b3) reads property@slotIconCustom
-    /// (+0x338) directly for both hair/face/makeup and starter outfits (CL/PA/SH/RH); KMS (@0x140f324f0,
+    /// (+0x338) directly for both hair/face/makeup and starter outfits (CL/PA/SH/RH), on GMS2 data only; KMS (@0x140f324f0,
     /// unit_140f32290_charactercustomizepayloadwriters.cpp:136) calls CItemData::GetIconPath().
     /// </summary>
-    public string CustomIconPath => HasCustomIcon(SlotIconCustom) ? Ms2.Net.Packets.ItemIcon.Path(Id, SlotIconCustom) : IconPath;
+    public string CustomIconPath => gms2File != null && HasCustomIcon(SlotIconCustom) ? Ms2.Net.Packets.ItemIcon.Path(Id, SlotIconCustom) : IconPath;
 
     // TiXmlElement::QueryIntAttribute (sscanf "%d"): a missing or unreadable attribute leaves the value
     internal static void Int(XElement e, string name, ref int v)
