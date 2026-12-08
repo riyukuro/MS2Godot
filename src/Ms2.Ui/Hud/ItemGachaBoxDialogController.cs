@@ -69,6 +69,12 @@ public sealed class ItemGachaBoxDialogController : UiController
     public Action<MessageBoxData> ShowBox = _ => { };
     /// <summary>CUIService::OpenDialog(id).</summary>
     public Action<int> OpenDialog = _ => { };
+    /// <summary>CInputKeyHandler::IsActionKeyDown(0x49406, 0, 0) (MS2DragSlot::vfunc_19; bag ItemInfoSlots have m_bEnabled = true, uiitemgachaboxdialog.cpp:322).</summary>
+    public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
+    public Action<Item> PreviewItem;
 
     long rolling;                                  // m_sndRolling
 
@@ -262,6 +268,20 @@ public sealed class ItemGachaBoxDialogController : UiController
                 return false;
             case "onchangestate":
                 if (args is { Length: > 0 }) OnChangeState(Avm2.Rt.ToString(args[0]));
+                return false;
+            case "notifyslotuse":
+                if (args is { Length: > 0 } && args[0] is string slotName
+                    && slotName.StartsWith("ItemGachaBoxBag", StringComparison.Ordinal))
+                {
+                    int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
+                    if (button == 1 && ActionKeyDown(0x49406))
+                    {
+                        if (PreviewItem != null && Model != null && Model.ItemSlots.TryGetValue(slotName, out var slot)
+                            && slot.Item is { } pv && IsPreviewHudOn())
+                            PreviewItem(pv);
+                        return true;
+                    }
+                }
                 return false;
         }
         return false;

@@ -37,6 +37,12 @@ public partial class PetSystemDialogController : IPetSlotOwner
     public Action<long> ItemSoundByUid = _ => { };
     /// <summary>The Shift key (the double click is not a use with it, NotifyDragSlot::SlotUse).</summary>
     public Func<bool> ShiftHeld = () => false;
+    /// <summary>CInputKeyHandler::IsActionKeyDown(0x49406, 0, 0) (MS2DragSlot::vfunc_19, PetSlot::SetEnabled(true), petslot.cpp:139).</summary>
+    public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
+    public Action<Item> PreviewItem;
     /// <summary>MyPC::FUN_14152e2f0: the worn item a bag item is compared with; null when none.</summary>
     public Func<Item, Item> WornFor = _ => null;
 
@@ -163,11 +169,23 @@ public partial class PetSystemDialogController : IPetSlotOwner
 
     /// <summary>NotifyDragSlot::SlotUse (notifydragslot.cpp:33) on a pet bag slot: args = slot name, button. The double click
     /// (0) runs vfunc_13 unless Shift is held, the right click (1) vfunc_14.</summary>
+    /// <summary>
+    /// NotifyDragSlot::SlotUse (notifydragslot.cpp:33) on a pet bag slot: button 0 without Shift is PetSlot::vfunc_13; button 1
+    /// with action 0x49406 held is MS2DragSlot::vfunc_16 (@0x140a7bbd0, ms2dragslot.cpp:46-56; PetSlot calls SetEnabled(true) at
+    /// petslot.cpp:139), else PetSlot::vfunc_14 (<see cref="PetSlotRightClick"/>).
+    /// </summary>
     bool PetBagSlotUse(int index, object[] args)
     {
         int button = args.Length < 2 ? 0 : InventoryController.ArgInt(args[1]);
         if (button == 0) return !ShiftHeld() && PetSlotDoubleClick(index);
-        return button == 1 && PetSlotRightClick(index);
+        if (button != 1) return false;
+        if (ActionKeyDown(0x49406))
+        {
+            if (PreviewItem != null && AsItem(PetSlotItem(index)) is { } pv && IsPreviewHudOn())
+                PreviewItem(pv);
+            return true;
+        }
+        return PetSlotRightClick(index);
     }
 
     /// <summary>PetSlot::vfunc_13 (@0x140dbb240): an item of a use type (FUN_14053d150) opens box 0xc14 (it is used from the

@@ -48,6 +48,12 @@ public class StoreDialogController : UiController, IStoreSlotOwner
     public Func<long> Now = () => 0;
     /// <summary>The keys DIK 0x2a / 0x36: either Shift is down.</summary>
     public Func<bool> ShiftHeld = () => false;
+    /// <summary>CInputKeyHandler::IsActionKeyDown(0x49406, 0, 0) (MS2DragSlot::vfunc_19, StoreSlot::SetEnabled(true), storeslot.cpp:162).</summary>
+    public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
+    public Action<Item> PreviewItem;
     /// <summary>A callback whose client path is not ported: raised by its name, nothing is sent.</summary>
     public event Action<string> Button;
     /// <summary>The dialog closed.</summary>
@@ -387,7 +393,8 @@ public class StoreDialogController : UiController, IStoreSlotOwner
 
     /// <summary>
     /// NotifyDragSlot::SlotUse (notifydragslot.cpp:33) on a store slot: args = slot name, button. The double click (0) runs
-    /// vfunc_13 (unless Shift), the right click (1) vfunc_14, both <see cref="WithdrawSlot"/>; vfunc_19 is 0 for a store slot.
+    /// vfunc_13 (unless Shift); the right click (1) runs MS2DragSlot::vfunc_16 (@0x140a7bbd0, ms2dragslot.cpp:46-56; StoreSlot
+    /// calls SetEnabled(true) at storeslot.cpp:162) when action 0x49406 is held, else vfunc_14 (<see cref="WithdrawSlot"/>).
     /// </summary>
     void SlotUse(object[] args)
     {
@@ -395,6 +402,13 @@ public class StoreDialogController : UiController, IStoreSlotOwner
         int button = args.Length == 1 ? 0 : InventoryController.ArgInt(args[1]);
         if (!ParseSlot(Rt.ToString(args[0]), out int slot)) return;
         if (button == 0 && ShiftHeld()) return;
+        if (button == 1 && ActionKeyDown(0x49406))
+        {
+            if (PreviewItem != null && Book?.Slot(slot) is { } rec && Model != null
+                && InventoryController.ToItem(rec, Model.Tables.Items) is { } pv && IsPreviewHudOn())
+                PreviewItem(pv);
+            return;
+        }
         if (button == 0 || button == 1) WithdrawSlot(slot);
     }
 

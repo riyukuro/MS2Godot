@@ -69,6 +69,12 @@ public sealed class ItemLulluBoxDialogController : UiController
     public Action<int> ToggleShopTab = _ => { };
     /// <summary>CReservedWordTable::ReplaceObjectAndValueWords.</summary>
     public Func<string, string> ReplaceWords = s => s;
+    /// <summary>CInputKeyHandler::IsActionKeyDown(0x49406, 0, 0) (MS2DragSlot::vfunc_19; preview bag ItemInfoSlots have m_bEnabled = true, uiitemlulluboxdialog.cpp:511).</summary>
+    public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
+    public Action<Item> PreviewItem;
 
     public int BoxItemId => boxItemId;
     public IReadOnlyList<string> SlotBinds => slotBinds;
@@ -420,6 +426,21 @@ public sealed class ItemLulluBoxDialogController : UiController
     /// box on "idle".</summary>
     public override bool OnCallback(string name, object[] args)
     {
+        if (string.Equals(name, "notifySlotUse", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args is { Length: > 0 } && args[0] is string slotName && bagSlots.Contains(slotName))
+            {
+                int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
+                if (button == 1 && ActionKeyDown(0x49406))
+                {
+                    if (PreviewItem != null && Model != null && Model.ItemSlots.TryGetValue(slotName, out var slot)
+                        && slot.Item is { } pv && IsPreviewHudOn())
+                        PreviewItem(pv);
+                    return true;
+                }
+            }
+            return false;
+        }
         if (!string.Equals(name, "onSendOpenBox", StringComparison.OrdinalIgnoreCase)) return false;
         if (CanOpen() == 0) SendOpenBox();
         else

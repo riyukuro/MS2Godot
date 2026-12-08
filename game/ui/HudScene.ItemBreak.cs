@@ -123,6 +123,7 @@ public partial class HudScene
             Mgr = mgr,
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             ActionKeyDown = ActionKeyDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,
             LinkItem = ChatLog.LinkItem,
             PreviewItem = item => OpenItemPreview(item, 0),
             OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null,

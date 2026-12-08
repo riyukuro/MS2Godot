@@ -94,7 +94,9 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     public event Action InventoryReset;
     /// <summary>A callback this port does not handle, raised by name.</summary>
     public event Action<string> Button;
-    /// <summary>MS2DragSlot::vfunc_19 (preview action key 0x49406 + right-click): opens item preview for the slot's item.</summary>
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>MS2DragSlot::vfunc_16 (@0x140a7bbd0, ms2dragslot.cpp:46-56): opens item preview for the slot's item.</summary>
     public Action<Item> PreviewItem;
     /// <summary>The key action held (the preview action 0x49406).</summary>
     public Func<int, bool> ActionKeyDown = _ => false;
@@ -486,7 +488,10 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
         {
             if (ActionKeyDown(0x49406))
             {
-                if (PreviewItem != null && ItemOf(i) is { } pv) PreviewItem(pv);
+                if (PreviewItem != null)
+                {
+                    if (ItemOf(i) is { } pv && IsPreviewHudOn()) PreviewItem(pv);
+                }
                 else Button?.Invoke("notifySlotUse");
             }
             else RemoveFromSlot(i);

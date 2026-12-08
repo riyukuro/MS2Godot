@@ -48,6 +48,10 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
     public event Action<string> Button;
     /// <summary>The key action held (the preview action 0x49406).</summary>
     public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
+    public Action<Item> PreviewItem;
     /// <summary>Shift held (DragSlot::vfunc_13's check).</summary>
     public Func<bool> ShiftHeld = () => false;
     /// <summary>FUN_140d2cfc0: the item linked into the chat input.</summary>
@@ -167,8 +171,9 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
 
     /// <summary>
     /// NotifyDragSlot::SlotUse for a lock slot: button 0 without Shift, DragSlot::vfunc_13 (pushed again); button 1, the
-    /// preview key held (MS2DragSlot::vfunc_19, the slot enabled by its ctor) the preview (not ported: raised), else
-    /// ItemLockSlot::vfunc_14 (itemlockslot.cpp:90): <see cref="RemoveFromSlot"/>.
+    /// preview key held (MS2DragSlot::vfunc_19, ItemLockSlot calls SetEnabled(true) at itemlockslot.cpp:73) calls
+    /// MS2DragSlot::vfunc_16 (@0x140a7bbd0, ms2dragslot.cpp:46-56), else ItemLockSlot::vfunc_14 (itemlockslot.cpp:90):
+    /// <see cref="RemoveFromSlot"/>.
     /// </summary>
     bool SlotUse(object[] args)
     {
@@ -177,7 +182,14 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
         if (button == 0) { if (!ShiftHeld()) Host.Push(SlotName(i)); }
         else if (button == 1)
         {
-            if (ActionKeyDown(0x49406)) Button?.Invoke("notifySlotUse");
+            if (ActionKeyDown(0x49406))
+            {
+                if (PreviewItem != null)
+                {
+                    if (ItemOf(i) is { } pv && IsPreviewHudOn()) PreviewItem(pv);
+                }
+                else Button?.Invoke("notifySlotUse");
+            }
             else RemoveFromSlot(i);
         }
         return true;

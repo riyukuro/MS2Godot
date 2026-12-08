@@ -38,6 +38,9 @@ public partial class HudScene
             StopSound = handle => FieldAudio.Instance?.StopUi(handle),
             ShowBox = box => MessageBoxQueue.Show(box),
             OpenDialog = id => GD.Print($"gacha box: dialog 0x{id:x} is not in this HUD"),
+            ActionKeyDown = ActionKeyDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,
+            PreviewItem = item => OpenItemPreview(item, 0),
         };
         c.NoticeText += SystemNoticeText;
         c.Unloaded += CloseGachaBoxMovie;
