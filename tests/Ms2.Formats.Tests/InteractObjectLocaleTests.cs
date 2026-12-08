@@ -42,4 +42,16 @@ public class InteractObjectLocaleTests
             Assert.Fail($"Unexpected locale: {locale}");
         }
     }
+
+    /// <summary>CAtlMap::SetAt (interactobjectdata.cpp:434): of two rows with one id the later one is kept, as InteractObjectTable keeps it.</summary>
+    [Test]
+    public void MinimapRowsKeepTheLastRowOfAnId()
+    {
+        var xml = System.Text.Encoding.UTF8.GetBytes(
+            "<ms2><interact id=\"7\" type=\"1\"><display minimapIcon=\"first\"/></interact>" +
+            "<interact id=\"7\" type=\"2\"><display minimapIcon=\"last\"/></interact></ms2>");
+        var rows = new Dictionary<int, (string icon, int type)>();
+        MinimapIcons.ReadInteractRows(xml, (_, _) => true, rows);
+        Assert.That(rows[7], Is.EqualTo(("last", 2)));
+    }
 }
