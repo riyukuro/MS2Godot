@@ -164,6 +164,17 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
             if (Host.Child(n) is { } t) Host.Set(t, "maxChars", limit);
     }
 
+    /// <summary>ClearTagInputs (@0x141318cc0, uimeratmarketregisterdialog.cpp:467-475): empties the three tag inputs.</summary>
+    public void ClearTagInputs()
+    {
+        if (Host == null) return;
+        foreach (var n in new[] { "m_inputTag1", "m_inputTag2", "m_inputTag3" })
+            if (Host.Child(n) is { } t) Host.Set(t, "text", "");
+    }
+
+    /// <summary>ClearSelectedItem (@0x14131b7e0, uimeratmarketregisterdialog.cpp:933-936): drops the current selection.</summary>
+    public void ClearSelectedItem() => Selected = null;
+
     string PriceRangeText(long min, long max) => ClientFormat.Format(Text(0xa3c), Num(min), Num(max));
 
     /// <summary>GetSellPriceRange (@0x1406a5480, meratmarketbasketinfo.cpp:2449): the constants; a design (HasCubeTextureMesh or
@@ -387,6 +398,9 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
             ("errPriceMsg", PriceRangeText(min, max)),
         };
         if (Model.HasLocalPlayer) ItemSlot.Build(slot, item, true, ResaleSlotFlags, Model, Model.ItemSlotSources);
+        // uimeratmarketregisterdialog.cpp:745-747: attach product tooltip on resale slot.
+        if (MeratMarketDialogController.BuildProductTooltip(product, Model, Host?.Player?.Translate) is { } tip)
+            slot.Add(("tooltip", Host.ToAs(tip)));
         feeStale = true;
         var obj = Host.Obj(slot.ToArray());
         SetFeeTexts(obj, false);
@@ -442,12 +456,44 @@ public sealed class MeratMarketRegisterDialogController : ModalDialogController
     /// <summary>OnProductChanged (@0x141318a20): the market changed; the fee is recalculated at the next frame.</summary>
     public void ProductChanged() { if (Host?.Entity != null) feeStale = true; }
 
+    /// <summary>FindItemIndex (@0x1413197a0, uimeratmarketregisterdialog.cpp:585-609): finds a registered product in the
+    /// grid by design UGC uid (non-music) or music item uid (music), covering bag, worn, furnishing and cube stock items.</summary>
+    public int FindItemIndex(MeratUgcProduct ugc)
+    {
+        if (ugc == null || Items.Count == 0) return -1;
+        bool isMusic = MeratHeldProducts.IsMusicType(ugc);
+        for (int i = 0; i < Items.Count; i++)
+        {
+            var it = Items[i];
+            if (it == null) continue;
+            if (!isMusic)
+            {
+                long lookUid = ugc.Look?.Uid ?? 0;
+                if (lookUid != 0 && it.Record?.Ugc?.Uid == lookUid) return i;
+            }
+            else if (it.Uid == (ugc.Music?.ItemUid ?? 0)) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>FUN_141318aa0 (@0x141318aa0, uimeratmarketregisterdialog.cpp:440-464): moves a registered product's grid item to the listed end.</summary>
+    public void ItemRegistered(MeratProduct product)
+    {
+        if (Host?.Entity == null || product?.Ugc == null) return;
+        int index = FindItemIndex(product.Ugc);
+        if (index >= 0) MoveRegisteredItem(index);
+    }
+
     /// <summary>FUN_141318aa0: a design or score of the grid was listed; the grid item moves to the listed end.</summary>
     public void ItemRegistered(long itemUid)
     {
         if (Host?.Entity == null) return;
         int index = Items.FindIndex(i => i != null && i.Uid == itemUid);
-        if (index < 0) return;
+        if (index >= 0) MoveRegisteredItem(index);
+    }
+
+    void MoveRegisteredItem(int index)
+    {
         int newIndex = -1;
         if (AlreadyIndex > 0)
         {

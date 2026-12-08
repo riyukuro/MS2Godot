@@ -2049,4 +2049,101 @@ public partial class MeratMarketDialogTests
         removeBox.Callback(0, removeBox);
         Assert.That(marketSent.OfType<MeretMarketProductRequest>().Count(p => p.Mode == 0x0e), Is.EqualTo(1));
     }
+
+    [Test, GameData]
+    public void BlueprintMarketPopulatesSortDropdownHandlesClickOutDataSavedPreviewAndIcons()
+    {
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        MarketBillParam bill = null;
+        var c = new BlueprintMarketDialogController
+        {
+            Send = sent.Add,
+            OpenMarketBill = b => bill = b,
+            BlueBalance = () => 10000,
+            RequestProductIcon = _ => true,
+            DefaultUgcIconPath = "ugc_default.png",
+        };
+        c.SetSavedQuery(801L, "Villa");
+        var (h, _, _) = Load(c, model);
+
+        // FUN_140ec0700(&data, 1) (uiblueprintmarketdialog.cpp:212): sort dropdown has 3 UGC sort options (4, 1, 6).
+        var sort = h.Child("m_sort");
+        var dp = h.Get(sort, "dataProvider");
+        Assert.That((int)Rt.ToNumber(h.Get(dp, "length")), Is.EqualTo(3), "m_sort must have 3 UGC sort entries");
+
+        // Tick sends Find 0x1d and retains SavedId/SavedText until browse arrives.
+        c.Tick();
+        Assert.That(sent.OfType<MeretMarketFindRequest>().Count(), Is.EqualTo(1));
+        Assert.That(c.SavedId, Is.EqualTo(801L));
+
+        // Browse populates m_inputSearch from SavedText and auto-previews SavedId (RequestCube 0x44), then clears saved state.
+        var bp = Blueprint(801);
+        bp.Ugc.ItemId = 11400003;
+        bp.Ugc.Price = 200;
+        bp.Ugc.State = 2;
+        bp.Ugc.User = new MeratUgcUser(0, 99, 88, "", "Builder");
+        sent.Clear();
+        c.OnBrowse(new MeretMarketBrowse { Mode = 0x1c, Page = 1, PerPage = 8, Count = 1, Total = 1, Products = new List<MeratProduct> { bp } });
+        Assert.That(Rt.ToString(h.Get(h.Child("m_inputSearch"), "text")), Is.EqualTo("Villa"));
+        Assert.That(sent.OfType<BlueprintPreviewRequest>().Single().BlueprintUid, Is.EqualTo(bp.Ugc.Blueprint.Uid));
+        Assert.That((c.SavedId, c.SavedText), Is.EqualTo((0L, "")));
+
+        // OnClickBuy with real Flash ASClickOutData shape ({ data: { productOID } }) opens MarketBillDialog.
+        Assert.That(c.OnCallback("OnClickBuy", new object[] { h.Obj(("data", h.Obj(("productOID", "U_801")))) }), Is.True);
+        Assert.That(bill, Is.Not.Null);
+
+        // OnProductChanged, OnProductIconReady (vfunc_ugc_3), and ClearSearchInput run cleanly.
+        c.OnProductChanged(bp);
+        c.OnProductIconReady(801L, "custom/bp801.png");
+        c.ClearSearchInput();
+        Assert.That(Rt.ToString(h.Get(h.Child("m_inputSearch"), "text")), Is.EqualTo(""));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void RegisterDialogClearsTagInputsSelectionAndMatchesRegisteredProductByDesignUid()
+    {
+        var (t, model) = Tables();
+        var data = new Ms2.Ui.Items.ItemData { Id = 11400003, Type = 1, UccMesh = "mesh", EnableRegisterMeratMarket = true };
+        var d1 = Ms2.Ui.Items.Item.Create(data, 1);
+        d1.Uid = 7001;
+        d1.Record = new EquipItem { Id = 11400003, Uid = 7001, HasUgc = true, Ugc = new UgcLook { Uid = 9101, AccountId = 10 } };
+        var d2 = Ms2.Ui.Items.Item.Create(data, 1);
+        d2.Uid = 7002;
+        d2.Record = new EquipItem { Id = 11400003, Uid = 7002, HasUgc = true, Ugc = new UgcLook { Uid = 9102, AccountId = 10 } };
+
+        var c = new MeratMarketRegisterDialogController
+        {
+            Candidates = () => new[] { d1, d2 },
+            PlaySound = _ => { },
+        };
+        var (h, _, _) = Load(c, model);
+
+        // ClearTagInputs empties m_inputTag1..3 (uimeratmarketregisterdialog.cpp:467).
+        foreach (var n in new[] { "m_inputTag1", "m_inputTag2", "m_inputTag3" })
+            if (h.Child(n) is { } inp) h.Set(inp, "text", "tag");
+        c.ClearTagInputs();
+        foreach (var n in new[] { "m_inputTag1", "m_inputTag2", "m_inputTag3" })
+            if (h.Child(n) is { } inp) Assert.That(Rt.ToString(h.Get(inp, "text")), Is.EqualTo(""));
+
+        // ClearSelectedItem drops Selected (uimeratmarketregisterdialog.cpp:933).
+        c.OnCallback("OnChangeSelectedIndex", new object[] { 0, false, h.Obj() });
+        Assert.That(c.Selected, Is.SameAs(d1));
+        c.ClearSelectedItem();
+        Assert.That(c.Selected, Is.Null);
+
+        // ItemRegistered(MeratProduct) finds item by UGC Look uid (FindItemIndex @0x1413197a0, :585-609) and moves it to listed end.
+        var registered = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 9999),
+            Ugc = new MeratUgcProduct { Uid = 9999, ItemId = 11400003, Look = new UgcLook { Uid = 9101 } },
+        };
+        Assert.That(c.AlreadyIndex, Is.EqualTo(2));
+        c.ItemRegistered(registered);
+        Assert.That(c.AlreadyIndex, Is.EqualTo(1));
+        Assert.That(c.Items[1], Is.SameAs(d1));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }
