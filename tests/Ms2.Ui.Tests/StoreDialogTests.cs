@@ -333,6 +333,9 @@ public class StoreDialogTests
         Load(w.C, w.Model);
         w.C.OnCallback("onClickExpandSlot", new object[0]);
         var box = w.Boxes.Single();
+        // UIStoreDialog::vfunc_28 (@0x141b0fa40, uistatuseventlistener.cpp:720): Common 0x2a8 formatted with price and slot step 6
+        Assert.That(box.Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(w.Model.Tables.Common(0x2a8), "1,000", 6)));
+        Assert.That(box.Msg, Does.Not.Contain("{0}").And.Not.Contain("{1}"));
         Assert.That(box.Callback(1, box), Is.True);
         Assert.That(w.Sent, Is.Empty, "the no button");
         Assert.That(box.Callback(0, box), Is.True);
