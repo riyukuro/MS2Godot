@@ -762,18 +762,17 @@ public sealed class AdPushDialogTests
         Assert.That(tip["tooltip"], Is.EqualTo("export_common_tooltip_item_package"));
 
         var ei = host.RT.GetClass("flash.external.ExternalInterface");
-        string id = Ms2.Avm2.Rt.ToString(host.Get(host.Entity, "name")) ?? limited.Movie;
 
         // vfunc_77 (:168-184): OnStopDrag through ExternalInterface saves maximized coordinates on owner.
-        host.Invoke(ei, "call", id, "OnStartDrag");
+        host.Invoke(ei, "call", host.Id, "OnStartDrag");
         host.Set(host.Entity, "x", 320.0);
         host.Set(host.Entity, "y", 140.0);
-        host.Invoke(ei, "call", id, "OnStopDrag");
+        host.Invoke(ei, "call", host.Id, "OnStopDrag");
         Assert.That((bundle.MaximizeX, bundle.MaximizeY), Is.EqualTo((320f, 140f)));
         Assert.That(limited.IsClosed, Is.False);
 
         // vfunc_69 (:306-311): onCloseDialog through ExternalInterface minimizes back to the badge stack instead of closing.
-        host.Invoke(ei, "call", id, "onCloseDialog");
+        host.Invoke(ei, "call", host.Id, "onCloseDialog");
         Assert.That((minimized, bundle.Minimized), Is.EqualTo((true, true)));
         Assert.That(limited.IsClosed, Is.False);
 

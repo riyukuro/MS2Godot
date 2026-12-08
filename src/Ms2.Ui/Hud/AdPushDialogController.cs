@@ -205,15 +205,15 @@ public sealed class AdPushDialogController : UiController
     }
 
     /// <summary>UIAdPushDialog::vfunc_43 (unit_140e3efd0_uiadpushdialog.cpp:398-410): repositions badge stack on stage resize.</summary>
-    public override void Layout(double stageW, double stageH) => FixPosition();
+    public override void Layout(double stageW, double stageH) => FixPosition(stageW, stageH);
 
     /// <summary>UIAdPushDialog::FixPosition (@0x140e42250, unit_140e3efd0_uiadpushdialog.cpp:808-842): clamps or resets m_limitedBundle inside stage bounds.</summary>
-    public void FixPosition()
+    public void FixPosition(double stageW = 0, double stageH = 0)
     {
         if (limitedBundle == null || Host?.Player == null) return;
         showStateDirty = false;
-        double stageW = Host.Player.Stage != null ? Rt.ToNumber(Host.Get(Host.Player.Stage, "stageWidth")) : 0;
-        double stageH = Host.Player.Stage != null ? Rt.ToNumber(Host.Get(Host.Player.Stage, "stageHeight")) : 0;
+        if (stageW <= 0 && Host.Player.Stage != null) stageW = Rt.ToNumber(Host.Get(Host.Player.Stage, "stageWidth"));
+        if (stageH <= 0 && Host.Player.Stage != null) stageH = Rt.ToNumber(Host.Get(Host.Player.Stage, "stageHeight"));
         if (stageW <= 0) stageW = 1280;
         if (stageH <= 0) stageH = 720;
         double x = Rt.ToNumber(Host.Get(limitedBundle, "x"));
@@ -379,7 +379,7 @@ public sealed class AdPushDialogController : UiController
     /// <summary>UIAdPushDialog::vfunc_72 (@0x140e3f450, :241-261): fixes position if dirty and ticks remaining time every 1000ms.</summary>
     public void Tick(long tickMs)
     {
-        if (IsClosed || active.Count == 0) return;
+        if ((Host != null && IsClosed) || active.Count == 0) return;
         if (showStateDirty) FixPosition();
         if (tickMs - lastTickMs < 1000) return;
         lastTickMs = tickMs;
