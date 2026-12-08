@@ -217,6 +217,20 @@ public partial class TextNode
         return true;
     }
 
+    /// <summary>What a short text's lines depend on besides the field (<see cref="SharedText"/>): the text, the font and its
+    /// raster size, the label width, line spacing and pitch rounding, the break flags and the language.</summary>
+    readonly record struct SharedLinesKey(string Text, Font Font, int Ramp, float Width, float Spacing, bool Exact, TextServer.LineBreakFlag Flags, string Lang);
+
+    /// <summary>The lines of short texts laid out by any field, by <see cref="SharedLinesKey"/>; each field takes its own copy.</summary>
+    static readonly Ms2.Ui.SharedLines<SharedLinesKey, LayoutLine> SharedText = new(CopyLine);
+
+    /// <summary>A line of its own with the same range, metrics and glyphs, and none of a field's later moves or answers.</summary>
+    static LayoutLine CopyLine(LayoutLine l) => new()
+    {
+        Start = l.Start, End = l.End, Top = l.Top, Baseline = l.Baseline, Ascent = l.Ascent, Pitch = l.BasePitch, Dx = 0, LabelX = l.LabelX,
+        Width = l.Width, RawWidth = l.RawWidth, BasePitch = l.BasePitch, Text = l.Text, Shaped = (PlacedGlyph[])l.Shaped.Clone(),
+    };
+
     /// <summary>A kept line <paramref name="d"/> code points further on.</summary>
     static void MoveLine(LayoutLine line, int d)
     {
@@ -306,6 +320,20 @@ public partial class TextNode
                 pstart = pend + 1;
                 continue;
             }
+            // a short one-paragraph text at the field's size another field has laid out at the same font, width and breaking
+            // (a list row given a name a recycled row showed before): a copy of those lines
+            bool shared = para == null && pstart == 0 && pend == cps.Count && pend > 0 && pend <= Ms2.Ui.SharedLines<SharedLinesKey, LayoutLine>.MaxChars && !HasSizedRuns && !HasImages;
+            var sharedKey = shared ? new SharedLinesKey(t, font, ramp, width, spacing, exact, flags, lang) : default;
+            if (shared && SharedText.Take(sharedKey) is { } copy)
+            {
+                foreach (var line in copy.Lines) { line.LabelX = LabelLineX(line.RawWidth); res.Add(line); }
+                para = new LaidParagraph { Text = t, Styles = FormatsOf(0, pend + 1).ToArray(), Base = 0, Width = width, Lines = copy.Lines, Hung = copy.Hung };
+                LayoutHung |= para.Hung;
+                KeepLaidParagraph(para);
+                if (res.Count > 0) res[^1].Pitch += paraSpacing;
+                pstart = pend + 1;
+                continue;
+            }
             var rid = ts.CreateShapedText();
             ts.ShapedTextSetDirection(rid, TextServer.Direction.Ltr);
             // the zero-width space ends the paragraph's last run (an empty paragraph: a run of its own, at its line break's size)
@@ -371,6 +399,7 @@ public partial class TextNode
                 ts.FreeRid(lrid);
             }
             ts.FreeRid(rid);
+            if (shared) SharedText.Keep(sharedKey, lines, !ReferenceEquals(breaks, engineBreaks));
             res.AddRange(lines);
             if (pend > pstart)
             {
