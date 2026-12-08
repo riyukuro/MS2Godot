@@ -575,6 +575,8 @@ public abstract class UiController
     /// (<see cref="IsDialog"/> false) but whose client OnLoadComplete still calls UIDialog's, so <see cref="IsClosed"/> is false.
     /// </summary>
     protected void MarkOpen() { closed = false; closeState = 0; }
+    /// <summary>Pairs with <see cref="MarkOpen"/> when a non-dialog (<see cref="IsDialog"/> false) closes.</summary>
+    protected void MarkClosed() { closed = true; closeState = 2; }
 
     /// <summary>A call the subclass's vfunc_28 takes before UIDialog's dialog calls (UIGameOptionDialog's OnCloseDialog);
     /// true = handled.</summary>

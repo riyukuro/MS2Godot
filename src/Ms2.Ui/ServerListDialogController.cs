@@ -28,8 +28,16 @@ public sealed class ServerListDialogController : UiController
     public const int SceneCharacterListId = 0x620001b;
 
     public override string Movie => "uiserverlistdialog";
+    /// <summary>UIServerListDialog's ctor sets flag 0 (uiserverlistdialog.cpp:250): vfunc_56, always-on lobby dialog.</summary>
+    public override bool AlwaysOn => true;
     protected override string EntityMethod => "buildServerList";
     public override string TypeName => "ServerListDialog";
+    /// <summary>
+    /// LobbyDialog subclass (same pattern as <see cref="LoginDialogController"/> and <see cref="CharacterListController"/>):
+    /// no SetTweenEnabled in the ctor (uiserverlistdialog.cpp:245-252), and ServerListDialog.configUI sets setMouseState(false)
+    /// so the movie plays its own popup/popdown timelines rather than UIDialog's startOpen/OnTopMostLayer.
+    /// </summary>
+    protected override bool IsDialog => false;
     public override int LoadLayer => CommonDepth.Dialog;
 
     readonly Dictionary<string, ServerListChannelEntry> servers = new(StringComparer.Ordinal);
@@ -126,7 +134,7 @@ public sealed class ServerListDialogController : UiController
     public override void OnLoadComplete()
     {
         Connecting = false;
-        base.OnLoadComplete();
+        MarkOpen();
         Channel = Math.Max(1, SavedChannel);
         BuildServerList();
         if (ShowServerList)
@@ -154,7 +162,7 @@ public sealed class ServerListDialogController : UiController
             bannerOpened = false;
             HideBannerAdvertising?.Invoke();
         }
-        if (Host != null) base.Close();
+        MarkClosed();
     }
 
     /// <summary>vfunc_13 (@0x141ad19b0, uiserverlistdialog.cpp:396-406): Enter invokes onEnterKey.</summary>
