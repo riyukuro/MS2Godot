@@ -423,9 +423,8 @@ public class CashShopBuyFlowTests
     }
 
     static CashInventoryProduct InvRow(int serial, int subId, int itemId, byte canRefund = 1, string sender = "") =>
-        new(subId, serial, 0, 0,
-            new CashProductData(1, "", itemId, 1, 100, 100, 0, 1, 1, 0, 0, 1, canRefund, 0, 0, 0, 0, 0, 0),
-            sender, "", 0);
+        new(subId, serial, 0, 1, 0, sender, "",
+            new CashProductData(1, "", itemId, 1, 100, 100, 0, 1, 1, 0, 0, 1, canRefund, 0, 0, 0, 0, 0, 0));
 
     static CashPacket InvPage(int page, params CashInventoryProduct[] rows) =>
         new(CashPacketKind.InventoryPage, 5, 1, 0, page, false, 0, "", Array.Empty<CashSaleProduct>(), rows, Array.Empty<int>());
@@ -533,7 +532,7 @@ public class CashShopBuyFlowTests
         state.Region = () => 0;
         state.Apply(new CashPacket(CashPacketKind.PickupResult, 7, 1, 0, 0, false, 0, "",
             Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>(),
-            new CashPickupResult(10, 1, 1, 100)));
+            Pickup: new CashPickupResult(10, 1, 1, 100)));
         Assert.That(boxes, Is.EqualTo(new[] { 0xa65 }));
         Assert.That(sounds, Is.EqualTo(new[] { CashMarketState.CashInventoryToBagSound }));
         Assert.That(urls, Is.EqualTo(new[] { "https://example.com/cashshop/address" }));
@@ -543,7 +542,7 @@ public class CashShopBuyFlowTests
         state.Region = () => 1;
         state.Apply(new CashPacket(CashPacketKind.PickupResult, 7, 1, 0, 0, false, 0, "",
             Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>(),
-            new CashPickupResult(11, 2, 1, 950000)));
+            Pickup: new CashPickupResult(11, 2, 1, 950000)));
         Assert.That(boxes, Is.EqualTo(new[] { 0xa61 }));
         Assert.That(sounds, Is.EqualTo(new[] { CashMarketState.CashBuySound }));
         Assert.That(urls, Is.Empty);

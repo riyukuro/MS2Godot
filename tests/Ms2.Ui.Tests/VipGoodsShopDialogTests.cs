@@ -192,8 +192,7 @@ public class VipGoodsShopDialogTests
         long now = 1_700_000_000;
         var withBonus = tables.Vip.Goods.FirstOrDefault(g => g.BonusItemIds.Count > 0 && (!g.HasSalesPeriod || g.SalesEndDate >= now))
             ?? tables.Vip.Goods.First();
-        state.Apply(new PremiumClubPacket(PremiumClubPacketKind.GoodsList, 3, 0,
-            new[] { (withBonus.Id, 5) }, Array.Empty<int>(), Array.Empty<int>()));
+        state.ApplyGoodsRemaining(new[] { (withBonus.Id, 5) });
 
         var c = new VipGoodsShopDialogController(state)
         {
