@@ -36,6 +36,23 @@ public sealed class CashMarketState
 
     public CashSaleProduct FindSaleProduct(int id) => saleById.TryGetValue(id, out var p) ? p : null;
 
+    /// <summary>
+    /// FUN_140b06600 / FUN_140b06680 (cashinventorybag.cpp:418-436): 0x6d when the product is not listed, 0x6a when
+    /// <paramref name="now"/> is before its sale start or at/after its sale end, else 0 (buyable). A start or end of 0 reads
+    /// as open, as the sale list always read it here (the client compares without that case).
+    /// </summary>
+    public int PendingCode(int productId, long now)
+    {
+        var p = FindSaleProduct(productId);
+        if (p == null) return 0x6d;
+        if (p.Data.SaleStart > 0 && now < p.Data.SaleStart) return 0x6a;
+        if (p.Data.SaleEnd > 0 && now >= p.Data.SaleEnd) return 0x6a;
+        return 0;
+    }
+
+    /// <summary>FUN_140b06980 (cashinventorybag.cpp:466) for a code found on the client side before sending.</summary>
+    public void ShowCommonError(int code) => DispatchCommonError(code);
+
     /// <summary>CCashMarketMan::OnCash (@0x140b06020, cashinventorybag.cpp:304).</summary>
     public void Apply(CashPacket m)
     {

@@ -213,13 +213,17 @@ public sealed record CashPacket(
 /// 0 = request sale products; 1 = request balance; 2 = buy (i32, i32); 5 = request inventory page (i32 page);
 /// 6 = (i32, i32); 7 = pickup (i32, i32, i32, u8).
 /// </summary>
-public sealed record CashRequest(byte Mode, int Arg0 = 0, int Arg1 = 0, int Arg2 = 0, byte Flag = 0) : IOutPacket
+public sealed record CashRequest(byte Mode, int Arg0 = 0, int Arg1 = 0, int Arg2 = 0, byte Flag = 0,
+    string Recipient = null, string Message = null) : IOutPacket
 {
     public Outbound Op => Outbound.Cash;
 
     public static CashRequest SaleProducts() => new(0);
     public static CashRequest Balance() => new(1);
     public static CashRequest Buy(int productId, int count) => new(2, productId, count);
+    /// <summary>Gift purchase, mode 3 (SendCashMode3 @0x140b062c0, cashinventorybag.cpp:358): product, count, recipient, message.</summary>
+    public static CashRequest Gift(int productId, int count, string recipient, string message) =>
+        new(3, productId, count, Recipient: recipient ?? "", Message: message ?? "");
     public static CashRequest InventoryPage(int page) => new(5, page);
     public static CashRequest Pickup(int serial, int subId, int count, byte flag) => new(7, serial, subId, count, flag);
 
@@ -232,6 +236,12 @@ public sealed record CashRequest(byte Mode, int Arg0 = 0, int Arg1 = 0, int Arg2
             case 6:
                 w.WriteInt(Arg0);
                 w.WriteInt(Arg1);
+                break;
+            case 3:
+                w.WriteInt(Arg0);
+                w.WriteInt(Arg1);
+                w.WriteUnicodeString(Recipient ?? "");
+                w.WriteUnicodeString(Message ?? "");
                 break;
             case 5:
                 w.WriteInt(Arg0);

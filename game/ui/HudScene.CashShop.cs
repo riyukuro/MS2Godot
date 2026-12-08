@@ -67,6 +67,18 @@ public partial class HudScene
             Send = p => live?.SendCash(p),
             ShowBoxId = id => MessageBoxQueue.ShowMessageBox(hudModel.Tables.Common(id) ?? "", 0, null, ""),
             ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            TextId = id => hudModel.Tables.Common(id) ?? "",
+            TextKey = key => hudModel.Tables.Common(key) ?? "",
+            OpenMarketBill = OpenMarketBill,
+            OpenUrl = WebBrowser.OpenExternal,
+            PostLink = ChatLog.AppendToInput,
+            CashBanners = () => live?.AdBanners is { } ads
+                ? ads.Running(Ms2.Ui.Shop.AdBannerStore.Cash, ClientLanguageIndex(), live.ServerTime)
+                : Array.Empty<Ms2.Net.Packets.AdBannerData>(),
+            Images = Net.BannerImageService.Images,
+            FeatureEnabled = hudModel.IsFeatureEnabled,
+            Region = () => GameOptions.RegionIndex,
+            BanText = t => MarketChecker().CheckInviteMessage(t, out var msg) == 0 ? null : (msg ?? ""),
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

@@ -2,7 +2,9 @@ using System.Globalization;
 using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
+using Ms2.Quest;
 using Ms2.Ui.Items;
+using Ms2.Ui.Shop;
 
 namespace Ms2.Ui.Hud;
 
@@ -11,6 +13,13 @@ namespace Ms2.Ui.Hud;
 /// type name "CashShopDialog"): sends Balance (1), SaleProducts (0) and InventoryPage(1) (5) on load, renders cash
 /// balance (m_cash), sale products (m_saleProduct), basket (m_basketProduct), and inventory pagination
 /// (m_btnPrev, m_btnNext, m_page). External real-money charge/unlock flows stay no-ops showing the client's notice.
+/// Buying goes through the market bill dialog (OpenBillDialog, :775): its buy sends Cash mode 2 for the first product and
+/// keeps the rest waiting for the buy results (OnBuy :1058, OnBuyResult :647); its gift confirms and sends mode 3
+/// (OnGift :1126, FUN_141039e80 :1311). The basket (onBasket, onBuyBasketAll), the chat link (OnUseLink) and the two ad
+/// banners (BuildBanners :700, onBannerL / onBannerR, OnBannerClick :680) are the movie's other callbacks.
+/// <para>STILL-OPEN: CanReceiveItem (@0x141037cd0: an inventory or character slot expansion already at its maximum, boxes
+/// 0xa5b / 0xa5c) is the <see cref="ReceiveBlock"/> hook and not wired by the HUD; the gift box's item slot
+/// (SetItemById on the box, :1182) is not shown.</para>
 /// </summary>
 public sealed class CashShopDialogController : UiController
 {
@@ -18,6 +27,14 @@ public sealed class CashShopDialogController : UiController
     public const int ClosedBoxStringId = 0xa69;     // s_cashshop_err_closed (uigamemenudialog.cpp:1807)
     public const int LackBalanceStringId = 0xa5e;   // s_cashshop_lack_balance
     public const int InventoryPageSize = 30;        // 0x1e slots per cash inventory page (uicashshopdialog.cpp:815)
+    public const int BasketAskStringId = 0xa5f;     // onBasket's box (uicashshopdialog.cpp:578)
+    public const int GiftConfirmStringId = 0xa67;   // OnGift's confirm text (:1171)
+    public const int GiftNoNameStringId = 0xa6d;    // OnGift without a recipient (:1129)
+    public const int GiftBlockedStringId = 0xd56;   // OnGift with feature 0x111 and an unverified account (:1136)
+    public const int GiftAccountFeature = 0x111;
+    public const int ProductLinkStringId = 0xabf;   // FUN_140d2da30's link text (chatlinkhelpers.cpp:675)
+    public const int BannerUgcKind = 0xcb;          // BuildBanners' download kind (:715)
+    public const string LackBalanceAskKey = "s_cashshop_lack_balance_ask";  // FUN_141039a90 (:1246)
 
     public override string Movie => "uicashshopdialog";
     protected override string EntityMethod => "alignment";
@@ -26,6 +43,9 @@ public sealed class CashShopDialogController : UiController
 
     readonly CashMarketState state;
     readonly List<int> basket = new();
+    readonly List<int> waiting = new();
+    readonly Dictionary<string, Banner> banners = new(StringComparer.Ordinal);
+    BannerImages imagesSubscribed;
     bool subscribed;
     int cash;
     int page = 1;
@@ -40,6 +60,8 @@ public sealed class CashShopDialogController : UiController
     public int Page => page;
     public int Cash => cash;
     public IReadOnlyList<int> Basket => basket;
+    /// <summary>m_waiting: the products a bill bought after its first one, each sent on the next buy result.</summary>
+    public IReadOnlyList<int> Waiting => waiting;
     bool Loaded => Host?.Entity != null && !IsClosed;
 
     /// <summary>Sends outbound Cash requests (modes 0, 1, 5, etc.).</summary>
@@ -48,12 +70,45 @@ public sealed class CashShopDialogController : UiController
     public Action<int> ShowBoxId = _ => { };
     /// <summary>Current server time (Unix seconds) for filtering expired sale products.</summary>
     public Func<long> ServerTime = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    /// <summary>FUN_140d73c60: shows a built message box.</summary>
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>GetStringCommon / GetStringCommonByKey.</summary>
+    public Func<int, string> TextId = MessageBoxData.Common;
+    public Func<string, string> TextKey = k => MessageBoxData.CommonByKey(k) ?? "";
+    /// <summary>FindMarketBillDialog(0x4f17)->SetParam, then OpenDialog(0x4f17).</summary>
+    public Action<MarketBillParam> OpenMarketBill = _ => { };
+    /// <summary>FUN_1418fe1c0: a "link" banner's page in the web browser.</summary>
+    public Action<string> OpenUrl = _ => { };
+    /// <summary>FUN_141a24fb0 on the chat log (m_pLog): the product link in the chat input.</summary>
+    public Action<string> PostLink = _ => { };
+    /// <summary>CAdBannerManagerCli::FUN_14096b540(1): the running cash shop banners.</summary>
+    public Func<IReadOnlyList<AdBannerData>> CashBanners = () => Array.Empty<AdBannerData>();
+    /// <summary>The bounded banner downloader (FUN_14102a0b0); null shows no banner images.</summary>
+    public BannerImages Images;
+    /// <summary>CFeatureManager::IsFeatureEnabled.</summary>
+    public Func<int, bool> FeatureEnabled = _ => false;
+    /// <summary>DAT_143ab2943, the account's verification state (7 = verified).</summary>
+    public Func<int> AccountState = () => 7;
+    /// <summary>DAT_143ab0248, the client region (0 KR): SendCashMode3 sends only when CashRegionSelectA is set (region 0).</summary>
+    public Func<int> Region = () => 0;
+    /// <summary>CBanTextChecker::FUN_140226260: the error text of a banned gift message, null when allowed.</summary>
+    public Func<string, string> BanText = _ => null;
+    /// <summary>CanReceiveItem (@0x141037cd0): the refusal's string id (0 = can receive) and inventory tab (-1 = none).</summary>
+    public Func<int, (int Reason, int Tab)> ReceiveBlock = _ => (0, -1);
+    /// <summary>CStringTable::GetInventoryTabName.</summary>
+    public Func<int, string> TabName = _ => "";
+
+    sealed class Banner
+    {
+        public string Image = "", Type = "", Value = "", Path = "";
+    }
 
     /// <summary>OnLoadComplete (@0x141033970, uicashshopdialog.cpp:413): resets balance/page and sends modes 1, 0, 5(1).</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
         Subscribe();
+        BuildBanners(CashBanners());
         cash = 0;
         page = 1;
         UpdatePageControls();
@@ -81,6 +136,8 @@ public sealed class CashShopDialogController : UiController
         state.BalanceChanged -= OnBalanceChanged;
         state.InventoryPageChanged -= OnInventoryPageChanged;
         state.BuySucceeded -= OnBuySucceeded;
+        if (imagesSubscribed != null) imagesSubscribed.Ready -= OnBannerImage;
+        imagesSubscribed = null;
     }
 
     void OnSaleListChanged()
@@ -107,6 +164,13 @@ public sealed class CashShopDialogController : UiController
         foreach (int id in productIds)
             if (basket.Remove(id)) changed = true;
         if (changed && Loaded) RefreshBasket();
+        // OnBuyResult (uicashshopdialog.cpp:659-663): the next waiting product of the bill.
+        if (waiting.Count > 0)
+        {
+            int next = waiting[0];
+            waiting.RemoveAt(0);
+            Send(CashRequest.Buy(next, 1));
+        }
     }
 
     /// <summary>vfunc_28 (@0x141034350, uicashshopdialog.cpp:531).</summary>
@@ -134,8 +198,54 @@ public sealed class CashShopDialogController : UiController
             if (args.Length == 0 || !int.TryParse(Rt.ToString(args[0]), out int productId)) return false;
             var product = state.FindSaleProduct(productId);
             if (product == null) return false;
-            if (cash < product.SalePrice)
-                ShowBoxId(LackBalanceStringId);
+            // uicashshopdialog.cpp:536-549: enough cash opens the bill (gift allowed), else the lack-balance ask.
+            if (cash >= product.SalePrice) OpenBillDialog(method, new[] { productId }, true);
+            else ShowLackBalanceAsk();
+            return true;
+        }
+        if (method.Equals("OnUseLink", StringComparison.OrdinalIgnoreCase))
+        {
+            // :552-560, FUN_140d2cd80 (chatlinkhelpers.cpp:551): the product's link in the chat input.
+            if (args.Length == 0 || !int.TryParse(Rt.ToString(args[0]), out int productId)) return false;
+            var product = state.FindSaleProduct(productId);
+            if (product == null) return false;
+            PostLink(ProductLink(product));
+            return true;
+        }
+        if (method.Equals("onBasket", StringComparison.OrdinalIgnoreCase))
+        {
+            // :573-584: a buyable product asks (box 0xa5f, type 1) before it goes in the basket.
+            if (args.Length == 0) return true;
+            int productId = MessageBoxData.WToI(Rt.ToString(args[0]));
+            if (state.PendingCode(productId, ServerTime()) == 0)
+            {
+                var box = new MessageBoxData(1) { Msg = TextId(BasketAskStringId) ?? "", Callback = OnBasketBox };
+                box.Append(productId);
+                ShowBox(box);
+            }
+            return true;
+        }
+        if (method.Equals("onBuyBasketAll", StringComparison.OrdinalIgnoreCase))
+        {
+            // :597-613: the basket's comma separated ids in one bill, no gift.
+            if (args.Length == 0) return true;
+            var parts = (Rt.ToString(args[0]) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > 0)
+            {
+                var ids = new int[parts.Length];
+                for (int i = 0; i < parts.Length; i++) ids[i] = MessageBoxData.WToI(parts[i]);
+                OpenBillDialog(method, ids, false);
+            }
+            return true;
+        }
+        if (method.Equals("onBannerL", StringComparison.OrdinalIgnoreCase))
+        {
+            if (banners.TryGetValue("left", out var b)) OnBannerClick(b);   // :614-618
+            return true;
+        }
+        if (method.Equals("onBannerR", StringComparison.OrdinalIgnoreCase))
+        {
+            if (banners.TryGetValue("right", out var b)) OnBannerClick(b);  // :619-623
             return true;
         }
         if (method.Equals("onClickRemoveBasketItem", StringComparison.OrdinalIgnoreCase))
@@ -145,6 +255,283 @@ public sealed class CashShopDialogController : UiController
             return true;
         }
         return false;
+    }
+
+    /// <summary>OnBannerClick (@0x1410350d0, uicashshopdialog.cpp:680): "link" opens the page, "product" the product's bill.</summary>
+    void OnBannerClick(Banner b)
+    {
+        if (b.Type == "link")
+        {
+            if (BannerImages.IsAllowedUrl(b.Value)) OpenUrl(b.Value);
+        }
+        else if (b.Type == "product")
+        {
+            int productId = MessageBoxData.WToI(b.Value);
+            if (state.FindSaleProduct(productId) == null) return;
+            OpenBillDialog("OnClickBanner", new[] { productId }, true);
+        }
+    }
+
+    /// <summary>
+    /// BuildBanners (@0x141035260, uicashshopdialog.cpp:700): each running banner by its side ("left" / "right"), its image
+    /// through the bounded downloader (kind 0xcb, FUN_14102a0b0); a cached image shows now, a downloaded one when it arrives
+    /// (FUN_1410355e0 :725). A failed or refused download leaves the slot blank.
+    /// </summary>
+    void BuildBanners(IReadOnlyList<AdBannerData> records)
+    {
+        banners.Clear();
+        if (records == null) return;
+        foreach (var r in records)
+        {
+            if (r == null) continue;
+            string key = r.TypeName ?? "";
+            var b = new Banner { Image = r.Str40 ?? "", Type = r.Str30 ?? "", Value = r.Str38 ?? "" };
+            banners[key] = b;
+            if (Images == null || !BannerImages.IsAllowedUrl(b.Image)) continue;
+            string path = Images.CachedPath(b.Image);
+            if (path.Length == 0)
+            {
+                if (imagesSubscribed == null)
+                {
+                    imagesSubscribed = Images;
+                    Images.Ready += OnBannerImage;
+                }
+                path = Images.Request(BannerUgcKind, b.Image);
+            }
+            if (path.Length > 0)
+            {
+                b.Path = path;
+                ShowBanner(key);
+            }
+        }
+    }
+
+    /// <summary>FUN_1410355e0 (@0x1410355e0, uicashshopdialog.cpp:725): a downloaded image of a banner.</summary>
+    void OnBannerImage(int kind, string url, string path)
+    {
+        if (kind != BannerUgcKind) return;
+        foreach (var (key, b) in banners)
+        {
+            if (!string.Equals(b.Image, url, StringComparison.Ordinal)) continue;
+            b.Path = path;
+            if (Loaded) ShowBanner(key);
+        }
+    }
+
+    /// <summary>ShowBanner (@0x1410398f0, uicashshopdialog.cpp:1232): setBannerL / setBannerR with the image path.</summary>
+    void ShowBanner(string side)
+    {
+        if (Host?.Entity == null || string.IsNullOrEmpty(side) || !banners.TryGetValue(side, out var b)) return;
+        Host.Invoke(Host.Entity, side.Equals("left", StringComparison.OrdinalIgnoreCase) ? "setBannerL" : "setBannerR", b.Path);
+    }
+
+    /// <summary>The path a banner side shows ("" = blank).</summary>
+    public string BannerPath(string side) => banners.TryGetValue(side, out var b) ? b.Path : "";
+
+    /// <summary>
+    /// OpenBillDialog (@0x141035990, uicashshopdialog.cpp:775) and CreateBillParam (:1043): one row per listed product with
+    /// item data (the item's slot at its rank, name, sale price, gift by m_n4c, pay type 0, product id), dialog 0x4ebc,
+    /// currency 0, the buy (OnBuy) and gift (OnGift) callbacks.
+    /// </summary>
+    bool OpenBillDialog(string name, IReadOnlyList<int> ids, bool gift)
+    {
+        var param = new MarketBillParam { Type = 1, DialogId = UiId, Currency = 0, Gift = gift, Buy = OnBuy, GiftBuy = OnGift };
+        foreach (int id in ids)
+        {
+            var product = state.FindSaleProduct(id);
+            if (product == null) continue;
+            int itemId = product.Data.ItemId;
+            var icon = new List<(string, object)>();
+            if (!ItemSlot.BuildById(icon, itemId, product.Data.ItemRank, 0, Model)) continue;
+            param.Rows.Add(new MarketBillRow
+            {
+                ItemId = itemId,
+                Name = Model.Tables.ItemName(itemId) ?? "",
+                Icon = icon,
+                Price = product.SalePrice,
+                PayType = 0,
+                EnableGift = product.Data.CanGift == 1,
+                SerialId = id,
+            });
+        }
+        OpenMarketBill(param);
+        return true;
+    }
+
+    static long CashTotal(IReadOnlyDictionary<int, long> pay) =>
+        pay != null && pay.TryGetValue(0, out long v) ? v : 0;     // FUN_141037ea0 (:1027): the pay type 0 sum
+
+    /// <summary>
+    /// OnBuy (@0x1410382a0, uicashshopdialog.cpp:1058): too little cash asks to charge; a product the character cannot
+    /// receive shows why and asks to buy it alone (FUN_141039ca0); a product off sale shows its error (FUN_140b06980(2));
+    /// else mode 2 for the first product and the rest waiting.
+    /// </summary>
+    void OnBuy(MarketBillParam param, IReadOnlyDictionary<int, long> pay)
+    {
+        if (Host?.Entity == null || param == null || param.Rows.Count == 0) return;
+        if (cash < CashTotal(pay))
+        {
+            ShowLackBalanceAsk();
+            return;
+        }
+        int first = 0;
+        var rest = new List<int>();
+        foreach (var row in param.Rows)
+        {
+            int id = row.SerialId;
+            var product = state.FindSaleProduct(id);
+            if (product == null) continue;
+            var (reason, tab) = ReceiveBlock(product.Data.ItemId);
+            if (reason != 0)
+            {
+                string text = tab > -1 ? ClientFormat.Format(TextId(reason) ?? "", TabName(tab) ?? "") : TextId(reason) ?? "";
+                var box = new MessageBoxData(1) { Msg = text, Callback = OnReceiveBox };
+                box.Append(id);
+                ShowBox(box);
+                return;
+            }
+            int pending = state.PendingCode(id, ServerTime());
+            if (pending != 0)
+            {
+                state.ShowCommonError(pending);
+                return;
+            }
+            if (first == 0) first = id;
+            else rest.Add(id);
+        }
+        if (first != 0) Send(CashRequest.Buy(first, 1));
+        if (rest.Count > 0)
+        {
+            waiting.Clear();
+            waiting.AddRange(rest);
+        }
+    }
+
+    /// <summary>
+    /// OnGift (@0x141038aa0, uicashshopdialog.cpp:1126): no recipient (0xa6d), an unverified account under feature 0x111
+    /// (0xd56), too little cash, a product off sale or a banned message stop it; else the confirm box (type 0x11, 0xa67 with
+    /// the recipient, buttons 0x477 / 0x478) whose OK sends mode 3 (FUN_141039e80).
+    /// </summary>
+    void OnGift(MarketBillParam param, IReadOnlyDictionary<int, long> pay, string recipient, string message)
+    {
+        if (string.IsNullOrEmpty(recipient))
+        {
+            ShowBoxId(GiftNoNameStringId);
+            return;
+        }
+        if (Host?.Entity == null || param == null) return;
+        if (FeatureEnabled(GiftAccountFeature) && AccountState() != 7)
+        {
+            ShowBoxId(GiftBlockedStringId);
+            return;
+        }
+        if (param.Rows.Count == 0) return;
+        if (cash < CashTotal(pay))
+        {
+            ShowLackBalanceAsk();
+            return;
+        }
+        CashSaleProduct gift = null;
+        foreach (var row in param.Rows)
+        {
+            var product = state.FindSaleProduct(row.SerialId);
+            if (product == null) continue;
+            int pending = state.PendingCode(row.SerialId, ServerTime());
+            if (pending != 0)
+            {
+                state.ShowCommonError(pending);
+                return;
+            }
+            gift ??= product;
+        }
+        if (gift == null) return;
+        if (!string.IsNullOrEmpty(message) && BanText(message) is { } error)
+        {
+            ShowBox(new MessageBoxData(0) { Msg = error });
+            return;
+        }
+        var confirm = new MessageBoxData(0x11)
+        {
+            Msg = ClientFormat.Format(TextId(GiftConfirmStringId) ?? "", recipient),
+            Callback = OnGiftBox,
+        };
+        confirm.Append(gift.Id);
+        confirm.AddStringArg(recipient);
+        confirm.AddStringArg(message ?? "");
+        confirm.SetButtonLabelIds(0x477, 0x478, 0);
+        ShowBox(confirm);
+    }
+
+    /// <summary>FUN_141039a90 (@0x141039a90, uicashshopdialog.cpp:1243): the lack-balance ask; any answer but 1 charges
+    /// (FUN_14103a040 :1333, OnChargeCash: the closed notice here).</summary>
+    void ShowLackBalanceAsk()
+    {
+        var box = new MessageBoxData(1)
+        {
+            Msg = TextKey(LackBalanceAskKey) ?? "",
+            Callback = (button, _) =>
+            {
+                if (button != 1) ShowBoxId(ClosedBoxStringId);
+                return true;
+            },
+        };
+        ShowBox(box);
+    }
+
+    /// <summary>FUN_141039bf0 (@0x141039bf0, uicashshopdialog.cpp:1253): OK puts a still buyable product in the basket.</summary>
+    bool OnBasketBox(int button, MessageBoxData data)
+    {
+        if (button != 0) return true;
+        int productId = data.ArgInt(0, 0);
+        int pending = state.PendingCode(productId, ServerTime());
+        if (pending != 0)
+        {
+            state.ShowCommonError(pending);
+            return false;
+        }
+        basket.Add(productId);
+        if (Loaded) RefreshBasket();
+        return true;
+    }
+
+    /// <summary>FUN_141039ca0 (@0x141039ca0, uicashshopdialog.cpp:1267): OK buys the one product (mode 2).</summary>
+    bool OnReceiveBox(int button, MessageBoxData data)
+    {
+        if (button != 0) return true;
+        int productId = data.ArgInt(0, 0);
+        int pending = state.PendingCode(productId, ServerTime());
+        if (pending != 0)
+        {
+            state.ShowCommonError(pending);
+            return false;
+        }
+        Send(CashRequest.Buy(productId, 1));
+        return true;
+    }
+
+    /// <summary>FUN_141039e80 (@0x141039e80, uicashshopdialog.cpp:1311) and SendCashMode3 (cashinventorybag.cpp:358): OK
+    /// sends the gift of a still buyable product; only the KR region (CashRegionSelectA) sends mode 3.</summary>
+    bool OnGiftBox(int button, MessageBoxData data)
+    {
+        if (button != 0) return true;
+        int productId = data.ArgInt(0, 0);
+        if (state.PendingCode(productId, ServerTime()) == 0 && Region() == 0)
+            Send(CashRequest.Gift(productId, 1, data.ArgString(1, ""), data.ArgString(2, "")));
+        return true;
+    }
+
+    /// <summary>
+    /// FUN_140d2da30 (chatlinkhelpers.cpp:668): 'event:billDialog,{product},5,{item},{rank},{sale price}' (CHATLINK_BILL),
+    /// white, with common 0xabf of the item's name.
+    /// </summary>
+    public string ProductLink(CashSaleProduct p)
+    {
+        if (p == null) return "";
+        var inv = CultureInfo.InvariantCulture;
+        string href = "'event:billDialog," + ((uint)p.Id).ToString(inv) + ",5," + ((uint)p.Data.ItemId).ToString(inv) + ","
+            + p.Data.ItemRank.ToString(inv) + "," + p.SalePrice.ToString(inv) + "'";
+        string text = ClientFormat.Format(TextId(ProductLinkStringId) ?? "", Model?.Tables.ItemName(p.Data.ItemId) ?? "");
+        return MessengerBrowser.LinkMarkup(href, "#ffffff", text);
     }
 
     /// <summary>vfunc_49 (@0x1410337e0, uicashshopdialog.cpp:392): tooltip of a listed cash product.</summary>
@@ -181,8 +568,7 @@ public sealed class CashShopDialogController : UiController
         long now = ServerTime();
         foreach (var p in state.SaleProducts)
         {
-            if (p.Data.SaleStart > 0 && now < p.Data.SaleStart) continue;
-            if (p.Data.SaleEnd > 0 && now >= p.Data.SaleEnd) continue;
+            if (state.PendingCode(p.Id, now) != 0) continue;      // FUN_140b06680 (:843)
             var item = Model.Tables.Items.Get(p.Data.ItemId);
             if (item == null) continue;
             bool discounted = p.Data.Price > p.SalePrice;
