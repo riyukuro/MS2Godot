@@ -267,9 +267,10 @@ public sealed class ServerListDialogController : UiController
         if (server == null || server.Addresses == null || server.Addresses.Length == 0) return false;
         int idx = Math.Clamp(PickAddressIndex(server.Addresses.Length), 0, server.Addresses.Length - 1);
         var (addrHost, addrPort) = server.Addresses[idx];
+        ServerId = Math.Max(server.ServerId, 1);
         Connecting = true;
         if (Host?.Entity != null) Host.Invoke("requestConnect");
-        ConnectRequested?.Invoke(server.Name, ServerId > 0 ? ServerId : Math.Max(server.ServerId, 1), Channel, addrHost, addrPort);
+        ConnectRequested?.Invoke(server.Name, ServerId, Channel, addrHost, addrPort);
         return true;
     }
 

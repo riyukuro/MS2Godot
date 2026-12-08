@@ -210,4 +210,30 @@ public sealed class ServerListDialogTests
             "failSceneConnect",
         }));
     }
+
+    [Test, GameData]
+    public void DirectOnConnectServerUpdatesServerIdInsteadOfUsingStaleId()
+    {
+        var model = HudTests.Model();
+        var connects = new List<(string Name, int Id, int Ch, string Host, ushort Port)>();
+        var c = new ServerListDialogController
+        {
+            ServerName = "Alpha",
+            SavedChannel = 1,
+            ShowServerList = true,
+            ConnectRequested = (n, id, ch, h, p) => connects.Add((n, id, ch, h, p)),
+            PickAddressIndex = _ => 0,
+        };
+        c.ReceiveServerList(SampleList());
+        var host = HudTests.Load(c, model);
+        Assert.That(host.RT.Errors, Is.Empty);
+        Assert.That(c.ServerId, Is.EqualTo(1));
+
+        // Direct OnConnectServer for "Beta" without prior OnSelectServer("Beta") must pass Beta's ServerId (2), not stale 1.
+        Assert.That(c.OnCallback("OnConnectServer", new object[] { "Beta", 2 }), Is.True);
+        Assert.That(connects, Has.Count.EqualTo(1));
+        Assert.That(connects[0].Name, Is.EqualTo("Beta"));
+        Assert.That(connects[0].Id, Is.EqualTo(2));
+        Assert.That(c.ServerId, Is.EqualTo(2));
+    }
 }

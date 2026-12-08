@@ -459,6 +459,12 @@ public partial class GameFlow : Node
                             Ui.MessageBoxLayer.Ensure(this);
                             FrontEndBoxes.LoginRefused(refusal);
                         }
+                        else if (live.LastConnectError != 0)
+                        {
+                            Ui.MessageBoxLayer.Ensure(this);
+                            string text = Ms2.Ui.FrontEndConnection.ConnectFailed(live.LastConnectError, Ms2.Ui.Hud.MessageBoxData.Common);
+                            Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
+                        }
                         ls.ServerList?.FailConnect();
                     },
                     onEnterCharacters: () => { ls.CloseServerList(); Go(State.Lobby); },
