@@ -117,7 +117,7 @@ public partial class HudScene
             HouseEmpty = () => (player?.Cubes?.Cells.PlacedKeys.Count ?? 0) == 0,
             UseItem = (uid, arg) => live.Inventory?.RequestUse?.Invoke(uid, arg),
             Text = id => tables.Common(id),
-            ItemName = it => tables.ItemName(it.ItemId) ?? "",
+            ItemName = it => ItemTooltip.FormatName(tables, it),
         };
         c.SetItem(item.Uid);
         interiorBuild = c;

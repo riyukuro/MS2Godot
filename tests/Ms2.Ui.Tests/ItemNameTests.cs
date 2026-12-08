@@ -196,4 +196,49 @@ public class ItemNameTests
             Assert.That(Name(pet), Does.Not.Contain("<"));
         }
     }
+
+    /// <summary>Static ItemTooltip.FormatName matches CItem::FUN_140527b10 across the four HUD ItemName item kinds:
+    /// enchanted (+15), written custom score (music title), combat pet (type 1), pet skin badge (GemType 11), and UGC look.</summary>
+    [Test]
+    [GameData]
+    public void FormatNameMatchesClientAcrossHudItemKinds()
+    {
+        var t = Model().Tables;
+        var all = Ids();
+
+        // 1. Enchanted (+15) item (ItemMergeRevert / ItemBreak)
+        int equipId = all.FirstOrDefault(i => t.Items.Get(i) is { IsEquip: true, IsGemItem: false, IsPetItem: false, IsScoreItem: false } && t.ItemName(i).Length > 0);
+        Assert.That(equipId, Is.Not.Zero);
+        var enchanted = Made(equipId);
+        enchanted.EnchantLevel = 15;
+        Assert.That(ItemTooltip.FormatName(t, enchanted), Is.EqualTo("+15 " + t.ItemName(equipId)));
+
+        // 2. Written custom score item (WriteMusic)
+        int scoreId = all.FirstOrDefault(i => t.Items.Get(i).IsScoreItem);
+        Assert.That(scoreId, Is.Not.Zero);
+        var score = Made(scoreId);
+        score.Record = new EquipItem { Id = scoreId, HasMusic = true, MusicTitle = "My Song", MusicWriter = "Author" };
+        Assert.That(ItemTooltip.FormatName(t, score), Is.EqualTo("My Song"));
+
+        // 3. Combat pet item (ItemBreak / PetExtraction)
+        int petItemId = all.FirstOrDefault(i => t.Items.Get(i) is { IsPetItem: true } d && t.Pets.TypeOf((uint)d.PetId) == 1 && t.ItemName(i).Length > 0);
+        Assert.That(petItemId, Is.Not.Zero);
+        var petItem = Made(petItemId);
+        Assert.That(ItemTooltip.FormatName(t, petItem), Is.EqualTo(t.Common(0xcd6).Replace("{0}", t.ItemName(petItemId))));
+
+        // 4. Pet skin badge (ItemBreak / PetExtraction)
+        int badgeId = (int)t.GemPetSkinBaseItemID;
+        uint petId = t.Pets.Ids.FirstOrDefault(p => t.StringTableText(0x3b, p).Length > 0);
+        Assert.That(petId, Is.Not.Zero);
+        var badge = Made(badgeId);
+        badge.Record = new EquipItem { Id = badgeId, GemType = 11, GemPetId = (int)petId };
+        Assert.That(ItemTooltip.FormatName(t, badge), Is.EqualTo(t.ItemName(badgeId) + t.StringTableText(0x3b, petId)));
+
+        // 5. UGC look item (InteriorBuild / UgcCube)
+        int ugcId = all.FirstOrDefault(i => t.Items.Get(i).IsUgcType && t.ItemName(i).Length > 0);
+        Assert.That(ugcId, Is.Not.Zero);
+        var ugc = Made(ugcId);
+        ugc.Record = new EquipItem { Id = ugcId, HasUgc = true, Ugc = new UgcLook { ItemName = "My Blueprint", Flag30 = 1, Url = "blueprint/ms2/01/0/1.m2u" } };
+        Assert.That(ItemTooltip.FormatName(t, ugc), Is.EqualTo("My Blueprint"));
+    }
 }

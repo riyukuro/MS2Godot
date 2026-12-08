@@ -206,4 +206,39 @@ public class InteriorBuildDialogTests
         Assert.That((c.IsClosed, c.ItemUid), Is.EqualTo((true, 0L)));
         Assert.That(c.OnCallback("OnOther", Array.Empty<object>()), Is.False);
     }
+
+    [Test]
+    [GameData]
+    public void DefaultItemNameUsesClientFormatForUgcLook()
+    {
+        // UIInteriorBuildDialog::FUN_140f4b4c0 (uiinteriorbuilddialog.cpp:179) formats packageName with spItem->FUN_140527b10()
+        // (ItemTooltip.FormatName), which returns a UGC look's custom item name when m_n30 and an item/ or blueprint/ url are set.
+        var (packs, src) = Data();
+        var tables = new GameTables(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var data = new ItemData { Id = 20000001, Movie = "m.swf", FunctionName = "UGCMapPackage" };
+        data.FunctionArgs.Add("pkg");
+        var item = Item.Create(data, 1);
+        item.Uid = Uid;
+        item.Record = new Ms2.Net.Packets.EquipItem
+        {
+            Id = data.Id,
+            Uid = Uid,
+            HasUgc = true,
+            Ugc = new Ms2.Net.Packets.UgcLook { ItemName = "Custom Home", Flag30 = 1, Url = "blueprint/ms2/01/0/1.m2u" },
+        };
+        var c = new InteriorBuildDialogController
+        {
+            Find = uid => uid == Uid ? item : null,
+            PackageIndoorSize = n => n == "pkg" ? "10x5x10" : null,
+            Text = id => id == 0x6ed ? "pkg {0}" : "t",
+        };
+        var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var host = new UiHost(p, c, model);
+        Assert.That(host.Load(), Is.True, string.Join("; ", rt.Errors));
+        c.SetItem(Uid);
+        var d = c.Data().Value;
+        Assert.That(d.PackageName, Is.EqualTo("pkg Custom Home"));
+    }
 }

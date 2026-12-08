@@ -34,7 +34,7 @@ public partial class HudScene
             DoneNotice = SystemNoticeText,
             RevertMeso = ItemMergeRevertDialogController.CalcRevertMeso,
             Text = key => tables.Common(key) ?? key,
-            ItemName = item => tables.ItemName(item.ItemId) ?? "",
+            ItemName = item => ItemTooltip.FormatName(tables, item),
         };
         c.SetItemUid(scroll);
         c.Unloaded += () =>
