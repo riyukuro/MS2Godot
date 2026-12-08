@@ -12,15 +12,20 @@
          Release and ExportRelease. Its files are wrapped in #if MS2_DEVTOOLS.
        MS2_TESTHOOKS: the test, perf, live-run and debug hooks (the environment variables and command-line options in
          game/scripts/TestHooks.cs, the live steppers, the probes, the perf gate) and the test scenes of game/tests. Defined in
-         every configuration except ExportRelease, so Debug and Release (where the perf gates, allocation guards and benches
-         run) keep them, and the release export (CI's publish, `-c ExportRelease`) has none. tools/hooks/check-test-hooks.py
+         every configuration except ExportRelease (unless Ms2TestHooks=true), so Debug and Release (where the perf gates, allocation
+         guards and benches run) keep them, and the release export (CI's publish, `-c ExportRelease`) has none. tools/hooks/check-test-hooks.py
          fails an environment or command-line read outside the gate. -->
   <PropertyGroup Condition="'$(Configuration)' != 'ExportRelease' And '$(Configuration)' != 'Release'">
     <DefineConstants>$(DefineConstants);MS2_DEVTOOLS</DefineConstants>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)' != 'ExportRelease'">
+  <PropertyGroup Condition="'$(Configuration)' != 'ExportRelease' Or '$(Ms2TestHooks)' == 'true'">
     <DefineConstants>$(DefineConstants);MS2_TESTHOOKS</DefineConstants>
   </PropertyGroup>
+  <!-- The release export has no test scenes' scripts either (the presets leave tests/ out of the pack). tools/perfgate/census.sh
+       exports with Ms2TestHooks=true (an environment variable or -p:Ms2TestHooks=true) when it needs them. -->
+  <ItemGroup Condition="'$(Configuration)' == 'ExportRelease' And '$(Ms2TestHooks)' != 'true'">
+    <Compile Remove="tests/**" />
+  </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' != 'ExportRelease' And '$(Configuration)' != 'Release'">
     <Compile Include="../src/Ms2.Devtools/*.cs" LinkBase="devtools-lib" />
   </ItemGroup>

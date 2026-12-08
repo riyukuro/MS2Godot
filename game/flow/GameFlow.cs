@@ -69,8 +69,8 @@ public partial class GameFlow : Node
     public override void _Ready()
     {
         var args = TestHooks.Args();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--flow-shots") shotDir = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--flow-msgbox") { shotDir = args[i + 1]; boxScript = true; }
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.FLOW_SHOTS) shotDir = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.FLOW_MSGBOX) { shotDir = args[i + 1]; boxScript = true; }
         GameOptions.Load();   // the client builds CGameOption (LoadLanguageOption, LoadGameOption) at startup, gameoption.cpp:1678-1685
         ScreenMode.ApplyAtStartup();   // then MS2RenderService::OnInit sizes the window from it (ms2renderservice.cpp:699-743)
         Ms2.Formats.World.EffectLod.Set(GameOptions.Current.GraphicOption.EffectStep);   // CGameOption::FUN_141243860 sets the effect service's step (gameoption.cpp:1925)

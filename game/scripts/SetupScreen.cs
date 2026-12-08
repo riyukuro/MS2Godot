@@ -33,10 +33,11 @@ public partial class SetupScreen : Control
 
     public override void _Ready()
     {
+#if MS2_TESTHOOKS
         // Check scenes on an exported build: a release template takes no scene path on the command line (production
         // builds compile path overrides out), so MS2_CHECK_SCENE=res://tests/<scene>.tscn opens that check scene in
-        // place of this screen. Unset (every player run) it is one environment read at start. A path with ".." is
-        // ignored: the loader simplifies res://tests/../x to res://x, which would open any scene in the pack.
+        // place of this screen. A path with ".." is ignored: the loader simplifies res://tests/../x to res://x, which
+        // would open any scene in the pack. The player export has neither this nor the scenes.
         string check = TestHooks.Env(Hook.CHECK_SCENE);
         if (!string.IsNullOrEmpty(check) && check.StartsWith("res://tests/", System.StringComparison.Ordinal)
             && !check.Contains("..", System.StringComparison.Ordinal))
@@ -46,6 +47,7 @@ public partial class SetupScreen : Control
             GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, check);
             return;
         }
+#endif
         if (Settings.Ready) { CallDeferred(nameof(PrepareUiCode), false); return; }
         dataDir = Settings.DataDir;
         nifPath = Settings.NifXml;
@@ -294,5 +296,9 @@ public partial class SetupScreen : Control
 
     /// <summary>To the game flow (the launcher); a census run (tools/perfgate/census.sh) goes to the offline field instead,
     /// with no login and no connection.</summary>
+#if MS2_TESTHOOKS
     void Continue() => GetTree().ChangeSceneToFile(Tests.GpuCensus.Active ? "res://ui/hud.tscn" : "res://flow/flow.tscn");
+#else
+    void Continue() => GetTree().ChangeSceneToFile("res://flow/flow.tscn");
+#endif
 }

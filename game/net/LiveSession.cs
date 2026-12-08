@@ -6551,9 +6551,9 @@ public partial class LiveSession : Node
                 await Frames(60 * 3);
                 GD.Print($"live: party {role}: dps before: {ph.PartyDpsText()}");
                 PShot("dps_open");
+#if MS2_TESTHOOKS
                 System.Environment.SetEnvironmentVariable(Hook.LIVE_COMBAT_STEP, "attack");
                 System.Environment.SetEnvironmentVariable(Hook.LIVE_COMBAT_SHOTS, System.IO.Path.Combine(partyShots ?? ".", "combat" + role));
-#if MS2_TESTHOOKS
                 await CombatRun(flow, Frames, async (c, max) => await Until(c, max));
 #endif
                 await Frames(60 * 4);
