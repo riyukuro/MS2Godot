@@ -164,6 +164,8 @@ public partial class LiveSession
     public readonly Ms2.Ui.MentoringEventValue MentoringValue = new();
     /// <summary>CGameEventValueCoupleDance: the running couple dance event's context.</summary>
     public readonly Ms2.Ui.CoupleDanceEventValue CoupleDanceValue = new();
+    /// <summary>CGameEventValueStarShop, the star shop npc of the running GameEventStarShop (FindNpcData of it: IsStarPointEventActive).</summary>
+    public readonly Ms2.Ui.StarShopEventValue StarShop = new() { NpcKnown = PetNpcKnown };
     /// <summary>CGameRule's user condition texts (SetUserConditionText / RemoveUserCondition), from the UserCondition game events.</summary>
     public readonly Ms2.Ui.UserConditionTexts UserConditions = new();
     /// <summary>The running ItemBox game events by field (CGameEventValueItemBox).</summary>
@@ -1228,6 +1230,7 @@ public partial class LiveSession
         Attend.Apply(m);
         MentoringValue.Apply(m);
         CoupleDanceValue.Apply(m);
+        StarShop.Apply(m);
         UserConditions.Apply(m);
         ItemBoxes.Apply(m);
         Snowmen.Apply(m);

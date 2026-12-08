@@ -126,6 +126,7 @@ public partial class HudScene
         Action<MeratBasketEntry, int> basketAdded = null;
         Action<int> basketRemoved = null;
         Action<MeratRandomPick> randomPick = null;
+        Action<int, string, int> gameEventChanged = null;
         if (live != null)
         {
             c.BookMarkCount = () => live.MeratHeld.BookMarkCount;
@@ -144,6 +145,10 @@ public partial class HudScene
             ads = flags => { if ((flags & 2) != 0 && !c.IsClosed) c.RefreshLimitedTab(live.MeratHeld.AdProducts.Count == 0); };
             live.MeratHeld.AdProductsArrived += ads;
             c.MeratBanners = () => live.AdBanners.Running(Ms2.Ui.Shop.AdBannerStore.Merat, ClientLanguageIndex(), live.ServerTime);
+            c.Images = Net.BannerImageService.Images;
+            // OnGameEventChanged (NotifyGameEventChanged): the star shop button
+            gameEventChanged = (_, name, type) => { if (!c.IsClosed) c.OnGameEventChanged(name, type); };
+            live.EventStates.Changed += gameEventChanged;
             c.SalePrice = live.SaleEvents.SalePrice;
             // 0x65 / 0x66 BuildItemList, 0x0d / 0x0e / 0x12 / 0x13 OnRegisterItem / OnRemoveItem / OnUpdateItem (CMeratMarketMan)
             lists = kind => { if (!c.IsClosed) c.BuildItemList(kind); };
@@ -214,6 +219,7 @@ public partial class HudScene
                 live.MeratHeld.BasketAdded -= basketAdded;
                 live.MeratHeld.BasketRemoved -= basketRemoved;
                 live.MeratHeld.RandomPickArrived -= randomPick;
+                live.EventStates.Changed -= gameEventChanged;
                 // OnDialogClosed(0x4ec1) (meratmarketman.cpp:1602): the page lists cleared and the pending buys finished
                 live.MeratHeld.ClearLists();
                 liveShop?.Purchases.MarketClosed();
@@ -322,7 +328,7 @@ public partial class HudScene
             c.IsListed = held.IsListed;
             c.FindProduct = held.Find;
             c.ProductCount = () => held.Count;
-            c.Fee = _ => MeratHeldProducts.RegisterFee(held.DesignCount);
+            c.Fee = _ => MeratHeldProducts.RegisterFee(held.DesignCount, hudModel.Tables.Locale);
             // OnProductRegistered (FUN_141318aa0) and OnProductSaleStateChanged (OnProductChanged) while the dialog is open.
             Action<MeratProduct> onRegistered = p => c.ItemRegistered(RegisteredItemUid(live, p));
             Action<MeratProduct> onChanged = _ => c.ProductChanged();

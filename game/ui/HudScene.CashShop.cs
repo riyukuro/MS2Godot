@@ -29,12 +29,24 @@ public partial class HudScene
         var state = ActiveCashMarket;
         Action<int> onBox = id => MessageBoxQueue.ShowMessageBox(hudModel.Tables.Common(id) ?? "", 0, null, "");
         Action<int> onNotice = id => SystemNoticeText(hudModel.Tables.Common(id) ?? "");
+        // CCashMarketMan::FUN_140b07cb0 (cashinventorybag.cpp:740-746): the gift's box FormatStringId(0xa63, name) whose
+        // answer (FUN_140b08fe0, :964) closes the bill dialog the cash shop opened.
+        Action<string> onGift = name => MessageBoxQueue.ShowWithCallback(
+            Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(0xa63) ?? "", name), 0, (_, _) =>
+            {
+                if (MarketBillOpen && marketBill.Param?.DialogId == CashShopDialogController.UiId) marketBill.Close();
+                return true;
+            });
         state.ErrorBoxId += onBox;
         state.ErrorNoticeId += onNotice;
+        state.ResultBoxId += onBox;
+        state.GiftSent += onGift;
         unwatchCashShop = () =>
         {
             state.ErrorBoxId -= onBox;
             state.ErrorNoticeId -= onNotice;
+            state.ResultBoxId -= onBox;
+            state.GiftSent -= onGift;
             if (cashShop != null && cashShopMovie != null) cashShop.CloseAtOnce();
             if (cashShopMovie != null) { cashShopMovie.Host.Unload(); cashShopMovie.QueueFree(); cashShopMovie = null; }
             cashShop = null;
@@ -67,6 +79,20 @@ public partial class HudScene
             Send = p => live?.SendCash(p),
             ShowBoxId = id => MessageBoxQueue.ShowMessageBox(hudModel.Tables.Common(id) ?? "", 0, null, ""),
             ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            TextId = id => hudModel.Tables.Common(id) ?? "",
+            TextKey = key => hudModel.Tables.Common(key) ?? "",
+            OpenMarketBill = OpenMarketBill,
+            OpenUrl = WebBrowser.OpenExternal,
+            PostLink = ChatLog.AppendToInput,
+            CashBanners = () => live?.AdBanners is { } ads
+                ? ads.Running(Ms2.Ui.Shop.AdBannerStore.Cash, ClientLanguageIndex(), live.ServerTime)
+                : Array.Empty<Ms2.Net.Packets.AdBannerData>(),
+            Images = Net.BannerImageService.Images,
+            FeatureEnabled = hudModel.IsFeatureEnabled,
+            Region = () => GameOptions.RegionIndex,
+            ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
+            ActionKeyDown = ActionKeyDown,
+            BanText = t => MarketChecker().CheckInviteMessage(t, out var msg) == 0 ? null : (msg ?? ""),
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

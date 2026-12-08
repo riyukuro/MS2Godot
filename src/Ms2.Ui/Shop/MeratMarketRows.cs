@@ -362,6 +362,8 @@ public sealed class MeratRowEnv
 public sealed class MeratBanner
 {
     public string Name = "", Name2 = "", Name3 = "", ImgPath = "";
+    /// <summary>The image url (the banner's m_str40), downloaded through the bounded banner cache.</summary>
+    public string Url = "";
     public int Type;
     public int Product = -1;
     public MeratKey Key;

@@ -29,8 +29,8 @@ namespace Ms2.Ui.Shop;
 /// state, random sale picks, queries (<see cref="SearchByCategory"/>) and tooltips (vfunc_49) are in
 /// <c>MeratMarketDialogController.Commands.cs</c>.</item>
 /// </list>
-/// STILL-OPEN: banner image download URL (FUN_14102a0b0), UGC terms box (region 1 only), refresh button cooldown gate (platform
-/// vfunc_43), and big-data log.
+/// STILL-OPEN: the banner link kind (GetBannerLinkKind, no recovered body; the movie is not given it), UGC terms box (region 1 only),
+/// refresh button cooldown gate (platform vfunc_43), and big-data log.
 /// </summary>
 public sealed partial class MeratMarketDialogController : UiController
 {
@@ -118,6 +118,20 @@ public sealed partial class MeratMarketDialogController : UiController
     readonly SortedDictionary<string, MeratBanner> banners = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>m_dirty flag 2: the home banners are to be built again at the next frame.</summary>
     bool bannersDirty;
+    /// <summary>m_dirty flag 0x10: the star shop button is to be updated at the next frame (OnGameEventChanged).</summary>
+    bool starShopDirty;
+    /// <summary>The bounded banner downloader (FUN_14102a0b0, ugcimagepath.cpp:579; CUgcManager::DownloadShopBannerWithProxy);
+    /// null shows no banner images.</summary>
+    public BannerImages Images;
+    BannerImages imagesSubscribed;
+
+    public MeratMarketDialogController() { Unloaded += UnsubscribeImages; }
+
+    void UnsubscribeImages()
+    {
+        if (imagesSubscribed != null) imagesSubscribed.Ready -= OnBannerImage;
+        imagesSubscribed = null;
+    }
     /// <summary>m_2f3: the dialog was opened on a query (<see cref="SearchByCategory"/>, <see cref="SearchByText"/>).</summary>
     bool queryOpened;
     /// <summary>m_query.m_strText for SearchByText (@0x14130fa40, uimeratmarketdialog.cpp:6551): pending text search on tab 8.</summary>
@@ -196,7 +210,7 @@ public sealed partial class MeratMarketDialogController : UiController
         data.Add(("blueMerat", Money(BlueBalance())));
         data.Add(("notice", MarketNotice()));
         data.Add(("useMeratRefreshButton", false));   // IsRegionCN
-        data.Add(("useStarShop", false));             // IsStarPointEventActive: STILL-OPEN
+        data.Add(("useStarShop", Pc.StarPointEvent));   // IsStarPointEventActive (uimeratmarketdialog.cpp:673)
         Host.Invoke(Host.Entity, "initData", Host.Obj(data.ToArray()));
         InitAvatars();
         loadDone = true;
@@ -227,7 +241,7 @@ public sealed partial class MeratMarketDialogController : UiController
         layerPage = null;
         Array.Clear(loaded);
         SendPending = SearchPending = false;
-        eventTabAdded = LimitedShown = loadDone = queryOpened = bannersDirty = false;
+        eventTabAdded = LimitedShown = loadDone = queryOpened = bannersDirty = starShopDirty = false;
         ClearQuery();
         ResetPreviewState();
     }
@@ -444,9 +458,9 @@ public sealed partial class MeratMarketDialogController : UiController
     // ---- banners and the banner rows ------------------------------------------------------------------------------------
     /// <summary>ApplyBanners (@0x1412ee610, uimeratmarketdialog.cpp:1457): the banners again, typed by their type name (0xcf for
     /// "limited_", 0xd2 for "homeproduct_" with feature 0x108, else 0xcc); a loaded home tab rebuilds them at the next frame.
-    /// FUN_141347c30 (@0x141347c30) keeps the type name, the two texts and the type. STILL-OPEN: the image (FUN_14102a0b0 of the
-    /// url in the banner's last string, no recovered body) and the link kind (GetBannerLinkKind of the first text) are not
-    /// ported, so imgpath is empty (the client's "no image yet").</summary>
+    /// FUN_141347c30 (@0x141347c30) keeps the type name, the two texts, the type and the image: FUN_14102a0b0 of the type and the
+    /// url in the banner's last string (<see cref="BannerImage"/>). STILL-OPEN: the link kind (GetBannerLinkKind of the first text,
+    /// no recovered body) is not kept; the movie is not given it (vfunc_1 writes imgpath and name).</summary>
     void ApplyBanners(IReadOnlyList<AdBannerData> list)
     {
         banners.Clear();
@@ -458,9 +472,68 @@ public sealed partial class MeratMarketDialogController : UiController
                 string name = b.TypeName ?? "";
                 int type = name.StartsWith("limited_", StringComparison.Ordinal) ? 0xcf
                     : home && name.StartsWith("homeproduct_", StringComparison.Ordinal) ? 0xd2 : 0xcc;
-                banners[name] = new MeratBanner { Name = name, Name2 = b.Str30 ?? "", Name3 = b.Str38 ?? "", Type = type };
+                var mb = new MeratBanner { Name = name, Name2 = b.Str30 ?? "", Name3 = b.Str38 ?? "", Type = type, Url = b.Str40 ?? "" };
+                mb.ImgPath = BannerImage(type, mb.Url);
+                banners[name] = mb;
             }
         if (loadDone && loaded[0]) bannersDirty = true;
+    }
+
+    /// <summary>FUN_14102a0b0 (@0x14102a0b0, ugcimagepath.cpp:579): the cached file of the url, or "" with a download started
+    /// (CUgcManager::DownloadShopBannerWithProxy) that reaches <see cref="OnBannerImageLoaded"/>. An empty, refused or failed url
+    /// stays "" (a blank slot); the downloader is bounded (<see cref="BannerImages.MaxInFlight"/>, <see cref="BannerImages.MaxDownloadSize"/>).</summary>
+    string BannerImage(int kind, string url)
+    {
+        if (Images == null || !BannerImages.IsAllowedUrl(url)) return "";
+        string path = Images.CachedPath(url);
+        if (path.Length > 0) return path;
+        if (imagesSubscribed == null)
+        {
+            imagesSubscribed = Images;
+            Images.Ready += OnBannerImage;
+        }
+        return Images.Request(kind, url);
+    }
+
+    /// <summary>CUgcDownloadShopBanner::ProcessResult (ugcmanager_2.cpp:1106-1138): a downloaded image of the types 0xcc, 0xcf and 0xd2
+    /// goes to every banner proxy of its url.</summary>
+    void OnBannerImage(int kind, string url, string path)
+    {
+        if (kind != 0xcc && kind != 0xcf && kind != 0xd2) return;
+        foreach (var b in banners.Values)
+            if (b.Type == kind && string.Equals(b.Url, url, StringComparison.Ordinal)) OnBannerImageLoaded(b.Name, path, true);
+    }
+
+    /// <summary>OnBannerImageLoaded (@0x14130bf20, uimeratmarketdialog.cpp:5919): the banner's image path; with the dialog loaded a home
+    /// banner (0xcc) goes to the home page's setBanner when the home tab was filled, a limited (0xcf, tab 7) or home product
+    /// (0xd2, tab 0) banner rebuilds its product's row and hands it to the page's updateBg with the row's index.</summary>
+    public void OnBannerImageLoaded(string key, string path, bool ok)
+    {
+        if (FindBanner(key) is not { } b) return;
+        b.ImgPath = path ?? "";
+        if (!ok || !loadDone || Host?.Entity == null) return;
+        if (b.Type == 0xcc)
+        {
+            if (!loaded[0]) return;
+            if (Page(0) is { } home) Host.Invoke(home, "setBanner", key, b.ImgPath);
+            return;
+        }
+        int tab = b.Type == 0xcf ? 7 : b.Type == 0xd2 ? 0 : 9;
+        if (tab == 9 || Page(tab) is not { } page) return;
+        // FindProductInTab: the ad products on the limited tab, the shop lists on the home tab
+        var product = tab == 7 ? Held.FindAdProduct(b.Key) : Held.FindProduct(b.Key, 0, true);
+        if (product == null) return;
+        var env = new MeratRowEnv { Model = Model, Now = Buyer.ServerTime(), SalePrice = SalePrice };
+        var row = tab == 0 ? MeratMarketRows.Home(product, b, env) : MeratMarketRows.Limited(product, b, env);
+        if (row == null) return;
+        Host.Invoke(page, "updateBg", Host.ToAs(row), b.Product);
+    }
+
+    /// <summary>OnGameEventChanged (@0x14130b970, uimeratmarketdialog.cpp:5829): a StarShop event added (0) or removed (1) marks the
+    /// star shop button for the next frame (m_dirty 0x10). The PremiumMarketSale branch is not here.</summary>
+    public void OnGameEventChanged(string name, int changeType)
+    {
+        if (changeType is 0 or 1 && string.Equals(name, "StarShop", StringComparison.OrdinalIgnoreCase)) starShopDirty = true;
     }
 
     /// <summary>WriteBanners: every banner's vfunc_1 (@0x141347dd0): imgpath and name.</summary>
@@ -554,8 +627,9 @@ public sealed partial class MeratMarketDialogController : UiController
 
     // ---- my shop answers ------------------------------------------------------------------------------------------------
     /// <summary>FillProductRow (@0x1412ef330, uimeratmarketdialog.cpp:1612) of a user-designed product: its row, null without a
-    /// local player or for a premium product. STILL-OPEN: the ugc icon (iconPath through CUgcManager) and the blueprint's
-    /// calculate / model house functions are not set.</summary>
+    /// local player or for a premium product. STILL-OPEN: the ugc icon (:1611-1645: CUgcManager look download with a
+    /// UgcItemIcon callback, iconPath = m_strUgcIcon while it loads; the port has no ugc look texture download) and the
+    /// blueprint's calculate / model house functions are not set.</summary>
     Dictionary<string, object> ProductRow(MeratProduct p) => Buyer.HasPlayer() ? MeratMarketRows.Ugc(p, Model) : null;
 
     /// <summary>OnRegisterItem (@0x14130e2e0, uimeratmarketdialog.cpp:6262), from 0x0d: on my shop's tab registerItemComplete with
@@ -881,6 +955,11 @@ public sealed partial class MeratMarketDialogController : UiController
         {
             bannersDirty = false;
             Host.Invoke(Host.Entity, "buildBanners", ToArray(WriteBanners()));
+        }
+        if (starShopDirty && Host?.Entity != null)   // vfunc_15 (uimeratmarketdialog.cpp:959): updateStarShop
+        {
+            starShopDirty = false;
+            Host.Invoke(Host.Entity, "updateStarShop", Pc.StarPointEvent);
         }
         if (!SendPending || Host?.Entity == null) return;
         SendPending = false;

@@ -1,0 +1,424 @@
+using Maple2.PacketLib.Tools;
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Shop;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// UICashShopDialog buy flow (uicashshopdialog.cpp:531-625, OnBuy :1058, OnGift :1126, OnBuyResult :647-663):
+/// onBuyProduct, onBasket, onBuyBasketAll, OnUseLink, onBannerL/R, the bill's buy and gift, and Cash mode 3.
+/// Every rejected case sends nothing and changes nothing before the server answers.
+/// </summary>
+[DataFixture]
+public class CashShopBuyFlowTests
+{
+    const long Now = 1_800_000_000;
+
+    sealed class Rig
+    {
+        public readonly CashMarketState State = new();
+        public readonly List<IOutPacket> Sent = new();
+        public readonly List<int> BoxIds = new();
+        public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<MarketBillParam> Bills = new();
+        public readonly List<string> Urls = new(), Links = new();
+        public readonly List<int> ErrorBoxes = new();
+        public CashShopDialogController C;
+        public UiModel Model;
+        public UiHost Host;
+    }
+
+    static CashProductData Data(int itemId, long saleStart = 0, long saleEnd = 0, byte canGift = 1) =>
+        new(1, "", itemId, 1, 100, 100, 0, 1, 1, 0, 0, canGift, 0, 0, saleStart, saleEnd, 0, 0, 0);
+
+    static CashPacket SaleList(params CashSaleProduct[] products) =>
+        new(CashPacketKind.SaleList, 0, 1, 0, 0, false, 0, "", products, Array.Empty<CashInventoryProduct>(), Array.Empty<int>());
+
+    static CashPacket Bought(params int[] ids) =>
+        new(CashPacketKind.BuyResult, 2, 1, 0, 0, false, 0, "", Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), ids);
+
+    static byte[] OutBytes(IOutPacket p)
+    {
+        var w = new ByteWriter();
+        p.Write(w);
+        return w.Buffer.AsSpan(0, w.Length).ToArray();
+    }
+
+    static int ItemOrIgnore(GameTables tables)
+    {
+        foreach (int id in new[] { 11400001, 13000001, 20800001, 11120025 })
+            if (tables.Items.Get(id) != null) return id;
+        Assert.Ignore("no known item id in this data set");
+        return 0;
+    }
+
+    static void Run(Action<Rig, int> body, IReadOnlyList<AdBannerData> banners = null, BannerImages images = null)
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        int itemId = ItemOrIgnore(tables);
+        var rig = new Rig { Model = new UiModel(tables) { HasLocalPlayer = true } };
+        rig.State.ErrorBoxId += id => rig.ErrorBoxes.Add(id);
+        rig.C = new CashShopDialogController(rig.State)
+        {
+            Send = p => rig.Sent.Add(p),
+            ShowBoxId = id => rig.BoxIds.Add(id),
+            ShowBox = b => rig.Boxes.Add(b),
+            TextId = id => "t" + id.ToString("x"),
+            TextKey = k => k,
+            ServerTime = () => Now,
+            OpenMarketBill = p => rig.Bills.Add(p),
+            OpenUrl = u => rig.Urls.Add(u),
+            PostLink = l => rig.Links.Add(l),
+            CashBanners = () => banners ?? Array.Empty<AdBannerData>(),
+            Images = images,
+        };
+        var (rt, player) = src.Open(rig.C.Movie, x => x.Budget = 40_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        rig.Host = new UiHost(player, rig.C, rig.Model);
+        Assert.That(rig.Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        try
+        {
+            for (int i = 0; i < 10; i++) player.Tick();
+            // Balance 500 (mode 1), then the sale list.
+            rig.State.Apply(CashPacket.Read(new ByteReader(new byte[] { 1, 1, 0, 0, 0, 0xF4, 0x01, 0, 0 })));
+            rig.Sent.Clear();
+            body(rig, itemId);
+        }
+        finally
+        {
+            rig.Host.Unload();
+        }
+    }
+
+    [Test, GameData]
+    public void BuyProductOpensGiftBillAndChainsTheWaitingProductsOnBuyResults()
+    {
+        Run((r, item) =>
+        {
+            r.State.Apply(SaleList(new CashSaleProduct(7, 200, Data(item, canGift: 1)),
+                new CashSaleProduct(8, 100, Data(item, canGift: 0)), new CashSaleProduct(9, 50, Data(item))));
+
+            Assert.That(r.C.OnCallback("onBuyProduct", new object[] { "7" }), Is.True);
+            Assert.That(r.Sent, Is.Empty, "the bill opens first, nothing is sent");
+            Assert.That(r.Bills, Has.Count.EqualTo(1));
+            var bill = r.Bills[0];
+            Assert.That((bill.Type, bill.DialogId, bill.Currency, bill.Gift), Is.EqualTo((1, CashShopDialogController.UiId, 0, true)));
+            Assert.That(bill.Rows, Has.Count.EqualTo(1));
+            Assert.That((bill.Rows[0].ItemId, bill.Rows[0].Price, bill.Rows[0].PayType, bill.Rows[0].EnableGift, bill.Rows[0].SerialId),
+                Is.EqualTo((item, 200L, 0, true, 7L)));
+            Assert.That(bill.Rows[0].Icon, Is.Not.Empty);
+
+            // The basket's bill: three products, no gift; the buy sends the first and keeps the rest waiting.
+            r.Bills.Clear();
+            Assert.That(r.C.OnCallback("onBuyBasketAll", new object[] { "7,8,,9" }), Is.True);
+            Assert.That(r.Bills, Has.Count.EqualTo(1));
+            Assert.That(r.Bills[0].Gift, Is.False);
+            Assert.That(r.Bills[0].Rows.Select(x => x.SerialId), Is.EqualTo(new long[] { 7, 8, 9 }));
+            Assert.That(r.Bills[0].Rows[1].EnableGift, Is.False);
+            r.Bills[0].Buy(r.Bills[0], new Dictionary<int, long> { [0] = 350 });
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1) }));
+            Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8, 9 }));
+
+            r.Sent.Clear();
+            r.State.Apply(Bought(7));
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(8, 1) }));
+            Assert.That(r.C.Waiting, Is.EqualTo(new[] { 9 }));
+            r.State.Apply(Bought(8));
+            r.State.Apply(Bought(9));
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(8, 1), CashRequest.Buy(9, 1) }));
+            Assert.That(r.C.Waiting, Is.Empty);
+        });
+    }
+
+    static MarketBillParam BuyBasket(Rig r, string ids, long total)
+    {
+        r.Bills.Clear();
+        Assert.That(r.C.OnCallback("onBuyBasketAll", new object[] { ids }), Is.True);
+        var bill = r.Bills.Single();
+        bill.Buy(bill, new Dictionary<int, long> { [0] = total });
+        return bill;
+    }
+
+    static CashPacket BuyFailed(int code) =>
+        new(CashPacketKind.BuyResult, 2, code, 0, 0, false, 0, "", Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>());
+
+    static CashPacket CommonError(int code) =>
+        new(CashPacketKind.Error, 8, code, 0, 0, false, 0, "", Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>());
+
+    static void ThreeProducts(Rig r, int item) =>
+        r.State.Apply(SaleList(new CashSaleProduct(7, 100, Data(item)), new CashSaleProduct(8, 100, Data(item)),
+            new CashSaleProduct(9, 100, Data(item))));
+
+    [Test, GameData]
+    public void OnlyOneBuyIsInFlightUntilItsResult()
+    {
+        Run((r, item) =>
+        {
+            ThreeProducts(r, item);
+            var bill = BuyBasket(r, "7,8", 200);
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1) }));
+
+            // The same bill bought again before the result, and another bill: nothing more is sent, the chain is unchanged.
+            bill.Buy(bill, new Dictionary<int, long> { [0] = 200 });
+            BuyBasket(r, "9", 100);
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1) }));
+            Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8 }));
+
+            // The last product of the chain is in flight with nothing waiting: still no second buy.
+            r.State.Apply(Bought(7));
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1), CashRequest.Buy(8, 1) }));
+            Assert.That(r.C.Waiting, Is.Empty);
+            BuyBasket(r, "9", 100);
+            Assert.That(r.Sent, Has.Count.EqualTo(2));
+
+            // Its result ends the chain; the next buy is sent.
+            r.State.Apply(Bought(8));
+            r.Sent.Clear();
+            BuyBasket(r, "9", 100);
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(9, 1) }));
+        });
+    }
+
+    [Test, GameData]
+    public void AFailedBuyOrACommonErrorEndsTheChain()
+    {
+        Run((r, item) =>
+        {
+            ThreeProducts(r, item);
+            foreach (var failure in new[] { BuyFailed(3), CommonError(0xff) })
+            {
+                r.Sent.Clear();
+                BuyBasket(r, "7,8", 200);
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1) }), failure.Kind.ToString());
+                Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8 }));
+
+                r.State.Apply(failure);
+                Assert.That(r.C.Waiting, Is.Empty, failure.Kind.ToString());
+                Assert.That(r.Sent, Has.Count.EqualTo(1), "a failure sends no follow-up buy");
+
+                // A later single buy sends only its own product, and its result sends nothing more.
+                r.Sent.Clear();
+                BuyBasket(r, "9", 100);
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(9, 1) }), failure.Kind.ToString());
+                r.State.Apply(Bought(9));
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(9, 1) }));
+                Assert.That(r.C.Waiting, Is.Empty);
+            }
+        });
+    }
+
+    [Test, GameData]
+    public void ClosingOrUnloadingTheDialogDropsTheWaitingBuys()
+    {
+        Run((r, item) =>
+        {
+            ThreeProducts(r, item);
+            BuyBasket(r, "7,8,9", 300);
+            Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8, 9 }));
+            r.C.Close();
+            Assert.That(r.C.Waiting, Is.Empty);
+            r.Sent.Clear();
+            r.State.Apply(Bought(7));
+            Assert.That(r.Sent, Is.Empty, "no follow-up buy after the close");
+        });
+        Run((r, item) =>
+        {
+            ThreeProducts(r, item);
+            BuyBasket(r, "7,8,9", 300);
+            Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8, 9 }));
+            // The movie's end-of-close callback unloads the dialog (uidialog.cpp:879).
+            Assert.That(r.C.DialogCallback("onEndClose"), Is.True);
+            Assert.That(r.C.Waiting, Is.Empty);
+            r.Sent.Clear();
+            r.State.Apply(Bought(7));
+            Assert.That(r.Sent, Is.Empty, "no follow-up buy after the unload");
+        });
+    }
+
+    [Test, GameData]
+    public void BuyRejectsLackOfCashAndClosedSalesWithoutSending()
+    {
+        Run((r, item) =>
+        {
+            r.State.Apply(SaleList(new CashSaleProduct(7, 900, Data(item)), new CashSaleProduct(8, 100, Data(item)),
+                new CashSaleProduct(9, 100, Data(item, saleStart: Now - 100, saleEnd: Now + 100))));
+
+            // 900 > 500 cash: the lack-balance ask, no bill.
+            Assert.That(r.C.OnCallback("onBuyProduct", new object[] { "7" }), Is.True);
+            Assert.That(r.Bills, Is.Empty);
+            Assert.That(r.Boxes, Has.Count.EqualTo(1));
+            Assert.That(r.Boxes[0].Msg, Is.EqualTo(CashShopDialogController.LackBalanceAskKey));
+            Assert.That(r.Boxes[0].Callback(0, r.Boxes[0]), Is.True);
+            Assert.That(r.BoxIds, Is.EqualTo(new[] { CashShopDialogController.ClosedBoxStringId }));
+
+            // The bill's total above the cash: the ask again, nothing sent.
+            r.Boxes.Clear();
+            Assert.That(r.C.OnCallback("onBuyProduct", new object[] { "8" }), Is.True);
+            var bill = r.Bills.Single();
+            bill.Buy(bill, new Dictionary<int, long> { [0] = 501 });
+            Assert.That(r.Sent, Is.Empty);
+            Assert.That(r.Boxes, Has.Count.EqualTo(1));
+
+            // The sale window closes after the bill opened: the error box (0x6a -> 0xa71), nothing sent, nothing waiting.
+            r.Bills.Clear();
+            Assert.That(r.C.OnCallback("onBuyBasketAll", new object[] { "8,9" }), Is.True);
+            r.State.Apply(SaleList(new CashSaleProduct(8, 100, Data(item)),
+                new CashSaleProduct(9, 100, Data(item, saleStart: Now - 100, saleEnd: Now))));
+            bill = r.Bills.Single();
+            bill.Buy(bill, new Dictionary<int, long> { [0] = 200 });
+            Assert.That(r.Sent, Is.Empty);
+            Assert.That(r.C.Waiting, Is.Empty);
+            Assert.That(r.ErrorBoxes, Is.EqualTo(new[] { 0xa71 }));
+
+            // A product no longer listed is skipped (OnBuy :1088 continue); the listed one is bought.
+            r.State.Apply(SaleList(new CashSaleProduct(8, 100, Data(item))));
+            bill.Buy(bill, new Dictionary<int, long> { [0] = 200 });
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(8, 1) }));
+            Assert.That(r.C.Waiting, Is.Empty);
+            Assert.That(r.ErrorBoxes, Is.EqualTo(new[] { 0xa71 }));
+        });
+    }
+
+    [Test, GameData]
+    public void BasketAsksFirstAndAddsOnlyOnOk()
+    {
+        Run((r, item) =>
+        {
+            r.State.Apply(SaleList(new CashSaleProduct(7, 100, Data(item)),
+                new CashSaleProduct(9, 100, Data(item, saleStart: Now + 10))));
+
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "9" }), Is.True);
+            Assert.That(r.Boxes, Is.Empty, "a product outside its sale window does not ask");
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "7" }), Is.True);
+            var box = r.Boxes.Single();
+            Assert.That((box.Type, box.Msg, box.ArgInt(0, -1)), Is.EqualTo((1, "t" + CashShopDialogController.BasketAskStringId.ToString("x"), 7)));
+            Assert.That(r.C.Basket, Is.Empty, "nothing changes before the answer");
+
+            box.Callback(1, box);
+            Assert.That(r.C.Basket, Is.Empty, "cancel adds nothing");
+            box.Callback(0, box);
+            Assert.That(r.C.Basket, Is.EqualTo(new[] { 7 }));
+            Assert.That(r.Sent, Is.Empty);
+        });
+    }
+
+    [Test, GameData]
+    public void UseLinkPostsTheBillDialogChatLink()
+    {
+        Run((r, item) =>
+        {
+            r.State.Apply(SaleList(new CashSaleProduct(7, 120, Data(item))));
+            Assert.That(r.C.OnCallback("OnUseLink", new object[] { "7" }), Is.True);
+            var link = r.Links.Single();
+            Assert.That(link, Does.Contain("event:billDialog,7,5," + item + ",1,120"));
+            Assert.That(r.Sent, Is.Empty);
+            Assert.That(r.C.OnCallback("OnUseLink", new object[] { "8" }), Is.False, "no link for an unknown product");
+            Assert.That(r.Links, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test, GameData]
+    public void BannersOpenTheirLinkOrTheProductBillAndShowCachedImages()
+    {
+        const string img = "https://example.com/banner/left.png";
+        var images = new BannerImages { Exists = name => name == BannerImages.FileName(img) };
+        var requested = new List<(int, string)>();
+        images.DownloadRequested += (k, u, _) => requested.Add((k, u));
+        var banners = new[]
+        {
+            new AdBannerData(1, "left", "l", "link", "https://example.com/event", img, 0, 0, 0),
+            new AdBannerData(1, "right", "r", "product", "7", "https://example.com/banner/right.png", 0, 0, 0),
+        };
+        Run((r, item) =>
+        {
+            r.State.Apply(SaleList(new CashSaleProduct(7, 100, Data(item))));
+            Assert.That(r.C.BannerPath("left"), Is.EqualTo(BannerImages.BannerPath(img)), "cached image shown at once");
+            Assert.That(r.C.BannerPath("right"), Is.Empty, "uncached image waits for its download");
+            Assert.That(requested, Is.EqualTo(new[] { (CashShopDialogController.BannerUgcKind, "https://example.com/banner/right.png") }));
+
+            images.Completed(CashShopDialogController.BannerUgcKind, "https://example.com/banner/right.png", true);
+            Assert.That(r.C.BannerPath("right"), Is.EqualTo(BannerImages.BannerPath("https://example.com/banner/right.png")));
+
+            Assert.That(r.C.OnCallback("onBannerL", Array.Empty<object>()), Is.True);
+            Assert.That(r.Urls, Is.EqualTo(new[] { "https://example.com/event" }));
+            Assert.That(r.C.OnCallback("onBannerR", Array.Empty<object>()), Is.True);
+            Assert.That(r.Bills.Single().Rows.Single().SerialId, Is.EqualTo(7L));
+            Assert.That(r.Sent, Is.Empty);
+        }, banners, images);
+    }
+
+    [Test, GameData]
+    public void GiftChecksRecipientMessageAndRegionBeforeSendingMode3()
+    {
+        foreach (int region in new[] { 1, 0 })
+        Run((r, item) =>
+        {
+            r.C.Region = () => region;
+            r.C.BanText = t => t.Contains("bad", StringComparison.Ordinal) ? "banned" : null;
+            r.State.Apply(SaleList(new CashSaleProduct(7, 100, Data(item))));
+            Assert.That(r.C.OnCallback("onBuyProduct", new object[] { "7" }), Is.True);
+            var bill = r.Bills.Single();
+            var pay = new Dictionary<int, long> { [0] = 100 };
+
+            bill.GiftBuy(bill, pay, "", "hi");
+            Assert.That(r.BoxIds, Is.EqualTo(new[] { CashShopDialogController.GiftNoNameStringId }));
+
+            r.C.FeatureEnabled = f => f == CashShopDialogController.GiftAccountFeature;
+            r.C.AccountState = () => 3;
+            bill.GiftBuy(bill, pay, "friend", "hi");
+            Assert.That(r.BoxIds.Last(), Is.EqualTo(CashShopDialogController.GiftBlockedStringId));
+            r.C.AccountState = () => 7;
+
+            bill.GiftBuy(bill, pay, "friend", "bad words");
+            Assert.That(r.Boxes.Single().Msg, Is.EqualTo("banned"));
+            r.Boxes.Clear();
+
+            bill.GiftBuy(bill, pay, "friend", "hi");
+            var confirm = r.Boxes.Single();
+            Assert.That(confirm.Type, Is.EqualTo(0x11));
+            Assert.That(r.Sent, Is.Empty, "the gift waits for the confirm");
+            confirm.Callback(1, confirm);
+            Assert.That(r.Sent, Is.Empty, "cancel sends nothing");
+            confirm.Callback(0, confirm);
+            if (region != 0) Assert.That(r.Sent, Is.Empty, "mode 3 is sent only in region 0");
+            else Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Gift(7, 1, "friend", "hi") }));
+        });
+    }
+
+    [Test, GameData]
+    public void BuyFlowCallbacksAreHandledAndLackOfCashAsks()
+    {
+        Run((r, item) =>
+        {
+            r.State.Apply(SaleList(new CashSaleProduct(7, 900, Data(item))));
+            Assert.Multiple(() =>
+            {
+                Assert.That(r.C.OnCallback("onBasket", new object[] { "7" }), Is.True, "onBasket handled");
+                Assert.That(r.C.OnCallback("onBuyBasketAll", new object[] { "7" }), Is.True, "onBuyBasketAll handled");
+                Assert.That(r.C.OnCallback("OnUseLink", new object[] { "7" }), Is.True, "OnUseLink handled");
+                Assert.That(r.C.OnCallback("onBannerL", Array.Empty<object>()), Is.True, "onBannerL handled");
+                Assert.That(r.C.OnCallback("onBannerR", Array.Empty<object>()), Is.True, "onBannerR handled");
+                r.C.OnCallback("onBuyProduct", new object[] { "7" });
+                Assert.That(r.BoxIds, Does.Not.Contain(CashShopDialogController.LackBalanceStringId), "lack of cash asks, not the plain box");
+            });
+        });
+    }
+
+    [Test]
+    public void GiftRequestWritesMode3ProductCountRecipientAndMessage()
+    {
+        var w = new ByteWriter();
+        w.WriteUnicodeString("ab");
+        w.WriteUnicodeString("c");
+        byte[] strings = w.Buffer.AsSpan(0, w.Length).ToArray();
+        Assert.That(OutBytes(CashRequest.Gift(0x0102, 1, "ab", "c")),
+            Is.EqualTo(new byte[] { 3, 2, 1, 0, 0, 1, 0, 0, 0 }.Concat(strings).ToArray()));
+    }
+}
