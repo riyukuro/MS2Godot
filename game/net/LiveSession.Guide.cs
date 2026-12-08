@@ -366,10 +366,8 @@ public partial class LiveSession
 
         /// <summary>CGuideActionOpenDialog::vfunc_3 (@0x141383070, guideaction.cpp:379-391): CUIService::OpenDialog(id) or open closed dialog by name.</summary>
         public override void OpenDialog(int id) => s.OpenDialogById?.Invoke(id);
-        public override void OpenDialog(string name)
-        {
-            if (FindDialog(name) is { IsOpen: false }) s.OpenDialogByName?.Invoke(name);
-        }
+        /// <summary>The dialogs are built when first opened, so a closed one is not found: <see cref="GuideWorld.OpenDialog(string)"/> asks the HUD to open it by name.</summary>
+        protected override void OpenClosedDialog(string name) => s.OpenDialogByName?.Invoke(name);
     }
 }
 
