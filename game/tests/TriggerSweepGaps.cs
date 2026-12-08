@@ -24,9 +24,7 @@ public static class TriggerSweepGaps
         ["guild_vs_game_result"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["guild_vs_game_score_by_user"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["room_expire"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["score_board_create"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["set_breakable"] = "the moving platforms' move cycle is not ported (another lane's work); the packet reads clean",
-        ["shadow_expedition_open_boss_gauge"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["wedding_broken"] = "the Maple2 server only logs it: a server gap",
         ["widget_action"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
     };
