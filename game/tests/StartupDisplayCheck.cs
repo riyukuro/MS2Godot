@@ -28,6 +28,9 @@ public partial class StartupDisplayCheck : Node
             if (a[i] == "--verify") verify = a[i + 1];
             if (a[i] == "--shot") shot = a[i + 1];
         }
+        if (set == null && verify == null) { Refuse("usage: -- --set w1280x720 (then, in the same user folder) --verify w1280x720 [--shot file]"); return; }
+        // --set saves the options and the startup file of the user folder in use: never the developer's own
+        if (set != null && string.IsNullOrEmpty(OS.GetEnvironment("XDG_DATA_HOME"))) { Refuse("--set needs a user folder of its own: set XDG_DATA_HOME"); return; }
         var named = (string)ProjectSettings.GetSetting("application/config/project_settings_override", "");
         if (named != StartupDisplay.File) Fail($"project names '{named}', the game writes '{StartupDisplay.File}'");
         if (set != null)
@@ -81,6 +84,8 @@ public partial class StartupDisplayCheck : Node
         var d = t.Substring(1).Split('x');
         return new WindowRequest(t[0] == 'f', t[0] == 'm', int.Parse(d[0]), int.Parse(d[1]));
     }
+
+    void Refuse(string why) { GD.Print("startup display: " + why); SetProcess(false); GetTree().Quit(1); }
 
     void Fail(string why) { failures++; GD.Print($"startup display: FAIL {why}"); }
 

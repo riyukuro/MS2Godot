@@ -62,11 +62,17 @@ public partial class OptionRestartCheck : Node
             if (a[i] == "--verify") verify = a[i + 1];
             if (a[i] == "--manifest") manifest = a[i + 1];
         }
+        if (set == null && verify == null) { Refuse("usage: -- --set 1 --manifest file (then, in the same user folder) --verify 1 --manifest file"); return; }
+        if (manifest == null) { Refuse("--manifest file is needed"); return; }
+        // --set moves every field of the option, account and character files in use: never the developer's own
+        if (set != null && string.IsNullOrEmpty(OS.GetEnvironment("XDG_DATA_HOME"))) { Refuse("--set needs a user folder of its own: set XDG_DATA_HOME"); return; }
         Session.Chosen = new CharacterEntry { User = new UserBlock { AccountId = 5001, CharacterId = 7001, Name = "restart", Level = 1, JobCode = 10, Gender = 1 } };
         if (set != null) Set(); else Verify();
         GD.Print($"option restart: {(failures == 0 ? "ok" : "FAIL")}, {failures} failures");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }
+
+    void Refuse(string why) { GD.Print("option restart: " + why); GetTree().Quit(1); }
 
     /// <summary>The blocks of the three files, by the name the manifest uses.</summary>
     static IEnumerable<(string Name, object Block)> Blocks()
