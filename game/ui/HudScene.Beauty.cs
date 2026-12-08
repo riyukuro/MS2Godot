@@ -178,6 +178,8 @@ public partial class HudScene
     // SlotOfKind (FUN_140f01070) is the controller's default.
     BeautyShopDialogController CreateBeauty(Ms2Godot.Net.LiveSession live)
     {
+        var achieveLock = ItemColoringPayload.AchieveLock(live.Achieves);
+        var tables = hudModel.Tables;
         BeautyShopDialogController cRef = null;
         var c = cRef = new BeautyShopDialogController
         {
@@ -191,6 +193,8 @@ public partial class HudScene
             NotEnough = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                          // FUN_14134a2e0 @0x14134a2e0
             // CanPayFee @0x14134a1d0 (unit_141347b10.cpp:574-620): the wallet of the fee's currency against the unsigned price
             CanPay = (fee, amount) => ColoringShop(live).CanPayFee(fee.Type, fee.ItemId, amount),
+            IsEquipCap = () => live.Me.User != null
+                && ((live.Me.Outfit2?.Any(e => e.Slot == EquipSlot.CP) ?? false) || (live.Me.Equips?.Any(e => e.Slot == EquipSlot.CP) ?? false)),
             // PC::FUN_141655e10 (pc.cpp:1364, @0x141655e10) = CEquipment::FUN_1411e1860(slot, 6, 0) (equipment.cpp:820-834): layers 5 down to 0,
             // the first item the player can use (PC::CanUseItem). Inferred, not recovered: the second outfit before the gear is the higher layer
             // winning, and the last item of each list as the top one. STILL-OPEN: the CanUseItem filter. An empty slot is 0 here as the port's
@@ -198,7 +202,14 @@ public partial class HudScene
             WornItemId = slot => live.Me.User == null ? null
                 : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Id ?? 0,
             ItemInfo = BuildBeautyItemInfo,
-            HasItemData = id => hudModel.Tables.Items.Get(id) != null,   // FUN_14053f870
+            HasItemData = id => tables.Items.Get(id) != null,   // FUN_14053f870
+            IsFeatureEnabled = hudModel.IsFeatureEnabled,
+            CurrentItemData = (id, mode, flags) => cRef.Customize is BeautyCustomize bc
+                ? ItemColoringPayload.BuildBeautyItem(bc, id, mode, flags, tables, hudModel.IsFeatureEnabled, achieveLock)
+                : null,
+            SkinColorData = id => cRef.Customize is BeautyCustomize bc
+                ? ItemColoringPayload.BuildBeautySkinColor(bc, id, tables, hudModel.IsFeatureEnabled, achieveLock)
+                : null,
             // FUN_1418c7fe0 (uibeautyshopdialog.cpp): Customize::EquipItem @0x140cd1c90 (customize.cpp:1668) checks the gender, then equips.
             // STILL-OPEN: the client equips the kept CItem with its colours; the port holds ids only, so the preview has the default colours.
             EquipPreview = id =>
@@ -227,8 +238,9 @@ public partial class HudScene
             CloseBill = () => { if (BillOpen) billDialog.Close(); },
             UpdateBill = price => { if (BillOpen) billDialog.UpdatePrice(price); },
             AchieveLocked = (id, grade) => live.Achieves.Find(id) != null && !live.Achieves.IsBeforeStartGrade(id, grade),
+            AchieveRowLock = achieveLock,
             IsPaletteColorLocked = (pal, sn) => ItemColoringPayload.IsPaletteColorLocked(
-                hudModel.Tables.ColorPalettes, (uint)pal, (uint)sn, ItemColoringPayload.AchieveLock(live.Achieves)),
+                tables.ColorPalettes, (uint)pal, (uint)sn, achieveLock),
         };
         c.NoticeText += SystemNoticeText;
         return c;
@@ -331,7 +343,7 @@ public partial class HudScene
         return new (string, object)[]
         {
             ("itemname", t.ItemName(id)), ("itemid", id.ToString()), ("iconpath", Ms2.Net.Packets.ItemIcon.Path(id, d.SlotIcon)),
-            ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
+            ("editable", false), ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
         };
     }
 

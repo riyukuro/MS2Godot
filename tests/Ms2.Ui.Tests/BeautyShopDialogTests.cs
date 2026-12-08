@@ -5,6 +5,7 @@ using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 using NUnit.Framework;
 using Maple2.PacketLib.Tools;
 
@@ -387,6 +388,7 @@ public class BeautyShopDialogTests
         bills.Single().Answer(0, false);
         Assert.That(r.C.OldItemId, Is.EqualTo(400), "m_2b8 is kept with the send");
         r.C.OnItemEvent(501, ownEquip: true);
+        opened.Clear();   // BuildItems calls ItemInfo on Open and OnItemEvent; check only what mode 0xb opens
         r.C.OnPacket(new BeautyShopPacket(0xb) { OldItemId = 400, NewItemId = 999 });
         Assert.That(opened, Is.Empty, "the new id differs");
         r.C.OnPacket(new BeautyShopPacket(0xb) { OldItemId = 401, NewItemId = 501 });
@@ -1162,5 +1164,254 @@ public class BeautyShopDialogTests
         Assert.That((me.Equips[0].Uid, me.Equips[0].Id), Is.EqualTo((999L, 10200099)), "Leave must not revert to pre-purchase hair");
         Assert.That(me.Equips[0].Color.Primary, Is.EqualTo(dyedColor.Primary));
         Assert.That(me.User.Skin.Primary, Is.EqualTo(new Rgba(0x22, 0x33, 0x44, 0xFF)));
+    }
+
+    static List<int> FindColorableHairIds(GameTables tables, int want)
+    {
+        var found = new List<int>(want);
+        for (int id = 10200001; id <= 10200400 && found.Count < want; id++)
+        {
+            var d = tables.Items.Get(id);
+            if (d == null) continue;
+            var m = tables.ItemModels.ForItem(d);
+            if (m is { ColorEnabled: true } && tables.ColorPalettes.Rows(m.Palette).Count > 0)
+                found.Add(id);
+        }
+        return found;
+    }
+
+    /// <summary>Runtime failing-before test for UIBeautyShopDialog::BuildPage -> vfunc_84/vfunc_87 (@0x1418c5dc0/:1084):
+    /// uses only pre-existing controller API so it compiles and fails at runtime against the unfixed base.</summary>
+    [GameData]
+    [Test]
+    public void BuildPagePopulatesMovieStyleListFromServerItems()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        var hairs = FindColorableHairIds(tables, 2);
+        Assert.That(hairs.Count, Is.EqualTo(2));
+        int wornId = hairs[0], shopId = hairs[1];
+        r.Cu.EditItemId = wornId;
+        r.C.ItemInfo = id =>
+        {
+            var d = tables.Items.Get(id);
+            if (d == null) return null;
+            return new (string, object)[]
+            {
+                ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", ItemIcon.Path(id, d.SlotIcon)),
+                ("editable", false), ("isSkinBg", false), ("isHideSlot", false), ("itemmovie", ""),
+            };
+        };
+        var pkt = new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageItems,
+            SlotCount = 3,
+            SavedStyles = 0,
+            Context = 42,
+            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, 0, false, 0, 0, false, Pay, Recolor),
+            Items = new[] { new BeautyShopItem(shopId, 0, 0, 0, 0, new BeautyPayment(1, 0, 530, "")) },
+        };
+        r.C.OnPacket(pkt);
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        var customStyle = r.Host.Child("m_customStyle");
+        Assert.That(customStyle, Is.Not.Null);
+        var dp = r.Host.Get(r.Host.Get(customStyle, "m_items"), "dataProvider");
+        Assert.That(Rt.ToInt32(r.Host.Get(dp, "length")), Is.GreaterThanOrEqualTo(2),
+            "uibeautyshopdialog style list must be populated on BuildPage");
+        var row0 = r.Host.Invoke(dp, "requestItemAt", 0);
+        var row1 = r.Host.Invoke(dp, "requestItemAt", 1);
+        Assert.That(Rt.ToString(r.Host.Get(row0, "itemid")), Is.EqualTo(wornId.ToString()));
+        Assert.That(Rt.ToString(r.Host.Get(row1, "itemid")), Is.EqualTo(shopId.ToString()));
+    }
+
+    /// <summary>UIBeautyShopDialog::FUN_1418c8ee0 (:1658-1659), ShowItem (@0x1418c7180 :1247), vfunc_84/vfunc_87 (@0x1418c5dc0/:1084),
+    /// FUN_1418c6580 (:1122), FUN_1418c6870 (:1155), SelectAndShowItem (:1327), OnClickReset (:1902) and FUN_1418ca240 (:1878):
+    /// BuildPage populates both the style grid (worn hair first, deduplicated, achieve-missing rows hidden, level-locked marked) and the
+    /// colour palette; OnChangeItem updates buildCurrentItem; OnClickReset and OnItemEvent rebuild the grid.</summary>
+    [GameData]
+    [Test]
+    public void BuildPagePopulatesStyleGridAndColorPaletteAndChangeItemUpdatesPalette()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        var hairs = FindColorableHairIds(tables, 4);
+        Assert.That(hairs.Count, Is.EqualTo(4), "data set has at least 4 colorable hairs");
+        int wornId = hairs[0], shopA = hairs[1], lockedLvl = hairs[2], hiddenAch = hairs[3];
+
+        var wornHair = new EquipItem { Uid = 10, Id = wornId, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) };
+        var me = new MyCharacter
+        {
+            User = new UserBlock { Level = 10, Skin = new SkinColor(new Rgba(1, 2, 3, 255), new Rgba(4, 5, 6, 255)) },
+            Equips = new List<EquipItem> { wornHair },
+            Outfit2 = new List<EquipItem>(),
+        };
+        var avatar = new BeautyOwnAvatar(me, _ => 0);
+        long nextUid = -1;
+        var cust = new BeautyCustomize(avatar)
+        {
+            SlotOfId = _ => EquipSlot.HR,
+            HasItemData = id => tables.Items.Get(id) != null,
+            NewItem = id => new EquipItem { Id = id, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) },
+            NextUid = () => nextUid--,
+        };
+        Assert.That(cust.Init(), Is.True);
+
+        r.C.Customize = cust;
+        r.C.SlotOfKind = BeautyStyleDialogController.SlotOfKind;
+        r.C.PlayerLevel = () => me.User.Level;
+        r.C.HasItemData = id => tables.Items.Get(id) != null;
+        r.C.ItemInfo = id =>
+        {
+            var d = tables.Items.Get(id);
+            if (d == null) return null;
+            return new (string, object)[]
+            {
+                ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", ItemIcon.Path(id, d.SlotIcon)),
+                ("editable", false), ("isSkinBg", false), ("isHideSlot", false), ("itemmovie", ""),
+            };
+        };
+        r.C.AchieveRowLock = (ach, _) => ach == 999999 ? (false, false) : (true, false);
+        r.C.IsItemShown = id => me.Equips.Any(e => e.Id == id);
+        r.C.EquipPreview = id =>
+        {
+            var item = cust.CreateItem(id);
+            if (item != null) cust.Equip(item, (int)EquipSlot.HR);
+        };
+        r.C.SelectId = cust.SelectId;
+        int showCalls = 0;
+        r.C.CurrentItemData = (id, mode, flags) =>
+        {
+            showCalls++;
+            return ItemColoringPayload.BuildBeautyItem(cust, id, mode, flags, tables);
+        };
+
+        var pkt = new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageItems,
+            SlotCount = 3,
+            SavedStyles = 0,
+            Context = 42,
+            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, 0, false, 0, 0, false, Pay, Recolor),
+            Items = new[]
+            {
+                new BeautyShopItem(shopA, 2, 0, 0, 0, new BeautyPayment(1, 0, 530, "")),
+                new BeautyShopItem(wornId, 0, 0, 0, 0, new BeautyPayment(1, 0, 530, "")),
+                new BeautyShopItem(lockedLvl, 0, 50, 0, 0, new BeautyPayment(1, 0, 530, "")),
+                new BeautyShopItem(hiddenAch, 0, 0, 999999, 1, new BeautyPayment(1, 0, 530, "")),
+            },
+        };
+        r.C.OnPacket(pkt);
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        Assert.That(r.Host.Player.RT.Errors, Is.Empty);
+        Assert.That(r.C.BuiltItemIds, Is.EqualTo(new[] { wornId, shopA, lockedLvl }),
+            "worn hair first, deduplicated, achieve-missing row hidden");
+
+        var customStyle = r.Host.Child("m_customStyle");
+        Assert.That(customStyle, Is.Not.Null);
+        var itemsList = r.Host.Get(customStyle, "m_items");
+        var dp = r.Host.Get(itemsList, "dataProvider");
+        int dpLen = Rt.ToInt32(r.Host.Get(dp, "length"));
+        Assert.That(dpLen, Is.GreaterThanOrEqualTo(3), "TileCacheList dataProvider must be populated");
+
+        var row0 = r.Host.Invoke(dp, "requestItemAt", 0);
+        var row1 = r.Host.Invoke(dp, "requestItemAt", 1);
+        var row2 = r.Host.Invoke(dp, "requestItemAt", 2);
+        Assert.That((Rt.ToString(r.Host.Get(row0, "itemid")), Rt.ToBoolean(r.Host.Get(row0, "my")), Rt.ToInt32(r.Host.Get(row0, "idx"))),
+            Is.EqualTo((wornId.ToString(), true, 1)), "row 0 is worn hair with its shop index");
+        Assert.That((Rt.ToString(r.Host.Get(row1, "itemid")), Rt.ToBoolean(r.Host.Get(row1, "my")), Rt.ToInt32(r.Host.Get(row1, "saleTag")), Rt.ToBoolean(r.Host.Get(row1, "saleLock"))),
+            Is.EqualTo((shopA.ToString(), false, 2, false)), "row 1 is unlocked shop item");
+        Assert.That((Rt.ToString(r.Host.Get(row2, "itemid")), Rt.ToBoolean(r.Host.Get(row2, "saleLock"))),
+            Is.EqualTo((lockedLvl.ToString(), true)), "row 2 is level-locked");
+
+        // Colour palette populated via ShowItem -> buildCurrentItem
+        var customColor = r.Host.Child("m_customColor");
+        Assert.That(customColor, Is.Not.Null);
+        var colorList = r.Host.Get(customColor, "m_colorList");
+        var colorDp = r.Host.Get(colorList, "dataProvider");
+        Assert.That(Rt.ToInt32(r.Host.Get(colorDp, "length")), Is.GreaterThan(0), "colour palette must be populated");
+
+        // Selecting another hairstyle via OnChangeItem previews it and calls ShowItem
+        int beforePick = showCalls;
+        Assert.That(r.C.OnCallback("OnChangeItem", new object[] { shopA.ToString(), 0 }), Is.True);
+        Assert.That(showCalls, Is.GreaterThan(beforePick), "OnChangeItem must invoke ShowItem");
+        Assert.That(cust.EditItemId, Is.EqualTo(shopA));
+        Assert.That(Rt.ToBoolean(r.Host.Get(r.Host.Child("m_save"), "enabled")), Is.True);
+
+        // Reset restores worn hair and rebuilds the list (vfunc_85)
+        Assert.That(r.C.OnCallback("OnClickReset", Array.Empty<object>()), Is.True);
+        Assert.That(cust.EditItemId, Is.EqualTo(wornId));
+        Assert.That(r.C.BuiltItemIds[0], Is.EqualTo(wornId));
+
+        // After a buy completes (OnItemEvent), vfunc_84 rebuilds the grid with the newly worn hair first
+        me.Equips = new List<EquipItem> { new() { Uid = 555, Id = shopA, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) } };
+        r.C.OnItemEvent(shopA, ownEquip: true);
+        Assert.That(r.C.BuiltItemIds, Is.EqualTo(new[] { shopA, wornId, lockedLvl }), "new worn hair moves to row 0");
+    }
+
+    /// <summary>UIBeautyShopDialog::vfunc_86 (@0x1418c5ec0, uibeautyshopdialog.cpp:1054-1079): PageColors on ShopKind 4
+    /// populates buildCurrentItem with skincolor and skinSelectedIndex. GMS2 data has no item 10100001 (companion:
+    /// <see cref="Gms2SkinColorPageReturnsNullPayloadWhenAvatarColorItemAbsent"/>).</summary>
+    [GameData("kms")]
+    [Test]
+    public void SkinColorPagePopulatesSkinPaletteViaVfunc86()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        var hair = FindColorableHairIds(tables, 1)[0];
+        var me = new MyCharacter
+        {
+            User = new UserBlock { Level = 10, Skin = new SkinColor(new Rgba(0xee, 0xd0, 0xb0, 0xff), new Rgba(0xcc, 0xaa, 0x88, 0xff)) },
+            Equips = new List<EquipItem> { new() { Uid = 10, Id = hair, Slot = EquipSlot.HR } },
+            Outfit2 = new List<EquipItem>(),
+        };
+        var cust = new BeautyCustomize(new BeautyOwnAvatar(me, _ => 0))
+        {
+            IsAvatarColorId = id => id == WornEquipment.AvatarColorItemId,
+        };
+        r.C.Customize = cust;
+        r.C.SlotOfKind = BeautyStyleDialogController.SlotOfKind;
+        r.C.IsItemShown = _ => false;
+        r.C.SelectId = cust.SelectId;
+        r.C.SkinColorData = id => ItemColoringPayload.BuildBeautySkinColor(cust, id, tables);
+
+        var pkt = new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageColors,
+            Shop = new BeautyShopData(7, 4, 0, false, 0, 0, false, Pay, Recolor),
+        };
+        r.C.OnPacket(pkt);
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        Assert.That(r.Host.Player.RT.Errors, Is.Empty);
+        var customColor = r.Host.Child("m_customColor");
+        Assert.That(customColor, Is.Not.Null);
+        var colorList = r.Host.Get(customColor, "m_colorList");
+        var colorDp = r.Host.Get(colorList, "dataProvider");
+        Assert.That(Rt.ToInt32(r.Host.Get(colorDp, "length")), Is.GreaterThan(0), "skin colour palette must be populated");
+    }
+
+    /// <summary>GMS2 companion for <see cref="SkinColorPagePopulatesSkinPaletteViaVfunc86"/>: GMS2 data has no item 10100001,
+    /// so BuildBeautySkinColor returns null cleanly without throwing.</summary>
+    [GameData("gms2")]
+    [Test]
+    public void Gms2SkinColorPageReturnsNullPayloadWhenAvatarColorItemAbsent()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        Assert.That(tables.Items.Get(WornEquipment.AvatarColorItemId), Is.Null);
+        var hair = FindColorableHairIds(tables, 1)[0];
+        var me = new MyCharacter
+        {
+            User = new UserBlock { Level = 10 },
+            Equips = new List<EquipItem> { new() { Uid = 10, Id = hair, Slot = EquipSlot.HR } },
+            Outfit2 = new List<EquipItem>(),
+        };
+        var cust = new BeautyCustomize(new BeautyOwnAvatar(me, _ => 0))
+        {
+            IsAvatarColorId = id => id == WornEquipment.AvatarColorItemId,
+        };
+        Assert.That(ItemColoringPayload.BuildBeautySkinColor(cust, WornEquipment.AvatarColorItemId, tables), Is.Null);
     }
 }

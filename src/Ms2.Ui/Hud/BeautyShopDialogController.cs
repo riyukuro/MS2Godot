@@ -39,8 +39,7 @@ public interface IBeautyCustomize
 /// HasEnoughCurrency) and the "not enough" box (FUN_14134a2e0) belong to the shop host, so <see cref="FeePriceText"/>,
 /// <see cref="CanPay"/> and <see cref="NotEnough"/> are set by it and a path that needs one does nothing without it.
 /// The per-frame state (vfunc_15) is <see cref="Tick"/>, and the camera dialog 0x4ef2 is <see cref="CameraEditDialogController"/>.
-/// STILL-OPEN: the list rows (FUN_1418c6870, WriteItemInfo), the style select dialog and the UIBillDialog (0x4e7b) beauty kind
-/// are step 3 / not ported: the bill is handed to <see cref="OpenBill"/>.</para>
+/// STILL-OPEN: SetGuideInfo (guide movie), morph/drag option pickers (FUN_140f32a70 / CItemCustomizeController), and debug shopId title suffix.</para>
 /// </summary>
 public sealed class BeautyShopDialogController : UiController
 {
@@ -148,10 +147,26 @@ public sealed class BeautyShopDialogController : UiController
     /// <summary>The achieve check of FUN_140f02790 (@0x140f02790): CAchieveManager::IsBeforeStartGrade(achieve, grade) == 0, the grade is not
     /// reached. Host-set; unset = nothing locked (STILL-OPEN: the achieve manager is not reachable from here).</summary>
     public Func<int, int, bool> AchieveLocked;
+    /// <summary>Full FUN_140f02790 (@0x140f02790, uibeautyshopstyledialog.cpp:694-706) check: (Found, Locked). When an item's achieve
+    /// is missing (Found == false), FUN_140f02860 returns false and FUN_1418c6870 hides the row from the shop list. Unset falls back
+    /// to <see cref="AchieveLocked"/> with Found = true.</summary>
+    public Func<int, int, (bool Found, bool Locked)> AchieveRowLock;
+    /// <summary>CFeatureManager::IsFeatureEnabled for 0xb6 (detail colour) and 0xb7 (colour scroll, FUN_140f01540). Host-set.</summary>
+    public Func<int, bool> IsFeatureEnabled;
+    /// <summary>ShowItem's FUN_140f32290 (@0x140f32290, uibeautyshopdialog.cpp:1254) payload: (itemId, modeFlags, colorFlags) ->
+    /// dictionary for buildCurrentItem. Host-set; unset = ShowItem skips buildCurrentItem.</summary>
+    public Func<int, int, int, IDictionary<string, object>> CurrentItemData;
+    /// <summary>vfunc_86's FUN_140f327a0 (@0x1418c5ec0, uibeautyshopdialog.cpp:1066-1071) skin colour payload: (itemId) ->
+    /// { skincolor, skinSelectedIndex } for buildCurrentItem. Host-set.</summary>
+    public Func<int, IDictionary<string, object>> SkinColorData;
     /// <summary>IsPaletteColorLocked (@0x140f02a80): the palette's colour of the serial number is locked. Host-set; unset = not locked.</summary>
     public Func<int, int, bool> IsPaletteColorLocked;
     /// <summary>m_2b0: the player's cap slot is hidden (read by the cap-preview notice).</summary>
     bool capHidden;
+    /// <summary>m_2e0 / m_2e4 (uibeautyshopdialog.cpp:1094-1095): worn item id and its index in <see cref="Items"/> (-1 if not sold).</summary>
+    int wornRowId, wornRowIndex = -1;
+    /// <summary>Snapshot of the item ids passed to buildItems by <see cref="BuildItems"/>, for verification.</summary>
+    public readonly List<int> BuiltItemIds = new();
     /// <summary>m_288: the palette id and colour serial number of the last OnChangeColor (0, 0 after a detail colour).</summary>
     public (uint Palette, uint Color) PickedColor;
 
@@ -278,7 +293,10 @@ public sealed class BeautyShopDialogController : UiController
     {
         if (Closing) return;
         Closing = true;
-        Loaded = false; PageBuilt = false; Waiting = false; InputOff = false; StyleSelectOpen = false; Items.Clear();
+        Loaded = false; PageBuilt = false; Waiting = false; InputOff = false; StyleSelectOpen = false;
+        wornRowId = 0; wornRowIndex = -1; picked = null;
+        Items.Clear();
+        BuiltItemIds.Clear();
         CloseBill?.Invoke();
         base.Close();
         Closed?.Invoke();
@@ -422,20 +440,151 @@ public sealed class BeautyShopDialogController : UiController
 
     // ---- page ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>@0x1418c8ee0: the page's initData (type, category, isEquipCap, isPcBang, useDetailColor) and the empty fee row.
-    /// The guide movie, the detail colour feature and the Customize build are step 3 (STILL-OPEN).</summary>
+    /// <summary>@0x1418c8ee0 (uibeautyshopdialog.cpp:1622-1675): initializes the movie (initData: type, category, isEquipCap, isPcBang,
+    /// useDetailColor, FUN_140f01540 colorScrollVisible/fixRow), hides cap on hair shop (:1652), selects the worn slot (:1654), refreshes
+    /// buttons (:1657), shows the current item's colours (ShowItem :1658) and populates the item list / skin palette (vfunc_84 :1659).
+    /// STILL-OPEN: SetGuideInfo (guide movie) and debug shopId title suffix.</summary>
     void BuildPage()
     {
         if (SaleEventId == 0 || Host?.Entity == null) return;
         UpdateFee(null, 0);
         bool sale = Sales.SaleIndex(SaleEventId, PlayerLevel()) == 0;
         if (ShopKind == KindHair) capHidden = CapSlotHidden?.Invoke() ?? false;   // FUN_1418cbc70 :2171
-        Host.Invoke(Host.Entity, "initData", Host.Obj(
+        bool useDetailColor = false;
+        var initMembers = new List<(string, object)>
+        {
             ("type", Page), ("category", ShopKind), ("isEquipCap", IsEquipCap?.Invoke() ?? false), ("isPcBang", sale),
-            ("useDetailColor", false)));
+        };
+        if (ShopKind != 4)
+        {
+            useDetailColor = IsFeatureEnabled?.Invoke(0xb6) == true;   // :1644
+            // FUN_140f01540 (@0x140f01540, uibeautyshopstyledialog.cpp:512-522)
+            bool scrollVisible = IsFeatureEnabled?.Invoke(0xb7) == true;
+            initMembers.Add(("colorScrollVisible", scrollVisible));
+            if (scrollVisible) initMembers.Add(("fixRow", useDetailColor ? 4 : 5));
+        }
+        initMembers.Add(("useDetailColor", useDetailColor));
+        Host.Invoke(Host.Entity, "initData", Host.Obj(initMembers.ToArray()));
+        if (ShopKind == KindHair) ApplyCapPreview?.Invoke(false);   // FUN_1418caec0 (:1652-1653)
         Customize?.SelectSlot(WornSlot());   // uibeautyshopdialog.cpp:1654
         PageBuilt = true;
-        RefreshButtons();
+        RefreshButtons();   // FUN_1418c7ab0 (:1657)
+        if (Customize != null)
+        {
+            ShowItem(Customize.EditItemId);   // :1658
+            BuildList();                      // vfunc_84 (:1659)
+        }
+    }
+
+    /// <summary>FUN_1418cbd30 (@0x1418cbd30, uibeautyshopdialog.cpp:2181-2189): whether colour selection is allowed for
+    /// <paramref name="itemId"/> (false when Shop.WornItemCheck is set, the worn item is not in the shop list, and itemId is it).</summary>
+    bool CanColorItem(int itemId)
+    {
+        if (Host?.Entity == null) return false;
+        if (Shop is { WornItemCheck: true } && wornRowIndex == -1) return wornRowId != itemId;
+        return true;
+    }
+
+    /// <summary>ShowItem (@0x1418c7180, uibeautyshopdialog.cpp:1247-1263): builds the item's colour/option payload via
+    /// FUN_140f32290 and invokes buildCurrentItem on the movie.</summary>
+    public void ShowItem(int itemId)
+    {
+        if (Host?.Entity == null || itemId == 0 || CurrentItemData == null) return;
+        int mode = CanColorItem(itemId) ? 3 : 2;
+        var payload = CurrentItemData(itemId, mode, 0xf);
+        if (payload == null) return;
+        Host.Invoke(Host.Entity, "buildCurrentItem", payload);
+    }
+
+    /// <summary>vfunc_84 (@0x1418c5dc0) / vfunc_85 (@0x1418c5e40, uibeautyshopdialog.cpp:1026-1050): populates the skin colour
+    /// page (vfunc_86, Page == PageColors) or the style item grid (vfunc_87, all other pages).</summary>
+    public void BuildList()
+    {
+        if (Host?.Entity == null || Customize == null || Page == 0) return;
+        if (Page == PageColors) BuildSkinColor();
+        else BuildItems();
+    }
+
+    /// <summary>vfunc_86 (@0x1418c5ec0, uibeautyshopdialog.cpp:1054-1079): populates buildCurrentItem({ skincolor, skinSelectedIndex })
+    /// for the skin shop (ShopKind == 4), or shows error box 0x272(-1) for any other kind on PageColors.</summary>
+    void BuildSkinColor()
+    {
+        if (ShopKind != 4)
+        {
+            ShowData(MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Model.Tables.Common(0x272), -1), 0, LeaveOnOk));
+            return;
+        }
+        int id = WornEquipment.AvatarColorItemId;   // 0x9a1d21
+        if (SkinColorData == null) return;
+        var payload = SkinColorData(id);
+        if (payload == null) return;
+        PreviewUnlessWorn(id);   // FUN_1418caf20 (:1067)
+        Host.Invoke(Host.Entity, "buildCurrentItem", payload);
+    }
+
+    /// <summary>vfunc_87 (@0x1418c6250, uibeautyshopdialog.cpp:1084-1117): builds the style grid (worn item first on PageItems via
+    /// FUN_1418c6580, then each shop row via FUN_1418c6870 skipping the worn id) and invokes buildItems(items, select).</summary>
+    void BuildItems()
+    {
+        BuiltItemIds.Clear();
+        int wornId = 0, wornIdx = -1;
+        var rows = new List<object>(Items.Count + 1);
+        if (Page == PageItems) AddWornRow(rows, out wornId, out wornIdx);   // FUN_1418c6580 (:1092-1093)
+        wornRowId = wornId;
+        wornRowIndex = wornIdx;
+        for (int i = 0; i < Items.Count; i++)
+        {
+            var row = Items[i];
+            if (row == null || wornRowId == row.ItemId) continue;
+            if (BuildItemRow(row, my: false) is { } obj)
+            {
+                Host.Set(obj, "idx", i);
+                rows.Add(obj);
+                BuiltItemIds.Add(row.ItemId);
+            }
+        }
+        int select = Page == PageSpecial ? -1 : 0;   // :1115
+        Host.Invoke(Host.Entity, "buildItems", new AsArray(Host.RT, rows), select);
+    }
+
+    /// <summary>FUN_1418c6580 (@0x1418c6580, uibeautyshopdialog.cpp:1122-1151): prepends the worn item's row (my = true) using
+    /// its matching shop row if sold, else a blank CreatePriceRow (@0x1418cbeb0) with idx = -1.</summary>
+    void AddWornRow(List<object> outRows, out int wornId, out int wornIdx)
+    {
+        wornId = 0;
+        wornIdx = -1;
+        if (Customize == null) return;
+        wornId = Customize.EditItemId;
+        BeautyShopItem found = null;
+        for (int i = 0; i < Items.Count; i++)
+        {
+            if (Items[i] != null && Items[i].ItemId == wornId) { found = Items[i]; wornIdx = i; break; }
+        }
+        found ??= new BeautyShopItem(wornId, 0, 0, 0, 0, null);   // CreatePriceRow (@0x1418cbeb0)
+        if (BuildItemRow(found, my: true) is { } obj)
+        {
+            Host.Set(obj, "idx", wornIdx);
+            outRows.Add(obj);
+            BuiltItemIds.Add(wornId);
+        }
+    }
+
+    /// <summary>FUN_1418c6870 (@0x1418c6870, uibeautyshopdialog.cpp:1155-1177): fills one shop row with WriteItemInfo, my, merat,
+    /// saleTag (when !my) and saleLock (FUN_140f02860). Returns null when the item has no data or its required achieve is absent.</summary>
+    object BuildItemRow(BeautyShopItem row, bool my)
+    {
+        if (row == null || row.ItemId == 0 || ItemInfo == null) return null;
+        var info = ItemInfo(row.ItemId);
+        if (info == null) return null;
+        if (!TryCheckRowLock(row, PlayerLevel(), out bool locked)) return null;
+        var members = new List<(string, object)>(info.Count + 4);
+        members.AddRange(info);
+        members.Add(("my", my));
+        uint merat = row.Payment is { Amount: > 0 } p ? (uint)p.Amount : 0u;
+        members.Add(("merat", merat));
+        if (!my) members.Add(("saleTag", row.SaleTag));
+        members.Add(("saleLock", locked));
+        return Host.Obj(members.ToArray());
     }
 
     /// <summary>FUN_1418cbc70: the hair shop and the avatar wears a cap (the equip set is the host's).</summary>
@@ -464,13 +613,36 @@ public sealed class BeautyShopDialogController : UiController
         if (state || price > 0) UpdateFee(fee, price); else UpdateFee(null, 0);
     }
 
-    /// <summary>FUN_140f02b10 / FUN_140f02860 (@0x140f02860, uibeautyshopstyledialog.cpp:709): the row needs a higher level than the player's, or
-    /// an achieve grade the player has not reached.</summary>
+    /// <summary>FUN_140f02860 (@0x140f02860, uibeautyshopstyledialog.cpp:709-725): checks level and achieve requirements;
+    /// returns false when AchieveId &gt; 0 and the achieve is missing from CAchieveManager (row hidden).</summary>
+    bool TryCheckRowLock(BeautyShopItem row, int level, out bool locked)
+    {
+        locked = false;
+        if (row == null) return false;
+        bool low = row.RequireLevel > 0 && row.RequireLevel > level;
+        bool achieve = false;
+        if (row.AchieveId > 0)
+        {
+            if (AchieveRowLock != null)
+            {
+                var (found, isLocked) = AchieveRowLock(row.AchieveId, row.AchieveGrade);
+                if (!found) return false;
+                achieve = isLocked;
+            }
+            else if (AchieveLocked != null)
+            {
+                achieve = AchieveLocked(row.AchieveId, row.AchieveGrade);
+            }
+        }
+        locked = low || achieve;
+        return true;
+    }
+
+    /// <summary>FUN_140f02b10 (@0x140f02b10, uibeautyshopstyledialog.cpp:757): whether the row is locked by level or achieve.</summary>
     bool RowLocked(BeautyShopItem row, int level)
     {
-        bool low = row.RequireLevel > 0 && row.RequireLevel > level;
-        bool achieve = row.AchieveId > 0 && AchieveLocked?.Invoke(row.AchieveId, row.AchieveGrade) == true;
-        return low || achieve;
+        TryCheckRowLock(row, level, out bool locked);
+        return locked;
     }
 
     /// <summary>NotifyGameEventChanged "SaleBeautyShop" (@0x1418c9780): the sale price is shown again.</summary>
@@ -654,7 +826,9 @@ public sealed class BeautyShopDialogController : UiController
                 else if (newItemId != 0) bc.SyncItemById(newItemId);
             }
             Customize.RestoreSlot(WornSlot());
-            InputOff = false;               // FUN_1412761e0(m_30, 1)
+            if (!Closing) RefreshButtons();   // FUN_1418c7ce0 (:1875)
+            InputOff = false;                 // FUN_1412761e0(m_30, 1) (:1877)
+            BuildList();                      // vfunc_84 (:1878)
         }
         if (ownEquip && Page == PageSpecial) NewItemId = newItemId;   // vfunc_21 stores m_2c8 after the call
     }
@@ -672,8 +846,8 @@ public sealed class BeautyShopDialogController : UiController
         PreviewWithCap = Ms2.Avm2.Rt.ToBoolean(Host.Invoke(Host.Entity, "forceChangeCheckPreviewWithCap", preview));
     }
 
-    /// <summary>OnChangeItem (@0x1418c4550, :673-691): the picked row (the list's row at the index, else a blank one of the item id) and
-    /// the item previewed. STILL-OPEN: ShowItem's "buildCurrentItem" (FUN_140f32290, the item's colour payload) is not ported.</summary>
+    /// <summary>OnChangeItem (@0x1418c4550, :673-691): the picked row (the list's row at the index, else a blank one of the item id),
+    /// then SelectAndShowItem (@0x1418c76d0, :1327: preview/select + ShowItem) and RefreshButtons.</summary>
     void ChangeItem(object[] args)
     {
         if (args == null || args.Length == 0) return;
@@ -681,7 +855,11 @@ public sealed class BeautyShopDialogController : UiController
         int.TryParse(Ms2.Avm2.Rt.ToString(args[0]), out int id);
         int index = ArgInt(args, 1);
         picked = index >= 0 && index < Items.Count ? Items[index] : new BeautyShopItem(id, 0, 0, 0, 0, null);   // CreatePriceRow (@0x1418cbeb0)
-        if (Customize != null && !PreviewUnlessWorn(id)) SelectId?.Invoke(id);   // SelectAndShowItem (@0x1418c76d0)
+        if (Customize != null)
+        {
+            if (!PreviewUnlessWorn(id)) SelectId?.Invoke(id);   // SelectAndShowItem (@0x1418c76d0)
+            ShowItem(id);                                       // :1333
+        }
         RefreshButtons();
     }
 
@@ -757,8 +935,15 @@ public sealed class BeautyShopDialogController : UiController
                 if (args is { Length: >= 1 }) ChangeSelectedIndex(Ms2.Avm2.Rt.ToInt32(args[0]));
                 return true;
             case "onclickreset":
-                Customize?.RestoreSlot(WornSlot());
-                RefreshButtons();
+                // OnClickReset (@0x1418ca420, uibeautyshopdialog.cpp:1902-1917)
+                if (Host?.Entity != null)
+                {
+                    ForcePreviewWithCap(false);
+                    Customize?.RestoreSlot(WornSlot());
+                    if (!Closing) RefreshButtons();
+                    if (Page == PageSpecial) Host.Invoke(Host.Entity, "setItemsSelectedIndex", -1);
+                    else BuildList();   // vfunc_85 (:1916)
+                }
                 return true;
             case "onchangeitem": ChangeItem(args); return true;
             case "onchangecolor": ChangeColor(args); return true;
