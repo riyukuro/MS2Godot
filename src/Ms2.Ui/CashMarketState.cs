@@ -32,6 +32,8 @@ public sealed class CashMarketState
     public event Action<int> BalanceChanged;
     public event Action<int> InventoryPageChanged;
     public event Action<IReadOnlyList<int>> BuySucceeded;
+    /// <summary>A failed buy result (mode 2) or a common error (mode 8): the buy that was sent is over.</summary>
+    public event Action BuyFailed;
     public event Action<int> ErrorBoxId;
     public event Action<int> ErrorNoticeId;
     /// <summary>Raised after a 0xC9 history or a 0xCA row changed the buy limit counts.</summary>
@@ -177,7 +179,11 @@ public sealed class CashMarketState
 
             case CashPacketKind.BuyResult:
                 if (m.ResultCode == 1) BuySucceeded?.Invoke(m.BoughtProductIds);
-                else DispatchBuyError(m.ResultCode);
+                else
+                {
+                    DispatchBuyError(m.ResultCode);
+                    BuyFailed?.Invoke();
+                }
                 break;
 
             case CashPacketKind.InventoryPage:
@@ -244,6 +250,7 @@ public sealed class CashMarketState
 
             case CashPacketKind.Error:
                 DispatchCommonError(m.ResultCode);
+                BuyFailed?.Invoke();
                 break;
         }
     }

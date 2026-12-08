@@ -63,6 +63,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     readonly CashMarketState state;
     readonly List<int> basket = new();
     readonly List<int> waiting = new();
+    /// <summary>A mode 2 was sent and its result has not come yet: no other buy is sent until it does.</summary>
+    bool buyInFlight;
     readonly Dictionary<string, Banner> banners = new(StringComparer.Ordinal);
     readonly List<string> invSlots = new();
     BannerImages imagesSubscribed;
@@ -152,20 +154,40 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         state.BalanceChanged += OnBalanceChanged;
         state.InventoryPageChanged += OnInventoryPageChanged;
         state.BuySucceeded += OnBuySucceeded;
+        state.BuyFailed += OnBuyFailed;
     }
 
     void OnUnloaded()
     {
+        ResetWaiting();
+        if (imagesSubscribed != null) imagesSubscribed.Ready -= OnBannerImage;
+        imagesSubscribed = null;
         if (!subscribed) return;
         subscribed = false;
         state.SaleListChanged -= OnSaleListChanged;
         state.BalanceChanged -= OnBalanceChanged;
         state.InventoryPageChanged -= OnInventoryPageChanged;
         state.BuySucceeded -= OnBuySucceeded;
-        if (imagesSubscribed != null) imagesSubscribed.Ready -= OnBannerImage;
-        imagesSubscribed = null;
+        state.BuyFailed -= OnBuyFailed;
         ClearInventoryBag();
     }
+
+    /// <summary>Closing the dialog drops the bill's waiting products: no buy is sent for a closed dialog.</summary>
+    public override void Close()
+    {
+        ResetWaiting();
+        base.Close();
+    }
+
+    void ResetWaiting()
+    {
+        waiting.Clear();
+        buyInFlight = false;
+    }
+
+    /// <summary>A failed buy ends the bill: its waiting products are not bought (OnBuyResult, uicashshopdialog.cpp:648-664,
+    /// chains only on success).</summary>
+    void OnBuyFailed() => ResetWaiting();
 
     void OnSaleListChanged()
     {
@@ -329,6 +351,11 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         foreach (int id in productIds)
             if (basket.Remove(id)) changed = true;
         if (changed && Loaded) RefreshBasket();
+        if (!Loaded || CloseAsked)
+        {
+            ResetWaiting();
+            return;
+        }
         // OnBuyResult (uicashshopdialog.cpp:659-663): the next waiting product of the bill.
         if (waiting.Count > 0)
         {
@@ -336,6 +363,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             waiting.RemoveAt(0);
             Send(CashRequest.Buy(next, 1));
         }
+        else buyInFlight = false;
     }
 
     /// <summary>vfunc_28 (@0x141034350, uicashshopdialog.cpp:531).</summary>
@@ -534,7 +562,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     /// </summary>
     void OnBuy(MarketBillParam param, IReadOnlyDictionary<int, long> pay)
     {
-        if (Host?.Entity == null || param == null || param.Rows.Count == 0) return;
+        if (Host?.Entity == null || !Loaded || CloseAsked || buyInFlight || waiting.Count > 0 || param == null ||
+            param.Rows.Count == 0) return;
         if (cash < CashTotal(pay))
         {
             ShowLackBalanceAsk();
@@ -565,12 +594,11 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             if (first == 0) first = id;
             else rest.Add(id);
         }
-        if (first != 0) Send(CashRequest.Buy(first, 1));
-        if (rest.Count > 0)
-        {
-            waiting.Clear();
-            waiting.AddRange(rest);
-        }
+        if (first == 0) return;
+        waiting.Clear();
+        waiting.AddRange(rest);
+        buyInFlight = true;
+        Send(CashRequest.Buy(first, 1));
     }
 
     /// <summary>
@@ -664,6 +692,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     bool OnReceiveBox(int button, MessageBoxData data)
     {
         if (button != 0) return true;
+        if (!Loaded || CloseAsked || buyInFlight || waiting.Count > 0) return true;
         int productId = data.ArgInt(0, 0);
         int pending = state.PendingCode(productId, ServerTime());
         if (pending != 0)
@@ -671,6 +700,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             state.ShowCommonError(pending);
             return false;
         }
+        waiting.Clear();
+        buyInFlight = true;
         Send(CashRequest.Buy(productId, 1));
         return true;
     }

@@ -137,6 +137,111 @@ public class CashShopBuyFlowTests
         });
     }
 
+    static MarketBillParam BuyBasket(Rig r, string ids, long total)
+    {
+        r.Bills.Clear();
+        Assert.That(r.C.OnCallback("onBuyBasketAll", new object[] { ids }), Is.True);
+        var bill = r.Bills.Single();
+        bill.Buy(bill, new Dictionary<int, long> { [0] = total });
+        return bill;
+    }
+
+    static CashPacket BuyFailed(int code) =>
+        new(CashPacketKind.BuyResult, 2, code, 0, 0, false, 0, "", Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>());
+
+    static CashPacket CommonError(int code) =>
+        new(CashPacketKind.Error, 8, code, 0, 0, false, 0, "", Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>());
+
+    static void ThreeProducts(Rig r, int item) =>
+        r.State.Apply(SaleList(new CashSaleProduct(7, 100, Data(item)), new CashSaleProduct(8, 100, Data(item)),
+            new CashSaleProduct(9, 100, Data(item))));
+
+    [Test, GameData]
+    public void OnlyOneBuyIsInFlightUntilItsResult()
+    {
+        Run((r, item) =>
+        {
+            ThreeProducts(r, item);
+            var bill = BuyBasket(r, "7,8", 200);
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1) }));
+
+            // The same bill bought again before the result, and another bill: nothing more is sent, the chain is unchanged.
+            bill.Buy(bill, new Dictionary<int, long> { [0] = 200 });
+            BuyBasket(r, "9", 100);
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1) }));
+            Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8 }));
+
+            // The last product of the chain is in flight with nothing waiting: still no second buy.
+            r.State.Apply(Bought(7));
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1), CashRequest.Buy(8, 1) }));
+            Assert.That(r.C.Waiting, Is.Empty);
+            BuyBasket(r, "9", 100);
+            Assert.That(r.Sent, Has.Count.EqualTo(2));
+
+            // Its result ends the chain; the next buy is sent.
+            r.State.Apply(Bought(8));
+            r.Sent.Clear();
+            BuyBasket(r, "9", 100);
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(9, 1) }));
+        });
+    }
+
+    [Test, GameData]
+    public void AFailedBuyOrACommonErrorEndsTheChain()
+    {
+        Run((r, item) =>
+        {
+            ThreeProducts(r, item);
+            foreach (var failure in new[] { BuyFailed(3), CommonError(0xff) })
+            {
+                r.Sent.Clear();
+                BuyBasket(r, "7,8", 200);
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(7, 1) }), failure.Kind.ToString());
+                Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8 }));
+
+                r.State.Apply(failure);
+                Assert.That(r.C.Waiting, Is.Empty, failure.Kind.ToString());
+                Assert.That(r.Sent, Has.Count.EqualTo(1), "a failure sends no follow-up buy");
+
+                // A later single buy sends only its own product, and its result sends nothing more.
+                r.Sent.Clear();
+                BuyBasket(r, "9", 100);
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(9, 1) }), failure.Kind.ToString());
+                r.State.Apply(Bought(9));
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Buy(9, 1) }));
+                Assert.That(r.C.Waiting, Is.Empty);
+            }
+        });
+    }
+
+    [Test, GameData]
+    public void ClosingOrUnloadingTheDialogDropsTheWaitingBuys()
+    {
+        Run((r, item) =>
+        {
+            ThreeProducts(r, item);
+            BuyBasket(r, "7,8,9", 300);
+            Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8, 9 }));
+            r.C.Close();
+            Assert.That(r.C.Waiting, Is.Empty);
+            r.Sent.Clear();
+            r.State.Apply(Bought(7));
+            Assert.That(r.Sent, Is.Empty, "no follow-up buy after the close");
+        });
+        Run((r, item) =>
+        {
+            ThreeProducts(r, item);
+            BuyBasket(r, "7,8,9", 300);
+            Assert.That(r.C.Waiting, Is.EqualTo(new[] { 8, 9 }));
+            // The movie's end-of-close callback unloads the dialog (uidialog.cpp:879).
+            Assert.That(r.C.DialogCallback("onEndClose"), Is.True);
+            Assert.That(r.C.Waiting, Is.Empty);
+            r.Sent.Clear();
+            r.State.Apply(Bought(7));
+            Assert.That(r.Sent, Is.Empty, "no follow-up buy after the unload");
+        });
+    }
+
     [Test, GameData]
     public void BuyRejectsLackOfCashAndClosedSalesWithoutSending()
     {
