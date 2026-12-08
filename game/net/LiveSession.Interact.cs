@@ -650,7 +650,7 @@ public partial class LiveSession
         var m = Ms2.Net.Packets.FunctionCubeReply.Read(p.Reader(), game.Profile, cubes == null ? null : cubes.IsNurturing,
             cubes == null ? noCubeKnown : cubes.Has, (owner, id) => OwnPlayer != null && Ms2.Ui.FunctionCubes.OwnNurture(cubes, owner, id, CharacterId));
         if (cubes == null) { ReadNotApplied("FunctionCube", m.Mode); return; }
-        var r = cubes.Apply(m, CharacterId, OwnPlayer != null);
+        var r = cubes.Apply(m, CharacterId, OwnPlayer != null, OwnCurStateIdNow == Ms2.Ui.UseFurnitureState.StateId);
         switch (m.Kind)
         {
             case Ms2.Net.Packets.FunctionCubeKind.States:
@@ -925,11 +925,24 @@ public partial class LiveSession
 
     /// <summary>The use reply's asks (FUN_14122f270 mode 6): the object store (sub-kind 4) opens through
     /// <see cref="ObjectStoreRequested"/>, the trigger editor (sub-kind 1) through <see cref="TriggerEditor"/>, the cube sub scene (5),
-    /// home password (6) and summon (7) through their events, a web link through <see cref="FunctionCubeWebRequested"/>.
-    /// STILL-OPEN: the furniture state is logged only.</summary>
+    /// home password (6) and summon (7) through their events, a web link through <see cref="FunctionCubeWebRequested"/>; the furniture
+    /// state 0x29 is entered (<see cref="Player.EnterUseFurniture"/>) and, with the flag clear, left
+    /// (<see cref="Player.LeaveUseFurniture"/>, functioncubeobject.cpp:2453-2456).</summary>
     void OnFunctionCubeUse(Ms2.Ui.FunctionCubes.UseResult r)
     {
         if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == Ms2.Ui.TriggerEditor.DialogSubKind) return;
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.UseFurniture && r.Cube != null && player != null && IsInstanceValid(player))
+        {
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} enters StateUseFurniture (0x29)");
+            player.EnterUseFurniture(r.Cube.Id, FieldCubeCells()?.Functions);
+            return;
+        }
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.LeaveFurniture && player != null && IsInstanceValid(player))
+        {
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube?.Id} leaves StateUseFurniture (0x29)");
+            player.LeaveUseFurniture();
+            return;
+        }
         if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == 4 && ObjectStoreRequested != null)
         {
             if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the object store of item {r.Cube.ItemId}");
@@ -987,7 +1000,7 @@ public partial class LiveSession
     }
     static readonly System.Func<int, int> workbenchIconOf = id => ItemDataOf(id)?.IconCode ?? 0;
 
-    Ms2.Ui.CubeCellMap FieldCubeCells() => triggerField != null && IsInstanceValid(triggerField) ? triggerField.Cubes?.Cells : null;
+    internal Ms2.Ui.CubeCellMap FieldCubeCells() => triggerField != null && IsInstanceValid(triggerField) ? triggerField.Cubes?.Cells : null;
 
     /// <summary>The loaded field's plot tables (CubeMapInformationService fe8 / f138) for the plot window; null without a field.</summary>
     public Ms2.Ui.CubePlots FieldPlots => FieldCubeCells()?.Plots;

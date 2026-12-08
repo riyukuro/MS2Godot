@@ -2707,6 +2707,16 @@ public partial class LiveSession : Node
         return false;
     }
 
+    /// <summary>StateUseFurniture's <c>firstPCBone</c> lookup (stateusefurnituredata.cpp:230-241) for the own and remote PCs:
+    /// the furniture cube as the field's cube layer draws it (<see cref="World.FieldCubes.FurnitureBone"/>).</summary>
+    UseFurnitureState.BoneFind FurnitureBoneOf(string key, string bone, out System.Numerics.Vector3 position, out System.Numerics.Matrix4x4 rotation)
+    {
+        if (triggerField != null && IsInstanceValid(triggerField) && triggerField.PlacedCubes is { } cubes) return cubes.FurnitureBone(key, bone, out position, out rotation);
+        position = default;
+        rotation = System.Numerics.Matrix4x4.Identity;
+        return UseFurnitureState.BoneFind.NoNode;
+    }
+
     void OnFieldBuilt(Field field, ModelBuilder builder)
     {
         if (entry == null || game == null) return;   // a field with no game connection (the login and select scenes) has no game layers
@@ -2727,7 +2737,7 @@ public partial class LiveSession : Node
         HitEffects.Clear();
         PcHud.Clear();
         if (LiveCheck) PcHud.Changed ??= (id, s) => GD.Print($"live: pc hud {id}: state 0x3f {s.StateHidden}, hidden {s.Hidden}, dead {s.Dead} -> parts {(s.HidesPart ? "hidden" : "shown")}");
-        var layer = remote = new RemoteLayer(field, builder, entry.Enter.CharacterId) { Hud = PcHud, Feature8e = CodiFeature, ServerNow = () => ServerTime, HotTimes = HotTimes, ItemExists = id => ItemExists?.Invoke(id) ?? true, HitEffects = HitEffects, SightRange = () => FieldProperties.SightRange, SightBand = () => FieldProperties.SightBand, OwnStateId = () => player?.ClientStateId ?? 0, OwnGroundDistance = () => player?.GroundDistance ?? 0f, NpcTalking = () => IsTalking(), OwnPosition = () => ClientPositionOf(player) };
+        var layer = remote = new RemoteLayer(field, builder, entry.Enter.CharacterId) { Hud = PcHud, Feature8e = CodiFeature, ServerNow = () => ServerTime, HotTimes = HotTimes, ItemExists = id => ItemExists?.Invoke(id) ?? true, HitEffects = HitEffects, SightRange = () => FieldProperties.SightRange, SightBand = () => FieldProperties.SightBand, OwnStateId = () => player?.ClientStateId ?? 0, OwnGroundDistance = () => player?.GroundDistance ?? 0f, NpcTalking = () => IsTalking(), OwnPosition = () => ClientPositionOf(player), FurnitureBone = FurnitureBoneOf };
         remote.Tracker.Profile = game.Profile;
         remote.Tracker.Entered(entry.Enter.ObjectId);   // the ServerEnter the entry took: the own damage records' owner
         // WorldService::FUN_141bd1200 finds MyPC too: other players' StateHold on the own mount reads its seats
@@ -2948,6 +2958,8 @@ public partial class LiveSession : Node
     /// </summary>
     void LeaveField()
     {
+        // StateUseFurniture::vfunc_5 runs before the old field's effects are cleared (its end effect, its kept start effect)
+        if (player != null && IsInstanceValid(player)) player.LeaveUseFurniture();
         regionSkills.Clear(); RegionSkillLog.Clear(); ClearFieldEffects(); pendingTriggers.Clear(); triggerField = null; ClearGuideCamera();
         EffectNifs.Clear();        // the field's load empties m_848 (WorldService::FUN_141bcda90, worldservice_1.cpp:6950)
         FieldProperties.Clear();   // ClearFieldProperties on field leave (worldservice_1.cpp:5368)
@@ -3208,6 +3220,12 @@ public partial class LiveSession : Node
         };
         player.StateEffects.Stop = StopKeptEffect;
         player.StateEffects.Scope = () => KeptEffectScope;
+        player.StartFurnitureEffect = fx => player.Visual != null ? SpawnKeptEffect(fx, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc) : 0;
+        player.StopFurnitureEffect = StopKeptEffect;
+        player.FurnitureBone = FurnitureBoneOf;
+        // StateUseFurniture::vfunc_5 InsertEffect (stateusefurnituredata.cpp:331): the end effect plays once
+        player.InsertFurnitureEffect = fx => { if (player.Visual != null) ReleaseKeptEffect(SpawnKeptEffect(fx, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc)); };
+        player.FurnitureExited += key => { if (game != null && !string.IsNullOrEmpty(key)) Send(new FunctionCubeUseRequest(key)); };
         player.MoveStateEntered += BodyStateEntered;     // ChangeState: the body's own state replaces the server's
         player.HoldLookup = (id, node) => remote?.FindHoldTarget(selfObject, id, node) ?? default;
         player.GrabLookup = (id, node) => remote?.FindGrabTarget(id, node) ?? default;
@@ -4742,7 +4760,7 @@ public partial class LiveSession : Node
     /// <summary>CNetworkService::SendRequestQuit (@0x141538820, networkservice.cpp:501-505): flushes guide state (SendFunctionCube) and sends RequestQuit(0).</summary>
     public void SendRequestQuit()
     {
-        SendGuideStates();
+        SendChannelFunctionCube();
         if (game != null) Send(new RequestQuit(RequestQuit.SelectCharacter));
     }
 
@@ -4752,7 +4770,7 @@ public partial class LiveSession : Node
     public System.Threading.Tasks.Task SendRequestQuitAndDisconnect()
     {
         System.Threading.Tasks.Task flushed = System.Threading.Tasks.Task.CompletedTask;
-        SendGuideStates();
+        SendChannelFunctionCube();
         var active = game ?? login;
         StopCombatEffects();   // before the player goes, so the blink's end restores its alpha (as OnGameToLogin)
         if (player != null && IsInstanceValid(player))

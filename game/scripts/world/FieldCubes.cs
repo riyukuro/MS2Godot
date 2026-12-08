@@ -90,6 +90,12 @@ public sealed partial class FieldCubes : Node
         // the area rule's draw and collision (FUN_1410c3670, DrawsPlacedAt), the away (FUN_1410caf20: undrawn, and out of
         // collision unless ground), and the layer the body is on now
         public bool Shown = true, Colliding = true, Away, AwayOff, LayerOn = true;
+        // the NIF drawn (FieldCubes.Furniture.cs) and the last bone looked up on it, kept: the pose asks every frame
+        public ModelData Model;
+        public string BoneName;
+        public UseFurnitureState.BoneFind BoneFound;
+        public System.Numerics.Vector3 BonePos;
+        public System.Numerics.Matrix4x4 BoneRot;
     }
 
     /// <summary>The placed cubes drawn or collided now.</summary>
@@ -259,7 +265,7 @@ public sealed partial class FieldCubes : Node
         if (me == null && !generate) { NoModel++; return; }
         var p = new Placed { Entity = e, Group = GroupOf(d, e) };
         var xf = ModelBuilder.ToGodot(e.Transform);
-        if (me != null) p.Node = Draw(e, me, xf);
+        if (me != null) { p.Node = Draw(e, me, xf); p.Model = me.Data; }
         p.Shown = cells.DrawsPlacedAt(key);
 
         var tag = new ShapeTag(e.Get("MapAttribute") ?? "", p.Group, Cell: FieldBuilder.CellOf(e));

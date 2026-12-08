@@ -221,6 +221,16 @@ public class EffectCasterKindSiteTests
             "0: RemoteLayer.SpawnKeptEffectAt, RegionSkills.Spawn with no actor (its callers are rows of this table)"),
         new("scripts/world/NpcEmoticons.cs", "SpawnKeptEffectAt(effect, at)", "RegionSkills.Spawn: CasterSystem",
             "0: CoupleEffectSystem::SpawnEffect's effect at the pair's middle, the request's +8 0 (unit_140b0e5f0_coupleeffectsystem.cpp:214-218)"),
+        // StateUseFurniture (state 0x29): the kept start effect (vfunc_4, stateusefurnituredata.cpp:194-198) and the end
+        // effect inserted once (vfunc_5, :325-331), m_nObject 1 for the own PC and 3 for another (FUN_1417b8560)
+        new("net/LiveSession.cs", "player.StartFurnitureEffect = fx => player.Visual != null ? SpawnKeptEffect(fx, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc)", "CasterMyPc",
+            "1: StateUseFurniture firstEffectStart on the own PC (stateusefurnituredata.cpp:196-198)"),
+        new("net/LiveSession.cs", "player.InsertFurnitureEffect = fx => { if (player.Visual != null) ReleaseKeptEffect(SpawnKeptEffect(fx, player.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc)", "CasterMyPc",
+            "1: StateUseFurniture firstEffectEnd on the own PC, InsertEffect (stateusefurnituredata.cpp:329-331)"),
+        new("net/RemoteLayer.Furniture.cs", "st.ActiveEffectHandle = SpawnKeptEffect(enter.StartEffect, r.Visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc)", "CasterOtherPc",
+            "3: StateUseFurniture firstEffectStart on another PC (stateusefurnituredata.cpp:196-198)"),
+        new("net/RemoteLayer.Furniture.cs", "ReleaseKeptEffect(SpawnKeptEffect(exit.EndEffect, r.Visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc)", "CasterOtherPc",
+            "3: StateUseFurniture firstEffectEnd on another PC, InsertEffect (stateusefurnituredata.cpp:329-331)"),
     };
 
     static readonly Regex Entry = new(

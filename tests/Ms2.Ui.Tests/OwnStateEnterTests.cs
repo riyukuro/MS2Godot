@@ -122,7 +122,7 @@ public class OwnStateEnterTests
         {
             [StateEnterPlay.Nothing] = 19, [StateEnterPlay.BodyState] = 12, [StateEnterPlay.Sequence] = 5,
             [StateEnterPlay.Hide] = 1, [StateEnterPlay.Effect] = 1, [StateEnterPlay.CastingBar] = 2,
-            [StateEnterPlay.Apart] = 2, [StateEnterPlay.NotOwn] = 12, [StateEnterPlay.Later] = 7,
+            [StateEnterPlay.Apart] = 3, [StateEnterPlay.NotOwn] = 12, [StateEnterPlay.Later] = 6,
         }));
     }
 
