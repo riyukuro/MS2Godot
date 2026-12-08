@@ -235,7 +235,10 @@ public class AsTextField : AsInteractiveObject
         int kept = spans.Count;
         while (kept > 0 && spans[kept - 1].Start >= from) kept--;
         spans.RemoveRange(kept, spans.Count - kept);
-        // the paragraphs laid out so far stay kept (a full layout drops the ones its text no longer has)
+        // the paragraphs laid out so far stay kept (a full layout drops the ones its text no longer has), except the old
+        // last one when the append continues it: that text is no paragraph of this one, and typing or appendText into one
+        // paragraph would otherwise keep every prefix of it
+        if (text[old.Length] != '\r') laidParagraphs.Remove(old[from..]);
         LayParagraphs(text, from, null, spans, true, max, laidParagraphs);
         return kept;
     }
@@ -347,6 +350,9 @@ public class AsTextField : AsInteractiveObject
     /// the sizes of its IMG chars in order (null: none); <see cref="paragraphKey"/>: the width, wrap, font, size and leading
     /// they were broken at.</summary>
     Dictionary<string, (List<(string Line, int Rel)> Lines, double[] Images)> laidParagraphs = new(), laidParagraphsNext = new();
+
+    /// <summary>How many laid-out paragraphs the field keeps (tests).</summary>
+    internal int KeptParagraphs => laidParagraphs.Count;
     (double, bool, string, double, double) paragraphKey;
 
     /// <summary>The width, height and ascent of each IMG char of the paragraph at <paramref name="start"/> (an index in the
