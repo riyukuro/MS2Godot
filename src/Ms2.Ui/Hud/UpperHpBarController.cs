@@ -414,10 +414,20 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
     /// <summary>UIUpperHpBar::RemoveBuff (:365) with the owner and the key.</summary>
     public void RemoveBuff(int ownerId, int key)
     {
-        if (EntityOfOwner(ownerId, key) is not { } e) return;
-        // UpperHpBarEntity::RemoveBuff (:155): before the clip the pending buff goes; else the owner's strip removes it
-        if (e.Clip == null) { e.Pending.Remove(key); return; }
-        if (e.Buffs.TryGetValue(ownerId, out var s)) s.Manager.RemoveEffect(key);
+        var e = EntityOfOwner(ownerId, key);
+        if (e != null)
+        {
+            // UpperHpBarEntity::RemoveBuff (:155): before the clip the pending buff goes; else the owner's strip removes it
+            if (e.Clip == null) { e.Pending.Remove(key); return; }
+            if (e.Buffs.TryGetValue(ownerId, out var s)) s.Manager.RemoveEffect(key);
+        }
+        else if (Lapenshard?.Buff?.OwnerId != ownerId)
+        {
+            // The client passes PCBase* to RemoveBuff before WorldService drops the object (worldservice_1.cpp:3216), so
+            // GetEntity(actor) still finds the entity (whose m_clip was created before SetBuff, uiupperhpbar.cpp:298,336)
+            // even when an untracked owner's shield effect has no icon in m_buffs.
+            return;
+        }
         // (:160-170) the owner's shield effect going ends the lapenshard shield bar that shows it
         if (ShieldOf(ownerId) is { } shield && shield.Key == key && Lapenshard is { IsLoaded: true } ui
             && ui.Buff is { } shown && shown.Key == shield.Key)

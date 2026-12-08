@@ -1493,8 +1493,8 @@ public sealed partial class RemoteLayer : Node3D
             {
                 case UserAddedEvent add:
                     if (add.User.User.CharacterId == selfCharacter) break;
-                    // a replaced or leaving PC: ~PC frees its kept invincible effect m_n1060 (pc.cpp:764-768)
-                    if (users.Remove(add.User.ObjectId, out var old)) { Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Buffs?.ClearAll(); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
+                    // a replaced or leaving PC: PCBase::vfunc_15 (pcbase.cpp:873) clears buffs while the PC is still in the map (worldservice_1.cpp:3216-3220)
+                    if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); users.Remove(add.User.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
                     if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
                     TargetBar()?.Track(added.ObjectId);
@@ -1512,13 +1512,14 @@ public sealed partial class RemoteLayer : Node3D
                     // hangs on the PC's own model ("Scene Root", attachToNode: CNifEffect::AttachToModelNode,
                     // nifeffectparam.cpp:1079-1108), which leaves the scene with the PC, and its sound is onlyCasterMyPC:
                     // nothing shows, so FreeRidee plays no effect
-                    if (users.Remove(rem.ObjectId, out var gone))
+                    if (users.TryGetValue(rem.ObjectId, out var gone))
                     {
+                        gone.Buffs?.ClearAll();                  // PCBase::vfunc_15 (pcbase.cpp:873) before m_118.RemoveKey (worldservice_1.cpp:3216-3220)
+                        users.Remove(rem.ObjectId);
                         ClearRemoteFurniture(rem.ObjectId);
                         gone.Invincible.End(null, RegionFx);   // ~PC, pc.cpp:764-768
                         Hud?.Remove(gone.ObjectId);
                         if (gone.Pvp.HasPoint) PvpPcLeft?.Invoke(gone.CharacterId);   // ~PC, pc.cpp:759-761
-                        gone.Buffs?.ClearAll();                  // ~AdditionalCliList: the keep effects removed
                         gone.Body?.Tails?.Set.Clear();           // ~PC's tail loop (pc.cpp:785-789)
                         remoteMagics.Remove(rem.ObjectId);
                         hitEffects.Remove(rem.ObjectId);

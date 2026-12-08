@@ -2927,6 +2927,9 @@ public partial class LiveSession : Node
     {
         if (remote == layer)
         {
+            // WorldService::FUN_141bbc580 (worldservice_1.cpp:10029-10034): every field actor runs PCBase::vfunc_15
+            // (AdditionalCliList::ClearAll) while still in the maps, before the field objects and target bar clear
+            layer.ClearBuffsOnFieldUnload();
             layer.OwnRemovals.FieldLeft();
             remote = null;
             PcHud.Clear();

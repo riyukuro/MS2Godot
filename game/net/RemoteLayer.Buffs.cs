@@ -150,6 +150,16 @@ public partial class RemoteLayer
         npcBuffs.Remove(objectId);
     }
 
+    /// <summary>WorldService::FUN_141bbc580 (worldservice_1.cpp:10029-10034): on field unload every GameObject in m_0b8 runs
+    /// PCBase::vfunc_15 (pcbase.cpp:873 -> AdditionalCliList::ClearAll) before the object maps are emptied (:10055-10060),
+    /// so RemoveBuffUI -> UIUpperHpBar::RemoveBuff still finds GetShield and plays the lapenshard shield bar's end.</summary>
+    internal void ClearBuffsOnFieldUnload()
+    {
+        foreach (var l in npcBuffs.Values) l.ClearAll();
+        npcBuffs.Clear();
+        foreach (var r in users.Values) r.Buffs?.ClearAll();
+    }
+
     /// <summary>
     /// CameraMgr FUN_140a18070 (m_1b0), the balloon's camera test (UIBuffBalloon vfunc_2 / vfunc_5): set by FUN_140ae9ed0
     /// (camera.cpp:803) when FUN_140aec4c0 makes the field's camera entity, which WorldService::OnObjectCreated runs for the
