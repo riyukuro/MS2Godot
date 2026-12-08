@@ -38,7 +38,7 @@ public partial class Main : Node3D
         var sw = System.Diagnostics.Stopwatch.StartNew();
         packs = PackSet.Shared(data);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(nifxml), packs);
-        var (character, anim, md, dir) = Look.PlayerLook.Build(builder, packs);
+        var (character, anim, md, dir) = Look.PlayerLook.Build(builder, packs, enchantGlow: true);
         AddChild(character);
         player = anim;
         if (System.Array.IndexOf(args, Flag.BATTLE) >= 0)

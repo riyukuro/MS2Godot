@@ -85,7 +85,9 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     /// <summary>vfunc_67 (@0x140e71290): the bag dropped, the target forgotten.</summary>
     public override void Close()
     {
-        if (closing) return;
+        // a close at once while the close tween runs still unloads now (UIDialog::vfunc_68, uidialog.cpp:620-633), so the
+        // inventory gets its break and lock buttons back
+        if (closing) { base.Close(); return; }
         closing = true;
         TargetUid = 0;
         Pet = Badge = null;

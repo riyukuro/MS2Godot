@@ -252,4 +252,26 @@ public class ItemAutoUseOptionTests
         }
         else TestContext.WriteLine("no level-limited consumable in this data");
     }
+
+    [Test]
+    [GameData]
+    public void AShiftClickOnARowLinksItsItemIntoTheChat()
+    {
+        // Slot::vfunc_15 (@0x140f4e340, uiitemautouseoptiondialog.cpp:277-283): CPetManager::FindItemById of the row's id, then
+        // FUN_140d2cfc0 (the chat link); a row whose item the pet does not hold links nothing
+        int id = ConsumableId();
+        var (c, h, _, _) = Open(new PetOption(2, 70f, id));
+        var item = Ms2.Ui.Items.Item.Create(c.Model.Tables.Items, id, 3);
+        item.Uid = 0x61;
+        c.FindPetItem = i => i == id ? item : null;
+        var linked = new List<Ms2.Ui.Items.Item>();
+        c.LinkItem = linked.Add;
+        Assert.That(c.OnCallback("notifySlotShiftClick", new object[] { ItemAutoUseOptionController.SlotName(0) }), Is.True, "row 0 handled");
+        Assert.That(linked.Select(i => i.Uid), Is.EqualTo(new[] { 0x61L }), "row 0's item linked");
+        Assert.That(c.OnCallback("notifySlotShiftClick", new object[] { ItemAutoUseOptionController.SlotName(1) }), Is.True, "row 1 handled");
+        Assert.That(linked.Count, Is.EqualTo(1), "row 1 holds no item: nothing linked");
+        c.FindPetItem = _ => null;
+        c.OnCallback("notifySlotShiftClick", new object[] { ItemAutoUseOptionController.SlotName(0) });
+        Assert.That(linked.Count, Is.EqualTo(1), "the pet no longer holds row 0's item: nothing linked");
+    }
 }

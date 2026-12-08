@@ -65,6 +65,9 @@ public partial class LiveSession : Node
     /// <summary>A live session is running: the field's offline npcs, mobs and portal walking stay off; the server's replace them.</summary>
     public static bool Active => Instance != null;
 
+    /// <summary>The other players' enchant glow after the option changed (the own player's goes through PlayerLook).</summary>
+    public int RefreshRemoteEnchantGlows(bool on) => remote?.RefreshEnchantGlows(on) ?? 0;
+
     readonly byte[] machine = new byte[16];
     TcpTransport login, game;
     Func<bool> inGame;
@@ -1051,6 +1054,21 @@ public partial class LiveSession : Node
         if (Me?.User is { } u && u.CharacterId == characterId && OwnLook() is { } worn)
             return new CharacterLook(characterId, u.Name ?? "", u.Gender, u.Job, worn, u.Skin);
         return remote?.LookOfCharacter(characterId);
+    }
+
+    /// <summary>The enchant dialog's re-read item put back where it is held: a worn equip into the worn lists (the client's
+    /// in-place body read, UIItemEnchantDialog::UpdateItemFromPacket) and its glow brought to the new level on the kept models
+    /// (RestoreItem, uiitemenchantdialog.cpp:1175-1182: SetItem + FUN_1411dd280, no model rebuilt; a failure, an armor piece
+    /// or a level in the same glow grade changes nothing on the body); a bag item as an inventory update.</summary>
+    void StoreEnchantedItem(EquipItem item)
+    {
+        if (Me.ReplaceWornItem(item))
+        {
+            if (player != null && GodotObject.IsInstanceValid(player)
+                && Look.PlayerLook.RefreshWorn(player, OwnLook(), HeldItem.WornEquip(WornLayer)) > 0)
+                OwnBuffList?.ApplyAlphaBlending();
+        }
+        else Items.Apply(new ItemMessage.Update(item.Uid, item));
     }
 
     /// <summary>The own body follows a change of its worn items (<see cref="Look.PlayerLook.Redress"/>): MyPC::vfunc_127 /
@@ -3781,8 +3799,9 @@ public partial class LiveSession : Node
                 try
                 {
                     EnchantBook.Send = SendEnchant;
-                    EnchantBook.StoreItem = i => Items.Apply(new ItemMessage.Update(i.Uid, i));
-                    var m = ItemEnchantMessage.Read(p.Reader(), Items.Get, game.Profile);   // CSceneStateGame::OnItemEnchant (scenestategame.cpp:6101)
+                    EnchantBook.StoreItem = StoreEnchantedItem;
+                    // CSceneStateGame::OnItemEnchant (scenestategame.cpp:6101): the result's item is FUN_1419be700's, bag or worn
+                    var m = ItemEnchantMessage.Read(p.Reader(), uid => Me.HeldByUid(Items.Get, uid), game.Profile);
                     EnchantBook.Apply(m);
                     GD.Print($"live: item enchant {m.GetType().Name}");
                 }

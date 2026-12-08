@@ -955,6 +955,15 @@ public partial class HudScene : Node, IUiStageHost
         if (systemMenu != null) systemMenu.RedCircle = show;
     }
 
+    /// <summary>The graphic option's enchant effect apply (gameoption.cpp:1442-1448): WorldService FUN_141bd41d0 (on) or
+    /// FUN_141bd4260 (off), worldservice_1.cpp:7271-7292, over every PC of the field, the own one and the others.</summary>
+    static void ToggleEnchantGlows(bool on)
+    {
+        int own = Ms2Godot.Look.PlayerLook.RefreshEnchantGlows(on);
+        int others = Ms2Godot.Net.LiveSession.Instance?.RefreshRemoteEnchantGlows(on) ?? 0;
+        GD.Print($"enchant effect {(on ? "on" : "off")}: {own} own, {others} other characters");
+    }
+
     /// <summary>The options host and its dialog model, made on first use (the house visit question needs the host's agreement before the dialog opens).</summary>
     void EnsureOptionHost()
     {
@@ -977,6 +986,7 @@ public partial class HudScene : Node, IUiStageHost
             InstrumentVolumeUpdated = () => instrumentManager?.UpdateVolume(true),
             IndividualMeterShown = ShowIndividualDps,
             ChaosMeterShown = ShowChaosDps,
+            EnchantEffectToggled = ToggleEnchantGlows,
         };
         optionHost.AgreementReminder += SetAgreementReminder;
         optionHost.HasTutorial = FieldHasTutorial;
@@ -5479,7 +5489,6 @@ public partial class HudScene : Node, IUiStageHost
         c.LockDialogOpen = () => ItemLockOpen;                       // UpdateButtonState: pLock->vfunc_55() == 0
         c.BreakDialogOpen = () => ItemBreakOpen && itemBreak.Id == ItemBreakDialogController.UiId;
         c.DonationDialogOpen = () => ItemBreakOpen && itemBreak.Id == ItemBreakDialogController.DonationUiId;
-        c.ExtractionDialogOpen = () => ItemExtractionScrollOpen;   // pDlg4->vfunc_55() == 0
         c.BreakCanBreak = item => itemBreak?.Mgr?.CanBreakItem(item) ?? false;
         c.BreakAdd = item => itemBreak?.AddFromInventory(item);
         c.BreakSlotDropped = (uid, mine) => itemBreak?.DroppedOnInventory(uid, mine);

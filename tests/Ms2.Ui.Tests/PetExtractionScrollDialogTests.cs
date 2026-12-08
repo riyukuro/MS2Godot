@@ -75,6 +75,21 @@ public class PetExtractionScrollDialogTests
     }
 
     [Test, GameData]
+    public void ACloseAtOnceDuringTheCloseTweenStillUnloads()
+    {
+        // UIDialog::vfunc_68 (uidialog.cpp:620-633): the close at once during the close tween unloads now (vfunc_26, the
+        // inventory buttons redrawn). Before: the second Close returned at once and the unload never came.
+        var r = new Rig();
+        int loaded = r.InventoryRedraws;    // OnLoadComplete's own redraw
+        r.C.Close();
+        Assert.That((r.C.IsClosed, r.InventoryRedraws - loaded, r.WasClosed), Is.EqualTo((false, 0, true)), "the close tween runs");
+        r.C.CloseAtOnce();
+        Assert.That((r.C.IsClosed, r.InventoryRedraws - loaded), Is.EqualTo((true, 1)), "the close at once unloads");
+        for (int i = 0; i < 120; i++) r.Host.Player.Tick();
+        Assert.That(r.InventoryRedraws - loaded, Is.EqualTo(1), "one unload");
+    }
+
+    [Test, GameData]
     public void LoadsWithTheTwoSlotsBoundAndOkOff()
     {
         var r = new Rig();

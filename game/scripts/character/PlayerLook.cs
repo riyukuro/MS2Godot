@@ -23,10 +23,13 @@ public static class PlayerLook
     /// The model in the live (or chosen, or starter) look. <paramref name="dress"/> changes the items the model is dressed in: the gacha
     /// shop's avatar puts its preview items over the player's own (null: the look as it is). <paramref name="other"/> is another
     /// character's look (the dungeon closing photo's copies of the party): its gender, items and skin instead of the own look, with
-    /// none of the command line's or the flow's overrides.
+    /// none of the command line's or the flow's overrides. <paramref name="enchantGlow"/> hangs the weapons' enchant glow: the
+    /// field's characters only, since a dialog avatar's equip models hang none (CEquipModel::FUN_141203cf0, equipmodel.cpp:1321-1335,
+    /// on an AvatarPC model glows only a beauty item, which a weapon is not).
     /// </summary>
     public static (Node3D visual, AnimationPlayer anim, ModelData body, string bodyDir) Build(ModelBuilder builder, PackSet packs,
-        Func<IReadOnlyList<EquipItem>, IReadOnlyList<EquipItem>> dress = null, CharacterLook other = null, SkinColor? skinOverride = null)
+        Func<IReadOnlyList<EquipItem>, IReadOnlyList<EquipItem>> dress = null, CharacterLook other = null, SkinColor? skinOverride = null,
+        bool enchantGlow = false)
     {
         int gender = 1, job = 10, skinRow = 0;
         var rows = new Dictionary<string, int>();
@@ -66,7 +69,7 @@ public static class PlayerLook
                 }
                 if (dress != null) items = dress(items);
                 if (skinOverride != null) skin = skinOverride;
-                var equip = new EquipApplier(packs, builder) { Palettes = palettes };
+                var equip = new EquipApplier(packs, builder) { Palettes = palettes, EnchantGlow = enchantGlow };
                 equip.Apply(visual, md, gender, items, skin?.Primary, skin?.Secondary);
                 visual.SetMeta(FaceTexture.FaceItemMeta, equip.FaceItem(visual));
                 dressers.AddOrUpdate(visual, new Dresser(equip, builder, packs));
@@ -109,12 +112,28 @@ public static class PlayerLook
     /// test of PC::vfunc_69, pc.cpp:3096-3101). <paramref name="held"/> is the held item worn on layer 5 (HeldItem.WornEquip,
     /// PC::vfunc_127 from FUN_14165f1f0). False when this body was not built here.
     /// </summary>
-    public static bool Redress(Player player, IEnumerable<EquipItem> items, EquipSlot? force = null, EquipItem held = null)
+    public static bool Redress(Player player, IEnumerable<EquipItem> items, EquipSlot? force = null, EquipItem held = null) =>
+        Dress(player, items, force, held, true) >= 0;
+
+    /// <summary>
+    /// A worn item read again in place (an enchant result): the worn items and their glows are brought up to date, and only a
+    /// slot whose model changed is rebuilt (then the player takes the new rig and face as in <see cref="Redress"/>). The slots
+    /// rebuilt: 0 when no model changed (UIItemEnchantDialog::RestoreItem, uiitemenchantdialog.cpp:1175-1182, sets the item
+    /// and refreshes its glow, no model); -1 when this body was not built here.
+    /// </summary>
+    public static int RefreshWorn(Player player, IEnumerable<EquipItem> items, EquipItem held = null) =>
+        Dress(player, items, null, held, false);
+
+    /// <summary>Reapply on the body <see cref="Build"/> dressed, then the new rig and face (<paramref name="always"/>: even when no
+    /// slot was rebuilt). The slots rebuilt, -1 when this body was not built here.</summary>
+    static int Dress(Player player, IEnumerable<EquipItem> items, EquipSlot? force, EquipItem held, bool always)
     {
         var visual = player?.Visual;
-        if (visual == null || !GodotObject.IsInstanceValid(visual) || items == null || !dressers.TryGetValue(visual, out var d)) return false;
+        if (visual == null || !GodotObject.IsInstanceValid(visual) || items == null || !dressers.TryGetValue(visual, out var d)) return -1;
         int faceBefore = d.Equip.FaceItem(visual);
-        if (!d.Equip.Reapply(visual, items, force, held)) return false;
+        if (!d.Equip.Reapply(visual, items, force, held)) return -1;
+        int rebuilt = d.Equip.SlotsRebuilt;
+        if (rebuilt == 0 && !always) return 0;
         player.SetWeapons(EquipApplier.RigOf(visual));
         int face = d.Equip.FaceItem(visual);
         if (face != faceBefore)
@@ -122,7 +141,17 @@ public static class PlayerLook
             visual.SetMeta(FaceTexture.FaceItemMeta, face);
             player.SetFace(FaceTexture.For(visual, d.Builder, d.Packs, player.Gender));
         }
-        return true;
+        return rebuilt;
+    }
+
+    /// <summary>The enchant glow option's toggle on every body <see cref="Build"/> dressed that is still alive
+    /// (WorldService FUN_141bd41d0 / FUN_141bd4260, worldservice_1.cpp:7271-7292, over the field's PCs; EquipApplier.RefreshEnchantGlow).</summary>
+    public static int RefreshEnchantGlows(bool on)
+    {
+        int n = 0;
+        foreach (var (visual, d) in dressers)
+            if (GodotObject.IsInstanceValid(visual) && d.Equip.RefreshEnchantGlow(visual, on)) n++;
+        return n;
     }
 
     /// <summary>PC::FUN_1416591e0 / FUN_141656780 (pc.cpp:1836-1905): updates the own player's 3D skin colour pair live.</summary>

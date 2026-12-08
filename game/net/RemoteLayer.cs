@@ -127,6 +127,16 @@ public sealed partial class RemoteLayer : Node3D
     readonly LiveBanners banners;
     readonly PackSet packs;
     readonly Dictionary<int, Remote> users = new();
+
+    /// <summary>The enchant glow option's toggle on the other players (WorldService FUN_141bd41d0 / FUN_141bd4260,
+    /// worldservice_1.cpp:7271-7292, run over the field's PCs); the number refreshed.</summary>
+    public int RefreshEnchantGlows(bool on)
+    {
+        int n = 0;
+        foreach (var r in users.Values)
+            if (r.Visual != null && equip.RefreshEnchantGlow(r.Visual, on)) n++;
+        return n;
+    }
     /// <summary>Per gender: the body model, its action sequences and the animation library they are in, shared by the PCs
     /// of that gender (the first one's player loads them).</summary>
     readonly Dictionary<byte, (ModelData md, ActionAnims anims, AnimationLibrary lib)> bodies = new();
@@ -683,7 +693,7 @@ public sealed partial class RemoteLayer : Node3D
         // the field build searched map textures only; the character bodies need the character pack's own textures too
         if (!mb.TextureArchives.Contains(ModelBuilder.ModelArchive)) mb.TextureArchives = mb.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
         var packs = this.packs = field.Packs;
-        equip = new EquipApplier(packs, mb) { Palettes = new Look.ColorPalettes(packs) };
+        equip = new EquipApplier(packs, mb) { Palettes = new Look.ColorPalettes(packs), EnchantGlow = true };
         var table = Ms2Godot.World.FieldContents.Npcs(packs);   // the string language, as every npc table user asks (NpcTable.For)
         Tracker.NpcLayoutOf = id => { var r = table.Find(id); return r == null ? default : new NpcLayout(r.IsBoss, r.HasDamagedHpBarTag); };
         npcs = new NpcLayer(packs, mb, table, this)

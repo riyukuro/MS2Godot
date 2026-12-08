@@ -42,6 +42,32 @@ public class EquipmentSlotsTests
     }
 
     /// <summary>
+    /// CEquipment::CollectShownItemsInLayer (equipment.cpp:866-876) over the shown flags ApplyEquipItem sets (m_bShown[layer] =
+    /// i == 0, :2191): each item once, by its first group's slot, in slot order (m_slots is a CRBMap keyed by the slot), not in
+    /// wear order; an item whose first group takes no slot, or whose first slot a later item took, is not listed.
+    /// </summary>
+    [Test]
+    public void TheShownItemsAreEachItemsFirstSlotInSlotOrder()
+    {
+        var s = new EquipmentSlots();
+        Item outfit = Worn(1), twoHander = Worn(2), dagger = Worn(3), hat = Worn(4), noFirst = Worn(5), cape = Worn(6), over = Worn(7), skin = Worn(8);
+        s.Apply(outfit, 8, 0, new[] { 8, 9 });
+        s.Apply(twoHander, 5, 0, new[] { 5, 4 });
+        s.Apply(dagger, 4, 0, new[] { EquipmentSlots.OwnSlotGroup });   // takes LH from the two-hander; the two-hander stays at RH
+        s.Apply(hat, 3, 0, new[] { 3 });
+        s.Apply(noFirst, 2, 0, new[] { 0, 2 });     // its first group takes no slot: at slot 2 but not shown
+        s.Apply(cape, 10, 0, new[] { 10 });
+        s.Apply(over, 11, 0, new[] { 11, 10 });     // takes the cape's only slot as its second group
+        s.Apply(skin, 16, 1, new[] { 16 });
+        Assert.That(s.At(2, 0), Is.SameAs(noFirst));
+        Assert.That(s.At(10, 0), Is.SameAs(over));
+        Assert.That(s.ShownInLayer(0).Select(i => i.Uid), Is.EqualTo(new long[] { 4, 3, 2, 1, 7 }),
+            "hat (3), dagger (4), two-hander (5), outfit (8), the later item (11): slot order, each once");
+        Assert.That(s.ShownInLayer(1).Select(i => i.Uid), Is.EqualTo(new long[] { 8 }), "the layer's own items only");
+        Assert.That(s.ShownInLayer(-1).Concat(s.ShownInLayer(3)), Is.Empty);
+    }
+
+    /// <summary>
     /// Every equipment item (type 1) of the data whose model takes more than one slot, worn alone at its packet slot (the first
     /// group's; an OH first group at RH) through <see cref="EquipmentSlots.Of"/>: the item is at each slot of its model and
     /// nowhere else. The cases the auto-equip's empty-slot test meets: every top-and-bottom outfit (subtype 0x16) takes CL and

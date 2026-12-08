@@ -56,7 +56,7 @@ public partial class HudScene
             Send = live.SendLimitBreak,
             FindItem = uid => ItemEnchantDialogController.FindHeld(uid, live.Items.Get, live.Me.Equips, table),
             BagItems = cat => BagItemsOf(live, cat, table),
-            WornItems = () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, Ms2Godot.Net.LiveSession.WornLayer),
+            WornItems = () => ItemEnchantDialogController.WornLayerItems(live.Me.Equips, table, hudModel.Tables.ItemModels),
             CountByTag = tag => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, table, tag, itemUse.Error, 0),
             Profile = live.GameProfile,
             Store = item => StoreRemade(live, item),

@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// "ItemEnchantDialog", movie uiitemenchantdialog). The state is <see cref="ItemEnchantBook"/>; this controller binds the two
 /// item bags, writes the movie's setEnchantInfo / setEnchantResult objects from it, handles the movie's callbacks and runs the
 /// confirm box chain (refund, enchanted ingredient, binding, protector, payback).
-/// <para>STILL-OPEN: the failure reward page (inventory 0x4e40) and sounds (the debug buttons stay hidden; onForceEnchant is answered at admin level 0x32).</para>
+/// The debug buttons stay hidden; onForceEnchant is answered at admin level 0x32.
 /// </summary>
 public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
 {
@@ -72,6 +72,16 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     public Func<int, uint> EventRateBonus = _ => 0u;
     /// <summary>The NPC talk branch a finished result reports (state 1 success, 2 failure).</summary>
     public event Action<int> TalkBranch;
+    /// <summary>PlaySystemSound(key, ""): Enchant_ItemChoice, Enchant_Progress, Enchant_SuccessEffect, Enchant_FailEffect.</summary>
+    public event Action<string> PlaySystemSound;
+    /// <summary>FindTalkCinematic(0x4e40): the NPC talk dialog the reward page and the firework go to; null when none.</summary>
+    public Func<TalkCinematicController> Talk = () => null;
+
+    /// <summary>The unit's sound keys (uiitemenchantdialog.cpp:81-84).</summary>
+    public const string ItemChoiceSound = "Enchant_ItemChoice", ProgressSound = "Enchant_Progress",
+        SuccessSound = "Enchant_SuccessEffect", FailSound = "Enchant_FailEffect";
+    /// <summary>The reward page's title (GetStringCommon(0x956), uiitemenchantdialog.cpp:1954).</summary>
+    public const int RewardTitleCommon = 0x956;
 
     bool closing;
     readonly HashSet<string> bound = new(StringComparer.Ordinal);
@@ -99,6 +109,7 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         Book.Notice += OnNotice;
         Book.SlotReset += OnSlotReset;
         Book.Result += OnResult;
+        Book.Reward += OnReward;
         Host.Invoke("initData", Book.Mode, Feature86());
         foreach (var n in new[] { "m_forceEnchant", "m_compareEnchant", "m_debugEnchantCount" })
             if (Host.Child(n, Ani) is { } c) Host.Set(c, "visible", false);
@@ -117,6 +128,7 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
             Book.Notice -= OnNotice;
             Book.SlotReset -= OnSlotReset;
             Book.Result -= OnResult;
+            Book.Reward -= OnReward;
             Book.Restore();
             Book.IsOpen = false;
         }
@@ -144,15 +156,11 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
 
     // ---- the bags ----------------------------------------------------------------------------------------------------
 
-    /// <summary>The worn items of layer 0 (CEquipment::CollectShownItemsInLayer(list, 0), uiitemenchantdialog.cpp:887) as UI items.
-    /// <paramref name="layer"/> is the item data's worn layer (ItemDataTable.WornLayer). STILL-OPEN: the per-slot shown flag
-    /// (m_bShown, equipment.cpp:866) is not in the worn list; every worn item of the layer counts as shown. STILL-OPEN: the
-    /// client walks its worn map in CAtlMap hash order (equipment.cpp:868); the list here is the worn list's own order.</summary>
-    public static IEnumerable<Item> WornLayerItems(IEnumerable<EquipItem> worn, ItemDataTable table, Func<int, int?> layer)
-    {
-        foreach (var e in worn ?? Array.Empty<EquipItem>())
-            if (e != null && (layer(e.Id) ?? 0) == 0 && InventoryController.ToItem(e, table) is { } item) yield return item;
-    }
+    /// <summary>The worn items of layer 0 as UI items (CEquipment::CollectShownItemsInLayer(list, 0), uiitemenchantdialog.cpp:887):
+    /// the worn list put in the slots as ApplyEquipItem does (<see cref="EquipmentSlots.Of(IEnumerable{EquipItem}, IEnumerable{EquipItem}, ItemDataTable, ItemModelTable)"/>),
+    /// then the slots shown at layer 0 in slot order (m_bShown, equipment.cpp:873).</summary>
+    public static IEnumerable<Item> WornLayerItems(IEnumerable<EquipItem> worn, ItemDataTable table, ItemModelTable models) =>
+        worn == null ? Array.Empty<Item>() : EquipmentSlots.Of(worn, null, table, models).ShownInLayer(0);
 
     /// <summary>FUN_1419be700 (the dialog's FindItemByUid, @0x1419bef70): the inventory's item of the uid, else the worn one.</summary>
     public static Item FindHeld(long uid, Func<long, EquipItem> inventory, IEnumerable<EquipItem> worn, ItemDataTable table)
@@ -267,6 +275,7 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
             case ItemEnchantMessage.Info:
                 BindIngredients();
                 UpdateEnchantInfo();
+                PlaySystemSound?.Invoke(ItemChoiceSound);   // the info packet's handler, uiitemenchantdialog.cpp:1005
                 break;
             case ItemEnchantMessage.ChargeChanged:
                 ModifiedExp();
@@ -520,6 +529,26 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         else m.Add(("failDesc", FailStackText(item, Book.FailType)));
         if (!success) m.Add(("protect", !(Book.ProtectorId0 == 0 && Book.ProtectorId1 == 0) ? 1 : 0));   // :1056, m_208 / m_218
         Host.Invoke(Ani, "setEnchantResult", Host.Obj(m.ToArray()));
+        PlaySystemSound?.Invoke(ProgressSound);   // both results, :1058 and :1077
+    }
+
+    /// <summary>
+    /// FUN_1419c90b0 (@0x1419c90b0, uiitemenchantdialog.cpp:1943-1956), after a failure's result: the reward item (its id at its
+    /// own rank, GetItemRank, count clamped) when the count is above 0, and the merat amount; with either, the talk dialog's reward
+    /// page titled common 0x956 with no meso and no exp.
+    /// </summary>
+    void OnReward(int itemId, int count, long merat)
+    {
+        if (closing) return;
+        var items = new List<Item>();
+        if (count > 0 && Model?.Tables.Items is { } table && table.Get(itemId) is { } data)
+        {
+            var item = Item.Create(data, 1);
+            item.SetCountClamped(count);
+            items.Add(item);
+        }
+        if (items.Count == 0 && merat == 0) return;
+        Talk()?.ShowRewardPage(items, Model?.Tables.Common(RewardTitleCommon) ?? "", 0, 0, merat);
     }
 
     /// <summary>FormatFailStackText (@0x1419c7f50, uiitemenchantdialog.cpp:1771): empty without an item or a positive count.</summary>
@@ -554,10 +583,16 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
                 ClearFill();
                 return true;
             case "oncomplete":
-                TalkBranch?.Invoke(Book.State);
-                Book.Complete();
+            {
+                // OnComplete (@0x1419c10e0, uiitemenchantdialog.cpp:764-776): step 3 and RestoreItem, the list again, the
+                // success sound and the talk dialog's firework or the failure sound, the talk state last (UpdateTalkState)
+                int state = Book.Complete();
                 BindEnchantable();
+                if (state == 1) { PlaySystemSound?.Invoke(SuccessSound); Talk()?.PlayFireworkEffect(); }
+                else if (state == 2) PlaySystemSound?.Invoke(FailSound);
+                TalkBranch?.Invoke(state);
                 return true;
+            }
             case "onselectequipingredient":
                 if (args.Length == 0) return false;
                 Step(Book.SelectIngredient(Uid(args[0]), args.Length > 1 && Rt.ToBoolean(args[1]) ? (byte)1 : (byte)0));

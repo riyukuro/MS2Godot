@@ -249,9 +249,8 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public void ShowFrameRate(bool shown) => FrameRateShown?.Invoke(shown);
     /// <summary>
     /// WorldService::FUN_141bd41d0 / FUN_141bd4260 (gameoption.cpp:1442-1448, worldservice_1.cpp:7271-7292):
-    /// toggles weapon/gear enchant effect visibility across field PCs.
-    /// STILL-OPEN: field PC equipment enchant glow effects (CEquipment::FUN_1411e6e70 / FUN_1411ea320) are not
-    /// ported yet, so HudScene has no subscriber for EnchantEffectToggled.
+    /// toggles weapon/gear enchant effect visibility across field PCs (HudScene.ToggleEnchantGlows: each character's
+    /// CEquipment::FUN_1411e6e70 / FUN_1411ea320 through EquipApplier.RefreshEnchantGlow).
     /// </summary>
     public Action<bool> EnchantEffectToggled;
     public void EnchantEffectChanged(bool on) => EnchantEffectToggled?.Invoke(on);

@@ -49,6 +49,10 @@ public sealed class EquipApplier
         public readonly Dictionary<int, Dictionary<int, int>> Presets = new();         // itemdata/{prefix}.xml: item -> tool itemPreset
         public readonly Dictionary<int, int> Subtypes = new();                         // item -> limit type==1 subtype (weapon kind)
         public readonly Dictionary<int, string> CharacterIdle = new();                 // item -> its <effect characterIdle>
+        public readonly Dictionary<int, int> EnchantShapes = new();                    // item -> its <effect enchantShape> when not 1
+        public readonly HashSet<int> Glows = new();                                    // items that can carry the enchant glow
+        public readonly HashSet<int> Skins = new();                                    // items with a skinType (outfit layer)
+        public Ms2.Formats.World.EnchantEffectTable Enchants;                          // table/itemdata.xml enchant rows
         public Ms2.Ui.Skills.WeaponActionTable WeaponActions;                          // table/weaponaction.xml
         public readonly HashSet<int> RowsRead = new();                                 // GMS2: items whose per-item file was read
         Ms2.Ui.Items.ItemFiles files;
@@ -96,9 +100,18 @@ public sealed class EquipApplier
         var prop = e.Descendants("property").FirstOrDefault();
         if ((string)prop?.Attribute("type") == "1" && int.TryParse((string)prop.Attribute("subtype"), out int st))
             shared.Subtypes[i] = perItemFile ? Ms2.Ui.Items.ItemData.Gms2EquipSubtype(i, 1, st) : st;   // the GMS2 file's subtype is not the kind
-        // ItemEffect::Load (itemdatastruct.cpp:1609-1625): <effect characterIdle> of the item itself
-        if ((string)e.Descendants("effect").FirstOrDefault()?.Attribute("characterIdle") is { Length: > 0 } fx)
+        // CItemData::FUN_14053d2f0 (itemdata.cpp:853-921) on the property type and the weapon kind; type 23's model group test
+        // is not read here (no worn type 23 item draws a weapon Point01)
+        int.TryParse((string)prop?.Attribute("type"), out int type);
+        if (Ms2.Formats.World.EnchantEffectTable.CanGlow(type, shared.Subtypes.GetValueOrDefault(i))) shared.Glows.Add(i);
+        // HasSkinType (itemdata.cpp:756): skinType set; the GMS2 outfits write property@skin="1" instead (ItemData.HasSkinType)
+        if (int.TryParse((string)prop?.Attribute("skinType"), out int skin) && skin != 0
+            || int.TryParse((string)prop?.Attribute("skin"), out skin) && skin != 0) shared.Skins.Add(i);
+        // ItemEffect::Load (itemdatastruct.cpp:1609-1625): <effect characterIdle> and enchantShape (default 1) of the item itself
+        var effect = e.Descendants("effect").FirstOrDefault();
+        if ((string)effect?.Attribute("characterIdle") is { Length: > 0 } fx)
             characterIdle[i] = fx;
+        if (int.TryParse((string)effect?.Attribute("enchantShape"), out int shape) && shape != 1) shared.EnchantShapes[i] = shape;
     }
 
     /// <summary>The weapon kind of an item (its subtype; on GMS2 the id-group kind, not the file's 0 or 16).</summary>
@@ -290,6 +303,12 @@ public sealed class EquipApplier
         /// <summary>The held item worn on layer 5 (HeldItem.WornEquip), null without one, and the worn right and left hand
         /// types under it (PC::FUN_141655ee0), which PC::FUN_141658150 still reads for the left hand.</summary>
         public EquipItem Held; public int WornRhSubtype, WornLhSubtype;
+        /// <summary>Every worn item of both layers (the outfit's layer 0 item under a skin, for the enchant glow).</summary>
+        public List<EquipItem> Worn = new();
+        /// <summary>The enchant glow nodes hung on the weapons' Point01 nodes (<see cref="PlayEnchantGlows"/>).</summary>
+        public readonly List<Node3D> GlowNodes = new();
+        /// <summary>The glow file each slot's glow was made from by the last <see cref="PlayEnchantGlows"/> (none while off).</summary>
+        public readonly Dictionary<EquipSlot, string> GlowNifs = new();
     }
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node3D, BuiltLook> looks = new();
 
@@ -316,8 +335,10 @@ public sealed class EquipApplier
         Hide(look);
         PlaceCap(look);
         look.Keys = WornEquips.Shown(list);
+        look.Worn = items as List<EquipItem> ?? items.ToList();
         SaveRig(visual, look);
         PlayIdleEffects(visual, look, items);
+        PlayEnchantGlows(visual, look, EnchantEffectShown());
     }
 
     /// <summary>
@@ -325,7 +346,7 @@ public sealed class EquipApplier
     /// (CEquipment::FUN_1411e36e0 resets and re-stores the slot's items, FUN_1411e3bd0 clears them, then RefreshModel
     /// rebuilds the merged model; here the other slots keep their nodes). The old nodes are freed (QueueFree), the body
     /// is not rebuilt, and the hidden body and item meshes are worked out again from the parts that remain.
-    /// Returns the number of slots rebuilt; false when the character was not applied by this applier.
+    /// <see cref="SlotsRebuilt"/> holds the number of slots rebuilt; false when the character was not applied by this applier.
     /// </summary>
     public bool Reapply(Node3D visual, IEnumerable<EquipItem> items, EquipSlot? force = null, EquipItem held = null)
     {
@@ -335,7 +356,17 @@ public sealed class EquipApplier
         var now = WornEquips.Shown(list);
         var slots = WornEquips.Changed(look.Keys, now);
         if (force is { } f && WornEquips.DrawsModel(f) && !slots.Contains(f)) slots.Add(f);
-        if (slots.Count == 0) return true;
+        SlotsRebuilt = slots.Count;
+        if (slots.Count == 0)
+        {
+            // No model changed (an enchant result, an item under a skin taken off or put on): the worn items still change,
+            // and with them the glow, as CEquipItem::FUN_1411dd280 (equipitem.cpp:499-518) refreshes it on the kept models.
+            look.Worn = items as List<EquipItem> ?? items.ToList();
+            foreach (var item in list)
+                if (look.Parts.TryGetValue(item.Slot, out var part)) part.Item = item;
+            SyncEnchantGlows(visual, look, EnchantEffectShown());
+            return true;
+        }
         var model = visual.GetNodeOrNull<Node3D>("Model");
         var namesBefore = NodeNamesOf(look);
         foreach (var slot in slots)
@@ -358,6 +389,8 @@ public sealed class EquipApplier
         }
         SaveRig(visual, look);
         look.Keys = now;
+        look.Worn = items as List<EquipItem> ?? items.ToList();
+        PlayEnchantGlows(visual, look, EnchantEffectShown());
         return true;
     }
 
@@ -826,27 +859,173 @@ public sealed class EquipApplier
                 }
                 else if (itemNodes.Contains(name)) { IdleEffectsOpen++; continue; }
                 else parent = model;    // no node of that name anywhere: the graph root
-                Node3D fx;
-                try { fx = Ui.EffectNif.Build(mb, packs, part); }
-                catch (Exception ex) { GD.PushWarning($"item {item.Id} idle effect {part.FilePath}: {ex.Message}"); continue; }
-                Node3D holder = parent;
-                if (!(part.UpdateTranslate && part.UpdateRotation && part.UpdateScale))
-                {
-                    holder = new Ui.SeparateNode3D(part.UpdateTranslate, part.UpdateRotation, part.UpdateScale);
-                    parent.AddChild(holder);
-                }
-                fx.Name = $"itemfx_{item.Id}_{fx.Name}";
-                if (holder is Ui.SeparateNode3D) holder.Name = $"itemfx_{item.Id}_separate";
-                fx.Visible = part.StartDelay <= 0;
-                holder.AddChild(fx);
-                IdleEffects++;
-                var tree = (Engine.GetMainLoop() as SceneTree);
-                if (part.StartDelay > 0 && tree != null)
-                    tree.CreateTimer(part.StartDelay).Timeout += () => { if (GodotObject.IsInstanceValid(fx)) fx.Visible = true; };
-                if (!part.Loop && part.Duration > 0 && tree != null)
-                    tree.CreateTimer(part.StartDelay + part.Duration).Timeout += () => { if (GodotObject.IsInstanceValid(fx)) fx.QueueFree(); };
+                if (HangPart(parent, part, $"itemfx_{item.Id}_", $"item {item.Id} idle effect") != null) IdleEffects++;
             }
         }
+    }
+
+    /// <summary>One nif part of an item effect built and hung under <paramref name="parent"/> (in a SeparateNode when its
+    /// update bits are not all set, FUN_14154c580), its nodes named with <paramref name="prefix"/>; a start delay shows it
+    /// later and a part that does not loop goes after its duration (CEffect::vfunc_9). Null when the nif cannot be built.</summary>
+    Node3D HangPart(Node3D parent, Ms2.Formats.World.EffectPart part, string prefix, string what)
+    {
+        Node3D fx;
+        try { fx = Ui.EffectNif.Build(mb, packs, part); }
+        catch (Exception ex) { GD.PushWarning($"{what} {part.FilePath}: {ex.Message}"); return null; }
+        Node3D holder = parent;
+        if (!(part.UpdateTranslate && part.UpdateRotation && part.UpdateScale))
+        {
+            holder = new Ui.SeparateNode3D(part.UpdateTranslate, part.UpdateRotation, part.UpdateScale);
+            parent.AddChild(holder);
+        }
+        fx.Name = prefix + fx.Name;
+        if (holder is Ui.SeparateNode3D) holder.Name = prefix + "separate";
+        fx.Visible = part.StartDelay <= 0;
+        holder.AddChild(fx);
+        var tree = (Engine.GetMainLoop() as SceneTree);
+        if (part.StartDelay > 0 && tree != null)
+            tree.CreateTimer(part.StartDelay).Timeout += () => { if (GodotObject.IsInstanceValid(fx)) fx.Visible = true; };
+        if (!part.Loop && part.Duration > 0 && tree != null)
+            tree.CreateTimer(part.StartDelay + part.Duration).Timeout += () => { if (GodotObject.IsInstanceValid(fx)) fx.QueueFree(); };
+        return fx;
+    }
+
+    /// <summary>Whether this applier's characters show the enchant glow (the field's players; a dialog's avatar does not).</summary>
+    public bool EnchantGlow;
+    /// <summary>The slots the last <see cref="Reapply"/> rebuilt (0: no model changed, only the worn items and glows).</summary>
+    public int SlotsRebuilt { get; private set; }
+    /// <summary>The graphic option "show enchant effect" (GameOption m_bEnchantEffect, gameoption.cpp:1442-1448); tests set it.</summary>
+    public static Func<bool> EnchantEffectShown = () => GameOptions.Current?.GraphicOption?.ShowEnchantEffect ?? true;
+    /// <summary>Enchant glow effects hung since start, and the glow parts left out (not attached to their node).</summary>
+    public int EnchantGlows, EnchantGlowsOpen;
+    readonly List<(MeshInstance3D Mesh, Transform3D Point)> glowPoints = new();
+
+    /// <summary>The enchant glow nodes on a character this applier built (for the checks); 0 when none.</summary>
+    public int GlowNodes(Node3D visual)
+    {
+        if (!looks.TryGetValue(visual, out var l)) return 0;
+        int n = 0;
+        foreach (var g in l.GlowNodes) if (GodotObject.IsInstanceValid(g) && !g.IsQueuedForDeletion()) n++;
+        return n;
+    }
+
+    /// <summary>
+    /// The option toggle (WorldService FUN_141bd41d0 / FUN_141bd4260, worldservice_1.cpp:7271-7292, run from the graphic
+    /// option's apply, gameoption.cpp:1442-1448): every character's CEquipment refreshes its glow (FUN_1411e6e70,
+    /// equipment.cpp:1972) or takes effect slot 2 off each model (FUN_1411ea320, equipment.cpp:1758). False when this
+    /// applier did not build <paramref name="visual"/>.
+    /// </summary>
+    public bool RefreshEnchantGlow(Node3D visual, bool on)
+    {
+        if (visual == null || !GodotObject.IsInstanceValid(visual) || !looks.TryGetValue(visual, out var look)) return false;
+        PlayEnchantGlows(visual, look, on);
+        return true;
+    }
+
+    /// <summary>
+    /// CEquipItem::FUN_1411dd280 (equipitem.cpp:499-518): an item that can glow (CItemData::FUN_14053d2f0) puts the glow on
+    /// each of its models while the option is on; CEquipModel::FUN_141200230 (equipmodel.cpp:546-559) hangs the effect
+    /// FUN_141203830 names in effect slot 2 on the model's Point01 node (none: no glow), and FUN_141203660 (:1241-1280) takes
+    /// the slot's old effect off first and makes nothing for an empty name. Here the old glow nodes go, then each worn item's
+    /// glow hangs on its weapon's Point01 (one per hand model; a kfm weapon's own Point01 bone).
+    /// </summary>
+    void PlayEnchantGlows(Node3D visual, BuiltLook look, bool shown)
+    {
+        foreach (var g in look.GlowNodes)
+            if (GodotObject.IsInstanceValid(g) && !g.IsQueuedForDeletion()) { g.Name = "old_" + g.Name; g.QueueFree(); }
+        look.GlowNodes.Clear();
+        look.GlowNifs.Clear();
+        if (!EnchantGlow || !shown) return;
+        var rig = RigOf(visual);
+        foreach (var (slot, part) in look.Parts)
+        {
+            string xml = EnchantNif(look, part.Item);
+            if (xml.Length == 0) continue;
+            look.GlowNifs[slot] = xml;
+            effects ??= new Ms2.Formats.World.EffectTable(packs);
+            var parts = Ms2.Formats.World.EffectRandom.PlayList(effects.Get(xml), 0, Ms2.Formats.World.EffectRandom.Tick, idleParts);
+            if (parts.Count == 0) continue;
+            glowPoints.Clear();
+            rig?.WeaponPoints(slot, glowPoints);
+            foreach (var (mesh, point) in glowPoints)
+                HangGlow(look, mesh, new Node3D { Transform = point }, slot, parts);
+            if (glowPoints.Count == 0 && kfmWeapons.TryGetValue(look.Skel, out var bySlot) && bySlot.TryGetValue(slot, out var w)
+                && GodotObject.IsInstanceValid(w) && w.FindBone(Ms2.Formats.World.EffectAttachRule.WeaponPointNode) is int bone and >= 0)
+                HangGlow(look, w, new BoneAttachment3D { BoneName = w.GetBoneName(bone) }, slot, parts);
+        }
+    }
+
+    void HangGlow(BuiltLook look, Node3D owner, Node3D point, EquipSlot slot, List<Ms2.Formats.World.EffectPart> parts)
+    {
+        point.Name = $"itemenchant_{slot}";
+        owner.AddChild(point);
+        int hung = 0;
+        foreach (var part in parts)
+        {
+            if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath)) continue;
+            // the glow files hang one looping nif on the node they are given (attachToNode, applyNodeTransform, no parentNode)
+            if (!part.AttachToNode || !part.ApplyNodeTransform) { EnchantGlowsOpen++; continue; }
+            if (HangPart(point, part, $"itemenchant_{slot}_", "enchant glow") != null) { EnchantGlows++; hung++; }
+        }
+        // a glow none of whose parts hung leaves no node behind
+        if (hung > 0) look.GlowNodes.Add(point);
+        else { owner.RemoveChild(point); point.Free(); }
+    }
+
+    /// <summary>
+    /// The glow after a change that rebuilt no model: CEquipModel::FUN_141203660 (equipmodel.cpp:1241-1280) swaps effect slot 2
+    /// only when the name FUN_141203830 gives differs. Here the glows are hung again only when some slot's glow file changed
+    /// (a grade step, an item taken off or put on under a skin, the option); the same file keeps its nodes.
+    /// </summary>
+    void SyncEnchantGlows(Node3D visual, BuiltLook look, bool shown)
+    {
+        int n = 0;
+        if (EnchantGlow && shown)
+            foreach (var (slot, part) in look.Parts)
+            {
+                string xml = EnchantNif(look, part.Item);
+                if (xml.Length == 0) continue;
+                n++;
+                if (!look.GlowNifs.TryGetValue(slot, out var had) || had != xml) { PlayEnchantGlows(visual, look, shown); return; }
+            }
+        if (n != look.GlowNifs.Count) PlayEnchantGlows(visual, look, shown);
+    }
+
+    /// <summary>
+    /// CEquipModel::FUN_141203830 (equipmodel.cpp:1284-1320): "" for an item that cannot glow; a skin (outfit layer) item takes
+    /// the glow of the item worn under it in its slot (none, or one that cannot glow: ""), in the skin's own shape when the
+    /// skin's enchantShape is 100 or more (GetEnchantNif with the skin's kind and the worn item's levels); else the item's own
+    /// CItem::GetEnchantNif (item.cpp:2113-2115).
+    /// </summary>
+    string EnchantNif(BuiltLook look, EquipItem item)
+    {
+        if (!CanGlow(item.Id)) return "";
+        var enchants = shared.Enchants ??= new Ms2.Formats.World.EnchantEffectTable(packs);
+        if (!shared.Skins.Contains(item.Id)) return OwnNif(enchants, item);
+        EquipItem under = null;
+        foreach (var w in look.Worn)
+            if (w.Slot == item.Slot && !ReferenceEquals(w, item) && !shared.Skins.Contains(w.Id)) { under = w; break; }
+        if (under == null || !CanGlow(under.Id)) return "";
+        int shape = shared.EnchantShapes.GetValueOrDefault(item.Id, 1);
+        return shape >= 100
+            ? enchants.Nif(WeaponSubtype(item.Id), under.Enchant?.Level ?? 0, under.LimitBreak?.Level ?? 0, shape)
+            : OwnNif(enchants, under);
+    }
+
+    string OwnNif(Ms2.Formats.World.EnchantEffectTable enchants, EquipItem item) =>
+        enchants.Nif(WeaponSubtype(item.Id), item.Enchant?.Level ?? 0, item.LimitBreak?.Level ?? 0, shared.EnchantShapes.GetValueOrDefault(item.Id, 1));
+
+    /// <summary>Whether an item is a skin (an outfit layer item that takes the glow of the item worn under it).</summary>
+    public bool IsSkin(int id)
+    {
+        if (!shared.Skins.Contains(id)) FindItem(id);
+        return shared.Skins.Contains(id);
+    }
+
+    bool CanGlow(int id)
+    {
+        if (!shared.Glows.Contains(id)) FindItem(id);    // the row is read with the item's model
+        return shared.Glows.Contains(id);
     }
 
     /// <summary>The record's dye, else the item model's default (customize colorPalette / defaultColorIndex).</summary>
@@ -1292,6 +1471,19 @@ public sealed class EquipApplier
 
         /// <summary>The Point01 node of the weapon worn in <paramref name="slot"/> (FUN_1411e1860 then FindPoint01Node,
         /// nifeffectparam.cpp:1146-1150): the first of its meshes whose item has one, and the node relative to that mesh.</summary>
+        /// <summary>The Point01 nodes of the weapon worn in <paramref name="slot"/>, one per hand model (CEquipItem::FUN_1411dd280
+        /// asks each of the item's models, equipitem.cpp:499-518): the first mesh of each hand group whose item has one.</summary>
+        internal void WeaponPoints(EquipSlot slot, List<(MeshInstance3D Mesh, Transform3D Point)> into)
+        {
+            EquipSlot seen = default; bool any = false;
+            foreach (var b in bindings)
+            {
+                if (b.ItemSlot != slot || b.Point01 is not { } p || !GodotObject.IsInstanceValid(b.Mesh)) continue;
+                if (any && (b.EffectiveSlot == seen || into.Count >= 2)) continue;
+                into.Add((b.Mesh, p)); seen = b.EffectiveSlot; any = true;
+            }
+        }
+
         public bool WeaponPoint(EquipSlot slot, out MeshInstance3D mesh, out Transform3D point)
         {
             foreach (var b in bindings)

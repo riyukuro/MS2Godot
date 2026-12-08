@@ -134,14 +134,21 @@ public class ItemEnchantDialogTests
     {
         var r = new Rig();
         r.Add(5);
-        int id = r.Inv[5].ItemId;
-        var worn = new[] { new EquipItem { Id = id, Uid = 90 }, new EquipItem { Id = id, Uid = 91 } };
+        var (lo, hi) = TwoOneSlotItems(r);
+        // worn in this order: the higher slot's item, the lower one's, then a second item at the higher slot (it replaces the first)
+        var worn = new[]
+        {
+            new EquipItem { Id = hi.Id, Uid = 90, Slot = (EquipSlot)hi.Slot, Amount = 1 },
+            new EquipItem { Id = lo.Id, Uid = 91, Slot = (EquipSlot)lo.Slot, Amount = 1 },
+            new EquipItem { Id = hi.Id, Uid = 92, Slot = (EquipSlot)hi.Slot, Amount = 1 },
+        };
         worn[0].Enchant.Version = 1;
         var table = r.Model.Tables.Items;
-        r.C.WornItems = () => ItemEnchantDialogController.WornLayerItems(worn, table, _ => 0);
+        r.C.WornItems = () => ItemEnchantDialogController.WornLayerItems(worn, table, r.Model.Tables.ItemModels);
         r.Book.Find = u => ItemEnchantDialogController.FindHeld(u, _ => null, worn, table);
-        Assert.That(r.C.EnchantableItems().Select(i => i.Uid), Is.EqualTo(new long[] { 5, 90, 91 }), "the bag, then the worn ones");
-        Assert.That(ItemEnchantDialogController.WornLayerItems(worn, table, _ => 1), Is.Empty, "only layer 0 is listed (uiitemenchantdialog.cpp:887)");
+        Assert.That(r.C.EnchantableItems().Select(i => i.Uid), Is.EqualTo(new long[] { 5, 91, 92 }),
+            "the bag, then the shown worn items in slot order (CollectShownItemsInLayer, uiitemenchantdialog.cpp:887; equipment.cpp:866-876)");
+        Assert.That(ItemEnchantDialogController.WornLayerItems(null, table, r.Model.Tables.ItemModels), Is.Empty);
         r.Sent.Clear();
         Assert.That(r.Book.Select(90), Is.EqualTo(EnchantStep.Sent));
         Assert.That(r.Sent.OfType<ItemEnchantSelectRequest>().Select(x => x.Uid), Is.EqualTo(new long[] { 90 }));
@@ -466,6 +473,117 @@ public class ItemEnchantDialogTests
         string expect = Ms2.Quest.ClientFormat.Format(raw, Name(r, prot), 3);
         Assert.That(warn, Is.EqualTo(expect));
         Assert.That(r.Sent.OfType<ItemEnchantRequest>(), Is.Empty);
+    }
+
+    /// <summary>Two equipment items (type 1, no skin type) of the data whose models take one slot each, their own, at two slots
+    /// (lo below hi).</summary>
+    static ((int Id, int Slot) lo, (int Id, int Slot) hi) TwoOneSlotItems(Rig r)
+    {
+        var t = r.Model.Tables;
+        var picks = new Dictionary<int, int>();
+        foreach (int id in EmotionCastTests.ItemIds(packs).Distinct())
+        {
+            if (t.Items.Get(id) is not { Type: 1, HasSkinType: false } x) continue;
+            var m = t.ItemModels.Get(x.ItemPreset);
+            if (m == null || m.SlotTypes.Count != 1 || m.FirstSlotType <= 0 || m.FirstSlotType >= EquipmentSlots.SlotCount) continue;
+            picks.TryAdd(m.FirstSlotType, id);
+            if (picks.Count == 2) break;
+        }
+        if (picks.Count < 2) Assert.Ignore("no two one-slot equipment items");
+        var o = picks.OrderBy(k => k.Key).ToArray();
+        return ((o[0].Value, o[0].Key), (o[1].Value, o[1].Key));
+    }
+
+    /// <summary>The talk dialog (uitalkcinematic, the 0x4e40 the enchant result goes to) loaded with a page shown, on the rig's
+    /// model.</summary>
+    static (UiHost, TalkCinematicController, Runtime) TalkOn(Rig r)
+    {
+        var c = new TalkCinematicController
+        {
+            Talking = true, TalkNpcId = 11000349, Content = new() { Script = "Shall we begin?" }, ButtonSet = 1,
+            NpcName = _ => "Ophelia", NpcIllust = _ => "", FileExists = _ => false,
+            ClientWidth = 1280, ClientHeight = 720, MovieScale = 1.43,
+        };
+        var (rt, p) = src.Open(c.Movie, o => o.Budget = 20_000_000);
+        p.StageW = 1837; p.StageH = 1034;
+        p.Translate = _ => null;
+        var h = new UiHost(p, c, r.Model);
+        Assert.That(h.Load(), Is.True, "talk load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 60 && !c.IsLoaded; i++) p.Tick();
+        Assert.That(c.IsLoaded, Is.True, "the talk dialog loaded");
+        return (h, c, rt);
+    }
+
+    /// <summary>
+    /// The result sounds (uiitemenchantdialog.cpp:81-84): Enchant_ItemChoice after the info packet (:1005), Enchant_Progress on
+    /// either result (:1058, :1077), and at OnComplete (:764-776) Enchant_SuccessEffect with the talk dialog's firework
+    /// (PlayFireworkEffect, uitalkcinematic.cpp:555) after a success, Enchant_FailEffect after a failure.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void TheResultPlaysItsSoundsAndASuccessFiresTheTalkFirework()
+    {
+        var r = new Rig();
+        var sounds = new List<string>();
+        r.C.PlaySystemSound += sounds.Add;
+        var (h, talk, rt) = TalkOn(r);
+        var fired = new List<string>();
+        var order = new List<string>();
+        r.C.PlaySystemSound += order.Add;
+        r.C.TalkBranch += st => order.Add($"talk state {st}");
+        h.Invoked = (_, name, _) => { if (name == "onFireworkEffect") { fired.Add(name); order.Add(name); } };
+        r.C.Talk = () => talk;
+        r.Add(5); r.Select(5, r.Info(5));
+        Assert.That(sounds, Is.EqualTo(new[] { ItemEnchantDialogController.ItemChoiceSound }));
+        var body = new EquipItem { Id = r.Inv[5].ItemId, Uid = 5 }; body.Enchant.Level = 1;
+        sounds.Clear();
+        r.Book.Apply(new ItemEnchantMessage.Success(5, body, new Dictionary<int, int> { [1] = 100 }));
+        Assert.That(sounds, Is.EqualTo(new[] { ItemEnchantDialogController.ProgressSound }));
+        order.Clear();
+        r.C.OnCallback("oncomplete", new object[0]);
+        Assert.That(sounds, Is.EqualTo(new[] { ItemEnchantDialogController.ProgressSound, ItemEnchantDialogController.SuccessSound }));
+        Assert.That(fired, Is.EqualTo(new[] { "onFireworkEffect" }), "the talk dialog's firework");
+        // OnComplete (uiitemenchantdialog.cpp:764-776): the talk state (UpdateTalkState) after the sound and the firework
+        Assert.That(order, Is.EqualTo(new[] { ItemEnchantDialogController.SuccessSound, "onFireworkEffect", "talk state 1" }));
+        r.C.OnCallback("oncomplete", new object[0]);
+        Assert.That((sounds.Count, fired.Count), Is.EqualTo((2, 1)), "a second oncomplete plays the result again");
+
+        r.Select(5, r.Info(5)); sounds.Clear(); fired.Clear();
+        r.Book.Apply(new ItemEnchantMessage.Failure(5, body, 0, 0, 0, 1));
+        r.C.OnCallback("oncomplete", new object[0]);
+        Assert.That(sounds, Is.EqualTo(new[] { ItemEnchantDialogController.ProgressSound, ItemEnchantDialogController.FailSound }));
+        Assert.That(fired, Is.Empty, "no firework after a failure");
+        r.C.OnCallback("oncomplete", new object[0]);
+        Assert.That(sounds.Count, Is.EqualTo(2), "a second oncomplete plays the failure again");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// A failure with a reward (FUN_1419c90b0, uiitemenchantdialog.cpp:1943-1956): the item (count clamped) and the merat go to
+    /// the talk dialog's reward page (ShowRewardPage, uitalkcinematic.cpp:365: "modifyReward" with title common 0x956, meso 0,
+    /// exp 0, merat, reward1 = the slot "TalkCinematic_0"). A failure without a reward shows none.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void AFailureRewardShowsTheTalkDialogsRewardPage()
+    {
+        var r = new Rig();
+        var (h, talk, rt) = TalkOn(r);
+        var pages = new List<object>();
+        h.Invoked = (_, name, args) => { if (name == "modifyReward") pages.Add(args[0]); };
+        r.C.Talk = () => talk;
+        r.Add(5); r.Select(5, r.Info(5));
+        var body = new EquipItem { Id = r.Inv[5].ItemId, Uid = 5 };
+        r.Book.Apply(new ItemEnchantMessage.Failure(5, body, 0, 0, 0, 1));
+        Assert.That(pages, Is.Empty, "no reward, no page");
+        int rewardId = r.Inv[5].ItemId;
+        r.Book.Apply(new ItemEnchantMessage.Failure(5, body, rewardId, 3, 250, 1));
+        var page = pages.Single();
+        Assert.That(Rt.ToString(h.Get(page, "title")), Is.EqualTo(r.Model.Tables.Common(ItemEnchantDialogController.RewardTitleCommon) ?? ""));
+        Assert.That((Rt.ToNumber(h.Get(page, "meso")), Rt.ToNumber(h.Get(page, "exp")), Rt.ToNumber(h.Get(page, "merat"))), Is.EqualTo((0.0, 0.0, 250.0)));
+        Assert.That(Rt.ToString(h.Get(page, "reward1")), Is.EqualTo("TalkCinematic_0"));
+        Assert.That(r.Model.ItemSlots.TryGetValue("TalkCinematic_0", out var slot) ? slot?.Item?.ItemId : (int?)null, Is.EqualTo(rewardId));
+        Assert.That(rt.Errors, Is.Empty);
     }
 
     static string Name(Rig r, Ms2.Ui.Items.Item i) => $"<FONT color='#{r.Model.Tables.Items.TextColor(i.Rarity):x}'>{r.Model.Tables.ItemName(i.ItemId)}</FONT>";

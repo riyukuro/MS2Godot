@@ -15,7 +15,8 @@ namespace Ms2.Ui.Hud;
 /// <para>The rows find their items through the pet manager (CPetManager::FindItemById / CountItems: the pet bag, then the
 /// inventory; the hooks <see cref="FindPetItem"/> / <see cref="CountPetItems"/>); a row whose item is not found shows as a locked
 /// slot with its dropdown disabled (Slot::vfunc_8's second branch). A pet bag or inventory slot dropped on a row puts its item id
-/// there (<see cref="SlotDroppedOn"/>). STILL-OPEN: the slot preview and shift-click link are not ported.</para>
+/// there (<see cref="SlotDroppedOn"/>). A row's Shift+click links its item into the chat input (<see cref="SlotShiftClick"/>);
+/// the row's tooltip is the found item's (<see cref="GetSlotTooltip"/>).</para>
 /// </summary>
 public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
 {
@@ -50,6 +51,8 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
     public Func<int, int> CountPetItems = _ => 0;
     /// <summary>Slot::FUN_140f4f030: the row swap exchanges the two rows of the pet manager's options (<see cref="PetManager.SwapOptions"/>).</summary>
     public Action<int, int> SwapSaved = (_, _) => { };
+    /// <summary>FUN_140d2cfc0 (chatlinkhelpers.cpp:578): the item linked into the chat input.</summary>
+    public Action<Item> LinkItem;
     /// <summary>The box is shown (FUN_140d73bc0 / ShowMessageBox).</summary>
     public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
 
@@ -125,6 +128,7 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
         {
             case "onclickok": OnClickOk(); return true;
             case "notifyslotuse": return SlotUse(args);
+            case "notifyslotshiftclick": return SlotShiftClick(args);
         }
         return false;
     }
@@ -136,6 +140,17 @@ public sealed class ItemAutoUseOptionController : UiController, IDragSlotOwner
         int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
         if (button == 0) Host.Push(SlotName(i));
         else if (button == 1) RemoveFromSlot(i);
+        return true;
+    }
+
+    /// <summary>NotifyDragSlot::SlotShiftClick, Slot::vfunc_15 (@0x140f4e340, uiitemautouseoptiondialog.cpp:277-283): the pet manager's
+    /// item of the row's id (CPetManager::FindItemById) linked into the chat input (FUN_140d2cfc0), then DragSlot::vfunc_15 (the slot
+    /// pushed again). A row whose item the pet no longer holds links nothing.</summary>
+    bool SlotShiftClick(object[] args)
+    {
+        if (args.Length < 1 || !ParseSlot(args[0], out int i)) return false;
+        if (FindPetItem(itemOf[i]) is { } item) LinkItem?.Invoke(item);
+        Host.Push(SlotName(i));
         return true;
     }
 

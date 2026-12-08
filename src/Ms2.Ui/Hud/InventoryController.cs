@@ -240,18 +240,16 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// <summary>The item lock dialog (0x4f08) / the item break dialog (0x4e8d) / the donation dialog (0x4e8e) is open
     /// (UIDialog::vfunc_55 == 0 of each in UpdateButtonState). Set by the host; closed when unset.</summary>
     public Func<bool> LockDialogOpen = () => false, BreakDialogOpen = () => false, DonationDialogOpen = () => false;
-    /// <summary>The item extraction scroll dialog (0x4f49) is open (UIDialog::vfunc_55 == 0 in UpdateButtonState). Set by the
-    /// host; closed when unset.</summary>
-    public Func<bool> ExtractionDialogOpen = () => false;
-    /// <summary>m_1a4 (UpdateButtonState): 0 none, 1 break, 2 donation, 3 lock, 4 item extraction open (the last one found open
-    /// wins, in that order). STILL-OPEN: 5, the pet extraction scroll dialog (0x4f4a), is not in this HUD.</summary>
+    /// <summary>m_1a4 (UpdateButtonState): 0 none, 1 break, 2 donation, 3 lock, 4 item extraction open, 5 pet extraction open
+    /// (the last one found open wins, in that order).</summary>
     public int ButtonMode { get; private set; }
 
     /// <summary>
     /// UpdateButtonState @0x141999f60. bAutoPickup: level &gt;= 1 (the auto-loot button, m_itemOption). bOpenBank: PC bang or VIP
     /// (FUN_141658f30 || IsVip, uiinventorydialog.cpp:1146), the own player's states from <see cref="PlayerItemUse"/> (none: 0); the
     /// premium club packet pushes the buttons again (scenestategame.cpp:8439-8441). An open lock dialog turns bItemBreak off (m_1a4 3); an open break
-    /// dialog (1) or donation dialog (2) turns bItemLock off; an open item extraction dialog (4) turns both off. The client's early return when none of the lock, break and
+    /// dialog (1) or donation dialog (2) turns bItemLock off; an open item extraction scroll dialog (0x4f49, 4) or pet extraction scroll dialog (0x4f4a, 5) turns both off
+    /// (uiinventorydialog.cpp:1150-1151, 1170-1181; both read through <see cref="IsDialogOpen"/>). The client's early return when none of the lock, break and
     /// extraction dialogs exists (uiinventorydialog.cpp:1152) never fires: CUIService::CreateAllDialogs (uiservice.cpp:2321, :2481,
     /// :2563, :2620-2621) registers every one of them at start, so the state is always pushed. Answering that test from this HUD's
     /// lazily made lock/break controllers left the movie's own button defaults on a first open (auto-loot disabled). Public: the
@@ -265,7 +263,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (LockDialogOpen()) { ButtonMode = 3; itemBreak = 0; }
         if (BreakDialogOpen()) { ButtonMode = 1; itemLock = 0; }
         if (DonationDialogOpen()) { ButtonMode = 2; itemLock = 0; }
-        if (ExtractionDialogOpen()) { ButtonMode = 4; itemBreak = 0; itemLock = 0; }
+        if (IsDialogOpen(ItemExtractionScrollDialogController.UiId)) { ButtonMode = 4; itemBreak = 0; itemLock = 0; }
+        if (IsDialogOpen(PetExtractionScrollDialogController.UiId)) { ButtonMode = 5; itemBreak = 0; itemLock = 0; }
         Host.Invoke("updateButtonState", Host.Obj(
             ("bAutoPickup", Pc.Level >= 1 ? 1 : 0),
             ("bItemEchant", true),
@@ -627,9 +626,6 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     public Func<bool> FloorBelow = () => true;
     /// <summary>Unk_Inventory::GetItemUseError (inventory.cpp:1578) for the local player; 0 by default.</summary>
     public Func<Item, int> ItemUseError = _ => 0;
-    /// <summary>FUN_1409e4950 (astooltip.cpp:5272): the high option text of an item, null without. STILL-OPEN: not ported,
-    /// so no host sets it and the destroy box has no option line.</summary>
-    public Func<Item, string> HighOptionText = _ => null;
 
     /// <summary>The quests that use the item (CQuestManager::GetQuestItemLinks, <see cref="UiModel.QuestItemLinks"/>).</summary>
     IReadOnlyList<QuestItemLink> QuestLinks(Item item) => Model?.QuestItemLinks?.Invoke(item) ?? Array.Empty<QuestItemLink>();
@@ -732,7 +728,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         }
         else error = Ms2.Quest.ClientFormat.Format(t.Common(0xd8), t.ItemName(item.ItemId));
         if (error.Length == 0) return false;
-        string prefix = HighOptionText(item);
+        string prefix = ItemBreakManager.HighSaOptionText(item, Model);     // FUN_1409e4950 (invenslot.cpp:1474)
         string text = string.IsNullOrEmpty(prefix) ? error : prefix + "\n" + error;
         var box = MessageBoxQueue.Create(0x11, text, null, DestroyBox);
         box.ItemUid = item.Uid;
@@ -1634,21 +1630,36 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     }
 
     /// <summary>
-    /// FUN_14140cb90 (@0x14140cb90, invenslot.cpp:1882): for a stack of more than 1, opens box 0x12 ("shopTrade") with
-    /// tag "sell", title 0x460, buttons 0x47e/0x476 and the item entry; for a single item, proceeds to
+    /// FUN_14140cb90 (@0x14140cb90, invenslot.cpp:1882-1917): a stack, or an item a quest uses
+    /// (CQuestManager::IsItemUsedByQuest, questmanager_2.cpp:1217), asks first, tag "sell", the item uid, title 0x460,
+    /// buttons 0x47e / 0x476 and the item entry: a stack, type 0x12 with s_msg_item_sell (s_msg_quest_item_sell_stack with
+    /// the quest names when a quest uses it); one quest item, type 0x11 with s_msg_quest_item_sell. Else
     /// <see cref="SellItemConfirmedStep"/> (uimessagebox.cpp:670).
-    /// STILL-OPEN: CQuestManager::IsItemUsedByQuest (quest item sell warning s_msg_quest_item_sell / s_msg_quest_item_sell_stack).
     /// </summary>
     void ShowSellDialog(Item item)
     {
         int count = (int)item.Count;
-        if (count > 1)
+        bool quest = QuestLinks(item).Count != 0;
+        if (count > 1 || quest)
         {
-            var box = MessageBoxQueue.Create(0x12, Model.Tables.Common("s_msg_item_sell") ?? "", null, SellBox);
+            var t = Model.Tables;
+            int type;
+            string text;
+            if (count > 1)
+            {
+                type = 0x12;
+                text = quest ? Ms2.Quest.ClientFormat.Format(t.Common("s_msg_quest_item_sell_stack") ?? "", QuestNames(item)) : t.Common("s_msg_item_sell") ?? "";
+            }
+            else
+            {
+                type = 0x11;
+                text = Ms2.Quest.ClientFormat.Format(t.Common("s_msg_quest_item_sell") ?? "", QuestNames(item));
+            }
+            var box = MessageBoxQueue.Create(type, text, null, SellBox);
             box.ItemUid = item.Uid;
-            box.Title = Model.Tables.Common(0x460);
+            box.Title = t.Common(0x460);
             box.SetButtonLabelIds(0x47e, 0x476, 0);
-            box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, count, count, (int)SellPriceOf(item), 1, Model.Tables.Items.TextColor);
+            box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, count, count, (int)SellPriceOf(item), 1, t.Items.TextColor);
             ShowBox(box);
         }
         else

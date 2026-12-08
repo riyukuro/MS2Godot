@@ -322,6 +322,38 @@ public sealed class MyCharacter {
 
     /// <summary>PC::GetEquipByUid (OnItemUpdate): the worn equip or outfit of the uid; null when none.</summary>
     public EquipItem EquipByUid(long uid) => (Equips ?? Array.Empty<EquipItem>()).Concat(Outfit2 ?? Array.Empty<EquipItem>()).FirstOrDefault(e => e.Uid == uid);
+    /// <summary>FUN_1419be700 (scenestategame.cpp:5904, the item enchant result's lookup in OnItemEnchant :6113, :6146): the
+    /// inventory item of the uid, else the worn equip or outfit; null when neither holds it.</summary>
+    public EquipItem HeldByUid(Func<long, EquipItem> bag, long uid) => bag?.Invoke(uid) ?? EquipByUid(uid);
+
+    /// <summary>
+    /// UIItemEnchantDialog::UpdateItemFromPacket re-reads a worn item's body into the worn CItem itself (the one PC::GetEquipByUid
+    /// finds), so the worn lists hold the new enchant level: the worn equip or outfit with <paramref name="item"/>'s uid is
+    /// replaced by it and <see cref="EquipChanged"/> and <see cref="Changed"/> are raised. Returns false (nothing changed)
+    /// when no worn item has the uid.
+    /// </summary>
+    public bool ReplaceWornItem(EquipItem item) {
+        if (item == null) return false;
+        var equips = Equips; var outfit = Outfit2;
+        if (!Swap(ref equips, item) && !Swap(ref outfit, item)) return false;
+        Equips = equips; Outfit2 = outfit;
+        EquipChanged?.Invoke();
+        Changed?.Invoke();
+        return true;
+
+        static bool Swap(ref IReadOnlyList<EquipItem> list, EquipItem item) {
+            if (list == null) return false;
+            for (int i = 0; i < list.Count; i++) {
+                if (list[i]?.Uid != item.Uid) continue;
+                var copy = new EquipItem[list.Count];
+                for (int j = 0; j < copy.Length; j++) copy[j] = list[j];
+                copy[i] = item;
+                list = copy;
+                return true;
+            }
+            return false;
+        }
+    }
     public readonly StatPointBook StatPoints = new();
     public event Action Changed;
     /// <summary>CSceneStateGame::OnStat (scenestategame.cpp:9446-9491): the own Stat changed a stat other than health, spirit and
