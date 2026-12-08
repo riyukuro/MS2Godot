@@ -986,4 +986,57 @@ public class ItemEnchantDialogTests
         Assert.That(Rt.ToString(r.Get(resultObj, "enchantStat")), Is.EqualTo(expected));
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
+
+    /// <summary>UIItemModifyDialogBase::vfunc_43 (@0x1419be8e0, uiitemenchantdialog.cpp:336-352): with uitalkcinematic open
+    /// (layer 0x1c over enchant's 0x1b), Layout places uiitemenchantdialog at (illustX - 0x50, lowerCutY - height) via align 5;
+    /// without a talk window it aligns top-centre (align 1, y = 0).</summary>
+    [GameData]
+    [Test]
+    public void LayoutPlacesWindowAboveTalkLowerCutAndTopCentreWithoutTalk()
+    {
+        var r = new Rig();
+        var e = r.Host.Entity;
+        int h = (int)Math.Ceiling(Rt.ToNumber(r.Host.Get(e, "height")));
+        int w = (int)Math.Ceiling(Rt.ToNumber(r.Host.Get(e, "width")));
+        Assert.That(h, Is.GreaterThan(0));
+        Assert.That(w, Is.GreaterThan(0));
+
+        // Without a talk window: align 1 (top centre, y = 0)
+        r.C.Talk = () => null;
+        r.C.Layout(1280, 720);
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(0), "without talk window, align 1 puts dialog at y = 0");
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo((int)((1280 - (int)Rt.ToNumber(r.Host.Get(e, "width"))) * 0.5f)));
+
+        // With a real loaded uitalkcinematic at the client's 1280x720 stage scale (1837x1034):
+        // align 5 at (illustX - 0x50, lowerCutY - height) puts the dialog above the talk strip and beside the portrait
+        var talk = new TalkCinematicController
+        {
+            Talking = true,
+            TalkNpcId = 11000010,
+            Content = new TalkCinematicController.TalkContent { Script = "Enchant?" },
+            ButtonSet = 3,
+            NpcName = _ => "Ophelia",
+            NpcIllust = _ => "",
+            FileExists = _ => false,
+            ClientWidth = 1280,
+            ClientHeight = 720,
+            MovieScale = 2.1 - 1280.0 / 1920.0,
+        };
+        var (trt, tp) = src.Open(talk.Movie, rt => rt.Budget = 20_000_000);
+        tp.StageW = 1837; tp.StageH = 1034;
+        var th = new UiHost(tp, talk, r.Model);
+        Assert.That(th.Load(), Is.True, "talk load: " + string.Join("; ", trt.Errors));
+        for (int i = 0; i < 60 && !talk.IsLoaded; i++) tp.Tick();
+        int lowerCutY = talk.GetLowerCutGlobalY();
+        int illustX = talk.GetIllustGlobalX();
+        Assert.That(lowerCutY, Is.GreaterThan(0));
+        Assert.That(illustX, Is.GreaterThan(0x50));
+
+        r.C.Talk = () => talk;
+        r.C.Layout(1837, 1034);
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo(illustX - 0x50));
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(lowerCutY - h));
+        Assert.That(Rt.ToNumber(r.Host.Get(e, "y")) + h, Is.EqualTo(lowerCutY), "dialog bottom sits flush on lowerCutY");
+        TestContext.Out.WriteLine($"enchant layout beside talk: illustX={illustX}, lowerCutY={lowerCutY}, h={h} -> ({illustX - 0x50}, {lowerCutY - h})");
+    }
 }
