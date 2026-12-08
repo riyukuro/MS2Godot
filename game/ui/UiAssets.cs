@@ -15,7 +15,10 @@ namespace Ms2Godot.Ui;
 public sealed class UiAssets
 {
     public PackSet Packs { get; }
-    readonly Dictionary<string, Texture2D> textures = new(StringComparer.OrdinalIgnoreCase);
+    // Resource/Image textures by entry (ImageFile), held weakly as the atlases are: the nodes that draw one hold it, and
+    // once none does (a closed dialog's world map tiles, a left field's portraits) a collection lets it go. A null entry:
+    // the file is absent.
+    readonly Dictionary<string, WeakReference<Texture2D>> images = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The string folder (GameOptions.StringLanguage, the client's g_strLocaleDir2).</summary>
     public string Language = GameOptions.StringLanguage;
 
@@ -575,21 +578,43 @@ public sealed class UiAssets
     }
 
     /// <summary>
-    /// A DDS or PNG from Resource/Image.m2d, e.g. "map/minimap/02000001.dds" (null when absent), kept for the session.
-    /// The client reads the file again on every movie load: GFxImageLoader::LoadProtocolImage (gfximageloader.cpp:171-218)
+    /// A DDS or PNG from Resource/Image.m2d, e.g. "map/minimap/02000001.dds" (null when absent), shared while something
+    /// draws it. The client reads the file again on every movie load: GFxImageLoader::LoadProtocolImage (gfximageloader.cpp:171-218)
     /// has no cache, and the Loader's ImageResource sits on the movie heap (sfr_as3_18.cpp:8374-8389), which the dialog's
-    /// close unloads (UIDialog::FUN_141924330, UISwfEntity::FUN_1422dc080). The port keeps the textures for the repeat
-    /// open's time: re-reading the world map's 203 tiles on every open costs about 0.9 MB of allocation each time. The
-    /// cache is bounded by the images the movies name (one set of world map tiles), so repeat opens keep nothing new.
+    /// close unloads (UIDialog::FUN_141924330, UISwfEntity::FUN_1422dc080). The port shares one texture among the movies
+    /// that show it at once and lets it go with the last of them, as the client's unload does: every image a session ever
+    /// showed (each field's minimap, the world map's tiles) was kept before.
     /// </summary>
     public Texture2D ImageFile(string entry)
     {
         if (string.IsNullOrEmpty(entry)) return null;
-        var key = "image:" + entry;
-        if (textures.TryGetValue(key, out var t)) return t;
+        if (KnownImage(entry, out var t)) return t;
         Texture2D tex = ImageFileUncached(entry);
-        textures[key] = tex;
+        images[entry] = tex == null ? null : new WeakReference<Texture2D>(tex);
         return tex;
+    }
+
+    // loaded and still held by something (or known absent)
+    bool KnownImage(string entry, out Texture2D tex)
+    {
+        tex = null;
+        if (!images.TryGetValue(entry, out var w)) return false;
+        if (w == null || w.TryGetTarget(out tex) && GodotObject.IsInstanceValid(tex)) return true;
+        images.Remove(entry);
+        tex = null;
+        return false;
+    }
+
+    /// <summary>The Resource/Image textures <see cref="ImageFile"/> made that something still holds.</summary>
+    public int LiveImageCount
+    {
+        get
+        {
+            int n = 0;
+            foreach (var w in images.Values)
+                if (w != null && w.TryGetTarget(out var t) && GodotObject.IsInstanceValid(t)) n++;
+            return n;
+        }
     }
 
     /// <summary>The locale folder of the data (g_strLocaleDir, <see cref="TablePath.Region"/>): "kr" or "na".</summary>
@@ -657,7 +682,7 @@ public sealed class UiAssets
     {
         var todo = new List<string>();
         for (int i = 0; i < entries.Count; i++)
-            if (entries[i] is var e && !string.IsNullOrEmpty(e) && !textures.ContainsKey("image:" + e) && !todo.Contains(e, StringComparer.OrdinalIgnoreCase)) todo.Add(e);
+            if (entries[i] is var e && !string.IsNullOrEmpty(e) && !KnownImage(e, out _) && !todo.Contains(e, StringComparer.OrdinalIgnoreCase)) todo.Add(e);
         if (todo.Count == 0 || owner.Dropped) return;
         System.Threading.Tasks.Task.Run(() =>
         {

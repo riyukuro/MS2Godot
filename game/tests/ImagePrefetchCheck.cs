@@ -14,7 +14,9 @@ namespace Ms2Godot.Tests;
 /// <item>the worker reads the portraits' files; the first <see cref="UiAssets.ImageFile"/> of each then reads nothing from
 /// the archive on the main thread and makes the same texture as a plain read;</item>
 /// <item>an entry already loaded is not read again, and <see cref="UiAssets.DropPrefetched"/> lets go of what nothing took:
-/// a later ImageFile of a dropped entry reads the archive itself.</item>
+/// a later ImageFile of a dropped entry reads the archive itself;</item>
+/// <item>a texture is shared while something holds it, and once nothing does a collection lets it go, so the next
+/// ImageFile reads the file again (the image cache no longer keeps every image the session showed).</item>
 /// </list>
 /// Needs MS2_DATA (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
@@ -40,8 +42,7 @@ public partial class ImagePrefetchCheck : Node
         for (int i = 0; i < 600 && owner.Names.Count < portraits.Count; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         Is(owner.Names.Count == portraits.Count, $"the worker read every portrait ({owner.Names.Count} of {portraits.Count})");
         int before = assets.ImageArchiveReads;
-        for (int i = 0; i < taken.Count; i++)
-            Is(assets.ImageFile(taken[i])?.GetSize() == sizes[i], $"{taken[i]}: the read-ahead texture differs from the plain read");
+        var held = Hold(assets, taken, sizes, Is);   // drawn: the shared textures stay while something holds them
         Is(assets.ImageArchiveReads == before, $"the first ImageFile of a read-ahead portrait read the archive ({assets.ImageArchiveReads - before} reads)");
 
         var again = new UiAssets.ImageReadAhead();
@@ -58,7 +59,42 @@ public partial class ImagePrefetchCheck : Node
         for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         Is(late.Names.IsEmpty, "a dropped owner's request was read");
 
+        // nothing draws them any more: a collection lets the textures go, and the next ImageFile reads the file again
+        LetGo(assets, taken[0], sizes[0], held, Is);
+
         GD.Print($"image prefetch: {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static List<Texture2D> Hold(UiAssets assets, List<string> taken, List<Vector2?> sizes, Action<bool, string> Is)
+    {
+        var held = new List<Texture2D>();
+        for (int i = 0; i < taken.Count; i++)
+        {
+            held.Add(assets.ImageFile(taken[i]));
+            Is(held[i]?.GetSize() == sizes[i], $"{taken[i]}: the read-ahead texture differs from the plain read");
+        }
+        return held;
+    }
+
+    /// <summary>The hold and let-go halves, out of the async body: a Debug build keeps that body's temporaries until it returns.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void LetGo(UiAssets assets, string first, Vector2? size, List<Texture2D> held, Action<bool, string> Is)
+    {
+        int heldCount = held.Count, live = assets.LiveImageCount;
+        Is(live >= heldCount, $"{live} live images while {heldCount} are held");
+        Is(Shared(assets, first, held), "a held texture was read again instead of shared");
+        held.Clear();
+        System.GC.Collect(); System.GC.WaitForPendingFinalizers(); System.GC.Collect();
+        Is(assets.LiveImageCount == 0, $"{assets.LiveImageCount} images still live after nothing holds them");
+        int before = assets.ImageArchiveReads;
+        Is(ReadSize(assets, first) == size && assets.ImageArchiveReads > before, "a let-go image was not read again from the archive");
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static bool Shared(UiAssets assets, string entry, List<Texture2D> held) => assets.ImageFile(entry) == held[0];
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static Vector2? ReadSize(UiAssets assets, string entry) => assets.ImageFile(entry)?.GetSize();
 }
