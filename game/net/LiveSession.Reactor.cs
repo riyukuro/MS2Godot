@@ -161,7 +161,10 @@ public partial class LiveSession
     public void UseReactor()
     {
         if (polledReactor == 0 || reactors?.Get(polledReactor) is not { } r || selfObject < 0) return;
-        int check = FieldReactors.CheckGameEvent(r.Data, ReactorRules.Current, (uint)(FieldId ?? 0));
+        int attendCount = r.Data != null && r.Data.GameEventId != 0
+            ? UserValues.GetInt(0, 0x76d, (int)r.Data.GameEventId)
+            : 0;
+        int check = FieldReactors.CheckGameEvent(r.Data, ReactorRules.Current, (uint)(FieldId ?? 0), attendCount);
         bool riding = player != null && IsInstanceValid(player) && player.Mount != null;
         switch (FieldReactors.Use(r.Data, check, InteractPlayerStateId(), riding))
         {
@@ -195,14 +198,18 @@ public partial class LiveSession
     /// <summary>
     /// CanCreateReactor (@0x140b7a330, reactor.cpp:532-555): returns 0 when the own player may create reactor
     /// <paramref name="reactorId"/> here, -1 when there is no own player, or 1-6 (FUN_140b7b7a0 error code).
-    /// STILL-OPEN: g_attendTable daily reward count (defaults to 0); PCBase::FUN_1416769d0 on field NPCs.
+    /// Reads the daily reward count (list 0, type 0x76d) from <see cref="UserValues"/> (g_attendTable, reactor.cpp:577-580).
+    /// Note: PCBase::FUN_1416769d0 (reactor.cpp:665) reads m_unk_b70, which is always 0 on CNpc/CPet entries of GetNpcMap().
     /// </summary>
     public int CheckCreateReactor(int reactorId)
     {
         if (selfObject < 0 || player == null || !IsInstanceValid(player)) return -1;
         var all = Reactors;
         var data = all?.DataOf(reactorId);
-        return FieldReactors.CheckCreate(data, ReactorRules.Current, (uint)(FieldId ?? 0), BuildReactorCreateEnv(all));
+        int attendCount = data != null && data.GameEventId != 0
+            ? UserValues.GetInt(0, 0x76d, (int)data.GameEventId)
+            : 0;
+        return FieldReactors.CheckCreate(data, ReactorRules.Current, (uint)(FieldId ?? 0), BuildReactorCreateEnv(all), attendCount);
     }
 
     /// <summary>CanCreateReactor (@0x140b7a330, reactor.cpp:532-555) with its system notice through <see cref="SystemNoticeSink"/>.</summary>
@@ -239,7 +246,7 @@ public partial class LiveSession
             HasFieldData = FieldDataKnown,
             // FUN_140930b10() || !FUN_140930b70() || massiveEventField == 1 (reactor.cpp:610-611)
             FieldDisallowsReactor = CurrentFieldType != 0 || CurrentInstanceType != 0 || CurrentFieldIsMassiveEvent,
-            PlayerStateId = InteractPlayerStateId(),
+            PlayerStateId = OwnSkillStateRunsOf?.Invoke() == true ? OwnPcState.StateSkill : InteractPlayerStateId(),
             OnWater = p.OnWater,
             SubSceneId = Ui.MovieLayerHost.Layers.CurrentSubScene,
             PlayerPos = new System.Numerics.Vector3((float)ms2Pos.X, (float)ms2Pos.Y, (float)ms2Pos.Z),

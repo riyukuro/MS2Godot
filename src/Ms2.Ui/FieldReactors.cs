@@ -357,7 +357,6 @@ public sealed class FieldReactors
     /// CheckReactorGameEvent @0x140b7a3d0 (reactor.cpp:558-582): 1 for an unknown reactor; 0 for gameEventId 0; 4 without
     /// the rule's reactor context or for another event's; 5 when the field is not among its field ids; 6 when the event's
     /// attend count (g_attendTable.GetValue(0x76d, event, 0)) reached its m_28; else 0.
-    /// STILL-OPEN: g_attendTable (the per-event counters) has no port, so the count is 0 and 6 never comes.
     /// </summary>
     public static int CheckGameEvent(ReactorTable.Reactor data, ReactorEvent rule, uint fieldId, int attendCount = 0)
     {
@@ -568,7 +567,7 @@ public sealed class ReactorCreateEnv
     public Func<string, bool> HasReactorNamed;
     /// <summary>True when any portal box contains the snapped cell center (WorldService::FUN_141bc2c90).</summary>
     public Func<Vector3, bool> HasPortalAt;
-    /// <summary>Positions of living friendly NPCs (friendly == 2, state != 2; STILL-OPEN: PCBase::FUN_1416769d0).</summary>
+    /// <summary>Positions of living friendly NPCs (friendly == 2, state != 2; PCBase::FUN_1416769d0 reads m_unk_b70, always 0 on CNpc/CPet).</summary>
     public IEnumerable<Vector3> FriendlyNpcPositions;
     /// <summary>Cube lookup at cell (x, y, z): Exists, GroundSolid (m_nState == 1), SalableGroup (m_nCount). Null skips cube checks.</summary>
     public Func<(int X, int Y, int Z), (bool Exists, bool GroundSolid, int SalableGroup)> CubeAtCell;

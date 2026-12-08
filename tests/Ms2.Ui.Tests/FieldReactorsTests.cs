@@ -164,6 +164,20 @@ public class FieldReactorsTests
     }
 
     [Test]
+    public void GameEventDailyCountReadsGameEventUserValuesAndExpires()
+    {
+        var ev = Table().Get(30);
+        var rule = new ReactorEvent(1, 900051, 2, 0, new uint[] { 2000062 });
+        long now = 1000;
+        var values = new GameEventUserValues(() => now);
+        values.Apply(new GameEventUserValueMessage(0, 0, new[] { new GameEventVariable(0x76d, 900051, "2", now + 60) }));
+
+        Assert.That(FieldReactors.CheckCreate(ev, rule, 2000062, ClearEnv(), values.GetInt(0, 0x76d, (int)ev.GameEventId)), Is.EqualTo(6));
+        now += 61;
+        Assert.That(FieldReactors.CheckCreate(ev, rule, 2000062, ClearEnv(), values.GetInt(0, 0x76d, (int)ev.GameEventId)), Is.EqualTo(0));
+    }
+
+    [Test]
     public void UseOutcomes()
     {
         var t = Table();
@@ -357,6 +371,9 @@ public class FieldReactorsTests
 
         // action check (FUN_140b7a5e0 -> error 2) beats placement errors
         Assert.That(FieldReactors.CanCreateReactor(ev, rule, 2000062, badState, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_invalid_state"));
+        var castingSkill = ClearEnv(); castingSkill.PlayerStateId = OwnPcState.StateSkill;
+        Assert.That(FieldReactors.CanCreateReactor(plain, null, 2000062, castingSkill, notices.Add), Is.False);
         Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_invalid_state"));
         var wet = ClearEnv(); wet.OnWater = true;
         Assert.That(FieldReactors.CanCreateReactor(plain, null, 2000062, wet, notices.Add), Is.False);
