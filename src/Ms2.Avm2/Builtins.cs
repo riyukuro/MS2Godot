@@ -552,8 +552,26 @@ static class Builtins
         F("exp", Math.Exp); F("log", Math.Log);
         Runtime.Method(m.Traits, "atan2", (s, a) => Rt.Num(Math.Atan2(Rt.ToNumber(A(a, 0)), Rt.ToNumber(A(a, 1)))));
         Runtime.Method(m.Traits, "pow", (s, a) => Rt.Num(Math.Pow(Rt.ToNumber(A(a, 0)), Rt.ToNumber(A(a, 1)))));
-        Runtime.Method(m.Traits, "max", (s, a) => Rt.Num(a.Length == 0 ? double.NegativeInfinity : a.Select(Rt.ToNumber).Aggregate((x, y) => double.IsNaN(x) || double.IsNaN(y) ? double.NaN : Math.Max(x, y))));
-        Runtime.Method(m.Traits, "min", (s, a) => Rt.Num(a.Length == 0 ? double.PositiveInfinity : a.Select(Rt.ToNumber).Aggregate((x, y) => double.IsNaN(x) || double.IsNaN(y) ? double.NaN : Math.Min(x, y))));
+        // Every argument is converted, in order, before the answer (valueOf runs on each even after a NaN); any NaN gives
+        // NaN; Math.Max/Min order +0 above -0. Two arguments (the common call) take no array.
+        static double Pick(double x, double y, bool max) => double.IsNaN(x) || double.IsNaN(y) ? double.NaN : max ? Math.Max(x, y) : Math.Min(x, y);
+        static object Fold(object[] a, bool max)
+        {
+            if (a.Length == 0) return Rt.Num(max ? double.NegativeInfinity : double.PositiveInfinity);
+            double r = Rt.ToNumber(a[0]);
+            for (int i = 1; i < a.Length; i++) r = Pick(r, Rt.ToNumber(a[i]), max);
+            return Rt.Num(r);
+        }
+        foreach (bool max in new[] { true, false })
+        {
+            string n = max ? "max" : "min";
+            m.Traits.Set(new Binding
+            {
+                Ns = Ns.Public, Local = n, Kind = BindingKind.Method,
+                Method = new NativeMethod(n, (s, a) => Fold(a, max), (s, x) => Rt.Num(Rt.ToNumber(x)),
+                    (s, x, y) => { double dx = Rt.ToNumber(x); return Rt.Num(Pick(dx, Rt.ToNumber(y), max)); }),
+            });
+        }
         var rnd = new Random(12345);
         Runtime.Method(m.Traits, "random", (s, a) => rnd.NextDouble());
     }
