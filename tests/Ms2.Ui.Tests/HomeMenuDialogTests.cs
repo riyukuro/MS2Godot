@@ -121,6 +121,44 @@ public class HomeMenuDialogTests
         Assert.That(h.Log, Does.Not.Contain("camera False"));
     }
 
+    sealed class OpenHomeMenu : HomeMenuDialogController
+    {
+        public OpenHomeMenu(IHomeMenuHost host) : base(host) { MarkOpen(); }
+        protected override bool TweenEnabled => false;
+        public override void SaveTransform() { }
+    }
+
+    [Test]
+    public void LoadUgcMapRefreshesOpenMenuFromOtherToDesignState()
+    {
+        // Same-map re-entry into Design Mode (uiservice.cpp:759-767, uihomemenudialog.cpp:248-252, 339-349):
+        // when the menu loads in WorldLoadComplete before LoadUgcMap populates Owner and PlotMode, initial Refresh
+        // renders "other"; once LoadUgcMap arrives, HomeMenuEntry.RefreshOnUgcMap re-applies "design" and button states.
+        var h = new Host { OwnsHome = false, PlotMode = 0 };
+        var calls = new List<(string, object[])>();
+        var c = new OpenHomeMenu(h)
+        {
+            CallMovie = (n, a) => calls.Add((n, a)),
+            SetMember = (_, _, _) => { },
+            ChildButton = _ => null,
+        };
+        c.Refresh(false);
+        Assert.That(calls.Last().Item2, Is.EqualTo(new object[] { "other" }));
+
+        h.OwnsHome = true;
+        h.PlotMode = 1;
+        Assert.That(HomeMenuEntry.RefreshOnUgcMap(c), Is.True);
+        Assert.That(calls.Last().Item1, Is.EqualTo("setState"));
+        Assert.That(calls.Last().Item2, Is.EqualTo(new object[] { "design" }));
+
+        // Closed or null menu does nothing
+        Assert.That(HomeMenuEntry.RefreshOnUgcMap(null), Is.False);
+        c.CloseAtSceneLeave();
+        int countAfterClose = calls.Count;
+        Assert.That(HomeMenuEntry.RefreshOnUgcMap(c), Is.False);
+        Assert.That(calls.Count, Is.EqualTo(countAfterClose));
+    }
+
     [Test] public void ButtonStatesFollowTheModes()
     {
         var (c, h, _, _, _, b) = Make();

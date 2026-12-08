@@ -15,6 +15,15 @@ public static class FieldShortcuts
     /// (uiminimapentity.cpp:1346) polls it; it is not an ExecuteActionKey row.</summary>
     public const long MinimapExtendViewAction = 0x49407;
 
+    /// <summary>The build-mode toggle key, "install" (300013 = 0x493ed, default DIK 0x30 = B; guideentity_1.cpp:119,
+    /// uibuildbtnguide.cpp:80): UISceneGame::vfunc_13 (uiscenegame.cpp:1442-1450) checks IsActionKeyPressed(0x493ed),
+    /// blocks on CGuideManager::IsRestricted(0x13) (GuideLimit.CubeKeyAll), and toggles MyPC::FUN_14152feb0(1, false) /
+    /// MyPC::SendCraftModeOff().</summary>
+    public const long InstallAction = 0x493ed;
+
+    /// <summary>Outcome of <see cref="ResolveInstallKey"/> for UISceneGame::vfunc_13 (uiscenegame.cpp:1442-1450).</summary>
+    public enum InstallKeyAction { None, Blocked, Enter, Exit }
+
     /// <summary>CUIService::ToggleDialog's class ids ExecuteActionKey names.</summary>
     public const int Inventory = 0x4e2d, MyInfo = 0x2711, SkillBook = 0x4f2d, WorldMap = 0x4e42, QuestLog = 0x4e3e,
         Achieve = 0x4e73, Community = 0x4e4d, Mail = 0x4e49, Guild = 0x4e4f, LevelUpGuide = 0x4efa, DungeonRoom = 0x4ebd,
@@ -88,5 +97,20 @@ public static class FieldShortcuts
     {
         action = dik <= 0 || keys == null ? 0 : keys.GetKeyAction(dik);
         return action == 0 ? 0 : DialogOfAction(action, featureEnabled);
+    }
+
+    /// <summary>Whether <paramref name="dik"/> is bound to <see cref="InstallAction"/> (0x493ed, default B) in the key table.</summary>
+    public static bool IsInstallKey(KeyTable keys, int dik) =>
+        dik > 0 && keys != null && keys.IsKeyBoundToAction(dik, InstallAction);
+
+    /// <summary>UISceneGame::vfunc_13 (uiscenegame.cpp:1442-1450): resolves a key press against <see cref="InstallAction"/>.
+    /// Returns <see cref="InstallKeyAction.None"/> when the key is not bound to 0x493ed; <see cref="InstallKeyAction.Blocked"/>
+    /// when guide limit 0x13 (CubeKeyAll) holds or no local player exists (the key is still consumed); <see cref="InstallKeyAction.Enter"/>
+    /// when not in cube mode; <see cref="InstallKeyAction.Exit"/> when already in cube mode.</summary>
+    public static InstallKeyAction ResolveInstallKey(KeyTable keys, int dik, bool restricted, bool hasLocalPlayer, bool inCubeMode)
+    {
+        if (!IsInstallKey(keys, dik)) return InstallKeyAction.None;
+        if (restricted || !hasLocalPlayer) return InstallKeyAction.Blocked;
+        return inCubeMode ? InstallKeyAction.Exit : InstallKeyAction.Enter;
     }
 }

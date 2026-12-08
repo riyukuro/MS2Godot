@@ -24,9 +24,19 @@ public partial class HudScene
         int id = FieldShortcuts.DialogOfKey(hudModel.Keys, key, hudModel.IsFeatureEnabled, out long action);
         if (id == 0)
         {
-            if (!FieldShortcuts.ArenaClosedBox(action, hudModel.IsFeatureEnabled)) return false;
-            if (RideRefusesKey((int)action)) return true;
-            ShowArenaClosedBox();   // keytable.cpp:813-818
+            if (FieldShortcuts.ArenaClosedBox(action, hudModel.IsFeatureEnabled))
+            {
+                if (RideRefusesKey((int)action)) return true;
+                ShowArenaClosedBox();   // keytable.cpp:813-818
+                return true;
+            }
+            // UISceneGame::vfunc_13 (uiscenegame.cpp:1442-1450): action 0x493ed ("install", default B) toggles build mode
+            bool restricted = Ms2.Ui.Guide.GuideManager.Current?.IsRestricted(Ms2.Ui.Guide.GuideLimit.CubeKeyAll) == true;
+            var live = Net.LiveSession.Instance;
+            var install = FieldShortcuts.ResolveInstallKey(hudModel.Keys, key, restricted, hudModel.HasLocalPlayer && live != null, live?.CubeCraft.InCubeMode == true);
+            if (install == FieldShortcuts.InstallKeyAction.None) return false;
+            if (install == FieldShortcuts.InstallKeyAction.Enter) live.SendCraftModeEnter();
+            else if (install == FieldShortcuts.InstallKeyAction.Exit) live.SendCraftModeOff();
             return true;
         }
         if (RideRefusesKey((int)action)) return true;
