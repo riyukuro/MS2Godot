@@ -362,6 +362,9 @@ public sealed class MyCharacter {
     /// <summary>A put-on / put-off changed the equip lists (before <see cref="Changed"/>): the item event dispatcher's
     /// put-on / put-off (Unk_SSGItemHub vfunc_20 / vfunc_21, scenestategame.cpp:3117 / 3162).</summary>
     public event Action EquipChanged;
+    /// <summary>The own worn lists were replaced by <see cref="ReplaceWorn"/> (Customize::Equipment::Equip / Unequip / Restore,
+    /// customize.cpp:1287,1326,522 -> PC::vfunc_127 / vfunc_128), so the live 3D body redresses for beauty/dye previews and reverts.</summary>
+    public event Action PreviewWornReplaced;
     /// <summary>Every own put-on or put-off with an item, after the lists changed or not: MyPC::vfunc_127 / vfunc_128
     /// (mypc.cpp:4882-4905) re-sample DAT_143aea120 (GetAbilityRate(0x23)) on each call, whether or not the item has a model
     /// preset and was worn or taken off.</summary>
@@ -725,6 +728,7 @@ public sealed class MyCharacter {
         Equips = equips ?? Array.Empty<EquipItem>(); Outfit2 = outfit2 ?? Array.Empty<EquipItem>();
         EquipChanged?.Invoke();
         Changed?.Invoke();
+        PreviewWornReplaced?.Invoke();
     }
 
     /// <summary>

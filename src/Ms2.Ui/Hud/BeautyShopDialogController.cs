@@ -826,6 +826,8 @@ public sealed class BeautyShopDialogController : UiController
                 else if (newItemId != 0) bc.SyncItemById(newItemId);
             }
             Customize.RestoreSlot(WornSlot());
+            picked = null;
+            PickedColor = (0, 0);
             if (!Closing) RefreshButtons();   // FUN_1418c7ce0 (:1875)
             InputOff = false;                 // FUN_1412761e0(m_30, 1) (:1877)
             BuildList();                      // vfunc_84 (:1878)
@@ -940,9 +942,15 @@ public sealed class BeautyShopDialogController : UiController
                 {
                     ForcePreviewWithCap(false);
                     Customize?.RestoreSlot(WornSlot());
+                    picked = null;
+                    PickedColor = (0, 0);
                     if (!Closing) RefreshButtons();
                     if (Page == PageSpecial) Host.Invoke(Host.Entity, "setItemsSelectedIndex", -1);
-                    else BuildList();   // vfunc_85 (:1916)
+                    else
+                    {
+                        BuildList();   // vfunc_85 (:1916)
+                        if (Page == PageItems && Customize != null) ShowItem(Customize.EditItemId);
+                    }
                 }
                 return true;
             case "onchangeitem": ChangeItem(args); return true;

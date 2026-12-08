@@ -1414,4 +1414,102 @@ public class BeautyShopDialogTests
         };
         Assert.That(ItemColoringPayload.BuildBeautySkinColor(cust, WornEquipment.AvatarColorItemId, tables), Is.Null);
     }
+
+    [Test, GameData]
+    public void PreviewStyleAndColorRevertOnDefaultAndLeaveWithoutBuying()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        var hairs = FindColorableHairIds(tables, 2);
+        int wornId = hairs[0], shopA = hairs[1];
+        var model = tables.ItemModels.ForItem(tables.Items.Get(wornId));
+        var rows = tables.ColorPalettes.Rows(model.Palette);
+        Assert.That(rows.Count, Is.GreaterThanOrEqualTo(2));
+        var origRow = rows[0];
+        var newRow = rows[1];
+        static Rgba WordToRgba(uint v) => new((byte)v, (byte)(v >> 8), (byte)(v >> 16), (byte)(v >> 24));
+        var origColor = new EquipColor(WordToRgba(origRow.Ch0), WordToRgba(origRow.Ch1), WordToRgba(origRow.Ch2), origRow.ColorSN, origRow.PaletteId);
+
+        var wornHair = new EquipItem { Uid = 10, Id = wornId, Slot = EquipSlot.HR, Color = origColor, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) };
+        var me = new MyCharacter
+        {
+            User = new UserBlock { Level = 10, Skin = new SkinColor(new Rgba(1, 2, 3, 255), new Rgba(4, 5, 6, 255)) },
+            Equips = new List<EquipItem> { wornHair },
+            Outfit2 = new List<EquipItem>(),
+        };
+        var avatar = new BeautyOwnAvatar(me, _ => 0);
+        long nextUid = -1;
+        var cust = new BeautyCustomize(avatar)
+        {
+            SlotOfId = _ => EquipSlot.HR,
+            HasItemData = id => tables.Items.Get(id) != null,
+            NewItem = id => new EquipItem { Id = id, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) },
+            NextUid = () => nextUid--,
+        };
+        Assert.That(cust.Init(), Is.True);
+        var colorEdit = new ItemColoringOwnCustomize(cust, tables.ColorPalettes, _ => false);
+
+        r.C.Customize = cust;
+        r.C.SlotOfKind = BeautyStyleDialogController.SlotOfKind;
+        r.C.PlayerLevel = () => me.User.Level;
+        r.C.HasItemData = id => tables.Items.Get(id) != null;
+        r.C.ItemInfo = id => new (string, object)[]
+        {
+            ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", ""),
+            ("editable", false), ("isSkinBg", false), ("isHideSlot", false), ("itemmovie", ""),
+        };
+        r.C.IsItemShown = id => me.Equips.Any(e => e.Id == id);
+        r.C.EquipPreview = id => { if (cust.CreateItem(id) is { } it) cust.Equip(it, (int)EquipSlot.HR); };
+        r.C.SelectId = cust.SelectId;
+        r.C.ApplyPalette = (pal, sn) => colorEdit.ApplyPalette(pal, sn);
+        int showCalls = 0;
+        r.C.CurrentItemData = (id, mode, flags) => { showCalls++; return ItemColoringPayload.BuildBeautyItem(cust, id, mode, flags, tables); };
+
+        r.C.OnPacket(new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageItems,
+            SlotCount = 3,
+            Context = 42,
+            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, 0, false, 0, 0, false, Pay, Recolor),
+            Items = new[]
+            {
+                new BeautyShopItem(shopA, 0, 0, 0, 0, new BeautyPayment(1, 0, 530, "")),
+                new BeautyShopItem(wornId, 0, 0, 0, 0, new BeautyPayment(1, 0, 530, "")),
+            },
+        });
+        for (int i = 0; i < 3; i++) r.Host.Player.Tick();
+
+        int previewRedresses = 0;
+        me.PreviewWornReplaced += () => previewRedresses++;
+
+        // Pick a style and colour: live worn list updates immediately before Change and signals 3D redress
+        Assert.That(r.C.OnCallback("OnChangeItem", new object[] { shopA.ToString(), 0 }), Is.True);
+        Assert.That(me.Equips.Single(e => e.Slot == EquipSlot.HR).Id, Is.EqualTo(shopA));
+        Assert.That(previewRedresses, Is.EqualTo(1), "picking a style must signal 3D redress");
+        var swatch = r.Host.Obj(("paletteID", (uint)newRow.PaletteId), ("colorSN", (uint)newRow.ColorSN));
+        Assert.That(r.C.OnCallback("OnChangeColor", new object[] { 0, "hair", swatch }), Is.True);
+        Assert.That(me.Equips.Single(e => e.Slot == EquipSlot.HR).Color.Index, Is.EqualTo(newRow.ColorSN));
+        Assert.That(previewRedresses, Is.EqualTo(2), "picking a colour must signal 3D redress");
+        Assert.That(r.C.PickedColor, Is.EqualTo(((uint)newRow.PaletteId, (uint)newRow.ColorSN)));
+
+        // Default (OnClickReset) restores original hair & colour, clears stale PickedColor, refreshes ShowItem, and signals 3D redress
+        int showsBeforeReset = showCalls;
+        int redressesBeforeReset = previewRedresses;
+        Assert.That(r.C.OnCallback("OnClickReset", Array.Empty<object>()), Is.True);
+        var afterReset = me.Equips.Single(e => e.Slot == EquipSlot.HR);
+        Assert.That((afterReset.Id, afterReset.Color.Index), Is.EqualTo((wornId, origRow.ColorSN)));
+        Assert.That(r.C.PickedColor, Is.Not.EqualTo(((uint)newRow.PaletteId, (uint)newRow.ColorSN)), "Default must not retain picked colour");
+        Assert.That(showCalls, Is.GreaterThan(showsBeforeReset), "Default must refresh colour UI via ShowItem");
+        Assert.That(previewRedresses, Is.GreaterThan(redressesBeforeReset), "Default must signal 3D redress");
+        Assert.That(Rt.ToBoolean(r.Host.Get(r.Host.Child("m_save"), "enabled")), Is.False);
+        Assert.That(Rt.ToBoolean(r.Host.Get(r.Host.Child("m_reset"), "enabled")), Is.False);
+
+        // Pick a style and Leave without buying: reverts worn list to original hair and signals 3D redress
+        Assert.That(r.C.OnCallback("OnChangeItem", new object[] { shopA.ToString(), 0 }), Is.True);
+        Assert.That(me.Equips.Single(e => e.Slot == EquipSlot.HR).Id, Is.EqualTo(shopA));
+        int beforeLeave = previewRedresses;
+        r.C.Leave();
+        Assert.That(me.Equips.Single(e => e.Slot == EquipSlot.HR).Id, Is.EqualTo(wornId));
+        Assert.That(previewRedresses, Is.GreaterThan(beforeLeave), "leaving without buying must signal 3D redress");
+    }
 }

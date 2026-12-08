@@ -286,6 +286,7 @@ public partial class LiveSession : Node
         Me.OwnItemTakenOff += ExcludeOwnTakenOff;
         Me.EquipChanged += MarkQuestItemsDirty;   // the item events' put on / off (CQuestManager vfunc_21, vfunc_22)
         Me.EquipChanged += OwnSetItemsChanged;    // the set refresh's mark when a worn model is loaded or taken off
+        Me.PreviewWornReplaced += RedressOwnFromPreview;   // Customize::Equipment::Equip / Unequip / Restore (customize.cpp:1287,1326,522 -> PC::vfunc_127 / vfunc_128)
         // the server's state change (a death included) leaves the running interaction, react or ride summon state
         Me.StateEntered += st => InteractKey.LeaveForServerState(st, InteractObjects, InteractNpcs, reactState, summonCast);
         Me.StateEntered += LeaveRecallForServerState;
@@ -1080,6 +1081,8 @@ public partial class LiveSession : Node
         Look.PlayerLook.Redress(player, OwnLook(), force, HeldItem.WornEquip(WornLayer));
         OwnBuffList?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
     }
+
+    void RedressOwnFromPreview() => RedressOwn();
 
     /// <summary>PC::FUN_1416591e0 / FUN_141656780 (pc.cpp:1836-1905): re-tints the live own player's 3D skin meshes.</summary>
     public void PreviewOwnSkinColor(SkinColor skin)
