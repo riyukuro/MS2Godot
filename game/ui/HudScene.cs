@@ -432,6 +432,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchDtAttend?.Invoke();
         unwatchDtEvent?.Invoke();
         unwatchSnowman?.Invoke();
+        unwatchStarShop?.Invoke();
         unwatchRps?.Invoke();
         unwatchGallery?.Invoke();
         unwatchCollectItemGroup?.Invoke();
@@ -654,6 +655,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchSystemMail();
         WatchDtAttend();
         WatchDtEvent();
+        WatchStarShop();
         WatchSnowman();
         WatchStampEvent();
         HighlightMenu(uiRoot);

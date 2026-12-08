@@ -2374,6 +2374,7 @@ public partial class LiveSession : Node
         MentoringValue.Clear();
         mentoring?.ClearRoles();   // the old session's players are gone (WorldService::FUN_141bbc580)
         CoupleDanceValue.Clear();
+        StarShop.Clear();
         UserConditions.Clear();
         ItemBoxes.Clear();
         Snowmen.Clear();

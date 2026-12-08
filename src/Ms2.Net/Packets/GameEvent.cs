@@ -15,6 +15,10 @@ public sealed record SpecialAbilityHotTimeEvent(int Id, bool PcBang, string Ids,
 /// (m_d0), the covered ids (m_d8; 0 covers everything) and the currency item id (m_e8) the context holds (OnStart :1439).</summary>
 public sealed record PremiumMarketSaleEvent(int Id, int Rate, IReadOnlyList<int> Ids, int Currency);
 
+/// <summary>One GameEventStarShop (commonfiles/gameevent.cpp:4997, vfunc_4 @0x1403cdb10): event id and the star shop npc (m_d0) OnStart
+/// sets in CGameEventValueStarShop (:5005); its end (vfunc_6) sets 0.</summary>
+public sealed record StarShopEvent(int Id, int NpcId);
+
 /// <summary>One GameEventSaleEnchant (commonfiles/gameevent.cpp:1183): event id and sale rate (CGameRule::SetSaleEnchantRate, /10000).</summary>
 public sealed record SaleEnchantEvent(int Id, int Rate);
 /// <summary>One GameEventEnchantRate (commonfiles/gameevent.cpp:3021): event id, target enchant level (m_1c) and bonus rate percent (m_20, CGameRule::FUN_14047e370).</summary>
@@ -601,7 +605,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             // UGCMapSaleCoupon (:1359), the types read as GameEventSale
             // (:1952), GuildSkillSale (:3218), GuildPersonalSkillSale (:3264), GuildExp (:3318), GuildFund (:3364),
             // GuildCoin (:3410), UGCMapContractSale (:3648), UGCMapExtensionSale (:3694),
-            // PetBattleExp (:4103), PetComposeSale (:4149), StarShop (:4997),
+            // PetBattleExp (:4103), PetComposeSale (:4149),
             // SalePetCrystal (:6621)
             case "SaleEnchant":   // gameevent.cpp:1183: id, I rate (CGameRule::SetSaleEnchantRate)
             {
@@ -613,7 +617,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "SaleGemStoneUpgrade":
             case "SaleUGCDesign": case "GuildSkillSale": case "GuildPersonalSkillSale": case "GuildExp": case "GuildFund":
             case "GuildCoin": case "UGCMapContractSale": case "UGCMapExtensionSale":
-            case "PetBattleExp": case "PetComposeSale": case "StarShop":
+            case "PetBattleExp": case "PetComposeSale":
             case "SalePetCrystal":
                 r.ReadInt(); r.ReadInt();
                 return true;
@@ -621,6 +625,12 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             {
                 int id = r.ReadInt();
                 contexts?.Add(new ArcadeOpenEvent(id, r.ReadInt()));
+                return true;
+            }
+            case "StarShop":   // :4997 (vfunc_4 @0x1403cdb10): id, I npc id
+            {
+                int id = r.ReadInt();
+                contexts?.Add(new StarShopEvent(id, r.ReadInt()));
                 return true;
             }
             case "AdventureLevelBonusExpRate":   // :5876-5895 (vfunc_4 @0x1403d1890): id, I rate
