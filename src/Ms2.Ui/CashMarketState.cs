@@ -9,6 +9,16 @@ namespace Ms2.Ui;
 public sealed class CashMarketState
 {
     readonly Dictionary<int, CashSaleProduct> saleById = new();
+    readonly Dictionary<int, BuyLimit> limits = new();
+
+    /// <summary>CMarketBuyLimitHistory (m_mapLimit's value): the bought count and item uids of one product.</summary>
+    sealed class BuyLimit
+    {
+        public long AccountId, CharacterId;
+        public byte Type;
+        public int ProductId, Count;
+        public readonly List<long> ItemUids = new();
+    }
 
     /// <summary>CCashMarketMan::m_bFlag (cashinventorybag.cpp:285): default true; false causes entry 16 to show box 0xa69.</summary>
     public bool Enabled { get; private set; } = true;
@@ -23,6 +33,8 @@ public sealed class CashMarketState
     public event Action<IReadOnlyList<int>> BuySucceeded;
     public event Action<int> ErrorBoxId;
     public event Action<int> ErrorNoticeId;
+    /// <summary>Raised after a 0xC9 history or a 0xCA row changed the buy limit counts.</summary>
+    public event Action BuyLimitsChanged;
 
     public void Reset()
     {
@@ -32,7 +44,21 @@ public sealed class CashMarketState
         saleById.Clear();
         SaleProducts = Array.Empty<CashSaleProduct>();
         InventoryProducts = Array.Empty<CashInventoryProduct>();
+        limits.Clear();
     }
+
+    /// <summary>GetBuyLimitCount (@0x140b06ed0, cashinventorybag.cpp:569): the bought count of a product, 0 when unknown.</summary>
+    public int BuyLimitCount(int productId) => limits.TryGetValue(productId, out var l) ? l.Count : 0;
+
+    /// <summary>The bought item uids of a product's history (CMarketBuyLimitHistory +0x38).</summary>
+    public IReadOnlyList<long> BuyLimitItemUids(int productId) =>
+        limits.TryGetValue(productId, out var l) ? l.ItemUids : Array.Empty<long>();
+
+    /// <summary>
+    /// FUN_140b06f90 / FUN_140b07060 (cashinventorybag.cpp:582-596): a product with a limit has reached it when its bought
+    /// count is at least the limit.
+    /// </summary>
+    public bool BuyLimitReached(int productId, bool hasLimit, int limit) => hasLimit && BuyLimitCount(productId) >= limit;
 
     public CashSaleProduct FindSaleProduct(int id) => saleById.TryGetValue(id, out var p) ? p : null;
 
@@ -74,6 +100,41 @@ public sealed class CashMarketState
                 else
                 {
                     DispatchBalanceError(m.ResultCode);
+                }
+                break;
+
+            case CashPacketKind.BuyLimitHistory:
+                // FUN_140b06bd0 (cashinventorybag.cpp:528-545): the history replaces the map; a later row of the same
+                // product replaces the earlier one (SetAt).
+                limits.Clear();
+                if (m.LimitHistory != null)
+                    foreach (var h in m.LimitHistory)
+                    {
+                        var l = new BuyLimit { AccountId = h.AccountId, CharacterId = h.CharacterId, Type = h.Type, ProductId = h.ProductId, Count = h.Count };
+                        l.ItemUids.AddRange(h.ItemUids);
+                        limits[h.ProductId] = l;
+                    }
+                BuyLimitsChanged?.Invoke();
+                break;
+
+            case CashPacketKind.BuyLimitUpdate:
+                if (m.LimitHistory is { Count: > 0 } && m.LimitHistory[0] is { } row)
+                {
+                    // OnBuyLimitHistoryUpdate (cashinventorybag.cpp:547-567): a new product starts from the row's keys with
+                    // count 0; CMarketBuyLimitHistory::Merge (@0x140268ca0) adds the row only when the account, type,
+                    // product and (type 2) character match.
+                    if (!limits.TryGetValue(row.ProductId, out var l))
+                    {
+                        l = new BuyLimit { AccountId = row.AccountId, CharacterId = row.CharacterId, Type = row.Type, ProductId = row.ProductId };
+                        limits[row.ProductId] = l;
+                    }
+                    if (row.AccountId == l.AccountId && row.Type == l.Type && (l.Type != 2 || row.CharacterId == l.CharacterId)
+                        && row.ProductId == l.ProductId)
+                    {
+                        l.Count += row.Count;
+                        l.ItemUids.AddRange(row.ItemUids);
+                    }
+                    BuyLimitsChanged?.Invoke();
                 }
                 break;
 

@@ -18,6 +18,43 @@ public enum CashPacketKind
     PickupResult,
     Error,
     Enabled,
+    /// <summary>Mode 0xC9: the whole buy limit history (FUN_140b06bd0, cashinventorybag.cpp:528).</summary>
+    BuyLimitHistory,
+    /// <summary>Mode 0xCA: one bought row merged into the history (OnBuyLimitHistoryUpdate, cashinventorybag.cpp:547).</summary>
+    BuyLimitUpdate,
+}
+
+/// <summary>
+/// CMarketBuyLimitHistory::Read (@0x140268e70, unit_140268b20_marketbuylimithistory.cpp): account id, character id
+/// (compared only for type 2), u8 type, product id, bought count, then the bought item uids (i32 count, i64 each).
+/// A 0xCA row is CDBMarketBuyLimitHistory::Read (@0x140268a00): the same fields with one item uid and no count prefix.
+/// </summary>
+public sealed record CashBuyLimitHistory(long AccountId, long CharacterId, byte Type, int ProductId, int Count, IReadOnlyList<long> ItemUids)
+{
+    public static CashBuyLimitHistory Read(ByteReader r)
+    {
+        long account = r.ReadLong();
+        long character = r.ReadLong();
+        byte type = r.ReadByte();
+        int product = r.ReadInt();
+        int count = r.ReadInt();
+        int n = r.ReadInt();
+        if (n < 0 || n > r.Available / 8) throw new PacketLayoutException("Cash buy limit uid count");
+        var uids = new long[n];
+        for (int i = 0; i < n; i++) uids[i] = r.ReadLong();
+        return new CashBuyLimitHistory(account, character, type, product, count, uids);
+    }
+
+    public static CashBuyLimitHistory ReadRow(ByteReader r)
+    {
+        long account = r.ReadLong();
+        long character = r.ReadLong();
+        byte type = r.ReadByte();
+        int product = r.ReadInt();
+        int count = r.ReadInt();
+        long uid = r.ReadLong();
+        return new CashBuyLimitHistory(account, character, type, product, count, new[] { uid });
+    }
 }
 
 /// <summary>CCashProductData::Read (@0x1401d4f40, cashproductdata.cpp:138).</summary>
@@ -92,7 +129,8 @@ public sealed record CashInventoryProduct(
 
 /// <summary>
 /// Inbound 0xAD / GMS2 0xAF (CCashMarketMan::OnCash, cashinventorybag.cpp:304).
-/// STILL-OPEN: modes 0xC9/0xCA (CMarketBuyLimitHistory::Read) leave their body unread as Unknown.
+/// Modes 0xC9/0xCA carry the market buy limit history (<see cref="LimitHistory"/>); the layout is the same on GMS2 (the
+/// GMS2 server does not send either mode, so the KMS2 client's reader is the reference for both).
 /// </summary>
 public sealed record CashPacket(
     CashPacketKind Kind,
@@ -105,7 +143,8 @@ public sealed record CashPacket(
     string GiftTarget,
     IReadOnlyList<CashSaleProduct> SaleProducts,
     IReadOnlyList<CashInventoryProduct> InventoryProducts,
-    IReadOnlyList<int> BoughtProductIds)
+    IReadOnlyList<int> BoughtProductIds,
+    IReadOnlyList<CashBuyLimitHistory> LimitHistory = null)
 {
     static readonly IReadOnlyList<CashSaleProduct> NoSale = Array.Empty<CashSaleProduct>();
     static readonly IReadOnlyList<CashInventoryProduct> NoInv = Array.Empty<CashInventoryProduct>();
@@ -201,6 +240,23 @@ public sealed record CashPacket(
                 bool on = r.ReadByte() == 1;
                 r.ExpectEnd("Cash enabled");
                 return new CashPacket(CashPacketKind.Enabled, mode, 1, 0, 0, on, 0, "", NoSale, NoInv, NoIds);
+            }
+            case 0xC9:
+            {
+                // FUN_140b06bd0 (cashinventorybag.cpp:528-545): i32 count, then per entry a u8 "has" flag and a history.
+                int n = r.ReadInt();
+                if (n < 0 || n > r.Available) throw new PacketLayoutException("Cash buy limit history count");
+                var rows = new List<CashBuyLimitHistory>(n);
+                for (int i = 0; i < n; i++)
+                    if (r.ReadByte() != 0) rows.Add(CashBuyLimitHistory.Read(r));
+                r.ExpectEnd("Cash buy limit history");
+                return new CashPacket(CashPacketKind.BuyLimitHistory, mode, 1, 0, 0, false, 0, "", NoSale, NoInv, NoIds, rows);
+            }
+            case 0xCA:
+            {
+                var row = CashBuyLimitHistory.ReadRow(r);
+                r.ExpectEnd("Cash buy limit update");
+                return new CashPacket(CashPacketKind.BuyLimitUpdate, mode, 1, 0, 0, false, 0, "", NoSale, NoInv, NoIds, new[] { row });
             }
             default:
                 return new CashPacket(CashPacketKind.Unknown, mode, 0, 0, 0, false, 0, "", NoSale, NoInv, NoIds);
