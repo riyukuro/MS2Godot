@@ -1,14 +1,16 @@
+using System.Text.Json.Nodes;
 using Ms2.Avm2;
+using Ms2.Avm2.Flash;
 using NUnit.Framework;
 
 namespace Ms2.Avm2.Tests;
 
-/// <summary>Array rules of the client's AS3 VM that the movies depend on.</summary>
+/// <summary>Array and property lookup rules of the client's AS3 VM that the movies depend on.</summary>
 public class ArrayRuleTests
 {
-    /// <summary>The getproperty opcode (@0x142539be0) throws ReferenceError 1069 only for a primitive; an Array, and an instance of a
-    /// sealed Array subclass (the CLIK DataProvider chain), reads through Array::GetProperty (@0x142416730), so a missing name or a
-    /// negative index is undefined. A sealed class that is no Array keeps the error.</summary>
+    /// <summary>The getproperty opcode (Sfr31ExecGetProp @0x142539be0, sfr_as3_19.cpp:5473-5487) throws ReferenceError 1069
+    /// only for a primitive; an Array, an instance of a sealed Array subclass (the CLIK DataProvider chain), and any other
+    /// non-primitive object leave the result undefined when a property is missing.</summary>
     [Test]
     public void ASealedArraySubclassReadsAMissingIndexAsUndefined()
     {
@@ -28,7 +30,39 @@ public class ArrayRuleTests
         var sealedClass = rt.NewNativeClass("t.Sealed", rt.ObjectClass);
         var o = new AsObject();
         o.Init(sealedClass);
-        Assert.That(() => rt.GetProperty(o, Name.Public("missing")), Throws.InstanceOf<AsThrow>());
+        Assert.That(rt.GetProperty(o, Name.Public("missing")), Is.SameAs(Rt.Undef));
+    }
+
+    /// <summary>Sfr31ExecGetProp (@0x142539be0, sfr_as3_19.cpp:5473-5487) -> FUN_14250d2f0 (sfr_as3_18.cpp:6397):
+    /// reading a missing property on any sealed non-Array object (including flash.text.TextField, e.g. ScrollIndicator.set_scrollTarget
+    /// checking l2.scrollBar) returns undefined, while SetProperty still throws ReferenceError and CallProperty still throws TypeError.</summary>
+    [Test]
+    public void ASealedNonArrayObjectReadsAMissingPropertyAsUndefined()
+    {
+        var rt = new Runtime();
+        var layout = new JsonObject { ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 }, ["symbols"] = new JsonObject(), ["root"] = new JsonObject() };
+        _ = new Player(rt, layout);
+        Runtime.Current = rt;
+
+        var sealedClass = rt.NewNativeClass("t.SealedNonArray", rt.ObjectClass);
+        Assert.That(sealedClass.InstancesDynamic, Is.False);
+        var o = new AsObject();
+        o.Init(sealedClass);
+        Assert.That(rt.GetProperty(o, Name.Public("missing")), Is.SameAs(Rt.Undef));
+
+        var tf = (AsTextField)rt.GetClass("flash.text.TextField").Construct();
+        Assert.That(tf.Class.InstancesDynamic, Is.False);
+        Assert.That(rt.GetProperty(tf, Name.Public("scrollBar")), Is.SameAs(Rt.Undef));
+
+        var setErr = Assert.Throws<AsThrow>(() => rt.SetProperty(o, Name.Public("missing"), 1));
+        Assert.That((setErr.Value as AsObject)?.Class?.Name, Is.EqualTo("ReferenceError"));
+        var tfSetErr = Assert.Throws<AsThrow>(() => rt.SetProperty(tf, Name.Public("scrollBar"), null));
+        Assert.That((tfSetErr.Value as AsObject)?.Class?.Name, Is.EqualTo("ReferenceError"));
+
+        var callErr = Assert.Throws<AsThrow>(() => rt.CallProperty(o, Name.Public("missingMethod"), Array.Empty<object>()));
+        Assert.That((callErr.Value as AsObject)?.Class?.Name, Is.EqualTo("TypeError"));
+        var tfCallErr = Assert.Throws<AsThrow>(() => rt.CallProperty(tf, Name.Public("missingMethod"), Array.Empty<object>()));
+        Assert.That((tfCallErr.Value as AsObject)?.Class?.Name, Is.EqualTo("TypeError"));
     }
 
     static AsArray Records(Runtime rt, int n, Func<int, int> key)

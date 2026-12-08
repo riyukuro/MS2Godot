@@ -280,4 +280,80 @@ public sealed class MinimapCallbacksAndTooltipsTests
         var req = sent.OfType<ReportRequest>().Single();
         Assert.That((req.Kind, req.Target, req.Id, req.PageArg1, req.PageArg2), Is.EqualTo((ReportKind.RealEstate, "NeighborPlot", 200L, 0, 0)));
     }
+
+    /// <summary>UIMinimapDialog::vfunc_28 (@0x141a366d0, uiminimapentity.cpp:1239-1315) compares every callback name
+    /// case-insensitively (_stricmp), and clicking uiminimapdialog.m_report dispatches OnReport to open uireportdialog.</summary>
+    [Test]
+    [GameData]
+    public void MinimapCallbacksMatchCaseInsensitivelyAndClickReportButton()
+    {
+        var c = new MinimapController
+        {
+            ImageName = null,
+            LocalPlayer = () => (default, 0f, false),
+            Viewport = View,
+            ReportVisible = false,
+            ChangeChannel = _ => true,
+        };
+        var (host, _) = OpenMinimap(c);
+        for (int i = 0; i < 5; i++) host.Player.Tick();
+
+        int worldMaps = 0, morePlayers = 0, reports = 0, toggles = 0, checks = 0, popups = 0;
+        c.WorldMap += () => worldMaps++;
+        c.MorePlayers += () => morePlayers++;
+        c.Report = () => { reports++; return true; };
+        c.ToggleModeChanged += _ => toggles++;
+        c.IconFilterChanged += (_, _) => checks++;
+        c.PopupMenu += (_, _, _) => popups++;
+
+        // Sweep all 11 UIMinimapDialog::vfunc_28 callback names with alternate casing (matching _stricmp)
+        Assert.That(c.OnCallback("ONFIELDLOADCOMPLETE", Array.Empty<object>()), Is.True);
+        Assert.That(c.OnCallback("onupdatecenter", new object[] { 10.0, 20.0, 1.5 }), Is.True);
+        Assert.That(c.OnCallback("onchangemode", new object[] { true }), Is.True);
+        Assert.That(c.FullMap, Is.True);
+        Assert.That(c.OnCallback("onwheelstepchange", Array.Empty<object>()), Is.True);
+        Assert.That(c.OnCallback("onworldmap", Array.Empty<object>()), Is.True);
+        Assert.That(c.OnCallback("onchangechannel", new object[] { 2 }), Is.True);
+        Assert.That(c.OnCallback("ontogglemode", new object[] { true }), Is.True);
+        Assert.That(c.OnCallback("oncheckicon", new object[] { "shop", false }), Is.True);
+        Assert.That(c.OnCallback("onmoreplayers", Array.Empty<object>()), Is.True);
+        Assert.That(c.OnCallback("onpopupmenu", new object[] { 1.0, 2.0, "42" }), Is.True);
+        Assert.That(c.OnCallback("onreport", Array.Empty<object>()), Is.True);
+        Assert.That((worldMaps, morePlayers, reports, toggles, checks, popups), Is.EqualTo((1, 1, 1, 1, 1, 1)));
+
+        // Real mouse click on m_report after late SetReportVisible(true)
+        c.SetReportVisible(true);
+        for (int i = 0; i < 5; i++) host.Player.Tick();
+        var reportBtn = host.Child("m_report") as AsDisplayObject;
+        Assert.That(reportBtn, Is.Not.Null);
+        Assert.That(reportBtn.IsVisible, Is.True);
+        var rb = reportBtn.GetBounds(null);
+        double cx = rb.X + rb.W * 0.5, cy = rb.Y + rb.H * 0.5;
+        Assert.That(host.Player.HitTestShapes(cx, cy), Is.True);
+        host.Player.Click(cx, cy);
+        for (int i = 0; i < 3; i++) host.Player.Tick();
+        Assert.That(reports, Is.EqualTo(2));
+        Assert.That(host.Unhandled, Is.Empty);
+    }
+
+    /// <summary>UIMinimapDialog::OnLoadComplete (@0x141a35bf0, uiminimapentity.cpp:1107-1110): in a home field
+    /// (FUN_1418fd2f0, mapType 3), the minimap closes itself immediately so UIHomeInfoDialog owns the top-right slot.</summary>
+    [Test]
+    [GameData]
+    public void MinimapClosesItselfInHomeField()
+    {
+        var c = new MinimapController
+        {
+            ImageName = null,
+            InHomeField = true,
+            LocalPlayer = () => (default, 0f, false),
+            Viewport = View,
+        };
+        int unloaded = 0;
+        c.Unloaded += () => unloaded++;
+        var (host, _) = OpenMinimap(c);
+        Assert.That(c.IsClosed, Is.True);
+        Assert.That(unloaded, Is.EqualTo(1));
+        Assert.That(host.Unhandled, Is.Empty);
+    }
 }

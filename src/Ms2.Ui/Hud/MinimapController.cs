@@ -36,6 +36,8 @@ public sealed partial class MinimapController : UiController
     public MinimapInfo Viewport;
     /// <summary>The field hides its minimap (m_nMinimapInvisible).</summary>
     public bool MinimapInvisible;
+    /// <summary>FUN_1418fd2f0 (@0x1418fd2f0, uicommon.cpp:373-379): the field is a home (CFieldData::FUN_140374410, mapType 3); UIMinimapDialog::OnLoadComplete closes itself immediately in a home field so UIHomeInfoDialog takes the top-right slot.</summary>
+    public bool InHomeField;
     /// <summary>BuildUIData's bForceMinimize (uiminimapentity.cpp:3455-3459): a field without a minimap block (no image
     /// name), with an empty image name, or with minimapInvisible keeps the window minimized and its min/max button off.</summary>
     public bool ForceMinimize => MinimapInvisible || string.IsNullOrEmpty(ImageName);
@@ -471,6 +473,11 @@ public sealed partial class MinimapController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (InHomeField)
+        {
+            Close();                                 // UIMinimapDialog::OnLoadComplete (uiminimapentity.cpp:1107-1110): vfunc_8(0)
+            return;
+        }
         BuildUIData();
         BuildField();
         UpdatePlayerVisibility();
@@ -1031,61 +1038,78 @@ public sealed partial class MinimapController : UiController
         return tip;
     }
 
+    /// <summary>UIMinimapDialog::vfunc_28 (@0x141a366d0, uiminimapentity.cpp:1235-1318): every method name matches case-insensitively (_stricmp).</summary>
     public override bool OnCallback(string name, object[] args)
     {
-        switch (name)
+        if (string.IsNullOrEmpty(name)) return false;
+        if (Is(name, "onFieldLoadComplete"))
         {
-            case "onFieldLoadComplete":
-                // InitFromFieldMinimap(clip.GetWidthCeil()); m_1fc = true; BuildEntities
-                if (args.Length > 0 && args[0] is AsObject clip)
-                {
-                    InitViewport((int)Math.Ceiling(Num(Host.Get(clip, "width"))));
-                    fieldLoaded = true;
-                    BuildEntities();
-                }
-                return true;
-            case "OnUpdateCenter":
-                // m_208.x, m_208.y, m_scale
-                if (args.Length >= 3) { centerX = (float)Num(args[0]); centerY = (float)Num(args[1]); scale = (float)Num(args[2]); }
-                return true;
-            case "OnChangeMode":
-                if (args.Length > 0) { FullMap = args[0] is bool b && b; overlapInvalid = true; }     // m_fullmap, m_212
-                return true;
-            case "OnWheelStepChange": overlapInvalid = true; return true;     // m_212
-            case "OnWorldMap": WorldMap?.Invoke(); return true;      // ToggleDialog(0x4e42) (uiminimapentity.cpp:1253)
-            case "OnChangeChannel":
-                // PopInt; WorldService::FUN_141bc80c0(channel) false: ApplySelectedChannel (uiminimapentity.cpp:1274)
-                if (args.Length > 0 && !ChangeChannel(Rt.ToInt32(args[0]))) ApplySelectedChannel();
-                return true;
-            case "OnToggleMode":
-                // uiminimapentity.cpp:1239-1245 -> FUN_141a458d0 (:2491-2494) -> UIDialog::vfunc_63(bEnabled)
-                if (args.Length > 0) { Minimize = Rt.ToBoolean(args[0]); ToggleModeChanged?.Invoke(Minimize); }
-                return true;
-            case "OnCheckIcon":
-                // uiminimapentity.cpp:1264-1273: lookup layer in m_showAttrs and store checked state (0/1)
-                if (args.Length >= 2)
-                {
-                    string layer = Rt.ToString(args[0]);
-                    bool on = Rt.ToBoolean(args[1]);
-                    if (showAttrs.ContainsKey(layer)) { showAttrs[layer] = on ? 1 : 0; IconFilterChanged?.Invoke(layer, on); }
-                }
-                return true;
-            case "OnMorePlayers":
-                // uiminimapentity.cpp:1256-1263: SetTab(0) when 0x4e4d closed, then ToggleDialog(0x4e4d)
-                MorePlayers?.Invoke();
-                return true;
-            case "OnPopupMenu":
-                // uiminimapentity.cpp:1282-1292 -> ShowPlayerMenu(x, y, _atoi64(id)) when !m_1fa
-                if (!PopupDisabled && args.Length >= 3
-                    && long.TryParse(Rt.ToString(args[2]), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long charId))
-                    PopupMenu?.Invoke((float)Num(args[0]), (float)Num(args[1]), charId);
-                return true;
-            case "OnReport":
-                // uiminimapentity.cpp:1301-1302 -> OnReport() (uicommon.cpp:310-328)
-                return Report?.Invoke() ?? false;
+            // InitFromFieldMinimap(clip.GetWidthCeil()); m_1fc = true; BuildEntities (uiminimapentity.cpp:1306)
+            if (args.Length > 0 && args[0] is AsObject clip)
+            {
+                InitViewport((int)Math.Ceiling(Num(Host.Get(clip, "width"))));
+                fieldLoaded = true;
+                BuildEntities();
+            }
+            return true;
         }
+        if (Is(name, "OnUpdateCenter"))
+        {
+            // m_208.x, m_208.y, m_scale (uiminimapentity.cpp:1293)
+            if (args.Length >= 3) { centerX = (float)Num(args[0]); centerY = (float)Num(args[1]); scale = (float)Num(args[2]); }
+            return true;
+        }
+        if (Is(name, "OnChangeMode"))
+        {
+            if (args.Length > 0) { FullMap = args[0] is bool b && b; overlapInvalid = true; }     // m_fullmap, m_212 (:1246)
+            return true;
+        }
+        if (Is(name, "OnWheelStepChange")) { overlapInvalid = true; return true; }     // m_212 (:1303)
+        if (Is(name, "OnWorldMap")) { WorldMap?.Invoke(); return true; }      // ToggleDialog(0x4e42) (uiminimapentity.cpp:1252)
+        if (Is(name, "OnChangeChannel"))
+        {
+            // PopInt; WorldService::FUN_141bc80c0(channel) false: ApplySelectedChannel (uiminimapentity.cpp:1274)
+            if (args.Length > 0 && !ChangeChannel(Rt.ToInt32(args[0]))) ApplySelectedChannel();
+            return true;
+        }
+        if (Is(name, "OnToggleMode"))
+        {
+            // uiminimapentity.cpp:1239-1245 -> FUN_141a458d0 (:2491-2494) -> UIDialog::vfunc_63(bEnabled)
+            if (args.Length > 0) { Minimize = Rt.ToBoolean(args[0]); ToggleModeChanged?.Invoke(Minimize); }
+            return true;
+        }
+        if (Is(name, "OnCheckIcon"))
+        {
+            // uiminimapentity.cpp:1264-1273: lookup layer in m_showAttrs and store checked state (0/1)
+            if (args.Length >= 2)
+            {
+                string layer = Rt.ToString(args[0]);
+                bool on = Rt.ToBoolean(args[1]);
+                if (showAttrs.ContainsKey(layer)) { showAttrs[layer] = on ? 1 : 0; IconFilterChanged?.Invoke(layer, on); }
+            }
+            return true;
+        }
+        if (Is(name, "OnMorePlayers"))
+        {
+            // uiminimapentity.cpp:1255-1263: SetTab(0) when 0x4e4d closed, then ToggleDialog(0x4e4d)
+            MorePlayers?.Invoke();
+            return true;
+        }
+        if (Is(name, "OnPopupMenu"))
+        {
+            // uiminimapentity.cpp:1282-1292 -> ShowPlayerMenu(x, y, _atoi64(id)) when !m_1fa
+            if (!PopupDisabled && args.Length >= 3
+                && long.TryParse(Rt.ToString(args[2]), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long charId))
+                PopupMenu?.Invoke((float)Num(args[0]), (float)Num(args[1]), charId);
+            return true;
+        }
+        if (Is(name, "OnReport"))
+            // uiminimapentity.cpp:1301-1302 -> OnReport() (uicommon.cpp:310-328)
+            return Report?.Invoke() ?? false;
         return false;
     }
+
+    static bool Is(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     static double Num(object o) => o switch { double d => d, int i => i, float f => f, uint u => u, _ => 0 };
 }

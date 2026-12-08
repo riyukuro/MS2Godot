@@ -1097,4 +1097,53 @@ public class MessageBoxTests
         Click(h, "m_button0");
         Assert.That(sent, Is.EqualTo(1));
     }
+
+    /// <summary>Wedding ceremony PartnerName (0x0e) vow box during cutscene (0x6200041): uimessagebox AS3
+    /// MessageBoxBase.popUpByData calls PopUpManager.showModal for every modal box, placing it in CommonDepth.PopupModal
+    /// (34 = 0x22), which CUIService::FUN_141adb4c0(0) (uiservice.cpp:1808-1844) never hides in 0x6200041; closing or
+    /// cancelling returns DrawLayer to LoadLayer (25), while a modaless box remains in LoadLayer (hidden in cutscene).</summary>
+    [Test]
+    [GameData]
+    public void WeddingCeremonyVowBoxDrawsInPopupModalDuringCutScene()
+    {
+        var (h, c) = Load();
+        var layers = new MovieLayers();
+        layers.EnterCutScene();
+        try
+        {
+            Assert.That(layers.IsVisible(c.LoadLayer), Is.False, "cutscene hides CommonDepth.Dialog (25)");
+            Assert.That(layers.IsVisible(c.DrawLayer), Is.False, "idle message box stays on hidden layer 25");
+
+            var state = new WeddingManagerState();
+            var flow = new WeddingFlowController
+            {
+                Manager = state,
+                ShowBox = MessageBoxQueue.Show,
+                NextBox = MessageBoxQueue.Next,
+            };
+            state.Applied += m => flow.HandlePacket(m);
+            state.OnPacket(new Ms2.Net.Packets.WeddingPacket(0x1E) { Result = 3, Name = "Partner" });
+            h.Player.Tick();
+            Assert.That(c.IsIdle, Is.False, "0x0e PartnerName vow box is open");
+            Assert.That(c.CurrentBox?.Type, Is.EqualTo(0x0E));
+            Assert.That(c.DrawLayer, Is.EqualTo(CommonDepth.PopupModal), "modal box elevates to PopupModal (34)");
+            Assert.That(layers.IsVisible(c.DrawLayer), Is.True, "vow box is visible over cutscene 0x6200041");
+
+            // Cancelling via mode 0x1F closes the box and restores DrawLayer to LoadLayer (25)
+            state.OnPacket(new Ms2.Net.Packets.WeddingPacket(0x1F) { Result = 3 });
+            h.Player.Tick();
+            Assert.That(c.IsIdle, Is.True);
+            Assert.That(c.DrawLayer, Is.EqualTo(c.LoadLayer), "closing the modal box returns to LoadLayer");
+
+            // Modaless box stays in LoadLayer (not PopupModal), hidden during cutscene
+            var modaless = MessageBoxQueue.Create(0, "modaless notice", null, "");
+            modaless.Modaless = true;
+            MessageBoxQueue.Show(modaless);
+            h.Player.Tick();
+            Assert.That(c.DrawLayer, Is.EqualTo(c.LoadLayer), "modaless box does not elevate to PopupModal");
+            Assert.That(layers.IsVisible(c.DrawLayer), Is.False, "modaless box stays hidden during cutscene");
+            c.CloseBox();
+        }
+        finally { layers.LeaveCutScene(); }
+    }
 }

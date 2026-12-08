@@ -86,6 +86,12 @@ public class HomeInfoDialogController : UiController
     protected override string EntityMethod => "setMyHome";
     public override string TypeName => "HomeInfoDialog";
 
+    /// <summary>CUIService::FUN_141ad9e50 (@0x141ad9e50, uiservice.cpp:724-730): the game scene's entry opens 0x4ed8 only
+    /// once WorldService::GetLocalPlayer is present (worldservice_1.cpp:3140-3144), in a home field (outside one
+    /// FUN_1412c72d0 closes it immediately), and when plot mode is not 3.</summary>
+    public static bool ShouldOpenOnEntry(bool hasLocalPlayer, bool inHomeField, bool alreadyOpen, int plotMode) =>
+        hasLocalPlayer && inHomeField && !alreadyOpen && plotMode != 3;
+
     readonly IHomeInfoHost host;
     /// <summary>m_178: the panel is minimized (OnTogglePanel flips it; the constructor clears it).</summary>
     public bool PanelMinimized { get; private set; }

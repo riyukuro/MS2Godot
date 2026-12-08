@@ -262,14 +262,9 @@ public sealed partial class Runtime
                 // A class object is an Object: it inherits Object's methods (hasOwnProperty, ...) (its table is copied from Object before the methods are added to Object).
                 if (o is AsClass && ObjectClass.InstanceTraits.Find(n) is { } cb) return ReadBinding(o, cb, null);
             }
-            // An Array, and an instance of a sealed Array subclass, reads through Array::GetProperty (@0x142416730): a name that is no
-            // index goes to Object::GetProperty and a missing one leaves the getproperty result undefined (the opcode, @0x142539be0,
-            // throws 1069 only for a primitive).
-            if (o.Class != null && !o.Class.InstancesDynamic && !(o is AsClass) && !(o is ScriptObject) && !IsArrayInstance(o))
-            {
-                NoteMissing(MissingName(o.Class, n.Local));
-                throw ReferenceError($"Property {n.Local} not found on {o.Class.Name} and there is no default value.");
-            }
+            // Sfr31ExecGetProp (@0x142539be0, sfr_as3_19.cpp:5473-5487) -> FUN_14250d2f0 (sfr_as3_18.cpp:6397):
+            // when a property is missing, the opcode throws ReferenceError 1069 only for a primitive; every non-primitive
+            // object (sealed or dynamic, Array or non-Array, including flash.text.TextField) leaves the result undefined.
             return Rt.Undef;
         }
         var c = ClassOf(obj);
@@ -279,13 +274,6 @@ public sealed partial class Runtime
             for (var p = c.Prototype; p != null; p = ProtoOf(p)) if (p.HasDynamic(n.Local)) return p.GetDynamic(n.Local);
         if (c != null) NoteMissing(MissingName(c, n.Local));
         return Rt.Undef;
-    }
-
-    bool IsArrayInstance(AsObject o)
-    {
-        if (o is not AsArray) return false;
-        for (var c = o.Class; c != null; c = c.Super) if (c == ArrayClass) return true;
-        return false;
     }
 
     /// <summary>Missing-API key: the native class that should have had the member.</summary>

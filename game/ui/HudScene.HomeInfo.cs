@@ -32,8 +32,10 @@ public partial class HudScene
         UnbindHomeInfo();
         Action<Net.LiveSession.HomeInfoRefresh> onRefresh = OnHomeInfoRefresh;
         Action onBank = () => { WatchStorage(); OpenStore(); };
+        Action onOwnPc = OpenHomeInfoOnEntry;
         live.HomeInfoRefreshed += onRefresh;
         live.HomeBankOpened += onBank;
+        live.OwnPcCreated += onOwnPc;
         live.StoreDialogOpen = () => StoreOpen;
         live.BlackMarketDialogOpen = () => BlackMarketOpen;
         BindTalkUiGate(live);
@@ -41,6 +43,7 @@ public partial class HudScene
         {
             live.HomeInfoRefreshed -= onRefresh;
             live.HomeBankOpened -= onBank;
+            live.OwnPcCreated -= onOwnPc;
             live.StoreDialogOpen = null;
             live.BlackMarketDialogOpen = null;
             UnbindTalkUiGate(live);
@@ -70,12 +73,13 @@ public partial class HudScene
         }
     }
 
-    /// <summary>uiservice.cpp:728-730: the game scene's open list takes 0x4ed8 unless the plot mode is 3.</summary>
+    /// <summary>uiservice.cpp:724-730: the game scene's open list waits for WorldService::GetLocalPlayer (worldservice_1.cpp:3140-3144) and takes 0x4ed8 unless the plot mode is 3.</summary>
     void OpenHomeInfoOnEntry()
     {
-        if (liveHome == null || HomeInfoOpen || !hudModel.HasLocalPlayer) return;
-        if (liveHome.FieldId is not int id || !HomeOptionHost.FieldIsHome(assets.Packs, id)) return;
-        if (liveHome.CubeMap?.PlotMode == 3) return;
+        if (liveHome == null) return;
+        bool hasLocal = hudModel.HasLocalPlayer && liveHome.SelfObjectId >= 0;
+        bool inHome = liveHome.FieldId is int id && HomeOptionHost.FieldIsHome(assets.Packs, id);
+        if (!HomeInfoDialogController.ShouldOpenOnEntry(hasLocal, inHome, HomeInfoOpen, liveHome.CubeMap?.PlotMode ?? 0)) return;
         OpenHomeInfo();
     }
 
