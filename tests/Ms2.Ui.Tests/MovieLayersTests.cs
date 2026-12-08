@@ -148,4 +148,81 @@ public class MovieLayersTests
         layers.LeaveCutScene();
         Assert.That(layers.InFieldSubScene, Is.True);
     }
+
+    /// <summary>UISceneGamePlay::vfunc_49 (@0x141aca0d0, uiscenegame.cpp:1068-1080; FUN_141acc6c0(0x620001f) == 1 -> FUN_141adb4c0(0))
+    /// and UISceneGameBeautyShop::vfunc_48 (@0x141ac8010, uiscenegame.cpp:422-440 -> CUIService::FUN_141ada6f0(0x620001f),
+    /// uiservice.cpp:830-833): entering BeautyShop hides the field HUD layers (minimap/game menu BuiltinDialog, quest tracker
+    /// LowerBuiltinDialog/HeadUpDisplay, ExpBar, Dialog, NameTag, HpBar, GuideEvent, MassiveEvent), keeps Scene, UpperHud, SystemText,
+    /// Tooltip and PopupModal visible, and restores the field HUD on leave (UISceneGamePlay::vfunc_48).</summary>
+    [Test]
+    public void EnteringBeautyShopHidesFieldHudAndRestoresOnLeave()
+    {
+        var layers = new MovieLayers();
+        layers.EnterSubScene(SubSceneId.BeautyShop);
+        foreach (var hidden in new[]
+        {
+            CommonDepth.NameTag, CommonDepth.HpBar, CommonDepth.LowerBuiltinDialog, CommonDepth.BuiltinDialog,
+            CommonDepth.ExpBar, CommonDepth.Party, CommonDepth.Dialog, CommonDepth.PopupDialog,
+            CommonDepth.MassiveEvent, CommonDepth.HeadUpDisplay, CommonDepth.GuideEvent,
+        })
+            Assert.That(layers.IsVisible(hidden), Is.False, $"field layer {hidden} must hide in BeautyShop");
+
+        foreach (var shown in new[]
+        {
+            CommonDepth.UpperHud, CommonDepth.Scene, CommonDepth.PopupModal,
+            CommonDepth.SystemText, CommonDepth.Tooltip, CommonDepth.MouseCursor,
+        })
+            Assert.That(layers.IsVisible(shown), Is.True, $"layer {shown} must stay visible in BeautyShop");
+
+        layers.LeaveSubScene(SubSceneId.BeautyShop);
+        foreach (var back in new[]
+        {
+            CommonDepth.NameTag, CommonDepth.HpBar, CommonDepth.LowerBuiltinDialog, CommonDepth.BuiltinDialog,
+            CommonDepth.ExpBar, CommonDepth.Dialog, CommonDepth.HeadUpDisplay, CommonDepth.GuideEvent,
+        })
+            Assert.That(layers.IsVisible(back), Is.True, $"field layer {back} must return after BeautyShop");
+    }
+
+    /// <summary>NPC talk opens the beauty shop, saved styles, dye workshop, or mirror before EndTalk runs LeaveTalk:
+    /// LeaveTalk must keep the field HUD hidden and show BeautyShop's layers until LeaveSubScene(BeautyShop).</summary>
+    [Test]
+    public void LeavingTalkAfterEnteringBeautyShopKeepsFieldHudHiddenUntilBeautyShopLeaves()
+    {
+        var layers = new MovieLayers();
+        layers.EnterTalk();
+        layers.EnterSubScene(SubSceneId.BeautyShop);
+        layers.LeaveTalk();
+
+        Assert.That(layers.IsVisible(CommonDepth.BuiltinDialog), Is.False, "minimap/action bar stay hidden after talk ends");
+        Assert.That(layers.IsVisible(CommonDepth.LowerBuiltinDialog), Is.False, "quest tracker stays hidden");
+        Assert.That(layers.IsVisible(CommonDepth.Dialog), Is.False, "field dialogs stay hidden");
+        Assert.That(layers.IsVisible(CommonDepth.UpperHud), Is.True, "UpperHud stays visible");
+        Assert.That(layers.IsVisible(CommonDepth.Scene), Is.True, "beauty dialog layer stays visible");
+        Assert.That(layers.IsVisible(CommonDepth.SystemText), Is.True);
+        Assert.That(layers.IsVisible(CommonDepth.Tooltip), Is.True);
+
+        layers.LeaveSubScene(SubSceneId.BeautyShop);
+        Assert.That(layers.IsVisible(CommonDepth.BuiltinDialog), Is.True);
+        Assert.That(layers.IsVisible(CommonDepth.LowerBuiltinDialog), Is.True);
+        Assert.That(layers.IsVisible(CommonDepth.Dialog), Is.True);
+    }
+
+    /// <summary>Message boxes asked inside BeautyShop (close confirm, extend slot, delete, insufficient funds) draw in PopupModal (34)
+    /// while BeautyShop hides CommonDepth.Dialog (25), matching AS3 PopUpManager.showModal.</summary>
+    [Test]
+    public void MessageBoxDrawsInPopupModalWhileBeautyShopHidesDialogLayer()
+    {
+        var layers = new MovieLayers();
+        var box = new Hud.MessageBoxController();
+        var source = new object();
+        layers.EnterSubScene(SubSceneId.BeautyShop);
+        Assert.That(layers.IsVisible(box.LoadLayer), Is.False, "Dialog layer 25 is hidden in BeautyShop");
+
+        box.DrawOverPopupModal(source, true);
+        Assert.That(box.DrawLayer, Is.EqualTo(CommonDepth.PopupModal));
+        Assert.That(layers.IsVisible(box.DrawLayer), Is.True, "PopupModal stays visible in BeautyShop");
+
+        box.DrawOverPopupModal(source, false);
+        Assert.That(box.DrawLayer, Is.EqualTo(box.LoadLayer));
+    }
 }

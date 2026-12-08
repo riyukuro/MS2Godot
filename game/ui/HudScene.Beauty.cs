@@ -38,6 +38,7 @@ public partial class HudScene
         {
             // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the dialog's leaving returns to the field's scene
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, true);
             beautyScene.OnMessage("openDialog", dialogId);   // SendBeauty's and the talk's "openDialog" to the scene (scenestategame.cpp:8706, uitalkcinematic.cpp:1384)
             beautyScene.Enter();   // FUN_141ac8e90 + RestoreFollowCamera + SetBeautyShopCamera (uiscenegame.cpp:538,561,650)
             ShowBeautySceneMovie();   // UISceneEntity::vfunc_48 loads the scene's swf (uisceneentity.cpp:115-122)
@@ -45,6 +46,7 @@ public partial class HudScene
         }
         void LeaveBeautyScene()   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
         {
+            MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, false);
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
             beautyScene.Leave();
@@ -84,6 +86,7 @@ public partial class HudScene
             if (beautyFlow.IsOpen || beautySceneMovie != null) return;   // the scene is up already
             beautyScene.EnterFromCube(cubeId);
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, true);
             ShowBeautySceneMovie();   // no dialog: the scene's own movie, whose OnExit is LeaveToField
             SetCameraEdit(true);
         }
@@ -167,6 +170,7 @@ public partial class HudScene
             // sends its close here too; a second Leave after the flow's own is a no-op
             beautyScene.Leave();
             CloseBeautySceneMovie();
+            MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, false);
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
             OwnPlayer()?.LeaveWaitingSelect();
