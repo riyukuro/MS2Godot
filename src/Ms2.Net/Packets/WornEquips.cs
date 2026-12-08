@@ -66,9 +66,14 @@ public static class WornEquips
 
     /// <summary>The look's items in order: gear, then outfits, so the last one of a slot is the one shown. Layer 2 (the
     /// outfits) is left out while the layer switch is off (<see cref="OutfitShown"/>): the client's top-layer lookup then
-    /// falls back to layers 1 and 0 (FUN_1411ef780, equipment.cpp:1655).</summary>
-    public static IEnumerable<EquipItem> Look(IReadOnlyList<EquipItem> equips, IReadOnlyList<EquipItem> outfit2, bool outfitShown = true) =>
-        outfitShown ? (equips ?? Array.Empty<EquipItem>()).Concat(outfit2 ?? Array.Empty<EquipItem>()) : (equips ?? Array.Empty<EquipItem>());
+    /// falls back to layers 1 and 0 (FUN_1411ef780, equipment.cpp:1655). Slots in <paramref name="hiddenSlots"/>
+    /// (Customize::Equipment::HideSlot, CEquipItem::AddTag("Customize")) are omitted from the 3D look while staying worn.</summary>
+    public static IEnumerable<EquipItem> Look(IReadOnlyList<EquipItem> equips, IReadOnlyList<EquipItem> outfit2,
+        bool outfitShown = true, IReadOnlyCollection<EquipSlot> hiddenSlots = null)
+    {
+        var seq = outfitShown ? (equips ?? Array.Empty<EquipItem>()).Concat(outfit2 ?? Array.Empty<EquipItem>()) : (equips ?? Array.Empty<EquipItem>());
+        return hiddenSlots is { Count: > 0 } ? seq.Where(e => !hiddenSlots.Contains(e.Slot)) : seq;
+    }
 
     /// <summary>The look with the held item (HeldItem.WornEquip, layer 5) on top: CEquipment::FUN_1411e2e40
     /// (equipment.cpp:970-985) draws per slot the item of the top layer, from 5 down, that is shown, so the held item's

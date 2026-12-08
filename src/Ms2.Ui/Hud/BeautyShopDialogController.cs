@@ -293,6 +293,8 @@ public sealed class BeautyShopDialogController : UiController
     {
         if (Closing) return;
         Closing = true;
+        ApplyCapPreview?.Invoke(true);   // vfunc_67 -> FUN_1418cae60 (uibeautyshopdialog.cpp:533): restore cap slot 6
+        PreviewWithCap = false;
         Loaded = false; PageBuilt = false; Waiting = false; InputOff = false; StyleSelectOpen = false;
         wornRowId = 0; wornRowIndex = -1; picked = null;
         Items.Clear();
@@ -788,7 +790,8 @@ public sealed class BeautyShopDialogController : UiController
         if (c == null || CanPay == null) return false;
         // an unported path does nothing: not the commit without its send, not the send without its answer
         if (!(Page == PageSpecial ? StyleSelectPorted : CommitSendsPorted)) return false;
-        if (PreviewWithCap) PreviewWithCap = false;
+        if (Host?.Entity != null) ForcePreviewWithCap(false);   // FUN_1418c7400(0) (uibeautyshopdialog.cpp:1827)
+        else if (PreviewWithCap) { ApplyCapPreview?.Invoke(false); PreviewWithCap = false; }
         int ev = SaleEventId;
         var fee = GetFee(out uint price);
         if (fee == null) return false;

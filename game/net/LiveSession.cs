@@ -287,6 +287,7 @@ public partial class LiveSession : Node
         Me.EquipChanged += MarkQuestItemsDirty;   // the item events' put on / off (CQuestManager vfunc_21, vfunc_22)
         Me.EquipChanged += OwnSetItemsChanged;    // the set refresh's mark when a worn model is loaded or taken off
         Me.PreviewWornReplaced += RedressOwnFromPreview;   // Customize::Equipment::Equip / Unequip / Restore (customize.cpp:1287,1326,522 -> PC::vfunc_127 / vfunc_128)
+        Me.HiddenSlotsChanged += RedressOwnFromPreview;    // Customize::Equipment::HideSlot / ShowSlot (customize.cpp:1373-1399 -> CEquipment::FUN_1411e75f0)
         // the server's state change (a death included) leaves the running interaction, react or ride summon state
         Me.StateEntered += st => InteractKey.LeaveForServerState(st, InteractObjects, InteractNpcs, reactState, summonCast);
         Me.StateEntered += LeaveRecallForServerState;
@@ -1046,7 +1047,7 @@ public partial class LiveSession : Node
     /// OutfitShown, the rule RemoteLayer's LookOf reads for the other players; the own PC is built by the same
     /// CSceneStateGame::OnAddUser, scenestategame.cpp:11135-11248). Null before the own equips are in.</summary>
     public IReadOnlyList<EquipItem> OwnLook() => Me?.Equips == null ? null
-        : WornEquips.Look(Me.Equips, Me.Outfit2, WornEquips.OutfitShown(CodiFeature(), Me.CodiStart, Me.CodiEnd, ServerTime)).ToList();
+        : WornEquips.Look(Me.Equips, Me.Outfit2, WornEquips.OutfitShown(CodiFeature(), Me.CodiStart, Me.CodiEnd, ServerTime), Me.HiddenSlots).ToList();
 
     /// <summary>A character on the field now: the own one (MyCharacter's user block and look) or another player's (the layer's record);
     /// null when it is not here. WorldService::FUN_141bd1530's answer, for the dungeon closing photo's copies.</summary>

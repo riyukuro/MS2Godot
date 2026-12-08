@@ -182,6 +182,8 @@ public sealed class BeautyStyleDialogController : UiController
     {
         if (Closing) return;
         Closing = true;
+        ApplyCapPreview?.Invoke(true);   // vfunc_67 -> FUN_140f07a00 (uibeautyshopstyledialog.cpp:825): restore cap slot 6
+        PreviewWithCap = false;
         Waiting = false;
         InputOff = false;
         CloseBill?.Invoke();

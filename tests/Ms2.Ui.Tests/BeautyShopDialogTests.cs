@@ -1512,4 +1512,90 @@ public class BeautyShopDialogTests
         Assert.That(me.Equips.Single(e => e.Slot == EquipSlot.HR).Id, Is.EqualTo(wornId));
         Assert.That(previewRedresses, Is.GreaterThan(beforeLeave), "leaving without buying must signal 3D redress");
     }
+
+    [Test, GameData]
+    public void PreviewHeadgearHidesCapOnOpenTogglesBothWaysAndRestoresOnClose()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        var hairs = FindColorableHairIds(tables, 2);
+        int wornId = hairs[0], shopA = hairs[1];
+        var me = new MyCharacter
+        {
+            User = new UserBlock { Level = 10, Skin = new SkinColor(new Rgba(1, 2, 3, 255), new Rgba(4, 5, 6, 255)) },
+            Equips = new List<EquipItem>
+            {
+                new() { Uid = 10, Id = wornId, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) },
+                new() { Uid = 20, Id = 11300000, Slot = EquipSlot.CP, Appearance = CreateItem.DefaultAppearance(EquipSlot.CP) },
+            },
+            Outfit2 = new List<EquipItem>(),
+        };
+        var avatar = new BeautyOwnAvatar(me, _ => 0);
+        long nextUid = -1;
+        var cust = new BeautyCustomize(avatar)
+        {
+            SlotOfId = _ => EquipSlot.HR,
+            HasItemData = id => tables.Items.Get(id) != null,
+            NewItem = id => new EquipItem { Id = id, Slot = EquipSlot.HR, Appearance = CreateItem.DefaultAppearance(EquipSlot.HR) },
+            NextUid = () => nextUid--,
+        };
+        Assert.That(cust.Init(), Is.True);
+
+        r.C.Customize = cust;
+        r.C.SlotOfKind = BeautyStyleDialogController.SlotOfKind;
+        r.C.PlayerLevel = () => me.User.Level;
+        r.C.HasItemData = id => tables.Items.Get(id) != null;
+        r.C.ItemInfo = id => new (string, object)[]
+        {
+            ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", ""),
+            ("editable", false), ("isSkinBg", false), ("isHideSlot", false), ("itemmovie", ""),
+        };
+        r.C.IsEquipCap = () => me.Equips.Any(e => e.Slot == EquipSlot.CP);
+        r.C.IsItemShown = id => me.Equips.Any(e => e.Id == id);
+        r.C.EquipPreview = id => { if (cust.CreateItem(id) is { } it) cust.Equip(it, (int)EquipSlot.HR); };
+        r.C.SelectId = cust.SelectId;
+        r.C.ApplyCapPreview = show => { if (show) cust.ShowSlot(EquipSlot.CP); else cust.HideSlot(EquipSlot.CP); };
+
+        int hiddenChanges = 0;
+        me.HiddenSlotsChanged += () => hiddenChanges++;
+
+        r.C.OnPacket(new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageItems,
+            SlotCount = 3,
+            Context = 42,
+            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, 0, false, 0, 0, false, Pay, Recolor),
+            Items = new[] { new BeautyShopItem(shopA, 0, 0, 0, 0, new BeautyPayment(1, 0, 530, "")) },
+        });
+        for (int i = 0; i < 3; i++) r.Host.Player.Tick();
+
+        Assert.That(avatar.HiddenSlots, Does.Contain(EquipSlot.CP), "hair shop hides cap on open while Preview Headgear is off");
+        Assert.That(me.HiddenSlots, Does.Contain(EquipSlot.CP));
+        Assert.That(hiddenChanges, Is.EqualTo(1));
+        Assert.That(me.Equips.Any(e => e.Slot == EquipSlot.CP), Is.True, "cap stays worn while hidden");
+        Assert.That(WornEquips.Look(me.Equips, me.Outfit2, true, me.HiddenSlots).Any(e => e.Slot == EquipSlot.CP), Is.False,
+            "3D look must omit hidden cap slot");
+
+        Assert.That(r.C.OnCallback("OnCheckPreviewWithCap", new object[] { true }), Is.True);
+        Assert.That(avatar.HiddenSlots, Does.Not.Contain(EquipSlot.CP), "checking Preview Headgear shows cap");
+        Assert.That(WornEquips.Look(me.Equips, me.Outfit2, true, me.HiddenSlots).Any(e => e.Slot == EquipSlot.CP), Is.True,
+            "3D look must include cap when Preview Headgear is checked");
+        Assert.That(hiddenChanges, Is.EqualTo(2));
+
+        Assert.That(r.C.OnCallback("OnCheckPreviewWithCap", new object[] { false }), Is.True);
+        Assert.That(avatar.HiddenSlots, Does.Contain(EquipSlot.CP), "unchecking Preview Headgear hides cap again");
+        Assert.That(WornEquips.Look(me.Equips, me.Outfit2, true, me.HiddenSlots).Any(e => e.Slot == EquipSlot.CP), Is.False);
+        Assert.That(hiddenChanges, Is.EqualTo(3));
+
+        Assert.That(r.C.OnCallback("OnCheckPreviewWithCap", new object[] { true }), Is.True);
+        Assert.That(r.C.OnCallback("OnChangeItem", new object[] { shopA.ToString(), 0 }), Is.True);
+        Assert.That(avatar.HiddenSlots, Does.Contain(EquipSlot.CP), "picking a new style forces Preview Headgear off and hides cap");
+
+        int beforeClose = hiddenChanges;
+        r.C.Close();
+        Assert.That(avatar.HiddenSlots, Does.Not.Contain(EquipSlot.CP), "closing beauty shop (vfunc_67) must restore cap");
+        Assert.That(WornEquips.Look(me.Equips, me.Outfit2, true, me.HiddenSlots).Any(e => e.Slot == EquipSlot.CP), Is.True,
+            "3D look must restore cap on close");
+        Assert.That(hiddenChanges, Is.GreaterThan(beforeClose));
+    }
 }

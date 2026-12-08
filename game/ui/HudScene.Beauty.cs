@@ -46,6 +46,7 @@ public partial class HudScene
         }
         void LeaveBeautyScene()   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
         {
+            live.Me.ClearHiddenSlots();
             MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, false);
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
@@ -140,6 +141,7 @@ public partial class HudScene
             itemColoringFlow.Shutdown();
             itemEditFlow.Shutdown();
             if (beautyScene.Active) LeaveBeautyScene();
+            live.Me.ClearHiddenSlots();
             OwnPlayer()?.LeaveWaitingSelect();
         }
         live.BeautyRequested += OnRequested;

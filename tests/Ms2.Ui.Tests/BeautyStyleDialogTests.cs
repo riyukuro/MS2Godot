@@ -629,6 +629,12 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.OpenSlots, Is.EqualTo(5));
         r.C.OnPacket(new BeautyStylePacket(0x12) { Uid = 12 });
         Assert.That(r.C.Saved.Select(s => s.Uid), Is.EqualTo(new long[] { 11, 13 }));
+
+        // Closing the style dialog (vfunc_67 -> FUN_140f07a00) restores the cap slot.
+        var capCalls = new List<bool>();
+        r.C.ApplyCapPreview = capCalls.Add;
+        r.C.Close();
+        Assert.That(capCalls, Is.EqualTo(new[] { true }));
     }
 
     /// <summary>UIBeautyShopStyleDialog::OnLoadComplete (@0x140f03560, uibeautyshopstyledialog.cpp:811-819) and mode 0xe with 0 styles

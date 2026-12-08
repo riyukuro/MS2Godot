@@ -122,4 +122,25 @@ public class BeautyOwnAvatarTests
         Assert.That(me.Equips.Select(e => e.Uid), Is.EquivalentTo(new long[] { 1, 2, 3 }));
         Assert.That(changed, Is.EqualTo(1));
     }
+
+    [Test]
+    public void SetSlotHiddenUpdatesMyCharacterLookAndNotifiesOncePerChange()
+    {
+        var me = Me((100, 1, EquipSlot.HR), (11300000, 2, EquipSlot.CP));
+        me.Outfit2 = new List<EquipItem> { new() { Id = 11300001, Uid = 3, Slot = EquipSlot.CP } };
+        int hiddenEvents = 0; me.HiddenSlotsChanged += () => hiddenEvents++;
+        var avatar = new BeautyOwnAvatar(me, Layer);
+
+        avatar.SetSlotHidden(EquipSlot.CP, true);
+        avatar.SetSlotHidden(EquipSlot.CP, true);   // idempotent: no duplicate redraw
+        Assert.That(hiddenEvents, Is.EqualTo(1));
+        Assert.That(WornEquips.Look(me.Equips, me.Outfit2, true, me.HiddenSlots).Select(e => e.Slot),
+            Is.EqualTo(new[] { EquipSlot.HR }), "both gear and outfit caps omitted when CP is hidden");
+        Assert.That(me.Equips.Count, Is.EqualTo(2), "cap remains worn");
+
+        avatar.SetSlotHidden(EquipSlot.CP, false);
+        Assert.That(hiddenEvents, Is.EqualTo(2));
+        Assert.That(WornEquips.Look(me.Equips, me.Outfit2, true, me.HiddenSlots).Count(e => e.Slot == EquipSlot.CP),
+            Is.EqualTo(2), "cap returns to look when shown");
+    }
 }
