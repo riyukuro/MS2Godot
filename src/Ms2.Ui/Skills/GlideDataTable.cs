@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 
@@ -79,6 +80,10 @@ public sealed class GlideData
 /// </summary>
 public sealed class GlideDataTable
 {
+    const string CachePiece = "glidedata";
+    static string CacheBuild => CacheStore.Build(typeof(GlideDataTable).Assembly, typeof(GameStrings).Assembly);
+    static readonly PackCache<GlideDataTable> shared = new();
+
     readonly Dictionary<int, GlideData> rows = new();
 
     public static readonly GlideDataTable Empty = new();
@@ -86,13 +91,24 @@ public sealed class GlideDataTable
     public int Count => rows.Count;
     public IEnumerable<GlideData> Rows => rows.Values;
 
+    static string TableEntry(PackSet packs) =>
+        packs.Exists("Xml", "table/glidedata.xml") ? "table/glidedata.xml"
+        : packs.Exists("Xml", "table/glideData.xml") ? "table/glideData.xml" : null;
+
     public static GlideDataTable Load(PackSet packs)
     {
         if (packs == null) return Empty;
-        string path = packs.Exists("Xml", "table/glidedata.xml") ? "table/glidedata.xml"
-            : packs.Exists("Xml", "table/glideData.xml") ? "table/glideData.xml" : null;
-        return path != null ? Load(GameStrings.Parse(packs.Read("Xml", path))) : LoadFromPerSkillFiles(packs);
+        if (TableEntry(packs) is { } path) return Load(GameStrings.Parse(packs.Read("Xml", path)));
+        return CacheStore.Load(packs, CachePiece, "", CacheBuild, () => LoadFromPerSkillFiles(packs), _ => { });
     }
+
+    /// <summary>The pack set's glide table, shared for the session and loaded from the install's cache store when Table/glideData.xml is absent.</summary>
+    public static GlideDataTable Shared(PackSet packs) =>
+        packs == null ? Empty : shared.GetValue(packs, static p => Load(p));
+
+    /// <summary>Writes the install cache file for per-skill glide rows at setup (no-op when Table/glideData.xml exists).</summary>
+    public static bool BuildCache(PackSet packs, CacheStore cache) =>
+        packs != null && TableEntry(packs) == null && cache.Ensure(CachePiece, "", CacheBuild, () => LoadFromPerSkillFiles(packs));
 
     public static GlideDataTable Load(XDocument doc)
     {
