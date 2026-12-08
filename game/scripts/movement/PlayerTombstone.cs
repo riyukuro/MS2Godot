@@ -115,7 +115,7 @@ public sealed partial class PlayerTombstone : Node3D
     /// <summary>The kfm, its folder and its nif (null when the nif is not next to the kfm).</summary>
     static (KfmFile Kfm, string Folder, string Nif) Model(PackSet packs, string archive, string entry)
     {
-        var kfm = KfmFile.Load(packs.Read(archive, entry));
+        var kfm = KfmFile.Load(packs, archive, entry);
         string folder = entry[..entry.LastIndexOf('/')];
         string nif = $"{folder}/{Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant()}";
         return (kfm, folder, packs.Exists(archive, nif) ? nif : null);

@@ -339,7 +339,7 @@ public sealed partial class NpcLayer
             if (kfmEntry != null)
             {
                 string folder = kfmEntry[..kfmEntry.LastIndexOf('/')];
-                var kfm = KfmFile.Load(packs.Read(NpcArchive, kfmEntry));
+                var kfm = KfmFile.Load(packs, NpcArchive, kfmEntry);
                 string nif = kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant();
                 if (packs.Exists(NpcArchive, $"{folder}/{nif}"))
                     m = new Model { Data = mb.LoadModel(NpcArchive, $"{folder}/{nif}"), Kfm = kfm, Folder = folder, Row = row, KfmEntry = kfmEntry };

@@ -1689,7 +1689,7 @@ public sealed class EquipApplier
         KfmFile kfmSeqs;
         try
         {
-            var kfm = kfmSeqs = KfmFile.Load(packs.Read(ItemArchive, kfmEntry));
+            var kfm = kfmSeqs = KfmFile.Load(packs, ItemArchive, kfmEntry);
             string nif = System.IO.Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant();
             md = Nif(kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)] + nif);
         }

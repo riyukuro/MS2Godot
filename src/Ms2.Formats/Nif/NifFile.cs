@@ -60,6 +60,60 @@ public sealed class NifFile
         return n;
     }
 
+    /// <summary>The name of the kf <paramref name="b"/>'s top object 0 when it is an NiSequenceData (its first field, a string
+    /// index), the sequence an unnamed KFM row loads (NiActorManager::AddSequenceData, NiActorManager.cpp:293-329: the anim
+    /// index stays 0 for KFM 2.5 and up, and GetObjectAt(0) not an NiSequenceData fails the row). Read from the header, the
+    /// root list and that block's first four bytes only; null when root 0 is not an NiSequenceData or the file is not one
+    /// this reader takes.</summary>
+    public static string RootSequenceName(byte[] b)
+    {
+        try
+        {
+            int nl = Array.IndexOf(b, (byte)'\n');
+            if (nl < 0) return null;
+            int o = nl + 1;
+            uint U32() { var v = BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(o)); o += 4; return v; }
+            ushort U16() { var v = BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(o)); o += 2; return v; }
+            o += 4 + 1 + 4;                              // version, endian, user version
+            int nb = (int)U32();
+            o += 4 + (int)BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(o));      // metadata
+            int nt = U16();
+            int seqType = -1;
+            for (int i = 0; i < nt; i++)
+            {
+                int len = (int)U32();
+                var t = Latin1.GetString(b, o, len);
+                int cut = t.IndexOf('\x01');
+                if (seqType < 0 && (cut < 0 ? t : t[..cut]) == "NiSequenceData") seqType = i;
+                o += len;
+            }
+            if (seqType < 0) return null;
+            int idx = o;
+            o += 2 * nb;
+            int sizes = o;
+            o += 4 * nb;
+            int ns = (int)U32();
+            U32();                                       // max string length
+            int strings = o;
+            for (int i = 0; i < ns; i++) o += 4 + (int)BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(o));
+            int ng = (int)U32();
+            o += 4 * ng;
+            int blocks = o;
+            for (int i = 0; i < nb; i++) o += (int)BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(sizes + 4 * i));
+            if (U32() == 0) return null;                 // root count
+            uint r0 = U32();
+            if (r0 >= (uint)nb || (BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(idx + 2 * (int)r0)) & 0x7fff) != seqType) return null;
+            int at0 = blocks;
+            for (int i = 0; i < (int)r0; i++) at0 += (int)BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(sizes + 4 * i));
+            uint si = BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(at0));
+            if (si >= (uint)ns) return null;
+            int at = strings;
+            for (uint k = 0; k < si; k++) at += 4 + (int)BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(at));
+            return Latin1.GetString(b, at + 4, (int)BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(at)));
+        }
+        catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException) { return null; }
+    }
+
     public string Str(long i) => i < 0 || i == 0xFFFFFFFF || i >= Strings.Count ? null : Strings[(int)i];
 
     /// <summary>Reads a string-ish field: an index, or a struct with an Index field.</summary>

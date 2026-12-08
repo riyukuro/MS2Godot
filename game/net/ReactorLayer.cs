@@ -76,7 +76,7 @@ public partial class ReactorLayer : Node3D
             if (kfmEntry != null)
             {
                 string folder = kfmEntry[..kfmEntry.LastIndexOf('/')];
-                var kfm = KfmFile.Load(packs.Read(EffectArchive, kfmEntry));
+                var kfm = KfmFile.Load(packs, EffectArchive, kfmEntry);
                 string nif = $"{folder}/{Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant()}";
                 if (packs.Exists(EffectArchive, nif))
                     m = new Model { Data = mb.LoadModel(EffectArchive, nif), Kfm = kfm, Folder = folder };

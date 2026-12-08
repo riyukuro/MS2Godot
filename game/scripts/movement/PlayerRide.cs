@@ -108,7 +108,7 @@ public sealed class Mount
             (m.archive, m.kfmEntry) = FindModel(packs, kfmName.ToLowerInvariant() + ".kfm");
             if (m.kfmEntry == null) throw new FileNotFoundException($"riding {rideId}: kfm {kfmName} not in the model packs");
             m.folder = m.kfmEntry[..m.kfmEntry.LastIndexOf('/')];
-            m.kfm = KfmFile.Load(packs.Read(m.archive, m.kfmEntry));
+            m.kfm = KfmFile.Load(packs, m.archive, m.kfmEntry);
             nifArchive = m.archive;
             nifEntry = $"{m.folder}/{NifFileName(m.kfm.Nif.Replace('\\', '/').TrimStart('.', '/'))}";
         }
@@ -144,7 +144,7 @@ public sealed class Mount
         (m.archive, m.kfmEntry) = FindModel(packs, kfmName.ToLowerInvariant() + ".kfm");
         if (m.kfmEntry == null) throw new FileNotFoundException($"kfm {kfmName} not in the model packs");
         m.folder = m.kfmEntry[..m.kfmEntry.LastIndexOf('/')];
-        m.kfm = KfmFile.Load(packs.Read(m.archive, m.kfmEntry));
+        m.kfm = KfmFile.Load(packs, m.archive, m.kfmEntry);
         string nifEntry = $"{m.folder}/{NifFileName(m.kfm.Nif.Replace('\\', '/').TrimStart('.', '/'))}";
         if (!mb.TextureArchives.Contains(m.archive)) mb.TextureArchives = mb.TextureArchives.Prepend(m.archive).ToArray();
         m.md = mb.LoadModel(m.archive, nifEntry);
