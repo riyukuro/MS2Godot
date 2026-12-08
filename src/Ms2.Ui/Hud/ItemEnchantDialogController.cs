@@ -555,9 +555,14 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
             {
                 if (IsGms2)
                 {
+                    // GMS2 FormatEnchantStatText (GMS2_64 @0x140d9d3d4): substitutes s_word_item_stat_zero (0x58f) when truncated to 0.
                     float rate = Book.OptionRates.TryGetValue(kv.Key, out var dr) ? dr : 0f;
                     if (kv.Value == 0 && MathF.Abs(rate) < 1e-6f) continue;
-                    parts.Add(StatValueText(kv.Key, (long)((float)BaseStat(sel, kv.Key) * (EnchantRatio(sel, kv.Key) + rate))));
+                    long after = (long)((float)BaseStat(sel, kv.Key) * (EnchantRatio(sel, kv.Key) + rate));
+                    string zero = T("s_word_item_stat_zero");
+                    parts.Add(after == 0 && zero.Length > 0
+                        ? ClientFormat.Format(Model.Tables.ItemOptions.StatValueText(kv.Key), zero)
+                        : StatValueText(kv.Key, after));
                 }
                 else parts.Add(StatValueText(kv.Key, ItemTooltip.ScaleValue(BaseStat(sel, kv.Key), EnchantRatio(sel, kv.Key) + kv.Value / 1000f)));
             }

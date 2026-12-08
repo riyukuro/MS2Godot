@@ -904,9 +904,9 @@ public class ItemEnchantDialogTests
         // Stat delta at +1 (existing OptionRates[0x14] = 0.05f): 10 -> 20
         it.Record.Enchant.OptionRates[0x14] = 0.05f;
         var obj2 = r.C.BuildInfo();
-        var opts2 = ((Ms2.Avm2.AsArray)r.Get(obj2, "options")).Items;
-        Assert.That(Rt.ToString(r.Get(opts2[0], "prevStat")), Is.EqualTo("10"));
-        Assert.That(Rt.ToString(r.Get(opts2[0], "afterStat")), Is.EqualTo("20"));
+        var optsAfter = ((Ms2.Avm2.AsArray)r.Get(obj2, "options")).Items;
+        Assert.That(Rt.ToString(r.Get(optsAfter[0], "prevStat")), Is.EqualTo("10"));
+        Assert.That(Rt.ToString(r.Get(optsAfter[0], "afterStat")), Is.EqualTo("20"));
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
 
@@ -944,5 +944,46 @@ public class ItemEnchantDialogTests
             0, new Dictionary<int, int>(), new EnchantRates(100, 0, 0, 0, 0), 0, 0, 0, 0, 0, 0);
         r.Book.Apply(pInfo);
         Assert.That(r.Book.NeedsPeachyBindingBox(it, true, 0, t => t == 99 ? 5 : 0, 12345), Is.True);
+    }
+
+    /// <summary>
+    /// GMS2 FormatEnchantStatText (GMS2_64 @0x140d9d3d4): when (long)(base * (extra + rate)) truncates to 0 on enchant
+    /// success, OnResult substitutes s_word_item_stat_zero into StatValueText instead of formatting "0".
+    /// Companion KMS test: <see cref="ASuccessFillsTheResultAndClosingRestoresAndSendsNothingElse"/>.
+    /// </summary>
+    [GameData("gms2")]
+    [Test]
+    public void Gms2SuccessResultUsesStatZeroTextWhenTruncatedDeltaIsZero()
+    {
+        var r = new Rig();
+        r.C.IsGms2 = true;
+        r.Book.IsGms2 = true;
+        var it = r.Add(5);
+        it.Record.Options = ItemOptions.ForGms2();
+        it.Record.Options.Stat[0][0x14] = 10;
+        it.Record.Options.Stat[1][0x14] = 0;
+
+        var info = new ItemEnchantMessage.Info(1, 5, Array.Empty<EnchantIngredient>(), 0,
+            new Dictionary<int, int> { [0x14] = 0 }, new EnchantRates(100, 0, 0, 0, 0), 0, 0, 0, 0, 0, 0)
+        {
+            OptionRates = new Dictionary<int, float> { [0x14] = 0.05f },
+        };
+        r.Select(5, info);
+
+        object resultObj = null;
+        r.Host.Invoked = (_, name, args) => { if (name == "setEnchantResult" && args.Length > 0) resultObj = args[0]; };
+        var body = new EquipItem { Id = it.ItemId, Uid = 5, Rarity = it.Rarity, Options = ItemOptions.ForGms2() };
+        body.Enchant.Level = 1;
+        r.Book.Apply(new ItemEnchantMessage.Success(5, body, new Dictionary<int, int> { [0x14] = 0 })
+        {
+            OptionRates = new Dictionary<int, float> { [0x14] = 0.05f },
+        });
+
+        Assert.That(resultObj, Is.Not.Null);
+        string zero = r.Model.Tables.Common("s_word_item_stat_zero");
+        Assert.That(zero, Is.Not.Empty);
+        string expected = Ms2.Quest.ClientFormat.Format(r.Model.Tables.ItemOptions.StatValueText(0x14), zero);
+        Assert.That(Rt.ToString(r.Get(resultObj, "enchantStat")), Is.EqualTo(expected));
+        Assert.That(r.Host.RT.Errors, Is.Empty);
     }
 }

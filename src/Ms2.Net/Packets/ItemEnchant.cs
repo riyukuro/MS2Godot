@@ -63,7 +63,7 @@ public abstract record ItemEnchantMessage {
         var d = new Dictionary<int, int>();
         bool gms2 = profile != null && profile.IsGms2;
         rates = gms2 ? new Dictionary<int, float>() : null;
-        // GMS2 (recorded, 32 of 32 mode-5 packets): each option carries a trailing f32 rate after the i32 value.
+        // GMS2 (GMS2_64 @0x140d9d600, BasicOption): each option carries a trailing f32 rate after the i32 value.
         for (int i = 0; i < n; i++) {
             int k = (ushort) r.ReadShort();
             d[k] = r.ReadInt();
