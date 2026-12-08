@@ -663,6 +663,9 @@ public partial class LiveSession
                 return;
             case Ms2.Net.Packets.FunctionCubeKind.Use:
                 if (LiveCheck) GD.Print($"live: function cube use {m.CubeId} owner {m.Owner}{(m.Owner == CharacterId ? " (own)" : "")} flag {m.Flag}: {r.Action}{(r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog ? $" {r.Dialog}" : "")}{(r.Cube != null ? $", state {r.Cube.State}" : ", no cube")}");
+                TriggerEditor.OnUse(m, r, CharacterId, cubes);
+                if (LiveCheck && r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == Ms2.Ui.TriggerEditor.DialogSubKind)
+                    GD.Print($"live: trigger editor {(TriggerEditor.IsOpen ? "open on " + TriggerEditor.CubeId : "closed")}");
                 if (r.Action != Ms2.Ui.FunctionCubes.UseAction.None) OnFunctionCubeUse(r);
                 return;
             case Ms2.Net.Packets.FunctionCubeKind.NurtureDone:
@@ -915,11 +918,18 @@ public partial class LiveSession
         return cubes.NearestUsable(new System.Numerics.Vector3(g.X, -g.Z, g.Y), float.MaxValue);
     }
 
+    /// <summary>The trigger editor (UITriggerEditorDialog, 0x4e6b): opened by the own use reply that asks for it
+    /// (CFunctionCubeObject::OpenTriggerEditor, functioncubeobject.cpp:1029-1040), its close sends FunctionCube mode 7
+    /// (uitriggereditordialog.cpp:191-199); the cube labels follow it (UICubeUGCHead::CanShowLabel, uicubeugchead.cpp:83).</summary>
+    public readonly Ms2.Ui.TriggerEditor TriggerEditor = new();
+
     /// <summary>The use reply's asks (FUN_14122f270 mode 6): the object store (sub-kind 4) opens through
-    /// <see cref="ObjectStoreRequested"/>, the cube sub scene (5), home password (6) and summon (7) through their events, a web link
-    /// through <see cref="FunctionCubeWebRequested"/>. STILL-OPEN: the trigger editor (1) and the furniture state are logged only.</summary>
+    /// <see cref="ObjectStoreRequested"/>, the trigger editor (sub-kind 1) through <see cref="TriggerEditor"/>, the cube sub scene (5),
+    /// home password (6) and summon (7) through their events, a web link through <see cref="FunctionCubeWebRequested"/>.
+    /// STILL-OPEN: the furniture state is logged only.</summary>
     void OnFunctionCubeUse(Ms2.Ui.FunctionCubes.UseResult r)
     {
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == Ms2.Ui.TriggerEditor.DialogSubKind) return;
         if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == 4 && ObjectStoreRequested != null)
         {
             if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the object store of item {r.Cube.ItemId}");

@@ -84,3 +84,22 @@ public sealed record FunctionCubeHomemadeRequest(byte Mode, IReadOnlyList<string
 
     public override int GetHashCode() => HashCode.Combine(Mode, CubeIds?.Count ?? 0);
 }
+
+/// <summary>
+/// UITriggerEditorDialog::vfunc_67 (@0x141b2a0f0, uitriggereditordialog.cpp:191-199), the trigger editor closed: FunctionCube
+/// u8 7, then the edited cube's id as a unicode string (WriteUnicodeStringA). The KMS server reads it as the cube's release.
+/// <para>GMS2: mode 6, one lower as the use and the object store's close are; inferred from that shift, not verified on
+/// GMS2.</para>
+/// </summary>
+public sealed record FunctionCubeTriggerEditorCloseRequest(string CubeId) : IProfileOutPacket
+{
+    public Outbound Op => Outbound.FunctionCube;
+
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+
+    public void Write(ByteWriter w, ProtocolProfile profile)
+    {
+        w.WriteByte((byte)(profile.IsGms2 ? 6 : 7));
+        w.WriteUnicodeString(CubeId ?? "");
+    }
+}

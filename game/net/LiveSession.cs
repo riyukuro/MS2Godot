@@ -259,6 +259,7 @@ public partial class LiveSession : Node
         Cinematic.EndTalk = EndTalk;
         Cinematic.StopPlayer = () => { if (player != null && IsInstanceValid(player)) player.ZeroMotion(); };   // UISceneGameCinematicCutScene::vfunc_48 (uiscenegame.cpp:778)
         Cinematic.ResetActionKey = () => InteractObjects?.OnCastingCancelled();   // UICutSceneCinematic::SkipCinematic (uicutscenecinematic.cpp:486-487)
+        TriggerEditor.SendClose = id => Send(new Ms2.Net.Packets.FunctionCubeTriggerEditorCloseRequest(id));   // uitriggereditordialog.cpp:191-199
         FieldProperties.UserTagSymbolApplied += () => remote?.RefreshFieldSymbols();   // FieldPropertyUserTagSymbolCli::vfunc_4
         FieldProperties.HideMyPCApplied += OnHideMyPC;   // FieldPropertyHideMyPCCli::vfunc_4 / vfunc_5
         FieldProperties.LockMyPCApplied += OnLockMyPC;   // FieldPropertyLockMyPCCli::vfunc_4 / vfunc_5
@@ -2956,6 +2957,7 @@ public partial class LiveSession : Node
         ClearUgcBanners();      // FUN_141bbc580 empties the banner map m_708 (worldservice_1.cpp:10084)
         EndTaxiCall();          // the call's state goes with the old field's own player (0x6a does not run on in the new field);
                                 // its vfunc_5 shows the body the 0x67 step hid, as the new field's MyPC is
+        TriggerEditor.Reset();  // the editor's dialog goes with the field's UI; the server's field leave releases the cube
     }
 
     /// <summary>Raised when an in-game RequestFieldEnter starts a field move (the field scene is about to change).</summary>
