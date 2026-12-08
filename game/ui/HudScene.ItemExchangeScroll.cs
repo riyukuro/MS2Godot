@@ -53,6 +53,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new ItemExchangeScrollDialogController
         {
+            IsGms2 = live?.GameProfile.IsGms2 == true,
             ScrollUid = scroll.Uid,
             Send = p => live?.SendItemExchangeScroll(p),
             FindItem = uid => live != null ? ScrollItem(live, uid) : uid == scroll.Uid ? scroll : null,

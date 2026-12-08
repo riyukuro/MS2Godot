@@ -189,6 +189,7 @@ public partial class HudScene
         BeautyShopDialogController cRef = null;
         var c = cRef = new BeautyShopDialogController
         {
+            IsGms2 = live.GameProfile.IsGms2,
             CommitSendsPorted = true,
             StyleSelectPorted = true,
             CameraEnable = CameraEditEnable,   // m_1c8->SetEnableFlagIfHidden (uibeautyshopdialog.cpp:610-611)
@@ -412,6 +413,7 @@ public partial class HudScene
         ItemColoringDialogController cRef = null;
         var c = cRef = new ItemColoringDialogController
         {
+            IsGms2 = live.GameProfile.IsGms2,
             Sales = live.BeautySales,
             PlayerLevel = () => live.Me.User?.Level ?? 0,
             Send = live.SendBeauty,

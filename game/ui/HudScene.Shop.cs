@@ -63,6 +63,7 @@ public partial class HudScene
         };
         if (live != null)
         {
+            c.IsGms2 = live.GameProfile.IsGms2;
             c.ShopShutdownCheck = () => live.ContentShutdown.IsShutdown(10);   // uishopdialog.cpp:2080
             c.BindLiveState(
                 () => live.Guilds, () => live.Achieves, () => achieveTexts, () => live.Me,
