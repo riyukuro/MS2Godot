@@ -90,4 +90,20 @@ public class DisplayRareStateTests
         a.Items.Clear();
         Assert.That(mc.currentLabels.Items, Has.Count.EqualTo(3));
     }
+    [Test]
+    public void CurrentLabelsGivesTheSameReadOnlyLabelsUntilTheTimelineChanges()
+    {
+        var rt = Started();
+        var mc = (AsMovieClip)rt.GetClass("flash.display.MovieClip").Construct();
+        mc.TL = new Timeline { Frames = 9, Labels = { (0, "idle"), (4, "over") } };
+        var a = mc.currentLabels;
+        var b = mc.currentLabels;
+        Assert.That(b, Is.Not.SameAs(a));
+        Assert.That(b.Items.Zip(a.Items).All(p => ReferenceEquals(p.First, p.Second)) && b.Items.Count == 2, Is.True, "the same FrameLabel objects");
+        mc.TL = new Timeline { Frames = 9, Labels = { (2, "down") } };
+        var c = mc.currentLabels;
+        Assert.That(c.Items.Select(o => (((AsFrameLabel)o).name, ((AsFrameLabel)o).frame)), Is.EqualTo(new[] { ("down", 3) }));
+        Assert.That(((AsFrameLabel)a.Items[0]).name, Is.EqualTo("idle"), "a label read before keeps its values");
+        Assert.That(typeof(AsFrameLabel).GetProperty("name")!.CanWrite || typeof(AsFrameLabel).GetProperty("frame")!.CanWrite, Is.False);
+    }
 }
