@@ -44,8 +44,8 @@ public sealed class BannerState
         BannerId = bannerId;
         Sub = sub;
         SyncAnimation = FormatBannerId(bannerId);
-        // StateBanner::vfunc_4 (@0x140b7f080) pushes m_spBannerData->m_nBanner after vfunc_2 unless sub explicitly hid it.
-        ShownBanner = sub == SubHide ? 0 : bannerId;
+        // StateBanner::vfunc_4 (@0x140b7f080) pushes the banner id whatever the sub; only vfunc_2's sub switch (SetSub) hides it.
+        ShownBanner = bannerId;
         return true;
     }
 
@@ -69,17 +69,13 @@ public sealed class BannerState
         ShownBanner = 0;
     }
 
-    /// <summary>Whether the queued sync record's sub or banner animation text differs from the current banner state.</summary>
-    public bool RecordDiffers(int recordSub, string recordAnim) =>
-        Active && (recordSub != Sub || !string.Equals(recordAnim ?? "", SyncAnimation, StringComparison.Ordinal));
-
     /// <summary>
     /// FUN_140b73bc0 (@0x140b73bc0, mentoringmanager.cpp:538-556, called via FUN_140b7f400 in statebannerdata.cpp:188
     /// and FUN_140b887b0 in statemicrogame.cpp:665): a player may open or challenge a banner only outside the beauty shop
-    /// sub-scene (0x620001f), outside cube mode, unmounted, and in StateIdle (1), StateWalk (2), or StateLand (4).
+    /// sub-scene (0x620001f), outside cube mode, not standing on water (FUN_141675ed0, pcbase.cpp:4328), and in StateIdle (1), StateWalk (2), or StateLand (4).
     /// </summary>
-    public static bool CanJoinMicroGame(int curStateId, bool inCubeMode, bool riding, bool inBeautyShop) =>
-        !inBeautyShop && !inCubeMode && !riding && curStateId is 1 or 2 or 4;
+    public static bool CanJoinMicroGame(int curStateId, bool inCubeMode, bool onWater, bool inBeautyShop) =>
+        !inBeautyShop && !inCubeMode && !onWater && curStateId is 1 or 2 or 4;
 
     /// <summary>FUN_1405a7e80(nBanner): integer banner id formatted as decimal ASCII text for m_str70.</summary>
     public static string FormatBannerId(int bannerId) => bannerId switch

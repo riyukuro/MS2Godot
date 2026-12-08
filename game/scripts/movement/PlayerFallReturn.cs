@@ -342,9 +342,6 @@ public partial class Player
                 // StateCoupleEmotion::vfunc_22 (statecoupleemotion.cpp:733-753): another sub than the record's, or in 0x96
                 // another animation index
                 return current != null && (current.Sub != (byte)Couple.Sub || Couple.Sub == Ms2.Ui.Skills.CoupleEmotionState.Playing && current.CoupleAni != Couple.Ani);
-            case MoveState.Banner:
-                // StateBanner sub/banner id change while staying in 0x3b
-                return current != null && Banner.RecordDiffers(current.Sub, current.BannerAnim);
             case MoveState.MicroGameRps:
                 // StateMicroGameRps::vfunc_22 (@0x140b869c0): another sub than the record's, or other data (FUN_140b87210)
                 return current != null && (!current.HasRps || Rps.RecordDiffers(current.Sub, current.Rps));

@@ -101,10 +101,12 @@ public class BannerStateTests
         Assert.That(st.SetSub(BannerState.SubShow), Is.True);
         Assert.That((st.Sub, st.ShownBanner), Is.EqualTo((BannerState.SubShow, 1)));
 
-        // RecordDiffers checks sub and banner id text
-        Assert.That(st.RecordDiffers(BannerState.SubShow, "1"), Is.False);
-        Assert.That(st.RecordDiffers(BannerState.SubHide, "1"), Is.True);
-        Assert.That(st.RecordDiffers(BannerState.SubShow, "2"), Is.True);
+        // StateBanner::vfunc_4 (@0x140b7f080) pushes the banner id whatever the sub: an Enter with 0x98 still shows it,
+        // only a following SetSub (vfunc_2's switch) hides it
+        Assert.That(st.Enter(BannerState.BannerRps, BannerState.SubHide), Is.True);
+        Assert.That((st.Sub, st.ShownBanner), Is.EqualTo((BannerState.SubHide, 1)));
+        Assert.That(st.SetSub(BannerState.SubShow), Is.True);
+        Assert.That(st.ShownBanner, Is.EqualTo(1));
 
         // MicrogameManagerCli sub 0xd (Couple Dance) -> banner id 2, sub 0x97
         Assert.That(st.Enter(BannerState.BannerCoupleDance, BannerState.SubShow), Is.True);
@@ -192,7 +194,7 @@ public class BannerStateTests
         Assert.That(BannerState.CanJoinMicroGame(MicroGameRpsState.StateId, false, false, false), Is.False);
         Assert.That(BannerState.CanJoinMicroGame(MicroGameCoupleDanceState.StateId, false, false, false), Is.False);
         Assert.That(BannerState.CanJoinMicroGame(1, inCubeMode: true, false, false), Is.False);
-        Assert.That(BannerState.CanJoinMicroGame(1, false, riding: true, false), Is.False);
+        Assert.That(BannerState.CanJoinMicroGame(1, false, onWater: true, false), Is.False);
         Assert.That(BannerState.CanJoinMicroGame(1, false, false, inBeautyShop: true), Is.False);
     }
 
@@ -201,14 +203,12 @@ public class BannerStateTests
     {
         var st = new BannerState();
         st.Enter(BannerState.BannerCoupleDance, BannerState.SubShow);
-        st.RecordDiffers(BannerState.SubShow, "2");
         BannerState.CanJoinMicroGame(1, false, false, false);
         BannerState.FormatBannerId(BannerState.BannerRps);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 200; i++)
         {
-            _ = st.RecordDiffers(BannerState.SubShow, "2");
             _ = BannerState.CanJoinMicroGame(1, false, false, false);
             _ = BannerState.FormatBannerId(BannerState.BannerCoupleDance);
             _ = BannerState.FormatBannerId(BannerState.BannerRps);

@@ -67,7 +67,7 @@ public partial class HudScene
         live.RpsBoard.BannerOpen = () => microgame?.State == MicrogameManager.StateBanner && microgame.BannerId == MicrogameManager.BannerRps;
         live.RpsBoard.MinigameAvailable = live.RpsTicket;
         live.RpsBoard.PlayerMayStart = () => player != null && IsInstanceValid(player)
-            && BannerState.CanJoinMicroGame(player.ClientStateId, player.Craft.CubeMode1, player.Riding, MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop);
+            && BannerState.CanJoinMicroGame(player.ClientStateId, player.Craft.CubeMode1, player.OnWater, MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop);
         live.RpsBoard.InReadyState = () => true;
         var c = new RpsEventDialogController(live.RpsBoard)
         {
