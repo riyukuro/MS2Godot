@@ -200,37 +200,64 @@ public partial class DevEndpoint
             // (stretch) transform, so it carries x, y moved into window pixels: with the content scaled (a 1024x768 movie in a
             // 1280x720 window) the raw x, y would click a different point than the warped pointer hovers
             var win = GetViewport().GetFinalTransform() * pos;
-            bool shift = r.Has("shift") ? r.GetBool("shift") : Godot.Input.IsKeyPressed(Key.Shift);
-            bool ctrl = r.Has("ctrl") ? r.GetBool("ctrl") : Godot.Input.IsKeyPressed(Key.Ctrl);
-            bool alt = r.Has("alt") ? r.GetBool("alt") : Godot.Input.IsKeyPressed(Key.Alt);
-            bool meta = r.Has("meta") ? r.GetBool("meta") : Godot.Input.IsKeyPressed(Key.Meta);
-            if (what == "move")
+            bool heldShift = Godot.Input.IsKeyPressed(Key.Shift), heldCtrl = Godot.Input.IsKeyPressed(Key.Ctrl);
+            bool heldAlt = Godot.Input.IsKeyPressed(Key.Alt), heldMeta = Godot.Input.IsKeyPressed(Key.Meta);
+            bool shift = r.Has("shift") ? r.GetBool("shift") : heldShift;
+            bool ctrl = r.Has("ctrl") ? r.GetBool("ctrl") : heldCtrl;
+            bool alt = r.Has("alt") ? r.GetBool("alt") : heldAlt;
+            bool meta = r.Has("meta") ? r.GetBool("meta") : heldMeta;
+            // also press/release any requested modifier key not already held so C# Input.IsKeyPressed(Key.Shift) / KeyTable
+            // checks match the mouse event's modifier flags during the scripted click/move
+            bool synthShift = shift && !heldShift, synthCtrl = ctrl && !heldCtrl, synthAlt = alt && !heldAlt, synthMeta = meta && !heldMeta;
+            void SendMod(Key k, bool down) => Godot.Input.ParseInputEvent(new InputEventKey
             {
+                Keycode = k, PhysicalKeycode = k, Location = KeyLocation.Left, Pressed = down,
+                ShiftPressed = down && k == Key.Shift || shift && k != Key.Shift,
+                CtrlPressed = down && k == Key.Ctrl || ctrl && k != Key.Ctrl,
+                AltPressed = down && k == Key.Alt || alt && k != Key.Alt,
+                MetaPressed = down && k == Key.Meta || meta && k != Key.Meta,
+            });
+            if (synthShift) SendMod(Key.Shift, true);
+            if (synthCtrl) SendMod(Key.Ctrl, true);
+            if (synthAlt) SendMod(Key.Alt, true);
+            if (synthMeta) SendMod(Key.Meta, true);
+            try
+            {
+                if (what == "move")
+                {
+                    Godot.Input.ParseInputEvent(new InputEventMouseMotion
+                    {
+                        Position = win, GlobalPosition = win, Relative = Vector2.Zero,
+                        ShiftPressed = shift, CtrlPressed = ctrl, AltPressed = alt, MetaPressed = meta,
+                    });
+                    return new JsonObject { ["sent"] = "mouse move", ["at"] = Struct(pos) };
+                }
+                MouseButton button = what switch
+                {
+                    "left" => MouseButton.Left, "right" => MouseButton.Right, "middle" => MouseButton.Middle,
+                    "wheel_up" => MouseButton.WheelUp, "wheel_down" => MouseButton.WheelDown, _ => throw new ArgumentException("unknown mouse " + what),
+                };
+                var mask = button switch { MouseButton.Left => MouseButtonMask.Left, MouseButton.Right => MouseButtonMask.Right, MouseButton.Middle => MouseButtonMask.Middle, _ => (MouseButtonMask)0 };
                 Godot.Input.ParseInputEvent(new InputEventMouseMotion
                 {
-                    Position = win, GlobalPosition = win, Relative = Vector2.Zero,
+                    Position = win, GlobalPosition = win,
                     ShiftPressed = shift, CtrlPressed = ctrl, AltPressed = alt, MetaPressed = meta,
                 });
-                return new JsonObject { ["sent"] = "mouse move", ["at"] = Struct(pos) };
+                foreach (bool down in pressed is { } one ? new[] { one } : new[] { true, false })
+                    Godot.Input.ParseInputEvent(new InputEventMouseButton
+                    {
+                        ButtonIndex = button, Pressed = down, Position = win, GlobalPosition = win, ButtonMask = down ? mask : 0,
+                        ShiftPressed = shift, CtrlPressed = ctrl, AltPressed = alt, MetaPressed = meta,
+                    });
+                return new JsonObject { ["sent"] = "mouse " + what, ["at"] = Struct(pos) };
             }
-            MouseButton button = what switch
+            finally
             {
-                "left" => MouseButton.Left, "right" => MouseButton.Right, "middle" => MouseButton.Middle,
-                "wheel_up" => MouseButton.WheelUp, "wheel_down" => MouseButton.WheelDown, _ => throw new ArgumentException("unknown mouse " + what),
-            };
-            var mask = button switch { MouseButton.Left => MouseButtonMask.Left, MouseButton.Right => MouseButtonMask.Right, MouseButton.Middle => MouseButtonMask.Middle, _ => (MouseButtonMask)0 };
-            Godot.Input.ParseInputEvent(new InputEventMouseMotion
-            {
-                Position = win, GlobalPosition = win,
-                ShiftPressed = shift, CtrlPressed = ctrl, AltPressed = alt, MetaPressed = meta,
-            });
-            foreach (bool down in pressed is { } one ? new[] { one } : new[] { true, false })
-                Godot.Input.ParseInputEvent(new InputEventMouseButton
-                {
-                    ButtonIndex = button, Pressed = down, Position = win, GlobalPosition = win, ButtonMask = down ? mask : 0,
-                    ShiftPressed = shift, CtrlPressed = ctrl, AltPressed = alt, MetaPressed = meta,
-                });
-            return new JsonObject { ["sent"] = "mouse " + what, ["at"] = Struct(pos) };
+                if (synthMeta) SendMod(Key.Meta, false);
+                if (synthAlt) SendMod(Key.Alt, false);
+                if (synthCtrl) SendMod(Key.Ctrl, false);
+                if (synthShift) SendMod(Key.Shift, false);
+            }
         }
         if (r.GetString("action") is { } action)
         {
