@@ -1683,6 +1683,7 @@ public partial class HudScene : Node, IUiStageHost
     Control minimapSlot;                    // the minimap's place among the HUD movies
     MovieDialog minimap;
     Ms2.Ui.Hud.MinimapController minimapSide;
+    bool minimapOpened;                     // tried once per field; a home field suppresses the minimap without retrying each frame
 
     void Minimap(Control ui) => ui.AddChild(minimapSlot = new Control { Name = "uiminimapdialog", MouseFilter = Control.MouseFilterEnum.Ignore });
 
@@ -1705,35 +1706,36 @@ public partial class HudScene : Node, IUiStageHost
 
     void OpenMinimap(World.FieldContents fc)
     {
+        minimapOpened = true;
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        FieldData fd = null;
+        try { fd = FieldData.FindByXBlock(assets.Packs, xblock); }
+        catch (Exception e) { GD.PushWarning("minimap field data: " + e.Message); }
+        // UIMinimapDialog::OnLoadComplete (uiminimapentity.cpp:1107-1110): FUN_1418fd2f0() closes the minimap in a home field (mapType 3), where UIHomeInfoDialog owns the top-right slot.
+        bool inHome = fd?.MapType == 3 || (fd == null && live?.FieldId is int fid && HomeOptionHost.FieldIsHome(assets.Packs, fid));
+        if (inHome) return;
         MinimapInfo info = null;
         try { info = MinimapInfo.Parse(Ms2.Formats.World.MapXBlock.Load(assets.Packs, xblock)); }
         catch (Exception e) { GD.PushWarning("minimap: " + e.Message); }
         var model = NewModel(hudModel);       // BuildNpcRewardPreview's boss tooltip reads the local player
         model.Field.Name = MapName();
-        bool pingAllowed = false, invisible = false;
-        try
-        {
-            var fd = FieldData.FindByXBlock(assets.Packs, xblock);
-            model.Field.MapLevel = fd?.MapLevel;
-            pingAllowed = fd?.MinimapPing ?? false;
-            invisible = fd?.MinimapInvisible ?? false;
-            if (fd != null) model.Field.MapId = fd.Id;
-        }
-        catch (Exception e) { GD.PushWarning("minimap field data: " + e.Message); }
+        bool pingAllowed = fd?.MinimapPing ?? false, invisible = fd?.MinimapInvisible ?? false;
+        model.Field.MapLevel = fd?.MapLevel;
+        if (fd != null) model.Field.MapId = fd.Id;
         // PC::GetMastery(1): the own user block's mastery list, index 1 = fishing (live: the session's, which OnMastery keeps
         // current; offline the fixture's). The player is the HUD's, so the fishing book and the world map read the same value.
-        if ((Ms2Godot.Net.LiveSession.Instance?.Me.User ?? data.Player).Mastery is { Length: > 1 } mastery) model.Player.FishingMastery = (uint)mastery[1];
+        if ((live?.Me.User ?? data.Player).Mastery is { Length: > 1 } mastery) model.Player.FishingMastery = (uint)mastery[1];
         model.Field.Channel = LiveChannel() is int and > 0 and var chNow ? chNow : (int)data.Player.Channel;
         var chRows = LiveChannels();
         var chList = new int[chRows.Length];
         for (int i = 0; i < chList.Length; i++) chList[i] = chRows[i].Id;
         model.Field.Channels = chList.Length > 0 ? chList : new[] { model.Field.Channel };
-        var live = Ms2Godot.Net.LiveSession.Instance;
         long selfId = live?.CharacterId ?? 0;
         var c = minimapSide = new Ms2.Ui.Hud.MinimapController
         {
             ImageName = info?.ImageEntry,
             MinimapInvisible = invisible,
+            InHomeField = false,
             Viewport = info,
             CharacterId = selfId,
             // FUN_141028be0(id, picture, 1): the downloaded picture, else (none, or not downloaded yet) the default image
@@ -2123,6 +2125,7 @@ public partial class HudScene : Node, IUiStageHost
         MinimapDepthLayer(minimap?.Host.Controller.LoadLayer ?? 0);   // a held large map is let go with its field
         if (minimap != null) { minimap.Host.Unload(); minimap.GetParent()?.RemoveChild(minimap); minimap.QueueFree(); }
         minimap = null; minimapSide = null;
+        minimapOpened = false;
         unwatchMinimapTriggers?.Invoke();           // the trigger marks go with the minimap
         unwatchMinimapTriggers = null;
         slotField = null; slotFieldId = null;       // the quick slots' field facts (FieldData of the field)
@@ -6323,7 +6326,7 @@ public partial class HudScene : Node, IUiStageHost
         if (!Field.LoadComplete) return;            // the field builds over several frames behind the loading screen
         if (worldLoadPending) WorldLoadComplete();
         if (fieldEnterMoviePending) FieldEnterMovie();
-        if (minimap == null && minimapSlot != null && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents { Portals: not null } mfc) OpenMinimap(mfc);
+        if (!minimapOpened && minimap == null && minimapSlot != null && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents { Portals: not null } mfc) OpenMinimap(mfc);
         if (!questNavigationOpened && questNavigationSlot != null && GetTree().GetFirstNodeInGroup(World.FieldContents.Group) is World.FieldContents { Portals: not null } qfc) OpenQuestNavigation(qfc);
         QuestNavigationTick();               // CQuestNavigator FUN_140c99ee0, then UIQuestNavigation::vfunc_15
         StoryTalkTick();                     // CQuestManager::UpdateQuests: FUN_1416d3430, the remote complete talk, each second

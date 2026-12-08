@@ -358,4 +358,32 @@ public class HomeInfoDialogTests
     [TestCase(9_999L, true, 5)]
     public void NumberTextLength(long v, bool grouped, int expected) =>
         Assert.That(HomeInfoDialogController.NumberTextLength(v, grouped), Is.EqualTo(expected));
+
+    /// <summary>CUIService::FUN_141ad9e50 (uiservice.cpp:724-730) waits for the local player before opening 0x4ed8,
+    /// and clicking m_homeInfoPanel.m_report in a visited home dispatches OnReport to open uireportdialog.</summary>
+    [GameData]
+    [Test]
+    public void VisitorReportButtonClickOpensReportAndEntryWaitsForLocalPlayer()
+    {
+        Assert.That(HomeInfoDialogController.ShouldOpenOnEntry(false, true, false, 0), Is.False);
+        Assert.That(HomeInfoDialogController.ShouldOpenOnEntry(true, false, false, 0), Is.False);
+        Assert.That(HomeInfoDialogController.ShouldOpenOnEntry(true, true, true, 0), Is.False);
+        Assert.That(HomeInfoDialogController.ShouldOpenOnEntry(true, true, false, 3), Is.False);
+        Assert.That(HomeInfoDialogController.ShouldOpenOnEntry(true, true, false, 0), Is.True);
+
+        var (c, _, _) = Open(new Env { CubeMap = House(Other) });
+        (long Owner, string Name)? reported = null;
+        c.Report = (owner, name) => reported = (owner, name);
+        var reportBtn = PanelChild(c, "m_report") as Ms2.Avm2.Flash.AsDisplayObject;
+        Assert.That(reportBtn, Is.Not.Null);
+        Assert.That(reportBtn.IsVisible, Is.True);
+        var rb = reportBtn.GetBounds(null);
+        double cx = rb.X + rb.W * 0.5, cy = rb.Y + rb.H * 0.5;
+        Assert.That(c.Host.Player.HitTestShapes(cx, cy), Is.True);
+        c.Host.Player.Click(cx, cy);
+        for (int i = 0; i < 3; i++) c.Host.Player.Tick();
+        Assert.That(reported, Is.EqualTo((Other, "Home")));
+        Assert.That(c.Host.Player.RT.Errors, Is.Empty);
+        Assert.That(c.Host.Unhandled, Is.Empty);
+    }
 }
