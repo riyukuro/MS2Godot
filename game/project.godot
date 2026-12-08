@@ -3,6 +3,7 @@ config_version=5
 [application]
 
 config/name="MS2Godot"
+config/project_settings_override="user://startup_display.cfg"
 run/main_scene="res://setup.tscn"
 run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.8", "C#", "Forward Plus")

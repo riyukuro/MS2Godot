@@ -58,6 +58,7 @@ public static class ScreenMode
         GD.Print($"display: {Modes.Modes.Count} modes ({Modes.Modes.Count(ScreenModes.Usable)} usable), desktop {desk.Width}x{desk.Height}, start {(req.Borderless ? (req.Maximize ? "full window" : "full screen") : "window")} {req.Width}x{req.Height}");
         Apply(req);
         if (save) GameOptions.Save();
+        else StartupDisplay.Write(g);   // a file saved by an older build has no startup window yet
     }
 
     /// <summary>The options dialog's switch (FUN_14125e910): false when neither the row nor 1024 x 768 can be used.</summary>
