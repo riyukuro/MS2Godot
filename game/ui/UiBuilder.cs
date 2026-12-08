@@ -287,6 +287,8 @@ public partial class TextNode : Node2D
     public Label Label;
     public Rect2 Bounds;
     public JsonNode Def;
+    /// <summary>The definition's FONT size (12 without one).</summary>
+    readonly float defSize;
 
     public TextNode(UiScope scope, JsonObject sym, double sx, double sy, NineCtx nine = null)
         : this(scope, sym["text"], UiBuilder.Rc(sym["bounds"]), (string)sym["kind"], sx, sy, nine) { }
@@ -303,7 +305,7 @@ public partial class TextNode : Node2D
         lineRatios = scope.Assets.LineRatios((string)Def["fontClass"]);
         AscentRatio = scope.Assets.AscentRatio((string)Def["fontClass"]);
         DescentRatio = lineRatios.Height - AscentRatio;
-        float size = UiBuilder.F(Def["size"], 12);
+        float size = defSize = UiBuilder.F(Def["size"], 12);
         float asx = (float)sx, asy = (float)sy;
         // Scaleform's glyph cache rasterizes plain text (no readability AA) once at a ramp size and draws that raster scaled
         // to the screen size with linear filtering, unsnapped; the label does the same: font size = ramp, scale = screen / ramp
@@ -909,7 +911,7 @@ public partial class TextNode : Node2D
     /// </summary>
     (float Height, float Advance) LineMetrics()
     {
-        float size = UiBuilder.F(Def["size"], 12);
+        float size = defSize;
         float leading = Def["leading"] != null ? UiBuilder.F(Def["leading"], 0) : size * lineRatios.Leading;
         float height = MathF.Round(size * lineRatios.Height * 20) / 20;
         return (height, height + MathF.Round(leading * 20) / 20);

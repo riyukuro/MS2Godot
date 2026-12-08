@@ -85,6 +85,12 @@ public partial class TextNode
         public HorizontalAlignment ClientXAlign;
         public float ClientXWidth, ClientXScale;
         public float? ClientX;
+        /// <summary>TextNode.ClientLine's height and next-line offset for the line at its runs' sizes (field units) and the
+        /// IMG boxes they were measured with: the text height asks for every line's on each clip update, and a kept line's
+        /// glyphs, formats and boxes are the same.</summary>
+        public float ClientHeight, ClientAdvance;
+        public object ClientImages;
+        public bool ClientMeasured;
     }
 
     List<LayoutLine> layout;
@@ -124,7 +130,8 @@ public partial class TextNode
     /// <summary>True when some run has a FONT size other than the field's.</summary>
     public bool HasSizedRuns { get; private set; }
 
-    float FieldSize => UiBuilder.F(Def?["size"], 12);
+    /// <summary>The field's own FONT size: its definition's, read once (the node only reads its definition).</summary>
+    float FieldSize => defSize;
 
     /// <summary>The FONT size of the code point at <paramref name="index"/> (the field's own when it has none).</summary>
     float SizeAt(int index) => StyleAt(index).Size ?? FieldSize;
@@ -360,7 +367,7 @@ public partial class TextNode
                 // the baseline as LineFace finds it (in floats, the font's own height)
                 float fasc = (float)asc, fdsc = (float)dsc, fh = (float)font.GetHeight(ramp);
                 if (fasc + fdsc < fh) fasc += (fh - (fasc + fdsc)) / 2;
-                var (ascMove, advMove) = LineMove(start, end, cps.Count);
+                var (ascMove, advMove) = LineMove(line, cps.Count);
                 line.Ascent = fasc + ascMove;
                 line.Pitch = Ms2.Ui.LabelLines.Pitch(asc, dsc, fontH, spacing, exact) + advMove;
                 line.Width = PlaceGlyphs(line, ts, lrid, ramp, pstart);
@@ -538,14 +545,14 @@ public partial class TextNode
     (double Height, double Advance) LineHeightAdvance(int i)
     {
         var line = layout[i];
-        var (_, height, advance) = ClientLine(line.Start, line.End, cpCount, sizeAt ??= SizeAt);
-        return (height, advance);
+        if (!Measured(line)) MeasureLine(line, cpCount);
+        return (line.ClientHeight, line.ClientAdvance);
     }
 
     /// <summary>True when the glyph is past the label's visible character count.</summary>
     public bool Hidden(in PlacedGlyph g) => Label.VisibleCharacters >= 0 && g.Index >= Label.VisibleCharacters;
 
-    Func<int, float> sizeAt, fieldSize;
+    Func<int, float> sizeAt, fieldSizeAt;
 
     /// <summary>
     /// The selection's highlight in label pixels, as TextLayout builds it (sfr_render_04d.cpp:625): each selected glyph's
@@ -666,31 +673,54 @@ public partial class TextNode
     }
 
     /// <summary>
-    /// How far the line [start, end) moves from a line of the field's size, in label pixels: its baseline (MaxFontAscent) and
-    /// the next line's top (IRound(lineHeight + leading)), both 0 for a line all at the field's size.
+    /// How far the line moves from a line of the field's size, in label pixels: its baseline (MaxFontAscent) and the next
+    /// line's top (IRound(lineHeight + leading)), both 0 for a line all at the field's size. The line keeps its own height
+    /// and advance (<see cref="SizedHeightMove"/>).
     /// </summary>
-    (float Ascent, float Advance) LineMove(int start, int end, int total)
+    (float Ascent, float Advance) LineMove(LayoutLine line, int total)
     {
-        var (asc, _, adv) = ClientLine(start, end, total, sizeAt ??= SizeAt);
-        var (fasc, _, fadv) = ClientLine(start, end, total, fieldSize ??= _ => FieldSize, false);
-        return ((asc - fasc) / Label.Scale.Y, (adv - fadv) / Label.Scale.Y);
+        float asc = MeasureLine(line, total);
+        var (fasc, _, fadv) = FieldLine();
+        return ((asc - fasc) / Label.Scale.Y, (line.ClientAdvance - fadv) / Label.Scale.Y);
     }
+
+    /// <summary>The line's <see cref="ClientLine"/> at its runs' sizes, kept on the line with the IMG boxes it was measured
+    /// with; returns its ascent.</summary>
+    float MeasureLine(LayoutLine line, int total)
+    {
+        var (asc, h, adv) = ClientLine(line.Start, line.End, total, sizeAt ??= SizeAt);
+        // a line past the last code point takes the size of the one before it, which a later append can change: not kept
+        line.ClientHeight = h; line.ClientAdvance = adv; line.ClientImages = images; line.ClientMeasured = line.Start < total;
+        return asc;
+    }
+
+    /// <summary>Whether the line's kept metrics are its metrics now: images are only ever added under new keys, so the
+    /// same box dictionary gives its IMG chars the same boxes.</summary>
+    bool Measured(LayoutLine line) => line.ClientMeasured && ReferenceEquals(line.ClientImages, images);
+
+    /// <summary>
+    /// <see cref="ClientLine"/> of any line at the field's size with no images: each glyph, and an empty line's paragraph
+    /// end, takes the field's size, so every line's metrics are the empty line's.
+    /// </summary>
+    (float Ascent, float Height, float Advance) FieldLine() => ClientLine(0, 0, 1, fieldSizeAt ??= _ => FieldSize, false);
 
     /// <summary>
     /// How much taller the text is than the same lines at the field's size with no images, in field units (DocView::Format:
     /// the last line's offset plus its height): every line's advance but the last one's and the last line's height. 0
-    /// without sized runs or images.
+    /// without sized runs or images. Each line's metrics are the ones kept on it (<see cref="MeasureLine"/>), measured
+    /// again only when its IMG boxes are not the field's now.
     /// </summary>
     float SizedHeightMove()
     {
         if (!HasSizedRuns && !HasImages) return 0;
         var lines = Layout();
+        var (_, fh, fadv) = FieldLine();
         float move = 0;
         for (int i = 0; i < lines.Count; i++)
         {
-            var (_, h, adv) = ClientLine(lines[i].Start, lines[i].End, cpCount, sizeAt ??= SizeAt);
-            var (_, fh, fadv) = ClientLine(lines[i].Start, lines[i].End, cpCount, fieldSize ??= _ => FieldSize, false);
-            move += i < lines.Count - 1 ? adv - fadv : h - fh;
+            var line = lines[i];
+            if (!Measured(line)) MeasureLine(line, cpCount);
+            move += i < lines.Count - 1 ? line.ClientAdvance - fadv : line.ClientHeight - fh;
         }
         return move;
     }
