@@ -159,6 +159,9 @@ public partial class DevEndpoint
 
     // ---- input ----------------------------------------------------------------------------------------------------
 
+    /// <summary>The modifier keys the script holds (see <see cref="DevModifierState"/>).</summary>
+    readonly DevModifierState devMods = new();
+
     /// <summary>
     /// input {key|text|mouse|action, pressed, ...}: key "A" / "Enter" (pressed omitted = press and release); text types each
     /// character as a key press and release that carries it (a focused text field takes it as typed); mouse "move" | "left" |
@@ -173,11 +176,14 @@ public partial class DevEndpoint
             var code = OS.FindKeycodeFromString(keyName);
             if (code == Key.None) throw new ArgumentException("unknown key " + keyName);
             foreach (bool down in pressed is { } one ? new[] { one } : new[] { true, false })
+            {
+                if (pressed != null) devMods.Key(code.ToString(), down);   // a scripted hold: not yet seen by IsKeyPressed this frame
                 Godot.Input.ParseInputEvent(new InputEventKey
                 {
                     Keycode = code, PhysicalKeycode = code, Pressed = down,
                     ShiftPressed = r.GetBool("shift"), CtrlPressed = r.GetBool("ctrl"), AltPressed = r.GetBool("alt"), MetaPressed = r.GetBool("meta"),
                 });
+            }
             return new JsonObject { ["sent"] = "key " + code };
         }
         if (r.GetString("text") is { } typed)
@@ -200,15 +206,15 @@ public partial class DevEndpoint
             // (stretch) transform, so it carries x, y moved into window pixels: with the content scaled (a 1024x768 movie in a
             // 1280x720 window) the raw x, y would click a different point than the warped pointer hovers
             var win = GetViewport().GetFinalTransform() * pos;
-            bool heldShift = Godot.Input.IsKeyPressed(Key.Shift), heldCtrl = Godot.Input.IsKeyPressed(Key.Ctrl);
-            bool heldAlt = Godot.Input.IsKeyPressed(Key.Alt), heldMeta = Godot.Input.IsKeyPressed(Key.Meta);
-            bool shift = r.Has("shift") ? r.GetBool("shift") : heldShift;
-            bool ctrl = r.Has("ctrl") ? r.GetBool("ctrl") : heldCtrl;
-            bool alt = r.Has("alt") ? r.GetBool("alt") : heldAlt;
-            bool meta = r.Has("meta") ? r.GetBool("meta") : heldMeta;
-            // also press/release any requested modifier key not already held so C# Input.IsKeyPressed(Key.Shift) / KeyTable
-            // checks match the mouse event's modifier flags during the scripted click/move
-            bool synthShift = shift && !heldShift, synthCtrl = ctrl && !heldCtrl, synthAlt = alt && !heldAlt, synthMeta = meta && !heldMeta;
+            var (mods, synth) = devMods.Resolve(
+                new DevModifierState.Mods(Godot.Input.IsKeyPressed(Key.Shift), Godot.Input.IsKeyPressed(Key.Ctrl),
+                    Godot.Input.IsKeyPressed(Key.Alt), Godot.Input.IsKeyPressed(Key.Meta)),
+                r.Has("shift") ? r.GetBool("shift") : null, r.Has("ctrl") ? r.GetBool("ctrl") : null,
+                r.Has("alt") ? r.GetBool("alt") : null, r.Has("meta") ? r.GetBool("meta") : null);
+            bool shift = mods.Shift, ctrl = mods.Ctrl, alt = mods.Alt, meta = mods.Meta;
+            // also press/release any requested modifier key not already held (really or by a scripted hold) so C#
+            // Input.IsKeyPressed(Key.Shift) / KeyTable checks match the mouse event's modifier flags during the scripted click/move
+            bool synthShift = synth.Shift, synthCtrl = synth.Ctrl, synthAlt = synth.Alt, synthMeta = synth.Meta;
             void SendMod(Key k, bool down) => Godot.Input.ParseInputEvent(new InputEventKey
             {
                 Keycode = k, PhysicalKeycode = k, Location = KeyLocation.Left, Pressed = down,
