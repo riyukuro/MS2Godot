@@ -31,6 +31,16 @@ public static class SoundBuses
     /// <summary>The bus a sound of <paramref name="category"/> plays on: its category's, or Master for a sound in none.</summary>
     public static StringName Of(int category) => (uint)category < SoundMix.CategoryCount ? Bus[category] : MasterBus;
 
+    /// <summary>The saved volumes on the buses at the start of the run, as the client applies them with the options
+    /// (CGameOption::FUN_141243860, gameoption.cpp:1925): the sounds of the first screens (the login and lobby clicks, the
+    /// intro movie; the setup page before it plays none) play at the saved volumes, not at the buses' defaults until a field opens.</summary>
+    public static void ApplyAtStartup()
+    {
+        var mix = SoundMix.Shared;
+        mix.Apply(SoundVolumes.From(GameOptions.Current.SoundOption, false, mix.AppActive));
+        Sync();
+    }
+
     /// <summary>Puts <see cref="SoundMix.Shared"/> (with its movie volume) on the buses when it changed since the last call.
     /// Main thread only.</summary>
     public static void Sync()

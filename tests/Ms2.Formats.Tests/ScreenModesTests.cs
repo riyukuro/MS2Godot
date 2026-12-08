@@ -28,6 +28,17 @@ public class ScreenModesTests
     }
 
     [Test]
+    public void AStoredSizeTheAdapterLacksStartsAt1024x768()
+    {
+        var m = List();
+        Assert.That(m.Available(1280, 720), Is.EqualTo((1280, 720)));
+        Assert.That(m.Available(1600, 900), Is.EqualTo((1024, 768)));
+        var g = new GameOption.Graphic { ScreenMode = 1, Width = 1600, Height = 900 };
+        var r = m.Startup(g, fresh: false, 1920, 1080, out _);
+        Assert.That((r.Width, r.Height), Is.EqualTo(m.Available(1600, 900)), "the start and the startup window file use the same size");
+    }
+
+    [Test]
     public void FreshStartIsAFullWindowAtTheDesktopSize()
     {
         var g = new GameOption.Graphic { ScreenMode = 1, ResolutionIndex = 4, Width = 1024, Height = 768 };

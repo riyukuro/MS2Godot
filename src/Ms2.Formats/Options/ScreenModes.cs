@@ -81,6 +81,9 @@ public sealed class ScreenModes
         return IsAvailable(0x400, 0x300) ? new WindowRequest(fullscreen, fullWindow, 0x400, 0x300) : null;
     }
 
+    /// <summary>The size a start uses for a stored one: itself when the adapter has it, else 1024 x 768 (ms2renderservice.cpp:720-745).</summary>
+    public (int Width, int Height) Available(int width, int height) => IsAvailable(width, height) ? (width, height) : (0x400, 0x300);
+
     /// <summary>
     /// MS2RenderService::OnInit (ms2renderservice.cpp:699-743). A fresh or outdated option file (<paramref name="fresh"/>,
     /// IsOptionFileMissingOrOutdated) starts as a full window at the desktop size; otherwise the stored screen mode and size
@@ -95,7 +98,7 @@ public sealed class ScreenModes
         bool fullWindow = fresh || g.ScreenMode == 2;
         int width = fresh ? desktopWidth : g.Width, height = fresh ? desktopHeight : g.Height;
         if (fullWindow) fullscreen = true;
-        if (!IsAvailable(width, height)) { width = 0x400; height = 0x300; }
+        (width, height) = Available(width, height);
         save = fresh;
         if (fresh)
         {

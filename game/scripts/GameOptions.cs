@@ -350,6 +350,7 @@ public static class GameOptions
         try { GameOption.WriteFile(FilePath, doc); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { GD.PushWarning("options: " + ex.Message); }
         Write(accountPath, accountDoc);
+        StartupDisplay.Write(g);
     }
 
     /// <summary>The login name after the server list came (FUN_141260b60, at UIServerListDialog::ReceiveServerList
