@@ -12,12 +12,13 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Render check (res://tests/color_map.tscn, needs the game data for the view's assets and a GPU, not headless; run with
-/// MS2_PERF_SYNCCHECK=1): <see cref="As3View"/> draws colour transforms with offsets as the renderer does
-/// (<see cref="ColorMap"/>), read back from a SubViewport over red Graphics boxes. CommonSlot's gray icon
+/// MS2_PERF_SYNCCHECK=1): <see cref="As3View"/> draws colour transforms with offsets and ColorMatrix filters as the
+/// renderer does (<see cref="ColorMap"/>), read back from a SubViewport over red Graphics boxes. CommonSlot's gray icon
 /// (setTint(0x666666, 0.9): mul 0.1, offset 91.8) draws 0.1·c + 0.36, not 0.46·c; mul 0 with offset 255 is a white
-/// silhouette; a parent's offset reaches a child under it; taking the offset off draws the plain box again with no
-/// material left. A transform without offsets stays a plain modulate (no material: the boxes still batch). After every
-/// sync the full check sync finds nothing left to change. Quits with 0 when all hold, else 1.
+/// silhouette; a script gray-scale ColorMatrixFilter on a parent and a placement's colorMatrix filter draw the box gray;
+/// a parent's offset reaches a child under it; taking the offset off draws the plain box again with no material left. A
+/// transform without offsets stays a plain modulate (no material: the boxes still batch). After every sync the full check
+/// sync finds nothing left to change. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class ColorMapCheck : Node
 {
@@ -43,11 +44,21 @@ public partial class ColorMapCheck : Node
             var stage = player.Stage;
             long diffs0 = As3View.CheckDiffs;
 
-            // 0: gray slot tint; 1: white silhouette; 4: a parent's offset over a child; 5: multipliers only
+            // 0: gray slot tint; 1: white silhouette; 2: script gray matrix on a parent; 3: placement matrix; 4: a parent's
+            // offset over a child; 5: multipliers only
             var tint = Box(stage, 0);
             tint.Color = new Cx(0.1, 0.1, 0.1, 1, 91.8, 91.8, 91.8, 0);
             var white = Box(stage, 32);
             white.Color = new Cx(0, 0, 0, 1, 255, 255, 255, 0);
+            var grayParent = Sprite(stage, 64);
+            Box(grayParent, 0);
+            var gray = new double[] { 0.3086, 0.6094, 0.082, 0, 0, 0.3086, 0.6094, 0.082, 0, 0, 0.3086, 0.6094, 0.082, 0, 0, 0, 0, 0, 1, 0 };
+            var cmf = (AsColorMatrixFilter)rt.GetClass("flash.filters.ColorMatrixFilter").Construct();
+            cmf.matrix = new AsArray(rt, Array.ConvertAll(gray, v => (object)v));
+            grayParent.filters = new AsArray(rt, new object[] { cmf });
+            var placed = Box(stage, 96);
+            var jm = new JsonArray(); foreach (var v in gray) jm.Add(v);
+            placed.PlaceFilters = new JsonArray(new JsonObject { ["type"] = "colorMatrix", ["matrix"] = jm });
             var outer = Sprite(stage, 128);
             outer.Color = new Cx(1, 1, 1, 1, 0, 0, 255, 0);
             var inner = Box(outer, 0);
@@ -62,6 +73,8 @@ public partial class ColorMapCheck : Node
                 $"{what}: drew {got} where the renderer draws {want}");
             Near(Px(0), new Color(0.46f, 0.36f, 0.36f), "gray slot tint (mul 0.1, offset 91.8)");
             Near(Px(32), new Color(1, 1, 1), "mul 0 offset 255");
+            Near(Px(64), new Color(0.3086f, 0.3086f, 0.3086f), "script gray ColorMatrixFilter on the parent");
+            Near(Px(96), new Color(0.3086f, 0.3086f, 0.3086f), "placement colorMatrix filter");
             Near(Px(128), new Color(0.5f, 0, 1), "a parent's blue offset after the child's red multiplier");
             Near(Px(160), new Color(0.5f, 0, 0), "multipliers only");
             Is(Content(view, plain)?.Material == null, "a transform without offsets got a material");

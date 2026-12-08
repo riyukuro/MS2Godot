@@ -1,13 +1,17 @@
+using System.Text.Json.Nodes;
 using Godot;
+using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 
 namespace Ms2Godot.Ui;
 
 /// <summary>
 /// An affine colour map, out = M·c + O on straight (not premultiplied) colours in 0..1: what a display object's colour
-/// transform with offsets does to the colours under it. A canvas modulate only multiplies, so an object with an offset
-/// (setTint, a timeline flash to white) starts a map: from it down the holders are not modulated and each content node
-/// draws through <see cref="Material"/>, the map from the content's own colours to the map's root.
+/// transform with offsets and its ColorMatrix filters do to the colours under it. A canvas modulate only multiplies, so
+/// an object with an offset (setTint, a timeline flash to white) or a matrix filter (gray scale, adjustColor) starts a
+/// map: from it down the holders are not modulated and each content node draws through <see cref="Material"/>, the map
+/// from the content's own colours to the map's root, the object's own transform applied after its own filters (the
+/// renderer folds the colour transform into the filter's matrix that way: out = cx(F·c), sfr_d3d9_01e.cpp:2351-2366).
 /// Multipliers above the root stay the holders' modulate; they scale the colours going in rather than the offsets coming
 /// out, exact for the alpha (a straight colour's channels are not scaled by it) and for an offset-free map.
 /// </summary>
@@ -21,6 +25,12 @@ public sealed class ColorMap
     static ColorMap Of(Cx cx) => new(new Vector4((float)cx.Rm, 0, 0, 0), new Vector4(0, (float)cx.Gm, 0, 0), new Vector4(0, 0, (float)cx.Bm, 0),
         new Vector4(0, 0, 0, (float)cx.Am), new Vector4((float)(cx.Ra / 255), (float)(cx.Ga / 255), (float)(cx.Ba / 255), (float)(cx.Aa / 255)));
 
+    /// <summary>A ColorMatrixFilter's 20 values (row-major, R' = m0 R + m1 G + m2 B + m3 A + m4, the offsets in 0..255).</summary>
+    static ColorMap OfMatrix(System.Func<int, double> m) => new(
+        new Vector4((float)m(0), (float)m(1), (float)m(2), (float)m(3)), new Vector4((float)m(5), (float)m(6), (float)m(7), (float)m(8)),
+        new Vector4((float)m(10), (float)m(11), (float)m(12), (float)m(13)), new Vector4((float)m(15), (float)m(16), (float)m(17), (float)m(18)),
+        new Vector4((float)(m(4) / 255), (float)(m(9) / 255), (float)(m(14) / 255), (float)(m(19) / 255)));
+
     /// <summary><paramref name="outer"/> after <paramref name="inner"/>: outer.M·(inner.M·c + inner.O) + outer.O.</summary>
     static ColorMap Then(ColorMap inner, ColorMap outer)
     {
@@ -33,16 +43,48 @@ public sealed class ColorMap
 
     /// <summary>
     /// The map of an object's content: <paramref name="parent"/> (the map its parent is under, null when none) after the
-    /// object's colour transform. Null when there is no parent map and the object has no offset (its multipliers alone
-    /// stay a modulate).
+    /// object's colour transform after its ColorMatrix filters in list order. Null when there is no parent map and the
+    /// object has neither an offset nor a matrix filter (its multipliers alone stay a modulate).
     /// </summary>
     public static ColorMap For(ColorMap parent, AsDisplayObject o)
     {
         var cx = o.Color;
         bool offset = cx.Ra != 0 || cx.Ga != 0 || cx.Ba != 0 || cx.Aa != 0;
-        if (parent == null && !offset) return null;
-        var m = Of(cx);
+        bool filters = HasMatrix(o);
+        if (parent == null && !offset && !filters) return null;
+        ColorMap m = filters ? Filters(o) : null;
+        var own = Of(cx);
+        m = m == null ? own : Then(m, own);
         return parent == null ? m : Then(m, parent);
+    }
+
+    /// <summary>The filters the object draws with: the ones script set (an empty list too), else its placement's.</summary>
+    static bool HasMatrix(AsDisplayObject o)
+    {
+        if (o.Filters is AsArray a)
+        {
+            foreach (var x in a.Items) if (x is AsColorMatrixFilter { matrix: { Items.Count: >= 20 } }) return true;
+            return false;
+        }
+        if (o.PlaceFilters is not JsonArray p) return false;
+        foreach (var x in p) if (x is JsonObject f && (string)f["type"] == "colorMatrix" && f["matrix"] is JsonArray { Count: >= 20 }) return true;
+        return false;
+    }
+
+    static ColorMap Filters(AsDisplayObject o)
+    {
+        ColorMap m = null;
+        void Add(ColorMap f) => m = m == null ? f : Then(m, f);
+        if (o.Filters is AsArray a)
+        {
+            foreach (var x in a.Items)
+                if (x is AsColorMatrixFilter { matrix: { Items.Count: >= 20 } mx }) Add(OfMatrix(i => Rt.ToNumber(mx.Items[i])));
+        }
+        else
+            foreach (var x in o.PlaceFilters)
+                if (x is JsonObject f && (string)f["type"] == "colorMatrix" && f["matrix"] is JsonArray { Count: >= 20 } jm)
+                    Add(OfMatrix(i => J.Dv(jm[i])));
+        return m;
     }
 
     /// <summary>The map applied to one straight colour, clamped as the shader does (an alpha offset above 0 scaled by the
