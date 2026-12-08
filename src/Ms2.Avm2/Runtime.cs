@@ -349,6 +349,35 @@ public sealed partial class Runtime
         return Invoke(f, obj, args, n.Local, obj);
     }
 
+    /// <summary><see cref="CallProperty"/> with one argument: a method trait of the object takes it without a new array
+    /// (<see cref="MethodImpl.Invoke1"/>); anything else is the general call.</summary>
+    public object CallProperty1(object obj, in Name n, object a0, object key = null, bool hasKey = false)
+    {
+        if (obj is AsObject o && o.Traits != null && !(hasKey && key is not string) && o.Traits.Find(n) is { Kind: BindingKind.Method } b)
+            return b.Method.Invoke1(o, a0);
+        return CallProperty(obj, n, new[] { a0 }, key, hasKey);
+    }
+
+    /// <summary><see cref="CallProperty1"/> with two arguments.</summary>
+    public object CallProperty2(object obj, in Name n, object a0, object a1, object key = null, bool hasKey = false)
+    {
+        if (obj is AsObject o && o.Traits != null && !(hasKey && key is not string) && o.Traits.Find(n) is { Kind: BindingKind.Method } b)
+            return b.Method.Invoke2(o, a0, a1);
+        return CallProperty(obj, n, new[] { a0, a1 }, key, hasKey);
+    }
+
+    /// <summary><see cref="CallProperty1"/> with three arguments.</summary>
+    public object CallProperty3(object obj, in Name n, object a0, object a1, object a2, object key = null, bool hasKey = false)
+    {
+        if (obj is AsObject o && o.Traits != null && !(hasKey && key is not string) && o.Traits.Find(n) is { Kind: BindingKind.Method } b)
+            return b.Method.Invoke3(o, a0, a1, a2);
+        return CallProperty(obj, n, new[] { a0, a1, a2 }, key, hasKey);
+    }
+
+    /// <summary><see cref="Invoke"/> with one argument: a function takes it without a new array (<see cref="AsFunction.Call1"/>).</summary>
+    public object Invoke1(object f, object self, object a0, string what, object on = null) =>
+        f is AsFunction fn ? fn.Call1(self, a0) : Invoke(f, self, new[] { a0 }, what, on);
+
     public object Invoke(object f, object self, object[] args, string what, object on = null)
     {
         if (f is AsFunction fn) return fn.Call(self, args);

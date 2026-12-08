@@ -190,6 +190,12 @@ public static partial class Gen
     public static object GetSuper(AbcMethod m, object obj, in Name nm) => Interp.SuperGet(m.Ctx.Rt, m, obj, nm);
     public static void SetSuper(AbcMethod m, object obj, in Name nm, object v) => Interp.SuperSet(m.Ctx.Rt, m, obj, nm, v);
     public static object CallSuper(AbcMethod m, object obj, in Name nm, object[] a) => Interp.SuperCall(m.Ctx.Rt, m, obj, nm, a);
+    /// <summary><see cref="CallSuper"/> with one argument: a base method takes it without a new array (<see cref="MethodImpl.Invoke1"/>).</summary>
+    public static object CallSuper1(AbcMethod m, object obj, in Name nm, object a0)
+    {
+        var rt = m.Ctx.Rt;
+        return Interp.SuperBinding(rt, m, nm) is { Kind: BindingKind.Method } b ? b.Method.Invoke1(obj, a0) : Interp.SuperCall(rt, m, obj, nm, new[] { a0 });
+    }
 
     public static object GetSlot(object o, int slot) => ((AsObject)o).Slots[slot - 1];
     public static void SetSlot(Runtime rt, object o, int slot, object v)
