@@ -12,6 +12,7 @@ namespace Ms2Godot.Ui;
 /// (<see cref="Net.LiveSession.Furnishing"/>), whose item hub calls (scenestategame.cpp:2759-2794) reach its listener slots
 /// 14-16; ResponseCube 0x32 selects a cube by uid (:10699-10706), and the palette's keys come from the session's cube key reader.
 /// FUN_140ef4330's swap is <see cref="ApplyCubePaletteSwap"/>.
+/// The swap also refreshes the open quiz buttons' cool time (:2496, :2507), once per change of the test.
 /// STILL-OPEN: the bag's item events (only the furnishing storage's reach the palette).
 /// </summary>
 public partial class HudScene

@@ -11,7 +11,6 @@ public static class TriggerSweepGaps
     {
         ["create_field_game"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["create_widget"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
-        ["face_emotion"] = "other pcs' faces are not ported (LiveSession.TriggerFace); the names Trigger_Talk01_A, 02_A and 03_A have no entry in the face group on either data set, so they change nothing (the client's result there is not traced)",
         ["field_game_constant"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["field_war_end"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
         ["give_exp"] = "the Maple2 server only logs it: a server gap",
@@ -29,9 +28,6 @@ public static class TriggerSweepGaps
         ["set_breakable"] = "the moving platforms' move cycle is not ported (another lane's work); the packet reads clean",
         ["shadow_expedition_open_boss_gauge"] = "the Maple2 server writes the title as a one-byte string; the client reads it wide (FieldGameScoreBoardCli open, @0x140f9c3a0 uishadowexpeditionbossbar.cpp:107, calls stream slot 8, ReadUnicodeString): a server writer bug",
         ["wedding_broken"] = "the Maple2 server only logs it: a server gap",
-        ["wedding_mutual_agree"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 30)",
-        ["wedding_mutual_cancel"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 31)",
-        ["wedding_set_user_emotion"] = "the Wedding mode is read and not applied (WeddingManager::OnPacket, scenestategame.cpp:1955) (mode 39)",
         ["widget_action"] = "STILL-OPEN: the server route was not traced to its end (see the route's note)",
     };
 
@@ -39,7 +35,6 @@ public static class TriggerSweepGaps
     /// stay listed while their packets read clean.</summary>
     public static readonly HashSet<string> Semantic = new()
     {
-        "face_emotion",
         "set_breakable",
     };
 }

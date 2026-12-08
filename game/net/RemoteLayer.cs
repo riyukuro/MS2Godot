@@ -398,6 +398,17 @@ public sealed partial class RemoteLayer : Node3D
         npcs.Placed(objectId)?.Root is { } r && GodotObject.IsInstanceValid(r) && r.IsInsideTree() ? r.GlobalPosition : null;
     /// <summary>The trigger's face emotion on the npc of that object id (<see cref="NpcLayer.TriggerFace"/>); false when none.</summary>
     public bool TriggerNpcFace(int objectId, string name) => npcs.TriggerFace(objectId, name);
+    /// <summary>The trigger's Ui sub 9 on another player of that object id (CTriggerService::FUN_1418641e0, triggerservice.cpp:1052-1068:
+    /// WorldService::FUN_141bd1200 casts any field object to PCBase, worldservice_1.cpp:6153); false when there is no such player.
+    /// A ridee without a face takes it and shows nothing, as an npc placeholder does.</summary>
+    public bool TriggerUserFace(int objectId, string name)
+    {
+        if (!users.TryGetValue(objectId, out var r)) return false;
+        r.Pc?.TriggerFace(name);
+        return true;
+    }
+    /// <summary>Another player's face emotion by object id (a check's view); null when there is none.</summary>
+    public Ms2.Ui.FaceEmotion UserFace(int objectId) => users.TryGetValue(objectId, out var r) ? r.Pc?.FaceEmotion : null;
     /// <summary>The npc of that object id stands until its next block while the own pc talks to it (<see cref="NpcLayer.HoldForTalk"/>).</summary>
     public void HoldNpcForTalk(int objectId) => npcs.HoldForTalk(objectId);
     /// <summary>The npc's face emotion by object id (a live check's view); null when there is none.</summary>

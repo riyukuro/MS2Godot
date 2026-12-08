@@ -418,8 +418,13 @@ public partial class LiveSession
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.SameItemHeld: ShowSameItemHeld(); break;
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.BuildNotice: ShowBuildNotice(placed.Error); break;
                 }
-                bool added = player != null && IsInstanceValid(player) && player.Cubes.Cells.Apply(placed, id => ItemExists?.Invoke(id) ?? true);
-                if (LiveCheck) GD.Print($"live: ResponseCube 0x{placed.Mode:x} error {placed.Error} cell 0x{placed.Cell:x} item {placed.Item?.ItemId ?? 0}{(added ? ", cube added" : "")}");
+                Func<int, bool> exists = id => ItemExists?.Invoke(id) ?? true;
+                bool hasCells = player != null && IsInstanceValid(player);
+                // FUN_1410c4850 / FUN_1410c4e20 set the design changed flag after their CreateCube (cubemapinformationservice_3.cpp:2717-2772)
+                bool design = hasCells && player.Cubes.Cells.MarksDesignChanged(placed, exists, fieldEntry.TimerEnabled);
+                bool added = hasCells && player.Cubes.Cells.Apply(placed, exists);
+                if (design) CubeMap.SetDesignChanged(true, OwnAccountId);
+                if (LiveCheck) GD.Print($"live: ResponseCube 0x{placed.Mode:x} error {placed.Error} cell 0x{placed.Cell:x} item {placed.Item?.ItemId ?? 0}{(added ? ", cube added" : "")}{(design ? ", design changed" : "")}");
                 FieldCubesMade(added ? 1 : 0);   // CreateCube's cube waits for its entity too (f78, :2699)
                 return;
             }
@@ -432,8 +437,11 @@ public partial class LiveSession
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.SameItemHeld: ShowSameItemHeld(); break;
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.BuildNotice: ShowBuildNotice(removed.Error); break;
                 }
-                bool gone = player != null && IsInstanceValid(player) && player.Cubes.Cells.Apply(removed);
-                if (LiveCheck) GD.Print($"live: ResponseCube 0xc error {removed.Error} cell 0x{removed.Cell:x}{(gone ? ", cube removed" : "")}");
+                bool hasCells = player != null && IsInstanceValid(player);
+                bool design = hasCells && player.Cubes.Cells.MarksDesignChanged(removed, fieldEntry.TimerEnabled);   // FUN_1410c4b50, :2733-2741
+                bool gone = hasCells && player.Cubes.Cells.Apply(removed);
+                if (design) CubeMap.SetDesignChanged(true, OwnAccountId);
+                if (LiveCheck) GD.Print($"live: ResponseCube 0xc error {removed.Error} cell 0x{removed.Cell:x}{(gone ? ", cube removed" : "")}{(design ? ", design changed" : "")}");
                 return;
             }
             case ResponseCubeRotate.Mode:
@@ -1699,6 +1707,8 @@ public partial class LiveSession
         }
         public int OwnPvpPoint => s.OwnPvp.Point;
         public bool CanGatherRecipe(int recipeId) => s.CanGatherRecipeOf(recipeId);
+        /// <summary>FUN_140b6d470(recipe) == 0 (FUN_141402c90), from the mastery dialog's CraftBlocked.</summary>
+        public bool CanShowGatheringEffect(int recipeId) => !LiveMasteryMarks.Insufficient(recipeId);
 
         public void Send(Ms2.Net.Wire.IOutPacket packet)
         {

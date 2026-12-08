@@ -745,6 +745,50 @@ public sealed class CubeCellMap : ICubeCells
     }
 
     /// <summary>
+    /// Whether a ResponseCube 0xa or 0xf answer marks the design changed (FUN_1410d54f0(true), see Ms2.Net.CubeMapInfo.SetDesignChanged);
+    /// read before <see cref="Apply(ResponseCubePlace, Func{int, bool})"/> changes the cell. Both need error 0, an item and the
+    /// timer flag (f248, FUN_1410cb900, <paramref name="timerEnabled"/>). Place (FUN_1410c4850, cubemapinformationservice_3.cpp:2717-2722):
+    /// when the item data table has the item (the CreateCube branch) and the plot mode (f330) is 1 or 3 (FUN_1410c3600).
+    /// Replace (FUN_1410c4e20, :2757-2772): a cube at the cell (GetCubeAtPoint, so not an away one) that a player placed (field48)
+    /// marks it on its removal, and a new item the table has on its CreateCube; both only in plot mode 1 (FUN_1410c35c0).
+    /// STILL-OPEN: the place answer's f2e0 branch (FUN_1410bca70, :2713), which sets nothing, is not kept here.
+    /// </summary>
+    public bool MarksDesignChanged(ResponseCubePlace m, Func<int, bool> itemExists, bool timerEnabled)
+    {
+        if (m == null || m.Error != 0 || m.Item == null || !timerEnabled) return false;
+        var (x, y, z) = CubeCell.Unpack(m.Cell);
+        int key = CubeCell.Key(x, y, z);
+        if (m.Mode == ResponseCubePlace.ModePlace) return (PlotMode == 1 || PlotMode == 3) && itemExists(m.Item.ItemId);
+        if (m.Mode != ResponseCubePlace.ModeReplace || PlotMode != 1) return false;
+        if (!traits.TryGetValue(key, out var old) || away.ContainsKey(key)) return false;
+        return old.Placed || itemExists(m.Item.ItemId);
+    }
+
+    /// <summary>
+    /// Whether a ResponseCube 0xc answer marks the design changed (FUN_1410c4b50, cubemapinformationservice_3.cpp:2733-2741): error 0,
+    /// a player-placed cube at the cell (fb8, the f98 cubes with field48 set), plot mode 1 (FUN_1410c35c0) and the timer flag (f248).
+    /// Read before <see cref="Apply(ResponseCubeRemove)"/>.
+    /// </summary>
+    public bool MarksDesignChanged(ResponseCubeRemove m, bool timerEnabled)
+    {
+        if (m == null || m.Error != 0 || PlotMode != 1 || !timerEnabled) return false;
+        var (x, y, z) = CubeCell.Unpack(m.Cell);
+        return traits.TryGetValue(CubeCell.Key(x, y, z), out var t) && t.Placed;
+    }
+
+    /// <summary>FUN_1410b8c90 (fa8, the cubes by entity) for a placed cube's entity: the traits of the player-placed cube whose
+    /// item instance is <paramref name="uid"/> (a fitting doll's cube carries the doll's instance id); false without one.
+    /// STILL-OPEN: the cube's own uid (m_nOwnerId, +0x18, the i64 the place answer reads before its CubeItemInfo) is not kept;
+    /// ours matches the CubeItemInfo instance id, which the Maple2 server writes with the same value.</summary>
+    public bool TryPlacedCubeOf(long uid, out CubeTraits t)
+    {
+        foreach (var (key, c) in cubes)
+            if (!ReferenceEquals(c, MapCubeItem) && c.InstanceId == uid && traits.TryGetValue(key, out t) && t.Placed) return true;
+        t = default;
+        return false;
+    }
+
+    /// <summary>
     /// CSceneStateGame::OnResponseCube 0xc with error 0 (scenestategame.cpp:10037-10054): the answer's cell (FUN_1408a0400)
     /// to <see cref="RemoveCube"/>. An error answer removes nothing. True when a cube left.
     /// </summary>
@@ -761,8 +805,9 @@ public sealed class CubeCellMap : ICubeCells
     /// cube of an f2b8 key afterwards (FUN_1410be0c0, :4146-4183: the cleared item at the f2b8 cell, <see cref="CubeChangeKind.MapRestored"/>),
     /// with the entity's traits and the removed cube's group and floor (FUN_1410c2610, :1729-1737).
     /// True when a cube was at the key.
-    /// STILL-OPEN: the housing set and inventory counts a removed cube changes first (FUN_1410bec60, FUN_1410d4cb0 and
-    /// FUN_1410d54f0); the rebuilt entity waits in f78 for its entity in the client, ours is back at once.
+    /// The design changed flag it sets first is <see cref="MarksDesignChanged(ResponseCubeRemove, bool)"/>.
+    /// STILL-OPEN: the housing set and inventory counts a removed cube changes first (FUN_1410bec60 and FUN_1410d4cb0);
+    /// the rebuilt entity waits in f78 for its entity in the client, ours is back at once.
     /// </summary>
     public bool RemoveCube(int key, bool keep = true)
     {

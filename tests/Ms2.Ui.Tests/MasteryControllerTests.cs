@@ -69,6 +69,39 @@ public class MasteryControllerTests
         return c;
     }
 
+    /// <summary>GetRecipeStateText (uimasterydialog.cpp:1605-1617): in a house field a production recipe's text is the home word and
+    /// the success text; the word is "my home" or "other's home" for types 5 and 6 and empty for the other production types.</summary>
+    [Test]
+    [GameData]
+    public void ProductionRecipesInAHouseFieldStartWithTheHomeWord()
+    {
+        var c = Make(out var model, out _, out _);
+        string Row(int id, int type) => $"<receipe id='{id}' masteryType='{type}' rewardItem1='20000004,1,1'/>";
+        c.Table = new MasteryRecipeTable(XDocument.Parse("<ms2receipe>" + Row(50000001, 5) + Row(60000001, 6) + Row(30000001, 3) + "</ms2receipe>"));
+        bool home = false, mine = false;
+        c.HomeField = () => home; c.MyHome = () => mine;
+        var method = typeof(MasteryController).GetMethod("RecipeStateText", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        string Common(string key) => model.Tables.Common(key) ?? "";
+        string State(int id) => (string)method.Invoke(c, new object[] { c.Table.Find(id) })!;
+        string Success(int id) => c.Table.SuccessDescription(c.Table.Type(id), id, true, c.Data.Gathering, Common);
+        string myHome = Common("s_mastery_myhome"), otherHome = Common("s_mastery_otherhome");
+        // both words carry feature MagicScroll01 (empty while it is off) and the GMS2 data has neither: the house-field shape
+        // (" " + success for type 3) is asserted on every set, the own/other split wherever the words differ
+        Assert.That(myHome == otherHome, Is.EqualTo(myHome.Length == 0), "the two home words differ whenever the data has them");
+
+        foreach (int id in new[] { 50000001, 60000001, 30000001 })
+            Assert.That(State(id), Is.EqualTo(Success(id)), $"recipe {id} outside a house field is the success text alone");
+
+        home = true;
+        mine = true;
+        Assert.That(State(50000001), Is.EqualTo(myHome + " " + Success(50000001)), "type 5 in the own house");
+        Assert.That(State(60000001), Is.EqualTo(myHome + " " + Success(60000001)), "type 6 in the own house");
+        Assert.That(State(30000001), Is.EqualTo(" " + Success(30000001)), "type 3 in a house: an empty home word");
+        mine = false;
+        Assert.That(State(50000001), Is.EqualTo(otherHome + " " + Success(50000001)), "type 5 in another house");
+        Assert.That(State(60000001), Is.EqualTo(otherHome + " " + Success(60000001)), "type 6 in another house");
+    }
+
     [TestCase(0, MasteryController.CraftBlock.NoPlayer)]
     [TestCase(NeedMastery, MasteryController.CraftBlock.Mastery)]
     [TestCase(NeedQuest, MasteryController.CraftBlock.Quest)]

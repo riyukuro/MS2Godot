@@ -70,9 +70,13 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
     /// <summary>FUN_14151f200: show the next queued box.</summary>
     public Action NextBox = MessageBoxQueue.Next;
 
-    /// <summary>The field id whose leave click shows a warning instead of the box (OnLeaveFieldClick @0x141b13880).
-    /// STILL-OPEN: ShowLeaveWarning (the host-only event field's warning) is not ported; the click does nothing there.</summary>
+    /// <summary>The field id whose leave click shows the UGC OX quiz's warning instead of the box (OnLeaveFieldClick @0x141b13880,
+    /// uisystemmenudialog.cpp:331).</summary>
     public const int LeaveWarningField = 0x3a2c94b;
+    /// <summary>s_bHost of the UGC OX quiz event (unit_140dfef30_ugcoxevent.cpp): the own player hosts the running quiz.</summary>
+    public Func<bool> UgcOxHost = () => false;
+    /// <summary>CReservedWordTable::ReplaceObjectAndValueWords.</summary>
+    public Func<string, string> ReplaceObjectAndValueWords = s => s;
     /// <summary>WorldService::FUN_141bc80c0(channel): asks to change channel; false keeps the current one selected.</summary>
     public Func<int, bool> ChangeChannel = _ => false;
 
@@ -130,18 +134,45 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
     string ByKey(string key) => (CommonByKey ?? (k => Model?.Tables.Common(k)))(key) ?? "";
 
     /// <summary>
-    /// OnLeaveFieldClick @0x141b13880: no field data does nothing; the warning field does nothing here (STILL-OPEN above);
-    /// otherwise the "leaveInField" box (GetLeaveBoxText for the field's map type, the leave button label 0x476, a countdown
+    /// OnLeaveFieldClick @0x141b13880: no field data does nothing; the warning field shows the UGC OX quiz's leave warning
+    /// (<see cref="ShowLeaveWarning"/>); otherwise the "leaveInField" box (GetLeaveBoxText for the field's map type, the leave button label 0x476, a countdown
     /// of the constants' seconds with the common string 0x2b8) goes to the message box layer.
     /// </summary>
     public void OnLeaveFieldClick()
     {
         if (FieldId() is not int field || MapType is not int type) return;
-        if (field == LeaveWarningField) return;
+        if (field == LeaveWarningField)
+        {
+            ShowLeaveWarning();
+            return;
+        }
         var box = MessageBoxQueue.Create(0, LeaveBoxText(type, ById, ByKey, DungeonName(), type == 5 && RoomHasRevivalLimit()), this, "leaveInField");
         box.SetButtonLabelIds(0x476, 0, 0);
         box.SetTimer(LeaveBoxSeconds(), 1, ById(0x2b8));
         ShowBox(box);
+    }
+
+    /// <summary>
+    /// ShowLeaveWarning @0x140dffb50 (unit_140dfef30_ugcoxevent.cpp:341): the host's text s_ugcox_leave_warning_host with the
+    /// object and value words replaced, the others' s_ugcox_leave_warning_entry, in a box of type 1 (yes/no) with this menu as
+    /// the listener and the tag "leaveInField", answered by FUN_140dffdf0 (:363): yes sends the host's HomeAction (10, 9),
+    /// then RequestMoveField mode 1 for everyone.
+    /// </summary>
+    void ShowLeaveWarning()
+    {
+        string msg = UgcOxHost() ? ReplaceObjectAndValueWords(ByKey("s_ugcox_leave_warning_host")) ?? "" : ByKey("s_ugcox_leave_warning_entry");
+        var box = new MessageBoxData(1) { Msg = msg, Callback = OnLeaveWarning, Listener = this, Extra = "leaveInField" };
+        box.SetButtonPreset(1);
+        ShowBox(box);
+    }
+
+    /// <summary>FUN_140dffdf0 @0x140dffdf0 (unit_140dfef30_ugcoxevent.cpp:363): the leave warning answered.</summary>
+    bool OnLeaveWarning(int button, MessageBoxData box)
+    {
+        if (button != 0) return true;
+        if (UgcOxHost()) Send(new UgcOxRequest(UgcOxRequest.SubHostLeave));
+        Send(new RequestMoveFieldLeave());
+        return true;
     }
 
     /// <summary>OnMessage @0x141b131c0: the "leaveInField" box answered 0 shows the next queued box (FUN_14151f200).</summary>

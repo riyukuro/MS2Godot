@@ -192,6 +192,7 @@ public partial class HudScene
     /// in plot mode 3.</summary>
     void OpenHomeResizeOnEntry()
     {
+        OpenOxQuizOnEntry();         // the same open list's 0x4f7d (uiservice.cpp:759), before the house's own dialogs
         OpenHousingPointOnEntry();   // the same open list's other branch (plot mode neither 3 nor 2)
         OpenHouseDemolishOnEntry();  // the same open list's 0x4ea1 (uiservice.cpp:736), every field
         var live = Net.LiveSession.Instance;

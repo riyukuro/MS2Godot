@@ -56,6 +56,9 @@ public class LiveInteractObjectsTests
         public int OwnPvpPoint { get; set; }
         public bool GatherAllowed { get; set; } = true;
         public bool CanGatherRecipe(int recipeId) => GatherAllowed;
+        /// <summary>The recipes whose FUN_140b6d470 is 0 (the gathering state effect shows).</summary>
+        public readonly HashSet<int> GatherEffectRecipes = new();
+        public bool CanShowGatheringEffect(int recipeId) => GatherEffectRecipes.Contains(recipeId);
 
         public readonly List<IOutPacket> Sent = new();
         public void Send(IOutPacket packet) => Sent.Add(packet);

@@ -13,15 +13,25 @@ public static class MasteryEvents
 {
     /// <summary>What one Mastery message redraws (UIMasteryDialog::FUN_140eb4c10 / FUN_140eb4be0, UIGameMenuDialog::
     /// FUN_141938190). <see cref="LevelGuide"/> is the reward's AddLevelGuide.</summary>
-    public readonly record struct Update(bool Dialog, bool Tabs, bool GameMenu, bool LevelGuide, int Type = -1, int Grade = -1);
+    public readonly record struct Update(bool Dialog, bool Tabs, bool GameMenu, bool LevelGuide, int Type = -1, int Grade = -1)
+    {
+        /// <summary>The field object kind whose state effects are redone after the dialog (WorldService::FUN_141bc5e20); 0 none.</summary>
+        public int FieldObjects { get; init; }
+    }
+
+    /// <summary>The field object kind a production mastery's change redoes: 6, the gathering objects (scenestategame.cpp:3998).</summary>
+    public const int ProductionFieldObjects = 6;
 
     /// <summary>
     /// Mode 0 (the exp change): the mastery dialog's own types only — 1 (fishing), 2 (instrument) and 0xb (pet taming)
-    /// are other systems' and skip it; the tabs are redone only on a grade up and the game menu's count then too. Types 5
-    /// and 6 also refresh the housing cubes and the field's category 6 objects (STILL-OPEN).
+    /// are other systems' and skip it; the tabs are redone only on a grade up and the game menu's count then too. A
+    /// production type (3 to 6, CMasteryManager::IsProductionType) then redoes the field's category 6 objects' state effects
+    /// (WorldService::FUN_141bc5e20(6), scenestategame.cpp:3998-3999, worldservice_1.cpp:4530). STILL-OPEN: types 5 and 6
+    /// first run CFunctionCubeService::FUN_141232260 (:3987-3988), see MasteryController.
     /// </summary>
     public static Update OnExpChanged(int type, bool gradeUp) =>
-        type is 1 or 2 or 0xb ? default : new(true, gradeUp, gradeUp, false);
+        type is 1 or 2 or 0xb ? default
+            : new(true, gradeUp, gradeUp, false) { FieldObjects = MasteryRecipeTable.IsProductionType(type) ? ProductionFieldObjects : 0 };
 
     /// <summary>Mode 1 (a grade reward): AddLevelGuide, then FUN_140eb4be0 (the tabs, no pending sub); the game menu's
     /// count is always redone.</summary>

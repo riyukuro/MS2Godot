@@ -33,6 +33,14 @@ public partial class HudScene
     Action CloseHomeMenuOnLeave => homeMenuLeave ??= HomeMenuEntry.SceneLeaveHandler(() => HomeMenuOpen ? homeMenu : null);
     Action homeMenuLeave;
 
+    /// <summary>The live harness's home demolish: the menu's OnHomeDemolish box as its entry opens it; false when the menu is not open.</summary>
+    public bool OpenHomeDemolishScripted()
+    {
+        if (!HomeMenuOpen) return false;
+        homeMenu.OnHomeDemolish();
+        return true;
+    }
+
     void ToggleHomeMenu()
     {
         if (HomeMenuOpen) homeMenu.Close();
@@ -50,7 +58,7 @@ public partial class HudScene
             homeMenuMovie.QueueFree();
             homeMenuMovie = null;
         }
-        var host = new HomeMenuHost(liveHome, id => HomeOptionHost.FieldIsHome(assets.Packs, id), hudModel.IsFeatureEnabled,
+        var host = new HomeMenuHost(liveHome, hudModel.Tables.Items, id => HomeOptionHost.FieldIsHome(assets.Packs, id), hudModel.IsFeatureEnabled,
             id =>
             {
                 if (id == HomeMenuDialogController.HomeOptionId) ToggleHomeOption();

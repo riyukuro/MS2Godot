@@ -549,6 +549,20 @@ public partial class HudScene
         return $"category {row.CategoryIndex}, priced {row.HasPrice}, page {ids.Count} [{string.Join(" ", ids.Take(40))}]";
     }
 
+    /// <summary>Harness: the mastery dialog's gathering tab (main tab 0) on the sub-tab, and the state texts of the type's first three
+    /// recipes as the list shows them.</summary>
+    public string MasteryRecipeStatesScripted(int subTab, int type)
+    {
+        if (!MasteryOpen) OpenMastery();
+        if (mastery == null || masteryMovie?.Loaded != true) return "not loaded";
+        var host = masteryMovie.Host;
+        host.Invoke(host.Child("m_mainTab"), "setSelectedButtonByIndex", 0);
+        mastery.OnCallback("onSelectCategory", new object[] { 0 });
+        host.Set(host.Child("m_subTab"), "selectedIndex", subTab);
+        mastery.OnCallback("onSelectMastery", new object[] { subTab });
+        return string.Join(" | ", mastery.RecipeStateTexts(type, 3));
+    }
+
     /// <summary>Harness: the mastery craft's state (type, total, done, pending) and why a recipe's precheck would refuse it.</summary>
     public (int Type, int Total, int Done, bool Pending) MasteryCraftStateScripted() => mastery?.CraftState ?? default;
     public string MasteryCraftBlockedScripted(int recipeId)

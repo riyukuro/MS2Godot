@@ -2547,6 +2547,18 @@ public partial class LiveSession
                 Shot($"mastery_housing_{fid}.png");
                 continue;
             }
+            if (step.StartsWith("mastery:states:"))      // mastery:states:<sub-tab>:<type>: the gathering tab's sub-tab and the type's first recipes' state texts (in a house field after the home word)
+            {
+                var a = step[15..].Split(':');
+                int sub = int.Parse(a[0]), type = int.Parse(a[1]);
+                string states = "";
+                for (int t = 0; t < 40 && (states = hud.MasteryRecipeStatesScripted(sub, type)) == "not loaded"; t++) await frames(10);
+                await frames(60);
+                GD.Print($"live: combat {step}: map {live.CurrentEntry?.MapId}, plot mode {live.CubeMap.PlotMode}, owner {(live.CubeMap.Owner == live.OwnAccountId ? "own" : "other")}: {states}");
+                Check($"{step}: the recipe state texts ({states})", states != "not loaded" && states.Length > 0);
+                Shot($"mastery_states_{type}.png");
+                continue;
+            }
             if (step.StartsWith("mastery:craft:") || step.StartsWith("mastery:scroll:"))      // mastery:craft:<recipe id> / mastery:scroll:<recipe id>: the mastery dialog's craft box for the recipe answered (the count it holds, 1), the cast, the craft sent (Mastery 2 / EnchantScroll 4) and the answer
             {
                 bool scroll = step.StartsWith("mastery:scroll:");
@@ -4361,6 +4373,52 @@ public partial class LiveSession
                 live.FieldEntered -= Entered;
                 Check($"the field entry after go home (map {live.CurrentEntry?.MapId})", entered > 0);
                 Shot("home.png");
+                continue;
+            }
+            if (step.StartsWith("oxcreate:"))      // oxcreate:<ticket id>:<fee>:<max>:<share>: the host ticket double clicked in the bag, the create form's create button and the yes of the rules box (HomeAction 10 subs 0 and 3)
+            {
+                var a = step[9..].Split(':');
+                int ticket = int.Parse(a[0]);
+                string slot = hud.BagSlotScripted(ticket, live.Items.TabOf(ticket));
+                GD.Print($"live: combat {step}: ticket ({slot}) {(hud.BagUseScripted(slot) ? "double clicked" : "no slot")}");
+                for (int t = 0; t < 40 && hud.QuizCreate == null; t++) await frames(10);
+                var form = hud.QuizCreate;
+                Check($"{step}: the create form is open", form != null);
+                if (form == null) continue;
+                var before = hud.ShownBoxScripted();      // a box still up from an earlier step is not the server's rules box
+                form.OnCallback("OnCreate", new object[] { double.Parse(a[1]), double.Parse(a[2]), double.Parse(a[3]) });
+                Ms2.Ui.Hud.MessageBoxData box = null;
+                for (int t = 0; t < 60 && ((box = hud.ShownBoxScripted()) == null || box == before); t++) await frames(10);
+                if (box == before) box = null;
+                Shot("ox_create_box.png");
+                Check($"{step}: the rules box ({box?.Msg})", box != null);
+                if (box != null) hud.BagBoxAnswerScripted(box, 0, box.Extra ?? "");
+                // the made event opens the quiz buttons, and a server that moves the host into the event field shows the welcome there
+                for (int t = 0; t < 90 && hud.OxQuiz == null && hud.QuizWelcome == null; t++) await frames(10);
+                Shot("ox_created.png");
+                string made = hud.OxQuiz != null ? "quiz buttons" : hud.QuizWelcome != null ? $"welcome in map {live.CurrentEntry?.MapId}" : "nothing";
+                Check($"{step}: the event was made ({made})", made != "nothing");
+                continue;
+            }
+            if (step.StartsWith("oxbuttons:"))      // oxbuttons:open|closed: the quiz buttons' state (open after entering the own house with the event enabled, closed elsewhere)
+            {
+                bool want = step[10..] == "open";
+                for (int t = 0; t < 40 && (hud.OxQuiz != null) != want; t++) await frames(10);
+                GD.Print($"live: combat {step}: map {live.CurrentEntry?.MapId}, owner {(live.CubeMap.Owner == live.OwnAccountId ? "own" : "other")}, buttons {(hud.OxQuiz != null ? "open" : "closed")}");
+                Check($"{step}: the quiz buttons ({(hud.OxQuiz != null ? "open" : "closed")})", (hud.OxQuiz != null) == want);
+                Shot($"ox_buttons_{step[10..]}.png");
+                continue;
+            }
+            if (step == "homedemolish")      // the home menu's demolish entry (OnHomeDemolish) and its yes: with feature 0xd4 the fitting doll sweep (FittingDoll 9 and 10, logged with MS2_LIVE_PACKETS=1) goes out before RequestCube 0x1f
+            {
+                bool opened = hud.OpenHomeDemolishScripted();
+                await frames(30);
+                var box = hud.ShownBoxScripted();
+                Check($"{step}: the demolish box of the home menu (menu {(opened ? "open" : "closed")}, box {box?.Msg})", opened && box != null);
+                Shot("demolish_box.png");
+                if (box != null) hud.BagBoxAnswerScripted(box, 0, box.Extra ?? "");
+                await frames(240);
+                Shot("demolished.png");
                 continue;
             }
             if (step == "buildmode" || step.StartsWith("buildmode:"))      // buildmode[:item id]: the home menu's build mode (RequestSetCraftMode 1 + first stored cube, or that item), the guide the server creates, a moved guide's cell, the build mode off and the guide removed

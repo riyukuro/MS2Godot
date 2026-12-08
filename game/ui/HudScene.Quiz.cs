@@ -13,9 +13,10 @@ namespace Ms2Godot.Ui;
 /// create confirmation and the move confirmation, the stage packets (0xd-0xf) the welcome 0x4f48 and host 0x4f44 views, and the
 /// host state (0xc) the host's submit and finish buttons and the answer pad 0x4f45. Each controller is made once and its movie
 /// loaded per open (the client keeps the dialog objects; the host's round is set before the host dialog opens).
-/// STILL-OPEN: the chat commands of the movie (FUN_140dffeb0: camera, next, answer, remove_wall, resurrect), the leave warning
-/// (ShowLeaveWarning @0x140dffb50), the client's open of the quiz buttons on entering the OX field (vfunc_65 and the FUN_1418fd280
-/// field checks), and the move home confirmation (FUN_140dff3a0).
+/// The quiz buttons open on entering the own house while the event is enabled (<see cref="OpenOxQuizOnEntry"/>); the leave
+/// warning of the event field is the system menu's (SystemMenuController.ShowLeaveWarning).
+/// STILL-OPEN: the chat commands of the movie (FUN_140dffeb0: camera, next, answer, remove_wall, resurrect), and the move home
+/// confirmation (FUN_140dff3a0).
 /// </summary>
 public partial class HudScene
 {
@@ -73,11 +74,11 @@ public partial class HudScene
         unwatchQuiz = null;
     }
 
-    /// <summary>vfunc_72 of the quiz card each frame, and the promote cooldown of the OX quiz buttons (vfunc_72 RefreshCoolTime).</summary>
+    /// <summary>vfunc_72 of the quiz card each frame. The OX quiz buttons' RefreshCoolTime is not per frame: the cube mode switch
+    /// (FUN_140ef4330, uiugccubepalettedialog.cpp:2496, :2507) calls it (<see cref="TickCubePalette"/>).</summary>
     void QuizTick()
     {
         if (quizDialogMovie != null) quizDialog?.Update();
-        if (oxQuizMovie != null) oxQuiz?.RefreshCoolTime();
     }
 
     static void CloseQuizDialog(UiController c, MovieDialog movie)
@@ -163,9 +164,27 @@ public partial class HudScene
             Send = SendUgcOx,
             SystemNotice = SystemNoticeText,
             TickMs = () => (long)Time.GetTicksMsec(),
+            // the content shutdown 0x3d (FUN_140dff2b0, unit_140dfef30_ugcoxevent.cpp:198)
+            CreateShutdown = () => Net.LiveSession.Instance?.ContentShutdown.IsShutdown(0x3d) == true,
+            // FUN_1418fd280 and FUN_1418fd2f0 (uicommon.cpp:353, :373): the own house, and the field's map type 3
+            CoolTimeActive = () => InOwnHouse() && Net.LiveSession.Instance?.FieldId is int id && HomeOptionHost.FieldIsHome(assets.Packs, id),
         };
         c.Unloaded += () => FreeMovie(ref oxQuizMovie);
         return oxQuiz = c;
+    }
+
+    /// <summary>FUN_1418fd280 (uicommon.cpp:353): the cube map's owner is the own account (no owner: false).</summary>
+    static bool InOwnHouse() => Net.LiveSession.Instance is { } live && live.CubeMap is { } map && map.Owner != 0 && map.Owner == live.OwnAccountId;
+
+    /// <summary>
+    /// The game scene's open list (CUIService::FUN_141ad9e50, uiservice.cpp:758-759): in the own house (FUN_1418fd280) the quiz
+    /// buttons 0x4f7d open by OpenDialog (FUN_141924680: not without the local player), whose UIOxQuizDialog::vfunc_65
+    /// (uioxquizdialog.cpp:51) refuses the open while s_bEnable is off.
+    /// </summary>
+    void OpenOxQuizOnEntry()
+    {
+        if (!oxQuizEnable || !hudModel.HasLocalPlayer || !InOwnHouse() || OxQuiz != null) return;
+        QuizOpen(EnsureOxQuiz(), ref oxQuizMovie);
     }
 
     void SendUgcOx(UgcOxRequest p)

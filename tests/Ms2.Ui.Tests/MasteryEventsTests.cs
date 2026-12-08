@@ -71,6 +71,15 @@ public class MasteryEventsTests
     }
 
     [Test]
+    public void ModeZeroRedoesTheGatheringObjectsForTheProductionTypes()
+    {
+        foreach (int type in new[] { 3, 4, 5, 6 })
+            Assert.That(MasteryEvents.OnExpChanged(type, false).FieldObjects, Is.EqualTo(6), $"type {type}");
+        foreach (int type in new[] { 0, 1, 2, 7, 8, 9, 10, 0xb })
+            Assert.That(MasteryEvents.OnExpChanged(type, true).FieldObjects, Is.EqualTo(0), $"type {type}");
+    }
+
+    [Test]
     public void ModeOneAddsTheLevelGuideAndRedrawsAlways()
     {
         var u = MasteryEvents.OnRewardReceived(7003);
