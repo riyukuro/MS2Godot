@@ -60,6 +60,13 @@ namespace Ms2.Avm2.Flash
         public int HostLayer = -1;
         /// <summary>Run as the game hosts the movie (authoring-only demo code off). False = as the Flash IDE would.</summary>
         public bool InGame = true;
+        /// <summary>
+        /// MovieImpl::Flag_NoInvisibleAdvance (Extensions.noInvisibleAdvance): a hidden sprite or button stops its timeline.
+        /// Off by default; every movie root the game loads turns it on in its addedToStage (main, tooltip, background,
+        /// mouse cursor, head-up display, post display, damage text), and every dialog loads into main's stage, so
+        /// <see cref="Start"/> turns it on for an in-game player.
+        /// </summary>
+        public bool NoInvisibleAdvance;
         public double StageW, StageH, FrameRate = 30;
         public double MouseX, MouseY;
         /// <summary>
@@ -201,6 +208,8 @@ namespace Ms2.Avm2.Flash
                 // the movies carry an authoring switch (CommonPath.flash, true by default) that runs demo data when played
                 // in the Flash IDE; running under the game it is off
                 if (InGame && RT.GetClass("scaleform.ms2.common.CommonPath") is { } cp) RT.SetProperty(cp, Name.Public("flash"), Rt.False);
+                // Main.addedToStage sets Extensions.noInvisibleAdvance right after Extensions.enabled
+                if (InGame) NoInvisibleAdvance = true;
                 // the game's shell movie builds the shared depth layers on the stage before any dialog loads (popups,
                 // tooltips and modal canvases go into them)
                 if (InGame && RT.GetClass("scaleform.ms2.common.CommonDepth") is { } cd)

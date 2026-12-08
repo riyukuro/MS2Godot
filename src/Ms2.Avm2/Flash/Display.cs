@@ -224,7 +224,42 @@ public class AsDisplayObject : AsEventDispatcher
     /// DisplayObject::visibleSet -> Sprite::SetVisible -> SetVisibleFlag (sfr_as3_07.cpp:5333, sfr_gfx_05b.cpp:1065): unlike
     /// alpha, x, y, the scales and rotation (SetAcceptAnimMoves(false), sfr_gfx_06.cpp), it does not stop the timeline's moves.
     /// </summary>
-    [As] public bool visible { get => IsVisible; set => IsVisible = value; }
+    [As] public bool visible { get => IsVisible; set => SetVisible(value); }
+    /// <summary>
+    /// InteractiveObject::Mask_NoAdvanceGlobal (gfx_interactiveobject.h:54): set on a sprite or button hidden while the movie
+    /// has noInvisibleAdvance on (<see cref="Player.NoInvisibleAdvance"/>), and handed down to the interactive objects under
+    /// it. A clip with it set is off the advance list (Sprite::CheckAdvanceStatus @0x1425da750): its timeline holds its
+    /// frame until it is shown again. enterFrame still reaches it (the event chains, not the advance list, send it).
+    /// </summary>
+    internal bool NoAdvanceGlobal;
+    /// <summary>DisplayObjectBase::SetVisible: the visible flag only. Sprites and buttons also stop or restart their advance.</summary>
+    public virtual void SetVisible(bool visible) => IsVisible = visible;
+    /// <summary>InteractiveObject::PropagateNoAdvanceGlobalFlag (@0x14251f5c0): nothing under a plain object.</summary>
+    internal virtual void PropagateNoAdvanceGlobal() { }
+    /// <summary>The advance list update after <see cref="NoAdvanceGlobal"/> changed (ModifyOptimizedPlayListLocal).</summary>
+    internal virtual void AdvanceStatusChanged() { }
+    /// <summary>
+    /// Sprite::SetVisible (@0x1425dd1a0) and Button::SetVisible (@0x1425df670): the flag, then with the movie's
+    /// noInvisibleAdvance a hidden object stops advancing and a shown one starts again. The state goes down to the children
+    /// only when the parent's own is clear; showing a clip clears its children's too, a hidden child's included.
+    /// </summary>
+    protected void SetVisibleNoAdvance(bool visible)
+    {
+        IsVisible = visible;
+        bool noAdvance = !visible && P is { NoInvisibleAdvance: true };
+        if (noAdvance == NoAdvanceGlobal) return;
+        NoAdvanceGlobal = noAdvance;
+        AdvanceStatusChanged();
+        if (Parent != null && !Parent.NoAdvanceGlobal) PropagateNoAdvanceGlobal();
+    }
+    /// <summary>The parent's state to one child and down from it (Sprite::PropagateNoAdvanceGlobalFlag @0x1425dc3e0).</summary>
+    protected void PropagateNoAdvanceTo(AsDisplayObject child)
+    {
+        if (child is not AsInteractiveObject) return;
+        child.NoAdvanceGlobal = NoAdvanceGlobal;
+        child.PropagateNoAdvanceGlobal();
+        child.AdvanceStatusChanged();
+    }
     [As] public string blendMode { get => Blend; set => Blend = value ?? "normal"; }
     [As] public bool cacheAsBitmap { get => CacheAsBitmapFlag; set => CacheAsBitmapFlag = value; }
     [As] public object opaqueBackground { get => rare?.OpaqueBackground; set { if (value != null || rare != null) Rare.OpaqueBackground = value; } }
@@ -573,6 +608,12 @@ public class AsSprite : AsContainer
     [As] public void stopTouchDrag(int id) { }
     protected override bool DefaultTabEnabled => buttonMode;
     protected override RectD OwnGraphicsBounds() => graphicsObj?.Bounds ?? RectD.None;
+    public override void SetVisible(bool visible) => SetVisibleNoAdvance(visible);
+    internal override void PropagateNoAdvanceGlobal()
+    {
+        var c = Children;
+        for (int i = 0; i < c.Count; i++) PropagateNoAdvanceTo(c[i]);
+    }
     /// <summary>The script drawing by its filled paths, as Sprite::PointTestLocal tests it with HitTest_TestShape
     /// (DrawingContext::DefPointTestLocal @0x1425ff270): the mouse walk, script masks, hit areas and
     /// getObjectsUnderPoint (sfr_as3_18.cpp:1261) all test the shape, so a transparent corner of a drawn shape is not hit.</summary>
@@ -596,8 +637,10 @@ public class AsMovieClip : AsSprite
     internal bool TrackedPlaying;
     /// <summary>True when this clip's timeline advances each frame (MovieImpl::AdvanceFrame's optimized play list criterion),
     /// unless a listener of it threw (<see cref="AsDisplayObject.ExecutionAborted"/>: the advance loop skips it).</summary>
-    internal bool CanAdvance => playing && !ExecutionAborted && tl != null && tl.Frames > 1;
+    internal bool CanAdvance => playing && !ExecutionAborted && !NoAdvanceGlobal && tl != null && tl.Frames > 1;
     void TrackPlaying() { if (CanAdvance) P?.RegisterPlaying(this); }
+    // a clip shown again goes back on the advance list from the frame it held; a hidden one leaves it on the next advance
+    internal override void AdvanceStatusChanged() => TrackPlaying();
 
     public Timeline TL { get => tl; set { tl = value; TrackPlaying(); } }
     public int Frame;                       // 0-based
@@ -1011,6 +1054,15 @@ public class AsSimpleButton : AsInteractiveObject
     AsDisplayObject Current => State == "down" ? downState ?? upState : State == "over" ? overState ?? upState : upState;
     public IEnumerable<AsDisplayObject> Drawn => Current == null ? Array.Empty<AsDisplayObject>() : new[] { Current };
     public override RectD LocalBounds() { var c = hitTestState ?? upState; return c == null ? RectD.None : c.Matrix.Apply(c.MemoBounds()); }
+    public override void SetVisible(bool visible) => SetVisibleNoAdvance(visible);
+    /// <summary>Button::PropagateNoAdvanceGlobalFlag (@0x1425df1a0): to the objects of every state.</summary>
+    internal override void PropagateNoAdvanceGlobal()
+    {
+        if (up != null) PropagateNoAdvanceTo(up);
+        if (over != null) PropagateNoAdvanceTo(over);
+        if (down != null) PropagateNoAdvanceTo(down);
+        if (hit != null) PropagateNoAdvanceTo(hit);
+    }
     public override bool HitsContent(double gx, double gy)
     {
         var (lx, ly) = GlobalToLocal(gx, gy);

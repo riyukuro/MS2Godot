@@ -378,7 +378,14 @@ public static class ScaleformNatives
 
         // Extensions
         N("scaleform.gfx.Extensions/enabled", a => a.Length > 0 ? Rt.Undef : Rt.Box(true));
-        N("scaleform.gfx.Extensions/noInvisibleAdvance", a => a.Length > 0 ? Rt.Undef : Rt.Box(false));
+        // Extensions::noInvisibleAdvanceGet/Set (@0x1424cb610, @0x1424cb640): MovieImpl::Flag_NoInvisibleAdvance, read by
+        // Sprite::SetVisible and Button::SetVisible. Both act only with the extensions on, which they always are here.
+        N("scaleform.gfx.Extensions/noInvisibleAdvance", a =>
+        {
+            if (a.Length == 0) return Rt.Box(P()?.NoInvisibleAdvance ?? false);
+            if (P() is { } p) p.NoInvisibleAdvance = Rt.ToBoolean(a[0]);
+            return Rt.Undef;
+        });
         N("scaleform.gfx.Extensions/isScaleform", a => Rt.Box(true));
         N("scaleform.gfx.Extensions/isGFxPlayer", a => Rt.Box(false));
         N("scaleform.gfx.Extensions/getTopMostEntity", a => P()?.TopMost(Rt.ToNumber(a[0]), Rt.ToNumber(a[1]), a.Length < 3 || Rt.ToBoolean(a[2])));
