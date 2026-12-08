@@ -77,22 +77,32 @@ public sealed class BillDialogController : ModalDialogController
         if (d == null) return;
         Host.Invoke(Host.Entity, "initData", "");
         if (!d.HasRows) return;
-        string mode = d.CheckText.Length > 0 ? "checkbox" : "normal";
+        string checkText = d.CheckText ?? "";
+        string mode = checkText.Length > 0 ? "checkbox" : "normal";
         Host.Invoke(Host.Entity, "gotoAndPlay", mode);
-        if (d.CheckText.Length > 0)
+        if (checkText.Length > 0)
         {
             if (Host.Child("m_checkbox") is { } check)
             {
-                Host.Set(check, "label", d.CheckText);
+                Host.Set(check, "label", checkText);
                 Host.Set(check, "enabled", d.Checked);
                 Host.Set(check, "selected", d.Checked);
                 Host.Invoke(check, "invalidate");
                 Host.Invoke(check, "validateNow");
             }
-            if (Host.Child("m_warning") is { } warning) Host.Set(warning, "text", d.Warning);
+            if (Host.Child("m_warning") is { } warning) Host.Set(warning, "text", d.Warning ?? "");
         }
-        var list = d.Rows.Select(r => (object)Host.Obj(("detail", r.Detail), ("strPrice", r.PriceText))).ToList();
-        Host.Invoke(Host.Entity, "buildList", Host.Obj(("category", d.Category ?? ""), ("list", list)), d.ShopKind, mode);
+        // UIBillDialog::OnLoadComplete (@0x1418cd2a0, uibeautyshopdialog.cpp:2366) hands m_188->m_20 straight to
+        // BillDialog.buildList(rows, shopKind, mode). In the movie, ShopKind 0 (UIItemColoringDialog::BuildBillRows
+        // @0x1419b0b10, uiitemcoloringdialog.cpp:1050-1081) expects an ASArray of { category, detail, strPrice } rows
+        // (CommonShop.buildBillItemListText); ShopKind 1 (UIBeautyShopDialog, uibeautyshopdialog.cpp:775-807,1921-1975),
+        // ShopKind 2 (UIBeautyShopStyleDialog, uibeautyshopstyledialog.cpp:935-954,1632-1658) and ShopKind 3
+        // (UIWeddingHallReservationDialog, uiweddinghallreservationdialog.cpp:345-370) expect an ASObj
+        // { category, list: [{ detail, strPrice }] } (CommonShop.buildBillItemListText1).
+        object payload = d.ShopKind == 0
+            ? d.Rows.Select(r => (object)Host.Obj(("category", d.Category ?? ""), ("detail", r.Detail), ("strPrice", r.PriceText))).ToList()
+            : Host.Obj(("category", d.Category ?? ""), ("list", d.Rows.Select(r => (object)Host.Obj(("detail", r.Detail), ("strPrice", r.PriceText))).ToList()));
+        Host.Invoke(Host.Entity, "buildList", payload, d.ShopKind, mode);
     }
 
     /// <summary>vfunc_28 (@0x1418cd7a0): UIDialog's calls first; with the dialog closed or no bill nothing is taken. "OnSubmit" (result,

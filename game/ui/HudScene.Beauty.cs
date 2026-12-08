@@ -430,7 +430,7 @@ public partial class HudScene
                 ShopKind = 0,
                 FeeType = b.Fee?.Type ?? 0,
                 FeeItemId = b.Fee?.ItemId ?? 0,
-                FeeIconTag = b.Fee?.IconTag ?? "",
+                FeeIconTag = "",   // UIItemColoringDialog::OpenBill (@0x1419b0ef0, uiitemcoloringdialog.cpp:1107-1109) leaves m_40 empty
                 Price = b.Total,
                 Checked = b.CouponOffered,
                 CheckText = b.CouponLabel ?? "",
