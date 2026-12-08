@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public static readonly StringName Group = "player";   // one interned name: a string here made a new tracked StringName at each lookup
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, WeddingEmotion, Observer, PlayInstrument, Fishing, UseFurniture, Nurturing, MicroGameCoupleDance, WaitingSelect }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, Banner, MicroGameRps, WeddingEmotion, Observer, PlayInstrument, Fishing, UseFurniture, Nurturing, MicroGameCoupleDance, WaitingSelect }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -444,7 +444,7 @@ public partial class Player : CharacterBody3D
         SkillSteer = skillInput;
         ReadSwingInput(skill && !DeathHoldsMove, skillInput, JumpHeld);   // the swing cancel's input, before the skill holds it
         if (skill) { input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }   // the skill state (PlayerSkill)
-        if (DeathHoldsMove || State is MoveState.Observer or MoveState.WaitingSelect) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival / StateObserver / StateWaitingSelect
+        if (DeathHoldsMove || State is MoveState.Observer or MoveState.WaitingSelect or MoveState.Banner) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }    // StateDead / StateRevival / StateObserver / StateWaitingSelect / StateBanner (vfunc_8 empty)
         // StateTaxiCall (0x25, statetaxicalldata.cpp:302-315): in phase 0x65 a move input leaves for the walk state, in the other phases the state holds the body
         // a click-move target (MouseMove) is kept: CMouseController::FUN_140ad23f0 sets it in any state and StateTaxiCall::vfunc_8 returns
         // before reading the move direction outside 0x65, so it neither reads nor clears it and it survives to idle
@@ -629,6 +629,10 @@ public partial class Player : CharacterBody3D
                 CoupleUpdate(hasInput, dt);
                 break;
 
+            case MoveState.Banner:
+                BannerUpdate();
+                break;
+
             case MoveState.MicroGameRps:
                 RpsUpdate(dt);
                 break;
@@ -673,8 +677,8 @@ public partial class Player : CharacterBody3D
         else if (State is not (MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Revival or MoveState.Hold or MoveState.TriggerEmotion or MoveState.CoupleEmotion
                           or MoveState.TriggerFollowNpc or MoveState.Grab or MoveState.WeddingEmotion or MoveState.Observer or MoveState.UseFurniture))
         {
-            // StateMicroGameRps / StateMicroGameCoupleDance / StatePlayInstrument take no move yaw input (vfunc_8; the dance faces the partner); StateFishing faces its guide
-            if (hasInput && State is not (MoveState.Dash or MoveState.MicroGameRps or MoveState.MicroGameCoupleDance or MoveState.PlayInstrument or MoveState.Fishing)) targetYawDeg = Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z));
+            // StateBanner / StateMicroGameRps / StateMicroGameCoupleDance / StatePlayInstrument take no move yaw input (vfunc_8; the dance faces the partner); StateFishing faces its guide
+            if (hasInput && State is not (MoveState.Dash or MoveState.Banner or MoveState.MicroGameRps or MoveState.MicroGameCoupleDance or MoveState.PlayInstrument or MoveState.Fishing)) targetYawDeg = Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z));
             var before = GlobalPosition;
             // StateGlide's UpdateGlide: vfunc_68(kMove, dt, 0, 0x10, 1) (stateglide.cpp:311)
             bool glideMoves = State == MoveState.Glide && !skill;
@@ -754,6 +758,7 @@ public partial class Player : CharacterBody3D
         if (old == MoveState.TriggerFollowNpc) followNpc = 0;
         if (old is MoveState.Emotion or MoveState.EmotionIdle) EmotionExit(old, s);   // also when 0xb is entered again (bForce)
         if (old == MoveState.CoupleEmotion) CoupleExit(s);                     // StateCoupleEmotion::vfunc_5, also into 0x3a again
+        if (old == MoveState.Banner) BannerExit();                            // StateBanner::vfunc_5 (@0x140b7f150)
         if (old == MoveState.MicroGameRps) RpsExit();                         // StateMicroGameRps::vfunc_5
         if (old == MoveState.WeddingEmotion) WeddingEmotionExit();            // StateWeddingEmotion::vfunc_5
         if (old == MoveState.Observer && s != MoveState.Observer) ObserverExit(s);   // StateObserver::vfunc_5 (stateobserver.cpp:293-301)

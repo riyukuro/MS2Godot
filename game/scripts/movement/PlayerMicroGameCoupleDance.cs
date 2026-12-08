@@ -35,6 +35,7 @@ public partial class Player
         StopInteractAnim();
         Enter(MoveState.MicroGameCoupleDance);
         Dance.Enter(partnerObjectId, sub);
+        FlushImmediateSync();
         if (Net.LiveSession.LiveCheck) GD.Print($"dance: enter partner {partnerObjectId} sub 0x{sub:x}");
     }
 
@@ -65,7 +66,9 @@ public partial class Player
     /// <summary>Leaves StateMicroGameCoupleDance to StateIdle (vfunc_59(1, 0, 0, 0)).</summary>
     public void LeaveDance()
     {
-        if (State == MoveState.MicroGameCoupleDance) Enter(MoveState.Idle);
+        if (State != MoveState.MicroGameCoupleDance) return;
+        Enter(MoveState.Idle);
+        FlushImmediateSync();
     }
 
     /// <summary>StateMicroGameCoupleDance::vfunc_5 (@0x140b88c50).</summary>

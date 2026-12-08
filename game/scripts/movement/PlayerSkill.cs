@@ -35,11 +35,15 @@ public partial class Player : ISkillMotionOwner
     /// <see cref="HitCastPoll"/>; the data sets all hold 0), so a hit refuses the sequence skills from its start to its end:
     /// its 70% timer (statehit.cpp:108) has no reader (<see cref="EnterHit"/>).
     /// </summary>
-    public bool PollsSequenceSkills => !InClimbState && (!InHitState || HitCastPoll == Ms2.Ui.Skills.HitSkillPoll.Sequence);
+    /// <summary>StateBanner::vfunc_8 (@0x140b7f230), StateMicroGameRps::vfunc_8 (statemicrogame.cpp:279-292), and
+    /// StateMicroGameCoupleDance::vfunc_8 (:786-799) do not poll skills (State::vfunc_8 is skipped).</summary>
+    bool InMicrogameNoSkillState => State is MoveState.Banner or MoveState.MicroGameRps or MoveState.MicroGameCoupleDance;
+
+    public bool PollsSequenceSkills => !InClimbState && !InMicrogameNoSkillState && (!InHitState || HitCastPoll == Ms2.Ui.Skills.HitSkillPoll.Sequence);
 
     /// <summary>Whether the move state asks for a cast at all (State::vfunc_8): StateHit::vfunc_8 returns before it while the
-    /// hit's lift rises (statehit.cpp:180-181).</summary>
-    public bool PollsSkills => !InHitState || HitCastPoll != Ms2.Ui.Skills.HitSkillPoll.None;
+    /// hit's lift rises (statehit.cpp:180-181), and banner / microgame states have empty or idle-only vfunc_8.</summary>
+    public bool PollsSkills => !InMicrogameNoSkillState && (!InHitState || HitCastPoll != Ms2.Ui.Skills.HitSkillPoll.None);
 
     /// <summary>StateHit (0xd) is the client state: the hit move state with no own cast's sequence holding the body.</summary>
     bool InHitState => ClientStateId == Ms2.Ui.Skills.HitReaction.StateHit;
@@ -127,6 +131,8 @@ public partial class Player : ISkillMotionOwner
         // the seated cast (StateUseFurniture::vfunc_8 -> vfunc_102 -> vfunc_59(0x10), stateusefurnituredata.cpp:307-313) leaves
         // the furniture with StateUseFurniture::vfunc_5 (:318-358: the end effect, mode 5, the saved position)
         else if (State == MoveState.UseFurniture) Enter(MoveState.Idle);
+        // a forced/item cast in StateBanner runs StateBanner::vfunc_5 (@0x140b7f150), taking the banner down
+        else if (State == MoveState.Banner) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
         else
         {

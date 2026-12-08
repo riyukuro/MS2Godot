@@ -74,6 +74,10 @@ public partial class HudScene
             IsSelf = id => live.OwnFieldCharacterId == id,
             DanceEventRunning = () => live.CoupleDanceValue.Get() != null,
             DanceEventId = () => live.CoupleDanceValue.Get()?.EventId ?? 0,
+            RpsCheckA = live.RpsTicket,
+            RequestsRefused = () => player != null && IsInstanceValid(player) && (player.Craft.CubeMode1 || MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop),
+            StateOk = () => player == null || !IsInstanceValid(player) || BannerState.CanJoinMicroGame(player.ClientStateId, player.Craft.CubeMode1, player.Riding, MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop),
+            BoxSeconds = assets?.Packs != null ? Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("MicroGameRequestDuration", 20) : 20,
             ShowBox = ShowMicrogameBox,
             CloseBox = CloseMicrogameBox,
             CloseEventDialog = () => { if (coupleDanceEventMovie != null) coupleDanceEvent?.Close(); },
@@ -94,8 +98,9 @@ public partial class HudScene
             microRps?.Hide();
             me.Rps.PlayCard(c.Mode, c.Card, c.Pick, live.RpsGame());
         };
-        // the own PC's states follow the manager's (vfunc_59(0x3c/0x45, partner, sub) and vfunc_59(1))
-        Action state = () => { SyncRpsState(live); SyncDanceState(live); };
+        // the own PC's states follow the manager's (vfunc_59(0x3c/0x45/0x3b, ...) and vfunc_59(1));
+        // RPS and Dance sync before Banner so accepting a request transitions 0x3b -> 0x3c/0x45 directly without bouncing through Idle (1).
+        Action state = () => { SyncRpsState(live); SyncDanceState(live); SyncBannerState(live); };
         Action<DanceStartMessage> start = st =>
         {
             if (DanceReady(live) is { } me && me.Dance.Active)
@@ -132,11 +137,20 @@ public partial class HudScene
             if (type == MicrogameManager.BannerRps) m.RpsChallenge(characterId);
             else if (type == MicrogameManager.BannerDance) m.DanceChallenge(characterId);
         };
+        // GameEventCoupleDanceCli::vfunc_6 (@0x140ce5ca0, gameeventcli.cpp:1043-1067): event end closes 0x4f71 and leaves 0x45 or 0x3b(2)
+        Action danceEventChanged = () =>
+        {
+            if (live.CoupleDanceValue.Get() != null) return;
+            if (coupleDanceEventMovie != null) coupleDanceEvent?.Close();
+            m.OnDanceEventEnded();
+        };
+        live.CoupleDanceValue.Changed += danceEventChanged;
         live.UserValues.RegisterListener(CoupleDanceEventDialogController.CountersValueType, steps);
         live.UserValues.RegisterListener(CoupleDanceEventDialogController.StepsValueType, steps);
         unwatchMicrogame = () =>
         {
             live.MicrogameReceived -= on;
+            live.CoupleDanceValue.Changed -= danceEventChanged;
             live.UserValues.UnregisterListener(CoupleDanceEventDialogController.CountersValueType, steps);
             live.UserValues.UnregisterListener(CoupleDanceEventDialogController.StepsValueType, steps);
             m.RpsRoundReset -= reset;
@@ -153,6 +167,7 @@ public partial class HudScene
             if (microDance != null && microDance.Mode == 0) microDance.Hide();
             if (player != null && IsInstanceValid(player))
             {
+                if (player.Banner.Active) player.LeaveBanner();
                 if (player.Rps.Active) player.LeaveRps();
                 if (player.Dance.Active) player.LeaveDance();
             }
@@ -237,8 +252,45 @@ public partial class HudScene
 
     void OpenMicroRps() { if (microRpsMovie == null) OpenMovie(microRps, ref microRpsMovie); }
 
+    Player bannerPlayer;
     Player rpsPlayer;
     Player dancePlayer;
+
+    /// <summary>The own PC with its StateBanner (0x3b) hooks, set the first time a PC is seen; null without one.</summary>
+    Player BannerReady(Net.LiveSession live)
+    {
+        if (CoupleReady(live) == null) return null;
+        if (bannerPlayer != player) WireBannerPlayer(player);
+        return player;
+    }
+
+    void WireBannerPlayer(Player me)
+    {
+        bannerPlayer = me;
+        me.BannerChanged += Net.LiveBanners.SetOwn;
+        me.BannerLeft += BannerClosed;
+    }
+
+    /// <summary>Syncs StateBanner (0x3b, statebannerdata.cpp) on the own PC so UserSync broadcasts 0x3b and banner id to field partners.</summary>
+    void SyncBannerState(Net.LiveSession live)
+    {
+        if (microgame == null || BannerReady(live) is not { } me) return;
+        bool inBanner = microgame.State == MicrogameManager.StateBanner;
+        if (inBanner)
+        {
+            if (!me.Banner.Active || me.Banner.BannerId != microgame.BannerId || me.Banner.Sub != microgame.SubState)
+                me.EnterBanner(microgame.BannerId, microgame.SubState);
+        }
+        else if (me.Banner.Active)
+        {
+            me.LeaveBanner();
+        }
+    }
+
+    void BannerClosed()
+    {
+        if (microgame?.State == MicrogameManager.StateBanner) microgame.ToIdle();
+    }
 
     /// <summary>The own PC with its couple dance hooks, set the first time a PC is seen; null without one.</summary>
     Player DanceReady(Net.LiveSession live)
@@ -415,6 +467,7 @@ public partial class HudScene
             StepStates = () => Net.LiveSession.Instance?.UserValues.GetString(0, CoupleDanceEventDialogController.StepsValueType,
                 Net.LiveSession.Instance.CoupleDanceValue.Get()?.EventId ?? 0),
             Notice = key => SystemNoticeText(MicroText(key)),
+            BannerOpenFlag = () => microgame?.State == MicrogameManager.StateBanner && microgame.BannerId == MicrogameManager.BannerDance,
             CloseInBannerState = () => { if (microgame?.State == MicrogameManager.StateBanner) microgame.ToIdle(); },
             CloseBannerBox = () => ShowMicrogameBox(new MicrogameBox(MicrogameManager.BannerCloseTag, MicroText("s_microgame_couple_dance_close"), "", 0, 0L, 0, 0)),
         };
