@@ -161,6 +161,24 @@ public partial class DyeWorkshopPoseCheck : Node3D
         pc.LeaveDeath();
         Expect(pc.State == Player.MoveState.Idle, $"after LeaveDeath: state={pc.State}");
 
-        GD.Print("dye workshop pose: enter/all 7 Equip_Change_* subs + EndOfSequence/weapon 0x55/leave/reset/death all ok");
+        // 7. MoveByPortal while BeautyShop sub-scene (0x620001f) is active re-enters state 0xe (scenestategame.cpp:5789-5794)
+        Ui.MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+        try
+        {
+            Expect(pc.EnterWaitingSelect(), "re-enter for beauty portal failed");
+            pc.ServerMoveByPortal(new Vector3(150f, 150f, 0f), 315f, true);
+            Steps(2);
+            Expect(pc.State == Player.MoveState.WaitingSelect && pc.WaitingSelect.Active && pc.MoveSubStateId == WaitingSelectState.SubIdle,
+                $"beauty MoveByPortal left state 0xe: state={pc.State} active={pc.WaitingSelect.Active} sub=0x{pc.MoveSubStateId:x}");
+            Expect(pc.CurrentAnim.Equals("equip_change_idle_a", StringComparison.OrdinalIgnoreCase),
+                $"beauty MoveByPortal anim={pc.CurrentAnim}, want equip_change_idle_a");
+        }
+        finally
+        {
+            Ui.MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+        }
+        pc.LeaveWaitingSelect();
+
+        GD.Print("dye workshop pose: enter/all 7 Equip_Change_* subs + EndOfSequence/weapon 0x55/leave/reset/death/beauty-portal all ok");
     }
 }

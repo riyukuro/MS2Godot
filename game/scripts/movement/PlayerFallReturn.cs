@@ -570,5 +570,10 @@ public partial class Player
         fallTimerRunning = false;
         ClearHitReport();                                                           // GetHitReport()->FUN_140cfaf30()
         Push.Reset();                                                               // m_pushControl.Reset() (mypc.cpp:2758)
+        // CSceneStateGame::OnUserMoveByPortal (@0x141721a30, scenestategame.cpp:5789-5794) ->
+        // UISceneGameBeautyShop::FUN_141ac9270 (@0x141ac9270, uiscenegame.cpp:690-696):
+        // a portal warp inside the BeautyShop sub-scene (0x620001f) re-enters StateWaitingSelect (0xe).
+        if (Ui.MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop && State != MoveState.WaitingSelect)
+            EnterWaitingSelect();
     }
 }
