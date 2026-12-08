@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Avm2;
+using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
@@ -76,6 +77,11 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     bool subscribed;
     int cash;
     int page = 1;
+    // Resolved once per open (OnLoadComplete), cleared on unload: direct children of Entity (GetChild<T>) and nested
+    // descendants under m_salePage / m_basketPage (Unk_CashChildFinder::FUN_14103a9d0, uicashshopdialog.cpp:1406-1426).
+    object cashField, invenList, btnNext, btnPrev, pageField;
+    object saleProductList, basketProductList;
+    readonly object[] emptyClips = new object[3];
 
     public CashShopDialogController(CashMarketState state)
     {
@@ -142,10 +148,11 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         public string Image = "", Type = "", Value = "", Path = "";
     }
 
-    /// <summary>OnLoadComplete (@0x141033970, uicashshopdialog.cpp:413): resets balance/page and sends modes 1, 0, 5(1).</summary>
+    /// <summary>OnLoadComplete (@0x141033970, uicashshopdialog.cpp:413): resolves children once, resets balance/page and sends modes 1, 0, 5(1).</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        ResolveChildren();
         Subscribe();
         BuildBanners(CashBanners());
         cash = 0;
@@ -155,6 +162,39 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         Send(CashRequest.Balance());
         Send(CashRequest.SaleProducts());
         Send(CashRequest.InventoryPage(page));
+    }
+
+    /// <summary>
+    /// Unk_CashChildFinder::FUN_14103a9d0 (@0x14103a9d0, uicashshopdialog.cpp:1406-1426) and Unk_Finder::FindTextField
+    /// (@0x140d01e20, unit_140cff310_gfxutilwrappers.cpp:650-684): checks direct child first, then depth-first under Entity.
+    /// </summary>
+    object FindChild(string name) =>
+        Host.Child(name) ?? Host.FindNamed(name, Host.Entity as AsDisplayObject);
+
+    void ResolveChildren()
+    {
+        cashField = Host.Child("m_cash");
+        invenList = Host.Child("m_inven");
+        btnNext = Host.Child("m_btnNext");
+        btnPrev = Host.Child("m_btnPrev");
+        pageField = Host.Child("m_page");
+        saleProductList = FindChild("m_saleProduct");
+        basketProductList = FindChild("m_basketProduct");
+        emptyClips[0] = FindChild("empty1");
+        emptyClips[1] = FindChild("empty2");
+        emptyClips[2] = FindChild("empty3");
+    }
+
+    void ClearChildren()
+    {
+        cashField = null;
+        invenList = null;
+        btnNext = null;
+        btnPrev = null;
+        pageField = null;
+        saleProductList = null;
+        basketProductList = null;
+        Array.Clear(emptyClips);
     }
 
     void Subscribe()
@@ -171,6 +211,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     void OnUnloaded()
     {
         ResetWaiting();
+        ClearChildren();
         if (imagesSubscribed != null) imagesSubscribed.Ready -= OnBannerImage;
         imagesSubscribed = null;
         if (!subscribed) return;
@@ -231,8 +272,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     void OnBalanceChanged(int amount)
     {
         cash = amount;
-        if (Loaded && Host.Child("m_cash") is { } field)
-            Host.Set(field, "text", amount.ToString("#,0", CultureInfo.InvariantCulture));
+        if (Loaded && cashField != null)
+            Host.Set(cashField, "text", amount.ToString("#,0", CultureInfo.InvariantCulture));
     }
 
     void OnInventoryPageChanged(int newPage)
@@ -256,7 +297,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     /// <see cref="ShowGiftAcceptBoxes"/>.</summary>
     public void RebuildInventoryBag()
     {
-        if (!Loaded || CloseAsked || Host.Child("m_inven") is not { } list) return;
+        if (!Loaded || CloseAsked || invenList is not { } list) return;
         ClearInventoryBag();
         var rows = state.InventoryProducts;
         for (int i = 0; i < rows.Count && i < InventoryPageSize; i++)
@@ -827,16 +868,16 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     public void UpdatePageControls()
     {
         if (!Loaded) return;
-        if (Host.Child("m_btnNext") is { } next) Host.Set(next, "enabled", state.InventoryProducts.Count == InventoryPageSize);
-        if (Host.Child("m_btnPrev") is { } prev) Host.Set(prev, "enabled", page > 1);
-        if (Host.Child("m_page") is { } txt) Host.Set(txt, "text", page.ToString(CultureInfo.InvariantCulture));
+        if (btnNext != null) Host.Set(btnNext, "enabled", state.InventoryProducts.Count == InventoryPageSize);
+        if (btnPrev != null) Host.Set(btnPrev, "enabled", page > 1);
+        if (pageField != null) Host.Set(pageField, "text", page.ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>FUN_1410360c0 (@0x1410360c0, uicashshopdialog.cpp:825): populates m_saleProduct with 3 page bands and empty1..3.</summary>
     public void RefreshSaleProducts()
     {
         if (!Loaded) return;
-        if (Host.Child("m_saleProduct") is not { } list) return;
+        if (saleProductList is not { } list) return;
         Host.Invoke(list, "resetRenderer");
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");
@@ -873,7 +914,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         foreach (var (pageKey, slots) in pages)
         {
             int cap = pageKey == 1 ? 5 : 6;
-            if (Host.Child($"empty{pageKey}") is { } emptyClip)
+            if (pageKey >= 1 && pageKey <= emptyClips.Length && emptyClips[pageKey - 1] is { } emptyClip)
                 Host.SetVisible(emptyClip, slots.Count == 0);
             int added = 0;
             foreach (var (_, rowObj) in slots)
@@ -902,22 +943,28 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     public void RefreshBasket()
     {
         if (!Loaded) return;
-        if (Host.Child("m_basketProduct") is not { } list) return;
+        if (basketProductList is not { } list) return;
         Host.Invoke(list, "resetRenderer");
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");
         var rows = new List<object>();
+        long now = ServerTime();
         foreach (int id in basket)
         {
+            if (state.PendingCode(id, now) != 0) continue;         // FUN_140b06680 (uicashshopdialog.cpp:905)
             var p = state.FindSaleProduct(id);
             if (p == null) continue;
             var item = Model.Tables.Items.Get(p.Data.ItemId);
             if (item == null) continue;
+            bool discounted = p.Data.Price > p.SalePrice;
             var obj = Host.Obj(
                 ("productSN", p.Data.ProductSn.ToString(CultureInfo.InvariantCulture)),
                 ("itemName", Model.Tables.ItemName(p.Data.ItemId) ?? ""),
                 ("iconPath", item.IconPath ?? ""),
-                ("salePrice", p.SalePrice.ToString("#,0", CultureInfo.InvariantCulture)));
+                ("saleTag", (int)p.Data.SaleTag),
+                ("salePrice", p.SalePrice.ToString("#,0", CultureInfo.InvariantCulture)),
+                ("price", discounted ? p.Data.Price.ToString("#,0", CultureInfo.InvariantCulture) : ""),
+                ("tooltip", 1));
             if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", obj);
             else rows.Add(obj);
         }
