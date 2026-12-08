@@ -799,7 +799,9 @@ public sealed class GuildBook
         VsGameRefresh?.Invoke();
     }
 
-    public void Apply(GuildMessage m)
+    /// <summary>Applies a Guild packet; false for a type with no case here (the reader keeps it as a bare type), so the
+    /// caller can show it as read but not applied.</summary>
+    public bool Apply(GuildMessage m)
     {
         switch (m.Type)
         {
@@ -1492,8 +1494,8 @@ public sealed class GuildBook
                 break;
             }
             case 0x7a:
-                // FUN_1413c4870 (:2698): only UIPvPGuildTeamResultDialog (0x4ec7)'s SetVsGameResult reads it; that dialog is
-                // not ported (STILL-OPEN), so the read guilds are not shown.
+                // FUN_1413c4870 (:2698): only UIPvPGuildTeamResultDialog (0x4ec7)'s SetVsGameResult reads it. The book keeps
+                // nothing; LiveSession.RaiseGuildVsGameResult hands the two guilds to that dialog (HudScene.PvpGuildTeam).
                 break;
             case 0x7b:
                 // OnPacketVsGameReward (:2707): kind 1 s_guild_notify_vsGame_reward_exp, kind 2 ..._fund, grouped, chat kind 3.
@@ -1543,7 +1545,10 @@ public sealed class GuildBook
                 // OnPacketMemberAchievement (:2303): the line 0x3b6 / 0x3b7 with FUN_140d2d8a0(achieve, grade, text, date),
                 // whose body is not in the source (STILL-OPEN), so nothing is shown.
                 break;
+            default:
+                return false;
         }
+        return true;
     }
 
     /// <summary>Unk_GuildMemberData's copy (mode 0x20, FUN_1413c1d30): the fields <see cref="GuildMember.ReadData"/> reads.</summary>

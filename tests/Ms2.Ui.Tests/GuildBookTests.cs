@@ -1,5 +1,6 @@
 using Maple2.PacketLib.Tools;
 using Ms2.Formats.World;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui;
@@ -45,6 +46,21 @@ public class GuildBookTests {
         b.SearchPropensity = 4;
         b.Search(false);
         Assert.That(sent.Last(), Is.EqualTo(new GuildSearchRequest(4, 1)));
+    }
+
+    [Test]
+    public void AGuildTypeWithNoCaseIsNotAppliedSoTheSessionCanShowIt() {
+        // The reader keeps a type it has no case for as a bare type (Guild.cs, default); the book has no case for it either,
+        // so Apply says false and LiveSession marks it read but not applied, as the other packet branches do.
+        var boxes = new List<string>();
+        var b = Book(new List<IOutPacket>(), new List<string>());
+        b.Box += boxes.Add;
+        var unknown = GuildMessage.Read(new ByteReader(Convert.FromHexString("10")), ProtocolProfile.Kms2525);
+        Assert.That(unknown.Type, Is.EqualTo(0x10));
+        Assert.That(b.Apply(unknown), Is.False);
+        // A handled type with no body (0x47, FUN_1413c4dd0 guildmanager.cpp:2773) applies: the box of common 0x228.
+        Assert.That(b.Apply(GuildMessage.Read(new ByteReader(Convert.FromHexString("47")), ProtocolProfile.Kms2525)), Is.True);
+        Assert.That(boxes.Single(), Is.EqualTo("c228"));
     }
 
     [Test]
