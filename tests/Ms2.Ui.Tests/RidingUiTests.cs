@@ -280,7 +280,7 @@ public class RidingUiTests
         foreach (var id in ids)
         {
             var doc = Ms2.Formats.Text.PackXml.Parse(ps.Read("Xml", $"riding/{id:D8}.xml"));
-            if (doc.Root?.Element("riding")?.Element("basic") == null) continue;
+            if (!RideData.HasAvailableRow(ps, id)) continue;
             all++;
             var d = RideData.Load(ps, id);
             bool hasFace = doc.Root.Element("riding").Element("faceCamera") != null;

@@ -84,7 +84,7 @@ public class RideeLoopEffectTests
         var missing = new List<string>();
         foreach (var id in ids)
         {
-            if (PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml")).Root?.Element("riding")?.Element("basic") == null) continue;
+            if (!RideData.HasAvailableRow(packs, id)) continue;
             var d = RideData.Load(packs, id);
             if (d.LoopEffect == null) continue;
             rows.Add($"{id}:{d.LoopEffect}");

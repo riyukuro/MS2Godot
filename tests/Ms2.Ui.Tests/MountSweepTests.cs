@@ -78,8 +78,8 @@ public class MountSweepTests
             .Select(e => int.TryParse(e[7..^4], out var id) ? id : -1).Where(id => id > 0).OrderBy(id => id).ToList();
         foreach (var id in ids)
         {
-            if (PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml")).Root?.Element("riding")?.Element("basic") == null)
-            { t.Add("not a riding row", false, id.ToString()); continue; }
+            if (!RideData.HasAvailableRow(packs, id))      // only another locale's rows: the client has no ridee for it
+            { t.Add("no available riding row", true, id.ToString()); continue; }
             var d = RideData.Load(packs, id);
             if (string.IsNullOrEmpty(d.Kfm))
             {
