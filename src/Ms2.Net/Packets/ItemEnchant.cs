@@ -14,12 +14,17 @@ public readonly record struct EnchantRates(float Base, float RateSecond, float P
 
 /// <summary>Inbound 0x97, CSceneStateGame::OnItemEnchant (scenestategame.cpp:6101, @0x141732B20), by the mode byte.</summary>
 public abstract record ItemEnchantMessage {
+    static readonly IReadOnlyDictionary<int, float> EmptyRates = new Dictionary<int, float>();
+
     /// <summary>Mode 5, UIItemEnchantDialog::OnEnchantInfoPacket (@0x1419c1f20). ExpMode is the i16 the packet carries (the
     /// dialog closes when it differs from its own m_expMode); the rest follows only when it matches. Rates, Protector0/1,
-    /// FailStackMode apply to ExpMode 1 (ophelia); ExpMode 2 (peachy) has base and m_23c = 100.</summary>
+    /// FailStackMode apply to ExpMode 1 (ophelia); ExpMode 2 (peachy) has base and m_23c = 100.
+    /// On GMS2, <see cref="OptionRates"/> carries each BasicOption's trailing f32 rate.</summary>
     public sealed record Info(short ExpMode, long Uid, IReadOnlyList<EnchantIngredient> Ingredients, ushort InfoFlags,
         IReadOnlyDictionary<int, int> Options, EnchantRates Rates, long Protector0, long Protector1, byte FailStackMode,
-        int ResultItemId, short ResultRank, int ResultCount) : ItemEnchantMessage;
+        int ResultItemId, short ResultRank, int ResultCount) : ItemEnchantMessage {
+        public IReadOnlyDictionary<int, float> OptionRates { get; init; } = EmptyRates;
+    }
     /// <summary>Mode 6 (FUN_1419c3950): the item's enchant charge changed.</summary>
     public sealed record ChargeChanged(long Uid, int Charge) : ItemEnchantMessage;
     /// <summary>Mode 7 (FUN_1419c3b90): fail stack, m_2bc, the stack item uids and the five rates.</summary>
@@ -28,8 +33,11 @@ public abstract record ItemEnchantMessage {
     public sealed record FailStackList(int FailStackCount, IReadOnlyList<long> Uids) : ItemEnchantMessage;
     /// <summary>Mode 9: the charge was refunded (notice s_itemenchant_enchant_exp_refund_ok).</summary>
     public sealed record Refunded : ItemEnchantMessage;
-    /// <summary>Mode 10: success. The item body is re-read and then its options. Item is null for an unknown uid (the rest is not parsed).</summary>
-    public sealed record Success(long Uid, EquipItem Item, IReadOnlyDictionary<int, int> Options) : ItemEnchantMessage;
+    /// <summary>Mode 10: success. The item body is re-read and then its options. Item is null for an unknown uid (the rest is not parsed).
+    /// On GMS2, <see cref="OptionRates"/> carries each BasicOption's trailing f32 rate.</summary>
+    public sealed record Success(long Uid, EquipItem Item, IReadOnlyDictionary<int, int> Options) : ItemEnchantMessage {
+        public IReadOnlyDictionary<int, float> OptionRates { get; init; } = EmptyRates;
+    }
     /// <summary>Mode 11: failure. The item body is re-read, then a, b, c (the reward page: item id, count, meso) and the fail type.</summary>
     public sealed record Failure(long Uid, EquipItem Item, int A, int B, long C, int FailType) : ItemEnchantMessage;
     /// <summary>Mode 12: an error code (1 -> notice 0x94d, 2 -> 0x94f, 3 -> 0x950, else 0x94c with the code).</summary>
@@ -48,14 +56,25 @@ public abstract record ItemEnchantMessage {
         return l;
     }
 
-    /// <summary>CEnchantOption::ReadOptions (unit_14058d5c0_enchantoption.cpp:23): i32 count, each u16 key and the i32 BaseOption value.</summary>
-    public static Dictionary<int, int> ReadOptions(ByteReader r, ProtocolProfile profile = null) {
+    /// <summary>CEnchantOption::ReadOptions (unit_14058d5c0_enchantoption.cpp:23): i32 count, each u16 key and the i32 BaseOption value
+    /// (plus the trailing f32 BasicOption.Rate on GMS2, returned in <paramref name="rates"/>).</summary>
+    public static Dictionary<int, int> ReadOptions(ByteReader r, ProtocolProfile profile, out Dictionary<int, float> rates) {
         int n = r.ReadInt();
         var d = new Dictionary<int, int>();
-        // GMS2 (recorded, 32 of 32 mode-5 packets): each option carries a trailing f32 after the i32 value.
-        for (int i = 0; i < n; i++) { int k = (ushort) r.ReadShort(); d[k] = r.ReadInt(); if (profile != null && profile.IsGms2) r.ReadFloat(); }
+        bool gms2 = profile != null && profile.IsGms2;
+        rates = gms2 ? new Dictionary<int, float>() : null;
+        // GMS2 (recorded, 32 of 32 mode-5 packets): each option carries a trailing f32 rate after the i32 value.
+        for (int i = 0; i < n; i++) {
+            int k = (ushort) r.ReadShort();
+            d[k] = r.ReadInt();
+            if (gms2) rates[k] = r.ReadFloat();
+        }
         return d;
     }
+
+    /// <summary>CEnchantOption::ReadOptions (unit_14058d5c0_enchantoption.cpp:23): i32 count, each u16 key and the i32 BaseOption value.</summary>
+    public static Dictionary<int, int> ReadOptions(ByteReader r, ProtocolProfile profile = null) =>
+        ReadOptions(r, profile, out _);
 
     static EnchantRates ReadRates(ByteReader r) => new(r.ReadFloat(), r.ReadFloat(), r.ReadFloat(), r.ReadFloat(), r.ReadFloat());
 
@@ -84,7 +103,7 @@ public abstract record ItemEnchantMessage {
         switch (mode) {
             case 5: {
                 short exp = r.ReadShort(); long uid = r.ReadLong();
-                var ing = ReadIngredients(r); ushort n2b0 = (ushort) r.ReadShort(); var opt = ReadOptions(r, profile);
+                var ing = ReadIngredients(r); ushort n2b0 = (ushort) r.ReadShort(); var opt = ReadOptions(r, profile, out var optRates);
                 EnchantRates rates = default; long p0 = 0, p1 = 0; byte fs = 0; int rid = 0; short rank = 0; int cnt = 0;
                 if (exp == 1) {
                     rates = ReadRates(r); p0 = r.ReadLong(); p1 = r.ReadLong(); fs = r.ReadByte();
@@ -93,7 +112,7 @@ public abstract record ItemEnchantMessage {
                     rates = new EnchantRates(100, 0, 0, 0, 0);   // m_228 = 100, m_23c = 100
                     rid = r.ReadInt(); rank = r.ReadShort(); cnt = r.ReadInt();
                 }
-                return new Info(exp, uid, ing, n2b0, opt, rates, p0, p1, fs, rid, rank, cnt);
+                return new Info(exp, uid, ing, n2b0, opt, rates, p0, p1, fs, rid, rank, cnt) { OptionRates = optRates ?? EmptyRates };
             }
             case 6: { long uid = r.ReadLong(); return new ChargeChanged(uid, r.ReadInt()); }
             case 7: { int fs = r.ReadInt(); int n2bc = r.ReadInt(); var u = ReadUids(r); return new FailStackInfo(fs, n2bc, u, ReadRates(r)); }
@@ -101,7 +120,9 @@ public abstract record ItemEnchantMessage {
             case 9: return new Refunded();
             case 10: {
                 long uid = r.ReadLong(); var it = ReadItemBody(r, uid, find, profile);
-                return new Success(uid, it, it == null ? new Dictionary<int, int>() : ReadOptions(r, profile));
+                Dictionary<int, float> optRates = null;
+                var opt = it == null ? new Dictionary<int, int>() : ReadOptions(r, profile, out optRates);
+                return new Success(uid, it, opt) { OptionRates = optRates ?? EmptyRates };
             }
             case 11: {
                 long uid = r.ReadLong(); var it = ReadItemBody(r, uid, find, profile);

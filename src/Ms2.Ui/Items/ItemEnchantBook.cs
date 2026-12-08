@@ -66,8 +66,11 @@ public sealed class ItemEnchantBook
     public long SelectedUid { get; private set; }
     /// <summary>m_state: 0 idle, 1 success, 2 failure.</summary>
     public int State { get; private set; }
+    public bool IsGms2 { get; set; }
     public IReadOnlyList<EnchantIngredient> Ingredients { get; private set; } = Array.Empty<EnchantIngredient>();
     public IReadOnlyDictionary<int, int> Options { get; private set; } = new Dictionary<int, int>();
+    /// <summary>GMS2 only: each option's BasicOption.Rate from Info (mode 5) or Success (mode 10).</summary>
+    public IReadOnlyDictionary<int, float> OptionRates { get; private set; } = new Dictionary<int, float>();
     public EnchantRates Rates { get; private set; }
     /// <summary>m_210 / m_220: the protector and super protector uids of the info packet (id0, id1), kept only when the
     /// inventory held them then (OnEnchantInfoPacket, uiitemenchantdialog.cpp:982-991); 0 otherwise.</summary>
@@ -220,8 +223,9 @@ public sealed class ItemEnchantBook
         bool hasCurrency = false;
         foreach (var ing in Ingredients)
         {
-            if (countByTag(ing.Tag) < ing.Count) return false;
-            if (ing.Tag == 99) hasCurrency = true;
+            int tag = ItemTags.FromWire(ing.Tag, IsGms2);
+            if (countByTag(tag) < ing.Count) return false;
+            if (tag == 99) hasCurrency = true;
         }
         if (!hasCurrency) return false;
         var tr = item.Record?.Transfer;
@@ -352,7 +356,7 @@ public sealed class ItemEnchantBook
             case ItemEnchantMessage.Info x:
                 Reset();
                 if (x.ExpMode != ExpMode) { CloseRequested?.Invoke(); return; }
-                SelectedUid = x.Uid; Ingredients = x.Ingredients; Options = x.Options; Rates = x.Rates;
+                SelectedUid = x.Uid; Ingredients = x.Ingredients; Options = x.Options; OptionRates = x.OptionRates ?? new Dictionary<int, float>(); Rates = x.Rates;
                 if (FindProtector(x.Protector0) is { } p0) { ProtectorId0 = p0.ItemId; Protector0 = x.Protector0; }
                 if (FindProtector(x.Protector1) is { } p1) { ProtectorId1 = p1.ItemId; Protector1 = x.Protector1; }
                 FailStackMode = x.FailStackMode;
@@ -381,7 +385,7 @@ public sealed class ItemEnchantBook
                 {
                     int prev = Find(x.Uid)?.EnchantLevel ?? 0;
                     Keep(x.Item);
-                    Options = x.Options; State = 1; FailType = 0;
+                    Options = x.Options; OptionRates = x.OptionRates ?? new Dictionary<int, float>(); State = 1; FailType = 0;
                     Result?.Invoke(true, x.Uid, prev, x.Item.Enchant?.Level ?? prev);
                 }
                 break;
@@ -428,7 +432,7 @@ public sealed class ItemEnchantBook
     void Reset()
     {
         SelectedUid = 0; State = 0; infoRead = false; Ingredients = Array.Empty<EnchantIngredient>();
-        Options = new Dictionary<int, int>(); Rates = default; Protector0 = Protector1 = 0; ProtectorId0 = ProtectorId1 = 0; FailStack = 0; FailStackCount = 0;
+        Options = new Dictionary<int, int>(); OptionRates = new Dictionary<int, float>(); Rates = default; Protector0 = Protector1 = 0; ProtectorId0 = ProtectorId1 = 0; FailStack = 0; FailStackCount = 0;
         FailStackUids = Array.Empty<long>(); ResultItemId = 0; ResultRank = 0; ResultCount = 0;
     }
 }
