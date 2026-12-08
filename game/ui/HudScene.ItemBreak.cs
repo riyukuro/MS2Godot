@@ -12,7 +12,7 @@ namespace Ms2Godot.Ui;
 /// The item dismantle: CItemBreakManager (the session's <see cref="ItemBreakManager"/>, the ItemDismantle packets 0x96) and its
 /// dialogs UIItemBreakDialog (0x4e8d) and UIItemBreakDonationDialog (0x4e8e) as <see cref="ItemBreakDialogController"/>.
 /// Live only: the inventory's break button opens the break dialog, and a UI interact object opens either
-/// (<see cref="OpenInteractDialog"/>). STILL-OPEN: the extraction scroll dialogs' states (0x4f49, 0x4f4a) in the inventory's button state.
+/// (<see cref="OpenInteractDialog"/>).
 /// </summary>
 public partial class HudScene
 {

@@ -181,6 +181,33 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
+    public void AnOpenExtractionScrollDialogSwitchesBreakAndLockOff()
+    {
+        // UpdateButtonState (@0x141999f60, uiinventorydialog.cpp:1150-1151, 1170-1181): the item extraction scroll dialog (0x4f49)
+        // open: m_1a4 4, the pet extraction scroll dialog (0x4f4a) open: 5; either turns bItemBreak and bItemLock off
+        Packs();
+        var (h, c, _) = Load();
+        bool Enabled(string n) => Rt.ToBoolean(h.Get(h.Child(n), "enabled"));
+        int open = 0;
+        c.IsDialogOpen = id => id == open;
+        c.UpdateButtonState();
+        Assert.That((c.ButtonMode, Enabled("m_itemBreak"), Enabled("m_itemLock")), Is.EqualTo((0, true, true)));
+        open = ItemExtractionScrollDialogController.UiId;
+        c.UpdateButtonState();
+        Assert.That((c.ButtonMode, Enabled("m_itemBreak"), Enabled("m_itemLock")), Is.EqualTo((4, false, false)), "item extraction open");
+        open = PetExtractionScrollDialogController.UiId;
+        c.UpdateButtonState();
+        Assert.That((c.ButtonMode, Enabled("m_itemBreak"), Enabled("m_itemLock")), Is.EqualTo((5, false, false)), "pet extraction open");
+        c.LockDialogOpen = () => true;
+        c.UpdateButtonState();
+        Assert.That((c.ButtonMode, Enabled("m_itemBreak"), Enabled("m_itemLock")), Is.EqualTo((5, false, false)), "the pet extraction is read last");
+        open = 0; c.LockDialogOpen = () => false;
+        c.UpdateButtonState();
+        Assert.That((c.ButtonMode, Enabled("m_itemBreak"), Enabled("m_itemLock")), Is.EqualTo((0, true, true)), "closed again");
+    }
+
+    [Test]
+    [GameData]
     public void AutoLootButtonIsEnabledOnTheFirstOpenFromTheLevel()
     {
         // UpdateButtonState (@0x141999f60) pushes bAutoPickup = level >= 1 whatever dialogs this HUD has made so far: the client
