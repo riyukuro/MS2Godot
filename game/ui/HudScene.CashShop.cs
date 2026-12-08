@@ -57,6 +57,8 @@ public partial class HudScene
             state.GiftSent -= onGift;
             state.PlaySound -= onSound;
             state.OpenUrl -= onUrl;
+            state.ItemHasStringTag0x13 = _ => false;
+            state.FigureAddressPageUrl = () => CashMarketState.DefaultFigureAddressUrl;
             if (cashShop != null && cashShopMovie != null) cashShop.CloseAtOnce();
             if (cashShopMovie != null) { cashShopMovie.Host.Unload(); cashShopMovie.QueueFree(); cashShopMovie = null; }
             cashShop = null;
