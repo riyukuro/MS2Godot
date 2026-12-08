@@ -102,9 +102,10 @@ public sealed class FieldBannerDraws
                 var mesh = mm?.Mesh;
                 if (mesh == null) continue;
                 var inv = xf.AffineInverse();
-                var hit = mesh.GetAabb().IntersectsRay(inv * rayOrigin, inv.Basis * rayDir);
-                if (hit is not { } localHit) continue;
-                float t = (xf * localHit - rayOrigin).Dot(rayDir);
+                var localOrigin = inv * rayOrigin;
+                var localDir = inv.Basis * rayDir;
+                if (!RayHitsAabb(mesh.GetAabb(), localOrigin, localDir, out float localT)) continue;
+                float t = (xf * (localOrigin + localDir * localT) - rayOrigin).Dot(rayDir);
                 if (t >= 0f && t < bestT)
                 {
                     bestT = t;
@@ -120,6 +121,32 @@ public sealed class FieldBannerDraws
             new System.Numerics.Vector3((float)o.X, (float)o.Y, (float)o.Z),
             new System.Numerics.Vector3((float)d.X, (float)d.Y, (float)d.Z),
             out bannerId);
+    }
+
+    static bool RayHitsAabb(Aabb box, Vector3 origin, Vector3 dir, out float t)
+    {
+        t = 0f;
+        float tMin = 0f, tMax = float.PositiveInfinity;
+        var min = box.Position;
+        var max = box.End;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float o = origin[axis], d = dir[axis], bMin = min[axis], bMax = max[axis];
+            if (MathF.Abs(d) < 1e-6f)
+            {
+                if (o < bMin || o > bMax) return false;
+                continue;
+            }
+            float invD = 1f / d;
+            float t1 = (bMin - o) * invD;
+            float t2 = (bMax - o) * invD;
+            if (t1 > t2) (t1, t2) = (t2, t1);
+            if (t1 > tMin) tMin = t1;
+            if (t2 < tMax) tMax = t2;
+            if (tMin > tMax) return false;
+        }
+        t = tMin;
+        return true;
     }
 
     void OnVisibility(UgcBannerObject o)
