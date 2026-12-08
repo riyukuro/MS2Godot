@@ -4493,13 +4493,7 @@ public partial class LiveSession
                 var a = step[10..].Split(':');
                 int itemId = int.Parse(a[0]);
                 (int, int, int)? cell = a.Length == 4 ? (int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3])) : null;
-                live.SendCraftModeStart(itemId);
-                await until(() => live.CubeCraft.InCubeMode, 60 * 10); await frames(60);
-                if (live.CubeCraft.Current?.Item?.ItemId != itemId)
-                {
-                    live.SendCraftSelect(itemId);
-                    await until(() => live.CubeCraft.Current?.Item?.ItemId == itemId, 60 * 5);
-                }
+                if (!await live.EnterBuildModeWithItem(step, itemId, hud, frames, until, Check)) continue;
                 Check($"the build mode with item {itemId} (cube mode {live.CubeCraft.CubeMode}, item {live.CubeCraft.Current?.Item?.ItemId ?? 0}, uid {live.CubeCraft.Current?.Item?.InstanceId ?? 0})", live.CubeCraft.InCubeMode && live.CubeCraft.Current?.Item?.ItemId == itemId);
                 int key = live.PlaceHeldCube(cell);
                 GD.Print($"live: combat {step}: place sent on cell 0x{key:x}");
@@ -4518,12 +4512,11 @@ public partial class LiveSession
                 live.SystemNoticeSink = t => { notices.Add(t); GD.Print($"live: combat {step}: notice '{t}'"); sink?.Invoke(t); };
                 try
                 {
-                    live.SendCraftModeStart(itemA);
-                    await until(() => live.CubeCraft.InCubeMode && live.CubeCraft.Guide != null && live.CubeCraft.Current?.Item?.ItemId == itemA, 60 * 10); await frames(60);
+                    if (!await live.EnterBuildModeWithItem(step, itemA, hud, frames, until, Check)) continue;
                     Check($"{step}: the build mode with item {itemA} (cube mode {live.CubeCraft.CubeMode}, item {live.CubeCraft.Current?.Item?.ItemId ?? 0})", live.CubeCraft.InCubeMode && live.CubeCraft.Current?.Item?.ItemId == itemA);
                     var cells = live.FieldCubeCells();
                     var guide = live.CubeCraft.Guide;
-                    if (cells == null || guide == null || live.OwnPlayer == null) { Check($"{step}: a cube map and a guide", false); continue; }
+                    if (cells == null || guide == null || live.OwnPlayer == null) { Check($"{step}: a cube map and a guide", false); live.SendCraftModeOff(); await until(() => !live.CubeCraft.InCubeMode, 60 * 5); continue; }
                     var g = live.OwnPlayer.GlobalPosition;
                     var f = -live.OwnPlayer.GlobalTransform.Basis.Z;
                     var (cx, cy, cz) = Ms2.Ui.CubeCell.Of(new System.Numerics.Vector3(g.X, -g.Z, g.Y) + new System.Numerics.Vector3(f.X, -f.Z, 0) * Ms2.Ui.CubeCell.Size * 2 + new System.Numerics.Vector3(0, 0, 10));
@@ -4537,6 +4530,7 @@ public partial class LiveSession
                     Check($"{step}: the craft aims at the free cell 0x{key:x} (0x{aimed:x})", aimed == key);
                     Shot("cubeedit_aim.png");
 
+                    if (!await live.ConfirmBuildItemBeforePlace(step, "place", itemA, hud, until, Check)) continue;
                     var stop = live.ConfirmPlacement();
                     await until(() => cells.TryCubeItemAtKey(key, out var it) && it?.ItemId == itemA, 60 * 5); await frames(30);
                     Check($"{step}: place: {stop}, cube {ItemAt(cells, key)} at 0x{key:x}", stop == Ms2.Ui.CubeCraftState.PlacementStop.Send && ItemAt(cells, key) == itemA);
@@ -4549,6 +4543,7 @@ public partial class LiveSession
                     Check($"{step}: rotate: {rs}, rotation {r0} -> {r1}", r1 != r0);
                     Shot("cubeedit_rotated.png");
 
+                    if (!await live.ConfirmBuildItemBeforePlace(step, "same-item check", itemA, hud, until, Check)) continue;
                     int before = notices.Count;
                     var same = live.ConfirmPlacement();
                     await frames(30);
@@ -4558,11 +4553,11 @@ public partial class LiveSession
                     // this run takes the other cube by leaving the build mode and entering it with that cube (the palette's pick, RequestCube 1, is the dialog's)
                     live.SendCraftModeOff();
                     await until(() => !live.CubeCraft.InCubeMode, 60 * 10); await frames(30);
-                    live.SendCraftModeStart(itemB);
-                    await until(() => live.CubeCraft.Current?.Item?.ItemId == itemB, 60 * 10); await frames(30);
+                    if (!await live.EnterBuildModeWithItem(step, itemB, hud, frames, until, Check)) continue;
                     guide = live.CubeCraft.Guide ?? guide;
                     guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
                     await frames(10);
+                    if (!await live.ConfirmBuildItemBeforePlace(step, "replace", itemB, hud, until, Check)) continue;
                     var rp = live.ConfirmPlacement();
                     await until(() => ItemAt(cells, key) == itemB, 60 * 5); await frames(30);
                     Check($"{step}: replace: {rp}, cube {ItemAt(cells, key)} at 0x{key:x} (held {live.CubeCraft.Current?.Item?.ItemId ?? 0})", rp == Ms2.Ui.CubeCraftState.PlacementStop.Send && ItemAt(cells, key) == itemB);
@@ -4586,11 +4581,11 @@ public partial class LiveSession
                     // this run takes the other cube by leaving the build mode and entering it with that cube (the palette's pick, RequestCube 1, is the dialog's)
                     live.SendCraftModeOff();
                     await until(() => !live.CubeCraft.InCubeMode, 60 * 10); await frames(30);
-                    live.SendCraftModeStart(itemA);
-                    await until(() => live.CubeCraft.Current?.Item?.ItemId == itemA, 60 * 10); await frames(30);
+                    if (!await live.EnterBuildModeWithItem(step, itemA, hud, frames, until, Check)) continue;
                     guide = live.CubeCraft.Guide ?? guide;
                     guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
                     await frames(10);
+                    if (!await live.ConfirmBuildItemBeforePlace(step, "re-place", itemA, hud, until, Check)) continue;
                     live.ConfirmPlacement();
                     await until(() => ItemAt(cells, key) == itemA, 60 * 5); await frames(30);
                     cells.TryRotation(key, out float r2);

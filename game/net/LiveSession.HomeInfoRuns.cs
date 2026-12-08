@@ -362,12 +362,16 @@ public partial class LiveSession
                 case "homeconfig":           // homeconfig:<cube item>: placed on a free cell, its home action (0xd), the notice or portal dialog the reply opens, its apply, the cube removed
                 {
                     int item = int.Parse(step.Split(':')[1]);
-                    SendCraftModeStart(item);
-                    await until(() => CubeCraft.InCubeMode && CubeCraft.Guide != null && CubeCraft.Current?.Item?.ItemId == item, 60 * 10);
-                    await frames(60);
+                    if (!await EnterBuildModeWithItem(step, item, hud, frames, until, check)) return true;
                     var cells = FieldCubeCells();
                     var guide = CubeCraft.Guide;
-                    if (cells == null || guide == null || OwnPlayer == null) { check($"home config {item}: the build mode, a cube map and a guide", false); return true; }
+                    if (cells == null || guide == null || OwnPlayer == null)
+                    {
+                        check($"home config {item}: the build mode, a cube map and a guide", false);
+                        SendCraftModeOff();
+                        await until(() => !CubeCraft.InCubeMode, 60 * 5);
+                        return true;
+                    }
                     var g = OwnPlayer.GlobalPosition;
                     var f = -OwnPlayer.GlobalTransform.Basis.Z;
                     var (cx, cy, cz) = Ms2.Ui.CubeCell.Of(new System.Numerics.Vector3(g.X, -g.Z, g.Y) + new System.Numerics.Vector3(f.X, -f.Z, 0) * Ms2.Ui.CubeCell.Size * 2 + new System.Numerics.Vector3(0, 0, 10));
@@ -375,6 +379,7 @@ public partial class LiveSession
                     int key = Ms2.Ui.CubeCell.Key(cx, cy, cz);
                     guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
                     await frames(10);
+                    if (!await ConfirmBuildItemBeforePlace(step, "place", item, hud, until, check)) return true;
                     int Held() => cells.TryCubeItemAtKey(key, out var it) && it != null ? it.ItemId : 0;
                     var placed = ConfirmPlacement();
                     await until(() => Held() == item, 60 * 5);
