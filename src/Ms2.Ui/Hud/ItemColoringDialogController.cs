@@ -39,6 +39,8 @@ public interface IItemColoringCustomize
     bool TryGetEditSlotColor(out uint palette, out uint color);
     /// <summary>Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201) -> CloneItems::UpdateItem (:1045): keeps the dyed colour on RestoreUid / RestoreAll.</summary>
     void SyncItemById(int itemId) { }
+    /// <summary>Customize::FUN_140cd3820 (@0x140cd3820, customize.cpp:2109-2117) -> RebuildEquipment: rebuilds clone snapshots from current worn equipment.</summary>
+    void SyncEquipment() { }
 }
 
 /// <summary>A worn, dyeable item of the dialog's list (BuildItems @0x1419ae170: guid, itemid, itemname, iconPath).</summary>
@@ -57,9 +59,7 @@ public sealed record ColoringBill(string Category, string PriceText, string Deta
 /// dyeable items (BuildItems), previews a colour on the Customize, keeps a basket of items to dye (AddCurrentItemToBasket,
 /// RemoveBasketItem), shows the fee (SetFee), and sends the basket as Beauty mode 0x16 (@0x1419b0700, <see cref="BeautyColoringRequest"/>).
 /// <para>STILL-OPEN: the camera edit dialog 0x4ef2 drag-enable sync in Tick, the item-event listener's registration (the host calls
-/// <see cref="OnItemDyed"/>), vfunc_8(1) of the page build,
-/// the Customize's FUN_140cd3820 in <see cref="Restart"/>:
-/// each is a host-set hook that does nothing when unset.</para>
+/// <see cref="OnItemDyed"/>), and vfunc_8(1) of the page build.</para>
 /// </summary>
 public sealed class ItemColoringDialogController : UiController
 {
@@ -748,8 +748,21 @@ public sealed class ItemColoringDialogController : UiController
         else Leave();
     }
 
-    /// <summary>Restart (@0x1419b1b50): while a dye is pending a notice; else the basket's and the list's items are put back and the page rebuilt.
-    /// STILL-OPEN: Customize::FUN_140cd3820.</summary>
+    /// <summary>UIItemColoringDialog::OnActiveMyCodiTabChanged (@0x1419addc0, uiitemcoloringdialog.cpp:561-575):
+    /// on timed outfit tab expiry prompts s_beauty_msg_restart_by_expired_codi (OK -> Restart);
+    /// on activation restarts when idle or leaves when a dye send is in flight.</summary>
+    public void OnActiveMyCodiTabChanged(bool active)
+    {
+        if (Host?.Entity == null || Customize == null) return;
+        if (!active)
+            ShowData(MessageBoxQueue.CreateWithCallback(Model.Tables.Common("s_beauty_msg_restart_by_expired_codi"), 0,
+                (button, _) => button == 0 ? Restart() : true));
+        else if (!Dyeing) Restart();
+        else Leave();
+    }
+
+    /// <summary>Restart (@0x1419b1b50, uiitemcoloringdialog.cpp:1244-1263): while a dye is pending shows a notice;
+    /// else restores listed/basket edits, rebuilds clones via SyncEquipment (FUN_140cd3820), restores, and rebuilds items.</summary>
     public bool Restart()
     {
         var c = Customize;
@@ -760,7 +773,8 @@ public sealed class ItemColoringDialogController : UiController
         foreach (var uid in Listed) c.RestoreUid(uid);
         c.RestoreUid(c.EditItemUid);
         c.SelectUid(0);
-        c.RestoreAll();
+        c.SyncEquipment();      // Customize::FUN_140cd3820 -> RebuildEquipment (uiitemcoloringdialog.cpp:1257)
+        c.RestoreAll();         // FUN_140f014f0 (uiitemcoloringdialog.cpp:1258)
         ClearBasket();
         RefreshBasketState();
         BuildItems();

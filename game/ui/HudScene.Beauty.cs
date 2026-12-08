@@ -135,6 +135,11 @@ public partial class HudScene
             (beautyStyleFlow.Current?.Customize as BeautyCustomize)?.SaveColors();
             beautyFlow.Current?.OnItemEvent();
         }
+        void OnOwnCodiTabChanged(bool active)   // NotifyChangeActiveMyCodiTab (uiitemcoloringdialog.cpp:561, uiitemeditdialog.cpp)
+        {
+            itemColoringFlow.Current?.OnActiveMyCodiTabChanged(active);
+            itemEditFlow.Current?.OnCodiTabChanged(active);
+        }
         void CloseBeautyAll()
         {
             beautyFlow.Shutdown();
@@ -150,6 +155,7 @@ public partial class HudScene
         live.TalkMovePlayer += OnTalkMovePlayer;
         live.OwnItemUpdated += OnOwnItem;
         live.OwnSkinColor += OnOwnSkinColor;
+        live.OwnCodiTabActiveChanged += OnOwnCodiTabChanged;
         live.Me.OwnItemPutOn += OnOwnPutOn;
         live.Me.Died += CloseBeautyAll;
         live.GameLinkLost += CloseBeautyAll;
@@ -161,6 +167,7 @@ public partial class HudScene
             live.TalkMovePlayer -= OnTalkMovePlayer;
             live.OwnItemUpdated -= OnOwnItem;
             live.OwnSkinColor -= OnOwnSkinColor;
+            live.OwnCodiTabActiveChanged -= OnOwnCodiTabChanged;
             live.Me.OwnItemPutOn -= OnOwnPutOn;
             live.Me.Died -= CloseBeautyAll;
             live.GameLinkLost -= CloseBeautyAll;

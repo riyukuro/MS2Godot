@@ -889,4 +889,91 @@ public class ItemColoringDialogTests
         Assert.That(r.Cu.Calls, Does.Contain("colors"), "PreviewDetailColor must still apply the colour");
         Assert.That(r.C.Host.RT.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// UIItemColoringDialog::Restart (@0x1419b1b50, uiitemcoloringdialog.cpp:1244-1263) -> Customize::FUN_140cd3820
+    /// (@0x140cd3820, customize.cpp:2109-2117) -> RebuildEquipment (SyncEquipment): when timed outfit/codi equipment
+    /// changes while the Dye Workshop is open, Restart must refresh Customize clones from the avatar's current worn set
+    /// instead of restoring stale pre-expiry clones back onto the avatar.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void RestartSyncsCustomizeEquipmentClonesInsteadOfRestoringStaleItems()
+    {
+        var r = new Rig();
+        var avatar = new TestAvatar();
+        avatar.Items.Add(new EquipItem { Id = 11400001, Uid = 1001, Slot = EquipSlot.CL, Amount = 1 });
+        avatar.Items.Add(new EquipItem { Id = 11300001, Uid = 1002, Slot = EquipSlot.CP, Amount = 1 });
+        var cust = new BeautyCustomize(avatar);
+        Assert.That(cust.Init(), Is.True);
+        r.C.Customize = new ItemColoringOwnCustomize(cust, r.Model.Tables.ColorPalettes, _ => false);
+        bool expired = false;
+        r.C.EquippedRows = () => expired
+            ? new[] { new ColoringRow(1001, 11400001, "Pants", ""), new ColoringRow(1003, 11300002, "NewCap", "") }
+            : new[] { new ColoringRow(1001, 11400001, "Pants", "") };
+        r.C.OnPacket(Rig.Open());
+
+        // Simulate timed outfit/codi tab change: EquipSlot.CP swaps from uid 1002 to uid 1003
+        avatar.Equip(new EquipItem { Id = 11300002, Uid = 1003, Slot = EquipSlot.CP, Amount = 1 });
+        expired = true;
+
+        Assert.That(r.C.Restart(), Is.True);
+
+        Assert.That(avatar.Items.Any(i => i.Uid == 1003), Is.True,
+            "Restart must sync Customize clones to the updated worn equipment instead of overwriting uid 1003 with stale clone 1002");
+        Assert.That(avatar.Items.Any(i => i.Uid == 1002), Is.False,
+            "stale pre-expiry clone uid 1002 must not be restored onto the avatar");
+        Assert.That(cust.IsSameUid(1003, out _), Is.True,
+            "Customize clones must now contain the updated uid 1003");
+        Assert.That(r.C.Listed, Does.Contain(1003L));
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::OnActiveMyCodiTabChanged (@0x1419addc0, uiitemcoloringdialog.cpp:561-575):
+    /// active == false queues s_beauty_msg_restart_by_expired_codi whose OK button runs Restart (closing bill,
+    /// clearing basket, syncing equipment, rebuilding items); active == true restarts when idle or leaves when dyeing.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void OnActiveMyCodiTabChangedPromptsOnExpiryAndRestartsOrLeavesOnActivation()
+    {
+        var r = new Rig();
+        bool billClosed = false, left = false;
+        r.C.CloseBillDialog = () => billClosed = true;
+        r.C.Left += () => left = true;
+        r.C.OnPacket(Rig.Open());
+
+        // Add item to basket and trigger timed codi tab expiry (active == false)
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemUid = 55;
+        r.Cu.EditItemId = 11400001;
+        Assert.That(r.C.OnCallback("onClickAddBasket", new object[] { "11400001" }), Is.True);
+        Assert.That(r.C.Basket, Has.Count.EqualTo(1));
+
+        r.C.OnActiveMyCodiTabChanged(false);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That(r.Boxes[0].Msg, Is.EqualTo(r.Model.Tables.Common("s_beauty_msg_restart_by_expired_codi") ?? ""));
+
+        // Confirm OK (button 0) -> Restart runs, closing bill and clearing basket
+        Assert.That(r.Boxes[0].Callback!(0, r.Boxes[0]), Is.True);
+        Assert.That(billClosed, Is.True);
+        Assert.That(r.C.Basket, Is.Empty);
+
+        // Activation (active == true) while idle restarts directly without queueing a box
+        billClosed = false;
+        r.C.OnActiveMyCodiTabChanged(true);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That(billClosed, Is.True);
+        Assert.That(left, Is.False);
+
+        // Activation while Dyeing (pending > 0) calls Leave()
+        r.C.ItemCount = _ => 9999;
+        r.C.OnCallback("onClickAddBasket", new object[] { "11400001" });
+        r.C.OnBillAnswer(0, false);
+        Assert.That(r.C.Dyeing, Is.True);
+        r.C.OnActiveMyCodiTabChanged(true);
+        Assert.That(left, Is.True);
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
 }

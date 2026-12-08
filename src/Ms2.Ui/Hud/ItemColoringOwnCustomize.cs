@@ -44,6 +44,8 @@ public sealed class ItemColoringOwnCustomize : IItemColoringCustomize
     public void SyncItem(EquipItem updated) => cust.SyncItem(updated);
     /// <summary>Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201) -> CloneItems::UpdateItem (:1045) for every worn item with <paramref name="itemId"/>.</summary>
     public void SyncItemById(int itemId) => cust.SyncItemById(itemId);
+    /// <summary>Customize::FUN_140cd3820 (@0x140cd3820, customize.cpp:2109-2117) -> RebuildEquipment.</summary>
+    public void SyncEquipment() => cust.SyncEquipment();
 
     static Rgba Rgb(int v) => new((byte)v, (byte)(v >> 8), (byte)(v >> 16), (byte)(v >> 24));
 
