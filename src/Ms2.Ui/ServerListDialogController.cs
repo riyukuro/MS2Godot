@@ -34,8 +34,8 @@ public sealed class ServerListDialogController : UiController
     public override string TypeName => "ServerListDialog";
     /// <summary>
     /// LobbyDialog subclass (same pattern as <see cref="LoginDialogController"/> and <see cref="CharacterListController"/>):
-    /// no SetTweenEnabled in the ctor (uiserverlistdialog.cpp:245-252), and ServerListDialog.configUI sets setMouseState(false)
-    /// so the movie plays its own popup/popdown timelines rather than UIDialog's startOpen/OnTopMostLayer.
+    /// no SetTweenEnabled in the ctor (uiserverlistdialog.cpp:245-252), and the AS3 <c>ServerListDialog</c> constructor calls
+    /// <c>setTopMostEnable(false)</c> while the movie plays its own popup/popdown timelines rather than UIDialog's startOpen.
     /// </summary>
     protected override bool IsDialog => false;
     public override int LoadLayer => CommonDepth.Dialog;
