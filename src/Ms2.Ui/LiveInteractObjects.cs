@@ -58,6 +58,10 @@ public interface IInteractHost
     int OwnPvpPoint { get; }
     /// <summary>CInteractGatheringObject::vfunc_7 (@0x141402940, interactobject.cpp:1521-1530): recipe mastery & limit checks.</summary>
     bool CanGatherRecipe(int recipeId);
+    /// <summary>CInteractGatheringObject::FUN_141402c90 (interactobject.cpp:1569-1572): the mastery manager's
+    /// FUN_140b6d470(recipe) is 0 (a local player, and the recipe's mastery, quest, meso and items all met, or no such
+    /// recipe). vfunc_13 (@0x1414028c0, :1504-1509) shows the state effect only then.</summary>
+    bool CanShowGatheringEffect(int recipeId) => false;
 
     void Send(IOutPacket packet);
     string Common(int id);
@@ -451,9 +455,8 @@ public sealed class LiveInteractObjects : ICastingEventListener
     /// (@0x1413fda50, :451-471) keeps an effect up while the shown state is the same and sets the shown state only when it
     /// plays one, at the object's position + 1 z with its rotation; ClearStateEffect resets it to 3. The host plays and
     /// removes it (<see cref="IInteractHost.OnObjectStateChanged"/>); this sets <see cref="LiveInteractObject.ShownState"/>.
-    /// Returns whether the shown effect changes, and the effect to show (empty: none).
-    /// STILL-OPEN: a gathering object's vfunc_13 (@0x141402880, :1504-1509) shows its effect only when the mastery manager's
-    /// FUN_140b6d470(recipe) is zero, which has no port; a gathering object shows none.</summary>
+    /// Returns whether the shown effect changes, and the effect to show (empty: none). A gathering object's vfunc_13
+    /// (@0x1414028c0, :1504-1509) gives its effect only when <see cref="IInteractHost.CanShowGatheringEffect"/>.</summary>
     /// <summary>DAT_143aacd50, the empty mask GetStateQuestMask gives a state other than 0 and 1 (it passes).</summary>
     static readonly QuestMaskTable.Mask EmptyMask = new();
 
@@ -475,7 +478,7 @@ public sealed class LiveInteractObjects : ICastingEventListener
         if (CheckQuestMask(o) && QuestMaskTable.Check(o.State == 0 ? o.Row.MaskNormal : o.State == 1 ? o.Row.MaskReactable : EmptyMask, questLookup))
         {
             if (o.ShownState == o.State) return false;
-            want = o.Kind == InteractObjectMessage.KindGathering ? "" : o.State == 0 ? o.Row.EffectNormal : o.State == 1 ? o.Row.EffectReactable : "";
+            want = o.Kind == InteractObjectMessage.KindGathering && !host.CanShowGatheringEffect(o.Row.GatheringRecipeId) ? "" : o.State == 0 ? o.Row.EffectNormal : o.State == 1 ? o.Row.EffectReactable : "";
         }
         bool wasUp = o.ShownState != 3;
         o.ShownState = 3;

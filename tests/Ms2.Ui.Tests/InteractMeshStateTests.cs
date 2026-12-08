@@ -212,6 +212,41 @@ public class InteractMeshStateTests
         Assert.That(o.ShownState, Is.EqualTo((byte)3));
     }
 
+    /// <summary>A gathering object's vfunc_13 (@0x1414028c0, interactobject.cpp:1504-1509) gives its state effect only while
+    /// FUN_141402c90 holds (the recipe's FUN_140b6d470 is 0), so the mastery refresh (RefreshStateEffects of the gathering
+    /// kind) shows it once the recipe is met; it stays while the shown state is the same and is cleared by the next state
+    /// change while the recipe is not met.</summary>
+    [Test]
+    public void AGatheringObjectsStateEffectFollowsItsRecipeCheck()
+    {
+        var row = new InteractObjectRow { Id = 1, Type = InteractObjectMessage.KindGathering, EffectNormal = "", EffectReactable = "fx_g.xml", GatheringRecipeId = 50000001 };
+        var (host, live) = Field(Table(row), Entity("G", 1, "MS2InteractMesh", ("NifAsset", "urn:llid:aa")));
+        var o = live.ByName("g");
+        Assert.That(o, Is.Not.Null);
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = "G", State = 1, Kind = InteractObjectMessage.KindGathering });
+        live.RefreshStateEffects(InteractObjectMessage.KindGathering);
+        Assert.That(host.StateEffects, Is.Empty, "the recipe is not met: no effect");
+        Assert.That(o.ShownState, Is.EqualTo((byte)3));
+
+        host.GatherEffectRecipes.Add(50000001);
+        live.RefreshStateEffects(InteractObjectMessage.KindGathering);
+        Assert.That(host.StateEffects, Is.EqualTo(new[] { ("g", "fx_g.xml") }), "the recipe is met: the reactable effect shows");
+        Assert.That(o.ShownState, Is.EqualTo((byte)1));
+        live.RefreshStateEffects(InteractObjectMessage.KindGathering);
+        Assert.That(host.StateEffects, Has.Count.EqualTo(1), "the shown state is the same: no second effect");
+
+        host.GatherEffectRecipes.Clear();
+        live.RefreshStateEffects(InteractObjectMessage.KindGathering);
+        Assert.That(host.StateEffects, Has.Count.EqualTo(1), "the shown state is the same: the effect stays without a new recipe check");
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = "G", State = 0, Kind = InteractObjectMessage.KindGathering });
+        live.RefreshStateEffects(InteractObjectMessage.KindGathering);
+        Assert.That(host.StateEffects[^1], Is.EqualTo(("g", "")), "a new state with the recipe not met: the effect is cleared");
+        Assert.That(o.ShownState, Is.EqualTo((byte)3));
+        live.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = "G", State = 1, Kind = InteractObjectMessage.KindGathering });
+        live.RefreshStateEffects(InteractObjectMessage.KindGathering);
+        Assert.That(host.StateEffects, Has.Count.EqualTo(2), "back in state 1 with the recipe not met: nothing shows");
+    }
+
     static InteractObjectMessage State(string name, byte state) =>
         new() { Mode = InteractObjectMessage.ModeState, Name = name, State = state, Kind = InteractObjectMessage.KindWatchTower };
 

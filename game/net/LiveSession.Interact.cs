@@ -1668,6 +1668,8 @@ public partial class LiveSession
         }
         public int OwnPvpPoint => s.OwnPvp.Point;
         public bool CanGatherRecipe(int recipeId) => s.CanGatherRecipeOf(recipeId);
+        /// <summary>FUN_140b6d470(recipe) == 0 (FUN_141402c90), from the mastery dialog's CraftBlocked.</summary>
+        public bool CanShowGatheringEffect(int recipeId) => !LiveMasteryMarks.Insufficient(recipeId);
 
         public void Send(Ms2.Net.Wire.IOutPacket packet)
         {
