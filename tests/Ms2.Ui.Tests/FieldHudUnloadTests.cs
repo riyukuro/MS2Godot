@@ -84,7 +84,8 @@ public partial class HudTests
         var guideHost = Load(guide, Model());
         guide.QueueOrShowTextTip(1, 1);
         guide.QueueOrShowTextTip(2, 2);
-        Assert.That(guide.IsTextTipShowing, Is.True);
+        guide.ShowSummary(0, 110, 0);
+        Assert.That((guide.IsTextTipShowing, guide.SummaryShowing), Is.EqualTo((true, true)));
 
         // 0x4f9a UIStanceBar (uiservice.cpp:898, unit_140ba2180_uistancesbar.cpp:42) — KMS only (GMS2 ships no movie)
         StanceBarController stance = null;
@@ -111,6 +112,19 @@ public partial class HudTests
         Assert.That(cast.Listener, Is.Null, "0x4e72 UICastingBar drops listener on field unload");
         Assert.That(listener.Cancelled, Is.Zero, "UICastingBar::vfunc_3 drops listener without calling OnCastingCancelled");
         Assert.That(guide.IsTextTipShowing, Is.False, "0x4e53 UIGuideEvent clears tips on field unload");
+        Assert.That(guide.SummaryShowing, Is.False, "0x4e53 UIGuideEvent hides entityId==0 summary on field unload");
+
+        // Also verify non-zero entityId summary and tutorial both hide unconditionally on field unload.
+        guide.ShowSummary(9001, 110, 0);
+        Assert.That(guide.SummaryShowing, Is.True);
+        FieldHudUnload.Unload(new FieldHudUnload.Overlays { GuideEvent = guide });
+        Assert.That(guide.SummaryShowing, Is.False, "0x4e53 UIGuideEvent hides entityId>0 summary on field unload");
+
+        guide.ShowTutorial(9002, 110, first: true);
+        Assert.That(guide.TutorialShowing, Is.True);
+        FieldHudUnload.Unload(new FieldHudUnload.Overlays { GuideEvent = guide });
+        Assert.That(guide.TutorialShowing, Is.False, "0x4e53 UIGuideEvent hides tutorial on field unload");
+
         Assert.That(castHost.RT.Errors, Is.Empty);
         Assert.That(guideHost.RT.Errors, Is.Empty);
         if (stance != null)

@@ -129,11 +129,8 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         if (Loaded)
         {
             if (IsTextTipShowing) Host.Invoke("removeTextTip");
-            if (guide != 0)
-            {
-                Host.Invoke("hideSummary");
-                Host.Invoke("hideTutorial");
-            }
+            if (SummaryShowing) Host.Invoke("hideSummary");
+            if (TutorialShowing) Host.Invoke("hideTutorial");
         }
         tip = 0;
         tipQueue.Clear();
