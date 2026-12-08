@@ -864,4 +864,29 @@ public class ItemColoringDialogTests
         Assert.That(Rt.ToString(r.C.Host.Get(basketTip, "itemName")), Does.Contain(expectedName));
         Assert.That(r.C.Host.RT.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// UIItemColoringDialog::vfunc_28 OnChangeDetailColor (uiitemcoloringdialog.cpp:462-472) -> FUN_140f024e0
+    /// (@0x140f024e0, uibeautyshopstyledialog.cpp:655-665): sets args[5].colorTooltip from s_beauty_tooltip_color(r, g, b)
+    /// so DetailPalette.onChangeColor displays the live RGB tooltip over the Custom picker marker, and previews the detail colour.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void OnChangeDetailColorSetsColorTooltipAndPreviewsDetailColor()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Open());
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemUid = 55;
+        r.Cu.EditItemId = 11400001;
+
+        var outObj = r.C.Host.Obj();
+        Assert.That(r.C.OnCallback("OnChangeDetailColor", new object[] { 0xFF112233u, 0u, 17u, 34u, 51u, outObj }), Is.True);
+
+        string tip = Rt.ToString(r.C.Host.Get(outObj, "colorTooltip"));
+        Assert.That(tip, Does.Contain("17").And.Contain("34").And.Contain("51"),
+            "OnChangeDetailColor must set args[5].colorTooltip from s_beauty_tooltip_color(r, g, b)");
+        Assert.That(r.Cu.Calls, Does.Contain("colors"), "PreviewDetailColor must still apply the colour");
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
 }

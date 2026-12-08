@@ -58,7 +58,7 @@ public sealed record ColoringBill(string Category, string PriceText, string Deta
 /// RemoveBasketItem), shows the fee (SetFee), and sends the basket as Beauty mode 0x16 (@0x1419b0700, <see cref="BeautyColoringRequest"/>).
 /// <para>STILL-OPEN: the camera edit dialog 0x4ef2 drag-enable sync in Tick, the item-event listener's registration (the host calls
 /// <see cref="OnItemDyed"/>), vfunc_8(1) of the page build,
-/// the Customize's FUN_140cd3820 in <see cref="Restart"/>, the "my colour" tooltip text of OnChangeDetailColor:
+/// the Customize's FUN_140cd3820 in <see cref="Restart"/>:
 /// each is a host-set hook that does nothing when unset.</para>
 /// </summary>
 public sealed class ItemColoringDialogController : UiController
@@ -799,8 +799,11 @@ public sealed class ItemColoringDialogController : UiController
                 if (args.Length >= 6)
                 {
                     PaletteColor = default;
-                    int palette = (int)(uint)Rt.ToNumber(args[0]);
-                    int type = (uint)Rt.ToNumber(args[1]) == 0 ? 0 : 2;       // FUN_140f024e0
+                    int palette = (int)Rt.ToUint32(args[0]);
+                    int type = Rt.ToUint32(args[1]) == 0 ? 0 : 2;       // FUN_140f024e0 (uibeautyshopstyledialog.cpp:655-665)
+                    string tip = ClientFormat.Format(Model?.Tables?.Common("s_beauty_tooltip_color") ?? "",
+                        Rt.ToUint32(args[2]), Rt.ToUint32(args[3]), Rt.ToUint32(args[4]));
+                    Host.Set(args[5], "colorTooltip", tip);
                     PreviewDetailColor(palette, type);
                     RefreshButtons();
                 }
