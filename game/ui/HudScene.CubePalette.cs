@@ -23,6 +23,9 @@ public partial class HudScene
 
     bool CubePaletteOpen => cubePaletteMovie != null && cubePalette?.IsClosed == false;
 
+    /// <summary>Scripted runs: the palette is open, loaded, and has run its initial list refresh.</summary>
+    public bool CubePaletteReadyScripted => CubePaletteOpen && cubePalette.Host?.Entity != null && !cubePalette.FocusActive;
+
     /// <summary>Scripted runs: the open palette's row of the item is picked as a click on it would (FUN_140eef560). The palette
     /// opens on its remembered focus row, which asks for that row's cube, so a scripted build mode with another item picks its
     /// row afterwards. Returns whether the shown list has the item.</summary>

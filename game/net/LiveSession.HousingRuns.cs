@@ -69,23 +69,58 @@ public partial class LiveSession
 
     int HousingItemAt(int key) => FieldCubeCells() is { } cells && cells.TryCubeItemAtKey(key, out var it) ? it?.ItemId ?? 0 : 0;
 
+    /// <summary>Live harness: enters build mode for <paramref name="itemId"/>, waits for the cube palette to open and settle its
+    /// remembered focus row (UIUGCCubePaletteDialog::RefreshCubeList @0x140eed620, uiugccubepalettedialog.cpp:1470),
+    /// re-selects <paramref name="itemId"/> when the palette switched to another cube, and verifies that the active craft holds
+    /// <paramref name="itemId"/> with a guide. On failure, logs the cause, leaves build mode, and returns false so the caller
+    /// never places another item.</summary>
+    internal async Task<bool> EnterBuildModeWithItem(string step, int itemId, Ui.HudScene hud,
+        Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string, bool> check)
+    {
+        SendCraftModeStart(itemId);
+        await until(() => CubeCraft.InCubeMode && CubeCraft.Guide != null && PaletteHotKey != null && hud.CubePaletteReadyScripted, 60 * 10);
+        if (CubeCraft.InCubeMode)
+        {
+            await frames(60);
+            await until(() => hud.CubePaletteReadyScripted && CubeCraft.Current is { RequestPending: false }, 60 * 5);
+            if (CubeCraft.Current?.Item?.ItemId != itemId)
+            {
+                int heldBefore = CubeCraft.Current?.Item?.ItemId ?? 0;
+                bool row = hud.CubePaletteSelectItemScripted(itemId);
+                if (!row) SendCraftSelect(itemId);
+                GD.Print($"live: build mode {step}: palette held {heldBefore}, row of {itemId} picked {row}" + (row ? "" : ", sent RequestCube 1"));
+                await until(() => CubeCraft.Current?.Item?.ItemId == itemId && CubeCraft.Current is { RequestPending: false }, 60 * 10);
+                await frames(30);
+            }
+        }
+        int held = CubeCraft.Current?.Item?.ItemId ?? 0;
+        if (CubeCraft.InCubeMode && CubeCraft.Guide != null && held == itemId) return true;
+        GD.Print($"live: build mode {step}: failed to hold item {itemId} (cube mode {CubeCraft.CubeMode}, guide {CubeCraft.Guide != null}, held {held}); leaving build mode without placing");
+        check($"{step}: the build mode with item {itemId} (cube mode {CubeCraft.CubeMode}, item {held})", false);
+        if (CubeCraft.InCubeMode)
+        {
+            SendCraftModeOff();
+            await until(() => !CubeCraft.InCubeMode, 60 * 5);
+            await frames(30);
+        }
+        return false;
+    }
+
     async Task PlaceFreeStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string> shot, Action<string, bool> check)
     {
         var a = step["placefree:".Length..].Split(':');
         int itemId = int.Parse(a[0]);
         int ahead = a.Length > 1 ? int.Parse(a[1]) : 2, side = a.Length > 2 ? int.Parse(a[2]) : 0;
-        SendCraftModeStart(itemId);
-        await until(() => CubeCraft.InCubeMode && CubeCraft.Guide != null && PaletteHotKey != null, 60 * 10); await frames(60);
-        if (CubeCraft.Current?.Item?.ItemId != itemId)
-        {
-            bool row = hud.CubePaletteSelectItemScripted(itemId);
-            GD.Print($"live: housing {step}: palette held {CubeCraft.Current?.Item?.ItemId ?? 0}, row of {itemId} picked {row}");
-            await until(() => CubeCraft.Current?.Item?.ItemId == itemId, 60 * 10); await frames(30);
-        }
+        if (!await EnterBuildModeWithItem(step, itemId, hud, frames, until, check)) return;
         var cells = FieldCubeCells();
         var guide = CubeCraft.Guide;
         check($"{step}: the build mode with the item (item {CubeCraft.Current?.Item?.ItemId ?? 0})", CubeCraft.Current?.Item?.ItemId == itemId && cells != null && guide != null && OwnPlayer != null);
-        if (cells == null || guide == null || OwnPlayer == null) { SendCraftModeOff(); return; }
+        if (cells == null || guide == null || OwnPlayer == null || CubeCraft.Current?.Item?.ItemId != itemId)
+        {
+            SendCraftModeOff();
+            await until(() => !CubeCraft.InCubeMode, 60 * 5);
+            return;
+        }
         var g = OwnPlayer.GlobalPosition;
         var f = -OwnPlayer.GlobalTransform.Basis.Z;
         var fw = new System.Numerics.Vector3(f.X, -f.Z, 0);
@@ -107,6 +142,15 @@ public partial class LiveSession
         // GuideCell takes the guide's point moved by (75, 75, -200), so this point lands on the cell
         guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
         await frames(10);
+        if (CubeCraft.Current?.Item?.ItemId != itemId)
+        {
+            int held = CubeCraft.Current?.Item?.ItemId ?? 0;
+            GD.Print($"live: housing {step}: craft item changed to {held} before place; aborting");
+            check($"{step}: craft holds {itemId} before place (held {held})", false);
+            SendCraftModeOff();
+            await until(() => !CubeCraft.InCubeMode, 60 * 5);
+            return;
+        }
         var stop = ConfirmPlacement();
         await until(() => HousingItemAt(key) == itemId, 60 * 5); await frames(30);
         GD.Print($"live: housing {step}: cell ({cx},{cy},{cz}) key 0x{key:x}, place {stop}, cube {HousingItemAt(key)}");
