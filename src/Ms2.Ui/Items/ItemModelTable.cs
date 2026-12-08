@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using System.Xml.Linq;
@@ -179,17 +180,21 @@ public sealed class ItemModelTable
     }
 
     readonly PackSet packs;
-    readonly Dictionary<int, Dictionary<int, Model>> files = new();
-    readonly Dictionary<int, Dictionary<int, IReadOnlyList<Asset>>> assetFiles = new();
+    // Read from every thread that asks (GameTables.Shared hands one table to every window and to the field's prefetch): a lookup
+    // is lock-free on a ConcurrentDictionary, a miss fills under one lock (re-checked inside, so a file is parsed once) and a
+    // filled per-file table is built whole before it is published and read only after.
+    readonly object fill = new();
+    readonly ConcurrentDictionary<int, Dictionary<int, Model>> files = new();
+    readonly ConcurrentDictionary<int, Dictionary<int, IReadOnlyList<Asset>>> assetFiles = new();
     // GMS2 (no itemmodel/<file>.xml): one itempreset file per preset asked for (PerFileTable.ItemModel), kept per preset
-    readonly Dictionary<int, bool> kmsFiles = new();
-    readonly Dictionary<int, Model> presetModels = new();
-    readonly Dictionary<int, IReadOnlyList<Asset>> presetAssets = new();
+    readonly ConcurrentDictionary<int, bool> kmsFiles = new();
+    readonly ConcurrentDictionary<int, Model> presetModels = new();
+    readonly ConcurrentDictionary<int, IReadOnlyList<Asset>> presetAssets = new();
 
     bool KmsFile(int file)
     {
-        if (!kmsFiles.TryGetValue(file, out var has)) kmsFiles[file] = has = packs.Exists("Xml", $"itemmodel/{file}.xml");
-        return has;
+        if (kmsFiles.TryGetValue(file, out var has)) return has;
+        lock (fill) return kmsFiles.GetOrAdd(file, f => packs.Exists("Xml", $"itemmodel/{f}.xml"));
     }
 
     public static readonly ItemModelTable Empty = new(null);
@@ -202,11 +207,12 @@ public sealed class ItemModelTable
         int file = (int)((uint)preset / 100000);                                   // ItemModelData::FUN_14054aec0
         if (packs != null && !KmsFile(file))
         {
-            if (!presetModels.TryGetValue(preset, out var pm))
-                presetModels[preset] = pm = PerFileTable.ItemModel(packs, (uint)preset) is { } row ? ModelOf(row) : null;
-            return pm;
+            if (presetModels.TryGetValue(preset, out var pm)) return pm;
+            lock (fill)
+                return presetModels.GetOrAdd(preset, p => PerFileTable.ItemModel(packs, (uint)p) is { } row ? ModelOf(row) : null);
         }
-        if (!files.TryGetValue(file, out var models)) files[file] = models = Load(file);
+        if (!files.TryGetValue(file, out var models))
+            lock (fill) models = files.GetOrAdd(file, Load);
         return models.TryGetValue(preset, out var m) ? m : null;
     }
 
@@ -216,11 +222,12 @@ public sealed class ItemModelTable
         int file = (int)((uint)preset / 100000);
         if (packs != null && !KmsFile(file))
         {
-            if (!presetAssets.TryGetValue(preset, out var pa))
-                presetAssets[preset] = pa = PerFileTable.ItemModel(packs, (uint)preset) is { } row ? ParseAssets(row) : Array.Empty<Asset>();
-            return pa;
+            if (presetAssets.TryGetValue(preset, out var pa)) return pa;
+            lock (fill)
+                return presetAssets.GetOrAdd(preset, p => PerFileTable.ItemModel(packs, (uint)p) is { } row ? ParseAssets(row) : Array.Empty<Asset>());
         }
-        if (!assetFiles.TryGetValue(file, out var byId)) assetFiles[file] = byId = LoadAssets(file);
+        if (!assetFiles.TryGetValue(file, out var byId))
+            lock (fill) byId = assetFiles.GetOrAdd(file, LoadAssets);
         return byId.TryGetValue(preset, out var list) ? list : Array.Empty<Asset>();
     }
 
