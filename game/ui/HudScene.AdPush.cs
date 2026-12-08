@@ -96,8 +96,16 @@ public partial class HudScene
             LocalPlayerReady = () => live == null || live.SelfObjectId >= 0,
             CanPush = buyer != null ? p => MeratProductRules.IsPushable(p, buyer) : null,
         };
-        c.BundleActivated += bundle => { if (!bundle.Minimized) OpenAdPushLimited(bundle); };
-        c.BundleRemoved += bundle => { if (adPushLimited?.Owner == bundle) CloseAdPushLimited(); };
+        c.BundleActivated += bundle =>
+        {
+            bundle.MinimizedChanged += OnAdPushBundleMinimizedChanged;
+            if (!bundle.Minimized) OpenAdPushLimited(bundle);
+        };
+        c.BundleRemoved += bundle =>
+        {
+            bundle.MinimizedChanged -= OnAdPushBundleMinimizedChanged;
+            if (adPushLimited?.Owner == bundle) CloseAdPushLimited();
+        };
         adPush = c;
         if (uiRoot != null)
         {
@@ -148,7 +156,11 @@ public partial class HudScene
         CloseAdPushLimited();
         menuModel ??= NewModel();
         var live = Net.LiveSession.Instance;
-        var c = new AdPushLimitedDialogController();
+        var c = new AdPushLimitedDialogController
+        {
+            ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            SalePrice = live != null ? live.SaleEvents.SalePrice : null,
+        };
         c.SetOwner(bundle, live?.AdBanners, Net.BannerImageService.Images, ClientLanguageIndex(),
             live?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         c.MinimizeToggled += (_, minimized) => { if (minimized) CloseAdPushLimited(); };
@@ -164,6 +176,16 @@ public partial class HudScene
         adPushLimited = c;
         adPushLimitedMovie = m;
         uiRoot.AddChild(m);
+    }
+
+    void OnAdPushBundleMinimizedChanged(AdPushEntityLimitedBundle bundle, bool minimized)
+    {
+        if (bundle == null || bundle.Removed) return;
+        if (minimized)
+        {
+            if (adPushLimited?.Owner == bundle) CloseAdPushLimited();
+        }
+        else OpenAdPushLimited(bundle);
     }
 
     void CloseAdPushLimited()

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Shop;
@@ -673,5 +674,107 @@ public sealed class AdPushDialogTests
         billCtrl.OnCallback("onClickBuy", Array.Empty<object>());
         Assert.That(sent, Has.Count.EqualTo(1));
         Assert.That(sent[0].PayType, Is.EqualTo(9), "confirmed packet must charge Red Meret (payType 9)");
+    }
+
+    [Test, GameData]
+    public void AdPushDialog_CreatesBadgeOnMinimizeUpdatesRemainHandlesClickMaximizeAndBuildsPackageTooltips()
+    {
+        var model = HudTests.Model();
+        model.HasLocalPlayer = true;
+        long now = 2000;
+        var push = new AdPushDialogController
+        {
+            ServerTime = () => now,
+            LocalPlayerReady = () => true,
+        };
+        var invoked = new List<string>();
+        var host = HudTests.Load(push, model);
+        host.Invoked += (_, method, _) => invoked.Add(method);
+        Assert.That(host.RT.Errors, Is.Empty);
+
+        // Synthetic mode 0x67 bundle with a real item sub-product for package tooltip (ASTooltip::FUN_1409e3190).
+        int itemId = model.Tables.Items.All.First().Id;
+        var product = MakeLimitedBundle(6001, salePrice: 300, currency: 1, subItemIds: new[] { itemId });
+        product.Premium.Value104 = 90;
+        var entity = push.AddBundle(product, minimized: true);
+        Assert.That(entity, Is.Not.Null);
+        push.Refresh(AdPushDialogController.FlagBundlesReady);
+
+        // Minimized activation creates badge via addLimitedBundle and populates m_remainTime.
+        Assert.That(invoked, Does.Contain("addLimitedBundle"));
+        Assert.That(entity.Badge, Is.Not.Null);
+        Assert.That(entity.RemainField, Is.Not.Null);
+        Assert.That(Ms2.Avm2.Rt.ToString(host.Get(entity.RemainField, "text")), Is.EqualTo("00:01:30"));
+
+        // Tick updates m_remainTime on the badge.
+        now = 2005;
+        push.Tick(1000);
+        Assert.That(Ms2.Avm2.Rt.ToString(host.Get(entity.RemainField, "text")), Is.EqualTo("00:01:25"));
+
+        // UIAdPushDialog::vfunc_49 (unit_140e3efd0_uiadpushdialog.cpp:385, 1093): badge tooltip with name while minimized.
+        var badgeTip = push.GetTooltip(new object[] { entity.Id });
+        Assert.That(badgeTip, Is.Not.Null);
+        Assert.That(badgeTip["tooltip"], Is.EqualTo("export_common_tooltip_item_package_and_name"));
+        Assert.That(badgeTip["itemName"], Is.EqualTo(product.Premium.Name));
+
+        // Clicking maximize on the badge toggles Minimized -> false.
+        var evClass = host.RT.GetClass("flash.events.Event");
+        host.Invoke(entity.Badge, "dispatchEvent", evClass.Construct("clickMaximize", false, false));
+        Assert.That(entity.Minimized, Is.False);
+
+        // UIAdPushDialog::MaximizeAll -> vfunc_11 (:1121) minimizes all open bundles.
+        push.MaximizeAll();
+        Assert.That(entity.Minimized, Is.True);
+
+        // Expiry removes badge via removeLimitedBundle.
+        now = 2100;
+        push.Tick(2000);
+        Assert.That(invoked, Does.Contain("removeLimitedBundle"));
+        Assert.That(push.Entities, Is.Empty);
+        Assert.That(host.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void AdPushLimitedDialog_BuildsFullProductTooltipMinimizesOnCloseAndSavesDragPosition()
+    {
+        var model = HudTests.Model();
+        model.HasLocalPlayer = true;
+        int itemId = model.Tables.Items.All.First().Id;
+        var product = MakeLimitedBundle(6002, salePrice: 250, currency: 1, subItemIds: new[] { itemId });
+        var bundle = new AdPushEntityLimitedBundle(1, product, minimized: false, index: 1, groupSize: 3);
+
+        var limited = new AdPushLimitedDialogController { ServerTime = () => 1000 };
+        limited.SetOwner(bundle);
+        bool minimized = false;
+        limited.MinimizeToggled += (_, m) => minimized = m;
+        var host = HudTests.Load(limited, model);
+        Assert.That(host.RT.Errors, Is.Empty);
+
+        // BuildInitData produces full ASMeratMarketLimitedProduct fields (productOID, productUIType=4, title, minimize=false).
+        var init = limited.BuildInitData();
+        Assert.That(init["productOID"], Is.EqualTo("P_6002"));
+        Assert.That(init["productUIType"], Is.EqualTo(4));
+        Assert.That(init["minimize"], Is.EqualTo(false));
+
+        // UIAdPushLimitedDialog::vfunc_49 (uiadpushlimiteddialog.cpp:291-303): package tooltip without name (bCompare=false).
+        var tip = limited.GetTooltip(Array.Empty<object>());
+        Assert.That(tip, Is.Not.Null);
+        Assert.That(tip["tooltip"], Is.EqualTo("export_common_tooltip_item_package"));
+
+        // vfunc_69 (:306-311): onCloseDialog minimizes back to the badge stack.
+        Assert.That(limited.OnCallback("onCloseDialog", Array.Empty<object>()), Is.True);
+        Assert.That((minimized, bundle.Minimized), Is.EqualTo((true, true)));
+
+        // vfunc_77 (:168-184): OnStopDrag saves maximized coordinates on owner.
+        host.Set(host.Entity, "x", 320.0);
+        host.Set(host.Entity, "y", 140.0);
+        limited.OnCallback("OnStopDrag", Array.Empty<object>());
+        Assert.That((bundle.MaximizeX, bundle.MaximizeY), Is.EqualTo((320f, 140f)));
+
+        // vfunc_43 (:335-355): multi-bundle stagger offset.
+        Assert.That(AdPushLimitedDialogController.ComputeStaggerOffset(0, 1, 400, 300), Is.EqualTo((0, 0)));
+        Assert.That(AdPushLimitedDialogController.ComputeStaggerOffset(0, 2, 400, 300), Is.EqualTo((0, -150)));
+        Assert.That(AdPushLimitedDialogController.ComputeStaggerOffset(1, 2, 400, 300), Is.EqualTo((0, 150)));
+        Assert.That(AdPushLimitedDialogController.ComputeStaggerOffset(2, 4, 400, 300), Is.EqualTo((200, -150)));
     }
 }
