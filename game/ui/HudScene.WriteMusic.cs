@@ -30,7 +30,7 @@ public partial class HudScene
             Notice = text => SystemNoticeText(text),
             Common = key => tables.Common(key) ?? "",
             CommonById = id => tables.Common(id) ?? "",
-            ItemName = it => tables.ItemName(it.Data.Id) ?? "",
+            ItemName = it => ItemTooltip.FormatName(tables, it),
             TextColor = tables.Items.TextColor,
         };
         writeMusic.Attach(mgr);

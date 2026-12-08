@@ -87,7 +87,7 @@ public sealed class RouletteDialogController : UiController
             if (item == null) continue;
             string bind = $"{TypeName}_{i + 1}";
             Model.ItemSlots[bind] = new ItemInfoSlot(bind, item, i, IconType, 0);   // CreateItemInfoSlot
-            Host.Invoke(Host.Entity, "bind", bind, (uint)(i + 1), item.IconPath ?? "", (int)item.Count);
+            Host.Invoke(Host.Entity, "bind", bind, (uint)(i + 1), item.GetIconPath(Model.Tables) ?? "", (int)item.Count);
             binds.Add(bind);
         }
         Host.Set(Host.Entity, "selectedIndex", 1);

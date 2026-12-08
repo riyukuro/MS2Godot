@@ -55,10 +55,31 @@ public sealed class Item
     public void SetCountClamped(int count) => Count = (uint)count < Data.SlotMax ? (uint)count : Data.SlotMax;
 
     /// <summary>
-    /// GetIconPath (:2319): the data's icon path. The other cases (a set name m_strName, UGC look, a music score's
-    /// instrument icon, a gem's icon) need the owned item's UGC / music / gem data, which is not ported.
+    /// The item data's icon path (CItemData::GetIconPath). Use <see cref="GetIconPath(GameTables)"/> when resolving a slot
+    /// or tooltip icon so gems that override CItem::GetIconPath (CGemPetSkin) resolve their icon from game tables.
     /// </summary>
     public string IconPath => Data.IconPath;
+
+    /// <summary>
+    /// CItem::GetIconPath (@0x140528590, item.cpp:2319): when the item carries a gem whose vfunc_9 is non-zero
+    /// (CItemGem::FUN_1405a7c60, itemgem.cpp:1053) — among all 12 CGemBase subclasses in itemgem.h, only CGemPetSkin
+    /// (type 11, @0x1405a9b20, itemgem.h:323) overrides it — returns CGemPetSkin::vfunc_10 (@0x1405a6c10,
+    /// itemgem.cpp:895-905): CPetDataTable::Find(m_nPetId) -> GetItemId(1) -> CItemData::GetIconPath(), or "" when
+    /// the pet or its item data is missing; otherwise returns Data.IconPath.
+    /// STILL-OPEN: m_strName, UGC look local path, and GetMusicIconPath (score instrument icon) are not ported here.
+    /// </summary>
+    public string GetIconPath(GameTables tables) => GetIconPath(Record, Data, tables);
+
+    /// <inheritdoc cref="GetIconPath(GameTables)"/>
+    public static string GetIconPath(Ms2.Net.Packets.EquipItem record, ItemData data, GameTables tables)
+    {
+        if (record is { GemType: 11 })
+        {
+            if (tables?.Pets.Find((uint)record.GemPetId) is not { } pet) return "";
+            return tables.Items.Get((int)pet.GetItemId())?.IconPath ?? "";
+        }
+        return data?.IconPath ?? "";
+    }
 
     /// <summary>GetUgcTag (:2065): with a UGC look whose m_n30 is set (CItemUgc::FUN_1406320e0), FUN_14088de00 of the data: 1 for an
     /// equipment item (type 1), 2 for an install item (type 6) or a UGC type (0x16), 3 for a ride item (type 9); else 0.</summary>

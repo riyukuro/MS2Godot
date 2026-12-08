@@ -48,10 +48,11 @@ public sealed class InteriorBuildDialogController : UiController, IMessageBoxLis
     public Action<int, int, IMessageBoxListener, string> ShowCommon = (id, type, l, tag) => MessageBoxQueue.ShowCommon(id, type, l, tag);
     /// <summary>GetStringCommon by id.</summary>
     public Func<int, string> Text;
-    /// <summary>CItem::FUN_140527b10: the item's name.</summary>
-    public Func<Item, string> ItemName = _ => "";
+    /// <summary>CItem::FUN_140527b10: the item's name (null uses <see cref="ItemTooltip.FormatName"/>).</summary>
+    public Func<Item, string> ItemName;
 
     string T(int id) => Text != null ? Text(id) ?? "" : Model?.Tables.Common(id) ?? "";
+    string NameOf(Item item) => ItemName != null ? ItemName(item) ?? "" : Model != null ? ItemTooltip.FormatName(Model.Tables, item) : "";
 
     /// <summary>FUN_140f4b4c0 (@0x140f4b4c0): the uid kept (the opener opens the dialog).</summary>
     public void SetItem(long uid) => ItemUid = uid;
@@ -85,7 +86,7 @@ public sealed class InteriorBuildDialogController : UiController, IMessageBoxLis
     {
         if (Find(ItemUid) is not { Data: { } data } item) return null;
         if (PackageIndoorSize(PackageOf(item)) is not { } size) return null;
-        return (data.Movie ?? "", ClientFormat.Format(T(PackageNameText), ItemName(item)), T(PackageDescText), T(InstallNameText),
+        return (data.Movie ?? "", ClientFormat.Format(T(PackageNameText), NameOf(item)), T(PackageDescText), T(InstallNameText),
             ClientFormat.Format(T(InstallDescText), size));
     }
 

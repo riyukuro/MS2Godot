@@ -69,7 +69,7 @@ public sealed partial class ItemTooltip
         SetItemStatusSet(item);                                                   // FUN_1409c8020
         SetItemSocket(item);
         SetItemMerge(item);
-        Data["iconPath"] = item.IconPath;                                         // SetItemIconPath (FUN_14016a730: to wide text)
+        Data["iconPath"] = item.GetIconPath(Tables);                              // SetItemIconPath (FUN_14016a730: to wide text)
         SetSellPrice(item);                                                       // SetItemSellPrice
         SetNotExchange(item);
         SetItemCreateTime(item);
@@ -137,27 +137,33 @@ public sealed partial class ItemTooltip
     /// field that shows the name draws html, so the parts a player wrote (the UGC look's name, the music title and notified
     /// name, the pet's name) are <see cref="PlayerText.Escape"/>d: shown as typed, never as a tag or link.
     /// </summary>
-    public string Name(Item item)
+    public string Name(Item item) => FormatName(Tables, item);
+
+    /// <summary>
+    /// Static entry point for <see cref="Name(Item)"/> (CItem::FUN_140527b10, item.cpp:2264) so callers that only need the
+    /// formatted name do not allocate a throwaway <see cref="ItemTooltip"/> and <see cref="AsTooltip"/> dictionary.
+    /// </summary>
+    public static string FormatName(GameTables tables, Item item)
     {
         static string P(string s) => PlayerText.Escape(s);
         var d = item.Data;
         var rec = item.Record;
-        string name = Tables.ItemName(d.Id);
-        if (rec?.HasUgc == true && rec.Ugc != null) return UgcItemName(rec.Ugc, name);
+        string name = tables.ItemName(d.Id);
+        if (rec?.HasUgc == true && rec.Ugc != null) return UgcItemName(tables, rec.Ugc, name);
         if (d.IsScoreItem) return MusicTitle(item, name);
         if (d.IsPetItem)
         {
             if (!string.IsNullOrEmpty(rec?.PetName)) name = P(rec.PetName);         // m_strB8
-            return Tables.Pets.TypeOf((uint)d.PetId) switch
+            return tables.Pets.TypeOf((uint)d.PetId) switch
             {
-                1 => Format(Tables.Common(0xcd6), name),                            // FormatStringId(0xcd6, name)
-                int => Format(Tables.Common(0xcd5), name),
+                1 => Format(tables.Common(0xcd6), name),                            // FormatStringId(0xcd6, name)
+                int => Format(tables.Common(0xcd5), name),
                 null => name,
             };
         }
-        if (d.OpenGachaBoxParam0 != 0 || Tables.GachaBoxes.IsCoinItem(d.Id)) return name;
-        if (d.IsGemItem && GemName(item) is { Length: > 0 } gem) return name + gem;
-        if (item.UnlimitedEnchantLevel > 0) return Format(Common("s_word_item_unlimited_enchant"), item.UnlimitedEnchantLevel, name);
+        if (d.OpenGachaBoxParam0 != 0 || tables.GachaBoxes.IsCoinItem(d.Id)) return name;
+        if (d.IsGemItem && GemName(tables, item) is { Length: > 0 } gem) return name + gem;
+        if (item.UnlimitedEnchantLevel > 0) return Format(tables.Common("s_word_item_unlimited_enchant") ?? "", item.UnlimitedEnchantLevel, name);
         if (item.EnchantLevel > 0) return "+" + item.EnchantLevel.ToString(CultureInfo.InvariantCulture) + " " + name;
         return name;
     }
@@ -169,9 +175,12 @@ public sealed partial class ItemTooltip
     /// test (CGameEventValueManager shutdown value 0xb for kinds 0xc9 / 0xd1 empties the path) is not ported, so such a
     /// look always has its path.
     /// </summary>
-    public string UgcItemName(Ms2.Net.Packets.UgcLook look, string fallback)
+    public string UgcItemName(Ms2.Net.Packets.UgcLook look, string fallback) => UgcItemName(Tables, look, fallback);
+
+    /// <inheritdoc cref="UgcItemName(Ms2.Net.Packets.UgcLook, string)"/>
+    public static string UgcItemName(GameTables tables, Ms2.Net.Packets.UgcLook look, string fallback)
     {
-        if (look.State == 2) return Tables.Common(0xf4);
+        if (look.State == 2) return tables.Common(0xf4);
         bool localPath = look.Flag30 != 0 && (look.Url.Contains("item/", StringComparison.Ordinal) || look.Url.Contains("blueprint/", StringComparison.Ordinal));
         return localPath ? PlayerText.Escape(look.ItemName) : fallback;
     }
@@ -195,7 +204,7 @@ public sealed partial class ItemTooltip
     /// CItem::GetGemName (@0x140529de0) through CItemGem::FUN_1405a7d60: the gem's vfunc_11, which only CGemPetSkin
     /// (type 11) fills: string table 0x3b (petname) of its pet id (@0x1405a6d50); "" for any other gem or none.
     /// </summary>
-    string GemName(Item item) => item.Record is { GemType: 11 } rec ? Tables.StringTableText(0x3b, rec.GemPetId) : "";
+    static string GemName(GameTables tables, Item item) => item.Record is { GemType: 11 } rec ? tables.StringTableText(0x3b, rec.GemPetId) : "";
 
     /// <summary>CItem::FUN_140525790 (item.cpp:825): a custom-note score with a non-empty music block (writer set).</summary>
     static bool IsWrittenCustomScore(Item item) =>

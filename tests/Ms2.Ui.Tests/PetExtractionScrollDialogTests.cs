@@ -35,7 +35,7 @@ public class PetExtractionScrollDialogTests
         public bool WasClosed;
         public int InventoryRedraws;
 
-        public Rig()
+        public Rig(bool defaultItemName = false)
         {
             if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
             Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
@@ -49,7 +49,7 @@ public class PetExtractionScrollDialogTests
             C.Notice = Notices.Add;
             C.ShowBox = Boxes.Add;
             C.Text = k => k == "s_petextraction_success" ? "made {0}" : k;
-            C.ItemName = i => "item" + i.ItemId;
+            if (!defaultItemName) C.ItemName = i => "item" + i.ItemId;
             C.Closed += () => WasClosed = true;
             C.InventoryButtons += () => InventoryRedraws++;
             Make(ScrollUid, Model.Tables.GemPetSkinBaseItemID is var g && Model.Tables.Items.Get((int)g) != null ? (int)g : PetItemId);
@@ -224,5 +224,71 @@ public class PetExtractionScrollDialogTests
         for (int i = 0; i < 300 && !r.C.IsClosed; i++) r.Host.Player.Tick();
         Assert.That(r.C.IsClosed, Is.True);
         Assert.That(closedAtRedraw, Is.EqualTo(new[] { true }), "vfunc_26: RefreshInventoryDialog once, on the unload");
+    }
+
+    [Test, GameData]
+    public void DroppedPetPreviewUsesClientIconAndFullNames()
+    {
+        // UIPetExtractionScrollDialog::FUN_140e71d40 (@0x140e71d40, uipetextractionscrolldialog.cpp:377, 381) and
+        // vfunc_79 (@0x140e712e0, :256) format names with CItem::FUN_140527b10 (ItemTooltip.Name), and the Result slot
+        // resolves CGemPetSkin::vfunc_10 (@0x1405a6c10, itemgem.cpp:895-905) for its icon.
+        var r = new Rig(defaultItemName: true);
+        var tables = r.Model.Tables;
+        var pet = tables.Pets.Find(61000002) is { EnablePetExtraction: true } slime
+            && tables.Items.Get((int)slime.GetItemId()) is { IsPetItem: true }
+            ? slime : r.Pet;
+        int petItemId = (int)pet.GetItemId();
+        var petItemData = tables.Items.Get(petItemId);
+        Assert.That(petItemData, Is.Not.Null);
+
+        r.Make(PetUid, petItemId);
+        r.C.DropPet(PetUid);
+        var badge = r.C.Badge;
+        Assert.That(badge, Is.Not.Null);
+
+        // Result slot icon resolves from the pet's item, not badge 70100000's Data.IconPath
+        var slotObj = r.C.GetBinding("PetExtractionScrollDialog.1");
+        Assert.That(slotObj, Is.Not.Null);
+        string slotIcon = Rt.ToString(r.Host.Get(slotObj, "iconPath"));
+        Assert.That(slotIcon, Is.EqualTo(petItemData.IconPath));
+        Assert.That(slotIcon, Is.Not.Empty);
+        Assert.That(slotIcon, Is.Not.EqualTo(badge.Data.IconPath));
+
+        // Result slot tooltip resolves both iconPath and full gem name (table 1 + table 0x3b)
+        string baseName = tables.ItemName(badge.ItemId);
+        string petName0x3b = tables.StringTableText(0x3b, pet.Id);
+        Assert.That(baseName, Is.Not.Empty);
+        Assert.That(petName0x3b, Is.Not.Empty, $"table 0x3b pet name for {pet.Id}");
+        string expectedBadgeName = baseName + petName0x3b;
+        var tip = r.C.GetSlotTooltip("PetExtractionScrollDialog.1");
+        Assert.That(tip["iconPath"], Is.EqualTo(petItemData.IconPath));
+        Assert.That(tip["itemName"], Is.EqualTo(expectedBadgeName));
+
+        // setData populates m_result.m_name with the full badge name (not bare itemname.xml)
+        string resultHtml = Rt.ToString(r.Host.Get(r.Host.Get(r.Clip("m_result"), "m_name"), "htmlText"));
+        Assert.That(resultHtml, Does.Contain(expectedBadgeName));
+
+        // OnResult formats s_petextraction_success with the full badge name too
+        var rec = new EquipItem { Id = badge.ItemId, Uid = BadgeUid, GemType = 11 };
+        r.Make(BadgeUid, badge.ItemId, rec);
+        r.C.OnResult(new PetSkinBadge(PetSkinBadge.Extracted, PetUid, BadgeUid, (int)pet.Id));
+        Assert.That(r.Notices, Is.EqualTo(new[] { "made " + expectedBadgeName }));
+
+        // Whole-list sweep of extractable pets: CGemPetSkin::vfunc_11 (table 0x3b) matches CItem::FUN_140527b10
+        int totalExt = 0, withName = 0, missingName = 0;
+        var probe = Item.Create(tables.Items, badge.ItemId, badge.Rarity);
+        var tipHelper = new ItemTooltip(r.Model, 0);
+        foreach (uint pid in tables.Pets.Ids)
+        {
+            if (tables.Pets.Find(pid) is not { EnablePetExtraction: true }) continue;
+            totalExt++;
+            string pn = tables.StringTableText(0x3b, pid);
+            probe.Record = new EquipItem { Id = badge.ItemId, GemType = 11, GemPetId = (int)pid };
+            string expected = pn.Length > 0 ? baseName + pn : baseName;
+            Assert.That(tipHelper.Name(probe), Is.EqualTo(expected), $"pet {pid}");
+            if (pn.Length > 0) withName++; else missingName++;
+        }
+        TestContext.Out.WriteLine($"extractable pets: {totalExt}, table 0x3b named: {withName}, blank (matches CStringTable): {missingName}");
+        Assert.That(withName, Is.GreaterThan(0));
     }
 }

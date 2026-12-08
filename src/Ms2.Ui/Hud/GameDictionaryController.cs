@@ -261,7 +261,7 @@ public sealed class GameDictionaryController : UiController
                     var tip = new ItemTooltip(Model, 0x800) { Owner = Owner(), Localize = Localize };
                     tip.Fill(item);                                                     // FUN_1409e0d40
                     detail["tooltipData"] = tip.Data;
-                    detail["iconPath"] = item.IconPath ?? "";
+                    detail["iconPath"] = item.GetIconPath(t) ?? "";
                 }
                 break;
             }

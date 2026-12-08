@@ -150,7 +150,7 @@ public sealed class WhisperNotifyController : UiController
         var slot = new List<(string, object)>
         {
             ("itemGUID", FormatId(item.Uid)),                       // SetItemGUID(FUN_140719a80(uid))
-            ("iconPath", string.IsNullOrEmpty(ugcIcon) ? item.IconPath ?? "" : ugcIcon),   // SetIconPathString(strUgcPath or GetIconPath)
+            ("iconPath", string.IsNullOrEmpty(ugcIcon) ? item.GetIconPath(Model?.Tables) ?? "" : ugcIcon),   // SetIconPathString(strUgcPath or GetIconPath)
             ("itemGrade", item.Rarity),                             // SetItemGrade
         };
         if (item.Data.SlotMax > 1 && item.Count > 0)                // SetItemCountValue: n > 0 only

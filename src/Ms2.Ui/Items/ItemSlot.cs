@@ -74,7 +74,7 @@ public static class ItemSlot
             slot.Add(("itemPcBang", data.PCBang ? 1 : 0));                         // SetItemPcBang(bool): SetIntMember(b != false)
             slot.Add(("itemVIP", data.Vip ? 1 : 0));
             slot.Add(("itemWedding", data.Wedding ? 1 : 0));
-            slot.Add(("iconPath", item.IconPath));                                 // SetIconPathString: SetWStringMember
+            slot.Add(("iconPath", item.GetIconPath(model.Tables)));                // SetIconPathString: SetWStringMember
             if (item.UgcTag != 0) slot.Add(("ugctag", item.UgcTag));               // SetUgcTag (:1000): not for 0
             if (hasPlayer) SkillCooldown(slot, item, model, sources);
             // SetItemEnchant (:1081): CItemEnchantInfo::FUN_14058c8a0 is always false (itemenchantinfo.cpp:138), so no
@@ -89,7 +89,7 @@ public static class ItemSlot
             Season(slot, data, model.Tables.GachaBoxes);
         }
         if ((flags & 0x400) != 0) slot.Add(("disableDrag", 1));                     // DisableDrag (:946)
-        if ((flags & 0x800) != 0) slot.Add(("itemName", new ItemTooltip(model, 0).Name(item)));   // SetItemName(CItem::FUN_140527b10) (:1305)
+        if ((flags & 0x800) != 0) slot.Add(("itemName", ItemTooltip.FormatName(model.Tables, item)));   // SetItemName(CItem::FUN_140527b10) (:1305)
         // SetItemEquip (:1306): an equipment item the local MyPC wears (GetEquipByUid); nothing otherwise
         if ((flags & 0x20) != 0 && hasPlayer && data.IsEquip && sources?.Wears is { } wears && wears(item.Uid))
             slot.Add(("itemEquip", 1));

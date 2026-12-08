@@ -233,4 +233,122 @@ public class ItemSlotTests
         stack.Uid = 77;
         Assert.That(Marked(stack, true, worn), Is.False);                                       // not equipment
     }
+
+    [Test]
+    [GameData]
+    public void PetSkinBadgeResolvesIconFromPetItem()
+    {
+        // CItem::GetIconPath (@0x140528590, item.cpp:2331-2333) -> CGemPetSkin::vfunc_9 / vfunc_10 (@0x1405a6c10, itemgem.cpp:895-905):
+        // only gem type 11 overrides vfunc_9 (1) and resolves CPetDataTable::Find(petId) -> GetItemId(1) -> CItemData::GetIconPath();
+        // all other 11 gem types inherit CGemBase::vfunc_9 (0) and keep Data.IconPath.
+        var model = NewModel();
+        var tables = model.Tables;
+        int badgeId = (int)tables.GemPetSkinBaseItemID;
+        var badge = Item.Create(tables.Items, badgeId, 1);
+        Assert.That(badge, Is.Not.Null, $"gemPetSkinBaseItemID {badgeId}");
+
+        int extractable = 0, withItem = 0, resolved = 0;
+        foreach (uint petId in tables.Pets.Ids)
+        {
+            var pet = tables.Pets.Find(petId);
+            if (pet is not { EnablePetExtraction: true }) continue;
+            extractable++;
+            var petItem = tables.Items.Get((int)pet.GetItemId());
+            if (petItem == null) continue;
+            withItem++;
+            badge.Record = new Ms2.Net.Packets.EquipItem { Id = badgeId, GemType = 11, GemPetId = (int)pet.Id };
+            string slotIcon = (string)Slot(model, badge, 0x11)["iconPath"];
+            var tip = new ItemTooltip(model, 0x20);
+            Assert.That(tip.Fill(badge), Is.True);
+            string tipIcon = (string)tip.Data["iconPath"];
+            Assert.That(slotIcon, Is.EqualTo(petItem.IconPath), $"slot icon for pet {pet.Id}");
+            Assert.That(tipIcon, Is.EqualTo(petItem.IconPath), $"tooltip icon for pet {pet.Id}");
+            Assert.That(slotIcon, Is.Not.Empty, $"non-empty icon for pet {pet.Id}");
+            Assert.That(slotIcon, Is.Not.EqualTo(badge.Data.IconPath), $"must not fall back to badge {badgeId} icon");
+            resolved++;
+        }
+        TestContext.Out.WriteLine($"extractable pets: {extractable}, with item data: {withItem}, resolved icons: {resolved}");
+        Assert.That(resolved, Is.GreaterThan(0));
+
+        // Unknown pet on type 11 returns "" (CGemPetSkin::vfunc_9 returns 1 even when CPetDataTable::Find is null)
+        badge.Record = new Ms2.Net.Packets.EquipItem { Id = badgeId, GemType = 11, GemPetId = 0 };
+        Assert.That(Slot(model, badge, 0x11)["iconPath"], Is.EqualTo(""));
+        var emptyTip = new ItemTooltip(model, 0x20);
+        Assert.That(emptyTip.Fill(badge), Is.True);
+        Assert.That(emptyTip.Data["iconPath"], Is.EqualTo(""));
+
+        // Non-pet-skin gem types (1..10, 12) inherit CGemBase::vfunc_9 = 0 and keep Data.IconPath
+        foreach (byte gemType in new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12 })
+        {
+            badge.Record = new Ms2.Net.Packets.EquipItem { Id = badgeId, GemType = gemType, GemPetId = 61000002 };
+            Assert.That(Slot(model, badge, 0x11)["iconPath"], Is.EqualTo(badge.Data.IconPath), $"gem type {gemType}");
+            var otherTip = new ItemTooltip(model, 0x20);
+            Assert.That(otherTip.Fill(badge), Is.True);
+            Assert.That(otherTip.Data["iconPath"], Is.EqualTo(badge.Data.IconPath), $"tooltip gem type {gemType}");
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void Flag0x800NameDoesNotAllocateTooltip()
+    {
+        // ItemSlot.Build flag 0x800 formats itemName through static ItemTooltip.FormatName without allocating a throwaway
+        // ItemTooltip and AsTooltip dictionary per call. Use a score item (returns before GachaBoxes.IsCoinItem) so the
+        // only remaining per-call allocation is GameTables.ItemName's id.ToString (~40 B/call vs ~250+ B/call with new ItemTooltip).
+        var model = NewModel();
+        var data = new[] { 35000001, 35000002, 35000003, 20300327 }
+            .Select(model.Tables.Items.Get)
+            .FirstOrDefault(d => d != null && (d.IsScoreItem || d.OpenGachaBoxParam0 != 0));
+        Assert.That(data, Is.Not.Null);
+        var item = Item.Create(data, 0);
+        string expected = model.Tables.ItemName(item.ItemId);
+        Assert.That(expected, Is.Not.Empty);
+        var slot = new List<(string, object)>(4);
+        for (int i = 0; i < 16; i++)
+        {
+            slot.Clear();
+            Assert.That(ItemSlot.Build(slot, item, false, 0x800, model), Is.True);
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            slot.Clear();
+            ItemSlot.Build(slot, item, false, 0x800, model);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        TestContext.Out.WriteLine($"100x ItemSlot.Build(0x800) item {item.ItemId} allocated {allocated} B ({allocated / 100.0:0.0} B/call)");
+        Assert.That(slot.Count, Is.EqualTo(1));
+        Assert.That(slot[0], Is.EqualTo(("itemName", (object)expected)));
+        Assert.That(allocated, Is.LessThanOrEqualTo(8000), "ItemSlot 0x800 should not allocate an ItemTooltip/AsTooltip per call");
+    }
+
+    [Test]
+    [GameData]
+    public void SkillSlotIconNameResolvesPetSkinBadgeFromGameTables()
+    {
+        // SkillSlot::GetIconName (@0x141760690, skillslot.cpp:1192-1198) wired via Item.GetIconPath(EquipItem, ItemData, GameTables)
+        var model = NewModel();
+        var tables = model.Tables;
+        int badgeId = (int)tables.GemPetSkinBaseItemID;
+        var pet = tables.Pets.Find(61000002) is { EnablePetExtraction: true } slime
+            && tables.Items.Get((int)slime.GetItemId()) != null
+            ? slime
+            : tables.Pets.Ids.Select(tables.Pets.Find).FirstOrDefault(p => p.EnablePetExtraction && tables.Items.Get((int)p.GetItemId()) != null);
+        Assert.That(pet, Is.Not.Null);
+        string petIcon = tables.Items.Get((int)pet.GetItemId()).IconPath;
+        var rec = new Ms2.Net.Packets.EquipItem { Id = badgeId, Uid = 55, GemType = 11, GemPetId = (int)pet.Id };
+        var w = new Ms2.Ui.Skills.SlotWorld
+        {
+            Tables = tables.Skills,
+            ItemData = tables.Items.Get,
+            ItemIcon = e => Item.GetIconPath(e, tables.Items.Get(e.Id), tables),
+            Inventory = new[] { rec },
+            TabOf = id => id == badgeId ? 10 : -1,
+        };
+        Assert.That(new Ms2.Ui.Skills.SkillSlotState(w, 0, badgeId, 55).IconName(), Is.EqualTo(petIcon));
+        rec.GemPetId = 0;
+        Assert.That(new Ms2.Ui.Skills.SkillSlotState(w, 0, badgeId, 55).IconName(), Is.EqualTo(""));
+        rec.GemType = 1;
+        Assert.That(new Ms2.Ui.Skills.SkillSlotState(w, 0, badgeId, 55).IconName(), Is.EqualTo(tables.Items.Get(badgeId).IconPath));
+    }
 }

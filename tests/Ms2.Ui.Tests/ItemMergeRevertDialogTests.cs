@@ -40,7 +40,7 @@ public class ItemMergeRevertDialogTests
         public UiHost Host;
         public int[] Ids;
 
-        public Rig()
+        public Rig(bool defaultItemName = false)
         {
             Packs();
             Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
@@ -50,8 +50,8 @@ public class ItemMergeRevertDialogTests
             C.Find = u => Inv.GetValueOrDefault(u);
             C.Notice = Notices.Add;
             C.DoneNotice = Done.Add;
-            C.Text = k => k;
-            C.ItemName = i => "item" + i.ItemId;
+            C.Text = k => k == "s_item_merge_option_revert" && defaultItemName ? "reverted {0}" : k;
+            if (!defaultItemName) C.ItemName = i => "item" + i.ItemId;
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
@@ -257,5 +257,30 @@ public class ItemMergeRevertDialogTests
         Assert.That(r.C.LastPrice, Is.EqualTo(expected));
         r.C.RemoveFromSlot();
         Assert.That(r.C.LastPrice, Is.EqualTo(0L));
+    }
+
+    [GameData]
+    [Test]
+    public void DefaultItemNameUsesClientFormatForEnchantedItem()
+    {
+        // UIItemMergeRevertDialog::FUN_140e4c630 / FUN_140e4cda0 (uiitemmergerevertdialog.cpp:205, 216) format the item name
+        // via CItem::FUN_140527b10 (ItemTooltip.FormatName), keeping the +N enchant prefix.
+        var r = new Rig(defaultItemName: true);
+        var (_, item) = r.Pair(itemRarity: 3);
+        item.EnchantLevel = 15;
+        string expected = "+15 " + r.Model.Tables.ItemName(item.ItemId);
+        r.C.UseFromInventory(item);
+        string shown = "";
+        void Walk(Ms2.Avm2.Flash.AsDisplayObject d)
+        {
+            if (d is Ms2.Avm2.Flash.AsTextField tf && tf.Text?.Contains(expected) == true)
+                shown = tf.Text;
+            if (d is Ms2.Avm2.Flash.AsContainer c)
+                foreach (var ch in c.Children) Walk(ch);
+        }
+        Walk(r.Host.Player.Root);
+        Assert.That(shown, Does.Contain(expected));
+        r.C.ShowReverted(item);
+        Assert.That(r.Done.Single(), Is.EqualTo("reverted " + expected));
     }
 }

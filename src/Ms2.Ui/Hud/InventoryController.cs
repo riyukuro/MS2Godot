@@ -488,7 +488,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
 
     /// <summary>The fed player state, else one with only the model's tables and level (no job system: no cooldown shows).</summary>
     Skills.SlotWorld World() => SlotWorld?.Invoke()
-        ?? new Skills.SlotWorld { Tables = Model.Tables.Skills, ItemData = Model.Tables.Items.Get, Level = Model.Player.Level, HasPc = Model.HasLocalPlayer };
+        ?? new Skills.SlotWorld { Tables = Model.Tables.Skills, ItemData = Model.Tables.Items.Get, ItemIcon = e => Item.GetIconPath(e, Model.Tables.Items.Get(e.Id), Model.Tables), Level = Model.Player.Level, HasPc = Model.HasLocalPlayer };
 
     /// <summary>The skill the item in bag cell <paramref name="i"/> of the shown tab casts; null = an empty cell or none.</summary>
     uint? ItemSkillId(int i)

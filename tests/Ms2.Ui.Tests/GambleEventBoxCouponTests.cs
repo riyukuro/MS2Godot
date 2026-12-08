@@ -416,4 +416,33 @@ public class GambleEventBoxCouponTests
         Assert.That(c.OnCallback("onHide", Array.Empty<object>()), Is.True);
         Assert.That((hidden, c.Showing, c.ButtonShown, c.Mode), Is.EqualTo((1, false, false, 0)));
     }
+
+    [Test]
+    [GameData]
+    public void GambleBindResolvesPetSkinBadgeIcon()
+    {
+        // UIGambleDialog::SetResultItems (uigambledialog.cpp:180) passes spItem->GetIconPath() to bind;
+        // for a pet skin badge (GemType 11), CGemPetSkin::vfunc_10 resolves the pet's item icon path.
+        var c = new GambleDialogController();
+        var (host, model) = Load(c);
+        var tables = model.Tables;
+        int badgeId = (int)tables.GemPetSkinBaseItemID;
+        var pet = tables.Pets.Find(61000002) is { EnablePetExtraction: true } slime
+            && tables.Items.Get((int)slime.GetItemId()) != null
+            ? slime
+            : tables.Pets.Ids.Select(tables.Pets.Find).FirstOrDefault(p => p.EnablePetExtraction && tables.Items.Get((int)p.GetItemId()) != null);
+        Assert.That(pet, Is.Not.Null);
+        string expectedIcon = tables.Items.Get((int)pet.GetItemId()).IconPath;
+        Assert.That(expectedIcon, Is.Not.Empty);
+        var badge = Item.Create(tables.Items, badgeId, 1);
+        Assert.That(badge, Is.Not.Null);
+        badge.Record = new Ms2.Net.Packets.EquipItem { Id = badgeId, GemType = 11, GemPetId = (int)pet.Id };
+        c.RewardItems = () => new[] { badge };
+
+        c.OnGamble(GambleMessage.Open);
+
+        string boundIcon = Rt.ToString(host.Get(host.Get(host.Entity, "m_iconPaths"), "1"));
+        Assert.That(boundIcon, Is.EqualTo(expectedIcon), "bind should pass the pet's item icon path");
+        Assert.That(boundIcon, Is.Not.EqualTo(badge.Data.IconPath), "bind must not pass badge 70100000's missing Data.IconPath");
+    }
 }

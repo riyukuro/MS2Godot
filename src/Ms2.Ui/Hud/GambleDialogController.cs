@@ -94,7 +94,7 @@ public sealed class GambleDialogController : UiController
             string bind = $"{TypeName}_{i + 1}";
             var (name, flag) = ResultName(item, tooltip);
             Model.ItemSlots[bind] = new ItemInfoSlot(bind, item, i, IconType, 0);   // CreateItemInfoSlot
-            Host.Invoke(Host.Entity, "bind", bind, (uint)(i + 1), name, item.IconPath ?? "", flag);
+            Host.Invoke(Host.Entity, "bind", bind, (uint)(i + 1), name, item.GetIconPath(Model.Tables) ?? "", flag);
             binds.Add(bind);
             shown.Add(item);
         }

@@ -63,9 +63,9 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
         }
         return (long)meso;
     }
-    /// <summary>The common string of a key and the item's name (CItem::FUN_140528160 / FUN_140527b10).</summary>
+    /// <summary>The common string of a key and the item's name (CItem::FUN_140528160 / FUN_140527b10; null uses <see cref="ItemTooltip.FormatName"/>).</summary>
     public Func<string, string> Text;
-    public Func<Item, string> ItemName = _ => "";
+    public Func<Item, string> ItemName;
     public event Action Closed;
 
     /// <summary>m_nItemUid: the scroll (SetItemUid).</summary>
@@ -75,6 +75,7 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
     bool closing;
 
     string T(string key) => Text != null ? Text(key) ?? key : Model?.Tables.Common(key) ?? key;
+    string NameOf(Item item) => ItemName != null ? ItemName(item) ?? "" : Model != null ? ItemTooltip.FormatName(Model.Tables, item) : "";
 
     /// <summary>UIItemMergeRevertDialog::SetItemUid(CItem*): the scroll that opened the dialog.</summary>
     public void SetItemUid(Item scroll) => ScrollUid = scroll?.Uid ?? 0;
@@ -155,7 +156,7 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
         string text = OptionText = Ms2.Formats.World.ReservedWords.StripTags(ClientFormat.Format("{0}{1}", T("s_tooltip_itemoption_kinds_merge"), OptionDescription(item)));
         long price = LastPrice = RevertMeso(item.Rarity, item.Data.EquipSubtype);
         Host.Invoke(Host.Entity, "setData", Host.Obj(
-            ("isReady", 0), ("binding", TypeName), ("name", ItemName(item)), ("optionStr", text),
+            ("isReady", 0), ("binding", TypeName), ("name", NameOf(item)), ("optionStr", text),
             ("enabled", CheckItem(item) == CheckOk), ("itemGUID", item.Uid.ToString(CultureInfo.InvariantCulture)),
             ("price", price)));
     }
@@ -185,7 +186,7 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
     public void ShowReverted(Item item)
     {
         if (closing || item == null) return;
-        DoneNotice(ClientFormat.Format(T("s_item_merge_option_revert"), ItemName(item)));
+        DoneNotice(ClientFormat.Format(T("s_item_merge_option_revert"), NameOf(item)));
         Close();
     }
 
