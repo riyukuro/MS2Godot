@@ -104,6 +104,10 @@ public class QuizEventPacketTests
         Assert.That(Bytes(new UgcOxRequest(UgcOxRequest.SubPromote)), Is.EqualTo(new byte[] { 10, 1 }));
         Assert.That(Bytes(new UgcOxRequest(UgcOxRequest.SubStart)), Is.EqualTo(new byte[] { 10, 7 }));
         Assert.That(Bytes(new UgcOxRequest(UgcOxRequest.SubFinish)), Is.EqualTo(new byte[] { 10, 8 }));
+        Assert.That(Bytes(new UgcOxRequest(UgcOxRequest.SubNext)), Is.EqualTo(new byte[] { 10, 0x10 }));
+        Assert.That(Bytes(new UgcOxRequest(UgcOxRequest.SubRemoveWall)), Is.EqualTo(new byte[] { 10, 0x11 }));
+        Assert.That(Bytes(new UgcOxRequest(UgcOxRequest.SubResurrect)), Is.EqualTo(new byte[] { 10, 0x12 }));
+        Assert.That(Bytes(new UgcOxAnswer(0)), Is.EqualTo(new byte[] { 10, 0xb, 0 }));
         Assert.That(Bytes(new UgcOxAnswer(1)), Is.EqualTo(new byte[] { 10, 0xb, 1 }));
         Assert.That(Bytes(new UgcOxMoveRequest(1, 2)), Is.EqualTo(new byte[] { 10, 5, 1, 0, 0, 0, 2, 0, 0, 0 }));
         Assert.That(Bytes(new UgcOxCreateRequest(0x0102, 3, 4)), Is.EqualTo(new byte[] { 10, 0, 2, 1, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0 }));
