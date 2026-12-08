@@ -135,6 +135,7 @@ public static class PlayerLook
         int rebuilt = d.Equip.SlotsRebuilt;
         if (rebuilt == 0 && !always) return 0;
         player.SetWeapons(EquipApplier.RigOf(visual));
+        player.DyeCycles = EquipApplier.DyeCyclesOf(visual);
         int face = d.Equip.FaceItem(visual);
         if (face != faceBefore)
         {

@@ -176,7 +176,7 @@ public partial class LiveSession
     /// effects (PCBase::vfunc_120 / 121, pcbase.cpp:3325-3329, :3416-3422). StateDead's kept one (m_nEffect) is
     /// <see cref="StartDeathEffect"/>.
     /// </summary>
-    void PlayOwnCommonEffect(string key)
+    internal void PlayOwnCommonEffect(string key)
     {
         if (player == null || !IsInstanceValid(player)) return;
         string path;

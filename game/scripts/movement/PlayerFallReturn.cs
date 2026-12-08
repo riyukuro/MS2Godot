@@ -130,7 +130,7 @@ public partial class Player
     {
         MoveState.Idle => 1, MoveState.Walk => 2, MoveState.Land => 4, MoveState.Fall => 5, MoveState.Jump => 6,
         MoveState.Ladder => 8, MoveState.Rope => 9, MoveState.Dead => 0xc, MoveState.Hit => 0xd, MoveState.Revival => 0x18, MoveState.Dash => 20, MoveState.Swim => 27, MoveState.SwimDash => 0x1c, MoveState.Climb => 29, MoveState.Hold => 0x20, MoveState.FallDamage => 0x1f, MoveState.TriggerEmotion => 0x35,
-        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.WeddingEmotion => 0x47, MoveState.Observer => 0x3f, MoveState.PlayInstrument => 0x2f, MoveState.Fishing => 0x2d, MoveState.UseFurniture => 0x29, MoveState.Nurturing => 0x40, MoveState.MicroGameCoupleDance => 0x45, _ => 1,
+        MoveState.Emotion => 0xb, MoveState.EmotionIdle => 0xf, MoveState.CoupleEmotion => 0x3a, MoveState.TriggerFollowNpc => 0x46, MoveState.Grab => 0x2b, MoveState.Glide => 0x1e, MoveState.MicroGameRps => 0x3c, MoveState.WeddingEmotion => 0x47, MoveState.Observer => 0x3f, MoveState.PlayInstrument => 0x2f, MoveState.Fishing => 0x2d, MoveState.UseFurniture => 0x29, MoveState.Nurturing => 0x40, MoveState.MicroGameCoupleDance => 0x45, MoveState.WaitingSelect => 0xe, _ => 1,
     };
 
     /// <summary>The state's own sub id (FUN_14166cc80, mypc.cpp:2323): Walk 0x18 (statewalk.cpp:86; the gamepad 0x19 is not modelled), Swim 0x84,
@@ -160,6 +160,7 @@ public partial class Player
             MoveState.Fishing => (byte)FishingSub,              // StateFishing m_n10 (0x75-0x79)
             MoveState.Nurturing => (byte)Nurturing.Sub,         // StateNurturing m_n10 (0xa5-0xa7)
             MoveState.MicroGameCoupleDance => (byte)Dance.Sub,  // StateMicroGameCoupleDance m_n10 (0xa9-0xb1)
+            MoveState.WaitingSelect => (byte)WaitingSelect.Sub, // StateWaitingSelect m_n10 (0x4c-0x55)
             _ => 0,
         };
     }
@@ -569,5 +570,10 @@ public partial class Player
         fallTimerRunning = false;
         ClearHitReport();                                                           // GetHitReport()->FUN_140cfaf30()
         Push.Reset();                                                               // m_pushControl.Reset() (mypc.cpp:2758)
+        // CSceneStateGame::OnUserMoveByPortal (@0x141721a30, scenestategame.cpp:5789-5794) ->
+        // UISceneGameBeautyShop::FUN_141ac9270 (@0x141ac9270, uiscenegame.cpp:690-696):
+        // a portal warp inside the BeautyShop sub-scene (0x620001f) re-enters StateWaitingSelect (0xe).
+        if (Ui.MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop && State != MoveState.WaitingSelect)
+            EnterWaitingSelect();
     }
 }

@@ -98,11 +98,12 @@ public sealed class ItemModelTable
     /// <summary>
     /// ItemModelHead (ctor itemdatastruct.cpp:924): ColorEnabled is "color" (flag10, cleared without a palette),
     /// Palette is "colorPalette" (FUN_140547250), DefaultColors is "defaultColorIndex" split at "," (default "-1"; GetIdAt
-    /// :1049), and MultiColor is more than one default (flag11). SlotTypes are the groups' types in order: ModelGroup::Load
-    /// (0x140544cf0) reads "name" through ReadSlotAttr and Parse_14021bdc0 (SlotType); a missing name keeps 0.
+    /// :1049), MultiColor is more than one default (flag11), and ColorDelays is "colorDelay" split at "," (FUN_1405472d0
+    /// @0x1405472d0, :1058). SlotTypes are the groups' types in order: ModelGroup::Load (0x140544cf0) reads "name" through
+    /// ReadSlotAttr and Parse_14021bdc0 (SlotType); a missing name keeps 0.
     /// </summary>
     public sealed record Model(bool ColorEnabled, int Palette, IReadOnlyList<int> DefaultColors, IReadOnlyList<int> SlotTypes,
-        bool Scale = false, bool Rotation = false, bool Translation = false)
+        bool Scale = false, bool Rotation = false, bool Translation = false, IReadOnlyList<int> ColorDelays = null)
     {
         /// <summary>ItemModelHead::FUN_1405471d0 (itemdatastruct.cpp:1030-1034): any of the customize flags scale, rotation or
         /// translation (the cap transform the mirror editor offers); the talk with a mirror npc needs it of the worn cap.</summary>
@@ -124,13 +125,17 @@ public sealed class ItemModelTable
 
         public bool MultiColor => DefaultColors.Count > 1;
         /// <summary>GetIdAt: -1 past the list.</summary>
-        public int DefaultColor(int index) => index < DefaultColors.Count ? DefaultColors[index] : -1;
+        public int DefaultColor(int index) => index >= 0 && index < DefaultColors.Count ? DefaultColors[index] : -1;
+        /// <summary>ItemModelHead::FUN_1405472d0 (@0x1405472d0, itemdatastruct.cpp:1058-1064): 0 past the list.</summary>
+        public int ColorDelay(int index) => ColorDelays != null && index >= 0 && index < ColorDelays.Count ? ColorDelays[index] : 0;
     }
 
     /// <summary>ItemModelHead::Load (@0x140546a90, itemdatastruct.cpp:930-950) of a &lt;customize&gt; element (none: no dye).</summary>
     public static Model HeadOf(XElement customize, IReadOnlyList<int> slotTypes)
     {
-        bool color = false, scale = false, rotation = false, translation = false; int palette = 0; var ids = new List<int>();
+        bool color = false, scale = false, rotation = false, translation = false; int palette = 0;
+        var ids = new List<int>();
+        IReadOnlyList<int> delays = Array.Empty<int>();
         if (customize != null)
         {
             ItemData.Bool(customize, "color", ref color);
@@ -150,9 +155,15 @@ public sealed class ItemModelTable
             palette = ItemData.Atoi((string)customize.Attribute("colorPalette") ?? "0");
             ids = ((string)customize.Attribute("defaultColorIndex") ?? "-1").Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(ItemData.Atoi).ToList();
+            string delayAttr = (string)customize.Attribute("colorDelay");
+            if (!string.IsNullOrEmpty(delayAttr))
+            {
+                var parsed = delayAttr.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(ItemData.Atoi).ToArray();
+                if (parsed.Length > 0) delays = parsed;
+            }
             if (palette == 0) color = false;
         }
-        return new Model(color, palette, ids, slotTypes, scale, rotation, translation);
+        return new Model(color, palette, ids, slotTypes, scale, rotation, translation, delays);
     }
 
     /// <summary>

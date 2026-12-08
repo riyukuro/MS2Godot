@@ -31,6 +31,9 @@ public sealed partial class RemotePc : IRemotePc
     readonly GroundMaterialSnapshot ground = new();
     readonly RayQuery rayQ = RayQuery.CastRay();
 
+    /// <summary>Multi-slot dye colour cycles on this remote PC's worn equips (PC::vfunc_53 -> CEquipment::FUN_1411e76c0 -> CEquipModel::FUN_1411ffee0).</summary>
+    public EquipApplier.DyeCycleRig DyeCycles;
+
     /// <summary>The job group (PC::GetJobGroupId) and battle stance (vfunc_65, m_unk_160) PlayEffects reads.</summary>
     public int JobGroup;
     /// <summary>The battle stance (vfunc_65, m_unk_160). A change is PCBase::SetEmotion's (pcbase.cpp:1268-1273): PC::vfunc_66
@@ -131,6 +134,7 @@ public sealed partial class RemotePc : IRemotePc
     public void Tick(float dt)
     {
         gameTime += dt;
+        DyeCycles?.Tick(Time.GetTicksMsec());         // PC::vfunc_53 -> CEquipment::FUN_1411e76c0 -> CEquipModel::FUN_1411ffee0
         TickFace();                                   // the face first (FUN_14166f940, pcbase.cpp:3729)
         ProbeGround();
         States.Update(dt);
@@ -822,6 +826,7 @@ public sealed partial class RemotePc : IRemotePc
         States.SwimTubes.Free();                      // ~StateSwim, ~StateIdle: the kept swim effects stop
         States.FreeStateEffects();                    // ~State (state.h:104): the kept state effects stop
         FreeFace();                                   // ~PCBase: ClearEffects (pcbase.cpp:830)
+        DyeCycles = null;
         Anim.AnimationFinished -= OnAnimationFinished;
         if (RideBox != null)
         {

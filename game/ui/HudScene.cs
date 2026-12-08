@@ -6229,6 +6229,7 @@ public partial class HudScene : Node, IUiStageHost
         MusicConcertTick();
         itemEditFlow.Current?.Tick();                         // UIItemEditDialog::vfunc_15
         beautyFlow.Current?.Tick();                           // UIBeautyShopDialog::vfunc_15
+        itemColoringFlow.Current?.Tick();                     // UIItemColoringDialog::vfunc_15
         if (FittingDollOpen) fittingDoll.Update();            // UIFittingDollDialog::vfunc_15
         InstrumentTick();                                     // UIPlayInstrumentDialog::vfunc_72
         WriteMusicTick();                                     // UIWriteMusicDialog::vfunc_72

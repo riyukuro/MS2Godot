@@ -240,6 +240,8 @@ public sealed class EquipApplier
         public float? CapScale;                             // the first model part's capscale (ModelPart +0x40, itemdatastruct.cpp:311)
         public Vec3 CapDeltaPos, CapDeltaRot;               // last FUN_1411ef2e0 pos/rot applied to capModels[0] (m_pos60 / m_pos6c)
         public float AppliedCapScale = 1f;                  // last vfunc_22 hair capscale applied to KFM roots
+        public Ms2.Ui.Items.ItemColorCycle Cycle;           // CItemExtraData multi-slot colour cycle (null for single-colour items)
+        public readonly List<MeshInstance3D> CycleMeshes = new();      // meshes whose live override material is tinted on cycle ticks
     }
 
     /// <summary>
@@ -649,6 +651,7 @@ public sealed class EquipApplier
         var bindings = new List<WeaponBinding>();
         foreach (var part in look.Parts.Values) bindings.AddRange(part.Bindings);
         SaveWeaponRig(visual, bindings, rhSubtype, lhSubtype, linkedLh, held ? (look.WornRhSubtype, look.WornLhSubtype) : null);
+        SaveDyeCycleRig(visual, look);
     }
 
     /// <summary>The nodes under the skeleton a part's meshes belong to (a skinned mesh itself, a rigid one's attach node, a kfm's).</summary>
@@ -679,6 +682,8 @@ public sealed class EquipApplier
         var part = new Part { Item = item, Subtype = WeaponSubtype(item.Id) };
         look.Parts[item.Slot] = part;
         if (im == null) { NoModelEntry++; MissingIds.Add(item.Id); return; }
+        part.Cycle = BuildCycle(item, im);
+        EquipColor? singleDye = part.Cycle == null ? DyeOf(item, im) : null;
         int subtype = part.Subtype;
         int modelIndex = 0;
         foreach (var slot in im.Element("slots")?.Elements("slot") ?? Enumerable.Empty<XElement>())
@@ -727,7 +732,14 @@ public sealed class EquipApplier
                 part.CapScale ??= CapScaleOf(asset);
                 if (hooks != null) AddWeaponBindings(part.Bindings, skel, body, asset, slotName, item, gender, subtype, hooks);
                 if (md != null) NoteNodes(part, md);
-                if (DyeOf(item, im) is { } dye)
+                if (part.Cycle is { } cyc)
+                {
+                    var s0 = cyc.Current;
+                    foreach (var n in made)
+                        if (SetColors(n, false, s0.Primary, s0.Secondary, s0.Tertiary) != null && !part.CycleMeshes.Contains(n))
+                            part.CycleMeshes.Add(n);
+                }
+                else if (singleDye is { } dye)
                     foreach (var n in made) SetColors(n, false, dye.Primary, dye.Secondary, dye.Tertiary);
                 Skin(look, made);
                 part.Meshes.AddRange(made);
@@ -746,7 +758,14 @@ public sealed class EquipApplier
                 }
                 modelIndex++;
                 part.CapScale ??= CapScaleOf(pony);
-                if (DyeOf(item, im) is { } pd)
+                if (part.Cycle is { } pcyc)
+                {
+                    var s0 = pcyc.Current;
+                    foreach (var n in p)
+                        if (SetColors(n, false, s0.Primary, s0.Secondary, s0.Tertiary) != null && !part.CycleMeshes.Contains(n))
+                            part.CycleMeshes.Add(n);
+                }
+                else if (singleDye is { } pd)
                     foreach (var n in p) SetColors(n, false, pd.Primary, pd.Secondary, pd.Tertiary);
                 Skin(look, p);
                 part.Meshes.AddRange(p);
@@ -1028,6 +1047,24 @@ public sealed class EquipApplier
         return shared.Glows.Contains(id);
     }
 
+    /// <summary>Optional clock override (ms) for <see cref="Ms2.Ui.Items.ItemColorCycle"/> creation; defaults to <see cref="Time.GetTicksMsec"/>.</summary>
+    public Func<ulong> ClockMs;
+    /// <summary>Optional &lt;customize&gt; override for tests on data sets whose items do not carry multi-slot heads.</summary>
+    internal Func<int, XElement> CustomizeOverride;
+
+    /// <summary>CItemExtraData::vfunc_4 + InitColorsFromPalette (itemextradata.cpp:165-174, 299-309) for a multi-slot item.</summary>
+    Ms2.Ui.Items.ItemColorCycle BuildCycle(EquipItem item, XElement im)
+    {
+        if (Palettes == null) return null;
+        var cust = CustomizeOverride?.Invoke(item.Id)
+            ?? Ms2.Ui.Items.ItemFiles.ColourHead(im, () => packs.Exists("Xml", $"itemdata/{item.Id / 100000}.xml") ? null : shared.Files(packs).Item(item.Id));
+        if (cust == null) return null;
+        var head = Ms2.Ui.Items.ItemModelTable.HeadOf(cust, Array.Empty<int>());
+        if (!head.MultiColor || head.Palette == 0) return null;
+        ulong now = ClockMs != null ? ClockMs() : Time.GetTicksMsec();
+        return Ms2.Ui.Items.ItemColorCycle.Build(head, Palettes.Table, item.Color, now);
+    }
+
     /// <summary>The record's dye, else the item model's default (customize colorPalette / defaultColorIndex).</summary>
     EquipColor? DyeOf(EquipItem item, XElement im)
     {
@@ -1044,17 +1081,19 @@ public sealed class EquipApplier
 
     static Vector3 V(Rgba c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
 
-    /// <summary>Sets the dye colours of a mesh drawn with the character shader: skin=true for the skin material only, false for the rest.</summary>
-    internal static void SetColors(MeshInstance3D n, bool skin, Rgba? c0, Rgba? c1, Rgba? c2)
+    /// <summary>Sets the dye colours of a mesh drawn with the character shader: skin=true for the skin material only, false for the rest.
+    /// Returns the tinted override ShaderMaterial, or null when the mesh is not tinted.</summary>
+    internal static ShaderMaterial SetColors(MeshInstance3D n, bool skin, Rgba? c0, Rgba? c1, Rgba? c2)
     {
         var over = n.GetSurfaceOverrideMaterial(0) as ShaderMaterial;
         var sm = over ?? n.GetActiveMaterial(0) as ShaderMaterial;
-        if (sm == null || sm.GetShaderParameter(ShaderParam.Skin).AsBool() != skin) return;
+        if (sm == null || sm.GetShaderParameter(ShaderParam.Skin).AsBool() != skin) return null;
         var copy = over ?? MaterialCopy.Of(sm);
         if (c0 is { } a) copy.SetShaderParameter(ShaderParam.Color0, V(a));
         if (c1 is { } b) copy.SetShaderParameter(ShaderParam.Color1, V(b));
         if (c2 is { } c) copy.SetShaderParameter(ShaderParam.Color2, V(c));
         if (over == null) n.SetSurfaceOverrideMaterial(0, copy);
+        return copy;
     }
 
     static string BaseName(StringName n) => n.ToString();
@@ -1304,7 +1343,96 @@ public sealed class EquipApplier
     }
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node3D, WeaponRig> rigs = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node3D, DyeCycleRig> dyeCycles = new();
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Skeleton3D, Dictionary<EquipSlot, Skeleton3D>> kfmWeapons = new();
+
+    /// <summary>The multi-slot dye cycle rig built for a character visual during <see cref="Apply"/> / <see cref="Reapply"/>; null when no worn item cycles.</summary>
+    public static DyeCycleRig DyeCyclesOf(Node3D visual) => visual != null && dyeCycles.TryGetValue(visual, out var r) ? r : null;
+
+    static void SaveDyeCycleRig(Node3D visual, BuiltLook look)
+    {
+        dyeCycles.Remove(visual);
+        List<DyeCycleRig.Entry> list = null;
+        foreach (var part in look.Parts.Values)
+        {
+            if (part.Cycle == null || part.CycleMeshes.Count == 0) continue;
+            list ??= new List<DyeCycleRig.Entry>();
+            var colors = new DyeCycleRig.VecColors[part.Cycle.Count];
+            for (int i = 0; i < colors.Length; i++)
+            {
+                var s = part.Cycle.SlotAt(i);
+                colors[i] = new DyeCycleRig.VecColors(V(s.Primary), V(s.Secondary), V(s.Tertiary));
+            }
+            list.Add(new DyeCycleRig.Entry(part.Item.Slot, part.Cycle, colors, part.CycleMeshes.ToArray()));
+        }
+        if (list != null) dyeCycles.Add(visual, new DyeCycleRig(list.ToArray()));
+    }
+
+    /// <summary>
+    /// Per-character multi-slot dye colour cycles (CEquipModel::FUN_1411ffee0 @0x1411ffee0, equipmodel.cpp:444-453;
+    /// CItemExtraData::AdvanceCycle @0x14059a350, itemextradata.cpp:418-431; CNifModel/CKfmModel::vfunc_11,
+    /// nifmodel.cpp:210, kfmmodel.cpp:485). Plain C# state reusing each mesh's override ShaderMaterial and
+    /// precomputed Vector3 colours so per-frame ticks allocate 0 bytes and never rebuild materials.
+    /// </summary>
+    public sealed class DyeCycleRig
+    {
+        internal readonly record struct VecColors(Vector3 C0, Vector3 C1, Vector3 C2);
+
+        internal sealed class Entry
+        {
+            public readonly EquipSlot Slot;
+            public readonly Ms2.Ui.Items.ItemColorCycle Cycle;
+            public readonly VecColors[] Colors;
+            public readonly MeshInstance3D[] Meshes;
+
+            public Entry(EquipSlot slot, Ms2.Ui.Items.ItemColorCycle cycle, VecColors[] colors, MeshInstance3D[] meshes)
+            {
+                Slot = slot; Cycle = cycle; Colors = colors; Meshes = meshes;
+            }
+        }
+
+        readonly Entry[] entries;
+
+        internal DyeCycleRig(Entry[] entries) => this.entries = entries;
+
+        public int Count => entries.Length;
+
+        /// <summary>Current cycle index of entry <paramref name="i"/> (for checks).</summary>
+        public int IndexOf(int i) => entries[i].Cycle.Index;
+
+        /// <summary>Advances every worn multi-slot item's cycle and updates only the shader parameters of live mesh materials whose slot changed.</summary>
+        public int Tick(ulong nowMs)
+        {
+            int updated = 0;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var e = entries[i];
+                if (!e.Cycle.Advance(nowMs)) continue;
+                var c = e.Colors[e.Cycle.Index];
+                var meshes = e.Meshes;
+                for (int j = 0; j < meshes.Length; j++)
+                {
+                    var mi = meshes[j];
+                    if (!GodotObject.IsInstanceValid(mi) || mi.IsQueuedForDeletion()) continue;
+                    var m = mi.GetSurfaceOverrideMaterial(0) as ShaderMaterial;
+                    if (m != null)
+                    {
+                        m.SetShaderParameter(ShaderParam.Color0, c.C0);
+                        m.SetShaderParameter(ShaderParam.Color1, c.C1);
+                        m.SetShaderParameter(ShaderParam.Color2, c.C2);
+                    }
+                    if (mi.MaterialOverride is ShaderMaterial ov && ov != m && !ov.GetShaderParameter(ShaderParam.Skin).AsBool())
+                    {
+                        ov.SetShaderParameter(ShaderParam.Color0, c.C0);
+                        ov.SetShaderParameter(ShaderParam.Color1, c.C1);
+                        ov.SetShaderParameter(ShaderParam.Color2, c.C2);
+                    }
+                }
+                updated++;
+            }
+            return updated;
+        }
+    }
 
     /// <summary>
     /// The Point01 node of a kfm weapon (an orb: no rigid mesh, so not on the <see cref="WeaponRig"/>) worn in
