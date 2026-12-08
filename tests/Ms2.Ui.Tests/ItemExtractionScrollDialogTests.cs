@@ -97,6 +97,23 @@ public class ItemExtractionScrollDialogTests
 
     [GameData]
     [Test]
+    public void ACloseAtOnceDuringTheCloseTweenStillUnloads()
+    {
+        // UIDialog::vfunc_68 (uidialog.cpp:620-633): a forced close (a field change) while the close tween runs still runs
+        // vfunc_67 with the tween off, so the unload (vfunc_26, the inventory refreshed) comes now. Before: the second Close
+        // returned at once, the unload never came and the inventory kept break and lock off.
+        var r = new Rig();
+        int loaded = r.Refreshes;    // OnLoadComplete's own refresh
+        r.C.Close();
+        Assert.That((r.C.IsClosed, r.Refreshes - loaded), Is.EqualTo((false, 0)), "the close tween runs");
+        r.C.CloseAtOnce();
+        Assert.That((r.C.IsClosed, r.Refreshes - loaded), Is.EqualTo((true, 1)), "the close at once unloads");
+        r.TickClosed();
+        Assert.That(r.Refreshes - loaded, Is.EqualTo(1), "one unload");
+    }
+
+    [GameData]
+    [Test]
     public void TheTableGivesEveryRowItsScrollsAndResult()
     {
         Packs();

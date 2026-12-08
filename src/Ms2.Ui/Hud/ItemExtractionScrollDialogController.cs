@@ -84,7 +84,9 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
     /// <summary>vfunc_67 (@0x140e49fc0): UIDialog's close, the bag unregistered, no target.</summary>
     public override void Close()
     {
-        if (closing) return;
+        // a close at once while the close tween runs still unloads now (UIDialog::vfunc_68, uidialog.cpp:620-633), so the
+        // inventory gets its break and lock buttons back
+        if (closing) { base.Close(); return; }
         closing = true;
         ClearBag();
         TargetUid = 0;
