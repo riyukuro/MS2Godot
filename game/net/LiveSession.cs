@@ -1476,6 +1476,14 @@ public partial class LiveSession : Node
     /// <summary>StoryBook (UICartoonDialog::OnBookPacket, uicameraeditdialog.cpp:724): the book id of the story book to show.</summary>
     public event Action<int> StoryBookReceived;
     public event Action<TriggerDuelHpBar> DuelHpBarReceived;      // Trigger type 0x15 (OnNpcDuelHpBar), the HUD's when it listens
+    /// <summary>Trigger type 0xc (CTriggerService::OnTextPopup @0x141861fc0): cube trigger XML script for UITriggerEditorDialog.</summary>
+    public event Action<string> TriggerScriptReceived;
+    /// <summary>Trigger type 0x16 (CTriggerService::FUN_141862930 @0x141862930): trigger rollback result for UITriggerEditorDialog.</summary>
+    public event Action<int> TriggerBoxResultReceived;
+    /// <summary>Sends an outbound Trigger packet (LoadScript / SaveScript / DiscardScript) on the game connection.</summary>
+    public void SendTrigger(Ms2.Net.Wire.IOutPacket packet) { if (game != null) Send(packet); }
+    /// <summary>The current field's placed cube map, or null before the field builds.</summary>
+    internal Ms2.Ui.CubeCellMap CurrentCubeCells => FieldCubeCells();
     /// <summary>The minimap dialog's ping send (MinimapPing 0xB1).</summary>
     public void SendMinimapPing(Ms2.Net.Wire.IOutPacket packet)
     {
@@ -2744,6 +2752,18 @@ public partial class LiveSession : Node
                         GD.Print($"live: set visible ui {v.State} '{v.Names}' -> {(found == null || found.Count == 0 ? "no object" : string.Join(",", found))}");
                     }
                     else TriggerNotApplied(type, v.State);
+                    return true;
+                }
+                case TriggerObjects.TextPopup:
+                {
+                    string xml = TriggerObjects.ReadTextPopup(r);
+                    TriggerScriptReceived?.Invoke(xml);
+                    return true;
+                }
+                case TriggerObjects.BoxResult:
+                {
+                    int res = TriggerObjects.ReadBoxResult(r);
+                    TriggerBoxResultReceived?.Invoke(res);
                     return true;
                 }
                 case TriggerObjects.DuelHpBar: { var bar = TriggerObjects.ReadDuelHpBar(r); if (DuelHpBarReceived != null) DuelHpBarReceived(bar); else TriggerNotApplied(type, bar.Show ? (byte)1 : (byte)0); return true; }

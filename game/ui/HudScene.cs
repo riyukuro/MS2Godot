@@ -356,6 +356,7 @@ public partial class HudScene : Node, IUiStageHost
         unbindMeratQueue = null;
         unwatchBeauty?.Invoke();
         unwatchFittingDoll?.Invoke();
+        UnwatchTriggerEditor();
         unwatchPcInfo?.Invoke();
         unwatchPcInfo = null;
         unwatchBuddies?.Invoke();
@@ -2577,6 +2578,7 @@ public partial class HudScene : Node, IUiStageHost
         TrackPickupKey(e);
         TrackFishingKey(e);   // UIFishingFloatDialog::vfunc_13: the float game's action key
         MinimapKey(e);        // UIMinimapDialog::vfunc_13: the held minimapExtendView action (Tab)
+        TriggerEditorKey(e);  // UITriggerEditorDialog::vfunc_13: Tab folds/unfolds the trigger editor
         CameraEditInput(e);   // UICameraEditDialog's mouse slots (the beauty shop's turn); leaves the event unhandled
         if (DebugInfoKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
 #if MS2_DEVTOOLS
@@ -4387,6 +4389,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchShop();
         WatchBeauty();
         WatchFittingDoll();
+        WatchTriggerEditor();
         WatchBuddies();
         WatchGuild();
         WatchChangeJob();
