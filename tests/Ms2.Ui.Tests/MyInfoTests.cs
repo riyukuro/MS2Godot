@@ -2077,4 +2077,42 @@ public class MyInfoTests
             Assert.That(h.Has(avatarInit, "skinColorSelectedIndex"), Is.False, "character window avatar is type 0 so no skinColorSelectedIndex");
         }
     }
+
+    // UIPCInfoDialog::vfunc_79 (uipcinfodialog.cpp:524-532): when the record arrives into an already-loaded window (ShowRecord),
+    // the render target is loaded so the remote avatar is created; Close clears the avatar and unloads the render target.
+    [Test]
+    [GameData]
+    public void RemotePcInfoShowRecordLoadsRenderTargetAndCloseClearsAvatar()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        PcInfo current = null;
+        var c = new MyInfoController { PcInfoDialog = true, Record = () => current };
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        p.Translate = k => k.TrimStart('$');
+        var h = new UiHost(p, c, model);
+        int loads = 0, unloads = 0;
+        h.Invoked = (target, method, _) =>
+        {
+            if (!ReferenceEquals(target, h.Entity)) return;
+            if (method == "loadRenderTarget") loads++;
+            else if (method == "unloadRenderTarget") unloads++;
+        };
+        Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        Assert.That(c.Avatar, Is.Null, "without a record yet, no avatar is built");
+        Assert.That(loads, Is.EqualTo(0), "without a record yet, no loadRenderTarget is sent");
+
+        current = UiFixture.Character().ToPcInfo(0);
+        current.IsLocal = false;
+        c.ShowRecord();
+        Assert.That(c.Avatar, Is.Not.Null, "ShowRecord creates AvatarControl for the remote paper doll");
+        Assert.That(loads, Is.GreaterThan(0), "ShowRecord invokes loadRenderTarget for the remote avatar");
+
+        c.Close();
+        Assert.That(c.Avatar, Is.Null, "Close clears Avatar");
+        Assert.That(unloads, Is.EqualTo(1), "Close invokes unloadRenderTarget");
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

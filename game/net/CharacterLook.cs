@@ -7,4 +7,14 @@ namespace Ms2Godot.Net;
 /// the layer shows (<see cref="WornEquips.Look"/>). The own character's come from MyCharacter, another player's from the layer's
 /// record of its FieldAddUser and the item updates since.
 /// </summary>
-public sealed record CharacterLook(long CharacterId, string Name, byte Gender, int Job, IReadOnlyList<EquipItem> Items, SkinColor Skin);
+public sealed record CharacterLook(long CharacterId, string Name, byte Gender, int Job, IReadOnlyList<EquipItem> Items, SkinColor Skin)
+{
+    /// <summary>
+    /// UIPCInfoDialog::FUN_14132c330 (@0x14132c330, uipcinfodialog.cpp:332-371, 447-469): builds the remote UIAvatarPC look
+    /// from the CharacterInfo record's gender, sub-job, worn equips (plus layer-2 outfits when m_508 / CodiActive is set) and
+    /// unpacked skin colour pair (m_an410[0..1], FUN_141b6dea0).
+    /// </summary>
+    public static CharacterLook FromPcInfo(PcInfo pc) => pc == null ? null
+        : new CharacterLook(pc.CharacterId, pc.Name ?? "", pc.Gender, pc.SubJob,
+            WornEquips.Look(pc.Equips, pc.Outfit2, pc.CodiActive).ToList(), pc.Skin);
+}

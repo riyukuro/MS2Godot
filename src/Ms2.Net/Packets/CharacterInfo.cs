@@ -263,6 +263,9 @@ public sealed class PcInfo {
     /// <summary>The gem items (m_aItems: PCGemEquip::GetItems, pc.cpp:4160) from the own FieldAddUser's gem block; null while
     /// not known.</summary>
     public IReadOnlyList<EquipItem> Gems;
+    /// <summary>The two skin colours (m_an410[0..1], FUN_141b6dea0 in UIPCInfoDialog::FUN_14132c330, uipcinfodialog.cpp:339-340;
+    /// the local player's UserBlock.Skin in MyCharacter.ToPcInfo).</summary>
+    public SkinColor Skin;
 
     /// <summary>CEquipmentSlotLayerInfo::GetPeriodState (equipment.cpp:432) of the title layer (kind 2): 0 without feature
     /// 0x8e (FUN_1411df7d0), 4 never started, 2 no end, 3 ended (FUN_1411df700), else 1.</summary>
@@ -911,7 +914,7 @@ public sealed class MyCharacter {
             HomeCommendPoint = HomeCommendPoint, HomeCommendMonthly = GetMonthlyCount(serverTime), GearScore = GearScore,
             Picture = User.Picture ?? "", Name = User.Name ?? "", GuildName = this.GuildName, Motto = User.Motto ?? "",
             PrestigeLevel = User.PrestigeLevel, CodiStart = CodiStart, CodiEnd = CodiEnd, CodiItems = CodiItems,
-            Equips = Equips, Outfit2 = Outfit2, Gems = Gems,
+            Equips = Equips, Outfit2 = Outfit2, Gems = Gems, Skin = User.Skin,
         };
         if (proxies.TryGetValue(ObjectId, out var t)) i.Trophy = t.Combat + t.Adventure + t.Lifestyle;   // m_3d4, pc.cpp:4142
         Array.Copy(Stats0, i.Stats0, PcInfo.StatCount); Array.Copy(Stats1, i.Stats1, PcInfo.StatCount); Array.Copy(Stats2, i.Stats2, PcInfo.StatCount);

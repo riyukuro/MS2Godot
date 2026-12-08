@@ -75,6 +75,8 @@ public sealed partial class InventoryController
                 return ChangeGender(item);
             case "FestivalEvent":
                 return FestivalEvent(item);
+            case "ItemActiveCodiTab":
+                return ItemActiveCodiTab(item);
             case "SuperWorldChat":      // @0x140d20350 (also WeddingChat's): u8 0, the item id; 1
             case "WeddingChat":
                 if (SelectSuperChat == null) return null;
@@ -384,6 +386,71 @@ public sealed partial class InventoryController
             return true;
         }
         UseFunctionBox(item, ClientFormat.Format(Model.Tables.Common(0x2f2) ?? "", Pc.Name ?? ""), noEnter: true);
+        return true;
+    }
+
+    /// <summary>ItemActiveCodiTab common string keys (unit_140d1ae30_itemfunctiondispatch.cpp:822-855).</summary>
+    public const string CodiTabAlreadyLimitlessKey = "s_msg_item_active_codi_tab_already_limitless",
+        CodiTabAlreadyPeriodUseLimitlessKey = "s_msg_item_active_codi_tab_already_period_use_limitless",
+        CodiTabMaxKey = "s_msg_item_active_codi_tab_max",
+        CodiTabAddPeriodKey = "s_msg_item_active_codi_tab_add_period",
+        CodiTabLimitlessKey = "s_msg_item_active_codi_tab_limitless",
+        CodiTabPeriodKey = "s_msg_item_active_codi_tab_period";
+
+    /// <summary>
+    /// ItemActiveCodiTab @0x140d1dfa0 (unit_140d1ae30_itemfunctiondispatch.cpp:807-869): reads nDays from function parameter 0
+    /// (0 = limitless) and checks the local player's title layer period state (CEquipmentSlotLayerInfo::GetPeriodState
+    /// @0x1411df830, equipment.cpp:432). State 0 (feature 0x8e off): returns false. State 2 (already limitless): box
+    /// s_msg_item_active_codi_tab_already_limitless, returns true. State 1 (active with end): limitless asks with
+    /// s_msg_item_active_codi_tab_already_period_use_limitless; otherwise adds nDays (AddDays, timeutil.cpp:285) to m_end and
+    /// checks span = (m_end + nDays*86400) - m_start against GetCodiTabMaxDay() (@0x1411df8e0, equipment.cpp:2486, Constants
+    /// CodiTabMaxDay): if (uint)(span / 86400) > max or equal with ATL::CTimeSpan::GetSeconds() (span % 60) > 0, refuses with
+    /// s_msg_item_active_codi_tab_max, else asks with s_msg_item_active_codi_tab_add_period. States 3/4 (expired/not started):
+    /// limitless asks with s_msg_item_active_codi_tab_limitless, else s_msg_item_active_codi_tab_period. Confirm box is type
+    /// 0x11 (<see cref="UseFunctionBox"/>, EnterAllowed = false, labels 0x477/0x478, tag "use_function_item").
+    /// </summary>
+    bool ItemActiveCodiTab(Item item)
+    {
+        if (Wearer?.Invoke() is not { } record) return false;
+        int nDays = item.Data.FunctionArgInt(0, 0);
+        int state = record.GetCodiPeriodState(Feature(0x8e), View?.ServerTime() ?? 0);
+        if (state == 0) return false;
+        bool limitless = nDays == 0;
+        string msg;
+        if (state == 2)
+        {
+            ShowCommonBox(CodiTabAlreadyLimitlessKey);
+            return true;
+        }
+        if (state == 1)
+        {
+            if (limitless)
+            {
+                msg = Model.Tables.Common(CodiTabAlreadyPeriodUseLimitlessKey) ?? "";
+            }
+            else
+            {
+                long spanSec = (record.CodiEnd + (long)nDays * 86400L) - record.CodiStart;
+                uint spanDays = (uint)(spanSec / 86400L);
+                uint maxDays = Model.Tables.CodiTabMaxDay;
+                int remSec = (int)(spanSec % 60L);
+                if (spanDays > maxDays || (spanDays == maxDays && remSec > 0))
+                {
+                    ShowBox(MessageBoxQueue.Create(0, ClientFormat.Format(Model.Tables.Common(CodiTabMaxKey) ?? "", maxDays), null, ""));
+                    return true;
+                }
+                msg = ClientFormat.Format(Model.Tables.Common(CodiTabAddPeriodKey) ?? "", (uint)nDays);
+            }
+        }
+        else if (limitless)
+        {
+            msg = Model.Tables.Common(CodiTabLimitlessKey) ?? "";
+        }
+        else
+        {
+            msg = ClientFormat.Format(Model.Tables.Common(CodiTabPeriodKey) ?? "", (uint)nDays);
+        }
+        UseFunctionBox(item, msg, noEnter: true);
         return true;
     }
 

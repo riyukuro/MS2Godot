@@ -3423,4 +3423,125 @@ public partial class InventoryTests
         }
         finally { Interp.OnCall -= Count; }
     }
+
+    /// <summary>ItemActiveCodiTab @0x140d1dfa0 (unit_140d1ae30_itemfunctiondispatch.cpp:807-869): every ItemActiveCodiTab item
+    /// in the data set is swept, and every period state (0 feature off, 2 already limitless, 1 active period + max-day cap +
+    /// limitless upgrade, 3 expired, 4 not started) produces the exact refusal or type-0x11 confirm box whose Yes sends UseItem.</summary>
+    [Test]
+    [GameData]
+    public void ItemActiveCodiTabHandlesPeriodStatesRefusalsAndConfirmBox()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var codiIds = ItemFunctionSweepTests.ItemIds(packs)
+            .Where(i => model.Tables.Items.Get(i)?.FunctionName == "ItemActiveCodiTab")
+            .ToList();
+        TestContext.Out.WriteLine($"ItemActiveCodiTab items in data: {codiIds.Count} [{string.Join(", ", codiIds.Take(10))}]");
+        if (codiIds.Count == 0) Assert.Ignore("no ItemActiveCodiTab item in this data");
+
+        int periodId = codiIds.FirstOrDefault(i => model.Tables.Items.Get(i).FunctionArgInt(0, 0) > 0);
+        int limitlessId = codiIds.FirstOrDefault(i => model.Tables.Items.Get(i).FunctionArgInt(0, 0) == 0);
+        Assert.That(periodId, Is.Not.Zero, "data has at least one timed ItemActiveCodiTab item");
+
+        long now = 1_700_000_000;
+        var wearer = new PcInfo { Level = 70, JobGroup = 10, Gender = 0, CodiStart = 0, CodiEnd = 0 };
+        var extra = limitlessId != 0 ? new[] { new EquipItem { Id = limitlessId, Uid = 51, InventorySlot = 1, Amount = 1, Rarity = 1 } } : Array.Empty<EquipItem>();
+        var (c, m, periodItem, sent, boxes, raised) = UseSetup("ItemActiveCodiTab", periodId, extra);
+        var t = m.Tables;
+        c.View.ServerTime = () => now;
+        c.Wearer = () => wearer;
+        int nDays = periodItem.Data.FunctionArgInt(0, 0);
+        uint maxDays = 999u; // Constants CodiTabMaxDay default (unit_1402ab440_constantsblocks.cpp:1122)
+
+        // 1. State 0 (feature 0x8e disabled): returns false, no box, nothing sent, nothing raised
+        m.FeatureEnabledByName = null;
+        m.Features.Remove(0x8e);
+        Assert.That(c.UseItem(periodItem, true), Is.False);
+        Assert.That((boxes.Count, sent.Count, raised.Count), Is.EqualTo((0, 0, 0)));
+
+        // Enable feature 0x8e for remaining states
+        m.Features.Add(0x8e);
+
+        // 2. State 4 (never started, CodiStart == 0): type-0x11 confirm box with s_msg_item_active_codi_tab_period
+        Assert.That(c.UseItem(periodItem, true), Is.True);
+        Assert.That(boxes, Has.Count.EqualTo(1), "state 4 must open a confirm box, not fall through to notifySlotUse");
+        var box = boxes.Last();
+        Assert.That((box.Type, box.Extra, box.ItemUid, box.EnterAllowed, box.Btn0, box.Btn1),
+            Is.EqualTo((0x11, InventoryController.UseFunctionItemTag, 50L, false, MessageBoxData.Common(0x477), MessageBoxData.Common(0x478))));
+        Assert.That(box.Msg, Is.EqualTo(Ms2.Quest.ClientFormat.Format(t.Common("s_msg_item_active_codi_tab_period") ?? "", (uint)nDays)));
+        Assert.That((sent.Count, raised.Count), Is.EqualTo((0, 0)), "nothing sent before confirm");
+
+        // Confirm Yes sends RequestUse(uid, ""); Cancel sends nothing
+        var mb = new MessageBoxController { UseFunctionItem = c.ConfirmUseFunctionItem, data = box };
+        Assert.That(mb.HandlePlainTag(1, InventoryController.UseFunctionItemTag), Is.True);
+        Assert.That(sent, Is.Empty, "cancel sends nothing");
+        Assert.That(mb.HandlePlainTag(0, InventoryController.UseFunctionItemTag), Is.True);
+        Assert.That(sent, Is.EqualTo(new[] { (50L, "") }), "confirm yes sends plain use");
+        sent.Clear();
+
+        // 3. State 3 (expired, now >= CodiEnd): same period confirm box
+        wearer.CodiStart = now - 86400 * 60;
+        wearer.CodiEnd = now - 10;
+        Assert.That(c.UseItem(periodItem, true), Is.True);
+        Assert.That((boxes.Last().Type, boxes.Last().Msg),
+            Is.EqualTo((0x11, Ms2.Quest.ClientFormat.Format(t.Common("s_msg_item_active_codi_tab_period") ?? "", (uint)nDays))));
+        Assert.That(sent, Is.Empty);
+
+        // 4. State 2 (already limitless, CodiStart > 0 && CodiEnd == 0): type-0 refusal box
+        wearer.CodiStart = now - 86400;
+        wearer.CodiEnd = 0;
+        Assert.That(c.UseItem(periodItem, true), Is.True);
+        Assert.That((boxes.Last().Type, boxes.Last().Msg),
+            Is.EqualTo((0, t.Common("s_msg_item_active_codi_tab_already_limitless") ?? "")));
+        Assert.That(sent, Is.Empty);
+
+        // 5. State 1 (active with end) within maxDays: confirm box with s_msg_item_active_codi_tab_add_period
+        wearer.CodiStart = now - 86400;
+        wearer.CodiEnd = wearer.CodiStart + (long)(maxDays - (uint)nDays) * 86400L; // exact maxDays, 0 remainder seconds -> allowed
+        Assert.That(c.UseItem(periodItem, true), Is.True);
+        Assert.That((boxes.Last().Type, boxes.Last().Msg),
+            Is.EqualTo((0x11, Ms2.Quest.ClientFormat.Format(t.Common("s_msg_item_active_codi_tab_add_period") ?? "", (uint)nDays))));
+
+        // State 1 exact maxDays + 1 second (CTimeSpan::GetSeconds() == 1 > 0): refused with s_msg_item_active_codi_tab_max
+        wearer.CodiEnd = wearer.CodiStart + (long)(maxDays - (uint)nDays) * 86400L + 1;
+        Assert.That(c.UseItem(periodItem, true), Is.True);
+        Assert.That((boxes.Last().Type, boxes.Last().Msg),
+            Is.EqualTo((0, Ms2.Quest.ClientFormat.Format(t.Common("s_msg_item_active_codi_tab_max") ?? "", maxDays))));
+
+        // State 1 strictly over maxDays: refused with s_msg_item_active_codi_tab_max
+        wearer.CodiEnd = wearer.CodiStart + (long)maxDays * 86400L;
+        Assert.That(c.UseItem(periodItem, true), Is.True);
+        Assert.That((boxes.Last().Type, boxes.Last().Msg),
+            Is.EqualTo((0, Ms2.Quest.ClientFormat.Format(t.Common("s_msg_item_active_codi_tab_max") ?? "", maxDays))));
+        Assert.That(sent, Is.Empty);
+
+        // 6. Limitless item (nDays == 0): state 1 -> already_period_use_limitless; state 4 -> limitless
+        if (limitlessId != 0)
+        {
+            var limItem = c.FindItem(51);
+            wearer.CodiStart = now - 86400;
+            wearer.CodiEnd = now + 86400 * 10;
+            Assert.That(c.UseItem(limItem, true), Is.True);
+            Assert.That((boxes.Last().Type, boxes.Last().Msg),
+                Is.EqualTo((0x11, t.Common("s_msg_item_active_codi_tab_already_period_use_limitless") ?? "")));
+
+            wearer.CodiStart = 0; wearer.CodiEnd = 0;
+            Assert.That(c.UseItem(limItem, true), Is.True);
+            Assert.That((boxes.Last().Type, boxes.Last().Msg),
+                Is.EqualTo((0x11, t.Common("s_msg_item_active_codi_tab_limitless") ?? "")));
+        }
+
+        // Sweep every ItemActiveCodiTab item in the data set on an inactive tab: none fall through to notifySlotUse
+        wearer.CodiStart = 0; wearer.CodiEnd = 0;
+        foreach (int id in codiIds)
+        {
+            var it = Item.Create(t.Items, id, 1);
+            it.Uid = 1000 + id;
+            int beforeBoxes = boxes.Count;
+            Assert.That(c.UseItem(it, true), Is.True, $"item {id}");
+            Assert.That((boxes.Count, boxes.Last().Type), Is.EqualTo((beforeBoxes + 1, 0x11)), $"item {id} shows confirm box");
+        }
+        Assert.That((sent.Count, raised.Count), Is.EqualTo((0, 0)));
+    }
 }

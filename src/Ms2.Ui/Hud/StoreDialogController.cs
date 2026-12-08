@@ -599,14 +599,19 @@ public class StoreDialogController : UiController, IStoreSlotOwner
         return neg ? -v : v;
     }
 
-    /// <summary>onClickExpandSlot (vfunc_28 :716): below the maximum a confirm box (Common 0x2a8 with the price) whose
-    /// yes is ExpandSlots; at it the box of Common 0x2b0 with the current maximum.</summary>
+    /// <summary>Slots added per bank safe expansion (UIStoreDialog::vfunc_28 @0x141b0fa40, uistatuseventlistener.cpp:720:
+    /// literal 6 passed as the second format argument to Common 0x2a8).</summary>
+    public const int ExpandSlotStep = 6;
+
+    /// <summary>onClickExpandSlot (vfunc_28 :716): below the maximum a confirm box (Common 0x2a8 with the price and
+    /// <see cref="ExpandSlotStep"/>) whose yes is ExpandSlots; at it the box of Common 0x2b0 with the current maximum.</summary>
     void AskExpand()
     {
         if (Book == null || Sender == null || Model == null) return;
         if (!Book.WithinCapacity)
         {
-            var box = MessageBoxQueue.CreateWithCallback(Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0x2a8), Group(ExpandPrice())), 1,
+            var box = MessageBoxQueue.CreateWithCallback(
+                Ms2.Quest.ClientFormat.Format(Model.Tables.Common(0x2a8), Group(ExpandPrice()), ExpandSlotStep), 1,
                 (button, _) => { if (button == 0) Sender.ExpandSlots(); return true; });
             ShowData(box);
         }
