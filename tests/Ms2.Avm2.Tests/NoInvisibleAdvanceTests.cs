@@ -15,7 +15,9 @@ public class NoInvisibleAdvanceTests
     {
         var rt = new Runtime();
         var layout = new JsonObject { ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 }, ["symbols"] = new JsonObject(), ["root"] = new JsonObject() };
-        var p = new Player(rt, layout) { NoInvisibleAdvance = flag };
+        var p = new Player(rt, layout);
+        // the movie sets it the way the shell roots do: Extensions.noInvisibleAdvance = true
+        if (flag) rt.Natives["scaleform.gfx.Extensions/noInvisibleAdvance"].Invoke(null, new object[] { Rt.True });
         return (rt, p);
     }
 
@@ -103,6 +105,8 @@ public class NoInvisibleAdvanceTests
         var up = Clip(rt, p, 10);
         button.upState = up;
         p.Stage.addChild(button);
+        // A SimpleButton's state clips do not advance in this runtime yet (with or without the flag), so a held frame
+        // cannot show it; the test reads the state Button::SetVisible sets on them instead.
         button.visible = false;
         Assert.That(up.NoAdvanceGlobal, Is.True);
         button.visible = true;
@@ -116,7 +120,6 @@ public class NoInvisibleAdvanceTests
         var acc = rt.Natives["scaleform.gfx.Extensions/noInvisibleAdvance"];
         Assert.That(Rt.ToBoolean(acc.Invoke(null, System.Array.Empty<object>())), Is.False);
         acc.Invoke(null, new object[] { Rt.True });
-        Assert.That(p.NoInvisibleAdvance, Is.True);
         Assert.That(Rt.ToBoolean(acc.Invoke(null, System.Array.Empty<object>())), Is.True);
     }
 }
