@@ -54,6 +54,8 @@ public sealed class MessageBoxData
     public bool Check0Enabled = true, Check1Enabled = true, Check0Selected = true, Check1Selected = true, MustCheck;
     /// <summary>m_bAgreement (+0x200, false in the ctor): the terms boxes' "already agreed" (SetAgreement @0x141a02730).</summary>
     public bool Agreement;
+    /// <summary>m_nRetraction: type 0x1d (market_retract) enables the retraction/refund button when non-zero (SetRetraction @0x141a02750, unit_141a00db0.cpp:369).</summary>
+    public int Retraction;
     // Unk_MsgBoxChecks() @0x141a07430: both enabled and both selected.
     // text input (flag 2)
     public int InputType, InputMaxChars = 20, InputMaxLine, InputShowLimit;
@@ -261,6 +263,9 @@ public sealed class MessageBoxData
     /// <summary>SetAgreement @0x141a02730.</summary>
     public void SetAgreement(bool agreed) => Agreement = agreed;
 
+    /// <summary>SetRetraction @0x141a02750 (unit_141a00db0.cpp:369).</summary>
+    public void SetRetraction(int value) => Retraction = value;
+
     /// <summary>SetSize @0x141a02770.</summary>
     public void SetSize(int w, int h) { Flags |= 0x10; Width = w; Height = h; }
 
@@ -430,6 +435,7 @@ public sealed class MessageBoxData
             o["height"] = Height;
         }
         if (Type is 0x1b or 0x1c or 0x1f) o["agreement"] = Agreement;
+        if (Type == 0x1d) o["retraction"] = Retraction; // WriteRetraction (@0x141a05730, uimessageboxdata.cpp:420-422, 490-493)
         if ((Flags & 0x40) != 0 && LinkTitle.Length > 0)    // uimessageboxdata.cpp:219-223
         {
             o["hyperLinkTitle"] = LinkTitle;

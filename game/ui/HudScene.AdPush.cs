@@ -96,8 +96,16 @@ public partial class HudScene
             LocalPlayerReady = () => live == null || live.SelfObjectId >= 0,
             CanPush = buyer != null ? p => MeratProductRules.IsPushable(p, buyer) : null,
         };
-        c.BundleActivated += bundle => { if (!bundle.Minimized) OpenAdPushLimited(bundle); };
-        c.BundleRemoved += bundle => { if (adPushLimited?.Owner == bundle) CloseAdPushLimited(); };
+        c.BundleActivated += bundle =>
+        {
+            bundle.MinimizedChanged += OnAdPushBundleMinimizedChanged;
+            if (!bundle.Minimized) OpenAdPushLimited(bundle);
+        };
+        c.BundleRemoved += bundle =>
+        {
+            bundle.MinimizedChanged -= OnAdPushBundleMinimizedChanged;
+            if (adPushLimited?.Owner == bundle) CloseAdPushLimited();
+        };
         adPush = c;
         if (uiRoot != null)
         {
@@ -148,7 +156,11 @@ public partial class HudScene
         CloseAdPushLimited();
         menuModel ??= NewModel();
         var live = Net.LiveSession.Instance;
-        var c = new AdPushLimitedDialogController();
+        var c = new AdPushLimitedDialogController
+        {
+            ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            SalePrice = live != null ? live.SaleEvents.SalePrice : null,
+        };
         c.SetOwner(bundle, live?.AdBanners, Net.BannerImageService.Images, ClientLanguageIndex(),
             live?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         c.MinimizeToggled += (_, minimized) => { if (minimized) CloseAdPushLimited(); };
@@ -166,6 +178,16 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
+    void OnAdPushBundleMinimizedChanged(AdPushEntityLimitedBundle bundle, bool minimized)
+    {
+        if (bundle == null || bundle.Removed) return;
+        if (minimized)
+        {
+            if (adPushLimited?.Owner == bundle) CloseAdPushLimited();
+        }
+        else OpenAdPushLimited(bundle);
+    }
+
     void CloseAdPushLimited()
     {
         if (adPushLimited != null && !adPushLimited.IsClosed) adPushLimited.Close();
@@ -180,9 +202,9 @@ public partial class HudScene
 
     /// <summary>
     /// Opens the ref-counted title banner advertising dialog (UIBannerAdvertisingDialog 0x4eca).
-    /// UIMessageBox ("gameexit" tag, uimessagebox.cpp:747, 775) is wired through <see cref="MessageBoxLayer"/>;
-    /// delegates to <see cref="MessageBoxLayer.OpenBannerAdvertising"/> when present so one ref-counted dialog is shared.
-    /// STILL-OPEN: UIServerListDialog (uiserverlistdialog.cpp:355, 446) is not ported in MS2Godot.
+    /// UIMessageBox ("gameexit" tag, uimessagebox.cpp:747, 775) and UIServerListDialog (uiserverlistdialog.cpp:355, 446)
+    /// are wired through <see cref="MessageBoxLayer"/>; delegates to <see cref="MessageBoxLayer.OpenBannerAdvertising"/>
+    /// when present so one ref-counted dialog is shared.
     /// </summary>
     internal BannerAdvertisingDialogController OpenBannerAdvertising()
     {

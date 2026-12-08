@@ -43,15 +43,34 @@ public sealed class CashMarketState
     public event Action<string> GiftSent;
     /// <summary>A successful pickup (mode 7 code 1, FUN_140b08ab0, cashinventorybag.cpp:897-924), raised before its box.</summary>
     public event Action<CashPickupResult> PickedUp;
+    /// <summary>cashinventorybag.cpp:194, :905: system sound played on KR cash inventory pickup.</summary>
+    public const string CashInventoryToBagSound = "cash_InventorytoBag";
+    /// <summary>cashinventorybag.cpp:195, :913: system sound played on JP cash inventory pickup.</summary>
+    public const string CashBuySound = "cash_Buy";
+    /// <summary>cashinventorybag.cpp:922: CItemData::HasStringTag(0x13) triggers CashshopFigureAddressPage URL open.</summary>
+    public const int FigureAddressStringTag = 0x13;
+    /// <summary>unit_1402ab440_constantsblocks.cpp:1524: default value of Client::Constants::CashshopFigureAddressPage (+0xdaa0).</summary>
+    public const string DefaultFigureAddressUrl = "http://maplestory2.nexon.com/cashshop/address";
+
     /// <summary>A common string box of a successful result (FUN_140d73bc0): pickup 0xa65 / 0xa60 / 0xa61, refund 0xa64.</summary>
     public event Action<int> ResultBoxId;
+    /// <summary>PlaySystemSound (cashinventorybag.cpp:905, :913): "cash_InventorytoBag" (KR) or "cash_Buy" (JP).</summary>
+    public event Action<string> PlaySound;
+    /// <summary>FUN_1418fe1c0 (cashinventorybag.cpp:923): opens CashshopFigureAddressPage when a picked-up item has string tag 0x13.</summary>
+    public event Action<string> OpenUrl;
 
     /// <summary>DAT_143ab0248, the client region (0 KR, 1 JP, 2 NA); CFeatureManager::IsRegionKR / IsRegionJP compare the
     /// region's locale name, which follows it (localepath.cpp:597-607).</summary>
     public Func<int> Region = () => 0;
     /// <summary>The Cash request sender (SendOp 0x6A), for the automatic pickup after a page.</summary>
     public Action<CashRequest> Send = _ => { };
+    /// <summary>CItemData::HasStringTag(0x13) for a picked-up item id (cashinventorybag.cpp:919-922).</summary>
+    public Func<int, bool> ItemHasStringTag0x13 = _ => false;
+    /// <summary>Client::Constants::CashshopFigureAddressPage (+0xdaa0, cashinventorybag.cpp:923).</summary>
+    public Func<string> FigureAddressPageUrl = () => DefaultFigureAddressUrl;
 
+    /// <summary>CashRegionSelectB (@0x1401d5ad0, cashproductdata.cpp:245): set in the KR region only.</summary>
+    public bool RegionSelectB => Region() == 0;
     /// <summary>CashRegionSelectC (cashproductdata.cpp:261): set in the JP region only.</summary>
     public bool RegionSelectC => Region() == 1;
 
@@ -92,6 +111,13 @@ public sealed class CashMarketState
     /// <summary>GetInventoryProduct (@0x140b067d0, cashinventorybag.cpp:446): the page row at the index, null past the page.</summary>
     public CashInventoryProduct InventoryProductAt(int index) =>
         (uint)index < (uint)InventoryProducts.Count ? InventoryProducts[index] : null;
+
+    /// <summary>SendCashMode4 (@0x140b063b0, cashinventorybag.cpp:372): sends mode 4 only when CashRegionSelectB (KR) is set.</summary>
+    public void SendRefund(int serial, int subId, int count)
+    {
+        if (!RegionSelectB) return;
+        Send(CashRequest.Refund(serial, subId, count));
+    }
 
     /// <summary>SendCashMode7 (@0x140b064c0, cashinventorybag.cpp:394): an automatic pickup (flag 1) is not sent unless
     /// CashRegionSelectC is set.</summary>
@@ -226,14 +252,26 @@ public sealed class CashMarketState
             case CashPacketKind.PickupResult:
                 if (m.ResultCode == 1 && m.Pickup is { } picked)
                 {
-                    // FUN_140b08ab0 (cashinventorybag.cpp:897-924): KR box 0xa65, JP 0xa61 for a product id in
-                    // [900000, 1000000) else 0xa60; another region shows no box. The bag-move sound and the tag 0x13 item's
-                    // constant link are not played or opened (STILL-OPEN).
+                    // FUN_140b08ab0 (cashinventorybag.cpp:897-925): KR box 0xa65 + cash_InventorytoBag, JP box 0xa61 ([900000,1000000))
+                    // or 0xa60 + cash_Buy; another region shows no box/sound. If the picked-up item has string tag 0x13, opens
+                    // CashshopFigureAddressPage (+0xdaa0).
                     PickedUp?.Invoke(picked);
                     int region = Region();
-                    if (region == 0) ResultBoxId?.Invoke(0xa65);
+                    if (region == 0)
+                    {
+                        ResultBoxId?.Invoke(0xa65);
+                        PlaySound?.Invoke(CashInventoryToBagSound);
+                    }
                     else if (region == 1)
+                    {
                         ResultBoxId?.Invoke((uint)picked.ProductId >= 900000 && (uint)picked.ProductId < 1000000 ? 0xa61 : 0xa60);
+                        PlaySound?.Invoke(CashBuySound);
+                    }
+                    if (FindInventoryProduct(picked.Serial, picked.SubId) is { } prod && ItemHasStringTag0x13(prod.Data.ItemId))
+                    {
+                        string url = FigureAddressPageUrl?.Invoke() ?? "";
+                        if (url.Length > 0) OpenUrl?.Invoke(url);
+                    }
                 }
                 else if (m.ResultCode != 1)
                 {

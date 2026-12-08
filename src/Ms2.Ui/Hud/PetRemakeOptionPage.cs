@@ -16,8 +16,9 @@ namespace Ms2.Ui.Hud;
 /// item's uid), 2 the new roll applied and 3 [2] the old one kept; the answers are ChangeAttributes 6 (the roll left from
 /// before), 1 (the new roll), 2 (applied) and 5 (the error), each turning input back on.
 /// The GM debug buttons (OnDebug / OnClickCompareEnchant) send ChangeAttributes 7 with GM grade 0x32.
-/// STILL-OPEN: content 0x4d's shutdown notice (0x2f7) of the remake and the debug sends (CContentShutdown is not kept); FUN_14151f200 before the locked confirm; the
-/// equipment refresh (FUN_1411e7660) and MyInfo 0x2711's MarkDirty after the roll is applied; the caller of vfunc_10.
+/// Content 0x4d shutdown shows notice 0x2f7 on remake and debug sends (tabcontentspetremakeoption.cpp:945, 1017, 1044);
+/// UIPetSystemDialog::vfunc_3 forwards item removal to vfunc_10 (<see cref="OnItemRemoved"/>).
+/// STILL-OPEN: FUN_14151f200 before the locked confirm; the equipment refresh (FUN_1411e7660) and MyInfo 0x2711's MarkDirty after the roll is applied.
 /// </summary>
 public sealed class PetRemakeOptionPage : PetSystemTab
 {
@@ -193,9 +194,18 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         return false;
     }
 
-    /// <summary>The GM debug sends' common part: the pet in the inventory, the local player and GM grade 0x32 (DAT_143ab2914).
-    /// STILL-OPEN: content 0x4d's shutdown notice 0x2f7 comes first in the client (CContentShutdown is not kept).</summary>
-    bool CanSendDebug() => c.FindItem(uidPet) != null && Model is { HasLocalPlayer: true } && c.GmGrade() >= 0x32;
+    /// <summary>The GM debug sends' common part (tabcontentspetremakeoption.cpp:1014-1024, 1041-1051): the pet in the inventory
+    /// and the local player, content 0x4d shutdown notice 0x2f7, then GM grade 0x32 (DAT_143ab2914).</summary>
+    bool CanSendDebug()
+    {
+        if (c.FindItem(uidPet) == null || Model is not { HasLocalPlayer: true }) return false;
+        if (c.IsContentShutdown(0x4d))
+        {
+            c.NoticeText(c.Id(0x2f7));
+            return false;
+        }
+        return c.GmGrade() >= 0x32;
+    }
 
     /// <summary>SendChangeAttributesMode7 (@0x140b95c40, OnDebug): state 4, ChangeAttributes 7 with the pet, kind 0, value 0.</summary>
     public void SendDebug()
@@ -214,6 +224,9 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         int n = PetSystemDialogController.Wtoi((text ?? "").Replace(",", ""));
         c.Send(ChangeAttributesRequest.Debug(uidPet, 2, n == 0 ? 100000 : n));
     }
+
+    /// <summary>vfunc_10 (@0x140b950b0, tabcontentspetremakeoption.cpp:881): a pet item drops the pick; state 1, the cards again, event 10.</summary>
+    public override void OnItemRemoved(Item item) => OnPetItemChanged(item);
 
     /// <summary>vfunc_10 (@0x140b950b0): a pet item drops the pick; state 1, the cards again, event 10.</summary>
     public void OnPetItemChanged(Item item)
@@ -523,6 +536,11 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     public void OnPetRemakeOption(bool bindOk)
     {
         if (c.FindItem(uidPet) is not { } item || !HasPlayer) return;
+        if (c.IsContentShutdown(0x4d))
+        {
+            c.NoticeText(c.Id(0x2f7));
+            return;
+        }
         if (!bindOk && InventoryController.NeedsBindConfirm(item))
         {
             c.ShowBox(InventoryEquip.BindBox(Model, item, BindPetKey, BindPetTag));

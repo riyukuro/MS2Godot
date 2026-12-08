@@ -86,4 +86,27 @@ public sealed partial class ItemTooltip
     /// FUN_1403ba590 knows.</summary>
     static bool IsCurrencyItem(int id) => id is 90000001 or 90000002 or 90000003 or 90000004 or 90000006 or 90000011
         or (>= 90000013 and <= 90000018) or 90000020 or (>= 90000022 and <= 90000025) or 90000027;
+
+    /// <summary>
+    /// ASTooltip::FUN_1409e3190 (@0x1409e3190, astooltip.cpp:5077-5102): limited-bundle package tooltip used by
+    /// UIAdPushDialog::vfunc_49 (unit_140e3efd0_uiadpushdialog.cpp:1099, withName = minimized) and
+    /// UIAdPushLimitedDialog::vfunc_49 (uiadpushlimiteddialog.cpp:301, withName = false).
+    /// </summary>
+    public bool FillLimitedBundle(Ms2.Net.Packets.MeratPremiumProduct product, bool withName)
+    {
+        if (product is not { Type: 3 } || product.LimitProducts == null || product.LimitProducts.Count == 0) return false;
+        var results = new List<ItemDropEntry>(product.LimitProducts.Count);
+        foreach (var sub in product.LimitProducts)
+        {
+            if (sub == null || sub.ItemId == 0) continue;
+            results.Add(new ItemDropEntry(sub.ItemId, sub.Quantity, sub.Grade, 0, 0));
+        }
+        if (results.Count == 0) return false;
+        SetItemPackageList(results);
+        Data["tooltip"] = withName ? "export_common_tooltip_item_package_and_name" : "export_common_tooltip_item_package";
+        Data["itemName"] = product.Name ?? "";                                   // FUN_1409dbbc0
+        Data["itemGrade"] = product.Grade != 0 ? (int)product.Grade : 1;         // FUN_1409d55a0
+        Data.SetTooltipAlign(5);
+        return true;
+    }
 }

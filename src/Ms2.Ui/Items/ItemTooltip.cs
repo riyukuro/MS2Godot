@@ -882,6 +882,12 @@ public sealed partial class ItemTooltip
     /// (the PC cafe and maid variants); else the data's end date (s_item_end_time_tooltip_expiration), its weekly or
     /// monthly expiry (at least 1), else the end of the item's term tag (TermTagManagerCli::GetEndTime, 0 when unknown).
     /// </summary>
+    /// <summary>ASTooltip::FUN_1409d6a40 (@0x1409d6a40, astooltip.cpp:3070): sets itemUsePeriod from item data or an explicit minute duration.</summary>
+    public void SetUsePeriodMinutes(int itemId, long minutes)
+    {
+        if (Tables?.Items.Get(itemId) is { } d) SetDataPeriod(d, minutes);
+    }
+
     void SetDataPeriod(ItemData d, long minutes)
     {
         if (d.UsePeriod > 0 || d.PCBang || minutes > 0)

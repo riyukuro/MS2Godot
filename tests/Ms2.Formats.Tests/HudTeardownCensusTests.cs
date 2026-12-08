@@ -109,6 +109,19 @@ public class HudTeardownCensusTests
         Assert.That(cubeText, Does.Contain("zoom.Reset()"));
     }
 
+    [Test]
+    public void CashShopUnwatchDropsSessionDelegateClosures()
+    {
+        string text = File.ReadAllText(Path.Combine(UiDir(), "HudScene.CashShop.cs"));
+        int start = text.IndexOf("unwatchCashShop = () =>", StringComparison.Ordinal);
+        Assert.That(start, Is.GreaterThanOrEqualTo(0), "unwatchCashShop teardown handler must exist");
+        int end = text.IndexOf("unwatchCashShop = null;", start, StringComparison.Ordinal);
+        Assert.That(end, Is.GreaterThan(start), "unwatchCashShop must clear its own field");
+        string body = text[start..end];
+        Assert.That(body, Does.Contain("state.ItemHasStringTag0x13 ="), "unwatchCashShop must reset ItemHasStringTag0x13 so LiveSession drops the HudScene closure");
+        Assert.That(body, Does.Contain("state.FigureAddressPageUrl ="), "unwatchCashShop must reset FigureAddressPageUrl to its default");
+    }
+
     static string UiDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)

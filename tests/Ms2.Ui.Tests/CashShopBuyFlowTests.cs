@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// onBuyProduct, onBasket, onBuyBasketAll, OnUseLink, onBannerL/R, the bill's buy and gift, and Cash mode 3.
 /// Every rejected case sends nothing and changes nothing before the server answers.
 /// </summary>
+[NonParallelizable]
 [DataFixture]
 public class CashShopBuyFlowTests
 {
@@ -420,5 +421,195 @@ public class CashShopBuyFlowTests
         byte[] strings = w.Buffer.AsSpan(0, w.Length).ToArray();
         Assert.That(OutBytes(CashRequest.Gift(0x0102, 1, "ab", "c")),
             Is.EqualTo(new byte[] { 3, 2, 1, 0, 0, 1, 0, 0, 0 }.Concat(strings).ToArray()));
+    }
+
+    static CashInventoryProduct InvRow(int serial, int subId, int itemId, byte canRefund = 1, string sender = "") =>
+        new(subId, serial, 0, 1, 0, sender, "",
+            new CashProductData(1, "", itemId, 1, 100, 100, 0, 1, 1, 0, 0, 1, canRefund, 0, 0, 0, 0, 0, 0));
+
+    static CashPacket InvPage(int page, params CashInventoryProduct[] rows) =>
+        new(CashPacketKind.InventoryPage, 5, 1, 0, page, false, 0, "", Array.Empty<CashSaleProduct>(), rows, Array.Empty<int>());
+
+    [Test, GameData]
+    public void RetractionSetsBoxFlagOpensConfirm0xA58AndSendsMode4InKrOnly()
+    {
+        Run((r, item) =>
+        {
+            r.State.Apply(InvPage(1, InvRow(101, 5, item, canRefund: 1), InvRow(102, 6, item, canRefund: 1, sender: "alice")));
+            r.Boxes.Clear();
+
+            var ownBox = r.C.AskPickup(0);
+            Assert.That(ownBox.Type, Is.EqualTo(CashShopDialogController.PickupBoxType));
+            Assert.That(ownBox.Retraction, Is.EqualTo(1));
+            Assert.That(ownBox.FillObj(false, false, r.Model)["retraction"], Is.EqualTo(1));
+
+            var giftBox = r.C.AskPickup(1);
+            Assert.That(giftBox.Retraction, Is.EqualTo(0), "gifted items cannot be retracted");
+            r.Boxes.Clear();
+
+            Assert.That(r.C.OnMessageBox(null, 0, "retraction:101,5"), Is.True);
+            var confirm = r.Boxes.Single();
+            Assert.That(confirm.Type, Is.EqualTo(1));
+            Assert.That(confirm.Msg, Is.EqualTo("ta58"));
+            Assert.That(r.Sent, Is.Empty);
+
+            confirm.Callback(1, confirm);
+            Assert.That(r.Sent, Is.Empty, "cancel sends nothing");
+
+            r.C.Region = () => 1;
+            confirm.Callback(0, confirm);
+            Assert.That(r.Sent, Is.Empty, "CashRegionSelectB blocks mode 4 outside KR");
+
+            r.C.Region = () => 0;
+            confirm.Callback(0, confirm);
+            Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Refund(101, 5, 1) }));
+            Assert.That(OutBytes(CashRequest.Refund(101, 5, 1)),
+                Is.EqualTo(new byte[] { 4, 101, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0 }));
+        });
+    }
+
+    [Test, GameData]
+    public void PickupAndRetractionMessageBoxClosesCleanlyThroughMessageBoxQueue()
+    {
+        Run((r, item) =>
+        {
+            var packs = TestData.Packs(DataSets.Dir());
+            var src = TestData.Movies(packs);
+            var msgCtrl = new MessageBoxController();
+            var (rt, player) = src.Open(msgCtrl.Movie, x => x.Budget = 40_000_000);
+            player.StageW = 1280; player.StageH = 720;
+            var msgHost = new UiHost(player, msgCtrl, r.Model);
+            Assert.That(msgHost.Load(), Is.True, "msgbox load: " + string.Join("; ", rt.Errors));
+
+            var prevLayer = MessageBoxQueue.Layer;
+            try
+            {
+                MessageBoxQueue.Clear(0);
+                MessageBoxQueue.Layer = msgCtrl;
+                r.C.ShowBox = MessageBoxQueue.Show;
+                r.C.Region = () => 0;
+                r.State.Apply(InvPage(1, InvRow(101, 5, item, canRefund: 1)));
+
+                // 1. Retraction button closes the 0x1d pickup box before opening 0xa58 confirm;
+                //    confirming 0xa58 sends Cash mode 4 and leaves the message box layer idle (no re-opened 0x1d box).
+                var pickupBox = r.C.AskPickup(0);
+                Assert.That(MessageBoxQueue.Current(), Is.SameAs(pickupBox));
+                Assert.That(msgCtrl.IsIdle, Is.False);
+
+                msgCtrl.OnClick(0, pickupBox.Id, "retraction:101,5", null);
+                var confirm = MessageBoxQueue.Current();
+                Assert.That(confirm, Is.Not.Null);
+                Assert.That(confirm, Is.Not.SameAs(pickupBox));
+                Assert.That(confirm.Msg, Is.EqualTo("ta58"));
+                Assert.That(r.Sent, Is.Empty);
+
+                msgCtrl.OnClick(0, confirm.Id, "", null);
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Refund(101, 5, 1) }));
+                Assert.That(msgCtrl.IsIdle, Is.True, "old 0x1d pickup box must not re-open after refund confirm");
+                Assert.That(MessageBoxQueue.Current(), Is.Null);
+
+                // 2. Cancel on 0x1d closes the box and sends nothing.
+                r.Sent.Clear();
+                var cancelBox = r.C.AskPickup(0);
+                Assert.That(msgCtrl.IsIdle, Is.False);
+                msgCtrl.OnClick(1, cancelBox.Id, "pickup:101,5", null);
+                Assert.That(r.Sent, Is.Empty);
+                Assert.That(msgCtrl.IsIdle, Is.True, "Cancel on 0x1d must close the box");
+
+                // 3. OK (pickup) on 0x1d sends Cash mode 7 and closes the box.
+                var okBox = r.C.AskPickup(0);
+                Assert.That(msgCtrl.IsIdle, Is.False);
+                msgCtrl.OnClick(0, okBox.Id, "pickup:101,5", null);
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Pickup(101, 5, 1, 0) }));
+                Assert.That(msgCtrl.IsIdle, Is.True, "OK pickup on 0x1d must close the box");
+            }
+            finally
+            {
+                MessageBoxQueue.Clear(0);
+                MessageBoxQueue.Layer = prevLayer;
+                msgHost.Unload();
+            }
+        });
+    }
+
+    [Test, GameData]
+    public void NewItemMarkAppearsOnlyOnNewlyArrivedSerialsOnRevisitedPage()
+    {
+        Run((r, item) =>
+        {
+            r.State.Apply(InvPage(1, InvRow(10, 1, item)));
+            Assert.That(r.Model.ItemSlots["CashShopDialog.0"].ItemNew, Is.EqualTo(0), "first visit marks nothing as new");
+
+            r.State.Apply(InvPage(1, InvRow(10, 1, item), InvRow(20, 2, item)));
+            Assert.That(r.Model.ItemSlots["CashShopDialog.0"].ItemNew, Is.EqualTo(0), "previously seen serial is not new");
+            Assert.That(r.Model.ItemSlots["CashShopDialog.1"].ItemNew, Is.EqualTo(1), "new serial on visited page gets itemNew=1");
+            var slotObj = r.Model.ItemSlots["CashShopDialog.1"].Value(r.Host, r.Model);
+            Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(slotObj, "itemNew")), Is.EqualTo(1));
+
+            // Subsequent revisit clears the new mark once seen.
+            r.State.Apply(InvPage(1, InvRow(10, 1, item), InvRow(20, 2, item)));
+            Assert.That(r.Model.ItemSlots["CashShopDialog.1"].ItemNew, Is.EqualTo(0));
+        });
+    }
+
+    [Test, GameData]
+    public void RightClickWithPreviewActionOpensItemPreviewInsteadOfPickup()
+    {
+        Run((r, item) =>
+        {
+            var previewed = new List<Ms2.Ui.Items.Item>();
+            bool hudOn = true;
+            r.C.ActionKeyDown = a => a == CashShopDialogController.PreviewAction;
+            r.C.PreviewHudOn = () => hudOn;
+            r.C.PreviewItem = previewed.Add;
+
+            r.State.Apply(InvPage(1, InvRow(10, 1, item)));
+            r.Boxes.Clear();
+
+            Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "CashShopDialog.0", 1 }), Is.True);
+            Assert.That(previewed, Has.Count.EqualTo(1));
+            Assert.That(previewed[0].ItemId, Is.EqualTo(item));
+            Assert.That(r.Boxes, Is.Empty, "preview right-click must not open pickup box");
+
+            hudOn = false;
+            Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "CashShopDialog.0", 1 }), Is.True);
+            Assert.That(previewed, Has.Count.EqualTo(1), "IsHudOn false suppresses OpenPreview");
+            Assert.That(r.Boxes, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void PickupResultPlaysRegionSoundAndOpensFigureAddressPageForTag0x13()
+    {
+        var state = new CashMarketState();
+        var sounds = new List<string>();
+        var urls = new List<string>();
+        var boxes = new List<int>();
+        state.PlaySound += sounds.Add;
+        state.OpenUrl += urls.Add;
+        state.ResultBoxId += boxes.Add;
+        state.ItemHasStringTag0x13 = id => id == 555;
+        state.FigureAddressPageUrl = () => "https://example.com/cashshop/address";
+
+        state.Apply(InvPage(1, InvRow(10, 1, 555), InvRow(11, 2, 777)));
+
+        // KR pickup of tag 0x13 item: box 0xa65 + cash_InventorytoBag + URL open.
+        state.Region = () => 0;
+        state.Apply(new CashPacket(CashPacketKind.PickupResult, 7, 1, 0, 0, false, 0, "",
+            Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>(),
+            Pickup: new CashPickupResult(10, 1, 1, 100)));
+        Assert.That(boxes, Is.EqualTo(new[] { 0xa65 }));
+        Assert.That(sounds, Is.EqualTo(new[] { CashMarketState.CashInventoryToBagSound }));
+        Assert.That(urls, Is.EqualTo(new[] { "https://example.com/cashshop/address" }));
+
+        // JP pickup of non-tag-0x13 item: box 0xa61 + cash_Buy, no URL.
+        boxes.Clear(); sounds.Clear(); urls.Clear();
+        state.Region = () => 1;
+        state.Apply(new CashPacket(CashPacketKind.PickupResult, 7, 1, 0, 0, false, 0, "",
+            Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>(),
+            Pickup: new CashPickupResult(11, 2, 1, 950000)));
+        Assert.That(boxes, Is.EqualTo(new[] { 0xa61 }));
+        Assert.That(sounds, Is.EqualTo(new[] { CashMarketState.CashBuySound }));
+        Assert.That(urls, Is.Empty);
     }
 }

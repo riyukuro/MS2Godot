@@ -45,10 +45,12 @@ public sealed class MarketBillParam
     public Ms2.Net.Packets.MeratProduct FixedProduct;   // TMeratMarketBillDataParam::m_spE8 (uimeratmarketcommon.cpp:603, 771)
     public string MovieName = "";       // TMeratMarketBillDataParam::m_strMovie (uiadpushlimiteddialog.cpp:471)
     public readonly List<MarketBillRow> Rows = new();
-    /// <summary>m_dgBuy(param, price map), m_dgGift(param, price map, name, message), m_dgCancel(param).</summary>
+    /// <summary>m_dgBuy(param, price map), m_dgGift(param, price map, name, message), m_dgCancel(param), m_dgTooltip(args, param).</summary>
     public Action<MarketBillParam, IReadOnlyDictionary<int, long>> Buy;
     public Action<MarketBillParam, IReadOnlyDictionary<int, long>, string, string> GiftBuy;
     public Action<MarketBillParam> Cancel;
+    /// <summary>TMarketBillDataParam::m_dgTooltip (uimarketbilldialog.cpp:410): builds per-row tooltip for vfunc_49.</summary>
+    public Func<object[], MarketBillParam, IDictionary<string, object>> Tooltip;
 }
 
 /// <summary>
@@ -237,6 +239,13 @@ public sealed class MarketBillDialogController : ModalDialogController
     /// <summary>FUN_1409b4620(name): the text field member of the dialog's movie; SetTextHTMLW (uimarketbilldialog.cpp:605) and visibility.</summary>
     void SetText(string name, string text) { if (Host.Child(name) is { } t) Host.Set(t, "htmlText", text); }
     void SetShown(string name, bool shown) { if (Host.Child(name) is { } t) Host.Set(t, "visible", shown); }
+
+    /// <summary>vfunc_49 (@0x140ea8480, uimarketbilldialog.cpp:405-412): forwards tooltip lookup to m_dgTooltip.</summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        if (Host?.Entity == null || Param?.Tooltip == null) return null;
+        return Param.Tooltip(args ?? Array.Empty<object>(), Param);
+    }
 
     public override bool OnCallback(string name, object[] args)
     {

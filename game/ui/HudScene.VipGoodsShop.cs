@@ -62,6 +62,7 @@ public partial class HudScene
             ShowBox = text => MessageBoxQueue.ShowMessageBox(text, 0, null, ""),
             ShowLackMeratAsk = () => SmartPushNotices.ShowLackMeratAsk(),
             SystemNotice = SystemNoticeText,
+            WornFor = item => inventory?.WornCompare(item),
             ShowPurchasedBox = (title, msg) =>
             {
                 var box = MessageBoxQueue.Create(0x10, msg, null, "");

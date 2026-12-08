@@ -78,6 +78,10 @@ public sealed class BlueprintMarketDialogController : UiController
     public Func<int, int> ItemTab = _ => -1;
     public Func<int, string> InventoryTabName = _ => "";
     public Func<long, bool> IsBlindProduct = _ => false;
+    /// <summary>CUgcManager::FUN_141885d20 (uiblueprintmarketdialog.cpp:491): requests icon download for a blueprint; true when pending (uses DefaultUgcIconPath).</summary>
+    public Func<MeratProduct, bool> RequestProductIcon;
+    /// <summary>CommonResource::m_strUgcIcon (uiblueprintmarketdialog.cpp:493): fallback icon path while UGC icon downloads.</summary>
+    public string DefaultUgcIconPath = "";
     public MeratPurchaseQueue Purchases { get; set; } = new();
 
     // ---- the search condition (CMeratMarketSchCond) -----------------------------------------------------------------
@@ -98,7 +102,7 @@ public sealed class BlueprintMarketDialogController : UiController
     {
         SavedId = ugcUid;
         SavedText = text ?? "";
-        if (Host?.Entity != null && (SavedId != 0 || SavedText.Length > 0)) SendPending = true;
+        if (Host?.Entity != null && SavedId != 0) SendPending = true;
     }
 
     /// <summary>CMeratMarketSchCond::FUN_1406a3ea0 (meratmarketbasketinfo.cpp:1936): the products of the page's group of fifteen pages
@@ -131,8 +135,18 @@ public sealed class BlueprintMarketDialogController : UiController
         sort = Host.Child("m_sort");
         if (search == null || input == null || sort == null) { Close(); throw new InvalidOperationException("SwfLoadError: BlueprintMarketDialog m_search / m_inputSearch / m_sort"); }
         Host.Invoke(search, "addEventListener", "buttonClick", (Func<object[], object>)(_ => { Host.RT.Guard("blueprint market search", OnSearch); return null; }), false, 0, false);
-        Host.Invoke(Host.Entity, "initData", Host.Obj(("sendUnitPageCount", SendUnitPageCount)));
-        if (SavedId != 0 || SavedText.Length > 0) SendPending = true;
+        // FUN_140ec0700(&data, 1) (uiblueprintmarketdialog.cpp:212, uimeratmarketcommon.cpp:1061-1109): UGC sort options.
+        var sortOptions = new List<object>
+        {
+            Host.Obj(("label", "$s_meratmarket_dropdown_ugc_sort_create"), ("sortValue", 4), ("sortDataName", "createtime"), ("sortOpt", 2u)),
+            Host.Obj(("label", "$s_meratmarket_dropdown_ugc_sort_buy"), ("sortValue", 1), ("sortDataName", "saleCount"), ("sortOpt", 0x12u)),
+            Host.Obj(("label", "$s_meratmarket_dropdown_ugc_sort_buy_total"), ("sortValue", 6), ("sortDataName", "saleCountTotal"), ("sortOpt", 0x12u)),
+        };
+        Host.Invoke(Host.Entity, "initData", Host.Obj(
+            ("dpDropDownSort", DataProvider(sortOptions)),
+            ("dpDropDownSortSelectedIndex", 0),
+            ("sendUnitPageCount", SendUnitPageCount)));
+        if (SavedId != 0) SendPending = true;
         else ApplySearchData(Host.Invoke(Host.Entity, "getSearchData"));
     }
 
@@ -195,10 +209,8 @@ public sealed class BlueprintMarketDialogController : UiController
         SendPending = false;
         if (SavedId != 0)
         {
-            long id = SavedId;
-            SavedId = 0;
-            SavedText = "";
-            Send(new MeretMarketFindRequest(false, id, true));
+            // Keep SavedId / SavedText until ShowSearchResult arrives (uiblueprintmarketdialog.h:38 IsEmpty is m_nId == 0; .cpp:358-360, :393-441).
+            Send(new MeretMarketFindRequest(false, SavedId, true));
             return;
         }
         int page = Page;
@@ -226,9 +238,25 @@ public sealed class BlueprintMarketDialogController : UiController
 
     void ShowSearchResult(int page, int first, int last, int total, bool endPage)
     {
-        bool hasText = Text.Length > 0;
+        bool savedActive = SavedId != 0;
+        bool hasText;
         string notice = null;
-        if (hasText && Products.Count == 0 && page == 1) notice = ClientFormat.Format(Model.Tables.Common(0xa10), Text);   // only a text search names the word
+        if (savedActive)
+        {
+            // uiblueprintmarketdialog.cpp:393-401: populate search input from saved query text and notice when empty.
+            hasText = SavedText.Length > 0;
+            if (input != null)
+            {
+                Host.Set(input, "text", SavedText);
+                Host.Invoke(input, "validateNow");
+            }
+            if (first == 0 && first >= last && hasText) notice = ClientFormat.Format(Model.Tables.Common(0xa10), SavedText);
+        }
+        else
+        {
+            hasText = Text.Length > 0;
+            if (hasText && Products.Count == 0 && page == 1) notice = ClientFormat.Format(Model.Tables.Common(0xa10), Text);   // only a text search names the word
+        }
         if (hasText && sort != null)
         {
             Host.Set(sort, "selectedIndex", -1);
@@ -236,12 +264,26 @@ public sealed class BlueprintMarketDialogController : UiController
             Host.Invoke(sort, "validateNow");                               // vfunc_24(false)
         }
         // FUN_1406a3ea0: the first page of a text search that reached the group's limit asks to narrow the search.
-        if (page == 1 && hasText && total >= SearchLimit)
+        if (!savedActive && page == 1 && hasText && total >= SearchLimit)
             ShowData(MessageBoxQueue.CreateWithCallback(Key("s_meratmarket_notice_too_many_search_result"), 0, (_, _) => true));
         var rows = FillPage(first, last, out int count);
         Host.Invoke(Host.Entity, "buildItemList", DataProvider(rows), count, true,
-            Host.Obj(("isPrevList", Back), ("curPage", page), ("isSearchItemLink", false), ("isEndPage", endPage)));
+            Host.Obj(("isPrevList", !savedActive && Back), ("curPage", page), ("isSearchItemLink", false), ("isEndPage", endPage)));
         if (notice != null && page == 1 && count == 0) Host.Invoke(Host.Entity, "updateNoticeText", notice);
+        SendPending = false;
+        if (savedActive)
+        {
+            // uiblueprintmarketdialog.cpp:437-441: auto-preview saved blueprint id and clear saved query.
+            long savedId = SavedId;
+            SavedId = 0;
+            SavedText = "";
+            if (savedId != 0)
+            {
+                var key = new MeratKey(0, savedId);
+                var match = Products.Find(x => x != null && x.Key.Equals(key));
+                if (match != null) Preview(match);
+            }
+        }
     }
 
     /// <summary>FillPage: at most eight rows of the held list from <paramref name="first"/>, designs with a blueprint only.</summary>
@@ -257,6 +299,7 @@ public sealed class BlueprintMarketDialogController : UiController
             var row = MeratMarketRows.Ugc(p, Model, isBlind: IsBlindProduct);
             row["funcClickCalculate"] = (Func<object[], object>)(args => { Host.RT.Guard("blueprint calculate", () => OnRowClick(args, CalculateBlueprint)); return null; });
             row["funcClickModelhouse"] = (Func<object[], object>)(args => { Host.RT.Guard("blueprint model house", () => OnRowClick(args, Preview)); return null; });
+            if (RequestProductIcon != null && RequestProductIcon(p)) row["iconPath"] = DefaultUgcIconPath;
             rows.Add(Host.ToAs(row));
         }
         return rows;
@@ -269,11 +312,22 @@ public sealed class BlueprintMarketDialogController : UiController
         return dp;
     }
 
-    /// <summary>The held product a row's productOID names (Unk_MeratProductKey::ParseOid, then FUN_140ec2300).</summary>
+    /// <summary>The held product a row or ASClickOutData names (uiblueprintmarketdialog.cpp:759-765: arg.data.productOID or flat arg.productOID).</summary>
     MeratProduct Find(object row)
     {
         if (row == null || row is Undefined) return null;
-        string oid = Rt.ToString(Host.Get(row, "productOID")) ?? "";
+        var raw = Host.Get(row, "productOID");
+        string oid = Rt.IsNullish(raw) ? "" : (Rt.ToString(raw) ?? "");
+        if (oid.Length == 0)
+        {
+            var data = Host.Get(row, "data");
+            if (!Rt.IsNullish(data))
+            {
+                var nested = Host.Get(data, "productOID");
+                oid = Rt.IsNullish(nested) ? "" : (Rt.ToString(nested) ?? "");
+            }
+        }
+        if (oid.Length == 0) return null;
         foreach (var p in Products) if (MeratMarketRows.Key(p.Key) == oid) return p;
         return null;
     }
@@ -388,6 +442,31 @@ public sealed class BlueprintMarketDialogController : UiController
         if (p == null) return;
         var row = MeratMarketRows.Ugc(p, Model, isBlind: _ => true);
         if (row != null) Host.Invoke(Host.Entity, "updateItemData", Host.ToAs(row));
+    }
+
+    /// <summary>OnProductChanged / UpdateItem (@0x140bbbc70 / @0x140bbd360, uiblueprintmarketdialog.cpp:447, 670): refreshes a changed product row.</summary>
+    public void OnProductChanged(MeratProduct p)
+    {
+        if (p == null || Host?.Entity == null) return;
+        int idx = Products.FindIndex(x => x != null && x.Key.Equals(p.Key));
+        if (idx >= 0) Products[idx] = p;
+        var row = MeratMarketRows.Ugc(p, Model, isBlind: IsBlindProduct);
+        if (row != null) Host.Invoke(Host.Entity, "updateItemData", Host.ToAs(row));
+    }
+
+    /// <summary>vfunc_ugc_3 (@0x140bbb2c0, uiblueprintmarketdialog.cpp:371-380): updates a blueprint row's downloaded UGC icon.</summary>
+    public void OnProductIconReady(long ugcId, string iconPath)
+    {
+        if (Host?.Entity == null) return;
+        string oid = MeratMarketRows.Key(new MeratKey(0, ugcId));
+        Host.Invoke(Host.Entity, "updateProductIcon", Host.Obj(("productOID", oid), ("iconPath", iconPath ?? "")));
+    }
+
+    /// <summary>ClearSearchInput (@0x140bbbcf0, uiblueprintmarketdialog.cpp:456-462): clears the search text input.</summary>
+    public void ClearSearchInput()
+    {
+        if (input == null) return;
+        Host.Set(input, "text", "");
     }
 
     /// <summary>vfunc_49 (@0x140bbaf20, uiblueprintmarketdialog.cpp:315): item tooltip for the blueprint product under cursor.</summary>

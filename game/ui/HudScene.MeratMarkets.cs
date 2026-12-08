@@ -321,6 +321,7 @@ public partial class HudScene
             ResaleKey = resaleKey,
             PlayerGender = () => hudModel.HasLocalPlayer ? hudModel.Player.Gender : 2,
             GuideTrigger = kind => Ms2.Ui.Guide.GuideManager.Current?.AddTrigger((Ms2.Ui.Guide.GuideTrigger)kind, 0, 0),
+            CanFind = (uid, hint) => CanFindRegisterItem(live, uid, hint),
         };
         if (live != null)
         {
@@ -330,7 +331,7 @@ public partial class HudScene
             c.ProductCount = () => held.Count;
             c.Fee = _ => MeratHeldProducts.RegisterFee(held.DesignCount, hudModel.Tables.Locale);
             // OnProductRegistered (FUN_141318aa0) and OnProductSaleStateChanged (OnProductChanged) while the dialog is open.
-            Action<MeratProduct> onRegistered = p => c.ItemRegistered(RegisteredItemUid(live, p));
+            Action<MeratProduct> onRegistered = c.ItemRegistered;
             Action<MeratProduct> onChanged = _ => c.ProductChanged();
             held.Registered += onRegistered;
             held.StateChanged += onChanged;
@@ -387,16 +388,17 @@ public partial class HudScene
         return list;
     }
 
-    /// <summary>FUN_141318aa0's FindItemIndex(&amp;product.m_ugc): the bag item a registered product names, by its design's ugc
-    /// uid or, for a music product, the item uid of its music block; 0 when none.</summary>
-    static long RegisteredItemUid(Ms2Godot.Net.LiveSession live, MeratProduct p)
+    /// <summary>UIMeratMarketRegisterDialog::CanFindItem (@0x1413192d0, uimeratmarketregisterdialog.cpp:529-582): verifies
+    /// the item is still in bag, worn equipment, furnishing storage, or cube stock.</summary>
+    static bool CanFindRegisterItem(Ms2Godot.Net.LiveSession live, long uid, Ms2.Ui.Items.Item hint)
     {
-        if (p?.Ugc is not { } u) return 0;
-        if (MeratHeldProducts.IsMusicType(u)) return u.Music?.ItemUid ?? 0;
-        long design = u.Look?.Uid ?? 0;
-        if (design == 0) return 0;
-        foreach (var e in live.Items.All) if (e?.Ugc is { } l && l.Uid == design) return e.Uid;
-        return 0;
+        if (live == null || uid == 0) return false;
+        bool InFurnishing() =>
+            live.Furnishing != null && (live.Furnishing.StorageItems.Any(s => s.Item?.Uid == uid) || live.Furnishing.StockItems.Any(s => s.Uid == uid));
+        bool InBagOrWorn() =>
+            live.Items.Get(uid) != null || live.Me?.Equips.Any(e => e?.Uid == uid) == true;
+        if (hint?.Data != null) return hint.Data.IsInstallItem ? InFurnishing() : InBagOrWorn();
+        return InBagOrWorn() || InFurnishing();
     }
 
     /// <summary>UIBlueprintMarketDialog (0x4f7f): the blueprint market's search and preview.</summary>

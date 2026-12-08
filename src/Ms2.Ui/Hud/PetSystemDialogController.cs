@@ -118,6 +118,14 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     public Action<string> NoticeText = _ => { };
     /// <summary>FUN_1412751b0(text, kind): a chat log line.</summary>
     public Action<string, int> ChatLine = (_, _) => { };
+    /// <summary>CContentShutdown::Get (uipetsystemdialog.cpp:337, tabcontentspetcompose.cpp:757,
+    /// tabcontentspetevolution.cpp:901, tabcontentspetremakeoption.cpp:945): 0x37 compose, 0x4d remake, 0x67 evolution.</summary>
+    public Func<int, bool> IsContentShutdown = _ => false;
+    /// <summary>FUN_1418fc760 (uichatballoon.cpp:463, uipetsystemdialog.cpp:172): OnGameExit / OnGameOption callbacks.</summary>
+    public Action GameExit = () => { };
+    public Action GameOption = () => { };
+    /// <summary>FUN_141924680 (uipetsystemdialog.cpp:238): OpenCollectTab opens a closed window with the pending group.</summary>
+    public Action RequestOpen;
 
     readonly List<PetSystemTab> tabs = new();
     readonly Dictionary<string, PetSlotBag> bags = new();
@@ -168,13 +176,13 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     /// <summary>FUN_140cbda70: the pet's PetDataTable row.</summary>
     public PetData PetRow => PetItem?.Data is { } d && Model != null ? Model.Tables.Pets.Find((uint)d.PetId) : null;
 
-    /// <summary>vfunc_65's tab checks past petInfo, in m_198 key order: 1 compose (FUN_140e74be0: the own window, feature
-    /// 0x8d), 2 evolution (FUN_140e74ee0: feature 0xeb), 3 remakeOption (FUN_140e74df0: feature 0x9a), 4 collect (FUN_140e74d00:
-    /// feature 0x8d). STILL-OPEN: compose also needs content 0x37 not shut down (CContentShutdown is not kept).</summary>
+    /// <summary>vfunc_65's tab checks past petInfo, in m_198 key order: 1 compose (FUN_140e74be0: the own window, content 0x37
+    /// not shut down, feature 0x8d), 2 evolution (FUN_140e74ee0: feature 0xeb), 3 remakeOption (FUN_140e74df0: feature 0x9a),
+    /// 4 collect (FUN_140e74d00: feature 0x8d).</summary>
     void BuildTabs()
     {
         if (tabs.Count > 1 || !Own || Model == null) return;
-        if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetComposePage(this));
+        if (!IsContentShutdown(0x37) && Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetComposePage(this));
         if (Model.IsFeatureEnabled(PetEvolutionPage.Feature)) tabs.Add(new PetEvolutionPage(this));
         if (Model.IsFeatureEnabled(PetRemakeOptionPage.Feature)) tabs.Add(new PetRemakeOptionPage(this));
         if (Model.IsFeatureEnabled(0x8d)) tabs.Add(new PetCollectPage(this));
@@ -210,12 +218,17 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
         return 0;
     }
 
-    /// <summary>OpenCollectTab (@0x140e74550), the "petCollectGroup" text link (uiobject.cpp:169): m_180 = the group; with the
-    /// bar the collect tab selected when it is not (its OnChangeTab then shows the group); the caller opens a closed window.</summary>
+    /// <summary>OpenCollectTab (@0x140e74550, uipetsystemdialog.cpp:226-240), the "petCollectGroup" text link
+    /// (uiobject.cpp:169): m_180 = the group; with m_buttonBar selects the collect tab when it is not already selected;
+    /// without it asks the host to open the dialog (FUN_141924680) so OnLoadComplete opens straight to the group.</summary>
     public void OpenCollectTab(int group)
     {
         collectGroup = group;
-        if (Host?.Child("m_buttonBar") is not { } bar) return;
+        if (Host?.Child("m_buttonBar") is not { } bar)
+        {
+            RequestOpen?.Invoke();
+            return;
+        }
         int tab = GetCollectTabIndex();
         if (Rt.ToInt32(Host.Get(bar, "selectedIndex")) != tab) Host.Set(bar, "selectedIndex", tab);
     }
@@ -241,10 +254,13 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
         base.Close();
     }
 
-    /// <summary>vfunc_28 (@0x140e74120) after UIDialog's: the page's callbacks (vfunc_6), OnRemoveTab, OnChangeTab(frame, root);
-    /// then the pet slot's notifyslotuse.</summary>
+    /// <summary>vfunc_28 (@0x140e74120, uipetsystemdialog.cpp:168-193) after UIDialog's: FUN_1418fc760 (OnGameExit /
+    /// OnGameOption), the page's callbacks (vfunc_6), OnRemoveTab, OnChangeTab(frame, root), then the pet slot's
+    /// notifyslotuse.</summary>
     public override bool OnCallback(string name, object[] args)
     {
+        if (name.Equals("OnGameExit", StringComparison.OrdinalIgnoreCase)) { GameExit?.Invoke(); return true; }
+        if (name.Equals("OnGameOption", StringComparison.OrdinalIgnoreCase)) { GameOption?.Invoke(); return true; }
         if (page != null && page.OnCallback(name, args)) return true;
         if (name.Equals("OnRemoveTab", StringComparison.OrdinalIgnoreCase)) { OnRemoveTab(); return true; }
         if (name.Equals("OnChangeTab", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 })
@@ -257,7 +273,7 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
             return PetBagSlotUse(bagSlot, args);
         if (name.Equals("notifyslotuse", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 } && args[0] as string == SlotBinding)
             return UsePetSlot();
-        return false;
+        return base.OnCallback(name, args);
     }
 
     /// <summary>OnRemoveTab: the page's vfunc_4 (the parts drop their bags).</summary>
@@ -278,6 +294,14 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     {
         if (closing || IsClosed) return;
         page?.Notify(ev);
+    }
+
+    /// <summary>UIPetSystemDialog::vfunc_3 (@0x140e744e0, uipetsystemdialog.cpp:218): UIItemEventListener item-removed event
+    /// forwarded to the current page's vfunc_10 (TabContentsPetRemakeOption clears its selection and rebuilds cards).</summary>
+    public void OnItemRemoved(Item item)
+    {
+        if (closing || IsClosed || item == null) return;
+        page?.OnItemRemoved(item);
     }
 
     // ---- the pet slot (TabContentsPetInfo::EquipSlot, "<bag>.EQUIP0") ----------------------------------------------------

@@ -27,6 +27,7 @@ public sealed class VipGoodsShopDialogController : UiController
     readonly VipState state;
     readonly List<string> bindIds = new();
     bool subscribed;
+    bool ready; // m_bReady (uivipgoodsshopdialog.cpp:126, :156, :165, :290)
     int visibleGoodsCount;
     ulong lastTickMs;
 
@@ -61,6 +62,12 @@ public sealed class VipGoodsShopDialogController : UiController
     public Action ShowLackMeratAsk = () => { };
     /// <summary>ShowSystemNotice (uicommon.cpp:1103) for RedMeret/Meso shortfall.</summary>
     public Action<string> SystemNotice = _ => { };
+    /// <summary>MyPC::FUN_14152e2f0 (uivipgoodsshopdialog.cpp:222, :580): returns the worn item to compare against a bonus item.</summary>
+    public Func<Item, Item> WornFor = _ => null;
+    /// <summary>Active bound bonus-item slot names registered in <see cref="UiModel.ItemSlots"/>.</summary>
+    public IReadOnlyList<string> BindIds => bindIds;
+    /// <summary>m_bReady: true after RefreshGoodsList until Close/Unload (uivipgoodsshopdialog.cpp:156, :290).</summary>
+    public bool Ready => ready;
 
     /// <summary>OnLoadComplete (@0x140fb9e10, uivipgoodsshopdialog.cpp:176): sends PremiumClub mode 3.</summary>
     public override void OnLoadComplete()
@@ -87,13 +94,22 @@ public sealed class VipGoodsShopDialogController : UiController
             state.GoodsListChanged -= OnGoodsListChanged;
             state.GoodsPurchased -= OnGoodsPurchased;
         }
+        ready = false;
         ReleaseBindIds();
+    }
+
+    /// <summary>vfunc_67 (@0x140fb9cb0, uivipgoodsshopdialog.cpp:151-158): releases bonus item slots and clears m_bReady immediately on close.</summary>
+    public override void Close()
+    {
+        ReleaseBindIds();
+        ready = false;
+        base.Close();
     }
 
     void ReleaseBindIds()
     {
-        if (Model != null)
-            foreach (var id in bindIds) Model.ItemSlots.Remove(id);
+        if (Host?.Model is { } m)
+            foreach (var id in bindIds) m.ItemSlots.Remove(id);
         bindIds.Clear();
     }
 
@@ -118,7 +134,7 @@ public sealed class VipGoodsShopDialogController : UiController
     /// <summary>vfunc_72 (@0x140fb9d50, uivipgoodsshopdialog.cpp:161): checks once per second if visible goods changed.</summary>
     public void Tick(ulong nowMs)
     {
-        if (!Loaded || !state.GoodsReady) return;
+        if (!Loaded || !ready || !state.GoodsReady) return;
         if (nowMs - lastTickMs < 1000) return;
         lastTickMs = nowMs;
         if (VisibleGoods(ServerTime()).Count != visibleGoodsCount)
@@ -144,22 +160,18 @@ public sealed class VipGoodsShopDialogController : UiController
     /// <summary>vfunc_49 (@0x140fb9f70, uivipgoodsshopdialog.cpp:206): bonusItem, effectIcon, buyLimit tooltips.</summary>
     public override IDictionary<string, object> GetTooltip(object[] args)
     {
+        if (Model is not { HasLocalPlayer: true }) return null;
         string type = args.Length > 0 ? Rt.ToString(args[0]) : "";
         if (type == "bonusItem" && args.Length > 2)
         {
             int goodsId = (int)Rt.ToNumber(args[1]);
             int idx = (int)Rt.ToNumber(args[2]) - 1;
             var g = Model.Tables.Vip.GetGoods(goodsId);
-            if (g == null || idx < 0 || idx >= g.BonusItemIds.Count) return null;
-            return ItemTooltip.ById(Model, 4, g.BonusItemIds[idx], g.BonusItemRanks[idx]);
+            return BuildBonusItemTooltip(g, idx);
         }
         if (type == "effectIcon")
         {
-            var effects = Model.Tables.Vip.BenefitEffects;
-            if (effects.Count == 0) return null;
-            var e = effects[0];
-            var level = Model.Tables.Additional.GetLevel((uint)e.EffectId, (ushort)e.EffectLevel);
-            return level == null ? null : BuffTooltip.Build(Model.Tables, level, 3, 0);
+            return BuildEffectTooltip();
         }
         if (type == "buyLimit" && args.Length > 1)
         {
@@ -179,6 +191,42 @@ public sealed class VipGoodsShopDialogController : UiController
             return tip;
         }
         return null;
+    }
+
+    IDictionary<string, object> BuildEffectTooltip()
+    {
+        var effects = Model?.Tables.Vip.BenefitEffects;
+        if (effects == null || effects.Count == 0) return null;
+        var e = effects[0];
+        var level = Model.Tables.Additional.GetLevel((uint)e.EffectId, (ushort)e.EffectLevel);
+        return level == null ? null : BuffTooltip.Build(Model.Tables, level, 3, 0);
+    }
+
+    /// <summary>uivipgoodsshopdialog.cpp:219-229, :576-586: bonus item tooltip with clamped count, worn compare (FUN_1409e13a0),
+    /// and bonus period override (FUN_1409d6a40) when BonusItemPeriods[idx] > 0.</summary>
+    IDictionary<string, object> BuildBonusItemTooltip(VipGoods g, int idx)
+    {
+        if (g == null || Model == null || idx < 0 || idx >= g.BonusItemIds.Count) return null;
+        var item = Item.Create(Model.Tables.Items, g.BonusItemIds[idx], g.BonusItemRanks[idx]);
+        if (item == null) return null;
+        item.SetCountClamped(Math.Max(1, g.BonusItemCounts[idx]));
+        var worn = WornFor?.Invoke(item);
+        var tip = new ItemTooltip(Model, 4) { Localize = k => Host?.Player?.Translate?.Invoke(k) ?? k };
+        if (!tip.FillCompare(worn, item)) return null;
+        if (idx < g.BonusItemPeriods.Count && g.BonusItemPeriods[idx] > 0)
+            tip.SetUsePeriodMinutes(item.ItemId, g.BonusItemPeriods[idx]);
+        return tip.Data;
+    }
+
+    /// <summary>BuildBillTooltip (@0x140fbce80, uivipgoodsshopdialog.cpp:544-589): MarketBillDialog m_dgTooltip callback.
+    /// Row 0 returns the VIP benefit effect tooltip; rows 1..N return the corresponding bonus item tooltip with compare and period.</summary>
+    public IDictionary<string, object> BuildBillTooltip(object[] args, VipGoods g)
+    {
+        if (Model is not { HasLocalPlayer: true } || !Loaded || g == null || args == null || args.Length < 2) return null;
+        if (Rt.IsNullish(args[0])) return null;
+        int index = (int)Rt.ToNumber(args[1]);
+        if (index == 0) return BuildEffectTooltip();
+        return index > 0 ? BuildBonusItemTooltip(g, index - 1) : null;
     }
 
     /// <summary>FUN_140fbb940 (@0x140fbb940, uivipgoodsshopdialog.cpp:389): filters active, unexhausted VIP goods sorted by DisplayOrder desc.</summary>
@@ -263,6 +311,7 @@ public sealed class VipGoodsShopDialogController : UiController
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
         Host.Invoke("initCurPage");
+        ready = true;
     }
 
     /// <summary>OnClickBuyGoods (@0x140fbbae0, uivipgoodsshopdialog.cpp:413).</summary>
@@ -300,6 +349,7 @@ public sealed class VipGoodsShopDialogController : UiController
         {
             Type = 3,
             DialogId = UiId,
+            MovieName = TypeName,
             Currency = payType,
             Gift = false,
             Buy = (p, pay) =>
@@ -309,6 +359,7 @@ public sealed class VipGoodsShopDialogController : UiController
                 buySent = true;
                 Send(PremiumClubRequest.PurchaseGoods(g.Id));
             },
+            Tooltip = (args, _) => BuildBillTooltip(args, g), // uivipgoodsshopdialog.cpp:471
         };
 
         string effectIcon = "";

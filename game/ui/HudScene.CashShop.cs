@@ -37,16 +37,28 @@ public partial class HudScene
                 if (MarketBillOpen && marketBill.Param?.DialogId == CashShopDialogController.UiId) marketBill.Close();
                 return true;
             });
+        Action<string> onSound = name => Ms2.Ui.UiSound.PlayName(name);
+        Action<string> onUrl = url => { if (Ms2.Ui.Shop.BannerImages.IsAllowedUrl(url)) WebBrowser.OpenExternal(url); };
+        string figureAddressUrl = FeatureElements.Constants(assets.Packs).String("CashshopFigureAddressPage", CashMarketState.DefaultFigureAddressUrl);
+        state.ItemHasStringTag0x13 = id =>
+            hudModel.Tables.Items.Get(id) is { } d && Ms2.Ui.Items.ItemTags.ByName(d.StringTag) == CashMarketState.FigureAddressStringTag;
+        state.FigureAddressPageUrl = () => figureAddressUrl;
         state.ErrorBoxId += onBox;
         state.ErrorNoticeId += onNotice;
         state.ResultBoxId += onBox;
         state.GiftSent += onGift;
+        state.PlaySound += onSound;
+        state.OpenUrl += onUrl;
         unwatchCashShop = () =>
         {
             state.ErrorBoxId -= onBox;
             state.ErrorNoticeId -= onNotice;
             state.ResultBoxId -= onBox;
             state.GiftSent -= onGift;
+            state.PlaySound -= onSound;
+            state.OpenUrl -= onUrl;
+            state.ItemHasStringTag0x13 = _ => false;
+            state.FigureAddressPageUrl = () => CashMarketState.DefaultFigureAddressUrl;
             if (cashShop != null && cashShopMovie != null) cashShop.CloseAtOnce();
             if (cashShopMovie != null) { cashShopMovie.Host.Unload(); cashShopMovie.QueueFree(); cashShopMovie = null; }
             cashShop = null;
@@ -92,6 +104,8 @@ public partial class HudScene
             Region = () => GameOptions.RegionIndex,
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             ActionKeyDown = ActionKeyDown,
+            PreviewHudOn = () => itemPreviewHudOn,
+            PreviewItem = item => OpenItemPreview(item, 0),
             BanText = t => MarketChecker().CheckInviteMessage(t, out var msg) == 0 ? null : (msg ?? ""),
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
