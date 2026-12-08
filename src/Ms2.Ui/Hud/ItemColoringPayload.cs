@@ -133,7 +133,7 @@ public static class ItemColoringPayload
         int group = m?.FirstSlotType ?? 0;
         return new (string, object)[]
         {
-            ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", ItemIcon.Path(id, d.SlotIcon)),
+            ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", d.CustomIconPath),
             ("editable", m?.CapEditable ?? false), ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
         };
     }

@@ -24,7 +24,7 @@ public sealed class ItemData
     /// ms2_market SQL rows); the black market page filters by GetBlackMarketSearchable names, not by this text.</summary>
     public string BlackMarketCategory = "";
     public uint SlotMax = 1;                                   // ctor default 1 (:1115), capped at 99999
-    public string SlotIcon = "", Category = "";
+    public string SlotIcon = "", SlotIconCustom = "", Category = "";
     /// <summary>ItemProperty movie (itemdatastruct.cpp:1132): the tooltip's preview movie.</summary>
     public string Movie = "";
     /// <summary>ItemProperty moveDisable (itemdatastruct.cpp:1158) and socketDataId.</summary>
@@ -258,6 +258,7 @@ public sealed class ItemData
             d.SlotMax = Math.Min(d.SlotMax, 99999u);
             d.Category = (string)p.Attribute("category") ?? d.Category;
             d.SlotIcon = (string)p.Attribute("slotIcon") ?? d.SlotIcon;
+            d.SlotIconCustom = (string)p.Attribute("slotIconCustom") ?? d.SlotIconCustom; // GMS2 ItemProperty::Load (@0x140351960, @0x140351b55)
             d.Movie = (string)p.Attribute("movie") ?? d.Movie;
             Bool(p, "moveDisable", ref d.MoveDisable);
             Bool(p, "remakeDisable", ref d.RemakeDisable);
@@ -739,19 +740,35 @@ public sealed class ItemData
     public int OpenGachaBoxParam0 => FunctionName != "OpenGachaBox" ? 0 : FunctionArgs.Count > 0 ? Atoi(FunctionArgs[0]) : 0;
 
     /// <summary>
+    /// GMS2 CItemData customize-icon predicate (@0x140343b10): property@type == 1 and the first slot is HR (@0x14034f6b0),
+    /// FD (@0x14034f700), FA (@0x14034f750) or empty (@0x14034f570). Used by the GMS2 item slot payload writer (@0x14052d170,
+    /// branch @0x14052d2ad) to choose property@slotIconCustom (+0x338) over property@slotIcon (+0x330).
+    /// </summary>
+    public bool IsCustomizeIconItem => Type == 1 && FirstSlot is "HR" or "FD" or "FA" or "";
+
+    static bool HasCustomIcon(string slotIconCustom) =>
+        slotIconCustom.Length > 0 && !string.Equals(slotIconCustom, "icon0.png", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Effective slot icon attribute for general item slots, shops, mail and tooltips:
+    /// KMS CItemData::GetIconPath (@0x14053fdd0, itemdata.cpp:2070) reads only property@slotIcon (slotIconCustom is absent
+    /// or "icon0.png" on non-customize items, so KMS results are unchanged).
+    /// GMS2 (@0x14052d170 -> @0x140343b10) reads property@slotIconCustom for customize items and property@slotIcon otherwise.
+    /// </summary>
+    public string EffectiveSlotIcon => IsCustomizeIconItem && HasCustomIcon(SlotIconCustom) ? SlotIconCustom : SlotIcon;
+
+    /// <summary>
     /// GetIconPath (:2070): without a slot icon "./Data/Resource/Image/item/icon/{id}.png"; a slot icon not starting with
     /// '.' is put into that pattern in place of the id; one starting with '.' is the path.
     /// </summary>
-    public string IconPath
-    {
-        get
-        {
-            const string pattern = "./Data/Resource/Image/item/icon/{0}.png";
-            if (SlotIcon.Length == 0) return string.Format(CultureInfo.InvariantCulture, pattern, (uint)Id);
-            if (SlotIcon[0] != '.') return string.Format(CultureInfo.InvariantCulture, pattern, SlotIcon);
-            return SlotIcon;
-        }
-    }
+    public string IconPath => Ms2.Net.Packets.ItemIcon.Path(Id, EffectiveSlotIcon);
+
+    /// <summary>
+    /// Icon path for customize/beauty lists (WriteItemInfo): GMS2 (@0x1408415e0, @0x1408416b3) reads property@slotIconCustom
+    /// (+0x338) directly for both hair/face/makeup and starter outfits (CL/PA/SH/RH); KMS (@0x140f324f0,
+    /// unit_140f32290_charactercustomizepayloadwriters.cpp:136) calls CItemData::GetIconPath().
+    /// </summary>
+    public string CustomIconPath => HasCustomIcon(SlotIconCustom) ? Ms2.Net.Packets.ItemIcon.Path(Id, SlotIconCustom) : IconPath;
 
     // TiXmlElement::QueryIntAttribute (sscanf "%d"): a missing or unreadable attribute leaves the value
     internal static void Int(XElement e, string name, ref int v)
