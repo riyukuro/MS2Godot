@@ -112,8 +112,10 @@ public sealed class UgcBannerRegistry
     }
 
     /// <summary>Picks the nearest visible MS2UccProp banner hit by a ray in MS2 space (uipartydialog.cpp:3866-3890,
-    /// FUN_141a8b460 fallback when mesh geometry is absent). Uses the standing pick sphere (<see cref="MouseInteract.UgcBannerPickSize"/>).</summary>
-    public bool TryPickBanner(Vector3 rayOrigin, Vector3 rayDir, out int bannerId)
+    /// FUN_141a8b460 fallback when mesh geometry is absent). Uses the standing pick sphere (<see cref="MouseInteract.UgcBannerPickSize"/>).
+    /// Banners whose entity <paramref name="skip"/> takes (the ones whose meshes the caller tested already) are left out: the
+    /// client picks only meshes, so a near miss beside a drawn banner is no hit.</summary>
+    public bool TryPickBanner(Vector3 rayOrigin, Vector3 rayDir, out int bannerId, Func<string, bool> skip = null)
     {
         bannerId = 0;
         float bestDistSq = float.PositiveInfinity;
@@ -121,7 +123,7 @@ public sealed class UgcBannerRegistry
         var d = new Ms2.Formats.Model.Vec3(rayDir.X, rayDir.Y, rayDir.Z);
         foreach (var obj in banners.Values)
         {
-            if (!obj.Visible) continue;
+            if (!obj.Visible || skip?.Invoke(obj.EntityId) == true) continue;
             var p = new Ms2.Formats.Model.Vec3(obj.Position.X, obj.Position.Y, obj.Position.Z);
             if (!MouseInteract.HitsStanding(o, d, p, MouseInteract.UgcBannerPickSize)) continue;
             float distSq = Vector3.DistanceSquared(rayOrigin, obj.Position);

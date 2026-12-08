@@ -116,4 +116,18 @@ public partial class HudTests
 
         Assert.That(reg.TryPickBanner(new Vector3(0, 0, 100), new Vector3(1, 0, 0), out _), Is.False, "ray missing all banners");
     }
+
+    [Test]
+    public void UgcBannerRegistryPickSkipsBannersWhoseMeshesWereTested()
+    {
+        // FUN_141a8b460 (uipartydialog.cpp:3866-3890) takes only a hit on one of the entity's meshes: a ray passing 50 units
+        // beside a drawn banner is no hit, so the standing sphere must not pick it
+        var reg = new UgcBannerRegistry();
+        reg.Rebuild(new[] { new UgcBannerObject(10010, "drawn_poster", new Vector3(0, 400, 0), initialVisible: true, 0) });
+        var beside = new Vector3(50, 0, 100);
+        Assert.That(reg.TryPickBanner(beside, new Vector3(0, 1, 0), out _, id => id == "drawn_poster"), Is.False);
+        Assert.That(reg.TryPickBanner(beside, new Vector3(0, 1, 0), out int picked, id => id == "other"), Is.True,
+            "a banner the caller drew no mesh for keeps the sphere");
+        Assert.That(picked, Is.EqualTo(10010));
+    }
 }

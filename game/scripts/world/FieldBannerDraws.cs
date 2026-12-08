@@ -88,8 +88,9 @@ public sealed class FieldBannerDraws
     /// <summary>Picks the nearest visible MS2UccProp banner hit by a world ray (uipartydialog.cpp:3866-3890,
     /// FUN_141a8b460: checks model 0xc7f9dd65 entities' meshes and reads property 0x819a96c0 UccID). The ray comes in
     /// Godot world axes; the drawn transforms are field space (MS2 axes, under the rotated Visuals node), so the ray is
-    /// turned into MS2 axes first. Tests each drawn mesh's transformed AABB first, falling back to
-    /// <see cref="UgcBannerRegistry.TryPickBanner"/> for animated banners drawn outside static batches.</summary>
+    /// turned into MS2 axes first. Tests each drawn mesh's transformed AABB first. Only banners with no drawn instances here
+    /// (animated ones drawn outside static batches) fall back to <see cref="UgcBannerRegistry.TryPickBanner"/>, so a ray
+    /// beside a drawn poster picks nothing.</summary>
     public bool TryPickBanner(Vector3 rayOrigin, Vector3 rayDir, out int bannerId)
     {
         bannerId = 0;
@@ -121,8 +122,12 @@ public sealed class FieldBannerDraws
         if (bestT < float.PositiveInfinity) return true;
         if (registry == null) return false;
         return registry.TryPickBanner(new System.Numerics.Vector3(mo.X, mo.Y, mo.Z),
-            new System.Numerics.Vector3(md.X, md.Y, md.Z), out bannerId);
+            new System.Numerics.Vector3(md.X, md.Y, md.Z), out bannerId, hasDrawnMeshes);
     }
+
+    // the banners the slab test above already tried: the registry's stand-in pick skips them (the client picks meshes only)
+    Func<string, bool> hasDrawnMeshesFn;
+    Func<string, bool> hasDrawnMeshes => hasDrawnMeshesFn ??= id => banners.TryGetValue(id, out var b) && b.Drawn != null;
 
     static bool RayHitsAabb(Aabb box, Vector3 origin, Vector3 dir, out float t)
     {
