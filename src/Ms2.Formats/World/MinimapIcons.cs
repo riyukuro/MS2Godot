@@ -123,18 +123,28 @@ public sealed class MinimapIcons
         interactRows.GetValue(packs, InteractRows).GetValueOrDefault(interactId, ("", 0));
 
     /// <summary>
-    /// Each &lt;interact&gt; row's id, type and first &lt;display&gt; child's minimapIcon (the first row of an id wins), read
-    /// once per pack set. The table is 5-6 MB of about 3600 rows with 25 children each and only these three values are
-    /// read, so it is streamed (<see cref="Text.XmlRows"/>, the text and settings XDocument.Parse uses) instead of parsed
-    /// into a tree.
+    /// Each &lt;interact&gt; row's id, type and first &lt;display&gt; child's minimapIcon (the last available row of an id wins,
+    /// CAtlMap::SetAt at interactobjectdata.cpp:434; table/interactobject.xml and then table/interactobject_mastery.xml, as
+    /// CInteractObjectData::LoadAll reads them), read once per pack set. The table is 5-6 MB of about 3600 rows with 25 children
+    /// each and only these three values are read, so it is streamed (<see cref="Text.XmlRows"/>, the text and settings
+    /// XDocument.Parse uses) instead of parsed into a tree.
     /// </summary>
     public static Dictionary<int, (string icon, int type)> InteractRows(PackSet packs)
     {
         var rows = new Dictionary<int, (string, int)>();
-        const string entry = "table/interactobject.xml";
-        if (!packs.Exists("Xml", entry)) return rows;
-        foreach (var r in Text.XmlRows.Elements(packs.Read("Xml", entry), "interact", rootChildren: true))
+        foreach (var entry in new[] { "table/interactobject.xml", "table/interactobject_mastery.xml" })
+            if (packs.Exists("Xml", entry))
+                ReadInteractRows(packs.Read("Xml", entry), (loc, feat) => Ms2.Ui.FeatureElements.IsAvailable(packs, loc, feat), rows);
+        return rows;
+    }
+
+    /// <summary>The rows of one interact table buffer into <paramref name="rows"/>; a later row of an id replaces the earlier.</summary>
+    public static void ReadInteractRows(byte[] xml, Func<string, string, bool> available, Dictionary<int, (string icon, int type)> rows)
+    {
+        foreach (var r in Text.XmlRows.Elements(xml, "interact", rootChildren: true))
         {
+            if (!available(r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? ""))
+                continue;
             bool ok = int.TryParse(r.GetAttribute("id"), out int id);
             int.TryParse(r.GetAttribute("type"), out int type);
             string icon = null;
@@ -149,9 +159,8 @@ public sealed class MinimapIcons
                         break;
                     }
             }
-            if (ok) rows.TryAdd(id, (icon ?? "", type));
+            if (ok) rows[id] = (icon ?? "", type);
         }
-        return rows;
     }
 
     /// <summary>BuildMapObjects: a world object tagged MS2Minimap; icon and frame = its MinimapIconFrame lower-cased, layer interact.</summary>

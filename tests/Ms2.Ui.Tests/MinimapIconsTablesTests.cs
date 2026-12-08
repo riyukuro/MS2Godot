@@ -23,15 +23,17 @@ public class MinimapIconsTablesTests
     public void InteractRowsMatchTheTree()
     {
         using var packs = Packs();
-        const string entry = "table/interactobject.xml";
-        if (!packs.Exists("Xml", entry)) Assert.Ignore("no interact object table");
+        if (!packs.Exists("Xml", "table/interactobject.xml")) Assert.Ignore("no interact object table");
+        // CInteractObjectData::LoadAll: both files, the last available row of an id wins
         var tree = new Dictionary<int, (string, int)>();
-        foreach (var row in GameStrings.Parse(packs.Read("Xml", entry)).Root!.Elements("interact"))
-            if (int.TryParse((string)row.Attribute("id"), out int id))
-            {
-                int.TryParse((string)row.Attribute("type"), out int type);
-                tree.TryAdd(id, ((string)row.Element("display")?.Attribute("minimapIcon") ?? "", type));
-            }
+        foreach (var entry in new[] { "table/interactobject.xml", "table/interactobject_mastery.xml" })
+            if (packs.Exists("Xml", entry))
+                foreach (var row in GameStrings.Parse(packs.Read("Xml", entry)).Root!.Elements("interact").Where(r => FeatureElements.IsAvailable(packs, r)))
+                    if (int.TryParse((string)row.Attribute("id"), out int id))
+                    {
+                        int.TryParse((string)row.Attribute("type"), out int type);
+                        tree[id] = ((string)row.Element("display")?.Attribute("minimapIcon") ?? "", type);
+                    }
         var streamed = MinimapIcons.InteractRows(packs);
         Assert.That(streamed, Has.Count.EqualTo(tree.Count));
         Assert.That(tree.Values.Count(v => v.Item1 != ""), Is.GreaterThan(0), "no row has a minimap icon");

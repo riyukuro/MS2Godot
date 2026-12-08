@@ -83,10 +83,24 @@ public sealed class RideData
     /// entries, else the seat of that passengerid (null when absent: map::operator[] makes an empty one).</summary>
     public RideSeat Passenger(int seat) => Seats.Count <= seat ? null : Seats.GetValueOrDefault(seat);
 
+    /// <summary>True when Xml riding/%08d.xml holds a &lt;riding&gt; row with a &lt;basic&gt; that IsElementAvailable accepts: the
+    /// rows <see cref="Load"/> can read (a mount whose only rows are another locale's has no ridee, LoadRiding returns 0).</summary>
+    public static bool HasAvailableRow(PackSet packs, int id) =>
+        PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml")).Root?.Elements("riding")
+            .Any(r => r.Element("basic") != null && Ms2.Ui.FeatureElements.IsAvailable(packs, r)) == true;
+
+    /// <summary>A row's &lt;passenger&gt; seats that IsElementAvailable accepts (Passengers::FUN_140784010, ridingtable.cpp:614).</summary>
+    public static IEnumerable<XElement> AvailableSeats(PackSet packs, XElement riding) =>
+        (riding.Element("passengers")?.Elements("passenger") ?? Enumerable.Empty<XElement>())
+            .Where(p => Ms2.Ui.FeatureElements.IsAvailable(packs, p));
+
     public static RideData Load(PackSet packs, int id)
     {
         var x = PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml"));
-        var riding = x.Root?.Element("riding") ?? throw new InvalidDataException($"riding {id}: no <riding>");
+        // LoadRiding (@0x140784a20, unit_140781d80_ridingtable.cpp:761) reads every <riding> row IsElementAvailable accepts and keeps
+        // the last one: the GMS2 data adds an NA row (faster run, longer summon) after the default row of seven mounts
+        var riding = x.Root?.Elements("riding").LastOrDefault(r => Ms2.Ui.FeatureElements.IsAvailable(packs, r))
+            ?? throw new InvalidDataException($"riding {id}: no available <riding>");
         var b = riding.Element("basic") ?? throw new InvalidDataException($"riding {id}: no <basic>");
         var d = new RideData
         {
@@ -146,7 +160,7 @@ public sealed class RideData
         }
         if (riding.Element("shadow") is { } sh) d.ShadowScale = F(sh, "scale", 150);
         if (riding.Element("faceCamera") is { } fc && Three(fc, "lookAtPosition", d.FaceLookAt)) Three(fc, "cameraPosition", d.FaceCamera);
-        foreach (var p in riding.Element("passengers")?.Elements("passenger") ?? Enumerable.Empty<XElement>())
+        foreach (var p in AvailableSeats(packs, riding))
         {
             var seat = RideSeat.Read(p);
             d.Seats[seat.Id] = seat;

@@ -40,7 +40,11 @@ public partial class LiveSession
         {
             if (reactors != null || reactorTableTried) return reactors;
             reactorTableTried = true;
-            try { reactors = new FieldReactors(new ReactorTable(PackSet.Shared(Settings.DataDir))); }
+            try
+            {
+                var packs = PackSet.Shared(Settings.DataDir);
+                reactors = new FieldReactors(new ReactorTable(packs, e => FeatureElements.IsAvailable(packs, e)));
+            }
             catch (Exception e) { GD.PushWarning($"live: no reactor table ({e.Message})"); }
             return reactors;
         }

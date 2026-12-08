@@ -51,7 +51,7 @@ public partial class ReactorLayerCheck : Node3D
         field.AddChild(layer);
         var kept = (IDictionary)typeof(RegionSkills).GetField("kept", Private).GetValue(fx);
 
-        var table = new ReactorTable(packs);
+        var table = new ReactorTable(packs, e => FeatureElements.IsAvailable(packs, e));
         var rows = (IDictionary)typeof(ReactorTable).GetField("reactors", Private).GetValue(table);
         // a reactor with a model whose some state has a start and an idle animation in its kfm; one with a connected effect
         ReactorTable.Reactor anim = null, effect = null; int animState = -1;

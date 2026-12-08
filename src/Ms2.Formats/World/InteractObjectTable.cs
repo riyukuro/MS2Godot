@@ -96,15 +96,18 @@ public sealed class InteractObjectTable
     static void LoadFile(PackSet packs, string entry, Dictionary<int, InteractObjectRow> map)
     {
         if (!packs.Exists("Xml", entry)) return;
-        Parse(packs.Read("Xml", entry), map);
+        Parse(packs.Read("Xml", entry), map, (loc, feat) => Ms2.Ui.FeatureElements.IsAvailable(packs, loc, feat));
     }
 
     /// <summary>Parses &lt;interact&gt; rows from an XML buffer into <paramref name="map"/> (later duplicate id overwrites,
-    /// matching CAtlMap::SetAt at interactobjectdata.cpp:434).</summary>
-    public static void Parse(byte[] xml, Dictionary<int, InteractObjectRow> map)
+    /// matching CAtlMap::SetAt at interactobjectdata.cpp:434), skipping rows rejected by <paramref name="available"/>
+    /// (IsElementAvailable at interactobjectdata.cpp:424).</summary>
+    public static void Parse(byte[] xml, Dictionary<int, InteractObjectRow> map, Func<string, string, bool> available = null)
     {
         foreach (var r in XmlRows.Elements(xml, "interact", rootChildren: true))
         {
+            if (available != null && !available(r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? ""))
+                continue;
             int id = Int(r.GetAttribute("id"));
             int type = Int(r.GetAttribute("type"));
             if (type == 0) continue;   // interactobjectdata.cpp:141: m_eType == 0 rejects the row

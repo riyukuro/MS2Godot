@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Formats.Pack;
+using Ms2.Ui;
 
 namespace Ms2.Formats.World;
 
@@ -19,16 +20,20 @@ public sealed class LoadingTipTable
     public LoadingTipTable(PackSet packs, GameStrings text, ReservedWords words = null, string locale = "KR")
     {
         var seen = new HashSet<string>();
-        foreach (var t in text.Rows("loadingdescription", "tip"))
-        {
-            var loc = (string)t.Attribute("locale");
-            if (!string.IsNullOrEmpty(loc) && !string.Equals(loc, locale, StringComparison.OrdinalIgnoreCase)) continue;
-            var id = (string)t.Attribute("id");
-            if (id == null || !seen.Add(id)) continue;      // the preferred language's row of an id wins
-            var s = (string)t.Attribute("text");
-            if (string.IsNullOrEmpty(s)) continue;
-            tips.Add((Time((string)t.Attribute("startTime")), Time((string)t.Attribute("endTime")), Resolve(s.Replace("\\n", "\n"), words)));
-        }
+        // each file's tips are folded by id as the client folds them (FUN_14028faa0: the higher feature wins, an own-locale row
+        // beats an empty one), then the preferred language's row of an id wins over the next file's
+        foreach (var file in text.RowFiles("loadingdescription", "tip"))
+            foreach (var t in FeatureElements.Collect(packs, file, e => (string)e.Attribute("id") ?? "",
+                         e => (string)e.Attribute("feature") ?? "", e => (string)e.Attribute("locale") ?? ""))
+            {
+                var loc = (string)t.Attribute("locale");
+                if (!string.IsNullOrEmpty(loc) && !string.Equals(loc, locale, StringComparison.OrdinalIgnoreCase)) continue;
+                var id = (string)t.Attribute("id");
+                if (id == null || !seen.Add(id)) continue;
+                var s = (string)t.Attribute("text");
+                if (string.IsNullOrEmpty(s)) continue;
+                tips.Add((Time((string)t.Attribute("startTime")), Time((string)t.Attribute("endTime")), Resolve(s.Replace("\\n", "\n"), words)));
+            }
     }
 
     static string Resolve(string s, ReservedWords words) => words == null ? s : words.ReplaceObjectWords(s);

@@ -20,8 +20,18 @@ public sealed class GameStrings
         Languages = (languages.Length > 0 ? languages : new[] { "en" }).Concat(new[] { "en", "kr" }).Distinct().ToArray();
     }
 
-    /// <summary>The &lt;key&gt; rows (or other elements) of every table whose name starts with <paramref name="prefix"/>, preferred language first.</summary>
-    public IEnumerable<XElement> Rows(string prefix, string element = "key")
+    /// <summary>
+    /// The &lt;key&gt; rows (or other elements) of every table whose name starts with <paramref name="prefix"/>, preferred language
+    /// first. With <paramref name="available"/> a row of another locale or of a feature the data does not have is skipped, as
+    /// the loaders that check it skip it (CScriptTable::Load: IsElementAvailable @0x14028f710; CLoadingDescriptionTable::LoadXml:
+    /// the same test inside FUN_14028faa0). The season names (CSeasonDataTable::ReadNames) read every row.
+    /// </summary>
+    public IEnumerable<XElement> Rows(string prefix, string element = "key", bool available = false) =>
+        RowFiles(prefix, element).SelectMany(f => available ? f.Where(e => FeatureElements.IsAvailable(packs, e)) : f);
+
+    /// <summary>The rows of <see cref="Rows"/> one list per table file (preferred language first), for the loaders that fold
+    /// each file's rows by id (FUN_14028faa0, <see cref="FeatureElements.Collect{T}"/>).</summary>
+    public IEnumerable<List<XElement>> RowFiles(string prefix, string element = "key")
     {
         foreach (var lang in Languages)
             foreach (var entry in packs.List("Xml").Where(n => n.StartsWith($"string/{lang}/{prefix}", StringComparison.OrdinalIgnoreCase)
@@ -29,7 +39,7 @@ public sealed class GameStrings
             {
                 XDocument x;
                 try { x = Parse(packs.Read("Xml", entry)); } catch { continue; }
-                foreach (var e in x.Descendants(element)) yield return e;
+                yield return x.Descendants(element).ToList();
             }
     }
 

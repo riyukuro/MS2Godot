@@ -106,7 +106,7 @@ public class TriggerEmotionTests
             .Select(e => int.TryParse(e[7..^4], out var id) ? id : -1).Where(id => id > 0).OrderBy(id => id);
         foreach (var id in ids)
         {
-            if (PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml")).Root?.Element("riding")?.Element("basic") == null) continue;
+            if (!Ms2Godot.Movement.RideData.HasAvailableRow(packs, id)) continue;
             var d = Ms2Godot.Movement.RideData.Load(packs, id);
             if (string.IsNullOrEmpty(d.Kfm)) continue;      // an object mount: no kfm, nothing plays
             foreach (var g in d.Kfm2 is { Length: > 0 } ? new[] { 0, 1 } : new[] { 1 })

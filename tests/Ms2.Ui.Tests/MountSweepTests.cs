@@ -78,8 +78,11 @@ public class MountSweepTests
             .Select(e => int.TryParse(e[7..^4], out var id) ? id : -1).Where(id => id > 0).OrderBy(id => id).ToList();
         foreach (var id in ids)
         {
-            if (PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml")).Root?.Element("riding")?.Element("basic") == null)
-            { t.Add("not a riding row", false, id.ToString()); continue; }
+            // only another locale's rows: the client has no ridee for it. A file with no <riding> row at all is not that case; it
+            // is skipped only if listed (NoRidingRowFiles), else RideData.Load throws as before.
+            if (NoRidingRowFiles.Contains(id)) { t.Add("file without a riding row (known)", true, id.ToString()); continue; }
+            if (!RideData.HasAvailableRow(packs, id) && PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml")).Root?.Elements("riding").Any() == true)
+            { t.Add("only another locale's riding rows", true, id.ToString()); continue; }
             var d = RideData.Load(packs, id);
             if (string.IsNullOrEmpty(d.Kfm))
             {
@@ -146,6 +149,9 @@ public class MountSweepTests
             if (string.Equals(nf.Name(i), bone, StringComparison.OrdinalIgnoreCase)) return $"(block {i} {nf.Blocks[i].Type} {nf.Name(i)})";
         return "(" + md.Bones.Count + " bones: " + string.Join("/", md.Bones.Take(6).Select(b => b.Name)) + ")";
     }
+
+    /// <summary>GMS2 riding files that hold no &lt;riding&gt; row at all (not a mount); any other such file fails the sweep.</summary>
+    static readonly HashSet<int> NoRidingRowFiles = new() { 21000427 };
 
     static string Nif()
     {

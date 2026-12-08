@@ -127,6 +127,7 @@ public partial class HudScene
             case ItemPreviewController.AvatarKind.Pc:
                 if (c.Data?.IsRideItem == true && c.Data.RideeId > 0
                     && assets.Packs.Exists("Xml", $"riding/{c.Data.RideeId:D8}.xml")
+                    && Ms2Godot.Movement.RideData.HasAvailableRow(assets.Packs, c.Data.RideeId)
                     && Ms2Godot.Movement.RideData.Load(assets.Packs, c.Data.RideeId)?.UiRow is { } rideeRow)
                     built = RideeAvatarView.Create(assets.Packs, Settings.NifXml, rideeRow, size);
                 else if (c.AvatarControl != null)
