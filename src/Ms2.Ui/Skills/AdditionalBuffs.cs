@@ -1469,7 +1469,7 @@ public sealed class AdditionalBuffList
             DuelBar?.Invoke()?.RemoveBuffEffect(b.Key);
             upperRemoved = true;
         }
-        if (!upperRemoved && (b == ShieldBuff || b.LevelData?.ShieldUiType != 0))
+        if (!upperRemoved && !OwnerMine && (b == ShieldBuff || b.LevelData is { ShieldUiType: not 0 }))
             UpperBar?.Invoke()?.RemoveBuff(b.OwnerId, b.Key);
         if (b.LevelData?.IconBalloonOnOff == true && Balloon?.Invoke() is { } balloon) balloon.Hide(b.Key);
         if (b.LevelData?.HasShieldGauge == true) ShieldBar?.Invoke()?.Stop();

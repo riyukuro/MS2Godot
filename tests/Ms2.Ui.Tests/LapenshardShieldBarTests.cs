@@ -342,5 +342,48 @@ public partial class HudTests
         Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((1, false, (AdditionalBuff)null)));
     }
 
+    sealed class UpperBuffRecorder : IUpperBuffPanel
+    {
+        public readonly List<(int OwnerId, int Key)> Removed = new();
+        public int CurrentId => 0;
+        public void AddBuff(AdditionalBuff buff) { }
+        public void UpdateBuff(AdditionalBuff buff) { }
+        public void RemoveBuff(int ownerId, int key) => Removed.Add((ownerId, key));
+    }
+
+    /// <summary>
+    /// RemoveBuffUI must not call UpperBar.RemoveBuff when a non-shield buff has null LevelData (lifted int? != 0 is true
+    /// for null) or when the list belongs to the local player (OwnerMine).
+    /// </summary>
+    [Test, GameData]
+    public void RemovingBuffWithNullLevelDataOrOwnOwnerDoesNotNotifyUpperBar()
+    {
+        var upper = new UpperBuffRecorder();
+
+        // 1. Non-boss NPC non-shield buff with LevelData cleared to null must not trigger UpperBar.RemoveBuff.
+        var npcList = new AdditionalBuffList((_, _) => new AdditionalLevelData())
+        {
+            OwnerIsNpc = true,
+            OwnerIsBoss = false,
+            UpperBar = () => upper,
+        };
+        npcList.Apply(new BuffPacket(BuffPacket.Add, 40, 12, 40, 0, new BuffState(0, 10000, 1, 1, 1, 1), 0));
+        var b = npcList.Find(12);
+        Assert.That(b, Is.Not.Null);
+        b.LevelData = null;
+        npcList.ClearAll();
+        Assert.That(upper.Removed, Is.Empty, "null LevelData must not spuriously notify UpperBar.RemoveBuff");
+
+        // 2. Local player's own buff list (OwnerIsMyPc) must route only to Strip, never UpperBar.RemoveBuff.
+        var ownList = new AdditionalBuffList(tables.Additional.GetLevel)
+        {
+            OwnerIsMyPc = true,
+            UpperBar = () => upper,
+        };
+        ownList.Apply(new BuffPacket(BuffPacket.Add, 1, 13, 1, 0, new BuffState(0, 10000, 62100016, 1, 1, 1), 95000));
+        ownList.Apply(StripRemove(1, 13));
+        Assert.That(upper.Removed, Is.Empty, "OwnerMine shield buff removal must not notify UpperBar.RemoveBuff");
+    }
+
     static string ClientFormatOf(string key, string arg) => Ms2.Quest.ClientFormat.Format(tables.Common(key) ?? "", arg);
 }
