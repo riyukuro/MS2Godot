@@ -75,6 +75,20 @@ public partial class OwnRedressCheck : Node3D
         if (!pc.WeaponsHeld) fails.Add("put on: the weapons left the hands in the battle stance");
         SameAsFresh(fails, builder, packs, md, pc.Gender, visual, "put on", worn);
 
+        // Customize::HideSlot / ShowSlot (CP = 6): cap stays worn in MyCharacter.Equips while hidden from the 3D look
+        var hiddenMe = new MyCharacter { Equips = worn, Outfit2 = Array.Empty<EquipItem>() };
+        hiddenMe.SetSlotHidden(EquipSlot.CP, true);
+        if (!Look.PlayerLook.Redress(pc, WornEquips.Look(hiddenMe.Equips, hiddenMe.Outfit2, true, hiddenMe.HiddenSlots)))
+            fails.Add("hide cap: Redress returned false");
+        await Settle();
+        if (Nodes(visual).Any(n => n.StartsWith($"eq{capId}_"))) fails.Add($"hide cap: eq{capId} still under skeleton while CP hidden");
+        if (!hiddenMe.Equips.Any(e => e.Slot == EquipSlot.CP)) fails.Add("hide cap: cap left MyCharacter.Equips");
+        hiddenMe.SetSlotHidden(EquipSlot.CP, false);
+        if (!Look.PlayerLook.Redress(pc, WornEquips.Look(hiddenMe.Equips, hiddenMe.Outfit2, true, hiddenMe.HiddenSlots)))
+            fails.Add("show cap: Redress returned false");
+        await Settle();
+        if (!Nodes(visual).Any(n => n.StartsWith($"eq{capId}_"))) fails.Add($"show cap: eq{capId} missing after showing CP");
+
         if (!Look.PlayerLook.Redress(pc, start)) fails.Add("put off: Redress returned false");
         await Settle();
         if (Nodes(visual).Any(n => n.StartsWith($"eq{capId}_"))) fails.Add($"put off: an eq{capId} node is still under the skeleton");

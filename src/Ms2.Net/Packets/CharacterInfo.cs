@@ -365,6 +365,15 @@ public sealed class MyCharacter {
     /// <summary>A put-on / put-off changed the equip lists (before <see cref="Changed"/>): the item event dispatcher's
     /// put-on / put-off (Unk_SSGItemHub vfunc_20 / vfunc_21, scenestategame.cpp:3117 / 3162).</summary>
     public event Action EquipChanged;
+    /// <summary>The own worn lists were replaced by <see cref="ReplaceWorn"/> (Customize::Equipment::Equip / Unequip / Restore,
+    /// customize.cpp:1287,1326,522 -> PC::vfunc_127 / vfunc_128), so the live 3D body redresses for beauty/dye previews and reverts.</summary>
+    public event Action PreviewWornReplaced;
+    /// <summary>Customize::Equipment::HideSlot / ShowSlot (@0x140cd0980 / @0x140cd08c0, customize.cpp:1373-1399):
+    /// raised when <see cref="HiddenSlots"/> changes so the live 3D body hides or restores the tagged slot.</summary>
+    public event Action HiddenSlotsChanged;
+    readonly HashSet<EquipSlot> hiddenSlots = new();
+    /// <summary>Slots temporarily hidden on the own 3D look by Customize (CEquipItem::AddTag("Customize")), while the items stay worn.</summary>
+    public IReadOnlyCollection<EquipSlot> HiddenSlots => hiddenSlots;
     /// <summary>Every own put-on or put-off with an item, after the lists changed or not: MyPC::vfunc_127 / vfunc_128
     /// (mypc.cpp:4882-4905) re-sample DAT_143aea120 (GetAbilityRate(0x23)) on each call, whether or not the item has a model
     /// preset and was worn or taken off.</summary>
@@ -728,6 +737,28 @@ public sealed class MyCharacter {
         Equips = equips ?? Array.Empty<EquipItem>(); Outfit2 = outfit2 ?? Array.Empty<EquipItem>();
         EquipChanged?.Invoke();
         Changed?.Invoke();
+        PreviewWornReplaced?.Invoke();
+    }
+
+    /// <summary>Customize::Equipment::HideSlot / ShowSlot (@0x140cd0980 / @0x140cd08c0): marks a worn slot hidden or visible on
+    /// the own 3D look without unequipping it. Returns whether the hidden set changed.</summary>
+    public bool SetSlotHidden(EquipSlot slot, bool hidden, bool notify = true)
+    {
+        bool changed = hidden ? hiddenSlots.Add(slot) : hiddenSlots.Remove(slot);
+        if (changed && notify) HiddenSlotsChanged?.Invoke();
+        return changed;
+    }
+
+    /// <summary>Raises <see cref="HiddenSlotsChanged"/> after a batched hidden-slot update.</summary>
+    public void NotifyHiddenSlotsChanged() => HiddenSlotsChanged?.Invoke();
+
+    /// <summary>Clears all preview-hidden slots (e.g. leaving the beauty sub-scene or tearing down the session).</summary>
+    public bool ClearHiddenSlots()
+    {
+        if (hiddenSlots.Count == 0) return false;
+        hiddenSlots.Clear();
+        HiddenSlotsChanged?.Invoke();
+        return true;
     }
 
     /// <summary>

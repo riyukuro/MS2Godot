@@ -38,6 +38,7 @@ public partial class HudScene
         {
             // SendBeauty's SetSubScene(0x620001f) (scenestategame.cpp:8714); the dialog's leaving returns to the field's scene
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, true);
             beautyScene.OnMessage("openDialog", dialogId);   // SendBeauty's and the talk's "openDialog" to the scene (scenestategame.cpp:8706, uitalkcinematic.cpp:1384)
             beautyScene.Enter();   // FUN_141ac8e90 + RestoreFollowCamera + SetBeautyShopCamera (uiscenegame.cpp:538,561,650)
             ShowBeautySceneMovie();   // UISceneEntity::vfunc_48 loads the scene's swf (uisceneentity.cpp:115-122)
@@ -45,6 +46,8 @@ public partial class HudScene
         }
         void LeaveBeautyScene()   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
         {
+            live.Me.ClearHiddenSlots();
+            MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, false);
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
             beautyScene.Leave();
@@ -84,6 +87,7 @@ public partial class HudScene
             if (beautyFlow.IsOpen || beautySceneMovie != null) return;   // the scene is up already
             beautyScene.EnterFromCube(cubeId);
             MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.BeautyShop);
+            MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, true);
             ShowBeautySceneMovie();   // no dialog: the scene's own movie, whose OnExit is LeaveToField
             SetCameraEdit(true);
         }
@@ -137,6 +141,7 @@ public partial class HudScene
             itemColoringFlow.Shutdown();
             itemEditFlow.Shutdown();
             if (beautyScene.Active) LeaveBeautyScene();
+            live.Me.ClearHiddenSlots();
             OwnPlayer()?.LeaveWaitingSelect();
         }
         live.BeautyRequested += OnRequested;
@@ -167,6 +172,7 @@ public partial class HudScene
             // sends its close here too; a second Leave after the flow's own is a no-op
             beautyScene.Leave();
             CloseBeautySceneMovie();
+            MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, false);
             MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.BeautyShop);
             SetCameraEdit(false);
             OwnPlayer()?.LeaveWaitingSelect();
@@ -178,6 +184,8 @@ public partial class HudScene
     // SlotOfKind (FUN_140f01070) is the controller's default.
     BeautyShopDialogController CreateBeauty(Ms2Godot.Net.LiveSession live)
     {
+        var achieveLock = ItemColoringPayload.AchieveLock(live.Achieves);
+        var tables = hudModel.Tables;
         BeautyShopDialogController cRef = null;
         var c = cRef = new BeautyShopDialogController
         {
@@ -191,6 +199,8 @@ public partial class HudScene
             NotEnough = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                          // FUN_14134a2e0 @0x14134a2e0
             // CanPayFee @0x14134a1d0 (unit_141347b10.cpp:574-620): the wallet of the fee's currency against the unsigned price
             CanPay = (fee, amount) => ColoringShop(live).CanPayFee(fee.Type, fee.ItemId, amount),
+            IsEquipCap = () => live.Me.User != null
+                && ((live.Me.Outfit2?.Any(e => e.Slot == EquipSlot.CP) ?? false) || (live.Me.Equips?.Any(e => e.Slot == EquipSlot.CP) ?? false)),
             // PC::FUN_141655e10 (pc.cpp:1364, @0x141655e10) = CEquipment::FUN_1411e1860(slot, 6, 0) (equipment.cpp:820-834): layers 5 down to 0,
             // the first item the player can use (PC::CanUseItem). Inferred, not recovered: the second outfit before the gear is the higher layer
             // winning, and the last item of each list as the top one. STILL-OPEN: the CanUseItem filter. An empty slot is 0 here as the port's
@@ -198,7 +208,14 @@ public partial class HudScene
             WornItemId = slot => live.Me.User == null ? null
                 : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Id ?? 0,
             ItemInfo = BuildBeautyItemInfo,
-            HasItemData = id => hudModel.Tables.Items.Get(id) != null,   // FUN_14053f870
+            HasItemData = id => tables.Items.Get(id) != null,   // FUN_14053f870
+            IsFeatureEnabled = hudModel.IsFeatureEnabled,
+            CurrentItemData = (id, mode, flags) => cRef.Customize is BeautyCustomize bc
+                ? ItemColoringPayload.BuildBeautyItem(bc, id, mode, flags, tables, hudModel.IsFeatureEnabled, achieveLock)
+                : null,
+            SkinColorData = id => cRef.Customize is BeautyCustomize bc
+                ? ItemColoringPayload.BuildBeautySkinColor(bc, id, tables, hudModel.IsFeatureEnabled, achieveLock)
+                : null,
             // FUN_1418c7fe0 (uibeautyshopdialog.cpp): Customize::EquipItem @0x140cd1c90 (customize.cpp:1668) checks the gender, then equips.
             // STILL-OPEN: the client equips the kept CItem with its colours; the port holds ids only, so the preview has the default colours.
             EquipPreview = id =>
@@ -227,8 +244,9 @@ public partial class HudScene
             CloseBill = () => { if (BillOpen) billDialog.Close(); },
             UpdateBill = price => { if (BillOpen) billDialog.UpdatePrice(price); },
             AchieveLocked = (id, grade) => live.Achieves.Find(id) != null && !live.Achieves.IsBeforeStartGrade(id, grade),
+            AchieveRowLock = achieveLock,
             IsPaletteColorLocked = (pal, sn) => ItemColoringPayload.IsPaletteColorLocked(
-                hudModel.Tables.ColorPalettes, (uint)pal, (uint)sn, ItemColoringPayload.AchieveLock(live.Achieves)),
+                tables.ColorPalettes, (uint)pal, (uint)sn, achieveLock),
         };
         c.NoticeText += SystemNoticeText;
         return c;
@@ -322,18 +340,8 @@ public partial class HudScene
     }
 
     /// <summary>WriteItemInfo (@0x140f324f0, charactercustomizepayloadwriters.cpp:128-146) shared by BeautyShopDialog and BeautyStyleDialog.</summary>
-    IReadOnlyList<(string Name, object Value)> BuildBeautyItemInfo(int id)
-    {
-        var t = hudModel.Tables;
-        var d = t.Items.Get(id);
-        if (d == null) return null;
-        int group = t.ItemModels.Get(d.ItemPreset)?.FirstSlotType ?? 0;
-        return new (string, object)[]
-        {
-            ("itemname", t.ItemName(id)), ("itemid", id.ToString()), ("iconpath", Ms2.Net.Packets.ItemIcon.Path(id, d.SlotIcon)),
-            ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
-        };
-    }
+    IReadOnlyList<(string Name, object Value)> BuildBeautyItemInfo(int id) =>
+        ItemColoringPayload.BuildBeautyItemInfo(hudModel.Tables, id);
 
     /// <summary>The saved-styles dialog's controller with the host-set parts (UIBeautyShopStyleDialog, uibeautyshopstyledialog.cpp).
     /// The NPC talk's "BeautyStyleDialog" action opens it (<see cref="BeautyTalkCommand"/>, uitalkcinematic.cpp:1190).</summary>

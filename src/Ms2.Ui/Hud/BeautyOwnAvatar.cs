@@ -23,13 +23,12 @@ public sealed class BeautyOwnAvatar : IBeautyAvatar
     readonly Func<int, int?> wornLayer;
     readonly Func<int, bool> isCustomizeKind;
     readonly int[] skin = new int[2];
-    readonly HashSet<EquipSlot> hiddenSlots = new();
     // Uids that sit (or sat, before the preview took them off) in the outfit list: they go back there, as ItemPutOn kind 2.
     readonly HashSet<long> outfitUids;
     // Inside a BeginChange / EndChange bracket the lists are edited here and the views redraw once at the end.
     IReadOnlyList<EquipItem> pendingEquips, pendingOutfit;
     int depth;
-    bool dirty;
+    bool dirty, hiddenDirty;
 
     /// <param name="isCustomizeKind">FUN_141421690 over an item id (hair, face, eye, skin colour kinds); null = never.</param>
     public BeautyOwnAvatar(MyCharacter me, Func<int, int?> wornLayer, Func<int, bool> isCustomizeKind = null)
@@ -48,7 +47,8 @@ public sealed class BeautyOwnAvatar : IBeautyAvatar
     public IReadOnlyList<EquipItem> Worn =>
         (Gear ?? Array.Empty<EquipItem>()).Concat(Outfit ?? Array.Empty<EquipItem>()).ToList();
 
-    public IReadOnlyCollection<EquipSlot> HiddenSlots => hiddenSlots;
+    /// <summary>The slots hidden by Customize::HideSlot (CEquipItem::AddTag("Customize"), customize.cpp:1373-1399) on the own character.</summary>
+    public IReadOnlyCollection<EquipSlot> HiddenSlots => me.HiddenSlots;
 
     public EquipItem Clone(EquipItem item) => item?.Clone();
 
@@ -58,7 +58,7 @@ public sealed class BeautyOwnAvatar : IBeautyAvatar
     /// </summary>
     public void BeginChange()
     {
-        if (depth++ == 0) { pendingEquips = me.Equips; pendingOutfit = me.Outfit2; dirty = false; }
+        if (depth++ == 0) { pendingEquips = me.Equips; pendingOutfit = me.Outfit2; dirty = hiddenDirty = false; }
     }
 
     /// <summary>FUN_140cd3fe0(pc, 1) @customize.cpp:552: the lists of the bracket go to the player in one change, if any changed.</summary>
@@ -67,8 +67,10 @@ public sealed class BeautyOwnAvatar : IBeautyAvatar
         if (depth == 0 || --depth > 0) return;
         var e = pendingEquips; var o = pendingOutfit;
         pendingEquips = pendingOutfit = null;
-        if (dirty) me.ReplaceWorn(e, o);
-        dirty = false;
+        bool d = dirty, hd = hiddenDirty;
+        dirty = hiddenDirty = false;
+        if (d) me.ReplaceWorn(e, o);
+        else if (hd) me.NotifyHiddenSlotsChanged();
     }
 
     public void Equip(EquipItem item)
@@ -115,5 +117,13 @@ public sealed class BeautyOwnAvatar : IBeautyAvatar
         SkinChanged?.Invoke(skin[0], skin[1]);
     }
 
-    public void SetSlotHidden(EquipSlot slot, bool hidden) { if (hidden) hiddenSlots.Add(slot); else hiddenSlots.Remove(slot); }
+    public void SetSlotHidden(EquipSlot slot, bool hidden)
+    {
+        if (depth > 0)
+        {
+            if (me.SetSlotHidden(slot, hidden, notify: false)) hiddenDirty = true;
+            return;
+        }
+        me.SetSlotHidden(slot, hidden);
+    }
 }

@@ -219,6 +219,7 @@ public sealed class MessageBoxController : UiController
     public int DrawLayer => drawLayer;
 
     readonly List<object> overCutScene = new();
+    readonly List<object> overPopupModal = new();
 
     /// <summary>A cut scene source (<paramref name="source"/>) wants the box drawn in the cut scene layer (<paramref name="on"/>) or
     /// no longer does. The box is drawn there while any source wants it, and in its own layer (<see cref="LoadLayer"/>) when none does.</summary>
@@ -226,7 +227,24 @@ public sealed class MessageBoxController : UiController
     {
         if (on) { if (!overCutScene.Contains(source)) overCutScene.Add(source); }
         else overCutScene.Remove(source);
-        var value = overCutScene.Count != 0 ? CommonDepth.Cutscene : LoadLayer;
+        UpdateDrawLayer();
+    }
+
+    /// <summary>A sub scene that hides <see cref="CommonDepth.Dialog"/> (such as <see cref="SubSceneId.BeautyShop"/>) draws message
+    /// boxes in <see cref="CommonDepth.PopupModal"/> (matching AS3 Modal.popUp -> PopUpManager.showModal -> DEPTH_LAYER_POPUPMODAL, 34),
+    /// which stays visible while the field's dialog layer is hidden.</summary>
+    public void DrawOverPopupModal(object source, bool on)
+    {
+        if (on) { if (!overPopupModal.Contains(source)) overPopupModal.Add(source); }
+        else overPopupModal.Remove(source);
+        UpdateDrawLayer();
+    }
+
+    void UpdateDrawLayer()
+    {
+        var value = overCutScene.Count != 0 ? CommonDepth.Cutscene
+            : overPopupModal.Count != 0 ? CommonDepth.PopupModal
+            : LoadLayer;
         if (drawLayer == value) return;
         drawLayer = value;
         DrawLayerChanged?.Invoke(value);

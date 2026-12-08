@@ -87,6 +87,7 @@ public sealed class BeautyStyleDialogController : UiController
         ExpandSlotCount1Time = t.BeautyStyleExpandSlotCount1time;
         DefaultSlotCount = t.BeautyStyleDefaultSlotCount;
         MaxExtendSlotCount = t.BeautyStyleMaxSlotCount;
+        if (OpenSlots == 0) OpenSlots = DefaultSlotCount;
     }
     /// <summary>Customize::EquipItem (@0x140cd1c90) of a saved style (FUN_140f07a60 :1490): false when the gender or the slot refuses it. Host-set.</summary>
     public Func<EquipItem, bool> EquipSaved;
@@ -168,10 +169,21 @@ public sealed class BeautyStyleDialogController : UiController
 
     // ---- load / close -------------------------------------------------------------------------------------------------
 
+    /// <summary>OnLoadComplete (@0x140f03560, uibeautyshopstyledialog.cpp:811-819): chains to base and runs <see cref="InitData"/>
+    /// so the movie initializes its title and slot list even when 0 saved styles arrive (no mode 0xf packet).</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        Closing = false;
+        InitData();
+    }
+
     public override void Close()
     {
         if (Closing) return;
         Closing = true;
+        ApplyCapPreview?.Invoke(true);   // vfunc_67 -> FUN_140f07a00 (uibeautyshopstyledialog.cpp:825): restore cap slot 6
+        PreviewWithCap = false;
         Waiting = false;
         InputOff = false;
         CloseBill?.Invoke();
@@ -201,6 +213,8 @@ public sealed class BeautyStyleDialogController : UiController
             case 0xe:
                 ExpectedStyles = p.ExpectedStyles;
                 ListArrived = true;
+                DataReady = false;
+                if (Saved.Count == ExpectedStyles && Host?.Entity != null) InitData();
                 // FUN_1422dc430 -> vfunc_8(1): a window show, not ported (STILL-OPEN).
                 break;
             case 0x14:
@@ -271,7 +285,7 @@ public sealed class BeautyStyleDialogController : UiController
     {
         DataReady = true;
         if (Host?.Entity == null) return;
-        bool bCap = IsEquipCap?.Invoke() ?? false;
+        bool bCap = ShopKind == 1 && (IsEquipCap?.Invoke() ?? false);   // FUN_140f09630 (uibeautyshopstyledialog.cpp:1868-1882)
         bool bSale = SaleEventId > 0 && Sales.SaleIndex(SaleEventId, PlayerLevel()) == 0;
         Host.Invoke(Host.Entity, "initData", "$s_beauty_title_my_style_hair", bCap, bSale);   // :1386
         if (ShopKind == 1) ApplyCapPreview?.Invoke(false);   // FUN_140f079a0 (:1392-1393)
@@ -310,8 +324,17 @@ public sealed class BeautyStyleDialogController : UiController
             }
         }
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "buildItems", new AsArray(Host.RT, rows), -1);   // :1562
+        Host.Invoke(Host.Entity, "buildItems", DataProvider(rows), -1);   // ASDataProvider (:1535, :1562)
         SetExtendSlotVisible(OpenSlots < max);   // :1564
+    }
+
+    /// <summary>ASDataProvider (uibeautyshopstyledialog.cpp:1535): a scaleform.clik.data.DataProvider with the rows pushed
+    /// (BeautyShopStyleDialog.buildItems / CustomStyle.buildStyleTo require IDataProvider).</summary>
+    object DataProvider(IEnumerable<object> values)
+    {
+        var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        foreach (var v in values) Host.Invoke(dp, "push", v);
+        return dp;
     }
 
     /// <summary>FUN_140f07520 (@0x140f07520, uibeautyshopstyledialog.cpp:1430): updates the movie's setFee line.</summary>

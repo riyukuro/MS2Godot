@@ -45,6 +45,9 @@ public partial class HudScene
             PriceText = (type, item, price, icon) => ColoringShop(live).PriceText(type, item, price, icon),   // FUN_141349f30
         };
         var m = billMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        // AS3 Modal.popUp -> PopUpManager.showModal moves UIBillDialog to DEPTH_LAYER_POPUPMODAL (34),
+        // keeping it visible while SubSceneId.BeautyShop hides CommonDepth.Dialog (25).
+        m.DepthLayer = Ms2.Ui.CommonDepth.PopupModal;
         c.Unloaded += () =>
         {
             m.Host.Unload();

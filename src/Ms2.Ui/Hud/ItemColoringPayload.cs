@@ -75,6 +75,93 @@ public static class ItemColoringPayload
     }
 
     /// <summary>
+    /// UIBeautyShopDialog::ShowItem (@0x1418c7180, client/ms2/uibeautyshopdialog.cpp:1247-1263):
+    /// FUN_140f32290(item, spData, m_1b8, modeFlags, colorFlags, 0) (unit_140f32290_charactercustomizepayloadwriters.cpp:99-123).
+    /// STILL-OPEN: morph/drag option pickers (FUN_140f32a70, CItemCustomizeController) stay empty (optionflag 0).
+    /// </summary>
+    public static IDictionary<string, object> BuildBeautyItem(BeautyCustomize cust, int itemId, int modeFlags, int colorFlags,
+        GameTables tables, Func<int, bool> featureEnabled = null, Func<int, int, (bool Found, bool Locked)> achieveLock = null,
+        int paletteOverride = 0)
+    {
+        if (cust == null || tables == null || itemId == 0) return null;
+        var data = tables.Items.Get(itemId);
+        if (data == null) return null;
+        var model = tables.ItemModels.ForItem(data);
+        var obj = new Dictionary<string, object>();
+        if ((modeFlags & 1) != 0)
+        {
+            if (itemId == WornEquipment.AvatarColorItemId)
+            {
+                int pal = paletteOverride > 0 ? paletteOverride : model?.Palette ?? 0;
+                uint c1 = unchecked((uint)cust.GetSkinColor(0));
+                uint c2 = unchecked((uint)cust.GetSkinColor(1));
+                WriteColorPayload(obj, c1, c2, itemId, model, pal, tables.ColorPalettes, colorFlags, featureEnabled, achieveLock);
+            }
+            else if (model is { ColorEnabled: true } && cust.WornEditItem() is { } worn)
+            {
+                var wornData = worn.Id == itemId ? data : tables.Items.Get(worn.Id);
+                var wornModel = wornData != null ? tables.ItemModels.ForItem(wornData) : model;
+                if (wornModel != null)
+                {
+                    int pal = paletteOverride > 0 ? paletteOverride : wornModel.Palette;
+                    uint c1 = worn.Id == WornEquipment.AvatarColorItemId ? unchecked((uint)cust.GetSkinColor(0)) : Word(worn.Color.Primary);
+                    uint c2 = worn.Id == WornEquipment.AvatarColorItemId ? unchecked((uint)cust.GetSkinColor(1)) : Word(worn.Color.Tertiary);
+                    WriteColorPayload(obj, c1, c2, worn.Id, wornModel, pal, tables.ColorPalettes, colorFlags, featureEnabled, achieveLock);
+                }
+            }
+        }
+        if ((modeFlags & 2) != 0)
+        {
+            obj["option"] = new Dictionary<string, object>();
+            obj["optionflag"] = 0;
+        }
+        return obj;
+    }
+
+    /// <summary>
+    /// WriteItemInfo (@0x140f324f0, unnamed/unit_140f32290_charactercustomizepayloadwriters.cpp:128-146) shared by
+    /// BeautyShopDialog and BeautyStyleDialog: itemname, itemid, iconpath, editable (ItemModelHead::FUN_1405471d0 /
+    /// CapEditable), isSkinBg (group 2 or 3), isHideSlot (avatar colour item) and itemmovie.
+    /// </summary>
+    public static IReadOnlyList<(string Name, object Value)> BuildBeautyItemInfo(GameTables tables, int id)
+    {
+        if (tables == null || id == 0) return null;
+        var d = tables.Items.Get(id);
+        if (d == null) return null;
+        var m = tables.ItemModels.ForItem(d);
+        int group = m?.FirstSlotType ?? 0;
+        return new (string, object)[]
+        {
+            ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", ItemIcon.Path(id, d.SlotIcon)),
+            ("editable", m?.CapEditable ?? false), ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
+        };
+    }
+
+    /// <summary>
+    /// UIBeautyShopDialog::vfunc_86 (@0x1418c5ec0, client/ms2/uibeautyshopdialog.cpp:1054-1079):
+    /// FUN_140f327a0(spData, GetPaletteId(itemId), item, 1), then { skincolor, skinSelectedIndex }.
+    /// </summary>
+    public static IDictionary<string, object> BuildBeautySkinColor(BeautyCustomize cust, int itemId, GameTables tables,
+        Func<int, bool> featureEnabled = null, Func<int, int, (bool Found, bool Locked)> achieveLock = null,
+        int paletteOverride = 0)
+    {
+        if (cust == null || tables == null || itemId == 0) return null;
+        var data = tables.Items.Get(itemId);
+        if (data == null) return null;
+        var model = tables.ItemModels.ForItem(data);
+        if (model == null) return null;
+        int pal = paletteOverride > 0 ? paletteOverride : model.Palette;
+        var item = new Dictionary<string, object>();
+        uint c1 = unchecked((uint)cust.GetSkinColor(0));
+        uint c2 = unchecked((uint)cust.GetSkinColor(1));
+        WriteColorPayload(item, c1, c2, itemId, model, pal, tables.ColorPalettes, 1, featureEnabled, achieveLock);
+        var result = new Dictionary<string, object>();
+        if (item.TryGetValue("color", out var col)) result["skincolor"] = col;
+        if (item.TryGetValue("colorSelectedIndex", out var sel)) result["skinSelectedIndex"] = sel;
+        return result;
+    }
+
+    /// <summary>
     /// UIItemColoringDialog::OnClickReset (@0x1419acfb0, client/ms2/uiitemcoloringdialog.cpp:508-509):
     /// FUN_140f328a0(m_268, obj, n=6).
     /// </summary>

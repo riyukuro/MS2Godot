@@ -629,5 +629,74 @@ public class BeautyStyleDialogTests
         Assert.That(r.C.OpenSlots, Is.EqualTo(5));
         r.C.OnPacket(new BeautyStylePacket(0x12) { Uid = 12 });
         Assert.That(r.C.Saved.Select(s => s.Uid), Is.EqualTo(new long[] { 11, 13 }));
+
+        // Closing the style dialog (vfunc_67 -> FUN_140f07a00) restores the cap slot.
+        var capCalls = new List<bool>();
+        r.C.ApplyCapPreview = capCalls.Add;
+        r.C.Close();
+        Assert.That(capCalls, Is.EqualTo(new[] { true }));
+    }
+
+    /// <summary>UIBeautyShopStyleDialog::OnLoadComplete (@0x140f03560, uibeautyshopstyledialog.cpp:811-819) and mode 0xe with 0 styles
+    /// (live sequence: load -> mode 2 -> 0xd -> 0x14 -> 0xe with ExpectedStyles = 0, no 0xf sent): the movie's m_title is initialized
+    /// away from placeholder "m_title" and m_items.dataProvider is populated as a CLIK DataProvider with open empty + locked slots.</summary>
+    [GameData]
+    [Test]
+    public void ZeroSavedStylesInitializesTitleAndPopulatesEmptyAndLockedSlots()
+    {
+        var r = new Rig();
+        r.C.DefaultSlotCount = 2;
+        r.C.MaxExtendSlotCount = 3; // MaxSlotCount = 5
+
+        // OnLoadComplete already ran InitData: m_title must not stay literal "m_title"
+        var customStyle = r.Host.Child("m_customStyle");
+        Assert.That(customStyle, Is.Not.Null);
+        var titleTf = r.Host.Get(customStyle, "m_title");
+        string titleAfterLoad = Rt.ToString(r.Host.Get(titleTf, "text"));
+        Assert.That(titleAfterLoad, Is.Not.EqualTo("m_title"), "OnLoadComplete must run InitData to replace placeholder m_title");
+        Assert.That(titleAfterLoad, Is.EqualTo("s_beauty_title_my_style_hair"));
+
+        // Live server packet order when a character has 0 saved styles (no mode 0xf ever arrives)
+        r.C.OnPacket(Rig.Shop(1));
+        r.C.OnPacket(new BeautyStylePacket(0xd));
+        r.C.OnPacket(new BeautyStylePacket(0x14) { ExtendedSlots = 1 }); // OpenSlots = 1 + 2 = 3
+        r.C.OnPacket(new BeautyStylePacket(0xe) { ExpectedStyles = 0 });
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        Assert.That(r.Host.Player.RT.Errors, Is.Empty, "buildItems must pass a CLIK DataProvider with no AS3 errors");
+        Assert.That(r.C.DataReady, Is.True);
+        Assert.That(r.C.BuiltSlots, Is.EqualTo(new[]
+        {
+            (-1, 0u, true, false),
+            (-1, 0u, true, false),
+            (-1, 0u, true, false),
+            (-1, 0u, false, false),
+            (-1, 0u, false, false),
+        }), "3 open empty slots + 2 locked slots");
+
+        var itemsList = r.Host.Get(customStyle, "m_items");
+        var dp = r.Host.Get(itemsList, "dataProvider");
+        Assert.That(Rt.ToInt32(r.Host.Get(dp, "length")), Is.EqualTo(5), "m_items.dataProvider populated with all 5 slots");
+    }
+
+    /// <summary>FUN_140f09630 (uibeautyshopstyledialog.cpp:1868-1882): isEquipCap in InitData is gated on ShopKind == 1.</summary>
+    [GameData]
+    [Test]
+    public void IsEquipCapIsGatedOnHairShopKindInStyleDialog()
+    {
+        var r = new Rig();
+        int capQueries = 0;
+        r.C.IsEquipCap = () => { capQueries++; return true; };
+
+        // Before shop packet (ShopKind == 0) and on non-hair shop (ShopKind == 2): must not report isEquipCap = true
+        r.C.InitData();
+        r.C.OnPacket(Rig.Shop(2));
+        r.C.InitData();
+        Assert.That(capQueries, Is.EqualTo(0), "non-hair or uninitialized style dialog must not report isEquipCap = true");
+
+        // Hair style dialog (ShopKind == 1): queries IsEquipCap
+        r.C.OnPacket(Rig.Shop(1));
+        r.C.InitData();
+        Assert.That(capQueries, Is.EqualTo(1), "hair style dialog must query IsEquipCap");
     }
 }
