@@ -68,6 +68,20 @@ public partial class HudScene
             CreateBag = (bag, id, _) => BuildFittingDollBag(live, bag, id),
             FreeBag = FreeFittingDollBag,
             ShowNotice = FittingDollNoticeShown,
+            LinkItem = ChatLog.LinkItem,
+            ItemSound = item => PlayItemSound(item?.Data),
+            Now = () => live?.ServerTime ?? 0,
+            Feature = id => hudModel.IsFeatureEnabled(id),
+            HasBagRoom = item => live?.Inventory is not { } inv
+                || inv.Cells(inv.TabOfItem(item.Data.Id)).Any(cell => cell.Empty),
+            OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null,
+            OpenInventoryDialog = OpenInventory,
+            BringInventoryToFront = () => { if (inventoryMovie != null) uiRoot.MoveChild(inventoryMovie, -1); },
+        };
+        c.InventoryWindowPos += _ =>
+        {
+            if (inventory == null || inventory.IsClosed) OpenInventory();
+            fittingDoll?.PlaceBesideInventory();
         };
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
@@ -78,6 +92,7 @@ public partial class HudScene
         };
         fittingDoll = c; fittingDollMovie = m;
         uiRoot.AddChild(m);
+        c.PlaceBesideInventory();
     }
 
     void BuildFittingDollBag(Ms2Godot.Net.LiveSession live, string bag, long dollId)
