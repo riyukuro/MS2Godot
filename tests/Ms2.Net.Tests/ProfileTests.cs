@@ -108,7 +108,7 @@ public class ProfileTests {
         var r7 = new ByteReader(new byte[] { 7 });
         Assert.That(Ms2.Net.Packets.AdventureProtectPacket.Read(r7).State, Is.EqualTo(7));
         var rExtra = new ByteReader(new byte[] { 7, 1 });
-        Assert.Throws<InvalidOperationException>(() => Ms2.Net.Packets.AdventureProtectPacket.Read(rExtra));
+        Assert.Throws<PacketLayoutException>(() => Ms2.Net.Packets.AdventureProtectPacket.Read(rExtra));
     }
 
     [Test]

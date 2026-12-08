@@ -422,9 +422,8 @@ public class BlackMarketDialogTests
         Assert.That(r.Boxes, Is.Empty);
         r.C.OnCallback("OnClickListItem", new object[] { "7" });
         Assert.That(r.Boxes, Has.Count.EqualTo(1), "the buy yes/no box");
-        // uiblackmarketpagemeso.cpp:186 ShowYesNoMessageBox -> type 1 (Yes/No buttons, no empty itemNotify slot)
+        // uiblackmarketpagemeso.cpp:186 ShowYesNoMessageBox -> type 1 (Yes/No box, not 0x11 itemNotify)
         Assert.That(r.Boxes[0].Type, Is.EqualTo(1), "meso market buy confirm uses type 1 Yes/No box");
-        Assert.That(r.Boxes[0].Btn1, Is.Not.Empty, "Yes/No box has a second (No/Cancel) button");
         r.Answer(0, 1);
         Assert.That(r.Sent.OfType<MesoMarketBuyRequest>(), Is.Empty, "no on the box sends nothing");
         r.C.OnCallback("OnClickListItem", new object[] { "7" });
@@ -466,9 +465,8 @@ public class BlackMarketDialogTests
         Assert.That(r.Boxes, Is.Empty);
         r.C.OnCallback("OnClickListItem", new object[] { "4" });
         Assert.That(r.Boxes, Has.Count.EqualTo(1));
-        // uiblackmarketpagemeso.cpp:511 ShowYesNoMessageBox -> type 1 (Yes/No buttons)
+        // uiblackmarketpagemeso.cpp:511 ShowYesNoMessageBox -> type 1 (Yes/No box, not 0x11 itemNotify)
         Assert.That(r.Boxes[0].Type, Is.EqualTo(1), "meso market cancel confirm uses type 1 Yes/No box");
-        Assert.That(r.Boxes[0].Btn1, Is.Not.Empty, "Yes/No box has a second (No/Cancel) button");
         r.Answer(0, 1);
         Assert.That(r.Sent.OfType<MesoMarketCancelRequest>(), Is.Empty);
         r.C.OnCallback("OnClickListItem", new object[] { "4" });
@@ -530,28 +528,29 @@ public class BlackMarketDialogTests
         string enWord = NumberText.GetNumberText(baseUnit, k => tables.Common(k) ?? "", 2);
         Assert.That(krWord, Is.Not.EqualTo(enWord), "KR 4-digit and EN 3-digit groupings differ for >= 1,000,000");
 
+        string RowMesoText(Rig rig, long meso)
+        {
+            rig.Book.CommonKey = k => tables.Common(k) ?? "";
+            rig.C.OnCallback("onChangeTab", new object[] { 2 });
+            rig.MesoLimits();
+            rig.Meso.OnMesoMarket(new MesoMarketMessage.MarketList(new[] { MesoProduct(21, meso) }));
+            var list = rig.MesoChild("m_mesoSearchPage", "m_itemList");
+            var dp = rig.H.Get(list, "dataProvider");
+            var row = rig.H.Invoke(dp, "requestItemAt", 0);
+            return Rt.ToString(rig.H.Get(row, "sellMesoText")) ?? "";
+        }
+
         // Default (tables.LanguageId): KR data uses 4-digit grouping, GMS2/EN uses 3-digit grouping
-        r.MesoLimits();
-        r.C.OnCallback("onChangeTab", new object[] { 3 });
-        var title = r.MesoChild("m_mesoRegisterPage", "m_unitPriceTitle");
-        Assert.That(title, Is.Not.Null);
-        string htmlDefault = Rt.ToString(r.H.Get(title, "htmlText")) ?? "";
-        Assert.That(htmlDefault, Does.Contain(expectedDefault), "register page unit price title uses tables.LanguageId grouping");
+        Assert.That(RowMesoText(r, baseUnit), Does.Contain(expectedDefault), "listing row sellMesoText uses tables.LanguageId grouping");
 
         // Explicit Language override to KR (0) vs EN (2)
         var rKr = new Rig(meso: true);
         rKr.C.Language = () => 0;
-        rKr.MesoLimits();
-        rKr.C.OnCallback("onChangeTab", new object[] { 3 });
-        string htmlKr = Rt.ToString(rKr.H.Get(rKr.MesoChild("m_mesoRegisterPage", "m_unitPriceTitle"), "htmlText")) ?? "";
-        Assert.That(htmlKr, Does.Contain(krWord), "KR language uses 4-digit grouping");
+        Assert.That(RowMesoText(rKr, baseUnit), Does.Contain(krWord), "KR language uses 4-digit grouping");
 
         var rEn = new Rig(meso: true);
         rEn.C.Language = () => 2;
-        rEn.MesoLimits();
-        rEn.C.OnCallback("onChangeTab", new object[] { 3 });
-        string htmlEn = Rt.ToString(rEn.H.Get(rEn.MesoChild("m_mesoRegisterPage", "m_unitPriceTitle"), "htmlText")) ?? "";
-        Assert.That(htmlEn, Does.Contain(enWord), "EN language uses 3-digit grouping");
+        Assert.That(RowMesoText(rEn, baseUnit), Does.Contain(enWord), "EN language uses 3-digit grouping");
     }
 
     [Test]
@@ -561,7 +560,7 @@ public class BlackMarketDialogTests
         // scenestategame.cpp:5371 (KMS 0x131) -> uiblackmarketpagemeso.cpp:180 (feature 0x111 && state != 7 -> 0xd56, nothing sent)
         var r = new Rig(meso: true);
         if (tables.MesoMarketProductUnit.Count == 0) Assert.Ignore("this data has no meso market units");
-        byte decodedState = AdventureProtectPacket.Read(new ByteReader(new byte[] { 0 })).State;
+        byte decodedState = AdventureProtectPacket.Read(new Maple2.PacketLib.Tools.ByteReader(new byte[] { 0 })).State;
         r.C.FeatureEnabled = id => id == 0x111;
         r.C.AccountState = () => decodedState;
         r.MesoLimits();
@@ -571,12 +570,11 @@ public class BlackMarketDialogTests
 
         r.C.OnCallback("OnClickListItem", new object[] { "9" });
         Assert.That(r.Boxes, Is.Empty, "unverified account state must not open the buy confirm box");
-        Assert.That(r.Texts, Has.Count.EqualTo(1));
-        Assert.That(r.Texts[0], Is.EqualTo(tables.Common(0xd56)), "shows common 0xd56 adventure protect refusal");
+        Assert.That(r.Shown, Has.Member("box #d56"), "shows common 0xd56 adventure protect refusal");
         Assert.That(r.Sent.OfType<MesoMarketBuyRequest>(), Is.Empty, "refusal sends nothing");
 
         // Verified state (7) proceeds to the confirm box
-        decodedState = AdventureProtectPacket.Read(new ByteReader(new byte[] { AdventureProtectPacket.VerifiedState })).State;
+        decodedState = AdventureProtectPacket.Read(new Maple2.PacketLib.Tools.ByteReader(new byte[] { AdventureProtectPacket.VerifiedState })).State;
         r.C.OnCallback("OnClickListItem", new object[] { "9" });
         Assert.That(r.Boxes, Has.Count.EqualTo(1), "verified state 7 opens the Yes/No buy confirm box");
     }

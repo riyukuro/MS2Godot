@@ -1,3 +1,6 @@
+using Maple2.PacketLib.Tools;
+using Ms2.Net.Wire;
+
 namespace Ms2.Net.Packets;
 
 /// <summary>

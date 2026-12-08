@@ -219,22 +219,22 @@ public class MarketBillDialogTests
                 p.Gift = true;
                 p.HasUgc = hasUgc;
             });
-            var fee = r.H.Child("m_totalFee");
-            var feeText = r.H.Child("m_totalFeeText");
-            var btnBuy = r.H.Child("m_btnBuy");
-            var notice = r.H.Child("m_notice");
+            var fee = r.Host.Child("m_totalFee");
+            var feeText = r.Host.Child("m_totalFeeText");
+            var btnBuy = r.Host.Child("m_btnBuy");
+            var notice = r.Host.Child("m_notice");
             Assert.That(fee, Is.Not.Null);
             Assert.That(btnBuy, Is.Not.Null);
-            double feeBottom = Rt.ToNumber(r.H.Get(fee, "y")) + Rt.ToNumber(r.H.Get(fee, "height"));
-            double buyY = Rt.ToNumber(r.H.Get(btnBuy, "y"));
+            double feeBottom = Rt.ToNumber(r.Host.Get(fee, "y")) + Rt.ToNumber(r.Host.Get(fee, "height"));
+            double buyY = Rt.ToNumber(r.Host.Get(btnBuy, "y"));
             Assert.That(buyY, Is.GreaterThanOrEqualTo(feeBottom - 1.0), $"m_btnBuy (y={buyY}) must sit below m_totalFee (bottom={feeBottom}) hasUgc={hasUgc}");
-            if (notice != null && Rt.ToBoolean(r.H.Get(notice, "visible")))
+            if (notice != null && Rt.ToBoolean(r.Host.Get(notice, "visible")))
             {
-                double noticeY = Rt.ToNumber(r.H.Get(notice, "y"));
+                double noticeY = Rt.ToNumber(r.Host.Get(notice, "y"));
                 Assert.That(noticeY, Is.GreaterThanOrEqualTo(feeBottom - 1.0), $"m_notice (y={noticeY}) must sit below m_totalFee (bottom={feeBottom}) hasUgc={hasUgc}");
             }
-            Assert.That(Rt.ToNumber(r.H.Get(feeText, "x")), Is.EqualTo(Rt.ToNumber(r.H.Get(fee, "x"))).Within(0.5));
-            Assert.That(r.H.RT.Errors, Is.Empty);
+            Assert.That(Rt.ToNumber(r.Host.Get(feeText, "x")), Is.EqualTo(Rt.ToNumber(r.Host.Get(fee, "x"))).Within(0.5));
+            Assert.That(r.Host.RT.Errors, Is.Empty);
         }
     }
 }

@@ -2169,7 +2169,8 @@ public partial class MeratMarketDialogTests
         long blue = 200_000, red = 5_000;
         var c = new MeratMarketDialogController
         {
-            Feature = id => id is Feature.Merat or Feature.RedMerat or Feature.UgcMarket,
+            Feature = _ => true,
+            RedEnabled = true,
             BlueBalance = () => blue,
             RedBalance = () => red,
         };
@@ -2201,10 +2202,10 @@ public partial class MeratMarketDialogTests
         model.HasLocalPlayer = true;
         var c = new MeratMarketDialogController
         {
-            Feature = id => id is Feature.Merat or Feature.UgcMarket,
+            Feature = _ => true,
+            OpenTab = 4,
         };
         var (h, _, _) = Load(c, model);
-        c.OnCallback("onChangeTab", new object[] { 4 });
         var page = c.Page(4);
         Assert.That(page, Is.Not.Null, "My Shop page created");
         var product = new MeratProduct
