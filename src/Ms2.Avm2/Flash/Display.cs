@@ -55,7 +55,7 @@ public class AsDisplayObject : AsEventDispatcher
     public JsonObject Placement;
     /// <summary>The depth; the parent's clip masks reach by depth, so the parent is marked too.</summary>
     public int Depth { get => depth; set { if (depth != value) { depth = value; MarkChanged(); Parent?.MarkChanged(); } } }
-    public int? ClipDepth { get => rare?.ClipDepth; set { if (ClipDepth != value) { Rare.ClipDepth = value; MarkChanged(); Parent?.MarkChanged(); } } }
+    public int? ClipDepth { get => rare?.ClipDepth; set { if (ClipDepth != value) { Rare.ClipDepth = value; Parent?.Children.ClipDepthChanged(); MarkChanged(); Parent?.MarkChanged(); } } }
     public bool MatrixLocked, ColorLocked;
     /// <summary>The script mask; the old and the new mask object are marked as well (a mask object is not drawn).</summary>
     public AsDisplayObject MaskObject
@@ -222,7 +222,42 @@ public class AsDisplayObject : AsEventDispatcher
     /// DisplayObject::visibleSet -> Sprite::SetVisible -> SetVisibleFlag (sfr_as3_07.cpp:5333, sfr_gfx_05b.cpp:1065): unlike
     /// alpha, x, y, the scales and rotation (SetAcceptAnimMoves(false), sfr_gfx_06.cpp), it does not stop the timeline's moves.
     /// </summary>
-    [As] public bool visible { get => IsVisible; set => IsVisible = value; }
+    [As] public bool visible { get => IsVisible; set => SetVisible(value); }
+    /// <summary>
+    /// InteractiveObject::Mask_NoAdvanceGlobal (gfx_interactiveobject.h:54): set on a sprite or button hidden while the movie
+    /// has noInvisibleAdvance on (<see cref="Player.NoInvisibleAdvance"/>), and handed down to the interactive objects under
+    /// it. A clip with it set is off the advance list (Sprite::CheckAdvanceStatus @0x1425da750): its timeline holds its
+    /// frame until it is shown again. enterFrame still reaches it (the event chains, not the advance list, send it).
+    /// </summary>
+    internal bool NoAdvanceGlobal;
+    /// <summary>DisplayObjectBase::SetVisible: the visible flag only. Sprites and buttons also stop or restart their advance.</summary>
+    public virtual void SetVisible(bool visible) => IsVisible = visible;
+    /// <summary>InteractiveObject::PropagateNoAdvanceGlobalFlag (@0x14251f5c0): nothing under a plain object.</summary>
+    internal virtual void PropagateNoAdvanceGlobal() { }
+    /// <summary>The advance list update after <see cref="NoAdvanceGlobal"/> changed (ModifyOptimizedPlayListLocal).</summary>
+    internal virtual void AdvanceStatusChanged() { }
+    /// <summary>
+    /// Sprite::SetVisible (@0x1425dd1a0) and Button::SetVisible (@0x1425df670): the flag, then with the movie's
+    /// noInvisibleAdvance a hidden object stops advancing and a shown one starts again. The state goes down to the children
+    /// only when the parent's own is clear; showing a clip clears its children's too, a hidden child's included.
+    /// </summary>
+    protected void SetVisibleNoAdvance(bool visible)
+    {
+        IsVisible = visible;
+        bool noAdvance = !visible && P is { NoInvisibleAdvance: true };
+        if (noAdvance == NoAdvanceGlobal) return;
+        NoAdvanceGlobal = noAdvance;
+        AdvanceStatusChanged();
+        if (Parent != null && !Parent.NoAdvanceGlobal) PropagateNoAdvanceGlobal();
+    }
+    /// <summary>The parent's state to one child and down from it (Sprite::PropagateNoAdvanceGlobalFlag @0x1425dc3e0).</summary>
+    protected void PropagateNoAdvanceTo(AsDisplayObject child)
+    {
+        if (child is not AsInteractiveObject) return;
+        child.NoAdvanceGlobal = NoAdvanceGlobal;
+        child.PropagateNoAdvanceGlobal();
+        child.AdvanceStatusChanged();
+    }
     [As] public string blendMode { get => Blend; set => Blend = value ?? "normal"; }
     [As] public bool cacheAsBitmap { get => CacheAsBitmapFlag; set => CacheAsBitmapFlag = value; }
     [As] public object opaqueBackground { get => rare?.OpaqueBackground; set { if (value != null || rare != null) Rare.OpaqueBackground = value; } }
@@ -571,6 +606,12 @@ public class AsSprite : AsContainer
     [As] public void stopTouchDrag(int id) { }
     protected override bool DefaultTabEnabled => buttonMode;
     protected override RectD OwnGraphicsBounds() => graphicsObj?.Bounds ?? RectD.None;
+    public override void SetVisible(bool visible) => SetVisibleNoAdvance(visible);
+    internal override void PropagateNoAdvanceGlobal()
+    {
+        var c = Children;
+        for (int i = 0; i < c.Count; i++) PropagateNoAdvanceTo(c[i]);
+    }
     /// <summary>The script drawing by its filled paths, as Sprite::PointTestLocal tests it with HitTest_TestShape
     /// (DrawingContext::DefPointTestLocal @0x1425ff270): the mouse walk, script masks, hit areas and
     /// getObjectsUnderPoint (sfr_as3_18.cpp:1261) all test the shape, so a transparent corner of a drawn shape is not hit.</summary>
@@ -594,8 +635,10 @@ public class AsMovieClip : AsSprite
     internal bool TrackedPlaying;
     /// <summary>True when this clip's timeline advances each frame (MovieImpl::AdvanceFrame's optimized play list criterion),
     /// unless a listener of it threw (<see cref="AsDisplayObject.ExecutionAborted"/>: the advance loop skips it).</summary>
-    internal bool CanAdvance => playing && !ExecutionAborted && tl != null && tl.Frames > 1;
+    internal bool CanAdvance => playing && !ExecutionAborted && !NoAdvanceGlobal && tl != null && tl.Frames > 1;
     void TrackPlaying() { if (CanAdvance) P?.RegisterPlaying(this); }
+    // a clip shown again goes back on the advance list from the frame it held; a hidden one leaves it on the next advance
+    internal override void AdvanceStatusChanged() => TrackPlaying();
 
     public Timeline TL { get => tl; set { tl = value; TrackPlaying(); } }
     public int Frame;                       // 0-based
@@ -1020,6 +1063,15 @@ public class AsSimpleButton : AsInteractiveObject
     AsDisplayObject Current => State == "down" ? downState ?? upState : State == "over" ? overState ?? upState : upState;
     public IEnumerable<AsDisplayObject> Drawn => Current == null ? Array.Empty<AsDisplayObject>() : new[] { Current };
     public override RectD LocalBounds() { var c = hitTestState ?? upState; return c == null ? RectD.None : c.Matrix.Apply(c.MemoBounds()); }
+    public override void SetVisible(bool visible) => SetVisibleNoAdvance(visible);
+    /// <summary>Button::PropagateNoAdvanceGlobalFlag (@0x1425df1a0): to the objects of every state.</summary>
+    internal override void PropagateNoAdvanceGlobal()
+    {
+        if (up != null) PropagateNoAdvanceTo(up);
+        if (over != null) PropagateNoAdvanceTo(over);
+        if (down != null) PropagateNoAdvanceTo(down);
+        if (hit != null) PropagateNoAdvanceTo(hit);
+    }
     public override bool HitsContent(double gx, double gy)
     {
         var (lx, ly) = GlobalToLocal(gx, gy);
@@ -1390,18 +1442,38 @@ public sealed class ChildList : IList<AsDisplayObject>, IReadOnlyList<AsDisplayO
     readonly AsContainer owner;
     internal ChildList(AsContainer owner) { this.owner = owner; }
 
+    int version, clipVersion = -1;
+    bool hasClipDepth;
+    /// <summary>
+    /// Whether a child has a clip depth (is a timeline mask), read again only after the list or a clip depth changed: the mouse
+    /// walk asks it of every container it enters, and almost none has a mask child.
+    /// </summary>
+    internal bool HasClipDepth
+    {
+        get
+        {
+            if (clipVersion == version) return hasClipDepth;
+            bool any = false;
+            for (int i = 0; i < items.Count && !any; i++) any = items[i]?.ClipDepth is > 0;
+            hasClipDepth = any; clipVersion = version;
+            return any;
+        }
+    }
+    /// <summary>A child's clip depth changed: <see cref="HasClipDepth"/> reads the list again (children always have this list's owner as their parent).</summary>
+    internal void ClipDepthChanged() => version++;
+
     public int Count => items.Count;
     public bool IsReadOnly => false;
     public AsDisplayObject this[int index]
     {
         get => items[index];
-        set { if (items[index] == value) return; items[index] = value; owner.MarkChanged(); value?.MarkChanged(true); }
+        set { if (items[index] == value) return; items[index] = value; version++; owner.MarkChanged(); value?.MarkChanged(true); }
     }
-    public void Add(AsDisplayObject item) { items.Add(item); owner.MarkChanged(); item?.MarkChanged(true); }
-    public void Insert(int index, AsDisplayObject item) { items.Insert(index, item); owner.MarkChanged(); item?.MarkChanged(true); }
-    public bool Remove(AsDisplayObject item) { if (!items.Remove(item)) return false; owner.MarkChanged(); return true; }
-    public void RemoveAt(int index) { items.RemoveAt(index); owner.MarkChanged(); }
-    public void Clear() { if (items.Count == 0) return; items.Clear(); owner.MarkChanged(); }
+    public void Add(AsDisplayObject item) { items.Add(item); version++; owner.MarkChanged(); item?.MarkChanged(true); }
+    public void Insert(int index, AsDisplayObject item) { items.Insert(index, item); version++; owner.MarkChanged(); item?.MarkChanged(true); }
+    public bool Remove(AsDisplayObject item) { if (!items.Remove(item)) return false; version++; owner.MarkChanged(); return true; }
+    public void RemoveAt(int index) { items.RemoveAt(index); version++; owner.MarkChanged(); }
+    public void Clear() { if (items.Count == 0) return; items.Clear(); version++; owner.MarkChanged(); }
     public int IndexOf(AsDisplayObject item) => items.IndexOf(item);
     public bool Contains(AsDisplayObject item) => items.Contains(item);
     public void CopyTo(AsDisplayObject[] array, int arrayIndex) => items.CopyTo(array, arrayIndex);

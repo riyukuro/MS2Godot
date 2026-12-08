@@ -470,10 +470,12 @@ public sealed class UiHost
     }
 
     /// <summary>ASDisplayObject::vfunc_4 (asdisplayobject.cpp:96): Value::SetDisplayInfo sets the display object's own
-    /// visible flag and runs no AS3 code, so a component's <c>visible</c> setter does not send its show / hide event.</summary>
+    /// visible flag and runs no AS3 code, so a component's <c>visible</c> setter does not send its show / hide event. It goes
+    /// through the object's SetVisible (AS3ValueObjectInterface::SetDisplayInfo, sfr_as3_19.cpp), so a hidden clip stops
+    /// advancing as one hidden by script does.</summary>
     public void SetDisplayVisible(object target, bool visible)
     {
-        if (target is AsDisplayObject d) d.IsVisible = visible;
+        if (target is AsDisplayObject d) d.SetVisible(visible);
     }
 
     /// <summary>ASDisplayObject::vfunc_2 / vfunc_1 (asdisplayobject.cpp:44): places the object on the stage by its width and

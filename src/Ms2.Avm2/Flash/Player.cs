@@ -60,6 +60,13 @@ namespace Ms2.Avm2.Flash
         public int HostLayer = -1;
         /// <summary>Run as the game hosts the movie (authoring-only demo code off). False = as the Flash IDE would.</summary>
         public bool InGame = true;
+        /// <summary>
+        /// MovieImpl::Flag_NoInvisibleAdvance (Extensions.noInvisibleAdvance): a hidden sprite or button stops its timeline.
+        /// Off by default; every movie root the game loads turns it on in its addedToStage (main, tooltip, background,
+        /// mouse cursor, head-up display, post display, damage text), and every dialog loads into main's stage, so
+        /// <see cref="Start"/> turns it on for an in-game player.
+        /// </summary>
+        public bool NoInvisibleAdvance;
         public double StageW, StageH, FrameRate = 30;
         public double MouseX, MouseY;
         /// <summary>
@@ -201,6 +208,8 @@ namespace Ms2.Avm2.Flash
                 // the movies carry an authoring switch (CommonPath.flash, true by default) that runs demo data when played
                 // in the Flash IDE; running under the game it is off
                 if (InGame && RT.GetClass("scaleform.ms2.common.CommonPath") is { } cp) RT.SetProperty(cp, Name.Public("flash"), Rt.False);
+                // Main.addedToStage sets Extensions.noInvisibleAdvance right after Extensions.enabled
+                if (InGame) NoInvisibleAdvance = true;
                 // the game's shell movie builds the shared depth layers on the stage before any dialog loads (popups,
                 // tooltips and modal canvases go into them)
                 if (InGame && RT.GetClass("scaleform.ms2.common.CommonDepth") is { } cd)
@@ -1469,6 +1478,7 @@ namespace Ms2.Avm2.Flash
         /// </summary>
         static bool[] MaskArray(ChildList kids, double gx, double gy)
         {
+            if (!kids.HasClipDepth) return null;
             int n = kids.Count;
             bool[] hit = null;
             for (int i = 0; i < n; i++)
@@ -1740,6 +1750,43 @@ namespace Ms2.Avm2.Flash
             }
         }
 
+        /// <summary>
+        /// A shape symbol's hit data read from the movie layout once: its bounds, whether it has a bitmap fill, and each path's
+        /// layer and points (the paths with no points left out). The mouse walk read them from the JSON on every test.
+        /// </summary>
+        sealed class ShapeHit
+        {
+            public RectD Bounds;
+            public bool HasBitmaps;
+            public double[][] Paths;     // null: the symbol has no path list
+            public int[] Layers;
+            static readonly System.Runtime.CompilerServices.ConditionalWeakTable<System.Text.Json.Nodes.JsonObject, ShapeHit> cache = new();
+            public static ShapeHit Of(System.Text.Json.Nodes.JsonObject sym) => cache.GetValue(sym, Read);
+
+            static ShapeHit Read(System.Text.Json.Nodes.JsonObject sym)
+            {
+                var h = new ShapeHit
+                {
+                    Bounds = sym["bounds"] is System.Text.Json.Nodes.JsonObject bo ? SymbolScope.Rect(bo) : RectD.None,
+                    HasBitmaps = sym["bitmaps"] is System.Text.Json.Nodes.JsonArray bms && bms.Count > 0,
+                };
+                if (sym["paths"] is not System.Text.Json.Nodes.JsonArray ps) return h;
+                var paths = new List<double[]>(ps.Count);
+                var layers = new List<int>(ps.Count);
+                for (int k = 0; k < ps.Count; k++)
+                {
+                    if (ps[k] is not System.Text.Json.Nodes.JsonObject po || po["pts"] is not System.Text.Json.Nodes.JsonArray a) continue;
+                    layers.Add(po["layer"] is System.Text.Json.Nodes.JsonNode ln ? (int)ln : 0);
+                    var pts = new double[a.Count / 2 * 2];
+                    for (int i = 0; i < pts.Length; i++) pts[i] = (double)a[i];
+                    paths.Add(pts);
+                }
+                h.Paths = paths.ToArray();
+                h.Layers = layers.ToArray();
+                return h;
+            }
+        }
+
         /// <summary>The script drawing (Graphics): DrawingContext::DefPointTestLocal (@0x1425ff270), the filled paths
         /// even-odd when testing shapes, else the bounds.</summary>
         static bool DrawingHit(AsGraphics g, double x, double y, bool shapes) => g.Drawing.PointTest(x, y, shapes);
@@ -1753,22 +1800,22 @@ namespace Ms2.Avm2.Flash
         internal static bool ShapeDefHit(System.Text.Json.Nodes.JsonObject sym, double x, double y, bool shapes)
         {
             if (sym == null) return false;
-            var b = sym["bounds"] is System.Text.Json.Nodes.JsonObject bo ? SymbolScope.Rect(bo) : RectD.None;
-            if (!b.Contains(x, y)) return false;
-            if (!shapes) return true;
-            if (sym["bitmaps"] is System.Text.Json.Nodes.JsonArray bms && bms.Count > 0) return true;
-            if (sym["paths"] is not System.Text.Json.Nodes.JsonArray ps) return false;
+            var h = ShapeHit.Of(sym);
+            if (!h.Bounds.Contains(x, y)) return false;
+            if (!shapes || h.HasBitmaps) return true;
+            var paths = h.Paths;
+            if (paths == null) return false;
             bool inside = false;
             int layer = 0;
-            for (int k = 0; k < ps.Count; k++)     // indexed: a JsonArray's enumerator is a boxed allocation (mouse path)
+            for (int k = 0; k < paths.Length; k++)
             {
-                if (ps[k] is not System.Text.Json.Nodes.JsonObject po || po["pts"] is not System.Text.Json.Nodes.JsonArray a) continue;
-                int l = po["layer"] is System.Text.Json.Nodes.JsonNode ln ? (int)ln : 0;
+                int l = h.Layers[k];
                 if (l != layer) { if (inside) return true; layer = l; }
-                int n = a.Count / 2;
+                var a = paths[k];
+                int n = a.Length / 2;
                 for (int i = 0, j = n - 1; i < n; j = i++)
                 {
-                    double xi = (double)a[2 * i], yi = (double)a[2 * i + 1], xj = (double)a[2 * j], yj = (double)a[2 * j + 1];
+                    double xi = a[2 * i], yi = a[2 * i + 1], xj = a[2 * j], yj = a[2 * j + 1];
                     if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
                 }
             }
