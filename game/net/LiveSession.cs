@@ -2967,6 +2967,7 @@ public partial class LiveSession : Node
         Cinematic.FieldUnloaded();
         FishingFieldLeft();     // FUN_141bbc580 (worldservice_1.cpp:10132) → FUN_140cdac20: fishing ends with the old field
         ClearUgcBanners();      // FUN_141bbc580 empties the banner map m_708 (worldservice_1.cpp:10084)
+        World.FieldContents.Current?.UgcBalls?.Manager.Clear();   // and the movers m_738, the home balls (:10082)
         EndTaxiCall();          // the call's state goes with the old field's own player (0x6a does not run on in the new field);
                                 // its vfunc_5 shows the body the 0x67 step hid, as the new field's MyPC is
         TriggerEditor.Reset();  // the editor's dialog goes with the field's UI; the server's field leave releases the cube

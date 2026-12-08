@@ -13,6 +13,8 @@ public partial class LiveSession
     public event Action<HomeInvitePacket> HomeInviteReceived;
     public event Action<PlayerHostPacket> PlayerHostReceived;
     public event Action<HomeActionPacket> HomeActionReceived;
+    /// <summary>HomeAction kind 7 (<see cref="UgcBallMessage"/>, ugcballobject.cpp:317): CUGCBallObject spawn/remove/sync/hit.</summary>
+    public event Action<UgcBallMessage> UgcBallReceived;
     /// <summary>After <see cref="HomeBlocks"/> took a HomeBlock packet: the open dialogs' vfunc_79 (CNetworkService runs the
     /// scene's OnHomeBlock first).</summary>
     public event Action<HomeBlockPacket> HomeBlockPacketReceived;
@@ -47,6 +49,7 @@ public partial class LiveSession
         if (packet is HomeActionPacket.UgcOx ox) { OnHomeAction(ox.Event); return; }   // the OX quiz's own handler (LiveSession.Pvp.cs)
         if (packet is HomeActionPacket.UgcPvp pvp) { OnHomeAction(pvp.Control); return; }   // the UGC PvP control panel (LiveSession.Pvp.cs)
         if (packet is HomeActionPacket.Survey sv) { OnHomeAction(sv.Message); return; }   // the survey dialog (LiveSession.Pvp.cs)
+        if (packet is HomeActionPacket.Ball ball) { UgcBallReceived?.Invoke(ball.Message); return; }   // CUGCBallObject (ugcballobject.cpp:317)
         // Kind 12 sub 0 (scenestategame.cpp:8360-8373): the notice cube's text on its placed cube, then RemoveFunctionCubeObject
         // so its shown popup is hidden and shows the new text at the next frame (CubeNotices).
         if (packet is HomeActionPacket.CubeNotice n)
@@ -54,7 +57,7 @@ public partial class LiveSession
             bool set = player != null && IsInstanceValid(player) && player.Cubes.Cells.SetNotice(n.CubeKey, n.Text, n.Type);
             GD.Print($"live: home action {packet} -> {(set ? "set" : "no cube at the key")}");
         }
-        // The notice and portal edit boxes (12/1, 6/0) open in the HUD; the other UGC map event kinds (ball, PvP control's
+        // The notice and portal edit boxes (12/1, 6/0) open in the HUD; the other UGC map event kinds (PvP control's
         // other sub types) have no port and are logged only.
         if (packet is HomeActionPacket.Other) GD.Print($"live: home action not handled {packet}");
         HomeActionReceived?.Invoke(packet);
@@ -65,7 +68,7 @@ public partial class LiveSession
     {
         if (game == null) return false;
         Send(p);
-        GD.Print($"live: home action sent, {p}");
+        if (p is not HomeActionBallSyncRequest) GD.Print($"live: home action sent, {p}");   // the ball's sync goes every 100 ms
         return true;
     }
 }

@@ -111,7 +111,8 @@ public abstract record PlayerHostPacket {
 /// UGC PvP control panel (ReadPvpControl, <see cref="UgcPvpControl"/>); 5, the survey (UISurveyDialog::HandlePacket, read by
 /// <see cref="SurveyMessage.Read"/>); 12 sub 1, the cube notice window's data (UIUGCCubeNoticeDialog::FUN_140faf900 @0x140faf900,
 /// uiugccubenoticedialog.cpp:53); 6 sub 0, the UGC portal window's data (UIUGCPortalDialog::ReadPortal, uiugcportaldialog.cpp:120).
-/// The other UGC map event kinds (7 the UGC ball, 14's other sub types, a survey sub type above 6) belong to their own dialogs and
+/// 7, the UGC ball (<see cref="UgcBallMessage"/>, scenestategame.cpp:8376-8378), with no body stays <see cref="Other"/>(7, -1).
+/// The other UGC map event kinds (14's other sub types, a survey sub type above 6) belong to their own dialogs and
 /// stay <see cref="Other"/> with the sub byte read when the client reads one.
 /// </summary>
 public abstract record HomeActionPacket {
@@ -139,6 +140,8 @@ public abstract record HomeActionPacket {
     public sealed record UgcPvp(UgcPvpControl Control) : HomeActionPacket;
     /// <summary>Kind 5, the survey dialog's packet (UISurveyDialog::HandlePacket @0x140eda1b0, scenestategame.cpp:8337).</summary>
     public sealed record Survey(SurveyMessage Message) : HomeActionPacket;
+    /// <summary>Kind 7, CUGCBallObject (ugcballobject.cpp:317-360, FUN_140dee4a0).</summary>
+    public sealed record Ball(UgcBallMessage Message) : HomeActionPacket;
     /// <summary>A kind not read here; <paramref name="Sub"/> is the second byte for kinds 5, 6, 8, 12 and 14 (-1 for the others).</summary>
     public sealed record Other(byte Kind, int Sub) : HomeActionPacket;
 
@@ -172,6 +175,7 @@ public abstract record HomeActionPacket {
                 return new CubeNotice(key, text, r.ReadByte());
             }
             case HomeActionMessage.UgcOxKind: return new UgcOx(HomeActionMessage.ReadUgcOx(r));
+            case UgcBallMessage.BallKind: return r.Available > 0 ? new Ball(UgcBallMessage.Read(r)) : new Other(kind, -1);
             case HomeActionMessage.UgcPvpKind: {
                 byte sub = r.ReadByte();
                 return sub == 0 ? new UgcPvp(UgcPvpControl.ReadBody(r)) : new Other(kind, sub);
@@ -197,5 +201,89 @@ public abstract record HomeActionPacket {
             }
             default: return new Other(kind, -1);
         }
+    }
+}
+
+/// <summary>
+/// HomeAction kind 7 (FUN_140dee4a0 @0x140dee4a0, ugcballobject.cpp:317-360):
+/// sub 0 Add (i32 objectId, i64 owner, vec3 pos, f32 radius), sub 1 Remove (i32 objectId),
+/// sub 2 Update (i32 objectId, i64 sender, vec3 pos, vec3 linVel, vec3 angVel),
+/// sub 3 Hit (i32 objectId, i64 target, vec3 force, vec3 dir).
+/// </summary>
+public abstract record UgcBallMessage(byte Sub, int ObjectId)
+{
+    public const byte BallKind = 7;
+
+    public sealed record Add(int ObjectId, long OwnerId, float X, float Y, float Z, float Radius) : UgcBallMessage(0, ObjectId);
+    public sealed record Remove(int ObjectId) : UgcBallMessage(1, ObjectId);
+    public sealed record Update(int ObjectId, long SenderId, float Px, float Py, float Pz, float Vx, float Vy, float Vz, float Ax, float Ay, float Az) : UgcBallMessage(2, ObjectId);
+    public sealed record Hit(int ObjectId, long TargetId, float Fx, float Fy, float Fz, float Dx, float Dy, float Dz) : UgcBallMessage(3, ObjectId);
+    public sealed record Other(byte SubKind) : UgcBallMessage(SubKind, 0);
+
+    public static UgcBallMessage Read(ByteReader r)
+    {
+        byte sub = r.ReadByte();
+        switch (sub)
+        {
+            case 0:
+            {
+                int id = r.ReadInt();
+                long owner = r.ReadLong();
+                float x = r.ReadFloat(), y = r.ReadFloat(), z = r.ReadFloat();
+                float radius = r.ReadFloat();
+                return new Add(id, owner, x, y, z, radius);
+            }
+            case 1:
+                return new Remove(r.ReadInt());
+            case 2:
+            {
+                int id = r.ReadInt();
+                long sender = r.ReadLong();
+                float px = r.ReadFloat(), py = r.ReadFloat(), pz = r.ReadFloat();
+                float vx = r.ReadFloat(), vy = r.ReadFloat(), vz = r.ReadFloat();
+                float ax = r.ReadFloat(), ay = r.ReadFloat(), az = r.ReadFloat();
+                return new Update(id, sender, px, py, pz, vx, vy, vz, ax, ay, az);
+            }
+            case 3:
+            {
+                int id = r.ReadInt();
+                long target = r.ReadLong();
+                float fx = r.ReadFloat(), fy = r.ReadFloat(), fz = r.ReadFloat();
+                float dx = r.ReadFloat(), dy = r.ReadFloat(), dz = r.ReadFloat();
+                return new Hit(id, target, fx, fy, fz, dx, dy, dz);
+            }
+            default:
+                return new Other(sub);
+        }
+    }
+}
+
+/// <summary>CUGCBallObject::vfunc_53 (@0x140dedc60, ugcballobject.cpp:258-266): HomeAction u8 7, u8 2, i32 objectId, 3x vec3.</summary>
+public sealed record HomeActionBallSyncRequest(int ObjectId, float Px, float Py, float Pz,
+    float Vx, float Vy, float Vz, float Ax, float Ay, float Az) : IOutPacket
+{
+    public Outbound Op => Outbound.HomeAction;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(7);
+        w.WriteByte(2);
+        w.WriteInt(ObjectId);
+        w.WriteFloat(Px); w.WriteFloat(Py); w.WriteFloat(Pz);
+        w.WriteFloat(Vx); w.WriteFloat(Vy); w.WriteFloat(Vz);
+        w.WriteFloat(Ax); w.WriteFloat(Ay); w.WriteFloat(Az);
+    }
+}
+
+/// <summary>CUGCBallObject::FUN_140ded420 (@0x140ded420, ugcballobject.cpp:123-129): HomeAction u8 7, u8 3, i32 objectId, vec3 force, vec3 dir.</summary>
+public sealed record HomeActionBallHitRequest(int ObjectId, float Fx, float Fy, float Fz, float Dx, float Dy, float Dz) : IOutPacket
+{
+    public Outbound Op => Outbound.HomeAction;
+    public void Write(ByteWriter w)
+    {
+        w.WriteByte(7);
+        w.WriteByte(3);
+        w.WriteInt(ObjectId);
+        w.WriteFloat(Fx); w.WriteFloat(Fy); w.WriteFloat(Fz);
+        w.WriteFloat(Dx); w.WriteFloat(Dy); w.WriteFloat(Dz);
     }
 }

@@ -115,6 +115,7 @@ public class HomeAccessPacketTests {
         Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(12); w.WriteByte(2); })), Is.EqualTo(new HomeActionPacket.Other(12, 2)));
         Assert.That(HomeActionPacket.Read(R(w => { w.WriteByte(14); w.WriteByte(3); })), Is.EqualTo(new HomeActionPacket.Other(14, 3)));
         Assert.That(HomeActionPacket.Read(R(w => w.WriteByte(7))), Is.EqualTo(new HomeActionPacket.Other(7, -1)));
+        Assert.That(HomeActionPacket.Read(R(w => w.WriteByte(13))), Is.EqualTo(new HomeActionPacket.Other(13, -1)));
     }
 
     /// <summary>Kind 12 sub 1 opens the notice cube's edit window with its text and distance (FUN_140faf900); OnApply sends the

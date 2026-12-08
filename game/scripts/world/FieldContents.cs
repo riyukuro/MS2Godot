@@ -67,6 +67,8 @@ public partial class FieldContents : Node3D
     NpcTalk talk;
     /// <summary>The field's npc talk (the live harness's talk step).</summary>
     public NpcTalk Talk => talk;
+    /// <summary>CUGCBallObject home balls layer (ugcballobject.cpp:66-370).</summary>
+    public UgcBallLayer UgcBalls { get; private set; }
     /// <summary>The live action key's current action and its 100 ms poll clock.</summary>
     Ms2.Ui.ActionKeyPoll actionKeys;
     NpcEmoticons emoticons;
@@ -178,6 +180,9 @@ public partial class FieldContents : Node3D
             // the UGC trigger labels over placed function cubes (UICubeUGCHead, 0x4e63, uicubeugchead.cpp:34-184)
             try { AddChild(new CubeUgcHeadLayer(Ui(packs)) { Viewer = player, Editor = liveSession.TriggerEditor }); }
             catch (Exception ex) { GD.PushWarning("live cube ugc heads: " + ex.Message); }
+            // CUGCBallObject home balls (ugcballobject.cpp:66-370)
+            try { AddChild(UgcBalls = new UgcBallLayer(packs, builder, () => player != null && IsInstanceValid(player) ? player.Gravity : -980f)); }
+            catch (Exception ex) { GD.PushWarning("live ugc balls: " + ex.Message); }
             // the nurturing nests' pets and their slime event bars (CNurturingCubeObject, UISlimeEventBar)
             try { AddChild(new NurturingPetLayer(packs) { Viewer = player, Spawner = Actors, ActorParent = ActorParent }); }
             catch (Exception ex) { GD.PushWarning("live nurturing pets: " + ex.Message); }
