@@ -34,6 +34,7 @@ public sealed class ServerListDialogController : UiController
 
     readonly Dictionary<string, ServerListChannelEntry> servers = new(StringComparer.Ordinal);
     readonly List<ServerListChannelEntry> orderedServers = new();
+    bool bannerOpened;
 
     /// <summary>CFeatureManager::SetServerTypeName (uiserverlistdialog.cpp:314).</summary>
     public string ServerTypeName { get; private set; } = "";
@@ -131,6 +132,7 @@ public sealed class ServerListDialogController : UiController
         if (ShowServerList)
         {
             // uiserverlistdialog.cpp:354-357: open UIBannerAdvertisingDialog (0x4eca) while server list is shown.
+            bannerOpened = true;
             ShowBannerAdvertising?.Invoke();
         }
         else
@@ -142,12 +144,16 @@ public sealed class ServerListDialogController : UiController
         ClearRanking?.Invoke();
     }
 
-    /// <summary>vfunc_67 (@0x141ad1cc0, uiserverlistdialog.cpp:441-449): resets state and releases banner 0x4eca.</summary>
+    /// <summary>vfunc_67 (@0x141ad1cc0, uiserverlistdialog.cpp:441-449): resets state and releases banner 0x4eca if opened.</summary>
     public override void Close()
     {
         SceneId = 0;
         Connecting = false;
-        HideBannerAdvertising?.Invoke();
+        if (bannerOpened)
+        {
+            bannerOpened = false;
+            HideBannerAdvertising?.Invoke();
+        }
         if (Host != null) base.Close();
     }
 

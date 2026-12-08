@@ -118,7 +118,7 @@ public sealed class ServerListDialogTests
     public void AutoConnectModeSkipsBannerConnectsImmediatelyAndHidesDialog()
     {
         var model = HudTests.Model();
-        int bannerShows = 0;
+        int bannerShows = 0, bannerHides = 0;
         var connects = new List<(string Name, int Id, int Ch, string Host, ushort Port)>();
         var c = new ServerListDialogController
         {
@@ -126,6 +126,7 @@ public sealed class ServerListDialogTests
             SavedChannel = 2,
             ShowServerList = false,
             ShowBannerAdvertising = () => bannerShows++,
+            HideBannerAdvertising = () => bannerHides++,
             ConnectRequested = (n, id, ch, h, p) => connects.Add((n, id, ch, h, p)),
             PickAddressIndex = _ => 0,
         };
@@ -139,6 +140,9 @@ public sealed class ServerListDialogTests
         Assert.That(connects[0].Name, Is.EqualTo("Alpha"));
         Assert.That(connects[0].Ch, Is.EqualTo(2));
         Assert.That(Rt.ToBoolean(host.Get(host.Entity, "visible")), Is.False);
+        // Closing an auto-connect dialog that never opened banner 0x4eca must not release another caller's banner ref.
+        c.Close();
+        Assert.That(bannerHides, Is.EqualTo(0));
 
         // Without a saved server name, OnSelectServer resets channel to 1 (uiserverlistdialog.cpp:534-535).
         connects.Clear();
