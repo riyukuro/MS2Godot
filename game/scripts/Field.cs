@@ -188,7 +188,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     async System.Threading.Tasks.Task LoadField()
     {
         string fieldName = FieldNameFor(StartField);
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         bool fieldArg = false;
         for (int i = 0; i + 1 < args.Length; i++)
         {
@@ -973,7 +973,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // the player's CObjectShadow, of the myPC row (MyPC::vfunc_49, mypc.cpp:2879-2887)
         FieldShadows.Character(player, visual, Ms2.Formats.Options.GraphicOptionTable.MyPC, 100f, 3f);
         player.Anims = Movement.ActionAnims.Load(packs, builder, md, anim, bodyDir);
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--battle") >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
+        if (System.Array.IndexOf(TestHooks.Args(), "--battle") >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
             player.SetBattleStance(true);
         player.Climbs = Movement.Climbables.From(map);
         player.Cubes = Movement.CubeGrid.From(map);
@@ -986,7 +986,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var sp = map.Entities.FirstOrDefault(e => e.ModelName == "SpawnPointPC")
               ?? map.Entities.FirstOrDefault(e => e.ModelName.StartsWith("SpawnPointPC"));
         var pos = sp?.Position ?? new Vec3(0, 0, 0);
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++)
             if (args[i] == "--spawn")   // x,y,z in field units, for looking at a given spot
             {
@@ -1118,7 +1118,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     void AttachMovementOptions(ModelBuilder builder)
     {
         bool enableMouse = GameOptions.MouseControl.Value;
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--mouse-move") enableMouse = true;

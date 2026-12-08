@@ -57,7 +57,7 @@ public partial class ReplayField : Field
 
     void ParseArgs()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i < args.Length; i++)
         {
             string v = i + 1 < args.Length ? args[i + 1] : null;
@@ -87,7 +87,7 @@ public partial class ReplayField : Field
     protected override string FieldNameFor(string defaultName)
     {
         ParseArgs();
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--field") return args[i + 1];
         if (recordingPath == null) { GD.PushError("--recording FILE.msb is required"); return defaultName; }
         file = MsbFile.Read(recordingPath);

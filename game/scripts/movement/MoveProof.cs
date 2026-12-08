@@ -56,7 +56,7 @@ public partial class MoveProof : Node
 
     public static void Attach(Player p)
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         string dir = null, script = null;
         for (int i = 0; i + 1 < args.Length; i++)
         {

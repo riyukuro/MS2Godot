@@ -14,7 +14,7 @@ public partial class MovieViewerScene : Control
 
     public override void _Ready()
     {
-        var a = OS.GetCmdlineUserArgs();
+        var a = TestHooks.Args();
         for (int i = 0; i + 1 < a.Length; i++)
         {
             if (a[i] == "--movies") movies = a[i + 1].Split(',');

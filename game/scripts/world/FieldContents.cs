@@ -109,7 +109,7 @@ public partial class FieldContents : Node3D
     public void Start(FieldMap map, string fieldName, Player player, bool offline)
     {
         this.map = map; this.player = player; this.offline = offline;
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         bool npcs = true;
         for (int i = 0; i < args.Length; i++)
         {

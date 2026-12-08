@@ -23,7 +23,7 @@ public partial class NativeHudScene : Node
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--native-hudshot") shotDir = args[i + 1];
         var root = GetNode<Control>("Ui/Root");
         root.GetNode<NExpBar>("ExpBar").SetExp(data.ExpPercent, $"{data.ExpPercent:0.00}%");

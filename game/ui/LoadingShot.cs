@@ -26,7 +26,7 @@ public partial class LoadingShot : Node
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         int map = 0;
         for (int i = 0; i < args.Length; i++)
             switch (args[i])

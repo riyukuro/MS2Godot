@@ -22,7 +22,7 @@ public partial class NativeWidgetsScene : Control
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--native-shots") shotDir = args[i + 1];
         window = GetNode<NWindow>("Window");
         list = window.GetNode<NScrollingList>("List");

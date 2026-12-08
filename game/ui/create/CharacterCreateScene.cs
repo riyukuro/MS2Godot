@@ -133,7 +133,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
 
     protected override string FieldNameFor(string defaultName)
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         if (!argsRead)
         {
             argsRead = true;

@@ -17,7 +17,7 @@ public partial class AudioProbe : Node
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "--field") field = args[i + 1];

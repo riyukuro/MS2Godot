@@ -35,7 +35,7 @@ public partial class LoginScene : Control
 
     public override void _Ready()
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         Color clear = new Color(0.1f, 0.1f, 0.12f);
         for (int i = 0; i + 1 < args.Length; i++)
         {

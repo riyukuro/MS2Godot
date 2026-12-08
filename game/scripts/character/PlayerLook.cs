@@ -30,7 +30,7 @@ public static class PlayerLook
     {
         int gender = 1, job = 10, skinRow = 0;
         var rows = new Dictionary<string, int>();
-        var args = other != null ? Array.Empty<string>() : OS.GetCmdlineUserArgs();
+        var args = other != null ? Array.Empty<string>() : TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "--gender") gender = args[i + 1].StartsWith("m", StringComparison.OrdinalIgnoreCase) ? 0 : 1;

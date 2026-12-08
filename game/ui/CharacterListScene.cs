@@ -168,7 +168,7 @@ public partial class CharacterListScene : LobbyFieldScene
 
     protected override string FieldNameFor(string defaultName)
     {
-        var args = OS.GetCmdlineUserArgs();
+        var args = TestHooks.Args();
         enterShots = args.Contains("--enter");
         for (int i = 0; i + 1 < args.Length; i++)
         {

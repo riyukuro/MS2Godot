@@ -22,7 +22,7 @@ public partial class As3ViewerScene : Control
 
     public override void _Ready()
     {
-        var a = OS.GetCmdlineUserArgs();
+        var a = TestHooks.Args();
         for (int i = 0; i + 1 < a.Length; i++)
         {
             if (a[i] == "--movie") movie = a[i + 1];
