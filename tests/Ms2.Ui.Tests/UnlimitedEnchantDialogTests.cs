@@ -251,4 +251,39 @@ public class UnlimitedEnchantDialogTests
         Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo((int)((1280 - w) * 0.5f)));
         Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(0));
     }
+
+    /// <summary>
+    /// GMS2 LimitBreak preview normalizes wire item tags via ItemTags.FromWire (101 -> Onix 97 / 40100023, 100 ->
+    /// CrystalPiece 96 / 40100001) and omits the KMS meso substitute fee.
+    /// Companion KMS test: <see cref="ThePreviewBindsBothItemsTheIngredientsAndTheMissingMesoFee"/>.
+    /// </summary>
+    [GameData("gms2")]
+    [Test]
+    public void Gms2PreviewNormalizesWireItemTagsAndSkipsKmsFee()
+    {
+        var r = new Rig();
+        r.C.Profile = Ms2.Net.ProtocolProfile.Gms2;
+        var askedTags = new List<int>();
+        r.ByTag[ItemTags.ByName("Onix")] = 12;
+        r.ByTag[ItemTags.ByName("CrystalPiece")] = 0;
+        r.C.CountByTag = t => { askedTags.Add(t); return r.ByTag.GetValueOrDefault(t); };
+        r.Add(11, r.LimitGrade, 0);
+        r.Load();
+
+        var br = Body(0, 11, w =>
+        {
+            w.WriteByte(2);
+            w.WriteInt(0); w.WriteInt(101); w.WriteInt(5);
+            w.WriteInt(0); w.WriteInt(100); w.WriteInt(3);
+        }, out var p);
+        r.C.OnPacket(p, br);
+
+        Assert.That(askedTags, Is.EqualTo(new[] { ItemTags.ByName("Onix"), ItemTags.ByName("CrystalPiece") }));
+        var slotItemIds = r.Model.ItemSlots
+            .Where(kv => kv.Key.StartsWith("UnlimitedEnchantDialog_", StringComparison.Ordinal))
+            .Select(kv => kv.Value.Item.ItemId).ToList();
+        Assert.That(slotItemIds, Does.Contain(40100023));
+        Assert.That(slotItemIds, Does.Contain(40100001));
+        Assert.That(r.C.Fee, Is.Zero);
+    }
 }

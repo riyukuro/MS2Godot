@@ -81,6 +81,56 @@ public class ItemMergeDismantleTests {
         Assert.That(WriteOut(ItemMergeRequest.ChoiceOf(2)), Is.EqualTo(new byte[] { 4, 2 }));
     }
 
+    [Test] public void Gms2MergePacketsReadShiftedModesAndOptionRates() {
+        // GMS2 mode 0 = Stage (material uids)
+        var w = new ByteWriter(); w.WriteByte(0); w.WriteInt(2); w.WriteLong(10); w.WriteLong(11);
+        var r = Reader(w); var p = ItemMergePacket.Read(r, ProtocolProfile.Gms2);
+        Assert.That((p.IsGms2, p.IsMaterials, p.Materials, r.Available), Is.EqualTo((true, true, new long[] { 10, 11 }, 0)));
+
+        // GMS2 mode 1 = Select (step, meso, showMeso, ingredients, values, normal + special ranges with 2x f32 rates)
+        w = new ByteWriter(); w.WriteByte(1);
+        w.WriteInt(1); w.WriteLong(125000); w.WriteInt(1);
+        w.WriteByte(1); w.WriteInt(0); w.WriteInt(101); w.WriteInt(50);
+        w.WriteInt(0);
+        w.WriteInt(1); w.WriteShort(4); w.WriteInt(3); w.WriteInt(7); w.WriteFloat(0f); w.WriteFloat(0f);
+        w.WriteInt(1); w.WriteShort(21); w.WriteInt(0); w.WriteInt(0); w.WriteFloat(0.01f); w.WriteFloat(0.025f);
+        r = Reader(w); p = ItemMergePacket.Read(r, ProtocolProfile.Gms2);
+        Assert.That((p.IsPreview, r.Available), Is.EqualTo((true, 0)));
+        Assert.That((p.Proxy.Step, p.Proxy.Meso, p.Proxy.ShowMeso), Is.EqualTo((1, 125000L, 1)));
+        Assert.That(p.Proxy.Ingredients, Is.EqualTo(new[] { new MergeIngredient(0, 101, 50) }));
+        Assert.That(p.Proxy.Normal, Is.EqualTo(new[] { new MergeOptionRange(4, 3, 7, 0f, 0f) }));
+        Assert.That(p.Proxy.Special, Is.EqualTo(new[] { new MergeOptionRange(21, 0, 0, 0.01f, 0.025f) }));
+
+        // GMS2 mode 3 = Empower/Error (err 0 + uid, or err != 0), mode 4 = Remove (uid)
+        w = new ByteWriter(); w.WriteByte(3); w.WriteShort(0); w.WriteLong(99);
+        r = Reader(w); p = ItemMergePacket.Read(r, ProtocolProfile.Gms2);
+        Assert.That((p.IsResult, p.Error, p.Uid, r.Available), Is.EqualTo((true, (ushort)0, 99L, 0)));
+        w = new ByteWriter(); w.WriteByte(3); w.WriteShort(2);
+        r = Reader(w); p = ItemMergePacket.Read(r, ProtocolProfile.Gms2);
+        Assert.That((p.IsResult, p.Error, r.Available), Is.EqualTo((true, (ushort)2, 0)));
+        w = new ByteWriter(); w.WriteByte(4); w.WriteLong(42);
+        r = Reader(w); p = ItemMergePacket.Read(r, ProtocolProfile.Gms2);
+        Assert.That((p.IsRevert, p.Uid, r.Available), Is.EqualTo((true, 42L, 0)));
+    }
+
+    [Test] public void Gms2MergeRequestsShiftModesAndSkipInfoAndChoice() {
+        static byte[] WriteProfile(ItemMergeRequest req, ProtocolProfile profile) {
+            var w = new ByteWriter(); req.Write(w, profile);
+            return w.Buffer.AsSpan(0, w.Length).ToArray();
+        }
+        Assert.That(ItemMergeRequest.Info().SentOn(ProtocolProfile.Gms2), Is.False);
+        Assert.That(ItemMergeRequest.ChoiceOf(1).SentOn(ProtocolProfile.Gms2), Is.False);
+        Assert.That(ItemMergeRequest.Info().SentOn(ProtocolProfile.Kms2525), Is.True);
+        Assert.That(ItemMergeRequest.ChoiceOf(1).SentOn(ProtocolProfile.Kms2525), Is.True);
+
+        var w = new ByteWriter(); w.WriteByte(0); w.WriteLong(5);
+        Assert.That(WriteProfile(ItemMergeRequest.Selection(5), ProtocolProfile.Gms2), Is.EqualTo(w.ToArray()));
+        w = new ByteWriter(); w.WriteByte(1); w.WriteLong(5); w.WriteLong(6);
+        Assert.That(WriteProfile(ItemMergeRequest.Preview(5, 6), ProtocolProfile.Gms2), Is.EqualTo(w.ToArray()));
+        w = new ByteWriter(); w.WriteByte(2); w.WriteLong(5); w.WriteLong(6);
+        Assert.That(WriteProfile(ItemMergeRequest.Merge(5, 6), ProtocolProfile.Gms2), Is.EqualTo(w.ToArray()));
+    }
+
     [Test] public void DismantleSlotModesRead() {
         var w = new ByteWriter(); w.WriteByte(1); w.WriteLong(900); w.WriteShort(4); w.WriteInt(3);
         var r = Reader(w); var p = ItemDismantlePacket.Read(r);

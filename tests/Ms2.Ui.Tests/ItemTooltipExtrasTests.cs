@@ -798,5 +798,50 @@ public class ItemTooltipExtrasTests
         Assert.That(new ItemTooltip(m, 0).FillById(missing, 1), Is.False);      // no data
     }
 
+    /// <summary>
+    /// GMS2 GetEnchantStatText (GMS2_64 @0x1403acbc0) and StatusValue: sums Stat[0] + Stat[1], multiplies by float
+    /// OptionRates/StatRate, formats s_word_stat_increase_near_zero when truncated to 0, and includes the bonus in the
+    /// headline statDescription. Companion KMS test: <see cref="RemakeLineNeedsOptionsInTheSlotGroup"/> / TooltipTests.
+    /// </summary>
+    [Test]
+    [GameData("gms2")]
+    public void Gms2EnchantedItemTooltipUsesOptionRatesAndBaseStats()
+    {
+        var m = NewModel();
+        m.HasLocalPlayer = true;
+        var rec = new EquipItem { Id = 11300451, Uid = 10, Rarity = 3, Amount = 1, Options = ItemOptions.ForGms2() };
+        rec.Options.Stat[0][0x14] = 150;
+        rec.Options.Stat[1][0x14] = 50;
+        rec.Enchant.Level = 1;
+        rec.Enchant.Options[0x14] = 0;
+        rec.Enchant.OptionRates[0x14] = 0.05f;
+        var tip = Tip(m, rec);
+        string status = (string)tip.Data["itemStatus"];
+        string plus10 = Ms2.Quest.ClientFormat.Format(m.Tables.ItemOptions.StatValueText(0x14), 10);
+        string nearZero = Ms2.Quest.ClientFormat.Format(m.Tables.Common("s_word_stat_increase_near_zero"), m.Tables.StatName(0x14));
+        Assert.That(status, Does.Contain(plus10));
+        Assert.That(status, Does.Not.Contain(nearZero));
+        var desc = (Dictionary<string, object>)tip.Data["statDescription"];
+        Assert.That((string)desc["min"], Is.EqualTo("160"));
+        Assert.That((string)desc["max"], Is.EqualTo("160"));
+
+        // Limit break with float StatRate also scales (Stat[0] + Stat[1]) * rate in headline stat
+        rec.LimitBreak.Level = 1;
+        rec.LimitBreak.Stat[0x14] = 0;
+        rec.LimitBreak.StatRate[0x14] = 0.05f;
+        var lbTip = Tip(m, rec);
+        var lbDesc = (Dictionary<string, object>)lbTip.Data["statDescription"];
+        Assert.That((string)lbDesc["min"], Is.EqualTo("170"));
+        Assert.That((string)lbDesc["max"], Is.EqualTo("170"));
+
+        // Small base stat where (long)(base * rate) == 0 emits s_word_stat_increase_near_zero
+        var tiny = new EquipItem { Id = 11300451, Uid = 11, Rarity = 3, Amount = 1, Options = ItemOptions.ForGms2() };
+        tiny.Options.Stat[0][0x14] = 10;
+        tiny.Enchant.Level = 1;
+        tiny.Enchant.Options[0x14] = 0;
+        tiny.Enchant.OptionRates[0x14] = 0.05f;
+        Assert.That((string)Tip(m, tiny).Data["itemStatus"], Does.Contain(nearZero));
+    }
+
     static string Json(object v) => System.Text.Json.JsonSerializer.Serialize(v);
 }

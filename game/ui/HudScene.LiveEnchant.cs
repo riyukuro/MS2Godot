@@ -56,9 +56,11 @@ public partial class HudScene
     /// <summary>The selected item's costs as the server sent them, each as the item it names (CIngredientInfo::GetItemId) and its count.</summary>
     public List<(int ItemId, int Count)> EnchantCostsScripted()
     {
-        var b = Ms2Godot.Net.LiveSession.Instance?.EnchantBook;
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var b = live?.EnchantBook;
+        bool isGms2 = live?.GameProfile.IsGms2 == true;
         var r = new List<(int, int)>();
-        if (b != null) foreach (var g in b.Ingredients) r.Add((g.ItemId != 0 ? g.ItemId : hudModel.Tables.Items.TagItemId(g.Tag), g.Count));
+        if (b != null) foreach (var g in b.Ingredients) r.Add((g.ItemId != 0 ? g.ItemId : hudModel.Tables.Items.TagItemId(ItemTags.FromWire(g.Tag, isGms2)), g.Count));
         return r;
     }
 }

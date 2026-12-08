@@ -126,14 +126,28 @@ public sealed partial class ItemTooltip
     }
 
     /// <summary>
-    /// GetEnchantStatText (itemsocketsystemutil.cpp:2255): with a value (BaseOption::HasValue, value != 0), the stat's
-    /// option 0 value (CItemStatus::GetStatValue(stat, 0, 0)) times the rate (BaseOption::GetRate, value / 1000); a zero
-    /// result formats s_word_stat_increase_near_zero (0x48c) with the stat's common text, else the int in its value text.
+    /// GetEnchantStatText (itemsocketsystemutil.cpp:2255; GMS2_64 @0x1403acbc0): on KMS, with a value (BaseOption::HasValue,
+    /// value != 0), the stat's option 0 value times the rate (value / 1000); on GMS2 (Stat.Length &gt; 5), sums group 0 + group 1
+    /// and multiplies by the float BasicOption.Rate (falling back to flat value when rate is 0). A zero truncated result formats
+    /// s_word_stat_increase_near_zero (KMS 0x48c, GMS2 0x49f) with the stat's common text, else the int in its value text.
     /// </summary>
-    string EnchantStatText(Item item, int stat, int value)
+    string EnchantStatText(Item item, int stat, int value, float rate = 0f)
     {
+        var opts = item.Record?.Options;
+        if (opts != null && opts.Stat.Length > 5)
+        {
+            if (MathF.Abs(rate) >= 1e-6f)
+            {
+                int gb = (opts.Stat[0].TryGetValue(stat, out var v0) ? v0 : 0)
+                       + (opts.Stat[1].TryGetValue(stat, out var v1) ? v1 : 0);
+                long gextra = (long)((float)gb * rate);
+                if (gextra == 0) return ClientFormat.Format(Common("s_word_stat_increase_near_zero"), Tables.StatName(stat));
+                return ClientFormat.Format(Tables.ItemOptions.StatValueText(stat), (int)gextra);
+            }
+            return value != 0 ? ClientFormat.Format(Tables.ItemOptions.StatValueText(stat), value) : "";
+        }
         if (value == 0) return "";
-        int b = item.Record != null && item.Record.Options.Stat[0].TryGetValue(stat, out var v) ? v : 0;
+        int b = opts != null && opts.Stat[0].TryGetValue(stat, out var v) ? v : 0;
         long extra = (long)((float)(long)b * ((float)value / 1000.0f));
         if (extra == 0) return ClientFormat.Format(Common("s_word_stat_increase_near_zero"), Tables.StatName(stat));
         return ClientFormat.Format(Tables.ItemOptions.StatValueText(stat), (int)extra);
@@ -175,7 +189,11 @@ public sealed partial class ItemTooltip
         if (enchantOptions.Count > 0)
         {
             var rows = new StringBuilder();
-            foreach (int s in AtlMapOrder(enchantOptions.Keys)) rows.Append(StatusRow(EnchantStatText(item, s, enchantOptions[s])));
+            foreach (int s in AtlMapOrder(enchantOptions.Keys))
+            {
+                float er = enchant != null && enchant.OptionRates.TryGetValue(s, out var r) ? r : 0f;
+                rows.Append(StatusRow(EnchantStatText(item, s, enchantOptions[s], er)));
+            }
             if (rows.Length != 0)
             {
                 if (text.Length != 0) text.Append(separator);
@@ -208,7 +226,10 @@ public sealed partial class ItemTooltip
         {
             var rows = new StringBuilder();
             foreach (var (s, v) in limit.Stat.OrderBy(p => p.Key))    // std::map: by key
-                rows.Append(StatusRow(s == 0x1c || s == 0x1b || s == 0x14 ? EnchantStatText(item, s, v) : StatValue(s, v)));
+            {
+                float lr = limit.StatRate.TryGetValue(s, out var r) ? r : 0f;
+                rows.Append(StatusRow(s == 0x1c || s == 0x1b || s == 0x14 ? EnchantStatText(item, s, v, lr) : StatValue(s, v)));
+            }
             foreach (var (s, v) in limit.Special.OrderBy(p => p.Key))
             {
                 rows.Append(StatusRow(SpecialValue(s, v, d)));

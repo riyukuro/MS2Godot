@@ -844,4 +844,146 @@ public class ItemEnchantDialogTests
         Assert.That(Rt.ToInt32(p.Get(pinfo, "expPercent")), Is.EqualTo(50));
         Assert.That(Rt.ToString(p.Get(pinfo, "expText")), Is.EqualTo("1 / 3"));
     }
+
+    /// <summary>
+    /// GMS2 enchant parity (companion KMS test: <see cref="ATagCostIsTheTagsItemInItsSlotAndCountedByTag"/>):
+    /// reads a GMS2 mode-5 Info packet with GMS2 tag indices (101=Onix, 102=ChaosOnix) and BasicOption(Value=0, Rate=0.05f),
+    /// and verifies the controller binds Onyx/Chaos Onyx, counts by canonical tag, and previews non-zero stat deltas.
+    /// Compiles and fails at runtime on base 9b654d456.
+    /// </summary>
+    [GameData("gms2")]
+    [Test]
+    public void Gms2EnchantResolvesShiftedTagsAndFloatStatDeltas()
+    {
+        var r = new Rig();
+        r.C.IsGms2 = true;
+
+        // Base item with Constant + Static Defense = 150 + 50 = 200
+        var it = r.Add(5);
+        it.Record.Options = ItemOptions.ForGms2();
+        it.Record.Options.Stat[0][0x14] = 150;
+        it.Record.Options.Stat[1][0x14] = 50;
+
+        var askedTags = new List<int>();
+        int canonOnix = ItemTags.ByName("Onix"), canonChaos = ItemTags.ByName("ChaosOnix");
+        r.C.CountByTag = tag => { askedTags.Add(tag); return tag == canonOnix ? 200 : tag == canonChaos ? 10 : 0; };
+
+        // Wire GMS2 mode-5 Info packet: Onix (101) x137, ChaosOnix (102) x2, Defense (0x14) BasicOption(0, 0.05f)
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        w.WriteByte(5); w.WriteShort(1); w.WriteLong(5);
+        w.WriteByte(2);
+        w.WriteInt(0); w.WriteInt(101); w.WriteInt(137);
+        w.WriteInt(0); w.WriteInt(102); w.WriteInt(2);
+        w.WriteShort(0);
+        w.WriteInt(1); w.WriteShort(0x14); w.WriteInt(0); w.WriteFloat(0.05f);
+        for (int i = 0; i < 5; i++) w.WriteFloat(i == 0 ? 100f : 0f);
+        w.WriteLong(0); w.WriteLong(0); w.WriteByte(1);
+        w.WriteInt(0); w.WriteShort(0); w.WriteInt(0);
+        var info = (ItemEnchantMessage.Info)ItemEnchantMessage.Read(
+            new Maple2.PacketLib.Tools.ByteReader(w.ToArray()), _ => null, Ms2.Net.ProtocolProfile.Gms2);
+
+        r.Select(5, info);
+        askedTags.Clear();
+        var obj = r.C.BuildInfo();
+
+        // Ingredients resolve to Onyx Crystal (40100023) and Chaos Onyx Crystal (40100024) and count by canonical tags
+        Assert.That(askedTags, Is.EqualTo(new[] { canonOnix, canonChaos }));
+        Assert.That(r.Model.ItemSlots[ItemEnchantDialogController.IngredientPrefix + "0"].Item.ItemId, Is.EqualTo(40100023));
+        Assert.That(r.Model.ItemSlots[ItemEnchantDialogController.IngredientPrefix + "1"].Item.ItemId, Is.EqualTo(40100024));
+        var ingList = ((Ms2.Avm2.AsArray)r.Get(obj, "ingredient")).Items;
+        Assert.That(Rt.ToString(r.Get(ingList[0], "countText")), Is.EqualTo(r.C.IngredientCountText(200, 137)));
+        Assert.That(Rt.ToString(r.Get(ingList[1], "countText")), Is.EqualTo(r.C.IngredientCountText(10, 2)));
+
+        // Stat delta at +0: 200 * 0 = 0 -> 200 * 0.05 = 10; GMS2 movie reads statName, prevStat, afterStat
+        var opts = ((Ms2.Avm2.AsArray)r.Get(obj, "options")).Items;
+        Assert.That(opts, Has.Count.EqualTo(1));
+        Assert.That(Rt.ToString(r.Get(opts[0], "statName")), Does.Not.Contain("{0}").And.Not.Empty);
+        Assert.That(Rt.ToString(r.Get(opts[0], "prevStat")), Is.EqualTo("0"));
+        Assert.That(Rt.ToString(r.Get(opts[0], "afterStat")), Is.EqualTo("10"));
+
+        // Stat delta at +1 (existing OptionRates[0x14] = 0.05f): 10 -> 20
+        it.Record.Enchant.OptionRates[0x14] = 0.05f;
+        var obj2 = r.C.BuildInfo();
+        var optsAfter = ((Ms2.Avm2.AsArray)r.Get(obj2, "options")).Items;
+        Assert.That(Rt.ToString(r.Get(optsAfter[0], "prevStat")), Is.EqualTo("10"));
+        Assert.That(Rt.ToString(r.Get(optsAfter[0], "afterStat")), Is.EqualTo("20"));
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// Whole-list GMS2 ItemTags check (GMS2_64 @0x14035a260, 1..218) + Peachy binding tag normalization (103 -> 99).
+    /// Companion KMS test: <see cref="ATagCostIsTheTagsItemInItsSlotAndCountedByTag"/>.
+    /// </summary>
+    [GameData("gms2")]
+    [Test]
+    public void Gms2ItemTagsWholeListMapsEveryTagByName()
+    {
+        var r = new Rig();
+        r.C.IsGms2 = true;
+        r.Book.IsGms2 = true;
+        var items = r.Model.Tables.Items;
+
+        for (int t = 1; t <= 218; t++)
+        {
+            string name = ItemTags.NameOf(t, isGms2: true);
+            Assert.That(name, Is.Not.Null.And.Not.Empty, $"GMS2 tag {t}");
+            Assert.That(ItemTags.FromWire(t, true), Is.EqualTo(ItemTags.ByName(name)), $"GMS2 tag {t} ({name})");
+        }
+        Assert.That(ItemTags.NameOf(10, true), Is.EqualTo("DungeonRewardTypeA"));
+        Assert.That(ItemTags.NameOf(100, true), Is.EqualTo("CrystalPiece"));
+        Assert.That(ItemTags.NameOf(101, true), Is.EqualTo("Onix"));
+        Assert.That(ItemTags.NameOf(102, true), Is.EqualTo("ChaosOnix"));
+        Assert.That(items.TagItemId(101, isGms2: true), Is.EqualTo(40100023));
+        Assert.That(items.TagItemId(102, isGms2: true), Is.EqualTo(40100024));
+        Assert.That(items.TagItemId(100, isGms2: true), Is.EqualTo(40100001));
+        Assert.That(items.TagItemId(105, isGms2: true), Is.EqualTo(30000859));
+
+        var it = r.Add(5);
+        var pInfo = new ItemEnchantMessage.Info(1, 5,
+            new[] { new EnchantIngredient(0, 103, 5) },
+            0, new Dictionary<int, int>(), new EnchantRates(100, 0, 0, 0, 0), 0, 0, 0, 0, 0, 0);
+        r.Book.Apply(pInfo);
+        Assert.That(r.Book.NeedsPeachyBindingBox(it, true, 0, t => t == 99 ? 5 : 0, 12345), Is.True);
+    }
+
+    /// <summary>
+    /// GMS2 FormatEnchantStatText (GMS2_64 @0x140d9d3d4): when (long)(base * (extra + rate)) truncates to 0 on enchant
+    /// success, OnResult substitutes s_word_item_stat_zero into StatValueText instead of formatting "0".
+    /// Companion KMS test: <see cref="ASuccessFillsTheResultAndClosingRestoresAndSendsNothingElse"/>.
+    /// </summary>
+    [GameData("gms2")]
+    [Test]
+    public void Gms2SuccessResultUsesStatZeroTextWhenTruncatedDeltaIsZero()
+    {
+        var r = new Rig();
+        r.C.IsGms2 = true;
+        r.Book.IsGms2 = true;
+        var it = r.Add(5);
+        it.Record.Options = ItemOptions.ForGms2();
+        it.Record.Options.Stat[0][0x14] = 10;
+        it.Record.Options.Stat[1][0x14] = 0;
+
+        var info = new ItemEnchantMessage.Info(1, 5, Array.Empty<EnchantIngredient>(), 0,
+            new Dictionary<int, int> { [0x14] = 0 }, new EnchantRates(100, 0, 0, 0, 0), 0, 0, 0, 0, 0, 0)
+        {
+            OptionRates = new Dictionary<int, float> { [0x14] = 0.05f },
+        };
+        r.Select(5, info);
+
+        object resultObj = null;
+        r.Host.Invoked = (_, name, args) => { if (name == "setEnchantResult" && args.Length > 0) resultObj = args[0]; };
+        var body = new EquipItem { Id = it.ItemId, Uid = 5, Rarity = it.Rarity, Options = ItemOptions.ForGms2() };
+        body.Enchant.Level = 1;
+        r.Book.Apply(new ItemEnchantMessage.Success(5, body, new Dictionary<int, int> { [0x14] = 0 })
+        {
+            OptionRates = new Dictionary<int, float> { [0x14] = 0.05f },
+        });
+
+        Assert.That(resultObj, Is.Not.Null);
+        string zero = r.Model.Tables.Common("s_word_item_stat_zero");
+        Assert.That(zero, Is.Not.Empty);
+        string expected = Ms2.Quest.ClientFormat.Format(r.Model.Tables.ItemOptions.StatValueText(0x14), zero);
+        Assert.That(Rt.ToString(r.Get(resultObj, "enchantStat")), Is.EqualTo(expected));
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
 }

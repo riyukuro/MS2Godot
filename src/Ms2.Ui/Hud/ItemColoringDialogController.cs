@@ -352,8 +352,10 @@ public sealed class ItemColoringDialogController : UiController
 
     // ---- coupons -----------------------------------------------------------------------------------------------------
 
+    /// <summary>Whether wire item tags use GMS2 InitItemTags indices (GMS2_64 @0x14035a260).</summary>
+    public bool IsGms2;
     /// <summary>HasCoupon (@0x1419b1900), GetCouponCount (@0x1419b1970).</summary>
-    public int GetCouponCount(bool coupon) => coupon && Shop is { SaleCouponTag: not 0 } s ? CouponCountOfTag(s.SaleCouponTag) : 0;
+    public int GetCouponCount(bool coupon) => coupon && Shop is { SaleCouponTag: not 0 } s ? CouponCountOfTag(ItemTags.FromWire(s.SaleCouponTag, IsGms2)) : 0;
     public bool HasCoupon(bool coupon) => GetCouponCount(coupon) > 0;
 
     /// <summary>GetCouponName (@0x1419b19c0): the shop's display coupon, else common string 0x995.</summary>

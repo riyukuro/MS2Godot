@@ -343,8 +343,14 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         return t;
     }
 
-    int BaseStat(Item item, int stat) =>
-        item?.Record != null && item.Record.Options.Stat[0].TryGetValue(stat, out var v) ? v : 0;
+    int BaseStat(Item item, int stat)
+    {
+        if (item?.Record == null) return 0;
+        int v = item.Record.Options.Stat[0].TryGetValue(stat, out var v0) ? v0 : 0;
+        // GMS2 UIItemEnchantDialog::WriteEnchantOptions (GMS2_64 @0x140d9d6e2..0x140d9d717): sums group 0 (Constant) and group 1 (Static).
+        if (IsGms2 && item.Record.Options.Stat.Length > 1 && item.Record.Options.Stat[1].TryGetValue(stat, out var v1)) v += v1;
+        return v;
+    }
 
     /// <summary>statName (WriteEnchantOptions @:1566, FormatEnchantStatText @:1544): the stat's value text formatted with the value
     /// before the enchant; a zero value is formatted as 0 (the tooltip's near-zero sentence is not used here).</summary>
@@ -354,9 +360,14 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     /// <summary>afterStat: the value after the enchant as a plain number (StringFormat("{0}", after)).</summary>
     static string AfterNumber(long after) => after.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>CItemStatus::GetEnchantRatio (itemsocketsystemutil.cpp:1982): the item's enchant rate of a ratio stat, else 0.</summary>
-    static float EnchantRatio(Item item, int stat) =>
-        ItemTooltip.IsRatioStat(stat) && item?.Record != null && item.Record.Enchant.Options.TryGetValue(stat, out var e) ? e / 1000f : 0f;
+    /// <summary>CItemStatus::GetEnchantRatio (itemsocketsystemutil.cpp:1982): the item's enchant rate of a ratio stat, else 0.
+    /// On GMS2 (GMS2_64 @0x140d9d73a): the item's Enchant.OptionRates float directly.</summary>
+    float EnchantRatio(Item item, int stat)
+    {
+        if (item?.Record == null) return 0f;
+        if (IsGms2) return item.Record.Enchant.OptionRates.TryGetValue(stat, out var gr) ? gr : 0f;
+        return ItemTooltip.IsRatioStat(stat) && item.Record.Enchant.Options.TryGetValue(stat, out var e) ? e / 1000f : 0f;
+    }
 
     /// <summary>The setEnchantInfo object (UpdateEnchantInfo @0x1419c81a0).</summary>
     public object BuildInfo()
@@ -379,12 +390,29 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         }
         var options = new List<object>();
         foreach (var kv in Book.Options)
-            {
-            // WriteEnchantOptions (:1566): before = ScaleValue(base, extra), after = ScaleValue(base, extra + rate)
+        {
             int b = BaseStat(item, kv.Key);
             float extra = EnchantRatio(item, kv.Key);
-            options.Add(Host.Obj(("statName", StatValueText(kv.Key, ItemTooltip.ScaleValue(b, extra))),
-                ("afterStat", AfterNumber(ItemTooltip.ScaleValue(b, extra + kv.Value / 1000f)))));
+            if (IsGms2)
+            {
+                // GMS2 UIItemEnchantDialog::WriteEnchantOptions (GMS2_64 @0x140d9d600): uses BasicOption.Rate directly,
+                // sets statName (value text with "{0}" stripped), prevStat, and afterStat (s_word_item_stat_zero when 0 with non-zero rate).
+                float rate = Book.OptionRates.TryGetValue(kv.Key, out var dr) ? dr : 0f;
+                if (kv.Value == 0 && MathF.Abs(rate) < 1e-6f) continue;
+                long before = (long)((float)b * extra);
+                long after = (long)((float)b * (extra + rate));
+                string zero = T("s_word_item_stat_zero");
+                string prevText = before == 0 && MathF.Abs(extra) >= 1e-6f && zero.Length > 0 ? zero : AfterNumber(before);
+                string afterText = after == 0 && zero.Length > 0 ? zero : AfterNumber(after);
+                string statName = Model.Tables.ItemOptions.StatValueText(kv.Key).Replace("{0}", "", StringComparison.Ordinal);
+                options.Add(Host.Obj(("statName", statName), ("prevStat", prevText), ("afterStat", afterText)));
+            }
+            else
+            {
+                // WriteEnchantOptions (:1566): before = ScaleValue(base, extra), after = ScaleValue(base, extra + rate)
+                options.Add(Host.Obj(("statName", StatValueText(kv.Key, ItemTooltip.ScaleValue(b, extra))),
+                    ("afterStat", AfterNumber(ItemTooltip.ScaleValue(b, extra + kv.Value / 1000f)))));
+            }
         }
         m.Add(("options", options));
         Bind(SelectedSlot, item, SlotFlags);
@@ -410,13 +438,14 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
         for (int i = 0; i < Book.Ingredients.Count; i++)
         {
             var g = Book.Ingredients[i];
-            int itemId = g.ItemId != 0 ? g.ItemId : Model.Tables.Items.TagItemId(g.Tag);   // CIngredientInfo::GetItemId (@0x14026b500): the id, else the tag's item (:143)
+            int tag = ItemTags.FromWire(g.Tag, IsGms2);
+            int itemId = g.ItemId != 0 ? g.ItemId : Model.Tables.Items.TagItemId(tag);   // CIngredientInfo::GetItemId (@0x14026b500): the id, else the tag's item (:143)
             var it = Item.Create(Model.Tables.Items, itemId, Model.Tables.Items.Get(itemId)?.Rank ?? 0);   // GetItemRank(itemId)
             string name = IngredientPrefix + i.ToString(CultureInfo.InvariantCulture);
             if (it == null) continue;   // FUN_1419c6cd0 keeps the have, the list entry and the fee under InitWithCount (uiitemenchantdialog.cpp:1610)
             it.SetCountClamped(g.Count); Bind(name, it, SlotFlags); ingredientSlots.Add(name);
-            int have = CountByTag(g.Tag);   // GetItemCountByTag(ing->m_b, 0): by tag, not by the item the slot shows
-            if (g.Tag == 0x60 && g.Count > have) fee = (long)(g.Count - have) * FeePerUnit;   // assigned, not summed: the last short row wins (:1618)
+            int have = CountByTag(tag);   // GetItemCountByTag(ing->m_b, 0): by tag, not by the item the slot shows
+            if (!IsGms2 && tag == 0x60 && g.Count > have) fee = (long)(g.Count - have) * FeePerUnit;   // assigned, not summed: the last short row wins (:1618)
             list.Add(Host.Obj(("binding", name), ("countText", IngredientCountText(have, g.Count))));
         }
         m.Add(("ingredient", list));
@@ -523,7 +552,20 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
             var sel = Selected;
             var parts = new List<string>();
             foreach (var kv in Book.Options)          // FormatEnchantStatText (:1544): ScaleValue(base, extra + rate)
-                parts.Add(StatValueText(kv.Key, ItemTooltip.ScaleValue(BaseStat(sel, kv.Key), EnchantRatio(sel, kv.Key) + kv.Value / 1000f)));
+            {
+                if (IsGms2)
+                {
+                    // GMS2 FormatEnchantStatText (GMS2_64 @0x140d9d3d4): substitutes s_word_item_stat_zero (0x58f) when truncated to 0.
+                    float rate = Book.OptionRates.TryGetValue(kv.Key, out var dr) ? dr : 0f;
+                    if (kv.Value == 0 && MathF.Abs(rate) < 1e-6f) continue;
+                    long after = (long)((float)BaseStat(sel, kv.Key) * (EnchantRatio(sel, kv.Key) + rate));
+                    string zero = T("s_word_item_stat_zero");
+                    parts.Add(after == 0 && zero.Length > 0
+                        ? ClientFormat.Format(Model.Tables.ItemOptions.StatValueText(kv.Key), zero)
+                        : StatValueText(kv.Key, after));
+                }
+                else parts.Add(StatValueText(kv.Key, ItemTooltip.ScaleValue(BaseStat(sel, kv.Key), EnchantRatio(sel, kv.Key) + kv.Value / 1000f)));
+            }
             m.Add(("enchantStat", string.Join(",", parts)));
         }
         else m.Add(("failDesc", FailStackText(item, Book.FailType)));

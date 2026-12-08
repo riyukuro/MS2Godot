@@ -1939,6 +1939,8 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         return 1;
     }
 
+    /// <summary>Whether wire item tags use GMS2 InitItemTags indices (GMS2_64 @0x14035a260).</summary>
+    public bool IsGms2;
     /// <summary>CNpcShopProductCli::GetMaxAffordableCount (npcshopproductbase.cpp:465): capped by owned currency and MaxBuyCount.</summary>
     public int MaxAffordableCount(Product p)
     {
@@ -1947,7 +1949,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         if (price <= 0) return 1;
         int maxBuy = MaxBuyCount(p);
         long have = p.Record.Currency == 1
-            ? (p.Record.CurrencyItemTag != 0 ? ItemTagCount(p.Record.CurrencyItemTag) : ItemCount(p.Record.CurrencyItemId, Model?.Tables?.Items?.Get(p.Record.CurrencyItemId)?.Rank ?? 0))   // GetItemRank(m_8c): the currency item's own rank, 0 when it has none or no data (itemdata.cpp:2084-2090), not the product's and not the tooltip's 1
+            ? (p.Record.CurrencyItemTag != 0 ? ItemTagCount(ItemTags.FromWire(p.Record.CurrencyItemTag, IsGms2)) : ItemCount(p.Record.CurrencyItemId, Model?.Tables?.Items?.Get(p.Record.CurrencyItemId)?.Rank ?? 0))   // GetItemRank(m_8c): the currency item's own rank, 0 when it has none or no data (itemdata.cpp:2084-2090), not the product's and not the tooltip's 1
             : GetCurrencyAmount(CurrencyOf(p.Record.Currency), price, p.Record.CurrencyItemId);
         long afford = have / price;
         return (int)(afford < maxBuy ? afford : maxBuy);

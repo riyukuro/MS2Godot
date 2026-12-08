@@ -74,6 +74,8 @@ public sealed class ItemMergeOptionDialogController : UiController
     public int TalkConstant;
     /// <summary>The debug level of onDebug.</summary>
     public int DebugLevelNow;
+    /// <summary>Whether the GMS2 protocol/movie path is active (skips KMS Info=0 handshake; uses GMS2 tag indices, option preview and result fields).</summary>
+    public bool IsGms2;
     /// <summary>The common string of a key ("" without one) and an item's name by id.</summary>
     public Func<string, string> Text;
     public Func<int, string> ItemName;
@@ -114,14 +116,15 @@ public sealed class ItemMergeOptionDialogController : UiController
 
     // ---- load / close ------------------------------------------------------------------------------------------------
 
-    /// <summary>OnLoadComplete: SetPhase(0), the bag lists, the price label, RequestInfo (mode 0).</summary>
+    /// <summary>OnLoadComplete: SetPhase(0), the bag lists, the price label, RequestInfo (mode 0).
+    /// On GMS2 (no Info=0 handshake): enters phase 1 ready for selection without sending Info.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        SetPhase(0);
+        SetPhase(IsGms2 ? 1 : 0);
         ResetMergeItems();
         ShowMergePrice();
-        Send(ItemMergeRequest.Info());
+        if (!IsGms2) Send(ItemMergeRequest.Info());
     }
 
     /// <summary>vfunc_13: Escape or the action key may close the dialog except while waiting for the answer (4) or merging (5).</summary>
@@ -146,20 +149,27 @@ public sealed class ItemMergeOptionDialogController : UiController
 
     // ---- the packet (CSceneStateGame::OnItemFusion) ------------------------------------------------------------------
 
-    /// <summary>RecvOp 0x74 modes 0, 1, 2 and 4 (the dialog's readers); 5 and 6 are <see cref="ShowMergeResult"/>.</summary>
+    /// <summary>RecvOp ItemMerge (KMS 0x74 modes 0, 1, 2, 4; GMS2 0x76 modes 0=Stage, 1=Select); result/revert modes go to <see cref="ShowMergeResult"/>.</summary>
     public void OnPacket(ItemMergePacket p)
     {
         if (closing) return;
+        if (p.IsMaterials)
+        {
+            materials.Clear();
+            if (p.Materials != null) materials.AddRange(p.Materials);
+            RefreshMaterialBag();
+            if (Host?.Entity != null)
+            {
+                if (IsGms2 || p.IsGms2) Host.Invoke(Host.Entity, "setSelectItem", UidText(ItemUid));   // GMS2 @0x140da5b50: single uid arg
+                else Host.Invoke(Host.Entity, "setSelectItem", UidText(ItemUid), Special);             // KMS FUN_140fdd6b0: two args
+            }
+            return;
+        }
+        if (p.IsPreview) { OnPreview(p.Proxy); return; }
+        if (p.IsGms2) return;
         switch (p.Mode)
         {
             case 0: OnInfo(p); break;
-            case 1:
-                materials.Clear();
-                if (p.Materials != null) materials.AddRange(p.Materials);
-                RefreshMaterialBag();
-                if (Host?.Entity != null) Host.Invoke(Host.Entity, "setSelectItem", UidText(ItemUid), Special);   // FUN_140fdd6b0: two args
-                break;
-            case 2: OnPreview(p.Proxy); break;
             case 4: OnOptionChoice(p.Normal, p.Special, p.Value); break;
         }
     }
@@ -222,19 +232,40 @@ public sealed class ItemMergeOptionDialogController : UiController
         SetPhase(4);
     }
 
-    /// <summary>ShowMergeResult (scene packet mode 5 with the item read): setResult, and onMerge unless the item was already
-    /// merged; m_nTalkId = 0; phase 6.</summary>
+    /// <summary>ShowMergeResult (scene packet KMS mode 5 / GMS2 mode 3 with the item read): setResult, and onMerge unless the
+    /// item was already merged on KMS (GMS2 @0x140da5ef0 sets option1..option5 and always calls onMerge); m_nTalkId = 0; phase 6.</summary>
     public void ShowMergeResult(Item item)
     {
         if (closing || item == null) return;
         if (Host?.Entity != null)
         {
-            Host.Invoke(Host.Entity, "setResult", Host.Obj(
-                ("iconPath", item.IconPath ?? ""),
-                ("itemGrade", item.Rarity),
-                ("itemName", ItemName?.Invoke(item.ItemId) ?? ""),
-                ("option", CurrentOptionText(item))));
-            if (!Special) Host.Invoke(Host.Entity, "onMerge");
+            if (IsGms2)
+            {
+                var args = new List<(string, object)>
+                {
+                    ("iconPath", item.IconPath ?? ""),
+                    ("itemGrade", item.Rarity),
+                    ("itemName", ItemName?.Invoke(item.ItemId) ?? ""),
+                };
+                for (int step = 1; step <= 5; step++)
+                {
+                    string opt = OptionTextForGroup(item, 3 + step);
+                    if (opt.Length > 0)
+                        args.Add(("option" + step.ToString(CultureInfo.InvariantCulture),
+                            ClientFormat.Format(T("s_item_merge_option_result"), step, opt)));
+                }
+                Host.Invoke(Host.Entity, "setResult", Host.Obj(args.ToArray()));
+                Host.Invoke(Host.Entity, "onMerge");
+            }
+            else
+            {
+                Host.Invoke(Host.Entity, "setResult", Host.Obj(
+                    ("iconPath", item.IconPath ?? ""),
+                    ("itemGrade", item.Rarity),
+                    ("itemName", ItemName?.Invoke(item.ItemId) ?? ""),
+                    ("option", CurrentOptionText(item))));
+                if (!Special) Host.Invoke(Host.Entity, "onMerge");
+            }
         }
         TalkId = 0;
         SetPhase(6);
@@ -318,7 +349,11 @@ public sealed class ItemMergeOptionDialogController : UiController
         return CheckOk;
     }
 
-    int Have(MergeIngredient ing) => ing.B != 0 ? CountByTag(ing.B) : CountById(ing.A);
+    int Have(MergeIngredient ing)
+    {
+        int tag = ItemTags.FromWire(ing.B, IsGms2);
+        return tag != 0 ? CountByTag(tag) : CountById(ing.A);
+    }
 
     /// <summary>onMerge: a refused check is its notice; an item that already holds merged options asks first (the warn box,
     /// phase 4; its first button merges), else the merge is sent (mode 3) and the phase is 5.</summary>
@@ -506,9 +541,11 @@ public sealed class ItemMergeOptionDialogController : UiController
             bool enough = have >= ing.C;
             if (!enough) ready = false;
             string text = ClientFormat.Format(T(enough ? "s_item_merge_option_material_count_enable" : "s_item_merge_option_material_count_disable"), have, ing.C);
-            var data = Model?.Tables.Items.Get(ing.A);
+            int tag = ItemTags.FromWire(ing.B, IsGms2);
+            int itemId = ing.A != 0 ? ing.A : Model?.Tables.Items.TagItemId(tag) ?? 0;   // CIngredientInfo::GetItemId (@0x14026b500)
+            var data = Model?.Tables.Items.Get(itemId);
             args.Add(("ingredient" + (i + 1).ToString(CultureInfo.InvariantCulture),
-                Host.Obj(("iconPath", data?.IconPath ?? ""), ("itemGrade", RankOfId(ing.A)), ("itemCount", text), ("itemID", ing.A))));
+                Host.Obj(("iconPath", data?.IconPath ?? ""), ("itemGrade", RankOfId(itemId)), ("itemCount", text), ("itemID", itemId))));
         }
         args.Add(("ready", ready));
         Host.Invoke(Host.Entity, "setStaticIngredient", Host.Obj(args.ToArray()));
@@ -556,17 +593,31 @@ public sealed class ItemMergeOptionDialogController : UiController
         : (Model.Tables.SpecialAbilityName(sp) + " " + SpecialValue(sp, value)).Trim();
 
     /// <summary>GetCurrentOption: the item's first valued group 4 stat, else its first valued special; "" without one.</summary>
-    internal string CurrentOptionText(Item item)
+    internal string CurrentOptionText(Item item) => OptionTextForGroup(item, 4);
+
+    string OptionTextForGroup(Item item, int group)
     {
         var o = item?.Record?.Options;
-        if (o == null || Model == null) return "";
-        foreach (var (stat, v) in o.Stat[4]) return StatOptionText(stat, v);
-        foreach (var (sp, v) in o.Special[4]) return SpecialOptionText(sp, v);
+        if (o == null || Model == null || group >= o.Stat.Length) return "";
+        foreach (var (stat, v) in o.Stat[group])
+        {
+            if (IsGms2 && group < o.StatRate.Length && o.StatRate[group].TryGetValue(stat, out float rate) && rate != 0f)
+                return (Model.Tables.StatName(stat) + " " + RatePercent(rate)).Trim();
+            return StatOptionText(stat, v);
+        }
+        foreach (var (sp, v) in o.Special[group])
+        {
+            if (IsGms2 && group < o.SpecialRate.Length && o.SpecialRate[group].TryGetValue(sp, out float rate) && rate != 0f)
+                return Ms2.Ui.Skills.SkillTierOptionTable.IsTierAbility(sp) ? Model.Tables.SpecialAbilityName(sp)
+                    : (Model.Tables.SpecialAbilityName(sp) + " " + RatePercent(rate)).Trim();
+            return SpecialOptionText(sp, v);
+        }
         return "";
     }
 
     /// <summary>ShowOptionPreview: the normal and the special ranges sorted by <see cref="CompareOptions"/>, one line each as
-    /// "name min~max" in the current-option wrapper, joined with newlines; setOptionPreview {title, options}.</summary>
+    /// "name min~max" in the current-option wrapper, joined with newlines; KMS setOptionPreview {title, options},
+    /// GMS2 (@0x140da4610) setOptionPreview {currentGrade, stepN, optionN} using flat Min~Max or RateMin~RateMax.</summary>
     public void ShowOptionPreview()
     {
         if (Host?.Entity == null || Model == null) return;
@@ -574,17 +625,46 @@ public sealed class ItemMergeOptionDialogController : UiController
         {
             var rows = ranges.Select(r => (key: special ? (-1, (int)r.Key) : ((int)r.Key, 0), r)).ToList();
             rows.Sort((a, b) => CompareOptions(a.key, b.key, OptionName));
-            return string.Join("\n", rows.Select(row =>
+            var built = new List<string>(rows.Count);
+            foreach (var row in rows)
             {
-                string min = special ? SpecialValue(row.key.Item2, row.r.Min) : StatValue(row.key.Item1, row.r.Min);
-                string max = special ? SpecialValue(row.key.Item2, row.r.Max) : StatValue(row.key.Item1, row.r.Max);
+                string min, max;
+                if (IsGms2)
+                {
+                    if (row.r.Min <= row.r.Max && (row.r.Min != 0 || row.r.Max != 0))
+                    {
+                        min = row.r.Min.ToString(CultureInfo.InvariantCulture);
+                        max = row.r.Max.ToString(CultureInfo.InvariantCulture);
+                    }
+                    else if (row.r.RateMin <= row.r.RateMax && (row.r.RateMin != 0f || row.r.RateMax != 0f))
+                    {
+                        min = RatePercent(row.r.RateMin);
+                        max = RatePercent(row.r.RateMax);
+                    }
+                    else continue;
+                }
+                else
+                {
+                    min = special ? SpecialValue(row.key.Item2, row.r.Min) : StatValue(row.key.Item1, row.r.Min);
+                    max = special ? SpecialValue(row.key.Item2, row.r.Max) : StatValue(row.key.Item1, row.r.Max);
+                }
                 string line = ClientFormat.Format("{0} {1}~{2}", OptionName(row.key), min, max);
-                return ClientFormat.Format(T("s_item_merge_option_current"), line);
-            }));
+                built.Add(ClientFormat.Format(T("s_item_merge_option_current"), line));
+            }
+            return string.Join("\n", built);
         }
         string normal = Lines(Proxy.Normal, false), spec = Lines(Proxy.Special, true);
         string options = normal.Length > 0 && spec.Length > 0 ? normal + "\n" + spec : normal + spec;
-        Host.Invoke(Host.Entity, "setOptionPreview", Host.Obj(("title", T("s_item_merge_option_grade_current")), ("options", options)));
+        if (IsGms2)
+        {
+            int step = Proxy.Step > 0 ? Proxy.Step : 1;
+            string s = step.ToString(CultureInfo.InvariantCulture);
+            Host.Invoke(Host.Entity, "setOptionPreview", Host.Obj(
+                ("currentGrade", step),
+                ("step" + s, ClientFormat.Format(T("s_item_merge_option_grade_current"), step)),
+                ("option" + s, options)));
+        }
+        else Host.Invoke(Host.Entity, "setOptionPreview", Host.Obj(("title", T("s_item_merge_option_grade_current")), ("options", options)));
     }
 
     /// <summary>ShowMergePrice (uiitemmergeoptiondialog.cpp:794): the merge button's label is the meso cost text. ASButton::FUN_1422cdfb0

@@ -255,17 +255,19 @@ public sealed class UnlimitedEnchantDialogController : UiController
         var tip = new ItemTooltip(Model, 0);
         long fee = 0;
         var list = new List<object>();
+        bool isGms2 = Profile?.IsGms2 == true;
         foreach (var ing in p.Ingredients)
         {
-            int have = CountByTag(ing.Tag);
-            int id = ing.ItemId != 0 ? ing.ItemId : table.TagItemId(ing.Tag);      // CIngredientInfo::GetItemId
+            int tag = ItemTags.FromWire(ing.Tag, isGms2);
+            int have = CountByTag(tag);
+            int id = ing.ItemId != 0 ? ing.ItemId : table.TagItemId(tag);      // CIngredientInfo::GetItemId
             var item = Item.Create(table, id, ItemTooltip.ItemRank(table, id));
             if (item != null)
             {
                 item.Count = (uint)ing.Count;                                      // InitWithCount: the count as given
                 list.Add(Host.Obj(("binding", binder.BindItem(item)), ("countText", CountText(have, ing.Count))));
             }
-            if (ing.Tag == MesoTag && ing.Count > have) fee = (long)(ing.Count - have) * FeePerUnit;
+            if (!isGms2 && tag == MesoTag && ing.Count > have) fee = (long)(ing.Count - have) * FeePerUnit;
         }
         Target = target;
         Preview = result;

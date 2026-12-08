@@ -62,6 +62,8 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     public Func<int> BuildLevel = () => 0;
     /// <summary>The local player's name for the value words ($MyPCName).</summary>
     public Func<string> PlayerName = () => "";
+    /// <summary>Whether wire item tags use GMS2 InitItemTags indices (GMS2_64 @0x14035a260).</summary>
+    public bool IsGms2;
     public Func<bool> ShiftHeld = () => false;
     /// <summary>ShowSystemNotice(text, 1, 1).</summary>
     public event Action<string> NoticeText;
@@ -206,7 +208,7 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     /// </summary>
     void OnTarget(ItemExchangePacket p)
     {
-        Ingredients = p.Ingredients.Select(i => new MasteryRecipeTable.Ingredient(i.ItemId, i.Count, i.Tag)).ToList();
+        Ingredients = p.Ingredients.Select(i => new MasteryRecipeTable.Ingredient(i.ItemId, i.Count, ItemTags.FromWire(i.Tag, IsGms2))).ToList();
         if (FindItem(p.ScrollUid) == null) return;
         if (FindItem(p.TargetUid) is not { } target) return;
         if (Row == null || Host?.Entity == null) return;

@@ -737,8 +737,10 @@ public sealed class BeautyShopDialogController : UiController
     /// <summary>@0x1418cbb40: the bill's warning (the special hair page only).</summary>
     public string BillWarning(int mode) => mode == 2 ? Model.Tables.Common("s_beauty_msg_bill_warning_special_hair") : "";
 
+    /// <summary>Whether wire item tags use GMS2 InitItemTags indices (GMS2_64 @0x14035a260).</summary>
+    public bool IsGms2;
     /// <summary>IsCouponSaleActive (@0x1418cbc00): <paramref name="coupon"/> true and the bag holds the shop's sale coupon item.</summary>
-    public bool IsCouponSaleActive(bool coupon) => coupon && Shop is { SaleCouponTag: not 0 } s && HasItemWithTag(s.SaleCouponTag);
+    public bool IsCouponSaleActive(bool coupon) => coupon && Shop is { SaleCouponTag: not 0 } s && HasItemWithTag(ItemTags.FromWire(s.SaleCouponTag, IsGms2));
 
     /// <summary>The bill dialog's answer (OnMessage): result 0 buys.</summary>
     public void OnBillAnswer(int result, bool useCoupon)

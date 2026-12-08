@@ -1054,25 +1054,28 @@ public sealed class ItemDataTable
     /// <summary>CItemData::GetMaterialSoundName's event in the item sound group; null for no item.</summary>
     public string MaterialSoundEvent(ItemData d) => d == null ? null : SoundGroup + "/" + UiMaterialSound(d.UiMaterial);
 
-    Dictionary<int, int> tagItemIds;
+    Dictionary<string, int> tagItemIdsByName;
 
     /// <summary>CItemDataTable::GetTagItemId (@0x1405575b0, itemdatatable.cpp:569): the item id of a tag, 0 for a tag without one.
-    /// LoadTagItemIds (:1476) reads table/itemdata.xml's &lt;tag name itemID&gt; rows: the name goes through GetTagByName (a name
-    /// outside the AddItemTag list is skipped), a later row of a tag replaces the earlier one.</summary>
-    public int TagItemId(int tag)
+    /// LoadTagItemIds (:1476) reads table/itemdata.xml's &lt;tag name itemID&gt; rows by tag name (a later row replaces the earlier one).</summary>
+    public int TagItemId(string name)
     {
-        if (tagItemIds == null)
+        if (tagItemIdsByName == null)
         {
             // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
-            var built = new Dictionary<int, int>();
+            var built = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             if (packs != null && packs.Exists("Xml", "table/itemdata.xml"))
                 foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/itemdata.xml")).Root.Elements("tag"))
-                    if (ItemTags.ByName((string)e.Attribute("name") ?? "") is var t and not 0)
-                        built[t] = ItemData.Atoi((string)e.Attribute("itemID") ?? "0");
-            tagItemIds = built;
+                    if ((string)e.Attribute("name") is { Length: > 0 } n)
+                        built[n] = ItemData.Atoi((string)e.Attribute("itemID") ?? "0");
+            tagItemIdsByName = built;
         }
-        return tagItemIds.TryGetValue(tag, out int id) ? id : 0;
+        return !string.IsNullOrEmpty(name) && tagItemIdsByName.TryGetValue(name, out int id) ? id : 0;
     }
+
+    /// <summary><see cref="TagItemId(string)"/> for a tag id resolved through <see cref="ItemTags.NameOf(int, bool)"/> (0 for a tag outside the table).</summary>
+    public int TagItemId(int tag, bool isGms2 = false) =>
+        ItemTags.NameOf(tag, isGms2) is { } name ? TagItemId(name) : 0;
 
     /// <summary>FUN_14028c0d0 (commonutil): "r,g,b" as 0xffRRGGBB (atoi of each part); 0 unless there are three parts.</summary>
     static uint Rgb(string text)

@@ -231,15 +231,52 @@ public static class ItemTags
         "Eragonix",
     };
 
+    // GMS2 CItemDataTable::InitItemTags (GMS2_64/maplestory2.exe @0x14035a260) inserts four DungeonRewardType tags at
+    // indices 10..13, shifting air_taxi..WeddingHallCoupon_Grade3 (KMS 10..214) to GMS2 14..218 and omitting KMS 215..219.
+    const int Gms2ShiftStart = 10, Gms2Shift = 4, Gms2Max = 218;
+    static readonly string[] gms2DungeonTypes =
+    {
+        "DungeonRewardTypeA",
+        "DungeonRewardTypeB",
+        "DungeonRewardTypeC",
+        "DungeonRewardTypeD",
+    };
+
     static readonly Dictionary<string, int> byName = BuildByName();
 
     static Dictionary<string, int> BuildByName()
     {
         var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < names.Length; i++) d.TryAdd(names[i], i + 1);
+        for (int i = 0; i < gms2DungeonTypes.Length; i++) d.TryAdd(gms2DungeonTypes[i], names.Length + i + 1);
         return d;
     }
 
-    /// <summary>GetTagByName: the tag of a name (no case), 0 when the name is not a tag.</summary>
+    /// <summary>GetTagByName: the canonical tag id of a name (no case), 0 when the name is not a tag.</summary>
     public static int ByName(string name) => name != null && byName.TryGetValue(name, out int t) ? t : 0;
+
+    /// <summary>
+    /// The tag name of a wire tag id: KMS2_DEV InitItemTags (@0x14055b3f0, 1..219) when <paramref name="isGms2"/> is false,
+    /// GMS2 InitItemTags (GMS2_64 @0x14035a260, 1..218 with DungeonRewardTypeA..D at 10..13) when true; null when out of range.
+    /// </summary>
+    public static string NameOf(int tag, bool isGms2 = false)
+    {
+        if (!isGms2)
+        {
+            if (tag >= 1 && tag <= names.Length) return names[tag - 1];
+            int extra = tag - names.Length - 1;
+            return extra >= 0 && extra < gms2DungeonTypes.Length ? gms2DungeonTypes[extra] : null;
+        }
+        if (tag >= 1 && tag < Gms2ShiftStart) return names[tag - 1];
+        if (tag >= Gms2ShiftStart && tag < Gms2ShiftStart + Gms2Shift) return gms2DungeonTypes[tag - Gms2ShiftStart];
+        if (tag >= Gms2ShiftStart + Gms2Shift && tag <= Gms2Max) return names[tag - Gms2Shift - 1];
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves a wire tag id to the canonical tag id used by <see cref="ByName"/> and <see cref="ItemDataTable.TagItemId(int, bool)"/>.
+    /// KMS wire ids pass through unchanged; GMS2 wire ids map via <see cref="NameOf(int, bool)"/> and <see cref="ByName"/>.
+    /// </summary>
+    public static int FromWire(int tag, bool isGms2) =>
+        !isGms2 ? tag : NameOf(tag, true) is { } name ? ByName(name) : 0;
 }

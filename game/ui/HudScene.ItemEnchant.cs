@@ -22,6 +22,7 @@ public partial class HudScene
         if (ItemEnchantOpen) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("item enchant: needs the live session"); return; }
         var book = live.EnchantBook;
+        book.IsGms2 = live.GameProfile.IsGms2;
         book.Send = live.SendEnchant;
         book.Talk = () => (live.TalkNpcId != 0, live.TalkNpcDataId);   // vfunc_85 @0x1419bfca0 and OnSelectItem: GetTalkNpcId, the npc data id
         var table = hudModel.Tables.Items;
