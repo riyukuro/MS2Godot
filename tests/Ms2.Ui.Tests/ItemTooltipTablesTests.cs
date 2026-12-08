@@ -117,7 +117,7 @@ public class ItemTooltipTablesTests
         (a with { MaleDummies = [], FemaleDummies = [] }) + "|" + string.Join(";", a.MaleDummies ?? []) + "|" + string.Join(";", a.FemaleDummies ?? []);
 
     static string Show(ItemModelTable.Model m) => m == null ? "null"
-        : (m with { DefaultColors = [], SlotTypes = [] }) + "|" + string.Join(",", m.DefaultColors ?? []) + "|" + string.Join(",", m.SlotTypes ?? []);
+        : (m with { DefaultColors = [], SlotTypes = [], ColorDelays = [] }) + "|" + string.Join(",", m.DefaultColors ?? []) + "|" + string.Join(",", m.SlotTypes ?? []) + "|" + string.Join(",", m.ColorDelays ?? []);
 
     [Test]
     [GameData("gms2")]

@@ -17,6 +17,7 @@ public sealed class ColorPalettes
     public const int SkinPalette = 10000;      // the palette the client lists skin colours from
 
     readonly Ms2.Ui.Items.ColorPaletteTable table;
+    internal Ms2.Ui.Items.ColorPaletteTable Table => table;
     readonly System.Collections.Concurrent.ConcurrentDictionary<int, IReadOnlyList<(Rgba c0, Rgba c1, Rgba c2)>> converted = new();
 
     /// <summary>The pack set's palettes, read once as the client does (CItemDataTable::Load, LoadColorPalette at

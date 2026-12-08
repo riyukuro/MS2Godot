@@ -27,6 +27,8 @@ public partial class Player : CharacterBody3D
     public ActionAnims Anims;
     /// <summary>The equipped weapons' sheathed / hand rig (PC::FUN_141659000 / FUN_141657c80).</summary>
     public Net.EquipApplier.WeaponRig Weapons;
+    /// <summary>Multi-slot dye colour cycles on worn equips (CEquipModel::FUN_1411ffee0 @0x1411ffee0, equipmodel.cpp:444-453).</summary>
+    public Net.EquipApplier.DyeCycleRig DyeCycles;
     /// <summary>PCBase m_unk_160 (vfunc_65 @0x14166ced0, SetEmotion @0x14166cee0, pcbase.cpp:1264-1285): battle stance flag.</summary>
     public bool InBattle { get; private set; }
     /// <summary>PC m_nD80: whether weapons are currently attached to Weapon_Hand_R/L_Point.</summary>
@@ -404,6 +406,7 @@ public partial class Player : CharacterBody3D
         float dt = (float)Math.Min(delta, MaxStepDt);
         gameTime += dt;
         lastStepDt = dt;
+        DyeCycles?.Tick(Time.GetTicksMsec());   // PC::vfunc_53 -> CEquipment::FUN_1411e76c0 -> CEquipModel::FUN_1411ffee0
         BodyTextKeys();                // the body's step and emo_ keys (PCBase::TextKeyEvent)
         FaceEmotion?.Tick(FaceMs);     // PCBase::vfunc_53 ticks the face (FUN_14166f940) before the states
         if (!ScriptDriven)

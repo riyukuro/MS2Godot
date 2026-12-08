@@ -528,6 +528,7 @@ public sealed partial class RemoteLayer : Node3D
         int faceBefore = equip.FaceItem(r.Visual);
         equip.Reapply(r.Visual, LookOf(r), force, r.Held.WornEquip(LiveSession.WornLayer));
         r.Weapons = EquipApplier.RigOf(r.Visual);
+        r.Pc.DyeCycles = EquipApplier.DyeCyclesOf(r.Visual);
         UpdateSetName(r);
         RefreshWeapons(r);
         if (equip.FaceItem(r.Visual) != faceBefore) SetRemoteFace(r);   // a new face item: its group (PC::vfunc_69)
@@ -1267,6 +1268,7 @@ public sealed partial class RemoteLayer : Node3D
         r.Cube.NewPc(); r.Cube.Set(u.CubeMode, u.CraftMode, u.CubeItem, pc.States.Dead); r.Cube.ModelAttached();
         r.Held.AddUser(u.HeldObject, ItemExists?.Invoke(u.HeldObject) ?? true);
         r.Weapons = EquipApplier.RigOf(visual);
+        pc.DyeCycles = EquipApplier.DyeCyclesOf(visual);
         r.Pc.States.WeaponKeyChanged = () => RefreshWeapons(r);
         UpdateSetName(r);   // the new PC's CEquipment: its worn models load and mark the set (equipmodel.cpp:729)
         RefreshWeapons(r);
