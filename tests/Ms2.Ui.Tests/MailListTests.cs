@@ -456,4 +456,64 @@ public class MailListTests
         param.Buy(param, new Dictionary<int, long>());
         Assert.That(sent, Is.Empty);
     }
+
+    /// <summary>Real right-click on MailInfoButton.m_sender in uimaillistdialog (EventString.RIGHT_CLICK ->
+    /// MailListDialog.onRClickMailSender -> UIMailListDialog::vfunc_28, uimaillistdialog.cpp:976-995): opens UIPopUpMenu
+    /// (0x4e39) with flags 0x50 (block + report) for both unread and read kind-1 mails, does nothing on system mails
+    /// (kind 101), and MailPage.sender in m_contents has no right-click listener in the client movie.</summary>
+    [Test]
+    [GameData]
+    public void RightClickSenderInMailListRowOpensPlayerPopup()
+    {
+        var readMail = M(1, 10, 5);
+        readMail.ReadTime = 100;
+        var unreadMail = M(1, 12, 5);
+        var sysMail = M(101, 11, 5);
+        var book = Book(readMail, unreadMail, sysMail);
+        var (h, c, _) = Load(book);
+        var popup = new PopupMenuController { SelfCharacterId = 1 };
+        var (_, pp) = src.Open(popup.Movie, r => r.Budget = 20_000_000);
+        pp.StageW = 1280; pp.StageH = 720; pp.Translate = k => k.TrimStart('$');
+        var ph = new UiHost(pp, popup, h.Model);
+        Assert.That(ph.Load(), Is.True);
+        c.SenderMenuRequested += (name, x, y) => popup.OpenForMailSender(x, y, name, h.Model.Player);
+
+        void RightClick(AsDisplayObject target)
+        {
+            var b = target.GetBounds(null);
+            double cx = b.X + b.W * 0.5, cy = b.Y + b.H * 0.5;
+            Assert.That(h.Player.HitTestShapes(cx, cy), Is.True);
+            h.Player.MouseMove(cx, cy);
+            h.Player.MouseButton(true, Ms2.Avm2.Flash.Player.RightButton);
+            h.Player.MouseButton(false, Ms2.Avm2.Flash.Player.RightButton);
+            for (int i = 0; i < 3; i++) h.Player.Tick();
+        }
+
+        // System mail tab (tab 0): right-clicking row 0 m_sender must not open the player popup (kind != 1)
+        var list = h.Child("m_list");
+        var sysRow = h.Invoke(list, "getRendererAt", 0) as AsDisplayObject;
+        Assert.That(sysRow, Is.Not.Null);
+        RightClick(h.Child("m_sender", sysRow) as AsDisplayObject);
+        Assert.That(popup.IsClosed, Is.True, "system mail sender does not open player popup");
+
+        // Switch to normal player mail tab (tab 1)
+        var tabBar = h.Child("m_tab");
+        var tab1 = h.Invoke(tabBar, "getButtonAt", 1) as AsDisplayObject;
+        Assert.That(tab1, Is.Not.Null);
+        var tb = tab1.GetBounds(null);
+        h.Player.Click(tb.X + tb.W * 0.5, tb.Y + tb.H * 0.5);
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+
+        // Both unread (row 0) and read (row 1) kind-1 mails open the sender popup with Block + Report
+        foreach (var (rowIdx, expectedSender) in new[] { (0, "s12"), (1, "s10") })
+        {
+            popup.ClosePopup();
+            var row = h.Invoke(list, "getRendererAt", rowIdx) as AsDisplayObject;
+            Assert.That(row, Is.Not.Null, $"row {rowIdx}");
+            RightClick(h.Child("m_sender", row) as AsDisplayObject);
+            Assert.That(popup.IsClosed, Is.False, $"row {rowIdx} opens popup");
+            Assert.That(popup.Target.Name, Is.EqualTo(expectedSender));
+            Assert.That(popup.Items, Is.EqualTo(new[] { PopupMenuController.Block, PopupMenuController.Report }));
+        }
+    }
 }
