@@ -161,6 +161,20 @@ public class RpsEventTests
 
     [TestCaseSource(nameof(Sets))]
     [GameData]
+    public void ClosingRpsDialogInvokesCloseInBannerState(string set)
+    {
+        var r = new Rig(Event(3, 10)) { Banner = true };
+        var o = Open(set, r);
+        if (o == null) { Assert.Pass(NoMovie); return; }
+        int closedBanner = 0;
+        o.C.CloseInBannerState = () => closedBanner++;
+        o.C.Close();
+        Assert.That(closedBanner, Is.EqualTo(1), "UIRpsEventDialog::vfunc_67 leaves StateBanner 0x3b on dialog close");
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheMovieCallbacksSendTheRewardAndAnswerTheBannerChecks(string set)
     {
         var r = new Rig(Event(3, 10));
