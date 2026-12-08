@@ -225,6 +225,37 @@ public class ChaosDpsDialogTests
     }
 
     /// <summary>
+    /// A party info with the dialog kept open (a field change into a chaos raid keeps the scene's dialog) empties and stops the
+    /// chaos group (OnPartyInfo -> ClearParty -> ClearPartyGroups, partymanager.cpp:430, 1106). The client builds the dialog anew at
+    /// the field entry and its OnLoadComplete restarts the group (uichaosdpsdialog.cpp:212-218); the kept dialog runs
+    /// RestartAtFieldEntry, so damage after the entry counts without the reset button.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void APartyInfoWithTheDialogOpenStopsTheGroupAndTheFieldEntryStartsItAgain()
+    {
+        var e = new Env(members: 3);
+        var c = Dialog(e);
+        Assert.That(e.Records.IsGroupActive(ChaosDpsController.Group), Is.True, "the open starts the group");
+
+        var same = Enumerable.Range(1, 3).Select(i => new PartyInfoMember(false, new PartyUser { CharacterId = i, Name = "M" + i, Level = (short)(10 + i), Job = 10 * i })).ToArray();
+        e.Book.Apply(new PartyInfo(false, 7, 1, same, false, 0), 1, true);
+        Assert.That(e.Records.IsGroupActive(ChaosDpsController.Group), Is.False, "ClearPartyGroups stopped the chaos group");
+
+        e.Now = 5_000;
+        c.RestartAtFieldEntry();
+        Assert.That((e.Records.IsGroupActive(ChaosDpsController.Group), e.Records.GroupStartTick(ChaosDpsController.Group)), Is.EqualTo((true, 5_000u)));
+        e.Records.RecordDamage(2, 99, new[] { new Hit(0, -1234) });
+        c.RebuildRanking();
+        Assert.That(e.Records.GetRecord(ChaosDpsController.Group, 2).Amount(BattleRecord.Dealt), Is.EqualTo(1234L));
+        Assert.That(c.Ranking[0].CharacterId, Is.EqualTo(2L), "the damage dealer leads the ranking");
+
+        e.Now = 9_000;
+        c.RestartAtFieldEntry();
+        Assert.That(e.Records.GroupStartTick(ChaosDpsController.Group), Is.EqualTo(5_000u), "a running group keeps its start and tallies (StartGroupIfInactive)");
+    }
+
+    /// <summary>
     /// Across a field change (old HudScene unsubscribes WatchChaosDps and unloads without Close; new HudScene reopens
     /// ChaosDps and re-subscribes WatchChaosDps), a subsequent PartyInfo refreshes the reopened ChaosDps ranking in place
     /// without invoking the unloaded controller or leaking PartyBook.Opened subscribers.
