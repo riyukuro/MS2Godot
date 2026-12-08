@@ -288,8 +288,9 @@ public partial class LiveSession
     }
 
     /// <summary>ResponseCube modes 0 and 1 (scenestategame.cpp:9885-9915): the pc by id, and only a pc in the cube mode with a craft
-    /// (Unk_PCCubeCraft::SetMode / SetCurrentItem, cubecraft_2.cpp:693-715: <see cref="Ms2.Ui.CubeCraftState.SetCraftMode"/> /
-    /// <see cref="Ms2.Ui.CubeCraftState.SetCraftItem"/>, which rebuild the craft's guides). Another pc's go to
+    /// (Unk_PCCubeCraft::SetMode / SetCurrentItem, cubecraft_2.cpp:693-723: <see cref="Ms2.Ui.CubeCraftState.SetCraftMode"/> /
+    /// <see cref="Ms2.Ui.CubeCraftState.SetCraftItem"/>, which rebuild the craft's guides and, for the local pc, select the cube
+    /// in the open palette through <see cref="Ms2.Ui.CubeCraftState.CurrentItemSelected"/>). Another pc's go to
     /// <see cref="RemoteLayer.SetCraftModeAnswer"/> / <see cref="RemoteLayer.SetCraftItemAnswer"/>.
     /// </summary>
     void OnResponseCubeCraft(ResponseCubeCraft m)
