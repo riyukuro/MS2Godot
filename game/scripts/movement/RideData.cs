@@ -89,6 +89,11 @@ public sealed class RideData
         PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml")).Root?.Elements("riding")
             .Any(r => r.Element("basic") != null && Ms2.Ui.FeatureElements.IsAvailable(packs, r)) == true;
 
+    /// <summary>A row's &lt;passenger&gt; seats that IsElementAvailable accepts (Passengers::FUN_140784010, ridingtable.cpp:614).</summary>
+    public static IEnumerable<XElement> AvailableSeats(PackSet packs, XElement riding) =>
+        (riding.Element("passengers")?.Elements("passenger") ?? Enumerable.Empty<XElement>())
+            .Where(p => Ms2.Ui.FeatureElements.IsAvailable(packs, p));
+
     public static RideData Load(PackSet packs, int id)
     {
         var x = PackXml.Parse(packs.Read("Xml", $"riding/{id:D8}.xml"));
@@ -155,7 +160,7 @@ public sealed class RideData
         }
         if (riding.Element("shadow") is { } sh) d.ShadowScale = F(sh, "scale", 150);
         if (riding.Element("faceCamera") is { } fc && Three(fc, "lookAtPosition", d.FaceLookAt)) Three(fc, "cameraPosition", d.FaceCamera);
-        foreach (var p in riding.Element("passengers")?.Elements("passenger") ?? Enumerable.Empty<XElement>())
+        foreach (var p in AvailableSeats(packs, riding))
         {
             var seat = RideSeat.Read(p);
             d.Seats[seat.Id] = seat;

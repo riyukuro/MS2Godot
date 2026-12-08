@@ -36,4 +36,16 @@ public class RideDataLocaleTests
         Assert.That(bad, Is.Empty, string.Join("; ", bad.Take(10)));
         if (LobbyFeatures.LocaleOf(packs) == "NA") Assert.That(multi, Is.EqualTo(7), "the GMS2 data's mounts with a second available row");
     }
+
+    /// <summary>Passengers::FUN_140784010 checks each &lt;passenger&gt; with IsElementAvailable: a seat of another locale is not a seat.</summary>
+    [Test]
+    [GameData]
+    public void SeatsOfAnotherLocaleAreSkipped()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        string other = LobbyFeatures.LocaleOf(packs) == "KR" ? "NA" : "KR";
+        var riding = System.Xml.Linq.XElement.Parse(
+            $"<riding><passengers><passenger passengerID=\"1\"/><passenger passengerID=\"2\" locale=\"{other}\"/></passengers></riding>");
+        Assert.That(RideData.AvailableSeats(packs, riding).Select(p => (string)p.Attribute("passengerID")), Is.EqualTo(new[] { "1" }));
+    }
 }
