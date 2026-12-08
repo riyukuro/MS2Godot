@@ -312,7 +312,7 @@ public sealed class CubeCraftState
         if (c.Item.InstanceId == info.InstanceId && c.Item.ItemId == info.ItemId) return false;
         c.Item = new CubeItemInfo { ItemId = info.ItemId, InstanceId = info.InstanceId, Count = info.Count, Look = info.Look };
         RebuildGuides(c);
-        if (Owner == null || Owner.IsLocal) CurrentItemSelected?.Invoke(c.Item);
+        if (Owner?.IsLocal == true) CurrentItemSelected?.Invoke(c.Item);   // :720-721 pPC != 0 && pPC == m_pOwner
         CraftChanged?.Invoke();
         return true;
     }
