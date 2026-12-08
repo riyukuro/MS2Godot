@@ -1750,41 +1750,6 @@ namespace Ms2.Avm2.Flash
             }
         }
 
-        /// <summary>The script drawing (Graphics): DrawingContext::DefPointTestLocal (@0x1425ff270), the filled paths
-        /// even-odd when testing shapes, else the bounds.</summary>
-        static bool DrawingHit(AsGraphics g, double x, double y, bool shapes) => g.Drawing.PointTest(x, y, shapes);
-
-        /// <summary>
-        /// A shape definition's fills, as Render::HitTestFill (@0x1425fd750, sfr_gfx_06e.cpp:49-122) tests them: the
-        /// crossings of every fill outline in a shape layer are counted together, even-odd, and the point is in the shape
-        /// when one layer's count is odd, so a hole or two overlapping outlines of one layer are not filled. A bitmap-filled
-        /// shape hits by its bounds, which is where the movie data stores its bitmap fill area.
-        /// </summary>
-        internal static bool ShapeDefHit(System.Text.Json.Nodes.JsonObject sym, double x, double y, bool shapes)
-        {
-            if (sym == null) return false;
-            var h = ShapeHit.Of(sym);
-            if (!h.Bounds.Contains(x, y)) return false;
-            if (!shapes || h.HasBitmaps) return true;
-            var paths = h.Paths;
-            if (paths == null) return false;
-            bool inside = false;
-            int layer = 0;
-            for (int k = 0; k < paths.Length; k++)
-            {
-                int l = h.Layers[k];
-                if (l != layer) { if (inside) return true; layer = l; }
-                var a = paths[k];
-                int n = a.Length / 2;
-                for (int i = 0, j = n - 1; i < n; j = i++)
-                {
-                    double xi = a[2 * i], yi = a[2 * i + 1], xj = a[2 * j], yj = a[2 * j + 1];
-                    if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-                }
-            }
-            return inside;
-        }
-
         /// <summary>
         /// A shape symbol's hit data read from the movie layout once: its bounds, whether it has a bitmap fill, and each path's
         /// layer and points (the paths with no points left out). The mouse walk read them from the JSON on every test.
@@ -1820,6 +1785,41 @@ namespace Ms2.Avm2.Flash
                 h.Layers = layers.ToArray();
                 return h;
             }
+        }
+
+        /// <summary>The script drawing (Graphics): DrawingContext::DefPointTestLocal (@0x1425ff270), the filled paths
+        /// even-odd when testing shapes, else the bounds.</summary>
+        static bool DrawingHit(AsGraphics g, double x, double y, bool shapes) => g.Drawing.PointTest(x, y, shapes);
+
+        /// <summary>
+        /// A shape definition's fills, as Render::HitTestFill (@0x1425fd750, sfr_gfx_06e.cpp:49-122) tests them: the
+        /// crossings of every fill outline in a shape layer are counted together, even-odd, and the point is in the shape
+        /// when one layer's count is odd, so a hole or two overlapping outlines of one layer are not filled. A bitmap-filled
+        /// shape hits by its bounds, which is where the movie data stores its bitmap fill area.
+        /// </summary>
+        internal static bool ShapeDefHit(System.Text.Json.Nodes.JsonObject sym, double x, double y, bool shapes)
+        {
+            if (sym == null) return false;
+            var h = ShapeHit.Of(sym);
+            if (!h.Bounds.Contains(x, y)) return false;
+            if (!shapes || h.HasBitmaps) return true;
+            var paths = h.Paths;
+            if (paths == null) return false;
+            bool inside = false;
+            int layer = 0;
+            for (int k = 0; k < paths.Length; k++)
+            {
+                int l = h.Layers[k];
+                if (l != layer) { if (inside) return true; layer = l; }
+                var a = paths[k];
+                int n = a.Length / 2;
+                for (int i = 0, j = n - 1; i < n; j = i++)
+                {
+                    double xi = a[2 * i], yi = a[2 * i + 1], xj = a[2 * j], yj = a[2 * j + 1];
+                    if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+                }
+            }
+            return inside;
         }
 
         /// <summary>
