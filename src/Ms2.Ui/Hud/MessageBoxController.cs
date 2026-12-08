@@ -209,17 +209,20 @@ public sealed class MessageBoxController : UiController
     public override int LoadLayer => CommonDepth.Dialog;   // m_2c = 25 (uimessagebox.cpp:374)
 
     /// <summary>
-    /// The <see cref="CommonDepth"/> layer the box movie is drawn in now: <see cref="LoadLayer"/> (25), or the cut scene layer
-    /// while a cut scene source asks for it (<see cref="DrawOverCutScene"/>: a cut scene movie playing, <see cref="CutSceneMovie"/>,
-    /// or the cinematic's skip box, <see cref="CutSceneCinematic"/>). GitHub issue #65: the skip boxes are asked in the cut scene
-    /// sub scene (0x6200041), whose layer set hides 25 (UISceneGamePlay::vfunc_49 @0x141aca0d0, FUN_141adb4c0(0),
-    /// uiservice.cpp:1808-1844; FUN_141ada6f0(0x6200041) shows 0x24 and 7 only), so in the client the box would sit in a hidden
-    /// layer while it takes the keys. A deviation from the client: the box is drawn in the cut scene layer instead.
+    /// The <see cref="CommonDepth"/> layer the box movie is drawn in now: <see cref="LoadLayer"/> (25) while idle or showing a
+    /// modaless box, <see cref="CommonDepth.PopupModal"/> (34) while showing a modal box or requested via
+    /// <see cref="DrawOverPopupModal"/>, or <see cref="CommonDepth.Cutscene"/> (33) while requested via
+    /// <see cref="DrawOverCutScene"/>. In the client, UIMessageBox loads its shell into layer 25 (m_2c, uimessagebox.cpp:374),
+    /// and uimessagebox AS3 MessageBoxBase.popUpByData / Modal.popUp calls PopUpManager.showModal for every modal box
+    /// (!(modaless &amp;&amp; showModaless)), reparenting it onto CommonDepth.DEPTH_LAYER_POPUPMODAL (34 = 0x22), which
+    /// CUIService::FUN_141adb4c0(0) (uiservice.cpp:1808-1844) never hides in cutscene (0x6200041), beauty shop (0x620001f),
+    /// talk (0x6200031), or minigame (0x6200022) sub-scenes.
     /// </summary>
     public int DrawLayer => drawLayer;
 
     readonly List<object> overCutScene = new();
     readonly List<object> overPopupModal = new();
+    bool shownModal;
 
     /// <summary>A cut scene source (<paramref name="source"/>) wants the box drawn in the cut scene layer (<paramref name="on"/>) or
     /// no longer does. The box is drawn there while any source wants it, and in its own layer (<see cref="LoadLayer"/>) when none does.</summary>
@@ -243,7 +246,7 @@ public sealed class MessageBoxController : UiController
     void UpdateDrawLayer()
     {
         var value = overCutScene.Count != 0 ? CommonDepth.Cutscene
-            : overPopupModal.Count != 0 ? CommonDepth.PopupModal
+            : overPopupModal.Count != 0 || shownModal ? CommonDepth.PopupModal
             : LoadLayer;
         if (drawLayer == value) return;
         drawLayer = value;
@@ -489,7 +492,10 @@ public sealed class MessageBoxController : UiController
         if (data == null) return;
         if (string.Equals(data.Extra, GameExitTag, StringComparison.Ordinal))
             ShowBannerAdvertising?.Invoke();
-        Host.Invoke(Host.Entity, "open", data.FillObj(MessageBoxQueue.AllModaless(), RbMerat, Host.Model));
+        bool allModaless = MessageBoxQueue.AllModaless();
+        shownModal = !(data.Modaless && allModaless);
+        UpdateDrawLayer();
+        Host.Invoke(Host.Entity, "open", data.FillObj(allModaless, RbMerat, Host.Model));
         SetShown(true);
     }
 
@@ -529,6 +535,8 @@ public sealed class MessageBoxController : UiController
         data = null;
         count = 0;
         closing = false;
+        shownModal = false;
+        UpdateDrawLayer();
     }
 
     /// <summary>FUN_1419f9250: the movie closes the current box (closeCurrent(id, result)), then the layer resets. The
