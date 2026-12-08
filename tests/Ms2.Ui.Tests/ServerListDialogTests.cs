@@ -173,4 +173,37 @@ public sealed class ServerListDialogTests
         Assert.That(boxes, Has.Count.EqualTo(2));
         Assert.That(boxes[0], Does.Contain("99999"));
     }
+
+    [Test, GameData]
+    public void BackToLoginRestoresLoginDialogVisibilityAndFailureState()
+    {
+        var model = HudTests.Model();
+        var steps = new List<string>();
+        bool loginDialogVisible = false; // LoginScene.OpenServerList hides login dialog (LoginScene.cs:242)
+        var c = new ServerListDialogController
+        {
+            ShowServerList = true,
+            EndPopdownToLogin = () => LoginConnectFailure.BackFromServerList(
+                () => steps.Add("closeServerList"),
+                () => { loginDialogVisible = true; steps.Add("showLoginDialog"); },
+                () => steps.Add("disconnect"),
+                () => steps.Add("showDialogFailure"),
+                () => steps.Add("failSceneConnect")),
+        };
+        c.ReceiveServerList(SampleList());
+        var host = HudTests.Load(c, model);
+        Assert.That(host.RT.Errors, Is.Empty);
+
+        Assert.That(c.OnCallback("OnSceneLogin", Array.Empty<object>()), Is.True);
+        Assert.That(c.OnCallback("OnEndPopdown", Array.Empty<object>()), Is.True);
+        Assert.That(loginDialogVisible, Is.True, "returning to login must make login dialog visible again");
+        Assert.That(steps, Is.EqualTo(new[]
+        {
+            "closeServerList",
+            "showLoginDialog",
+            "disconnect",
+            "showDialogFailure",
+            "failSceneConnect",
+        }));
+    }
 }

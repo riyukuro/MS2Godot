@@ -462,12 +462,12 @@ public partial class GameFlow : Node
                         ls.ServerList?.FailConnect();
                     },
                     onEnterCharacters: () => { ls.CloseServerList(); Go(State.Lobby); },
-                    onBackToLogin: () =>
-                    {
-                        ls.CloseServerList();
-                        _ = live.SendRequestQuitAndDisconnect();
-                        Ms2.Ui.LoginConnectFailure.Run(ls.DialogOpen ? ls.Controller.ShowConnectFailure : null, ls.Scene.FailConnect);
-                    });
+                    onBackToLogin: () => Ms2.Ui.LoginConnectFailure.BackFromServerList(
+                        ls.CloseServerList,
+                        ls.ShowLoginDialog,
+                        () => _ = live.SendRequestQuitAndDisconnect(),
+                        ls.DialogOpen ? ls.Controller.ShowConnectFailure : null,
+                        ls.Scene.FailConnect));
                 return;
             }
             var saved = GameOptions.Current.ConnectOption;

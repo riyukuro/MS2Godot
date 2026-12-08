@@ -258,6 +258,12 @@ public partial class LoginScene : Control
         ServerList = null;
     }
 
+    /// <summary>Restores the login dialog after returning from UIServerListDialog (uiserverlistdialog.cpp:415-418, :712-715).</summary>
+    public void ShowLoginDialog()
+    {
+        if (dialog != null) dialog.Visible = true;
+    }
+
     /// <summary>
     /// The login background as it is when the character select opens over it: the login dialog gone (the client
     /// pops it down before the list opens), one frame drawn, then kept.

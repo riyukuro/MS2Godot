@@ -25,4 +25,18 @@ public static class LoginConnectFailure
         showRefusalBox?.Invoke();
         Run(showDialogFailure, failSceneConnect);
     }
+
+    /// <summary>
+    /// UIServerListDialog::OnSceneLogin -> OnEndPopdown case 0x6200009 (uiserverlistdialog.cpp:415-418, :712-715):
+    /// closes the server list, restores the hidden login dialog before disconnecting, and puts the login scene into its
+    /// ready/failure state so input works again.
+    /// </summary>
+    public static void BackFromServerList(Action closeServerList, Action showLoginDialog, Action disconnect,
+        Action showDialogFailure, Action failSceneConnect)
+    {
+        closeServerList?.Invoke();
+        showLoginDialog?.Invoke();
+        disconnect?.Invoke();
+        Run(showDialogFailure, failSceneConnect);
+    }
 }
