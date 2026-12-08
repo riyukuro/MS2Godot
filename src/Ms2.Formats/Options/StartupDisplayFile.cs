@@ -21,7 +21,7 @@ public static class StartupDisplayFile
     /// The file's text. <paramref name="screenMode"/> is the option's screen mode (0 full screen, 1 window, 2 full window),
     /// <paramref name="width"/> x <paramref name="height"/> its size, <paramref name="msaaIndex"/> its antialiasing index
     /// (<see cref="GraphicOptionTable.GetMultisampleValue"/>) and <paramref name="vsync"/> its vsync flag. The window is what
-    /// the game makes of the request once it runs: on Windows (<paramref name="windows"/>) the popup of w x h at 0,0
+    /// the game makes of the request once it runs: on Windows (<paramref name="windows"/>) the popup of w x h on the primary monitor
     /// (topmost unless the full window, windowservice.cpp:293-334), elsewhere the plan of <see cref="ScreenModes.Plan"/> on a
     /// screen of <paramref name="screenWidth"/> x <paramref name="screenHeight"/> (the window manager's full-screen state, or
     /// the framed window of the size clamped to the screen and centred by the engine).
@@ -30,10 +30,10 @@ public static class StartupDisplayFile
     {
         var r = new WindowRequest(screenMode == 0, screenMode == 2, width, height);
         int mode, w, h;
-        bool borderless, top, place = false;
+        bool borderless, top;
         if (r.Borderless && windows)
         {
-            (mode, w, h, borderless, top, place) = (ModeWindowed, r.Width, r.Height, true, !r.Maximize, true);
+            (mode, w, h, borderless, top) = (ModeWindowed, r.Width, r.Height, true, !r.Maximize);
         }
         else
         {
@@ -49,9 +49,10 @@ public static class StartupDisplayFile
         sb.Append(inv, $"window/size/window_height_override={h}\n");
         sb.Append(inv, $"window/size/borderless={(borderless ? "true" : "false")}\n");
         sb.Append(inv, $"window/size/always_on_top={(top ? "true" : "false")}\n");
-        // 0 = the position below, 1 = the middle of the primary screen (the engine's default)
-        sb.Append(inv, $"window/size/initial_position_type={(place ? 0 : 1)}\n");
-        if (place) sb.Append("window/size/initial_position=Vector2i(0, 0)\n");
+        // 1 = the middle of the primary screen (the engine's default). Never an absolute position: on Windows that is relative to the
+        // top-left of the whole desktop, not the primary monitor's, so it opens on another monitor when one lies left of or above it.
+        // A popup of the primary's size is centred exactly on the primary's origin; ScreenMode.Apply puts a smaller one on it.
+        sb.Append("window/size/initial_position_type=1\n");
         sb.Append(inv, $"window/vsync/vsync_mode={(vsync ? 1 : 0)}\n\n");
         sb.Append("[rendering]\n\n");
         sb.Append(inv, $"anti_aliasing/quality/msaa_3d={MsaaSetting(GraphicOptionTable.GetMultisampleValue(msaaIndex))}\n");
