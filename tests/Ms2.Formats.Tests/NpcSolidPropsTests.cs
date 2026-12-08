@@ -51,7 +51,8 @@ public class NpcSolidPropsTests
     [GameData]
     public void TheSolidRowsArePinned()
     {
-        var table = new NpcTable(new Ms2.Formats.Pack.PackSet(DataSets.Dir()), "en");
+        using var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
+        var table = new NpcTable(packs, "en");
         var ids = table.Rows.Where(r => NpcSolidProps.For(r.Kfm) != null).Select(r => r.Id).OrderBy(i => i).ToArray();
         TestContext.Out.WriteLine($"{DataSets.Var}: rows 11004216 / 11004449: " + string.Join(", ", table.Rows.Where(r => r.Id is 11004216 or 11004449).Select(r => $"{r.Id} kfm '{r.Kfm}'")));
         TestContext.Out.WriteLine($"{DataSets.Var}: solid rows {string.Join(", ", ids)}");
