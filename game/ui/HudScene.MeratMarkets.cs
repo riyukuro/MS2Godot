@@ -396,7 +396,7 @@ public partial class HudScene
         bool InFurnishing() =>
             live.Furnishing != null && (live.Furnishing.StorageItems.Any(s => s.Item?.Uid == uid) || live.Furnishing.StockItems.Any(s => s.Uid == uid));
         bool InBagOrWorn() =>
-            live.Items.Get(uid) != null || live.Me.Equips.Any(e => e?.Uid == uid);
+            live.Items.Get(uid) != null || live.Me?.Equips.Any(e => e?.Uid == uid) == true;
         if (hint?.Data != null) return hint.Data.IsInstallItem ? InFurnishing() : InBagOrWorn();
         return InBagOrWorn() || InFurnishing();
     }

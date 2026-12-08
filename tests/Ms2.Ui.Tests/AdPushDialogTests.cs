@@ -826,5 +826,17 @@ public sealed class AdPushDialogTests
         dlgRestored.Layout(1280, 720);
         Assert.That(Ms2.Avm2.Rt.ToNumber(hostR.Get(hostR.Entity, "x")), Is.EqualTo(275.0));
         Assert.That(Ms2.Avm2.Rt.ToNumber(hostR.Get(hostR.Entity, "y")), Is.EqualTo(160.0));
+
+        // 3. AdPushDialogController.Layout -> FixPosition resets m_limitedBundle to DefaultBadgePosition when !PlacedFromFile.
+        var pushUi = new AdPushDialogController { ServerTime = () => now, LocalPlayerReady = () => true };
+        var pushHost = HudTests.Load(pushUi, model);
+        var container = pushHost.Child("m_limitedBundle");
+        Assert.That(container, Is.Not.Null);
+        pushHost.Set(container, "x", 250.0);
+        pushHost.Set(container, "y", 250.0);
+        pushUi.Layout(1280, 720);
+        var (expectedX, expectedY) = AdPushDialogController.DefaultBadgePosition(1280);
+        Assert.That(Ms2.Avm2.Rt.ToNumber(pushHost.Get(container, "x")), Is.EqualTo((double)expectedX).Within(0.5));
+        Assert.That(Ms2.Avm2.Rt.ToNumber(pushHost.Get(container, "y")), Is.EqualTo((double)expectedY).Within(0.5));
     }
 }

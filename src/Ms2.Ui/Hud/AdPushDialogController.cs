@@ -204,6 +204,9 @@ public sealed class AdPushDialogController : UiController
         FixPosition();
     }
 
+    /// <summary>UIAdPushDialog::vfunc_43 (unit_140e3efd0_uiadpushdialog.cpp:398-410): repositions badge stack on stage resize.</summary>
+    public override void Layout(double stageW, double stageH) => FixPosition();
+
     /// <summary>UIAdPushDialog::FixPosition (@0x140e42250, unit_140e3efd0_uiadpushdialog.cpp:808-842): clamps or resets m_limitedBundle inside stage bounds.</summary>
     public void FixPosition()
     {
@@ -216,7 +219,7 @@ public sealed class AdPushDialogController : UiController
         double x = Rt.ToNumber(Host.Get(limitedBundle, "x"));
         double y = Rt.ToNumber(Host.Get(limitedBundle, "y"));
         const double margin = 100.0;
-        if (x < margin || x > stageW + margin || y < 0 || y > stageH)
+        if (!PlacedFromFile || x < margin || x > stageW + margin || y < 0 || y > stageH)
         {
             var (dx, dy) = DefaultBadgePosition(stageW);
             Host.Set(limitedBundle, "x", (double)dx);
