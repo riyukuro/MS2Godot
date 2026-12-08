@@ -223,9 +223,7 @@ public static class MeratMarketRows
     /// "banner" and its image) or "normal" with bg{m_n9c}; then vfunc_7, the price (FUN_1409be940), SetRemainAndSoldOut, vfunc_8
     /// and isPcBang (m_n10c above 0). The home row's own vfunc_7 / vfunc_8 replace the limited ones.
     /// STILL-OPEN: desc (vfunc_7 @0x1409be500 / home @0x1409c0170): the dates go through FUN_141b70f90, which has no recovered
-    /// body, and the buy limit / level texts (FUN_1409e3050, GetLevelLimitText) are not ported, so desc is not set; the random
-    /// sale price of a type 7 / 8 product with a random sale id (SetRandomPaybackPrice @0x1409bef00, FUN_1409bf300) needs
-    /// IsNotRecentDayChange (IsRandomSaleExpired @0x1406a0090) and is not set.
+    /// body, and the buy limit / level texts (FUN_1409e3050, GetLevelLimitText) are not ported, so desc is not set.
     /// </summary>
     public static Dictionary<string, object> Limited(MeratProduct p, MeratBanner banner, MeratRowEnv env, int productType = 1)
     {
@@ -280,11 +278,41 @@ public static class MeratMarketRows
         return row;
     }
 
-    /// <summary>FUN_1409be940 (@0x1409be940): FUN_1409be9b0 for every type, a type 7 / 8 product only while it has no random
-    /// sale id (IsRandomSaleExpired's first test).</summary>
+    /// <summary>
+    /// ASMeratMarketLimitedProduct::vfunc_2 (@0x1409be1f0, asitemslot.cpp:2241-2257): partial update row for
+    /// updateItemData (productOID, price/random sale fields, remain/soldOut, expired/home times, isPcBang) without
+    /// bgPath so MeratMarketLimitedItemRenderer.updateData does not invoke updateBannerBg and wipe a normal background.
+    /// </summary>
+    public static Dictionary<string, object> Update(MeratProduct p, MeratRowEnv env, bool home)
+    {
+        if (p?.Premium is not { } m) return null;
+        var row = new Dictionary<string, object> { ["productOID"] = Key(p.Key) };
+        Price(row, m, env);
+        RemainAndSoldOut(row, m, env.Model);
+        if (home) HomeTimes(row, m, env.Now);
+        else row["expired"] = !MeratProductRules.IsSelling(m, env.Now);
+        if (!home) row["itemName"] = m.Name ?? "";   // vfunc_7: limited sets itemName, home sets only desc
+        row["isPcBang"] = m.PcCafe > 0;
+        return row;
+    }
+
+    /// <summary>ASMeratMarketLimitedProduct::FUN_1409be940 (@0x1409be940, asitemslot.cpp:2298-2311): dispatches type 7
+    /// to SetRandomPaybackPrice (@0x1409bef00), type 8 to FUN_1409bf300 (@0x1409bf300), and all other types to
+    /// FUN_1409be9b0 (@0x1409be9b0).</summary>
     static void Price(Dictionary<string, object> row, MeratPremiumProduct m, MeratRowEnv env)
     {
-        if ((m.Type == 7 || m.Type == 8) && m.RandomSale != 0) return;
+        switch (m.Type)
+        {
+            case 7: SetRandomPaybackPrice(row, m, env); break;
+            case 8: SetRandomDiscountPrice(row, m, env); break;
+            default: SetRegularPrice(row, m, env); break;
+        }
+    }
+
+    /// <summary>ASMeratMarketLimitedProduct::FUN_1409be9b0 (@0x1409be9b0, asitemslot.cpp:2314-2352): regular currency
+    /// 1 and 2 prices (and the fallback for expired/unpicked type 7 and 8 rows).</summary>
+    static void SetRegularPrice(Dictionary<string, object> row, MeratPremiumProduct m, MeratRowEnv env)
+    {
         bool free = false;
         int flags = m.Currency;
         if ((flags & 1) != 0)
@@ -301,6 +329,78 @@ public static class MeratMarketRows
             long price = m.Price, sale = env.SalePrice(m);
             row["price2"] = price > sale ? AchieveTexts.Group(price) : "";
             row["salePrice2"] = MeratLarge(env.Model, MoneyKind(2), sale);
+            row["priceType2"] = 2;
+        }
+    }
+
+    /// <summary>ASMeratMarketLimitedProduct::SetRandomPaybackPrice (@0x1409bef00, asitemslot.cpp:2355-2393): falls back
+    /// to FUN_1409be9b0 when IsRandomSaleExpired; otherwise sets randomSaleID, randomExpiredDate, salePrice, empty price
+    /// and formatted randomPaybackPrice (s_meratmarket_random_payback of FUN_1418fec90(kind, GetPaybackPrice)).</summary>
+    static void SetRandomPaybackPrice(Dictionary<string, object> row, MeratPremiumProduct m, MeratRowEnv env)
+    {
+        if (MeratProductRules.IsRandomSaleExpired(m, env.Now))
+        {
+            SetRegularPrice(row, m, env);
+            return;
+        }
+        row["randomSaleID"] = (uint)m.RandomSale;
+        row["randomExpiredDate"] = MeratProductRules.RandomSellDayText(env.Model, m);
+        int flags = m.Currency;
+        bool red = env.Model.IsFeatureEnabled(Feature.RedMerat);
+        string paybackFmt = env.Model.Tables.Common("s_meratmarket_random_payback") ?? "";
+        long sale = env.SalePrice(m);
+        long payback = MeratProductRules.PaybackPrice(m.SalePrice, m.RandomRate);
+        if ((flags & 1) != 0)
+        {
+            int kind = MoneyKind(1);
+            string paybackText = ShopController.FormatCurrencyPrice(env.Model.Tables, red, kind, payback);
+            row["price"] = "";
+            row["salePrice"] = MeratLarge(env.Model, kind, sale);
+            row["randomPaybackPrice"] = Ms2.Quest.ClientFormat.Format(paybackFmt, paybackText);
+            row["priceType"] = 1;
+        }
+        if ((flags & 2) != 0)
+        {
+            int kind = MoneyKind(2);
+            string paybackText = ShopController.FormatCurrencyPrice(env.Model.Tables, red, kind, payback);
+            row["price2"] = "";
+            row["salePrice2"] = MeratLarge(env.Model, kind, sale);
+            row["randomPaybackPrice2"] = Ms2.Quest.ClientFormat.Format(paybackFmt, paybackText);
+            row["priceType2"] = 2;
+        }
+    }
+
+    /// <summary>ASMeratMarketLimitedProduct::FUN_1409bf300 (@0x1409bf300, asitemslot.cpp:2396-2434): falls back to
+    /// FUN_1409be9b0 when IsRandomSaleExpired; otherwise sets randomSaleID, randomExpiredDate, grouped original price,
+    /// discounted salePrice (GetSalePrice -> FUN_1406a61c0) and randomCouponRate (s_meratmarket_random_sale).</summary>
+    static void SetRandomDiscountPrice(Dictionary<string, object> row, MeratPremiumProduct m, MeratRowEnv env)
+    {
+        if (MeratProductRules.IsRandomSaleExpired(m, env.Now))
+        {
+            SetRegularPrice(row, m, env);
+            return;
+        }
+        row["randomSaleID"] = (uint)m.RandomSale;
+        row["randomExpiredDate"] = MeratProductRules.RandomSellDayText(env.Model, m);
+        int flags = m.Currency;
+        string rateFmt = env.Model.Tables.Common("s_meratmarket_random_sale") ?? "";
+        string priceText = AchieveTexts.Group(m.Price);
+        long sale = env.SalePrice(m);
+        string rateText = Ms2.Quest.ClientFormat.Format(rateFmt, (uint)m.RandomRate);
+        if ((flags & 1) != 0)
+        {
+            int kind = MoneyKind(1);
+            row["price"] = priceText;
+            row["salePrice"] = MeratLarge(env.Model, kind, sale);
+            row["randomCouponRate"] = rateText;
+            row["priceType"] = 1;
+        }
+        if ((flags & 2) != 0)
+        {
+            int kind = MoneyKind(2);
+            row["price2"] = priceText;
+            row["salePrice2"] = MeratLarge(env.Model, kind, sale);
+            row["randomCouponRate2"] = rateText;
             row["priceType2"] = 2;
         }
     }
@@ -353,7 +453,7 @@ public sealed class MeratRowEnv
     public UiModel Model;
     /// <summary>GetServerTime, unix seconds.</summary>
     public long Now;
-    public Func<MeratPremiumProduct, long> SalePrice = p => p.SalePrice;
+    public Func<MeratPremiumProduct, long> SalePrice = MeratProductRules.DefaultSalePrice;
 }
 
 /// <summary>MeratMarketShopBannerInfo (FUN_141347c30 @0x141347c30): one banner of the market (AdBannerManagerCli's "merat"

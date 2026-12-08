@@ -148,6 +148,45 @@ public static class MeratProductRules
     public static bool IsEventPeriod(MeratPremiumProduct p, long now) =>
         !(p.EventStart == 0 && p.EventEnd == 0) && now >= p.EventStart && now <= p.EventEnd && !IsSelling(p, now);
 
+    /// <summary>CDBPremiumProduct::IsRandomSaleExpired (@0x1406a0090, meratmarketbasketinfo.cpp:830-837):
+    /// expired when RandomSale == 0 or RandomSaleDay is not on the current server day (IsNotRecentDayChange @0x14086ace0,
+    /// timeutil.cpp:344-359).</summary>
+    public static bool IsRandomSaleExpired(MeratPremiumProduct p, long now) =>
+        p == null || p.RandomSale == 0 || Ms2.Net.MsTime.IsNotRecentDayChange(p.RandomSaleDay, now) != 0;
+
+    /// <summary>CDBPremiumProduct::GetPaybackPrice (@0x1406a0270) / FUN_1406a6150 (@0x1406a6150, meratmarketbasketinfo.cpp:871-877, 2683-2691):
+    /// the rate percent of <paramref name="salePrice"/>, capped at 100%.</summary>
+    public static long PaybackPrice(long salePrice, int rate)
+    {
+        if (salePrice <= 0 || rate <= 0) return 0;
+        long pct = Math.Min((long)rate, 100L);
+        return salePrice * pct / 100;
+    }
+
+    /// <summary>CDBPremiumProduct::GetSalePrice (@0x14069f980) for type 8 / FUN_1406a61c0 (@0x1406a61c0, meratmarketbasketinfo.cpp:689-691, 2695-2701):
+    /// <paramref name="salePrice"/> less the rate percent, or 0 when price or rate is 0.</summary>
+    public static long DiscountPrice(long salePrice, int rate)
+    {
+        if (salePrice == 0 || rate <= 0) return 0;
+        long pct = 100L - Math.Min((long)rate, 100L);
+        return salePrice * pct / 100;
+    }
+
+    /// <summary>CDBPremiumProduct::GetSalePrice (@0x14069f980, meratmarketbasketinfo.cpp:685-691) without shop sale events:
+    /// type 8 applies DiscountPrice(SalePrice, RandomRate); every other type returns SalePrice.</summary>
+    public static long DefaultSalePrice(MeratPremiumProduct p) =>
+        p == null ? 0 : p.Type == 8 ? DiscountPrice(p.SalePrice, p.RandomRate) : p.SalePrice;
+
+    /// <summary>CDBPremiumProduct::GetSellDayText (@0x1406a02c0, meratmarketbasketinfo.cpp:881-895): formats
+    /// s_meratmarket_tooltip_sell_day with the server-zone year, month and day of RandomSaleDay for type 7 / 8.</summary>
+    public static string RandomSellDayText(UiModel model, MeratPremiumProduct p)
+    {
+        if (p == null || p.Type is not (7 or 8) || p.RandomSaleDay == 0) return "";
+        var tm = Ms2.Net.MsTime.LocalTm(p.RandomSaleDay);
+        string fmt = model?.Tables.Common("s_meratmarket_tooltip_sell_day") ?? "";
+        return string.IsNullOrEmpty(fmt) ? "" : Ms2.Quest.ClientFormat.Format(fmt, tm.Year, tm.Month, tm.Day);
+    }
+
     /// <summary>CMeratMarketPremiumProduct::IsGiftable(0) (@0x1406a1c70, meratmarketbasketinfo.cpp:1384-1396) with
     /// FUN_1406a5840 (:2539): requires features 0x45 (Gift) and 0x47 (GiftPremium), Giftable (m_n58) != 0, BuyLimit == 0,
     /// and Type == 1.</summary>

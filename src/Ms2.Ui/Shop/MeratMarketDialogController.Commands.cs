@@ -947,8 +947,7 @@ public sealed partial class MeratMarketDialogController
 
     /// <summary>CDBPremiumProduct::IsRandomSaleExpired (@0x1406a0090, meratmarketbasketinfo.cpp:830-837):
     /// expired when RandomSale == 0 or RandomSaleDay is not on the current server day (IsNotRecentDayChange).</summary>
-    public bool IsRandomSaleExpired(MeratPremiumProduct p) =>
-        p == null || p.RandomSale == 0 || Ms2.Net.MsTime.IsNotRecentDayChange(p.RandomSaleDay, Buyer.ServerTime()) != 0;
+    public bool IsRandomSaleExpired(MeratPremiumProduct p) => MeratProductRules.IsRandomSaleExpired(p, Buyer.ServerTime());
 
     void OnClickBuy(object[] args)
     {
@@ -1032,23 +1031,49 @@ public sealed partial class MeratMarketDialogController
         if (coinId != 0) OpenCoinShop?.Invoke(coinId);
     }
 
-    /// <summary>ShowProduct (@0x1412ec020, uimeratmarketdialog.cpp:1060): refreshes a single product row on its page.</summary>
+    /// <summary>ShowProduct (@0x1412ebc40, uimeratmarketdialog.cpp:1060): refreshes a single product row on its page
+    /// using ASMeratMarketLimitedProduct::vfunc_2 (@0x1409be1f0) for limited/home cards.</summary>
     public void ShowProduct(MeratProduct p)
     {
         if (Host?.Entity == null || p == null) return;
         var env = RowEnv();
         if (p.Kind == 0 && p.Premium is { Type: 3 })
         {
-            if (Page(7) is { } p7 && MeratMarketRows.Limited(p, null, env) is { } r7) Host.Invoke(p7, "updateItemData", Host.ToAs(r7));
+            if (Page(7) is { } p7 && MeratMarketRows.Update(p, env, home: false) is { } r7) Host.Invoke(p7, "updateItemData", Host.ToAs(r7));
         }
         else if ((p.Kind == 0 && p.Premium is { Type: 6 or 7 or 8 }) || Tab == 0)
         {
-            if (Page(0) is { } p0 && MeratMarketRows.Home(p, null, env) is { } r0) Host.Invoke(p0, "updateItemData", Host.ToAs(r0));
+            if (Page(0) is { } p0 && MeratMarketRows.Update(p, env, home: true) is { } r0) Host.Invoke(p0, "updateItemData", Host.ToAs(r0));
         }
         else if (Page(Tab) is { } pt && MeratMarketRows.Product(p, env, Tab == 4, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } rt)
         {
             Host.Invoke(pt, "updateItemData", Host.ToAs(rt));
         }
+    }
+
+    /// <summary>CMeratMarketMan::RefreshRandomSaleProducts (@0x140d553a0, meratmarketman.cpp:690-717), invoked once
+    /// per server second from UIMeratMarketDialog::vfunc_72 (@0x1412eb730, uimeratmarketdialog.cpp:974-985): refreshes
+    /// type 7 / 8 cards on day rollover and clears expired active picks.</summary>
+    public void RefreshRandomSaleProducts(long now)
+    {
+        if (Held == null) return;
+        bool dayChanged = lastRandomRefreshTime != 0 && Ms2.Net.MsTime.IsNotRecentDayChange(lastRandomRefreshTime, now) != 0;
+        var list = Held.Premium;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var p = list[i];
+            if (p == null || p.Kind != 0 || p.Premium is not { Type: 7 or 8 } prem) continue;
+            if (dayChanged)
+            {
+                if (prem.RandomSale != 0 && MeratProductRules.IsRandomSaleExpired(prem, now)) prem.RandomSale = 0;
+                ShowProduct(p);
+                continue;
+            }
+            if (prem.RandomSale == 0 || !MeratProductRules.IsRandomSaleExpired(prem, now)) continue;
+            prem.RandomSale = 0;
+            ShowProduct(p);
+        }
+        lastRandomRefreshTime = now;
     }
 
     /// <summary>Opens UIRandomCoupon (0x4f99) with (mode, value, couponKind, sellDayText, product) from mode 0x72
@@ -1066,10 +1091,10 @@ public sealed partial class MeratMarketDialogController
         prem.RandomRate = pick.Rate;
         prem.RandomCount = pick.Count;
         prem.RandomSaleDay = pick.SaleDay;
-        string sellDay = FormatRandomSellDay(prem.RandomSaleDay);
+        string sellDay = MeratProductRules.RandomSellDayText(Model, prem);
         if (prem.Type == 7)
         {
-            long payback = ComputePaybackPrice(prem.SalePrice, prem.RandomRate);
+            long payback = MeratProductRules.PaybackPrice(prem.SalePrice, prem.RandomRate);
             OpenRandomCouponPick?.Invoke(1, (int)payback, pick.Count, sellDay, product);
         }
         else
@@ -1079,21 +1104,7 @@ public sealed partial class MeratMarketDialogController
     }
 
     /// <summary>CDBPremiumProduct::GetPaybackPrice (@0x1406a0270) / FUN_1406a6150 (meratmarketbasketinfo.cpp:871,2683).</summary>
-    public static long ComputePaybackPrice(long salePrice, int rate)
-    {
-        if (salePrice <= 0 || rate <= 0) return 0;
-        long pct = Math.Min((long)rate, 100L);
-        return salePrice * pct / 100;
-    }
-
-    /// <summary>CDBPremiumProduct::GetSellDayText (@0x1406a02c0, meratmarketbasketinfo.cpp:881).</summary>
-    string FormatRandomSellDay(long saleDay)
-    {
-        if (saleDay == 0) return "";
-        var tm = Ms2.Net.MsTime.LocalTm(saleDay);
-        string fmt = CommonKey("s_meratmarket_tooltip_sell_day");
-        return string.IsNullOrEmpty(fmt) ? "" : ClientFormat.Format(fmt, tm.Year, tm.Month, tm.Day);
-    }
+    public static long ComputePaybackPrice(long salePrice, int rate) => MeratProductRules.PaybackPrice(salePrice, rate);
 
     /// <summary>OnProductSelected (@0x14130ea00, uimeratmarketdialog.cpp:6335): called by UIRandomCoupon onButtonShow.</summary>
     public void OnProductSelected(MeratProduct p)
@@ -1344,6 +1355,16 @@ public sealed partial class MeratMarketDialogController
             {
                 int v = (int)Rt.ToNumber(pt);
                 if (v is 1 or 2) return v;
+            }
+            var btn = Host.Get(arg, "buyBtnData");
+            if (!Rt.IsNullish(btn))
+            {
+                var bpt = Host.Get(btn, "priceType");
+                if (!Rt.IsNullish(bpt))
+                {
+                    int v = (int)Rt.ToNumber(bpt);
+                    if (v is 1 or 2) return v;
+                }
             }
         }
         return ProductCurrency(p);

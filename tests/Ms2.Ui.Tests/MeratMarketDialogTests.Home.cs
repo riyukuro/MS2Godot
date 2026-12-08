@@ -338,4 +338,235 @@ public partial class MeratMarketDialogTests
         Assert.That(c.PendingSearchText, Is.Null);
         Assert.That(errs, Is.Empty);
     }
+
+    static MeretMarketBrowse ReadRandomPickPacket(int productId, int saleId, int rate, byte effectLevel, long saleDay)
+    {
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        w.WriteByte(0x72);
+        w.WriteInt(productId);
+        w.WriteInt(saleId);
+        w.WriteInt(rate);
+        w.WriteByte(effectLevel);
+        w.WriteLong(saleDay);
+        return MeretMarketBrowse.Read(
+            new Maple2.PacketLib.Tools.ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()),
+            Ms2.Net.ProtocolProfile.Kms2525);
+    }
+
+    /// <summary>ASMeratMarketLimitedProduct::FUN_1409be940 (@0x1409be940, asitemslot.cpp:2298-2434), SetRandomPaybackPrice
+    /// (@0x1409bef00), FUN_1409bf300 (@0x1409bf300), CDBPremiumProduct::GetSalePrice (@0x14069f980, meratmarketbasketinfo.cpp:685-691),
+    /// and IsRandomSaleExpired (@0x1406a0090, :830-837): type 7 and type 8 Home card fields before pick, after active pick
+    /// (single and dual currency), when expired, and on partial vfunc_2 updates (no bgPath).</summary>
+    [Test, GameData]
+    public void RandomSaleRowsFormatType7AndType8BeforeAfterPickAndExpiry()
+    {
+        var (t, model) = Tables();
+        int item = OtherItem(t);
+        var env = new MeratRowEnv { Model = model, Now = Now };
+
+        // Type 8 before pick: expired (RandomSale == 0) -> regular price fallback, no randomSaleID / randomCouponRate / randomExpiredDate
+        var p8 = Ad(90000007, m => { m.Type = 8; m.ItemId = item; m.BannerTag = 2; m.Currency = 3; m.Price = 7900; m.SalePrice = 7900; });
+        var before8 = MeratMarketRows.Home(p8, null, env);
+        Assert.That(before8["productUIType"], Is.EqualTo(3));
+        Assert.That(before8.ContainsKey("randomSaleID"), Is.False);
+        Assert.That(before8.ContainsKey("randomCouponRate"), Is.False);
+        Assert.That(before8.ContainsKey("randomExpiredDate"), Is.False);
+        Assert.That((before8["priceType"], before8["priceType2"]), Is.EqualTo((1, 2)));
+
+        // Type 8 after pick today (rate 30 -> 7900 * 70 / 100 = 5530)
+        p8.Premium.RandomSale = 14;
+        p8.Premium.RandomRate = 30;
+        p8.Premium.RandomCount = 2;
+        p8.Premium.RandomSaleDay = Now;
+        var after8 = MeratMarketRows.Home(p8, null, env);
+        string expectedDate = MeratProductRules.RandomSellDayText(model, p8.Premium);
+        string expectedRate = Ms2.Quest.ClientFormat.Format(t.Common("s_meratmarket_random_sale") ?? "", 30u);
+        Assert.That(after8["randomSaleID"], Is.EqualTo(14u));
+        Assert.That(after8["randomExpiredDate"], Is.EqualTo(expectedDate));
+        Assert.That(after8["price"], Is.EqualTo("7,900"));
+        Assert.That(after8["salePrice"], Is.EqualTo(MeratMarketRows.MeratLarge(model, 3, 5530)));
+        Assert.That(after8["randomCouponRate"], Is.EqualTo(expectedRate));
+        Assert.That(after8["priceType"], Is.EqualTo(1));
+        Assert.That(after8["price2"], Is.EqualTo("7,900"));
+        Assert.That(after8["salePrice2"], Is.EqualTo(MeratMarketRows.MeratLarge(model, 9, 5530)));
+        Assert.That(after8["randomCouponRate2"], Is.EqualTo(expectedRate));
+        Assert.That(after8["priceType2"], Is.EqualTo(2));
+
+        // Partial vfunc_2 update row carries price/random fields without bgPath
+        var upd8 = MeratMarketRows.Update(p8, env, home: true);
+        Assert.That(upd8.ContainsKey("bgPath"), Is.False);
+        Assert.That((upd8["randomSaleID"], upd8["salePrice"], upd8["randomCouponRate"]),
+            Is.EqualTo((14u, MeratMarketRows.MeratLarge(model, 3, 5530), expectedRate)));
+
+        // Type 8 with yesterday's pick -> IsRandomSaleExpired -> falls back to unpicked (no randomSaleID)
+        p8.Premium.RandomSaleDay = Now - 86400;
+        var expired8 = MeratMarketRows.Home(p8, null, env);
+        Assert.That(expired8.ContainsKey("randomSaleID"), Is.False);
+        Assert.That(expired8.ContainsKey("randomCouponRate"), Is.False);
+        Assert.That(expired8.ContainsKey("randomExpiredDate"), Is.False);
+
+        // Type 7 after active pick today (SalePrice 800, rate 25 -> payback 200)
+        var p7 = Ad(90000008, m =>
+        {
+            m.Type = 7; m.ItemId = item; m.BannerTag = 1; m.Currency = 3; m.Price = 1000; m.SalePrice = 800;
+            m.RandomSale = 5; m.RandomRate = 25; m.RandomCount = 3; m.RandomSaleDay = Now;
+        });
+        var after7 = MeratMarketRows.Home(p7, null, env);
+        string expectedPayback1 = Ms2.Quest.ClientFormat.Format(t.Common("s_meratmarket_random_payback") ?? "",
+            ShopController.FormatCurrencyPrice(t, model.IsFeatureEnabled(Feature.RedMerat), 3, 200));
+        string expectedPayback2 = Ms2.Quest.ClientFormat.Format(t.Common("s_meratmarket_random_payback") ?? "",
+            ShopController.FormatCurrencyPrice(t, model.IsFeatureEnabled(Feature.RedMerat), 9, 200));
+        Assert.That(after7["productUIType"], Is.EqualTo(2));
+        Assert.That(after7["randomSaleID"], Is.EqualTo(5u));
+        Assert.That(after7["randomExpiredDate"], Is.EqualTo(MeratProductRules.RandomSellDayText(model, p7.Premium)));
+        Assert.That(after7["price"], Is.EqualTo(""));
+        Assert.That(after7["salePrice"], Is.EqualTo(MeratMarketRows.MeratLarge(model, 3, 800)));
+        Assert.That(after7["randomPaybackPrice"], Is.EqualTo(expectedPayback1));
+        Assert.That(after7["priceType"], Is.EqualTo(1));
+        Assert.That(after7["price2"], Is.EqualTo(""));
+        Assert.That(after7["salePrice2"], Is.EqualTo(MeratMarketRows.MeratLarge(model, 9, 800)));
+        Assert.That(after7["randomPaybackPrice2"], Is.EqualTo(expectedPayback2));
+        Assert.That(after7["priceType2"], Is.EqualTo(2));
+
+        // Type 7 expired -> omits randomSaleID and randomPaybackPrice
+        p7.Premium.RandomSaleDay = Now - 86400;
+        var expired7 = MeratMarketRows.Home(p7, null, env);
+        Assert.That(expired7.ContainsKey("randomSaleID"), Is.False);
+        Assert.That(expired7.ContainsKey("randomPaybackPrice"), Is.False);
+    }
+
+    static string ExpectedSellDay(GameTables t, long saleDay)
+    {
+        var tm = Ms2.Net.MsTime.LocalTm(saleDay);
+        return Ms2.Quest.ClientFormat.Format(t.Common("s_meratmarket_tooltip_sell_day") ?? "", tm.Year, tm.Month, tm.Day);
+    }
+
+    /// <summary>End-to-end reply 0x72 (CMeratMarketMan::OnRandomCouponPick @0x140d5e970, meratmarketman.cpp:2581) ->
+    /// UIRandomCoupon (SetProduct + SetPick with effectLevel) -> onButtonShow -> OnProductSelected -> ShowProduct
+    /// (updateItemData) updates the live Home card renderer on uimeratmarketdialog; advancing to the next server day
+    /// runs RefreshRandomSaleProducts (@0x140d553a0, meratmarketman.cpp:690-717) and reverts both cards to pick mode.</summary>
+    [Test, GameData]
+    public void RandomCouponPickPacket0x72UpdatesLiveHomeCardAndDayRolloverRevertsIt()
+    {
+        var (t, model) = Tables();
+        int item = OtherItem(t);
+        long now = Now;
+        var sounds = new List<string>();
+        var coupon = new Ms2.Ui.Hud.RandomCouponController { PlaySound = sounds.Add };
+        var market = new MeratMarketDialogController
+        {
+            Send = _ => { },
+            Feature = f => f == 0x108,
+            Categories = ShopCategoryTable.Of(packs),
+            Buyer = new MeratBuyer { HasPlayer = () => true, ServerTime = () => now },
+            OpenRandomCouponPick = (mode, a, effectLevel, sellDay, prod) =>
+            {
+                coupon.SetProduct(prod);
+                coupon.SetPick(mode, a, effectLevel, sellDay);
+            },
+        };
+        coupon.ProductSelected = p => { if (p is MeratProduct mp) market.OnProductSelected(mp); };
+        var (host, errs, tick) = Load(market, model);
+        market.Held.RandomPickArrived += market.OnRandomCouponPick;
+
+        var p8 = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(90000007, 0),
+            Premium = new MeratPremiumProduct { Id = 90000007, Type = 8, ItemId = item, Grade = 1, Currency = 1, BannerTag = 2, Price = 7900, SalePrice = 7900, JobFlags = 0xfff },
+        };
+        var p7 = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(90000008, 0),
+            Premium = new MeratPremiumProduct { Id = 90000008, Type = 7, ItemId = item, Grade = 1, Currency = 1, BannerTag = 1, Price = 1000, SalePrice = 800, JobFlags = 0xfff },
+        };
+        market.Held.Apply(new MeretMarketBrowse { Mode = 0x65, Page = 0, Products = new List<MeratProduct> { p8, p7 } });
+        market.BuildItemList(0);
+        tick();
+        Assert.That(errs, Is.Empty);
+
+        var page = market.Page(0);
+        var list = host.Get(page, "m_itemList");
+        object Renderer(int idx) => host.Invoke(list, "getRendererAt", idx);
+        bool Vis(object obj, string child) => Rt.ToBoolean(host.Get(host.Get(obj, child), "visible"));
+
+        var r8 = Renderer(0);
+        var r7 = Renderer(1);
+        // GMS2's older uimeratmarketdialog.gfx predates the random-sale renderer controls (m_randomSalePick / m_randomSaleInfo);
+        // KMS data always has uirandomcoupon.gfx and both controls.
+        bool hasRandomUi = !Rt.IsNullish(host.Get(r8, "m_randomSalePick"));
+        if (packs.FindByFileName("Resource/Gfx", "uirandomcoupon.gfx") != null)
+            Assert.That(hasRandomUi, Is.True, "KMS uimeratmarketdialog must expose m_randomSalePick");
+        if (hasRandomUi)
+        {
+            Assert.That((Vis(r8, "m_randomSalePick"), Vis(r8, "m_buy"), Vis(r8, "m_randomSaleInfo")), Is.EqualTo((true, false, false)),
+                "type 8 before pick shows pick button only");
+            Assert.That((Vis(r7, "m_randomSalePick"), Vis(r7, "m_buy"), Vis(r7, "m_randomSaleInfo")), Is.EqualTo((true, false, false)),
+                "type 7 before pick shows pick button only");
+        }
+
+        // Reply 0x72 for type 8 (product 90000007, saleId 17, rate 30%, effectLevel 2)
+        market.Held.Apply(ReadRandomPickPacket(90000007, 17, 30, 2, now));
+        Assert.That((coupon.Mode, coupon.A, coupon.Coupon), Is.EqualTo((2, 30, 2)));
+        Assert.That(sounds.Last(), Is.EqualTo("System_Random_Coupon_02"));
+        Assert.That(coupon.OnCallback("onButtonShow", Array.Empty<object>()), Is.True);
+        tick();
+        Assert.That(errs, Is.Empty);
+
+        var r8Data = host.Get(r8, "data");
+        Assert.That(Rt.ToString(host.Get(r8Data, "bgPath")), Is.EqualTo("bg2"), "vfunc_2 update omits bgPath and preserves normal background");
+        Assert.That((p8.Premium.RandomSale, p8.Premium.RandomRate, p8.Premium.RandomCount, p8.Premium.RandomSaleDay), Is.EqualTo((17, 30, 2, now)));
+        if (hasRandomUi)
+        {
+            // GMS2's older MeratMarketLimitedItemRenderer.updateData calls updateRemain only (no updatePrice); KMS updates price + randomSaleInfo.
+            Assert.That(Rt.ToString(host.Get(r8Data, "price")), Is.EqualTo("7,900"));
+            Assert.That(Rt.ToString(host.Get(r8Data, "salePrice")), Is.EqualTo(MeratMarketRows.MeratLarge(model, 3, 5530)));
+            Assert.That((Vis(r8, "m_randomSalePick"), Vis(r8, "m_buy"), Vis(r8, "m_randomSaleInfo")), Is.EqualTo((false, true, true)),
+                "type 8 after pick + onButtonShow hides pick, shows buy and random sale info");
+            var r8Info = host.Get(r8, "m_randomSaleInfo");
+            string expectedRate = Ms2.Quest.ClientFormat.Format(t.Common("s_meratmarket_random_sale") ?? "", 30u);
+            string expectedDate = ExpectedSellDay(t, now);
+            Assert.That(Rt.ToString(host.Get(host.Get(r8Info, "m_saleInfoText"), "text")), Is.EqualTo(expectedRate));
+            Assert.That(Rt.ToString(host.Get(host.Get(r8Info, "m_expiredText"), "text")), Is.EqualTo(expectedDate));
+            Assert.That((uint)Rt.ToNumber(host.Get(r8Data, "randomSaleID")), Is.EqualTo(17u));
+        }
+
+        // Reply 0x72 for type 7 (product 90000008, saleId 5, rate 25% -> payback 200, effectLevel 3)
+        market.Held.Apply(ReadRandomPickPacket(90000008, 5, 25, 3, now));
+        Assert.That((coupon.Mode, coupon.A, coupon.Coupon), Is.EqualTo((1, 200, 3)));
+        Assert.That(sounds.Last(), Is.EqualTo("System_Random_Coupon_03"));
+        Assert.That(coupon.OnCallback("onButtonShow", Array.Empty<object>()), Is.True);
+        tick();
+        Assert.That(errs, Is.Empty);
+
+        var r7Data = host.Get(r7, "data");
+        Assert.That((p7.Premium.RandomSale, p7.Premium.RandomRate, p7.Premium.RandomCount, p7.Premium.RandomSaleDay), Is.EqualTo((5, 25, 3, now)));
+        if (hasRandomUi)
+        {
+            Assert.That(Rt.ToString(host.Get(r7Data, "price")), Is.EqualTo(""));
+            Assert.That(Rt.ToString(host.Get(r7Data, "salePrice")), Is.EqualTo(MeratMarketRows.MeratLarge(model, 3, 800)));
+            Assert.That((Vis(r7, "m_randomSalePick"), Vis(r7, "m_buy"), Vis(r7, "m_randomSaleInfo")), Is.EqualTo((false, true, true)),
+                "type 7 after pick + onButtonShow hides pick, shows buy and payback info");
+            var r7Info = host.Get(r7, "m_randomSaleInfo");
+            string expectedPayback = Ms2.Quest.ClientFormat.Format(t.Common("s_meratmarket_random_payback") ?? "",
+                ShopController.FormatCurrencyPrice(t, model.IsFeatureEnabled(Feature.RedMerat), 3, 200));
+            Assert.That(Rt.ToString(host.Get(r7Data, "randomPaybackPrice")), Is.EqualTo(expectedPayback));
+            Assert.That(Rt.ToString(host.Get(host.Get(r7Info, "m_saleInfoText"), "text")), Does.Contain("200"));
+            Assert.That(Rt.ToString(host.Get(host.Get(r7Info, "m_expiredText"), "text")), Is.EqualTo(ExpectedSellDay(t, now)));
+            Assert.That((uint)Rt.ToNumber(host.Get(r7Data, "randomSaleID")), Is.EqualTo(5u));
+        }
+
+        // Advance to next server day: Tick -> RefreshRandomSaleProducts clears expired picks and reverts both live cards
+        now += 86400;
+        market.Tick();
+        tick();
+        Assert.That(errs, Is.Empty);
+        Assert.That((p8.Premium.RandomSale, p7.Premium.RandomSale), Is.EqualTo((0, 0)));
+        if (hasRandomUi)
+        {
+            Assert.That((Vis(r8, "m_randomSalePick"), Vis(r8, "m_buy"), Vis(r8, "m_randomSaleInfo")), Is.EqualTo((true, false, false)),
+                "type 8 reverts to pick button after day rollover");
+            Assert.That((Vis(r7, "m_randomSalePick"), Vis(r7, "m_buy"), Vis(r7, "m_randomSaleInfo")), Is.EqualTo((true, false, false)),
+                "type 7 reverts to pick button after day rollover");
+        }
+    }
 }

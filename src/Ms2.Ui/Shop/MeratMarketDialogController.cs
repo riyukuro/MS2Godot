@@ -111,7 +111,7 @@ public sealed partial class MeratMarketDialogController : UiController
     /// FUN_14193daf0).</summary>
     public Action<bool> ShowHelperMark = _ => { };
     /// <summary>CDBPremiumProduct::GetSalePrice with the running sale events, for the market rows.</summary>
-    public Func<MeratPremiumProduct, long> SalePrice = p => p.SalePrice;
+    public Func<MeratPremiumProduct, long> SalePrice = MeratProductRules.DefaultSalePrice;
     /// <summary>CloseDialog(0x4ec5) of OnUpdateItem: the register dialog.</summary>
     public Action CloseRegisterDialog = () => { };
     /// <summary>m_banner (ShopBannerManager): the banners keyed by their name (AddBanner, SetAt of m_strName, no case).</summary>
@@ -213,6 +213,7 @@ public sealed partial class MeratMarketDialogController : UiController
         data.Add(("useStarShop", Pc.StarPointEvent));   // IsStarPointEventActive (uimeratmarketdialog.cpp:673)
         Host.Invoke(Host.Entity, "initData", Host.Obj(data.ToArray()));
         InitAvatars();
+        lastTickSecond = lastRandomRefreshTime = Buyer.ServerTime();
         loadDone = true;
         if (queryActive) RunQuery();
     }
@@ -242,6 +243,7 @@ public sealed partial class MeratMarketDialogController : UiController
         Array.Clear(loaded);
         SendPending = SearchPending = false;
         eventTabAdded = LimitedShown = loadDone = queryOpened = bannersDirty = starShopDirty = false;
+        lastTickSecond = lastRandomRefreshTime = 0;
         ClearQuery();
         ResetPreviewState();
     }
@@ -947,10 +949,22 @@ public sealed partial class MeratMarketDialogController : UiController
         return true;
     }
 
-    /// <summary>vfunc_15 (each frame): a marked send. A search is mode 0x68 with the tab index, a shop category its list, any other category
-    /// mode 0x1b with the condition (the page fix-up of SendMeretMarketMode27: the page stepping back by four).</summary>
+    /// <summary>m_640 / m_openTime: last server second ticked (vfunc_72 @0x1412eb730) and last random-sale refresh time
+    /// (CMeratMarketMan::RefreshRandomSaleProducts @0x140d553a0, meratmarketman.cpp:690-717).</summary>
+    long lastTickSecond;
+    long lastRandomRefreshTime;
+
+    /// <summary>vfunc_15 + vfunc_72 (each frame): a marked send and the once-per-second random-sale expiry refresh.
+    /// A search is mode 0x68 with the tab index, a shop category its list, any other category mode 0x1b with the
+    /// condition (the page fix-up of SendMeretMarketMode27: the page stepping back by four).</summary>
     public void Tick()
     {
+        long now = Buyer.ServerTime();
+        if (now != lastTickSecond)
+        {
+            lastTickSecond = now;
+            if (!IsClosed && loadDone && Buyer.HasPlayer()) RefreshRandomSaleProducts(now);
+        }
         if (bannersDirty && Host?.Entity != null)
         {
             bannersDirty = false;
