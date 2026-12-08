@@ -5333,7 +5333,7 @@ public partial class HudScene : Node, IUiStageHost
             else if (name == "onclickitemenchanttransform") InventoryEnchantTransform();
             else GD.Print($"inventory: {name} is not sent (display only)");
         };
-        if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_LIVE_COMBAT_STEP"))) c.Diag += text => GD.Print($"inventory: {text}");
+        if (!string.IsNullOrEmpty(TestHooks.Env(Hook.LIVE_COMBAT_STEP))) c.Diag += text => GD.Print($"inventory: {text}");
         c.SystemNotice += SystemNotice;
         c.NoticeText += SystemNoticeText;                // FUN_141275260(id, 1, 1): the item merge shutdown, the forced talk, the function shutdown
         // the trade path (InvenSlot::TryAddToTrade): the open trade dialog heads the right-click dialogs (DAT_143af2258)
@@ -6012,7 +6012,7 @@ public partial class HudScene : Node, IUiStageHost
 
     string perfState = "loading";
     int perfFrame = -1;
-    static readonly string[] PerfDialogs = (System.Environment.GetEnvironmentVariable("MS2_PERF_OPEN") ?? "")
+    static readonly string[] PerfDialogs = (TestHooks.Env(Hook.PERF_OPEN) ?? "")
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>Opens (or closes) one of the MS2_PERF_OPEN windows.</summary>
@@ -6033,9 +6033,9 @@ public partial class HudScene : Node, IUiStageHost
         }
     }
 
-    static readonly int PerfRepeat = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_PERF_REPEAT"), out var r) && r >= 2 ? r : 2;
-    static readonly bool PerfMem = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_PERF_MEM"));
-    static readonly int PerfMemHold = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_PERF_MEM_HOLD"), out var h) ? h : 0;
+    static readonly int PerfRepeat = int.TryParse(TestHooks.Env(Hook.PERF_REPEAT), out var r) && r >= 2 ? r : 2;
+    static readonly bool PerfMem = !string.IsNullOrEmpty(TestHooks.Env(Hook.PERF_MEM));
+    static readonly int PerfMemHold = int.TryParse(TestHooks.Env(Hook.PERF_MEM_HOLD), out var h) ? h : 0;
 
     /// <summary>
     /// The end of a perf run (MS2_PERF_QUIT): exit 0, or 3 when a library with a precompiled image was bound from memory
@@ -6080,7 +6080,7 @@ public partial class HudScene : Node, IUiStageHost
         {
             int e = at - PerfDialogs.Length * Per;
             if (e == 0) { PerfMemory("end"); PerfLog.Print($"mem hold {PerfMemHold} frames, pid {System.Environment.ProcessId}"); }
-            if (e == PerfMemHold + 1 && System.Environment.GetEnvironmentVariable("MS2_PERF_QUIT") != null) PerfQuit();
+            if (e == PerfMemHold + 1 && TestHooks.Env(Hook.PERF_QUIT) != null) PerfQuit();
             return;
         }
         string d = PerfDialogs[i];
@@ -6149,7 +6149,7 @@ public partial class HudScene : Node, IUiStageHost
             PerfLog.Print($"managed heap after GC {GC.GetTotalMemory(false) / 1048576.0:0} MB");
             if (As3View.CheckRuns > 0) PerfLog.Print($"MS2_PERF_SYNCCHECK: {As3View.CheckRuns} full syncs, {As3View.CheckDiffs} differences");
         }
-        if (t == 1300 && System.Environment.GetEnvironmentVariable("MS2_PERF_QUIT") != null) PerfQuit();
+        if (t == 1300 && TestHooks.Env(Hook.PERF_QUIT) != null) PerfQuit();
     }
 
     /// <summary>Headless checks: the cut scene movie state the HUD plays when there is no live session (an offline HUD has none).</summary>

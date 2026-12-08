@@ -48,7 +48,7 @@ public sealed class CombatLayer
     public readonly HashSet<string> MissingEffects = new();
     public readonly HashSet<string> ParticleEffects = new();
     public bool ShowEffects = true;
-    static readonly bool FxTrace = System.Environment.GetEnvironmentVariable("MS2_LIVE_FX_TRACE") == "1";
+    static readonly bool FxTrace = TestHooks.Env(Hook.LIVE_FX_TRACE) == "1";
 
     public CombatLayer(PackSet packs, ModelBuilder mb, EffectTable effects, Node3D parent)
     {

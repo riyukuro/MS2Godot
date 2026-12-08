@@ -10,7 +10,7 @@ namespace Ms2Godot.Ui;
 /// </summary>
 public static class PerfLog
 {
-    public static readonly bool On = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_PERF"));
+    public static readonly bool On = !string.IsNullOrEmpty(TestHooks.Env(Hook.PERF));
     const int FrameWindow = 100;
 
     static int frames;
@@ -37,7 +37,7 @@ public static class PerfLog
     /// <summary>MS2_PERF_MAXFPS (with MS2_PERF): the frame rate cap (Engine.MaxFps) the run measures at, with vsync off.</summary>
     public static void ApplyFpsCap()
     {
-        if (!On || !int.TryParse(System.Environment.GetEnvironmentVariable("MS2_PERF_MAXFPS"), out int fps)) return;
+        if (!On || !int.TryParse(TestHooks.Env(Hook.PERF_MAXFPS), out int fps)) return;
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = fps;
         Print($"frame rate cap {fps}, vsync off");

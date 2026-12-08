@@ -19,7 +19,7 @@ public partial class LiveSession
     /// </summary>
     internal static async Task SoundRun(SceneTree tree, Func<int, Task> frames)
     {
-        string run = System.Environment.GetEnvironmentVariable("MS2_LIVE_SOUND");
+        string run = TestHooks.Env(Hook.LIVE_SOUND);
         if (string.IsNullOrEmpty(run) || tree.CurrentScene is not Ui.HudScene hud) return;
         await frames(240);
         int n = 0;

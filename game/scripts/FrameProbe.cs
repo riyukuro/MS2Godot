@@ -10,12 +10,12 @@ namespace Ms2Godot;
 /// before the first window, the device line; MS2_FRAMEPROBE_GPU=0 keeps the render time measuring off (counts only), to compare its cost.</summary>
 public sealed partial class FrameProbe : Node
 {
-    public static bool Enabled => System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") != null;
+    public static bool Enabled => TestHooks.Env(Hook.FRAMEPROBE) != null;
     const int Warm = 300, Window = 120, RenderLead = 10;
     long last, total, max; int frames, gc0; double ms, maxMs, physMs, probeMs; long objs;
 
     RenderProbe render;
-    static readonly AllocSampler Sampler = System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE") == "sites" ? new AllocSampler() : null;
+    static readonly AllocSampler Sampler = TestHooks.Env(Hook.FRAMEPROBE) == "sites" ? new AllocSampler() : null;
 
     public FrameProbe() { ProcessPriority = int.MinValue; ProcessMode = ProcessModeEnum.Always; }
 
@@ -28,7 +28,7 @@ public sealed partial class FrameProbe : Node
             // times (0 until the renderer has timed a frame, then 2 frames late) are real by the window's first frame
             if (frames == Warm - RenderLead)
             {
-                render = new RenderProbe(GetViewport(), System.Environment.GetEnvironmentVariable("MS2_FRAMEPROBE_GPU") != "0");
+                render = new RenderProbe(GetViewport(), TestHooks.Env(Hook.FRAMEPROBE_GPU) != "0");
                 GD.Print("frameprobe device " + RenderProbe.Device());
             }
             last = GC.GetAllocatedBytesForCurrentThread(); gc0 = GC.CollectionCount(0);

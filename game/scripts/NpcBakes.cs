@@ -42,7 +42,7 @@ public sealed class NpcBakes
     public static double ReadMs;
 
     /// <summary>A model not baked yet is baked before <see cref="Get"/> returns (the checks; MS2_ANIM_BAKE_WAIT=1).</summary>
-    public static bool Blocking = System.Environment.GetEnvironmentVariable("MS2_ANIM_BAKE_WAIT") == "1";
+    public static bool Blocking = TestHooks.Env(Hook.ANIM_BAKE_WAIT) == "1";
 
     static readonly PackCache<NpcBakes> sets = new();
 

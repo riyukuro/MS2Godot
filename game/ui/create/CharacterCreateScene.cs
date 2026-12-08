@@ -611,7 +611,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
             var head = img.GetRegion(new Rect2I((int)r.Left, (int)r.Top, (int)(r.Right - r.Left), (int)(r.Bottom - r.Top)));
             head.Convert(Image.Format.Rgba8);
             head.Resize(ProfileImages.ThumbnailSize, ProfileImages.ThumbnailSize, Image.Interpolation.Trilinear);
-            if (OS.GetEnvironment("MS2_PROFILE_SHOT") is { Length: > 0 } keep) head.SavePng(keep);   // the shot, for a look
+            if (TestHooks.Env(Hook.PROFILE_SHOT) is { Length: > 0 } keep) head.SavePng(keep);   // the shot, for a look
             GD.Print($"profile shot: rect {r} of {size}");
             return head.SavePngToBuffer();
         }

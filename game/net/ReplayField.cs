@@ -119,7 +119,7 @@ public partial class ReplayField : Field
         npcs = new NpcLayer(packs, builder, npcTable, this) { SpawnAnimation = new Ms2.Formats.World.FieldSpawnPoints(map.Entities).Find };
         skills = SkillTable.For(packs);
         combat = new CombatLayer(packs, builder, EffectTable.For(packs), this) { Lease = ModelLease };
-        if (System.Environment.GetEnvironmentVariable("MS2_NOPARTICLES") != null) combat.Particles = false;
+        if (TestHooks.Env(Hook.NOPARTICLES) != null) combat.Particles = false;
         npcs.Combat = combat;
         AddChild(tags = new LiveNameTags(packs));
         npcs.Tags = tags;
@@ -285,7 +285,7 @@ public partial class ReplayField : Field
     {
         int before = combat.ParticleSystemsRun;
         combat.PlayEffect(id, at, yaw, casterKind);
-        if (System.Environment.GetEnvironmentVariable("MS2_FXLOG") != null && combat.ParticleSystemsRun > before) GD.Print($"fx {id} at {replay.Stream.PlayedSeconds:F1}s systems +{combat.ParticleSystemsRun - before}");
+        if (TestHooks.Env(Hook.FXLOG) != null && combat.ParticleSystemsRun > before) GD.Print($"fx {id} at {replay.Stream.PlayedSeconds:F1}s systems +{combat.ParticleSystemsRun - before}");
     }
 
     void OnDamage(SkillDamage d)

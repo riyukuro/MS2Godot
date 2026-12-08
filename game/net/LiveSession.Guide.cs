@@ -85,7 +85,7 @@ public partial class LiveSession
             guide.Load(GuideTable.Load(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)));
             GuideManager.Current = guide;
             // MS2_GUIDE_DEBUG=1: the manager's debug log (m_nDebug, CGuideManager::ToggleDebug @0x14138d460) from the start: every trigger, open and close
-            guide.Debug = System.Environment.GetEnvironmentVariable("MS2_GUIDE_DEBUG") == "1";
+            guide.Debug = TestHooks.Env(Hook.GUIDE_DEBUG) == "1";
             GD.Print($"live: guide {guide.EntityCount} events");
         }
         catch (Exception e) { GD.PushWarning($"live: guide tables unavailable ({e.Message})"); guide = null; guideWorld = null; }

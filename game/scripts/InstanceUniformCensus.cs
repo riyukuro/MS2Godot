@@ -23,13 +23,13 @@ namespace Ms2Godot;
 /// it and the node name with digits folded), at frame 300 and every 1200 frames after.</summary>
 public sealed partial class InstanceUniformCensus : Node
 {
-    public static bool Enabled => System.Environment.GetEnvironmentVariable("MS2_IUCENSUS") != null;
+    public static bool Enabled => TestHooks.Env(Hook.IUCENSUS) != null;
     int frames;
 
     public InstanceUniformCensus() { ProcessMode = ProcessModeEnum.Always; }
 
     // MS2_IUCENSUS=<n> with n > 1: every n frames from the field's first instead (a field's entry, its npcs' spawn and regen)
-    static readonly int every = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_IUCENSUS"), out var n) && n > 1 ? n : 0;
+    static readonly int every = int.TryParse(TestHooks.Env(Hook.IUCENSUS), out var n) && n > 1 ? n : 0;
 
     public override void _Process(double delta)
     {

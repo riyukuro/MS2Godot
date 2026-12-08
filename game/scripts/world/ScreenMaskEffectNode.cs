@@ -20,7 +20,7 @@ public sealed partial class ScreenMaskEffectNode : Node3D
     /// <summary>The canvas layer of the mask.</summary>
     public const int Layer = 2;
     const string Archive = "Resource/Image";
-    static readonly bool Trace = System.Environment.GetEnvironmentVariable("MS2_LIVE_FX_TRACE") == "1";
+    static readonly bool Trace = TestHooks.Env(Hook.LIVE_FX_TRACE) == "1";
     static readonly Dictionary<string, Texture2D> textures = new();
 
     readonly ScreenMaskEffect effect;

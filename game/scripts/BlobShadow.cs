@@ -44,7 +44,7 @@ public partial class BlobShadow : MeshInstance3D
     /// itself when that is a body.</summary>
     public static BlobShadow Add(Node3D owner, float radius, float lift = 3f, CollisionObject3D exclude = null)
     {
-        if (OS.GetEnvironment("MS2_NOSHADOW") == "1" || radius <= 0 || texture == null) return null;   // before shots
+        if (TestHooks.Env(Hook.NOSHADOW) == "1" || radius <= 0 || texture == null) return null;   // before shots
         shader ??= GD.Load<Shader>("res://shaders/blob_shadow.gdshader");
         var s = new BlobShadow
         {

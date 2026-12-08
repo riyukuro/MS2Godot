@@ -97,7 +97,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>Dev: MS2_BREAKABLE_STATE="name=state[,name=state]" (name * = every marker) gives an offline field breakable list for those states.</summary>
     Ms2.Ui.BreakableObjects DevBreakables() =>
-        Net.LiveSession.Active || string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("MS2_BREAKABLE_STATE")) ? null : devBreakables = new();
+        Net.LiveSession.Active || string.IsNullOrEmpty(TestHooks.Env(Hook.BREAKABLE_STATE)) ? null : devBreakables = new();
 
     /// <summary>A trigger cube event on the map cube in the entity's cell (MakeCellKey of its position): the IsVisible
     /// the weapon pick reads (TriggerObjectCube::vfunc_2, triggeractioncli.cpp:818-822). Nothing before the cube map is built;
@@ -108,7 +108,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (devBreakables == null) return;
         var list = new List<Ms2.Net.Packets.BreakableEntry>();
-        foreach (var pair in System.Environment.GetEnvironmentVariable("MS2_BREAKABLE_STATE").Split(','))
+        foreach (var pair in TestHooks.Env(Hook.BREAKABLE_STATE).Split(','))
             if (pair.Split('=') is [var name, var st] && byte.TryParse(st, out byte state))
             {
                 // SyncA 1: the cycle runs on the clock (SyncA 0 holds a moving marker at SyncC's point of it)
@@ -208,7 +208,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             return;
         }
 
-        GlowPass.Wanted = OS.GetEnvironment("MS2_NOGLOW") != "1";   // glow twins are built only for a field with the glow pass
+        GlowPass.Wanted = TestHooks.Env(Hook.NOGLOW) != "1";   // glow twins are built only for a field with the glow pass
         var sw = System.Diagnostics.Stopwatch.StartNew();
         packs = PackSet.Shared(data);
         // --field takes an xblock name or a map id; a map id gives the xblock of that map's own fielddata entry (its <xblock name>,
@@ -428,7 +428,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         rasterSource.SizeChanged += RasterOrigin;
         bloom = new Ms2Bloom { Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
         camera.Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { bloom } };
-        if (OS.GetEnvironment("MS2_NOGLOW") != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
+        if (TestHooks.Env(Hook.NOGLOW) != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
         bloom.Glow = glow;   // set once: the render callback reads it, and with HDR off ConvertOnly returns before the read
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
         bloom.Outline = outline;

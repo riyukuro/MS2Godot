@@ -42,7 +42,7 @@ public partial class LiveSession
             if (!await Until(() => flow.Current == GameFlow.State.Lobby && tree.CurrentScene?.SceneFilePath == GameFlow.LobbyScene, 1200)) { Fail($"round {round}: no character list"); return; }
             await Frames(30);
             var listed = Session.List();
-            string pick = System.Environment.GetEnvironmentVariable("MS2_LIVE_CHAR");
+            string pick = TestHooks.Env(Hook.LIVE_CHAR);
             var first = !string.IsNullOrEmpty(pick) ? listed.FirstOrDefault(c => c.User.Name == pick) : listed.FirstOrDefault();
             if (first == null) { Fail($"round {round}: no character"); return; }
             UiBridge.Raise(UICharacterListDialogContract.Movie, UICharacterListDialogContract.ToHost.OnGameStart, first.User.CharacterId.ToString());

@@ -1299,7 +1299,7 @@ void fragment() {
 
     // MS2_PERF_FX=1: every effect's _Process timed (wall time and managed bytes allocated); from 600 frames after the first
     // effect ticks, 1200 frames are summed and printed once: instances per frame, us per instance, us and bytes per frame.
-    static readonly bool ProbeOn = System.Environment.GetEnvironmentVariable("MS2_PERF_FX") == "1";
+    static readonly bool ProbeOn = TestHooks.Env(Hook.PERF_FX) == "1";
     static ulong probeStart = ulong.MaxValue, probeLast; static int probeFrames, probeInst; static long probeTicks, probeBytes, probeFrameTicks;
     static readonly List<double> probeFrameUs = new(1300);
     static void Probe(long ticks, long bytes)
