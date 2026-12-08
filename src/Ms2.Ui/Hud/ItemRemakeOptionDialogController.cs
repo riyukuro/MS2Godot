@@ -80,6 +80,15 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
     public event Action<string> PlaySound;
     /// <summary>vfunc_85(type): NpcTalkModifyRequest of the type (100 picked, 0x66 the remake animation ended, 0x67 applied).</summary>
     public event Action<int> TalkModify;
+
+    /// <summary>FindTalkCinematic(0x4e40)->GetLowerCutGlobalY and GetIllustGlobalX (UIItemModifyDialogBase::vfunc_43): -1 without the talk window.</summary>
+    public Func<int> LowerCutGlobalY = () => -1, IllustGlobalX = () => -1;
+
+    /// <summary>UIItemRemakeOptionDialog does not override vfunc_43, so it keeps UIItemModifyDialogBase's placement (@0x1419be8e0,
+    /// uiitemenchantdialog.cpp:336-352): above the talk window's lower cut at its illustration x - 0x50
+    /// (<see cref="TalkCinematicController.PlaceBesideTalk"/>); align 1 (top centre) without the talk window.</summary>
+    public override void Layout(double stageW, double stageH) =>
+        TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
     /// <summary>KMS kind 8 (FUN_1412a3460) / GMS2 kind 6 (@0x1409eacb5): GM debug resend trigger.</summary>
     public event Action DebugResend;
     public event Action Closed;

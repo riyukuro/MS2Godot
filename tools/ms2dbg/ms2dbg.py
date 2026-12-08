@@ -42,7 +42,7 @@ COMMANDS = {
         "key": ("s", "key name, e.g. Space, Enter, A"), "text": ("s", "typed characters (each a key press and release carrying its character, as a keyboard sends them)"), "mouse": ("s", "move|left|right|middle|wheel_up|wheel_down"),
         "action": ("s", "InputMap action"), "x": ("n", "mouse x"), "y": ("n", "mouse y"),
         "pressed": ("b", "omit = press and release / click"), "strength": ("n", "action strength"),
-        "shift": ("b", "shift held"), "ctrl": ("b", "ctrl held"), "alt": ("b", "alt held")}),
+        "shift": ("b", "shift held"), "ctrl": ("b", "ctrl held"), "alt": ("b", "alt held"), "meta": ("b", "meta held")}),
     "log": ("Game log lines (print, push_error, push_warning) after sequence number since.", {
         "since": ("i", "last seq already seen (default 0)"), "max": ("i", "most lines to return")}),
     "as3": ("AS3 movies: no args lists the views; movie (+ dotted instance path) shows a display-list / variable view.", {

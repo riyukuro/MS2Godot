@@ -22,6 +22,7 @@
     <Compile Include="../../game/scripts/character/ItemLook.cs" Link="game/ItemLook.cs" />
     <Compile Include="../../game/ui/create/CreateLook.cs" Link="game/CreateLook.cs" />
     <Compile Include="../../game/ui/create/ItemCustomize.cs" Link="game/ItemCustomize.cs" />
+    <Compile Include="../../game/devtools/DevModifierState.cs" Link="game/DevModifierState.cs" />
     <Compile Include="../../game/ui/StubHudData.cs" Link="game/StubHudData.cs" />
     <Compile Include="../../game/tests/TriggerSweepRoutes.cs" Link="game/TriggerSweepRoutes.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />

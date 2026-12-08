@@ -65,7 +65,7 @@ public sealed partial class ItemTooltip
         else row["itemPet"] = d.IsPetItem;
         row["itemCash"] = d.IsCashItem;
         row["iconPath"] = d.IconPath;
-        row["itemSkin"] = d.HasSkinType;
+        row["itemSkin"] = !d.IsCustomizeIconItem && d.HasSkinType;   // @0x14052d170 @0x14052d2ad: a customize item's row gets itemSkin 0
         string name = Tables.ItemName(d.Id);                                     // GetItemDisplayName
         if (money) row["itemName"] = CommonF("s_tooltip_fmt_in_package_money", name, NumberText.Group(r.Count.ToString(CultureInfo.InvariantCulture)));
         else if (d.HasPeriod) row["itemName"] = CommonF("s_item_end_time_tooltip_expiration_prefix", name);

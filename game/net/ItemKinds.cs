@@ -35,7 +35,7 @@ public sealed class ItemKinds
     // the client loads the element of the selected environment; an item without one has no data (an empty <item id/> row).
     // GMS2 (item/<a>/<bb>/<id>.xml) gives the same CItemData::Load rows through the table's lazy index.
     (int Type, bool Skin, bool Ucc, uint SlotMax, string SlotIcon)? Row(int id) =>
-        perItem.Get(id) is { } d ? (d.Type, d.HasSkinType, d.HasCubeTextureMesh, Math.Min(d.SlotMax, 99999u), d.SlotIcon) : null;
+        perItem.Get(id) is { } d ? (d.Type, d.HasSkinType, d.HasCubeTextureMesh, Math.Min(d.SlotMax, 99999u), d.EffectiveSlotIcon) : null;
 
     bool CustomNote(int id)
     {
@@ -66,7 +66,8 @@ public sealed class ItemKinds
     /// <summary>CItemData::GetType of the item; 0 when it is not in the table.</summary>
     public int TypeOf(int id) => Row(id)?.Type ?? 0;
 
-    /// <summary>The icon path of the item's data (CItemData::GetIconPath itemdata.cpp:2070): property@slotIcon through <see cref="ItemIcon"/>; null for an unknown item.</summary>
+    /// <summary>The icon path of the item's data (KMS CItemData::GetIconPath itemdata.cpp:2070; GMS2 slotIconCustom via
+    /// <see cref="Ms2.Ui.Items.ItemData.EffectiveSlotIcon"/>): null for an unknown item.</summary>
     public string IconPath(int id) => Row(id) is { } r ? ItemIcon.Path(id, r.SlotIcon) : null;
 
     /// <summary>Whether the item id has item data (CItem::FUN_140523c40 fails without it).</summary>

@@ -74,8 +74,11 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     public event Action<int> TalkBranch;
     /// <summary>PlaySystemSound(key, ""): Enchant_ItemChoice, Enchant_Progress, Enchant_SuccessEffect, Enchant_FailEffect.</summary>
     public event Action<string> PlaySystemSound;
-    /// <summary>FindTalkCinematic(0x4e40): the NPC talk dialog the reward page and the firework go to; null when none.</summary>
+    /// <summary>FindTalkCinematic(0x4e40): the NPC talk dialog the reward page, firework and vfunc_43 layout read; null when none.</summary>
     public Func<TalkCinematicController> Talk = () => null;
+    /// <summary>Optional overrides for FindTalkCinematic(0x4e40)->GetLowerCutGlobalY and GetIllustGlobalX (defaults to <see cref="Talk"/>).</summary>
+    public Func<int> LowerCutGlobalY;
+    public Func<int> IllustGlobalX;
 
     /// <summary>The unit's sound keys (uiitemenchantdialog.cpp:81-84).</summary>
     public const string ItemChoiceSound = "Enchant_ItemChoice", ProgressSound = "Enchant_Progress",
@@ -97,6 +100,14 @@ public sealed class ItemEnchantDialogController : UiController, IDragSlotOwner
     string Fmt(string key, params object[] a) => ClientFormat.Format(T(key), a);
 
     // ---- load / close -----------------------------------------------------------------------------------------------
+
+    /// <summary>UIItemModifyDialogBase::vfunc_43 (@0x1419be8e0, uiitemenchantdialog.cpp:336-352): placed above the talk
+    /// window's lower cut at its illustration x - 0x50 (<see cref="TalkCinematicController.PlaceBesideTalk"/>); align 1
+    /// (top centre) without the talk window.</summary>
+    public override void Layout(double stageW, double stageH) =>
+        TalkCinematicController.PlaceBesideTalk(Host,
+            LowerCutGlobalY?.Invoke() ?? Talk()?.GetLowerCutGlobalY() ?? -1,
+            IllustGlobalX?.Invoke() ?? Talk()?.GetIllustGlobalX() ?? -1);
 
     /// <summary>OnLoadComplete (@0x1419bf410): initData, the hidden debug buttons, mode 0, the enchantable bag, state 0.</summary>
     public override void OnLoadComplete()
