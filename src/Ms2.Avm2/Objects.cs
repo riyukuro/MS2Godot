@@ -9,6 +9,10 @@ public abstract class MethodImpl
     /// array, an ABC body in a reused one (it copies its arguments on entry); otherwise the callee gets a fresh one,
     /// which it may keep.</summary>
     public virtual object Invoke1(object self, object arg) => Invoke(self, new[] { arg });
+    /// <summary><see cref="Invoke1"/> with two arguments.</summary>
+    public virtual object Invoke2(object self, object a0, object a1) => Invoke(self, new[] { a0, a1 });
+    /// <summary><see cref="Invoke1"/> with three arguments.</summary>
+    public virtual object Invoke3(object self, object a0, object a1, object a2) => Invoke(self, new[] { a0, a1, a2 });
     public override string ToString() => Name;
 }
 

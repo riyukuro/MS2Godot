@@ -302,21 +302,52 @@ public sealed class AbcMethod : MethodImpl
     internal bool NativeResolved;
     public override object Invoke(object self, object[] args) => Interp.Run(this, self, args);
 
-    [ThreadStatic] static object[][] ones;
-    [ThreadStatic] static int oneDepth;
+    [ThreadStatic] static object[][] ones, twos, threes;
+    [ThreadStatic] static int oneDepth, twoDepth, threeDepth;
+
+    /// <summary>Whether the call runs this movie's body, which never keeps its argument array (see <see cref="Invoke1"/>).</summary>
+    bool KeepsNoArgs => NativeResolved && NativeOverride == null && Info.Body != null;
+
+    /// <summary>The reused array of <paramref name="n"/> arguments for call depth <paramref name="depth"/> (one pool per arity).</summary>
+    static object[] Reused(ref object[][] pool, int depth, int n)
+    {
+        pool ??= new object[8][];
+        if (depth == pool.Length) Array.Resize(ref pool, depth * 2);
+        return pool[depth] ??= new object[n];
+    }
 
     /// <summary>A body (interpreted or translated) copies its arguments into locals on entry, and builds its own arrays
     /// for <c>arguments</c> and <c>...rest</c>, so it never keeps the array: the one argument goes in a reused array, one
     /// per call depth. A native body (an override, or a body the movie leaves out) gets a new one, since it may keep it.</summary>
     public override object Invoke1(object self, object arg)
     {
-        if (!NativeResolved || NativeOverride != null || Info.Body == null) return Interp.Run(this, self, new[] { arg });
-        var pool = ones ??= new object[8][];
+        if (!KeepsNoArgs) return Interp.Run(this, self, new[] { arg });
         int d = oneDepth;
-        if (d == pool.Length) { Array.Resize(ref ones, d * 2); pool = ones; }
-        var a = pool[d] ??= new object[1];
+        var a = Reused(ref ones, d, 1);
         a[0] = arg; oneDepth = d + 1;
         try { return Interp.Run(this, self, a); }
         finally { a[0] = null; oneDepth = d; }
+    }
+
+    /// <summary><see cref="Invoke1"/> with two arguments, in a reused array of two.</summary>
+    public override object Invoke2(object self, object a0, object a1)
+    {
+        if (!KeepsNoArgs) return Interp.Run(this, self, new[] { a0, a1 });
+        int d = twoDepth;
+        var a = Reused(ref twos, d, 2);
+        a[0] = a0; a[1] = a1; twoDepth = d + 1;
+        try { return Interp.Run(this, self, a); }
+        finally { a[0] = null; a[1] = null; twoDepth = d; }
+    }
+
+    /// <summary><see cref="Invoke1"/> with three arguments, in a reused array of three.</summary>
+    public override object Invoke3(object self, object a0, object a1, object a2)
+    {
+        if (!KeepsNoArgs) return Interp.Run(this, self, new[] { a0, a1, a2 });
+        int d = threeDepth;
+        var a = Reused(ref threes, d, 3);
+        a[0] = a0; a[1] = a1; a[2] = a2; threeDepth = d + 1;
+        try { return Interp.Run(this, self, a); }
+        finally { a[0] = null; a[1] = null; a[2] = null; threeDepth = d; }
     }
 }

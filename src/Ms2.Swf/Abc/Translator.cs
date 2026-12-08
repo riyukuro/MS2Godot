@@ -25,7 +25,10 @@ public sealed class Translator
     public readonly bool V4;
     public readonly Dictionary<string, int> Fallbacks = new();
 
-    public Translator(AbcFile abc, bool v4 = false) { this.abc = abc; V4 = v4; }
+    /// <summary>Calls with one to three arguments pass them without a per-call array (<c>rt.CallProperty1..3</c>,
+    /// <c>rt.Invoke1</c>, <c>Gen.CallSuper1</c>).</summary>
+    public readonly bool V5;
+    public Translator(AbcFile abc, bool v4 = false, bool v5 = false) { this.abc = abc; V4 = v4; V5 = v5; }
 
     /// <summary>The placeholder <see cref="Body"/> puts where the method's name goes.</summary>
     public const string NamePlaceholder = "@NAME@";
@@ -329,6 +332,9 @@ public sealed class Translator
         return ($"Gen.N(m, {k})", "null", "false");
     }
 
+    /// <summary>Stack slots <paramref name="from"/>.. as separate call arguments.</summary>
+    static string ArgList(int from, int count) => string.Join(", ", Enumerable.Range(from, count).Select(k => "s" + k));
+
     static string Args(int from, int count)
     {
         if (count == 0) return "Array.Empty<object>()";
@@ -398,19 +404,25 @@ public sealed class Translator
             case 0x30: return v4 ? $"Gen.At(ref c, {sdepth[i]}) = {T(0)};" : $"S.Add(({T(0)}, false));";
             case 0x31: return Push($"new AsNamespace(rt, m.Ctx.NsAt({ka}))");
             case 0x40: return Push(v4 ? $"Gen.NewFunctionV(m, {Scopes(i)}, {ka})" : $"Gen.NewFunction(m, S, {ka})");
-            case 0x41: { int f = d - 2 - a; return $"s{f} = rt.Invoke(s{f}, s{f + 1}, {Args(f + 2, a)}, \"value\");"; }
+            case 0x41:
+            {
+                int f = d - 2 - a;
+                return V5 && a == 1 ? $"s{f} = rt.Invoke1(s{f}, s{f + 1}, s{f + 2}, \"value\");" : $"s{f} = rt.Invoke(s{f}, s{f + 1}, {Args(f + 2, a)}, \"value\");";
+            }
             case 0x42: { int f = d - 1 - a; return $"s{f} = rt.Construct(s{f}, {Args(f + 1, a)}, \"value\");"; }
             case 0x43: case 0x44: return "throw rt.MakeError(\"VerifyError\", \"callmethod/callstatic not supported\");";
             case 0x45: case 0x4E:
             {
                 int r = RCount(a); int o = d - 1 - b - r; var nm = NameAt(a, ka, o + r);
-                string call = $"Gen.CallSuper(m, s{o}, {nm.Name}, {Args(o + 1 + r, b)})";
+                string call = V5 && b == 1 ? $"Gen.CallSuper1(m, s{o}, {nm.Name}, s{o + 1 + r})" : $"Gen.CallSuper(m, s{o}, {nm.Name}, {Args(o + 1 + r, b)})";
                 return x.Op == 0x45 ? $"s{o} = {call};" : call + ";";
             }
             case 0x46: case 0x4C: case 0x4F:
             {
                 int r = RCount(a); int o = d - 1 - b - r; var nm = NameAt(a, ka, o + r);
-                string call = $"rt.CallProperty(s{o}, {nm.Name}, {Args(o + 1 + r, b)}, {nm.Key}, {nm.Has})";
+                string call = V5 && b is >= 1 and <= 3
+                    ? $"rt.CallProperty{b}(s{o}, {nm.Name}, {ArgList(o + 1 + r, b)}, {nm.Key}, {nm.Has})"
+                    : $"rt.CallProperty(s{o}, {nm.Name}, {Args(o + 1 + r, b)}, {nm.Key}, {nm.Has})";
                 return x.Op != 0x4F ? $"s{o} = {call};" : call + ";";
             }
             case 0x47: return "return Rt.Undef;";
