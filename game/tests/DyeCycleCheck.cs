@@ -43,7 +43,7 @@ public partial class DyeCycleCheck : Node3D
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
-    static ShaderMaterial FirstItemMaterial(Node3D visual, int itemId)
+    static MeshInstance3D FirstItemMesh(Node3D visual, int itemId)
     {
         var skel = visual.GetNode<Skeleton3D>("Model/" + ModelBuilder.SkeletonName);
         string prefix = $"eq{itemId}_";
@@ -55,10 +55,13 @@ public partial class DyeCycleCheck : Node3D
                 || (mi.GetParent()?.GetParent()?.Name.ToString().StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ?? false);
             if (!match) continue;
             if (mi.GetSurfaceOverrideMaterial(0) is ShaderMaterial sm && !sm.GetShaderParameter(ShaderParam.Skin).AsBool())
-                return sm;
+                return mi;
         }
         return null;
     }
+
+    static ShaderMaterial FirstItemMaterial(Node3D visual, int itemId) =>
+        FirstItemMesh(visual, itemId)?.GetSurfaceOverrideMaterial(0) as ShaderMaterial;
 
     static Vector3 Color0Of(ShaderMaterial sm) => sm.GetShaderParameter(ShaderParam.Color0).AsVector3();
 
@@ -188,6 +191,32 @@ public partial class DyeCycleCheck : Node3D
                 fails.Add($"remote cap color0 did not wrap back to slot 0: got {Color0Of(remCapMat)}, want {remC0Initial}");
             if (ownTopMat != null && !Color0Of(ownTopMat).IsEqualApprox(topC0Initial))
                 fails.Add("single-colour top changed colour during multi-slot cycle");
+
+            // ModelBuilder.UseInstanceParams (ChaosLightEffect / NodeFade) replaces the surface override material;
+            // DyeCycleRig must follow the mesh's current override material instead of writing to the detached copy.
+            var ownCapMesh = FirstItemMesh(ownVisual, MultiItemId);
+            if (ownCapMesh == null)
+                fails.Add("own cap MeshInstance3D not found for UseInstanceParams check");
+            else
+            {
+                ModelBuilder.UseInstanceParams(ownCapMesh);
+                var swappedMat = ownCapMesh.GetSurfaceOverrideMaterial(0) as ShaderMaterial;
+                if (swappedMat == null || ReferenceEquals(swappedMat, ownCapMat))
+                    fails.Add("UseInstanceParams did not replace cap override ShaderMaterial");
+                else
+                {
+                    if (ownPlayer.DyeCycles.Tick(t) != 1 || ownPlayer.DyeCycles.IndexOf(0) != 1)
+                        fails.Add($"own failed to advance after UseInstanceParams at t={t}");
+                    Vector3 afterSwapC0 = Color0Of(swappedMat);
+                    if (!afterSwapC0.IsEqualApprox(ownC0Slot1))
+                        fails.Add($"cap color0 froze after UseInstanceParams: got {afterSwapC0}, want {ownC0Slot1}");
+                }
+            }
+
+            // RemotePc.Free() must drop its DyeCycles reference
+            remPc.Free();
+            if (remPc.DyeCycles != null)
+                fails.Add("RemotePc.Free() left DyeCycles non-null");
 
             // Taking off the multi-slot cap removes the DyeCycleRig
             equip.Reapply(ownVisual, singleOnly);

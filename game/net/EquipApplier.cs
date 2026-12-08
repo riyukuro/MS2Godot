@@ -241,7 +241,7 @@ public sealed class EquipApplier
         public Vec3 CapDeltaPos, CapDeltaRot;               // last FUN_1411ef2e0 pos/rot applied to capModels[0] (m_pos60 / m_pos6c)
         public float AppliedCapScale = 1f;                  // last vfunc_22 hair capscale applied to KFM roots
         public Ms2.Ui.Items.ItemColorCycle Cycle;           // CItemExtraData multi-slot colour cycle (null for single-colour items)
-        public readonly List<ShaderMaterial> CycleMaterials = new();   // reused override materials tinted on cycle ticks
+        public readonly List<MeshInstance3D> CycleMeshes = new();      // meshes whose live override material is tinted on cycle ticks
     }
 
     /// <summary>
@@ -736,8 +736,8 @@ public sealed class EquipApplier
                 {
                     var s0 = cyc.Current;
                     foreach (var n in made)
-                        if (SetColors(n, false, s0.Primary, s0.Secondary, s0.Tertiary) is { } sm && !part.CycleMaterials.Contains(sm))
-                            part.CycleMaterials.Add(sm);
+                        if (SetColors(n, false, s0.Primary, s0.Secondary, s0.Tertiary) != null && !part.CycleMeshes.Contains(n))
+                            part.CycleMeshes.Add(n);
                 }
                 else if (singleDye is { } dye)
                     foreach (var n in made) SetColors(n, false, dye.Primary, dye.Secondary, dye.Tertiary);
@@ -762,8 +762,8 @@ public sealed class EquipApplier
                 {
                     var s0 = pcyc.Current;
                     foreach (var n in p)
-                        if (SetColors(n, false, s0.Primary, s0.Secondary, s0.Tertiary) is { } sm && !part.CycleMaterials.Contains(sm))
-                            part.CycleMaterials.Add(sm);
+                        if (SetColors(n, false, s0.Primary, s0.Secondary, s0.Tertiary) != null && !part.CycleMeshes.Contains(n))
+                            part.CycleMeshes.Add(n);
                 }
                 else if (singleDye is { } pd)
                     foreach (var n in p) SetColors(n, false, pd.Primary, pd.Secondary, pd.Tertiary);
@@ -1355,7 +1355,7 @@ public sealed class EquipApplier
         List<DyeCycleRig.Entry> list = null;
         foreach (var part in look.Parts.Values)
         {
-            if (part.Cycle == null || part.CycleMaterials.Count == 0) continue;
+            if (part.Cycle == null || part.CycleMeshes.Count == 0) continue;
             list ??= new List<DyeCycleRig.Entry>();
             var colors = new DyeCycleRig.VecColors[part.Cycle.Count];
             for (int i = 0; i < colors.Length; i++)
@@ -1363,7 +1363,7 @@ public sealed class EquipApplier
                 var s = part.Cycle.SlotAt(i);
                 colors[i] = new DyeCycleRig.VecColors(V(s.Primary), V(s.Secondary), V(s.Tertiary));
             }
-            list.Add(new DyeCycleRig.Entry(part.Item.Slot, part.Cycle, colors, part.CycleMaterials.ToArray()));
+            list.Add(new DyeCycleRig.Entry(part.Item.Slot, part.Cycle, colors, part.CycleMeshes.ToArray()));
         }
         if (list != null) dyeCycles.Add(visual, new DyeCycleRig(list.ToArray()));
     }
@@ -1383,11 +1383,11 @@ public sealed class EquipApplier
             public readonly EquipSlot Slot;
             public readonly Ms2.Ui.Items.ItemColorCycle Cycle;
             public readonly VecColors[] Colors;
-            public readonly ShaderMaterial[] Materials;
+            public readonly MeshInstance3D[] Meshes;
 
-            public Entry(EquipSlot slot, Ms2.Ui.Items.ItemColorCycle cycle, VecColors[] colors, ShaderMaterial[] materials)
+            public Entry(EquipSlot slot, Ms2.Ui.Items.ItemColorCycle cycle, VecColors[] colors, MeshInstance3D[] meshes)
             {
-                Slot = slot; Cycle = cycle; Colors = colors; Materials = materials;
+                Slot = slot; Cycle = cycle; Colors = colors; Meshes = meshes;
             }
         }
 
@@ -1400,7 +1400,7 @@ public sealed class EquipApplier
         /// <summary>Current cycle index of entry <paramref name="i"/> (for checks).</summary>
         public int IndexOf(int i) => entries[i].Cycle.Index;
 
-        /// <summary>Advances every worn multi-slot item's cycle and updates only the shader parameters of materials whose slot changed.</summary>
+        /// <summary>Advances every worn multi-slot item's cycle and updates only the shader parameters of live mesh materials whose slot changed.</summary>
         public int Tick(ulong nowMs)
         {
             int updated = 0;
@@ -1409,14 +1409,24 @@ public sealed class EquipApplier
                 var e = entries[i];
                 if (!e.Cycle.Advance(nowMs)) continue;
                 var c = e.Colors[e.Cycle.Index];
-                var mats = e.Materials;
-                for (int j = 0; j < mats.Length; j++)
+                var meshes = e.Meshes;
+                for (int j = 0; j < meshes.Length; j++)
                 {
-                    var m = mats[j];
-                    if (!GodotObject.IsInstanceValid(m)) continue;
-                    m.SetShaderParameter(ShaderParam.Color0, c.C0);
-                    m.SetShaderParameter(ShaderParam.Color1, c.C1);
-                    m.SetShaderParameter(ShaderParam.Color2, c.C2);
+                    var mi = meshes[j];
+                    if (!GodotObject.IsInstanceValid(mi) || mi.IsQueuedForDeletion()) continue;
+                    var m = mi.GetSurfaceOverrideMaterial(0) as ShaderMaterial;
+                    if (m != null)
+                    {
+                        m.SetShaderParameter(ShaderParam.Color0, c.C0);
+                        m.SetShaderParameter(ShaderParam.Color1, c.C1);
+                        m.SetShaderParameter(ShaderParam.Color2, c.C2);
+                    }
+                    if (mi.MaterialOverride is ShaderMaterial ov && ov != m && !ov.GetShaderParameter(ShaderParam.Skin).AsBool())
+                    {
+                        ov.SetShaderParameter(ShaderParam.Color0, c.C0);
+                        ov.SetShaderParameter(ShaderParam.Color1, c.C1);
+                        ov.SetShaderParameter(ShaderParam.Color2, c.C2);
+                    }
                 }
                 updated++;
             }
