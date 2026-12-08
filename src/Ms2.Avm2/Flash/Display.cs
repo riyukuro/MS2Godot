@@ -261,10 +261,16 @@ public class AsDisplayObject : AsEventDispatcher
     [As] public string blendMode { get => Blend; set => Blend = value ?? "normal"; }
     [As] public bool cacheAsBitmap { get => CacheAsBitmapFlag; set => CacheAsBitmapFlag = value; }
     [As] public object opaqueBackground { get => rare?.OpaqueBackground; set { if (value != null || rare != null) Rare.OpaqueBackground = value; } }
+    /// <summary>
+    /// DisplayObject.filters, by value as Flash keeps it: the set stores copies of the list and its filters (null or an
+    /// empty list clears them, the placement's too: Common.deleteAllFilters ends in filters = null), the get hands back
+    /// copies (changing the array or a filter in it changes nothing drawn until it is set again) and, before script set
+    /// any, the placement's filters, so reading, changing and setting the list back keeps them.
+    /// </summary>
     [As] public object filters
     {
-        get => Filters as AsArray ?? new AsArray(RT);
-        set => Filters = value is AsArray a ? new AsArray(RT, a.Items) : null;
+        get => Filters is AsArray a ? AsBitmapFilter.CopyList(RT, a.Items) : AsBitmapFilter.FromPlacement(RT, PlaceFilters);
+        set => Filters = AsBitmapFilter.CopyList(RT, (value as AsArray)?.Items);
     }
     [As] public AsDisplayObject mask
     {
