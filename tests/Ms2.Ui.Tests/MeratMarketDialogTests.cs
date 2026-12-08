@@ -187,6 +187,30 @@ public partial class MeratMarketDialogTests
         Assert.That(host.Get(slot, "itemCategory"), Is.EqualTo(t.SlotName(item.Data.EquipSubtype)));
     }
 
+    /// <summary>MeratMarketRegDialog.buildUGCItems (m_itemBag.bagId = the bag, then validateNow) makes the window's own ItemBag ask
+    /// GameDataModel.getBagSlotBindings for the bag, one tile per slot: the listable item is the first row's data and the padding
+    /// rows stay empty.</summary>
+    [Test, GameData]
+    public void TheRegisterWindowsOwnGridShowsTheListableItemInItsFirstRow()
+    {
+        var (t, model) = Tables();
+        var item = Ms2.Ui.Items.Item.Create(t.Items, 13100313, 0);
+        item.Uid = 7;
+        var c = new MeratMarketRegisterDialogController { Candidates = () => new[] { item }, ShowData = _ => { }, PlaySound = _ => { } };
+        var (host, errs, _) = Load(c, model);
+        Assert.That(errs, Is.Empty);
+        for (int i = 0; i < 30; i++) host.Player.Tick();
+        var bag = host.Child("m_itemBag");
+        Assert.That(Rt.ToString(host.Get(bag, "bagId")), Is.EqualTo(MeratMarketRegisterDialogController.Bag));
+        Assert.That(Rt.ToNumber(host.Get(host.Get(bag, "dataProvider"), "length")), Is.EqualTo(c.SlotCount));
+        Assert.That(host.BindingNames, Does.Contain(MeratMarketRegisterDialogController.SlotName(0)));
+        var first = host.Get(host.Invoke(bag, "getRendererAt", 0), "data");
+        Assert.That(Rt.ToNumber(host.Get(first, "itemID")), Is.EqualTo(13100313));
+        var second = host.Get(host.Invoke(bag, "getRendererAt", 1), "data");
+        Assert.That(Rt.IsNullish(host.Get(second, "itemID")), Is.True, "a padding row has no item");
+        Assert.That(host.Unhandled, Is.Empty);
+    }
+
     [Test, GameData]
     public void TheRegisterDialogHasTheSlotFlagsOfTheClient()
     {
