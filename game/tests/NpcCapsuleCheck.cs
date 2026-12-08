@@ -145,6 +145,34 @@ public partial class NpcCapsuleCheck : Node3D
         npcs.Remove(4, false);
     }
 
+    // The Stellar Chest (npc 11004215): a solid prop whose row capsule (radius 110) is far larger than its model (136 wide, 144 high).
+    // GitHub issue #81: the player landing on it slid off the capsule's dome and a player walking at it stopped 110 plus its own
+    // radius away. The body now is a box of the model's mesh in the terrain group (the capsule leaves the player's sweep): a
+    // runner walking at the chest stops at its face, and one dropped onto it stands on its top.
+    void SolidChest()
+    {
+        var table = new Ms2.Formats.World.NpcTable(PackSet.Shared(Settings.DataDir));
+        if (table.Find(11004215) == null) { GD.Print("npc capsule check: no row 11004215 in this data, the chest check is skipped"); return; }
+        npcs.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = 5, NpcId = 11004215, Position = new System.Numerics.Vector3(1000, 0, 0) }));
+        var capsule = GetNode<StaticBody3D>("Npc5/Capsule");
+        capsule.ForceUpdateTransform();      // as Place: the body takes the root's pose now, not at the next frame
+        Check(capsule.CollisionLayer == 1u << 5, $"the chest's capsule layer {capsule.CollisionLayer:x}, not group 5 (a player's sweep leaves it out)");
+        var terrain = GetChildren().OfType<StaticBody3D>().FirstOrDefault(b => b.Name.ToString().StartsWith("TerrainBox") && b.GlobalPosition.DistanceTo(new Vector3(1000, 72, 0)) < 5);
+        Check(terrain != null, "the chest has no terrain box of its model's size");
+        var step = typeof(Player).GetMethod("MoveStep", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        runner.GlobalPosition = new Vector3(400, 0.5f, 0);
+        for (int i = 0; i < 80; i++) step.Invoke(runner, new object[] { new Vector3(10, 0, 0), 1f / 60, 0u });
+        float stopX = runner.GlobalPosition.X;
+        // dropped from above its centre: down by 10 a step, the facing is not needed
+        runner.GlobalPosition = new Vector3(1000, 400, 0);
+        for (int i = 0; i < 60; i++) step.Invoke(runner, new object[] { new Vector3(0, -10, 0), 1f / 60, 0u });
+        var stand = runner.GlobalPosition;
+        GD.Print($"npc capsule check: the runner walking at the chest (x 1000) stops at x {stopX:0.0} (its face is at 932), dropped on it stands at {stand}");
+        Check(stopX > 1000 - 68 - 60 && stopX < 1000 - 68 + 1, $"the runner stops at x {stopX:0.0}, not at the chest's face (932 less its own radius)");
+        Check(Mathf.Abs(stand.Y - 143.7f) < 8 && Mathf.Abs(stand.X - 1000) < 5, $"dropped on the chest the runner stands at {stand}, not on its top (y 143.7)");
+        npcs.Remove(5, false);
+    }
+
     // The click to move ray and its forward probe pass a live npc (FUN_140ad3740 picks block models only; FUN_140ad2830's
     // probe is groups 0x201): a click down onto the npc picks the floor under it, the probe at the npc has no hit, and the
     // probe still hits a group 0 wall. An all-layers ray (what both cast before) hits the capsule.
@@ -237,6 +265,7 @@ public partial class NpcCapsuleCheck : Node3D
             Check(dead > 250, $"a plain move stopped at the dead npc (x {dead:0})");
             GD.Print($"npc capsule check: plain move ends at x {plain:0}, the ignore-20 move at {ignored:0}, past the dead npc at {dead:0}");
             Pressed();
+            SolidChest();
         }
         foreach (var f in fails) GD.Print($"npc capsule check: FAIL {f}");
         GD.Print($"npc capsule check: {(fails.Count == 0 ? "OK" : "FAIL")}");
