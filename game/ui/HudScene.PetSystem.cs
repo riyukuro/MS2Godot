@@ -52,9 +52,13 @@ public partial class HudScene
         else OpenPetSystem();
     }
 
-    void OpenPetSystem()
+    void OpenPetSystem(int collectGroup = 0)
     {
-        if (PetSystemOpen) return;
+        if (PetSystemOpen)
+        {
+            if (collectGroup != 0) petSystem.OpenCollectTab(collectGroup);
+            return;
+        }
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("pet window: needs the live session"); return; }
         ClosePetSystemMovie();
         var c = new PetSystemDialogController();
@@ -68,7 +72,15 @@ public partial class HudScene
         c.OpenAutoItemUse = OpenItemAutoUse;
         c.AutoItemUseOpen = () => ItemAutoUseOpen;
         c.AutoItemUseAdd = item => itemAutoUse?.AddFromPetInventory(item);
-        c.Unloaded += ClosePetSystemMovie;
+        if (collectGroup != 0) c.OpenCollectTab(collectGroup);
+        // UIPetSystemDialog::vfunc_65/vfunc_67/vfunc_3 (uipetsystemdialog.cpp:107, 114, 218): UIItemEventListener item removed.
+        Action<EquipItem, bool> onItemRemoved = (e, _) =>
+        {
+            if (PetSystemOpen && petSystem == c && InventoryController.ToItem(e, hudModel.Tables.Items) is { } item)
+                c.OnItemRemoved(item);
+        };
+        live.Items.Removed += onItemRemoved;
+        c.Unloaded += () => { live.Items.Removed -= onItemRemoved; ClosePetSystemMovie(); };
         petSystem = c;
         petSystemMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         BindPetAvatar(c, petSystemMovie);
@@ -113,6 +125,9 @@ public partial class HudScene
         c.ItemSoundByUid = uid => { if (BagItem(uid) is { } i) PlayItemSound(i.Data); };   // PlayItemSoundByUid
         c.ShiftHeld = () => Input.IsKeyPressed(Key.Shift);
         c.WornFor = item => inventory?.WornCompare(item);
+        c.IsContentShutdown = id => live.ContentShutdown.IsShutdown(id);
+        c.GameExit = () => ShowGameExitBox(hudModel.Tables.Common);
+        c.GameOption = () => OpenGameOption(0);
         BindBoxAnswers();
     }
 

@@ -36,6 +36,8 @@ public abstract class PetSystemTab
     public virtual bool OnCallback(string name, object[] args) => false;
     /// <summary>vfunc_5: the page's getUserData answer, null to keep the dialog's.</summary>
     public virtual IDictionary<string, object> GetUserData(string name, object[] args) => null;
+    /// <summary>vfunc_10 (@0x140c8efd0, petsystemtabcontents.cpp:64): UIPetSystemDialog::vfunc_3 (UIItemEventListener item removed).</summary>
+    public virtual void OnItemRemoved(Items.Item item) { }
     public virtual IEnumerable<string> BagSlotBindings(string bag) => null;
     public virtual object Binding(string name) => null;
     public virtual IDictionary<string, object> SlotTooltip(string name) => null;

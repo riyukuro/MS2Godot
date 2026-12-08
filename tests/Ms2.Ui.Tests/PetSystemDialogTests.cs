@@ -1057,4 +1057,101 @@ public class PetSystemDialogTests
         Assert.That(nonPet, Is.GreaterThan(10000));
         Assert.That(withRandom, Is.GreaterThan(1000));
     }
+
+    [Test, GameData]
+    public void GameExitAndOptionCallbacksRunOnOwnAndOtherPetWindows()
+    {
+        // UIPetSystemDialog::vfunc_28 (@0x140e74120, uipetsystemdialog.cpp:172): FUN_1418fc760 handles OnGameExit / OnGameOption.
+        int exits = 0, options = 0;
+        var r = new Rig(before: x =>
+        {
+            x.C.GameExit = () => exits++;
+            x.C.GameOption = () => options++;
+        });
+        Assert.That(r.C.OnCallback("OnGameExit", Array.Empty<object>()), Is.True);
+        Assert.That(r.C.OnCallback("OnGameOption", Array.Empty<object>()), Is.True);
+        Assert.That((exits, options), Is.EqualTo((1, 1)));
+
+        int otherExits = 0, otherOptions = 0;
+        var other = new OtherPetSystemDialogController
+        {
+            GameExit = () => otherExits++,
+            GameOption = () => otherOptions++,
+        };
+        var rOther = new Rig(other);
+        Assert.That(rOther.C.OnCallback("OnGameExit", Array.Empty<object>()), Is.True);
+        Assert.That(rOther.C.OnCallback("OnGameOption", Array.Empty<object>()), Is.True);
+        Assert.That((otherExits, otherOptions), Is.EqualTo((1, 1)));
+    }
+
+    [Test, GameData]
+    public void OpenCollectTabBeforeLoadRequestsOpenAndSelectsCollectTab()
+    {
+        // UIPetSystemDialog::OpenCollectTab (@0x140e74550, uipetsystemdialog.cpp:226-240):
+        // without m_buttonBar stores m_180 and opens the dialog (FUN_141924680); OnLoadComplete selects petCollect.
+        int opens = 0;
+        var c = new PetSystemDialogController { RequestOpen = () => opens++ };
+        c.OpenCollectTab(1);
+        Assert.That(opens, Is.EqualTo(1));
+        var r = new Rig(c, before: x => x.Model.FeatureEnabled = _ => true);
+        Assert.That(r.C.Collect, Is.Not.Null);
+        Assert.That(r.C.GetCollectTabIndex(), Is.GreaterThan(0));
+    }
+
+    [Test, GameData]
+    public void ContentShutdownHidesComposeTabAndBlocksComposeEvolutionAndRemakeSends()
+    {
+        // uipetsystemdialog.cpp:337 (0x37 hides compose tab), tabcontentspetcompose.cpp:757 (0x37 -> notice 0x2f7),
+        // tabcontentspetevolution.cpp:901 (0x67 -> notice 0x2f7), tabcontentspetremakeoption.cpp:945/1017/1044 (0x4d -> notice 0x2f7).
+        var shutdowns = new HashSet<int> { 0x37 };
+        var rHidden = new Rig(before: x =>
+        {
+            x.Model.FeatureEnabled = _ => true;
+            x.C.IsContentShutdown = id => shutdowns.Contains(id);
+        });
+        Assert.That(rHidden.C.Compose, Is.Null, "content 0x37 shutdown omits compose tab");
+
+        shutdowns.Clear();
+        var notices = new List<string>();
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var r = new Rig(before: x =>
+        {
+            x.Model.FeatureEnabled = _ => true;
+            x.C.IsContentShutdown = id => shutdowns.Contains(id);
+            x.C.NoticeText = notices.Add;
+            x.C.Send = p => { sent.Add(p); return true; };
+            x.C.FindItem = uid => uid == PetUid ? x.Pet : null;
+            x.C.TabItems = tab => tab == 9 ? new[] { x.Pet } : Array.Empty<Item>();
+            x.C.GmGrade = () => 0x32;
+        });
+        Assert.That(r.C.Compose, Is.Not.Null);
+        Assert.That(r.C.Evolution, Is.Not.Null);
+        Assert.That(r.C.Remake, Is.Not.Null);
+
+        // Evolution shutdown 0x67
+        r.C.ShowTab(PetEvolutionPage.Frame, null);
+        r.C.Evolution.OnSelectPetCard(0);
+        shutdowns.Add(0x67);
+        r.C.Evolution.OnPetEnchant(true);
+        Assert.That(notices, Has.Count.EqualTo(1));
+        Assert.That(notices[0], Is.EqualTo(r.Model.Tables.Common(0x2f7)));
+        Assert.That(sent, Is.Empty);
+
+        // Remake shutdown 0x4d (normal + debug + compare)
+        notices.Clear();
+        r.C.ShowTab(PetRemakeOptionPage.Frame, null);
+        sent.Clear(); // ignore ChangeAttributes 6 on Show
+        r.C.Remake.OnSelectPetCard(0);
+        shutdowns.Add(0x4d);
+        r.C.Remake.OnPetRemakeOption(true);
+        r.C.Remake.SendDebug();
+        r.C.Remake.SendCompareEnchant("10");
+        Assert.That(notices, Has.Count.EqualTo(3));
+        Assert.That(sent, Is.Empty);
+
+        // UIPetSystemDialog::vfunc_3 (@0x140e744e0, uipetsystemdialog.cpp:218) -> TabContentsPetRemakeOption::vfunc_10
+        Assert.That(r.C.Remake.UidPet, Is.EqualTo(PetUid));
+        r.C.OnItemRemoved(r.Pet);
+        Assert.That(r.C.Remake.UidPet, Is.EqualTo(0), "item removal resets remake selection via vfunc_3 -> vfunc_10");
+    }
 }

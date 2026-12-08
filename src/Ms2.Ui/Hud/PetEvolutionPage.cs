@@ -14,7 +14,7 @@ namespace Ms2.Ui.Hud;
 /// "PetEvolutionPetEnchantTarget", the preview slot "PetEvolutionPetEnchantResult", the point bar, the cost and the submit).
 /// OnPetEnchant sends RequestPet 0x11 (<see cref="PetEvolveRequest"/>) with the points, else RequestPet 0x12
 /// (<see cref="PetEvolutionPointRequest"/>); the answers are the item updates ResponsePet 0x11 (the pet window's event 7) and
-/// 0x12 (event 8). STILL-OPEN: the content 0x67 shutdown notice (0x2f7) of the send (CContentShutdown is not kept).
+/// 0x12 (event 8). Content 0x67 shutdown shows notice 0x2f7 on send (tabcontentspetevolution.cpp:901).
 /// </summary>
 public sealed class PetEvolutionPage : PetSystemTab
 {
@@ -303,6 +303,11 @@ public sealed class PetEvolutionPage : PetSystemTab
     {
         if (PetItem is not { } pet) return;
         if (!HasPlayer) return;
+        if (c.IsContentShutdown(0x67))
+        {
+            c.NoticeText(c.Id(0x2f7));
+            return;
+        }
         state = 0;
         if (Point(pet) >= Need(pet))
         {
