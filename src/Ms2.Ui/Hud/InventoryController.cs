@@ -515,14 +515,29 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// <summary>DragSlot::vfunc_10: the slot pushed again.</summary>
     public void RefreshSlot(string name) { if (SlotIndexOf(name) is int i and >= 0) Host.Push(SlotName(i)); }
 
+    /// <summary>InvenSlot::vfunc_20 (invenslot.cpp:1299): UIDialogEventDispatcher::vfunc_3 when an inventory slot begins dragging.</summary>
+    public event Action<Item> ItemDragStarted;
+    /// <summary>InvenSlot::vfunc_21 (invenslot.cpp:1316): UIDialogEventDispatcher::vfunc_4 when an inventory slot finishes dragging.</summary>
+    public event Action ItemDragEnded;
+    /// <summary>InvenSlot::vfunc_14 case 4 (invenslot.cpp:953-959): right-clicking an equip item while FittingDollDialog leads.</summary>
+    public Action<Item> FittingDollEquip;
+
     /// <summary>
-    /// InvenSlot::vfunc_20 (invenslot.cpp:1299) for a slot with an item: the item's new flag cleared (SetNew(0)). Its
-    /// material sound and UIDialogEventDispatcher's vfunc_3 are not here.
+    /// InvenSlot::vfunc_20 (invenslot.cpp:1299) for a slot with an item: the item's new flag cleared (SetNew(0)) and
+    /// UIDialogEventDispatcher::vfunc_3 broadcast to listening dialogs (e.g. UIFittingDollDialog::vfunc_dl_3).
     /// </summary>
     public void SlotDragStarted(string name)
     {
-        if (SlotIndexOf(name) is int i and >= 0 && View?.ItemAt(View.Tab, i) is { } e) View.ClearNew(e.Uid);
+        if (SlotIndexOf(name) is int i and >= 0 && View?.ItemAt(View.Tab, i) is { } e)
+        {
+            View.ClearNew(e.Uid);
+            if (ItemDragStarted != null && Model != null && ToItem(e, Model.Tables.Items) is { } dragged)
+                ItemDragStarted(dragged);
+        }
     }
+
+    /// <summary>InvenSlot::vfunc_21 (invenslot.cpp:1316): UIDialogEventDispatcher::vfunc_4 broadcast when a bag drag ends.</summary>
+    public void SlotDragDone(string name) => ItemDragEnded?.Invoke();
 
     /// <summary>
     /// InvenSlot::vfunc_18 (invenslot.cpp:1141), something dropped on a slot of this bag. A slot of this bag: the move
@@ -949,6 +964,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (mode == 1) { TryAddToTrade(item); return; }
         if (mode == 2) { TrySellItem(item); return; }
         if (mode == 3 && BankDeposit != null) { BankDeposit(item); return; }
+        if (mode == 4 && FittingDollEquip != null) { FittingDollEquip(item); return; }   // case 4 (invenslot.cpp:953-959): put on fitting doll
         if (mode is 8 or 9 && BreakAdd != null) { BreakAdd(item); return; }              // cases 8, 9: the open break dialog lists it
         if (mode == 10 && LockSelect != null) { LockSelect(item); return; }       // case 10: the open lock dialog selects it
         if (mode == 17 && RevertSelect != null) { RevertSelect(item); return; }    // case 17: the open merge revert dialog checks and shows it
@@ -1945,6 +1961,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
             return ItemTradeRules.CanSellToShop(item, GemData, Now) ? 2 : hint ? 0 : 2;
         if (head == StoreDialogController.UiId)
             return BankAllowed(item) ? 3 : hint ? 0 : 3;
+        if (head == FittingDollDialogController.UiId)
+            return 4;
         if (head == ItemBreakDialogController.UiId || head == ItemBreakDialogController.DonationUiId)
             return BreakCanBreak(item) ? 8 : hint ? 0 : 8;
         if (head == ItemLockDialogController.UiId)       // 0x4f08: CanBeItemLocked ? 10 : hint ? 0 : 10

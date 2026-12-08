@@ -80,6 +80,8 @@ public sealed class BlueprintMarketDialogController : UiController
     public Func<long, bool> IsBlindProduct = _ => false;
     /// <summary>CUgcManager::FUN_141885d20 (uiblueprintmarketdialog.cpp:491): requests icon download for a blueprint; true when pending (uses DefaultUgcIconPath).</summary>
     public Func<MeratProduct, bool> RequestProductIcon;
+    /// <summary>Cached local icon path when a blueprint icon is already on disk (<c>CUgcItemLook::GetLocalPath</c>).</summary>
+    public Func<MeratProduct, string> CachedProductIcon;
     /// <summary>CommonResource::m_strUgcIcon (uiblueprintmarketdialog.cpp:493): fallback icon path while UGC icon downloads.</summary>
     public string DefaultUgcIconPath = "";
     public MeratPurchaseQueue Purchases { get; set; } = new();
@@ -300,6 +302,7 @@ public sealed class BlueprintMarketDialogController : UiController
             row["funcClickCalculate"] = (Func<object[], object>)(args => { Host.RT.Guard("blueprint calculate", () => OnRowClick(args, CalculateBlueprint)); return null; });
             row["funcClickModelhouse"] = (Func<object[], object>)(args => { Host.RT.Guard("blueprint model house", () => OnRowClick(args, Preview)); return null; });
             if (RequestProductIcon != null && RequestProductIcon(p)) row["iconPath"] = DefaultUgcIconPath;
+            else if (CachedProductIcon?.Invoke(p) is { Length: > 0 } cachedIcon) row["iconPath"] = cachedIcon;
             rows.Add(Host.ToAs(row));
         }
         return rows;

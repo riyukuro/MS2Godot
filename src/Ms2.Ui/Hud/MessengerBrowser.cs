@@ -974,6 +974,9 @@ public sealed class MessengerBrowser
     /// <summary>UIMessenger::vfunc_45 "menu" (@0x141a0a900, uimessenger.cpp:4674-4698): x, y, account, character, name,
     /// formatted report history; opens UIPopUpMenu (0x4e39) with menu type 4.</summary>
     public Action<float, float, long, long, string, string> OpenUserMenu;
+    /// <summary>UIMessenger::vfunc_45 "joinUGCEvent" (@0x141a0a900, uimessenger.cpp:4771-4790): (accountId, characterId, rules);
+    /// checks FUN_1418fd330 and opens the UGC OX move-home confirmation (FUN_140dff3a0).</summary>
+    public Action<long, long, Ms2.Net.Packets.UgcOxRules> JoinUgcEvent;
 
     public IReadOnlyList<(long Time, string Line)> TimedLogs => timedLogs;
     public IReadOnlyCollection<ReportLog> Reports => reports;

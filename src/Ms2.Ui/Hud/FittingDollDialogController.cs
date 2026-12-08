@@ -1,5 +1,8 @@
+using System.Globalization;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
+using Ms2.Quest;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
 
@@ -11,17 +14,13 @@ public sealed record FittingDollView(int ItemId, bool Skin, int Gender);
 /// The fitting doll window, UIFittingDollDialog (client/ms2/uifittingdolldialog.cpp, 0x141933270-0x141934c10; UI id 0x4e77, type
 /// name "FittingDollDialog" @0x141933340): the window of a cube fitting doll the home owner dresses. It shows the doll's name,
 /// description and the character / equip / emblem frames (SetDollInfo @0x141933b00), tells the movie its bag id and whether the
-/// local player owns the plot (FUN_141934070 @0x141934070), and its one callback OnTransform (vfunc_28 @0x1419339d0) asks the host
-/// whether the doll can wear the worn equipment (CanWearEquipment @0x141934430): 0 sends FittingDoll mode 3 and disables
-/// "m_transform" until the player's state is no longer 0x22 (EnableTransformButton @0x141934340, from vfunc_15), 0x16 means the
-/// bound-item confirm box was asked (string 0x303, its answer 0 sends), any other code is a notice (FUN_14121b840). The dialog opens
-/// from the action key on a doll (actionkeyobject.cpp:2167) with the doll's id (DAT_143af25f0), which closing clears.
-/// <para>STILL-OPEN: the FittingDollPC entity, the plot owner (CubeMapInformationService), the worn-item checks of CanWearEquipment
-/// (FUN_14121c870 / FUN_14121c910 and the equipment lists) and the slot bag (CreateSlotBag, FUN_14121e760) are the host's hooks
-/// below; none is ported, so the defaults answer as the client does with no doll (0xd). The inventory dialog 0x4e2d beside it
-/// (OnLoadComplete, vfunc_66) and the drag start / end events (vfunc_dl_3 / vfunc_dl_4) are not driven here either.</para>
+/// local player owns the plot (FUN_141934070 @0x141934070), opens or focuses the inventory beside it (OnLoadComplete @0x141933910,
+/// vfunc_66 @0x1419337c0), highlights matching slots on inventory drag (vfunc_dl_3 @0x141933620, vfunc_dl_4 @0x141933740),
+/// supports single-slot bag-to-doll equip (FittingDollSlot::vfunc_18 @0x14121d280 -> InvenSlot::FUN_141405a60 @0x141405a60) and
+/// doll-to-bag unequip / right-click remove (FittingDollSlot::vfunc_14 @0x14121d1d0 -> DestroyDollItem @0x14121ddc0), and its
+/// OnTransform callback (vfunc_28 @0x1419339d0) asks whether the doll can wear the worn equipment (CanWearEquipment @0x141934430).
 /// </summary>
-public sealed class FittingDollDialogController : UiController
+public sealed class FittingDollDialogController : UiController, IFittingDollSlotOwner
 {
     public const int UiId = 0x4e77;
     /// <summary>CanWearEquipment's code for the confirm box having been asked.</summary>
@@ -30,6 +29,13 @@ public sealed class FittingDollDialogController : UiController
     public const int NoDoll = 0xd;
     /// <summary>The player state (GetCurStateId) the transform runs in: the button stays off while the player is in it.</summary>
     public const int TransformState = 0x22;
+    /// <summary>s_strDestroyDollItem (fittingdollslot_2.cpp:120).</summary>
+    public const string DestroyDollItemTag = "destroy_doll_item";
+
+    /// <summary>FittingDollSlotBag::FittingDollSlotBag (@0x14121e7b0, fittingdollslot_3.cpp:54-87): the 12 equip slot ids
+    /// for skin (codi) dolls and gear dolls.</summary>
+    public static readonly int[] SkinSlots = { 6, 0xe, 0xd, 0xc, 8, 10, 9, 0x10, 7, 0xb, 5, 4 };
+    public static readonly int[] GameSlots = { 6, 0xe, 0xf, 0x11, 8, 10, 9, 0x10, 7, 0xb, 5, 4 };
 
     public override string Movie => "uifittingdolldialog";
     protected override string EntityMethod => "alignment";
@@ -62,7 +68,27 @@ public sealed class FittingDollDialogController : UiController
     /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
     public Func<bool> IsPreviewHudOn = () => true;
     /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
-    public Action<Items.Item> PreviewItem;
+    public Action<Item> PreviewItem;
+    /// <summary>FUN_140d2cfc0 (FittingDollSlot::vfunc_15 @0x14121d1f0, fittingdollslot_2.cpp:152-158): link item into chat.</summary>
+    public Action<Item> LinkItem;
+    /// <summary>FittingDollSlot::vfunc_20 / vfunc_21 (@0x14121d330 / @0x14121d4a0): plays item material sound on drag start/end.</summary>
+    public Action<Item> ItemSound;
+    /// <summary>Server time in unix seconds (CItem::IsExpired in InvenSlot::FUN_141405a60).</summary>
+    public Func<long> Now = () => 0;
+    /// <summary>Feature switch lookup (feature 0xd4 in FittingDollSlot::DestroyDollItem, fittingdollslot_2.cpp:325).</summary>
+    public Func<int, bool> Feature = _ => false;
+    /// <summary>Optional g_143ab2a90.FUN_140a66200 check for DestroyDollItem: returns (Reason, OwnerName), Reason 0 = usable.</summary>
+    public Func<Item, (int Reason, string OwnerName)> DestroyReason;
+    /// <summary>FittingDollPC::FUN_14121c9d0 (@0x14121c9d0, fittingdollslot_1.cpp:502-509): true if the bag tab for the item has space.</summary>
+    public Func<Item, bool> HasBagRoom = _ => true;
+    /// <summary>The inventory window (0x4e2d) when open, else null (UIFittingDollDialog::OnLoadComplete / vfunc_66).</summary>
+    public Func<UiController> OpenInventory = () => null;
+    /// <summary>CUIService::OpenDialog(0x4e2d) when the inventory is closed on OnLoadComplete (uifittingdolldialog.cpp:277-280).</summary>
+    public Action OpenInventoryDialog;
+    /// <summary>pInv->FUN_1422dc450() when the inventory is already open on OnLoadComplete (uifittingdolldialog.cpp:281-286).</summary>
+    public Action BringInventoryToFront;
+    /// <summary>vfunc_66 with the inventory closed: the "openWindowPos" message to the inventory with this id (uifittingdolldialog.cpp:252-261).</summary>
+    public event Action<int> InventoryWindowPos;
 
     /// <summary>m_nTransforming: the transform was sent and the button waits.</summary>
     public bool Transforming { get; private set; }
@@ -70,12 +96,56 @@ public sealed class FittingDollDialogController : UiController
     /// the next vfunc_15 rebuilds the bag and clears it.</summary>
     public bool EquipmentChanged;
 
-    /// <summary>OnLoadComplete @0x141933910: UIDialog's, then SetDollInfo and FUN_141934070.</summary>
+    /// <summary>Slot binding name for equip slot id <paramref name="slot"/> (FittingDollSlotBag::vfunc_15 @0x14121ecb0).</summary>
+    public string SlotName(int slot) => TypeName + "." + slot.ToString(CultureInfo.InvariantCulture);
+
+    int[] ActiveSlots() => Doll(DollId) is { Skin: true } ? SkinSlots : GameSlots;
+
+    bool ParseSlot(string name, out int slot)
+    {
+        slot = 0;
+        if (string.IsNullOrEmpty(name) || !name.StartsWith(TypeName + ".", StringComparison.Ordinal)) return false;
+        if (!int.TryParse(name.AsSpan(TypeName.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out slot)) return false;
+        return Array.IndexOf(ActiveSlots(), slot) >= 0;
+    }
+
+    Item SlotItem(int slot) => Model != null && Model.ItemSlots.TryGetValue(SlotName(slot), out var s) ? s.Item : null;
+
+    /// <summary>OnLoadComplete @0x141933910 (uifittingdolldialog.cpp:271-287): UIDialog's, SetDollInfo, FUN_141934070,
+    /// and opens or brings forward the inventory dialog (0x4e2d).</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
         SetDollInfo();
         TellBag();
+        if (OpenInventory() != null) BringInventoryToFront?.Invoke();
+        else OpenInventoryDialog?.Invoke();
+    }
+
+    /// <summary>vfunc_66 @0x1419337c0 (uifittingdolldialog.cpp:246-268): with inventory open, positions the two side by side
+    /// (FUN_141275c30 with ZERO offsets); with inventory closed, sends "openWindowPos" with this dialog's id (0x4e77).</summary>
+    public void PlaceBesideInventory()
+    {
+        if (Host?.Entity == null) return;
+        var place = OpenPosition();
+        if (OpenInventory() is { } inv) PlaceSideBySide(this, place, inv);
+        else InventoryWindowPos?.Invoke(UiId);
+    }
+
+    /// <summary>vfunc_dl_3 @0x141933620 (uifittingdolldialog.cpp:222-235): highlights matching equip slots when an inventory
+    /// item starts dragging (Invoke("onDragStart", Name_14021c050(primarySlot))).</summary>
+    public void OnInventoryDragStart(Item item)
+    {
+        if (IsClosed || Host?.Entity == null || item == null) return;
+        string slotName = ItemModelTable.SlotName(PrimaryEquipSlot(item));
+        Host.Invoke(Host.Entity, "onDragStart", slotName);
+    }
+
+    /// <summary>vfunc_dl_4 @0x141933740 (uifittingdolldialog.cpp:238-243): clears drag highlights when an inventory drag ends.</summary>
+    public void OnInventoryDragEnd()
+    {
+        if (IsClosed || Host?.Entity == null) return;
+        Host.Invoke(Host.Entity, "onDragEnd");
     }
 
     /// <summary>SetDollInfo @0x141933b00 (:330-365): the doll's name and description (functionDescription) and the frames
@@ -99,23 +169,46 @@ public sealed class FittingDollDialogController : UiController
         CreateBag(TypeName, DollId, d.Skin);
         Host.Set(Host.Entity, "bagID", TypeName);
         Host.Set(Host.Entity, "owner", owner ? 1 : 0);
+        foreach (int s in ActiveSlots()) Host.Push(SlotName(s));
     }
 
     public override bool OnCallback(string name, object[] args)
     {
-        if (string.Equals(name, "notifySlotUse", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(name, "notifySlotShiftClick", StringComparison.OrdinalIgnoreCase))
         {
-            if (args is not { Length: > 0 } || args[0] is not string slotName || !slotName.StartsWith(TypeName + ".", StringComparison.Ordinal))
-                return false;
-            int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
-            if (button == 1 && ActionKeyDown(0x49406))
+            // FittingDollSlot::vfunc_15 (@0x14121d1f0, fittingdollslot_2.cpp:152-158): link worn doll item into chat.
+            if (args is { Length: > 0 } && args[0] is string shiftSlot && ParseSlot(shiftSlot, out int s))
             {
-                if (PreviewItem != null && Model != null && Model.ItemSlots.TryGetValue(slotName, out var slot)
-                    && slot.Item is { } pv && IsPreviewHudOn())
-                    PreviewItem(pv);
+                if (SlotItem(s) is { } linked) LinkItem?.Invoke(linked);
                 return true;
             }
             return false;
+        }
+        if (string.Equals(name, "notifySlotUse", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args is not { Length: > 0 } || args[0] is not string slotName)
+                return false;
+            int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
+            bool parsed = ParseSlot(slotName, out int slot);
+            if (button == 1 && ActionKeyDown(0x49406))
+            {
+                Item pv = parsed ? SlotItem(slot) : null;
+                if (pv == null && Model != null && Model.ItemSlots.TryGetValue(slotName, out var info)) pv = info.Item;
+                if (pv != null && IsPreviewHudOn())
+                {
+                    PreviewItem?.Invoke(pv);
+                    return true;
+                }
+                return parsed;
+            }
+            if (!parsed) return false;
+            if (button == 1)
+            {
+                // FittingDollSlot::vfunc_14 (@0x14121d1d0, fittingdollslot_2.cpp:145-148): DestroyDollItem.
+                DestroyDollItem(slot);
+                return true;
+            }
+            return true;
         }
         if (!string.Equals(name, "OnTransform", StringComparison.OrdinalIgnoreCase)) return false;
         if (!HasPlayer()) return false;
@@ -129,6 +222,149 @@ public sealed class FittingDollDialogController : UiController
         if (result == 0) SendTransform();
         else if (result != ConfirmAsked) ShowNotice(FittingDollNotice.For(result));
         return true;
+    }
+
+    /// <summary>
+    /// InvenSlot::FUN_141405a60 (@0x141405a60, invenslot.cpp:676-714): equips a single inventory item onto the fitting doll
+    /// (called from FittingDollSlot::vfunc_18 on drag drop with the target slot, or InvenSlot::vfunc_14 case 4 on right-click
+    /// with targetSlot = 0). Checks equip type, expiry, slot match (notice 0x10), two-handed/top-bottom canonical slot (5 / 8),
+    /// and FittingDollPC::FUN_14121c910 (skin/gender), then sends FittingDoll mode 2.
+    /// </summary>
+    public bool EquipFromInventory(Item item, int targetSlot = 0)
+    {
+        if (item?.Data == null) return false;
+        if (item.Data.Type != 1) return false;                                     // FUN_14053cbc0
+        if (item.ExpiryTime > 0 && item.ExpiryTime <= Now()) return false;         // CItem::IsExpired
+        int primary = PrimaryEquipSlot(item);
+        if (primary == 0) return false;                                            // CItem::FUN_140526c30
+        if (Doll(DollId) is not { } doll) return false;
+        if (targetSlot != 0 && !ItemHasEquipSlot(item, targetSlot))
+        {
+            ShowNotice(FittingDollNotice.For(0x10));
+            return false;
+        }
+        int slotType = targetSlot == 0 ? primary : targetSlot;
+        var models = Model?.Tables.ItemModels;
+        if (WornEquipment.IsTwoHanded(item.Data, models)) slotType = 5;            // FUN_14053d460
+        else if (item.Data.EquipSubtype == 0x16) slotType = 8;                     // FUN_14053d2b0
+
+        // FittingDollPC::FUN_14121c910 (@0x14121c910, fittingdollslot_1.cpp:490-499): skin kind and gender
+        int err = 0;
+        if (item.Data.HasSkinType != doll.Skin) err = doll.Skin ? 4 : 3;
+        else if (!item.Data.IsGenderAllowed(doll.Gender)) err = doll.Gender == 0 ? 7 : 8;
+
+        if (err == 0)
+        {
+            Send(new FittingDollEquipRequest(DollId, item.Uid, (byte)slotType));
+            return true;
+        }
+        ShowNotice(FittingDollNotice.For(err));
+        return false;
+    }
+
+    /// <summary>
+    /// FittingDollSlot::DestroyDollItem (@0x14121ddc0, fittingdollslot_2.cpp:308-380): removes a single worn item from the
+    /// fitting doll back to the player's inventory (FittingDoll mode 7), checking plot ownership, feature 0xd4 item-use rules,
+    /// and inventory space (FittingDollPC::FUN_14121c9d0 -> notice 1).
+    /// </summary>
+    public bool DestroyDollItem(int slot)
+    {
+        if (!HasPlayer()) return false;
+        if (Doll(DollId) == null) return false;
+        if (!OwnsPlot(DollId)) return false;
+        if (SlotItem(slot) is not { } item) return false;
+        if (Feature(0xd4) && DestroyReason != null)
+        {
+            var (reason, ownerName) = DestroyReason(item);
+            if (reason != 0)
+            {
+                string text = "";
+                switch (reason)
+                {
+                    case 3: ShowBox(MessageBoxQueue.CreateWithCallback(Model?.Tables.Common(0xfc) ?? "", 0, null)); break;
+                    case 2: ShowBox(MessageBoxQueue.CreateWithCallback(Model?.Tables.Common(0xdc) ?? "", 0, null)); break;
+                    case 4: text = ClientFormat.Format(Model?.Tables.Common(0xdb) ?? "", ownerName ?? ""); break;
+                    case 5: text = ClientFormat.Format(Model?.Tables.Common(0xde) ?? "", ownerName ?? ""); break;
+                }
+                if (!string.IsNullOrEmpty(text))
+                {
+                    var box = MessageBoxQueue.CreateWithCallback(text, 0x1a, null);
+                    box.Extra = DestroyDollItemTag;
+                    box.ItemUid = item.Uid;
+                    box.SetButtonPreset(1);
+                    box.MustCheck = true;
+                    box.SetCheckbox0(Model?.Tables.Common(0x9d1) ?? "", false);
+                    ShowBox(box);
+                }
+                return false;
+            }
+        }
+        int err = HasBagRoom(item) ? 0 : 1;                                        // FittingDollPC::FUN_14121c9d0
+        if (err == 0)
+        {
+            Send(new FittingDollUnequipRequest(DollId, (byte)slot));
+            return true;
+        }
+        ShowNotice(FittingDollNotice.For(err));
+        return false;
+    }
+
+    int PrimaryEquipSlot(Item item)
+    {
+        if (item?.Data == null) return 0;
+        var m = item.Data.ItemPreset != 0 ? Model?.Tables.ItemModels.Get(item.Data.ItemPreset) : null;
+        if (m != null && m.FirstSlotType != 0) return m.FirstSlotType;
+        return ItemModelTable.SlotType(item.Data.FirstSlot);
+    }
+
+    bool ItemHasEquipSlot(Item item, int slot)
+    {
+        if (item?.Data == null) return false;
+        var m = item.Data.ItemPreset != 0 ? Model?.Tables.ItemModels.Get(item.Data.ItemPreset) : null;
+        if (m != null) return m.HasSlotType(slot);
+        return ItemModelTable.SlotType(item.Data.FirstSlot) == slot;
+    }
+
+    // ---- IDragSlotOwner & IFittingDollSlotOwner ----------------------------------------------------------------------
+
+    public bool IsDragSlot(string name) => ParseSlot(name, out _);
+
+    public void RefreshSlot(string name)
+    {
+        if (ParseSlot(name, out _)) Host.Push(name);
+    }
+
+    /// <summary>FittingDollSlot::vfunc_20 (@0x14121d330, fittingdollslot_2.cpp:175-183): item material sound on drag start.</summary>
+    public void SlotDragStarted(string name)
+    {
+        if (ParseSlot(name, out int slot) && SlotItem(slot) is { } item) ItemSound?.Invoke(item);
+    }
+
+    /// <summary>FittingDollSlot::vfunc_21 (@0x14121d4a0, fittingdollslot_2.cpp:187-195): item material sound on drag end.</summary>
+    public void SlotDragDone(string name)
+    {
+        if (ParseSlot(name, out int slot) && SlotItem(slot) is { } item) ItemSound?.Invoke(item);
+    }
+
+    /// <summary>FittingDollSlot::vfunc_18 (@0x14121d280, fittingdollslot_2.cpp:162-172): bag slot dropped onto a doll slot
+    /// equips the item into that slot via InvenSlot::FUN_141405a60, then refreshes the source slot.</summary>
+    public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
+    {
+        if (ParseSlot(name, out int slot) && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid)
+        {
+            if (inv.FindItem(uid) is { } item)
+                EquipFromInventory(item, slot);
+        }
+        sourceOwner?.RefreshSlot(source);
+    }
+
+    public void SlotDropUnresolved(string name) => RefreshSlot(name);
+
+    /// <summary>IFittingDollSlotOwner (InvenSlot::vfunc_18, invenslot.cpp:1233): doll slot dropped onto a bag slot removes
+    /// the item via DestroyDollItem (FittingDoll mode 7).</summary>
+    public void FittingDollDroppedOnBag(string source)
+    {
+        if (ParseSlot(source, out int slot)) DestroyDollItem(slot);
     }
 
     /// <summary>OnConfirmTransform @0x141934c10: the answer 0 sends.</summary>
@@ -183,32 +419,40 @@ public sealed class FittingDollDialogController : UiController
         base.Close();
     }
 
-    /// <summary>Slot binding keys exposed to the movie's bag (prefix "{TypeName}."). Host's <see cref="CreateBag"/> populates Model.ItemSlots.</summary>
+    /// <summary>Slot binding keys exposed to the movie's bag (FittingDollSlotBag::vfunc_15 @0x14121ecb0, fittingdollslot_3.cpp:54-100):
+    /// all 12 equip slots for the doll's skin/gear mode so both empty and occupied slots accept drags.</summary>
     public override IEnumerable<string> GetBagSlotBindings(string bag)
     {
-        if (bag != TypeName || Model == null) return Array.Empty<string>();
-        string prefix = TypeName + ".";
-        var list = new List<string>();
-        foreach (var k in Model.ItemSlots.Keys)
-            if (k.StartsWith(prefix, StringComparison.Ordinal)) list.Add(k);
+        if (bag != TypeName) return Array.Empty<string>();
+        var slots = ActiveSlots();
+        var list = new List<string>(slots.Length);
+        for (int i = 0; i < slots.Length; i++) list.Add(SlotName(slots[i]));
         return list;
+    }
+
+    /// <summary>FittingDollSlot::vfunc_9 (@0x14121dc90, fittingdollslot_2.cpp:281-290): sets m_strSlotType on each bound
+    /// EquipSlot so empty slots render their slot frame/silhouette and match onDragStart highlights.</summary>
+    public override void OnBindData(string name, object data)
+    {
+        if (name != null && ParseSlot(name, out int slot))
+            Host.Set(data, "m_strSlotType", ItemModelTable.SlotName(slot));
     }
 
     public override object GetBinding(string name)
     {
-        if (name != null && name.StartsWith(TypeName + ".", StringComparison.Ordinal)
-            && Model != null && Model.ItemSlots.TryGetValue(name, out var slot))
-            return slot.Value(Host, Model, Model.ItemSlotSources);
+        if (name != null && ParseSlot(name, out _))
+            return Model != null && Model.ItemSlots.TryGetValue(name, out var slot)
+                ? slot.Value(Host, Model, Model.ItemSlotSources)
+                : null;
         return base.GetBinding(name);
     }
 
     public override IDictionary<string, object> GetSlotTooltip(string name)
     {
-        if (name != null && name.StartsWith(TypeName + ".", StringComparison.Ordinal)
-            && Model != null && Model.ItemSlots.TryGetValue(name, out var slot) && slot.Item != null)
+        if (name != null && ParseSlot(name, out int slot) && SlotItem(slot) is { } item)
         {
-            var tip = new Items.ItemTooltip(Model, 0x20) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
-            return tip.Fill(slot.Item) ? tip.Data : new AsTooltip();
+            var tip = new ItemTooltip(Model, 0x200) { Localize = k => Host.Player.Translate?.Invoke(k) ?? k };
+            return tip.Fill(item) ? tip.Data : new AsTooltip();
         }
         return base.GetSlotTooltip(name);
     }

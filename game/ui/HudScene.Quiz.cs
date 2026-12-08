@@ -14,9 +14,9 @@ namespace Ms2Godot.Ui;
 /// host state (0xc) the host's submit and finish buttons and the answer pad 0x4f45. Each controller is made once and its movie
 /// loaded per open (the client keeps the dialog objects; the host's round is set before the host dialog opens).
 /// The quiz buttons open on entering the own house while the event is enabled (<see cref="OpenOxQuizOnEntry"/>); the leave
-/// warning of the event field is the system menu's (SystemMenuController.ShowLeaveWarning).
-/// STILL-OPEN: the chat commands of the movie (FUN_140dffeb0: camera, next, answer, remove_wall, resurrect), and the move home
-/// confirmation (FUN_140dff3a0).
+/// warning of the event field is the system menu's (SystemMenuController.ShowLeaveWarning). Host quick-slot commands
+/// (<c>FUN_140dffeb0</c>: camera, next, answer, remove_wall, resurrect) and messenger join-event move-home confirmation
+/// (<c>FUN_140dff3a0</c> / <c>FUN_140dff8d0</c>) run through <see cref="UgcOxHostCommands"/>.
 /// </summary>
 public partial class HudScene
 {
@@ -34,6 +34,7 @@ public partial class HudScene
     MovieDialog oxQuizMovie;
     bool ugcOxHost;          // s_bHost
     bool oxQuizEnable;       // UIOxQuizDialog::s_bEnable
+    readonly UgcOxHostCommands ugcOxCommands = new();
     Action unwatchQuiz;
 
     /// <summary>The quiz dialogs while they are open, for checks.</summary>
@@ -52,10 +53,12 @@ public partial class HudScene
         Action<HomeActionMessage> onOx = m => OnUgcOx(live, m);
         live.QuizEventReceived += onQuiz;
         live.UgcOxReceived += onOx;
+        if (ChatLog != null) ChatLog.JoinUgcEvent = RequestUgcOxMoveHome;
         unwatchQuiz = () =>
         {
             live.QuizEventReceived -= onQuiz;
             live.UgcOxReceived -= onOx;
+            if (ChatLog != null && ChatLog.JoinUgcEvent == RequestUgcOxMoveHome) ChatLog.JoinUgcEvent = null;
             FreeMovie(ref quizDialogMovie);
             FreeMovie(ref quizWelcomeMovie);
             FreeMovie(ref quizHostMovie);
@@ -65,6 +68,7 @@ public partial class HudScene
             quizDialog = null; quizWelcome = null; quizHost = null; quizSelect = null; quizCreate = null; oxQuiz = null;
             ugcOxHost = false;
             oxQuizEnable = false;
+            ugcOxCommands.ResetCamera();
         };
     }
 
@@ -330,7 +334,52 @@ public partial class HudScene
     {
         CloseQuizDialog(quizWelcome, quizWelcomeMovie);
         CloseQuizDialog(quizHost, quizHostMovie);
+        ugcOxCommands.ResetCamera();
         playerInfo?.ReleaseSkillSet();
+    }
+
+    /// <summary>CKeyTable::FUN_14142bb10 (keytable.cpp:991-996) -> FUN_140dffeb0 (unit_140dfef30_ugcoxevent.cpp:382-445):
+    /// executes a UGCMapOX host quick-slot item when the bound key is pressed and the item is not in the bag.</summary>
+    bool TryExecuteUgcOxQuickSlotKey(int dik)
+    {
+        if (hudModel?.Keys is not { } keys || playerInfo == null || hudModel.Tables == null) return false;
+        castSlotItemId ??= i => playerInfo?.ShownEntry(i).ItemId ?? 0;
+        int itemId = keys.GetQuickSlotItemIdByKey(dik, castSlotItemId);
+        if (itemId == 0 || hudModel.Tables.Items.Get(itemId) is not { IsUgcMapOX: true } data) return false;
+        castSlotItemUid ??= i => playerInfo?.SlotItemUid(i) ?? 0;
+        long itemUid = keys.GetQuickSlotItemUidByKey(dik, castSlotItemUid);
+        if (Net.LiveSession.Instance is { } live
+            && ((itemUid != 0 && live.Items.Get(itemUid) != null) || live.ItemCount(itemId, 0) > 0))
+            return false;
+        return ExecuteUgcOxSlotItem(data);
+    }
+
+    /// <summary>Executes a UGCMapOX quick-slot item's command args through <see cref="UgcOxHostCommands"/>.</summary>
+    bool ExecuteUgcOxSlotItem(Ms2.Ui.Items.ItemData data) =>
+        ugcOxCommands.TryExecuteQuickSlotItem(
+            data,
+            SendUgcOx,
+            () => (field ?? FindField(this))?.Triggers?.ClearCameraSteps(),
+            (id, on) => (field ?? FindField(this))?.Triggers?.QueueCameraStep(id, on));
+
+    /// <summary>UIMessenger::vfunc_45 "joinUGCEvent" (uimessenger.cpp:4771-4790) -> FUN_1418fd330 -> FUN_140dff3a0 / FUN_140dff8d0.</summary>
+    public void RequestUgcOxMoveHome(long accountId, long charId, UgcOxRules rules)
+    {
+        var state = BuildHomeVisitState();
+        UgcOxHostCommands.TryRequestMoveHome(
+            state,
+            accountId,
+            charId,
+            rules,
+            code => hudModel.Tables.Common(code),
+            QuizCommon,
+            msg => SystemText?.ShowMessage(msg, SystemTextController.Warning, 0),
+            () => hudModel.HasLocalPlayer,
+            acc =>
+            {
+                if (hudModel.HasLocalPlayer && Net.LiveSession.Instance is { } l)
+                    l.PortalAction.SendMode2(0, 0, 0, acc, "");
+            });
     }
 
     /// <summary>FUN_140e00f00 @0x140e00f00.</summary>

@@ -356,6 +356,7 @@ public partial class HudScene : Node, IUiStageHost
         unbindMeratQueue = null;
         unwatchBeauty?.Invoke();
         unwatchFittingDoll?.Invoke();
+        UnwatchTriggerEditor();
         unwatchPcInfo?.Invoke();
         unwatchPcInfo = null;
         unwatchBuddies?.Invoke();
@@ -2577,6 +2578,7 @@ public partial class HudScene : Node, IUiStageHost
         TrackPickupKey(e);
         TrackFishingKey(e);   // UIFishingFloatDialog::vfunc_13: the float game's action key
         MinimapKey(e);        // UIMinimapDialog::vfunc_13: the held minimapExtendView action (Tab)
+        TriggerEditorKey(e);  // UITriggerEditorDialog::vfunc_13: Tab folds/unfolds the trigger editor
         CameraEditInput(e);   // UICameraEditDialog's mouse slots (the beauty shop's turn); leaves the event unhandled
         if (DebugInfoKey(e)) { if (IsInstanceValid(vp)) vp.SetInputAsHandled(); return; }
 #if MS2_DEVTOOLS
@@ -4291,6 +4293,7 @@ public partial class HudScene : Node, IUiStageHost
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             PressKey = ClickedSlotKey,
             UseSkill = ClickedSlotSkill,
+            UseUgcOxSlotItem = data => ExecuteUgcOxSlotItem(data),
         };
         playerInfo.SkillSetModeChanged += mode => upperHudSide?.OnSkillSetMode(mode);   // NotifySkillSetMode's other listener
         OwnBuffs();
@@ -4387,6 +4390,7 @@ public partial class HudScene : Node, IUiStageHost
         WatchShop();
         WatchBeauty();
         WatchFittingDoll();
+        WatchTriggerEditor();
         WatchBuddies();
         WatchGuild();
         WatchChangeJob();
@@ -5404,9 +5408,12 @@ public partial class HudScene : Node, IUiStageHost
         c.Shop = () => ShopOpen ? shop : null;
         // the client's head is the latest opened dialog (DAT_143af2258.GetHead(), invenslot.cpp:1961), no fixed order; the dialogs
         // here are not told apart by open time, so the check order below is ours
-        c.DialogHead = () => TradeOpen ? Ms2.Ui.TradeBook.DialogId : ShopOpen ? Ms2.Ui.Shop.ShopController.UiId : StoreOpen ? Ms2.Ui.Hud.StoreDialogController.UiId : ItemLockOpen ? Ms2.Ui.Hud.ItemLockDialogController.UiId : ItemBreakOpen ? Ms2.Ui.Hud.ItemBreakDialogController.UiId : ItemEnchantOpen ? Ms2.Ui.Hud.ItemEnchantDialogController.UiId : ItemRevertOpen ? Ms2.Ui.Hud.ItemMergeRevertDialogController.UiId : ItemRemakeOpen ? Ms2.Ui.Hud.ItemRemakeOptionDialogController.UiId : 0;
+        c.DialogHead = () => TradeOpen ? Ms2.Ui.TradeBook.DialogId : ShopOpen ? Ms2.Ui.Shop.ShopController.UiId : StoreOpen ? Ms2.Ui.Hud.StoreDialogController.UiId : FittingDollOpen ? Ms2.Ui.Hud.FittingDollDialogController.UiId : ItemLockOpen ? Ms2.Ui.Hud.ItemLockDialogController.UiId : ItemBreakOpen ? Ms2.Ui.Hud.ItemBreakDialogController.UiId : ItemEnchantOpen ? Ms2.Ui.Hud.ItemEnchantDialogController.UiId : ItemRevertOpen ? Ms2.Ui.Hud.ItemMergeRevertDialogController.UiId : ItemRemakeOpen ? Ms2.Ui.Hud.ItemRemakeOptionDialogController.UiId : 0;
         c.BankAllowed = item => store?.Storable(item) ?? true;       // the open bank heads the right-click dialogs (0x4e47)
         c.BankDeposit = item => store?.DepositFromInventory(item);
+        c.FittingDollEquip = item => fittingDoll?.EquipFromInventory(item);
+        c.ItemDragStarted += item => fittingDoll?.OnInventoryDragStart(item);
+        c.ItemDragEnded += () => fittingDoll?.OnInventoryDragEnd();
         c.LockSelect = item => itemLock?.SelectFromInventory(item);
         c.RevertCheck = item => itemRevert?.CheckItem(item) ?? 0;
         c.RevertSelect = item => itemRevert?.UseFromInventory(item);

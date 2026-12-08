@@ -102,8 +102,17 @@ public static partial class TriggerObjects
         _ => true,
     };
 
-    /// <summary>The client types the client applies and this port does not: they are logged once per type.</summary>
-    public static bool NotPorted(byte clientType) => clientType is TextPopup or BoxResult;
+    /// <summary>The client types the client applies and this port does not: all switch cases in CTriggerService::FUN_141861840
+    /// (triggerservice.cpp:366) are now decoded and wired.</summary>
+    public static bool NotPorted(byte clientType) => false;
+
+    /// <summary>Trigger type 0xc (CTriggerService::OnTextPopup @0x141861fc0, triggerservice.cpp:516-524): the cube trigger XML
+    /// script (narrow UTF-8 string) for UITriggerEditorDialog::LoadTriggerScript.</summary>
+    public static string ReadTextPopup(ByteReader r) => r.ReadString();
+
+    /// <summary>Trigger type 0x16 (CTriggerService::FUN_141862930 @0x141862930, triggerservice.cpp:674-679): the i32 result of
+    /// a trigger script rollback (0 shows common message box 0xb03).</summary>
+    public static int ReadBoxResult(ByteReader r) => r.ReadInt();
 
     /// <summary>The body of a type 0x17, 0x18, or 0x19 packet after its type byte (WorldService::FUN_141bdad00, worldservice_1.cpp:8894-8924).</summary>
     public static TriggerRandomTargetEffect ReadRandomTargetEffect(byte clientType, ByteReader r)
@@ -203,5 +212,45 @@ public static partial class TriggerObjects
     {
         bool show = r.ReadBool();
         return show ? new TriggerDuelHpBar(true, r.ReadInt(), r.ReadInt(), r.ReadInt()) : new TriggerDuelHpBar(false, 0, 0, 0);
+    }
+}
+
+/// <summary>Outbound Trigger (0x2F) mode 0xb (GMS2 0xa), UITriggerEditorDialog::OnLoadComplete (@0x141b2aa10,
+/// uitriggereditordialog.cpp:300-303): requests the cube's trigger XML script (u8 mode, i32 cubeId).</summary>
+public sealed record TriggerLoadScriptRequest(int CubeId) : Ms2.Net.Wire.IProfileOutPacket
+{
+    public Outbound Op => Outbound.Trigger;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile)
+    {
+        w.WriteByte(profile.IsGms2 ? (byte)0xa : (byte)0xb);
+        w.WriteInt(CubeId);
+    }
+}
+
+/// <summary>Outbound Trigger (0x2F) mode 0xd (GMS2 0xc), UITriggerEditorDialog::SendTriggerMode13 (@0x141b2d340,
+/// uitriggereditordialog.cpp:696-700): saves the cube's trigger XML script (u8 mode, i32 cubeId, string xml).</summary>
+public sealed record TriggerSaveScriptRequest(int CubeId, string Xml) : Ms2.Net.Wire.IProfileOutPacket
+{
+    public Outbound Op => Outbound.Trigger;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile)
+    {
+        w.WriteByte(profile.IsGms2 ? (byte)0xc : (byte)0xd);
+        w.WriteInt(CubeId);
+        w.WriteString(Xml ?? "");
+    }
+}
+
+/// <summary>Outbound Trigger (0x2F) mode 0x16 (GMS2 0x15), UITriggerEditorDialog::SendTriggerMode22 (@0x141b2b230,
+/// uitriggereditordialog.cpp:350-353): discards / rolls back the cube's trigger script (u8 mode, i32 cubeId).</summary>
+public sealed record TriggerDiscardScriptRequest(int CubeId) : Ms2.Net.Wire.IProfileOutPacket
+{
+    public Outbound Op => Outbound.Trigger;
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile)
+    {
+        w.WriteByte(profile.IsGms2 ? (byte)0x15 : (byte)0x16);
+        w.WriteInt(CubeId);
     }
 }

@@ -305,4 +305,138 @@ public class QuizDialogsTests
         keys.Apply(new Maple2.PacketLib.Tools.ByteReader(ServerKeyTable.Write(7, false, null, 0, page)));
         Assert.That(keys.Entry(0, 3).SkillId, Is.EqualTo(10500001), "the next field's pages fill the quick slots");
     }
+
+    [Test, GameData]
+    public void UgcOxHostQuickSlotItemsExecuteCommandsAndToggleCamera()
+    {
+        Setup();
+        var commands = new UgcOxHostCommands();
+        var sent = new List<UgcOxRequest>();
+        int clears = 0;
+        var cameraSteps = new List<(int Id, bool Start)>();
+
+        // Real host quick-slot items (0x1c9c703..0x1c9c707) from data: every UGCMapOX-tagged item executes via "ugcevent".
+        int[] hostItems = { 0x1c9c703, 0x1c9c704, 0x1c9c705, 0x1c9c706, 0x1c9c707 };
+        int tagged = 0, executed = 0;
+        foreach (int id in hostItems)
+        {
+            var data = tables.Items.Get(id);
+            if (data is not { IsUgcMapOX: true }) continue;
+            tagged++;
+            Assert.That(data.FunctionArgs, Is.Not.Empty, $"item {id} must have FunctionArgs");
+            Assert.That(data.FunctionArgs[0], Is.EqualTo("ugcevent"), $"item {id} must start with ugcevent");
+            if (commands.TryExecuteQuickSlotItem(data, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))))
+                executed++;
+        }
+        Assert.That(executed, Is.EqualTo(tagged));
+        if (tables.Locale == "KR") Assert.That(tagged, Is.EqualTo(hostItems.Length));
+
+        // Non-UGCMapOX item is ignored by TryExecuteQuickSlotItem even if args start with "ugcevent".
+        var nonOx = new Ms2.Ui.Items.ItemData { StringTag = "Other" };
+        nonOx.FunctionArgs.AddRange(new[] { "ugcevent", "next" });
+        Assert.That(commands.TryExecuteQuickSlotItem(nonOx, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.False);
+
+        // Explicit verification of all 5 FUN_140dffeb0 subcommands (unit_140dfef30_ugcoxevent.cpp:382-445).
+        commands.ResetCamera();
+        sent.Clear();
+        clears = 0;
+        cameraSteps.Clear();
+
+        Assert.That(commands.Execute(new[] { "ugcevent", "camera", "42" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That((commands.CameraObject, clears), Is.EqualTo((42, 1)));
+        Assert.That(cameraSteps, Is.EqualTo(new[] { (42, true) }));
+
+        // Pressing the same camera object again toggles it off (-1, step false).
+        Assert.That(commands.Execute(new[] { "ugcevent", "camera", "42" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That((commands.CameraObject, clears), Is.EqualTo((-1, 2)));
+        Assert.That(cameraSteps, Is.EqualTo(new[] { (42, true), (42, false) }));
+
+        // Non-positive camera id is ignored.
+        Assert.That(commands.Execute(new[] { "ugcevent", "camera", "0" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That(clears, Is.EqualTo(2));
+
+        Assert.That(commands.Execute(new[] { "ugcevent", "next" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That(commands.Execute(new[] { "ugcevent", "answer", "o" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That(commands.Execute(new[] { "ugcevent", "answer", "x" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That(commands.Execute(new[] { "ugcevent", "answer", "bad" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That(commands.Execute(new[] { "ugcevent", "remove_wall" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That(commands.Execute(new[] { "ugcevent", "resurrect" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.True);
+        Assert.That(commands.Execute(new[] { "ugcevent", "unknown" }, sent.Add, () => clears++, (obj, on) => cameraSteps.Add((obj, on))), Is.False);
+
+        Assert.That(sent, Is.EqualTo(new UgcOxRequest[]
+        {
+            new UgcOxRequest(UgcOxRequest.SubNext),
+            new UgcOxAnswer(1),
+            new UgcOxAnswer(0),
+            new UgcOxRequest(UgcOxRequest.SubRemoveWall),
+            new UgcOxRequest(UgcOxRequest.SubResurrect),
+        }));
+    }
+
+    [Test, GameData]
+    public void MessengerJoinUgcEventRunsHomeVisitGateAndShowsMoveHomeConfirmBox()
+    {
+        Setup();
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var browser = new MessengerBrowser(model);
+        var received = new List<(long AccountId, long CharId, UgcOxRules Rules)>();
+        browser.JoinUgcEvent = (acc, chr, rules) => received.Add((acc, chr, rules));
+
+        var messenger = new MessengerController(model.Tables.DefaultMessengers[0], "messengerdialog0.xml", true, browser);
+        var (rt, p) = src.Open(messenger.Movie, x => x.Budget = 40_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var h = new UiHost(p, messenger, model);
+        Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+
+        // UIMessenger::vfunc_45 "joinUGCEvent" (uimessenger.cpp:4771-4790) parses 6 args and forwards to Browser.JoinUgcEvent.
+        messenger.GetUserData("joinUGCEvent", new object[] { "QuizHost", "987654321", "112233", "5000", "30", "70" });
+        Assert.That(received, Has.Count.EqualTo(1));
+        Assert.That(received[0], Is.EqualTo((987654321L, 112233L, new UgcOxRules("QuizHost", 5000L, 30, 70))));
+
+        var notices = new List<string>();
+        var boxes = new List<MessageBoxData>();
+        var moved = new List<long>();
+        var baseState = new HomeVisitState(
+            HasLocalPlayer: true,
+            OwnCharId: 555,
+            IsDead: false,
+            InHomeField: false,
+            IsPlotMode1: false,
+            FieldHomeReturnable: true,
+            HoldsLift: false,
+            CurStateId: 1,
+            CurSubState: -1);
+
+        // Self is silently refused (FUN_1418fd330).
+        Assert.That(UgcOxHostCommands.TryRequestMoveHome(
+            baseState with { OwnCharId = 112233 }, 987654321L, 112233L, received[0].Rules,
+            tables.Common, tables.Common, notices.Add, () => true, moved.Add, boxes.Add), Is.Null);
+        Assert.That((notices.Count, boxes.Count), Is.EqualTo((0, 0)));
+
+        // Dead player gets s_home_visit_failed_dead (0x87a) and no confirm box.
+        Assert.That(UgcOxHostCommands.TryRequestMoveHome(
+            baseState with { IsDead = true }, 987654321L, 112233L, received[0].Rules,
+            tables.Common, tables.Common, notices.Add, () => true, moved.Add, boxes.Add), Is.Null);
+        Assert.That(notices, Is.EqualTo(new[] { tables.Common(HomeVisitGate.DeadTextId) }));
+        Assert.That(boxes, Is.Empty);
+
+        // Allowed player gets CMsgBoxData(0x27) preset 1 with formatted rule body + move-home title + accountId arg 0.
+        var box = UgcOxHostCommands.TryRequestMoveHome(
+            baseState, 987654321L, 112233L, received[0].Rules,
+            tables.Common, tables.Common, notices.Add, () => true, moved.Add, boxes.Add);
+        Assert.That(box, Is.Not.Null);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That((box.Type, box.ArgLong(0, 0)), Is.EqualTo((0x27, 987654321L)));
+        Assert.That(box.Btn0, Is.Not.Empty);
+        Assert.That(box.Btn1, Is.Not.Empty);
+        Assert.That(box.Title, Is.EqualTo(UgcOxTexts.MoveHomeConfirm(tables.Common(UgcOxTexts.MoveHomeConfirmKey), "QuizHost")));
+        Assert.That(box.Msg, Is.EqualTo(UgcOxTexts.Rules(tables.Common(UgcOxTexts.RuleKey), received[0].Rules)));
+
+        // Cancel sends nothing; OK invokes SendRequestMoveFieldMode2 with the account id from arg 0.
+        box.Callback(1, box);
+        Assert.That(moved, Is.Empty);
+        box.Callback(0, box);
+        Assert.That(moved, Is.EqualTo(new[] { 987654321L }));
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }

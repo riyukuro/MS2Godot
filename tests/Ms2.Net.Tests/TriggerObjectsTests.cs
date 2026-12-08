@@ -162,17 +162,50 @@ public class TriggerObjectsTests
     [Test]
     public void EveryClientTypeIsAppliedLoggedOrIgnoredAsTheClientsSwitch()
     {
-        var applied = new byte[] { 2, 3, 5, 6, 7, 9, 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x17, 0x18, 0x19 };
-        var notPorted = new byte[] { 0xc, 0x16 };
+        var applied = new byte[] { 2, 3, 5, 6, 7, 9, 0xc, 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19 };
         for (int t = 0; t < 0x20; t++)
         {
             byte b = (byte)t;
-            bool ignored = !applied.Contains(b) && !notPorted.Contains(b);
-            Assert.That(TriggerObjects.NotPorted(b), Is.EqualTo(notPorted.Contains(b)), $"type 0x{t:x}");
+            bool ignored = !applied.Contains(b);
+            Assert.That(TriggerObjects.NotPorted(b), Is.False, $"type 0x{t:x}");
             Assert.That(TriggerObjects.ClientIgnores(b), Is.EqualTo(ignored), $"type 0x{t:x}");
         }
-        // GMS2 sends 0x15 as 0x14 and 0x16 as 0x15: the box result is logged, its wire 0x15 is not the duel bar
-        Assert.That(TriggerObjects.NotPorted(TriggerObjects.ClientType(0x15, ProtocolProfile.Gms2)), Is.True);
+        // GMS2 sends 0x15 as 0x14 and 0x16 as 0x15: maps to client type 0x16 (BoxResult), now ported
+        Assert.That(TriggerObjects.ClientType(0x15, ProtocolProfile.Gms2), Is.EqualTo(TriggerObjects.BoxResult));
+        Assert.That(TriggerObjects.NotPorted(TriggerObjects.ClientType(0x15, ProtocolProfile.Gms2)), Is.False);
+    }
+
+    [Test]
+    public void TriggerEditorPacketsReadAndWriteOnBothProfiles()
+    {
+        var w = new ByteWriter(); w.WriteString("<ms2/>");
+        var r = R(w);
+        Assert.That(TriggerObjects.ReadTextPopup(r), Is.EqualTo("<ms2/>"));
+        Assert.That(r.Available, Is.Zero);
+
+        w = new ByteWriter(); w.WriteInt(0);
+        r = R(w);
+        Assert.That(TriggerObjects.ReadBoxResult(r), Is.EqualTo(0));
+        Assert.That(r.Available, Is.Zero);
+
+        foreach (var (profile, loadMode, saveMode, discardMode) in new[]
+        {
+            (ProtocolProfile.Kms2525, (byte)0xb, (byte)0xd, (byte)0x16),
+            (ProtocolProfile.Gms2, (byte)0xa, (byte)0xc, (byte)0x15),
+        })
+        {
+            w = new ByteWriter(); new TriggerLoadScriptRequest(12345).Write(w, profile);
+            r = R(w);
+            Assert.That((r.ReadByte(), r.ReadInt(), r.Available), Is.EqualTo((loadMode, 12345, 0)));
+
+            w = new ByteWriter(); new TriggerSaveScriptRequest(12345, "<ms2/>").Write(w, profile);
+            r = R(w);
+            Assert.That((r.ReadByte(), r.ReadInt(), r.ReadString(), r.Available), Is.EqualTo((saveMode, 12345, "<ms2/>", 0)));
+
+            w = new ByteWriter(); new TriggerDiscardScriptRequest(12345).Write(w, profile);
+            r = R(w);
+            Assert.That((r.ReadByte(), r.ReadInt(), r.Available), Is.EqualTo((discardMode, 12345, 0)));
+        }
     }
 
     /// <summary>Types 0x10 and 0x11 read GameObjectEffectNifCtx::Read's fields (gameobjecteffectnifctx.cpp:68) in the order the

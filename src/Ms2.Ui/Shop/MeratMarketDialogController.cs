@@ -124,6 +124,14 @@ public sealed partial class MeratMarketDialogController : UiController
     /// null shows no banner images.</summary>
     public BannerImages Images;
     BannerImages imagesSubscribed;
+    /// <summary>The bounded UGC product icon downloader (CUgcManager::FUN_1418841f0 / FUN_141885d20, ugcmanager_4.cpp:1964-2004;
+    /// UIMeratMarketDialog::FillProductRow, uimeratmarketdialog.cpp:1612-1645); null keeps the static item icon.</summary>
+    public UgcProductIcons ProductIcons;
+    UgcProductIcons productIconsSubscribed;
+
+    readonly record struct SearchQueryKey(int Category, int Gender, int Level, int Sort, string Text, int Page, int Currency, int TabIndex);
+    readonly record struct PendingProductIcon(long UgcId, int Tab, bool OwnShop, SearchQueryKey Query);
+    readonly Dictionary<(int Kind, string Key), List<PendingProductIcon>> pendingIcons = new();
 
     public MeratMarketDialogController() { Unloaded += UnsubscribeImages; }
 
@@ -131,6 +139,8 @@ public sealed partial class MeratMarketDialogController : UiController
     {
         if (imagesSubscribed != null) imagesSubscribed.Ready -= OnBannerImage;
         imagesSubscribed = null;
+        if (productIconsSubscribed != null) productIconsSubscribed.Ready -= OnProductIconReady;
+        productIconsSubscribed = null;
     }
     /// <summary>m_2f3: the dialog was opened on a query (<see cref="SearchByCategory"/>, <see cref="SearchByText"/>).</summary>
     bool queryOpened;
@@ -248,6 +258,8 @@ public sealed partial class MeratMarketDialogController : UiController
     public override void Close()
     {
         base.Close();
+        UnsubscribeImages();
+        pendingIcons.Clear();
         layerPage = null;
         Array.Clear(loaded);
         SendPending = SearchPending = false;
@@ -637,12 +649,89 @@ public sealed partial class MeratMarketDialogController : UiController
     }
 
     // ---- my shop answers ------------------------------------------------------------------------------------------------
+    SearchQueryKey CurrentSearchKey() =>
+        new(SearchCategory, SearchGender, SearchLevel, SearchSort, SearchText ?? "", SearchPage, SearchCurrency, SearchTabIndex);
+
+    /// <summary>
+    /// UIMeratMarketDialog::FillProductRow (@0x1412ef330, uimeratmarketdialog.cpp:1620-1643): for a non-music UGC product
+    /// whose look carries an icon URL (<see cref="UgcLook.Flag30"/> == 1), sets <c>iconPath</c> to the cached local download
+    /// path when already on disk, or starts a bounded icon download (<see cref="UgcProductIcons"/>), sets <c>iconPath</c> to
+    /// <see cref="UgcProductIcons.DefaultIconPath"/> while loading, and records the callback target for
+    /// <see cref="OnProductIconReady"/> (<c>vfunc_ugc_3</c>).
+    /// </summary>
+    void ApplyProductIcon(MeratProduct p, Dictionary<string, object> row)
+    {
+        if (row == null || ProductIcons == null || p is not { Kind: 1, Ugc: { Look: { } look } u }) return;
+        if (MeratHeldProducts.IsMusicType(u)) return;
+        bool isBlueprint = Model?.Tables.Items.Get(u.ItemId)?.IsType16 == true
+            || (!string.IsNullOrEmpty(look.Url) && look.Url.Contains("blueprint/", StringComparison.Ordinal));
+        int kind = isBlueprint ? UgcProductIcons.BlueprintIconKind : UgcProductIcons.ItemIconKind;
+        if (productIconsSubscribed != ProductIcons)
+        {
+            if (productIconsSubscribed != null) productIconsSubscribed.Ready -= OnProductIconReady;
+            productIconsSubscribed = ProductIcons;
+            ProductIcons.Ready += OnProductIconReady;
+        }
+        bool pending = ProductIcons.Request(look, kind, out string iconPath, out string iconKey);
+        if (pending)
+        {
+            if (!string.IsNullOrEmpty(iconPath)) row["iconPath"] = iconPath;
+            long ugcId = p.Key.UgcId != 0 ? p.Key.UgcId : u.Uid;
+            bool ownShop = !queryActive && !IsCurrentShopTab() && (Tab == 1 || Tab == 3);
+            var cb = new PendingProductIcon(ugcId, Tab, ownShop, CurrentSearchKey());
+            var k = (kind, iconKey);
+            if (!pendingIcons.TryGetValue(k, out var list)) pendingIcons[k] = list = new List<PendingProductIcon>(1);
+            if (!list.Contains(cb)) list.Add(cb);
+        }
+        else if (!string.IsNullOrEmpty(iconPath))
+        {
+            row["iconPath"] = iconPath;
+        }
+    }
+
+    /// <summary>
+    /// UIMeratMarketDialog::vfunc_ugc_3 (@0x1412ed650, uimeratmarketdialog.cpp:1319-1343): refreshes every market row
+    /// waiting on the downloaded product icon via <c>updateProductIcon</c> with <c>{ productOID, iconPath }</c>.
+    /// </summary>
+    void OnProductIconReady(int kind, string iconKey, string moviePath)
+    {
+        if (IsClosed || Host?.Entity == null || string.IsNullOrEmpty(iconKey)) return;
+        if (!pendingIcons.Remove((kind, iconKey), out var waiters)) return;
+        var currentQuery = CurrentSearchKey();
+        for (int i = 0; i < waiters.Count; i++)
+        {
+            var cb = waiters[i];
+            object target;
+            if (cb.Tab != Tab)
+            {
+                if (!cb.OwnShop && cb.Tab != 0) target = Page(cb.Tab);
+                else continue;
+            }
+            else if (!cb.OwnShop || cb.Query == currentQuery)
+            {
+                target = Host.Entity;
+            }
+            else
+            {
+                continue;
+            }
+            if (target == null) continue;
+            string oid = MeratMarketRows.Key(new MeratKey(0, cb.UgcId));
+            Host.Invoke(target, "updateProductIcon", Host.Obj(("productOID", oid), ("iconPath", moviePath ?? "")));
+        }
+    }
+
     /// <summary>FillProductRow (@0x1412ef330, uimeratmarketdialog.cpp:1612) of a My Shop user-designed product
     /// (OnRegisterItem :6265 and OnUpdateItem :6316 pass Unk_MmViewScope::Set with m_bDebug=true at :7189 so sellCount and
-    /// period are populated): its row, null without a local player or for a premium product. STILL-OPEN: the ugc icon
-    /// (:1611-1645: CUgcManager look download with a UgcItemIcon callback, iconPath = m_strUgcIcon while it loads; the port
-    /// has no ugc look texture download) and the blueprint's calculate / model house functions are not set.</summary>
-    Dictionary<string, object> ProductRow(MeratProduct p) => Buyer.HasPlayer() ? MeratMarketRows.Ugc(p, Model, myShop: true, isBlind: IsBlindProduct) : null;
+    /// period are populated): its row, null without a local player or for a premium product. STILL-OPEN: the blueprint's
+    /// calculate / model house functions are not set.</summary>
+    Dictionary<string, object> ProductRow(MeratProduct p)
+    {
+        if (!Buyer.HasPlayer()) return null;
+        var row = MeratMarketRows.Ugc(p, Model, myShop: true, isBlind: IsBlindProduct);
+        ApplyProductIcon(p, row);
+        return row;
+    }
 
     /// <summary>OnRegisterItem (@0x14130e2e0, uimeratmarketdialog.cpp:6262), from 0x0d: on my shop's tab registerItemComplete with
     /// the row, then RefreshMyShop. STILL-OPEN: the item log (FUN_141349ae0 0xa33).</summary>

@@ -146,6 +146,7 @@ public partial class HudScene
             live.MeratHeld.AdProductsArrived += ads;
             c.MeratBanners = () => live.AdBanners.Running(Ms2.Ui.Shop.AdBannerStore.Merat, ClientLanguageIndex(), live.ServerTime);
             c.Images = Net.BannerImageService.Images;
+            c.ProductIcons = Net.ProfileImageService.ProductIcons;
             // OnGameEventChanged (NotifyGameEventChanged): the star shop button
             gameEventChanged = (_, name, type) => { if (!c.IsClosed) c.OnGameEventChanged(name, type); };
             live.EventStates.Changed += gameEventChanged;
@@ -424,7 +425,36 @@ public partial class HudScene
             EmptySlotCount = bag => live?.Inventory?.Cells(bag).Count(cell => cell.Empty) ?? 0,
             ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,
             InventoryTabName = bag => inventory?.Tabs.FirstOrDefault(x => x.Tab == bag).Name is { } n ? hudModel.Tables.Common("s_inventory_tab_" + n) ?? "" : "",
+            DefaultUgcIconPath = Net.ProfileImageService.ProductIcons.DefaultIconPath,
         };
+        var bpIcons = Net.ProfileImageService.ProductIcons;
+        var bpPendingIcons = new Dictionary<string, List<long>>(StringComparer.Ordinal);
+        c.CachedProductIcon = p =>
+        {
+            if (p?.Ugc?.Look is not { Flag30: 1 } look) return "";
+            string file = UgcProductIcons.FileName(UgcProductIcons.BlueprintIconKind, look.Url);
+            return file.Length > 0 && bpIcons.Exists(UgcProductIcons.BlueprintIconKind, file)
+                ? UgcProductIcons.MoviePath(UgcProductIcons.BlueprintIconKind, file)
+                : "";
+        };
+        c.RequestProductIcon = p =>
+        {
+            if (p?.Ugc?.Look is not { } look) return false;
+            bool pending = bpIcons.Request(look, UgcProductIcons.BlueprintIconKind, out _, out string key);
+            if (pending && key.Length > 0)
+            {
+                long id = p.Key.UgcId != 0 ? p.Key.UgcId : p.Ugc.Uid;
+                if (!bpPendingIcons.TryGetValue(key, out var ids)) bpPendingIcons[key] = ids = new List<long>(1);
+                if (!ids.Contains(id)) ids.Add(id);
+            }
+            return pending;
+        };
+        Action<int, string, string> onBpIconReady = (kind, key, moviePath) =>
+        {
+            if (kind != UgcProductIcons.BlueprintIconKind || c.IsClosed || !bpPendingIcons.Remove(key, out var ids)) return;
+            for (int i = 0; i < ids.Count; i++) c.OnProductIconReady(ids[i], moviePath);
+        };
+        bpIcons.Ready += onBpIconReady;
         if (live != null && liveShop != null) c.Purchases = liveShop.Purchases;
         Action<Ms2.Net.Packets.MeretMarketBrowse> onBrowse = c.OnBrowse;
         if (live != null) live.MeretMarketBrowseReceived += onBrowse;
@@ -434,6 +464,8 @@ public partial class HudScene
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            bpIcons.Ready -= onBpIconReady;
+            bpPendingIcons.Clear();
             if (live != null) live.MeretMarketBrowseReceived -= onBrowse;
             m.Host.Unload();
             m.QueueFree();

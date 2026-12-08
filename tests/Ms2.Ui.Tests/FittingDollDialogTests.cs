@@ -269,4 +269,172 @@ public class FittingDollDialogTests
             "remove:42:9001",
         }));
     }
+
+    sealed class StubInvenOwner : IInvenSlotOwner
+    {
+        public readonly Dictionary<string, Items.Item> Items = new();
+        public readonly List<string> Refreshed = new();
+        public bool IsDragSlot(string name) => name != null && name.StartsWith("InventoryDialog.", StringComparison.Ordinal);
+        public void RefreshSlot(string name) => Refreshed.Add(name);
+        public void SlotDropUnresolved(string name) => Refreshed.Add(name);
+        public long? InvenSlotUid(string name) => Items.TryGetValue(name, out var it) ? it.Uid : null;
+        public Items.Item FindItem(long uid) => Items.Values.FirstOrDefault(i => i.Uid == uid);
+        public bool CanEquipItem(Items.Item item, int slot, int layer) => true;
+        public void RequestEquipItem(Items.Item item, int slot, int layer) { }
+    }
+
+    [GameData]
+    [Test]
+    public void ImplementsFittingDollDragOwnerAndExposesTwelveSlots()
+    {
+        // Runtime failing-before proof: on base 0c4f561c1 FittingDollDialogController does not implement
+        // IDragSlotOwner / IFittingDollSlotOwner and GetBagSlotBindings returns empty when no items are worn.
+        var r = new Rig();
+        Assert.That(r.C, Is.InstanceOf<IDragSlotOwner>());
+        Assert.That(r.C, Is.InstanceOf<IFittingDollSlotOwner>());
+        var bindings = r.C.GetBagSlotBindings("FittingDollDialog").ToList();
+        Assert.That(bindings, Has.Count.EqualTo(12));
+        Assert.That(bindings, Does.Contain("FittingDollDialog.8"));
+        Assert.That(r.C.IsDragSlot("FittingDollDialog.8"), Is.True);
+        Assert.That(r.C.IsDragSlot("FittingDollDialog.99"), Is.False);
+    }
+
+    [GameData]
+    [Test]
+    public void SingleSlotDragBagToDollAndDollToBagSendsMode2AndMode7()
+    {
+        var r = new Rig();
+        // Find a real equippable non-skin coat item in the active data set (works on both KMS and GMS2)
+        Items.ItemData pick = null;
+        int pickSlot = 0;
+        for (int id = 11400001; id <= 11400200; id++)
+        {
+            var d = r.T.Items.Get(id);
+            if (d == null || d.Type != 1 || d.HasSkinType || !d.IsGenderAllowed(1) || d.EquipSubtype == 0x16) continue;
+            var m = d.ItemPreset != 0 ? r.T.ItemModels.Get(d.ItemPreset) : null;
+            if (m == null || m.FirstSlotType == 0) continue;
+            if (Array.IndexOf(FittingDollDialogController.GameSlots, m.FirstSlotType) < 0) continue;
+            if (Items.WornEquipment.IsTwoHanded(d, r.T.ItemModels)) continue;
+            pick = d;
+            pickSlot = m.FirstSlotType;
+            break;
+        }
+        Assert.That(pick, Is.Not.Null, "found a non-skin equip item in data set");
+        var item = Items.Item.Create(r.T.Items, pick.Id, 1);
+        item.Uid = 4242;
+
+        // Drag start / end invokes movie onDragStart / onDragEnd with 0 AS3 errors
+        r.C.OnInventoryDragStart(item);
+        r.C.OnInventoryDragEnd();
+        Assert.That(r.Errs(), Is.Empty, "onDragStart / onDragEnd AS3 errors");
+
+        // Bag -> Doll matching slot via NotifyDragSlot sends FittingDoll mode 2 (equip)
+        var invOwner = new StubInvenOwner();
+        invOwner.Items["InventoryDialog.0"] = item;
+        var reg = new BindingRegistry();
+        reg.Add(invOwner);
+        reg.Add((object)r.C as IDragSlotOwner);
+
+        NotifyDragSlot.SlotDragEnd(reg, new object[] { "InventoryDialog.0", r.C.SlotName(pickSlot) });
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        Assert.That(r.Sent[0], Is.EqualTo(new FittingDollEquipRequest(77, 4242, (byte)pickSlot)));
+        Assert.That(invOwner.Refreshed, Is.EqualTo(new[] { "InventoryDialog.0" }));
+
+        // Bag -> Doll mismatched slot sends nothing and shows notice 0x10
+        int wrongSlot = FittingDollDialogController.GameSlots.First(s => s != pickSlot && !(r.T.ItemModels.Get(pick.ItemPreset)?.HasSlotType(s) ?? false));
+        r.Sent.Clear();
+        r.Notices.Clear();
+        NotifyDragSlot.SlotDragEnd(reg, new object[] { "InventoryDialog.0", r.C.SlotName(wrongSlot) });
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(r.Notices, Is.EqualTo(new[] { FittingDollNotice.For(0x10) }));
+
+        // Doll -> Bag (IFittingDollSlotOwner) sends FittingDoll mode 7 (unequip)
+        r.Host.Model.ItemSlots[r.C.SlotName(pickSlot)] = new Items.ItemInfoSlot(r.C.SlotName(pickSlot), item, 0, 0x405, 0x2020);
+        r.C.FittingDollDroppedOnBag(r.C.SlotName(pickSlot));
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        Assert.That(r.Sent[0], Is.EqualTo(new FittingDollUnequipRequest(77, (byte)pickSlot)));
+
+        // Right-click on doll slot (notifySlotUse button 1) also unequips (FittingDollSlot::vfunc_14)
+        r.Sent.Clear();
+        Assert.That(r.C.OnCallback("notifySlotUse", new object[] { r.C.SlotName(pickSlot), 1 }), Is.True);
+        Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { new FittingDollUnequipRequest(77, (byte)pickSlot) }));
+
+        // Full bag refuses unequip with notice 1
+        r.Sent.Clear();
+        r.Notices.Clear();
+        r.C.HasBagRoom = _ => false;
+        r.C.FittingDollDroppedOnBag(r.C.SlotName(pickSlot));
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(r.Notices, Is.EqualTo(new[] { FittingDollNotice.For(1) }));
+    }
+
+    [GameData]
+    [Test]
+    public void OpensOrFocusesInventoryAndPlacesSideBySide()
+    {
+        int opened = 0, focused = 0;
+        var posIds = new List<int>();
+        var model = new UiModel(Tables()) { HasLocalPlayer = true };
+        var c = new FittingDollDialogController
+        {
+            DollId = 77,
+            HasPlayer = () => true,
+            OwnsPlot = _ => true,
+            Doll = id => id == 77 ? new FittingDollView(11000001, false, 1) : null,
+            OpenInventory = () => null,
+            OpenInventoryDialog = () => opened++,
+            BringInventoryToFront = () => focused++,
+        };
+        c.InventoryWindowPos += posIds.Add;
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720; p.Translate = k => k.TrimStart('$');
+        var host = new UiHost(p, c, model);
+        Assert.That(host.Load(), Is.True, string.Join("; ", rt.Errors));
+        Assert.That((opened, focused), Is.EqualTo((1, 0)), "closed inventory is opened on load");
+
+        c.PlaceBesideInventory();
+        Assert.That(posIds, Is.EqualTo(new[] { FittingDollDialogController.UiId }), "closed inventory gets openWindowPos 0x4e77");
+    }
+
+    [GameData]
+    [Test]
+    public void BoundDollSlotsReceiveSlotTypeAndHighlightOnInventoryDrag()
+    {
+        var r = new Rig();
+        var equip = r.Host.Child("m_equip") as AsContainer;
+        Assert.That(equip, Is.Not.Null);
+        Assert.That(equip.Children.Count, Is.EqualTo(12));
+
+        var types = new HashSet<string>();
+        foreach (var ch in equip.Children)
+        {
+            string st = Rt.ToString(r.Host.Get(ch, "m_strSlotType"));
+            types.Add(st);
+            Assert.That(st, Does.Not.StartWith("slot"), "OnBindData must replace default instance name with equip slot type");
+            var slotType = r.Host.Get(ch, "m_slotType") as AsContainer;
+            var bg = slotType != null ? r.Host.Get(slotType, "m_bg") as AsContainer : null;
+            Assert.That(bg?.Children.Count, Is.EqualTo(1), $"slot {st} must populate m_slotType.m_bg silhouette");
+        }
+        Assert.That(types, Is.EquivalentTo(FittingDollDialogController.GameSlots.Select(Items.ItemModelTable.SlotName)));
+
+        // Dragging an equippable cap ("CP") activates only the matching CP slot via onDragStart
+        Items.ItemData capData = null;
+        for (int id = 11300001; id <= 11300200; id++)
+        {
+            var d = r.T.Items.Get(id);
+            if (d == null || d.Type != 1 || d.HasSkinType || !d.IsGenderAllowed(1)) continue;
+            if (d.ItemPreset != 0 && r.T.ItemModels.Get(d.ItemPreset)?.FirstSlotType == 6) { capData = d; break; }
+        }
+        Assert.That(capData, Is.Not.Null, "found a cap item in data set");
+        var cap = Items.Item.Create(r.T.Items, capData.Id, 1);
+        r.C.OnInventoryDragStart(cap);
+        var active = equip.Children
+            .Where(ch => Rt.ToString(r.Host.Get(ch, "currentLabel")) == "active")
+            .Select(ch => Rt.ToString(r.Host.Get(ch, "m_strSlotType")))
+            .ToArray();
+        Assert.That(active, Is.EqualTo(new[] { "CP" }), "onDragStart must activate the matching CP slot");
+
+        r.C.OnInventoryDragEnd();
+        Assert.That(equip.Children.Any(ch => Rt.ToString(r.Host.Get(ch, "currentLabel")) == "active"), Is.False, "onDragEnd clears highlight");
+    }
 }

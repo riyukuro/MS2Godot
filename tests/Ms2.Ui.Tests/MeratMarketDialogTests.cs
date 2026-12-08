@@ -2236,4 +2236,251 @@ public partial class MeratMarketDialogTests
         Assert.That(period, Is.Not.Empty.And.Not.EqualTo("undefined"), "My Shop row must supply period");
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    [Test]
+    public void UgcProductIconsMapsPathsBoundsConcurrencyDeduplicatesAndSkipsFailed()
+    {
+        Assert.That(UgcProductIcons.ItemIconKey("item/ms2/01/13100319/42.m2u"), Is.EqualTo("itemicon/ms2/01/13100319/42.png"));
+        Assert.That(UgcProductIcons.ItemIconKey("itemicon/ms2/01/13100319/42.png"), Is.EqualTo("itemicon/ms2/01/13100319/42.png"));
+        Assert.That(UgcProductIcons.ItemIconKey("other/ms2/01/13100319/42.m2u"), Is.EqualTo(""));
+        Assert.That(UgcProductIcons.BlueprintIconKey("blueprint/ms2/01/900/900.png"), Is.EqualTo("blueprint/ms2/01/900/900_icon.png"));
+        Assert.That(UgcProductIcons.BlueprintIconKey("blueprint/ms2/01/900/900_icon.png"), Is.EqualTo("blueprint/ms2/01/900/900_icon.png"));
+        Assert.That(UgcProductIcons.FileName(UgcProductIcons.ItemIconKind, "item/ms2/01/13100319/42.m2u"), Is.EqualTo("ms201_13100319_42.png"));
+        Assert.That(UgcProductIcons.FileName(UgcProductIcons.BlueprintIconKind, "blueprint/ms2/01/900/900.png"), Is.EqualTo("ms201_900_900_icon.png"));
+        Assert.That(UgcProductIcons.FileOfPath("img://icon:./Custom/Download/Icon/ms201_13100319_42.png", out int k1), Is.EqualTo("ms201_13100319_42.png"));
+        Assert.That(k1, Is.EqualTo(UgcProductIcons.ItemIconKind));
+        Assert.That(UgcProductIcons.FileOfPath("./Custom/Download/Blueprint/ms201_900_900_icon.png", out int k2), Is.EqualTo("ms201_900_900_icon.png"));
+        Assert.That(k2, Is.EqualTo(UgcProductIcons.BlueprintIconKind));
+        Assert.That(UgcProductIcons.FileOfPath("./Custom/Download/Icon/../evil.png", out _), Is.Null);
+
+        var cached = new HashSet<(int, string)>();
+        var started = new List<(int Kind, string Key, string Url, string File)>();
+        var ready = new List<(int Kind, string Key, string Path)>();
+        var icons = new UgcProductIcons
+        {
+            Host = "http://ugc.example",
+            DefaultIconPath = "ugc_loading.png",
+            Exists = (k, f) => cached.Contains((k, f)),
+        };
+        icons.DownloadRequested += (k, key, url, file) => started.Add((k, key, url, file));
+        icons.Ready += (k, key, path) => ready.Add((k, key, path));
+
+        // 18-card page: bounded to MaxInFlight concurrent downloads, remaining queued and drained as each completes.
+        for (int i = 1; i <= 18; i++)
+        {
+            var look = new UgcLook { Flag30 = 1, Url = $"item/ms2/01/13100319/{i}.m2u" };
+            bool pending = icons.Request(look, UgcProductIcons.ItemIconKind, out string path, out _);
+            Assert.That(pending, Is.True);
+            Assert.That(path, Is.EqualTo("ugc_loading.png"));
+        }
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight));
+        Assert.That(icons.QueuedCount, Is.EqualTo(18 - UgcProductIcons.MaxInFlight));
+        Assert.That(started.Count, Is.EqualTo(UgcProductIcons.MaxInFlight));
+
+        // Redrawing the same 18 cards starts zero extra downloads.
+        for (int i = 1; i <= 18; i++)
+        {
+            var look = new UgcLook { Flag30 = 1, Url = $"item/ms2/01/13100319/{i}.m2u" };
+            Assert.That(icons.Request(look, UgcProductIcons.ItemIconKind, out _, out _), Is.True);
+        }
+        Assert.That(started.Count, Is.EqualTo(UgcProductIcons.MaxInFlight));
+
+        // Completing each in-flight download drains the queue until all 18 finish (17 ok, 1 failed).
+        int idx = 0;
+        while (idx < started.Count)
+        {
+            var cur = started[idx++];
+            bool ok = idx != 2;
+            if (ok) cached.Add((cur.Kind, cur.File));
+            icons.Downloaded(cur.Kind, cur.Key, ok);
+        }
+        Assert.That(started.Count, Is.EqualTo(18));
+        Assert.That(ready.Count, Is.EqualTo(17));
+        Assert.That(icons.InFlightCount, Is.EqualTo(0));
+        Assert.That(icons.QueuedCount, Is.EqualTo(0));
+
+        // Cached item returns local movie path directly with zero downloads; failed item is skipped without re-requesting.
+        var okLook = new UgcLook { Flag30 = 1, Url = "item/ms2/01/13100319/1.m2u" };
+        Assert.That(icons.Request(okLook, UgcProductIcons.ItemIconKind, out string cachedPath, out _), Is.False);
+        Assert.That(cachedPath, Is.EqualTo("./Custom/Download/Icon/ms201_13100319_1.png"));
+
+        var failedLook = new UgcLook { Flag30 = 1, Url = "item/ms2/01/13100319/2.m2u" };
+        Assert.That(icons.Request(failedLook, UgcProductIcons.ItemIconKind, out string failedPath, out _), Is.False);
+        Assert.That(failedPath, Is.EqualTo(""));
+        Assert.That(started.Count, Is.EqualTo(18), "failed icon must not re-download on redraw");
+
+        // Clear (logout) resets failed memory so a later session can try again.
+        icons.Clear();
+        Assert.That(icons.Request(failedLook, UgcProductIcons.ItemIconKind, out _, out _), Is.True);
+        Assert.That(started.Count, Is.EqualTo(19));
+    }
+
+    [Test, GameData]
+    public void MeratMarketFillProductRowDownloadsUgcIconOnceAndUpdatesMovieOnArrival()
+    {
+        var (_, model) = Tables();
+        var cached = new HashSet<(int, string)>();
+        var started = new List<(int Kind, string Key, string Url, string File)>();
+        var icons = new UgcProductIcons
+        {
+            Host = "http://ugc.example",
+            DefaultIconPath = "ugc_placeholder.png",
+            Exists = (k, f) => cached.Contains((k, f)),
+        };
+        icons.DownloadRequested += (k, key, url, file) => started.Add((k, key, url, file));
+
+        var held = new MeratHeldProducts();
+        var c = new MeratMarketDialogController
+        {
+            Held = held,
+            Categories = ShopCategoryTable.Of(TestData.Packs(DataSets.Dir())),
+            ProductIcons = icons,
+            OpenTab = 3,
+            Buyer = new MeratBuyer { HasPlayer = () => true },
+        };
+        var (h, _, _) = Load(c, model);
+        h.Invoke(h.Entity, "changeTab", 3);
+        c.OnCallback("onChangeCategoryOnly", new object[] { 10 });
+
+        var pendingItem = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 7001),
+            Ugc = new MeratUgcProduct
+            {
+                Uid = 7001,
+                ItemId = 11400003,
+                CategoryId = 100,
+                HomeCategory = 1,
+                Price = 300,
+                State = 2,
+                Title = "CustomTop",
+                Look = new UgcLook { Uid = 7001, Flag30 = 1, Url = "item/ms2/01/11400003/7001.m2u" },
+            },
+        };
+        var cachedItem = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 7002),
+            Ugc = new MeratUgcProduct
+            {
+                Uid = 7002,
+                ItemId = 11400003,
+                CategoryId = 100,
+                HomeCategory = 1,
+                Price = 400,
+                State = 2,
+                Title = "CachedTop",
+                Look = new UgcLook { Uid = 7002, Flag30 = 1, Url = "item/ms2/01/11400003/7002.m2u" },
+            },
+        };
+        var musicItem = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 7003),
+            Ugc = new MeratUgcProduct
+            {
+                Uid = 7003,
+                ItemId = 11400003,
+                CategoryId = 401,
+                HomeCategory = 1,
+                Price = 500,
+                State = 2,
+                Title = "MusicScore",
+                Look = new UgcLook { Uid = 7003, Flag30 = 1, Url = "item/ms2/01/11400003/7003.m2u" },
+            },
+        };
+        cached.Add((UgcProductIcons.ItemIconKind, "ms201_11400003_7002.png"));
+
+        held.Apply(new MeretMarketBrowse { Mode = 0x66, Products = new List<MeratProduct> { pendingItem, cachedItem, musicItem } });
+
+        // First draw starts exactly one download (pendingItem); cachedItem uses local path and musicItem is skipped.
+        c.BuildItemList(3);
+        Assert.That(started.Count, Is.EqualTo(1), "only the uncached non-music UGC item must start a download");
+        Assert.That(started[0].Key, Is.EqualTo("itemicon/ms2/01/11400003/7001.png"));
+        Assert.That(started[0].Url, Is.EqualTo("http://ugc.example/itemicon/ms2/01/11400003/7001.png"));
+
+        // Redrawing the same list must not trigger another download.
+        c.BuildItemList(3);
+        Assert.That(started.Count, Is.EqualTo(1), "redraw must not re-request an in-flight icon");
+
+        // Inspect rendered item list dataProvider and live renderer on Designers best page.
+        var page3 = c.Page(3);
+        var bestPage = h.Get(page3, "m_bestPage");
+        var itemList = h.Get(bestPage, "m_itemList");
+        h.Invoke(itemList, "validateNow");
+        var dp = h.Get(itemList, "dataProvider");
+        Assert.That(Rt.ToString(h.Get(h.Get(dp, "0"), "iconPath")), Is.EqualTo("ugc_placeholder.png"));
+        Assert.That(Rt.ToString(h.Get(h.Get(dp, "1"), "iconPath")), Is.EqualTo("./Custom/Download/Icon/ms201_11400003_7002.png"));
+
+        var renderer0 = h.Invoke(itemList, "getRendererAt", 0);
+        Assert.That(renderer0, Is.Not.Null);
+        var icon0 = h.Get(renderer0, "m_icon");
+        Assert.That(Rt.ToString(h.Get(h.Get(icon0, "data"), "iconPath")), Is.EqualTo("ugc_placeholder.png"));
+
+        // When the download finishes, updateProductIcon refreshes the waiting card's icon slot in place.
+        cached.Add((UgcProductIcons.ItemIconKind, started[0].File));
+        icons.Downloaded(started[0].Kind, started[0].Key, true);
+        Assert.That(Rt.ToString(h.Get(h.Get(icon0, "data"), "iconPath")), Is.EqualTo("./Custom/Download/Icon/ms201_11400003_7001.png"));
+        Assert.That(h.RT.Errors, Is.Empty);
+
+        c.Close();
+    }
+
+    [Test]
+    public void UgcProductIconsClearCancelsInFlightAndDropsLateCompletionByGeneration()
+    {
+        var icons = new UgcProductIcons { Host = "http://ugc.example", DefaultIconPath = "ugc_placeholder.png" };
+        var started = new List<(int Kind, string Key, int Gen)>();
+        var ready = new List<(int Kind, string Key, string Path)>();
+        int cancels = 0;
+        icons.DownloadRequested += (k, key, _, _) => started.Add((k, key, icons.Generation));
+        icons.Ready += (k, key, path) => ready.Add((k, key, path));
+        icons.CancelRequested += () => cancels++;
+
+        // Session 1: fill all MaxInFlight slots plus one queued entry.
+        for (int i = 1; i <= UgcProductIcons.MaxInFlight + 1; i++)
+        {
+            var look = new UgcLook { Uid = 8000 + i, Flag30 = 1, Url = $"item/ms2/01/11400003/{8000 + i}.m2u" };
+            Assert.That(icons.Request(look, UgcProductIcons.ItemIconKind, out _, out _), Is.True);
+        }
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight));
+        Assert.That(icons.QueuedCount, Is.EqualTo(1));
+        int gen1 = started[0].Gen;
+        string key1 = started[0].Key;
+        string key2 = started[1].Key;
+
+        // Logout / server switch cancels in-flight downloads and advances generation.
+        icons.Clear();
+        Assert.That(cancels, Is.EqualTo(1), "Clear must notify CancelRequested so active HTTP requests are aborted");
+        Assert.That(icons.Generation, Is.GreaterThan(gen1));
+        Assert.That(icons.InFlightCount, Is.EqualTo(0));
+        Assert.That(icons.QueuedCount, Is.EqualTo(0));
+
+        // Session 2: switches server and requests the same keys again (+ one queued).
+        started.Clear();
+        icons.Host = "http://ugc2.example";
+        for (int i = 1; i <= UgcProductIcons.MaxInFlight + 1; i++)
+        {
+            var look = new UgcLook { Uid = 8000 + i, Flag30 = 1, Url = $"item/ms2/01/11400003/{8000 + i}.m2u" };
+            Assert.That(icons.Request(look, UgcProductIcons.ItemIconKind, out _, out _), Is.True);
+        }
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight));
+        Assert.That(icons.QueuedCount, Is.EqualTo(1));
+
+        // Late completions (both success and failure) from session 1 must be dropped by generation check.
+        icons.Downloaded(UgcProductIcons.ItemIconKind, key1, true, gen1);
+        icons.Downloaded(UgcProductIcons.ItemIconKind, key2, false, gen1);
+        Assert.That(ready, Is.Empty, "stale pre-logout completion must not fire Ready");
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight), "stale completion must not remove session 2 in-flight entry");
+        Assert.That(icons.QueuedCount, Is.EqualTo(1), "stale completion must not drain session 2 queue");
+
+        // Session 2's own completion fires Ready and drains the queued item.
+        int gen2 = started[0].Gen;
+        icons.Downloaded(UgcProductIcons.ItemIconKind, key1, true, gen2);
+        Assert.That(ready.Count, Is.EqualTo(1));
+        Assert.That(ready[0].Key, Is.EqualTo(key1));
+        Assert.That(icons.QueuedCount, Is.EqualTo(0));
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight));
+    }
 }

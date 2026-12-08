@@ -76,11 +76,8 @@ public partial class HudScene
         return gameRanking = c;
     }
 
-    /// <summary>
-    /// UIGameRankingDialog onMoveHome (uigamerankingdialog.cpp:335-349,1384-1394) -> FUN_1418fd330 + FUN_1418fde20
-    /// kind 0x11 -> SendRequestMoveFieldMode2(0, 0, 0, accountId, "") (uicommon.cpp:384-422,593-597,619-630).
-    /// </summary>
-    void RequestRankingHomeVisit(long account, long character, string name)
+    /// <summary>Snapshot for <see cref="HomeVisitGate.CanVisit"/> (FUN_1418fd330, uicommon.cpp:384-422).</summary>
+    HomeVisitState BuildHomeVisitState()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
         bool hasLocal = hudModel.HasLocalPlayer && live != null;
@@ -88,7 +85,7 @@ public partial class HudScene
         bool plotMode1 = live?.CubeMap.PlotMode == 1;
         bool returnable = live?.FieldId is int fid
             ? Ms2.Formats.World.FieldData.FindById(assets.Packs, fid)?.HomeReturnable ?? true : false;
-        var state = new HomeVisitState(
+        return new HomeVisitState(
             HasLocalPlayer: hasLocal,
             OwnCharId: live?.CharacterId ?? 0,
             IsDead: live?.Me.Dead == true,
@@ -98,6 +95,15 @@ public partial class HudScene
             HoldsLift: live?.CubeCraft.Current is { HoldsLift: true },
             CurStateId: live?.OwnCurStateIdNow ?? 0,
             CurSubState: live?.OwnCurSubStateNow ?? -1);
+    }
+
+    /// <summary>
+    /// UIGameRankingDialog onMoveHome (uigamerankingdialog.cpp:335-349,1384-1394) -> FUN_1418fd330 + FUN_1418fde20
+    /// kind 0x11 -> SendRequestMoveFieldMode2(0, 0, 0, accountId, "") (uicommon.cpp:384-422,593-597,619-630).
+    /// </summary>
+    void RequestRankingHomeVisit(long account, long character, string name)
+    {
+        var state = BuildHomeVisitState();
         HomeVisitGate.TryRequestRankingVisit(
             state, account, character, name,
             code => hudModel.Tables.Common(code),
