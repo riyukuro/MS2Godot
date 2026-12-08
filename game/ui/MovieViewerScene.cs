@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 using Ms2.Formats.Pack;
 
@@ -17,10 +18,10 @@ public partial class MovieViewerScene : Control
         var a = TestHooks.Args();
         for (int i = 0; i + 1 < a.Length; i++)
         {
-            if (a[i] == "--movies") movies = a[i + 1].Split(',');
-            if (a[i] == "--out") outDir = a[i + 1];
-            if (a[i] == "--label") label = a[i + 1];
-            if (a[i] == "--scale") scale = float.Parse(a[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+            if (a[i] == Flag.MOVIES) movies = a[i + 1].Split(',');
+            if (a[i] == Flag.OUT) outDir = a[i + 1];
+            if (a[i] == Flag.LABEL) label = a[i + 1];
+            if (a[i] == Flag.SCALE) scale = float.Parse(a[i + 1], System.Globalization.CultureInfo.InvariantCulture);
         }
         var data = Settings.DataDir;
         if (string.IsNullOrEmpty(data) || outDir == null) { GD.PushError("need MS2_DATA and --out"); GetTree().Quit(2); return; }
@@ -58,3 +59,4 @@ public partial class MovieViewerScene : Control
         Next();
     }
 }
+#endif

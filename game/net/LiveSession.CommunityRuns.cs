@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -276,3 +277,4 @@ public partial class LiveSession
     string BuddyLine() => $"badge {Buddies.ReceivedCount} online {Buddies.OnlineCount}/{Buddies.Count}: " + string.Join(" ", Buddies.Buddies.Select(b =>
         $"[{b.Name} id={b.Id} friend={b.IsFriend} received={b.Received} waiting={b.Waiting} blocked={b.Blocked} online={b.Online}]"));
 }
+#endif

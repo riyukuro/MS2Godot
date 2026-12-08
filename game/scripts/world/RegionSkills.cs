@@ -137,7 +137,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
             || !float.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y)
             || !float.TryParse(f[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z))
         {
-            GD.PushWarning($"MS2_PROBE_REGIONSKILL: expected SKILL,LEVEL,X,Y,Z, got {OfflineRegionSkill}");
+            GD.PushWarning($"{Hook.PROBE_REGIONSKILL}: expected SKILL,LEVEL,X,Y,Z, got {OfflineRegionSkill}");
             return;
         }
         GD.Print($"[region skill] offline: skill {skill} level {level} at ({x}, {y}, {z})");

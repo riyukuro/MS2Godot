@@ -161,7 +161,7 @@ public sealed partial class NpcTalk
     static int? PopupFixture()
     {
         var args = TestHooks.Args();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--popup-talk" && int.TryParse(args[i + 1], out int q)) return q;
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.POPUP_TALK && int.TryParse(args[i + 1], out int q)) return q;
         return null;
     }
 

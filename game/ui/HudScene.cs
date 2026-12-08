@@ -97,9 +97,9 @@ public partial class HudScene : Node, IUiStageHost
     {
         UiAudio.Ensure(this);   // the UI sounds' players outlive the field (the flow's when it runs, else the HUD's own)
         var args = TestHooks.Args();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--hudshot") shotDir = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--frametime") frameCase = args[i + 1];
-        if (System.Array.IndexOf(args, "--oracle") >= 0) Ms2.Avm2.Interp.UseOracle = true;
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.HUDSHOT) shotDir = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.FRAMETIME) frameCase = args[i + 1];
+        if (System.Array.IndexOf(args, Flag.ORACLE) >= 0) Ms2.Avm2.Interp.UseOracle = true;
         if (frameCase != null) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         PerfLog.ApplyFpsCap();
         toggleDynamicAction = ToggleDynamicAction;
@@ -107,35 +107,35 @@ public partial class HudScene : Node, IUiStageHost
         ChatLog.ToggleDynamicAction = toggleDynamicAction;   // the messenger's eventEmotion
         executeEmotion = ExecuteEmotionCommand;
         ChatLog.ExecuteEmotion = executeEmotion;             // a typed line's emotion command
-        chatEmoticonFixture = args.Contains("--chatemoticon-fixture");
+        chatEmoticonFixture = args.Contains(Flag.CHATEMOTICON_FIXTURE);
         // FUN_14116d7a0's mask 2, CUIService::IsTextFieldFocused (@0x141adbb00, uiservice.cpp:1364): a field of the dialogs'
         // stage (main.gfx) takes typing, or a Godot text control does
         Ms2.Ui.InputBlock.TextFieldFocused = () => UiStage.TextFieldFocused || OffStageTextFocus.Focused || UiFocus.IsTyping;
-        questFixture = args.Contains("--questlog-fixture");
-        damageShot = args.Contains("--damageshot");
-        partyFixture = args.Contains("--party-fixture");
-        minimapPcsFixture = args.Contains("--minimap-pcs-fixture");
-        groupChatFixture = args.Contains("--groupchat-fixture");
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--questlog") questShot = args[i + 1].Split(',').Select(int.Parse).ToArray();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--questlog-state") questState = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-sysmenu") sysmenuShot = int.Parse(args[i + 1]);
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-open") openShot = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-guide") guideShot = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-arrow") arrowShot = int.Parse(args[i + 1]);
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-drag") dragShot = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--worldmap") worldMapShot = int.Parse(args[i + 1]);
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-window") windowShot = Array.ConvertAll(args[i + 1].Split(';'), r => Array.ConvertAll(r.Split(','), int.Parse));
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-options") optionShot = int.Parse(args[i + 1]);
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-msgbox") msgboxShot = int.Parse(args[i + 1]);
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-hover") hoverShot = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--uigen-party-menu") long.TryParse(args[i + 1], out partyMenuShot);
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--quickslots") quickSlotShot = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--quickslots-player") quickSlotPlayer = args[i + 1].Split(',').Select(int.Parse).ToArray();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--shop") shopShot = args[i + 1];
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--ui-folder" && args[i + 1].Split(',') is [var acct, var chr])
+        questFixture = args.Contains(Flag.QUESTLOG_FIXTURE);
+        damageShot = args.Contains(Flag.DAMAGESHOT);
+        partyFixture = args.Contains(Flag.PARTY_FIXTURE);
+        minimapPcsFixture = args.Contains(Flag.MINIMAP_PCS_FIXTURE);
+        groupChatFixture = args.Contains(Flag.GROUPCHAT_FIXTURE);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.QUESTLOG) questShot = args[i + 1].Split(',').Select(int.Parse).ToArray();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.QUESTLOG_STATE) questState = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_SYSMENU) sysmenuShot = int.Parse(args[i + 1]);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_OPEN) openShot = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_GUIDE) guideShot = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_ARROW) arrowShot = int.Parse(args[i + 1]);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_DRAG) dragShot = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.WORLDMAP) worldMapShot = int.Parse(args[i + 1]);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_WINDOW) windowShot = Array.ConvertAll(args[i + 1].Split(';'), r => Array.ConvertAll(r.Split(','), int.Parse));
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_OPTIONS) optionShot = int.Parse(args[i + 1]);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_MSGBOX) msgboxShot = int.Parse(args[i + 1]);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_HOVER) hoverShot = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UIGEN_PARTY_MENU) long.TryParse(args[i + 1], out partyMenuShot);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.QUICKSLOTS) quickSlotShot = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.QUICKSLOTS_PLAYER) quickSlotPlayer = args[i + 1].Split(',').Select(int.Parse).ToArray();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.SHOP) shopShot = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.UI_FOLDER && args[i + 1].Split(',') is [var acct, var chr])
             CharacterFolder.Shot = new CharacterFolder(long.Parse(acct), long.Parse(chr));   // the dialogs' saved positions
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--skillbook") skillShot = args[i + 1].Split(',').Select(int.Parse).ToArray();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--skillcompact") skillCompactShot = args[i + 1].Split(',').Select(int.Parse).ToArray();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.SKILLBOOK) skillShot = args[i + 1].Split(',').Select(int.Parse).ToArray();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.SKILLCOMPACT) skillCompactShot = args[i + 1].Split(',').Select(int.Parse).ToArray();
         var dataDir = Settings.DataDir;
         if (string.IsNullOrEmpty(dataDir)) { GD.PushError("Set MS2_DATA (the client's Data folder), or fill in local.cfg."); GetTree().Quit(2); return; }
         assets = UiAssets.Shared(PackSet.Shared(dataDir));   // the field's pack set: its archives and its UI assets are shared with the session's other layers
@@ -203,7 +203,9 @@ public partial class HudScene : Node, IUiStageHost
     public override void _EnterTree()
     {
         GateFrameClock();
+#if MS2_TESTHOOKS
         Tests.GpuCensus.Init();     // MS2_CENSUS only (tools/perfgate/census.sh)
+#endif
         restoreScale = ScreenMode.UseWindowPixels(GetWindow());
         MovieDialog.SceneResizer = this;    // the HUD resizes every movie, the message box and tooltip layers' too
         ScreenMode.AdoptWindow();       // started on its own: the options dialog shows this window (ScreenModes.Adopt)
@@ -2195,7 +2197,7 @@ public partial class HudScene : Node, IUiStageHost
     static string ArgField()
     {
         var args = TestHooks.Args();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--field") return args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.FIELD) return args[i + 1];
         return null;
     }
 
@@ -6147,7 +6149,7 @@ public partial class HudScene : Node, IUiStageHost
                 PerfLog.Print($"players made {MovieDialog.Opened.Count}, alive after GC: {string.Join(", ", alive)}");
             }
             PerfLog.Print($"managed heap after GC {GC.GetTotalMemory(false) / 1048576.0:0} MB");
-            if (As3View.CheckRuns > 0) PerfLog.Print($"MS2_PERF_SYNCCHECK: {As3View.CheckRuns} full syncs, {As3View.CheckDiffs} differences");
+            if (As3View.CheckRuns > 0) PerfLog.Print($"{Hook.PERF_SYNCCHECK}: {As3View.CheckRuns} full syncs, {As3View.CheckDiffs} differences");
         }
         if (t == 1300 && TestHooks.Env(Hook.PERF_QUIT) != null) PerfQuit();
     }
@@ -6333,7 +6335,7 @@ public partial class HudScene : Node, IUiStageHost
             // an id with no chapter book row loads an empty page (the client's OnLoadComplete sets nothing): say so
             if (int.TryParse(part[1], out int bookId) && hudModel.Tables.ChapterBooks.Get(bookId) != null)
                 ShowChapterBook(bookId, !(part.Length > 2 && part[2] == "prologue"));
-            else GD.PushError($"--uigen-open {openShot}: no chapter book row with that id");
+            else GD.PushError($"{Flag.UIGEN_OPEN} {openShot}: no chapter book row with that id");
         }
         if (openShot == "fishingbook" && frames == 200) ToggleFishingBook();
         if (openShot == "tokenpocket" && frames == 200) ToggleTokenPocket();

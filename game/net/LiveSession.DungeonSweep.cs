@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -355,3 +356,4 @@ public partial class LiveSession
         return true;
     }
 }
+#endif

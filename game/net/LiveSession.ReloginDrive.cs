@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -62,3 +63,4 @@ public partial class LiveSession
         tree.Quit(0);
     }
 }
+#endif

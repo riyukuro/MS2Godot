@@ -192,12 +192,12 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         bool fieldArg = false;
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--shots") shotDir = args[i + 1];
-            if (args[i] == "--field") { fieldName = args[i + 1]; fieldArg = true; }
+            if (args[i] == Flag.SHOTS) shotDir = args[i + 1];
+            if (args[i] == Flag.FIELD) { fieldName = args[i + 1]; fieldArg = true; }
         }
-        bool navOn = System.Array.IndexOf(args, "--nav") >= 0;
+        bool navOn = System.Array.IndexOf(args, Flag.NAV) >= 0;
         int questNpc = 0;
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--quest-npc") int.TryParse(args[i + 1], out questNpc);
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.QUEST_NPC) int.TryParse(args[i + 1], out questNpc);
         if (SpawnsLocalPlayer && World.FieldContents.PendingXBlock != null) fieldName = World.FieldContents.PendingXBlock;   // sandbox portal move
         var data = Settings.DataDir;
         var nifxml = Settings.NifXml;
@@ -973,7 +973,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // the player's CObjectShadow, of the myPC row (MyPC::vfunc_49, mypc.cpp:2879-2887)
         FieldShadows.Character(player, visual, Ms2.Formats.Options.GraphicOptionTable.MyPC, 100f, 3f);
         player.Anims = Movement.ActionAnims.Load(packs, builder, md, anim, bodyDir);
-        if (System.Array.IndexOf(TestHooks.Args(), "--battle") >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
+        if (System.Array.IndexOf(TestHooks.Args(), Flag.BATTLE) >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
             player.SetBattleStance(true);
         player.Climbs = Movement.Climbables.From(map);
         player.Cubes = Movement.CubeGrid.From(map);
@@ -988,14 +988,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var pos = sp?.Position ?? new Vec3(0, 0, 0);
         var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++)
-            if (args[i] == "--spawn")   // x,y,z in field units, for looking at a given spot
+            if (args[i] == Flag.SPAWN)   // x,y,z in field units, for looking at a given spot
             {
                 var v = args[i + 1].Split(',');
                 pos = new Vec3(double.Parse(v[0], CultureInfo.InvariantCulture), double.Parse(v[1], CultureInfo.InvariantCulture), double.Parse(v[2], CultureInfo.InvariantCulture));
             }
         // --effect-light <effect xml>: starts the light parts of that effect at the spawn spot, for a before/after look at an effect light
         for (int i = 0; i + 1 < args.Length; i++)
-            if (args[i] == "--effect-light")
+            if (args[i] == Flag.EFFECT_LIGHT)
                 foreach (var part in new EffectTable(packs).Get(args[i + 1]) ?? new List<EffectPart>())
                     if (part.Light != null)
                         GD.Print("MS2Godot effect light " + (FieldLights.Start(part.Light, new Vec3(pos.X + part.Translate[0], pos.Y + part.Translate[1], pos.Z + part.Translate[2])) != null ? "started" : "not started"));
@@ -1121,9 +1121,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var args = TestHooks.Args();
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--mouse-move") enableMouse = true;
-            if (args[i] == "--gamepad") Movement.MoveInput.GamePad = true;
-            if (args[i] == "--ride" && i + 1 < args.Length && int.TryParse(args[i + 1], out int ride))
+            if (args[i] == Flag.MOUSE_MOVE) enableMouse = true;
+            if (args[i] == Flag.GAMEPAD) Movement.MoveInput.GamePad = true;
+            if (args[i] == Flag.RIDE && i + 1 < args.Length && int.TryParse(args[i + 1], out int ride))
             {
                 try { player.RideOn(Mount.Load(packs, builder, ride)); GD.Print($"riding {ride}"); }
                 catch (Exception ex) { GD.PushWarning($"ride {ride}: {ex.Message}"); }

@@ -61,7 +61,7 @@ public partial class LauncherScene : Control
     public override void _Ready()
     {
         var args = TestHooks.Args();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--launcher-shots") shotDir = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.LAUNCHER_SHOTS) shotDir = args[i + 1];
 
         storePath = ProjectSettings.GlobalizePath("user://" + ServerList.DefaultFileName);
         store = ServerList.Load(storePath);

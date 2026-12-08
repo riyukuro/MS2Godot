@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System.Collections.Generic;
 using System.Linq;
 
@@ -28,3 +29,4 @@ public partial class LiveSession
         return string.Join(" ", b.Select(x => x.ToString("X2")));
     }
 }
+#endif

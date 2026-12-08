@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 
 namespace Ms2Godot.Ui.Native;
@@ -23,7 +24,7 @@ public partial class NativeWidgetsScene : Control
     public override void _Ready()
     {
         var args = TestHooks.Args();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--native-shots") shotDir = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.NATIVE_SHOTS) shotDir = args[i + 1];
         window = GetNode<NWindow>("Window");
         list = window.GetNode<NScrollingList>("List");
         ok = window.GetNode<NButton>("Ok");
@@ -53,3 +54,4 @@ public partial class NativeWidgetsScene : Control
         GD.Print("saved " + name);
     }
 }
+#endif

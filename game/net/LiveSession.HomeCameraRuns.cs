@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Threading.Tasks;
 using Godot;
@@ -111,3 +112,4 @@ public partial class LiveSession
         return false;
     }
 }
+#endif

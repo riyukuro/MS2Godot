@@ -716,7 +716,7 @@ public partial class As3View : Node2D
         {
             var o = (at as Entry)?.Obj ?? at as AsDisplayObject;
             string where = o != null ? $"{o.Class?.LocalName} {o.InstanceName}" : at is Node n ? n.Name.ToString() : "";
-            GD.PrintErr($"MS2_PERF_SYNCCHECK {Player.Main?.Key}: {what} at {where}");
+            GD.PrintErr($"{Hook.PERF_SYNCCHECK} {Player.Main?.Key}: {what} at {where}");
         }
     }
 

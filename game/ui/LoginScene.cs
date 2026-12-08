@@ -39,10 +39,10 @@ public partial class LoginScene : Control
         Color clear = new Color(0.1f, 0.1f, 0.12f);
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--shots") shotDir = args[i + 1];
-            if (args[i] == "--clear") clear = Color.FromHtml(args[i + 1]);
-            if (args[i] == "--type") typeId = args[i + 1];
-            if (args[i] == "--resize" && args[i + 1].Split('x') is [var w, var h] && int.TryParse(w, out int rw) && int.TryParse(h, out int rh)) resizeTo = new Vector2I(rw, rh);
+            if (args[i] == Flag.SHOTS) shotDir = args[i + 1];
+            if (args[i] == Flag.CLEAR) clear = Color.FromHtml(args[i + 1]);
+            if (args[i] == Flag.TYPE) typeId = args[i + 1];
+            if (args[i] == Flag.RESIZE && args[i + 1].Split('x') is [var w, var h] && int.TryParse(w, out int rw) && int.TryParse(h, out int rh)) resizeTo = new Vector2I(rw, rh);
         }
         var data = Settings.DataDir;
         if (string.IsNullOrEmpty(data)) { GD.PushError("Set MS2_DATA (the client's Data folder), or fill in local.cfg."); GetTree().Quit(2); return; }
@@ -52,7 +52,7 @@ public partial class LoginScene : Control
         RenderingServer.SetDefaultClearColor(clear);
 
         MouseFilter = MouseFilterEnum.Ignore;   // the movie view takes the mouse as unhandled input
-        AddBackground(window, args.Contains("--flow-shots") || shotDir != null);
+        AddBackground(window, args.Contains(Flag.FLOW_SHOTS) || shotDir != null);
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the login movies run interpreted");
         Controller.Connect += () => GD.Print("login: OnConnect");
         // UILoginDialog::OnConnect: the scene's movie and the dialog fade and pop down; the dialog's popdown end connects

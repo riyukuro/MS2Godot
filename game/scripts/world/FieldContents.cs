@@ -113,21 +113,21 @@ public partial class FieldContents : Node3D
         bool npcs = true;
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--sandbox-shots" && i + 1 < args.Length) shotDir = args[i + 1];
-            if (args[i] == "--sandbox-portal" && i + 1 < args.Length) int.TryParse(args[i + 1], out shotPortal);
-            if (args[i] == "--no-npcs") npcs = false;
-            if (args[i] == "--animate-offscreen") Animations.Enabled = false;   // A/B proofs of OffscreenAnimation
-            if (args[i] == "--sandbox-quest-sends") liveQuestSends = true;
-            if (args[i] == "--sandbox-npc" && i + 1 < args.Length)
+            if (args[i] == Flag.SANDBOX_SHOTS && i + 1 < args.Length) shotDir = args[i + 1];
+            if (args[i] == Flag.SANDBOX_PORTAL && i + 1 < args.Length) int.TryParse(args[i + 1], out shotPortal);
+            if (args[i] == Flag.NO_NPCS) npcs = false;
+            if (args[i] == Flag.ANIMATE_OFFSCREEN) Animations.Enabled = false;   // A/B proofs of OffscreenAnimation
+            if (args[i] == Flag.SANDBOX_QUEST_SENDS) liveQuestSends = true;
+            if (args[i] == Flag.SANDBOX_NPC && i + 1 < args.Length)
             {
                 // one npc, or a comma list (a live run talks to each in turn)
                 shotNpcs = args[i + 1].Split(',').Select(x => int.TryParse(x, out int v) ? v : 0).Where(v => v != 0).ToList();
                 shotNpc = shotNpcs.FirstOrDefault();
             }
-            if (args[i] == "--sandbox-emoticons" && i + 1 < args.Length)
+            if (args[i] == Flag.SANDBOX_EMOTICONS && i + 1 < args.Length)
                 emoticonNpcs = args[i + 1].Split(',').Select(x => int.TryParse(x, out int v) ? v : 0).Where(v => v != 0).ToList();
-            if (args[i] == "--sandbox-npc-near" && i + 1 < args.Length) shotNpcNear = MapXY(args[i + 1]);
-            if (args[i] == "--sandbox-stand" && i + 1 < args.Length) shotStand = MapXY(args[i + 1]);
+            if (args[i] == Flag.SANDBOX_NPC_NEAR && i + 1 < args.Length) shotNpcNear = MapXY(args[i + 1]);
+            if (args[i] == Flag.SANDBOX_STAND && i + 1 < args.Length) shotStand = MapXY(args[i + 1]);
         }
         try { fieldId = FieldData.FindByXBlock(packs, fieldName)?.Id ?? 0; } catch { }
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -198,7 +198,7 @@ public partial class FieldContents : Node3D
         GD.Print($"field contents {fieldName} ({fieldId}): {Props.Built} animated props ({Props.Animated} playing, {Props.Frozen} static held at their add pose) in {tProps} ms; " +
                  $"{fnpcs.Actors} actors, {fnpcs.Npcs} npcs ({fnpcs.Masked} quest-masked), {fnpcs.Mobs} mobs, {fnpcs.Missing} without a model, {fnpcs.KfRereads} kf rereads in {tNpcs - tProps} ms ({Ms2.Formats.World.PerFileTable.Rereads} per-file table rereads); " +
                  $"{portals.All.Count} portals ({portals.Masked} quest-masked, {portals.Hidden} hidden){presence}; " +
-                 $"{Animations.Count} players that stop while unseen{(Animations.Enabled ? "" : " (off: --animate-offscreen)")}");
+                 $"{Animations.Count} players that stop while unseen{(Animations.Enabled ? "" : $" (off: {Flag.ANIMATE_OFFSCREEN})")}");
         var closed = portals.All.Where(x => !x.Enabled).Select(x => x.Id).OrderBy(x => x).ToList();
         if (closed.Count > 0) GD.Print($"closed portals: {string.Join(" ", closed)}");
 
@@ -1219,7 +1219,7 @@ public partial class FieldContents : Node3D
                     if (talk == null || !talk.Open) return Vector3.Zero;
                     if (talk.OnQuestPage && !liveQuestSends)
                     {
-                        GD.Print($"talk page {at}: script {talk.ScriptId} is a quest page, the talk ends (--sandbox-quest-sends to go on)");
+                        GD.Print($"talk page {at}: script {talk.ScriptId} is a quest page, the talk ends ({Flag.SANDBOX_QUEST_SENDS} to go on)");
                         talk.End();
                         return Vector3.Zero;
                     }

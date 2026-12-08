@@ -1454,8 +1454,10 @@ public partial class LiveSession : Node
     {
         if (game == null) return;
         Send(packet);
+#if MS2_TESTHOOKS
         BuddySends++;
         if (CommunitySteps) LastBuddySent = packet.ToString();
+#endif
     }
     /// <summary>CBuddyManager::SendBuddyMode20 (@0x140ae55a0, buddymanager.cpp:243): Buddy mode 20 with auto-reject flag.</summary>
     public void SendBuddyAutoReject(bool disableBuddyRequest) => SendBuddy(new BuddyAutoRejectRequest(disableBuddyRequest));
@@ -3066,7 +3068,9 @@ public partial class LiveSession : Node
     {
         var g = game;
         if (g == null) return;
+#if MS2_TESTHOOKS
         SendTap?.Invoke(pk);
+#endif
         g.SendAsync(pk).ContinueWith(t => EngineCalls.Warn($"live: send {pk.GetType().Name} failed: {t.Exception?.GetBaseException().Message}"),
             System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
     }
@@ -3890,7 +3894,9 @@ public partial class LiveSession : Node
             {
                 var g = GmCommand.Read(p.Reader(), PopupTextFeature());   // CSceneStateGame::OnGmCommand (scenestategame.cpp:5159); no ExpectEnd: the client ignores trailing bytes
                 GmCommands++;
+#if MS2_TESTHOOKS
                 if (CommunitySteps) LastGmCommand = g.ToString();
+#endif
                 if (LiveCheck) GD.Print($"live: gm command {g}");
                 if (g.IsPopupText) GmPopupText?.Invoke(g);
             }
@@ -4161,8 +4167,10 @@ public partial class LiveSession : Node
             {
                 var m = BuddyMessage.Read(p.Reader());            // CSceneStateGame::OnBuddy -> CBuddyManager::OnBuddy (buddymanager.cpp:95)
                 if (m != null) { Buddies.Apply(m); BuddyPacket?.Invoke(m); }
+#if MS2_TESTHOOKS
                 buddyPackets++;
                 if (CommunitySteps) buddySeen.Add(m?.Protocol ?? -1);
+#endif
                 if (LiveCheck) GD.Print($"live: buddy protocol {m?.Protocol.ToString() ?? "?"} ({Buddies.Count} entries, {Buddies.ReceivedCount} received, online {Buddies.OnlineCount}: {string.Join(",", Buddies.Buddies.Select(b => b.Name + "=" + b.Online))})");
             }
             else if (game.Is(p, Inbound.Club))
@@ -4782,7 +4790,12 @@ public partial class LiveSession : Node
     public static async Task AutoDrive(GameFlow flow)
     {
         if (TestHooks.Env(Hook.LIVE_AUTO) != "1") return;
-        if (int.TryParse(TestHooks.Env(Hook.LIVE_RELOGIN), out int relogins) && relogins > 0) { await ReloginDrive(flow, relogins); return; }
+        if (int.TryParse(TestHooks.Env(Hook.LIVE_RELOGIN), out int relogins) && relogins > 0) {
+#if MS2_TESTHOOKS
+            await ReloginDrive(flow, relogins);
+#endif
+            return;
+        }
         var tree = flow.GetTree();
         // wall-clock waits (LiveWait): the counts are frames at 60 a second, whatever the frame rate is (vsync off runs uncapped)
         Task Frames(int n) => LiveWait.Frames(tree, n);
@@ -5116,7 +5129,9 @@ public partial class LiveSession : Node
             await Frames(60); GD.Print($"live: fps ctrl+p again: {fpsHud.PerformanceText()}");
             Shot("fps_key_off.png");
         }
-        await CombatRun(flow, Frames, async (c, max) => await Until(c, max));   // MS2_LIVE_COMBAT_STEP (LiveSession.Combat.cs)
+#if MS2_TESTHOOKS
+        await CombatRun(flow, Frames, async (c, max) => await Until(c, max));   // the live combat steps (LiveSession.Combat.cs)
+#endif
         // MS2_LIVE_PREVIEW_SHOTS=<dir>: the model previews. MS2_LIVE_PREVIEW_CMDS ("line|line") goes out through the chat
         // window first (the GM item and currency commands the later steps need). MS2_LIVE_PREVIEW_PET=<pet item id>: that item
         // given and used (the summon), the own pet window opened (PetInfoPreview's model), the avatar's mouse calls (a right-button drag
@@ -5797,7 +5812,9 @@ public partial class LiveSession : Node
                              + $"{oh.OptionSelectedScripted("m_displayHideOtherPet")?.ToString() ?? "absent"}");
                 }
                 else if (line == "@optionsclose" && tree.CurrentScene is Ui.HudScene ch) { ch.CloseOptionsScripted(); await Frames(60); }
+#if MS2_TESTHOOKS
                 else if (await CallChatStep(line, chatHud, n, Frames, Until)) { }   // the recall and air taxi lines (LiveSession.CallRuns.cs)
+#endif
                 else
                 {
                     bool back = false;
@@ -5823,7 +5840,9 @@ public partial class LiveSession : Node
         // dialogs; "~N" waits N s.
         // The own state and emotion are logged each half second for 6 s after a use; with MS2_LIVE_EMOTE_SHOTS=<dir> a shot after each
         // step as emote_<n>.png.
-        await SoundRun(tree, Frames);   // MS2_LIVE_SOUND (LiveSession.SoundScript.cs)
+#if MS2_TESTHOOKS
+        await SoundRun(tree, Frames);   // the live sound steps (LiveSession.SoundScript.cs)
+#endif
         string emoteRun = TestHooks.Env(Hook.LIVE_EMOTE);
         if (!string.IsNullOrEmpty(emoteRun) && tree.CurrentScene is Ui.HudScene eh)
         {
@@ -6180,7 +6199,9 @@ public partial class LiveSession : Node
                 {
                     // the combat grammar's object steps among the moves ("combat:a,b", or place:, interact:, sysshop:, displayimage:, trigger:
                     // and the other field steps alone): the field the last move entered, so interact and the like follow dungeon: or portal:
+#if MS2_TESTHOOKS
                     await CombatRun(flow, Frames, async (c, max) => await Until(c, max), HarnessSteps.CombatSteps(step));
+#endif
                 }
                 else if (step.StartsWith("chat:"))
                 {
@@ -6532,7 +6553,9 @@ public partial class LiveSession : Node
                 PShot("dps_open");
                 System.Environment.SetEnvironmentVariable(Hook.LIVE_COMBAT_STEP, "attack");
                 System.Environment.SetEnvironmentVariable(Hook.LIVE_COMBAT_SHOTS, System.IO.Path.Combine(partyShots ?? ".", "combat" + role));
+#if MS2_TESTHOOKS
                 await CombatRun(flow, Frames, async (c, max) => await Until(c, max));
+#endif
                 await Frames(60 * 4);
                 GD.Print($"live: party {role}: dps after the attack: {ph.PartyDpsText()}");
                 PShot("dps_after");

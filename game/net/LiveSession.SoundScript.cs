@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 
 namespace Ms2Godot.Net;
@@ -61,3 +62,4 @@ public partial class LiveSession
         GD.Print("live: sound run done");
     }
 }
+#endif

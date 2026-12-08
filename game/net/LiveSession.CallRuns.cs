@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 using Ms2.Net.Packets;
 
@@ -180,3 +181,4 @@ public partial class LiveSession
         return false;
     }
 }
+#endif

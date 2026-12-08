@@ -23,7 +23,7 @@ public partial class Main : Node3D
     {
         var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++)
-            if (args[i] == "--shots") shotDir = args[i + 1];
+            if (args[i] == Flag.SHOTS) shotDir = args[i + 1];
 
         BuildStage();
         var data = Settings.DataDir;
@@ -41,7 +41,7 @@ public partial class Main : Node3D
         var (character, anim, md, dir) = Look.PlayerLook.Build(builder, packs);
         AddChild(character);
         player = anim;
-        if (System.Array.IndexOf(args, "--battle") >= 0)
+        if (System.Array.IndexOf(args, Flag.BATTLE) >= 0)
         {
             string prefix = Net.EquipApplier.RigOf(character)?.ActivePrefix ?? "";
             string kf = $"{dir}/{prefix.ToLowerInvariant()}attack_idle_a.kf";

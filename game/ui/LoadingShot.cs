@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
@@ -72,3 +73,4 @@ public partial class LoadingShot : Node
         next++;
     }
 }
+#endif

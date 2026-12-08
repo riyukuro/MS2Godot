@@ -33,11 +33,11 @@ public static class PlayerLook
         var args = other != null ? Array.Empty<string>() : TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--gender") gender = args[i + 1].StartsWith("m", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
-            if (args[i] == "--job" && int.TryParse(args[i + 1], out int j)) job = j;
-            if (args[i] == "--skin-color" && int.TryParse(args[i + 1], out int sk)) skinRow = sk;
-            if (args[i] == "--hair-color" && int.TryParse(args[i + 1], out int h)) rows["HR"] = h;
-            if (args[i] == "--eye-color" && int.TryParse(args[i + 1], out int e)) rows["FA"] = e;
+            if (args[i] == Flag.GENDER) gender = args[i + 1].StartsWith("m", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+            if (args[i] == Flag.JOB && int.TryParse(args[i + 1], out int j)) job = j;
+            if (args[i] == Flag.SKIN_COLOR && int.TryParse(args[i + 1], out int sk)) skinRow = sk;
+            if (args[i] == Flag.HAIR_COLOR && int.TryParse(args[i + 1], out int h)) rows["HR"] = h;
+            if (args[i] == Flag.EYE_COLOR && int.TryParse(args[i + 1], out int e)) rows["FA"] = e;
         }
         if (other != null) { gender = other.Gender; job = other.Job; }
         else Flow.Session.ApplyLook(ref gender, ref job);   // the game flow's chosen character
@@ -70,7 +70,7 @@ public static class PlayerLook
                 equip.Apply(visual, md, gender, items, skin?.Primary, skin?.Secondary);
                 visual.SetMeta(FaceTexture.FaceItemMeta, equip.FaceItem(visual));
                 dressers.AddOrUpdate(visual, new Dresser(equip, builder, packs));
-                if (Array.IndexOf(args, "--battle") >= 0) EquipApplier.RigOf(visual)?.SetState(true, true);
+                if (Array.IndexOf(args, Flag.BATTLE) >= 0) EquipApplier.RigOf(visual)?.SetState(true, true);
                 GD.Print($"player look: {dir}, job {job}{(LiveSession.Active ? " (live)" : "")}, items {string.Join(" ", items.Select(i => $"{i.Slot}:{i.Id}"))}");
             }
             catch (Exception ex) { GD.PushWarning("player look: " + ex.Message); }

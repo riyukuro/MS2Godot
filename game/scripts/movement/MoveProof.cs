@@ -60,8 +60,8 @@ public partial class MoveProof : Node
         string dir = null, script = null;
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--move-shots") dir = args[i + 1];
-            if (args[i] == "--move-script") script = args[i + 1];
+            if (args[i] == Flag.MOVE_SHOTS) dir = args[i + 1];
+            if (args[i] == Flag.MOVE_SCRIPT) script = args[i + 1];
         }
         if (dir == null) return;
         DirAccess.MakeDirRecursiveAbsolute(dir);
@@ -69,7 +69,7 @@ public partial class MoveProof : Node
         var proof = new MoveProof(p, dir, lines) { Name = "MoveProof" };
         p.AddChild(proof);
         string trace = null;
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--move-trace") trace = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.MOVE_TRACE) trace = args[i + 1];
         if (trace != null) p.AddChild(proof.trace = new MoveTrace(p, proof, trace) { Name = "MoveTrace" });
     }
 

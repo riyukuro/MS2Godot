@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
@@ -20,8 +21,8 @@ public partial class AudioProbe : Node
         var args = TestHooks.Args();
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--field") field = args[i + 1];
-            if (args[i] == "--seconds") wait = double.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+            if (args[i] == Flag.FIELD) field = args[i + 1];
+            if (args[i] == Flag.SECONDS) wait = double.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
         }
         var data = Settings.DataDir;
         if (string.IsNullOrEmpty(data)) { GD.PushError("Set MS2_DATA."); GetTree().Quit(2); return; }
@@ -82,3 +83,4 @@ public partial class AudioProbe : Node
         GetTree().Quit(audio.MusicPlaying ? 0 : 1);
     }
 }
+#endif

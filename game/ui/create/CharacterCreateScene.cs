@@ -139,16 +139,16 @@ public partial class CharacterCreateScene : LobbyFieldScene
             argsRead = true;
             for (int i = 0; i + 1 < args.Length; i++)
             {
-                if (args[i] == "--page") page = args[i + 1] == "create" ? Page.Create : Page.Select;
-                if (args[i] == "--job" && int.TryParse(args[i + 1], out int j)) job = j;
-                if (args[i] == "--hair" && int.TryParse(args[i + 1], out int h)) hairIndex = h;
-                if (args[i] == "--gender") gender = args[i + 1].StartsWith("m", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+                if (args[i] == Flag.PAGE) page = args[i + 1] == "create" ? Page.Create : Page.Select;
+                if (args[i] == Flag.JOB && int.TryParse(args[i + 1], out int j)) job = j;
+                if (args[i] == Flag.HAIR && int.TryParse(args[i + 1], out int h)) hairIndex = h;
+                if (args[i] == Flag.GENDER) gender = args[i + 1].StartsWith("m", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
             }
         }
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i] == "--shots") shotDir = args[i + 1];
-            if (args[i] == "--resize" && args[i + 1].Split('x') is [var w, var h] && int.TryParse(w, out int rw) && int.TryParse(h, out int rh)) resizeTo = new Vector2I(rw, rh);
+            if (args[i] == Flag.SHOTS) shotDir = args[i + 1];
+            if (args[i] == Flag.RESIZE && args[i + 1].Split('x') is [var w, var h] && int.TryParse(w, out int rw) && int.TryParse(h, out int rh)) resizeTo = new Vector2I(rw, rh);
         }
         if (string.IsNullOrEmpty(Settings.DataDir)) return defaultName;
         uiPacks = PackSet.Shared(Settings.DataDir);

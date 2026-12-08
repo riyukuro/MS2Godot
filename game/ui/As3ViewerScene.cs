@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using Godot;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
@@ -25,16 +26,16 @@ public partial class As3ViewerScene : Control
         var a = TestHooks.Args();
         for (int i = 0; i + 1 < a.Length; i++)
         {
-            if (a[i] == "--movie") movie = a[i + 1];
-            if (a[i] == "--scenario") scenario = a[i + 1];
-            if (a[i] == "--out") outFile = a[i + 1];
-            if (a[i] == "--frames") frames = int.Parse(a[i + 1]);
-            if (a[i] == "--gen") GD.Print($"translated code: {GeneratedCode.LoadAssembly(a[i + 1])} blocks");
-            if (a[i] == "--tab") tab = int.Parse(a[i + 1]);
-            if (a[i] == "--subtab") subTab = int.Parse(a[i + 1]);
-            if (a[i] == "--scroll") scroll = int.Parse(a[i + 1]);
+            if (a[i] == Flag.MOVIE) movie = a[i + 1];
+            if (a[i] == Flag.SCENARIO) scenario = a[i + 1];
+            if (a[i] == Flag.OUT) outFile = a[i + 1];
+            if (a[i] == Flag.FRAMES) frames = int.Parse(a[i + 1]);
+            if (a[i] == Flag.GEN) GD.Print($"translated code: {GeneratedCode.LoadAssembly(a[i + 1])} blocks");
+            if (a[i] == Flag.TAB) tab = int.Parse(a[i + 1]);
+            if (a[i] == Flag.SUBTAB) subTab = int.Parse(a[i + 1]);
+            if (a[i] == Flag.SCROLL) scroll = int.Parse(a[i + 1]);
         }
-        if (System.Array.IndexOf(a, "--oracle") >= 0) Interp.UseOracle = true;
+        if (System.Array.IndexOf(a, Flag.ORACLE) >= 0) Interp.UseOracle = true;
         if (scenario == "questlog") movie = "uiquestdialog";
         var data = Settings.DataDir;
         if (string.IsNullOrEmpty(data)) { GD.PushError("need MS2_DATA"); GetTree().Quit(2); return; }
@@ -134,3 +135,4 @@ public partial class As3ViewerScene : Control
         GetTree().Quit();
     }
 }
+#endif

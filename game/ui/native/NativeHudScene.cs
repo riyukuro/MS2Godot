@@ -24,7 +24,7 @@ public partial class NativeHudScene : Node
     public override void _Ready()
     {
         var args = TestHooks.Args();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--native-hudshot") shotDir = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == Flag.NATIVE_HUDSHOT) shotDir = args[i + 1];
         var root = GetNode<Control>("Ui/Root");
         root.GetNode<NExpBar>("ExpBar").SetExp(data.ExpPercent, $"{data.ExpPercent:0.00}%");
         menu = root.GetNode<NGameMenu>("GameMenu");

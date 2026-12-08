@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,19 +46,6 @@ public partial class LiveSession
     static int cubeEditKey = -1, cubeEditItem;
     static float cubeEditRotation;
     static int ItemAt(Ms2.Ui.CubeCellMap cells, int key) => cells.TryCubeItemAtKey(key, out var it) && it != null ? it.ItemId : 0;
-    /// <summary>The own skill book's skills listed for the field's effect preload, and their effects' sounds, the attack
-    /// voice and the hit sounds of their attacks decoded ahead (FieldAudio.PredecodeOwnSounds, PredecodeHitSounds).</summary>
-    void ListOwnBook()
-    {
-        var field = triggerFieldOf(this);
-        field?.EffectPreloader?.AddBook(SkillBook);
-        if (field == null || FieldAudio.Instance is not { } audio) return;
-        audio.PredecodeHitSounds(field.EffectPreloader);
-        if (Me.User is { } me) audio.PredecodeOwnSounds(field.EffectPreloader, me.JobCode, me.Gender);
-    }
-
-    static Field triggerFieldOf(LiveSession live) => live.triggerField != null && GodotObject.IsInstanceValid(live.triggerField) ? live.triggerField : null;
-
     static long BagSum(LiveSession live) { long n = 0; foreach (var i in live.Items.All) n += i.Amount; return n; }
 
     /// <summary>The sequence each worn kfm model of the own pc plays (<see cref="EquipApplier.KfmPlaying"/>), one line.</summary>
@@ -8292,3 +8280,4 @@ public partial class LiveSession
         }
     }
 }
+#endif
