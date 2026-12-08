@@ -56,7 +56,7 @@ public sealed class CubeMapInfo
     public CubeMapInfo() => Reset();
 
     /// <summary>f3dc (FUN_1410d5530; the home menu's "the design has changes"): reset false, set by <see cref="SetDesignChanged"/>.
-    /// STILL-OPEN: the callers that set it true (cubemapinformationservice_3.cpp:2722-2770) are not ported.</summary>
+    /// The cube place, replace and remove answers set it true (cubemapinformationservice_3.cpp:2717-2772; the tests are Ms2.Ui.CubeCellMap.MarksDesignChanged).</summary>
     public bool DesignChanged { get; private set; }
 
     /// <summary>FUN_1410d54f0 (@0x1410d54f0, cubemapinformationservice_3.cpp:1162): only while the service's owner is the own account.</summary>

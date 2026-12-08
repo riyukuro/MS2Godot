@@ -331,30 +331,14 @@ public class StoreDialogController : UiController, IStoreSlotOwner
         Func<long, bool> hasChar = AccountHasCharacter ?? (static _ => true);
         string msg = "";
 
-        // FUN_1406344b0 (itemsocketsystemutil.cpp:2550-2581): transfer binding (kind 1), then socket gem binding (kind 2)
+        // FUN_1406344b0: transfer binding (kind 1), then socket gem binding (kind 2)
         int bindKind = 0; long ownerId = 0; string ownerName = "";
-        bool bound = (rec.Transfer.HasBinding && rec.Transfer.BindingId > 0) || item.Data.TransferType is 2 or 3 or 4;   // FUN_14053d7c0
-        if (bound && rec.Transfer.HasBinding && rec.Transfer.BindingId > 0 && rec.Transfer.BindingId != self)
-        {
-            bindKind = 1; ownerId = rec.Transfer.BindingId; ownerName = rec.Transfer.BindingName ?? "";
-        }
-        else if (rec.Socket?.Gems != null)
-        {
-            for (int i = 0; i < rec.Socket.Gems.Count; i++)
-            {
-                var g = rec.Socket.Gems[i];
-                if (g != null && g.GemId != 0 && g.HasBind && g.BindCharacterId > 0 && g.BindCharacterId != self)
-                {
-                    bindKind = 2; ownerId = g.BindCharacterId; ownerName = g.BindName ?? "";
-                    break;
-                }
-            }
-        }
+        if (!ItemBinding.UsableBy(rec, item.Data, self, out int kind, out long owner, out string name)) (bindKind, ownerId, ownerName) = (kind, owner, name);
 
         if (bindKind != 0)
         {
             bool allow = SkinShareAllowed() && item.Data.HasSkinType;             // :441
-            bool hasGem = rec.Socket?.Gems != null && rec.Socket.Gems.Exists(g => g != null && g.GemId != 0);
+            bool hasGem = ItemBinding.HasAnyGem(rec);
             if (allow && hasGem)
             { ShowBox(Model.Tables.Common(0xed) ?? "", 0); return true; }         // :443-447
             if (!allow)

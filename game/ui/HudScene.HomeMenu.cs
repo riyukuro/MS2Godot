@@ -50,7 +50,7 @@ public partial class HudScene
             homeMenuMovie.QueueFree();
             homeMenuMovie = null;
         }
-        var host = new HomeMenuHost(liveHome, id => HomeOptionHost.FieldIsHome(assets.Packs, id), hudModel.IsFeatureEnabled,
+        var host = new HomeMenuHost(liveHome, hudModel.Tables.Items, id => HomeOptionHost.FieldIsHome(assets.Packs, id), hudModel.IsFeatureEnabled,
             id =>
             {
                 if (id == HomeMenuDialogController.HomeOptionId) ToggleHomeOption();

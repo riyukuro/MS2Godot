@@ -8,11 +8,11 @@ namespace Ms2Godot.Ui;
 /// Owner is f1c0), the own player's cube craft (<see cref="Net.LiveSession.CubeCraft"/>) and the home sends. Built by HudScene.OpenHomeMenu.
 /// The build mode entry is <see cref="Net.LiveSession.SendCraftModeEnter"/> (MyPC::FUN_14152feb0(1, 0), mypc.cpp:4151-4191), the move field modes 3 / 4 / 5
 /// are <see cref="Net.LiveSession.SendRequestMoveFieldMode"/>, CubeCount counts the placed cubes (CubeMapInformationService::CountCubes, cubemapinformationservice_3.cpp:834-845).
-/// STILL-OPEN: MyPC::FUN_14152f3c0 (the demolish prelude, mypc.cpp:4127-4147: FittingDoll packets 9 / 10 for the locked equipment of the pcs on the own plot;
-/// the FittingDoll opcode and the equipment lock check FUN_140a66200 are not ported, so BeforeDemolish does nothing), the camera of SetFreeCamera (CameraMgr mode 6),
-/// and the design changed flag is only ever cleared (ResponseCube 0x2e / 0x40), never set. The content shutdown flags (0x65, 0x66) are not ported either: nothing is shut down.
+/// BeforeDemolish is MyPC::FUN_14152f3c0 (<see cref="FittingDollDemolish.Send"/>).
+/// STILL-OPEN: the camera of SetFreeCamera (CameraMgr mode 6), the skin share game rule (FUN_140a6a0d0, read as off as in the store), and the
+/// content shutdown flags (0x65, 0x66): nothing is shut down.
 /// </summary>
-sealed class HomeMenuHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Func<int, bool> feature, Action<int> toggleDialog,
+sealed class HomeMenuHost(Net.LiveSession live, Ms2.Ui.Items.ItemDataTable items, Func<int, bool> fieldIsHome, Func<int, bool> feature, Action<int> toggleDialog,
     Action<string> notice, Action<bool> setSaveSlotMode, Action<bool> setCameraHelp) : IHomeMenuHost
 {
     public bool HasPlayer => live.SelfObjectId >= 0;
@@ -36,7 +36,16 @@ sealed class HomeMenuHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Fun
     public bool DesignHasChanges => live.CubeMap.DesignChanged;
     public int CubeCount => live.PlacedCubeCount;
     public bool FeatureEnabled(int id) => feature(id);
-    public void BeforeDemolish() { }
+    /// <summary>MyPC::FUN_14152f3c0 (mypc.cpp:4127-4147): the dolls on the own plot hand back the worn items bound off the account.</summary>
+    public void BeforeDemolish()
+    {
+        if (live.OwnPlayer is not { } player || !Godot.GodotObject.IsInstanceValid(player)) return;
+        bool hasPlayer = HasPlayer, dead = live.Me is { Dead: true };
+        long self = live.CharacterId;
+        FittingDollDemolish.Send(live.FittingDolls.All, player.Cubes.Cells, live.OwnAccountId,
+            item => FittingDollDemolish.HandBack(item, items?.Get(item.Id), hasPlayer, dead, self, false, live.AccountHasCharacter),
+            p => live.SendFittingDoll(p));
+    }
     public void SendDemolish() => live.SendHomeDemolish();
     public void SetSaveSlotMode(bool save) => setSaveSlotMode(save);
     /// <summary>UIHomeMenuDialog::SetFreeCamera (@0x140c2afd0, uihomemenudialog.cpp:668-684): CameraMgr::SetPendingMode(6) and OpenDialog(0x4f3e), or
