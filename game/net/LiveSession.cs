@@ -1845,6 +1845,7 @@ public partial class LiveSession : Node
         mentoring?.ClearRoles();
         ProfileImageService.CancelRankings();
         ProfileImageService.CancelUploads();
+        ProfileImageService.ReleaseProductIcons();
         BannerImageService.ReleaseAll();
         AdBanners.Clear();
         gameRanking?.Clear();
@@ -2044,6 +2045,7 @@ public partial class LiveSession : Node
                 ProfileImageService.Images.Host = ugc.Host;
                 ProfileImageService.Marks.Host = ugc.Host;
                 ProfileImageService.Wedding.Host = ugc.Host;
+                ProfileImageService.ProductIcons.Host = ugc.Host;
                 NoteServer(ugc.Host);
                 ProfileImageService.Images.UploadBase = ugc.UploadBase;
                 GD.Print($"live: web host {ugc.Host}, uploads {(ugc.UploadBase.Length > 0 ? "on" : "off")}");
@@ -4911,6 +4913,7 @@ public partial class LiveSession : Node
         // reconnectionmanagercli.cpp:322-327 resets the reconnect manager before this send; the leave's ResetReconnect finds no game
         ProfileImageService.CancelRankings();
         ProfileImageService.CancelUploads();
+        ProfileImageService.ReleaseProductIcons();
         BannerImageService.ReleaseAll();
         AdBanners.Clear();
         gameRanking?.Clear();

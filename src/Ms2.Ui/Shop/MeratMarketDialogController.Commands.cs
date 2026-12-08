@@ -159,7 +159,11 @@ public sealed partial class MeratMarketDialogController
             var p = list[i];
             if (p == null) continue;
             var row = MeratMarketRows.Product(p, env, myShop, HasAchieve, TaggedAchieveTitle, IsBlindProduct);
-            if (row != null) rows.Add(Host.ToAs(row));
+            if (row != null)
+            {
+                ApplyProductIcon(p, row);
+                rows.Add(Host.ToAs(row));
+            }
         }
         return list.Count;
     }
@@ -536,7 +540,11 @@ public sealed partial class MeratMarketDialogController
         {
             if (p == null) continue;
             var row = MeratMarketRows.Product(p, env, true, HasAchieve, TaggedAchieveTitle, IsBlindProduct);
-            if (row != null) rows.Add(Host.ToAs(row));
+            if (row != null)
+            {
+                ApplyProductIcon(p, row);
+                rows.Add(Host.ToAs(row));
+            }
         }
         Host.Invoke(page, "buildItemList", ToArray(rows));
         return true;
@@ -768,8 +776,13 @@ public sealed partial class MeratMarketDialogController
         var env = RowEnv();
         for (int i = 0; i < Held.Basket.Count; i++)
         {
-            var row = MeratMarketRows.BasketRow(Held.Basket[i], i, env, HasAchieve, TaggedAchieveTitle, IsBlindProduct);
-            if (row != null) rows.Add(Host.ToAs(row));
+            var entry = Held.Basket[i];
+            var row = MeratMarketRows.BasketRow(entry, i, env, HasAchieve, TaggedAchieveTitle, IsBlindProduct);
+            if (row != null)
+            {
+                ApplyProductIcon(entry.Product, row);
+                rows.Add(Host.ToAs(row));
+            }
         }
         return rows;
     }
@@ -782,7 +795,11 @@ public sealed partial class MeratMarketDialogController
         if (loaded[6] && Page(6) is { } page)
         {
             var row = MeratMarketRows.BasketRow(entry, index, RowEnv(), HasAchieve, TaggedAchieveTitle, IsBlindProduct);
-            if (row != null) Host.Invoke(page, "addBasketItem", Host.ToAs(row));
+            if (row != null)
+            {
+                ApplyProductIcon(entry.Product, row);
+                Host.Invoke(page, "addBasketItem", Host.ToAs(row));
+            }
         }
     }
 
@@ -909,7 +926,11 @@ public sealed partial class MeratMarketDialogController
         var rows = new List<object>();
         var env = RowEnv();
         foreach (var p in entry.Products)
-            if (MeratMarketRows.Product(p, env, false, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } r) rows.Add(Host.ToAs(r));
+            if (MeratMarketRows.Product(p, env, false, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } r)
+            {
+                ApplyProductIcon(p, r);
+                rows.Add(Host.ToAs(r));
+            }
         var sellerRow = MeratMarketRows.SellerRow(bm, Common(0x9de));
         if (Page(5) is { } page && sellerRow != null)
             Host.Invoke(page, "addSellerComplete", Host.ToAs(sellerRow), ToArray(rows), rows.Count, true);
@@ -923,7 +944,11 @@ public sealed partial class MeratMarketDialogController
         var rows = new List<object>();
         var env = RowEnv();
         foreach (var p in entry.Products)
-            if (MeratMarketRows.Product(p, env, false, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } r) rows.Add(Host.ToAs(r));
+            if (MeratMarketRows.Product(p, env, false, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } r)
+            {
+                ApplyProductIcon(p, r);
+                rows.Add(Host.ToAs(r));
+            }
         if (Page(5) is { } page)
             Host.Invoke(page, "buildSellerItemList", sellerId.ToString(CultureInfo.InvariantCulture), ToArray(rows), rows.Count, true, "");
     }
@@ -1047,6 +1072,7 @@ public sealed partial class MeratMarketDialogController
         }
         else if (Page(Tab) is { } pt && MeratMarketRows.Product(p, env, Tab == 4, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } rt)
         {
+            ApplyProductIcon(p, rt);
             Host.Invoke(pt, "updateItemData", Host.ToAs(rt));
         }
     }

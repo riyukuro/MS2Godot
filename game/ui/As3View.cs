@@ -845,6 +845,9 @@ public partial class As3View : Node2D
         if (Ms2.Ui.WeddingProfiles.FileOfPath(url) is { } wed) return Net.ProfileImageService.WeddingTexture(wed);
         // BannerImages "./Custom/Download/Banner/<file>": a downloaded web banner (bounded cache, released on logout)
         if (Ms2.Ui.Shop.BannerImages.FileOfPath(url) is { } banner) return Net.BannerImageService.Texture(banner);
+        // UgcProductIcons "./Custom/Download/Icon/<file>" and "./Custom/Download/Blueprint/<file>": downloaded market UGC icons
+        if (Ms2.Ui.UgcProductIcons.FileOfPath(url, out int ugcIconKind) is { } ugcIcon)
+            return Net.ProfileImageService.ProductIconTexture(ugcIconKind, ugcIcon);
         var p = Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageUrlPath(url);
         // the upload dialog's "./Custom/Thumbnail/<title>.png" (Common.getImgUrl: "img://icon:" + the path)
         if (p.StartsWith("custom/", StringComparison.OrdinalIgnoreCase)) return Net.UgcFileService.TextureOfPath(p);

@@ -24,15 +24,24 @@ public sealed partial class ProfileImageService : Node
     /// <summary>The wedding profile folder (Custom/Download/WeddingProfile, GetWeddingProfileImagePath @0x141029090).</summary>
     public const string WeddingDir = "user://ugc/weddingprofile/";
 
+    /// <summary>The UGC item icon folder (Custom/Download/Icon, FUN_141027d30(0xc9)).</summary>
+    public const string IconDir = "user://ugc/icon/";
+
+    /// <summary>The UGC blueprint icon folder (Custom/Download/Blueprint, FUN_141027d30(0xd1)).</summary>
+    public const string BlueprintIconDir = "user://ugc/blueprint/";
+
     static ProfileImages images;
     static GuildMarks marks;
     static WeddingProfiles wedding;
+    static UgcProductIcons productIcons;
     static ProfileImageService instance;
     static long partSeq;
     // a texture the cache lets go has its wrapper disposed (a view still showing it holds the engine texture itself)
     static readonly LruCache<string, ImageTexture> textures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
     static readonly LruCache<string, ImageTexture> markTextures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
     static readonly LruCache<string, ImageTexture> weddingTextures = new(ProfileImages.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
+    static readonly LruCache<string, ImageTexture> iconTextures = new(UgcProductIcons.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
+    static readonly LruCache<string, ImageTexture> blueprintIconTextures = new(UgcProductIcons.TextureCacheSize, StringComparer.OrdinalIgnoreCase, t => t?.Dispose());
 
     /// <summary>The longest upload answer read (a key and a code, ProfileImages.ParseUploadReply).</summary>
     const int MaxReplySize = 64 << 10;
@@ -49,6 +58,9 @@ public sealed partial class ProfileImageService : Node
 
     /// <summary>The run's wedding profile paths and type-10 downloads (CUgcDownloadWeddingProfile, ugcmanager_2.cpp:803).</summary>
     public static WeddingProfiles Wedding => wedding ??= NewWedding();
+
+    /// <summary>The run's Meret Market UGC product icon downloads (CUgcManager::FUN_1418841f0 / FUN_141885d20, kinds 0xc9 / 0xd1).</summary>
+    public static UgcProductIcons ProductIcons => productIcons ??= NewProductIcons();
 
     static ProfileImages New()
     {
@@ -77,6 +89,21 @@ public sealed partial class ProfileImageService : Node
         return wp;
     }
 
+    static UgcProductIcons NewProductIcons()
+    {
+        var pi = new UgcProductIcons
+        {
+            Exists = (kind, name) => name.Length > 0 && FileAccess.FileExists(ProductIconDir(kind) + name),
+            DefaultIconPath = CommonResource("DEFAULT_MERATMARKET_IMAGE_PATH"),
+        };
+        pi.DownloadRequested += (kind, key, url, name) =>
+            instance?.Fetch(ProductIcons.Host, ProductIconDir(kind), key, url, name, ProductIconCache(kind), ok => ProductIcons.Downloaded(kind, key, ok));
+        return pi;
+    }
+
+    static string ProductIconDir(int kind) => kind == UgcProductIcons.BlueprintIconKind ? BlueprintIconDir : IconDir;
+    static LruCache<string, ImageTexture> ProductIconCache(int kind) => kind == UgcProductIcons.BlueprintIconKind ? blueprintIconTextures : iconTextures;
+
     /// <summary>A table/commonresource.xml value, "" when it is not there.</summary>
     static string CommonResource(string key)
     {
@@ -98,6 +125,15 @@ public sealed partial class ProfileImageService : Node
         _ = Images;
         _ = Marks;
         _ = Wedding;
+        _ = ProductIcons;
+    }
+
+    /// <summary>Clears pending/failed product icon downloads and disposes cached icon GPU textures (logout / server switch / quit).</summary>
+    public static void ReleaseProductIcons()
+    {
+        productIcons?.Clear();
+        iconTextures.Clear();
+        blueprintIconTextures.Clear();
     }
 
     /// <summary>No decode is waiting at the start: processing runs only while one is (<see cref="Fetch"/> turns it on).</summary>
@@ -114,6 +150,7 @@ public sealed partial class ProfileImageService : Node
         CancelAllRankings();
         CancelAllUploads();
         CancelAllDownloads();
+        ReleaseProductIcons();
         lock (EngineCalls.Gate)
         {
             dropped = true;
@@ -189,6 +226,9 @@ public sealed partial class ProfileImageService : Node
 
     /// <summary>The downloaded wedding profile picture of a file name, or null while it is not there.</summary>
     public static Texture2D WeddingTexture(string name) => Load(WeddingDir, name, weddingTextures);
+
+    /// <summary>The downloaded UGC product icon of a kind (0xc9 item, 0xd1 blueprint) and file name, or null while absent.</summary>
+    public static Texture2D ProductIconTexture(int kind, string name) => Load(ProductIconDir(kind), name, ProductIconCache(kind));
 
     /// <summary>A file already in the folder (a download of this run or an earlier one): read and decoded here, at most
     /// <see cref="ProfileImages.MaxDownloadSize"/> bytes and <see cref="ProfileImages.MaxPictureSide"/> pixels each way (a
