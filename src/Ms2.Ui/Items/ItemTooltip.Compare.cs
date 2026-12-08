@@ -139,6 +139,19 @@ public sealed partial class ItemTooltip
         if (sub == 5) { foreach (var g in rec.Options.Stat) if (g.TryGetValue(s, out var x)) v += x; }
         else if (rec.Options.Stat[sub].TryGetValue(s, out var x)) v += x;
         int b = rec.Options.Stat[0].TryGetValue(s, out var b0) ? b0 : 0;
+        if (rec.Options.Stat.Length > 5)
+        {
+            int gb = b + (rec.Options.Stat[1].TryGetValue(s, out var b1) ? b1 : 0);
+            if (rec.Enchant.OptionRates.TryGetValue(s, out float er) && MathF.Abs(er) >= 1e-6f)
+                v += (int)((float)gb * er);
+            else if (rec.Enchant.Options.TryGetValue(s, out var ge))
+                v += ge;
+            if (rec.LimitBreak.StatRate.TryGetValue(s, out float lr) && MathF.Abs(lr) >= 1e-6f)
+                v += (int)((float)gb * lr);
+            else if (rec.LimitBreak.Stat.TryGetValue(s, out var gu))
+                v += gu;
+            return v;
+        }
         if (rec.Enchant.Options.TryGetValue(s, out var e))
             v += IsRatioStat(s) ? (int)ScaleValue(b, e / 1000.0f) : e;
         if (rec.LimitBreak.Stat.TryGetValue(s, out var u))
