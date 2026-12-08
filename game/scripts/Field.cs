@@ -951,7 +951,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     void SpawnPlayer(ModelBuilder builder, FieldMap map)
     {
-        var (visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs);
+        var (visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs, enchantGlow: true);
         if ((Net.LiveSession.Active ? Net.LiveSession.Instance.OwnLook() : Look.PlayerLook.OfflineWorn) is { Count: > 0 } worn)
         {
             // the tooltip's compare reads them; a field change with the same look finds them read and queues nothing

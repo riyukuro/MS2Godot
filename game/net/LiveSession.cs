@@ -1054,18 +1054,24 @@ public partial class LiveSession : Node
         return remote?.LookOfCharacter(characterId);
     }
 
-    /// <summary>The own body follows a change of its worn items (<see cref="Look.PlayerLook.Redress"/>): MyPC::vfunc_127 /
-    /// vfunc_128 (mypc.cpp:4892-4915) for a put-on or put-off, the worn item's model update for an ItemUpdate read again, and
-    /// the held item on layer 5 (FUN_14165f1f0's vfunc_127 / vfunc_128, pc.cpp:3434-3460) when one is held or let go.</summary>
     /// <summary>The enchant dialog's re-read item put back where it is held: a worn equip into the worn lists (the client's
-    /// in-place body read, UIItemEnchantDialog::UpdateItemFromPacket) and the own player redressed so its enchant glow follows
-    /// the level; a bag item as an inventory update.</summary>
+    /// in-place body read, UIItemEnchantDialog::UpdateItemFromPacket) and its glow brought to the new level on the kept models
+    /// (RestoreItem, uiitemenchantdialog.cpp:1175-1182: SetItem + FUN_1411dd280, no model rebuilt; a failure, an armor piece
+    /// or a level in the same glow grade changes nothing on the body); a bag item as an inventory update.</summary>
     void StoreEnchantedItem(EquipItem item)
     {
-        if (Me.ReplaceWornItem(item)) RedressOwn(item.Slot);
+        if (Me.ReplaceWornItem(item))
+        {
+            if (player != null && GodotObject.IsInstanceValid(player)
+                && Look.PlayerLook.RefreshWorn(player, OwnLook(), HeldItem.WornEquip(WornLayer)) > 0)
+                OwnBuffList?.ApplyAlphaBlending();
+        }
         else Items.Apply(new ItemMessage.Update(item.Uid, item));
     }
 
+    /// <summary>The own body follows a change of its worn items (<see cref="Look.PlayerLook.Redress"/>): MyPC::vfunc_127 /
+    /// vfunc_128 (mypc.cpp:4892-4915) for a put-on or put-off, the worn item's model update for an ItemUpdate read again, and
+    /// the held item on layer 5 (FUN_14165f1f0's vfunc_127 / vfunc_128, pc.cpp:3434-3460) when one is held or let go.</summary>
     void RedressOwn(EquipSlot? force = null)
     {
         if (player == null || !GodotObject.IsInstanceValid(player)) return;
