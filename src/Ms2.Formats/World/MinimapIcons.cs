@@ -135,6 +135,8 @@ public sealed class MinimapIcons
         if (!packs.Exists("Xml", entry)) return rows;
         foreach (var r in Text.XmlRows.Elements(packs.Read("Xml", entry), "interact", rootChildren: true))
         {
+            if (!Ms2.Ui.FeatureElements.IsAvailable(packs, r.GetAttribute("locale") ?? "", r.GetAttribute("feature") ?? ""))
+                continue;
             bool ok = int.TryParse(r.GetAttribute("id"), out int id);
             int.TryParse(r.GetAttribute("type"), out int type);
             string icon = null;
