@@ -34,6 +34,19 @@ public class StartupSettingsSiteTests
     }
 
     [Test]
+    public void TheEditorBinaryReadsAndWritesNoStartupFile()
+    {
+        // every development run of the project is a run of the editor binary on one shared user folder: a startup file one run
+        // wrote must not set the window mode, vsync and multisampling of the next
+        var project = Read("project.godot");
+        int application = project.IndexOf("[application]", StringComparison.Ordinal);
+        int next = project.IndexOf("\n[", application + 1, StringComparison.Ordinal);
+        Assert.That(project[application..next], Does.Contain("config/project_settings_override.editor=\"\""), "the engine reads no override under the editor feature");
+        var applies = Regex.Match(Read("scripts/StartupDisplay.cs"), @"static bool Applies =>[^;]*;").Value;
+        Assert.That(applies, Does.Contain("!OS.HasFeature(\"editor\")"), "the game writes the file only from an exported build");
+    }
+
+    [Test]
     public void TheGameWritesTheStartupFileInOneRename()
     {
         var write = Read("scripts/StartupDisplay.cs");

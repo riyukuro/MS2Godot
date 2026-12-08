@@ -47,8 +47,10 @@ public static class StartupDisplay
     }
 
     /// <summary>Only a run that keeps the user's own option file writes the user's startup window: a test run with an options
-    /// file of its own never does, nor does the editor's embedded game or a run with no display.</summary>
-    static bool Applies => DisplayServer.GetName() != "headless" && !Engine.IsEmbeddedInEditor()
+    /// file of its own never does, nor does a run of the editor binary (every development run of the project, which reads no
+    /// startup file: project.godot's project_settings_override.editor is empty, so the runs on one machine do not leak their window
+    /// mode, vsync and multisampling into each other), the editor's embedded game or a run with no display.</summary>
+    static bool Applies => DisplayServer.GetName() != "headless" && !Engine.IsEmbeddedInEditor() && !OS.HasFeature("editor")
         && GameOptions.FilePath == ProjectSettings.GlobalizePath(GameOptions.UserFile);
 
     /// <summary>The window as the engine made it (before any script changed it), for the log and the start-up check.</summary>

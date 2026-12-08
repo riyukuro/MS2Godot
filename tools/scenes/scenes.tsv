@@ -26,7 +26,7 @@ login_retry	live		--options-file @OPTS@ --case password
 switch_character	live		--options-file @OPTS@
 login_saved_id	live		--options-file @OPTS@ --shot-dir @TMP@
 front_end	live-script		
-startup_display	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	--set w1280x720 ;; --verify w1280x720
+startup_display	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	--set f1920x1080 ;; --verify f1920x1080
 option_restart	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	--set 1 --manifest @TMP@/manifest.txt ;; --verify 1 --manifest @TMP@/manifest.txt
 field_fog	-		--field 02000001_tw_tria --want 5276,20000,0 ;; --field 02000012_in --want 1000,10000,1
 cap_census	-			3000

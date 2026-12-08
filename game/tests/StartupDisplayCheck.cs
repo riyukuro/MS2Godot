@@ -12,6 +12,9 @@ namespace Ms2Godot.Tests;
 /// mode and size, and is still the same window after the game's own startup apply (ScreenMode.ApplyAtStartup, which must not
 /// change it). --shot file takes a whole-screen shot of the settled window. Quits 0 when the checks hold.
 /// Both also check that the project names the startup file the game writes.
+/// Under the editor binary (godot-mono, every development run) the project reads no startup file and the game writes none
+/// (project.godot's project_settings_override.editor is empty): --set then plants the file an exported run would have written, and
+/// --verify checks that the first window is not the one the planted file asks for (use a full screen: the run's --resolution fixes a size). Only an exported build proves the file's own effect.
 /// </summary>
 public partial class StartupDisplayCheck : Node
 {
@@ -31,15 +34,35 @@ public partial class StartupDisplayCheck : Node
         if (set == null && verify == null) { Refuse("usage: -- --set w1280x720 (then, in the same user folder) --verify w1280x720 [--shot file]"); return; }
         // --set saves the options and the startup file of the user folder in use: never the developer's own
         if (set != null && string.IsNullOrEmpty(OS.GetEnvironment("XDG_DATA_HOME"))) { Refuse("--set needs a user folder of its own: set XDG_DATA_HOME"); return; }
-        var named = (string)ProjectSettings.GetSetting("application/config/project_settings_override", "");
-        if (named != StartupDisplay.File) Fail($"project names '{named}', the game writes '{StartupDisplay.File}'");
+        var editor = OS.HasFeature("editor");
+        if (editor)
+        {
+            // the engine resolves the feature-tag key before the script can read the plain one, so the project text is the witness
+            var project = Godot.FileAccess.GetFileAsString("res://project.godot");
+            if (!project.Contains($"config/project_settings_override=\"{StartupDisplay.File}\"")) Fail($"project does not name '{StartupDisplay.File}'");
+            if (!project.Contains("config/project_settings_override.editor=\"\"")) Fail("project does not switch the startup file off under the editor binary");
+        }
+        else
+        {
+            var named = (string)ProjectSettings.GetSetting("application/config/project_settings_override", "");
+            if (named != StartupDisplay.File) Fail($"project names '{named}', the game writes '{StartupDisplay.File}'");
+        }
+        var path = ProjectSettings.GlobalizePath(StartupDisplay.File);
         if (set != null)
         {
             GameOptions.Load();
             ScreenMode.ApplyRequest(Parse(set));
             GameOptions.Save();
-            GD.Print($"startup display: saved {set}, file {(System.IO.File.Exists(ProjectSettings.GlobalizePath(StartupDisplay.File)) ? "written" : "MISSING")}");
-            if (!System.IO.File.Exists(ProjectSettings.GlobalizePath(StartupDisplay.File))) Fail("no startup file after the save");
+            var written = System.IO.File.Exists(path);
+            GD.Print($"startup display: saved {set}, file {(written ? "written" : "not written")}{(editor ? " (editor binary)" : "")}");
+            if (editor)
+            {
+                if (written) Fail("a run of the editor binary wrote the startup file");
+                var primary = DisplayServer.ScreenGetSize(DisplayServer.GetPrimaryScreen());
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                System.IO.File.WriteAllText(path, StartupDisplay.Text(GameOptions.Current.GraphicOption, primary.X, primary.Y));   // what an exported run writes
+            }
+            else if (!written) Fail("no startup file after the save");
             Finish();
             return;
         }
@@ -47,6 +70,16 @@ public partial class StartupDisplayCheck : Node
         var first = StartupDisplay.First ?? StartupDisplay.Read(GetWindow());
         GD.Print($"startup display: first frame {first}");
         var asked = Parse(verify);
+        if (editor)
+        {
+            if (!System.IO.File.Exists(path)) Fail("the planted startup file is missing");
+            // the run's own --resolution decides the size of a window, so the mode is what shows the file was read: a full screen
+            // (or full window) the file asks for would make the first window another mode, a framed window's size would be the file's
+            bool read = first.Mode != Window.ModeEnum.Windowed || first.Borderless || (!asked.Borderless && first.Size == new Vector2I(asked.Width, asked.Height));
+            if (read) Fail($"the first window is {first.Mode} borderless {first.Borderless} {first.Size}, the planted file's: the editor binary read the startup file");
+            Finish();
+            return;
+        }
         var (aw, ah) = ScreenMode.Modes.Available(asked.Width, asked.Height);   // the size a start uses for a stored one
         var want = asked with { Width = aw, Height = ah };
         var screen = DisplayServer.ScreenGetSize(DisplayServer.GetPrimaryScreen());
