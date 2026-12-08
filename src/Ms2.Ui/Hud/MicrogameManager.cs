@@ -96,12 +96,11 @@ public sealed class MicrogameManager
     public bool RequestBoxOpen => request != null;
     public bool WaitingBoxOpen => waiting != null;
 
-    /// <summary>Back to the idle state (vfunc_59(1, 0, 0, 0)), closing any open waiting or request box so a forced state exit
-    /// (partner left, hit, death, event end) never leaves a stale microgame prompt stuck open.</summary>
+    /// <summary>Back to the idle state (vfunc_59(1, 0, 0, 0)). The state exits close no message box (StateMicroGameRps::vfunc_5
+    /// @0x140b86810 and the dance's vfunc_5 only drop their data): the request and waiting boxes close in their own packet cases
+    /// and the buttons answer whatever the state is, so a hit or an event end leaves an open request box answerable.</summary>
     public void ToIdle()
     {
-        CloseWaiting();
-        CloseRequest();
         State = StateIdle;
         Partner = 0;
         SubState = 0;

@@ -13,7 +13,7 @@ namespace Ms2Godot.Ui;
 /// shows, and the pick dialogs 0x4f60 (UIMicroGameRps), 0x4f70 (UIMicroGameCoupleDance), the stage text 0x4f72
 /// (UIMicroGameCoupleDanceMessage) and the event window 0x4f71 (UICoupleDanceEventDialog). Each controller is made once; its movie
 /// loads when the dialog is shown (the client keeps the dialog objects and loads them with the scene).
-/// The banner over the local player follows the manager's banner state (<see cref="Net.LiveBanners.SetOwn"/>), and a click on any
+/// The banner over the local player follows the own PC's StateBanner (<see cref="Player.BannerChanged"/> into <see cref="Net.LiveBanners.SetOwn"/>), and a click on any
 /// player's banner comes back as UIBanner's listeners (UIBannerEventListenerRpsGame::vfunc_1 @0x140bac2f0,
 /// UIBannerEventListenerCoupleDance::vfunc_1 @0x140bac880) with that player's character id.
 /// The arcade mode of the dance buttons (PlayArcade mode 7) is shown by <see cref="OnPlayArcade"/>; its pick goes out as PlayArcade
@@ -76,7 +76,7 @@ public partial class HudScene
             DanceEventId = () => live.CoupleDanceValue.Get()?.EventId ?? 0,
             RpsCheckA = live.RpsTicket,
             RequestsRefused = () => player != null && IsInstanceValid(player) && (player.Craft.CubeMode1 || MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop),
-            StateOk = () => player == null || !IsInstanceValid(player) || BannerState.CanJoinMicroGame(player.ClientStateId, player.Craft.CubeMode1, player.Riding, MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop),
+            StateOk = () => player == null || !IsInstanceValid(player) || BannerState.CanJoinMicroGame(player.ClientStateId, player.Craft.CubeMode1, player.OnWater, MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop),
             BoxSeconds = assets?.Packs != null ? Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("MicroGameRequestDuration", 20) : 20,
             ShowBox = ShowMicrogameBox,
             CloseBox = CloseMicrogameBox,
@@ -129,9 +129,6 @@ public partial class HudScene
         m.StateChanged += state;
         m.DanceStarted += start;
         m.DanceAnswered += answer;
-        // PCBase::FUN_1416700b0 for the local player: its StateBanner shows the banner id, any other state takes it down
-        Action ownBanner = () => Net.LiveBanners.SetOwn(m.State == MicrogameManager.StateBanner ? m.BannerId : 0);
-        m.StateChanged += ownBanner;
         Net.LiveBanners.Clicked = (type, characterId) =>
         {
             if (type == MicrogameManager.BannerRps) m.RpsChallenge(characterId);
@@ -158,8 +155,6 @@ public partial class HudScene
             m.StateChanged -= state;
             m.DanceStarted -= start;
             m.DanceAnswered -= answer;
-            m.StateChanged -= ownBanner;
-            Net.LiveBanners.SetOwn(0);
             Net.LiveBanners.Clicked = null;
             foreach (var b in microgameBoxes.Values) MessageBoxQueue.Remove(b);
             microgameBoxes.Clear();
