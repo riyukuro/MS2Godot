@@ -80,6 +80,10 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// <summary>CInputKeyHandler::IsActionKeyDown(action, 0, 0) (FUN_14025e7c0): the keys of the action are held. Actions read
     /// here: 0x49406 (MS2DragSlot::vfunc_19, the right-click preview) and 0x4940d (FUN_1414056b0, the skin tab put-on).</summary>
     public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53): the HUD preview mode is active while action 0x49406 is held.</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
+    public Action<Item> PreviewItem;
     /// <summary>DAT_143af62d0, initData's second argument (the dev mode: the auto pick-up option button enabled).</summary>
     public bool DevMode;
 
@@ -892,9 +896,10 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// <summary>
     /// NotifyDragSlot::SlotUse (notifydragslot.cpp:33) for a slot of this bag: the button is the second argument (0 without
     /// one). Button 0, the double click: nothing while Shift is held (GetKeyState(VK_SHIFT)), else <see cref="DoubleClick"/>.
-    /// Button 1, the right click: MS2DragSlot::vfunc_19 (ms2dragslot.cpp:60; the slot is enabled) with action 0x49406 held is
-    /// the preview (vfunc_16, not ported: raised), else <see cref="RightClick"/>. Other names are raised (notifySlotUse). The
-    /// client guards neither against a repeat: each call goes through.
+    /// Button 1, the right click: MS2DragSlot::vfunc_19 (ms2dragslot.cpp:60; InvenSlot::InvenSlot calls SetEnabled(true),
+    /// invenslot.cpp:630) with action 0x49406 held calls MS2DragSlot::vfunc_16 (@0x140a7bbd0, ms2dragslot.cpp:46-56:
+    /// ItemPreviewMgr::OpenPreview(item, 0) when IsHudOn), else <see cref="RightClick"/>. Other names are raised (notifySlotUse).
+    /// The client guards neither against a repeat: each call goes through.
     /// </summary>
     bool SlotUse(object[] args)
     {
@@ -906,7 +911,21 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
             if (!ShiftHeld()) DoubleClick(i);
             return true;
         }
-        if (i < 0 || button != 1 || ActionKeyDown(0x49406)) { Diag?.Invoke($"slot use raised: index {i} button {button}"); Button?.Invoke("notifySlotUse"); return true; }
+        if (i < 0 || button != 1) { Diag?.Invoke($"slot use raised: index {i} button {button}"); Button?.Invoke("notifySlotUse"); return true; }
+        if (ActionKeyDown(0x49406))
+        {
+            if (PreviewItem != null)
+            {
+                if (View?.ItemAt(View.Tab, i) is { } e && Model != null && ToItem(e, Model.Tables.Items) is { } pv && IsPreviewHudOn())
+                    PreviewItem(pv);
+            }
+            else
+            {
+                Diag?.Invoke($"slot use raised: index {i} button {button}");
+                Button?.Invoke("notifySlotUse");
+            }
+            return true;
+        }
         RightClick(i);
         return true;
     }

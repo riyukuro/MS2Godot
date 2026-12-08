@@ -71,6 +71,8 @@ public partial class HudScene
         {
             PcInfoDialog = true, Requests = pcInfoRequests, Record = () => pcInfoRequests.Info, ServerTime = now,
             ActionKeyDown = ActionKeyDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,
+            PreviewItem = item => OpenItemPreview(item, 0),
             LocalPlayerDead = () => Ms2Godot.Net.LiveSession.Instance?.Me.Dead ?? false,
             RotateLimit = avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs),
         };

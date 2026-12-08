@@ -108,6 +108,10 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
     public Ms2.Net.Packets.InventoryView Inventory;
     /// <summary>CInputKeyHandler::IsActionKeyDown(action, 0, 0): 0x49406, MS2DragSlot::vfunc_19's preview key.</summary>
     public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
+    public Action<Item> PreviewItem;
     /// <summary>The local PC's battle stance (PCBase::vfunc_65), for <see cref="CanChangeStatPoints"/>.</summary>
     public Func<bool> InBattle = () => false;
     /// <summary>WorldService::GetFieldData is set (the current field's data is known).</summary>
@@ -1358,9 +1362,10 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
     /// <summary>
     /// NotifyDragSlot::SlotUse (notifydragslot.cpp:33) for a slot of the equip bag: the button is the second argument (0
     /// without one). Button 0 is EquipSlot::vfunc_13 (equipslot.cpp:116), nothing. Button 1: MS2DragSlot::vfunc_19 (the slot
-    /// is enabled, EquipSlot's ctor) with action 0x49406 held is the preview (vfunc_16, not ported: raised), else
-    /// <see cref="Unequip"/>. A gem bag slot (GemSlot, the same base): button 1, the preview key or GemSlot::vfunc_14: for the
-    /// local record (FUN_140dba1c0) its gem (vfunc_25), <see cref="UnequipGem"/>. The client guards none against a repeat.
+    /// is enabled, EquipSlot's ctor, equipslot.cpp:112) with action 0x49406 held calls MS2DragSlot::vfunc_16 (@0x140a7bbd0,
+    /// ms2dragslot.cpp:46-56: ItemPreviewMgr::OpenPreview(item, 0) when IsHudOn), else <see cref="Unequip"/>. A gem bag slot
+    /// (GemSlot, gemslot.cpp:104, m_bEnabled stays 0): button 1 always runs GemSlot::vfunc_14: for the local record
+    /// (FUN_140dba1c0) its gem (vfunc_25), <see cref="UnequipGem"/>. The client guards none against a repeat.
     /// </summary>
     bool SlotUse(object[] args)
     {
@@ -1369,14 +1374,22 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
             && int.TryParse(n.AsSpan(EquipBagName.Length + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int slot))
         {
             if (button != 1) return true;
-            if (ActionKeyDown(0x49406)) { Button?.Invoke("notifySlotUse"); return true; }
+            if (ActionKeyDown(0x49406))
+            {
+                if (PreviewItem != null)
+                {
+                    if (equipBagRecord != null && EquipSlotItem(equipBagRecord, equipBagKind, slot) is { } pv && IsPreviewHudOn())
+                        PreviewItem(pv);
+                }
+                else Button?.Invoke("notifySlotUse");
+                return true;
+            }
             Unequip(slot);
             return true;
         }
         if (args.Length > 0 && args[0] is string g && GemIndexOf(g) is int index and >= 0)
         {
             if (button != 1) return true;
-            if (ActionKeyDown(0x49406)) { Button?.Invoke("notifySlotUse"); return true; }
             if (gemBagRecord is { IsLocal: true } && GemSlotItem(index) is { } gem) UnequipGem(gem);    // GemSlot::vfunc_14, gemslot.cpp:145
             return true;
         }

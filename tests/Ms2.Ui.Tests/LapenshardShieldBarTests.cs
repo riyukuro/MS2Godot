@@ -202,5 +202,58 @@ public partial class HudTests
         Assert.That(host.RT.Errors, Is.Empty);
     }
 
+    /// <summary>
+    /// Effect 62100016 has an empty icon (ShowIcon is false on both data sets), so UIUpperHpBar::AddBuff never adds a strip
+    /// for the boss. When FieldRemoveNpc untracks the boss (UIUpperHpBar::vfunc_o70_2) and then runs PCBase::vfunc_15
+    /// (AdditionalCliList::ClearAll, worldservice_1.cpp:3215-3216), UpperHpBarController.RemoveBuff must still reach
+    /// PlayEnd() (uiupperhpbar.cpp:160-170) and unload the bar.
+    /// </summary>
+    [Test, GameData]
+    public void AnUntrackedBossWithOnlyAnIconlessShieldStillEndsTheLapenshardBarWhenItsBuffsClear()
+    {
+        var g = LapenshardOpen();
+        g.List.Apply(LapenshardAdd(g, 7));
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That(g.Bar.IsLoaded, Is.True);
+        Assert.That(g.Upper.StripOf(g.Boss.ObjectId), Is.Null, "62100016 has no icon so no buff strip exists");
+
+        // FieldRemoveNpc: vfunc_o70_2 untracks, then PCBase::vfunc_15 runs ClearAll (worldservice_1.cpp:3215-3216)
+        g.Upper.Untrack(g.Boss.ObjectId);
+        g.List.ClearAll();
+        Assert.That(g.Bar.Ended, Is.True, "RemoveBuff must still call PlayEnd on the iconless shield");
+        var host = g.Host;
+        for (int i = 0; i < 200 && g.Closes == 0; i++) host.Player.Tick();
+        Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((1, false, (AdditionalBuff)null)));
+        Assert.That(host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// Field unload order (WorldService::FUN_141bbc580, worldservice_1.cpp:10019-10075): RemoveAllBuffDisplays (:10019),
+    /// then <see cref="FieldBuffUnload.UnloadField"/> runs PCBase::vfunc_15 -> ClearAll (:10029-10035) while npcBuffs and
+    /// remote are still live so <see cref="UpperHpBarController.ShieldOf"/> resolves the shield, before clearing the maps,
+    /// dropping remote state, and calling UntrackAll (:10071-10075).
+    /// </summary>
+    [Test, GameData]
+    public void AFieldUnloadClearsTheBossBuffsBeforeUntrackAllAndEndsTheLapenshardBar()
+    {
+        var g = LapenshardOpen();
+        var npcBuffs = new Dictionary<int, AdditionalBuffList> { [g.Boss.ObjectId] = g.List };
+        bool remoteCleared = false;
+        g.Upper.ShieldOf = id => !remoteCleared && npcBuffs.TryGetValue(id, out var l) ? l.ShieldBuff : null;
+        g.List.Apply(LapenshardAdd(g, 7));
+        g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
+        Assert.That(g.Bar.IsLoaded, Is.True);
+
+        g.Upper.RemoveAllBuffDisplays();
+        FieldBuffUnload.UnloadField(npcBuffs, Array.Empty<AdditionalBuffList>(), () => remoteCleared = true, g.Upper);
+        Assert.That(npcBuffs, Is.Empty);
+        Assert.That(remoteCleared, Is.True);
+        Assert.That(g.Bar.Ended, Is.True);
+        var host = g.Host;
+        for (int i = 0; i < 200 && g.Closes == 0; i++) host.Player.Tick();
+        Assert.That((g.Closes, g.Bar.IsLoaded, g.Bar.Buff), Is.EqualTo((1, false, (AdditionalBuff)null)));
+        Assert.That(host.RT.Errors, Is.Empty);
+    }
+
     static string ClientFormatOf(string key, string arg) => Ms2.Quest.ClientFormat.Format(tables.Common(key) ?? "", arg);
 }

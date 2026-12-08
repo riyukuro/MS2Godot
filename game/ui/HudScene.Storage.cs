@@ -130,6 +130,9 @@ public partial class HudScene
         c.Sender = storageSender;
         c.Now = () => live.GameSession?.ServerTime ?? 0;
         c.ShiftHeld = () => Input.IsKeyPressed(Key.Shift);
+        c.ActionKeyDown = ActionKeyDown;
+        c.IsPreviewHudOn = () => itemPreviewHudOn;
+        c.PreviewItem = item => OpenItemPreview(item, 0);
         c.ExpandPrice = () => hudModel.Tables.StoreExpandPrice1Row;
         c.OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null;
         c.IsTalking = () => live.IsTalking();

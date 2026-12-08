@@ -2927,13 +2927,21 @@ public partial class LiveSession : Node
     {
         if (remote == layer)
         {
-            layer.OwnRemovals.FieldLeft();
-            remote = null;
-            PcHud.Clear();
-            mentoring?.ClearRoles();
-            ownTails?.Set.Clear();   // ~PC (pc.cpp:785-789): old field's own tails go with its layer only
-            ownTails = null;
-            ownTailsAgain = true;
+            // WorldService::FUN_141bbc580 (worldservice_1.cpp:10029-10075): every field actor runs PCBase::vfunc_15
+            // (AdditionalCliList::ClearAll) while still in the maps, before the field objects and target bar clear
+            layer.UnloadFieldBuffs(() =>
+            {
+                layer.OwnRemovals.FieldLeft();
+                remote = null;
+                PcHud.Clear();
+                mentoring?.ClearRoles();
+                ownTails?.Set.Clear();   // ~PC (pc.cpp:785-789): old field's own tails go with its layer only
+                ownTails = null;
+                ownTailsAgain = true;
+                guide?.StopAndUpdate();
+                OwnBuffList?.ForgetEffects();
+            }, TargetBar);
+            return;
         }
         guide?.StopAndUpdate();
         OwnBuffList?.ForgetEffects();

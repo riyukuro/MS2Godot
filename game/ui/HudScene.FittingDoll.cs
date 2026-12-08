@@ -43,6 +43,9 @@ public partial class HudScene
                 else GD.Print($"fitting doll: {p.GetType().Name} not sent (offline)");
             },
             HasPlayer = () => GetTree().GetFirstNodeInGroup(Player.Group) is Player,
+            ActionKeyDown = ActionKeyDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,
+            PreviewItem = item => OpenItemPreview(item, 0),
             OwnsPlot = _ => live?.CubeMap is { Owner: not 0 } cm && live.Me.User != null && FittingDollStore.OwnsPlot(cm.Owner, live.Me.User.AccountId),
             PlayerState = () => live?.OwnCurStateIdNow ?? 0,
             CanWear = id =>

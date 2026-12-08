@@ -49,6 +49,10 @@ public sealed class TradeDialogController : UiController, ITradeDialog, IDragSlo
     public Func<bool> IsVip = () => false;
     /// <summary>CInputKeyHandler::IsActionKeyDown(0x49406, 0, 0): the preview key is held (MS2DragSlot::vfunc_19).</summary>
     public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53).</summary>
+    public Func<bool> IsPreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (MS2DragSlot::vfunc_16 @0x140a7bbd0, ms2dragslot.cpp:46-56).</summary>
+    public Action<Item> PreviewItem;
     /// <summary>GetKeyState(VK_SHIFT) (NotifyDragSlot::SlotUse: a double click with Shift does nothing).</summary>
     public Func<bool> ShiftHeld = () => false;
     /// <summary>ShowMessageBox(text, type, 0, "").</summary>
@@ -469,8 +473,9 @@ public sealed class TradeDialogController : UiController, ITradeDialog, IDragSlo
 
     /// <summary>
     /// NotifyDragSlot::SlotUse for a trade slot: button 0 without Shift, DragSlot::vfunc_13 (pushed again); button 1, the
-    /// preview key held (MS2DragSlot::vfunc_19) the preview (not ported: raised), else TradeSlot::vfunc_14: on my side the
-    /// item sound and SendTradeMode9(uid, index).
+    /// preview key held (MS2DragSlot::vfunc_19, TradeSlot calls SetEnabled(true) at trademanagerex_2.cpp:57) calls
+    /// MS2DragSlot::vfunc_16 (@0x140a7bbd0, ms2dragslot.cpp:46-56), else TradeSlot::vfunc_14: on my side the item sound and
+    /// SendTradeMode9(uid, index).
     /// </summary>
     bool SlotUse(object[] args)
     {
@@ -482,7 +487,14 @@ public sealed class TradeDialogController : UiController, ITradeDialog, IDragSlo
         }
         else if (button == 1)
         {
-            if (ActionKeyDown(0x49406)) Button?.Invoke("notifySlotUse");
+            if (ActionKeyDown(0x49406))
+            {
+                if (PreviewItem != null)
+                {
+                    if (SlotItem(isMine, i) is { } pv && IsPreviewHudOn()) PreviewItem(pv);
+                }
+                else Button?.Invoke("notifySlotUse");
+            }
             else if (isMine)
             {
                 var item = mine[i];

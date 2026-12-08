@@ -90,6 +90,8 @@ public partial class HudScene
             // FUN_141028be0(id, picture, 1): the default image for a picture not downloaded yet
             ProfilePath = (id, picture) => Ms2Godot.Net.ProfileImageService.Images.Path(id, picture, true),
             ActionKeyDown = ActionKeyDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,
+            PreviewItem = item => OpenItemPreview(item, 0),
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             LinkItem = ChatLog.LinkItem,
             OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null,

@@ -74,6 +74,9 @@ public partial class HudScene
         c.OpenAutoItemUse = OpenItemAutoUse;
         c.AutoItemUseOpen = () => ItemAutoUseOpen;
         c.AutoItemUseAdd = item => itemAutoUse?.AddFromPetInventory(item);
+        c.ActionKeyDown = ActionKeyDown;
+        c.IsPreviewHudOn = () => itemPreviewHudOn;
+        c.PreviewItem = item => OpenItemPreview(item, 0);
         if (collectGroup != 0) c.OpenCollectTab(collectGroup);
         // UIPetSystemDialog::vfunc_65/vfunc_67/vfunc_3 (uipetsystemdialog.cpp:107, 114, 218): UIItemEventListener item removed.
         Action<EquipItem, bool> onItemRemoved = (e, _) =>

@@ -21,6 +21,7 @@ public partial class HudScene
         CloseGambleMovie();
         ExitItemPreviewHud();
         FreeItemPreviewView();
+        lapenshardBar?.Hide();   // CUIService::FUN_141adad20(0x620001d) -> FUN_141add0b0(0x4f73) (uiservice.cpp:896): UILapenshardShieldBar::vfunc_3
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live != null) live.SetVisibleUiOf -= ApplySetVisibleUi;
         if (live != null && itemBoxAnswer != null) live.ItemBoxResulted -= itemBoxAnswer;

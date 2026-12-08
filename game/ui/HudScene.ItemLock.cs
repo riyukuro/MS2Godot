@@ -36,6 +36,8 @@ public partial class HudScene
             FindItem = uid => live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, hudModel.Tables.Items) : null,
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             ActionKeyDown = ActionKeyDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,
+            PreviewItem = item => OpenItemPreview(item, 0),
             LinkItem = ChatLog.LinkItem,
         };
         c.Button += name => GD.Print($"item lock: {name} is not ported");

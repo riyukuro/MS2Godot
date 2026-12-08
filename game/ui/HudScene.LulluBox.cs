@@ -39,6 +39,9 @@ public partial class HudScene
             OpenDialog = id => GD.Print($"lullu box: dialog 0x{id:x} is not in this HUD"),
             ToggleShopTab = tab => ToggleShopTab(tab),
             ReplaceWords = lulluWords ??= SidePopupWords(),
+            ActionKeyDown = ActionKeyDown,
+            IsPreviewHudOn = () => itemPreviewHudOn,
+            PreviewItem = item => OpenItemPreview(item, 0),
         };
         c.NoticeText += SystemNoticeText;
         c.Unloaded += CloseLulluBoxMovie;
