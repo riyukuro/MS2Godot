@@ -77,7 +77,7 @@ public partial class As3View : Node2D
         public Ms2.Ui.HolderShow Show = Ms2.Ui.HolderShow.New(true);   // shown only when visible and something under it draws
         public Color Modulate = Colors.White;
         public Material ContentMaterial;
-        public ColorMap Map;             // the colour map its content draws through (ColorMap.For), null when only modulated
+        public ColorMapState Map;        // the colour map its content draws through (ColorMap.For): null or off when only modulated
     }
 
     /// <summary>
@@ -420,7 +420,7 @@ public partial class As3View : Node2D
     /// <paramref name="content"/>); the children a timeline mask clips go under the mask's node, in display order. A child
     /// with no mark below it keeps its nodes; <paramref name="deep"/> walks every child (an ancestor's context changed).
     /// </summary>
-    bool SyncChildren(AsContainer c, Node2D into, Node2D content, NineCtx nine, Material blend, ColorMap map, bool deep)
+    bool SyncChildren(AsContainer c, Node2D into, Node2D content, NineCtx nine, Material blend, ColorMapState map, bool deep)
     {
         var wanted = applied.Rent();
         bool draws = content != null;
@@ -536,7 +536,7 @@ public partial class As3View : Node2D
     /// content and subtree are left as they were (a new one gets an empty holder), and the first sync that finds it shown
     /// again redoes all of it. The marks under it stay set meanwhile, so the marks made under it stop there.
     /// </summary>
-    Entry SyncObject(AsDisplayObject o, NineCtx nine, Material blend, ColorMap map, bool clipMask, bool deep)
+    Entry SyncObject(AsDisplayObject o, NineCtx nine, Material blend, ColorMapState map, bool clipMask, bool deep)
     {
         bool fresh = o.Tag is not Entry e;
         if (Defers(o, clipMask))
@@ -611,14 +611,17 @@ public partial class As3View : Node2D
             // are not modulated, the content draws the whole map (a modulate only multiplies: an offset folded into it
             // gave the colour times (mul + add) where the renderer adds it, sfr_d3d9_01e.cpp:2351-2366); a changed map
             // walks the children, whose maps are made from it
-            var cmap = ColorMap.For(map, o);
-            if (!Equals(cmap, e.Map)) { Checked(true, "colour map", e); e.Map = cmap; kidsDeep = true; }
-            var cx = o.Color;
-            var modulate = e.Map != null ? Colors.White
-                : new Color((float)Math.Clamp(cx.Rm, 0, 1), (float)Math.Clamp(cx.Gm, 0, 1), (float)Math.Clamp(cx.Bm, 0, 1), (float)Math.Clamp(cx.Am, 0, 1));
+            bool mapped = ColorMap.For(map, o, out var cmap, out var modulate);
+            if (mapped ? (e.Map ??= new ColorMapState()).Set(cmap) : e.Map is { On: true })
+            {
+                Checked(true, "colour map", e);
+                if (!mapped) e.Map.On = false;
+                kidsDeep = true;
+            }
+            if (mapped) modulate = Colors.White;
             if (modulate != e.Modulate) { Checked(true, "modulate", e); e.Holder.Modulate = e.Modulate = modulate; }
             SyncContent(e, nine);
-            var material = e.Map != null && e.Content != null ? ColorMap.Material(e.Map, BlendIndex(blend)) : blend;
+            var material = mapped && e.Content != null ? e.Map.Material(BlendIndex(blend)) : blend;
             if (e.Content != null && e.ContentMaterial != material)
             {
                 Checked(true, "material", e);
@@ -830,7 +833,7 @@ public partial class As3View : Node2D
 
     static readonly Dictionary<Material, int> blendIndex = new();
 
-    /// <summary>A blend material's mode as <see cref="ColorMap.Material"/> takes it (0: none).</summary>
+    /// <summary>A blend material's mode as <see cref="ColorMapState.Material"/> takes it (0: none).</summary>
     static int BlendIndex(Material blend) => blend != null && blendIndex.TryGetValue(blend, out var i) ? i : 0;
 
     static Vector2 Fit(Texture2D t, AsBitmapData d)

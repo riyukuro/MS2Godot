@@ -17,12 +17,18 @@ namespace Ms2Godot.Tests;
 /// (setTint(0x666666, 0.9): mul 0.1, offset 91.8) draws 0.1·c + 0.36, not 0.46·c; mul 0 with offset 255 is a white
 /// silhouette; a script gray-scale ColorMatrixFilter on a parent and a placement's colorMatrix filter draw the box gray;
 /// a parent's offset reaches a child under it; taking the offset off draws the plain box again with no material left. A
-/// transform without offsets stays a plain modulate (no material: the boxes still batch). After every sync the full check
-/// sync finds nothing left to change. Quits with 0 when all hold, else 1.
+/// transform without offsets stays a plain modulate (no material: the boxes still batch). The transform folds into the
+/// filter matrix as the renderer does (sfr_d3d9_01e.cpp:2351-2364: F·(m⊙c) + m⊙F.offset + offset): a green box with
+/// mul (1,0,0) under the gray matrix draws black, not the gray's red share. An identity or diagonal matrix
+/// (Common.setResetAdjustColor) is a modulate with no material. filters = null takes the placement's filters off too;
+/// the filters read back and the filters changed after the set change nothing drawn, and reading the placement's filters
+/// and setting them back keeps them. A 40-step tweened offset draws its last value through one material of its own and
+/// adds at most one shared material. After every sync the full check sync finds nothing left to change. Quits with 0
+/// when all hold, else 1.
 /// </summary>
 public partial class ColorMapCheck : Node
 {
-    const int W = 256, H = 32;
+    const int W = 352, H = 32;
     Runtime rt;
 
     public override async void _Ready()
@@ -65,6 +71,17 @@ public partial class ColorMapCheck : Node
             inner.Color = new Cx(0.5, 1, 1, 1, 0, 0, 0, 0);
             var plain = Box(stage, 160);
             plain.Color = new Cx(0.5, 0.5, 0.5, 1, 0, 0, 0, 0);
+            // 6: mul (1,0,0) on a green box under the gray matrix; 7: identity matrix; 8: diagonal matrix; 9: placement
+            // gray, then filters = null
+            var folded = Box(stage, 192, 0x00ff00);
+            folded.Color = new Cx(1, 0, 0, 1, 0, 0, 0, 0);
+            folded.filters = new AsArray(rt, new object[] { Cmf(gray) });
+            var ident = Box(stage, 224);
+            ident.filters = new AsArray(rt, new object[] { Cmf(new double[] { 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0 }) });
+            var diag = Box(stage, 256);
+            diag.filters = new AsArray(rt, new object[] { Cmf(new double[] { 0.5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0 }) });
+            var cleared = Box(stage, 288);
+            cleared.PlaceFilters = new JsonArray(new JsonObject { ["type"] = "colorMatrix", ["matrix"] = jm.DeepClone() });
             await Frames(view);
 
             var img = vp.GetTexture().GetImage();
@@ -79,6 +96,26 @@ public partial class ColorMapCheck : Node
             Near(Px(160), new Color(0.5f, 0, 0), "multipliers only");
             Is(Content(view, plain)?.Material == null, "a transform without offsets got a material");
             Is(Holder(view, tint)?.Modulate == Colors.White, "a mapped holder is still modulated");
+            Near(Px(192), new Color(0, 0, 0), "mul (1,0,0) on a green box under the gray matrix (folded into the matrix)");
+            Near(Px(224), new Color(1, 0, 0), "identity matrix");
+            Near(Px(256), new Color(0.5f, 0, 0), "diagonal matrix");
+            Near(Px(288), new Color(0.3086f, 0.3086f, 0.3086f), "placement colorMatrix filter before filters = null");
+            Is(Content(view, ident)?.Material == null && Holder(view, ident)?.Modulate == Colors.White, "an identity matrix got a material or a modulate");
+            Is(Content(view, diag)?.Material == null && Holder(view, diag)?.Modulate == new Color(0.5f, 1, 1), "a diagonal matrix is not a plain modulate");
+
+            // filters by value: the filter and the list read back changed in place draw nothing new; filters = null takes the
+            // placement's off; the placement's read and set back stay
+            cmf.matrix = new AsArray(rt, new object[] { 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0 });
+            ((AsArray)grayParent.filters).Items.Clear();
+            cleared.filters = null;
+            placed.filters = placed.filters;
+            await Frames(view);
+            img = vp.GetTexture().GetImage();
+            Near(Px(64), new Color(0.3086f, 0.3086f, 0.3086f), "the gray parent after its filter and the list read back were changed");
+            Near(Px(288), new Color(1, 0, 0), "placement filter after filters = null");
+            Is(Content(view, cleared)?.Material == null, "a material stayed after filters = null");
+            Near(Px(96), new Color(0.3086f, 0.3086f, 0.3086f), "placement filters read and set back");
+            Is(placed.filters is AsArray { Items: [AsColorMatrixFilter] }, "the placement's filters read back are not one ColorMatrixFilter");
 
             // the offset taken off: the plain box again, its material gone
             tint.Color = Cx.Identity;
@@ -89,6 +126,22 @@ public partial class ColorMapCheck : Node
             Near(Px(128), new Color(0.5f, 0, 0), "parent offset taken off (the child's multiplier stays)");
             Is(Content(view, tint)?.Material == null && Content(view, inner)?.Material == null, "a material stayed after the offset was taken off");
             Is(Holder(view, inner)?.Modulate == new Color(0.5f, 1, 1), "the child's own multiplier is not its modulate again");
+
+            // a tweened offset (the name tag's flash): after its second change the entry draws through its own material, one
+            // material for the whole tween, not one shared material per frame
+            int shared0 = ColorMap.SharedCount;
+            Material tweened = null;
+            for (int k = 1; k <= 40; k++)
+            {
+                white.Color = new Cx(0, 0, 0, 1, k * 6, k * 6, k * 6, 0);
+                view.Sync();
+                if (k == 5) tweened = Content(view, white)?.Material;
+            }
+            await Frames(view);
+            img = vp.GetTexture().GetImage();
+            Near(Px(32), new Color(240 / 255f, 240 / 255f, 240 / 255f), "a tweened offset's last value");
+            Is(ColorMap.SharedCount - shared0 <= 1, $"a 40-step tween made {ColorMap.SharedCount - shared0} shared materials");
+            Is(tweened is ShaderMaterial && Content(view, white)?.Material == tweened, "a tweened map changed material within the tween");
 
             // a map in a blend draws with that blend
             white.blendMode = "add";
@@ -121,10 +174,17 @@ public partial class ColorMapCheck : Node
         return s;
     }
 
-    AsSprite Box(AsContainer parent, double x)
+    AsColorMatrixFilter Cmf(double[] m)
+    {
+        var f = (AsColorMatrixFilter)rt.GetClass("flash.filters.ColorMatrixFilter").Construct();
+        f.matrix = new AsArray(rt, Array.ConvertAll(m, v => (object)v));
+        return f;
+    }
+
+    AsSprite Box(AsContainer parent, double x, uint color = 0xff0000)
     {
         var s = Sprite(parent, x);
-        s.graphics.beginFill(0xff0000);
+        s.graphics.beginFill(color);
         s.graphics.drawRect(0, 0, 20, H);
         return s;
     }
