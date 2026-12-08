@@ -183,13 +183,6 @@ public class HomeInfoDialogController : UiController
             return false;
         }
         bool craft = host.InCubeMode;
-        // Workaround for open AS3 runtime gap: reading a missing property on a sealed non-Array object throws
-        // ReferenceError instead of returning undefined (Scaleform Sfr31ExecGetProp @0x142539be0). HomeInfoPanel.draw
-        // binds m_scrollbar._scrollTarget = m_notice (sealed flash.text.TextField) on frame 1; when setMyHome switches
-        // frames and draw runs again, ScrollIndicator.set_scrollTarget reads l2.scrollBar on that TextField and aborts
-        // draw before updateClickListener binds m_report, m_recommend, m_visitorsBook and m_homeLeave.
-        if (PanelChild("m_scrollbar") is AsObject sb && sb.Traits?.FindAny("_scrollTarget") is { Kind: BindingKind.Slot } targetSlot)
-            sb.Slots[targetSlot.Slot] = null;
         Call("setMyHome", Owns, craft, host.CubeMap?.PlotMode ?? 0);
         if (!craft)
         {
