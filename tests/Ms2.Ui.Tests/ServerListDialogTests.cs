@@ -11,8 +11,8 @@ public sealed class ServerListDialogTests
 {
     static ServerList SampleList() => new("dev", new List<ServerListChannelEntry>
     {
-        new(2, "Beta", 1, new[] { ("10.0.0.2", (ushort)20002) }, 40, new ushort[] { 1, 2, 3, 4 }),
-        new(1, "Alpha", 3, new[] { ("10.0.0.1", (ushort)20001) }, 15, new ushort[] { 1, 2, 3 }),
+        new(2, "Beta", 1, new[] { ("10.0.0.2", (ushort)21002) }, 40, new ushort[] { 1, 2, 3, 4 }),
+        new(1, "Alpha", 3, new[] { ("10.0.0.1", (ushort)21001) }, 15, new ushort[] { 1, 2, 3 }),
     });
 
     [Test, GameData]
@@ -72,7 +72,7 @@ public sealed class ServerListDialogTests
         Assert.That(c.OnCallback("OnConnectServer", new object[] { "Beta", 2 }), Is.True);
         Assert.That(c.Connecting, Is.True);
         Assert.That(connects, Has.Count.EqualTo(1));
-        Assert.That(connects[0], Is.EqualTo(("Beta", 2, 2, "10.0.0.2", (ushort)20002)));
+        Assert.That(connects[0], Is.EqualTo(("Beta", 2, 2, "10.0.0.2", (ushort)21002)));
         Assert.That(savedChannels, Is.EqualTo(new[] { 2 }));
         Assert.That(c.Connect(3), Is.False, "re-entrant connect refused while connecting");
 

@@ -321,6 +321,7 @@ public partial class HudScene
             ResaleKey = resaleKey,
             PlayerGender = () => hudModel.HasLocalPlayer ? hudModel.Player.Gender : 2,
             GuideTrigger = kind => Ms2.Ui.Guide.GuideManager.Current?.AddTrigger((Ms2.Ui.Guide.GuideTrigger)kind, 0, 0),
+            CanFind = (uid, hint) => CanFindRegisterItem(live, uid, hint),
         };
         if (live != null)
         {
@@ -329,7 +330,6 @@ public partial class HudScene
             c.FindProduct = held.Find;
             c.ProductCount = () => held.Count;
             c.Fee = _ => MeratHeldProducts.RegisterFee(held.DesignCount, hudModel.Tables.Locale);
-            c.CanFind = (uid, hint) => CanFindRegisterItem(live, uid, hint);
             // OnProductRegistered (FUN_141318aa0) and OnProductSaleStateChanged (OnProductChanged) while the dialog is open.
             Action<MeratProduct> onRegistered = c.ItemRegistered;
             Action<MeratProduct> onChanged = _ => c.ProductChanged();
