@@ -179,4 +179,80 @@ public class VipGoodsShopDialogTests
             host.Unload();
         }
     }
+
+    [Test, GameData]
+    public void CloseReleasesBindIdsAndBillTooltipCoversEffectAndBonusItemsWithPeriod()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var src = TestData.Movies(packs);
+        var tables = GameTables.Shared(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var state = new VipState();
+        var openedBills = new List<MarketBillParam>();
+        long now = 1_700_000_000;
+        var withBonus = tables.Vip.Goods.FirstOrDefault(g => g.BonusItemIds.Count > 0 && (!g.HasSalesPeriod || g.SalesEndDate >= now))
+            ?? tables.Vip.Goods.First();
+        state.Apply(new PremiumClubPacket(PremiumClubPacketKind.GoodsList, 3, 0,
+            new[] { (withBonus.Id, 5) }, Array.Empty<int>(), Array.Empty<int>()));
+
+        var c = new VipGoodsShopDialogController(state)
+        {
+            VipEndTime = () => 0,
+            ServerTime = () => now,
+            OpenMarketBill = p => openedBills.Add(p),
+        };
+        var (rt, player) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+        player.StageW = 1280; player.StageH = 720;
+        var host = new UiHost(player, c, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        try
+        {
+            for (int i = 0; i < 10; i++) player.Tick();
+            Assert.That(c.Ready, Is.True);
+            int boundBefore = c.BindIds.Count;
+            if (withBonus.BonusItemIds.Count > 0)
+            {
+                Assert.That(boundBefore, Is.GreaterThan(0));
+                var bonusTip = c.GetTooltip(new object[] { "bonusItem", withBonus.Id, 1 });
+                Assert.That(bonusTip, Is.Not.Null);
+                if (withBonus.BonusItemPeriods.Count > 0 && withBonus.BonusItemPeriods[0] > 0)
+                    Assert.That(bonusTip.ContainsKey("itemUsePeriod"), Is.True, "bonus item period must populate itemUsePeriod (FUN_1409d6a40)");
+            }
+
+            // Open bill dialog and verify MarketBillDialogController.GetTooltip forwards to VipGoodsShopDialogController.BuildBillTooltip.
+            Assert.That(c.OnCallback("onClickBuyGoods", new object[] { withBonus.Id }), Is.True);
+            var billParam = openedBills.Single();
+            Assert.That(billParam.MovieName, Is.EqualTo(c.TypeName));
+            Assert.That(billParam.Tooltip, Is.Not.Null);
+
+            var billCtrl = new MarketBillDialogController { Text = k => k, TextId = _ => "{0}" };
+            billCtrl.SetParam(billParam);
+            var billHost = HudTests.Load(billCtrl, model);
+            try
+            {
+                var row0Tip = billCtrl.GetTooltip(new object[] { billHost.Obj(("itemName", "vip")), 0 });
+                Assert.That(row0Tip, Is.Not.Null, "bill row 0 must return VIP effect tooltip");
+                if (withBonus.BonusItemIds.Count > 0)
+                {
+                    var row1Tip = billCtrl.GetTooltip(new object[] { billHost.Obj(("itemName", "bonus")), 1 });
+                    Assert.That(row1Tip, Is.Not.Null, "bill row 1 must return bonus item tooltip");
+                    if (withBonus.BonusItemPeriods.Count > 0 && withBonus.BonusItemPeriods[0] > 0)
+                        Assert.That(row1Tip.ContainsKey("itemUsePeriod"), Is.True);
+                }
+            }
+            finally
+            {
+                billHost.Unload();
+            }
+
+            // vfunc_67 (uivipgoodsshopdialog.cpp:151-158): Close immediately releases bindIds and clears m_bReady.
+            c.Close();
+            Assert.That(c.Ready, Is.False);
+            Assert.That(c.BindIds, Is.Empty);
+        }
+        finally
+        {
+            host.Unload();
+        }
+    }
 }
