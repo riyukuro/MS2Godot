@@ -36,7 +36,7 @@ public static class StartupDisplay
             var path = ProjectSettings.GlobalizePath(File);
             if (System.IO.File.Exists(path) && System.IO.File.ReadAllText(path) == text) return false;
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            System.IO.File.WriteAllText(path, text);
+            StartupDisplayFile.WriteAtomic(path, text);   // a second client starting now reads the old file or the new one whole
             return true;
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)

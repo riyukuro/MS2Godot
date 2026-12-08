@@ -66,4 +66,50 @@ public class StartupDisplayFileTests
     [Test]
     public void TheTextIsTheSameForTheSameOptions()
         => Assert.That(StartupDisplayFile.Render(1, 1280, 720, 1, true, 1920, 1080, false), Is.EqualTo(StartupDisplayFile.Render(1, 1280, 720, 1, true, 1920, 1080, false)));
+
+    static string Folder() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "startup-display-" + Guid.NewGuid().ToString("N"))).FullName;
+
+    [Test]
+    public void AReaderNeverSeesAHalfWrittenFile()
+    {
+        var dir = Folder();
+        try
+        {
+            var path = Path.Combine(dir, "startup_display.cfg");
+            var a = string.Concat(Enumerable.Repeat("window/size/mode=0\n", 20000));
+            var b = string.Concat(Enumerable.Repeat("window/size/mode=3\n", 20000));
+            StartupDisplayFile.WriteAtomic(path, a);
+            int writes = 0;
+            var writer = Task.Run(() =>
+            {
+                for (; writes < 150; writes++) StartupDisplayFile.WriteAtomic(path, writes % 2 == 0 ? b : a);
+            });
+            int reads = 0, torn = 0;
+            while (!writer.IsCompleted)
+            {
+                var t = File.ReadAllText(path);
+                reads++;
+                if (t != a && t != b) torn++;
+            }
+            writer.Wait();
+            Assert.That(torn, Is.Zero, $"{torn} of {reads} reads saw an empty or partly written file");
+            Assert.That(reads, Is.GreaterThan(10));
+            Assert.That(Directory.GetFiles(dir), Is.EqualTo(new[] { path }), "no file of its own left behind");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Test]
+    public void AFailedWriteLeavesNoFileOfItsOwn()
+    {
+        var dir = Folder();
+        try
+        {
+            var path = Path.Combine(dir, "startup_display.cfg");
+            Directory.CreateDirectory(path);   // a folder where the file goes: the rename fails after the text is written
+            Assert.That(() => StartupDisplayFile.WriteAtomic(path, "x"), Throws.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
+            Assert.That(Directory.GetFiles(dir), Is.Empty);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

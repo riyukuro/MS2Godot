@@ -34,6 +34,14 @@ public class StartupSettingsSiteTests
     }
 
     [Test]
+    public void TheGameWritesTheStartupFileInOneRename()
+    {
+        var write = Read("scripts/StartupDisplay.cs");
+        Assert.That(write, Does.Contain("StartupDisplayFile.WriteAtomic("));
+        Assert.That(write, Does.Not.Contain("File.WriteAllText("), "a second client could read the file half written");
+    }
+
+    [Test]
     public void EverySaveOfTheOptionsKeepsTheStartupWindowCurrent()
     {
         var options = Read("scripts/GameOptions.cs");
