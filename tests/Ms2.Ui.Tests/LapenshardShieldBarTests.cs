@@ -228,21 +228,26 @@ public partial class HudTests
     }
 
     /// <summary>
-    /// Field unload order (WorldService::FUN_141bbc580, worldservice_1.cpp:10019-10060): RemoveAllBuffDisplays (:10019),
-    /// then PCBase::vfunc_15 -> ClearAll (:10029-10034) while actors and buff lists are still reachable, then UntrackAll
-    /// (:10055-10060). The lapenshard shield bar plays end and unloads.
+    /// Field unload order (WorldService::FUN_141bbc580, worldservice_1.cpp:10019-10075): RemoveAllBuffDisplays (:10019),
+    /// then <see cref="FieldBuffUnload.UnloadField"/> runs PCBase::vfunc_15 -> ClearAll (:10029-10035) while npcBuffs and
+    /// remote are still live so <see cref="UpperHpBarController.ShieldOf"/> resolves the shield, before clearing the maps,
+    /// dropping remote state, and calling UntrackAll (:10071-10075).
     /// </summary>
     [Test, GameData]
     public void AFieldUnloadClearsTheBossBuffsBeforeUntrackAllAndEndsTheLapenshardBar()
     {
         var g = LapenshardOpen();
+        var npcBuffs = new Dictionary<int, AdditionalBuffList> { [g.Boss.ObjectId] = g.List };
+        bool remoteCleared = false;
+        g.Upper.ShieldOf = id => !remoteCleared && npcBuffs.TryGetValue(id, out var l) ? l.ShieldBuff : null;
         g.List.Apply(LapenshardAdd(g, 7));
         g.Upper.Damaged(g.Boss.ObjectId, 1, 1);
         Assert.That(g.Bar.IsLoaded, Is.True);
 
         g.Upper.RemoveAllBuffDisplays();
-        g.List.ClearAll();
-        g.Upper.UntrackAll();
+        FieldBuffUnload.UnloadField(npcBuffs, Array.Empty<AdditionalBuffList>(), () => remoteCleared = true, g.Upper);
+        Assert.That(npcBuffs, Is.Empty);
+        Assert.That(remoteCleared, Is.True);
         Assert.That(g.Bar.Ended, Is.True);
         var host = g.Host;
         for (int i = 0; i < 200 && g.Closes == 0; i++) host.Player.Tick();

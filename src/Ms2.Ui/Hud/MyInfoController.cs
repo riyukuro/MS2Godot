@@ -1364,7 +1364,7 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
     /// without one). Button 0 is EquipSlot::vfunc_13 (equipslot.cpp:116), nothing. Button 1: MS2DragSlot::vfunc_19 (the slot
     /// is enabled, EquipSlot's ctor, equipslot.cpp:112) with action 0x49406 held calls MS2DragSlot::vfunc_16 (@0x140a7bbd0,
     /// ms2dragslot.cpp:46-56: ItemPreviewMgr::OpenPreview(item, 0) when IsHudOn), else <see cref="Unequip"/>. A gem bag slot
-    /// (GemSlot, gemslot.cpp:104, m_bEnabled stays 0): button 1, the preview key or GemSlot::vfunc_14: for the local record
+    /// (GemSlot, gemslot.cpp:104, m_bEnabled stays 0): button 1 always runs GemSlot::vfunc_14: for the local record
     /// (FUN_140dba1c0) its gem (vfunc_25), <see cref="UnequipGem"/>. The client guards none against a repeat.
     /// </summary>
     bool SlotUse(object[] args)
@@ -1390,7 +1390,6 @@ public sealed class MyInfoController : UiController, IEquipSlotOwner, IGemSlotOw
         if (args.Length > 0 && args[0] is string g && GemIndexOf(g) is int index and >= 0)
         {
             if (button != 1) return true;
-            if (ActionKeyDown(0x49406)) { Button?.Invoke("notifySlotUse"); return true; }
             if (gemBagRecord is { IsLocal: true } && GemSlotItem(index) is { } gem) UnequipGem(gem);    // GemSlot::vfunc_14, gemslot.cpp:145
             return true;
         }

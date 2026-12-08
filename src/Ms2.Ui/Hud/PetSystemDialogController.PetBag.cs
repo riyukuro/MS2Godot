@@ -167,8 +167,6 @@ public partial class PetSystemDialogController : IPetSlotOwner
         return tip.Data;
     }
 
-    /// <summary>NotifyDragSlot::SlotUse (notifydragslot.cpp:33) on a pet bag slot: args = slot name, button. The double click
-    /// (0) runs vfunc_13 unless Shift is held, the right click (1) vfunc_14.</summary>
     /// <summary>
     /// NotifyDragSlot::SlotUse (notifydragslot.cpp:33) on a pet bag slot: button 0 without Shift is PetSlot::vfunc_13; button 1
     /// with action 0x49406 held is MS2DragSlot::vfunc_16 (@0x140a7bbd0, ms2dragslot.cpp:46-56; PetSlot calls SetEnabled(true) at

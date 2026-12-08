@@ -141,6 +141,36 @@ public class DragSlotPreviewTests
         Assert.That((previewed.Count, unequipped.Count), Is.EqualTo((0, 0)));
     }
 
+    /// <summary>GemSlot (gemslot.cpp:104) leaves MS2DragSlot::m_bEnabled false, so MS2DragSlot::vfunc_19 (ms2dragslot.cpp:60)
+    /// returns 0 and Shift+right-click falls through to GemSlot::vfunc_14 (gemslot.cpp:145, UnequipGem) without previewing.</summary>
+    [Test, GameData]
+    public void GemSlotShiftRightClickUnequipsInsteadOfPreviewing()
+    {
+        var m = NewModel();
+        var me = UiFixture.Character();
+        var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = _ => 4 };
+        var inv = new InventoryView(book);
+        var unequippedGems = new List<byte>();
+        inv.RequestUnequipGem = unequippedGems.Add;
+        var previewed = new List<Item>();
+        var c = new MyInfoController
+        {
+            Record = () => me.ToPcInfo(0),
+            StatPoints = me.StatPoints,
+            Inventory = inv,
+            ActionKeyDown = a => a == 0x49406,
+            IsPreviewHudOn = () => true,
+            PreviewItem = previewed.Add,
+        };
+        var h = Load(c, m);
+        c.OnCallback("onChangeTab", new object[] { 2 });
+        for (int i = 0; i < 3; i++) { h.Player.Tick(); c.Process(200 + i * 16); }
+
+        Assert.That(c.OnCallback("notifySlotUse", new object[] { MyInfoController.GemBag + ".2", 1 }), Is.True);
+        Assert.That(unequippedGems, Is.Not.Empty, "GemSlot leaves m_bEnabled false -> falls through to GemSlot::vfunc_14");
+        Assert.That(previewed, Is.Empty, "GemSlot never previews");
+    }
+
     [Test, GameData]
     public void StoreSlotShiftRightClickPreviewsBankedItemInsteadOfWithdrawing()
     {
@@ -298,26 +328,36 @@ public class DragSlotPreviewTests
         Assert.That(gachaPreviewed.Select(p => p.Uid), Is.EqualTo(new[] { item.Uid }));
 
         // ItemLulluBoxDialog preview bag slot (uiitemlulluboxdialog.cpp:511, m_bEnabled = true)
-        int lulluId = ItemFunctionSweepTests.ItemIds(Packs())
-            .FirstOrDefault(id => m.Tables.Items.Get(id) is { FunctionName: ItemLulluBoxDialogController.BoxFunction });
-        if (lulluId != 0)
+        int[] jobGroups = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
+        int lulluId = 0, lulluJob = 10;
+        foreach (int id in ItemFunctionSweepTests.ItemIds(Packs()))
         {
-            var lulluPreviewed = new List<Item>();
-            var lc = new ItemLulluBoxDialogController
-            {
-                Self = () => (10, 0),
-                ActionKeyDown = a => a == 0x49406,
-                IsPreviewHudOn = () => true,
-                PreviewItem = lulluPreviewed.Add,
-            };
-            lc.SetBoxItemId(lulluId);
-            Load(lc, m);
-            if (lc.PreviewSlots.Count > 0)
-            {
-                string slot = lc.PreviewSlots[0];
-                Assert.That(lc.OnCallback("notifySlotUse", new object[] { slot, 1 }), Is.True);
-                Assert.That(lulluPreviewed.Count, Is.EqualTo(1));
-            }
+            if (m.Tables.Items.Get(id) is not { } d
+                || d.FunctionName is not (ItemLulluBoxDialogController.BoxFunction or ItemLulluBoxDialogController.SimpleFunction))
+                continue;
+            int j = jobGroups.FirstOrDefault(jg => ItemLulluBoxDialogController.PreviewDrops(m.Tables, d, jg, 0).Count > 0);
+            if (j != 0) { lulluId = id; lulluJob = j; break; }
         }
+        Assert.That(lulluId, Is.Not.Zero, "data has a Lullu box item with preview drops");
+        var lulluPreviewed = new List<Item>();
+        bool lulluHudOn = true;
+        var lc = new ItemLulluBoxDialogController
+        {
+            Self = () => (lulluJob, 0),
+            ActionKeyDown = a => a == 0x49406,
+            IsPreviewHudOn = () => lulluHudOn,
+            PreviewItem = lulluPreviewed.Add,
+        };
+        lc.SetBoxItemId(lulluId);
+        Load(lc, m);
+        Assert.That(lc.PreviewSlots, Is.Not.Empty, "ItemLulluBoxDialog populates preview slots");
+        string slot = lc.PreviewSlots[0];
+        Assert.That(lc.OnCallback("notifySlotUse", new object[] { slot, 1 }), Is.True);
+        Assert.That(lulluPreviewed.Count, Is.EqualTo(1));
+
+        lulluPreviewed.Clear();
+        lulluHudOn = false;
+        Assert.That(lc.OnCallback("notifySlotUse", new object[] { slot, 1 }), Is.True);
+        Assert.That(lulluPreviewed, Is.Empty, "IsHudOn false suppresses lullu box preview");
     }
 }
