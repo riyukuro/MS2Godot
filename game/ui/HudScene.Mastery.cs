@@ -59,8 +59,8 @@ public partial class HudScene
                 WorldMapLink = (id, color) => MasteryQuestTable().Words.GetWorldMapLink(id, color),
                 AbilityRate = type => live?.OwnAbilityRate(type) ?? 0f,
                 HomeField = MasteryHomeField,
-                MyHome = () => MasteryHomeField() && Ms2.Ui.HomeOptionRows.CanChange(true, live.CubeMap.PlotMode == 1,
-                    live.CubeMap.Owner, live.OwnAccountId),
+                MyHome = () => Ms2Godot.Net.LiveSession.Instance is { CubeMap: { } map } s && MasteryHomeField()
+                    && Ms2.Ui.HomeOptionRows.CanChange(true, map.PlotMode == 1, map.Owner, s.OwnAccountId),
                 Notice = text =>
                 {
                     if (SystemText == null) return;      // ShowSystemNotice needs the system text, then shows even ""
