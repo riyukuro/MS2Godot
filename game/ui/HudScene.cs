@@ -2105,16 +2105,20 @@ public partial class HudScene : Node, IUiStageHost
         TargetBar?.RemoveAllBuffDisplays();          // FUN_141adb900 -> UIUpperHpBar FUN_141b4d0a0
         damageText?.ClearAll();                      // FUN_141ad9dc0 -> UIDamageText::ClearAll
         RoomTimerMapChange();
-        WorldUnLoadComplete();
+        int fieldAt = -1;
         if (fieldScene != null && IsInstanceValid(fieldScene))
         {
-            int at = fieldScene.GetIndex();
-            RemoveChild(fieldScene);                 // out of the groups at once: nothing finds the old field's nodes
+            fieldAt = fieldScene.GetIndex();
+            RemoveChild(fieldScene);                 // fires TreeExiting -> UnloadFieldBuffs + guide?.StopAndUpdate() first (worldservice_1.cpp:10021-10111)
             fieldScene.QueueFree();
+        }
+        WorldUnLoadComplete();                       // UISceneGame::vfunc_56 -> FUN_141adad20 (worldservice_1.cpp:5763)
+        if (fieldAt >= 0)
+        {
             xblock = World.FieldContents.PendingXBlock ?? xblock;
             xblockFieldId = XblockFieldId();
             AddChild(fieldScene = GD.Load<PackedScene>("res://field.tscn").Instantiate());
-            MoveChild(fieldScene, at);
+            MoveChild(fieldScene, fieldAt);
         }
         player = null; field = null;
         playerNameTag?.FieldChanged();

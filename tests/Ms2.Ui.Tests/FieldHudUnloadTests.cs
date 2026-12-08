@@ -219,4 +219,83 @@ public partial class HudTests
         Assert.That((dance.Shown, danceUnloads), Is.EqualTo((false, 1)), "0x4f70 UIMicroGameCoupleDance hides and unloads");
         Assert.That((msg.Last.HasValue, msgUnloads), Is.EqualTo((false, 1)), "0x4f72 UIMicroGameCoupleDanceMessage unloads");
     }
+
+    sealed class GuideSummaryWorld : Ms2.Ui.Guide.GuideWorld
+    {
+        public Ms2.Ui.Guide.IGuideEventPane LivePane;
+        public override Ms2.Ui.Guide.IGuideEventPane Pane => LivePane;
+        public override int SceneId => 0x620000c;
+        public override int SubSceneId => 0x620001d;
+        public override bool HasPlayer => true;
+        public override int GuideMode => 1;
+        public override uint Now => 10_000;
+    }
+
+    static string HudSceneSourcePath(string fileName = "HudScene.cs")
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+        {
+            string p = Path.Combine(d.FullName, "game", "ui", fileName);
+            if (File.Exists(p)) return p;
+        }
+        return null;
+    }
+
+    [Test, GameData]
+    public void SwapFieldDetachesFieldBeforeWorldUnLoadCompleteSoActiveSummaryIsNotCleared()
+    {
+        string path = HudSceneSourcePath();
+        Assert.That(path, Is.Not.Null, "HudScene.cs above test directory");
+        string hud = File.ReadAllText(path);
+        int swapStart = hud.IndexOf("public void SwapField()", StringComparison.Ordinal);
+        int swapEnd = hud.IndexOf("void WorldUnLoadComplete()", swapStart, StringComparison.Ordinal);
+        Assert.That(swapStart, Is.GreaterThan(0));
+        Assert.That(swapEnd, Is.GreaterThan(swapStart));
+        string swapBody = hud[swapStart..swapEnd];
+        int removeAt = swapBody.IndexOf("RemoveChild(fieldScene)", StringComparison.Ordinal);
+        int unloadAt = swapBody.IndexOf("WorldUnLoadComplete()", StringComparison.Ordinal);
+        Assert.That(removeAt, Is.GreaterThan(0));
+        Assert.That(unloadAt, Is.GreaterThan(0));
+
+        var guidePane = new GuideEventController { Strings = Ms2.Ui.Guide.GuideStrings.Shared(packs, "en") };
+        var host = Load(guidePane, Model());
+        var world = new GuideSummaryWorld { LivePane = guidePane };
+        var mgr = new Ms2.Ui.Guide.GuideManager(world);
+        var tbl = new Ms2.Ui.Guide.GuideTable();
+        tbl.Files.Add(new Ms2.Ui.Guide.GuideTableFile("summary.xml", new[]
+        {
+            System.Xml.Linq.XElement.Parse(
+                "<event id='9001' saveId='77' saveStep='1' isForce='1' desc='summary'>" +
+                "<open></open>" +
+                "<openAction><action type='UISummary' entityId='9001' textId='110'/></openAction>" +
+                "<close></close>" +
+                "</event>")
+        }));
+        mgr.Load(tbl);
+        mgr.UpdateEntities();
+        Assert.That(guidePane.SummaryShowing, Is.True);
+        Assert.That(mgr.IsCleared(9001), Is.False);
+
+        // Run in the exact order HudScene.SwapField invokes RemoveChild(fieldScene) vs WorldUnLoadComplete():
+        // WorldService::FUN_141bbc580 runs CGuideManager::StopAndUpdate (worldservice_1.cpp:10021) before
+        // WorldService::FUN_141bcf8d0 -> CUIService::FUN_141adad20(0x620001d) hides UIGuideEvent (:5763).
+        if (removeAt < unloadAt)
+        {
+            mgr.StopAndUpdate();
+            FieldHudUnload.Unload(new FieldHudUnload.Overlays { GuideEvent = guidePane });
+        }
+        else
+        {
+            FieldHudUnload.Unload(new FieldHudUnload.Overlays { GuideEvent = guidePane });
+            mgr.StopAndUpdate();
+        }
+
+        Assert.That(mgr.IsCleared(9001), Is.False,
+            "field warp must not permanently clear an active UISummary guide event");
+        Assert.That(guidePane.SummaryShowing, Is.False,
+            "field warp must hide the summary overlay");
+        Assert.That(removeAt, Is.LessThan(unloadAt),
+            "HudScene.SwapField must detach fieldScene before WorldUnLoadComplete");
+        Assert.That(host.RT.Errors, Is.Empty);
+    }
 }
