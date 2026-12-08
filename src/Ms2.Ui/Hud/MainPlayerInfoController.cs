@@ -423,7 +423,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     /// <summary>The fed player state, else one with only the model's tables and level.</summary>
     Skills.SlotWorld World() => SlotWorld?.Invoke()
-        ?? new Skills.SlotWorld { Tables = Model.Tables.Skills, ItemData = Model.Tables.Items.Get, Level = Model.Player.Level, HasPc = Model.HasLocalPlayer };
+        ?? new Skills.SlotWorld { Tables = Model.Tables.Skills, ItemData = Model.Tables.Items.Get, ItemIcon = e => Items.Item.GetIconPath(e, Model.Tables.Items.Get(e.Id), Model.Tables), Level = Model.Player.Level, HasPc = Model.HasLocalPlayer };
 
     /// <summary>Each quick slot's own AS object, the data its binding was made with (SkillSlot::m_value18); null = not bound.</summary>
     readonly object[] slotObjects = new object[SlotCount];

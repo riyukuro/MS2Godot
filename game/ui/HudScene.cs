@@ -5789,6 +5789,7 @@ public partial class HudScene : Node, IUiStageHost
     ClientConstants slotConstants;
     Ms2.Ui.Skills.GlideDataTable slotGlides;      // Table/glideData.xml, read once
     Func<bool> slotGrounded; Func<float> slotGroundDistance;
+    Func<Ms2.Net.Packets.EquipItem, string> slotItemIcon;
 
     /// <summary>The job system the quick slots and the cooldown table read, rebuilt when the book changes.</summary>
     Ms2.Ui.Skills.JobSystem EnsureSlotJobs()
@@ -5846,7 +5847,9 @@ public partial class HudScene : Node, IUiStageHost
         Ms2.Net.Packets.EquipItem Hand(int slot) => Ms2.Net.Packets.WornEquips.Hand(me.Equips, slot, Ms2Godot.Net.LiveSession.WornLayer);
         var world = new Ms2.Ui.Skills.SlotWorld
         {
-            Tables = tables, ItemData = hudModel.Tables.Items.Get, Jobs = slotJobs, HasPc = hudModel.HasLocalPlayer,
+            Tables = tables, ItemData = hudModel.Tables.Items.Get,
+            ItemIcon = slotItemIcon ??= e => Ms2.Ui.Items.Item.GetIconPath(e, hudModel.Tables.Items.Get(e.Id), hudModel.Tables),
+            Jobs = slotJobs, HasPc = hudModel.HasLocalPlayer,
             Level = p.Level, Hp = p.HpCur, Sp = p.SpCur, Ep = p.EpCur, Meso = p.Mesos,
             MaxHp = p.HpMax, MaxSp = p.SpMax, MaxEp = p.EpMax, AdditionalLevel = hudModel.Tables.Additional.GetLevel,
             Inventory = live != null ? live.Items.All : (OfflineInventory() != null ? offlineBook.All : Array.Empty<Ms2.Net.Packets.EquipItem>()), TabOf = slotKinds.TabOf,

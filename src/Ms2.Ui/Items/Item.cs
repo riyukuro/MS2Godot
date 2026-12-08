@@ -68,14 +68,17 @@ public sealed class Item
     /// the pet or its item data is missing; otherwise returns Data.IconPath.
     /// STILL-OPEN: m_strName, UGC look local path, and GetMusicIconPath (score instrument icon) are not ported here.
     /// </summary>
-    public string GetIconPath(GameTables tables)
+    public string GetIconPath(GameTables tables) => GetIconPath(Record, Data, tables);
+
+    /// <inheritdoc cref="GetIconPath(GameTables)"/>
+    public static string GetIconPath(Ms2.Net.Packets.EquipItem record, ItemData data, GameTables tables)
     {
-        if (Record is { GemType: 11 } rec)
+        if (record is { GemType: 11 })
         {
-            if (tables?.Pets.Find((uint)rec.GemPetId) is not { } pet) return "";
+            if (tables?.Pets.Find((uint)record.GemPetId) is not { } pet) return "";
             return tables.Items.Get((int)pet.GetItemId())?.IconPath ?? "";
         }
-        return Data.IconPath;
+        return data?.IconPath ?? "";
     }
 
     /// <summary>GetUgcTag (:2065): with a UGC look whose m_n30 is set (CItemUgc::FUN_1406320e0), FUN_14088de00 of the data: 1 for an

@@ -321,4 +321,34 @@ public class ItemSlotTests
         Assert.That(slot[0], Is.EqualTo(("itemName", (object)expected)));
         Assert.That(allocated, Is.LessThanOrEqualTo(8000), "ItemSlot 0x800 should not allocate an ItemTooltip/AsTooltip per call");
     }
+
+    [Test]
+    [GameData]
+    public void SkillSlotIconNameResolvesPetSkinBadgeFromGameTables()
+    {
+        // SkillSlot::GetIconName (@0x141760690, skillslot.cpp:1192-1198) wired via Item.GetIconPath(EquipItem, ItemData, GameTables)
+        var model = NewModel();
+        var tables = model.Tables;
+        int badgeId = (int)tables.GemPetSkinBaseItemID;
+        var pet = tables.Pets.Find(61000002) is { EnablePetExtraction: true } slime
+            && tables.Items.Get((int)slime.GetItemId()) != null
+            ? slime
+            : tables.Pets.Ids.Select(tables.Pets.Find).FirstOrDefault(p => p.EnablePetExtraction && tables.Items.Get((int)p.GetItemId()) != null);
+        Assert.That(pet, Is.Not.Null);
+        string petIcon = tables.Items.Get((int)pet.GetItemId()).IconPath;
+        var rec = new Ms2.Net.Packets.EquipItem { Id = badgeId, Uid = 55, GemType = 11, GemPetId = (int)pet.Id };
+        var w = new Ms2.Ui.Skills.SlotWorld
+        {
+            Tables = tables.Skills,
+            ItemData = tables.Items.Get,
+            ItemIcon = e => Item.GetIconPath(e, tables.Items.Get(e.Id), tables),
+            Inventory = new[] { rec },
+            TabOf = id => id == badgeId ? 10 : -1,
+        };
+        Assert.That(new Ms2.Ui.Skills.SkillSlotState(w, 0, badgeId, 55).IconName(), Is.EqualTo(petIcon));
+        rec.GemPetId = 0;
+        Assert.That(new Ms2.Ui.Skills.SkillSlotState(w, 0, badgeId, 55).IconName(), Is.EqualTo(""));
+        rec.GemType = 1;
+        Assert.That(new Ms2.Ui.Skills.SkillSlotState(w, 0, badgeId, 55).IconName(), Is.EqualTo(tables.Items.Get(badgeId).IconPath));
+    }
 }

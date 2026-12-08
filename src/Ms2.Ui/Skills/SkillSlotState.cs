@@ -12,6 +12,9 @@ public sealed class SlotWorld
 {
     public SkillTables Tables = SkillTables.Empty;
     public Func<int, ItemData> ItemData = _ => null;
+    /// <summary>CItem::GetIconPath (@0x140528590, item.cpp:2319) for an owned inventory item (SkillSlot::GetIconName @0x141760690,
+    /// skillslot.cpp:1192-1198); null falls back to <see cref="ItemData"/>'s IconPath.</summary>
+    public Func<EquipItem, string> ItemIcon;
     public JobSystem Jobs;
     /// <summary>WorldService::GetLocalPlayer is set.</summary>
     public bool HasPc = true;
@@ -426,11 +429,11 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
         return CountById(ItemId);
     }
 
-    /// <summary>GetIconName @0x141760690: the item's icon, else the skill's (GetSkillIconName :1214, of the effective skill), else
-    /// the item data's.</summary>
+    /// <summary>GetIconName @0x141760690 (skillslot.cpp:1192-1198): the owned item's CItem::GetIconPath, else the skill's
+    /// (GetSkillIconName :1214, of the effective skill), else the item data's.</summary>
     public string IconName()
     {
-        if (Item() is { } it) return W.ItemData(it.Id)?.IconPath ?? "";
+        if (Item() is { } it) return W.ItemIcon?.Invoke(it) ?? W.ItemData(it.Id)?.IconPath ?? "";
         if (ItemId == 0) return Skill(EffectiveSkillId)?.Icon ?? "";
         return W.ItemData(ItemId)?.IconPath ?? "";
     }

@@ -259,4 +259,31 @@ public class SkillSlotStateTests
         w.Level = 30;
         Assert.That(new SkillSlotState(w, 0, 30000002, 9).Click(30), Is.EqualTo(new SlotClick(SlotClickKind.Press, 30)));
     }
+
+    [Test]
+    public void IconNameUsesItemIconCallbackForOwnedItem()
+    {
+        // SkillSlot::GetIconName (@0x141760690, skillslot.cpp:1192-1198): owned inventory item resolves through CItem::GetIconPath
+        // (W.ItemIcon), falling back to ItemData.IconPath when ItemIcon is null or the item is not in the bag.
+        var t = Skills();
+        var badgeData = ItemData.Load(70100000, XElement.Parse("<e><property type=\"7\" subtype=\"11\" slotMax=\"1\"/></e>"));
+        var bagItem = new EquipItem { Id = 70100000, Uid = 42, GemType = 11, GemPetId = 61000002 };
+        var w = new SlotWorld
+        {
+            Tables = t,
+            ItemData = id => id == 70100000 ? badgeData : null,
+            Inventory = new[] { bagItem },
+            TabOf = id => id == 70100000 ? 10 : -1,
+        };
+        var slot = new SkillSlotState(w, 0, 70100000, 42);
+        Assert.That(slot.IconName(), Is.EqualTo(badgeData.IconPath), "null ItemIcon falls back to ItemData.IconPath");
+
+        const string petIcon = "./Data/Resource/Image/item/icon/61000002.png";
+        w.ItemIcon = e => e.GemType == 11 && e.GemPetId == 61000002 ? petIcon : badgeData.IconPath;
+        Assert.That(slot.IconName(), Is.EqualTo(petIcon), "owned item resolves via ItemIcon");
+
+        w.Inventory = Array.Empty<EquipItem>();
+        var missingSlot = new SkillSlotState(w, 0, 70100000, 999);
+        Assert.That(missingSlot.IconName(), Is.EqualTo(badgeData.IconPath), "missing bag item falls back to ItemData(ItemId)");
+    }
 }
