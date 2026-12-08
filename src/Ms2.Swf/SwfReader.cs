@@ -36,6 +36,8 @@ public sealed class SwfReader
     public short S16() => (short)U16();
     public uint U32() { Align(); Need(4); var v = BitConverter.ToUInt32(buf, pos); pos += 4; return v; }
     public int S32() => (int)U32();
+    /// <summary>IEEE single (FLOAT).</summary>
+    public float F32() => BitConverter.Int32BitsToSingle(S32());
 
     /// <summary>8.8 fixed point.</summary>
     public double Fixed8() => S16() / 256.0;

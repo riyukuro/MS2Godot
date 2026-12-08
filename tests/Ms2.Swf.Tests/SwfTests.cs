@@ -101,6 +101,43 @@ public class SyntheticTests
         Assert.That((bool?)json["symbols"]["5"]["text"]["readable"] == true, Is.EqualTo(readable));
     }
 
+    // PlaceObject3 with a ColorMatrixFilter then a glow: the matrix's 20 floats are read and written to the layout, and the
+    // filter after it still reads from the right offset
+    [Test]
+    public void ColorMatrixFilterKeepsItsMatrix()
+    {
+        var body = new List<byte>();
+        body.AddRange(Rect(2000, 1000));
+        body.AddRange(new byte[] { 0, 10, 1, 0 });
+        var et = new List<byte>(); et.AddRange(BitConverter.GetBytes((ushort)5)); et.AddRange(Rect(800, 400));
+        et.Add(0x80 | 0x04 | 0x01); et.Add(0); et.AddRange(BitConverter.GetBytes((ushort)3)); et.AddRange(BitConverter.GetBytes((ushort)240));
+        et.AddRange(new byte[] { 255, 0, 0, 255 }); et.Add(0); et.Add((byte)'x'); et.Add(0);
+        body.AddRange(Tag(37, et.ToArray()));
+        // a gray-scale matrix with a red offset of 51 (0.2 of the range)
+        var m = new float[] { 0.3086f, 0.6094f, 0.082f, 0, 51, 0.3086f, 0.6094f, 0.082f, 0, 0, 0.3086f, 0.6094f, 0.082f, 0, 0, 0, 0, 0, 1, 0 };
+        var pl = new List<byte> { 2 | 32, 1 }; pl.AddRange(BitConverter.GetBytes((ushort)1)); pl.AddRange(BitConverter.GetBytes((ushort)5));
+        pl.AddRange(new byte[] { (byte)'t', 0 });
+        pl.Add(2); pl.Add(6); foreach (var v in m) pl.AddRange(BitConverter.GetBytes(v));
+        // glow: rgba, blurX, blurY (16.16), strength (8.8), flags
+        pl.Add(2); pl.AddRange(new byte[] { 0, 255, 0, 255 }); pl.AddRange(BitConverter.GetBytes(3 << 16)); pl.AddRange(BitConverter.GetBytes(3 << 16));
+        pl.AddRange(BitConverter.GetBytes((short)(2 << 8))); pl.Add(0x21);
+        body.AddRange(Tag(70, pl.ToArray()));
+        body.AddRange(Tag(1, Array.Empty<byte>()));
+        body.AddRange(Tag(0, Array.Empty<byte>()));
+        var file = new List<byte> { (byte)'F', (byte)'W', (byte)'S', 9 };
+        file.AddRange(BitConverter.GetBytes(8 + body.Count)); file.AddRange(body);
+
+        var movie = SwfMovie.Parse(file.ToArray());
+        Assert.That(movie.Problems, Is.Empty);
+        var f = movie.Root.Frames[0].Single().Place.Filters;
+        Assert.That(f.Select(x => x.Type), Is.EqualTo(new[] { "colorMatrix", "glow" }));
+        Assert.That(f[0].Matrix, Is.EqualTo(m.Select(v => (double)v)));
+        Assert.That(f[1].Color, Is.EqualTo("#00ff00")); Assert.That(f[1].BlurX, Is.EqualTo(3)); Assert.That(f[1].Strength, Is.EqualTo(2));
+        var json = LayoutJson.Build(movie, "synthetic");
+        var placed = json.ToJsonString();
+        Assert.That(placed, Does.Contain("\"matrix\":[0.3086,0.6094,0.082,0,51,"));
+    }
+
     [Test]
     public void MatrixComposeAndTransform()
     {
