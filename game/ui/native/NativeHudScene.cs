@@ -29,7 +29,7 @@ public partial class NativeHudScene : Node
         root.GetNode<NExpBar>("ExpBar").SetExp(data.ExpPercent, $"{data.ExpPercent:0.00}%");
         menu = root.GetNode<NGameMenu>("GameMenu");
         menu.Locale = data.Locale;
-        menu.FeatureOn = f => !data.FeaturesOff.Contains(f);
+        menu.FeatureOn = f => string.IsNullOrEmpty(f) || data.FeaturesOn.Contains(f);
         menu.Build();
         var orb = root.GetNode<NSkin>("PlayerInfo/m_playerInfo");
         foreach (var (name, label) in orb.Labels)

@@ -124,6 +124,27 @@ public sealed class FieldMissions
                      () => Load(packs, languages, locale, QuestTable.FeatureOn(featuresOff), new ReservedWords()));
 
     /// <summary>
+    /// <see cref="Load(PackSet, string[], string, Func{string, bool}, ReservedWords)"/> with only the features named in
+    /// <paramref name="featuresOn"/> on (CFeatureManager::IsFeatureEnabledByName, featuremanager.cpp:832) and the quest
+    /// table's <paramref name="words"/>, from the install's cache when it holds this load (<see cref="CacheStore.Of"/>; else
+    /// parsed, and cached).
+    /// </summary>
+    public static FieldMissions LoadEnabled(PackSet packs, string[] languages, string locale, IReadOnlyCollection<string> featuresOn, ReservedWords words)
+    {
+        var featureOn = QuestTable.FeatureIn(featuresOn);
+        if (words == null) return Load(packs, languages, locale, featureOn);
+        var m = CacheStore.Load(packs, "missions", QuestTable.CacheConfigEnabled(languages, locale, featuresOn), QuestTable.CacheBuild,
+                                () => Load(packs, languages, locale, featureOn, new ReservedWords()), t => t.featureOn = featureOn);
+        m.Words.ShareTables(words);
+        return m;
+    }
+
+    /// <summary>Writes the cache file of an enabled-feature load when it is missing (the setup step).</summary>
+    public static bool BuildCacheEnabled(PackSet packs, string[] languages, string locale, IReadOnlyCollection<string> featuresOn, CacheStore cache) =>
+        cache.Ensure("missions", QuestTable.CacheConfigEnabled(languages, locale, featuresOn), QuestTable.CacheBuild,
+                     () => Load(packs, languages, locale, QuestTable.FeatureIn(featuresOn), new ReservedWords()));
+
+    /// <summary>
     /// IsElementAvailable (commonutil.cpp): a non-empty locale other than the client's skips the element, as does a
     /// feature that is off.
     /// </summary>

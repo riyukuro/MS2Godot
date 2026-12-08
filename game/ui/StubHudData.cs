@@ -31,27 +31,47 @@ public sealed class StubHudData
     /// shows on its minimap, which only state 1 allows.</summary>
     public int InteractState = 1;
     /// <summary>
-    /// The features the run's client has off: every name in table/feature.xml whose level is above the Live server type's (or
-    /// left at zero), the set CFeatureManager::IsFeatureEnabledByName answers no for (featuremanager.cpp:832; there is no
-    /// server list). Read once from the data, empty without one.
+    /// The features the run's client has on and off from table/feature.xml (CFeatureManager::IsFeatureEnabledByName,
+    /// featuremanager.cpp:832; there is no server list). Keyed by Settings.DataDir so switching data folders or reading
+    /// before Settings.DataDir is set never keeps a stale or empty set.
     /// </summary>
+    static readonly object featuresGate = new();
+    static readonly HashSet<string> emptyFeatures = new(StringComparer.Ordinal);
+    static string featuresDir;
+    static HashSet<string> featuresOn;
     static HashSet<string> featuresOff;
-    public HashSet<string> FeaturesOff
+    static (HashSet<string> On, HashSet<string> Off) Features()
     {
-        get
+        string dir = Settings.DataDir;
+        lock (featuresGate)
         {
-            if (featuresOff != null) return featuresOff;
+            if (string.IsNullOrEmpty(dir))
+            {
+                featuresOn = featuresOff = null;
+                featuresDir = null;
+                return (emptyFeatures, emptyFeatures);
+            }
+            if (featuresOn != null && string.Equals(featuresDir, dir, StringComparison.Ordinal))
+                return (featuresOn, featuresOff);
             try
             {
-                string dir = Settings.DataDir;
-                featuresOff = string.IsNullOrEmpty(dir)
-                    ? new HashSet<string>()
-                    : Ms2.Ui.LobbyFeatures.Disabled(Ms2.Formats.Pack.PackSet.Shared(dir));
+                var packs = Ms2.Formats.Pack.PackSet.Shared(dir);
+                featuresOn = Ms2.Ui.LobbyFeatures.Enabled(packs);
+                featuresOff = Ms2.Ui.LobbyFeatures.Disabled(packs);
+                featuresDir = dir;
+                return (featuresOn, featuresOff);
             }
-            catch (Exception e) { Godot.GD.PushWarning("features: " + e.Message); featuresOff = new HashSet<string>(); }
-            return featuresOff;
+            catch (Exception e)
+            {
+                Godot.GD.PushWarning("features: " + e.Message);
+                featuresOn = featuresOff = null;
+                featuresDir = null;
+                return (emptyFeatures, emptyFeatures);
+            }
         }
     }
+    public HashSet<string> FeaturesOn => Features().On;
+    public HashSet<string> FeaturesOff => Features().Off;
     /// <summary>The offline player's object id (its buffs' owner and caster).</summary>
     public int ObjectId = 1;
     /// <summary>The own buffs, as the own FieldAddUser's list would add them. The reference run shows Snipe (10500111 level 1,

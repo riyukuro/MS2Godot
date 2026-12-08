@@ -56,7 +56,7 @@ public partial class HudScene
         {
             if (q.Conditions.Count == 0) continue;
             var rec = log?.State?.Get(q.Id);
-            list.Add((q.Id, rec is { Complete: true } ? "active" : rec is { IsRewarded: true } ? "inactive" : "lock"));
+            list.Add((q.Id, rec is { IsActive: true, Complete: true } ? "active" : rec is { IsRewarded: true } ? "inactive" : "lock"));
         }
         return list;
     }

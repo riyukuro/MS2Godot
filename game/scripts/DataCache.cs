@@ -109,22 +109,22 @@ public static class DataCache
         catch (System.IO.IOException) { return null; }
     }
 
-    /// <summary>The session's settings a quest table load depends on (the string languages, the locale, the features off).</summary>
+    /// <summary>The session's settings a quest table load depends on (the string languages, the locale, the enabled features).</summary>
     public sealed class QuestConfig
     {
         public string[] Languages;
         /// <summary>The string language the UI's game tables load with (<see cref="Ms2.Ui.GameTables.Shared"/>).</summary>
         public string Language;
         public string Locale;
-        public IReadOnlyCollection<string> FeaturesOff;
+        public IReadOnlyCollection<string> FeaturesOn;
 
         /// <summary>What the HUD and the NPC dialogs load with (read on the main thread: the options are Godot's).</summary>
         public static QuestConfig Current(PackSet packs) => new()
         {
             Languages = new GameStrings(packs, GameOptions.StringLanguage).Languages,
             Language = GameOptions.StringLanguage,
-            Locale = StubHudData.Instance.Locale,
-            FeaturesOff = StubHudData.Instance.FeaturesOff,
+            Locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs),
+            FeaturesOn = Ms2.Ui.LobbyFeatures.Enabled(packs),
         };
     }
 
@@ -137,11 +137,11 @@ public static class DataCache
     /// </summary>
     public static QuestTable Quests(PackSet packs, QuestConfig c)
     {
-        string key = packs.DataDir + "\n" + QuestTable.CacheConfig(c.Languages, c.Locale, c.FeaturesOff);
+        string key = packs.DataDir + "\n" + QuestTable.CacheConfigEnabled(c.Languages, c.Locale, c.FeaturesOn);
         lock (questTables)
         {
             if (questTables.TryGetValue(key, out var had)) return had;
-            var t = QuestTable.Load(packs, c.Languages, c.Locale, c.FeaturesOff, Store(packs.DataDir), out var outcome);
+            var t = QuestTable.LoadEnabled(packs, c.Languages, c.Locale, c.FeaturesOn, Store(packs.DataDir), out var outcome);
             Log(outcome);
             questTables[key] = t;
             return t;
@@ -162,9 +162,9 @@ public static class DataCache
         progress?.Invoke(phase, 0);
         built.AddRange(QuestMapGraph.BuildCache(packs, s));
         progress?.Invoke(phase, 0.1);
-        if (QuestTable.BuildCache(packs, quests.Languages, quests.Locale, quests.FeaturesOff, s)) built.Add("quests");
+        if (QuestTable.BuildCacheEnabled(packs, quests.Languages, quests.Locale, quests.FeaturesOn, s)) built.Add("quests");
         progress?.Invoke(phase, 0.7);
-        if (FieldMissions.BuildCache(packs, quests.Languages, quests.Locale, quests.FeaturesOff, s)) built.Add("missions");
+        if (FieldMissions.BuildCacheEnabled(packs, quests.Languages, quests.Locale, quests.FeaturesOn, s)) built.Add("missions");
         progress?.Invoke(phase, 0.9);
         if (Ms2.Ui.GameTables.BuildCache(packs, quests.Language, s)) built.Add("gametables");
         if (PerFileTable.BuildCache(packs, s, "map/", "fieldData")) built.Add("map files");
