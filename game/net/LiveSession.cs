@@ -1908,7 +1908,12 @@ public partial class LiveSession : Node
         return list;
     }
 
-    async Task<bool> LoginAsync(string id, string password, bool again, bool configured = false)
+    /// <summary>
+    /// Type-1 login (UILoginDialog::SendLoginRequest, uilogindialog.cpp:204-246 -> ServerList 0x0B): fetches the
+    /// server list on its own connection and remembers the account credentials for UIServerListDialog's type-2 connect.
+    /// Returns null on refusal, socket error, or an empty list (LastLoginRefusal / LastConnectError / LastServerListEmpty set).
+    /// </summary>
+    public async Task<ServerList> FetchServerListAsync(string id, string password)
     {
         Busy = true;
         LastLoginRefusal = null;
@@ -1917,95 +1922,98 @@ public partial class LiveSession : Node
         try
         {
             var args = LaunchArgs();
-            if (args.Problem != null) { WarnArgs(args); return false; }
+            if (args.Problem != null) { WarnArgs(args); return null; }
             int port;
             if (args.HasAddress) { host = args.Host; port = args.Port; }
             else { host = launchHost; port = launchPort; }
-            if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return false; }
+            if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return null; }
             NoteServer(host);
             string user = id, pass = password ?? "";
             string envAccount = TestHooks.Env(Hook.LIVE_ACCOUNT);
-            if (again)
-            {
-                if (keptList == null) { GD.PushWarning("live: no server list kept to connect again"); return false; }
-                user = keptUser; pass = keptPassword;
-            }
-            else if (!string.IsNullOrEmpty(envAccount))
+            if (!string.IsNullOrEmpty(envAccount))
             {
                 var up = envAccount.Split(':', 2);
                 user = up[0];
                 pass = up.Length > 1 ? up[1] : "";
             }
-            // no empty-id check: the client sends the request as typed (SendLoginRequest, uilogindialog.cpp:204-246) and the server answers
             user ??= "";
             login?.Dispose();
-            // the real client appends its region code to the id
-            // GMS2: the launcher ticket (--ticket) goes in the token field (the packet drops id and password); only a GMS2 profile uses it
-            string ticket = args.HasAddress ? args.Ticket : null;   // the ticket goes only to the server it was given with
+            string ticket = args.HasAddress ? args.Ticket : null;
             string machinePath = ticket != null ? ProjectSettings.GlobalizePath("user://machine-id") : null;
-            // UILoginDialog::SendLoginRequest (uilogindialog.cpp:204-246): the login dialog's request is type 1 on its own connection; the server
-            // answers ServerList and drops it (CSceneStateLogin::OnPacket, scenestatelogin.cpp:117-132)
-            ServerList list;
-            if (again)
+            ServerListAnswer listed;
+            using (var first = new TcpTransport())
+                listed = await new LoginClient(first) { Ticket = ticket, MachineIdPath = machinePath }.ServerListAsync(host, port, user + "KR", pass, machine);
+            if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return null; }
+            var list = keptList = listed.List;
+            keptUser = user; keptPassword = pass;
+            // ReceiveServerList ends with the login name into the options (uiserverlistdialog.cpp:342), kept or cleared by the save id box
+            GameOptions.RememberUserName(user);
+            if (list == null || list.Servers.Count == 0)
             {
-                // the dialog's own list, with the picked server's channels as DynamicChannel last set them (SetChannels, uiserverlistdialog.cpp:681-697)
-                list = Ms2.Ui.ServerListPick.WithChannels(keptList, pickedServer, channelTabs);
-            }
-            else
-            {
-                ServerListAnswer listed;
-                using (var first = new TcpTransport())
-                    listed = await new LoginClient(first) { Ticket = ticket, MachineIdPath = machinePath }.ServerListAsync(host, port, user + "KR", pass, machine);
-                if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return false; }
-                list = keptList = listed.List;
-                keptUser = user; keptPassword = pass;
-                // ReceiveServerList ends with the login name into the options (uiserverlistdialog.cpp:342), kept or cleared by the save id box
-                GameOptions.RememberUserName(user);
-            }
-            // UIServerListDialog: ReceiveServerList, then BuildServerList / OnSelectServer from the options' saved server and
-            // channel (m_strServer in the ctor, uiserverlistdialog.cpp:249, or OnReset, :378-383; atoi(m_strChannel) in OnLoadComplete, :350)
-            var saved = GameOptions.Current.ConnectOption;
-            // MS2_LIVE_CHANNEL (live harness only): the run's own channel, kept when a lower channel has stopped (PickPinned)
-            var (choice, pinProblem) = Ms2.Ui.ServerListPick.PickPinned(list, saved.WorldName, saved.ChannelNumber, TestHooks.Env(Hook.LIVE_CHANNEL));
-            if (pinProblem != null) { GD.PushWarning(pinProblem); return false; }
-            if (choice == null)
-            {
-                // a list without servers: box 0x20e with 0, whose OK runs the dialog's failure state (scenestatelogin.cpp:121-129)
                 GD.PushWarning("live: the server list has no server");
                 LastServerListEmpty = true;
-                return false;
+                return null;
             }
-            Session.ServerId = choice.ServerId;
-            Session.Channel = choice.Channel;
-            pickedServer = choice.Server.Name;
-            channelTabs = choice.Channels.ToArray();   // the picked server's m_channels; DynamicChannel kind 1 replaces them (SetChannels)
-            // ConnectToServer (uiserverlistdialog.cpp:502-517): one of the server's addresses at random; none, no connect
-            var addresses = choice.Server.Addresses;
-            if (addresses.Length == 0) { GD.PushWarning("live: the picked server has no address"); return false; }
-            var (serverHost, serverPort) = addresses[System.Random.Shared.Next(addresses.Length)];
-            if (configured) (serverHost, serverPort) = (host, (ushort)port);   // ConnectToConfiguredServer: the login address itself
+            return list;
+        }
+        catch (System.Net.Sockets.SocketException ex)
+        {
+            LastConnectError = (int)ex.SocketErrorCode;
+            GD.PushWarning($"live: login connect failed, socket error {LastConnectError}: {ex.Message}");
+            return null;
+        }
+        catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return null; }
+        finally { Busy = false; }
+    }
+
+    /// <summary>
+    /// Type-2 login (UIServerListDialog::ConnectToServer @0x141ad2380, uiserverlistdialog.cpp:502-625) to the chosen
+    /// server and channel. Populates Session.Characters on success; sets LastLoginRefusal / LastConnectError on failure.
+    /// </summary>
+    public async Task<bool> ConnectServerAsync(ServerList list, string serverName, int serverId, int channel,
+        string serverHost, ushort serverPort, bool configured = false)
+    {
+        Busy = true;
+        LastLoginRefusal = null;
+        LastConnectError = 0;
+        try
+        {
+            var args = LaunchArgs();
+            if (args.Problem != null) { WarnArgs(args); return false; }
+            int port = args.HasAddress ? args.Port : launchPort;
+            string user = keptUser ?? "";
+            string pass = keptPassword ?? "";
+            string ticket = args.HasAddress ? args.Ticket : null;
+            string machinePath = ticket != null ? ProjectSettings.GlobalizePath("user://machine-id") : null;
+            var entry = list?.Servers.FirstOrDefault(s => s.Name == serverName) ?? list?.Servers.FirstOrDefault();
+            var channels = entry != null ? new SortedSet<ushort>(entry.Channels).ToArray() : Array.Empty<ushort>();
+            Session.ServerId = serverId;
+            Session.Channel = channel;
+            pickedServer = serverName ?? entry?.Name ?? "";
+            channelTabs = channels;
+            if (configured) (serverHost, serverPort) = (host, (ushort)port);
+            if (string.IsNullOrEmpty(serverHost) || serverPort == 0) { GD.PushWarning("live: the picked server has no address"); return false; }
             NoteServer(serverHost);
-            if (LiveCheck) GD.Print($"live: server list {list.Servers.Count} server(s), picked {choice.ServerId} channel {choice.Channel} of {choice.Channels.Count}, login at {GameClient.EndpointText(serverHost, serverPort)}");
+            if (LiveCheck) GD.Print($"live: server list {list?.Servers.Count ?? 0} server(s), picked {serverId} channel {channel} of {channels.Length}, login at {GameClient.EndpointText(serverHost, serverPort)}");
             // UIServerListDialog (uiserverlistdialog.cpp:368): CGameRankingCli::Clear on server selection/connect
             ProfileImageService.CancelRankings();
             ProfileImageService.CancelUploads();
             BannerImageService.ReleaseAll();
             AdBanners.Clear();
             gameRanking?.Clear();
+            login?.Dispose();
             UseLogin(new TcpTransport());
-            var o = await new LoginClient(login) { Ticket = ticket, MachineIdPath = machinePath, Channel = (short)choice.Channel }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
+            var o = await new LoginClient(login) { Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
             if (!o.Success) { GD.PushWarning($"live: login refused, state {o.Result.State} {o.Result.Message}"); LastLoginRefusal = o.Result; return false; }
             accountId = o.Result.AccountId;
             try
             {
-                // unknown data (no folder, unreadable) gives no warning, and never fails a good login
                 string dataLocale = !string.IsNullOrEmpty(Settings.DataDir) && System.IO.Directory.Exists(Settings.DataDir) ? Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir)) : null;
                 if (Ms2.Ui.LobbyFeatures.MismatchWarning(login.Profile.IsGms2, dataLocale) is { } mismatch) GD.PushWarning("live: " + mismatch);
             }
             catch (Exception ex) { GD.Print("live: data/server check skipped: " + ex.Message); }
             if (o.Endpoint is { } ugc)
             {
-                // FUN_1410268a0 / CSoapClient::FUN_14176fcf0: the download host and the upload base
                 ProfileImageService.Images.Host = ugc.Host;
                 ProfileImageService.Marks.Host = ugc.Host;
                 ProfileImageService.Wedding.Host = ugc.Host;
@@ -2024,13 +2032,40 @@ public partial class LiveSession : Node
         }
         catch (System.Net.Sockets.SocketException ex)
         {
-            // the connect itself failed: window message 0x467 (CClientPlatformBase::vfunc_31 from the connect event's error)
             LastConnectError = (int)ex.SocketErrorCode;
             GD.PushWarning($"live: login connect failed, socket error {LastConnectError}: {ex.Message}");
             return false;
         }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return false; }
         finally { Busy = false; }
+    }
+
+    async Task<bool> LoginAsync(string id, string password, bool again, bool configured = false)
+    {
+        ServerList list;
+        if (again)
+        {
+            if (keptList == null) { GD.PushWarning("live: no server list kept to connect again"); return false; }
+            list = Ms2.Ui.ServerListPick.WithChannels(keptList, pickedServer, channelTabs);
+        }
+        else
+        {
+            list = await FetchServerListAsync(id, password);
+            if (list == null) return false;
+        }
+        var saved = GameOptions.Current.ConnectOption;
+        var (choice, pinProblem) = Ms2.Ui.ServerListPick.PickPinned(list, saved.WorldName, saved.ChannelNumber, TestHooks.Env(Hook.LIVE_CHANNEL));
+        if (pinProblem != null) { GD.PushWarning(pinProblem); return false; }
+        if (choice == null)
+        {
+            GD.PushWarning("live: the server list has no server");
+            LastServerListEmpty = true;
+            return false;
+        }
+        var addresses = choice.Server.Addresses;
+        if (addresses.Length == 0) { GD.PushWarning("live: the picked server has no address"); return false; }
+        var (serverHost, serverPort) = addresses[System.Random.Shared.Next(addresses.Length)];
+        return await ConnectServerAsync(list, choice.Server.Name, choice.ServerId, choice.Channel, serverHost, serverPort, configured);
     }
 
     /// <summary>The create screen's request goes to the login server; the new character joins the list. Null (logged) when the server refuses.</summary>

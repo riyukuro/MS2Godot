@@ -59,6 +59,9 @@ public sealed partial class FrontEndOptions : Node
         layer.AddChild(m);
     }
 
+    /// <summary>CUIService::CloseDialog(0x4ef3) (uiserverlistdialog.cpp:739).</summary>
+    public void Close() => host.Movie?.Close();
+
     /// <summary>UIGameOptionDialog::vfunc_13 (@0x141942b10): while open the page may take the key; Escape closes (with the
     /// modified-page box). The scene's own keys come after it, as the dialog is over them.</summary>
     public override void _Input(InputEvent e)

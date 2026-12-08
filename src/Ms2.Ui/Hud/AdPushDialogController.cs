@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Ms2.Avm2;
 using Ms2.Net.Packets;
+using Ms2.Ui.Items;
 using Ms2.Ui.Shop;
 
 namespace Ms2.Ui.Hud;
@@ -37,7 +39,14 @@ public sealed class AdPushEntityLimitedBundle
     public string RemainText { get; private set; } = "";
     public float MaximizeX { get; private set; }
     public float MaximizeY { get; private set; }
+    /// <summary>True once <see cref="SetMaximizePos"/> recorded a dragged/saved dialog position (uiadpushlimiteddialog.cpp:263).</summary>
+    public bool HasMaximizePos { get; private set; }
     public bool Removed { get; private set; }
+    long lastRemainSeconds = -1;
+    /// <summary>m_badge: the AdPushLimitedMin clip returned by addLimitedBundle (unit_140e3efd0_uiadpushdialog.cpp:969).</summary>
+    internal object Badge;
+    /// <summary>m_remain: m_badge.m_remainTime TextField (:894).</summary>
+    internal object RemainField;
 
     /// <summary>Raised when <see cref="Minimized"/> changes so the host toggles badge vs offer window.</summary>
     public event Action<AdPushEntityLimitedBundle, bool> MinimizedChanged;
@@ -73,6 +82,7 @@ public sealed class AdPushEntityLimitedBundle
     {
         MaximizeX = x;
         MaximizeY = y;
+        HasMaximizePos = true;
     }
 
     /// <summary>AdPushEntityLimitedBundle::Update (@0x140e42740, :871-880): updates product and removes when sold out.</summary>
@@ -99,6 +109,8 @@ public sealed class AdPushEntityLimitedBundle
             Remove();
             return false;
         }
+        if (left == lastRemainSeconds) return true;
+        lastRemainSeconds = left;
         RemainText = FormatRemainTime(left);
         return true;
     }
@@ -142,9 +154,12 @@ public sealed class AdPushDialogController : UiController
 
     readonly Dictionary<int, AdPushEntityLimitedBundle> pending = new();
     readonly Dictionary<int, AdPushEntityLimitedBundle> active = new();
+    readonly List<AdPushEntityLimitedBundle> tickScratch = new();
     readonly HashSet<int> productIds = new();                 // m_sns
     int nextEntityId = 1;
     long lastTickMs = -1000;
+    object limitedBundle;                                     // m_limitedBundle (ASDialog)
+    bool showStateDirty = true;                               // m_nShowState bit 1 (:204, :248)
 
     /// <summary>m_nFlags: activation runs once all 3 flags (7) are set.</summary>
     public uint RefreshFlags { get; private set; }
@@ -170,8 +185,46 @@ public sealed class AdPushDialogController : UiController
 
     public override void OnLoadComplete()
     {
+        limitedBundle = Host?.Child("m_limitedBundle");
+        base.OnLoadComplete();
+        if (limitedBundle != null)
+        {
+            Host.Invoke(limitedBundle, "addEventListener", "dirtyPos",
+                (Func<object[], object>)(_ => { Host.RT.Guard("adpush dirtyPos", OnDirtyPos); return null; }),
+                false, 0, false);
+        }
         RequestAdList?.Invoke();
         Refresh(FlagLoaded);
+    }
+
+    void OnDirtyPos()
+    {
+        if (Host?.Entity == null) return;
+        showStateDirty = true;
+        FixPosition();
+    }
+
+    /// <summary>UIAdPushDialog::vfunc_43 (unit_140e3efd0_uiadpushdialog.cpp:398-410): repositions badge stack on stage resize.</summary>
+    public override void Layout(double stageW, double stageH) => FixPosition(stageW, stageH);
+
+    /// <summary>UIAdPushDialog::FixPosition (@0x140e42250, unit_140e3efd0_uiadpushdialog.cpp:808-842): clamps or resets m_limitedBundle inside stage bounds.</summary>
+    public void FixPosition(double stageW = 0, double stageH = 0)
+    {
+        if (limitedBundle == null || Host?.Player == null) return;
+        showStateDirty = false;
+        if (stageW <= 0 && Host.Player.Stage != null) stageW = Rt.ToNumber(Host.Get(Host.Player.Stage, "stageWidth"));
+        if (stageH <= 0 && Host.Player.Stage != null) stageH = Rt.ToNumber(Host.Get(Host.Player.Stage, "stageHeight"));
+        if (stageW <= 0) stageW = 1280;
+        if (stageH <= 0) stageH = 720;
+        double x = Rt.ToNumber(Host.Get(limitedBundle, "x"));
+        double y = Rt.ToNumber(Host.Get(limitedBundle, "y"));
+        const double margin = 100.0;
+        if (!PlacedFromFile || x < margin || x > stageW + margin || y < 0 || y > stageH)
+        {
+            var (dx, dy) = DefaultBadgePosition(stageW);
+            Host.Set(limitedBundle, "x", (double)dx);
+            Host.Set(limitedBundle, "y", (double)dy);
+        }
     }
 
     /// <summary>UIAdPushDialog::AddBundle (@0x140e406c0, :437-456): registers a limited bundle deduplicated by product id.</summary>
@@ -212,9 +265,86 @@ public sealed class AdPushDialogController : UiController
             entity.Activate(now);
             if (entity.Removed) continue;
             active[entity.Id] = entity;
+            entity.MinimizedChanged += OnEntityMinimizedChanged;
+            SyncBadge(entity);
             BundleActivated?.Invoke(entity);
         }
         return true;
+    }
+
+    void OnEntityMinimizedChanged(AdPushEntityLimitedBundle entity, bool minimized)
+    {
+        if (entity == null || entity.Removed) return;
+        entity.Activate(ServerTime());
+        if (entity.Removed) return;
+        SyncBadge(entity);
+    }
+
+    /// <summary>AdPushEntityLimitedBundle::vfunc_1 (@0x140e42d40, unit_140e3efd0_uiadpushdialog.cpp:956-1002): creates/shows
+    /// the minimized badge via addLimitedBundle and wires clickMaximize, or hides the badge when maximized.</summary>
+    void SyncBadge(AdPushEntityLimitedBundle entity)
+    {
+        if (Host?.Entity == null || entity == null) return;
+        if (entity.Minimized)
+        {
+            if (entity.Badge == null)
+            {
+                var data = Host.Obj(
+                    ("iconPath", entity.Product.Premium?.Icon ?? ""),
+                    ("visible", true),
+                    ("id", entity.Id),
+                    ("showRemainTime", entity.ShowRemain));
+                var badge = Host.Invoke("addLimitedBundle", data);
+                if (!Rt.IsNullish(badge))
+                {
+                    entity.Badge = badge;
+                    entity.RemainField = Host.Child("m_remainTime", badge);
+                    Host.Invoke(badge, "addEventListener", "clickMaximize",
+                        (Func<object[], object>)(_ => { Host.RT.Guard("adpush maximize", () => entity.SetMinimized(false)); return null; }),
+                        false, 0, false);
+                }
+            }
+            UpdateBadgeRemainText(entity);
+        }
+        if (entity.Badge != null)
+        {
+            Host.SetVisible(entity.Badge, entity.Minimized);
+            DispatchBadgeShowHide(entity.Badge, entity.Minimized);
+        }
+    }
+
+    void DispatchBadgeShowHide(object badge, bool show)
+    {
+        if (Host?.RT == null || Rt.IsNullish(badge)) return;
+        var evClass = Host.RT.GetClass("flash.events.Event");
+        if (evClass == null) return;
+        var ev = evClass.Construct(show ? "show" : "hide", false, false);
+        Host.Invoke(badge, "dispatchEvent", ev);
+    }
+
+    void UpdateBadgeRemainText(AdPushEntityLimitedBundle entity)
+    {
+        if (Host == null || entity?.RemainField == null || !entity.ShowRemain) return;
+        Host.Set(entity.RemainField, "text", entity.RemainText ?? "");
+    }
+
+    void RemoveBadge(AdPushEntityLimitedBundle entity)
+    {
+        if (entity?.Badge == null) return;
+        if (Host?.Entity != null) Host.Invoke("removeLimitedBundle", entity.Badge);
+        entity.Badge = null;
+        entity.RemainField = null;
+    }
+
+    /// <summary>UIAdPushDialog::vfunc_49 (@0x140e40400, unit_140e3efd0_uiadpushdialog.cpp:385-395) ->
+    /// AdPushEntityLimitedBundle::vfunc_8 (@0x140e43a00, :1093-1101): limited bundle package tooltip for badge id.</summary>
+    public override IDictionary<string, object> GetTooltip(object[] args)
+    {
+        if (args == null || args.Length == 0 || Model == null) return null;
+        int id = (int)Rt.ToNumber(args[0]);
+        if (!active.TryGetValue(id, out var entity) || entity.Product?.Premium == null) return null;
+        var tip = new ItemTooltip(Model, 4) { Localize = k => Host?.Player?.Translate?.Invoke(k) ?? k };
+        return tip.FillLimitedBundle(entity.Product.Premium, entity.Minimized) ? tip.Data : null;
     }
 
     /// <summary>UIAdPushDialog::RemoveEntityKey (@0x140e409b0, :459-468).</summary>
@@ -228,6 +358,8 @@ public sealed class AdPushDialogController : UiController
     public bool RemoveBundle(AdPushEntityLimitedBundle bundle)
     {
         if (bundle == null) return false;
+        bundle.MinimizedChanged -= OnEntityMinimizedChanged;
+        RemoveBadge(bundle);
         RemoveEntityKey(bundle.Id);
         int sn = bundle.Product?.Premium?.Id ?? 0;
         if (sn > 0) productIds.Remove(sn);
@@ -244,23 +376,34 @@ public sealed class AdPushDialogController : UiController
             b.Update(item);
     }
 
-    /// <summary>UIAdPushDialog::vfunc_72 (@0x140e3f450, :241-261): 1000ms timer ticks remaining time on active bundles.</summary>
+    /// <summary>UIAdPushDialog::vfunc_72 (@0x140e3f450, :241-261): fixes position if dirty and ticks remaining time every 1000ms.</summary>
     public void Tick(long tickMs)
     {
-        if (active.Count == 0) return;
+        if ((Host != null && IsClosed) || active.Count == 0) return;
+        if (showStateDirty) FixPosition();
         if (tickMs - lastTickMs < 1000) return;
         lastTickMs = tickMs;
         long now = ServerTime();
-        var list = new List<AdPushEntityLimitedBundle>(active.Values);
-        foreach (var b in list)
-            if (b.IsTick) b.UpdateRemainTime(now);
+        tickScratch.Clear();
+        foreach (var kv in active) tickScratch.Add(kv.Value);
+        for (int i = 0; i < tickScratch.Count; i++)
+        {
+            var b = tickScratch[i];
+            if (b.IsTick && b.UpdateRemainTime(now))
+                UpdateBadgeRemainText(b);
+        }
+        tickScratch.Clear();
     }
 
-    /// <summary>UIAdPushDialog::MaximizeAll (@0x140e411d0, :577-588).</summary>
-    public void MaximizeAll()
+    /// <summary>UIAdPushDialog::MaximizeAll (@0x140e411d0, :577-588) -> AdPushEntityLimitedBundle::vfunc_11 (@0x140e43bc0,
+    /// :1121-1127): despite the recovered name, vfunc_11 minimizes every non-minimized active bundle.</summary>
+    public void MaximizeAll() => MinimizeAll();
+
+    /// <summary>Minimizes every active bundle (AdPushEntityLimitedBundle::vfunc_11, :1121-1127).</summary>
+    public void MinimizeAll()
     {
         foreach (var b in active.Values)
-            b.SetMinimized(false);
+            b.SetMinimized(true);
     }
 
     /// <summary>UIAdPushDialog::OnNotifyGameEventChanged (@0x140e41000, :541-560).</summary>
@@ -283,13 +426,20 @@ public sealed class AdPushDialogController : UiController
         pending.Clear();
         productIds.Clear();
         foreach (var b in all)
+        {
+            b.MinimizedChanged -= OnEntityMinimizedChanged;
+            RemoveBadge(b);
             BundleRemoved?.Invoke(b);
+        }
     }
 
     /// <summary>Clears all active and pending bundles when the dialog closes.</summary>
     public override void Close()
     {
         CloseAll();
+        lastTickMs = -1000;
+        showStateDirty = false;
+        limitedBundle = null;
         if (Host != null) base.Close();
     }
 

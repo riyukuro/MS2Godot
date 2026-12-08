@@ -13,8 +13,8 @@ namespace Ms2.Ui.Hud;
 /// consume bag "PetComposePetIngredient" on m_petIngredient.m_itemBag) and PetComposePetEnchant (the selection's consume bag
 /// "PetComposePetEnchantBag", the target "PetComposePetEnchantTarget", the exp bar, the cost and the submit). OnPetEnchant sends
 /// RequestPet 0xc (<see cref="PetComposeRequest"/>); the answer is the item updates and ResponsePet 0xc (the fusion count),
-/// the pet window's event 0xc. STILL-OPEN: the content 0x37 shutdown notice (0x2f7) of the send (CContentShutdown is not
-/// kept) and the "PetComposeSale" game event's rate.
+/// the pet window's event 0xc. Content 0x37 shutdown shows notice 0x2f7 on send (tabcontentspetcompose.cpp:757).
+/// STILL-OPEN: the "PetComposeSale" game event's rate.
 /// </summary>
 public sealed class PetComposePage : PetSystemTab
 {
@@ -283,6 +283,11 @@ public sealed class PetComposePage : PetSystemTab
         if (PetItem is not { } pet) return;
         if (selected.Count == 0) return;
         if (!HasPlayer) return;
+        if (c.IsContentShutdown(0x37))
+        {
+            c.NoticeText(c.Id(0x2f7));
+            return;
+        }
         if (!bindOk && InventoryController.NeedsBindConfirm(pet))
         {
             c.ShowBox(InventoryEquip.BindBox(Model, pet, BindPetKey, BindPetTag));

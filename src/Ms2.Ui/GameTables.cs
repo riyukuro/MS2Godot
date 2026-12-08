@@ -839,6 +839,9 @@ public sealed partial class GameTables
     IndividualArenaTable individualArenas;
     /// <summary>CIndividualArenaDataTable (table/IndividualArena.xml), read on first use.</summary>
     public IndividualArenaTable IndividualArenas => individualArenas ??= packs == null ? new IndividualArenaTable((XDocument)null) : new IndividualArenaTable(packs);
+    ServerListTable serverList;
+    /// <summary>CServerListTable (table/serverlist.xml, serverlisttable.cpp:54-79), read on first use.</summary>
+    public ServerListTable ServerList => serverList ??= ServerListTable.Load(packs, Common);
     IReadOnlyDictionary<int, string> individualArenaTexts;
     /// <summary>StringManager category 4 (StringIndividualArena.xml): the arena names and details by string id, read on first use.</summary>
     public IReadOnlyDictionary<int, string> IndividualArenaTexts => individualArenaTexts ??= packs == null || strings == null

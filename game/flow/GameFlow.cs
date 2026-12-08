@@ -436,7 +436,59 @@ public partial class GameFlow : Node
         // The dialog's own fields (UILoginDialog::SendLoginRequest reads m_inputID and m_inputPW, uilogindialog.cpp:204-246);
         // MS2_LIVE_ACCOUNT overrides them when the run set it.
         var login = GetTree().CurrentScene as Ui.LoginScene;
-        if (await live.LoginAsync(login?.Controller.Id, login?.Controller.Password)) { Go(State.Lobby); return; }
+        var list = await live.FetchServerListAsync(login?.Controller.Id, login?.Controller.Password);
+        if (list != null)
+        {
+            // UIServerListDialog (0x4ef0, uiserverlistdialog.cpp:354-367): show the server list and its banner (0x4eca)
+            // when multiple servers are listed on an interactive login; otherwise auto-connect via ServerListPick.
+            bool interactive = list.Servers.Count > 1
+                && string.IsNullOrEmpty(TestHooks.Env(Hook.LIVE_ACCOUNT))
+                && string.IsNullOrEmpty(TestHooks.Env(Hook.LIVE_CHANNEL));
+            if (interactive && GetTree().CurrentScene is Ui.LoginScene ls)
+            {
+                ls.OpenServerList(list, showDialog: true,
+                    onConnect: async (sName, sId, ch, sHost, sPort) =>
+                    {
+                        if (await live.ConnectServerAsync(list, sName, sId, ch, sHost, sPort))
+                        {
+                            ls.ServerList?.OnCharacterListReady();
+                            return;
+                        }
+                        if (live.LastLoginRefusal is { } refusal)
+                        {
+                            Ui.MessageBoxLayer.Ensure(this);
+                            FrontEndBoxes.LoginRefused(refusal);
+                        }
+                        else if (live.LastConnectError != 0)
+                        {
+                            Ui.MessageBoxLayer.Ensure(this);
+                            string text = Ms2.Ui.FrontEndConnection.ConnectFailed(live.LastConnectError, Ms2.Ui.Hud.MessageBoxData.Common);
+                            Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, "");
+                        }
+                        ls.ServerList?.FailConnect();
+                    },
+                    onEnterCharacters: () => { ls.CloseServerList(); Go(State.Lobby); },
+                    onBackToLogin: () => Ms2.Ui.LoginConnectFailure.BackFromServerList(
+                        ls.CloseServerList,
+                        ls.ShowLoginDialog,
+                        () => _ = live.SendRequestQuitAndDisconnect(),
+                        ls.DialogOpen ? ls.Controller.ShowConnectFailure : null,
+                        ls.Scene.FailConnect));
+                return;
+            }
+            var saved = GameOptions.Current.ConnectOption;
+            var (choice, pinProblem) = Ms2.Ui.ServerListPick.PickPinned(list, saved.WorldName, saved.ChannelNumber, TestHooks.Env(Hook.LIVE_CHANNEL));
+            if (pinProblem != null) { GD.PushWarning(pinProblem); }
+            else if (choice != null && choice.Server.Addresses.Length > 0)
+            {
+                var (sHost, sPort) = choice.Server.Addresses[System.Random.Shared.Next(choice.Server.Addresses.Length)];
+                if (await live.ConnectServerAsync(list, choice.Server.Name, choice.ServerId, choice.Channel, sHost, sPort))
+                {
+                    Go(State.Lobby);
+                    return;
+                }
+            }
+        }
         var scene = GetTree().CurrentScene as Ui.LoginScene;
         if (live.LastLoginRefusal is { } r)
         {
