@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Ms2.Avm2.Tests;
 
-/// <summary>The mouse walk's read-once data: a child list's clip-depth check.</summary>
+/// <summary>The mouse walk's read-once data: a child list's clip-depth check and a shape symbol's hit paths.</summary>
 public class HitTestCacheTests
 {
     static (Runtime rt, Player p) Make()
@@ -47,5 +47,34 @@ public class HitTestCacheTests
         holder.removeChild(mask);
         Assert.That(holder.Children.HasClipDepth, Is.False);
         Assert.That(p.HitTestShapes(75, 50), Is.True);
+    }
+
+    [Test]
+    public void ShapeHitReadsBoundsPathsLayersAndBitmaps()
+    {
+        var sym = Square(0, 0, 10, 10);
+        Assert.That(Player.ShapeDefHit(sym, 5, 5, true), Is.True);
+        Assert.That(Player.ShapeDefHit(sym, 5, 5, true), Is.True, "the second read comes from the cache");
+        Assert.That(Player.ShapeDefHit(sym, 15, 5, true), Is.False, "outside the bounds");
+
+        // inside the bounds, outside the path: only the bounds answer when shapes are not asked
+        var tri = new JsonObject
+        {
+            ["bounds"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["w"] = 10, ["h"] = 10 },
+            ["paths"] = new JsonArray
+            {
+                new JsonObject { ["layer"] = 0, ["pts"] = new JsonArray(0.0, 0.0, 10.0, 0.0, 0.0, 10.0) },
+                new JsonObject { ["layer"] = 0 },
+                new JsonObject { ["layer"] = 1, ["pts"] = new JsonArray(0.0, 0.0, 10.0, 0.0, 0.0, 10.0) },
+                new JsonObject { ["layer"] = 1, ["pts"] = new JsonArray(0.0, 0.0, 10.0, 0.0, 0.0, 10.0) },
+            },
+        };
+        Assert.That(Player.ShapeDefHit(tri, 2, 2, true), Is.True, "inside layer 0's path");
+        Assert.That(Player.ShapeDefHit(tri, 9, 9, true), Is.False);
+        Assert.That(Player.ShapeDefHit(tri, 9, 9, false), Is.True);
+
+        var bmp = new JsonObject { ["bounds"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["w"] = 10, ["h"] = 10 }, ["bitmaps"] = new JsonArray(1) };
+        Assert.That(Player.ShapeDefHit(bmp, 9, 9, true), Is.True, "a bitmap fill hits by its bounds");
+        Assert.That(Player.ShapeDefHit(new JsonObject { ["bounds"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["w"] = 10, ["h"] = 10 } }, 5, 5, true), Is.False, "no paths");
     }
 }

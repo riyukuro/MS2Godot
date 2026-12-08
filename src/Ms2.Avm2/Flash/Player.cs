@@ -1754,26 +1754,63 @@ namespace Ms2.Avm2.Flash
         internal static bool ShapeDefHit(System.Text.Json.Nodes.JsonObject sym, double x, double y, bool shapes)
         {
             if (sym == null) return false;
-            var b = sym["bounds"] is System.Text.Json.Nodes.JsonObject bo ? SymbolScope.Rect(bo) : RectD.None;
-            if (!b.Contains(x, y)) return false;
-            if (!shapes) return true;
-            if (sym["bitmaps"] is System.Text.Json.Nodes.JsonArray bms && bms.Count > 0) return true;
-            if (sym["paths"] is not System.Text.Json.Nodes.JsonArray ps) return false;
+            var h = ShapeHit.Of(sym);
+            if (!h.Bounds.Contains(x, y)) return false;
+            if (!shapes || h.HasBitmaps) return true;
+            var paths = h.Paths;
+            if (paths == null) return false;
             bool inside = false;
             int layer = 0;
-            for (int k = 0; k < ps.Count; k++)     // indexed: a JsonArray's enumerator is a boxed allocation (mouse path)
+            for (int k = 0; k < paths.Length; k++)
             {
-                if (ps[k] is not System.Text.Json.Nodes.JsonObject po || po["pts"] is not System.Text.Json.Nodes.JsonArray a) continue;
-                int l = po["layer"] is System.Text.Json.Nodes.JsonNode ln ? (int)ln : 0;
+                int l = h.Layers[k];
                 if (l != layer) { if (inside) return true; layer = l; }
-                int n = a.Count / 2;
+                var a = paths[k];
+                int n = a.Length / 2;
                 for (int i = 0, j = n - 1; i < n; j = i++)
                 {
-                    double xi = (double)a[2 * i], yi = (double)a[2 * i + 1], xj = (double)a[2 * j], yj = (double)a[2 * j + 1];
+                    double xi = a[2 * i], yi = a[2 * i + 1], xj = a[2 * j], yj = a[2 * j + 1];
                     if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
                 }
             }
             return inside;
+        }
+
+        /// <summary>
+        /// A shape symbol's hit data read from the movie layout once: its bounds, whether it has a bitmap fill, and each path's
+        /// layer and points (the paths with no points left out). The mouse walk read them from the JSON on every test.
+        /// </summary>
+        sealed class ShapeHit
+        {
+            public RectD Bounds;
+            public bool HasBitmaps;
+            public double[][] Paths;     // null: the symbol has no path list
+            public int[] Layers;
+            static readonly System.Runtime.CompilerServices.ConditionalWeakTable<System.Text.Json.Nodes.JsonObject, ShapeHit> cache = new();
+            public static ShapeHit Of(System.Text.Json.Nodes.JsonObject sym) => cache.GetValue(sym, Read);
+
+            static ShapeHit Read(System.Text.Json.Nodes.JsonObject sym)
+            {
+                var h = new ShapeHit
+                {
+                    Bounds = sym["bounds"] is System.Text.Json.Nodes.JsonObject bo ? SymbolScope.Rect(bo) : RectD.None,
+                    HasBitmaps = sym["bitmaps"] is System.Text.Json.Nodes.JsonArray bms && bms.Count > 0,
+                };
+                if (sym["paths"] is not System.Text.Json.Nodes.JsonArray ps) return h;
+                var paths = new List<double[]>(ps.Count);
+                var layers = new List<int>(ps.Count);
+                for (int k = 0; k < ps.Count; k++)
+                {
+                    if (ps[k] is not System.Text.Json.Nodes.JsonObject po || po["pts"] is not System.Text.Json.Nodes.JsonArray a) continue;
+                    layers.Add(po["layer"] is System.Text.Json.Nodes.JsonNode ln ? (int)ln : 0);
+                    var pts = new double[a.Count / 2 * 2];
+                    for (int i = 0; i < pts.Length; i++) pts[i] = (double)a[i];
+                    paths.Add(pts);
+                }
+                h.Paths = paths.ToArray();
+                h.Layers = layers.ToArray();
+                return h;
+            }
         }
 
         /// <summary>
