@@ -1046,8 +1046,21 @@ public partial class LiveSession : Node
     /// <summary>The own look's items: the gear, then the outfit layer while its period shows it (WornEquips.Look with
     /// OutfitShown, the rule RemoteLayer's LookOf reads for the other players; the own PC is built by the same
     /// CSceneStateGame::OnAddUser, scenestategame.cpp:11135-11248). Null before the own equips are in.</summary>
-    public IReadOnlyList<EquipItem> OwnLook() => Me?.Equips == null ? null
-        : WornEquips.Look(Me.Equips, Me.Outfit2, WornEquips.OutfitShown(CodiFeature(), Me.CodiStart, Me.CodiEnd, ServerTime), Me.HiddenSlots).ToList();
+    public IReadOnlyList<EquipItem> OwnLook()
+    {
+        var equips = Me?.Equips;
+        if (equips == null) return null;
+        var outfit = WornEquips.OutfitShown(CodiFeature(), Me.CodiStart, Me.CodiEnd, ServerTime) ? Me.Outfit2 : null;
+        var hidden = Me.HiddenSlots;
+        bool hasHidden = hidden is { Count: > 0 };
+        var result = new List<EquipItem>(equips.Count + (outfit?.Count ?? 0));
+        for (int i = 0; i < equips.Count; i++)
+            if (!hasHidden || !hidden.Contains(equips[i].Slot)) result.Add(equips[i]);
+        if (outfit != null)
+            for (int i = 0; i < outfit.Count; i++)
+                if (!hasHidden || !hidden.Contains(outfit[i].Slot)) result.Add(outfit[i]);
+        return result;
+    }
 
     /// <summary>A character on the field now: the own one (MyCharacter's user block and look) or another player's (the layer's record);
     /// null when it is not here. WorldService::FUN_141bd1530's answer, for the dungeon closing photo's copies.</summary>
