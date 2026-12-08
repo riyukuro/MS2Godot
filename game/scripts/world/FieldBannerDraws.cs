@@ -86,12 +86,17 @@ public sealed class FieldBannerDraws
         entityId != null && banners.TryGetValue(entityId, out var b) && b.Collider != null ? b.Collider.Body.Group : -1;
 
     /// <summary>Picks the nearest visible MS2UccProp banner hit by a world ray (uipartydialog.cpp:3866-3890,
-    /// FUN_141a8b460: checks model 0xc7f9dd65 entities' meshes and reads property 0x819a96c0 UccID). Tests each drawn
-    /// mesh's transformed AABB first, falling back to <see cref="UgcBannerRegistry.TryPickBanner"/> for animated
-    /// banners drawn outside static batches.</summary>
+    /// FUN_141a8b460: checks model 0xc7f9dd65 entities' meshes and reads property 0x819a96c0 UccID). The ray comes in
+    /// Godot world axes; the drawn transforms are field space (MS2 axes, under the rotated Visuals node), so the ray is
+    /// turned into MS2 axes first. Tests each drawn mesh's transformed AABB first, falling back to
+    /// <see cref="UgcBannerRegistry.TryPickBanner"/> for animated banners drawn outside static batches.</summary>
     public bool TryPickBanner(Vector3 rayOrigin, Vector3 rayDir, out int bannerId)
     {
         bannerId = 0;
+        var o = FieldPortals.ToMs2(rayOrigin);
+        var d = FieldPortals.ToMs2(rayDir);
+        var mo = new Vector3((float)o.X, (float)o.Y, (float)o.Z);
+        var md = new Vector3((float)d.X, (float)d.Y, (float)d.Z);
         float bestT = float.PositiveInfinity;
         foreach (var b in banners.Values)
         {
@@ -102,10 +107,10 @@ public sealed class FieldBannerDraws
                 var mesh = mm?.Mesh;
                 if (mesh == null) continue;
                 var inv = xf.AffineInverse();
-                var localOrigin = inv * rayOrigin;
-                var localDir = inv.Basis * rayDir;
+                var localOrigin = inv * mo;
+                var localDir = inv.Basis * md;
                 if (!RayHitsAabb(mesh.GetAabb(), localOrigin, localDir, out float localT)) continue;
-                float t = (xf * (localOrigin + localDir * localT) - rayOrigin).Dot(rayDir);
+                float t = (xf * (localOrigin + localDir * localT) - mo).Dot(md);
                 if (t >= 0f && t < bestT)
                 {
                     bestT = t;
@@ -115,12 +120,8 @@ public sealed class FieldBannerDraws
         }
         if (bestT < float.PositiveInfinity) return true;
         if (registry == null) return false;
-        var o = FieldPortals.ToMs2(rayOrigin);
-        var d = FieldPortals.ToMs2(rayDir);
-        return registry.TryPickBanner(
-            new System.Numerics.Vector3((float)o.X, (float)o.Y, (float)o.Z),
-            new System.Numerics.Vector3((float)d.X, (float)d.Y, (float)d.Z),
-            out bannerId);
+        return registry.TryPickBanner(new System.Numerics.Vector3(mo.X, mo.Y, mo.Z),
+            new System.Numerics.Vector3(md.X, md.Y, md.Z), out bannerId);
     }
 
     static bool RayHitsAabb(Aabb box, Vector3 origin, Vector3 dir, out float t)
