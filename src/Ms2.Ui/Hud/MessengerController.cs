@@ -639,6 +639,25 @@ public sealed class MessengerController : UiController
     }
 
     /// <summary>
+    /// <see cref="AppendLine"/> for each of <paramref name="lines"/> in order (FlushPendingLogs :3904 calls vfunc_88 per
+    /// line), as one appendHtml of the lines the tab shows: appendHtml of two htmls is appendHtml of the two joined, and
+    /// staying at the end of the log is decided once for the lines as it was for the first (a later line finds the log
+    /// at its end exactly when the first did). The output asks its scroll once instead of twice per line, and its
+    /// html and text are copied once instead of once per line.
+    /// </summary>
+    public void AppendLines(IReadOnlyList<MessengerBrowser.TalkLog> lines)
+    {
+        var tab = CurrentTab;
+        if (tab == null) return;
+        appended.Clear();
+        foreach (var log in lines)
+            if (!Hidden(tab, log.Kind)) appended.Append(log.Msg);
+        if (appended.Length == 0) return;
+        SetOutput(MessengerBrowser.ReplaceFontSize((uint)ScreenOf(tab).FontSize, appended.ToString()), false);
+    }
+    readonly System.Text.StringBuilder appended = new();
+
+    /// <summary>
     /// vfunc_87 (@0x141a15ae0, :2094), a whisper came in (UIMessengerBrowser::vfunc_84): nothing without tabs or a movie;
     /// else the names of the tabs whose subject setting shows whispers (FUN_141482200 m_nWhisper), the current tab left
     /// out, go to the movie's whisperFrom as an array, when there is one. The text and the whisper window are not read.

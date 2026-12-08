@@ -401,11 +401,11 @@ public sealed class MessengerBrowser
         pending.Clear();
     }
 
-    /// <summary>FlushPendingLogs (:3904): every window appends each pending line its tab shows.</summary>
+    /// <summary>FlushPendingLogs (:3904): every window appends each pending line its tab shows (in one appendHtml,
+    /// <see cref="MessengerController.AppendLines"/>).</summary>
     void FlushPending()
     {
-        foreach (var w in Windows)
-            foreach (var log in pending) w.AppendLine(log.Msg, log.Kind);
+        foreach (var w in Windows) w.AppendLines(pending);
         shown += pending.Count;
         pending.Clear();
     }

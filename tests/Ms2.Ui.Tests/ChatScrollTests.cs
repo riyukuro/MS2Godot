@@ -337,4 +337,43 @@ public class ChatScrollTests
         AssertDrawnLinesFit(h, tf, labelScale, box);
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// The browser's pending lines go to the output in one appendHtml per window: the output shows the html, the text, the
+    /// lines and the scroll that appending them one by one shows, at the end of the log (it follows them) and scrolled up
+    /// (it stays), with lines of a kind the tab hides among them.
+    /// </summary>
+    [GameData]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void PendingLinesAppendedTogetherShowWhatOneByOneShows(bool atEnd)
+    {
+        var (a, ha) = ChatWindow();
+        var (b, hb) = ChatWindow();
+        var oa = (AsObject)ha.Child("m_textOutput");
+        var ob = (AsObject)hb.Child("m_textOutput");
+        int seq = 0;
+        for (int round = 0; round < 24; round++)
+        {
+            for (int i = 0; i < 1 + round % 4; i++, seq++)
+                a.Browser.AddSystemLine($"<font color='#ffd24c'>[{seq}]</font> Player{seq % 5}: a chat line long enough to wrap in the window once or twice, number {seq * 37}",
+                    seq % 7 == 3 ? TalkKind.Meso : TalkKind.SystemNotice);
+            var pending = a.Browser.Pending.ToList();
+            a.Browser.Process();
+            foreach (var l in pending) b.AppendLine(l.Msg, l.Kind);
+            a.Process(); b.Process();
+            ha.Player.Tick(); hb.Player.Tick();
+            if (round == 12 && !atEnd) { ha.Set(oa, "position", 2); hb.Set(ob, "position", 2); ha.Player.Tick(); hb.Player.Tick(); }
+        }
+        var (ta, tb) = ((AsTextField)ha.Get(oa, "textField"), (AsTextField)hb.Get(ob, "textField"));
+        Assert.That(ta.htmlText, Is.EqualTo(tb.htmlText));
+        Assert.That(ta.text, Is.EqualTo(tb.text));
+        Assert.That(ta.numLines, Is.EqualTo(tb.numLines));
+        Assert.That(ta.maxScrollV, Is.GreaterThan(2), "the log is taller than the field");
+        Assert.That(ta.maxScrollV, Is.EqualTo(tb.maxScrollV));
+        Assert.That(ta.scrollV, Is.EqualTo(tb.scrollV));
+        Assert.That(N(ha, oa, "position"), Is.EqualTo(N(hb, ob, "position")));
+        Assert.That(N(ha, oa, "position") == ta.maxScrollV, Is.EqualTo(atEnd));
+        Assert.That(ha.RT.Errors, Is.Empty);
+    }
 }
