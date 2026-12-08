@@ -36,6 +36,7 @@ public class LobbyFeaturesTests
                 "<ms2><feature name=\"On\" KR=\"9\"/><feature name=\"Zero\" KR=\"0\"/><feature name=\"None\"/>" +
                 "<feature name=\"Above\" KR=\"31\"/><feature name=\"Edge\" KR=\"30\"/></ms2>");
             var packs = new PackSet(dir);
+            Assert.That(LobbyFeatures.Enabled(packs), Is.EquivalentTo(new[] { "On", "Edge" }));
             Assert.That(LobbyFeatures.Disabled(packs), Is.EquivalentTo(new[] { "Zero", "None", "Above" }));
             Assert.That(LobbyFeatures.IsEnabled(packs, "On"), Is.True);
             Assert.That(LobbyFeatures.IsEnabled(packs, "Edge"), Is.True, "a level equal to the server type's is on");
@@ -44,6 +45,35 @@ public class LobbyFeaturesTests
             Assert.That(LobbyFeatures.IsEnabled(packs, "Missing"), Is.False, "an unknown name is off, as the client answers");
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    /// <summary>
+    /// CFileSystem::LoadXmlFile (filesystem.cpp:393) and CPackFile::Read (ms2filestring.cpp:357-360): loose base, then loose
+    /// locale copy, then packed locale copy before packed base.
+    /// </summary>
+    [Test]
+    public void XmlLookupChecksPackedLocaleBeforePackedBase()
+    {
+        var seen = new List<string>();
+        string Read(string source, Dictionary<string, string> files, string path)
+        {
+            seen.Add(source + ":" + path);
+            return files.TryGetValue(path, out var text) ? text : null;
+        }
+        var packed = new Dictionary<string, string>
+        {
+            ["table/kr/feature.xml"] = "packed-locale",
+            ["table/feature.xml"] = "packed-base",
+        };
+        var empty = new Dictionary<string, string>();
+        Assert.That(LobbyFeatures.ResolveXml("table/feature.xml", "KR", p => Read("loose", empty, p), p => Read("pack", packed, p)),
+            Is.EqualTo("packed-locale"));
+        Assert.That(seen, Is.EqualTo(new[]
+        {
+            "loose:table/feature.xml",
+            "loose:table/kr/feature.xml",
+            "pack:table/kr/feature.xml",
+        }));
     }
 
     [Test]

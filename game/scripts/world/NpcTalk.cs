@@ -280,7 +280,7 @@ public sealed partial class NpcTalk : Node
     bool CanComplete(int quest, int npc) =>
         QuestContext.Get(quest) is { IsActive: true, Complete: true } && ClientQuests(packs).Quest(quest) is { } d && (npc == 0 || d.CompleteNpc == npc);
 
-    static bool FeatureOn(string name) => !StubHudData.Instance.FeaturesOff.Contains(name);
+    static bool FeatureOn(string name) => string.IsNullOrEmpty(name) || StubHudData.Instance.FeaturesOn.Contains(name);
 
     /// <summary>FUN_14074b840 (questdata.cpp @0x14074b840): the QuestProgress feature, no conditions, start npc = complete npc.</summary>
     bool AcceptRedirects(int quest) =>

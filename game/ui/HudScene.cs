@@ -1088,8 +1088,7 @@ public partial class HudScene : Node, IUiStageHost
         foreach (int id in new[] { Ms2.Ui.Feature.SearchTooltip, Ms2.Ui.Feature.InputMode, Ms2.Ui.Feature.GamePad, Ms2.Ui.Feature.VersionText, Ms2.Ui.Feature.Merat,
             Ms2.Ui.Feature.PvPRankingDuelMode, Ms2.Ui.Feature.ItemSocketSystem, Ms2.Ui.Feature.HabiToken, Ms2.Ui.Feature.ReverseRaid01,
             Ms2.Ui.Feature.Mentoring, Ms2.Ui.Feature.MesoMarketToken, Ms2.Ui.Feature.RedMerat, Ms2.Ui.Feature.MeratMessage })
-            if (id <= Ms2.Ui.FeatureTable.Names.Length && Ms2.Ui.LobbyFeatures.IsEnabledByName(assets.Packs, Ms2.Ui.FeatureTable.Names[id - 1])
-                && !data.FeaturesOff.Contains(Ms2.Ui.FeatureTable.Names[id - 1]))
+            if (id <= Ms2.Ui.FeatureTable.Names.Length && Ms2.Ui.LobbyFeatures.IsEnabledByName(assets.Packs, Ms2.Ui.FeatureTable.Names[id - 1]))
                 model.Features.Add(id);
         model.Player.Mesos = data.Mesos;
         SeedWallet(model.Player);
@@ -2753,7 +2752,7 @@ public partial class HudScene : Node, IUiStageHost
         try
         {
             var perf = PerfLog.On && fieldMissions == null ? new PerfLog.Steps("field missions") : null;
-            fieldMissions ??= FieldMissions.Load(assets.Packs, new GameStrings(assets.Packs, assets.Language).Languages, data.Locale, data.FeaturesOff,
+            fieldMissions ??= FieldMissions.LoadEnabled(assets.Packs, new GameStrings(assets.Packs, assets.Language).Languages, data.Locale, data.FeaturesOn,
                                                  questTable?.Words);     // the same languages, locale and features: its tables
             perf?.Step("load");
             perf?.Done();
@@ -2943,7 +2942,7 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>The load settings of <see cref="SessionQuestTable"/> (read on the main thread: the strings' languages).</summary>
     DataCache.QuestConfig SessionQuestConfig() => new()
-    { Languages = new GameStrings(assets.Packs, assets.Language).Languages, Locale = data.Locale, FeaturesOff = data.FeaturesOff };
+    { Languages = new GameStrings(assets.Packs, assets.Language).Languages, Locale = data.Locale, FeaturesOn = data.FeaturesOn };
     static Dictionary<int, (int Continent, int Region)> fieldCodes;
 
     /// <summary>

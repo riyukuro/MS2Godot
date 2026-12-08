@@ -70,9 +70,23 @@ public static class LobbyFeatures
     }
 
     /// <summary>
+    /// The names of table/feature.xml that are on in this client (CFeatureManager::IsFeatureEnabledByName,
+    /// featuremanager.cpp:832: a non-zero level at most the Live server type's). Any name absent from this set is off.
+    /// </summary>
+    public static HashSet<string> Enabled(PackSet packs)
+    {
+        var l = Load(packs);
+        var on = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, level) in l.Names)
+            if (level <= l.Server) on.Add(name);
+        return on;
+    }
+
+    /// <summary>
     /// The names of table/feature.xml that are off in this client (a level above the server type's, or none at all): the set the
     /// client's IsFeatureEnabledByName answers no for. A name absent from the table is off to the client too but cannot be
-    /// listed here (it is not in the data); callers with a name of their own pass it to <see cref="IsEnabled"/>.
+    /// listed here (it is not in the data); callers with a name of their own pass it to <see cref="IsEnabled"/> or
+    /// <see cref="Enabled"/>.
     /// </summary>
     public static HashSet<string> Disabled(PackSet packs)
     {
@@ -111,17 +125,23 @@ public static class LobbyFeatures
     }
 
     /// <summary>
-    /// CFileSystem::LoadXmlFile (filesystem.cpp:393): a loose file under the data folder is read first (the client always
-    /// reads loose files, FUN_14039bf70 returns true), then its locale copy (GetLocalePath: "kr/" before the file name,
-    /// localepath.cpp:604-607), and only then the pack entry. A client folder with Data/Xml/Table/feature.xml next to
-    /// Xml.m2d runs with that file's levels.
+    /// CFileSystem::LoadXmlFile (filesystem.cpp:393) and CPackFile::Read (ms2filestring.cpp:350-361): a loose file under the
+    /// data folder is read first (the client always reads loose files, FUN_14039bf70 returns true), then its loose locale copy
+    /// (GetLocalePath: "kr/" before the file name, filesystem.cpp:928), then the packed locale copy, and finally the packed
+    /// entry. A client folder with Data/Xml/Table/feature.xml next to Xml.m2d runs with that file's levels.
     /// STILL-OPEN: the other tables (assets.Table, GameTables) read the pack alone.
     /// </summary>
     static XDocument Xml(PackSet packs, string entry, string locale)
     {
-        var text = Loose(packs.DataDir, "Xml/" + entry) ?? Loose(packs.DataDir, "Xml/" + LocalePath(entry, locale));
-        if (text == null && HasPacked(packs, entry)) text = Ms2.Formats.Text.PackXml.Text(packs.Read("Xml", entry));
+        var text = ResolveXml(entry, locale, p => Loose(packs.DataDir, "Xml/" + p),
+                              p => HasPacked(packs, p) ? Ms2.Formats.Text.PackXml.Text(packs.Read("Xml", p)) : null);
         return text == null ? null : XDocument.Parse(text.TrimStart('\ufeff'));
+    }
+
+    internal static string ResolveXml(string entry, string locale, Func<string, string> loose, Func<string, string> packed)
+    {
+        var localeEntry = LocalePath(entry, locale);
+        return loose(entry) ?? loose(localeEntry) ?? packed(localeEntry) ?? packed(entry);
     }
 
     static bool HasPacked(PackSet packs, string entry)
