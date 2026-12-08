@@ -15,6 +15,7 @@ public class ItemEventOpenBoxHudSiteTests
         var text = File.ReadAllText(Path.Combine(GameDir(), "ui/HudScene.ItemEventOpenBox.cs")).Replace("\r\n", "\n");
         Assert.That(text, Does.Contain("new ItemEventOpenBoxWatcher("));
         Assert.That(text, Does.Contain("live.ItemBoxes"));
+        Assert.That(text, Does.Contain("live.SelfObjectId >= 0"));
         Assert.That(text, Does.Contain("watcher.Attach();"));
         Assert.That(text, Does.Contain("watcher.Detach();"));
     }

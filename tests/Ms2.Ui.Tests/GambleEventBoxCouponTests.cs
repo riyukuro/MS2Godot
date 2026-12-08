@@ -297,7 +297,8 @@ public class GambleEventBoxCouponTests
     {
         var box = SomeItems(1)[0].Data.Id;
         var events = new ItemBoxEvents();
-        bool hasLocalPlayer = false;
+        bool modelHasLocalPlayer = true;    // HudScene._Ready sets hudModel.HasLocalPlayer = true before FieldAddUser
+        int selfObjectId = -1;              // live.SelfObjectId is -1 until FieldAddUser and reset by DropOwnPc
         int currentField = 2000064;
         long serverTime = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
         int today = ItemEventOpenBoxController.DayNumber(serverTime);
@@ -322,10 +323,10 @@ public class GambleEventBoxCouponTests
             opened.Add(c);
         }
 
-        var hudOpen = new GameSceneHudOpen(hasLocalPlayer: false);
+        var hudOpen = new GameSceneHudOpen(hasLocalPlayer: selfObjectId >= 0);
         var watcher = new ItemEventOpenBoxWatcher(
             events,
-            () => hasLocalPlayer,
+            () => modelHasLocalPlayer && selfObjectId >= 0,
             () => currentField,
             () => serverTime,
             key => lastDays.GetValueOrDefault(key, 0),
@@ -333,16 +334,24 @@ public class GambleEventBoxCouponTests
         watcher.Attach();
         hudOpen.Open(() => watcher.TryOpen());
 
-        // 1. Add before own PC is complete does not open yet; NotifyCompleteMyPC (OnLocalPlayerCreated) opens it.
-        events.Apply(ItemBoxAddPacket(1, 620001, 2000064, box, "PreEntry", "Desc0", "img/b.png", 620001));
-        Assert.That(opened, Is.Empty, "no local player yet");
-        hasLocalPlayer = true;
+        // 1. Initial list (kind 0) before FieldAddUser (selfObjectId < 0) does not open prematurely;
+        // FieldAddUser (selfObjectId >= 0) + OnLocalPlayerCreated opens exactly once (no double-open).
+        events.Apply(ItemBoxAddPacket(0, 620001, 2000064, box, "PreEntry", "Desc0", "img/b.png", 620001));
+        Assert.That(opened, Is.Empty, "selfObjectId < 0 must prevent premature open before FieldAddUser");
+        selfObjectId = 100;
         hudOpen.OnLocalPlayerCreated();
-        Assert.That(opened, Has.Count.EqualTo(1));
+        Assert.That(opened, Has.Count.EqualTo(1), "opens once on FieldAddUser, never double-opens");
         Assert.That(active.EventName, Is.EqualTo("PreEntry"));
         active.Close();
         events.Apply(ItemBoxRemovePacket(620001));
         Assert.That(events.Get(2000064), Is.Null);
+
+        // 1b. DropOwnPc (selfObjectId = -1 while hudModel.HasLocalPlayer stays true) blocks Add on departing HUD.
+        selfObjectId = -1;
+        events.Apply(ItemBoxAddPacket(1, 620006, 2000064, box, "Departing", "DescDrop", "img/b.png", 620006));
+        Assert.That(opened, Has.Count.EqualTo(1), "DropOwnPc (selfObjectId < 0) blocks open on departing HUD");
+        events.Apply(ItemBoxRemovePacket(620006));
+        selfObjectId = 200;
 
         // 2. While already in field 2000064: Add for another field or already-claimed event does not open.
         events.Apply(ItemBoxAddPacket(1, 620002, 2000001, box, "OtherField", "Desc1", "img/b.png", 620002));

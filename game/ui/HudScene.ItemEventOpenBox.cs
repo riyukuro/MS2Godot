@@ -27,7 +27,7 @@ public partial class HudScene
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         var watcher = new ItemEventOpenBoxWatcher(
             live.ItemBoxes,
-            () => hudModel.HasLocalPlayer,
+            () => hudModel.HasLocalPlayer && live.SelfObjectId >= 0,
             () => live.FieldId ?? 0,
             () => live.ServerTime,
             key => live.UserValues.GetInt(0, ItemEventOpenBoxController.DayValueList, key),
