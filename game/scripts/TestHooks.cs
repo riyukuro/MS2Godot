@@ -60,6 +60,7 @@ public static class Hook
     public const string LIVE_BM_SHOTS = "MS2_LIVE_BM_SHOTS";
     public const string LIVE_BUFF_SHOTS = "MS2_LIVE_BUFF_SHOTS";
     public const string LIVE_BUFF_SHOT_FRAMES = "MS2_LIVE_BUFF_SHOT_FRAMES";
+    public const string LIVE_CHANNEL = "MS2_LIVE_CHANNEL";
     public const string LIVE_CHAR = "MS2_LIVE_CHAR";
     public const string LIVE_CHAT = "MS2_LIVE_CHAT";
     public const string LIVE_CHAT_SHOTS = "MS2_LIVE_CHAT_SHOTS";
@@ -191,6 +192,7 @@ public static class Hook
     public const string LIVE_BM_SHOTS = null;
     public const string LIVE_BUFF_SHOTS = null;
     public const string LIVE_BUFF_SHOT_FRAMES = null;
+    public const string LIVE_CHANNEL = null;
     public const string LIVE_CHAR = null;
     public const string LIVE_CHAT = null;
     public const string LIVE_CHAT_SHOTS = null;

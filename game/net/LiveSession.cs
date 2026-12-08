@@ -1946,7 +1946,7 @@ public partial class LiveSession : Node
             // channel (m_strServer in the ctor, uiserverlistdialog.cpp:249, or OnReset, :378-383; atoi(m_strChannel) in OnLoadComplete, :350)
             var saved = GameOptions.Current.ConnectOption;
             // MS2_LIVE_CHANNEL (live harness only): the run's own channel, kept when a lower channel has stopped (PickPinned)
-            var (choice, pinProblem) = Ms2.Ui.ServerListPick.PickPinned(list, saved.WorldName, saved.ChannelNumber, System.Environment.GetEnvironmentVariable("MS2_LIVE_CHANNEL"));
+            var (choice, pinProblem) = Ms2.Ui.ServerListPick.PickPinned(list, saved.WorldName, saved.ChannelNumber, TestHooks.Env(Hook.LIVE_CHANNEL));
             if (pinProblem != null) { GD.PushWarning(pinProblem); return false; }
             if (choice == null)
             {
