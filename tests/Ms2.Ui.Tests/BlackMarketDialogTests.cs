@@ -422,6 +422,9 @@ public class BlackMarketDialogTests
         Assert.That(r.Boxes, Is.Empty);
         r.C.OnCallback("OnClickListItem", new object[] { "7" });
         Assert.That(r.Boxes, Has.Count.EqualTo(1), "the buy yes/no box");
+        // uiblackmarketpagemeso.cpp:186 ShowYesNoMessageBox -> type 1 (Yes/No buttons, no empty itemNotify slot)
+        Assert.That(r.Boxes[0].Type, Is.EqualTo(1), "meso market buy confirm uses type 1 Yes/No box");
+        Assert.That(r.Boxes[0].Btn1, Is.Not.Empty, "Yes/No box has a second (No/Cancel) button");
         r.Answer(0, 1);
         Assert.That(r.Sent.OfType<MesoMarketBuyRequest>(), Is.Empty, "no on the box sends nothing");
         r.C.OnCallback("OnClickListItem", new object[] { "7" });
@@ -463,6 +466,9 @@ public class BlackMarketDialogTests
         Assert.That(r.Boxes, Is.Empty);
         r.C.OnCallback("OnClickListItem", new object[] { "4" });
         Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        // uiblackmarketpagemeso.cpp:511 ShowYesNoMessageBox -> type 1 (Yes/No buttons)
+        Assert.That(r.Boxes[0].Type, Is.EqualTo(1), "meso market cancel confirm uses type 1 Yes/No box");
+        Assert.That(r.Boxes[0].Btn1, Is.Not.Empty, "Yes/No box has a second (No/Cancel) button");
         r.Answer(0, 1);
         Assert.That(r.Sent.OfType<MesoMarketCancelRequest>(), Is.Empty);
         r.C.OnCallback("OnClickListItem", new object[] { "4" });

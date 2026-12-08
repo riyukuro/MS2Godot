@@ -713,7 +713,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
             if (B.ActionBlocked(0x26)) { d.BlockNotice(0x26); return true; }
             if (d.FeatureEnabled(0x111) && d.AccountState() != 7) { d.ShowText(d.Common(0xd56)); return true; }
             string msg = d.KeyFormat("s_mesoMarket_ask_buy_text", Grp(p.Meso), Grp(p.Price));
-            d.ShowBox(new MessageBoxData(0x11)
+            // uiblackmarketpagemeso.cpp:186: ShowYesNoMessageBox (@0x140d74230, box type 1, Yes/No preset)
+            d.ShowBox(new MessageBoxData(1)
             {
                 Msg = msg,
                 Callback = (result, _) => { if (result == 0) B.SendBuy(id); return true; },
@@ -912,7 +913,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
             long id = ParseInt64(Str(a, 0));
             if (B.FindOwnProduct(id) is not { } p) return true;
             string key = p.IsExpired(d.ServerTime()) ? "s_mesoMarket_ask_stopsale_expire" : "s_mesoMarket_ask_stopsale";
-            d.ShowBox(new MessageBoxData(0x11)
+            // uiblackmarketpagemeso.cpp:511: ShowYesNoMessageBox (@0x140d74230, box type 1, Yes/No preset)
+            d.ShowBox(new MessageBoxData(1)
             {
                 Msg = d.KeyFormat(key, Grp(p.Meso)),
                 Callback = (result, _) => { if (result == 0) B.SendCancel(id); return true; },

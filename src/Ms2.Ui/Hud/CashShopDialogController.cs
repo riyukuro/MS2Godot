@@ -720,14 +720,21 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             ShowBox(new MessageBoxData(0) { Msg = error });
             return;
         }
+        // uicashshopdialog.cpp:1187-1199: type 0x11 with EnterAllowed=false, SetItemById and Yes/No labels (0x477, 0x478)
+        string giftMsg = ClientFormat.Format(TextId(GiftConfirmStringId) ?? "", recipient);
+        if (Model?.Tables != null)
+            giftMsg = Model.Tables.ReservedWords.ReplaceValueWords(giftMsg, Model.HasLocalPlayer ? Model.Player.Name : null);
         var confirm = new MessageBoxData(0x11)
         {
-            Msg = ClientFormat.Format(TextId(GiftConfirmStringId) ?? "", recipient),
+            Msg = giftMsg,
             Callback = OnGiftBox,
+            EnterAllowed = false,
         };
         confirm.Append(gift.Id);
         confirm.AddStringArg(recipient);
         confirm.AddStringArg(message ?? "");
+        if (Model?.Tables != null && Item.Create(Model.Tables.Items, gift.Data.ItemId, Math.Max(1, (int)gift.Data.ItemRank)) is { } giftItem)
+            confirm.SetItemEntry(giftItem, new ItemTooltip(Model, 0).Name(giftItem), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
         confirm.SetButtonLabelIds(0x477, 0x478, 0);
         ShowBox(confirm);
     }
