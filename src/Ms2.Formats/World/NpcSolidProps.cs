@@ -6,6 +6,12 @@ namespace Ms2.Formats.World;
 /// could be put inside the model. Their body is a box the size of the model's own mesh, in the terrain group the player stands
 /// on and stops at (<see cref="NpcRow.HasTerrainBox"/> rows do the same with the row's collision size); the capsule leaves the
 /// player's sweep. Keyed by the model name, so no other npc changes.
+/// <para>The rows the two models cover (<c>NpcSolidPropsTests.TheSolidRowsArePinned</c>; the GMS2 data has only the first two): 11004215, 11004448
+/// (Stellar Chest) and 11004216, 11004449 (Lumina cube).</para>
+/// <para>A deliberate deviation from the client: <c>CNpc::NxTerrainPhsyx</c> (unit_14108e1e0_npcactorandvibrate.cpp:2293)
+/// makes a terrain box only for a row with the terrain_physx property tag and a box collision shape, and these rows have
+/// neither, so the retail player is put inside the chest too (a bug report, GitHub issue #81). The box here is a fix on top of
+/// the client's rule; a row that does carry the tag keeps the row's own box and takes precedence.</para>
 /// </summary>
 public static class NpcSolidProps
 {
@@ -14,7 +20,7 @@ public static class NpcSolidProps
 
     /// <summary>The model name of the Stellar Chest (npc 11004215, 11004448).</summary>
     public const string StellarChest = "11004215_chest";
-    /// <summary>The model name of the Lumina cube (npc 11004216).</summary>
+    /// <summary>The model name of the Lumina cube (npc 11004216, 11004449).</summary>
     public const string LuminaCube = "11004216_chest";
 
     /// <summary>
