@@ -262,6 +262,7 @@ public sealed partial class GameTables
         StoreWithdrawMax = k.Int("StoreWithdrawMax", StoreWithdrawMax);
         InventoryExpandPrice1Row = k.Long("InventoryExpandPrice1Row", InventoryExpandPrice1Row);
         ItemUnLockTime = k.UInt("ItemUnLockTime", ItemUnLockTime);
+        CodiTabMaxDay = k.UInt("CodiTabMaxDay", CodiTabMaxDay);
         // SkillDataTable::LoadSkillData (skilloverlapcompare.cpp:1195): every ./Data/Xml/SkillData/*.xml (FindSkillFiles
         // :1352, not recursive), read on first use
         List<XElement> collect(XElement parent, string child, string key) => FeatureElements.Collect(packs, parent, child, key);
@@ -1015,6 +1016,9 @@ public sealed partial class GameTables
     public long InventoryExpandPrice1Row = 390;
     /// <summary>Client::Constants ItemUnLockTime (Define default 259200, constantsblocks.cpp:1027): seconds an unlock request waits; the lock dialog shows it in hours.</summary>
     public uint ItemUnLockTime = 259200;
+    /// <summary>Client::Constants CodiTabMaxDay (+0x88f0, Define default 999: unit_1402ab440_constantsblocks.cpp:1122):
+    /// CEquipmentSlotLayerInfo::GetCodiTabMaxDay (@0x1411df8e0, equipment.cpp:2486), max days an outfit tab period may span.</summary>
+    public uint CodiTabMaxDay = 999;
     /// <summary>table/job.xml and skilldata/*.xml (JobTable, SkillDataTable); empty without data.</summary>
     public readonly Skills.SkillTables Skills = Ms2.Ui.Skills.SkillTables.Empty;
     /// <summary>additional/*.xml (SkillDataTableCli GetAdditional / FUN_140aafef0); empty without data.</summary>
