@@ -24,7 +24,7 @@ public partial class Player
     /// <summary>StateBanner::vfunc_5 (@0x140b7f150): banner state exited (hit, death, warp, or explicit leave).</summary>
     public event Action BannerLeft;
 
-    /// <summary>vfunc_59(0x3b, new StateBannerData(bannerId), sub, 0): enters StateBanner and flushes UserSync immediately.</summary>
+    /// <summary>vfunc_59(0x3b, new StateBannerData(bannerId), sub, 0): enters StateBanner; the state record goes out with the next sync.</summary>
     public void EnterBanner(int bannerId, int sub = BannerState.SubShow)
     {
         if (DeadFlag || RideeRefuses(BannerState.StateId)) return;
@@ -38,7 +38,6 @@ public partial class Player
             if (Banner.SetSub(sub))
             {
                 BannerChanged?.Invoke(Banner.ShownBanner);
-                FlushImmediateSync();
             }
             return;
         }
@@ -53,7 +52,6 @@ public partial class Player
             return;
         }
         BannerChanged?.Invoke(Banner.ShownBanner);
-        FlushImmediateSync();
         if (Net.LiveSession.LiveCheck) GD.Print($"banner: enter id {bannerId} sub 0x{sub:x}");
     }
 
@@ -62,15 +60,13 @@ public partial class Player
     {
         if (State != MoveState.Banner || !Banner.SetSub(sub)) return;
         BannerChanged?.Invoke(Banner.ShownBanner);
-        FlushImmediateSync();
     }
 
-    /// <summary>Leaves StateBanner to StateIdle (vfunc_59(1, 0, 0, 0)) and flushes UserSync.</summary>
+    /// <summary>Leaves StateBanner to StateIdle (vfunc_59(1, 0, 0, 0)).</summary>
     public void LeaveBanner()
     {
         if (State != MoveState.Banner) return;
         Enter(MoveState.Idle);
-        FlushImmediateSync();
     }
 
     /// <summary>StateBanner::vfunc_5 (@0x140b7f150, statebannerdata.cpp:124-132): clears m_n10 and drops the banner.</summary>
@@ -97,15 +93,6 @@ public partial class Player
     {
         if (State is not (MoveState.Banner or MoveState.MicroGameRps or MoveState.MicroGameCoupleDance)) return false;
         Enter(MoveState.Idle);
-        FlushImmediateSync();
         return true;
-    }
-
-    /// <summary>Queues a record for the current state and sends it at once so field partners see the transition without waiting for TrafficLimitMs.</summary>
-    void FlushImmediateSync()
-    {
-        if (!Live || !IsInsideTree()) return;
-        ForceSyncStep();
-        FlushStateSync();
     }
 }

@@ -41,7 +41,6 @@ public partial class Player
         StopInteractAnim();
         Enter(MoveState.MicroGameRps);
         Rps.Enter(partnerObjectId, sub);
-        FlushImmediateSync();
         if (Net.LiveSession.LiveCheck) GD.Print($"rps: enter partner {partnerObjectId} sub 0x{sub:x}");
     }
 
@@ -56,7 +55,6 @@ public partial class Player
     {
         if (State != MoveState.MicroGameRps) return;
         Enter(MoveState.Idle);
-        FlushImmediateSync();
     }
 
     /// <summary>vfunc_5 @0x140b86810: FUN_140b87cc0 (the card emoticons closed on both), then the data goes.</summary>
