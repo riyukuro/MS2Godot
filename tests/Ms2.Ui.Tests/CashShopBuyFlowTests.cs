@@ -468,6 +468,70 @@ public class CashShopBuyFlowTests
     }
 
     [Test, GameData]
+    public void PickupAndRetractionMessageBoxClosesCleanlyThroughMessageBoxQueue()
+    {
+        Run((r, item) =>
+        {
+            var packs = TestData.Packs(DataSets.Dir());
+            var src = TestData.Movies(packs);
+            var msgCtrl = new MessageBoxController();
+            var (rt, player) = src.Open(msgCtrl.Movie, x => x.Budget = 40_000_000);
+            player.StageW = 1280; player.StageH = 720;
+            var msgHost = new UiHost(player, msgCtrl, r.Model);
+            Assert.That(msgHost.Load(), Is.True, "msgbox load: " + string.Join("; ", rt.Errors));
+
+            var prevLayer = MessageBoxQueue.Layer;
+            try
+            {
+                MessageBoxQueue.Clear(0);
+                MessageBoxQueue.Layer = msgCtrl;
+                r.C.ShowBox = MessageBoxQueue.Show;
+                r.C.Region = () => 0;
+                r.State.Apply(InvPage(1, InvRow(101, 5, item, canRefund: 1)));
+
+                // 1. Retraction button closes the 0x1d pickup box before opening 0xa58 confirm;
+                //    confirming 0xa58 sends Cash mode 4 and leaves the message box layer idle (no re-opened 0x1d box).
+                var pickupBox = r.C.AskPickup(0);
+                Assert.That(MessageBoxQueue.Current(), Is.SameAs(pickupBox));
+                Assert.That(msgCtrl.IsIdle, Is.False);
+
+                msgCtrl.OnClick(0, pickupBox.Id, "retraction:101,5", null);
+                var confirm = MessageBoxQueue.Current();
+                Assert.That(confirm, Is.Not.Null);
+                Assert.That(confirm, Is.Not.SameAs(pickupBox));
+                Assert.That(confirm.Msg, Is.EqualTo("ta58"));
+                Assert.That(r.Sent, Is.Empty);
+
+                msgCtrl.OnClick(0, confirm.Id, "", null);
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Refund(101, 5, 1) }));
+                Assert.That(msgCtrl.IsIdle, Is.True, "old 0x1d pickup box must not re-open after refund confirm");
+                Assert.That(MessageBoxQueue.Current(), Is.Null);
+
+                // 2. Cancel on 0x1d closes the box and sends nothing.
+                r.Sent.Clear();
+                var cancelBox = r.C.AskPickup(0);
+                Assert.That(msgCtrl.IsIdle, Is.False);
+                msgCtrl.OnClick(1, cancelBox.Id, "pickup:101,5", null);
+                Assert.That(r.Sent, Is.Empty);
+                Assert.That(msgCtrl.IsIdle, Is.True, "Cancel on 0x1d must close the box");
+
+                // 3. OK (pickup) on 0x1d sends Cash mode 7 and closes the box.
+                var okBox = r.C.AskPickup(0);
+                Assert.That(msgCtrl.IsIdle, Is.False);
+                msgCtrl.OnClick(0, okBox.Id, "pickup:101,5", null);
+                Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { CashRequest.Pickup(101, 5, 1, 0) }));
+                Assert.That(msgCtrl.IsIdle, Is.True, "OK pickup on 0x1d must close the box");
+            }
+            finally
+            {
+                MessageBoxQueue.Clear(0);
+                MessageBoxQueue.Layer = prevLayer;
+                msgHost.Unload();
+            }
+        });
+    }
+
+    [Test, GameData]
     public void NewItemMarkAppearsOnlyOnNewlyArrivedSerialsOnRevisitedPage()
     {
         Run((r, item) =>

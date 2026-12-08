@@ -100,6 +100,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     public Func<long> ServerTime = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     /// <summary>FUN_140d73c60: shows a built message box.</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>FUN_14151f200 (uicashshopdialog.cpp:490): closes the answered message box before opening a follow-up box.</summary>
+    public Action NextBox = MessageBoxQueue.Next;
     /// <summary>GetStringCommon / GetStringCommonByKey.</summary>
     public Func<int, string> TextId = MessageBoxData.Common;
     public Func<string, string> TextKey = k => MessageBoxData.CommonByKey(k) ?? "";
@@ -342,6 +344,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     /// confirm box 0xa58 whose yes sends Cash mode 4 via <see cref="OnRetractionConfirm"/> (FUN_141039da0, :1296-1309).</summary>
     public bool OnMessageBox(MessageBoxController sender, int button, string tag)
     {
+        NextBox?.Invoke();
         if (button != 0) return true;
         var parts = (tag ?? "").Split(':');
         if (parts.Length != 2) return false;
