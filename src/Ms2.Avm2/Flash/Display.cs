@@ -55,9 +55,7 @@ public class AsDisplayObject : AsEventDispatcher
     public JsonObject Placement;
     /// <summary>The depth; the parent's clip masks reach by depth, so the parent is marked too.</summary>
     public int Depth { get => depth; set { if (depth != value) { depth = value; MarkChanged(); Parent?.MarkChanged(); } } }
-    public int? ClipDepth { get => rare?.ClipDepth; set { if (ClipDepth != value) { Rare.ClipDepth = value; ClipDepthChanges++; MarkChanged(); Parent?.MarkChanged(); } } }
-    /// <summary>Counts every clip depth set on any display object (<see cref="ChildList.HasClipDepth"/> reads its list again then).</summary>
-    internal static int ClipDepthChanges;
+    public int? ClipDepth { get => rare?.ClipDepth; set { if (ClipDepth != value) { Rare.ClipDepth = value; Parent?.Children.ClipDepthChanged(); MarkChanged(); Parent?.MarkChanged(); } } }
     public bool MatrixLocked, ColorLocked;
     /// <summary>The script mask; the old and the new mask object are marked as well (a mask object is not drawn).</summary>
     public AsDisplayObject MaskObject
@@ -1430,7 +1428,7 @@ public sealed class ChildList : IList<AsDisplayObject>, IReadOnlyList<AsDisplayO
     readonly AsContainer owner;
     internal ChildList(AsContainer owner) { this.owner = owner; }
 
-    int version, clipVersion = -1, clipChanges;
+    int version, clipVersion = -1;
     bool hasClipDepth;
     /// <summary>
     /// Whether a child has a clip depth (is a timeline mask), read again only after the list or a clip depth changed: the mouse
@@ -1440,13 +1438,15 @@ public sealed class ChildList : IList<AsDisplayObject>, IReadOnlyList<AsDisplayO
     {
         get
         {
-            if (clipVersion == version && clipChanges == AsDisplayObject.ClipDepthChanges) return hasClipDepth;
+            if (clipVersion == version) return hasClipDepth;
             bool any = false;
             for (int i = 0; i < items.Count && !any; i++) any = items[i]?.ClipDepth is > 0;
-            hasClipDepth = any; clipVersion = version; clipChanges = AsDisplayObject.ClipDepthChanges;
+            hasClipDepth = any; clipVersion = version;
             return any;
         }
     }
+    /// <summary>A child's clip depth changed: <see cref="HasClipDepth"/> reads the list again (children always have this list's owner as their parent).</summary>
+    internal void ClipDepthChanged() => version++;
 
     public int Count => items.Count;
     public bool IsReadOnly => false;

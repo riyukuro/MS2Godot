@@ -36,17 +36,42 @@ public class HitTestCacheTests
         mask.Depth = 1; content.Depth = 2;
         p.Stage.addChild(holder);
 
-        Assert.That(holder.Children.HasClipDepth, Is.False);
         Assert.That(p.HitTestShapes(75, 50), Is.True, "no mask: the content hits");
+        Assert.That(holder.Children.HasClipDepth, Is.False);
 
         mask.ClipDepth = 2;
-        Assert.That(holder.Children.HasClipDepth, Is.True);
         Assert.That(p.HitTestShapes(75, 50), Is.False, "outside the mask now");
         Assert.That(p.HitTestShapes(25, 50), Is.True, "inside the mask");
+        Assert.That(holder.Children.HasClipDepth, Is.True);
 
         holder.removeChild(mask);
-        Assert.That(holder.Children.HasClipDepth, Is.False);
         Assert.That(p.HitTestShapes(75, 50), Is.True);
+        Assert.That(holder.Children.HasClipDepth, Is.False);
+    }
+
+    [Test]
+    public void AClipDepthSetAfterAMoveMasksInTheNewParent()
+    {
+        var (rt, p) = Make();
+        var first = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        var second = (AsSprite)rt.GetClass("flash.display.Sprite").Construct();
+        var mask = (AsShape)rt.GetClass("flash.display.Shape").Construct();
+        mask.Symbol = Square(0, 0, 50, 100);
+        var content = (AsShape)rt.GetClass("flash.display.Shape").Construct();
+        content.Symbol = Square(0, 0, 100, 100);
+        first.addChild(mask);
+        second.addChild(content);
+        p.Stage.addChild(first);
+        p.Stage.addChild(second);
+        Assert.That(p.HitTestShapes(75, 50), Is.True, "both lists read, no mask yet");
+
+        // moved, read again, and only then made a mask: the new parent's list must see it
+        second.addChildAt(mask, 0);
+        mask.Depth = 1; content.Depth = 2;
+        Assert.That(p.HitTestShapes(75, 50), Is.True, "still no mask after the move");
+        mask.ClipDepth = 2;
+        Assert.That(p.HitTestShapes(75, 50), Is.False, "outside the mask in the new parent");
+        Assert.That(p.HitTestShapes(25, 50), Is.True, "inside the mask in the new parent");
     }
 
     [Test]
