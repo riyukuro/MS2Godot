@@ -17,6 +17,7 @@ public partial class Player
 {
     /// <summary>The banner state's payload and sub state (StateBannerData and m_n10).</summary>
     public readonly BannerState Banner = new();
+    bool enteringBanner;
 
     /// <summary>PCBase::FUN_1416700b0 (@0x1416700b0, pcbase.cpp:2285): banner id to display (1/2) or 0 to hide.</summary>
     public event Action<int> BannerChanged;
@@ -43,7 +44,9 @@ public partial class Player
         }
         CancelSkillSequence();
         StopInteractAnim();
-        Enter(MoveState.Banner);
+        enteringBanner = true;
+        try { Enter(MoveState.Banner); }
+        finally { enteringBanner = false; }
         if (!Banner.Enter(bannerId, sub))
         {
             Enter(MoveState.Idle);
@@ -75,7 +78,7 @@ public partial class Player
     {
         Banner.Exit();
         BannerChanged?.Invoke(0);
-        BannerLeft?.Invoke();
+        if (!enteringBanner) BannerLeft?.Invoke();
     }
 
     /// <summary>StateBanner::vfunc_3 (@0x140b7f1b0) and vfunc_9 (@0x140b7f250 -> PlayBannerAnimation @0x140b7f320).</summary>
