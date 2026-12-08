@@ -14,6 +14,7 @@ namespace Ms2.Ui.Tests;
 /// onBuyProduct, onBasket, onBuyBasketAll, OnUseLink, onBannerL/R, the bill's buy and gift, and Cash mode 3.
 /// Every rejected case sends nothing and changes nothing before the server answers.
 /// </summary>
+[NonParallelizable]
 [DataFixture]
 public class CashShopBuyFlowTests
 {
