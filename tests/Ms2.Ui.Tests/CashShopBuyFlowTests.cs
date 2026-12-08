@@ -685,9 +685,10 @@ public class CashShopBuyFlowTests
             Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(DataProviderItem(r.Host, saleList, 6), "productSN")), Is.EqualTo("19"));
 
             var discountedRow = DataProviderItem(r.Host, saleList, 13);
+            string expectedSale5900 = ShopController.FormatCurrencyPrice(r.Model.Tables, false, 0, 5900);
             Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedRow, "productSN")), Is.EqualTo("90000001"));
             Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(discountedRow, "saleTag")), Is.EqualTo(1));
-            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedRow, "salePrice")), Is.EqualTo("5,900"));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedRow, "salePrice")), Is.EqualTo(expectedSale5900));
             Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedRow, "originalPrice")), Is.EqualTo("7,900"));
             Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(discountedRow, "tooltip")), Is.EqualTo(1));
 
@@ -711,12 +712,14 @@ public class CashShopBuyFlowTests
             var basket0 = DataProviderItem(r.Host, basketList, 0);
             Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket0, "productSN")), Is.EqualTo("90000001"));
             Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(basket0, "saleTag")), Is.EqualTo(1));
-            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket0, "salePrice")), Is.EqualTo("5,900"));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket0, "salePrice")), Is.EqualTo(expectedSale5900));
             Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket0, "price")), Is.EqualTo("7,900"));
             Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(basket0, "tooltip")), Is.EqualTo(1));
 
             var basket1 = DataProviderItem(r.Host, basketList, 1);
             Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket1, "productSN")), Is.EqualTo("1"));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket1, "salePrice")),
+                Is.EqualTo(ShopController.FormatCurrencyPrice(r.Model.Tables, false, 0, 1000)));
             Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket1, "price")), Is.EqualTo(""));
             Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(basket1, "tooltip")), Is.EqualTo(1));
 
@@ -739,6 +742,69 @@ public class CashShopBuyFlowTests
             Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty1, "visible")), Is.False, "empty1 hidden when page 1 has rows");
             Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty2, "visible")), Is.True, "empty2 visible when page 2 is empty");
             Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty3, "visible")), Is.True, "empty3 visible when page 3 is empty");
+        });
+    }
+
+    /// <summary>
+    /// uicashshopdialog.cpp:857 (RefreshSaleProducts) and :919 (RefreshBasket) format salePrice through
+    /// FUN_1418fec00(0, salePrice, 0) -&gt; FUN_1418fec90 (uicommon.cpp:824-827, 913-935): s_common_payment with
+    /// export_common_icon_cash_r and vspace -4, while originalPrice/price (:856, :918) and m_cash (:644) stay plain
+    /// grouped numbers.
+    /// </summary>
+    [Test, GameData]
+    public void SaleAndBasketRowsFormatSalePriceWithCashPaymentIcon()
+    {
+        Run((r, item) =>
+        {
+            string paymentFmt = r.Model.Tables.Common("s_common_payment");
+            Assert.That(paymentFmt, Is.Not.Null.And.Not.Empty, "s_common_payment must exist in common string table");
+
+            string expected1000 = ShopController.FormatCurrencyPrice(r.Model.Tables, false, 0, 1000);
+            string expected5900 = ShopController.FormatCurrencyPrice(r.Model.Tables, false, 0, 5900);
+            Assert.That(expected5900, Does.Contain("export_common_icon_cash_r"));
+            Assert.That(expected5900, Does.Contain("-4"));
+            Assert.That(expected5900, Does.Contain("5,900"));
+            Assert.That(expected5900, Is.Not.EqualTo("5,900"));
+
+            var salePage = r.Host.Child("m_salePage");
+            var basketPage = r.Host.Child("m_basketPage");
+            var saleList = r.Host.Child("m_saleProduct", salePage);
+            var basketList = r.Host.Child("m_basketProduct", basketPage);
+
+            r.State.Apply(new CashPacket(CashPacketKind.Balance, 1, 1, 500_000, 0, false, 0, "",
+                Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>()));
+            r.State.Apply(SaleList(
+                SaleRow(1, item, page: 1, slot: 1, price: 1000, salePrice: 1000),
+                SaleRow(90000001, item, page: 3, slot: 19, price: 7900, salePrice: 5900, saleTag: 1)));
+
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(r.Host.Child("m_cash"), "text")), Is.EqualTo("500,000"),
+                "m_cash stays a plain grouped number");
+
+            var regularSale = DataProviderItem(r.Host, saleList, 1);
+            var discountedSale = DataProviderItem(r.Host, saleList, 12);
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(regularSale, "salePrice")), Is.EqualTo(expected1000),
+                "regular sale row formats salePrice with s_common_payment cash icon");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(regularSale, "originalPrice")), Is.EqualTo(""));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedSale, "salePrice")), Is.EqualTo(expected5900),
+                "discounted sale row formats salePrice with s_common_payment cash icon");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedSale, "originalPrice")), Is.EqualTo("7,900"),
+                "discounted sale row keeps originalPrice as a plain grouped number");
+
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "90000001" }), Is.True);
+            r.Boxes.Last().Callback(0, r.Boxes.Last());
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "1" }), Is.True);
+            r.Boxes.Last().Callback(0, r.Boxes.Last());
+
+            var discountedBasket = DataProviderItem(r.Host, basketList, 0);
+            var regularBasket = DataProviderItem(r.Host, basketList, 1);
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedBasket, "salePrice")), Is.EqualTo(expected5900),
+                "discounted basket row formats salePrice with s_common_payment cash icon");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedBasket, "price")), Is.EqualTo("7,900"),
+                "discounted basket row keeps price as a plain grouped number");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(regularBasket, "salePrice")), Is.EqualTo(expected1000),
+                "regular basket row formats salePrice with s_common_payment cash icon");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(regularBasket, "price")), Is.EqualTo(""));
+            Assert.That(r.Host.RT.Errors, Is.Empty, "uicashshopdialog renders formatted salePrice without AS3 errors");
         });
     }
 }

@@ -899,7 +899,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
                 ("itemName", Model.Tables.ItemName(p.Data.ItemId) ?? ""),
                 ("iconPath", item.IconPath ?? ""),
                 ("saleTag", (int)p.Data.SaleTag),
-                ("salePrice", p.SalePrice.ToString("#,0", CultureInfo.InvariantCulture)),
+                // uicashshopdialog.cpp:857: FUN_1418fec00(0, nSalePrice, 0) -> s_common_payment with export_common_icon_cash_r
+                ("salePrice", ShopController.FormatCurrencyPrice(Model.Tables, false, 0, p.SalePrice)),
                 ("originalPrice", discounted ? p.Data.Price.ToString("#,0", CultureInfo.InvariantCulture) : ""),
                 ("tooltip", 1),
             };
@@ -962,7 +963,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
                 ("itemName", Model.Tables.ItemName(p.Data.ItemId) ?? ""),
                 ("iconPath", item.IconPath ?? ""),
                 ("saleTag", (int)p.Data.SaleTag),
-                ("salePrice", p.SalePrice.ToString("#,0", CultureInfo.InvariantCulture)),
+                // uicashshopdialog.cpp:919: FUN_1418fec00(0, nSalePrice, 0) -> s_common_payment with export_common_icon_cash_r
+                ("salePrice", ShopController.FormatCurrencyPrice(Model.Tables, false, 0, p.SalePrice)),
                 ("price", discounted ? p.Data.Price.ToString("#,0", CultureInfo.InvariantCulture) : ""),
                 ("tooltip", 1));
             if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", obj);
