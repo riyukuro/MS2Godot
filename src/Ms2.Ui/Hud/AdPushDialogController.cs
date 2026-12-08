@@ -385,7 +385,7 @@ public sealed class AdPushDialogController : UiController
         lastTickMs = tickMs;
         long now = ServerTime();
         tickScratch.Clear();
-        foreach (var b in active.Values) tickScratch.Add(b);
+        foreach (var kv in active) tickScratch.Add(kv.Value);
         for (int i = 0; i < tickScratch.Count; i++)
         {
             var b = tickScratch[i];
