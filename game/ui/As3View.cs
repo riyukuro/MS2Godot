@@ -612,6 +612,7 @@ public partial class As3View : Node2D
                 Checked(true, "material", e);
                 e.Content.Material = e.ContentMaterial = blend;
                 foreach (var ch in e.Content.Kids()) if (ch is CanvasItem ci) ci.UseParentMaterial = true;   // ShapeNode's bitmap sprites
+                if (e.Content is ShapeNode sn) sn.BlendChanged();
             }
             if (o.MaskObject != null) scriptMasked.Add(e);
             else scriptMasked.Remove(e);

@@ -192,13 +192,47 @@ public partial class ShapeNode : Node2D
         }
     }
 
+    int clearFills = -1;
+
+    /// <summary>
+    /// Whether a fill of alpha 0 changes pixels under the material this node draws with (its own, or the one it takes from
+    /// its parents): mix, add and subtract scale the source by its alpha, so it leaves the target as it was; multiply
+    /// (target times source colour) and premultiplied alpha do not, and neither may a shader.
+    /// </summary>
+    bool ClearFillShows()
+    {
+        CanvasItem c = this;
+        while (c.UseParentMaterial && c.GetParent() is CanvasItem up) c = up;
+        return c.Material is { } m && m is not CanvasItemMaterial
+        {
+            BlendMode: CanvasItemMaterial.BlendModeEnum.Mix or CanvasItemMaterial.BlendModeEnum.Add or CanvasItemMaterial.BlendModeEnum.Sub,
+        };
+    }
+
+    /// <summary>The material this node draws with may have changed: a draw whose clear fills it now shows or hides is drawn again.</summary>
+    internal void BlendChanged()
+    {
+        if (clearFills >= 0 && clearFills != (ClearFillShows() ? 1 : 0)) QueueRedraw();
+    }
+
+    /// <summary>Whether the last draw drew its fills of alpha 0 (1), left them out (0), or had none (-1).</summary>
+    internal int ClearFillsDrawn => clearFills;
+
     public override void _Draw()
     {
         // The movies' vector fills are mostly button and slot hit areas (alpha 0 or 1/255), and nearly all are one
         // axis-aligned rectangle. Godot gives every polygon its own draw call, while rectangles of one texture batch, so such
         // a fill is drawn as a rectangle: the same pixels, and a quick slot's three hit-area layers are one draw, not three.
+        // A fill of alpha 0 is not drawn where it changes no pixel (ClearFillShows): its rectangle samples the white texture,
+        // so between two atlas sprites it splits their batch (six open windows: 196 such fills, some 240 draw calls).
+        clearFills = -1;
         foreach (var (color, pts) in paths)
         {
+            if (color.A == 0f)
+            {
+                if (clearFills < 0) clearFills = ClearFillShows() ? 1 : 0;
+                if (clearFills == 0) continue;
+            }
             var poly = nine == null ? pts : pts.Select(nine.MapPoint).ToArray();
             if (MaskShape.AxisRect(poly) is { } r) DrawRect(r, color);
             else if (Geometry2D.TriangulatePolygon(poly).Length > 0) DrawColoredPolygon(poly, color);

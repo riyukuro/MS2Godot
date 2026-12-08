@@ -240,6 +240,7 @@ public partial class MovieClipNode : Node2D
             node.Material = mat;
             if (mat != null) node.UseParentMaterial = false;
             else node.UseParentMaterial = node.GetParent() is CanvasItem up && (IsBlendMaterial(up.Material) || up.UseParentMaterial);
+            if (node is ShapeNode sn) sn.BlendChanged();
         }
         InheritMaterial(node);
     }
@@ -250,6 +251,7 @@ public partial class MovieClipNode : Node2D
             if (n.GetChild(i) is CanvasItem ci && ci.Material == null)
             {
                 ci.UseParentMaterial = true;
+                if (ci is ShapeNode sn) sn.BlendChanged();   // its clear fills may show or hide under the blend
                 InheritMaterial(ci);
             }
     }
