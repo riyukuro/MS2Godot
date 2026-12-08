@@ -81,7 +81,8 @@ PCK = ["project.binary", ".godot/global_script_class_cache.cfg", ".godot/uid_cac
        "*.gdshaderinc.remap", "*.tres", "*.res", "*.scn", "icon.svg", "default_bus_layout.tres"]
 
 # test and probe scenes: the export presets leave them out (exclude_filter), and a pack holding one fails here
-DEV_SCENES = ["tests/*", "audio_probe.tscn*", "net/Replay.tscn*"]
+DEV_SCENES = ["tests/*", "audio_probe.tscn*", "net/Replay.tscn*", "ui/as3view.tscn*", "ui/viewer.tscn*", "ui/loadingshot.tscn*",
+              "ui/native/native_widgets.tscn*"]
 
 # --- what never ships -------------------------------------------------------------------------------------------------
 GAME_EXT = {
