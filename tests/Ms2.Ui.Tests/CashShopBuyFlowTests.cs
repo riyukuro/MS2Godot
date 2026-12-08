@@ -613,4 +613,198 @@ public class CashShopBuyFlowTests
         Assert.That(sounds, Is.EqualTo(new[] { CashMarketState.CashBuySound }));
         Assert.That(urls, Is.Empty);
     }
+
+    static CashSaleProduct SaleRow(int id, int itemId, int page, int slot, long price, int salePrice,
+        byte saleTag = 0, long saleStart = 0, long saleEnd = 0, byte limitType = 0, int limitMax = 0, int limitBought = 0) =>
+        new(id, salePrice, new CashProductData(
+            id, "", itemId, 1, price, price, saleTag, 1, 1, slot, page, 1, 1, 0, saleStart, saleEnd,
+            limitType, limitMax, limitBought));
+
+    static int DataProviderLength(UiHost host, object list)
+    {
+        var dp = host.Get(list, "dataProvider");
+        return Ms2.Avm2.Rt.IsNullish(dp) ? 0 : Ms2.Avm2.Rt.ToInt32(host.Get(dp, "length"));
+    }
+
+    static object DataProviderItem(UiHost host, object list, int index)
+    {
+        var dp = host.Get(list, "dataProvider");
+        return host.Invoke(dp, "requestItemAt", index);
+    }
+
+    [Test, GameData]
+    public void SaleCatalogEmptyMarkersAndBasketPopulateNestedMovieLists()
+    {
+        Run((r, item) =>
+        {
+            var salePage = r.Host.Child("m_salePage");
+            var basketPage = r.Host.Child("m_basketPage");
+            Assert.That(salePage, Is.Not.Null, "m_salePage");
+            Assert.That(basketPage, Is.Not.Null, "m_basketPage");
+            var saleList = r.Host.Child("m_saleProduct", salePage);
+            var basketList = r.Host.Child("m_basketProduct", basketPage);
+            var empty1 = r.Host.Child("empty1", salePage);
+            var empty2 = r.Host.Child("empty2", salePage);
+            var empty3 = r.Host.Child("empty3", salePage);
+            Assert.That(saleList, Is.Not.Null, "m_salePage.m_saleProduct");
+            Assert.That(basketList, Is.Not.Null, "m_basketPage.m_basketProduct");
+            Assert.That(empty1, Is.Not.Null, "m_salePage.empty1");
+            Assert.That(empty2, Is.Not.Null, "m_salePage.empty2");
+            Assert.That(empty3, Is.Not.Null, "m_salePage.empty3");
+
+            // 18-product catalog across 3 pages: 5 on page 1, 6 on page 2, 7 on page 3 (5 active incl. discounted,
+            // limited-in-stock, sold-out, plus 2 outside sale window).
+            var catalog = new CashSaleProduct[]
+            {
+                SaleRow(1, item, page: 1, slot: 1, price: 1000, salePrice: 1000),
+                SaleRow(2, item, page: 1, slot: 2, price: 2000, salePrice: 2000),
+                SaleRow(3, item, page: 1, slot: 3, price: 3000, salePrice: 3000),
+                SaleRow(4, item, page: 1, slot: 4, price: 4000, salePrice: 4000),
+                SaleRow(5, item, page: 1, slot: 5, price: 5000, salePrice: 5000),
+                SaleRow(19, item, page: 2, slot: 6, price: 6000, salePrice: 6000, saleTag: 1),
+                SaleRow(20, item, page: 2, slot: 7, price: 7000, salePrice: 7000, saleTag: 1),
+                SaleRow(30000003, item, page: 2, slot: 11, price: 7900, salePrice: 7900),
+                SaleRow(30000015, item, page: 2, slot: 12, price: 9900, salePrice: 9900),
+                SaleRow(30000005, item, page: 2, slot: 13, price: 14900, salePrice: 14900),
+                SaleRow(30000006, item, page: 2, slot: 14, price: 20800, salePrice: 20800),
+                SaleRow(30000013, item, page: 3, slot: 18, price: 12900, salePrice: 12900),
+                SaleRow(90000001, item, page: 3, slot: 19, price: 7900, salePrice: 5900, saleTag: 1),
+                SaleRow(90000002, item, page: 3, slot: 20, price: 9900, salePrice: 9900, limitType: 3, limitMax: 3, limitBought: 0),
+                SaleRow(90000003, item, page: 3, slot: 21, price: 14900, salePrice: 14900, limitType: 3, limitMax: 1, limitBought: 1),
+                SaleRow(90000004, item, page: 3, slot: 22, price: 7900, salePrice: 7900),
+                SaleRow(90000005, item, page: 3, slot: 23, price: 9900, salePrice: 9900, saleStart: Now + 60),
+                SaleRow(90000006, item, page: 3, slot: 24, price: 14900, salePrice: 14900, saleEnd: Now - 60),
+            };
+            Assert.That(catalog, Has.Length.EqualTo(18));
+            r.State.Apply(SaleList(catalog));
+
+            // 1 leading null header + 5 (page 1) + 6 (page 2) + 6 (page 3: 5 active + 1 filler null) = 18 rows.
+            Assert.That(DataProviderLength(r.Host, saleList), Is.EqualTo(18));
+            Assert.That(Ms2.Avm2.Rt.IsNullish(DataProviderItem(r.Host, saleList, 0)), Is.True, "leading null header");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(DataProviderItem(r.Host, saleList, 1), "productSN")), Is.EqualTo("1"));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(DataProviderItem(r.Host, saleList, 6), "productSN")), Is.EqualTo("19"));
+
+            var discountedRow = DataProviderItem(r.Host, saleList, 13);
+            string expectedSale5900 = ShopController.FormatCurrencyPrice(r.Model.Tables, false, 0, 5900);
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedRow, "productSN")), Is.EqualTo("90000001"));
+            Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(discountedRow, "saleTag")), Is.EqualTo(1));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedRow, "salePrice")), Is.EqualTo(expectedSale5900));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedRow, "originalPrice")), Is.EqualTo("7,900"));
+            Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(discountedRow, "tooltip")), Is.EqualTo(1));
+
+            var limitedRow = DataProviderItem(r.Host, saleList, 14);
+            Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(limitedRow, "soldout")), Is.False);
+            var soldOutRow = DataProviderItem(r.Host, saleList, 15);
+            Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(soldOutRow, "soldout")), Is.True);
+            Assert.That(Ms2.Avm2.Rt.IsNullish(DataProviderItem(r.Host, saleList, 17)), Is.True, "page 3 trailing filler null");
+
+            Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty1, "visible")), Is.False, "empty1 hidden");
+            Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty2, "visible")), Is.False, "empty2 hidden");
+            Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty3, "visible")), Is.False, "empty3 hidden");
+
+            // Add discounted and regular products to basket via onBasket -> confirm box -> m_basketProduct fills.
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "90000001" }), Is.True);
+            r.Boxes.Last().Callback(0, r.Boxes.Last());
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "1" }), Is.True);
+            r.Boxes.Last().Callback(0, r.Boxes.Last());
+            Assert.That(DataProviderLength(r.Host, basketList), Is.EqualTo(2));
+
+            var basket0 = DataProviderItem(r.Host, basketList, 0);
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket0, "productSN")), Is.EqualTo("90000001"));
+            Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(basket0, "saleTag")), Is.EqualTo(1));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket0, "salePrice")), Is.EqualTo(expectedSale5900));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket0, "price")), Is.EqualTo("7,900"));
+            Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(basket0, "tooltip")), Is.EqualTo(1));
+
+            var basket1 = DataProviderItem(r.Host, basketList, 1);
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket1, "productSN")), Is.EqualTo("1"));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket1, "salePrice")),
+                Is.EqualTo(ShopController.FormatCurrencyPrice(r.Model.Tables, false, 0, 1000)));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(basket1, "price")), Is.EqualTo(""));
+            Assert.That(Ms2.Avm2.Rt.ToInt32(r.Host.Get(basket1, "tooltip")), Is.EqualTo(1));
+
+            // Removing one basket item and buying the remaining one empties m_basketProduct.
+            Assert.That(r.C.OnCallback("onClickRemoveBasketItem", new object[] { "1" }), Is.True);
+            Assert.That(DataProviderLength(r.Host, basketList), Is.EqualTo(1));
+            r.State.Apply(Bought(90000001));
+            Assert.That(DataProviderLength(r.Host, basketList), Is.EqualTo(0));
+
+            // A basket entry whose sale window later closes is omitted on RefreshBasket (uicashshopdialog.cpp:905).
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "2" }), Is.True);
+            r.Boxes.Last().Callback(0, r.Boxes.Last());
+            Assert.That(DataProviderLength(r.Host, basketList), Is.EqualTo(1));
+            r.State.Apply(SaleList(SaleRow(2, item, page: 1, slot: 2, price: 2000, salePrice: 2000, saleEnd: Now - 1)));
+            r.C.RefreshBasket();
+            Assert.That(DataProviderLength(r.Host, basketList), Is.EqualTo(0));
+
+            // Only page 1 populated: empty1 hidden, empty2 and empty3 visible.
+            r.State.Apply(SaleList(SaleRow(1, item, page: 1, slot: 1, price: 1000, salePrice: 1000)));
+            Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty1, "visible")), Is.False, "empty1 hidden when page 1 has rows");
+            Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty2, "visible")), Is.True, "empty2 visible when page 2 is empty");
+            Assert.That(Ms2.Avm2.Rt.ToBoolean(r.Host.Get(empty3, "visible")), Is.True, "empty3 visible when page 3 is empty");
+        });
+    }
+
+    /// <summary>
+    /// uicashshopdialog.cpp:857 (RefreshSaleProducts) and :919 (RefreshBasket) format salePrice through
+    /// FUN_1418fec00(0, salePrice, 0) -&gt; FUN_1418fec90 (uicommon.cpp:824-827, 913-935): s_common_payment with
+    /// export_common_icon_cash_r and vspace -4, while originalPrice/price (:856, :918) and m_cash (:644) stay plain
+    /// grouped numbers.
+    /// </summary>
+    [Test, GameData]
+    public void SaleAndBasketRowsFormatSalePriceWithCashPaymentIcon()
+    {
+        Run((r, item) =>
+        {
+            string paymentFmt = r.Model.Tables.Common("s_common_payment");
+            Assert.That(paymentFmt, Is.Not.Null.And.Not.Empty, "s_common_payment must exist in common string table");
+
+            string expected1000 = ShopController.FormatCurrencyPrice(r.Model.Tables, false, 0, 1000);
+            string expected5900 = ShopController.FormatCurrencyPrice(r.Model.Tables, false, 0, 5900);
+            Assert.That(expected5900, Does.Contain("export_common_icon_cash_r"));
+            Assert.That(expected5900, Does.Contain("-4"));
+            Assert.That(expected5900, Does.Contain("5,900"));
+            Assert.That(expected5900, Is.Not.EqualTo("5,900"));
+
+            var salePage = r.Host.Child("m_salePage");
+            var basketPage = r.Host.Child("m_basketPage");
+            var saleList = r.Host.Child("m_saleProduct", salePage);
+            var basketList = r.Host.Child("m_basketProduct", basketPage);
+
+            r.State.Apply(new CashPacket(CashPacketKind.Balance, 1, 1, 500_000, 0, false, 0, "",
+                Array.Empty<CashSaleProduct>(), Array.Empty<CashInventoryProduct>(), Array.Empty<int>()));
+            r.State.Apply(SaleList(
+                SaleRow(1, item, page: 1, slot: 1, price: 1000, salePrice: 1000),
+                SaleRow(90000001, item, page: 3, slot: 19, price: 7900, salePrice: 5900, saleTag: 1)));
+
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(r.Host.Child("m_cash"), "text")), Is.EqualTo("500,000"),
+                "m_cash stays a plain grouped number");
+
+            var regularSale = DataProviderItem(r.Host, saleList, 1);
+            var discountedSale = DataProviderItem(r.Host, saleList, 12);
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(regularSale, "salePrice")), Is.EqualTo(expected1000),
+                "regular sale row formats salePrice with s_common_payment cash icon");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(regularSale, "originalPrice")), Is.EqualTo(""));
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedSale, "salePrice")), Is.EqualTo(expected5900),
+                "discounted sale row formats salePrice with s_common_payment cash icon");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedSale, "originalPrice")), Is.EqualTo("7,900"),
+                "discounted sale row keeps originalPrice as a plain grouped number");
+
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "90000001" }), Is.True);
+            r.Boxes.Last().Callback(0, r.Boxes.Last());
+            Assert.That(r.C.OnCallback("onBasket", new object[] { "1" }), Is.True);
+            r.Boxes.Last().Callback(0, r.Boxes.Last());
+
+            var discountedBasket = DataProviderItem(r.Host, basketList, 0);
+            var regularBasket = DataProviderItem(r.Host, basketList, 1);
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedBasket, "salePrice")), Is.EqualTo(expected5900),
+                "discounted basket row formats salePrice with s_common_payment cash icon");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(discountedBasket, "price")), Is.EqualTo("7,900"),
+                "discounted basket row keeps price as a plain grouped number");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(regularBasket, "salePrice")), Is.EqualTo(expected1000),
+                "regular basket row formats salePrice with s_common_payment cash icon");
+            Assert.That(Ms2.Avm2.Rt.ToString(r.Host.Get(regularBasket, "price")), Is.EqualTo(""));
+            Assert.That(r.Host.RT.Errors, Is.Empty, "uicashshopdialog renders formatted salePrice without AS3 errors");
+        });
+    }
 }
