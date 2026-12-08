@@ -787,4 +787,21 @@ public sealed class ItemColoringDialogController : UiController
         }
         return false;
     }
+
+    // ---- user data (vfunc_45 @0x1419ada20) ------------------------------------------------------------------------------
+
+    /// <summary>vfunc_45 (@0x1419ada20, uiitemcoloringdialog.cpp:521-538): getTooltipFee returns BuildBillRows as an ASArray
+    /// of { category, detail, strPrice } for ItemColoringDialog.onRollOverFee.</summary>
+    public override object GetUserValue(string name, object[] args)
+    {
+        if (string.Equals(name, "getTooltipFee", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Host?.RT == null) return null;
+            var bill = BuildBillRows();
+            if (bill == null) return new AsArray(Host.RT);
+            var row = Host.Obj(("category", bill.Category), ("detail", bill.Detail), ("strPrice", bill.PriceText));
+            return new AsArray(Host.RT, new List<object>(1) { row });
+        }
+        return null;
+    }
 }

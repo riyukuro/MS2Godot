@@ -687,4 +687,47 @@ public class ItemColoringDialogTests
             "closing the Dye Workshop (RestoreAll) must keep the server-confirmed dyed colour");
         Assert.That(rt.Errors, Is.Empty);
     }
+
+    /// <summary>
+    /// UIItemColoringDialog::vfunc_45 (@0x1419ada20, uiitemcoloringdialog.cpp:523-527):
+    /// getTooltipFee returns BuildBillRows as an ASArray of { category, detail, strPrice }.
+    /// Driving ItemColoringDialog.onRollOverFee in uiitemcoloringdialog.swf populates and shows m_tooltip
+    /// with the basket's item name and price; an empty basket returns an empty array.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void GetTooltipFeePopulatesAndShowsFeeBreakdownTooltipOnRollOver()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Open());
+        r.C.FeePriceText = (_, a) => "price-" + a;
+        r.C.ItemName = id => "Item-" + id;
+
+        // Empty basket: getTooltipFee returns an empty array and does not show m_tooltip
+        var empty = r.C.GetUserValue("getTooltipFee", Array.Empty<object>()) as AsArray;
+        Assert.That(empty, Is.Not.Null, "empty basket must return an empty AsArray");
+        Assert.That(empty!.Length, Is.EqualTo(0));
+
+        // Add one item to the basket so m_save is enabled and m_fee has a breakdown
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemUid = 55;
+        r.Cu.EditItemId = 11400001;
+        Assert.That(r.C.OnCallback("onClickAddBasket", new object[] { "11400001" }), Is.True);
+
+        // Invoke onRollOverFee on the real movie entity (calls MS2DataModel.getUserData(..., "getTooltipFee"))
+        r.C.Host.Invoke(r.C.Host.Entity, "onRollOverFee", (object)null);
+        var tip = r.C.Host.Get(r.C.Host.Entity, "m_tooltip");
+        Assert.That(tip, Is.Not.Null, "onRollOverFee must build export_custom_tooltip from getTooltipFee");
+        Assert.That(Rt.ToBoolean(r.C.Host.Get(tip, "visible")), Is.True, "fee tooltip must be visible on hover");
+        var list = r.C.Host.Get(tip, "m_list");
+        Assert.That(list, Is.Not.Null);
+        Assert.That(Rt.ToString(r.C.Host.Get(r.C.Host.Get(list, "detail"), "text")), Does.Contain("Item-11400001"));
+        Assert.That(Rt.ToString(r.C.Host.Get(r.C.Host.Get(list, "price"), "text")), Is.EqualTo("price-700"));
+        Assert.That(Rt.ToString(r.C.Host.Get(r.C.Host.Get(list, "category"), "text")), Is.Not.EqualTo("category"));
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+
+        // Roll out hides the tooltip
+        r.C.Host.Invoke(r.C.Host.Entity, "onRollOutFee", (object)null);
+        Assert.That(Rt.ToBoolean(r.C.Host.Get(tip, "visible")), Is.False);
+    }
 }
