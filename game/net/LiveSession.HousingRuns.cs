@@ -1,3 +1,4 @@
+#if MS2_TESTHOOKS
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -389,3 +390,4 @@ public partial class LiveSession
         shot("bannerreserve_done.png");
     }
 }
+#endif
