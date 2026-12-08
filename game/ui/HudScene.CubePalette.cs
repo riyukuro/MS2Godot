@@ -32,12 +32,12 @@ public partial class HudScene
         if (want && !CubePaletteOpen)
         {
             OpenCubePalette(live);
-            if (oxQuizMovie != null) oxQuiz?.RefreshCoolTime();   // uiugccubepalettedialog.cpp:2507
+            OxQuiz?.RefreshCoolTime();   // uiugccubepalettedialog.cpp:2507
         }
         else if (!want && cubePaletteMovie != null)
         {
             CloseCubePalette();
-            if (oxQuizMovie != null) oxQuiz?.RefreshCoolTime();   // uiugccubepalettedialog.cpp:2496
+            OxQuiz?.RefreshCoolTime();   // uiugccubepalettedialog.cpp:2496
         }
         cubePalette?.Tick();
     }
