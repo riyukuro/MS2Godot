@@ -48,6 +48,8 @@ public sealed class LevelUpGuideController : UiController
     public event Action<int> OpenDungeonRoom;
     /// <summary>Another row's link: CUIService::FindObjectByName(link) as a UIDialog, opened (FUN_141924680).</summary>
     public event Action<string> OpenDialog;
+    /// <summary>FUN_140d73c60: shows the beginner reward confirmation box.</summary>
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
 
     readonly List<ushort> levelSteps = new();      // m_188
     readonly List<string> slots = new();           // m_1a8
@@ -154,13 +156,14 @@ public sealed class LevelUpGuideController : UiController
     }
 
     /// <summary>
-    /// vfunc_o178_8 (@0x140f84f30): while open, an updated quest with data is added again (addLevelGuide updates its entry):
-    /// a level guide quest to the bar, an event guide quest to the event panel.
+    /// vfunc_o178_8 (@0x140f84f30): while open, an updated type-3 quest with data (UIQuestEventDispatcher::vfunc_1/2/3,
+    /// uiquesteventlistener.cpp:225-277) is added again (addLevelGuide updates its entry): a level guide quest to the bar,
+    /// an event guide quest to the event panel.
     /// </summary>
     public void OnQuestUpdated(int id)
     {
         if (IsClosed || Host?.Entity == null) return;
-        if (Table?.Quest(id) is not { } q) return;
+        if (Table?.Quest(id) is not { Type: 3 } q) return;
         if (q.GuideType == 1)
         {
             var obj = new List<(string, object)>();
@@ -180,7 +183,8 @@ public sealed class LevelUpGuideController : UiController
     /// </summary>
     void ReceiveItem(int quest)
     {
-        if (State?.Get(quest) is not { Complete: true }) return;
+        // CQuest::IsComplete (@0x1416c63b0, questmanager_1.cpp:106-113) requires state 1 (active)
+        if (State?.Get(quest) is not { IsActive: true, Complete: true }) return;
         if (Table?.Quest(quest) is not { } q) return;
         if (!Model.HasLocalPlayer) return;
         if (q.GuideType == 1 && Pc.JobGroup == 1)
@@ -193,7 +197,7 @@ public sealed class LevelUpGuideController : UiController
                 SendGuideReward?.Invoke((int)d.ArgUInt(0, 0));
                 return true;
             };
-            MessageBoxQueue.Show(box);       // FUN_140d73c60
+            ShowBox(box);       // FUN_140d73c60
         }
         else SendGuideReward?.Invoke(quest);
     }
@@ -345,7 +349,8 @@ public sealed class LevelUpGuideController : UiController
         if (Table?.Quest(quest) is not { } q) return false;
         if (Host?.Entity == null) return false;
         var rec = State?.Get(quest);
-        string state = rec is { Complete: true } ? "active" : rec is { IsRewarded: true } ? "inactive" : "lock";
+        // CQuest::IsComplete (@0x1416c63b0, questmanager_1.cpp:106-113) requires state 1 (active); rewarded quests fall through to IsRewarded
+        string state = rec is { IsActive: true, Complete: true } ? "active" : rec is { IsRewarded: true } ? "inactive" : "lock";
         if (q.Conditions.Count == 0) return false;
         ushort level = QuestLevel(q);
         string levelStr = ClientFormat.Format(Model.Tables.Common(level == maxStep ? "s_recommend_contents_max_level" : "s_recommend_contents_level") ?? "", level);
