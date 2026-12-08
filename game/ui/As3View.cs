@@ -1685,7 +1685,7 @@ public partial class FieldText : Node2D
     bool filtersScript;
     string filtersKey;
     readonly List<FilterVals> filtersSeen = new();
-    readonly record struct FilterVals(bool Glow, uint Color, double BlurX, double BlurY, double Angle, double Distance, double Strength);
+    readonly record struct FilterVals(bool Glow, uint Color, double Alpha, double BlurX, double BlurY, double Angle, double Distance, double Strength);
 
     /// <summary>The key of each placement's filters (a symbol's placement is shared by every field placed from it: a new tooltip's
     /// fields no longer write the same filters out again).</summary>
@@ -1708,8 +1708,8 @@ public partial class FieldText : Node2D
         foreach (var x in a.Items)
         {
             FilterVals v;
-            if (x is AsDropShadowFilter d) v = new(false, d.color, d.blurX, d.blurY, d.angle, d.distance, d.strength);
-            else if (x is AsGlowFilter g) v = new(true, g.color, g.blurX, g.blurY, 0, 0, g.strength);
+            if (x is AsDropShadowFilter d) v = new(false, d.color, d.alpha, d.blurX, d.blurY, d.angle, d.distance, d.strength);
+            else if (x is AsGlowFilter g) v = new(true, g.color, g.alpha, g.blurX, g.blurY, 0, 0, g.strength);
             else continue;
             if (same && (n >= filtersSeen.Count || filtersSeen[n] != v)) same = false;
             if (!same) { if (n < filtersSeen.Count) filtersSeen[n] = v; else filtersSeen.Add(v); }
@@ -1731,14 +1731,23 @@ public partial class FieldText : Node2D
             switch (x)
             {
                 case AsDropShadowFilter d:
-                    list.Add(new JsonObject { ["type"] = "dropShadow", ["color"] = $"#{d.color & 0xffffff:x6}", ["blurX"] = d.blurX, ["blurY"] = d.blurY,
+                    list.Add(new JsonObject { ["type"] = "dropShadow", ["color"] = FilterColor(d.color, d.alpha), ["blurX"] = d.blurX, ["blurY"] = d.blurY,
                         ["angle"] = d.angle * Math.PI / 180, ["distance"] = d.distance, ["strength"] = d.strength });
                     break;
                 case AsGlowFilter g:
-                    list.Add(new JsonObject { ["type"] = "glow", ["color"] = $"#{g.color & 0xffffff:x6}", ["blurX"] = g.blurX, ["blurY"] = g.blurY,
+                    list.Add(new JsonObject { ["type"] = "glow", ["color"] = FilterColor(g.color, g.alpha), ["blurX"] = g.blurX, ["blurY"] = g.blurY,
                         ["strength"] = g.strength });
                     break;
             }
         return list;
+    }
+
+    /// <summary>A script filter's colour as the layout writes a placement's (Rgba.Hex: #rrggbb when opaque, else #rrggbbaa). The
+    /// alpha is the filter's Colors[0] alpha: DropShadowFilter::alphaSet / GlowFilter::alphaSet store (UByte)(value * 255)
+    /// (@0x14247aac0 / @0x14247aae0, sfr_as3_10.cpp:1218-1229), truncated, the low byte of the int.</summary>
+    internal static string FilterColor(uint color, double alpha)
+    {
+        byte a = unchecked((byte)(int)(alpha * 255));
+        return a == 255 ? $"#{color & 0xffffff:x6}" : $"#{color & 0xffffff:x6}{a:x2}";
     }
 }
