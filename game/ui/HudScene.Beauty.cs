@@ -115,6 +115,7 @@ public partial class HudScene
         {
             SyncCustomizeItem(beautyStyleFlow.Current?.Customize as BeautyCustomize, itemId);
             SyncCustomizeItem(itemEditFlow.Current?.Customize as BeautyCustomize, itemId);
+            itemColoringFlow.Current?.Customize?.SyncItemById(itemId);   // Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201)
             itemColoringFlow.Current?.OnItemDyed(itemId);
             itemEditFlow.Current?.OnItemUpdated();   // vfunc_24 @0x1419bd210
             beautyFlow.Current?.OnItemEvent(itemId);   // vfunc_24 (uibeautyshopdialog.cpp:896-925)

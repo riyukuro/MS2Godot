@@ -37,6 +37,8 @@ public interface IItemColoringCustomize
     BeautyColorItem GetModifiedAndSelect(long uid);
     /// <summary>The edit item's slot 0 colour (CItemExtraData::GetSlotPaletteId / GetSlotColorId), false without extra data.</summary>
     bool TryGetEditSlotColor(out uint palette, out uint color);
+    /// <summary>Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201) -> CloneItems::UpdateItem (:1045): keeps the dyed colour on RestoreUid / RestoreAll.</summary>
+    void SyncItemById(int itemId) { }
 }
 
 /// <summary>A worn, dyeable item of the dialog's list (BuildItems @0x1419ae170: guid, itemid, itemname, iconPath).</summary>
@@ -680,6 +682,7 @@ public sealed class ItemColoringDialogController : UiController
     public void OnItemDyed(int itemId)
     {
         if (Host?.Entity == null || Closing) return;
+        Customize?.SyncItemById(itemId);   // Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201) runs before UIItemColoringDialog::vfunc_24
         if (RemoveBasketItem(itemId) != null) AddPendingRequests(-1);
         Host.Invoke(Host.Entity, "removeBasketItem", itemId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (Basket.Count == 0) OnDyeApplied();

@@ -537,4 +537,154 @@ public class ItemColoringDialogTests
         Assert.That(cur["colorSelectedIndex"], Is.EqualTo(chosenIdx), "swatch index must match");
         Assert.That(cur["colorDetail"], Is.EqualTo(0), "matched swatch must stay in basic palette mode");
     }
+
+    /// <summary>
+    /// End-to-end Dye Workshop flow (uiitemcoloringdialog.cpp:1050-1118, :1017-1046, :578-591; customize.cpp:2201):
+    /// pick swatch -> add to basket -> open real uibilldialog (ShopKind 0) -> confirm -> sends Beauty mode 0x16
+    /// matching CCItemColoringPacket::ChangeColors -> OnItemDyed syncs Customize::CloneItems -> Leave() (RestoreAll)
+    /// keeps the newly dyed colour on the worn item instead of reverting it to the pre-dye snapshot.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void DyeCommitViaRealBillDialogSendsClientPacketAndPersistsColorAfterLeave()
+    {
+        Packs();
+        var tables = new GameTables(packs, "en");
+        Ms2.Ui.Items.ItemData dyeItem = null;
+        Ms2.Ui.Items.ItemModelTable.Model dyeModel = null;
+        IReadOnlyList<Ms2.Ui.Items.ColorPaletteTable.Color> rows = null;
+        for (int id = 11400001; id <= 11400500 && dyeItem == null; id++)
+        {
+            var d = tables.Items.Get(id);
+            if (d == null) continue;
+            var m = tables.ItemModels.ForItem(d);
+            if (m is not { ColorEnabled: true } || m.Palette == 0) continue;
+            var r = tables.ColorPalettes.Rows(m.Palette);
+            if (r.Count < 2) continue;
+            dyeItem = d; dyeModel = m; rows = r;
+        }
+        Assert.That(dyeItem, Is.Not.Null);
+
+        static Rgba FromWord(uint w) => new((byte)w, (byte)(w >> 8), (byte)(w >> 16), (byte)(w >> 24));
+        var c0 = rows![0];
+        var c1 = rows[1];
+        var origColor = new EquipColor(FromWord(c0.Ch0), FromWord(c0.Ch1), FromWord(c0.Ch2), c0.ColorSN, c0.PaletteId);
+        var dyedColor = new EquipColor(FromWord(c1.Ch0), FromWord(c1.Ch1), FromWord(c1.Ch2), c1.ColorSN, c1.PaletteId);
+        const long uid = 420099;
+        var avatar = new TestAvatar();
+        avatar.Items.Add(new EquipItem { Id = dyeItem!.Id, Uid = uid, Slot = EquipSlot.CL, Amount = 1, Color = origColor });
+        var cust = new BeautyCustomize(avatar);
+        var own = new ItemColoringOwnCustomize(cust, tables.ColorPalettes, _ => dyeModel!.FirstSlotType == 2);
+
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        model.Player.Merats = 5000;
+        BillDialogController billCtrl = null;
+        List<string> billErrors = null;
+        int sumCalls = 0;
+
+        ItemColoringDialogController ctrl = null;
+        ctrl = new ItemColoringDialogController
+        {
+            Customize = own,
+            Send = p => sent.Add(p),
+            ItemName = id => tables.ItemName(id) ?? ("item" + id),
+            FeePriceText = (_, a) => "p" + a,
+            EquippedRows = () => new[] { new ColoringRow(uid, dyeItem.Id, tables.ItemName(dyeItem.Id) ?? "dye", "") },
+            OpenBillDialog = b =>
+            {
+                billCtrl = new BillDialogController
+                {
+                    Data = new BillData
+                    {
+                        Answer = ctrl!.OnBillAnswer,
+                        Category = b.Category,
+                        Rows = new() { (b.Detail, b.PriceText) },
+                        ShopKind = 0,
+                        FeeType = b.Fee?.Type ?? 0,
+                        FeeItemId = b.Fee?.ItemId ?? 0,
+                        FeeIconTag = "",
+                        Price = b.Total,
+                        Checked = b.CouponOffered,
+                        CheckText = b.CouponLabel ?? "",
+                        Warning = tables.Common(0x997) ?? "",
+                    },
+                    HasPlayer = () => true,
+                    PriceText = (_, _, a, _) => "p" + a,
+                    ShopSale = (k, price, lv) => BillDialogController.ResolveShopSale(k, price, lv, coloring: ctrl),
+                    Wallet = () => new long[] { 5000, 0, 0, 0 },
+                    SumShown = (_, _, _, _) => sumCalls++,
+                };
+                var (brt, bp) = src.Open(billCtrl.Movie, r => r.Budget = 20_000_000);
+                bp.StageW = 1280; bp.StageH = 720;
+                bp.Translate = k => k.TrimStart('$');
+                var bhost = new UiHost(bp, billCtrl, model);
+                Assert.That(bhost.Load(), Is.True, "bill load: " + string.Join("; ", brt.Errors));
+                for (int i = 0; i < 10; i++) bp.Tick();
+                billErrors = brt.Errors.ToList();
+            },
+        };
+        var (rt, p) = src.Open(ctrl.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        p.Translate = k => k.TrimStart('$');
+        var host = new UiHost(p, ctrl, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 10; i++) p.Tick();
+
+        ctrl.OnPacket(new BeautyColoringPacket(1)
+        {
+            Kind = 3,
+            Shop = new BeautyShopData(506, 5, 0, false, 0, 0, false, new BeautyPayment(4, 0, 150, ""), new BeautyPayment(4, 0, 150, "")),
+        });
+        for (int i = 0; i < 5; i++) p.Tick();
+        ctrl.SelectItem(uid, 0);
+        for (int i = 0; i < 5; i++) p.Tick();
+
+        // Pick swatch 1, add to basket, open real bill dialog
+        ctrl.PreviewPaletteColor((uint)c1.PaletteId, (uint)c1.ColorSN);
+        ctrl.RefreshButtons();
+        Assert.That(ctrl.OnCallback("onClickAddBasket", new object[] { dyeItem.Id.ToString() }), Is.True);
+        Assert.That(ctrl.OnCallback("OnClickSave", Array.Empty<object>()), Is.True);
+
+        Assert.That(billCtrl, Is.Not.Null, "bill dialog opened");
+        Assert.That(billErrors, Is.Empty, "bill dialog built without AS3 errors");
+        Assert.That(sumCalls, Is.EqualTo(1), "bill dialog fired OnSetSumPrice");
+
+        // Confirm the bill -> sends Beauty mode 0x16
+        Assert.That(billCtrl!.OnCallback("OnSubmit", new object[] { 0.0, false }), Is.True);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        var req = sent[0] as BeautyColoringRequest;
+        Assert.That(req, Is.Not.Null, "sent BeautyColoringRequest (mode 0x16)");
+        Assert.That(req!.Items, Has.Length.EqualTo(1));
+        Assert.That((req.Items[0].ShopFlag, req.Items[0].FreeTry, req.Items[0].Uid, req.Items[0].ItemId),
+            Is.EqualTo((false, false, uid, dyeItem.Id)));
+
+        // Verify wire bytes match CCItemColoringPacket::ChangeColors (@0x140200950)
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        req.Write(w);
+        var reader = new Maple2.PacketLib.Tools.ByteReader(w.ToArray(), 0);
+        Assert.That(reader.ReadByte(), Is.EqualTo(0x16)); // mode
+        Assert.That(reader.ReadByte(), Is.EqualTo(1));    // count
+        Assert.That(reader.ReadByte(), Is.EqualTo(1));    // present
+        Assert.That(reader.ReadByte(), Is.EqualTo(0));    // shopFlag
+        Assert.That(reader.ReadByte(), Is.EqualTo(0));    // freeTry
+        Assert.That(reader.ReadByte(), Is.EqualTo(0));    // flag1a
+        Assert.That(reader.ReadInt(), Is.EqualTo(0));     // value1c
+        Assert.That(reader.ReadLong(), Is.EqualTo(0L));   // value20
+        Assert.That(reader.ReadLong(), Is.EqualTo(uid));
+        Assert.That(reader.ReadInt(), Is.EqualTo(dyeItem.Id));
+        Assert.That(reader.ReadEquipColor(), Is.EqualTo(dyedColor));
+        Assert.That(reader.Available, Is.EqualTo(0));
+
+        // Server answers with ItemUpdate -> OnItemDyed -> user closes Dye Workshop (Leave -> RestoreAll)
+        ctrl.OnItemDyed(dyeItem.Id);
+        Assert.That(ctrl.Basket, Is.Empty);
+        Assert.That(ctrl.Pending, Is.EqualTo(0));
+        Assert.That(ctrl.InputLocked, Is.False);
+        Assert.That(ctrl.Leave(), Is.True);
+
+        Assert.That(avatar.Items[0].Color, Is.EqualTo(dyedColor),
+            "closing the Dye Workshop (RestoreAll) must keep the server-confirmed dyed colour");
+        Assert.That(rt.Errors, Is.Empty);
+    }
 }
