@@ -4530,12 +4530,7 @@ public partial class LiveSession
                     Check($"{step}: the craft aims at the free cell 0x{key:x} (0x{aimed:x})", aimed == key);
                     Shot("cubeedit_aim.png");
 
-                    if (live.CubeCraft.Current?.Item?.ItemId != itemA)
-                    {
-                        Check($"{step}: craft holds {itemA} before place (held {live.CubeCraft.Current?.Item?.ItemId ?? 0})", false);
-                        live.SendCraftModeOff(); await until(() => !live.CubeCraft.InCubeMode, 60 * 5);
-                        continue;
-                    }
+                    if (!await live.ConfirmBuildItemBeforePlace(step, "place", itemA, hud, until, Check)) continue;
                     var stop = live.ConfirmPlacement();
                     await until(() => cells.TryCubeItemAtKey(key, out var it) && it?.ItemId == itemA, 60 * 5); await frames(30);
                     Check($"{step}: place: {stop}, cube {ItemAt(cells, key)} at 0x{key:x}", stop == Ms2.Ui.CubeCraftState.PlacementStop.Send && ItemAt(cells, key) == itemA);
@@ -4548,6 +4543,7 @@ public partial class LiveSession
                     Check($"{step}: rotate: {rs}, rotation {r0} -> {r1}", r1 != r0);
                     Shot("cubeedit_rotated.png");
 
+                    if (!await live.ConfirmBuildItemBeforePlace(step, "same-item check", itemA, hud, until, Check)) continue;
                     int before = notices.Count;
                     var same = live.ConfirmPlacement();
                     await frames(30);
@@ -4561,12 +4557,7 @@ public partial class LiveSession
                     guide = live.CubeCraft.Guide ?? guide;
                     guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
                     await frames(10);
-                    if (live.CubeCraft.Current?.Item?.ItemId != itemB)
-                    {
-                        Check($"{step}: craft holds {itemB} before replace (held {live.CubeCraft.Current?.Item?.ItemId ?? 0})", false);
-                        live.SendCraftModeOff(); await until(() => !live.CubeCraft.InCubeMode, 60 * 5);
-                        continue;
-                    }
+                    if (!await live.ConfirmBuildItemBeforePlace(step, "replace", itemB, hud, until, Check)) continue;
                     var rp = live.ConfirmPlacement();
                     await until(() => ItemAt(cells, key) == itemB, 60 * 5); await frames(30);
                     Check($"{step}: replace: {rp}, cube {ItemAt(cells, key)} at 0x{key:x} (held {live.CubeCraft.Current?.Item?.ItemId ?? 0})", rp == Ms2.Ui.CubeCraftState.PlacementStop.Send && ItemAt(cells, key) == itemB);
@@ -4594,12 +4585,7 @@ public partial class LiveSession
                     guide = live.CubeCraft.Guide ?? guide;
                     guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
                     await frames(10);
-                    if (live.CubeCraft.Current?.Item?.ItemId != itemA)
-                    {
-                        Check($"{step}: craft holds {itemA} before re-place (held {live.CubeCraft.Current?.Item?.ItemId ?? 0})", false);
-                        live.SendCraftModeOff(); await until(() => !live.CubeCraft.InCubeMode, 60 * 5);
-                        continue;
-                    }
+                    if (!await live.ConfirmBuildItemBeforePlace(step, "re-place", itemA, hud, until, Check)) continue;
                     live.ConfirmPlacement();
                     await until(() => ItemAt(cells, key) == itemA, 60 * 5); await frames(30);
                     cells.TryRotation(key, out float r2);

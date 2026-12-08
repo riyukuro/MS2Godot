@@ -379,15 +379,7 @@ public partial class LiveSession
                     int key = Ms2.Ui.CubeCell.Key(cx, cy, cz);
                     guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
                     await frames(10);
-                    if (CubeCraft.Current?.Item?.ItemId != item)
-                    {
-                        int held = CubeCraft.Current?.Item?.ItemId ?? 0;
-                        GD.Print($"live: home config {item}: craft item changed to {held} before place; aborting");
-                        check($"home config {item}: craft holds {item} before place (held {held})", false);
-                        SendCraftModeOff();
-                        await until(() => !CubeCraft.InCubeMode, 60 * 5);
-                        return true;
-                    }
+                    if (!await ConfirmBuildItemBeforePlace(step, "place", item, hud, until, check)) return true;
                     int Held() => cells.TryCubeItemAtKey(key, out var it) && it != null ? it.ItemId : 0;
                     var placed = ConfirmPlacement();
                     await until(() => Held() == item, 60 * 5);
