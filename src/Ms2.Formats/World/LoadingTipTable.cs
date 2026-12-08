@@ -19,7 +19,7 @@ public sealed class LoadingTipTable
     public LoadingTipTable(PackSet packs, GameStrings text, ReservedWords words = null, string locale = "KR")
     {
         var seen = new HashSet<string>();
-        foreach (var t in text.Rows("loadingdescription", "tip"))
+        foreach (var t in text.Rows("loadingdescription", "tip", available: true))
         {
             var loc = (string)t.Attribute("locale");
             if (!string.IsNullOrEmpty(loc) && !string.Equals(loc, locale, StringComparison.OrdinalIgnoreCase)) continue;

@@ -45,7 +45,7 @@ public class NpcScriptStringsTests
         long load = sw.ElapsedMilliseconds;
         var plain = new Dictionary<long, string>();
         foreach (var prefix in new[] { "scriptnpc", "scriptquest" })
-            foreach (var k in text.Rows(prefix))
+            foreach (var k in text.Rows(prefix, "key", available: true))
             {
                 // the load's rule: a real text wins over an untranslated marker, a marker alone is no text
                 if (!long.TryParse((string)k.Attribute("id"), out long id)) continue;

@@ -197,7 +197,7 @@ public sealed class NpcScriptTable
         // real text, as GameStrings.Table does; a marker no language has a real text for is no text, never the raw key
         var load = new Dictionary<long, string>();
         foreach (var prefix in new[] { "scriptnpc", "scriptquest" })
-            foreach (var k in text.Rows(prefix))
+            foreach (var k in text.Rows(prefix, "key", available: true))
             {
                 if (!long.TryParse((string)k.Attribute("id"), out long sid)) continue;
                 string name = (string)k.Attribute("name");
