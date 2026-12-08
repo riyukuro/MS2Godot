@@ -1350,25 +1350,22 @@ public sealed partial class MeratMarketDialogController
         return default;
     }
 
+    /// <summary>GetPriceType (@0x140ebf520, uimeratmarketcommon.cpp:735-748): returns the product's currency directly
+    /// unless Currency == 3 (dual currency), in which case buyBtnData.priceType takes precedence over flat priceType
+    /// (defaulting to 1 when null/undefined).</summary>
     int ExtractPriceType(object arg, MeratProduct p)
     {
+        if (p?.Kind == 0 && p.Premium is { Currency: not 3 } prem)
+            return prem.Currency == 2 ? 2 : 1;
         if (arg != null && arg is not string && !Rt.IsNullish(arg))
         {
-            var pt = Host.Get(arg, "priceType");
+            var btn = Host.Get(arg, "buyBtnData");
+            object pt = !Rt.IsNullish(btn) ? Host.Get(btn, "priceType") : null;
+            if (Rt.IsNullish(pt)) pt = Host.Get(arg, "priceType");
             if (!Rt.IsNullish(pt))
             {
                 int v = (int)Rt.ToNumber(pt);
                 if (v is 1 or 2) return v;
-            }
-            var btn = Host.Get(arg, "buyBtnData");
-            if (!Rt.IsNullish(btn))
-            {
-                var bpt = Host.Get(btn, "priceType");
-                if (!Rt.IsNullish(bpt))
-                {
-                    int v = (int)Rt.ToNumber(bpt);
-                    if (v is 1 or 2) return v;
-                }
             }
         }
         return ProductCurrency(p);

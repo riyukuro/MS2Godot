@@ -621,4 +621,89 @@ public partial class MeratMarketDialogTests
         Assert.That((bill.Rows[0].Price, bill.Rows[0].RandomPayback), Is.EqualTo((5530L, 0L)));
         Assert.That(errs, Is.Empty);
     }
+
+    /// <summary>GetPriceType (@0x140ebf520, uimeratmarketcommon.cpp:735-748): onClickBuy uses buyBtnData.priceType
+    /// (ahead of flat priceType) for dual-currency (Currency == 3) picked type 7 and type 8 products, and ignores
+    /// buyBtnData overrides for single-currency products; BuildBuyPacket carries RandomRate.</summary>
+    [Test, GameData]
+    public void OnClickBuyUsesBuyBtnDataPriceTypeForDualCurrencyAndIgnoresOverrideForSingleCurrency()
+    {
+        var (t, model) = Tables();
+        int item = OtherItem(t);
+        MarketBillParam bill = null;
+        var market = new MeratMarketDialogController
+        {
+            Send = _ => { },
+            Feature = f => f == 0x108,
+            Categories = ShopCategoryTable.Of(packs),
+            BlueBalance = () => 50000,
+            RedBalance = () => 50000,
+            OpenMarketBill = p => bill = p,
+            Buyer = new MeratBuyer { HasPlayer = () => true, JobGroup = () => 10, Level = () => 50, LevelCap = () => 99, ServerTime = () => Now },
+        };
+        var (host, errs, _) = Load(market, model);
+
+        var p8Dual = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(90000038, 0),
+            Premium = new MeratPremiumProduct
+            {
+                Id = 90000038, Type = 8, ItemId = item, Grade = 1, Currency = 3, Price = 7900, SalePrice = 7900, JobFlags = 0xfff,
+                RandomSale = 14, RandomRate = 30, RandomCount = 2, RandomSaleDay = Now,
+            },
+        };
+        var p7Dual = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(90000037, 0),
+            Premium = new MeratPremiumProduct
+            {
+                Id = 90000037, Type = 7, ItemId = item, Grade = 1, Currency = 3, Price = 1000, SalePrice = 800, JobFlags = 0xfff,
+                RandomSale = 5, RandomRate = 25, RandomCount = 2, RandomSaleDay = Now,
+            },
+        };
+        var p8BlueOnly = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(90000039, 0),
+            Premium = new MeratPremiumProduct
+            {
+                Id = 90000039, Type = 8, ItemId = item, Grade = 1, Currency = 1, Price = 7900, SalePrice = 7900, JobFlags = 0xfff,
+                RandomSale = 15, RandomRate = 20, RandomCount = 1, RandomSaleDay = Now,
+            },
+        };
+        market.Held.Apply(new MeretMarketBrowse { Mode = 0x65, Page = 0, Products = new List<MeratProduct> { p8Dual, p7Dual, p8BlueOnly } });
+
+        // Dual-currency type 8: buyBtnData.priceType 1 -> blue meret (payType 3)
+        market.OnCallback("onClickBuy", new object[] { host.Obj(("data", host.Obj(("productOID", "P_90000038"))), ("buyBtnData", host.Obj(("priceType", 1)))) });
+        Assert.That(bill, Is.Not.Null);
+        Assert.That((bill.Currency, bill.Rows[0].PayType, bill.Rows[0].Price), Is.EqualTo((3, 3, 5530L)));
+        Assert.That(MeratProductRules.BuildBuyPacket(bill.Rows[0], 1, 0, false, "", "").RandomRate, Is.EqualTo(30));
+
+        // Dual-currency type 8: buyBtnData.priceType 2 beats flat priceType 1 -> red meret (payType 9)
+        bill = null;
+        market.OnCallback("onClickBuy", new object[] { host.Obj(("data", host.Obj(("productOID", "P_90000038"))), ("priceType", 1), ("buyBtnData", host.Obj(("priceType", 2)))) });
+        Assert.That(bill, Is.Not.Null);
+        Assert.That((bill.Currency, bill.Rows[0].PayType, bill.Rows[0].Price), Is.EqualTo((9, 9, 5530L)));
+        Assert.That(MeratProductRules.BuildBuyPacket(bill.Rows[0], 1, 0, false, "", "").RandomRate, Is.EqualTo(30));
+
+        // Dual-currency type 7: buyBtnData.priceType 1 -> blue meret (3), price 800, payback 200
+        bill = null;
+        market.OnCallback("onClickBuy", new object[] { host.Obj(("data", host.Obj(("productOID", "P_90000037"))), ("buyBtnData", host.Obj(("priceType", 1)))) });
+        Assert.That(bill, Is.Not.Null);
+        Assert.That((bill.Currency, bill.Rows[0].PayType, bill.Rows[0].Price, bill.Rows[0].RandomPayback), Is.EqualTo((3, 3, 800L, 200L)));
+        Assert.That(MeratProductRules.BuildBuyPacket(bill.Rows[0], 1, 0, false, "", "").RandomRate, Is.EqualTo(25));
+
+        // Dual-currency type 7: buyBtnData.priceType 2 -> red meret (9), price 800, payback 200
+        bill = null;
+        market.OnCallback("onClickBuy", new object[] { host.Obj(("data", host.Obj(("productOID", "P_90000037"))), ("buyBtnData", host.Obj(("priceType", 2)))) });
+        Assert.That(bill, Is.Not.Null);
+        Assert.That((bill.Currency, bill.Rows[0].PayType, bill.Rows[0].Price, bill.Rows[0].RandomPayback), Is.EqualTo((9, 9, 800L, 200L)));
+        Assert.That(MeratProductRules.BuildBuyPacket(bill.Rows[0], 1, 0, false, "", "").RandomRate, Is.EqualTo(25));
+
+        // Single-currency (Currency == 1) ignores buyBtnData.priceType override (Currency == 3 guard)
+        bill = null;
+        market.OnCallback("onClickBuy", new object[] { host.Obj(("data", host.Obj(("productOID", "P_90000039"))), ("buyBtnData", host.Obj(("priceType", 2)))) });
+        Assert.That(bill, Is.Not.Null);
+        Assert.That((bill.Currency, bill.Rows[0].PayType, bill.Rows[0].Price), Is.EqualTo((3, 3, 6320L)));
+        Assert.That(errs, Is.Empty);
+    }
 }
