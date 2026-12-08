@@ -11,9 +11,8 @@ namespace Ms2Godot.Ui;
 /// otherwise; here the same test runs each frame. Its lists read the session's furnishing storage and cube stock
 /// (<see cref="Net.LiveSession.Furnishing"/>), whose item hub calls (scenestategame.cpp:2759-2794) reach its listener slots
 /// 14-16; ResponseCube 0x32 selects a cube by uid (:10699-10706), and the palette's keys come from the session's cube key reader.
-/// STILL-OPEN: the quick slot swap (CloseDialog 0x4e28 / OpenDialog), the ox quiz and home menu refreshes, the main player info's
-/// hide reason, the home info and housing point refreshes of FUN_140ef4330; the bag's item events (only the furnishing storage's
-/// reach the palette).
+/// FUN_140ef4330's swap is <see cref="ApplyCubePaletteSwap"/>.
+/// STILL-OPEN: the bag's item events (only the furnishing storage's reach the palette).
 /// </summary>
 public partial class HudScene
 {
@@ -70,6 +69,18 @@ public partial class HudScene
             EditDialogOpen = () => ugcItemEdit is { IsClosed: false },
             OpenEditDialog = item => OpenUgcItemEdit(item.Uid),
             ConfirmPlacement = () => live.ConfirmPlacement(),
+            LiftUp = () => live.CubeLiftStep(true),
+            LiftDown = () => live.CubeLiftStep(false),
+            MouseHasMode = () => Ms2Godot.Field.Active?.MouseMode ?? false,
+            ServerTime = () => live.ServerTime,
+            LastDontAskCubeBuy = () => GameOptions.Etc.LastCheckDontAskCubeBuy,
+            SaveDontAskCubeBuy = time =>
+            {
+                GameOptions.Etc.LastCheckDontAskCubeBuy = time;
+                GameOptions.SaveCharacterSettings();
+            },
+            PayText = (kind, amount) => Ms2.Ui.Shop.ShopController.FormatCurrencyPrice(tables, hudModel.IsFeatureEnabled(Feature.RedMerat),
+                kind == 3 && hudModel.IsFeatureEnabled(0x61) ? 10 : kind, amount),
             ToggleConstructHelp = () => SetConstructHelp(!ConstructHelpOpen),
             AdventureLevel = () => hudModel.IsFeatureEnabled(StageMargins.AdventureLevelFeature),
         };
@@ -86,7 +97,25 @@ public partial class HudScene
             if (cubePaletteMovie == m) CloseCubePalette();
         };
         uiRoot.AddChild(m);
+        ApplyCubePaletteSwap(true);
     }
+
+    /// <summary>FUN_140ef4330 (@0x140ef4330, uiugccubepalettedialog.cpp:2487-2519): the quick slot / main menu (0x4e28) goes
+    /// against the build palette (0x4f16), the main player info (0x4e5f) takes hide reason 1 while the palette is open
+    /// (SetHideReason(1, bShow)), and the OX quiz cool time (0x4f7d), the home menu (0x4f7c), the home info (0x4ed8,
+    /// FUN_1412c72d0 = <see cref="HomeInfoDialogController.Fill"/>) and the housing point fold button (0x4f28) refresh.</summary>
+    void ApplyCubePaletteSwap(bool paletteOpen)
+    {
+        if (gameMenuMovie != null && Godot.GodotObject.IsInstanceValid(gameMenuMovie)) gameMenuMovie.Visible = !paletteOpen;
+        playerInfo?.SetHideReason(1, !paletteOpen);
+        if (HomeMenuOpen) homeMenu.Refresh(paletteOpen);
+        if (oxQuizMovie != null && oxQuiz != null) oxQuiz.RefreshCoolTime();
+        if (HomeInfoOpen) homeInfo.Fill();
+        if (HousingPointOpen) housingPoint.RefreshFoldButton();
+    }
+
+    /// <summary>Build notice 0x22 (ShowBuildNotice, cubemapinformationservice_head.cpp:308-311): CUIService::ShowLackMeratAsk.</summary>
+    void LackMeratAsk() => SmartPushNotices.ShowLackMeratAsk();
 
     void OnCubePaletteAdded(FurnishingStock.Stored s) => cubePalette?.OnItemAdded(s.ItemId, s.Uid, s.Look?.Uid ?? 0);
     void OnCubePaletteRemoved(long uid) => cubePalette?.OnItemRemoved();
@@ -107,6 +136,7 @@ public partial class HudScene
 
     void CloseCubePalette()
     {
+        bool wasOpen = cubePaletteMovie != null;
         UnhookCubePalette();
         var c = cubePalette;
         var m = cubePaletteMovie;
@@ -116,5 +146,6 @@ public partial class HudScene
         if (m == null) return;
         m.Host.Unload();
         m.QueueFree();
+        if (wasOpen) ApplyCubePaletteSwap(false);
     }
 }

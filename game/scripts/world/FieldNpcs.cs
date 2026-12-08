@@ -210,6 +210,8 @@ public sealed class FieldNpcs
         readonly AnimationPlayer player;
         public FieldEntity Entity { get; }
         public readonly Node3D Root;
+        /// <summary>The model it draws (its scene root's name and transform, its bones).</summary>
+        public ModelData Model => model.md;
 
         /// <summary>The sequence it plays (m_currentSequenceID's name), null before the first.</summary>
         public string Sequence { get; private set; }

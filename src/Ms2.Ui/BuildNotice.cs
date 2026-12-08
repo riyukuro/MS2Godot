@@ -91,8 +91,8 @@ public static class BuildNotice
     /// ShowBuildNotice (@0x1410d6590, :306-325): message 0x22 opens the lack-merat box; message 1 shows nothing; any other
     /// plays its sound key (PlaySystemSound(key, "")) when it has one, then shows its text through
     /// ShowSystemNotice(text, 1, 1) unless the text is empty.
-    /// <para>STILL-OPEN: the lack-merat box (CUIService::ShowLackMeratAsk, s_err_lack_merat_ask) has no port, so 0x22
-    /// does nothing (<see cref="Outcome.LackMeratOpen"/>).</para>
+    /// <para>0x22 returns <see cref="Outcome.LackMeratOpen"/>: the host shows the lack-merat box (CUIService::ShowLackMeratAsk,
+    /// s_err_lack_merat_ask).</para>
     /// </summary>
     public static Outcome Show(int message, Action<string> playSound, Func<string, string> commonByKey, Action<string> showNotice)
     {

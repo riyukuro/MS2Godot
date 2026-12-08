@@ -162,6 +162,7 @@ public partial class HudScene : Node, IUiStageHost
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
             livePortals.SystemNoticeSink = SystemNoticeText;
+            livePortals.LackMeratAskSink = LackMeratAsk;
             livePortals.ChannelNoticeSink = ChannelNotice;
             livePortals.ChannelsChanged += ChannelsChanged;
             livePortals.GameToGameFailed += OnGameToGameFailed;
@@ -254,6 +255,7 @@ public partial class HudScene : Node, IUiStageHost
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
             if (livePortals.SystemNoticeSink == (Action<string>)SystemNoticeText) livePortals.SystemNoticeSink = null;
+            if (livePortals.LackMeratAskSink == (Action)LackMeratAsk) livePortals.LackMeratAskSink = null;
             if (livePortals.CastingBar == CastingBar) livePortals.CastingBar = null;
             if (livePortals.TaxiKey == (Action)TaxiKey) livePortals.TaxiKey = null;
             livePortals.CashCallFeature = null; livePortals.CashCallMerats = null;   // the exited scene's model stays out of the next scene's call

@@ -305,16 +305,19 @@ public partial class LiveSession
         GD.Print($"live: ResponseCube 0x{m.Mode:x} craft {CubeCraft.Current?.Mode} item {CubeCraft.Current?.Item?.ItemId ?? 0}");
     }
 
-    /// <summary>CSceneStateGame::OnGuideObject (scenestategame.cpp:12256-12366) for the construction guide of the own pc (type 0).
+    /// <summary>CSceneStateGame::OnGuideObject (scenestategame.cpp:12256-12366) for the construction guides (type 0).
     /// Create (mode 0) and remove (mode 1) need the owner pc, found by its character id (WorldService::FUN_141bd1530 compares
     /// PCBase::FUN_141656a80, the character id, worldservice_1.cpp:6211-6227, pc.cpp:1489), or the packet is dropped (:12268, :12322); the own guide is
     /// <see cref="Ms2.Ui.CubeCraftState.CreateGuide"/> (position = the owner's point + 50 in z, the packet's direction) and
     /// <see cref="Ms2.Ui.CubeCraftState.RemoveGuide"/>: a removed guide of the own pc with an active craft sends SendCraftModeOff
     /// and shows common text 0xbb2 (:12326-12333). Sync (mode 2) moves the guide to the record's point
     /// (<see cref="Ms2.Ui.CubeCraftState.ApplyGuideSync"/>).
+    /// Another pc's construction guide is that pc's guide (<see cref="RemoteLayer.OnConstructionGuideCreate"/>,
+    /// <see cref="RemoteLayer.OnConstructionGuideRemove"/>); a sync the own craft does not hold goes to the guide with that
+    /// id whoever owns it (FindObjectById, :12341-12350, <see cref="RemoteLayer.OnConstructionGuideSync"/>).
     /// The skill magic guides (type 2, every mode) go to <see cref="OnMagicGuideObject"/> first; fishing guides (type 1,
     /// local and remote PCs) go to <see cref="OnFishingGuide"/>.
-    /// STILL-OPEN: other pcs' construction guides, the construction guide's mode 3 (release), model
+    /// STILL-OPEN: the construction guide's mode 3 (release), model
     /// and flight/camera (the guide stays where the server first put it).</summary>
     void OnGuideObject(GuideObjectMessage m)
     {
@@ -322,19 +325,33 @@ public partial class LiveSession
         switch (m)
         {
             case GuideObjectMessage.Create c:
-                if (c.OwnerUid != CharacterId || c.Type != GuideObjectMessage.TypeConstruction || player == null || !IsInstanceValid(player)) return;
+                if (c.Type != GuideObjectMessage.TypeConstruction) return;
+                if (c.OwnerUid != CharacterId)
+                {
+                    // the owner pc is another player (FUN_141bd1530 finds any pc, :12268-12274)
+                    if (remote?.OnConstructionGuideCreate(c.OwnerUid, c.GuideId, new System.Numerics.Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z), c.ItemId) == true && LiveCheck)
+                        GD.Print($"live: GuideObject create {c.GuideId} of {c.OwnerUid}");
+                    return;
+                }
+                if (player == null || !IsInstanceValid(player)) return;
                 CubeCraft.CreateGuide(c.GuideId, c.OwnerUid, CubeCraft.Owner.Point,
                     new System.Numerics.Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z), c.ItemId);
                 GD.Print($"live: GuideObject create {c.GuideId} item {c.ItemId}");
                 break;
             case GuideObjectMessage.Remove rm:
-                if (rm.OwnerUid != CharacterId) return;
+                if (rm.OwnerUid != CharacterId)
+                {
+                    // another pc's guide goes; no craft of the local pc ends (:12334 tests the local pc)
+                    if (remote?.OnConstructionGuideRemove(rm.OwnerUid, rm.GuideId) == true && LiveCheck) GD.Print($"live: GuideObject remove {rm.GuideId} of {rm.OwnerUid}");
+                    return;
+                }
                 var removal = CubeCraft.RemoveGuide(rm.GuideId, true, Me.Dead);
                 GD.Print($"live: GuideObject remove {rm.GuideId}: {removal}");
                 if (removal == Ms2.Ui.CubeCraftState.GuideRemoval.SendCraftModeOff) EndCraftForRemovedGuide();
                 break;
             case GuideObjectMessage.Sync sy:
-                if (CubeCraft.ApplyGuideSync(sy.GuideId, sy.Records) && LiveCheck) GD.Print($"live: GuideObject sync {sy.GuideId}");
+                if (CubeCraft.ApplyGuideSync(sy.GuideId, sy.Records)) { if (LiveCheck) GD.Print($"live: GuideObject sync {sy.GuideId}"); }
+                else remote?.OnConstructionGuideSync(sy.GuideId, sy.Records);
                 break;
         }
     }
@@ -1395,7 +1412,7 @@ public partial class LiveSession
     public void ShowBuildNotice(int message)
     {
         var shown = BuildNotice.Show(message, key => FieldAudio.Instance?.PlayUi(key), MessageBoxData.CommonByKey, SystemNoticeSink);
-        if (shown == BuildNotice.Outcome.LackMeratOpen) GD.Print("live: STILL-OPEN the lack-merat box (build notice 0x22); nothing shown");
+        if (shown == BuildNotice.Outcome.LackMeratOpen) LackMeratAskSink?.Invoke();   // CUIService::FUN_141add1f0, cubemapinformationservice_head.cpp:308-311
     }
 
     /// <summary>PutDownLiftableAction::vfunc_1 (@0x14095aa70) from the pc's (or ridee's) point and facing.</summary>

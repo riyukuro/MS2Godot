@@ -235,6 +235,144 @@ public class UgcCubePaletteDialogTests
 
     [TestCaseSource(nameof(Sets))]
     [GameData]
+    public void SpaceAsksWithTheBuyBoxAndPlacesWithoutABalanceCheck(string set)
+    {
+        // FUN_140ef2fb0 (uiugccubepalettedialog.cpp:2219-2300), its box callback FUN_140eec410 (:1303-1316) and
+        // GetBuyCubeConfirmMessage (:2534-2559)
+        var r = Open();
+        var c = r.C;
+        c.Tick();
+        var cube = c.Holder.Cubes.FirstOrDefault(x => x.Buyable && !x.IsLocked && x.SalePrice > 0 && x.OwnedCount <= x.StockAndPlacedCount);
+        Assume.That(cube, Is.Not.Null, "a buyable cube with a price");
+        c.Holder.SelectByIndex(cube.Index);
+        int placed = 0;
+        long serverNow = 1_765_000_000, dontAsk = 0;
+        var saved = new List<long>();
+        bool idle = true, jp = false;
+        c.ConfirmPlacement = () => placed++;
+        c.ServerTime = () => serverNow;
+        c.LastDontAskCubeBuy = () => dontAsk;
+        c.SaveDontAskCubeBuy = saved.Add;
+        c.NoBoxShown = () => idle;
+        c.RegionJp = () => jp;
+        c.PayText = (kind, amount) => $"pay{kind}:{amount}";
+
+        // the first tick asked for a cube: nothing while the craft's request is pending
+        Assert.That(r.Craft.Current.RequestPending, Is.True, "RequestCube set m_bPending (cubecraft_2.cpp:602)");
+        Assert.That(c.HotKey(0x39), Is.True, "the key is the palette's");
+        Assert.That((r.Boxes.Count, placed, r.Notices.Count), Is.EqualTo((0, 0, 0)));
+        r.Craft.SetCraftItem(cube.Info);
+        Assert.That(r.Craft.Current.RequestPending, Is.False, "SetCurrentItem clears it (:710)");
+
+        // box 0x1a, yes/no, the cube as its item at the sale price, the "don't ask" check; no balance is read
+        Assert.That(c.PlaceOrBuySelected(), Is.True);
+        Assert.That(placed, Is.EqualTo(0), "the box asks first");
+        var box = r.Boxes.Single();
+        Assert.That(box.Type, Is.EqualTo(0x1a));
+        Assert.That(box.Check0Enabled, Is.True);
+        Assert.That(box.Msg, Is.EqualTo(c.BuyCubeConfirmText(cube)));
+        Assert.That(box.Msg, Does.Contain($"pay{cube.PriceCount}:{cube.SalePrice}"));
+        Assert.That(box.Strike, cube.SalePrice < cube.OriginPrice ? Is.Not.Null.And.Not.Empty : Is.Null.Or.Empty);
+        Assert.That(box.Callback(1, box), Is.True);
+        Assert.That((placed, saved.Count), Is.EqualTo((0, 0)), "no: nothing");
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That((placed, saved.Count), Is.EqualTo((1, 0)), "yes without the check: placed, no time kept");
+        box.SetCheckbox0(box.Check0, true);
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That((placed, saved.Single()), Is.EqualTo((2, serverNow)), "yes with the check keeps the server time");
+
+        // another box up: nothing
+        r.Boxes.Clear();
+        idle = false;
+        Assert.That(c.PlaceOrBuySelected(), Is.False);
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 2)));
+        idle = true;
+
+        // JP: the check box is disabled
+        jp = true;
+        Assert.That(c.PlaceOrBuySelected(), Is.True);
+        Assert.That(r.Boxes.Single().Check0Enabled, Is.False);
+        r.Boxes.Clear();
+        jp = false;
+
+        // "don't ask" checked less than a day (0x15180 s) ago: placed at once; a day later the box is back
+        dontAsk = serverNow - 0x15180 + 1;
+        Assert.That(c.PlaceOrBuySelected(), Is.True);
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 3)));
+        dontAsk = serverNow - 0x15180;
+        Assert.That(c.PlaceOrBuySelected(), Is.True);
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((1, 3)));
+        r.Boxes.Clear();
+        dontAsk = 0;
+
+        // the construction unlocked or the owner's house places without a box
+        r.Craft.ConstructionUnlockOnEnter = () => true;
+        r.Craft.Set(0, 0, null, dead: false);
+        r.Craft.Set(1, 0, cube.Info, dead: false);
+        Assume.That(r.Craft.ConstructionUnlocked, Is.True);
+        Assert.That(c.PlaceOrBuySelected(), Is.True);
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 4)));
+        Assert.That(r.Notices, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void SpacePlacesAFreeCubeAndRefusesALockedOrUnbuyableOne(string set)
+    {
+        var r = Open();
+        var c = r.C;
+        c.Tick();
+        int placed = 0;
+        c.ConfirmPlacement = () => placed++;
+        c.NoBoxShown = () => true;
+        c.ServerTime = () => 1_765_000_000;
+        var free = c.Holder.Cubes.FirstOrDefault(x => x.Buyable && !x.IsLocked && x.SalePrice == 0 && x.OwnedCount <= x.StockAndPlacedCount);
+        var paid = c.Holder.Cubes.First(x => x.Buyable && !x.IsLocked && x.SalePrice > 0);
+        r.Craft.SetCraftItem(c.Holder.Cubes[0].Info);
+
+        if (free != null)
+        {
+            c.Holder.SelectByIndex(free.Index);
+            Assert.That(c.PlaceOrBuySelected(), Is.True, "price 0 places without a box");
+            Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 1)));
+            placed = 0;
+        }
+        // a sale price of 0 places too (:2249)
+        r.Ctx.SalePrice = _ => 0;
+        c.Holder.SelectByIndex(paid.Index);
+        Assert.That(c.PlaceOrBuySelected(), Is.True);
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 1)));
+        r.Ctx.SalePrice = null;
+
+        // plot mode 1 or 3 places without a box
+        r.Ctx.PlotMode = () => 3;
+        Assert.That(c.PlaceOrBuySelected(), Is.True);
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 2)));
+        r.Ctx.PlotMode = null;
+
+        // locked: notice 0xcac
+        r.Ctx.CubeLocked = id => id == paid.ItemId;
+        Assert.That(c.PlaceOrBuySelected(), Is.False);
+        Assert.That(r.Notices, Is.EqualTo(new[] { 0xcac }));
+        r.Ctx.CubeLocked = null;
+
+        // not buyable (a housing row without a price) and nothing owned: notice 0xcad
+        var unbuyable = c.Holder.Cubes.FirstOrDefault(x => !x.Buyable && !x.IsLocked && x.OwnedCount <= x.StockAndPlacedCount);
+        if (unbuyable != null)
+        {
+            c.Holder.SelectByIndex(unbuyable.Index);
+            Assert.That(c.PlaceOrBuySelected(), Is.False);
+            Assert.That(r.Notices, Is.EqualTo(new[] { 0xcac, 0xcad }));
+        }
+        Assert.That((r.Boxes.Count, placed), Is.EqualTo((0, 2)));
+
+        // no craft: nothing
+        r.Craft.Set(0, 0, null, dead: false);
+        Assert.That(c.PlaceOrBuySelected(), Is.False);
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void TheCloseDropsTheFocusTheTimerAndTheFilter(string set)
     {
         var r = Open();

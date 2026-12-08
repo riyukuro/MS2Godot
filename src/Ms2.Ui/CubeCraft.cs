@@ -40,6 +40,10 @@ public sealed class CubeCraftState
     {
         /// <summary>m_nMode (GetMode @0x1410a8a90); SetMode (@0x1410aa550, cubecraft_2.cpp:693) writes it.</summary>
         public int Mode { get; internal set; }
+        /// <summary>m_bPending (GetPending @cubecraft_2.cpp:735): false in the ctor (:287), true once RequestCube asked the
+        /// server for an item (:602), false again when SetCurrentItem answers (:710). The palette's Space does nothing
+        /// while it is set (uiugccubepalettedialog.cpp:2227).</summary>
+        public bool RequestPending { get; internal set; }
         /// <summary>m_spItem: the CubeItemInfo the craft was made with; SetCurrentItem (@0x1410aa5c0, :708) copies into it.</summary>
         public CubeItemInfo Item { get; internal set; }
         /// <summary>FUN_1410a8ab0 (cubecraft_2.cpp:332): mode 2, the craft of a lifted cube.</summary>
@@ -293,6 +297,7 @@ public sealed class CubeCraftState
     {
         var c = Current;
         if (c == null) return false;
+        c.RequestPending = false;   // m_bPending = false (cubecraft_2.cpp:710)
         c.Item ??= new CubeItemInfo();
         if (info == null)
         {

@@ -38,8 +38,16 @@ public partial class LiveSession
         if (mb.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown)) return;
         if (Ms2Godot.Ui.As3View.AnyMouseOverUi(GetViewport())) return;
         var (up, down) = LiftLimits;
-        int refused = CubeCraft.LiftStep(mb.ButtonIndex == MouseButton.WheelUp, up, down);
-        GD.Print($"live: cube lift {(mb.ButtonIndex == MouseButton.WheelUp ? "up" : "down")}: {(refused == 0 ? $"lift {CubeCraft.Current?.Lift}" : $"refused (notice 0x{refused:x})")}");
+        CubeLiftStep(mb.ButtonIndex == MouseButton.WheelUp);
+    }
+
+    /// <summary>Steps the cube craft lift up or down within ClientConstants CubeLiftHeightLimitUp/Down and displays refusal notice.</summary>
+    public void CubeLiftStep(bool upDir)
+    {
+        if (!CubeCraft.InCubeMode) return;
+        var (up, down) = LiftLimits;
+        int refused = CubeCraft.LiftStep(upDir, up, down);
+        GD.Print($"live: cube lift {(upDir ? "up" : "down")}: {(refused == 0 ? $"lift {CubeCraft.Current?.Lift}" : $"refused (notice 0x{refused:x})")}");
         if (refused == 0) return;
         string text = MessageBoxData.Common(refused);      // FUN_141275260(id, 1, 1)
         if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
@@ -50,9 +58,9 @@ public partial class LiveSession
     /// (DIK 0x12, the remove), R (0x13, the rotate) and C (0x2e, the home action), each refused while
     /// CGuideManager::IsActionRestricted holds its key; these three run on the session's cube craft. The palette's own keys go
     /// to the open palette (<see cref="PaletteHotKey"/>, <see cref="Ms2.Ui.Hud.UgcCubePaletteDialogController.HotKey"/>):
-    /// A (0x1e, guarded) and F (0x21, guarded), then the digit row map (DIK 2-11, unguarded, :1702-1711).
-    /// STILL-OPEN: Space (0x39, the buy), W (0x11) and S (0x1f), the page keys 0x7a / 0x7f, and A's mouse mode check
-    /// (CMouseController::HasMode).
+    /// Space (0x39, guide 0x493ed), A (0x1e), F (0x21), W (0x11) and S (0x1f) with their mouse mode checks, the page keys
+    /// 0x7a / 0x7f, then the digit row map (DIK 2-11, unguarded, :1702-1711). All of them are the palette dialog's key handler,
+    /// so with no palette open (no <see cref="PaletteHotKey"/>) none is taken.
     /// </summary>
     /// <summary>The open palette's <see cref="Ms2.Ui.Hud.UgcCubePaletteDialogController.HotKey"/>; true = taken.</summary>
     public Func<int, bool> PaletteHotKey;
@@ -71,14 +79,23 @@ public partial class LiveSession
         if (k.CtrlPressed || k.AltPressed || k.ShiftPressed) return false;
         int dik = k.PhysicalKeycode switch
         {
-            Key.E => 0x12, Key.R => 0x13, Key.C => 0x2e, Key.A => 0x1e, Key.F => 0x21,
+            Key.Space => 0x39, Key.E => 0x12, Key.R => 0x13, Key.C => 0x2e, Key.A => 0x1e, Key.F => 0x21,
+            Key.W => 0x11, Key.S => 0x1f, Key.Pageup => 0x7a, Key.Pagedown => 0x7f,
             >= Key.Key1 and <= Key.Key9 => 2 + (int)(k.PhysicalKeycode - Key.Key1), Key.Key0 => 11,
             _ => 0,
         };
         if (dik == 0) return false;
+        // FUN_140eee630 is the palette dialog's vfunc_13 (:1623): E, R and C too are only read while the palette is open
+        if (PaletteHotKey == null) return false;
         bool digit = dik is >= 2 and <= 11;
+        // UIUGCCubePaletteDialog::FUN_140eee630 (uiugccubepalettedialog.cpp:1626-1700): Space checks guide 0x493ed, other non-digits check dik
+        if (dik == 0x39)
+        {
+            if (guide != null && guide.IsActionRestricted(0x493ed)) return false;
+            return PaletteHotKey?.Invoke(dik) == true;
+        }
         if (!digit && guide != null && guide.IsActionRestricted(dik)) return false;
-        if (dik is 0x1e or 0x21 || digit) return PaletteHotKey?.Invoke(dik) == true;
+        if (dik is 0x1e or 0x21 or 0x11 or 0x1f or 0x7a or 0x7f || digit) return PaletteHotKey?.Invoke(dik) == true;
         if (dik == 0x12) CubeRemoveKey();
         else if (dik == 0x13) CubeRotate();
         else CubeHomeAction();

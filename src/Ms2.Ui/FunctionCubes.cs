@@ -151,6 +151,8 @@ public sealed class FunctionCubes
 
     /// <summary>A cube was added (AddCube) or removed (RemoveCube); the host follows it (the booty popups, the action key).</summary>
     public Action<Cube> Added, Removed;
+    /// <summary>A cube's state changed (<see cref="SetState"/> / <see cref="Apply(FunctionCubeState)"/> / <see cref="EndOfSequence"/>); animated cubes follow its sequence and sound.</summary>
+    public Action<Cube> StateChanged;
 
     /// <summary>A nest's pet was made (SpawnPet / ChangePetLevel → OnObjectCreated) or removed (FUN_141bbb7f0: the swap and
     /// the nest's dtor @0x14122b260, :1774-1781). The host draws the pet and its slime event bar.</summary>
@@ -361,6 +363,15 @@ public sealed class FunctionCubes
         if (c.State is 3 or 4 or 5) SetState(c, StillOf(c.State), false);
     }
 
+    /// <summary>Instance form of <see cref="EndOfSequence(Cube)"/> that also notifies <see cref="StateChanged"/>.</summary>
+    public bool CompleteMoveSequence(string cubeId)
+    {
+        if (Find(cubeId) is not { } c || c.State is not (3 or 4 or 5)) return false;
+        SetState(c, StillOf(c.State), false);
+        StateChanged?.Invoke(c);
+        return true;
+    }
+
     /// <summary>
     /// ReadCubeState (@0x141230310) applied: the cube of the id, else its pending twin, else nothing (the client reads no
     /// more of the record; <see cref="FunctionCubeReply"/> reads it whole). The flag turns the state into its move; a
@@ -377,7 +388,7 @@ public sealed class FunctionCubes
         }
         int state = s.Flag ? MoveOf(s.State) : s.State;
         if (isPending) { c.State = state; c.StateSet = true; }
-        else SetState(c, state, false);
+        else { SetState(c, state, false); StateChanged?.Invoke(c); }
         // CNurturingCubeObject::vfunc_1: ChangePetLevel (no pet on a pending nest), then the fields
         if (c.Nurture != null && s.Nurture is { } r)
         {
