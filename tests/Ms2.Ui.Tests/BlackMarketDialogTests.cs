@@ -513,4 +513,44 @@ public class BlackMarketDialogTests
         Assert.That(BlackMarketDialogController.FormatPercent(505), Is.EqualTo("5.50"));   // "5.5" parsed: the client drops the 0
         Assert.That(BlackMarketDialogController.FormatPercent(0), Is.EqualTo("0"));
     }
+
+    [Test]
+    [GameData]
+    public void MesoMarketNumberWordUsesActiveLanguageGrouping()
+    {
+        // localepath.cpp:406 GetDigitGroupSize (4 digits for KR/JP/CN, 3 for EN/NA) + uihelpers.cpp:447 GetNumberText.
+        // 10,000,000 under KR (lang 0) maps to group 1 ("1,000" in s_number_string_0010), not group 2 ("10" in s_number_string_0100).
+        var r = new Rig(meso: true);
+        if (tables.MesoMarketProductUnit.Count == 0) Assert.Ignore("this data has no meso market units");
+        long baseUnit = tables.MesoMarketBasePrice;
+        Assert.That(baseUnit, Is.GreaterThanOrEqualTo(1_000_000L));
+
+        string expectedDefault = NumberText.GetNumberText(baseUnit, k => tables.Common(k) ?? "", tables.LanguageId);
+        string krWord = NumberText.GetNumberText(baseUnit, k => tables.Common(k) ?? "", 0);
+        string enWord = NumberText.GetNumberText(baseUnit, k => tables.Common(k) ?? "", 2);
+        Assert.That(krWord, Is.Not.EqualTo(enWord), "KR 4-digit and EN 3-digit groupings differ for >= 1,000,000");
+
+        // Default (tables.LanguageId): KR data uses 4-digit grouping, GMS2/EN uses 3-digit grouping
+        r.MesoLimits();
+        r.C.OnCallback("onChangeTab", new object[] { 3 });
+        var title = r.MesoChild("m_mesoRegisterPage", "m_unitPriceTitle");
+        Assert.That(title, Is.Not.Null);
+        string htmlDefault = Rt.ToString(r.H.Get(title, "htmlText")) ?? "";
+        Assert.That(htmlDefault, Does.Contain(expectedDefault), "register page unit price title uses tables.LanguageId grouping");
+
+        // Explicit Language override to KR (0) vs EN (2)
+        var rKr = new Rig(meso: true);
+        rKr.C.Language = () => 0;
+        rKr.MesoLimits();
+        rKr.C.OnCallback("onChangeTab", new object[] { 3 });
+        string htmlKr = Rt.ToString(rKr.H.Get(rKr.MesoChild("m_mesoRegisterPage", "m_unitPriceTitle"), "htmlText")) ?? "";
+        Assert.That(htmlKr, Does.Contain(krWord), "KR language uses 4-digit grouping");
+
+        var rEn = new Rig(meso: true);
+        rEn.C.Language = () => 2;
+        rEn.MesoLimits();
+        rEn.C.OnCallback("onChangeTab", new object[] { 3 });
+        string htmlEn = Rt.ToString(rEn.H.Get(rEn.MesoChild("m_mesoRegisterPage", "m_unitPriceTitle"), "htmlText")) ?? "";
+        Assert.That(htmlEn, Does.Contain(enWord), "EN language uses 3-digit grouping");
+    }
 }

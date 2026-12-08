@@ -212,6 +212,9 @@ public class TradeTests
         Assert.That(NumberText.NumberString("1000005", Key, 2), Is.EqualTo("s_number_string_0101|5|0|1"));
         // language 0 (4 digits a group): 120000 -> 0, 12
         Assert.That(NumberText.NumberString("120000", Key, 0), Is.EqualTo("s_number_string_0010|0|12|0"));
+        // 10,000,000: KR (lang 0) -> group 1 = 1,000 (mask 0010); EN (lang 2) -> group 2 = 10 (mask 0100)
+        Assert.That(NumberText.GetNumberText(10_000_000, Key, 0), Is.EqualTo("s_number_string_0010|0|1,000|0"));
+        Assert.That(NumberText.GetNumberText(10_000_000, Key, 2), Is.EqualTo("s_number_string_0100|0|0|10"));
         Assert.That(NumberText.DigitGroupSize(1), Is.EqualTo(4));
         Assert.That(NumberText.DigitGroupSize(4), Is.EqualTo(3));
     }

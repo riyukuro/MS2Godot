@@ -169,6 +169,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
     public Action<string> OpenUrl = _ => { };
     /// <summary>DAT_143ab2943, the account's state byte (7 = the state that may buy with feature 0x111).</summary>
     public Func<int> AccountState = () => 7;
+    /// <summary>GetLanguage (@0x1406516b0, localepath.cpp:388): active client language id for GetDigitGroupSize (localepath.cpp:406).</summary>
+    public Func<int> Language;
 
     /// <summary>OnDetailButtonClick (@0x1418d1430): only on the one-unit meso search or the meso register page; the
     /// MesoMarketTokenDetailUrl opened in the browser, nothing when it is empty.</summary>
@@ -489,8 +491,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
     void SetPageText(object page, string name, string text) => Host.Set(PageChild(page, name), "text", text);
     void SetPageHtml(object page, string name, string text) => Host.Set(PageChild(page, name), "htmlText", text);
 
-    /// <summary>GetNumberText (the meso amount with its unit word).</summary>
-    string NumberWord(long n) => NumberText.GetNumberText(n, CommonKey);
+    /// <summary>GetNumberText (@0x1412757d0, unit_141274d10_uihelpers.cpp:447): the meso amount with its unit word in the active language's digit grouping.</summary>
+    string NumberWord(long n) => NumberText.GetNumberText(n, CommonKey, Language?.Invoke() ?? Model?.Tables.LanguageId ?? NumberText.DefaultLanguage);
 
     /// <summary>FUN_14028dfa0(key, args): the common string of the key formatted with the arguments.</summary>
     string KeyFormat(string key, params object[] args) => ClientFormat.Format(CommonKey(key), args);
