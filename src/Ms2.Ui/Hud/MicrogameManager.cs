@@ -96,14 +96,33 @@ public sealed class MicrogameManager
     public bool RequestBoxOpen => request != null;
     public bool WaitingBoxOpen => waiting != null;
 
-    /// <summary>Back to the idle state (vfunc_59(1, 0, 0, 0)).</summary>
+    /// <summary>Back to the idle state (vfunc_59(1, 0, 0, 0)), closing any open waiting or request box so a forced state exit
+    /// (partner left, hit, death, event end) never leaves a stale microgame prompt stuck open.</summary>
     public void ToIdle()
     {
+        CloseWaiting();
+        CloseRequest();
         State = StateIdle;
         Partner = 0;
         SubState = 0;
         BannerId = 0;
         StateChanged?.Invoke();
+    }
+
+    /// <summary>GameEventRpsCli::vfunc_6 (@0x140ce5990, gameeventcli.cpp:1009-1019): when the RPS event ends, leave
+    /// StateMicroGameRps (0x3c) or StateBanner (0x3b) with banner id 1 to StateIdle.</summary>
+    public void OnRpsEventEnded()
+    {
+        if (State == StateRps || (State == StateBanner && BannerId == BannerRps))
+            ToIdle();
+    }
+
+    /// <summary>GameEventCoupleDanceCli::vfunc_6 (@0x140ce5ca0, gameeventcli.cpp:1056-1066): when the Couple Dance event ends,
+    /// leave StateMicroGameCoupleDance (0x45) or StateBanner (0x3b) with banner id 2 to StateIdle.</summary>
+    public void OnDanceEventEnded()
+    {
+        if (State == StateDance || (State == StateBanner && BannerId == BannerDance))
+            ToIdle();
     }
 
     void Enter(int state, long partner, int sub)
