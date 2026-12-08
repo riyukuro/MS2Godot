@@ -1734,7 +1734,7 @@ public class BeautyShopDialogTests
             Kind = BeautyShopDialogController.PageItems,
             SlotCount = 3,
             Context = 1,
-            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, 0, false, couponId, 0, false, Pay, Recolor),
+            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, couponId, false, 0, 0, false, Pay, Recolor),
         });
         r.C.ClickSave();
 
