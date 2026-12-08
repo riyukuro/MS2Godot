@@ -226,9 +226,13 @@ public class VipGoodsShopDialogTests
 
             var billCtrl = new MarketBillDialogController { Text = k => k, TextId = _ => "{0}" };
             billCtrl.SetParam(billParam);
-            var billHost = HudTests.Load(billCtrl, model);
+            var (billRt, billPlayer) = src.Open(billCtrl.Movie, x => x.Budget = 20_000_000);
+            billPlayer.StageW = 1920; billPlayer.StageH = 1080;
+            var billHost = new UiHost(billPlayer, billCtrl, model);
+            Assert.That(billHost.Load(), Is.True, "bill load: " + string.Join("; ", billRt.Errors));
             try
             {
+                for (int i = 0; i < 30; i++) billPlayer.Tick();
                 var row0Tip = billCtrl.GetTooltip(new object[] { billHost.Obj(("itemName", "vip")), 0 });
                 Assert.That(row0Tip, Is.Not.Null, "bill row 0 must return VIP effect tooltip");
                 if (withBonus.BonusItemIds.Count > 0)
