@@ -2160,4 +2160,80 @@ public partial class MeratMarketDialogTests
         Assert.That(sent.OfType<MeretMarketFindRequest>(), Is.Empty);
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    [Test, GameData]
+    public void WalletRefreshesBlueAndRedMeratWhileOpen()
+    {
+        // uimeratmarketdialog.cpp:1244-1255 (vfunc_oa0_14 / vfunc_oa0_15): updateBlueMerat / updateRedMerat on wallet changes.
+        var (_, model) = Tables();
+        long blue = 200_000, red = 5_000;
+        var c = new MeratMarketDialogController
+        {
+            Feature = _ => true,
+            RedEnabled = true,
+            BlueBalance = () => blue,
+            RedBalance = () => red,
+        };
+        var (h, _, _) = Load(c, model);
+        var bottom = h.Child("m_bottomMerat");
+        Assert.That(bottom, Is.Not.Null);
+        var blueField = h.Get(bottom, "m_blueMerat");
+        var redField = h.Get(bottom, "m_redMerat");
+        Assert.That(Rt.ToString(h.Get(blueField, "text")), Is.EqualTo("200,000"));
+        if (redField is not null and not Undefined)
+            Assert.That(Rt.ToString(h.Get(redField, "text")), Is.EqualTo("5,000"));
+
+        blue = 199_400;
+        model.Notify(StatusEvent.Merat);
+        Assert.That(Rt.ToString(h.Get(blueField, "text")), Is.EqualTo("199,400"), "blue merat text updates live while dialog is open");
+
+        red = 4_900;
+        model.Notify(StatusEvent.RedMerat);
+        if (redField is not null and not Undefined)
+            Assert.That(Rt.ToString(h.Get(redField, "text")), Is.EqualTo("4,900"), "red merat text updates live while dialog is open");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void OnRegisterItemPopulatesMyShopSellCountAndPeriod()
+    {
+        // uimeratmarketdialog.cpp:6265, :7189 (Unk_MmViewScope::Set m_bDebug=true): My Shop registerItemComplete rows carry sellCount & period.
+        var (_, model) = Tables();
+        model.HasLocalPlayer = true;
+        var c = new MeratMarketDialogController
+        {
+            Feature = _ => true,
+            OpenTab = 4,
+        };
+        var (h, _, _) = Load(c, model);
+        var page = c.Page(4);
+        Assert.That(page, Is.Not.Null, "My Shop page created");
+        var product = new MeratProduct
+        {
+            Kind = 1,
+            Key = new MeratKey(0, 777),
+            Ugc = new MeratUgcProduct
+            {
+                Uid = 777,
+                ItemId = 11400003,
+                Price = 600,
+                State = 1,
+                SalesCount = 3,
+                SaleEnd = 1_700_000_000,
+                Title = "TestUgc",
+            },
+        };
+        c.OnRegisterItem(product);
+        var list = h.Get(page, "m_itemList");
+        var dp = h.Get(list, "dataProvider");
+        int len = (int)Rt.ToNumber(h.Get(dp, "length"));
+        Assert.That(len, Is.GreaterThanOrEqualTo(1));
+        var row = h.Invoke(dp, "requestItemAt", len - 1);
+        string sellCount = Rt.ToString(h.Get(row, "sellCount")) ?? "";
+        string period = Rt.ToString(h.Get(row, "period")) ?? "";
+        Assert.That(sellCount, Is.Not.Empty.And.Not.EqualTo("undefined").And.Not.EqualTo("count"), "My Shop row must supply sellCount");
+        Assert.That(sellCount, Does.Contain("3"));
+        Assert.That(period, Is.Not.Empty.And.Not.EqualTo("undefined"), "My Shop row must supply period");
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }

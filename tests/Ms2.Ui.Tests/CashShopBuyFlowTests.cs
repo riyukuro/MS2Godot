@@ -384,6 +384,7 @@ public class CashShopBuyFlowTests
             bill.GiftBuy(bill, pay, "friend", "hi");
             var confirm = r.Boxes.Single();
             Assert.That(confirm.Type, Is.EqualTo(0x11));
+            Assert.That(confirm.EnterAllowed, Is.False, "uicashshopdialog.cpp:1196 disables Enter on gift confirm");
             Assert.That(r.Sent, Is.Empty, "the gift waits for the confirm");
             confirm.Callback(1, confirm);
             Assert.That(r.Sent, Is.Empty, "cancel sends nothing");

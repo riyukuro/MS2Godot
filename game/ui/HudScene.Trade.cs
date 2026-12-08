@@ -95,6 +95,7 @@ public partial class HudScene
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             LinkItem = ChatLog.LinkItem,
             OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null,
+            Language = ClientLanguageIndex,
         };
         TradeLocksHeard = 0;
         c.SystemSound += key =>

@@ -2033,6 +2033,7 @@ public partial class HudScene : Node, IUiStageHost
                 ShowLackMeso = () => SystemNoticeText(hudModel.Tables.Common(0x34)),
                 ShowSystemNotice = SystemNoticeText,
                 ShowSimpleBox = msg => MessageBoxQueue.ShowMessageBox(msg, 0, null, ""),
+                ReplaceObjectAndValueWords = ReplaceWords,
                 FormatCommon = (id, args) => Ms2.Quest.ClientFormat.Format(hudModel.Tables.Common(id), args),
                 BuffTooltipDesc = (id, lv) => hudModel.Tables.AdditionalDescription((uint)id, (ushort)lv, "tooltipDescription"),
                 CreateRequireItem = (itemId, count) =>

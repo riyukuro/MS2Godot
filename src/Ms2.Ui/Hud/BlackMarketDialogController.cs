@@ -169,6 +169,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
     public Action<string> OpenUrl = _ => { };
     /// <summary>DAT_143ab2943, the account's state byte (7 = the state that may buy with feature 0x111).</summary>
     public Func<int> AccountState = () => 7;
+    /// <summary>GetLanguage (@0x1406516b0, localepath.cpp:388): active client language id for GetDigitGroupSize (localepath.cpp:406).</summary>
+    public Func<int> Language;
 
     /// <summary>OnDetailButtonClick (@0x1418d1430): only on the one-unit meso search or the meso register page; the
     /// MesoMarketTokenDetailUrl opened in the browser, nothing when it is empty.</summary>
@@ -489,8 +491,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
     void SetPageText(object page, string name, string text) => Host.Set(PageChild(page, name), "text", text);
     void SetPageHtml(object page, string name, string text) => Host.Set(PageChild(page, name), "htmlText", text);
 
-    /// <summary>GetNumberText (the meso amount with its unit word).</summary>
-    string NumberWord(long n) => NumberText.GetNumberText(n, CommonKey);
+    /// <summary>GetNumberText (@0x1412757d0, unit_141274d10_uihelpers.cpp:447): the meso amount with its unit word in the active language's digit grouping.</summary>
+    string NumberWord(long n) => NumberText.GetNumberText(n, CommonKey, Language?.Invoke() ?? Model?.Tables.LanguageId ?? NumberText.DefaultLanguage);
 
     /// <summary>FUN_14028dfa0(key, args): the common string of the key formatted with the arguments.</summary>
     string KeyFormat(string key, params object[] args) => ClientFormat.Format(CommonKey(key), args);
@@ -713,7 +715,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
             if (B.ActionBlocked(0x26)) { d.BlockNotice(0x26); return true; }
             if (d.FeatureEnabled(0x111) && d.AccountState() != 7) { d.ShowText(d.Common(0xd56)); return true; }
             string msg = d.KeyFormat("s_mesoMarket_ask_buy_text", Grp(p.Meso), Grp(p.Price));
-            d.ShowBox(new MessageBoxData(0x11)
+            // uiblackmarketpagemeso.cpp:186: ShowYesNoMessageBox (@0x140d74230, box type 1, Yes/No preset)
+            d.ShowBox(new MessageBoxData(1)
             {
                 Msg = msg,
                 Callback = (result, _) => { if (result == 0) B.SendBuy(id); return true; },
@@ -912,7 +915,8 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
             long id = ParseInt64(Str(a, 0));
             if (B.FindOwnProduct(id) is not { } p) return true;
             string key = p.IsExpired(d.ServerTime()) ? "s_mesoMarket_ask_stopsale_expire" : "s_mesoMarket_ask_stopsale";
-            d.ShowBox(new MessageBoxData(0x11)
+            // uiblackmarketpagemeso.cpp:511: ShowYesNoMessageBox (@0x140d74230, box type 1, Yes/No preset)
+            d.ShowBox(new MessageBoxData(1)
             {
                 Msg = d.KeyFormat(key, Grp(p.Meso)),
                 Callback = (result, _) => { if (result == 0) B.SendCancel(id); return true; },

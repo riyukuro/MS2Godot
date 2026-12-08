@@ -127,7 +127,8 @@ public partial class HudScene
             AchieveCompleted = id => live.Achieves.Find(id)?.IsCompleted == true,
             AchieveMaxGrade = id => live.Achieves.DataOf(id)?.MaxGrade,
             TaggedTitle = (id, grade, format) => AchieveTextsFor(live.Achieves).TaggedTitle(id, grade, format),
-            Words = t => tables.ReservedWords.ReplaceValueWords(t, hudModel.HasLocalPlayer ? hudModel.Player.Name : ""),
+            // uirealestatedialog.cpp:650: ReplaceObjectAndValueWords (expands $item:{1}$ in common 0x7e0 as well as value words)
+            Words = ReplaceWords,
             Meso = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,
             HasMerat = price => hudModel.HasLocalPlayer && hudModel.Player.Merats + hudModel.Player.RedMerat >= price,
             LackMerat = () => SmartPushNotices.ShowLackMeratAsk(),

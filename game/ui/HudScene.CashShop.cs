@@ -101,6 +101,7 @@ public partial class HudScene
                 : Array.Empty<Ms2.Net.Packets.AdBannerData>(),
             Images = Net.BannerImageService.Images,
             FeatureEnabled = hudModel.IsFeatureEnabled,
+            AccountState = () => live != null ? live.AccountState : Ms2.Net.Packets.AdventureProtectPacket.VerifiedState,
             Region = () => GameOptions.RegionIndex,
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             ActionKeyDown = ActionKeyDown,

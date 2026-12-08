@@ -52,6 +52,24 @@ public sealed partial class GameTables
     /// <summary>The client's locale this data is (<see cref="LobbyFeatures.LocaleOf"/>); "KR" for a table set without packs.</summary>
     public string Locale => LobbyFeatures.LocaleOf(packs);
 
+    readonly int languageId = NumberText.DefaultLanguage;
+    /// <summary>Client language id (GetLanguage @0x1406516b0, localepath.cpp:388: 0 KR, 1 JP, 2 EN, 3 CN, 4 FR, 5 DE,
+    /// 6 PT, 7 ES) of the loaded string table; determines GetDigitGroupSize (localepath.cpp:406).</summary>
+    public int LanguageId => languageId;
+
+    static int ResolveLanguageId(PackSet packs, GameStrings s)
+    {
+        if (packs != null && s?.Languages != null)
+        {
+            foreach (var lang in s.Languages)
+                if (packs.Exists("Xml", $"string/{lang}/stringcommon.xml"))
+                    return Ms2.Formats.Options.GameOptionLocale.LanguageByCode(lang, NumberText.DefaultLanguage);
+            if (s.Languages.Length > 0)
+                return Ms2.Formats.Options.GameOptionLocale.LanguageByCode(s.Languages[0], NumberText.DefaultLanguage);
+        }
+        return NumberText.DefaultLanguage;
+    }
+
     GameTables() { }
 
     public GameTables(PackSet packs, params string[] languages)
@@ -70,6 +88,7 @@ public sealed partial class GameTables
         CoupleEmotions = new Skills.CoupleEmotionTable(packs);
         MasteryRecipes = new Items.MasteryRecipeTable(packs);
         var s = strings = new GameStrings(packs, languages);
+        languageId = ResolveLanguageId(packs, s);
         var r = read = CacheStore.Load(packs, CachePiece, CacheConfig(packs, s.Languages), CacheBuild, () => Parse(packs, s), _ => { });
         equipmentSellRates = r.EquipmentSellRates;
         enchantScrollRecipeFactor = r.EnchantScrollRecipeFactor;
@@ -1383,6 +1402,11 @@ public sealed partial class GameTables
     ReservedWords reservedWords;
     /// <summary>The reserved word table for value words (CReservedWordTable), over these string tables.</summary>
     public ReservedWords ReservedWords => reservedWords ??= new ReservedWords(strings, null);
+
+    /// <summary>CReservedWordTable::ReplaceObjectAndValueWords (@0x1416fb300, reservedwordtable.cpp:253): expands object
+    /// words ($item:, $map:, ...) then value words ($MyPCName$, ...) on <paramref name="text"/>.</summary>
+    public string ReplaceObjectAndValueWords(string text, string playerName = null) =>
+        string.IsNullOrEmpty(text) ? text ?? "" : ReservedWords.ReplaceValueWords(ReservedWords.ReplaceObjectWords(text), playerName);
 
     GameStrings strings;
     Dictionary<string, string> skillNames, slotNames, skillDescs, popupMenuNames;

@@ -203,4 +203,64 @@ public class MarketBillDialogTests
         Assert.That(r.C.Prices[3], Is.EqualTo(250));
         Assert.That(r.C.Paybacks, Is.Empty);
     }
+
+    [GameData]
+    [Test]
+    public void FillTextsGrowsDialogSoBuyButtonAndNoticeClearTotalFee()
+    {
+        // uimarketbilldialog.cpp:457-488, :605-610: FillFeeTexts grows m_90 height by m_totalFee's height delta and
+        // calls validateNow (vfunc_24(true)) so Constraints.BOTTOM moves m_btnBuy and m_notice below the Total line.
+        Packs();
+        var tables = new GameTables(packs, "en");
+        foreach (bool hasUgc in new[] { false, true })
+        {
+            var model = new UiModel(tables) { HasLocalPlayer = true };
+            var param = new MarketBillParam
+            {
+                DialogId = MeratMarketDialogController.UiId,
+                Type = 1,
+                Gift = true,
+                HasUgc = hasUgc,
+                Currency = 3,
+                ShopId = 5,
+                SourceKind = 4,
+            };
+            param.Rows.Add(new MarketBillRow { ItemId = 11300001, Name = "row0", Price = 100, PayType = 3, SerialId = 7000, Icon = new() });
+            var c = new MarketBillDialogController
+            {
+                Text = k => tables.Common(k) ?? k,
+                TextId = id => tables.Common(id) ?? "",
+                PriceText = (kind, amount) => ShopController.FormatCurrencyPrice(tables, false, kind, amount),
+                CurrencyName = kind => ShopController.FormatCurrencyName(tables, kind),
+                PlayerName = () => "Me",
+            };
+            c.SetParam(param);
+            var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+            p.StageW = 1280; p.StageH = 720;
+            p.Translate = k => k.StartsWith('$') ? (tables.Common(k.Substring(1)) ?? k) : k;
+            var host = new UiHost(p, c, model);
+            Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+            for (int i = 0; i < 10; i++) p.Tick();
+
+            var fee = host.Child("m_totalFee");
+            var feeText = host.Child("m_totalFeeText");
+            var btnBuy = host.Child("m_btnBuy");
+            var notice = host.Child("m_notice");
+            Assert.That(fee, Is.Not.Null);
+            Assert.That(btnBuy, Is.Not.Null);
+            double feeY = Rt.ToNumber(host.Get(fee, "y"));
+            double feeH = Rt.ToNumber(host.Get(fee, "height"));
+            double feeBottom = feeY + feeH;
+            double buyY = Rt.ToNumber(host.Get(btnBuy, "y"));
+            Assert.That(feeH, Is.GreaterThan(30.0), $"multi-line Total fee text grew height={feeH}");
+            Assert.That(buyY, Is.GreaterThanOrEqualTo(feeBottom - 1.0), $"m_btnBuy (y={buyY}) must sit below m_totalFee (bottom={feeBottom}) hasUgc={hasUgc}");
+            if (notice != null && Rt.ToBoolean(host.Get(notice, "visible")))
+            {
+                double noticeY = Rt.ToNumber(host.Get(notice, "y"));
+                Assert.That(noticeY, Is.GreaterThanOrEqualTo(feeBottom - 1.0), $"m_notice (y={noticeY}) must sit below m_totalFee (bottom={feeBottom}) hasUgc={hasUgc}");
+            }
+            Assert.That(Rt.ToNumber(host.Get(feeText, "x")), Is.EqualTo(Rt.ToNumber(host.Get(fee, "x"))).Within(0.5));
+            Assert.That(rt.Errors, Is.Empty);
+        }
+    }
 }

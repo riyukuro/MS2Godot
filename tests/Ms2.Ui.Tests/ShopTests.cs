@@ -2152,4 +2152,93 @@ public class ShopTests
         double settledY = Rt.ToNumber(h.Get(h.Entity, "y"));
         Assert.That(y0, Is.EqualTo(settledY).Within(0.5), "OpenPosition (m_d8) matches settled aligned y, not startOpen offset");
     }
+
+    [Test]
+    [GameData]
+    public void LackItemNoticeExpandsReservedWords()
+    {
+        // ShowLackCurrencyMessage (@0x1418ff710, uicommon.cpp:1076-1081) and UIShopDialog::OnShopError case 18
+        // (uishopdialog.cpp:1905-1908) both format common 0x38 with the item id ("$item:{0}$") and run
+        // CReservedWordTable::ReplaceObjectAndValueWords before ShowSystemNotice.
+        Packs();
+        var model = NewModel();
+        var c = new ShopController { Categories = new ShopCategoryTable(Packs()), Npcs = new Ms2.Formats.World.NpcTable(Packs()) };
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+        p.Translate = k => k.TrimStart('$');
+        var notices = new List<string>();
+        c.SystemNotice = notices.Add;
+        var h = new UiHost(p, c, model);
+        c.ReadShopInfo(Header());
+        Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+
+        const int itemId = 30001049;
+        string expectedItemName = model.Tables.ItemName(itemId);
+        Assert.That(expectedItemName, Is.Not.Empty, "currency item 30001049 exists in both data sets");
+
+        // ShowLackCurrency(shopKind=1 -> currency=2 item currency)
+        c.ShowLackCurrency(1, itemId, 500);
+        Assert.That(notices.Count, Is.EqualTo(1));
+        Assert.That(notices[0], Does.Not.Contain("$item:"), "raw $item: token must be expanded");
+        Assert.That(notices[0], Does.Contain(expectedItemName), "expanded notice must include the item name");
+
+        // ReadShopError case 18 (uishopdialog.cpp:1905-1908)
+        notices.Clear();
+        c.ReadShopError(new ShopError(18, 0, itemId));
+        Assert.That(notices.Count, Is.EqualTo(1));
+        Assert.That(notices[0], Does.Not.Contain("$item:"), "ReadShopError case 18 must expand $item: token");
+        Assert.That(notices[0], Does.Contain(expectedItemName), "ReadShopError case 18 notice must include the item name");
+    }
+
+    [Test]
+    [GameData]
+    public void SmartPushAutoInteractionAndBuffConfirmExpandReservedWords()
+    {
+        // smartpush.cpp:1129, :1389, :1431 run ReplaceObjectAndValueWords on buffDesc and buff-use confirm text.
+        Packs();
+        var tables = new GameTables(Packs(), "en");
+        const int itemId = 30001049;
+        string expectedItemName = tables.ItemName(itemId);
+        Assert.That(expectedItemName, Is.Not.Empty);
+
+        var table = new SmartPushTable(
+            System.Xml.Linq.XDocument.Parse(
+                $"<ms2><push id='5' content='AutoMining' actionType='autoInteraction' actionValue='2' requireMerat='0' requireItem='{itemId}:,1,1' imgPath='mine.png'/>" +
+                "<push id='7' content='AutoMiningBuff' actionType='autoInteraction' actionValue='2' requireMerat='0' imgPath='minebuff.png'/></ms2>"),
+            _ => true,
+            System.Xml.Linq.XDocument.Parse("<ms2/>"));
+        string Common(string key) => key switch
+        {
+            "s_mastery_automining_msgbox_msg" => "Mine {0}",
+            "s_mastery_automining_msgbox_buff" => "Uses $item:{0}$ for $MyPCName$",
+            "s_mastery_autointeraction_buff_use" => "Use {0} ($item:30001049$) as $MyPCName$?",
+            _ => key,
+        };
+        var shown = new List<MessageBoxData>();
+        var notices = new SmartPushNotices(table, Common, null) { ShowBox = shown.Add };
+        var field = new SmartPushField
+        {
+            FindNearbyGatheringRecipe = _ => 1,
+            FindNearbyFunctionCubeRecipe = _ => 1,
+            RecipeName = _ => "Recipe",
+            RecipeMaxGatherCount = _ => 10,
+            CountInventoryItem = (_, _) => 5,
+            ItemName = id => tables.ItemName((int)id),
+            FindBestBuffItemId = _ => itemId,
+            ReplaceObjectAndValueWords = s => tables.ReplaceObjectAndValueWords(s, "Hero"),
+        };
+        var mgr = new SmartPushManager(table, notices, Common, field);
+        mgr.Update(200);
+        mgr.OnPushClicked(5);
+        Assert.That(shown.Count, Is.EqualTo(1));
+        Assert.That(shown[0].Values["buffDesc"], Does.Not.Contain("$item:"));
+        Assert.That(shown[0].Values["buffDesc"], Does.Contain(expectedItemName));
+        Assert.That(shown[0].Values["buffDesc"], Does.Contain("Hero"));
+
+        shown.Clear();
+        mgr.OnPushClicked(7);
+        Assert.That(shown.Count, Is.EqualTo(1));
+        Assert.That(shown[0].Msg, Does.Not.Contain("$item:"));
+        Assert.That(shown[0].Msg, Does.Contain(expectedItemName));
+        Assert.That(shown[0].Msg, Does.Contain("Hero"));
+    }
 }

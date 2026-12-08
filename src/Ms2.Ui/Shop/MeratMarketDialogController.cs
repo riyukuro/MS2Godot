@@ -218,6 +218,15 @@ public sealed partial class MeratMarketDialogController : UiController
         if (queryActive) RunQuery();
     }
 
+    /// <summary>UIMeratMarketDialog::vfunc_oa0_14 (@0x1412ecf10, blue merat) and vfunc_oa0_15 (@0x1412ecfc0, red merat)
+    /// (uimeratmarketdialog.cpp:1242-1255): push updated wallet text to the open movie on balance changes.</summary>
+    public override void OnStatus(StatusEvent e)
+    {
+        if (Host?.Entity == null) return;
+        if (e == StatusEvent.Merat) Host.Invoke(Host.Entity, "updateBlueMerat", Money(BlueBalance()));
+        else if (e == StatusEvent.RedMerat) Host.Invoke(Host.Entity, "updateRedMerat", Money(RedBalance()));
+    }
+
     /// <summary>vfunc_65 (@0x1412ec7d0, uimeratmarketdialog.cpp:1157-1178): the sale settings (0x6b), the bookmarks (0x16) and the
     /// ads for the limited tab (0x67, flag 2). RequestLists (BuildShopTabs) is read from the category table on demand here. The host
     /// calls it before the movie loads, as the client does: the 0x67 request drops the held ads, so the load's BuildTabs adds no limited
@@ -628,11 +637,12 @@ public sealed partial class MeratMarketDialogController : UiController
     }
 
     // ---- my shop answers ------------------------------------------------------------------------------------------------
-    /// <summary>FillProductRow (@0x1412ef330, uimeratmarketdialog.cpp:1612) of a user-designed product: its row, null without a
-    /// local player or for a premium product. STILL-OPEN: the ugc icon (:1611-1645: CUgcManager look download with a
-    /// UgcItemIcon callback, iconPath = m_strUgcIcon while it loads; the port has no ugc look texture download) and the
-    /// blueprint's calculate / model house functions are not set.</summary>
-    Dictionary<string, object> ProductRow(MeratProduct p) => Buyer.HasPlayer() ? MeratMarketRows.Ugc(p, Model) : null;
+    /// <summary>FillProductRow (@0x1412ef330, uimeratmarketdialog.cpp:1612) of a My Shop user-designed product
+    /// (OnRegisterItem :6265 and OnUpdateItem :6316 pass Unk_MmViewScope::Set with m_bDebug=true at :7189 so sellCount and
+    /// period are populated): its row, null without a local player or for a premium product. STILL-OPEN: the ugc icon
+    /// (:1611-1645: CUgcManager look download with a UgcItemIcon callback, iconPath = m_strUgcIcon while it loads; the port
+    /// has no ugc look texture download) and the blueprint's calculate / model house functions are not set.</summary>
+    Dictionary<string, object> ProductRow(MeratProduct p) => Buyer.HasPlayer() ? MeratMarketRows.Ugc(p, Model, myShop: true, isBlind: IsBlindProduct) : null;
 
     /// <summary>OnRegisterItem (@0x14130e2e0, uimeratmarketdialog.cpp:6262), from 0x0d: on my shop's tab registerItemComplete with
     /// the row, then RefreshMyShop. STILL-OPEN: the item log (FUN_141349ae0 0xa33).</summary>
