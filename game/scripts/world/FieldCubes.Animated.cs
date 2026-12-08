@@ -96,14 +96,16 @@ public sealed partial class FieldCubes
 
     /// <summary>
     /// The KFM a function cube's actor loads (cubemapinformationservice_3.cpp:2636-2642): with an install preset the entity
-    /// is the preset's, so its KfmAsset (the text after the last ':'); without one, MS2FunctionCubeKFM with the install
-    /// asset's file name.
+    /// is the preset's, so its KfmAsset: a "urn:llid:" asset id as it is (the catalog resolves it,
+    /// <see cref="FieldNpcs.PlaceSpawned"/>), else the text after the last ':'; without one, MS2FunctionCubeKFM with the
+    /// install asset's file name.
     /// </summary>
     static string KfmNameOf(FieldEntity e, Ms2.Ui.Items.ItemData d)
     {
         if (!string.IsNullOrEmpty(d.InstallPreset))
         {
             if (e.Get("KfmAsset") is not { Length: > 0 } ka) return "";
+            if (ka.StartsWith(FieldNpcs.LlidPrefix, System.StringComparison.OrdinalIgnoreCase)) return ka;
             int colon = ka.LastIndexOf(':');
             return colon >= 0 ? ka[(colon + 1)..] : ka;
         }
