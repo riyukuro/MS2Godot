@@ -277,6 +277,7 @@ public enum Inbound : ushort {
     UgcItemTitle = 0xFD,        // RecvOp UgcItemTitle: CSceneStateGame::OnUgcItemTitle @0x14173b220 (scenestategame.cpp:8524); GMS2 0xFF
     TaskEvent = 0xF9,           // RecvOp TaskEvent (commonfiles/opcodes.h:252): CSceneStateGame::FUN_141736240 @0x141736240 (scenestategame.cpp:1890, 9280), the promotion rewards; GMS2 0xFB
     WaterGunSkill = 0x12F,      // RecvOp WaterGunSkill (commonfiles/opcodes.h:300): CSceneStateGame::OnWaterGunSkill @0x14173f280 (scenestategame.cpp:6884); GMS2 0x131 (opcodes-kms2.tsv, no upstream row)
+    AdventureProtect = 0x131,   // CSceneStateGame::FUN_14173f7c0 @0x14173f7c0 (scenestategame.cpp:5371): u8 account state into DAT_143ab2943; no GMS2 opcode (GMS2 switch ends at 0x131 WaterGunSkill)
     Payback = 0x12D,            // RecvOp Payback (commonfiles/opcodes.h): PaybackManagerClient::OnPaybackPacket @0x140a8afb0 (paybackmanagerclient.cpp:114, networkservice.cpp:717); GMS2 0x12F (opcodes-kms2.tsv, no upstream row)
     SetPcBang = 0xB5,           // RecvOp SetPcBang (commonfiles/opcodes.h): CSceneStateGame::OnSetPcbang @0x141733f50 (scenestategame.cpp:7952); GMS2 0xB7
     SteamCashShop = 0xED,       // RecvOp SteamCashShop (commonfiles/opcodes.h): CNetworkService::OnPacket -> IClientPlatform::vfunc_42 (networkservice.cpp:703, ms2clientplatformbase.cpp:338, ms2clientplatformtencent.cpp:163); GMS2 0xEF

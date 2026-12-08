@@ -553,4 +553,31 @@ public class BlackMarketDialogTests
         string htmlEn = Rt.ToString(rEn.H.Get(rEn.MesoChild("m_mesoRegisterPage", "m_unitPriceTitle"), "htmlText")) ?? "";
         Assert.That(htmlEn, Does.Contain(enWord), "EN language uses 3-digit grouping");
     }
+
+    [Test]
+    [GameData]
+    public void AdventureProtectNonVerifiedStateBlocksMesoMarketBuyBeforeConfirmBox()
+    {
+        // scenestategame.cpp:5371 (KMS 0x131) -> uiblackmarketpagemeso.cpp:180 (feature 0x111 && state != 7 -> 0xd56, nothing sent)
+        var r = new Rig(meso: true);
+        if (tables.MesoMarketProductUnit.Count == 0) Assert.Ignore("this data has no meso market units");
+        byte decodedState = AdventureProtectPacket.Read(new ByteReader(new byte[] { 0 })).State;
+        r.C.FeatureEnabled = id => id == 0x111;
+        r.C.AccountState = () => decodedState;
+        r.MesoLimits();
+        r.C.OnCallback("onChangeTab", new object[] { 2 });
+        long unit = tables.MesoMarketProductUnit[0];
+        r.Meso.OnMesoMarket(new MesoMarketMessage.MarketList(new[] { MesoProduct(9, unit) }));
+
+        r.C.OnCallback("OnClickListItem", new object[] { "9" });
+        Assert.That(r.Boxes, Is.Empty, "unverified account state must not open the buy confirm box");
+        Assert.That(r.Texts, Has.Count.EqualTo(1));
+        Assert.That(r.Texts[0], Is.EqualTo(tables.Common(0xd56)), "shows common 0xd56 adventure protect refusal");
+        Assert.That(r.Sent.OfType<MesoMarketBuyRequest>(), Is.Empty, "refusal sends nothing");
+
+        // Verified state (7) proceeds to the confirm box
+        decodedState = AdventureProtectPacket.Read(new ByteReader(new byte[] { AdventureProtectPacket.VerifiedState })).State;
+        r.C.OnCallback("OnClickListItem", new object[] { "9" });
+        Assert.That(r.Boxes, Has.Count.EqualTo(1), "verified state 7 opens the Yes/No buy confirm box");
+    }
 }

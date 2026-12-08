@@ -113,6 +113,7 @@ public partial class HudScene
                 ContentShutdown = () => live.ContentShutdown.IsShutdown(7),   // uiblackmarketdialog.cpp:154
                 ServerTime = () => live.GameSession?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 OwnAccountId = () => Ms2Godot.Flow.Session.Chosen?.User?.AccountId ?? 0,
+                AccountState = () => live.AccountState,
                 Language = ClientLanguageIndex,
                 FeatureEnabled = hudModel.IsFeatureEnabled,
                 Notice = SystemNoticeText,

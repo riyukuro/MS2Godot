@@ -1183,6 +1183,8 @@ public partial class LiveSession : Node
     public int AdventurerBarCount { get; private set; }
     /// <summary>OnAdventurerBar: the game menu's FUN_141939620 follows.</summary>
     public event Action AdventurerBarChanged;
+    /// <summary>DAT_143ab2943, AdventureProtect's account state byte (KMS 0x131, scenestategame.cpp:5371; 7 = verified).</summary>
+    public byte AccountState { get; private set; }
 
     /// <summary>The commonResource.xml keys of CommonResource +0x328 and +0x5b0 (commonresource.h).</summary>
     public const string LevelUpEffectKey = "EFFECT_LEVEL_UP", AdventureLevelUpEffectKey = "EFFECT_ADVENTURE_LEVEL_UP", JobChangeEffectKey = "changeJobs";
@@ -3644,6 +3646,11 @@ public partial class LiveSession : Node
                 AdventurerBarCount = p.Reader().ReadInt();   // CSceneStateGame::OnAdventurerBar (scenestategame.cpp:4082): DAT_143ab2900
                 AdventurerBarChanged?.Invoke();              // the game menu's FUN_141939620
                 if (LiveCheck) GD.Print($"live: adventurer bar {AdventurerBarCount}");
+            }
+            else if (game.Is(p, Inbound.AdventureProtect))
+            {
+                AccountState = AdventureProtectPacket.Read(p.Reader()).State;   // CSceneStateGame::FUN_14173f7c0 (scenestategame.cpp:5371): DAT_143ab2943
+                if (LiveCheck) GD.Print($"live: adventure protect state={AccountState}");
             }
             else if (game.Is(p, Inbound.LevelUp))
             {

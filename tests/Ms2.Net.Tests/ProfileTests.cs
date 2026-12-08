@@ -88,12 +88,27 @@ public class ProfileTests {
         Assert.That(p.Number(Inbound.AdventurerBar), Is.EqualTo((ushort) 0x33));
         Assert.That(p.Is(0x33, Inbound.AdventurerBar), Is.True);
         Assert.That(ProtocolProfile.Kms2525.Number(Inbound.AdventurerBar), Is.EqualTo((ushort) 0x32));
+        Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.AdventureProtect));   // KMS 0x131; GMS2 switch ends at 0x131 WaterGunSkill
+        Assert.That(p.Is(0x131, Inbound.AdventureProtect), Is.False, "GMS2 0x131 is WaterGunSkill, never AdventureProtect");
+        Assert.That(p.Is(0x131, Inbound.WaterGunSkill), Is.True);
+        Assert.That(ProtocolProfile.Kms2525.Number(Inbound.AdventureProtect), Is.EqualTo((ushort) 0x131));
+        Assert.That(ProtocolProfile.Kms2525.Is(0x131, Inbound.AdventureProtect), Is.True);
         Assert.Throws<KeyNotFoundException>(() => p.Number(Inbound.HomeBlock));   // the GMS2 client's handler switch ends at 0x131
         Assert.Throws<KeyNotFoundException>(() => p.Number(Outbound.PersonalInfoAgreement));
         // every other member is mapped, and the numbers stay unique per direction
         // (the failure message names the members to add a row for in Gms2Opcodes.cs)
-        Assert.That(Enum.GetValues<Inbound>().Where(o => o is not (Inbound.DataPatch or Inbound.UserChatItemLink or Inbound.UserSkinColor or Inbound.NpcSkillSpread or Inbound.TermTag or Inbound.HomeBlock) && !TryNumber(p, o)).Select(o => "Inbound." + o), Is.Empty, "no GMS2 number for");
+        Assert.That(Enum.GetValues<Inbound>().Where(o => o is not (Inbound.DataPatch or Inbound.UserChatItemLink or Inbound.UserSkinColor or Inbound.NpcSkillSpread or Inbound.TermTag or Inbound.AdventureProtect or Inbound.HomeBlock) && !TryNumber(p, o)).Select(o => "Inbound." + o), Is.Empty, "no GMS2 number for");
         Assert.That(Enum.GetValues<Outbound>().Where(o => o is not (Outbound.PersonalInfoAgreement or Outbound.ItemCompare) && !TryNumber(p, o)).Select(o => "Outbound." + o), Is.Empty, "no GMS2 number for");
+    }
+
+    [Test]
+    public void AdventureProtectDecodesSingleStateByteAndChecksEnd() {
+        var r0 = new ByteReader(new byte[] { 0 });
+        Assert.That(Ms2.Net.Packets.AdventureProtectPacket.Read(r0).State, Is.EqualTo(0));
+        var r7 = new ByteReader(new byte[] { 7 });
+        Assert.That(Ms2.Net.Packets.AdventureProtectPacket.Read(r7).State, Is.EqualTo(7));
+        var rExtra = new ByteReader(new byte[] { 7, 1 });
+        Assert.Throws<InvalidOperationException>(() => Ms2.Net.Packets.AdventureProtectPacket.Read(rExtra));
     }
 
     [Test]
