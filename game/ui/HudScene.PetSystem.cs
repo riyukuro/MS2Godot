@@ -52,7 +52,9 @@ public partial class HudScene
         else OpenPetSystem();
     }
 
-    void OpenPetSystem(int collectGroup = 0)
+    void OpenPetSystem() => OpenPetSystem(0);
+
+    void OpenPetSystem(int collectGroup)
     {
         if (PetSystemOpen)
         {

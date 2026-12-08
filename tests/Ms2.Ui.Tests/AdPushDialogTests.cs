@@ -693,7 +693,7 @@ public sealed class AdPushDialogTests
         Assert.That(host.RT.Errors, Is.Empty);
 
         // Synthetic mode 0x67 bundle with a real item sub-product for package tooltip (ASTooltip::FUN_1409e3190).
-        int itemId = model.Tables.Items.All.First().Id;
+        int itemId = 11300001;
         var product = MakeLimitedBundle(6001, salePrice: 300, currency: 1, subItemIds: new[] { itemId });
         product.Premium.Value104 = 90;
         var entity = push.AddBundle(product, minimized: true);
@@ -739,7 +739,7 @@ public sealed class AdPushDialogTests
     {
         var model = HudTests.Model();
         model.HasLocalPlayer = true;
-        int itemId = model.Tables.Items.All.First().Id;
+        int itemId = 11300001;
         var product = MakeLimitedBundle(6002, salePrice: 250, currency: 1, subItemIds: new[] { itemId });
         var bundle = new AdPushEntityLimitedBundle(1, product, minimized: false, index: 1, groupSize: 3);
 

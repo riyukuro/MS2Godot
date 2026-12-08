@@ -65,7 +65,7 @@ public sealed class ServerListDialogTests
         Assert.That((c.ServerName, c.ServerId, c.Channel), Is.EqualTo(("Beta", 2, 1)));
         Assert.That(invoked, Does.Contain("buildChannelList"));
         var (chRows, selIdx) = c.BuildChannelListArray(c.Servers["Beta"], 1);
-        Assert.That(chRows.Length, Is.EqualTo(3), "channel 4 filtered when ChannelLimit=3 and GmGrade<50");
+        Assert.That(chRows.Count, Is.EqualTo(3), "channel 4 filtered when ChannelLimit=3 and GmGrade<50");
         Assert.That(selIdx, Is.EqualTo(0));
 
         // OnConnectServer starts connect once and ignores second connect while Connecting (:425-432, :522).
@@ -122,7 +122,7 @@ public sealed class ServerListDialogTests
         var connects = new List<(string Name, int Id, int Ch, string Host, ushort Port)>();
         var c = new ServerListDialogController
         {
-            ServerName = "",
+            ServerName = "Alpha",
             SavedChannel = 2,
             ShowServerList = false,
             ShowBannerAdvertising = () => bannerShows++,
@@ -139,6 +139,24 @@ public sealed class ServerListDialogTests
         Assert.That(connects[0].Name, Is.EqualTo("Alpha"));
         Assert.That(connects[0].Ch, Is.EqualTo(2));
         Assert.That(Rt.ToBoolean(host.Get(host.Entity, "visible")), Is.False);
+
+        // Without a saved server name, OnSelectServer resets channel to 1 (uiserverlistdialog.cpp:534-535).
+        connects.Clear();
+        var cNoSaved = new ServerListDialogController
+        {
+            ServerName = "",
+            SavedChannel = 2,
+            ShowServerList = false,
+            ShowBannerAdvertising = () => bannerShows++,
+            ConnectRequested = (n, id, ch, h, p) => connects.Add((n, id, ch, h, p)),
+            PickAddressIndex = _ => 0,
+        };
+        cNoSaved.ReceiveServerList(SampleList());
+        var host2 = HudTests.Load(cNoSaved, model);
+        Assert.That(host2.RT.Errors, Is.Empty);
+        Assert.That(connects, Has.Count.EqualTo(1));
+        Assert.That(connects[0].Name, Is.EqualTo("Alpha"));
+        Assert.That(connects[0].Ch, Is.EqualTo(1));
     }
 
     [Test]

@@ -316,11 +316,16 @@ public sealed class BlueprintMarketDialogController : UiController
     MeratProduct Find(object row)
     {
         if (row == null || row is Undefined) return null;
-        string oid = Rt.ToString(Host.Get(row, "productOID")) ?? "";
+        var raw = Host.Get(row, "productOID");
+        string oid = Rt.IsNullish(raw) ? "" : (Rt.ToString(raw) ?? "");
         if (oid.Length == 0)
         {
             var data = Host.Get(row, "data");
-            if (!Rt.IsNullish(data)) oid = Rt.ToString(Host.Get(data, "productOID")) ?? "";
+            if (!Rt.IsNullish(data))
+            {
+                var nested = Host.Get(data, "productOID");
+                oid = Rt.IsNullish(nested) ? "" : (Rt.ToString(nested) ?? "");
+            }
         }
         if (oid.Length == 0) return null;
         foreach (var p in Products) if (MeratMarketRows.Key(p.Key) == oid) return p;

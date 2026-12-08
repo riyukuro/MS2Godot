@@ -97,7 +97,7 @@ public sealed class ServerListDialogController : UiController
         servers.Clear();
         orderedServers.Clear();
         if (list == null) return;
-        ServerTypeName = list.Name ?? "";
+        ServerTypeName = list.EnvName ?? "";
         foreach (var s in list.Servers)
         {
             if (s == null) continue;
@@ -162,7 +162,7 @@ public sealed class ServerListDialogController : UiController
     /// <summary>BuildServerList (@0x141ad1d20, uiserverlistdialog.cpp:452-499).</summary>
     public void BuildServerList()
     {
-        var table = TableOverride ?? Model?.Tables?.ServerList ?? ServerListTable.Empty;
+        var table = TableOverride ?? Host?.Model?.Tables?.ServerList ?? ServerListTable.Empty;
         var rows = new List<object>(orderedServers.Count);
         int selectedId = -1;
         int selectedIndex = -1;
@@ -185,23 +185,19 @@ public sealed class ServerListDialogController : UiController
                         ("icon", info.Icon),
                         ("id", s.Name),
                         ("charCnt", (int)s.Characters),
-                        ("trafficPercent", s.Traffic)));
+                        ("trafficPercent", s.TrafficPercent)));
                 }
             }
             else
             {
                 // uiserverlistdialog.cpp:487: missing serverlist.xml row -> box 0x20e with 99999.
-                string fmt = Model?.Tables?.Common(0x20e) ?? "{0}";
+                string fmt = Host?.Model?.Tables?.Common(0x20e) ?? "{0}";
                 ShowMessageBox?.Invoke(ClientFormat.Format(fmt, 99999));
             }
         }
         ServerId = selectedId;
         if (Host?.Entity != null)
-        {
-            var arr = new AsArray();
-            foreach (var r in rows) arr.Push(r);
-            Host.Invoke("buildServerList", arr, selectedIndex, Channel, 1, 1);
-        }
+            Host.Invoke("buildServerList", new AsArray(Host.RT, rows), selectedIndex, Channel, 1, 1);
     }
 
     /// <summary>OnSelectServer (@0x141ad25a0, uiserverlistdialog.cpp:529-575).</summary>
@@ -211,27 +207,27 @@ public sealed class ServerListDialogController : UiController
         if (ServerName != name) Channel = 1;
         ServerName = name;
         ServerId = Math.Max(server.ServerId, 1);
-        var (arr, selectedIndex) = BuildChannelListArray(server, Channel);
-        if (Host?.Entity != null) Host.Invoke("buildChannelList", arr, selectedIndex);
+        var (rows, selectedIndex) = BuildChannelListArray(server, Channel);
+        if (Host?.Entity != null) Host.Invoke("buildChannelList", new AsArray(Host.RT, rows), selectedIndex);
     }
 
     /// <summary>BuildChannelList (@0x141ad3370, uiserverlistdialog.cpp:744-772).</summary>
-    public (AsArray Rows, int SelectedIndex) BuildChannelListArray(ServerListChannelEntry server, int selectedChannel)
+    public (List<object> Rows, int SelectedIndex) BuildChannelListArray(ServerListChannelEntry server, int selectedChannel)
     {
-        var arr = new AsArray();
+        var rows = new List<object>();
         int selectedIndex = -1;
-        if (server == null || server.Channels.Length == 0) return (arr, selectedIndex);
+        if (server == null || server.Channels.Length == 0) return (rows, selectedIndex);
         var ids = ChannelList.Build(server.Channels.Select(c => (int)c), selectedChannel, ChannelLimit(), GmGrade());
-        string chWord = Model?.Tables?.Common(0x579) ?? "CH";
+        string chWord = Host?.Model?.Tables?.Common(0x579) ?? "CH";
         for (int i = 0; i < ids.Count; i++)
         {
             int id = ids[i];
             string label = ClientFormat.Format("{0} {1}", chWord, id);
             if (id == selectedChannel) selectedIndex = i;
             if (Host != null)
-                arr.Push(Host.Obj(("id", id), ("label", label), ("labelDropdown", label)));
+                rows.Add(Host.Obj(("id", id), ("label", label), ("labelDropdown", label)));
         }
-        return (arr, selectedIndex);
+        return (rows, selectedIndex);
     }
 
     /// <summary>SetChannel (@0x141ad2ea0, uiserverlistdialog.cpp:657-662).</summary>

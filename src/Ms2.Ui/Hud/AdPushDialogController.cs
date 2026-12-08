@@ -202,8 +202,8 @@ public sealed class AdPushDialogController : UiController
     {
         if (limitedBundle == null || Host?.Player == null) return;
         showStateDirty = false;
-        double stageW = Host.Player.StageWidth;
-        double stageH = Host.Player.StageHeight;
+        double stageW = Host.Player.Stage != null ? Rt.ToNumber(Host.Get(Host.Player.Stage, "stageWidth")) : 0;
+        double stageH = Host.Player.Stage != null ? Rt.ToNumber(Host.Get(Host.Player.Stage, "stageHeight")) : 0;
         if (stageW <= 0) stageW = 1280;
         if (stageH <= 0) stageH = 720;
         double x = Rt.ToNumber(Host.Get(limitedBundle, "x"));
