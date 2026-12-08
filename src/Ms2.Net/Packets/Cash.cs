@@ -210,6 +210,11 @@ public sealed record CashPacket(
                 r.ExpectEnd("Cash refund result");
                 return new CashPacket(CashPacketKind.RefundResult, mode, code, 0, 0, false, 0, "", NoSale, NoInv, NoIds);
             }
+            case 4:
+                w.WriteInt(Arg0);
+                w.WriteInt(Arg1);
+                w.WriteInt(Arg2);
+                break;
             case 5:
             {
                 int code = r.ReadInt();
@@ -290,6 +295,8 @@ public sealed record CashRequest(byte Mode, int Arg0 = 0, int Arg1 = 0, int Arg2
     /// <summary>Gift purchase, mode 3 (SendCashMode3 @0x140b062c0, cashinventorybag.cpp:358): product, count, recipient, message.</summary>
     public static CashRequest Gift(int productId, int count, string recipient, string message) =>
         new(3, productId, count, Recipient: recipient ?? "", Message: message ?? "");
+    /// <summary>Mode 4 (SendCashMode4 @0x140b063b0, cashinventorybag.cpp:372): refunds/retracts an inventory row (m_n1c, m_n18, count).</summary>
+    public static CashRequest Refund(int serial, int subId, int count) => new(4, serial, subId, count);
     public static CashRequest InventoryPage(int page) => new(5, page);
     /// <summary>Mode 7 (SendCashMode7 @0x140b064c0, cashinventorybag.cpp:394): moves an inventory row (m_n1c, m_n18) to the
     /// bag; flag 1 is the automatic pickup after a page (sent only when CashRegionSelectC is set).</summary>
@@ -312,6 +319,11 @@ public sealed record CashRequest(byte Mode, int Arg0 = 0, int Arg1 = 0, int Arg2
                 w.WriteInt(Arg1);
                 w.WriteUnicodeString(Recipient ?? "");
                 w.WriteUnicodeString(Message ?? "");
+                break;
+            case 4:
+                w.WriteInt(Arg0);
+                w.WriteInt(Arg1);
+                w.WriteInt(Arg2);
                 break;
             case 5:
                 w.WriteInt(Arg0);

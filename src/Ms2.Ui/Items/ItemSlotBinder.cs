@@ -16,6 +16,8 @@ public sealed class ItemInfoSlot
     public readonly int Flags;
     /// <summary>m_strCount: a count text set over the slot's own (vfunc_8 writes it as itemCount when not empty).</summary>
     public string CountText = "";
+    /// <summary>CashInventorySlot::m_nType (cashinventorybag.cpp:1044): non-zero writes SetItemNew ("itemNew") onto the slot object.</summary>
+    public int ItemNew;
 
     /// <summary>m_strSlotText and m_strTip (the CreateParam form): an icon path and a text tooltip for a slot without an item.</summary>
     public readonly string SlotText = "", Tip = "";
@@ -73,6 +75,7 @@ public sealed class ItemInfoSlot
         }
         var d = new List<(string, object)>();
         if (!ItemSlot.Build(d, Item, model.HasLocalPlayer, IconType, model, sources)) return null;
+        if (ItemNew != 0) d.Add(("itemNew", ItemNew));
         if (CountText.Length > 0) d.Add(("itemCount", CountText));
         return host.Obj(d.ToArray());
     }

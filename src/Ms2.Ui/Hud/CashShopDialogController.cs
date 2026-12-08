@@ -18,12 +18,12 @@ namespace Ms2.Ui.Hud;
 /// (OnGift :1126, FUN_141039e80 :1311). The basket (onBasket, onBuyBasketAll), the chat link (OnUseLink) and the two ad
 /// banners (BuildBanners :700, onBannerL / onBannerR, OnBannerClick :680) are the movie's other callbacks.
 /// The cash inventory page (S5, KR) rebuilds the m_inven bag of <see cref="InventoryPageSize"/> CashInventorySlot rows
-/// (vfunc_15, :451-458); a slot's double or right click asks to move the row to the bag (pickup box, FUN_140b0d440) and the
-/// box's yes sends Cash mode 7 (OnMessage, :485-527); each received gift not yet accepted gets an accept box that sends mode 6
-/// (FUN_141037360 :929, FUN_141039d30 :1285).
-/// <para>STILL-OPEN: the refund ("retraction") answer of the pickup box (SetRetraction, box 0xa58, FUN_141039da0 sending
-/// mode 4) is not offered, as the port's box has no retraction button; the slot's new mark (SetItemNew of
-/// IsProductShown) and its preview (vfunc_16) are not shown. CanReceiveItem (@0x141037cd0: an inventory or character slot expansion already at its maximum, boxes
+/// (vfunc_15, :451-458) with new-item marks (<see cref="IsProductShown"/>, :297-322, cashinventorybag.cpp:262-264, :1044);
+/// a slot's double or right click asks to move the row to the bag (pickup box with retraction flag, FUN_140b0d440) or opens
+/// item preview when <see cref="PreviewAction"/> is held (MS2DragSlot::vfunc_16, ms2dragslot.cpp:46-56); pickup yes sends
+/// Cash mode 7 and retraction confirms via box 0xa58 then sends Cash mode 4 (OnMessage, :485-527; FUN_141039da0, :1296-1309);
+/// each received gift not yet accepted gets an accept box that sends mode 6 (FUN_141037360 :929, FUN_141039d30 :1285).
+/// <para>STILL-OPEN: CanReceiveItem (@0x141037cd0: an inventory or character slot expansion already at its maximum, boxes
 /// 0xa5b / 0xa5c) is the <see cref="ReceiveBlock"/> hook and not wired by the HUD; the gift box's item slot
 /// (SetItemById on the box, :1182) is not shown.</para>
 /// </summary>
@@ -43,6 +43,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     public const string LackBalanceAskKey = "s_cashshop_lack_balance_ask";  // FUN_141039a90 (:1246)
     public const int PickupStringId = 0xa56;        // FUN_140b0d440's box text (cashinventorybag.cpp:1074)
     public const int PickupRefundStringId = 0xa57;  // the same box of a refundable product (m_n50)
+    public const int RetractionConfirmStringId = 0xa58; // OnMessage "retraction" confirm box (uicashshopdialog.cpp:516)
     public const int PickupBoxType = 0x1d;
     public const int GiftAcceptStringId = 0xa66;    // FUN_141037360's box text (uicashshopdialog.cpp:934)
     public const int GiftAcceptBoxType = 0x11;
@@ -54,6 +55,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     /// <summary>The preview action (MS2DragSlot::vfunc_19, ms2dragslot.cpp:60).</summary>
     public const int PreviewAction = 0x49406;
     const string PickupTag = "pickup";
+    const string RetractionTag = "retraction";
 
     public override string Movie => "uicashshopdialog";
     protected override string EntityMethod => "alignment";
@@ -67,6 +69,9 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     bool buyInFlight;
     readonly Dictionary<string, Banner> banners = new(StringComparer.Ordinal);
     readonly List<string> invSlots = new();
+    /// <summary>UICashShopDialog::CategoryFilter (uicashshopdialog.cpp:297-322): visited pages and previously seen product serials.</summary>
+    readonly HashSet<int> shownPages = new();
+    readonly HashSet<int> shownProductSerials = new();
     BannerImages imagesSubscribed;
     bool subscribed;
     int cash;
@@ -119,6 +124,10 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     public Func<bool> ShiftHeld = () => false;
     /// <summary>CKeyTable::IsActionKeyDown.</summary>
     public Func<int, bool> ActionKeyDown = _ => false;
+    /// <summary>ItemPreviewMgr::IsHudOn (ms2dragslot.cpp:53): whether the preview cursor HUD is active.</summary>
+    public Func<bool> PreviewHudOn = () => true;
+    /// <summary>ItemPreviewMgr::OpenPreview(item, 0) (ms2dragslot.cpp:54): opens preview for a cash inventory slot item.</summary>
+    public Action<Item> PreviewItem = _ => { };
     /// <summary>CBanTextChecker::FUN_140226260: the error text of a banned gift message, null when allowed.</summary>
     public Func<string, string> BanText = _ => null;
     /// <summary>CanReceiveItem (@0x141037cd0): the refusal's string id (0 = can receive) and inventory tab (-1 = none).</summary>
@@ -169,18 +178,38 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         state.InventoryPageChanged -= OnInventoryPageChanged;
         state.BuySucceeded -= OnBuySucceeded;
         state.BuyFailed -= OnBuyFailed;
+        ClearShownFilter();
         ClearInventoryBag();
     }
 
-    /// <summary>UICashShopDialog::vfunc_67 (uicashshopdialog.cpp:375-381): UIDialog's close, then the bag unregistered and
-    /// cleared (FUN_140b05680) at once, before the close tween ends. The bill's waiting products are dropped too: no buy is
-    /// sent for a closed dialog.</summary>
+    /// <summary>UICashShopDialog::vfunc_67 (uicashshopdialog.cpp:375-381): UIDialog's close, CategoryFilter::FUN_141033200,
+    /// then the bag unregistered and cleared (FUN_140b05680) at once, before the close tween ends. The bill's waiting
+    /// products are dropped too: no buy is sent for a closed dialog.</summary>
     public override void Close()
     {
         ResetWaiting();
         base.Close();
+        ClearShownFilter();
         ClearInventoryBag();
     }
+
+    /// <summary>CategoryFilter::FUN_141033200 (uicashshopdialog.cpp:297): clears visited pages and seen product serials.</summary>
+    void ClearShownFilter()
+    {
+        shownPages.Clear();
+        shownProductSerials.Clear();
+    }
+
+    /// <summary>CategoryFilter::FUN_141033240 (uicashshopdialog.cpp:304-312): marks the page visited and records all current row serials.</summary>
+    void MarkPageShown(int category)
+    {
+        shownPages.Add(category);
+        foreach (var row in state.InventoryProducts) shownProductSerials.Add(row.Serial);
+    }
+
+    /// <summary>IsProductShown (@0x141034dc0, uicashshopdialog.cpp:634 -> CategoryFilter::FUN_141033300 :315-322):
+    /// returns 1 if the current page was already visited and this product serial was not yet seen (new-item mark).</summary>
+    public int IsProductShown(int serial) => shownPages.Contains(page) && !shownProductSerials.Contains(serial) ? 1 : 0;
 
     void ResetWaiting()
     {
@@ -232,12 +261,16 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         {
             string name = string.Create(CultureInfo.InvariantCulture, $"{TypeName}.{i}");
             var item = Item.Create(Model.Tables.Items, rows[i].Data.ItemId, rows[i].Data.ItemRank);
-            Model.ItemSlots[name] = new ItemInfoSlot(name, item, i, InventoryIconType, InventoryTooltipFlags);
+            Model.ItemSlots[name] = new ItemInfoSlot(name, item, i, InventoryIconType, InventoryTooltipFlags)
+            {
+                ItemNew = IsProductShown(rows[i].Serial), // CashInventoryBag::vfunc_16 (:262-264) -> CashInventorySlot::vfunc_8 (:1044)
+            };
             invSlots.Add(name);
         }
         Host.Set(list, "bagId", TypeName);
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
+        MarkPageShown(page); // uicashshopdialog.cpp:457
         ShowGiftAcceptBoxes();
     }
 
@@ -265,8 +298,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     }
 
     /// <summary>NotifyDragSlot::SlotUse (notifydragslot.cpp:33) of a bag slot: button 0 (the double click) is vfunc_13 unless
-    /// Shift is held; button 1 (the right click) is the preview with action 0x49406 held (vfunc_16, not ported), else
-    /// vfunc_14. vfunc_13 and vfunc_14 are both <see cref="AskPickup"/> (cashinventorybag.cpp:1010-1020).</summary>
+    /// Shift is held; button 1 (the right click) opens item preview with action 0x49406 held (MS2DragSlot::vfunc_16,
+    /// ms2dragslot.cpp:46-56), else vfunc_14. vfunc_13 and vfunc_14 are both <see cref="AskPickup"/> (cashinventorybag.cpp:1010-1020).</summary>
     bool SlotUse(object[] args)
     {
         if (!Loaded || CloseAsked) return false;
@@ -274,13 +307,21 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         if (i < 0) return false;
         int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
         if (button == 0) { if (!ShiftHeld()) AskPickup(i); }
-        else if (button == 1 && !ActionKeyDown(PreviewAction)) AskPickup(i);
+        else if (button == 1)
+        {
+            if (ActionKeyDown(PreviewAction))
+            {
+                if (Model.ItemSlots.TryGetValue(invSlots[i], out var slot) && slot.Item is { } item && PreviewHudOn())
+                    PreviewItem(item);
+            }
+            else AskPickup(i);
+        }
         return true;
     }
 
     /// <summary>FUN_140b0d440 (cashinventorybag.cpp:1066): a slot with an item and its page row asks, in box type 0x1d with
-    /// the shop as listener and the tag "pickup:{serial},{sub id}", text 0xa57 for a refundable product else 0xa56, the item
-    /// entry and yes/no.</summary>
+    /// the shop as listener and the tag "pickup:{serial},{sub id}", text 0xa57 for a refundable product else 0xa56,
+    /// SetRetraction(CanRefund != 0 &amp;&amp; SenderName empty), the item entry and yes/no.</summary>
     public MessageBoxData AskPickup(int index)
     {
         if (index < 0 || index >= invSlots.Count || !Model.ItemSlots.TryGetValue(invSlots[index], out var slot) || slot.Item is not { } item)
@@ -289,15 +330,16 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         if (row == null) return null;
         string tag = string.Create(CultureInfo.InvariantCulture, $"{PickupTag}:{row.Serial},{(uint)row.SubId}");
         var box = MessageBoxQueue.Create(PickupBoxType, TextId(row.Data.CanRefund != 0 ? PickupRefundStringId : PickupStringId) ?? "", this, tag);
+        box.SetRetraction(row.Data.CanRefund != 0 && string.IsNullOrEmpty(row.SenderName) ? 1 : 0);
         box.SetItemEntry(item, new ItemTooltip(Model, 0).Name(item), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
         box.SetButtonPreset(1);
         ShowBox(box);
         return box;
     }
 
-    /// <summary>OnMessage (@0x141033e40, uicashshopdialog.cpp:485-527): a yes splits the tag on ":" into exactly 2 parts and a
-    /// "pickup" tag's values on "," into exactly 2 (else unanswered); a row of that serial and sub id sends Cash mode 7 (flag
-    /// 0). Other answers are taken. The "retraction" tag is not made by the port (see the class STILL-OPEN).</summary>
+    /// <summary>OnMessage (@0x141033e40, uicashshopdialog.cpp:485-527): a yes splits the tag on ":" into exactly 2 parts and
+    /// splits the payload on "," into exactly 2 (else unanswered); "pickup" sends Cash mode 7 (flag 0), "retraction" opens
+    /// confirm box 0xa58 whose yes sends Cash mode 4 via <see cref="OnRetractionConfirm"/> (FUN_141039da0, :1296-1309).</summary>
     public bool OnMessageBox(MessageBoxController sender, int button, string tag)
     {
         if (button != 0) return true;
@@ -310,6 +352,33 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             int serial = MessageBoxData.WToI(values[0]);
             int subId = (int)ParseUInt(values[1]);
             if (state.FindInventoryProduct(serial, subId) != null) Send(CashRequest.Pickup(serial, subId, 1, 0));
+        }
+        else if (tag.Contains(RetractionTag, StringComparison.Ordinal))
+        {
+            var values = parts[1].Split(',');
+            if (values.Length != 2) return false;
+            int serial = MessageBoxData.WToI(values[0]);
+            uint subId = ParseUInt(values[1]);
+            var box = MessageBoxQueue.Create(1, TextId(RetractionConfirmStringId) ?? "", null, "");
+            box.Append(serial);
+            box.Append(subId);
+            box.Callback = OnRetractionConfirm;
+            ShowBox(box);
+        }
+        return true;
+    }
+
+    /// <summary>FUN_141039da0 (@0x141039da0, uicashshopdialog.cpp:1296-1309): confirms refund/retraction and sends Cash mode 4
+    /// (SendCashMode4, cashinventorybag.cpp:372: KR only via CashRegionSelectB).</summary>
+    bool OnRetractionConfirm(int button, MessageBoxData data)
+    {
+        if (button != 0) return true;
+        int serial = data.ArgInt(0, 0);
+        int subId = (int)data.ArgUInt(1, 0);
+        if (state.FindInventoryProduct(serial, subId) is { } row)
+        {
+            if (row.Data.CanRefund == 0) return false;
+            if (Region() == 0) Send(CashRequest.Refund(serial, subId, 1));
         }
         return true;
     }
