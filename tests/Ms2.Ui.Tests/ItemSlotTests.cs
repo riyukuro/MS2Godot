@@ -233,4 +233,58 @@ public class ItemSlotTests
         stack.Uid = 77;
         Assert.That(Marked(stack, true, worn), Is.False);                                       // not equipment
     }
+
+    [Test]
+    [GameData]
+    public void PetSkinBadgeResolvesIconFromPetItem()
+    {
+        // CItem::GetIconPath (@0x140528590, item.cpp:2331-2333) -> CGemPetSkin::vfunc_9 / vfunc_10 (@0x1405a6c10, itemgem.cpp:895-905):
+        // only gem type 11 overrides vfunc_9 (1) and resolves CPetDataTable::Find(petId) -> GetItemId(1) -> CItemData::GetIconPath();
+        // all other 11 gem types inherit CGemBase::vfunc_9 (0) and keep Data.IconPath.
+        var model = NewModel();
+        var tables = model.Tables;
+        int badgeId = (int)tables.GemPetSkinBaseItemID;
+        var badge = Item.Create(tables.Items, badgeId, 1);
+        Assert.That(badge, Is.Not.Null, $"gemPetSkinBaseItemID {badgeId}");
+
+        int extractable = 0, withItem = 0, resolved = 0;
+        foreach (uint petId in tables.Pets.Ids)
+        {
+            var pet = tables.Pets.Find(petId);
+            if (pet is not { EnablePetExtraction: true }) continue;
+            extractable++;
+            var petItem = tables.Items.Get((int)pet.GetItemId());
+            if (petItem == null) continue;
+            withItem++;
+            badge.Record = new Ms2.Net.Packets.EquipItem { Id = badgeId, GemType = 11, GemPetId = (int)pet.Id };
+            string slotIcon = (string)Slot(model, badge, 0x11)["iconPath"];
+            var tip = new ItemTooltip(model, 0x20);
+            Assert.That(tip.Fill(badge), Is.True);
+            string tipIcon = (string)tip.Data["iconPath"];
+            Assert.That(slotIcon, Is.EqualTo(petItem.IconPath), $"slot icon for pet {pet.Id}");
+            Assert.That(tipIcon, Is.EqualTo(petItem.IconPath), $"tooltip icon for pet {pet.Id}");
+            Assert.That(slotIcon, Is.Not.Empty, $"non-empty icon for pet {pet.Id}");
+            Assert.That(slotIcon, Is.Not.EqualTo(badge.Data.IconPath), $"must not fall back to badge {badgeId} icon");
+            resolved++;
+        }
+        TestContext.Out.WriteLine($"extractable pets: {extractable}, with item data: {withItem}, resolved icons: {resolved}");
+        Assert.That(resolved, Is.GreaterThan(0));
+
+        // Unknown pet on type 11 returns "" (CGemPetSkin::vfunc_9 returns 1 even when CPetDataTable::Find is null)
+        badge.Record = new Ms2.Net.Packets.EquipItem { Id = badgeId, GemType = 11, GemPetId = 0 };
+        Assert.That(Slot(model, badge, 0x11)["iconPath"], Is.EqualTo(""));
+        var emptyTip = new ItemTooltip(model, 0x20);
+        Assert.That(emptyTip.Fill(badge), Is.True);
+        Assert.That(emptyTip.Data["iconPath"], Is.EqualTo(""));
+
+        // Non-pet-skin gem types (1..10, 12) inherit CGemBase::vfunc_9 = 0 and keep Data.IconPath
+        foreach (byte gemType in new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12 })
+        {
+            badge.Record = new Ms2.Net.Packets.EquipItem { Id = badgeId, GemType = gemType, GemPetId = 61000002 };
+            Assert.That(Slot(model, badge, 0x11)["iconPath"], Is.EqualTo(badge.Data.IconPath), $"gem type {gemType}");
+            var otherTip = new ItemTooltip(model, 0x20);
+            Assert.That(otherTip.Fill(badge), Is.True);
+            Assert.That(otherTip.Data["iconPath"], Is.EqualTo(badge.Data.IconPath), $"tooltip gem type {gemType}");
+        }
+    }
 }

@@ -69,7 +69,7 @@ public sealed partial class ItemTooltip
         SetItemStatusSet(item);                                                   // FUN_1409c8020
         SetItemSocket(item);
         SetItemMerge(item);
-        Data["iconPath"] = item.IconPath;                                         // SetItemIconPath (FUN_14016a730: to wide text)
+        Data["iconPath"] = item.GetIconPath(Tables);                              // SetItemIconPath (FUN_14016a730: to wide text)
         SetSellPrice(item);                                                       // SetItemSellPrice
         SetNotExchange(item);
         SetItemCreateTime(item);
