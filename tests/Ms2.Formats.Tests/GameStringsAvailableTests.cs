@@ -53,4 +53,30 @@ public class GameStringsAvailableTests
         }
         Assert.That(new LoadingTipTable(packs, text, null, locale).Count, Is.EqualTo(n));
     }
+
+    /// <summary>
+    /// Each loadingdescription file is folded by id with FUN_14028faa0 (client/ms2/loadingdescription.cpp:182): of two available
+    /// rows an own-locale row beats an empty one. Tip 51 holds a default "F1 - F12 keys" row and an NA "F1 - F5 keys" row; the
+    /// NA data shows the NA text, the KR data (where the NA row is unavailable) the default one.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void LoadingTipFoldsRowsByIdAsTheClientDoes()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        string locale = LobbyFeatures.LocaleOf(packs);
+        var shown = new LoadingTipTable(packs, new GameStrings(packs, "en"), null, locale).Candidates(new DateTime(2026, 12, 8)).ToList();
+        const string f12 = "Express yourself by performing an emote with the F1 - F12 keys.";
+        const string f5 = "Express yourself by performing an emote with the F1 - F5 keys.";
+        if (locale == "NA")
+        {
+            Assert.That(shown, Does.Contain(f5));
+            Assert.That(shown, Does.Not.Contain(f12));
+        }
+        else
+        {
+            Assert.That(shown, Does.Contain(f12));
+            Assert.That(shown, Does.Not.Contain(f5));
+        }
+    }
 }
