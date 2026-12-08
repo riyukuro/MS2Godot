@@ -6,7 +6,6 @@ using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
-using Ms2.Ui.Shop;
 
 namespace Ms2Godot.Net;
 
@@ -48,7 +47,7 @@ public partial class LiveSession
         bool termRunning = !string.IsNullOrEmpty(tag) && TermTagStore.Instance.Running(tag) != null;
         bool ownHome = CubeMap.Owner == OwnAccountId;
         var tables = CaptionTables();
-        bool hasFeed = ShopController.CountItemsByTag(Items.All, tables.Items, NurturingState.FeedItemTag) > 0;
+        bool hasFeed = NurturingState.HasUsableFeedItem(Items, tables.Items, CharacterId, ServerTime);
         var rec = NurturingRecords;
         int eaten = rec?.Eaten.Count ?? 0;
         int played = rec?.Played.Count ?? 0;
@@ -61,7 +60,11 @@ public partial class LiveSession
         uint eatMax = (uint)(k?.Int("NurturingEatMaxCount", 6) ?? 6);
         uint playMax = (uint)(k?.Int("NurturingPlayMaxCount", 2) ?? 2);
         bool ok = FunctionCubes.CanUseNurturing(c, tag, termRunning, ownHome, hasFeed, eaten, eatMax, playedThis, played, playMax, out var notice);
-        if (!ok && emitNotice) ShowNurtureNotice(notice);
+        if (!ok && emitNotice)
+        {
+            string text = ShowNurtureNotice(notice);
+            if (LiveCheck && text != null) GD.Print($"nurturing: refused '{notice.Value.Key}' notice '{text}'");
+        }
         return ok;
     }
 

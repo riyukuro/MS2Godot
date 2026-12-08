@@ -2121,6 +2121,9 @@ public partial class HudScene : Node, IUiStageHost
             AddChild(fieldScene = GD.Load<PackedScene>("res://field.tscn").Instantiate());
             MoveChild(fieldScene, fieldAt);
         }
+        // the PC is rebuilt in a fresh state at a field change (CStateManager), so no microgame state or banner carries over;
+        // the state sync leaves the old PC's banner and rps/dance state while it is still the own PC
+        microgame?.ToIdle();
         player = null; field = null;
         playerNameTag?.FieldChanged();
         playerBar?.FieldChanged();

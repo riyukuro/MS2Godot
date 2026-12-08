@@ -1,6 +1,7 @@
 using System.Numerics;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
+using Ms2.Ui.Items;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -164,5 +165,90 @@ public class NurturingStateTests
         }
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.That(bytes, Is.Zero, "per-frame nurturing near check and state tick must not allocate");
+    }
+}
+
+[DataFixture]
+public class NurturingFeedItemTests
+{
+    static FunctionCubes.Cube PlaceNest(FunctionCubes cubes, int cellKey, Vector3 pos)
+    {
+        var obj = new ObjectData
+        {
+            Cube = new ObjectData.FunctionCube
+            {
+                Enabled = true,
+                ControlType = 0xd,
+                Nurture = new ObjectData.Nurturing { QuestTag = "NurturingQuestTag" },
+            },
+        };
+        obj.Cube.Nurture.RequiredGrowth[1] = 300;
+        var c = cubes.Place(cellKey, 3, obj, 50400341, 100L, pos);
+        cubes.Apply(new FunctionCubeState(c.Id, 0, false, new FunctionCubeNurture(0, 0, 1, 2, 0, 0)));
+        return c;
+    }
+
+    [Test]
+    [GameData]
+    public void ExpiredOrOtherBoundFeedItemRefusesWithInvalidItemNoticeAndZeroAllocs()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var table = new ItemDataTable(packs);
+        // 30001433 (Ghost Fish) has stringTag="SlimeFood" (tag 0x79)
+        int feedId = 0;
+        if (table.Get(30001433) is { } d0 && ItemTags.ByName(d0.StringTag) == NurturingState.FeedItemTag)
+            feedId = 30001433;
+        else
+            feedId = ItemFunctionSweepTests.ItemIds(packs).FirstOrDefault(i => table.Get(i) is { } d && ItemTags.ByName(d.StringTag) == NurturingState.FeedItemTag);
+        Assert.That(feedId, Is.Not.Zero, "data set must contain a SlimeFood (tag 0x79) feed item");
+
+        const long now = 2_000_000_000L, selfChar = 101L, otherChar = 202L;
+        static ItemBook BagWith(params EquipItem[] items)
+        {
+            var b = new ItemBook { TabOf = _ => 3, BaseSlots = _ => 48 };
+            b.Apply(new ItemMessage.LoadTab(3, items));
+            return b;
+        }
+
+        // Expired feed item (ExpiryTime < now): GetItemCountByTag(0x79, 0) == 0 -> ShowErrorNotice(1) s_error_nurturing_invalid_item
+        var expiredBag = BagWith(new EquipItem { Id = feedId, Uid = 1, InventorySlot = 0, Amount = 10, Rarity = 1, ExpiryTime = now - 10 });
+        Assert.That(NurturingState.HasUsableFeedItem(expiredBag, table, selfChar, now), Is.False);
+        var cubes = new FunctionCubes();
+        var nest = PlaceNest(cubes, 1, new Vector3(100, 0, 0));
+        cubes.TickNests(new Vector3(110, 0, 0), 300f);
+        bool ok = FunctionCubes.CanUseNurturing(nest, "NurturingQuestTag", true, ownHome: true,
+            hasFeedItem: NurturingState.HasUsableFeedItem(expiredBag, table, selfChar, now),
+            eatenToday: 0, eatMax: 6, playedThisCube: false, playedToday: 0, playMax: 2, out var notice);
+        Assert.That(ok, Is.False);
+        Assert.That(notice?.Key, Is.EqualTo("s_error_nurturing_invalid_item"));
+        Assert.That(notice?.Named, Is.False);
+
+        // Exact expiry boundary (ExpiryTime == now, CItem::IsExpired m_80 <= nNow, item.cpp:1306)
+        var boundaryBag = BagWith(new EquipItem { Id = feedId, Uid = 2, InventorySlot = 0, Amount = 5, Rarity = 1, ExpiryTime = now });
+        Assert.That(NurturingState.HasUsableFeedItem(boundaryBag, table, selfChar, now), Is.False, "ExpiryTime == now is expired");
+
+        // Feed item bound to another character (PC::CanUseItem -> FUN_1406343b0)
+        var otherBoundBag = BagWith(new EquipItem
+        {
+            Id = feedId, Uid = 3, InventorySlot = 0, Amount = 5, Rarity = 1, ExpiryTime = now + 3600,
+            Transfer = new ItemTransfer { HasBinding = true, BindingId = otherChar },
+        });
+        Assert.That(NurturingState.HasUsableFeedItem(otherBoundBag, table, selfChar, now), Is.False, "other-bound item is unusable");
+
+        // Unexpired usable feed item passes and allocates zero bytes per frame
+        var validBag = BagWith(new EquipItem { Id = feedId, Uid = 4, InventorySlot = 0, Amount = 5, Rarity = 1, ExpiryTime = now + 3600 });
+        Assert.That(NurturingState.HasUsableFeedItem(validBag, table, selfChar, now), Is.True);
+        cubes.TickNests(new Vector3(600, 0, 0), 300f);
+        cubes.TickNests(new Vector3(110, 0, 0), 300f);
+        bool okValid = FunctionCubes.CanUseNurturing(nest, "NurturingQuestTag", true, ownHome: true,
+            hasFeedItem: NurturingState.HasUsableFeedItem(validBag, table, selfChar, now),
+            eatenToday: 0, eatMax: 6, playedThisCube: false, playedToday: 0, playMax: 2, out var validNotice);
+        Assert.That((okValid, validNotice), Is.EqualTo((true, (FunctionCubes.NurtureNotice?)null)));
+
+        // Per-frame zero allocation guard
+        _ = NurturingState.HasUsableFeedItem(validBag, table, selfChar, now);
+        long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) _ = NurturingState.HasUsableFeedItem(validBag, table, selfChar, now);
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - beforeAlloc, Is.Zero, "HasUsableFeedItem runs from PollNurturing and must not allocate");
     }
 }

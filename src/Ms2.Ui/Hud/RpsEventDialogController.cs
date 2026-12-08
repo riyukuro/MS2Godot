@@ -39,6 +39,10 @@ public sealed class RpsEventDialogController : UiController
     public Action<string> Notice = _ => { };
     /// <summary>FUN_140d73c60 / ShowMessageBox: a box shown.</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>UIRpsEventDialog::vfunc_67 (@0x140e825a0, uirpseventdialog.cpp:195): close while in StateBanner (0x3b) returns to StateIdle.</summary>
+    public Action CloseInBannerState = () => { };
+    /// <summary>Optional owner handler for the onCloseBanner confirmation box (tag "bannerClose"); when null, opens via ShowBox.</summary>
+    public Action CloseBannerBox;
 
     /// <summary>The rows the last init sent and the updateInfo calls since (scripted runs and tests).</summary>
     public int RowCount { get; private set; }
@@ -62,10 +66,11 @@ public sealed class RpsEventDialogController : UiController
         Init(e);
     }
 
-    /// <summary>vfunc_67 (@0x140e825a0): the listeners come off, then UIDialog's close.</summary>
+    /// <summary>vfunc_67 (@0x140e825a0, uirpseventdialog.cpp:189-197): the listeners come off, banner state leaves to idle, then UIDialog's close.</summary>
     public override void Close()
     {
         Unlisten();
+        CloseInBannerState();
         base.Close();
     }
 
@@ -165,6 +170,7 @@ public sealed class RpsEventDialogController : UiController
         if (name.Equals("onCloseBanner", StringComparison.OrdinalIgnoreCase))
         {
             if (!board.BannerOpen()) return false;
+            if (CloseBannerBox != null) { CloseBannerBox(); return true; }
             var box = MessageBoxQueue.Create(1, Model.Tables.Common(BannerCloseText) ?? "", null, "bannerClose");
             ShowBox(box);
             return true;

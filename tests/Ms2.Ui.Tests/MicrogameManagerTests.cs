@@ -293,4 +293,95 @@ public class MicrogameManagerTests
         Assert.That(e.EventDialogCloses, Is.EqualTo(1));
         Assert.That(e.Closed, Is.Empty, "without the event the waiting box stays");
     }
+
+    [Test]
+    public void ToIdleKeepsTheRequestBoxAndItsAnswer()
+    {
+        // StateMicroGameRps::vfunc_5 (@0x140b86810) and the dance's vfunc_5 close no box: a hit or an event end while a partner's
+        // request box is open leaves it up, and its button still answers (UIMessageBox::HandleRpsGameRequestButton sends
+        // Microgame 2 or 3 whatever the state is).
+        var rps = new Env();
+        rps.M.OnPacket(new RpsBannerMessage());
+        rps.M.OnPacket(new RpsRequestReceived(9));
+        Assert.That(rps.M.RequestBoxOpen, Is.True);
+        rps.M.ToIdle();
+        Assert.That(rps.M.State, Is.EqualTo(MicrogameManager.StateIdle));
+        Assert.That(rps.M.RequestBoxOpen, Is.True);
+        Assert.That(rps.Closed, Is.Empty);
+        rps.M.RequestBoxResult(1);
+        Assert.That(rps.Sent.Last(), Is.EqualTo(new RpsDecline(9)));
+
+        var dance = new Env();
+        dance.M.OnPacket(new DanceBannerMessage(9));
+        dance.M.OnPacket(new DanceRequestReceived(9, 4));
+        Assert.That(dance.M.RequestBoxOpen, Is.True);
+        dance.M.ToIdle();
+        Assert.That(dance.M.RequestBoxOpen, Is.True);
+        Assert.That(dance.Closed, Is.Empty);
+    }
+
+    [Test]
+    public void ToIdleLeavesTheWaitingBoxAndItsResultIsInertOutsideTheState()
+    {
+        // OnRpsWaitingBoxResult (uibannereventlistener.cpp:214) acts only in 0x3c: a waiting box left over after the state
+        // went idle sends nothing when it is answered.
+        var rps = new Env();
+        rps.M.OnPacket(new RpsRequestSentMessage(4));
+        Assert.That(rps.M.WaitingBoxOpen, Is.True);
+        rps.M.ToIdle();
+        Assert.That(rps.M.WaitingBoxOpen, Is.True);
+        Assert.That(rps.Closed, Is.Empty);
+        int sent = rps.Sent.Count;
+        rps.M.WaitingBoxResult(0);
+        Assert.That(rps.Sent.Count, Is.EqualTo(sent));
+
+        var dance = new Env();
+        dance.M.OnPacket(new DanceRequestSentMessage(9, 4));
+        dance.M.ToIdle();
+        Assert.That(dance.M.WaitingBoxOpen, Is.True);
+        Assert.That(dance.Closed, Is.Empty);
+    }
+
+    [Test]
+    public void ToIdleAfterTheBannerRefusesRpsRequestsLikeAFieldChange()
+    {
+        // A field change rebuilds the PC in a fresh state; the HUD resets the manager with ToIdle then, so a request that
+        // arrives in the new field is refused (the PC is not in 0x3b) instead of opening a box.
+        var e = new Env();
+        e.M.OnPacket(new RpsBannerMessage());
+        int changes = 0;
+        e.M.StateChanged += () => changes++;
+        e.M.ToIdle();
+        Assert.That((e.M.State, e.M.BannerId, changes), Is.EqualTo((MicrogameManager.StateIdle, 0, 1)));
+        e.M.OnPacket(new RpsRequestReceived(9));
+        Assert.That(e.M.RequestBoxOpen, Is.False);
+        Assert.That(e.Sent.Last(), Is.EqualTo(new RpsRefuse(9)));
+    }
+
+    [Test]
+    public void EventEndLeavesOnlyMatchingGameOrBannerState()
+    {
+        // GameEventRpsCli::vfunc_6 (@0x140ce5990): leaves 0x3c or 0x3b(banner 1), ignores 0x3b(banner 2) and 0x45.
+        var e = new Env();
+        e.M.OnPacket(new RpsBannerMessage());
+        e.M.OnDanceEventEnded();
+        Assert.That(e.M.State, Is.EqualTo(MicrogameManager.StateBanner), "dance end does not leave RPS banner");
+        e.M.OnRpsEventEnded();
+        Assert.That(e.M.State, Is.EqualTo(MicrogameManager.StateIdle));
+
+        e.M.OnPacket(new RpsRequestSentMessage(4));
+        e.M.OnRpsEventEnded();
+        Assert.That((e.M.State, e.M.WaitingBoxOpen), Is.EqualTo((MicrogameManager.StateIdle, true)), "the event end closes no box (gameeventcli.cpp:1000-1020)");
+
+        // GameEventCoupleDanceCli::vfunc_6 (@0x140ce5ca0): leaves 0x45 or 0x3b(banner 2), ignores 0x3b(banner 1) and 0x3c.
+        e.M.OnPacket(new DanceBannerMessage(9));
+        e.M.OnRpsEventEnded();
+        Assert.That(e.M.State, Is.EqualTo(MicrogameManager.StateBanner), "RPS end does not leave Dance banner");
+        e.M.OnDanceEventEnded();
+        Assert.That(e.M.State, Is.EqualTo(MicrogameManager.StateIdle));
+
+        e.M.OnPacket(new DanceRequestSentMessage(9, 4));
+        e.M.OnDanceEventEnded();
+        Assert.That((e.M.State, e.M.WaitingBoxOpen), Is.EqualTo((MicrogameManager.StateIdle, true)), "the event end closes no box (gameeventcli.cpp:1000-1020)");
+    }
 }

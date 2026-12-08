@@ -85,6 +85,8 @@ public partial class LiveSession : IOwnHitField
                 EndTalkOfOwnState();
                 // StateFishing::vfunc_6 (statefishingdata.cpp:428-432): the hit puts the own pc in StateIdle; its vfunc_5 sends mode 1
                 if (player.FishingHit() && LiveCheck) Godot.GD.Print("live: fishing left by a hit");
+                // StateBanner / StateMicroGameRps / StateMicroGameCoupleDance::vfunc_6 (pc.cpp:952, 1075): hit leaves to StateIdle
+                if (player.MicrogameHit() && LiveCheck) Godot.GD.Print("live: microgame/banner left by a hit");
             }
             if (flashes) player.HitFlash();   // AddColorBoost(0.7, 0.1, 0.1), pc.cpp:953-954, :1074-1075
         }

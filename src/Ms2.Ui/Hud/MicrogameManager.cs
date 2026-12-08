@@ -96,7 +96,9 @@ public sealed class MicrogameManager
     public bool RequestBoxOpen => request != null;
     public bool WaitingBoxOpen => waiting != null;
 
-    /// <summary>Back to the idle state (vfunc_59(1, 0, 0, 0)).</summary>
+    /// <summary>Back to the idle state (vfunc_59(1, 0, 0, 0)). The state exits close no message box (StateMicroGameRps::vfunc_5
+    /// @0x140b86810 and the dance's vfunc_5 only drop their data): the request and waiting boxes close in their own packet cases
+    /// and the buttons answer whatever the state is, so a hit or an event end leaves an open request box answerable.</summary>
     public void ToIdle()
     {
         State = StateIdle;
@@ -104,6 +106,22 @@ public sealed class MicrogameManager
         SubState = 0;
         BannerId = 0;
         StateChanged?.Invoke();
+    }
+
+    /// <summary>GameEventRpsCli::vfunc_6 (@0x140ce5990, gameeventcli.cpp:1009-1019): when the RPS event ends, leave
+    /// StateMicroGameRps (0x3c) or StateBanner (0x3b) with banner id 1 to StateIdle.</summary>
+    public void OnRpsEventEnded()
+    {
+        if (State == StateRps || (State == StateBanner && BannerId == BannerRps))
+            ToIdle();
+    }
+
+    /// <summary>GameEventCoupleDanceCli::vfunc_6 (@0x140ce5ca0, gameeventcli.cpp:1056-1066): when the Couple Dance event ends,
+    /// leave StateMicroGameCoupleDance (0x45) or StateBanner (0x3b) with banner id 2 to StateIdle.</summary>
+    public void OnDanceEventEnded()
+    {
+        if (State == StateDance || (State == StateBanner && BannerId == BannerDance))
+            ToIdle();
     }
 
     void Enter(int state, long partner, int sub)

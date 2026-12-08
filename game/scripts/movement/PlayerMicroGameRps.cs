@@ -53,7 +53,8 @@ public partial class Player
     /// <summary>The state left to StateIdle (vfunc_59(1, 0, 0, 0)).</summary>
     public void LeaveRps()
     {
-        if (State == MoveState.MicroGameRps) Enter(MoveState.Idle);
+        if (State != MoveState.MicroGameRps) return;
+        Enter(MoveState.Idle);
     }
 
     /// <summary>vfunc_5 @0x140b86810: FUN_140b87cc0 (the card emoticons closed on both), then the data goes.</summary>

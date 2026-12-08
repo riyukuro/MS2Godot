@@ -31,7 +31,11 @@ public partial class HudScene
         if (unwatchRps != null || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         Action changed = () =>
         {
-            if (live.Rps.Current == null && RpsOpen) rps.Close();       // GameEventRpsCli::vfunc_6 (@0x140ce5990): the event's end
+            if (live.Rps.Current == null)
+            {
+                if (RpsOpen) rps.Close();       // GameEventRpsCli::vfunc_6 (@0x140ce5990): the event's end
+                microgame?.OnRpsEventEnded();
+            }
             gameMenu?.UpdateNotifyCount(RpsEventDialogController.UiId);
         };
         live.Rps.Changed += changed;
@@ -60,7 +64,17 @@ public partial class HudScene
         if (GuideRefusesOpen("RpsEventDialog")) return;
         WatchRps();
         if (rpsMovie != null) { rpsMovie.Host.Unload(); rpsMovie.QueueFree(); rpsMovie = null; }
-        var c = new RpsEventDialogController(live.RpsBoard) { Notice = SystemNoticeText };
+        live.RpsBoard.BannerOpen = () => microgame?.State == MicrogameManager.StateBanner && microgame.BannerId == MicrogameManager.BannerRps;
+        live.RpsBoard.MinigameAvailable = live.RpsTicket;
+        live.RpsBoard.PlayerMayStart = () => player != null && IsInstanceValid(player)
+            && BannerState.CanJoinMicroGame(player.ClientStateId, player.Craft.CubeMode1, player.OnWater, MovieLayerHost.Layers.CurrentSubScene == Ms2.Ui.SubSceneId.BeautyShop);
+        live.RpsBoard.InReadyState = () => true;
+        var c = new RpsEventDialogController(live.RpsBoard)
+        {
+            Notice = SystemNoticeText,
+            CloseInBannerState = () => { if (microgame?.State == MicrogameManager.StateBanner && microgame.BannerId == MicrogameManager.BannerRps) microgame.ToIdle(); },
+            CloseBannerBox = () => ShowMicrogameBox(new MicrogameBox(MicrogameManager.BannerCloseTag, hudModel.Tables?.Common(RpsEventDialogController.BannerCloseText) ?? "", "", 0, 0L, 0, 0)),
+        };
         live.DailyReset += c.OnDailyReset;                  // OnPacketRefresh (@0x140e84380)
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

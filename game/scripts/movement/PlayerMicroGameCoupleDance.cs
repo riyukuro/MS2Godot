@@ -65,7 +65,8 @@ public partial class Player
     /// <summary>Leaves StateMicroGameCoupleDance to StateIdle (vfunc_59(1, 0, 0, 0)).</summary>
     public void LeaveDance()
     {
-        if (State == MoveState.MicroGameCoupleDance) Enter(MoveState.Idle);
+        if (State != MoveState.MicroGameCoupleDance) return;
+        Enter(MoveState.Idle);
     }
 
     /// <summary>StateMicroGameCoupleDance::vfunc_5 (@0x140b88c50).</summary>
