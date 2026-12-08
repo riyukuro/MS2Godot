@@ -204,9 +204,9 @@ public class GlideCastGateTests
 }
 
 /// <summary>
-/// Table/glideData.xml over the data (needs MS2_DATA / MS2_GMS2_DATA): every glide item (type 5) of the data names a glide row on
-/// KMS, the first row of an id is kept, and every row moves; GMS2 data has no table (its &lt;glideProperty&gt; reader is
-/// STILL-OPEN), so its glide items find no row and are refused with 0xd.
+/// Table/glideData.xml (KMS) and per-skill &lt;glideProperty&gt; rows (GMS2) over the data (needs MS2_DATA / MS2_GMS2_DATA):
+/// every glide item (type 5) names an existing glide row, the KMS table keeps the first row of an id, every row moves within
+/// the speed cap, and GMS2 glide items pass CastGate with scaled motion rows.
 /// </summary>
 [DataFixture]
 public class GlideDataTests
@@ -222,15 +222,35 @@ public class GlideDataTests
         var table = new ItemDataTable(p);
         var marker = Encoding.UTF8.GetBytes("type=\"5\"");
         var found = new List<ItemData>();
-        foreach (var entry in p.List("Xml").Where(e => e.StartsWith("itemdata/", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e))
+        var itemDataEntries = p.List("Xml").Where(e => e.StartsWith("itemdata/", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e).ToList();
+        if (itemDataEntries.Count > 0)
+        {
+            foreach (var entry in itemDataEntries)
+            {
+                var bytes = p.Read("Xml", entry);
+                if (bytes.AsSpan().IndexOf(marker) < 0) continue;
+                var doc = GameStrings.Parse(bytes);
+                foreach (var e in doc.Root.Elements("item"))
+                    if (int.TryParse((string)e.Attribute("id"), out int id) && table.Get(id) is { Type: 5 } d) found.Add(d);
+            }
+            return found;
+        }
+        foreach (var (id, entry) in ItemDataTable.PerItemIndex(p.List("Xml")).OrderBy(kv => kv.Key))
         {
             var bytes = p.Read("Xml", entry);
             if (bytes.AsSpan().IndexOf(marker) < 0) continue;
-            var doc = GameStrings.Parse(bytes);
-            foreach (var e in doc.Root.Elements("item"))
-                if (int.TryParse((string)e.Attribute("id"), out int id) && table.Get(id) is { Type: 5 } d) found.Add(d);
+            if (table.Get(id) is { Type: 5 } d) found.Add(d);
         }
         return found;
+    }
+
+    [Test]
+    public void TheGms2GlideItemFallsBackToSkillIdWhenParam1IsAbsent()
+    {
+        var gms = ItemData.Load(40400001, XElement.Parse("<environment><property type=\"5\"/><skill skillID=\"80010001\" skillLevel=\"1\"/></environment>"), false);
+        Assert.That(gms.GlideItemId, Is.EqualTo(80010001));
+        var kms = ItemData.Load(40400083, XElement.Parse("<environment><property type=\"5\" param1=\"80080001\"/><skill skillID=\"999\"/></environment>"), false);
+        Assert.That(kms.GlideItemId, Is.EqualTo(80080001), "param1 wins when present");
     }
 
     [Test]
@@ -242,14 +262,15 @@ public class GlideDataTests
         var raw = p.Exists("Xml", "table/glidedata.xml") ? "table/glidedata.xml" : "table/glideData.xml";
         var items = GlideItems(p);
         TestContext.Out.WriteLine($"{DataSets.Name}: {glides.Count} glide rows, {items.Count} glide items");
-        if (DataSets.Name == "gms2")
+        if (p.Exists("Xml", raw))
         {
-            Assert.That(p.Exists("Xml", raw), Is.False, "GMS2 has no glide table");
-            Assert.That(glides.Count, Is.EqualTo(0));
-            return;
+            var ids = GameStrings.Parse(p.Read("Xml", raw)).Root.Elements("glide").Select(g => (int)Xml.UInt(g, "id")).Distinct().Count();
+            Assert.That(glides.Count, Is.EqualTo(ids), "one row per id");
         }
-        var ids = GameStrings.Parse(p.Read("Xml", raw)).Root.Elements("glide").Select(g => (int)Xml.UInt(g, "id")).Distinct().Count();
-        Assert.That(glides.Count, Is.EqualTo(ids), "one row per id");
+        else
+        {
+            Assert.That(glides.Count, Is.GreaterThan(0), "per-skill glideProperty rows loaded when table/glideData.xml is absent");
+        }
         Assert.That(items, Is.Not.Empty);
         var missing = items.Where(i => i.GlideItemId == 0 || glides.Find(i.GlideItemId) == null).Select(i => $"{i.Id}->{i.GlideItemId}").ToList();
         Assert.That(missing, Is.Empty, "glide items without a row");
@@ -260,12 +281,7 @@ public class GlideDataTests
     public void EveryGlideRowMovesWithinTheSpeedCap()
     {
         var glides = GlideDataTable.Load(Packs());
-        // GMS2 has no glide table (EveryGlideItemNamesAGlideRow); any other data set without rows is a load failure, not a skip
-        if (glides.Count == 0)
-        {
-            Assert.That(DataSets.Name, Is.EqualTo("gms2"), "a KMS data set with no glide rows");
-            return;
-        }
+        Assert.That(glides.Count, Is.GreaterThan(0), "every data set loads glide rows");
         var bad = new List<string>();
         foreach (var row in glides.Rows)
         {
@@ -277,5 +293,55 @@ public class GlideDataTests
             if (string.IsNullOrEmpty(row.AniIdle) && string.IsNullOrEmpty(row.AniRun)) bad.Add($"{row.Id}: no sequence");
         }
         Assert.That(bad, Is.Empty);
+    }
+
+    [Test]
+    [GameData("gms2")]
+    public void Gms2GlideItemsResolveRowsWithScaledMotionAndPassCastGate()
+    {
+        var p = Packs();
+        var tables = new GameTables(p, "en");
+        var glides = GlideDataTable.Load(p);
+        var balloon = tables.Items.Get(40400001);
+        var eagle = tables.Items.Get(40400002);
+        Assert.That(balloon, Is.Not.Null);
+        Assert.That(eagle, Is.Not.Null);
+        Assert.That(balloon.GlideItemId, Is.EqualTo(80010001));
+        Assert.That(eagle.GlideItemId, Is.EqualTo(80010002));
+
+        var row = glides.Find(80010001);
+        Assert.That(row, Is.Not.Null, "balloon glide row loaded from skill/80/80010001.xml");
+        Assert.That(row.Gravity, Is.EqualTo(0.5f).Within(1e-4f));
+        Assert.That(row.HeightLimit, Is.EqualTo(2600f).Within(1e-4f));
+        Assert.That(row.HorizontalVelocity, Is.EqualTo(2.5f).Within(1e-4f));
+        Assert.That(row.VerticalVelocity, Is.EqualTo(2.5f).Within(1e-4f));
+        Assert.That(row.VerticalVibrateAmplitude, Is.EqualTo(3f).Within(1e-4f));
+        Assert.That(row.VerticalVibrateFrequency, Is.EqualTo(3f).Within(1e-4f));
+        Assert.That(glides.Find(80010033)?.NameTagOffset, Is.EqualTo(-145));
+
+        var w = new SlotWorld
+        {
+            Tables = tables.Skills,
+            ItemData = tables.Items.Get,
+            Jobs = new JobSystem(tables.Skills),
+            Level = 10,
+            Hp = 100,
+            Sp = 100,
+            Ep = 100,
+            Field = new SlotField { CheckFly = true },
+            Glides = glides,
+            Inventory = new[]
+            {
+                new EquipItem { Id = 40400001, Uid = 101, Amount = 1 },
+                new EquipItem { Id = 40400002, Uid = 102, Amount = 1 },
+            },
+            TabOf = _ => 2,
+        };
+        int balloonSkill = QuickSlotEdit.ItemSkillId(w, balloon);
+        int eagleSkill = QuickSlotEdit.ItemSkillId(w, eagle);
+        Assert.That(balloonSkill, Is.EqualTo(80010001));
+        Assert.That(eagleSkill, Is.EqualTo(80010002));
+        Assert.That(CastGate.Why(w, CastGate.LevelData(w, (uint)balloonSkill), true, 101), Is.EqualTo(0));
+        Assert.That(CastGate.Why(w, CastGate.LevelData(w, (uint)eagleSkill), true, 102), Is.EqualTo(0));
     }
 }
