@@ -2146,4 +2146,18 @@ public partial class MeratMarketDialogTests
         Assert.That(c.Items[1], Is.SameAs(d1));
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    [Test, GameData]
+    public void BlueprintMarketSetSavedQueryWithZeroIdDoesNotSendFindRequest()
+    {
+        // uiblueprintmarketdialog.h:38 (IsEmpty is m_nId == 0): SavedId == 0 with non-empty SavedText must not send mode 0x1d.
+        var (_, model) = Tables();
+        var sent = new List<IOutPacket>();
+        var c = new BlueprintMarketDialogController { Send = sent.Add };
+        c.SetSavedQuery(0L, "Villa");
+        var (h, _, _) = Load(c, model);
+        c.Tick();
+        Assert.That(sent.OfType<MeretMarketFindRequest>(), Is.Empty);
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }

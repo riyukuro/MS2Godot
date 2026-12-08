@@ -102,7 +102,7 @@ public sealed class BlueprintMarketDialogController : UiController
     {
         SavedId = ugcUid;
         SavedText = text ?? "";
-        if (Host?.Entity != null && (SavedId != 0 || SavedText.Length > 0)) SendPending = true;
+        if (Host?.Entity != null && SavedId != 0) SendPending = true;
     }
 
     /// <summary>CMeratMarketSchCond::FUN_1406a3ea0 (meratmarketbasketinfo.cpp:1936): the products of the page's group of fifteen pages
@@ -146,7 +146,7 @@ public sealed class BlueprintMarketDialogController : UiController
             ("dpDropDownSort", DataProvider(sortOptions)),
             ("dpDropDownSortSelectedIndex", 0),
             ("sendUnitPageCount", SendUnitPageCount)));
-        if (SavedId != 0 || SavedText.Length > 0) SendPending = true;
+        if (SavedId != 0) SendPending = true;
         else ApplySearchData(Host.Invoke(Host.Entity, "getSearchData"));
     }
 
@@ -207,9 +207,9 @@ public sealed class BlueprintMarketDialogController : UiController
     {
         if (!SendPending || Host?.Entity == null) return;
         SendPending = false;
-        if (SavedId != 0 || SavedText.Length > 0)
+        if (SavedId != 0)
         {
-            // Keep SavedId / SavedText until ShowSearchResult arrives (uiblueprintmarketdialog.cpp:358-360, :393-441).
+            // Keep SavedId / SavedText until ShowSearchResult arrives (uiblueprintmarketdialog.h:38 IsEmpty is m_nId == 0; .cpp:358-360, :393-441).
             Send(new MeretMarketFindRequest(false, SavedId, true));
             return;
         }
@@ -238,7 +238,7 @@ public sealed class BlueprintMarketDialogController : UiController
 
     void ShowSearchResult(int page, int first, int last, int total, bool endPage)
     {
-        bool savedActive = SavedId != 0 || SavedText.Length > 0;
+        bool savedActive = SavedId != 0;
         bool hasText;
         string notice = null;
         if (savedActive)
