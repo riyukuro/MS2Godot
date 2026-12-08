@@ -1,5 +1,7 @@
 using System.Numerics;
+using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui;
 
@@ -20,6 +22,11 @@ public sealed class NurturingState : ICastingEventListener
     /// <summary>GetItemCountByTag(0x79, 0) (functioncubeobject.cpp:1951).</summary>
     public const int FeedItemTag = 0x79;
     public const int SubEat = NurturingPetStates.SubEat, SubPlay = NurturingPetStates.SubPlay, SubGift = NurturingPetStates.SubGift;
+
+    /// <summary>CNurturingCubeObject::FUN_14122bda0 (functioncubeobject.cpp:1951): Unk_Inventory::GetItemCountByTag(0x79, 0) &gt; 0,
+    /// counting only items usable by the local player (PC::CanUseItem -&gt; CItem::FUN_140528980 expiry and owner bind). Zero allocations.</summary>
+    public static bool HasUsableFeedItem(ItemBook items, ItemDataTable table, long characterId, long serverTime) =>
+        InventoryCount.ByTag(items, table, FeedItemTag, 0, characterId, serverTime) > 0;
 
     readonly List<FunctionCubes.Cube> activeCubes = new();
     readonly List<string> sendIds = new();

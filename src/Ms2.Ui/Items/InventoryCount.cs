@@ -231,7 +231,7 @@ public static class InventoryCount
         if (e == null) return false;
         var data = table?.Get(e.Id);
         bool pet = data?.IsPetItem == true;
-        if (!pet && data?.HasMaidId != true && e.ExpiryTime != 0 && e.ExpiryTime < now) return false;   // IsExpired
+        if (!pet && data?.HasMaidId != true && e.ExpiryTime > 0 && e.ExpiryTime <= now) return false;   // CItem::IsExpired (item.cpp:1306)
         if (e.Transfer.HasBinding && e.Transfer.BindingId != 0 && e.Transfer.BindingId != characterId)
             return false;                                                                   // FUN_1406343b0
         if (e.Socket != null)
