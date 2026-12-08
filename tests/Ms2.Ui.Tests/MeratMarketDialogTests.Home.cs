@@ -569,4 +569,56 @@ public partial class MeratMarketDialogTests
                 "type 7 reverts to pick button after day rollover");
         }
     }
+
+    /// <summary>ASMeratMarketBuyBillData::FUN_1409ac6f0 (@0x1409ac6f0, asbilldata.cpp:416-421): OpenBuyBill populates
+    /// MarketBillRow.RandomPayback from GetPaybackPrice for picked type 7 products and leaves it 0 for type 8.</summary>
+    [Test, GameData]
+    public void OpenBuyBillSetsRandomPaybackForType7AndZeroForType8()
+    {
+        var (t, model) = Tables();
+        int item = OtherItem(t);
+        MarketBillParam bill = null;
+        var market = new MeratMarketDialogController
+        {
+            Send = _ => { },
+            Feature = f => f == 0x108,
+            Categories = ShopCategoryTable.Of(packs),
+            BlueBalance = () => 50000,
+            RedBalance = () => 50000,
+            OpenMarketBill = p => bill = p,
+            Buyer = new MeratBuyer { HasPlayer = () => true, JobGroup = () => 10, Level = () => 50, LevelCap = () => 99, ServerTime = () => Now },
+        };
+        var (host, errs, _) = Load(market, model);
+
+        var p7 = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(90000027, 0),
+            Premium = new MeratPremiumProduct
+            {
+                Id = 90000027, Type = 7, ItemId = item, Grade = 1, Currency = 1, Price = 1000, SalePrice = 800, JobFlags = 0xfff,
+                RandomSale = 5, RandomRate = 25, RandomCount = 2, RandomSaleDay = Now,
+            },
+        };
+        var p8 = new MeratProduct
+        {
+            Kind = 0, Key = new MeratKey(90000028, 0),
+            Premium = new MeratPremiumProduct
+            {
+                Id = 90000028, Type = 8, ItemId = item, Grade = 1, Currency = 1, Price = 7900, SalePrice = 7900, JobFlags = 0xfff,
+                RandomSale = 14, RandomRate = 30, RandomCount = 2, RandomSaleDay = Now,
+            },
+        };
+        market.Held.Apply(new MeretMarketBrowse { Mode = 0x65, Page = 0, Products = new List<MeratProduct> { p7, p8 } });
+
+        market.OnCallback("onClickBuy", new object[] { host.Obj(("data", host.Obj(("productOID", "P_90000027")))) });
+        Assert.That(bill, Is.Not.Null);
+        Assert.That(bill.Rows, Has.Count.EqualTo(1));
+        Assert.That((bill.Rows[0].Price, bill.Rows[0].RandomPayback), Is.EqualTo((800L, 200L)));
+
+        bill = null;
+        market.OnCallback("onClickBuy", new object[] { host.Obj(("data", host.Obj(("productOID", "P_90000028")))) });
+        Assert.That(bill, Is.Not.Null);
+        Assert.That((bill.Rows[0].Price, bill.Rows[0].RandomPayback), Is.EqualTo((5530L, 0L)));
+        Assert.That(errs, Is.Empty);
+    }
 }

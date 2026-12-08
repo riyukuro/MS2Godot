@@ -1203,6 +1203,10 @@ public sealed partial class MeratMarketDialogController
                 Icon = icon,
                 Price = price,
                 PrevPrice = price,
+                // ASMeratMarketBuyBillData::FUN_1409ac6f0 (@0x1409ac6f0, asbilldata.cpp:416-421): type 7 payback amount.
+                RandomPayback = p.Kind == 0 && p.Premium is { Type: 7 } pm
+                    ? MeratProductRules.PaybackPrice(pm.SalePrice, pm.RandomRate)
+                    : 0,
                 PayType = payType,
                 SerialId = p.Key.PremiumId != 0 ? p.Key.PremiumId : (int)p.Key.UgcId,
                 MarketProduct = p,
