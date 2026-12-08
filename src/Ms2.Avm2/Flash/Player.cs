@@ -1469,6 +1469,7 @@ namespace Ms2.Avm2.Flash
         /// </summary>
         static bool[] MaskArray(ChildList kids, double gx, double gy)
         {
+            if (!kids.HasClipDepth) return null;
             int n = kids.Count;
             bool[] hit = null;
             for (int i = 0; i < n; i++)

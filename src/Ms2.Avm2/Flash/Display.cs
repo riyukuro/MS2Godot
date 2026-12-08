@@ -55,7 +55,9 @@ public class AsDisplayObject : AsEventDispatcher
     public JsonObject Placement;
     /// <summary>The depth; the parent's clip masks reach by depth, so the parent is marked too.</summary>
     public int Depth { get => depth; set { if (depth != value) { depth = value; MarkChanged(); Parent?.MarkChanged(); } } }
-    public int? ClipDepth { get => rare?.ClipDepth; set { if (ClipDepth != value) { Rare.ClipDepth = value; MarkChanged(); Parent?.MarkChanged(); } } }
+    public int? ClipDepth { get => rare?.ClipDepth; set { if (ClipDepth != value) { Rare.ClipDepth = value; ClipDepthChanges++; MarkChanged(); Parent?.MarkChanged(); } } }
+    /// <summary>Counts every clip depth set on any display object (<see cref="ChildList.HasClipDepth"/> reads its list again then).</summary>
+    internal static int ClipDepthChanges;
     public bool MatrixLocked, ColorLocked;
     /// <summary>The script mask; the old and the new mask object are marked as well (a mask object is not drawn).</summary>
     public AsDisplayObject MaskObject
@@ -1376,18 +1378,36 @@ public sealed class ChildList : IList<AsDisplayObject>, IReadOnlyList<AsDisplayO
     readonly AsContainer owner;
     internal ChildList(AsContainer owner) { this.owner = owner; }
 
+    int version, clipVersion = -1, clipChanges;
+    bool hasClipDepth;
+    /// <summary>
+    /// Whether a child has a clip depth (is a timeline mask), read again only after the list or a clip depth changed: the mouse
+    /// walk asks it of every container it enters, and almost none has a mask child.
+    /// </summary>
+    internal bool HasClipDepth
+    {
+        get
+        {
+            if (clipVersion == version && clipChanges == AsDisplayObject.ClipDepthChanges) return hasClipDepth;
+            bool any = false;
+            for (int i = 0; i < items.Count && !any; i++) any = items[i]?.ClipDepth is > 0;
+            hasClipDepth = any; clipVersion = version; clipChanges = AsDisplayObject.ClipDepthChanges;
+            return any;
+        }
+    }
+
     public int Count => items.Count;
     public bool IsReadOnly => false;
     public AsDisplayObject this[int index]
     {
         get => items[index];
-        set { if (items[index] == value) return; items[index] = value; owner.MarkChanged(); value?.MarkChanged(true); }
+        set { if (items[index] == value) return; items[index] = value; version++; owner.MarkChanged(); value?.MarkChanged(true); }
     }
-    public void Add(AsDisplayObject item) { items.Add(item); owner.MarkChanged(); item?.MarkChanged(true); }
-    public void Insert(int index, AsDisplayObject item) { items.Insert(index, item); owner.MarkChanged(); item?.MarkChanged(true); }
-    public bool Remove(AsDisplayObject item) { if (!items.Remove(item)) return false; owner.MarkChanged(); return true; }
-    public void RemoveAt(int index) { items.RemoveAt(index); owner.MarkChanged(); }
-    public void Clear() { if (items.Count == 0) return; items.Clear(); owner.MarkChanged(); }
+    public void Add(AsDisplayObject item) { items.Add(item); version++; owner.MarkChanged(); item?.MarkChanged(true); }
+    public void Insert(int index, AsDisplayObject item) { items.Insert(index, item); version++; owner.MarkChanged(); item?.MarkChanged(true); }
+    public bool Remove(AsDisplayObject item) { if (!items.Remove(item)) return false; version++; owner.MarkChanged(); return true; }
+    public void RemoveAt(int index) { items.RemoveAt(index); version++; owner.MarkChanged(); }
+    public void Clear() { if (items.Count == 0) return; items.Clear(); version++; owner.MarkChanged(); }
     public int IndexOf(AsDisplayObject item) => items.IndexOf(item);
     public bool Contains(AsDisplayObject item) => items.Contains(item);
     public void CopyTo(AsDisplayObject[] array, int arrayIndex) => items.CopyTo(array, arrayIndex);
