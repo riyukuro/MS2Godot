@@ -403,6 +403,8 @@ public sealed class TriggerEditorDialogController : UiController
 
     long lastSendTick = -SendThrottleMs;
     bool closing;
+    int closeDepth;
+    bool baseClosedInCall;
     bool suppressClosePacket;
     object newStateBtn, rollbackBtn, clearContentBtn;
 
@@ -520,24 +522,79 @@ public sealed class TriggerEditorDialogController : UiController
         Folded = false;
     }
 
+    /// <summary>CubeMapInformationService::FUN_1410b9e90 (cubemapinformationservice_3.cpp:4253-4259): true when the cube
+    /// cell has no plot owner (single-plot / unowned) or belongs to <paramref name="ownAccountId"/>.</summary>
+    public static bool IsOwnPlotCube(CubeCellMap cells, long ownAccountId, int cellKey)
+    {
+        if (cells == null || !cells.TryTraits(cellKey, out var traits)) return true;
+        long owner = cells.OwnerIdOf(traits.Group, traits.Floor);
+        return owner == 0 || owner == ownAccountId;
+    }
+
+    /// <summary>CubeMapInformationService::FUN_1410b9e90 (@0x1410b9e90, cubemapinformationservice_3.cpp:4253-4287):
+    /// collects trigger-controlled function cubes on plots owned by <paramref name="ownAccountId"/> (or unowned).</summary>
+    public static IEnumerable<TriggerEditorCubeEntry> CollectOwnedInstallCubes(
+        CubeCellMap cells, long ownAccountId, Func<int, Ms2.Formats.World.ObjectData.FunctionCube> objectCubeOf = null)
+    {
+        var funcs = cells?.Functions;
+        if (funcs == null) yield break;
+        foreach (var cube in funcs.All)
+        {
+            if (!IsOwnPlotCube(cells, ownAccountId, cube.CellKey)) continue;
+            var data = cube.Data ?? objectCubeOf?.Invoke(cube.ObjectId);
+            if (data is not { Enabled: true }) continue;
+            if (data.EnableTriggerControl == 0 || data.UiFunction == 1) continue;
+            yield return new TriggerEditorCubeEntry(cube.CellKey, cube.ItemId, data.ControlType);
+        }
+    }
+
+    /// <summary>Validates that <paramref name="cellKey"/> holds a trigger-controlled function cube on a plot owned by
+    /// <paramref name="ownAccountId"/> (or unowned).</summary>
+    public static bool IsOwnedTriggerControlCube(
+        CubeCellMap cells, long ownAccountId, int cellKey, Func<int, Ms2.Formats.World.ObjectData.FunctionCube> objectCubeOf = null)
+    {
+        var funcs = cells?.Functions;
+        if (funcs == null || !IsOwnPlotCube(cells, ownAccountId, cellKey)) return false;
+        foreach (var cube in funcs.All)
+        {
+            if (cube.CellKey != cellKey) continue;
+            var data = cube.Data ?? objectCubeOf?.Invoke(cube.ObjectId);
+            return data is { Enabled: true } && data.EnableTriggerControl != 0 && data.UiFunction != 1;
+        }
+        return false;
+    }
+
     /// <summary>vfunc_67 (@0x141b2a0f0, uitriggereditordialog.cpp:191-199): unfolds, sends FunctionCube mode 7, closes.</summary>
     public override void Close()
     {
-        if (!closing && !IsClosed)
+        if (closeDepth == 0) baseClosedInCall = false;
+        closeDepth++;
+        try
         {
-            closing = true;
-            Folded = false;
-            string cube = CubeStrId;
-            if (!suppressClosePacket)
+            if (!closing && !IsClosed)
             {
-                if (ClosedCube != null) ClosedCube(cube);
-                else if (!string.IsNullOrEmpty(cube)) Send(new FunctionCubeTriggerEditorCloseRequest(cube));
+                closing = true;
+                Folded = false;
+                string cube = CubeStrId;
+                if (!suppressClosePacket)
+                {
+                    if (ClosedCube != null) ClosedCube(cube);
+                    else if (!string.IsNullOrEmpty(cube)) Send(new FunctionCubeTriggerEditorCloseRequest(cube));
+                }
+                newStateBtn = null;
+                rollbackBtn = null;
+                clearContentBtn = null;
             }
-            newStateBtn = null;
-            rollbackBtn = null;
-            clearContentBtn = null;
+            if (!baseClosedInCall)
+            {
+                baseClosedInCall = true;
+                base.Close();
+            }
         }
-        base.Close();
+        finally
+        {
+            closeDepth--;
+        }
     }
 
     /// <summary>Closes the UI without sending FunctionCube mode 7 (when <see cref="TriggerEditor"/> already closed/reset it).</summary>

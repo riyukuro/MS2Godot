@@ -116,31 +116,13 @@ public partial class HudScene
         triggerEditorDialog = null;
     }
 
-    IEnumerable<TriggerEditorCubeEntry> CollectTriggerInstallCubes(Net.LiveSession live)
-    {
-        var funcs = live.CurrentCubeCells?.Functions;
-        if (funcs == null) yield break;
-        foreach (var cube in funcs.All)
-        {
-            var data = cube.Data ?? hudModel.Tables.ObjectDataOf(cube.ObjectId)?.Cube;
-            if (data is not { Enabled: true }) continue;
-            if (data.EnableTriggerControl == 0 || data.UiFunction == 1) continue;
-            yield return new TriggerEditorCubeEntry(cube.CellKey, cube.ItemId, data.ControlType);
-        }
-    }
+    IEnumerable<TriggerEditorCubeEntry> CollectTriggerInstallCubes(Net.LiveSession live) =>
+        TriggerEditorDialogController.CollectOwnedInstallCubes(
+            live.CurrentCubeCells, live.OwnAccountId, id => hudModel.Tables.ObjectDataOf(id)?.Cube);
 
-    bool IsTriggerControlCubeAt(Net.LiveSession live, int cellKey)
-    {
-        var funcs = live.CurrentCubeCells?.Functions;
-        if (funcs == null) return false;
-        foreach (var cube in funcs.All)
-        {
-            if (cube.CellKey != cellKey) continue;
-            var data = cube.Data ?? hudModel.Tables.ObjectDataOf(cube.ObjectId)?.Cube;
-            return data is { Enabled: true } && data.EnableTriggerControl != 0 && data.UiFunction != 1;
-        }
-        return false;
-    }
+    bool IsTriggerControlCubeAt(Net.LiveSession live, int cellKey) =>
+        TriggerEditorDialogController.IsOwnedTriggerControlCube(
+            live.CurrentCubeCells, live.OwnAccountId, cellKey, id => hudModel.Tables.ObjectDataOf(id)?.Cube);
 
     /// <summary>UITriggerEditorDialog::vfunc_13 (@0x141b2b3d0, uitriggereditordialog.cpp:398-401): Tab folds/unfolds the editor.</summary>
     void TriggerEditorKey(InputEvent e)

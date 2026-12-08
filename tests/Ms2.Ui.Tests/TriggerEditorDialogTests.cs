@@ -1,6 +1,8 @@
+using System.Xml.Linq;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -221,5 +223,131 @@ public class TriggerEditorDialogTests
         Assert.That(r.C.IsClosed, Is.False);
         Assert.That(r.Boxes, Has.Count.EqualTo(1));
         Assert.That(r.Boxes[0].ArgString(0, ""), Is.EqualTo("TestArg"));
+    }
+
+    sealed class CountingFolder : ICharacterFolder
+    {
+        public int Writes;
+        public string Read(string fileName) => null;
+        public void Write(string fileName, string content) => Writes++;
+    }
+
+    [Test]
+    public void CollectOwnedInstallCubesFiltersOtherPlotOwnersOnMultiPlotMap()
+    {
+        var triggerSwitch = ObjectData.Parse(XDocument.Parse(
+            "<ms2><FunctionCube UseKfm=\"1\" ControlType=\"Switch\" enableTriggerControl=\"1\" /></ms2>"), 1);
+        var triggerTool = ObjectData.Parse(XDocument.Parse(
+            "<ms2><FunctionCube UseKfm=\"1\" ControlType=\"FunctionUI\" UseUiFunction=\"TriggerTool\" enableTriggerControl=\"1\" /></ms2>"), 2);
+
+        const int switchItem = 50400002;
+        const int toolItem = 50400001;
+        const long ownAccount = 1001;
+        const long otherAccount = 2002;
+
+        var cells = new CubeCellMap
+        {
+            InstallObjectOf = id => id switch
+            {
+                switchItem => (5, triggerSwitch),
+                toolItem => (5, triggerTool),
+                _ => null,
+            },
+        };
+        cells.Plots.Apply(new LoadCubesPlots(
+            LoadCubesPlots.ModeOwners,
+            Array.Empty<(int, byte)>(),
+            new[]
+            {
+                new LoadCubesPlots.PlotOwner(1, 0, "", ownAccount),
+                new LoadCubesPlots.PlotOwner(2, 0, "", otherAccount),
+            },
+            Array.Empty<LoadCubesPlots.PlotSale>()));
+
+        int ownKey = CubeCell.Key(1, 1, 1);
+        int otherKey = CubeCell.Key(5, 5, 1);
+        int unownedKey = CubeCell.Key(9, 9, 1);
+        int toolKey = CubeCell.Key(2, 1, 1);
+
+        Assert.That(cells.Place(ownKey, new CubeItemInfo { ItemId = switchItem }, _ => true, group: 1, floor: 0), Is.True);
+        Assert.That(cells.Place(otherKey, new CubeItemInfo { ItemId = switchItem }, _ => true, group: 2, floor: 0), Is.True);
+        Assert.That(cells.Place(unownedKey, new CubeItemInfo { ItemId = switchItem }, _ => true, group: 0, floor: 0), Is.True);
+        Assert.That(cells.Place(toolKey, new CubeItemInfo { ItemId = toolItem }, _ => true, group: 1, floor: 0), Is.True);
+
+        var ownKeys = TriggerEditorDialogController.CollectOwnedInstallCubes(cells, ownAccount).Select(e => e.CellKey).ToList();
+        Assert.That(ownKeys, Is.EquivalentTo(new[] { ownKey, unownedKey }), "must exclude cubes on another player's plot and TriggerTool cubes");
+        Assert.That(TriggerEditorDialogController.IsOwnedTriggerControlCube(cells, ownAccount, ownKey), Is.True);
+        Assert.That(TriggerEditorDialogController.IsOwnedTriggerControlCube(cells, ownAccount, unownedKey), Is.True);
+        Assert.That(TriggerEditorDialogController.IsOwnedTriggerControlCube(cells, ownAccount, otherKey), Is.False, "must reject another player's plot cube");
+        Assert.That(TriggerEditorDialogController.IsOwnedTriggerControlCube(cells, ownAccount, toolKey), Is.False);
+
+        var otherKeys = TriggerEditorDialogController.CollectOwnedInstallCubes(cells, otherAccount).Select(e => e.CellKey).ToList();
+        Assert.That(otherKeys, Is.EquivalentTo(new[] { otherKey, unownedKey }));
+        Assert.That(TriggerEditorDialogController.IsOwnedTriggerControlCube(cells, otherAccount, otherKey), Is.True);
+        Assert.That(TriggerEditorDialogController.IsOwnedTriggerControlCube(cells, otherAccount, ownKey), Is.False);
+    }
+
+    [GameData]
+    [Test]
+    public void ReentrantCloseInvokesBaseCloseOnce()
+    {
+        var r = new Rig();
+        var folder = new CountingFolder();
+        r.Host.Folder = folder;
+        r.Host.ClientStageW = 1280;
+        r.Host.ClientStageH = 720;
+
+        int closedCubeCalls = 0;
+        int unloadedCalls = 0;
+        r.C.ClosedCube = _ =>
+        {
+            closedCubeCalls++;
+            r.C.CloseWithoutPacket();
+        };
+        r.C.Unloaded += () => unloadedCalls++;
+
+        r.C.CloseAtOnce();
+
+        Assert.That(closedCubeCalls, Is.EqualTo(1));
+        Assert.That(unloadedCalls, Is.EqualTo(1), "Unloaded must fire once");
+        Assert.That(folder.Writes, Is.EqualTo(1), "re-entrant Close must invoke base.Close() only once");
+        Assert.That(r.C.IsClosed, Is.True);
+        Assert.That(r.Errs(), Is.Empty, "0 AS3 errors on re-entrant close");
+
+        // Tweened close with re-entrant CloseWithoutPacket(): base.Close() runs once, tween finishes cleanly, Unloaded fires once.
+        var r2 = new Rig();
+        var f2 = new CountingFolder();
+        r2.Host.Folder = f2;
+        r2.Host.ClientStageW = 1280;
+        r2.Host.ClientStageH = 720;
+        int r2ClosedCube = 0;
+        int r2Unloaded = 0;
+        r2.C.ClosedCube = _ =>
+        {
+            r2ClosedCube++;
+            r2.C.CloseWithoutPacket();
+        };
+        r2.C.Unloaded += () => r2Unloaded++;
+        r2.C.Close();
+        for (int i = 0; i < 60 && !r2.C.IsClosed; i++) r2.Host.Player.Tick();
+        Assert.That(r2ClosedCube, Is.EqualTo(1));
+        Assert.That(r2Unloaded, Is.EqualTo(1));
+        Assert.That(f2.Writes, Is.EqualTo(1));
+        Assert.That(r2.C.IsClosed, Is.True);
+        Assert.That(r2.Errs(), Is.Empty, "0 AS3 errors on tweened re-entrant close");
+
+        // Mirror HudScene's path where ClosedCube triggers CloseWithoutPacket() + Host.Unload().
+        var r3 = new Rig();
+        int r3ClosedCube = 0;
+        r3.C.ClosedCube = _ =>
+        {
+            r3ClosedCube++;
+            r3.C.CloseWithoutPacket();
+            r3.Host.Unload();
+        };
+        r3.C.Close();
+        Assert.That(r3ClosedCube, Is.EqualTo(1));
+        Assert.That(r3.Host.Entity, Is.Null);
+        Assert.That(r3.Errs(), Is.Empty, "0 AS3 errors on tweened re-entrant close with Host.Unload");
     }
 }
