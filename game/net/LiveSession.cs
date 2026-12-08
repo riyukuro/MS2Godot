@@ -3683,7 +3683,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.ItemMerge))
             {
                 var mr = p.Reader();
-                var im = ItemMergePacket.Read(mr);   // CSceneStateGame::OnItemFusion (scenestategame.cpp:5906)
+                var im = ItemMergePacket.Read(mr, game.Profile);   // CSceneStateGame::OnItemFusion (scenestategame.cpp:5906)
                 GD.Print($"live: item merge mode {im.Mode}");
                 ItemMergeReceived?.Invoke(im, mr);
             }

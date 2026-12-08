@@ -1,6 +1,7 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
+using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -43,10 +44,11 @@ public class ItemMergeOptionDialogTests
         public UiModel Model;
         public UiHost Host;
 
-        public Rig()
+        public Rig(bool isGms2 = false)
         {
             Packs();
             Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            C.IsGms2 = isGms2;
             C.Send = Sent.Add;
             C.Find = u => Inv.GetValueOrDefault(u);
             C.BagItems = () => Bag;
@@ -543,5 +545,80 @@ public class ItemMergeOptionDialogTests
         var it = r.Add(1, merged: false, worn: true);
         it.Record.Options.Special[4][0x50] = 2;
         Assert.That(r.C.CurrentOptionText(it), Is.EqualTo(t.SpecialAbilityName(0x50)));
+    }
+
+    /// <summary>
+    /// GMS2 item merge flow (companion KMS tests: <see cref="LoadSendsInfoAndStartsEmpty"/>,
+    /// <see cref="PicksSendSelectionAndPreview"/>, <see cref="ResultIsPhaseSixAndClearsTheTalk"/>):
+    /// skips KMS Info=0 handshake to start at phase 1, reads GMS2 Stage (0) and Select (1) with tag ingredients and float
+    /// rates, populates GMS2 setOptionPreview (currentGrade/step1/option1) and setResult (option1..option5).
+    /// </summary>
+    [GameData("gms2")]
+    [Test]
+    public void Gms2MergeSkipsInfoHandshakeAndCompletesFlow()
+    {
+        var r = new Rig(isGms2: true);
+        r.C.Text = k => r.Model.Tables.Common(k) ?? k;
+        Assert.That(r.C.Phase, Is.EqualTo(1), "GMS2 starts at phase 1 without an Info handshake");
+        Assert.That(r.Sent, Is.Empty, "GMS2 sends no Info=0 request on load");
+
+        var gear = r.Add(1, rarity: 3, fusionable: true);
+        var crystal = r.Add(2, rarity: 3, fusionable: false);
+        r.C.ResetMergeItems();
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        // Click gear tile -> phase 2, GMS2 wire mode 0 (Stage)
+        Assert.That(r.C.ClickBagTile(1, false), Is.True);
+        Assert.That(r.C.Phase, Is.EqualTo(2));
+        var selReq = (ItemMergeRequest)r.Sent.Single();
+        var w = new ByteWriter(); selReq.Write(w, ProtocolProfile.Gms2);
+        Assert.That(w.ToArray()[0], Is.EqualTo((byte)0));
+        r.Sent.Clear();
+
+        // Receive GMS2 mode 0 (Stage: crystal uid list)
+        r.C.OnPacket(new ItemMergePacket(0) { IsGms2 = true, Materials = new long[] { 2 } });
+        Assert.That(r.C.MaterialItems.Select(i => i.Uid), Is.EqualTo(new long[] { 2 }));
+        for (int i = 0; i < 5; i++) r.Host.Player.Tick();
+
+        // Click crystal tile -> phase 3, GMS2 wire mode 1 (SelectCrystal)
+        Assert.That(r.C.ClickBagTile(2, true), Is.True);
+        Assert.That(r.C.Phase, Is.EqualTo(3));
+        var prevReq = (ItemMergeRequest)r.Sent.Single();
+        w = new ByteWriter(); prevReq.Write(w, ProtocolProfile.Gms2);
+        Assert.That(w.ToArray()[0], Is.EqualTo((byte)1));
+        r.Sent.Clear();
+
+        // Receive GMS2 mode 1 (Select: tag 101 = Onix, flat stat 4 and rate special 21)
+        var proxy = new MergeOptionProxy(500, new[] { new MergeIngredient(0, 101, 20) }, Array.Empty<int>(),
+            new[] { new MergeOptionRange(4, 3, 7, 0f, 0f) },
+            new[] { new MergeOptionRange(21, 0, 0, 0.01f, 0.025f) }) { Step = 1, ShowMeso = 1 };
+        r.C.OnPacket(new ItemMergePacket(1) { IsGms2 = true, Proxy = proxy });
+
+        // GMS2 Onix tag 101 normalizes to canonical Onix tag
+        Assert.That(r.C.CheckMerge(), Is.EqualTo(ItemMergeOptionDialogController.CheckLackMaterial));
+        r.ByTag[ItemTags.ByName("Onix")] = 20;
+        Assert.That(r.C.CheckMerge(), Is.EqualTo(ItemMergeOptionDialogController.CheckOk));
+
+        // GMS2 movie's m_optionPreview.instance.m_contents received the step1/option1 child
+        var contents = r.Host.Get(r.Host.Get(r.Host.Child("m_optionPreview"), "instance"), "m_contents");
+        Assert.That(Rt.ToInt32(r.Host.Get(contents, "numChildren")), Is.GreaterThan(0), "GMS2 setOptionPreview populates step1/option1");
+
+        // ClickMerge -> phase 5, GMS2 wire mode 2 (Empower)
+        r.C.ClickMerge();
+        Assert.That(r.C.Phase, Is.EqualTo(5));
+        var mergeReq = (ItemMergeRequest)r.Sent.Single();
+        w = new ByteWriter(); mergeReq.Write(w, ProtocolProfile.Gms2);
+        Assert.That(w.ToArray()[0], Is.EqualTo((byte)2));
+
+        // ShowMergeResult with GMS2 Empowerment1 rate option -> populates option1 and phase 6
+        gear.Record.Options = ItemOptions.ForGms2();
+        gear.Record.Options.Special[4][21] = 0;
+        gear.Record.Options.SpecialRate[4][21] = 0.02f;
+        r.C.ShowMergeResult(gear);
+        Assert.That(r.C.Phase, Is.EqualTo(6));
+        var opt1 = r.Host.Get(r.Host.Get(r.Host.Child("m_mold"), "fusionResult"), "option1");
+        Assert.That(Rt.ToBoolean(r.Host.Get(opt1, "visible")), Is.True, "GMS2 setResult populates option1");
+        Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(opt1, "textField"), "htmlText")), Does.Contain("2.0%"));
+        Assert.That(r.Host.RT.Errors, Is.Empty);
     }
 }

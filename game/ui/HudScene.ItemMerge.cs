@@ -46,6 +46,7 @@ public partial class HudScene
             ItemName = id => tables.ItemName(id) ?? "",
             TalkActive = () => live.TalkNpcId != 0,                      // RequestResultTalk: FUN_141b213c0, a talk is open
             TalkNpcId = () => live.TalkNpcDataId,                        // GetTalkNpcId @0x141b212f0: the npc data id
+            IsGms2 = live.GameProfile.IsGms2,
         };
         c.Unloaded += () =>
         {
@@ -72,27 +73,26 @@ public partial class HudScene
         void On(ItemMergePacket p, Maple2.PacketLib.Tools.ByteReader r)
         {
             var items = hudModel.Tables.Items;
-            switch (p.Mode)
+            if (p.IsResult)
             {
-                case 5:
-                    if (p.Error != 0) { if (ItemMergeOpen) itemMerge.ShowMergeError(p.Error); return; }
-                    if ((live.Items.Get(p.Uid) ?? live.Me.Equips?.FirstOrDefault(x => x.Uid == p.Uid)) is { } e)
-                    {
-                        ItemReader.ReadBodyInto(r, e, live.GameProfile);
-                        if (ItemMergeOpen) itemMerge.ShowMergeResult(InventoryController.ToItem(e, items));
-                    }
-                    return;
-                case 6:
-                    if (live.Items.Get(p.Uid) is { } inv)
-                    {
-                        ItemReader.ReadBodyInto(r, inv, live.GameProfile);
-                        if (ItemRevertOpen) itemRevert.ShowReverted(InventoryController.ToItem(inv, items));
-                    }
-                    return;
-                default:
-                    if (ItemMergeOpen) itemMerge.OnPacket(p);
-                    return;
+                if (p.Error != 0) { if (ItemMergeOpen) itemMerge.ShowMergeError(p.Error); return; }
+                if ((live.Items.Get(p.Uid) ?? live.Me.Equips?.FirstOrDefault(x => x.Uid == p.Uid)) is { } e)
+                {
+                    ItemReader.ReadBodyInto(r, e, live.GameProfile);
+                    if (ItemMergeOpen) itemMerge.ShowMergeResult(InventoryController.ToItem(e, items));
+                }
+                return;
             }
+            if (p.IsRevert)
+            {
+                if (live.Items.Get(p.Uid) is { } inv)
+                {
+                    ItemReader.ReadBodyInto(r, inv, live.GameProfile);
+                    if (ItemRevertOpen) itemRevert.ShowReverted(InventoryController.ToItem(inv, items));
+                }
+                return;
+            }
+            if (ItemMergeOpen) itemMerge.OnPacket(p);
         }
         live.ItemMergeReceived += On;
         unwatchItemMerge = () => live.ItemMergeReceived -= On;
@@ -157,8 +157,12 @@ public partial class HudScene
             : default;
 
     /// <summary>The preview's ingredients (id, count) and the two bags' slot counts, for the run's log.</summary>
-    public (int Id, int Count)[] ItemMergeIngredientsScripted() =>
-        ItemMergeOpen ? itemMerge.Proxy.Ingredients.Select(i => (i.A, i.C)).ToArray() : System.Array.Empty<(int, int)>();
+    public (int Id, int Count)[] ItemMergeIngredientsScripted()
+    {
+        if (!ItemMergeOpen) return System.Array.Empty<(int, int)>();
+        bool isGms2 = Ms2Godot.Net.LiveSession.Instance?.GameProfile.IsGms2 == true;
+        return itemMerge.Proxy.Ingredients.Select(i => (i.A != 0 ? i.A : hudModel.Tables.Items.TagItemId(ItemTags.FromWire(i.B, isGms2)), i.C)).ToArray();
+    }
     public string ItemMergeBagsScripted() => ItemMergeOpen
         ? $"{itemMerge.GetBagSlotBindings(itemMerge.MergeBag).Count()}/{itemMerge.GetBagSlotBindings(itemMerge.MaterialBag).Count()} (fusionable bag items {itemMerge.BagItems().Count(i => i.Data?.Fusionable != 0)} of {itemMerge.BagItems().Count()})"
         : "";
