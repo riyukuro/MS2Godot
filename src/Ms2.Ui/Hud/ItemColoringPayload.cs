@@ -1,4 +1,5 @@
 using Ms2.Net.Packets;
+using Ms2.Quest;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
@@ -326,5 +327,61 @@ public static class ItemColoringPayload
                 match++;
             }
         }
+    }
+
+    /// <summary>
+    /// FUN_140f01800 (@0x140f01800, client/ms2/uibeautyshopstyledialog.cpp:551-599), called by FUN_140f01670
+    /// (@0x140f01670, :538-548) for getTooltipColor: builds the text tooltip (tooltipAlign = 1) with colour name/desc
+    /// (string tables 0x48/0x49 when StringKey != 0), RGB when feature 0xb7 is off, and RequireAchieveText when
+    /// achievement-locked. Returns null when the formatted text is empty.
+    /// </summary>
+    public static AsTooltip BuildColorTooltip(GameTables tables, ColorPaletteTable palettes,
+        uint r, uint g, uint b, int paletteId, int colorSN,
+        Func<int, bool> isFeatureEnabled = null,
+        Func<int, int, bool> isAchieveLocked = null,
+        Func<uint, uint, bool> isPaletteColorLocked = null,
+        Func<int, int, string> requireAchieveText = null)
+    {
+        if (tables == null) return null;
+        bool showRgb = !(isFeatureEnabled?.Invoke(0xb7) ?? false);
+        string strOut = "";
+        if (paletteId > 0 && palettes?.BySN(paletteId, colorSN) is { } row)
+        {
+            string strRgb = showRgb ? ClientFormat.Format(tables.Common("s_beauty_tooltip_color") ?? "", r, g, b) : "";
+            string strName = "";
+            if (row.StringKey != 0)
+            {
+                string colorName = tables.StringTableText(0x48, row.StringKey);
+                if (!string.IsNullOrEmpty(colorName))
+                {
+                    strName = ClientFormat.Format(tables.Common("s_beauty_tooltip_color_desc") ?? "",
+                        colorName, tables.StringTableText(0x49, row.StringKey));
+                    if (showRgb) strName = strName + "\n" + strRgb;
+                }
+            }
+            if (string.IsNullOrEmpty(strName) && showRgb)
+                strName = strRgb;
+            string strAchieve = "";
+            if (row.AchieveId != 0)
+            {
+                bool locked = isAchieveLocked != null
+                    ? isAchieveLocked(row.AchieveId, row.AchieveGrade)
+                    : isPaletteColorLocked != null && isPaletteColorLocked((uint)paletteId, (uint)colorSN);
+                if (locked) strAchieve = requireAchieveText?.Invoke(row.AchieveId, row.AchieveGrade) ?? "";
+            }
+            if (!string.IsNullOrEmpty(strAchieve))
+                strOut = string.IsNullOrEmpty(strName)
+                    ? strAchieve
+                    : ClientFormat.Format(tables.Common("s_beauty_tooltip_color_with_achieve") ?? "", strName, strAchieve);
+            else
+                strOut = strName;
+        }
+        if (string.IsNullOrEmpty(strOut) && showRgb)
+            strOut = ClientFormat.Format(tables.Common("s_beauty_tooltip_color") ?? "", r, g, b);
+        if (string.IsNullOrEmpty(strOut)) return null;
+        var tip = new AsTooltip();
+        if (!tip.ApplyTextTooltip(strOut)) return null;
+        tip.SetTooltipAlign(1);
+        return tip;
     }
 }

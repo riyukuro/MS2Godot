@@ -444,6 +444,7 @@ public partial class HudScene
             IsBillOpen = () => BillOpen,
             IsFeatureEnabled = hudModel.IsFeatureEnabled,
             IsPaletteColorLocked = (pal, sn) => ItemColoringPayload.IsPaletteColorLocked(tables.ColorPalettes, pal, sn, achieveLock),
+            IsAchieveLocked = (id, grade) => !live.Achieves.IsBeforeStartGrade(id, grade),   // FUN_140f01800 (uibeautyshopstyledialog.cpp:581)
             // FUN_140f32290 / FUN_140f328a0 (unit_140f32290_charactercustomizepayloadwriters.cpp:99-176)
             CurrentItemData = () => cRef.Customize is ItemColoringOwnCustomize own
                 ? ItemColoringPayload.BuildCurrentItem(own, tables, hudModel.IsFeatureEnabled, achieveLock)

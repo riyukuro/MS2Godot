@@ -57,9 +57,9 @@ public sealed record ColoringBill(string Category, string PriceText, string Deta
 /// dyeable items (BuildItems), previews a colour on the Customize, keeps a basket of items to dye (AddCurrentItemToBasket,
 /// RemoveBasketItem), shows the fee (SetFee), and sends the basket as Beauty mode 0x16 (@0x1419b0700, <see cref="BeautyColoringRequest"/>).
 /// <para>STILL-OPEN: the camera edit dialog 0x4ef2 drag-enable sync in Tick, the item-event listener's registration (the host calls
-/// <see cref="OnItemDyed"/>), the tooltips (getTooltipFee, getTooltipColor, the row's tooltipFunction), vfunc_8(1) of the page build,
-/// the Customize's FUN_140cd3820 in <see cref="Restart"/>, the "my colour" tooltip text of OnChangeDetailColor, IsPaletteColorLocked,
-/// the feature switches and the UIBillDialog itself: each is a host-set hook that does nothing when unset.</para>
+/// <see cref="OnItemDyed"/>), the item row's tooltipFunction, vfunc_8(1) of the page build,
+/// the Customize's FUN_140cd3820 in <see cref="Restart"/>, the "my colour" tooltip text of OnChangeDetailColor:
+/// each is a host-set hook that does nothing when unset.</para>
 /// </summary>
 public sealed class ItemColoringDialogController : UiController
 {
@@ -124,8 +124,10 @@ public sealed class ItemColoringDialogController : UiController
 
     /// <summary>Whether the movie root waits for the answer (FUN_1412761e0(root, 0)).</summary>
     public bool InputLocked => Host?.Entity is { } r && !Rt.ToBoolean(Host.Get(r, "mouseChildren"));
-    /// <summary>IsPaletteColorLocked(palette, colorSN) (@0x140f02a80, the item data table's palette rows): not ported.</summary>
+    /// <summary>IsPaletteColorLocked(palette, colorSN) (@0x140f02a80, the item data table's palette rows).</summary>
     public Func<uint, uint, bool> IsPaletteColorLocked;
+    /// <summary>CAchieveManager::IsBeforeStartGrade(achieveId, grade) == 0 (FUN_140f01800, uibeautyshopstyledialog.cpp:581).</summary>
+    public Func<int, int, bool> IsAchieveLocked;
     /// <summary>FUN_140f32290 / FUN_140f328a0: the movie's data object of the edit item (buildCurrentItem, buildResetItem); null when none.</summary>
     public Func<IDictionary<string, object>> CurrentItemData, ResetItemData;
     /// <summary>IsFeatureEnabled(id) of the client's feature switches (0xb6 option, 0xb7 colour scroll).</summary>
@@ -791,7 +793,8 @@ public sealed class ItemColoringDialogController : UiController
     // ---- user data (vfunc_45 @0x1419ada20) ------------------------------------------------------------------------------
 
     /// <summary>vfunc_45 (@0x1419ada20, uiitemcoloringdialog.cpp:521-538): getTooltipFee returns BuildBillRows as an ASArray
-    /// of { category, detail, strPrice } for ItemColoringDialog.onRollOverFee.</summary>
+    /// of { category, detail, strPrice } for ItemColoringDialog.onRollOverFee; getTooltipColor builds the palette swatch
+    /// tooltip via FUN_140f01670 / FUN_140f01800 (uibeautyshopstyledialog.cpp:538-599).</summary>
     public override object GetUserValue(string name, object[] args)
     {
         if (string.Equals(name, "getTooltipFee", StringComparison.OrdinalIgnoreCase))
@@ -802,6 +805,23 @@ public sealed class ItemColoringDialogController : UiController
             var row = Host.Obj(("category", bill.Category), ("detail", bill.Detail), ("strPrice", bill.PriceText));
             return new AsArray(Host.RT, new List<object>(1) { row });
         }
+        if (string.Equals(name, "getTooltipColor", StringComparison.OrdinalIgnoreCase))
+            return BuildColorTooltip(args);
         return null;
+    }
+
+    /// <summary>UIItemColoringDialog::vfunc_45 getTooltipColor (uiitemcoloringdialog.cpp:528-537) -> FUN_140f01670
+    /// (uibeautyshopstyledialog.cpp:538-548).</summary>
+    AsTooltip BuildColorTooltip(object[] args)
+    {
+        if (Customize == null || !Customize.HasEditItem || args is not { Length: >= 5 } || Host == null) return null;
+        uint r = Rt.ToUint32(args[0]);
+        uint g = Rt.ToUint32(args[1]);
+        uint b = Rt.ToUint32(args[2]);
+        object data = args[4];
+        int palette = data != null ? (int)Rt.ToUint32(Host.Get(data, "paletteID")) : 0;
+        int sn = data != null ? (int)Rt.ToUint32(Host.Get(data, "colorSN")) : 0;
+        return ItemColoringPayload.BuildColorTooltip(Model?.Tables, Model?.Tables?.ColorPalettes,
+            r, g, b, palette, sn, IsFeatureEnabled, IsAchieveLocked, IsPaletteColorLocked, Model?.RequireAchieveText);
     }
 }

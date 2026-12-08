@@ -730,4 +730,89 @@ public class ItemColoringDialogTests
         r.C.Host.Invoke(r.C.Host.Entity, "onRollOutFee", (object)null);
         Assert.That(Rt.ToBoolean(r.C.Host.Get(tip, "visible")), Is.False);
     }
+
+    /// <summary>
+    /// UIItemColoringDialog::vfunc_45 (@0x1419ada20, uiitemcoloringdialog.cpp:528-537) -> FUN_140f01670 / FUN_140f01800
+    /// (uibeautyshopstyledialog.cpp:538-599): getTooltipColor returns an AsTooltip (tooltipAlign 1) with colour name/desc
+    /// (tables 0x48/0x49 when stringKey != 0), RGB when feature 0xb7 is off, and RequireAchieveText when achieve-locked.
+    /// Returns null when no edit item is selected.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void GetTooltipColorBuildsNameRgbFeature0xb7AndAchieveLockTooltip()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        r.C.OnPacket(Rig.Open());
+
+        // Find a real palette row (prefer one with StringKey > 0 and AchieveId > 0 if present, e.g. GMS2 achieve palette)
+        Ms2.Ui.Items.ColorPaletteTable.Color plainRow = null, achieveRow = null;
+        foreach (int pid in tables.ColorPalettes.Ids)
+        {
+            foreach (var row in tables.ColorPalettes.Rows(pid))
+            {
+                if (plainRow == null && row.AchieveId == 0) plainRow = row;
+                if (achieveRow == null && row.AchieveId > 0) achieveRow = row;
+                if (plainRow != null && achieveRow != null) break;
+            }
+            if (plainRow != null && achieveRow != null) break;
+        }
+        Assert.That(plainRow, Is.Not.Null, "dataset must have at least one palette swatch");
+
+        var plainObj = r.C.Host.Obj(("paletteID", (uint)plainRow!.PaletteId), ("colorSN", (uint)plainRow.ColorSN));
+
+        // No edit item selected -> null (uiitemcoloringdialog.cpp:531-533)
+        r.Cu.HasEditItem = false;
+        Assert.That(r.C.GetUserValue("getTooltipColor", new object[] { 255u, 128u, 64u, 0u, plainObj }), Is.Null);
+
+        // With edit item selected and feature 0xb7 off -> RGB shown, tooltipAlign == 1
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemId = 11400001;
+        bool feat0xb7 = false;
+        r.C.IsFeatureEnabled = id => id == 0xb7 && feat0xb7;
+
+        var tipRgb = r.C.GetUserValue("getTooltipColor", new object[] { 255u, 128u, 64u, 0u, plainObj }) as AsTooltip;
+        Assert.That(tipRgb, Is.Not.Null, "unlocked swatch must return an AsTooltip");
+        Assert.That(tipRgb!["tooltipAlign"], Is.EqualTo(1));
+        string rgbText = tipRgb["text"] as string ?? "";
+        Assert.That(rgbText, Does.Contain("255").And.Contain("128").And.Contain("64"));
+        if (plainRow.StringKey != 0)
+        {
+            string colorName = tables.StringTableText(0x48, plainRow.StringKey);
+            if (!string.IsNullOrEmpty(colorName))
+                Assert.That(rgbText, Does.Contain(colorName));
+        }
+
+        // Feature 0xb7 on -> RGB hidden (only name/achieve if present, else null)
+        feat0xb7 = true;
+        var tipNoRgb = r.C.GetUserValue("getTooltipColor", new object[] { 255u, 128u, 64u, 0u, plainObj }) as AsTooltip;
+        if (plainRow.StringKey != 0 && !string.IsNullOrEmpty(tables.StringTableText(0x48, plainRow.StringKey)))
+        {
+            Assert.That(tipNoRgb, Is.Not.Null);
+            Assert.That(tipNoRgb!["text"] as string ?? "", Does.Not.Contain("255"));
+        }
+        else
+        {
+            Assert.That(tipNoRgb, Is.Null, "with 0xb7 hiding RGB and no StringKey/achieve, no tooltip is built");
+        }
+
+        // Achievement-locked swatch on datasets with achieve-tied palette rows (GMS2 colorpalette_achieve.xml)
+        feat0xb7 = false;
+        r.Model.RequireAchieveText = (aid, gr) => $"REQ-{aid}-{gr}";
+        if (achieveRow != null)
+        {
+            var achieveObj = r.C.Host.Obj(("paletteID", (uint)achieveRow.PaletteId), ("colorSN", (uint)achieveRow.ColorSN));
+            r.C.IsPaletteColorLocked = (p, s) => p == (uint)achieveRow.PaletteId && s == (uint)achieveRow.ColorSN;
+            var lockedTip = r.C.GetUserValue("getTooltipColor", new object[] { 10u, 20u, 30u, 0u, achieveObj }) as AsTooltip;
+            Assert.That(lockedTip, Is.Not.Null);
+            Assert.That(lockedTip!["tooltipAlign"], Is.EqualTo(1));
+            Assert.That(lockedTip["text"] as string ?? "", Does.Contain($"REQ-{achieveRow.AchieveId}-{achieveRow.AchieveGrade}"));
+
+            r.C.IsPaletteColorLocked = (_, _) => false;
+            var unlockedTip = r.C.GetUserValue("getTooltipColor", new object[] { 10u, 20u, 30u, 0u, achieveObj }) as AsTooltip;
+            Assert.That(unlockedTip, Is.Not.Null);
+            Assert.That(unlockedTip!["text"] as string ?? "", Does.Not.Contain($"REQ-{achieveRow.AchieveId}-{achieveRow.AchieveGrade}"));
+        }
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
 }
