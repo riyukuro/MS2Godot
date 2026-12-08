@@ -175,35 +175,70 @@ public class AsTextField : AsInteractiveObject
 
     /// <summary>The line texts. Kept while the spans are: the AS-visible line calls (getLineText, getLineLength, getLineOffset ...)
     /// ask for them one line at a time, so a log of 1000 lines was copied into a new list for each of ~150 calls per appended line.
-    /// Callers read the list only.</summary>
+    /// The lines the spans kept are kept here too (<see cref="AppendSpans"/>). Callers read the list only, and only until the
+    /// text changes.</summary>
     public List<string> Lines()
     {
         var sp = Spans();
-        if (!ReferenceEquals(sp, linesOf) || lineTexts == null)
-        {
-            var l = new List<string>(sp.Count);
-            foreach (var x in sp) l.Add(x.Line);
-            lineTexts = l; linesOf = sp;
-        }
+        lineTexts ??= new List<string>(sp.Count);
+        if (linesValid < lineTexts.Count) lineTexts.RemoveRange(linesValid, lineTexts.Count - linesValid);
+        for (int i = lineTexts.Count; i < sp.Count; i++) lineTexts.Add(sp[i].Line);
+        linesValid = sp.Count;
         return lineTexts;
     }
     List<string> lineTexts;
-    List<(string Line, int Start)> linesOf;
+    /// <summary>How many of <see cref="lineTexts"/> and <see cref="imageLines"/> are still those of the spans' lines:
+    /// <see cref="Spans"/> lowers them to the lines it kept.</summary>
+    int linesValid, imageLinesValid;
 
     /// <summary>The lines and the index in <see cref="Text"/> of each line's first character. Kept for what they were made from
     /// (the text, the width, the font and the wrap): the AS-visible metrics (numLines, maxScrollV, scrollV) ask for
     /// them again and again, a wheel notch several times. A field with IMG chars is kept for its images' sizes too (an image's
-    /// size can arrive after the text did, <see cref="ImageSizesVersion"/>). Callers read the list only.</summary>
+    /// size can arrive after the text did, <see cref="ImageSizesVersion"/>). A text that is the last one with text appended
+    /// keeps the last one's lines before its last paragraph (<see cref="AppendSpans"/>). Callers read the list only, and only
+    /// until the text changes.</summary>
     List<(string Line, int Start)> Spans()
     {
         var key = (Text, Box.W, wordWrapFlag, displayAsPassword, FontName, Size, Leading, ImageSizesVersion());
         if (spans != null && key == spansKey) return spans;
+        var was = spansKey;
         spansKey = key;
-        return spans = MakeSpans();
+        int kept = spans != null ? AppendSpans(was) : -1;
+        if (kept < 0) { spans = MakeSpans(); kept = 0; }
+        linesValid = Math.Min(linesValid, kept);
+        imageLinesValid = Math.Min(imageLinesValid, kept);
+        return spans;
     }
 
     List<(string Line, int Start)> spans;
-    (string, double, bool, bool, string, double, double, int) spansKey;
+    (string Text, double W, bool Wrap, bool Password, string Font, double Size, double Leading, int Images) spansKey;
+    /// <summary>The spans' text had LFs (laid out with CR LF and LF folded to CR).</summary>
+    bool spansFolded;
+
+    /// <summary>
+    /// The lines of a text that is the last text (<paramref name="was"/>) with text appended, at the same width, wrap, font,
+    /// size and leading, with no LF and no IMG char before its last paragraph changed: the last text's paragraphs before
+    /// its last one are paragraphs of this text at the same places and break into the same lines (DocView::Format lays out
+    /// only the paragraphs that changed, sfr_render_03b.cpp:2282), so their lines are kept and only the paragraphs from
+    /// the last one on are laid out. Returns how many lines were kept; -1 when the text is not such a text (laid out whole).
+    /// </summary>
+    int AppendSpans((string Text, double W, bool Wrap, bool Password, string Font, double Size, double Leading, int Images) was)
+    {
+        string old = was.Text, text = Text;
+        double max = Box.W - 4;
+        if (spansFolded || old == null || text.Length <= old.Length || !wordWrap || max <= 0 || displayAsPassword
+            || (was.W, was.Wrap, was.Password, was.Font, was.Size, was.Leading) != (Box.W, wordWrapFlag, displayAsPassword, FontName, Size, Leading)
+            || !text.StartsWith(old, StringComparison.Ordinal) || text.AsSpan(old.Length).Contains('\n'))
+            return -1;
+        int from = old.LastIndexOf('\r') + 1;
+        if (imageChangeAt < from) return -1;
+        int kept = spans.Count;
+        while (kept > 0 && spans[kept - 1].Start >= from) kept--;
+        spans.RemoveRange(kept, spans.Count - kept);
+        // the paragraphs laid out so far stay kept (a full layout drops the ones its text no longer has)
+        LayParagraphs(text, from, null, spans, true, max, laidParagraphs);
+        return kept;
+    }
 
     List<(string Line, int Start)> MakeSpans()
     {
@@ -225,10 +260,9 @@ public class AsTextField : AsInteractiveObject
             map.Add(raw.Length);
             src = sb.ToString();
         }
-        int Map(int i) => map == null ? i : map[i];
+        spansFolded = map != null;
         var lines = new List<(string, int)>();
         double max = Box.W - 4;
-        int pstart = 0;
         // a paragraph the last text held, at the same width, font, size and leading, breaks into the same lines (DocView::Format
         // keeps the lines of a paragraph that did not change and lays out only the new and the changed ones, sfr_render_03b.cpp:2282):
         // its lines are kept with their offsets from the paragraph's start. A paragraph with IMG chars is kept with its images'
@@ -237,17 +271,42 @@ public class AsTextField : AsInteractiveObject
         bool keep = wordWrap && max > 0;
         if (!keep || wrapKey != paragraphKey) { laidParagraphs.Clear(); paragraphKey = wrapKey; }
         laidParagraphsNext.Clear();
-        foreach (var p in src.Split('\r'))
+        LayParagraphs(src, 0, map, lines, keep, max, laidParagraphsNext);
+        (laidParagraphs, laidParagraphsNext) = (laidParagraphsNext, laidParagraphs);
+        laidParagraphsNext.Clear();
+        return lines;
+    }
+
+    /// <summary>Adds to <paramref name="lines"/> the lines of the paragraphs of <paramref name="src"/> (CR-separated, CR LF and
+    /// LF folded; <paramref name="map"/>: index in it -> index in <see cref="Text"/>, null for the same) from
+    /// <paramref name="from"/>, a paragraph's start, to its end; with <paramref name="keep"/> each paragraph's lines go in
+    /// <paramref name="laid"/>.</summary>
+    void LayParagraphs(string src, int from, List<int> map, List<(string Line, int Start)> lines, bool keep, double max,
+        Dictionary<string, (List<(string Line, int Rel)> Lines, double[] Images)> laid)
+    {
+        for (int pstart = from; ;)
         {
-            if (!wordWrap || max <= 0) { lines.Add((p, Map(pstart))); pstart += p.Length + 1; continue; }
+            int end = src.IndexOf('\r', pstart);
+            string p = end < 0 ? src[pstart..] : src[pstart..end];
+            LayParagraph(p, pstart, map, lines, keep, max, laid);
+            if (end < 0) return;
+            pstart = end + 1;
+        }
+    }
+
+    void LayParagraph(string p, int pstart, List<int> map, List<(string Line, int Start)> lines, bool keep, double max,
+        Dictionary<string, (List<(string Line, int Rel)> Lines, double[] Images)> into)
+    {
+        int Map(int i) => map == null ? i : map[i];
+        {
+            if (!wordWrap || max <= 0) { lines.Add((p, Map(pstart))); return; }
             int first = lines.Count, origin = Map(pstart);
             if (keep && p.Length > 0 && (laidParagraphs.TryGetValue(p, out var laid) || laidParagraphsNext.TryGetValue(p, out laid))
                 && SameImages(laid.Images, pstart, p.Length, map))
             {
                 foreach (var (line, rel) in laid.Lines) lines.Add((line, origin + rel));
-                laidParagraphsNext[p] = laid;
-                pstart += p.Length + 1;
-                continue;
+                into[p] = laid;
+                return;
             }
             var cur = new StringBuilder();
             int curStart = pstart;
@@ -279,13 +338,9 @@ public class AsTextField : AsInteractiveObject
             {
                 var made = new List<(string Line, int Rel)>(lines.Count - first);
                 for (int i = first; i < lines.Count; i++) made.Add((lines[i].Item1, lines[i].Item2 - origin));
-                laidParagraphsNext[p] = (made, ImagesOf(pstart, p.Length, map));
+                into[p] = (made, ImagesOf(pstart, p.Length, map));
             }
-            pstart += p.Length + 1;
         }
-        (laidParagraphs, laidParagraphsNext) = (laidParagraphsNext, laidParagraphs);
-        laidParagraphsNext.Clear();
-        return lines;
     }
 
     /// <summary>The lines of each paragraph of the last text (by its text), with their offsets from the paragraph's start and
@@ -324,29 +379,32 @@ public class AsTextField : AsInteractiveObject
         return n == (images?.Length ?? 0);
     }
 
-    /// <summary>A number that changes when the field's IMG chars or any of their sizes change (a new format array, or an
-    /// exported image found after the text was set): the laid lines and their heights are kept for it. 0 with no IMG chars.</summary>
+    /// <summary>A number that changes when the field's IMG chars or any of their sizes change (an IMG char added, moved or
+    /// dropped, or an exported image found after the text was set): the laid lines and their heights are kept for it. 0 with
+    /// no IMG chars. <see cref="imageChangeAt"/>: the first text index whose IMG char changed since the last call.</summary>
     int ImageSizesVersion()
     {
-        if (!HasImages) return 0;
-        var f = Formats;
-        bool changed = !ReferenceEquals(f, sizesFor);
+        bool has = HasImages;
+        imageChangeAt = int.MaxValue;
         int n = 0;
-        foreach (int i in imageIndices)
-        {
-            var (w, h, a) = ImageAt(i) ?? default;
-            if (n + 3 > sizesSeen.Count) { sizesSeen.Add(w); sizesSeen.Add(h); sizesSeen.Add(a); changed = true; }
-            else if (sizesSeen[n] != w || sizesSeen[n + 1] != h || sizesSeen[n + 2] != a) { sizesSeen[n] = w; sizesSeen[n + 1] = h; sizesSeen[n + 2] = a; changed = true; }
-            n += 3;
-        }
-        if (n < sizesSeen.Count) { sizesSeen.RemoveRange(n, sizesSeen.Count - n); changed = true; }
-        sizesFor = f;
-        if (changed) sizesVersion++;
-        return sizesVersion;
+        if (has)
+            foreach (int i in imageIndices)
+            {
+                var (w, h, a) = ImageAt(i) ?? default;
+                if (n == sizesSeen.Count) { sizesSeen.Add((i, w, h, a)); imageChangeAt = Math.Min(imageChangeAt, i); }
+                else if (sizesSeen[n] != (i, w, h, a))
+                {
+                    imageChangeAt = Math.Min(imageChangeAt, Math.Min(i, sizesSeen[n].Index));
+                    sizesSeen[n] = (i, w, h, a);
+                }
+                n++;
+            }
+        if (n < sizesSeen.Count) { imageChangeAt = Math.Min(imageChangeAt, sizesSeen[n].Index); sizesSeen.RemoveRange(n, sizesSeen.Count - n); }
+        if (imageChangeAt != int.MaxValue) sizesVersion++;
+        return has ? sizesVersion : 0;
     }
-    HtmlFormat[] sizesFor;
-    readonly List<double> sizesSeen = new();
-    int sizesVersion = 1;
+    readonly List<(int Index, double W, double H, double Ascent)> sizesSeen = new();
+    int sizesVersion = 1, imageChangeAt = int.MaxValue;
 
     /// <summary>
     /// An IMG char's width, height and ascent in pixels as the client lays it out: TextField::ProcessImageTags
@@ -368,19 +426,32 @@ public class AsTextField : AsInteractiveObject
 
     bool HasImages { get { FormatFlags(); return flagImages; } }
 
-    // what the chars' formats hold, read once per format array and field size: the scroll and metric getters ask on every call and a chat log's
-    // array has a format per char
-    HtmlFormat[] flagsFor; double flagsSize; bool flagImages, flagSized;
+    // what the chars' formats hold, read once per format array, field size and text: the scroll and metric getters ask on every call and a
+    // chat log's array has a format per char. appendHtml writes the appended text's formats into the same array (HtmlText.Parser, each
+    // format written once), so a longer text with the same array reads only the formats from the last text's end on.
+    HtmlFormat[] flagsFor; double flagsSize; string flagsText; bool flagImages, flagSized;
     /// <summary>The indices of the IMG chars of <see cref="flagsFor"/>.</summary>
     readonly List<int> imageIndices = new();
     void FormatFlags()
     {
         var f = Formats;
-        if (ReferenceEquals(f, flagsFor) && flagsSize == Size) return;
-        flagsFor = f; flagsSize = Size;
-        flagSized = f != null && Array.Exists(f, x => x.Size is int z && z != Size);
-        imageIndices.Clear();
-        if (f != null) for (int i = 0; i < f.Length; i++) if (f[i].Image != null) imageIndices.Add(i);
+        if (ReferenceEquals(f, flagsFor) && flagsSize == Size && (f == null || ReferenceEquals(Text, flagsText))) return;
+        int from = f != null && ReferenceEquals(f, flagsFor) && flagsSize == Size && flagsText != null && Text.Length >= flagsText.Length
+            ? flagsText.Length : 0;
+        flagsFor = f; flagsSize = Size; flagsText = Text;
+        if (from == 0) { flagSized = false; imageIndices.Clear(); }
+        else
+        {
+            int keep = imageIndices.Count;
+            while (keep > 0 && imageIndices[keep - 1] >= from) keep--;
+            imageIndices.RemoveRange(keep, imageIndices.Count - keep);
+        }
+        if (f != null)
+            for (int i = from, end = from == 0 ? f.Length : Math.Min(f.Length, Text.Length + 1); i < end; i++)
+            {
+                if (f[i].Image != null) imageIndices.Add(i);
+                if (f[i].Size is int z && z != Size) flagSized = true;
+            }
         flagImages = imageIndices.Count > 0;
     }
 
@@ -504,30 +575,36 @@ public class AsTextField : AsInteractiveObject
     }
 
     /// <summary>Each line's top and height in twips by FinalizeLine (see ImageTextH). Kept for the lines and formats it was made from:
-    /// the scroll getters ask for it again and again.</summary>
+    /// the scroll getters ask for it again and again. The lines <see cref="Spans"/> kept keep theirs (their chars' formats are the
+    /// same: appendHtml writes only the appended text's).</summary>
     List<(double Top, double H)> ImageLines()
     {
         var sp = Spans();
         var key = (Formats, Size, FontName, Leading);
         // an image's size changing makes new spans (Spans keys on ImageSizesVersion), so the same spans are the same sizes
-        if (imageLines != null && ReferenceEquals(sp, imageLinesSpans) && key == imageLinesKey) return imageLines;
-        imageLinesSpans = sp; imageLinesKey = key;
-        return imageLines = MakeImageLines();
+        if (imageLines == null || key != imageLinesKey) { imageLines ??= new(); imageLinesValid = 0; imageLinesKey = key; }
+        if (imageLinesValid == sp.Count && imageLines.Count == sp.Count) return imageLines;
+        MakeImageLines(sp, imageLinesValid, imageLines);
+        imageLinesValid = sp.Count;
+        return imageLines;
     }
     List<(double Top, double H)> imageLines;
-    List<(string Line, int Start)> imageLinesSpans;
     (HtmlFormat[], double, string, double) imageLinesKey;
 
-    List<(double Top, double H)> MakeImageLines()
+    /// <summary>Makes <paramref name="res"/> the heights of <paramref name="spans"/>, keeping its first <paramref name="from"/>.</summary>
+    void MakeImageLines(List<(string Line, int Start)> spans, int from, List<(double Top, double H)> res)
     {
         double ascR = TextMeasure.AscentRatio(FontName), descR = TextMeasure.HeightRatio(FontName) - ascR;
         double SizeAt(int i) => Formats is { } f && i >= 0 && i < f.Length && f[i].Size is int z ? z : Size;
         static double IRound(double v) => Math.Floor(v + 0.5);
-        double leading = IRound(Leading * 20), offset = 0, height = 0;
-        bool first = true;
-        var res = new List<(double Top, double H)>();
-        foreach (var (line, start) in Spans())
+        double leading = IRound(Leading * 20);
+        if (from > res.Count) from = res.Count;
+        res.RemoveRange(from, res.Count - from);
+        double offset = from > 0 ? res[from - 1].Top : 0, height = from > 0 ? res[from - 1].H : 0;
+        bool first = from == 0;
+        for (int k = from; k < spans.Count; k++)
         {
+            var (line, start) = spans[k];
             double maxAsc = 0, maxDesc = 0;
             for (int i = 0; i < line.Length; i++)
                 if (ImageAt(start + i) is { } img) { maxAsc = Math.Max(maxAsc, img.Ascent * 20); maxDesc = Math.Max(maxDesc, (img.H - img.Ascent) * 20); }
@@ -539,7 +616,6 @@ public class AsTextField : AsInteractiveObject
             height = IRound(maxAsc + maxDesc);
             res.Add((offset, height));
         }
-        return res;
     }
 
     void AutoSize()
