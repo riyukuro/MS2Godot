@@ -97,8 +97,13 @@ public sealed class BeautyShopDialogController : UiController
     public Func<int, string> ItemNoticeText;
     /// <summary>GetMaxSlotCount / FUN_140f01220 (mode 0x11's slot count): not recovered, set by the host.</summary>
     public int MaxSlotCount = int.MaxValue, ExtendBy;
-    /// <summary>The name of an item id (the string table's item name, FUN_141811980(1, id)).</summary>
-    public Func<int, string> ItemName = _ => "";
+    /// <summary>The name of an item id (the string table's item name, FUN_141811980(1, id)); falls back to <see cref="Model"/>'s tables when unset.</summary>
+    Func<int, string> itemName;
+    public Func<int, string> ItemName
+    {
+        get => itemName ?? (id => Model?.Tables?.ItemName(id) ?? "");
+        set => itemName = value;
+    }
     /// <summary>ShowSystemNotice: a notice line.</summary>
     public event Action<string> NoticeText;
     /// <summary>FUN_14134a2e0-like exit: the page was left (FUN_1418c9cd0: the field camera and the sub scene 0x620001d).</summary>

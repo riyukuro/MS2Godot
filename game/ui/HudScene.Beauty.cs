@@ -208,6 +208,8 @@ public partial class HudScene
             // choice (the client dereferences the null item at uibeautyshopdialog.cpp:1848); no local player = null, as the `if (pPc)` guard at :1845.
             WornItemId = slot => live.Me.User == null ? null
                 : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Id ?? 0,
+            ItemName = id => tables.ItemName(id) ?? "",   // CStringTable::FUN_141811980(1, id) (uibeautyshopdialog.cpp:1944,2070)
+            HasItemWithTag = BagHasUsableTag,             // g_143ab2a90.HasItemWithTag (IsCouponSaleActive @0x1418cbc00)
             ItemInfo = BuildBeautyItemInfo,
             HasItemData = id => tables.Items.Get(id) != null,   // FUN_14053f870
             IsFeatureEnabled = hudModel.IsFeatureEnabled,

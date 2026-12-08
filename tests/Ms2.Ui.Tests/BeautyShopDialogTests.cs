@@ -1706,4 +1706,40 @@ public class BeautyShopDialogTests
         Assert.That(Rt.ToBoolean(r.Host.Get(row0, "editable")), Is.False, "non-CapEditable item must have editable = false");
         Assert.That(Rt.ToBoolean(r.Host.Get(row1, "editable")), Is.True, "CapEditable item must have editable = true");
     }
+
+    /// <summary>
+    /// UIBeautyShopDialog::BuildBillRows (@0x1418ca510, uibeautyshopdialog.cpp:1944) and FUN_1418cb920 (:2070):
+    /// without a custom ItemName hook, BeautyShopDialogController must still resolve item names from Model.Tables
+    /// so the ShopKind 1 bill populates m_list.category and the coupon checkbox includes the display coupon's name.
+    /// </summary>
+    [Test, GameData]
+    public void BeautyShopBillResolvesEditItemAndCouponNamesFromModelTablesByDefault()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        int hairId = 0, couponId = 0;
+        for (int id = 10200001; id <= 10200200 && hairId == 0; id++)
+            if (!string.IsNullOrEmpty(tables.ItemName(id))) hairId = id;
+        for (int id = 20300001; id <= 20301000 && couponId == 0; id++)
+            if (!string.IsNullOrEmpty(tables.ItemName(id))) couponId = id;
+        Assert.That(hairId, Is.Not.EqualTo(0));
+        Assert.That(couponId, Is.Not.EqualTo(0));
+
+        r.Cu.EditItemId = hairId;
+        r.Cu.IsEditItemColorChanged = true;
+        BillData opened = null;
+        r.C.OpenBill = b => opened = b;
+        r.C.OnPacket(new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageItems,
+            SlotCount = 3,
+            Context = 1,
+            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, 0, false, couponId, 0, false, Pay, Recolor),
+        });
+        r.C.ClickSave();
+
+        Assert.That(opened, Is.Not.Null);
+        Assert.That(opened!.Category, Is.EqualTo(tables.ItemName(hairId)), "bill category must resolve the edit item's name");
+        Assert.That(opened.CheckText, Does.Contain(tables.ItemName(couponId)), "coupon line must include the display coupon's name");
+    }
 }
