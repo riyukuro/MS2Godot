@@ -2426,4 +2426,61 @@ public partial class MeratMarketDialogTests
 
         c.Close();
     }
+
+    [Test]
+    public void UgcProductIconsClearCancelsInFlightAndDropsLateCompletionByGeneration()
+    {
+        var icons = new UgcProductIcons { Host = "http://ugc.example", DefaultIconPath = "ugc_placeholder.png" };
+        var started = new List<(int Kind, string Key, int Gen)>();
+        var ready = new List<(int Kind, string Key, string Path)>();
+        int cancels = 0;
+        icons.DownloadRequested += (k, key, _, _) => started.Add((k, key, icons.Generation));
+        icons.Ready += (k, key, path) => ready.Add((k, key, path));
+        icons.CancelRequested += () => cancels++;
+
+        // Session 1: fill all MaxInFlight slots plus one queued entry.
+        for (int i = 1; i <= UgcProductIcons.MaxInFlight + 1; i++)
+        {
+            var look = new UgcLook { Uid = 8000 + i, Flag30 = 1, Url = $"item/ms2/01/11400003/{8000 + i}.m2u" };
+            Assert.That(icons.Request(look, UgcProductIcons.ItemIconKind, out _, out _), Is.True);
+        }
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight));
+        Assert.That(icons.QueuedCount, Is.EqualTo(1));
+        int gen1 = started[0].Gen;
+        string key1 = started[0].Key;
+        string key2 = started[1].Key;
+
+        // Logout / server switch cancels in-flight downloads and advances generation.
+        icons.Clear();
+        Assert.That(cancels, Is.EqualTo(1), "Clear must notify CancelRequested so active HTTP requests are aborted");
+        Assert.That(icons.Generation, Is.GreaterThan(gen1));
+        Assert.That(icons.InFlightCount, Is.EqualTo(0));
+        Assert.That(icons.QueuedCount, Is.EqualTo(0));
+
+        // Session 2: switches server and requests the same keys again (+ one queued).
+        started.Clear();
+        icons.Host = "http://ugc2.example";
+        for (int i = 1; i <= UgcProductIcons.MaxInFlight + 1; i++)
+        {
+            var look = new UgcLook { Uid = 8000 + i, Flag30 = 1, Url = $"item/ms2/01/11400003/{8000 + i}.m2u" };
+            Assert.That(icons.Request(look, UgcProductIcons.ItemIconKind, out _, out _), Is.True);
+        }
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight));
+        Assert.That(icons.QueuedCount, Is.EqualTo(1));
+
+        // Late completions (both success and failure) from session 1 must be dropped by generation check.
+        icons.Downloaded(UgcProductIcons.ItemIconKind, key1, true, gen1);
+        icons.Downloaded(UgcProductIcons.ItemIconKind, key2, false, gen1);
+        Assert.That(ready, Is.Empty, "stale pre-logout completion must not fire Ready");
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight), "stale completion must not remove session 2 in-flight entry");
+        Assert.That(icons.QueuedCount, Is.EqualTo(1), "stale completion must not drain session 2 queue");
+
+        // Session 2's own completion fires Ready and drains the queued item.
+        int gen2 = started[0].Gen;
+        icons.Downloaded(UgcProductIcons.ItemIconKind, key1, true, gen2);
+        Assert.That(ready.Count, Is.EqualTo(1));
+        Assert.That(ready[0].Key, Is.EqualTo(key1));
+        Assert.That(icons.QueuedCount, Is.EqualTo(0));
+        Assert.That(icons.InFlightCount, Is.EqualTo(UgcProductIcons.MaxInFlight));
+    }
 }

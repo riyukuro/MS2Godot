@@ -97,7 +97,12 @@ public sealed partial class ProfileImageService : Node
             DefaultIconPath = CommonResource("DEFAULT_MERATMARKET_IMAGE_PATH"),
         };
         pi.DownloadRequested += (kind, key, url, name) =>
-            instance?.Fetch(ProductIcons.Host, ProductIconDir(kind), key, url, name, ProductIconCache(kind), ok => ProductIcons.Downloaded(kind, key, ok));
+        {
+            int iconGen = pi.Generation;
+            instance?.Fetch(ProductIcons.Host, ProductIconDir(kind), key, url, name, ProductIconCache(kind),
+                ok => ProductIcons.Downloaded(kind, key, ok, iconGen), isProductIcon: true);
+        };
+        pi.CancelRequested += () => instance?.CancelProductIconDownloads();
         return pi;
     }
 
@@ -128,9 +133,10 @@ public sealed partial class ProfileImageService : Node
         _ = ProductIcons;
     }
 
-    /// <summary>Clears pending/failed product icon downloads and disposes cached icon GPU textures (logout / server switch / quit).</summary>
+    /// <summary>Cancels in-flight product icon downloads, clears pending/failed state, and disposes cached icon GPU textures (logout / server switch / quit).</summary>
     public static void ReleaseProductIcons()
     {
+        instance?.CancelProductIconDownloads();
         productIcons?.Clear();
         iconTextures.Clear();
         blueprintIconTextures.Clear();
@@ -162,9 +168,32 @@ public sealed partial class ProfileImageService : Node
 
     readonly HashSet<HttpRequest> downloadRequests = new();
     readonly HashSet<string> ownParts = new(StringComparer.Ordinal);
+    readonly HashSet<HttpRequest> productIconRequests = new();
+    readonly HashSet<string> productIconParts = new(StringComparer.Ordinal);
+    int productIconGen;
+
+    void CancelProductIconDownloads()
+    {
+        productIconGen++;
+        foreach (var h in productIconRequests)
+        {
+            downloadRequests.Remove(h);
+            if (IsInstanceValid(h)) { h.CancelRequest(); h.QueueFree(); }
+        }
+        productIconRequests.Clear();
+        foreach (var p in productIconParts)
+        {
+            ownParts.Remove(p);
+            if (FileAccess.FileExists(p)) DirAccess.RemoveAbsolute(p);
+        }
+        productIconParts.Clear();
+    }
 
     void CancelAllDownloads()
     {
+        productIconGen++;
+        productIconRequests.Clear();
+        productIconParts.Clear();
         foreach (var h in downloadRequests)
             if (IsInstanceValid(h)) { h.CancelRequest(); h.QueueFree(); }
         downloadRequests.Clear();
@@ -308,23 +337,31 @@ public sealed partial class ProfileImageService : Node
     /// <see cref="ProfileImages.MaxDownloadSize"/>; the body is decoded on a worker (<see cref="Decode"/>), and only a
     /// picture is kept: its texture goes into <paramref name="cache"/> on the main thread before <paramref name="done"/>.
     /// </summary>
-    void Fetch(string host, string dir, string key, string url, string name, LruCache<string, ImageTexture> cache, Action<bool> done)
+    void Fetch(string host, string dir, string key, string url, string name, LruCache<string, ImageTexture> cache, Action<bool> done, bool isProductIcon = false)
     {
         if (string.IsNullOrEmpty(host) || Ms2.Ui.UgcPaths.FileUnder(dir, name) == null) { done(false); return; }
         string part = Ms2.Ui.UgcPaths.PartFileUnder(dir, name, System.Environment.ProcessId, System.Threading.Interlocked.Increment(ref partSeq));
         string targetGlobal = UnderUgc(dir + name);
         if (part == null || targetGlobal == null || UnderUgc(part) == null) { done(false); return; }
         DirAccess.MakeDirRecursiveAbsolute(dir);
+        int gen = productIconGen;
         var http = new HttpRequest { DownloadFile = part, Timeout = 20, BodySizeLimit = ProfileImages.MaxDownloadSize, UseThreads = true };
         downloadRequests.Add(http);
         ownParts.Add(part);
+        if (isProductIcon)
+        {
+            productIconRequests.Add(http);
+            productIconParts.Add(part);
+        }
         AddChild(http);
         http.RequestCompleted += (result, code, _, _) =>
         {
             downloadRequests.Remove(http);
+            if (isProductIcon) productIconRequests.Remove(http);
             http.QueueFree();
-            if (!IsInstanceValid(this) || !IsInsideTree())
+            if (!IsInstanceValid(this) || !IsInsideTree() || (isProductIcon && gen != productIconGen))
             {
+                if (isProductIcon) productIconParts.Remove(part);
                 if (ownParts.Remove(part) && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
                 return;
             }
@@ -341,6 +378,11 @@ public sealed partial class ProfileImageService : Node
         if (http.Request(url) != Error.Ok)
         {
             downloadRequests.Remove(http);
+            if (isProductIcon)
+            {
+                productIconRequests.Remove(http);
+                productIconParts.Remove(part);
+            }
             if (ownParts.Remove(part) && FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
             http.QueueFree();
             done(false);
@@ -348,7 +390,14 @@ public sealed partial class ProfileImageService : Node
 
         void Finish(Image img, string why)
         {
+            if (isProductIcon) productIconParts.Remove(part);
             ownParts.Remove(part);
+            if (isProductIcon && gen != productIconGen)
+            {
+                img?.Dispose();
+                if (FileAccess.FileExists(part)) DirAccess.RemoveAbsolute(part);
+                return;
+            }
             bool renamed = img != null && DirAccess.RenameAbsolute(part, dir + name) == Error.Ok;
             // CUgcDownloadCtrl::OnFailure / Downloading (src/ms2/client/ms2/ugcmanager_2.cpp:389-430): accept an
             // already-present readable target when a racing download finished first, gated on non-empty regular size.

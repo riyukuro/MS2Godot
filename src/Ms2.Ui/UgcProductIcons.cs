@@ -55,8 +55,14 @@ public sealed class UgcProductIcons
     /// <summary>Raised when a bounded download should begin: <c>(kind, iconKey, fullUrl, safeFileName)</c>.</summary>
     public event Action<int, string, string, string> DownloadRequested;
 
+    /// <summary>Raised on <see cref="Clear"/> so the service cancels in-flight HTTP requests and drops partial files.</summary>
+    public event Action CancelRequested;
+
     /// <summary>Raised when an icon finishes downloading (or is found on disk when dequeued): <c>(kind, iconKey, moviePath)</c>.</summary>
     public event Action<int, string, string> Ready;
+
+    /// <summary>Session generation incremented on <see cref="Clear"/> to reject late completions from aborted downloads.</summary>
+    public int Generation { get; private set; }
 
     readonly HashSet<(int Kind, string Key)> inFlight = new();
     readonly Queue<(int Kind, string Key, string FileName)> queued = new();
@@ -223,9 +229,13 @@ public sealed class UgcProductIcons
     }
 
     /// <summary>Reports completion of a requested icon download; notifies <see cref="Ready"/> on success and drains the bounded queue.</summary>
-    public void Downloaded(int kind, string iconKey, bool ok)
+    public void Downloaded(int kind, string iconKey, bool ok) => Downloaded(kind, iconKey, ok, Generation);
+
+    /// <summary>Reports completion of a requested icon download tagged with the <see cref="Generation"/> captured when it started;
+    /// late results from a previous session (before <see cref="Clear"/>) are dropped without firing <see cref="Ready"/> or draining the queue.</summary>
+    public void Downloaded(int kind, string iconKey, bool ok, int generation)
     {
-        if (string.IsNullOrEmpty(iconKey)) return;
+        if (generation != Generation || string.IsNullOrEmpty(iconKey)) return;
         var key = (kind, iconKey);
         if (!inFlight.Remove(key)) return;
         if (ok)
@@ -271,13 +281,16 @@ public sealed class UgcProductIcons
         }
     }
 
-    /// <summary>Drops all in-flight, queued, and failed state on logout.</summary>
+    /// <summary>Drops all in-flight, queued, and failed state on logout / server switch, advances <see cref="Generation"/>,
+    /// and notifies <see cref="CancelRequested"/> so active HTTP requests are aborted.</summary>
     public void Clear()
     {
+        Generation++;
         inFlight.Clear();
         queued.Clear();
         queuedSet.Clear();
         failedOrder.Clear();
         failed.Clear();
+        CancelRequested?.Invoke();
     }
 }
