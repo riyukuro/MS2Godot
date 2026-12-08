@@ -75,6 +75,7 @@ public partial class GameFlow : Node
         ScreenMode.ApplyAtStartup();   // then MS2RenderService::OnInit sizes the window from it (ms2renderservice.cpp:699-743)
         Ms2.Formats.World.EffectLod.Set(GameOptions.Current.GraphicOption.EffectStep);   // CGameOption::FUN_141243860 sets the effect service's step (gameoption.cpp:1925)
         RendererSettings.ApplyAtStartup();   // and CreateRendererSized makes the renderer with its multisampling and vsync (:601-609)
+        SoundBuses.ApplyAtStartup();   // the saved volumes (the same FUN_141243860), before the first screen's first sound
         Ui.MessageBoxLayer.Ensure(this);   // CUIService::CreateAllDialogs registers the one message box layer (uiservice.cpp:2345)
         Ui.TooltipLayer.Ensure(this);      // GFxManager's init loads the one tooltip movie (LoadTooltipMovie, gfxmanager.cpp:135)
         Ui.MouseCursorLayer.Ensure(this);  // and then the cursor movie (LoadMouseCursorMovie, gfxmanager.cpp:137)
