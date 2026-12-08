@@ -537,4 +537,443 @@ public class ItemColoringDialogTests
         Assert.That(cur["colorSelectedIndex"], Is.EqualTo(chosenIdx), "swatch index must match");
         Assert.That(cur["colorDetail"], Is.EqualTo(0), "matched swatch must stay in basic palette mode");
     }
+
+    /// <summary>
+    /// End-to-end Dye Workshop flow (uiitemcoloringdialog.cpp:1050-1118, :1017-1046, :578-591; customize.cpp:2201):
+    /// pick swatch -> add to basket -> open real uibilldialog (ShopKind 0) -> confirm -> sends Beauty mode 0x16
+    /// matching CCItemColoringPacket::ChangeColors -> OnItemDyed syncs Customize::CloneItems -> Leave() (RestoreAll)
+    /// keeps the newly dyed colour on the worn item instead of reverting it to the pre-dye snapshot.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void DyeCommitViaRealBillDialogSendsClientPacketAndPersistsColorAfterLeave()
+    {
+        Packs();
+        var tables = new GameTables(packs, "en");
+        Ms2.Ui.Items.ItemData dyeItem = null;
+        Ms2.Ui.Items.ItemModelTable.Model dyeModel = null;
+        IReadOnlyList<Ms2.Ui.Items.ColorPaletteTable.Color> rows = null;
+        for (int id = 11400001; id <= 11400500 && dyeItem == null; id++)
+        {
+            var d = tables.Items.Get(id);
+            if (d == null) continue;
+            var m = tables.ItemModels.ForItem(d);
+            if (m is not { ColorEnabled: true } || m.Palette == 0) continue;
+            var r = tables.ColorPalettes.Rows(m.Palette);
+            if (r.Count < 2) continue;
+            dyeItem = d; dyeModel = m; rows = r;
+        }
+        Assert.That(dyeItem, Is.Not.Null);
+
+        static Rgba FromWord(uint w) => new((byte)w, (byte)(w >> 8), (byte)(w >> 16), (byte)(w >> 24));
+        var c0 = rows![0];
+        var c1 = rows[1];
+        var origColor = new EquipColor(FromWord(c0.Ch0), FromWord(c0.Ch1), FromWord(c0.Ch2), c0.ColorSN, c0.PaletteId);
+        var dyedColor = new EquipColor(FromWord(c1.Ch0), FromWord(c1.Ch1), FromWord(c1.Ch2), c1.ColorSN, c1.PaletteId);
+        const long uid = 420099;
+        var avatar = new TestAvatar();
+        avatar.Items.Add(new EquipItem { Id = dyeItem!.Id, Uid = uid, Slot = EquipSlot.CL, Amount = 1, Color = origColor });
+        var cust = new BeautyCustomize(avatar);
+        var own = new ItemColoringOwnCustomize(cust, tables.ColorPalettes, _ => dyeModel!.FirstSlotType == 2);
+
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        model.Player.Merats = 5000;
+        BillDialogController billCtrl = null;
+        List<string> billErrors = null;
+        int sumCalls = 0;
+
+        ItemColoringDialogController ctrl = null;
+        ctrl = new ItemColoringDialogController
+        {
+            Customize = own,
+            Send = p => sent.Add(p),
+            ItemName = id => tables.ItemName(id) ?? ("item" + id),
+            FeePriceText = (_, a) => "p" + a,
+            EquippedRows = () => new[] { new ColoringRow(uid, dyeItem.Id, tables.ItemName(dyeItem.Id) ?? "dye", "") },
+            OpenBillDialog = b =>
+            {
+                billCtrl = new BillDialogController
+                {
+                    Data = new BillData
+                    {
+                        Answer = ctrl!.OnBillAnswer,
+                        Category = b.Category,
+                        Rows = new() { (b.Detail, b.PriceText) },
+                        ShopKind = 0,
+                        FeeType = b.Fee?.Type ?? 0,
+                        FeeItemId = b.Fee?.ItemId ?? 0,
+                        FeeIconTag = "",
+                        Price = b.Total,
+                        Checked = b.CouponOffered,
+                        CheckText = b.CouponLabel ?? "",
+                        Warning = tables.Common(0x997) ?? "",
+                    },
+                    HasPlayer = () => true,
+                    PriceText = (_, _, a, _) => "p" + a,
+                    ShopSale = (k, price, lv) => BillDialogController.ResolveShopSale(k, price, lv, coloring: ctrl),
+                    Wallet = () => new long[] { 5000, 0, 0, 0 },
+                    SumShown = (_, _, _, _) => sumCalls++,
+                };
+                var (brt, bp) = src.Open(billCtrl.Movie, r => r.Budget = 20_000_000);
+                bp.StageW = 1280; bp.StageH = 720;
+                bp.Translate = k => k.TrimStart('$');
+                var bhost = new UiHost(bp, billCtrl, model);
+                Assert.That(bhost.Load(), Is.True, "bill load: " + string.Join("; ", brt.Errors));
+                for (int i = 0; i < 10; i++) bp.Tick();
+                billErrors = brt.Errors.ToList();
+            },
+        };
+        var (rt, p) = src.Open(ctrl.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        p.Translate = k => k.TrimStart('$');
+        var host = new UiHost(p, ctrl, model);
+        Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 10; i++) p.Tick();
+
+        ctrl.OnPacket(new BeautyColoringPacket(1)
+        {
+            Kind = 3,
+            Shop = new BeautyShopData(506, 5, 0, false, 0, 0, false, new BeautyPayment(4, 0, 150, ""), new BeautyPayment(4, 0, 150, "")),
+        });
+        for (int i = 0; i < 5; i++) p.Tick();
+        ctrl.SelectItem(uid, 0);
+        for (int i = 0; i < 5; i++) p.Tick();
+
+        // Pick swatch 1, add to basket, open real bill dialog
+        ctrl.PreviewPaletteColor((uint)c1.PaletteId, (uint)c1.ColorSN);
+        ctrl.RefreshButtons();
+        Assert.That(ctrl.OnCallback("onClickAddBasket", new object[] { dyeItem.Id.ToString() }), Is.True);
+        Assert.That(ctrl.OnCallback("OnClickSave", Array.Empty<object>()), Is.True);
+
+        Assert.That(billCtrl, Is.Not.Null, "bill dialog opened");
+        Assert.That(billErrors, Is.Empty, "bill dialog built without AS3 errors");
+        Assert.That(sumCalls, Is.EqualTo(1), "bill dialog fired OnSetSumPrice");
+
+        // Confirm the bill -> sends Beauty mode 0x16
+        Assert.That(billCtrl!.OnCallback("OnSubmit", new object[] { 0.0, false }), Is.True);
+        Assert.That(sent, Has.Count.EqualTo(1));
+        var req = sent[0] as BeautyColoringRequest;
+        Assert.That(req, Is.Not.Null, "sent BeautyColoringRequest (mode 0x16)");
+        Assert.That(req!.Items, Has.Length.EqualTo(1));
+        Assert.That((req.Items[0].ShopFlag, req.Items[0].FreeTry, req.Items[0].Uid, req.Items[0].ItemId),
+            Is.EqualTo((false, false, uid, dyeItem.Id)));
+
+        // Verify wire bytes match CCItemColoringPacket::ChangeColors (@0x140200950)
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        req.Write(w);
+        var reader = new Maple2.PacketLib.Tools.ByteReader(w.ToArray(), 0);
+        Assert.That(reader.ReadByte(), Is.EqualTo(0x16)); // mode
+        Assert.That(reader.ReadByte(), Is.EqualTo(1));    // count
+        Assert.That(reader.ReadByte(), Is.EqualTo(1));    // present
+        Assert.That(reader.ReadByte(), Is.EqualTo(0));    // shopFlag
+        Assert.That(reader.ReadByte(), Is.EqualTo(0));    // freeTry
+        Assert.That(reader.ReadByte(), Is.EqualTo(0));    // flag1a
+        Assert.That(reader.ReadInt(), Is.EqualTo(0));     // value1c
+        Assert.That(reader.ReadLong(), Is.EqualTo(0L));   // value20
+        Assert.That(reader.ReadLong(), Is.EqualTo(uid));
+        Assert.That(reader.ReadInt(), Is.EqualTo(dyeItem.Id));
+        Assert.That(reader.ReadEquipColor(), Is.EqualTo(dyedColor));
+        Assert.That(reader.Available, Is.EqualTo(0));
+
+        // Server answers with ItemUpdate -> OnItemDyed -> user closes Dye Workshop (Leave -> RestoreAll)
+        ctrl.OnItemDyed(dyeItem.Id);
+        Assert.That(ctrl.Basket, Is.Empty);
+        Assert.That(ctrl.Pending, Is.EqualTo(0));
+        Assert.That(ctrl.InputLocked, Is.False);
+        Assert.That(ctrl.Leave(), Is.True);
+
+        Assert.That(avatar.Items[0].Color, Is.EqualTo(dyedColor),
+            "closing the Dye Workshop (RestoreAll) must keep the server-confirmed dyed colour");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::vfunc_45 (@0x1419ada20, uiitemcoloringdialog.cpp:523-527):
+    /// getTooltipFee returns BuildBillRows as an ASArray of { category, detail, strPrice }.
+    /// Driving ItemColoringDialog.onRollOverFee in uiitemcoloringdialog.swf populates and shows m_tooltip
+    /// with the basket's item name and price; an empty basket returns an empty array.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void GetTooltipFeePopulatesAndShowsFeeBreakdownTooltipOnRollOver()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Open());
+        r.C.FeePriceText = (_, a) => "price-" + a;
+        r.C.ItemName = id => "Item-" + id;
+
+        // Empty basket: getTooltipFee returns an empty array and does not show m_tooltip
+        var empty = r.C.GetUserValue("getTooltipFee", Array.Empty<object>()) as AsArray;
+        Assert.That(empty, Is.Not.Null, "empty basket must return an empty AsArray");
+        Assert.That(empty!.Length, Is.EqualTo(0));
+
+        // Add one item to the basket so m_save is enabled and m_fee has a breakdown
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemUid = 55;
+        r.Cu.EditItemId = 11400001;
+        Assert.That(r.C.OnCallback("onClickAddBasket", new object[] { "11400001" }), Is.True);
+
+        // Invoke onRollOverFee on the real movie entity (calls MS2DataModel.getUserData(..., "getTooltipFee"))
+        r.C.Host.Invoke(r.C.Host.Entity, "onRollOverFee", (object)null);
+        var tip = r.C.Host.Get(r.C.Host.Entity, "m_tooltip");
+        Assert.That(tip, Is.Not.Null, "onRollOverFee must build export_custom_tooltip from getTooltipFee");
+        Assert.That(Rt.ToBoolean(r.C.Host.Get(tip, "visible")), Is.True, "fee tooltip must be visible on hover");
+        var list = r.C.Host.Get(tip, "m_list");
+        Assert.That(list, Is.Not.Null);
+        Assert.That(Rt.ToString(r.C.Host.Get(r.C.Host.Get(list, "detail"), "text")), Does.Contain("Item-11400001"));
+        Assert.That(Rt.ToString(r.C.Host.Get(r.C.Host.Get(list, "price"), "text")), Is.EqualTo("price-700"));
+        Assert.That(Rt.ToString(r.C.Host.Get(r.C.Host.Get(list, "category"), "text")), Is.Not.EqualTo("category"));
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+
+        // Roll out hides the tooltip
+        r.C.Host.Invoke(r.C.Host.Entity, "onRollOutFee", (object)null);
+        Assert.That(Rt.ToBoolean(r.C.Host.Get(tip, "visible")), Is.False);
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::vfunc_45 (@0x1419ada20, uiitemcoloringdialog.cpp:528-537) -> FUN_140f01670 / FUN_140f01800
+    /// (uibeautyshopstyledialog.cpp:538-599): getTooltipColor returns an AsTooltip (tooltipAlign 1) with colour name/desc
+    /// (tables 0x48/0x49 when stringKey != 0), RGB when feature 0xb7 is off, and RequireAchieveText when achieve-locked.
+    /// Returns null when no edit item is selected.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void GetTooltipColorBuildsNameRgbFeature0xb7AndAchieveLockTooltip()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        r.C.OnPacket(Rig.Open());
+
+        // Find a real palette row (prefer one with StringKey > 0 and AchieveId > 0 if present, e.g. GMS2 achieve palette)
+        Ms2.Ui.Items.ColorPaletteTable.Color plainRow = null, achieveRow = null;
+        foreach (int pid in tables.ColorPalettes.Ids)
+        {
+            foreach (var row in tables.ColorPalettes.Rows(pid))
+            {
+                if (plainRow == null && row.AchieveId == 0) plainRow = row;
+                if (achieveRow == null && row.AchieveId > 0) achieveRow = row;
+                if (plainRow != null && achieveRow != null) break;
+            }
+            if (plainRow != null && achieveRow != null) break;
+        }
+        Assert.That(plainRow, Is.Not.Null, "dataset must have at least one palette swatch");
+
+        var plainObj = r.C.Host.Obj(("paletteID", (uint)plainRow!.PaletteId), ("colorSN", (uint)plainRow.ColorSN));
+
+        // No edit item selected -> null (uiitemcoloringdialog.cpp:531-533)
+        r.Cu.HasEditItem = false;
+        Assert.That(r.C.GetUserValue("getTooltipColor", new object[] { 255u, 128u, 64u, 0u, plainObj }), Is.Null);
+
+        // With edit item selected and feature 0xb7 off -> RGB shown, tooltipAlign == 1
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemId = 11400001;
+        bool feat0xb7 = false;
+        r.C.IsFeatureEnabled = id => id == 0xb7 && feat0xb7;
+
+        var tipRgb = r.C.GetUserValue("getTooltipColor", new object[] { 255u, 128u, 64u, 0u, plainObj }) as AsTooltip;
+        Assert.That(tipRgb, Is.Not.Null, "unlocked swatch must return an AsTooltip");
+        Assert.That(tipRgb!["tooltipAlign"], Is.EqualTo(1));
+        string rgbText = tipRgb["text"] as string ?? "";
+        Assert.That(rgbText, Does.Contain("255").And.Contain("128").And.Contain("64"));
+        if (plainRow.StringKey != 0)
+        {
+            string colorName = tables.StringTableText(0x48, plainRow.StringKey);
+            if (!string.IsNullOrEmpty(colorName))
+                Assert.That(rgbText, Does.Contain(colorName));
+        }
+
+        // Feature 0xb7 on -> RGB hidden (only name/achieve if present, else null)
+        feat0xb7 = true;
+        var tipNoRgb = r.C.GetUserValue("getTooltipColor", new object[] { 255u, 128u, 64u, 0u, plainObj }) as AsTooltip;
+        if (plainRow.StringKey != 0 && !string.IsNullOrEmpty(tables.StringTableText(0x48, plainRow.StringKey)))
+        {
+            Assert.That(tipNoRgb, Is.Not.Null);
+            Assert.That(tipNoRgb!["text"] as string ?? "", Does.Not.Contain("255"));
+        }
+        else
+        {
+            Assert.That(tipNoRgb, Is.Null, "with 0xb7 hiding RGB and no StringKey/achieve, no tooltip is built");
+        }
+
+        // Achievement-locked swatch on datasets with achieve-tied palette rows (GMS2 colorpalette_achieve.xml)
+        feat0xb7 = false;
+        r.Model.RequireAchieveText = (aid, gr) => $"REQ-{aid}-{gr}";
+        if (achieveRow != null)
+        {
+            var achieveObj = r.C.Host.Obj(("paletteID", (uint)achieveRow.PaletteId), ("colorSN", (uint)achieveRow.ColorSN));
+            r.C.IsPaletteColorLocked = (p, s) => p == (uint)achieveRow.PaletteId && s == (uint)achieveRow.ColorSN;
+            var lockedTip = r.C.GetUserValue("getTooltipColor", new object[] { 10u, 20u, 30u, 0u, achieveObj }) as AsTooltip;
+            Assert.That(lockedTip, Is.Not.Null);
+            Assert.That(lockedTip!["tooltipAlign"], Is.EqualTo(1));
+            Assert.That(lockedTip["text"] as string ?? "", Does.Contain($"REQ-{achieveRow.AchieveId}-{achieveRow.AchieveGrade}"));
+
+            r.C.IsPaletteColorLocked = (_, _) => false;
+            var unlockedTip = r.C.GetUserValue("getTooltipColor", new object[] { 10u, 20u, 30u, 0u, achieveObj }) as AsTooltip;
+            Assert.That(unlockedTip, Is.Not.Null);
+            Assert.That(unlockedTip!["text"] as string ?? "", Does.Not.Contain($"REQ-{achieveRow.AchieveId}-{achieveRow.AchieveGrade}"));
+        }
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::BuildItems (@0x1419ae170, uiitemcoloringdialog.cpp:624-627) -> FUN_1419afcd0 (@0x1419afcd0,
+    /// :892-910): each item row carries a tooltipFunction that builds ASTooltip(pPc, 0x20, 2) for the worn item, used by
+    /// MiniItemSlotRenderer in both Item Select (m_items) and My Cart (m_basketItems).
+    /// </summary>
+    [GameData]
+    [Test]
+    public void BuildItemsAttachesTooltipFunctionThatBuildsWornItemTooltip()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        int itemId = 0;
+        for (int id = 11400001; id <= 11400500; id++)
+        {
+            if (tables.Items.Get(id) != null && !string.IsNullOrEmpty(tables.ItemName(id))) { itemId = id; break; }
+        }
+        Assert.That(itemId, Is.Not.Zero, "dataset must have a dyeable top/bottom item");
+
+        const long uid = 778899;
+        string expectedName = tables.ItemName(itemId)!;
+        var wornEquip = new EquipItem { Id = itemId, Uid = uid, Slot = EquipSlot.CL, Amount = 1, Rarity = 1 };
+        r.Model.HasLocalPlayer = true;
+        r.Model.LocalPlayer = () => new PcInfo { CharacterId = 42, Name = "Tester", Gender = 0, Equips = new[] { wornEquip } };
+        r.C.EquippedRows = () => new[] { new ColoringRow(uid, itemId, expectedName, "") };
+        r.C.OnPacket(Rig.Open());
+
+        // Inspect Item Select (m_items) renderer 0 -> MiniItemSlotRenderer.getTooltipData() invokes tooltipFunction
+        var itemsList = r.C.Host.Get(r.C.Host.Entity, "m_items");
+        var slot0 = r.C.Host.Invoke(itemsList, "getRendererAt", 0);
+        Assert.That(slot0, Is.Not.Null, "m_items must have renderer 0");
+        var tipObj = r.C.Host.Invoke(slot0, "getTooltipData") as AsObject;
+        Assert.That(tipObj, Is.Not.Null, "Item Select slot must return a populated item tooltip via tooltipFunction");
+        Assert.That(Rt.ToString(r.C.Host.Get(tipObj, "tooltip")), Is.EqualTo("export_common_tooltip_kindsItem"));
+        Assert.That(Rt.ToString(r.C.Host.Get(tipObj, "itemName")), Does.Contain(expectedName));
+
+        // Add item to My Cart (m_basketItems) -> basket renderer shares row data and tooltipFunction
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemUid = uid;
+        r.Cu.EditItemId = itemId;
+        r.C.Host.Invoke(r.C.Host.Entity, "forceAddBasket", 0, 1);
+        var basketList = r.C.Host.Get(r.C.Host.Entity, "m_basketItems");
+        var basket0 = r.C.Host.Invoke(basketList, "getRendererAt", 0);
+        Assert.That(basket0, Is.Not.Null, "m_basketItems must have renderer 0");
+        var basketTip = r.C.Host.Invoke(basket0, "getTooltipData") as AsObject;
+        Assert.That(basketTip, Is.Not.Null, "My Cart slot must also return the item tooltip via tooltipFunction");
+        Assert.That(Rt.ToString(r.C.Host.Get(basketTip, "itemName")), Does.Contain(expectedName));
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::vfunc_28 OnChangeDetailColor (uiitemcoloringdialog.cpp:462-472) -> FUN_140f024e0
+    /// (@0x140f024e0, uibeautyshopstyledialog.cpp:655-665): sets args[5].colorTooltip from s_beauty_tooltip_color(r, g, b)
+    /// so DetailPalette.onChangeColor displays the live RGB tooltip over the Custom picker marker, and previews the detail colour.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void OnChangeDetailColorSetsColorTooltipAndPreviewsDetailColor()
+    {
+        var r = new Rig();
+        r.C.OnPacket(Rig.Open());
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemUid = 55;
+        r.Cu.EditItemId = 11400001;
+
+        var outObj = r.C.Host.Obj();
+        Assert.That(r.C.OnCallback("OnChangeDetailColor", new object[] { 0xFF112233u, 0u, 17u, 34u, 51u, outObj }), Is.True);
+
+        string tip = Rt.ToString(r.C.Host.Get(outObj, "colorTooltip"));
+        Assert.That(tip, Does.Contain("17").And.Contain("34").And.Contain("51"),
+            "OnChangeDetailColor must set args[5].colorTooltip from s_beauty_tooltip_color(r, g, b)");
+        Assert.That(r.Cu.Calls, Does.Contain("colors"), "PreviewDetailColor must still apply the colour");
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::Restart (@0x1419b1b50, uiitemcoloringdialog.cpp:1244-1263) -> Customize::FUN_140cd3820
+    /// (@0x140cd3820, customize.cpp:2109-2117) -> RebuildEquipment (SyncEquipment): when timed outfit/codi equipment
+    /// changes while the Dye Workshop is open, Restart must refresh Customize clones from the avatar's current worn set
+    /// instead of restoring stale pre-expiry clones back onto the avatar.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void RestartSyncsCustomizeEquipmentClonesInsteadOfRestoringStaleItems()
+    {
+        var r = new Rig();
+        var avatar = new TestAvatar();
+        avatar.Items.Add(new EquipItem { Id = 11400001, Uid = 1001, Slot = EquipSlot.CL, Amount = 1 });
+        avatar.Items.Add(new EquipItem { Id = 11300001, Uid = 1002, Slot = EquipSlot.CP, Amount = 1 });
+        var cust = new BeautyCustomize(avatar);
+        Assert.That(cust.Init(), Is.True);
+        r.C.Customize = new ItemColoringOwnCustomize(cust, r.Model.Tables.ColorPalettes, _ => false);
+        bool expired = false;
+        r.C.EquippedRows = () => expired
+            ? new[] { new ColoringRow(1001, 11400001, "Pants", ""), new ColoringRow(1003, 11300002, "NewCap", "") }
+            : new[] { new ColoringRow(1001, 11400001, "Pants", "") };
+        r.C.OnPacket(Rig.Open());
+
+        // Simulate timed outfit/codi tab change: EquipSlot.CP swaps from uid 1002 to uid 1003
+        avatar.Equip(new EquipItem { Id = 11300002, Uid = 1003, Slot = EquipSlot.CP, Amount = 1 });
+        expired = true;
+
+        Assert.That(r.C.Restart(), Is.True);
+
+        Assert.That(avatar.Items.Any(i => i.Uid == 1003), Is.True,
+            "Restart must sync Customize clones to the updated worn equipment instead of overwriting uid 1003 with stale clone 1002");
+        Assert.That(avatar.Items.Any(i => i.Uid == 1002), Is.False,
+            "stale pre-expiry clone uid 1002 must not be restored onto the avatar");
+        Assert.That(cust.IsSameUid(1003, out _), Is.True,
+            "Customize clones must now contain the updated uid 1003");
+        Assert.That(r.C.Listed, Does.Contain(1003L));
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::OnActiveMyCodiTabChanged (@0x1419addc0, uiitemcoloringdialog.cpp:561-575):
+    /// active == false queues s_beauty_msg_restart_by_expired_codi whose OK button runs Restart (closing bill,
+    /// clearing basket, syncing equipment, rebuilding items); active == true restarts when idle or leaves when dyeing.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void OnActiveMyCodiTabChangedPromptsOnExpiryAndRestartsOrLeavesOnActivation()
+    {
+        var r = new Rig();
+        bool billClosed = false, left = false;
+        r.C.CloseBillDialog = () => billClosed = true;
+        r.C.Left += () => left = true;
+        r.C.OnPacket(Rig.Open());
+
+        // Add item to basket and trigger timed codi tab expiry (active == false)
+        r.Cu.HasEditItem = true;
+        r.Cu.EditItemUid = 55;
+        r.Cu.EditItemId = 11400001;
+        Assert.That(r.C.OnCallback("onClickAddBasket", new object[] { "11400001" }), Is.True);
+        Assert.That(r.C.Basket, Has.Count.EqualTo(1));
+
+        r.C.OnActiveMyCodiTabChanged(false);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That(r.Boxes[0].Msg, Is.EqualTo(r.Model.Tables.Common("s_beauty_msg_restart_by_expired_codi") ?? ""));
+
+        // Confirm OK (button 0) -> Restart runs, closing bill and clearing basket
+        Assert.That(r.Boxes[0].Callback!(0, r.Boxes[0]), Is.True);
+        Assert.That(billClosed, Is.True);
+        Assert.That(r.C.Basket, Is.Empty);
+
+        // Activation (active == true) while idle restarts directly without queueing a box
+        billClosed = false;
+        r.C.OnActiveMyCodiTabChanged(true);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        Assert.That(billClosed, Is.True);
+        Assert.That(left, Is.False);
+
+        // Activation while Dyeing (pending > 0) calls Leave()
+        r.C.ItemCount = _ => 9999;
+        r.C.OnCallback("onClickAddBasket", new object[] { "11400001" });
+        r.C.OnBillAnswer(0, false);
+        Assert.That(r.C.Dyeing, Is.True);
+        r.C.OnActiveMyCodiTabChanged(true);
+        Assert.That(left, Is.True);
+        Assert.That(r.C.Host.RT.Errors, Is.Empty);
+    }
 }

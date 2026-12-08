@@ -37,6 +37,10 @@ public interface IItemColoringCustomize
     BeautyColorItem GetModifiedAndSelect(long uid);
     /// <summary>The edit item's slot 0 colour (CItemExtraData::GetSlotPaletteId / GetSlotColorId), false without extra data.</summary>
     bool TryGetEditSlotColor(out uint palette, out uint color);
+    /// <summary>Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201) -> CloneItems::UpdateItem (:1045): keeps the dyed colour on RestoreUid / RestoreAll.</summary>
+    void SyncItemById(int itemId) { }
+    /// <summary>Customize::FUN_140cd3820 (@0x140cd3820, customize.cpp:2109-2117) -> RebuildEquipment: rebuilds clone snapshots from current worn equipment.</summary>
+    void SyncEquipment() { }
 }
 
 /// <summary>A worn, dyeable item of the dialog's list (BuildItems @0x1419ae170: guid, itemid, itemname, iconPath).</summary>
@@ -55,9 +59,7 @@ public sealed record ColoringBill(string Category, string PriceText, string Deta
 /// dyeable items (BuildItems), previews a colour on the Customize, keeps a basket of items to dye (AddCurrentItemToBasket,
 /// RemoveBasketItem), shows the fee (SetFee), and sends the basket as Beauty mode 0x16 (@0x1419b0700, <see cref="BeautyColoringRequest"/>).
 /// <para>STILL-OPEN: the camera edit dialog 0x4ef2 drag-enable sync in Tick, the item-event listener's registration (the host calls
-/// <see cref="OnItemDyed"/>), the tooltips (getTooltipFee, getTooltipColor, the row's tooltipFunction), vfunc_8(1) of the page build,
-/// the Customize's FUN_140cd3820 in <see cref="Restart"/>, the "my colour" tooltip text of OnChangeDetailColor, IsPaletteColorLocked,
-/// the feature switches and the UIBillDialog itself: each is a host-set hook that does nothing when unset.</para>
+/// <see cref="OnItemDyed"/>), and vfunc_8(1) of the page build.</para>
 /// </summary>
 public sealed class ItemColoringDialogController : UiController
 {
@@ -90,6 +92,8 @@ public sealed class ItemColoringDialogController : UiController
     public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
     /// <summary>The worn items BuildItems lists (FUN_1411e3000(equips, 4, 0, 1) without the real-item, FUN_1411dcda0 and IsCustomizable skips).</summary>
     public Func<IReadOnlyList<ColoringRow>> EquippedRows;
+    /// <summary>PC::FUN_141655b80(uid) for item row tooltips (FUN_1419afcd0, uiitemcoloringdialog.cpp:892-910); falls back to Model.LocalPlayer.</summary>
+    public Func<long, Item> FindWornItem;
     /// <summary>g_143ab2a90.FUN_140a5f7b0(tag, 0): the bag's count of the items with the coupon tag.</summary>
     public Func<int, int> CouponCountOfTag = _ => 0;
     /// <summary>GetFeePriceText (not recovered): the price text of a payment and an amount.</summary>
@@ -122,8 +126,10 @@ public sealed class ItemColoringDialogController : UiController
 
     /// <summary>Whether the movie root waits for the answer (FUN_1412761e0(root, 0)).</summary>
     public bool InputLocked => Host?.Entity is { } r && !Rt.ToBoolean(Host.Get(r, "mouseChildren"));
-    /// <summary>IsPaletteColorLocked(palette, colorSN) (@0x140f02a80, the item data table's palette rows): not ported.</summary>
+    /// <summary>IsPaletteColorLocked(palette, colorSN) (@0x140f02a80, the item data table's palette rows).</summary>
     public Func<uint, uint, bool> IsPaletteColorLocked;
+    /// <summary>CAchieveManager::IsBeforeStartGrade(achieveId, grade) == 0 (FUN_140f01800, uibeautyshopstyledialog.cpp:581).</summary>
+    public Func<int, int, bool> IsAchieveLocked;
     /// <summary>FUN_140f32290 / FUN_140f328a0: the movie's data object of the edit item (buildCurrentItem, buildResetItem); null when none.</summary>
     public Func<IDictionary<string, object>> CurrentItemData, ResetItemData;
     /// <summary>IsFeatureEnabled(id) of the client's feature switches (0xb6 option, 0xb7 colour scroll).</summary>
@@ -294,16 +300,53 @@ public sealed class ItemColoringDialogController : UiController
         var items = new List<object>();
         foreach (var row in EquippedRows?.Invoke() ?? Array.Empty<ColoringRow>())
         {
+            long uid = row.Uid;
             items.Add(new Dictionary<string, object>
             {
-                ["guid"] = row.Uid.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["guid"] = uid.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["itemid"] = row.ItemId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["itemname"] = row.Name,
                 ["iconPath"] = row.IconPath,
+                ["tooltipFunction"] = (Func<object[], object>)(_ => BuildItemTooltip(uid)),
             });
-            Listed.Add(row.Uid);
+            Listed.Add(uid);
         }
         Host.Invoke(Host.Entity, "buildItems", items, -1);
+    }
+
+    /// <summary>UIItemColoringDialog::FUN_1419afcd0 (@0x1419afcd0, uiitemcoloringdialog.cpp:892-910):
+    /// builds ASTooltip(pPc, 0x20, 2) for a listed or basket item on hover.</summary>
+    AsTooltip BuildItemTooltip(long uid)
+    {
+        if (Host?.Entity == null || Listed.Count == 0 || Model?.Tables == null || !Model.HasLocalPlayer) return null;
+        PcInfo pc = null;
+        var item = FindWornItem?.Invoke(uid);
+        if (item == null)
+        {
+            pc = Model.LocalPlayer?.Invoke();
+            var eq = FindWornEquip(pc, uid);
+            if (eq == null) return null;
+            item = InventoryController.ToItem(eq, Model.Tables.Items);
+        }
+        if (item == null) return null;
+        var tip = new ItemTooltip(Model, 0x20)
+        {
+            Owner = pc != null ? (pc.CharacterId, pc.Name) : null,
+            Localize = k => Host?.Player?.Translate?.Invoke(k) ?? k,
+            OwnerWearsUid = Model.ItemSlotSources?.Wears ?? (u => FindWornEquip(pc, u) != null),
+            OwnerGender = pc?.Gender ?? Model.Player.Gender,
+        };
+        return tip.Fill(item) ? tip.Data : null;
+    }
+
+    static EquipItem FindWornEquip(PcInfo pc, long uid)
+    {
+        if (pc == null || uid == 0) return null;
+        if (pc.Equips != null)
+            foreach (var e in pc.Equips) if (e.Uid == uid) return e;
+        if (pc.Outfit2 != null)
+            foreach (var e in pc.Outfit2) if (e.Uid == uid) return e;
+        return null;
     }
 
     // ---- fee ---------------------------------------------------------------------------------------------------------
@@ -682,6 +725,7 @@ public sealed class ItemColoringDialogController : UiController
     public void OnItemDyed(int itemId)
     {
         if (Host?.Entity == null || Closing) return;
+        Customize?.SyncItemById(itemId);   // Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201) runs before UIItemColoringDialog::vfunc_24
         if (RemoveBasketItem(itemId) != null) AddPendingRequests(-1);
         Host.Invoke(Host.Entity, "removeBasketItem", itemId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (Basket.Count == 0) OnDyeApplied();
@@ -706,8 +750,21 @@ public sealed class ItemColoringDialogController : UiController
         else Leave();
     }
 
-    /// <summary>Restart (@0x1419b1b50): while a dye is pending a notice; else the basket's and the list's items are put back and the page rebuilt.
-    /// STILL-OPEN: Customize::FUN_140cd3820.</summary>
+    /// <summary>UIItemColoringDialog::OnActiveMyCodiTabChanged (@0x1419addc0, uiitemcoloringdialog.cpp:561-575):
+    /// on timed outfit tab expiry prompts s_beauty_msg_restart_by_expired_codi (OK -> Restart);
+    /// on activation restarts when idle or leaves when a dye send is in flight.</summary>
+    public void OnActiveMyCodiTabChanged(bool active)
+    {
+        if (Host?.Entity == null || Customize == null) return;
+        if (!active)
+            ShowData(MessageBoxQueue.CreateWithCallback(Model.Tables.Common("s_beauty_msg_restart_by_expired_codi"), 0,
+                (button, _) => button == 0 ? Restart() : true));
+        else if (!Dyeing) Restart();
+        else Leave();
+    }
+
+    /// <summary>Restart (@0x1419b1b50, uiitemcoloringdialog.cpp:1244-1263): while a dye is pending shows a notice;
+    /// else restores listed/basket edits, rebuilds clones via SyncEquipment (FUN_140cd3820), restores, and rebuilds items.</summary>
     public bool Restart()
     {
         var c = Customize;
@@ -718,7 +775,8 @@ public sealed class ItemColoringDialogController : UiController
         foreach (var uid in Listed) c.RestoreUid(uid);
         c.RestoreUid(c.EditItemUid);
         c.SelectUid(0);
-        c.RestoreAll();
+        c.SyncEquipment();      // Customize::FUN_140cd3820 -> RebuildEquipment (uiitemcoloringdialog.cpp:1257)
+        c.RestoreAll();         // FUN_140f014f0 (uiitemcoloringdialog.cpp:1258)
         ClearBasket();
         RefreshBasketState();
         BuildItems();
@@ -757,8 +815,11 @@ public sealed class ItemColoringDialogController : UiController
                 if (args.Length >= 6)
                 {
                     PaletteColor = default;
-                    int palette = (int)(uint)Rt.ToNumber(args[0]);
-                    int type = (uint)Rt.ToNumber(args[1]) == 0 ? 0 : 2;       // FUN_140f024e0
+                    int palette = (int)Rt.ToUint32(args[0]);
+                    int type = Rt.ToUint32(args[1]) == 0 ? 0 : 2;       // FUN_140f024e0 (uibeautyshopstyledialog.cpp:655-665)
+                    string tip = ClientFormat.Format(Model?.Tables?.Common("s_beauty_tooltip_color") ?? "",
+                        Rt.ToUint32(args[2]), Rt.ToUint32(args[3]), Rt.ToUint32(args[4]));
+                    Host.Set(args[5], "colorTooltip", tip);
                     PreviewDetailColor(palette, type);
                     RefreshButtons();
                 }
@@ -785,5 +846,40 @@ public sealed class ItemColoringDialogController : UiController
             case "onclickclose": RequestClose(); return true;
         }
         return false;
+    }
+
+    // ---- user data (vfunc_45 @0x1419ada20) ------------------------------------------------------------------------------
+
+    /// <summary>vfunc_45 (@0x1419ada20, uiitemcoloringdialog.cpp:521-538): getTooltipFee returns BuildBillRows as an ASArray
+    /// of { category, detail, strPrice } for ItemColoringDialog.onRollOverFee; getTooltipColor builds the palette swatch
+    /// tooltip via FUN_140f01670 / FUN_140f01800 (uibeautyshopstyledialog.cpp:538-599).</summary>
+    public override object GetUserValue(string name, object[] args)
+    {
+        if (string.Equals(name, "getTooltipFee", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Host?.RT == null) return null;
+            var bill = BuildBillRows();
+            if (bill == null) return new AsArray(Host.RT);
+            var row = Host.Obj(("category", bill.Category), ("detail", bill.Detail), ("strPrice", bill.PriceText));
+            return new AsArray(Host.RT, new List<object>(1) { row });
+        }
+        if (string.Equals(name, "getTooltipColor", StringComparison.OrdinalIgnoreCase))
+            return BuildColorTooltip(args);
+        return null;
+    }
+
+    /// <summary>UIItemColoringDialog::vfunc_45 getTooltipColor (uiitemcoloringdialog.cpp:528-537) -> FUN_140f01670
+    /// (uibeautyshopstyledialog.cpp:538-548).</summary>
+    AsTooltip BuildColorTooltip(object[] args)
+    {
+        if (Customize == null || !Customize.HasEditItem || args is not { Length: >= 5 } || Host == null) return null;
+        uint r = Rt.ToUint32(args[0]);
+        uint g = Rt.ToUint32(args[1]);
+        uint b = Rt.ToUint32(args[2]);
+        object data = args[4];
+        int palette = data != null ? (int)Rt.ToUint32(Host.Get(data, "paletteID")) : 0;
+        int sn = data != null ? (int)Rt.ToUint32(Host.Get(data, "colorSN")) : 0;
+        return ItemColoringPayload.BuildColorTooltip(Model?.Tables, Model?.Tables?.ColorPalettes,
+            r, g, b, palette, sn, IsFeatureEnabled, IsAchieveLocked, IsPaletteColorLocked, Model?.RequireAchieveText);
     }
 }

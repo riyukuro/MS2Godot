@@ -37,8 +37,7 @@ public sealed class BillData
 /// The dialog's vfunc_13(mode) is ASMovieClip::vfunc_13 @0x1422c2220 (asmovieclip.cpp:111), gotoAndPlay(label); the check box's
 /// vfunc_24(true) is invalidate + validateNow @0x1422c80c0 (asuicomponent.h:71). The dialog's vfunc_8(1) is the modal open
 /// (UIModalDialog @0x141a55380, uimodaldialog.cpp:32, SetModalDialogId): the host that shows it blocks the shop's input behind it
-/// (<see cref="BeautyShopDialogController.BillIsOpen"/>) and closes it with the shop. STILL-OPEN: the wedding hall's price
-/// (shop kind 3) needs the hall dialog and is the unchanged price.
+/// (<see cref="BeautyShopDialogController.BillIsOpen"/>) and closes it with the shop.
 /// </summary>
 public sealed class BillDialogController : ModalDialogController
 {
@@ -77,22 +76,32 @@ public sealed class BillDialogController : ModalDialogController
         if (d == null) return;
         Host.Invoke(Host.Entity, "initData", "");
         if (!d.HasRows) return;
-        string mode = d.CheckText.Length > 0 ? "checkbox" : "normal";
+        string checkText = d.CheckText ?? "";
+        string mode = checkText.Length > 0 ? "checkbox" : "normal";
         Host.Invoke(Host.Entity, "gotoAndPlay", mode);
-        if (d.CheckText.Length > 0)
+        if (checkText.Length > 0)
         {
             if (Host.Child("m_checkbox") is { } check)
             {
-                Host.Set(check, "label", d.CheckText);
+                Host.Set(check, "label", checkText);
                 Host.Set(check, "enabled", d.Checked);
                 Host.Set(check, "selected", d.Checked);
                 Host.Invoke(check, "invalidate");
                 Host.Invoke(check, "validateNow");
             }
-            if (Host.Child("m_warning") is { } warning) Host.Set(warning, "text", d.Warning);
+            if (Host.Child("m_warning") is { } warning) Host.Set(warning, "text", d.Warning ?? "");
         }
-        var list = d.Rows.Select(r => (object)Host.Obj(("detail", r.Detail), ("strPrice", r.PriceText))).ToList();
-        Host.Invoke(Host.Entity, "buildList", Host.Obj(("category", d.Category ?? ""), ("list", list)), d.ShopKind, mode);
+        // UIBillDialog::OnLoadComplete (@0x1418cd2a0, uibeautyshopdialog.cpp:2366) hands m_188->m_20 straight to
+        // BillDialog.buildList(rows, shopKind, mode). In the movie, ShopKind 0 (UIItemColoringDialog::BuildBillRows
+        // @0x1419b0b10, uiitemcoloringdialog.cpp:1050-1081) expects an ASArray of { category, detail, strPrice } rows
+        // (CommonShop.buildBillItemListText); ShopKind 1 (UIBeautyShopDialog, uibeautyshopdialog.cpp:775-807,1921-1975),
+        // ShopKind 2 (UIBeautyShopStyleDialog, uibeautyshopstyledialog.cpp:935-954,1632-1658) and ShopKind 3
+        // (UIWeddingHallReservationDialog, uiweddinghallreservationdialog.cpp:345-370) expect an ASObj
+        // { category, list: [{ detail, strPrice }] } (CommonShop.buildBillItemListText1).
+        object payload = d.ShopKind == 0
+            ? d.Rows.Select(r => (object)Host.Obj(("category", d.Category ?? ""), ("detail", r.Detail), ("strPrice", r.PriceText))).ToList()
+            : Host.Obj(("category", d.Category ?? ""), ("list", d.Rows.Select(r => (object)Host.Obj(("detail", r.Detail), ("strPrice", r.PriceText))).ToList()));
+        Host.Invoke(Host.Entity, "buildList", payload, d.ShopKind, mode);
     }
 
     /// <summary>vfunc_28 (@0x1418cd7a0): UIDialog's calls first; with the dialog closed or no bill nothing is taken. "OnSubmit" (result,
@@ -126,6 +135,22 @@ public sealed class BillDialogController : ModalDialogController
         base.Close();
         Data = null;
     }
+
+    /// <summary>
+    /// UIBillDialog::FUN_1418cda70 (@0x1418cda70, uibeautyshopdialog.cpp:2438-2470): resolves the discounted price and sale
+    /// index for the open shop of <paramref name="shopKind"/> (0 item colouring, 1 beauty shop, 2 style shop, 3 wedding hall
+    /// reservation). Returns null when that shop dialog is not open.
+    /// </summary>
+    public static (uint Price, int Sale)? ResolveShopSale(int shopKind, uint price, int level,
+        ItemColoringDialogController coloring = null, BeautyShopDialogController beauty = null,
+        BeautyStyleDialogController style = null, WeddingHallReservationDialogController wedding = null) => shopKind switch
+    {
+        0 when coloring != null => (coloring.Sales.DiscountedPrice(coloring.SaleEventId, price, level), coloring.Sales.SaleIndex(coloring.SaleEventId, level)),
+        1 when beauty != null => (beauty.Sales.DiscountedPrice(beauty.SaleEventId, price, level), beauty.Sales.SaleIndex(beauty.SaleEventId, level)),
+        2 when style != null => (style.Sales.DiscountedPrice(style.SaleEventId, price, level), style.Sales.SaleIndex(style.SaleEventId, level)),
+        3 when wedding != null => (wedding.HallPrice(), BeautyShopSales.NoSale),
+        _ => null,
+    };
 
     /// <summary>FUN_1418cda70 (@0x1418cda70): shows the total (and the price before the sale when one applies) through the movie's setSumPrice.</summary>
     public void UpdatePrice(uint price)

@@ -23,8 +23,11 @@ public class BillDialogTests
         public List<(int, bool)> Answers = new();
         public List<(int Kind, uint Price)> Sales = new();
         public BillData Data;
+        public List<(string Sum, string Label, string Original, bool PcBangSale)> Sums = new();
 
-        public Rig(string checkText = "", bool sale = false, int feeType = 1, bool load = true)
+        public Rig(string checkText = "", bool sale = false, int feeType = 1, bool load = true, int shopKind = 1,
+            string warning = "warn", bool checkedState = true, int? saleIndex = null,
+            List<(string Detail, string PriceText)> rows = null, string category = "cat")
         {
             if (packs == null)
             {
@@ -35,14 +38,27 @@ public class BillDialogTests
             var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
             Data = new BillData
             {
-                Answer = (r, c) => Answers.Add((r, c)), Category = "cat", Rows = new() { ("a", "1"), ("b", "2") },
-                ShopKind = 1, FeeType = feeType, Price = 1000, CheckText = checkText, Warning = "warn", Checked = true,
+                Answer = (r, c) => Answers.Add((r, c)),
+                Category = category,
+                Rows = rows ?? new() { ("a", "1"), ("b", "2") },
+                ShopKind = shopKind,
+                FeeType = feeType,
+                Price = 1000,
+                CheckText = checkText,
+                Warning = warning,
+                Checked = checkedState,
             };
             C.Data = Data;
             C.HasPlayer = () => true;
             C.PriceText = (t, i, a, tag) => { Texts.Add((t, i, a, tag)); return "p" + a; };
-            C.ShopSale = (k, price, lv) => { Sales.Add((k, price)); return sale ? (price / 2, 3) : null; };
+            C.ShopSale = (k, price, lv) =>
+            {
+                Sales.Add((k, price));
+                if (saleIndex.HasValue) return (price, saleIndex.Value);
+                return sale ? (price / 2, 3) : null;
+            };
             C.Wallet = () => new long[] { 100, 100, 100, 100 };
+            C.SumShown = (a, b, c, d) => Sums.Add((a, b, c, d));
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
@@ -175,5 +191,113 @@ public class BillDialogTests
         Assert.That(shown.Single().Sum, Is.Not.Empty, "the pool text is built from the wallet");
         Assert.That(shown.Single().Label, Is.Not.Empty);
         Assert.That(r.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// UIItemColoringDialog::BuildBillRows (@0x1419b0b10, uiitemcoloringdialog.cpp:1050-1081) + OpenBill (@0x1419b0ef0):
+    /// ShopKind 0 hands BillDialog.buildList an ASArray of { category, detail, strPrice } rows in checkbox mode,
+    /// populates m_list (category, detail, price) without AS3 errors, and triggers OnSetSumPrice.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void ItemColoringShopKindZeroFillsArrayPayloadInCheckboxModeAndFiresOnSetSumPrice()
+    {
+        var r = new Rig(checkText: "voucher", feeType: 4, shopKind: 0, warning: "warn-text", checkedState: false,
+            saleIndex: BeautyShopSales.NoSale, rows: new() { ("- Blade", "150") }, category: "dye-cat");
+        Assert.That(r.Errors, Is.Empty, "ShopKind 0 buildList must accept an ASArray without TypeError");
+        Assert.That(r.Sums, Has.Count.EqualTo(1), "buildList must fire OnSetSumPrice");
+        Assert.That(r.Sums[0].PcBangSale, Is.False, "NoSale (2) must not mark the total as PC-bang");
+        Assert.That(r.Sales, Is.EqualTo(new[] { (0, 1000u) }));
+        var list = r.Host.Child("m_list");
+        Assert.That(list, Is.Not.Null);
+        Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(list, "category"), "text")), Is.EqualTo("dye-cat"));
+        Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(list, "detail"), "text")), Is.EqualTo("- Blade"));
+        Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(list, "price"), "text")), Is.EqualTo("150"));
+        var check = r.Host.Child("m_checkbox");
+        Assert.That(check, Is.Not.Null);
+        Assert.That(Rt.ToBoolean(r.Host.Get(check, "enabled")), Is.False);
+        Assert.That(Rt.ToBoolean(r.Host.Get(check, "selected")), Is.False);
+        var warning = r.Host.Child("m_warning");
+        Assert.That(warning, Is.Not.Null);
+        Assert.That(Rt.ToString(r.Host.Get(warning, "text")), Is.EqualTo("warn-text"));
+    }
+
+    /// <summary>ShopKind 0 also fills cleanly in normal mode and with multiple rows (CommonShop.buildBillItemListText).</summary>
+    [GameData]
+    [Test]
+    public void ItemColoringShopKindZeroFillsMultiRowArrayInNormalMode()
+    {
+        var r = new Rig(checkText: "", feeType: 1, shopKind: 0, saleIndex: BeautyShopSales.NoSale,
+            rows: new() { ("- RowA", "100"), ("- RowB", "200") }, category: "dye-cat");
+        Assert.That(r.Errors, Is.Empty);
+        Assert.That(r.Sums, Has.Count.EqualTo(1), "buildList must fire OnSetSumPrice");
+        var list = r.Host.Child("m_list");
+        Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(list, "category"), "text")), Is.EqualTo("dye-cat"));
+        Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(list, "detail"), "text")), Is.EqualTo("- RowA"));
+        Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(list, "price"), "text")), Is.EqualTo("100"));
+        var container = r.Host.Get(r.Host.Entity, "m_listContainer");
+        Assert.That(container, Is.Not.Null);
+        Assert.That((int)Rt.ToNumber(r.Host.Get(container, "numChildren")), Is.EqualTo(1), "second row added to m_listContainer");
+    }
+
+    /// <summary>
+    /// Whole-list sweep of every UIBillDialog (0x4e7b) opener and mode:
+    /// ShopKind 0 (UIItemColoringDialog, uiitemcoloringdialog.cpp:1050), ShopKind 1 (UIBeautyShopDialog, uibeautyshopdialog.cpp:775),
+    /// ShopKind 2 (UIBeautyShopStyleDialog, uibeautyshopstyledialog.cpp:935), ShopKind 3 (UIWeddingHallReservationDialog,
+    /// uiweddinghallreservationdialog.cpp:345) across normal and checkbox modes.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void EveryShopKindAndModeFillsWithoutErrorsAndFiresOnSetSumPrice()
+    {
+        var cases = new (int Kind, string Check, string Warn, bool Checked, int Fee)[]
+        {
+            (0, "", "", false, 4),
+            (0, "dye-coupon", "dye-warn", true, 4),
+            (1, "", "", false, 1),
+            (1, "beauty-coupon", "", true, 4),
+            (1, "special-coupon", "special-warn", false, 4),
+            (2, "", "", false, 1),
+            (3, "", "", false, 4),
+            (3, "wedding-coupon", "wedding-warn", true, 4),
+        };
+        foreach (var (kind, check, warn, isChecked, fee) in cases)
+        {
+            var r = new Rig(checkText: check, feeType: fee, shopKind: kind, warning: warn, checkedState: isChecked,
+                saleIndex: BeautyShopSales.NoSale, rows: new() { ("- Detail", "500") }, category: "bill-cat");
+            Assert.That(r.Errors, Is.Empty, $"ShopKind {kind} mode '{(check.Length > 0 ? "checkbox" : "normal")}'");
+            Assert.That(r.Sums, Has.Count.EqualTo(1), $"ShopKind {kind} must fire OnSetSumPrice");
+            Assert.That(r.Sales, Is.EqualTo(new[] { (kind, 1000u) }), $"ShopKind {kind} queries its own sale");
+            var list = r.Host.Child("m_list");
+            Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(list, "category"), "text")), Is.EqualTo("bill-cat"),
+                $"ShopKind {kind} populates m_list.category");
+        }
+    }
+
+    /// <summary>
+    /// UIBillDialog::FUN_1418cda70 (@0x1418cda70, uibeautyshopdialog.cpp:2463-2470): for ShopKind 3
+    /// (UIWeddingHallReservationDialog, 0x4f8d), the bill reads GetHallPrice (@0x140fdcb30, uiweddinghallreservationdialog.cpp:431)
+    /// and sets nSale = 2 (NoSale) so setSumPrice receives false and renders $s_bill_total instead of $s_bill_pcbang_total.
+    /// </summary>
+    [GameData]
+    [Test]
+    public void WeddingHallShopKindThreeResolvesHallPriceAndNoSaleInsteadOfPcBangTotal()
+    {
+        var halls = WeddingHallTable.Of((1, 2, new WeddingHallTable.Hall(2000001, 2000001, 750) { Grade = 1 }));
+        var wedding = new WeddingHallReservationDialogController { Halls = halls, Package = 1 };
+        wedding.SelectHall(2);
+
+        var r = new Rig(checkText: "", feeType: 4, shopKind: 3, load: false, rows: new() { ("Hall", "750") }, category: "Grade 1");
+        r.Data.Price = 100; // stale value; client replaces with GetHallPrice() = 750
+        r.C.ShopSale = (k, price, lv) => BillDialogController.ResolveShopSale(k, price, lv, wedding: wedding);
+        Assert.That(r.Host.Load(), Is.True);
+        for (int i = 0; i < 10; i++) r.Host.Player.Tick();
+
+        Assert.That(r.Sums, Has.Count.EqualTo(1));
+        Assert.That(r.Sums[0].PcBangSale, Is.False, "ShopKind 3 sets nSale = 2 so m_sumText is $s_bill_total, not $s_bill_pcbang_total");
+        Assert.That(r.Sums[0].Sum, Does.Contain("750"), "ShopKind 3 uses GetHallPrice() = 750");
+        Assert.That(r.Sums[0].Original, Is.Not.Empty, "nPrice (750) != nOriginal (100) shows original price");
+        var sumText = r.Host.Child("m_sumText");
+        Assert.That(Rt.ToString(r.Host.Get(sumText, "text")), Is.EqualTo("s_bill_total"));
     }
 }

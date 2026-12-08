@@ -115,6 +115,7 @@ public partial class HudScene
         {
             SyncCustomizeItem(beautyStyleFlow.Current?.Customize as BeautyCustomize, itemId);
             SyncCustomizeItem(itemEditFlow.Current?.Customize as BeautyCustomize, itemId);
+            itemColoringFlow.Current?.Customize?.SyncItemById(itemId);   // Customize::vfunc_24 (@0x140cd3c60, customize.cpp:2201)
             itemColoringFlow.Current?.OnItemDyed(itemId);
             itemEditFlow.Current?.OnItemUpdated();   // vfunc_24 @0x1419bd210
             beautyFlow.Current?.OnItemEvent(itemId);   // vfunc_24 (uibeautyshopdialog.cpp:896-925)
@@ -134,6 +135,11 @@ public partial class HudScene
             (beautyStyleFlow.Current?.Customize as BeautyCustomize)?.SaveColors();
             beautyFlow.Current?.OnItemEvent();
         }
+        void OnOwnCodiTabChanged(bool active)   // NotifyChangeActiveMyCodiTab (uiitemcoloringdialog.cpp:561, uiitemeditdialog.cpp)
+        {
+            itemColoringFlow.Current?.OnActiveMyCodiTabChanged(active);
+            itemEditFlow.Current?.OnCodiTabChanged(active);
+        }
         void CloseBeautyAll()
         {
             beautyFlow.Shutdown();
@@ -149,6 +155,7 @@ public partial class HudScene
         live.TalkMovePlayer += OnTalkMovePlayer;
         live.OwnItemUpdated += OnOwnItem;
         live.OwnSkinColor += OnOwnSkinColor;
+        live.OwnCodiTabActiveChanged += OnOwnCodiTabChanged;
         live.Me.OwnItemPutOn += OnOwnPutOn;
         live.Me.Died += CloseBeautyAll;
         live.GameLinkLost += CloseBeautyAll;
@@ -160,6 +167,7 @@ public partial class HudScene
             live.TalkMovePlayer -= OnTalkMovePlayer;
             live.OwnItemUpdated -= OnOwnItem;
             live.OwnSkinColor -= OnOwnSkinColor;
+            live.OwnCodiTabActiveChanged -= OnOwnCodiTabChanged;
             live.Me.OwnItemPutOn -= OnOwnPutOn;
             live.Me.Died -= CloseBeautyAll;
             live.GameLinkLost -= CloseBeautyAll;
@@ -208,6 +216,8 @@ public partial class HudScene
             // choice (the client dereferences the null item at uibeautyshopdialog.cpp:1848); no local player = null, as the `if (pPc)` guard at :1845.
             WornItemId = slot => live.Me.User == null ? null
                 : (live.Me.Outfit2?.LastOrDefault(e => (int)e.Slot == slot) ?? live.Me.Equips?.LastOrDefault(e => (int)e.Slot == slot))?.Id ?? 0,
+            ItemName = id => tables.ItemName(id) ?? "",   // CStringTable::FUN_141811980(1, id) (uibeautyshopdialog.cpp:1944,2070)
+            HasItemWithTag = BagHasUsableTag,             // g_143ab2a90.HasItemWithTag (IsCouponSaleActive @0x1418cbc00)
             ItemInfo = BuildBeautyItemInfo,
             HasItemData = id => tables.Items.Get(id) != null,   // FUN_14053f870
             IsFeatureEnabled = hudModel.IsFeatureEnabled,
@@ -422,6 +432,7 @@ public partial class HudScene
             GuildFund = () => live.Guilds?.Info?.Fund ?? 0,
             ItemName = id => tables.ItemName(id) ?? "",
             EquippedRows = () => OwnColoringRows(live),
+            FindWornItem = uid => live.Me.EquipByUid(uid) is { } eq ? InventoryController.ToItem(eq, tables.Items) : null,   // FUN_1419afcd0 (uiitemcoloringdialog.cpp:902)
             FeePriceText = (fee, amount) => ColoringShop(live).PriceText(fee.Type, fee.ItemId, (uint)amount, fee.IconTag),   // GetFeePriceText @0x14134a220
             NotEnough = fee => ColoringShop(live).ShowLackCurrency(fee.Type, fee.ItemId, 0),                          // FUN_14134a2e0 @0x14134a2e0
             OpenBillDialog = b => ShowBill(live, new BillData
@@ -432,7 +443,7 @@ public partial class HudScene
                 ShopKind = 0,
                 FeeType = b.Fee?.Type ?? 0,
                 FeeItemId = b.Fee?.ItemId ?? 0,
-                FeeIconTag = b.Fee?.IconTag ?? "",
+                FeeIconTag = "",   // UIItemColoringDialog::OpenBill (@0x1419b0ef0, uiitemcoloringdialog.cpp:1107-1109) leaves m_40 empty
                 Price = b.Total,
                 Checked = b.CouponOffered,
                 CheckText = b.CouponLabel ?? "",
@@ -443,6 +454,7 @@ public partial class HudScene
             IsBillOpen = () => BillOpen,
             IsFeatureEnabled = hudModel.IsFeatureEnabled,
             IsPaletteColorLocked = (pal, sn) => ItemColoringPayload.IsPaletteColorLocked(tables.ColorPalettes, pal, sn, achieveLock),
+            IsAchieveLocked = (id, grade) => !live.Achieves.IsBeforeStartGrade(id, grade),   // FUN_140f01800 (uibeautyshopstyledialog.cpp:581)
             // FUN_140f32290 / FUN_140f328a0 (unit_140f32290_charactercustomizepayloadwriters.cpp:99-176)
             CurrentItemData = () => cRef.Customize is ItemColoringOwnCustomize own
                 ? ItemColoringPayload.BuildCurrentItem(own, tables, hudModel.IsFeatureEnabled, achieveLock)
