@@ -8,6 +8,7 @@
 #          never write the shared user file); ;; separates runs of one scene in order that share @OPTS@ and @TMP@
 #   limit: seconds the scene may run when it needs more than the default (SCENES_TIMEOUT); never less than the default
 as3view_sync	-	MS2_PERF_SYNCCHECK=1	
+color_map	-	MS2_PERF_SYNCCHECK=1	
 gc_recorder_finalize	-	MS2_GCLOG=@TMP@/gc.tsv	
 camera_option	-		--options-file @OPTS@ --field 52000100_qd --no-npcs ;; --options-file @OPTS@ --field 52000100_qd --no-npcs --camopt-phase restart
 multisample_option	-		--options-file @OPTS@
