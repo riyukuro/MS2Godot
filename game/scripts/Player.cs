@@ -17,7 +17,7 @@ public partial class Player : CharacterBody3D
     public static readonly StringName Group = "player";   // one interned name: a string here made a new tracked StringName at each lookup
     public Player() { AddToGroup(Group); }
 
-    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, WeddingEmotion, Observer, PlayInstrument, Fishing, Nurturing, MicroGameCoupleDance }
+    public enum MoveState { Idle, Walk, Jump, Fall, Land, Swim, Ladder, Rope, Climb, Dash, Dead, Revival, Hit, Hold, FallDamage, TriggerEmotion, Emotion, EmotionIdle, CoupleEmotion, TriggerFollowNpc, SwimDash, Grab, Glide, MicroGameRps, WeddingEmotion, Observer, PlayInstrument, Fishing, UseFurniture, Nurturing, MicroGameCoupleDance }
 
     public Node3D Visual;                 // the character root (faces +Z)
     /// <summary>The body's gender (0 male, 1 female) and its model root node name, for the player's effect dummies.</summary>
@@ -644,6 +644,10 @@ public partial class Player : CharacterBody3D
                 FishingUpdate(input, dt);
                 break;
 
+            case MoveState.UseFurniture:
+                UseFurnitureUpdate(input, upPressed, downPressed, dir, hasInput);
+                break;
+
             case MoveState.Nurturing:
                 NurturingUpdate(hasInput, dt);
                 break;
@@ -660,7 +664,7 @@ public partial class Player : CharacterBody3D
         // the couple state places the body itself (SyncWithPartner) and stands still otherwise; the follow npc state stands where its npc is;
         // StateObserver (0x3f) moves the owner position via StateObserverController.FollowTarget without physics integration
         else if (State is not (MoveState.Ladder or MoveState.Rope or MoveState.Climb or MoveState.Revival or MoveState.Hold or MoveState.TriggerEmotion or MoveState.CoupleEmotion
-                          or MoveState.TriggerFollowNpc or MoveState.Grab or MoveState.WeddingEmotion or MoveState.Observer))
+                          or MoveState.TriggerFollowNpc or MoveState.Grab or MoveState.WeddingEmotion or MoveState.Observer or MoveState.UseFurniture))
         {
             // StateMicroGameRps / StateMicroGameCoupleDance / StatePlayInstrument take no move yaw input (vfunc_8; the dance faces the partner); StateFishing faces its guide
             if (hasInput && State is not (MoveState.Dash or MoveState.MicroGameRps or MoveState.MicroGameCoupleDance or MoveState.PlayInstrument or MoveState.Fishing)) targetYawDeg = Mathf.RadToDeg(Mathf.Atan2(dir.X, dir.Z));
@@ -748,6 +752,7 @@ public partial class Player : CharacterBody3D
         if (old == MoveState.Observer && s != MoveState.Observer) ObserverExit(s);   // StateObserver::vfunc_5 (stateobserver.cpp:293-301)
         if (old == MoveState.PlayInstrument) PlayInstrumentExit();            // StatePlayInstrument::vfunc_5
         if (old == MoveState.Fishing) FishingExit();                          // StateFishing::vfunc_5 (@0x140dda770)
+        if (old == MoveState.UseFurniture) UseFurnitureExit();                // StateUseFurniture::vfunc_5
         if (old == MoveState.Nurturing) NurturingExit();                      // StateNurturing::vfunc_5
         if (old == MoveState.MicroGameCoupleDance) DanceExit();               // StateMicroGameCoupleDance::vfunc_5
         // StateDead::vfunc_5 (statedead.cpp:181) on any exit: the body shown and the shadow on, also when the dead flag was

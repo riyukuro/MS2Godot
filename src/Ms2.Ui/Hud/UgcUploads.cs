@@ -106,6 +106,8 @@ public interface IUgcViewer
     void MarkRefreshed();
     /// <summary>vfunc_10: the value UploadUgcFile posts after the uid (FUN_1418a41a0).</summary>
     long Value { get; }
+    /// <summary>vfunc_9 (@0x1418a71a0, ugcviewerequip.cpp:1364): the texture size the upload converts to; the base's 0x200.</summary>
+    int TextureSize => UgcUploadFormat.ItemTextureSize;
 }
 
 /// <summary>
@@ -218,6 +220,41 @@ public sealed class WeddingProfileUploadViewer : IUgcViewer
 }
 
 /// <summary>
+/// CUgcViewerBanner (ugcviewerequip.cpp:600-705): previews a banner image on its world banner entity and holds
+/// the pre-reserved hour slots (<c>m_post.m_reserves</c>) sent in <see cref="Ms2.Net.Packets.UgcBannerUploadRequest"/>.
+/// </summary>
+public sealed class BannerUploadViewer : IUgcViewer
+{
+    readonly UgcManager manager;
+    public BannerUploadViewer(UgcManager manager, int bannerId) { this.manager = manager; BannerId = bannerId; }
+
+    /// <summary>m_post.m_nBannerId (ugcviewerequip.cpp:690).</summary>
+    public int BannerId { get; }
+    /// <summary>m_post.m_reserves populated by UIUGCBannerDialog::FUN_141b35540 (uiugcbannerdialog.cpp:518-523).</summary>
+    public List<Ms2.Net.Packets.UgcBannerReserveSlot> Reserves { get; } = new();
+    public bool Refreshed { get; private set; }
+    public bool HasContent => false;
+    /// <summary>vfunc_10 (ugcviewerequip.cpp:1287): the banner id as an unsigned value.</summary>
+    public long Value => (uint)BannerId;
+    /// <summary>CUgcViewerBanner::vfunc_9 (@0x1418a0f20, ugcviewerequip.cpp:680-686): the banner's m_nSize (0x80 unless the
+    /// table gives one), 0 for an unknown banner.</summary>
+    public int TextureSize => manager.GameTables.FieldBanners.GetBanner(BannerId)?.Size ?? 0;
+
+    public bool Preview(UgcUploadFile file)
+    {
+        var ctrl = manager.Current;
+        if (file == null || ctrl == null || !manager.HasLocalPlayer()) return false;
+        if (!manager.Files.Exists(file.Path) || file.ThumbnailPath.Length == 0) return false;
+        ctrl.File = file;
+        manager.BannerPreview?.Invoke(BannerId, file.Path);
+        return true;
+    }
+
+    public void Restore() => manager.BannerRestore?.Invoke(BannerId);
+    public void MarkRefreshed() => Refreshed = true;
+}
+
+/// <summary>
 /// CUgcUploadCtrl: one upload, its kind, dialog, picked file and viewer, and m_upload (the type, uid, name, the
 /// answer's path) with m_strResult, the file PrepareUpload chose to post.
 /// </summary>
@@ -264,7 +301,7 @@ public sealed class UgcUploadCtrl
     /// <summary>
     /// PrepareUploadByKind (@0x1418a3c20, ugcviewerequip.cpp:1501):
     /// <list type="bullet">
-    /// <item>Kinds 1, 2, 3, 7 (FUN_1418a4470 @0x1418a4470): ConvertTexture (512x512 DXT5 .dds, or PNG on CN) then CUgcCompress::Compress (.m2u) and delete temp .dds.</item>
+    /// <item>Kinds 1, 2, 3, 7 (FUN_1418a4470 @0x1418a4470): ConvertTexture (the viewer's size as a DXT5 .dds, or PNG on CN) then CUgcCompress::Compress (.m2u) and delete temp .dds.</item>
     /// <item>Kind 9 (FUN_1418a4780 @0x1418a4780): ConvertBanner (fit 384x240 RGBA8 .png).</item>
     /// <item>Kinds 0xc9, 0xd1 (FUN_1418a4690 @0x1418a4690): ConvertIcon (48x48 RGBA8 .png).</item>
     /// <item>Kinds 5, 6, 8, 10 (FUN_1418a43d0 @0x1418a43d0): the 107x107 thumbnail path.</item>
@@ -283,12 +320,14 @@ public sealed class UgcUploadCtrl
                 return 0;
             case 1:
             case 2:
-            case 3:
+            case UgcManager.BannerKind:
             case 7:
             {
                 if (File == null) return 0xb;
                 if (files == null) return 0xd;
-                int size = UgcUploadFormat.ItemTextureSize;   // IUgcViewer::vfunc_9 (@0x1418a71a0, ugcviewerequip.cpp:1364): 0x200
+                // m_spViewer->vfunc_9() (:1592): IUgcViewer::vfunc_9 (@0x1418a71a0, ugcviewerequip.cpp:1364) 0x200, a banner
+                // viewer its banner's own size
+                int size = Viewer?.TextureSize ?? UgcUploadFormat.ItemTextureSize;
                 string ddsPath = UgcManager.UploadDdsPath;
                 int r = files.ConvertTexture(File.Path, ddsPath, size, isCn);
                 if (r != 0) return r;
@@ -355,11 +394,15 @@ public sealed class UgcUploadCtrl
 public sealed class UgcManager
 {
     public const int ProfileKind = 5;
+    /// <summary>The banner upload's kind (OpenBannerUpload's SetKind(3), ugcmanager_4.cpp:716).</summary>
+    public const int BannerKind = 3;
     /// <summary>The guild mark upload's kind (OpenGuildMarkUpload's SetKind(6)).</summary>
     public const int GuildMarkKind = 6;
     /// <summary>The wedding profile upload's kind (OpenWeddingProfileUpload's SetKind(10), ugcmanager_4.cpp:792).</summary>
     public const int WeddingProfileKind = 10;
     public const int UploadDialogId = 0x4e56;
+    /// <summary>UIUGCBannerDialog's UI id (uiugcbannerdialog.h:49, vfunc_48 = 0x4e70).</summary>
+    public const int BannerDialogId = 0x4e70;
     /// <summary>The equip / cube / mount upload's dialog (UIUGCItemEditDialog, eUI_4e69).</summary>
     public const int EquipDialogId = 0x4e69;
     /// <summary>UIItemBlueprintCreateDialog's UI id.</summary>
@@ -428,6 +471,8 @@ public sealed class UgcManager
     public Action<int> ToggleDialog;
     /// <summary>The open upload dialog (FindDialog(0x4e56) as UIUGCImageUploadDialog).</summary>
     public Func<UgcImageUploadController> UploadDialog = () => null;
+    /// <summary>The open banner dialog (FindDialog(0x4e70) as UIUGCBannerDialog).</summary>
+    public Func<UgcBannerDialogController> BannerDialog = () => null;
     /// <summary>The open blueprint create dialog (FindObject(0x4f7b)), null when it is not up.</summary>
     public Func<UgcBlueprintCreateDialogController> BlueprintDialog = () => null;
     /// <summary>The open item design dialog (GetUGCItemEditDialog(0x4e69)), null when it is not up.</summary>
@@ -486,6 +531,236 @@ public sealed class UgcManager
     /// <summary>SaveBufferToFileW(path, D3DXIFF_PNG, target, rect, 0): the back buffer's left, top, right, bottom written as a
     /// PNG at the client path; false when it is not written.</summary>
     public Func<string, int, int, int, int, bool> SaveBuffer = (_, _, _, _, _) => false;
+    /// <summary>CBlockManager::FindBlockedAction(5) with its notice (uiugcbannerdialog.cpp:616, ugcmanager_4.cpp:702).</summary>
+    public Func<bool> BannerBlocked = () => false;
+    /// <summary>Preview/restore hooks for <see cref="BannerUploadViewer"/> (world banner decal texture).</summary>
+    public Action<int, string> BannerPreview;
+    public Action<int> BannerRestore;
+    /// <summary>Opens a banner web URL (OpenBannerUpload rolling banner or ad == 2 webOpenURL, ugcmanager_4.cpp:693, 712).</summary>
+    public Action<string> OpenWebUrl;
+    /// <summary>CUgcManager::FUN_141883400 (ugcmanager_4.cpp:1488): sends UgcBannerReserveRequest (mode 0x13).</summary>
+    public Action<Ms2.Net.Packets.UgcBannerReserveRequest> SendBannerReserve;
+    /// <summary>FUN_1418ff110(payType, amount, true) (uicommon.cpp:1160): whether the player can afford the banner price; a
+    /// shortfall shows the lack message itself (merat: ShowLackMeratAsk).</summary>
+    public Func<int, long, bool> CanPay = (_, _) => true;
+    /// <summary>FUN_1418fec00(payType, amount, false): formats a banner price as HTML/text.</summary>
+    public Func<int, long, string> FormatPrice = (_, amount) => amount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>Local player's character name (PCBase::vfunc_77, ugcmanager_4.cpp:2584).</summary>
+    public Func<string> PlayerName = () => "";
+    /// <summary>Feature flag check (CFeatureManager::IsFeatureEnabled; feature 99 = RedMeratUGCBanner).</summary>
+    public Func<int, bool> FeatureEnabled = _ => false;
+    /// <summary>Day-of-week name (FUN_140b8e760, 0 = Sunday .. 6 = Saturday) for Unk_DateParts::GetDateText.</summary>
+    public Func<int, string> WeekdayName = dow => dow switch
+    {
+        0 => "Sun", 1 => "Mon", 2 => "Tue", 3 => "Wed", 4 => "Thu", 5 => "Fri", 6 => "Sat", _ => "",
+    };
+    /// <summary>Server unix timestamp in seconds (GetServerTime).</summary>
+    public Func<long> ServerTime;
+    /// <summary>CUgcManager::IsReserveChanged / SetReserveChanged (uiugcbannerdialog.cpp:228-232).</summary>
+    public bool ReserveChanged { get; set; }
+    /// <summary>The tables backing banner lookups and constants.</summary>
+    public GameTables GameTables => Tables;
+
+    readonly Dictionary<int, Dictionary<ulong, (string Name, byte State)>> bannerReserves = new();
+    readonly List<Ms2.Net.Packets.UgcBannerRollingImage> rollingBanners = new();
+    readonly Dictionary<int, Ms2.Net.Packets.UgcRegistBanner> registeredBanners = new();
+
+    /// <summary>Applies inbound banner packets (modes 0x12, 0x07, 0x08, 0x06, 0x14, 0x00; ugcmanager_4.cpp:2720-2785).</summary>
+    public void ApplyBannerPacket(Ms2.Net.Packets.UgcMessage message)
+    {
+        switch (message)
+        {
+            case Ms2.Net.Packets.UgcBannersLoaded loaded:
+                rollingBanners.Clear();
+                rollingBanners.AddRange(loaded.RollingImages);
+                foreach (var (id, banner) in loaded.Registrations)
+                {
+                    if (banner != null) registeredBanners[(int)id] = banner;
+                    else registeredBanners.Remove((int)id);
+                }
+                foreach (var (id, hours) in loaded.Reservations) SetReserveBannerList((int)id, hours);
+                break;
+            case Ms2.Net.Packets.UgcBannerRegistration reg:
+                if (reg.Banner != null) registeredBanners[(int)reg.BannerId] = reg.Banner;
+                else registeredBanners.Remove((int)reg.BannerId);
+                break;
+            case Ms2.Net.Packets.UgcReserveBannerList list:
+                SetReserveBannerList((int)list.BannerId, list.Hours);
+                break;
+            case Ms2.Net.Packets.UgcReserveBannersConfirmed conf:
+                ConfirmReserveBanners((int)conf.BannerId, conf.Keys);
+                break;
+            case Ms2.Net.Packets.UgcBannerPreReserve pre:
+                OnBannerPreReserve(pre);
+                break;
+        }
+    }
+
+    public void SetReserveBannerList(int bannerId, IReadOnlyList<Ms2.Net.Packets.UgcReserveBannerEntry> entries)
+    {
+        var map = new Dictionary<ulong, (string Name, byte State)>();
+        if (entries != null)
+            foreach (var e in entries) map[e.Key] = (e.Name ?? "", e.State);
+        bannerReserves[bannerId] = map;
+        ReserveChanged = true;
+    }
+
+    public void ConfirmReserveBanners(int bannerId, IReadOnlyList<ulong> keys)
+    {
+        if (!bannerReserves.TryGetValue(bannerId, out var map) || keys == null) return;
+        foreach (ulong k in keys)
+        {
+            if (map.TryGetValue(k, out var cur)) map[k] = (cur.Name, 1);
+            else map[k] = ("", 1);
+        }
+        ReserveChanged = true;
+    }
+
+    /// <summary>GetReserveBannerHours(bannerId, date): returns hour -> (name, state) for one YYYYMMDD day.</summary>
+    public Dictionary<int, (string Name, byte State)> GetReserveBannerHours(int bannerId, int date)
+    {
+        var result = new Dictionary<int, (string, byte)>();
+        if (!bannerReserves.TryGetValue(bannerId, out var map)) return result;
+        for (int h = 0; h < 24; h++)
+        {
+            ulong key = UgcReserveDate.PackKey(date, h);
+            if (map.TryGetValue(key, out var info)) result[h] = info;
+        }
+        return result;
+    }
+
+    /// <summary>CUgcManager::FindRollingImageByBanner (ugcmanager_4.cpp:3250): active (Active == 1) rolling banner matching bannerId.</summary>
+    public Ms2.Net.Packets.UgcBannerRollingImage FindRollingBanner(int bannerId)
+    {
+        string target = bannerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var img in rollingBanners)
+        {
+            if (img.Active != 1 || string.IsNullOrEmpty(img.BannerIds)) continue;
+            foreach (var part in img.BannerIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (part == target) return img;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// CUgcManager::OpenBannerUpload (@0x14187f590, ugcmanager_4.cpp:670-730):
+    /// mode 1 -> notice 0x2e7; checks banner table &amp; field match; rolling banner web URL -> OpenWebUrl;
+    /// admin banner &amp; level &lt; 50 -> notice 0x2e6; blocked action 5 -> stop; ad == 2 with webOpenURL -> OpenWebUrl;
+    /// else opens exclusive dialog 0x4e70 (ad == 1) or 0x4e56 (ad == 0) with a <see cref="BannerUploadViewer"/>.
+    /// </summary>
+    public bool OpenBannerUpload(int bannerId, int fieldId, int playerLevel)
+    {
+        if (Mode() == 1) { CommonNotice?.Invoke(0x2e7); return false; }
+        var banner = Tables.FieldBanners.GetBanner(bannerId);
+        if (banner == null || banner.Field != fieldId) return false;
+        var rolling = FindRollingBanner(bannerId);
+        if (rolling != null && !string.IsNullOrEmpty(rolling.WebUrl))
+        {
+            OpenWebUrl?.Invoke(rolling.WebUrl);
+            return true;
+        }
+        if (banner.Admin && playerLevel < 50) { CommonNotice?.Invoke(0x2e6); return false; }
+        if (BannerBlocked()) return false;
+        if (banner.Ad == 2 && !string.IsNullOrEmpty(banner.WebOpenUrl))
+        {
+            OpenWebUrl?.Invoke(banner.WebOpenUrl);
+            return true;
+        }
+        int dialog = banner.Ad == 1 ? BannerDialogId : banner.Ad == 0 ? UploadDialogId : 0;
+        if (dialog == 0) return false;
+        if (DialogOpen(dialog)) return false;
+        if (dialog != UploadDialogId) CloseDialog?.Invoke(UploadDialogId);
+        if (dialog != EquipDialogId) CloseDialog?.Invoke(EquipDialogId);
+        if (dialog != BannerDialogId) CloseDialog?.Invoke(BannerDialogId);
+        var ctrl = new UgcUploadCtrl { Kind = BannerKind, User = User(), Dialog = dialog };
+        ctrl.Viewer = new BannerUploadViewer(this, bannerId);
+        // SetCurrentUpload (ugcmanager_4.cpp:1263-1267) asserts while m_bLocked: the open stops before the toggle
+        if (Locked) return false;
+        Current = ctrl;
+        ToggleDialog?.Invoke(dialog);
+        return true;
+    }
+
+    /// <summary>CUgcManager::FUN_141883400 (@0x141883400, ugcmanager_4.cpp:1488-1522): sends mode 0x13 pre-reserve for ad banners.</summary>
+    public bool ReserveBannerHours(IReadOnlyCollection<int> hours, int date)
+    {
+        var ctrl = Current;
+        if (ctrl == null || ctrl.Kind != BannerKind || ctrl.Viewer is not BannerUploadViewer viewer) return false;
+        // the dialog refuses no hours (0x2e4, uiugcbannerdialog.cpp:628-632); an upload already out would take the
+        // 0x14's StartUpload as 4 after the server held the hours
+        if (Locked || hours == null || hours.Count == 0) return false;
+        var banner = Tables.FieldBanners.GetBanner(viewer.BannerId);
+        if (banner == null || banner.Ad == 0) return false;
+        var sorted = new List<int>(hours ?? Array.Empty<int>());
+        sorted.Sort();
+        SendBannerReserve?.Invoke(new Ms2.Net.Packets.UgcBannerReserveRequest(viewer.BannerId, ctrl.User.Type, date, sorted));
+        return true;
+    }
+
+    /// <summary>
+    /// CUgcManager::FUN_14188da70 (@0x14188da70, ugcmanager_4.cpp:3523-3550): mode 0x14 pre-reserve reply. No upload 0xd,
+    /// an upload of another kind 0x5b, no open banner dialog 0x29, else the dialog's FUN_141b35540; a nonzero result goes to
+    /// ShowUploadResult (OnUgc, ugcmanager_4.cpp:2732-2737).
+    /// </summary>
+    public int OnBannerPreReserve(Ms2.Net.Packets.UgcBannerPreReserve pre)
+    {
+        var ctrl = Current;
+        int r;
+        if (ctrl == null) return 0xd;
+        if (pre == null || ctrl.Kind != BannerKind) r = 0x5b;
+        else if (!DialogOpen(BannerDialogId) || BannerDialog() is not { } dlg) r = 0x29;
+        else r = dlg.OnPreReserve(pre);
+        if (r != 0) ShowUploadResult(r);
+        return r;
+    }
+
+    /// <summary>
+    /// CUgcManager::FUN_141888de0 (@0x141888de0, ugcmanager_4.cpp:2538-2590):
+    /// builds the 24 AS rows for <c>buildTimeReserve</c> (state 0 free, 2 confirmed, 3 past, 4 pending; selected 0/1; name).
+    /// </summary>
+    public List<Dictionary<string, object>> BuildTimeReserveRows(int bannerId, int date, IReadOnlySet<int> selectedHours)
+    {
+        var arr = new List<Dictionary<string, object>>(24);
+        if (!HasLocalPlayer()) return arr;
+        long nowUnix = (ServerTime ?? Now)();
+        var cutoff = UgcReserveDate.FromUnixSeconds(nowUnix, Tables.UgcBannerCheckTime);
+        var reserved = GetReserveBannerHours(bannerId, date);
+        string myName = PlayerName() ?? "";
+        for (int hour = 0; hour < 24; hour++)
+        {
+            int state;
+            string name;
+            int selected = 0;
+            if (reserved.TryGetValue(hour, out var info))
+            {
+                state = info.State == 0 ? 4 : info.State == 1 ? 2 : 0;
+                name = info.Name;
+            }
+            else
+            {
+                state = 0;
+                if (cutoff.Date == date)
+                {
+                    if (hour < cutoff.Hour) state = 3;
+                }
+                else if (cutoff.Date > date)
+                {
+                    state = 3;
+                }
+                if (state == 0 && selectedHours != null && selectedHours.Contains(hour))
+                    selected = 1;
+                name = myName;
+            }
+            arr.Add(new Dictionary<string, object>
+            {
+                ["state"] = state,
+                ["selected"] = selected,
+                ["name"] = name,
+            });
+        }
+        return arr;
+    }
+
     /// <summary>time(): the seconds the snapshot's name takes.</summary>
     public Func<long> Now = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
@@ -811,9 +1086,10 @@ public sealed class UgcManager
     /// <summary>
     /// StartUpload (FUN_141882020, ugcmanager_4.cpp:1162): no upload 0xd, no file 0xb, no local player 0xc, locked already 4.
     /// <list type="bullet">
-    /// <item>A kind the game server takes first (<see cref="ServerFirst"/>) with a supported viewer (guild mark, item, blueprint):
-    /// a blocked upload 0x7a, else SendUGCMode1 and 0, with no result shown; the server's mode 2 answer goes to
-    /// <see cref="OnUploadAccepted"/>.</item>
+    /// <item>A kind the game server takes first (<see cref="ServerFirst"/>) with a supported viewer (guild mark, item, blueprint,
+    /// banner): a blocked upload 0x7a, else SendUGCMode1 and 0, with no result shown; the server's mode 2 answer goes to
+    /// <see cref="OnUploadAccepted"/>. The guild mark's and the banner's viewers write their proxy here (vfunc_6,
+    /// SendUGCMode1 :1441).</item>
     /// <item>Else: uid 0, name "", type 1; a blocked upload 0x7a; PrepareUpload's error; then UploadPendingUgc. A nonzero
     /// result goes to ShowUploadResult now; the post's own answers go to <see cref="OnUploaded"/>.</item>
     /// </list>
@@ -832,7 +1108,7 @@ public sealed class UgcManager
         else
         {
             Locked = true;
-            if (ServerFirst(ctrl.Kind) && ctrl.Viewer is GuildMarkUploadViewer or UgcItemViewer or UgcBlueprintImageViewer)
+            if (ServerFirst(ctrl.Kind) && ctrl.Viewer is GuildMarkUploadViewer or UgcItemViewer or UgcBlueprintImageViewer or BannerUploadViewer)
             {
                 if (UploadBlocked()) r = 0x7a;
                 else { SendUpload?.Invoke(ctrl); return 0; }
@@ -958,17 +1234,18 @@ public sealed class UgcManager
             case 0x8a: break;
             case 0x8b:
                 CloseDialog?.Invoke(EquipDialogId);
-                CloseDialog?.Invoke(0x4e70);
+                CloseDialog?.Invoke(BannerDialogId);
                 CloseDialog?.Invoke(BlueprintDialogId);
                 break;
             case 0x8e: TextBox?.Invoke(Tables?.Common("s_ugc_uic_error") ?? ""); break;
             default:
                 CloseDialog?.Invoke(EquipDialogId);
-                CloseDialog?.Invoke(0x4e70);
+                CloseDialog?.Invoke(BannerDialogId);
                 CloseDialog?.Invoke(BlueprintDialogId);
                 CommonNotice?.Invoke(0x6d7);
                 break;
         }
+        BannerDialog()?.ReserveAnswered();
         UnlockOnly();
     }
 
@@ -1044,13 +1321,14 @@ public sealed class UgcManager
     /// <summary>
     /// ShowUploadResult @0x1418826a0 (ugcmanager_4.cpp:1302-1325): by the upload's dialog, the open upload dialog's
     /// OnUploadResult(n) (0x4e56) or the open item design dialog's OnMakeResult(n) (0x4e69); a nonzero result restores the
-    /// viewer, unlocks and clears. STILL-OPEN: 0x7a's block notice; the banner dialog (0x4e70) is not ported.
+    /// viewer, unlocks and clears; the banner dialog (0x4e70) takes its OnUploadResult(n). STILL-OPEN: 0x7a's block notice.
     /// </summary>
     public void ShowUploadResult(int n)
     {
         if (Current == null) return;
         if (Current.Dialog == UploadDialogId) { if (DialogOpen(UploadDialogId)) UploadDialog()?.OnUploadResult(n); }
         else if (Current.Dialog == EquipDialogId) { if (DialogOpen(EquipDialogId)) ItemEditDialog()?.OnMakeResult(n); }
+        else if (Current.Dialog == BannerDialogId) { if (DialogOpen(BannerDialogId)) BannerDialog()?.OnUploadResult(n); }
         if (n != 0 && Current != null)
         {
             Current.Viewer?.Restore();
@@ -1103,6 +1381,7 @@ public sealed class UgcManager
                 ConvertIconFile(ctrl.File.Path);
                 ctrl.Viewer.Preview(ctrl.File);
                 UploadDialog()?.ThumbnailChanged(ctrl.Dialog);
+                BannerDialog()?.ThumbnailChanged(ctrl.Dialog);
             }
         }
         if (initialized && DialogOpen(ctrl.Dialog)) CloseDialog?.Invoke(ctrl.Dialog);

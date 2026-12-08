@@ -1316,6 +1316,9 @@ public sealed partial class RemoteLayer : Node3D
         pc.States.BannerChanged = type => banners?.Set(r.ObjectId, type);
         pc.States.FishingEntered = rod => AttachFishingRod(r, rod);
         pc.States.FishingLeft = () => DetachFishingRod(r);   // StateBanner -> PCBase::FUN_1416700b0
+        pc.States.FurnitureEntered = key => OnRemoteFurnitureEntered(r, key);
+        pc.States.FurnitureLeft = () => OnRemoteFurnitureLeft(r);
+        pc.States.FurnitureFrame = () => RemoteFurnitureFrame(r);
         // StateCoupleEmotion: the partner (any PC, the own one too), the genders, the row, the table and the path nifs
         pc.CoupleObjectId = r.ObjectId;
         pc.CoupleGender = r.Gender;
@@ -1468,7 +1471,7 @@ public sealed partial class RemoteLayer : Node3D
                 case UserAddedEvent add:
                     if (add.User.User.CharacterId == selfCharacter) break;
                     // a replaced or leaving PC: ~PC frees its kept invincible effect m_n1060 (pc.cpp:764-768)
-                    if (users.Remove(add.User.ObjectId, out var old)) { Hud?.Remove(old.ObjectId); old.Buffs?.ClearAll(); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
+                    if (users.Remove(add.User.ObjectId, out var old)) { Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Buffs?.ClearAll(); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
                     if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
                     TargetBar()?.Track(added.ObjectId);
@@ -1488,6 +1491,7 @@ public sealed partial class RemoteLayer : Node3D
                     // nothing shows, so FreeRidee plays no effect
                     if (users.Remove(rem.ObjectId, out var gone))
                     {
+                        ClearRemoteFurniture(rem.ObjectId);
                         gone.Invincible.End(null, RegionFx);   // ~PC, pc.cpp:764-768
                         Hud?.Remove(gone.ObjectId);
                         if (gone.Pvp.HasPoint) PvpPcLeft?.Invoke(gone.CharacterId);   // ~PC, pc.cpp:759-761
@@ -1759,7 +1763,7 @@ public sealed partial class RemoteLayer : Node3D
             var g = tomb.GlobalPosition;
             tombTargets[n++] = new Ms2.Ui.Hud.TombTarget(id, PcHostileToOwn(r), tomb.State, new System.Numerics.Vector3(g.X, -g.Z, g.Y), System.Numerics.Vector3.Zero);
         }
-        int hits = TombTags.Run(new ReadOnlySpan<Ms2.Ui.Hud.TombTarget>(tombTargets, 0, n), tombHits);
+        int hits = TombTags.RunTombs(new ReadOnlySpan<Ms2.Ui.Hud.TombTarget>(tombTargets, 0, n), tombHits);
         Array.Clear(tombTargets, 0, n);
         if (hits == 0) return;
         foreach (var h in tombHits)
@@ -1767,6 +1771,27 @@ public sealed partial class RemoteLayer : Node3D
             PlayTagHitSound(h.HitSound, h.Position);   // FUN_140ade030(1, 1) before the packet (worldservice_1.cpp:9367)
             LiveSession.Instance?.SendRevival(h.Request);
         }
+    }
+
+    readonly List<HomeActionBallHitRequest> ballKicks = new();
+
+    /// <summary>
+    /// WorldService::FUN_141bc3560's movers loop (worldservice_1.cpp:9378-9391), after the tombs': the home balls against the
+    /// first registered area (<see cref="Ms2.Ui.Hud.TombTagPass.RunMovers"/>), with the own player's position in client space;
+    /// each kick sends HomeAction (7, 3) (CUGCBallObject::FUN_140ded420, ugcballobject.cpp:107-132).
+    /// </summary>
+    void RunBallTags()
+    {
+        var balls = World.FieldContents.Current?.UgcBalls?.Manager;
+        if (balls == null || balls.Count == 0) return;
+        var live = LiveSession.Instance;
+        var own = live?.OwnPlayer;
+        if (own == null || !IsInstanceValid(own)) return;
+        var g = own.GlobalPosition;
+        ballKicks.Clear();
+        if (TombTags.RunMovers(balls, new System.Numerics.Vector3(g.X, -g.Z, g.Y), ballKicks) == 0) return;
+        foreach (var k in ballKicks) live.SendHomeAction(k);
+        ballKicks.Clear();
     }
 
     /// <summary>
@@ -1810,7 +1835,7 @@ public sealed partial class RemoteLayer : Node3D
         TickBuffEffects(dt);
         TickRemoteMagics(now);
         LiveSession.Instance?.Vibrates.Update(tick);   // the world tick's vibrators (worldservice_1.cpp:9243-9250)
-        if (TombTags.Count > 0) { RunVibrateTags(); RunMarkerTags(); RunTombTags(); }
+        if (TombTags.Count > 0) { RunVibrateTags(); RunMarkerTags(); RunTombTags(); RunBallTags(); TombTags.End(); }
         CodiTick(dt);
         SetNameTick(dt);
         var npcFrame = new NpcFrame(this, dt);

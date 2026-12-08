@@ -1174,6 +1174,9 @@ public partial class HudScene
     /// </summary>
     bool UseOwnRecord(Player me, CastRecord r)
     {
+        // StateUseFurniture::vfunc_8 (stateusefurnituredata.cpp:307-313): the seated cast's record and the PC take the saved
+        // position (m_vPos50, vfunc_19) before vfunc_102
+        if (me.FurnitureCastFrom(out var seat)) r.Position = seat;
         var g = me.GlobalPosition;
         var live = Net.LiveSession.Instance;
         if (!OwnUseAllowed(me, live, r)) return false;

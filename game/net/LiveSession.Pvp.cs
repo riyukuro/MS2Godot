@@ -265,7 +265,7 @@ public partial class LiveSession
     /// <summary>MyPC::SendRequestMoveFieldMode0 (mypc.cpp): flushes guide states (FUN_141529ae0 :3075 -> SendFunctionCube :2835), then sends the move to a map and portal.</summary>
     public void SendRequestMoveFieldMode0(int mapId, int portalId)
     {
-        SendGuideStates();
+        SendChannelFunctionCube();
         if (LiveCheck) GD.Print($"live: sent move field {mapId} portal {portalId}");
         Send(new Ms2.Net.Packets.RequestMoveFieldPortal(mapId, portalId));
     }

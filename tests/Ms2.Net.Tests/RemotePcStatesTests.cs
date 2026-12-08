@@ -2587,4 +2587,73 @@ public class RemotePcStatesTests {
         Assert.That(stopped, Is.EqualTo(new[] { 1 }));
         Assert.That(sm.SwimTubes.RunEffect, Is.Zero);
     }
+
+    [Test] public void StateUseFurnitureEntersWithKeyAndLeavesCleanly() {
+        // StateUseFurniture (state 0x29; stateusefurnituredata.cpp:167-358) reads cube key from m_str70 (GrabNode)
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        var entered = new List<string>();
+        int left = 0;
+        sm.FurnitureEntered += entered.Add;
+        sm.FurnitureLeft += () => left++;
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+
+        var recEnter = Rec(RemotePcStates.StateUseFurniture, 0, new Vector3(300, 450, 0), Vector2.Zero, 0.1f);
+        recEnter.GrabNode = "4_66050";
+        sm.Push(recEnter);
+        sm.Update(1 / 60f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateUseFurniture));
+        Assert.That(sm.FurnitureKey, Is.EqualTo("4_66050"));
+        Assert.That(entered, Is.EqualTo(new[] { "4_66050" }));
+        Assert.That(left, Is.EqualTo(0));
+
+        // Transitioning back to StateIdle leaves StateUseFurniture cleanly
+        sm.Push(Rec(RemotePcStates.StateIdle, 1, new Vector3(300, 450, 0), Vector2.Zero, 0.1f));
+        Run(sm, 0.15f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+        Assert.That(sm.FurnitureKey, Is.EqualTo(""));
+        Assert.That(left, Is.EqualTo(1));
+    }
+
+    [Test] public void StateUseFurnitureEnterPlaysAtSpeedOne() {
+        // StateUseFurniture::vfunc_4 (stateusefurnituredata.cpp:169) runs State::vfunc_4 -> State::vfunc_10: m_f938 = 1f
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        b.AnimSpeed = 0.5f;
+        var rec = Rec(RemotePcStates.StateUseFurniture, 0, new Vector3(300, 450, 0), Vector2.Zero, 0.1f);
+        rec.GrabNode = "4_66050";
+        sm.Push(rec);
+        sm.Update(1 / 60f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateUseFurniture));
+        Assert.That(b.AnimSpeed, Is.EqualTo(1f));
+    }
+
+    [Test] public void StateUseFurniturePosesEveryFrame() {
+        // StateUseFurniture::vfunc_3 (stateusefurnituredata.cpp:207-284) puts the PC on the bone each frame
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        int frames = 0;
+        sm.FurnitureFrame = () => frames++;
+        sm.Spawn(); Run(sm, 0.1f);
+        sm.SequenceEnded(RemotePcStates.ActJumpLand);
+        Assert.That(frames, Is.Zero);
+        var rec = Rec(RemotePcStates.StateUseFurniture, 0, new Vector3(300, 450, 0), Vector2.Zero, 0.1f);
+        rec.GrabNode = "4_66050";
+        sm.Push(rec);
+        Run(sm, 0.1f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateUseFurniture));
+        Assert.That(frames, Is.GreaterThanOrEqualTo(5));
+        int seated = frames;
+        sm.Push(Rec(RemotePcStates.StateIdle, 1, new Vector3(300, 450, 0), Vector2.Zero, 0.2f));
+        Run(sm, 0.2f);
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateIdle));
+        Run(sm, 0.1f);
+        Assert.That(frames - seated, Is.LessThanOrEqualTo(seated));
+        int afterIdle = frames;
+        Run(sm, 0.1f);
+        Assert.That(frames, Is.EqualTo(afterIdle));
+    }
 }

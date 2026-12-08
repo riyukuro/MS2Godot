@@ -162,6 +162,7 @@ public partial class HudScene : Node, IUiStageHost
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
             livePortals.SystemNoticeSink = SystemNoticeText;
+            livePortals.LackMeratAskSink = LackMeratAsk;
             livePortals.ChannelNoticeSink = ChannelNotice;
             livePortals.ChannelsChanged += ChannelsChanged;
             livePortals.GameToGameFailed += OnGameToGameFailed;
@@ -256,6 +257,7 @@ public partial class HudScene : Node, IUiStageHost
         if (Ms2Godot.Net.LiveSession.Instance is { } livePortals)
         {
             if (livePortals.SystemNoticeSink == (Action<string>)SystemNoticeText) livePortals.SystemNoticeSink = null;
+            if (livePortals.LackMeratAskSink == (Action)LackMeratAsk) livePortals.LackMeratAskSink = null;
             if (livePortals.CastingBar == CastingBar) livePortals.CastingBar = null;
             if (livePortals.TaxiKey == (Action)TaxiKey) livePortals.TaxiKey = null;
             livePortals.CashCallFeature = null; livePortals.CashCallMerats = null;   // the exited scene's model stays out of the next scene's call
@@ -1454,7 +1456,7 @@ public partial class HudScene : Node, IUiStageHost
             // the own magic guide's remove (OnGuideObject mode 1): RemoveCasterModels(tag, 1, 1) on the own magics
             Action<long> onCasterRemoved = tag => ownTagMagics.RemoveCaster(tag);
             live.MagicCasterRemoved += onCasterRemoved;
-            // OnUgc (@0x1418897f0) modes 2 and 4: OnUploadAccepted, CheckUploadResponse then FUN_141883860
+            // OnUgc (@0x1418897f0) modes 0, 2 and 4: FUN_14188f450 (the upload error), OnUploadAccepted, CheckUploadResponse then FUN_141883860
             Action<Ms2.Net.Packets.UgcMessage> onUgcAnswer = m =>
             {
                 if (m is Ms2.Net.Packets.UgcUploadAccepted a) Ugc().OnUploadAccepted(a.Kind, a.Uid, a.Name);
@@ -1463,9 +1465,13 @@ public partial class HudScene : Node, IUiStageHost
             };
             Action<Ms2.Net.Packets.ResponseCubeBlueprintUpload> onBlueprintCreated = bp =>
                 Ugc().OnBlueprintCreated(bp.Ok, bp.ItemUid, bp.BlueprintUid);
+            Action<Ms2.Net.Packets.UgcMessage> onUgcBanner = m => Ugc().ApplyBannerPacket(m);
+            Action<int, int> onOpenBanner = (bannerId, fieldId) => OpenUgcBanner(bannerId, fieldId);
             live.UgcUploadAnswer += onUgcAnswer;
             live.BlueprintUploadCreated += onBlueprintCreated;
-            unwatchGemErrors = () => { live.GemEquipError -= onGemError; live.CharNameChecked -= onCharName; live.MagicCasterRemoved -= onCasterRemoved; live.UgcUploadAnswer -= onUgcAnswer; live.BlueprintUploadCreated -= onBlueprintCreated; };
+            live.UgcBannerMessage += onUgcBanner;
+            live.OpenUgcBannerRequested += onOpenBanner;
+            unwatchGemErrors = () => { live.GemEquipError -= onGemError; live.CharNameChecked -= onCharName; live.MagicCasterRemoved -= onCasterRemoved; live.UgcUploadAnswer -= onUgcAnswer; live.BlueprintUploadCreated -= onBlueprintCreated; live.UgcBannerMessage -= onUgcBanner; live.OpenUgcBannerRequested -= onOpenBanner; };
             Notices = NewNotices(live);
             Action<Ms2.Net.Packets.NoticeMessage> onNotice = Notices.OnNotice;
             live.Notice += onNotice;
@@ -4671,21 +4677,31 @@ public partial class HudScene : Node, IUiStageHost
             Box = (id, listener, tag) => Ms2.Ui.Hud.MessageBoxQueue.ShowCommon(id, 0, listener, tag),   // FUN_140d73bc0(id, 0, ..)
             TextBox = text => Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(text, 0, null, ""),
             DialogOpen = id => id == Ms2.Ui.Hud.UgcManager.UploadDialogId ? uploadDialog is { IsClosed: false }
+                : id == Ms2.Ui.Hud.UgcManager.BannerDialogId ? bannerDialog is { IsClosed: false }
                 : id == Ms2.Ui.Hud.UgcManager.EquipDialogId ? ugcItemEdit is { IsClosed: false }
                 : id == Ms2.Ui.Hud.UgcManager.BlueprintDialogId && blueprintCreate is { IsClosed: false },
             CloseDialog = id =>
             {
                 if (id == Ms2.Ui.Hud.UgcManager.UploadDialogId && uploadDialog is { IsClosed: false }) uploadDialog.Close();
+                else if (id == Ms2.Ui.Hud.UgcManager.BannerDialogId && bannerDialog is { IsClosed: false }) bannerDialog.Close();
                 else if (id == Ms2.Ui.Hud.UgcManager.EquipDialogId && ugcItemEdit is { IsClosed: false }) ugcItemEdit.Close();
                 else if (id == Ms2.Ui.Hud.UgcManager.BlueprintDialogId && blueprintCreate is { IsClosed: false }) blueprintCreate.Close();
             },
             ToggleDialog = id =>
             {
-                if (id != Ms2.Ui.Hud.UgcManager.UploadDialogId) return;
-                if (uploadDialog is { IsClosed: false }) uploadDialog.Close();
-                else OpenUploadDialog();
+                if (id == Ms2.Ui.Hud.UgcManager.UploadDialogId)
+                {
+                    if (uploadDialog is { IsClosed: false }) uploadDialog.Close();
+                    else OpenUploadDialog();
+                }
+                else if (id == Ms2.Ui.Hud.UgcManager.BannerDialogId)
+                {
+                    if (bannerDialog is { IsClosed: false }) bannerDialog.Close();
+                    else OpenBannerDialog();
+                }
             },
             UploadDialog = () => uploadDialog is { IsClosed: false } ? uploadDialog : null,
+            BannerDialog = () => bannerDialog is { IsClosed: false } ? bannerDialog : null,
             BlueprintDialog = () => blueprintCreate is { IsClosed: false } ? blueprintCreate : null,
             ItemEditDialog = () => ugcItemEdit is { IsClosed: false } ? ugcItemEdit : null,   // ShowUploadResult's 0x4e69 route (ugcmanager_4.cpp:1313-1318)
             BlueprintFeatureOn = () => Ms2.Ui.LobbyFeatures.IsEnabledByName(assets.Packs, Ms2.Ui.FeatureTable.Names[Ms2.Ui.Hud.UgcManager.BlueprintFeature - 1]),
@@ -4706,6 +4722,11 @@ public partial class HudScene : Node, IUiStageHost
             GuildId = () => GuildState().GuildId,
             GuildDialog = () => guild,
             SendUpload = SendUgcMode1,
+            SendBannerReserve = req => Ms2Godot.Net.LiveSession.Instance?.SendUgc(req),
+            PlayerName = () => Ms2Godot.Net.LiveSession.Instance?.Me.User?.Name ?? "",
+            FeatureEnabled = id => hudModel.IsFeatureEnabled(id),
+            CanPay = UgcCanPay,
+            ServerTime = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             SendConfirm = c => Ms2Godot.Net.LiveSession.Instance?.SendUgc(new Ms2.Net.Packets.UgcConfirmRequest(UgcHead(c))),
             LobbyProfile = (id, key) => GD.Print($"ugc: the lobby's profile key for {id} is not in the field"),
             SaveBuffer = SaveBackBuffer,
@@ -4716,6 +4737,19 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>CUgcUpload::Write's fields of an upload: the kind, its user, uid, name, type and the web host's answer path.</summary>
     static Ms2.Net.Packets.UgcUploadHead UgcHead(Ms2.Ui.Hud.UgcUploadCtrl c) =>
         new((byte)c.Kind, c.User.Type, c.User.AccountId, c.User.CharacterId, c.Uid, c.Name, (byte)c.UploadType, c.Path);
+
+    /// <summary>FUN_1418ff110(currency, amount, true) (uicommon.cpp:1160-1165) for the banner's pay types: HasEnoughCurrency
+    /// (case 3 merat, case 10 red merat or merat, uicommon.cpp:971-996), and a shortfall of 3 or 10 asks about the lack of
+    /// merat (nOpt 1, ShowLackCurrencyMessage :1084-1088).</summary>
+    bool UgcCanPay(int payType, long amount)
+    {
+        if (!hudModel.HasLocalPlayer) return false;
+        // GetCurrencyAmount (uicommon.cpp:1020) picks currency 10's balance: the red merat when it covers the amount, else the merat
+        bool ok = payType is 1 or 3 or 9 or 10
+            && Ms2.Ui.Shop.CurrencyWallet.Amount(hudModel.Player, payType, amount, () => 0, () => 0) >= amount;
+        if (!ok && payType is 3 or 10) SmartPushNotices.ShowLackMeratAsk();
+        return ok;
+    }
 
     /// <summary>CUgcManager::SendUGCMode1 (@0x141883170, ugcmanager_4.cpp:1441): dispatches viewer vfunc_6 packet layout by viewer kind.</summary>
     static void SendUgcMode1(Ms2.Ui.Hud.UgcUploadCtrl c)
@@ -4735,6 +4769,9 @@ public partial class HudScene : Node, IUiStageHost
             case Ms2.Ui.Hud.GuildMarkUploadViewer gm:
                 live.SendUgc(new Ms2.Net.Packets.UgcUploadRequest(c.ItemUid, head, gm.GuildId));
                 break;
+            case Ms2.Ui.Hud.BannerUploadViewer bv:
+                live.SendUgc(new Ms2.Net.Packets.UgcBannerUploadRequest(head, bv.BannerId, bv.Reserves));
+                break;
         }
     }
 
@@ -4745,7 +4782,10 @@ public partial class HudScene : Node, IUiStageHost
     {
         if (GuideRefusesOpen("UGCImageUploadDialog")) return;
         if (uploadDialogMovie != null) { uploadDialogMovie.Host.Unload(); uploadDialogMovie.QueueFree(); uploadDialogMovie = null; }
-        var c = new Ms2.Ui.Hud.UgcImageUploadController(Ugc());
+        var c = new Ms2.Ui.Hud.UgcImageUploadController(Ugc())
+        {
+            Money = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,   // DAT_143ab2898, UploadFile's banner check
+        };
         BindBoxAnswers();
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
@@ -6254,6 +6294,7 @@ public partial class HudScene : Node, IUiStageHost
         TickManufacture();         // UIManufactureDialog and UIManufactureStatus vfunc_72
         if (blueprintCreate is { IsClosed: false } bpc) bpc.Tick();    // UIItemBlueprintCreateDialog vfunc_72: the create button's enable
         if (uploadDialog is { IsClosed: false } upload) upload.Tick();     // UIUGCImageUploadDialog::vfunc_72
+        TickBannerDialog();                                                // UIUGCBannerDialog::vfunc_72
         if (guild is { IsClosed: false }) guild.Tick();     // UIGuildDialog::vfunc_72 (@0x1419614e0): UpdateSkillInfo, PurgeExpiredRequests
         alignWidgets?.ProcessPendingLayout();      // the end of UISwfEntityManager::UpdateEntities
         playerInfo?.UpdateEffects();      // UIMainPlayerInfo::vfunc_15 (uimainplayerinfo.cpp:625): m_effectManager->Update()

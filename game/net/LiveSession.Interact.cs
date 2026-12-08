@@ -219,10 +219,7 @@ public partial class LiveSession
         LiftTargets.AttachField(same ? entities : null);
         TaxiAction.Attach(same ? entities : null);
         AttachTreeWateringField(same ? entities : null);   // TreeWateringAction's FindEntityByName(tree name)
-        UgcBanners.Clear();                     // WorldService::FUN_141bd0420(0xc7f9dd65), the mouse's ugc banner pick
-        if (same)
-            foreach (var e in entities)
-                if (e.HasMixin(Ms2.Ui.MouseInteract.UgcBannerMixin)) UgcBanners.Add(e.Position);
+        AttachUgcBanners(same ? entities : null);          // WorldService::RebuildUgcBanners (0xc7f9dd65)
         AutoFindStationsAttached();
         GD.Print($"live: interact objects attached to xblock {xblock}{(same ? "" : $" (different xblock: no entities)")}: {InteractObjects.All.Count} registered, {Breakables.Count} breakables, {Liftables.Count} lifts, {LiftTargets.Count} lift targets, {LiftTargets.Guides.Count} target guides, {Vibrates.Count} vibrate objects");
     }
@@ -308,16 +305,19 @@ public partial class LiveSession
         GD.Print($"live: ResponseCube 0x{m.Mode:x} craft {CubeCraft.Current?.Mode} item {CubeCraft.Current?.Item?.ItemId ?? 0}");
     }
 
-    /// <summary>CSceneStateGame::OnGuideObject (scenestategame.cpp:12256-12366) for the construction guide of the own pc (type 0).
+    /// <summary>CSceneStateGame::OnGuideObject (scenestategame.cpp:12256-12366) for the construction guides (type 0).
     /// Create (mode 0) and remove (mode 1) need the owner pc, found by its character id (WorldService::FUN_141bd1530 compares
     /// PCBase::FUN_141656a80, the character id, worldservice_1.cpp:6211-6227, pc.cpp:1489), or the packet is dropped (:12268, :12322); the own guide is
     /// <see cref="Ms2.Ui.CubeCraftState.CreateGuide"/> (position = the owner's point + 50 in z, the packet's direction) and
     /// <see cref="Ms2.Ui.CubeCraftState.RemoveGuide"/>: a removed guide of the own pc with an active craft sends SendCraftModeOff
     /// and shows common text 0xbb2 (:12326-12333). Sync (mode 2) moves the guide to the record's point
     /// (<see cref="Ms2.Ui.CubeCraftState.ApplyGuideSync"/>).
+    /// Another pc's construction guide is that pc's guide (<see cref="RemoteLayer.OnConstructionGuideCreate"/>,
+    /// <see cref="RemoteLayer.OnConstructionGuideRemove"/>); a sync the own craft does not hold goes to the guide with that
+    /// id whoever owns it (FindObjectById, :12341-12350, <see cref="RemoteLayer.OnConstructionGuideSync"/>).
     /// The skill magic guides (type 2, every mode) go to <see cref="OnMagicGuideObject"/> first; fishing guides (type 1,
     /// local and remote PCs) go to <see cref="OnFishingGuide"/>.
-    /// STILL-OPEN: other pcs' construction guides, the construction guide's mode 3 (release), model
+    /// STILL-OPEN: the construction guide's mode 3 (release), model
     /// and flight/camera (the guide stays where the server first put it).</summary>
     void OnGuideObject(GuideObjectMessage m)
     {
@@ -325,19 +325,33 @@ public partial class LiveSession
         switch (m)
         {
             case GuideObjectMessage.Create c:
-                if (c.OwnerUid != CharacterId || c.Type != GuideObjectMessage.TypeConstruction || player == null || !IsInstanceValid(player)) return;
+                if (c.Type != GuideObjectMessage.TypeConstruction) return;
+                if (c.OwnerUid != CharacterId)
+                {
+                    // the owner pc is another player (FUN_141bd1530 finds any pc, :12268-12274)
+                    if (remote?.OnConstructionGuideCreate(c.OwnerUid, c.GuideId, new System.Numerics.Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z), c.ItemId) == true && LiveCheck)
+                        GD.Print($"live: GuideObject create {c.GuideId} of {c.OwnerUid}");
+                    return;
+                }
+                if (player == null || !IsInstanceValid(player)) return;
                 CubeCraft.CreateGuide(c.GuideId, c.OwnerUid, CubeCraft.Owner.Point,
                     new System.Numerics.Vector3(c.Direction.X, c.Direction.Y, c.Direction.Z), c.ItemId);
                 GD.Print($"live: GuideObject create {c.GuideId} item {c.ItemId}");
                 break;
             case GuideObjectMessage.Remove rm:
-                if (rm.OwnerUid != CharacterId) return;
+                if (rm.OwnerUid != CharacterId)
+                {
+                    // another pc's guide goes; no craft of the local pc ends (:12334 tests the local pc)
+                    if (remote?.OnConstructionGuideRemove(rm.OwnerUid, rm.GuideId) == true && LiveCheck) GD.Print($"live: GuideObject remove {rm.GuideId} of {rm.OwnerUid}");
+                    return;
+                }
                 var removal = CubeCraft.RemoveGuide(rm.GuideId, true, Me.Dead);
                 GD.Print($"live: GuideObject remove {rm.GuideId}: {removal}");
                 if (removal == Ms2.Ui.CubeCraftState.GuideRemoval.SendCraftModeOff) EndCraftForRemovedGuide();
                 break;
             case GuideObjectMessage.Sync sy:
-                if (CubeCraft.ApplyGuideSync(sy.GuideId, sy.Records) && LiveCheck) GD.Print($"live: GuideObject sync {sy.GuideId}");
+                if (CubeCraft.ApplyGuideSync(sy.GuideId, sy.Records)) { if (LiveCheck) GD.Print($"live: GuideObject sync {sy.GuideId}"); }
+                else remote?.OnConstructionGuideSync(sy.GuideId, sy.Records);
                 break;
         }
     }
@@ -653,7 +667,7 @@ public partial class LiveSession
         var m = Ms2.Net.Packets.FunctionCubeReply.Read(p.Reader(), game.Profile, cubes == null ? null : cubes.IsNurturing,
             cubes == null ? noCubeKnown : cubes.Has, (owner, id) => OwnPlayer != null && Ms2.Ui.FunctionCubes.OwnNurture(cubes, owner, id, CharacterId));
         if (cubes == null) { ReadNotApplied("FunctionCube", m.Mode); return; }
-        var r = cubes.Apply(m, CharacterId, OwnPlayer != null);
+        var r = cubes.Apply(m, CharacterId, OwnPlayer != null, OwnCurStateIdNow == Ms2.Ui.UseFurnitureState.StateId);
         switch (m.Kind)
         {
             case Ms2.Net.Packets.FunctionCubeKind.States:
@@ -666,6 +680,9 @@ public partial class LiveSession
                 return;
             case Ms2.Net.Packets.FunctionCubeKind.Use:
                 if (LiveCheck) GD.Print($"live: function cube use {m.CubeId} owner {m.Owner}{(m.Owner == CharacterId ? " (own)" : "")} flag {m.Flag}: {r.Action}{(r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog ? $" {r.Dialog}" : "")}{(r.Cube != null ? $", state {r.Cube.State}" : ", no cube")}");
+                TriggerEditor.OnUse(m, r, CharacterId, cubes);
+                if (LiveCheck && r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == Ms2.Ui.TriggerEditor.DialogSubKind)
+                    GD.Print($"live: trigger editor {(TriggerEditor.IsOpen ? "open on " + TriggerEditor.CubeId : "closed")}");
                 if (r.Action != Ms2.Ui.FunctionCubes.UseAction.None) OnFunctionCubeUse(r);
                 return;
             case Ms2.Net.Packets.FunctionCubeKind.NurtureDone:
@@ -840,9 +857,11 @@ public partial class LiveSession
         if (cubes == null) return false;
         bool ownFreeBuild = CubeMap != null && CubeMap.PlotMode == 1 && CubeMap.Owner == OwnAccountId;
         var mount = player?.Mount;
-        return functionCubeAction.TryUse(cubes, ownFreeBuild, mount != null, mount?.Data != null,
+        bool sent = functionCubeAction.TryUse(cubes, ownFreeBuild, mount != null, mount?.Data != null,
             mount?.Data?.Type ?? 0, mount?.Data?.EnableRideOffUI ?? false, Send,
             id => SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(id)));
+        if (LiveCheck) GD.Print($"live: function cube use {functionCubeAction.CurrentId}: {(sent ? "sent" : "not sent")}");
+        return sent;
     }
 
     /// <summary>MyPC::SendRequestHome (@0x14152a240, mypc.cpp:3162-3169), the game menu's go home: RequestHome u8 3, i32 the
@@ -918,11 +937,31 @@ public partial class LiveSession
         return cubes.NearestUsable(new System.Numerics.Vector3(g.X, -g.Z, g.Y), float.MaxValue);
     }
 
+    /// <summary>The trigger editor (UITriggerEditorDialog, 0x4e6b): opened by the own use reply that asks for it
+    /// (CFunctionCubeObject::OpenTriggerEditor, functioncubeobject.cpp:1029-1040), its close sends FunctionCube mode 7
+    /// (uitriggereditordialog.cpp:191-199); the cube labels follow it (UICubeUGCHead::CanShowLabel, uicubeugchead.cpp:83).</summary>
+    public readonly Ms2.Ui.TriggerEditor TriggerEditor = new();
+
     /// <summary>The use reply's asks (FUN_14122f270 mode 6): the object store (sub-kind 4) opens through
-    /// <see cref="ObjectStoreRequested"/>, the cube sub scene (5), home password (6) and summon (7) through their events, a web link
-    /// through <see cref="FunctionCubeWebRequested"/>. STILL-OPEN: the trigger editor (1) and the furniture state are logged only.</summary>
+    /// <see cref="ObjectStoreRequested"/>, the trigger editor (sub-kind 1) through <see cref="TriggerEditor"/>, the cube sub scene (5),
+    /// home password (6) and summon (7) through their events, a web link through <see cref="FunctionCubeWebRequested"/>; the furniture
+    /// state 0x29 is entered (<see cref="Player.EnterUseFurniture"/>) and, with the flag clear, left
+    /// (<see cref="Player.LeaveUseFurniture"/>, functioncubeobject.cpp:2453-2456).</summary>
     void OnFunctionCubeUse(Ms2.Ui.FunctionCubes.UseResult r)
     {
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == Ms2.Ui.TriggerEditor.DialogSubKind) return;
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.UseFurniture && r.Cube != null && player != null && IsInstanceValid(player))
+        {
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} enters StateUseFurniture (0x29)");
+            player.EnterUseFurniture(r.Cube.Id, FieldCubeCells()?.Functions);
+            return;
+        }
+        if (r.Action == Ms2.Ui.FunctionCubes.UseAction.LeaveFurniture && player != null && IsInstanceValid(player))
+        {
+            if (LiveCheck) GD.Print($"live: function cube {r.Cube?.Id} leaves StateUseFurniture (0x29)");
+            player.LeaveUseFurniture();
+            return;
+        }
         if (r.Action == Ms2.Ui.FunctionCubes.UseAction.OpenDialog && r.Dialog == 4 && ObjectStoreRequested != null)
         {
             if (LiveCheck) GD.Print($"live: function cube {r.Cube.Id} opens the object store of item {r.Cube.ItemId}");
@@ -980,7 +1019,7 @@ public partial class LiveSession
     }
     static readonly System.Func<int, int> workbenchIconOf = id => ItemDataOf(id)?.IconCode ?? 0;
 
-    Ms2.Ui.CubeCellMap FieldCubeCells() => triggerField != null && IsInstanceValid(triggerField) ? triggerField.Cubes?.Cells : null;
+    internal Ms2.Ui.CubeCellMap FieldCubeCells() => triggerField != null && IsInstanceValid(triggerField) ? triggerField.Cubes?.Cells : null;
 
     /// <summary>The loaded field's plot tables (CubeMapInformationService fe8 / f138) for the plot window; null without a field.</summary>
     public Ms2.Ui.CubePlots FieldPlots => FieldCubeCells()?.Plots;
@@ -1375,7 +1414,7 @@ public partial class LiveSession
     public void ShowBuildNotice(int message)
     {
         var shown = BuildNotice.Show(message, key => FieldAudio.Instance?.PlayUi(key), MessageBoxData.CommonByKey, SystemNoticeSink);
-        if (shown == BuildNotice.Outcome.LackMeratOpen) GD.Print("live: STILL-OPEN the lack-merat box (build notice 0x22); nothing shown");
+        if (shown == BuildNotice.Outcome.LackMeratOpen) LackMeratAskSink?.Invoke();   // CUIService::FUN_141add1f0, cubemapinformationservice_head.cpp:308-311
     }
 
     /// <summary>PutDownLiftableAction::vfunc_1 (@0x14095aa70) from the pc's (or ridee's) point and facing.</summary>

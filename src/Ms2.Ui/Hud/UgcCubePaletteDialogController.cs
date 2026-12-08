@@ -58,6 +58,22 @@ public sealed class UgcCubePaletteDialogController : UiController
     public Action<Item> OpenEditDialog;
     /// <summary>Unk_PCCubeCraft::ConfirmPlacement of the active craft.</summary>
     public Action ConfirmPlacement;
+    /// <summary>Unk_PCCubeCraft::FUN_1410ac1c0 / FUN_1410ac380 (cubecraft_2.cpp:1220): W (0x11) / S (0x1f) lift step.</summary>
+    public Action LiftUp, LiftDown;
+    /// <summary>CMouseController::HasMode() (uiugccubepalettedialog.cpp:1637, 1655, 1666): blocks A, W, S while mouse mode is active.</summary>
+    public Func<bool> MouseHasMode = () => false;
+    /// <summary>GetServerTime: the Space buy box's clock (uiugccubepalettedialog.cpp:2247, :1309).</summary>
+    public Func<long> ServerTime = () => 0;
+    /// <summary>CGameOption GetEtc's m_nLastCheckDontAskCubeBuy (:2248): the time the buy box was last checked "don't ask".</summary>
+    public Func<long> LastDontAskCubeBuy = () => 0;
+    /// <summary>The buy box's check (FUN_140eec410, :1307-1311): the etc block's time set, then SaveCharacterSettings.</summary>
+    public Action<long> SaveDontAskCubeBuy;
+    /// <summary>FUN_14151f6e0 (messageboxqueue.cpp:110): no message box up, so the buy box may show.</summary>
+    public Func<bool> NoBoxShown = () => MessageBoxQueue.IsIdle;
+    /// <summary>FUN_1418fec00(kind, amount, true) (uicommon.cpp:926-935): the price text of a payment kind.</summary>
+    public Func<int, long, string> PayText;
+    /// <summary>Unk_UserSvc IsRegionJP: the buy box's check box is disabled there (:2273).</summary>
+    public Func<bool> RegionJp = () => false;
     /// <summary>FUN_141ade9e0 / UIService::OpenDialog(0x4e85): the toggle of the A key.</summary>
     public Action ToggleConstructHelp;
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
@@ -602,6 +618,7 @@ public sealed class UgcCubePaletteDialogController : UiController
     /// with the item.</summary>
     void RequestCube(CubeCraftState.Craft craft, CubeItemInfo info)
     {
+        craft.RequestPending = true;   // m_bPending = true (cubecraft_2.cpp:602) until SetCurrentItem answers
         if (craft.Mode == 1) Send?.Invoke(new CubeCraftModeRequest(0));
         Send?.Invoke(new CubeCraftItemRequest(info));
     }
@@ -672,14 +689,108 @@ public sealed class UgcCubePaletteDialogController : UiController
         Install();
     }
 
-    /// <summary>The palette's own hot keys of FUN_140eee630 (@0x140eee630, uiugccubepalettedialog.cpp:1623-1720): A toggles the construct help dialog (ToggleDialog 0x4e85), the page keys
-    /// (DIK 0x7a / 0x7f) turn the page, F selects the next cube, the digits 1-0 pick a row of the page. True = taken.</summary>
+    /// <summary>
+    /// FUN_140ef2fb0 (@0x140ef2fb0, uiugccubepalettedialog.cpp:2219-2300), the Space key (0x39): nothing without an active craft,
+    /// while its cube request is pending (GetPending, :2227) or with no cube selected; a locked cube shows notice 0xcac. The
+    /// cube is placed (<see cref="Install"/>, FUN_140ef37d0) in plot mode 1 or 3, when more are owned than stocked and placed,
+    /// with the construction unlocked (FUN_1410d55d0 / FUN_1408a07b0, <see cref="CubeCraftState.ConstructionUnlocked"/>) or in
+    /// the owner's house (FUN_140930c50). A buyable cube is placed when "don't ask" was checked less than a day ago (0x15180 s)
+    /// or it costs nothing; else, with no box up (FUN_14151f6e0), box 0x1a asks (<see cref="BuyCubeConfirmText"/>) with the
+    /// cube as its item, yes/no, the "don't ask" check (Common 0x29f, disabled for JP) and the origin price struck when on
+    /// sale; yes places it (FUN_140eec410). Any other cube shows notice 0xcad. The client checks no balance here: the server's
+    /// build notice 0x22 opens the lack-merat box.
+    /// STILL-OPEN: FUN_140930ce0, the last of the place tests.
+    /// </summary>
+    public bool PlaceOrBuySelected()
+    {
+        if (ActiveCraft is not { } craft || craft.RequestPending) return false;
+        var cube = Holder?.Selected;
+        if (cube == null) return false;
+        if (cube.IsLocked)
+        {
+            Notice?.Invoke(0xcac);
+            return false;
+        }
+        int plotMode = Ctx?.PlotMode?.Invoke() ?? 0;
+        if (plotMode is 1 or 3 || cube.OwnedCount > cube.StockAndPlacedCount || Craft?.ConstructionUnlocked == true || InOwnersHouse)
+        {
+            Install();
+            return true;
+        }
+        if (!cube.Buyable)
+        {
+            Notice?.Invoke(0xcad);
+            return false;
+        }
+        long now = ServerTime?.Invoke() ?? 0, price = cube.SalePrice, origin = cube.OriginPrice;
+        if ((LastDontAskCubeBuy?.Invoke() ?? 0) + 0x15180 > now || price == 0)
+        {
+            Install();
+            return true;
+        }
+        if (NoBoxShown != null && !NoBoxShown()) return false;
+        if (Ctx?.Tables?.Items is not { } items || Item.Create(items, cube.ItemId, 1) is not { } item) return false;
+        SetLook(item, cube.Info?.Look);
+        var box = MessageBoxQueue.Create(0x1a, BuyCubeConfirmText(cube), null, "");
+        box.SetButtonPreset(1);
+        box.ItemUid = item.Uid;
+        box.SetItemEntry(item, BoxItemName(item), 1, 1, 1, (int)price, 1, items.TextColor);
+        box.Check0Enabled = !(RegionJp?.Invoke() ?? false);
+        box.SetCheckbox0(CommonText(0x29f), false);
+        box.Callback = (btn, b) =>
+        {
+            // FUN_140eec410 (:1303-1316): yes with the check keeps the time, then the cube is placed
+            if (btn != 0) return true;
+            if (b.Check0Selected) SaveDontAskCubeBuy?.Invoke(ServerTime?.Invoke() ?? 0);
+            Install();
+            return true;
+        };
+        if (price < origin) box.Strike = NumberText.Group(origin.ToString(CultureInfo.InvariantCulture));
+        ShowBox?.Invoke(box);
+        return true;
+    }
+
+    /// <summary>GetBuyCubeConfirmMessage (:2534-2559): s_home_buycube_sale_and_install (origin, pay) when on sale, else
+    /// s_home_buycube_and_install (pay); pay = FUN_1418fec00(price kind, price, true), origin grouped (FUN_1409404f0).
+    /// STILL-OPEN: the "_confirm" keys of a maid the warehouse or the furnishing storage already holds (:2545-2553).</summary>
+    public string BuyCubeConfirmText(UgcCube cube)
+    {
+        if (cube?.Data == null) return "";
+        long price = cube.SalePrice, origin = cube.OriginPrice;
+        string pay = PayText?.Invoke(cube.PriceCount, price) ?? NumberText.Group(price.ToString(CultureInfo.InvariantCulture));
+        string originText = NumberText.Group(origin.ToString(CultureInfo.InvariantCulture));
+        var tables = Ctx?.Tables;
+        return price < origin
+            ? Quest.ClientFormat.Format(tables?.Common("s_home_buycube_sale_and_install") ?? "", originText, pay)
+            : Quest.ClientFormat.Format(tables?.Common("s_home_buycube_and_install") ?? "", pay);
+    }
+
+    /// <summary>CItem::FUN_140527b10: the item's name.</summary>
+    string BoxItemName(Item item) =>
+        Host?.Model != null ? new ItemTooltip(Host.Model, 0).Name(item) : Ctx?.Tables?.ItemName(item.ItemId) ?? "";
+
+    /// <summary>The palette's own hot keys of FUN_140eee630 (@0x140eee630, uiugccubepalettedialog.cpp:1623-1720):
+    /// Space (0x39) installs/buys selected cube, A (0x1e, !MouseHasMode) toggles construct help (0x4e85),
+    /// W (0x11, !MouseHasMode) / S (0x1f, !MouseHasMode) step lift up/down, page keys (0x7a / 0x7f) turn pages,
+    /// F (0x21) selects next cube, digits 1-0 (2..11) pick a row of the page. True = taken.</summary>
     public bool HotKey(int dik)
     {
         if (!CanAct) return false;
         switch (dik)
         {
-            case 0x1e: ToggleConstructHelp?.Invoke(); return true;
+            case 0x39: PlaceOrBuySelected(); return true;
+            case 0x1e:
+                if (MouseHasMode != null && MouseHasMode()) return false;
+                ToggleConstructHelp?.Invoke();
+                return true;
+            case 0x11:
+                if (MouseHasMode != null && MouseHasMode()) return false;
+                LiftUp?.Invoke();
+                return true;
+            case 0x1f:
+                if (MouseHasMode != null && MouseHasMode()) return false;
+                LiftDown?.Invoke();
+                return true;
             case 0x7a: Holder.GoToPrevPage(); return true;
             case 0x7f: Holder.GoToNextPage(); return true;
             case 0x21: Holder.SelectNext(); return true;

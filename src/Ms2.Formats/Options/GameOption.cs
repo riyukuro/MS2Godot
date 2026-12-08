@@ -846,7 +846,8 @@ public sealed class GameOption
     /// <summary>
     /// The character file's "etc" block (Unk_GsEtc, CGameOption m_etc): reset FUN_141261780 (gameoptionstruct.cpp:3250-3262), load
     /// LoadGameOptionEtc @0x141261810 (:3268), save SaveGameOptionEtc @0x1412619e0 (:3287). Only the guild championship flag
-    /// (informGuildArenaMatching), the rank duel observe flag (informRankDuelMatchingObserve) and the tracked quest are modelled (tracingQuestID, m_nTracingQuestID: CQuestNavigator reads it in OnCreateMyPC and SelectQuest writes it,
+    /// (informGuildArenaMatching), the rank duel observe flag (informRankDuelMatchingObserve), the cube buy box's don't-ask time
+    /// (lastCheckDontAskCubeBuy) and the tracked quest are modelled (tracingQuestID, m_nTracingQuestID: CQuestNavigator reads it in OnCreateMyPC and SelectQuest writes it,
     /// questnavigator.cpp:247-258, :290-299); the other keys of the block stay as read from the file.
     /// </summary>
     public sealed class Etc
@@ -857,6 +858,10 @@ public sealed class GameOption
         /// <summary>m_bInformRankDuelMatchingObserve, reset false (FUN_141261780, gameoptionstruct.cpp:3253): the rank duel dialog's
         /// observe check box (UIRankPvPDialog's observeCheck click); Pvp 0x19 shows the observe box only with it on.</summary>
         public bool InformRankDuelMatchingObserve;
+        /// <summary>m_nLastCheckDontAskCubeBuy, reset 0 (FUN_141261780, gameoptionstruct.cpp:3254): the server time the build
+        /// palette's buy box was last checked "don't ask" (its callback FUN_140eec410, uiugccubepalettedialog.cpp:1307-1311);
+        /// Space buys without the box for a day after it (:2250-2253).</summary>
+        public long LastCheckDontAskCubeBuy;
         /// <summary>m_nLastCheckDontAskOpenBoxMessage (m_n10Time), reset 0 (gameoptionstruct.cpp:3255): server time when the
         /// player ticked "do not ask again" on OpenItemBox's confirm box (itemfunctiondispatch.cpp:635, :742).</summary>
         public long LastCheckDontAskOpenBoxMessage;
@@ -874,23 +879,26 @@ public sealed class GameOption
         {
             Xml.ReadBool(d, "etc", "informGuildArenaMatching", ref InformGuildArenaMatching);   // LoadGameOptionEtc :3268
             Xml.ReadBool(d, "etc", "informRankDuelMatchingObserve", ref InformRankDuelMatchingObserve);   // :3269
+            Xml.ReadInt64(d, "etc", "lastCheckDontAskCubeBuy", ref LastCheckDontAskCubeBuy);   // :3272
             ulong openBox = (ulong)LastCheckDontAskOpenBoxMessage;
-            Xml.ReadUInt64(d, "etc", "lastCheckDontAskOpenBoxMessage", ref openBox);            // :3271
+            Xml.ReadUInt64(d, "etc", "lastCheckDontAskOpenBoxMessage", ref openBox);            // :3273
             LastCheckDontAskOpenBoxMessage = unchecked((long)openBox);
             ulong overflow = (ulong)LastCheckDontAskCurrencyOverflow;
-            Xml.ReadUInt64(d, "etc", "lastCheckDontAskCurrencyOverflow", ref overflow);         // :3272
+            Xml.ReadUInt64(d, "etc", "lastCheckDontAskCurrencyOverflow", ref overflow);         // :3274
             LastCheckDontAskCurrencyOverflow = unchecked((long)overflow);
             ulong v = TracingQuestId;
             Xml.ReadUInt64(d, "etc", "tracingQuestID", ref v);
             TracingQuestId = unchecked((uint)v);
         }
 
-        /// <summary>SaveGameOptionEtc (@0x1412619e0): the guild championship flag, the rank duel observe flag, the 7-day
-        /// box/overflow timestamps, then the traced quest.</summary>
+        /// <summary>SaveGameOptionEtc (@0x1412619e0): the guild championship flag first, the rank duel observe flag, the cube buy
+        /// box's and the 7-day box/overflow don't-ask times (WriteGameOptionInt64, XmlSetAttr's StringFormat("{0}")), then the
+        /// traced quest.</summary>
         public void Save(XDocument d)
         {
             Xml.WriteBool(d, "etc", "informGuildArenaMatching", InformGuildArenaMatching);
             Xml.WriteBool(d, "etc", "informRankDuelMatchingObserve", InformRankDuelMatchingObserve);
+            Xml.WriteString(d, "etc", "lastCheckDontAskCubeBuy", LastCheckDontAskCubeBuy.ToString(CultureInfo.InvariantCulture));
             Xml.WriteString(d, "etc", "lastCheckDontAskOpenBoxMessage", LastCheckDontAskOpenBoxMessage.ToString(CultureInfo.InvariantCulture));
             Xml.WriteString(d, "etc", "lastCheckDontAskCurrencyOverflow", LastCheckDontAskCurrencyOverflow.ToString(CultureInfo.InvariantCulture));
             Xml.WriteString(d, "etc", "tracingQuestID", TracingQuestId.ToString(CultureInfo.InvariantCulture));
@@ -1029,6 +1037,25 @@ public sealed class GameOption
         {
             var s = (string)Section(d, section)?.Attribute(key);
             if (s != null) value = ParseUInt64Prefix(s);
+        }
+
+        /// <summary>ReadGameOptionInt64 (@0x141263c30, gameoptionstruct.cpp:4000-4008): XmlQuery's _atoi64 (commonfiles/tinyxmlhelper.cpp:251-258)
+        /// whenever the attribute is there.</summary>
+        public static void ReadInt64(XDocument d, string section, string key, ref long value)
+        {
+            var s = (string)Section(d, section)?.Attribute(key);
+            if (s != null) value = ParseInt64Prefix(s);
+        }
+
+        /// <summary>_atoi64(s): leading space, an optional sign, digits; no digits gives 0, overflow saturates to the long range.</summary>
+        public static long ParseInt64Prefix(string s)
+        {
+            var m = UIntPrefix.Match(s);
+            if (!m.Success) return 0;
+            bool neg = m.Groups[1].Value == "-";
+            if (!ulong.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong v)) return neg ? long.MinValue : long.MaxValue;
+            if (neg) return v > 9223372036854775808UL ? long.MinValue : unchecked((long)(0 - v));
+            return v > long.MaxValue ? long.MaxValue : (long)v;
         }
 
         /// <summary>_strtoui64(s, NULL, 10): leading space, an optional sign (a minus negates modulo 2^64), digits; no digits

@@ -72,4 +72,26 @@ public class EtcOptionTests
         new GameOption.Etc().Save(d);
         Assert.That((string)d.Root.Element("etc").Attribute("informRankDuelMatchingObserve"), Is.EqualTo("false"));
     }
+
+    [Test]
+    public void TheCubeBuyDontAskTimeReadsLikeAtoi64AndSavesAfterTheObserveFlag()
+    {
+        Assert.That(Loaded("<ms2/>").LastCheckDontAskCubeBuy, Is.EqualTo(0L), "reset 0");
+        Assert.That(Loaded("<ms2><etc lastCheckDontAskCubeBuy=\"1765000000\"/></ms2>").LastCheckDontAskCubeBuy, Is.EqualTo(1765000000L));
+        Assert.That(Loaded("<ms2><etc lastCheckDontAskCubeBuy=\"junk\"/></ms2>").LastCheckDontAskCubeBuy, Is.EqualTo(0L), "no digits read as 0");
+        Assert.That(Loaded("<ms2><etc lastCheckDontAskCubeBuy=\" -5x\"/></ms2>").LastCheckDontAskCubeBuy, Is.EqualTo(-5L));
+        Assert.That(Loaded("<ms2><etc lastCheckDontAskCubeBuy=\"99999999999999999999\"/></ms2>").LastCheckDontAskCubeBuy, Is.EqualTo(long.MaxValue), "overflow saturates");
+        Assert.That(Loaded("<ms2><etc lastCheckDontAskCubeBuy=\"-9223372036854775809\"/></ms2>").LastCheckDontAskCubeBuy, Is.EqualTo(long.MinValue));
+
+        var d = XDocument.Parse("<ms2><etc displayEpicQuest=\"false\"/></ms2>");
+        new GameOption.Etc { LastCheckDontAskCubeBuy = 1765000123L }.Save(d);
+        var etc = d.Root.Element("etc");
+        Assert.That((string)etc.Attribute("lastCheckDontAskCubeBuy"), Is.EqualTo("1765000123"));
+        Assert.That((string)etc.Attribute("displayEpicQuest"), Is.EqualTo("false"), "the other keys stay");
+        var names = new System.Collections.Generic.List<string>();
+        foreach (var a in etc.Attributes()) names.Add(a.Name.LocalName);
+        Assert.That(names.IndexOf("lastCheckDontAskCubeBuy"), Is.EqualTo(names.IndexOf("informRankDuelMatchingObserve") + 1),
+            "written right after the rank duel observe flag (SaveGameOptionEtc :3290-3291)");
+        Assert.That(Loaded(d.ToString()).LastCheckDontAskCubeBuy, Is.EqualTo(1765000123L));
+    }
 }

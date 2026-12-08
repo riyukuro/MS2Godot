@@ -50,6 +50,23 @@ public class ConstructionGuideTests
         Assert.That(g.ItemId, Is.EqualTo(50100001));
     }
 
+    /// <summary>Another player's guide (OnGuideObject type 0 for an owner that is not the local pc, scenestategame.cpp:12259-12351):
+    /// it is that pc's guide 0, synced by its id and removed without ending any craft of the local pc.</summary>
+    [Test]
+    public void AnotherPlayersGuideIsCreatedSyncedAndRemovedOnItsOwnersState()
+    {
+        var remote = new CubeCraftState { Owner = new Owner { IsLocal = false } };
+        remote.NewPc();
+        var g = remote.CreateGuide(9, 42L, new Vector3(10f, 20f, 30f), new Vector3(0f, 0f, 45f), 50100001);
+        Assert.That((remote.Guide, g.Position, g.OwnerUid), Is.EqualTo((g, new Vector3(10f, 20f, 80f), 42L)));
+        Assert.That(remote.ApplyGuideSync(8, new[] { new StateSync { Position = new Vector3S(1, 2, 3) } }), Is.False, "another id");
+        Assert.That(remote.ApplyGuideSync(9, new[] { new StateSync { Position = new Vector3S(100, 200, 300) } }), Is.True);
+        Assert.That(g.Position, Is.EqualTo(new Vector3(100f, 200f, 300f)));
+        Assert.That(remote.RemoveGuide(8, false, false), Is.EqualTo(CubeCraftState.GuideRemoval.None));
+        Assert.That(remote.RemoveGuide(9, false, false), Is.EqualTo(CubeCraftState.GuideRemoval.Removed), "no craft of the local pc ends");
+        Assert.That(remote.Guide, Is.Null);
+    }
+
     /// <summary>CConstructionGuideObject::FUN_1410a2440 (cubecraft_1.cpp:587-642): the bird head's names are set and shown
     /// once per new craft item that has item data, an empty item hides it, an item without data leaves it, and outside cube
     /// mode 1 the guide's model goes so the next mode 1 frame shows the head again.</summary>

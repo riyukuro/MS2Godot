@@ -107,8 +107,8 @@ public partial class LiveSession
 
     /// <summary>
     /// WorldService::FUN_141bc80c0 @0x141bc80c0 (worldservice_1.cpp:4936): the change request. See <see cref="Ms2.Ui.ChannelChange"/>.
-    /// MyPC::SendFunctionCube's part here is the guide's saved steps; STILL-OPEN: its furniture part (state 0x29, StateUseFurniture: FunctionCube 5 with the furniture key) waits for the furniture
-    /// use state, which this client does not have yet (Home/UGC), so the player is never in it here.
+    /// MyPC::SendFunctionCube (@0x1415293b0, mypc.cpp:2839-2856) sends both the guide's saved steps and, when in
+    /// StateUseFurniture (0x29), FunctionCube mode 5 with the furniture key.
     /// </summary>
     public bool RequestChannel(int channel)
     {
@@ -122,6 +122,15 @@ public partial class LiveSession
             EmoteActive = selfEmotion == 1,
             Dead = Me.Dead,
         };
-        return Ms2.Ui.ChannelChange.Request(channel, s, id => ChannelNoticeSink?.Invoke(id, -1), SendGuideStates, Send);
+        return Ms2.Ui.ChannelChange.Request(channel, s, id => ChannelNoticeSink?.Invoke(id, -1), SendChannelFunctionCube, Send);
+    }
+
+    /// <summary>MyPC::SendFunctionCube (@0x1415293b0, mypc.cpp:2835-2856): the guide states, then FunctionCube mode 5 with the
+    /// key whenever the own state is 0x29; the exit after it sends no second mode 5.</summary>
+    internal void SendChannelFunctionCube()
+    {
+        SendGuideStates();
+        if (player != null && IsInstanceValid(player) && player.Furniture.BuildChannelLeavePacket() is { } pkt)
+            Send(pkt);
     }
 }

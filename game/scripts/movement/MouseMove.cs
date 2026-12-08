@@ -17,8 +17,8 @@ namespace Ms2Godot.Movement;
 /// (FUN_140ad40b0), not when the walk ends.
 /// The weapon object pick (CMouseInteractWeaponObject, <see cref="Ms2.Ui.MouseInteract.FindWeapon"/>) runs PullObjectWeaponAction
 /// (0xd) once it is the action key's current action with the kept cube.
-/// STILL-OPEN: the ugc banner pick is walked to but never runs (RegistUgcAction, action key 0x10, is not ported); holding
-/// (action 6) and the held npc's hint (s_mouse_interact_hold).
+/// The ugc banner pick (CMouseInteractUgcBanner, model 0xc7f9dd65) walks to the banner and activates RegistUgcAction (0x10).
+/// STILL-OPEN: holding (action 6) and the held npc's hint (s_mouse_interact_hold).
 /// Every 100 ms the same picks under the mouse, within MouseInteractLimitDistance of the player, set the cursor movie's
 /// interact cursor and the pick's hint beside it (UpdateHover, GetCursorKind, <see cref="Ui.MouseCursorLayer"/>).
 /// </summary>
@@ -512,6 +512,10 @@ public partial class MouseMove : Node
             case Ms2.Ui.MousePick.Taxi:
                 // CMouseInteractDynamicModel::vfunc_3 (:518-526): the current action is the taxi's (8)
                 if (fc == null || ls == null || fc.CurrentAction != Ms2.Ui.ActionKeyTarget.Interact || !ls.TaxiPolled) return false;
+                break;
+            case Ms2.Ui.MousePick.UgcBanner:
+                // CMouseInteractUgcBanner (mouseinteract.cpp:567-573): the current action is RegistUgcAction (0x10)
+                if (fc == null || ls == null || fc.CurrentAction != Ms2.Ui.ActionKeyTarget.RegistUgc) return false;
                 break;
             case Ms2.Ui.MousePick.Portal:
                 // CMouseInteractPortal::vfunc_3 (:375-386): the current action is PortalAction (0x13) on a portal with the

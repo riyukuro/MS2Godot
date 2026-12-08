@@ -417,6 +417,7 @@ public partial class LiveSession
             if (await live.HomeInfoStep(step, hud, frames, until, Shot, Check)) continue;     // the home info steps (LiveSession.HomeInfoRuns.cs)
             if (await live.LinkStep(step, hud, frames, until, Shot, Check)) continue;     // the text link clicks (LiveSession.LinkRuns.cs)
             if (await live.HarnessStep(step, hud, frames, until, Shot, Check)) continue;     // place, sysshop, displayimage, trigger (LiveSession.HarnessRuns.cs)
+            if (await live.HousingStep(step, hud, frames, until, Shot, Check)) continue;     // the housing checks (LiveSession.HousingRuns.cs)
             if (await live.DungeonSweepStep(step, hud, frames, until, Shot, Check, () => FieldServerNpcs().Where(x => HitNpc(x.ObjectId) && Alive(x)).Select(x => x.ObjectId))) continue;     // the dungeon room sweep and the search dialog match (LiveSession.DungeonSweep.cs)
             if (await live.DungeonMatchStep(step, hud, frames, until, Shot, Check)) continue;
             if (step.StartsWith("warp:"))
@@ -1807,6 +1808,7 @@ public partial class LiveSession
                 var key = a[1] switch { "left" => Key.Left, "right" => Key.Right, "down" => Key.Down, _ => Key.Up };
                 int hold = a.Length > 2 ? int.Parse(a[2]) : 120;
                 if (live.player == null || !GodotObject.IsInstanceValid(live.player)) continue;
+                hud.DriveEnd();     // the keyboard reads the key only while no earlier step's script drive holds the player
                 var from = live.player.GlobalPosition;
                 GD.Print($"live: combat {step}: before, {MoveHolds(live.player)}");
                 Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });

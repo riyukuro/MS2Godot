@@ -14,6 +14,9 @@ public sealed class TagRecord
     /// <summary>The record's cast: the Breakable request's tag values.</summary>
     public TagIdentity Id;
     public readonly HashSet<ulong> Entered = new();
+    /// <summary>The record's direction m_ptDir (+0x60): the cast's rotation turned to a direction
+    /// (GameObject::RotationToDirection, stateskill.cpp:2533); the home ball's kick reads it (ugcballobject.cpp:118-122).</summary>
+    public Vector3 Dir;
     /// <summary>SkillTargetRecord::FUN_1417591b0 (skillrecord.cpp:143), run after a hit: an owner that is MyPC in the skill
     /// state (0x10) arms that state's pause from the tag (StateSkill::ArmPauseFromTag, stateskill.cpp:1311-1317; the HUD's
     /// own tags set it, Ms2.Ui.Skills.SkillPauseEvent); null for a tag that cannot arm one.</summary>
@@ -60,8 +63,8 @@ public readonly record struct TombHit(TombstoneRequest Request, int HitSound, Ve
 /// m_3f0 is a tree keyed by the record pointer, so its order is the heap's; here it is the registration order.
 /// The registrations come from the own cast's magics (<see cref="OwnTagMagics"/>); the magics of the 0x3d mode 0 cast records
 /// (scenestategame.cpp:5509) are not the local player's (FUN_141464410), so they register nothing.
-/// The field markers' loop runs first (<see cref="RunMarkers"/>).
-/// STILL-OPEN: the movers' part (m_738).
+/// The field markers' loop runs first (<see cref="RunMarkers"/>), the movers' after the tombs' (<see cref="RunMovers"/>), and
+/// the areas are emptied last (<see cref="End"/>).
 /// </summary>
 public sealed class TombTagPass
 {
@@ -160,9 +163,18 @@ public sealed class TombTagPass
         return hits.Count;
     }
 
-    /// <summary>The pass over <paramref name="tombs"/>: each hit goes to <paramref name="hits"/> (cleared first); the areas are
-    /// emptied. Returns the number of hits.</summary>
+    /// <summary>The pass over <paramref name="tombs"/> then the end of the pass (<see cref="End"/>): each hit goes to
+    /// <paramref name="hits"/> (cleared first). Returns the number of hits.</summary>
     public int Run(ReadOnlySpan<TombTarget> tombs, List<TombHit> hits)
+    {
+        int n = RunTombs(tombs, hits);
+        End();
+        return n;
+    }
+
+    /// <summary>The tombs' loop (:9319-9375) with the same areas (not emptied here): each hit goes to <paramref name="hits"/>
+    /// (cleared first). Returns the number of hits.</summary>
+    public int RunTombs(ReadOnlySpan<TombTarget> tombs, List<TombHit> hits)
     {
         hits.Clear();
         if (areas.Count == 0) return 0;
@@ -180,7 +192,33 @@ public sealed class TombTagPass
                 break;
             }
         }
-        areas.Clear();
         return hits.Count;
     }
+
+    /// <summary>
+    /// The movers' loop (worldservice_1.cpp:9378-9391), after the tombs' and with the same areas (not emptied here): each home
+    /// ball of the world's movers (m_738) is tested against the areas in order until one accepts, and
+    /// CUGCBallObject::FUN_140ded420 (ugcballobject.cpp:107-132) accepts every area, hit or not, so only the first area is
+    /// tested. A hit sends the ball's HomeAction (7, 3) with the record's direction (<see cref="TagRecord.Dir"/>) and the
+    /// direction to <paramref name="playerPosition"/>; the record keeps no entity, so the same area kicks again on the next
+    /// pass. The kicks are added to <paramref name="kicks"/> (not cleared). The balls go in the order they were added.
+    /// </summary>
+    public int RunMovers(UgcBallManager balls, Vector3 playerPosition, List<HomeActionBallHitRequest> kicks)
+    {
+        if (areas.Count == 0 || balls == null) return 0;
+        var (tag, area) = areas[0];
+        int n = 0;
+        var list = balls.All;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var b = list[i];
+            if (!b.TryKick(area, tag.Dir, playerPosition, out var f, out var d)) continue;
+            kicks.Add(new HomeActionBallHitRequest(b.ObjectId, f.X, f.Y, f.Z, d.X, d.Y, d.Z));
+            n++;
+        }
+        return n;
+    }
+
+    /// <summary>The end of the pass: the areas are emptied (m_3f0.RemoveAll, worldservice_1.cpp:9392).</summary>
+    public void End() => areas.Clear();
 }

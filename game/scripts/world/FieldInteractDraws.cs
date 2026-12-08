@@ -65,6 +65,7 @@ public sealed class FieldInteractDraws
     readonly Dictionary<ModelMesh, (Mesh Mesh, Material Glow)> spawnedMeshCache = new();
     readonly Dictionary<LiveInteractObject, List<Node>> outlined = new();   // the highlighted objects' outline copies
     readonly Dictionary<int, List<Node>> outlinedCubes = new();             // the highlighted map weapon cubes' (cell key)
+    readonly Dictionary<string, List<Node>> outlinedBanners = new(StringComparer.Ordinal);   // the highlighted ugc banners' (entity id)
     readonly List<Node> playerOutline = new();                              // the local player's, in black
     static StandardMaterial3D outlineColour, outlineBlack;
 
@@ -76,6 +77,8 @@ public sealed class FieldInteractDraws
     public Func<Node> Player { get; set; }
     /// <summary>A map cube's instances (FieldBuilder.MapCube.Draws) by cell key; null for none.</summary>
     public Func<int, IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)>> CubeDraws { get; set; }
+    /// <summary>A ugc banner entity's drawn instances (world/FieldBannerDraws.DrawsOf) by entity id; null for none.</summary>
+    public Func<string, IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)>> BannerDraws { get; set; }
 
     /// <summary>The outline copies drawn now (the player's included); none while nothing is highlighted.</summary>
     public int OutlineCopies
@@ -85,6 +88,7 @@ public sealed class FieldInteractDraws
             int n = playerOutline.Count;
             foreach (var l in outlined.Values) n += l.Count;
             foreach (var l in outlinedCubes.Values) n += l.Count;
+            foreach (var l in outlinedBanners.Values) n += l.Count;
             return n;
         }
     }
@@ -194,6 +198,8 @@ public sealed class FieldInteractDraws
         outlined.Clear();
         foreach (var l in outlinedCubes.Values) Free(l);
         outlinedCubes.Clear();
+        foreach (var l in outlinedBanners.Values) Free(l);
+        outlinedBanners.Clear();
         UpdateOutline();
         model = null;
     }
@@ -359,23 +365,38 @@ public sealed class FieldInteractDraws
     public void HighlightCube(int key, bool on)
     {
         if (outlinedCubes.Remove(key, out var old)) Free(old);
-        if (on)
-        {
-            var copies = new List<Node>();
-            if (Outline != null && CubeDraws?.Invoke(key) is { } draws)
-            {
-                outlineColour ??= OutlineMaterial(new Color(0, 1, 0));
-                if (OutlineParent != null && GodotObject.IsInstanceValid(OutlineParent))
-                    foreach (var (mm, _, xf) in draws)
-                    {
-                        var copy = new MeshInstance3D { Name = "Outline", Mesh = mm.Mesh, Transform = xf, Layers = OutlinePass.Bit, MaterialOverride = outlineColour, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-                        OutlineParent.AddChild(copy);
-                        copies.Add(copy);
-                    }
-            }
-            outlinedCubes[key] = copies;
-        }
+        if (on) outlinedCubes[key] = InstanceOutline(CubeDraws?.Invoke(key));
         UpdateOutline();
+    }
+
+    /// <summary>
+    /// RegistUgcAction::HighlightUgcEntity (@0x140959d70, actionkeyobject.cpp:1801-1806): SetEntityHighlight(entity id, on, 1,
+    /// false) on the polled ugc banner entity (RegistUgcAction::vfunc_1 :1763-1776 switches it off on the old one and on on
+    /// the new one; vfunc_3 :1756-1760 off as the action leaves). Its drawn instances get the same green outline copies as
+    /// <see cref="HighlightCube"/>; built only on a change.
+    /// </summary>
+    public void HighlightBanner(string entityId, bool on)
+    {
+        if (string.IsNullOrEmpty(entityId)) return;
+        if (outlinedBanners.Remove(entityId, out var old)) Free(old);
+        if (on) outlinedBanners[entityId] = InstanceOutline(BannerDraws?.Invoke(entityId));
+        UpdateOutline();
+    }
+
+    /// <summary>The outline copies (colour index 1, green) of a set of MultiMesh instances at their transforms.</summary>
+    List<Node> InstanceOutline(IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)> draws)
+    {
+        var copies = new List<Node>();
+        if (Outline == null || draws == null) return copies;
+        outlineColour ??= OutlineMaterial(new Color(0, 1, 0));
+        if (OutlineParent != null && GodotObject.IsInstanceValid(OutlineParent))
+            foreach (var (mm, _, xf) in draws)
+            {
+                var copy = new MeshInstance3D { Name = "Outline", Mesh = mm.Mesh, Transform = xf, Layers = OutlinePass.Bit, MaterialOverride = outlineColour, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                OutlineParent.AddChild(copy);
+                copies.Add(copy);
+            }
+        return copies;
     }
 
     void BuildOutline(LiveInteractObject o, List<Node> copies)
@@ -451,6 +472,7 @@ public sealed class FieldInteractDraws
         bool any = false;
         foreach (var l in outlined.Values) if (l.Count > 0) { any = true; break; }
         if (!any) foreach (var l in outlinedCubes.Values) if (l.Count > 0) { any = true; break; }
+        if (!any) foreach (var l in outlinedBanners.Values) if (l.Count > 0) { any = true; break; }
         if (any && playerOutline.Count == 0)
         {
             outlineBlack ??= OutlineMaterial(new Color(0, 0, 0));

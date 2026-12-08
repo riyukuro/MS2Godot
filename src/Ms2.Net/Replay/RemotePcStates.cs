@@ -218,7 +218,7 @@ public sealed class RemotePcStates
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
         StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b,
-        StateFallDamage = 0x1f, StatePlayInstrument = 0x2f, StateBanner = 0x3b, StateMicroGameRps = 0x3c, StateFishing = 0x2d, StateMicroGameCoupleDance = 0x45;
+        StateFallDamage = 0x1f, StateUseFurniture = 0x29, StatePlayInstrument = 0x2f, StateBanner = 0x3b, StateMicroGameRps = 0x3c, StateFishing = 0x2d, StateMicroGameCoupleDance = 0x45;
     /// <summary>StateFishing sub-states (statefishingdata.cpp:205,314,370,406,410).</summary>
     public const int SubFishingStart = 0x75, SubFishingIdle = 0x76, SubFishingBore = 0x77, SubFishingReelIn = 0x78, SubFishingEnd = 0x79;
     /// <summary>StateBanner::vfunc_2's subs (@0x140b7eff0): 0x97 shows the banner, 0x98 takes it down.</summary>
@@ -299,6 +299,15 @@ public sealed class RemotePcStates
     /// @0x140b7f150) gives 0.
     /// </summary>
     public Action<int> BannerChanged;
+    /// <summary>StateUseFurniture (0x29, stateusefurnituredata.cpp:167, 318): fired on enter with the furniture key and on exit.</summary>
+    public Action<string> FurnitureEntered;
+    public Action FurnitureLeft;
+    /// <summary>StateUseFurniture::vfunc_3 (@0x141283340, stateusefurnituredata.cpp:207-284), each frame after the record's
+    /// correction: the pose on the cube's bone, or StateIdle once the cube is gone (:278-283).</summary>
+    public Action FurnitureFrame;
+    /// <summary>StateUseFurnitureData::m_strKey (GetFurnitureKey @0x141284620).</summary>
+    public string FurnitureKey { get; private set; } = "";
+    string pendingFurnitureKey = "";
     /// <summary>StateBanner's m_spBannerData->m_nBanner (GetBannerId @0x140b7f3b0) and m_n10.</summary>
     public int BannerId { get; private set; }
     int bannerSub;
@@ -1083,6 +1092,8 @@ public sealed class RemotePcStates
         if (r.State == StateBanner) pendingBanner = ParseBannerId(r.GrabNode);
         // StateFishingData::vfunc_2 (@0x140dda390, statefishingdata.cpp:174-178): m_nRod = ParseUInt(m_str70)
         if (r.State == StateFishing) pendingFishingRod = ParseBannerId(r.GrabNode);
+        // StateUseFurnitureData::vfunc_2 (@0x141282b60, stateusefurnituredata.cpp:147): m_strKey = m_str70
+        if (r.State == StateUseFurniture) pendingFurnitureKey = r.GrabNode ?? "";
         // StateCoupleEmotionData::vfunc_2 (@0x140b7fbe0, statecoupleemotion.cpp:190-205): the emotion (m_n64) and the
         // StateSyncObjectCoupleEmotion fields (requester, partner, animation, end angles, start)
         if (r.State == StateCoupleEmotion) { CoupleEmotion = r.SkillId; CoupleTail = r.SpecialTail; }
@@ -1670,6 +1681,12 @@ public sealed class RemotePcStates
                 bannerSub = subs[s];
                 BannerChanged?.Invoke(BannerId);
                 break;
+            case StateUseFurniture:
+                // StateUseFurniture::vfunc_4 (@0x141282ca0, stateusefurnituredata.cpp:167-204)
+                FurnitureKey = pendingFurnitureKey ?? "";
+                pc.AnimSpeed = 1f;                            // State::vfunc_4 -> State::vfunc_10
+                FurnitureEntered?.Invoke(FurnitureKey);
+                break;
             case StateEmotionIdle:
                 pc.AnimSpeed = 1f;
                 EmotionIdleEnter();
@@ -1731,6 +1748,12 @@ public sealed class RemotePcStates
                 bannerSub = 0;
                 subs[s] = 0;
                 BannerChanged?.Invoke(0);
+                break;
+            case StateUseFurniture:
+                // StateUseFurniture::vfunc_5 (@0x141284050, stateusefurnituredata.cpp:318-358)
+                FurnitureKey = "";
+                subs[s] = 0;
+                FurnitureLeft?.Invoke();
                 break;
             case StateEmotion:
                 // StateEmotion::vfunc_5 (@0x1417c3cb0, stateemotionidle.cpp:244-252): m_n10 0, the offsets 0 and, unless the
@@ -1967,6 +1990,7 @@ public sealed class RemotePcStates
                 break;
             case StateEmotionIdle: EmotionIdleFrame(dt); break;
             case StateCoupleEmotion: CoupleFrame?.Invoke(dt); break;
+            case StateUseFurniture: FurnitureFrame?.Invoke(); break;
             case StateMicroGameRps: RpsFrame(); break;
             case StatePlayInstrument: PlayInstrumentFrame?.Invoke(dt); break;
             case StateMicroGameCoupleDance: CoupleDanceFrame(); break;

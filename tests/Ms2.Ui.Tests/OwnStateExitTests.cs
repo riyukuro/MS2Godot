@@ -61,7 +61,7 @@ public class OwnStateExitTests
         {
             [StateExitCause.AtOnce] = 14, [StateExitCause.Fallback] = 1, [StateExitCause.InputStep] = 1, [StateExitCause.Timer] = 1,
             [StateExitCause.SequenceEnd] = 2, [StateExitCause.NoSelfExit] = 2, [StateExitCause.CastingBar] = 4,
-            [StateExitCause.Body] = 13, [StateExitCause.Apart] = 4, [StateExitCause.NotOwn] = 12, [StateExitCause.Later] = 7,
+            [StateExitCause.Body] = 13, [StateExitCause.Apart] = 5, [StateExitCause.NotOwn] = 12, [StateExitCause.Later] = 6,
         }));
         // the pc registers one class per id (pc.cpp:668-721)
         var own = OwnStateExit.Classes.Where(r => r.Id >= 0 && r.Cause != StateExitCause.NotOwn).GroupBy(r => r.Id);
@@ -289,8 +289,9 @@ public class OwnStateExitTests
     /// State's 1. StatePush (0x15, statemanager.cpp:871) and StateObserver (0x3f, stateobserver.cpp:259) set it to 0 too.</summary>
     [Test] public void ServerStatesTakeHitsByTheirOwnFlag()
     {
-        var none = new HashSet<string> { "StateStun", "StatePvPWinLose", "StateUseFurniture", "StateGrabTarget", "StateFishing", "StateClimb", "StateSwimDash", "StateJumpTo" };
+        var none = new HashSet<string> { "StateStun", "StatePvPWinLose", "StateGrabTarget", "StateFishing", "StateClimb", "StateSwimDash", "StateJumpTo" };
         Assert.That((OwnStateExit.TakesHits(0x15), OwnStateExit.TakesHits(0x3f)), Is.EqualTo((false, false)), "StatePush, StateObserver");
+        Assert.That(OwnStateExit.TakesHits(0x29), Is.False, "StateUseFurniture, run apart (UseFurnitureState)");
         var rows = OwnStateExit.Classes.Where(r => r.Id > 0 && r.Cause is not (StateExitCause.Body or StateExitCause.NotOwn or StateExitCause.Apart)).ToList();   // the body runs the others
         Assert.That(rows.Select(r => r.Class), Is.SupersetOf(none));
         foreach (var r in rows)

@@ -210,6 +210,8 @@ public sealed class FieldNpcs
         readonly AnimationPlayer player;
         public FieldEntity Entity { get; }
         public readonly Node3D Root;
+        /// <summary>The model it draws (its scene root's name and transform, its bones).</summary>
+        public ModelData Model => model.md;
 
         /// <summary>The sequence it plays (m_currentSequenceID's name), null before the first.</summary>
         public string Sequence { get; private set; }
@@ -294,6 +296,9 @@ public sealed class FieldNpcs
     /// is also in <see cref="TriggerActors"/>.</summary>
     public readonly Dictionary<FieldEntity, TriggerActor> ReactionActors = new();
 
+    /// <summary>An asset catalog id's prefix (<see cref="AssetIndex.RelPath"/>).</summary>
+    public const string LlidPrefix = "urn:llid:";
+
     /// <summary>The field's actor entities (client placed).</summary>
     public void PlaceActors(Node3D parent, FieldMap map)
     {
@@ -330,13 +335,17 @@ public sealed class FieldNpcs
     /// an MS2InteractActor entity whose KfmAsset is "urn:gamebryo-animation:" + the add's animation file, the kfm of that name
     /// (<see cref="Mount.FindModel"/>: the field chests' interaction_chestA_01 and _02 are map models), at the entity's position,
     /// z rotation and scale. It plays the entity's InitialSequence and is drawn whatever its IsVisible, as a placed interact
-    /// actor is (<see cref="PlaceActors"/>); the caller keeps it (world/FieldInteractDraws). Null, counted in
-    /// <see cref="Missing"/>, when the packs have no kfm of that name.
+    /// actor is (<see cref="PlaceActors"/>); the caller keeps it (world/FieldInteractDraws). A "urn:llid:" name (an actor
+    /// preset's KfmAsset: the preset function cubes, world/FieldCubes.Animated) is the asset catalog's, resolved as
+    /// <see cref="PlaceActors"/> resolves a placed actor's. Null, counted in <see cref="Missing"/>, when the packs have no
+    /// such kfm.
     /// </summary>
     public TriggerActor PlaceSpawned(Node3D parent, FieldEntity e, string kfmName)
     {
         if (parent == null || e == null || string.IsNullOrEmpty(kfmName)) return null;
-        var (archive, entry) = Mount.FindModel(packs, kfmName.ToLowerInvariant() + ".kfm");
+        var (archive, entry) = kfmName.StartsWith(LlidPrefix, StringComparison.OrdinalIgnoreCase)
+            ? assets.Resolve(kfmName)
+            : Mount.FindModel(packs, kfmName.ToLowerInvariant() + ".kfm");
         var m = archive == null ? null : Model(archive, entry);
         if (m == null) { Missing++; return null; }
         var root = Place(parent, m.Value, e.Name ?? "Actor", e, (float)e.Scale, Array.Empty<string>());

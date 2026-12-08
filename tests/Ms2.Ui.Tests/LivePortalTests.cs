@@ -595,7 +595,9 @@ public class LivePortalTests
         portals.Apply(Add(7));
         Enter(action);
         Assert.That(host.Sent, Is.Empty);
-        Assert.That(host.Open, Has.Count.EqualTo(1));
+        // no privilege: the client's no-permission box, nothing left as still-open
+        Assert.That(host.Boxes, Is.EqualTo(new[] { (0x656, 0, "") }));
+        Assert.That(host.Open, Is.Empty);
         Assert.That(action.LastUsed, Is.EqualTo(7));
         // without the prop the same portal moves
         var (host2, action2, portals2) = Field(Xblock(7));

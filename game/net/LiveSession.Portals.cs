@@ -23,6 +23,9 @@ public partial class LiveSession
     public PortalAction PortalAction => portalAction ??= new PortalAction(new PortalHost(this));
     /// <summary>ShowSystemNotice(text, 1, 1); the HUD sets it.</summary>
     public Action<string> SystemNoticeSink;
+    /// <summary>CUIService::ShowLackMeratAsk (FUN_141add1f0), build notice 0x22's box (ShowBuildNotice,
+    /// cubemapinformationservice_head.cpp:308-311); the HUD sets it.</summary>
+    public Action LackMeratAskSink;
     /// <summary>The RequestMoveField / RoomDungeon packets the portal action sent (a scripted run counts them).</summary>
     public int PortalSends { get; private set; }
     /// <summary>The server-placed moves of the own player so far (UserMoveByPortal of the own object: a portal, a GM coord move, a fall return).</summary>
@@ -175,7 +178,14 @@ public partial class LiveSession
         public void OpenDungeonRoomDialogRoom(int portalId) => s.OpenDungeonRoomDialogRoom?.Invoke(portalId);
         public void CloseDungeonRoomDialog() => s.CloseDungeonRoomDialog?.Invoke();
         /// <summary>MyPC::SendFunctionCube (@0x1415293b0, mypc.cpp:2835) via FUN_141529ae0 (:3075): flushes changed guide states before portal moves.</summary>
-        public void BeforeFieldMove() => s.SendGuideStates();
+        public void BeforeFieldMove() => s.SendChannelFunctionCube();
+        /// <summary>CHomePrivilege::FUN_14050d6f0 (@0x14050d6f0, homeprivilege.cpp:63-83): own house on this field with portalId in privilegePortal.</summary>
+        public bool HasHomePortalPrivilege(int portalId)
+        {
+            if (s.Home.HasNoHome) return false;
+            var info = s.Home.Info;
+            return info.Field20 == s.FieldId && s.UgcMaps()?.HasPortalPrivilege(info.Field20, info.Field24, portalId) == true;
+        }
     }
 
     /// <summary>MyPC's box listener (MyPC::OnMessage) for the portal move boxes.</summary>

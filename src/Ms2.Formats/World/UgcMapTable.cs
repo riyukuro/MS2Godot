@@ -77,6 +77,14 @@ public sealed class UgcMapTable
     /// </summary>
     public UgcGroup GroupOf(int mapId, int group) => mapId != 0 && Map(mapId) is { } g && g.TryGetValue(group, out var row) ? row : null;
 
+    /// <summary>CHomePrivilege::FUN_14050d6f0 (@0x14050d6f0, homeprivilege.cpp:63-83): whether <paramref name="portalId"/> is in the group's privilegePortal list.</summary>
+    public bool HasPortalPrivilege(int mapId, int group, int portalId) =>
+        GroupOf(mapId, group) is { PrivilegePortal: { Length: > 0 } portals } && Array.IndexOf(portals, portalId) >= 0;
+
+    /// <summary>CHomePrivilege::FUN_14050d550 (@0x14050d550, homeprivilege.cpp:36-59): whether <paramref name="npcId"/> is in the group's privilegeNPC list.</summary>
+    public bool HasNpcPrivilege(int mapId, int group, int npcId) =>
+        GroupOf(mapId, group) is { PrivilegeNpc: { Length: > 0 } npcs } && Array.IndexOf(npcs, npcId) >= 0;
+
     /// <summary>
     /// FUN_1408a0890 (@0x1408a0890, ugcmapdata_1.cpp:171-178): the group's sellType, or null without the map or the group.
     /// </summary>
@@ -131,6 +139,11 @@ public sealed class UgcMapTable
         /// (cubemapinformationservice_3.cpp:3206).</summary>
         public bool HideEmoticon { get; init; }
 
+        /// <summary>privilegePortal (ugcmapdata_2.cpp:250, homeprivilege.cpp:63 FUN_14050d6f0): portals allowed to this house's owner.</summary>
+        public int[] PrivilegePortal { get; init; } = Array.Empty<int>();
+        /// <summary>privilegeNPC (ugcmapdata_2.cpp:245, homeprivilege.cpp:36 FUN_14050d550): NPCs allowed to this house's owner.</summary>
+        public int[] PrivilegeNpc { get; init; } = Array.Empty<int>();
+
         /// <summary>FUN_1408ad2c0: the contract price item is meso (FUN_14053f8c0).</summary>
         public bool IsMeso(Func<int, bool> isMeso) => isMeso != null && isMeso(ContractPriceItemCode);
     }
@@ -158,6 +171,8 @@ public sealed class UgcMapTable
                 TrophyId = uint.TryParse((string)e.Attribute("trophyID"), out uint t) ? t : 0,
                 MaidCount = Int(e, "maidCount"),
                 TriggerCount = Int(e, "triggerCount"),
+                PrivilegePortal = Ints((string)e.Attribute("privilegePortal")),
+                PrivilegeNpc = Ints((string)e.Attribute("privilegeNPC")),
                 InstallNpcCount = Int(e, "installNpcCount"),
                 IndoorSizeType = (string)e.Attribute("indoorSizeType") ?? "",
                 HideEmoticon = Bool((string)e.Attribute("hideEmoticon")),

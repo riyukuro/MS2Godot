@@ -90,6 +90,12 @@ public sealed partial class FieldCubes : Node
         // the area rule's draw and collision (FUN_1410c3670, DrawsPlacedAt), the away (FUN_1410caf20: undrawn, and out of
         // collision unless ground), and the layer the body is on now
         public bool Shown = true, Colliding = true, Away, AwayOff, LayerOn = true;
+        // the NIF drawn (FieldCubes.Furniture.cs) and the last bone looked up on it, kept: the pose asks every frame
+        public ModelData Model;
+        public string BoneName;
+        public UseFurnitureState.BoneFind BoneFound;
+        public System.Numerics.Vector3 BonePos;
+        public System.Numerics.Matrix4x4 BoneRot;
     }
 
     /// <summary>The placed cubes drawn or collided now.</summary>
@@ -139,6 +145,7 @@ public sealed partial class FieldCubes : Node
         attached = false;
         cells.Changed -= OnChanged;
         cells.AreaApplied -= OnArea;
+        DetachAnimatedTracker();
     }
 
     List<(int, Ms2.Net.Packets.CubeItemInfo)> PlacedItems()
@@ -191,10 +198,12 @@ public sealed partial class FieldCubes : Node
         if (d == null) { NoItem++; return null; }
         // HasFunctionCube (:2619): the function cube's entity, its preset or MS2FunctionCubeKFM / NIF (:2640-2650)
         string library = "MS2CubeProp";
+        bool animatedFuncCube = false;
         if (d.InstallObjCode != 0 && cells.InstallObjectOf?.Invoke(itemId) is { Object.Cube.Enabled: true } fc)
         {
             if (!FunctionCubeDrawn(fc.Object.Cube, d.InstallPreset)) { FunctionCubes++; return null; }
-            library = "MS2FunctionCubeNIF";
+            animatedFuncCube = fc.Object.Cube.UseKfm != 0;
+            library = animatedFuncCube ? "MS2FunctionCubeKFM" : "MS2FunctionCubeNIF";
         }
         var (x, y, z) = CubeCell.Unpack(key);
         var raw = new XEntity { Id = "cube" + key.ToString(System.Globalization.CultureInfo.InvariantCulture) };
@@ -203,8 +212,6 @@ public sealed partial class FieldCubes : Node
         {
             flat = flats.Get(d.InstallPreset);
             raw.ModelName = d.InstallPreset;
-            // an actor preset (a KFM) is the animated function cube path, not drawn here
-            if (flat != null && library != "MS2CubeProp" && flat.Mixins.Contains("Actor")) { FunctionCubes++; return null; }
         }
         else
         {
@@ -238,7 +245,7 @@ public sealed partial class FieldCubes : Node
     {
         if (cube.ControlType == 3 && cube.UiFunction == 2) return false;
         if (cube.ControlType == 0xb) return false;
-        return !string.IsNullOrEmpty(preset) || cube.UseKfm == 0;
+        return true;
     }
 
     /// <summary>The group FUN_1410d0e30 puts the cube's PhysX in: the install's propCollisionGroup, 9 for 0 (fieldA8), when
@@ -255,11 +262,14 @@ public sealed partial class FieldCubes : Node
         var e = EntityOf(key, item.ItemId, rotation, out var d);
         if (e == null) return;
         var me = fb.PlacedModel(e, d.InstallAsset);
+        bool isKfmFunc = e.Raw.ModelName == "MS2FunctionCubeKFM" || (e.Flat != null && e.Flat.Mixins.Contains("Actor"));
         bool generate = d.InstallGeneratePhysX != 0;
-        if (me == null && !generate) { NoModel++; return; }
+        if (me == null && !isKfmFunc && !generate) { NoModel++; return; }
         var p = new Placed { Entity = e, Group = GroupOf(d, e) };
         var xf = ModelBuilder.ToGodot(e.Transform);
-        if (me != null) p.Node = Draw(e, me, xf);
+        if (isKfmFunc) p.Node = TrySpawnAnimatedFunctionCube(key, e, d, item);
+        if (p.Node == null && me != null) { p.Node = Draw(e, me, xf); p.Model = me.Data; }
+        if (p.Node == null && !generate) { NoModel++; return; }
         p.Shown = cells.DrawsPlacedAt(key);
 
         var tag = new ShapeTag(e.Get("MapAttribute") ?? "", p.Group, Cell: FieldBuilder.CellOf(e));
@@ -336,8 +346,9 @@ public sealed partial class FieldCubes : Node
 
     void Remove(int key)
     {
+        RemoveAnimatedCube(key);
         if (!placed.Remove(key, out var p)) return;
-        if (p.Node != null) { parent.RemoveChild(p.Node); p.Node.QueueFree(); }
+        if (p.Node != null) { p.Node.GetParent()?.RemoveChild(p.Node); p.Node.QueueFree(); }   // a KFM actor sits under the actor parent
         if (p.Body != null) fb.Bodies.Remove(p.Body);
         if (p.Ground.IsValid) fb.NpcGround.RemoveBody(p.Ground);
         if (p.Overlap.IsValid) fb.TwoSided.RemoveBody(p.Overlap);

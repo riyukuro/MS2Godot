@@ -59,6 +59,9 @@ public interface IPortalHost
     /// <summary>MyPC::SendFunctionCube (@0x1415293b0, mypc.cpp:2835) called by FUN_141529ae0 (:3075) after the portal lock
     /// passes: flushes changed guide states before the RequestMoveField packet goes out.</summary>
     void BeforeFieldMove() { }
+    /// <summary>CHomePrivilege::FUN_14050d6f0 (@0x14050d6f0, homeprivilege.cpp:63-83): true when the local player's own house
+    /// is on the current field and its UGC group's privilegePortal list contains <paramref name="portalId"/>.</summary>
+    bool HasHomePortalPrivilege(int portalId) => false;
 }
 
 /// <summary>
@@ -431,12 +434,11 @@ public sealed class PortalAction
 
     /// <summary>
     /// PortalAction::vfunc_2 (the action key, actionkeyobject.cpp:905): the portal becomes the last used; a house portal
-    /// (entity prop 0xe725ea17, IsHomePrivilege) without the house privilege shows box 0x656 and stops, before the owner and
-    /// type branches (actionkeyobject.cpp:918-925); then by its owner and type.
-    /// STILL-OPEN: the privilege itself (CHomePrivilege::FUN_14050d6f0, homeprivilege.cpp:63: the own house's map is this
-    /// field and its UGC group's privilegePortal list holds the portal) needs the house info and the UGC group table, neither
-    /// ported, so a house portal sends nothing; an owned portal other than type 0xb needs the cube map (RequestMoveFromCube,
-    /// or UsePortal when no cube is in front) and sends nothing.
+    /// (entity prop 0xe725ea17, IsHomePrivilege) without the house privilege (<see cref="IPortalHost.HasHomePortalPrivilege"/>,
+    /// CHomePrivilege::FUN_14050d6f0 homeprivilege.cpp:63) shows box 0x656 and stops, before the owner and type branches
+    /// (actionkeyobject.cpp:918-925); then by its owner and type.
+    /// STILL-OPEN: an owned portal other than type 0xb needs RequestMoveFromCube (or UsePortal when no cube is in front)
+    /// and sends nothing.
     /// </summary>
     public void Use()
     {
@@ -444,9 +446,9 @@ public sealed class PortalAction
         var p = Current;
         if (p == null || !p.HasEntity) return;
         LastUsed = p.Id;
-        if (p.HomePrivilege)
+        if (p.HomePrivilege && !host.HasHomePortalPrivilege(p.Id))
         {
-            host.StillOpen($"portal {p.Id}: house privilege (the own house's map and its UGC group's privilegePortal list); box 0x656 when denied");
+            host.ShowCommonBox(0x656, 0, "");
             return;
         }
         if (p.Owner != 0)

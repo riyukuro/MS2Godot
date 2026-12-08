@@ -124,6 +124,9 @@ public partial class Player : ISkillMotionOwner
         // a skill key in StateFishing (its vfunc_8's FUN_1417b9460, statefishingdata.cpp:381 → vfunc_102 → vfunc_59(0x10)) leaves
         // it with StateFishing::vfunc_5 (:225-246): the rod off, mode 1 sent while fishing, the cast bar and the float dialog closed
         else if (State == MoveState.Fishing) Enter(MoveState.Idle);
+        // the seated cast (StateUseFurniture::vfunc_8 -> vfunc_102 -> vfunc_59(0x10), stateusefurnituredata.cpp:307-313) leaves
+        // the furniture with StateUseFurniture::vfunc_5 (:318-358: the end effect, mode 5, the saved position)
+        else if (State == MoveState.UseFurniture) Enter(MoveState.Idle);
         if (Mount != null) Mount.PlayCast(key, speed);
         else
         {

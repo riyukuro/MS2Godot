@@ -245,6 +245,22 @@ public sealed class FieldBuilder
     /// <summary>The drawn instances of every field lift, which SetActive(0)'s 500 ms fade draws alone.</summary>
     public readonly Dictionary<FieldEntity, List<FadeDraw>> LiftableFadeDraws = new();
 
+    /// <summary>
+    /// The instances (drawn and shadow-only) of every ugc banner entity (MS2UccProp, WorldService::RebuildUgcBanners
+    /// worldservice_1.cpp:8760-8774), for world/FieldBannerDraws: UgcBannerObject::SetVisible sets the entity's IsVisible
+    /// (0xa0b6b179) and its collision group (ugcbannerobject.cpp:38-45, FUN_140b60e40).
+    /// </summary>
+    public readonly Dictionary<FieldEntity, List<(MultiMesh Mm, int Index)>> BannerMeshDraws = new();
+    /// <summary>The drawn instances (no shadow-only ones) of every ugc banner entity at their load transform, which the
+    /// RegistUgcAction highlight outlines (HighlightUgcEntity, actionkeyobject.cpp:1801-1806).</summary>
+    public readonly Dictionary<FieldEntity, List<(MultiMesh Mm, int Index, Transform3D Xf)>> BannerOutlineDraws = new();
+    /// <summary>The colliders of every ugc banner entity: its own body, whose group SetVisible switches (5 hidden, its
+    /// PropCollisionGroup shown; FUN_140b60e40, unit_140b602f0_gamerankingitemtail.cpp:109-121).</summary>
+    public readonly Dictionary<FieldEntity, TriggerCollider> BannerColliders = new();
+
+    /// <summary>A ugc banner entity (the MS2UccProp mixin, model 0xc7f9dd65).</summary>
+    public static bool IsUgcBanner(FieldEntity e) => e.HasMixin(Ms2.Ui.MouseInteract.UgcBannerMixin);
+
     /// <summary>A field lift (CLiftableObject, the MS2Liftable mixin; the field load's model 0x32767dd).</summary>
     public static bool IsLiftable(FieldEntity e) => e.HasMixin(Ms2.Ui.LiftableObjects.Model);
 
@@ -322,6 +338,11 @@ public sealed class FieldBuilder
             if (!SearchIndexMeshDraws.TryGetValue(e, out var own)) SearchIndexMeshDraws[e] = own = new List<(MultiMesh, int)>();
             own.Add((mm, index));
         }
+        if (IsUgcBanner(e))
+        {
+            if (!BannerMeshDraws.TryGetValue(e, out var own)) BannerMeshDraws[e] = own = new List<(MultiMesh, int)>();
+            own.Add((mm, index));
+        }
         if (!IsTriggerDrawn(e)) return;
         if (!TriggerMeshDraws.TryGetValue(e, out var list)) TriggerMeshDraws[e] = list = new List<(MultiMesh, int)>();
         list.Add((mm, index));
@@ -349,6 +370,11 @@ public sealed class FieldBuilder
         {
             if (!BreakableFadeDraws.TryGetValue(e, out var own)) BreakableFadeDraws[e] = own = new List<FadeDraw>();
             own.Add(new FadeDraw { Mm = mm, Index = index, Mesh = mesh, Parent = parent, NotReceiving = notReceiving, LightOff = lightOff });
+        }
+        if (IsUgcBanner(e))
+        {
+            if (!BannerOutlineDraws.TryGetValue(e, out var own)) BannerOutlineDraws[e] = own = new List<(MultiMesh, int, Transform3D)>();
+            own.Add((mm, index, xf));
         }
         if (IsLiftable(e))
         {
@@ -849,7 +875,10 @@ public sealed class FieldBuilder
                     bool portal = e.HasMixin("Portal");
                     bool asEffect = ea != null && ee != null && (portal ? e.IsEffectModel(ea, me.Data) : e.PlaysAsEffect(ea, me.Data));
                     if (portal && !asEffect) PortalsNotFollowing++;
-                    bool shown = e.Bool("IsVisible", true) || stateShown.Contains(e);
+                    // a ugc banner's entity is built whatever its load IsVisible too: UgcBannerObject::SetVisible shows and
+                    // hides it (ugcbannerobject.cpp:38-45; world/FieldBannerDraws hides the ones loaded hidden).
+                    // STILL-OPEN: a banner model drawn as an animated prop (Elsewhere) keeps its load IsVisible
+                    bool shown = e.Bool("IsVisible", true) || stateShown.Contains(e) || (IsUgcBanner(e) && !me.Elsewhere);
                     if (me.Particles != null && shown && !asEffect)
                     {
                         if (IsStatic(e)) StaticParticleModels.Add(e.ModelName);
@@ -884,12 +913,15 @@ public sealed class FieldBuilder
                 // a vibrate object's colliders also get a body of their own: its break and return switch their group
                 // (CEntityVibrator, entityvibrator.cpp:338-342 and the return's SetEntityCollisionGroup)
                 bool vibrate = !trigger && IsVibrate(e);
+                // a ugc banner's colliders get a body of their own too: SetVisible moves them to group 5 and back
+                // (UgcBannerObject::SetVisible, ugcbannerobject.cpp:38-45)
+                bool banner = !trigger && !vibrate && IsUgcBanner(e);
                 // an interact mesh with a reactable model: its NIF PhysX shapes get a body of their own, which the swap to
                 // asset B takes out of the world (InteractColliders). One with no twin (ReactableTwin) keeps its own model's
                 // draws, so it keeps their shapes too
-                bool swaps = !trigger && !vibrate && !disabled && !e.Bool("GeneratePhysX")
+                bool swaps = !trigger && !vibrate && !banner && !disabled && !e.Bool("GeneratePhysX")
                              && reactableModels.TryGetValue(e, out var swapTo) && ReactableTwin(e, swapTo, playedAsEffect, out _) != null;
-                bool searchable = !trigger && !vibrate && !swaps && SearchIndexOf(e) != 0;
+                bool searchable = !trigger && !vibrate && !banner && !swaps && SearchIndexOf(e) != 0;
                 int group = (int)e.Number("PropCollisionGroup");
                 // MyPC::FUN_141524a80 (mypc.cpp:2353-2366): a state sync taken while standing on a MS2CubeProp whose
                 // IsFallReturn is set and whose PropCollisionGroup is 9 or 8 carries the cube's cell. Its shapes carry the
@@ -909,13 +941,14 @@ public sealed class FieldBuilder
                 TriggerCollider tc = null;
                 FieldBody Body(int at)
                 {
-                    if (!trigger && !vibrate && !swaps && !searchable) return Chunk(e.Position, at);
+                    if (!trigger && !vibrate && !banner && !swaps && !searchable) return Chunk(e.Position, at);
                     if (tc == null)
                     {
                         tc = new TriggerCollider { Group = group, Overlap = twoSided };
                         tc.Body = bodies.Create(disabled ? 0u : 1u << at, 0, at);
                         if (vibrate) VibrateColliders[e] = tc;
                         else if (trigger) TriggerColliders[e] = tc;
+                        else if (banner) BannerColliders[e] = tc;
                         else if (swaps) InteractColliders[e] = new InteractCollider { A = tc };
                         else SearchIndexColliders[e] = tc;
                     }
