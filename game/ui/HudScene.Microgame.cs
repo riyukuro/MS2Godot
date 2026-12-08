@@ -166,6 +166,7 @@ public partial class HudScene
                 if (player.Rps.Active) player.LeaveRps();
                 if (player.Dance.Active) player.LeaveDance();
             }
+            Net.LiveBanners.SetOwn(0);
             FreeMovie(ref microRpsMovie);
             FreeMovie(ref microDanceMovie);
             FreeMovie(ref microDanceMessageMovie);
