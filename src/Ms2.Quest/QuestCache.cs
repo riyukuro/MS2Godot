@@ -10,11 +10,16 @@ public sealed partial class QuestTable
         $"{string.Join(",", languages)}|{locale}|{string.Join(",", featuresOff.OrderBy(f => f, StringComparer.Ordinal))}";
 
     /// <summary>
-    /// The cache configuration of an enabled-feature load: the string languages in order, the locale, and the features
-    /// turned on (the whitelist CFeatureManager::IsFeatureEnabledByName uses, featuremanager.cpp:832).
+    /// The cache configuration of an enabled-feature load: the string languages in order, the locale, and a hash of the
+    /// features turned on (the whitelist CFeatureManager::IsFeatureEnabledByName uses, featuremanager.cpp:832). Hashing keeps
+    /// the key well under CacheFile.KeyOf's 4096-byte header limit so sibling-language caches are preserved on write.
     /// </summary>
-    public static string CacheConfigEnabled(string[] languages, string locale, IEnumerable<string> featuresOn) =>
-        $"{string.Join(",", languages)}|{locale}|on:{string.Join(",", featuresOn.OrderBy(f => f, StringComparer.Ordinal))}";
+    public static string CacheConfigEnabled(string[] languages, string locale, IEnumerable<string> featuresOn)
+    {
+        var joined = string.Join(",", featuresOn.OrderBy(f => f, StringComparer.Ordinal));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(joined))).ToLowerInvariant();
+        return $"{string.Join(",", languages)}|{locale}|on:{hash}";
+    }
 
     public static string CacheBuild => CacheStore.Build(typeof(QuestTable).Assembly);
 

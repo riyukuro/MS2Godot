@@ -140,4 +140,44 @@ public class QuestCacheTests
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
+
+    /// <summary>
+    /// CacheConfigEnabled hashes the enabled feature list so the full CacheStore.Key stays well below CacheFile.KeyOf's
+    /// 4096-byte header cap; writing a second language's quest and mission caches must keep the first language's files.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EnabledCacheKeysFitHeaderCapAndPreserveSiblingLanguages()
+    {
+        var data = DataSets.Dir();
+        var packs = new PackSet(data);
+        var locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs);
+        var on = Ms2.Ui.LobbyFeatures.Enabled(packs);
+        var langsA = new GameStrings(packs, "en").Languages;
+        var langsB = new[] { "kr" };
+        var dir = Path.Combine(Path.GetTempPath(), "ms2-questcache-keylen-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new CacheStore(dir);
+            Assert.That(QuestTable.BuildCacheEnabled(packs, langsA, locale, on, store), Is.True);
+            Assert.That(FieldMissions.BuildCacheEnabled(packs, langsA, locale, on, store), Is.True);
+
+            var cfgA = QuestTable.CacheConfigEnabled(langsA, locale, on);
+            var questsKeyA = CacheStore.Key("quests", cfgA, QuestTable.CacheBuild);
+            var missionsKeyA = CacheStore.Key("missions", cfgA, QuestTable.CacheBuild);
+            Assert.That(System.Text.Encoding.UTF8.GetByteCount(questsKeyA), Is.LessThanOrEqualTo(4096));
+            Assert.That(CacheFile.KeyOf(store.PathOf("quests", questsKeyA)), Is.EqualTo(questsKeyA));
+            Assert.That(CacheFile.KeyOf(store.PathOf("missions", missionsKeyA)), Is.EqualTo(missionsKeyA));
+
+            // Writing a second language's cache in the same store must preserve the first language's same-build files
+            Assert.That(QuestTable.BuildCacheEnabled(packs, langsB, locale, on, store), Is.True);
+            Assert.That(FieldMissions.BuildCacheEnabled(packs, langsB, locale, on, store), Is.True);
+            Assert.That(store.Has("quests", questsKeyA), Is.True, "sibling-language quests cache must stay");
+            Assert.That(store.Has("missions", missionsKeyA), Is.True, "sibling-language missions cache must stay");
+
+            QuestTable.LoadEnabled(packs, langsA, locale, on, store, out var hitA);
+            Assert.That(hitA.Source, Is.EqualTo("cache"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
 }
