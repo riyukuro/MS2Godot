@@ -575,8 +575,8 @@ public sealed class BeautyShopDialogController : UiController
     /// saleTag (when !my) and saleLock (FUN_140f02860). Returns null when the item has no data or its required achieve is absent.</summary>
     object BuildItemRow(BeautyShopItem row, bool my)
     {
-        if (row == null || row.ItemId == 0 || ItemInfo == null) return null;
-        var info = ItemInfo(row.ItemId);
+        if (row == null || row.ItemId == 0) return null;
+        var info = ItemInfo != null ? ItemInfo(row.ItemId) : ItemColoringPayload.BuildBeautyItemInfo(Model?.Tables, row.ItemId);
         if (info == null) return null;
         if (!TryCheckRowLock(row, PlayerLevel(), out bool locked)) return null;
         var members = new List<(string, object)>(info.Count + 4);

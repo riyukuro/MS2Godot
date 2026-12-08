@@ -1636,4 +1636,74 @@ public class BeautyShopDialogTests
         var chk = rHair.Host.Get(customStyle, "m_checkPreviewWithCap");
         Assert.That(Rt.ToBoolean(rHair.Host.Get(chk, "enabled")), Is.True);
     }
+
+    /// <summary>WriteItemInfo (@0x140f324f0, unit_140f32290_charactercustomizepayloadwriters.cpp:128-145):
+    /// sets editable from ItemModelHead::FUN_1405471d0 (CapEditable) instead of hardcoding false.</summary>
+    [Test, GameData]
+    public void BuildItemRowSetsEditableFromItemModelCapEditable()
+    {
+        var r = new Rig();
+        var tables = r.Model.Tables;
+        int editableId = 0, plainId = 0;
+        for (int id = 10200000; id < 10300000 && (editableId == 0 || plainId == 0); id++)
+        {
+            var d = tables.Items.Get(id);
+            if (d == null) continue;
+            var m = tables.ItemModels.ForItem(d);
+            if (m == null) continue;
+            if (m.CapEditable && editableId == 0) editableId = id;
+            else if (!m.CapEditable && plainId == 0) plainId = id;
+        }
+        // Fallback across cap range if all hair presets share one CapEditable flag on a data set
+        for (int id = 11300000; id < 11320000 && (editableId == 0 || plainId == 0); id++)
+        {
+            var d = tables.Items.Get(id);
+            if (d == null) continue;
+            var m = tables.ItemModels.ForItem(d);
+            if (m == null) continue;
+            if (m.CapEditable && editableId == 0) editableId = id;
+            else if (!m.CapEditable && plainId == 0) plainId = id;
+        }
+        Assert.That(editableId, Is.Not.EqualTo(0), "test data must contain a CapEditable item");
+        Assert.That(plainId, Is.Not.EqualTo(0), "test data must contain a non-CapEditable item");
+
+        var me = new MyCharacter
+        {
+            User = new UserBlock { Level = 10 },
+            Equips = new List<EquipItem> { new() { Uid = 10, Id = plainId, Slot = EquipSlot.HR } },
+            Outfit2 = new List<EquipItem>(),
+        };
+        var cust = new BeautyCustomize(new BeautyOwnAvatar(me, _ => 0))
+        {
+            SlotOfId = _ => EquipSlot.HR,
+            HasItemData = id => tables.Items.Get(id) != null,
+        };
+        Assert.That(cust.Init(), Is.True);
+
+        r.C.Customize = cust;
+        r.C.SlotOfKind = BeautyStyleDialogController.SlotOfKind;
+        r.C.PlayerLevel = () => 10;
+        r.C.HasItemData = id => tables.Items.Get(id) != null;
+
+        r.C.OnPacket(new BeautyShopPacket(0)
+        {
+            Kind = BeautyShopDialogController.PageItems,
+            SlotCount = 3,
+            Context = 9,
+            Shop = new BeautyShopData(7, BeautyShopDialogController.KindHair, 0, false, 0, 0, false, Pay, Recolor),
+            Items = new[]
+            {
+                new BeautyShopItem(plainId, 0, 0, 0, 0, new BeautyPayment(1, 0, 530, "")),
+                new BeautyShopItem(editableId, 0, 0, 0, 0, new BeautyPayment(1, 0, 530, "")),
+            },
+        });
+        for (int i = 0; i < 3; i++) r.Host.Player.Tick();
+
+        Assert.That(r.C.BuiltItemIds, Is.EqualTo(new[] { plainId, editableId }));
+        var dp = r.Host.Get(r.Host.Get(r.Host.Child("m_customStyle"), "m_items"), "dataProvider");
+        var row0 = r.Host.Invoke(dp, "requestItemAt", 0);
+        var row1 = r.Host.Invoke(dp, "requestItemAt", 1);
+        Assert.That(Rt.ToBoolean(r.Host.Get(row0, "editable")), Is.False, "non-CapEditable item must have editable = false");
+        Assert.That(Rt.ToBoolean(r.Host.Get(row1, "editable")), Is.True, "CapEditable item must have editable = true");
+    }
 }

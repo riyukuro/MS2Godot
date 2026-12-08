@@ -340,18 +340,8 @@ public partial class HudScene
     }
 
     /// <summary>WriteItemInfo (@0x140f324f0, charactercustomizepayloadwriters.cpp:128-146) shared by BeautyShopDialog and BeautyStyleDialog.</summary>
-    IReadOnlyList<(string Name, object Value)> BuildBeautyItemInfo(int id)
-    {
-        var t = hudModel.Tables;
-        var d = t.Items.Get(id);
-        if (d == null) return null;
-        int group = t.ItemModels.Get(d.ItemPreset)?.FirstSlotType ?? 0;
-        return new (string, object)[]
-        {
-            ("itemname", t.ItemName(id)), ("itemid", id.ToString()), ("iconpath", Ms2.Net.Packets.ItemIcon.Path(id, d.SlotIcon)),
-            ("editable", false), ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
-        };
-    }
+    IReadOnlyList<(string Name, object Value)> BuildBeautyItemInfo(int id) =>
+        ItemColoringPayload.BuildBeautyItemInfo(hudModel.Tables, id);
 
     /// <summary>The saved-styles dialog's controller with the host-set parts (UIBeautyShopStyleDialog, uibeautyshopstyledialog.cpp).
     /// The NPC talk's "BeautyStyleDialog" action opens it (<see cref="BeautyTalkCommand"/>, uitalkcinematic.cpp:1190).</summary>

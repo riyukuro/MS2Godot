@@ -119,6 +119,25 @@ public static class ItemColoringPayload
     }
 
     /// <summary>
+    /// WriteItemInfo (@0x140f324f0, unnamed/unit_140f32290_charactercustomizepayloadwriters.cpp:128-146) shared by
+    /// BeautyShopDialog and BeautyStyleDialog: itemname, itemid, iconpath, editable (ItemModelHead::FUN_1405471d0 /
+    /// CapEditable), isSkinBg (group 2 or 3), isHideSlot (avatar colour item) and itemmovie.
+    /// </summary>
+    public static IReadOnlyList<(string Name, object Value)> BuildBeautyItemInfo(GameTables tables, int id)
+    {
+        if (tables == null || id == 0) return null;
+        var d = tables.Items.Get(id);
+        if (d == null) return null;
+        var m = tables.ItemModels.ForItem(d);
+        int group = m?.FirstSlotType ?? 0;
+        return new (string, object)[]
+        {
+            ("itemname", tables.ItemName(id)), ("itemid", id.ToString()), ("iconpath", ItemIcon.Path(id, d.SlotIcon)),
+            ("editable", m?.CapEditable ?? false), ("isSkinBg", group is 2 or 3), ("isHideSlot", id == WornEquipment.AvatarColorItemId), ("itemmovie", ""),
+        };
+    }
+
+    /// <summary>
     /// UIBeautyShopDialog::vfunc_86 (@0x1418c5ec0, client/ms2/uibeautyshopdialog.cpp:1054-1079):
     /// FUN_140f327a0(spData, GetPaletteId(itemId), item, 1), then { skincolor, skinSelectedIndex }.
     /// </summary>
