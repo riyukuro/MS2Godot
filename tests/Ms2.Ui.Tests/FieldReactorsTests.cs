@@ -302,4 +302,152 @@ public class FieldReactorsTests
         Assert.That(ActionKeyPoll.Pick(false, false, false, false, false, reactor: true), Is.EqualTo(ActionKeyTarget.Reactor));
         Assert.That(ActionKeyPoll.Pick(false, false, false, false, true, reactor: true), Is.EqualTo(ActionKeyTarget.BillBoard));
     }
+
+    static ReactorCreateEnv ClearEnv(Vector3 pos = default) => new()
+    {
+        HasLocalPlayer = true,
+        HasFieldData = true,
+        PlayerStateId = 1,
+        OnWater = false,
+        SubSceneId = FieldReactors.FieldSubSceneId,
+        PlayerPos = pos == default ? new Vector3(300, 300, 150) : pos,
+        CubeAtCell = c => c.Z == 0 ? (true, true, 0) : (false, false, 0),
+        GroundWithin = (_, _) => true,
+    };
+
+    [Test]
+    public void CreateErrorKeysMatchClientNoticeStrings()
+    {
+        Assert.That(FieldReactors.CreateErrorKey(1), Is.EqualTo("s_reactor_failed"));
+        Assert.That(FieldReactors.CreateErrorKey(2), Is.EqualTo("s_reactor_create_failed_invalid_state"));
+        Assert.That(FieldReactors.CreateErrorKey(3), Is.EqualTo("s_reactor_create_failed_invalid_position"));
+        Assert.That(FieldReactors.CreateErrorKey(4), Is.EqualTo("s_reactor_create_failed_game_event_inactive"));
+        Assert.That(FieldReactors.CreateErrorKey(5), Is.EqualTo("s_reactor_create_failed_invalid_field"));
+        Assert.That(FieldReactors.CreateErrorKey(6), Is.EqualTo("s_reactor_create_failed_daily_reward_count"));
+        Assert.That(FieldReactors.CreateErrorKey(0), Is.Null);
+        Assert.That(FieldReactors.CreateErrorKey(-1), Is.Null);
+    }
+
+    [Test]
+    public void CanCreateReactorChecksGameEventActionAndPlacementInClientOrder()
+    {
+        var t = Table();
+        var plain = t.Get(10);
+        var ev = t.Get(30);
+        var rule = new ReactorEvent(1, 900051, 2, 0, new uint[] { 2000062 });
+        var notices = new List<string>();
+
+        // no player: silent refusal (reactor.cpp:534-535)
+        var noPc = ClearEnv(); noPc.HasLocalPlayer = false;
+        Assert.That(FieldReactors.CanCreateReactor(plain, null, 2000062, noPc, notices.Add), Is.False);
+        Assert.That(notices, Is.Empty);
+
+        // unknown reactor data: error 1 beats action and placement errors
+        var badState = ClearEnv(); badState.PlayerStateId = 2; badState.FieldDisallowsReactor = true;
+        Assert.That(FieldReactors.CanCreateReactor(null, rule, 2000062, badState, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_failed"));
+
+        // game event inactive / wrong field / daily count (4, 5, 6) beat action and placement errors
+        Assert.That(FieldReactors.CanCreateReactor(ev, null, 2000062, badState, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_game_event_inactive"));
+        Assert.That(FieldReactors.CanCreateReactor(ev, rule, 2000063, badState, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_invalid_field"));
+        Assert.That(FieldReactors.CanCreateReactor(ev, rule, 2000062, badState, notices.Add, attendCount: 2), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_daily_reward_count"));
+
+        // action check (FUN_140b7a5e0 -> error 2) beats placement errors
+        Assert.That(FieldReactors.CanCreateReactor(ev, rule, 2000062, badState, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_invalid_state"));
+        var wet = ClearEnv(); wet.OnWater = true;
+        Assert.That(FieldReactors.CanCreateReactor(plain, null, 2000062, wet, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_invalid_state"));
+        var wrongScene = ClearEnv(); wrongScene.SubSceneId = 0x620001e;
+        Assert.That(FieldReactors.CanCreateReactor(plain, null, 2000062, wrongScene, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_invalid_state"));
+
+        // placement check (CheckReactorPlacement -> error 3)
+        var badPos = ClearEnv(); badPos.FieldDisallowsReactor = true;
+        Assert.That(FieldReactors.CanCreateReactor(plain, null, 2000062, badPos, notices.Add), Is.False);
+        Assert.That(notices[^1], Is.EqualTo("s_reactor_create_failed_invalid_position"));
+
+        // passing case emits no notice
+        int before = notices.Count;
+        Assert.That(FieldReactors.CanCreateReactor(ev, rule, 2000062, ClearEnv(), notices.Add), Is.True);
+        Assert.That(notices.Count, Is.EqualTo(before));
+    }
+
+    [Test]
+    public void CheckCreatePlacementEnforcesEveryClientCellRule()
+    {
+        // player at (300, 300, 150) snaps via FUN_1408a14c0 to cell (2, 2, 1), ptCenter (300, 300, 150)
+        int cellKey = AutoHideZones.PcCell(new Vector3(300, 300, 150));
+        Assert.That(FieldReactors.CheckCreatePlacement(ClearEnv()), Is.EqualTo(0));
+
+        var noField = ClearEnv(); noField.HasFieldData = false;
+        Assert.That(FieldReactors.CheckCreatePlacement(noField), Is.EqualTo(1));
+
+        // interact object < 230 refuses, >= 230 passes
+        var nearInteract = ClearEnv(); nearInteract.InteractPositions = new[] { new Vector3(529, 300, 150) };
+        Assert.That(FieldReactors.CheckCreatePlacement(nearInteract), Is.EqualTo(1));
+        nearInteract.InteractPositions = new[] { new Vector3(530, 300, 150) };
+        Assert.That(FieldReactors.CheckCreatePlacement(nearInteract), Is.EqualTo(0));
+
+        // existing Reactor_{cellKey} refuses
+        var sameReactor = ClearEnv(); sameReactor.HasReactorNamed = n => n == $"Reactor_{cellKey}";
+        Assert.That(FieldReactors.CheckCreatePlacement(sameReactor), Is.EqualTo(1));
+
+        // portal at cell center refuses
+        var portal = ClearEnv(); portal.HasPortalAt = pt => pt == new Vector3(300, 300, 150);
+        Assert.That(FieldReactors.CheckCreatePlacement(portal), Is.EqualTo(1));
+
+        // friendly NPC snapped cell center < 230 refuses (cell (3, 2, 1) -> (450, 300, 150), dist 150 < 230)
+        var nearNpc = ClearEnv(); nearNpc.FriendlyNpcPositions = new[] { new Vector3(440, 300, 150) };
+        Assert.That(FieldReactors.CheckCreatePlacement(nearNpc), Is.EqualTo(1));
+        // cell (4, 2, 1) -> (600, 300, 150), dist 300 >= 230 passes
+        nearNpc.FriendlyNpcPositions = new[] { new Vector3(600, 300, 150) };
+        Assert.That(FieldReactors.CheckCreatePlacement(nearNpc), Is.EqualTo(0));
+
+        // cube occupying player cell (2, 2, 1) refuses
+        var occupied = ClearEnv(); occupied.CubeAtCell = c => c.Z <= 1 ? (true, true, 0) : (false, false, 0);
+        Assert.That(FieldReactors.CheckCreatePlacement(occupied), Is.EqualTo(1));
+
+        // missing or non-solid ground cube below (2, 2, 0) refuses
+        var noGround = ClearEnv(); noGround.CubeAtCell = _ => (false, false, 0);
+        Assert.That(FieldReactors.CheckCreatePlacement(noGround), Is.EqualTo(1));
+        var softGround = ClearEnv(); softGround.CubeAtCell = c => c.Z == 0 ? (true, false, 0) : (false, false, 0);
+        Assert.That(FieldReactors.CheckCreatePlacement(softGround), Is.EqualTo(1));
+
+        // salable plot cube in 3x3 at z-1 refuses
+        var salable = ClearEnv();
+        salable.CubeAtCell = c => c == (3, 1, 0) ? (true, true, 7) : c.Z == 0 ? (true, true, 0) : (false, false, 0);
+        Assert.That(FieldReactors.CheckCreatePlacement(salable), Is.EqualTo(1));
+
+        // each of the 5 ground-distance samples (center + 4 cardinal +/-75 at z+10, max 50) must hit
+        var sampled = new List<(Vector3 Pt, float Len)>();
+        var probe = ClearEnv();
+        probe.GroundWithin = (pt, len) => { sampled.Add((pt, len)); return true; };
+        Assert.That(FieldReactors.CheckCreatePlacement(probe), Is.EqualTo(0));
+        Assert.That(sampled, Is.EqualTo(new[]
+        {
+            (new Vector3(300, 300, 160), 50f),
+            (new Vector3(375, 300, 160), 50f),
+            (new Vector3(225, 300, 160), 50f),
+            (new Vector3(300, 375, 160), 50f),
+            (new Vector3(300, 225, 160), 50f),
+        }));
+        var missEdge = ClearEnv();
+        missEdge.GroundWithin = (pt, _) => pt.Y >= 250f;
+        Assert.That(FieldReactors.CheckCreatePlacement(missEdge), Is.EqualTo(1));
+
+        // restricted entity within 230 refuses
+        var restricted = ClearEnv(); restricted.RestrictedEntityPositions = new[] { new Vector3(300, 520, 150) };
+        Assert.That(FieldReactors.CheckCreatePlacement(restricted), Is.EqualTo(1));
+
+        // negative coordinates use FUN_1408a14c0 rounding (x = -80 rounds to cell -1 -> center -150)
+        var negPos = new Vector3(-80, 0, 150);
+        int negKey = AutoHideZones.PcCell(negPos);
+        var neg = ClearEnv(negPos);
+        neg.HasReactorNamed = n => n == $"Reactor_{negKey}";
+        Assert.That(FieldReactors.CheckCreatePlacement(neg), Is.EqualTo(1));
+    }
 }

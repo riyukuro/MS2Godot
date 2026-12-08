@@ -131,6 +131,8 @@ public sealed partial class InventoryController
                 if (!FunctionUse(item, "")) return false;
                 OpenInstrument(item);
                 return true;
+            case "CreateReactor":       // @0x140d1ef50 (unit_140d1ae30_itemfunctiondispatch.cpp:922-929)
+                return CreateReactor(item);
             default:
                 return null;
         }
@@ -142,6 +144,13 @@ public sealed partial class InventoryController
 
     /// <summary>OpenInstrument's checks (feature, player state, place, dialogs open), each failure shows its notice; false refuses the use.</summary>
     public Func<Item, bool> CanOpenInstrument = _ => true;
+    /// <summary>CanCreateReactor (@0x140b7a330, reactor.cpp:532-555): checks game event, player action state, and placement
+    /// cell for the reactor id; returns 0 on pass, -1 for no local player (silent), or 1-6 (FUN_140b7b7a0 error code, shown
+    /// through <see cref="SystemNotice"/>). Null: CreateReactor is raised as unported.</summary>
+    public Func<int, int> CheckCreateReactor;
+    /// <summary>MyPC::FUN_14152e0c0 (@0x14152e0c0, mypc.cpp:3641): flushes pending state sync before sending CreateReactor's
+    /// ItemUse (unit_140d1ae30_itemfunctiondispatch.cpp:927).</summary>
+    public Action FlushSync;
     /// <summary>OpenInstrument's state change: the player enters the play instrument state and the instrument dialog opens. Null: the item is raised as unported.</summary>
     public Action<Item> OpenInstrument;
     /// <summary>The score item's use (invenslot.cpp:800-850: the feature, the open play dialog and the pre-listening checks, the blocked action, then
@@ -283,6 +292,25 @@ public sealed partial class InventoryController
         if (button == 0) FunctionUse(item, name);
         else ShowBox(CoupleEffectNameBox(uid));
         return true;
+    }
+
+    /// <summary>
+    /// CreateReactor @0x140d1ef50 (unit_140d1ae30_itemfunctiondispatch.cpp:922-929): parses arg 0 as the reactor id, runs
+    /// CanCreateReactor (game event, player action state, placement cell), shows FUN_140b7b7a0's notice on refusal, and on
+    /// pass flushes pending state sync (MyPC::FUN_14152e0c0) and sends the plain ItemUse with an empty string.
+    /// </summary>
+    bool? CreateReactor(Item item)
+    {
+        if (CheckCreateReactor == null) return null;
+        int reactorId = item.Data.FunctionArgInt(0, 0);
+        int err = CheckCreateReactor(reactorId);
+        if (err != 0)
+        {
+            if (FieldReactors.CreateErrorKey(err) is { } key) SystemNotice?.Invoke(key);
+            return false;
+        }
+        FlushSync?.Invoke();
+        return FunctionUse(item, "");
     }
 
     /// <summary>Unk_Inventory::FUN_140a63880 (inventory.cpp:1403): an item with a function is used with the argument

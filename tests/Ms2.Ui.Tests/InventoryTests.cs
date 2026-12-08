@@ -3423,4 +3423,89 @@ public partial class InventoryTests
         }
         finally { Interp.OnCall -= Count; }
     }
+
+    [Test]
+    [GameData]
+    public void CreateReactorChecksConditionsFlushesSyncAndSendsPlainUse()
+    {
+        // CreateReactor @0x140d1ef50 (unit_140d1ae30_itemfunctiondispatch.cpp:922-929): arg 0 is the reactor id,
+        // CanCreateReactor (reactor.cpp:532-555) gates the use and shows FUN_140b7b7a0's notice on refusal, then
+        // MyPC::FUN_14152e0c0 flushes state sync and FUN_140a63880 sends ItemUse(item, "").
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var reactorItems = ItemFunctionSweepTests.ItemIds(packs)
+            .Where(i => model.Tables.Items.Get(i)?.FunctionName == "CreateReactor")
+            .ToList();
+        var reactors = new FieldReactors(new Ms2.Formats.World.ReactorTable(packs));
+        TestContext.Out.WriteLine($"CreateReactor items in {DataSets.Var}: {reactorItems.Count} ({string.Join(", ", reactorItems)})");
+        foreach (int rid in reactorItems)
+        {
+            int arg0 = model.Tables.Items.Get(rid).FunctionArgInt(0, 0);
+            Assert.That(arg0, Is.GreaterThan(0), $"item {rid} reactor arg 0");
+            Assert.That(reactors.DataOf(arg0), Is.Not.Null, $"item {rid} reactor {arg0} in reactor table");
+        }
+
+        // Use the first real CreateReactor item in the dataset (on KMS/restore: 30001093); if a dataset has none,
+        // verify the handler directly on an item whose function is temporarily set to CreateReactor.
+        int itemId = reactorItems.Count > 0 ? reactorItems[0] : 30000001;
+        var d = model.Tables.Items.Get(itemId);
+        string savedName = d.FunctionName, savedParam = d.FunctionParameter;
+        if (reactorItems.Count == 0)
+        {
+            d.FunctionName = "CreateReactor";
+            d.FunctionParameter = "10001";
+        }
+        try
+        {
+            var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+            book.Apply(new ItemMessage.LoadTab(itemId / 10000000, new[] { new EquipItem { Id = itemId, Uid = 50, InventorySlot = 0, Amount = 1, Rarity = 1 } }));
+            var (_, c, _) = Load(model, book);
+            var item = c.FindItem(50);
+            var sent = new List<(long, string)>(); c.View.RequestUse = (u, a) => sent.Add((u, a));
+            var notices = new List<string>(); c.SystemNotice += notices.Add;
+            var boxes = new List<MessageBoxData>(); c.ShowBox = boxes.Add;
+            var raised = new List<string>(); c.Button += raised.Add;
+            var order = new List<string>();
+            c.FlushSync = () => order.Add("flush");
+            c.View.RequestUse = (u, a) => { order.Add($"use:{u}:{a}"); sent.Add((u, a)); };
+
+            // Unwired: falls through to notifySlotUse and sends nothing
+            Assert.That(c.UseItem(item, true), Is.True);
+            Assert.That((raised, sent, notices, order), Is.EqualTo((new[] { "notifySlotUse" }, Array.Empty<(long, string)>(), Array.Empty<string>(), Array.Empty<string>())));
+            raised.Clear();
+
+            int expectedReactorId = d.FunctionArgInt(0, 0);
+            int seenReactorId = 0;
+            int checkResult = 0;
+            c.CheckCreateReactor = id => { seenReactorId = id; return checkResult; };
+
+            // Refusal codes 1..6 emit matching notice keys and never flush or send
+            for (int code = 1; code <= 6; code++)
+            {
+                checkResult = code;
+                Assert.That(c.UseItem(item, true), Is.False);
+                Assert.That(seenReactorId, Is.EqualTo(expectedReactorId));
+                Assert.That(notices[^1], Is.EqualTo(FieldReactors.CreateErrorKey(code)));
+                Assert.That((sent, order, raised, boxes), Is.EqualTo((Array.Empty<(long, string)>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<MessageBoxData>())));
+            }
+
+            // Silent refusal (-1, no local player): no notice, no flush, no send
+            int noticeCount = notices.Count;
+            checkResult = -1;
+            Assert.That(c.UseItem(item, true), Is.False);
+            Assert.That((notices.Count, sent.Count, order.Count), Is.EqualTo((noticeCount, 0, 0)));
+
+            // Passing check: flushes sync then sends ItemUse with empty string
+            checkResult = 0;
+            Assert.That(c.UseItem(item, true), Is.True);
+            Assert.That(order, Is.EqualTo(new[] { "flush", "use:50:" }));
+            Assert.That((sent, notices.Count, raised.Count, boxes.Count), Is.EqualTo((new[] { (50L, "") }, noticeCount, 0, 0)));
+        }
+        finally
+        {
+            d.FunctionName = savedName;
+            d.FunctionParameter = savedParam;
+        }
+    }
 }

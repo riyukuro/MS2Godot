@@ -5512,6 +5512,8 @@ public partial class HudScene : Node, IUiStageHost
         c.GameEventEnabled = name => live?.EventStates.IsEnabled(name) == true;        // GameEventManagerCli::IsEnabled
         c.FestivalUseTypes = () => live?.Festivals.All.Select(f => f.UseType) ?? Enumerable.Empty<int>();   // perf-ok: runs on a festival item use only
         c.ToggleFishing = rod => live?.ToggleFishing(rod);     // the FishingRod item function (unit_140d1ae30_itemfunctiondispatch.cpp:1326)
+        c.CheckCreateReactor = live == null ? null : live.CheckCreateReactor;   // CreateReactor @0x140d1ef50 (CanCreateReactor @0x140b7a330)
+        c.FlushSync = () => { if (player != null && IsInstanceValid(player)) player.FlushStateSync(); };   // MyPC::FUN_14152e0c0
         c.WarningSound += key => FieldAudio.Instance?.PlayUi(key);     // PlaySystemSound(s_warningGender)
         c.MeratBalance = () => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player);
         c.MeretPurchase = () => NotApplied.Print("inventory: the meret purchase dialog (CUIService::FUN_141add1f0) is not ported");
