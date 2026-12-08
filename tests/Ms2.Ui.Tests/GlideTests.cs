@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using System.Xml.Linq;
+using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
@@ -204,9 +205,9 @@ public class GlideCastGateTests
 }
 
 /// <summary>
-/// Table/glideData.xml over the data (needs MS2_DATA / MS2_GMS2_DATA): every glide item (type 5) of the data names a glide row on
-/// KMS, the first row of an id is kept, and every row moves; GMS2 data has no table (its &lt;glideProperty&gt; reader is
-/// STILL-OPEN), so its glide items find no row and are refused with 0xd.
+/// Table/glideData.xml (KMS) and per-skill &lt;glideProperty&gt; rows (GMS2) over the data (needs MS2_DATA / MS2_GMS2_DATA):
+/// every glide item (type 5) names an existing glide row, the KMS table keeps the first row of an id, every row moves within
+/// the speed cap, and GMS2 glide items pass CastGate with scaled motion rows.
 /// </summary>
 [DataFixture]
 public class GlideDataTests
@@ -222,15 +223,51 @@ public class GlideDataTests
         var table = new ItemDataTable(p);
         var marker = Encoding.UTF8.GetBytes("type=\"5\"");
         var found = new List<ItemData>();
-        foreach (var entry in p.List("Xml").Where(e => e.StartsWith("itemdata/", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e))
+        var itemDataEntries = p.List("Xml").Where(e => e.StartsWith("itemdata/", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e).ToList();
+        if (itemDataEntries.Count > 0)
+        {
+            foreach (var entry in itemDataEntries)
+            {
+                var bytes = p.Read("Xml", entry);
+                if (bytes.AsSpan().IndexOf(marker) < 0) continue;
+                var doc = GameStrings.Parse(bytes);
+                foreach (var e in doc.Root.Elements("item"))
+                    if (int.TryParse((string)e.Attribute("id"), out int id) && table.Get(id) is { Type: 5 } d) found.Add(d);
+            }
+            return found;
+        }
+        foreach (var (id, entry) in ItemDataTable.PerItemIndex(p.List("Xml")).OrderBy(kv => kv.Key))
         {
             var bytes = p.Read("Xml", entry);
             if (bytes.AsSpan().IndexOf(marker) < 0) continue;
-            var doc = GameStrings.Parse(bytes);
-            foreach (var e in doc.Root.Elements("item"))
-                if (int.TryParse((string)e.Attribute("id"), out int id) && table.Get(id) is { Type: 5 } d) found.Add(d);
+            if (table.Get(id) is { Type: 5 } d) found.Add(d);
         }
         return found;
+    }
+
+    [Test]
+    public void TheGms2GlideItemFallsBackToSkillIdWhenParam1IsAbsent()
+    {
+        var gms = ItemData.Load(40400001, XElement.Parse("<environment><property type=\"5\"/><skill skillID=\"80010001\" skillLevel=\"1\"/></environment>"), false);
+        Assert.That(gms.GlideItemId, Is.EqualTo(80010001));
+        var kms = ItemData.Load(40400083, XElement.Parse("<environment><property type=\"5\" param1=\"80080001\"/><skill skillID=\"999\"/></environment>"), false);
+        Assert.That(kms.GlideItemId, Is.EqualTo(80080001), "param1 wins when present");
+    }
+
+    [Test]
+    public void ItemSkillIdFallsBackToGlideItemSkillWhenSkillAbsentFromTable()
+    {
+        var doc = XDocument.Parse("<ms2><skill id=\"80010001\"><basic mainType=\"7\"/><level value=\"1\"/></skill>"
+            + "<skill id=\"80010002\"><basic mainType=\"7\"/><level value=\"1\"/></skill></ms2>");
+        var t = new SkillTables(JobTable.Empty, new SkillDataTable(() => new[] { doc }, (e, n, _) => e.Elements(n).ToList()));
+        var w = new SlotWorld { Tables = t };
+        var noSkill = ItemData.Load(40400001, XElement.Parse("<environment><property type=\"5\" param1=\"80010001\"/></environment>"), false);
+        var kmsUnknown = ItemData.Load(40400083, XElement.Parse("<environment><property type=\"5\" param1=\"80080001\"/><skill skillID=\"80080001\" skillLevel=\"1\"/></environment>"), false);
+        var gmsKnown = ItemData.Load(40400002, XElement.Parse("<environment><property type=\"5\"/><skill skillID=\"80010002\" skillLevel=\"1\"/></environment>"), false);
+
+        Assert.That(QuickSlotEdit.ItemSkillId(w, noSkill), Is.EqualTo(w.GlideItemSkill));
+        Assert.That(QuickSlotEdit.ItemSkillId(w, kmsUnknown), Is.EqualTo(w.GlideItemSkill), "KMS type-5 item whose SkillId is not in SkillDataTable falls back to GlideItemSkillID");
+        Assert.That(QuickSlotEdit.ItemSkillId(w, gmsKnown), Is.EqualTo(80010002), "GMS2 type-5 item whose SkillId is in SkillDataTable resolves to its own skill");
     }
 
     [Test]
@@ -240,19 +277,40 @@ public class GlideDataTests
         var p = Packs();
         var glides = GlideDataTable.Load(p);
         var raw = p.Exists("Xml", "table/glidedata.xml") ? "table/glidedata.xml" : "table/glideData.xml";
+        bool hasTable = p.Exists("Xml", raw);
         var items = GlideItems(p);
         TestContext.Out.WriteLine($"{DataSets.Name}: {glides.Count} glide rows, {items.Count} glide items");
-        if (DataSets.Name == "gms2")
+        if (hasTable)
         {
-            Assert.That(p.Exists("Xml", raw), Is.False, "GMS2 has no glide table");
-            Assert.That(glides.Count, Is.EqualTo(0));
-            return;
+            var ids = GameStrings.Parse(p.Read("Xml", raw)).Root.Elements("glide").Select(g => (int)Xml.UInt(g, "id")).Distinct().Count();
+            Assert.That(glides.Count, Is.EqualTo(ids), "one row per id");
         }
-        var ids = GameStrings.Parse(p.Read("Xml", raw)).Root.Elements("glide").Select(g => (int)Xml.UInt(g, "id")).Distinct().Count();
-        Assert.That(glides.Count, Is.EqualTo(ids), "one row per id");
+        else
+        {
+            Assert.That(glides.Count, Is.GreaterThan(0), "per-skill glideProperty rows loaded when table/glideData.xml is absent");
+        }
         Assert.That(items, Is.Not.Empty);
         var missing = items.Where(i => i.GlideItemId == 0 || glides.Find(i.GlideItemId) == null).Select(i => $"{i.Id}->{i.GlideItemId}").ToList();
         Assert.That(missing, Is.Empty, "glide items without a row");
+
+        var tables = new GameTables(p, "en");
+        var w = new SlotWorld { Tables = tables.Skills };
+        var badSkills = new List<string>();
+        foreach (var item in items)
+        {
+            int sid = QuickSlotEdit.ItemSkillId(w, item);
+            if (hasTable)
+            {
+                if (sid != w.GlideItemSkill) badSkills.Add($"{item.Id}->{sid}");
+            }
+            else
+            {
+                var sk = tables.Skills.GetSkillData((uint)sid);
+                if (sk == null || sk.ActionKind != SkillCast.GlideState || sid != item.GlideItemId)
+                    badSkills.Add($"{item.Id}->{sid}({sk?.ActionKind.ToString("x") ?? "null"})");
+            }
+        }
+        Assert.That(badSkills, Is.Empty, "type-5 ItemSkillId mismatches");
     }
 
     [Test]
@@ -260,12 +318,7 @@ public class GlideDataTests
     public void EveryGlideRowMovesWithinTheSpeedCap()
     {
         var glides = GlideDataTable.Load(Packs());
-        // GMS2 has no glide table (EveryGlideItemNamesAGlideRow); any other data set without rows is a load failure, not a skip
-        if (glides.Count == 0)
-        {
-            Assert.That(DataSets.Name, Is.EqualTo("gms2"), "a KMS data set with no glide rows");
-            return;
-        }
+        Assert.That(glides.Count, Is.GreaterThan(0), "every data set loads glide rows");
         var bad = new List<string>();
         foreach (var row in glides.Rows)
         {
@@ -277,5 +330,134 @@ public class GlideDataTests
             if (string.IsNullOrEmpty(row.AniIdle) && string.IsNullOrEmpty(row.AniRun)) bad.Add($"{row.Id}: no sequence");
         }
         Assert.That(bad, Is.Empty);
+    }
+
+    [Test]
+    [GameData("gms2")]
+    public void Gms2GlideItemsResolveRowsWithScaledMotionAndPassCastGate()
+    {
+        var p = Packs();
+        var tables = new GameTables(p, "en");
+        var glides = GlideDataTable.Load(p);
+        var balloon = tables.Items.Get(40400001);
+        var eagle = tables.Items.Get(40400002);
+        Assert.That(balloon, Is.Not.Null);
+        Assert.That(eagle, Is.Not.Null);
+        Assert.That(balloon.GlideItemId, Is.EqualTo(80010001));
+        Assert.That(eagle.GlideItemId, Is.EqualTo(80010002));
+
+        var row = glides.Find(80010001);
+        Assert.That(row, Is.Not.Null, "balloon glide row loaded from skill/80/80010001.xml");
+        Assert.That(row.Gravity, Is.EqualTo(0.5f).Within(1e-4f));
+        Assert.That(row.HeightLimit, Is.EqualTo(2600f).Within(1e-4f));
+        Assert.That(row.HorizontalVelocity, Is.EqualTo(2.5f).Within(1e-4f));
+        Assert.That(row.VerticalVelocity, Is.EqualTo(2.5f).Within(1e-4f));
+        Assert.That(row.VerticalVibrateAmplitude, Is.EqualTo(3f).Within(1e-4f));
+        Assert.That(row.VerticalVibrateFrequency, Is.EqualTo(3f).Within(1e-4f));
+        Assert.That(glides.Find(80010033)?.NameTagOffset, Is.EqualTo(-145));
+
+        var w = new SlotWorld
+        {
+            Tables = tables.Skills,
+            ItemData = tables.Items.Get,
+            Jobs = new JobSystem(tables.Skills),
+            Level = 10,
+            Hp = 100,
+            Sp = 100,
+            Ep = 100,
+            Field = new SlotField { CheckFly = true },
+            Glides = glides,
+            Inventory = new[]
+            {
+                new EquipItem { Id = 40400001, Uid = 101, Amount = 1 },
+                new EquipItem { Id = 40400002, Uid = 102, Amount = 1 },
+            },
+            TabOf = _ => 2,
+        };
+        int balloonSkill = QuickSlotEdit.ItemSkillId(w, balloon);
+        int eagleSkill = QuickSlotEdit.ItemSkillId(w, eagle);
+        Assert.That(balloonSkill, Is.EqualTo(80010001));
+        Assert.That(eagleSkill, Is.EqualTo(80010002));
+        Assert.That(CastGate.Why(w, CastGate.LevelData(w, (uint)balloonSkill), true, 101), Is.EqualTo(0));
+        Assert.That(CastGate.Why(w, CastGate.LevelData(w, (uint)eagleSkill), true, 102), Is.EqualTo(0));
+    }
+}
+
+/// <summary>Per-install cache and session sharing for GMS2 per-skill glide rows.</summary>
+[NonParallelizable]
+[DataFixture]
+public class GlideDataCacheTests
+{
+    [Test]
+    [GameData("gms2")]
+    public void Gms2GlideTableUsesInstallCacheWithoutRescanning()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        var dir = Path.Combine(Path.GetTempPath(), "ms2-glidedata-" + Guid.NewGuid().ToString("N"));
+        var store = new CacheStore(dir);
+        var outcomes = new List<CacheStore.Outcome>();
+        var (of, logged) = (CacheStore.Of, CacheStore.Logged);
+        try
+        {
+            CacheStore.Of = p => p == packs ? store : null;
+            CacheStore.Logged = outcomes.Add;
+
+            var first = GlideDataTable.Load(packs);
+            var second = GlideDataTable.Load(packs);
+
+            Assert.That(first.Count, Is.EqualTo(168));
+            Assert.That(second.Count, Is.EqualTo(168));
+            Assert.That(outcomes.Select(o => (o.Piece, o.Source)).ToArray(),
+                Is.EqualTo(new[] { ("glidedata", "parse"), ("glidedata", "cache") }));
+            Assert.That(Snapshot.Diff(second, first), Is.Null);
+        }
+        finally
+        {
+            (CacheStore.Of, CacheStore.Logged) = (of, logged);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void BuildCacheAndSharedReuseTheSessionTable()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        bool hasTable = packs.Exists("Xml", "table/glidedata.xml") || packs.Exists("Xml", "table/glideData.xml");
+        var dir = Path.Combine(Path.GetTempPath(), "ms2-glidedata-shared-" + Guid.NewGuid().ToString("N"));
+        var store = new CacheStore(dir);
+        var outcomes = new List<CacheStore.Outcome>();
+        var (of, logged) = (CacheStore.Of, CacheStore.Logged);
+        try
+        {
+            CacheStore.Of = p => p == packs ? store : null;
+            CacheStore.Logged = outcomes.Add;
+
+            if (hasTable)
+            {
+                Assert.That(GlideDataTable.BuildCache(packs, store), Is.False, "KMS table/glideData.xml needs no per-install cache");
+                var s1 = GlideDataTable.Shared(packs);
+                var s2 = GlideDataTable.Shared(packs);
+                Assert.That(ReferenceEquals(s1, s2), Is.True);
+                Assert.That(outcomes, Is.Empty);
+                return;
+            }
+
+            Assert.That(GlideDataTable.BuildCache(packs, store), Is.True, "first BuildCache writes the per-install cache");
+            Assert.That(GlideDataTable.BuildCache(packs, store), Is.False, "second BuildCache is a no-op");
+            var parsed = GlideDataTable.Load(new PackSet(DataSets.Dir()));   // uncached PackSet: fresh parse
+            var shared1 = GlideDataTable.Shared(packs);
+            var shared2 = GlideDataTable.Shared(packs);
+            Assert.That(ReferenceEquals(shared1, shared2), Is.True, "session PackCache reuses one instance");
+            Assert.That(outcomes.Select(o => (o.Piece, o.Source)).ToArray(),
+                Is.EqualTo(new[] { ("glidedata", "cache") }), "Shared reads the install cache once without rescanning");
+            Assert.That(shared1.Count, Is.EqualTo(168));
+            Assert.That(Snapshot.Diff(shared1, parsed), Is.Null);
+        }
+        finally
+        {
+            (CacheStore.Of, CacheStore.Logged) = (of, logged);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
     }
 }

@@ -207,9 +207,13 @@ public static class QuickSlotEdit
     }
 
     /// <summary>FUN_141769320 @0x141769320 (skillslot.cpp:2865): a ride item's skill is SummonRideSkillID, a pet item's
-    /// SummonPetSkillID, a type 5 (skill) item's GlideItemSkillID, else the item's own skill.</summary>
+    /// SummonPetSkillID, a type 5 (skill) item's GlideItemSkillID (or the item's own skill when the skill table holds it,
+    /// as on GMS2 per-skill rows where each glide item names its own gosGlide skill; INFERRED from the data, STILL-OPEN: the
+    /// GMS2 client's FUN_141769320 is not in the restored source), else the item's own skill.</summary>
     public static int ItemSkillId(SlotWorld w, Items.ItemData d) =>
-        d.IsRideItem ? w.SummonRideSkill : d.IsPetItem ? w.SummonPetSkill : d.Type == 5 ? w.GlideItemSkill : d.SkillId;
+        d.IsRideItem ? w.SummonRideSkill : d.IsPetItem ? w.SummonPetSkill
+        : d.Type == 5 ? (d.SkillId != 0 && w.Tables?.GetSkillData((uint)d.SkillId) != null ? d.SkillId : w.GlideItemSkill)
+        : d.SkillId;
 
     /// <summary>FUN_141275260(2184, 1, 1): guide restriction 8 notice when using an item skill (inventory.cpp:1315).</summary>
     public const int ItemRestrictedNotice = 2184;

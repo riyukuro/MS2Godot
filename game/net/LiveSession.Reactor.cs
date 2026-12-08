@@ -161,7 +161,10 @@ public partial class LiveSession
     public void UseReactor()
     {
         if (polledReactor == 0 || reactors?.Get(polledReactor) is not { } r || selfObject < 0) return;
-        int check = FieldReactors.CheckGameEvent(r.Data, ReactorRules.Current, (uint)(FieldId ?? 0));
+        int attendCount = r.Data != null && r.Data.GameEventId != 0
+            ? UserValues.GetInt(0, 0x76d, (int)r.Data.GameEventId)
+            : 0;
+        int check = FieldReactors.CheckGameEvent(r.Data, ReactorRules.Current, (uint)(FieldId ?? 0), attendCount);
         bool riding = player != null && IsInstanceValid(player) && player.Mount != null;
         switch (FieldReactors.Use(r.Data, check, InteractPlayerStateId(), riding))
         {
@@ -190,5 +193,81 @@ public partial class LiveSession
                 Send(new StateReactRequest(r.ObjectId));
                 break;
         }
+    }
+
+    /// <summary>
+    /// CanCreateReactor (@0x140b7a330, reactor.cpp:532-555): returns 0 when the own player may create reactor
+    /// <paramref name="reactorId"/> here, -1 when there is no own player, or 1-6 (FUN_140b7b7a0 error code).
+    /// Reads the daily reward count (list 0, type 0x76d) from <see cref="UserValues"/> (g_attendTable, reactor.cpp:577-580).
+    /// Note: PCBase::FUN_1416769d0 (reactor.cpp:665) reads m_unk_b70, which is always 0 on CNpc/CPet entries of GetNpcMap().
+    /// </summary>
+    public int CheckCreateReactor(int reactorId)
+    {
+        if (selfObject < 0 || player == null || !IsInstanceValid(player)) return -1;
+        var all = Reactors;
+        var data = all?.DataOf(reactorId);
+        int attendCount = data != null && data.GameEventId != 0
+            ? UserValues.GetInt(0, 0x76d, (int)data.GameEventId)
+            : 0;
+        return FieldReactors.CheckCreate(data, ReactorRules.Current, (uint)(FieldId ?? 0), BuildReactorCreateEnv(all), attendCount);
+    }
+
+    /// <summary>CanCreateReactor (@0x140b7a330, reactor.cpp:532-555) with its system notice through <see cref="SystemNoticeSink"/>.</summary>
+    public bool CanCreateReactor(int reactorId)
+    {
+        int err = CheckCreateReactor(reactorId);
+        if (err == 0) return true;
+        if (FieldReactors.CreateErrorKey(err) is { } key)
+            SystemNoticeSink?.Invoke(MessageBoxData.CommonByKey(key));
+        return false;
+    }
+
+    ReactorCreateEnv BuildReactorCreateEnv(FieldReactors all)
+    {
+        var p = player;
+        var ms2Pos = World.FieldPortals.ToMs2(p.GlobalPosition);
+        var cells = p.Cubes?.Cells;
+        var interactPositions = new List<System.Numerics.Vector3>();
+        if (InteractObjects != null)
+            foreach (var o in InteractObjects.All)
+                interactPositions.Add(new System.Numerics.Vector3((float)o.Position.X, (float)o.Position.Y, (float)o.Position.Z));
+        var npcPositions = new List<System.Numerics.Vector3>();
+        foreach (var npc in LiveNpcs)
+        {
+            if (npc.Row?.Friendly != 2 || npc.Root == null || !IsInstanceValid(npc.Root)) continue;
+            if (NpcDead(npc.ObjectId)) continue;
+            var np = World.FieldPortals.ToMs2(npc.Root.GlobalPosition);
+            npcPositions.Add(new System.Numerics.Vector3((float)np.X, (float)np.Y, (float)np.Z));
+        }
+        var space = p.GetWorld3D()?.DirectSpaceState;
+        return new ReactorCreateEnv
+        {
+            HasLocalPlayer = true,
+            HasFieldData = FieldDataKnown,
+            // FUN_140930b10() || !FUN_140930b70() || massiveEventField == 1 (reactor.cpp:610-611)
+            FieldDisallowsReactor = CurrentFieldType != 0 || CurrentInstanceType != 0 || CurrentFieldIsMassiveEvent,
+            PlayerStateId = OwnSkillStateRunsOf?.Invoke() == true ? OwnPcState.StateSkill : InteractPlayerStateId(),
+            OnWater = p.OnWater,
+            SubSceneId = Ui.MovieLayerHost.Layers.CurrentSubScene,
+            PlayerPos = new System.Numerics.Vector3((float)ms2Pos.X, (float)ms2Pos.Y, (float)ms2Pos.Z),
+            InteractPositions = interactPositions,
+            HasReactorNamed = all == null ? null : name => all.FindByName(name) != null,
+            HasPortalAt = pt => Portals != null && System.Linq.Enumerable.Any(Portals.At(new Vec3(pt.X, pt.Y, pt.Z))),
+            FriendlyNpcPositions = npcPositions,
+            CubeAtCell = BillboardInstallEnv.CubeLookup(cells),
+            GroundWithin = space == null ? null : (pt, len) => ReactorGroundWithin(space, pt, len),
+            RestrictedEntityPositions = BillboardInstallEnv.RestrictedPositionsOf(
+                (GetTree().GetFirstNodeInGroup(World.FieldContents.Group) as World.FieldContents)?.Map?.Entities),
+        };
+    }
+
+    /// <summary>CPhysXHelper::GetGroundDistance (physxhelper.cpp:475; reactor.cpp:689): down ray on the default ground groups.</summary>
+    static bool ReactorGroundWithin(PhysicsDirectSpaceState3D space, System.Numerics.Vector3 pt, float len)
+    {
+        var at = new Vector3(pt.X, pt.Z, -pt.Y);
+        using var q = PhysicsRayQueryParameters3D.Create(at, at + Vector3.Down * len, Movement.MoveConfig.DownRayGroups);
+        q.HitBackFaces = false;
+        using var hit = space.IntersectRay(q);
+        return hit.Count != 0;
     }
 }

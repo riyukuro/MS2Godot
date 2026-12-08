@@ -176,6 +176,7 @@ public static class DataCache
         if (Ms2.Ui.Guide.GuideStrings.BuildCache(packs, quests.Language, s)) built.Add("guide strings");
         // the item files' rows by id (CItemDataTable::LoadItemDataFile): an item window's first open reads the rows it shows
         if (Ms2.Ui.Items.ItemDataTable.BuildCache(packs, s)) built.Add("item files");
+        if (Ms2.Ui.Skills.GlideDataTable.BuildCache(packs, s)) built.Add("glide rows");
         progress?.Invoke(phase, 0.99);
         // a table built: the archive was read, so its bytes are hashed again; a folder named for other bytes than the ones
         // its files were built from (a file changed under its stamp) is removed and the tables are built in the folder of

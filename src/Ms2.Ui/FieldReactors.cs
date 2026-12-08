@@ -357,7 +357,6 @@ public sealed class FieldReactors
     /// CheckReactorGameEvent @0x140b7a3d0 (reactor.cpp:558-582): 1 for an unknown reactor; 0 for gameEventId 0; 4 without
     /// the rule's reactor context or for another event's; 5 when the field is not among its field ids; 6 when the event's
     /// attend count (g_attendTable.GetValue(0x76d, event, 0)) reached its m_28; else 0.
-    /// STILL-OPEN: g_attendTable (the per-event counters) has no port, so the count is 0 and 6 never comes.
     /// </summary>
     public static int CheckGameEvent(ReactorTable.Reactor data, ReactorEvent rule, uint fieldId, int attendCount = 0)
     {
@@ -411,4 +410,169 @@ public sealed class FieldReactors
     /// <summary>MyPC::FUN_141527160(0x3d) (@0x141527160, mypc.cpp:1872-1882).</summary>
     public static bool CanEnterReact(int playerState) =>
         playerState is 1 or 0xb or 0xf or 0x21 or 0x3a;
+
+    /// <summary>CheckReactorPlacement (@0x140b7a650, reactor.cpp:625-736) constants and FUN_140b7a5e0's field sub-scene.</summary>
+    public const float CreateMinSpacing = 230f;
+    public const float CreateGroundSampleStep = 75f;
+    public const float CreateGroundSampleZOffset = 10f;
+    public const float CreateGroundMaxDistance = 50f;
+    public const int FieldSubSceneId = 0x620001d;
+
+    /// <summary>
+    /// FUN_140b7b7a0 (@0x140b7b7a0, reactor.cpp:743-776): maps CanCreateReactor's error code (1..6) to its common string
+    /// key for ShowSystemNotice(GetStringCommonByKey(key), 1, 1); null for any other code.
+    /// </summary>
+    public static string CreateErrorKey(int error) => error switch
+    {
+        1 => "s_reactor_failed",
+        2 => "s_reactor_create_failed_invalid_state",
+        3 => "s_reactor_create_failed_invalid_position",
+        4 => "s_reactor_create_failed_game_event_inactive",
+        5 => "s_reactor_create_failed_invalid_field",
+        6 => "s_reactor_create_failed_daily_reward_count",
+        _ => null,
+    };
+
+    /// <summary>
+    /// FUN_140b7a5e0 (@0x140b7a5e0, reactor.cpp:585-596): returns 0 when the local player is in idle state (1), not on
+    /// water (PCBase::FUN_141675ed0 == 0), and in the field sub-scene (0x620001d); else 1.
+    /// </summary>
+    public static int CheckCreateAction(ReactorCreateEnv env)
+    {
+        if (env == null || !env.HasLocalPlayer) return 1;
+        if (env.PlayerStateId != 1) return 1;
+        if (env.OnWater) return 1;
+        if (env.SubSceneId != FieldSubSceneId) return 1;
+        return 0;
+    }
+
+    /// <summary>
+    /// CheckReactorPlacement (@0x140b7a650, reactor.cpp:600-740): verifies field kind, 230-unit clearance from interact
+    /// objects, no existing Reactor_{cellKey} spawn, no portal at the snapped cell center, 230-unit clearance from living
+    /// friendly NPCs' cell centers, no cube occupying the target cell, 5-point ground support within 50 units, a solid
+    /// ground cube directly below (z - 1) with no salable plot cube in its 3x3 neighborhood, and 230-unit clearance from
+    /// the five restricted entity models. Returns 0 when placement is allowed, else 1.
+    /// </summary>
+    public static int CheckCreatePlacement(ReactorCreateEnv env)
+    {
+        if (env == null || !env.HasLocalPlayer || !env.HasFieldData) return 1;
+        if (env.FieldDisallowsReactor) return 1;
+
+        int cellKey = AutoHideZones.PcCell(env.PlayerPos);   // FUN_1408a03c0(FUN_1408a14c0(posPc))
+        var cell = CubeCell.Unpack(cellKey);                  // FUN_1408a0400(nCellId)
+        var ptCenter = new Vector3(cell.X * CubeCell.Size, cell.Y * CubeCell.Size, cell.Z * CubeCell.Size);   // FUN_1408a15b0
+
+        if (env.InteractPositions != null)
+        {
+            foreach (var pos in env.InteractPositions)
+                if (Vector3.Distance(pos, ptCenter) < CreateMinSpacing) return 1;
+        }
+        if (env.HasReactorNamed != null && env.HasReactorNamed($"Reactor_{cellKey}")) return 1;
+        if (env.HasPortalAt != null && env.HasPortalAt(ptCenter)) return 1;
+
+        if (env.FriendlyNpcPositions != null)
+        {
+            foreach (var npcPos in env.FriendlyNpcPositions)
+            {
+                var nc = CubeCell.Unpack(AutoHideZones.PcCell(npcPos));
+                var npcCenter = new Vector3(nc.X * CubeCell.Size, nc.Y * CubeCell.Size, nc.Z * CubeCell.Size);
+                if (Vector3.Distance(npcCenter, ptCenter) < CreateMinSpacing) return 1;
+            }
+        }
+
+        if (env.CubeAtCell != null && env.CubeAtCell(cell).Exists) return 1;   // GetCubeByKey(nCellId) != 0
+
+        if (env.GroundWithin != null)
+        {
+            float z = ptCenter.Z + CreateGroundSampleZOffset;
+            if (!env.GroundWithin(new Vector3(ptCenter.X, ptCenter.Y, z), CreateGroundMaxDistance)
+                || !env.GroundWithin(new Vector3(ptCenter.X + CreateGroundSampleStep, ptCenter.Y, z), CreateGroundMaxDistance)
+                || !env.GroundWithin(new Vector3(ptCenter.X - CreateGroundSampleStep, ptCenter.Y, z), CreateGroundMaxDistance)
+                || !env.GroundWithin(new Vector3(ptCenter.X, ptCenter.Y + CreateGroundSampleStep, z), CreateGroundMaxDistance)
+                || !env.GroundWithin(new Vector3(ptCenter.X, ptCenter.Y - CreateGroundSampleStep, z), CreateGroundMaxDistance))
+                return 1;
+        }
+
+        if (env.CubeAtCell != null)
+        {
+            var below = env.CubeAtCell((cell.X, cell.Y, cell.Z - 1));
+            if (!below.Exists || !below.GroundSolid) return 1;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    var nb = env.CubeAtCell((cell.X + dx, cell.Y + dy, cell.Z - 1));
+                    if (nb.Exists && nb.SalableGroup != 0) return 1;
+                }
+        }
+
+        if (env.RestrictedEntityPositions != null)
+        {
+            foreach (var entPos in env.RestrictedEntityPositions)
+                if (Vector3.Distance(entPos, ptCenter) < CreateMinSpacing) return 1;
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// CanCreateReactor (@0x140b7a330, reactor.cpp:532-555): returns -1 when there is no local player (silent refusal),
+    /// else runs CheckReactorGameEvent (1/4/5/6), FUN_140b7a5e0 (2), and CheckReactorPlacement (3) in the client's order;
+    /// 0 when placement is allowed.
+    /// </summary>
+    public static int CheckCreate(ReactorTable.Reactor data, ReactorEvent rule, uint fieldId, ReactorCreateEnv env, int attendCount = 0)
+    {
+        if (env == null || !env.HasLocalPlayer) return -1;
+        int evError = CheckGameEvent(data, rule, fieldId, attendCount);
+        if (evError != 0) return evError;
+        if (CheckCreateAction(env) != 0) return 2;
+        if (CheckCreatePlacement(env) != 0) return 3;
+        return 0;
+    }
+
+    /// <summary>
+    /// CanCreateReactor (@0x140b7a330, reactor.cpp:532-555) with its refusal notice (FUN_140b7b7a0): returns true on 0,
+    /// else invokes <paramref name="showNoticeKey"/> with <see cref="CreateErrorKey"/> (silent on no player) and returns false.
+    /// </summary>
+    public static bool CanCreateReactor(ReactorTable.Reactor data, ReactorEvent rule, uint fieldId, ReactorCreateEnv env,
+        Action<string> showNoticeKey, int attendCount = 0)
+    {
+        int err = CheckCreate(data, rule, fieldId, env, attendCount);
+        if (err == 0) return true;
+        if (CreateErrorKey(err) is { } key) showNoticeKey?.Invoke(key);
+        return false;
+    }
+}
+
+/// <summary>
+/// Snapshot of world and player state checked by CanCreateReactor (@0x140b7a330), FUN_140b7a5e0 (@0x140b7a5e0) and
+/// CheckReactorPlacement (@0x140b7a650, reactor.cpp:532-740).
+/// </summary>
+public sealed class ReactorCreateEnv
+{
+    public bool HasLocalPlayer;
+    public bool HasFieldData;
+    /// <summary>FUN_140930b10() || !FUN_140930b70() || massiveEventField == 1 (reactor.cpp:610-611).</summary>
+    public bool FieldDisallowsReactor;
+    /// <summary>PCBase::GetCurStateId() (must be 1 = idle).</summary>
+    public int PlayerStateId = 1;
+    /// <summary>PCBase::FUN_141675ed0() != 0: standing on water.</summary>
+    public bool OnWater;
+    /// <summary>GFxSceneService::GetSubSceneId() (must be 0x620001d = field).</summary>
+    public int SubSceneId = FieldReactors.FieldSubSceneId;
+    /// <summary>Local player position in client MS2 coordinates.</summary>
+    public Vector3 PlayerPos;
+    /// <summary>Positions of field interact objects (WorldService::GetInteractObjects).</summary>
+    public IEnumerable<Vector3> InteractPositions;
+    /// <summary>True when WorldService::FindSpawnByName(name) finds an existing reactor (m_7c8).</summary>
+    public Func<string, bool> HasReactorNamed;
+    /// <summary>True when any portal box contains the snapped cell center (WorldService::FUN_141bc2c90).</summary>
+    public Func<Vector3, bool> HasPortalAt;
+    /// <summary>Positions of living friendly NPCs (friendly == 2, state != 2; PCBase::FUN_1416769d0 reads m_unk_b70, always 0 on CNpc/CPet).</summary>
+    public IEnumerable<Vector3> FriendlyNpcPositions;
+    /// <summary>Cube lookup at cell (x, y, z): Exists, GroundSolid (m_nState == 1), SalableGroup (m_nCount). Null skips cube checks.</summary>
+    public Func<(int X, int Y, int Z), (bool Exists, bool GroundSolid, int SalableGroup)> CubeAtCell;
+    /// <summary>CPhysXHelper::GetGroundDistance(sample, &amp;hit, maxDist) != 0. Null skips physics ground-support samples.</summary>
+    public Func<Vector3, float, bool> GroundWithin;
+    /// <summary>Positions of entities carrying any of the five restricted models (WorldService::FUN_141bcfd30).</summary>
+    public IEnumerable<Vector3> RestrictedEntityPositions;
 }

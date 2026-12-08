@@ -5512,6 +5512,8 @@ public partial class HudScene : Node, IUiStageHost
         c.GameEventEnabled = name => live?.EventStates.IsEnabled(name) == true;        // GameEventManagerCli::IsEnabled
         c.FestivalUseTypes = () => live?.Festivals.All.Select(f => f.UseType) ?? Enumerable.Empty<int>();   // perf-ok: runs on a festival item use only
         c.ToggleFishing = rod => live?.ToggleFishing(rod);     // the FishingRod item function (unit_140d1ae30_itemfunctiondispatch.cpp:1326)
+        c.CheckCreateReactor = live == null ? null : live.CheckCreateReactor;   // CreateReactor @0x140d1ef50 (CanCreateReactor @0x140b7a330)
+        c.FlushSync = () => { if (player != null && IsInstanceValid(player)) player.FlushStateSync(); };   // MyPC::FUN_14152e0c0
         c.WarningSound += key => FieldAudio.Instance?.PlayUi(key);     // PlaySystemSound(s_warningGender)
         c.MeratBalance = () => Ms2.Ui.Shop.CurrencyWallet.Merat(hudModel.Player);
         c.MeretPurchase = () => NotApplied.Print("inventory: the meret purchase dialog (CUIService::FUN_141add1f0) is not ported");
@@ -5859,7 +5861,7 @@ public partial class HudScene : Node, IUiStageHost
         // FUN_14176a8c0's glide checks (skillslot.cpp:3156-3189): the glide rows, the GM glide row and level, the own feet
         world.GmGlideSkill = slotConstants.Int("GmGlideSkillID", world.GmGlideSkill);
         world.GmLevel = ChatLog?.GmLevel() ?? 0;
-        world.Glides = slotGlides ??= Ms2.Ui.Skills.GlideDataTable.Load(assets.Packs);
+        world.Glides = slotGlides ??= Ms2.Ui.Skills.GlideDataTable.Shared(assets.Packs);
         world.Grounded = slotGrounded ??= () => player != null && IsInstanceValid(player) && player.Grounded;
         world.GroundDistance = slotGroundDistance ??= () => player != null && IsInstanceValid(player) ? player.GroundDistance : float.PositiveInfinity;
         // PC::UpdateWeaponAction (pc.cpp:2838) and GetNormalAttackSkillId (:2885-2888) take the layer 5 item first: the held item

@@ -284,6 +284,10 @@ public sealed class ItemData
                 // <objectWeaponSkill skillID>, and of the 101 items KMS also has, all 101 carry KMS's param1 there
                 // (ObjectWeaponSkillId; ObjectWeaponItemTests walks them)
                 else if (d.Type == 1 && env.Element("objectWeaponSkill") is { } ow) Int(ow, "skillID", ref d.Param1);
+                // INFERRED: the same for a glide item (type 5): the GMS2 file names its glide skill in <skill skillID>;
+                // all 148 GMS2 type-5 items name a gosGlide skill whose <glideProperty> carries KMS's Table/glideData.xml
+                // row under the same id. STILL-OPEN: the GMS2 client's reader is not in the restored source.
+                else if (d.Type == 5 && env.Element("skill") is { } glideSkill) Int(glideSkill, "skillID", ref d.Param1);
             }
         }
         if (env.Element("limit") is { } l)
