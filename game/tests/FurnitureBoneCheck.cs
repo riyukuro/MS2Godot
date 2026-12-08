@@ -103,9 +103,9 @@ public partial class FurnitureBoneCheck : Node3D
         if (find != UseFurnitureState.BoneFind.Found) { fails.Add($"{item}: bone '{bone}' {find}"); return false; }
         rel = pos - cube.Position;
         bool finite = float.IsFinite(pos.X) && float.IsFinite(pos.Y) && float.IsFinite(pos.Z);
-        var r0 = new N.Vector3(rot.M11, rot.M12, rot.M13);
-        var r1 = new N.Vector3(rot.M21, rot.M22, rot.M23);
-        var r2 = new N.Vector3(rot.M31, rot.M32, rot.M33);
+        var r0 = new N.Vector3(rot[0, 0], rot[0, 1], rot[0, 2]);
+        var r1 = new N.Vector3(rot[1, 0], rot[1, 1], rot[1, 2]);
+        var r2 = new N.Vector3(rot[2, 0], rot[2, 1], rot[2, 2]);
         float det = N.Vector3.Dot(N.Vector3.Cross(r0, r1), r2);
         bool ortho = MathF.Abs(r0.Length() - 1) < RotTol && MathF.Abs(r1.Length() - 1) < RotTol && MathF.Abs(r2.Length() - 1) < RotTol
                      && MathF.Abs(N.Vector3.Dot(r0, r1)) < RotTol && MathF.Abs(N.Vector3.Dot(r1, r2)) < RotTol && MathF.Abs(det - 1) < RotTol;
