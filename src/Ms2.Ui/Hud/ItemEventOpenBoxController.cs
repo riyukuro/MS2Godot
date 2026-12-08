@@ -176,3 +176,72 @@ public sealed class ItemEventOpenBoxController : UiController
     /// not the machine's.</summary>
     public static int DayNumber(long serverTime) => DayNumber(Ms2.Net.MsTime.LocalTm(serverTime));
 }
+
+/// <summary>
+/// UIItemEventOpenBoxDialog's open triggers and FUN_140e48050 (@0x140e48050, uiitemeventopenboxdialog.cpp:164-192):
+/// NotifyCompleteMyPC (OnNotifyCompleteMyPC @0x140e48020) on field entry and GameEventItemBox::OnStart (@0x1403caad0,
+/// commonfiles/gameevent.cpp:4238-4243) when an ItemBox event starts while already in the field.
+/// GameEventItemBox::vfunc_6 (@0x1403cab70, :4247-4251) only removes the event from CGameEventValueItemBox and leaves an
+/// already-open dialog up; clicking the request button afterwards sees CurrentEvent() == null, shows
+/// s_event_open_item_box_ui_not_event_time and closes (SendEventReward @0x140e48600, uiitemeventopenboxdialog.cpp:212-229).
+/// </summary>
+public sealed class ItemEventOpenBoxWatcher
+{
+    readonly ItemBoxEvents events;
+    readonly Func<bool> hasLocalPlayer;
+    readonly Func<int> fieldId;
+    readonly Func<long> serverTime;
+    readonly Func<int, int> lastOpenedDay;
+    readonly Action<ItemBoxEvent> openDialog;
+    bool attached;
+
+    public ItemEventOpenBoxWatcher(
+        ItemBoxEvents events,
+        Func<bool> hasLocalPlayer,
+        Func<int> fieldId,
+        Func<long> serverTime,
+        Func<int, int> lastOpenedDay,
+        Action<ItemBoxEvent> openDialog)
+    {
+        this.events = events;
+        this.hasLocalPlayer = hasLocalPlayer;
+        this.fieldId = fieldId;
+        this.serverTime = serverTime;
+        this.lastOpenedDay = lastOpenedDay;
+        this.openDialog = openDialog;
+    }
+
+    /// <summary>Subscribes to GameEventItemBox::OnStart (ItemBoxEvents.Started) so an Add while already in the field runs FUN_140e48050.</summary>
+    public void Attach()
+    {
+        if (attached || events == null) return;
+        attached = true;
+        events.Started += OnEventStarted;
+    }
+
+    /// <summary>Unsubscribes from ItemBoxEvents.Started on HUD teardown.</summary>
+    public void Detach()
+    {
+        if (!attached || events == null) return;
+        attached = false;
+        events.Started -= OnEventStarted;
+    }
+
+    void OnEventStarted(ItemBoxEvent _) => TryOpen();
+
+    /// <summary>FUN_140e48050 (@0x140e48050, uiitemeventopenboxdialog.cpp:164-192): checks the field's active ItemBox event,
+    /// local player presence, field match, and daily user value (list 0x578, event key) before opening the dialog.</summary>
+    public bool TryOpen()
+    {
+        if (events == null) return false;
+        int fid = fieldId();
+        var e = events.Get(fid);
+        if (e == null) return false;
+        if (!hasLocalPlayer()) return false;
+        if (e.FieldId != fid) return false;
+        int today = ItemEventOpenBoxController.DayNumber(serverTime());
+        if (!ItemEventOpenBoxController.ShouldOpen(lastOpenedDay(e.Key), today)) return false;
+        openDialog(e);
+        return true;
+    }
+}

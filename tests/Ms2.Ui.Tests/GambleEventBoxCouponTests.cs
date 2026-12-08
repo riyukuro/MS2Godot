@@ -262,6 +262,129 @@ public class GambleEventBoxCouponTests
         Assert.That(ItemEventOpenBoxController.EventText(model, null), Is.EqualTo(""));
     }
 
+    static GameEventMessage ItemBoxAddPacket(byte kind, int id, int fieldId, int boxItemId, string title, string desc, string banner, int key)
+    {
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        w.WriteByte(kind);
+        w.WriteInt(1);
+        w.WriteUnicodeString("ItemBox");
+        w.WriteInt(id);
+        w.WriteInt(fieldId);
+        w.WriteInt(boxItemId);
+        w.WriteUnicodeString(title);
+        w.WriteUnicodeString(desc);
+        w.WriteUnicodeString(banner);
+        w.WriteInt(key);
+        return GameEventMessage.Read(new Maple2.PacketLib.Tools.ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
+    }
+
+    static GameEventMessage ItemBoxRemovePacket(int id)
+    {
+        var w = new Maple2.PacketLib.Tools.ByteWriter();
+        w.WriteByte(2);
+        w.WriteInt(1);
+        w.WriteInt(id);
+        return GameEventMessage.Read(new Maple2.PacketLib.Tools.ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
+    }
+
+    /// <summary>GameEventItemBox::OnStart (@0x1403caad0, commonfiles/gameevent.cpp:4238-4243) calls FUN_140e48050 at once
+    /// when an ItemBox event Add arrives while already in the event field; GameEventItemBox::vfunc_6 (@0x1403cab70, :4247-4251)
+    /// removes the event from CGameEventValueItemBox without closing an already-open dialog (clicking the button afterwards
+    /// shows s_event_open_item_box_ui_not_event_time, sends nothing, and closes via SendEventReward @0x140e48600).</summary>
+    [Test]
+    [GameData]
+    public void TheEventBoxOpensOnEventAddWhileInFieldAndRemoveLeavesOpenUntilClick()
+    {
+        var box = SomeItems(1)[0].Data.Id;
+        var events = new ItemBoxEvents();
+        bool hasLocalPlayer = false;
+        int currentField = 2000064;
+        long serverTime = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        int today = ItemEventOpenBoxController.DayNumber(serverTime);
+        var lastDays = new Dictionary<int, int>();
+        var sent = new List<EventRewardBoxRequest>();
+        var notices = new List<string>();
+        var opened = new List<ItemEventOpenBoxController>();
+        ItemEventOpenBoxController active = null;
+
+        void OpenDialog(ItemBoxEvent e)
+        {
+            if (active is { IsClosed: false }) active.Close();
+            var c = new ItemEventOpenBoxController
+            {
+                CurrentEvent = () => events.Get(currentField),
+                Send = sent.Add,
+                Notice = notices.Add,
+            };
+            c.SetEvent(e, e.Title, e.Description);
+            Load(c);
+            active = c;
+            opened.Add(c);
+        }
+
+        var hudOpen = new GameSceneHudOpen(hasLocalPlayer: false);
+        var watcher = new ItemEventOpenBoxWatcher(
+            events,
+            () => hasLocalPlayer,
+            () => currentField,
+            () => serverTime,
+            key => lastDays.GetValueOrDefault(key, 0),
+            OpenDialog);
+        watcher.Attach();
+        hudOpen.Open(() => watcher.TryOpen());
+
+        // 1. Add before own PC is complete does not open yet; NotifyCompleteMyPC (OnLocalPlayerCreated) opens it.
+        events.Apply(ItemBoxAddPacket(1, 620001, 2000064, box, "PreEntry", "Desc0", "img/b.png", 620001));
+        Assert.That(opened, Is.Empty, "no local player yet");
+        hasLocalPlayer = true;
+        hudOpen.OnLocalPlayerCreated();
+        Assert.That(opened, Has.Count.EqualTo(1));
+        Assert.That(active.EventName, Is.EqualTo("PreEntry"));
+        active.Close();
+        events.Apply(ItemBoxRemovePacket(620001));
+        Assert.That(events.Get(2000064), Is.Null);
+
+        // 2. While already in field 2000064: Add for another field or already-claimed event does not open.
+        events.Apply(ItemBoxAddPacket(1, 620002, 2000001, box, "OtherField", "Desc1", "img/b.png", 620002));
+        Assert.That(opened, Has.Count.EqualTo(1), "different field does not open");
+
+        lastDays[620003] = today;
+        events.Apply(ItemBoxAddPacket(1, 620003, 2000064, box, "ClaimedToday", "Desc2", "img/b.png", 620003));
+        Assert.That(opened, Has.Count.EqualTo(1), "already claimed today does not open");
+        events.Apply(ItemBoxRemovePacket(620003));
+
+        // 3. Add for current field while already in field opens the dialog immediately (GameEventItemBox::OnStart).
+        events.Apply(ItemBoxAddPacket(1, 620004, 2000064, box, "SurpriseBox", "OpenNow", "./Data/Resource/Image/Event/Bobby_Event.png", 620004));
+        Assert.That(opened, Has.Count.EqualTo(2));
+        Assert.That(active.IsClosed, Is.False);
+        Assert.That((active.EventName, active.EventDescription, active.BoxItemId), Is.EqualTo(("SurpriseBox", "OpenNow", box)));
+        Assert.That(active.BoundSlot, Is.EqualTo($"ItemEventOpenBoxDialog_{box}"));
+
+        // 4. Replace (kind 3) while dialog is open closes the previous one and reopens with the new event (FUN_140e48050 :182-183).
+        var previous = active;
+        events.Apply(ItemBoxAddPacket(3, 620004, 2000064, box, "SurpriseBox2", "Updated", "./Data/Resource/Image/Event/Bobby_Event.png", 620004));
+        Assert.That(previous.IsClosed, Is.True);
+        Assert.That(opened, Has.Count.EqualTo(3));
+        Assert.That(active.IsClosed, Is.False);
+        Assert.That(active.EventName, Is.EqualTo("SurpriseBox2"));
+
+        // 5. Remove (kind 2) removes the event from CGameEventValueItemBox without closing the open dialog (vfunc_6 @0x1403cab70).
+        events.Apply(ItemBoxRemovePacket(620004));
+        Assert.That(events.Get(2000064), Is.Null);
+        Assert.That(active.IsClosed, Is.False, "GameEventItemBox::vfunc_6 leaves an open dialog up");
+
+        // Clicking the request button after Remove notices s_event_open_item_box_ui_not_event_time, sends nothing, and closes.
+        active.SendEventReward();
+        Assert.That(sent, Is.Empty);
+        Assert.That(notices, Has.Count.EqualTo(1));
+        Assert.That(active.IsClosed, Is.True);
+
+        // 6. Detach stops future Add notifications on HUD teardown.
+        watcher.Detach();
+        events.Apply(ItemBoxAddPacket(1, 620005, 2000064, box, "AfterDetach", "Desc", "img/b.png", 620005));
+        Assert.That(opened, Has.Count.EqualTo(3));
+    }
+
     [Test]
     [GameData]
     public void TheCouponPlaysItsPickAndSoundAndHides()
