@@ -88,12 +88,13 @@ public sealed class GameStrings
     }
 
     /// <summary>
-    /// The tables more than one surface reads by id: the npc names and titles (string tables 2 and 19: the npc table's row names,
-    /// the name tags, the mouse hover text, the reserved words $npc, $npcName, $npcTitle) and the map names (table 3: the map
+    /// The tables more than one surface reads by id: the npc names, titles and function names (string tables 2, 19 and 10: the npc
+    /// table's row names, the name tags' title row, the mouse hover text, the minimap, the reserved words $npc, $npcName,
+    /// $npcTitle, $npcFunction) and the map names (table 3: the map
     /// window, the minimap, the lobby's last position, $map, the portal hover text). Each is read once per data set and
     /// language order and every reader gets the same rows (<see cref="Shared"/>), as the client's one CStringTable holds them.
     /// </summary>
-    public static readonly IReadOnlySet<string> SharedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "npcname", "npctitle", "mapname" };
+    public static readonly IReadOnlySet<string> SharedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "npcname", "npctitle", "npcfunctionname", "mapname" };
 
     /// <summary>The per data set state: the shared tables (by language order and table) and the count of table reads.
     /// Rows and Ids are guarded by the set itself, held only to look up or store; a table's first read holds its own gate

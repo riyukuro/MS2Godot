@@ -45,7 +45,7 @@ public sealed class MinimapIcons
         this.fieldNpcs = fieldNpcs;
         this.taxiFields = taxiFields;
         mapNames = text.Shared("mapname");
-        functionNames = text.Table("npcfunctionname", "name");
+        functionNames = text.Shared("npcfunctionname");
         // CFieldData: <indoor type="1|2"/> makes a field indoor (mask 2 or 4)
         if (FieldData.Exists(packs))
             foreach (var fd in FieldData.Document(packs).Root!.Elements("fieldData"))

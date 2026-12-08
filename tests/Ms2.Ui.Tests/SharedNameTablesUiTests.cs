@@ -22,11 +22,12 @@ public class SharedNameTablesUiTests
         int npc = npcs.Rows.First(r => !string.IsNullOrEmpty(r.Name) && !string.IsNullOrEmpty(r.Title)).Id;
         t.NpcName(npc);
         t.NpcTitle(npc);
+        t.NpcFunctionName(npc);
         t.MapName(2000001);
         t.ReservedWords.Lookup("npcname", npc);
         t.ReservedWords.NpcDisplayName(npc);
         t.ReservedWords.Lookup("mapname", 2000001);
-        var names = new[] { "npcname", "npctitle", "mapname" };
+        var names = new[] { "npcname", "npctitle", "npcfunctionname", "mapname" };
         TestContext.Out.WriteLine($"{DataSets.Var}: reads {string.Join(", ", names.Select(n => $"{n} {GameStrings.Reads(packs, n)}"))}");
         foreach (var n in names) Assert.That(GameStrings.Reads(packs, n), Is.LessThanOrEqualTo(1), n);
 

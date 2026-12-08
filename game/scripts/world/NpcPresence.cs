@@ -243,8 +243,8 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
 
     void AddTag(FieldNpcs.Placed n, UiMovie movie, Color color)
     {
-        // setData {name, guild = title, visibleSymbol false, fontSize 18, fontColor}: no symbol or skin for npcs
-        var node = BuildTag(movie, u, n.Row.Name, n.Row.Title, color);
+        // setData {name, guild = CNpc::GetTitle (the function name, string table 10), visibleSymbol false, fontSize 18, fontColor}: no symbol or skin for npcs
+        var node = BuildTag(movie, u, n.Row.Name, n.Row.NameTagGuild, color);
         if (node == null) return;
         AddChild(node);
         tags.Add(new Tag { Npc = n, Node = node });

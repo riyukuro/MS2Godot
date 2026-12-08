@@ -40,4 +40,35 @@ public class NpcTableNamesTests
         Assert.That(rows, Is.GreaterThan(0));
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(10)));
     }
+
+    /// <summary>
+    /// The row above an npc's name on its name tag is CNpc::GetTitle (@0x141093980, unit_14108e1e0_npcactorandvibrate.cpp:1237), which
+    /// reads string table 10 (npcFunctionName), not npcTitle (table 19): UINameTag::Entity::FUN_141a5ff60 hands it to setData as
+    /// "guild" (uinametag.cpp:540-542). Every row: <see cref="NpcRow.NameTagGuild"/> is the function table's text, "" without one.
+    /// Rows whose function and title texts differ are the ones the old npcTitle reading drew wrong.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryRowNameTagGuildIsTheFunctionNameNotTheTitle()
+    {
+        var dir = DataSets.Dir();
+        string env = DataSets.Var;
+        using var packs = new PackSet(dir);
+        var functions = new GameStrings(packs, "en").Table("npcfunctionname", "name");
+        var table = new NpcTable(packs, "en");
+        var bad = new List<string>();
+        int rows = 0, withFunction = 0, differ = 0;
+        foreach (var row in table.Rows)
+        {
+            rows++;
+            string key = row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string want = functions.GetValueOrDefault(key) ?? "";
+            if (want.Length > 0) withFunction++;
+            if ((row.Title ?? "") != want) differ++;
+            if (row.NameTagGuild != want) bad.Add($"guild {row.Id}: \"{row.NameTagGuild}\" vs function \"{want}\" (title \"{row.Title}\")");
+        }
+        TestContext.Out.WriteLine($"{env}: {rows} rows, {withFunction} with a function name, {differ} whose title text is not the function text, {bad.Count} differences");
+        Assert.That(withFunction, Is.GreaterThan(0));
+        Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(10)));
+    }
 }

@@ -397,7 +397,7 @@ public sealed partial class GameTables
         if (packs.Exists("Xml", "table/commonresource.xml"))
             foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/commonresource.xml")).Root.Elements())
                 r.CommonResource.TryAdd(e.Name.LocalName, (string)e.Attribute("value") ?? "");
-        r.NpcFunctionNames = s.Table("npcfunctionname", "name");
+        r.NpcFunctionNames = new(s.Shared("npcfunctionname"));   // the data set's one table, the npc rows' name tag text reads it too
         r.InteractNames = s.Table("interactname", "name");
         r.FieldEnterances = s.Table("stringfieldenterance", "name");
         r.RaceNames = s.Table("racename", "name");
