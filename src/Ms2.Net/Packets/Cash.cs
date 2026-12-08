@@ -210,11 +210,6 @@ public sealed record CashPacket(
                 r.ExpectEnd("Cash refund result");
                 return new CashPacket(CashPacketKind.RefundResult, mode, code, 0, 0, false, 0, "", NoSale, NoInv, NoIds);
             }
-            case 4:
-                w.WriteInt(Arg0);
-                w.WriteInt(Arg1);
-                w.WriteInt(Arg2);
-                break;
             case 5:
             {
                 int code = r.ReadInt();
