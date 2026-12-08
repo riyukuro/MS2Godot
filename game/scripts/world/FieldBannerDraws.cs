@@ -21,6 +21,7 @@ public sealed class FieldBannerDraws
 {
     sealed class Banner
     {
+        public int BannerId;
         public TriggerFade.Target Target;
         public FieldBuilder.TriggerCollider Collider;
         public int DefaultGroup;
@@ -46,7 +47,11 @@ public sealed class FieldBannerDraws
             // the entity's name, as the registry keeps it (UgcBannerObject's entity, WorldService::RebuildUgcBanners)
             string id = e.Raw?.Id;
             if (string.IsNullOrEmpty(id)) continue;
-            var b = new Banner { Target = new TriggerFade.Target() };
+            var b = new Banner
+            {
+                BannerId = (int)e.Number(UgcBannerObject.BannerIdProperty, 0),
+                Target = new TriggerFade.Target(),
+            };
             if (meshDraws.TryGetValue(e, out var draws))
                 foreach (var (mm, i) in draws) b.Target.All.Add((mm, i, InstanceRows.Transform(mm, i)));
             if (outlineDraws.TryGetValue(e, out var drawn)) b.Drawn = drawn;
@@ -79,6 +84,43 @@ public sealed class FieldBannerDraws
     /// <summary>The banner entity's collider group now (-1: no collider).</summary>
     public int ColliderGroup(string entityId) =>
         entityId != null && banners.TryGetValue(entityId, out var b) && b.Collider != null ? b.Collider.Body.Group : -1;
+
+    /// <summary>Picks the nearest visible MS2UccProp banner hit by a world ray (uipartydialog.cpp:3866-3890,
+    /// FUN_141a8b460: checks model 0xc7f9dd65 entities' meshes and reads property 0x819a96c0 UccID). Tests each drawn
+    /// mesh's transformed AABB first, falling back to <see cref="UgcBannerRegistry.TryPickBanner"/> for animated
+    /// banners drawn outside static batches.</summary>
+    public bool TryPickBanner(Vector3 rayOrigin, Vector3 rayDir, out int bannerId)
+    {
+        bannerId = 0;
+        float bestT = float.PositiveInfinity;
+        foreach (var b in banners.Values)
+        {
+            if (!b.Target.Shown || b.BannerId == 0 || b.Drawn == null) continue;
+            for (int i = 0; i < b.Drawn.Count; i++)
+            {
+                var (mm, _, xf) = b.Drawn[i];
+                var mesh = mm?.Mesh;
+                if (mesh == null) continue;
+                var inv = xf.AffineInverse();
+                var hit = mesh.GetAabb().IntersectsRay(inv * rayOrigin, inv.Basis * rayDir);
+                if (hit is not { } localHit) continue;
+                float t = (xf * localHit - rayOrigin).Dot(rayDir);
+                if (t >= 0f && t < bestT)
+                {
+                    bestT = t;
+                    bannerId = b.BannerId;
+                }
+            }
+        }
+        if (bestT < float.PositiveInfinity) return true;
+        if (registry == null) return false;
+        var o = FieldPortals.ToMs2(rayOrigin);
+        var d = FieldPortals.ToMs2(rayDir);
+        return registry.TryPickBanner(
+            new System.Numerics.Vector3((float)o.X, (float)o.Y, (float)o.Z),
+            new System.Numerics.Vector3((float)d.X, (float)d.Y, (float)d.Z),
+            out bannerId);
+    }
 
     void OnVisibility(UgcBannerObject o)
     {

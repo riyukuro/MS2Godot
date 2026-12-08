@@ -108,6 +108,21 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>FUN_141a8ab90's Unk_PopupMenuInfo for a pet (uipartydialog.cpp:3786, :3800): mode 1, flags 0xc00 for the own
     /// summoned pet and 0x440 for another player's, type 0; FUN_141a7e870's own type (m_110) 0xf; GetTargetKind 5 (a CPet).</summary>
     public const int OwnPetFlags = 0xc00, OtherPetFlags = 0x440, FieldPetType = 0, PetMenuKind = 0xf, PetTargetKind = 5;
+    /// <summary>PopUpMenuForBanner (@0x141a8b020, uipartydialog.cpp:3814-3827) and UIPopUpMenu::FUN_141a7ff60 (@0x141a7ff60,
+    /// :2255-2277): mode 2 (screen position scaled to stage), flags 0x40 (Report only), type 0, menu kind 1 (m_110), target kind 4.</summary>
+    public const int BannerMenuMode = 2, BannerMenuFlags = 0x40, BannerMenuType = 0, BannerMenuKind = 1, BannerTargetKind = 4;
+
+    long bannerUploadUid;           // m_b8: spBanner->m_upload.m_uid (:2271)
+    string bannerUploadName = "";   // m_c0: spBanner->m_upload.m_strName (:2272)
+    int bannerIndex;                // m_c8: nIndex (:2273)
+    string bannerUrl = "";          // m_158: spBanner->m_strUrl (:2274)
+
+    /// <summary>m_b8 of the open wall-poster banner menu (0 for non-banner menus).</summary>
+    public long BannerUploadUid => bannerUploadUid;
+    /// <summary>m_c8 of the open wall-poster banner menu (banner UccID).</summary>
+    public int BannerIndex => bannerIndex;
+    /// <summary>m_158 of the open wall-poster banner menu (banner URL).</summary>
+    public string BannerUrl => bannerUrl;
 
     /// <summary>m_1a8: the pet menu's owner and pet (<see cref="PopupPetInfo"/>); null for any other menu.</summary>
     public PopupPetInfo Pet { get; private set; }
@@ -407,14 +422,42 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     }
 
     /// <summary>
+    /// PopUpMenuForBanner (@0x141a8b020, uipartydialog.cpp:3814-3827) -> UIPopUpMenu::FUN_141a7ff60 (@0x141a7ff60, :2255-2277):
+    /// opens a report-only popup (flags 0x40, mode 2, type 0, m_110 = 1, OpenFromCharName mode 4) for a registered wall-poster
+    /// banner. Ignores null banners, missing local player, and the local player's own banner (pMe->vfunc_77() == strName).
+    /// Returns whether the menu opened.
+    /// </summary>
+    public bool OpenForBanner(float x, float y, int bannerId, UgcRegistBanner banner, PlayerState self)
+    {
+        if (banner == null) return false;
+        ClosePopup();
+        if (self == null) return false;
+        string name = banner.CharacterName ?? "";
+        if (string.Equals(self.Name, name, StringComparison.Ordinal)) return false;
+        ApplyMenuInfo(BannerMenuMode, BannerMenuType, "");
+        MenuKind = BannerMenuKind;                                      // m_110 = 1 (:2266)
+        bannerUploadUid = banner.UploadUid;                             // m_b8 (:2271)
+        bannerUploadName = banner.UploadName ?? "";                     // m_c0 (:2272)
+        bannerIndex = bannerId;                                         // m_c8 (:2273)
+        bannerUrl = banner.Url ?? "";                                   // m_158 (:2274)
+        if (!OpenFromCharName(x, y, banner.AccountId, banner.CharacterId, name, BannerMenuFlags, BannerTargetKind))
+        {
+            ResetState();
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
     /// UIPopUpMenu::ReportUser (@0x141a85760, uipartydialog.cpp:3285-3368): builds the <see cref="UserReportData"/> for the
-    /// open popup target: chat when m_110 is 4 or 6 (case 1), pet when m_110 is 0xf (case 7), else character (case 0).
-    /// Wall poster popup (FUN_141a7ff60, case 2) is STILL-OPEN with UgcBannerObject / UIUGCBannerDialog. Returns null without
-    /// a target name.
+    /// open popup target: wall poster when m_b8 &gt; 0 (case 2, :3289-3303; CClientPlatformBase::vfunc_48 passes m_b8, m_c8,
+    /// m_c0, m_90 to UIReportDialog::FUN_141ab9a10, ms2clientplatformbase.cpp:381), chat when m_110 is 4 or 6 (case 1), pet
+    /// when m_110 is 0xf (case 7), else character (case 0). Returns null without a target name.
     /// </summary>
     public UserReportData BuildReport()
     {
         if (target == null || string.IsNullOrEmpty(target.Name)) return null;
+        if (bannerUploadUid > 0) return UserReportData.WallPoster(bannerUploadUid, bannerIndex, bannerUploadName, target.Name);
         if (MenuKind is ChatUserMenuKind or GroupMemberMenuKind) return UserReportData.Chat(target.Name, ReportHistory);
         if (MenuKind == PetMenuKind && Pet != null) return UserReportData.Pet(Pet.OwnerName, target.Name);
         return UserReportData.Character(target.CharacterId, target.Name);
@@ -443,17 +486,18 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         if (!OpenFromCharName(x, y, 0, 0, sender, MailSenderFlags)) ResetState();
     }
 
-    /// <summary>OpenFromCharName (:2537) through FUN_141a834e0 (:2686) with nMode 2 and nDir 1: the header is the name only (no
-    /// level, picture, trophy or job), the character counts as online, the buddy items read the list by the name. STILL-OPEN: the client returns 0 when the
-    /// camera manager's FUN_140a18070() is 0 (uipartydialog.cpp:2540); that check is not modelled.</summary>
-    bool OpenFromCharName(float x, float y, long accountId, long characterId, string name, int flags)
+    /// <summary>OpenFromCharName (:2537) through FUN_141a834e0 (:2686) with nMode <paramref name="kind"/> (2 for user menus,
+    /// 4 for wall-poster banners) and nDir 1: the header is the name only (no level, picture, trophy or job), the character
+    /// counts as online, the buddy items read the list by the name. STILL-OPEN: the client returns 0 when the camera manager's
+    /// FUN_140a18070() is 0 (uipartydialog.cpp:2540); that check is not modelled.</summary>
+    bool OpenFromCharName(float x, float y, long accountId, long characterId, string name, int flags, int kind = 2)
     {
         if (Host?.Entity == null) return false;                         // m_30
         if (string.IsNullOrEmpty(name)) return false;
         entityKey = 0;
         var t = new PopupMenuTarget { X = x, Y = y, Name = name, CharacterId = characterId, Alive = true, Online = true, ByName = true };
         items.Clear();
-        BuildItems(flags, 2, t);
+        BuildItems(flags, kind, t);
         if (items.Count == 0) return false;
         var menu = new List<object>();
         foreach (int id in items)
@@ -585,6 +629,10 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         Pet = null;                                                     // m_1a8: the info's (empty but for a pet)
         ReportHistory = "";                                             // m_108
         MenuKind = 0;
+        bannerUploadUid = 0;                                            // m_b8
+        bannerUploadName = "";                                          // m_c0
+        bannerIndex = 0;                                                // m_c8
+        bannerUrl = "";                                                 // m_158
     }
 
     /// <summary>
@@ -765,6 +813,10 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         Pet = null;
         ReportHistory = "";
         MenuKind = 0;
+        bannerUploadUid = 0;                                            // m_b8 = 0 (:2599)
+        bannerUploadName = "";
+        bannerIndex = 0;
+        bannerUrl = "";
         items.Clear();
     }
 

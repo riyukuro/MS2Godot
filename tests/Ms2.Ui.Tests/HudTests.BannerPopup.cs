@@ -1,0 +1,119 @@
+using System.Numerics;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+public partial class HudTests
+{
+    [Test]
+    [GameData]
+    public void WallPosterBannerPopupShowsReportOnlyIgnoresOwnBannerAndBuildsWallPosterReport()
+    {
+        // PopUpMenuForBanner (@0x141a8b020, uipartydialog.cpp:3814-3827) -> UIPopUpMenu::FUN_141a7ff60 (@0x141a7ff60,
+        // :2255-2277) -> UIPopUpMenu::ReportUser (@0x141a85760, :3285-3303) -> CClientPlatformBase::vfunc_48 case 2
+        // (ms2clientplatformbase.cpp:380-382) -> UIReportDialog::FUN_141ab9a10 (uireportdialog.cpp:284-292).
+        var m = Model();
+        var ugc = new UgcManager(null, m.Tables);
+        var banner = new UgcRegistBanner(
+            Type: 1,
+            AccountId: 10001,
+            CharacterId: 20001,
+            CharacterName: "BannerOwner",
+            UploadUid: 77001,
+            UploadName: "banner/ms2/01/10010/17.m2u",
+            UploadPath: "banner/ms2/01/10010/17.m2u",
+            BannerId: 10010,
+            Reserves: Array.Empty<UgcBannerReserveSlot>(),
+            Url: "http://example.invalid/banner/17.m2u");
+        ugc.ApplyBannerPacket(new UgcBannerRegistration(10010, banner));
+        Assert.That(ugc.GetRegisteredBanner(10010), Is.EqualTo(banner));
+        Assert.That(ugc.GetRegisteredBanner(99999), Is.Null);
+
+        var c = new PopupMenuController
+        {
+            SelfCharacterId = 30001,
+            ProfileImagePath = (_, _) => "",
+            PlayerInField = _ => true,
+            WorldToMovie = w => (w.X, w.Y),
+            MenuHeightOffset = () => 0,
+        };
+        var h = Load(c, m);
+        var otherSelf = new PlayerState { Name = "VisitorChar" };
+        var ownerSelf = new PlayerState { Name = "BannerOwner" };
+
+        // Null banner or null local player opens nothing
+        Assert.That(c.OpenForBanner(200, 150, 10010, null, otherSelf), Is.False);
+        Assert.That(c.IsClosed, Is.True);
+        Assert.That(c.OpenForBanner(200, 150, 10010, banner, null), Is.False);
+        Assert.That(c.IsClosed, Is.True);
+
+        // Own banner is ignored (pMe->vfunc_77() == strName, :2264-2265)
+        Assert.That(c.OpenForBanner(200, 150, 10010, banner, ownerSelf), Is.False);
+        Assert.That(c.IsClosed, Is.True);
+
+        // Another player's banner opens with Report (0x1f5) only and records banner fields
+        Assert.That(c.OpenForBanner(200, 150, 10010, banner, otherSelf), Is.True);
+        Assert.That(c.IsClosed, Is.False);
+        Assert.That(c.Items, Is.EqualTo(new[] { PopupMenuController.Report }));
+        Assert.That(c.MenuKind, Is.EqualTo(PopupMenuController.BannerMenuKind));
+        Assert.That(c.BannerUploadUid, Is.EqualTo(77001));
+        Assert.That(c.BannerIndex, Is.EqualTo(10010));
+        Assert.That(c.BannerUrl, Is.EqualTo(banner.Url));
+
+        // Clicking Report raises ItemClicked(Report) and BuildReport yields case-2 WallPoster report
+        UserReportData built = null;
+        c.ItemClicked += (id, _) => { if (id == PopupMenuController.Report) built = c.BuildReport(); };
+        c.OnCallback("MenuItemClick", new object[] { (uint)PopupMenuController.Report });
+        Assert.That(built, Is.Not.Null);
+        Assert.That(built.Type, Is.EqualTo(UserReportData.TypeWallPoster));
+        Assert.That(built.Id, Is.EqualTo(77001));
+        Assert.That(built.Arg1, Is.EqualTo(10010));
+        Assert.That(built.Url, Is.EqualTo(banner.UploadName));
+        Assert.That(built.Target, Is.EqualTo("BannerOwner"));
+
+        // ReportDialogController accepts the wall poster report, loads uireportdialog, and sends ReportKind.WallPoster
+        var sent = new List<IOutPacket>();
+        var boxes = new List<MessageBoxData>();
+        var rep = new ReportDialogController { Common = m.Tables.Common, Send = sent.Add, ShowBox = boxes.Add };
+        Assert.That(rep.ApplyReport(built), Is.True);
+        var rh = Load(rep, m);
+        Assert.That(rep.Mode, Is.EqualTo("OnSelectWallPoster"));
+        Assert.That(rep.Target, Is.EqualTo("BannerOwner"));
+        Assert.That(rep.OnCallback("onReport", new object[] { "OnSelectWallPoster", 1, "inappropriate poster", true, false, false, false, false }), Is.True);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        rep.OnMessageBox(null, 0, "report");
+        var req = sent.OfType<ReportRequest>().Single();
+        Assert.That(req.Kind, Is.EqualTo(ReportKind.WallPoster));
+        Assert.That(req.Target, Is.EqualTo("BannerOwner"));
+        Assert.That(req.Id, Is.EqualTo(77001));
+        Assert.That(req.Url, Is.EqualTo(banner.UploadName));
+        Assert.That(rh.RT.Errors, Is.Empty);
+
+        // ResetState / subsequent character popup clears banner fields so BuildReport returns TypeCharacter
+        c.OpenOnFieldPc(99, 2, new PopupMenuTarget { Name = "Other", CharacterId = 4002, Alive = true, World = new(100, 200, 0) });
+        Assert.That(c.BannerUploadUid, Is.EqualTo(0));
+        var charReport = c.BuildReport();
+        Assert.That(charReport.Type, Is.EqualTo(UserReportData.TypeCharacter));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void UgcBannerRegistryTryPickBannerPicksNearestVisibleBannerAndSkipsHidden()
+    {
+        var reg = new UgcBannerRegistry();
+        reg.Rebuild(new[]
+        {
+            new UgcBannerObject(10001, "hidden_near", new Vector3(0, 200, 0), initialVisible: false, 0),
+            new UgcBannerObject(10010, "visible_mid", new Vector3(0, 400, 0), initialVisible: true, 0),
+            new UgcBannerObject(10011, "visible_far", new Vector3(0, 800, 0), initialVisible: true, 0),
+        });
+
+        Assert.That(reg.TryPickBanner(new Vector3(0, 0, 100), new Vector3(0, 1, 0), out int picked), Is.True);
+        Assert.That(picked, Is.EqualTo(10010), "skips closer hidden banner and picks nearest visible banner");
+
+        Assert.That(reg.TryPickBanner(new Vector3(0, 0, 100), new Vector3(1, 0, 0), out _), Is.False, "ray missing all banners");
+    }
+}
