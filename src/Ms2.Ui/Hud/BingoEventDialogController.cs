@@ -13,8 +13,7 @@ namespace Ms2.Ui.Hud;
 /// by confirming a click (OnClickCell, OnMessage -&gt; EventReward 0x16) with the free item (state 1, only a called number) or the cash item
 /// (state 2, any number); the animation of the mark runs from the 100 ms tick (vfunc_72 @0x140bafbc0). The receive buttons send EventReward
 /// 0x17 (SendEventRewardMode23 @0x140bb0e20) and the open sends 0x14 (vfunc_65 @0x140bad460).
-/// STILL-OPEN: no event row in either data set runs a bingo event, so the unit tests and an injected event cover it; the client's
-/// ReplaceObjectAndValueWords pass over the two box texts is not ported (the strings carry no object or value word).
+/// STILL-OPEN: no event row in either data set runs a bingo event, so the unit tests and an injected event cover it.
 /// </summary>
 public sealed class BingoEventDialogController : UiController, IMessageBoxListener
 {
@@ -397,7 +396,8 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
         }
         else
         {
-            ShowInfo(ClientFormat.Format(Localize("$s_bingo_event_click_rare"), ItemName(ev?.CashItemId ?? 0)), NormalSound);
+            // uibingoeventdialog.cpp:684: ReplaceObjectAndValueWords on rare click info box
+            ShowInfo(ReplaceWords(ClientFormat.Format(Localize("$s_bingo_event_click_rare"), ItemName(ev?.CashItemId ?? 0))), NormalSound);
             SetPanel(panels[1], true);
             SetPanel(panels[0], false);
         }
@@ -440,12 +440,15 @@ public sealed class BingoEventDialogController : UiController, IMessageBoxListen
             itemId = ev.CashItemId;
         }
         else return;
-        string text = ClientFormat.Format(Localize("$s_bingo_event_check"), ItemName(itemId), number);
+        // uibingoeventdialog.cpp:622, :641: ReplaceObjectAndValueWords before CreateMessageBox
+        string text = ReplaceWords(ClientFormat.Format(Localize("$s_bingo_event_check"), ItemName(itemId), number));
         var box = MessageBoxQueue.Create(1, text, this, index.ToString());
         Play(CheckSound);
         msgOpen = true;
         ShowBox(box);
     }
+
+    string ReplaceWords(string text) => Model?.Tables.ReplaceObjectAndValueWords(text, Model.HasLocalPlayer ? Model.Player.Name : null) ?? text;
 
     /// <summary>OnMessage (@0x140baf990): yes (button 0) on a number not yet checked sends EventReward 0x16 and starts the mark's animation.</summary>
     public bool OnMessageBox(MessageBoxController sender, int button, string tag)

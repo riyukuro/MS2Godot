@@ -584,7 +584,8 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
                 Sound?.Invoke("system_notice_error_warningBag");
                 break;
             case 10: SystemNotice?.Invoke(Common(0x2d2)); break;
-            case 18: SystemNotice?.Invoke(Common(0x38, (uint)e.Value)); break;
+            // UIShopDialog::OnShopError case 18 (uishopdialog.cpp:1905-1908): ReplaceObjectAndValueWords before ShowSystemNotice
+            case 18: SystemNotice?.Invoke(ReplaceWords(Common(0x38, (uint)e.Value))); break;
             case 23: SystemNotice?.Invoke(Common(0xc07)); break;
             case 24: SystemNotice?.Invoke(Common("s_msg_cant_sell_to_only_sell_shop")); break;
             case 25: SystemNotice?.Invoke(Common(0x688, Model?.Tables.PropertyProtectionTime ?? 0, Common(0x5a3))); break;
@@ -1824,6 +1825,8 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
 
     long MeratTotal() => CurrencyWallet.Merat(Pc);
 
+    string ReplaceWords(string text) => Model?.Tables.ReplaceObjectAndValueWords(text, Model.HasLocalPlayer ? Model.Player.Name : null) ?? text;
+
     /// <summary>ShowLackCurrencyMessage (@0x1418ff710, uicommon.cpp:1068) via FUN_14134a120 (unit_141347b10.cpp:594).</summary>
     public void ShowLackCurrency(int shopKind, int itemId, long amount)
     {
@@ -1831,7 +1834,8 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         switch (currency)
         {
             case 1: SystemNotice?.Invoke(Common(0x34)); break;
-            case 2: SystemNotice?.Invoke(Common(0x38, (uint)itemId)); break;
+            // uicommon.cpp:1078-1080: ReplaceObjectAndValueWords expands $item:<id>$ before ShowSystemNotice
+            case 2: SystemNotice?.Invoke(ReplaceWords(Common(0x38, (uint)itemId))); break;
             case 4: SystemNotice?.Invoke(Common(0x39)); break;
             case 5: SystemNotice?.Invoke(Common(0x3a)); break;
             case 6: SystemNotice?.Invoke(Common(0x3b)); break;

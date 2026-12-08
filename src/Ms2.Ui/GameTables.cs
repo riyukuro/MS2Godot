@@ -1384,6 +1384,11 @@ public sealed partial class GameTables
     /// <summary>The reserved word table for value words (CReservedWordTable), over these string tables.</summary>
     public ReservedWords ReservedWords => reservedWords ??= new ReservedWords(strings, null);
 
+    /// <summary>CReservedWordTable::ReplaceObjectAndValueWords (@0x1416fb300, reservedwordtable.cpp:253): expands object
+    /// words ($item:, $map:, ...) then value words ($MyPCName$, ...) on <paramref name="text"/>.</summary>
+    public string ReplaceObjectAndValueWords(string text, string playerName = null) =>
+        string.IsNullOrEmpty(text) ? text ?? "" : ReservedWords.ReplaceValueWords(ReservedWords.ReplaceObjectWords(text), playerName);
+
     GameStrings strings;
     Dictionary<string, string> skillNames, slotNames, skillDescs, popupMenuNames;
     /// <summary>CStringTable::FUN_141811980(13, id): string table 13 "categoryName", a shop tab's name (CShopCategoryTable

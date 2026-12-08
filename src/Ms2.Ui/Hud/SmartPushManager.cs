@@ -83,6 +83,8 @@ public sealed class SmartPushField
     /// <summary>ShowSystemNotice(text, 1, 1) and ShowMessageBox(text, 0, 0, "").</summary>
     public Action<string> ShowSystemNotice;
     public Action<string> ShowSimpleBox;
+    /// <summary>CReservedWordTable::ReplaceObjectAndValueWords (@0x1416fb300, smartpush.cpp:1129, :1389, :1431).</summary>
+    public Func<string, string> ReplaceObjectAndValueWords;
     /// <summary>FormatCommon(stringId, args): formats common string by numeric id (0x97c/0x97d/0x97f, 0xc66, 0xc68).</summary>
     public Func<int, object[], string> FormatCommon;
     /// <summary>CStringTable::FUN_141812290(buffId, level, "tooltipDescription") used by CMsgBoxData::SetBuff (@0x141a02880).</summary>
@@ -574,7 +576,8 @@ public sealed class SmartPushManager
         string lower = p.Data.Content.ToLowerInvariant();
         string recipeName = field.RecipeName?.Invoke(recipeId) ?? "";
         string msg = ClientFormat.Format(common($"s_mastery_{lower}_msgbox_msg"), recipeName);
-        string buffDesc = ClientFormat.Format(common($"s_mastery_{lower}_msgbox_buff"), p.Data.RequireItemId, recipeId);
+        // smartpush.cpp:1128-1129: ReplaceObjectAndValueWords on buffDesc before box setup
+        string buffDesc = ReplaceWords(ClientFormat.Format(common($"s_mastery_{lower}_msgbox_buff"), p.Data.RequireItemId, recipeId));
         var box = MessageBoxQueue.CreateWithCallback(msg, 0x26, (result, b) =>
         {
             if (result != 0) return true;
@@ -605,7 +608,8 @@ public sealed class SmartPushManager
             return;
         }
         string itemName = field.ItemName?.Invoke((uint)itemId) ?? "";
-        string msg = ClientFormat.Format(common("s_mastery_autointeraction_buff_use"), itemName);
+        // smartpush.cpp:1388-1389, :1430-1431: ReplaceObjectAndValueWords before CreateMessageBox
+        string msg = ReplaceWords(ClientFormat.Format(common("s_mastery_autointeraction_buff_use"), itemName));
         var box = MessageBoxQueue.CreateWithCallback(msg, 1, (result, _) =>
         {
             if (result == 0) field.UseBuffItem?.Invoke(itemId);
@@ -613,6 +617,8 @@ public sealed class SmartPushManager
         });
         notices.ShowBox?.Invoke(box);
     }
+
+    string ReplaceWords(string text) => field.ReplaceObjectAndValueWords != null ? field.ReplaceObjectAndValueWords(text) : text;
 
     /// <summary>ResetPushStates: every push forgets that its button is shown (UISmartPush::vfunc_3), so the next update adds
     /// the wanted ones again.</summary>
