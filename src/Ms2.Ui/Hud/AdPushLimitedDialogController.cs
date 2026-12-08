@@ -141,7 +141,6 @@ public sealed class AdPushLimitedDialogController : UiController
             // UIAdPushLimitedDialog::vfunc_54 (@0x140e02c50, uiadpushlimiteddialog.cpp:259-267): restore saved position.
             Host.Set(Host.Entity, "x", (double)Owner.MaximizeX);
             Host.Set(Host.Entity, "y", (double)Owner.MaximizeY);
-            PlacedFromFile = true;
         }
         Host.Invoke("initData", BuildInitData());
     }
@@ -156,11 +155,10 @@ public sealed class AdPushLimitedDialogController : UiController
         {
             Host.Set(Host.Entity, "x", (double)Owner.MaximizeX);
             Host.Set(Host.Entity, "y", (double)Owner.MaximizeY);
-            PlacedFromFile = true;
             return;
         }
         base.Layout(stageW, stageH);
-        if (!PlacedFromFile && Owner is { Badge: null, GroupSize: > 1 })
+        if (!PlacedFromFile && Owner is { HasMaximizePos: false, Badge: null, GroupSize: > 1 })
         {
             double w = Rt.ToNumber(Host.Get(Host.Entity, "width"));
             double h = Rt.ToNumber(Host.Get(Host.Entity, "height"));
