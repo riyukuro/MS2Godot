@@ -88,7 +88,8 @@ public sealed class FieldBannerDraws
     /// <summary>Picks the nearest visible MS2UccProp banner hit by a world ray (uipartydialog.cpp:3866-3890,
     /// FUN_141a8b460: checks model 0xc7f9dd65 entities' meshes and reads property 0x819a96c0 UccID). The ray comes in
     /// Godot world axes; the drawn transforms are field space (MS2 axes, under the rotated Visuals node), so the ray is
-    /// turned into MS2 axes first. Tests each drawn mesh's transformed AABB first. Only banners with no drawn instances here
+    /// turned into MS2 axes first. Tests each drawn mesh's transformed AABB first; any shown banner's mesh hit counts, its
+    /// UccID 0 included (FUN_141a8b460 reads the property with 0 as the default). Only banners with no drawn instances here
     /// (animated ones drawn outside static batches) fall back to <see cref="UgcBannerRegistry.TryPickBanner"/>, so a ray
     /// beside a drawn poster picks nothing.</summary>
     public bool TryPickBanner(Vector3 rayOrigin, Vector3 rayDir, out int bannerId)
@@ -101,7 +102,7 @@ public sealed class FieldBannerDraws
         float bestT = float.PositiveInfinity;
         foreach (var b in banners.Values)
         {
-            if (!b.Target.Shown || b.BannerId == 0 || b.Drawn == null) continue;
+            if (!b.Target.Shown || b.Drawn == null) continue;
             for (int i = 0; i < b.Drawn.Count; i++)
             {
                 var (mm, _, xf) = b.Drawn[i];

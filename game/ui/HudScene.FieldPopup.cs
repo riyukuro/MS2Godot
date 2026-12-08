@@ -106,22 +106,20 @@ public partial class HudScene
         return true;
     }
 
-    /// <summary>MS2UccProp pick (FUN_141a8b460 @0x141a8b460, uipartydialog.cpp:3866-3890) and PopUpMenuForBanner
-    /// (@0x141a8b020, :3814-3827): in the field scene (0x620000c), picks a visible wall-poster banner under the ray,
-    /// queries CUgcManager::GetRegistBanner(bannerId), and opens the report-only popup (UIPopUpMenu::FUN_141a7ff60,
-    /// :2255-2277; ignores own banner).</summary>
+    /// <summary>MS2UccProp pick (FUN_141a8b460 @0x141a8b460, uipartydialog.cpp:3866-3890): a shown wall-poster banner's mesh
+    /// under the ray takes the click, its banner id given to PopUpMenuForBanner (@0x141a8b020, :3814-3827,
+    /// <see cref="PopupMenuController.PopUpMenuForBanner"/>), which checks the field scene (0x620000c) and
+    /// CUgcManager::GetRegistBanner itself. False when no banner was hit.</summary>
     bool OpenFieldBannerPopup(PopupMenuController menu, Vector3 rayOrigin, Vector3 rayDir, Vector2 at)
     {
-        if (!MovieLayerHost.Layers.InFieldScene) return false;
         int bannerId = 0;
         bool picked = GetTree().GetFirstNodeInGroup(Field.Group) is Field field && field.Banners != null
             ? field.Banners.TryPickBanner(rayOrigin, rayDir, out bannerId)
             : Ms2Godot.Net.LiveSession.Instance?.BannerRegistry is { Count: > 0 } reg
               && TryPickRegistryBanner(reg, rayOrigin, rayDir, out bannerId);
         if (!picked) return false;
-        var banner = ugc?.GetRegisteredBanner(bannerId);
-        if (banner == null) return false;
-        return menu.OpenForBanner(at.X / u, at.Y / u, bannerId, banner, hudModel.HasLocalPlayer ? hudModel.Player : null);
+        return menu.PopUpMenuForBanner(bannerId, at.X / u, at.Y / u, MovieLayerHost.Layers.InFieldScene,
+            ugc?.GetRegisteredBanner(bannerId), hudModel.HasLocalPlayer ? hudModel.Player : null);
     }
 
     static bool TryPickRegistryBanner(UgcBannerRegistry reg, Vector3 rayOrigin, Vector3 rayDir, out int bannerId)

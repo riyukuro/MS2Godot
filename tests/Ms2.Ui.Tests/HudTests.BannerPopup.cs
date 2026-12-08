@@ -130,4 +130,40 @@ public partial class HudTests
             "a banner the caller drew no mesh for keeps the sphere");
         Assert.That(picked, Is.EqualTo(10010));
     }
+
+    [Test]
+    [GameData]
+    public void BannerHitTakesTheClickAndKeepsAnOpenPopupWithoutARegisteredBannerOrOutsideTheFieldScene()
+    {
+        // FUN_141a8b460 returns true for any banner mesh hit; PopUpMenuForBanner (:3814-3827) returns on another scene or
+        // GetRegistBanner 0 before the popup's FUN_141a7ff60, so OnRightMouseDown's ClosePopupMenu (:3690) does not run
+        var m = Model();
+        var c = new PopupMenuController
+        {
+            SelfCharacterId = 30001,
+            ProfileImagePath = (_, _) => "",
+            PlayerInField = _ => true,
+            WorldToMovie = w => (w.X, w.Y),
+            MenuHeightOffset = () => 0,
+        };
+        var h = Load(c, m);
+        var self = new PlayerState { Name = "VisitorChar" };
+        var banner = new UgcRegistBanner(Type: 1, AccountId: 10001, CharacterId: 20001, CharacterName: "BannerOwner",
+            UploadUid: 77001, UploadName: "banner/ms2/01/10010/17.m2u", UploadPath: "banner/ms2/01/10010/17.m2u",
+            BannerId: 10010, Reserves: Array.Empty<UgcBannerReserveSlot>(), Url: "");
+
+        c.OpenOnFieldPc(99, 2, new PopupMenuTarget { Name = "Other", CharacterId = 4002, Alive = true, World = new(100, 200, 0) });
+        Assert.That(c.IsClosed, Is.False);
+        Assert.That(c.PopUpMenuForBanner(0, 200, 150, inFieldScene: true, banner: null, self), Is.True, "unbooked poster (UccID 0)");
+        Assert.That(c.IsClosed, Is.False, "the PC popup stays open");
+        Assert.That(c.BannerUploadUid, Is.EqualTo(0));
+        Assert.That(c.PopUpMenuForBanner(10010, 200, 150, inFieldScene: false, banner, self), Is.True, "another scene");
+        Assert.That(c.BannerUploadUid, Is.EqualTo(0), "no banner popup outside the field scene");
+        Assert.That(c.IsClosed, Is.False);
+
+        Assert.That(c.PopUpMenuForBanner(10010, 200, 150, inFieldScene: true, banner, self), Is.True);
+        Assert.That(c.MenuKind, Is.EqualTo(PopupMenuController.BannerMenuKind));
+        Assert.That(c.BannerUploadUid, Is.EqualTo(77001));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
 }

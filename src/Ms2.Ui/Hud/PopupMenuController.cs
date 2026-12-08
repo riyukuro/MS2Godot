@@ -449,6 +449,19 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     }
 
     /// <summary>
+    /// FUN_141a8b460 (@0x141a8b460, uipartydialog.cpp:3866-3890) after a mesh of an MS2UccProp entity (model 0xc7f9dd65) was
+    /// picked, its UccID (0x819a96c0, 0 when unset) given: PopUpMenuForBanner (@0x141a8b020, :3814-3827) opens the banner's
+    /// popup (<see cref="OpenForBanner"/>) only in the field scene (0x620000c) and for a banner CUgcManager::GetRegistBanner
+    /// has (<paramref name="banner"/>); else it does nothing and an open popup stays. The hit is taken either way (true), so
+    /// OnRightMouseDown returns without its ClosePopupMenu (:3671-3672, :3690) or the cube pick after it.
+    /// </summary>
+    public bool PopUpMenuForBanner(int bannerId, float x, float y, bool inFieldScene, UgcRegistBanner banner, PlayerState self)
+    {
+        if (inFieldScene && banner != null) OpenForBanner(x, y, bannerId, banner, self);
+        return true;
+    }
+
+    /// <summary>
     /// UIPopUpMenu::ReportUser (@0x141a85760, uipartydialog.cpp:3285-3368): builds the <see cref="UserReportData"/> for the
     /// open popup target: wall poster when m_b8 &gt; 0 (case 2, :3289-3303; CClientPlatformBase::vfunc_48 passes m_b8, m_c8,
     /// m_c0, m_90 to UIReportDialog::FUN_141ab9a10, ms2clientplatformbase.cpp:381), chat when m_110 is 4 or 6 (case 1), pet
