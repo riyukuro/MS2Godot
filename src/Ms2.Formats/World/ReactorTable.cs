@@ -48,10 +48,12 @@ public sealed class ReactorTable
     readonly Dictionary<int, State> states = new();
     readonly Dictionary<int, Reactor> reactors = new();
 
-    /// <param name="available">IsElementAvailable for a &lt;reactor&gt; row (its locale and feature); every row when null.
+    /// <param name="available">IsElementAvailable for a &lt;reactor&gt; row (its locale and feature); defaults to
+    /// <see cref="Ms2.Ui.FeatureElements.IsAvailable(PackSet, XElement)"/> for <paramref name="packs"/>.
     /// LoadStates checks no availability.</param>
     public ReactorTable(PackSet packs, Func<XElement, bool> available = null)
-        : this(Doc(packs, "table/reactorstate.xml"), Doc(packs, "table/reactor.xml"), available) { }
+        : this(Doc(packs, "table/reactorstate.xml"), Doc(packs, "table/reactor.xml"),
+            available ?? (packs != null ? e => Ms2.Ui.FeatureElements.IsAvailable(packs, e) : null)) { }
 
     /// <summary>A table from already parsed documents (tests).</summary>
     public ReactorTable(XDocument stateXml, XDocument reactorXml, Func<XElement, bool> available = null)
