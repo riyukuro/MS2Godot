@@ -255,15 +255,32 @@ public class GlideDataTests
     }
 
     [Test]
+    public void ItemSkillIdFallsBackToGlideItemSkillWhenSkillAbsentFromTable()
+    {
+        var doc = XDocument.Parse("<ms2><skill id=\"80010001\"><basic mainType=\"7\"/><level value=\"1\"/></skill>"
+            + "<skill id=\"80010002\"><basic mainType=\"7\"/><level value=\"1\"/></skill></ms2>");
+        var t = new SkillTables(JobTable.Empty, new SkillDataTable(() => new[] { doc }, (e, n, _) => e.Elements(n).ToList()));
+        var w = new SlotWorld { Tables = t };
+        var noSkill = ItemData.Load(40400001, XElement.Parse("<environment><property type=\"5\" param1=\"80010001\"/></environment>"), false);
+        var kmsUnknown = ItemData.Load(40400083, XElement.Parse("<environment><property type=\"5\" param1=\"80080001\"/><skill skillID=\"80080001\" skillLevel=\"1\"/></environment>"), false);
+        var gmsKnown = ItemData.Load(40400002, XElement.Parse("<environment><property type=\"5\"/><skill skillID=\"80010002\" skillLevel=\"1\"/></environment>"), false);
+
+        Assert.That(QuickSlotEdit.ItemSkillId(w, noSkill), Is.EqualTo(w.GlideItemSkill));
+        Assert.That(QuickSlotEdit.ItemSkillId(w, kmsUnknown), Is.EqualTo(w.GlideItemSkill), "KMS type-5 item whose SkillId is not in SkillDataTable falls back to GlideItemSkillID");
+        Assert.That(QuickSlotEdit.ItemSkillId(w, gmsKnown), Is.EqualTo(80010002), "GMS2 type-5 item whose SkillId is in SkillDataTable resolves to its own skill");
+    }
+
+    [Test]
     [GameData]
     public void EveryGlideItemNamesAGlideRow()
     {
         var p = Packs();
         var glides = GlideDataTable.Load(p);
         var raw = p.Exists("Xml", "table/glidedata.xml") ? "table/glidedata.xml" : "table/glideData.xml";
+        bool hasTable = p.Exists("Xml", raw);
         var items = GlideItems(p);
         TestContext.Out.WriteLine($"{DataSets.Name}: {glides.Count} glide rows, {items.Count} glide items");
-        if (p.Exists("Xml", raw))
+        if (hasTable)
         {
             var ids = GameStrings.Parse(p.Read("Xml", raw)).Root.Elements("glide").Select(g => (int)Xml.UInt(g, "id")).Distinct().Count();
             Assert.That(glides.Count, Is.EqualTo(ids), "one row per id");
@@ -275,6 +292,25 @@ public class GlideDataTests
         Assert.That(items, Is.Not.Empty);
         var missing = items.Where(i => i.GlideItemId == 0 || glides.Find(i.GlideItemId) == null).Select(i => $"{i.Id}->{i.GlideItemId}").ToList();
         Assert.That(missing, Is.Empty, "glide items without a row");
+
+        var tables = new GameTables(p, "en");
+        var w = new SlotWorld { Tables = tables.Skills };
+        var badSkills = new List<string>();
+        foreach (var item in items)
+        {
+            int sid = QuickSlotEdit.ItemSkillId(w, item);
+            if (hasTable)
+            {
+                if (sid != w.GlideItemSkill) badSkills.Add($"{item.Id}->{sid}");
+            }
+            else
+            {
+                var sk = tables.Skills.GetSkillData((uint)sid);
+                if (sk == null || sk.ActionKind != SkillCast.GlideState || sid != item.GlideItemId)
+                    badSkills.Add($"{item.Id}->{sid}({sk?.ActionKind.ToString("x") ?? "null"})");
+            }
+        }
+        Assert.That(badSkills, Is.Empty, "type-5 ItemSkillId mismatches");
     }
 
     [Test]
