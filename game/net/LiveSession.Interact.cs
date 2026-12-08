@@ -857,9 +857,11 @@ public partial class LiveSession
         if (cubes == null) return false;
         bool ownFreeBuild = CubeMap != null && CubeMap.PlotMode == 1 && CubeMap.Owner == OwnAccountId;
         var mount = player?.Mount;
-        return functionCubeAction.TryUse(cubes, ownFreeBuild, mount != null, mount?.Data != null,
+        bool sent = functionCubeAction.TryUse(cubes, ownFreeBuild, mount != null, mount?.Data != null,
             mount?.Data?.Type ?? 0, mount?.Data?.EnableRideOffUI ?? false, Send,
             id => SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(id)));
+        if (LiveCheck) GD.Print($"live: function cube use {functionCubeAction.CurrentId}: {(sent ? "sent" : "not sent")}");
+        return sent;
     }
 
     /// <summary>MyPC::SendRequestHome (@0x14152a240, mypc.cpp:3162-3169), the game menu's go home: RequestHome u8 3, i32 the

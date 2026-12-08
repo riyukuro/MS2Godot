@@ -65,6 +65,19 @@ public sealed partial class CubeUgcHeadLayer : CanvasLayer
     /// <summary>The heads built now (0 while no label can show).</summary>
     public int HeadCount => entries.Count;
 
+    /// <summary>The live harness's line: each head's cell, colour, label shown and on screen, and its movie's visibility.</summary>
+    internal string Describe()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(entries.Count).Append(editor != null && editor.IsOpen ? " (editor open)" : " (editor closed)");
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var h = entries[i].Head;
+            sb.Append($" [0x{h.CellKey:x} {h.IdText} #{h.FontColor:x6} shown {h.Shown} visible {h.Visible} movie {entries[i].Movie.Visible}]");
+        }
+        return sb.ToString();
+    }
+
     public CubeUgcHeadLayer(UiAssets assets)
     {
         this.assets = assets;

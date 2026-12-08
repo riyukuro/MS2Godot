@@ -22,6 +22,16 @@ public partial class HudScene
 
     bool CubePaletteOpen => cubePaletteMovie != null && cubePalette?.IsClosed == false;
 
+    /// <summary>Scripted runs: the open palette's row of the item is picked as a click on it would (FUN_140eef560). The palette
+    /// opens on its remembered focus row, which asks for that row's cube, so a scripted build mode with another item picks its
+    /// row afterwards. Returns whether the shown list has the item.</summary>
+    public bool CubePaletteSelectItemScripted(int itemId)
+    {
+        if (!CubePaletteOpen || cubePalette.Holder?.FindByItemId(itemId) is not { } cube) return false;
+        cubePalette.SelectRow(cube.Index);
+        return true;
+    }
+
     /// <summary>Per frame: FUN_140ef4330's test, then the open palette's vfunc_15.</summary>
     void TickCubePalette()
     {

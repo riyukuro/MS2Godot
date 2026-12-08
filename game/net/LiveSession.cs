@@ -4714,7 +4714,9 @@ public partial class LiveSession : Node
     /// <summary>CUgcManager's SendUGCMode* packets, while the game connection is up.</summary>
     public void SendUgc(Ms2.Net.Wire.IOutPacket packet)
     {
-        if (game != null) Send(packet);
+        if (game == null) return;
+        if (LiveCheck) GD.Print($"live: sent ugc {packet.GetType().Name}");
+        Send(packet);
     }
 
     /// <summary>CPersonalInfoAgreement::SendAgreement (@0x141261dd0, gameoptionstruct.cpp:3445-3452).</summary>

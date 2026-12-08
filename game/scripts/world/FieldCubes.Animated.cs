@@ -157,6 +157,22 @@ public sealed partial class FieldCubes
         if (!string.IsNullOrEmpty(entry.Sequence)) PlaySequence(node, entry);
     }
 
+    /// <summary>The live harness's line: each animated function cube actor's cell, sequence and how upright it stands
+    /// (its up axis against the world's up, 1 = upright).</summary>
+    internal string DescribeAnimated()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(animNodes.Count);
+        for (int i = 0; i < animNodes.Count; i++)
+        {
+            var a = animNodes[i].Actor;
+            bool live = a?.Root != null && IsInstanceValid(a.Root);
+            float up = live ? a.Root.GlobalTransform.Basis.Y.Normalized().Dot(Vector3.Up) : float.NaN;
+            sb.Append($" [0x{animNodes[i].CellKey:x} {a?.Sequence ?? "-"} up {up:F2}{(live && a.Root.IsInsideTree() ? "" : " out of tree")}]");
+        }
+        return sb.ToString();
+    }
+
     void RemoveAnimatedCube(int key)
     {
         kfmWaiting.Remove(key);
