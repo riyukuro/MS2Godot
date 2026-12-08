@@ -85,6 +85,7 @@ public partial class HudScene
     /// the key gives no skill, true when it went to the request (<see cref="RequestOwn"/>, then <see cref="RouteOwn"/>).</summary>
     bool? CastKey(int dik)
     {
+        if (TryExecuteUgcOxQuickSlotKey(dik)) return true;
         int k = KeyRequest(dik, out var r);
         if (k == 0) return null;
         if (k == 1) return false;

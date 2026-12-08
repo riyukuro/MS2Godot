@@ -1229,6 +1229,17 @@ public sealed class MessengerController : UiController
             Browser.PartyLinks?.Handle(args.Length > 0 ? Rt.ToString(args[0]) : "");
             return null;
         }
+        if (string.Equals(name, "joinUGCEvent", StringComparison.OrdinalIgnoreCase))   // :4771-4790
+        {
+            string hostName = args.Length > 0 ? Rt.ToString(args[0]) ?? "" : "";
+            long accountId = args.Length > 1 ? NumberText.ParseInt64W(Rt.ToString(args[1])) : 0;
+            long charId = args.Length > 2 ? NumberText.ParseInt64W(Rt.ToString(args[2])) : 0;
+            long fee = args.Length > 3 ? NumberText.ParseInt64W(Rt.ToString(args[3])) : 0;
+            int max = args.Length > 4 ? Formats.World.ReservedWords.Atoi(Rt.ToString(args[4])) : 0;
+            int share = args.Length > 5 ? Formats.World.ReservedWords.Atoi(Rt.ToString(args[5])) : 0;
+            Browser.JoinUgcEvent?.Invoke(accountId, charId, new Ms2.Net.Packets.UgcOxRules(hostName, fee, max, share));
+            return null;
+        }
         if (name == "getAchieve") return Achieve(args);
         if (name == "itemPreview")                                   // :4643-4652, nothing returned
         {

@@ -4293,6 +4293,7 @@ public partial class HudScene : Node, IUiStageHost
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             PressKey = ClickedSlotKey,
             UseSkill = ClickedSlotSkill,
+            UseUgcOxSlotItem = data => ExecuteUgcOxSlotItem(data),
         };
         playerInfo.SkillSetModeChanged += mode => upperHudSide?.OnSkillSetMode(mode);   // NotifySkillSetMode's other listener
         OwnBuffs();

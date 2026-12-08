@@ -1182,6 +1182,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     public Action<int> PressKey = _ => { };
     /// <summary>A clicked slot's skill without a key (FUN_14092f4e0, <see cref="Skills.QuickSlotEdit.UseSkill"/>).</summary>
     public Action<uint> UseSkill = _ => { };
+    /// <summary>Keyless click fallback for a UGCMapOX quick-slot item (<c>keytable.cpp:991-996</c>, <c>FUN_140dffeb0</c>).</summary>
+    public Action<Items.ItemData> UseUgcOxSlotItem;
     /// <summary>GetKeyState(VK_SHIFT) &amp; 0x8000.</summary>
     public Func<bool> ShiftHeld = () => false;
     /// <summary>ShowSystemNotice(GetStringCommonByKey(key), 1, 1).</summary>
@@ -1204,6 +1206,10 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
             case Skills.SlotClickKind.NoticeText: NoticeText(click.TextKey); break;
             case Skills.SlotClickKind.Press: PressKey(click.Value); break;
             case Skills.SlotClickKind.Cast: UseSkill((uint)click.Value); break;
+            case Skills.SlotClickKind.None:
+                if (e.ItemId != 0 && Model?.Tables.Items.Get(e.ItemId) is { IsUgcMapOX: true } oxData)
+                    UseUgcOxSlotItem?.Invoke(oxData);
+                break;
         }
         Host.Push(SlotBag + "." + i);
     }
