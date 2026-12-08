@@ -37,9 +37,9 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     public Action<string> Notice = _ => { };
     /// <summary>CreateMessageBox + FUN_140d73c60: the box shown.</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
-    /// <summary>The common string of a key and the item's name (CItem::FUN_140527b10).</summary>
+    /// <summary>The common string of a key and the item's name (CItem::FUN_140527b10; null uses <see cref="ItemTooltip.Name"/>).</summary>
     public Func<string, string> Text;
-    public Func<Item, string> ItemName = _ => "";
+    public Func<Item, string> ItemName;
     public event Action Closed;
     /// <summary>RefreshInventoryDialog (@0x140e728e0): the open inventory's UpdateButtonState and FUN_141999e00, on the load and the
     /// unload.</summary>
@@ -60,6 +60,7 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     bool closing;
 
     string T(string key) => Text != null ? Text(key) ?? key : Model?.Tables.Common(key) ?? key;
+    string NameOf(Item item) => ItemName != null ? ItemName(item) ?? "" : Model != null ? new ItemTooltip(Model, 0).Name(item) : "";
     string SlotName(int i) => TypeName + "." + i.ToString(CultureInfo.InvariantCulture);
     Item ItemOf(string name) => name == SlotName(0) ? Pet : name == SlotName(1) ? Badge : null;
     bool IsSlot(string name) => name == SlotName(0) || name == SlotName(1);
@@ -121,8 +122,8 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
         PushSlots();
         Host.Invoke(Host.Entity, "setData", Host.Obj(("array", new object[]
         {
-            Host.Obj(("binding", TypeName), ("name", Colored(ItemName(pet), pet.Rarity))),
-            Host.Obj(("binding", TypeName), ("name", Colored(ItemName(badge), badge.Rarity))),
+            Host.Obj(("binding", TypeName), ("name", Colored(NameOf(pet), pet.Rarity))),
+            Host.Obj(("binding", TypeName), ("name", Colored(NameOf(badge), badge.Rarity))),
         })));
     }
 
@@ -179,7 +180,7 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
                 if (Find(p.PetUid) == null) break;
                 if (Find(p.BadgeUid) is not { } badge || badge.Record is not { GemType: PetSkinGem } record) break;
                 record.GemPetId = p.PetId;
-                Notice(ClientFormat.Format(T("s_petextraction_success"), ItemName(badge)));
+                Notice(ClientFormat.Format(T("s_petextraction_success"), NameOf(badge)));
                 break;
             case PetSkinBadge.InventoryFull:
                 Notice(T("s_petextraction_inventoryfull"));
