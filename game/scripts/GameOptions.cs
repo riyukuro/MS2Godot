@@ -209,6 +209,9 @@ public static class GameOptions
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { GD.PushWarning("options: " + ex.Message); }
     }
 
+    /// <summary>Whether the options were read yet (asking <see cref="Current"/> reads them).</summary>
+    public static bool IsLoaded => current != null;
+
     /// <summary>The options, loaded on first use.</summary>
     public static GameOption Current
     {
