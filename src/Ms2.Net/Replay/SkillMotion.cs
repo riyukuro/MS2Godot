@@ -114,13 +114,13 @@ public sealed class SkillMotion
         for (int i = 0; i < keys.Count; i++)
         {
             var (t, key) = keys[i];
-            if (t > after && t <= upTo) TextKey(owner, key);
+            if (TextKeyPass.Crossed(after, upTo, t, false)) TextKey(owner, key);
         }
     }
 
     /// <summary>The read mark that puts every key of the sequence still to come, a key at time 0 too: an activated sequence's
     /// first update throws its keys from 0 (NiControllerSequence::ThrowAllTextKeys with m_bNeedFirstTextKey set).</summary>
-    public const double KeysFromStart = -1;
+    public const double KeysFromStart = -1;   // the same "from 0" as TextKeyPass.FromStart, read through the plain (after, upTo] crossing
 
     /// <summary>The sequence time the own PC's keys were read up to (<see cref="ReadKeys"/>).</summary>
     public double KeyMark { get; private set; } = KeysFromStart;

@@ -26,12 +26,12 @@ public sealed class NpcCastLoop
 
     float loopStartKey = -1f, loopEndKey = -1f, chargingAttackKey = -1f, speed = 1f;
     double start;     // the clock time the sequence was at 0
-    double thrown;    // the sequence time keys are thrown up to; just below 0 after an activation
-    // the sequence's text keys in time order and its duration (none past it is thrown), the next one to throw, the motion's
+    // the sequence's keys read so far (the pass is <see cref="TextKeyPass"/>; the mark restarts at an activation)
+    readonly TextKeyReader read = new();
+    // the sequence's text keys in time order and its duration (none past it is thrown), the motion's
     // tag effects and its attacks' points, the current attack (m_nAttack), the sink and the owner's object id
     IReadOnlyList<(double time, string text)> keys;
     double duration;
-    int next;
     IReadOnlyDictionary<string, string> tags;
     IReadOnlyList<string> points;
     int attack;
@@ -56,8 +56,6 @@ public sealed class NpcCastLoop
         void Attack(int owner, int attack);
     }
 
-    const double FromStart = -1e-9;
-
     /// <summary>The state's entry for a cast (StateSkill::vfunc_4 then FUN_1417f0940): the loop fields anew, the repeats, and the
     /// cast sequence at <paramref name="position"/> seconds (0 when it was played from its start, which throws its keys from 0)
     /// at <paramref name="now"/>, played at <paramref name="seqSpeed"/>, with its loop keys' times (below 0: none).</summary>
@@ -78,7 +76,7 @@ public sealed class NpcCastLoop
         loopEndKey = loopEnd;
         speed = Math.Max(seqSpeed, 0.01f);
         start = now - position / speed;
-        thrown = position > 0f ? position : FromStart;
+        read.Mark = position > 0f ? position : TextKeyPass.FromStart;
         keys = seqKeys;
         duration = seqDuration;
         tags = tagEffects;
@@ -88,8 +86,6 @@ public sealed class NpcCastLoop
         sink = keySink;
         owner = ownerId;
         chargingAttackKey = KeyTime(seqKeys, ChargingAttackKey);
-        next = 0;
-        if (keys != null) while (next < keys.Count && keys[next].time <= thrown) next++;
     }
 
     /// <summary>No cast sequence to follow (a cast whose sequence did not play): the keys are left out, the repeats kept.</summary>
@@ -99,6 +95,7 @@ public sealed class NpcCastLoop
         Loop.StartSequence(loopCount, chargingSkill);
         loopStartKey = loopEndKey = chargingAttackKey = -1f;
         keys = null;
+        read.Restart();
         tags = null;
         points = null;
         sink = null;
@@ -121,27 +118,33 @@ public sealed class NpcCastLoop
         if (keys != null) return Walk(now, tickMs, rateNow);
         if (loopStartKey < 0f && loopEndKey < 0f) return -1f;
         double pos = (now - start) * speed;
-        if (loopStartKey >= 0f && thrown < loopStartKey && loopStartKey <= pos) Loop.OnLoopStart(loopStartKey, tickMs);
+        double from = read.Mark;
+        if (loopStartKey >= 0f && TextKeyPass.Crossed(from, pos, loopStartKey, false)) Loop.OnLoopStart(loopStartKey, tickMs);
         float nextSpeed = rateNow > 0f ? Math.Max(rateNow, 0.01f) : speed;
-        if (loopEndKey >= 0f && thrown < loopEndKey && loopEndKey <= pos && Loop.OnLoopEnd((float)now, loopEndKey, nextSpeed, tickMs))
+        if (loopEndKey >= 0f && TextKeyPass.Crossed(from, pos, loopEndKey, false) && Loop.OnLoopEnd((float)now, loopEndKey, nextSpeed, tickMs))
             return NextRound(now, nextSpeed);
-        thrown = pos;
+        read.Mark = pos;
         return -1f;
     }
 
-    // the keys in (thrown, pos], each through TextKeyEvent in order; a next round stops the walk (the sequence starts again)
+    // the keys in (mark, pos] (none past the sequence's end), each through TextKeyEvent in order; a next round stops the walk
+    // (the sequence starts again and the next step throws its keys from 0)
     float Walk(double now, uint tickMs, float rateNow)
     {
         double pos = (now - start) * speed;
-        while (next < keys.Count)
-        {
-            var (time, text) = keys[next];
-            if (time > pos || time > duration) break;
-            next++;
-            if (TextKey(text, (float)time, now, tickMs, rateNow, out float round)) return round;
-        }
-        thrown = pos;
-        return -1f;
+        var pass = new KeySink { Loop = this, Now = now, TickMs = tickMs, RateNow = rateNow, Round = -1f };
+        read.Advance(keys, pos, false, ref pass, duration);
+        return pass.Round;
+    }
+
+    struct KeySink : ITextKeySink
+    {
+        public NpcCastLoop Loop;
+        public double Now;
+        public uint TickMs;
+        public float RateNow, Round;
+        public bool Key(double time, string text) =>
+            !Loop.TextKey(text, (float)time, Now, TickMs, RateNow, out Round);
     }
 
     // TextKeyEvent for one key; true with the time a next round takes the sequence back to
@@ -191,8 +194,7 @@ public sealed class NpcCastLoop
         speed = nextSpeed;
         float target = Loop.LoopStart + Loop.ChargeTick * 0.001f;
         start = now - target / speed;
-        thrown = FromStart;
-        next = 0;
+        read.Restart();
         attack = 0;   // m_nAttack (:926): the round fires its attacks again
         return target;
     }

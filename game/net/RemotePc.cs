@@ -72,7 +72,8 @@ public sealed partial class RemotePc : IRemotePc
     /// <summary>The session's breakable markers, for the platform carry (a PC's and a ridee's: Ridee is a PCBase, ridee.h:39); null: none.</summary>
     public Ms2.Ui.BreakableObjects Platforms;
     // the sequence the states asked for
-    int currentAct = -1; string currentName; double lastPos = -1; bool currentSetFirst;
+    int currentAct = -1; string currentName; bool currentSetFirst;
+    readonly TextKeyReader textKeys = new();   // the keys of the playing sequence read so far (one pass for every body, TextKeyPass)
 
     RemotePc(CharacterBody3D body, Node3D visual, AnimationPlayer anim, ActionAnims anims, Mount mount, float gravity, NxController.FaceGrids faces)
     {
@@ -547,14 +548,11 @@ public sealed partial class RemotePc : IRemotePc
         Anim.SpeedScale = 1f;
         currentAct = -1; currentName = name; castSpeed = speed;
         FollowEquipment(name, speed, weaponSequence);
-        lastPos = FromStart;                     // an activated sequence throws its keys from 0 (m_bNeedFirstTextKey)
-                                                 // STILL-OPEN: not checked against NiControllerSequence
+        textKeys.Restart();                      // an activated sequence throws its keys from 0 (m_bNeedFirstTextKey)
     }
 
-    // the cast's play speed (SeekCast plays it again at it) and the "from the sequence start" mark of lastPos: the next
-    // frame throws the keys in [0, pos] (NiControllerSequence::ThrowAllTextKeys after an activation)
+    // the cast's play speed (SeekCast plays it again at it)
     float castSpeed = 1f;
-    const double FromStart = -1e-9;
 
     public float CastKeyTime(string key) => Mount != null ? Mount.TextKeyTime(currentAct < 0 ? currentName : null, key)
         : Anims?.TextKey(currentAct < 0 ? currentName : null, key) ?? -1f;
@@ -573,9 +571,8 @@ public sealed partial class RemotePc : IRemotePc
         if (currentAct >= 0 || currentName == null) return;
         if (!Anim.IsPlaying() || Anim.CurrentAnimation != currentName) Anim.Play(currentName, 0, castSpeed);
         Anim.Seek(Math.Max(time, 0f), true);
-        seeked = true;
+        textKeys.Restart();                      // the throw of this frame's pass is taken; the next frame throws from 0
     }
-    bool seeked;
 
     /// <summary>The playing action's sequence is the one a set-name-first play found and not the action's name under
     /// vfunc_60's prefix (the weapon prefix, else the set name), so FUN_14166de90 does not match its end
@@ -591,30 +588,26 @@ public sealed partial class RemotePc : IRemotePc
         if (name == null) return false;
         currentSetFirst = setNameFirst;
         PlayingSetSequence = setNameFirst && name != ActionKey(action);
-        if (name == currentName && !restart && Anim.IsPlaying()) { Anim.SpeedScale = rate; currentAct = action; return true; }
+        bool wasPlaying = Anim.IsPlaying();
+        if (name == currentName && !restart && wasPlaying) { Anim.SpeedScale = rate; currentAct = action; return true; }
         Anim.Play(name, Blend(name));
+        if (restart && name == currentName && wasPlaying) Anim.Seek(0, true);   // a forced play of the playing sequence reactivates it from 0 (animationmanager.cpp:274-284)
         Anim.SpeedScale = rate;
-        currentAct = action; currentName = name; lastPos = -1;
+        currentAct = action; currentName = name; textKeys.Restart();
         FollowEquipment(name, rate, "");
         return true;
     }
 
-    Func<string, bool> bodyHas;
+    readonly EquipFollow equipFollow = new();
 
-    /// <summary>
-    /// CAnimationManager::PlayAnimation's tail (animationmanager.cpp:283-288): after the body's sequence, PC::vfunc_136 hands
-    /// the asked name (the kf's own sequence name without the weapon prefix) and <paramref name="weaponSequence"/> (the skill
-    /// motion's weaponSequenceName in the skill state, PC::FUN_141658d20) to the worn kfm models (<see cref="EquipApplier.FollowKfms"/>).
-    /// </summary>
+    /// <summary>The worn kfm models follow the body's sequence (<see cref="EquipFollow"/>), with <paramref name="weaponSequence"/>
+    /// the skill motion's weaponSequenceName in the skill state. A mount body wears no equipment and owns no effect objects
+    /// (only a PC body is registered as their owner).</summary>
     void FollowEquipment(string key, float speed, string weaponSequence)
     {
-        // a mount body wears no equipment and owns no effect objects (only a PC body is registered as their owner)
-        if (Anims == null || Mount != null) return;
-        string played = Anims.Kf.TryGetValue(key, out var kf) && !string.IsNullOrEmpty(kf.Name) ? kf.Name : key;
-        bodyHas ??= n => Anims.Sequence(n, false) != null;
-        // the animation manager's m_78, which the PC's effect objects play (CEffectObject::vfunc_53)
-        AskedSequence = Ms2.Ui.SequenceResolve.Request(played, WeaponPrefix, bodyHas);
-        EquipApplier.FollowKfms(Anim.GetParent(), weaponSequence, WeaponPrefix, AskedSequence, speed);
+        if (Mount != null) return;
+        equipFollow.Follow(Anim, Anims, key, speed, weaponSequence, WeaponPrefix);
+        AskedSequence = equipFollow.Asked;
     }
 
     /// <summary>
@@ -636,7 +629,7 @@ public sealed partial class RemotePc : IRemotePc
         if (key == currentName && Anim.IsPlaying()) { Anim.SpeedScale = rate; return true; }
         Anim.Play(key, Blend(key));
         Anim.SpeedScale = rate;
-        currentAct = -1; currentName = key; lastPos = -1;
+        currentAct = -1; currentName = key; textKeys.Restart();
         FollowEquipment(key, rate, "");
         return true;
     }
@@ -807,25 +800,29 @@ public sealed partial class RemotePc : IRemotePc
         // a ridee's cast reads its keys in time order, as a PC body's (Mount.CastKeys)
         var keys = Mount != null ? cast ? Mount.CastKeys(currentName) : Mount.TextKeys(currentName)
             : Anims != null && Anims.Kf.TryGetValue(currentName, out var kf) ? kf.TextKeys : null;
-        if (keys == null || keys.Count == 0) return;
-        double pos = Anim.CurrentAnimationPosition, len = Anim.CurrentAnimationLength;
-        if (lastPos < 0 && lastPos != FromStart) { lastPos = pos; return; }
-        seeked = false;
-        foreach (var (t, key) in keys)
+        double pos = Anim.CurrentAnimationPosition;
+        bool wrap = textKeys.Backwards(pos) && Anim.GetAnimation(currentName)?.LoopMode == Godot.Animation.LoopModeEnum.Linear;
+        var sink = new KeySink { Pc = this, Cast = cast };
+        textKeys.Advance(keys, pos, wrap, ref sink);
+    }
+
+    /// <summary>A key of the pass: the ground effects of a step key, the face's emo_ key, a cast's StateSkill key.</summary>
+    struct KeySink : ITextKeySink
+    {
+        public RemotePc Pc;
+        public bool Cast;
+        public bool Key(double time, string key)
         {
-            if (!Crossed(lastPos, pos, t, len)) continue;
-            if (GroundEffectGate.StepKey(key, States.Cur, ClassPc)) PlayEffects(key);
-            FaceTextKey(key);                         // the emo_ keys of the target sequence (pcbase.cpp:1032-1039)
-            if (cast) States.CastTextKey(key, (float)t);
+            var pc = Pc;
+            if (GroundEffectGate.StepKey(key, pc.States.Cur, ClassPc)) pc.PlayEffects(key);
+            pc.FaceTextKey(key);                      // the emo_ keys of the target sequence (pcbase.cpp:1032-1039)
+            if (Cast) pc.States.CastTextKey(key, (float)time);
+            return true;                              // a key that took the sequence back restarted the reader; the rest go on
         }
-        if (seeked) { lastPos = FromStart; seeked = false; }
-        else lastPos = pos;
     }
 
     /// <summary>PC's class id (efd::DynamicCast&lt;PC&gt;, class 0x6200003, worldservice_1.cpp:6149).</summary>
     const int ClassPc = 0x6200003;
-
-    static bool Crossed(double from, double to, double t, double len) => to >= from ? from < t && t <= to : (t > from || t <= to);
 
     /// <summary>Stops listening before the body is freed. The ride box leaves the physics space at once, as the client
     /// releases its actor (FUN_1417082c0, ridee.cpp:407), so a sweep later in the same frame does not meet it.</summary>

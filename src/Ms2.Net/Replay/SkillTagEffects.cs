@@ -233,7 +233,7 @@ public static class SkillTagEffects
         public double Next(double after, double upTo)
         {
             foreach (var (t, _, _) in list)
-                if (t > after && t <= upTo) return t;
+                if (TextKeyPass.Crossed(after, upTo, t, false)) return t;
             return -1;
         }
 
