@@ -46,6 +46,7 @@ public partial class HudScene
         Item ItemOf(EquipItem e) => e == null ? null : InventoryController.ToItem(e, tables.Items);
         var c = new ItemMergeOptionDialogController
         {
+            TalkWindow = () => Ms2Godot.World.NpcTalk.Current is { } talk ? (talk.LowerCutGlobalY, talk.IllustGlobalX) : null,
             Send = p => live.SendItemMerge(p),
             Find = uid => ItemOf(Raw(uid)),                              // FUN_1419be700: inventory or equipped
             FindBag = uid => ItemOf(live.Items.Get(uid)),                // Unk_Inventory::FindItemByUid: the inventory only

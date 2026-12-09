@@ -10,7 +10,7 @@ namespace Ms2.Ui.Hud;
 /// UITalkManager's CTalkRewardData, FUN_141082d60) are bound to the movie's result slots one by one (SetResultItems
 /// @0x141935710), the reward list cleared, and the box opens ("OpenBox"). The movie's "OnResult" answers the talk's next page
 /// (SendNpcTalkMode2(0)), its "OnHideComplete" closes the dialog (vfunc_28 @0x141935670).
-/// STILL-OPEN: vfunc_43's place below the talk window's lower cut.
+/// vfunc_43 (@0x1419353c0) puts the box under the talk window's lower cut: <see cref="Layout"/>.
 /// </summary>
 public sealed class GambleDialogController : UiController
 {
@@ -35,6 +35,22 @@ public sealed class GambleDialogController : UiController
     /// <summary>The items shown by the last result (the reward list's copy).</summary>
     public IReadOnlyList<Item> Shown => shown;
     readonly List<Item> shown = new();
+
+    /// <summary>FindTalkCinematic(0x4e40)->GetLowerCutGlobalY (uitalkcinematic.cpp:731): -1 without the talk window or its entity.</summary>
+    public Func<int> LowerCutGlobalY = () => -1;
+
+    /// <summary>
+    /// vfunc_43 (@0x1419353c0, uigambledialog.cpp:98-118): with the talk window's lower cut line (not -1) the entity is aligned
+    /// (vfunc_2(1, 0, y)) with y = line - GetHeightCeil, so the box ends on the line; without the window it is aligned at (1, 0, 0).
+    /// </summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity == null) return;
+        int line = LowerCutGlobalY();
+        int y = 0;
+        if (line != -1) y = line - (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "height")));
+        Host.Align(Host.Entity, 1, 0, y);
+    }
 
     /// <summary>FUN_141082d60: the talk's reward items (UITalkManager::CTalkRewardData::m_items).</summary>
     public Func<IReadOnlyList<Item>> RewardItems = () => Array.Empty<Item>();

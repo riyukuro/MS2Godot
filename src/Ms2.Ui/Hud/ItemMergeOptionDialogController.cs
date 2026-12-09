@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// <see cref="ShowMergeResult"/> / <see cref="ShowMergeError"/>. Phases (m_nPhase): 0 empty, 1 ready, 2 item picked, 3 material
 /// picked, 4 waiting for the option answer, 5 merge sent, 6 result shown.
 /// <para>STILL-OPEN: the exact option text of GetCurrentOption (FUN_140631600 / FUN_140631830: here the option name and value),
-/// the dock beside the NPC dialog 0x4e40 (vfunc_43), the NpcTalk end after the result (m_nTalkId is set by the talk), the
+/// IsNearlyEqual's epsilon in <see cref="Layout"/> (only a zero height matters), the NpcTalk end after the result (m_nTalkId is set by the talk), the
 /// item-bag sort is stable where the client's qsort is not, the slot names of the two bags, the revert dialog 0x4f3d.</para>
 /// </summary>
 public sealed class ItemMergeOptionDialogController : UiController
@@ -74,6 +74,9 @@ public sealed class ItemMergeOptionDialogController : UiController
     /// <summary>UITalkManager::FUN_141b213c0 / GetTalkNpcId and the client constant m_talk of RequestResultTalk.</summary>
     public Func<bool> TalkActive = () => false;
     public Func<int> TalkNpcId = () => 0;
+    /// <summary>FindTalkCinematic(0x4e40): the talk window's GetLowerCutGlobalY and GetIllustGlobalX (each -1 without its entity),
+    /// null without a talk window.</summary>
+    public Func<(int LowerCutY, int IllustX)?> TalkWindow = () => null;
     public int TalkConstant;
     /// <summary>The debug level of onDebug.</summary>
     public int DebugLevelNow;
@@ -116,6 +119,41 @@ public sealed class ItemMergeOptionDialogController : UiController
         item?.Record?.Options is { } o && (o.Stat[4].Count > 0 || o.Special[4].Count > 0);
 
     static bool Fusionable(Item item) => item?.Data != null && item.Data.Fusionable != 0;
+
+    /// <summary>
+    /// vfunc_43 (@0x1419cec20, uiitemmergeoptiondialog.cpp:476-503): with the talk window, y = its lower cut + 12 and x = its
+    /// illustration x - 80; when neither is -1 (the tests are on the sums, so a -1 line still gives y = 11) the dialog is aligned
+    /// vfunc_2(5, x, y - GetHeightCeil). If its origin then lies above the stage (LocalToGlobal y &lt; 0) it is scaled down by
+    /// scale = y0 / (ceil(height) / 100) + xscale (percent) and aligned again with the scaled height; a zero height leaves the first
+    /// place. Without the talk window, vfunc_2(1, 0, 0); with it but x or y -1 (line -13 or illustration x 79) the dialog is not moved.
+    /// </summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity is not { } e) return;
+        if (TalkWindow() is { } talk)
+        {
+            int y = talk.LowerCutY + 12, x = talk.IllustX - 80;
+            if (y != -1 && x != -1)
+            {
+                int height = (int)Math.Ceiling(Rt.ToNumber(Host.Get(e, "height")));
+                Host.Align(e, 5, x, y - height);
+                if (e is not Ms2.Avm2.Flash.AsDisplayObject d) return;
+                double originY = d.LocalToGlobal(0, 0).Y;
+                if (originY < 0.0)
+                {
+                    float unit = (float)height / 100.0f;
+                    if (Math.Abs(unit) < 1e-6f) return;
+                    float scale = (float)(originY / unit + d.scaleX * 100.0);
+                    int offset = (int)((float)height * scale / 100.0f);
+                    d.scaleX = scale / 100.0;
+                    d.scaleY = scale / 100.0;
+                    Host.Align(e, 5, x, y - offset);
+                }
+            }
+            return; // uiitemmergeoptiondialog.cpp:497: a talk window never falls back to (1, 0, 0)
+        }
+        Host.Align(e, 1, 0, 0);
+    }
 
     // ---- load / close ------------------------------------------------------------------------------------------------
 

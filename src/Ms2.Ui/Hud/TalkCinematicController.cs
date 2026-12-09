@@ -695,16 +695,18 @@ public sealed class TalkCinematicController : UiController
     /// <summary>
     /// The vfunc_43 of the limit break (uiunlimitedenchantdialog.cpp:202), enchant transform (uiitemenchanttransformdialog.cpp:127) and
     /// wedding invitation, guest and hall reservation windows (uiweddinginvitationdialog.cpp:138, uiweddingguestdialog.cpp:162,
-    /// uiweddinghallreservationdialog.cpp:171): with the talk window's lower cut line and illustration x (neither -1), the entity
-    /// aligned vfunc_2(5, illustX - 0x50, line - GetHeightCeil); else vfunc_2(1, 0, 0).
+    /// uiweddinghallreservationdialog.cpp:171): with the talk window's lower cut line and illustration x (the line and illustX - 0x50 not -1: the client tests the difference), the entity
+    /// aligned vfunc_2(5, illustX - 0x50, line - GetHeightCeil + yAdd); else vfunc_2(1, 0, 0). The treasure map dialog
+    /// (uiitemtreasuremapdialog.cpp:111) is the one with a yAdd (0x46).
     /// </summary>
-    public static void PlaceBesideTalk(UiHost host, int lowerCutY, int illustX)
+    public static void PlaceBesideTalk(UiHost host, int lowerCutY, int illustX, int yAdd = 0)
     {
         if (host?.Entity == null) return;
-        if (lowerCutY != -1 && illustX != -1)
+        int x = illustX - 0x50;
+        if (lowerCutY != -1 && x != -1)
         {
             int height = (int)Math.Ceiling(Rt.ToNumber(host.Get(host.Entity, "height")));
-            host.Align(host.Entity, 5, illustX - 0x50, lowerCutY - height);
+            host.Align(host.Entity, 5, x, lowerCutY - height + yAdd);
             return;
         }
         host.Align(host.Entity, 1, 0, 0);

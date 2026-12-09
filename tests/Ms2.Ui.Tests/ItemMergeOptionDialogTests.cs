@@ -621,4 +621,47 @@ public class ItemMergeOptionDialogTests
         Assert.That(Rt.ToString(r.Host.Get(r.Host.Get(opt1, "textField"), "htmlText")), Does.Contain("2.0%"));
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
+
+    [Test]
+    [GameData]
+    public void TheDialogSitsBesideTheTalkWindowAndShrinksWhenItWouldLeaveTheTop()
+    {
+        // vfunc_43 (@0x1419cec20, uiitemmergeoptiondialog.cpp:476-503): y = lower cut + 12, x = illust x - 80; Align(5, x, y - ceil(height));
+        // an origin above the stage is scaled by y0 / (ceil(height) / 100) + xscale percent and aligned again with the scaled height.
+        var r = new Rig();
+        var e = (AsDisplayObject)r.Host.Entity;
+        double X() => Rt.ToNumber(r.Host.Get(e, "x"));
+        double Y() => Rt.ToNumber(r.Host.Get(e, "y"));
+        r.C.Layout(1280, 720);
+        (double fx, double fy) = (X(), Y());
+        double h = Math.Ceiling(Rt.ToNumber(r.Host.Get(e, "height")));
+
+        r.C.TalkWindow = () => (800, 500);
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((500d - 80, 812 - h)), "(illust x - 80, line + 12 - GetHeightCeil)");
+        Assert.That(e.scaleX, Is.EqualTo(1).Within(1e-6), "inside the stage: not scaled");
+
+        // A talk window whose sums hit -1 leaves the dialog where it is (the return at :497), it does not go to top centre.
+        r.C.TalkWindow = () => (-13, 500);
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((500d - 80, 812 - h)), "line -13: y is -1, not moved");
+        r.C.TalkWindow = () => (800, 79);
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((500d - 80, 812 - h)), "illust x 79: x is -1, not moved");
+
+        r.C.TalkWindow = () => (50, 500);
+        r.C.Layout(1280, 720);
+        double y0 = 62 - h;
+        Assert.That(y0, Is.LessThan(0), "the case needs a dialog taller than the line");
+        float scale = (float)(y0 / ((float)h / 100.0f) + 100.0);
+        Assert.That(e.scaleX * 100, Is.EqualTo(scale).Within(0.01), "scaled to y0 / (height / 100) + xscale percent");
+        Assert.That(e.scaleY * 100, Is.EqualTo(scale).Within(0.01));
+        Assert.That(Y(), Is.EqualTo(62 - (int)((float)h * scale / 100.0f)).Within(0.01), "aligned again with the scaled height");
+
+        e.scaleX = 1; e.scaleY = 1;
+        r.C.TalkWindow = () => null;
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((fx, fy)), "no talk window: Align(1, 0, 0)");
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
 }

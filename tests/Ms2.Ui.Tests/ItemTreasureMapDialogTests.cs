@@ -221,4 +221,33 @@ public class ItemTreasureMapDialogTests
         Assert.That((r.C.Free, r.C.TargetUid, r.C.Items.Count), Is.EqualTo((false, 0L, 0)));
         Assert.That(r.Model.ItemSlots.Keys.Any(k => k.StartsWith(ItemTreasureMapDialogController.Name)), Is.False);
     }
+
+    [Test]
+    [GameData]
+    public void TheDialogSitsBesideTheTalkWindow()
+    {
+        // vfunc_43 (@0x140c55260, uiitemtreasuremapdialog.cpp:107-125): lower cut n and illust x both != -1 ->
+        // Align(5, x - 0x50, n - ceil(height) + 0x46), else Align(1, 0, 0).
+        var r = new Rig(FirstMap());
+        double X() => Rt.ToNumber(r.Host.Get(r.Host.Entity, "x"));
+        double Y() => Rt.ToNumber(r.Host.Get(r.Host.Entity, "y"));
+        r.C.Layout(1280, 720);
+        (double fx, double fy) = (X(), Y());
+        double h = Math.Ceiling(Rt.ToNumber(r.Host.Get(r.Host.Entity, "height")));
+        r.C.LowerCutGlobalY = () => 600;
+        r.C.IllustGlobalX = () => 400;
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((400d - 0x50, 600 - h + 0x46)), "(illust x - 0x50, line - GetHeightCeil + 0x46)");
+        r.C.LowerCutGlobalY = () => -1;
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((fx, fy)), "a missing line: Align(1, 0, 0)");
+        r.C.LowerCutGlobalY = () => 600;
+        r.C.IllustGlobalX = () => 0x4f;
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((fx, fy)), "illust x - 0x50 == -1 (the client tests the difference): Align(1, 0, 0)");
+        r.C.IllustGlobalX = () => -1;
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((-1d - 0x50, 600 - h + 0x46)), "illust x -1 is a value: placed at x - 0x50");
+        Assert.That(r.Host.RT.Errors, Is.Empty);
+    }
 }
