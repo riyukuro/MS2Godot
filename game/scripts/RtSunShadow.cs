@@ -53,12 +53,15 @@ public partial class RtSunShadow : Node
         far = sun.DirectionalShadowMaxDistance;
         fadeStart = sun.DirectionalShadowFadeStart;
         var sw = Stopwatch.StartNew();
+        // the field build, with the option on only: one render thread wait per distinct cutout base map (Tria: 1), kept here
+        var rids = new System.Collections.Generic.Dictionary<Texture2D, Rid>(ReferenceEqualityComparer.Instance);
         var scene = RtScene.Build(set, world.GlobalTransform, m =>
         {
             var t = baseTexture(m);
             if (t == null) return default;
+            if (rids.TryGetValue(t, out var known)) return known;
             held.Add(t);
-            return RenderingServer.TextureGetRdTexture(t.GetRid());
+            return rids[t] = RenderingServer.TextureGetRdTexture(t.GetRid());
         });
         scene.PrepMs = sw.Elapsed.TotalMilliseconds;
         var root = world.GetTree()?.Root;
