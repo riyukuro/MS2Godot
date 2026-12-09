@@ -6,10 +6,12 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>
-/// The npc HP bars over every npc row (<see cref="NpcHpBarRules"/>): the head bar only for rows with hpBar (CNpc::vfunc_80),
-/// the top target bar's slot by class and tag 5 (UIUpperHpBar GetEntity), and no stand-in bar on the live field. The
-/// "before" column counts the rows that got the stand-in bar over the head on the live field before (every row without
-/// hpBar that took a hit below its max), on top of the top target bar.
+/// The npc HP bars over every npc row (<see cref="NpcHpBarRules"/>). The top target bar's slot is checked against the client's
+/// GetEntity written out inline (UIUpperHpBar::GetEntity @0x141b4d170, uiupperhpbar.cpp:375-378), so the census does not call
+/// the rule it checks. The head-bar column restates CNpc::vfunc_80 (a head bar only with m_bHpBar) and is the coverage count;
+/// the test that fails on the old stand-in code is the npc_head_bar scene (NpcHeadBarCheck). The "before" column counts the
+/// rows that got the stand-in bar over the head on the live field before (every row without hpBar that took a hit below its
+/// max), on top of the top target bar.
 /// </summary>
 [DataFixture]
 public class NpcHpBarRulesTests
@@ -32,6 +34,10 @@ public class NpcHpBarRulesTests
             bool head = NpcHpBarRules.HeadBar(r);
             int slot = NpcHpBarRules.UpperSlot(r.Class, r.HasDamagedHpBarTag);
             bool standInLive = NpcHpBarRules.StandInBar(true, r), standInReplay = NpcHpBarRules.StandInBar(false, r);
+            // UIUpperHpBar::GetEntity @0x141b4d170 (uiupperhpbar.cpp:375-378), written out here so the census does not call the rule it checks
+            int clientSlot = r.HasDamagedHpBarTag ? 0 : r.Class is 4 or 6 ? 1 : r.Class is 3 or 7 ? 2 : 3;
+            if (slot != clientSlot) bad++;
+            // CNpc::vfunc_80: head bar only with m_bHpBar; the live field never draws the replay stand-in
             if (head != r.HpBar || standInLive || standInReplay != r.HpBar || NpcHpBarRules.HeadBarFromSpawn(r) != (r.HpBar && r.AlwaysDisplayHpBar)) bad++;
             if (!r.HpBar) before++;
             var k = Combo(r);

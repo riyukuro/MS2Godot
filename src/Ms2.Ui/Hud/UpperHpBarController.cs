@@ -205,7 +205,7 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
         Host.SetDisplayVisible(Host.Entity, true);
     }
 
-    /// <summary>GetEntity (:322): accumulated damage (tag 5), boss class 4/6 or a PC, elite class 3/7, else normal.</summary>
+    /// <summary>GetEntity (@0x141b4d170, :375-378): accumulated damage (tag 5), boss class 4/6 or a PC, elite class 3/7, else normal.</summary>
     Entity EntityOf(Actor a)
     {
         if (a.IsNpc) return entities[NpcHpBarRules.UpperSlot(a.NpcClass, a.Tag5)];

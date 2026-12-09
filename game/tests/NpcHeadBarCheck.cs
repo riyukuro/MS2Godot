@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 /// 6, 7, the hpBar flag, property tag 2), after a hit that takes it below its max:
 /// - on the live field (a uihpbar layer): the head bar entity only for a row with hpBar (CNpc::vfunc_80,
 ///   unit_14108e1e0_npcactorandvibrate.cpp:693-705), shown from the spawn only for hpBar and tag 2 (CNpc::vfunc_12 :601-606),
-///   no stand-in quad for any row, and the top target bar's slot from the class (UIUpperHpBar GetEntity, uiupperhpbar.cpp:322);
+///   no stand-in quad for any row, and the top target bar's slot from the class (UIUpperHpBar::GetEntity @0x141b4d170, uiupperhpbar.cpp:375-378);
 /// - in the replay (no uihpbar layer): the stand-in quad only for a row with hpBar.
 /// The field boss Spatoy the Mega-Madron (npc 22000323: class 6, hpBar 0) is one of the rows: the top boss bar alone.
 /// Quits with 0 when all hold, else 1.

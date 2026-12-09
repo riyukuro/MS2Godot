@@ -10,7 +10,7 @@ namespace Ms2.Ui.Hud;
 /// (NpcDataCli m_bHpBar, npcdatacli.cpp:181, false when absent); no other path makes one for an npc. Property tag 2
 /// (always_display_hp_bar) shows it from spawn (CNpc::vfunc_12, UIHpBar::Entity::vfunc_8 uihpbar.cpp:184).</item>
 /// <item>The target bar at the top (UIUpperHpBar 0x4e3d): any npc the local player hits (PCBase::vfunc_112), in the slot
-/// GetEntity picks (uiupperhpbar.cpp:322): accumulated damage for property tag 5, boss for class 4 or 6, elite for class 3
+/// GetEntity picks (@0x141b4d170, uiupperhpbar.cpp:375-378): accumulated damage for property tag 5, boss for class 4 or 6, elite for class 3
 /// or 7, else normal; property tag 4 brings it up at spawn (unit_14108e1e0_npcactorandvibrate.cpp:578-580).</item>
 /// </list>
 /// So a field boss whose row has no hpBar shows only the top gauge, and a mob with hpBar shows both once hit.
@@ -23,7 +23,7 @@ public static class NpcHpBarRules
     /// <summary>CNpc::vfunc_12 / UIHpBar::Entity::vfunc_8: the head bar is shown from spawn (property tag 2), a row with a head bar only.</summary>
     public static bool HeadBarFromSpawn(NpcRow row) => HeadBar(row) && row.AlwaysDisplayHpBar;
 
-    /// <summary>UIUpperHpBar GetEntity (uiupperhpbar.cpp:322) for an npc: 0 accumulated damage (tag 5), 1 boss (class 4/6),
+    /// <summary>UIUpperHpBar::GetEntity @0x141b4d170 (uiupperhpbar.cpp:375-378) for an npc: 0 accumulated damage (tag 5), 1 boss (class 4/6),
     /// 2 elite (class 3/7), 3 normal.</summary>
     public static int UpperSlot(int npcClass, bool accumulatedDamage) =>
         accumulatedDamage ? 0 : npcClass switch { 4 or 6 => 1, 3 or 7 => 2, _ => 3 };
