@@ -16,9 +16,27 @@ public sealed class UiAssets
 {
     public PackSet Packs { get; }
     // Resource/Image textures by entry (ImageFile), held weakly as the atlases are: the nodes that draw one hold it, and
-    // once none does (a closed dialog's world map tiles, a left field's portraits) a collection lets it go. A null entry:
-    // the file is absent.
-    readonly Dictionary<string, WeakReference<Texture2D>> images = new(StringComparer.OrdinalIgnoreCase);
+    // once none does and it has left the recent images (a left field's portraits, a long-closed dialog's tiles) a
+    // collection lets it go. A null entry: the file is absent.
+    readonly Dictionary<string, ImageRef> images = new(StringComparer.OrdinalIgnoreCase);
+    sealed class ImageRef
+    {
+        public readonly WeakReference<Texture2D> Tex;
+        public readonly long Bytes;     // the decoded image's size, what it weighs in the recent images
+        public LinkedListNode<string> Recent;   // its place among the recent images, null when not one of them
+        public Texture2D Held;          // the strong reference while it is one of them
+        public ImageRef(Texture2D tex, long bytes) { Tex = new WeakReference<Texture2D>(tex); Bytes = bytes; }
+    }
+    /// <summary>
+    /// The texture bytes the recent images keep after their last drawer lets go: a repeat open of a recently closed window
+    /// (a fully drawn world map with the HUD's own images is ~17 MB; the inventory's icons less) reads and decodes nothing
+    /// again. Older ones fall back to the weak map, so what a session ever showed is not kept.
+    /// </summary>
+    public const long RecentImageBytes = 48L << 20;
+    /// <summary><see cref="RecentImageBytes"/>; a check lowers it to see the let-go half.</summary>
+    internal long RecentBudget = RecentImageBytes;
+    readonly LinkedList<string> recent = new();     // entries, most recently used first
+    long recentBytes;
     /// <summary>The string folder (GameOptions.StringLanguage, the client's g_strLocaleDir2).</summary>
     public string Language = GameOptions.StringLanguage;
 
@@ -582,28 +600,52 @@ public sealed class UiAssets
     /// draws it. The client reads the file again on every movie load: GFxImageLoader::LoadProtocolImage (gfximageloader.cpp:171-218)
     /// has no cache, and the Loader's ImageResource sits on the movie heap (sfr_as3_18.cpp:8374-8389), which the dialog's
     /// close unloads (UIDialog::FUN_141924330, UISwfEntity::FUN_1422dc080). The port shares one texture among the movies
-    /// that show it at once and lets it go with the last of them, as the client's unload does: every image a session ever
-    /// showed (each field's minimap, the world map's tiles) was kept before.
+    /// that show it at once and lets it go with the last of them, as the client's unload does, once it has also left the
+    /// <see cref="RecentImageBytes"/> of recent images (a repeat open of a recent window reads and decodes nothing): every
+    /// image a session ever showed (each field's minimap, the world map's tiles) was kept before.
     /// </summary>
     public Texture2D ImageFile(string entry)
     {
         if (string.IsNullOrEmpty(entry)) return null;
-        if (KnownImage(entry, out var t)) return t;
-        Texture2D tex = ImageFileUncached(entry);
-        images[entry] = tex == null ? null : new WeakReference<Texture2D>(tex);
+        if (KnownImage(entry, out var t, out var known))
+        {
+            if (known != null) Use(entry, known, t);
+            return t;
+        }
+        Texture2D tex = Decode(entry, out long bytes);
+        var r = tex == null ? null : new ImageRef(tex, bytes);
+        images[entry] = r;
+        if (r != null) Use(entry, r, tex);
         return tex;
     }
 
-    // loaded and still held by something (or known absent)
-    bool KnownImage(string entry, out Texture2D tex)
+    // loaded and still held by something (or known absent: r null)
+    bool KnownImage(string entry, out Texture2D tex, out ImageRef r)
     {
         tex = null;
-        if (!images.TryGetValue(entry, out var w)) return false;
-        if (w == null || w.TryGetTarget(out tex) && GodotObject.IsInstanceValid(tex)) return true;
+        if (!images.TryGetValue(entry, out r)) return false;
+        if (r == null || r.Tex.TryGetTarget(out tex) && GodotObject.IsInstanceValid(tex)) return true;
         images.Remove(entry);
+        if (r.Recent != null) { recent.Remove(r.Recent); recentBytes -= r.Bytes; }
         tex = null;
+        r = null;
         return false;
     }
+
+    // the entry goes to the front of the recent images; the oldest leave until they fit the budget again
+    void Use(string entry, ImageRef r, Texture2D tex)
+    {
+        if (r.Recent != null) { if (r.Recent != recent.First) { recent.Remove(r.Recent); recent.AddFirst(r.Recent); } }
+        else { r.Recent = recent.AddFirst(entry); r.Held = tex; recentBytes += r.Bytes; }
+        while (recentBytes > RecentBudget && recent.Last is { } last)
+        {   // no Dispose: a drawer may still hold it, and the weak map shares it until the last one lets go
+            recent.RemoveLast();
+            if (images.TryGetValue(last.Value, out var old) && old?.Recent == last) { old.Recent = null; old.Held = null; recentBytes -= old.Bytes; }
+        }
+    }
+
+    /// <summary>The recent images' texture bytes (<see cref="RecentImageBytes"/> at most, unless one image is larger).</summary>
+    public long RecentImageBytesHeld => recentBytes;
 
     /// <summary>The Resource/Image textures <see cref="ImageFile"/> made that something still holds.</summary>
     public int LiveImageCount
@@ -611,8 +653,8 @@ public sealed class UiAssets
         get
         {
             int n = 0;
-            foreach (var w in images.Values)
-                if (w != null && w.TryGetTarget(out var t) && GodotObject.IsInstanceValid(t)) n++;
+            foreach (var r in images.Values)
+                if (r != null && r.Tex.TryGetTarget(out var t) && GodotObject.IsInstanceValid(t)) n++;
             return n;
         }
     }
@@ -627,21 +669,26 @@ public sealed class UiAssets
     /// loads an icon when its cell becomes visible; many items have no icon in the data). A missing image is quiet, as
     /// <see cref="ImageFile"/>'s cache/branch is; a read error warns like it does there.
     /// </summary>
-    public Texture2D ImageFileUncached(string entry)
+    public Texture2D ImageFileUncached(string entry) => Decode(entry, out _);
+
+    // the read and decode of ImageFileUncached, with the decoded image's size
+    Texture2D Decode(string entry, out long bytes)
     {
+        bytes = 0;
         if (string.IsNullOrEmpty(entry)) return null;
+        ImageDecodes++;
         Texture2D tex = null;
         try
         {
             var name = ImageName(entry);
             if (name != null)
             {
-                var bytes = TakePrefetched(name);
-                if (bytes == null) { ImageArchiveReads++; bytes = Packs.Read("Resource/Image", name); }
+                var file = TakePrefetched(name);
+                if (file == null) { ImageArchiveReads++; file = Packs.Read("Resource/Image", name); }
                 Image img;
-                if (name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) { img = new Image(); if (img.LoadPngFromBuffer(bytes) != Error.Ok) img = null; }
-                else img = DdsLoader.Load(bytes);
-                if (img != null) { tex = ImageTexture.CreateFromImage(img); img.Dispose(); }   // the texture copies the pixels
+                if (name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) { img = new Image(); if (img.LoadPngFromBuffer(file) != Error.Ok) img = null; }
+                else img = DdsLoader.Load(file);
+                if (img != null) { bytes = img.GetDataSize(); tex = ImageTexture.CreateFromImage(img); img.Dispose(); }   // the texture copies the pixels
             }
         }
         catch (Exception e) { GD.PushWarning($"image {entry}: {e.Message}"); }
@@ -661,6 +708,10 @@ public sealed class UiAssets
     long prefetchedBytes;
     /// <summary>The image files this UiAssets read from the archive on the calling thread (the read-ahead check counts them).</summary>
     internal int ImageArchiveReads;
+    /// <summary>The image files <see cref="PrefetchImages"/>' worker read from the archive.</summary>
+    internal int ImageWorkerReads;
+    /// <summary>The reads and decodes <see cref="ImageFile"/> and <see cref="ImageFileUncached"/> ran (a cache hit runs none).</summary>
+    internal int ImageDecodes;
     /// <summary>The most file bytes <see cref="PrefetchImages"/> keeps unused (a field's npc portraits are a few MB).</summary>
     public const long PrefetchCapBytes = 16 << 20;
 
@@ -682,7 +733,7 @@ public sealed class UiAssets
     {
         var todo = new List<string>();
         for (int i = 0; i < entries.Count; i++)
-            if (entries[i] is var e && !string.IsNullOrEmpty(e) && !KnownImage(e, out _) && !todo.Contains(e, StringComparer.OrdinalIgnoreCase)) todo.Add(e);
+            if (entries[i] is var e && !string.IsNullOrEmpty(e) && !KnownImage(e, out _, out _) && !todo.Contains(e, StringComparer.OrdinalIgnoreCase)) todo.Add(e);
         if (todo.Count == 0 || owner.Dropped) return;
         System.Threading.Tasks.Task.Run(() =>
         {
@@ -693,6 +744,7 @@ public sealed class UiAssets
                 {
                     if (ImageName(e) is not { } name || prefetched.ContainsKey(name)) continue;
                     var bytes = Packs.Read("Resource/Image", name);
+                    Interlocked.Increment(ref ImageWorkerReads);
                     if (!prefetched.TryAdd(name, bytes)) continue;
                     Interlocked.Add(ref prefetchedBytes, bytes.Length);
                     owner.Names.Enqueue(name);
