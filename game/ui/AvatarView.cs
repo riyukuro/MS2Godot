@@ -60,8 +60,7 @@ public sealed partial class AvatarView : Node
     FaceEmotion face;
     string playing;                    // the sequence the emotion part played last ("idle" after StateIdle)
     double clock;                      // the view's own ms clock for the face
-    double keyPos = KeysFromStart;
-    const double KeysFromStart = -2;
+    readonly Ms2.Net.Replay.TextKeyReader keyRead = new();
 
     /// <summary>Whether the copy's weapons sit in its hands now (the weapon rig's state); false without a weapon.</summary>
     public bool WeaponsHeld => Ms2Godot.Net.EquipApplier.RigOf(copy)?.WeaponsHeld ?? false;
@@ -365,7 +364,7 @@ public sealed partial class AvatarView : Node
         anim.Play(key);
         anim.Seek(0, true);
         playing = key;
-        keyPos = KeysFromStart;
+        keyRead.Restart();
         anims.Kf.TryGetValue(key, out var kf);
         return (anim.GetAnimation(key).Length, kf?.Cycle ?? 0);
     }
@@ -375,13 +374,17 @@ public sealed partial class AvatarView : Node
     void FaceKeys()
     {
         if (face == null || playing == null || !anim.IsPlaying() || !anims.Kf.TryGetValue(playing, out var kf) || kf.TextKeys.Count == 0) return;
-        double pos = anim.CurrentAnimationPosition, from = keyPos;
-        keyPos = pos;
-        foreach (var (t, key) in kf.TextKeys)
-        {
-            bool crossed = from == KeysFromStart ? t <= pos : pos >= from ? from < t && t <= pos : t > from || t <= pos;
-            if (crossed) face.TextKey(key, Ms);
-        }
+        double pos = anim.CurrentAnimationPosition;
+        bool wrap = keyRead.Backwards(pos) && anim.GetAnimation(playing)?.LoopMode == Godot.Animation.LoopModeEnum.Linear;
+        var sink = new FaceSink { Face = face, Ms = Ms };
+        keyRead.Advance(kf.TextKeys, pos, wrap, ref sink);
+    }
+
+    struct FaceSink : Ms2.Net.Replay.ITextKeySink
+    {
+        public FaceEmotion Face;
+        public long Ms;
+        public bool Key(double time, string key) { Face.TextKey(key, Ms); return true; }
     }
 
     public override void _Process(double delta)

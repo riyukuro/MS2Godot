@@ -1594,22 +1594,13 @@ public partial class Player : CharacterBody3D
     /// <summary>The skill motion's weaponSequenceName while the own cast's sequence starts (PC::FUN_141658d20, pc.cpp:1779-1797:
     /// read in the skill state, whose body sequence is the motion's), "" otherwise.</summary>
     string followWeaponSequence = "";
-    Func<string, bool> bodyHas;
+    readonly Net.EquipFollow equipFollow = new();
 
-    /// <summary>
-    /// CAnimationManager::PlayAnimation's tail (animationmanager.cpp:283-288): after the body's sequence, PC::vfunc_136 hands
-    /// the asked name (the kf's own sequence name without the weapon prefix) to the worn kfm models
-    /// (<see cref="Net.EquipApplier.FollowKfms"/>).
-    /// </summary>
+    /// <summary>The worn kfm models follow the body's sequence (<see cref="Net.EquipFollow"/>).</summary>
     void FollowEquipment(string key, float speed)
     {
-        if (Anim == null || Anims == null) return;
-        string played = Anims.Kf.TryGetValue(key, out var kf) && !string.IsNullOrEmpty(kf.Name) ? kf.Name : key;
-        bodyHas ??= n => Anims.Sequence(n) != null;
-        string prefix = WeaponPrefix;
-        // the animation manager's m_78, which the PC's effect objects play (CEffectObject::vfunc_53)
-        AskedSequence = Ms2.Ui.SequenceResolve.Request(played, prefix, bodyHas);
-        Net.EquipApplier.FollowKfms(Anim.GetParent(), followWeaponSequence, prefix, AskedSequence, speed);
+        equipFollow.Follow(Anim, Anims, key, speed, followWeaponSequence, WeaponPrefix);
+        AskedSequence = equipFollow.Asked;
     }
 
     /// <summary>The end of a BLEND: the held destination starts from its first frame at its rate.</summary>

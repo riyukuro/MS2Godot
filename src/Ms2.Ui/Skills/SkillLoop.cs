@@ -241,7 +241,7 @@ public sealed class SkillLoop
 
     static void Earlier(ref double t, double k, double after, double upTo)
     {
-        if (k >= 0 && after < k && k <= upTo && (t < 0 || k < t)) t = k;
+        if (k >= 0 && Ms2.Net.Replay.TextKeyPass.Crossed(after, upTo, k, false) && (t < 0 || k < t)) t = k;
     }
 
     /// <summary>StateSkill::ClampedElapsedAfter16ms @0x1417f1a10 (stateskill.cpp:1611): the time past the first 16 ms, at most
