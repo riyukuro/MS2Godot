@@ -14,8 +14,8 @@ namespace Ms2Godot.Tests;
 /// direction; after the page closes a key that was released while it was up does not carry on, and a held Up walks again. Then the
 /// book and a cut scene (layer 0x4e58, the cinematic's own take) overlap in both orders: the move channel stays held until the last
 /// of the two lets go, and the book's close does not give the cut scene's hold away. A book whose movie fails to load (its entity is
-/// not found) takes no hold and lets the reward notify's toasts through. A popup menu (UIPopUpMenu 0x4e39) that is open when the pc
-/// dies is closed by the death's ClosePopupMenu (mypc.cpp:1354), which gives its move hold back. Quits with 0 when all of that
+/// not found) takes no hold and lets the reward notify's toasts through; when it replaces a book that is up, that page's hold goes back too. A popup menu
+/// (UIPopUpMenu 0x4e39) that is open when the pc dies is closed by the death's ClosePopupMenu (mypc.cpp:1354), which gives its move hold back. Quits with 0 when all of that
 /// holds, else 1.
 /// </summary>
 public partial class ChapterBookKeysCheck : Node
@@ -216,6 +216,29 @@ public partial class ChapterBookKeysDriver : Node
                     return;
                 }
                 note += "; failed load: no hold, no page, toasts through";
+                // a book that is up, replaced by one whose movie does not load: the old page's movie is gone, so its hold goes too
+                OpenBook();
+                wait = 0; stage = 14;
+                return;
+            }
+            case 14:
+            {
+                if (!BookUp()) { if (++wait > 300) Finish(false, note + "; the book did not open before the failed one"); return; }
+                if (!Keys.MoveHeld) { Finish(false, note + "; the book is up and the move channel is not held"); return; }
+                hud.GetType().GetMethod("ShowChapterBook", Private, null, new[] { typeof(int), typeof(bool), typeof(Ms2.Ui.Hud.ChapterBookController) }, null)
+                    .Invoke(hud, new object[] { bookId, false, new NoEntityChapterBook() });
+                wait = 0; stage = 15;
+                return;
+            }
+            case 15:
+            {
+                if (++wait < 5) return;
+                if (Keys.MoveHeld || Keys.AttackHeld || BookUp())
+                {
+                    Finish(false, note + $"; a failed book replaced an open one: move held {Keys.MoveHeld}, attack held {Keys.AttackHeld}, page up {BookUp()}");
+                    return;
+                }
+                note += "; a failed book replacing an open one: the old hold is given back";
                 // a popup menu open when the pc dies: the death's close gives the menu's move hold back
                 hud.GetType().GetMethod("EnsurePopupMenu", Private).Invoke(hud, null);
                 wait = 0; stage = 13;

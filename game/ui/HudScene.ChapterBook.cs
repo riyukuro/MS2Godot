@@ -23,6 +23,7 @@ public partial class HudScene
     void ShowChapterBook(int bookId, bool epilogue, ChapterBookController page)
     {
         EnsureRewardNotify().Block = true;
+        var old = chapterBook;   // the page this one replaces: when this one does not load, it is gone and gives its hold back
         if (chapterBookMovie != null && GodotObject.IsInstanceValid(chapterBookMovie)) { chapterBookMovie.Host.Unload(); chapterBookMovie.QueueFree(); }
         chapterBookMovie = null;
         var c = chapterBook = page;
@@ -47,6 +48,7 @@ public partial class HudScene
             GD.PushWarning($"chapter book: the page's movie did not load, book {bookId} not shown");
             chapterBookMovie = null;
             chapterBook = null;
+            old?.Hide();
             dlg.Free();
             EnsureRewardNotify().Block = false;
             return;
