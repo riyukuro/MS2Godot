@@ -6,12 +6,15 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Field check (res://tests/rt_shadow.tscn) for the ray traced sun shadow option. It opens field.tscn (args after `--`:
-/// --field XBLOCK --spawn x,y,z --dir SHOTDIR --label NAME --rt on|off [--ref SHOTDIR/OFFNAME]), waits for the load and a fixed
+/// --field XBLOCK --spawn x,y,z --dir SHOTDIR --label NAME --rt on|off [--ref SHOTDIR/OFFNAME] [--shadow-level N]), waits for the load and a fixed
 /// settle, and saves NAME.png. Run with --fixed-fps so two runs draw the same frames.
 /// Off (the option off): no ray traced object may exist (RtSunShadow.Current null, no RtSunPass on the camera), and the
 /// shot must equal one taken before the option existed; it then turns the sun's shadow map off and saves NAME_lit.png, the
 /// frame with no sun shadow at all, which the on run divides by.
-/// On (MS2_RT_SHADOWS=1):
+/// The check sets the option itself from --rt before the field loads (as MS2_RT_SHADOWS or [render] rt_shadows would), so
+/// one scene row runs both: the off run, then the on run against its shots. --shadow-level N sets the shadow option (a fresh
+/// option file's level does not let the player cast, which the on run looks for).
+/// On:
 /// - against the shadow map: at a grid of screen pixels whose drawn surface (the frame's depth, RtSunPass.Pick) is inside
 ///   the map's unfaded distance, the on shot and the off run's map shot are each divided by the off run's lit frame; a pixel
 ///   is shadowed below 0.8 and lit above 0.93 (between: a soft edge, not judged), and at least 90% of the pixels both runs
@@ -47,7 +50,9 @@ public partial class RtShadowCheck : Node
             if (args[i] == "--label") label = args[i + 1];
             if (args[i] == "--rt") rtOn = args[i + 1] == "on";
             if (args[i] == "--ref") refPath = args[i + 1];
+            if (args[i] == "--shadow-level") GameOptions.Current.GraphicOption.ShadowLevel = int.Parse(args[i + 1]);
         }
+        Settings.RtShadows = rtOn;   // the field reads it as it loads
         DirAccess.MakeDirRecursiveAbsolute(dir);
         CallDeferred(MethodName.Move);
     }
