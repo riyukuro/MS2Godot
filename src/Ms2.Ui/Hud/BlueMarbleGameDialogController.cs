@@ -66,6 +66,14 @@ public sealed class BlueMarbleGameDialogController : UiController
 
     bool Loaded => Host?.Entity != null && !IsClosed;
 
+    /// <summary>The own pc's move and attack keys: the board's load message takes them (vfunc_79, kind 0: FUN_141901470(0, 0x4f15)),
+    /// the unload and the close give them back (vfunc_26 @0x140f216f0: FUN_141901470(1, 0x4f15)).</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndAttack, UiId);
+
+    public bool KeysHeld => keys.Held;
+
+    public BlueMarbleGameDialogController() { Unloaded += keys.Give; }
+
     string T(string key) => Model.Tables.Common(key) ?? "";
     string Loc(string key) => Host.Player.Translate?.Invoke("$" + key) ?? key;
 
@@ -79,6 +87,7 @@ public sealed class BlueMarbleGameDialogController : UiController
     /// <summary>vfunc_26 (@0x140f216f0): every bound slot is destroyed (it runs on the unload; the close reaches it as well).</summary>
     public override void Close()
     {
+        keys.Give();
         ReleaseBinds();
         base.Close();
     }
@@ -119,6 +128,7 @@ public sealed class BlueMarbleGameDialogController : UiController
 
     void OnLoad(MapleopolyMessage m)
     {
+        keys.Take();
         position = m.Position;
         freeDice = m.FreeDice;
         consumeItemId = m.ConsumeItemId;
