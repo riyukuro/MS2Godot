@@ -107,7 +107,7 @@ public partial class AnimBakeCheck : Node3D
             KfAnimation kf;
             try { kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, e)), seq.Name); }
             catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException) { continue; }
-            int loop = AnimBake.LoopOf(seq.Name, kf.Cycle);
+            int loop = AnimBake.LoopOf(kf.Cycle);
             clips.Add((seq.Id, kf, loop));
         }
         int idleSeq = kfm.ByName("Idle_A")?.Id ?? -1;
@@ -144,8 +144,7 @@ public partial class AnimBakeCheck : Node3D
         foreach (var (seq, kf, loop) in clips)
         {
             if (!b.Clips.TryGetValue(seq, out var c)) continue;
-            var a = ModelBuilder.BuildAnimation(kf, md, c.Duration > 0 ? c.Fps : 30.0);
-            a.LoopMode = loop switch { AnimBake.LoopRepeat => Godot.Animation.LoopModeEnum.Linear, AnimBake.LoopPingPong => Godot.Animation.LoopModeEnum.Pingpong, _ => Godot.Animation.LoopModeEnum.None };
+            var a = ModelBuilder.BuildAnimation(kf, md, c.Duration > 0 ? c.Fps : 30.0);   // by its kf's cycle, as the bake's loop
             lib.AddAnimation($"s{seq}", a);
         }
 

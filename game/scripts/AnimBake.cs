@@ -70,7 +70,7 @@ public sealed class AnimBake
     /// is recorded (it did not). Code it calls outside those marks (a new helper) goes inside them. The nif.xml the readers
     /// follow is in the key itself (<see cref="NpcBakes"/>).
     /// </summary>
-    public const int Version = 4;
+    public const int Version = 5;
     public readonly ModelData Data;
     public readonly Dictionary<int, Clip> Clips = new();
     public readonly List<(int Bone, Transform3D Bind)> Entries = new();
@@ -128,22 +128,14 @@ public sealed class AnimBake
     AnimBake(ModelData md) { Data = md; }
 
     // bake-form: begin
-    /// <summary>The loop mode NpcLayer gives a sequence: Idle/Walk/Run (and an Idle not a Bore) loop, a talk or stun phase
-    /// sequence runs by its kf's cycle type, the rest play once and hold.</summary>
-    public static int LoopOf(string name, int kfCycle)
+    /// <summary>A sequence's baked loop mode: its kf's cycle type, as every clip runs (<see cref="ClipCache.LoopMode"/>):
+    /// 0 a loop, 1 back and forth, any other held on its last frame.</summary>
+    public static int LoopOf(int kfCycle) => KfCycle.Of(kfCycle) switch
     {
-        if (Ms2.Net.Replay.NpcTalkFacing.IsTalkSequence(name) || Ms2.Net.Replay.StunState.IsSetSequence(name))
-            return Ms2.Net.Replay.NpcTalkFacing.TalkRun(kfCycle) switch
-            {
-                Ms2.Net.Replay.NpcTalkFacing.Run.Loop => LoopRepeat,
-                Ms2.Net.Replay.NpcTalkFacing.Run.BackAndForth => LoopPingPong,
-                _ => LoopHold,
-            };
-        bool loops = name.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith("Run", StringComparison.OrdinalIgnoreCase)
-            || !name.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) && name.Contains("Idle", StringComparison.OrdinalIgnoreCase);
-        return loops ? LoopRepeat : LoopHold;
-    }
+        KfCycle.Run.Loop => LoopRepeat,
+        KfCycle.Run.BackAndForth => LoopPingPong,
+        _ => LoopHold,
+    };
 
     /// <summary>Bakes <paramref name="clips"/> on <paramref name="md"/>; the meshes' arrays are <see cref="ModelBuilder.MeshArrays"/>'
     /// and their materials <paramref name="mb"/>'s <see cref="ModelBuilder.CharacterMaterial"/>. A refused bake (<see cref="Refused"/>) has no texture.</summary>
