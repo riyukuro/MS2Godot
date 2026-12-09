@@ -1172,7 +1172,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     Vector3 shimmerPlayerShown;
     bool shimmerOn;   // the shimmer option (ApplyShimmer)
     /// <summary>The ms2_shimmer global this field set: its fastshimmer mode, FastShimmerRadius, FastShimmerHeight.</summary>
-    public Vector4 ShimmerShown { get; private set; }
+    public Vector4 ShimmerShown { get => shimmerShown; private set { shimmerShown = value; ShimmerPass.NearTest = value.X == 1; } }
+    Vector4 shimmerShown;
     /// <summary>The ms2_shimmer global for fastshimmer <paramref name="mode"/>: mode 1 with no local player
     /// (<paramref name="player"/> false) is mode 2, since MS2ShimmerSortProcessor applies the radius test only with an actor
     /// (unit_14150c5e0.cpp:106).</summary>

@@ -16,7 +16,9 @@ namespace Ms2Godot.Tests;
 /// off and back on. With no local player mode 1 is pushed as mode 2 (the client tests no
 /// distance with pActor 0, unit_14150c5e0.cpp:106). With --trigger, the trigger mesh object ID (one whose model has a shimmer
 /// mesh) is hidden by a Trigger packet: its haze instance is hidden with its colour (the client's shimmer list walks the
-/// visible array only, unit_14150c5e0.cpp:97-128), and shown again by the next one. Quits with 0 when all hold, 1 when not,
+/// visible array only, unit_14150c5e0.cpp:97-128), and shown again by the next one. Mode 1's near test is turned on for a
+/// few frames with a shimmer particle effect spawned away from the origin: each live shimmer particle system's shimmer_centre
+/// (its world bound centre, unit_14150c5e0.cpp:108-110) lies in its culling box. Quits with 0 when all hold, 1 when not,
 /// 2 when the field does not load in time.
 /// </summary>
 public partial class ShimmerFieldCheck : Node
@@ -27,6 +29,7 @@ public partial class ShimmerFieldCheck : Node
     float mode = -1;
     readonly List<string> fails = new();
     readonly List<MultiMesh> shimmerMms = new();
+    readonly List<MultiMeshInstance3D> shimmerParts = new();   // the shimmer particle systems (shimmer_centre in their shader)
     int hiddenAtLoad, hiddenAfterHide;
     string summary;
 
@@ -82,6 +85,7 @@ public partial class ShimmerFieldCheck : Node
             return;
         }
         if (++settled < SettleFrames) return;
+        if (step >= 10) { CentreStep(f); return; }
         if (step > 0) { HideStep(f); return; }
         int shimmer = 0, other = 0;
         var stack = new Stack<Node>();
@@ -96,6 +100,9 @@ public partial class ShimmerFieldCheck : Node
             foreach (var m in Materials(g)) shader |= IsShimmer(m);
             if (onLayer) shimmer++; else other++;
             if (onLayer && g is MultiMeshInstance3D mmi && mmi.Multimesh != null) shimmerMms.Add(mmi.Multimesh);
+            if (onLayer && g is MultiMeshInstance3D pmi)
+                foreach (var m in Materials(pmi))
+                    if (m is ShaderMaterial { Shader.Code: { } pc } && pc.Contains("ms2_shimmer_far(shimmer_centre)")) { shimmerParts.Add(pmi); break; }
             if (onLayer && (g.Layers != Field.ShimmerLayer || !shader) && fails.Count < 10) fails.Add($"{g.GetPath()}: on the shimmer layer (layers {g.Layers:x}) without only it or the shimmer shader");
             if (!onLayer && shader && fails.Count < 10) fails.Add($"{g.GetPath()}: the shimmer shader off the shimmer layer (layers {g.Layers:x})");
             if (onLayer && g.GetNodeOrNull<VisibleOnScreenNotifier3D>("ShimmerWatch") is not { Layers: ShimmerPass.WatchBit } && fails.Count < 10)
@@ -141,6 +148,62 @@ public partial class ShimmerFieldCheck : Node
         if (bossDistance != 5000 || bossSize != 3) fails.Add($"boss shimmer constants {bossDistance} / {bossSize}, want 5000 / 3");
         NpcShimmer(f);
         summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, option off {off} on {on}, {ShimmerPass.Seen} on screen";
+        // mode 1 tests a particle system by its world bound centre (unit_14150c5e0.cpp:108-110): turned on here for a few
+        // frames with an effect whose fire is a shimmer particle system placed away from the origin, every live shimmer
+        // system's shimmer_centre lies in its culling box (the box of its quads, grown)
+        SpawnShimmerParticles(f);
+        ShimmerPass.NearTest = true; step = 10; wait = 0;
+    }
+
+    const string ParticleEffect = "bg/common/eff_co_firewall_01.nif";
+    Ms2Godot.Net.EffectInstance particleFx;
+
+    void SpawnShimmerParticles(Field f)
+    {
+        const string arc = "Resource/Model/Effect";
+        if (!f.Packs.Exists(arc, ParticleEffect)) { fails.Add($"effect {ParticleEffect} not in the data"); return; }
+        var mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), f.Packs);
+        var scene = EffectScene.Load(Ms2.Formats.Nif.NifFile.Load(mb.Spec, f.Packs.Read(arc, ParticleEffect)));
+        particleFx = new Ms2Godot.Net.EffectInstance(scene, mb, 1e7f, 1) { FileSpace = Transform3D.Identity, Name = "ShimmerParticles" };
+        f.AddChild(particleFx);
+        particleFx.GlobalPosition = new Vector3(1234, 56, -789);
+    }
+
+    void CentreStep(Field f)
+    {
+        if (++wait < 30) return;
+        int live = 0, inside = 0, spawned = 0;
+        if (particleFx != null)
+        {
+            var stack = new Stack<Node>();
+            stack.Push(particleFx);
+            while (stack.Count > 0)
+            {
+                var n = stack.Pop();
+                foreach (var c in n.GetChildren()) stack.Push(c);
+                if (n is MultiMeshInstance3D m && (m.Layers & Field.ShimmerLayer) != 0) { shimmerParts.Add(m); spawned++; }
+            }
+            if (spawned == 0) fails.Add($"effect {ParticleEffect}: no shimmer particle system");
+        }
+        foreach (var p in shimmerParts)
+        {
+            if (!IsInstanceValid(p) || !p.IsVisibleInTree() || p.Multimesh.VisibleInstanceCount <= 0) continue;
+            live++;
+            var c = p.GetInstanceShaderParameter("shimmer_centre");
+            var box = p.GlobalTransform * p.Multimesh.CustomAabb;
+            if (c.VariantType == Variant.Type.Vector3 && box.Grow(1f).HasPoint(c.AsVector3())) inside++;
+            else if (fails.Count < 10) fails.Add($"{p.GetPath()}: shimmer_centre {c} outside its culling box {box}");
+        }
+        ShimmerPass.NearTest = f.ShimmerShown.X == 1;
+        if (spawned > 0 && live == 0) fails.Add($"effect {ParticleEffect}: its shimmer particles never lived");
+        particleFx?.QueueFree();
+        summary += $", {shimmerParts.Count} shimmer particle systems ({spawned} spawned), {inside} of {live} live with their bound centre";
+        step = 0;
+        Trigger(f);
+    }
+
+    void Trigger(Field f)
+    {
         if (trigger >= 0)
         {
             hiddenAtLoad = HiddenShimmer();

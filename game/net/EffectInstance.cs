@@ -68,6 +68,7 @@ public sealed partial class EffectInstance : Node3D
         public double[] Accum; public float[] Buf;
         public int Cap, LastCount;                                // the MultiMesh's instance count (live particles fit) and last frame's live count
         public VisibleOnScreenNotifier3D Watch;                   // a shimmer system's (ShimmerPass.Watch), on the culling box
+        public Vector3 CentreShown;                               // a shimmer system's shimmer_centre (WithShimmer), world
         public Aabb Box; public bool HasBox;                      // the MultiMesh's CustomAabb: every quad drawn so far, grown only (Step)
         public MeshState Shading;                                 // the system's material (ParticleSystemDef.Material) and its shader parameters
         public ParticleColliders.Collider[] Colliders; public int[] Tried; // the active colliders on this step (Step), and the kernel's scratch
@@ -655,7 +656,7 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
             partShaders[key] = sh = new Shader
             {
                 Code = shimmer
-                    ? WithShimmer(WithFog(PartCode)).Replace("PARTCULL", cull + ", fog_disabled").Replace("BLEND", "blend_mix")
+                    ? WithShimmer(WithFog(PartCode), true).Replace("PARTCULL", cull + ", fog_disabled").Replace("BLEND", "blend_mix")
                     : WithFog(PartCode).Replace("PARTCULL", cull).Replace("BLEND", d.Additive ? "blend_add" : "blend_mix"),
             };
         return sh;
@@ -691,7 +692,7 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
             string sstate = CullMode(m.Cull.UnderWorld(mirrored)) + ", depth_draw_never, fog_disabled";
             string skey = sstate + " shimmer" + (morphTargets > 0 ? " morph" + morphTargets : "");
             if (!meshShaders.TryGetValue(skey, out var ssh))
-                meshShaders[skey] = ssh = new Shader { Code = WithShimmer(WithMorph(WithFog(MeshCode), morphTargets)).Replace("MESHSTATE", sstate).Replace("BLEND", "blend_mix") };
+                meshShaders[skey] = ssh = new Shader { Code = WithShimmer(WithMorph(WithFog(MeshCode), morphTargets), false).Replace("MESHSTATE", sstate).Replace("BLEND", "blend_mix") };
             return ssh;
         }
         string state = RenderModes(m, mirrored), key = state + (add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
@@ -711,13 +712,17 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     /// shimmer pass draws their colour (MS2ShimmerMaterial: the colour terms times the base map, the capture's height fog
     /// colour 0) and opacity into the offset texture, which the final pass reads (ms2_shimmer.gdshaderinc). So the fragment
     /// writes that colour and opacity into ShimmerPass's target (the only camera that draws the shimmer layer), and is left
-    /// out when fastshimmer mode 1 leaves its object out (the object's origin) or mode 0's scene is in front of it.
-    /// STILL-OPEN: for a particle system the client tests its world bound centre (unit_14150c5e0.cpp:108-110); this tests the
-    /// system's node, so a system whose particles travel far from it is kept or dropped at another distance.</summary>
-    static string WithShimmer(string code)
+    /// out when fastshimmer mode 1 leaves its object out or mode 0's scene is in front of it. Mode 1 tests a mesh's world
+    /// translate and a particle system's world bound centre (unit_14150c5e0.cpp:108-110): for <paramref name="particles"/>
+    /// the shimmer_centre instance uniform, which Step sets each frame to the centre of the quads' box while mode 1 is on
+    /// (ShimmerPass.NearTest); the client's bound (NiPSBoundUpdater::UpdateBound) is the same box of the particles and their
+    /// sizes, merged over its update skip.</summary>
+    static string WithShimmer(string code, bool particles)
     {
         if (!code.Contains(SceneTail)) throw new InvalidOperationException("the effect shader lost its colour tail");
-        return code.Replace("void vertex() {", "#include \"res://shaders/ms2_shimmer.gdshaderinc\"\nvoid vertex() { shimmer_far = ms2_shimmer_far(MODEL_MATRIX[3].xyz);")
+        return code.Replace("void vertex() {", particles
+                ? "#include \"res://shaders/ms2_shimmer.gdshaderinc\"\ninstance uniform vec3 shimmer_centre;\nvoid vertex() { shimmer_far = ms2_shimmer_far(shimmer_centre);"
+                : "#include \"res://shaders/ms2_shimmer.gdshaderinc\"\nvoid vertex() { shimmer_far = ms2_shimmer_far(MODEL_MATRIX[3].xyz);")
             .Replace(SceneTail, @"    if (shimmer_far > 0.5 || ms2_shimmer_hidden(VERTEX, INV_VIEW_MATRIX)) discard;
     ALBEDO = clamp(col, 0.0, 1.0);
     ALPHA = clamp(a, 0.0, 1.0);
@@ -980,6 +985,7 @@ void fragment() {
                 // a shimmer system (PartShader): drawn only by ShimmerPass, watched with the culling box (Step)
                 ps.Node.Layers = Field.ShimmerLayer;
                 ps.Watch = ShimmerPass.Watch(ps.Node, new Aabb(Vector3.Zero, Vector3.One));
+                shimmerSystems = true;
             }
             ps.Refused = d.Aligned && !AlignedQuad.ScaleValid(d);     // the generator refuses it (AlignedQuad.ScaleValid)
             z.AddChild(ps.Node);
@@ -1616,6 +1622,9 @@ void fragment() {
     public Vector3 NodePoint(int i) => z.GlobalTransform * World(i, t, camLocalFx).Origin;
 
     Vector3 camLocalFx = new(0, -1000, 300);
+    bool shimmerSystems;                          // a particle system draws on the shimmer layer (its bound centre needs zWorld)
+    Transform3D zWorld = Transform3D.Identity;   // z's world transform this frame (Advance), for a shimmer system's bound centre
+    static readonly StringName ShimmerCentre = "shimmer_centre";
     // the camera's direction, up and right in this effect's space for the billboard nodes (set each Advance)
     Vector3 camDirFx = new(0, 1, 0), camUpFx = new(0, 0, 1), camRightFx = new(1, 0, 0);
     static System.Numerics.Vector3 N(Vector3 v) => new(v.X, v.Y, v.Z);
@@ -1631,7 +1640,7 @@ void fragment() {
         long q0 = ProbeOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         var cam = needCam ? FrameCamera() : null;
         // the effect's world transform, fetched once for the camera and the aligned quads below
-        bool zIn = (needAxes || anyWorld) && z.IsInsideTree();
+        bool zIn = (needAxes || anyWorld || shimmerSystems && ShimmerPass.NearTest) && z.IsInsideTree();
         var zg = cam != null || zIn ? z.GlobalTransform : Transform3D.Identity;
         if (anyWorld && zIn) KeepWorld(zg);
         var camLocal = cam != null ? zg.AffineInverse() * cam.GlobalPosition : new Vector3(0, -1000, 300);
@@ -1643,7 +1652,7 @@ void fragment() {
             camRight = (inv * cam.GlobalBasis.X).Normalized(); camUp = (inv * cam.GlobalBasis.Y).Normalized();
             camDir = (inv * -cam.GlobalBasis.Z).Normalized();   // Godot's camera looks along -Z
         }
-        camRightFx = camRight; camUpFx = camUp; camDirFx = camDir; camLocalFx = camLocal;
+        camRightFx = camRight; camUpFx = camUp; camDirFx = camDir; camLocalFx = camLocal; zWorld = zg;
         // the file's world X and Z axes (Z goes to Godot's up) in this effect's space, for the aligned quads of world-space
         // systems (AlignedQuad: the kernels' UNIT_X / UNIT_Z defaults) and the world frame of a world-space mesh-particle
         // system (DrawClones)
@@ -2117,6 +2126,13 @@ void fragment() {
         // so it is set a few times per system and not per frame. A fixed 10 km box kept every system of a field drawn
         // wherever the camera was (165 field-model systems on 02020120). Without it Godot would recompute the box from the
         // buffer on every set. The particles are drawn in this node's space, so the box is in it too.
+        // a shimmer system's world bound centre, which fastshimmer mode 1 tests (WithShimmer): this frame's box of the quads
+        // (before the culling box below merges it; the system's node sits at z's origin), set only while mode 1 is on
+        if (ps.Watch != null && ps.Count > 0 && ShimmerPass.NearTest)
+        {
+            var c = zWorld * (new Vector3((bx0 + bx1) * 0.5f, (by0 + by1) * 0.5f, (bz0 + bz1) * 0.5f));
+            if (c != ps.CentreShown) ps.Node.SetInstanceShaderParameter(ShimmerCentre, ps.CentreShown = c);
+        }
         if (ps.Count > 0 && (!ps.HasBox || bx0 < ps.Box.Position.X || by0 < ps.Box.Position.Y || bz0 < ps.Box.Position.Z
             || bx1 > ps.Box.End.X || by1 > ps.Box.End.Y || bz1 > ps.Box.End.Z))
         {

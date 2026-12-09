@@ -120,6 +120,10 @@ public partial class ShimmerPass : SubViewport
     /// <summary>Shimmer meshes on screen now (a check reads it).</summary>
     public static int Seen => seen.Count;
 
+    /// <summary>The ms2_shimmer global is fastshimmer mode 1 (Field.ShimmerShown): the shimmer particle systems keep their
+    /// bound centre in their shimmer_centre (EffectInstance.WithShimmer); in the other modes nothing reads it.</summary>
+    public static bool NearTest;
+
     /// <summary>The shimmer option with HDR on (the click runs in the bloom's final pass, which HDR off skips).</summary>
     public bool Enabled
     {
