@@ -107,6 +107,8 @@ public sealed partial class NpcTalk : Node
     /// <summary>The talk's 0x10 flag (SetTalkState(nFlags | 0x10)): a talk without an npc, whatever m_nSpecialNpc is;
     /// FUN_141b213c0 tests both (uitalkcinematic.cpp:1790-1795).</summary>
     bool withoutNpc;
+    /// <summary>The open talk without an npc has had its ResetTalk (TalkReset), which raised TalkOver once.</summary>
+    bool noNpcTalkOver;
     NpcScriptTable.Script script;      // the server's script and page (m_nParam, m_nPage)
     int page;
     bool wasScripted;
@@ -179,7 +181,9 @@ public sealed partial class NpcTalk : Node
         Ui.MessageBoxLayer.Ensure(this);    // the accept's unrequire-group box (CUIService::CreateAllDialogs has the one layer)
         if (live == null) return;
         live.NpcTalkReceived += OnLiveTalk;
-        live.IsTalking = () => liveTalking != null || withoutNpc;
+        // a talk without an npc stops talking at its ResetTalk (SendNpcTalkMode0 sets m_nTalking 0 first, :1443), so a dialog that
+        // FUN_141adc2c0 closes there and that ends the talk on its close (SendNpcTalkMode0) finds it over
+        live.IsTalking = () => liveTalking != null || (withoutNpc && !noNpcTalkOver);
         live.BeginHomeDoctorTalk = BeginHomeDoctorTalk;
         live.BeginScriptTalk = BeginScriptTalk;
         live.TalkEnded += OnTalkEndedByUi;
@@ -651,6 +655,7 @@ public sealed partial class NpcTalk : Node
     void OpenWindow(FieldNpcs.Placed npc, int buttonSet, IEnumerable<int> quests)
     {
         talking = npc;
+        noNpcTalkOver = false;
         // a talk without an npc shows m_nSpecialNpc's data (GetTalkNpcId, uitalkcinematic.cpp:1786-1790)
         var row = npc?.Row ?? FieldContents.Npcs(packs).Find(specialNpc) ?? new NpcRow { Id = specialNpc };
         ui ??= new UiAssets(packs);
@@ -760,6 +765,10 @@ public sealed partial class NpcTalk : Node
             // sound only if it is still there; a talk that ended because the npc left has no one to play it
             var npc = TalkNpcNow();
             if (npc != null) Sound(npc.Row.SoundEnd, npc.Position);
+            // then FUN_141adc2c0 (:1528), right there: a talk without an npc never sets liveTalking, so its setter cannot raise
+            // TalkOver. Raised here and not at Teardown, so a talk that ends at its load (ShowCurrentPage failing) closes the
+            // dialogs before OnLoadComplete's OpenPendingDialogs opens the queued one (:277-279), as the client does
+            if (withoutNpc && !noNpcTalkOver) { noNpcTalkOver = true; live?.RaiseTalkOver(); }
         };
         // the page's voice (ShowPage :430, PlayVoiceAt at the talk npc) is TalkVoice's, which stops it as the talk moves on
         side.PlaySystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound, through the UI sound player (and the live check's request log)
@@ -1216,7 +1225,7 @@ public sealed partial class NpcTalk : Node
         if (side == null && live != null && liveTalking != null) { liveTalking = null; live.SendTalk(new NpcTalkEndRequest()); return; }
         if (side == null) return;
         if (side.Talking) side.Key(TalkCinematicController.TalkKey.End);
-        if (side.Talking) side.EndTalk();       // before the movie is loaded the key does nothing
+        if (side is { Talking: true }) side.EndTalk();       // before the movie is loaded the key does nothing
     }
 
     TalkVoice talkVoice;
@@ -1274,9 +1283,13 @@ public sealed partial class NpcTalk : Node
         interval.TalkEnded(NowMs);                     // ResetTalk: m_nLastTick = GetTickCountMs2() (uitalkcinematic.cpp:1536)
         window.Host.Unload();
         layer?.QueueFree();
+        // a talk without an npc whose window went without its ResetTalk (TalkReset above) still closes the talk's dialogs
+        bool endsNoNpcTalk = withoutNpc && !keepTalkingAfterTeardown && !noNpcTalkOver;
         layer = null; window = null; side = null; talking = null; script = null; specialNpc = 0; withoutNpc = false;
         if (!keepTalkingAfterTeardown) liveTalking = null;      // a talk ui opened from the window keeps the talk until its close
         keepTalkingAfterTeardown = false;
+        noNpcTalkOver = false;
+        if (endsNoNpcTalk) live?.RaiseTalkOver();      // ResetTalk runs FUN_141adc2c0 for these too (cinematiccomponent.cpp:474, :1130)
         MovieLayerHost.Layers.LeaveTalk();             // and back to the field's scene
         player.ScriptDriven = wasScripted;
         player.Input2 = Vector2.Zero;
