@@ -6,14 +6,47 @@ namespace Ms2.Ui;
 /// <summary>
 /// CFeatureManager::IsFeatureEnabled as the KR client runs it: a feature is on when its level in table/feature.xml (the
 /// KR attribute, 0 meaning off) is at most the server type's level in table/feature_setting.xml. The server type is "Live"
-/// (CFeatureManager::s_strServerType, the restored client's -env:Live).
+/// unless the launch sets another (<see cref="SetServerTypeName"/>, the client's -env argument).
 /// </summary>
 public static class LobbyFeatures
 {
-    const string ServerType = "Live";
+    static volatile string serverType = "Live";
+
+    /// <summary>The server type whose feature_setting.xml row gives the level (CFeatureManager::s_strServerType); "Live" by default.</summary>
+    public static string ServerType => serverType;
+
+    /// <summary>
+    /// CFeatureManager::SetServerTypeName (featuremanager.cpp:1116-1122): an empty value is ignored, any other becomes the server
+    /// type. The levels already read are read again at their next use.
+    /// </summary>
+    public static void SetServerTypeName(string type)
+    {
+        if (!string.IsNullOrEmpty(type)) serverType = type;
+    }
+
+    /// <summary>
+    /// The value of the client's <c>-env:&lt;type&gt;</c> argument, or null. FUN_1414b13f0 (unit_1414b1230.cpp:153-166) splits an
+    /// argument that starts with '-' at ':' (FUN_14028c3e0 commonutil.cpp:352, CString::Tokenize: empty parts skipped) and keeps
+    /// the first two parts as name and value when both are there; a later one of the same name replaces it (g_args.SetAt). The
+    /// name "-env" is matched as written. FUN_1414b1f10 (unit_1414b1230.cpp:318-319) hands the value to SetServerTypeName.
+    /// </summary>
+    public static string EnvArg(IEnumerable<string> args)
+    {
+        string value = null;
+        foreach (var a in args ?? Enumerable.Empty<string>())
+        {
+            if (string.IsNullOrEmpty(a) || a[0] != '-') continue;
+            var parts = a.Split(':', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2 && parts[0] == "-env") value = parts[1];
+        }
+        return value;
+    }
+
     /// <summary>The levels a pack set's client reads (each client folder its own: a loose feature.xml in one is not the other's).</summary>
     sealed class Levels
     {
+        /// <summary>The server type these levels were read for.</summary>
+        public string Type;
         public int Server;
         /// <summary>The locale this data is the client's: "KR" or "NA" (see <see cref="LocaleOf"/>).</summary>
         public string Locale = "KR";
@@ -71,7 +104,7 @@ public static class LobbyFeatures
 
     /// <summary>
     /// The names of table/feature.xml that are on in this client (CFeatureManager::IsFeatureEnabledByName,
-    /// featuremanager.cpp:832: a non-zero level at most the Live server type's). Any name absent from this set is off.
+    /// featuremanager.cpp:832: a non-zero level at most the server type's). Any name absent from this set is off.
     /// </summary>
     public static HashSet<string> Enabled(PackSet packs)
     {
@@ -106,14 +139,27 @@ public static class LobbyFeatures
         return Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
     }
 
-    static Levels Load(PackSet packs) => sets.GetValue(packs, Read);
+    static Levels Load(PackSet packs)
+    {
+        var l = sets.GetValue(packs, Read);
+        if (ReferenceEquals(l.Type, serverType)) return l;
+        l = Read(packs);
+        sets.AddOrUpdate(packs, l);
+        return l;
+    }
 
     static Levels Read(PackSet packs)
     {
-        var levels = new Levels { Locale = TablePath.Region(e => Loose(packs.DataDir, "Xml/" + e) != null || HasPacked(packs, e)).ToUpperInvariant() };
+        var levels = new Levels { Type = serverType, Locale = TablePath.Region(e => Loose(packs.DataDir, "Xml/" + e) != null || HasPacked(packs, e)).ToUpperInvariant() };
         string Locale = levels.Locale;
+        // the first row whose type is the server type's, case aside (CFeatureManager::LoadFeatureSetting, featuremanager.cpp:777-781);
+        // no such row leaves the level 0
         foreach (var s in Xml(packs, "table/feature_setting.xml", Locale)?.Root.Elements("setting") ?? Enumerable.Empty<XElement>())
-            if ((string)s.Attribute("type") == ServerType && int.TryParse((string)s.Attribute(Locale), out int l)) levels.Server = l;
+            if (string.Equals((string)s.Attribute("type"), levels.Type, StringComparison.OrdinalIgnoreCase))
+            {
+                if (int.TryParse((string)s.Attribute(Locale), out int l)) levels.Server = l;
+                break;
+            }
         foreach (var f in Xml(packs, "table/feature.xml", Locale)?.Root.Elements("feature") ?? Enumerable.Empty<XElement>())
             // a level of 0 (or no KR attribute) is skipped, so the feature stays off (CFeatureManager::LoadFeature, featuremanager.cpp:804-806)
             if ((string)f.Attribute("name") is { } name)
