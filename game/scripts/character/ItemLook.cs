@@ -83,10 +83,36 @@ public static class StarterLook
     public static (List<EquipItem> items, SkinColor? skin) Build(PackSet packs, ColorPalettes palettes, int gender, int jobCode,
         IReadOnlyDictionary<string, int> colorRows = null, int skinRow = 0)
     {
-        var items = new List<EquipItem>();
-        if (DefaultItems(packs) is not { } doc) return (items, palettes.Skin(0));
+        if (DefaultItems(packs) is not { } doc) return (new List<EquipItem>(), palettes.Skin(0));
+        string key = LookKey(gender, jobCode, colorRows, skinRow);
+        var built = looks.GetValue(packs, static _ => new Dictionary<string, ((int id, EquipSlot slot, EquipColor color)[] items, SkinColor? skin)>());
+        lock (built)
+            if (built.TryGetValue(key, out var hit))
+                return (hit.items.Select(static i => new EquipItem { Id = i.id, Slot = i.slot, Color = i.color }).ToList(), hit.skin);
         var files = FilesOf(packs);
-        lock (files) return Build(packs, files, doc, palettes, gender, jobCode, colorRows, skinRow);
+        (List<EquipItem> items, SkinColor? skin) look;
+        lock (files) look = Build(packs, files, doc, palettes, gender, jobCode, colorRows, skinRow);
+        lock (built)
+        {
+            if (built.Count >= MaxLooks) built.Clear();
+            built[key] = (look.items.Select(static i => (i.Id, i.Slot, i.Color)).ToArray(), look.skin);
+        }
+        return look;
+    }
+
+    /// <summary>The looks built so far per pack set, by their inputs (some ten items each), so a look built again (an offline
+    /// character's body at every avatar window open: PlayerLook.Build has no server look to dress it in) does not read the
+    /// item files again after a collection has freed the weakly held reader (FilesOf). A starter item is only its id, slot and
+    /// colour (Build below); callers get new items, as they set uids on them.</summary>
+    static readonly PackCache<Dictionary<string, ((int id, EquipSlot slot, EquipColor color)[] items, SkinColor? skin)>> looks = new();
+    const int MaxLooks = 64;
+
+    static string LookKey(int gender, int jobCode, IReadOnlyDictionary<string, int> colorRows, int skinRow)
+    {
+        var sb = new System.Text.StringBuilder().Append(gender).Append('/').Append(jobCode).Append('/').Append(skinRow);
+        if (colorRows != null)
+            foreach (var (slot, row) in colorRows.OrderBy(p => p.Key, StringComparer.Ordinal)) sb.Append('/').Append(slot).Append('=').Append(row);
+        return sb.ToString();
     }
 
     static (List<EquipItem> items, SkinColor? skin) Build(PackSet packs, Ms2.Ui.Items.ItemFiles files, XDocument doc, ColorPalettes palettes,
