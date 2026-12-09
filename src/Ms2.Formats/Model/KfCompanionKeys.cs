@@ -24,7 +24,7 @@ public static class KfCompanionKeys
 
     /// <summary>The xml's keys by kf name (the first element of each name, by case: FirstChild, so a later element of the
     /// name adds nothing even when the first has no keys); keys without text are skipped (no point or "end" key has an
-    /// empty text). Empty for a document without an &lt;ms2&gt; root.</summary>
+    /// empty text). Each time by <see cref="Time"/>. Empty for a document without an &lt;ms2&gt; root.</summary>
     public static Dictionary<string, List<(double time, string text)>> Parse(XDocument doc)
     {
         var map = new Dictionary<string, List<(double time, string text)>>(StringComparer.Ordinal);
@@ -39,12 +39,21 @@ public static class KfCompanionKeys
             {
                 string text = (string)k.Attribute("text");
                 if (string.IsNullOrEmpty(text)) continue;
-                double.TryParse((string)k.Attribute("time"), NumberStyles.Float, CultureInfo.InvariantCulture, out double t);
-                (list ??= new()).Add((t, text));
+                (list ??= new()).Add((Time((string)k.Attribute("time")), text));
             }
             if (list != null) map[el.Name.LocalName] = list;
         }
         return map;
+    }
+
+    /// <summary>A key's time attribute as the reader sets it: SetTime((float)atof(time)) (ms2animationservice.cpp:406), so
+    /// in float as NiTextKey's time and the kf's own keys. A key here then has the time of a kf key or of another key list's
+    /// key at the same written time, not a double a hair under it (0.1 read as a double is below 0.1f). 0 for an
+    /// unreadable time.</summary>
+    public static double Time(string attr)
+    {
+        double.TryParse(attr, NumberStyles.Float, CultureInfo.InvariantCulture, out double t);
+        return (float)t;
     }
 
     /// <summary>The keys of the kf at <paramref name="kfPath"/> (the kfm's sequence path; its file name names the xml element):

@@ -233,6 +233,10 @@ public partial class LiveSession
     /// <summary>OnSkillUse @0x141717b40 (scenestategame.cpp:3297) for the own player: the HUD offers its record to
     /// <see cref="OwnKept"/> (FUN_141673b40, :3341).</summary>
     public event System.Action<Ms2.Net.Packets.SkillUse> OwnSkillUse;
+#if MS2_TESTHOOKS
+    /// <summary>Harness: another actor's SkillUse as it comes (the live watchcasts step); null outside that step.</summary>
+    public System.Action<Ms2.Net.Packets.SkillUse> OtherSkillUseSeen;
+#endif
 
     /// <summary>PCBase m_unk_8e8, the own PC's kept cast records; a new MyPC (the own FieldAddUser) starts it empty.</summary>
     public readonly Ms2.Ui.Skills.KeptCastRecords OwnKept = new();
@@ -274,10 +278,17 @@ public partial class LiveSession
         else if (game.Is(p, Ms2.Net.Inbound.SkillUse))
         {
             // the other actors' casts go through the field tracker; the own one's record to the HUD as well
+#if MS2_TESTHOOKS
+            if (selfObject >= 0 && (OwnSkillUse != null || OtherSkillUseSeen != null))
+#else
             if (selfObject >= 0 && OwnSkillUse != null)
+#endif
             {
                 var u = Ms2.Net.Packets.SkillUse.Read(p.Reader());
-                if (u.ActorId == selfObject) OwnSkillUse(u);
+                if (u.ActorId == selfObject) OwnSkillUse?.Invoke(u);
+#if MS2_TESTHOOKS
+                else OtherSkillUseSeen?.Invoke(u);
+#endif
             }
             return false;
         }

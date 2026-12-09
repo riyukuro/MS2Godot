@@ -227,6 +227,18 @@ public sealed class SkillLoop
         return t;
     }
 
+    /// <summary>The time the own key walk (HudScene.OwnKeys) takes next of its three lists' next keys: the text keys'
+    /// <paramref name="text"/> (<see cref="NextTextKey"/>), the combo keys' <paramref name="combo"/>
+    /// (<see cref="SkillFollow.ComboKeys.Next"/>) and the tag keys' <paramref name="tag"/>
+    /// (Ms2.Net.Replay.SkillTagEffects.Keys.Next), each -1 for none; the earliest, -1 when none is left. Every list whose next
+    /// key is at that time is taken at it.</summary>
+    public static double FirstKey(double text, double combo, double tag)
+    {
+        double t = text < 0 ? combo : combo < 0 ? text : Math.Min(text, combo);
+        if (tag >= 0 && (t < 0 || tag < t)) t = tag;
+        return t;
+    }
+
     static void Earlier(ref double t, double k, double after, double upTo)
     {
         if (k >= 0 && after < k && k <= upTo && (t < 0 || k < t)) t = k;

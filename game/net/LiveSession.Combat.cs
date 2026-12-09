@@ -4250,6 +4250,98 @@ public partial class LiveSession
                 await frames(2);
                 continue;
             }
+            // holdskill:<skill id>:<frames>[:pc]: (with pc: first up to 3 min until another player is in the field) the skill put on a quick slot (the skill book drag when no key gives it), past its
+            // cooldown, then its key held down for N frames as the player's (the input event, so the key poll reads it held) and let
+            // go; each own cast the state starts (a new cast id) is logged with its frame, skill and the casts sent, shots every 20
+            // frames while held and after; the summary counts the casts while held and after the key went up
+            if (step.StartsWith("holdskill:"))
+            {
+                var hp = step[10..].Split(':');
+                uint sid = uint.Parse(hp[0]); int hold = int.Parse(hp[1]);
+                int dik = hud.SkillKeyScripted(sid);
+                if (dik == 0)
+                {
+                    hud.SkillBookOpenScripted();
+                    await until(() => hud.SkillBookTreeShown, 60 * 10); await frames(30);
+                    for (int s = 0; s < 8 && dik == 0; s++)
+                    {
+                        hud.SkillBookDragScripted(sid, s);
+                        await until(() => hud.QuickSlotOfSkill(sid) == s, 60 * 5); await frames(10);
+                        dik = hud.SkillKeyScripted(sid);
+                    }
+                    for (int e = 0; e < 3 && hud.SkillBookShown; e++) { hud.EscScripted(); await frames(60); }
+                }
+                if (hp.Length > 2 && hp[2] == "pc")
+                {
+                    await until(() => live.FieldPcs.Any(), 60 * 180);
+                    GD.Print($"live: combat {step}: {live.FieldPcs.Count()} other players in the field");
+                    await frames(180);
+                }
+                var gk = dik == 0 ? null : hud.GodotKeyScripted(dik);
+                GD.Print($"live: combat {step}: skill {sid} on key 0x{dik:x} ({gk?.ToString() ?? "none"})");
+                if (gk is not { } hk) { Check($"{step}: a key gives skill {sid}", false); continue; }
+                await frames(60);
+                int c0 = live.CastsSent, during = 0, after = 0, frame = 0;
+                long lastCast = hud.OwnCastIdScripted.Cast;
+                var seq = new List<string>();
+                string lastChain = null; int chainLines = 0;
+                void Watch(bool held)
+                {
+                    string ch = hud.OwnChainScripted;
+                    if (ch != lastChain && chainLines++ < 400) { lastChain = ch; GD.Print($"live: combat {step}: frame {frame} chain {ch} body {live.OwnPlayer.CurrentAnim}"); }
+                    var (cid, csk) = hud.OwnCastIdScripted;
+                    if (cid == 0 || cid == lastCast) return;
+                    lastCast = cid;
+                    if (held) during++; else after++;
+                    seq.Add($"{csk}@{frame}{(held ? "" : "u")}");
+                    GD.Print($"live: combat {step}: cast {csk} id {cid} at frame {frame} {(held ? "held" : "after release")}, sent {live.CastsSent - c0}");
+                }
+                Input.ParseInputEvent(new InputEventKey { Keycode = hk, PhysicalKeycode = hk, Pressed = true });
+                for (; frame < hold; frame++)
+                {
+                    await frames(1);
+                    Watch(true);
+                    if (frame % 20 == 0) Shot($"hold{sid}_{frame:D4}.png");
+                }
+                int sentHeld = live.CastsSent - c0;
+                Input.ParseInputEvent(new InputEventKey { Keycode = hk, PhysicalKeycode = hk, Pressed = false });
+                for (int f = 0; f < 150; f++, frame++)
+                {
+                    await frames(1);
+                    Watch(false);
+                    if (f % 20 == 0) Shot($"hold{sid}_{frame:D4}u.png");
+                }
+                GD.Print($"live: combat {step}: held {hold} frames: {during} casts while held (sent {sentHeld}), {after} after release " +
+                    $"(sent {live.CastsSent - c0 - sentHeld}), failures {live.SkillUseFailures}, casts {string.Join(' ', seq)}");
+                continue;
+            }
+            // watchcasts:<frames>: the other actors' SkillUse packets and the casts their PCs play, counted for N frames and logged
+            // as they come (actor, skill, frame), with shots every 20 frames; for a second client that watches the first one's chain
+            if (step.StartsWith("watchcasts:"))
+            {
+                int n = int.Parse(step[11..]), frame = 0, packets = 0;
+                var seen = new List<string>();
+                var plays0 = new Dictionary<int, int>();
+                live.OtherSkillUseSeen = u =>
+                {
+                    packets++;
+                    var pc = live.remote?.PcOf(u.ActorId);
+                    if (pc != null && !plays0.ContainsKey(u.ActorId)) plays0[u.ActorId] = pc.SkillPlays;
+                    seen.Add($"{u.SkillId}@{frame}");
+                    GD.Print($"live: combat {step}: actor {u.ActorId} skill {u.SkillId} motion {u.Motion} at frame {frame}");
+                };
+                for (; frame < n; frame++)
+                {
+                    await frames(1);
+                    if (frame % 20 == 0) Shot($"watch_{frame:D4}.png");
+                }
+                live.OtherSkillUseSeen = null;
+                int played = 0;
+                foreach (var (id, p0) in plays0) played += (live.remote?.PcOf(id)?.SkillPlays ?? p0) - p0;
+                GD.Print($"live: combat {step}: {packets} SkillUse packets of others, {played} casts played by their PCs (from the first packet on), " +
+                    $"skills {string.Join(' ', seen)}");
+                continue;
+            }
             if (step.StartsWith("notice:"))      // notice:<StringCode>:<flags>[:raw]: the GM /notice, or the whole packet through /debug packet
             {
                 var np = step[7..].Split(':');
