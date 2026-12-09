@@ -49,7 +49,7 @@ public partial class HudScene
             },
             ToggleGuestDialog = ToggleWeddingGuest,
             ClearGuestDialog = () => weddingGuest?.ClearGuests(),
-            EndTalk = live.EndTalk,
+            EndTalk = live.EndTalkMode0,
         };
         c.Unloaded += () => { weddingInvitationMovie?.Host.Unload(); weddingInvitationMovie?.QueueFree(); weddingInvitationMovie = null; };
         weddingInvitation = c;
