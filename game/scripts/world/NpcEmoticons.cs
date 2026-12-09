@@ -286,8 +286,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
                 if (byMonologue.TryGetValue(m, out var x) && IsInstanceValid(x.Placed.Root)) NpcTalk.PlayVoiceAt(v, x.Placed.Root.GlobalPosition);
             },
         };
-        // the perf gate (MS2_PERF_GATE, run with --fixed-fps): a fixed seed, so the balloons fall in the same frames every
-        // run instead of in whichever measured window the tick-count seed puts them
+        // the perf gate (MS2_PERF_GATE): the idle monologue timers are held at 0 there (_Process), so no idle balloon falls;
+        // the fixed seed keeps the pick of a spawn object's script (ShowSpawnObjectScript) the same every run
         if (TestHooks.Env(Hook.PERF_GATE) is { Length: > 0 }) monologue.Rand = new QuestRandom(1).Next;
     }
 
