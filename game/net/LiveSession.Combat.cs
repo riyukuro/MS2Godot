@@ -4850,7 +4850,7 @@ public partial class LiveSession
             // after the previous cast's sequence ended and the spirit refilled; one line per skill with what the cast did: the
             // client's request (cast or the refusal), the sends (cast, attack targets, region hits, splashes), the sequences
             // the own player played, the effects the own skill state kept (MS2_LIVE_FX_TRACE=1), the damage numbers on the mob,
-            // spirit and stamina before and after, own buffs, server refusals, kills and the quick slots' cooldown answer
+            // spirit and stamina before and after, own buffs (and the ones the buff strip drew), server refusals, kills and the quick slots' cooldown answer
             if (step.StartsWith("sweep:"))
             {
                 int mob = int.Parse(Env(Hook.LIVE_COMBAT_MOB, "0"));
@@ -4867,6 +4867,13 @@ public partial class LiveSession
                     if (b.Mode == Ms2.Net.Packets.BuffPacket.Add) { buffs++; if (b.State is { } st && !buffIds.Contains(st.Id)) buffIds.Add(st.Id); }
                     else if (b.Mode == Ms2.Net.Packets.BuffPacket.Remove) buffEnds++; else buffUpdates++;
                 }
+                // the ids the cast's window put on other objects (the mob's debuffs)
+                var otherIds = new System.Collections.Generic.List<uint>();
+                void Other(Ms2.Net.Packets.BuffPacket b)
+                {
+                    if (b?.Mode == Ms2.Net.Packets.BuffPacket.Add && b.State is { } st && !otherIds.Contains(st.Id)) otherIds.Add(st.Id);
+                }
+                live.OtherBuffReceived += Other;
                 Ui.HudScene.OwnEffectKept += Fx;
                 live.BuffReceived += Buff;
                 var stats = Ms2Godot.Ui.StubHudData.Instance;
@@ -4956,7 +4963,9 @@ public partial class LiveSession
                     var sounds = FieldAudio.Instance;
                     int snd0 = sounds?.EffectSoundsPlayed ?? 0, hsnd0 = sounds?.HitSoundsPlayed ?? 0;
                     int spLow = sp0, epLow = ep0;
-                    buffIds.Clear();
+                    buffIds.Clear(); otherIds.Clear();
+                    // the own pc's farthest ground move from here in the window (a movement skill's rush, leap or blink)
+                    var pos0 = live.player.GlobalPosition; float moved = 0;
                     bool cast = hud.CastSkillScripted(sid);
                     if (!cast && (live.OwnBuffList?.IsSkillUseDisabled(sid) ?? false))
                     {
@@ -4988,10 +4997,13 @@ public partial class LiveSession
                             : $"{c.Id} off {MathF.Sqrt(best):F0} hp {c.Hp} hidden {c.Hidden} dead {c.Dead} team {c.Team} state {c.StateId} inv {c.Invincible} dz {c.Position.Z - me.Y:F0}";
                     }
                     var seqs = new System.Collections.Generic.List<string>();
+                    var barIds = new System.Collections.Generic.List<uint>();
                     string cdEarly = null; ulong castMs = Time.GetTicksMsec();
                     for (int frame = 0; frame < watch; frame++)
                     {
                         if (live.player?.SkillSequence is { Length: > 0 } q && !seqs.Contains(q)) seqs.Add(q);
+                        var step2 = live.player.GlobalPosition - pos0; step2.Y = 0; moved = MathF.Max(moved, step2.Length());
+                        foreach (var bid in buffIds) if (!barIds.Contains(bid) && hud.BuffBarShowsScripted(bid)) barIds.Add(bid);
                         spLow = Math.Min(spLow, stats.SpCurrent); epLow = Math.Min(epLow, stats.EpCurrent);
                         // the cooldown read early: frames run slow under a software display, so a short cooldown has ended by the window's end
                         if (frame == 10) cdEarly = hud.CooldownScripted(sid);
@@ -4999,13 +5011,14 @@ public partial class LiveSession
                         await frames(1);
                     }
                     GD.Print($"live: sweep {sid}: {(cast ? "cast" : "refused")} dist {dist:F0} sent {live.CastsSent - c0} dmg {live.DamagesSent - d0} " +
-                        $"hit {live.HitsSent - h0} splash {live.SplashesSent - s0} seq [{string.Join(' ', seqs)}] fx {fx - fx0} " +
-                        $"numbers {hitCount.GetValueOrDefault(target) - n0} sp {sp0}->{spLow} ep {ep0}->{epLow} buffs +{buffs - b0}/-{buffEnds - be0}/~{buffUpdates - bu0} [{string.Join(' ', buffIds)}] " +
+                        $"hit {live.HitsSent - h0} splash {live.SplashesSent - s0} seq [{string.Join(' ', seqs)}] move {moved:F0} fx {fx - fx0} " +
+                        $"numbers {hitCount.GetValueOrDefault(target) - n0} sp {sp0}->{spLow} ep {ep0}->{epLow} buffs +{buffs - b0}/-{buffEnds - be0}/~{buffUpdates - bu0} [{string.Join(' ', buffIds)}] bar [{string.Join(' ', barIds)}] other [{string.Join(' ', otherIds)}] " +
                         $"snd {(sounds?.EffectSoundsPlayed ?? 0) - snd0}/{(sounds?.HitSoundsPlayed ?? 0) - hsnd0} failed {live.SkillUseFailures - f0} kill {kills - k0} mob {(target == null ? "none" : Alive(target) ? "alive" : "gone")} cd {cdEarly} (at 10 frames), end {hud.CooldownScripted(sid)} after {Time.GetTicksMsec() - castMs} ms tgt {tgt} numbers on any npc {numbers - nAny0}");
                     DropDead(k0);     // the next skill gets a live mob
                 }
                 Ui.HudScene.OwnEffectKept -= Fx;
                 live.BuffReceived -= Buff;
+                live.OtherBuffReceived -= Other;
                 continue;
             }
             // runspeed:<x y z>: a run toward the map point for up to 3 s, the own speed measured each frame over the frame delta the

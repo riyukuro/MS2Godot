@@ -477,6 +477,9 @@ public partial class HudScene
         return string.Join(", ", parts);
     }
 
+    /// <summary>Harness: whether the own buff strip draws additional effect <paramref name="id"/>.</summary>
+    public bool BuffBarShowsScripted(uint id) => playerInfo?.BuffShown(id) == true;
+
     /// <summary>Harness: the learning quest dialog no longer opens by itself (as with its game option on), so a shot of the
     /// screen centre is not covered by the next new learning quest. True when the dialog object exists.</summary>
     public bool LearningAutoOpenOffScripted() { learningAutoOpenOff = true; return learningQuest != null; }

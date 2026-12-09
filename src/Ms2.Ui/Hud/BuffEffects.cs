@@ -222,6 +222,12 @@ public sealed class BuffEffectManager
 
     /// <summary>The keys of the effects held (m_b8), in no order.</summary>
     public IEnumerable<int> Keys => effects.Keys;
+    /// <summary>Whether an effect of additional effect <paramref name="id"/> is held and attached (drawn in a container).</summary>
+    public bool ShowsId(uint id)
+    {
+        foreach (var e in effects.Values) if (e.IsLoaded && e.Buff?.Id == id) return true;
+        return false;
+    }
     /// <summary>The buff (A) and debuff (B) containers.</summary>
     public object ContainerA => a;
     public object ContainerB => b;

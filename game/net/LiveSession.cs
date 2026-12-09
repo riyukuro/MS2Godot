@@ -873,6 +873,8 @@ public partial class LiveSession : Node
     /// takes them (<see cref="TakeBuffs"/>), then raised.
     /// </summary>
     public event Action<BuffPacket> BuffReceived;
+    /// <summary>Harness: each 0x47 buff packet whose owner is another object (an npc's debuff from an own skill).</summary>
+    public event Action<BuffPacket> OtherBuffReceived;
     /// <summary>g_upperTargetId: the ServerEnter object id (CSceneStateGame::OnServerEnter, scenestategame.cpp:2071), 0 before
     /// the entry.</summary>
     public int UpperTargetId => entry?.Enter?.ObjectId ?? 0;
@@ -3525,6 +3527,7 @@ public partial class LiveSession : Node
                     if (OwnBuffList != null) OwnBuffList.QueuedRemovals = remote?.OwnRemovals;   // the field's queue, null without one
                     OwnBuff(b);
                 }
+                else OtherBuffReceived?.Invoke(b);
             }
             else if (game.Is(p, Inbound.ExpUp))
             {
