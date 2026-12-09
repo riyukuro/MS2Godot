@@ -3086,9 +3086,11 @@ public partial class LiveSession
                     if (target == null) { failWhy = $"no npc {(ks.Pick == HarnessSteps.KillPick.Id ? id.ToString() : ks.Pick.ToString().ToLowerInvariant())} on the field within 30 s (not spawned yet, or already dead); alive npc ids: {string.Join(' ', FieldServerNpcs().Where(Alive).GroupBy(x => x.Row.Id).Select(g => $"{g.Key}x{g.Count()}"))}; ever added: {string.Join(' ', FieldServerNpcs().Where(x => x.Row.Id == id).Select(x => $"{x.ObjectId}(root {x.Root != null}, gone {goneNpcs.Contains(x.ObjectId)})"))}"; break; }
                     GD.Print($"live: combat {step}: target npc {target.ObjectId} (row {target.Row?.Id}, boss {target.Row?.IsBoss == true}) at {target.Position}, pc at {live.player.GlobalPosition}");
                     float dist = hud.FaceScripted(target.Position);
+                    // the move input is camera relative (Player.WorldDir), so the walk input is the one toward the npc; a plain forward
+                    // input ran the pc along the camera's diagonal, off ledges, whatever side the npc stood on
                     for (int walk = 0; walk < 60 * 25 && dist > 200 && Alive(target); walk++)
                     {
-                        dist = hud.FaceScripted(target.Position); hud.DriveScripted(new Vector2(0, 1), false); await frames(1);
+                        hud.FaceScripted(target.Position); dist = hud.DriveTowardScripted(target.Position, false); await frames(1);
                     }
                     hud.DriveEnd(); await frames(20);
                     if (dist > 250 && Alive(target) && Env(Hook.LIVE_WALK_ONLY, "0") == "1")      // as a player: attack from where the walk stopped
@@ -3142,7 +3144,7 @@ public partial class LiveSession
                         if (dist > 300 && Alive(target) && Env(Hook.LIVE_WALK_ONLY, "0") != "1")      // the boss moved off: walk to it again
                         {
                             far++;
-                            for (int walk = 0; walk < 60 * 4 && dist > 200 && Alive(target); walk++) { dist = hud.FaceScripted(lastNpcAt = target.Position); hud.DriveScripted(new Vector2(0, 1), false); await frames(1); frameBudget--; }
+                            for (int walk = 0; walk < 60 * 4 && dist > 200 && Alive(target); walk++) { hud.FaceScripted(lastNpcAt = target.Position); dist = hud.DriveTowardScripted(target.Position, false); await frames(1); frameBudget--; }
                             hud.DriveEnd();
                         }
                         var pr = Probe(); if (pr.Invincible) invuln++; if (pr.Hp >= 0) hpLast = pr.Hp;
