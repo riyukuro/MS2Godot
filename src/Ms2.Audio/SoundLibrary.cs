@@ -54,6 +54,18 @@ public sealed class SoundClip
     /// <summary>The clip's event is 2D (its mode has FMOD_2D): FMOD neither attenuates nor pans it.</summary>
     public bool Is2D => Event is { Is3D: false };
 
+    /// <summary>The gain the clip's voice puts out <paramref name="distance"/> from the listener when its player's volume is
+    /// <paramref name="applied"/> (the volume the player was given, which holds its curve's gain already). A curve player and a 2D
+    /// event's player have no attenuation of their own (Godot's model Disabled, max distance 0), so only its 3 dB ceiling applies;
+    /// a clip with neither (no event) is Godot's inverse distance from its range (3000 / 300 when it has none).</summary>
+    public float OutputGainAt(float applied, float distance)
+    {
+        float ceiling = MathF.Pow(10f, Player3DOutput.MaxDb / 20f);
+        if (Rolloff != null || Is2D) return MathF.Min(applied, ceiling);
+        float max = MaxDistance > 0 ? MaxDistance : 3000, unit = MinDistance > 0 ? MinDistance : 300;
+        return distance > max ? 0 : applied * MathF.Min(ceiling, unit / MathF.Max(distance, 1e-3f));
+    }
+
     /// <summary>The volume of the clip's new sound at <paramref name="distance"/> from the listener at <paramref name="gain"/>, for
     /// the quietest voice choice: its gain times its curve's audibility there (<see cref="DistanceRolloff.AudibilityAt"/>); a 2D
     /// event's gain alone at any distance, since FMOD leaves it unattenuated; without either, the inverse distance from the
