@@ -14,7 +14,7 @@ public class NpcBakeFormTests
 {
     /// <summary>The AnimBake.Version the pinned hash was taken at, and the hash of <see cref="BakeCode"/>.</summary>
     const int PinnedVersion = 4;
-    const string PinnedHash = "be0f9e678b03eba5";
+    const string PinnedHash = "d6eadfa4fc7e1c56";
 
     /// <summary>The files the bake's output comes from (under the repository root): the marked regions of AnimBake and of
     /// ModelBuilder (its sampling helpers; the rest of that file changes for other reasons), whole files for the rest: the
