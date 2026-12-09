@@ -156,14 +156,47 @@ public sealed class FieldTriggers
                 var t = meshes[id] = new TriggerFade.Target();
                 foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
                 if (fadeDraws != null && fadeDraws.TryGetValue(e, out var drawn)) t.Draws.AddRange(drawn);
+                // FieldBuilder builds the object whatever its load IsVisible (0xa0b6b179); one loaded hidden starts hidden,
+                // until an event shows it (the field entry's states or a later change)
+                if (!e.Bool("IsVisible", true)) TriggerFade.Switch(t, false);
             }
             else meshes.Remove(id);
+            // one loaded hidden keeps its collision as the client's does: the load gives a PhysX prop its CollisionGroup
+            // whatever IsVisible (WorldService::OnPhysXProp @0x141bc0530, worldservice_1.cpp:3708-3757), and only a trigger
+            // event moves it to group 5 (FUN_140b60e40, from TriggerObjectMesh/Rope::vfunc_2, triggeractioncli.cpp:679,746)
             if (fades && meshColliders != null && meshColliders.TryGetValue(e, out var tc)) colliders[id] = tc;
             else colliders.Remove(id);
         }
     }
 
     readonly Dictionary<int, Vec3> boxes = new();
+
+    // the attached effects of trigger objects without a fade target (an actor, a mesh without draws), by object id
+    readonly Dictionary<int, List<Node3D>> attachedOther = new();
+
+    /// <summary>
+    /// The trigger objects' attached effects (world/FieldEffects.BuildAttached): children of the entity's scene root, so they
+    /// show and hide with it. A mesh, rope or cube with draws takes them into its fade target (TriggerFade.Switch); an actor
+    /// or a mesh without draws switches them on its event. Each is set to the object's state now.
+    /// </summary>
+    public void BindAttached(IReadOnlyDictionary<FieldEntity, List<Node3D>> attached)
+    {
+        foreach (var (id, e) in entities)
+        {
+            if (!attached.TryGetValue(e, out var list)) continue;
+            if (meshes.TryGetValue(id, out var t))
+            {
+                t.Attached.AddRange(list);
+                foreach (var fx in list) FieldEffects.Show(fx, t.Shown);
+            }
+            else attachedOther[id] = list;
+        }
+    }
+
+    void ShowAttached(int id, bool show)
+    {
+        if (attachedOther.TryGetValue(id, out var list)) foreach (var fx in list) FieldEffects.Show(fx, show);
+    }
 
     /// <summary>The centre of the field's trigger box of that id (the server's box conditions; scripted runs stand in it).</summary>
     public Vec3? BoxCenter(int id) => boxes.TryGetValue(id, out var c) ? c : null;
@@ -289,6 +322,7 @@ public sealed class FieldTriggers
             {
                 actorShown[ev.Id] = ev.Show;
                 MinimapVisible?.Invoke(ev.Id, ev.Show, true);      // FindMinimapDialog(0x4e29)->SetTriggerVisible(m_nId, bOn), :724-726
+                ShowAttached(ev.Id, ev.Show);   // the attached nifs, under the entity's root
                 if (!actors.TryGetValue(ev.Id, out var a)) continue;
                 a.Visible = ev.Show;            // FUN_140b60e10(entity, bOn), triggeractioncli.cpp:720
                 a.PlayAnimation(ev.Text, Restoring);   // PlayAnimation(id, strAnim, 1.0f, false), :721-723
@@ -313,6 +347,7 @@ public sealed class FieldTriggers
             bool faded = false;
             if (drawn && Fader != null && t.Draws.Count > 0) faded = Fader.FadeEntity(ev.Id, t, ev.Show, ev.Fade * 0.1f);
             else if (drawn) { faded = t.Shown != ev.Show; TriggerFade.Switch(t, ev.Show); }
+            else ShowAttached(ev.Id, ev.Show);
             // SetCachedBoolProperty(entity, 0x4df0c0de, bFlag), triggeractioncli.cpp:745
             bool climbable = false;
             if (ev.Kind == TriggerObjectKind.Rope && climbs.TryGetValue(ev.Id, out var c)) { c.Usable = ev.Flag2; climbable = true; }

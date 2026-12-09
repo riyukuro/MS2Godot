@@ -244,7 +244,43 @@ public sealed class FieldEntity
             return new Xform(Position, q.ToMatrix(), Scale);
         }
     }
+
+    /// <summary>
+    /// The entity's AttachedObjects (AssocAttachedNifAsset, one entry per key; the flat models give no default), each
+    /// "attach point;nif urn;translation;rotation;scale". SceneGraphService::AttachSceneGraph (gb-ecr scenegraphservice.cpp,
+    /// after CreateAttachedSceneGraphs) loads the nif and attaches it under the entity's node of that name (the scene root
+    /// when empty) with that translation, the rotation built as the entity's own (X(-x) * Y(-y) * Z(-z) in degrees, the same
+    /// R = Rx * Ry * Rz as <see cref="Transform"/>) and that scale; an entry without a nif attaches nothing.
+    /// </summary>
+    public List<AttachedNif> AttachedObjects()
+    {
+        var list = new List<AttachedNif>();
+        if (Raw == null || !Raw.Sets.TryGetValue("AttachedObjects", out var sets)) return list;
+        foreach (var (key, value) in sets)
+        {
+            var p = value.Split(';');
+            if (p.Length < 2 || !p[1].StartsWith("urn:llid:", StringComparison.Ordinal)) continue;
+            var t = p.Length > 2 ? ParseVector(p[2]) : new Vec3(0, 0, 0);
+            var r = p.Length > 3 ? ParseVector(p[3]) : new Vec3(0, 0, 0);
+            double s = p.Length > 4 && double.TryParse(p[4].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 1;
+            const double d2r = Math.PI / 180;
+            var q = Quat.FromAxis(0, r.X * d2r) * Quat.FromAxis(1, r.Y * d2r) * Quat.FromAxis(2, r.Z * d2r);
+            list.Add(new AttachedNif(key, p[0].Trim(), p[1].Trim(), new Xform(t, q.ToMatrix(), s)));
+        }
+        return list;
+    }
+
+    static Vec3 ParseVector(string v)
+    {
+        Span<double> f = stackalloc double[3];
+        int n = FillFields(v, f);
+        return new Vec3(n > 0 ? f[0] : 0, n > 1 ? f[1] : 0, n > 2 ? f[2] : 0);
+    }
 }
+
+/// <summary>One AttachedObjects entry of a field entity (<see cref="FieldEntity.AttachedObjects"/>): the nif's llid urn and its
+/// transform under the attach point (an empty point is the entity's scene root).</summary>
+public readonly record struct AttachedNif(string Key, string AttachPoint, string Llid, Xform Local);
 
 /// <summary>A field: its entity set resolved against the flat library.</summary>
 public sealed class FieldMap

@@ -45,6 +45,42 @@ public static class FieldEffects
         return root;
     }
 
+    /// <summary>
+    /// The entities' AttachedObjects effects (FieldBuilder.AttachedEffects), looping, each at its world transform (the
+    /// entity's placement composed with the entry's own). <paramref name="byEntity"/> gets each entity's effects; one whose
+    /// entity is loaded hidden starts hidden (world/FieldTriggers.BindAttached shows and hides a trigger object's).
+    /// </summary>
+    public static Node3D BuildAttached(PackSet packs, ModelBuilder builder, List<(FieldEntity entity, Xform world, string archive, string entry)> list,
+        Dictionary<FieldEntity, List<Node3D>> byEntity)
+    {
+        var root = new Node3D { Name = "FieldAttached" };
+        var scenes = new Dictionary<string, EffectScene>();
+        int n = 0;
+        foreach (var (e, world, archive, entry) in list)
+        {
+            try
+            {
+                if (!scenes.TryGetValue(entry, out var scene))
+                    scenes[entry] = scene = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(archive, entry)));
+                var fx = new EffectInstance(scene, builder, 1e7f, n)
+                {
+                    Name = "Attached_" + n,
+                    Position = FieldBuilder.ToGodotPoint(world.T),
+                    FileSpace = ModelBuilder.ToGodot(new Xform(new Vec3(0, 0, 0), world.R, world.S)),
+                };
+                Show(fx, e.Bool("IsVisible", true));
+                root.AddChild(fx);
+                if (!byEntity.TryGetValue(e, out var mine)) byEntity[e] = mine = new List<Node3D>();
+                mine.Add(fx);
+                n++;
+            }
+            catch (Exception ex) { GD.PushWarning($"attached effect {entry}: {ex.Message}"); }
+        }
+        if (list.Count > 0)
+            GD.Print($"field attached effects: {n} of {list.Count}: " + string.Join(", ", list.GroupBy(x => x.entity.ModelName).Select(g => g.Key + " x" + g.Count())));
+        return root;
+    }
+
     /// <summary>An effect shown or hidden: a hidden one is not drawn and not run.</summary>
     public static void Show(Node3D fx, bool shown)
     {

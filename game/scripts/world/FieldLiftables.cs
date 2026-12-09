@@ -26,7 +26,9 @@ namespace Ms2Godot.World;
 /// (<see cref="DrawsOf"/>, world/FieldInteractDraws.HighlightLift).
 /// STILL-OPEN: the entity's shadow, which the fade drops with the instances here; a lift bound to a placed cube's entity (cubemapinformationservice_3.cpp:5689-5694),
 /// as the placed cubes have no entity here; a lift whose model is drawn as an animated prop (world/FieldProps, counted in
-/// the field load's "lifts" line) is not faded.
+/// the field load's "lifts" line) is not faded; a lift entity's attached nifs (AttachedObjects, which the client hangs under
+/// the entity's scene graph, so SetActive(0) hides them too) are not bound to its target: no MS2Liftable entity carries
+/// AttachedObjects on KMS or GMS2 (0 of the 22 entries, Ms2.Formats.Tests AttachedObjectsTests' carriers line).
 /// </summary>
 public sealed class FieldLiftables
 {
