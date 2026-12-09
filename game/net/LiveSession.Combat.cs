@@ -3224,11 +3224,13 @@ public partial class LiveSession
                 await frames(120);
                 continue;
             }
-            if (step.StartsWith("portal:") && flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) is FieldContents pfc)      // portal:<id|any>: into a server-listed open portal, then the action key
+            if (step.StartsWith("portal:") && flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) is FieldContents pfc)      // portal:<id|any|map:<map id>>: into a server-listed open portal (map: the last listed one to that map, as a portal the server adds at runtime is listed after the field's), then the action key
             {
                 string pid = step[7..];
                 var list = live.Portals?.All ?? (System.Collections.Generic.IReadOnlyList<Ms2.Ui.LivePortal>)Array.Empty<Ms2.Ui.LivePortal>();
-                var p = pid == "any" ? list.FirstOrDefault(x => x.HasBox && x.Glow && x.TargetMap != 0) : list.FirstOrDefault(x => x.Id.ToString() == pid);
+                var p = pid == "any" ? list.FirstOrDefault(x => x.HasBox && x.Glow && x.TargetMap != 0)
+                    : pid.StartsWith("map:") ? list.LastOrDefault(x => x.TargetMap.ToString() == pid[4..])
+                    : list.FirstOrDefault(x => x.Id.ToString() == pid);
                 int entered = 0; void Entered(int map, long ms) => entered++;
                 live.FieldEntered += Entered;
                 int sends = live.PortalSends;
