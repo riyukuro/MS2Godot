@@ -74,6 +74,9 @@ public partial class RtAmbientOcclusion : Node
     readonly List<(float dist, int index)> near = new();
     ulong frameMs;
 
+    /// <summary>The fields' shaders take the occlusion (the global switch is on).</summary>
+    public bool Shown => live;
+
     public override void _Process(double delta)
     {
         if (Pass == null) return;
@@ -325,6 +328,7 @@ void main() {
 			wsum += w;
 		}
 	float a = wsum > 1.0e-4 ? sum / wsum : 1.0;
+	a = a >= OPEN_ABOVE ? 1.0 : a / OPEN_ABOVE;   // RtAoMath.Open
 	int bodies = int(f.more.z);
 	if (bodies > 0 && depth < FADE_END) {
 		vec3 wp = (f.cam * vec4(v, 1.0)).xyz;
@@ -348,7 +352,8 @@ void main() {
         $"#define RADIUS {F(RtAoMath.Radius)}\n#define RAYS {RtAoMath.Rays}\n#define MAX_HISTORY {RtAoMath.MaxHistory}\n" +
         $"#define DEPTH_TOL {F(RtAoMath.DepthTolerance)}\n#define DEPTH_SLACK {F(RtAoMath.DepthSlack)}\n" +
         $"#define FADE_START {F(RtAoMath.FadeStart)}\n#define FADE_END {F(RtAoMath.FadeEnd)}\n#define STRENGTH {F(RtAoMath.Strength)}\n" +
-        $"#define BODY_STRENGTH {F(RtAoMath.BodyStrength)}\n#define BODY_REACH {F(RtAoMath.BodyReach)}\n";
+        $"#define BODY_STRENGTH {F(RtAoMath.BodyStrength)}\n#define BODY_REACH {F(RtAoMath.BodyReach)}\n" +
+        $"#define OPEN_ABOVE {F(RtAoMath.OpenAbove)}\n";
 
     static string F(float v) => v.ToString("0.0#######", System.Globalization.CultureInfo.InvariantCulture);
 

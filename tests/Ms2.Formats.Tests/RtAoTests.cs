@@ -53,6 +53,13 @@ public class RtAoTests
         Assert.That(RtAoMath.Ambient(0f, 2000f), Is.EqualTo(1f - RtAoMath.Strength * 0.5f).Within(1e-6f), "half faded");
         Assert.That(RtAoMath.Ambient(0f, RtAoMath.FadeEnd), Is.EqualTo(1f), "faded out");
         Assert.That(RtAoMath.Ambient(0.5f, 100f), Is.GreaterThan(RtAoMath.Ambient(0f, 100f)).And.LessThan(1f));
+        // the filtered factor: a few percent (tile seams, a stray grazing hit) is open ground, deeper occlusion stays
+        Assert.That(RtAoMath.Open(1f), Is.EqualTo(1f));
+        Assert.That(RtAoMath.Open(0.98f), Is.EqualTo(1f), "2% is open");
+        Assert.That(RtAoMath.Open(RtAoMath.OpenAbove), Is.EqualTo(1f));
+        Assert.That(RtAoMath.Open(RtAoMath.OpenAbove - 0.001f), Is.EqualTo(1f).Within(0.002f), "continuous at the edge");
+        Assert.That(RtAoMath.Open(0.5f), Is.LessThan(0.52f).And.GreaterThan(0.5f));
+        Assert.That(RtAoMath.Open(0f), Is.EqualTo(0f));
     }
 
     [Test]

@@ -18,6 +18,7 @@ front_end_options	-		--options-file @OPTS@
 music_route	-		--options-file @OPTS@
 music_switch	-		--options-file @OPTS@
 options_threads	-		--options-file @OPTS@
+rt_ao	-		--field 02000001_tw_tria --no-npcs --dir @TMP@ --label off --ao off --still ;; --field 02000001_tw_tria --no-npcs --dir @TMP@ --label on --ao on --still --ref @TMP@/off.png --dark 568,152,32,32 --open 496,616,32,32
 screen_mode	-		--options-file @OPTS@
 window_row	display<2560x1440		--options-file @OPTS@
 hud_resize	display>=1920x1080		

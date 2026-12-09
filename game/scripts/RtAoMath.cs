@@ -50,6 +50,10 @@ public static class RtAoMath
     /// ends <see cref="BodyReach"/> units past the capsule's surface.</summary>
     public const float BodyStrength = 0.6f, BodyReach = 0.5f * Block;
 
+    /// <summary>A filtered occlusion factor at or above this is open: the seams of tiled ground and a stray grazing hit
+    /// darken a few percent, and the ground away from walls and props must keep all its light.</summary>
+    public const float OpenAbove = 0.97f;
+
     /// <summary>Characters traced as capsules at most (the nearest to the camera).</summary>
     public const int BodySlots = 64;
 
@@ -76,6 +80,10 @@ public static class RtAoMath
         float wd = Math.Max(0f, 1f - Math.Abs(tapDepth - depth) / tol);
         return wd * MathF.Exp(-pixels * pixels / 2.88f);   // sigma 1.2 half pixels
     }
+
+    /// <summary>The filtered ambient factor after the open dead zone: 1 from <see cref="OpenAbove"/> up, below it scaled so the
+    /// step stays continuous (0 stays 0).</summary>
+    public static float Open(float ambient) => ambient >= OpenAbove ? 1f : ambient / OpenAbove;
 
     /// <summary>The occlusion's fade with view depth: 1 = full, 0 = none.</summary>
     public static float Fade(float depth) => 1f - SmoothStep(FadeStart, FadeEnd, depth);

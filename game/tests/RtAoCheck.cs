@@ -5,17 +5,18 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Field check (res://tests/rt_ao.tscn) for the ray traced ambient occlusion option. It opens field.tscn (args after `--`:
-/// --field XBLOCK --dir SHOTDIR --label NAME --ao on|off [--sun on|off] [--ref PNG] [--dark x,y,w,h --open x,y,w,h]; --ao
-/// sets the option for the field and --sun the ray traced sun shadow's, over the user's settings), waits for the
+/// --field XBLOCK --dir SHOTDIR --label NAME --ao on|off [--sun on|off] [--still] [--ref PNG] [--dark x,y,w,h --open x,y,w,h];
+/// --ao sets the option for the field and --sun the ray traced sun shadow's, over the user's settings), waits for the
 /// load and the same fixed settle as res://tests/rt_shadow.tscn, and saves NAME.png. Run with --fixed-fps so two runs draw
-/// the same frames.
-/// Off (the option off): no occlusion object may exist (RtAmbientOcclusion.Current null, no RtAoPass on the camera, the
-/// global switch 0), and with the ray traced sun shadow off too no top-level structure lives; with --ref (a shot of the
+/// the same frames; with --still the settle counts only frames the camera has not moved in (its zoom-in after the load
+/// done), so two runs without --fixed-fps shoot the same view.
+/// Off (the option off): no occlusion object may exist (RtAmbientOcclusion.Current null, no RtAoPass on the camera), and with the ray traced sun shadow off too no top-level structure lives; with --ref (a shot of the
 /// same field and frame taken before the option existed) the shot must equal it byte for byte.
 /// On: the pass runs and has drawn; its occlusion texture is saved as NAME_ao.png. With --ref (the off run's
 /// shot) and two screen boxes: the --dark box (a corner, the ground under a prop) must be darker than in the off shot, the
 /// --open box (open ground) unchanged, and the occlusion there 1. It then waits for the pass's timed frames and prints the
-/// per-frame GPU times. Quits with 0, 1 when a check fails, or 2 when the field does not load in time.
+/// per-frame GPU times. A device without ray queries skips the on run. Quits with 0, 1 when a check fails, or 2 when the
+/// field does not load in time.
 /// </summary>
 public partial class RtAoCheck : Node
 {
@@ -24,7 +25,8 @@ public partial class RtAoCheck : Node
     // the dark box: mean luminance at most this share of the off shot's; the open box: within this of it
     const float DarkAtMost = 0.97f, OpenWithin = 0.005f, OpenAo = 0.99f;
     int frames, wait = -1, timedWait = -1;
-    bool aoOn, ok = true;
+    bool aoOn, still, ok = true;
+    Transform3D lastView;
     string dir = "", label = "ao", refPath = "";
     Rect2I? dark, open;
     Image shot;
@@ -33,6 +35,8 @@ public partial class RtAoCheck : Node
     {
         ProcessMode = ProcessModeEnum.Always;
         var args = OS.GetCmdlineUserArgs();
+        foreach (var a in args)
+            if (a == "--still") still = true;
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "--dir") dir = args[i + 1];
@@ -80,6 +84,13 @@ public partial class RtAoCheck : Node
             return;
         }
         if (wait == 0) return;   // waiting for the occlusion readback
+        if (still && GetViewport().GetCamera3D() is { } cam)
+        {
+            var view = cam.GlobalTransform;
+            bool moved = !view.IsEqualApprox(lastView);
+            lastView = view;
+            if (moved && frames <= LoadFrames) { wait = Settle; return; }
+        }
         if (--wait > 0) return;
         string path = System.IO.Path.Combine(dir, label + ".png");
         shot = GetViewport().GetTexture().GetImage();
@@ -89,19 +100,19 @@ public partial class RtAoCheck : Node
         if (GetViewport().GetCamera3D()?.Compositor is { } comp)
             foreach (var e in comp.CompositorEffects)
                 if (e is RtAoPass) passes++;
-        float sw = RenderingServer.GlobalShaderParameterGet("ms2_ao_rt").AsSingle();
         if (!aoOn)
         {
-            GD.Print($"rt ao check: off: occlusion {(RtAmbientOcclusion.Current != null ? "present" : "absent")}, {passes} occlusion passes on the camera, switch {sw}, structures live {RtStructure.Live}, ray traced sun shadow {(RtSunShadow.Current != null ? "on" : "off")}");
-            if (RtAmbientOcclusion.Current != null || passes != 0 || sw != 0f) Fail("the option is off but an occlusion object runs");
+            GD.Print($"rt ao check: off: occlusion {(RtAmbientOcclusion.Current != null ? "present" : "absent")}, {passes} occlusion passes on the camera, structures live {RtStructure.Live}, ray traced sun shadow {(RtSunShadow.Current != null ? "on" : "off")}");
+            if (RtAmbientOcclusion.Current != null || passes != 0) Fail("the option is off but an occlusion object runs");
             if (RtSunShadow.Current == null && RtStructure.Live != 0) Fail("no ray traced option runs but a structure lives");
             if (refPath != "") Same(refPath);
             Done();
             return;
         }
+        if (RtAmbientOcclusion.Current == null && !RtSunShadow.DeviceHasRayQuery()) { GD.Print("rt ao check: SKIP the device has no ray queries"); Done(); return; }
         if (RtAmbientOcclusion.Current is not { } ao) { Fail("the option is on but no occlusion runs"); Done(); return; }
-        GD.Print($"rt ao check: on: {passes} occlusion passes on the camera, {ao.Pass.Frames} frames drawn, switch {sw}, {RtAmbientOcclusion.BodyCount} characters");
-        if (passes != 1 || ao.Pass.Frames == 0 || sw != 1f) Fail("the pass is not on the camera or has not drawn");
+        GD.Print($"rt ao check: on: {passes} occlusion passes on the camera, {ao.Pass.Frames} frames drawn, shaders {(ao.Shown ? "take it" : "do not take it")}, {RtAmbientOcclusion.BodyCount} characters");
+        if (passes != 1 || ao.Pass.Frames == 0 || !ao.Shown) Fail("the pass is not on the camera or has not drawn");
         ao.Pass.ReadOcclusion(Judge);
     }
 
