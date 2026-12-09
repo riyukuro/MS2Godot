@@ -6,25 +6,36 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Field check (res://tests/rt_shadow.tscn) for the ray traced sun shadow option. It opens field.tscn (args after `--`:
-/// --field XBLOCK --spawn x,y,z --dir SHOTDIR --label NAME), waits for the load and a fixed settle, and saves NAME.png. Run with
-/// --fixed-fps so two runs draw the same frames: with the option off the shot must equal one taken before the option existed.
-/// With the option on (MS2_RT_SHADOWS=1) it also checks the traced visibility: a grid of screen pixels is cast into the
-/// field's colliders up to the surface the frame draws there (its depth buffer, RtSunPass.Pick; colliders in front of it,
-/// invisible walls and roofs, are passed through), each hit point is traced toward the sun again (RtSunPass.Probe, the same
-/// structures) and must agree with the pass's visibility at that pixel (left out: the sky, drawn surfaces with no collider
-/// and ones farther than 2000 from the player); at least 90% must agree, some must be in shadow and some lit, and the ground
-/// in the player's shadow must be blocked (the player's capsule). It prints the load and per-frame GPU times.
-/// Quits with 0, 1 when a traced check fails, or 2 when the field does not load in time.
+/// --field XBLOCK --spawn x,y,z --dir SHOTDIR --label NAME --rt on|off [--ref SHOTDIR/OFFNAME]), waits for the load and a fixed
+/// settle, and saves NAME.png. Run with --fixed-fps so two runs draw the same frames.
+/// Off (the option off): no ray traced object may exist (RtSunShadow.Current null, no RtSunPass on the camera), and the
+/// shot must equal one taken before the option existed; it then turns the sun's shadow map off and saves NAME_lit.png, the
+/// frame with no sun shadow at all, which the on run divides by.
+/// On (MS2_RT_SHADOWS=1):
+/// - against the shadow map: at a grid of screen pixels whose drawn surface (the frame's depth, RtSunPass.Pick) is inside
+///   the map's unfaded distance, the on shot and the off run's map shot are each divided by the off run's lit frame; a pixel
+///   is shadowed below 0.8 and lit above 0.93 (between: a soft edge, not judged), and at least 90% of the pixels both runs
+///   judge must agree;
+/// - the traced visibility is 1 at every grid pixel past the shadow distance;
+/// - the ground in the player's shadow is shaded in the on shot (the player stays in the shadow map);
+/// - the pass agrees with itself: grid pixels cast into the field's colliders up to the drawn surface (colliders in front
+///   of it, invisible walls and roofs, are passed through), each hit traced toward the sun again (RtSunPass.Probe, the same
+///   structures) must match the pass's visibility for at least 90% (left out: the sky, drawn surfaces with no collider and
+///   ones farther than 2000 from the player), with some in shadow and some lit.
+/// It prints the load and per-frame GPU times. Quits with 0, 1 when a check fails, or 2 when the field does not load in time.
 /// </summary>
 public partial class RtShadowCheck : Node
 {
-    const int LoadFrames = 60 * 300, Settle = 30, GridX = 40, GridY = 22;
+    const int LoadFrames = 60 * 300, Settle = 30, LitFrames = 3, GridX = 40, GridY = 22;
+    const float ShadedBelow = 0.8f, LitAbove = 0.93f, DarkLit = 0.06f;
     // drawn surfaces farther from the player are not judged: past the walkable ground the colliders stop following the
     // drawn scenery
     const float Near = 2000f;
-    int frames, wait = -1;
-    bool checking;
-    string dir = "", label = "rt";
+    int frames, wait = -1, litWait = -1;
+    bool checking, rtOn;
+    string dir = "", label = "rt", refPath = "";
+    Image shot;
+    DirectionalLight3D sun;
 
     public override void _Ready()
     {
@@ -34,6 +45,8 @@ public partial class RtShadowCheck : Node
         {
             if (args[i] == "--dir") dir = args[i + 1];
             if (args[i] == "--label") label = args[i + 1];
+            if (args[i] == "--rt") rtOn = args[i + 1] == "on";
+            if (args[i] == "--ref") refPath = args[i + 1];
         }
         DirAccess.MakeDirRecursiveAbsolute(dir);
         CallDeferred(MethodName.Move);
@@ -51,6 +64,15 @@ public partial class RtShadowCheck : Node
     {
         frames++;
         if (checking) return;
+        if (litWait >= 0)
+        {
+            if (--litWait > 0) return;
+            string litPath = System.IO.Path.Combine(dir, label + "_lit.png");
+            GetViewport().GetTexture().GetImage().SavePng(litPath);
+            GD.Print($"rt shadow check: lit (no sun shadow) shot {litPath}");
+            GetTree().Quit(0);
+            return;
+        }
         if (wait < 0)
         {
             if (Field.LoadComplete && GetTree().CurrentScene is Field) wait = Settle;
@@ -59,9 +81,24 @@ public partial class RtShadowCheck : Node
         }
         if (--wait > 0) return;
         string path = System.IO.Path.Combine(dir, label + ".png");
-        GetViewport().GetTexture().GetImage().SavePng(path);
+        shot = GetViewport().GetTexture().GetImage();
+        shot.SavePng(path);
         GD.Print($"rt shadow check: shot {path}");
-        if (RtSunShadow.Current is not { } rt) { GetTree().Quit(0); return; }
+        sun = FindSun(GetTree().CurrentScene);
+        if (!rtOn)
+        {
+            int passes = 0;
+            if (GetViewport().GetCamera3D()?.Compositor is { } comp)
+                foreach (var e in comp.CompositorEffects)
+                    if (e is RtSunPass) passes++;
+            GD.Print($"rt shadow check: off: ray traced shadow {(RtSunShadow.Current != null ? "present" : "absent")}, {passes} traced passes on the camera");
+            if (RtSunShadow.Current != null || passes != 0) { GD.Print("rt shadow check: FAIL the option is off but a ray traced object runs"); GetTree().Quit(1); return; }
+            if (sun == null) { GD.Print("rt shadow check: FAIL no shadow casting sun"); GetTree().Quit(1); return; }
+            sun.ShadowEnabled = false;
+            litWait = LitFrames;
+            return;
+        }
+        if (RtSunShadow.Current is not { } rt) { GD.Print("rt shadow check: FAIL the option is on but no ray traced shadow runs"); GetTree().Quit(1); return; }
         checking = true;
         Traced(rt);
     }
@@ -125,16 +162,94 @@ public partial class RtShadowCheck : Node
             var feet = player.GlobalPosition;
             shade = feet + Vector3.Up * 80f - toSun * (80f / toSun.Y) + Vector3.Up * 2f;
         }
+        // view depth of each drawn grid pixel (the distance Godot's directional shadow fades over)
+        var view = cam.GlobalTransform.AffineInverse();
+        var depths = new float[pixels.Length];
+        for (int i = 0; i < pixels.Length; i++) depths[i] = drawn[i] is { } d ? -(view * d).Z : float.PositiveInfinity;
+        Vector2I? shadePixel = shade is { } sp && !cam.IsPositionBehind(sp) ? (Vector2I)cam.UnprojectPosition(sp).Round() : null;
         GD.Print($"rt shadow check: {samples.Count} of {pixels.Length} grid pixels sampled ({sky} sky, {far} farther than {Near} from the player, {bare} drawn surfaces with no collider; {through} colliders in front of the drawn surface passed), player {(player != null ? player.GlobalPosition.ToString() : "none")}, to sun {toSun}");
         int ns = samples.Count;
-        var points = new Vector3[ns + 1];
+        var points = new Vector3[ns];
         for (int i = 0; i < ns; i++) points[i] = samples[i].Point;
-        points[ns] = shade ?? Vector3.Zero;
-        pass.Probe(points, null, null, hits => pass.ReadVisibility((vis, visSize) => Judge(pass, samples, hits, shade.HasValue, vis, visSize)));
+        pass.Probe(points, null, null, hits => pass.ReadVisibility((vis, visSize) => Judge(rt, samples, hits, pixels, depths, shadePixel, vis, visSize)));
     }
 
-    void Judge(RtSunPass pass, List<Sample> samples, bool[] hits, bool haveShade, byte[] vis, Vector2I visSize)
+    static float Lum(Color c) => 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B;
+
+    /// <summary>The shot's shading at pixel <paramref name="p"/> over the lit frame's: -1 where the lit frame is too dark to
+    /// tell.</summary>
+    static float Ratio(Image img, Image lit, Vector2I p)
     {
+        float l = Lum(lit.GetPixelv(p));
+        return l < DarkLit ? -1 : Lum(img.GetPixelv(p)) / l;
+    }
+
+    static int Class(float r) => r < 0 ? 0 : r < ShadedBelow ? 1 : r > LitAbove ? 2 : 0;
+
+    /// <summary>The look against the shadow map: the on shot's and the off run's map shot's shading at the grid pixels inside
+    /// the map's unfaded distance must agree; past the shadow distance the traced visibility must be 1; the player's shadow
+    /// must shade the on shot.</summary>
+    bool AgainstMap(RtSunShadow rt, Vector2I[] pixels, float[] depths, Vector2I? shadePixel, byte[] vis, Vector2I visSize)
+    {
+        bool ok = true;
+        float far = Math.Min(rt.Far, GetViewport().GetCamera3D().Far), fadeStart = 0.8f * far;
+        int beyond = 0, beyondLit = 0;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            if (float.IsPositiveInfinity(depths[i]) || depths[i] <= far * 1.02f) continue;
+            beyond++;
+            if (vis[pixels[i].Y * visSize.X + pixels[i].X] == 255) beyondLit++;
+        }
+        GD.Print($"rt shadow check: past the shadow distance {far}: {beyondLit} of {beyond} grid pixels lit");
+        if (beyondLit != beyond) { GD.Print("rt shadow check: FAIL a pixel past the shadow distance is traced"); ok = false; }
+        if (refPath == "") { GD.Print("rt shadow check: FAIL no --ref map shot"); return false; }
+        var map = Image.LoadFromFile(refPath + ".png");
+        var lit = Image.LoadFromFile(refPath + "_lit.png");
+        if (map == null || lit == null || map.GetSize() != shot.GetSize() || lit.GetSize() != shot.GetSize())
+        {
+            GD.Print($"rt shadow check: FAIL the map shots {refPath}(.png, _lit.png) are missing or another size");
+            return false;
+        }
+        int judged = 0, agree = 0, mapShaded = 0, onShaded = 0, soft = 0;
+        var wrong = new List<string>();
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            if (depths[i] >= fadeStart) continue;
+            int cm = Class(Ratio(map, lit, pixels[i])), co = Class(Ratio(shot, lit, pixels[i]));
+            if (cm == 0 || co == 0) { soft++; continue; }
+            judged++;
+            if (cm == 1) mapShaded++;
+            if (co == 1) onShaded++;
+            if (cm == co) agree++;
+            else if (wrong.Count < 8) wrong.Add($"{pixels[i]} depth {depths[i]:F0} map {(cm == 1 ? "shaded" : "lit")} traced {(co == 1 ? "shaded" : "lit")}");
+        }
+        float share = judged > 0 ? agree / (float)judged : 0;
+        GD.Print($"rt shadow check: against the shadow map: agree {agree}/{judged} ({share:P1}) inside {fadeStart}; map {mapShaded} shaded, traced {onShaded} shaded; {soft} soft or dark not judged");
+        foreach (var w in wrong) GD.Print("rt shadow check:   differs " + w);
+        if (judged < 50 || share < 0.9f) { GD.Print("rt shadow check: FAIL the traced shadow and the shadow map disagree"); ok = false; }
+        if (mapShaded == 0 || onShaded == 0) { GD.Print("rt shadow check: FAIL no shaded pixel"); ok = false; }
+        if (shadePixel is { } sp && sp.X >= 2 && sp.Y >= 2 && sp.X < shot.GetWidth() - 2 && sp.Y < shot.GetHeight() - 2)
+        {
+            float best = float.MaxValue;
+            bool staticShade = false;
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    var q = sp + new Vector2I(dx, dy);
+                    float r = Ratio(shot, lit, q);
+                    if (r >= 0) best = Math.Min(best, r);
+                    if (q.X < visSize.X && q.Y < visSize.Y && vis[q.Y * visSize.X + q.X] < 128) staticShade = true;
+                }
+            GD.Print($"rt shadow check: player shadow pixel {sp}: shading {best:F2}{(staticShade ? " (inside a static shadow)" : "")}");
+            if (!(best < ShadedBelow)) { GD.Print("rt shadow check: FAIL the player casts no shadow"); ok = false; }
+        }
+        else GD.Print("rt shadow check: player shadow pixel off screen, not judged");
+        return ok;
+    }
+
+    void Judge(RtSunShadow rt, List<Sample> samples, bool[] hits, Vector2I[] pixels, float[] depths, Vector2I? shadePixel, byte[] vis, Vector2I visSize)
+    {
+        var pass = rt.Pass;
         bool ok = true;
         if (hits == null || vis == null) { GD.Print("rt shadow check: FAIL no probe or visibility readback"); GetTree().Quit(1); return; }
         var visPath = System.IO.Path.Combine(dir, label + "_vis.png");
@@ -156,16 +271,22 @@ public partial class RtShadowCheck : Node
         foreach (var w in wrong) GD.Print("rt shadow check:   differs " + w);
         if (n < 50 || share < 0.9f) { GD.Print("rt shadow check: FAIL the pass and the probe disagree"); ok = false; }
         if (shadowed == 0 || lit == 0) { GD.Print("rt shadow check: FAIL no shadowed or no lit sample"); ok = false; }
-        if (haveShade)
-        {
-            bool blocked = hits[n];
-            GD.Print($"rt shadow check: player shadow point {(blocked ? "blocked" : "lit")}");
-            if (!blocked) { GD.Print("rt shadow check: FAIL the player's capsule casts no shadow"); ok = false; }
-        }
+        ok &= AgainstMap(rt, pixels, depths, shadePixel, vis, visSize);
         GD.Print($"rt shadow check: load: {pass.BlasCount} meshes, {pass.InstanceCount} instances, {pass.TriangleCount} triangles; prep {pass.PrepMs:F1} ms, build {pass.BuildCpuMs:F1} ms cpu {pass.BuildGpuMs:F2} ms gpu, device memory +{pass.VramMb:F1} MB");
-        GD.Print($"rt shadow check: per frame gpu: visibility pass {(pass.PassFrames > 0 ? pass.PassGpuMs / pass.PassFrames : 0):F3} ms over {pass.PassFrames} frames, body structure {(pass.TlasFrames > 0 ? pass.TlasGpuMs / pass.TlasFrames : 0):F3} ms over {pass.TlasFrames} builds");
+        GD.Print($"rt shadow check: per frame gpu: visibility pass {(pass.PassFrames > 0 ? pass.PassGpuMs / pass.PassFrames : 0):F3} ms over {pass.PassFrames} frames");
         GD.Print(ok ? "rt shadow check: OK" : "rt shadow check: FAIL");
         GetTree().Quit(ok ? 0 : 1);
+    }
+
+    /// <summary>The field's sun: the first directional light under <paramref name="n"/> with a shadow map.</summary>
+    static DirectionalLight3D FindSun(Node n)
+    {
+        if (n == null) return null;
+        if (n is DirectionalLight3D l && l.ShadowEnabled) return l;
+        int c = n.GetChildCount();
+        for (int i = 0; i < c; i++)
+            if (FindSun(n.GetChild(i)) is { } f) return f;
+        return null;
     }
 
     static Node3D FindPlayer(Node n)

@@ -7,8 +7,9 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
-/// <summary>The ray traced sun shadow's pure parts (game/scripts/RtCasters.cs): the option gate, the character capsule and
-/// the field's caster instance list, which must hold the copies the shadow map draws today (FieldBuilder.AddShadowCells).</summary>
+/// <summary>The ray traced sun shadow's pure parts (game/scripts/RtCasters.cs): the option gate and the field's static caster
+/// instance list, which with the shadow map's moving casters must hold exactly the copies the map draws without the option
+/// (FieldBuilder.AddShadowCells).</summary>
 [DataFixture]
 public class RtCastersTests
 {
@@ -21,48 +22,37 @@ public class RtCastersTests
         Assert.That(RtShadowGate.Active(true, true, true), Is.True);
     }
 
-    [Test]
-    public void CapsuleFitsAModelBox()
+    static ModelMesh Cut() => new()
     {
-        var (cx, cy, cz, r, h) = RtCapsule.Fit(-30, 0, -20, 30, 180, 20);
-        Assert.That((cx, cy, cz), Is.EqualTo((0f, 90f, 0f)));
-        Assert.That(r, Is.EqualTo(12.5f).Within(1e-4f), "a quarter of the mean horizontal extent (60 and 40)");
-        Assert.That(h, Is.EqualTo(90f));
-        // a flat wide box: the radius stops at half the height
-        var flat = RtCapsule.Fit(-200, 10, -200, 200, 50, 200);
-        Assert.That(flat.radius, Is.EqualTo(20f));
-        Assert.That(flat.cy, Is.EqualTo(30f));
-    }
+        Positions = new float[] { 0, 0, 0, 10, 0, 0, 0, 10, 0 }, Indices = new[] { 0, 1, 2 }, Uvs = new float[6],
+        AlphaFlags = 0x200 | (4 << 10), Textures = { ["base"] = "leaf" },
+    };
 
+    /// <summary>A cutout is traced against its base map's alpha times the material alpha; one whose field_lit opacity comes
+    /// from elsewhere (vertex alpha, an animated alpha, the glass material's specular) stays with
+    /// the shadow map; on a solid mesh the same properties do not matter.</summary>
     [Test]
-    public void CapsuleMeshIsTheCapsuleSurface()
+    public void CutoutsWithAnotherOpacityStayWithTheMap()
     {
-        const float r = 15, h = 80;
-        var (pos, idx) = RtCapsule.Mesh(r, h);
-        Assert.That(idx.Length % 3, Is.Zero);
-        Assert.That(idx, Has.All.InRange(0, pos.Length / 3 - 1));
-        float lo = float.MaxValue, hi = float.MinValue;
-        for (int i = 0; i < pos.Length; i += 3)
-        {
-            float x = pos[i], y = pos[i + 1], z = pos[i + 2];
-            lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
-            // every vertex lies at the radius from the axis segment
-            float ay = Math.Clamp(y, -(h - r), h - r);
-            float d = MathF.Sqrt(x * x + (y - ay) * (y - ay) + z * z);
-            Assert.That(d, Is.EqualTo(r).Within(1e-3f), $"vertex {i / 3}");
-        }
-        Assert.That(lo, Is.EqualTo(-h).Within(1e-4f));
-        Assert.That(hi, Is.EqualTo(h).Within(1e-4f));
-        // every edge is shared by two triangles: a closed surface, no ray slips through a seam
-        var edges = new Dictionary<(int, int), int>();
-        for (int t = 0; t < idx.Length; t += 3)
-            for (int k = 0; k < 3; k++)
-            {
-                int a = idx[t + k], b = idx[t + (k + 1) % 3];
-                var key = a < b ? (a, b) : (b, a);
-                edges[key] = edges.GetValueOrDefault(key) + 1;
-            }
-        Assert.That(edges.Values, Has.All.EqualTo(2));
+        Assert.That(RtCasterSet.Cutout(Cut()), Is.True);
+        Assert.That(RtCasterSet.Takes(Cut()), Is.True, "a plain cutout is traced");
+        var vc = Cut();
+        vc.Colors = new float[12];
+        vc.VertexColorFlags = 2 << 4;
+        Assert.That(vc.VertexColorsAmbDiff, Is.True);
+        Assert.That(RtCasterSet.Takes(vc), Is.False, "vertex alpha (vc_opacity)");
+        var anim = Cut();
+        anim.AlphaAnim = new AlphaAnim();
+        Assert.That(RtCasterSet.Takes(anim), Is.False, "an animated material alpha");
+        var glass = Cut();
+        glass.Material = "MS2GlassMaterial";
+        Assert.That(RtCasterSet.Takes(glass), Is.False, "the glass material's specular alpha");
+        // a solid mesh ignores its alpha: the same properties keep it traced
+        var solid = Tri();
+        solid.Colors = new float[12];
+        solid.VertexColorFlags = 2 << 4;
+        solid.Material = "MS2GlassMaterial";
+        Assert.That(RtCasterSet.Takes(solid), Is.True, "not a cutout");
     }
 
     [Test]
@@ -129,5 +119,20 @@ public class RtCastersTests
         Assert.That(none.Add(Tri(), g0, local), Is.EqualTo(g0.Count(e => e.CastsShadow)));
         Assert.That(none.Add(Tri(), g0, local), Is.EqualTo(g0.Count(e => e.CastsShadow)));
         Assert.That(none.Meshes, Has.Count.EqualTo(2), "two meshes, two structures");
+
+        // the split: a copy is traced or goes to the map, never both and never neither; non-casting copies go nowhere
+        int castsG0 = g0.Count(e => e.CastsShadow);
+        var mixed = g0.Where(e => e.CastsShadow).Take(1).Concat(g0.Where(e => !e.CastsShadow).Take(1)).Concat(g0.Where(e => e.CastsShadow).Skip(1)).ToList();
+        var moving = mixed.First(e => e.CastsShadow);
+        var split = new RtCasterSet();
+        var toMap = new List<FieldEntity>();
+        int traced = split.Add(Tri(), mixed, local, e => ReferenceEquals(e, moving), toMap);
+        Assert.That(toMap, Is.EqualTo(new[] { moving }), "a copy a runtime state hides or moves goes to the map");
+        Assert.That(traced, Is.EqualTo(castsG0 - 1));
+        Assert.That(split.Instances, Has.Count.EqualTo(castsG0 - 1));
+        toMap.Clear();
+        Assert.That(split.Add(new ModelMesh { Positions = shared.Positions, Indices = shared.Indices, Skinned = true }, mixed, local, null, toMap), Is.Zero, "a skinned mesh is not traced");
+        Assert.That(toMap, Is.EqualTo(mixed.Where(e => e.CastsShadow).ToList()), "all its casting copies go to the map");
+        Assert.That(toMap, Has.None.Matches<FieldEntity>(e => !e.CastsShadow), "and no copy that casts no shadow");
     }
 }
