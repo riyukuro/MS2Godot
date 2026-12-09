@@ -12,9 +12,10 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/field_text_filters.tscn, needs the game data for the text's fonts): a script text field
 /// with filters (a drop shadow and a glow the script set) and one with the placement's filters, each synced 200 times
 /// unchanged after a warm-up. The filters part of the look is not made again for an unchanged sync (it was a new layout
-/// array and its string every sync): each sync stays under <see cref="Bound"/> bytes and builds nothing. A filter value
-/// the script changes in place, a filter it adds and filters it takes off still build the text again, and a placement
-/// list replaced by another does too. A script filter's alpha is kept: changed in place it builds the text again, and an
+/// array and its string every sync): each sync stays under <see cref="Bound"/> bytes and builds nothing. Filters are kept
+/// by value as in Flash: a filter or the read list changed after the set builds nothing until it is set again; a changed
+/// filter set again, a filter added and set back and filters taken off build the text again, and a placement list
+/// replaced by another does too. A script filter's alpha is kept: a changed alpha set again builds the text again, and an
 /// unblurred shadow is drawn with it. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class FieldTextFiltersCheck : Node
@@ -75,16 +76,21 @@ public partial class FieldTextFiltersCheck : Node
         Is(sb < Bound, $"an unchanged sync of a field with placement filters allocates {sb} B");
         Is(!ba && !bb, "an unchanged sync built the text again");
 
+        // filters are kept by value (Flash): a filter or the read list changed in place changes nothing until it is set again
         var before = a.Node;
         shadow.blurX = 8;
-        Is(a.Sync() && a.Node != before, "a filter value changed in place did not build the text again");
+        Is(!a.Sync() && a.Node == before, "a filter changed after it was set built the text again");
+        script.filters = new AsArray(rt, new object[] { shadow, glow });
+        Is(a.Sync() && a.Node != before, "a changed filter set again did not build the text again");
         Is(!a.Sync(), "the sync after a change built again");
 
         // a filter's alpha is its colour's alpha (DropShadowFilter::alphaSet / GlowFilter::alphaSet, sfr_as3_10.cpp:1218-1229):
-        // changed in place it builds the text again, and the shadow is drawn with it; alpha 1 writes the colour as before
+        // a changed alpha set again builds the text again, and the shadow is drawn with it; alpha 1 writes the colour as before
         before = a.Node;
         shadow.alpha = 0.5;
-        Is(a.Sync() && a.Node != before, "a filter alpha changed in place did not build the text again");
+        Is(!a.Sync() && a.Node == before, "a filter alpha changed after the set built the text again");
+        script.filters = new AsArray(rt, new object[] { shadow, glow });
+        Is(a.Sync() && a.Node != before, "a filter alpha changed and set again did not build the text again");
         Is(FieldText.FilterColor(0x123456, 1) == "#123456", "an opaque filter colour is not written as #rrggbb");
         Is(FieldText.FilterColor(0xff123456, 0.5) == "#1234567f", $"alpha 0.5 wrote {FieldText.FilterColor(0xff123456, 0.5)}, not #1234567f");
         var hard = Field("hard");
@@ -100,7 +106,11 @@ public partial class FieldTextFiltersCheck : Node
 
         before = a.Node;
         ((AsArray)script.filters).Items.Add(rt.GetClass("flash.filters.GlowFilter").Construct());
-        Is(a.Sync() && a.Node != before, "a filter added to the list did not build the text again");
+        Is(!a.Sync() && a.Node == before, "a filter added to the read list (not set back) built the text again");
+        var list = (AsArray)script.filters;
+        list.Items.Add(rt.GetClass("flash.filters.GlowFilter").Construct());
+        script.filters = list;
+        Is(a.Sync() && a.Node != before, "a filter added to the list and set back did not build the text again");
         before = a.Node;
         script.filters = new AsArray(rt, new object[] { glow });
         Is(a.Sync() && a.Node != before, "filters taken off did not build the text again");

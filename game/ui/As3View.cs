@@ -77,6 +77,7 @@ public partial class As3View : Node2D
         public Ms2.Ui.HolderShow Show = Ms2.Ui.HolderShow.New(true);   // shown only when visible and something under it draws
         public Color Modulate = Colors.White;
         public Material ContentMaterial;
+        public ColorMapState Map;        // the colour map its content draws through (ColorMap.For): null or off when only modulated
     }
 
     /// <summary>
@@ -187,7 +188,7 @@ public partial class As3View : Node2D
         {
             bool kidsDeep = deep || stage.ChangedDeep;
             stage.ClearMarks();
-            SyncChildren(stage, this, null, null, null, kidsDeep);
+            SyncChildren(stage, this, null, null, null, null, kidsDeep);
             Sweep();
             UpdateMasks();
         }
@@ -298,6 +299,9 @@ public partial class As3View : Node2D
 
     /// <summary>The content node this view keeps for an object (checks), or null when it keeps none.</summary>
     internal Node2D ContentOf(AsDisplayObject o) => o?.Tag is Entry e && entries.Contains(e) ? e.Content : null;
+
+    /// <summary>The holder node this view keeps for an object (checks), or null when it keeps none.</summary>
+    internal Node2D HolderOf(AsDisplayObject o) => o?.Tag is Entry e && entries.Contains(e) ? e.Holder : null;
 
     /// <summary>Whether a shape out of the display list is kept by its clip to place again, and that clip is in this view.</summary>
     bool KeptSpare(AsDisplayObject o) =>
@@ -416,7 +420,7 @@ public partial class As3View : Node2D
     /// <paramref name="content"/>); the children a timeline mask clips go under the mask's node, in display order. A child
     /// with no mark below it keeps its nodes; <paramref name="deep"/> walks every child (an ancestor's context changed).
     /// </summary>
-    bool SyncChildren(AsContainer c, Node2D into, Node2D content, NineCtx nine, Material blend, bool deep)
+    bool SyncChildren(AsContainer c, Node2D into, Node2D content, NineCtx nine, Material blend, ColorMapState map, bool deep)
     {
         var wanted = applied.Rent();
         bool draws = content != null;
@@ -429,7 +433,7 @@ public partial class As3View : Node2D
             if (clip != null && k.Depth > clipEnd) clip = null;
             bool clipMask = IsClipMask(k);
             bool visit = deep || k.ChangedBelow || k.Tag is not Entry;
-            var e = visit ? SyncObject(k, nine, blend, clipMask, deep) : (Entry)k.Tag;
+            var e = visit ? SyncObject(k, nine, blend, map, clipMask, deep) : (Entry)k.Tag;
             if (clipMask)
             {
                 // a timeline mask: following depths up to its clip depth draw only inside it; the mask itself is not drawn
@@ -532,7 +536,7 @@ public partial class As3View : Node2D
     /// content and subtree are left as they were (a new one gets an empty holder), and the first sync that finds it shown
     /// again redoes all of it. The marks under it stay set meanwhile, so the marks made under it stop there.
     /// </summary>
-    Entry SyncObject(AsDisplayObject o, NineCtx nine, Material blend, bool clipMask, bool deep)
+    Entry SyncObject(AsDisplayObject o, NineCtx nine, Material blend, ColorMapState map, bool clipMask, bool deep)
     {
         bool fresh = o.Tag is not Entry e;
         if (Defers(o, clipMask))
@@ -603,14 +607,25 @@ public partial class As3View : Node2D
             // - 1) on the one stage every dialog shares: the dragged sprite is drawn over the other movies too, not only its own
             int z = o == Player.DrawnOnTop ? (int)RenderingServer.CanvasItemZMax - 1 : 0;
             if (z != e.Z) { Checked(true, "z", e); e.Holder.ZAsRelative = z == 0; e.Holder.ZIndex = e.Z = z; }
-            var cx = o.Color;
-            var modulate = new Color((float)Math.Clamp(cx.Rm + cx.Ra / 255, 0, 1), (float)Math.Clamp(cx.Gm + cx.Ga / 255, 0, 1), (float)Math.Clamp(cx.Bm + cx.Ba / 255, 0, 1), (float)Math.Clamp(cx.Am + cx.Aa / 255, 0, 1));
+            // a colour transform with offsets or a ColorMatrix filter (or a parent's) is a colour map: the holders under it
+            // are not modulated, the content draws the whole map (a modulate only multiplies: an offset folded into it
+            // gave the colour times (mul + add) where the renderer adds it, sfr_d3d9_01e.cpp:2351-2366); a changed map
+            // walks the children, whose maps are made from it
+            bool mapped = ColorMap.For(map, o, out var cmap, out var modulate);
+            if (mapped ? (e.Map ??= new ColorMapState()).Set(cmap) : e.Map is { On: true })
+            {
+                Checked(true, "colour map", e);
+                if (!mapped) e.Map.On = false;
+                kidsDeep = true;
+            }
+            if (mapped) modulate = Colors.White;
             if (modulate != e.Modulate) { Checked(true, "modulate", e); e.Holder.Modulate = e.Modulate = modulate; }
             SyncContent(e, nine);
-            if (e.Content != null && e.ContentMaterial != blend)
+            var material = mapped && e.Content != null ? e.Map.Material(BlendIndex(blend)) : blend;
+            if (e.Content != null && e.ContentMaterial != material)
             {
                 Checked(true, "material", e);
-                e.Content.Material = e.ContentMaterial = blend;
+                e.Content.Material = e.ContentMaterial = material;
                 foreach (var ch in e.Content.Kids()) if (ch is CanvasItem ci) ci.UseParentMaterial = true;   // ShapeNode's bitmap sprites
                 if (e.Content is ShapeNode sn) sn.BlendChanged();
             }
@@ -619,7 +634,7 @@ public partial class As3View : Node2D
         }
         switch (o)
         {
-            case AsContainer c: e.Show.Draws = SyncChildren(c, e.Holder, e.Content, childNine, blend, kidsDeep); break;
+            case AsContainer c: e.Show.Draws = SyncChildren(c, e.Holder, e.Content, childNine, blend, e.Map, kidsDeep); break;
             case AsSimpleButton b:
             {
                 var wanted = new List<Node>();
@@ -627,7 +642,7 @@ public partial class As3View : Node2D
                 if (draws) wanted.Add(e.Content);
                 foreach (var s in b.Drawn)
                 {
-                    var se = kidsDeep || s.ChangedBelow || s.Tag is not Entry ? SyncObject(s, childNine, blend, false, kidsDeep) : (Entry)s.Tag;
+                    var se = kidsDeep || s.ChangedBelow || s.Tag is not Entry ? SyncObject(s, childNine, blend, e.Map, false, kidsDeep) : (Entry)s.Tag;
                     if (se.Holder.GetParent() != e.Holder) Checked(true, "button state", e);
                     Reparent(se.Holder, e.Holder, wanted);
                     draws |= se.Show.Draws;
@@ -678,7 +693,7 @@ public partial class As3View : Node2D
             if (!all.SetEquals(masks)) Checked(true, "script mask set", null);
             masks = all;
             Player.Stage.ClearMarks();
-            SyncChildren(Player.Stage, this, null, null, null, true);
+            SyncChildren(Player.Stage, this, null, null, null, null, true);
             foreach (var e in parked) if (!Attached(e.Holder) && (Waiting(e.Obj) || KeptSpare(e.Obj))) { e.Seen = gen; SeenBelow(e); }
             foreach (var e in entries) if (e.Seen != gen) Checked(true, "entry kept for an object not in the display list", e);
             Sweep();
@@ -808,9 +823,18 @@ public partial class As3View : Node2D
             _ => null,
         };
         if (m == null) return null;
-        if (!blends.TryGetValue(mode, out var mat)) blends[mode] = mat = new CanvasItemMaterial { BlendMode = m.Value };
+        if (!blends.TryGetValue(mode, out var mat))
+        {
+            blends[mode] = mat = new CanvasItemMaterial { BlendMode = m.Value };
+            blendIndex[mat] = m.Value switch { CanvasItemMaterial.BlendModeEnum.Add => 1, CanvasItemMaterial.BlendModeEnum.Mul => 2, _ => 3 };
+        }
         return mat;
     }
+
+    static readonly Dictionary<Material, int> blendIndex = new();
+
+    /// <summary>A blend material's mode as <see cref="ColorMapState.Material"/> takes it (0: none).</summary>
+    static int BlendIndex(Material blend) => blend != null && blendIndex.TryGetValue(blend, out var i) ? i : 0;
 
     static Vector2 Fit(Texture2D t, AsBitmapData d)
     {

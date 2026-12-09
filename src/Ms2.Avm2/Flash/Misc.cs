@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Ms2.Avm2.Flash;
 
 /// <summary>ExternalInterface: call() goes to the host bridge (the game side), addCallback() registers AS functions the host can call.</summary>
@@ -294,7 +296,87 @@ public class AsSoundMixer : AsObject
 // ---- filters (kept as values; the renderer may read them) -----------------------------------------------
 
 
-[AsClass("flash.filters.BitmapFilter")] public class AsBitmapFilter : AsObject { [As] public AsBitmapFilter clone() => this; }
+/// <summary>
+/// flash.filters.BitmapFilter. Flash keeps filters by value: clone() is a new filter, DisplayObject.filters stores copies
+/// of the list and its filters and hands script copies back, so a filter or array changed after the set changes nothing
+/// drawn until it is set again.
+/// </summary>
+[AsClass("flash.filters.BitmapFilter")]
+public class AsBitmapFilter : AsObject
+{
+    protected Runtime RT => Class.Runtime;
+    [As] public AsBitmapFilter clone() => Clone();
+    /// <summary>A new filter of the same class with the same values.</summary>
+    public AsBitmapFilter Clone() { var c = (AsBitmapFilter)Class.Construct(); CopyTo(c); return c; }
+    protected virtual void CopyTo(AsBitmapFilter c) { }
+
+    /// <summary>A new array of copies of the filters in <paramref name="items"/> (what is not a filter is left out, as Flash's
+    /// set throws on it); an empty array for null.</summary>
+    public static AsArray CopyList(Runtime rt, List<object> items)
+    {
+        var list = new AsArray(rt);
+        if (items != null)
+            foreach (var x in items) if (x is AsBitmapFilter f) list.Items.Add(f.Clone());
+        return list;
+    }
+
+    /// <summary>
+    /// A timeline placement's filters (the layout's PlaceObject3 list: angle in radians, colour "#rrggbb[aa]") as filter
+    /// objects, for DisplayObject.filters read before script set any: reading, changing and setting the list back keeps
+    /// them. A convolution filter has no class here and is left out.
+    /// </summary>
+    public static AsArray FromPlacement(Runtime rt, JsonArray place)
+    {
+        var list = new AsArray(rt);
+        if (place == null) return list;
+        foreach (var n in place)
+        {
+            if (n is not JsonObject f) continue;
+            double D(string k, double d) => f[k] is JsonValue v && v.TryGetValue(out double x) ? x : d;
+            bool B(string k) => f[k] is JsonValue v && v.TryGetValue(out bool x) && x;
+            var (color, alpha) = Rgba((string)f["color"]);
+            AsBitmapFilter made = (string)f["type"] switch
+            {
+                "dropShadow" => New<AsDropShadowFilter>(rt, "DropShadowFilter", d =>
+                {
+                    d.color = color; d.alpha = alpha; d.blurX = D("blurX", 0); d.blurY = D("blurY", 0); d.angle = D("angle", 0) * 180 / Math.PI;
+                    d.distance = D("distance", 0); d.strength = D("strength", 1); d.quality = (int)D("passes", 1); d.inner = B("inner"); d.knockout = B("knockout");
+                }),
+                "glow" => New<AsGlowFilter>(rt, "GlowFilter", g =>
+                {
+                    g.color = color; g.alpha = alpha; g.blurX = D("blurX", 0); g.blurY = D("blurY", 0); g.strength = D("strength", 1);
+                    g.quality = (int)D("passes", 1); g.inner = B("inner"); g.knockout = B("knockout");
+                }),
+                "blur" => New<AsBlurFilter>(rt, "BlurFilter", b => { b.blurX = D("blurX", 0); b.blurY = D("blurY", 0); b.quality = (int)D("passes", 1); }),
+                "colorMatrix" when f["matrix"] is JsonArray jm => New<AsColorMatrixFilter>(rt, "ColorMatrixFilter", c =>
+                {
+                    var m = new AsArray(rt);
+                    foreach (var v in jm) m.Items.Add(v is JsonValue jv && jv.TryGetValue(out double x) ? x : 0.0);
+                    c.Matrix = m;
+                }),
+                "bevel" => New<AsBevelFilter>(rt, "BevelFilter", null),
+                "gradientGlow" => New<AsGradientGlowFilter>(rt, "GradientGlowFilter", null),
+                "gradientBevel" => New<AsGradientBevelFilter>(rt, "GradientBevelFilter", null),
+                _ => null,
+            };
+            if (made != null) list.Items.Add(made);
+        }
+        return list;
+    }
+
+    static T New<T>(Runtime rt, string name, Action<T> set) where T : AsBitmapFilter
+    {
+        var f = (T)rt.GetClass("flash.filters." + name).Construct();
+        set?.Invoke(f);
+        return f;
+    }
+
+    static (uint, double) Rgba(string hex)
+    {
+        if (string.IsNullOrEmpty(hex) || hex[0] != '#' || !uint.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var v)) return (0, 1);
+        return hex.Length == 9 ? (v >> 8, (v & 0xff) / 255.0) : (v, 1);
+    }
+}
 
 [AsClass("flash.filters.DropShadowFilter", "flash.filters.BitmapFilter", Dynamic = true)]
 public class AsDropShadowFilter : AsBitmapFilter
@@ -316,6 +398,12 @@ public class AsDropShadowFilter : AsBitmapFilter
         if (a.Length > 3) alpha = Rt.ToNumber(a[3]); if (a.Length > 4) blurX = Rt.ToNumber(a[4]); if (a.Length > 5) blurY = Rt.ToNumber(a[5]);
         if (a.Length > 6) strength = Rt.ToNumber(a[6]); if (a.Length > 7) quality = Rt.ToInt32(a[7]);
     }
+    protected override void CopyTo(AsBitmapFilter c)
+    {
+        var d = (AsDropShadowFilter)c;
+        d.distance = distance; d.angle = angle; d.color = color; d.alpha = alpha; d.blurX = blurX; d.blurY = blurY; d.strength = strength;
+        d.quality = quality; d.inner = inner; d.knockout = knockout; d.hideObject = hideObject;
+    }
 }
 
 [AsClass("flash.filters.GlowFilter", "flash.filters.BitmapFilter", Dynamic = true)]
@@ -334,6 +422,11 @@ public class AsGlowFilter : AsBitmapFilter
         if (a.Length > 0) color = Rt.ToUint32(a[0]); if (a.Length > 1) alpha = Rt.ToNumber(a[1]); if (a.Length > 2) blurX = Rt.ToNumber(a[2]);
         if (a.Length > 3) blurY = Rt.ToNumber(a[3]); if (a.Length > 4) strength = Rt.ToNumber(a[4]); if (a.Length > 5) quality = Rt.ToInt32(a[5]);
     }
+    protected override void CopyTo(AsBitmapFilter c)
+    {
+        var g = (AsGlowFilter)c;
+        g.color = color; g.alpha = alpha; g.blurX = blurX; g.blurY = blurY; g.strength = strength; g.quality = quality; g.inner = inner; g.knockout = knockout;
+    }
 }
 
 [AsClass("flash.filters.BlurFilter", "flash.filters.BitmapFilter", Dynamic = true)]
@@ -343,13 +436,19 @@ public class AsBlurFilter : AsBitmapFilter
     [As] public double blurY { get; set; } = 4;
     [As] public int quality { get; set; } = 1;
     [AsCtor] void Ctor(object[] a) { if (a.Length > 0) blurX = Rt.ToNumber(a[0]); if (a.Length > 1) blurY = Rt.ToNumber(a[1]); if (a.Length > 2) quality = Rt.ToInt32(a[2]); }
+    protected override void CopyTo(AsBitmapFilter c) { var b = (AsBlurFilter)c; b.blurX = blurX; b.blurY = blurY; b.quality = quality; }
 }
 
 [AsClass("flash.filters.ColorMatrixFilter", "flash.filters.BitmapFilter", Dynamic = true)]
 public class AsColorMatrixFilter : AsBitmapFilter
 {
-    [As] public AsArray matrix { get; set; }
+    /// <summary>The 20 values as the renderer reads them (not a copy).</summary>
+    public AsArray Matrix;
+    /// <summary>ColorMatrixFilter.matrix: set and read as copies (Flash), so changing the array changes nothing until it is
+    /// set again.</summary>
+    [As] public AsArray matrix { get => Matrix == null ? null : new AsArray(RT, Matrix.Items); set => Matrix = value == null ? null : new AsArray(RT, value.Items); }
     [AsCtor] void Ctor(object[] a) { matrix = a.Length > 0 ? a[0] as AsArray : null; }
+    protected override void CopyTo(AsBitmapFilter c) => ((AsColorMatrixFilter)c).Matrix = Matrix;
 }
 
 [AsClass("flash.filters.BevelFilter", "flash.filters.BitmapFilter", Dynamic = true)]
