@@ -1609,6 +1609,16 @@ public partial class FieldText : Node2D
         bool rebuilt = !hasBuilt || key != built;
         var box = tf.Box;
         bool moved = false;
+        // only the accumulated scale changed (a clip's timeline scales the field in or out): the node takes the new scale's
+        // raster and keeps its text and layout (TextNode.Rescale)
+        if (rebuilt && hasBuilt && node != null && key with { Sx = built.Sx, Sy = built.Sy } == built && node.Rescale(sx, sy))
+        {
+            if (Filters() is { } filters) node.ApplyFilters(filters, sy);
+            built = key;
+            rebuilt = false;
+            moved = true;
+            Rescaled++;
+        }
         if (rebuilt)
         {
             if (node != null && !Keep()) node.QueueFree();
@@ -1676,6 +1686,9 @@ public partial class FieldText : Node2D
         node.RefreshClip();
         return true;
     }
+
+    /// <summary>How many fields took a new scale's raster without a new text node (tests).</summary>
+    public static int Rescaled;
 
     int shownLine;
     bool shownAtEnd;
