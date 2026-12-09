@@ -899,14 +899,13 @@ public sealed class FieldBuilder
                 // and world/FieldTriggers shows and hides them with the actor's events
                 if (me == null && Ms2.Net.Packets.TriggerObjects.KindOf(e.HasMixin) == Ms2.Net.Packets.TriggerObjectKind.Actor) AddAttached(e, null);
                 if (me == null && !Ms2.Ui.FieldCollision.GeneratesBox(e)) continue;
-                // a field breakable's NIF PhysX meshes never reach the scene (BreakableObjects.NifPhysX: no PhysXProp model);
-                // its only collision is the NxCollision box that follows the marker (world/FieldBreakables). Kept here, a
-                // moving platform's mesh would stay at rest under the box and stop the ride.
-                // STILL-OPEN: the other field models without PhysXProp (MS2InteractMesh, EffectMesh, the portals) still
-                // get their NIF meshes here. The npc ground leaves them out too: the server places and moves the npcs, so a
-                // breakable floor missing from it changes nothing live; an offline npc walk that samples npcGround on one of
-                // these floors would fall through it.
-                bool nifPhysX = Ms2.Ui.BreakableObjects.NifPhysX(e);
+                // the NIF PhysX meshes of a model without PhysXProp never reach the scene (FieldCollision.NifPhysX): a field
+                // breakable's only collision is the NxCollision box that follows the marker (world/FieldBreakables; kept
+                // here, a moving platform's mesh would stay at rest under the box and stop the ride), an interact object's the
+                // ShapeDimension box the server's object brings (world/FieldInteractDraws), and an effect mesh or a portal has
+                // none. The npc ground leaves them out too: the server places and moves the npcs, so a floor missing from it
+                // changes nothing live; an offline npc walk that samples npcGround on one of these floors would fall through it.
+                bool nifPhysX = Ms2.Ui.FieldCollision.NifPhysX(e);
                 if (me != null && isMesh && !fluid && generated == null && nifPhysX)
                     foreach (var shape in me.Collision) { int g = npcGround.Add(shape, xf); cube?.Ground.Add(g); }
 
@@ -1279,7 +1278,8 @@ public sealed class FieldBuilder
     /// swap, in the entity's PropCollisionGroup, at the entity's transform, tagged with its MapAttribute as the entity's own are.</summary>
     void ReactableCollision(FieldEntity e, ModelEntry me, FieldBodies bodies, TwoSidedSpace twoSided)
     {
-        if (me.Collision.Count == 0 || e.Bool("DisableCollision") || e.Bool("GeneratePhysX") || IsTriggerMesh(e) || IsVibrate(e)) return;
+        if (me.Collision.Count == 0 || e.Bool("DisableCollision") || e.Bool("GeneratePhysX") || !Ms2.Ui.FieldCollision.NifPhysX(e)
+            || IsTriggerMesh(e) || IsVibrate(e)) return;
         int group = (int)e.Number("PropCollisionGroup");
         var tc = new TriggerCollider { Group = group, Overlap = twoSided };
         tc.Body = bodies.Create(0, 0, group);

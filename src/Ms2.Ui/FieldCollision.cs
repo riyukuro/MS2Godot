@@ -33,6 +33,18 @@ public static class FieldCollision
         return (new Vec3(p.X, p.Y, p.Z + size.Z / 2), size, e.RotationDeg.Z);
     }
 
+    /// <summary>
+    /// Whether the entity's NIF PhysX meshes reach the scene: ecrPhysX PropService::HandleSceneGraphAddedMessage
+    /// (PropService.cpp:445-452) makes the NIF's PhysX prop only for an entity whose model contains PhysXProp, and none for
+    /// one whose GeneratePhysX is set (:455-460, the box of <see cref="GeneratesBox"/> instead). The others have no NIF
+    /// collision at all: a field breakable (MS2BreakableNIF) has only CBreakableObject's NxCollision box
+    /// (MakeNxBoxController, breakableobject.cpp:656-705), which follows the marker; an interact object (MS2InteractObject,
+    /// MS2InteractMesh, the decal flags) only the ShapeDimension box CInteractMeshObject::MakeNxBoxController
+    /// (interactobject.cpp:848-889) builds once the server sends it; an effect mesh, a portal or a MS2MeshNoPhysX /
+    /// MS2VibrateNoPhysX model none.
+    /// </summary>
+    public static bool NifPhysX(FieldEntity e) => e.HasMixin("PhysXProp");
+
     /// <summary>The entity's NIF asset id when it names one (urn:llid:...), else null.</summary>
     public static string NifLlid(FieldEntity e)
     {

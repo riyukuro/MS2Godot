@@ -6,8 +6,8 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 /// <summary>The marker carry every PCBase runs (PCBase::vfunc_68, pcbase.cpp:1797-1817), the markers' once-a-frame update
-/// before the actors (worldservice_1.cpp:9648-9655, gameobject.cpp:307-312), and which breakables keep their NIF PhysX
-/// meshes (PropService.cpp:455-458).</summary>
+/// before the actors (worldservice_1.cpp:9648-9655, gameobject.cpp:307-312), and which field models keep their NIF PhysX
+/// meshes (PropService.cpp:445-452).</summary>
 public class PlatformCarryTests
 {
     static (BreakableObjects, BreakableObjects.Marker) OnePlatform()
@@ -122,7 +122,7 @@ public class PlatformCarryTests
     }
 
     [Test]
-    public void OnlyABreakableWithoutPhysXPropLosesItsNifMeshes()
+    public void OnlyAModelWithPhysXPropKeepsItsNifMeshes()
     {
         static FieldEntity Of(params string[] mixins)
         {
@@ -130,9 +130,12 @@ public class PlatformCarryTests
             foreach (var x in mixins) flat.Mixins.Add(x);
             return new FieldEntity { Raw = new XEntity { Id = "e", ModelName = "m", Name = "e" }, Flat = flat };
         }
-        Assert.That(BreakableObjects.NifPhysX(Of("MS2Breakable")), Is.False);
-        Assert.That(BreakableObjects.NifPhysX(Of("MS2Breakable", "PhysXProp")), Is.True);
-        Assert.That(BreakableObjects.NifPhysX(Of("PhysXProp")), Is.True);
-        Assert.That(BreakableObjects.NifPhysX(Of()), Is.True);
+        Assert.That(FieldCollision.NifPhysX(Of("MS2Breakable")), Is.False);
+        Assert.That(FieldCollision.NifPhysX(Of("MS2Breakable", "PhysXProp")), Is.True);
+        Assert.That(FieldCollision.NifPhysX(Of("PhysXProp")), Is.True);
+        // the HandleSceneGraphAddedMessage test is the model's PhysXProp alone, not the breakable mixin
+        Assert.That(FieldCollision.NifPhysX(Of()), Is.False);
+        Assert.That(FieldCollision.NifPhysX(Of("MS2InteractObject", "MS2InteractDisplay", "MS2Decal")), Is.False);
+        Assert.That(FieldCollision.NifPhysX(Of("EffectMesh", "Portal")), Is.False);
     }
 }
