@@ -118,7 +118,7 @@ public partial class PlayerMountStateCheck : Node3D
 
         // a trigger emotion with a name the mount's kfm has: it plays on the mount, the rider keeps its riding pose
         string land = m.Key("JUMP_LAND", false);
-        string riderPose = pc.Anims.Sequence(Ms2.Net.Replay.StateRideAnim.For(0x35, 0, m.Data.Rider, false), true);
+        string riderPose = pc.Anims.Sequence(Ms2.Net.Replay.StateRideAnim.For(0x35, 0, m.Data.Rider, false));
         pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { land }, 0, 0, 0, false));
         Steps(2);
         Expect(pc.State == Player.MoveState.TriggerEmotion && pc.RideeStateIds.State == 0x35, $"emotion: state {pc.State}, ridee {pc.RideeStateIds.State:x}");

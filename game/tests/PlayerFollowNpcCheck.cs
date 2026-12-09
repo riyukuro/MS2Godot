@@ -86,7 +86,7 @@ public partial class PlayerFollowNpcCheck : Node3D
     {
         var found = new List<(short, string)>();
         for (short id = 1; id < 2000 && found.Count < 2; id++)
-            if (pc.Anims.SequenceName(id) is { } name && pc.Anims.Sequence(name, false) != null && !found.Exists(f => f.Item2 == name)) found.Add((id, name));
+            if (pc.Anims.SequenceName(id) is { } name && pc.Anims.Sequence(name) != null && !found.Exists(f => f.Item2 == name)) found.Add((id, name));
         Expect(found.Count == 2, $"the body has {found.Count} sequences by key");
         return found.Count == 2 ? (found[0].Item1, found[0].Item2, found[1].Item1, found[1].Item2) : ((short)0, "", (short)0, "");
     }
@@ -98,7 +98,7 @@ public partial class PlayerFollowNpcCheck : Node3D
         for (short id = 1; id < 2000; id++)
         {
             if (pc.Anims.SequenceName(id) is not { } name || name == not1 || name == not2) continue;
-            var key = pc.Anims.Sequence(name, false);
+            var key = pc.Anims.Sequence(name);
             if (key != null && pc.Anims.Kf.TryGetValue(key, out var kf) && kf.Cycle == 0 && pc.Anim.GetAnimation(key).Length > 0.2f) return (id, name);
         }
         Expect(false, "the body has no looping sequence by key");

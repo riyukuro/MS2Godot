@@ -109,7 +109,7 @@ public partial class PlayerMountCastCheck : Node3D
         Steps(20);
         string riderIdle = pc.CurrentAnim, mountIdle = m.Current;
         string castKey = m.SequenceKey(seq, false);
-        string riderPose = pc.Anims.Sequence(Ms2.Net.Replay.StateRideAnim.For(0x10, 0, m.Data.Rider, false), true);
+        string riderPose = pc.Anims.Sequence(Ms2.Net.Replay.StateRideAnim.For(0x10, 0, m.Data.Rider, false));
         Expect(pc.PlaySkillSequence(seq, speed, default, pc.FacingRotZ), $"riding {m.Data.Id}: skill {sid} {seq} did not play");
         Steps(1);
         Expect(m.Current == castKey && m.Anim.CurrentAnimation == castKey, $"cast: the mount plays {m.Anim.CurrentAnimation} ({m.Current}), want {castKey}");

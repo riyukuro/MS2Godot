@@ -45,7 +45,8 @@ public sealed class ActionAnims
         "CHARACTER_SELECT_BORE", "CHARACTER_SELECT_BORE_IDLE",
     };
 
-    // sequences that cycle; the rest play once and hold their last frame
+    // the actions whose state stays on while the sequence cycles (no EndOfSequence step), for a mount's keys; the body's
+    // clips run by their kf's own cycle whatever this says (ClipCache)
     static readonly HashSet<Act> Looping = new() { Act.Idle, Act.BattleIdle, Act.Run, Act.Walk, Act.JumpFall, Act.WaterIdle, Act.WaterSwim, Act.WaterDash, Act.LadderIdle, Act.ClimbIdle, Act.PoleIdle, Act.HoldIdle,
         Act.UgcCraftIdle, Act.CraftIdle, Act.CraftRun, Act.CraftWalk, Act.TalkIdle, Act.ListenIdle };
 
@@ -104,9 +105,8 @@ public sealed class ActionAnims
     string ResolveWithSet(Act a, string prefix, string setName)
     {
         if (!names.TryGetValue(a, out var baseKey)) return null;
-        bool loop = Looping.Contains(a);
-        string asked = Ms2.Ui.SequenceResolve.Asked(baseKey, setName.ToLowerInvariant(), s => Sequence(s, loop) != null);
-        return ResolveName(asked, loop, prefix);
+        string asked = Ms2.Ui.SequenceResolve.Asked(baseKey, setName.ToLowerInvariant(), s => Sequence(s) != null);
+        return ResolveName(asked, prefix);
     }
 
 
@@ -124,7 +124,7 @@ public sealed class ActionAnims
         prefix ??= "";
         var key = (a, prefix, index);
         if (!randomResolved.TryGetValue(key, out var name))
-            randomResolved[key] = name = ResolveName(list[index].ToLowerInvariant(), false, prefix) ?? NoSequence;
+            randomResolved[key] = name = ResolveName(list[index].ToLowerInvariant(), prefix) ?? NoSequence;
         return ReferenceEquals(name, NoSequence) ? null : name;
     }
 
@@ -133,33 +133,24 @@ public sealed class ActionAnims
     static readonly int ActCount = Enum.GetValues<Act>().Max(x => (int)x) + 1;
     readonly Dictionary<string, string[]> resolved = new(StringComparer.Ordinal);
 
-    // STUN is StateGrabTarget's PlayAnimationById(0x28) (statedatagrabtarget.cpp:142, PlayAnimation(name, rate, false,
-    // false)), the sequence StateStun plays by its name: both with the kf's own cycle, not the Looping flag
-    string Resolve(Act a, string prefix)
-    {
-        string key = ResolveKey(a, prefix);
-        if (key != null && a == Act.Stun) SetOwnCycle(key);
-        return key;
-    }
+    string Resolve(Act a, string prefix) =>
+        names.TryGetValue(a, out var baseKey) ? ResolveName(baseKey, prefix) : null;
 
-    string ResolveKey(Act a, string prefix) =>
-        names.TryGetValue(a, out var baseKey) ? ResolveName(baseKey, Looping.Contains(a), prefix) : null;
-
-    string ResolveName(string baseKey, bool loop, string prefix)
+    string ResolveName(string baseKey, string prefix)
     {
         if (!string.IsNullOrEmpty(prefix))
         {
             string prefKey = prefix.ToLowerInvariant() + baseKey;
             if (!missing.Contains(prefKey))
             {
-                if (Sequence(prefKey, loop) is { } loaded) return loaded;
+                if (Sequence(prefKey) is { } loaded) return loaded;
                 missing.Add(prefKey);
             }
         }
         if (lib != null && !lib.HasAnimation(baseKey))
         {
             if (missing.Contains(baseKey)) return null;
-            if (Sequence(baseKey, loop) == null) { missing.Add(baseKey); return null; }
+            if (Sequence(baseKey) == null) { missing.Add(baseKey); return null; }
         }
         return baseKey;
     }
@@ -176,7 +167,7 @@ public sealed class ActionAnims
     public string NameAt(Act a, int index)
     {
         if (!lists.TryGetValue(a, out var list) || index < 0 || index >= list.Length || list[index].Length == 0) return null;
-        return Sequence(list[index].ToLowerInvariant(), false);
+        return Sequence(list[index].ToLowerInvariant());
     }
 
     // the body's actor file (female/female.kfm, male/male.kfm: the KFM whose model is the f_body / m_body we load) and its
@@ -297,9 +288,7 @@ public sealed class ActionAnims
                 try { kf = builder.LoadKf($"{bodyDir}/{key}.kf", list[0]); }
                 catch (Exception) { continue; }        // the body has no such sequence
                 aa.AppendXmlKeys(key, kf);
-                var anim = ModelBuilder.BuildAnimation(kf, md);
-                if (!Looping.Contains(a)) anim.LoopMode = Animation.LoopModeEnum.None;
-                lib.AddAnimation(key, anim);
+                lib.AddAnimation(key, ClipCache.Build(kf, md));
                 aa.Kf[key] = kf;
             }
             aa.names[a] = key;
@@ -344,9 +333,9 @@ public sealed class ActionAnims
         if (string.IsNullOrEmpty(seq)) return null;
         prefix ??= "";
         if (played.TryGetValue((prefix, seq), out var key)) return key;
-        hasSequence ??= s => Sequence(s, false) != null;
+        hasSequence ??= s => Sequence(s) != null;
         string name = Ms2.Ui.SequenceResolve.Resolve(seq, prefix, hasSequence);
-        key = name != null ? Sequence(name, false) : null;
+        key = name != null ? Sequence(name) : null;
         played[(prefix, seq)] = key;
         return key;
     }
@@ -356,8 +345,10 @@ public sealed class ActionAnims
     readonly HashSet<string> noKf = new(StringComparer.Ordinal);
     Func<string, bool> hasSequence;
 
-    /// <summary>A sequence by its name (the body's &lt;name&gt;.kf), loaded on first use; null when the body has none.</summary>
-    public string Sequence(string seq, bool loop)
+    /// <summary>A sequence by its name (the body's &lt;name&gt;.kf), loaded on first use; null when the body has none. The clip
+    /// runs by its kf's own cycle (<see cref="ClipCache"/>), as PCBase::PlayAnimation plays every sequence: a state that
+    /// moves on at its end reads <see cref="SequencePass"/>.</summary>
+    public string Sequence(string seq)
     {
         if (string.IsNullOrEmpty(seq) || lib == null) return null;
         string key = seq.ToLowerInvariant();
@@ -367,33 +358,14 @@ public sealed class ActionAnims
         try { kf = builder.LoadKf(BodySequences.Entry(bodyDir, key), seq); }
         catch (Exception) { noKf.Add(key); return null; }
         AppendXmlKeys(key, kf);
-        var anim = ModelBuilder.BuildAnimation(kf, md);
-        anim.LoopMode = loop ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;
-        lib.AddAnimation(key, anim);
+        lib.AddAnimation(key, ClipCache.Build(kf, md));
         Kf[key] = kf;
         return key;
     }
 
-    /// <summary>
-    /// A sequence by its name played as PCBase::PlayAnimation(name, speed, bForce, false) plays it: with the kf's own cycle
-    /// (0 a loop, 1 back and forth, 2 clamped), not a caller's loop flag. The cycle is set on the body's one clip, so a clip an
-    /// earlier caller loaded with another loop mode plays its kf's cycle again from here. Null when the body has none.
-    /// </summary>
-    public string SequenceOwnCycle(string seq)
-    {
-        string key = Sequence(seq, false);
-        if (key == null) return null;
-        SetOwnCycle(key);
-        return key;
-    }
-
-    void SetOwnCycle(string key)
-    {
-        if (lib == null || !lib.HasAnimation(key)) return;
-        Kf.TryGetValue(key, out var kf);
-        SetLoopMode(lib.GetAnimation(key), kf == null || kf.Cycle == 0 ? Animation.LoopModeEnum.Linear
-            : kf.Cycle == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None);
-    }
+    /// <summary>Whether the loaded sequence <paramref name="key"/> loops (its kf's cycle, IsAnimationLooping,
+    /// animationmanager.cpp:365); false for a key not loaded.</summary>
+    public bool Loops(string key) => key != null && Kf.TryGetValue(key, out var kf) && KfCycle.Loops(kf.Cycle);
 
     /// <summary>
     /// Sets a clip's loop mode only when it differs. Every write of Animation.loop_mode emits the clip's changed signal, even
@@ -403,15 +375,6 @@ public sealed class ActionAnims
     public static void SetLoopMode(Animation clip, Animation.LoopModeEnum mode)
     {
         if (clip.LoopMode != mode) clip.LoopMode = mode;
-    }
-
-    /// <summary>A sequence played once to its end (no loop), whatever mode an earlier caller left on the body's one clip.
-    /// Null when the body has none.</summary>
-    public string SequenceOnce(string seq)
-    {
-        string key = Sequence(seq, false);
-        if (key != null) SetLoopMode(lib.GetAnimation(key), Animation.LoopModeEnum.None);
-        return key;
     }
 
     /// <summary>Time of a text key ("begin", "end", ...) in a sequence, or -1.</summary>

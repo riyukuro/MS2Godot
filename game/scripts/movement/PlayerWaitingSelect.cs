@@ -69,12 +69,14 @@ public partial class Player
     {
         kVel = Vector3.Zero;
         if (!WaitingSelect.Active) { Enter(MoveState.Idle); return; }
-        if (WaitingSelectState.ReturnsToIdleOnEnd(WaitingSelect.Sub) && Anim != null && !Anim.IsPlaying())
+        if (WaitingSelectState.ReturnsToIdleOnEnd(WaitingSelect.Sub) && Anim != null && waitingSelectPass.Ended(Anim))
         {
             var next = WaitingSelect.OnEndOfSequence();
             if (next.Changed) ApplyWaitingSelectSub(next);
         }
     }
+
+    SequencePass waitingSelectPass;
 
     void ApplyWaitingSelectSub(WaitingSelectState.SubResult r)
     {
@@ -88,10 +90,14 @@ public partial class Player
         }
         if (!string.IsNullOrEmpty(r.AnimName) && Anims != null && Anim != null)
         {
-            // Equip_Change_Idle_A loops (Cycle 0); Equip_Change_<Part>_A plays once (Cycle 2) so !Anim.IsPlaying() fires EndOfSequence
-            string key = Anims.SequenceOwnCycle(r.AnimName) ?? Anims.Sequence(r.AnimName, r.Sub == WaitingSelectState.SubIdle);
+            // by the kf's own cycle: Equip_Change_Idle_A loops (Cycle 0), Equip_Change_<Part>_A is clamped (Cycle 2), and its
+            // end (EndOfSequence, waitingSelectPass) returns to the idle
+            string key = Anims.Sequence(r.AnimName);
             if (key != null && Anim.HasAnimation(key))
+            {
+                if (r.RestartIfSame || key != CurrentAnim) waitingSelectPass.Start();
                 PlaySequence(key, 1f, restart: r.RestartIfSame);
+            }
         }
         if (r.RestFace) RestFace();
     }

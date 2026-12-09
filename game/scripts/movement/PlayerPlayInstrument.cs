@@ -93,7 +93,7 @@ public partial class Player
                 Enter(MoveState.Idle);
                 return;
         }
-        if (Anim != null && !Anim.IsPlaying())
+        if (Anim != null && instrumentPass.Ended(Anim))
         {
             string next = PlayInstrument.OnEndOfSequence(InstrumentMasteryGrade(), InstrumentRandom);
             if (!string.IsNullOrEmpty(next)) ApplyPlayInstrumentAnim(next, restart: true);
@@ -103,8 +103,12 @@ public partial class Player
     void ApplyPlayInstrumentAnim(string name, bool restart)
     {
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
-        string key = Anims.Sequence(name, false) ?? Anims.Sequence(name, true);
+        string key = Anims.Sequence(name);
         if (key == null || !Anim.HasAnimation(key)) return;
+        if (restart || key != CurrentAnim) instrumentPass.Start();
         PlaySequence(key, PlayInstrument.AnimSpeed, restart: restart);
     }
+
+    /// <summary>The instrument sequence's EndOfSequence (a looping kf's each pass, a clamped one's end).</summary>
+    SequencePass instrumentPass;
 }

@@ -161,6 +161,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
         if (restart) Anim.Seek(0, true);
         Anim.SpeedScale = speed;
         currentAct = -1; currentName = key; lastPos = -1;
+        SequenceBegun();
     }
 
     /// <summary>
@@ -170,7 +171,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     /// </summary>
     void OnHitUpdate(float dt)
     {
-        if (!hitSeqEnded && hitAnim.Length > 0 && currentName == hitAnim && !Anim.IsPlaying())
+        if (!hitSeqEnded && hitAnim.Length > 0 && currentName == hitAnim && (!Anim.IsPlaying() || sequenceWrapped))
         {
             hitSeqEnded = true;
             var end = hit.EndOfSequence(hitPlaying);

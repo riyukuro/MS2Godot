@@ -1257,7 +1257,7 @@ public partial class HudScene
         var motion = r.Motion < r.Level.Motions.Count ? r.Level.Motions[r.Motion] : null;
         // FUN_141525ff0 (mypc.cpp:2557-2563) reads the motion data's sequence from the actor manager (FindSequenceID of
         // m_strSeq), whether or not the skill state plays it
-        if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.Anims?.Sequence(motion.SequenceName, false) is { } seqKey)
+        if (motion != null && !string.IsNullOrEmpty(motion.SequenceName) && me.Anims?.Sequence(motion.SequenceName) is { } seqKey)
             me.Anims.Kf.TryGetValue(seqKey, out seq);
         // :1209-1227 run only when FUN_1417ea570 started the cast (nStarted): never for a state skill (UseStateSkill returns 0,
         // stateskill.cpp:2071) nor when held on water (:1813)

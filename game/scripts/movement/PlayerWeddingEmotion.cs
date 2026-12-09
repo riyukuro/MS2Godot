@@ -59,7 +59,7 @@ public partial class Player
     {
         weddingEmotionLeft = -1;
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) { Enter(MoveState.Idle); return; }
-        string key = Anims.Sequence(name, false);
+        string key = Anims.Sequence(name);
         if (key == null) return;
         PlaySequence(key, 1f, restart: restart);
         weddingEmotionLeft = Anim.GetAnimation(key).Length + System.Math.Max(blendHold, 0f);

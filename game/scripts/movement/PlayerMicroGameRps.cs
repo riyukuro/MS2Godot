@@ -98,7 +98,7 @@ public partial class Player
         string anim = string.IsNullOrEmpty(Rps.Action) ? null : EmotionCast.Animation(FaceEmotion?.Group, Rps.Action, 0);
         if (anim == null) return;
         PlayEmotion(anim, false);
-        if (!EmotionSequenceEnded(dt) || Anims?.Sequence(anim, false) != CurrentAnim) return;
+        if (!EmotionSequenceEnded(dt) || Anims?.Sequence(anim) != CurrentAnim) return;
         var game = RpsGame?.Invoke();
         if (game == null) { LeaveRps(); return; }
         switch (Rps.Sub)

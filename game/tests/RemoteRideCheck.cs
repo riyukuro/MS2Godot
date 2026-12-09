@@ -88,7 +88,7 @@ public partial class RemoteRideCheck : Node3D
         return SyncRecord.From(s);
     }
 
-    string RiderKey(string seq) => rider.Anims.Sequence(seq, true);
+    string RiderKey(string seq) => rider.Anims.Sequence(seq);
 
     public override void _PhysicsProcess(double delta)
     {

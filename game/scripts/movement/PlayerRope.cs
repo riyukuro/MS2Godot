@@ -208,11 +208,15 @@ public partial class Player
                 ropeStepDur = MoveConfig.RopeStepTime;
             }
         }
-        if (Anim.IsPlaying() || ropeEndDone) return;
+        if (!ropePass.Ended(Anim) || ropeEndDone) return;
         ropeEndDone = true;
         if (climbSeq) { rsub = RopeSub.Ended; ropeRestart = true; }
         else if (CurrentAnim == Anims?.Name(Act.PoleTurn) || CurrentAnim == Anims?.Name(Act.PoleTake)) rsub = RopeSub.Idle;
     }
+
+    /// <summary>The rope sequence's EndOfSequence: a clamp's end, a loop's first pass (Pole_Turn_A is a LOOP kf, and the
+    /// turn still returns to the idle at its first end).</summary>
+    SequencePass ropePass;
 
     void RopeAnimation()
     {
@@ -232,6 +236,7 @@ public partial class Player
         {
             ropeRestart = false;
             ropeEndDone = false;
+            ropePass.Start();
             if (a is Act.PoleUp or Act.PoleDown) ropeBegan = false;
         }
         PlayAct(a.Value, restart: restart);

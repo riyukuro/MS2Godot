@@ -79,8 +79,8 @@ public partial class HitPickCheck : Node3D
         public string Expected(string name, string prefix)
         {
             var anims = Anims;
-            string seq = Ms2.Ui.SequenceResolve.Resolve(name, prefix?.ToLowerInvariant(), n => anims.Sequence(n, false) != null);
-            return seq != null ? anims.Sequence(seq, false) : "";
+            string seq = Ms2.Ui.SequenceResolve.Resolve(name, prefix?.ToLowerInvariant(), n => anims.Sequence(n) != null);
+            return seq != null ? anims.Sequence(seq) : "";
         }
     }
 

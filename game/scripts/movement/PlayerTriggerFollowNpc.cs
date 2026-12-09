@@ -47,7 +47,7 @@ public partial class Player
     /// (vfunc_19) and turned to its rotation at once (SetRotationAndTargetYaw), and when the npc's sequence key is set and
     /// differs from the last one, the pc plays Jump_Down_A for the jump keys (-2, -3) or its own sequence of that key
     /// (NiActorManager::GetSequenceData on the pc's body), at speed 1 without bForce (PCBase::PlayAnimation(name, 1, false,
-    /// false)): the kf's own cycle decides whether it loops (<see cref="ActionAnims.SequenceOwnCycle"/>); on a mount the ridee
+    /// false)): the kf's own cycle decides whether it loops (<see cref="ClipCache"/>); on a mount the ridee
     /// plays it.
     /// </summary>
     void TriggerFollowNpcUpdate()
@@ -62,7 +62,7 @@ public partial class Player
         string name = key is -2 or -3 ? "Jump_Down_A" : Anims?.SequenceName(key);
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
         if (Mount != null) { Mount.PlaySequenceOwnCycle(name); return; }
-        string seq = Anims.SequenceOwnCycle(name);
+        string seq = Anims.Sequence(name);
         if (seq != null) PlaySequence(seq, 1f, restart: false);
     }
 }

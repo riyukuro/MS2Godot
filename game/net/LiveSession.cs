@@ -626,7 +626,7 @@ public partial class LiveSession : Node
         Ms2.Net.Replay.ActorFrame.Run(ref frame);
         SyncOwnStateCast();
         if (player == null || !IsInstanceValid(player)) return;
-        player.SetStateSequence(ownStateExit.Played, ownStateExit.PlayedLoops, ownStateExit.PlayedIsAction, ownStateExit.Plays);
+        player.SetStateSequence(ownStateExit.Played, ownStateExit.PlayedIsAction, ownStateExit.Plays);
         player.SetSpawnHidden(ownStateExit.Hidden);
         player.SetAnimationPaused(ownStateExit.Paused);
         if (ownStateExit.TakeEffect() is { } fx) PlayOwnEffect(fx);

@@ -82,7 +82,7 @@ public partial class PlayerTriggerEmotionCheck : Node3D
         Steps(60);
         string a = pc.Anims.Name(Act.JumpLand, ""), b = pc.Anims.Name(Act.Idle, "");
         Expect(a != null && b != null, $"sequence names {a} / {b}");
-        float lenA = (float)pc.Anim.GetAnimation(pc.Anims.Sequence(a, false)).Length;
+        float lenA = (float)pc.Anim.GetAnimation(pc.Anims.Sequence(a)).Length;
         sent.Clear();
         var at = pc.GlobalPosition;
         pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { a, b }, 0, 0, 0, false));
@@ -106,7 +106,7 @@ public partial class PlayerTriggerEmotionCheck : Node3D
     void Timed()
     {
         string a = pc.Anims.Name(Act.JumpLand, "");
-        float lenA = (float)pc.Anim.GetAnimation(pc.Anims.Sequence(a, false)).Length;
+        float lenA = (float)pc.Anim.GetAnimation(pc.Anims.Sequence(a)).Length;
         int durationMs = Mathf.CeilToInt(lenA * 1000 * 2.5f);
         pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { a }, 0, 0, 0, false));
         Steps(2);

@@ -179,7 +179,7 @@ public sealed class Mount
     /// <summary>
     /// PCBase::PlayAnimation(name, 1, false, false) on the ridee, as StateTriggerFollowNpc::vfunc_3 plays the npc's sequence
     /// (stateemotionidle.cpp:551-559): the kfm sequence of that name with the kf's own cycle deciding whether it loops (as
-    /// <see cref="ActionAnims.SequenceOwnCycle"/> for the pc), not started again while it is the one playing. False when the
+    /// every pc clip runs, <see cref="ClipCache"/>), not started again while it is the one playing. False when the
     /// mount's kfm has no sequence of the name (nothing plays, as GetSequenceData finds none).
     /// </summary>
     public bool PlaySequenceOwnCycle(string seq)
@@ -725,7 +725,7 @@ public partial class Player
         var m = Mount;
         if (!SkillSequencePlaying()) MountStateAnimation(m);
         var (rs, rsub) = RideeStateIds;
-        var key = Anims?.Sequence(Ms2.Net.Replay.StateRideAnim.For(rs, rsub, m.Data.Rider, RunX), true);
+        var key = Anims?.Sequence(Ms2.Net.Replay.StateRideAnim.For(rs, rsub, m.Data.Rider, RunX));
         if (key != null && key != CurrentAnim) PlaySequence(key, 1f, false);
     }
 

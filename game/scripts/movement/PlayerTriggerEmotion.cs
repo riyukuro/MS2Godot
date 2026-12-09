@@ -54,7 +54,7 @@ public partial class Player
         triggerEmotionLeft = -1;
         if (Mount != null) { PlayMountTriggerEmotion(Mount, name); return; }
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
-        string key = Anims.Sequence(name, false);
+        string key = Anims.Sequence(name);
         if (key == null)
         {
             if (MissingTriggerEmotions.Add($"{Anims.BodyDir}/{name}"))
