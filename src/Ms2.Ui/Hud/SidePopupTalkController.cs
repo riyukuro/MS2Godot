@@ -57,6 +57,10 @@ public sealed class SidePopupTalkController : UiController
     public Func<(bool Mute, float MovieVolume)?> SoundState;
     /// <summary>SetMinimapAndQuestGuideVisible (@0x140e886f0): the minimap and the quest guide shown or hidden.</summary>
     public Action<bool> MinimapAndQuestGuideVisible;
+
+    /// <summary>A popup of kind 1 (a movie) was added: popupTalk stops the movie player and plays the movie again in the same call, so
+    /// a movie shown again starts from its beginning (the host restarts its player).</summary>
+    public Action MoviePopupShown;
     /// <summary>CEffectService::PlayVoiceAt at the local player: the effect id, 0 for none.</summary>
     public Func<string, int> PlayVoice;
     /// <summary>CEffectService FUN_1411a6060.</summary>
@@ -288,7 +292,7 @@ public sealed class SidePopupTalkController : UiController
         LastPopup = members;
         var obj = Host.Obj(members.Select(kv => (kv.Key, kv.Value)).ToArray());
         Host.Invoke(Host.Entity, "addPopup", obj);
-        if (p.Kind == 1) MinimapAndQuestGuideVisible?.Invoke(false);
+        if (p.Kind == 1) { MoviePopupShown?.Invoke(); MinimapAndQuestGuideVisible?.Invoke(false); }
     }
 
     /// <summary>vfunc_28 (@0x140e87420): onHideComplete, onPlayVoice, onPlaySound and the two enter buttons.</summary>

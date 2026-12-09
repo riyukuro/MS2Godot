@@ -15,6 +15,7 @@ public partial class HudScene
 {
     SidePopupTalkController sidePopup;     // kept across relayouts, as the client's object
     MovieDialog sidePopupMovie;
+    MovieVideo sidePopupVideo;
     Action unwatchSidePopup;
 
     void SidePopupPane()
@@ -26,6 +27,7 @@ public partial class HudScene
             ReplaceObjectAndValueWords = SidePopupWords(),
             SoundState = () => (GameOptions.Current.SoundOption.MuteAll, GameOptions.Current.SoundOption.MovieVolume),
             MinimapAndQuestGuideVisible = SetMinimapAndQuestGuideVisible,
+            MoviePopupShown = () => sidePopupVideo?.Restart(),
             PlayVoice = voice =>
             {
                 // CEffectService::PlayVoiceAt at the local player (pPlayer->vfunc_18, its position)
@@ -193,7 +195,7 @@ public partial class HudScene
         if (sidePopupMovie != null) return;
         sidePopupMovie = new MovieDialog(assets, sidePopup, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(sidePopupMovie);
-        sidePopupMovie.AddChild(MovieVideo.ForSidePopup(sidePopupMovie, assets.Packs));
+        sidePopupMovie.AddChild(sidePopupVideo = MovieVideo.ForSidePopup(sidePopupMovie, assets.Packs));
     }
 
     /// <summary>UIHeadUpDisplay::vfunc_3 (@0x140e878f0, uisidepopuptalk_1.cpp:189): unload the movie on field leave (uiservice.cpp:890).</summary>
@@ -202,6 +204,7 @@ public partial class HudScene
         if (sidePopupMovie == null) return;
         var m = sidePopupMovie;
         sidePopupMovie = null;
+        sidePopupVideo = null;
         if (!IsInstanceValid(m)) return;
         m.Host.Unload();
         m.GetParent()?.RemoveChild(m);

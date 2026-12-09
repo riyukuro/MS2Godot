@@ -58,6 +58,15 @@ public partial class MovieVideo : Node2D
         return null;
     }
 
+    /// <summary>The movie plays again from its start: VideoPlayer.play on a url that is the one already playing restarts the stream
+    /// (the client's netStream.play), and Sync only sees the state between frames, where the url has not changed. The next Sync plays it.</summary>
+    public void Restart()
+    {
+        if (url == null) return;
+        url = null;
+        player.Stop();
+    }
+
     /// <summary>The VideoPlayer's m_netStream.</summary>
     AsNetStream Stream(object v) => Field(v, "m_netStream") as AsNetStream;
 
