@@ -1591,8 +1591,7 @@ public partial class HudScene
                 ownLoopEndKey);
             double tc = ownComboKeys.Next(prev, pos);
             double tt = ownTagKeys.Next(prev, pos);
-            double t = tk < 0 ? tc : tc < 0 ? tk : Math.Min(tk, tc);
-            if (tt >= 0 && (t < 0 || tt < t)) t = tt;
+            double t = SkillLoop.FirstKey(tk, tc, tt);
             if (t < 0) return true;
             if (OwnFxTrace) GD.Print($"fx: own key {t:0.###} ({prev:0.###}..{pos:0.###}) tag {tt == t} text {tk == t} combo {tc == t} point {ownPointTime == t} inLoop {ownLoop.InLoop} loop {ownLoop.Loop}");
             if (tt == t) OwnTagEffects(t);

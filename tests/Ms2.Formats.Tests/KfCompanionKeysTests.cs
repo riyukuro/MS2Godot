@@ -37,9 +37,9 @@ public class KfCompanionKeysTests
     public void TheFirstElementOfEachNameByCaseKeepsItsKeysWithText()
     {
         var map = KfCompanionKeys.Parse(XDocument.Parse(Xml));
-        Assert.That(map["Attack_01_A"], Is.EqualTo(new List<(double, string)> { (0.36, "p0"), (0.8, "p1") }));
+        Assert.That(map["Attack_01_A"], Is.EqualTo(new List<(double, string)> { (0.36f, "p0"), (0.8f, "p1") }), "times in float, as NiTextKey");
         Assert.That(map.ContainsKey("Attack_02_A"), Is.False, "the element name is matched by case");
-        Assert.That(map["attack_02_a"], Is.EqualTo(new List<(double, string)> { (0.2, "p0") }));
+        Assert.That(map["attack_02_a"], Is.EqualTo(new List<(double, string)> { (0.2f, "p0") }));
         Assert.That(KfCompanionKeys.Parse(XDocument.Parse("<other><Attack_01_A><key text=\"p0\" time=\"1\"/></Attack_01_A></other>")), Is.Empty,
             "a root other than ms2");
     }
@@ -61,7 +61,7 @@ public class KfCompanionKeysTests
         var map = KfCompanionKeys.Parse(XDocument.Parse(Xml));
         var own = new List<(double, string)> { (0, "start"), (1.2, "end") };
         Assert.That(KfCompanionKeys.Join(own, @".\Attack_01_A.kf", map),
-            Is.EqualTo(new List<(double, string)> { (0, "start"), (1.2, "end"), (0.36, "p0"), (0.8, "p1") }));
+            Is.EqualTo(new List<(double, string)> { (0, "start"), (1.2, "end"), (0.36f, "p0"), (0.8f, "p1") }));
         Assert.That(KfCompanionKeys.Join(own, "Idle_A.kf", map), Is.EqualTo(own));
         Assert.That(KfCompanionKeys.Join(own, "Attack_01_A.kf", null), Is.EqualTo(own));
     }
