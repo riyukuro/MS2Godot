@@ -424,11 +424,25 @@ public sealed class CubeCellMap : ICubeCells
     /// facing does not move it: the point moved by half a cell on x and y, <see cref="CubeCell.InFrontOf"/>) is one of the
     /// last <see cref="RebuildBuildCells"/>. The debug pass (DAT_143ae0fb4) and the massive construction pass are the caller's.
     /// </summary>
-    public bool InBuildCells(Vector3 pcPoint)
+    public bool InBuildCells(Vector3 pcPoint) => InBuildCells(pcPoint, 0f, 0f, 0);
+
+    /// <summary>
+    /// FUN_1410cdd80 (@0x1410cdd80, cubemapinformationservice_3.cpp:2340-2353) without its debug (DAT_143ae0fb4) and massive
+    /// construction (FUN_1408a07b0) passes, which are the caller's: FUN_1410b7ba0(<paramref name="from"/>, the rotation,
+    /// -<paramref name="dist"/>, snap 0) (<see cref="CubeCell.InFrontOf"/>, the rotation does not move a snap 0 point), its
+    /// cell (FUN_1408a1430) raised by <paramref name="dz"/> cells, is one of the last <see cref="RebuildBuildCells"/> (f298).
+    /// The lift step and the construction guide's move ask it with 200 (cubecraft_2.cpp:1440-1443, cubecraft_1.cpp:874).
+    /// </summary>
+    public bool InBuildCells(Vector3 from, float rotZDegrees, float dist, int dz)
     {
-        var c = CubeCell.Of(CubeCell.InFrontOf(pcPoint, 0f, -0f, 0));
-        return buildCells.Contains(CubeCell.Key(c.X, c.Y, c.Z));
+        var c = CubeCell.Of(CubeCell.InFrontOf(from, rotZDegrees, -dist, 0));
+        return buildCells.Contains(CubeCell.Key(c.X, c.Y, c.Z + dz));
     }
+
+    /// <summary>FUN_1410cdf60 (@0x1410cdf60, cubemapinformationservice_3.cpp:1625-1631): the cell <paramref name="cell"/>
+    /// moved by <paramref name="dz"/> cells is one of the last <see cref="RebuildBuildCells"/> (f298); no debug or massive
+    /// pass. The lift step asks it with the cell in front at the lift (cubecraft_2.cpp:1447-1450).</summary>
+    public bool InBuildCells((int X, int Y, int Z) cell, int dz) => buildCells.Contains(CubeCell.Key(cell.X, cell.Y, cell.Z + dz));
 
     /// <summary>
     /// FUN_1410d27c0 (@0x1410d27c0, :4603-4665): the first group in fd8's (ascending) order whose (group, field) plot is the

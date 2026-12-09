@@ -335,6 +335,23 @@ public sealed class CubeCraftState
         /// <summary>m_spGuide is set: the guide's item model was made for <see cref="Item"/> (FUN_1410a2a60 found its item
         /// data). The host does not load the model itself (STILL-OPEN below); its load is taken to succeed.</summary>
         public bool HasModel { get; internal set; }
+        /// <summary>PCBase m_fBF0 (FUN_1410a7600 / FUN_1410a77e0, cubecraft_1.cpp:1498-1507; 0 from the ctor, pcbase.cpp:791):
+        /// the guide's rise speed, 10 at the create (:550), +6 / -6 from a lift step (cubecraft_2.cpp:1194, :1216), 0 once
+        /// the float settles in a new band (<see cref="FloatStep"/>).</summary>
+        public float RiseSpeed;
+        /// <summary>StateFloat m_nBand (UpdateBand @0x1417c8560, statefloat.cpp:87-94): (int)((z - 200) / 150) when last
+        /// settled.</summary>
+        public int Band;
+        /// <summary>StateFloat m_bBandChanged: the guide left <see cref="Band"/> since it last settled.</summary>
+        public bool BandChanged;
+
+        public void UpdateBand()
+        {
+            Band = BandOf(Position.Z);
+            BandChanged = false;
+        }
+
+        internal static int BandOf(float z) => (int)((z - 200f) / 150f);
     }
 
     /// <summary>What <see cref="UpdateGuideItem"/> asks of the guide's bird head (<c>UIBirdHead</c>).</summary>
@@ -389,17 +406,73 @@ public sealed class CubeCraftState
     /// kept, the item id is stored; vfunc_127 (:762) then sets it as the pc's guide 0. The caller has found the owner (the
     /// client drops the packet without one). A craft already running in cube mode 1 takes the guide's cell on its next <see cref="Update"/>.
     /// The local owner's bird head is the host's (<see cref="UpdateGuideItem"/>, Hud.BirdHeadController).
+    /// FUN_1410a77e0(this, 10) (:550) gives it the rise speed <see cref="CreateRiseSpeed"/>, and its StateFloat (state 0x24,
+    /// vfunc_4 runs UpdateBand) starts in the band of that point: <see cref="FloatStep"/> lifts it into the next band.
     /// STILL-OPEN: the model, god mode info, the guide camera focus.</summary>
     public ConstructionGuide CreateGuide(int guideId, long ownerUid, Vector3 ownerPoint, Vector3 direction, int itemId)
     {
         var g = new ConstructionGuide
         {
             Id = guideId, OwnerUid = ownerUid, Position = new Vector3(ownerPoint.X, ownerPoint.Y, ownerPoint.Z + 50f),
-            Direction = direction, ItemId = itemId,
+            Direction = direction, ItemId = itemId, RiseSpeed = CreateRiseSpeed,
         };
+        g.UpdateBand();
         Guide = g;
         return g;
     }
+
+    /// <summary>The construction guide's rise speed at its create (FUN_1410a77e0(this, 10.0f), cubecraft_1.cpp:550).</summary>
+    public const float CreateRiseSpeed = 10f;
+    /// <summary>The rise speed a lift step gives the construction guide (FUN_1410a77e0(guide, 6.0f / -6.0f),
+    /// cubecraft_2.cpp:1194, :1216).</summary>
+    public const float LiftRiseSpeed = 6f;
+
+    /// <summary>
+    /// The own construction guide's StateFloat each frame (StateFloat::vfunc_3 @0x1417c8310, statefloat.cpp:74-85, for an owner whose vfunc_63 holds), the
+    /// rise only: FUN_1417c85d0 (@0x1417c85d0, :97-145) does nothing at a rise speed of 0 (IsNearlyEqual); else a band other
+    /// than the settled one marks the band changed, and the construction guide (FUN_141671b20, class 0x6200050, so no 0.9
+    /// decay) stops once the band changed and its height above 200 is 50 to 100 into a band (fmodf, fabsf): speed 0 and the
+    /// band settles there. The rise is speed x <paramref name="seconds"/>, at most 0.5 a frame either way, in the move's
+    /// 1/100 units (PCBase::vfunc_68, pcbase.cpp:1761): world units x 100. CConstructionGuideObject::vfunc_68 (@0x1410a3b20,
+    /// cubecraft_1.cpp:864-885) then puts a local guide back where it was when its new point is not a build cell
+    /// (FUN_1410cdd80 with 200 and no offset; <see cref="CubeBuildContext.Massive"/> passes), the speed kept.
+    /// Returns whether the guide moved. No allocation.
+    /// STILL-OPEN: the guide's own flight (the move input and camera, StateFloat's kWorld x pVel, the physics controller's
+    /// cube collision) and the GuideObjectSync it sends; a remote guide's float (its sync sets m_fa4, cubecraft_1.cpp:441).
+    /// </summary>
+    public bool FloatStep(double seconds)
+    {
+        var g = Guide;
+        if (g == null || Owner is not { IsLocal: true }) return false;
+        float speed = g.RiseSpeed;
+        if (MathF.Abs(speed) <= 1e-4f) return false;
+        float z = g.Position.Z;
+        if (ConstructionGuide.BandOf(z) != g.Band) g.BandChanged = true;
+        float into = MathF.Abs((z - 200f) % 150f);
+        if (into > 50f && into < 100f && g.BandChanged)
+        {
+            speed = 0f;
+            g.UpdateBand();
+        }
+        float rise = 0f;
+        if (speed > 0f) rise = MathF.Min((float)(speed * seconds), 0.5f);
+        else if (speed < 0f) rise = MathF.Max((float)(speed * seconds), -0.5f);
+        g.RiseSpeed = speed;
+        if (rise == 0f) return false;
+        var before = g.Position;
+        g.Position = new Vector3(before.X, before.Y, before.Z + rise * 100f);
+        if (!GuideInBuildCells(g, 0))
+        {
+            g.Position = before;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>FUN_1410cdd80(guide vfunc_18, vfunc_20, 200, (0, 0, <paramref name="dz"/>)) with its massive construction
+    /// pass (FUN_1408a07b0, <see cref="CubeBuildContext.Massive"/>); no cube map: false.</summary>
+    bool GuideInBuildCells(ConstructionGuide g, int dz) =>
+        BuildContext is { } ctx && (ctx.Massive || ctx.Cubes?.InBuildCells(g.Position, g.Direction.Z, 200f, dz) == true);
 
     /// <summary>What <see cref="RemoveGuide"/> asks the host to do.</summary>
     public enum GuideRemoval
@@ -584,32 +657,47 @@ public sealed class CubeCraftState
 
     /// <summary>
     /// The wheel in cube mode: UGCKeyController::vfunc_6 (@0x140ef2ef0, uiugccubepalettedialog.cpp:2207, only in cube mode,
-    /// FUN_140ef4970) to UGCKeyMode1::vfunc_7 (@0x140ef22d0, :2049-2058), the mode the controller starts in: forward
-    /// FUN_140ef3f70 -> FUN_1410ac1c0 (cubecraft_2.cpp:1178-1199), back FUN_140ef3fc0 -> FUN_1410ac380 (:1201-1222), each on
-    /// the active craft (GetActiveCubeCraft). The step is allowed by FUN_1410ae960 (:1407-1450); else the common notice
-    /// <see cref="LiftUpRefusedText"/> or <see cref="LiftDownRefusedText"/> (the returned id; 0 when the lift moved or
-    /// there is no craft). Craft mode 2 (a carried lift): the cell in front at the lift (GetCellInFrontOfActor with m_fLift)
-    /// may be fewer than <paramref name="limitUp"/> cells above the one at 0 (CubeLiftHeightLimitUp) to go up, fewer than
-    /// <paramref name="limitDown"/> below it (CubeLiftHeightLimitDown) to go down.
-    /// STILL-OPEN: the other craft modes test the cube map's column (FUN_1410cdf60) or the construction guide's sweep
-    /// (FUN_1410cdd80, HasLift) and move that guide (FUN_1410a77e0); they refuse here. Mode 1's palette dialog must exist
-    /// (GetUGCCubePaletteDialog(0x4f16)); it is not ported, and the step does not ask for it. The F1-F3 key modes
-    /// (UGCKeyController::vfunc_0) are not ported: the wheel is mode 1's.
+    /// FUN_140ef4970) to UGCKeyMode1::vfunc_7 (@0x140ef22d0, :2049-2058, only while the palette 0x4f16 is open: the host's),
+    /// the mode the controller starts in (:2139-2142): forward FUN_140ef3f70 -> FUN_1410ac1c0 (cubecraft_2.cpp:1178-1199),
+    /// back FUN_140ef3fc0 -> FUN_1410ac380 (:1201-1222), each on the active craft (GetActiveCubeCraft). The step is allowed
+    /// by FUN_1410ae960 (:1407-1450); else the common notice <see cref="LiftUpRefusedText"/> or
+    /// <see cref="LiftDownRefusedText"/> (the returned id; 0 when the lift moved or there is no craft).
+    /// <list type="bullet">
+    /// <item>Craft mode 2 (a carried lift): the cell in front at the lift (GetCellInFrontOfActor with m_fLift) may be fewer
+    /// than <paramref name="limitUp"/> cells above the one at 0 (CubeLiftHeightLimitUp) to go up, fewer than
+    /// <paramref name="limitDown"/> below it (CubeLiftHeightLimitDown) to go down.</item>
+    /// <item>Another craft mode with the pc's construction guide (HasLift, the build and design modes' cube mode 1):
+    /// FUN_1410cdd80 from the guide's point with 200, one cell up (0, 0, 1) to go up, two down (0, 0, -2) to go down; a
+    /// massive construction passes both.</item>
+    /// <item>Another craft mode without the guide: FUN_1410cdf60 on the cell in front at the lift, one up or one down.</item>
+    /// </list>
+    /// An allowed step moves m_fLift by a cell (AdjustLift @0x1410aa060, :590-596); then a guide whose sweep the same offset
+    /// passes again rises (+6) or sinks (-6) (FUN_1410a77e0, :1191-1196, :1213-1218), which <see cref="FloatStep"/> plays out
+    /// to the next band. The debug pass DAT_143ae0fb4 (both allowed) is never set.
     /// </summary>
     public int LiftStep(bool up, int limitUp, int limitDown)
     {
         var c = Current;
         var o = Owner;
         if (!InCubeMode || c == null || o == null || !o.IsLocal) return 0;
-        bool can = false;
+        bool can;
+        var g = Guide;
+        int sweep = up ? 1 : -2;
         if (c.Mode == 2)
         {
             int floor = CubeCell.Of(CubeCell.InFrontOf(o.Point, o.RotZ, 0f, 1)).Z;
             int top = CubeCell.Of(CubeCell.InFrontOf(o.Point, o.RotZ, c.Lift, 1)).Z;
             can = up ? top - floor < limitUp : floor - top < limitDown;
         }
+        else if (g != null) can = GuideInBuildCells(g, sweep);
+        else
+        {
+            var top = CubeCell.Of(CubeCell.InFrontOf(o.Point, o.RotZ, c.Lift, 1));
+            can = BuildContext?.Cubes?.InBuildCells(top, up ? 1 : -1) == true;
+        }
         if (!can) return up ? LiftUpRefusedText : LiftDownRefusedText;
         c.Lift += up ? CubeCell.Size : -CubeCell.Size;
+        if (g != null && GuideInBuildCells(g, sweep)) g.RiseSpeed = up ? LiftRiseSpeed : -LiftRiseSpeed;
         return 0;
     }
 

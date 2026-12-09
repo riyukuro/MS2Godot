@@ -31,13 +31,16 @@ public partial class LiveSession
         (Constants()?.Int("CubeLiftHeightLimitUp", 2) ?? 2, Constants()?.Int("CubeLiftHeightLimitDown", 2) ?? 2);
 
     /// <summary>UGCKeyController::vfunc_6 (uiugccubepalettedialog.cpp:2207): the wheel, while the own pc is in cube mode and
-    /// the event reached the field (no dialog took it, FUN_1422aeed0(2) == 0). The camera zoom still reads the wheel.</summary>
+    /// the event reached the field (no dialog took it, FUN_1422aeed0(2) == 0), to the controller's key mode. The mode is
+    /// UGCKeyMode1 from the ctor (:2139-2142; F1-F3 switch it, :2145-2159, not ported), whose wheel (vfunc_7, :2049-2058)
+    /// steps only while GetUGCCubePaletteDialog(0x4f16) finds the palette (<see cref="PaletteHotKey"/> set). The camera
+    /// zoom still reads the wheel.</summary>
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is not InputEventMouseButton { Pressed: true } mb || !CubeCraft.InCubeMode) return;
         if (mb.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown)) return;
         if (Ms2Godot.Ui.As3View.AnyMouseOverUi(GetViewport())) return;
-        var (up, down) = LiftLimits;
+        if (PaletteHotKey == null) return;
         CubeLiftStep(mb.ButtonIndex == MouseButton.WheelUp);
     }
 
