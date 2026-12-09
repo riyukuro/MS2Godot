@@ -1627,7 +1627,7 @@ public partial class FieldText : Node2D
             var rect = new Rect2((float)box.X, (float)box.Y, (float)box.W, (float)box.H);
             bool html = tf.RenderHtml is { } h && !(h.Length > 1 && h[0] == '$');
             string source = html ? tf.RenderHtml : tf.Text;
-            node = pool?.Take(scope, def, key, source, html);
+            node = pool?.Claim(scope, def, key, source, html);
             version = -1;
             if (node != null)
             {
@@ -1727,7 +1727,7 @@ public partial class FieldText : Node2D
         public const int Max = 48;
 
         /// <summary>How many fields took a kept node (tests).</summary>
-        public static int Taken;
+        public static int Claimed;
 
         internal void Put(UiScope scope, JsonObject def, Look look, TextNode node)
         {
@@ -1736,7 +1736,7 @@ public partial class FieldText : Node2D
         }
 
         /// <summary>A kept node of this look, the one that shows <paramref name="source"/> when there is one; null when none.</summary>
-        internal TextNode Take(UiScope scope, JsonObject def, Look look, string source, bool html)
+        internal TextNode Claim(UiScope scope, JsonObject def, Look look, string source, bool html)
         {
             int at = -1;
             for (int i = kept.Count - 1; i >= 0; i--)
@@ -1750,7 +1750,7 @@ public partial class FieldText : Node2D
             if (at < 0) return null;
             var n = kept[at].Node;
             kept.RemoveAt(at);
-            Taken++;
+            Claimed++;
             return n;
         }
 
