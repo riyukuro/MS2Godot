@@ -254,7 +254,18 @@ public sealed class FieldNpcs
         public bool PlayAnimation(string sequence) => PlayAnimation(sequence, false);
 
         /// <summary>As <see cref="PlayAnimation(string)"/>; with <paramref name="force"/> (bForce true, a breakable's idle,
-        /// breakableobject.cpp:302) the sequence already the target starts again from its first frame.</summary>
+        /// breakableobject.cpp:302) the sequence already the target starts again from its first frame.
+        /// <para>A kfm chain transition from the sequence it is on to the target plays the chain's sequences first, as
+        /// NiActorManager::Update does (NiActorManager.cpp:626-664): the chain's ids are queued before the target and the head
+        /// plays now; an item of MAX_DURATION (NiKFMTool.cpp:28) runs to its "end" text key, which is its last frame for every
+        /// chain item of the map models and npc models (583 chain transitions, 167 kfms, restore data: 629 of 632 items
+        /// MAX_DURATION, all clamped, end key = length; the 3 with a set duration are npc moves this actor does not play).
+        /// So the queued sequence starts when the one before it ends (Interaction_bridge_A01: off to on through _start, the
+        /// raise; on to off through _end). A new target cancels a chain still running (SetTargetAnimation's m_bChainActive
+        /// reset, NiActorManager.inl:79-86): the play clears the queue. A forced target (Reset first, m_eCurID invalid)
+        /// takes no transition; so does a trigger state the field restores on entry (FieldTriggers.Restoring: the actor has no
+        /// current sequence yet, so NiActorManager::Update activates the target directly). <see cref="Sequence"/> is the
+        /// target from the call on (m_eTargetID).</para></summary>
         public bool PlayAnimation(string sequence, bool force)
         {
             if (sequence != null && sequence == Sequence && !force) return true;
@@ -263,15 +274,56 @@ public sealed class FieldNpcs
             // a stopped (unseen) player first takes the time it missed, then changes sequence from there
             owner.Gate?.Settle(player);
             owner.Gate?.Widen(player, owner.ReachOf(model.md, a), a);
-            var name = new StringName(sequence.ValidateNodeName());
             var lib = player.GetAnimationLibrary("");
-            if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
-            player.Play(name);
+            var chain = force ? null : ChainTo(sequence);
+            var name = Add(lib, sequence, a);
+            if (chain == null) player.Play(name);
+            else
+            {
+                StringName head = null;
+                foreach (var (id, _) in chain)
+                {
+                    var seq = model.kfm.ById(id);
+                    var c = seq == null ? null : owner.Anim(model, seq.Name, byCycle: true);
+                    if (c == null) continue;
+                    owner.Gate?.Widen(player, owner.ReachOf(model.md, c), c);
+                    var cn = Add(lib, seq.Name, c);
+                    if (head == null) { head = cn; player.Play(cn); }
+                    else player.Queue(cn);
+                }
+                if (head == null) player.Play(name);
+                else player.Queue(name);
+            }
             if (force) player.Seek(0, true);
             else owner.Gate?.Played(player);
             Sequence = sequence;
             SequenceLength = a.Length;
             return true;
+        }
+
+        static StringName Add(AnimationLibrary lib, string sequence, Godot.Animation a)
+        {
+            var name = new StringName(sequence.ValidateNodeName());
+            if (!lib.HasAnimation(name)) lib.AddAnimation(name, a);
+            return name;
+        }
+
+        /// <summary>The chain of the kfm's transition from the sequence the player is on (m_eCurID: a chain item while a chain
+        /// runs) to <paramref name="target"/>, or null when that transition is not a chain.</summary>
+        IReadOnlyList<(int Id, float Duration)> ChainTo(string target)
+        {
+            var cur = player.AssignedAnimation;   // a clamped sequence that ended stays assigned (its pose holds)
+            if (string.IsNullOrEmpty(cur) || !player.HasAnimation(cur)
+                || !owner.kfEntryOf.TryGetValue(player.GetAnimation(cur), out var from)) return null;
+            int src = -1, dest = -1;
+            foreach (var s in model.kfm.Sequences)
+            {
+                if (s.Name == from.SeqName) src = s.Id;
+                if (s.Name == target) dest = s.Id;
+            }
+            if (src < 0 || dest < 0 || src == dest) return null;
+            var t = model.kfm.GetTransition(src, dest);
+            return t.Type == KfmFile.TransitionType.Chain && t.Chain.Count > 0 ? t.Chain : null;
         }
     }
 

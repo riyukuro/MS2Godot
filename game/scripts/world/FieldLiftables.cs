@@ -18,14 +18,21 @@ namespace Ms2Godot.World;
 /// The quest effect (<see cref="LiftableObjects.QuestEffectSet"/>, SetEffectEnabled @0x141447910, liftableobject.cpp:242-263) plays
 /// CommonResource EFFECT_LIFTABLE_QUEST_EFFECT (+0x350) as a kept effect through the field's effect service, at the lift
 /// entity's place, while <see cref="LiftableObjects.UpdateConditions"/> keeps it on (<see cref="Bind"/>).
-/// STILL-OPEN: SetState's collision groups (9 when active, 5 when lifted, :298-304) and the entity's shadow, which the
-/// fade drops with the instances here; a lift bound to a placed cube's entity (cubemapinformationservice_3.cpp:5689-5694),
+/// SetState also moves the entity's colliders (CPhysXHelper::SetEntityCollisionGroup, liftableobject.cpp:298-305): to
+/// group 9 for states 0 and 2, to group 5 for state 1. A PC's moves meet groups 0x399 (pc.cpp:804-805), so a picked-up
+/// lift stops blocking the way. Its own body (FieldBuilder.LiftableColliders) switches with one layer set per state, none
+/// per frame. A removed lift's entity goes, and its colliders with it.
+/// The action key's highlight (<see cref="LiftableObjects.HighlightSet"/>) outlines the lift's drawn instances
+/// (<see cref="DrawsOf"/>, world/FieldInteractDraws.HighlightLift).
+/// STILL-OPEN: the entity's shadow, which the fade drops with the instances here; a lift bound to a placed cube's entity (cubemapinformationservice_3.cpp:5689-5694),
 /// as the placed cubes have no entity here; a lift whose model is drawn as an animated prop (world/FieldProps, counted in
 /// the field load's "lifts" line) is not faded.
 /// </summary>
 public sealed class FieldLiftables
 {
     readonly Dictionary<string, (int Id, TriggerFade.Target Target)> targets = new(System.StringComparer.Ordinal);
+    readonly Dictionary<string, FieldBuilder.TriggerCollider> colliders = new(System.StringComparer.Ordinal);
+    readonly Dictionary<string, List<(MultiMesh Mm, int Index, Transform3D Xf)>> drawn = new(System.StringComparer.Ordinal);
     readonly LiftableObjects lifts;
 
     /// <summary>The node that runs the fades, in the tree with the field.</summary>
@@ -34,9 +41,13 @@ public sealed class FieldLiftables
     public int Count => targets.Count;
 
     public FieldLiftables(LiftableObjects lifts, IReadOnlyDictionary<FieldEntity, List<(MultiMesh Mm, int Index)>> meshDraws,
-                          IReadOnlyDictionary<FieldEntity, List<FieldBuilder.FadeDraw>> fadeDraws)
+                          IReadOnlyDictionary<FieldEntity, List<FieldBuilder.FadeDraw>> fadeDraws,
+                          IReadOnlyDictionary<FieldEntity, FieldBuilder.TriggerCollider> liftColliders = null)
     {
         this.lifts = lifts;
+        if (liftColliders != null)
+            foreach (var (e, c) in liftColliders)
+                if (!string.IsNullOrEmpty(e.Raw?.Id) && c.Body != null) colliders[e.Raw.Id.ToLowerInvariant()] = c;
         int id = 0;
         foreach (var (e, draws) in meshDraws)
         {
@@ -45,16 +56,40 @@ public sealed class FieldLiftables
             if (draws.Count == 0 || string.IsNullOrEmpty(name)) continue;
             var t = new TriggerFade.Target();
             foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
-            if (fadeDraws.TryGetValue(e, out var drawn)) t.Draws.AddRange(drawn);
+            var outline = new List<(MultiMesh, int, Transform3D)>();
+            if (fadeDraws.TryGetValue(e, out var fades))
+            {
+                t.Draws.AddRange(fades);
+                foreach (var d in fades) outline.Add((d.Mm, d.Index, InstanceRows.Transform(d.Mm, d.Index)));
+            }
             targets[name.ToLowerInvariant()] = (id++, t);
+            drawn[name.ToLowerInvariant()] = outline;
         }
-        if (lifts == null || targets.Count == 0) return;
+        if (lifts == null || targets.Count + colliders.Count == 0) return;
         lifts.ActiveSet += OnActive;
         lifts.Removed += OnRemoved;
         // states the session applied before this field was drawn (its entities attach during the field load)
         foreach (var (name, (_, t)) in targets)
             if (lifts.Find(name) is { HasEntity: true, Active: false }) TriggerFade.Switch(t, false);
+        // (a lift still active may be one no state has reached yet, whose entity keeps its load group: Init's SetState(0)
+        // runs before BindEntity, liftableobject.cpp:167-175)
+        foreach (var (name, c) in colliders)
+            if (lifts.Find(name) is { HasEntity: true, Active: false }) c.SetGroup(LiftedGroup);
     }
+
+    /// <summary>SetState's groups (liftableobject.cpp:298-305): states 0 and 2 put the entity in group 9, state 1 in group 5.</summary>
+    public const int ActiveGroup = 9, LiftedGroup = 5;
+
+    /// <summary>The collision group the lift's own body is in (null: it has none).</summary>
+    public int? Group(string name) => name != null && colliders.TryGetValue(name, out var c) ? c.Body.Group : null;
+
+    /// <summary>Whether the lift's own body is in the world (it has a layer).</summary>
+    public bool Collides(string name) => name != null && colliders.TryGetValue(name, out var c) && c.Body.CollisionLayer != 0;
+
+    /// <summary>The lift's drawn instances (no shadow-only ones) at their load transform, which the action key's highlight
+    /// outlines; null for no lift of that name.</summary>
+    public IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)> DrawsOf(string name) =>
+        name != null && drawn.TryGetValue(name, out var d) ? d : null;
 
     /// <summary>Stops following the session's states (the field leaves).</summary>
     public void Detach()
@@ -102,6 +137,8 @@ public sealed class FieldLiftables
 
     void OnActive(string name, bool active)
     {
+        // SetEntityCollisionGroup(entity, 9 or 5, 0, 1) before SetActive (liftableobject.cpp:298-305)
+        if (colliders.TryGetValue(name, out var c)) c.SetGroup(active ? ActiveGroup : LiftedGroup);
         if (!targets.TryGetValue(name, out var t)) return;
         GD.Print($"live: lift {name} {(active ? "shown" : "fades out")}");
         if (active) Fader.Stop(t.Id, t.Target, true);
@@ -110,6 +147,9 @@ public sealed class FieldLiftables
 
     void OnRemoved(string name)
     {
+        // the entity is destroyed (DestroyLiftByName, worldservice_1.cpp:4451-4456): its actors leave the scene
+        if (colliders.Remove(name, out var c)) c.SetOn(false);
+        drawn.Remove(name);
         if (!targets.Remove(name, out var t)) return;
         GD.Print($"live: lift {name} removed");
         Fader.Stop(t.Id, t.Target, false);

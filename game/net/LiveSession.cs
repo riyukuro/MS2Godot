@@ -2837,7 +2837,10 @@ public partial class LiveSession : Node
         if (FieldProperties.Weather != 0) field.ApplyWeatherProperty(FieldProperties.Weather);   // FieldPropertyWeatherCli: stored weather applies now
         if (field.Triggers != null) field.Triggers.EndNpcTalk = EndTalkMode0;   // TriggerObjectCamera::vfunc_3 mode 4 (triggeractioncli.cpp:946-947)
         FieldProperties.Scene = field;    // its MS2PhysXScene: a stored gravity record applies now
-        foreach (var body in pendingTriggers) ApplyTrigger(field, body, game.Profile);
+        // the states that came before the build: the actors land on them (FieldTriggers.Restoring)
+        if (field.Triggers != null) field.Triggers.Restoring = true;
+        try { foreach (var body in pendingTriggers) ApplyTrigger(field, body, game.Profile); }
+        finally { if (field.Triggers != null) field.Triggers.Restoring = false; }
         pendingTriggers.Clear();
         if (pendingBackground != null) { ShowBackground(field, pendingBackground); pendingBackground = null; }
         if (pendingHomeSetting is { } home) { pendingHomeSetting = null; ApplyHomeSetting(home.Bg, home.Light, home.Camera); }

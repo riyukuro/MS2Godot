@@ -349,6 +349,39 @@ public class FieldObjectStatesTests
     }
 
     [Test]
+    public void TheHighlightReachesTheHostOnEachChangeOnly()
+    {
+        // SetHighlight (liftableobject.cpp:348-353) is SetEntityHighlight(entity id, on, 1, false): the host outlines the
+        // lift's entity. The poll moves it (vfunc_1, actionkeyobject.cpp:1279-1294), the key takes it off before the send
+        // (vfunc_2, :1297-1315), and a destroyed entity takes its outline with it
+        var l = new LiftableObjects();
+        Liftable(l, "a", 0);
+        Liftable(l, "b", 500);
+        var seen = new List<(string, bool)>();
+        l.HighlightSet = (name, on) => seen.Add((name, on));
+        l.Poll(new Vec3(0, 0, 0));
+        l.Poll(new Vec3(0, 0, 0));
+        Assert.That(seen, Is.EqualTo(new[] { ("a", true) }), "the same lift polled again raises nothing");
+        l.Poll(new Vec3(500, 0, 0));
+        Assert.That(seen, Is.EqualTo(new[] { ("a", true), ("a", false), ("b", true) }));
+        Assert.That(l.Use(null), Is.EqualTo(new LiftableRequest("b")));
+        Assert.That(seen[^1], Is.EqualTo(("b", false)), "off before the Liftable send");
+        l.Poll(new Vec3(0, 0, 0));
+        seen.Clear();
+        l.Apply(new LiftableUpdate(LiftableUpdate.ModeRemove, new LiftableEntry[0], "a"));
+        Assert.That(seen, Is.EqualTo(new[] { ("a", false) }), "the removed entity's outline goes");
+        l.Apply(new LiftableUpdate(LiftableUpdate.ModeAdd, new[] { new LiftableEntry("n", true, 1, 0) }));
+        var n = l.Find("n"); n.Enabled = true; n.Position = new Vec3(5000, 0, 0);
+        seen.Clear();
+        l.Poll(new Vec3(5000, 0, 0));
+        Assert.That(seen, Is.Empty, "a lift with no entity has nothing to outline");
+        var at = new Vec3(500, 0, 0);
+        l.HighlightSet = (_, _) => { };
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 100; i++) { l.Poll(at); l.Poll(new Vec3(0, 0, 0)); } });
+        Assert.That(bytes, Is.EqualTo(0), "the poll with a host attached");
+    }
+
+    [Test]
     public void TheKeySendsLiftableForThePolledLiftAfterTheRideOffAndNothingWithoutOne()
     {
         // vfunc_2 (actionkeyobject.cpp:1297-1315): FindLiftByName(m_str18); riding, SendRequestRideMode1(0) must return 1

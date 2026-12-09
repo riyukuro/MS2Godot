@@ -16,16 +16,18 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/trigger_actor.tscn) of the actor trigger objects, on three fields and the actors their server
 /// trigger scripts set:
 /// - 02000241, the quest doors 501-512 (trigger/02000241_bf/trigger_01_02.xml, trigger_01_03.xml, trigger_01_05.xml: shown
-///   with Closed in the first state, Opened when their button is pressed). A KMS2 recording of the field has the field
-///   entry's type 2 load with each door as 01 "Closed" and a type 3 event per door of 01 "Opened".
+///   with Closed in the first state, Opened when their button is pressed). The server's field entry load (type 2) has
+///   each door as 01 "Closed" and a type 3 event per door of 01 "Opened".
 /// - 02000290, the doors 3000 / 3010 (trigger/02000290_bf/main.xml) and 3110 / 3120 (trigger/02000290_bf/main_2.xml):
-///   shown Closed at first, then shown Opened, then hidden with Opened. The recording has the load with each as 01 "Closed",
+///   shown Closed at first, then shown Opened (their kfm chains Closed to Opened through Opening, which plays first), then
+///   hidden with Opened. The field entry load has each as 01 "Closed",
 ///   then type 3 events of 01 "Opened" and 00 "Opened".
 /// - 02020100, the actors 1401-1404, placed with IsVisible unset: drawn, hidden, until a packet shows them.
 /// - 61000001 (the trap master), the stairs 251-260 before the entrance gate (trigger massive00.xml: shown Opened or Closed).
 ///   Their mesh's stored material alpha is 0 and each sequence's NiAlphaController evaluator sets it (Opened 1, Closed 0;
 ///   NiMultiTargetPoseHandler::FillInfo binds it, NiAlphaController::Update writes NiMaterialProperty::SetAlpha), so the
-///   stairs are drawn only through the sequence.
+///   stairs are drawn only through the sequence. Opened to Closed is a kfm chain through _Closing (the fade out), checked
+///   once it has played.
 /// The client's reader takes the body as bool, string (TriggerObjectActor::vfunc_2 @0x140de74b0, triggeractioncli.cpp:718-719);
 /// its apply step sets the entity's IsVisible flag to the bool (:720) and plays the named sequence (:721-723), which a name
 /// the kfm lacks leaves as it was (Unk_AnimSvc::PlayAnimation, animationmanager.cpp:396-398).
@@ -136,8 +138,9 @@ public partial class TriggerActorCheck : Node
         bool Is(int id, bool visible, string seq)
         {
             var a = (FieldNpcs.TriggerActor)triggers.Actor(id);
+            // a kfm chain transition to seq plays its chain first, seq queued after it (NiActorManager.cpp:626-664)
             return a.Root.Visible == visible && a.Sequence == seq && player[id].IsPlaying()
-                   && player[id].CurrentAnimation == seq;
+                   && (player[id].CurrentAnimation == seq || player[id].GetQueue().Contains(seq));
         }
 
         // before any packet: every trigger actor of the field is drawn as its entity's IsVisible flag says (unset is drawn,
@@ -179,6 +182,8 @@ public partial class TriggerActorCheck : Node
         {
             var anim = player[id];
             bool loops = anim.GetAnimation("Opened").LoopMode != Animation.LoopModeEnum.None;
+            for (int i = 0; i < 4 && anim.IsPlaying() && anim.CurrentAnimation != "Opened"; i++)
+                anim.Advance(anim.CurrentAnimationLength + 1);   // the chain's items (02000290: Opening), then Opened
             anim.Advance(anim.CurrentAnimationLength + 1);
             double at = loops ? anim.CurrentAnimationPosition : -1;
             Apply(triggers, Update(id, false, "Opened"));
@@ -239,7 +244,7 @@ public partial class TriggerActorCheck : Node
             if (triggers.Actor(id) == null) fails.Add($"{tag} {id}: not drawn");
         if (fails.Count > 0) return;
 
-        int opened = 0, closed = 0;
+        int opened = 0, closed = 0, chained = 0;
         const string Opened = "Eff_MassiveEvent_Stair_Opened", Closed = "Eff_MassiveEvent_Stair_Closed";
         foreach (string seq in new[] { Opened, Closed, Opened })
         {
@@ -249,6 +254,10 @@ public partial class TriggerActorCheck : Node
             {
                 var a = (FieldNpcs.TriggerActor)triggers.Actor(id);
                 var player = a.Root.GetNode<AnimationPlayer>("Body/Model/AnimationPlayer");
+                // Opened to Closed is a kfm chain through Eff_MassiveEvent_Stair_Closing (the fade out), played first
+                if (player.CurrentAnimation != seq) chained++;
+                for (int i = 0; i < 4 && player.IsPlaying() && player.CurrentAnimation != seq; i++)
+                    player.Advance(player.CurrentAnimationLength + 0.01);
                 player.Advance(0.25);
                 var why = new List<string>();
                 float? alpha = SeqAlpha(player, why);
@@ -260,7 +269,7 @@ public partial class TriggerActorCheck : Node
                 else fails.Add($"{tag} {id} {seq}: mesh alpha {(alpha?.ToString("0.###") ?? "not set")}, want {want}; shown {a.Root.Visible}, sequence {a.Sequence}, playing \"{player.CurrentAnimation}\" {string.Join("; ", why)}");
             }
         }
-        GD.Print($"trigger actor check: {tag} {stairs.Length} stairs; drawn at alpha 1 after Opened {opened} of {2 * stairs.Length}, alpha 0 after Closed {closed} of {stairs.Length}");
+        GD.Print($"trigger actor check: {tag} {stairs.Length} stairs; drawn at alpha 1 after Opened {opened} of {2 * stairs.Length}, alpha 0 after Closed {closed} of {stairs.Length}; {chained} changes through a chain sequence first");
 
         // a model whose mesh names hold characters a node name cannot ("Editable Poly@#4"): the alpha track names each mesh's node
         const string Tree = "common/interaction/interaction_lapentatree_a01/interaction_lapentatree_a01.nif";
