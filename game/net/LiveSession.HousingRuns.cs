@@ -25,6 +25,11 @@ namespace Ms2Godot.Net;
 /// ballwatch:s  logs each ball's place and speed once a second for s seconds; checks: every ball comes to rest.
 /// ballkick     the pc stands 80 off the nearest ball, faces it and attacks: a skill hit kicks a ball.
 /// bannerkey    a walk to the nearest banner until the banner action polls, the action key; checks: the banner dialog opens.
+/// liftwheel:item[:design]  (design: the decor planner move first, RequestMoveFieldMode 4, and the return after) the build
+///              mode with the item, the guide on a free plot cell 2 ahead, a place, the wheel up twice, a place at the risen
+///              cell, the wheel down once; each wheel goes through the cube mode's wheel handler (the field under the mouse)
+///              and the guide's rise is let settle; logs the guide's z, band, cell and the craft's lift after each; checks:
+///              both cubes are on their cells and the second is two cells over the first.
 /// bannerreserve[:hour]  in the open banner dialog: a small png put in the image folder, the file list read, the first file
 ///              picked, tomorrow's hour picked, the upload asked and the terms box agreed (0x13); waits for the dialog to
 ///              close (the 0x14 answer starts the upload, its result closes it).
@@ -43,6 +48,7 @@ public partial class LiveSession
         if (step.StartsWith("ballwatch:", StringComparison.Ordinal)) { await BallWatchStep(step, frames, check); return true; }
         if (step == "editorclose") { TriggerEditor.Close(); await frames(60); LogHouseState(step); shot("editorclose.png"); return true; }
         if (step == "ballkick") { await BallKickStep(hud, frames); return true; }
+        if (step.StartsWith("liftwheel:", StringComparison.Ordinal)) { await LiftWheelStep(step, hud, frames, until, shot, check); return true; }
         if (step == "bannerkey") { await BannerKeyStep(hud, frames, until, shot, check); return true; }
         if (step == "bannerreserve" || step.StartsWith("bannerreserve:", StringComparison.Ordinal)) { await BannerReserveStep(step, hud, frames, until, shot, check); return true; }
         return false;
@@ -86,7 +92,7 @@ public partial class LiveSession
     internal async Task<bool> EnterBuildModeWithItem(string step, int itemId, Ui.HudScene hud,
         Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string, bool> check)
     {
-        SendCraftModeStart(itemId);
+        if (!SendCraftModeStart(itemId)) GD.Print($"live: {step}: the build mode ask was refused (not on a build cell)");
         await until(() => CubeCraft.InCubeMode && CubeCraft.Guide != null && PaletteHotKey != null && hud.CubePaletteReadyScripted, 60 * 10);
         if (CubeCraft.InCubeMode && hud.CubePaletteReadyScripted)
         {
@@ -177,6 +183,133 @@ public partial class LiveSession
         shot($"placefree_{itemId}.png");
         SendCraftModeOff();
         await until(() => !CubeCraft.InCubeMode, 60 * 5); await frames(30);
+    }
+
+    async Task LiftWheelStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string> shot, Action<string, bool> check)
+    {
+        var a = step["liftwheel:".Length..].Split(':');
+        int itemId = int.Parse(a[0]);
+        bool design = a.Length > 1 && a[1] == "design";
+        string tag = design ? "design" : "build";
+        int entered = 0; void Entered(int map, long ms) => entered++;
+        FieldEntered += Entered;
+        try
+        {
+            if (design)
+            {
+                bool asked = SendRequestMoveFieldMode(4);
+                await until(() => entered > 0 && CubeMap?.PlotMode == 1, 60 * 30); await frames(180);
+                GD.Print($"live: housing {step}: decor planner move sent {asked}, entered {entered} map {FieldId} plot mode {CubeMap?.PlotMode}");
+                check($"{step}: the design mode (plot mode {CubeMap?.PlotMode})", CubeMap?.PlotMode == 1);
+                if (CubeMap?.PlotMode != 1) return;
+            }
+            if (!await EnterBuildModeWithItem(step, itemId, hud, frames, until, check)) return;
+            await until(() => CubeCraft.Guide is { RiseSpeed: 0f }, 60 * 5);
+            LogLift(step, "created");
+            shot($"lift_{tag}_0_created.png");
+            var cells = FieldCubeCells();
+            var guide = CubeCraft.Guide;
+            if (cells == null || guide == null || OwnPlayer == null) { check($"{step}: cube map and guide", false); return; }
+            var g = OwnPlayer.GlobalPosition;
+            var f = -OwnPlayer.GlobalTransform.Basis.Z;
+            var fw = new System.Numerics.Vector3(f.X, -f.Z, 0);
+            var (px, py, pz) = NearCell(new System.Numerics.Vector3(g.X, -g.Z, g.Y) + new System.Numerics.Vector3(0, 0, 10));
+            var (cx, cy, _) = NearCell(new System.Numerics.Vector3(g.X, -g.Z, g.Y) + fw * Ms2.Ui.CubeCell.Size * 2);
+            int cz = pz;
+            bool Free(int x, int y) => cells.IsCellInBounds(x, y) && !(x == px && y == py)
+                && !cells.HasCubeAtKey(Ms2.Ui.CubeCell.Key(x, y, cz)) && !cells.HasCubeAtKey(Ms2.Ui.CubeCell.Key(x, y, cz + 2));
+            (int X, int Y)? pick = null;
+            for (int r = 0; r <= 6 && pick == null; r++)
+                for (int dx = -r; dx <= r && pick == null; dx++)
+                    for (int dy = -r; dy <= r && pick == null; dy++)
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && Free(cx + dx, cy + dy)) pick = (cx + dx, cy + dy);
+            GD.Print($"live: housing {step}: pc cell ({px},{py},{pz}), asked ({cx},{cy},{cz}), plot {cells.Bounds?.ToString() ?? "none"}, height {cells.Height}, picked {pick?.ToString() ?? "none"}");
+            if (pick is not { } pk) { check($"{step}: a free plot cell", false); return; }
+            (cx, cy) = pk;
+            // the guide over the cell (GuideCell moves the point by (75, 75, -200)), its band taken there as StateFloat's
+            // vfunc_4 does on a placed guide
+            guide.Position = new System.Numerics.Vector3(cx * Ms2.Ui.CubeCell.Size, cy * Ms2.Ui.CubeCell.Size, cz * Ms2.Ui.CubeCell.Size + 210f);
+            guide.RiseSpeed = 0f;
+            guide.UpdateBand();
+            await frames(10);
+            LogLift(step, "on the cell");
+            int key1 = await LiftPlace(step, "first", itemId, hud, frames, until);
+            check($"{step}: the first cube is on ({cx},{cy},{cz})", key1 == Ms2.Ui.CubeCell.Key(cx, cy, cz));
+            shot($"lift_{tag}_1_placed.png");
+            for (int i = 1; i <= 2; i++)
+            {
+                await Wheel(step, true, frames, until);
+                LogLift(step, $"wheel up {i}");
+                shot($"lift_{tag}_2_up{i}.png");
+            }
+            var risen = CubeCraft.Current?.Cell;
+            check($"{step}: two wheels up lift the craft cell two over the first ({risen})", risen is { } rc && Ms2.Ui.CubeCell.Key(rc) == Ms2.Ui.CubeCell.Key(cx, cy, cz + 2));   // the craft cell is in field units
+            int key2 = await LiftPlace(step, "second", itemId, hud, frames, until);
+            check($"{step}: the second cube is on ({cx},{cy},{cz + 2})", key2 == Ms2.Ui.CubeCell.Key(cx, cy, cz + 2));
+            shot($"lift_{tag}_3_placed.png");
+            await Wheel(step, false, frames, until);
+            LogLift(step, "wheel down");
+            check($"{step}: the wheel down lowers the craft cell one ({CubeCraft.Current?.Cell})", CubeCraft.Current?.Cell is { } dc && Ms2.Ui.CubeCell.Key(dc) == Ms2.Ui.CubeCell.Key(cx, cy, cz + 1));
+            shot($"lift_{tag}_4_down.png");
+            SendCraftModeOff();
+            await until(() => !CubeCraft.InCubeMode, 60 * 5); await frames(30);
+            if (design)
+            {
+                entered = 0;
+                bool back = SendRequestMoveFieldMode(3);
+                await until(() => entered > 0, 60 * 30); await frames(120);
+                GD.Print($"live: housing {step}: return sent {back}, entered {entered} map {FieldId} plot mode {CubeMap?.PlotMode}");
+            }
+        }
+        finally { FieldEntered -= Entered; }
+    }
+
+    void LogLift(string step, string phase)
+    {
+        var g = CubeCraft.Guide;
+        GD.Print($"live: housing {step}: {phase}: guide z {g?.Position.Z ?? 0:0.#} band {g?.Band ?? 0} rise {g?.RiseSpeed ?? 0:0.##}, craft cell {CubeCraft.Current?.Cell} lift {CubeCraft.Current?.Lift ?? 0}");
+    }
+
+    /// <summary>One wheel notch to the cube mode's wheel handler (<see cref="_UnhandledInput"/>) with the mouse over the first
+    /// field point no dialog covers (the palette sits at the centre); with every point covered the step is called as the
+    /// wheel would. Waits for the guide's rise to settle.</summary>
+    async Task Wheel(string step, bool up, Func<int, Task> frames, Func<Func<bool>, int, Task> until)
+    {
+        var vp = GetViewport();
+        var size = vp.GetVisibleRect().Size;
+        Vector2 at = default; bool ui = true;
+        foreach (var f in WheelPoints)
+        {
+            at = size * f;
+            vp.WarpMouse(at);
+            await frames(10);     // the views sample the mouse every 50 ms (As3View.SampleMouseOver)
+            if (!(ui = Ms2Godot.Ui.As3View.AnyMouseOverUi(vp))) break;
+        }
+        float before = CubeCraft.Current?.Lift ?? 0;
+        if (ui) { GD.Print($"live: housing {step}: a dialog under every mouse point, the lift step called directly"); CubeLiftStep(up); }
+        else
+        {
+            GD.Print($"live: housing {step}: wheel at {at}");
+            _UnhandledInput(new InputEventMouseButton { ButtonIndex = up ? MouseButton.WheelUp : MouseButton.WheelDown, Pressed = true, Position = at });
+        }
+        await frames(2);
+        await until(() => CubeCraft.Guide is not { } g || g.RiseSpeed == 0f, 60 * 5);
+        await frames(20);
+        GD.Print($"live: housing {step}: wheel {(up ? "up" : "down")} lift {before} -> {CubeCraft.Current?.Lift ?? 0}");
+    }
+
+    static readonly Vector2[] WheelPoints = { new(0.5f, 0.5f), new(0.5f, 0.25f), new(0.3f, 0.3f), new(0.7f, 0.3f) };
+
+    async Task<int> LiftPlace(string step, string phase, int itemId, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until)
+    {
+        if (CubeCraft.Current is not { } c) return -1;
+        int key = Ms2.Ui.CubeCell.Key(c.Cell);
+        if (!HasBuildItemReady(itemId, hud, out _, out _, out int held)) { GD.Print($"live: housing {step}: {phase} place not ready (item {held})"); return -1; }
+        var stop = ConfirmPlacement();
+        await until(() => HousingItemAt(key) == itemId, 60 * 5); await frames(30);
+        GD.Print($"live: housing {step}: {phase} place at {c.Cell} key 0x{key:x}: {stop}, cube {HousingItemAt(key)}");
+        await until(() => CubeCraft.Current is { RequestPending: false }, 60 * 5);
+        return HousingItemAt(key) == itemId ? key : -1;
     }
 
     /// <summary>Harness: walks the own pc toward <paramref name="to"/> (Godot axes) until it is within <paramref name="stop"/> on the

@@ -345,7 +345,7 @@ public sealed class CubeCraftState
         /// <summary>StateFloat m_bBandChanged: the guide left <see cref="Band"/> since it last settled.</summary>
         public bool BandChanged;
 
-        internal void UpdateBand()
+        public void UpdateBand()
         {
             Band = BandOf(Position.Z);
             BandChanged = false;
