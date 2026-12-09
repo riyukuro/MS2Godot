@@ -1716,6 +1716,42 @@ public partial class LiveSession
                 Shot($"dialogclosed_{id}.png");
                 continue;
             }
+            if (step == "alive")      // a pc the mobs killed between steps revived for free (the revival dialog), so the walk picks up and talks again
+            {
+                if (live.Me.Dead)
+                {
+                    await until(() => hud.RevivalUiUp(), 60 * 10);
+                    GD.Print($"live: combat alive: dead, free revive {(hud.ReviveScripted(1) ? "sent" : "no dialog")}");
+                    await until(() => !live.Me.Dead, 60 * 15);
+                    await frames(30);
+                }
+                GD.Print($"live: combat alive: dead {live.Me.Dead}");
+                continue;
+            }
+            if (step.StartsWith("pickupnear:"))      // pickupnear:<radius>: a walk to each resting drop within the radius of the pc (a picked one flies or fades, and stays listed until it is gone), the pickup key held there; the bag count before and after
+            {
+                float radius = float.Parse(step[11..], System.Globalization.CultureInfo.InvariantCulture);
+                long bag = BagSum(live);
+                int walked = 0;
+                foreach (int id in live.DropIds())
+                {
+                    if (live.player == null || !GodotObject.IsInstanceValid(live.player)) break;
+                    var shown = live.DropShown(id);
+                    float flat = shown is { } sh ? new Vector2(sh.At.X - live.player.GlobalPosition.X, sh.At.Z - live.player.GlobalPosition.Z).Length() : -1;
+                    GD.Print($"live: combat {step}: drop {id} {live.DropProbe(id)} state {shown?.State} at {shown?.At} flat {flat:0} pc {live.player.GlobalPosition}");
+                    if (shown is not { State: Ms2.Formats.World.DropMotion.Rest } || flat > radius) continue;
+                    walked++;
+                    for (int f = 0; f < 60 * 4 && live.DropShown(id) is { State: Ms2.Formats.World.DropMotion.Rest } s && hud.DriveTowardScripted(s.At, false) > 40; f++) await frames(1);
+                    hud.DriveScripted(Vector2.Zero, false);
+                    live.PickupKeyHeld = true;
+                    await frames(45);
+                    live.PickupKeyHeld = false;
+                    GD.Print($"live: combat {step}: drop {id} after the walk {live.DropProbe(id)} state {live.DropShown(id)?.State} pc {live.player.GlobalPosition}");
+                }
+                await frames(60);
+                GD.Print($"live: combat {step}: {walked} drop(s) walked to, bag {bag} -> {BagSum(live)}");
+                continue;
+            }
             if (step == "pickup")      // the pickup key held 4 s where the pc stands (a drop at its feet); the bag count before and after
             {
                 long bag = BagSum(live);

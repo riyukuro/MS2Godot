@@ -212,6 +212,16 @@ public sealed partial class DropLayer : Node3D
     public (DropConstants Set, bool SpepBall)? SetOf(int objectId) =>
         drops.TryGetValue(objectId, out var d) ? (d.Set, ReferenceEquals(d.Set, constants.SpepBall)) : null;
 
+#if MS2_TESTHOOKS
+    /// <summary>The object ids of the field's drops (a live run's walk to each drop).</summary>
+    public int[] DropIds() => [.. drops.Keys];
+
+    /// <summary>A drop's item, its request flag, and the distance and range auto loot reads (null without the drop or the player).</summary>
+    public (int Item, bool Requested, float Distance, float Range)? Probe(int objectId) =>
+        drops.TryGetValue(objectId, out var d) && PlayerPosition() is { } me
+            ? (d.Packet.ItemId, d.Requested, (me - d.Motion.Position).Length(), d.Set.MaxLength) : null;
+#endif
+
     public (Vector3 At, int State, bool Glow, bool BeEffect)? Shown(int objectId) =>
         drops.TryGetValue(objectId, out var d) && IsInstanceValid(d.Root)
             ? (d.Root.GlobalPosition, d.Motion.State, d.Effects.EffectA != 0, d.Effects.EffectB != 0) : null;
