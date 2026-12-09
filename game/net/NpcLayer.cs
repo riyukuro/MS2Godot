@@ -540,8 +540,9 @@ public sealed partial class NpcLayer
             // property tag 2 row is shown and filled from the spawn stat
             i.Bar = Bars.AddNpc(i.Talk, anchor, n.Stats[2].Health, n.Stats[0].Health);
         }
-        else if (Combat != null && n.Stats[0].Health > 0 && n.Stats[2].Health < n.Stats[0].Health)
+        else if (Combat != null && Ms2.Ui.Hud.NpcHpBarRules.StandInBar(false, row) && n.Stats[0].Health > 0 && n.Stats[2].Health < n.Stats[0].Health)
         {
+            // the replay (no uihpbar layer): the stand-in quad in place of the head bar, for a row with hpBar only
             StandInBar(i);
             i.HpMat.SetShaderParameter(ShaderParam.Fill, (float)n.Stats[2].Health / n.Stats[0].Health);
         }
@@ -1919,7 +1920,9 @@ public sealed partial class NpcLayer
         i.HpCur = cur; i.HpMax = max;
         SyncTargetBar(id, i);
         if (i.Bar != null) i.Bar.Stat(cur, max);
-        else if (i.HpMat == null && Combat != null && cur < max && cur > 0) StandInBar(i);
+        // the stand-in quad replaces the head bar only in the replay, and only for a row the client gives a head bar
+        // (CNpc::vfunc_80): on the live field a row without hpBar (most bosses) shows the top target bar alone
+        else if (i.HpMat == null && Combat != null && Ms2.Ui.Hud.NpcHpBarRules.StandInBar(Bars != null, i.Talk?.Row) && cur < max && cur > 0) StandInBar(i);
         i.HpMat?.SetShaderParameter(ShaderParam.Fill, Mathf.Clamp((float)cur / max, 0f, 1f));
         // STILL-OPEN: the client's OnStat only fills the bar; its npc dies on FieldDeadNpc, the add packet's flag (Die)
         // or a hit record that finds the hp stat at 0 (Hit). Here a hit runs when its packet comes in, not when the cast's
@@ -2268,6 +2271,12 @@ public sealed partial class NpcLayer
     /// <summary>Whether the npc's head HP bar is active (CNpc::vfunc_66 makes it so on the battle emotion); null without an npc or
     /// a head bar of that id.</summary>
     public bool? HeadBarActive(int id) => inst.TryGetValue(id, out var i) && i.Bar != null ? i.Bar.Active : null;
+
+    /// <summary>Whether the npc has the replay's stand-in head bar (<see cref="StandInBar"/>); null when there is no npc of the id.</summary>
+    public bool? HasStandInBar(int id) => inst.TryGetValue(id, out var i) ? i.HpMat != null : null;
+
+    /// <summary>Whether the npc has a uihpbar head bar entity (CNpc::vfunc_80); null when there is no npc of the id.</summary>
+    public bool? HasHeadBar(int id) => inst.TryGetValue(id, out var i) ? i.Bar != null : null;
 
     /// <summary>The owner effect an npc keeps (the name, the pc it sits on, the kept id); null when there is no npc of the id.</summary>
     public (string Effect, int Actor, int Kept)? OwnerEffectOf(int id) =>
