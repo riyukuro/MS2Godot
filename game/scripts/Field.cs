@@ -56,6 +56,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     Ms2Bloom bloom;
     GlowPass glow;
     OutlinePass outline;
+    ShimmerPass shimmer;
     Godot.Environment environment;
     XDocument mapXBlock;         // the field's mapxblock, whose minimap a trigger backdrop moves by too
     DirectionalLight3D sunLight;
@@ -438,6 +439,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
         bloom.Outline = outline;
         if (Interacts != null) Interacts.Outline = outline;
+        shimmer = ShimmerPass.Attach(this, camera);   // drawn only while the option is on and a shimmer mesh is on screen
+        shimmer.Occlude = shimmerMode == 0;
+        bloom.Shimmer = shimmer;
         Active = this;
         Net.CameraShakes.Effects.Clear();   // the camera set up in this field (camera.cpp:803): the last field's shakes are gone
         SwitchPostProcess(hdrOn);
@@ -445,7 +449,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // CDepthOfFieldManager::Initialize (depthoffieldmanager.cpp:56-79): the step from advancedEffect, which only GameOption.xml
         // sets (SetAdvancedEffect has no caller); with multisampling the mask reads the resolved depth, asked for only then
         bool dof = Ms2.Formats.Options.DepthOfField.Enabled(GameOptions.Current.GraphicOption);
-        bloom.AccessResolvedDepth = dof;
+        bloom.AccessResolvedDepth = dof || shimmerMode == 0;   // mode 0's occluders read the scene depth too
         bloom.Dof = dof;
         AddChild(camera);
         listener = new AudioListener3D();
@@ -747,7 +751,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (bloom != null) bloom.ConvertOnly = !hdrOn;
         glow?.SetActive(hdrOn);
+        this.hdrOn = hdrOn;
+        if (shimmer != null) shimmer.Enabled = shimmerOn && hdrOn;   // the click is read only by the bloom's final pass
     }
+    bool hdrOn;   // the last SwitchPostProcess
+    /// <summary>The field's shimmer viewport (ShimmerPass), null before the setup.</summary>
+    public ShimmerPass Shimmer => shimmer;
+    /// <summary>The bloom and its final pass run (HDR on, SwitchPostProcess).</summary>
+    public bool PostProcessOn => hdrOn;
 
     /// <summary>SetHdr @0x14125e300 (gameoptionstruct.cpp:2081-2090) on the running field: the post-processing switch
     /// (SwitchPostProcess), then MS2LightService::ScaleLightIntensity @0x1414c0820 (ms2lightservice.cpp:395-403), every
@@ -1143,18 +1154,19 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>The cull mask bit of a camera that draws the client's depth and height fog (ms2_fog.gdshaderinc FOG_LAYER):
     /// a layer no instance uses, so it only marks the camera; the UI character views leave it out.</summary>
     public const uint FogLayer = 1u << 20;
-    /// <summary>The field camera's cull mask: every render layer but the glow and outline layers, and the fog bit.</summary>
-    public const uint MainCullMask = (GlowPass.MainMask & ~OutlinePass.Bit) | FogLayer;
+    /// <summary>The field camera's cull mask: every render layer but the glow, outline and shimmer layers, the fog bit and the
+    /// shimmer meshes' visibility bit (ShimmerPass.Watch).</summary>
+    public const uint MainCullMask = (GlowPass.MainMask & ~OutlinePass.Bit & ~ShimmerLayer) | FogLayer | ShimmerPass.WatchBit;
     /// <summary>The render layer of the shimmer meshes (ModelData.TaggedShimmer). The client draws them only in its shimmer pass
-    /// (click 6, MS2ShimmerSortProcessor) and never in the main list (ms2renderlistprocessor.cpp:198, :693), so with the option
-    /// off they are not drawn at all: the field camera leaves this layer out (<see cref="ApplyShimmer"/>).</summary>
+    /// (click 6, MS2ShimmerSortProcessor) and never in the main list (ms2renderlistprocessor.cpp:198, :693): the field camera
+    /// leaves this layer out and only ShimmerPass draws it, while the option is on (<see cref="ApplyShimmer"/>).</summary>
     public const uint ShimmerLayer = 1u << 18;
     static readonly StringName ShimmerParam = "ms2_shimmer", ShimmerPlayerParam = "ms2_shimmer_player";
     // FastShimmerRadius / FastShimmerHeight (the constants table; these are its values in both data sets) and the field's mode
     float shimmerRadius = 600f, shimmerHeight = 450f;
     int shimmerMode = 1;
     Vector3 shimmerPlayerShown;
-    bool shimmerOn;   // the shimmer layer is on the field camera (ApplyShimmer)
+    bool shimmerOn;   // the shimmer option (ApplyShimmer)
     /// <summary>The ms2_shimmer global this field set: its fastshimmer mode, FastShimmerRadius, FastShimmerHeight.</summary>
     public Vector4 ShimmerShown { get; private set; }
     /// <summary>The ms2_shimmer global for fastshimmer <paramref name="mode"/>: mode 1 with no local player
@@ -1169,7 +1181,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (camera == null) return;
         shimmerOn = g.DisplayShimmer;
-        camera.CullMask = g.DisplayShimmer ? camera.CullMask | ShimmerLayer : camera.CullMask & ~ShimmerLayer;
+        if (shimmer != null) shimmer.Enabled = shimmerOn && hdrOn;
     }
     /// <summary>CCameraMode's distance before any mode sets it (cameramode.cpp:284, :297), the fog bias of a view without one.</summary>
     const float DefaultFogBias = 1200f;

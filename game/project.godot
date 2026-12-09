@@ -49,6 +49,22 @@ ms2_shimmer_player={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+ms2_shimmer_depth={
+"type": "sampler2D",
+"value": ""
+}
+ms2_shimmer_px={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_shimmer_py={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+ms2_shimmer_pw={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 ms2_ambient={
 "type": "vec3",
 "value": Vector3(0.8, 0.8, 0.8)

@@ -125,12 +125,33 @@ public partial class AlphaRenderCheck : Node
         return ImageTexture.CreateFromImage(Image.CreateFromData(256, 256, true, Image.Format.Rgba8, data));
     }
 
+    /// <summary>The size of a shimmer view: the composite's offset of 0.01 of the view is 2.56 pixels here, so the scene it reads
+    /// (point sampled, as the client's BasePointClampSampler) lies whole pixels away from the centre.</summary>
+    const int ShimmerSize = 256;
+    /// <summary>While set, <see cref="View"/> builds a shimmer view: <see cref="ShimmerSize"/> pixels, the shimmer drawn
+    /// (true) or the shimmer option off (false).</summary>
+    bool? shimmerView;
+    bool shimmerOccluded;   // the views made now run the fastshimmer mode 0 (ShimmerPass.Occlude)
+    readonly List<SubViewport> shimmerViews = new();
+
     SubViewport View(uint mask)
     {
-        var vp = new SubViewport { Size = new Vector2I(Size, Size), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Disabled };
+        int size = shimmerView == null ? Size : ShimmerSize;
+        var vp = new SubViewport { Size = new Vector2I(size, size), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Disabled };
         vp.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black } });
         AddChild(vp);
-        vp.AddChild(new Camera3D { Name = "Cam", CullMask = mask, Current = true, Fov = 40, Compositor = Ms2Bloom.GammaOut() });   // the game's gamma conversion for views without bloom
+        var cam = new Camera3D { Name = "Cam", CullMask = mask, Current = true, Fov = 40, Compositor = Ms2Bloom.GammaOut() };   // the game's gamma conversion for views without bloom
+        vp.AddChild(cam);
+        if (shimmerView is bool on)
+        {
+            // as the field: the shimmer viewport draws the hazes, the bloom's final pass bends the frame with it (bloom
+            // scale 0: the scene alone); the option off, the viewport is never drawn
+            shimmerViews.Add(vp);
+            var pass = ShimmerPass.Attach(vp, cam);
+            pass.Occlude = shimmerOccluded;
+            pass.Enabled = on;
+            cam.Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { new Ms2Bloom { BloomScale = 0, Shimmer = pass } } };
+        }
         return vp;
     }
 
@@ -162,7 +183,13 @@ public partial class AlphaRenderCheck : Node
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mb.BuildMesh(m, skin: false, instanceColor: true), InstanceCount = 1 };
             mm.SetInstanceTransform(0, Transform3D.Identity);
             mm.SetInstanceColor(0, new Color(0, 0, 0, 0));
-            vp.AddChild(new MultiMeshInstance3D { Multimesh = mm });
+            var mi = new MultiMeshInstance3D { Multimesh = mm };
+            vp.AddChild(mi);
+            if (m.Shimmer)
+            {
+                mi.Layers = Ms2Godot.Field.ShimmerLayer;   // as FieldBuilder's shimmer draws
+                ShimmerPass.Watch(mi, mm.GetAabb());
+            }
         }
         vp.GetNode<Camera3D>("Cam").Position = new Vector3(0, 0, 10);
         cases.Add((name, vp, check));
@@ -562,34 +589,49 @@ public partial class AlphaRenderCheck : Node
         Effect("fx_fog_off", Grey(1, "effect: a NoFog mesh draws without the depth fog"), NoFog(Emit(Quad("q", 0), 1, 1, 1)), 1f, fogged);
         Particle("fx_part_fog_on", Grey(0, "particle: full depth fog to black"), Emit(Quad("q", 0), 1, 1, 1), 1f, fogged);
         Particle("fx_part_fog_off", Grey(1, "particle: a NoFog system material draws without the depth fog"), NoFog(Emit(Quad("q", 0), 1, 1, 1)), 1f, fogged);
-        // The heat shimmer (ms2_shimmer.gdshaderinc, GitHub issue #16), in the field's fastshimmer mode 0 (Lavaworks): a white
-        // background on the left half of the view, the centre pixel just right of its edge (black). A black haze at opacity 1
-        // stores (0, 0) in the client's shimmer target, so the composite reads the scene 0.01 of the view up and left
-        // (uv + (2 s - 1) * 0.01): at 32 pixels that is 0.32 of a pixel, which the linear read takes as 0.32 of the white
-        // left neighbour. A white haze at opacity 0.5 offsets the other way (into black) and adds no colour of its own; the
-        // client never draws a shimmer mesh as colour. An opaque quad in front of the haze is an occluder (mode 0): it keeps
-        // its own 0.5. Two hazes over the same pixel (the front and back faces of a haze box, or two boxes) bend it once.
-        // With the shimmer option off the camera leaves out the shimmer layer: no change at all.
-        RenderingServer.GlobalShaderParameterSet("ms2_shimmer", new Vector4(0, 600, 450, 0));
-        const uint shimmerOn = main | Ms2Godot.Field.ShimmerLayer;
-        Field("field_shimmer_bent", shimmerOn, Grey(0.32f, "field: a black haze bends the scene up and left"),
+        // The heat shimmer (ms2_shimmer.gdshaderinc, ShimmerPass, Ms2Bloom; GitHub issue #16). Each case draws a 256-pixel view
+        // (ShimmerSize): a white background on the left half, the centre pixel just right of its edge (black). The client
+        // draws the hazes into its shimmer target (cleared to (0.5, 0.5, 0)) with their own blend, SRCALPHA / INVSRCALPHA, and
+        // its final pass reads it (postprocessing.fxo, the bloom final pixel shader):
+        //   s = shimmer(uv); uv2 = uv + (2 s.rg - 1) * 0.01; t = shimmer(uv2)
+        //   bent = s and t both off neutral (|x - 0.5| > 0.03 in r or g)
+        //   out = (scene + 2 bloom)(bent ? uv2 : uv) * (1 + s.b)
+        // with the scene read point sampled. A black haze at opacity 1 stores (0, 0, 0): the pass reads the scene 2.56 pixels
+        // up and left, in the white. A white haze at opacity 0.5 stores (0.75, 0.75, 0.5): it reads down and right, in the
+        // black, and adds no colour of its own (the client never draws a shimmer mesh as colour). Two black hazes blend into
+        // the same (0, 0, 0): bent once. The pass runs after the transparent objects, so a blended background is bent as an
+        // opaque one. Where uv2 falls outside the haze (t neutral) the pixel is kept. Two different hazes blend into one value
+        // before the offset: a black one at opacity 1 under a white one at 0.5 gives (0.5, 0.5, 0.5), no offset and the scene
+        // (a grey 0.5 behind the white half) times 1.5. The bloom at the offset uv is not read here (bloom scale 0).
+        // These run in the fastshimmer mode 2 (every haze, no occluders); the occluders (mode 0) run alone afterwards (ShimmerOccluded).
+        RenderingServer.GlobalShaderParameterSet("ms2_shimmer", new Vector4(2, 600, 450, 0));
+        shimmerView = true;
+        Field("field_shimmer_bent", main, Grey(1, "field: a black haze bends the scene up and left"),
             LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 0, 1));
-        Field("field_shimmer_no_colour", shimmerOn, Grey(0, "field: a white haze adds no colour"),
+        Field("field_shimmer_no_colour", main, Grey(0, "field: a white haze adds no colour"),
             LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 1, 0.5f));
-        Field("field_shimmer_occluded", shimmerOn, Grey(0.5f, "field: the scene in front of the haze is not bent"),
-            LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 0, 1), RightHalf(Emit(Quad("o", 1f, 4), 0.5f, 0.5f, 0.5f)));
-        Field("field_shimmer_overlap", shimmerOn, Grey(0.32f, "field: two hazes over the same pixels bend the scene once"),
+        Field("field_shimmer_overlap", main, Grey(1, "field: two black hazes over the same pixels bend the scene once"),
             LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 0, 1), Haze(Quad("h2", 0.6f, 4), 0, 1));
-        Effect("fx_shimmer_bent", Grey(0.32f, "effect: a black haze bends the scene up and left"),
-            Haze(Quad("h", 0.5f, 4), 0, 1), 1f, shimmerOn, background: LeftHalf(Quad("bg", 0, 4)));
+        Field("field_shimmer_transparent_behind", main, Grey(1, "field: a blended background behind the haze is bent"),
+            Mesh(LeftHalf(Quad("bg", 0, 4)), 0xED), Haze(Quad("h", 0.5f, 4), 0, 1));
+        Field("field_shimmer_outside_kept", main, Grey(0, "field: a pixel whose offset lands outside the haze is kept"),
+            LeftHalf(Quad("bg", 0, 4)), Haze(RightHalf(Quad("h", 0.5f, 4)), 0, 1));
+        Field("field_shimmer_overlap_blend", main, Grey(0.75f, "field: two different hazes blend before the offset"),
+            Emit(Quad("grey", -0.1f, 4), 0.5f, 0.5f, 0.5f), LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 0, 1), Haze(Quad("h2", 0.6f, 4), 1, 0.5f));
+        Effect("fx_shimmer_bent", Grey(1, "effect: a black haze bends the scene up and left"),
+            Haze(Quad("h", 0.5f, 4), 0, 1), 1f, main, background: LeftHalf(Quad("bg", 0, 4)));
         Effect("fx_shimmer_no_colour", Grey(0, "effect: a white haze adds no colour"),
-            Haze(Quad("h", 0.5f, 4), 1, 0.5f), 0.5f, shimmerOn, background: LeftHalf(Quad("bg", 0, 4)));
-        Effect("fx_shimmer_overlap", Grey(0.32f, "effect: a haze's two layers over the same pixels bend the scene once"),
-            Haze(Layered(Quad("h", 0.5f, 4), 0.1f), 0, 1), 1f, shimmerOn, background: LeftHalf(Quad("bg", 0, 4)));
-        Effect("fx_shimmer_option_off", Grey(0, "effect: the shimmer option off draws nothing"),
             Haze(Quad("h", 0.5f, 4), 1, 0.5f), 0.5f, main, background: LeftHalf(Quad("bg", 0, 4)));
+        Effect("fx_shimmer_overlap", Grey(1, "effect: a haze's two layers over the same pixels bend the scene once"),
+            Haze(Layered(Quad("h", 0.5f, 4), 0.1f), 0, 1), 1f, main, background: LeftHalf(Quad("bg", 0, 4)));
+        Effect("fx_shimmer_transparent_behind", Grey(1, "effect: a blended background behind the haze is bent"),
+            Haze(Quad("h", 0.5f, 4), 0, 1), 1f, main, background: Mesh(LeftHalf(Quad("bg", 0, 4)), 0xED));
         Particle("fx_part_shimmer_no_colour", Grey(0, "particle: a white shimmer system adds no colour"),
-            Haze(Emit(Quad("q", 0), 1, 1, 1), 1, 1), 1f, shimmerOn);
+            Haze(Emit(Quad("q", 0), 1, 1, 1), 1, 1), 1f, main);
+        shimmerView = false;
+        Effect("fx_shimmer_option_off", Grey(0, "effect: the shimmer option off draws nothing"),
+            Haze(Quad("h", 0.5f, 4), 0, 1), 1f, main, background: LeftHalf(Quad("bg", 0, 4)));
+        shimmerView = null;
 
         // fog, then saturate, then blend (PS 0x42a9d9d0's depth-fog mad before the A8R8G8B8 write): a blended type-0 quad
         // 0.5 from the camera (a share of 0.5 under the same fog), emissive 3 at alpha 0.5 over black stores sat(1.5) * 0.5
@@ -639,30 +681,60 @@ public partial class AlphaRenderCheck : Node
             fails.Add($"shadow twin keeps the colour pass's opacity terms (alpha anim keys {dtm.GetShaderParameter(ShaderParam.AlphaAnimCount)})");
 
         for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        Color Px(SubViewport vp) => vp.GetTexture().GetImage().GetPixel(Size / 2, Size / 2);
         float half = Px(cases[0].Vp).R;
         srgbReadback = Mathf.Abs(half - 0.5f) > 0.05f;
         GD.Print($"alpha_render: calibration emissive 0.5 reads {half:F3} ({(srgbReadback ? "sRGB" : "linear")} readback)");
-        foreach (var (name, vp, check) in cases)
+        CheckCases(0);
+        await ShimmerOccluded();
+        foreach (var f in fails) GD.PrintErr("FAIL " + f);
+        GD.Print(fails.Count == 0 ? "alpha_render: ALL OK" : $"alpha_render: {fails.Count} FAILED");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    static Color Px(SubViewport vp) => vp.GetTexture().GetImage().GetPixel(vp.Size.X / 2, vp.Size.Y / 2);
+
+    /// <summary>Reads the cases from index <paramref name="from"/> on, and checks that each view converts through the game's
+    /// Ms2Bloom (GammaOut or its bloom), not GammaGuard's environment fallback (an error per view).</summary>
+    void CheckCases(int from)
+    {
+        for (int i = from; i < cases.Count; i++)
         {
+            var (name, vp, check) = cases[i];
             if (check == null) continue;
             var c = Px(vp);
             var err = check(c);
             GD.Print($"alpha_render: {name} {L(c)} {(err == null ? "ok" : "FAIL")}");
             if (err != null) fails.Add($"{name}: {err}");
         }
-        // each view converts through the game's Ms2Bloom.GammaOut(), not GammaGuard's environment fallback (an error per view)
-        foreach (var (name, vp, _) in cases)
+        for (int i = from; i < cases.Count; i++)
         {
+            var (name, vp, _) = cases[i];
             var cam = vp.GetNodeOrNull<Camera3D>("Cam");
             bool own = false;
             if (cam?.Compositor?.CompositorEffects is { } effects)
                 foreach (var e in effects) own |= e is Ms2Bloom { Ready: true, Failed: false };
             if (!own) fails.Add($"{name}: the view has no working Ms2Bloom conversion (GammaGuard falls back)");
         }
-        foreach (var f in fails) GD.PrintErr("FAIL " + f);
-        GD.Print(fails.Count == 0 ? "alpha_render: ALL OK" : $"alpha_render: {fails.Count} FAILED");
-        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    /// <summary>The fastshimmer mode 0 (Lavaworks), alone once the other shimmer views are gone: the scene's other objects draw
+    /// into the client's shimmer target as occluders (MS2DefaultShimmerValueMaterial, neutral with the z write), so an opaque
+    /// quad in front of the haze keeps its own 0.5.</summary>
+    async System.Threading.Tasks.Task ShimmerOccluded()
+    {
+        foreach (var vp in shimmerViews) vp.QueueFree();
+        shimmerViews.Clear();
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        RenderingServer.GlobalShaderParameterSet("ms2_shimmer", new Vector4(0, 600, 450, 0));
+        int from = cases.Count;
+        shimmerView = true;
+        shimmerOccluded = true;
+        Field("field_shimmer_occluded", 1u, Grey(0.5f, "field: the scene in front of the haze is not bent"),
+            LeftHalf(Quad("bg", 0, 4)), Haze(Quad("h", 0.5f, 4), 0, 1), RightHalf(Emit(Quad("o", 1f, 4), 0.5f, 0.5f, 0.5f)));
+        shimmerView = null;
+        shimmerOccluded = false;
+        for (int i = 0; i < 6; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        CheckCases(from);
     }
 
     static ModelMesh Mesh(ModelMesh m, int alphaFlags, int zFlags = 15) { m.AlphaFlags = alphaFlags; m.ZFlags = zFlags; return m; }

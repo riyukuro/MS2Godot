@@ -67,6 +67,7 @@ public sealed partial class EffectInstance : Node3D
         public Vector3[] Pos, Vel; public float[] Age, Life, Size, Rot, RotSpeed, Variance; public int Count; public AlignedQuad.TexAnim Tex;
         public double[] Accum; public float[] Buf;
         public int Cap, LastCount;                                // the MultiMesh's instance count (live particles fit) and last frame's live count
+        public VisibleOnScreenNotifier3D Watch;                   // a shimmer system's (ShimmerPass.Watch), on the culling box
         public Aabb Box; public bool HasBox;                      // the MultiMesh's CustomAabb: every quad drawn so far, grown only (Step)
         public MeshState Shading;                                 // the system's material (ParticleSystemDef.Material) and its shader parameters
         public ParticleColliders.Collider[] Colliders; public int[] Tried; // the active colliders on this step (Step), and the kernel's scratch
@@ -654,7 +655,7 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
             partShaders[key] = sh = new Shader
             {
                 Code = shimmer
-                    ? WithShimmer(WithFog(PartCode)).Replace("PARTCULL", cull + ", depth_test_disabled, fog_disabled").Replace("BLEND", "blend_add")
+                    ? WithShimmer(WithFog(PartCode)).Replace("PARTCULL", cull + ", fog_disabled").Replace("BLEND", "blend_mix")
                     : WithFog(PartCode).Replace("PARTCULL", cull).Replace("BLEND", d.Additive ? "blend_add" : "blend_mix"),
             };
         return sh;
@@ -686,11 +687,11 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     {
         if (m.Shimmer)
         {
-            // the haze never writes or tests depth itself (ms2_shimmer.gdshaderinc tests the opaque depth in fastshimmer mode 0)
-            string sstate = CullMode(m.Cull.UnderWorld(mirrored)) + ", depth_draw_never, depth_test_disabled, fog_disabled";
+            // the haze writes no depth (ms2_shimmer.gdshaderinc leaves it out behind the scene in fastshimmer mode 0)
+            string sstate = CullMode(m.Cull.UnderWorld(mirrored)) + ", depth_draw_never, fog_disabled";
             string skey = sstate + " shimmer" + (morphTargets > 0 ? " morph" + morphTargets : "");
             if (!meshShaders.TryGetValue(skey, out var ssh))
-                meshShaders[skey] = ssh = new Shader { Code = WithShimmer(WithMorph(WithFog(MeshCode), morphTargets)).Replace("MESHSTATE", sstate).Replace("BLEND", "blend_add") };
+                meshShaders[skey] = ssh = new Shader { Code = WithShimmer(WithMorph(WithFog(MeshCode), morphTargets)).Replace("MESHSTATE", sstate).Replace("BLEND", "blend_mix") };
             return ssh;
         }
         string state = RenderModes(m, mirrored), key = state + (add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
@@ -709,17 +710,17 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     /// PARTCULL and BLEND): the client never draws these meshes as colour (ms2renderlistprocessor.cpp:198, :693); its
     /// shimmer pass draws their colour (MS2ShimmerMaterial: the colour terms times the base map, the capture's height fog
     /// colour 0) and opacity into the offset texture, which the final pass reads (ms2_shimmer.gdshaderinc). So the fragment
-    /// adds the offset scene in place of its colour, and is left out with the option off (Field.ApplyShimmer: the layer) or
-    /// when fastshimmer mode 1 leaves its object out (the object's origin).
+    /// writes that colour and opacity into ShimmerPass's target (the only camera that draws the shimmer layer), and is left
+    /// out when fastshimmer mode 1 leaves its object out (the object's origin) or mode 0's scene is in front of it.
     /// STILL-OPEN: for a particle system the client tests its world bound centre (unit_14150c5e0.cpp:108-110); this tests the
     /// system's node, so a system whose particles travel far from it is kept or dropped at another distance.</summary>
     static string WithShimmer(string code)
     {
         if (!code.Contains(SceneTail)) throw new InvalidOperationException("the effect shader lost its colour tail");
         return code.Replace("void vertex() {", "#include \"res://shaders/ms2_shimmer.gdshaderinc\"\nvoid vertex() { shimmer_far = ms2_shimmer_far(MODEL_MATRIX[3].xyz);")
-            .Replace(SceneTail, @"    vec4 sh = ms2_shimmer_out(col, a, SCREEN_UV, FRAGCOORD.z);
-    if (shimmer_far > 0.5 || sh.a < 0.5) discard;
-    ALBEDO = sh.rgb;
+            .Replace(SceneTail, @"    if (shimmer_far > 0.5 || ms2_shimmer_hidden(VERTEX, INV_VIEW_MATRIX)) discard;
+    ALBEDO = clamp(col, 0.0, 1.0);
+    ALPHA = clamp(a, 0.0, 1.0);
 }");
     }
 
@@ -974,7 +975,12 @@ void fragment() {
             ps.MM = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = 0, VisibleInstanceCount = 0,
                 Mesh = new QuadMesh { Size = new Vector2(2, 2), Material = mat } };
             ps.Node = new MultiMeshInstance3D { Multimesh = ps.MM, Name = d.Name ?? "particles", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            if (d.Material.Mesh.Shimmer) ps.Node.Layers = Field.ShimmerLayer;   // a shimmer system (PartShader), left out with the option off
+            if (d.Material.Mesh.Shimmer)
+            {
+                // a shimmer system (PartShader): drawn only by ShimmerPass, watched with the culling box (Step)
+                ps.Node.Layers = Field.ShimmerLayer;
+                ps.Watch = ShimmerPass.Watch(ps.Node, new Aabb(Vector3.Zero, Vector3.One));
+            }
             ps.Refused = d.Aligned && !AlignedQuad.ScaleValid(d);     // the generator refuses it (AlignedQuad.ScaleValid)
             z.AddChild(ps.Node);
             systems.Add(ps);
@@ -1023,7 +1029,7 @@ void fragment() {
             // a clone of a master mesh nothing animates draws through the material its first clone made (SharedMat)
             ms.Mat = shared; ms.Add = add; ms.Ho = em.Ho;
             ms.Node = new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = shared, Name = m.Name ?? "mesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            if (m.Shimmer) ms.Node.Layers = Field.ShimmerLayer;
+            if (m.Shimmer) WatchShimmer(ms.Node);
             return ms;
         }
         // a morph with more offset targets than custom arrays keeps the positions with its fixed weights baked
@@ -1104,10 +1110,15 @@ void fragment() {
         var built = skin ? builtSkinMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, true, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph))
                          : builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph));
         ms.Node = new MeshInstance3D { Mesh = built, MaterialOverride = mat, Name = m.Name ?? "mesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        // a shimmer mesh (MeshShader's shimmer form) draws only on the shimmer layer, which the field camera leaves out with
-        // the option off (Field.ApplyShimmer)
-        if (m.Shimmer) ms.Node.Layers = Field.ShimmerLayer;
+        // a shimmer mesh (MeshShader's shimmer form) draws only on the shimmer layer, which only ShimmerPass draws
+        if (m.Shimmer) WatchShimmer(ms.Node);
         return ms;
+    }
+
+    static void WatchShimmer(MeshInstance3D node)
+    {
+        node.Layers = Field.ShimmerLayer;
+        ShimmerPass.Watch(node, node.GetAabb());
     }
 
     /// <summary>The mesh has a controller Animate runs (colour, alpha, uv, morph or flipbook).</summary>
@@ -2118,6 +2129,7 @@ void fragment() {
             ps.Box = new Aabb(new Vector3(bx0 - mx, by0 - my, bz0 - mz), new Vector3(bx1 - bx0 + 2 * mx, by1 - by0 + 2 * my, bz1 - bz0 + 2 * mz));
             ps.HasBox = true;
             ps.MM.CustomAabb = ps.Box;
+            if (ps.Watch != null) ps.Watch.Aabb = ps.Box;
         }
         if (ProbeOn) { seg[3] += System.Diagnostics.Stopwatch.GetTimestamp() - qb; seg[5] += ps.Count; }
         if (ps.Count != ps.LastCount || resized) { ps.MM.VisibleInstanceCount = ps.Count; ps.LastCount = ps.Count; }

@@ -1,0 +1,249 @@
+using System.Collections.Generic;
+using Godot;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// The client's shimmer click (PostProcessingService::CreateShimmerClick, postprocessingservice.cpp:2776-2805): texture 6, a
+/// full-screen target cleared to (0.5, 0.5, 0), into which MS2ShimmerSortProcessor::PreRenderProcessList
+/// (unit_14150c5e0.cpp:86-185) draws the shimmer meshes with MS2ShimmerMaterial, blended with their own alpha property
+/// (SRCALPHA / INVSRCALPHA: colour and opacity), z tested and not z written. In the field's fastshimmer mode 0 the scene's
+/// other objects first draw (0.5, 0.5, 0) there with depth, so a haze behind them is hidden
+/// (MS2DefaultShimmerValueMaterial, ms2defaultshimmervaluematerial.cpp:208-216).
+/// Here a full-size viewport that follows the main camera draws the shimmer layer (<see cref="Field.ShimmerLayer"/>), which
+/// the main camera leaves out; Ms2Bloom's final pass reads the target after the transparents and the bloom, so what lies
+/// behind a haze, a transparent or the bloom too, is bent, and overlapping hazes blend into one value before the offset.
+/// Mode 0's occluders are the field camera's view depth of the frame before (<see cref="Occlude"/>), which
+/// ms2_shimmer.gdshaderinc tests each haze fragment against.
+/// The click is drawn only while the option is on (<see cref="Enabled"/>) and a shimmer mesh is on screen: each one carries
+/// a visibility notifier on <see cref="WatchBit"/>, a layer only the field camera draws (<see cref="Watch"/>). Otherwise the
+/// viewport is not updated, shrunk to <see cref="Idle"/>, and Ms2Bloom runs none of the shimmer's passes, so a field with no
+/// haze in view costs nothing.
+/// </summary>
+public partial class ShimmerPass : SubViewport
+{
+    /// <summary>The cull bit of the shimmer meshes' visibility notifiers: the field camera draws it, the shimmer camera and the
+    /// UI views (0xFFFFF masks) do not.</summary>
+    public const uint WatchBit = 1u << 21;
+    /// <summary>The size kept while nothing is drawn.</summary>
+    public static readonly Vector2I Idle = new(2, 2);
+
+    static readonly List<ShimmerPass> live = new();
+    static readonly HashSet<ulong> seen = new();   // the notifiers on screen
+    static readonly StringName DepthParam = "ms2_shimmer_depth", PxParam = "ms2_shimmer_px", PyParam = "ms2_shimmer_py", PwParam = "ms2_shimmer_pw";
+
+    Camera3D src, cam;
+    bool enabled;
+    volatile bool active, occlude;
+
+    public static ShimmerPass Attach(Node parent, Camera3D main)
+    {
+        main.CullMask = (main.CullMask & ~Field.ShimmerLayer) | WatchBit;
+        var vp = new ShimmerPass { Name = "ShimmerPass", src = main, TransparentBg = false, UseHdr2D = true, Size = Idle, RenderTargetUpdateMode = UpdateMode.Disabled, Msaa3D = Viewport.Msaa.Disabled };
+        // the clear colour goes from sRGB to linear in Godot: given as its sRGB value it lands at (0.5, 0.5, 0); the
+        // HDR target keeps the values as written (no conversion out)
+        vp.cam = new Camera3D
+        {
+            CullMask = Field.ShimmerLayer,
+            Current = true,
+            Environment = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Color,
+                BackgroundColor = new Color(0.5f, 0.5f, 0f).LinearToSrgb(),
+                AmbientLightSource = Godot.Environment.AmbientSource.Disabled,
+            },
+        };
+        vp.cam.AddToGroup(GammaGuard.Exempt);   // the target keeps its own values, read by Ms2Bloom
+        vp.AddChild(vp.cam);
+        vp.target = vp.GetTexture().GetRid();
+        vp.ProcessPriority = 1000;   // after the camera moved this frame
+        parent.AddChild(vp);
+        vp.SetProcess(false);
+        return vp;
+    }
+
+    /// <summary>Adds the visibility notifier of a shimmer mesh <paramref name="owner"/> (its local bounds <paramref name="box"/>);
+    /// an owner whose bounds grow sets the notifier's Aabb again.</summary>
+    public static VisibleOnScreenNotifier3D Watch(Node3D owner, Aabb box)
+    {
+        var n = new VisibleOnScreenNotifier3D { Name = "ShimmerWatch", Aabb = box, Layers = WatchBit };
+        ulong id = n.GetInstanceId();
+        n.ScreenEntered += () => See(id, true);
+        n.ScreenExited += () => See(id, false);
+        n.TreeExiting += () => See(id, false);   // a notifier leaving the tree does not report the exit
+        owner.AddChild(n);
+        return n;
+    }
+
+    static void See(ulong id, bool on)
+    {
+        bool before = seen.Count > 0;
+        if (on) seen.Add(id);
+        else seen.Remove(id);
+        if (before != seen.Count > 0)
+            foreach (var p in live) p.Refresh();
+    }
+
+    /// <summary>Shimmer meshes on screen now (a check reads it).</summary>
+    public static int Seen => seen.Count;
+
+    /// <summary>The shimmer option with HDR on (the click runs in the bloom's final pass, which HDR off skips).</summary>
+    public bool Enabled
+    {
+        get => enabled;
+        set { enabled = value; Refresh(); }
+    }
+
+    /// <summary>Fastshimmer mode 0: the scene hides the hazes behind it (read by Ms2Bloom on the render thread).</summary>
+    public bool Occlude
+    {
+        get => occlude;
+        set { occlude = value; rowsValid = false; }
+    }
+
+    /// <summary>Whether the target is drawn this frame (read by Ms2Bloom on the render thread).</summary>
+    public bool Active => active;
+
+    public override void _EnterTree() { live.Add(this); Refresh(); }
+
+    public override void _ExitTree()
+    {
+        live.Remove(this);
+        Refresh();
+        if (live.Count == 0) ReleaseDepth();
+    }
+
+    void Refresh()
+    {
+        bool want = enabled && seen.Count > 0 && IsInsideTree();
+        if (want == active) return;
+        if (want)
+        {
+            rowsValid = false;
+            _Process(0);   // the first drawn frame has the window's size and the camera's place
+        }
+        active = want;
+        RenderTargetUpdateMode = want ? UpdateMode.Always : UpdateMode.Disabled;
+        SetProcess(want);
+        if (!want)
+        {
+            Size = Idle;   // after Ms2Bloom stops reading it (Active is false first)
+            if (depthOwner == this) ResizeDepth(new Vector2I(1, 1));
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        var size = (Vector2I)GetParent().GetViewport().GetVisibleRect().Size;   // full size, as the client's texture 6
+        if (size.X > 8 && size != Size) Size = size;
+        cam.GlobalTransform = src.GlobalTransform;
+        cam.Fov = src.Fov; cam.Near = src.Near; cam.Far = src.Far;
+        cam.KeepAspect = src.KeepAspect;
+        cam.Projection = src.Projection; cam.Size = src.Size; cam.FrustumOffset = src.FrustumOffset;
+        if (occlude) Reproject(Size);
+    }
+
+    // fastshimmer mode 0: the field camera's rows of the frame the depth was written in, pushed for this frame's hazes
+    Vector4 rowX, rowY, rowW;
+    bool rowsValid;
+
+    void Reproject(Vector2I size)
+    {
+        if (depthOwner != this || depthWant != size)
+        {
+            depthOwner = this;
+            ResizeDepth(size);
+            rowsValid = false;
+        }
+        // the depth texture holds the last frame's view depth (none yet: no row, nothing hidden)
+        if (!rowsValid) rowX = rowY = rowW = Vector4.Zero;
+        RenderingServer.GlobalShaderParameterSet(PxParam, rowX);
+        RenderingServer.GlobalShaderParameterSet(PyParam, rowY);
+        RenderingServer.GlobalShaderParameterSet(PwParam, rowW);
+        rowsValid = src.Projection != Camera3D.ProjectionType.Orthogonal;
+        if (!rowsValid) return;
+        var pv = src.GetCameraProjection() * new Projection(src.GlobalTransform.AffineInverse());
+        rowX = new Vector4(pv.X.X, pv.Y.X, pv.Z.X, pv.W.X);
+        rowY = new Vector4(pv.X.Y, pv.Y.Y, pv.Z.Y, pv.W.Y);
+        rowW = new Vector4(pv.X.W, pv.Y.W, pv.Z.W, pv.W.W);
+    }
+
+    /// <summary>The viewport texture's id, taken on the main thread at <see cref="Attach"/>: it stays the same for the viewport's
+    /// life (resizes keep it), and Viewport.GetTexture may not be called on the render thread (a separate render thread).</summary>
+    Rid target;
+
+    /// <summary>The target as a rendering device texture (render thread).</summary>
+    public Rid Texture() => RenderingServer.TextureGetRdTexture(target);
+
+    // The view depth texture of mode 0 (one for the process: one field draws at a time). Main thread: the texture the
+    // ms2_shimmer_depth global holds, the size asked and the pass that asked; render thread: the device texture and its size.
+    static Texture2Drd depthTex;
+    static Vector2I depthWant;
+    static ShimmerPass depthOwner;
+    static Rid depthRd;
+    static Vector2I depthSize;
+    static Callable resize;
+
+    /// <summary>Main thread: (re)makes the depth texture at <paramref name="size"/> on the render thread, in the order of the
+    /// frame's commands. Made there and not in Ms2Bloom's render callback, because setting a Texture2DRD on the render
+    /// thread runs the server's pending commands first, which in the middle of a frame's drawing is not safe; here it runs
+    /// between commands (the server's queue does not flush inside itself).</summary>
+    static void ResizeDepth(Vector2I size)
+    {
+        if (depthTex == null)
+        {
+            depthTex = new Texture2Drd();
+            // the global takes the texture's id now, on the main thread (a placeholder the render thread replaces in place)
+            RenderingServer.GlobalShaderParameterSet(DepthParam, depthTex);
+            resize = Callable.From(MakeDepth);
+        }
+        depthWant = size;
+        RenderingServer.CallOnRenderThread(resize);
+    }
+
+    /// <summary>Main thread, the last pass gone: the global lets the texture go, then the device texture is freed in order on
+    /// the render thread (no cached uniform set keeps it past the field).</summary>
+    static void ReleaseDepth()
+    {
+        if (depthTex == null) return;
+        RenderingServer.GlobalShaderParameterSet(DepthParam, default(Variant));
+        depthTex.Dispose();   // frees its server texture (Texture2DRD's destructor), queued before the free below
+        depthTex = null;
+        depthOwner = null;
+        depthWant = default;
+        RenderingServer.CallOnRenderThread(Callable.From(FreeDepth));
+    }
+
+    static void FreeDepth()
+    {
+        var rd = RenderingServer.GetRenderingDevice();
+        if (rd != null && depthRd.IsValid) rd.FreeRid(depthRd);
+        depthRd = default;
+        depthSize = default;
+    }
+
+    static void MakeDepth()
+    {
+        var rd = RenderingServer.GetRenderingDevice();
+        var size = depthWant;
+        if (rd == null || depthTex == null || size == depthSize && depthRd.IsValid) return;
+        var old = depthRd;
+        depthRd = rd.TextureCreate(new RDTextureFormat
+        {
+            Format = RenderingDevice.DataFormat.R32Sfloat,
+            Width = (uint)size.X,
+            Height = (uint)size.Y,
+            UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.StorageBit,
+        }, new RDTextureView());
+        depthSize = size;
+        depthTex.TextureRdRid = depthRd;   // the global's texture now views the new one
+        if (old.IsValid) rd.FreeRid(old);
+    }
+
+    /// <summary>Render thread: the depth texture Ms2Bloom writes this frame's view depth to, and its size.</summary>
+    public static Rid DepthTarget(out Vector2I size)
+    {
+        size = depthSize;
+        return depthRd;
+    }
+}

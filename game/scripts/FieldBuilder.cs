@@ -1069,7 +1069,9 @@ public sealed class FieldBuilder
                         InstanceRows.SetColor(sm, i, InstanceColor(ents[i]));
                         AddTriggerDraw(ents[i], sm, i, xf);
                     }
-                    visuals.AddChild(new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                    var shim = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    visuals.AddChild(shim);
+                    ShimmerPass.Watch(shim, sm.GetAabb());   // ShimmerPass draws while one is on screen
                     ShimmerDraws++;
                     MultiMeshes++;
                     Instances += ents.Count;

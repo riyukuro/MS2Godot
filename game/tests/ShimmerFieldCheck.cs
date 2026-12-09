@@ -9,9 +9,10 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Shimmer field check (res://tests/shimmer_field.tscn; args after `--`: --field XBLOCK --mode M [--min N] [--trigger ID]): the field's
 /// heat shimmer (GitHub issue #16). After the load and its effects, every draw on Field.ShimmerLayer has the shimmer shader
-/// (ms2_shimmer.gdshaderinc) and no other draw has it, at least N such draws exist (the Lavaworks haze boxes), the field's
-/// fastshimmer mode M is in the ms2_shimmer global, and the shimmer option (SetShimmer @0x14125e3b0, Field.ApplyShimmer)
-/// takes the layer off the field camera and puts it back. With no local player mode 1 is pushed as mode 2 (the client tests no
+/// (ms2_shimmer.gdshaderinc) and a visibility notifier (ShimmerPass.Watch) and no other draw has the shader, at least N such
+/// draws exist (the Lavaworks haze boxes), the field's fastshimmer mode M is in the ms2_shimmer global, the field camera
+/// leaves the layer out, and the shimmer option (SetShimmer @0x14125e3b0, Field.ApplyShimmer) turns the shimmer viewport
+/// off and back on. With no local player mode 1 is pushed as mode 2 (the client tests no
 /// distance with pActor 0, unit_14150c5e0.cpp:106). With --trigger, the trigger mesh object ID (one whose model has a shimmer
 /// mesh) is hidden by a Trigger packet: its haze instance is hidden with its colour (the client's shimmer list walks the
 /// visible array only, unit_14150c5e0.cpp:97-128), and shown again by the next one. Quits with 0 when all hold, 1 when not,
@@ -51,7 +52,7 @@ public partial class ShimmerFieldCheck : Node
 
     // field_lit's SHIMMER form (every field_lit variant holds the SHIMMER block's text) or EffectInstance.WithShimmer's tail
     static bool IsShimmer(Material m) => m is ShaderMaterial sm && sm.Shader?.Code is { } code
-        && (code.Contains("#define SHIMMER\n") || code.Contains("vec4 sh = ms2_shimmer_out(col"));
+        && (code.Contains("#define SHIMMER\n") || code.Contains("ms2_shimmer_hidden(VERTEX, INV_VIEW_MATRIX)) discard;"));
 
     static IEnumerable<Material> Materials(GeometryInstance3D g)
     {
@@ -96,25 +97,32 @@ public partial class ShimmerFieldCheck : Node
             if (onLayer && g is MultiMeshInstance3D mmi && mmi.Multimesh != null) shimmerMms.Add(mmi.Multimesh);
             if (onLayer && (g.Layers != Field.ShimmerLayer || !shader) && fails.Count < 10) fails.Add($"{g.GetPath()}: on the shimmer layer (layers {g.Layers:x}) without only it or the shimmer shader");
             if (!onLayer && shader && fails.Count < 10) fails.Add($"{g.GetPath()}: the shimmer shader off the shimmer layer (layers {g.Layers:x})");
+            if (onLayer && g.GetNodeOrNull<VisibleOnScreenNotifier3D>("ShimmerWatch") is not { Layers: ShimmerPass.WatchBit } && fails.Count < 10)
+                fails.Add($"{g.GetPath()}: a shimmer draw without its visibility notifier (ShimmerPass.Watch)");
         }
         if (shimmer < min) fails.Add($"{shimmer} shimmer draws, want at least {min}");
         var global = f.ShimmerShown;
         if (mode >= 0 && global.X != mode) fails.Add($"ms2_shimmer mode {global.X}, want {mode}");
         var cam = GetViewport().GetCamera3D();
+        // the field camera never draws the shimmer layer and always watches it; the option turns the shimmer viewport off
+        // and on (with HDR on: the bloom's final pass reads it)
+        uint mask = cam.CullMask;
+        if ((mask & Field.ShimmerLayer) != 0 || (mask & ShimmerPass.WatchBit) == 0)
+            fails.Add($"the field camera's mask {mask:x}: draws the shimmer layer or does not watch it");
         var g0 = new Ms2.Formats.Options.GameOption.Graphic { DisplayShimmer = false };
         f.ApplyShimmer(g0);
-        uint off = cam.CullMask;
+        bool off = f.Shimmer.Enabled, offActive = f.Shimmer.Active;
         g0.DisplayShimmer = true;
         f.ApplyShimmer(g0);
-        uint on = cam.CullMask;
-        if ((off & Field.ShimmerLayer) != 0 || (on & Field.ShimmerLayer) == 0 || (off | Field.ShimmerLayer) != on)
-            fails.Add($"the option: camera mask off {off:x}, on {on:x}");
+        bool on = f.Shimmer.Enabled;
+        if (off || offActive || on != f.PostProcessOn || cam.CullMask != mask)
+            fails.Add($"the option: off {off} (drawn {offActive}), on {on} with HDR {f.PostProcessOn}, mask {cam.CullMask:x} was {mask:x}");
         // mode 1 without a local player draws every haze (mode 2); with one, and modes 0 and 2, the mode as it is
         if (Field.ShimmerGlobal(1, 10, 20, false).X != 2 || Field.ShimmerGlobal(1, 10, 20, true).X != 1
             || Field.ShimmerGlobal(0, 10, 20, false).X != 0 || Field.ShimmerGlobal(2, 10, 20, true).X != 2
             || Field.ShimmerGlobal(1, 10, 20, false).Y != 10 || Field.ShimmerGlobal(1, 10, 20, false).Z != 20)
             fails.Add("ShimmerGlobal: mode 1 without a player is not mode 2, or another mode or the radius/height changed");
-        summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, mask off {off:x} on {on:x}";
+        summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, option off {off} on {on}, {ShimmerPass.Seen} on screen";
         if (trigger >= 0)
         {
             hiddenAtLoad = HiddenShimmer();
