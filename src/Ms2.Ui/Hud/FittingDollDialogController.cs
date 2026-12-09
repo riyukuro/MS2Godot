@@ -328,11 +328,11 @@ public sealed class FittingDollDialogController : UiController, IFittingDollSlot
     /// <summary>
     /// The ASSlot flags of a worn doll slot: FittingDollSlot::vfunc_8 (@0x14121d810, fittingdollslot_2.cpp:243) builds it with
     /// ASSlot::SetEquipItem(item, pc, slot, 0x49), so no 0x400 (DisableDrag): the worn item is a drag source back to the bag
-    /// (DragSlot -> InvenSlot::vfunc_18 / FittingDollSlot::DestroyDollItem, invenslot.cpp:1233). 0x4 stays from before: it stands
-    /// for vfunc_8's usable-state marks (itemLock / disable / conditionLock, :244-253), which the client sets for the plot's
-    /// owner only. The tooltip flags stay 0x2020.
+    /// (DragSlot -> InvenSlot::vfunc_18 / FittingDollSlot::DestroyDollItem, invenslot.cpp:1233). The usable-state marks
+    /// (itemLock / disable / conditionLock, :244-253) are not part of the flags: the client sets them for the plot's owner only,
+    /// and <see cref="GetBinding"/> does the same. The tooltip flags stay 0x2020.
     /// </summary>
-    public const int WornSlotFlags = 0x49 | 4, WornTipFlags = 0x2020;
+    public const int WornSlotFlags = 0x49, WornTipFlags = 0x2020;
 
     /// <summary>The model entry of one worn doll item under the slot bag's <paramref name="key"/> (bag.slot).</summary>
     public static ItemInfoSlot WornSlot(string key, Item item) => new(key, item, 0, WornSlotFlags, WornTipFlags);
@@ -453,9 +453,19 @@ public sealed class FittingDollDialogController : UiController, IFittingDollSlot
     public override object GetBinding(string name)
     {
         if (name != null && ParseSlot(name, out _))
-            return Model != null && Model.ItemSlots.TryGetValue(name, out var slot)
-                ? slot.Value(Host, Model, Model.ItemSlotSources)
-                : null;
+        {
+            if (Model == null || !Model.ItemSlots.TryGetValue(name, out var slot)) return null;
+            var v = slot.Value(Host, Model, Model.ItemSlotSources);
+            // vfunc_8 :244-253: only the plot's owner gets the usable-state marks (GetItemUsableState), after SetEquipItem
+            if (v != null && slot.Item != null && OwnsPlot(DollId) && Model.ItemSlotSources?.UsableState is { } usable)
+                switch (usable(slot.Item))
+                {
+                    case 1: Host.Set(v, "itemLock", 1); break;            // SetItemLock
+                    case 2: Host.Set(v, "disable", 1); break;             // SetDisable
+                    case 3: Host.Set(v, "itemConditionLock", 1); break;   // SetItemConditionLock
+                }
+            return v;
+        }
         return base.GetBinding(name);
     }
 

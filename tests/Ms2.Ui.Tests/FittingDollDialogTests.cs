@@ -438,6 +438,40 @@ public class FittingDollDialogTests
         Assert.That(equip.Children.Any(ch => Rt.ToString(r.Host.Get(ch, "currentLabel")) == "active"), Is.False, "onDragEnd clears highlight");
     }
 
+    /// <summary>FittingDollSlot::vfunc_8 (fittingdollslot_2.cpp:244-253): SetEquipItem(.., 0x49) writes no level and no usable-state
+    /// marks; the marks (here "disable") are set for the plot's owner only, never for a visitor.</summary>
+    [GameData]
+    [Test]
+    public void TheUsableStateMarksOfAWornSlotAreForThePlotOwnerOnly()
+    {
+        var r = new Rig();
+        Items.ItemData pick = null; int pickSlot = 0;
+        for (int id = 11400001; id <= 11400200 && pick == null; id++)
+        {
+            var d = r.T.Items.Get(id);
+            if (d == null || d.Type != 1 || d.HasSkinType) continue;
+            var m = d.ItemPreset != 0 ? r.T.ItemModels.Get(d.ItemPreset) : null;
+            if (m == null || Array.IndexOf(FittingDollDialogController.GameSlots, m.FirstSlotType) < 0) continue;
+            pick = d; pickSlot = m.FirstSlotType;
+        }
+        Assert.That(pick, Is.Not.Null, "found an equip item in data set");
+        var item = Items.Item.Create(r.T.Items, pick.Id, 1); item.Uid = 4242;
+        string name = r.C.SlotName(pickSlot);
+        r.Host.Model.ItemSlots[name] = FittingDollDialogController.WornSlot(name, item);
+        r.Host.Model.ItemSlotSources = new() { UsableState = _ => 2 };
+
+        r.C.OwnsPlot = _ => false;
+        var visitor = r.C.GetBinding(name);
+        Assert.That(visitor, Is.Not.Null);
+        Assert.That(Rt.ToBoolean(r.Host.Get(visitor, "disable")), Is.False, "a visitor sees no usable-state mark");
+        Assert.That(Rt.IsNullish(r.Host.Get(visitor, "level")), Is.True, "SetEquipItem(.., 0x49) writes no level");
+
+        r.C.OwnsPlot = _ => true;
+        var owner = r.C.GetBinding(name);
+        Assert.That(Rt.ToBoolean(r.Host.Get(owner, "disable")), Is.True, "the plot owner gets the usable-state mark");
+        Assert.That(Rt.IsNullish(r.Host.Get(owner, "level")), Is.True);
+    }
+
     /// <summary>A bag slot as the drop target: InventoryController.SlotDroppedOn's fitting doll branch (a doll slot dropped on a
     /// bag slot: FittingDollDroppedOnBag, then the source pushed again), without the inventory movie.</summary>
     sealed class BagDropStub : IDragSlotOwner
@@ -502,7 +536,7 @@ public class FittingDollDialogTests
 
         // dropped on a bag slot (FittingDollSlot dropped on InvenSlot, invenslot.cpp:1233): the same unequip as the right-click
         p.MouseButton(false);
-        r.Sent.Clear();
+        Assert.That(r.Sent, Is.Empty, "a drop on nothing only refreshes the slot (SlotDropUnresolved)");
         NotifyDragSlot.SlotDragEnd(stage.DragSlots, new object[] { name, "InventoryDialog.3" });
         Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { new FittingDollUnequipRequest(77, (byte)pickSlot) }));
         r.Sent.Clear();
