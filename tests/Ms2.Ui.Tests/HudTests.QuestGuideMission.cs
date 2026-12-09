@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
+using Ms2.Formats.World;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
@@ -110,5 +111,97 @@ public partial class HudTests
         Assert.That(top.Children, Has.Count.EqualTo(1));
         Assert.That(AllTexts(top), Has.Some.EndsWith("=Run (2/3)"));
         Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void QuestGuideFieldEntryWithoutMissionsMovesTheListUp()
+    {
+        // The client loads the tracker movie again at each field entry (FUN_141ad9e50 opens 0x4e43 again,
+        // uiservice.cpp:732), so the list sits where a fresh movie puts it. Ours keeps the movie: entering a field without
+        // missions after one with them must move the page bar and the list back up, as the fresh movie has them.
+        var (t, missions) = FieldMissionData();
+        var state = new ChangingQuests();
+        state.Set(new(1, 1, 10, 0, 1, false, false, new long[] { 0 }));
+        state.Set(new(9001, 1, 10, 0, 0, false, false, new long[] { 1 }));
+        var fresh = new QuestGuideController { Table = t, State = state, Missions = missions, FieldId = 200 };
+        var hf = Load(fresh, Model());
+        double Y(UiHost h, string bar) => Rt.ToNumber(h.Get(h.Get(h.Entity, bar), "y"));
+        var bars = new[] { "m_pageBar", "m_dragBar", "m_dragContainer" };
+        var want = bars.Select(b => Y(hf, b)).ToArray();
+
+        var c = new QuestGuideController { Table = t, State = state, Missions = missions, FieldId = 100 };
+        var h = Load(c, Model());
+        var top = (AsContainer)h.Get(h.Entity, "m_topContainer");
+        Assert.That(top.Children, Has.Count.EqualTo(1), "the field mission panel");
+        Assert.That(Y(h, "m_pageBar"), Is.GreaterThan(want[0] + 20), "the list sits below the mission panel");
+
+        c.FieldId = 200;
+        c.FieldEntered();
+        c.Tick();
+        Assert.That(top.Children, Is.Empty, "no mission panel in the new field");
+        Assert.That(bars.Select(b => Y(h, b)).ToArray(), Is.EqualTo(want), "the bars where a fresh movie has them");
+        var listed = (AsContainer)h.Get(h.Entity, "m_dragContainer");
+        Assert.That(listed.Children, Has.Count.EqualTo(1), "the tracked quest is listed again");
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(hf.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// The quest guide row of a tracked multi user gotoDungeon quest (50001559, Golden Tower room 21005001) draws the Find
+    /// Party button from the quest's goto buttons (SetQuestGotoButtons, uiquestguidedialog :897), which hold "partyFind" only
+    /// when DirectQuestFindParty (feature 0xdc) passes the server type's level (featuremanager.cpp:777-781). On the KMS2
+    /// client data (level 99) the Live default hides it and -env:Dev (unit_1414b1230.cpp:318-319) shows it. Restores Live.
+    /// </summary>
+    [DataCase("MS2_DATA", "KR")]
+    [GameData]
+    [NonParallelizable]
+    public void QuestGuideRowShowsFindPartyByTheServerType(string env, string locale)
+    {
+        var p = TestData.Packs(DataSets.Dir());
+        var strings = new GameStrings(p, "en");
+        var quests = QuestTable.Load(p, strings.Languages, locale, _ => true);
+        var meta = FieldMeta.Load(p);
+        var rooms = new DungeonRoomTable(p, FeatureElements.Constants(p));
+        var name = FeatureTable.Names[0xdc - 1];
+        var state = new ChangingQuests();
+        state.Set(new(50001559, 1, 10, 0, 1, false, false, new long[] { 0 }));
+        int level = LobbyFeatures.LevelOf(p, name);
+        // the row's buttons (setGotoButton: one qd_button_movefield per goto button in m_container, labelled by its kind)
+        List<string> Buttons()
+        {
+            var c = new QuestGuideController { Table = quests, State = state, FieldId = 2000062 };
+            c.GotoButtons = (d, r) => QuestCommon.Buttons(d, r, new QuestButtonInputs
+            {
+                FieldExists = _ => true, LocalPlayerAlive = true, HasFieldData = true, FieldId = 2000062,
+                DirectQuestFindParty = LobbyFeatures.IsEnabled(p, name),
+            }, meta, state, rooms);
+            var h = Load(c, Model());
+            Assert.That(h.RT.Errors, Is.Empty);
+            var list = (AsContainer)h.Get(h.Entity, "m_dragContainer");
+            Assert.That(list.Children, Has.Count.EqualTo(1), "the tracked quest's row");
+            var shown = new List<string>();
+            foreach (var o in Descendants(list.Children[0]))
+                if (o.InstanceName == "m_container" && o is AsContainer k)
+                    foreach (var b in k.Children)
+                        if (h.Get(b, "label") is string label && Rt.ToBoolean(h.Get(b, "visible"))) shown.Add(label);
+            return shown;
+        }
+        static IEnumerable<AsDisplayObject> Descendants(AsDisplayObject o)
+        {
+            yield return o;
+            if (o is AsContainer k) foreach (var ch in k.Children) foreach (var d in Descendants(ch)) yield return d;
+        }
+        const string partyFind = "$s_quest_guide_party_find";
+        try
+        {
+            var atLive = Buttons();
+            LobbyFeatures.SetServerTypeName(LobbyFeatures.EnvArg(new[] { "-env:Dev" }));
+            var atDev = Buttons();
+            TestContext.Out.WriteLine($"{env} DirectQuestFindParty level {level}: guide row buttons at Live [{string.Join(", ", atLive)}], at -env:Dev [{string.Join(", ", atDev)}]");
+            Assert.That(atLive, Does.Contain("$s_quest_guide_move_dungeon"));
+            Assert.That(atLive.Contains(partyFind), Is.EqualTo(level <= 78), "Live's level (78) against the data's");
+            Assert.That(atDev, Does.Contain(partyFind), "Dev's level (99) holds every feature level");
+        }
+        finally { LobbyFeatures.SetServerTypeName("Live"); }
     }
 }

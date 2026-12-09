@@ -24,7 +24,7 @@ import tempfile
 
 # files that may read the environment or command line without the gate: path (from the repo root) -> the calls allowed there
 CALLS_OK = {
-    "game/scripts/Settings.cs": {"GetEnvironmentVariable"},          # the generic Get(env) of the player settings
+    "game/scripts/Settings.cs": {"GetEnvironmentVariable", "GetCmdlineArgs", "GetCmdlineUserArgs"},  # the generic Get(env) of the player settings; the client's -env:<type>
     "game/scripts/Precompiled.cs": {"GetEnvironmentVariable"},       # MS2_R2R
     "game/scripts/UiCode.cs": {"GetEnvironmentVariable"},            # MS2_GC_LATENCY, MS2_GC_COMPACT_ON_LOAD
     "game/scripts/GameOptions.cs": {"GetCmdlineUserArgs"},           # --options-file, --language

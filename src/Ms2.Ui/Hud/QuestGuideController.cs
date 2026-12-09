@@ -102,8 +102,38 @@ public sealed class QuestGuideController : UiController
         recommendQuest = 0;
         navigation = FeatureOn(QuestNavigationFeature);
         if (navigation) Host.Set(Host.Entity, "m_funcGetNavigation", (Func<object[], object>)GetNavigation);
+        loadedBarsY = BarsY();
         BuildAll();
     }
+
+    /// <summary>The y of the page bar, the drag bar and the list as the movie loads them, before BuildAll moves them.</summary>
+    double[] loadedBarsY;
+
+    static readonly string[] Bars = { "m_pageBar", "m_dragBar", "m_dragContainer" };
+
+    double[] BarsY()
+    {
+        var y = new double[Bars.Length];
+        for (int i = 0; i < Bars.Length; i++) y[i] = Rt.ToNumber(Host.Get(Host.Get(Host.Entity, Bars[i]), "y"));
+        return y;
+    }
+
+    /// <summary>
+    /// The field entry. The client closes the tracker at the old field's unload (CUIService::CloseClosableDialogs,
+    /// uiservice.cpp:1496) and opens it again at the new field's entry (FUN_141ad9e50 lists 0x4e43, uiservice.cpp:732), so its
+    /// movie loads again and OnLoadComplete (uiquesteventlistener.cpp:409) runs BuildAll on a fresh movie. Ours keeps the movie,
+    /// so the page bar, the drag bar and the list go back to where the movie loaded them, and the list is built again on the
+    /// next frame. The movie's clearAll removes the mission panel but does not move them (only addMission, updateMission, the
+    /// panel's toggle and a tracing entity call its onResize), so a field without missions kept the old panel's height above
+    /// the list.
+    /// </summary>
+    public void FieldEntered()
+    {
+        fieldEntered = true;
+        rebuild = true;
+    }
+
+    bool fieldEntered;
 
     /// <summary>CFeatureManager's "QuestNavigation" (featuremanager.cpp:366).</summary>
     const int QuestNavigationFeature = 0x77;
@@ -320,6 +350,9 @@ public sealed class QuestGuideController : UiController
         if (rebuild)
         {
             rebuild = false;
+            if (fieldEntered && loadedBarsY != null)
+                for (int i = 0; i < Bars.Length; i++) Host.Set(Host.Get(Host.Entity, Bars[i]), "y", loadedBarsY[i]);
+            fieldEntered = false;
             BuildAll();
         }
         if (missionUpdate)

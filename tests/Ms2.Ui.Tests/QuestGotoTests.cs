@@ -480,4 +480,89 @@ public class QuestGotoDataSweepTests
         Assert.That(ids.ContainsKey("gotoDungeon") && ids.ContainsKey("gotoNpc") && ids.ContainsKey("gotoReEntry"), Is.True, "the data has go-to quests");
         Assert.That(fail, Is.Empty);
     }
+
+    /// <summary>
+    /// Every quest whose gotoDungeon room takes more than one user against CQuest::HasMultiUserRoom (questmanager_1.cpp:231-241):
+    /// where the go-to button shows, the party button follows it when the data's DirectQuestFindParty level is on for the server
+    /// type, and is absent when it is off. Prints the list and the feature state.
+    /// </summary>
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    public void EveryMultiUserGotoDungeonFollowsTheFindPartyFeature(string env, string locale)
+    {
+        var dir = DataSets.Dir();
+        var packs = TestData.Packs(dir);
+        var strings = new GameStrings(packs, "en");
+        var quests = QuestTable.Load(packs, strings.Languages, locale, _ => true);
+        var meta = FieldMeta.Load(packs);
+        var rooms = new DungeonRoomTable(packs, FeatureElements.Constants(packs));
+        bool feature = LobbyFeatures.IsEnabled(packs, FeatureTable.Names[0xdc - 1]);
+        var st = new States();
+        var live = new QuestButtonInputs { FieldExists = _ => true, LocalPlayerAlive = true, HasFieldData = true, FieldId = 2000062, DirectQuestFindParty = feature };
+        var listed = new List<int>();
+        var fail = new List<string>();
+        foreach (var d in quests.Quests.OrderBy(q => q.Id))
+        {
+            if (d.GotoDungeonRoom == 0 || d.GotoDungeonState is < 1 or > 3) continue;
+            var room = rooms.GetRoom(d.GotoDungeonRoom);
+            if (room == null || room.MaxUserCount <= 1 || room.FieldIds.Contains(2000062u)) continue;
+            st.Rec = d.GotoDungeonState == 2 ? new QuestRecord(d.Id, 1, 0, 0, 0, true, false) : new QuestRecord(d.Id, 1, 0, 0, 0, false, false);
+            var b = QuestCommon.Buttons(d, st.Rec, live, meta, st, rooms);
+            if (b == null || !b.Contains("gotoDungeon")) { fail.Add($"{d.Id} room {d.GotoDungeonRoom}: no gotoDungeon"); continue; }
+            listed.Add(d.Id);
+            if (b.Contains("partyFind") != feature) fail.Add($"{d.Id} room {d.GotoDungeonRoom} max {room.MaxUserCount}: partyFind {b.Contains("partyFind")}, feature {feature}");
+        }
+        TestContext.Out.WriteLine($"{env} DirectQuestFindParty level {LobbyFeatures.LevelOf(packs, FeatureTable.Names[0xdc - 1])} on {feature}; multi user gotoDungeon quests {listed.Count}: {string.Join(' ', listed)}");
+        foreach (var f in fail) TestContext.Out.WriteLine($"{env} FAIL {f}");
+        Assert.That(listed, Is.Not.Empty, "the data has multi user gotoDungeon quests");
+        Assert.That(fail, Is.Empty);
+    }
+
+    /// <summary>
+    /// The client's -env:&lt;type&gt; argument (unit_1414b1230.cpp:153-166 and :318-319) sets the server type whose
+    /// feature_setting.xml level the features are held against. On data whose DirectQuestFindParty level is above the Live row's
+    /// (the KMS2 client data: 99 against 78) the Live default hides the party button of a multi user gotoDungeon quest
+    /// (50001559, Golden Tower room 21005001), and -env:Dev (level 99) shows it. Restores Live after.
+    /// </summary>
+    [DataCase("MS2_DATA", "KR")]
+    [GameData]
+    [NonParallelizable]
+    public void EnvArgumentSetsTheServerTypeOfTheFindPartyFeature(string env, string locale)
+    {
+        var dir = DataSets.Dir();
+        var packs = TestData.Packs(dir);
+        var strings = new GameStrings(packs, "en");
+        var quests = QuestTable.Load(packs, strings.Languages, locale, _ => true);
+        var meta = FieldMeta.Load(packs);
+        var rooms = new DungeonRoomTable(packs, FeatureElements.Constants(packs));
+        var name = FeatureTable.Names[0xdc - 1];
+        var d = quests.Quests.First(q => q.Id == 50001559);
+        var st = new States { Rec = new QuestRecord(d.Id, 1, 0, 0, 0, false, false) };
+        bool PartyButton()
+        {
+            var live = new QuestButtonInputs { FieldExists = _ => true, LocalPlayerAlive = true, HasFieldData = true, FieldId = 2000062, DirectQuestFindParty = LobbyFeatures.IsEnabled(packs, name) };
+            var b = QuestCommon.Buttons(d, st.Rec, live, meta, st, rooms);
+            Assert.That(b, Does.Contain("gotoDungeon"));
+            return b.Contains("partyFind");
+        }
+        Assert.That(LobbyFeatures.EnvArg(new[] { "--port=1", "-env:Qa", "-locale:KR", "-env:Dev" }), Is.EqualTo("Dev"), "the last -env wins");
+        Assert.That(LobbyFeatures.EnvArg(new[] { "-env:", "env:Dev", "--env=Dev", "-ENV:Dev" }), Is.Null, "no value, no leading '-', or another name");
+        Assert.That(LobbyFeatures.EnvArg(new[] { "-env::Dev:x" }), Is.EqualTo("Dev"), "empty parts skipped, the second part kept");
+        int level = LobbyFeatures.LevelOf(packs, name);
+        try
+        {
+            Assert.That(LobbyFeatures.ServerType, Is.EqualTo("Live"));
+            bool atLive = PartyButton();
+            LobbyFeatures.SetServerTypeName(LobbyFeatures.EnvArg(new[] { "-env:dev" }));
+            bool atDev = PartyButton();
+            TestContext.Out.WriteLine($"{env} DirectQuestFindParty level {level}: party button at Live {atLive}, at -env:dev {atDev}");
+            if (level > 78) Assert.That(atLive, Is.False, "this data's level is above Live's");
+            Assert.That(atDev, Is.True, "Dev's level (99) holds every feature level");
+            LobbyFeatures.SetServerTypeName("");
+            Assert.That(LobbyFeatures.ServerType, Is.EqualTo("dev"), "an empty type is ignored");
+        }
+        finally { LobbyFeatures.SetServerTypeName("Live"); }
+        Assert.That(LobbyFeatures.IsEnabled(packs, name), Is.EqualTo(level <= 78));
+    }
 }
