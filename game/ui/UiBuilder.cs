@@ -331,6 +331,7 @@ public partial class TextNode : Node2D
     /// ("staticText" is never clipped).</summary>
     public TextNode(UiScope scope, JsonNode def, Rect2 bounds, string kind, double sx, double sy, NineCtx nine = null)
     {
+        Made++;
         Def = def;
         imageScope = scope;
         Readable = (bool?)Def["readable"] == true;
@@ -367,6 +368,7 @@ public partial class TextNode : Node2D
         // pixels of the label's raster size; measured on rendered labels). The label is moved by the difference.
         BaselineShift = 2 + scope.Assets.AscentRatio((string)Def["fontClass"]) * size - GodotBaseline(font, (int)ramp) * RasterScale / asy;
         placeScale = new Vector2(asx, asy);
+        builtRamp = (int)ramp;
         Place();
         Label.PivotOffset = Vector2.Zero;
         ApplyLineAdvance();
@@ -386,6 +388,34 @@ public partial class TextNode : Node2D
     public TextNode() { }
 
     Vector2 placeScale;
+
+    /// <summary>
+    /// The field's accumulated scale changed and nothing else did (a clip's timeline scales its text in or out): the node is
+    /// kept and only drawn from the raster of the new scale. Scaleform lays the document out once in field units (DocView::Format)
+    /// and takes each frame's glyphs from the glyph cache at that frame's ramp size (GlyphCache::SnapFontSizeToRamp); a new
+    /// scale formats nothing again. The label gets the ramp's font size and the scale back to field units; within one ramp
+    /// a uniform scale leaves every label value as it was. False when the node holds what this does not set again
+    /// (readability text, sized runs or images, a font size lowered to fit); the caller builds it again then. The caller
+    /// applies the filters again (their offset and blur are in label units).
+    /// </summary>
+    public bool Rescale(double sx, double sy)
+    {
+        if (Readable || HasSizedRuns || HasImages || Label?.LabelSettings is not { } ls || ls.FontSize != builtRamp) return false;
+        float size = UiBuilder.F(Def["size"], 12), asx = (float)sx, asy = (float)sy;
+        float screen = size * asy, ramp = CachedSize(screen, false);
+        RasterScale = screen / ramp;
+        ScreenScale = asy;
+        if ((int)ramp != ls.FontSize) ls.FontSize = builtRamp = (int)ramp;
+        Label.Scale = new Vector2(RasterScale / asx, RasterScale / asy);
+        BaselineShift = 2 + AscentRatio * size - GodotBaseline(ls.Font, (int)ramp) * RasterScale / asy;
+        placeScale = new Vector2(asx, asy);
+        Place();
+        ApplyLineAdvance();
+        return true;
+    }
+
+    // the label's font size as built or last rescaled: a node whose size was lowered since (ShrinkToFit) is built again
+    int builtRamp;
 
     /// <summary>
     /// The label's place and size in the field's box (<see cref="Bounds"/>). Scaleform lays every line out in the field less its
@@ -685,7 +715,22 @@ public partial class TextNode : Node2D
         return 255;
     }
 
-    public string Text { get => LabelText; set { runStyles = null; runCount = 0; htmlParser = null; HasSizedRuns = false; images = null; labelText = value ?? ""; SyncWindow(); } }
+    public string Text { get => LabelText; set { Source = value; SourceIsHtml = false; runStyles = null; runCount = 0; htmlParser = null; HasSizedRuns = false; images = null; labelText = value ?? ""; SyncWindow(); } }
+
+    /// <summary>How many text nodes were built (tests).</summary>
+    public static int Made;
+
+    /// <summary>The text or html last given (<see cref="Text"/>, <see cref="SetHtml"/>): a kept node given the same again
+    /// already shows it.</summary>
+    internal string Source;
+    internal bool SourceIsHtml;
+
+    /// <summary>A kept node given to another field: an html it is given next is not appended to the one it holds (DocView::AppendHtml
+    /// goes on from a field's own html, a new field parses its html whole).</summary>
+    internal void ForgetHtmlParser() => htmlParser = null;
+
+    /// <summary>The node showed a selection once (its highlight node stays): it is not kept for another field.</summary>
+    internal bool EverSelected => selection != null;
 
     /// <summary>The label's text, kept here: reading Label.Text copies the whole text out of the engine on every call, and the
     /// layout reads it per call (only <see cref="Text"/> and <see cref="SetHtml"/> set it).</summary>
@@ -701,6 +746,7 @@ public partial class TextNode : Node2D
     {
         bool multiline = Def?["multiline"] is JsonNode ml ? (bool)ml : true;
         html ??= "";
+        Source = html; SourceIsHtml = true;
         // an html that goes on from the one last parsed is parsed from where that ended (DocView::AppendHtml, sfr_render_03b.cpp:277 /
         // :287: only the appended string goes through StyledText::ParseHtml, sfr_render_05i.cpp:1712 / :1721); anything else is
         // parsed whole, as FlashHtml.Parse does

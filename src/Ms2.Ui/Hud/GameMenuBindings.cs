@@ -68,14 +68,13 @@ public static class GameMenuBindings
         GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop, GameMenuActions.ToggleUgcDesign,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun, GameMenuActions.ToggleCashAttend,
         GameMenuActions.OpenLongTermAttendGift, GameMenuActions.ToggleRps, GameMenuActions.ToggleGallery,
-        GameMenuActions.ToggleVip, GameMenuActions.ToggleCashShop,
+        GameMenuActions.ToggleVip, GameMenuActions.ToggleCashShop, GameMenuActions.ReturnHome,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
     public static readonly IReadOnlyDictionary<int, string> NotPorted = new Dictionary<int, string>
     {
         [14] = "maver (maview): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
-        [22] = "home: the home return flow (FUN_14193b750) and the no-home dialog 0x4f3f are not ported",
         [30] = "beauty_hair: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [31] = "beauty_item: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",
         [32] = "beauty_skin: the goto-beauty-map box and its SendBeauty answer (FUN_14193e2e0) are not ported",

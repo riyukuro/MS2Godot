@@ -51,6 +51,25 @@ public partial class LiveSession
         => Ms2.Ui.HomeOptionRows.HomeReturnShown(FieldId is int id && fieldIsHome(id), CubeMap.PlotMode == 1, CubeMap.Owner, OwnAccountId,
             CurrentFieldData()?.HomeReturnable ?? true);
 
+    /// <summary>What the game menu's home entry (UIGameMenuDialog @0x14193b750) reads of the own pc, the cube map service and the
+    /// field; the HUD adds which of its dialogs are up.</summary>
+    public Ms2.Ui.HomeReturn.Facts HomeReturnFacts(Func<int, bool> fieldIsHome, bool homeInfoUp, bool homeMenuUp, bool modelHouseClosed)
+        => new(
+            HasPlayer: player != null && IsInstanceValid(player),
+            CraftHoldsLift: CubeCraft.Current is { HoldsLift: true },
+            Dead: Me.Dead,
+            StateAllowsReturn: Ms2.Ui.OwnPcState.CanEnterCall(Ms2.Ui.HomeReturn.ReturnState, OwnCurStateIdNow, OwnCurSubStateNow),
+            FieldIsHome: FieldId is int id && fieldIsHome(id),
+            PlotMode: CubeMap.PlotMode,
+            OwnerIsSelf: CubeMap.Owner == OwnAccountId,
+            FieldHomeReturnable: CurrentFieldData()?.HomeReturnable ?? true,
+            HasHomeInfo: Home.HasInfo,
+            HasNoHome: Home.HasNoHome,
+            PlotId: Home.PlotId,
+            HomeInfoUp: homeInfoUp,
+            HomeMenuUp: homeMenuUp,
+            ModelHouseClosed: modelHouseClosed);
+
     /// <summary>WorldService::GetFieldData is set: the current field's data is known.</summary>
     public bool FieldDataKnown => CurrentFieldData() != null;
 

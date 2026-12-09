@@ -3006,6 +3006,7 @@ public partial class LiveSession : Node
         WaterGunInfos.Clear();   // the record is the PC's (PC::GetWaterGunInfo)
         ResetNurturingOnLeave();
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
+        HomeReturnMap = 0;   // a new MyPC starts with m_n1640 0 (mypc.cpp:880)
         OwnPassengers.Clear();   // ~MyPC drops m_mapB28 with the pc
         DropOwnSkillSets();      // ~MyPC's skill system
         ownTails?.Set.Clear();   // ~PC (pc.cpp:785-789) / WorldService::FUN_141bbc580 (worldservice_1.cpp:10104)

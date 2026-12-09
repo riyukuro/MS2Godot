@@ -84,6 +84,10 @@ public partial class LiveSession
 
     /// <summary>MyPC's UserUGCMapInfo (GetUGCMapInfo / SetUGCMapInfo / HasNoHome), filled by ResponseCube mode 0x14.</summary>
     public readonly Ms2.Ui.OwnHome Home = new();
+    /// <summary>MyPC m_n1640 (ResponseCube 0x22): the map UISystemMenuDialog::LeaveHome names, 0 for none. The client builds a new MyPC at
+    /// the own FieldAddUser (CSceneStateGame::OnAddUser, scenestategame.cpp:11119), so the value lasts one field: cleared where the
+    /// own pc is dropped.</summary>
+    public int HomeReturnMap;
 
     Ms2.Ui.Hud.CubeBill billState;
     /// <summary>UIUGCCubeBillDialog's statics (s_pending, s_cost) with the packets that ask for and answer a bill (ResponseCube 0x24 / 0x43).</summary>
@@ -405,6 +409,7 @@ public partial class LiveSession
             case ResponseCubeHomeMessage.Mode: OnHomeMessage(ResponseCubeHomeMessage.Read(r)); return;
             case ResponseCubeHomeVote.Mode: OnHomeVote(ResponseCubeHomeVote.Read(r)); return;
             case ResponseCubeHomeScore.Mode: OnHomeScore(ResponseCubeHomeScore.Read(r)); return;
+            case ResponseCubeReturnMap.Mode: if (player != null && IsInstanceValid(player)) HomeReturnMap = ResponseCubeReturnMap.Read(r).MapId; return;
             case ResponseCubeHomeBudget.Mode: OnHomeBudget(ResponseCubeHomeBudget.Read(r)); return;
             case ResponseCubeHomeHelper.ModeAdd:
             case ResponseCubeHomeHelper.ModeRemove: OnHomeHelper(ResponseCubeHomeHelper.Read(r, mode)); return;

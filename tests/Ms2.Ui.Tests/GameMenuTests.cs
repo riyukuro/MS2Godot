@@ -27,22 +27,25 @@ public partial class GameMenuTests
         return packs;
     }
 
-    static UiModel NewModel() => new(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
+    static UiModel NewModel(string language = "en") => new(new GameTables(Packs(), language)) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
     static bool FeatureOn(int id) => NewModel().IsFeatureEnabled(id);
 
-    static (UiHost, GameMenuController) Load(UiModel model = null, Func<GameMenuDef, bool> enabledBy = null)
+    /// <summary>The menu on the <paramref name="language"/> strings; <paramref name="retext"/> (key, text) may give a string
+    /// another text.</summary>
+    static (UiHost, GameMenuController) Load(UiModel model = null, Func<GameMenuDef, bool> enabledBy = null, string language = "en",
+        Func<string, string, string> retext = null)
     {
         var c = new GameMenuController { Table = GameMenuTable.Load(Packs(), FeatureOn) };
         if (enabledBy != null) c.EnabledBy = enabledBy;
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         var strs = new Dictionary<string, string>();
-        using (var xr = System.Xml.XmlReader.Create(new MemoryStream(Packs().Read("Xml", "string/en/korflash.xml"))))
+        using (var xr = System.Xml.XmlReader.Create(new MemoryStream(Packs().Read("Xml", $"string/{language}/korflash.xml"))))
             while (xr.Read())
                 if (xr.NodeType == System.Xml.XmlNodeType.Element && xr.Name == "key" && xr.GetAttribute("id") is { } id && xr.GetAttribute("value") is { } v)
                     strs[id] = v.Replace("\\n", "\n");
-        p.Translate = k => strs.TryGetValue(k, out var t) ? t : k;
-        var h = new UiHost(p, c, model ?? NewModel());
+        p.Translate = k => strs.TryGetValue(k, out var t) ? retext?.Invoke(k, t) ?? t : k;
+        var h = new UiHost(p, c, model ?? NewModel(language));
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 30; i++) p.Tick();
         foreach (var e in rt.Errors) TestContext.WriteLine("  error: " + e);
@@ -107,6 +110,94 @@ public partial class GameMenuTests
         Assert.That(caption, Is.Not.Empty.And.Not.StartWith("$"), "the character group's caption is in the data's strings");
         Assert.That(tag.Text, Is.EqualTo(FeatureOn(0xc4) ? caption : ""));
         Assert.That(tag.VerticalAlign, Is.EqualTo("bottom"));
+    }
+
+    [Test]
+    [GameData]
+    public void CaptionWordsFitTheirTagLine()
+    {
+        // the 56 px tag line was made for the kr captions: an English word wider than the line was broken inside the word
+        // ("Characte / r"); every caption now takes the one size the longest word fits in, and a one-word caption stays on one line
+        var (h, _) = Load();
+        var sizes = TagSizes(h, oneLine: FeatureOn(0xc4));
+        if (!FeatureOn(0xc4)) Assert.That(sizes, Is.Empty, "feature 0xc4 off: icons only");
+        else Assert.That(sizes.Distinct().Count(), Is.EqualTo(1), "one caption size on the bar");
+    }
+
+    [Test]
+    [GameData]
+    public void KrCaptionsKeepTheMovieSize()
+    {
+        // the tag line was made for the kr captions: every one fits it, so none is made smaller
+        Assume.That(Packs().Exists("Xml", "string/kr/korflash.xml"), "no kr string table");
+        Assume.That(FeatureOn(0xc4), "feature 0xc4 off: icons only");
+        var (h, _) = Load(language: "kr");
+        var captions = ((AsContainer)h.Child("m_menus")).Children.OfType<AsContainer>()
+            .SelectMany(e => e.Children.OfType<AsTextField>().Where(t => t.InstanceName == "tag").Select(t => t.text));
+        Assume.That(captions.Any(t => t.Any(ch => ch >= 0xAC00 && ch <= 0xD7A3)), "the kr string table holds no Hangul captions (an English one)");
+        var sizes = TagSizes(h, oneLine: false);
+        Assert.That(sizes, Is.Not.Empty);
+        Assert.That(sizes, Is.All.EqualTo(MovieTagSize), "kr captions keep the movie's size");
+    }
+
+    [Test]
+    [GameData]
+    public void KanaAndKanjiCaptionsBreakBetweenCharacters()
+    {
+        // the formatter breaks a line between two kana or kanji (IsLineBreakOpportunityAt, WWT_All): a ten-character caption
+        // wraps where the line ends, so it does not make the bar's captions smaller. Taken as one word, as the space split
+        // took it, it made every caption shrink to the smallest size
+        Assume.That(FeatureOn(0xc4), "feature 0xc4 off: icons only");
+        var (h, _) = Load(retext: Captions("\u30AD\u30E3\u30E9\u30AF\u30BF\u30FC\u60C5\u5831\u7BA1\u7406", "\u5009\u5EAB"));
+        var sizes = TagSizes(h, oneLine: false);
+        Assert.That(sizes, Is.All.EqualTo(MovieTagSize), "the captions keep the movie's size");
+    }
+
+    [Test]
+    [GameData]
+    public void HangulWrapsByWords()
+    {
+        // WWT_All holds WWT_NoHangulWrap (IsAsianChar @0x142614650 leaves Hangul out): a Hangul word is not broken between
+        // its syllables, so a five-syllable caption is one word the bar's size is fitted to, as an English word is
+        Assume.That(FeatureOn(0xc4), "feature 0xc4 off: icons only");
+        var (h, _) = Load(retext: Captions("\uCE90\uB9AD\uD130\uC815\uBCF4", "\uAC00\uBC29"));
+        var sizes = TagSizes(h, oneLine: true);
+        Assert.That(sizes.Distinct().Count(), Is.EqualTo(1), "one caption size on the bar");
+        Assert.That(sizes[0], Is.LessThan(MovieTagSize), "the five-syllable word is fitted to the line");
+    }
+
+    /// <summary>The tag fields' text size in the movie (uigamemenudialog's tag).</summary>
+    const double MovieTagSize = 13;
+
+    /// <summary>Gives the first top entry's caption <paramref name="first"/> and every other one <paramref name="rest"/>.</summary>
+    static Func<string, string, string> Captions(string first, string rest)
+    {
+        var t = GameMenuTable.Load(Packs(), FeatureOn);
+        var labels = t.TopItems().Select(i => t.Find(i.Id)?.Label).Where(l => l != null).ToList();
+        return (k, text) => k == labels[0] ? first : labels.Contains(k) ? rest : text;
+    }
+
+    /// <summary>Every caption's size; each word (what no line breaks inside) fits the tag's line at it, and with
+    /// <paramref name="oneLine"/> a one-word caption is on one line.</summary>
+    static List<double> TagSizes(UiHost h, bool oneLine)
+    {
+        var menus = (AsContainer)h.Child("m_menus");
+        var sizes = new List<double>();
+        foreach (var entry in menus.Children.OfType<AsContainer>())
+            if (entry.Children.OfType<AsTextField>().FirstOrDefault(t => t.InstanceName == "tag") is { } tag && tag.text.Length > 0)
+            {
+                var f = (AsTextFormat)h.Invoke(tag, "getTextFormat");
+                double size = Rt.ToNumber(f.size);
+                sizes.Add(size);
+                var words = WordWrapRules.Unbreakable(tag.text).ToList();
+                foreach (var word in words)
+                    Assert.That(TextMeasure.Width(Rt.ToString(f.font), size, word), Is.LessThanOrEqualTo(tag.width - 4),
+                        $"{entry.InstanceName}: '{word}' at {size}");
+                if (oneLine && words.Count == 1)
+                    Assert.That(tag.numLines, Is.EqualTo(1), $"{entry.InstanceName}: '{tag.text}' on one line");
+                TestContext.WriteLine($"{entry.InstanceName} '{tag.text}' {size} wordWrap {tag.wordWrap} lines {tag.numLines}");
+            }
+        return sizes;
     }
 
     [Test]

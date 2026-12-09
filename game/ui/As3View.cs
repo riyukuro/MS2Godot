@@ -34,6 +34,7 @@ public partial class As3View : Node2D
     readonly TextCaret caret = new();
     AsTextField selField;                                     // the field whose selection was last shown (ShowSelection)
     FieldText selContent;
+    readonly FieldText.Pool textPool = new();                 // the text nodes of fields that left the view (FieldText.Release)
 
     public override void _Notification(int what)
     {
@@ -49,6 +50,7 @@ public partial class As3View : Node2D
                 if (IsInstanceValid(e.Holder) && e.Holder.GetParent() == null) e.Holder.Free();
             }
             parked.Clear();
+            textPool.Clear();
         }
         else if (what == NotificationEnterTree) { inTree.Add(this); imeOwner ??= this; }
         else if (what == NotificationExitTree) LeaveTree();
@@ -344,6 +346,7 @@ public partial class As3View : Node2D
 
     void Drop(Entry e)
     {
+        (e.Content as FieldText)?.Release();
         entries.Remove(e);
         parked.Remove(e);
         scriptMasked.Remove(e);
@@ -748,7 +751,7 @@ public partial class As3View : Node2D
         if (!Equals(key, e.ContentKey))
         {
             Checked(true, "content", e);
-            if (e.Content != null) { e.Content.GetParent()?.RemoveChild(e.Content); e.Content.QueueFree(); e.Content = null; }
+            if (e.Content != null) { (e.Content as FieldText)?.Release(); e.Content.GetParent()?.RemoveChild(e.Content); e.Content.QueueFree(); e.Content = null; }
             e.ContentKey = key;
             e.Content = MakeContent(o, sn);
             if (e.Content != null) e.Holder.AddChild(e.Content);
@@ -796,7 +799,7 @@ public partial class As3View : Node2D
         {
             case AsShape sh when sh.GraphicsOrNull is { HasDrawing: true } g: return new GraphicsNode(g);
             case AsShape or AsMorphShape when o.Symbol != null && o.Scope != null: return new ShapeNode(Scope(o.Scope), o.Symbol, sn);
-            case AsTextField tf when (tf.Symbol?["text"] is JsonObject) && o.Scope != null: return new FieldText(tf, Scope(o.Scope));
+            case AsTextField tf when (tf.Symbol?["text"] is JsonObject) && o.Scope != null: return new FieldText(tf, Scope(o.Scope), textPool);
             case AsTextField tf: return new FieldNode(tf, assets);
             case AsStaticText when (o.Symbol?["text"]) != null && o.Scope != null: return new TextNode(Scope(o.Scope), o.Symbol, 1, 1);
             case AsBitmap bm when bm.bitmapData?.Source is string url:
@@ -1565,10 +1568,12 @@ public partial class FieldText : Node2D
 {
     readonly AsTextField tf;
     readonly UiScope scope;
+    readonly Pool pool;
     TextNode node;
+    JsonObject builtDef;
 
     /// <summary>What the text node is built from, less its box.</summary>
-    readonly record struct Look(object Font, object Size, object Color, object Align, object Leading, bool WordWrap, bool Multiline,
+    internal readonly record struct Look(object Font, object Size, object Color, object Align, object Leading, bool WordWrap, bool Multiline,
         int Sx, int Sy, string Filters, string AntiAlias, string AutoSize, string Type, string AutoSizeMode, double MarginLeft, double MarginRight);
 
     Look built;
@@ -1582,9 +1587,9 @@ public partial class FieldText : Node2D
     public bool Built => hasBuilt;
     int version = -1;
 
-    public FieldText(AsTextField tf, UiScope scope)
+    public FieldText(AsTextField tf, UiScope scope, Pool pool = null)
     {
-        this.tf = tf; this.scope = scope;
+        this.tf = tf; this.scope = scope; this.pool = pool;
         // a field made during a sync pass is synced before its holder joins the tree: it syncs once it is in
         TreeEntered += () => Callable.From(() => { if (GodotObject.IsInstanceValid(this)) Sync(); }).CallDeferred();
     }
@@ -1604,16 +1609,42 @@ public partial class FieldText : Node2D
         bool rebuilt = !hasBuilt || key != built;
         var box = tf.Box;
         bool moved = false;
+        // only the accumulated scale changed (a clip's timeline scales the field in or out): the node takes the new scale's
+        // raster and keeps its text and layout (TextNode.Rescale)
+        if (rebuilt && hasBuilt && node != null && key with { Sx = built.Sx, Sy = built.Sy } == built && node.Rescale(sx, sy))
+        {
+            if (Filters() is { } filters) node.ApplyFilters(filters, sy);
+            built = key;
+            rebuilt = false;
+            moved = true;
+            Rescaled++;
+        }
         if (rebuilt)
         {
-            node?.QueueFree();
+            if (node != null && !Keep()) node.QueueFree();
             node = null;
             var def = Def(tf, key);
-            node = new TextNode(scope, def, new Rect2((float)box.X, (float)box.Y, (float)box.W, (float)box.H), null, sx, sy) { PlacedInField = true };
-            AddChild(node);
-            if (Filters() is { } filters) node.ApplyFilters(filters, sy);
-            built = key; hasBuilt = true; builtBox = box;
+            var rect = new Rect2((float)box.X, (float)box.Y, (float)box.W, (float)box.H);
+            bool html = tf.RenderHtml is { } h && !(h.Length > 1 && h[0] == '$');
+            string source = html ? tf.RenderHtml : tf.Text;
+            node = pool?.Claim(scope, def, key, source, html);
             version = -1;
+            if (node != null)
+            {
+                // a node of the same look another field of this view let go: its filters are this look's; it is placed in
+                // this field's box, and when it already shows this text it is not given it again
+                AddChild(node);
+                node.Resize(rect);
+                if (node.Source == source && node.SourceIsHtml == html) { version = tf.TextVersion; moved = true; }
+                else node.ForgetHtmlParser();
+            }
+            else
+            {
+                node = new TextNode(scope, def, rect, null, sx, sy) { PlacedInField = true };
+                AddChild(node);
+                if (Filters() is { } filters) node.ApplyFilters(filters, sy);
+            }
+            built = key; builtDef = def; hasBuilt = true; builtBox = box;
             // a click on a link is tested where this node drew the text (its wrap, its scroll), not on the runtime's own layout
             tf.LinkRunHit = (x, y, begin, end) =>
             {
@@ -1656,8 +1687,82 @@ public partial class FieldText : Node2D
         return true;
     }
 
+    /// <summary>How many fields took a new scale's raster without a new text node (tests).</summary>
+    public static int Rescaled;
+
     int shownLine;
     bool shownAtEnd;
+
+    /// <summary>
+    /// The field is gone from the view (its object left the stage, or its holder's content was made again): its text node goes
+    /// to the view's pool for the next field of the same look. A list or menu renderer's label is a new field at each state
+    /// frame (out, over, down) and every hover builds a new tooltip with new fields (GFxMovieTooltip::CreateTooltip
+    /// @0x1422f1150 calls the movie's createTooltip once per roll over); each took a new label, its settings, font and line
+    /// nodes. An input field's node, or one that showed a selection, is not kept.
+    /// </summary>
+    public void Release()
+    {
+        if (node == null || !GodotObject.IsInstanceValid(node)) { node = null; return; }
+        if (!Keep()) return;
+        node = null;
+        hasBuilt = false;
+    }
+
+    // the node out of this field into the pool, when it may be kept
+    bool Keep()
+    {
+        if (pool == null || builtDef == null || built.Type == "input" || node.EverSelected) return false;
+        RemoveChild(node);
+        pool.Put(scope, builtDef, built, node);
+        return true;
+    }
+
+    /// <summary>
+    /// The text nodes the fields of one view let go, by what they were built from (the scope, the text definition and the look):
+    /// a new field of the same look takes one instead of building its own. Bounded; the view frees what is left when it goes.
+    /// </summary>
+    public sealed class Pool
+    {
+        readonly List<(UiScope Scope, JsonObject Def, Look Look, TextNode Node)> kept = new();
+        public const int Max = 48;
+
+        /// <summary>How many fields took a kept node (tests).</summary>
+        public static int Claimed;
+
+        internal void Put(UiScope scope, JsonObject def, Look look, TextNode node)
+        {
+            if (kept.Count >= Max) { var old = kept[0].Node; kept.RemoveAt(0); if (GodotObject.IsInstanceValid(old)) old.Free(); }
+            kept.Add((scope, def, look, node));
+        }
+
+        /// <summary>A kept node of this look, the one that shows <paramref name="source"/> when there is one; null when none.</summary>
+        internal TextNode Claim(UiScope scope, JsonObject def, Look look, string source, bool html)
+        {
+            int at = -1;
+            for (int i = kept.Count - 1; i >= 0; i--)
+            {
+                var k = kept[i];
+                if (k.Scope != scope || k.Def != def || k.Look != look) continue;
+                if (!GodotObject.IsInstanceValid(k.Node)) { kept.RemoveAt(i); if (at > i) at--; continue; }
+                if (at < 0) at = i;
+                if (k.Node.Source == source && k.Node.SourceIsHtml == html) { at = i; break; }
+            }
+            if (at < 0) return null;
+            var n = kept[at].Node;
+            kept.RemoveAt(at);
+            Claimed++;
+            return n;
+        }
+
+        public int Count => kept.Count;
+
+        /// <summary>Frees every kept node (they are out of the tree).</summary>
+        public void Clear()
+        {
+            foreach (var k in kept) if (GodotObject.IsInstanceValid(k.Node)) k.Node.Free();
+            kept.Clear();
+        }
+    }
 
     /// <summary>What a field's text definition is made from besides the layout's own definition.</summary>
     readonly record struct DefKey(object Font, object Size, object Color, object Align, object Leading, bool WordWrap, bool Multiline,
