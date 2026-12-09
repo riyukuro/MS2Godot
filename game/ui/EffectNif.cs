@@ -60,8 +60,7 @@ public static class EffectNif
         if (kf != null)
         {
             var player = root.GetNode<AnimationPlayer>("Model/AnimationPlayer");
-            var a = ModelBuilder.BuildAnimation(kf, md);
-            a.LoopMode = kf.Cycle == 0 ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;
+            var a = ClipCache.Build(kf, md);
             player.GetAnimationLibrary("").AddAnimation("fx", a);
             player.Play("fx");
         }

@@ -96,7 +96,7 @@ public partial class ReactorLayerCheck : Node3D
             var seq = kfm.ByName(st.StartAni);
             string kfEntry = kfmEntry[..kfmEntry.LastIndexOf('/')] + "/" + System.IO.Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant();
             var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(ReactorLayer.EffectArchive, kfEntry)), seq.Name);
-            var want = kf.Cycle switch { 1 => Animation.LoopModeEnum.Pingpong, 2 => Animation.LoopModeEnum.None, _ => Animation.LoopModeEnum.Linear };
+            var want = ClipCache.LoopMode(kf.Cycle);
             var playing = player?.GetAnimation(player.CurrentAnimation);
             Check(playing != null && playing.LoopMode == want, $"the start's loop mode {playing?.LoopMode}, want {want} (cycle {kf.Cycle})");
             // the sequence block's own field, read apart from KfAnimation: a clamped start plays once
