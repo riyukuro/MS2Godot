@@ -4860,12 +4860,15 @@ public partial class LiveSession
                 int fx = 0, buffs = 0, buffEnds = 0, buffUpdates = 0;
                 // the ids the cast's window added (a field's recovery region adds its own again and again, so the ids, not a count)
                 var buffIds = new System.Collections.Generic.List<uint>();
+                // the ids the window changed (an effect already on, such as a passive's, restarted or restacked by the cast)
+                var modIds = new System.Collections.Generic.List<uint>();
                 void Fx(string f) => fx++;
                 void Buff(Ms2.Net.Packets.BuffPacket b)
                 {
                     if (b == null) return;
                     if (b.Mode == Ms2.Net.Packets.BuffPacket.Add) { buffs++; if (b.State is { } st && !buffIds.Contains(st.Id)) buffIds.Add(st.Id); }
-                    else if (b.Mode == Ms2.Net.Packets.BuffPacket.Remove) buffEnds++; else buffUpdates++;
+                    else if (b.Mode == Ms2.Net.Packets.BuffPacket.Remove) buffEnds++;
+                    else { buffUpdates++; if (b.State is { } st && !modIds.Contains(st.Id)) modIds.Add(st.Id); }
                 }
                 // the ids the cast's window put on other objects (the mob's debuffs)
                 var otherIds = new System.Collections.Generic.List<uint>();
@@ -4878,6 +4881,9 @@ public partial class LiveSession
                 live.BuffReceived += Buff;
                 var stats = Ms2Godot.Ui.StubHudData.Instance;
                 FieldNpcs.Placed target = null;
+                // the spot the sweep started on: a skill that carried the pc far or onto water (a sequence skill is held on water,
+                // stateskill.cpp:1813) puts it back there with the gm move before the next cast, with a mob spawned there again
+                var home = FieldPortals.ToMs2(live.player.GlobalPosition);
                 // a killed mob's corpse stays a while: it is dropped once a kill is counted since <since> or the npc shows dead
                 // (the kill's exp can come after the npc's death)
                 void DropDead(int since) { if (target != null && (kills > since || live.NpcDead(target.ObjectId))) goneNpcs.Add(target.ObjectId); }
@@ -4906,6 +4912,17 @@ public partial class LiveSession
                     int at = spec.IndexOf('@');
                     uint sid = uint.Parse(at < 0 ? spec : spec[..at]);
                     float away = at < 0 ? 0 : float.Parse(spec[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+                    var nowAt = FieldPortals.ToMs2(live.player.GlobalPosition);
+                    if (live.player.OnWater || new Vector2((float)(nowAt.X - home.X), (float)(nowAt.Y - home.Y)).Length() > 400)
+                    {
+                        GD.Print($"live: sweep {sid}: pc at {nowAt:F0} (water {live.player.OnWater}), back to {home:F0}");
+                        hud.DriveEnd();
+                        hud.SubmitChatLine($"/coord {home.X:0} {home.Y:0} {home.Z + 5:0} -f");
+                        var g = new Vector3((float)home.X, (float)home.Z, (float)-home.Y);
+                        await until(() => new Vector2(live.player.GlobalPosition.X - g.X, live.player.GlobalPosition.Z - g.Z).Length() < 30, 60 * 5);
+                        await frames(30);
+                        if (target != null) goneNpcs.Add(target.ObjectId);
+                    }
                     if (!Alive(target))
                     {
                         int added = npcs;
@@ -4963,7 +4980,7 @@ public partial class LiveSession
                     var sounds = FieldAudio.Instance;
                     int snd0 = sounds?.EffectSoundsPlayed ?? 0, hsnd0 = sounds?.HitSoundsPlayed ?? 0;
                     int spLow = sp0, epLow = ep0;
-                    buffIds.Clear(); otherIds.Clear();
+                    buffIds.Clear(); otherIds.Clear(); modIds.Clear();
                     // the own pc's farthest ground move from here in the window (a movement skill's rush, leap or blink)
                     var pos0 = live.player.GlobalPosition; float moved = 0;
                     bool cast = hud.CastSkillScripted(sid);
@@ -5012,7 +5029,7 @@ public partial class LiveSession
                     }
                     GD.Print($"live: sweep {sid}: {(cast ? "cast" : "refused")} dist {dist:F0} sent {live.CastsSent - c0} dmg {live.DamagesSent - d0} " +
                         $"hit {live.HitsSent - h0} splash {live.SplashesSent - s0} seq [{string.Join(' ', seqs)}] move {moved:F0} fx {fx - fx0} " +
-                        $"numbers {hitCount.GetValueOrDefault(target) - n0} sp {sp0}->{spLow} ep {ep0}->{epLow} buffs +{buffs - b0}/-{buffEnds - be0}/~{buffUpdates - bu0} [{string.Join(' ', buffIds)}] bar [{string.Join(' ', barIds)}] other [{string.Join(' ', otherIds)}] " +
+                        $"numbers {hitCount.GetValueOrDefault(target) - n0} sp {sp0}->{spLow} ep {ep0}->{epLow} buffs +{buffs - b0}/-{buffEnds - be0}/~{buffUpdates - bu0} [{string.Join(' ', buffIds)}] bar [{string.Join(' ', barIds)}] other [{string.Join(' ', otherIds)}] mod [{string.Join(' ', modIds)}] " +
                         $"snd {(sounds?.EffectSoundsPlayed ?? 0) - snd0}/{(sounds?.HitSoundsPlayed ?? 0) - hsnd0} failed {live.SkillUseFailures - f0} kill {kills - k0} mob {(target == null ? "none" : Alive(target) ? "alive" : "gone")} cd {cdEarly} (at 10 frames), end {hud.CooldownScripted(sid)} after {Time.GetTicksMsec() - castMs} ms tgt {tgt} numbers on any npc {numbers - nAny0}");
                     DropDead(k0);     // the next skill gets a live mob
                 }
