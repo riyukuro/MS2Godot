@@ -230,6 +230,29 @@ public sealed class CubeCellMap : ICubeCells
     }
 
     /// <summary>
+    /// FUN_1410b8790 (@0x1410b8790, cubemapinformationservice_3.cpp:563-587) as the client has it: down from
+    /// <paramref name="cell"/> for up to the height + 1 cells with an owner (f2fc; 20 + 1 without, FUN_1410c3180), the first
+    /// key of a map cube (f2b8, FUN_1410d2f40 :1155-1160) whose cube GetCubeByKey finds (in f98, not away in f1f8, :617-624)
+    /// and that is in a massive construction (<paramref name="massive"/>, FUN_1408a07b0) or has a group (field50) stops the
+    /// search. Returns that cell, else <paramref name="cell"/>; the function's GetCubeAtCell of it is the caller's
+    /// (<see cref="HasCubeAtKey"/>). <see cref="TrySupportCube"/> leaves out the f2b8 and away tests.
+    /// </summary>
+    public (int X, int Y, int Z) SupportCell((int X, int Y, int Z) cell, bool massive)
+    {
+        int maxDrop = Owner != 0 ? Height : 20;
+        var pt = cell;
+        int drop = 0;
+        while (drop++ <= maxDrop)
+        {
+            int key = CubeCell.Key(pt.X, pt.Y, pt.Z);
+            if (mapCells.ContainsKey(key) && HasCubeAtKey(key) && traits.TryGetValue(key, out var c) && (massive || c.Group != 0))
+                return pt;
+            pt.Z--;
+        }
+        return cell;
+    }
+
+    /// <summary>
     /// FUN_1410b8980 (@0x1410b8980, :589-601): the lowest cube of the run under a cube with a kind: a cube with kind 0 at the
     /// cell gives none; else down while the next cube has the same group and a kind.
     /// </summary>

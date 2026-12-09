@@ -111,11 +111,26 @@ public partial class LiveSession
     /// zoom still reads the wheel.</summary>
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is not InputEventMouseButton { Pressed: true } mb || !CubeCraft.InCubeMode) return;
-        if (mb.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown)) return;
+        if (e is not InputEventMouseButton mb || !CubeCraft.InCubeMode) return;
+        if (mb.Pressed ? mb.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown) : mb.ButtonIndex != MouseButton.Left) return;
         if (Ms2Godot.Ui.As3View.AnyMouseOverUi(GetViewport())) return;
         if (PaletteHotKey == null) return;
+        if (!mb.Pressed) { CubeClickMove(mb.Position); return; }
         CubeLiftStep(mb.ButtonIndex == MouseButton.WheelUp);
+    }
+
+    /// <summary>UGCKeyMode1::vfunc_1 (@0x140ef1c70, uiugccubepalettedialog.cpp:1967-2028), run by the palette's per-frame
+    /// UGCKeyController::vfunc_0 (:2145-2159) while the palette is open: on the left button's release over the field
+    /// (WasMouseButtonReleased(0), FUN_1422aeed0(2) == 0) CameraMgr's pick under the cursor (<see cref="World.FieldCubes.PickCubes"/>)
+    /// and the construction guide's jump onto the first cube that passes (<see cref="CubeCraftState.ClickMoveGuide"/>). The
+    /// guide's point is the one its float and the camera read, so GuideObjectSync and the camera follow it.</summary>
+    void CubeClickMove(Vector2 at)
+    {
+        if (CubeCraft.Guide is not { } g || triggerField is not { } f || !IsInstanceValid(f) || f.PlacedCubes is not { } cubes) return;
+        if (GetViewport().GetCamera3D() is not { } cam) return;
+        var hits = cubes.PickCubes(cam.ProjectRayOrigin(at), cam.ProjectRayNormal(at));
+        bool moved = CubeCraft.ClickMoveGuide(hits, skips: true);
+        if (LiveCheck) GD.Print($"live: cube click move at ({at.X:0},{at.Y:0}): {hits.Length} records, moved {moved}, guide ({g.Position.X:0},{g.Position.Y:0},{g.Position.Z:0})");
     }
 
     /// <summary>Steps the cube craft lift up or down within ClientConstants CubeLiftHeightLimitUp/Down and displays refusal notice.</summary>
