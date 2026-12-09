@@ -4577,7 +4577,7 @@ public partial class LiveSession
             if (step == "buildmode" || step.StartsWith("buildmode:"))      // buildmode[:item id]: the home menu's build mode (RequestSetCraftMode 1 + first stored cube, or that item), the guide the server creates, a moved guide's cell, the build mode off and the guide removed
             {
                 bool sent;
-                if (step.Length > 10) { live.SendCraftModeStart(int.Parse(step[10..])); sent = true; }
+                if (step.Length > 10) sent = live.SendCraftModeStart(int.Parse(step[10..]));
                 else sent = live.SendCraftModeEnter();
                 await until(() => live.CubeCraft.InCubeMode && live.CubeCraft.Guide != null, 60 * 10); await frames(60);
                 var guide = live.CubeCraft.Guide;
@@ -4602,7 +4602,7 @@ public partial class LiveSession
             if (step == "palette" || step.StartsWith("palette:"))      // palette[:item id]: the build mode (as buildmode) opens the cube palette (FUN_140ef4330); the 1, 2 and F keys reach its hot keys (FUN_140eee630); the build mode off closes it
             {
                 bool sent;
-                if (step.Length > 8) { live.SendCraftModeStart(int.Parse(step[8..])); sent = true; }
+                if (step.Length > 8) sent = live.SendCraftModeStart(int.Parse(step[8..]));
                 else sent = live.SendCraftModeEnter();
                 await until(() => live.CubeCraft.InCubeMode && live.PaletteHotKey != null, 60 * 10); await frames(90);
                 Check($"{step}: the build mode (sent {sent}, cube mode {live.CubeCraft.CubeMode}, craft {live.CubeCraft.Current?.Mode})", live.CubeCraft.InCubeMode);

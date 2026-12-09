@@ -890,12 +890,32 @@ public partial class LiveSession
 
     /// <summary>MyPC::FUN_14152feb0 (@0x14152feb0, mypc.cpp:4151-4190), the build mode asked with a cube: RequestSetCraftMode
     /// u8 mode, u8 1, the CubeItemInfo. A scripted start with <paramref name="itemId"/> as the palette's selected cube: its
-    /// furnishing storage stack when there is one (uid 0 otherwise: the place buys it from the furnishing shop).</summary>
-    public void SendCraftModeStart(int itemId)
+    /// furnishing storage stack when there is one (uid 0 otherwise: the place buys it from the furnishing shop). The same
+    /// function as <see cref="SendCraftModeEnter"/>, so the same build cell rebuild and check run first
+    /// (<see cref="CraftModeCellsAllow"/>). Returns whether a request went out.</summary>
+    public bool SendCraftModeStart(int itemId)
     {
+        if (game == null || Me.Dead || !CraftModeCellsAllow()) return false;
         long uid = 0;
         foreach (var (u, id) in StoredFurnishing) if (id == itemId) { uid = u; break; }
-        if (game != null) Send(new CraftModeStartRequest(1, new CubeItemInfo { ItemId = itemId, InstanceId = uid, Count = 1 }));
+        Send(new CraftModeStartRequest(1, new CubeItemInfo { ItemId = itemId, InstanceId = uid, Count = 1 }));
+        return true;
+    }
+
+    /// <summary>FUN_14152feb0's cell pass (mypc.cpp:4156-4166): FUN_1410cd440 rebuilds the build cells around the plots the
+    /// pc may build on (<see cref="Ms2.Ui.CubeCellMap.RebuildBuildCells"/>; the craft's guide and column checks read them,
+    /// <see cref="Ms2.Ui.CubeCraftState.LiftStep"/>), then outside a massive construction (FUN_1408a07b0) the pc's cell must
+    /// be one of them (FUN_1410cdd80, <see cref="Ms2.Ui.CubeCellMap.InBuildCells"/>), else build notice 0x3c. A field
+    /// without a cube map has no such cell.</summary>
+    bool CraftModeCellsAllow()
+    {
+        var cells = FieldCubeCells();
+        cells?.RebuildBuildCells(accountId, craftOwnerPass, CubeMap?.MapId ?? 0, CurrentFieldData()?.IsIndoor == true, UgcMaps(),
+            fieldEntry.Current?.MapId ?? 0);
+        if (Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId)) return true;
+        if (cells != null && OwnPlayer != null && cells.InBuildCells(OwnMs2Point())) return true;
+        ShowBuildNotice(BuildModeAskRefusedNotice);
+        return false;
     }
 
     /// <summary>RequestCube mode 1 (<see cref="CubeCraftItemRequest"/>) for <paramref name="itemId"/> after the palette has opened.</summary>
@@ -910,25 +930,12 @@ public partial class LiveSession
     /// <see cref="HomeMenuHost.EnterCraftMode"/>): nothing for a dead pc (:4153-4154 returns 0 for modes 1 and 2); RequestSetCraftMode 1 with the palette's first cube
     /// (the first furnishing storage stack here: the palette's holder lives with its dialog, which opens only in the cube mode), or without a cube (u8 0) when there is none.
     /// Returns whether a request went out.
-    /// Outside a massive construction (FUN_1408a07b0) the pc's cell must be one FUN_1410cd440 marks around the plots it may
-    /// build on (<see cref="Ms2.Ui.CubeCellMap.RebuildBuildCells"/>, FUN_1410cdd80 <see cref="Ms2.Ui.CubeCellMap.InBuildCells"/>);
-    /// else build notice 0x3c and nothing is sent (:4160-4166). A field without a cube map has no such cell.
+    /// The build cells are rebuilt and checked first (<see cref="CraftModeCellsAllow"/>); a refusal sends nothing.
     /// STILL-OPEN: the riding stand-down (SendRequestRideMode1(0)), the state 0x20 check (FUN_141527960), the palette's first
     /// cube allowed in the current space.</summary>
     public bool SendCraftModeEnter()
     {
-        if (game == null || Me.Dead) return false;
-        if (!Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId))
-        {
-            var cells = FieldCubeCells();
-            cells?.RebuildBuildCells(accountId, craftOwnerPass, CubeMap?.MapId ?? 0, CurrentFieldData()?.IsIndoor == true, UgcMaps(),
-                fieldEntry.Current?.MapId ?? 0);
-            if (cells == null || OwnPlayer == null || !cells.InBuildCells(OwnMs2Point()))
-            {
-                ShowBuildNotice(BuildModeAskRefusedNotice);
-                return false;
-            }
-        }
+        if (game == null || Me.Dead || !CraftModeCellsAllow()) return false;
         CubeItemInfo item = null;
         foreach (var (uid, id) in StoredFurnishing) { item = new CubeItemInfo { ItemId = id, InstanceId = uid, Count = 1 }; break; }
         Send(new CraftModeStartRequest(1, item));
