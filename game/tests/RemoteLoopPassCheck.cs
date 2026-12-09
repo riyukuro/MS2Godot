@@ -82,6 +82,10 @@ public partial class RemoteLoopPassCheck : Node3D
         {
             if (key == null) { Done("no instrument sequence of the body loops"); return; }
             inst.Spawn(); stun.Spawn();
+            // the bodies step on physics frames, the clock the frame counts below are in: on idle frames a loaded machine runs
+            // several physics frames per idle frame and the clip falls behind the count
+            inst.Anim.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Physics;
+            stun.Anim.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Physics;
             return;
         }
         inst.Tick(Dt);
