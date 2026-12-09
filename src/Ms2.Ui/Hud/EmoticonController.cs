@@ -375,6 +375,60 @@ public sealed class EmoticonController : UiController
     }
 
     /// <summary>
+    /// UIEmoticon::Entity::FUN_14192fbd0 (@0x14192fbd0, uiemoticon.cpp:391) for every entity: its npc's FUN_141093e90 sets m_nE10, so
+    /// the npc's next update (CNpc::vfunc_53, uiemoticon's <see cref="NpcTick"/>) refreshes its quest mark at once instead of at its
+    /// next 1000 ms tick. The client's entity is a UIQuestEventListener (accepted 1, completed 2, progress 3, removed 5, result
+    /// 7: uiemoticon.cpp:287-313) and a UIStatusEventListener; each of those calls reaches every entity, and an entity of a
+    /// player does nothing.
+    /// The status listener's slots oa0_9 (level) and oa0_7 (job) call it too (uiemoticon.cpp:275-284): the level through
+    /// NotifyStatusChanged(6) at a level up (scenestategame.cpp:9562, uistatuseventlistener.cpp event 6), the job through
+    /// NotifyStatusChanged(4) on a job change (scenestategame.cpp:7463/7485/7509); a quest's availability depends on both.
+    /// </summary>
+    public void MarkQuestChanged()
+    {
+        foreach (var e in entities.Values)
+            if (e.Actor is { IsNpc: true } a) a.QuestDirty = true;
+    }
+
+    /// <summary>A quest packet applied to the book: the listeners the entity has are called for it (<see cref="QuestEventReachesEntities"/>).</summary>
+    public void OnQuestPacket(Ms2.Net.Packets.QuestMessage q, bool questWasKnown)
+    {
+        if (QuestEventReachesEntities(q, questWasKnown)) MarkQuestChanged();
+    }
+
+    /// <summary>The book's count of a quest changed (the mode 3 packet, or UpdateQuestProgress's recount of a held item, meso or worn
+    /// item count in either direction, silent or not): the quest listeners' vfunc_3 (questmanager_2.cpp:1416).</summary>
+    public void OnQuestProgress(int questId) => MarkQuestChanged();
+
+    /// <summary>NotifyStatusChanged(6) at the own level up (scenestategame.cpp:9562): the status listener's oa0_9 (uiemoticon.cpp:275-284).</summary>
+    public void OnOwnLevelChanged(int was, int now) => MarkQuestChanged();
+
+    /// <summary>NotifyStatusChanged(4) at the own job change (scenestategame.cpp:7463/7485/7509): the status listener's oa0_7.</summary>
+    public void OnOwnJobChanged() => MarkQuestChanged();
+
+    /// <summary>Every count change of the book reaches <see cref="OnQuestProgress"/> (<see cref="Ms2.Net.Packets.QuestBook.ProgressUpdated"/>).</summary>
+    public void WatchQuestBook(Ms2.Net.Packets.QuestBook book) => book.ProgressUpdated += OnQuestProgress;
+
+    public void UnwatchQuestBook(Ms2.Net.Packets.QuestBook book) => book.ProgressUpdated -= OnQuestProgress;
+
+    /// <summary>
+    /// Whether a quest packet calls the quest event listeners (CQuestManager's quest packet handler, questmanager_2.cpp:1017-1073):
+    /// mode 2 accepted (vfunc_1), mode 3 progress (vfunc_3), mode 4 completed (vfunc_2), mode 5 result (vfunc_7), modes 6 and 7
+    /// removed or expired (vfunc_5); modes 3, 4, 6 and 7 only for a quest the book had (the vfunc_o10_3 lookup).
+    /// Tracking (mode 9, vfunc_6), the lists and the other modes call none the entity listens to.
+    /// </summary>
+    public static bool QuestEventReachesEntities(Ms2.Net.Packets.QuestMessage q, bool questWasKnown) => q switch
+    {
+        Ms2.Net.Packets.QuestMessage.Start => true,
+        Ms2.Net.Packets.QuestMessage.Update => questWasKnown,
+        Ms2.Net.Packets.QuestMessage.Complete => questWasKnown,
+        Ms2.Net.Packets.QuestMessage.Result => true,
+        Ms2.Net.Packets.QuestMessage.Abandon => questWasKnown,
+        Ms2.Net.Packets.QuestMessage.Expired => questWasKnown,
+        _ => false,
+    };
+
+    /// <summary>
     /// CNpc::RefreshQuestState (@0x141093c80): a friendly npc with quests gets GetNpcQuestState(npc, all = 0) again; when the
     /// icon or the state changed, vfunc_83's emoticon (made now if the npc has none) refreshes (FUN_14192f910).
     /// </summary>

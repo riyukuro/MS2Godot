@@ -103,6 +103,27 @@ public class RewardNotifyTests
         Assert.That(opened, Is.EqualTo(new[] { 0x4f2d }));
     }
 
+    /// <summary>The movie's own skill point button (m_notify.m_levelUp, uirewardnotify.cpp:239 "onSkillLevelUp") opens the skill book when clicked.</summary>
+    [Test]
+    [GameData]
+    public void ClickingTheSkillPointButtonOpensTheSkillBook()
+    {
+        var (h, c, p) = Load();
+        var opened = new List<int>();
+        c.OpenDialog += opened.Add;
+        c.ShowSkillLevelUp();
+        for (int i = 0; i < 10; i++) p.Tick();
+        Assert.That(NotifyType(h), Is.EqualTo("skillLevelUp"));
+        var button = h.Get(h.Get(h.Entity, "m_notify"), "m_levelUp");
+        Assert.That(Rt.IsNullish(button), Is.False, "the movie has the skill point button");
+        Assert.That(opened, Is.Empty, "nothing opens before the click");
+        h.Invoke(button, "dispatchEvent", h.RT.Construct(h.RT.GetClass("scaleform.clik.events.ButtonEvent"), new object[] { "buttonClick" }));
+        h.Invoke(button, "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
+        for (int i = 0; i < 3; i++) p.Tick();
+        Assert.That(opened, Is.EqualTo(new[] { 0x4f2d }));
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void ToastStringsAndIconKeysResolveInTheData()

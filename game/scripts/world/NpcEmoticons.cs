@@ -750,10 +750,17 @@ public sealed partial class NpcEmoticons : CanvasLayer
         if (Ms2.Ui.Hud.DamageFonts.StanceLoadsFont(emotion) && WornGemId(objectId, 2) is var gem and not 0) DamageFontAsked?.Invoke(gem);
     }
 
+    /// <summary>The quest event listeners (UIEmoticon::Entity::vfunc_o178_*): every npc's quest mark is asked for again on its next update.</summary>
+    void OnQuestEvent(Ms2.Net.Packets.QuestMessage q, bool known) => controller?.OnQuestPacket(q, known);
+
+    void OnStatusLevel(int was, int now) => controller?.OnOwnLevelChanged(was, now);
+
+    void OnStatusJob() => controller?.OnOwnJobChanged();
+
     public override void _EnterTree()
     {
         if (talk != null) { talk.NpcNameTag += OnNameTag; talk.TalkPageShown += OnTalkPage; talk.SpecialNpcBalloon += OnSpecialNpcBalloon; }
-        if (live && Ms2Godot.Net.LiveSession.Instance is { } ls) { ls.BadgeEquipped += OnBadgeEquip; ls.BattleStanceChanged += OnBattleStance; ls.BuddyBadgeReceived += OnBuddyBadge; }
+        if (live && Ms2Godot.Net.LiveSession.Instance is { } ls) { ls.BadgeEquipped += OnBadgeEquip; ls.BattleStanceChanged += OnBattleStance; ls.BuddyBadgeReceived += OnBuddyBadge; ls.QuestReceived += OnQuestEvent; controller?.WatchQuestBook(ls.Quests); ls.OwnLevelChanged += OnStatusLevel; ls.OwnJobChanged += OnStatusJob; }
         if (live) Live = this;
         sizeSource = GetViewport();
         sizeSource.SizeChanged += Relayout;
@@ -763,7 +770,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
     public override void _ExitTree()
     {
         if (talk != null) { talk.NpcNameTag -= OnNameTag; talk.TalkPageShown -= OnTalkPage; talk.SpecialNpcBalloon -= OnSpecialNpcBalloon; }
-        if (live && Ms2Godot.Net.LiveSession.Instance is { } ls) { ls.BadgeEquipped -= OnBadgeEquip; ls.BattleStanceChanged -= OnBattleStance; ls.BuddyBadgeReceived -= OnBuddyBadge; }
+        if (live && Ms2Godot.Net.LiveSession.Instance is { } ls) { ls.BadgeEquipped -= OnBadgeEquip; ls.BattleStanceChanged -= OnBattleStance; ls.BuddyBadgeReceived -= OnBuddyBadge; ls.QuestReceived -= OnQuestEvent; controller?.UnwatchQuestBook(ls.Quests); ls.OwnLevelChanged -= OnStatusLevel; ls.OwnJobChanged -= OnStatusJob; }
         // the field's PCs go with the field: each one's couple system released (SetEffectMode(1))
         foreach (var x in pcs.Values) x.Gems.CharEffect?.Remove();
         if (sizeSource != null) { sizeSource.SizeChanged -= Relayout; sizeSource = null; }
