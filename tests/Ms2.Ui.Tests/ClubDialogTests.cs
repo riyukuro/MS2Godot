@@ -243,6 +243,22 @@ public class ClubDialogTests
         Assert.That(r.C.OnCallback("OnClubMemberPopupMenu", Array.Empty<object>()), Is.False);
     }
 
+    /// <summary>UIObject::vfunc_47 (uipopupmenu.cpp:299, :263): an open menu holds the own pc's move and skill channels, closing it
+    /// gives them back; closing twice gives once.</summary>
+    [Test, GameData]
+    public void TheMemberPopupMenuHoldsTheOwnPcUntilItIsClosed()
+    {
+        var m = new ClubMember { Type = 2, Offline = 0, Info = new ClubMemberProxy { CharacterId = 7, Name = "Mate", Level = 9, JobCode = 100, Job = 1 } };
+        var c = new PopupMenuController { SelfCharacterId = 12, ProfileImagePath = (id, code) => $"{id}:{code}" };
+        PopupHost(c);
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        c.OpenForClubMember(100, 200, m);
+        Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((true, true)));
+        c.ClosePopup();
+        c.ClosePopup();
+        Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
     [Test, GameData]
     public void TheMemberPopupMenuIsTheGuildMemberMenuWithTheTargetsOnlineFlag()
     {

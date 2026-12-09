@@ -133,6 +133,19 @@ public class BlackMarketDialogTests
         public IEnumerable<BlackMarketBuyRequest> Buys => Sent.OfType<BlackMarketBuyRequest>();
     }
 
+    /// <summary>UIObject::vfunc_47 (uiblackmarketdialog.cpp:206, :166): the load takes the own pc's move and skill channels, the
+    /// close gives them back.</summary>
+    [GameData]
+    [Test]
+    public void TheDialogHoldsTheOwnPcUntilItCloses()
+    {
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        var r = new Rig();
+        Assert.That((r.C.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((true, true)));
+        r.C.Close();
+        Assert.That((r.C.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
     [GameData]
     [Test]
     public void AShiftClickLinksTheCurrentPagesProductOrTheBagItem()

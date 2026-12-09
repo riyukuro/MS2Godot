@@ -82,6 +82,22 @@ public class TradeDialogTests
         }
     }
 
+    /// <summary>UIObject::vfunc_47 (uitradedialog.cpp:162, :130): the load takes the own pc's move and skill channels, the close gives
+    /// them back.</summary>
+    [Test]
+    [GameData]
+    public void TheTradeHoldsTheOwnPcUntilItCloses()
+    {
+        Packs();
+        var (_, book, _, _) = LoadInventory();
+        var trade = new TradeDialogController { Book = book, OwnedMeso = () => 5000 };
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        Load(trade, NewModel());
+        Assert.That((trade.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((true, true)));
+        trade.Close();
+        Assert.That((trade.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
     /// <summary>InvenSlot::vfunc_18's trade slot branch (invenslot.cpp:1202): a trade slot dropped on a bag slot plays the
     /// item's sound and, on my side only, sends the remove (TradeSlot::SendRemoveItem, mode 9 with the uid and the index);
     /// the trade slot is pushed again either way.</summary>

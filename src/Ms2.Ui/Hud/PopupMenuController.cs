@@ -234,6 +234,14 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     int menuType;                               // m_84
     string info = "";                           // m_88
     long entityKey;                             // m_98: the PC the menu was opened on (PopUpMenu), 0 for a party member
+    /// <summary>The own pc's move and skill keys (UIObject::vfunc_47, FUN_141901420): the open takes them with the menu's UI id
+    /// as the layer, ClosePopup gives them back.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndSkill, 0x4e39);
+
+    public bool KeysHeld => keys.Held;
+
+    public PopupMenuController() { Unloaded += keys.Give; }
+
     bool closed = true;                         // m_100
     readonly List<int> items = new();           // m_118
     object list;                                // m_f0: the movie's PopupMenu, as "open" returned it
@@ -522,6 +530,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         var result = Host.Invoke(Host.Entity, "open", obj);
         if (result is not Avm2.AsObject) return false;
         closed = false;
+        keys.Take();   // vfunc_47(0) (uipartydialog.cpp:2526, :2576)
         target = t;
         list = result;
         Host.SetVisible(Host.Entity, true);
@@ -688,6 +697,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         var result = Host.Invoke(Host.Entity, "open", obj);
         if (result is not Avm2.AsObject) return false;
         closed = false;
+        keys.Take();   // vfunc_47(0) (uipartydialog.cpp:2526, :2576)
         target = t;
         list = result;
         Host.SetVisible(Host.Entity, true);                             // vfunc_8(1)
@@ -809,6 +819,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     public void ClosePopup()
     {
         if (closed) return;
+        keys.Give();   // vfunc_47(1) (:2341)
         if (list != null) Host.Invoke(list, "close");
         ResetState();
     }
