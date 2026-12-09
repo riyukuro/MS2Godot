@@ -140,4 +140,62 @@ public class TooltipTests
         for (int i = 0; i < 3; i++) { h.Player.Tick(); th.Player.Tick(); }
         Assert.That(tc.Open, Is.Empty, "roll out destroys it");
     }
+
+    /// <summary>Counts the "Tooltip" calls the menu's TooltipManager sends (GFxMovieMain::vfunc_4 to FindMovie(5)).</summary>
+    sealed class TooltipCalls : ITooltipMovie
+    {
+        public readonly List<string> Calls = new();
+        public void Call(string method, object[] args) => Calls.Add(method);
+        public int Count(string method) => Calls.Count(m => m == method);
+    }
+
+    /// <summary>The points of the 1280x720 stage whose hit test finds <paramref name="target"/>, every 2 px.</summary>
+    static List<(double X, double Y)> HitPoints(UiHost h, AsDisplayObject target)
+    {
+        var hits = new List<(double X, double Y)>();
+        for (double y = 0; y < 720; y += 2) for (double x = 0; x < 1280; x += 2)
+            if (h.Player.MouseTarget(x, y) == target) hits.Add((x, y));
+        return hits;
+    }
+
+    /// <summary>
+    /// TooltipManager.appendMouseEvent creates the tooltip on ROLL_OVER (showTooltipMouseEvent: createTooltip through
+    /// ExternalInterface, GFxMovieTooltip::CreateTooltip @0x1422f1150) and destroys it on ROLL_OUT; nothing listens to MOUSE_MOVE.
+    /// So a pointer moving inside one entry keeps one hit target and creates nothing more (the tooltip movie is its own
+    /// movie, not in the menu's hit walk, so it cannot flip the target), and only a move onto the next entry creates the next one.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ATooltipIsCreatedOncePerRollOverAndMovesInsideTheEntryKeepTheTarget()
+    {
+        Packs();
+        var tips = new TooltipCalls();
+        UiHost.Tooltips = tips;
+        bool FeatureOn(int id) => NewModel().IsFeatureEnabled(id);
+        var (h, _) = Open(new GameMenuController { Table = GameMenuTable.Load(Packs(), FeatureOn) }, 30);
+        var menus = h.Child("m_menus");
+        AsDisplayObject Button(string entry) => (AsDisplayObject)h.Invoke(h.Invoke(menus, "getChildByName", entry), "getChildByName", "m_button");
+        var option = Button("option");
+        var home = Button("home");
+        var inside = HitPoints(h, option);
+        var next = HitPoints(h, home);
+        Assert.That(inside, Has.Count.GreaterThan(20));
+        Assert.That(next, Is.Not.Empty);
+
+        void MoveTo((double X, double Y) at) { h.Player.MouseMove(at.X, at.Y); h.Player.Tick(); }
+        MoveTo(inside[inside.Count / 2]);
+        Assert.That(tips.Count("createTooltip"), Is.EqualTo(1), "the roll over creates the tooltip");
+        // 40 moves spread over the entry's whole hit area
+        for (int i = 0; i < 40; i++)
+        {
+            var at = inside[i * (inside.Count - 1) / 39];
+            MoveTo(at);
+            Assert.That(h.Player.MouseTarget(at.X, at.Y), Is.SameAs(option), $"the target at {at}");
+        }
+        Assert.That((tips.Count("createTooltip"), tips.Count("destroyTooltip")), Is.EqualTo((1, 0)), "moves inside one entry create nothing more");
+
+        MoveTo(next[next.Count / 2]);
+        Assert.That(tips.Count("createTooltip"), Is.EqualTo(2), "the next entry's roll over creates the next tooltip");
+        Assert.That(tips.Calls.IndexOf("destroyTooltip"), Is.InRange(1, tips.Calls.LastIndexOf("createTooltip") - 1), "the roll out destroyed the first one before");
+    }
 }

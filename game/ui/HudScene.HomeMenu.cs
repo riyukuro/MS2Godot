@@ -7,9 +7,9 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// UIHomeMenuDialog (0x4f7c, movie uihomemenudialog, uihomemenudialog.cpp) over <see cref="HomeMenuHost"/>. Its menu entries reach the home
 /// option dialog (<see cref="ToggleHomeOption"/>, OnHomePriority @0x140c2a370). OnHomeAttribute reaches the home inside option dialog (<see cref="ToggleHomeInsideOption"/>). OnBlueprintExport (@0x140c2a6a0,
-/// uihomemenudialog.cpp:570) toggles the blueprint creation dialog (0x4f7b, <see cref="OpenBlueprintCreate"/> for a new blueprint). The field entry opens it in a home field (<see cref="OpenHomeMenuOnEntry"/>) and the game scene's leave closes it (<see cref="CloseHomeMenuOnLeave"/>, from <see cref="OnSceneLeft"/>), and so does every field unload (<see cref="CloseClosableDialogs"/>); the next home field's entry opens it again. STILL-OPEN: the other openers are not ported:
-/// the game menu's home button click (UIGameMenuDialog @0x14193b750; its enabled state is ported, GameMenuController.UpdateHomeMenu; the click has no handler yet, whose FUN_14193e9c0 toggles the design and blueprint modes,
-/// uigamemenudialog.cpp:2475-2480) and the craft scene's Refresh(true) (uiservice.cpp:784-788).
+/// uihomemenudialog.cpp:570) toggles the blueprint creation dialog (0x4f7b, <see cref="OpenBlueprintCreate"/> for a new blueprint). The field entry opens it in a home field (<see cref="OpenHomeMenuOnEntry"/>) and the game scene's leave closes it (<see cref="CloseHomeMenuOnLeave"/>, from <see cref="OnSceneLeft"/>), and so does every field unload (<see cref="CloseClosableDialogs"/>); the next home field's entry opens it again. The game menu's home entry in the own home toggles the
+/// design and blueprint modes through it (FUN_14193e9c0, uigamemenudialog.cpp:2475-2480; <see cref="HomeReturnMenu"/>). STILL-OPEN: the craft scene's
+/// Refresh(true) (uiservice.cpp:784-788) does not open it.
 /// </summary>
 public partial class HudScene
 {

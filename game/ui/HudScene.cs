@@ -854,7 +854,7 @@ public partial class HudScene : Node, IUiStageHost
         c.Send = p => live?.SendRevival(p);
         c.UgcOxHost = () => ugcOxHost;
         c.ReplaceObjectAndValueWords = ReplaceWords;
-        c.LeaveHome += () => GD.Print("system menu: leave home: LeaveHome is not ported");
+        c.LeaveHome += LeaveHome;
         c.OpenGameOption += OpenGameOption;
         if (systemMenuLayer == null) AddChild(systemMenuLayer = new CanvasLayer { Layer = 11 });
         var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
@@ -4501,6 +4501,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
         else if (def.Action == GameMenuActions.ToggleVip) { if (hudModel.IsFeatureEnabled(VipDialogController.FeatureId)) ToggleVip(); }   // FUN_14193bda0, uigamemenudialog.cpp:1902
         else if (def.Action == GameMenuActions.ToggleCashShop) ToggleCashShop();   // FUN_14193b5b0, uigamemenudialog.cpp:1805
+        else if (def.Action == GameMenuActions.ReturnHome) HomeReturnMenu();   // FUN_14193b750, uigamemenudialog.cpp:1830
     }
 
     /// <summary>CUIService::ToggleDialog for a game menu entry, for the dialogs this HUD has (<see cref="GameMenuBindings.BoundUiIds"/>):

@@ -1425,8 +1425,17 @@ namespace Ms2.Avm2.Flash
             return TopMostMouseEntity(Stage, x, y, ld) == TopMostResult.Found ? ld.Result : null;
         }
 
+        /// <summary>Tests only: the objects the top-most walks entered on this thread.</summary>
+        [ThreadStatic] internal static long TopMostVisits;
+
         /// <summary>The GetTopMostMouseEntity override of the object's kind.</summary>
-        TopMostResult TopMostMouseEntity(AsDisplayObject o, double gx, double gy, TopMostDescr d) => o switch
+        TopMostResult TopMostMouseEntity(AsDisplayObject o, double gx, double gy, TopMostDescr d)
+        {
+            TopMostVisits++;
+            return TopMostOf(o, gx, gy, d);
+        }
+
+        TopMostResult TopMostOf(AsDisplayObject o, double gx, double gy, TopMostDescr d) => o switch
         {
             AsSprite sp => SpriteTopMost(sp, gx, gy, d),
             AsContainer c => ContainerTopMost(c, gx, gy, d),
@@ -1504,12 +1513,38 @@ namespace Ms2.Avm2.Flash
             // hidden containers take no mouse events unless they are a hit area; masks never do
             if (c.HitTestDisabled || (!c.IsVisible && holder == null) || c.MaskOwner != null) return Nothing(d);
             if (d.IgnoreMC == c) return Nothing(d);
-            if (!LocalAndCheckBounds(c, gx, gy, out _, out _)) return TopMostResult.FoundNothing;
+            if (!LocalAndCheckBounds(c, gx, gy, out var lx, out var ly)) return TopMostResult.FoundNothing;
             if (c.MaskObject is { } mask && mask.MaskOwner == c && !PointTest(mask, gx, gy, true, false)) return Nothing(d);
+            if (OutsideHitBounds(c, lx, ly)) { d.Result = null; return TopMostResult.Continue; }
 
             var hit = MaskArray(c.Children, gx, gy);
             try { return ContainerTopMost(c, gx, gy, d, holder, hit); }
             finally { ReturnMaskArray(hit); }
+        }
+
+        /// <summary>Tests only: container walks skipped by <see cref="OutsideHitBounds"/> on this thread.</summary>
+        [ThreadStatic] internal static long HitBoundsSkips;
+        /// <summary>Tests only: no skips, for the reference answers (per thread).</summary>
+        [ThreadStatic] internal static bool HitBoundsOff;
+
+        /// <summary>
+        /// The point is outside the container's kept bounds (<see cref="AsDisplayObject.MemoBounds"/>: its own drawing and
+        /// every child's, hidden ones and masks too), so no child walk and no drawing test can hit: the walk would end with
+        /// nothing found and Continue, which the caller gets without walking. The client walks every child here
+        /// (sfr_gfx_06d.cpp:298, no bounds test, unlike PointTestLocal's 0x1425fcfa0); the answer is the same. Every hit the
+        /// walk takes lies inside those bounds: a text field's box, a bitmap's image, a button's hit state, a shape's
+        /// definition or drawing, a sprite's drawing. A hit area elsewhere is walked only after a hit inside. A scale-9
+        /// container and a point that does not map (a matrix with no inverse) are walked as before.
+        /// </summary>
+        static bool OutsideHitBounds(AsContainer c, double lx, double ly)
+        {
+            if (HitBoundsOff || !double.IsFinite(lx) || !double.IsFinite(ly) || c.Symbol?["scale9"] != null) return false;
+            var b = c.MemoBounds();
+            // a hair of slack: the bounds went through the children's matrices, the point through the inverse
+            const double Slack = 1e-3;
+            if (!b.IsEmpty && lx >= b.X - Slack && ly >= b.Y - Slack && lx <= b.X + b.W + Slack && ly <= b.Y + b.H + Slack) return false;
+            HitBoundsSkips++;
+            return true;
         }
 
         /// <summary>ContainerTopMost's children walk, with the clip-depth mask array (<see cref="MaskArray"/>).</summary>

@@ -9,12 +9,12 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The home info dialog's outside (<see cref="IHomeInfoHost"/>) over the live session: the cube map service
 /// (<see cref="Net.LiveSession.CubeMap"/>), the housing state of ResponseCube 0x35 / 0x19, the own bank and doctor calls and the
-/// wallet. Built by HudScene.OpenHomeInfo. STILL-OPEN: UISystemMenuDialog::LeaveHome and MyPC::FUN_14152feb0(1, 0) (the craft mode
-/// on) are not ported; the first prints, the second does nothing.
+/// wallet. Built by HudScene.OpenHomeInfo. The leave runs the HUD's UISystemMenuDialog::LeaveHome. STILL-OPEN: MyPC::FUN_14152feb0(1, 0)
+/// (the craft mode on) is not ported and does nothing.
 /// </summary>
 sealed class HomeInfoHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Func<int, bool> feature, Func<bool> hasPlayer,
     Func<long> walletMeso, Func<long> walletMerat, Func<long> depositMax, Action<int> openDialog, Action<int> toggleDialog,
-    Action<int> notice) : IHomeInfoHost
+    Action<int> notice, Action leaveHome) : IHomeInfoHost
 {
     public bool HasLocalPlayer => hasPlayer() && live.SelfObjectId >= 0;
     public bool InHomeField => live.FieldId is int id && fieldIsHome(id);
@@ -38,7 +38,7 @@ sealed class HomeInfoHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Fun
     public void Send(IOutPacket packet) => live.SendTalk(packet);
     public void OpenDialog(int uiId) => openDialog(uiId);
     public void ToggleDialog(int uiId) => toggleDialog(uiId);
-    public void LeaveHome() => Godot.GD.Print("home info: leave home (UISystemMenuDialog::LeaveHome) is not ported");
+    public void LeaveHome() => leaveHome();
     public void EnterCraftMode() { }
     public void SendCraftModeOff() => live.SendCraftModeOff();
     public void CallBank() => live.CallHomeBank(Ms2.Ui.HomeConvenient.KindBank);

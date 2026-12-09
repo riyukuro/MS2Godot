@@ -48,9 +48,7 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
     public event Action SelectCharacter;
     /// <summary>FUN_1418fc760 OnGameExit (uichatballoon.cpp:463): message box 0x288 (s_msg_game_over), type 0x17.</summary>
     public event Action GameExit;
-    /// <summary>OnLeaveHomeClick @0x141b13b00 (map type 3): LeaveHome.
-    /// STILL-OPEN: LeaveHome (@0x141b13b30) asks about unsaved house design changes and sends RequestMoveField mode 3; the house
-    /// state it reads (the design, blueprint and preview states) is not ported, so the owner of this event does nothing.</summary>
+    /// <summary>OnLeaveHomeClick @0x141b13b00 (map type 3): LeaveHome (@0x141b13b30), which the HUD runs (<see cref="Ms2.Ui.HomeReturn.LeaveHome"/>).</summary>
     public event Action LeaveHome;
     /// <summary>CFieldDataCli::m_nFieldID (WorldService::GetFieldData); null when the field has no field data.</summary>
     public Func<int?> FieldId = () => null;
