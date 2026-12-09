@@ -27,6 +27,8 @@ uniform float amount : hint_range(0.0, 1.0) = 0.0;
 void fragment() { COLOR = vec4(vec3(amount), 1.0); }
 ";
 
+    static readonly StringName AmountParam = new("amount");
+
     ColorRect rect;
     ShaderMaterial add, sub;
     int shown = GraphicBrightness.Baseline;
@@ -63,7 +65,7 @@ void fragment() { COLOR = vec4(vec3(amount), 1.0); }
         rect.Visible = a > 0f;
         if (a <= 0f) return;
         var m = Shift > 0f ? add : sub;
-        m.SetShaderParameter("amount", a);
+        m.SetShaderParameter(AmountParam, a);
         rect.Material = m;
     }
 }
