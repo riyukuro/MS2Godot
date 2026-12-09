@@ -8,7 +8,8 @@ namespace Ms2Godot;
 /// (@0x14125e5c0, gameoptionstruct.cpp:2141-2177) sets output = clamp(input + n) on every channel of the display, UI included
 /// (<see cref="GraphicBrightness"/>). A full-screen canvas layer above everything adds (n - 1) / 255 to every channel with
 /// the additive (n above 1) or subtractive (n below 1) blend, so the image is untouched at the option's default of 1 (the layer
-/// is hidden then, no draw cost). Canvas blending works on the display values, as the gamma ramp does. The client applies it once
+/// is hidden then, no draw cost). Only screen mode 0 (full screen, the client's exclusive device, where its ramp acts) shows the shift;
+/// window and full window are the identity (<see cref="GraphicBrightness.Effective"/>). Canvas blending works on the display values, as the gamma ramp does. The client applies it once
 /// at start-up; the value is read from the options every frame, so a changed file value or option shows at once.
 /// </summary>
 public partial class ScreenBrightness : CanvasLayer
@@ -51,7 +52,8 @@ void fragment() { COLOR = vec4(vec3(amount), 1.0); }
     public override void _Process(double delta)
     {
         if (!GameOptions.IsLoaded) return;   // the options read at the flow's start-up; no early load from here
-        Apply(GameOptions.Current.GraphicOption.Brightness);
+        var g = GameOptions.Current.GraphicOption;
+        Apply(GraphicBrightness.Effective(g.ScreenMode, g.Brightness));
     }
 
     /// <summary>Shows the shift of brightness <paramref name="n"/> (the client's SetBrightness value).</summary>

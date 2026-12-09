@@ -44,4 +44,14 @@ public class GraphicBrightnessTests
         Assert.That(g.Brightness, Is.EqualTo(41));
         Assert.That(GraphicBrightness.Offset(g.Brightness), Is.EqualTo(40 / 255f).Within(1e-6f));
     }
+
+    /// <summary>The client's ramp acts only on an exclusive full-screen device (screen mode 0); window and full window show no shift.</summary>
+    [Test]
+    public void OnlyFullScreenShowsTheShift()
+    {
+        Assert.That(GraphicBrightness.Effective(1, 41), Is.EqualTo(GraphicBrightness.Baseline));
+        Assert.That(GraphicBrightness.Effective(2, 41), Is.EqualTo(GraphicBrightness.Baseline));
+        Assert.That(GraphicBrightness.Effective(0, 41), Is.EqualTo(41));
+        Assert.That(GraphicBrightness.Offset(GraphicBrightness.Effective(2, 41)), Is.EqualTo(0f));
+    }
 }
