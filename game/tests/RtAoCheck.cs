@@ -5,7 +5,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Field check (res://tests/rt_ao.tscn) for the ray traced ambient occlusion option. It opens field.tscn (args after `--`:
-/// --field XBLOCK --dir SHOTDIR --label NAME --ao on|off [--sun on|off] [--still] [--settle FRAMES] [--ref PNG] [--dark x,y,w,h --open x,y,w,h];
+/// --field XBLOCK --dir SHOTDIR --label NAME --ao on|off [--sun on|off] [--still] [--settle FRAMES] [--min-capsules N] [--ref PNG] [--dark x,y,w,h --open x,y,w,h];
 /// --ao sets the option for the field and --sun the ray traced sun shadow's, over the user's settings), waits for the
 /// load and the same fixed settle as res://tests/rt_shadow.tscn (or --settle frames), and saves NAME.png. Run with --fixed-fps so two runs draw
 /// the same frames; with --still the settle counts only frames the camera has not moved in (its zoom-in after the load
@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 /// On: the pass runs and has drawn; its occlusion texture is saved as NAME_ao.png. With --ref (the off run's
 /// shot) and two screen boxes: the --dark box (a corner, the ground under a prop) must be darker than in the off shot, the
 /// --open box (open ground) unchanged, and the occlusion there 1. It then waits for the pass's timed frames and prints the
-/// per-frame GPU times. A device without ray queries skips the on run. Quits with 0, 1 when a check fails, or 2 when the
+/// per-frame GPU times. With --min-capsules (a run with npcs) at least N characters must have a capsule. A device without ray queries skips the on run. Quits with 0, 1 when a check fails, or 2 when the
 /// field does not load in time.
 /// </summary>
 public partial class RtAoCheck : Node
@@ -23,6 +23,7 @@ public partial class RtAoCheck : Node
     // the default settle matches RtShadowCheck so an off shot here equals one of rt_shadow.tscn at the base commit
     const int LoadFrames = 60 * 300, TimedWait = 300;
     int settle = 30;   // frames after the load (--settle)
+    int minCapsules;   // --min-capsules
     // the dark box: mean luminance at most this share of the off shot's; the open box: within this of it
     const float DarkAtMost = 0.97f, OpenWithin = 0.005f, OpenAo = 0.99f;
     int frames, wait = -1, timedWait = -1;
@@ -47,6 +48,7 @@ public partial class RtAoCheck : Node
             if (args[i] == "--dark") dark = Box(args[i + 1]);
             if (args[i] == "--open") open = Box(args[i + 1]);
             if (args[i] == "--settle") settle = int.Parse(args[i + 1]);
+            if (args[i] == "--min-capsules") minCapsules = int.Parse(args[i + 1]);
             if (args[i] == "--sun") Settings.RtShadows = args[i + 1] == "on";
         }
         // the option for the field about to load, whatever the user's settings say
@@ -113,8 +115,9 @@ public partial class RtAoCheck : Node
         }
         if (RtAmbientOcclusion.Current == null && !RtSunShadow.DeviceHasRayQuery()) { GD.Print("rt ao check: SKIP the device has no ray queries"); Done(); return; }
         if (RtAmbientOcclusion.Current is not { } ao) { Fail("the option is on but no occlusion runs"); Done(); return; }
-        GD.Print($"rt ao check: on: {passes} occlusion passes on the camera, {ao.Pass.Frames} frames drawn, shaders {(ao.Shown ? "take it" : "do not take it")}, {RtAmbientOcclusion.BodyCount} characters");
+        GD.Print($"rt ao check: on: {passes} occlusion passes on the camera, {ao.Pass.Frames} frames drawn, shaders {(ao.Shown ? "take it" : "do not take it")}, {RtAmbientOcclusion.BodyCount} characters, {ao.Capsules} capsules");
         if (passes != 1 || ao.Pass.Frames == 0 || !ao.Shown) Fail("the pass is not on the camera or has not drawn");
+        if (ao.Capsules < minCapsules) Fail($"{ao.Capsules} character capsules, at least {minCapsules} wanted");
         ao.Pass.ReadOcclusion(Judge);
     }
 
@@ -167,22 +170,27 @@ public partial class RtAoCheck : Node
     void Judge(byte[] ao, Vector2I size)
     {
         if (ao == null) { Fail("no occlusion readback"); Done(); return; }
+        // the texture is screen sized (RtStructure.ScreenSize): only the view's corner is written and read by field_lit
+        var view = shot.GetSize();
+        if (size.X < view.X || size.Y < view.Y) { Fail($"the occlusion {size} is smaller than the view {view}"); Done(); return; }
         var aoPath = System.IO.Path.Combine(dir, label + "_ao.png");
-        Image.CreateFromData(size.X, size.Y, false, Image.Format.R8, ao).SavePng(aoPath);
-        int below = 0, hard = 0;
-        foreach (var v in ao)
-        {
-            if (v < 243) below++;   // under 0.95
-            if (v < 128) hard++;
-        }
-        GD.Print($"rt ao check: occlusion {size} saved {aoPath}: {100.0 * below / ao.Length:F1}% of the pixels under 0.95, {100.0 * hard / ao.Length:F2}% under 0.5");
+        Image.CreateFromData(size.X, size.Y, false, Image.Format.R8, ao).GetRegion(new Rect2I(Vector2I.Zero, view)).SavePng(aoPath);
+        int below = 0, hard = 0, all = view.X * view.Y;
+        for (int y = 0; y < view.Y; y++)
+            for (int x = 0; x < view.X; x++)
+            {
+                byte v = ao[y * size.X + x];
+                if (v < 243) below++;   // under 0.95
+                if (v < 128) hard++;
+            }
+        GD.Print($"rt ao check: occlusion {view} of {size} saved {aoPath}: {100.0 * below / all:F1}% of the pixels under 0.95, {100.0 * hard / all:F2}% under 0.5");
         if (below == 0) Fail("nothing is occluded");
-        if (below > ao.Length / 2) Fail("over half the screen is occluded");
+        if (below > all / 2) Fail("over half the screen is occluded");
         if (refPath != "" && dark is { } d && open is { } o)
         {
             var off = Image.LoadFromFile(refPath);
             var whole = new Rect2I(Vector2I.Zero, shot.GetSize());
-            if (off == null || off.GetSize() != shot.GetSize() || size != shot.GetSize() || !whole.Encloses(d) || !whole.Encloses(o))
+            if (off == null || off.GetSize() != shot.GetSize() || !whole.Encloses(d) || !whole.Encloses(o))
                 Fail($"the off shot {refPath} is missing or another size, or a box is off screen");
             else
             {
