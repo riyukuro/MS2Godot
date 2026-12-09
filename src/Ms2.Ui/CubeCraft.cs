@@ -529,8 +529,12 @@ public sealed class CubeCraftState
     public bool GuideRemovedEndsCraft(bool ownerIsLocal, bool dead) => ownerIsLocal && Active(dead) != null;
 
     /// <summary>OnGuideObject mode 2 (scenestategame.cpp:12341-12350, CGuideObject::vfunc_129 @0x1410a1830): the guide's state
-    /// records (StateFloat, state 0x24). Each record's point becomes the guide's point. STILL-OPEN: the record's rotation, and
-    /// the state manager's own handling.</summary>
+    /// records (StateFloat, state 0x24). Each record's point becomes the guide's point. The client queues each record in the
+    /// guide's state manager (vfunc_114 -> CStateManager::FUN_1417db2e0, statemanager.cpp:355-383: newest first, the ones past
+    /// 100 ms of record time dropped) and plays them as a remote pc's, so another player's guide flies along the records'
+    /// move input; here it jumps to each record's point, which shows nothing because another player's guide has no model in
+    /// this port yet (the game's RemoteLayer.CubeGuide doc). STILL-OPEN: that replay once the guide model is drawn, and the record's
+    /// rotation.</summary>
     public bool ApplyGuideSync(int guideId, System.Collections.Generic.IReadOnlyList<StateSync> records)
     {
         var g = Guide;
