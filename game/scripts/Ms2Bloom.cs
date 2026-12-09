@@ -268,7 +268,7 @@ vec3 outline(vec3 s, vec2 uv) {
 layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
 layout(set = 0, binding = 1) uniform sampler2D bloom;
 #ifdef SHIMMER
-// The bloom final pixel shader with the shimmer (the capture's final ps, postprocessing.fxo HeatShimmer): s0 the scene and
+// The bloom final pixel shader with the shimmer (the client's final ps, postprocessing.fxo HeatShimmer): s0 the scene and
 // s2 texture 6 point-sampled, s1 the bloom linear; g_fPerturbationMultiplier 0.01, g_fShimmerBrightness 1:
 //   s = s2(uv); uv2 = uv + (2 s.rg - 1) * 0.01; bent = s and s2(uv2) both off (0.5, 0.5) by more than 0.03 in r or g
 //   out = (s0(bent ? uv2 : uv) + bloomscale s1(same uv)) * (1 + s.b)
