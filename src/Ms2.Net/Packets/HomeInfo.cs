@@ -66,6 +66,14 @@ public sealed record HomeCommandVoteTime(byte Mode, long AccountId, long Time)
     }
 }
 
+/// <summary>ResponseCube 0x22 (scenestategame.cpp:10395-10404): i32, the map the leave home box names (MyPC::FUN_14152a2d0, m_n1640;
+/// read by UISystemMenuDialog::LeaveHome). Dropped while there is no local player.</summary>
+public sealed record ResponseCubeReturnMap(int MapId)
+{
+    public const byte Mode = 0x22;
+    public static ResponseCubeReturnMap Read(ByteReader r) => new(r.ReadInt());
+}
+
 /// <summary>ResponseCube 0x1c (scenestategame.cpp:10356-10365): i32 the architect score (FUN_1410c3410), i32 its maximum
 /// (FUN_1410c3450), then the dialog's FUN_1412c6070.</summary>
 public sealed record ResponseCubeHomeScore(int Score, int Max)

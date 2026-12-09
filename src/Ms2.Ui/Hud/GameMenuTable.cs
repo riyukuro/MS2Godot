@@ -20,6 +20,9 @@ public static class GameMenuActions
     public const string WorldChampion = "SendWorldChampionMode8";
     /// <summary>The pssbshop entry's handler, ToggleShopTab(9) (@0x14193d5c0, uigamemenudialog.cpp:2209).</summary>
     public const string ToggleSystemShop = "ToggleSystemShop";
+    /// <summary>The home entry's handler (@0x14193b750, uigamemenudialog.cpp:1830-1880): the return to the own home, or in the own
+    /// home its leave and mode toggles (<see cref="Ms2.Ui.HomeReturn"/>).</summary>
+    public const string ReturnHome = "FUN_14193b750";
     /// <summary>The learning entry's handler.</summary>
     public const string OpenLearningQuest = "OpenLearningQuestDialog";
     /// <summary>The jobchange entry's handler, ToggleDialog(0x4f6b) (@0x14193d590, uigamemenudialog.cpp:2200).</summary>
@@ -128,7 +131,7 @@ public sealed class GameMenuTable
         new(19, "individualbattle", "$s_gamemenu_popup_individualbattle", "s_tooltip_gamemenu_individualbattle", "", 400020, 0x4f04, 0, Action: GameMenuActions.ToggleArena),
         new(20, "characterability", "$s_gamemenu_popup_characterability", "s_tooltip_gamemenu_enable_characterability", "", 400025, 0x4f0c, 0),
         new(21, "design", "$s_gamemenu_btn_design", "s_tooltip_gamemenu_design", "", 400028, 0x4e69, 0, Action: GameMenuActions.ToggleUgcDesign),
-        new(22, "home", "$s_gamemenu_btn_home", "s_tooltip_gamemenu_home", "s_returnhome_disable", 300035, 0, 0, Action: "FUN_14193b750"),
+        new(22, "home", "$s_gamemenu_btn_home", "s_tooltip_gamemenu_home", "s_returnhome_disable", 300035, 0, 0, Action: GameMenuActions.ReturnHome),
         new(23, "vip", "$s_gamemenu_btn_vip", "s_tooltip_gamemenu_vip", "", 400026, 0x4f1b, 74, Action: "FUN_14193bda0"),
         new(24, "mastery", "$s_gamemenu_btn_mastery", "s_tooltip_gamemenu_mastery", "", 400029, 0x4f1e, 0),
         new(25, "partysearch", "$s_gamemenu_btn_partysearch", "s_tooltip_gamemenu_partysearch", "", 400027, 0x4eda, 0),

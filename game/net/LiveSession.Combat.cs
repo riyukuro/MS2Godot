@@ -4511,6 +4511,23 @@ public partial class LiveSession
                 Shot("home.png");
                 continue;
             }
+            if (step is "menuhome" or "leavehome")      // the game menu's home entry and its box, or the leave home box; then the field entry
+            {
+                int entered = 0; void Entered(int map, long ms) => entered++;
+                live.FieldEntered += Entered;
+                int from = live.CurrentEntry?.MapId ?? 0;
+                if (step == "menuhome") Check($"{step}: the home entry is dispatched", hud.GameMenuEntryScripted(22));
+                else hud.LeaveHomeScripted();
+                Ms2.Ui.Hud.MessageBoxData box = null;
+                for (int t = 0; t < 60 && (box = hud.ShownBoxScripted()) == null && entered == 0; t++) await frames(10);
+                GD.Print($"live: combat {step}: box '{box?.Msg}'");
+                if (box != null) { await frames(30); Shot($"{step}_box.png"); hud.MessageBoxClickScripted(0, null); }
+                await until(() => entered > 0, 60 * 90); await frames(240);
+                live.FieldEntered -= Entered;
+                Check($"{step}: the field entry (map {from} -> {live.CurrentEntry?.MapId})", entered > 0);
+                Shot($"{step}.png");
+                continue;
+            }
             if (step.StartsWith("oxcreate:"))      // oxcreate:<ticket id>:<fee>:<max>:<share>: the host ticket double clicked in the bag, the create form's create button and the yes of the rules box (HomeAction 10 subs 0 and 3)
             {
                 var a = step[9..].Split(':');

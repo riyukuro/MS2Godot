@@ -1,0 +1,119 @@
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+using static Ms2.Ui.HomeReturn;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The game menu's home entry (UIGameMenuDialog @0x14193b750, uigamemenudialog.cpp:1830-1880, and FUN_14193e9c0 :2463-2491)
+/// and UISystemMenuDialog::LeaveHome (@0x141b13b30), branch by branch.</summary>
+public class HomeReturnTests
+{
+    /// <summary>A pc in a field it may return home from, with a home on a plot.</summary>
+    static readonly Facts Out = new(HasPlayer: true, CraftHoldsLift: false, Dead: false, StateAllowsReturn: true, FieldIsHome: false,
+        PlotMode: 0, OwnerIsSelf: false, FieldHomeReturnable: true, HasHomeInfo: true, HasNoHome: false, PlotId: 5,
+        HomeInfoUp: false, HomeMenuUp: false, ModelHouseClosed: true);
+
+    /// <summary>The same pc in its own home.</summary>
+    static readonly Facts Own = Out with { FieldIsHome = true, OwnerIsSelf = true, FieldHomeReturnable = false };
+
+    [Test]
+    public void TheHomeEntryIsBoundToTheReturnFlow()
+    {
+        var home = GameMenuTable.Defs.First(d => d.Id == 22);
+        Assert.That(home.Name, Is.EqualTo("home"));
+        Assert.That(home.Action, Is.EqualTo("FUN_14193b750"));
+        Assert.That(GameMenuBindings.StateOf(home), Is.EqualTo(GameMenuBindings.State.Bound), "the home entry's click runs the return flow");
+        Assert.That(GameMenuBindings.NotPorted.ContainsKey(22), Is.False);
+    }
+
+    [Test]
+    public void AReturnableFieldAsksBeforeSendingTheHomeRequest()
+    {
+        Assert.That(GoHome(Out), Is.EqualTo(new Answer(Step.ConfirmGoHome)));
+        Assert.That(ConfirmGoHome, Is.EqualTo(0x875));
+    }
+
+    [Test]
+    public void NoPlayerOrNoHomeInfoDoesNothing()
+    {
+        Assert.That(GoHome(Out with { HasPlayer = false }).Step, Is.EqualTo(Step.Nothing));
+        Assert.That(GoHome(Out with { HasHomeInfo = false }).Step, Is.EqualTo(Step.Nothing));
+    }
+
+    [Test]
+    public void ALiftDeathOrABusyStateShowsTheInvalidStateNotice()
+    {
+        Assert.That(GoHome(Out with { CraftHoldsLift = true }), Is.EqualTo(new Answer(Step.Notice, 0x86e)));
+        Assert.That(GoHome(Out with { Dead = true }), Is.EqualTo(new Answer(Step.Notice, 0x86e)));
+        Assert.That(GoHome(Out with { StateAllowsReturn = false }), Is.EqualTo(new Answer(Step.Notice, 0x86e)));
+        Assert.That(GoHome(Out with { CraftHoldsLift = true, HasPlayer = false }).Step, Is.EqualTo(Step.Nothing), "the player check is first");
+    }
+
+    [Test]
+    public void TheStatesTheReturnMayStartFromAreTheCallStates()
+    {
+        foreach (int state in new[] { 1, 0xb, 0xf, 0x21, 0x3a })
+            Assert.That(OwnPcState.CanEnterCall(ReturnState, state, 7), Is.True, $"state 0x{state:x}");
+        foreach (int state in new[] { 0, 2, 0x20, 0x25, 0x27 })
+            Assert.That(OwnPcState.CanEnterCall(ReturnState, state, 0), Is.False, $"state 0x{state:x}");
+    }
+
+    [Test]
+    public void AFieldThatForbidsTheReturnShowsTheForbiddenNotice()
+    {
+        Assert.That(GoHome(Out with { FieldHomeReturnable = false }), Is.EqualTo(new Answer(Step.Notice, 0x86f)));
+    }
+
+    [Test]
+    public void AnotherAccountsHomeAllowsTheReturnWhateverTheField()
+    {
+        var visit = Out with { FieldIsHome = true, FieldHomeReturnable = false };
+        Assert.That(GoHome(visit).Step, Is.EqualTo(Step.ConfirmGoHome));
+        Assert.That(GoHome(visit with { PlotMode = 1 }), Is.EqualTo(new Answer(Step.Notice, 0x86f)), "f330 1 takes the field's flag");
+    }
+
+    [Test]
+    public void TheOwnHomeLeavesThroughTheHomeInfoOrTogglesTheMode()
+    {
+        Assert.That(GoHome(Own), Is.EqualTo(new Answer(Step.Notice, 0x870)), "home info closed: the same place notice");
+        Assert.That(GoHome(Own with { HomeInfoUp = true }).Step, Is.EqualTo(Step.LeaveHome));
+        Assert.That(GoHome(Own with { PlotMode = 2, HomeInfoUp = true }).Step, Is.EqualTo(Step.LeaveHome));
+        Assert.That(GoHome(Own with { PlotMode = 1, HomeMenuUp = true }).Step, Is.EqualTo(Step.ToggleDesignMode));
+        Assert.That(GoHome(Own with { PlotMode = 3, HomeMenuUp = true }).Step, Is.EqualTo(Step.ToggleBlueprintMode));
+        Assert.That(GoHome(Own with { PlotMode = 1, HomeInfoUp = true }), Is.EqualTo(new Answer(Step.Notice, 0x86f)),
+            "f330 1 needs the home menu; the notice is the plain one since f330 is 1");
+        Assert.That(GoHome(Own with { PlotMode = 4, HomeInfoUp = true, HomeMenuUp = true }), Is.EqualTo(new Answer(Step.Notice, 0x870)));
+    }
+
+    [Test]
+    public void NoHomeOpensTheModelHouseOnceAndNoPlotShowsTheIndoorNotice()
+    {
+        Assert.That(GoHome(Out with { HasNoHome = true }).Step, Is.EqualTo(Step.OpenModelHouse));
+        Assert.That(GoHome(Out with { HasNoHome = true, ModelHouseClosed = false }).Step, Is.EqualTo(Step.Nothing));
+        Assert.That(GoHome(Out with { PlotId = 0 }), Is.EqualTo(new Answer(Step.Notice, 0x878)));
+    }
+
+    [Test]
+    public void LeaveHomeAsksByTheHomeMode()
+    {
+        Assert.That(LeaveHome(false, 0, false, 0), Is.Null);
+        Assert.That(LeaveHome(true, 2, true, 7), Is.EqualTo(new Leave(0x877, null, 0, 3, false, false)));
+        Assert.That(LeaveHome(true, 1, false, 7), Is.EqualTo(new Leave(0, null, 0, 3, true, false)), "no changes: mode 3 at once");
+        Assert.That(LeaveHome(true, 3, false, 0), Is.EqualTo(new Leave(0, null, 0, 3, true, false)));
+        Assert.That(LeaveHome(true, 1, true, 0), Is.EqualTo(new Leave(0, "s_home_info_exit_messagebox_save", 0, 3, false, true)));
+        Assert.That(LeaveHome(true, 3, true, 0), Is.EqualTo(new Leave(0, "s_home_info_exit_blueprint_messagebox_save", 0, 3, false, true)));
+        Assert.That(LeaveHome(true, 0, true, 2000062), Is.EqualTo(new Leave(0x876, null, 2000062, 3, false, false)), "a return map: its name");
+        Assert.That(LeaveHome(true, 0, false, 0), Is.EqualTo(new Leave(0x877, null, 0, 1, false, false)), "else RequestMoveField 1");
+    }
+
+    [Test]
+    public void TheHomeTextsAreTheReturnableStrings()
+    {
+        Assert.That(Ms2.Formats.Text.CommonStringIds.Key(InvalidState), Is.EqualTo("s_home_returnable_invalid_state"));
+        Assert.That(Ms2.Formats.Text.CommonStringIds.Key(Forbidden), Is.EqualTo("s_home_returnable_forbidden"));
+        Assert.That(Ms2.Formats.Text.CommonStringIds.Key(ForbiddenSamePlace), Is.EqualTo("s_home_returnable_forbidden_to_sameplace"));
+        Assert.That(Ms2.Formats.Text.CommonStringIds.Key(ConfirmPlace), Is.EqualTo("s_home_returnable_confirm_place"));
+        Assert.That(Ms2.Formats.Text.CommonStringIds.Key(ConfirmLastPlace), Is.EqualTo("s_home_returnable_confirm_last_place"));
+        Assert.That(Ms2.Formats.Text.CommonStringIds.Key(WithoutIndoor), Is.EqualTo("s_home_returnable_without_indoor"));
+    }
+}

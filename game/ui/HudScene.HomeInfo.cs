@@ -101,7 +101,7 @@ public partial class HudScene
             () => hudModel.Tables.StoreDepositMax,
             id => { if (id == HomeInfoDialogController.EditUiId) OpenHomeInfoEdit(); },
             id => { if (id == HomeInfoDialogController.VisitorsBookUiId) ToggleVisitorsBook(); },
-            id => SystemNoticeText(MessageBoxData.Common(id)));
+            id => SystemNoticeText(MessageBoxData.Common(id)), LeaveHome);
         var c = homeInfo = new HomeInfoDialogController(host)
         {
             Report = (ownerId, ownerName) => OpenReport(UserReportData.RealEstate(ownerId, ownerName, 0, 0)),
