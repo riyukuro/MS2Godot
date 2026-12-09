@@ -63,7 +63,7 @@ public sealed class SoundClip
         float ceiling = MathF.Pow(10f, Player3DOutput.MaxDb / 20f);
         if (Rolloff != null || Is2D) return MathF.Min(applied, ceiling);
         float max = MaxDistance > 0 ? MaxDistance : 3000, unit = MinDistance > 0 ? MinDistance : 300;
-        return distance > max ? 0 : applied * MathF.Min(ceiling, unit / MathF.Max(distance, 1e-3f));
+        return distance > max ? 0 : MathF.Min(applied * unit / MathF.Max(distance, 1e-3f), ceiling);   // Godot clamps the total, not the distance term
     }
 
     /// <summary>The volume of the clip's new sound at <paramref name="distance"/> from the listener at <paramref name="gain"/>, for

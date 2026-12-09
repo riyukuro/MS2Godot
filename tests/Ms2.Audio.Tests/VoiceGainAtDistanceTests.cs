@@ -49,6 +49,17 @@ public class VoiceGainAtDistanceTests
         Assert.That(clip.OutputGainAt(1f, 3001), Is.EqualTo(0f));
     }
 
+    /// <summary>Godot's inverse distance clamps the total (applied volume times unit / distance) to its ceiling: a half-volume
+    /// voice at distance 0 plays at the ceiling, not at half of it.</summary>
+    [Test]
+    public void TheNoEventFallbackClampsTheTotalToTheCeiling()
+    {
+        var clip = new SoundClip { MinDistance = 300, MaxDistance = 3000 };
+        Assert.That(clip.OutputGainAt(0.5f, 0), Is.EqualTo(Ceiling).Within(1e-5f));
+        Assert.That(clip.OutputGainAt(0.5f, 300), Is.EqualTo(0.5f).Within(1e-5f));
+        Assert.That(clip.OutputGainAt(0.5f, 600), Is.EqualTo(0.25f).Within(1e-5f));
+    }
+
     /// <summary>Every event of MS2Sound.fev: its curve is finite and within 0..1 at distance 0, at its min and max distance and at
     /// every one of its curve's points, and a 2D event is heard at its own volume at distance 0.</summary>
     [Test, GameData]
