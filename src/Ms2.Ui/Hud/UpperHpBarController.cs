@@ -208,11 +208,7 @@ public sealed class UpperHpBarController : UiController, Skills.IUpperBuffPanel
     /// <summary>GetEntity (:322): accumulated damage (tag 5), boss class 4/6 or a PC, elite class 3/7, else normal.</summary>
     Entity EntityOf(Actor a)
     {
-        if (a.IsNpc)
-        {
-            if (a.Tag5) return entities[0];
-            return a.NpcClass switch { 4 or 6 => entities[1], 3 or 7 => entities[2], _ => entities[3] };
-        }
+        if (a.IsNpc) return entities[NpcHpBarRules.UpperSlot(a.NpcClass, a.Tag5)];
         return a.IsPc ? entities[1] : entities[3];
     }
 

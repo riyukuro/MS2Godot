@@ -117,7 +117,7 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
     public NpcHpBar AddNpc(World.FieldNpcs.Placed npc, Func<Vector3> anchor, long spawnCur, long spawnMax)
     {
         Remove(npc.Root);
-        if (movie == null || npc.Row == null || !npc.Row.HpBar) return null;
+        if (movie == null || !Ms2.Ui.Hud.NpcHpBarRules.HeadBar(npc.Row)) return null;
         var bar = new NpcHpBar(npc, movie, u, this, spawnCur, spawnMax, pool);
         bars[npc.Root] = new Entry { Root = npc.Root, Anchor = anchor, Offset = npcOffset, Npc = bar, Row = npc.Row };
         return bar;
