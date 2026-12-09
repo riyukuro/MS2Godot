@@ -13,7 +13,7 @@ namespace Ms2.Formats.Tests;
 /// </summary>
 public class ClipLoopModeWriteSiteTests
 {
-    static readonly Regex Write = new(@"\bLoopMode\s*=(?!=)|SetLoopMode\s*\(|""loop_mode""|\bset_loop_mode\b");
+    static readonly Regex Write = new(@"\bLoopMode\s*=(?!=)|SetLoopMode\s*\(|PropertyName\.LoopMode\b|""loop_mode""|\bset_loop_mode\b");
 
     /// <summary>The one reviewed write: the clip's build sets the mode of its kf's cycle.</summary>
     const string BuildFile = "scripts/ModelBuilder.cs";
