@@ -104,6 +104,7 @@ public partial class RemoteSyncCheck : Node3D
         if (frame == 3) { stone.Spawn(); wet.Spawn(); }
         if (frame < 3) return;
         stone.Tick(Dt); wet.Tick(Dt);
+        RestartCheck();
         switch (frame)
         {
             case 60:
@@ -224,6 +225,33 @@ public partial class RemoteSyncCheck : Node3D
                 break;
             }
         }
+    }
+
+    int restartFrame, restartBefore;
+    List<(double time, string text)> RunKeys() => stone.Anims.Kf.TryGetValue(stone.Anims.Name(ActionAnims.Act.Run), out var kf)
+        ? kf.TextKeys.Where(k => k.text.StartsWith("run", StringComparison.Ordinal)).ToList() : new();
+
+    /// <summary>A forced play of the sequence that is playing (a walk's rate change) reactivates it from 0
+    /// (animationmanager.cpp:274-284): the next frame throws the keys from 0 to the new position once, and not the keys up to the
+    /// old position again with the position left where it was.</summary>
+    void RestartCheck()
+    {
+        if (restartFrame == 0 && frame >= 100 && frame < 119 && stone.States.Cur == RemotePcStates.StateWalk)
+        {
+            double p = stone.Anim.CurrentAnimationPosition;
+            if (RunKeys().Count(k => k.time <= p) == 0 || p < 0.1) return;
+            restartFrame = frame; restartBefore = stoneFx.Count;
+            stone.PlayAction((int)ActionAnims.Act.Run, 1f, true);
+        }
+        else if (restartFrame != 0 && frame == restartFrame + 1)
+        {
+            double p = stone.Anim.CurrentAnimationPosition;
+            int want = RunKeys().Count(k => k.time <= p), added = stoneFx.Count - restartBefore;
+            if (added != want) fails.Add($"same-name restart: {added} step effects on the next frame (position {p:0.###}), want {want}");
+            if (p > 3 * Dt) fails.Add($"same-name restart: position {p:0.###} after the restart, not back at the start");
+            GD.Print($"remote sync: restart at frame {restartFrame}: {added} step effects, position {p:0.###}");
+        }
+        if (frame == 119 && restartFrame == 0) fails.Add("same-name restart: no frame with a step key passed in the first second of the walk");
     }
 
     static string Fx(List<(string a, string g)> l) => "[" + string.Join(",", l.Select(f => f.a + "/" + f.g)) + "]";

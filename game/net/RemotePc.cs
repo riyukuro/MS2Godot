@@ -588,8 +588,10 @@ public sealed partial class RemotePc : IRemotePc
         if (name == null) return false;
         currentSetFirst = setNameFirst;
         PlayingSetSequence = setNameFirst && name != ActionKey(action);
-        if (name == currentName && !restart && Anim.IsPlaying()) { Anim.SpeedScale = rate; currentAct = action; return true; }
+        bool wasPlaying = Anim.IsPlaying();
+        if (name == currentName && !restart && wasPlaying) { Anim.SpeedScale = rate; currentAct = action; return true; }
         Anim.Play(name, Blend(name));
+        if (restart && name == currentName && wasPlaying) Anim.Seek(0, true);   // a forced play of the playing sequence reactivates it from 0 (animationmanager.cpp:274-284)
         Anim.SpeedScale = rate;
         currentAct = action; currentName = name; textKeys.Restart();
         FollowEquipment(name, rate, "");

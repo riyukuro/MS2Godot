@@ -1609,6 +1609,5 @@ public partial class Player : CharacterBody3D
         blendHold = -1;
         Anim.Play(CurrentAnim, 0, blendHoldSpeed);
         Anim.Seek(0, true);
-        FaceKeysRestart();   // the destination is activated again: its keys from 0
     }
 }

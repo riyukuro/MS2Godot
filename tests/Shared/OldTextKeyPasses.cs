@@ -19,7 +19,7 @@ internal sealed class OldOwn
     }
 }
 
-/// <summary>RemotePc.TextKeys before the shared pass: the first frame after a play (lastPos -1) only records the position.</summary>
+/// <summary>RemotePc.TextKeys before the shared pass: the first frame after a play (lastPos -1) only keeps the position.</summary>
 internal sealed class OldRemote
 {
     const double FromStart = -1e-9;
@@ -64,4 +64,3 @@ internal sealed class OldNpc
         thrown = pos;
     }
 }
-

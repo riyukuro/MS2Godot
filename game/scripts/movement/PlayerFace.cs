@@ -99,7 +99,9 @@ public partial class Player
         if (Anims == null || Anim == null || string.IsNullOrEmpty(CurrentAnim) || !Anim.IsPlaying()) return;
         if (faceKeyAnim != CurrentAnim) { faceKeyAnim = CurrentAnim; faceKeys.Restart(); }
         double pos = Anim.CurrentAnimationPosition;
-        // a position that went back wrapped when the clip loops; a clip that does not loop was moved by a seek that restarts the mark
+        // a position that went back wrapped when the clip loops; a clip whose LoopMode is not Linear (a clamp, or our mapping of
+        // kf cycle 1 as a ping-pong: Gamebryo sequences are only loop or clamp) moved by a seek that restarts the mark, or back on its
+        // return leg, and throws nothing
         bool wrap = faceKeys.Backwards(pos) && Anim.GetAnimation(CurrentAnim)?.LoopMode == Godot.Animation.LoopModeEnum.Linear;
         var keys = Anims.Kf.TryGetValue(CurrentAnim, out var kf) ? kf.TextKeys : null;
         var sink = new BodyKeySink { Player = this };

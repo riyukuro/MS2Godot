@@ -15,9 +15,8 @@ public interface ITextKeySink
 /// npc's through the same state): a key after the last read time and not after the new one, so a key exactly on the new
 /// time is thrown now and a key exactly on the last read time was thrown then. An activated sequence throws its keys from 0
 /// at its first update (NiControllerSequence::ThrowAllTextKeys, m_bNeedFirstTextKey): <see cref="FromStart"/>.
-/// A looping sequence whose time went backwards wrapped: the keys after the last time and the keys up to the new one.
-/// STILL-OPEN: that this wrap's order is the tail before the head is not checked against NiControllerSequence (the list's
-/// order is kept, the head first).
+/// A looping sequence whose time went backwards wrapped: the keys after the last time (the tail), then the keys up to the new
+/// one (the head), as NiControllerSequence::ThrowAllTextKeys throws them (NiControllerSequence.cpp:546-575).
 /// </summary>
 public static class TextKeyPass
 {
@@ -30,11 +29,26 @@ public static class TextKeyPass
         to >= from ? from < t && t <= to : wrap && (t > from || t <= to);
 
     /// <summary>Hands the keys of <paramref name="keys"/> that a pass from <paramref name="from"/> to <paramref name="to"/>
-    /// crosses to <paramref name="sink"/> in the list's order; false when the sink stopped the pass. No allocation.</summary>
+    /// crosses to <paramref name="sink"/> in the list's order, a wrap's tail before its head; false when the sink stopped the
+    /// pass. No allocation.</summary>
     public static bool Walk<TSink>(IReadOnlyList<(double time, string text)> keys, double from, double to, bool wrap, ref TSink sink)
         where TSink : struct, ITextKeySink
     {
         if (keys == null) return true;
+        if (wrap && to < from)
+        {
+            for (int i = 0; i < keys.Count; i++)
+            {
+                var (t, text) = keys[i];
+                if (t > from && !sink.Key(t, text)) return false;
+            }
+            for (int i = 0; i < keys.Count; i++)
+            {
+                var (t, text) = keys[i];
+                if (t <= to && !sink.Key(t, text)) return false;
+            }
+            return true;
+        }
         for (int i = 0; i < keys.Count; i++)
         {
             var (t, text) = keys[i];

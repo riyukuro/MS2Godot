@@ -52,10 +52,25 @@ public class TextKeyPassTests
     public void ALoopWrapThrowsTheTailThenTheHeadAndAnythingElseBackwardsNothing()
     {
         var keys = Keys(0.1, 0.5, 0.9);
-        // 0.8 -> 0.2 on a looping clip: the keys after 0.8 and the keys up to 0.2 (the list's order)
-        Assert.That(Walk(keys, 0.8, 0.2, true), Is.EqualTo(new[] { "k0.1", "k0.9" }));
+        // 0.8 -> 0.2 on a looping clip: the keys after 0.8, then the keys up to 0.2 (NiControllerSequence.cpp:546-575)
+        Assert.That(Walk(keys, 0.8, 0.2, true), Is.EqualTo(new[] { "k0.9", "k0.1" }));
         Assert.That(Walk(keys, 0.8, 0.2, false), Is.Empty, "a clip that does not loop moved back: no wrap");
         Assert.That(Walk(keys, 0.8, 0.8, true), Is.Empty);
+    }
+
+    [Test]
+    public void AWrapThrowsTheTailBeforeTheHeadWhateverTheListOrder()
+    {
+        var keys = Keys(0.1, 0.9);
+        var got = new List<(double, string)>();
+        var sink = new Sink { Got = got };
+        var r = new TextKeyReader();
+        r.Advance(keys, 0.8, false, ref sink);
+        got.Clear();
+        r.Advance(keys, 0.2, r.Backwards(0.2), ref sink);
+        Assert.That(got.Select(g => g.Item2), Is.EqualTo(new[] { "k0.9", "k0.1" }), "the key after the 0.8 mark is the tail: it goes first");
+        var late = Keys(0.1, 0.5, 0.9);
+        Assert.That(Walk(late, 0.4, 0.2, true), Is.EqualTo(new[] { "k0.5", "k0.9", "k0.1" }));
     }
 
     [Test]
@@ -215,7 +230,8 @@ public class TextKeyPassTests
                 var got = new List<(double, string)>();
                 var sink = new Sink { Got = got };
                 r.Advance(keys, pos, loop && r.Backwards(pos), ref sink);
-                Assert.That(got.Select(g => g.Item2), Is.EqualTo(want), $"iter {iter} frame {f} pos {pos:0.####} len {len:0.###}");
+                // the old pass threw a wrap's head before its tail; the shared pass throws the tail first (the order has its own test)
+                Assert.That(got.Select(g => g.Item2), Is.EquivalentTo(want), $"iter {iter} frame {f} pos {pos:0.####} len {len:0.###}");
             }
         }
     }
@@ -247,7 +263,7 @@ public class TextKeyPassTests
                     Assert.That(got.Select(g => g.Item2), Is.EqualTo(keys.Where(k => k.time <= pos).Select(k => k.text)), "the client throws keys 0..pos at the first update");
                     first = false;
                 }
-                else Assert.That(got.Select(g => g.Item2), Is.EqualTo(want), $"iter {iter} frame {f}");
+                else Assert.That(got.Select(g => g.Item2), Is.EquivalentTo(want), $"iter {iter} frame {f}");   // a wrap's tail goes first now
             }
         }
     }
@@ -302,26 +318,29 @@ public class TextKeyPassTests
     }
 
     [Test]
-    public void TheOwnPcAfterABlendHoldSeekThrewAWrapOfTheOldPassAndRestartsNow()
+    public void AnOwnPcBlendHoldThrowsTheKeyAtZeroOnceAndTheSeekToZeroDoesNotRestart()
     {
-        var keys = Keys(0.1, 0.2, 0.9);
-        // TickBlendHold plays the held destination from 0 (Seek(0)); the old own pass did not restart, so 0.5 -> 0.02 wrapped
-        var old = new OldOwn();
-        old.Pass(keys, 0.5).ToList();
-        Assert.That(old.Pass(keys, 0.02).ToList(), Is.EqualTo(new[] { "k0.9" }), "the old pass's spurious wrap on a seek to 0");
+        // PlaySequence restarts the mark when the blend begins; the destination stays at 0 for the hold, and TickBlendHold's
+        // Seek(0) is no new activation (NiControllerSequence.cpp:389-406 does not re-arm the first throw), so k0 goes out once
+        var keys = Keys(0, 0.1, 0.9);
         var r = new TextKeyReader();
         var got = new List<(double, string)>();
         var sink = new Sink { Got = got };
-        r.Advance(keys, 0.5, false, ref sink);
-        got.Clear();
         r.Restart();
-        r.Advance(keys, 0.02, false, ref sink);
-        Assert.That(got, Is.Empty);
+        for (int i = 0; i < 5; i++) r.Advance(keys, 0, r.Backwards(0), ref sink);   // the hold: the position stays at 0
+        Assert.That(got.Select(g => g.Item2), Is.EqualTo(new[] { "k0" }), "the key at 0 is thrown on the first update only");
+        r.Advance(keys, 0, r.Backwards(0), ref sink);   // the hold's end: Seek(0) and the pass
+        r.Advance(keys, 0.05, false, ref sink);
+        Assert.That(got.Select(g => g.Item2), Is.EqualTo(new[] { "k0" }), "no restart at the hold's end: k0 is not thrown again");
+        r.Advance(keys, 0.2, false, ref sink);
+        Assert.That(got.Select(g => g.Item2), Is.EqualTo(new[] { "k0", "k0.1" }));
     }
 
     [Test]
-    public void APingpongReturnLegThrewAWrapOfTheOldPassAndThrowsNothingNow()
+    public void ABackwardMoveOnAClipThatDoesNotLoopThrewAWrapOfTheOldPassAndThrowsNothingNow()
     {
+        // the return leg of a ping-pong clip (our mapping of kf cycle 1, not a Gamebryo sequence shape: a sequence there is
+        // LOOP or CLAMP) is a clip whose LoopMode is not Linear
         var keys = Keys(0.1, 0.9);
         var old = new OldOwn();
         old.Pass(keys, 0.5).ToList();

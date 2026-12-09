@@ -25,6 +25,11 @@ public class TextKeyPassReplayTests
         public bool Key(double time, string text) { Got.Add(text); return true; }
     }
 
+    /// <summary>The same keys; the old passes threw a wrap's head before its tail and the shared pass throws the tail first
+    /// (TextKeyPassTests has the order), so the own and remote comparisons ignore the order.</summary>
+    static bool SameKeys(List<string> got, List<string> want) =>
+        got.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(want.OrderBy(k => k, StringComparer.Ordinal));
+
     [Test, GameData]
     public void TheFirstTwelveMobModelsSequencesGiveTheSameKeysThroughTheOldAndTheNewPasses()
     {
@@ -64,7 +69,7 @@ public class TextKeyPassReplayTests
                         var got = new List<string>(); var sink = new Sink { Got = got };
                         rd.Advance(keys, pos, rd.Backwards(pos), ref sink);
                         passes++; keysThrown += got.Count;
-                        if (!got.SequenceEqual(want)) { bad.Add($"own {row.Kfm} {seq.Name} dt {dt:0.####} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
+                        if (!SameKeys(got, want)) { bad.Add($"own {row.Kfm} {seq.Name} dt {dt:0.####} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
                     }
                     // npc cast: the clock's time, from the start and from a later position, a next round's restart at frame 25
                     foreach (double begin in new[] { 0, len * 0.4 })
@@ -83,7 +88,7 @@ public class TextKeyPassReplayTests
                             if (!got.SequenceEqual(want)) { bad.Add($"npc {row.Kfm} {seq.Name} dt {dt:0.####} begin {begin:0.##} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
                         }
                     }
-                    // another pc: the old pass threw nothing on the frame after a play (it only recorded the position) and the
+                    // another pc: the old pass threw nothing on the frame after a play (it only kept the position) and the
                     // client throws the keys from 0 up to it; every later frame is the same
                     var remote = new OldRemote(); var rr = new TextKeyReader();
                     remote.PlayAction(); rr.Restart();
@@ -101,7 +106,7 @@ public class TextKeyPassReplayTests
                             var first = keys.Where(k => k.time <= pos).Select(k => k.text).ToList();
                             if (want.Count != 0 || !got.SequenceEqual(first)) bad.Add($"remote {row.Kfm} {seq.Name} dt {dt:0.####} first frame {string.Join(",", got)} vs keys 0..{pos:0.###}");
                         }
-                        else if (!got.SequenceEqual(want)) { bad.Add($"remote {row.Kfm} {seq.Name} dt {dt:0.####} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
+                        else if (!SameKeys(got, want)) { bad.Add($"remote {row.Kfm} {seq.Name} dt {dt:0.####} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
                     }
                 }
             }
