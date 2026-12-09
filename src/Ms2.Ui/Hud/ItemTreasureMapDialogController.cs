@@ -22,8 +22,9 @@ public sealed class ItemTreasureMapDialogController : UiController
     public override int LoadLayer => CommonDepth.Scene;
     protected override string EntityMethod => "alignment";
     public override string TypeName => Name;   // GetTypeName (@0x140c55210)
-    /// <summary>vfunc_13 (uiitemtreasuremapdialog.cpp:167) returns 0 without UIDialog's: Esc passes the dialog, and only the
-    /// field Esc's CloseAllDialogs closes it.</summary>
+    /// <summary>vfunc_13 (uiitemtreasuremapdialog.cpp:167) returns 0 without UIDialog's: Esc passes the dialog. The movie has no
+    /// close button; the talk's end closes it (ResetTalk's CUIService::FUN_141adc2c0, <see cref="DialogGates.CloseTalkDialogs"/>:
+    /// the talk window takes Esc while the talk runs), and after that the field Esc's CloseAllDialogs and the field's leave.</summary>
     public override bool EscapeKey() => false;
     /// <summary>The type name, also the name the talk opens it by.</summary>
     public const string Name = "ItemTreasureMapDialog";

@@ -34,12 +34,24 @@ public partial class HudScene
         live.RouletteReceived += OnRoulettePacket;
         live.TalkDialogOpen -= OnTalkDialogOpen;
         live.TalkDialogOpen += OnTalkDialogOpen;
+        live.TalkOver -= CloseTalkDialogs;
+        live.TalkOver += CloseTalkDialogs;
+    }
+
+    /// <summary>UITalkManager::ResetTalk's CUIService::FUN_141adc2c0 (uitalkcinematic.cpp:1530, uiservice.cpp:1545): every talk
+    /// end closes the dialogs a talk opens (<see cref="DialogGates.CloseTalkDialogs"/>). LiveSession.TalkOver is raised by every
+    /// way our talk ends: the player's Esc or end button, the server's NpcTalk 0, the npc gone or out of reach, the field left.</summary>
+    void CloseTalkDialogs()
+    {
+        int n = DialogGates.CloseTalkDialogs(MovieDialog.Live);
+        if (n > 0) GD.Print($"talk over: closed {n} talk dialog(s)");
     }
 
     void UnbindTalkDialogs(Ms2Godot.Net.LiveSession live)
     {
         var queue = live.TalkDialogs;
         live.TalkDialogOpen -= OnTalkDialogOpen;
+        live.TalkOver -= CloseTalkDialogs;
         live.RouletteReceived -= OnRoulettePacket;
         live.Roulette.Unbind(this);     // the board reads "closed" until the next HUD binds its own hook
         if (roulette != null && rouletteMovie != null) roulette.CloseAtOnce();     // the binders and the spin sound go with the scene
