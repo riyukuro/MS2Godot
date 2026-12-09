@@ -8,10 +8,11 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Field check (res://tests/sun_shadow_footprint.tscn) of a standing player's sun shadow on flat ground, in world units,
 /// against the client's. It opens field.tscn (args after `--`: --field XBLOCK --spawn x,y,z --dir SHOTDIR --label NAME
-/// [--view DIST] [--hold FRAMES] [--shadow-level N] [--blur B] [--measure-only]; the shadow option is set to N, default 3,
-/// so the sun and the player cast, and HDR is off, since its glow widens every edge on screen by about 2 units at distance
-/// 400 and the quadrature below does not remove it; --blur B draws the second pair with ShadowBlur B instead of the
-/// field's, for a sweep), waits for the load, the camera distance and a fixed settle (plus
+/// [--view DIST] [--hold FRAMES] [--shadow-level N] [--blur B] [--shot PNG [--keep-hdr]] [--measure-only]; the shadow option
+/// is set to N, default 3, so the sun and the player cast, and HDR is off, since its glow widens every edge on screen by
+/// about 2 units at distance 400 and the quadrature below does not remove it; --blur B sets the sun's ShadowBlur to B once the field
+/// is in (the hold and the second pair draw with it), for a sweep or a perf pair; --shot saves the settled frame with the player drawn, for a side by side with the
+/// client, and --keep-hdr leaves the option file's HDR for it, which makes the measured rise wider), waits for the load, the camera distance and a fixed settle (plus
 /// --hold frames, for a GPU profile), pauses the tree (the idle pose holds) and draws two frame pairs: the player's casters
 /// drawn as shadow only with the rest of the player not drawn, then the player not drawn at all. The pair's ratio is the
 /// player's shadow alone (static shadows, the floor's pattern and the body cancel out), sampled on a ground grid every half
@@ -39,7 +40,8 @@ public partial class SunShadowFootprintCheck : Node
     string dir = "", label = "footprint";
     float view = -1, sunBlur, blurOverride = -1;
     int atlas;
-    bool measureOnly;
+    bool measureOnly, keepHdr;
+    string shot;
     Image shotA;
     Node3D player;
     Camera3D cam;
@@ -61,10 +63,12 @@ public partial class SunShadowFootprintCheck : Node
             if (args[i] == "--view") view = float.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
             if (args[i] == "--hold") hold = int.Parse(args[i + 1]);
             if (args[i] == "--shadow-level") shadowLevel = int.Parse(args[i + 1]);
+            if (args[i] == "--shot") shot = args[i + 1];
+            if (args[i] == "--keep-hdr") keepHdr = true;
             if (args[i] == "--blur") blurOverride = float.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
         }
         GameOptions.Current.GraphicOption.ShadowLevel = shadowLevel;
-        GameOptions.Current.GraphicOption.DisplayHdr = false;
+        if (!keepHdr) GameOptions.Current.GraphicOption.DisplayHdr = false;
         DirAccess.MakeDirRecursiveAbsolute(dir);
         CallDeferred(MethodName.Move);
     }
@@ -85,6 +89,7 @@ public partial class SunShadowFootprintCheck : Node
             if (Field.LoadComplete && GetTree().CurrentScene is Field f)
             {
                 if (view > 0) f.SetCameraView(view, null, null);
+                if (blurOverride >= 0 && FindSun(f) is { } lit) lit.ShadowBlur = blurOverride;
                 wait = Settle + Math.Max(hold, 0);
             }
             else if (frames > LoadFrames) { GD.Print("sun shadow footprint: FAIL the field did not load"); GetTree().Quit(2); }
@@ -99,6 +104,7 @@ public partial class SunShadowFootprintCheck : Node
                 sun = FindSun(GetTree().CurrentScene);
                 if (player == null || cam == null || sun == null) { GD.Print("sun shadow footprint: FAIL no player, camera or shadowed sun"); GetTree().Quit(1); return; }
                 GD.Print($"sun shadow footprint: sun blur {sun.ShadowBlur:F3}, max distance {sun.DirectionalShadowMaxDistance}, camera fov {cam.Fov} near {cam.Near}");
+                if (shot != null) GetViewport().GetTexture().GetImage().SavePng(shot);
                 GetTree().Paused = true;
                 ShadowOnly(player);
                 sunBlur = blurOverride >= 0 ? blurOverride : sun.ShadowBlur;
