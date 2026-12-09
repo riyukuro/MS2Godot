@@ -84,7 +84,21 @@ public partial class SidePopupVideoDriver : Node
         if (phase == Phase.Playing)
         {
             // the popup hides over a few frames (onHide, onHideComplete): the video stops and the minimap is back
-            if (MinimapShown() && !video.Player.Playing) { phase = Phase.Stopped; return; }
+            if (MinimapShown() && !video.Player.Playing)
+            {
+                // the popup's movie stays loaded until the field is left: with nothing playing the host's per-frame follow
+                // allocates nothing
+                video.Sync();
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 600; i++) video.Sync();
+                clock.Stop();
+                long perCall = (GC.GetAllocatedBytesForCurrentThread() - before) / 600;
+                GD.Print($"side popup video: idle follow allocates {perCall} B and takes {clock.Elapsed.TotalMilliseconds * 1000 / 600:F1} us per frame");
+                if (perCall > 0) Fail($"the idle video host allocates {perCall} B per frame");
+                phase = Phase.Stopped;
+                return;
+            }
             if (++wait > 600)
             {
                 Fail($"after the stop: video playing {video.Player.Playing}, minimap shown {MinimapShown()}");
