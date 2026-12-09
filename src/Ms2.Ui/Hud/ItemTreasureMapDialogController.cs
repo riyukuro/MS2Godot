@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// asks the server its cost (TreasureMap sub 2), the answer (ItemScript sub 2) shows the map and the cost, the submit button
 /// sends the map's use (with "free" for a free appraise) and the server's ItemScript sub 3 shows the appraised item, after
 /// which the button goes back to the select page.
-/// STILL-OPEN: vfunc_43's place beside the maid dialog (FindTalkCinematic(0x4e40)); the dialog stays at the movie's place.
+/// vfunc_43 (@0x140c55260) places it beside the talk window: <see cref="Layout"/>.
 /// </summary>
 public sealed class ItemTreasureMapDialogController : UiController
 {
@@ -30,6 +30,14 @@ public sealed class ItemTreasureMapDialogController : UiController
     public const string Name = "ItemTreasureMapDialog";
 
     public const int UiId = 0x4f5b;
+
+    /// <summary>FindTalkCinematic(0x4e40)->GetLowerCutGlobalY and GetIllustGlobalX (uitalkcinematic.cpp:731, :739): -1 without the talk window.</summary>
+    public Func<int> LowerCutGlobalY = () => -1, IllustGlobalX = () => -1;
+
+    /// <summary>vfunc_43 (@0x140c55260, uiitemtreasuremapdialog.cpp:107-125): with the talk window's lower cut line and illustration x
+    /// (neither -1), aligned vfunc_2(5, illustX - 0x50, line - GetHeightCeil + 0x46); else vfunc_2(1, 0, 0).</summary>
+    public override void Layout(double stageW, double stageH) =>
+        TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX(), 0x46);
     public const string Function = "TreasureMap", FreeArgument = "free";
     /// <summary>The inventory category of the maps (RefreshTreasureMapBag: GetItemUidsInCategory(7)).</summary>
     public const int Category = 7;

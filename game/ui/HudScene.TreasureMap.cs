@@ -25,6 +25,8 @@ public partial class HudScene
         CloseTreasureMapMovie();
         var c = new ItemTreasureMapDialogController
         {
+            LowerCutGlobalY = () => Ms2Godot.World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+            IllustGlobalX = () => Ms2Godot.World.NpcTalk.Current?.IllustGlobalX ?? -1,
             CategoryItems = BagCategory,
             FindByUid = BagItem,
             RequestUse = (item, arg) => inventory?.RequestUseItem(item, arg) ?? false,
