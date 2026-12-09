@@ -24,6 +24,9 @@ public sealed class ItemEnchantTransformDialogController : UiController
     /// <summary>Unused: the movie's document class (uiitemenchanttransformdialog) adds no public method of its own; the board
     /// (m_board) carries selectItem / onTransformResult / onRetry. See <see cref="FindEntity"/>.</summary>
     protected override string EntityMethod => "";
+    /// <summary>The ctor (@0x140c3cc10, uiitemenchanttransformdialog.cpp:97) has no SetTweenEnabled: no startOpen / startClose
+    /// (the movie has no startOpen), the close unloads at once.</summary>
+    protected override bool TweenEnabled => false;
     const string EntityClass = "uiitemenchanttransformdialog";
 
     /// <summary>The movie's entity is found by its document class.</summary>

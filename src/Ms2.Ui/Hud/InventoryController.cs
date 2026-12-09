@@ -87,14 +87,14 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// <summary>DAT_143af62d0, initData's second argument (the dev mode: the auto pick-up option button enabled).</summary>
     public bool DevMode;
 
-    /// <summary>CUIService::ToggleDialog(id) of a button: item break 0x4e8d, item lock 0x4f08, socket and gem 0x4f0a, enchant 0x4e91, Change Attributes 0x4eeb.</summary>
+    /// <summary>CUIService::ToggleDialog(id) of a button: item break 0x4e8d, item lock 0x4f08, socket and gem 0x4f0a, enchant 0x4e91.</summary>
     public event Action<int> ToggleDialog;
     /// <summary>CUIService::OpenDialog of a UI id after the dialog's SetMode (the second argument), as onClickItemOption does
     /// with UIItemGetOptionDialog (uiinventorydialog.cpp:858-866).</summary>
     public event Action<int, int> OpenDialogMode;
     /// <summary>A button whose client path sends a request or opens a part not here (by its callback name): OnClickSort,
-    /// onClickSlotExpand, onClickOpenBank, onClickItemMerge, onClickItemEnchantTransform,
-    /// onClickUnlimitedEnchant, notifySlotUse (the double click, the preview and the
+    /// onClickSlotExpand, onClickOpenBank, onClickItemMerge, onClickItemRemakeOption, onClickItemEnchantTransform,
+    /// onClickUnlimitedEnchant (as the movie spells it; compare without case), notifySlotUse (the double click, the preview and the
     /// right-click modes other than put-on), notifySlotDragEnd (a drop off the bag, a drop from a kind of slot not ported).</summary>
     public event Action<string> Button;
 
@@ -370,23 +370,23 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// <summary>MyPC::vfunc_65 == 1 (the local player is in the state that refuses a forced talk).</summary>
     public Func<bool> TalkRefused = () => false;
 
-    /// <summary>onClickItemMerge (uiinventorydialog.cpp:920-943): the shutdown notice 0x2f7, the battle-state notice, then the
-    /// merge smith's talk and the option dialog 0x4e68. STILL-OPEN: the talk script (MergeSmithScriptID, script 0xa7e618,
-    /// BeginTalkWithoutNpc) has no counterpart here; the dialog opens directly.</summary>
-    void OnClickItemMerge()
+    /// <summary>onClickItemMerge (uiinventorydialog.cpp:920-943): the shutdown notice 0x2f7, the battle-state notice, then
+    /// raised: the HUD begins the merge smith's talk script without the npc (BeginTalkWithoutNpc, MergeSmithScriptID) and
+    /// opens the option dialog through the talk route (FUN_141b1eb90("ItemMergeOptionDialog")).</summary>
+    void OnClickItemMerge(string name)
     {
         if (MergeShutdown()) { NoticeText?.Invoke(Model.Tables.Common(0x2f7) ?? ""); return; }
         if (TalkRefused()) { NoticeText?.Invoke(Model.Tables.Common("s_error_talk_battle_state_force_talk") ?? ""); return; }
-        ToggleDialog?.Invoke(0x4e68);
+        Button?.Invoke(name);
     }
 
-    /// <summary>MyPC::FUN_141528970 (@0x141528970, mypc.cpp:2699): in a forced battle talk the talk error notice; else the window
-    /// (FUN_141b1eb90("ItemRemakeOptionDialog")). STILL-OPEN: the talk the client begins first (BeginTalkWithoutNpc with the
-    /// talk script of NPC 0xa7dabc, kind 0x1e; no window without it), as the merge button's route leaves it out too.</summary>
-    void OnClickItemRemakeOption()
+    /// <summary>MyPC::FUN_141528970 (@0x141528970, mypc.cpp:2699): in a forced battle talk the talk error notice; else raised:
+    /// the HUD begins the talk script of NPC 0xa7dabc kind 0x1e without the npc (BeginTalkWithoutNpc; no window without it)
+    /// and opens the window through the talk route (FUN_141b1eb90("ItemRemakeOptionDialog")).</summary>
+    void OnClickItemRemakeOption(string name)
     {
         if (TalkRefused()) { NoticeText?.Invoke(Model.Tables.Common("s_error_talk_battle_state_force_talk") ?? ""); return; }
-        ToggleDialog?.Invoke(0x4eeb);
+        Button?.Invoke(name);
     }
 
     /// <summary>
@@ -404,7 +404,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
             case "onclicksort": OnClickSort(); return true;
             case "notifyslotuse": return SlotUse(args);
             case "notifyslotshiftclick": return SlotShiftClick(args);
-            case "onclickitemmerge": OnClickItemMerge(); return true;
+            case "onclickitemmerge": OnClickItemMerge(name); return true;
             case "onclickitemoption": OpenDialogMode?.Invoke(ItemGetOptionDialogController.UiId, 1); return true;
             // :889: the enchant transform button refuses in the forced-talk battle state first (vfunc_65 == 1)
             case "onclickitemenchanttransform":
@@ -418,8 +418,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
                 return true;
             case "onclickslotexpand": OnClickSlotExpand(args); return true;
             // these two fall through to "return 0" in the client (:945-951, :979-981)
-            // :945: MyPC::FUN_141528970 (mypc.cpp:2699) opens the Change Attributes window, then the client falls through to 0
-            case "onclickitemremakeoption": OnClickItemRemakeOption(); return false;
+            // :945: MyPC::FUN_141528970 (mypc.cpp:2699) begins the talk and opens the Change Attributes window, then the client falls through to 0
+            case "onclickitemremakeoption": OnClickItemRemakeOption(name); return false;
             case "onclickopenbank":
                 Button?.Invoke(name); return false;
             // the movie raises these too; UIInventoryDialog::vfunc_28 (@0x141998680, :832-981) has no branch for them and UIDialog's

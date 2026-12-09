@@ -47,8 +47,16 @@ public partial class HudScene
         var live = revivalLive;
         if (live == null) return;
         if (!RevivalWiring.OpensDialog(RevivalFieldData(live))) return;
-        if (popupMenu is { IsClosed: false }) popupMenu.Close();
+        ClosePopupMenuOnDeath();
         if (!RevivalOpen) OpenRevival(live);
+    }
+
+    /// <summary>ClosePopupMenu of MyPC::vfunc_137's dead branch (mypc.cpp:1354). The popup menu is no dialog (UiController.Close
+    /// returns at once for it), so the close is its own ClosePopup, which gives the move and skill keys it took back: a menu left up
+    /// at the death would hold the pc still through the revive.</summary>
+    void ClosePopupMenuOnDeath()
+    {
+        if (popupMenu is { IsClosed: false }) popupMenu.ClosePopup();
     }
 
     Ms2.Formats.World.FieldData RevivalFieldData(Ms2Godot.Net.LiveSession live)

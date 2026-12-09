@@ -159,8 +159,8 @@ public class TalkDialogQueueTests
         Assert.That(last.Queue.Pending, Is.EqualTo(new[] { "ItemRemakeOptionDialog" }));
     }
 
-    /// <summary>The HUD opens these four dialogs only from its queue hook (and the two direct ways below, which the client does
-    /// not take through a talk action): a call anywhere else would open one while the window loads.</summary>
+    /// <summary>The HUD opens these four dialogs only from its queue hook (and the enchant's two direct ways below, which the
+    /// client does not take through a talk action): a call anywhere else would open one while the window loads.</summary>
     [Test]
     public void TheHudOpensTheTalkDialogsOnlyThroughTheQueueHook()
     {
@@ -176,8 +176,9 @@ public class TalkDialogQueueTests
         }
         Assert.That(calls["OpenJobChangeDialog"], Is.EqualTo(new[] { "HudScene.TalkDialogs.cs" }));
         Assert.That(calls["OpenTreasureMapDialog"], Is.EqualTo(new[] { "HudScene.TalkDialogs.cs" }));
-        Assert.That(calls["OpenItemRemake"], Is.EquivalentTo(new[] { "HudScene.TalkDialogs.cs", "HudScene.cs" }),
-            "the second is the bag's own button (MyPC::FUN_141528970), not a talk action");
+        // the bag's Change Attributes button (MyPC::FUN_141528970, mypc.cpp:2697-2716) begins the talk and opens the window
+        // through the talk action too (FUN_141b1eb90("ItemRemakeOptionDialog")), so the queue hook is its only open
+        Assert.That(calls["OpenItemRemake"], Is.EqualTo(new[] { "HudScene.TalkDialogs.cs" }));
         Assert.That(calls["OpenItemEnchant"], Is.EquivalentTo(new[] { "HudScene.TalkDialogs.cs", "HudScene.cs", "HudScene.LiveEnchant.cs" }),
             "the bag's own button and the live check's scripted open, not talk actions");
     }

@@ -19,6 +19,14 @@ public sealed class RealEstateSellController : UiController, IMessageBoxListener
 
     public override string Movie => "uirealestatesell";
     protected override string EntityMethod => "initData";
+    /// <summary>The own pc's move and skill keys (UIObject::vfunc_47, FUN_141901420, uirealestatesell.cpp:111 and :137): OnLoadInit takes them with the
+    /// dialog's UI id as the layer, the close (vfunc_67) and the unload give them back.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndSkill, UiId);
+
+    public bool KeysHeld => keys.Held;
+
+    public RealEstateSellController() { Unloaded += keys.Give; }
+
     public override string TypeName => "RealEstateSell";
 
     /// <summary>m_178: the forfeit was sent, so the close also closes the plot window (0x4e76).</summary>
@@ -58,6 +66,7 @@ public sealed class RealEstateSellController : UiController, IMessageBoxListener
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        keys.Take();
         Fill();
     }
 
@@ -89,6 +98,7 @@ public sealed class RealEstateSellController : UiController, IMessageBoxListener
     /// <summary>vfunc_67 (@0x141ab5e80): after a sent forfeit the plot window closes too.</summary>
     public override void Close()
     {
+        keys.Give();
         if (IsClosed) return;
         if (Sold) CloseRealEstate();
         base.Close();

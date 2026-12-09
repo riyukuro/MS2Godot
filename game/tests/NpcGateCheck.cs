@@ -36,7 +36,7 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class NpcGateCheck : Node3D
 {
-    const int Twin = 1, Subject = 2, DeadOne = 3, Hung = 4, Spare = 5, Released = 6;
+    const int Twin = 1, Subject = 2, DeadOne = 3, Hung = 4, Spare = 5, Released = 6, FirstDead = 7;
     readonly List<string> fails = new();
     NpcLayer npcs;
     OffscreenAnimation gate;
@@ -45,6 +45,7 @@ public partial class NpcGateCheck : Node3D
     // the released mob's effect parts, one on each bone's shared node (EffectAttach's), and where each node was at the release
     readonly List<(string Bone, Node3D Part, EffectBoneNode3D Node, Vector3 At)> released = new();
     int phase, frame, poseFrames, deadClears = -1;
+    ulong firstDeadFrame;   // the frame the first dead one died on (the second dies a frame later), 0 once done
     bool baked;
     float phaseAt;
     FieldAudio audio;
@@ -71,7 +72,9 @@ public partial class NpcGateCheck : Node3D
         AddChild(cam);
         cam.MakeCurrent();
         gate = new OffscreenAnimation();
-        var layer = new NpcLayer(packs, builder, table, this) { GateOf = () => gate };
+        // every npc picks its death sequence at its spawn from the row's list at random (CNpc init, GetRandomDefaultAction); the
+        // check needs the first dead mob and the second to play the same clip, so every pick is the list's first
+        var layer = new NpcLayer(packs, builder, table, this) { GateOf = () => gate, Rand = new FirstPick() };
         AddChild(gate);
         audio = new FieldAudio();
         AddChild(audio);
@@ -83,7 +86,7 @@ public partial class NpcGateCheck : Node3D
             string found = null;
             layer.SequenceId(Twin, n => { if (found == null && n.StartsWith("Attack_", StringComparison.OrdinalIgnoreCase)) found = n; return found != null; });
             if (found == null || layer.SequenceId(Twin, n => string.Equals(n, "Idle_A", StringComparison.OrdinalIgnoreCase)) < 0 || Player(layer, Twin) == null || Skeleton(layer, Twin) == null || layer.CurrentAnimation(Twin) == null) continue;
-            for (int id = Subject; id <= Released; id++) layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = id, NpcId = row.Id }));
+            for (int id = Subject; id <= FirstDead; id++) layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = id, NpcId = row.Id }));
             attack = found;
             baked = BakedPlayer.Of(Skeleton(layer, Twin)) != null;
             if (baked != Settings.BakedNpcAnimation) fails.Add($"the setting is {(Settings.BakedNpcAnimation ? "on" : "off")}, the npc is {(baked ? "" : "not ")}baked");
@@ -96,6 +99,7 @@ public partial class NpcGateCheck : Node3D
         GetNode<Node3D>($"Npc{Hung}").Position = new Vector3(0, 0, 3000);
         GetNode<Node3D>($"Npc{Spare}").Position = new Vector3(0, 0, -3000);
         GetNode<Node3D>($"Npc{Released}").Position = new Vector3(3000, 0, 3000);
+        GetNode<Node3D>($"Npc{FirstDead}").Position = new Vector3(-3000, 0, 3000);
         for (int id = Twin; id <= Released; id++)
             if (!gate.Has(Player(layer, id))) fails.Add($"live npc {id} is not registered");
         npcs = layer;
@@ -115,6 +119,22 @@ public partial class NpcGateCheck : Node3D
     {
         if (npcs == null) return;
         float t = npcs.Now;
+        if (firstDeadFrame != 0 && Engine.GetProcessFrames() > firstDeadFrame)
+        {
+            // a frame after the first dead one's death, so the clear its own first play of the clip made has gone by
+            firstDeadFrame = 0;
+            deadClears = 0;
+            var firstPlayer = Player(npcs, FirstDead);
+            // the clip's own end clears the player's caches (it stops): only a clear while it still runs is the second death's
+            firstPlayer.CachesCleared += () =>
+            {
+                if (firstPlayer.IsPlaying() && firstPlayer.CurrentAnimationPosition < firstPlayer.GetAnimation(firstPlayer.CurrentAnimation).Length - 0.1) deadClears++;
+            };
+            npcs.Die(Spare, true);
+            // the count tells something only while both play the same clip and the first one's still runs
+            if (firstPlayer.CurrentAnimation != Player(npcs, Spare).CurrentAnimation || !firstPlayer.IsPlaying())
+                fails.Add($"the second death plays {Player(npcs, Spare).CurrentAnimation}, the first dead one {firstPlayer.CurrentAnimation} (playing {firstPlayer.IsPlaying()})");
+        }
         switch (phase)
         {
             case 0 when t >= 0.05f:
@@ -148,10 +168,10 @@ public partial class NpcGateCheck : Node3D
                 oneShotName = npcs.PlaySequence(Subject, attack);
                 string twin = npcs.PlaySequence(Twin, attack);
                 if (oneShotName == null || oneShotName != twin) fails.Add($"the one-shot {attack} did not play ({oneShotName}, {twin})");
-                // a second death of the same model plays the clip the first dead one holds: its player's caches stay
-                deadClears = 0;
-                Player(npcs, DeadOne).CachesCleared += () => deadClears++;
-                npcs.Die(Spare, true);
+                // a second death of the same model plays the clip the first dead one holds: its player's caches stay. The first one
+                // dies now and the count stops where its own clip ends (a player that stops clears its caches)
+                npcs.Die(FirstDead, true);
+                firstDeadFrame = Engine.GetProcessFrames();
                 phase = 3; phaseAt = t;
                 break;
             case 4 when t >= phaseAt + 0.5f:
@@ -335,6 +355,12 @@ public partial class NpcGateCheck : Node3D
         GD.Print($"npc gate check: {(fails.Count == 0 ? "OK" : "FAIL\n  " + string.Join("\n  ", fails.Take(40)))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
         npcs = null;
+    }
+
+    /// <summary>A random source that picks the first entry of every list (Next(n) is 0).</summary>
+    sealed class FirstPick : Random
+    {
+        public override int Next(int maxValue) => 0;
     }
 
     /// <summary>Runs <see cref="Run"/> with the frame's delta each frame, before the players (process priority -1) unless

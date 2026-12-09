@@ -1,4 +1,5 @@
 using Ms2.Avm2;
+using Ms2.Avm2.Flash;
 
 namespace Ms2.Ui.Hud;
 
@@ -122,6 +123,7 @@ public sealed class GameMenuController : UiController
         if (Host?.Entity == null || Table == null) return;
         Host.Invoke("clearMenu");
         AddEntries();
+        FitTags();
         foreach (int ui in new[] { 0x4e4d, 0x4e49, 0x4e73, 0x4f2d, 0x4efa, 0x4f53, 0x4f1e, 0x4f0c, 0x4f18, 0x4f2f, 0x4e4f, 0x4f1c,
                                    0x4f43, 0x4f1b, 0x4eb8, 0x4eb9, 0x4f4b, Feature(0xfb) ? 0x4f67 : 0x4f87, 0x4f33, 0x4f59 })
             UpdateNotifyCount(ui);
@@ -215,6 +217,55 @@ public sealed class GameMenuController : UiController
                     Host.Invoke(b, "setNotifyNew", MenuName(id), 1);
         order = added;
     }
+
+    /// <summary>
+    /// Ours: setMenuTag (the movie's UIGameMenuDialog.setMenuTag) puts an entry's caption in its tag, a 56 px two-line
+    /// wordWrap field at 13 px made for the kr captions. A word wider than the line is broken inside the word, as the
+    /// client's formatter does it (ParagraphFormatter::CheckWordWrap @0x14260e120 ends the line at the overflowing char
+    /// when the line has no break point), so an English caption shows "Characte / r". When a tag's longest word does not
+    /// fit its line, every tag takes the largest size that word fits in (not under <see cref="MinTagSize"/>), so the bar
+    /// keeps one caption size; captions that fit (the kr ones) keep the movie's size. A word is what the formatter breaks
+    /// nowhere inside (<see cref="WordWrapRules"/>, IsLineBreakOpportunityAt with WWT_All): Hangul wraps by words, kana and
+    /// kanji break between characters. A one-word caption at that size also
+    /// stops wrapping: it fits the line by the font's advances (what the client's formatter measures), and the drawn layout,
+    /// shaped at its raster size with whole-pixel advances, would otherwise still break the widest one ("Communit / y").
+    /// </summary>
+    void FitTags()
+    {
+        if (Host.Child("m_menus") is not AsContainer menus) return;
+        var tags = new List<AsTextField>();
+        double size = 0, fit = double.MaxValue;
+        foreach (var entry in menus.Children)
+        {
+            if (entry is not AsContainer c) continue;
+            AsTextField tag = null;
+            foreach (var o in c.Children)
+                if (o is AsTextField t && t.InstanceName == "tag") { tag = t; break; }
+            if (tag == null) continue;
+            tags.Add(tag);
+            string text = tag.text;
+            if (text.Length == 0 || Host.Invoke(tag, "getTextFormat") is not AsTextFormat f || f.size is null) continue;
+            string font = f.font is null ? null : Rt.ToString(f.font);
+            double s = Rt.ToNumber(f.size), line = tag.width - 4;
+            size = Math.Max(size, s);
+            foreach (var word in WordWrapRules.Unbreakable(text))
+            {
+                double w = s;
+                while (w > MinTagSize && TextMeasure.Width(font, w, word) > line) w--;
+                fit = Math.Min(fit, w);
+            }
+        }
+        if (fit >= size) return;
+        var format = Host.RT.Construct(Host.RT.GetClass("flash.text.TextFormat"), new object[] { null, fit });
+        foreach (var tag in tags)
+        {
+            Host.Invoke(tag, "setTextFormat", format);
+            if (!WordWrapRules.Unbreakable(tag.text).Skip(1).Any()) tag.wordWrap = false;
+        }
+    }
+
+    /// <summary>The smallest caption size <see cref="FitTags"/> sets.</summary>
+    const double MinTagSize = 9;
 
     bool IsVisible(GameMenuItem item) => item.FilterType.Length == 0 || FilterPasses(item);
 

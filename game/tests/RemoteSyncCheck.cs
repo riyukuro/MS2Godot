@@ -104,11 +104,14 @@ public partial class RemoteSyncCheck : Node3D
         if (frame == 3) { stone.Spawn(); wet.Spawn(); }
         if (frame < 3) return;
         stone.Tick(Dt); wet.Tick(Dt);
+        RestartCheck();
         switch (frame)
         {
             case 60:
                 if (!stoneFx.SequenceEqual(new[] { ("land", "stone") })) fails.Add($"stone spawn landing {Fx(stoneFx)}");
-                if (!wetFx.SequenceEqual(new[] { ("land", "water") })) fails.Add($"water spawn landing {Fx(wetFx)}");
+                // the landing in water ends in SwimIdle_A, whose "walk" key sits at time 0: an activated sequence throws its keys from 0
+                // (NiControllerSequence m_bNeedFirstTextKey), so the first update of the swim idle plays that step too
+                if (!wetFx.SequenceEqual(new[] { ("land", "water"), ("walk", "water") })) fails.Add($"water spawn landing {Fx(wetFx)}");
                 if (wet.States.Cur != RemotePcStates.StateIdle || wet.States.Sub != 7) fails.Add($"water: state {wet.States.Cur} sub {wet.States.Sub}");
                 if (wet.Anim.CurrentAnimation != wet.Anims.Name(ActionAnims.Act.WaterIdle)) fails.Add($"water idle sequence {wet.Anim.CurrentAnimation}");
                 wet.PlaySkill(cast, 1f, 10200001, false, wet.Position, 0f);
@@ -222,6 +225,33 @@ public partial class RemoteSyncCheck : Node3D
                 break;
             }
         }
+    }
+
+    int restartFrame, restartBefore;
+    List<(double time, string text)> RunKeys() => stone.Anims.Kf.TryGetValue(stone.Anims.Name(ActionAnims.Act.Run), out var kf)
+        ? kf.TextKeys.Where(k => k.text.StartsWith("run", StringComparison.Ordinal)).ToList() : new();
+
+    /// <summary>A forced play of the sequence that is playing (a walk's rate change) reactivates it from 0
+    /// (animationmanager.cpp:274-284): the next frame throws the keys from 0 to the new position once, and not the keys up to the
+    /// old position again with the position left where it was.</summary>
+    void RestartCheck()
+    {
+        if (restartFrame == 0 && frame >= 100 && frame < 119 && stone.States.Cur == RemotePcStates.StateWalk)
+        {
+            double p = stone.Anim.CurrentAnimationPosition;
+            if (RunKeys().Count(k => k.time <= p) == 0 || p < 0.1) return;
+            restartFrame = frame; restartBefore = stoneFx.Count;
+            stone.PlayAction((int)ActionAnims.Act.Run, 1f, true);
+        }
+        else if (restartFrame != 0 && frame == restartFrame + 1)
+        {
+            double p = stone.Anim.CurrentAnimationPosition;
+            int want = RunKeys().Count(k => k.time <= p), added = stoneFx.Count - restartBefore;
+            if (added != want) fails.Add($"same-name restart: {added} step effects on the next frame (position {p:0.###}), want {want}");
+            if (p > 3 * Dt) fails.Add($"same-name restart: position {p:0.###} after the restart, not back at the start");
+            GD.Print($"remote sync: restart at frame {restartFrame}: {added} step effects, position {p:0.###}");
+        }
+        if (frame == 119 && restartFrame == 0) fails.Add("same-name restart: no frame with a step key passed in the first second of the walk");
     }
 
     static string Fx(List<(string a, string g)> l) => "[" + string.Join(",", l.Select(f => f.a + "/" + f.g)) + "]";

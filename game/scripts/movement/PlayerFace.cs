@@ -72,11 +72,10 @@ public partial class Player
     /// played.</summary>
     public bool PlayFace(string name, bool force) => FaceEmotion?.Play(name, force, FaceMs) == true;
 
-    // the body's key pass: the sequence it last read and the position it read to; FaceKeysFromStart makes the next pass
-    // throw the keys in [0, position], as an activated sequence throws its keys from 0 (m_bNeedFirstTextKey)
-    const double FaceKeysFromStart = -2;
+    // the body's key pass: the sequence it last read and the position it read to (Restart makes the next pass throw the keys in
+    // [0, position], as an activated sequence throws its keys from 0, m_bNeedFirstTextKey)
     string faceKeyAnim;
-    double faceKeyPos = FaceKeysFromStart;
+    readonly Ms2.Net.Replay.TextKeyReader faceKeys = new();
 
     /// <summary>PC's class id (efd::DynamicCast&lt;PC&gt;, class 0x6200003); TextKeyEvent skips only class 0x6200028.</summary>
     const int ClassPc = 0x6200003;
@@ -98,20 +97,30 @@ public partial class Player
     void BodyTextKeys()
     {
         if (Anims == null || Anim == null || string.IsNullOrEmpty(CurrentAnim) || !Anim.IsPlaying()) return;
-        if (faceKeyAnim != CurrentAnim) { faceKeyAnim = CurrentAnim; faceKeyPos = FaceKeysFromStart; }
+        if (faceKeyAnim != CurrentAnim) { faceKeyAnim = CurrentAnim; faceKeys.Restart(); }
         double pos = Anim.CurrentAnimationPosition;
-        double from = faceKeyPos;
-        faceKeyPos = pos;
-        if (!Anims.Kf.TryGetValue(CurrentAnim, out var kf) || kf.TextKeys.Count == 0) return;
-        foreach (var (t, key) in kf.TextKeys)
+        // a position that went back wrapped when the clip loops; a clip whose LoopMode is not Linear (a clamp, or our mapping of
+        // kf cycle 1 as a ping-pong: Gamebryo sequences are only loop or clamp) moved by a seek that restarts the mark, or back on its
+        // return leg, and throws nothing
+        bool wrap = faceKeys.Backwards(pos) && Anim.GetAnimation(CurrentAnim)?.LoopMode == Godot.Animation.LoopModeEnum.Linear;
+        var keys = Anims.Kf.TryGetValue(CurrentAnim, out var kf) ? kf.TextKeys : null;
+        var sink = new BodyKeySink { Player = this };
+        faceKeys.Advance(keys, pos, wrap, ref sink);
+    }
+
+    /// <summary>One body key to PCBase::TextKeyEvent's two branches: the step keys and the emo_ keys.</summary>
+    struct BodyKeySink : Ms2.Net.Replay.ITextKeySink
+    {
+        public Player Player;
+        public bool Key(double time, string key)
         {
-            bool crossed = from == FaceKeysFromStart ? t <= pos : pos >= from ? from < t && t <= pos : t > from || t <= pos;   // a loop's wrap
-            if (!crossed) continue;
-            if (Ms2.Net.Replay.GroundEffectGate.StepKey(key, ClientStateId, ClassPc)) StepKey?.Invoke(key);
-            FaceEmotion?.TextKey(key, FaceMs);
+            var p = Player;
+            if (Ms2.Net.Replay.GroundEffectGate.StepKey(key, p.ClientStateId, ClassPc)) p.StepKey?.Invoke(key);
+            p.FaceEmotion?.TextKey(key, p.FaceMs);
+            return true;
         }
     }
 
     /// <summary>A sequence started again from its start throws its keys again.</summary>
-    void FaceKeysRestart() => faceKeyPos = FaceKeysFromStart;
+    void FaceKeysRestart() => faceKeys.Restart();
 }

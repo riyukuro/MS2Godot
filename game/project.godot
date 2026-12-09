@@ -14,6 +14,7 @@ config/features=PackedStringArray("4.8", "C#", "Forward Plus")
 QuitFinalizers="*res://scripts/QuitFinalizers.cs"
 GammaGuard="*res://scripts/GammaGuard.cs"
 FrameRateClock="*res://scripts/FrameRateClock.cs"
+ScreenBrightness="*res://scripts/ScreenBrightness.cs"
 
 [display]
 
@@ -676,6 +677,14 @@ ms2_sun_dir={
 ms2_sun_shadow={
 "type": "float",
 "value": 0.0
+}
+ms2_sun_rt={
+"type": "float",
+"value": 0.0
+}
+ms2_sun_vis={
+"type": "sampler2D",
+"value": ""
 }
 ms2_fog={
 "type": "vec4",

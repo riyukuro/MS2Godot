@@ -1698,9 +1698,15 @@ public partial class LiveSession : Node
     public int TalkNpcId;
     /// <summary>GetTalkNpc's data row: the npc table row of <see cref="TalkNpcId"/>, null when no talk is open.</summary>
     public Ms2.Formats.World.NpcRow TalkNpcRow => TalkNpcId != 0 ? remote?.NpcRowOf(TalkNpcId) : null;
-    /// <summary>UITalkManager::GetTalkNpcId (@0x141b212f0) = CNpc::GetNpcId: the npc data id of the open talk (0 when none), the id
+    /// <summary>UITalkManager::GetTalkNpcId (@0x141b212f0) = CNpc::GetNpcId, else in a talk without an npc m_nSpecialNpc: the npc
+    /// data id of the open talk (0 when none), the id
     /// the enchant (uiitemenchantdialog.cpp:567, 748) and merge option (uiitemmergeoptiondialog.cpp:1033) talk reports send.</summary>
-    public int TalkNpcDataId => TalkNpcRow?.Id ?? 0;
+    public int TalkNpcDataId => TalkNpcRow?.Id ?? (TalkWithoutNpc() ? TalkSpecialNpc() : 0);
+    /// <summary>UITalkManager::FUN_141b213c0 (uitalkcinematic.cpp:1789): m_nSpecialNpc &gt; 0 or the talk flags' 0x10, a talk
+    /// without an npc (NpcTalk fills it).</summary>
+    public Func<bool> TalkWithoutNpc = () => false;
+    /// <summary>UITalkManager::m_nSpecialNpc: the npc id a talk without an npc shows, 0 otherwise (NpcTalk fills it).</summary>
+    public Func<int> TalkSpecialNpc = () => 0;
     public void RaiseTalkDialogOpen(string dialog, string argument) => TalkDialogOpen?.Invoke(dialog, argument);
     /// <summary>NpcTalk mode 3 sub 3 (MovePlayer, uitalkcinematic.cpp:1083-1093): portal id and the talk NPC's object id.</summary>
     public event Action<int, uint> TalkMovePlayer;
@@ -3000,6 +3006,7 @@ public partial class LiveSession : Node
         WaterGunInfos.Clear();   // the record is the PC's (PC::GetWaterGunInfo)
         ResetNurturingOnLeave();
         Home.Clear();   // ~MyPC: m_sp1618 = 0 (mypc.cpp:897)
+        HomeReturnMap = 0;   // a new MyPC starts with m_n1640 0 (mypc.cpp:880)
         OwnPassengers.Clear();   // ~MyPC drops m_mapB28 with the pc
         DropOwnSkillSets();      // ~MyPC's skill system
         ownTails?.Set.Clear();   // ~PC (pc.cpp:785-789) / WorldService::FUN_141bbc580 (worldservice_1.cpp:10104)

@@ -55,8 +55,9 @@ public sealed class ItemEnchantBook
     /// <summary>A protector uid found in the inventory now (<see cref="FindInInventory"/>), null for 0 or none.</summary>
     public Item FindProtector(long uid) => uid == 0 ? null : (FindInInventory ?? Find)(uid);
     public Action<IOutPacket> Send { get; set; }
-    /// <summary>The talk the dialog opened from: (talking, npc id), and the client constant m_69a0.</summary>
-    public Func<(bool Talking, int NpcId)> Talk { get; set; } = () => (false, 0);
+    /// <summary>The talk the dialog opened from: (FUN_141b213c0, a talk without an npc; GetTalkNpcId), and the client constant m_69a0.
+    /// A talk without an npc sends mode 6 with the npc, a field npc's talk (or none) mode 4.</summary>
+    public Func<(bool WithoutNpc, int NpcId)> Talk { get; set; } = () => (false, 0);
     public int TalkConstant { get; set; }
     /// <summary>The peachy path's binding box test (feature 0x87 and the item not owned by my character); default none.</summary>
     public Func<Item, bool> NeedsBindingBox { get; set; } = _ => false;
@@ -114,8 +115,8 @@ public sealed class ItemEnchantBook
     /// <summary>vfunc_85(type) (@0x1419bfca0): the NpcTalk step report.</summary>
     public void Step(short type)
     {
-        var (talking, npc) = Talk();
-        Out(new ItemEnchantStepRequest(talking, npc, TalkConstant, type));
+        var (withoutNpc, npc) = Talk();
+        Out(new ItemEnchantStepRequest(withoutNpc, npc, TalkConstant, type));
     }
 
     /// <summary>onRetry (@0x1419c11e0): the result is dropped (FUN_1419c77a0) and step 4 reported.</summary>
@@ -161,8 +162,8 @@ public sealed class ItemEnchantBook
         // CItem::FUN_140527030 -> CItemEnchantInfo::FUN_14058c8a0 always returns 0 (itemenchantinfo.cpp:138).
         if (CanEnchantItem(item)) { Out(new ItemEnchantSelectRequest(ExpMode, item.Uid)); r = EnchantStep.Sent; }
         else { SlotReset?.Invoke(); r = EnchantStep.Reset; }
-        var (talking, npc) = Talk();
-        Out(new ItemEnchantTalkRequest(talking, npc, TalkConstant, item.Uid));
+        var (withoutNpc, npc) = Talk();
+        Out(new ItemEnchantTalkRequest(withoutNpc, npc, TalkConstant, item.Uid));
         return r;
     }
 

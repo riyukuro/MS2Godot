@@ -76,6 +76,9 @@ public partial class VideoPlayerNode : Node2D
     public bool Playing => loading != null || playback != null && !playback.Finished;
     /// <summary>The movie's file is still being read (<see cref="Video"/> is null until it is).</summary>
     public bool Loading => loading != null;
+
+    /// <summary>A picture is up: the first frame of the movie is uploaded (not while the file is read, nor after a stop).</summary>
+    public bool HasFrame => picW > 0;
     /// <summary>The running read of the movie's file, null when none (checks: a second Play of the same movie keeps it).</summary>
     internal Task<UsmVideo> LoadingTask => loading;
     /// <summary>Seconds since the movie started (keeps counting across loops).</summary>

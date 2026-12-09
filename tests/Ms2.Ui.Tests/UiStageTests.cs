@@ -331,6 +331,43 @@ public class UiStageTests
         Assert.That(log, Is.EqualTo(new[] { "start Bag.1", "refresh Bag.1", "done Bag.1" }));
     }
 
+    /// <summary>A kept C++ side that answers nothing (the system text's is kept for the HUD's life).</summary>
+    sealed class Kept : UiController
+    {
+        public override string Movie => "t";
+        protected override string EntityMethod => "init";
+        protected override bool IsDialog => false;
+        public override bool OnCallback(string name, object[] args) => true;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static WeakReference LoadAndLeave(UiStage stage, UiController kept)
+    {
+        var (p, _, _) = Movie();
+        var host = new UiHost(p, kept, new UiModel(null));
+        stage.Add(host, () => (0, 0), () => 0);
+        host.Unload();          // unloaded without a close (no onendclose), as the system text is on a field change
+        stage.Remove(host);     // its dialog leaves the tree
+        return new WeakReference(p);
+    }
+
+    /// <summary>
+    /// A movie loaded under a controller kept across loads and unloaded without a close leaves nothing on that controller:
+    /// each load's player goes with its movie, not one more kept per load.
+    /// </summary>
+    [Test]
+    public void AMovieUnloadedWithoutACloseLeavesNoPlayerOnItsKeptController()
+    {
+        var stage = new UiStage();
+        var kept = new Kept();
+        var gone = new List<WeakReference>();
+        for (int i = 0; i < 3; i++) gone.Add(LoadAndLeave(stage, kept));
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        // the last load's host stays as the controller's Host until its next load
+        Assert.That(gone.Take(2).Count(w => w.IsAlive), Is.Zero, "the earlier loads' players are collected");
+        GC.KeepAlive(kept);
+    }
+
     [Test]
     public void AMovieThatLeavesAndComesBackSendsEachDragEndOnce()
     {

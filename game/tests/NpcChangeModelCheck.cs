@@ -53,7 +53,8 @@ public partial class NpcChangeModelCheck : Node3D
         Check(after.Body.Rotation.IsEqualApprox(turn), $"the changed body turned {after.Body.Rotation}, was {turn}");
         Check(talk?.Body == after.Body, "the talk body is still the old one");
         string entryB = packs.List(NpcLayer.NpcArchive).First(e => e.EndsWith("/" + b.Kfm.ToLowerInvariant() + ".kfm"));
-        var kfmB = KfmFile.Load(packs.Read(NpcLayer.NpcArchive, entryB));
+        // as the layer loads it: a row with no name takes its kf's sequence name (aa86a157c), so Idle_A is found on a kfm whose row is unnamed
+        var kfmB = KfmFile.Load(packs, NpcLayer.NpcArchive, entryB);
         Check(after.Folder == entryB[..entryB.LastIndexOf('/')] && before.Folder != after.Folder,
             $"the npc's sequences come from {after.Folder}, want the new kfm's {entryB[..entryB.LastIndexOf('/')]} (was {before.Folder})");
         int idleB = kfmB.ByName("Idle_A")?.Id ?? -1;

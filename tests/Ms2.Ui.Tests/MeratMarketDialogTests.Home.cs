@@ -280,6 +280,27 @@ public partial class MeratMarketDialogTests
         Assert.That(errs, Is.Empty);
     }
 
+    /// <summary>OnProductStateChanged (@0x14130deb0, :6217), from 0x15 (meratmarketman.cpp:2379): a stopped listing's my-shop row
+    /// takes the new sale state and period through the page's changeState while the market is open.</summary>
+    [Test, GameData]
+    public void AStoppedListingsMyShopRowTakesTheNewSaleState()
+    {
+        var (_, model) = Tables();
+        var c = new MeratMarketDialogController { OpenTab = 4, Send = _ => { }, CloseRegisterDialog = () => { } };
+        var (host, errs, tick) = Load(c, model);
+        c.Held.Registered += c.OnRegisterItem;
+        c.Held.StateChanged += c.OnProductStateChanged;
+        c.Held.Apply(Answer(0x0d, Blueprint(7)));
+        tick();
+        object Row() => host.Get(host.Get(host.Get(c.Page(4), "m_itemList"), "dataProvider"), "0");
+        Assert.That(Rt.ToNumber(host.Get(Row(), "saleState")), Is.Not.EqualTo(4));
+        c.Held.Apply(new MeretMarketBrowse { Mode = 0x15, Key = new MeratKey(0, 7), State = 4, SaleKind = 2, Time = 0 });
+        tick();
+        Assert.That(Rt.ToNumber(host.Get(Row(), "saleState")), Is.EqualTo(4), "changeState");
+        Assert.That(Rt.ToString(host.Get(Row(), "period")), Is.EqualTo("-"));
+        Assert.That(errs, Is.Empty);
+    }
+
     // ---- the key -------------------------------------------------------------------------------------------------------
 
     /// <summary>vfunc_13 (@0x1412e9f10, uimeratmarketdialog.cpp:688): Enter / Tab go to the movie's onProcessKey and are taken; a

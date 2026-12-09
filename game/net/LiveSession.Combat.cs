@@ -414,6 +414,7 @@ public partial class LiveSession
             if (await live.TalkWalkStep(step, frames, until, Shot, Check)) continue;     // a talk with a walking npc (LiveSession.TalkWalk.cs)
             if (await live.TalkFarStep(step, frames, until, Shot, Check)) continue;     // a talk the pc walks far from (LiveSession.TalkFar.cs)
             if (await live.BeautyShopStep(step, frames, until, Shot, Check)) continue;     // the beauty shop after a talk (LiveSession.BeautyLive.cs)
+            if (await live.TalkDialogStep(step, hud, frames, until, Shot, Check)) continue;     // a talk's dialog closed by the talk's end (LiveSession.TalkDialog.cs)
             if (await live.HomeInfoStep(step, hud, frames, until, Shot, Check)) continue;     // the home info steps (LiveSession.HomeInfoRuns.cs)
             if (await live.LinkStep(step, hud, frames, until, Shot, Check)) continue;     // the text link clicks (LiveSession.LinkRuns.cs)
             if (await live.HarnessStep(step, hud, frames, until, Shot, Check)) continue;     // place, sysshop, displayimage, trigger (LiveSession.HarnessRuns.cs)
@@ -814,6 +815,11 @@ public partial class LiveSession
             if (step.StartsWith("shot:"))      // shot:<name>: a shot of the frame as it is
             {
                 Shot(step[5..] + ".png");
+                continue;
+            }
+            if (step == "timerstate")      // the room timer, trigger timer, massive event and screen mask windows as the HUD holds them
+            {
+                GD.Print($"live: combat timerstate map {live.CurrentEntry?.MapId}: {hud.TimerStateText()}");
                 continue;
             }
             if (step == "rewardstate")      // the dungeon reward window's state: open, its avatar, the render target's view and emotion
@@ -4244,6 +4250,98 @@ public partial class LiveSession
                 await frames(2);
                 continue;
             }
+            // holdskill:<skill id>:<frames>[:pc]: (with pc: first up to 3 min until another player is in the field) the skill put on a quick slot (the skill book drag when no key gives it), past its
+            // cooldown, then its key held down for N frames as the player's (the input event, so the key poll reads it held) and let
+            // go; each own cast the state starts (a new cast id) is logged with its frame, skill and the casts sent, shots every 20
+            // frames while held and after; the summary counts the casts while held and after the key went up
+            if (step.StartsWith("holdskill:"))
+            {
+                var hp = step[10..].Split(':');
+                uint sid = uint.Parse(hp[0]); int hold = int.Parse(hp[1]);
+                int dik = hud.SkillKeyScripted(sid);
+                if (dik == 0)
+                {
+                    hud.SkillBookOpenScripted();
+                    await until(() => hud.SkillBookTreeShown, 60 * 10); await frames(30);
+                    for (int s = 0; s < 8 && dik == 0; s++)
+                    {
+                        hud.SkillBookDragScripted(sid, s);
+                        await until(() => hud.QuickSlotOfSkill(sid) == s, 60 * 5); await frames(10);
+                        dik = hud.SkillKeyScripted(sid);
+                    }
+                    for (int e = 0; e < 3 && hud.SkillBookShown; e++) { hud.EscScripted(); await frames(60); }
+                }
+                if (hp.Length > 2 && hp[2] == "pc")
+                {
+                    await until(() => live.FieldPcs.Any(), 60 * 180);
+                    GD.Print($"live: combat {step}: {live.FieldPcs.Count()} other players in the field");
+                    await frames(180);
+                }
+                var gk = dik == 0 ? null : hud.GodotKeyScripted(dik);
+                GD.Print($"live: combat {step}: skill {sid} on key 0x{dik:x} ({gk?.ToString() ?? "none"})");
+                if (gk is not { } hk) { Check($"{step}: a key gives skill {sid}", false); continue; }
+                await frames(60);
+                int c0 = live.CastsSent, during = 0, after = 0, frame = 0;
+                long lastCast = hud.OwnCastIdScripted.Cast;
+                var seq = new List<string>();
+                string lastChain = null; int chainLines = 0;
+                void Watch(bool held)
+                {
+                    string ch = hud.OwnChainScripted;
+                    if (ch != lastChain && chainLines++ < 400) { lastChain = ch; GD.Print($"live: combat {step}: frame {frame} chain {ch} body {live.OwnPlayer.CurrentAnim}"); }
+                    var (cid, csk) = hud.OwnCastIdScripted;
+                    if (cid == 0 || cid == lastCast) return;
+                    lastCast = cid;
+                    if (held) during++; else after++;
+                    seq.Add($"{csk}@{frame}{(held ? "" : "u")}");
+                    GD.Print($"live: combat {step}: cast {csk} id {cid} at frame {frame} {(held ? "held" : "after release")}, sent {live.CastsSent - c0}");
+                }
+                Input.ParseInputEvent(new InputEventKey { Keycode = hk, PhysicalKeycode = hk, Pressed = true });
+                for (; frame < hold; frame++)
+                {
+                    await frames(1);
+                    Watch(true);
+                    if (frame % 20 == 0) Shot($"hold{sid}_{frame:D4}.png");
+                }
+                int sentHeld = live.CastsSent - c0;
+                Input.ParseInputEvent(new InputEventKey { Keycode = hk, PhysicalKeycode = hk, Pressed = false });
+                for (int f = 0; f < 150; f++, frame++)
+                {
+                    await frames(1);
+                    Watch(false);
+                    if (f % 20 == 0) Shot($"hold{sid}_{frame:D4}u.png");
+                }
+                GD.Print($"live: combat {step}: held {hold} frames: {during} casts while held (sent {sentHeld}), {after} after release " +
+                    $"(sent {live.CastsSent - c0 - sentHeld}), failures {live.SkillUseFailures}, casts {string.Join(' ', seq)}");
+                continue;
+            }
+            // watchcasts:<frames>: the other actors' SkillUse packets and the casts their PCs play, counted for N frames and logged
+            // as they come (actor, skill, frame), with shots every 20 frames; for a second client that watches the first one's chain
+            if (step.StartsWith("watchcasts:"))
+            {
+                int n = int.Parse(step[11..]), frame = 0, packets = 0;
+                var seen = new List<string>();
+                var plays0 = new Dictionary<int, int>();
+                live.OtherSkillUseSeen = u =>
+                {
+                    packets++;
+                    var pc = live.remote?.PcOf(u.ActorId);
+                    if (pc != null && !plays0.ContainsKey(u.ActorId)) plays0[u.ActorId] = pc.SkillPlays;
+                    seen.Add($"{u.SkillId}@{frame}");
+                    GD.Print($"live: combat {step}: actor {u.ActorId} skill {u.SkillId} motion {u.Motion} at frame {frame}");
+                };
+                for (; frame < n; frame++)
+                {
+                    await frames(1);
+                    if (frame % 20 == 0) Shot($"watch_{frame:D4}.png");
+                }
+                live.OtherSkillUseSeen = null;
+                int played = 0;
+                foreach (var (id, p0) in plays0) played += (live.remote?.PcOf(id)?.SkillPlays ?? p0) - p0;
+                GD.Print($"live: combat {step}: {packets} SkillUse packets of others, {played} casts played by their PCs (from the first packet on), " +
+                    $"skills {string.Join(' ', seen)}");
+                continue;
+            }
             if (step.StartsWith("notice:"))      // notice:<StringCode>:<flags>[:raw]: the GM /notice, or the whole packet through /debug packet
             {
                 var np = step[7..].Split(':');
@@ -4411,6 +4509,23 @@ public partial class LiveSession
                 live.FieldEntered -= Entered;
                 Check($"the field entry after go home (map {live.CurrentEntry?.MapId})", entered > 0);
                 Shot("home.png");
+                continue;
+            }
+            if (step is "menuhome" or "leavehome")      // the game menu's home entry and its box, or the leave home box; then the field entry
+            {
+                int entered = 0; void Entered(int map, long ms) => entered++;
+                live.FieldEntered += Entered;
+                int from = live.CurrentEntry?.MapId ?? 0;
+                if (step == "menuhome") Check($"{step}: the home entry is dispatched", hud.GameMenuEntryScripted(22));
+                else hud.LeaveHomeScripted();
+                Ms2.Ui.Hud.MessageBoxData box = null;
+                for (int t = 0; t < 60 && (box = hud.ShownBoxScripted()) == null && entered == 0; t++) await frames(10);
+                GD.Print($"live: combat {step}: box '{box?.Msg}'");
+                if (box != null) { await frames(30); Shot($"{step}_box.png"); hud.MessageBoxClickScripted(0, null); }
+                await until(() => entered > 0, 60 * 90); await frames(240);
+                live.FieldEntered -= Entered;
+                Check($"{step}: the field entry (map {from} -> {live.CurrentEntry?.MapId})", entered > 0);
+                Shot($"{step}.png");
                 continue;
             }
             if (step.StartsWith("oxcreate:"))      // oxcreate:<ticket id>:<fee>:<max>:<share>: the host ticket double clicked in the bag, the create form's create button and the yes of the rules box (HomeAction 10 subs 0 and 3)
@@ -6667,6 +6782,20 @@ public partial class LiveSession
                         await frames(90);
                         Check("enchant select: the choice closed and the enchant window opened", !hud.EnchantSelectOpenScripted() && hud.ItemEnchantShownScripted());
                         Shot("enh_select_enchant.png");
+                        // the exp npc's talk is a talk without an npc (FUN_141b213c0): the item choice's NpcTalk goes out as mode 6
+                        // with the npc (uiitemenchantdialog.cpp:747), and the server begins that npc's script 31
+                        var (without, npc) = live.EnchantBook.Talk();
+                        GD.Print($"live: combat enchant select talk: without npc {without}, npc {npc} (NpcTalk mode {(without ? 6 : 4)})");
+                        Check("enchant select: the enchant reports the talk without an npc with the exp npc", without && npc == Ms2.Ui.Hud.EnchantSelectDialogController.ExpNpc);
+                        var heldSel = hud.EnchantBagScripted();
+                        if (heldSel.Count > 0)
+                        {
+                            GD.Print($"live: combat enchant select item {heldSel[0]}: {(hud.EnchantSelectScripted(heldSel[0]) ? "sent" : "not sent")}");
+                            await until(() => hud.EnchantStateScripted().Selected == heldSel[0] && hud.EnchantStateScripted().Ingredients > 0, 60 * 10); await frames(60);
+                            var sts = hud.EnchantStateScripted();
+                            Check("enchant select: the server's info for the item chosen in the talk without an npc", sts.Selected == heldSel[0] && sts.Ingredients > 0);
+                            Shot("enh_select_item.png");
+                        }
                         hud.EnchantCloseScripted(); await frames(30);
                         break;
                     }
@@ -7163,6 +7292,8 @@ public partial class LiveSession
                         int weapon = int.Parse(Env(Hook.LIVE_COMBAT_WEAPON, "0"));
                         long uid = Env(Hook.LIVE_ENCHANT_WORN, "0") == "1" ? (live.Me.Equips?.FirstOrDefault(e => e.Id == weapon)?.Uid ?? 0) : (held.Count > 0 ? held[0] : 0);
                         Check("the item is in the enchantable bag", uid != 0 && held.Contains(uid));
+                        var (talkWithout, talkNpc) = live.EnchantBook.Talk();
+                        GD.Print($"live: combat enchant talk: without npc {talkWithout}, npc {talkNpc} (NpcTalk mode {(talkWithout ? 6 : 4)})");
                         GD.Print($"live: combat enchant select {uid}: {(hud.EnchantSelectScripted(uid) ? "sent" : "not sent")}");
                         await until(() => hud.EnchantStateScripted().Selected == uid && hud.EnchantStateScripted().Ingredients > 0, 60 * 10); await frames(60);
                         var st = hud.EnchantStateScripted();

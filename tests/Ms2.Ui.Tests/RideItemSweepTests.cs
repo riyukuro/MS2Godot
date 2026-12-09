@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
+using Ms2.Formats.World;
 using Ms2.Ui.Items;
 using NUnit.Framework;
 
@@ -62,7 +63,9 @@ public class RideItemSweepTests
                              $"items {string.Join(", ", sample.Select(k => $"{k.Key} {k.Value}"))}");
         Assert.That(n, Is.GreaterThan(300));
         Assert.That(swim, Is.GreaterThan(0), "a swimming mount has an item");
-        if (DataSets.Name == "kms") Assert.That(twoSeat, Is.GreaterThan(30), "the KMS two-seat mounts have items");
+        // keyed on what the data is, not on which variable holds it: a GMS2 folder in MS2_DATA (the GMS2 leg of the gate) has no two-seat rows
+        if (LobbyFeatures.LocaleOf(p) == "KR") Assert.That(twoSeat, Is.GreaterThan(30), "the KMS two-seat mounts have items");
+        else Assert.That(twoSeat, Is.Zero, "GMS2 has no two-seat mounts");
         Assert.That(bad, Is.Empty);
     }
 }

@@ -419,6 +419,24 @@ public class GambleEventBoxCouponTests
 
     [Test]
     [GameData]
+    public void TheCouponHoldsTheOwnPcFromItsShowUntilItsHide()
+    {
+        var c = new RandomCouponController();
+        Load(c);
+        c.SetPick(0, 1, 2, "x");
+        Assert.That(c.KeysHeld, Is.False, "mode 0 shows nothing and takes nothing");
+        c.SetPick(1, 7, 3, "name");
+        Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld, KeyInput.Shared.AttackHeld), Is.EqualTo((true, true, true)), "vfunc_2 takes FUN_141901470(0, 0x4f99)");
+        c.OnCallback("onHide", Array.Empty<object>());
+        Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld, KeyInput.Shared.AttackHeld), Is.EqualTo((false, false, false)), "vfunc_3 gives it back");
+        c.SetPick(1, 7, 3, "name");
+        KeyInput.ReleaseAll();
+        c.Hide();
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+    }
+
+    [Test]
+    [GameData]
     public void GambleBindResolvesPetSkinBadgeIcon()
     {
         // UIGambleDialog::SetResultItems (uigambledialog.cpp:180) passes spItem->GetIconPath() to bind;

@@ -182,9 +182,10 @@ public partial class FieldAudio
     {
         float d = ListenerAt.DistanceTo(position), dc = CameraAt.DistanceTo(position);
         float unit = clip.MinDistance > 0 ? clip.MinDistance : 300, max = clip.MaxDistance > 0 ? clip.MaxDistance : 3000;
-        GD.Print($"audio: rolloff 3d {clip.Name} at {d:F0} (camera {dc:F0}): gain {(clip.Rolloff != null ? Mathf.DbToLinear(db) : float.NaN):F3}, "
-            + $"out {(clip.Rolloff != null ? Player3DOutput.Gain(db, Player3DOutput.CurveMaxDistance(clip.Rolloff), d) : float.NaN):F3}, "
-            + $"old {own * OldFalloff(dc, unit, max):F3}, curve {clip.Rolloff?.ToString() ?? "none"}");
+        // a clip with no curve (a 2D event) is heard at its own volume: the gain is the voice's volume, not a missing value
+        GD.Print($"audio: rolloff 3d {clip.Name} at {d:F0} (camera {dc:F0}): gain {Mathf.DbToLinear(db):F3}, "
+            + $"out {clip.OutputGainAt(Mathf.DbToLinear(db), d):F3}, "
+            + $"old {own * OldFalloff(dc, unit, max):F3}, curve {clip.Rolloff?.ToString() ?? (clip.Is2D ? "none (2D, unattenuated)" : "none")}");
     }
 
     /// <summary>The listener, the playing 3D voices and the nearest ambient players with their gain now and the old

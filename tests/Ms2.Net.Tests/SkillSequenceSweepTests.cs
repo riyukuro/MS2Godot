@@ -95,9 +95,7 @@ public class SkillSequenceSweepTests
                 {
                     string text = (string)k.Attribute("text");
                     if (string.IsNullOrEmpty(text)) continue;
-                    double.TryParse((string)k.Attribute("time"), System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out double t);
-                    (list ??= new()).Add((t, text));
+                    (list ??= new()).Add((KfCompanionKeys.Time((string)k.Attribute("time")), text));
                 }
                 if (list != null) xmlKeys[el.Name.LocalName] = list;
             }

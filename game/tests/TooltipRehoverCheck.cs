@@ -7,6 +7,7 @@ using Godot;
 using Ms2.Devtools;
 using Ms2.Formats.Pack;
 using Ms2.Ui;
+using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
 
 namespace Ms2Godot.Tests;
@@ -14,11 +15,14 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/tooltip_rehover.tscn, needs the game data): item tooltips in the tooltip layer's movie
 /// (CommonTooltip), made and destroyed the way a hover over a bag cell does. A second hover over the same item parses
-/// no html without images again (an IMG's box is the field's own) and makes no text definition again. Each hover still
-/// builds a new tooltip, as the client's createTooltip does; only its fields' text is taken from the earlier build.
+/// no html without images again (an IMG's box is the field's own), makes no text definition again and builds no text node
+/// again (the fields take the nodes the last tooltip's fields let go, FieldText.Pool). Each hover still builds a new tooltip,
+/// as the client's createTooltip does; only its fields' text and text nodes are taken from the earlier build.
 /// Every tooltip's fields (their text, lines and run styles) equal those of the same tooltip built with nothing kept:
 /// after another item (an enchant and sockets change the item's tooltip), after a tooltip destroyed in the frame it was
-/// made, and at another window size. Quits with 0 when all hold, else 1.
+/// made, and at another window size. A second sweep over the game menu's drop-down entries builds no text node: each
+/// entry's roll over and roll out go to its state's frame, whose label is a new text field, and that field takes the node
+/// the last frame's label let go. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class TooltipRehoverCheck : Node
 {
@@ -122,12 +126,14 @@ public partial class TooltipRehoverCheck : Node
         // warm: every item after the others, the first one twice
         TextNode.Parsed.Clear(); FieldText.ClearDefs();
         await Hover(items[0].Id, items[0].S);
-        int parses = TextNode.HtmlParses, made = FieldText.DefsMade;
+        int parses = TextNode.HtmlParses, made = FieldText.DefsMade, nodes = TextNode.Made;
         var again = await Hover(items[0].Id, items[0].S);
-        int reParses = TextNode.HtmlParses - parses, reMade = FieldText.DefsMade - made;
-        GD.Print($"tooltip rehover: second hover parsed {reParses} htmls, made {reMade} text definitions, shown {shown}");
+        int reParses = TextNode.HtmlParses - parses, reMade = FieldText.DefsMade - made, reNodes = TextNode.Made - nodes;
+        int fieldCount = again.Length > 0 ? int.Parse(again[..again.IndexOf(' ')]) : 0;
+        GD.Print($"tooltip rehover: second hover parsed {reParses} htmls, made {reMade} text definitions, built {reNodes} text nodes for {fieldCount} fields, shown {shown}");
         Is(reParses == 0, $"a second hover over the same item parsed {reParses} htmls without images again");
         Is(reMade == 0, $"a second hover over the same item made {reMade} text definitions again");
+        Is(fieldCount > 0 && reNodes == 0, $"a second hover over the same item built {reNodes} text nodes again for its {fieldCount} fields");
         Is(again == cold[0], "the second hover's fields differ from the tooltip built with nothing kept");
         for (int i = 1; i < items.Length; i++) Is(await Hover(items[i].Id, items[i].S) == cold[i], $"the {items[i].Name} tooltip after another item differs from its cold build");
         Is(await Hover(items[0].Id, items[0].S) == cold[0], "the gear tooltip after the others differs from its cold build");
@@ -139,13 +145,14 @@ public partial class TooltipRehoverCheck : Node
         foreach (int id in new[] { 20000004, 20000013, 20000005, 20000006, 20000007, 20000008, 20000009 }) sweep.Add((id, plain));
         sweep.RemoveAll(x => Data(x.Id, x.S) == null);
         foreach (var (id, s) in sweep) await Hover(id, s);
-        parses = TextNode.HtmlParses; made = FieldText.DefsMade;
+        parses = TextNode.HtmlParses; made = FieldText.DefsMade; nodes = TextNode.Made;
         foreach (var (id, s) in sweep) await Hover(id, s);
-        reParses = TextNode.HtmlParses - parses; reMade = FieldText.DefsMade - made;
-        GD.Print($"tooltip rehover: second round over {sweep.Count} items parsed {reParses} htmls, made {reMade} text definitions");
+        reParses = TextNode.HtmlParses - parses; reMade = FieldText.DefsMade - made; reNodes = TextNode.Made - nodes;
+        GD.Print($"tooltip rehover: second round over {sweep.Count} items parsed {reParses} htmls, made {reMade} text definitions, built {reNodes} text nodes");
         Is(sweep.Count >= 12, $"only {sweep.Count} sweep items have tooltip data");
         Is(reParses == 0, $"a second round over the bag parsed {reParses} htmls without images again");
         Is(reMade == 0, $"a second round over the bag made {reMade} text definitions again");
+        Is(reNodes == 0, $"a second round over the bag built {reNodes} text nodes again");
 
         // a tooltip destroyed in the frame it was made (the bag closed mid-hover), then the next one
         await Hover(items[1].Id, items[1].S, closeAtOnce: true);
@@ -162,6 +169,55 @@ public partial class TooltipRehoverCheck : Node
         root.Size = size0;
         await Frames(4);
         Is(await Hover(items[2].Id, items[2].S) == cold[2], "back at the first size a tooltip differs from its cold build");
+
+        // the game menu's drop-down entries (GameMenuRenderer, a CLIK ListItemRenderer): each roll over and roll out goes to
+        // its state's frame, whose label is a new text field; the second sweep takes the nodes the first one let go
+        var menu = new MovieDialog(assets, new GameMenuController { Table = GameMenuTable.Load(assets.Packs, model.IsFeatureEnabled) }, model, new Vector2(1280, 720));
+        AddChild(menu);
+        await Frames(30);
+        var p = menu.Player;
+        Ms2.Avm2.Flash.AsDisplayObject Renderer(Ms2.Avm2.Flash.AsDisplayObject o)
+        {
+            for (; o != null; o = o.Parent) if (o.Class?.LocalName is "GameMenuRenderer" or "UIGameMenuDialog_renderer") return o;
+            return null;
+        }
+        static Ms2.Avm2.Flash.AsDisplayObject Under(Ms2.Avm2.Flash.AsDisplayObject o, string name)
+        {
+            for (var a = o; a != null; a = a.Parent) if (a.InstanceName == name) return o;
+            return null;
+        }
+        // the character group's button; its roll over opens the list (SystemDropdown.handleMouseRollOver -> showDropdown)
+        var groupHits = new List<(double X, double Y)>();
+        for (double y = 0; y < p.StageH; y += 4) for (double x = 0; x < p.StageW; x += 4)
+            if (Under(p.MouseTarget(x, y), "charactergroup") != null) groupHits.Add((x, y));
+        Is(groupHits.Count > 0, "no character group button in the game menu");
+        var groupAt = groupHits.Count > 0 ? groupHits[groupHits.Count / 2] : default;
+        var entries = new List<(double X, double Y)>();
+        if (groupHits.Count > 0)
+        {
+            p.MouseMove(groupAt.X, groupAt.Y);
+            // the list takes no hit test until its 200 ms fade in ends (SystemDropdown.onTweenComplete)
+            await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+            await Frames(2);
+            var seen = new HashSet<Ms2.Avm2.Flash.AsDisplayObject>();
+            for (double y = 0; y < p.StageH; y += 4) for (double x = 0; x < p.StageW; x += 4)
+                if (Renderer(p.MouseTarget(x, y)) is { } r && seen.Add(r)) entries.Add((x + 8, y + 6));
+        }
+        async System.Threading.Tasks.Task<int> SweepMenu()
+        {
+            int before = TextNode.Made;
+            foreach (var (x, y) in entries) { p.MouseMove(x, y); await Frames(2); }
+            p.MouseMove(groupAt.X, groupAt.Y);
+            await Frames(2);
+            return TextNode.Made - before;
+        }
+        int firstSweep = await SweepMenu();
+        int secondSweep = await SweepMenu();
+        GD.Print($"tooltip rehover: game menu entries {entries.Count}, first sweep built {firstSweep} text nodes, second sweep built {secondSweep}");
+        Is(entries.Count >= 5, $"only {entries.Count} game menu entries under the pointer");
+        Is(firstSweep > 0, "the first sweep over the game menu built no text node (the check cannot see a state frame)");
+        Is(secondSweep == 0, $"a second sweep over the game menu entries built {secondSweep} text nodes again");
+        menu.QueueFree();
 
         if (fails.Count > 0)
         {

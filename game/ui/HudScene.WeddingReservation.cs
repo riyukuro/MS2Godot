@@ -55,7 +55,7 @@ public partial class HudScene
             Send = live.SendBirthdayWedding,
             Notice = SystemNoticeText,
             ShowError = WeddingShowError,
-            EndTalk = live.EndTalk,
+            EndTalk = live.EndTalkMode0,
             HasCoupon = BagHasUsableTag,
             ShowBill = data => ShowBill(live, data),
             Package = weddingResvPackage,

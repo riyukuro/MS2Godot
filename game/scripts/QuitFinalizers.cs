@@ -13,7 +13,8 @@ namespace Ms2Godot;
 /// crashed the exit (SIGSEGV, exit 139: one field run in 24, two Images and an ImageTexture pending).
 /// The tree's children leave it last-first, each before its own _exit_tree (node.cpp:421-427), so the first autoload's
 /// <see cref="_ExitTree"/> runs after every other node's, still before Main::cleanup frees anything.
-/// It also writes the worker threads' log lines on the main thread (<see cref="EngineCalls"/>) and closes their queue there.
+/// It also writes the worker threads' log lines on the main thread (<see cref="EngineCalls"/>) and closes their queue there,
+/// and frees the shared gamma conversion's render device ids (<see cref="Ms2Bloom.ReleaseGammaOut"/>).
 /// </summary>
 public partial class QuitFinalizers : Node
 {
@@ -28,6 +29,10 @@ public partial class QuitFinalizers : Node
     public override void _ExitTree()
     {
         EngineCalls.Close();
+        // the UI views' shared gamma conversion (Ms2Bloom.GammaOut) frees its device ids on the render thread; wait for it
+        // here, while the C# side the queued call runs in is still up
+        Ms2Bloom.ReleaseGammaOut();
+        RenderingServer.ForceSync();
         GC.Collect();
         GC.WaitForPendingFinalizers();
     }

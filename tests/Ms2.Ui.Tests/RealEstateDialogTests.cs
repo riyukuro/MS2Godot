@@ -197,6 +197,29 @@ public class RealEstateDialogTests
         Assert.DoesNotThrow(c.OnContracted);                            // closed: nothing
     }
 
+    /// <summary>UIObject::vfunc_47 (uirealestatedialog.cpp:210, :182; uirealestatesell.cpp:137, :111): both windows take the own pc's
+    /// move and skill channels at the load and give them back at the close.</summary>
+    [Test]
+    [GameData]
+    public void ThePlotAndSellWindowsHoldTheOwnPcUntilTheyClose()
+    {
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        var (c, _, _) = OpenPlot(Home(Now + 40L * 86400));
+        Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((true, true)));
+        c.Close();
+        Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+        var sell = new RealEstateSellController
+        {
+            OwnInfo = () => Home(Now + 5L * 86400), Maps = () => Maps(), PlayerName = () => "Hero", ServerTime = () => Now,
+            Common = id => "c" + id.ToString("x"), Send = _ => { }, ShowCommon = _ => { }, ShowBox = _ => { }, NextBox = () => { },
+            CloseRealEstate = () => { }, OwnAccountId = () => 42,
+        };
+        Load(sell);
+        Assert.That((sell.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((true, true)));
+        sell.Close();
+        Assert.That((sell.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
     [Test]
     [GameData]
     public void SellConfirmsTheCharactersNameBeforeTheForfeit()

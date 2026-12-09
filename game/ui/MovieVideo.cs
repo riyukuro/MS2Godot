@@ -17,6 +17,7 @@ public partial class MovieVideo : Node2D
     readonly MovieDialog dialog;
     readonly Func<object> find;
     readonly PackSet packs;
+    readonly bool followStream;
     readonly VideoPlayerNode player = new();
     string url;
 
@@ -26,12 +27,60 @@ public partial class MovieVideo : Node2D
     /// <param name="find">The VideoPlayer object, or null while there is none.</param>
     /// <param name="soundBus">Optional audio bus (<see cref="SoundBuses.Movie"/> only for UIVideoContents 0x3ee,
     /// uiservice.cpp:1241-1246, uiupperhuddialog.cpp:1144-1158; null keeps non-0x3ee dialog videos on Master).</param>
-    public MovieVideo(MovieDialog dialog, PackSet packs, Func<object> find, StringName soundBus = null)
+    /// <param name="followStream">The movie's own NetStream is followed: its sound transform's volume is the movie's volume (the
+    /// AS sets it before play, VideoPlayer.set_volume) and the end of a movie that does not loop reaches the AS as the stream's
+    /// netStatus "NetStream.Play.Stop" (the client's VideoProviderNetStream raises it; the side popup's movie hides on it).</param>
+    public MovieVideo(MovieDialog dialog, PackSet packs, Func<object> find, StringName soundBus = null, bool followStream = false)
     {
-        this.dialog = dialog; this.packs = packs; this.find = find;
+        this.dialog = dialog; this.packs = packs; this.find = find; this.followStream = followStream;
         Name = "MovieVideo";
         player.SoundBus = soundBus;
         AddChild(player);
+        if (followStream) player.Finished += RaiseStop;
+    }
+
+    /// <summary>
+    /// The side popup's movie player: SidePopupMovie.popupTalk sets m_contents.m_videoPlayer's volume and plays the popup's movie
+    /// (the Trigger 0x13 kind 1 name, "Common/WorldInvasionScene1.usm" and the like), and the stream's stop hides the popup
+    /// (onMovieStatus: onTimeout). The player is the first Video under the dialog's entity.
+    /// </summary>
+    public static MovieVideo ForSidePopup(MovieDialog dialog, PackSet packs) =>
+        new(dialog, packs, () => FirstVideo(dialog.Host.Entity as AsContainer), SoundBuses.Movie, followStream: true);
+
+    static AsVideo FirstVideo(AsContainer c)
+    {
+        if (c == null) return null;
+        foreach (var child in c.Children)
+        {
+            if (child is AsVideo v) return v;
+            if (child is AsContainer sub && FirstVideo(sub) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>The movie plays again from its start: VideoPlayer.play on a url that is the one already playing restarts the stream
+    /// (the client's netStream.play), and Sync only sees the state between frames, where the url has not changed. The next Sync plays it.</summary>
+    public void Restart()
+    {
+        if (url == null) return;
+        url = null;
+        player.Stop();
+    }
+
+    /// <summary>The VideoPlayer's m_netStream.</summary>
+    AsNetStream Stream(object v) => Field(v, "m_netStream") as AsNetStream;
+
+    /// <summary>The playing movie ended: netStatus {code "NetStream.Play.Stop", level "status"} on the VideoPlayer's stream.</summary>
+    internal void RaiseStop()
+    {
+        if (find() is not AsVideo v || Stream(v) is not { } ns) return;
+        var rt = dialog.Host.RT;
+        rt.Guard("NetStream.Play.Stop", () =>
+        {
+            var e = (AsNetStatusEvent)rt.GetClass("flash.events.NetStatusEvent").Construct(AsNetStatusEvent.NET_STATUS);
+            e.info = dialog.Host.Obj(("code", "NetStream.Play.Stop"), ("level", "status"));
+            ns.dispatchEvent(e);
+        });
     }
 
     /// <summary>The VideoPlayer's own field (declared in its package: scaleform.ms2.video).</summary>
@@ -55,7 +104,11 @@ public partial class MovieVideo : Node2D
         {
             url = next;
             if (url == null) player.Stop();
-            else player.Play(packs, url, Rt.ToBoolean(Field(v, "m_loop")));
+            else
+            {
+                if (followStream) player.SoundVolume = (float)(Stream(v)?.soundTransform?.volume ?? 0);
+                player.Play(packs, url, Rt.ToBoolean(Field(v, "m_loop")));
+            }
         }
         // the video is the dialog's child, not its view's: a hidden depth layer (CommonDepth.setVisibleLayer hides the layer
         // sprite, Video included) hides it too

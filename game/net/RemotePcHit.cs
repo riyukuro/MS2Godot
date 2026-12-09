@@ -157,10 +157,12 @@ public sealed partial class RemotePc : IHitBody, IPushBody
         hitSeqEnded = false;
         if (key == null) return;
         bool same = key == currentName;
-        if (!same || restart || !Anim.IsPlaying()) Anim.Play(key, same ? 0 : Blend(key));
+        bool played = !same || restart || !Anim.IsPlaying();
+        if (played) Anim.Play(key, same ? 0 : Blend(key));
         if (restart) Anim.Seek(0, true);
         Anim.SpeedScale = speed;
-        currentAct = -1; currentName = key; lastPos = -1;
+        currentAct = -1; currentName = key;
+        if (played) textKeys.Restart();         // a sequence that was not played again goes on: its keys are not thrown twice
     }
 
     /// <summary>

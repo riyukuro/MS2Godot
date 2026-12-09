@@ -29,6 +29,14 @@ public sealed class ManufactureDialogController : UiController, IMessageBoxListe
 
     public override string Movie => "uimanufacturedialog";
     protected override string EntityMethod => "setTitle";
+    /// <summary>The own pc's move and skill keys (UIObject::vfunc_47, FUN_141901420, uimanufacturedialog.cpp:265 and :273): OnLoadInit takes them with the
+    /// dialog's UI id as the layer, the close (vfunc_67) and the unload give them back.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndSkill, UiId);
+
+    public bool KeysHeld => keys.Held;
+
+    public ManufactureDialogController() { Unloaded += keys.Give; }
+
     public override string TypeName => "ManufactureDialog";
     public override int LoadLayer => CommonDepth.Scene;     // m_2c = 0xc (uimanufacturedialog.cpp:234), visible during NpcTalk
 
@@ -107,6 +115,7 @@ public sealed class ManufactureDialogController : UiController, IMessageBoxListe
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        keys.Take();
         SetTitle();
         FillRecipeList(true);
         UpdateProgress();
@@ -544,6 +553,7 @@ public sealed class ManufactureDialogController : UiController, IMessageBoxListe
     /// <summary>vfunc_67 (@0x1412e2ad0): the ids, the selection, the state and the recipes cleared, every slot destroyed.</summary>
     public override void Close()
     {
+        keys.Give();
         if (IsClosed) return;
         NpcObjectId = 0;
         ManufactureId = 0;

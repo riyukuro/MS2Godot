@@ -28,6 +28,9 @@ DotRecast (DotRecast.Core, DotRecast.Detour, DotRecast.Recast), zlib licence: ht
 
 pl_mpeg (the MPEG-1 decoder that Ms2.Video ports to C#), MIT licence: https://github.com/phoboslab/pl_mpeg
 
+MapLoader (mettaursp): the ray traced shadow structure layout follows it in part; used with the owner's
+permission, no licence.
+
 Windows only: the Direct3D 12 Agility SDK runtime (D3D12Core.dll, d3d12SDKLayers.dll), redistributed under the
 Microsoft DirectX Agility SDK licence: https://www.nuget.org/packages/Microsoft.Direct3D.D3D12
 

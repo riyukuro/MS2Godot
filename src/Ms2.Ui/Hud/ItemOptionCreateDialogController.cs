@@ -23,6 +23,9 @@ public sealed class ItemOptionCreateDialogController : UiController
     protected override string EntityMethod => "alignment";
     public override string TypeName => "ItemOptionCreateDialog";   // GetTypeName (@0x1412d2700)
     public override bool KeysWhileTextFocused => true;              // FUN_1422dc3b0(1) in the ctor (@0x1412d2660)
+    /// <summary>The ctor (uiitemoptioncreatedialog.cpp:100) has no SetTweenEnabled: the dialog opens and closes without the
+    /// movie's tween.</summary>
+    protected override bool TweenEnabled => false;
 
     public const int UiId = 0x4ecd;
     /// <summary>The option rows' kinds 0-4 (FUN_1412d2e50 skips the others).</summary>

@@ -189,6 +189,19 @@ public class MaidDialogTests
 
     static object[] Fields(string name = "Rin") => new object[] { name, "Title", "May 1", "Taurus", "150", "40", "Hair", "Tea", "Rain", "Songs", "Boss", "Home" };
 
+    /// <summary>UIObject::vfunc_47 (uimaiddialog.cpp:199, :140): the load takes the own pc's move and skill channels, the close gives
+    /// them back.</summary>
+    [Test]
+    [GameData]
+    public void TheDialogHoldsTheOwnPcUntilItCloses()
+    {
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        var d = new Dlg(Maid(MaidId()));
+        Assert.That((d.C.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((true, true)));
+        d.C.Close();
+        Assert.That((d.C.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
     /// <summary>OnSave: every field passes, so box 0x79e (type 1) asks; yes sends Maid 4 with the uid, the npc and the profile.</summary>
     [Test]
     [GameData]

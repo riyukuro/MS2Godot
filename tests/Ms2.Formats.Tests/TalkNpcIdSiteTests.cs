@@ -4,7 +4,9 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>
-/// UITalkManager::GetTalkNpcId (@0x141b212f0) returns CNpc::GetNpcId, the npc data id. The enchant dialog's step and select reports
+/// UITalkManager::GetTalkNpcId (@0x141b212f0, uitalkcinematic.cpp:1765-1773) returns CNpc::GetNpcId, the npc data id, of the
+/// talk's field npc; with no field npc it returns m_nSpecialNpc when FUN_141b213c0 holds (a talk without an npc: the special npc
+/// or the talk flags' 0x10, uitalkcinematic.cpp:1790-1795), else 0. The enchant dialog's step and select reports
 /// (UIItemEnchantDialog::vfunc_85 @0x1419bfca0, uiitemenchantdialog.cpp:567 and 748) and the merge option result talk
 /// (UIItemMergeOptionDialog::RequestResultTalk, uiitemmergeoptiondialog.cpp:1033) send that id, and the server looks the npc's
 /// script up by it. The live session's <c>TalkNpcId</c> is the field object id, so a talk hook that hands a dialog an npc id must
@@ -42,11 +44,13 @@ public class TalkNpcIdSiteTests
         Assert.That(hooks, Does.Contain("HudScene.ItemMerge.cs:TalkNpcId"), "the merge option dialog's talk hook was not found");
     }
 
+    /// <summary>GetTalkNpcId's order: the field npc's data id (the talk row), else the special npc of a talk without an npc
+    /// (FUN_141b213c0), else 0; never the field object id.</summary>
     [Test]
-    public void TheDataIdComesFromTheTalkRow()
+    public void TheDataIdComesFromTheTalkRowElseTheSpecialNpc()
     {
         var live = File.ReadAllText(Path.Combine(GameDir(), "net", "LiveSession.cs"));
-        Assert.That(live, Does.Match(@"public int TalkNpcDataId => TalkNpcRow\?\.Id \?\? 0;"));
+        Assert.That(live, Does.Match(@"public int TalkNpcDataId => TalkNpcRow\?\.Id \?\? \(TalkWithoutNpc\(\) \? TalkSpecialNpc\(\) : 0\);"));
     }
 
     static string GameDir()

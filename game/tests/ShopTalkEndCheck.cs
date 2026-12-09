@@ -81,7 +81,14 @@ public partial class ShopTalkEndDriver : Node
 
     async Task Run()
     {
-        talk = new NpcTalk(null, new List<FieldNpcs.Placed>(), null, null, session);
+        // an exception in the async run would otherwise end in the timeout
+        try { await Steps(); } catch (System.Exception e) { Finish(false, "exception: " + e); }
+    }
+
+    async Task Steps()
+    {
+        // the packs: the talk start reads the npc type's talk ui from the game tables (f1e992d37)
+        talk = new NpcTalk(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), new List<FieldNpcs.Placed>(), null, null, session);
         AddChild(talk);
         npc = new FieldNpcs.Placed { Row = new NpcRow { Id = 11000004 }, Root = new Node3D(), ObjectId = 50000170 };
         session.TalkOver += () => overs++;

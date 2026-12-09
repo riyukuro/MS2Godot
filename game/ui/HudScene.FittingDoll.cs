@@ -108,7 +108,7 @@ public partial class HudScene
             item.Uid = rec.Uid;
             item.Record = rec;
             string key = bag + "." + kv.Key.ToString(CultureInfo.InvariantCulture);
-            hudModel.ItemSlots[key] = new ItemInfoSlot(key, item, 0, 0x405, 0x2020);
+            hudModel.ItemSlots[key] = FittingDollDialogController.WornSlot(key, item);
         }
     }
 

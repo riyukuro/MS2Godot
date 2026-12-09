@@ -309,7 +309,7 @@ public class DragSlotPreviewTests
         };
         Load(fc, m);
         string dollSlot = fc.TypeName + ".0";
-        m.ItemSlots[dollSlot] = new ItemInfoSlot(dollSlot, item, 0, 0x415, 0x20);
+        m.ItemSlots[dollSlot] = FittingDollDialogController.WornSlot(dollSlot, item);
         Assert.That(fc.OnCallback("notifySlotUse", new object[] { dollSlot, 1 }), Is.True);
         Assert.That(dollPreviewed.Select(p => p.Uid), Is.EqualTo(new[] { item.Uid }));
 

@@ -28,6 +28,14 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
 
     public override string Movie => "uirealestatedialog";
     protected override string EntityMethod => "initData";
+    /// <summary>The own pc's move and skill keys (UIObject::vfunc_47, FUN_141901420, uirealestatedialog.cpp:182 and :210): OnLoadInit takes them with the
+    /// dialog's UI id as the layer, the close (vfunc_67) and the unload give them back.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndSkill, UiId);
+
+    public bool KeysHeld => keys.Held;
+
+    public RealEstateDialogController() { Unloaded += keys.Give; }
+
     public override string TypeName => "RealEstateDialog";
 
     /// <summary>m_nGroup / m_nMapId.</summary>
@@ -117,10 +125,18 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
     /// <summary>MyPC::FUN_141527ed0 (@0x141527ed0, mypc.cpp:2104): a home with a plot (+0x20 or +0x24 set).</summary>
     bool HasPlottedHome => OwnInfo() is { HomeId: not 0 } i && (i.Field20 != 0 || i.Field24 != 0);
 
+    /// <summary>vfunc_67 (@0x141ab22a0, :182): vfunc_47(1).</summary>
+    public override void Close()
+    {
+        keys.Give();
+        base.Close();
+    }
+
     /// <summary>OnLoadComplete (@0x141ab2310): UIDialog's, then the fill (FUN_141ab42a0); the UGC listener goes on.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        keys.Take();
         Fill();
     }
 

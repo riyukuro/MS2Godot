@@ -111,28 +111,32 @@ public sealed class UiStage : IDropStage
         Add(host.Player, mouse, drawOrder, shown, host.Player.HostLayer, raise);
         host.DragSlots = DragSlots;
         DragSlots.Add(host.Controller as IDragSlotOwner);
-        if (!unloadWatched.TryAdd(host, null)) return;
-        // the handler leaves with its dialog: a controller kept across opens (the quest log's, the world map's) gets a new
-        // host per open, and a handler left on it would keep every closed dialog's player alive
+        if (unloadWatched.TryGetValue(host, out _)) return;
+        // the handlers leave with their dialog: a controller kept across opens (the quest log's, the world map's) gets a new
+        // host per open, and a handler left on it would keep every closed dialog's player alive. They leave on the controller's
+        // unload (onendclose) and on Remove: a movie unloaded without a close (the system text on each field change) never
+        // sends onendclose, so its handler would stay on the kept controller with one more closed player per load.
         var controller = host.Controller;
         Action topMost = () => TopmostLayer(host.Player);
         host.TopMost += topMost;
         Action unloaded = null;
         unloaded = () =>
         {
-            host.TopMost -= topMost;
-            controller.Unloaded -= unloaded;
-            unloadWatched.Remove(host);
             Remove(host);
             host.Player.CancelDrag();
         };
         controller.Unloaded += unloaded;
+        unloadWatched.Add(host, () =>
+        {
+            host.TopMost -= topMost;
+            controller.Unloaded -= unloaded;
+        });
     }
 
     // once per movie and per dialog, held weakly: a closed dialog's runtime is not kept, and a dialog that leaves and
     // re-enters the screen keeps its one pair of listeners (two would send each drag end twice)
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<Player, object> listening = new();
-    readonly System.Runtime.CompilerServices.ConditionalWeakTable<UiHost, object> unloadWatched = new();
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<UiHost, Action> unloadWatched = new();   // a host's handlers' removal
 
     /// <summary>The listeners main.gfx's Main puts on the client's stage (<see cref="OnDragStart"/>, <see cref="OnDragEnd"/>),
     /// on this movie's stage; they do nothing once the movie has left.</summary>
@@ -156,6 +160,7 @@ public sealed class UiStage : IDropStage
 
     public void Remove(UiHost host)
     {
+        if (unloadWatched.TryGetValue(host, out var detach)) { unloadWatched.Remove(host); detach(); }
         Remove(host.Player);
         DragSlots.Remove(host.Controller as IDragSlotOwner);
     }

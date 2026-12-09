@@ -304,6 +304,13 @@ public sealed class FieldBuilder
     /// <summary>The field's draws, under <see cref="World"/>.</summary>
     public Node3D Visuals { get; private set; }
 
+    /// <summary>A runtime state hides or moves the copy's draws: <see cref="AddTriggerDraw"/> registers them in one of its
+    /// lists (cube, reactable twin, interact mesh, vibrate, breakable, liftable, search, banner, trigger). Keep the two in step:
+    /// the ray traced shadow leaves these copies to the shadow map, whose rows follow those lists.</summary>
+    bool RuntimeDrawn(FieldEntity e) =>
+        cubeOf.ContainsKey(e) || reactableOf.ContainsKey(e) || e.HasMixin("MS2InteractMesh") || IsVibrate(e) || IsBreakable(e)
+        || IsLiftable(e) || SearchIndexOf(e) != 0 || IsUgcBanner(e) || IsTriggerDrawn(e);
+
     void AddTriggerDraw(FieldEntity e, MultiMesh mm, int index, in Transform3D xf)
     {
         if (cubeOf.TryGetValue(e, out var cube)) cube.Draws.Add((mm, index, xf));
@@ -1304,8 +1311,35 @@ public sealed class FieldBuilder
             c++;
         }
         Instances += ents.Count;
-        if (!mesh.NoShadow && CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
+        if (!mesh.NoShadow && CastsShadows)
+        {
+            if (RtCasters == null) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
+            else
+            {
+                // the static copies are traced; the map keeps the copies a runtime state hides or moves, and every copy of a
+                // mesh the trace does not take
+                var toMap = new List<FieldEntity>();
+                RtCasters.Add(mesh, ents, Affine(local), runtimeDrawn ??= RuntimeDrawn, toMap);
+                if (toMap.Count > 0) AddShadowCells(parent, ents[0].ModelName, built, toMap, local);
+            }
+        }
     }
+
+    Func<FieldEntity, bool> runtimeDrawn;
+
+    /// <summary>The ray traced sun shadow's static casters (<see cref="RtSunShadow"/>), gathered as the field builds in place
+    /// of their shadow map rows (<see cref="RtCasterSet.Add"/>). Null (the default) gathers nothing and every casting copy
+    /// gets its map row.</summary>
+    public RtCasterSet RtCasters { get; set; }
+
+    static RtAffine Affine(Transform3D t)
+    {
+        var b = t.Basis;
+        return new(b.Column0.X, b.Column1.X, b.Column2.X, t.Origin.X, b.Column0.Y, b.Column1.Y, b.Column2.Y, t.Origin.Y, b.Column0.Z, b.Column1.Z, b.Column2.Z, t.Origin.Z);
+    }
+
+    /// <summary>The mesh's base map as the field draws it, or null.</summary>
+    public Texture2D BaseTexture(ModelMesh m) => m.Textures.TryGetValue("base", out var n) ? builder.Texture(n) : null;
 
     /// <summary>Splits copies of a mesh of <paramref name="tris"/> triangles at the median of their widest position extent,
     /// again in each half, until a group holds one copy or fewer than <see cref="DrawSplit"/> triangles.</summary>

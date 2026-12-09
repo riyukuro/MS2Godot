@@ -139,6 +139,10 @@ uniform bool pixel_lit = false;
 // 1 when the field's sun casts a shadow map (Field.cs: the DirectionalLight3D's shadow), else 0: no light has a shadow
 // map, so no field mesh lights per pixel unless pixel_lit
 global uniform float ms2_sun_shadow;
+// 1 while the ray traced sun shadow runs (RtSunShadow.cs): the sun's visibility per screen pixel from the static world is
+// ms2_sun_vis (0 blocked, 1 lit, traced from the depth prepass); the shadow map then draws only the moving casters
+global uniform float ms2_sun_rt;
+global uniform sampler2D ms2_sun_vis : filter_nearest;
 uniform vec3 mat_ambient = vec3(0.7058824);
 uniform vec3 mat_diffuse = vec3(0.7058824);
 uniform sampler2D glow_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -418,7 +422,21 @@ void fragment() {
 // Godot light that reaches field meshes (FieldLights draws the point and spot lights in ms2_lights.gdshaderinc).
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		DIFFUSE_LIGHT += sun_share * mix(1.0, ATTENUATION, ms2_receive);
+		// The traced visibility is the opaque surface's (the static world); the map then holds only the moving casters
+		// (characters, props, actors), so the opaque forms take the darker of the two. Blended draws keep the map's term.
+#if defined(FADE)
+		float att = ATTENUATION;
+#elif defined(ADD)
+		float att = ATTENUATION;
+#elif defined(BLEND)
+		float att = ATTENUATION;
+#else
+		float att = ATTENUATION;
+		// past the traced texture's edge (the frame a view grows, before the bigger one is bound) the map's term alone
+		ivec2 vp = ivec2(FRAGCOORD.xy);
+		if (ms2_sun_rt > 0.5 && all(lessThan(vp, textureSize(ms2_sun_vis, 0)))) att = min(texelFetch(ms2_sun_vis, vp, 0).r, att);
+#endif
+		DIFFUSE_LIGHT += sun_share * mix(1.0, att, ms2_receive);
 	}
 }
 #endif

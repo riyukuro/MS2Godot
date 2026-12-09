@@ -51,8 +51,29 @@ public partial class Ms2Bloom : CompositorEffect
     /// <summary>The camera's effect state: its DofNear / DofFar are the range the step reads (gfRange, gfNearZ).</summary>
     public Ms2.Ui.CameraEffectState DofRange;
 
-    /// <summary>A compositor for a 3D view that draws the gamma-valued shaders without the bloom.</summary>
-    public static Compositor GammaOut() => new() { CompositorEffects = new Array<CompositorEffect> { new Ms2Bloom { ConvertOnly = true } } };
+    /// <summary>A compositor for a 3D view that draws the gamma-valued shaders without the bloom. One for every such view:
+    /// the conversion holds no per-view state (no target, no outline, no depth of field; its uniform sets are keyed by the
+    /// view's colour buffer) and the render thread runs the views' callbacks one at a time, so the views share its passes.
+    /// A new effect per view compiled the 7 passes again on each open and kept their device ids to the quit: the C# side of
+    /// a compositor effect the GC frees never sees its predelete, so nothing freed them (22 views: 154 shaders, 154
+    /// pipelines, 44 samplers and 22 textures reported at the quit). Main thread only.</summary>
+    public static Compositor GammaOut() => gammaOut ??= new() { CompositorEffects = new Array<CompositorEffect> { new Ms2Bloom { ConvertOnly = true } } };
+
+    static Compositor gammaOut;
+
+    /// <summary>Frees the shared conversion's device ids (<see cref="QuitFinalizers"/>, at the quit).</summary>
+    public static void ReleaseGammaOut()
+    {
+        if (gammaOut == null) return;
+        foreach (var effect in gammaOut.CompositorEffects)
+            if (effect is Ms2Bloom b) b.Release();
+        gammaOut = null;
+    }
+
+    /// <summary>Frees this effect's passes, samplers and targets on the render thread, after every frame already queued; the
+    /// effect draws nothing afterwards. Its owner calls it when it is done with it (<see cref="Field"/>'s exit, the quit):
+    /// the predelete notification does not reach the C# side of a compositor effect that the GC frees.</summary>
+    public void Release() => RenderingServer.CallOnRenderThread(Callable.From(FreeRids));
 
     /// <summary>Set on the render thread: 0 until the passes are set up, 1 when they are, -1 when they could not be (GammaGuard then falls back).</summary>
     volatile int setup;
@@ -724,7 +745,13 @@ void main() {
 
     public override void _Notification(int what)
     {
-        if (what == NotificationPredelete && rd != null)
+        if (what == NotificationPredelete) FreeRids();
+    }
+
+    /// <summary>Render thread (or the predelete of an effect nobody released). Once: the callback returns while rd is null.</summary>
+    void FreeRids()
+    {
+        if (rd != null)
         {
             FreeTargets();
             FreeOutlineTargets();
@@ -735,6 +762,8 @@ void main() {
             if (sampler.IsValid) rd.FreeRid(sampler);
             if (point.IsValid) rd.FreeRid(point);
             if (black.IsValid) rd.FreeRid(black);
+            sets.Clear();
+            rd = null;
         }
     }
 }

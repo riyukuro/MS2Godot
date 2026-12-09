@@ -127,7 +127,11 @@ public sealed class BeautyShopScene
     /// to the field (<see cref="LeaveToField"/>), whose leaving sends FunctionCube mode 7 with the id (<see cref="Leave"/>). The
     /// caller enters the sub scene (SetSubScene(0x620001f)) after it.
     /// </summary>
-    public void EnterFromCube(string cubeId) => OnMessage("setCubeID", cubeId ?? "");
+    public void EnterFromCube(string cubeId)
+    {
+        keys.Take();   // vfunc_48 takes 0x3eb on every enter, the cube route (OpenCubeSubScene) included (uiscenegame.cpp:419-436)
+        OnMessage("setCubeID", cubeId ?? "");
+    }
 
     /// <summary>The scene movie's "OnExit" callback (vfunc_28 @0x141ac8370, :497-513).</summary>
     public bool OnExit()
@@ -140,11 +144,18 @@ public sealed class BeautyShopScene
     /// <summary>The dialog is open (vfunc_48 @0x141ac8010 opens <c>DialogMode != 0 ? 0x4e79 : DialogId</c>): the id it opens.</summary>
     public int OpensDialog => DialogMode != 0 ? 0x4e79 : DialogId;
 
+    /// <summary>The own pc's move key: the scene's enter takes it (vfunc_48 @0x141ac8010, uiscenegame.cpp:425: FUN_141901390(0, 0x3eb)),
+    /// its leave gives it back (vfunc_49 @0x141ac8130, :447).</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.Move, 0x3eb);
+
+    public bool KeysHeld => keys.Held;
+
     /// <summary>vfunc_48 / FUN_141ac8e90 (@0x141ac8e90, :650-686): positions the player, faces south, and starts the beauty camera fly-by.</summary>
     public void Enter()
     {
         if (Active) return;
         Active = true;
+        keys.Take();
         OnEnterPositionAndCamera?.Invoke(NpcObjectId, NpcId);
     }
 
@@ -152,6 +163,7 @@ public sealed class BeautyShopScene
     /// clears the dialog id, the npc and the dialog mode; a cube id sends FunctionCube mode 7 with it and is cleared.</summary>
     public void Leave()
     {
+        keys.Give();
         if (Active)
         {
             Active = false;
