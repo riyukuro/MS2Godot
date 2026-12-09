@@ -80,9 +80,10 @@ public static class StarterLook
 {
     static readonly string[] Slots = { "HR", "FA", "ER", "CL", "PA", "SH" };
 
-    public static (List<EquipItem> items, SkinColor? skin) Build(PackSet packs, ColorPalettes palettes, int gender, int jobCode,
+    public static (List<EquipItem> items, SkinColor? skin) Build(PackSet packs, int gender, int jobCode,
         IReadOnlyDictionary<string, int> colorRows = null, int skinRow = 0)
     {
+        var palettes = ColorPalettes.Of(packs);     // the pack set's own, so a look cached per pack set has its colours
         if (DefaultItems(packs) is not { } doc) return (new List<EquipItem>(), palettes.Skin(0));
         string key = LookKey(gender, jobCode, colorRows, skinRow);
         var built = looks.GetValue(packs, static _ => new Dictionary<string, ((int id, EquipSlot slot, EquipColor color)[] items, SkinColor? skin)>());

@@ -28,7 +28,7 @@ public partial class RemoteWeaponCheck : Node3D
         var fails = new List<string>();
         void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
-        var (items, _) = Look.StarterLook.Build(packs, new Look.ColorPalettes(packs), 1, 10, new Dictionary<string, int>(), 0);
+        var (items, _) = Look.StarterLook.Build(packs, 1, 10, new Dictionary<string, int>(), 0);
         for (int i = 0; i < items.Count; i++) if (items[i].Uid == 0) items[i].Uid = 2001 + i;
         var rh = items.FirstOrDefault(i => i.Slot == EquipSlot.RH);
         if (rh == null) fails.Add("the female knight's starter look has no right-hand weapon");

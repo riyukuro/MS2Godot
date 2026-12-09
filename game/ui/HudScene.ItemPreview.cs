@@ -135,8 +135,7 @@ public partial class HudScene
                     Ms2Godot.Net.CharacterLook defaultLook = null;
                     if (c.UseDefaultAvatar)
                     {
-                        var palettes = Look.ColorPalettes.Of(assets.Packs);
-                        var (defItems, defSkin) = Look.StarterLook.Build(assets.Packs, palettes, c.AvatarGender, 10, new Dictionary<string, int>(), 0);
+                        var (defItems, defSkin) = Look.StarterLook.Build(assets.Packs, c.AvatarGender, 10, new Dictionary<string, int>(), 0);
                         defaultLook = new Ms2Godot.Net.CharacterLook(0, "", (byte)c.AvatarGender, 10, defItems, defSkin ?? default);
                     }
                     built = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.AvatarControl,

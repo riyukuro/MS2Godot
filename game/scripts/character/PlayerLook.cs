@@ -60,7 +60,7 @@ public static class PlayerLook
             {
                 var palettes = ColorPalettes.Of(packs);
                 var live = other != null ? (other.Items, (SkinColor?)other.Skin) : Live();
-                var (items, skin) = live ?? StarterLook.Build(packs, palettes, gender, job, rows, skinRow);
+                var (items, skin) = live ?? StarterLook.Build(packs, gender, job, rows, skinRow);
                 if (other == null && !LiveSession.Active)
                 {
                     // the offline character's worn items, which the equipment window shows too (HudScene.OfflineMe)

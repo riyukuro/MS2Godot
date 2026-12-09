@@ -18,11 +18,10 @@ public partial class StarterLookReuseCheck : Node
     public override void _Ready()
     {
         var packs = PackSet.Shared(Settings.DataDir);
-        var palettes = Look.ColorPalettes.Of(packs);
         var rows = new Dictionary<string, int> { ["HR"] = 3 };
         var fails = new List<string>();
 
-        var (first, firstSkin) = Look.StarterLook.Build(packs, palettes, 1, 10, rows, 0);
+        var (first, firstSkin) = Look.StarterLook.Build(packs, 1, 10, rows, 0);
         if (first.Count == 0) fails.Add("the female knight's starter look has no items");
         for (int i = 0; i < first.Count; i++) first[i].Uid = 2001 + i;
 
@@ -31,7 +30,7 @@ public partial class StarterLookReuseCheck : Node
         System.GC.Collect(System.GC.MaxGeneration, System.GCCollectionMode.Forced, true, true);
 
         long a0 = System.GC.GetAllocatedBytesForCurrentThread();
-        var (again, againSkin) = Look.StarterLook.Build(packs, palettes, 1, 10, new Dictionary<string, int> { ["HR"] = 3 }, 0);
+        var (again, againSkin) = Look.StarterLook.Build(packs, 1, 10, new Dictionary<string, int> { ["HR"] = 3 }, 0);
         long bytes = System.GC.GetAllocatedBytesForCurrentThread() - a0;
 
         if (bytes > 256 * 1024) fails.Add($"the second build after a collection allocated {bytes} bytes");

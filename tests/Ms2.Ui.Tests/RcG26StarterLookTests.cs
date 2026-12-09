@@ -67,7 +67,7 @@ public class RcG26StarterLookTests
         int items = 0, dyed = 0, byOwn = 0;
         foreach (var job in jobs)
             for (int gender = 0; gender < 2; gender++)
-                foreach (var it in StarterLook.Build(packs, palettes, gender, job).items)
+                foreach (var it in StarterLook.Build(packs, gender, job).items)
                 {
                     var data = files.Item(it.Id);
                     Assert.That(data, Is.Not.Null, $"item {it.Id}");
@@ -106,13 +106,12 @@ public class RcG26StarterLookTests
         var jobs = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/defaultitems.xml")).Root.Elements("key")
             .Select(k => int.TryParse((string)k.Attribute("jobCode"), out int j) ? j : 0).Where(j => j != 0).Distinct().ToList();
         Assert.That(jobs, Is.Not.Empty);
-        var palettes = new ColorPalettes(packs);
         var files = new Ms2.Ui.Items.ItemFiles(packs);
         var wrong = new List<string>();
         foreach (var job in jobs)
             for (int gender = 0; gender < 2; gender++)
             {
-                var (items, _) = StarterLook.Build(packs, palettes, gender, job);
+                var (items, _) = StarterLook.Build(packs, gender, job);
                 foreach (var slot in new[] { EquipSlot.FA, EquipSlot.HR })
                     if (items.All(i => i.Slot != slot)) wrong.Add($"job {job} gender {gender}: no {slot}");
                 foreach (var it in items.Where(i => i.Slot is EquipSlot.FA or EquipSlot.HR or EquipSlot.CL or EquipSlot.PA or EquipSlot.SH))
