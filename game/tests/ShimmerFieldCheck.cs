@@ -26,6 +26,7 @@ public partial class ShimmerFieldCheck : Node
     const int LoadFrames = 60 * 300;
     const int SettleFrames = 120;   // the field's effect entities start after the load
     int frames, settled, min = 1, trigger = -1, step, wait;
+    bool sweep;
     float mode = -1;
     readonly List<string> fails = new();
     readonly List<MultiMesh> shimmerMms = new();
@@ -42,6 +43,7 @@ public partial class ShimmerFieldCheck : Node
             if (args[i] == "--mode") mode = float.Parse(args[i + 1]);
             if (args[i] == "--min") min = int.Parse(args[i + 1]);
             if (args[i] == "--trigger") trigger = int.Parse(args[i + 1]);
+            if (args[i] == "--sweep") sweep = args[i + 1] == "1";
         }
         CallDeferred(MethodName.Move);
     }
@@ -199,6 +201,7 @@ public partial class ShimmerFieldCheck : Node
         particleFx?.QueueFree();
         summary += $", {shimmerParts.Count} shimmer particle systems ({spawned} spawned), {inside} of {live} live with their bound centre";
         step = 0;
+        if (sweep) Sweep(f);
         Trigger(f);
     }
 
@@ -239,6 +242,77 @@ public partial class ShimmerFieldCheck : Node
         var refused = AnimBake.Compute(md, System.Array.Empty<(int, KfAnimation, int)>()).Refused;
         if (refused == null) fails.Add("npc shimmer model: baked, its bone-held haze would stop moving");
         node.QueueFree();
+    }
+
+    /// <summary>--sweep 1: every effect and every map and NPC model in the data whose file holds "shimmer", built as the game
+    /// builds it: each draw on the shimmer layer has only it, the shimmer shader and a notifier, no other draw has the shader,
+    /// and a file with a shimmer mesh or shimmer particle system builds at least one shimmer draw (a mesh-particle master's
+    /// clones come with live particles, so those are counted, not built).</summary>
+    void Sweep(Field f)
+    {
+        var mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), f.Packs);
+        var needle = System.Text.Encoding.ASCII.GetBytes("shimmer");
+        int files = 0, draws = 0, empty = 0, masters = 0, before = fails.Count;
+        foreach (var arc in new[] { "Resource/Model/Effect", "Resource/Model/Map", "Resource/Model/Npc" })
+            foreach (var name in f.Packs.List(arc))
+            {
+                if (!name.EndsWith(".nif", System.StringComparison.OrdinalIgnoreCase)) continue;
+                var bytes = f.Packs.Read(arc, name);
+                if (!HasText(bytes, needle)) continue;
+                files++;
+                Node3D built;
+                bool want;
+                try
+                {
+                    var nif = Ms2.Formats.Nif.NifFile.Load(mb.Spec, bytes);
+                    if (arc.EndsWith("Effect"))
+                    {
+                        var sc = EffectScene.Load(nif);
+                        // a mesh-particle system's master meshes draw only as clones of live particles (DrawClones)
+                        want = sc.Meshes.Exists(m => m.Mesh?.Shimmer == true && !m.Master) || sc.Systems.Exists(d => !d.MeshParticles && d.Material?.Mesh?.Shimmer == true);
+                        if (!want && sc.Meshes.Exists(m => m.Mesh?.Shimmer == true && m.Master)) masters++;
+                        built = new Ms2Godot.Net.EffectInstance(sc, mb, 1e7f, 1) { FileSpace = Transform3D.Identity };
+                    }
+                    else
+                    {
+                        var md = ModelData.Load(nif);
+                        want = md.Meshes.Exists(m => m.Shimmer);
+                        built = mb.Build(md, "Sweep");
+                    }
+                }
+                catch (System.Exception e) { if (fails.Count < before + 20) fails.Add($"sweep {name}: {e.Message}"); continue; }
+                AddChild(built);
+                int on = 0;
+                var stack = new Stack<Node>();
+                stack.Push(built);
+                while (stack.Count > 0)
+                {
+                    var n = stack.Pop();
+                    foreach (var c in n.GetChildren()) stack.Push(c);
+                    if (n is not GeometryInstance3D g) continue;
+                    bool onLayer = (g.Layers & Field.ShimmerLayer) != 0, shader = false;
+                    foreach (var m in Materials(g)) shader |= IsShimmer(m);
+                    if (onLayer) on++;
+                    bool bad = onLayer ? g.Layers != Field.ShimmerLayer || !shader || g.GetNodeOrNull("ShimmerWatch") == null : shader;
+                    if (bad && fails.Count < before + 20) fails.Add($"sweep {name} {n.Name}: layers {g.Layers:x}, shimmer shader {shader}");
+                }
+                draws += on;
+                if (want && on == 0) { empty++; if (fails.Count < before + 20) fails.Add($"sweep {name}: a shimmer mesh or system, no shimmer draw"); }
+                RemoveChild(built);
+                built.Free();
+            }
+        summary += $", sweep {files} files {draws} shimmer draws {empty} without one, {masters} with shimmer only on mesh-particle masters";
+    }
+
+    static bool HasText(byte[] b, byte[] n)
+    {
+        for (int i = 0; i + n.Length <= b.Length; i++)
+        {
+            int j = 0;
+            while (j < n.Length && (b[i + j] | 0x20) == n[j]) j++;
+            if (j == n.Length) return true;
+        }
+        return false;
     }
 
     // the shimmer instances a TriggerFade.Switch left hidden (the headless renderer keeps no instance transforms)
