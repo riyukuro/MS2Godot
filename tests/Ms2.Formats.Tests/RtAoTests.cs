@@ -26,6 +26,18 @@ public class RtAoTests
         Assert.That(RtGate.AoActive(true, true), Is.True, "the sun's shadow map plays no part");
     }
 
+    /// <summary>With the option off the device is not asked (the off path costs nothing, not even the cached probe).</summary>
+    [Test]
+    public void OptionOffAsksTheDeviceNothing()
+    {
+        int asked = 0;
+        bool Ask() { asked++; return true; }
+        Assert.That(RtGate.AoActive(false, Ask), Is.False);
+        Assert.That(asked, Is.Zero, "option off: no device query");
+        Assert.That(RtGate.AoActive(true, Ask), Is.True);
+        Assert.That(asked, Is.EqualTo(1));
+    }
+
     /// <summary>The rays reach about a metre: under a block, over half of one. A hit darkens by its distance, fully at the
     /// surface, nothing at the radius and beyond.</summary>
     [Test]

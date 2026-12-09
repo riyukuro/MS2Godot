@@ -13,6 +13,9 @@ public static class RtGate
 
     /// <summary>The ambient occlusion runs: the option on and a device with ray queries (the sun's map plays no part).</summary>
     public static bool AoActive(bool option, bool rayQuery) => option && rayQuery;
+
+    /// <summary>The same with the device asked only when the option is on: the off path asks nothing.</summary>
+    public static bool AoActive(bool option, Func<bool> rayQuery) => option && rayQuery();
 }
 
 /// <summary>

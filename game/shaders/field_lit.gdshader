@@ -371,8 +371,13 @@ void fragment() {
 #ifndef CASTER
 	// the ray traced ambient occlusion (the opaque form only, the one in the depth it traces from): the ambient terms lose
 	// their occluded share, the world ambient and the sun's ambient (all of it in the sun's shadow, its 1 - N.L part in
-	// the sun); the sun's direct term, the point lights, emission, glow and specular keep theirs
-	if (ms2_ao_rt > 0.5) {
+	// the sun); the sun's direct term, the point lights, emission, glow and specular keep theirs. Per-vertex lit copies (no
+	// sun shadow received) take none: their ambient share is folded into vert_lit and a per-pixel split would not match it
+	bool ao_here = ms2_ao_rt > 0.5;
+#ifdef LIT
+	ao_here = ao_here && !per_vertex();
+#endif
+	if (ao_here) {
 		ivec2 ao_p = ivec2(FRAGCOORD.xy);
 		if (all(lessThan(ao_p, textureSize(ms2_ao, 0)))) {
 			float occ = 1.0 - texelFetch(ms2_ao, ao_p, 0).r;

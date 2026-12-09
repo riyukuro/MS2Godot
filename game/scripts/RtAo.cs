@@ -20,7 +20,8 @@ public partial class RtAmbientOcclusion : Node
     public static RtAmbientOcclusion Current { get; private set; }
 
     /// <summary>The option is on and the device can trace (read when a character registers).</summary>
-    public static bool Enabled => RtGate.AoActive(Settings.RtAo, RtSunShadow.DeviceHasRayQuery());
+    public static bool Enabled => RtGate.AoActive(Settings.RtAo, rayQuery);   // the off path asks the device nothing
+    static readonly Func<bool> rayQuery = RtSunShadow.DeviceHasRayQuery;
 
     public RtAoPass Pass { get; private set; }
     public Texture2Drd Occlusion { get; } = new();
@@ -46,6 +47,7 @@ public partial class RtAmbientOcclusion : Node
         public Vector3 Centre;   // the capsule's centre in the model's space
         public float Radius = -1f, Half;   // world units (the model's scale applied); radius < 0: not fitted
         public ulong NextFit;    // ms of the next fit
+        public bool Shown;       // visible in the tree at the last fit (read about once a second, not per frame)
     }
 
     static readonly List<Body> bodies = new();
@@ -54,6 +56,7 @@ public partial class RtAmbientOcclusion : Node
     public static void AddBody(Node3D model)
     {
         if (model == null || !Enabled) return;
+        bodies.RemoveAll(static b => !IsInstanceValid(b.Model));   // freed models never call RemoveBody (not per frame)
         foreach (var b in bodies)
             if (b.Model == model) return;
         bodies.Add(new Body { Model = model });
@@ -67,11 +70,14 @@ public partial class RtAmbientOcclusion : Node
             if (bodies[i].Model == model) bodies.RemoveAt(i);
     }
 
-    /// <summary>Characters with a capsule now (a check).</summary>
+    /// <summary>Characters registered for a capsule (a check).</summary>
     public static int BodyCount => bodies.Count;
 
+    /// <summary>Capsules handed to the pass in the last frame: the shown, fitted characters nearest the camera (a check).</summary>
+    public int Capsules { get; private set; }
+
     readonly float[] capsules = new float[RtAoMath.BodySlots * 8];
-    readonly List<(float dist, int index)> near = new();
+    readonly List<(float dist, int index, Transform3D xf)> near = new();
     ulong frameMs;
 
     /// <summary>The fields' shaders take the occlusion (the global switch is on).</summary>
@@ -107,22 +113,23 @@ public partial class RtAmbientOcclusion : Node
         {
             var b = bodies[i];
             if (!IsInstanceValid(b.Model)) { bodies.RemoveAt(i); continue; }
-            if (!b.Model.IsVisibleInTree()) continue;
-            if (frameMs >= b.NextFit) Fit(b, i);
-            if (b.Radius < 0f) continue;
-            near.Add((b.Model.GlobalPosition.DistanceSquaredTo(eye), i));
+            if (frameMs >= b.NextFit) Fit(b, i);   // also reads whether the model is shown (up to a second late)
+            if (!b.Shown || b.Radius < 0f) continue;
+            var xf = b.Model.GlobalTransform;   // the one Godot call a shown body costs a frame
+            near.Add((xf.Origin.DistanceSquaredTo(eye), i, xf));
         }
-        if (near.Count > RtAoMath.BodySlots) near.Sort((a, b) => a.dist.CompareTo(b.dist));
+        if (near.Count > RtAoMath.BodySlots) near.Sort(static (a, b) => a.dist.CompareTo(b.dist));
         int n = Math.Min(near.Count, RtAoMath.BodySlots);
         for (int k = 0; k < n; k++)
         {
             var b = bodies[near[k].index];
-            var xf = b.Model.GlobalTransform;
+            var xf = near[k].xf;
             var c = xf * b.Centre;
             var up = xf.Basis.Y.Normalized() * Math.Max(b.Half - b.Radius, 0f);
             Put(capsules, k * 8, c - up, b.Radius);
             Put(capsules, k * 8 + 4, c + up, 0f);
         }
+        Capsules = n;
         Pass.SetBodies(capsules, n);
     }
 
@@ -134,6 +141,8 @@ public partial class RtAmbientOcclusion : Node
     {
         b.NextFit = frameMs + 1000 + (ulong)(index % 16) * 16;
         b.Radius = -1f;
+        b.Shown = b.Model.IsVisibleInTree();
+        if (!b.Shown) return;
         if (!b.Model.IsInsideTree() || b.Model.GetViewport() != GetViewport()) return;
         var inv = b.Model.GlobalTransform.AffineInverse();
         var lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
@@ -172,6 +181,7 @@ public partial class RtAmbientOcclusion : Node
     public void Release()
     {
         if (Current == this) Current = null;
+        if (!Settings.RtAo) bodies.Clear();   // the option turned off: no registry keeps freed or idle models
         RenderingServer.GlobalShaderParameterSet("ms2_ao_rt", 0f);
         live = false;
         // the global keeps the texture resource with a placeholder from here (queued before the free below)
