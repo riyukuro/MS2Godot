@@ -224,7 +224,9 @@ public sealed class GameMenuController : UiController
     /// client's formatter does it (ParagraphFormatter::CheckWordWrap @0x14260e120 ends the line at the overflowing char
     /// when the line has no break point), so an English caption shows "Characte / r". When a tag's longest word does not
     /// fit its line, every tag takes the largest size that word fits in (not under <see cref="MinTagSize"/>), so the bar
-    /// keeps one caption size; captions that fit (the kr ones) keep the movie's size. A one-word caption at that size also
+    /// keeps one caption size; captions that fit (the kr ones) keep the movie's size. A word is what the formatter breaks
+    /// nowhere inside (<see cref="WordWrapRules"/>, IsLineBreakOpportunityAt with WWT_All): Hangul wraps by words, kana and
+    /// kanji break between characters. A one-word caption at that size also
     /// stops wrapping: it fits the line by the font's advances (what the client's formatter measures), and the drawn layout,
     /// shaped at its raster size with whole-pixel advances, would otherwise still break the widest one ("Communit / y").
     /// </summary>
@@ -246,7 +248,7 @@ public sealed class GameMenuController : UiController
             string font = f.font is null ? null : Rt.ToString(f.font);
             double s = Rt.ToNumber(f.size), line = tag.width - 4;
             size = Math.Max(size, s);
-            foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var word in WordWrapRules.Unbreakable(text))
             {
                 double w = s;
                 while (w > MinTagSize && TextMeasure.Width(font, w, word) > line) w--;
@@ -258,7 +260,7 @@ public sealed class GameMenuController : UiController
         foreach (var tag in tags)
         {
             Host.Invoke(tag, "setTextFormat", format);
-            if (!tag.text.Contains(' ')) tag.wordWrap = false;
+            if (!WordWrapRules.Unbreakable(tag.text).Skip(1).Any()) tag.wordWrap = false;
         }
     }
 
