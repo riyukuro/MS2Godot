@@ -45,8 +45,6 @@ public sealed class FieldProps
     public Func<double> Clock { get; set; } = Seconds;
     static double Seconds() => Time.GetTicksUsec() / 1e6;
 
-    const float DefaultMaterialColor = 0.7058824f;
-
     public FieldProps(ModelBuilder builder) { this.builder = builder; }
 
     /// <summary>FieldBuilder hook: true when this model animates itself, so the entity is drawn here instead of in a MultiMesh.</summary>
@@ -69,9 +67,8 @@ public sealed class FieldProps
         {
             var llid = e.Get("NifAsset");
             if (llid == null || !byLlid.TryGetValue(llid, out var m)) continue;
-            var c = e.Numbers("MaterialColor");
-            var col = c != null && c.Length >= 3 ? new Color((float)c[0], (float)c[1], (float)c[2])
-                                                 : new Color(DefaultMaterialColor, DefaultMaterialColor, DefaultMaterialColor);
+            // the entity's tint (EntityTint), or alpha 0: the NIF material's own ambient and diffuse (FieldBuilder.InstanceColor)
+            var col = FieldBuilder.ColorOf(e);
             bool frozen = FieldBuilder.IsStatic(e);
             var list = new List<PropMesh>();
             var node = BuildOne(m.md, m.anim, col, e.Name ?? e.ModelName, e.CastsShadow && FieldShadows.MapObjects, !NotReceiving.Contains(e), frozen,
