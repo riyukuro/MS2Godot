@@ -45,6 +45,7 @@ public partial class NpcGateCheck : Node3D
     // the released mob's effect parts, one on each bone's shared node (EffectAttach's), and where each node was at the release
     readonly List<(string Bone, Node3D Part, EffectBoneNode3D Node, Vector3 At)> released = new();
     int phase, frame, poseFrames, deadClears = -1;
+    ulong firstDeadFrame;   // the frame the first dead one died on (the second dies a frame later), 0 once done
     bool baked;
     float phaseAt;
     FieldAudio audio;
@@ -118,6 +119,22 @@ public partial class NpcGateCheck : Node3D
     {
         if (npcs == null) return;
         float t = npcs.Now;
+        if (firstDeadFrame != 0 && Engine.GetProcessFrames() > firstDeadFrame)
+        {
+            // a frame after the first dead one's death, so the clear its own first play of the clip made has gone by
+            firstDeadFrame = 0;
+            deadClears = 0;
+            var firstPlayer = Player(npcs, FirstDead);
+            // the clip's own end clears the player's caches (it stops): only a clear while it still runs is the second death's
+            firstPlayer.CachesCleared += () =>
+            {
+                if (firstPlayer.IsPlaying() && firstPlayer.CurrentAnimationPosition < firstPlayer.GetAnimation(firstPlayer.CurrentAnimation).Length - 0.1) deadClears++;
+            };
+            npcs.Die(Spare, true);
+            // the count tells something only while both play the same clip and the first one's still runs
+            if (firstPlayer.CurrentAnimation != Player(npcs, Spare).CurrentAnimation || !firstPlayer.IsPlaying())
+                fails.Add($"the second death plays {Player(npcs, Spare).CurrentAnimation}, the first dead one {firstPlayer.CurrentAnimation} (playing {firstPlayer.IsPlaying()})");
+        }
         switch (phase)
         {
             case 0 when t >= 0.05f:
@@ -154,20 +171,8 @@ public partial class NpcGateCheck : Node3D
                 // a second death of the same model plays the clip the first dead one holds: its player's caches stay. The first one
                 // dies now and the count stops where its own clip ends (a player that stops clears its caches)
                 npcs.Die(FirstDead, true);
-                phase = 12; phaseAt = t;
-                break;
-            case 12:
-                // a frame later, so the clear its own first play of the clip made has gone by
-                deadClears = 0;
-                var firstPlayer = Player(npcs, FirstDead);
-                // the clip's own end clears the player's caches (it stops): only a clear while it still runs is the second death's
-                firstPlayer.CachesCleared += () =>
-                {
-                    var running = firstPlayer.CurrentAnimation;
-                    if (firstPlayer.IsPlaying() && firstPlayer.CurrentAnimationPosition < firstPlayer.GetAnimation(running).Length - 0.1) deadClears++;
-                };
-                npcs.Die(Spare, true);
-                phase = 3;
+                firstDeadFrame = Engine.GetProcessFrames();
+                phase = 3; phaseAt = t;
                 break;
             case 4 when t >= phaseAt + 0.5f:
                 // an effect placed at the stopped mob's bones reads the pose it would show now
@@ -352,14 +357,14 @@ public partial class NpcGateCheck : Node3D
         npcs = null;
     }
 
-    /// <summary>Runs <see cref="Run"/> with the frame's delta each frame, before the players (process priority -1) unless
-    /// given another priority.</summary>
     /// <summary>A random source that picks the first entry of every list (Next(n) is 0).</summary>
     sealed class FirstPick : Random
     {
         public override int Next(int maxValue) => 0;
     }
 
+    /// <summary>Runs <see cref="Run"/> with the frame's delta each frame, before the players (process priority -1) unless
+    /// given another priority.</summary>
     sealed partial class BeforePlayers : Node
     {
         public Action<double> Run;
