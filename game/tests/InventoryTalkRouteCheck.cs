@@ -18,7 +18,9 @@ namespace Ms2Godot.Tests;
 ///   uiinventorydialog.cpp:936-941) and the window opens from the talk route; the window's result talk then reports the talk
 ///   without an npc with the smith's id (RequestResultTalk mode 6: FUN_141b213c0, GetTalkNpcId's m_nSpecialNpc);
 /// - onClickItemRemakeOption begins npc 0xa7dabc's talk kind 0x1e and opens the Change Attributes window (mypc.cpp:2699-2716);
-/// - onClickUnlimitedEnchant as the movie spells it reaches the HUD (the client compares the names with _stricmp).
+/// - onClickUnlimitedEnchant as the movie spells it reaches the HUD (the client compares the names with _stricmp);
+/// - the enchant window reports a talk without an npc (FUN_141b213c0) for mode 6 and a field npc's talk for mode 4
+///   (uiitemenchantdialog.cpp:566, 747).
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class InventoryTalkRouteCheck : Node
@@ -96,7 +98,7 @@ public partial class InventoryTalkRouteDriver : Node
     async Task Clean()
     {
         if (typeof(NpcTalk).GetField("window", Private)!.GetValue(talk) != null) EndTalk();
-        foreach (var f in new[] { "itemMerge", "itemRemake", "unlimitedEnchant" }) if (IsOpen(f)) Field<UiController>(f).Close();
+        foreach (var f in new[] { "itemMerge", "itemRemake", "unlimitedEnchant", "itemEnchant" }) if (IsOpen(f)) Field<UiController>(f).Close();
         await Frames(30);
     }
 
@@ -143,8 +145,25 @@ public partial class InventoryTalkRouteDriver : Node
         if (!await Until(() => IsOpen("unlimitedEnchant"), 600)) Fail("onClickUnlimitedEnchant (the movie's spelling) opened nothing");
         await Clean();
 
+        // 5. the enchant's talk mode (vfunc_85 @0x1419bfca0, OnSelectItem uiitemenchantdialog.cpp:747): FUN_141b213c0, a talk
+        // without an npc, sends mode 6 with GetTalkNpcId; a field npc's talk sends mode 4. The enchant select's exp button
+        // begins npc 0xa7dabe's script 31 talk without the npc, then the talk action opens the enchant window.
+        session.TalkDialogs.TalkLoaded = () => true;
+        if (session.BeginScriptTalk?.Invoke(EnchantSelectDialogController.ExpNpc, 31) != true) Fail("the exp enchant npc has no script 31");
+        session.RaiseTalkDialogOpen(EnchantSelectDialogController.EnchantDialog, EnchantSelectDialogController.ExpMode);
+        session.TalkDialogs.TalkLoaded = null;
+        if (!await Until(() => IsOpen("itemEnchant"), 600)) Fail("the enchant select's talk opened no enchant window");
+        else if (session.EnchantBook.Talk() is var t && t != (true, EnchantSelectDialogController.ExpNpc))
+            Fail($"the enchant in a talk without the npc reports {t}, the client sends mode 6 with npc {EnchantSelectDialogController.ExpNpc}");
+        await Clean();
+        // a field npc's talk: the server's talk type without 0x10 and the npc's object id, no special npc
+        typeof(NpcTalk).GetField("flags", Private)!.SetValue(talk, 2);
+        session.TalkNpcId = 1;
+        if (session.EnchantBook.Talk() is var n && n.Item1) Fail($"the enchant in a field npc's talk reports {n}, the client sends mode 4");
+        session.TalkNpcId = 0;
+
         if (fails.Count > 0) Finish(false, $"{fails.Count} step(s): " + string.Join("; ", fails));
-        else Finish(true, "the talk action and the inventory's merge, Change Attributes and limit break buttons open their windows through the talk; the merge result talk names the smith");
+        else Finish(true, "the talk action and the inventory's merge, Change Attributes and limit break buttons open their windows through the talk; the merge result talk names the smith; the enchant reports the talk without an npc");
     }
 
     async Task RunOrFail()
