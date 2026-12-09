@@ -644,7 +644,7 @@ public sealed class UiAssets
         }
     }
 
-    /// <summary>The recent images' texture bytes (<see cref="RecentImageBytes"/> at most, unless one image is larger).</summary>
+    /// <summary>The recent images' texture bytes, never more than <see cref="RecentImageBytes"/>: an image larger than that is not kept, and using one drops every other recent image too.</summary>
     public long RecentImageBytesHeld => recentBytes;
 
     /// <summary>The Resource/Image textures <see cref="ImageFile"/> made that something still holds.</summary>
