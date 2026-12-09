@@ -8,7 +8,10 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Field check (res://tests/sun_shadow_footprint.tscn) of a standing player's sun shadow on flat ground, in world units,
 /// against the client's. It opens field.tscn (args after `--`: --field XBLOCK --spawn x,y,z --dir SHOTDIR --label NAME
-/// [--view DIST] [--hold FRAMES] [--measure-only]), waits for the load, the camera distance and a fixed settle (plus
+/// [--view DIST] [--hold FRAMES] [--shadow-level N] [--blur B] [--measure-only]; the shadow option is set to N, default 3,
+/// so the sun and the player cast, and HDR is off, since its glow widens every edge on screen by about 2 units at distance
+/// 400 and the quadrature below does not remove it; --blur B draws the second pair with ShadowBlur B instead of the
+/// field's, for a sweep), waits for the load, the camera distance and a fixed settle (plus
 /// --hold frames, for a GPU profile), pauses the tree (the idle pose holds) and draws two frame pairs: the player's casters
 /// drawn as shadow only with the rest of the player not drawn, then the player not drawn at all. The pair's ratio is the
 /// player's shadow alone (static shadows, the floor's pattern and the body cancel out), sampled on a ground grid every half
@@ -21,7 +24,7 @@ namespace Ms2Godot.Tests;
 /// 90% over 0.8 * 3 * 1.953 = 4.69 units, along it over 4.69 / |sun.y| (5.59 at Tria). The filter's own rise is the
 /// measured median 10-90% rise (step edges whose shadow side holds 90% or more for 6 units) with the reference's removed
 /// in quadrature. It checks:
-/// - the filter's rise across the sun is within 75% to 125% of the client's 4.69, and along it of 4.69 / |sun.y|;
+/// - the filter's rise across the sun is within 85% to 115% of the client's 4.69, and along it of 4.69 / |sun.y|;
 /// - the shape is the body's, not a widened pill: the width of the half-depth region across the sun over its length along
 ///   it is at most 0.72;
 /// - the umbra is there: the 99.5th percentile depth is at least 0.15.
@@ -31,10 +34,10 @@ public partial class SunShadowFootprintCheck : Node
 {
     const int LoadFrames = 60 * 300, Settle = 90, Swap = 4, RefAtlas = 8192;
     const float Step = 0.5f, Back = 60f, Ahead = 220f, Side = 120f;
-    const float ClientRise = 0.8f * 3f * 4000f / 2048f, RiseBand = 0.25f, MaxWidthOverLength = 0.72f, MinUmbra = 0.15f, PlateauRun = 6f;
-    int frames, wait = -1, phase, hold;
+    const float ClientRise = 0.8f * 3f * 4000f / 2048f, RiseBand = 0.15f, MaxWidthOverLength = 0.72f, MinUmbra = 0.15f, PlateauRun = 6f;
+    int frames, wait = -1, phase, hold, shadowLevel = 3;
     string dir = "", label = "footprint";
-    float view = -1, sunBlur;
+    float view = -1, sunBlur, blurOverride = -1;
     int atlas;
     bool measureOnly;
     Image shotA;
@@ -57,7 +60,11 @@ public partial class SunShadowFootprintCheck : Node
             if (args[i] == "--label") label = args[i + 1];
             if (args[i] == "--view") view = float.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
             if (args[i] == "--hold") hold = int.Parse(args[i + 1]);
+            if (args[i] == "--shadow-level") shadowLevel = int.Parse(args[i + 1]);
+            if (args[i] == "--blur") blurOverride = float.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
         }
+        GameOptions.Current.GraphicOption.ShadowLevel = shadowLevel;
+        GameOptions.Current.GraphicOption.DisplayHdr = false;
         DirAccess.MakeDirRecursiveAbsolute(dir);
         CallDeferred(MethodName.Move);
     }
@@ -94,7 +101,7 @@ public partial class SunShadowFootprintCheck : Node
                 GD.Print($"sun shadow footprint: sun blur {sun.ShadowBlur:F3}, max distance {sun.DirectionalShadowMaxDistance}, camera fov {cam.Fov} near {cam.Near}");
                 GetTree().Paused = true;
                 ShadowOnly(player);
-                sunBlur = sun.ShadowBlur;
+                sunBlur = blurOverride >= 0 ? blurOverride : sun.ShadowBlur;
                 atlas = (int)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/size", 4096);
                 RenderingServer.DirectionalShadowAtlasSetSize(RefAtlas, true);
                 sun.ShadowBlur = 0;
