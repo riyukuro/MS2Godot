@@ -36,7 +36,7 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class NpcGateCheck : Node3D
 {
-    const int Twin = 1, Subject = 2, DeadOne = 3, Hung = 4, Spare = 5, Released = 6;
+    const int Twin = 1, Subject = 2, DeadOne = 3, Hung = 4, Spare = 5, Released = 6, FirstDead = 7;
     readonly List<string> fails = new();
     NpcLayer npcs;
     OffscreenAnimation gate;
@@ -71,7 +71,9 @@ public partial class NpcGateCheck : Node3D
         AddChild(cam);
         cam.MakeCurrent();
         gate = new OffscreenAnimation();
-        var layer = new NpcLayer(packs, builder, table, this) { GateOf = () => gate };
+        // every npc picks its death sequence at its spawn from the row's list at random (CNpc init, GetRandomDefaultAction); the
+        // check needs the first dead mob and the second to play the same clip, so every pick is the list's first
+        var layer = new NpcLayer(packs, builder, table, this) { GateOf = () => gate, Rand = new FirstPick() };
         AddChild(gate);
         audio = new FieldAudio();
         AddChild(audio);
@@ -83,7 +85,7 @@ public partial class NpcGateCheck : Node3D
             string found = null;
             layer.SequenceId(Twin, n => { if (found == null && n.StartsWith("Attack_", StringComparison.OrdinalIgnoreCase)) found = n; return found != null; });
             if (found == null || layer.SequenceId(Twin, n => string.Equals(n, "Idle_A", StringComparison.OrdinalIgnoreCase)) < 0 || Player(layer, Twin) == null || Skeleton(layer, Twin) == null || layer.CurrentAnimation(Twin) == null) continue;
-            for (int id = Subject; id <= Released; id++) layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = id, NpcId = row.Id }));
+            for (int id = Subject; id <= FirstDead; id++) layer.Add(new NpcAddedEvent(0, new FieldAddNpc { ObjectId = id, NpcId = row.Id }));
             attack = found;
             baked = BakedPlayer.Of(Skeleton(layer, Twin)) != null;
             if (baked != Settings.BakedNpcAnimation) fails.Add($"the setting is {(Settings.BakedNpcAnimation ? "on" : "off")}, the npc is {(baked ? "" : "not ")}baked");
@@ -96,6 +98,7 @@ public partial class NpcGateCheck : Node3D
         GetNode<Node3D>($"Npc{Hung}").Position = new Vector3(0, 0, 3000);
         GetNode<Node3D>($"Npc{Spare}").Position = new Vector3(0, 0, -3000);
         GetNode<Node3D>($"Npc{Released}").Position = new Vector3(3000, 0, 3000);
+        GetNode<Node3D>($"Npc{FirstDead}").Position = new Vector3(-3000, 0, 3000);
         for (int id = Twin; id <= Released; id++)
             if (!gate.Has(Player(layer, id))) fails.Add($"live npc {id} is not registered");
         npcs = layer;
@@ -148,11 +151,23 @@ public partial class NpcGateCheck : Node3D
                 oneShotName = npcs.PlaySequence(Subject, attack);
                 string twin = npcs.PlaySequence(Twin, attack);
                 if (oneShotName == null || oneShotName != twin) fails.Add($"the one-shot {attack} did not play ({oneShotName}, {twin})");
-                // a second death of the same model plays the clip the first dead one holds: its player's caches stay
+                // a second death of the same model plays the clip the first dead one holds: its player's caches stay. The first one
+                // dies now and the count stops where its own clip ends (a player that stops clears its caches)
+                npcs.Die(FirstDead, true);
+                phase = 12; phaseAt = t;
+                break;
+            case 12:
+                // a frame later, so the clear its own first play of the clip made has gone by
                 deadClears = 0;
-                Player(npcs, DeadOne).CachesCleared += () => deadClears++;
+                var firstPlayer = Player(npcs, FirstDead);
+                // the clip's own end clears the player's caches (it stops): only a clear while it still runs is the second death's
+                firstPlayer.CachesCleared += () =>
+                {
+                    var running = firstPlayer.CurrentAnimation;
+                    if (firstPlayer.IsPlaying() && firstPlayer.CurrentAnimationPosition < firstPlayer.GetAnimation(running).Length - 0.1) deadClears++;
+                };
                 npcs.Die(Spare, true);
-                phase = 3; phaseAt = t;
+                phase = 3;
                 break;
             case 4 when t >= phaseAt + 0.5f:
                 // an effect placed at the stopped mob's bones reads the pose it would show now
@@ -339,6 +354,12 @@ public partial class NpcGateCheck : Node3D
 
     /// <summary>Runs <see cref="Run"/> with the frame's delta each frame, before the players (process priority -1) unless
     /// given another priority.</summary>
+    /// <summary>A random source that picks the first entry of every list (Next(n) is 0).</summary>
+    sealed class FirstPick : Random
+    {
+        public override int Next(int maxValue) => 0;
+    }
+
     sealed partial class BeforePlayers : Node
     {
         public Action<double> Run;
