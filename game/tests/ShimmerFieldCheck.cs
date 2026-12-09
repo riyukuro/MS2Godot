@@ -147,7 +147,11 @@ public partial class ShimmerFieldCheck : Node
         boss.GlobalPosition = new Vector3(100, 0, 0);
         // a shimmer mesh entering the screen turns the target on and, in mode 0, asks the bloom for the scene depth; leaving
         // it turns both off again (the depth of field step keeps its own ask): a resolved depth costs GPU every frame
-        var bloomFx = cam.Compositor?.CompositorEffects.Count > 0 ? cam.Compositor.CompositorEffects[0] as Ms2Bloom : null;
+        // the bloom is not always first: the optional ray traced sun shadow pass runs ahead of it
+        Ms2Bloom bloomFx = null;
+        if (cam.Compositor != null)
+            foreach (var e in cam.Compositor.CompositorEffects)
+                if (e is Ms2Bloom b) { bloomFx = b; break; }
         // in mode 1 the target follows the near box: the box is put at the probe, placed far below the field so no field
         // haze on screen lies in it, and leaving takes the target off at once (not at the next frame's Near)
         var probe = new Node3D();
