@@ -318,6 +318,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         contents.Props.NotReceiving.UnionWith(fb.NotReceivingElsewhere);
         foreach (var (e, off) in fb.LightOffElsewhere) contents.Props.LightOff[e] = off;
         AddChild(World.FieldEffects.Build(packs, builder, fb.EffectEntities, portalEffects));
+        var attachedEffects = new Dictionary<FieldEntity, List<Node3D>>();
+        AddChild(World.FieldEffects.BuildAttached(packs, builder, fb.AttachedEffects, attachedEffects));
+        Triggers.BindAttached(attachedEffects);
+        if (fb.AttachedNotPlaced > 0) GD.Print($"MS2Godot attached nifs: {fb.AttachedNotPlaced} not placed");
         if (fb.PortalsNotFollowing > 0) GD.Print($"MS2Godot portals: {fb.PortalsNotFollowing} without an effect model, drawn by their load IsVisible");
         AddChild(World.FieldEffects.BuildParticles(builder, fb.ParticleEntities, fb.StaticParticleModels));
         weatherPacks = packs;

@@ -41,6 +41,8 @@ public sealed partial class TriggerFade : Node
     {
         public readonly List<(MultiMesh Mm, int Index, Transform3D Xf)> All = new();
         public readonly List<FieldBuilder.FadeDraw> Draws = new();
+        /// <summary>The entity's attached effects (FieldTriggers.BindAttached): children of its scene root, shown with it.</summary>
+        public readonly List<Node3D> Attached = new();
         public bool Shown = true;
     }
 
@@ -85,6 +87,7 @@ public sealed partial class TriggerFade : Node
             if (show) set.Remove(i); else set.Add(i);
             Switched?.Invoke(mm, i);
         }
+        foreach (var fx in t.Attached) FieldEffects.Show(fx, show);
         t.Shown = show;
     }
 
@@ -115,7 +118,13 @@ public sealed partial class TriggerFade : Node
             run.From = run.Alpha = was.Alpha;     // CEntityShower::SetAlpha(the other's GetAlpha)
             run.Parts.AddRange(was.Parts);
         }
-        else if (t.Shown != show) Begin(run);
+        else if (t.Shown != show)
+        {
+            Begin(run);
+            // STILL-OPEN: SetNodeAlpha runs over the whole scene graph, the attached nifs with it; here an attached effect
+            // shows at a show's start and goes at a hide's end, without the alpha
+            if (show) foreach (var fx in t.Attached) FieldEffects.Show(fx, true);
+        }
         else return false;
         mine[id] = run;
         SetProcess(true);

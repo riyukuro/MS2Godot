@@ -74,6 +74,17 @@ public sealed class FieldBuilder
     /// <summary>Visible EffectMesh entities (fountains' effect models) and every portal entity with an effect model, hidden at
     /// the load or not (portals: Ms2.Ui.PortalDraws): playing effects, drawn by world/FieldEffects.</summary>
     public readonly List<(FieldEntity entity, string archive, string entry)> EffectEntities = new();
+    /// <summary>
+    /// The AttachedObjects nifs of the built entities (FieldEntity.AttachedObjects; SceneGraphService::AttachSceneGraph puts
+    /// each under the entity's scene root): its placement composed with the entry's own transform, and the nif. Every one in
+    /// the data is an effect model (the Golden Tower plates' target ring, steam, barriers), so each plays through the effect
+    /// runtime there (world/FieldEffects.BuildAttached) and shows and hides with its entity (world/FieldTriggers.BindAttached).
+    /// STILL-OPEN: one on a moving entity (a liftable) stays at the entity's placement.
+    /// </summary>
+    public readonly List<(FieldEntity entity, Xform world, string archive, string entry)> AttachedEffects = new();
+    /// <summary>AttachedObjects entries not placed: a nif not in the asset index or outside the effect archive, or an attach
+    /// point other than the scene root (none in the data).</summary>
+    public int AttachedNotPlaced;
     /// <summary>Portal entities whose model is not an effect model: drawn (or not) by their load IsVisible alone.
     /// STILL-OPEN: their draws do not follow the CPortal's shown flag.</summary>
     public int PortalsNotFollowing;
@@ -514,6 +525,24 @@ public sealed class FieldBuilder
     /// written with 0 and 1 entries: a rotation by -pi/2 has a float cosine of -4.4e-8, not 0, and moves points off.</summary>
     public static Transform3D ZupToYup => new(new Basis(new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 1, 0)), Vector3.Zero);
 
+    /// <summary>SceneGraphService::AttachSceneGraph for each of the entity's AttachedObjects entries: the node named by the
+    /// attach point (the scene root when empty), here only the root (the point empty or the model's root name).</summary>
+    void AddAttached(FieldEntity e, ModelEntry me)
+    {
+        if (e.Raw == null || !e.Raw.Sets.ContainsKey("AttachedObjects")) return;
+        foreach (var a in e.AttachedObjects())
+        {
+            var (aa, ae) = assets.Resolve(a.Llid);
+            bool root = a.AttachPoint.Length == 0 || string.Equals(a.AttachPoint, me.Data.RootName, StringComparison.Ordinal);
+            if (aa == null || ae == null || !root || !string.Equals(aa, FieldEntity.EffectArchive, StringComparison.OrdinalIgnoreCase))
+            {
+                AttachedNotPlaced++;
+                continue;
+            }
+            AttachedEffects.Add((e, e.Transform.Compose(a.Local), aa, ae));
+        }
+    }
+
     ModelEntry Model(string llid)
     {
         if (models.TryGetValue(llid, out var me)) return me;
@@ -910,6 +939,8 @@ public sealed class FieldBuilder
                         Group(groups, llid, e, me, notReceiving.Contains(e));
                         grouped = true;            // counted when its group is placed
                     }
+                    // the entity's scene graph exists: its attached nifs go under it (CreateAttachedSceneGraphs)
+                    if (built || asEffect) AddAttached(e, me);
                 }
 
                 // DisableCollision (0x7e5f4195, DisableCollision by its uses): the client keeps the entity's actors but
