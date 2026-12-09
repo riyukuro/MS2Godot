@@ -108,7 +108,9 @@ public partial class RemoteSyncCheck : Node3D
         {
             case 60:
                 if (!stoneFx.SequenceEqual(new[] { ("land", "stone") })) fails.Add($"stone spawn landing {Fx(stoneFx)}");
-                if (!wetFx.SequenceEqual(new[] { ("land", "water") })) fails.Add($"water spawn landing {Fx(wetFx)}");
+                // the landing in water ends in SwimIdle_A, whose "walk" key sits at time 0: an activated sequence throws its keys from 0
+                // (NiControllerSequence m_bNeedFirstTextKey), so the first update of the swim idle plays that step too
+                if (!wetFx.SequenceEqual(new[] { ("land", "water"), ("walk", "water") })) fails.Add($"water spawn landing {Fx(wetFx)}");
                 if (wet.States.Cur != RemotePcStates.StateIdle || wet.States.Sub != 7) fails.Add($"water: state {wet.States.Cur} sub {wet.States.Sub}");
                 if (wet.Anim.CurrentAnimation != wet.Anims.Name(ActionAnims.Act.WaterIdle)) fails.Add($"water idle sequence {wet.Anim.CurrentAnimation}");
                 wet.PlaySkill(cast, 1f, 10200001, false, wet.Position, 0f);

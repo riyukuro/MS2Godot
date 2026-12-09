@@ -160,7 +160,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
         if (!same || restart || !Anim.IsPlaying()) Anim.Play(key, same ? 0 : Blend(key));
         if (restart) Anim.Seek(0, true);
         Anim.SpeedScale = speed;
-        currentAct = -1; currentName = key; lastPos = -1;
+        currentAct = -1; currentName = key; textKeys.Restart();
     }
 
     /// <summary>
