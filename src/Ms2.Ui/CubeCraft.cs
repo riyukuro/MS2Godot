@@ -417,7 +417,8 @@ public sealed class CubeCraftState
     /// The local owner's bird head is the host's (<see cref="UpdateGuideItem"/>, Hud.BirdHeadController).
     /// FUN_1410a77e0(this, 10) (:550) gives it the rise speed <see cref="CreateRiseSpeed"/>, and its StateFloat (state 0x24,
     /// vfunc_4 runs UpdateBand) starts in the band of that point: <see cref="FloatStep"/> lifts it into the next band.
-    /// STILL-OPEN: the model, god mode info, the guide camera focus.</summary>
+    /// The camera turns to it (vfunc_127, <see cref="GuideCameraFocus"/>, run by the game each frame).
+    /// STILL-OPEN: the model, god mode info.</summary>
     public ConstructionGuide CreateGuide(int guideId, long ownerUid, Vector3 ownerPoint, Vector3 direction, int itemId)
     {
         var g = new ConstructionGuide

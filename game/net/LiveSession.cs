@@ -3416,6 +3416,7 @@ public partial class LiveSession : Node
         CubeCraft.FloatStep(delta, guideMove.Input, guideMove.World);
         FaceOwnGuide();
         SendOwnGuideSync(delta);     // the own guides' records after the own pc's (scenestategame.cpp:1370-1375)
+        FocusOwnGuideCamera();       // CGuideObject::vfunc_127 / vfunc_128: the camera on the own guide while it exists
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
         TickCubeGuideMark();
         Portals?.Tick((uint)game.Session.ServerTick);

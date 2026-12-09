@@ -45,6 +45,40 @@ public partial class LiveSession
         player.LookAtPointMs2(g.Position, false);
     }
 
+    readonly Ms2.Ui.GuideCameraFocus guideCameraFocus = new();
+    Field.OtherCameraTarget guideCameraTarget;
+
+    /// <summary>The camera on the own construction guide (<see cref="Ms2.Ui.GuideCameraFocus"/>): CGuideObject::vfunc_127 when
+    /// the guide is made turns CameraMgr's target to it, vfunc_128 when it goes turns it back to the own pc while the guide is
+    /// still the target, SetTarget's snap only outside the follow mode. The guide's place and rotation z are read each frame;
+    /// SetTarget's FUN_1416781a0 does nothing on a guide (its records take the camera mode type from CameraMgr,
+    /// cubecraft_1.cpp:439).</summary>
+    void FocusOwnGuideCamera()
+    {
+        var f = triggerField;
+        if (f == null || !IsInstanceValid(f)) return;
+        var guide = CubeCraft.Owner is { IsLocal: true } ? CubeCraft.Guide : null;
+        bool onGuide = guideCameraTarget != null && ReferenceEquals(f.CameraTargetOther, guideCameraTarget);
+        switch (guideCameraFocus.Tick(guide, onGuide, f.CameraModeType, out bool snap))
+        {
+            case Ms2.Ui.GuideCameraFocus.Step.Focus:
+                var g = guide;
+                guideCameraTarget = new Field.OtherCameraTarget(
+                    () => new Vector3(g.Position.X, g.Position.Z, -g.Position.Y),
+                    () => g.Direction.Z,
+                    z => g.Direction = g.Direction with { Z = z },
+                    _ => { });
+                f.SetCameraTarget(guideCameraTarget, snap);
+                if (LiveCheck) GD.Print($"live: camera on construction guide {g.Id} (snap {snap})");
+                break;
+            case Ms2.Ui.GuideCameraFocus.Step.Return:
+                guideCameraTarget = null;
+                f.SetCameraTarget(null, snap);
+                if (LiveCheck) GD.Print($"live: camera back on the own pc (snap {snap})");
+                break;
+        }
+    }
+
     readonly Ms2.Net.Packets.GuideObjectSyncOut constructionGuideSyncOut = new() { Kind = (short)Ms2.Net.Packets.GuideObjectMessage.TypeConstruction };
 
     /// <summary>CGuideObject::vfunc_126 (@0x1410a1340, cubecraft_1.cpp:419-447) for the own construction guide, from the scene
