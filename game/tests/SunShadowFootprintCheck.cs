@@ -8,11 +8,11 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Field check (res://tests/sun_shadow_footprint.tscn) of a standing player's sun shadow on flat ground, in world units,
 /// against the client's. It opens field.tscn (args after `--`: --field XBLOCK --spawn x,y,z --dir SHOTDIR --label NAME
-/// [--view DIST] [--hold FRAMES] [--shadow-level N] [--blur B] [--shot PNG [--keep-hdr]] [--measure-only]; the shadow option
+/// [--view DIST [--pitch DEG]] [--hold FRAMES] [--shadow-level N] [--blur B] [--shot PNG [--keep-hdr]] [--measure-only]; the shadow option
 /// is set to N, default 3, so the sun and the player cast, and HDR is off, since its glow widens every edge on screen by
 /// about 2 units at distance 400 and the quadrature below does not remove it; --blur B sets the sun's ShadowBlur to B once the field
 /// is in (the hold and the second pair draw with it), for a sweep or a perf pair; --shot saves the settled frame with the player drawn, for a side by side with the
-/// client, and --keep-hdr leaves the option file's HDR for it, which makes the measured rise wider), waits for the load, the camera distance and a fixed settle (plus
+/// client (--pitch sets the camera angle to the client's), and --keep-hdr leaves the option file's HDR for it, which makes the measured rise wider), waits for the load, the camera distance and a fixed settle (plus
 /// --hold frames, for a GPU profile), pauses the tree (the idle pose holds) and draws two frame pairs: the player's casters
 /// drawn as shadow only with the rest of the player not drawn, then the player not drawn at all. The pair's ratio is the
 /// player's shadow alone (static shadows, the floor's pattern and the body cancel out), sampled on a ground grid every half
@@ -39,6 +39,7 @@ public partial class SunShadowFootprintCheck : Node
     int frames, wait = -1, phase, hold, shadowLevel = 3;
     string dir = "", label = "footprint";
     float view = -1, sunBlur, blurOverride = -1;
+    float? pitch;
     int atlas;
     bool measureOnly, keepHdr;
     string shot;
@@ -61,6 +62,7 @@ public partial class SunShadowFootprintCheck : Node
             if (args[i] == "--dir") dir = args[i + 1];
             if (args[i] == "--label") label = args[i + 1];
             if (args[i] == "--view") view = float.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+            if (args[i] == "--pitch") pitch = float.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
             if (args[i] == "--hold") hold = int.Parse(args[i + 1]);
             if (args[i] == "--shadow-level") shadowLevel = int.Parse(args[i + 1]);
             if (args[i] == "--shot") shot = args[i + 1];
@@ -88,7 +90,7 @@ public partial class SunShadowFootprintCheck : Node
         {
             if (Field.LoadComplete && GetTree().CurrentScene is Field f)
             {
-                if (view > 0) f.SetCameraView(view, null, null);
+                if (view > 0) f.SetCameraView(view, pitch, null);
                 if (blurOverride >= 0 && FindSun(f) is { } lit) lit.ShadowBlur = blurOverride;
                 wait = Settle + Math.Max(hold, 0);
             }
@@ -230,7 +232,7 @@ public partial class SunShadowFootprintCheck : Node
             float ratio = own.Width / Math.Max(own.Length, 1e-3f);
             if (ratio > MaxWidthOverLength) fails.Add($"width/length {ratio:F3} > {MaxWidthOverLength}");
         }
-        GD.Print($"sun shadow footprint: {(fails.Count == 0 ? "OK" : "FAIL " + string.Join("; ", fails))}");
+        GD.Print($"sun shadow footprint: {(measureOnly ? "measured, no verdict" : fails.Count == 0 ? "OK" : "FAIL " + string.Join("; ", fails))}");
         return fails.Count == 0;
     }
 
