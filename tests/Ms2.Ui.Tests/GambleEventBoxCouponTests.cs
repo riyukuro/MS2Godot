@@ -463,4 +463,25 @@ public class GambleEventBoxCouponTests
         Assert.That(boundIcon, Is.EqualTo(expectedIcon), "bind should pass the pet's item icon path");
         Assert.That(boundIcon, Is.Not.EqualTo(badge.Data.IconPath), "bind must not pass badge 70100000's missing Data.IconPath");
     }
+
+    [Test]
+    [GameData]
+    public void TheBoxEndsOnTheTalkWindowsLowerCut()
+    {
+        // vfunc_43 (@0x1419353c0, uigambledialog.cpp:98-118): lower cut n != -1 -> Align(1, 0, n - ceil(height)), else Align(1, 0, 0).
+        var c = new GambleDialogController();
+        var (host, _) = Load(c);
+        double Y() => Rt.ToNumber(host.Get(host.Entity, "y"));
+        c.LowerCutGlobalY = () => -1;
+        c.Layout(1280, 720);
+        double flush = Y();
+        double h = Math.Ceiling(Rt.ToNumber(host.Get(host.Entity, "height")));
+        c.LowerCutGlobalY = () => 600;
+        c.Layout(1280, 720);
+        Assert.That(Y() - flush, Is.EqualTo(600 - h).Within(0.01), "n - GetHeightCeil below the unplaced position");
+        c.LowerCutGlobalY = () => -1;
+        c.Layout(1280, 720);
+        Assert.That(Y(), Is.EqualTo(flush).Within(0.01), "no talk window: Align(1, 0, 0)");
+        Assert.That(host.RT.Errors, Is.Empty);
+    }
 }

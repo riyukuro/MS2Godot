@@ -23,6 +23,7 @@ public partial class HudScene
         CloseGambleMovie();
         var c = new GambleDialogController
         {
+            LowerCutGlobalY = () => Ms2Godot.World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
             RewardItems = () => (IReadOnlyList<Ms2.Ui.Items.Item>)(Ms2Godot.World.NpcTalk.Current?.TalkRewardData?.Items ?? new List<Ms2.Ui.Items.Item>()),
             ClearReward = () => Ms2Godot.World.NpcTalk.Current?.TalkRewardData?.Clear(),
             SendTalkNext = () => live.SendTalk(new NpcTalkNextRequest(0)),     // SendNpcTalkMode2(0)
