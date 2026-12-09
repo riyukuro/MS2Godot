@@ -1280,8 +1280,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     int sunAtlas;
     float sunQualityRadius;
 
-    /// <summary>Sets the sun's ShadowBlur so its filter disk is <see cref="SunPcfRadius"/> units on the fitted map; again
-    /// only when the camera's fov or the view's aspect changes.</summary>
+    /// <summary>Sets the sun's ShadowBlur so its filter disk is <see cref="SunPcfRadius"/> units on the fitted map: once the
+    /// sun is made, then from <see cref="RasterOrigin"/>, which every fov change and view resize calls; the fov/aspect
+    /// compare only skips a call that changes neither.</summary>
     void FitSunBlur()
     {
         if (sunLight == null || !sunLight.ShadowEnabled || camera == null) return;
@@ -1937,6 +1938,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         camera.Projection = Camera3D.ProjectionType.Frustum;
         camera.Size = size;
         camera.FrustumOffset = new Vector2(-0.5f * px, 0.5f * px);
+        FitSunBlur();   // every fov change and view resize comes through here
     }
 
     /// <summary>The half width and half height of the near plane the blocked check casts from: CTargetCameraMode::vfunc_38
@@ -2128,7 +2130,6 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             }
             if (TriggerCamera?.MoveOn == true) MoveCamera((float)delta);
             else if (cameraMoveShown) MoveFovBack();
-            FitSunBlur();
             if (targetSubMode)
             {
                 // STILL-OPEN: what the client's move input reads of the camera in the local mode; here the shown camera's
