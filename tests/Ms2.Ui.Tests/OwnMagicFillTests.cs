@@ -46,7 +46,7 @@ public class OwnMagicFillTests
         PartyId = party,
     };
 
-    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false);
+    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false, Pc: true);
 
     static List<SkillDamageTarget> Tags(params int[] targets) =>
         targets.Select((id, i) => new SkillDamageTarget(100 + i, id, (byte)i, Array.Empty<SkillDamageLink>())).ToList();
@@ -77,7 +77,7 @@ public class OwnMagicFillTests
         m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, Tags(9), 0, MagicPathTable.Empty, null);
         var sends = new List<SkillHitRequest>();
         var sounds = new List<MagicHitSound>();
-        m.Tick(0, 0, new MagicOwner(Vector3.Zero, 0, true, false, false, WeaponMaterial: 8), objects, KeptCastRecords.Of(r), null, sends, () => 0, null,
+        m.Tick(0, 0, new MagicOwner(Vector3.Zero, 0, true, false, false, Pc: true, WeaponMaterial: 8), objects, KeptCastRecords.Of(r), null, sends, () => 0, null,
             pkMode: true, hitSounds: sounds);
         Assert.That(sends.Single().Targets.Select(t => t.Id), Is.SupersetOf(new[] { 9, 11 }));
         Assert.That(sounds, Is.EquivalentTo(new[] { new MagicHitSound(3, 6, mob.Position), new MagicHitSound(3, 1, objects[2].Position) }));

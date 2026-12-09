@@ -37,7 +37,7 @@ public class OwnTagMagicEndTests
     static List<SkillDamageTarget> Tags(params byte[] hits) =>
         hits.Select(h => new SkillDamageTarget(1, 2, h, Array.Empty<SkillDamageLink>())).ToList();
 
-    static MagicOwner Owner(bool local = true, bool dead = false) => new(Vector3.Zero, 0, local, dead, false);
+    static MagicOwner Owner(bool local = true, bool dead = false) => new(Vector3.Zero, 0, local, dead, false, Pc: true);
 
     static int Tick(OwnTagMagics m, int now, List<SkillSplashRequest> splashes, List<MagicEndEffect> fx = null, bool local = true,
         int lead = 0, bool dead = false) =>

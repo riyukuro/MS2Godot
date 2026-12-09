@@ -29,7 +29,7 @@ public class MagicDestroyStateTests
         Id = Target, Position = At, Body = SkillHit.NpcBody(100, 80, 120, At, 0), Kind = HitKind.Npc, Hp = 100,
     };
 
-    static readonly MagicOwner Owner = new(Vector3.Zero, 0, false, false, false);
+    static readonly MagicOwner Owner = new(Vector3.Zero, 0, false, false, false, Pc: true);
 
     /// <summary>Ticks every 10 ms from the start up to 60 s until the magic is in state 3 or gone; the tick it got there,
     /// or -1.</summary>

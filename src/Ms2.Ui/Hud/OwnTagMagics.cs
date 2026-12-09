@@ -11,9 +11,10 @@ namespace Ms2.Ui.Hud;
 /// 0 without one: the hit sound's attack material when the attack has none (CMagic::PlayHitEffects).
 /// <paramref name="Sight"/> is the field's sight range and the local player's position, the end effects' distance cull.
 /// <paramref name="Pc"/> is whether the owner is a PC (WorldService::FUN_141bd19d0 kind 1 or 3), which alone stops a flight at
-/// the row's distance (CMagic::FUN_14145ec50, magicdata.cpp:983-996); false for an npc, a pet or a gone owner.</summary>
-public readonly record struct MagicOwner(Vector3 Position, float RotZ, bool LocalPlayer, bool Dead, bool Stunned, int WeaponMaterial = 0,
-    FieldSight Sight = default, bool Pc = true);
+/// the row's distance (CMagic::FUN_14145ec50, magicdata.cpp:983-996); false for an npc, a pet or a gone owner. Every caller
+/// names it: a new owner kind must not take the PC stop by default.</summary>
+public readonly record struct MagicOwner(Vector3 Position, float RotZ, bool LocalPlayer, bool Dead, bool Stunned, bool Pc,
+    int WeaponMaterial = 0, FieldSight Sight = default);
 
 /// <summary>One hit sound an own magic's fill plays (CEffectService::PlayHitSound, effectservice.cpp:1355): the attack and
 /// defence materials the hit sound table pairs, at the hit object's position (client space), at <paramref name="Volume"/>.</summary>

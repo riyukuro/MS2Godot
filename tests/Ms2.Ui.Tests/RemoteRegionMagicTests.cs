@@ -25,7 +25,7 @@ public class RemoteRegionMagicTests
         new() { Id = OwnerId, Position = Vector3.Zero, Body = SkillHit.PlayerBody(Vector3.Zero, 0), IsOwner = true, Kind = HitKind.Pc, Team = 1, Hp = 1 },
     };
 
-    static readonly MagicOwner Owner = new(Vector3.Zero, 0, false, false, false);
+    static readonly MagicOwner Owner = new(Vector3.Zero, 0, false, false, false, Pc: true);
 
     static SkillDamage Damage() => new()
     {

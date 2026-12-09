@@ -53,7 +53,7 @@ public class OwnArrowMagicTests
         Id = 42, Position = p, Body = SkillHit.PlayerBody(p, 0), IsOwner = true, Kind = HitKind.Pc, Team = 1, Hp = 1,
     };
 
-    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false);
+    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false, Pc: true);
 
     static readonly List<SkillDamageTarget> OneRecord = new() { new SkillDamageTarget(7, 0, 0, Array.Empty<SkillDamageLink>()) };
 
@@ -98,7 +98,7 @@ public class OwnArrowMagicTests
             var m = new OwnTagMagics { HitVolume = 0.7f };
             m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, tags, T, Paths(Linear), _ => Vector3.Zero, ownerId: 42, objects: objects);
             var sounds = new List<MagicHitSound>();
-            var owner = new MagicOwner(Vector3.Zero, 0, local, false, false, WeaponMaterial: 5);
+            var owner = new MagicOwner(Vector3.Zero, 0, local, false, false, Pc: true, WeaponMaterial: 5);
             for (int t = 0; t <= 400; t += 100)
                 m.Tick(T + t, 0, owner, objects, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null, hitSounds: sounds);
             if (local) Assert.That(sounds, Is.EqualTo(new[] { new MagicHitSound(5, 4, mob.Position, 0.7f) }));
@@ -391,7 +391,7 @@ public class OwnArrowMagicTests
         // FUN_141465b30 and FUN_1417e9d20 test no death: an arrow in flight when its owner dies still sends its hit
         var r = Record();
         var m = Add(r, Paths(Linear));
-        var dead = new MagicOwner(Vector3.Zero, 0, true, true, false);
+        var dead = new MagicOwner(Vector3.Zero, 0, true, true, false, Pc: true);
         var objects = new[] { Me, Mob(9, 0, -250) };
         var sends = new List<SkillHitRequest>();
         m.Tick(T + 0, 0, dead, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
@@ -544,7 +544,7 @@ public class OwnArrowMagicTests
         // attack with a cubeMagicPathID and FUN_141464410 (the owner the local player) send the splash at the end
         var r = Record(attack: " cubeMagicPathID=\"1\"");
         var m = Add(r, Paths(Linear + path));
-        var owner = new MagicOwner(Vector3.Zero, 0, local, false, false);
+        var owner = new MagicOwner(Vector3.Zero, 0, local, false, false, Pc: true);
         var objects = hit ? new[] { Me, Mob(9, 0, -250) } : new[] { Me };
         var splashes = new List<SkillSplashRequest>();
         foreach (int t in new[] { 0, 100, 400, 500 })

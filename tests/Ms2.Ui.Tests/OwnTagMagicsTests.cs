@@ -32,7 +32,7 @@ public class OwnTagMagicsTests
     static List<SkillDamageTarget> Tags(params byte[] hits) =>
         hits.Select(h => new SkillDamageTarget(1, 2, h, Array.Empty<SkillDamageLink>())).ToList();
 
-    static MagicOwner Owner(bool local = true, bool dead = false, bool stunned = false) => new(Vector3.Zero, 0, local, dead, stunned);
+    static MagicOwner Owner(bool local = true, bool dead = false, bool stunned = false) => new(Vector3.Zero, 0, local, dead, stunned, Pc: true);
 
     [Test]
     public void PathsPickTheRowModuloTheCount()

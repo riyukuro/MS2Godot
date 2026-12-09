@@ -53,7 +53,7 @@ public partial class MagicControlSteerCheck : Node
         Check(magics.Add(skill, attack, new CastRecord { CastId = Tag, Position = at },
             new List<SkillDamageTarget> { new(0x7701, 0, 0, System.Array.Empty<SkillDamageLink>()) }, t, tables.MagicPaths,
             _ => System.Numerics.Vector3.Zero, ownerId: Me, objects: Objects) == 1, "the arrow magic is made");
-        var owner = new MagicOwner(System.Numerics.Vector3.Zero, 0, true, false, false);
+        var owner = new MagicOwner(System.Numerics.Vector3.Zero, 0, true, false, false, Pc: true);
 
         var fwd = player.SteerDirection(new Vector2(0, 1));
         // Godot forward (-1, 0, 0) at yaw 90 is game (-1, 0, 0) (game = (gx, -gz, gy))
