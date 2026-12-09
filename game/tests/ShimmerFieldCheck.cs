@@ -148,10 +148,15 @@ public partial class ShimmerFieldCheck : Node
         // a shimmer mesh entering the screen turns the target on and, in mode 0, asks the bloom for the scene depth; leaving
         // it turns both off again (the depth of field step keeps its own ask): a resolved depth costs GPU every frame
         var bloomFx = cam.Compositor?.CompositorEffects.Count > 0 ? cam.Compositor.CompositorEffects[0] as Ms2Bloom : null;
+        // in mode 1 the target follows the near box: the box is put at the probe, placed far below the field so no field
+        // haze on screen lies in it, and leaving takes the target off at once (not at the next frame's Near)
         var probe = new Node3D();
         f.AddChild(probe);
+        var probeAt = new Vector3(0, -100000, 0);
+        probe.GlobalPosition = probeAt;
         var watch = ShimmerPass.Watch(probe, new Aabb(Vector3.One * -1, Vector3.One * 2));
         watch.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenEntered);
+        ShimmerPass.Near(probeAt, 600, 450);
         bool drawn = f.Shimmer.Active, depthOn = bloomFx?.AccessResolvedDepth == true;
         // the per-frame work (the near box with a boss tracked, the shimmer target following the camera) allocates nothing
         long bytes = CheckAlloc.Least(() =>
@@ -159,7 +164,7 @@ public partial class ShimmerFieldCheck : Node
             for (int i = 0; i < 1000; i++)
             {
                 Field.ShimmerScale(Vector3.Zero, 200, 3);
-                ShimmerPass.Near(Vector3.Zero, 600, 450);
+                ShimmerPass.Near(probeAt, 600, 450);
                 if (drawn) f.Shimmer._Process(0);
             }
         });
@@ -282,7 +287,27 @@ public partial class ShimmerFieldCheck : Node
         var scene = EffectScene.Load(Ms2.Formats.Nif.NifFile.Load(mb.Spec, f.Packs.Read(arc, ParticleEffect)));
         particleFx = new Ms2Godot.Net.EffectInstance(scene, mb, 1e7f, 1) { FileSpace = Transform3D.Identity, Name = "ShimmerParticles" };
         f.AddChild(particleFx);
-        particleFx.GlobalPosition = new Vector3(1234, 56, -789);
+        // with a local player in mode 1 the field tests the box around that player every frame: the effect goes where the
+        // player stands (the camera stays on it) and the verdict case moves the player
+        verdictPlayer = f.ShimmerShown.X == 1 ? LocalPlayer(f) : null;
+        particleFx.GlobalPosition = verdictPlayer?.GlobalPosition ?? new Vector3(1234, 56, -789);
+    }
+
+    static Player LocalPlayer(Node n)
+    {
+        if (n is Player p) return p;
+        foreach (var c in n.GetChildren())
+            if (LocalPlayer(c) is { } found) return found;
+        return null;
+    }
+
+    // the player at (or far above) a particle system's centre: the local player itself where the field tests the box around
+    // it each frame (mode 1 with a player), the box put there where nothing else does; read a few frames later
+    void PlayerAt(Vector3 at)
+    {
+        if (verdictPlayer == null) { ShimmerPass.Near(at, 600, 450); return; }
+        verdictPlayer.GlobalPosition = at;
+        verdictPlayer.Velocity = Vector3.Zero;
     }
 
     // the near test's instance parameters of each spawned system as last read, and their changes over the frames: with the
@@ -313,6 +338,8 @@ public partial class ShimmerFieldCheck : Node
     }
 
     ShimmerWatch verdictWatch;
+    Player verdictPlayer;
+    Vector3 verdictPlayerWas;
     bool verdictEntered, verdictNearDrawn, verdictFarDrawn;
     float verdictNear, verdictFar;
     int verdictBefore;
@@ -355,8 +382,8 @@ public partial class ShimmerFieldCheck : Node
         verdictBefore = ShimmerPass.Seen;
         verdictWatch.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenEntered);
         verdictEntered = ShimmerPass.Seen > verdictBefore;
-        ShimmerPass.Near(verdictWatch.Centre, 600, 450);
-        verdictNearDrawn = f.Shimmer.Active;
+        if (verdictPlayer != null) verdictPlayerWas = verdictPlayer.GlobalPosition;
+        PlayerAt(verdictWatch.Centre);
     }
 
     void VerdictStep(Field f)
@@ -366,21 +393,23 @@ public partial class ShimmerFieldCheck : Node
         {
             // the player far above it: the target off and the verdict outside
             verdictNear = Outside(m);
-            ShimmerPass.Near(verdictWatch.Centre + new Vector3(0, 100000, 0), 600, 450);
-            verdictFarDrawn = f.Shimmer.Active;
+            verdictNearDrawn = f.Shimmer.Active;
+            PlayerAt(verdictWatch.Centre + new Vector3(0, 100000, 0));
             return;
         }
         if (wait < 36) return;
         verdictFar = Outside(m);
+        verdictFarDrawn = f.Shimmer.Active;
         if (verdictEntered) verdictWatch.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenExited);
         if (f.Shimmer.Enabled && (!verdictNearDrawn || verdictFarDrawn) || verdictNear != 0 || verdictFar != 1)
             fails.Add($"a shimmer particle system with the player at its centre: target drawn {verdictNearDrawn}, shimmer_outside {verdictNear} (want 0); far above it: drawn {verdictFarDrawn}, shimmer_outside {verdictFar} (want 1)");
-        summary += $", the player at a system's centre drawn {verdictNearDrawn} outside {verdictNear}, far drawn {verdictFarDrawn} outside {verdictFar}";
+        summary += $", the {(verdictPlayer != null ? "local player" : "box")} at a system's centre drawn {verdictNearDrawn} outside {verdictNear}, far drawn {verdictFarDrawn} outside {verdictFar}";
         EndCentre(f);
     }
 
     void EndCentre(Field f)
     {
+        if (verdictPlayer != null && verdictWatch != null) PlayerAt(verdictPlayerWas);
         ShimmerPass.NearTest = f.ShimmerShown.X == 1;
         particleFx?.QueueFree();
         step = 0;

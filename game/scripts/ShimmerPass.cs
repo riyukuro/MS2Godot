@@ -88,7 +88,14 @@ public partial class ShimmerPass : SubViewport
         else
         {
             if (!seen.Remove(w)) return;
-            if (seen.Count == 0) anyNear = false;
+            // the one that left may have been the near one: the rest decide now, not at the next Near
+            if (anyNear)
+            {
+                anyNear = false;
+                if (nearTest)
+                    foreach (var s in seen)
+                        if (s.Near()) { anyNear = true; break; }
+            }
         }
         foreach (var p in live) p.Refresh();
     }
