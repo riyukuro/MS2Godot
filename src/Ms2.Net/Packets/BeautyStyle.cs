@@ -5,7 +5,7 @@ using Ms2.Net.Wire;
 
 namespace Ms2.Net.Packets;
 
-/// <summary>One saved style of mode 0xf: the item (id, uid, creation time, then its body read by CItem::ReadProxyFromPacket, item.cpp:806) and its style slot (i32, CItem::SetSlot).</summary>
+/// <summary>One saved style of mode 0xf: the hair (id, uid, creation time, then its proxy read by CItem::ReadProxyFromPacket, item.cpp:806) and its style slot (i32, CItem::SetSlot).</summary>
 public sealed record BeautyStyleItem(int StyleSlot, EquipItem Item);
 
 /// <summary>
@@ -13,7 +13,7 @@ public sealed record BeautyStyleItem(int StyleSlot, EquipItem Item);
 /// 2: the shop mode (byte, m_26c) and the shop (<see cref="BeautyShopData"/>, m_1b8.Read); 0xd: the saved list is cleared (nothing read);
 /// 0xe: the expected style count (u16, m_294), the list is reserved and marked as arrived (m_260);
 /// 0x14: the extend type (byte) and the extended slot count (u16); 0xf: a count (u16), then per style the item id (i32), uid (i64),
-/// style slot (i32), creation time (i64) and the item body; the dialog starts InitData when the list reaches the expected count;
+/// style slot (i32), creation time (i64) and the hair proxy (colour and hair floats); the dialog starts InitData when the list reaches the expected count;
 /// 0x10 and 0x11: the saved item's uid (i64), the new uid (i64), the slot (byte) and the time (i64), read only after the gate
 /// (<c>vfunc_55() || m_30 == 0</c> returns early, so a closed dialog reads nothing: every packet is its own buffer, so reading them all is harmless);
 /// 0x12: the removed uid (i64); 8: the result code (i32); 0x15 reads nothing.
@@ -30,9 +30,8 @@ public sealed record BeautyStylePacket(int Mode) {
     public static BeautyStylePacket Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
 
     /// <summary>
-    /// <see cref="Read(ByteReader)"/> for a profile. GMS2 mode 0xf (upstream BeautyPacket.StartList / the saved hair list) lists each style as
+    /// <see cref="Read(ByteReader)"/> for a profile. Every mode is the same on both profiles: mode 0xf lists each style as
     /// item id, uid, style slot, creation time and a hair appearance (<see cref="ItemReader.ReadHairAppearance"/>), not an item body.
-    /// Every other mode is the same on both profiles.
     /// </summary>
     public static BeautyStylePacket Read(ByteReader r, ProtocolProfile profile) {
         var p = new BeautyStylePacket(r.ReadByte());
@@ -45,9 +44,10 @@ public sealed record BeautyStylePacket(int Mode) {
                 p.Styles = new BeautyStyleItem[n];
                 for (int i = 0; i < n; i++) {
                     int id = r.ReadInt(); long uid = r.ReadLong(); int slot = r.ReadInt(); long time = r.ReadLong();
-                    var it = profile.IsGms2
-                        ? ItemReader.ReadHairAppearance(r, id)
-                        : ItemReader.ReadItem(r, id, 1);   // CItem::FUN_140523c40(id, 1, 0), then ReadProxyFromPacket
+                    // CItem::FUN_140523c40(id, 1, 0), then CItem::ReadProxyFromPacket (item.cpp:806), which reads only the
+                    // extra data's proxy: for a hair CHairExtraData::vfunc_6 (itemextradata.cpp:659), the colour then
+                    // 2 x (float, vec3, vec3). No item body follows.
+                    var it = ItemReader.ReadHairAppearance(r, id);
                     it.Uid = uid; it.CreationTime = time;
                     p.Styles[i] = new BeautyStyleItem(slot, it);
                 }

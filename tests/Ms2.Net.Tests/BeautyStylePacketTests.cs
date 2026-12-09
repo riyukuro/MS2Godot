@@ -30,15 +30,32 @@ public class BeautyStylePacketTests
         Assert.That(Read(w).Mode, Is.EqualTo(0x15));
     }
 
-    [Test] public void Mode0xfReadsEachSavedStyleWithItsBody() {
+    /// <summary>
+    /// Mode 0xf as the server writes it: per style the id, uid, slot and creation time, then only the hair proxy
+    /// (CItem::ReadProxyFromPacket, item.cpp:806 -> CHairExtraData::vfunc_6, itemextradata.cpp:659): the colour, then
+    /// 2 x (length, two positions). Both profiles read it so; a whole item body read here runs past the end.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Mode0xfReadsEachSavedStyleWithItsHairProxy(bool gms2) {
         var w = new ByteWriter(); w.WriteByte(0xf); w.WriteShort(2);
         for (int i = 0; i < 2; i++) {
             w.WriteInt(10200000 + i); w.WriteLong(100 + i); w.WriteInt(i); w.WriteLong(5000 + i);
-            ItemReader.WriteEmptyBody(w, 1);
+            var c = new Rgba((byte) (10 + i), 20, 30, 0xff);
+            w.WriteEquipColor(new EquipColor(c, c, c, 3 + i, 100000000 + i));
+            for (int f = 0; f < 14; f++) w.WriteFloat(i * 100 + f);
         }
-        var p = Read(w);
+        var r = new ByteReader(w.Buffer[..w.Length]);
+        var p = BeautyStylePacket.Read(r, gms2 ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525);
+        Assert.That(r.Available, Is.EqualTo(0), "each style ends after its 76-byte hair proxy");
         Assert.That(p.Styles.Length, Is.EqualTo(2));
-        Assert.That((p.Styles[1].StyleSlot, p.Styles[1].Item.Id, p.Styles[1].Item.Uid, p.Styles[1].Item.CreationTime), Is.EqualTo((1, 10200001, 101L, 5001L)));
+        for (int i = 0; i < 2; i++) {
+            var s = p.Styles[i];
+            Assert.That((s.StyleSlot, s.Item.Id, s.Item.Uid, s.Item.CreationTime, s.Item.Slot),
+                Is.EqualTo((i, 10200000 + i, 100L + i, 5000L + i, EquipSlot.HR)));
+            Assert.That((s.Item.Color.Primary.B, s.Item.Color.Index, s.Item.Color.PaletteId), Is.EqualTo((10 + i, 3 + i, 100000000 + i)));
+            Assert.That(s.Item.Appearance, Is.EqualTo(Enumerable.Range(0, 14).Select(f => (float) (i * 100 + f)).ToArray()));
+        }
     }
 
     [Test] public void SaveRemoveAndResultModesReadTheirFields() {
