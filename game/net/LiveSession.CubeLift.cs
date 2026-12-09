@@ -24,6 +24,27 @@ public partial class LiveSession
         cubeGuideMark.Follow(CubeCraft.InCubeMode ? CubeCraft.Current : null);
     }
 
+    /// <summary>The own construction guide's move input (StateFloat::vfunc_8, statefloat.cpp:89-97: vfunc_22 of the guide's own
+    /// Unk_PCMove::FUN_141683900, unit_141682f80.cpp:426-436): the move keys while a guide is out, as m_pos98 (x +1 left,
+    /// y +1 forward) and as the camera-turned world direction (CalcMoveDirectionNoYaw). The guide's own move gate
+    /// (FUN_141683ef0, :495-519) shuts it while the own pc is dead or the keys are held back (MoveInput.Blocked); the own
+    /// pc's gate is shut in cube mode 1 instead (<see cref="Player"/> Step), so the keys move the guide only.</summary>
+    (System.Numerics.Vector3 Input, System.Numerics.Vector3 World) OwnGuideMove()
+    {
+        if (CubeCraft.Guide == null || player == null || !IsInstanceValid(player) || Me.Dead) return default;
+        var k = Movement.MoveInput.Read().Move;
+        if (k == Vector2.Zero) return default;
+        return (new System.Numerics.Vector3(-k.X, k.Y, 0f), player.SteerDirection(k));
+    }
+
+    /// <summary>CConstructionGuideObject::vfunc_53 (@0x1410a3e70, cubecraft_1.cpp:904-906): each tick a local guide turns its
+    /// owner toward it (PCBase::LookAtPoint with no snap).</summary>
+    void FaceOwnGuide()
+    {
+        if (CubeCraft.Guide is not { } g || CubeCraft.Owner is not { IsLocal: true } || player == null || !IsInstanceValid(player)) return;
+        player.LookAtPointMs2(g.Position, false);
+    }
+
     /// <summary>ClientConstants CubeLiftHeightLimitUp / CubeLiftHeightLimitDown (2 each when the tables do not set them;
     /// unit_1402ab440_constantsblocks.cpp:901-902).</summary>
     (int Up, int Down)? liftLimits;

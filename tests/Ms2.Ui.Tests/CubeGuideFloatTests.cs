@@ -77,4 +77,69 @@ public class CubeGuideFloatTests
         Assert.That(GuideLayer(c), Is.EqualTo(4));
         Assert.That(c.Guide.RiseSpeed, Is.EqualTo(10f));
     }
+
+    [Test]
+    public void TheGuideFliesAlongTheMoveDirection()
+    {
+        var c = BuildMode(new Owner { Point = At(10, 11, 1) }, Plot());
+        Settle(c);
+        var start = c.Guide.Position;
+        var forward = new Vector3(0f, 1f, 0f);
+        // StateFloat::vfunc_3: the camera-turned input x 3.5 x dt in the move's units, x 100 in the field's
+        for (int i = 0; i < 30; i++) Assert.That(c.FloatStep(1.0 / 60, forward, Vector3.UnitX), Is.True);
+        Assert.That(c.Guide.Position.X - start.X, Is.EqualTo(CubeCraftState.GuideMoveSpeed * 100f * 0.5f).Within(0.01f));
+        Assert.That(c.Guide.Position.Y, Is.EqualTo(start.Y));
+        Assert.That(c.Guide.Position.Z, Is.EqualTo(start.Z), "a settled guide keeps its height");
+        Assert.That(c.Guide.MoveInput, Is.EqualTo(forward), "m_pos98 keeps the input, not the world step");
+        Assert.That(c.Guide.Busy, Is.False);
+        c.Update();
+        Assert.That(c.Current.Cell.X, Is.EqualTo(11 * 150f), "the craft's cell follows the flown guide");
+        // no input: no step
+        var at = c.Guide.Position;
+        Assert.That(c.FloatStep(1.0 / 60), Is.False);
+        Assert.That(c.Guide.Position, Is.EqualTo(at));
+        Assert.That(c.Guide.MoveInput, Is.EqualTo(Vector3.Zero));
+    }
+
+    [Test]
+    public void TheGuideStopsAtTheEdgeOfTheBuildCells()
+    {
+        var c = BuildMode(new Owner { Point = At(11, 11, 1) }, Plot());
+        Settle(c);
+        // three seconds east: past the plot's last column (12), each step out is put back (vfunc_68)
+        for (int i = 0; i < 180; i++) c.FloatStep(1.0 / 60, Vector3.UnitY, Vector3.UnitX);
+        Assert.That(c.Guide.Busy, Is.True, "the undone step marks the guide busy");
+        var map = c.BuildContext.Cubes;
+        Assert.That(map.InBuildCells(c.Guide.Position, 0f, 200f, 0), Is.True, "held over the last build column");
+        Assert.That(map.InBuildCells(c.Guide.Position + new Vector3(CubeCraftState.GuideMoveSpeed * 100f / 60f, 0f, 0f), 0f, 200f, 0), Is.False);
+        // back west the step is taken again and the busy mark goes
+        Assert.That(c.FloatStep(1.0 / 60, -Vector3.UnitY, -Vector3.UnitX), Is.True);
+        Assert.That(c.Guide.Busy, Is.False);
+    }
+
+    [Test]
+    public void TheFlightAndTheRiseGoInOneStep()
+    {
+        var c = BuildMode(new Owner { Point = At(11, 11, 1) }, Plot());
+        var start = c.Guide.Position;
+        Assert.That(c.FloatStep(0.01, Vector3.UnitY, Vector3.UnitY), Is.True);
+        Assert.That(c.Guide.Position.Y - start.Y, Is.EqualTo(CubeCraftState.GuideMoveSpeed).Within(0.001f));
+        Assert.That(c.Guide.Position.Z - start.Z, Is.EqualTo(CubeCraftState.CreateRiseSpeed).Within(0.001f));
+        // the move of a remote owner's guide is its sync's, not the step's
+        var r = BuildMode(new Owner { Point = At(11, 11, 1), IsLocal = false }, Plot());
+        var rs = r.Guide.Position;
+        Assert.That(r.FloatStep(0.01, Vector3.UnitY, Vector3.UnitY), Is.False);
+        Assert.That(r.Guide.Position, Is.EqualTo(rs));
+    }
+
+    [Test]
+    public void TheFlightStepAllocatesNothing()
+    {
+        var c = BuildMode(new Owner { Point = At(11, 11, 1) }, Plot());
+        Settle(c);
+        c.FloatStep(1.0 / 60, Vector3.UnitY, Vector3.UnitX);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) c.FloatStep(1.0 / 60, i % 2 == 0 ? Vector3.UnitY : -Vector3.UnitY, i % 2 == 0 ? Vector3.UnitX : -Vector3.UnitX);
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+    }
 }

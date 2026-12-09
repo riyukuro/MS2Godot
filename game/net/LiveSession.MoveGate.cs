@@ -8,8 +8,8 @@ public partial class LiveSession
     /// unit_141682f80.cpp:510: <see cref="Ms2.Ui.Skills.AdditionalBuffList.IsStunned"/>, which stays until the list's next
     /// sum), not in cube mode 1. The action key's taxi, hold and
     /// hold pc polls ask it. False without the own pc in the field.
-    /// STILL-OPEN: the move and jump keys still read only the input part (<see cref="Movement.MoveInput.Blocked"/>); the
-    /// cube craft drives the move in cube mode, where the full gate is closed.
+    /// STILL-OPEN: the move and jump keys still read only the input part (<see cref="Movement.MoveInput.Blocked"/>) and the
+    /// cube mode 1 part (Player Step, where the construction guide takes the keys: <see cref="OwnGuideMove"/>).
     /// </summary>
     public bool MoveGatePasses() =>
         player != null && IsInstanceValid(player)
