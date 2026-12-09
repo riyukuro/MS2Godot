@@ -13,7 +13,7 @@ namespace Ms2Godot.Tests;
 /// about 2 units at distance 400 and the quadrature below does not remove it; --blur B sets the sun's ShadowBlur to B once the field
 /// is in (the hold and the second pair draw with it), for a sweep or a perf pair; --shot saves the settled frame with the player drawn, for a side by side with the
 /// client (--pitch sets the camera angle to the client's), and --keep-hdr leaves the option file's HDR for it, which makes the measured rise wider), waits for the load, the camera distance and a fixed settle (plus
-/// --hold frames, for a GPU profile), pauses the tree (the idle pose holds) and draws two frame pairs: the player's casters
+/// --hold frames, for a GPU profile), holds the idle at its start and pauses the tree and draws two frame pairs: the player's casters
 /// drawn as shadow only with the rest of the player not drawn, then the player not drawn at all. The pair's ratio is the
 /// player's shadow alone (static shadows, the floor's pattern and the body cancel out), sampled on a ground grid every half
 /// unit around the feet, along the sun's ground direction (the shadow's length) and across it (its width). The first pair
@@ -25,7 +25,10 @@ namespace Ms2Godot.Tests;
 /// 90% over 0.8 * 3 * 1.953 = 4.69 units, along it over 4.69 / |sun.y| (5.59 at Tria). The filter's own rise is the
 /// measured median 10-90% rise (step edges whose shadow side holds 90% or more for 6 units) with the reference's removed
 /// in quadrature. It checks:
-/// - the filter's rise across the sun is within 85% to 115% of the client's 4.69, and along it of 4.69 / |sun.y|;
+/// - the filter's rise across the sun is within 90% to 110% of the client's 4.69, and along it within 85% to 115% of
+///   4.69 / |sun.y| (the along edges are fewer);
+/// - Field.SunShadowTexel, the map texel the blur is sized from, gives Godot's fit: 1.749 units at fov 40, 16:9, near 10,
+///   far 4000 on a 4096 atlas, and a wider fov a larger texel;
 /// - the shape is the body's, not a widened pill: the width of the half-depth region across the sun over its length along
 ///   it is at most 0.72;
 /// - the umbra is there: the 99.5th percentile depth is at least 0.15.
@@ -35,13 +38,14 @@ public partial class SunShadowFootprintCheck : Node
 {
     const int LoadFrames = 60 * 300, Settle = 90, Swap = 4, RefAtlas = 8192;
     const float Step = 0.5f, Back = 60f, Ahead = 220f, Side = 120f;
-    const float ClientRise = 0.8f * 3f * 4000f / 2048f, RiseBand = 0.15f, MaxWidthOverLength = 0.72f, MinUmbra = 0.15f, PlateauRun = 6f;
+    const float ClientRise = 0.8f * 3f * 4000f / 2048f, AcrossBand = 0.10f, AlongBand = 0.15f, MaxWidthOverLength = 0.72f, MinUmbra = 0.15f, PlateauRun = 6f;
     int frames, wait = -1, phase, hold, shadowLevel = 3;
     string dir = "", label = "footprint";
     float view = -1, sunBlur, blurOverride = -1;
     float? pitch;
     int atlas;
-    bool measureOnly, keepHdr;
+    bool measureOnly, keepHdr, posed;
+    string texelFail;
     string shot;
     Image shotA;
     Node3D player;
@@ -54,6 +58,9 @@ public partial class SunShadowFootprintCheck : Node
     public override void _Ready()
     {
         ProcessMode = ProcessModeEnum.Always;
+        float texel = Field.SunShadowTexel(40f, 16f / 9f, 10f, 4000f, 4096), wider = Field.SunShadowTexel(60f, 16f / 9f, 10f, 4000f, 4096);
+        GD.Print($"sun shadow footprint: texel self-test {texel:F4} at fov 40 16:9 (want 1.749), {wider:F4} at fov 60");
+        if (Math.Abs(texel - 1.749f) > 0.002f || !(wider > texel)) texelFail = $"SunShadowTexel {texel:F4} / {wider:F4} not Godot's fit";
         var args = OS.GetCmdlineUserArgs();
         for (int i = 0; i < args.Length; i++)
         {
@@ -105,6 +112,15 @@ public partial class SunShadowFootprintCheck : Node
                 cam = GetViewport().GetCamera3D();
                 sun = FindSun(GetTree().CurrentScene);
                 if (player == null || cam == null || sun == null) { GD.Print("sun shadow footprint: FAIL no player, camera or shadowed sun"); GetTree().Quit(1); return; }
+                if (!posed && player is Player pl && pl.Anim != null)
+                {
+                    // the idle sways: hold it at a fixed time so every run measures the same pose (the skeleton
+                    // applies it on the next frames, before the tree pauses)
+                    pl.Anim.Pause();
+                    pl.Anim.Seek(0, true);
+                    posed = true; wait = Swap;
+                    return;
+                }
                 GD.Print($"sun shadow footprint: sun blur {sun.ShadowBlur:F3}, max distance {sun.DirectionalShadowMaxDistance}, camera fov {cam.Fov} near {cam.Near}");
                 if (shot != null) GetViewport().GetTexture().GetImage().SavePng(shot);
                 GetTree().Paused = true;
@@ -222,13 +238,14 @@ public partial class SunShadowFootprintCheck : Node
         float wantAlong = ClientRise / Math.Max(sunY, 0.1f);
         GD.Print($"sun shadow footprint: filter rise across {across:F2} (client {ClientRise:F2}), along {along:F2} (client {wantAlong:F2})");
         var fails = new List<string>();
+        if (texelFail != null) fails.Add(texelFail);
         if (!measureOnly)
         {
             if (own.Umbra < MinUmbra) fails.Add($"umbra depth {own.Umbra:F3} < {MinUmbra}");
             if (own.AcrossCount < 4 || reference.AcrossCount < 4) fails.Add($"only {own.AcrossCount}/{reference.AcrossCount} step edges across the sun");
-            else if (Math.Abs(across / ClientRise - 1f) > RiseBand) fails.Add($"rise across the sun {across:F2} not within {RiseBand:P0} of {ClientRise:F2}");
+            else if (Math.Abs(across / ClientRise - 1f) > AcrossBand) fails.Add($"rise across the sun {across:F2} not within {AcrossBand:P0} of {ClientRise:F2}");
             if (own.AlongCount < 4 || reference.AlongCount < 4) fails.Add($"only {own.AlongCount}/{reference.AlongCount} step edges along the sun");
-            else if (Math.Abs(along / wantAlong - 1f) > RiseBand) fails.Add($"rise along the sun {along:F2} not within {RiseBand:P0} of {wantAlong:F2}");
+            else if (Math.Abs(along / wantAlong - 1f) > AlongBand) fails.Add($"rise along the sun {along:F2} not within {AlongBand:P0} of {wantAlong:F2}");
             float ratio = own.Width / Math.Max(own.Length, 1e-3f);
             if (ratio > MaxWidthOverLength) fails.Add($"width/length {ratio:F3} > {MaxWidthOverLength}");
         }
