@@ -191,20 +191,81 @@ public class EmoticonTests
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    /// <summary>The quest packets that call the listeners the entity has (questmanager_2.cpp:1017-1073).</summary>
+    /// <summary>The quest packets that call the listeners the entity has (questmanager_2.cpp:1017-1073); modes 3, 4, 6 and 7 only for a quest the book had.</summary>
     [Test]
     public void OnlyTheQuestPacketsTheEntityListensToMarkTheNpcs()
     {
         var none = Array.Empty<long>();
         Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Start(1, 0, false, none), false), Is.True);
-        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Update(1, none), false), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Update(1, none), true), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Update(1, none), false), Is.False, "an unknown quest");
         Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Complete(1, 1, 0), true), Is.True);
         Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Complete(1, 1, 0), false), Is.False, "a quest the book did not have");
         Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Result(1, 0), false), Is.True);
-        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Abandon(1), false), Is.True);
-        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Expired(new[] { 1 }), false), Is.True);
-        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Tracking(1, true), false), Is.False);
-        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Pinned(new[] { 1 }), false), Is.False);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Abandon(1), true), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Abandon(1), false), Is.False, "an unknown quest");
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Expired(new[] { 1 }), true), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Expired(new[] { 1 }), false), Is.False, "an unknown quest");
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Tracking(1, true), true), Is.False);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Pinned(new[] { 1 }), true), Is.False);
+    }
+
+    /// <summary>One quest npc with a mark that changes at the player's level or job; returns the controller, the npc and how to move the mark.</summary>
+    static (EmoticonController c, EmoticonController.Actor npc, Func<NpcQuestMarks.Mark> mark, Action<NpcQuestMarks.Mark> set, Action tick) MarkedNpc(Func<long> clock, Action<long> advance)
+    {
+        var quest = new QuestData { Id = 100, Type = 0 };
+        var c = new EmoticonController { TickMs = clock, QuestOf = id => id == 100 ? quest : null };
+        Load(c);
+        var current = new NpcQuestMarks.Mark(0, 100, 0);
+        var npc = new EmoticonController.Actor { ObjectId = 1, IsNpc = true, ActorAdded = true, NpcKind = 0xb, Friendly = 1, HasQuests = true, Distance = 10 };
+        c.SpawnNpc(npc, () => current);
+        c.NpcTick(npc, () => current);
+        return (c, npc, () => current, m => { current = m; advance(5); }, () => c.NpcTick(npc, () => current));
+    }
+
+    /// <summary>
+    /// The entity's status listener (oa0_9 level, oa0_7 job, uiemoticon.cpp:275-284) asks the npc for its quest mark at once: a quest
+    /// that becomes available at the new level shows its "!" on the next update, not at the next 1000 ms poll.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    [GameData]
+    public void AnOwnLevelOrJobChangeRefreshesTheNpcMarkOnTheNextUpdate(bool job)
+    {
+        long now = 10_000;
+        var (c, npc, _, set, tick) = MarkedNpc(() => now, d => now += d);
+        set(new NpcQuestMarks.Mark(1, 100, 0));
+        tick();
+        Assert.That(npc.Quest.State, Is.EqualTo(0), "no event: only the 1000 ms poll asks");
+        if (job) c.OnOwnJobChanged(); else c.OnOwnLevelChanged(9, 10);
+        tick();
+        Assert.That(npc.Quest.State, Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// UpdateQuestProgress calls the quest listeners' vfunc_3 on every count change (questmanager_2.cpp:1416): a count that falls, or a
+    /// silent recount, marks the npcs too (a collect quest ready to hand in loses its "?" when an item is dropped).
+    /// </summary>
+    [TestCase(false, 0L)]   // a fall: the held count 2 drops to 0
+    [TestCase(true, 3L)]    // a silent rise
+    [GameData]
+    public void AnyQuestCountChangeOfTheBookRefreshesTheNpcMark(bool silent, long have)
+    {
+        long now = 10_000;
+        var (c, npc, _, set, tick) = MarkedNpc(() => now, d => now += d);
+        var book = new Ms2.Net.Packets.QuestBook
+        {
+            ConditionsOf = _ => new[] { new Ms2.Net.Packets.QuestBook.ConditionRow(3, 3, 50001625, new long[] { 50001625 }) }   // a held item (type 3), goal 3,
+        };
+        book.Apply(new Ms2.Net.Packets.QuestMessage.Start(100, 0, false, new long[] { 2 }));
+        c.WatchQuestBook(book);
+        set(new NpcQuestMarks.Mark(1, 100, 0));
+        tick();
+        Assert.That(npc.Quest.State, Is.EqualTo(0), "no event: only the 1000 ms poll asks");
+        Assert.That(book.Recount(_ => have, silent), Is.True);
+        tick();
+        Assert.That(npc.Quest.State, Is.EqualTo(1));
+        c.UnwatchQuestBook(book);
     }
 
     /// <summary>

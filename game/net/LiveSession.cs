@@ -1175,6 +1175,8 @@ public partial class LiveSession : Node
     /// <summary>OnLevelUp of the own PC (scenestategame.cpp:9545-9567): the old level and the packet's, raised for each own
     /// LevelUp packet (a rise or not) before NotifyChangeMyLevel.</summary>
     public event Action<int, int> OwnLevelChanged;
+    /// <summary>The own job changed by a Job packet of mode 0, 2 or 7: NotifyStatusChanged(4) (scenestategame.cpp:7463/7485/7506), also without a skill book.</summary>
+    public event Action OwnJobChanged;
 
     /// <summary>OnPrestige kind 2 of the own PC (scenestategame.cpp:8851-8862): the old adventure level and the packet's.</summary>
     public event Action<int, int> OwnAdventureLevelChanged;
@@ -1296,8 +1298,8 @@ public partial class LiveSession : Node
     /// <summary>A UserEnv fame mode after it was applied to <see cref="Fame"/>; mode 0xd (LogEntry) gives the
     /// s_fame_point_update chat line (scenestategame.cpp:4520).</summary>
     public event Action<Ms2.Ui.FameBook.Change> FameChanged;
-    /// <summary>A Quest packet after it was applied to <see cref="Quests"/>, with whether a Complete's quest was
-    /// known before (mode 4 returns early without it, questmanager_2.cpp:1037).</summary>
+    /// <summary>A Quest packet after it was applied to <see cref="Quests"/>, with whether the quest of a Complete, Update, Abandon or
+    /// Expired was known before (modes 3, 4, 6 and 7 return early without it, questmanager_2.cpp:990-1090).</summary>
     public event Action<QuestMessage, bool> QuestReceived;
     /// <summary>The trophy dialog's sends (Achieve 0x46, RequestUserEnv 0x69).</summary>
     public void SendAchieve(Ms2.Net.Wire.IOutPacket packet) => Send(packet);
@@ -3847,7 +3849,8 @@ public partial class LiveSession : Node
             {
                 var q = ReadQuest(p);
                 bool known = GuideQuests.KnownBefore(Quests, q);   // RemoveQuest's early return on an unknown quest
-                bool had = q is QuestMessage.Complete done && Quests.Get(done.Id) != null;   // mode 4's vfunc_o10_3 lookup
+                // the quest listeners' vfunc_o10_3 lookup (questmanager_2.cpp:990-1090): modes 3, 4, 6 and 7 call them only for a quest the book had
+                bool had = q switch { QuestMessage.Complete done => Quests.Get(done.Id) != null, QuestMessage.Update upd => Quests.Get(upd.Id) != null, _ => known };
                 Quests.Apply(q);
                 RecountAfterQuestMessage(q);
                 GuideOnQuest(q, known);
@@ -4250,6 +4253,7 @@ public partial class LiveSession : Node
                     ListOwnBook(); SkillBookChanged?.Invoke(j.Mode);
                 }
                 if (selfJob && j.Mode == 2) MarkQuestAvailableDirty();   // NotifyChangeMyJob (scenestategame.cpp:7486): CQuestManager FUN_1416ca760
+                if (selfJob && j.Mode is 0 or 2 or 7) OwnJobChanged?.Invoke();
                 if (selfJob && j.Mode is 0 or 2 or 7) guide?.OnJobChanged(Me.User?.Job ?? 0);   // NotifyStatusChanged(4) with the sub job (scenestategame.cpp:7463/7485/7506)
                 if (selfJob && j.Mode == 3) ShowJobError(j.Error, j.ErrorValue);
                 // mode 2: the common resource's changeJobs effect on the PC, any PC the field has (scenestategame.cpp:7476-7481)
