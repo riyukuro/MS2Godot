@@ -65,6 +65,8 @@ public class EffectPathSeparatorTests
         TestContext.Progress.WriteLine($"{DataSets.Var}: {files} effect xml files, {doubled} nif parts doubling a separator, " +
             $"{before} open as written, {opens} open folded, {missing.Count} have no file either way");
         Assert.That(files, Is.GreaterThan(0));
+        // KMS2_DEV, the restored KMS data and GMS2 each have 5: none found means the detection broke and nothing was checked
+        Assert.That(doubled, Is.GreaterThan(0), "no doubled-separator nif path found: nothing checked");
         Assert.That(before, Is.EqualTo(0), "a doubled path never names an entry");
         Assert.That(missing, Is.Empty, "a doubled nif path that opens nowhere once folded");
     }

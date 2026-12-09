@@ -20,14 +20,18 @@ namespace Ms2Godot.Tests;
 ///   <see cref="RemoteLayer.SyncOwnSceneEffects"/>: its ball nif is made under the magic's holder, sits at the magic's point,
 ///   and that point moves toward the target over the flight.
 /// - The whole list: every arrow record attack (attackMethodType 1, or a GMS2 row with an arrow effect) of every skill in the
-///   data set, one magic per distinct arrow effect file (a player skill's with a PC owner, an npc skill's with an npc owner,
-///   whose flight has no distance stop), each made on its holder: the nif parts of the file show (an EffectInstance under
+///   data set, one magic per distinct arrow effect file (a skill an npc row lists with an npc owner, whose flight has no
+///   distance stop; every other one, job, item, object weapon or weapon basic, with a PC owner), each made on its holder: the nif parts of the file show (an EffectInstance under
 ///   the holder) whenever the file has a nif part, a part whose path doubles a separator too. Prints one "magic projectile: skill" line per player job
 ///   skill (ids 1xxxxxxx) and one total line; MS2_MAGIC_PROJECTILE_ALL=1 prints every effect.
 /// - The held bomb of the Henesys defence (item 18100052, its skill 99900937: an arrow attack on the curved path 99900937,
 ///   effect Item/Skill/Eff_ObjectWeapon_Bomb2_Ball_01.xml whose one nif part attaches to "Extra_Point01", a node the magic
 ///   has not, so it hangs on the magic node) thrown at a target 600 away: shown on its point and travels, as the Ice Spear.
-/// - A frame of an Ice Spear or a bomb in flight allocates nothing past its spawn.
+/// - The one path segment effect with a nif part (attackMethodType 2: Scar Burst 90000558, magic path 900005581, effect
+///   Item/Use/SkillItem/Eff_Item_ScarBurst_Start_01.xml whose nif attaches to "Eff_Body_World", a node the magic has not, so
+///   it hangs on the segment's node: CMagic FUN_141462900, magicdata.cpp:1287-1305) fired by a PC: through
+///   <see cref="OwnTagMagics.RaySegments"/> and the layer's segment holders its nif shows on the holder at the segment's point.
+/// - A frame of an Ice Spear, a bomb in flight or a laid segment allocates nothing past its spawn.
 /// Quits 0 when all hold, else 1.
 /// </summary>
 public partial class MagicProjectileCheck : Node3D
@@ -35,6 +39,8 @@ public partial class MagicProjectileCheck : Node3D
     const uint IceSpear = 10300051;
     // the held Throwing Bomb (Henesys Invasion), item 18100052, whose property param1 is its skill (GitHub issue #86)
     const uint HenesysBomb = 99900937;
+    // the one path segment (ray) effect with a nif part: the Scar Burst item skill
+    const uint ScarBurst = 90000558;
     const int Me = 1, Target = 0x7701;
     readonly List<string> fails = new();
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
@@ -71,7 +77,11 @@ public partial class MagicProjectileCheck : Node3D
 
         CheckFlight(IceSpear, "Ice Spear");
         CheckFlight(HenesysBomb, "Henesys bomb throw");
-        CheckWholeList();
+        CheckRay(ScarBurst, "Scar Burst");
+        var npcSkills = new HashSet<int>();
+        foreach (var row in FieldContents.Npcs(packs).Rows)
+            if (row.SkillIds != null) foreach (int s in row.SkillIds) npcSkills.Add(s);
+        CheckWholeList(npcSkills);
     }
 
     /// <summary>The EffectInstances under the magic holders (fx's children that are not effects themselves).</summary>
@@ -114,7 +124,7 @@ public partial class MagicProjectileCheck : Node3D
         return made > 0 ? magics : null;
     }
 
-    void Step(OwnTagMagics magics, int t, HitCandidate[] objects, bool pc = true)
+    void Step(OwnTagMagics magics, int t, HitCandidate[] objects, bool pc)
     {
         // a player's magic (the own one), or an npc's (no flight distance stop: CMagic::FUN_14145ec50, magicdata.cpp:983-996)
         var owner = new MagicOwner(System.Numerics.Vector3.Zero, 0, pc, false, false, Pc: pc);
@@ -141,7 +151,7 @@ public partial class MagicProjectileCheck : Node3D
         for (int i = 0; i < 90; i++, t += 16)
         {
             long before = System.GC.GetAllocatedBytesForCurrentThread();
-            Step(magics, t, objects);
+            Step(magics, t, objects, true);
             long spent = System.GC.GetAllocatedBytesForCurrentThread() - before;
             if (i > 2 && HolderEffects().Count > 0) { bytes += spent; measured++; }
             scene.Clear();
@@ -165,17 +175,75 @@ public partial class MagicProjectileCheck : Node3D
         Check(travelled > 200, $"{name}: the projectile travelled {travelled:0} toward a target 600 away");
         Check(bytes == 0, $"{name}: {bytes} B over {measured} frames in flight");
         // drain: the magic ends, its holder goes
-        for (int i = 0; i < 200 && magics.Count > 0; i++, t += 16) Step(magics, t, objects);
-        Step(magics, t, objects);
+        for (int i = 0; i < 200 && magics.Count > 0; i++, t += 16) Step(magics, t, objects, true);
+        Step(magics, t, objects, true);
     }
 
-    void CheckWholeList()
+    /// <summary>The first path segment attack (attackMethodType 2, or a GMS2 row with a ray effect) of
+    /// <paramref name="skill"/>'s first level.</summary>
+    static SkillAttackData RayAttack(SkillData skill)
+    {
+        foreach (var level in skill.Levels)
+        {
+            foreach (var m in level.Motions)
+                foreach (var a in m.Attacks)
+                    if (a.RaySegments && a.RayEffect.Length != 0 && a.MagicPathId != 0) return a;
+            break;
+        }
+        return null;
+    }
+
+    void CheckRay(uint id, string name)
+    {
+        var skill = tables.Skills.GetSkillData(id);
+        var attack = skill != null ? RayAttack(skill) : null;
+        if (attack == null) { Check(false, $"no {name} path segment attack in the data"); return; }
+        var target = new System.Numerics.Vector3(0, 300, 0);
+        var objects = Objects(target);
+        int t = 50000;
+        var magics = Fire(skill, attack, target, t, objects);
+        if (magics == null) { Check(false, $"{name}: no magic made"); return; }
+        var segs = new List<MagicRaySegment>();
+        int shownFrames = 0, onPoint = 0, laid = 0, measured = 0;
+        float worst = 0;
+        long bytes = 0;
+        bool first = true;
+        for (int i = 0; i < 60 && magics.Count > 0; i++, t += 16)
+        {
+            long before = System.GC.GetAllocatedBytesForCurrentThread();
+            Step(magics, t, objects, true);
+            long spent = System.GC.GetAllocatedBytesForCurrentThread() - before;
+            segs.Clear();
+            magics.RaySegments(segs);
+            if (segs.Count == 0) continue;
+            laid++;
+            var fxs = HolderEffects();
+            if (fxs.Count == 0) continue;
+            // the first shown frame spawns the effect; every later one only poses the holder
+            if (!first) { bytes += spent; measured++; }
+            first = false;
+            shownFrames++;
+            float d = fxs[0].GlobalPosition.DistanceTo(Godot(segs[0].At));
+            worst = Mathf.Max(worst, d);
+            if (d < 1f) onPoint++;
+        }
+        GD.Print($"magic projectile: {name} {attack.RayEffect}: laid {laid} frames, shown {shownFrames} frames, on the segment's point " +
+            $"{onPoint}, worst {worst:0.0}, {(measured > 0 ? bytes / measured : 0)} B per frame over {measured}, segments spawned {layer.OwnRaysSpawned}");
+        Check(shownFrames > 0, $"{name}: its segment nif never shows on the segment's holder");
+        Check(shownFrames == 0 || onPoint == shownFrames, $"{name}: the segment nif is off the segment's point (worst {worst:0.0})");
+        Check(bytes == 0, $"{name}: {bytes} B over {measured} frames laid");
+        magics.Clear();
+        Step(magics, t, objects, true);
+    }
+
+    /// <param name="npcSkills">Every skill an npc row lists: those fly with an npc owner, every other one with a PC owner.</param>
+    void CheckWholeList(HashSet<int> npcSkills)
     {
         bool all = System.Environment.GetEnvironmentVariable("MS2_MAGIC_PROJECTILE_ALL") == "1";
         var target = new System.Numerics.Vector3(0, 400, 0);
         var objects = Objects(target);
         var seen = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
-        int effects = 0, withNif = 0, shown = 0, noMagic = 0, jobSkills = 0;
+        int effects = 0, withNif = 0, shown = 0, noMagic = 0, jobSkills = 0, pcOwned = 0, npcOwned = 0;
         int t = 100000;
         foreach (var skill in tables.Skills.Skills.Rows)
         {
@@ -187,6 +255,8 @@ public partial class MagicProjectileCheck : Node3D
             if (job) seen.Add(file);
             effects++;
             if (job) jobSkills++;
+            bool pc = !npcSkills.Contains((int)skill.Id);
+            if (pc) pcOwned++; else npcOwned++;
             bool nif = HasNif(file);
             if (nif) withNif++;
             var magics = Fire(skill, attack, target, t, objects);
@@ -195,7 +265,7 @@ public partial class MagicProjectileCheck : Node3D
             bool ok = false;
             for (int i = 0; i < 120 && !ok && magics.Count > 0; i++, t += 16)
             {
-                Step(magics, t, objects, job);
+                Step(magics, t, objects, pc);
                 frames++;
                 ok = HolderEffects().Count > 0;
             }
@@ -204,10 +274,10 @@ public partial class MagicProjectileCheck : Node3D
             if (job || all) GD.Print($"magic projectile: skill {skill.Id} {tables.SkillName(skill.Id)} {file}: {(ok ? "shown" : nif ? "NOT SHOWN" : "no nif part")}");
             // drop it: the holder goes with the magic
             magics.Clear();
-            Step(magics, t, objects, job);
+            Step(magics, t, objects, pc);
             t += 1000;
         }
-        GD.Print($"magic projectile: whole list: {effects} arrow effects ({jobSkills} player job skills), {withNif} with a nif part, " +
+        GD.Print($"magic projectile: whole list: {effects} arrow effects ({jobSkills} player job skills; {pcOwned} PC-owned / {npcOwned} npc-owned), {withNif} with a nif part, " +
             $"{shown} shown on the holder, {noMagic} with no magic path row");
         Check(effects > 100, $"too few arrow effects in the data ({effects})");
     }
