@@ -16,10 +16,13 @@ namespace Ms2Godot.Tests;
 /// off and back on. With no local player mode 1 is pushed as mode 2 (the client tests no
 /// distance with pActor 0, unit_14150c5e0.cpp:106). With --trigger, the trigger mesh object ID (one whose model has a shimmer
 /// mesh) is hidden by a Trigger packet: its haze instance is hidden with its colour (the client's shimmer list walks the
-/// visible array only, unit_14150c5e0.cpp:97-128), and shown again by the next one. Mode 1's near test is turned on for a
-/// few frames with a shimmer particle effect spawned away from the origin: each live shimmer particle system's shimmer_centre
-/// (its world bound centre, unit_14150c5e0.cpp:108-110) lies in its culling box. Quits with 0 when all hold, 1 when not,
-/// 2 when the field does not load in time.
+/// visible array only, unit_14150c5e0.cpp:97-128), and shown again by the next one. Mode 1 draws the target only while
+/// a shimmer object on screen passes the near test (nShimmer, unit_14150c5e0.cpp:100-136): a haze outside the box leaves the
+/// target and the scene depth off. Mode 1's near test is turned on for a few frames with a shimmer particle effect spawned
+/// away from the origin: each live shimmer particle system's tested centre (its world bound centre,
+/// unit_14150c5e0.cpp:108-110) lies in its culling box, its verdict is written once while it does not change, and the
+/// player moved to it and away turns the verdict and the target. Quits with 0 when all hold, 1 when not, 2 when the field
+/// does not load in time.
 /// </summary>
 public partial class ShimmerFieldCheck : Node
 {
@@ -30,7 +33,7 @@ public partial class ShimmerFieldCheck : Node
     float mode = -1;
     readonly List<string> fails = new();
     readonly List<MultiMesh> shimmerMms = new();
-    readonly List<MultiMeshInstance3D> shimmerParts = new();   // the shimmer particle systems (shimmer_centre in their shader)
+    readonly List<MultiMeshInstance3D> shimmerParts = new();   // the shimmer particle systems (shimmer_outside in their shader)
     int hiddenAtLoad, hiddenAfterHide;
     string summary;
 
@@ -104,7 +107,7 @@ public partial class ShimmerFieldCheck : Node
             if (onLayer && g is MultiMeshInstance3D mmi && mmi.Multimesh != null) shimmerMms.Add(mmi.Multimesh);
             if (onLayer && g is MultiMeshInstance3D pmi)
                 foreach (var m in Materials(pmi))
-                    if (m is ShaderMaterial { Shader.Code: { } pc } && pc.Contains("ms2_shimmer_far(shimmer_centre)")) { shimmerParts.Add(pmi); break; }
+                    if (m is ShaderMaterial { Shader.Code: { } pc } && pc.Contains("shimmer_outside")) { shimmerParts.Add(pmi); break; }
             if (onLayer && (g.Layers != Field.ShimmerLayer || !shader) && fails.Count < 10) fails.Add($"{g.GetPath()}: on the shimmer layer (layers {g.Layers:x}) without only it or the shimmer shader");
             if (!onLayer && shader && fails.Count < 10) fails.Add($"{g.GetPath()}: the shimmer shader off the shimmer layer (layers {g.Layers:x})");
             if (onLayer && g.GetNodeOrNull<VisibleOnScreenNotifier3D>("ShimmerWatch") is not { Layers: ShimmerPass.WatchBit } && fails.Count < 10)
@@ -156,6 +159,7 @@ public partial class ShimmerFieldCheck : Node
             for (int i = 0; i < 1000; i++)
             {
                 Field.ShimmerScale(Vector3.Zero, 200, 3);
+                ShimmerPass.Near(Vector3.Zero, 600, 450);
                 if (drawn) f.Shimmer._Process(0);
             }
         });
@@ -166,6 +170,7 @@ public partial class ShimmerFieldCheck : Node
         bool dofFx = bloomFx?.Dof == true;
         if (on && (!drawn || bloomFx == null || depthOn != (f.Shimmer.Occlude || dofFx) || drawnAfter || depthAfter != dofFx))
             fails.Add($"a shimmer mesh on screen: target drawn {drawn}, scene depth {depthOn} (mode 0 {f.Shimmer.Occlude}, depth of field {dofFx}); off screen: drawn {drawnAfter}, depth {depthAfter}");
+        NearProbe(f, on, bloomFx, dofFx);
         ShimmerPass.BossGone(-77);
         float gone = Field.ShimmerScale(Vector3.Zero, 200, 3);
         boss.QueueFree();
@@ -173,12 +178,97 @@ public partial class ShimmerFieldCheck : Node
         var (bossDistance, bossSize) = f.ShimmerBossScale;
         if (bossDistance != 5000 || bossSize != 3) fails.Add($"boss shimmer constants {bossDistance} / {bossSize}, want 5000 / 3");
         NpcShimmer(f);
-        summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, option off {off} on {on}, {ShimmerPass.Seen} on screen, per-frame update {bytes} bytes (target drawn {drawn}), scene depth on screen {depthOn} off {depthAfter}";
+        summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, option off {off} on {on}, {ShimmerPass.Seen} on screen, per-frame update {bytes} bytes (target drawn {drawn}), scene depth on screen {depthOn} off {depthAfter}, {nearSummary}";
         // mode 1 tests a particle system by its world bound centre (unit_14150c5e0.cpp:108-110): turned on here for a few
         // frames with an effect whose fire is a shimmer particle system placed away from the origin, every live shimmer
         // system's shimmer_centre lies in its culling box (the box of its quads, grown)
         SpawnShimmerParticles(f);
+        ShimmerPass.Near(Vector3.Zero, 600, 450);
         ShimmerPass.NearTest = true; step = 10; wait = 0;
+    }
+
+    /// <summary>Mode 1 (MS2ShimmerSortProcessor, unit_14150c5e0.cpp:100-136): the target is drawn only while a shimmer object
+    /// on screen lies in the near box around the player (radius 600 across, height 450), so a haze on screen beyond it leaves
+    /// the target and the scene depth off; the player moved within the box turns them on, above it off again. A field group
+    /// is tested at each instance's origin, not the group's: the player at the instance farthest from the group's origin
+    /// turns the target on.</summary>
+    void NearProbe(Field f, bool on, Ms2Bloom bloomFx, bool dofFx)
+    {
+        bool nearWas = ShimmerPass.NearTest;
+        ShimmerPass.NearTest = true;
+        // far below the field, so no haze of the field lies in any box tested here
+        var at = new Vector3(0, -100000, 0);
+        var hz = new Node3D();
+        f.AddChild(hz);
+        hz.GlobalPosition = at;
+        var hw = ShimmerPass.Watch(hz, new Aabb(Vector3.One * -1, Vector3.One * 2));
+        ShimmerPass.Near(at + new Vector3(700, 0, 0), 600, 450);
+        hw.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenEntered);
+        bool farDrawn = f.Shimmer.Active, farDepth = bloomFx?.AccessResolvedDepth == true;
+        ShimmerPass.Near(at + new Vector3(400, 300, 0), 600, 450);
+        bool nearDrawn = f.Shimmer.Active, nearDepth = bloomFx?.AccessResolvedDepth == true;
+        ShimmerPass.Near(at + new Vector3(400, 500, 0), 600, 450);
+        bool highDrawn = f.Shimmer.Active;
+        hw.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenExited);
+        hz.QueueFree();
+        if (on && (farDrawn || farDepth != dofFx || !nearDrawn || nearDepth != (f.Shimmer.Occlude || dofFx) || highDrawn))
+            fails.Add($"mode 1: a haze on screen beyond the near box: target drawn {farDrawn}, scene depth {farDepth}; within it: drawn {nearDrawn}, depth {nearDepth}; above it: drawn {highDrawn}");
+        // a field group: the instance farthest from the group's own origin
+        MultiMeshInstance3D group = null;
+        foreach (var mm in FieldGroups(f))
+            if (mm.GetNodeOrNull<ShimmerWatch>("ShimmerWatch")?.Points != null) { group = mm; break; }
+        // a field without a grouped haze (Lavaworks' hazes are single props) tests a group built as FieldBuilder builds one:
+        // two instances, the second 2000 across from the group's origin
+        bool built = group == null;
+        if (built)
+        {
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = 2, Mesh = new QuadMesh() };
+            var origins = new[] { Vector3.Zero, new Vector3(2000, 0, 0) };
+            for (int i = 0; i < 2; i++) mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, origins[i]));
+            group = new MultiMeshInstance3D { Name = "BuiltGroup", Multimesh = mm, Layers = Field.ShimmerLayer };
+            f.AddChild(group);
+            group.GlobalPosition = at;
+            ShimmerPass.Watch(group, mm.GetAabb(), origins);
+        }
+        string groupText;
+        var gw = group.GetNodeOrNull<ShimmerWatch>("ShimmerWatch");
+        Vector3 far = group.GlobalPosition;
+        float best = -1;
+        for (int i = 0; i < group.Multimesh.InstanceCount; i++)
+        {
+            var o = group.GlobalTransform * group.Multimesh.GetInstanceTransform(i).Origin;
+            float d = o.DistanceTo(group.GlobalPosition);
+            if (d > best) { best = d; far = o; }
+        }
+        int seenBefore = ShimmerPass.Seen;
+        gw.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenEntered);
+        ShimmerPass.Near(far, 600, 450);
+        bool groupDrawn = f.Shimmer.Active;
+        ShimmerPass.Near(far - new Vector3(0, 100000, 0), 600, 450);
+        bool groupBelow = f.Shimmer.Active;
+        if (ShimmerPass.Seen > seenBefore) gw.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenExited);
+        if (on && (!groupDrawn || groupBelow))
+            fails.Add($"mode 1: field group {group.GetPath()} with the player at its instance {best:F0} from its origin: target drawn {groupDrawn}; far below it: drawn {groupBelow}");
+        groupText = $"{(built ? "built" : "field")} group instance {best:F0} from its origin drawn {groupDrawn}";
+        if (built) group.QueueFree();
+        ShimmerPass.NearTest = nearWas;
+        nearSummary = $"mode 1 near box: haze beyond it drawn {farDrawn} depth {farDepth}, within it drawn {nearDrawn}, above it drawn {highDrawn}, {groupText}";
+    }
+
+    string nearSummary;
+
+    // the field's shimmer field groups (FieldBuilder's MultiMeshInstance3D groups, not the particle systems)
+    IEnumerable<MultiMeshInstance3D> FieldGroups(Field f)
+    {
+        var stack = new Stack<Node>();
+        stack.Push(f);
+        while (stack.Count > 0)
+        {
+            var n = stack.Pop();
+            foreach (var c in n.GetChildren()) stack.Push(c);
+            if (n is MultiMeshInstance3D m && (m.Layers & Field.ShimmerLayer) != 0 && m.Multimesh?.InstanceCount > 0 && !shimmerParts.Contains(m))
+                yield return m;
+        }
     }
 
     const string ParticleEffect = "bg/common/eff_co_firewall_01.nif";
@@ -195,9 +285,45 @@ public partial class ShimmerFieldCheck : Node
         particleFx.GlobalPosition = new Vector3(1234, 56, -789);
     }
 
+    // the near test's instance parameters of each spawned system as last read, and their changes over the frames: with the
+    // player and the near box unchanged a system's verdict does not change, so more than one write per system is an engine
+    // call per system per frame for nothing (a moving system's centre moves every frame)
+    static readonly StringName[] NearParams = { "shimmer_centre", "shimmer_outside" };
+    readonly Dictionary<MultiMeshInstance3D, Vector3> paramsShown = new();
+    readonly HashSet<MultiMeshInstance3D> paramSystems = new();
+    int paramChanges;
+
+    void WatchParams()
+    {
+        if (particleFx == null) return;
+        var stack = new Stack<Node>();
+        stack.Push(particleFx);
+        while (stack.Count > 0)
+        {
+            var n = stack.Pop();
+            foreach (var c in n.GetChildren()) stack.Push(c);
+            if (n is not MultiMeshInstance3D m || (m.Layers & Field.ShimmerLayer) == 0) continue;
+            paramSystems.Add(m);
+            var v0 = m.GetInstanceShaderParameter(NearParams[0]);
+            var v1 = m.GetInstanceShaderParameter(NearParams[1]);
+            var now = new Vector3(v0.VariantType == Variant.Type.Vector3 ? v0.AsVector3().Length() : 0, v1.VariantType == Variant.Type.Float ? v1.AsSingle() : 0, 0);
+            if (paramsShown.TryGetValue(m, out var was) && now != was) paramChanges++;
+            paramsShown[m] = now;
+        }
+    }
+
+    ShimmerWatch verdictWatch;
+    bool verdictEntered, verdictNearDrawn, verdictFarDrawn;
+    float verdictNear, verdictFar;
+    int verdictBefore;
+
+    static float Outside(MultiMeshInstance3D m) => m.GetInstanceShaderParameter("shimmer_outside") is { VariantType: Variant.Type.Float } v ? v.AsSingle() : -1;
+
     void CentreStep(Field f)
     {
-        if (++wait < 30) return;
+        ++wait;
+        if (wait < 30) { WatchParams(); return; }
+        if (wait > 30) { VerdictStep(f); return; }
         int live = 0, inside = 0, spawned = 0;
         if (particleFx != null)
         {
@@ -211,19 +337,52 @@ public partial class ShimmerFieldCheck : Node
             }
             if (spawned == 0) fails.Add($"effect {ParticleEffect}: no shimmer particle system");
         }
+        if (paramChanges > paramSystems.Count) fails.Add($"the near test's instance parameters set {paramChanges} times over {wait - 1} frames for {paramSystems.Count} systems, the player and the box unchanged");
         foreach (var p in shimmerParts)
         {
             if (!IsInstanceValid(p) || !p.IsVisibleInTree() || p.Multimesh.VisibleInstanceCount <= 0) continue;
+            var w = p.GetNodeOrNull<ShimmerWatch>("ShimmerWatch");
+            if (w == null) continue;   // a draw without its notifier failed at load
             live++;
-            var c = p.GetInstanceShaderParameter("shimmer_centre");
             var box = p.GlobalTransform * p.Multimesh.CustomAabb;
-            if (c.VariantType == Variant.Type.Vector3 && box.Grow(1f).HasPoint(c.AsVector3())) inside++;
-            else if (fails.Count < 10) fails.Add($"{p.GetPath()}: shimmer_centre {c} outside its culling box {box}");
+            if (w.HasCentre && box.Grow(1f).HasPoint(w.Centre)) { inside++; verdictWatch ??= w; }
+            else if (fails.Count < 10) fails.Add($"{p.GetPath()}: tested centre {(w.HasCentre ? w.Centre.ToString() : "unset")} outside its culling box {box}");
         }
-        ShimmerPass.NearTest = f.ShimmerShown.X == 1;
         if (spawned > 0 && live == 0) fails.Add($"effect {ParticleEffect}: its shimmer particles never lived");
+        summary += $", {shimmerParts.Count} shimmer particle systems ({spawned} spawned), {inside} of {live} live with their bound centre, near parameters set {paramChanges} times";
+        if (verdictWatch == null) { EndCentre(f); return; }
+        // the player at the system's centre: the target is drawn and, after the effect's next step, the verdict is near
+        verdictBefore = ShimmerPass.Seen;
+        verdictWatch.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenEntered);
+        verdictEntered = ShimmerPass.Seen > verdictBefore;
+        ShimmerPass.Near(verdictWatch.Centre, 600, 450);
+        verdictNearDrawn = f.Shimmer.Active;
+    }
+
+    void VerdictStep(Field f)
+    {
+        var m = verdictWatch.Drawn as MultiMeshInstance3D;
+        if (wait == 33)
+        {
+            // the player far above it: the target off and the verdict outside
+            verdictNear = Outside(m);
+            ShimmerPass.Near(verdictWatch.Centre + new Vector3(0, 100000, 0), 600, 450);
+            verdictFarDrawn = f.Shimmer.Active;
+            return;
+        }
+        if (wait < 36) return;
+        verdictFar = Outside(m);
+        if (verdictEntered) verdictWatch.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenExited);
+        if (f.Shimmer.Enabled && (!verdictNearDrawn || verdictFarDrawn) || verdictNear != 0 || verdictFar != 1)
+            fails.Add($"a shimmer particle system with the player at its centre: target drawn {verdictNearDrawn}, shimmer_outside {verdictNear} (want 0); far above it: drawn {verdictFarDrawn}, shimmer_outside {verdictFar} (want 1)");
+        summary += $", the player at a system's centre drawn {verdictNearDrawn} outside {verdictNear}, far drawn {verdictFarDrawn} outside {verdictFar}";
+        EndCentre(f);
+    }
+
+    void EndCentre(Field f)
+    {
+        ShimmerPass.NearTest = f.ShimmerShown.X == 1;
         particleFx?.QueueFree();
-        summary += $", {shimmerParts.Count} shimmer particle systems ({spawned} spawned), {inside} of {live} live with their bound centre";
         step = 0;
         if (sweep) Sweep(f);
         Trigger(f);

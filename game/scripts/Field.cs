@@ -2107,6 +2107,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             {
                 var sp = player.GlobalPosition;
                 if (sp != shimmerPlayerShown) RenderingServer.GlobalShaderParameterSet(ShimmerPlayerParam, shimmerPlayerShown = sp);
+                // the target is drawn only while a haze on screen lies in this box (nShimmer, unit_14150c5e0.cpp:133-136)
+                ShimmerPass.Near(sp, g.Y, g.Z);
             }
         }
         if (player == null) return;

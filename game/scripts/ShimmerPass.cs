@@ -16,9 +16,11 @@ namespace Ms2Godot;
 /// Mode 0's occluders are the field camera's view depth of the frame before (<see cref="Occlude"/>), which
 /// ms2_shimmer.gdshaderinc tests each haze fragment against.
 /// The click is drawn only while the option is on (<see cref="Enabled"/>) and a shimmer mesh is on screen: each one carries
-/// a visibility notifier on <see cref="WatchBit"/>, a layer only the field camera draws (<see cref="Watch"/>). Otherwise the
+/// a visibility notifier on <see cref="WatchBit"/>, a layer only the field camera draws (<see cref="Watch"/>). In fastshimmer
+/// mode 1 one of them must also pass the near test (<see cref="Near"/>): the client counts the objects that pass it and with
+/// none sets gfEnableShimmerRender false (unit_14150c5e0.cpp:100-136), so the final pass does no shimmer work. Otherwise the
 /// viewport is not updated, shrunk to <see cref="Idle"/>, and Ms2Bloom runs none of the shimmer's passes, so a field with no
-/// haze in view costs nothing.
+/// haze in view, or in mode 1 none near, costs nothing.
 /// </summary>
 public partial class ShimmerPass : SubViewport
 {
@@ -29,7 +31,7 @@ public partial class ShimmerPass : SubViewport
     public static readonly Vector2I Idle = new(2, 2);
 
     static readonly List<ShimmerPass> live = new();
-    static readonly HashSet<ulong> seen = new();   // the notifiers on screen
+    static readonly HashSet<ShimmerWatch> seen = new();   // the notifiers on screen
     static readonly StringName DepthParam = "ms2_shimmer_depth", PxParam = "ms2_shimmer_px", PyParam = "ms2_shimmer_py", PwParam = "ms2_shimmer_pw";
 
     Camera3D src, cam;
@@ -63,25 +65,62 @@ public partial class ShimmerPass : SubViewport
     }
 
     /// <summary>Adds the visibility notifier of a shimmer mesh <paramref name="owner"/> (its local bounds <paramref name="box"/>);
-    /// an owner whose bounds grow sets the notifier's Aabb again.</summary>
-    public static VisibleOnScreenNotifier3D Watch(Node3D owner, Aabb box)
+    /// an owner whose bounds grow sets the notifier's Aabb again. A field group passes its instances' origins
+    /// (<paramref name="points"/>, in the owner's space) for mode 1's near test.</summary>
+    public static ShimmerWatch Watch(Node3D owner, Aabb box, Vector3[] points = null)
     {
-        var n = new VisibleOnScreenNotifier3D { Name = "ShimmerWatch", Aabb = box, Layers = WatchBit };
-        ulong id = n.GetInstanceId();
-        n.ScreenEntered += () => See(id, true);
-        n.ScreenExited += () => See(id, false);
-        n.TreeExiting += () => See(id, false);   // a notifier leaving the tree does not report the exit
+        var n = new ShimmerWatch { Name = "ShimmerWatch", Aabb = box, Layers = WatchBit, Drawn = owner, Points = points };
+        n.ScreenEntered += () => See(n, true);
+        n.ScreenExited += () => See(n, false);
+        n.TreeExiting += () => See(n, false);   // a notifier leaving the tree does not report the exit
         owner.AddChild(n);
         return n;
     }
 
-    static void See(ulong id, bool on)
+    static void See(ShimmerWatch w, bool on)
     {
-        bool before = seen.Count > 0;
-        if (on) seen.Add(id);
-        else seen.Remove(id);
-        if (before != seen.Count > 0)
-            foreach (var p in live) p.Refresh();
+        if (on)
+        {
+            if (!seen.Add(w)) return;
+            w.Place();
+            if (nearTest && !anyNear && w.Near()) anyNear = true;
+        }
+        else
+        {
+            if (!seen.Remove(w)) return;
+            if (seen.Count == 0) anyNear = false;
+        }
+        foreach (var p in live) p.Refresh();
+    }
+
+    // fastshimmer mode 1's near box (Near): the local player's place, FastShimmerRadius squared and FastShimmerHeight, both
+    // times the boss scale; and whether a shimmer object on screen lies in it
+    static Vector3 nearAt;
+    static float nearRadius2, nearHeight;
+    static bool anyNear, nearTest;
+
+    /// <summary>Fastshimmer mode 1, each frame with a local player (Field): the near box around <paramref name="player"/>
+    /// (MS2ShimmerSortProcessor, unit_14150c5e0.cpp:106-128: across the planar distance under <paramref name="radius"/>, the
+    /// height difference under <paramref name="height"/>, ms2_shimmer_far's test), and whether a shimmer object on screen
+    /// passes it; with none the target is not drawn (nShimmer 0, :133-136).</summary>
+    public static void Near(Vector3 player, float radius, float height)
+    {
+        nearAt = player;
+        nearRadius2 = radius * radius;
+        nearHeight = height;
+        bool any = false;
+        foreach (var w in seen)
+            if (w.Near()) { any = true; break; }
+        if (any == anyNear) return;
+        anyNear = any;
+        foreach (var p in live) p.Refresh();
+    }
+
+    /// <summary>Whether world point <paramref name="at"/> lies in mode 1's near box as <see cref="Near"/> last set it.</summary>
+    public static bool InNearBox(Vector3 at)
+    {
+        float dx = at.X - nearAt.X, dz = at.Z - nearAt.Z;
+        return Mathf.Abs(at.Y - nearAt.Y) < nearHeight && dx * dx + dz * dz < nearRadius2;
     }
 
     // The world service's combat music trackers (WorldService m_900: AddCombatBgmTracker @0x141bc7ec0 from CNpc::vfunc_10,
@@ -120,9 +159,19 @@ public partial class ShimmerPass : SubViewport
     /// <summary>Shimmer meshes on screen now (a check reads it).</summary>
     public static int Seen => seen.Count;
 
-    /// <summary>The ms2_shimmer global is fastshimmer mode 1 (Field.ShimmerShown): the shimmer particle systems keep their
-    /// bound centre in their shimmer_centre (EffectInstance.WithShimmer); in the other modes nothing reads it.</summary>
-    public static bool NearTest;
+    /// <summary>The ms2_shimmer global is fastshimmer mode 1 (Field.ShimmerShown): the target is drawn only while a shimmer
+    /// object on screen passes the near test (<see cref="Near"/>), and the shimmer particle systems test their bound centre
+    /// (EffectInstance.WithShimmer); in the other modes every one on screen counts.</summary>
+    public static bool NearTest
+    {
+        get => nearTest;
+        set
+        {
+            if (nearTest == value) return;
+            nearTest = value;
+            foreach (var p in live) p.Refresh();
+        }
+    }
 
     /// <summary>The shimmer option with HDR on (the click runs in the bloom's final pass, which HDR off skips).</summary>
     public bool Enabled
@@ -155,7 +204,7 @@ public partial class ShimmerPass : SubViewport
 
     void Refresh()
     {
-        bool want = enabled && seen.Count > 0 && IsInsideTree();
+        bool want = enabled && (nearTest ? anyNear : seen.Count > 0) && IsInsideTree();
         if (want == active) return;
         if (want)
         {
