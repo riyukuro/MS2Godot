@@ -100,7 +100,7 @@ public class GuideSyncRecorderTests
         // turned back west the guide moves again and a record with the input is made at once
         Step(-Vector3.UnitY, -Vector3.UnitX);
         Assert.That(c.Guide.Busy, Is.False);
-        Assert.That(r.Current.Animation, Is.Not.EqualTo(9), "the new input is recorded");
+        Assert.That(r.Current.Animation, Is.Not.EqualTo(9), "the new record holds the new input");
     }
 
     [Test]
