@@ -518,6 +518,10 @@ public sealed partial class RemotePc : IRemotePc
         if (currentAct >= 0) PlayAction(currentAct, (float)Anim.SpeedScale, false, currentSetFirst);
     }
 
+    /// <summary>Harness counts: the casts this PC played (<see cref="PlaySkill"/>) and the last one's skill id.</summary>
+    public int SkillPlays { get; private set; }
+    public int LastSkillPlayed { get; private set; }
+
     /// <summary>
     /// A cast's motion sequence outside the action table (RemoteLayer.Casts.cs): the PC enters StateSkill
     /// (<see cref="RemotePcStates.Cast"/>, which first flushes the queued records), then StateSkill::vfunc_4 plays the
@@ -533,6 +537,7 @@ public sealed partial class RemotePc : IRemotePc
     {
         States.Cast(skillId, chargingSkill, pos, rotZ, holdId, holdNode, motion, motionCount, speed, loopCount, attackPoints, move,
             tagEffects, notKeepEffect, effects);
+        SkillPlays++; LastSkillPlayed = skillId;
         bool again = name == currentName;
         Anim.Play(name, 0.05, speed);
         if (again) Anim.Seek(0, true);           // the same sequence again (a forced re-entry): Play alone would go on

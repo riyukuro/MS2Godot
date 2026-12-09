@@ -438,6 +438,14 @@ public partial class HudScene
         : $"skill {ownCast.Skill.Id} motion {ownCast.Motion} loop {ownLoop.Loop} in loop {ownLoop.InLoop} repeat {ownLoop.Repeat} "
           + $"charge tick {ownLoop.ChargeTick} ended {ownWindow.Ended}";
 
+    /// <summary>The own skill state's cast id and skill id (0, 0 without a cast), for a step that counts the casts.</summary>
+    public (long Cast, uint Skill) OwnCastIdScripted => ownCast == null ? (0, 0) : (ownCast.CastId, ownCast.Skill.Id);
+    /// <summary>Harness view of the own chain: the next cast, the combo window, the refused poll and the queued cooling cast.</summary>
+    public string OwnChainScripted => ownCast == null ? "idle" :
+        $"run {ownCast.Skill.Id} m{ownCast.Motion}{(ownCast.MotionDone ? "d" : "")} next {ownNext?.Skill.Id ?? 0} queued {ownQueued?.Skill.Id ?? 0} " +
+        $"win i{(ownWindow.InputCombo ? 1 : 0)} si{(ownWindow.SelfInputCombo ? 1 : 0)} c{(ownWindow.Combo ? 1 : 0)} sc{(ownWindow.SelfCombo ? 1 : 0)} e{(ownWindow.Ended ? 1 : 0)} " +
+        $"ended {(ownEnded ? 1 : 0)} refused {pollRefusedKey:x}:{pollRefusedSkill?.Id ?? 0}";
+
     /// <summary>The own skill state runs (<see cref="OwnSkillStateRuns"/>).</summary>
     public bool OwnSkillStateRunsScripted => OwnSkillStateRuns();
 
