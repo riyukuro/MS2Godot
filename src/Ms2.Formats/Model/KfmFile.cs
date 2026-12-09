@@ -17,8 +17,19 @@ public sealed class KfmFile
     /// <summary>NiKFMTool::TransitionType.</summary>
     public enum TransitionType { Blend = 0, Morph = 1, CrossFade = 2, Chain = 3, DefaultSync = 4, DefaultNonSync = 5 }
 
-    /// <summary>A transition: its type and duration in seconds, and whether it has blend pairs or a chain.</summary>
-    public sealed record Transition(TransitionType Type, float Duration, int BlendPairs = 0, int ChainLength = 0);
+    /// <summary>A transition: its type and duration in seconds, and whether it has blend pairs or a chain. A chain's
+    /// sequences (<see cref="Chain"/>) play in order before the destination (NiActorManager::Update, NiActorManager.cpp:
+    /// 626-664).</summary>
+    public sealed record Transition(TransitionType Type, float Duration, int BlendPairs = 0, int ChainLength = 0)
+    {
+        /// <summary>A chain transition's sequences in play order, each with its duration in seconds:
+        /// <see cref="UntilEnd"/> (NiKFMTool::MAX_DURATION) plays it to its "end" text key (NiActorManager.cpp:536-547). Empty for
+        /// every other type.</summary>
+        public IReadOnlyList<(int Id, float Duration)> Chain { get; init; } = Array.Empty<(int, float)>();
+    }
+
+    /// <summary>NiKFMTool::MAX_DURATION (NiKFMTool.cpp:28): a chain sequence's duration that plays it to its "end" text key.</summary>
+    public const float UntilEnd = -1f;
 
     public string Nif, Root;
     public List<Sequence> Sequences = new();
@@ -111,8 +122,9 @@ public sealed class KfmFile
                 int pairs = (int)U();
                 for (int c = 0; c < pairs; c++) { S(); S(); }      // start key, target key
                 int chain = (int)U();
-                o += 8 * chain;                                      // sequence id, duration
-                k.transitions[(id, dest)] = new Transition(type, dur, pairs, chain);
+                var links = chain == 0 ? Array.Empty<(int, float)>() : new (int, float)[chain];
+                for (int c = 0; c < chain; c++) links[c] = ((int)U(), F());   // sequence id, duration
+                k.transitions[(id, dest)] = new Transition(type, dur, pairs, chain) { Chain = links };
             }
             k.Sequences.Add(new Sequence(id, kf, name));
         }
