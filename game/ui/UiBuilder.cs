@@ -331,6 +331,7 @@ public partial class TextNode : Node2D
     /// ("staticText" is never clipped).</summary>
     public TextNode(UiScope scope, JsonNode def, Rect2 bounds, string kind, double sx, double sy, NineCtx nine = null)
     {
+        Made++;
         Def = def;
         imageScope = scope;
         Readable = (bool?)Def["readable"] == true;
@@ -685,7 +686,22 @@ public partial class TextNode : Node2D
         return 255;
     }
 
-    public string Text { get => LabelText; set { runStyles = null; runCount = 0; htmlParser = null; HasSizedRuns = false; images = null; labelText = value ?? ""; SyncWindow(); } }
+    public string Text { get => LabelText; set { Source = value; SourceIsHtml = false; runStyles = null; runCount = 0; htmlParser = null; HasSizedRuns = false; images = null; labelText = value ?? ""; SyncWindow(); } }
+
+    /// <summary>How many text nodes were built (tests).</summary>
+    public static int Made;
+
+    /// <summary>The text or html last given (<see cref="Text"/>, <see cref="SetHtml"/>): a kept node given the same again
+    /// already shows it.</summary>
+    internal string Source;
+    internal bool SourceIsHtml;
+
+    /// <summary>A kept node given to another field: an html it is given next is not appended to the one it holds (DocView::AppendHtml
+    /// goes on from a field's own html, a new field parses its html whole).</summary>
+    internal void ForgetHtmlParser() => htmlParser = null;
+
+    /// <summary>The node showed a selection once (its highlight node stays): it is not kept for another field.</summary>
+    internal bool EverSelected => selection != null;
 
     /// <summary>The label's text, kept here: reading Label.Text copies the whole text out of the engine on every call, and the
     /// layout reads it per call (only <see cref="Text"/> and <see cref="SetHtml"/> set it).</summary>
@@ -701,6 +717,7 @@ public partial class TextNode : Node2D
     {
         bool multiline = Def?["multiline"] is JsonNode ml ? (bool)ml : true;
         html ??= "";
+        Source = html; SourceIsHtml = true;
         // an html that goes on from the one last parsed is parsed from where that ended (DocView::AppendHtml, sfr_render_03b.cpp:277 /
         // :287: only the appended string goes through StyledText::ParseHtml, sfr_render_05i.cpp:1712 / :1721); anything else is
         // parsed whole, as FlashHtml.Parse does
