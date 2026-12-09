@@ -343,8 +343,9 @@ public static class ItemReader {
     }
 
     /// <summary>
-    /// A GMS2 saved hair (upstream HairAppearance, ItemAppearance.cs): the item's colour then the 14 hair floats, with nothing else of an item
-    /// body. The item is a hair (slot HR) of rarity 1, as the saved-style list makes it.
+    /// A saved hair of the style list (both profiles): CItem::ReadProxyFromPacket (item.cpp:806) reads only the hair proxy,
+    /// CHairExtraData::vfunc_6 (itemextradata.cpp:659): the item's colour, then the 14 hair floats, with nothing else of an item body.
+    /// The item is a hair (slot HR) of rarity 1, as the saved-style list makes it.
     /// </summary>
     public static EquipItem ReadHairAppearance(ByteReader r, int id) {
         var it = new EquipItem { Id = id, Rarity = 1, Slot = EquipSlot.HR };
