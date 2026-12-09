@@ -36,7 +36,7 @@ public class EnglishCommandTests
         foreach (var ui in Uis("kms"))
         {
             var tables = new GameTables(packs, ui);
-            foreach (var w in new[] { "/greet", "/hi", "/wave", "/HELLO" })
+            foreach (var w in new[] { "/greet", "/hi", "/HELLO" })
                 Assert.That(Runs(tables, 90200011, w), Is.True, $"{w} with {ui} strings runs emotion 90200011");
         }
     }
@@ -76,6 +76,16 @@ public class EnglishCommandTests
             var tables = new GameTables(packs, ui);
             var langs = new GameStrings(packs, ui).Languages.Where(l => packs.Exists("Xml", $"string/{l}/kordynamicaction.xml")).ToList();
             var expected = new SortedDictionary<uint, List<string>>();
+            // the client's own file's words (CDynamicActionData::Load of the first language, locale filtered): another
+            // language's same word on another emotion is not added, so the client's emotion keeps it
+            var clientWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var clientPairs = new HashSet<(string, uint)>();
+            foreach (var e in FeatureElements.Collect(packs, GameStrings.Parse(packs.Read("Xml", $"string/{langs[0]}/kordynamicaction.xml")).Root, "key", "skillID"))
+                foreach (var w in ((string)e.Attribute("reserved") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    clientWords.Add(w);
+                    clientPairs.Add((w.ToUpperInvariant(), unchecked((uint)Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute("skillID") ?? ""))));
+                }
             foreach (var l in langs)
             {
                 var root = GameStrings.Parse(packs.Read("Xml", $"string/{l}/kordynamicaction.xml")).Root;
@@ -84,7 +94,8 @@ public class EnglishCommandTests
                     if (!FeatureElements.IsAvailable(packs, "", (string)e.Attribute("feature") ?? "")) continue;
                     uint id = unchecked((uint)Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute("skillID") ?? ""));
                     if (!expected.TryGetValue(id, out var list)) expected[id] = list = new List<string>();
-                    list.AddRange(((string)e.Attribute("reserved") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries));
+                    list.AddRange(((string)e.Attribute("reserved") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries)
+                        .Where(w => !clientWords.Contains(w) || clientPairs.Contains((w.ToUpperInvariant(), id))));
                 }
             }
             var o = new StringBuilder();
@@ -161,5 +172,35 @@ public class EnglishCommandTests
             Assert.That(cmds.Aliases, Is.Not.Empty);
             TestContext.Out.WriteLine($"{DataSets.Name} ui={ui}: {cmds.Aliases.Count} aliases: {o}");
         }
+    }
+
+    /// <summary>A word the client's own file gives an emotion runs that emotion with every own-row emotion valid (list order by
+    /// id, the order of permanent emotions, Unk_SsEmotionLess): the words added from the other languages never take it.</summary>
+    [Test, GameData]
+    public void ClientFileWordsKeepTheirEmotion()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bad = new List<string>();
+        foreach (var ui in DataSets.Name == "kms" ? new[] { "kr", "en" } : new[] { "en", "de", "pt" })
+        {
+            var tables = new GameTables(packs, ui);
+            var langs = new GameStrings(packs, ui).Languages;
+            string first = langs.First(l => packs.Exists("Xml", $"string/{l}/kordynamicaction.xml"));
+            var own = new Dictionary<uint, string[]>();
+            foreach (var e in FeatureElements.Collect(packs, GameStrings.Parse(packs.Read("Xml", $"string/{first}/kordynamicaction.xml")).Root, "key", "skillID"))
+            {
+                uint id = unchecked((uint)Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute("skillID") ?? ""));
+                if (!own.ContainsKey(id)) own[id] = ((string)e.Attribute("reserved") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries).Select(w => "/" + w).ToArray();
+            }
+            var valid = own.Keys.OrderBy(i => i).Select(i => new Emotion { Entry = new EmoteEntry((int)i, 1, true, 0, 0, false) }).ToList();
+            foreach (var w in own.Values.SelectMany(x => x).Where(w => !w.Any(char.IsWhiteSpace)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                uint client = 0, ours = 0;
+                Ms2.Ui.Hud.MessengerBrowser.ExecuteEmotionCommand(w, true, valid, id => own.TryGetValue(id, out var r) ? r : null, id => client = id);
+                Ms2.Ui.Hud.MessengerBrowser.ExecuteEmotionCommand(w, true, valid, tables.DynamicActionReserved, id => ours = id);
+                if (client != ours) bad.Add($"{ui} {w}: client {client}, ours {ours}");
+            }
+        }
+        Assert.That(bad, Is.Empty, string.Join("\n", bad));
     }
 }

@@ -1285,11 +1285,17 @@ public sealed partial class GameTables
     /// command is matched); a skill the client's file has no row for gets a row of them. A row of another locale than the
     /// client's is read here too: the English file tags the words of many emotions NA ("hi|hello|greet|wave" of 90200011), which a
     /// KR client's IsElementAvailable drops. Retail deviation: the client reads one language's file only, so on KMS data
-    /// the English words typed in chat did nothing there.
+    /// the English words typed in chat did nothing there. A word the client's own file gives an emotion is not added to another
+    /// emotion: the typed command takes the first valid emotion in list order that has the word, so an added word on an earlier
+    /// emotion would take it over.
     /// </summary>
     void AddOtherLanguageWords(Dictionary<uint, string[]> built)
     {
         var added = new Dictionary<uint, List<string>>();
+        // a word the client's own file gives an emotion stays that emotion's: added to an earlier emotion of the list it would
+        // run that one instead (kr "wave" = 90200046, en "wave" also on 90200011)
+        var clientWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var words in built.Values) clientWords.UnionWith(words);
         foreach (var lang in strings?.Languages ?? Array.Empty<string>())
         {
             string entry = $"string/{lang}/kordynamicaction.xml";
@@ -1308,7 +1314,7 @@ public sealed partial class GameTables
                 foreach (var part in ((string)e.Attribute("reserved") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
                 {
                     string word = "/" + part;
-                    if (!list.Exists(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase))) list.Add(word);
+                    if (!clientWords.Contains(word) && !list.Exists(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase))) list.Add(word);
                 }
             }
         }
