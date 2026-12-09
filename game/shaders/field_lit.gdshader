@@ -422,11 +422,16 @@ void fragment() {
 // Godot light that reaches field meshes (FieldLights draws the point and spot lights in ms2_lights.gdshaderinc).
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-#if !defined(FADE) && !defined(ADD) && !defined(BLEND)
-		// the traced visibility is the opaque surface's: blended draws keep the map's term (1 with the traced shadow on)
-		float att = ms2_sun_rt > 0.5 ? texelFetch(ms2_sun_vis, ivec2(FRAGCOORD.xy), 0).r : ATTENUATION;
-#else
+		// The traced visibility is the opaque surface's (the static world); the map then holds only the moving casters
+		// (characters, props, actors), so the opaque forms take the darker of the two. Blended draws keep the map's term.
+#if defined(FADE)
 		float att = ATTENUATION;
+#elif defined(ADD)
+		float att = ATTENUATION;
+#elif defined(BLEND)
+		float att = ATTENUATION;
+#else
+		float att = ms2_sun_rt > 0.5 ? min(texelFetch(ms2_sun_vis, ivec2(FRAGCOORD.xy), 0).r, ATTENUATION) : ATTENUATION;
 #endif
 		DIFFUSE_LIGHT += sun_share * mix(1.0, att, ms2_receive);
 	}
