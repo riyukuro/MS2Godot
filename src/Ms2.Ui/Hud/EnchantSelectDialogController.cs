@@ -18,6 +18,9 @@ public sealed class EnchantSelectDialogController : UiController
     public override string Movie => "uienchantselectdialog";
     protected override string EntityMethod => "alignment";
     public override string TypeName => "EnchantSelectDialog";   // GetTypeName (@0x140e29310)
+    /// <summary>The ctor (@0x140e291e0, uienchantselectdialog.cpp:57) has no SetTweenEnabled: the dialog opens and closes
+    /// without the movie's tween.</summary>
+    protected override bool TweenEnabled => false;
 
     public const int UiId = 0x4e91;
     /// <summary>The lottery and exp enchant npcs (OnTypeButtonClick) and their ItemEnchantDialog modes.</summary>
