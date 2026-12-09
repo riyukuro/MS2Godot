@@ -798,6 +798,7 @@ public sealed partial class RemotePc : IRemotePc
 
     void SequenceEnd()
     {
+        SequenceEnds++;
         if (currentAct >= 0) States.SequenceEnded(currentAct);
         else if (States.Cur == RemotePcStates.StateSkill) States.CastSequenceEnded();
     }
@@ -806,6 +807,9 @@ public sealed partial class RemotePc : IRemotePc
     SequencePass pass;
     /// <summary>The current sequence, a looping one, went into its next pass since it was played.</summary>
     bool sequenceWrapped;
+    /// <summary>The EndOfSequence calls the current sequences threw, and whether the current one went into its next pass, for the checks.</summary>
+    public int SequenceEnds { get; private set; }
+    public bool SequenceWrapped => sequenceWrapped;
 
     void SequenceBegun() { pass.Start(); sequenceWrapped = false; }
 
@@ -813,6 +817,9 @@ public sealed partial class RemotePc : IRemotePc
     /// EndOfSequence is read here, when its position wraps; a clamped one ends by <see cref="OnAnimationFinished"/>.</summary>
     void SequencePassTick()
     {
+        // a body paused by the stun (gameobject.cpp:902-909) is not at its end: its time does not advance, so it throws no
+        // "end" key; read here it would latch the pass as ended and end the sequence at the first frame after the resume
+        if (StunPausedNow) return;
         if (currentName == null || Anim == null || !pass.Ended(Anim) || !Anim.IsPlaying()) return;
         sequenceWrapped = true;
         pass.Start();
