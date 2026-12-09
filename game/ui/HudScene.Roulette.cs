@@ -41,7 +41,7 @@ public partial class HudScene
             PlayHandleSound = name => FieldAudio.Instance?.PlayUiHandle(name) ?? 0,
             StopSound = handle => FieldAudio.Instance?.StopUi(handle),
             RewardNotice = (id, rank) => EnsureRewardNotify().ShowItemReward(id, rank),
-            SendTalkEnd = live.EndTalk,
+            SendTalkEnd = live.EndTalkMode0,
             CurrentPageName = () => World.NpcTalk.Current?.CurrentPageName ?? "",
             ReplaceWords = ReplaceWords,
             ShowSpinPage = (item, title, page) =>

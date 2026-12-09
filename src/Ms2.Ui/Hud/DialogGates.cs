@@ -125,6 +125,49 @@ public static class DialogGates
             else d.Close();
         }
     }
+
+    /// <summary>
+    /// The dialogs CUIService::FUN_141adc2c0 (@0x141adc2c0, uiservice.cpp:1545-1563) closes, in its order: job change 0x4e7c,
+    /// black market 0x4e97, gamble 0x4e98, roulette 0x4e6d, enchant transform 0x4e6e, enchant 0x4e92, maid 0x4e9d, manufacture
+    /// 0x4ec0, remake option 0x4eeb, merge option 0x4e68, treasure map 0x4f5b, lapenshard 0x4f6d, wedding hall reservation
+    /// 0x4f8d, wedding guest 0x4f94, wedding invitation 0x4f8e, unlimited enchant 0x4f97.
+    /// </summary>
+    internal static readonly Type[] TalkDialogs =
+    {
+        typeof(JobChangeDialogController), typeof(BlackMarketDialogController), typeof(GambleDialogController),
+        typeof(RouletteDialogController), typeof(ItemEnchantTransformDialogController), typeof(ItemEnchantDialogController),
+        typeof(MaidDialogController), typeof(ManufactureDialogController), typeof(ItemRemakeOptionDialogController),
+        typeof(ItemMergeOptionDialogController), typeof(ItemTreasureMapDialogController), typeof(LapenshardSystemController),
+        typeof(WeddingHallReservationDialogController), typeof(WeddingGuestDialogController),
+        typeof(WeddingInvitationDialogController), typeof(UnlimitedEnchantDialogController),
+    };
+
+    /// <summary>
+    /// CUIService::FUN_141adc2c0 (@0x141adc2c0, uiservice.cpp:1545-1563), which UITalkManager::ResetTalk (@0x141b20210,
+    /// uitalkcinematic.cpp:1530) runs at every talk end: the player's end (SendNpcTalkMode0, :1451), the server's NpcTalk mode 0
+    /// (:1033) and the cinematic components' ends (cinematiccomponent.cpp:474, :1130). Each dialog of the list is closed with
+    /// CloseDialog (@0x141adc5d0, uiservice.cpp:1604-1612): vfunc_67 when it is open (FUN_141924630: vfunc_55 is 0). A dialog
+    /// this HUD has not registered is skipped (the lookup fails).
+    /// Only runs at a talk end: two short loops, no allocation. Returns how many it closed.
+    /// </summary>
+    public static int CloseTalkDialogs(IReadOnlyList<UiController> dialogs)
+    {
+        int n = 0;
+        foreach (var type in TalkDialogs)
+        {
+            for (int i = dialogs.Count - 1; i >= 0; i--)
+            {
+                if (i >= dialogs.Count) continue;
+                var d = dialogs[i];
+                if (d.GetType() != type || d.IsClosed) continue;
+                d.Close();
+                n++;
+                break;          // CUIService keeps one dialog per id
+            }
+        }
+        return n;
+    }
+
     /// <summary>
     /// The dialogs' part of CUIService::CloseClosableDialogs (@0x141adc050, uiservice.cpp:1496-1510) at a field unload: each registered
     /// dialog without flag 2 (<see cref="UiController.KeptAtSceneLeave"/>) that is open (vfunc_55 0) is closed at once (vfunc_68,
