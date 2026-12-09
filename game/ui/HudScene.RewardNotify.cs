@@ -26,10 +26,21 @@ public partial class HudScene
             UnloadMovie = UnloadRewardNotify,
         };
         c.NotifySkillBookDialog(skillBookOpen);        // kept by the controller, sent when its movie loads
-        c.OpenDialog += id => GD.Print($"reward notify: dialog 0x{id:x} is not in this HUD");
+        c.OpenDialog += OpenRewardNotifyDialog;
         rewardNotifyMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(rewardNotifyMovie);
         return c;
+    }
+
+    /// <summary>
+    /// CUIService::OpenDialog(id) from the reward notify's callbacks (UIRewardNotify::vfunc_28 @0x141abe8b0, uirewardnotify.cpp:239):
+    /// the skill point button's "onSkillLevelUp" opens the skill book (0x4f2d) when it is closed and does nothing when it is open
+    /// (OpenDialog opens only a closed dialog, unlike ToggleDialog).
+    /// </summary>
+    void OpenRewardNotifyDialog(int id)
+    {
+        if (id == 0x4f2d) { if (skillBook == null || skillBook.IsClosed) OpenSkillBook(); }
+        else GD.Print($"reward notify: dialog 0x{id:x} is not in this HUD");
     }
 
     /// <summary>UIRewardNotify::vfunc_3 (@0x141abe2d0, uirewardnotify.cpp:174): unload the movie on field leave; EnsureRewardNotify reloads on next toast.</summary>
