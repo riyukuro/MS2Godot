@@ -16,11 +16,11 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/trigger_actor.tscn) of the actor trigger objects, on three fields and the actors their server
 /// trigger scripts set:
 /// - 02000241, the quest doors 501-512 (trigger/02000241_bf/trigger_01_02.xml, trigger_01_03.xml, trigger_01_05.xml: shown
-///   with Closed in the first state, Opened when their button is pressed). A KMS2 recording of the field has the field
-///   entry's type 2 load with each door as 01 "Closed" and a type 3 event per door of 01 "Opened".
+///   with Closed in the first state, Opened when their button is pressed). The server's field entry load (type 2) has
+///   each door as 01 "Closed" and a type 3 event per door of 01 "Opened".
 /// - 02000290, the doors 3000 / 3010 (trigger/02000290_bf/main.xml) and 3110 / 3120 (trigger/02000290_bf/main_2.xml):
 ///   shown Closed at first, then shown Opened (their kfm chains Closed to Opened through Opening, which plays first), then
-///   hidden with Opened. The recording has the load with each as 01 "Closed",
+///   hidden with Opened. The field entry load has each as 01 "Closed",
 ///   then type 3 events of 01 "Opened" and 00 "Opened".
 /// - 02020100, the actors 1401-1404, placed with IsVisible unset: drawn, hidden, until a packet shows them.
 /// - 61000001 (the trap master), the stairs 251-260 before the entrance gate (trigger massive00.xml: shown Opened or Closed).

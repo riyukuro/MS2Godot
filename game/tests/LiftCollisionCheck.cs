@@ -38,6 +38,8 @@ public partial class LiftCollisionCheck : Node
     readonly List<(string Name, Vector3 At, Vec3 Ms2At)> probes = new();
     // each lift's own body by name, when the tree has one (FieldBuilder.LiftableColliders): a ray's top counts only on it
     readonly Dictionary<string, ulong> bodies = new();
+    readonly Dictionary<string, Rid> rids = new();
+    bool ownBodies;   // the tree gives a lift its own body: a lift with none has no collision in its model
     readonly List<string> fails = new();
     int frame;
 
@@ -70,9 +72,14 @@ public partial class LiftCollisionCheck : Node
         args[2] = fb.LiftableFadeDraws;
         var colliders = typeof(FieldBuilder).GetField("LiftableColliders")?.GetValue(fb) as Dictionary<FieldEntity, FieldBuilder.TriggerCollider>;
         if (args.Length > 3) args[3] = colliders;
+        ownBodies = colliders != null;
         if (colliders != null)
             foreach (var (e, tc) in colliders)
-                if (e.Raw?.Id is { Length: > 0 } cid && tc.Body != null) bodies[cid.ToLowerInvariant()] = tc.Body.GetInstanceId();
+                if (e.Raw?.Id is { Length: > 0 } cid && tc.Body != null)
+                {
+                    bodies[cid.ToLowerInvariant()] = tc.Body.GetInstanceId();
+                    rids[cid.ToLowerInvariant()] = tc.Body.Rid;
+                }
         var liftables = (FieldLiftables)ctor.Invoke(args);
         AddChild(liftables.Fader);
 
@@ -118,18 +125,29 @@ public partial class LiftCollisionCheck : Node
         var space = GetViewport().World3D.DirectSpaceState;
         var ray = new PhysicsRayQueryParameters3D { CollisionMask = MoveConfig.PcGroups };
         var tops = new List<(string Name, Vector3 Top, Vec3 Ms2At)>();
+        int bare = 0;
         foreach (var (name, origin, ms2) in probes)
         {
+            if (ownBodies)
+            {
+                // the lift's own body: its top over the middle of its shapes (a collision off the origin is found too);
+                // no body: its model has no collision shape, nothing it could block
+                if (!rids.TryGetValue(name, out var rid)) { bare++; continue; }
+                var t = OwnTop(space, ray, rid, bodies[name], out string why);
+                if (t == null) fails.Add($"lift {name}: its own body has no top a ray down meets ({why})");
+                else tops.Add((name, t.Value, ms2));
+                continue;
+            }
             ray.From = origin + new Vector3(0, 300, 0);
             ray.To = origin - new Vector3(0, 300, 0);
             var hit = space.IntersectRay(ray);
             if (hit.Count == 0) continue;
             var top = (Vector3)hit["position"];
-            // a top over the origin: the lift's (on its own body where the tree has one, not the floor it sinks into)
-            bool own = !bodies.TryGetValue(name, out var id) || (ulong)hit["collider_id"] == id;
-            if (top.Y < ray.From.Y - 1f && top.Y > origin.Y + 5f && own) tops.Add((name, top, ms2));
+            // a top over the origin: the lift's (not the floor it sinks into)
+            if (top.Y < ray.From.Y - 1f && top.Y > origin.Y + 5f) tops.Add((name, top, ms2));
         }
-        if (tops.Count == 0) { fails.Add("no lift has a collider over its origin"); return; }
+        GD.Print($"lift collision check: {probes.Count} lifts, {probes.Count - bare} with their own body, {bare} with no collision in their model");
+        if (!ownBodies && tops.Count == 0) { fails.Add("no lift has a collider over its origin"); return; }
 
         int stood = 0, fell = 0, flush = 0;
         var lines = new List<string>();
@@ -154,14 +172,14 @@ public partial class LiftCollisionCheck : Node
                 lines.Add($"lift {name}: top {top.Y:F1}, lifted feet {lifted:F1}, back feet {back:F1}, under it when picked up: " +
                           (under.Count == 0 ? "nothing" : $"{((Vector3)under["position"]).Y:F1} on {Owner((ulong)under["collider_id"])}"));
         }
-        GD.Print($"lift collision check: {tops.Count} lifts of {probes.Count} with a collider over the origin; " +
+        GD.Print($"lift collision check: {tops.Count} lifts of {probes.Count} with a top found; " +
                  $"picked up: {fell} fell past ({flush} flush with another body under them); back: {stood} stood on top");
         fails.AddRange(lines);
         if (fell != tops.Count) fails.Add($"picked up: {tops.Count - fell} of {tops.Count} still block the controller");
         if (stood != tops.Count) fails.Add($"back: {tops.Count - stood} of {tops.Count} did not stand on the lift");
 
         // the action key's poll at the first lift outlines it; the use takes the outline off
-        var (first, _, at) = tops[0];
+        var (first, at) = tops.Count > 0 ? (tops[0].Name, tops[0].Ms2At) : (probes[0].Name, probes[0].Ms2At);
         var l = lifts.Find(first);
         int before = interacts.OutlineCopies;
         bool found = lifts.Poll(at);
@@ -171,6 +189,93 @@ public partial class LiftCollisionCheck : Node
         GD.Print($"lift collision check: poll at {first} ({at.X:F0} {at.Y:F0} {at.Z:F0}) found={found}, highlighted={l.Highlighted}, outline copies {before} -> {on} -> {off} after the use");
         if (!found || on <= before) fails.Add($"the polled lift {first} has no outline ({before} -> {on} copies)");
         if (off != before) fails.Add($"the used lift {first} keeps its outline ({off} copies)");
+    }
+
+    /// <summary>
+    /// The top of the body <paramref name="rid"/>: a ray down over the middle of its shapes' bounds, then over each
+    /// shape's middle, whose first hit (the other lifts left out: a stacked one may lie on it) is on the body itself, or
+    /// on another body whose top is the lift's (flush); null when none is.
+    /// </summary>
+    Vector3? OwnTop(PhysicsDirectSpaceState3D space, PhysicsRayQueryParameters3D ray, Rid rid, ulong id, out string why)
+    {
+        var others = new Godot.Collections.Array<Rid>();
+        foreach (var r in rids.Values) if (r != rid) others.Add(r);
+        ray.Exclude = others;
+        try { return OwnTopOf(space, ray, rid, id, out why); }
+        finally { ray.Exclude = new Godot.Collections.Array<Rid>(); }
+    }
+
+    Vector3? OwnTopOf(PhysicsDirectSpaceState3D space, PhysicsRayQueryParameters3D ray, Rid rid, ulong id, out string why)
+    {
+        why = "no shape bounds";
+        var at = (Transform3D)PhysicsServer3D.BodyGetState(rid, PhysicsServer3D.BodyState.Transform);
+        var boxes = new List<Aabb>();
+        for (int i = 0, n = PhysicsServer3D.BodyGetShapeCount(rid); i < n; i++)
+            if (ShapeBounds(PhysicsServer3D.BodyGetShape(rid, i), at * PhysicsServer3D.BodyGetShapeTransform(rid, i)) is { } b) boxes.Add(b);
+        if (boxes.Count == 0) return null;
+        var all = boxes[0];
+        foreach (var b in boxes) all = all.Merge(b);
+        boxes.Insert(0, all);
+        why = $"bounds {all.Position.X:F0} {all.Position.Y:F0} {all.Position.Z:F0} to {all.End.X:F0} {all.End.Y:F0} {all.End.Z:F0}, {boxes.Count - 1} shapes, layer {PhysicsServer3D.BodyGetCollisionLayer(rid)}";
+        // the middles first, then a grid over the bounds (a ring, a tire, has a hole in its middle)
+        var spots = boxes.Select(b => (b.GetCenter().X, b.GetCenter().Z)).ToList();
+        for (int i = 0; i < 5; i++)
+            for (int k = 0; k < 5; k++)
+                spots.Add((all.Position.X + all.Size.X * (0.1f + 0.2f * i), all.Position.Z + all.Size.Z * (0.1f + 0.2f * k)));
+        for (int j = 0; j < spots.Count; j++)
+        {
+            var (x, z) = spots[j];
+            ray.From = new Vector3(x, all.End.Y + 50f, z);
+            ray.To = new Vector3(x, all.Position.Y - 1f, z);
+            var hit = ray.From.Y > ray.To.Y ? space.IntersectRay(ray) : null;
+            if (hit is { Count: > 0 } && (ulong)hit["collider_id"] == id) return (Vector3)hit["position"];
+            // flush: another body's top at the lift's own top over it (a lift set into a block); the drop shows it holds
+            if (hit is { Count: > 0 } && Mathf.Abs(((Vector3)hit["position"]).Y - all.End.Y) < 1f) return (Vector3)hit["position"];
+            if (j == 0) why += hit is { Count: > 0 } ? $", first hit {((Vector3)hit["position"]).Y:F0} on {Owner((ulong)hit["collider_id"])}" : ", no hit";
+        }
+        return null;
+    }
+
+    /// <summary>The world bounds of shape <paramref name="shape"/> at <paramref name="xf"/>, from its server data.</summary>
+    static Aabb? ShapeBounds(Rid shape, Transform3D xf)
+    {
+        var data = PhysicsServer3D.ShapeGetData(shape);
+        Vector3[] pts;
+        bool corners2 = true;   // pts are a box's two corners, which stand for its eight
+        switch (PhysicsServer3D.ShapeGetType(shape))
+        {
+            case PhysicsServer3D.ShapeType.Box:
+                var h = data.AsVector3();
+                pts = new[] { -h, h };
+                break;
+            case PhysicsServer3D.ShapeType.ConvexPolygon:
+                pts = data.AsVector3Array();
+                corners2 = false;
+                break;
+            case PhysicsServer3D.ShapeType.ConcavePolygon:
+                pts = data.AsGodotDictionary()["faces"].AsVector3Array();
+                corners2 = false;
+                break;
+            case PhysicsServer3D.ShapeType.Sphere:
+                float r = data.AsSingle();
+                pts = new[] { new Vector3(-r, -r, -r), new Vector3(r, r, r) };
+                break;
+            case PhysicsServer3D.ShapeType.Capsule:
+            case PhysicsServer3D.ShapeType.Cylinder:
+                var d = data.AsGodotDictionary();
+                float cr = d["radius"].AsSingle(), ch = d["height"].AsSingle() / 2;
+                pts = new[] { new Vector3(-cr, -ch, -cr), new Vector3(cr, ch, cr) };
+                break;
+            default:
+                return null;
+        }
+        if (pts.Length == 0) return null;
+        var corners = corners2
+            ? Enumerable.Range(0, 8).Select(k => new Vector3((k & 1) != 0 ? pts[1].X : pts[0].X, (k & 2) != 0 ? pts[1].Y : pts[0].Y, (k & 4) != 0 ? pts[1].Z : pts[0].Z))
+            : pts;
+        var box = new Aabb(xf * corners.First(), Vector3.Zero);
+        foreach (var p in corners) box = box.Expand(xf * p);
+        return box;
     }
 
     /// <summary>The lift whose own body is <paramref name="id"/>, else "another body".</summary>
