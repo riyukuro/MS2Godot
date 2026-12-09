@@ -53,9 +53,9 @@ shader_type spatial;
 #define MS2_CULL cull_back
 #endif
 #if defined(SHIMMER)
-// a shimmer mesh (ModelMesh.Shimmer): never drawn as colour; it adds the heat shimmer's offset of the scene behind it
-// (ms2_shimmer.gdshaderinc). The haze tests the opaque depth itself and writes none, as the client's shimmer target does.
-render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, fog_disabled, MS2_CULL;
+// a shimmer mesh (ModelMesh.Shimmer): never drawn as colour; ShimmerPass draws it into the shimmer target, blended over
+// (0.5, 0.5, 0) with no depth written, as the client's MS2ShimmerMaterial (ms2_shimmer.gdshaderinc)
+render_mode unshaded, blend_mix, depth_draw_never, fog_disabled, MS2_CULL;
 #include "res://shaders/ms2_shimmer.gdshaderinc"
 #elif defined(SHELL)
 render_mode unshaded, blend_mix, depth_draw_always, MS2_CULL;
@@ -338,11 +338,11 @@ void fragment() {
 #ifdef SHIMMER
 	// MS2ShimmerMaterial writes the diffuse colour times the base map, unlit and without fog (the capture's haze pixel
 	// shader: rgb = v0 * Base, alpha = v0.a * Base.a)
-	vec4 sh = ms2_shimmer_out(dif * t.rgb, a, SCREEN_UV, FRAGCOORD.z);
-	if (shimmer_far > 0.5 || sh.a < 0.5) {
+	if (shimmer_far > 0.5 || ms2_shimmer_hidden(VERTEX, INV_VIEW_MATRIX)) {
 		discard;
 	}
-	ALBEDO = sh.rgb;
+	ALBEDO = clamp(dif * t.rgb, 0.0, 1.0);
+	ALPHA = clamp(a, 0.0, 1.0);
 #else
 	// Field meshes are MS2StandardMaterial type 0, whose light node is "MS2Light", not Gamebryo's "Light"
 	// (MS2StandardMaterial::HandleMS2Light, ms2standardmaterial.cpp:852-875). MS2Light (ms2materialnodelibrary.cpp:316-328)

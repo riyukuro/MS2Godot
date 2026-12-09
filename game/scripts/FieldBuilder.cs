@@ -1077,14 +1077,18 @@ public sealed class FieldBuilder
                         InstanceCount = ents.Count,
                     };
                     if (frozen) { ModelBuilder.Freeze(sm.Mesh, freezeAt); FrozenGroups++; }
+                    var origins = new Vector3[ents.Count];   // fastshimmer mode 1 tests each instance's translate (ShimmerWatch)
                     for (int i = 0; i < ents.Count; i++)
                     {
                         var xf = ModelBuilder.ToGodot(ents[i].Transform) * local;
                         InstanceRows.SetTransform(sm, i, xf);
                         InstanceRows.SetColor(sm, i, InstanceColor(ents[i]));
                         AddTriggerDraw(ents[i], sm, i, xf);
+                        origins[i] = xf.Origin;
                     }
-                    visuals.AddChild(new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                    var shim = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi++}_shimmer", Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    visuals.AddChild(shim);
+                    ShimmerPass.Watch(shim, sm.GetAabb(), origins);   // ShimmerPass draws while one is on screen
                     ShimmerDraws++;
                     MultiMeshes++;
                     Instances += ents.Count;

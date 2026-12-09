@@ -29,6 +29,10 @@ public class RenderThreadWaitTests
         new("scripts/GlowPass.cs", "TextureGetRdTexture(target)",
             "called from Ms2Bloom's render callback, on the render thread itself; the viewport texture's RID is kept at Attach " +
             "(Viewport.GetTexture is a node call and fails off the main thread)"),
+        new("scripts/ShimmerPass.cs", "TextureGetRdTexture(target)",
+            "called from Ms2Bloom's render callback (ShimmerTarget), on the thread that draws the frame, and only on frames the " +
+            "shimmer target is drawn; the RID is kept at Attach as GlowPass's. The device texture under it is remade when the " +
+            "target resizes (idle size while no haze is on screen), so it is looked up per frame, about 3 microseconds"),
         new("scripts/OutlinePass.cs", "TextureGetRdTexture(target)",
             "called from Ms2Bloom's render callback, on the render thread itself; the RID is kept at Attach as GlowPass's"),
         new("scripts/RtSunShadow.cs", "rids[t] = RenderingServer.TextureGetRdTexture(t.GetRid())",

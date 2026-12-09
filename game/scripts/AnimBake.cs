@@ -288,6 +288,8 @@ public sealed class AnimBake
         for (int i = 0; i < Data.Meshes.Count; i++)
         {
             var m = Data.Meshes[i];
+            // a shimmer mesh moved by a bone keeps the skeleton route: its field_lit SHIMMER form has no baked form
+            if (m.Shimmer && (m.Skinned || m.ParentBone >= 0)) { Refused = $"shimmer mesh {m.Name} on a bone"; return; }
             if (m.Shimmer || !m.Skinned && m.ParentBone < 0) continue;
             if (m.Billboard >= 0) { Refused = $"billboard mesh {m.Name} on a bone"; return; }
             if (m.Skinned)

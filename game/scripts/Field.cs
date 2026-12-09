@@ -56,6 +56,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     Ms2Bloom bloom;
     GlowPass glow;
     OutlinePass outline;
+    ShimmerPass shimmer;
     Godot.Environment environment;
     XDocument mapXBlock;         // the field's mapxblock, whose minimap a trigger backdrop moves by too
     DirectionalLight3D sunLight;
@@ -427,6 +428,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             extraDistanceConst = k.Float("CameraExtraDistance", extraDistanceConst);
             zoom.ExtraDistance = ExtraDistance();   // the follow mode made at the field entry (targetcameramode.cpp:128)
             shimmerHeight = k.Float("FastShimmerHeight", shimmerHeight);
+            bossShimmerDistance = k.Float("BossShimmerScaleUpActiveDistance", bossShimmerDistance);
+            bossShimmerSize = k.Float("BossShimmerScaleUpSize", bossShimmerSize);
         }
         catch (Exception ex) { GD.PushWarning("constants: " + ex.Message); }
         // the field's <optimize fastshimmer> and the near box of mode 1 (MS2ShimmerSortProcessor, unit_14150c5e0.cpp:86-185)
@@ -451,6 +454,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
         bloom.Outline = outline;
         if (Interacts != null) Interacts.Outline = outline;
+        shimmer = ShimmerPass.Attach(this, camera);   // drawn only while the option is on and a shimmer mesh is on screen
+        shimmer.Occlude = shimmerMode == 0;
+        // mode 0's occluders read the scene depth, asked for only while the target is drawn: a resolved depth costs every frame
+        shimmer.ActiveChanged = on => { if (bloom != null) bloom.AccessResolvedDepth = dofOn || on && shimmer.Occlude; };
+        bloom.Shimmer = shimmer;
         Active = this;
         Net.CameraShakes.Effects.Clear();   // the camera set up in this field (camera.cpp:803): the last field's shakes are gone
         SwitchPostProcess(hdrOn);
@@ -458,7 +466,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // CDepthOfFieldManager::Initialize (depthoffieldmanager.cpp:56-79): the step from advancedEffect, which only GameOption.xml
         // sets (SetAdvancedEffect has no caller); with multisampling the mask reads the resolved depth, asked for only then
         bool dof = Ms2.Formats.Options.DepthOfField.Enabled(GameOptions.Current.GraphicOption);
-        bloom.AccessResolvedDepth = dof;
+        dofOn = dof;
+        bloom.AccessResolvedDepth = dof || shimmer.Active && shimmer.Occlude;
         bloom.Dof = dof;
         AddChild(camera);
         listener = new AudioListener3D();
@@ -769,7 +778,15 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (bloom != null) bloom.ConvertOnly = !hdrOn;
         glow?.SetActive(hdrOn);
+        this.hdrOn = hdrOn;
+        if (shimmer != null) shimmer.Enabled = shimmerOn && hdrOn;   // the click is read only by the bloom's final pass
     }
+    bool hdrOn;   // the last SwitchPostProcess
+    bool dofOn;   // the depth of field step, which reads the resolved depth
+    /// <summary>The field's shimmer viewport (ShimmerPass), null before the setup.</summary>
+    public ShimmerPass Shimmer => shimmer;
+    /// <summary>The bloom and its final pass run (HDR on, SwitchPostProcess).</summary>
+    public bool PostProcessOn => hdrOn;
 
     /// <summary>SetHdr @0x14125e300 (gameoptionstruct.cpp:2081-2090) on the running field: the post-processing switch
     /// (SwitchPostProcess), then MS2LightService::ScaleLightIntensity @0x1414c0820 (ms2lightservice.cpp:395-403), every
@@ -1184,25 +1201,39 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>The cull mask bit of a camera that draws the client's depth and height fog (ms2_fog.gdshaderinc FOG_LAYER):
     /// a layer no instance uses, so it only marks the camera; the UI character views leave it out.</summary>
     public const uint FogLayer = 1u << 20;
-    /// <summary>The field camera's cull mask: every render layer but the glow and outline layers, and the fog bit.</summary>
-    public const uint MainCullMask = (GlowPass.MainMask & ~OutlinePass.Bit) | FogLayer;
+    /// <summary>The field camera's cull mask: every render layer but the glow, outline and shimmer layers, the fog bit and the
+    /// shimmer meshes' visibility bit (ShimmerPass.Watch).</summary>
+    public const uint MainCullMask = (GlowPass.MainMask & ~OutlinePass.Bit & ~ShimmerLayer) | FogLayer | ShimmerPass.WatchBit;
     /// <summary>The render layer of the shimmer meshes (ModelData.TaggedShimmer). The client draws them only in its shimmer pass
-    /// (click 6, MS2ShimmerSortProcessor) and never in the main list (ms2renderlistprocessor.cpp:198, :693), so with the option
-    /// off they are not drawn at all: the field camera leaves this layer out (<see cref="ApplyShimmer"/>).</summary>
+    /// (click 6, MS2ShimmerSortProcessor) and never in the main list (ms2renderlistprocessor.cpp:198, :693): the field camera
+    /// leaves this layer out and only ShimmerPass draws it, while the option is on (<see cref="ApplyShimmer"/>).</summary>
     public const uint ShimmerLayer = 1u << 18;
     static readonly StringName ShimmerParam = "ms2_shimmer", ShimmerPlayerParam = "ms2_shimmer_player";
     // FastShimmerRadius / FastShimmerHeight (the constants table; these are its values in both data sets) and the field's mode
     float shimmerRadius = 600f, shimmerHeight = 450f;
+    // BossShimmerScaleUpActiveDistance / BossShimmerScaleUpSize (constant defaults, unit_1402ab440_constantsblocks.cpp:1493-1494)
+    float bossShimmerDistance = 5000f, bossShimmerSize = 3f;
     int shimmerMode = 1;
     Vector3 shimmerPlayerShown;
-    bool shimmerOn;   // the shimmer layer is on the field camera (ApplyShimmer)
+    bool shimmerOn;   // the shimmer option (ApplyShimmer)
     /// <summary>The ms2_shimmer global this field set: its fastshimmer mode, FastShimmerRadius, FastShimmerHeight.</summary>
-    public Vector4 ShimmerShown { get; private set; }
+    public Vector4 ShimmerShown { get => shimmerShown; private set { shimmerShown = value; ShimmerPass.NearTest = value.X == 1; } }
+    Vector4 shimmerShown;
     /// <summary>The ms2_shimmer global for fastshimmer <paramref name="mode"/>: mode 1 with no local player
     /// (<paramref name="player"/> false) is mode 2, since MS2ShimmerSortProcessor applies the radius test only with an actor
     /// (unit_14150c5e0.cpp:106).</summary>
     public static Vector4 ShimmerGlobal(int mode, float radius, float height, bool player) =>
         new(mode == 1 && !player ? 2 : mode, radius, height, 0);
+
+    /// <summary>The near box's scale (FUN_14150cce0, the DAT_1439f8010 that MS2ShimmerSortProcessor multiplies FastShimmerRadius and
+    /// FastShimmerHeight by, unit_14150c5e0.cpp:112-115): the world service's update sets 1, then <paramref name="size"/>
+    /// (BossShimmerScaleUpSize) while a live boss is within <paramref name="distance"/> (BossShimmerScaleUpActiveDistance) of
+    /// the local player across (worldservice_1.cpp:9800-9813).</summary>
+    public static float ShimmerScale(Vector3 player, float distance, float size) =>
+        ShimmerPass.BossNear(player, distance) ? size : 1f;
+
+    /// <summary>BossShimmerScaleUpActiveDistance and BossShimmerScaleUpSize as this field read them.</summary>
+    public (float Distance, float Size) ShimmerBossScale => (bossShimmerDistance, bossShimmerSize);
 
     /// <summary>SetShimmer @0x14125e3b0 (gameoptionstruct.cpp:2093-2109) on the running field: on, the shimmer click 6 runs (the
     /// shimmer meshes bend the scene behind them); off, the click and the HeatShimmer step stop and the meshes are not drawn.</summary>
@@ -1210,7 +1241,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (camera == null) return;
         shimmerOn = g.DisplayShimmer;
-        camera.CullMask = g.DisplayShimmer ? camera.CullMask | ShimmerLayer : camera.CullMask & ~ShimmerLayer;
+        if (shimmer != null) shimmer.Enabled = shimmerOn && hdrOn;
     }
     /// <summary>CCameraMode's distance before any mode sets it (cameramode.cpp:284, :297), the fog bias of a view without one.</summary>
     const float DefaultFogBias = 1200f;
@@ -2151,12 +2182,17 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             // mode 1 draws only the shimmer objects near the local player (ms2_shimmer_far); with the option off
             // (ApplyShimmer) nothing reads it, and the first frame after it is on sends the position again. With no local
             // player the client tests no distance (pActor 0, unit_14150c5e0.cpp:106) and draws every one, as mode 2
-            var g = ShimmerGlobal(shimmerMode, shimmerRadius, shimmerHeight, player != null);
+            // a boss near the player widens the box (ShimmerScale); the client keeps the last scale without a player, when
+            // mode 1 tests no distance anyway
+            float s = player != null ? ShimmerScale(player.GlobalPosition, bossShimmerDistance, bossShimmerSize) : 1f;
+            var g = ShimmerGlobal(shimmerMode, shimmerRadius * s, shimmerHeight * s, player != null);
             if (g != ShimmerShown) RenderingServer.GlobalShaderParameterSet(ShimmerParam, ShimmerShown = g);
             if (player != null)
             {
                 var sp = player.GlobalPosition;
                 if (sp != shimmerPlayerShown) RenderingServer.GlobalShaderParameterSet(ShimmerPlayerParam, shimmerPlayerShown = sp);
+                // the target is drawn only while a haze on screen lies in this box (nShimmer, unit_14150c5e0.cpp:133-136)
+                ShimmerPass.Near(sp, g.Y, g.Z);
             }
         }
         if (player == null) return;

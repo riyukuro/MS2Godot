@@ -4,39 +4,27 @@
 // separate full-screen target, texture 6 (PostProcessingService::CreateShimmerClick, postprocessingservice.cpp:2776-2805).
 // That target is cleared to (0.5, 0.5, 0) and the meshes blend into it with their own NiAlphaProperty (the haze boxes:
 // SRCALPHA / INVSRCALPHA), writing their colour (the material colour times the base map, fog off) and their opacity.
-// In the field's fastshimmer mode 0 the scene's other objects draw (0.5, 0.5, 0) there too, as occluders
-// (MS2DefaultShimmerValueMaterial). The final post-process pass then reads it (postprocessing.fxo, the bloom final
-// pixel shader and HeatShimmer):
-//   s = tex6(uv); uv2 = uv + (2 s.rg - 1) * g_fPerturbationMultiplier; s2 = tex6(uv2)
-//   bent = (|s.r - 0.5| > 0.03 || |s.g - 0.5| > 0.03) && (|s2.r - 0.5| > 0.03 || |s2.g - 0.5| > 0.03)
-//   out = scene(bent ? uv2 : uv) * (1 + g_fShimmerBrightness * s.b)       (with the bloom added at the same uv)
-// with gfEnableShimmerRender set only while at least one shimmer object is drawn.
-// Here each shimmer fragment blends the same value over (0.5, 0.5, 0) and adds the difference that pass makes to the
-// pixel: scene(uv') * bright - scene(uv), read from the copy of the opaque scene (hint_screen_texture), so the
-// transparent objects drawn before it stay as they are. A pixel where the scene at uv2 is nearer than the haze is not
-// bent (the occluder's (0.5, 0.5, 0) at uv2). The pass reads no depth buffer of its own: the haze tests the opaque depth by
-// hand in mode 0, and not at all in modes 1 and 2, where the client draws no occluders.
-// Only the first shimmer fragment that changes a pixel adds its difference (the stencil below; a discarded fragment leaves
-// it free): the front and back faces of a haze box (drawn with no culling) and overlapping boxes bend the pixel once.
-// STILL-OPEN: the transparent objects behind the haze and the bloom are not bent; where uv2 falls outside the haze the
-// client keeps the pixel (s2 neutral) and this bends it; where hazes overlap the client blends the layers into one value
-// before the offset, this takes the first layer drawn.
-
-stencil_mode read, write, compare_not_equal, 64;
+// In the field's fastshimmer mode 0 the scene's other objects draw (0.5, 0.5, 0) there first, with depth, as occluders
+// (MS2DefaultShimmerValueMaterial, ms2defaultshimmervaluematerial.cpp:208-216).
+// Here these meshes draw only in ShimmerPass, a viewport that follows the field camera and clears to (0.5, 0.5, 0); each
+// fragment blends its colour and opacity in as the client's (render_mode blend_mix). Ms2Bloom's final pass reads that
+// target after the transparents and the bloom (the bloom final pixel shader and HeatShimmer, postprocessing.fxo).
+// The occluders of mode 0: a haze fragment behind the scene's depth is left out (the client's z test against them). The
+// depth is the field camera's of the frame before (Ms2Bloom writes its view depth after the scene), reprojected with that
+// frame's camera (ms2_shimmer_px / py / pw); an orthogonal camera has none (pw zero) and nothing is left out.
 
 // x: the field's fastshimmer mode (FieldData.FastShimmer: 0 every shimmer object with the occluders, 1 those near the
-// local player, 2 every one), y, z: FastShimmerRadius and FastShimmerHeight (table constants).
-// STILL-OPEN: the client scales both by the near value (FUN_14150cce0: the m_nearValue constant while an actor of the
-// world service's near list is within m_nearDistance, else 1; worldservice_1.cpp:9800-9813); here the scale stays 1
+// local player, 2 every one), y, z: FastShimmerRadius and FastShimmerHeight (table constants), both times the near scale
+// (FUN_14150cce0: BossShimmerScaleUpSize while a live boss is within BossShimmerScaleUpActiveDistance of the player, else 1;
+// worldservice_1.cpp:9800-9813, Field.ShimmerScale)
 global uniform vec4 ms2_shimmer;
 global uniform vec3 ms2_shimmer_player;   // the local player's position (mode 1)
-uniform sampler2D ms2_shimmer_screen : hint_screen_texture, filter_linear, repeat_disable;
-uniform sampler2D ms2_shimmer_depth : hint_depth_texture, filter_nearest, repeat_disable;
-
-// the composite's constants: postprocessing.fxo defaults g_fPerturbationMultiplier 0.01, g_fShimmerBrightness 1
-const float SHIMMER_PERTURB = 0.01;
-const float SHIMMER_BRIGHT = 1.0;
-const float SHIMMER_DEAD = 0.03;
+// mode 0: the field camera's view depth of the frame before (1e30 where nothing was drawn) and rows 0, 1 and 3 of that
+// frame's projection times view
+global uniform sampler2D ms2_shimmer_depth;
+global uniform vec4 ms2_shimmer_px;
+global uniform vec4 ms2_shimmer_py;
+global uniform vec4 ms2_shimmer_pw;
 
 varying float shimmer_far;
 
@@ -50,26 +38,20 @@ float ms2_shimmer_far(vec3 origin) {
 	return abs(d.y) < ms2_shimmer.z && length(d.xz) < ms2_shimmer.y ? 0.0 : 1.0;
 }
 
-// The colour to add for a shimmer fragment of colour c and opacity a at screen uv suv and depth fz (rgb), and 1 in alpha
-// when the fragment changes the pixel at all.
-vec4 ms2_shimmer_out(vec3 c, float a, vec2 suv, float fz) {
-	a = clamp(a, 0.0, 1.0);
-	vec3 s = mix(vec3(0.5, 0.5, 0.0), clamp(c, 0.0, 1.0), a);
-	bool bent = abs(s.r - 0.5) > SHIMMER_DEAD || abs(s.g - 0.5) > SHIMMER_DEAD;
-	vec2 uv2 = suv + (2.0 * s.rg - 1.0) * SHIMMER_PERTURB;
-	if (ms2_shimmer.x == 0.0) {
-		// the occluders: the scene in front of the haze here hides it; nearer at uv2, it holds that pixel at no offset
-		// (reversed z: a larger depth is nearer)
-		if (texture(ms2_shimmer_depth, suv).r > fz) {
-			return vec4(0.0);
-		}
-		bent = bent && texture(ms2_shimmer_depth, uv2).r <= fz;
+// mode 0: true when the scene is in front of the haze fragment at view position vertex (the occluders' depth test)
+bool ms2_shimmer_hidden(vec3 vertex, mat4 inv_view) {
+	if (ms2_shimmer.x != 0.0) {
+		return false;
 	}
-	float bright = 1.0 + SHIMMER_BRIGHT * s.b;
-	if (!bent && s.b <= 0.0) {
-		return vec4(0.0);
+	vec4 world = inv_view * vec4(vertex, 1.0);
+	float cw = dot(ms2_shimmer_pw, world);
+	if (cw <= 0.0) {
+		return false;
 	}
-	vec3 here = texture(ms2_shimmer_screen, suv).rgb;
-	vec3 there = bent ? texture(ms2_shimmer_screen, uv2).rgb : here;
-	return vec4(there * bright - here, 1.0);
+	vec2 uv = vec2(dot(ms2_shimmer_px, world) / cw * 0.5 + 0.5, 0.5 - dot(ms2_shimmer_py, world) / cw * 0.5);
+	if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) {
+		return false;
+	}
+	ivec2 size = textureSize(ms2_shimmer_depth, 0);
+	return texelFetch(ms2_shimmer_depth, ivec2(uv * vec2(size)), 0).r < cw * (1.0 - 1e-3);
 }

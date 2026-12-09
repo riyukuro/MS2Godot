@@ -156,7 +156,7 @@ public sealed class FieldProps
             var inst = new MeshInstance3D { Name = $"m{mi}", Mesh = Mesh(md, mi, col, frozen) };
             if (!casts || m.NoShadow || m.Shimmer) inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             // a shimmer mesh (its field_lit SHIMMER form) draws only on the shimmer layer, as the scene's offset, never as colour
-            if (m.Shimmer) inst.Layers = Field.ShimmerLayer;
+            if (m.Shimmer) { inst.Layers = Field.ShimmerLayer; ShimmerPass.Watch(inst, inst.GetAabb()); }
             if (!receives) inst.SetInstanceShaderParameter(ReceiveParam, 0f);
             if (lightOff != 0) inst.SetInstanceShaderParameter(LightOffParam, (float)lightOff);
             var skin = m.Skinned ? ModelBuilder.SkinOf(md, m) : null;
