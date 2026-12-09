@@ -55,6 +55,22 @@ public class RtCastersTests
         Assert.That(RtCasterSet.Takes(solid), Is.True, "not a cutout");
     }
 
+    /// <summary>An alpha tested mesh the trace cannot test (no base map, or no uvs) is no cutout, but field_lit still runs its
+    /// alpha test on the material and vertex alpha and can drop pixels: it stays with the shadow map, never traced solid.</summary>
+    [Test]
+    public void AlphaTestedMeshesThatAreNoCutoutStayWithTheMap()
+    {
+        var noBase = Cut();
+        noBase.Textures.Remove("base");
+        Assert.That(noBase.AlphaTests, Is.True);
+        Assert.That(RtCasterSet.Cutout(noBase), Is.False);
+        Assert.That(RtCasterSet.Takes(noBase), Is.False, "alpha tested, no base map");
+        var noUvs = Cut();
+        noUvs.Uvs = null;
+        Assert.That(RtCasterSet.Cutout(noUvs), Is.False);
+        Assert.That(RtCasterSet.Takes(noUvs), Is.False, "alpha tested, no uvs");
+    }
+
     [Test]
     public void AffineMatchesTheEntityPlacement()
     {

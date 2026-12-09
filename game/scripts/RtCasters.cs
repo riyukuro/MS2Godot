@@ -57,7 +57,8 @@ public readonly record struct RtInstance(int Mesh, RtAffine Transform);
 /// moves (billboard, morph, skinned), a cutout whose opacity is not its base map's alpha times a constant, and copies whose
 /// draw a runtime state hides or moves. Blended and shimmer meshes cast no map shadow (AddDrawCells never takes them). An
 /// alpha tested mesh with a base map is a cutout: its instance is tested against the base map's alpha when a ray reaches
-/// it (<see cref="Cutout"/>).
+/// it (<see cref="Cutout"/>); an alpha tested mesh without one (no base map or no uvs) still drops pixels in field_lit,
+/// so it stays with the map too.
 /// </summary>
 public sealed class RtCasterSet
 {
@@ -71,7 +72,7 @@ public sealed class RtCasterSet
     public static bool Takes(ModelMesh m) =>
         m.Positions != null && m.Positions.Length >= 9 && m.Indices != null && m.Indices.Length >= 3
         && !m.NoShadow && !m.AlphaBlendOn && !m.Shimmer && m.Billboard < 0 && m.Morph == null && !m.Skinned
-        && !(Cutout(m) && OpacityNotBaseAlpha(m));
+        && !(m.AlphaTests && (!Cutout(m) || OpacityNotBaseAlpha(m)));
 
     /// <summary>field_lit's opacity is not the base map's alpha times the material alpha: the vertex alpha (vc_opacity, a
     /// mesh lit AMB_DIFF), an animated material alpha, or the glass material's specular added to it. The traced cutout tests
