@@ -251,7 +251,7 @@ public class BreakableTagPassTests
         var id = new TagIdentity(77, 10500001, 4, 1, 2);
         m.Add(null, attack, new List<SkillDamageTarget> { new(1, 2, 0, Array.Empty<SkillDamageLink>()) }, 0, paths, null, id);
         var pass = new TombTagPass();
-        m.Tick(0, 0, new MagicOwner(Vector3.Zero, 0, true, false, false), pass);
+        m.Tick(0, 0, new MagicOwner(Vector3.Zero, 0, true, false, false, Pc: true), pass);
         var hits = new List<BreakableHit>();
         Assert.That(pass.RunMarkers(Field(Entity("a")), hits), Is.EqualTo(1));
         Assert.That(hits[0].Request, Is.EqualTo(new BreakableRequest("a", 77, 10500001, 4, 1, 2)));

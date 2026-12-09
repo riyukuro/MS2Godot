@@ -43,7 +43,7 @@ public class OwnRayMagicTests
         Id = id, Position = Vector3.Zero, Body = SkillHit.PlayerBody(Vector3.Zero, 0), IsOwner = true, Kind = HitKind.Pc, Team = 1, Hp = 1,
     };
 
-    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false);
+    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false, Pc: true);
 
     // one target-less record (nonTarget 1: SkillHit.PickTargets), as the own fire makes
     static List<SkillDamageTarget> Tags() => new() { new SkillDamageTarget(1, 0, 0, Array.Empty<SkillDamageLink>()) };
@@ -236,7 +236,7 @@ public class OwnRayMagicTests
         var (skill, attack) = Ray(1);
         var objects = new[] { Me(), Mob(9, 0, -100) };
         var m = Made(skill, attack, destroy: 10);
-        Assert.That(Tick(m, T, objects, owner: new MagicOwner(Vector3.Zero, 0, true, true, false)), Is.Empty);
+        Assert.That(Tick(m, T, objects, owner: new MagicOwner(Vector3.Zero, 0, true, true, false, Pc: true)), Is.Empty);
         Assert.That(Tick(m, T + 50, objects), Has.Count.EqualTo(1), "the pick and the request wait for a live owner");
     }
 
@@ -255,7 +255,7 @@ public class OwnRayMagicTests
         };
         var objects = new[] { Me(ownerId), Mob(9, 0, -100) };
         Assert.That(r.OnDamage(d, skill, attack, Paths(), T, null, objects), Is.EqualTo(1));
-        r.Tick(ownerId, true, T, new MagicOwner(Vector3.Zero, 0, false, false, false), objects, () => 0, null, new List<MagicEndEffect>());
+        r.Tick(ownerId, true, T, new MagicOwner(Vector3.Zero, 0, false, false, false, Pc: true), objects, () => 0, null, new List<MagicEndEffect>());
         var segs = new List<MagicRaySegment>();
         r.RaySegments(segs);
         Assert.That(segs, Has.Count.EqualTo(1));
@@ -268,7 +268,7 @@ public class OwnRayMagicTests
         d.FromServer = false;
         Assert.That(w.OnDamage(d, skill, attack, Paths(), T, null, objects), Is.EqualTo(1));
         Assert.That(w.Pending(ownerId), Is.EqualTo(1));
-        w.Tick(ownerId, true, T, new MagicOwner(Vector3.Zero, 0, false, false, false), objects, () => 0, null, null);
+        w.Tick(ownerId, true, T, new MagicOwner(Vector3.Zero, 0, false, false, false, Pc: true), objects, () => 0, null, null);
         segs.Clear();
         w.RaySegments(segs);
         Assert.That(segs, Is.Empty, "start tick 0: nothing (magicdata.cpp:758)");
@@ -342,7 +342,7 @@ public class OwnRayMagicTests
         void Step(int i)
         {
             x = i;   // the caster walks one unit a tick
-            m.Tick(T + i, 0, new MagicOwner(new Vector3(x, 0, 0), 0, true, false, false), objects, null, null, null, rand, null, false,
+            m.Tick(T + i, 0, new MagicOwner(new Vector3(x, 0, 0), 0, true, false, false, Pc: true), objects, null, null, null, rand, null, false,
                 null, null, null, null);
             into.Clear();
             m.RaySegments(into);

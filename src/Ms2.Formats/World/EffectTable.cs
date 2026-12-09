@@ -280,7 +280,7 @@ public sealed class EffectTable
         var index = new Dictionary<XElement, int>();
         foreach (var e in x.Descendants("effect"))
         {
-            var p = new EffectPart { Type = (string)e.Attribute("type"), FilePath = (string)e.Attribute("filePath"), SoundGroup = (string)e.Attribute("group"), SoundEvent = (string)e.Attribute("event"), StartDelay = F((string)e.Attribute("startDelay")), Duration = F((string)e.Attribute("duration")) };
+            var p = new EffectPart { Type = (string)e.Attribute("type"), FilePath = OneSeparator((string)e.Attribute("filePath")), SoundGroup = (string)e.Attribute("group"), SoundEvent = (string)e.Attribute("event"), StartDelay = F((string)e.Attribute("startDelay")), Duration = F((string)e.Attribute("duration")) };
             if (string.Equals(p.Type, "soundMusic", StringComparison.OrdinalIgnoreCase))
             {
                 p.MusicCueId = I((string)e.Attribute("cueID"), -1);
@@ -430,6 +430,27 @@ public sealed class EffectTable
         for (; i < s.Length && s[i] >= '0' && s[i] <= '9'; i++) v = Math.Min(v * 10 + (s[i] - '0'), (long)int.MaxValue + 1);
         if (neg) v = -v;
         return (int)Math.Clamp(v, int.MinValue, int.MaxValue);
+    }
+
+    /// <summary>
+    /// A part's filePath with each run of path separators made one '/'. The client loads it as written: NormalizePath
+    /// (@0x14028e7c0, commonutil.cpp:976) lowers it and turns '\\' into '/', CFileSystem::NormalizePath (@0x14039c050,
+    /// filesystem.cpp:985) only folds "/../", and the pack index lookup (CMS2FileString::GetIndex @0x1406bc5c0,
+    /// ms2filestring.cpp:642) is an exact match, so a path with a doubled separator (a few npc projectile balls,
+    /// "MaidForce//", "Skill/\\KritiasArum") finds no file and the part never shows. A data slip the client never
+    /// corrected, made right here so the projectile draws; any other path is returned as is.
+    /// </summary>
+    internal static string OneSeparator(string path)
+    {
+        if (path == null || (!path.Contains("//") && !path.Contains("/\\") && !path.Contains("\\/") && !path.Contains("\\\\"))) return path;
+        var sb = new System.Text.StringBuilder(path.Length);
+        foreach (char c in path)
+        {
+            bool sep = c is '/' or '\\';
+            if (sep && sb.Length > 0 && sb[sb.Length - 1] == '/') continue;
+            sb.Append(sep ? '/' : c);
+        }
+        return sb.ToString();
     }
 
     static float F(string s, float def = 0) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : def;

@@ -29,7 +29,7 @@ public class SkillMagicControlTests
         new() { Id = Me, Position = Vector3.Zero, Body = SkillHit.PlayerBody(Vector3.Zero, 0), IsOwner = true, Kind = HitKind.Pc, Team = 1, Hp = 1 },
     };
 
-    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false);
+    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false, Pc: true);
 
     static readonly PerDataSet<GameTables> tablesBySet = new();
     static GameTables Tables(string env) => tablesBySet.Value ??= GameTables.Shared(PackSet.Shared(DataSets.DirOf(env)), "en");

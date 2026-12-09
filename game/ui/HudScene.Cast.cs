@@ -2054,7 +2054,7 @@ public partial class HudScene
         int lead = OwnTagMagics.Lead(live.GameSession?.Latency);
         if (!ownTagMagics.AnyDue(now, lead)) return;
         var pos = FillHitObjects(player);
-        var owner = new MagicOwner(pos, player.FacingRotZ, true, live.Me.Dead, live.OwnBuffList?.IsStunned ?? false, ownWeaponMaterial);
+        var owner = new MagicOwner(pos, player.FacingRotZ, true, live.Me.Dead, live.OwnBuffList?.IsStunned ?? false, Pc: true, ownWeaponMaterial);
         if (!ownHitVolumeRead)
         {
             slotConstants ??= Ms2.Ui.FeatureElements.Constants(assets.Packs);

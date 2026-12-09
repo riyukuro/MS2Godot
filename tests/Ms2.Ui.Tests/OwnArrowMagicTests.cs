@@ -53,7 +53,7 @@ public class OwnArrowMagicTests
         Id = 42, Position = p, Body = SkillHit.PlayerBody(p, 0), IsOwner = true, Kind = HitKind.Pc, Team = 1, Hp = 1,
     };
 
-    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false);
+    static readonly MagicOwner Owner = new(Vector3.Zero, 0, true, false, false, Pc: true);
 
     static readonly List<SkillDamageTarget> OneRecord = new() { new SkillDamageTarget(7, 0, 0, Array.Empty<SkillDamageLink>()) };
 
@@ -98,7 +98,7 @@ public class OwnArrowMagicTests
             var m = new OwnTagMagics { HitVolume = 0.7f };
             m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, tags, T, Paths(Linear), _ => Vector3.Zero, ownerId: 42, objects: objects);
             var sounds = new List<MagicHitSound>();
-            var owner = new MagicOwner(Vector3.Zero, 0, local, false, false, WeaponMaterial: 5);
+            var owner = new MagicOwner(Vector3.Zero, 0, local, false, false, Pc: true, WeaponMaterial: 5);
             for (int t = 0; t <= 400; t += 100)
                 m.Tick(T + t, 0, owner, objects, KeptCastRecords.Of(r), null, new List<SkillHitRequest>(), () => 0, null, hitSounds: sounds);
             if (local) Assert.That(sounds, Is.EqualTo(new[] { new MagicHitSound(5, 4, mob.Position, 0.7f) }));
@@ -313,6 +313,33 @@ public class OwnArrowMagicTests
     }
 
     [Test]
+    public void OnlyAPcOwnersFlightStopsAtTheRowsDistance()
+    {
+        // CMagic::FUN_14145ec50 (magicdata.cpp:983-996): the 2D distance stop (remain 0 once the flight is m_fDistance from
+        // its start) runs only for a PC owner (WorldService::FUN_141bd19d0 kind 1 or 3); a path row without a distance ends a
+        // PC's magic on its first flight, while an npc's keeps flying at its target
+        var r = Record(nonTarget: false);
+        var objects = new[] { Me, Mob(9, 0, -600) };
+        var tags = new List<SkillDamageTarget> { new SkillDamageTarget(7, 9, 0, Array.Empty<SkillDamageLink>()) };
+        var npc = new MagicOwner(Vector3.Zero, 0, false, false, false, Pc: false);
+        foreach (bool pc in new[] { false, true })
+        {
+            var m = new OwnTagMagics();
+            Assert.That(m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, tags, T, Paths("vel=\"500\""), _ => Vector3.Zero,
+                ownerId: 42, objects: objects), Is.EqualTo(1));
+            var owner = pc ? Owner : npc;
+            m.Tick(T + 0, 0, owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
+            m.Tick(T + 200, 0, owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
+            if (pc) Assert.That(m.Count, Is.EqualTo(0), "a PC's magic ends at a row distance of 0");
+            else
+            {
+                Assert.That(m.Count, Is.EqualTo(1), "an npc's magic flies past a row distance of 0");
+                Assert.That(m.Flight(0).Current.Y, Is.LessThan(-50f), "and moves on its velocity toward the mob");
+            }
+        }
+    }
+
+    [Test]
     public void TheMoveEndHoldKeepsTheMagicPastItsEnd()
     {
         var r = Record();
@@ -364,7 +391,7 @@ public class OwnArrowMagicTests
         // FUN_141465b30 and FUN_1417e9d20 test no death: an arrow in flight when its owner dies still sends its hit
         var r = Record();
         var m = Add(r, Paths(Linear));
-        var dead = new MagicOwner(Vector3.Zero, 0, true, true, false);
+        var dead = new MagicOwner(Vector3.Zero, 0, true, true, false, Pc: true);
         var objects = new[] { Me, Mob(9, 0, -250) };
         var sends = new List<SkillHitRequest>();
         m.Tick(T + 0, 0, dead, objects, KeptCastRecords.Of(r), null, sends, () => 0, null);
@@ -517,7 +544,7 @@ public class OwnArrowMagicTests
         // attack with a cubeMagicPathID and FUN_141464410 (the owner the local player) send the splash at the end
         var r = Record(attack: " cubeMagicPathID=\"1\"");
         var m = Add(r, Paths(Linear + path));
-        var owner = new MagicOwner(Vector3.Zero, 0, local, false, false);
+        var owner = new MagicOwner(Vector3.Zero, 0, local, false, false, Pc: true);
         var objects = hit ? new[] { Me, Mob(9, 0, -250) } : new[] { Me };
         var splashes = new List<SkillSplashRequest>();
         foreach (int t in new[] { 0, 100, 400, 500 })
