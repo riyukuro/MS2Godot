@@ -255,7 +255,7 @@ public class ItemEnchantTransformDialogTests
         r.C.Layout(1280, 720);
         Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo(700 - 0x50));
         Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(600 - h));
-        r.C.IllustGlobalX = () => -1;
+        r.C.IllustGlobalX = () => 0x4f; // the client tests illust x - 0x50 == -1
         r.C.Layout(1280, 720);
         Assert.That(Rt.ToNumber(r.Host.Get(e, "x")), Is.EqualTo((int)((1280 - w) * 0.5f)));
         Assert.That(Rt.ToNumber(r.Host.Get(e, "y")), Is.EqualTo(0));

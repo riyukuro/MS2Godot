@@ -242,9 +242,12 @@ public class ItemTreasureMapDialogTests
         r.C.Layout(1280, 720);
         Assert.That((X(), Y()), Is.EqualTo((fx, fy)), "a missing line: Align(1, 0, 0)");
         r.C.LowerCutGlobalY = () => 600;
+        r.C.IllustGlobalX = () => 0x4f;
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((fx, fy)), "illust x - 0x50 == -1 (the client tests the difference): Align(1, 0, 0)");
         r.C.IllustGlobalX = () => -1;
         r.C.Layout(1280, 720);
-        Assert.That((X(), Y()), Is.EqualTo((fx, fy)), "a missing illustration x: Align(1, 0, 0)");
+        Assert.That((X(), Y()), Is.EqualTo((-1d - 0x50, 600 - h + 0x46)), "illust x -1 is a value: placed at x - 0x50");
         Assert.That(r.Host.RT.Errors, Is.Empty);
     }
 }
