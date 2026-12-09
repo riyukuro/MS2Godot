@@ -302,8 +302,8 @@ public partial class RemoteRideCheck : Node3D
                     {
                         string text = (string)k.Attribute("text");
                         if (string.IsNullOrEmpty(text)) continue;
-                        double.TryParse((string)k.Attribute("time"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double t);
-                        want.Add((t, text));
+                        // the reader sets each time in float (b1a3f598d), as the kf's own keys are
+                        want.Add((KfCompanionKeys.Time((string)k.Attribute("time")), text));
                     }
                 bool late = !caseOnly && own.Count > 0 && want.Count > own.Count && want.Skip(own.Count).Min(k => k.time) < own.Max(k => k.time);
                 if (!caseOnly && !late) continue;
@@ -514,8 +514,9 @@ public partial class RemoteRideCheck : Node3D
         if (plain.Data.Physic) fails.Add($"ridee box: plain row {plain.Data.Id} has physic set");
         else
         {
-            var pr = RemotePc.CreateRidee("PlainRidee", plain, MoveConfig.SceneGravity, rider.Body.Position + new Vector3(-400, 25, 0), 0f, faceGrids);
-            plainNone = BoxOf(pr) == null;
+            // a fresh load of the row: the mount the own pc rides already has its model under that pc's body
+            var pr = RemotePc.CreateRidee("PlainRidee", Mount.Load(packs, builder, plain.Data.Id), MoveConfig.SceneGravity, rider.Body.Position + new Vector3(-400, 25, 0), 0f, faceGrids);
+            plainNone = BoxOf(pr) == null && pr.Body.GetChildren().OfType<Node3D>().Any(n => n.Name == "Mount");
             pr.Free();
         }
         GD.Print($"remote ride: ridee box {m.Data.Id}: size {size}, centre {at} for {want}, yaw {yaw:0.#}, own sweeps pass {ownPasses}; row {plain.Data.Id} without physic boxless {plainNone}");
