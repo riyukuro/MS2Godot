@@ -527,8 +527,9 @@ public sealed class BreakableObjects
 /// <para>The host draws <see cref="ActiveSet"/> and <see cref="Removed"/> (world/FieldLiftables).</para>
 /// <para>The quest masks (ParseQuestMask) arrive in the Liftable packet's four strings; UpdateConditions runs at BindEntity, at
 /// every SetState of a lift with an entity, and for all lifts when a quest changed (<see cref="UpdateLiftConditions"/>).</para>
-/// STILL-OPEN: the collision groups and the cube cell clear of a removed field lift
-/// (CubeMapInformationService::FUN_1410c4b50(cell, 0)) have no port.
+/// <para>The host moves a field lift's colliders with <see cref="ActiveSet"/> (SetState's SetEntityCollisionGroup) and draws
+/// the action key's outline with <see cref="HighlightSet"/>.</para>
+/// STILL-OPEN: the cube cell clear of a removed field lift (CubeMapInformationService::FUN_1410c4b50(cell, 0)) has no port.
 /// </summary>
 public sealed class LiftableObjects
 {
@@ -578,7 +579,7 @@ public sealed class LiftableObjects
         /// <summary>m_nA8: property 0x2e687f77 ("ItemID") for a field lift (:198-201).</summary>
         public int ItemId { get; internal set; }
         /// <summary>The action key's highlight (SetHighlight @0x141447d50, liftableobject.cpp:348): set only on a lift with an
-        /// entity. STILL-OPEN: the entity highlight draw (SetEntityHighlight).</summary>
+        /// entity; the host draws it (<see cref="HighlightSet"/>).</summary>
         public bool Highlighted { get; internal set; }
 
         /// <summary>CanLift (@0x141447340, liftableobject.cpp:155-164): enabled, a kind above 0, state 0.</summary>
@@ -695,10 +696,17 @@ public sealed class LiftableObjects
         return best;
     }
 
-    static void SetHighlight(Lift l, bool on)
+    /// <summary>A field lift's highlight changed (SetHighlight @0x141447d50 -> SetEntityHighlight(entity id, on, 1, false),
+    /// liftableobject.cpp:348-353, util.cpp:1426-1435): its name and the flag. The host outlines the entity in colour 1
+    /// (world/FieldInteractDraws.HighlightLift). Raised on a change only, so a poll that keeps the same lift costs nothing.</summary>
+    public Action<string, bool> HighlightSet;
+
+    void SetHighlight(Lift l, bool on)
     {
         if (!l.HasEntity) return;                            // liftableobject.cpp:350-351: no entity, nothing
+        if (l.Highlighted == on) return;
         l.Highlighted = on;
+        HighlightSet?.Invoke(l.Name, on);
     }
 
     /// <summary>
@@ -873,6 +881,8 @@ public sealed class LiftableObjects
     {
         if (name == null || !lifts.TryGetValue(name, out var l) || !l.HasEntity) return;
         if (l.EffectOn) { l.EffectOn = false; QuestEffectSet?.Invoke(name, false); }
+        // the entity goes, and its outline with it (the next poll finds no lift of the polled name to switch off)
+        if (l.Highlighted) { l.Highlighted = false; HighlightSet?.Invoke(name, false); }
         lifts.Remove(name);
         orderStale = true;
         Removed?.Invoke(name);

@@ -307,7 +307,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Fade.UseProps(contents.Props, fb.DrawnElsewhere, fb.ReactableElsewhere);       // BGTransparencyMgr fades those too
         Fade.Warm();   // the draws' fade passes built behind the loading screen, not in the first fade's frame
         AddChild(Interacts.Fader);
-        Liftables = new World.FieldLiftables(Net.LiveSession.Instance?.Liftables, fb.LiftableMeshDraws, fb.LiftableFadeDraws);
+        Liftables = new World.FieldLiftables(Net.LiveSession.Instance?.Liftables, fb.LiftableMeshDraws, fb.LiftableFadeDraws, fb.LiftableColliders);
+        Interacts.LiftDraws = Liftables.DrawsOf;   // LiftCubeAction's SetHighlight outline (liftableobject.cpp:348-353)
         AddChild(Liftables.Fader);
         int liftsElsewhere = 0;
         foreach (var e in fb.DrawnElsewhere) if (FieldBuilder.IsLiftable(e)) liftsElsewhere++;
@@ -697,6 +698,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         ls.InteractHighlight = d.Highlight;
         ls.WeaponHighlight = d.HighlightCube;
         ls.RegistUgcAction.Highlight = d.HighlightBanner;   // RegistUgcAction::HighlightUgcEntity (actionkeyobject.cpp:1801-1806)
+        ls.Liftables.HighlightSet = d.HighlightLift;   // CLiftableObject::SetHighlight (liftableobject.cpp:348-353)
     }
 
     /// <summary>The hooks <see cref="BindInteracts"/> set, when they are still this field's: a packet between fields (a pull
@@ -707,6 +709,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         ls.InteractStateDrawn = null; ls.InteractRemoved = null; ls.InteractEffect = null; ls.InteractStateEffect = null;
         ls.InteractReactionEffect = null; ls.InteractReactObjectAni = null; ls.InteractHighlight = null; ls.WeaponHighlight = null;
         ls.RegistUgcAction.Highlight = null;
+        ls.Liftables.HighlightSet = null;
     }
 
     FieldLightSet lightSet;         // this field's lights (FieldLights.Add), dropped when it leaves

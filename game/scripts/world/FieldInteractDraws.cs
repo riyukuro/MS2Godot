@@ -66,6 +66,7 @@ public sealed class FieldInteractDraws
     readonly Dictionary<LiveInteractObject, List<Node>> outlined = new();   // the highlighted objects' outline copies
     readonly Dictionary<int, List<Node>> outlinedCubes = new();             // the highlighted map weapon cubes' (cell key)
     readonly Dictionary<string, List<Node>> outlinedBanners = new(StringComparer.Ordinal);   // the highlighted ugc banners' (entity id)
+    readonly Dictionary<string, List<Node>> outlinedLifts = new(StringComparer.Ordinal);     // the highlighted field lifts' (lift name)
     readonly List<Node> playerOutline = new();                              // the local player's, in black
     static StandardMaterial3D outlineColour, outlineBlack;
 
@@ -79,6 +80,8 @@ public sealed class FieldInteractDraws
     public Func<int, IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)>> CubeDraws { get; set; }
     /// <summary>A ugc banner entity's drawn instances (world/FieldBannerDraws.DrawsOf) by entity id; null for none.</summary>
     public Func<string, IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)>> BannerDraws { get; set; }
+    /// <summary>A field lift's drawn instances (world/FieldLiftables.DrawsOf) by lift name; null for none.</summary>
+    public Func<string, IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)>> LiftDraws { get; set; }
 
     /// <summary>The outline copies drawn now (the player's included); none while nothing is highlighted.</summary>
     public int OutlineCopies
@@ -89,6 +92,7 @@ public sealed class FieldInteractDraws
             foreach (var l in outlined.Values) n += l.Count;
             foreach (var l in outlinedCubes.Values) n += l.Count;
             foreach (var l in outlinedBanners.Values) n += l.Count;
+            foreach (var l in outlinedLifts.Values) n += l.Count;
             return n;
         }
     }
@@ -200,6 +204,8 @@ public sealed class FieldInteractDraws
         outlinedCubes.Clear();
         foreach (var l in outlinedBanners.Values) Free(l);
         outlinedBanners.Clear();
+        foreach (var l in outlinedLifts.Values) Free(l);
+        outlinedLifts.Clear();
         UpdateOutline();
         model = null;
     }
@@ -383,6 +389,21 @@ public sealed class FieldInteractDraws
         UpdateOutline();
     }
 
+    /// <summary>
+    /// CLiftableObject::SetHighlight (@0x141447d50, liftableobject.cpp:348-353): SetEntityHighlight(entity id, on, 1, false)
+    /// on the field lift the action key polled (LiftCubeAction::vfunc_1 switches it off on the old lift and on on the new one,
+    /// actionkeyobject.cpp:1279-1294; vfunc_2 off as it sends the lift, :1297-1315). Its drawn instances get the same green
+    /// outline copies as <see cref="HighlightBanner"/>; built only on a change.
+    /// STILL-OPEN: a lift whose model is drawn as an animated prop (world/FieldProps) gets no outline.
+    /// </summary>
+    public void HighlightLift(string name, bool on)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        if (outlinedLifts.Remove(name, out var old)) Free(old);
+        if (on) outlinedLifts[name] = InstanceOutline(LiftDraws?.Invoke(name));
+        UpdateOutline();
+    }
+
     /// <summary>The outline copies (colour index 1, green) of a set of MultiMesh instances at their transforms.</summary>
     List<Node> InstanceOutline(IReadOnlyList<(MultiMesh Mm, int Index, Transform3D Xf)> draws)
     {
@@ -473,6 +494,7 @@ public sealed class FieldInteractDraws
         foreach (var l in outlined.Values) if (l.Count > 0) { any = true; break; }
         if (!any) foreach (var l in outlinedCubes.Values) if (l.Count > 0) { any = true; break; }
         if (!any) foreach (var l in outlinedBanners.Values) if (l.Count > 0) { any = true; break; }
+        if (!any) foreach (var l in outlinedLifts.Values) if (l.Count > 0) { any = true; break; }
         if (any && playerOutline.Count == 0)
         {
             outlineBlack ??= OutlineMaterial(new Color(0, 0, 0));

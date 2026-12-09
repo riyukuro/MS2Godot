@@ -244,6 +244,9 @@ public sealed class FieldBuilder
     public readonly Dictionary<FieldEntity, List<(MultiMesh Mm, int Index)>> LiftableMeshDraws = new();
     /// <summary>The drawn instances of every field lift, which SetActive(0)'s 500 ms fade draws alone.</summary>
     public readonly Dictionary<FieldEntity, List<FadeDraw>> LiftableFadeDraws = new();
+    /// <summary>The colliders of every field lift: its own body, whose group SetState switches (9 for states 0 and 2, 5 for
+    /// state 1: SetEntityCollisionGroup, liftableobject.cpp:296-305; see world/FieldLiftables).</summary>
+    public readonly Dictionary<FieldEntity, TriggerCollider> LiftableColliders = new();
 
     /// <summary>
     /// The instances (drawn and shadow-only) of every ugc banner entity (MS2UccProp, WorldService::RebuildUgcBanners
@@ -923,12 +926,15 @@ public sealed class FieldBuilder
                 // a ugc banner's colliders get a body of their own too: SetVisible moves them to group 5 and back
                 // (UgcBannerObject::SetVisible, ugcbannerobject.cpp:38-45)
                 bool banner = !trigger && !vibrate && IsUgcBanner(e);
+                // a field lift's colliders get a body of their own too: its SetState moves them to group 5 when it is
+                // picked up and to 9 when it is back (CLiftableObject::SetState, liftableobject.cpp:296-305)
+                bool lift = !trigger && !vibrate && !banner && IsLiftable(e);
                 // an interact mesh with a reactable model: its NIF PhysX shapes get a body of their own, which the swap to
                 // asset B takes out of the world (InteractColliders). One with no twin (ReactableTwin) keeps its own model's
                 // draws, so it keeps their shapes too
-                bool swaps = !trigger && !vibrate && !banner && !disabled && !e.Bool("GeneratePhysX")
+                bool swaps = !trigger && !vibrate && !banner && !lift && !disabled && !e.Bool("GeneratePhysX")
                              && reactableModels.TryGetValue(e, out var swapTo) && ReactableTwin(e, swapTo, playedAsEffect, out _) != null;
-                bool searchable = !trigger && !vibrate && !banner && !swaps && SearchIndexOf(e) != 0;
+                bool searchable = !trigger && !vibrate && !banner && !lift && !swaps && SearchIndexOf(e) != 0;
                 int group = (int)e.Number("PropCollisionGroup");
                 // MyPC::FUN_141524a80 (mypc.cpp:2353-2366): a state sync taken while standing on a MS2CubeProp whose
                 // IsFallReturn is set and whose PropCollisionGroup is 9 or 8 carries the cube's cell. Its shapes carry the
@@ -948,7 +954,7 @@ public sealed class FieldBuilder
                 TriggerCollider tc = null;
                 FieldBody Body(int at)
                 {
-                    if (!trigger && !vibrate && !banner && !swaps && !searchable) return Chunk(e.Position, at);
+                    if (!trigger && !vibrate && !banner && !lift && !swaps && !searchable) return Chunk(e.Position, at);
                     if (tc == null)
                     {
                         tc = new TriggerCollider { Group = group, Overlap = twoSided };
@@ -956,6 +962,7 @@ public sealed class FieldBuilder
                         if (vibrate) VibrateColliders[e] = tc;
                         else if (trigger) TriggerColliders[e] = tc;
                         else if (banner) BannerColliders[e] = tc;
+                        else if (lift) LiftableColliders[e] = tc;
                         else if (swaps) InteractColliders[e] = new InteractCollider { A = tc };
                         else SearchIndexColliders[e] = tc;
                     }
