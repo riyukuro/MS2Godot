@@ -125,7 +125,7 @@ public sealed class ItemMergeOptionDialogController : UiController
     /// illustration x - 80; when neither is -1 (the tests are on the sums, so a -1 line still gives y = 11) the dialog is aligned
     /// vfunc_2(5, x, y - GetHeightCeil). If its origin then lies above the stage (LocalToGlobal y &lt; 0) it is scaled down by
     /// scale = y0 / (ceil(height) / 100) + xscale (percent) and aligned again with the scaled height; a zero height leaves the first
-    /// place. Without the talk window, or with x or y -1, vfunc_2(1, 0, 0).
+    /// place. Without the talk window, vfunc_2(1, 0, 0); with it but x or y -1 (line -13 or illustration x 79) the dialog is not moved.
     /// </summary>
     public override void Layout(double stageW, double stageH)
     {
@@ -149,8 +149,8 @@ public sealed class ItemMergeOptionDialogController : UiController
                     d.scaleY = scale / 100.0;
                     Host.Align(e, 5, x, y - offset);
                 }
-                return;
             }
+            return; // uiitemmergeoptiondialog.cpp:497: a talk window never falls back to (1, 0, 0)
         }
         Host.Align(e, 1, 0, 0);
     }

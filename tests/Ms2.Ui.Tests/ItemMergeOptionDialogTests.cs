@@ -641,6 +641,14 @@ public class ItemMergeOptionDialogTests
         Assert.That((X(), Y()), Is.EqualTo((500d - 80, 812 - h)), "(illust x - 80, line + 12 - GetHeightCeil)");
         Assert.That(e.scaleX, Is.EqualTo(1).Within(1e-6), "inside the stage: not scaled");
 
+        // A talk window whose sums hit -1 leaves the dialog where it is (the return at :497), it does not go to top centre.
+        r.C.TalkWindow = () => (-13, 500);
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((500d - 80, 812 - h)), "line -13: y is -1, not moved");
+        r.C.TalkWindow = () => (800, 79);
+        r.C.Layout(1280, 720);
+        Assert.That((X(), Y()), Is.EqualTo((500d - 80, 812 - h)), "illust x 79: x is -1, not moved");
+
         r.C.TalkWindow = () => (50, 500);
         r.C.Layout(1280, 720);
         double y0 = 62 - h;
