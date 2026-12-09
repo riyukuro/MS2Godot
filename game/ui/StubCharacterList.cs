@@ -39,12 +39,10 @@ public static class StubCharacterList
     /// </summary>
     public static void Dress(PackSet packs, IEnumerable<CharacterEntry> list)
     {
-        ColorPalettes palettes = null;
         foreach (var e in list)
         {
             if (e.Equips.Count > 0) continue;
-            palettes ??= ColorPalettes.Of(packs);
-            var (items, skin) = StarterLook.Build(packs, palettes, e.User.Gender, e.User.JobCode);
+            var (items, skin) = StarterLook.Build(packs, e.User.Gender, e.User.JobCode);
             e.Equips.AddRange(items);
             if (e.User.Skin == default && skin is { } s) e.User.Skin = s;
         }

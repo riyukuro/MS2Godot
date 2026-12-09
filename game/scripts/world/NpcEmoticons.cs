@@ -286,8 +286,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
                 if (byMonologue.TryGetValue(m, out var x) && IsInstanceValid(x.Placed.Root)) NpcTalk.PlayVoiceAt(v, x.Placed.Root.GlobalPosition);
             },
         };
-        // the perf gate (MS2_PERF_GATE, run with --fixed-fps): a fixed seed, so the balloons fall in the same frames every
-        // run instead of in whichever measured window the tick-count seed puts them
+        // the perf gate (MS2_PERF_GATE): the idle monologue timers are held at 0 there (_Process), so no idle balloon falls;
+        // the fixed seed keeps the pick of a spawn object's script (ShowSpawnObjectScript) the same every run
         if (TestHooks.Env(Hook.PERF_GATE) is { Length: > 0 }) monologue.Rand = new QuestRandom(1).Next;
     }
 
@@ -798,9 +798,12 @@ public sealed partial class NpcEmoticons : CanvasLayer
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (live && (syncIn -= delta) <= 0) { syncIn = 0.25; Sync(); }
         var eye = Viewer != null && IsInstanceValid(Viewer) ? Viewer.GlobalPosition : camera.GlobalPosition;
-        // the perf gate: the monologue's time starts with the gate's clock (0 until gate frame 0), so its balloons open and
-        // close in the same gate frames whatever the load took, not shifted into another measured window
-        float monologueDelta = HudScene.GateTickMs is { } gateTickMs && gateTickMs() == 0 ? 0f : (float)delta;
+        // the perf gate: the monologue timers stand still, so no npc's idle line opens a balloon in the session. Each npc
+        // starts with its own random head start (NpcMonologue.Spawn), so the field's balloons open one by one over the whole
+        // session, and each one still up at a window's end was counted as that window's (31 kept nodes in the inventory,
+        // character info and skill book repeat opens, 22 more nodes in the move window); on one shared start they all
+        // opened in one skill book repeat open instead (252 kept objects). The per-npc update still runs every frame.
+        float monologueDelta = HudScene.GateTickMs != null ? 0f : (float)delta;
         foreach (var n in npcs.Values)
         {
             if (!IsInstanceValid(n.Placed.Root)) continue;

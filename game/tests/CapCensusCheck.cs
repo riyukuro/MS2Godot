@@ -87,14 +87,13 @@ public partial class CapCensusCheck : Node3D
         var byCap = new SortedDictionary<int, List<string>>();
         void Fail(int cap, string what) { if (!byCap.TryGetValue(cap, out var l)) byCap[cap] = l = new(); l.Add(what); }
         int pairs = 0, hits = 0, fallbacks = 0, skinned = 0;
-        var palettes = new Look.ColorPalettes(packs);
         foreach (int gender in new[] { 0, 1 })
         {
             string dir = gender == 0 ? "male" : "female";
             var md = builder.LoadModel($"{dir}/{(gender == 0 ? "m_body.nif" : "f_body.nif")}");
             var v = builder.Build(md, dir);
             AddChild(v);
-            var (items, _) = Look.StarterLook.Build(packs, palettes, gender, 10, new Dictionary<string, int>(), 0);
+            var (items, _) = Look.StarterLook.Build(packs, gender, 10, new Dictionary<string, int>(), 0);
             for (int i = 0; i < items.Count; i++) if (items[i].Uid == 0) items[i].Uid = 2001 + i;
             var start = items.Where(i => i.Slot is not (EquipSlot.CP or EquipSlot.HR)).ToList();
             var equip = new EquipApplier(packs, builder);
