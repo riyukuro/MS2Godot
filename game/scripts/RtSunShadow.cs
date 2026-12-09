@@ -8,109 +8,32 @@ using Ms2.Formats.Model;
 namespace Ms2Godot;
 
 /// <summary>
-/// The ray traced sun shadow (the "RT shadows" option, <see cref="Settings.RtShadows"/>, off by default). It replaces the
-/// sun's shadow map: the field's casters (<see cref="RtCasterSet"/>, the copies FieldBuilder.AddShadowCells gives the map)
-/// are bottom-level structures built once at load under one static top-level structure; characters and npcs that cast the
-/// real shadow (<see cref="FieldShadows.ModelCasters"/>) are capsules in a second, small top-level structure rebuilt when
-/// one moves. Each frame, after the depth prepass, <see cref="RtSunPass"/> traces one ray per pixel from the depth buffer
-/// toward the sun and writes 0 (blocked) or 1 into a screen-sized visibility texture that field_lit's light() reads in
-/// place of the shadow map's attenuation (global ms2_sun_vis, switched by ms2_sun_rt). With the option off, or on a
-/// device without ray queries, none of this is made and the field draws as before.
+/// The ray traced sun shadow (the "RT shadows" option, <see cref="Settings.RtShadows"/>, off by default) for the field's
+/// static casters. The copies of <see cref="RtCasterSet"/> (FieldBuilder gives them no shadow map rows then) are bottom-level
+/// structures built once at load under one top-level structure. Each frame, after the depth prepass, <see cref="RtSunPass"/>
+/// traces one ray per pixel from the depth buffer toward the sun, out to the sun's shadow distance with the map's fade, and
+/// writes the visibility (0 blocked, 1 lit) into a screen-sized texture that field_lit's light() reads (global ms2_sun_vis,
+/// switched by ms2_sun_rt). The sun keeps its shadow map for everything that moves (characters, props, actors, and static
+/// copies a runtime state hides or moves); field_lit takes the darker of the two terms. With the option off, or on a device
+/// without ray queries, none of this is made and the field draws as before.
 /// Adapted in part from MapLoader (mettaursp): the static scene as one acceleration structure per mesh plus instances.
 /// </summary>
 public partial class RtSunShadow : Node
 {
-    /// <summary>The most moving casters (character capsules and animated prop meshes) the shadow holds at once (the
-    /// nearest are not chosen: characters first, then props, in registration order).</summary>
-    public const int BodySlots = 512;
-
     /// <summary>The field's shadow while one runs (main thread).</summary>
     public static RtSunShadow Current { get; private set; }
 
-    static bool? rayQuery, enabled;
+    static bool? rayQuery;
 
-    /// <summary>The rendering device can trace rays from a compute shader (VK_KHR_ray_query). Read once.</summary>
+    /// <summary>The rendering device can trace rays from a compute shader (VK_KHR_ray_query). Read once, as the device does
+    /// not change; the option itself is read at each field load (Field).</summary>
     public static bool DeviceHasRayQuery() =>
         rayQuery ??= RenderingServer.GetRenderingDevice() is { } rd && rd.HasFeature(RenderingDevice.Features.RayQuery);
-
-    static bool Enabled => enabled ??= Settings.RtShadows && DeviceHasRayQuery();
-
-    // ---- the character capsules: a registry the character code fills, read by the running shadow -----------------------
-
-    sealed class Body
-    {
-        public Node3D Model;
-        public Vector3 Centre;
-        public int Shape = -1;   // quantised (radius, half height) key, -1 = not fitted
-        public ulong NextFit;    // ms of the next fit
-    }
-
-    static readonly List<Body> bodies = new();
-
-    /// <summary>A character model that casts the sun's real shadow: it gets a capsule while it is in the field and shown.
-    /// Nothing when the option is off.</summary>
-    public static void AddCaster(Node3D model)
-    {
-        if (model == null || !Enabled) return;
-        foreach (var b in bodies)
-            if (b.Model == model) return;
-        bodies.Add(new Body { Model = model, NextFit = 0 });
-    }
-
-    /// <summary>The model casts no shadow any more (<see cref="FieldShadows.CastersOff"/>).</summary>
-    public static void RemoveCaster(Node3D model)
-    {
-        if (model == null || bodies.Count == 0) return;
-        for (int i = bodies.Count - 1; i >= 0; i--)
-            if (bodies[i].Model == model) bodies.RemoveAt(i);
-    }
-
-    // ---- the animated field props: their rigid meshes, traced as drawn and moved with their bones each frame ------------
-
-    sealed class Prop
-    {
-        public MeshInstance3D Instance;
-        public ModelMesh Mesh;
-    }
-
-    static readonly List<Prop> props = new();
-
-    /// <summary>A mesh of an animated field prop or actor (FieldProps, FieldNpcs actors) that casts the sun's shadow: traced
-    /// with its own triangles at the instance's placement while it is shown; a skinned mesh as bound (its rest shape, not the
-    /// animated pose). Cutout, blended, billboard and morph meshes are left out. Nothing when the option is off.</summary>
-    public static void AddProp(MeshInstance3D instance, ModelMesh mesh)
-    {
-        if (instance == null || mesh == null || !Enabled || !PropTakes(mesh)) return;
-        props.Add(new Prop { Instance = instance, Mesh = mesh });
-    }
-
-    /// <summary><see cref="AddProp"/> for every casting mesh of a built model (<see cref="ModelBuilder.Build"/>, which marks
-    /// each mesh node with its index in <paramref name="md"/>).</summary>
-    public static void AddModel(Node model, ModelData md)
-    {
-        if (model == null || md == null || !Enabled) return;
-        if (model is MeshInstance3D mi && mi.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off && mi.HasMeta(ModelBuilder.MeshIndexMeta)
-            && mi.GetMeta(ModelBuilder.MeshIndexMeta).AsInt32() is int i && i >= 0 && i < md.Meshes.Count)
-            AddProp(mi, md.Meshes[i]);
-        int c = model.GetChildCount();
-        for (int k = 0; k < c; k++) AddModel(model.GetChild(k), md);
-    }
-
-    static bool PropTakes(ModelMesh m) =>
-        m.Positions != null && m.Positions.Length >= 9 && m.Indices != null && m.Indices.Length >= 3
-        && !m.NoShadow && !m.AlphaBlendOn && !m.Shimmer && m.Billboard < 0 && m.Morph == null && !RtCasterSet.Cutout(m);
-
-    /// <summary>A capsule shape key: radius and half height rounded up to 4 units (at most 63 steps each).</summary>
-    public static int ShapeKey(float radius, float halfHeight) =>
-        Math.Clamp((int)MathF.Ceiling(radius / 4f), 1, 63) | Math.Clamp((int)MathF.Ceiling(halfHeight / 4f), 1, 63) << 6;
-
-    public static (float radius, float halfHeight) ShapeOf(int key) => ((key & 63) * 4f, (key >> 6 & 63) * 4f);
-
-    // ---- the node ----------------------------------------------------------------------------------------------------
 
     public RtSunPass Pass { get; private set; }
     public Texture2Drd Visibility { get; } = new();
     readonly DirectionalLight3D sun;
+    readonly float far, fadeStart;
     readonly List<Texture2D> held = new();   // the cutout base maps, kept alive while the pass samples them
     Rid shown;
     bool live;
@@ -118,11 +41,14 @@ public partial class RtSunShadow : Node
     public RtSunShadow() { }
 
     /// <summary>The shadow of a built field: <paramref name="set"/> placed under <paramref name="world"/> (FieldBuilder.World),
-    /// the sun's direction from <paramref name="sun"/>, the cutouts' base maps from <paramref name="baseTexture"/>.</summary>
+    /// the sun's direction and shadow distance from <paramref name="sun"/> (the field sets the distance once, before this),
+    /// the cutouts' base maps from <paramref name="baseTexture"/>.</summary>
     public RtSunShadow(RtCasterSet set, Node3D world, DirectionalLight3D sun, Func<ModelMesh, Texture2D> baseTexture)
     {
         Name = "RtSunShadow";
         this.sun = sun;
+        far = sun.DirectionalShadowMaxDistance;
+        fadeStart = sun.DirectionalShadowFadeStart;
         var sw = Stopwatch.StartNew();
         var scene = RtScene.Build(set, world.GlobalTransform, m =>
         {
@@ -159,88 +85,18 @@ public partial class RtSunShadow : Node
             live = true;
             RenderingServer.GlobalShaderParameterSet("ms2_sun_rt", 1f);
         }
-        PublishBodies();
+        // Godot's directional shadow ends at the light's distance or the camera's far plane, the nearer
+        float zFar = GetViewport()?.GetCamera3D() is { } cam ? cam.Far : far;
+        Pass.SetSun(ToSun, Math.Min(far, zFar), fadeStart);
     }
-
-    ulong frameMs;
 
     /// <summary>The direction toward the sun (the light shines along its -Z).</summary>
     public Vector3 ToSun => sun != null && IsInstanceValid(sun) ? sun.GlobalBasis.Z.Normalized() : Vector3.Up;
 
-    /// <summary>The capsules of the shown characters for this frame, and the direction toward the sun.</summary>
-    void PublishBodies()
-    {
-        frameMs = Time.GetTicksMsec();
-        var frame = Pass.Next();
-        int n = 0;
-        for (int i = bodies.Count - 1; i >= 0; i--)
-        {
-            var b = bodies[i];
-            if (!IsInstanceValid(b.Model)) { bodies.RemoveAt(i); continue; }
-            if (n >= BodySlots || !b.Model.IsVisibleInTree()) continue;
-            if (frameMs >= b.NextFit) Fit(b, i);
-            if (b.Shape < 0) continue;
-            var xf = b.Model.GlobalTransform;
-            frame.Shapes[n] = b.Shape;
-            frame.Meshes[n] = null;
-            frame.Transforms[n] = new Transform3D(xf.Basis.Orthonormalized(), xf * b.Centre);
-            n++;
-        }
-        for (int i = props.Count - 1; i >= 0; i--)
-        {
-            var p = props[i];
-            if (!IsInstanceValid(p.Instance)) { props.RemoveAt(i); continue; }
-            if (n >= BodySlots || !p.Instance.IsVisibleInTree()) continue;
-            frame.Shapes[n] = -1;
-            frame.Meshes[n] = p.Mesh;
-            frame.Transforms[n] = p.Instance.GlobalTransform;
-            n++;
-        }
-        frame.Count = n;
-        frame.ToSun = ToSun;
-        Pass.Publish(frame);
-    }
+    /// <summary>The sun's shadow distance: the traced shadow fades out toward it like the map and stops there.</summary>
+    public float Far => far;
 
-    /// <summary>The capsule from the union of the model's mesh boxes in its own space; again about once a second (the
-    /// models change equips and mounts), spread over frames by the body's index.</summary>
-    void Fit(Body b, int index)
-    {
-        b.NextFit = frameMs + 1000 + (ulong)(index % 16) * 16;
-        if (!b.Model.IsInsideTree() || b.Model.GetViewport() != GetViewport()) { b.Shape = -1; return; }
-        var inv = b.Model.GlobalTransform.AffineInverse();
-        var lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
-        var hi = -lo;
-        bool any = false;
-        Union(b.Model, inv, ref lo, ref hi, ref any);
-        if (!any) { b.Shape = -1; return; }
-        var (cx, cy, cz, r, h) = RtCapsule.Fit(lo.X, lo.Y, lo.Z, hi.X, hi.Y, hi.Z);
-        if (r < 1f || h < 1f || h > 2000f) { b.Shape = -1; return; }
-        // scale: the box is in the model's space, the capsule is placed with the model's rotation only
-        var s = b.Model.GlobalBasis.Scale;
-        float sh = MathF.Abs(s.Y), sr = (MathF.Abs(s.X) + MathF.Abs(s.Z)) * 0.5f;
-        b.Centre = new Vector3(cx, cy, cz);
-        b.Shape = ShapeKey(r * sr, h * sh);
-    }
-
-    static void Union(Node n, Transform3D inv, ref Vector3 lo, ref Vector3 hi, ref bool any)
-    {
-        if (n is MeshInstance3D mi && mi.Visible && mi.Mesh != null)
-        {
-            var box = mi.GetAabb();
-            var xf = inv * mi.GlobalTransform;
-            for (int k = 0; k < 8; k++)
-            {
-                var p = xf * box.GetEndpoint(k);
-                lo = lo.Min(p);   // perf-ok: Vector3.Min, not LINQ
-                hi = hi.Max(p);   // perf-ok: Vector3.Max, not LINQ
-            }
-            any = true;
-        }
-        int c = n.GetChildCount();
-        for (int i = 0; i < c; i++) Union(n.GetChild(i), inv, ref lo, ref hi, ref any);
-    }
-
-    /// <summary>Stops the shadow: field_lit reads the shadow map's term again and the pass frees its device objects.</summary>
+    /// <summary>Stops the shadow: field_lit reads the shadow map's term alone again and the pass frees its device objects.</summary>
     public void Release()
     {
         if (Current == this) Current = null;
@@ -352,8 +208,8 @@ public sealed class RtScene
 
 /// <summary>
 /// The ray traced sun visibility pass (a compositor effect on the field camera, after the depth prepass). Render thread,
-/// except <see cref="Start"/>, <see cref="Next"/>, <see cref="Publish"/>, <see cref="Retire"/>, <see cref="Release"/> and
-/// the checks' <see cref="Probe"/> / <see cref="Pick"/> / <see cref="ReadVisibility"/>, which queue their work there.
+/// except <see cref="Start"/>, <see cref="SetSun"/>, <see cref="Retire"/>, <see cref="Release"/> and the checks'
+/// <see cref="Probe"/> / <see cref="Pick"/> / <see cref="ReadVisibility"/>, which hand their work over under a lock or queue it there.
 /// </summary>
 public partial class RtSunPass : CompositorEffect
 {
@@ -361,12 +217,14 @@ public partial class RtSunPass : CompositorEffect
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_nonuniform_qualifier : require
 layout(set = 0, binding = 0) uniform accelerationStructureEXT fieldAs;
-layout(set = 0, binding = 1) uniform accelerationStructureEXT bodyAs;
 layout(set = 0, binding = 4, std140) uniform Frame { mat4 inv_proj; mat4 cam; vec4 to_sun; vec4 params; } f;
 layout(set = 0, binding = 5, std430) restrict readonly buffer Cuts { uvec4 cut[]; };
 layout(set = 0, binding = 6, std430) restrict readonly buffer Uvs { vec2 cut_uv[]; };
 layout(set = 0, binding = 7, std430) restrict readonly buffer Idx { uint cut_idx[]; };
 layout(set = 0, binding = 8) uniform sampler2D base_tex[TEXTURES];
+
+// to_sun.w: the shadow's fade start (a share of the distance); params: xy the view size, z the shadow distance, w the
+// probe's or pick's record count
 
 // field_lit's alpha test on a cutout's base map: the hit counts unless the test discards the pixel there
 bool kept(uint rec, uint prim, vec2 bc) {
@@ -389,12 +247,7 @@ bool blocked(vec3 o, vec3 dir, float reach) {
 			rayQueryConfirmIntersectionEXT(q);
 		}
 	}
-	if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) return true;
-	if (f.params.z < 0.5) return false;
-	rayQueryEXT b;
-	rayQueryInitializeEXT(b, bodyAs, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, 0xFF, o, 0.0, dir, reach);
-	while (rayQueryProceedEXT(b)) { }
-	return rayQueryGetIntersectionTypeEXT(b, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+	return rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 }
 ";
 
@@ -420,17 +273,23 @@ vec3 side(ivec2 p, ivec2 step, vec3 c, ivec2 size) {
 void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = ivec2(f.params.xy);
-	if (any(greaterThanEqual(p, size))) return;
+	// the image is smaller than the view for the one frame after the view grows (field_lit reads past it as lit)
+	if (any(greaterThanEqual(p, min(size, imageSize(vis))))) return;
 	float d = texelFetch(depth_tex, p, 0).r;
 	if (d <= 0.0) { imageStore(vis, p, vec4(1.0)); return; }   // the sky
 	vec3 v = view_pos(p);
+	// the sun's map ends at its shadow distance in view depth, faded in from the fade start (Godot's directional fade,
+	// smoothstep on the view z); nothing past it is traced
+	float depth = -v.z, far = f.params.z;
+	if (depth >= far) { imageStore(vis, p, vec4(1.0)); return; }
 	vec3 n = cross(side(p, ivec2(1, 0), v, size), side(p, ivec2(0, 1), v, size));
 	n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0, 0.0, 1.0);
 	if (dot(n, v) > 0.0) n = -n;   // toward the camera
 	vec3 wp = (f.cam * vec4(v, 1.0)).xyz;
 	vec3 wn = normalize(mat3(f.cam) * n);
 	vec3 o = wp + wn * max(2.0, 0.003 * length(v));
-	imageStore(vis, p, vec4(blocked(o, f.to_sun.xyz, 1.0e5) ? 0.0 : 1.0));
+	float t = blocked(o, f.to_sun.xyz, 1.0e5) ? 0.0 : 1.0;
+	imageStore(vis, p, vec4(mix(t, 1.0, smoothstep(f.to_sun.w * far, far, depth))));
 }
 ";
 
@@ -466,30 +325,18 @@ void main() {
 }
 ";
 
-    /// <summary>One frame of capsules from the main thread.</summary>
-    public sealed class BodyFrame
-    {
-        public readonly int[] Shapes = new int[RtSunShadow.BodySlots];
-        /// <summary>A prop mesh traced with its own triangles, or null for the capsule of <see cref="Shapes"/>.</summary>
-        public readonly ModelMesh[] Meshes = new ModelMesh[RtSunShadow.BodySlots];
-        public readonly Transform3D[] Transforms = new Transform3D[RtSunShadow.BodySlots];
-        public int Count;
-        public Vector3 ToSun = Vector3.Up;
-    }
-
     readonly object gate = new();
-    BodyFrame spare = new(), published, current = new();
+    Vector3 sunDir = Vector3.Up;
+    float sunFar = 4000f, sunFade = 0.8f;
 
-    /// <summary>Main thread: a frame to fill (the one the render thread is not reading).</summary>
-    public BodyFrame Next() { lock (gate) return spare ?? new BodyFrame(); }
-
-    /// <summary>Main thread: the filled frame for the next render callback.</summary>
-    public void Publish(BodyFrame f)
+    /// <summary>Main thread: the direction toward the sun, its shadow distance and fade start, for the next frames.</summary>
+    public void SetSun(Vector3 toSun, float far, float fadeStart)
     {
         lock (gate)
         {
-            spare = published;   // a frame the render thread never took goes back to the main thread
-            published = f;
+            sunDir = toSun;
+            sunFar = far;
+            sunFade = fadeStart;
         }
     }
 
@@ -497,18 +344,11 @@ void main() {
     RtScene scene;
     Vector2I visSize;
     volatile int setup;   // 0 waiting, 1 ready, -1 failed
-    Rid shader, pipe, probeShader, probePipe, pickShader, pickPipe, fieldTlas, bodyTlas, vertexBuf, indexBuf, cutBuf, uvBuf, idxBuf, ubo, sampler, white, vis;
-    Rid capVerts, capIndex;
+    Rid shader, pipe, probeShader, probePipe, pickShader, pickPipe, fieldTlas, vertexBuf, indexBuf, cutBuf, uvBuf, idxBuf, ubo, sampler, white, vis;
     readonly List<Rid> blas = new();
-    readonly System.Collections.Generic.Dictionary<int, Rid> capsuleBlas = new();
     readonly List<Rid> shapeBuffers = new();
-    readonly System.Collections.Generic.Dictionary<ModelMesh, Rid> propBlas = new();
-    Array<RDAccelerationStructureInstance> bodyInstances;
-    readonly int[] lastShapes = new int[RtSunShadow.BodySlots];
-    readonly ModelMesh[] lastMeshes = new ModelMesh[RtSunShadow.BodySlots];
-    readonly Transform3D[] lastTransforms = new Transform3D[RtSunShadow.BodySlots];
-    int lastCount = -1, bodyLive;
     Vector3 toSun = Vector3.Up;
+    float far = 4000f, fade = 0.8f;
     Rid set, setDepth, setVis;
     int textureSlots;
     readonly byte[] uboBytes = new byte[160];
@@ -525,9 +365,9 @@ void main() {
     public double BuildGpuMs, PrepMs, VramMb;
     public int BlasCount, InstanceCount;
     public long TriangleCount;
-    /// <summary>Per-frame GPU time sums (ms) and frame counts for the body structure build and the visibility pass.</summary>
-    public double TlasGpuMs, PassGpuMs;
-    public int TlasFrames, PassFrames;
+    /// <summary>Per-frame GPU time sum (ms) and frame count of the visibility pass.</summary>
+    public double PassGpuMs;
+    public int PassFrames;
     ulong lastMemory;
     // the GPU times are taken over the first frames alone: the device reports a frame's timestamps a few frames later
     const int TimedFrames = 240, ReadLag = 8;
@@ -589,15 +429,11 @@ void main() {
                 Flags = RenderingDevice.AccelerationStructureInstanceFlagBits.TriangleFacingCullDisableBit,
                 HitSbtRange = 1L << 32, Id = (uint)scene.InstanceCut[i],
             });
-        // a field with no caster still gets a structure: one capsule out of every ray's mask
-        if (instances.Count == 0) instances.Add(Hidden(Capsule(RtSunShadow.ShapeKey(4, 4))));
+        // a field with no caster still gets a structure: one triangle out of every ray's mask
+        if (instances.Count == 0) instances.Add(Hidden(Solid(new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 }, new[] { 0, 1, 2 }, 9)));
         fieldTlas = rd.TlasCreate((uint)instances.Count, RenderingDevice.AccelerationStructureFlagBits.PreferFastTraceBit);
         rd.TlasBuild(fieldTlas, instances);
         foreach (var inst in instances) inst.Dispose();
-
-        bodyTlas = rd.TlasCreate(RtSunShadow.BodySlots, RenderingDevice.AccelerationStructureFlagBits.PreferFastBuildBit);
-        bodyInstances = new Array<RDAccelerationStructureInstance> { Hidden(Capsule(RtSunShadow.ShapeKey(4, 4))) };   // perf-ok: once per field load
-        rd.TlasBuild(bodyTlas, bodyInstances);
         rd.CaptureTimestamp("rt shadow build end");
 
         cutBuf = rd.StorageBufferCreate((uint)scene.Cuts.Length, scene.Cuts);
@@ -655,30 +491,6 @@ void main() {
         Flags = RenderingDevice.AccelerationStructureInstanceFlagBits.TriangleFacingCullDisableBit,
     };
 
-    /// <summary>The bottom-level structure of a capsule shape, built the first time the shape is asked for.</summary>
-    Rid Capsule(int key)
-    {
-        if (capsuleBlas.TryGetValue(key, out var b)) return b;
-        var (r, h) = RtSunShadow.ShapeOf(key);
-        var (pos, idx) = RtCapsule.Mesh(r, Math.Max(h, r));
-        b = Solid(pos, idx, pos.Length);
-        capsuleBlas[key] = b;
-        return b;
-    }
-
-    /// <summary>The bottom-level structure of a prop mesh (its file triangles, both faces traced), built the first time the
-    /// mesh is shown. The mesh's arrays are not changed after load, so the render thread reads them as they are.</summary>
-    Rid PropMesh(ModelMesh m)
-    {
-        if (propBlas.TryGetValue(m, out var b)) return b;
-        int nv = m.Positions.Length / 3, ni = m.Indices.Length - m.Indices.Length % 3;
-        var idx = new int[ni];
-        for (int i = 0; i < ni; i++) idx[i] = Math.Clamp(m.Indices[i], 0, nv - 1);
-        b = Solid(m.Positions, idx, nv * 3);
-        propBlas[m] = b;
-        return b;
-    }
-
     /// <summary>An opaque bottom-level structure from float xyz positions (the first <paramref name="floats"/>) and a
     /// triangle list.</summary>
     Rid Solid(float[] pos, int[] idx, int floats)
@@ -696,7 +508,7 @@ void main() {
             VertexBuffer = v, VertexCount = (uint)(floats / 3), VertexStride = 12, VertexFormat = RenderingDevice.DataFormat.R32G32B32Sfloat,
             IndexBuffer = i, IndexCount = (uint)idx.Length, Flags = RenderingDevice.AccelerationStructureGeometryFlagBits.OpaqueBit,
         };
-        var b = rd.BlasCreate(new Array<RDAccelerationStructureGeometry> { g }, RenderingDevice.AccelerationStructureFlagBits.PreferFastTraceBit);   // perf-ok: once per distinct prop mesh or capsule size
+        var b = rd.BlasCreate(new Array<RDAccelerationStructureGeometry> { g }, RenderingDevice.AccelerationStructureFlagBits.PreferFastTraceBit);   // perf-ok: once, for a field with no caster
         rd.BlasBuild(b);
         return b;
     }
@@ -716,52 +528,6 @@ void main() {
     /// <summary>Main thread: frees a visibility texture the field shaders no longer read (queued after its replacement).</summary>
     public void Retire(Rid old) => RenderingServer.CallOnRenderThread(Callable.From(() => { if (rd != null && old.IsValid && old != vis) rd.FreeRid(old); }));
 
-    /// <summary>The bodies' structure from the newest published frame: rebuilt only when a capsule moved, changed shape,
-    /// came or went.</summary>
-    void UpdateBodies()
-    {
-        lock (gate)
-        {
-            if (published != null)
-            {
-                (current, published) = (published, null);
-                spare ??= new BodyFrame();
-            }
-        }
-        var f = current;
-        toSun = f.ToSun;
-        int n = f.Count;
-        bool changed = n != lastCount;
-        for (int i = 0; i < n && !changed; i++)
-            changed = f.Shapes[i] != lastShapes[i] || f.Meshes[i] != lastMeshes[i] || !f.Transforms[i].IsEqualApprox(lastTransforms[i]);
-        if (!changed) return;
-        while (bodyInstances.Count < Math.Max(n, 1)) bodyInstances.Add(Hidden(Capsule(RtSunShadow.ShapeKey(4, 4))));
-        for (int i = 0; i < n; i++)
-        {
-            var inst = bodyInstances[i];
-            if (f.Shapes[i] != lastShapes[i] || f.Meshes[i] != lastMeshes[i] || i >= lastCount)
-                inst.Blas = f.Meshes[i] is { } m ? PropMesh(m) : Capsule(f.Shapes[i]);
-            inst.Transform = f.Transforms[i];
-            inst.Mask = 0xFF;
-            lastShapes[i] = f.Shapes[i];
-            lastMeshes[i] = f.Meshes[i];
-            lastTransforms[i] = f.Transforms[i];
-        }
-        for (int i = n; i < Math.Max(lastCount, 1); i++)
-        {
-            if (i >= bodyInstances.Count) break;
-            bodyInstances[i].Mask = 0;
-            lastShapes[i] = -1;
-            lastMeshes[i] = null;
-        }
-        lastCount = n;
-        bodyLive = n;
-        bool timed = frames < TimedFrames;
-        if (timed) rd.CaptureTimestamp("rt shadow bodies start");
-        rd.TlasBuild(bodyTlas, bodyInstances);
-        if (timed) rd.CaptureTimestamp("rt shadow bodies end");
-    }
-
     /// <summary>Last frame's timestamps (the device reports a frame's once it has finished).</summary>
     void ReadTimes()
     {
@@ -769,7 +535,7 @@ void main() {
         if (at == readFrame) return;   // another view's callback in the same frame
         readFrame = at;
         uint count = rd.GetCapturedTimestampsCount();
-        ulong buildStart = 0, bodiesStart = 0, passStart = 0;
+        ulong buildStart = 0, passStart = 0;
         for (uint i = 0; i < count; i++)
         {
             string name = rd.GetCapturedTimestampName(i);
@@ -778,8 +544,6 @@ void main() {
             {
                 case "rt shadow build start": buildStart = t; break;
                 case "rt shadow build end": if (buildStart > 0 && BuildGpuMs == 0) BuildGpuMs = (t - buildStart) / 1e6; break;
-                case "rt shadow bodies start": bodiesStart = t; break;
-                case "rt shadow bodies end": if (bodiesStart > 0) { TlasGpuMs += (t - bodiesStart) / 1e6; TlasFrames++; } break;
                 case "rt shadow pass start": passStart = t; break;
                 case "rt shadow pass end": if (passStart > 0) { PassGpuMs += (t - passStart) / 1e6; PassFrames++; } break;
             }
@@ -797,13 +561,20 @@ void main() {
         var size = buffers.GetInternalSize();
         if (size.X < 1 || size.Y < 1) return;
         if (readsLeft > 0) { readsLeft--; ReadTimes(); }
+        // this frame's target: the texture field_lit reads now
+        var target = vis;
         if (size.X > visSize.X || size.Y > visSize.Y)
         {
-            // a bigger view: a new texture the main thread binds; the old one is freed once it no longer reads it
+            // a bigger view: a new texture the main thread binds for the next frame (the old one is freed once it no longer
+            // reads it); this frame still traces into the bound one, as far as it reaches (field_lit reads past it as lit)
             NewVis(new Vector2I(Math.Max(size.X, visSize.X), Math.Max(size.Y, visSize.Y)));
-            return;
         }
-        UpdateBodies();
+        lock (gate)
+        {
+            toSun = sunDir;
+            far = sunFar;
+            fade = sunFade;
+        }
         using var sd = renderData.GetRenderSceneData();
         if (sd == null) return;
         var invProj = sd.GetCamProjection().Inverse();
@@ -815,16 +586,16 @@ void main() {
             u[c * 4] = col.X; u[c * 4 + 1] = col.Y; u[c * 4 + 2] = col.Z; u[c * 4 + 3] = col.W;
         }
         Col(u, 16, cam.Basis.Column0, 0); Col(u, 20, cam.Basis.Column1, 0); Col(u, 24, cam.Basis.Column2, 0); Col(u, 28, cam.Origin, 1);
-        Col(u, 32, toSun.Normalized(), 0);
-        u[36] = size.X; u[37] = size.Y; u[38] = bodyLive > 0 ? 1 : 0; u[39] = 0;
+        Col(u, 32, toSun.Normalized(), Math.Clamp(fade, 0f, 0.999f));   // Godot's directional fade takes at most 0.999
+        u[36] = size.X; u[37] = size.Y; u[38] = Math.Max(far, 1f); u[39] = 0;
         Buffer.BlockCopy(u, 0, uboBytes, 0, uboBytes.Length);
         rd.BufferUpdate(ubo, 0, (uint)uboBytes.Length, uboBytes);
         var depth = buffers.GetDepthLayer(0, false);
-        if (!set.IsValid || !rd.UniformSetIsValid(set) || depth != setDepth || vis != setVis)
+        if (!set.IsValid || !rd.UniformSetIsValid(set) || depth != setDepth || target != setVis)
         {
-            set = Uniforms(shader, depth, vis, default, default);
+            set = Uniforms(shader, depth, target, default, default);
             setDepth = depth;
-            setVis = vis;
+            setVis = target;
         }
         bool timed = frames < TimedFrames;
         if (timed) rd.CaptureTimestamp("rt shadow pass start");
@@ -896,7 +667,6 @@ void main() {
             list.Add(r);
         }
         Add(RenderingDevice.UniformType.AccelerationStructure, 0, fieldTlas);
-        Add(RenderingDevice.UniformType.AccelerationStructure, 1, bodyTlas);
         if (depth.IsValid) Add(RenderingDevice.UniformType.SamplerWithTexture, 2, sampler, depth);
         if (visTex.IsValid) Add(RenderingDevice.UniformType.Image, 3, visTex);
         Add(RenderingDevice.UniformType.UniformBuffer, 4, ubo);
@@ -937,7 +707,7 @@ void main() {
         var hbuf = rd.StorageBufferCreate((uint)(points.Length * 4), new byte[points.Length * 4]);
         // the frame block with the point count; the screen pass writes it again next frame
         uboFloats[39] = points.Length;
-        Col(uboFloats, 32, toSun.Normalized(), 0);
+        Col(uboFloats, 32, toSun.Normalized(), Math.Clamp(fade, 0f, 0.999f));
         Buffer.BlockCopy(uboFloats, 0, uboBytes, 0, uboBytes.Length);
         rd.BufferUpdate(ubo, 0, (uint)uboBytes.Length, uboBytes);
         var s = Uniforms(probeShader, default, default, pbuf, hbuf);
@@ -976,24 +746,15 @@ void main() {
         if (rd == null) return;
         setup = -1;
         void Free(ref Rid r) { if (r.IsValid) rd.FreeRid(r); r = default; }
-        Free(ref fieldTlas); Free(ref bodyTlas);
+        Free(ref fieldTlas);
         foreach (var b in blas) rd.FreeRid(b);
         blas.Clear();
-        foreach (var b in capsuleBlas.Values) rd.FreeRid(b);
-        capsuleBlas.Clear();
-        foreach (var b in propBlas.Values) rd.FreeRid(b);
-        propBlas.Clear();
         foreach (var b in shapeBuffers) rd.FreeRid(b);
         shapeBuffers.Clear();
         Free(ref vertexBuf); Free(ref indexBuf); Free(ref cutBuf); Free(ref uvBuf); Free(ref idxBuf); Free(ref ubo);
         Free(ref vis); Free(ref white); Free(ref sampler);
         Free(ref pickShader); Free(ref probeShader); Free(ref shader);   // frees the pipelines too
         pickPipe = probePipe = pipe = set = default;
-        if (bodyInstances != null)
-        {
-            foreach (var i in bodyInstances) i.Dispose();
-            bodyInstances = null;
-        }
         rd = null;
     }
 }

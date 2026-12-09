@@ -50,11 +50,14 @@ public readonly struct RtAffine
 public readonly record struct RtInstance(int Mesh, RtAffine Transform);
 
 /// <summary>
-/// The field's sun shadow casters for the ray traced shadow: the same copies the shadow map draws (FieldBuilder.AddShadowCells:
-/// an opaque mesh without NoShadow, each copy whose entity has IsCastingShadow), one bottom-level structure per distinct mesh
-/// and one instance per copy. A mesh whose shape the vertex stage moves (billboard, morph) stays out, as do blended and
-/// shimmer meshes, which AddDrawCells never takes. An alpha tested mesh with a base map is a cutout: its instance is tested
-/// against the base map's alpha when a ray reaches it (<see cref="Cutout"/>).
+/// The field's static sun shadow casters for the ray traced shadow: of the copies the shadow map would draw
+/// (FieldBuilder.AddShadowCells: an opaque mesh without NoShadow, each copy whose entity has IsCastingShadow), the ones that
+/// never change, one bottom-level structure per distinct mesh and one instance per copy. The rest stay with the shadow map,
+/// which the ray traced shadow keeps for everything that moves (<see cref="Add"/>): a mesh whose shape the vertex stage
+/// moves (billboard, morph, skinned), a cutout whose opacity is not its base map's alpha times a constant, and copies whose
+/// draw a runtime state hides or moves. Blended and shimmer meshes cast no map shadow (AddDrawCells never takes them). An
+/// alpha tested mesh with a base map is a cutout: its instance is tested against the base map's alpha when a ray reaches
+/// it (<see cref="Cutout"/>).
 /// </summary>
 public sealed class RtCasterSet
 {
@@ -67,20 +70,29 @@ public sealed class RtCasterSet
     /// <summary>Whether mesh <paramref name="m"/> goes into the ray traced scene at all.</summary>
     public static bool Takes(ModelMesh m) =>
         m.Positions != null && m.Positions.Length >= 9 && m.Indices != null && m.Indices.Length >= 3
-        && !m.NoShadow && !m.AlphaBlendOn && !m.Shimmer && m.Billboard < 0 && m.Morph == null && !m.Skinned;
+        && !m.NoShadow && !m.AlphaBlendOn && !m.Shimmer && m.Billboard < 0 && m.Morph == null && !m.Skinned
+        && !(Cutout(m) && OpacityNotBaseAlpha(m));
+
+    /// <summary>field_lit's opacity is not the base map's alpha times the material alpha: the vertex alpha (vc_opacity, a
+    /// mesh lit AMB_DIFF), an animated material alpha, or the glass material's specular added to it. The traced cutout tests
+    /// the base map times the material alpha only, so such a cutout is left to the shadow map, which draws field_lit itself.</summary>
+    public static bool OpacityNotBaseAlpha(ModelMesh m) => m.VertexColorsAmbDiff || m.AlphaAnim != null || m.ActiveMaterial == "MS2GlassMaterial";
 
     /// <summary>The mesh's triangles are tested against its base map's alpha (field_lit's alpha test) rather than solid.</summary>
     public static bool Cutout(ModelMesh m) => m.AlphaTests && m.Uvs != null && m.Textures.ContainsKey("base");
 
     /// <summary>Adds the casting copies among <paramref name="ents"/> of mesh <paramref name="mesh"/> placed at
-    /// <paramref name="local"/> in its model; returns how many were added.</summary>
-    public int Add(ModelMesh mesh, IReadOnlyList<FieldEntity> ents, RtAffine local)
+    /// <paramref name="local"/> in its model, except those <paramref name="changes"/> holds for (a runtime state hides or
+    /// moves their draw, which a structure built once does not follow); returns how many were added. The casting copies
+    /// left out (all of them when the mesh is not taken) go to <paramref name="toMap"/>, for the shadow map.</summary>
+    public int Add(ModelMesh mesh, IReadOnlyList<FieldEntity> ents, RtAffine local, Func<FieldEntity, bool> changes = null, List<FieldEntity> toMap = null)
     {
-        if (!Takes(mesh)) return 0;
+        bool takes = Takes(mesh);
         int added = 0, mi = -1;
         for (int i = 0; i < ents.Count; i++)
         {
             if (!ents[i].CastsShadow) continue;
+            if (!takes || changes != null && changes(ents[i])) { toMap?.Add(ents[i]); continue; }
             if (mi < 0) mi = MeshIndex(mesh);
             Instances.Add(new RtInstance(mi, RtAffine.FromXform(ents[i].Transform) * local));
             Triangles += mesh.Indices.Length / 3;
@@ -98,59 +110,9 @@ public sealed class RtCasterSet
     }
 }
 
-/// <summary>The capsule a character or npc casts in the ray traced sun shadow, fitted to its model's box, and the capsule's
-/// triangles. Coordinates are the owner's local space, Y up.</summary>
-public static class RtCapsule
-{
-    /// <summary>The capsule of a model box: centred on the box, upright, as tall as the box, its radius a quarter of the box's
-    /// mean horizontal extent (arms and weapons widen a box well beyond the body), no more than half the height.</summary>
-    public static (float cx, float cy, float cz, float radius, float halfHeight) Fit(float minX, float minY, float minZ, float maxX, float maxY, float maxZ)
-    {
-        float h = Math.Max(maxY - minY, 0f) * 0.5f;
-        float w = (Math.Max(maxX - minX, 0f) + Math.Max(maxZ - minZ, 0f)) * 0.5f;
-        float r = Math.Min(w * 0.25f, h);
-        return ((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f, r, h);
-    }
-
-    /// <summary>A closed capsule about the origin along Y: hemispheres of <paramref name="radius"/>, total height
-    /// 2 * <paramref name="halfHeight"/> (at least 2 * radius). Positions xyz and a triangle list (the instances trace both faces).</summary>
-    public static (float[] positions, int[] indices) Mesh(float radius, float halfHeight, int sides = 12, int rings = 4)
-    {
-        float cyl = Math.Max(halfHeight - radius, 0f);
-        var pos = new List<float>();
-        pos.AddRange(new[] { 0f, -cyl - radius, 0f });
-        for (int row = 0; row < 2 * rings; row++)
-        {
-            bool top = row >= rings;
-            int k = top ? row - rings : row;
-            // the bottom hemisphere from just above the pole up to the equator, the top one from the equator up
-            double a = top ? Math.PI * 0.5 * k / rings : -Math.PI * 0.5 + Math.PI * 0.5 * (k + 1) / rings;
-            float y = (float)Math.Sin(a) * radius + (top ? cyl : -cyl);
-            float rr = (float)Math.Cos(a) * radius;
-            for (int s = 0; s < sides; s++)
-            {
-                double t = 2 * Math.PI * s / sides;
-                pos.Add(rr * (float)Math.Cos(t)); pos.Add(y); pos.Add(rr * (float)Math.Sin(t));
-            }
-        }
-        pos.AddRange(new[] { 0f, cyl + radius, 0f });
-        int last = 1 + 2 * rings * sides;
-        var idx = new List<int>();
-        int Ring(int r, int s) => 1 + r * sides + (s % sides);
-        for (int s = 0; s < sides; s++) idx.AddRange(new[] { 0, Ring(0, s), Ring(0, s + 1) });
-        for (int r = 0; r + 1 < 2 * rings; r++)
-            for (int s = 0; s < sides; s++)
-            {
-                idx.AddRange(new[] { Ring(r, s), Ring(r + 1, s), Ring(r + 1, s + 1) });
-                idx.AddRange(new[] { Ring(r, s), Ring(r + 1, s + 1), Ring(r, s + 1) });
-            }
-        for (int s = 0; s < sides; s++) idx.AddRange(new[] { last, Ring(2 * rings - 1, s + 1), Ring(2 * rings - 1, s) });
-        return (pos.ToArray(), idx.ToArray());
-    }
-}
-
 /// <summary>Whether a field runs the ray traced sun shadow: the option is on, the device has ray queries, and the field's sun
-/// casts a shadow map today (which the ray traced visibility then replaces). Otherwise no ray traced object is made.</summary>
+/// casts a shadow map (which then draws only the moving casters, the traced visibility the static ones). Otherwise no ray
+/// traced object is made.</summary>
 public static class RtShadowGate
 {
     public static bool Active(bool option, bool rayQuery, bool sunCastsMap) => option && rayQuery && sunCastsMap;

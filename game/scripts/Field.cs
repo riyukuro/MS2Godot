@@ -258,7 +258,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var contents = new World.FieldContents(packs, builder, assets);   // animated props, actors, npcs, portals
         fb.DrawsInstance = contents.Props.TakesModel;
         fb.Lease = models;
-        rtCasters = Settings.RtShadows && FieldShadows.MapObjects && RtSunShadow.DeviceHasRayQuery() ? new RtCasterSet() : null;
+        // RtShadowGate's terms, short-circuited (the option off reads nothing more): a field whose sun casts no map keeps every
+        // shadow row as today
+        rtCasters = Settings.RtShadows && FieldShadows.MapObjects && SunCasts(map) && RtSunShadow.DeviceHasRayQuery() ? new RtCasterSet() : null;
         fb.RtCasters = rtCasters;
         rtBuilder = rtCasters != null ? fb : null;
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
@@ -878,7 +880,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         float ambient = 0.8f, sunDim = 0.8f;
         ambientColor = Colors.White; sunColor = Colors.White; sunAmbient = Colors.Black; sunSpecular = Colors.White;
         var sunDir = new Vec3(0, 0, -1);
-        bool sunCasts = false, sunBackfaces = false;
+        bool sunCasts = SunCasts(map), sunBackfaces = false;
         foreach (var e in map.Entities)
         {
             if (e.ModelName.StartsWith("MS2AmbientLight"))
@@ -896,7 +898,6 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 var sp = e.Numbers("SpecularColor");
                 if (sp != null) sunSpecular = new Color((float)sp[0], (float)sp[1], (float)sp[2]);
                 sunDim = (float)e.Number("Dimmer", 1);
-                sunCasts = e.Bool("CastShadows", true);
                 sunBackfaces = e.Bool("RenderBackfaces", false);
                 sunDir = e.Transform.Apply(new Vec3(1, 0, 0)) - e.Transform.Apply(new Vec3(0, 0, 0));   // Gamebryo lights shine along +X
             }
@@ -971,14 +972,23 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         RenderingServer.GlobalShaderParameterSet("ms2_sun_dir", d);
         // no shadow map: the field meshes light per vertex (field_lit.gdshader, NiStandardMaterial's PERVERTEXFORLIGHTS)
         RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", sun.ShadowEnabled ? 1f : 0f);
-        // the ray traced shadow takes the map's place: the sun stops drawing its map, field_lit reads the traced visibility
+        // the ray traced shadow holds the static casters (the build gave the map no rows for them); the sun keeps its map for
+        // the moving ones, and field_lit takes the darker of the two
         if (rtCasters != null && rtBuilder?.World != null && RtShadowGate.Active(true, true, sun.ShadowEnabled))
         {
             rtShadow = new RtSunShadow(rtCasters, rtBuilder.World, sun, rtBuilder.BaseTexture);
             AddChild(rtShadow);
-            sun.ShadowEnabled = false;
         }
         rtCasters = null;
+    }
+
+    /// <summary>The field's sun casts a shadow map: the last MS2DirectionalLight's CastShadows (false with no sun).</summary>
+    static bool SunCasts(FieldMap map)
+    {
+        bool casts = false;
+        foreach (var e in map.Entities)
+            if (e.ModelName.StartsWith("MS2DirectionalLight")) casts = e.Bool("CastShadows", true);
+        return casts;
     }
 
     void SpawnPlayer(ModelBuilder builder, FieldMap map)

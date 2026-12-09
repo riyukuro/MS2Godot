@@ -61,7 +61,6 @@ public static class FieldShadows
     public static void ModelCasters(Node3D model, string kind)
     {
         if (!RealShadow(kind)) NoCasters(model);
-        else RtSunShadow.AddCaster(model);   // the ray traced shadow's capsule (nothing with the option off)
     }
 
     /// <summary>SetShadowCaster(model, false) (CNpc::FUN_1410932c0(false), unit_14108e1e0_npcactorandvibrate.cpp:1141-1146):
@@ -69,7 +68,6 @@ public static class FieldShadows
     public static void CastersOff(Node3D model)
     {
         if (model != null) NoCasters(model);
-        RtSunShadow.RemoveCaster(model);
     }
 
     /// <summary>The name <see cref="BlobShadow.Add"/> gives the shadow node under its owner.</summary>

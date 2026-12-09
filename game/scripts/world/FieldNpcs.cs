@@ -177,7 +177,6 @@ public sealed class FieldNpcs
         body.Scale = new Vector3(scale, scale, scale);
         // the npc's CObjectShadow (FieldShadows.NpcKind), sized by the model's shadowScale and lifted 1
         if (shadowKind != null) FieldShadows.Character(root, body, shadowKind, shadowRadius, 1f);
-        else RtSunShadow.AddModel(body, m.md);   // an actor with no character shadow casts with its meshes (option on only)
         parent.AddChild(root);
         // the npc keeps animating while off screen (observed, not cited): no per-npc off-screen pause was found in the client.
         // The update gate found is COptimizer::IsUpdateEnabled (optimizer.cpp:639), a global switch (both m_nUpdateOn flags)
