@@ -199,7 +199,7 @@ public class AsTextField : AsInteractiveObject
     /// until the text changes.</summary>
     List<(string Line, int Start)> Spans()
     {
-        var key = (Text, Box.W, wordWrapFlag, displayAsPassword, FontName, Size, Leading, ImageSizesVersion());
+        var key = (Text, Box.W - MarginLeft - MarginRight, wordWrapFlag, displayAsPassword, FontName, Size, Leading, ImageSizesVersion());
         if (spans != null && key == spansKey) return spans;
         var was = spansKey;
         spansKey = key;
@@ -225,9 +225,9 @@ public class AsTextField : AsInteractiveObject
     int AppendSpans((string Text, double W, bool Wrap, bool Password, string Font, double Size, double Leading, int Images) was)
     {
         string old = was.Text, text = Text;
-        double max = Box.W - 4;
+        double w = Box.W - MarginLeft - MarginRight, max = w - 4;
         if (spansFolded || old == null || text.Length <= old.Length || !wordWrap || max <= 0 || displayAsPassword
-            || (was.W, was.Wrap, was.Password, was.Font, was.Size, was.Leading) != (Box.W, wordWrapFlag, displayAsPassword, FontName, Size, Leading)
+            || (was.W, was.Wrap, was.Password, was.Font, was.Size, was.Leading) != (w, wordWrapFlag, displayAsPassword, FontName, Size, Leading)
             || !text.StartsWith(old, StringComparison.Ordinal) || text.AsSpan(old.Length).Contains('\n'))
             return -1;
         int from = old.LastIndexOf('\r') + 1;
@@ -265,12 +265,12 @@ public class AsTextField : AsInteractiveObject
         }
         spansFolded = map != null;
         var lines = new List<(string, int)>();
-        double max = Box.W - 4;
+        double max = Box.W - 4 - MarginLeft - MarginRight;
         // a paragraph the last text held, at the same width, font, size and leading, breaks into the same lines (DocView::Format
         // keeps the lines of a paragraph that did not change and lays out only the new and the changed ones, sfr_render_03b.cpp:2282):
         // its lines are kept with their offsets from the paragraph's start. A paragraph with IMG chars is kept with its images'
         // sizes and reused only while they are the same (an IMG char's width is its image's).
-        var wrapKey = (Box.W, wordWrap, FontName, Size, Leading);
+        var wrapKey = (max, wordWrap, FontName, Size, Leading);
         bool keep = wordWrap && max > 0;
         if (!keep || wrapKey != paragraphKey) { laidParagraphs.Clear(); paragraphKey = wrapKey; }
         laidParagraphsNext.Clear();
@@ -492,7 +492,7 @@ public class AsTextField : AsInteractiveObject
     {
         var lines = Lines();
         if (wordWrap || multiline || autoSizeMode != "none" || lines.Count != 1 || type == "input") return (lines, 1);
-        double avail = Box.W - 4, w = TextMeasure.Width(FontName, Size, lines[0]);
+        double avail = Box.W - 4 - MarginLeft - MarginRight, w = TextMeasure.Width(FontName, Size, lines[0]);
         if (avail <= 0 || w <= avail) return (lines, 1);
         double sc = Math.Max(MinFitScale, avail / w);
         if (w * sc <= avail + 0.01) return (lines, sc);
@@ -1126,13 +1126,30 @@ public class AsTextField : AsInteractiveObject
         return AsRectangle.New(R, x, y, w, lh);
     }
 
-    /// <summary>The field's paragraph align moves a line inside the box (the 2 px gutter either side); HtmlText.Build maps
-    /// right / center / justify, anything else is left.</summary>
-    double AlignOffset(double lineW)
+    /// <summary>
+    /// Where a line <paramref name="lineW"/> wide starts in the text rect (the box less its 2 px gutter either side), by the
+    /// field's paragraph align and margins; HtmlText.Build maps right / center / justify, anything else is left. DocView's
+    /// ParagraphFormatter (sfr_render_03b.cpp): a left line starts at the left margin (lineOffsetX, :1712); a right or centred
+    /// line counts the right margin in its width (:1656-1660), a right one ends there (:1717), a centred one is centred in the
+    /// rect less the left margin and moved by it (:1728-1729).
+    /// </summary>
+    public double AlignOffset(double lineW)
     {
-        double free = Math.Max(0, Box.W - 4 - lineW);
-        return (Format?.align as string)?.ToLowerInvariant() switch { "center" => free / 2, "right" => free, _ => 0 };
+        double w = Box.W - 4, lm = MarginLeft, rm = MarginRight;
+        return (Format?.align as string)?.ToLowerInvariant() switch
+        {
+            "center" => Math.Max(0, (w - lm) / 2 - (lineW + rm) / 2 + lm),
+            "right" => Math.Max(0, w - (lineW + rm)),
+            _ => lm,
+        };
     }
+
+    /// <summary>The paragraph margins of the field's format in field pixels (DefineEditText's, or a script's setTextFormat):
+    /// a line is laid out between the left margin and the text rect less the right margin, and wraps there (DocView's
+    /// LineCursor.LeftMargin / RightMargin, sfr_render_03b.cpp:1995-1996; the word wrap test :1920-1922).</summary>
+    public double MarginLeft => Margin(Format?.leftMargin);
+    public double MarginRight => Margin(Format?.rightMargin);
+    static double Margin(object v) => v == null || Rt.IsNullish(v) ? 0 : Math.Max(0, Rt.ToNumber(v));
 
     static int LineOfChar(List<(string Line, int Start)> spans, int i)
     {
@@ -1738,9 +1755,7 @@ public class AsTextField : AsInteractiveObject
         int k = (int)Math.Floor((y - top) / step) + (scrollV - 1);
         k = Math.Clamp(k, 0, lines.Count - 1);
         var l = lines[k];
-        double lineX = Box.X + 2;
-        double free = Math.Max(0, Box.W - 4 - LineWidth(l.Line, l.Start));
-        switch ((Format?.align as string)?.ToLowerInvariant()) { case "center": lineX += free / 2; break; case "right": lineX += free; break; }
+        double lineX = Box.X + 2 + AlignOffset(LineWidth(l.Line, l.Start));
         return PosAtX(l, x - lineX);
     }
 
