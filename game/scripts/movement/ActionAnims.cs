@@ -355,16 +355,6 @@ public sealed class ActionAnims
         return key;
     }
 
-    /// <summary>
-    /// Sets a clip's loop mode only when it differs. Every write of Animation.loop_mode emits the clip's changed signal, even
-    /// with the same value; the library passes it on and every player using the library drops its track caches, which it then
-    /// rebuilds over all of its clips on its next process. A play that sets the mode the clip already has changes nothing else.
-    /// </summary>
-    public static void SetLoopMode(Animation clip, Animation.LoopModeEnum mode)
-    {
-        if (clip.LoopMode != mode) clip.LoopMode = mode;
-    }
-
     /// <summary>Time of a text key ("begin", "end", ...) in a sequence, or -1.</summary>
     public float TextKey(string anim, string text)
     {

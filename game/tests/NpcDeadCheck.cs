@@ -237,8 +237,14 @@ public partial class NpcDeadCheck : Node3D
             // count (an uncapped headless run passes 600 frames in a fraction of the sequence)
             npcs.Hit(obj, NpcHitKind.Cast, -10, true, HitOwner.Pc, null);
             Check(npcs.CorpseHits == hits0, "a hit before the death sequence ended played the corpse damage sequence");
-            for (ulong until = Time.GetTicksMsec() + 20000; Time.GetTicksMsec() < until && npcs.DeadStateOf(obj) is { Finished: false };)
+            // (and the layer steps each frame as the field steps it: the death sequence's end is read there, DeadStep)
+            for (ulong until = Time.GetTicksMsec() + 20000, last = Time.GetTicksMsec(); Time.GetTicksMsec() < until && npcs.DeadStateOf(obj) is { Finished: false };)
+            {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                ulong now = Time.GetTicksMsec();
+                npcs.Process((now - last) / 1000f);
+                last = now;
+            }
             Check(npcs.DeadStateOf(obj) is { Finished: true }, $"the death sequence {st.Value.Anim} did not end");
             npcs.Hit(obj, NpcHitKind.Dot, -10, true, HitOwner.Pc, null);
             npcs.Hit(obj, NpcHitKind.Cast, 0, true, HitOwner.Pc, null);
