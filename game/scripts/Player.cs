@@ -435,6 +435,9 @@ public partial class Player : CharacterBody3D
         if (Ms2.Ui.FieldMoveCover.Up) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; JumpHeld = false; }
         // the guide's PlayerControl / PlayerMove limit: Unk_PCMove::GetMoveDirection returns before the click move too (MoveInput.GuideHoldsMove)
         if (!ScriptDriven && MoveInput.GuideHoldsMove()) MouseInput = Vector2.Zero;
+        // the own pc in cube mode 1: Unk_PCMove::FUN_141683ef0 (unit_141682f80.cpp:513-514, PC::FUN_1416596d0, pc.cpp:1862)
+        // shuts the own pc's move read; the construction guide's own move buffer reads the keys instead (LiveSession.OwnGuideMove)
+        if (!ScriptDriven && Craft.CubeMode1) { Input2 = Vector2.Zero; MouseInput = Vector2.Zero; }
         bool skill = SkillHoldsMove();
         // the own buffs' confusion (Ms2.Ui.ConfusionMove): Unk_PCMove::GetMoveDirection turns the keys', the pad's or the click
         // move's direction around (unit_141682f80.cpp:380-381), so do the pressed axes and the held diagonal taken from it

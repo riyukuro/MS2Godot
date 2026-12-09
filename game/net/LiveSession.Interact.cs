@@ -324,9 +324,9 @@ public partial class LiveSession
     /// id whoever owns it (FindObjectById, :12341-12350, <see cref="RemoteLayer.OnConstructionGuideSync"/>).
     /// The skill magic guides (type 2, every mode) go to <see cref="OnMagicGuideObject"/> first; fishing guides (type 1,
     /// local and remote PCs) go to <see cref="OnFishingGuide"/>.
-    /// STILL-OPEN: the construction guide's mode 3 (release), model
-    /// and flight/camera (the guide stays over where the server first put it; only its rise moves it,
-    /// <see cref="Ms2.Ui.CubeCraftState.FloatStep"/>).</summary>
+    /// The own guide's flight is <see cref="Ms2.Ui.CubeCraftState.FloatStep"/>, its records <see cref="SendOwnGuideSync"/>, the
+    /// camera on it <see cref="FocusOwnGuideCamera"/>.
+    /// STILL-OPEN: the construction guide's mode 3 (release) and model.</summary>
     void OnGuideObject(GuideObjectMessage m)
     {
         if (OnMagicGuideObject(m) || OnFishingGuide(m)) return;
@@ -359,7 +359,8 @@ public partial class LiveSession
                 break;
             case GuideObjectMessage.Sync sy:
                 if (CubeCraft.ApplyGuideSync(sy.GuideId, sy.Records)) { if (LiveCheck) GD.Print($"live: GuideObject sync {sy.GuideId}"); }
-                else remote?.OnConstructionGuideSync(sy.GuideId, sy.Records);
+                else if (remote?.OnConstructionGuideSync(sy.GuideId, sy.Records) == true && LiveCheck && sy.Records.Count > 0)
+                    GD.Print($"live: remote GuideObject sync {sy.GuideId}: {sy.Records.Count} record(s), last at ({sy.Records[^1].Position.X},{sy.Records[^1].Position.Y},{sy.Records[^1].Position.Z}) move 0x{sy.Records[^1].Animation:x2}");
                 break;
         }
     }

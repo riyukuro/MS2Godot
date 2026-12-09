@@ -1512,7 +1512,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// <summary>CHomeCameraMode::vfunc_8: <see cref="HomeCameraMode.Update"/> with the field's shown camera, as the follow mode does.</summary>
     void UpdateHomeCamera(double dt)
     {
-        var p = player.GlobalPosition;
+        // the mode follows CameraMgr's target (FUN_140a38d60, CHomeCameraMode::vfunc_8, homecameramode.cpp:210): the own construction guide while
+        // the camera is on it (GuideCameraFocus), else the own player
+        var p = CameraTarget ?? player.GlobalPosition;
         var target = new System.Numerics.Vector3(p.X, p.Y, p.Z);
         if (homeCameraPending is { } pend)
         {
@@ -1771,6 +1773,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         cameraTargetNone ? null
         : cameraTargetOther != null ? cameraTargetOther.Position()
         : player != null && IsInstanceValid(player) && player.IsInsideTree() ? player.GlobalPosition : null;
+
+    /// <summary>The camera's target other than the own player (<see cref="SetCameraTarget"/>), null for the own player or none.</summary>
+    public OtherCameraTarget CameraTargetOther => cameraTargetNone ? null : cameraTargetOther;
 
     /// <summary>A camera target other than the own player: its place in the game's axes (vfunc_17), its rotation z in degrees
     /// (vfunc_20), the local trigger cameras' turn (vfunc_21 with SetTargetYaw) and SetTarget's FUN_1416781a0 (the camera

@@ -24,6 +24,80 @@ public partial class LiveSession
         cubeGuideMark.Follow(CubeCraft.InCubeMode ? CubeCraft.Current : null);
     }
 
+    /// <summary>The own construction guide's move input (StateFloat::vfunc_8, statefloat.cpp:89-97: vfunc_22 of the guide's own
+    /// Unk_PCMove::FUN_141683900, unit_141682f80.cpp:426-436): the move keys while a guide is out, as m_pos98 (x +1 left,
+    /// y +1 forward) and as the camera-turned world direction (CalcMoveDirectionNoYaw). The guide's own move gate
+    /// (FUN_141683ef0, :495-519) shuts it while the own pc is dead or the keys are held back (MoveInput.Blocked); the own
+    /// pc's gate is shut in cube mode 1 instead (<see cref="Player"/> Step), so the keys move the guide only.</summary>
+    (System.Numerics.Vector3 Input, System.Numerics.Vector3 World) OwnGuideMove()
+    {
+        if (CubeCraft.Guide == null || player == null || !IsInstanceValid(player) || Me.Dead) return default;
+        var k = Movement.MoveInput.Read().Move;
+        if (k == Vector2.Zero) return default;
+        return (new System.Numerics.Vector3(-k.X, k.Y, 0f), player.SteerDirection(k));
+    }
+
+    /// <summary>CConstructionGuideObject::vfunc_53 (@0x1410a3e70, cubecraft_1.cpp:904-906): each tick a local guide turns its
+    /// owner toward it (PCBase::LookAtPoint with no snap).</summary>
+    void FaceOwnGuide()
+    {
+        if (CubeCraft.Guide is not { } g || CubeCraft.Owner is not { IsLocal: true } || player == null || !IsInstanceValid(player)) return;
+        player.LookAtPointMs2(g.Position, false);
+    }
+
+    readonly Ms2.Ui.GuideCameraFocus guideCameraFocus = new();
+    Field.OtherCameraTarget guideCameraTarget;
+
+    /// <summary>The camera on the own construction guide (<see cref="Ms2.Ui.GuideCameraFocus"/>): CGuideObject::vfunc_127 when
+    /// the guide is made turns CameraMgr's target to it, vfunc_128 when it goes turns it back to the own pc while the guide is
+    /// still the target, SetTarget's snap only outside the follow mode. The guide's place and rotation z are read each frame;
+    /// SetTarget's FUN_1416781a0 does nothing on a guide (its records take the camera mode type from CameraMgr,
+    /// cubecraft_1.cpp:439).</summary>
+    void FocusOwnGuideCamera()
+    {
+        var f = triggerField;
+        if (f == null || !IsInstanceValid(f)) return;
+        var guide = CubeCraft.Owner is { IsLocal: true } ? CubeCraft.Guide : null;
+        bool onGuide = guideCameraTarget != null && ReferenceEquals(f.CameraTargetOther, guideCameraTarget);
+        switch (guideCameraFocus.Tick(guide, onGuide, f.CameraModeType, out bool snap))
+        {
+            case Ms2.Ui.GuideCameraFocus.Step.Focus:
+                var g = guide;
+                guideCameraTarget = new Field.OtherCameraTarget(
+                    () => new Vector3(g.Position.X, g.Position.Z, -g.Position.Y),
+                    () => g.Direction.Z,
+                    z => g.Direction = g.Direction with { Z = z },
+                    _ => { });
+                f.SetCameraTarget(guideCameraTarget, snap);
+                if (LiveCheck) GD.Print($"live: camera on construction guide {g.Id} (snap {snap})");
+                break;
+            case Ms2.Ui.GuideCameraFocus.Step.Return:
+                guideCameraTarget = null;
+                f.SetCameraTarget(null, snap);
+                if (LiveCheck) GD.Print($"live: camera back on the own pc (snap {snap})");
+                break;
+        }
+    }
+
+    readonly Ms2.Net.Packets.GuideObjectSyncOut constructionGuideSyncOut = new() { Kind = (short)Ms2.Net.Packets.GuideObjectMessage.TypeConstruction };
+
+    /// <summary>CGuideObject::vfunc_126 (@0x1410a1340, cubecraft_1.cpp:419-447) for the own construction guide, from the scene
+    /// tick after the own pc's records (scenestategame.cpp:1370-1375): its controller's record goes out as GuideObjectSync
+    /// (SendOp 0x35, kind 0: StatePcGuideObjectController::vfunc_0, state.cpp:510-526) by <see cref="GuideSyncRecorder"/>.
+    /// No allocation but the send's.</summary>
+    void SendOwnGuideSync(double delta)
+    {
+        if (CubeCraft.Guide is not { } g || CubeCraft.Owner is not { IsLocal: true } || player == null || !IsInstanceValid(player)) return;
+        var r = g.Records.Tick((float)delta, CubeCraftState.GuideFloatState, g.MoveInput, g.Busy, g.Position, g.Direction.Z,
+            (byte)(player.CameraModeType?.Invoke() ?? 2), game.Session.ServerTick, out int tick);
+        if (r == null) return;
+        var records = constructionGuideSyncOut.Records;
+        records.Clear();
+        records.Add((r, tick));
+        Send(constructionGuideSyncOut);
+        if (LogPackets) GD.Print($"live: GuideObjectSync sent, construction guide {g.Id} pos ({r.Position.X},{r.Position.Y},{r.Position.Z}) move 0x{r.Animation:x2} age {r.Unknown3}");
+    }
+
     /// <summary>ClientConstants CubeLiftHeightLimitUp / CubeLiftHeightLimitDown (2 each when the tables do not set them;
     /// unit_1402ab440_constantsblocks.cpp:901-902).</summary>
     (int Up, int Down)? liftLimits;

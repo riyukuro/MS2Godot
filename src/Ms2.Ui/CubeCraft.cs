@@ -344,6 +344,15 @@ public sealed class CubeCraftState
         public int Band;
         /// <summary>StateFloat m_bBandChanged: the guide left <see cref="Band"/> since it last settled.</summary>
         public bool BandChanged;
+        /// <summary>GameObject m_pos98 (StateFloat::vfunc_8 @0x1417c84b0, statefloat.cpp:89-97: vfunc_22 of the guide's own
+        /// Unk_PCMove::FUN_141683900): the move input, x +1 left, y +1 forward (unit_141682f80.cpp:313-335), before the camera turns it; the sync record's
+        /// m_pos3c (cubecraft_1.cpp:435).</summary>
+        public Vector3 MoveInput;
+        /// <summary>CConstructionGuideObject m_bBusy (cubecraft_1.cpp:870, :880): the last move step was undone at the edge of
+        /// the build cells; the sync record then carries no move input (:446-447).</summary>
+        public bool Busy;
+        /// <summary>CGuideObject m_ctrl: the guide's own record controller (<see cref="GuideSyncRecorder"/>), new with the guide.</summary>
+        public GuideSyncRecorder Records { get; } = new();
 
         public void UpdateBand()
         {
@@ -408,7 +417,8 @@ public sealed class CubeCraftState
     /// The local owner's bird head is the host's (<see cref="UpdateGuideItem"/>, Hud.BirdHeadController).
     /// FUN_1410a77e0(this, 10) (:550) gives it the rise speed <see cref="CreateRiseSpeed"/>, and its StateFloat (state 0x24,
     /// vfunc_4 runs UpdateBand) starts in the band of that point: <see cref="FloatStep"/> lifts it into the next band.
-    /// STILL-OPEN: the model, god mode info, the guide camera focus.</summary>
+    /// The camera turns to it (vfunc_127, <see cref="GuideCameraFocus"/>, run by the game each frame).
+    /// STILL-OPEN: the model, god mode info.</summary>
     public ConstructionGuide CreateGuide(int guideId, long ownerUid, Vector3 ownerPoint, Vector3 direction, int itemId)
     {
         var g = new ConstructionGuide
@@ -421,49 +431,67 @@ public sealed class CubeCraftState
         return g;
     }
 
+    /// <summary>StateFloat::vfunc_1 (@0x1417c88f0, statefloat.cpp:155): the construction guide's state id.</summary>
+    public const byte GuideFloatState = 0x24;
+
     /// <summary>The construction guide's rise speed at its create (FUN_1410a77e0(this, 10.0f), cubecraft_1.cpp:550).</summary>
     public const float CreateRiseSpeed = 10f;
     /// <summary>The rise speed a lift step gives the construction guide (FUN_1410a77e0(guide, 6.0f / -6.0f),
     /// cubecraft_2.cpp:1194, :1216).</summary>
     public const float LiftRiseSpeed = 6f;
 
+    /// <summary>The construction guide's move speed (CGuideObject ctor @0x1410a0e80, cubecraft_1.cpp:342: m_unk_180.z 3.5,
+    /// the pVel->z StateFloat::vfunc_3 reads through FUN_141671920): 3.5 a second in the move's units, 350 field units a second.</summary>
+    public const float GuideMoveSpeed = 3.5f;
+
     /// <summary>
-    /// The own construction guide's StateFloat each frame (StateFloat::vfunc_3 @0x1417c8310, statefloat.cpp:74-85, for an owner whose vfunc_63 holds), the
-    /// rise only: FUN_1417c85d0 (@0x1417c85d0, :97-145) does nothing at a rise speed of 0 (IsNearlyEqual); else a band other
-    /// than the settled one marks the band changed, and the construction guide (FUN_141671b20, class 0x6200050, so no 0.9
-    /// decay) stops once the band changed and its height above 200 is 50 to 100 into a band (fmodf, fabsf): speed 0 and the
-    /// band settles there. The rise is speed x <paramref name="seconds"/>, at most 0.5 a frame either way, in the move's
-    /// 1/100 units (PCBase::vfunc_68, pcbase.cpp:1761): world units x 100. CConstructionGuideObject::vfunc_68 (@0x1410a3b20,
-    /// cubecraft_1.cpp:864-885) then puts a local guide back where it was when its new point is not a build cell
-    /// (FUN_1410cdd80 with 200 and no offset; <see cref="CubeBuildContext.Massive"/> passes), the speed kept.
+    /// The own construction guide's StateFloat each frame (StateFloat::vfunc_3 @0x1417c8310, statefloat.cpp:74-85, for an
+    /// owner whose vfunc_63 holds): the flight step is CalcMoveDirectionNoYaw of the move input (<paramref name="moveWorld"/>,
+    /// unit length or zero, x and y on the ground; <paramref name="moveInput"/> is the input itself, kept as m_pos98) times
+    /// <see cref="GuideMoveSpeed"/> times <paramref name="seconds"/>, and FUN_1417c85d0 (@0x1417c85d0, :97-145) adds the
+    /// rise: nothing at a rise speed of 0 (IsNearlyEqual); else a band other than the settled one marks the band changed, and
+    /// the construction guide (FUN_141671b20, class 0x6200050, so no 0.9 decay) stops once the band changed and its height
+    /// above 200 is 50 to 100 into a band (fmodf, fabsf): speed 0 and the band settles there. The rise is speed x
+    /// <paramref name="seconds"/>, at most 0.5 a frame either way. The step goes through CConstructionGuideObject::vfunc_68
+    /// (@0x1410a3b20, cubecraft_1.cpp:864-885): m_bBusy cleared, PCBase::vfunc_68 moves by the step in the move's 1/100 units
+    /// (pcbase.cpp:1761: world units x 100), and a nonzero step of a local guide whose new point is not a build cell
+    /// (FUN_1410cdd80 with 200 and no offset; <see cref="CubeBuildContext.Massive"/> passes) is undone, m_bBusy set
+    /// (<see cref="ConstructionGuide.Busy"/>), the rise speed kept.
+    /// The move input is the guide's own Unk_PCMove (CConstructionGuideObject ctor, :504-518), whose gate
+    /// (FUN_141683ef0, unit_141682f80.cpp:495-519) passes for the guide in cube mode 1 where the owner's own is shut (pc.cpp:1862).
     /// Returns whether the guide moved. No allocation.
-    /// STILL-OPEN: the guide's own flight (the move input and camera, StateFloat's kWorld x pVel, the physics controller's
-    /// cube collision) and the GuideObjectSync it sends; a remote guide's float (its sync sets m_fa4, cubecraft_1.cpp:441).
+    /// STILL-OPEN: the physics controller's cube collision inside PCBase::vfunc_68 (the guide passes through cubes here);
+    /// UpdateMoveDirection's 50 ms diagonal hold (unit_141682f80.cpp:454-492) and the click move for the guide's buffer.
     /// </summary>
-    public bool FloatStep(double seconds)
+    public bool FloatStep(double seconds, Vector3 moveInput = default, Vector3 moveWorld = default)
     {
         var g = Guide;
         if (g == null || Owner is not { IsLocal: true }) return false;
+        g.MoveInput = moveInput;
+        var step = moveWorld * (GuideMoveSpeed * (float)seconds);
         float speed = g.RiseSpeed;
-        if (MathF.Abs(speed) <= 1e-4f) return false;
-        float z = g.Position.Z;
-        if (ConstructionGuide.BandOf(z) != g.Band) g.BandChanged = true;
-        float into = MathF.Abs((z - 200f) % 150f);
-        if (into > 50f && into < 100f && g.BandChanged)
+        if (MathF.Abs(speed) > 1e-4f)
         {
-            speed = 0f;
-            g.UpdateBand();
+            float z = g.Position.Z;
+            if (ConstructionGuide.BandOf(z) != g.Band) g.BandChanged = true;
+            float into = MathF.Abs((z - 200f) % 150f);
+            if (into > 50f && into < 100f && g.BandChanged)
+            {
+                speed = 0f;
+                g.UpdateBand();
+            }
+            if (speed > 0f) step.Z += MathF.Min((float)(speed * seconds), 0.5f);
+            else if (speed < 0f) step.Z += MathF.Max((float)(speed * seconds), -0.5f);
+            g.RiseSpeed = speed;
         }
-        float rise = 0f;
-        if (speed > 0f) rise = MathF.Min((float)(speed * seconds), 0.5f);
-        else if (speed < 0f) rise = MathF.Max((float)(speed * seconds), -0.5f);
-        g.RiseSpeed = speed;
-        if (rise == 0f) return false;
+        g.Busy = false;
+        if (step == Vector3.Zero) return false;
         var before = g.Position;
-        g.Position = new Vector3(before.X, before.Y, before.Z + rise * 100f);
+        g.Position = before + step * 100f;
         if (!GuideInBuildCells(g, 0))
         {
             g.Position = before;
+            g.Busy = true;
             return false;
         }
         return true;
@@ -501,8 +529,12 @@ public sealed class CubeCraftState
     public bool GuideRemovedEndsCraft(bool ownerIsLocal, bool dead) => ownerIsLocal && Active(dead) != null;
 
     /// <summary>OnGuideObject mode 2 (scenestategame.cpp:12341-12350, CGuideObject::vfunc_129 @0x1410a1830): the guide's state
-    /// records (StateFloat, state 0x24). Each record's point becomes the guide's point. STILL-OPEN: the record's rotation, and
-    /// the state manager's own handling.</summary>
+    /// records (StateFloat, state 0x24). Each record's point becomes the guide's point. The client queues each record in the
+    /// guide's state manager (vfunc_114 -> CStateManager::FUN_1417db2e0, statemanager.cpp:355-383: newest first, the ones past
+    /// 100 ms of record time dropped) and plays them as a remote pc's, so another player's guide flies along the records'
+    /// move input; here it jumps to each record's point, which shows nothing because another player's guide has no model in
+    /// this port yet (the game's RemoteLayer.CubeGuide doc). STILL-OPEN: that replay once the guide model is drawn, and the record's
+    /// rotation.</summary>
     public bool ApplyGuideSync(int guideId, System.Collections.Generic.IReadOnlyList<StateSync> records)
     {
         var g = Guide;
