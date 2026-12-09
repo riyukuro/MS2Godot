@@ -24,12 +24,11 @@ public sealed class RandomCouponController : UiController
     public static readonly string[] Sounds = { "System_Random_Coupon_01", "System_Random_Coupon_02", "System_Random_Coupon_03" };
 
     /// <summary>The own pc's move and attack keys: the show takes them (vfunc_2 @0x140bfea40, uirandomcoupon.cpp:171: FUN_141901470(0,
-    /// 0x4f99)), the hide gives them back (vfunc_3 @0x140bfea90, :180).</summary>
+    /// 0x4f99)), the hide gives them back (vfunc_3 @0x140bfea90, :180). The controller is no dialog, so Unloaded never fires for it: the
+    /// hide is the one release, with HudScene's exit (KeyInput.ReleaseAll) behind it at a field change.</summary>
     readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndAttack, UiId);
 
     public bool KeysHeld => keys.Held;
-
-    public RandomCouponController() { Unloaded += keys.Give; }
 
     /// <summary>m_nMode (0 none), m_nA, m_nCoupon (1-3) and m_strName.</summary>
     public int Mode { get; private set; }

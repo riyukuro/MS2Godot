@@ -235,12 +235,11 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     string info = "";                           // m_88
     long entityKey;                             // m_98: the PC the menu was opened on (PopUpMenu), 0 for a party member
     /// <summary>The own pc's move and skill keys (UIObject::vfunc_47, FUN_141901420): the open takes them with the menu's UI id
-    /// as the layer, ClosePopup gives them back.</summary>
+    /// as the layer, ClosePopup gives them back. The menu is no dialog, so Unloaded never fires for it: ClosePopup is the one release,
+    /// with HudScene's exit (KeyInput.ReleaseAll) behind it at a field change.</summary>
     readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndSkill, 0x4e39);
 
     public bool KeysHeld => keys.Held;
-
-    public PopupMenuController() { Unloaded += keys.Give; }
 
     bool closed = true;                         // m_100
     readonly List<int> items = new();           // m_118

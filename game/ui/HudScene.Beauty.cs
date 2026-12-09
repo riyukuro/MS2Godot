@@ -146,7 +146,7 @@ public partial class HudScene
             beautyStyleFlow.Shutdown();
             itemColoringFlow.Shutdown();
             itemEditFlow.Shutdown();
-            if (beautyScene.Active) LeaveBeautyScene();
+            if (beautyScene.Active || beautyScene.KeysHeld) LeaveBeautyScene();
             live.Me.ClearHiddenSlots();
             OwnPlayer()?.LeaveWaitingSelect();
         }

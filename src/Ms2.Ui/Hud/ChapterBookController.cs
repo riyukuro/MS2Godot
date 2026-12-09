@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// chapter's name for 5000 ms; the epilogue page the name, the closing text and the chapter's rewards. The movie's onHide ends
 /// it: the epilogue's rewards go to the reward notify and the chat, then the toasts are let through again.
 /// </summary>
-public sealed class ChapterBookController : UiController
+public class ChapterBookController : UiController
 {
     public override string Movie => "uichapterbook";
     protected override string EntityMethod => "alignment";

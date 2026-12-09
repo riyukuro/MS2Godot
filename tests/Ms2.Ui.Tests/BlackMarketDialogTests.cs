@@ -133,7 +133,7 @@ public class BlackMarketDialogTests
         public IEnumerable<BlackMarketBuyRequest> Buys => Sent.OfType<BlackMarketBuyRequest>();
     }
 
-    /// <summary>UIObject::vfunc_47 (uiblackmarketdialog.cpp:206, :166): the load takes the own pc's move and skill channels, the
+    /// <summary>UIObject::vfunc_47 (uiblackmarketdialog.cpp:218, :148): the load takes the own pc's move and skill channels, the
     /// close gives them back.</summary>
     [GameData]
     [Test]

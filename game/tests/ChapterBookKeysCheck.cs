@@ -13,7 +13,10 @@ namespace Ms2Godot.Tests;
 /// player walks on a held Up until it has covered WalkGoal on the ground; with the book open the held Up moves nothing and reads no
 /// direction; after the page closes a key that was released while it was up does not carry on, and a held Up walks again. Then the
 /// book and a cut scene (layer 0x4e58, the cinematic's own take) overlap in both orders: the move channel stays held until the last
-/// of the two lets go, and the book's close does not give the cut scene's hold away. Quits with 0 when all of that holds, else 1.
+/// of the two lets go, and the book's close does not give the cut scene's hold away. A book whose movie fails to load (its entity is
+/// not found) takes no hold and lets the reward notify's toasts through. A popup menu (UIPopUpMenu 0x4e39) that is open when the pc
+/// dies is closed by the death's ClosePopupMenu (mypc.cpp:1354), which gives its move hold back. Quits with 0 when all of that
+/// holds, else 1.
 /// </summary>
 public partial class ChapterBookKeysCheck : Node
 {
@@ -23,6 +26,12 @@ public partial class ChapterBookKeysCheck : Node
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new ChapterBookKeysDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
     }
+}
+
+/// <summary>A page whose movie loads but whose entity is not found: the load fails (UiHost.Load), as a broken movie does.</summary>
+public sealed class NoEntityChapterBook : Ms2.Ui.Hud.ChapterBookController
+{
+    public override Ms2.Avm2.AsObject FindEntity() => null;
 }
 
 /// <summary>The check's driver, at the tree root so it outlives the scene change to the HUD.</summary>
@@ -54,10 +63,13 @@ public partial class ChapterBookKeysDriver : Node
         SetProcess(false);
     }
 
+    Ms2.Ui.PlayerState hudModel_Player() =>
+        ((Ms2.Ui.UiModel)hud.GetType().GetField("hudModel", Private).GetValue(hud)).Player;
+
     float Walked() { var d = me.GlobalPosition - start; return new Vector2(d.X, d.Z).Length(); }
     float Moved() => (me.GlobalPosition - start).Length();
     bool BookUp() => hud.ChapterBookUp;
-    void OpenBook() => hud.GetType().GetMethod("ShowChapterBook", Private).Invoke(hud, new object[] { bookId, false });
+    void OpenBook() => hud.GetType().GetMethod("ShowChapterBook", Private, null, new[] { typeof(int), typeof(bool) }, null).Invoke(hud, new object[] { bookId, false });
     /// <summary>The page's own hide: the movie's onHide call, which the controller answers with Hide and Hidden (the unload).</summary>
     void CloseBook()
     {
@@ -185,7 +197,40 @@ public partial class ChapterBookKeysDriver : Node
                 if (!Keys.MoveHeld) { Finish(false, note + "; cut scene first: the book's close gave the cut scene's hold away"); return; }
                 Keys.Channels(true, Ms2.Ui.KeyLayerHold.Move, CutSceneLayer);
                 bool free = !Keys.MoveHeld;
-                Finish(free, note + $"; cut scene then book: held through the book's close, {(free ? "free" : "still held")} after the cut scene");
+                note += $"; cut scene then book: held through the book's close, {(free ? "free" : "still held")} after the cut scene";
+                if (!free) { Finish(false, note); return; }
+                // a book whose movie does not load: no hold, no page, the toasts are not left blocked
+                hud.GetType().GetMethod("ShowChapterBook", Private, null, new[] { typeof(int), typeof(bool), typeof(Ms2.Ui.Hud.ChapterBookController) }, null)
+                    .Invoke(hud, new object[] { bookId, false, new NoEntityChapterBook() });
+                wait = 0; stage = 12;
+                return;
+            }
+            case 12:
+            {
+                if (++wait < 5) return;
+                var rn = (Ms2.Ui.Hud.RewardNotifyController)hud.GetType().GetMethod("EnsureRewardNotify", Private).Invoke(hud, null);
+                var page = hud.GetType().GetField("chapterBook", Private).GetValue(hud);
+                if (Keys.MoveHeld || Keys.AttackHeld || BookUp() || page != null || rn.Block)
+                {
+                    Finish(false, note + $"; failed load: move held {Keys.MoveHeld}, attack held {Keys.AttackHeld}, page up {BookUp()}, controller kept {page != null}, toasts blocked {rn.Block}");
+                    return;
+                }
+                note += "; failed load: no hold, no page, toasts through";
+                // a popup menu open when the pc dies: the death's close gives the menu's move hold back
+                hud.GetType().GetMethod("EnsurePopupMenu", Private).Invoke(hud, null);
+                wait = 0; stage = 13;
+                return;
+            }
+            case 13:
+            {
+                var menu = (Ms2.Ui.Hud.PopupMenuController)hud.GetType().GetField("popupMenu", Private).GetValue(hud);
+                if (menu.Host?.Entity == null) { if (++wait > 300) Finish(false, note + "; the popup menu did not load"); return; }
+                menu.OpenForMailSender(100f, 100f, "Sender", hudModel_Player());
+                if (menu.IsClosed) { Finish(false, note + "; the popup menu did not open"); return; }
+                if (!menu.KeysHeld || !Keys.MoveHeld) { Finish(false, note + $"; popup menu open: keys held {menu.KeysHeld}, move channel {Keys.MoveHeld}"); return; }
+                hud.GetType().GetMethod("ClosePopupMenuOnDeath", Private).Invoke(hud, null);   // what OnOwnDied runs (mypc.cpp:1354)
+                bool free = menu.IsClosed && !menu.KeysHeld && !Keys.MoveHeld;
+                Finish(free, note + $"; popup menu open at the death: closed {menu.IsClosed}, move channel {(Keys.MoveHeld ? "still held" : "free")}");
                 return;
             }
         }

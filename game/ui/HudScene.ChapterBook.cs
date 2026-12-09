@@ -17,18 +17,19 @@ public partial class HudScene
     /// CStoryQuest's open (stringtable.cpp:178-184, :226-231): RewardNotify.BlockToasts, then the page loads (again) with the
     /// chapter book id as its prologue or epilogue; its onHide hides it and lets the toasts through.
     /// </summary>
-    void ShowChapterBook(int bookId, bool epilogue)
+    void ShowChapterBook(int bookId, bool epilogue) => ShowChapterBook(bookId, epilogue, new ChapterBookController());
+
+    /// <summary>The same with the page's controller given: the scene check passes one whose entity is not found, a page whose movie fails to load.</summary>
+    void ShowChapterBook(int bookId, bool epilogue, ChapterBookController page)
     {
         EnsureRewardNotify().Block = true;
         if (chapterBookMovie != null && GodotObject.IsInstanceValid(chapterBookMovie)) { chapterBookMovie.Host.Unload(); chapterBookMovie.QueueFree(); }
         chapterBookMovie = null;
-        var c = chapterBook = new ChapterBookController
-        {
-            Prologue = epilogue ? 0 : bookId,
-            Epilogue = epilogue ? bookId : 0,
-            RewardNotify = () => rewardNotify,
-            Line = (text, kind) => ChatLog.AddSystemLine(text, kind),
-        };
+        var c = chapterBook = page;
+        c.Prologue = epilogue ? 0 : bookId;
+        c.Epilogue = epilogue ? bookId : 0;
+        c.RewardNotify = () => rewardNotify;
+        c.Line = (text, kind) => ChatLog.AddSystemLine(text, kind);
         MovieDialog dlg = null;
         // the movie's own onHide call is still running: the unload waits for the frame's end
         c.Hidden += () => Callable.From(() =>
@@ -39,6 +40,17 @@ public partial class HudScene
             GD.Print("chapter book: hidden");
         }).CallDeferred();
         chapterBookMovie = dlg = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        // a page whose movie did not load never runs OnLoadComplete, so no onHide would come to give the keys back: the client takes
+        // them only for a page that is up (vfunc_2), and a failed load leaves the pc free and the toasts through
+        if (!dlg.Loaded)
+        {
+            GD.PushWarning($"chapter book: the page's movie did not load, book {bookId} not shown");
+            chapterBookMovie = null;
+            chapterBook = null;
+            dlg.Free();
+            EnsureRewardNotify().Block = false;
+            return;
+        }
         // FUN_140e0a850 / FUN_140e0a890 show the page (vfunc_2, uichapterbook.cpp:195): the move and attack channels of the key
         // layers are taken with it, so the own pc stands still while the book is up. The page's onHide gives them back (vfunc_3);
         // a page that leaves the tree any other way (the HUD's teardown, the movie unloaded) gives them back there. A book that

@@ -243,8 +243,8 @@ public class ClubDialogTests
         Assert.That(r.C.OnCallback("OnClubMemberPopupMenu", Array.Empty<object>()), Is.False);
     }
 
-    /// <summary>UIObject::vfunc_47 (uipopupmenu.cpp:299, :263): an open menu holds the own pc's move and skill channels, closing it
-    /// gives them back; closing twice gives once.</summary>
+    /// <summary>UIObject::vfunc_47 (uipartydialog.cpp:2526 and :2576 take, :2341 gives): an open menu holds the own pc's move and
+    /// skill channels, closing it gives them back; closing twice gives once.</summary>
     [Test, GameData]
     public void TheMemberPopupMenuHoldsTheOwnPcUntilItIsClosed()
     {

@@ -82,7 +82,7 @@ public class TradeDialogTests
         }
     }
 
-    /// <summary>UIObject::vfunc_47 (uitradedialog.cpp:162, :130): the load takes the own pc's move and skill channels, the close gives
+    /// <summary>UIObject::vfunc_47 (uitradedialogex.cpp:240, :163): the load takes the own pc's move and skill channels, the close gives
     /// them back.</summary>
     [Test]
     [GameData]

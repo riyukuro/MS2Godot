@@ -125,7 +125,6 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
     /// <summary>MyPC::FUN_141527ed0 (@0x141527ed0, mypc.cpp:2104): a home with a plot (+0x20 or +0x24 set).</summary>
     bool HasPlottedHome => OwnInfo() is { HomeId: not 0 } i && (i.Field20 != 0 || i.Field24 != 0);
 
-    /// <summary>OnLoadComplete (@0x141ab2310): UIDialog's, then the fill (FUN_141ab42a0); the UGC listener goes on.</summary>
     /// <summary>vfunc_67 (@0x141ab22a0, :182): vfunc_47(1).</summary>
     public override void Close()
     {
@@ -133,6 +132,7 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
         base.Close();
     }
 
+    /// <summary>OnLoadComplete (@0x141ab2310): UIDialog's, then the fill (FUN_141ab42a0); the UGC listener goes on.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
