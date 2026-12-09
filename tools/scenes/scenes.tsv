@@ -18,6 +18,10 @@ front_end_options	-		--options-file @OPTS@
 music_route	-		--options-file @OPTS@
 music_switch	-		--options-file @OPTS@
 options_threads	-		--options-file @OPTS@
+# rt_ao: the off run checks that no occlusion object, pass or structure exists; that the off render is byte for byte the
+#   render before the option needs a shot of the same GPU and driver, so it is taken by hand with --ref (a base build's
+#   rt_ao or rt_shadow off shot). The third run has npcs: the character capsules (more than the player's) are drawn.
+rt_ao	-		--field 02000001_tw_tria --no-npcs --dir @TMP@ --label off --ao off --still ;; --field 02000001_tw_tria --no-npcs --dir @TMP@ --label on --ao on --still --ref @TMP@/off.png --dark 568,152,32,32 --open 496,616,32,32 ;; --field 02000001_tw_tria --dir @TMP@ --label npcs --ao on --still --min-capsules 2
 screen_mode	-		--options-file @OPTS@
 window_row	display<2560x1440		--options-file @OPTS@
 hud_resize	display>=1920x1080		

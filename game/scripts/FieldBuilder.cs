@@ -1319,16 +1319,22 @@ public sealed class FieldBuilder
             c++;
         }
         Instances += ents.Count;
-        if (!mesh.NoShadow && CastsShadows)
+        if (!mesh.NoShadow && (CastsShadows || RtCasters != null))
         {
             if (RtCasters == null) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
-            else
+            else if (RtSunTraced)
             {
                 // the static copies are traced; the map keeps the copies a runtime state hides or moves, and every copy of a
                 // mesh the trace does not take
                 var toMap = new List<FieldEntity>();
                 RtCasters.Add(mesh, ents, Affine(local), runtimeDrawn ??= RuntimeDrawn, toMap);
-                if (toMap.Count > 0) AddShadowCells(parent, ents[0].ModelName, built, toMap, local);
+                if (toMap.Count > 0 && CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, toMap, local);
+            }
+            else
+            {
+                // the ambient occlusion alone traces them: the sun's map keeps every casting copy as without the option
+                RtCasters.Add(mesh, ents, Affine(local), runtimeDrawn ??= RuntimeDrawn);
+                if (CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
             }
         }
     }
@@ -1339,6 +1345,10 @@ public sealed class FieldBuilder
     /// of their shadow map rows (<see cref="RtCasterSet.Add"/>). Null (the default) gathers nothing and every casting copy
     /// gets its map row.</summary>
     public RtCasterSet RtCasters { get; set; }
+
+    /// <summary>The ray traced sun shadow takes <see cref="RtCasters"/>' copies out of the shadow map. False when only the ray
+    /// traced ambient occlusion gathers them: every casting copy keeps its map row then.</summary>
+    public bool RtSunTraced { get; set; }
 
     static RtAffine Affine(Transform3D t)
     {

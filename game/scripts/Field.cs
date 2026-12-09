@@ -64,6 +64,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     RtCasterSet rtCasters;
     FieldBuilder rtBuilder;
     RtSunShadow rtShadow;
+    RtAmbientOcclusion rtAo;
+    bool rtSunTraced;   // the build left the static casters' map rows to the ray traced sun shadow
     float baseAmbient, baseSunDim, lightScale = 1f;
     Color ambientColor, sunColor, sunAmbient, sunSpecular;
     /// <summary>The prop fade between the player and the camera (BGTransparencyMgr).</summary>
@@ -261,8 +263,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         fb.Lease = models;
         // RtShadowGate's terms, short-circuited (the option off reads nothing more): a field whose sun casts no map keeps every
         // shadow row as today
-        rtCasters = Settings.RtShadows && FieldShadows.MapObjects && SunCasts(map) && RtSunShadow.DeviceHasRayQuery() ? new RtCasterSet() : null;
+        // The ray traced ambient occlusion (Settings.RtAo) traces the same casters: the set is gathered when either runs,
+        // and the map rows leave only for the sun's
+        bool rq = (Settings.RtShadows || Settings.RtAo) && RtSunShadow.DeviceHasRayQuery();
+        rtSunTraced = Settings.RtShadows && FieldShadows.MapObjects && SunCasts(map) && rq;
+        rtCasters = RtGate.Gathers(rtSunTraced, RtGate.AoActive(Settings.RtAo, rq)) ? new RtCasterSet() : null;
         fb.RtCasters = rtCasters;
+        fb.RtSunTraced = rtSunTraced;
         rtBuilder = rtCasters != null ? fb : null;
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
         fb.Lights = FieldLightSet.Read(map.Entities);       // before the build: each draw takes the lights that reach it
@@ -447,6 +454,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         bloom = new Ms2Bloom { Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
         var effects = new Godot.Collections.Array<CompositorEffect>();   // perf-ok: once per field load
         if (rtShadow?.Pass != null) effects.Add(rtShadow.Pass);   // before the opaque pass: the sun visibility the field shaders read
+        if (rtAo?.Pass != null) effects.Add(rtAo.Pass);   // before the opaque pass too: the ambient occlusion
         effects.Add(bloom);
         camera.Compositor = new Compositor { CompositorEffects = effects };
         if (TestHooks.Env(Hook.NOGLOW) != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
@@ -687,6 +695,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         bloom?.Release();
         rtShadow?.Release();
         rtShadow = null;
+        rtAo?.Release();
+        rtAo = null;
         rtCasters = null;
         rtBuilder = null;
         // the root viewport outlives the field: a size change during the scene change (the HUD scene restoring the window's
@@ -997,10 +1007,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", sun.ShadowEnabled ? 1f : 0f);
         // the ray traced shadow holds the static casters (the build gave the map no rows for them); the sun keeps its map for
         // the moving ones, and field_lit takes the darker of the two
-        if (rtCasters != null && rtBuilder?.World != null && RtShadowGate.Active(true, true, sun.ShadowEnabled))
+        // the ambient occlusion shares the structure (its own pass, the same casters)
+        bool sunPass = rtSunTraced && RtShadowGate.Active(true, true, sun.ShadowEnabled);
+        bool aoPass = RtGate.AoActive(Settings.RtAo, true);   // the device was asked as the build began (rtCasters)
+        if (rtCasters != null && rtBuilder?.World != null && (sunPass || aoPass))
         {
-            rtShadow = new RtSunShadow(rtCasters, rtBuilder.World, sun, rtBuilder.BaseTexture);
-            AddChild(rtShadow);
+            var structure = RtStructure.ForField(rtCasters, rtBuilder.World, rtBuilder.BaseTexture);
+            if (sunPass) { rtShadow = new RtSunShadow(structure, sun); AddChild(rtShadow); }
+            if (aoPass) { rtAo = new RtAmbientOcclusion(structure); AddChild(rtAo); }
         }
         rtCasters = null;
     }
