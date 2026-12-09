@@ -698,7 +698,8 @@ public sealed class LiftableObjects
 
     /// <summary>A field lift's highlight changed (SetHighlight @0x141447d50 -> SetEntityHighlight(entity id, on, 1, false),
     /// liftableobject.cpp:348-353, util.cpp:1426-1435): its name and the flag. The host outlines the entity in colour 1
-    /// (world/FieldInteractDraws.HighlightLift). Raised on a change only, so a poll that keeps the same lift costs nothing.</summary>
+    /// (world/FieldInteractDraws.HighlightLift). Raised on a change only, so a poll that keeps the same lift costs nothing.
+    /// Also raised off when a state makes the lift inactive (<see cref="StateSet"/>).</summary>
     public Action<string, bool> HighlightSet;
 
     void SetHighlight(Lift l, bool on)
@@ -841,7 +842,18 @@ public sealed class LiftableObjects
     /// <summary>SetState (@0x141447b00): the state, SetActive's callback, then UpdateConditions (:309) for a lift with an entity.</summary>
     void StateSet(Lift l, int state)
     {
-        if (l.SetState(state)) ActiveSet?.Invoke(l.Name, l.Active);
+        if (l.SetState(state))
+        {
+            ActiveSet?.Invoke(l.Name, l.Active);
+            // The client keeps the SetEntityHighlight flag here: the action key's poll does not run while the pc carries the lift
+            // (cube mode's map, actionkeyobject.cpp:707-717; LiftCubeAction has no vfunc_3), and the outline only goes when the
+            // 500 ms timer hides the entity (SetActive(0), liftableobject.cpp:386-392, :313-321), since a hidden entity has no
+            // outlined geometry. Ours clears the flag at SetActive(0).
+            // STILL-OPEN: whether the client's outline lasts through the 500 ms fade (OutlineMaterial against the node alpha);
+            // a lift shown again (SetActive(1)) while its carrier is still in cube mode is outlined again in the client (the flag
+            // is kept) and not here.
+            if (!l.Active && l.Highlighted) { l.Highlighted = false; HighlightSet?.Invoke(l.Name, false); }
+        }
         if (l.HasEntity) UpdateConditions(l);
     }
 

@@ -382,6 +382,31 @@ public class FieldObjectStatesTests
     }
 
     [Test]
+    public void ALiftTheServerPicksUpLosesItsOutlineSoNothingStaysOutlinedWhileCarried()
+    {
+        // vfunc_1 re-outlines the lift while a poll still finds it (state 0), also between the key's SetHighlight(0) and the
+        // server's answer; the answer (state 1, SetActive(0): fade, then hidden, liftableobject.cpp:386-392, :313-321)
+        // leaves the carrying pc in cube mode, whose action map polls no lift (actionkeyobject.cpp:707-717), so the outline
+        // must go with the entity or it stays on the carried tire and the pc's black copies stay drawn too
+        var l = new LiftableObjects();
+        var a = Liftable(l, "a", 0);
+        var seen = new List<(string, bool)>();
+        l.HighlightSet = (name, on) => seen.Add((name, on));
+        l.Poll(new Vec3(0, 0, 0));
+        Assert.That(l.Use(null), Is.EqualTo(new LiftableRequest("a")));
+        l.Poll(new Vec3(0, 0, 0));
+        Assert.That(a.Highlighted, Is.True, "the next poll, before the answer, finds it again");
+        seen.Clear();
+        l.Apply(new LiftableUpdate(LiftableUpdate.ModeUpdate, new[] { new LiftableEntry("a", true, 1, 1) }));
+        Assert.That(a.Active, Is.False);
+        Assert.That((a.Highlighted, seen), Is.EqualTo((false, new List<(string, bool)> { ("a", false) })), "the outline goes with the carried lift");
+        l.Apply(new LiftableUpdate(LiftableUpdate.ModeUpdate, new[] { new LiftableEntry("a", true, 1, 0) }));
+        seen.Clear();
+        l.Poll(new Vec3(0, 0, 0));
+        Assert.That(seen, Is.EqualTo(new[] { ("a", true) }), "put down and in reach again: outlined by the next poll");
+    }
+
+    [Test]
     public void TheKeySendsLiftableForThePolledLiftAfterTheRideOffAndNothingWithoutOne()
     {
         // vfunc_2 (actionkeyobject.cpp:1297-1315): FindLiftByName(m_str18); riding, SendRequestRideMode1(0) must return 1
