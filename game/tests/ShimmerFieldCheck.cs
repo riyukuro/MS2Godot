@@ -142,6 +142,30 @@ public partial class ShimmerFieldCheck : Node
         boss.GlobalPosition = new Vector3(300, 0, 0);
         float far = Field.ShimmerScale(Vector3.Zero, 200, 3);
         boss.GlobalPosition = new Vector3(100, 0, 0);
+        // a shimmer mesh entering the screen turns the target on and, in mode 0, asks the bloom for the scene depth; leaving
+        // it turns both off again (the depth of field step keeps its own ask): a resolved depth costs GPU every frame
+        var bloomFx = cam.Compositor?.CompositorEffects.Count > 0 ? cam.Compositor.CompositorEffects[0] as Ms2Bloom : null;
+        var probe = new Node3D();
+        f.AddChild(probe);
+        var watch = ShimmerPass.Watch(probe, new Aabb(Vector3.One * -1, Vector3.One * 2));
+        watch.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenEntered);
+        bool drawn = f.Shimmer.Active, depthOn = bloomFx?.AccessResolvedDepth == true;
+        // the per-frame work (the near box with a boss tracked, the shimmer target following the camera) allocates nothing
+        long bytes = CheckAlloc.Least(() =>
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                Field.ShimmerScale(Vector3.Zero, 200, 3);
+                if (drawn) f.Shimmer._Process(0);
+            }
+        });
+        if (bytes != 0) fails.Add($"the shimmer per-frame update allocates {bytes} bytes over 1000 frames (target drawn {drawn})");
+        watch.EmitSignal(VisibleOnScreenNotifier3D.SignalName.ScreenExited);
+        bool drawnAfter = f.Shimmer.Active, depthAfter = bloomFx?.AccessResolvedDepth == true;
+        probe.QueueFree();
+        bool dofFx = bloomFx?.Dof == true;
+        if (on && (!drawn || bloomFx == null || depthOn != (f.Shimmer.Occlude || dofFx) || drawnAfter || depthAfter != dofFx))
+            fails.Add($"a shimmer mesh on screen: target drawn {drawn}, scene depth {depthOn} (mode 0 {f.Shimmer.Occlude}, depth of field {dofFx}); off screen: drawn {drawnAfter}, depth {depthAfter}");
         ShimmerPass.BossGone(-77);
         float gone = Field.ShimmerScale(Vector3.Zero, 200, 3);
         boss.QueueFree();
@@ -149,7 +173,7 @@ public partial class ShimmerFieldCheck : Node
         var (bossDistance, bossSize) = f.ShimmerBossScale;
         if (bossDistance != 5000 || bossSize != 3) fails.Add($"boss shimmer constants {bossDistance} / {bossSize}, want 5000 / 3");
         NpcShimmer(f);
-        summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, option off {off} on {on}, {ShimmerPass.Seen} on screen";
+        summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, option off {off} on {on}, {ShimmerPass.Seen} on screen, per-frame update {bytes} bytes (target drawn {drawn}), scene depth on screen {depthOn} off {depthAfter}";
         // mode 1 tests a particle system by its world bound centre (unit_14150c5e0.cpp:108-110): turned on here for a few
         // frames with an effect whose fire is a shimmer particle system placed away from the origin, every live shimmer
         // system's shimmer_centre lies in its culling box (the box of its quads, grown)

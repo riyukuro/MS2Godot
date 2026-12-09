@@ -443,6 +443,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (Interacts != null) Interacts.Outline = outline;
         shimmer = ShimmerPass.Attach(this, camera);   // drawn only while the option is on and a shimmer mesh is on screen
         shimmer.Occlude = shimmerMode == 0;
+        // mode 0's occluders read the scene depth, asked for only while the target is drawn: a resolved depth costs every frame
+        shimmer.ActiveChanged = on => { if (bloom != null) bloom.AccessResolvedDepth = dofOn || on && shimmer.Occlude; };
         bloom.Shimmer = shimmer;
         Active = this;
         Net.CameraShakes.Effects.Clear();   // the camera set up in this field (camera.cpp:803): the last field's shakes are gone
@@ -451,7 +453,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // CDepthOfFieldManager::Initialize (depthoffieldmanager.cpp:56-79): the step from advancedEffect, which only GameOption.xml
         // sets (SetAdvancedEffect has no caller); with multisampling the mask reads the resolved depth, asked for only then
         bool dof = Ms2.Formats.Options.DepthOfField.Enabled(GameOptions.Current.GraphicOption);
-        bloom.AccessResolvedDepth = dof || shimmerMode == 0;   // mode 0's occluders read the scene depth too
+        dofOn = dof;
+        bloom.AccessResolvedDepth = dof || shimmer.Active && shimmer.Occlude;
         bloom.Dof = dof;
         AddChild(camera);
         listener = new AudioListener3D();
@@ -757,6 +760,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (shimmer != null) shimmer.Enabled = shimmerOn && hdrOn;   // the click is read only by the bloom's final pass
     }
     bool hdrOn;   // the last SwitchPostProcess
+    bool dofOn;   // the depth of field step, which reads the resolved depth
     /// <summary>The field's shimmer viewport (ShimmerPass), null before the setup.</summary>
     public ShimmerPass Shimmer => shimmer;
     /// <summary>The bloom and its final pass run (HDR on, SwitchPostProcess).</summary>

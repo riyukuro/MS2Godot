@@ -141,6 +141,9 @@ public partial class ShimmerPass : SubViewport
     /// <summary>Whether the target is drawn this frame (read by Ms2Bloom on the render thread).</summary>
     public bool Active => active;
 
+    /// <summary>Called on the main thread when <see cref="Active"/> changes (the field asks for the scene depth only then).</summary>
+    public System.Action<bool> ActiveChanged;
+
     public override void _EnterTree() { live.Add(this); Refresh(); }
 
     public override void _ExitTree()
@@ -160,6 +163,7 @@ public partial class ShimmerPass : SubViewport
             _Process(0);   // the first drawn frame has the window's size and the camera's place
         }
         active = want;
+        ActiveChanged?.Invoke(want);
         RenderTargetUpdateMode = want ? UpdateMode.Always : UpdateMode.Disabled;
         SetProcess(want);
         if (!want)
