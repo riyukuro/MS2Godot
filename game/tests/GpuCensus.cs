@@ -51,6 +51,11 @@ public sealed partial class GpuCensus : Node
     Player player;
     NpcLayer npcs;
     RenderProbe probe;
+    // the shimmer target's own render time (a viewport of its own, not in the field viewport's time): summed only on the
+    // frames it is drawn, averaged over every measured frame
+    ShimmerPass shimmer;
+    double shimmerGpu;
+    int shimmerFrames;
     readonly List<int> ids = new();
     readonly Dictionary<int, int[]> skillSeqs = new();
     readonly Dictionary<int, (Vector3S pos, short rot)> placed = new();
@@ -320,13 +325,15 @@ public sealed partial class GpuCensus : Node
         if (n == 0)
         {
             probe = new RenderProbe(GetViewport(), true);
+            shimmer = field.GetNodeOrNull<ShimmerPass>(nameof(ShimmerPass));
+            if (shimmer != null) RenderingServer.ViewportSetMeasureRenderTime(shimmer.GetViewportRid(), true);
             wall = start = System.Diagnostics.Stopwatch.GetTimestamp();
             t0 = ThreadTimes.Read();
             glue = new GlueProbe();
             GD.Print($"census-measure {name} start");
         }
         if (n <= 0) return;
-        long ts = System.Diagnostics.Stopwatch.GetTimestamp(); probe.Sample(); sampleUs += System.Diagnostics.Stopwatch.GetElapsedTime(ts).TotalMicroseconds; sampled++;
+        long ts = System.Diagnostics.Stopwatch.GetTimestamp(); probe.Sample(); if (shimmer?.Active == true) { shimmerGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(shimmer.GetViewportRid()); shimmerFrames++; } sampleUs += System.Diagnostics.Stopwatch.GetElapsedTime(ts).TotalMicroseconds; sampled++;
         spanMs += span; ms += delta * 1000; maxMs = Math.Max(maxMs, delta * 1000);
         procMs += Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000; physMs += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000;
         if (n % Win != 0) return;
@@ -347,7 +354,7 @@ public sealed partial class GpuCensus : Node
               $"all_user {PerFrame(t1.AllUserMs - t0.AllUserMs)} all_kernel {PerFrame(t1.AllKernelMs - t0.AllKernelMs)} main_vcsw {PerFrame(t1.Vcsw - t0.Vcsw)}";
         GD.Print($"census-summary {name} frames {n} wall_s {wallS:F1} fps {(n / wallS):F1} frame_ms {Avg(0)} frame_max {Max(1, "F1")} gpu_avg {Avg(2)} gpu_worst_window {Max(2)} gpu_max {Max(3)} rcpu {Avg(4)} " +
                  $"proc_span {Avg(14)} phys_span_per_frame {Avg(15)} process_maxps {Avg(11)} physics_maxps {Avg(12)} {sched} " +
-                 $"drawn {Avg(13, "F0")} draws {Avg(5, "F0")} draws_max {Max(6, "F0")} prims {Avg(7, "F0")} prims_max {Max(8, "F0")} drawn_max {Max(9, "F0")} vmem {Max(10, "F1")} sample_us {sampleUs / Math.Max(1, sampled):F1}" +
+                 $"drawn {Avg(13, "F0")} draws {Avg(5, "F0")} draws_max {Max(6, "F0")} prims {Avg(7, "F0")} prims_max {Max(8, "F0")} drawn_max {Max(9, "F0")} vmem {Max(10, "F1")} shimmer_gpu {shimmerGpu / Math.Max(1, n):F2} shimmer_frames {shimmerFrames} sample_us {sampleUs / Math.Max(1, sampled):F1}" +
                  (hits > 0 ? $" hits {hitCount} hit_us {hitTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, hitCount):F2} hit_bytes {(double)hitBytes / Math.Max(1, hitCount):F1} damage_numbers {damage?.Count ?? -1}" : ""));
         GD.Print($"census-glue-calls {name} {GlueProbe.Hist(n, 60)}");
         if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
