@@ -660,6 +660,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         FaceGrids.Clear();  // a freed body's RID may be reused by the next field's
         ColliderGroups.Clear();   // one field's colliders at a time
         models.Dispose();   // the models stay cached for the next field until the sweep finds them unused (NifCache)
+        // the bloom's passes and targets: its predelete never reaches C# once the GC frees it, so each field left them on the
+        // device to the quit (7 shaders, 7 pipelines, 2 samplers, a texture and the frame targets a warp)
+        bloom?.Release();
         // the root viewport outlives the field: a size change during the scene change (the HUD scene restoring the window's
         // content scale mode as it leaves) must not reach a field that is no longer in the tree
         if (rasterSource != null) { rasterSource.SizeChanged -= RasterOrigin; rasterSource = null; }
