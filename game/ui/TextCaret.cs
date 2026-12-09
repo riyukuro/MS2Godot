@@ -161,10 +161,7 @@ public partial class TextCaret : Node2D
         for (; li < lines.Count - 1 && at > start + lines[li].Length; li++) start += lines[li].Length;
         string s = lines.Count > 0 ? lines[li] : "";
         double w = TextMeasure.Width(tf.FontClass, size, s), before = TextMeasure.Width(tf.FontClass, size, s[..Math.Clamp(at - start, 0, s.Length)]);
-        double x = text.Position.X;
-        var align = tf.Format?.align as string ?? "left";
-        if (align == "center") x = tf.Box.X + (tf.Box.W - w) / 2;
-        else if (align == "right") x = tf.Box.X + tf.Box.W - 2 - w;
+        double x = text.Position.X + tf.AlignOffset(w);              // the align and the format's margins, as FieldNode draws the line
         return (li, (float)(x + before));
     }
 

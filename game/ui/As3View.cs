@@ -1527,7 +1527,6 @@ public partial class FieldNode : Node2D
         float k = size / px;
         var col = tf.Format?.color is { } cv && !Rt.IsNullish(cv) ? Rt.ToUint32(cv) : 0u;
         var color = new Color(((col >> 16) & 255) / 255f, ((col >> 8) & 255) / 255f, (col & 255) / 255f);
-        var align = tf.Format?.align as string ?? "left";
         var box = tf.Box;
         // lines advance by the line height plus the field's leading; the baseline is the font's ascent below the line top
         float lineH = (float)TextMeasure.LineHeight(tf.FontClass, size, tf.Leading);
@@ -1538,14 +1537,12 @@ public partial class FieldNode : Node2D
         {
             float w = font.GetStringSize(line, HorizontalAlignment.Left, -1, px).X * k;
             width = Math.Max(width, w);
-            float x = (float)box.X + 2;
-            if (align == "center") x = (float)(box.X + (box.W - w) / 2);
-            else if (align == "right") x = (float)(box.X + box.W - 2 - w);
+            float x = (float)(box.X + 2 + tf.AlignOffset(w));        // the align and the format's margins (AsTextField.AlignOffset)
             face.DrawString(font, new Vector2(x, y + ascent) / k, line, HorizontalAlignment.Left, -1, px, color);
             y += lineH;
         }
         face.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
-        if (As3View.SyncCheck) DrawnKey = $"{string.Join("\n", lines)}|{col:x}|{size}|{px}|{align}|{box}";
+        if (As3View.SyncCheck) DrawnKey = $"{string.Join("\n", lines)}|{col:x}|{size}|{px}|{tf.Format?.align}|{tf.MarginLeft}|{tf.MarginRight}|{box}";
         // the text is as tall as its lines less the last one's leading (DocView::Format); an auto-sized field grows to it
         float textHeight = lines.Count * lineH - (float)tf.Leading;
         var field = new Rect2((float)box.X, (float)box.Y, (float)box.W, (float)box.H);
@@ -1572,7 +1569,7 @@ public partial class FieldText : Node2D
 
     /// <summary>What the text node is built from, less its box.</summary>
     readonly record struct Look(object Font, object Size, object Color, object Align, object Leading, bool WordWrap, bool Multiline,
-        int Sx, int Sy, string Filters, string AntiAlias, string AutoSize, string Type, string AutoSizeMode);
+        int Sx, int Sy, string Filters, string AntiAlias, string AutoSize, string Type, string AutoSizeMode, double MarginLeft, double MarginRight);
 
     Look built;
     bool hasBuilt;
@@ -1603,7 +1600,7 @@ public partial class FieldText : Node2D
         // what the node is built from; the box is not in it: a box that changed moves and resizes the node
         var key = new Look(N(f?.font), N(f?.size), N(f?.color), N(f?.align), N(f?.leading), tf.wordWrap, tf.multiline,
             (int)MathF.Round(sx * 1000), (int)MathF.Round(sy * 1000), FiltersKey(), tf.antiAliasType, tf.TextAutoSize,
-            tf.type, tf.autoSizeMode);
+            tf.type, tf.autoSizeMode, tf.MarginLeft, tf.MarginRight);
         bool rebuilt = !hasBuilt || key != built;
         var box = tf.Box;
         bool moved = false;
@@ -1664,7 +1661,7 @@ public partial class FieldText : Node2D
 
     /// <summary>What a field's text definition is made from besides the layout's own definition.</summary>
     readonly record struct DefKey(object Font, object Size, object Color, object Align, object Leading, bool WordWrap, bool Multiline,
-        bool Readable, bool ReadOnly, bool AutoSize);
+        bool Readable, bool ReadOnly, bool AutoSize, double MarginLeft, double MarginRight);
 
     // the text definitions made from each layout definition, by format. A hover builds a new tooltip and every field of it
     // again with the same formats; cloning and filling the definition per field was 24 MB of a 26 s hover sweep. The node
@@ -1682,7 +1679,7 @@ public partial class FieldText : Node2D
     {
         var src = tf.Symbol["text"];
         var key = new DefKey(look.Font, look.Size, look.Color, look.Align, look.Leading, look.WordWrap, look.Multiline,
-            tf.antiAliasType == "advanced", tf.type != "input", tf.autoSizeMode != "none");
+            tf.antiAliasType == "advanced", tf.type != "input", tf.autoSizeMode != "none", look.MarginLeft, look.MarginRight);
         var made = defs.GetOrCreateValue(src);
         if (made.TryGetValue(key, out var def)) return def;
         DefsMade++;
@@ -1692,6 +1689,9 @@ public partial class FieldText : Node2D
         if (key.Color is { } c) def["color"] = $"#{Rt.ToUint32(c) & 0xffffff:x6}";
         if (key.Align is string align) def["align"] = align;
         if (key.Leading is { } l) def["leading"] = Rt.ToNumber(l);
+        // the format's margins (DefineEditText's, or a script's setTextFormat): TextNode lays the lines out inside them
+        def["leftMargin"] = key.MarginLeft == 0 ? null : key.MarginLeft;
+        def["rightMargin"] = key.MarginRight == 0 ? null : key.MarginRight;
         def["wordWrap"] = key.WordWrap;
         def["multiline"] = key.Multiline;
         def["initial"] = "";

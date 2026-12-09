@@ -117,7 +117,7 @@ public partial class HudScene
             DeferRenderTargetLoad = true,
         };
         Action<int> ads = null, lists = null;
-        Action<MeratProduct> registered = null, removed = null, updated = null;
+        Action<MeratProduct> registered = null, removed = null, updated = null, stateChanged = null;
         Action myShopLoaded = null, sellerHistory = null, bmLoaded = null, saleNotice = null;
         Action<long> bmAdded = null, bmRemoved = null, bmUpdated = null;
         Action<long, int, long> sellerSettled = null;
@@ -156,6 +156,8 @@ public partial class HudScene
             registered = p => { if (!c.IsClosed) c.OnRegisterItem(p); };
             removed = p => { if (!c.IsClosed) c.OnRemoveItem(p); };
             updated = p => { if (!c.IsClosed) c.OnUpdateItem(p); };
+            // 0x15 OnProductSaleStateChanged -> OnProductStateChanged (meratmarketman.cpp:2379)
+            stateChanged = p => { if (!c.IsClosed) c.OnProductStateChanged(p); };
             myShopLoaded = () => { if (!c.IsClosed) { c.RefreshMyShopPage(); c.InitMarketData(); } };
             sellerHistory = () => { if (!c.IsClosed) c.RefreshSellerInfo(); };
             sellerSettled = (id, res, amt) => { if (!c.IsClosed) c.OnSellerSettled(id, res, amt); };
@@ -173,6 +175,7 @@ public partial class HudScene
             live.MeratHeld.Registered += registered;
             live.MeratHeld.Removed += removed;
             live.MeratHeld.Updated += updated;
+            live.MeratHeld.StateChanged += stateChanged;
             live.MeratHeld.MyShopLoaded += myShopLoaded;
             live.MeratHeld.SellerHistoryLoaded += sellerHistory;
             live.MeratHeld.SellerSettled += sellerSettled;
@@ -207,6 +210,7 @@ public partial class HudScene
                 live.MeratHeld.Registered -= registered;
                 live.MeratHeld.Removed -= removed;
                 live.MeratHeld.Updated -= updated;
+                live.MeratHeld.StateChanged -= stateChanged;
                 live.MeratHeld.MyShopLoaded -= myShopLoaded;
                 live.MeratHeld.SellerHistoryLoaded -= sellerHistory;
                 live.MeratHeld.SellerSettled -= sellerSettled;

@@ -391,20 +391,26 @@ public partial class TextNode : Node2D
     /// The label's place and size in the field's box (<see cref="Bounds"/>). Scaleform lays every line out in the field less its
     /// 2 px gutters (DocView::SetViewRect / Format: textRect.Contract(GFX_TEXT_GUTTER, GFX_TEXT_GUTTER)): a word-wrapped field
     /// wraps inside them, a left-aligned line starts 2 px in and a right-aligned one ends 2 px in. A centred unwrapped line has
-    /// the same centre either way, so it keeps the whole field.
+    /// the same centre either way, so it keeps the whole field. The format's left and right margins (ParagraphFormatter,
+    /// sfr_render_03b.cpp:1712-1729, :1920-1922) inset the label further: a line wraps inside them, a left line starts at the
+    /// left one, a right line ends at the right one and a centred line centres between them.
     /// </summary>
     void Place()
     {
-        float asx = placeScale.X, asy = placeScale.Y;
+        float asx = placeScale.X, asy = placeScale.Y, lm = MarginLeft, rm = MarginRight;
         scaledFrom = null;
-        Label.Position = new Vector2(Bounds.Position.X, Bounds.Position.Y + BaselineShift);
+        Label.Position = new Vector2(Bounds.Position.X + lm, Bounds.Position.Y + BaselineShift);
         if (Label.AutowrapMode != TextServer.AutowrapMode.Off || Label.HorizontalAlignment != HorizontalAlignment.Center)
         {
             Label.Position += new Vector2(2, 0);
-            Label.Size = new Vector2(Math.Max(1, Bounds.Size.X - 4) * asx, Bounds.Size.Y * asy) / RasterScale;
+            Label.Size = new Vector2(Math.Max(1, Bounds.Size.X - 4 - lm - rm) * asx, Bounds.Size.Y * asy) / RasterScale;
         }
-        else Label.Size = new Vector2(Bounds.Size.X * asx, Bounds.Size.Y * asy) / RasterScale;
+        else Label.Size = new Vector2(Math.Max(1, Bounds.Size.X - lm - rm) * asx, Bounds.Size.Y * asy) / RasterScale;
     }
+
+    /// <summary>The format's left and right margins in field units (DefineEditText's or a script's setTextFormat), 0 when unset.</summary>
+    float MarginLeft => Def?["leftMargin"] is { } v ? Math.Max(0, UiBuilder.F(v, 0)) : 0;
+    float MarginRight => Def?["rightMargin"] is { } v ? Math.Max(0, UiBuilder.F(v, 0)) : 0;
 
     /// <summary>
     /// The field's box changed (a script set its size or place): the label is placed and sized again and keeps its text. The
@@ -1009,7 +1015,8 @@ public partial class TextNode : Node2D
         float textH = FlashTextHeight(), textW = 0;
         foreach (var line in Layout()) textW = Math.Max(textW, line.Width.Width * Label.Scale.X);
         if (Label.AutowrapMode == TextServer.AutowrapMode.Off) textW = Math.Max(textW, TextWidth);
-        return (float)Ms2.Avm2.Flash.AsTextField.TextAutoSizeScale(tas, textW, textH, Bounds.Size.X - 4, Bounds.Size.Y - 4, LineMetrics().Height);
+        return (float)Ms2.Avm2.Flash.AsTextField.TextAutoSizeScale(tas, textW, textH, Bounds.Size.X - 4 - MarginLeft - MarginRight, Bounds.Size.Y - 4,
+            LineMetrics().Height);
     }
 
     /// <summary>
@@ -1026,7 +1033,8 @@ public partial class TextNode : Node2D
         // a centred unwrapped label spans the whole field (no gutters) and the scale pivots on the gutter: its width puts
         // the centre back at the view's; a right-aligned one starts on the gutter
         bool centre = Label.HorizontalAlignment == HorizontalAlignment.Center;
-        float field = centre ? Bounds.Size.X : Math.Max(1, Bounds.Size.X - 4), w = (Bounds.Size.X - 4) / scale + (centre ? 4 : 0);
+        float margins = MarginLeft + MarginRight;
+        float field = Math.Max(1, Bounds.Size.X - margins - (centre ? 0 : 4)), w = (Bounds.Size.X - 4 - margins) / scale + (centre ? 4 : 0);
         Label.Size = new Vector2(Label.Size.X * w / field, Label.Size.Y);       // label units per field unit as built
     }
     float? scaledFrom;
@@ -1035,7 +1043,7 @@ public partial class TextNode : Node2D
     public void ShrinkToFit()
     {
         var ls = Label.LabelSettings;
-        float room = (Bounds.Size.X - 4) / Label.Scale.X;
+        float room = (Bounds.Size.X - 4 - MarginLeft - MarginRight) / Label.Scale.X;
         while (ls.FontSize > 1 && ls.Font.GetStringSize(LabelText, HorizontalAlignment.Left, -1, ls.FontSize).X > room) ls.FontSize--;
     }
 
