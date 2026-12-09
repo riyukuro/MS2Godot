@@ -18,7 +18,9 @@ namespace Ms2Godot.Tests;
 /// _end; NiActorManager::Update (NiActorManager.cpp:626-664) plays the chain before the target. The check drives the actor
 /// with the Trigger packet's actor updates and samples its bones: half way into the change the bridge must be between the
 /// off and on poses, the target must hold once the chain is over, and a new target during a chain cancels it
-/// (NiActorManager.inl:79-86). Playing the target at once (the bridge snapped) fails it.
+/// (NiActorManager.inl:79-86). Playing the target at once (the bridge snapped) fails it. A state restored on field
+/// entry, before the actor's first update, lands on its sequence with no chain (NiActorManager::Update with no current
+/// sequence activates the target directly): replaying the chain there fails it.
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1. CENSUS=1 lists every chain transition
 /// of the map and npc kfms instead.
 ///   godot-mono --headless --path . res://tests/bridge_actor.tscn
@@ -174,12 +176,29 @@ public partial class BridgeActorCheck : Node
         float Dist(Transform3D[] x, Transform3D[] y) { float best = 0; for (int b = 0; b < x.Length; b++) best = Math.Max(best, x[b].Origin.DistanceTo(y[b].Origin)); return best; }
         void Set(string seq) => triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(Update(4500, true, seq)));
 
+        // the field entry: the actor plays its InitialSequence, then the states that came before the build apply in the same
+        // frame (FieldTriggers.Restoring, read by name so the check also builds against a tree without it). The actor has
+        // not updated yet, so it lands on the restored state with no chain
+        string initial = a.Sequence, restored = initial == On ? Off : On;
+        var restoring = typeof(FieldTriggers).GetField("Restoring");
+        restoring?.SetValue(triggers, true);
+        Set(restored);
+        restoring?.SetValue(triggers, false);
+        string restoredFirst = player.CurrentAnimation;
+        player.Advance(0.1);
+        var restoredPose = Poses();
+        string restoredAt = player.CurrentAnimation;
+
         // the still poses (a forced play takes no transition)
         a.PlayAnimation(Off, true); player.Advance(0.25); var offPose = Poses();
         a.PlayAnimation(On, true); player.Advance(0.25); var onPose = Poses();
         float span = Dist(offPose, onPose);
         GD.Print($"bridge actor check: off and on poses {span:F1} apart");
         if (span < 3 * Apart) { fails.Add($"off and on poses only {span:F1} apart"); return; }
+        float restoredFrom = Dist(restoredPose, restored == On ? onPose : offPose);
+        GD.Print($"bridge actor check: entry {initial} restored to {restored}: first {restoredFirst}, at 0.1 s on {restoredAt}, {restoredFrom:F1} from {restored}");
+        if (restoredFirst != restored || restoredAt != restored || restoredFrom > 1f)
+            fails.Add($"entry {initial} restored to {restored}: plays {restoredFirst}, at 0.1 s {restoredAt} {restoredFrom:F1} from {restored} (the chain replayed)");
         a.PlayAnimation(Off, true); player.Advance(0.25);
 
         // off -> on: the raise, then on

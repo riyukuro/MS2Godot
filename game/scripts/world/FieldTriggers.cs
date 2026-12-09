@@ -93,9 +93,19 @@ public sealed class FieldTriggers
     {
         FieldEntity Entity { get; }
         bool Visible { get; set; }
-        /// <summary>Plays the sequence of that name; false (nothing changes) when the actor has none.</summary>
-        bool PlayAnimation(string sequence);
+        /// <summary>Plays the sequence of that name; false (nothing changes) when the actor has none. With
+        /// <paramref name="snap"/> the sequence starts at once from its first frame, with no transition or chain.</summary>
+        bool PlayAnimation(string sequence, bool snap);
     }
+
+    /// <summary>
+    /// Set while the field applies the trigger states that came before it was built (the field entry load). The client's
+    /// load and its events both go through PlayAnimation (triggeractioncli.cpp:716-723), which only sets the target
+    /// (NiActorManager::SetTargetAnimation); an actor that has not updated yet has no current sequence (m_eCurID invalid),
+    /// and NiActorManager::Update then activates the target directly, with no transition and no chain. So a restored
+    /// actor lands on its state's sequence; a state that changes while the field is live plays the chain.
+    /// </summary>
+    public bool Restoring;
 
     /// <summary>
     /// UIMinimapDialog::SetTriggerVisible's call (triggeractioncli.cpp:702-704 for a mesh, :724-726 for an actor): the object's id,
@@ -281,7 +291,7 @@ public sealed class FieldTriggers
                 MinimapVisible?.Invoke(ev.Id, ev.Show, true);      // FindMinimapDialog(0x4e29)->SetTriggerVisible(m_nId, bOn), :724-726
                 if (!actors.TryGetValue(ev.Id, out var a)) continue;
                 a.Visible = ev.Show;            // FUN_140b60e10(entity, bOn), triggeractioncli.cpp:720
-                a.PlayAnimation(ev.Text);       // PlayAnimation(id, strAnim, 1.0f, false), :721-723
+                a.PlayAnimation(ev.Text, Restoring);   // PlayAnimation(id, strAnim, 1.0f, false), :721-723
                 n++;
                 continue;
             }

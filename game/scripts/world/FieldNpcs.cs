@@ -265,7 +265,9 @@ public sealed class FieldNpcs
         /// So the queued sequence starts when the one before it ends (Interaction_bridge_A01: off to on through _start, the
         /// raise; on to off through _end). A new target cancels a chain still running (SetTargetAnimation's m_bChainActive
         /// reset, NiActorManager.inl:79-86): the play clears the queue. A forced target (Reset first, m_eCurID invalid)
-        /// takes no transition. <see cref="Sequence"/> is the target from the call on (m_eTargetID).</para></summary>
+        /// takes no transition; so does a trigger state the field restores on entry (FieldTriggers.Restoring: the actor has no
+        /// current sequence yet, so NiActorManager::Update activates the target directly). <see cref="Sequence"/> is the
+        /// target from the call on (m_eTargetID).</para></summary>
         public bool PlayAnimation(string sequence, bool force)
         {
             if (sequence != null && sequence == Sequence && !force) return true;
