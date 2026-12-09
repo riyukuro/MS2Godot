@@ -340,6 +340,32 @@ public class OwnArrowMagicTests
     }
 
     [Test]
+    public void AnArrowWithoutATargetStopsAtTheNonTargetDistanceBeforeAFartherWall()
+    {
+        // FUN_14145ec50 (magicdata.cpp:987-996): a PC's arrow with no target entity (attack not nonTarget 1) stops once its
+        // flight is nonTargetMoveDistance from its start, so a wall past that is never reached: no ray stop (m_n1C8), no
+        // fill done, and with explosionByDestroy 0 no splash at the end (FUN_14145f570, :1151-1153). Ice Spear 10300051:
+        // distance 1200, nonTargetMoveDistance 600; the original cast past a raised cube ~670 away sent no region path.
+        var r = Record(attack: " cubeMagicPathID=\"1\"", nonTarget: false);
+        var m = Add(r, Paths("vel=\"1500\" distance=\"1200\" nonTargetMoveDistance=\"600\" explosionByDestroy=\"0\""));
+        MagicRayCast wall = (Vector3 from, Vector3 dir, float len, out Vector3 hit) =>
+        {
+            hit = new Vector3(0, -770, 0);
+            return from.Y - len < -770f;
+        };
+        var splashes = new List<SkillSplashRequest>();
+        float far = 0;
+        for (int t = 0; t <= 2000 && m.Count > 0; t += 16)
+        {
+            m.Tick(T + t, 0, Owner, new[] { Me }, KeptCastRecords.Of(r), null, null, () => 0, null, rayCast: wall, splashes: splashes);
+            if (m.Count > 0) far = MathF.Max(far, -m.Flight(0).Current.Y);
+        }
+        Assert.That(m.Count, Is.EqualTo(0), "ended");
+        Assert.That(far, Is.LessThan(600f + 1500f * 0.016f + 1f), "stopped one step past the non-target distance");
+        Assert.That(splashes, Is.Empty, "no ray stop and no explosion: no region path");
+    }
+
+    [Test]
     public void TheMoveEndHoldKeepsTheMagicPastItsEnd()
     {
         var r = Record();
