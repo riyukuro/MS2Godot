@@ -31,6 +31,9 @@ public class RenderThreadWaitTests
             "(Viewport.GetTexture is a node call and fails off the main thread)"),
         new("scripts/OutlinePass.cs", "TextureGetRdTexture(target)",
             "called from Ms2Bloom's render callback, on the render thread itself; the RID is kept at Attach as GlowPass's"),
+        new("scripts/RtSunShadow.cs", "rids[t] = RenderingServer.TextureGetRdTexture(t.GetRid())",
+            "the ray traced sun shadow's field build (RtSunShadow's constructor, from Field.BuildEnvironment), with the option " +
+            "on only: once per distinct cutout base map, kept in rids; never per frame, never with the option off"),
         new("scripts/world/FieldFade.cs", "faces[mesh] = f = mesh.GetFaces()", "once per mesh, kept in faces"),
         new("scripts/world/FieldProps.cs", "src.SurfaceGetArrays(0)", "the field build, once per prop mesh"),
         new("ui/native/NativeArt.cs", "img = tex.GetImage()", "once per atlas, kept in atlasImages"),
