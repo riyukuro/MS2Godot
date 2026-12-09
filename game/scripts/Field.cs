@@ -951,21 +951,24 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // far 25000) around the camera target, pushed 1500 along the view. It does not change with zoom. Godot's default
         // PSSM split fit follows the camera and dropped the player's and npcs' shadows near the feet when zoomed in, so the
         // sun uses one orthogonal map over the same 4000 range. STILL-OPEN: the box is camera-fitted, not target-centred
-        // as in the client; Godot exposes no custom directional shadow projection.
+        // as in the client (its texel, 1.75 units, is near the client's 1.95, and the edge filter below is matched in units);
+        // Godot exposes no custom directional shadow projection.
         // The edge filter: the light flat (MS2DirectionalLight_Outside_ preset, ms2directionallight.flat) sets ShadowTechnique
         // NiPCFShadowTechnique and SizeHint 2048 over the 4000 box, 1.95 units a texel. That technique's PCFShadowMap fragment
         // (NiShadowManager.cpp:180-202; StandardMaterialNodeLibraryFragments.xml:2049) is a 4x4 tap grid weighted
         // (1-frac, 1, 1, frac) per axis, a 3-texel box: a smooth linear ramp about 5.9 units wide, with no noise.
         // Godot's orthogonal map is not that map: it is the whole directional atlas (4096) fitted to the bounding sphere of the
-        // camera's view slice, so its texel size follows the field camera's fov and distance (about 1.5 units at fov 40), and
-        // the ramp width is not matched to the client's in units. What was measured, against our own shadow-off render at
-        // 2560x1440 and camera distance 600: the default Soft Low filter (4 rotated samples per pixel) has a 10-90% edge of
-        // 8 px with a grainy dither the client's PCF does not have; Soft High (16 samples) with blur 2/3 keeps the 8 px edge
-        // and halves the high-frequency residual (5.0 to 2.5). STILL-OPEN: derive the blur from the map's texel size.
+        // camera's view slice, so its texel follows the camera's fov and aspect (1.75 units at fov 40, 16:9, the 4000 range),
+        // and its soft filter samples a disk of ShadowBlur times the quality radius in texels. FitSunBlur sets the blur from
+        // that texel so the disk is SunPcfRadius units, whatever the fov: the radius whose edge rises from 10% to 90% over the
+        // client's 4.69 units across the sun's ground direction and 4.69 / |sun.y| along it (tests/SunShadowFootprintCheck.cs,
+        // a standing player at Tria, HDR off: 2.6 units, blur 0.50 at fov 40; the former fixed blur 2/3, 3.5 units, rose over
+        // 5.96 across and 6.97 along at Tria, 5.69 and 8.43 at Lith Harbor).
         // The filter quality is global (RenderingServer), so it is set once for every scene in project.godot
         // (rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality = 4, Soft High), not here.
-        var sun = sunLight = new DirectionalLight3D { LightColor = sunColor, LightEnergy = sunDim, ShadowEnabled = sunCasts && FieldShadows.MapObjects, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, DirectionalShadowMaxDistance = 4000, ShadowBlur = 2f / 3f, ShadowReverseCullFace = sunBackfaces };
+        var sun = sunLight = new DirectionalLight3D { LightColor = sunColor, LightEnergy = sunDim, ShadowEnabled = sunCasts && FieldShadows.MapObjects, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, DirectionalShadowMaxDistance = 4000, ShadowReverseCullFace = sunBackfaces };
         AddChild(sun);
+        FitSunBlur();
         var d = FieldBuilder.ToGodotPoint(sunDir).Normalized();
         sun.LookAtFromPosition(Vector3.Zero, d, Mathf.Abs(d.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
         SetSunAndAmbient(k);
@@ -1266,6 +1269,48 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     void SetHeightFog((float Upper, float Lower, float Density) h) =>
         RenderingServer.GlobalShaderParameterSet("ms2_hfog", hfogShown = new Vector3(h.Upper, h.Lower, h.Density));
+
+    /// <summary>The world radius of the sun shadow's soft filter disk that rises as the client's 3 texel PCF box (see the
+    /// sun setup).</summary>
+    const float SunPcfRadius = 2.6f;
+    // the directional soft filter's quality radius by rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality
+    // (RendererSceneRenderRD::directional_soft_shadow_filter_set_quality: hard, very low, low, medium, high, ultra)
+    static readonly float[] SoftQualityRadius = { 1f, 1.5f, 2f, 2f, 3f, 4f };
+    float sunFitFov, sunFitAspect;
+    int sunAtlas;
+    float sunQualityRadius;
+
+    /// <summary>Sets the sun's ShadowBlur so its filter disk is <see cref="SunPcfRadius"/> units on the fitted map: once the
+    /// sun is made, then from <see cref="RasterOrigin"/>, which every fov change and view resize calls; the fov/aspect
+    /// compare only skips a call that changes neither.</summary>
+    void FitSunBlur()
+    {
+        if (sunLight == null || !sunLight.ShadowEnabled || camera == null) return;
+        float fov = camera.Fov;
+        var size = rasterSource != null ? rasterSource.GetVisibleRect().Size : Vector2.Zero;
+        float aspect = size.Y > 0 ? size.X / size.Y : 16f / 9f;
+        if (fov == sunFitFov && aspect == sunFitAspect) return;
+        sunFitFov = fov; sunFitAspect = aspect;
+        if (sunAtlas == 0)
+        {
+            sunAtlas = Math.Max((int)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/size", 4096), 4);
+            int q = (int)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", 2);
+            sunQualityRadius = SoftQualityRadius[Math.Clamp(q, 0, SoftQualityRadius.Length - 1)];
+        }
+        float texel = SunShadowTexel(fov, aspect, camera.Near, Math.Min(camera.Far, sunLight.DirectionalShadowMaxDistance), sunAtlas);
+        sunLight.ShadowBlur = SunPcfRadius / (sunQualityRadius * texel);
+    }
+
+    /// <summary>The texel of Godot's orthogonal directional map in world units: the whole atlas over the bounding sphere of
+    /// the view slice from the near plane to the shadow range (centred on the slice's 8 corners), widened by a texel each
+    /// side (RendererSceneCull::_light_instance_setup_directional_shadow). The fov is vertical (keep height).</summary>
+    internal static float SunShadowTexel(float fovDeg, float aspect, float near, float far, int atlas)
+    {
+        float t = Mathf.Tan(Mathf.DegToRad(fovDeg) * 0.5f), mid = (near + far) * 0.5f;
+        float Corner(float z) => Mathf.Sqrt((z - mid) * (z - mid) + z * t * z * t * (1f + aspect * aspect));
+        float r = Math.Max(Corner(near), Corner(far)) * atlas / (atlas - 2f);
+        return 2f * r / atlas;
+    }
 
     /// <summary>CTargetCameraMode::vfunc_8: the distance, coast and passes run in <see cref="TargetCameraZoom"/>; each pass shows
     /// the camera through <see cref="ITargetCameraView.Show"/>.</summary>
@@ -1893,6 +1938,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         camera.Projection = Camera3D.ProjectionType.Frustum;
         camera.Size = size;
         camera.FrustumOffset = new Vector2(-0.5f * px, 0.5f * px);
+        FitSunBlur();   // every fov change and view resize comes through here
     }
 
     /// <summary>The half width and half height of the near plane the blocked check casts from: CTargetCameraMode::vfunc_38
