@@ -122,6 +122,22 @@ public partial class ShimmerFieldCheck : Node
             || Field.ShimmerGlobal(0, 10, 20, false).X != 0 || Field.ShimmerGlobal(2, 10, 20, true).X != 2
             || Field.ShimmerGlobal(1, 10, 20, false).Y != 10 || Field.ShimmerGlobal(1, 10, 20, false).Z != 20)
             fails.Add("ShimmerGlobal: mode 1 without a player is not mode 2, or another mode or the radius/height changed");
+        // the near scale (worldservice_1.cpp:9800-9813): a live boss within the distance across (the height left out) scales
+        // mode 1's box by the size; a boss farther across, or gone (dead or removed), leaves 1
+        var boss = new Node3D();
+        AddChild(boss);
+        boss.GlobalPosition = new Vector3(100, 900, 0);
+        ShimmerPass.BossAdded(-77, boss);
+        float near = Field.ShimmerScale(Vector3.Zero, 200, 3);
+        boss.GlobalPosition = new Vector3(300, 0, 0);
+        float far = Field.ShimmerScale(Vector3.Zero, 200, 3);
+        boss.GlobalPosition = new Vector3(100, 0, 0);
+        ShimmerPass.BossGone(-77);
+        float gone = Field.ShimmerScale(Vector3.Zero, 200, 3);
+        boss.QueueFree();
+        if (near != 3 || far != 1 || gone != 1) fails.Add($"ShimmerScale: boss near {near} (want 3), far {far}, gone {gone} (want 1)");
+        var (bossDistance, bossSize) = f.ShimmerBossScale;
+        if (bossDistance != 5000 || bossSize != 3) fails.Add($"boss shimmer constants {bossDistance} / {bossSize}, want 5000 / 3");
         summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, option off {off} on {on}, {ShimmerPass.Seen} on screen";
         if (trigger >= 0)
         {

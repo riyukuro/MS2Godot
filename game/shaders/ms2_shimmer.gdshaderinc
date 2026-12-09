@@ -14,9 +14,9 @@
 // frame's camera (ms2_shimmer_px / py / pw); an orthogonal camera has none (pw zero) and nothing is left out.
 
 // x: the field's fastshimmer mode (FieldData.FastShimmer: 0 every shimmer object with the occluders, 1 those near the
-// local player, 2 every one), y, z: FastShimmerRadius and FastShimmerHeight (table constants).
-// STILL-OPEN: the client scales both by the near value (FUN_14150cce0: the m_nearValue constant while an actor of the
-// world service's near list is within m_nearDistance, else 1; worldservice_1.cpp:9800-9813); here the scale stays 1
+// local player, 2 every one), y, z: FastShimmerRadius and FastShimmerHeight (table constants), both times the near scale
+// (FUN_14150cce0: BossShimmerScaleUpSize while a live boss is within BossShimmerScaleUpActiveDistance of the player, else 1;
+// worldservice_1.cpp:9800-9813, Field.ShimmerScale)
 global uniform vec4 ms2_shimmer;
 global uniform vec3 ms2_shimmer_player;   // the local player's position (mode 1)
 // mode 0: the field camera's view depth of the frame before (1e30 where nothing was drawn) and rows 0, 1 and 3 of that

@@ -418,6 +418,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             extraDistanceConst = k.Float("CameraExtraDistance", extraDistanceConst);
             zoom.ExtraDistance = ExtraDistance();   // the follow mode made at the field entry (targetcameramode.cpp:128)
             shimmerHeight = k.Float("FastShimmerHeight", shimmerHeight);
+            bossShimmerDistance = k.Float("BossShimmerScaleUpActiveDistance", bossShimmerDistance);
+            bossShimmerSize = k.Float("BossShimmerScaleUpSize", bossShimmerSize);
         }
         catch (Exception ex) { GD.PushWarning("constants: " + ex.Message); }
         // the field's <optimize fastshimmer> and the near box of mode 1 (MS2ShimmerSortProcessor, unit_14150c5e0.cpp:86-185)
@@ -1164,6 +1166,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     static readonly StringName ShimmerParam = "ms2_shimmer", ShimmerPlayerParam = "ms2_shimmer_player";
     // FastShimmerRadius / FastShimmerHeight (the constants table; these are its values in both data sets) and the field's mode
     float shimmerRadius = 600f, shimmerHeight = 450f;
+    // BossShimmerScaleUpActiveDistance / BossShimmerScaleUpSize (constant defaults, unit_1402ab440_constantsblocks.cpp:1493-1494)
+    float bossShimmerDistance = 5000f, bossShimmerSize = 3f;
     int shimmerMode = 1;
     Vector3 shimmerPlayerShown;
     bool shimmerOn;   // the shimmer option (ApplyShimmer)
@@ -1174,6 +1178,16 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// (unit_14150c5e0.cpp:106).</summary>
     public static Vector4 ShimmerGlobal(int mode, float radius, float height, bool player) =>
         new(mode == 1 && !player ? 2 : mode, radius, height, 0);
+
+    /// <summary>The near box's scale (FUN_14150cce0, the DAT_1439f8010 that MS2ShimmerSortProcessor multiplies FastShimmerRadius and
+    /// FastShimmerHeight by, unit_14150c5e0.cpp:112-115): the world service's update sets 1, then <paramref name="size"/>
+    /// (BossShimmerScaleUpSize) while a live boss is within <paramref name="distance"/> (BossShimmerScaleUpActiveDistance) of
+    /// the local player across (worldservice_1.cpp:9800-9813).</summary>
+    public static float ShimmerScale(Vector3 player, float distance, float size) =>
+        ShimmerPass.BossNear(player, distance) ? size : 1f;
+
+    /// <summary>BossShimmerScaleUpActiveDistance and BossShimmerScaleUpSize as this field read them.</summary>
+    public (float Distance, float Size) ShimmerBossScale => (bossShimmerDistance, bossShimmerSize);
 
     /// <summary>SetShimmer @0x14125e3b0 (gameoptionstruct.cpp:2093-2109) on the running field: on, the shimmer click 6 runs (the
     /// shimmer meshes bend the scene behind them); off, the click and the HeatShimmer step stop and the meshes are not drawn.</summary>
@@ -2079,7 +2093,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             // mode 1 draws only the shimmer objects near the local player (ms2_shimmer_far); with the option off
             // (ApplyShimmer) nothing reads it, and the first frame after it is on sends the position again. With no local
             // player the client tests no distance (pActor 0, unit_14150c5e0.cpp:106) and draws every one, as mode 2
-            var g = ShimmerGlobal(shimmerMode, shimmerRadius, shimmerHeight, player != null);
+            // a boss near the player widens the box (ShimmerScale); the client keeps the last scale without a player, when
+            // mode 1 tests no distance anyway
+            float s = player != null ? ShimmerScale(player.GlobalPosition, bossShimmerDistance, bossShimmerSize) : 1f;
+            var g = ShimmerGlobal(shimmerMode, shimmerRadius * s, shimmerHeight * s, player != null);
             if (g != ShimmerShown) RenderingServer.GlobalShaderParameterSet(ShimmerParam, ShimmerShown = g);
             if (player != null)
             {

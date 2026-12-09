@@ -84,6 +84,39 @@ public partial class ShimmerPass : SubViewport
             foreach (var p in live) p.Refresh();
     }
 
+    // The world service's combat music trackers (WorldService m_900: AddCombatBgmTracker @0x141bc7ec0 from CNpc::vfunc_10,
+    // unit_14108e1e0_npcactorandvibrate.cpp:534; RemoveCombatBgmTracker @0x141bc7f10 at its death :2150 or removal :613): the
+    // live boss npcs by object id, whose distance scales fastshimmer mode 1's near box (<see cref="BossNear"/>)
+    static readonly Dictionary<int, Node3D> bosses = new();
+    static readonly List<int> bossesGone = new();
+
+    /// <summary>A boss npc spawned (AddCombatBgmTracker); entries whose node is gone (a field left) are dropped here.</summary>
+    public static void BossAdded(int id, Node3D root)
+    {
+        foreach (var (k, b) in bosses)
+            if (!IsInstanceValid(b)) bossesGone.Add(k);
+        foreach (int k in bossesGone) bosses.Remove(k);
+        bossesGone.Clear();
+        bosses[id] = root;
+    }
+
+    /// <summary>A boss npc died or left (RemoveCombatBgmTracker).</summary>
+    public static void BossGone(int id) => bosses.Remove(id);
+
+    /// <summary>The world service's update (worldservice_1.cpp:9800-9813): whether a tracked boss is within
+    /// <paramref name="distance"/> of <paramref name="at"/> across (GetPlanarDistance, the height left out).</summary>
+    public static bool BossNear(Vector3 at, float distance)
+    {
+        foreach (var b in bosses.Values)
+        {
+            if (!IsInstanceValid(b) || !b.IsInsideTree()) continue;
+            var p = b.GlobalPosition;
+            float dx = p.X - at.X, dz = p.Z - at.Z;
+            if (dx * dx + dz * dz < distance * distance) return true;
+        }
+        return false;
+    }
+
     /// <summary>Shimmer meshes on screen now (a check reads it).</summary>
     public static int Seen => seen.Count;
 

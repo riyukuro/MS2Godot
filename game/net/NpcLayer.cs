@@ -561,7 +561,7 @@ public sealed partial class NpcLayer
         i.AccumDamage = n.AccumulatedDamage;       // :3577, FUN_141095240, 0 without the tag
         i.Life = lives[n.ObjectId] = lives.GetValueOrDefault(n.ObjectId, -1) + 1;
         inst[n.ObjectId] = i;
-        if (row.IsBoss) { i.BossRow = row; FieldAudio.Instance?.BossAdded((ulong)n.ObjectId); BossTargeted?.Invoke(n.ObjectId); }   // CNpc::vfunc_10 (:534): AddCombatBgmTracker; :529-533 the boss camera
+        if (row.IsBoss) { i.BossRow = row; FieldAudio.Instance?.BossAdded((ulong)n.ObjectId); ShimmerPass.BossAdded(n.ObjectId, i.Root); BossTargeted?.Invoke(n.ObjectId); }   // CNpc::vfunc_10 (:534): AddCombatBgmTracker; :529-533 the boss camera
         ActorAdded?.Invoke(n.ObjectId);            // WorldService::OnActorAdded: the field's effect nif of this id (m_848)
         Spawned++;
         Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame
@@ -3082,7 +3082,9 @@ public sealed partial class NpcLayer
     /// <summary>A boss npc's RemoveCombatBgmTracker (its death, removal or replacement); nothing for another npc.</summary>
     static void BossGone(int id, Inst i)
     {
-        if (i.BossRow != null) FieldAudio.Instance?.BossRemoved((ulong)id);
+        if (i.BossRow == null) return;
+        FieldAudio.Instance?.BossRemoved((ulong)id);
+        ShimmerPass.BossGone(id);
     }
 
     /// <summary>The pet's owner pc: whether it is dead and whether its revival is blocked (PC::IsDead, PC::IsRevivalBlocked,
