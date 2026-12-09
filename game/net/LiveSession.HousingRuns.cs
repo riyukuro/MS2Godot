@@ -30,6 +30,10 @@ namespace Ms2Godot.Net;
 ///              cell, the wheel down once; each wheel goes through the cube mode's wheel handler (the field under the mouse)
 ///              and the guide's rise is let settle; logs the guide's z, band, cell and the craft's lift after each; checks:
 ///              both cubes are on their cells and the second is two cells over the first.
+/// guideflight:item  the build mode with the item, then the arrow keys held for the guide's float (forward, left, back,
+///              right; each held 0.9 s), a wheel up, a place after the forward and the left legs and after the rise, the build
+///              mode off; logs the guide's point, the own pc's point and the camera's target after each leg; checks: each leg
+///              moves the guide its way, the pc stays, the camera's target is the guide while it is out and the pc after.
 /// bannerreserve[:hour]  in the open banner dialog: a small png put in the image folder, the file list read, the first file
 ///              picked, tomorrow's hour picked, the upload asked and the terms box agreed (0x13); waits for the dialog to
 ///              close (the 0x14 answer starts the upload, its result closes it).
@@ -49,6 +53,7 @@ public partial class LiveSession
         if (step == "editorclose") { TriggerEditor.Close(); await frames(60); LogHouseState(step); shot("editorclose.png"); return true; }
         if (step == "ballkick") { await BallKickStep(hud, frames); return true; }
         if (step.StartsWith("liftwheel:", StringComparison.Ordinal)) { await LiftWheelStep(step, hud, frames, until, shot, check); return true; }
+        if (step.StartsWith("guideflight:", StringComparison.Ordinal)) { await GuideFlightStep(step, hud, frames, until, shot, check); return true; }
         if (step == "bannerkey") { await BannerKeyStep(hud, frames, until, shot, check); return true; }
         if (step == "bannerreserve" || step.StartsWith("bannerreserve:", StringComparison.Ordinal)) { await BannerReserveStep(step, hud, frames, until, shot, check); return true; }
         return false;
@@ -262,6 +267,66 @@ public partial class LiveSession
             }
         }
         finally { FieldEntered -= Entered; }
+    }
+
+    async Task GuideFlightStep(string step, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until, Action<string> shot, Action<string, bool> check)
+    {
+        int itemId = int.Parse(step["guideflight:".Length..]);
+        if (!await EnterBuildModeWithItem(step, itemId, hud, frames, until, check)) return;
+        await until(() => CubeCraft.Guide is { RiseSpeed: 0f }, 60 * 5);
+        await frames(30);
+        if (CubeCraft.Guide is not { } g || OwnPlayer == null || triggerField == null) { check($"{step}: guide, pc and field", false); return; }
+        var pc0 = OwnPlayer.GlobalPosition;
+        bool OnGuide() => triggerField.CameraTarget is { } t && t.DistanceTo(new Vector3(g.Position.X, g.Position.Z, -g.Position.Y)) < 1f;
+        void Log(string phase) => GD.Print($"live: housing {step}: {phase}: guide ({g.Position.X:0},{g.Position.Y:0},{g.Position.Z:0}) busy {g.Busy}, craft cell {CubeCraft.Current?.Cell}, pc {FieldPortals.ToMs2(OwnPlayer.GlobalPosition)}, camera target {triggerField.CameraTarget?.ToString() ?? "none"} on guide {OnGuide()}");
+        Log("created");
+        check($"{step}: the camera's target is the guide once it is made", OnGuide());
+        shot("guideflight_0_created.png");
+        // the move keys' m_pos98 (x +1 left, y +1 forward) turned by the camera: each leg's world direction is checked against
+        // the guide's own record of it (MoveInput) rather than a fixed axis
+        var legs = new (Key Key, string Name, float X, float Y, bool Place)[]
+            { (Key.Up, "forward", 0, 1, true), (Key.Left, "left", 1, 0, true), (Key.Down, "back", 0, -1, false), (Key.Right, "right", -1, 0, false) };
+        int n = 1;
+        foreach (var leg in legs)
+        {
+            var before = g.Position;
+            System.Numerics.Vector3 seen = default;
+            Input.ParseInputEvent(new InputEventKey { Keycode = leg.Key, PhysicalKeycode = leg.Key, Pressed = true });
+            for (int i = 0; i < 54; i++) { await frames(1); if (g.MoveInput != System.Numerics.Vector3.Zero) seen = g.MoveInput; }
+            Input.ParseInputEvent(new InputEventKey { Keycode = leg.Key, PhysicalKeycode = leg.Key, Pressed = false });
+            await frames(20);
+            var moved = g.Position - before;
+            Log($"{leg.Name} held 0.9 s, moved ({moved.X:0},{moved.Y:0},{moved.Z:0}), move input ({seen.X},{seen.Y})");
+            check($"{step}: {leg.Name}: the guide floats ({moved.Length():0} units) with move input ({seen.X},{seen.Y})",
+                moved.Length() > 100f && seen.X == leg.X && seen.Y == leg.Y);
+            check($"{step}: {leg.Name}: the pc stays ({OwnPlayer.GlobalPosition.DistanceTo(pc0):0.#} off)", OwnPlayer.GlobalPosition.DistanceTo(pc0) < 5f);
+            check($"{step}: {leg.Name}: the camera follows the guide", OnGuide());
+            shot($"guideflight_{n++}_{leg.Name}.png");
+            if (leg.Place) await FlightPlace(step, leg.Name, itemId, hud, frames, until, check, pc0);
+        }
+        await Wheel(step, true, frames, until);
+        Log("wheel up");
+        shot($"guideflight_{n++}_up.png");
+        await FlightPlace(step, "risen", itemId, hud, frames, until, check, pc0);
+        SendCraftModeOff();
+        await until(() => !CubeCraft.InCubeMode, 60 * 5); await frames(30);
+        var back = triggerField.CameraTarget;
+        GD.Print($"live: housing {step}: build mode off: guide {CubeCraft.Guide != null}, camera target {back?.ToString() ?? "none"}, pc {OwnPlayer.GlobalPosition}");
+        check($"{step}: the camera's target is the pc again", back is { } bt && bt.DistanceTo(OwnPlayer.GlobalPosition) < 1f);
+        shot($"guideflight_{n}_off.png");
+    }
+
+    async Task FlightPlace(string step, string phase, int itemId, Ui.HudScene hud, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
+        Action<string, bool> check, Vector3 pc0)
+    {
+        if (CubeCraft.Current is not { } c || CubeCraft.Guide is not { } g) return;
+        int key = Ms2.Ui.CubeCell.Key(c.Cell);
+        if (HousingItemAt(key) != 0 || g.Busy) { GD.Print($"live: housing {step}: {phase}: cell {c.Cell} taken or out of the build cells, no place"); return; }
+        int placed = await LiftPlace(step, phase, itemId, hud, frames, until);
+        var pcCell = NearCell(new System.Numerics.Vector3(pc0.X, -pc0.Z, pc0.Y));
+        var cc = NearCell(c.Cell);
+        int off = Math.Max(Math.Abs(cc.X - pcCell.X), Math.Abs(cc.Y - pcCell.Y));
+        check($"{step}: {phase}: a cube placed at {c.Cell}, {off} cells from the pc", placed == key && off >= 1);
     }
 
     void LogLift(string step, string phase)

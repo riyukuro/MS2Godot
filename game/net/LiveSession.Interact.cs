@@ -359,7 +359,8 @@ public partial class LiveSession
                 break;
             case GuideObjectMessage.Sync sy:
                 if (CubeCraft.ApplyGuideSync(sy.GuideId, sy.Records)) { if (LiveCheck) GD.Print($"live: GuideObject sync {sy.GuideId}"); }
-                else remote?.OnConstructionGuideSync(sy.GuideId, sy.Records);
+                else if (remote?.OnConstructionGuideSync(sy.GuideId, sy.Records) == true && LiveCheck && sy.Records.Count > 0)
+                    GD.Print($"live: remote GuideObject sync {sy.GuideId}: {sy.Records.Count} record(s), last at ({sy.Records[^1].Position.X},{sy.Records[^1].Position.Y},{sy.Records[^1].Position.Z}) move 0x{sy.Records[^1].Animation:x2}");
                 break;
         }
     }
