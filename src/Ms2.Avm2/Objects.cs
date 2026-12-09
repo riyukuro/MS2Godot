@@ -21,7 +21,10 @@ public sealed class NativeMethod : MethodImpl
     readonly Func<object, object[], object> fn;
     /// <summary>The same call for exactly one argument, without an array (null: <see cref="Invoke1"/> makes one).</summary>
     readonly Func<object, object, object> fn1;
-    public NativeMethod(string name, Func<object, object[], object> fn, Func<object, object, object> fn1 = null) { Name = name; this.fn = fn; this.fn1 = fn1; }
+    /// <summary>The same call for exactly two arguments, without an array (null: <see cref="Invoke2"/> makes one).</summary>
+    readonly Func<object, object, object, object> fn2;
+    public NativeMethod(string name, Func<object, object[], object> fn, Func<object, object, object> fn1 = null, Func<object, object, object, object> fn2 = null)
+    { Name = name; this.fn = fn; this.fn1 = fn1; this.fn2 = fn2; }
     /// <summary>Sees every native call on this thread before it runs (the equivalence tests trace the interpreter and the
     /// compiled code; per thread, so a test's observer never sees another thread's movies).</summary>
     [ThreadStatic] public static Action<NativeMethod, object, object[]> Observer;
@@ -32,6 +35,8 @@ public sealed class NativeMethod : MethodImpl
     }
     public override object Invoke1(object self, object arg) =>
         fn1 != null && Observer == null ? fn1(self, arg) : Invoke(self, new[] { arg });
+    public override object Invoke2(object self, object a0, object a1) =>
+        fn2 != null && Observer == null ? fn2(self, a0, a1) : Invoke(self, new[] { a0, a1 });
 }
 
 /// <summary>Any AS3 object: traits of its class (slots, methods, accessors), dynamic properties and the prototype chain.</summary>

@@ -17,8 +17,10 @@ public class AsArray : AsObject
         get => Items.Count;
         set
         {
-            if (value < Items.Count) Items.RemoveRange(value, Items.Count - value);
-            else while (Items.Count < value) Items.Add(Rt.Undef);
+            if (value < Items.Count) { Items.RemoveRange(value, Items.Count - value); return; }
+            // One resize for the whole growth (new Array(n), length = n), not one per doubling while the holes are added.
+            Items.EnsureCapacity(value);
+            while (Items.Count < value) Items.Add(Rt.Undef);
         }
     }
 
