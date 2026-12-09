@@ -59,6 +59,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     Godot.Environment environment;
     XDocument mapXBlock;         // the field's mapxblock, whose minimap a trigger backdrop moves by too
     DirectionalLight3D sunLight;
+    // the ray traced sun shadow (Settings.RtShadows): the casters gathered by the build, then the shadow once the sun is up
+    RtCasterSet rtCasters;
+    FieldBuilder rtBuilder;
+    RtSunShadow rtShadow;
     float baseAmbient, baseSunDim, lightScale = 1f;
     Color ambientColor, sunColor, sunAmbient, sunSpecular;
     /// <summary>The prop fade between the player and the camera (BGTransparencyMgr).</summary>
@@ -254,6 +258,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var contents = new World.FieldContents(packs, builder, assets);   // animated props, actors, npcs, portals
         fb.DrawsInstance = contents.Props.TakesModel;
         fb.Lease = models;
+        // RtShadowGate's terms, short-circuited (the option off reads nothing more): a field whose sun casts no map keeps every
+        // shadow row as today
+        rtCasters = Settings.RtShadows && FieldShadows.MapObjects && SunCasts(map) && RtSunShadow.DeviceHasRayQuery() ? new RtCasterSet() : null;
+        fb.RtCasters = rtCasters;
+        rtBuilder = rtCasters != null ? fb : null;
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
         fb.Lights = FieldLightSet.Read(map.Entities);       // before the build: each draw takes the lights that reach it
         FieldLights.Clear();   // the region skills replayed during the build and packets in the load wait for this field's Add
@@ -432,7 +441,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         rasterSource = GetViewport();
         rasterSource.SizeChanged += RasterOrigin;
         bloom = new Ms2Bloom { Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
-        camera.Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { bloom } };
+        var effects = new Godot.Collections.Array<CompositorEffect>();   // perf-ok: once per field load
+        if (rtShadow?.Pass != null) effects.Add(rtShadow.Pass);   // before the opaque pass: the sun visibility the field shaders read
+        effects.Add(bloom);
+        camera.Compositor = new Compositor { CompositorEffects = effects };
         if (TestHooks.Env(Hook.NOGLOW) != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
         bloom.Glow = glow;   // set once: the render callback reads it, and with HDR off ConvertOnly returns before the read
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
@@ -663,6 +675,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // the bloom's passes and targets: its predelete never reaches C# once the GC frees it, so each field left them on the
         // device to the quit (7 shaders, 7 pipelines, 2 samplers, a texture and the frame targets a warp)
         bloom?.Release();
+        rtShadow?.Release();
+        rtShadow = null;
+        rtCasters = null;
+        rtBuilder = null;
         // the root viewport outlives the field: a size change during the scene change (the HUD scene restoring the window's
         // content scale mode as it leaves) must not reach a field that is no longer in the tree
         if (rasterSource != null) { rasterSource.SizeChanged -= RasterOrigin; rasterSource = null; }
@@ -864,7 +880,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         float ambient = 0.8f, sunDim = 0.8f;
         ambientColor = Colors.White; sunColor = Colors.White; sunAmbient = Colors.Black; sunSpecular = Colors.White;
         var sunDir = new Vec3(0, 0, -1);
-        bool sunCasts = false, sunBackfaces = false;
+        bool sunCasts = SunCasts(map), sunBackfaces = false;
         foreach (var e in map.Entities)
         {
             if (e.ModelName.StartsWith("MS2AmbientLight"))
@@ -882,7 +898,6 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 var sp = e.Numbers("SpecularColor");
                 if (sp != null) sunSpecular = new Color((float)sp[0], (float)sp[1], (float)sp[2]);
                 sunDim = (float)e.Number("Dimmer", 1);
-                sunCasts = e.Bool("CastShadows", true);
                 sunBackfaces = e.Bool("RenderBackfaces", false);
                 sunDir = e.Transform.Apply(new Vec3(1, 0, 0)) - e.Transform.Apply(new Vec3(0, 0, 0));   // Gamebryo lights shine along +X
             }
@@ -957,6 +972,23 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         RenderingServer.GlobalShaderParameterSet("ms2_sun_dir", d);
         // no shadow map: the field meshes light per vertex (field_lit.gdshader, NiStandardMaterial's PERVERTEXFORLIGHTS)
         RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", sun.ShadowEnabled ? 1f : 0f);
+        // the ray traced shadow holds the static casters (the build gave the map no rows for them); the sun keeps its map for
+        // the moving ones, and field_lit takes the darker of the two
+        if (rtCasters != null && rtBuilder?.World != null && RtShadowGate.Active(true, true, sun.ShadowEnabled))
+        {
+            rtShadow = new RtSunShadow(rtCasters, rtBuilder.World, sun, rtBuilder.BaseTexture);
+            AddChild(rtShadow);
+        }
+        rtCasters = null;
+    }
+
+    /// <summary>The field's sun casts a shadow map: the last MS2DirectionalLight's CastShadows (false with no sun).</summary>
+    static bool SunCasts(FieldMap map)
+    {
+        bool casts = false;
+        foreach (var e in map.Entities)
+            if (e.ModelName.StartsWith("MS2DirectionalLight")) casts = e.Bool("CastShadows", true);
+        return casts;
     }
 
     void SpawnPlayer(ModelBuilder builder, FieldMap map)
