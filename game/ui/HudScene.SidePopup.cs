@@ -193,6 +193,7 @@ public partial class HudScene
         if (sidePopupMovie != null) return;
         sidePopupMovie = new MovieDialog(assets, sidePopup, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(sidePopupMovie);
+        sidePopupMovie.AddChild(MovieVideo.ForSidePopup(sidePopupMovie, assets.Packs));
     }
 
     /// <summary>UIHeadUpDisplay::vfunc_3 (@0x140e878f0, uisidepopuptalk_1.cpp:189): unload the movie on field leave (uiservice.cpp:890).</summary>
