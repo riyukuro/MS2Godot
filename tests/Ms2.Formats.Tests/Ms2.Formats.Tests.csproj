@@ -24,6 +24,8 @@
     <ProjectReference Include="../../src/Ms2.Formats/Ms2.Formats.csproj" />
     <!-- the game's precompiled-image code, which names no Godot type -->
     <Compile Include="../../game/scripts/PrecompiledImage.cs" Link="game/PrecompiledImage.cs" />
+    <!-- the ray traced shadow's caster set, capsule and gate, which name no Godot type -->
+    <Compile Include="../../game/scripts/RtCasters.cs" Link="game/RtCasters.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

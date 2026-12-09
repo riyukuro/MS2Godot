@@ -75,6 +75,18 @@ public static class Settings
     }
     static bool? bakedNpc;
 
+    /// <summary>
+    /// The ray traced sun shadow (<see cref="RtSunShadow"/>) in place of the sun's shadow map, on a device with ray queries.
+    /// Off by default; MS2_RT_SHADOWS=1, or [render] rt_shadows=true in res://local.cfg or user://settings.cfg, turns it on.
+    /// Read once; a field reads it as it loads.
+    /// </summary>
+    public static bool RtShadows
+    {
+        get => rtShadows ??= Flag("MS2_RT_SHADOWS", "render", "rt_shadows", false);
+        set => rtShadows = value;
+    }
+    static bool? rtShadows;
+
     static bool Flag(string env, string section, string key, bool otherwise)
     {
         var v = System.Environment.GetEnvironmentVariable(env);

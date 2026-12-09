@@ -1300,8 +1300,25 @@ public sealed class FieldBuilder
             c++;
         }
         Instances += ents.Count;
-        if (!mesh.NoShadow && CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
+        if (!mesh.NoShadow && CastsShadows)
+        {
+            AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
+            RtCasters?.Add(mesh, ents, Affine(local));
+        }
     }
+
+    /// <summary>The ray traced sun shadow's casters (<see cref="RtSunShadow"/>): the copies the shadow map draws, gathered
+    /// as the field builds. Null (the default) gathers nothing.</summary>
+    public RtCasterSet RtCasters { get; set; }
+
+    static RtAffine Affine(Transform3D t)
+    {
+        var b = t.Basis;
+        return new(b.Column0.X, b.Column1.X, b.Column2.X, t.Origin.X, b.Column0.Y, b.Column1.Y, b.Column2.Y, t.Origin.Y, b.Column0.Z, b.Column1.Z, b.Column2.Z, t.Origin.Z);
+    }
+
+    /// <summary>The mesh's base map as the field draws it, or null.</summary>
+    public Texture2D BaseTexture(ModelMesh m) => m.Textures.TryGetValue("base", out var n) ? builder.Texture(n) : null;
 
     /// <summary>Splits copies of a mesh of <paramref name="tris"/> triangles at the median of their widest position extent,
     /// again in each half, until a group holds one copy or fewer than <see cref="DrawSplit"/> triangles.</summary>

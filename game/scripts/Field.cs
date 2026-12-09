@@ -59,6 +59,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     Godot.Environment environment;
     XDocument mapXBlock;         // the field's mapxblock, whose minimap a trigger backdrop moves by too
     DirectionalLight3D sunLight;
+    // the ray traced sun shadow (Settings.RtShadows): the casters gathered by the build, then the shadow once the sun is up
+    RtCasterSet rtCasters;
+    FieldBuilder rtBuilder;
+    RtSunShadow rtShadow;
     float baseAmbient, baseSunDim, lightScale = 1f;
     Color ambientColor, sunColor, sunAmbient, sunSpecular;
     /// <summary>The prop fade between the player and the camera (BGTransparencyMgr).</summary>
@@ -254,6 +258,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var contents = new World.FieldContents(packs, builder, assets);   // animated props, actors, npcs, portals
         fb.DrawsInstance = contents.Props.TakesModel;
         fb.Lease = models;
+        rtCasters = Settings.RtShadows && FieldShadows.MapObjects && RtSunShadow.DeviceHasRayQuery() ? new RtCasterSet() : null;
+        fb.RtCasters = rtCasters;
+        rtBuilder = rtCasters != null ? fb : null;
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
         fb.Lights = FieldLightSet.Read(map.Entities);       // before the build: each draw takes the lights that reach it
         FieldLights.Clear();   // the region skills replayed during the build and packets in the load wait for this field's Add
@@ -432,7 +439,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         rasterSource = GetViewport();
         rasterSource.SizeChanged += RasterOrigin;
         bloom = new Ms2Bloom { Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
-        camera.Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { bloom } };
+        var effects = new Godot.Collections.Array<CompositorEffect>();   // perf-ok: once per field load
+        if (rtShadow?.Pass != null) effects.Add(rtShadow.Pass);   // before the opaque pass: the sun visibility the field shaders read
+        effects.Add(bloom);
+        camera.Compositor = new Compositor { CompositorEffects = effects };
         if (TestHooks.Env(Hook.NOGLOW) != "1") glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
         bloom.Glow = glow;   // set once: the render callback reads it, and with HDR off ConvertOnly returns before the read
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
@@ -663,6 +673,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // the bloom's passes and targets: its predelete never reaches C# once the GC frees it, so each field left them on the
         // device to the quit (7 shaders, 7 pipelines, 2 samplers, a texture and the frame targets a warp)
         bloom?.Release();
+        rtShadow?.Release();
+        rtShadow = null;
+        rtCasters = null;
+        rtBuilder = null;
         // the root viewport outlives the field: a size change during the scene change (the HUD scene restoring the window's
         // content scale mode as it leaves) must not reach a field that is no longer in the tree
         if (rasterSource != null) { rasterSource.SizeChanged -= RasterOrigin; rasterSource = null; }
@@ -957,6 +971,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         RenderingServer.GlobalShaderParameterSet("ms2_sun_dir", d);
         // no shadow map: the field meshes light per vertex (field_lit.gdshader, NiStandardMaterial's PERVERTEXFORLIGHTS)
         RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", sun.ShadowEnabled ? 1f : 0f);
+        // the ray traced shadow takes the map's place: the sun stops drawing its map, field_lit reads the traced visibility
+        if (rtCasters != null && rtBuilder?.World != null && RtShadowGate.Active(true, true, sun.ShadowEnabled))
+        {
+            rtShadow = new RtSunShadow(rtCasters, rtBuilder.World, sun, rtBuilder.BaseTexture);
+            AddChild(rtShadow);
+            sun.ShadowEnabled = false;
+        }
+        rtCasters = null;
     }
 
     void SpawnPlayer(ModelBuilder builder, FieldMap map)

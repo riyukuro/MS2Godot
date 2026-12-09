@@ -183,6 +183,7 @@ public sealed class FieldProps
                 skel.AddChild(inst);
                 meshPaths.TryAdd(m.Name ?? "", $"{ModelBuilder.SkeletonName}/m{mi}");
             }
+            if (casts) RtSunShadow.AddProp(inst, m);
             if (!m.Shimmer) builder.AddGlowTwin(inst, m, m.Skinned ? skin : null, frozen ? freezeAt : -1f);
             built.Add(new PropMesh(inst, m, skel));
         }
