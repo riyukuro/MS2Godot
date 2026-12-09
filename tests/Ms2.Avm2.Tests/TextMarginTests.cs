@@ -79,4 +79,45 @@ public class TextMarginTests
         tf = Field(text, "left", 0, 20, wrap: true, width: full + 4 + 1);
         Assert.That(tf.numLines, Is.GreaterThan(1), "and breaks once the right margin takes its room");
     }
+
+    [Test]
+    public void TextWidthAndAnAutoSizedBoxTakeTheLeftMargin()
+    {
+        // ParaWidth = lineOffsetX (indent + left margin) + line width, TextWidth its max, AutoSizeX width TextWidth + 2 gutters
+        // (sfr_render_03b.cpp:1710, :1741, :2409, :2417-2432)
+        double plain = Field("abc", "left", 0, 0).textWidth;
+        var tf = Field("abc", "left", 10, 0);
+        tf.autoSize = "left";
+        Assert.That(tf.textWidth, Is.EqualTo(plain + 10).Within(0.01));
+        Assert.That(tf.width, Is.EqualTo(tf.textWidth + 4).Within(0.01), "the box holds the margin and the text");
+        var last = tf.getCharBoundaries(2);
+        Assert.That(last.x + last.width, Is.LessThanOrEqualTo(tf.width - 2 + 0.01), "the last char stays inside the box");
+    }
+
+    [Test]
+    public void TextWidthAndAnAutoSizedBoxTakeTheRightMarginOfARightLine()
+    {
+        // a right or centred line's width counts the right margin (sfr_render_03b.cpp:1656-1660)
+        double plain = Field("12345", "right", 0, 0).textWidth;
+        var tf = Field("12345", "right", 0, 20);
+        tf.autoSize = "right";
+        Assert.That(tf.textWidth, Is.EqualTo(plain + 20).Within(0.01));
+        var last = tf.getCharBoundaries(4);
+        Assert.That(tf.width, Is.EqualTo(tf.textWidth + 4).Within(0.01));
+        Assert.That(last.x + last.width, Is.EqualTo(tf.width - 2 - 20).Within(0.01), "the last digit ends the margin in from the box's right");
+        Assert.That(Field("12345", "left", 0, 20).textWidth, Is.EqualTo(Field("12345", "left", 0, 0).textWidth).Within(0.01),
+            "a left line's width leaves the right margin out");
+    }
+
+    [Test]
+    public void AMarginIsTakenAsAnIntFrom0To720()
+    {
+        // leftMargin / rightMargin setters: Convert2Int32, then clamped to 0..720 (sfr_as3_13.cpp:1827-1844)
+        double At(object left) => Field("12345", "left", 0, 0) is var tf && Set(tf, left) ? tf.getCharBoundaries(0).x : 0;
+        static bool Set(AsTextField tf, object v) { tf.Format.leftMargin = v; return true; }
+        Assert.That(At("x"), Is.EqualTo(At(0)).Within(0.01), "NaN is 0");
+        Assert.That(At(4.7), Is.EqualTo(At(4)).Within(0.01), "a fraction is cut");
+        Assert.That(At(5000), Is.EqualTo(At(720)).Within(0.01), "720 at most");
+        Assert.That(At(-5), Is.EqualTo(At(0)).Within(0.01));
+    }
 }

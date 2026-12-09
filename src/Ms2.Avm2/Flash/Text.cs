@@ -559,7 +559,16 @@ public class AsTextField : AsInteractiveObject
     public string FontClass => FontName;
     public double FontSize => Size;
 
-    public double TextW() => Spans().Select(l => LineWidth(l.Line, l.Start)).DefaultIfEmpty(0).Max();
+    /// <summary>The widest line with its margins: a line starts at the left margin and a right or centred line's width counts
+    /// the right margin too (ParaWidth = lineOffsetX + LineWidth, sfr_render_03b.cpp:1656-1660, :1710, :1741; TextWidth its
+    /// max, :2409), the width textWidth reads and AutoSizeX sizes the box to (:2417-2432). An empty field is 0.</summary>
+    public double TextW()
+    {
+        if (Text.Length == 0) return 0;
+        double lm = MarginLeft, rm = (Format?.align as string)?.ToLowerInvariant() is "right" or "center" ? MarginRight : 0, w = 0;
+        foreach (var l in Spans()) w = Math.Max(w, lm + LineWidth(l.Line, l.Start) + rm);
+        return w;
+    }
     public double TextH()
     {
         if (Text.Length == 0) return 0;
@@ -1149,7 +1158,8 @@ public class AsTextField : AsInteractiveObject
     /// LineCursor.LeftMargin / RightMargin, sfr_render_03b.cpp:1995-1996; the word wrap test :1920-1922).</summary>
     public double MarginLeft => Margin(Format?.leftMargin);
     public double MarginRight => Margin(Format?.rightMargin);
-    static double Margin(object v) => v == null || Rt.IsNullish(v) ? 0 : Math.Max(0, Rt.ToNumber(v));
+    // the leftMargin / rightMargin setters take an Int32 (NaN 0, a fraction cut) clamped to 0..720 (sfr_as3_13.cpp:1827-1844)
+    static double Margin(object v) => v == null || Rt.IsNullish(v) ? 0 : Math.Clamp(Rt.ToInt32(v), 0, 720);
 
     static int LineOfChar(List<(string Line, int Start)> spans, int i)
     {
