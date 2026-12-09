@@ -136,13 +136,34 @@ public sealed class ModelBuilder
 
     ArrayMesh KeptMesh(ModelMesh m)
     {
-        if (keep == null) return BuildMesh(m);
+        if (keep == null) return OwnMesh(m);
         keep.Used.Add(m);
         if (keep.Meshes.TryGetValue(m, out var am)) { keep.Used.UnionWith(keep.MeshUses[m]); return am; }
         keep.Recording = new List<object>();
-        try { am = BuildMesh(m); }
+        try { am = OwnMesh(m); }
         finally { keep.MeshUses[m] = keep.Recording; keep.Recording = null; }
         return keep.Meshes[m] = am;
+    }
+
+    /// <summary>A model mesh's own mesh: <see cref="BuildMesh"/> with its defaults, or a shimmer mesh's
+    /// <see cref="ShimmerMesh"/>.</summary>
+    ArrayMesh OwnMesh(ModelMesh m) => m.Shimmer ? ShimmerMesh(m) : BuildMesh(m);
+
+    /// <summary>
+    /// A shimmer mesh in its field_lit SHIMMER form (<see cref="FieldShader"/>), as field entities draw it: the vertex
+    /// colours in CUSTOM0 and a COLOR of alpha 0, so the shader takes the material's own diffuse (no instance colour).
+    /// Drawn only on <see cref="Field.ShimmerLayer"/>, where it writes the scene's offset (ShimmerPass).
+    /// </summary>
+    public ArrayMesh ShimmerMesh(ModelMesh m)
+    {
+        var src = BuildMesh(m, skin: m.Skinned, instanceColor: true);
+        var arrays = src.SurfaceGetArrays(0);
+        arrays[(int)Mesh.ArrayType.Color] = new Color[((Vector3[])arrays[(int)Mesh.ArrayType.Vertex]).Length];
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)FieldCustomFormat(m));
+        mesh.SurfaceSetMaterial(0, src.SurfaceGetMaterial(0));
+        mesh.CustomAabb = src.CustomAabb;
+        return mesh;
     }
 
     /// <summary>
@@ -304,11 +325,12 @@ public sealed class ModelBuilder
             }
             if (m.Shimmer)
             {
-                // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693); no layer draws it here.
-                // STILL-OPEN: the client's shimmer pass bends the scene behind it (field_lit SHIMMER does for field statics
-                // and EffectInstance for effects); the character path has no shimmer form, so these draw nothing
-                mi.Layers = 0;
+                // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693): its field_lit SHIMMER
+                // form (ShimmerMesh) draws only on the shimmer layer, where ShimmerPass bends the scene behind it, as for
+                // field entities and effects
+                mi.Layers = Field.ShimmerLayer;
                 mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                ShimmerPass.Watch(mi, mi.GetAabb());
                 continue;
             }
             AddGlowTwin(mi, m, skin);

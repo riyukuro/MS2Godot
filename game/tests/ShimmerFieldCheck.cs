@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Godot;
+using Ms2.Formats.Model;
 using Ms2.Net.Packets;
 using Ms2Godot.World;
 
@@ -138,6 +139,7 @@ public partial class ShimmerFieldCheck : Node
         if (near != 3 || far != 1 || gone != 1) fails.Add($"ShimmerScale: boss near {near} (want 3), far {far}, gone {gone} (want 1)");
         var (bossDistance, bossSize) = f.ShimmerBossScale;
         if (bossDistance != 5000 || bossSize != 3) fails.Add($"boss shimmer constants {bossDistance} / {bossSize}, want 5000 / 3");
+        NpcShimmer(f);
         summary = $"shimmer field: {shimmer} shimmer draws, {other} other draws, mode {global.X}, option off {off} on {on}, {ShimmerPass.Seen} on screen";
         if (trigger >= 0)
         {
@@ -146,6 +148,34 @@ public partial class ShimmerFieldCheck : Node
             else { f.Triggers.Apply(new Maple2.PacketLib.Tools.ByteReader(Packet(trigger, false))); step = 1; wait = 0; return; }
         }
         Finish();
+    }
+
+    /// <summary>The one NPC model with a shimmer mesh (its bone-held PolyMesh): built as NpcLayer builds it, the mesh is a
+    /// shimmer draw (only the shimmer layer, the shimmer shader, a notifier), and its model is not baked (it keeps the skeleton route,
+    /// which moves the haze with its bone).</summary>
+    void NpcShimmer(Field f)
+    {
+        const string entry = "21/21430201/21430201_m_bluelapenta.nif";
+        if (!f.Packs.Exists(Ms2Godot.Net.NpcLayer.NpcArchive, entry)) { fails.Add($"npc model {entry} not in the data"); return; }
+        var mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), f.Packs);
+        var md = mb.LoadModel(Ms2Godot.Net.NpcLayer.NpcArchive, entry);
+        var node = mb.Build(md, "NpcShimmer");
+        AddChild(node);
+        int found = 0;
+        for (int i = 0; i < md.Meshes.Count; i++)
+        {
+            if (!md.Meshes[i].Shimmer) continue;
+            var mi = node.FindChild(ModelBuilder.MeshNodeName(md.Meshes[i]), true, false) as MeshInstance3D;
+            bool shader = false;
+            if (mi != null) foreach (var m in Materials(mi)) shader |= IsShimmer(m);
+            if (mi == null || mi.Layers != Field.ShimmerLayer || !shader || mi.GetNodeOrNull<VisibleOnScreenNotifier3D>("ShimmerWatch") == null)
+                fails.Add($"npc shimmer mesh {md.Meshes[i].Name}: layers {mi?.Layers:x}, shimmer shader {shader}, notifier {mi?.GetNodeOrNull("ShimmerWatch") != null}");
+            found++;
+        }
+        if (found == 0) fails.Add($"npc model {entry}: no shimmer mesh");
+        var refused = AnimBake.Compute(md, System.Array.Empty<(int, KfAnimation, int)>()).Refused;
+        if (refused == null) fails.Add("npc shimmer model: baked, its bone-held haze would stop moving");
+        node.QueueFree();
     }
 
     // the shimmer instances a TriggerFade.Switch left hidden (the headless renderer keeps no instance transforms)
