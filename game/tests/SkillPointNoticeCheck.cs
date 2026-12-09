@@ -7,8 +7,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/skill_point_notice.tscn, with game data): the reward notify's skill point button calls
 /// "onSkillLevelUp" and the client's UIRewardNotify::vfunc_28 (@0x141abe8b0, uirewardnotify.cpp:239) answers it with
-/// CUIService::OpenDialog(0x4f2d), the skill book, which opens only a closed dialog. The check calls the reward notify's callback
-/// as the movie does: the skill book opens; a second press leaves that same book open (it is not toggled shut); after it is closed
+/// CUIService::OpenDialog(0x4f2d), the skill book, which opens only a closed dialog. The check shows the skill point toast and clicks
+/// the movie's own button (m_notify.m_levelUp): the skill book opens; a second press leaves that same book open (it is not toggled shut); after it is closed
 /// the press opens it again. Quits with 0 when all of that holds, else 1.
 /// </summary>
 public partial class SkillPointNoticeCheck : Node
@@ -40,7 +40,28 @@ public partial class SkillPointNoticeDriver : Node
 
     Ms2.Ui.Hud.SkillBookTreeController Book() => (Ms2.Ui.Hud.SkillBookTreeController)hud.GetType().GetField("skillBook", Private).GetValue(hud);
     bool BookUp() => Book() is { IsClosed: false };
-    void Press() => rn.OnCallback("onSkillLevelUp", System.Array.Empty<object>());
+
+    /// <summary>A click on the movie's skill point button, as the player's: ButtonEvent buttonClick and MouseEvent click on m_notify.m_levelUp.</summary>
+    bool Press()
+    {
+        var host = rn.Host;
+        var button = host.Get(host.Get(host.Entity, "m_notify"), "m_levelUp");
+        if (Ms2.Avm2.Rt.IsNullish(button)) return false;
+        host.Invoke(button, "dispatchEvent", host.RT.Construct(host.RT.GetClass("scaleform.clik.events.ButtonEvent"), new object[] { "buttonClick" }));
+        host.Invoke(button, "dispatchEvent", host.RT.Construct(host.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
+        return true;
+    }
+
+    bool toastShown;
+
+    /// <summary>One press: shows the skill point toast, then clicks its button once the movie has it. False while the toast is not up yet.</summary>
+    bool PressWhenReady()
+    {
+        if (!toastShown) { rn.ShowSkillLevelUp(); toastShown = true; return false; }
+        if (!Press()) return false;
+        toastShown = false;
+        return true;
+    }
 
     public override void _Process(double delta)
     {
@@ -54,7 +75,12 @@ public partial class SkillPointNoticeDriver : Node
                 hud = h;
                 if (BookUp()) { Finish(false, "the skill book is open before the press"); return; }
                 rn = (Ms2.Ui.Hud.RewardNotifyController)hud.GetType().GetMethod("EnsureRewardNotify", Private).Invoke(hud, null);
-                Press();
+                wait = 0; stage = 10;
+                return;
+            }
+            case 10:                        // the toast is shown, then its button clicked
+            {
+                if (!PressWhenReady()) { if (++wait > 600) Finish(false, "the skill point button never came up"); return; }
                 wait = 0; stage = 1;
                 return;
             }
@@ -62,7 +88,12 @@ public partial class SkillPointNoticeDriver : Node
             {
                 if (!BookUp()) { if (++wait > 300) Finish(false, "the press did not open the skill book"); return; }
                 first = Book();
-                Press();                    // OpenDialog on an open dialog does nothing
+                wait = 0; stage = 11;
+                return;
+            }
+            case 11:                        // OpenDialog on an open dialog does nothing
+            {
+                if (!PressWhenReady()) { if (++wait > 600) Finish(false, "the skill point button never came up for the second press"); return; }
                 wait = 0; stage = 2;
                 return;
             }
@@ -78,7 +109,12 @@ public partial class SkillPointNoticeDriver : Node
             {
                 if (++wait < 30) return;
                 if (BookUp()) { Finish(false, "the book did not close"); return; }
-                Press();
+                wait = 0; stage = 12;
+                return;
+            }
+            case 12:
+            {
+                if (!PressWhenReady()) { if (++wait > 600) Finish(false, "the skill point button never came up after the close"); return; }
                 wait = 0; stage = 4;
                 return;
             }
