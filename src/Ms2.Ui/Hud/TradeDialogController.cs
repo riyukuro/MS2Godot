@@ -24,6 +24,14 @@ public sealed class TradeDialogController : UiController, ITradeDialog, IDragSlo
 {
     public override string Movie => "uitradedialogex";
     protected override string EntityMethod => "initData";
+    /// <summary>The own pc's move and skill keys (UIObject::vfunc_47, FUN_141901420, uitradedialogex.cpp:163 and :240): OnLoadInit takes them with the
+    /// dialog's UI id as the layer, the close (vfunc_67) and the unload give them back.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndSkill, UiId);
+
+    public bool KeysHeld => keys.Held;
+
+    public TradeDialogController() { Unloaded += keys.Give; }
+
     /// <summary>GetTypeName @0x141b271d0.</summary>
     public override string TypeName => "TradeDialogEx";
 
@@ -101,6 +109,7 @@ public sealed class TradeDialogController : UiController, ITradeDialog, IDragSlo
     /// </summary>
     public override void Close()
     {
+        keys.Give();
         if (closing) return;
         closing = true;
         Book?.SendClose();
@@ -174,6 +183,7 @@ public sealed class TradeDialogController : UiController, ITradeDialog, IDragSlo
     {
         closing = false;
         base.OnLoadComplete();
+        keys.Take();
         InitData();
     }
 

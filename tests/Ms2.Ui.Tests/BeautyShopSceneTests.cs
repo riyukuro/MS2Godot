@@ -8,6 +8,33 @@ namespace Ms2.Ui.Tests;
 
 public sealed class BeautyShopSceneTests
 {
+    /// <summary>FUN_141901390 (uibeautyshopscene.cpp Enter/Leave): the scene takes the own pc's move channel while it runs and gives it
+    /// back at the leave.</summary>
+    [Test]
+    public void TheSceneHoldsTheMoveKeyBetweenEnterAndLeave()
+    {
+        var s = new BeautyShopScene();
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        s.Enter();
+        Assert.That((s.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((true, true)));
+        s.Leave();
+        s.Leave();
+        Assert.That((s.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
+    /// <summary>vfunc_48 (uiscenegame.cpp:419-436) takes the channel on every enter, the cube route (OpenCubeSubScene,
+    /// functioncubeobject.cpp:1059-1070) included: a cube's sub scene holds the pc until the leave.</summary>
+    [Test]
+    public void TheCubeRouteHoldsTheMoveKeyBetweenEnterAndLeave()
+    {
+        var s = new BeautyShopScene();
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        s.EnterFromCube("x");
+        Assert.That((s.CubeId, s.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo(("x", true, true)));
+        s.Leave();
+        Assert.That((s.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
     /// <summary>OnMessage (@0x141ac84a0, uiscenegame.cpp:516-535): moveMyPC keeps the two ids, openDialog the UI id, setCubeID the cube.</summary>
     [Test]
     public void MessagesKeepWhatTheTalkAndTheCubeSend()

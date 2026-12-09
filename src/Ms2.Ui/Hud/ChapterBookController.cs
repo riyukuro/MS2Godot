@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// chapter's name for 5000 ms; the epilogue page the name, the closing text and the chapter's rewards. The movie's onHide ends
 /// it: the epilogue's rewards go to the reward notify and the chat, then the toasts are let through again.
 /// </summary>
-public sealed class ChapterBookController : UiController
+public class ChapterBookController : UiController
 {
     public override string Movie => "uichapterbook";
     protected override string EntityMethod => "alignment";
@@ -21,6 +21,21 @@ public sealed class ChapterBookController : UiController
 
     /// <summary>vfunc_48.</summary>
     public const int UiId = 0x4f37;
+
+    /// <summary>The page's hold on the key input layers: vfunc_2 (show, @0x140e0a7d0) is FUN_141901470(0, 0x4f37), the move and attack
+    /// channels, and vfunc_3 (hide, @0x140e0a800) gives them back (FUN_141901470(1, 0x4f37)). While it is up the own pc holds state
+    /// flag 0x20: no move, jump, cast or pickup key and a shut move gate, and the action keys are off.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndAttack, UiId);
+
+    /// <summary>FUN_140e0a850 / FUN_140e0a890 call vfunc_2: the page takes the layers as it opens.</summary>
+    public void Show() => keys.Take();
+
+    /// <summary>vfunc_3: the layers given back. The host calls it too when the page leaves without its onHide (the movie replaced
+    /// or unloaded), so no route leaves the own pc held.</summary>
+    public void Hide() => keys.Give();
+
+    /// <summary>The page holds the key layers.</summary>
+    public bool KeysHeld => keys.Held;
 
     /// <summary>The page's time on screen the client passes to setPrologue.</summary>
     public const int PrologueMilliseconds = 5000;
@@ -119,6 +134,7 @@ public sealed class ChapterBookController : UiController
             }
         }
         Prologue = 0; Epilogue = 0;
+        Hide();      // vfunc_3 (@0x140e0a800): the chapters forgotten, FUN_141901470(1, 0x4f37)
         Hidden?.Invoke();
         if (RewardNotify() is { } unblock) unblock.Block = false;    // UnblockToasts @0x141abf210
         return true;

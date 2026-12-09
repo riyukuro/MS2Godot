@@ -26,6 +26,14 @@ public sealed class MaidDialogController : UiController, IMessageBoxListener
 
     public override string Movie => "uimaiddialog";
     protected override string EntityMethod => "setData";
+    /// <summary>The own pc's move and skill keys (UIObject::vfunc_47, FUN_141901420, uimaiddialog.cpp:140 and :199): OnLoadInit takes them with the
+    /// dialog's UI id as the layer, the close (vfunc_67) and the unload give them back.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndSkill, UiId);
+
+    public bool KeysHeld => keys.Held;
+
+    public MaidDialogController() { Unloaded += keys.Give; }
+
     public override string TypeName => "MaidDialog";
     public override int LoadLayer => CommonDepth.Scene;     // m_2c = 0xc (uimaiddialog.cpp:111), visible during NpcTalk
 
@@ -142,6 +150,7 @@ public sealed class MaidDialogController : UiController, IMessageBoxListener
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        keys.Take();
         SetData();
     }
 
@@ -312,6 +321,7 @@ public sealed class MaidDialogController : UiController, IMessageBoxListener
     /// <summary>vfunc_67 (@0x1412d71f0): the ids are cleared, then UIDialog's close.</summary>
     public override void Close()
     {
+        keys.Give();
         if (IsClosed) return;
         NpcObjectId = 0;
         MaidUid = 0;

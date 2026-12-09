@@ -176,6 +176,18 @@ public class ObjectStoreDialogTests
         Assert.That((r.C.Key, r.C.ItemType), Is.EqualTo(("", 0)));
     }
 
+    /// <summary>FUN_141901390 (uiobjectstoredialog.cpp:177 and :161): the store's load takes the own pc's move channel with the
+    /// dialog's UI id as the layer and the close gives it back; the attack channel stays free.</summary>
+    [Test, GameData]
+    public void TheStoreHoldsTheMoveKeyUntilItCloses()
+    {
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        var r = Open(DataSets.Var);
+        Assert.That((r.C.KeysHeld, KeyInput.Shared.MoveHeld, KeyInput.Shared.AttackHeld), Is.EqualTo((true, true, false)));
+        r.C.Close();
+        Assert.That((r.C.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
     [Test, GameData]
     public void AStoredItemShowsInItsSlotAndWithdrawsLikeTheBanks()
     {

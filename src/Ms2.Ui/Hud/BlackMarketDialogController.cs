@@ -22,6 +22,12 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
 {
     public override string Movie => "uiblackmarketdialog";
     protected override string EntityMethod => "onProcessKey";
+    /// <summary>The own pc's move and skill keys (UIObject::vfunc_47, FUN_141901420, uiblackmarketdialog.cpp:148 and :218): OnLoadInit takes them with the
+    /// dialog's UI id as the layer, the close (vfunc_67) and the unload give them back.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndSkill, 0x4e97);
+
+    public bool KeysHeld => keys.Held;
+
     /// <summary>GetTypeName.</summary>
     public override string TypeName => "BlackMarketDialog";
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uiblackmarketdialog.cpp:104)
@@ -96,6 +102,7 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
 
     public BlackMarketDialogController(BlackMarketBook book)
     {
+        Unloaded += keys.Give;
         Book = book;
         search = new SearchPage(this);
         register = new RegisterPage(this);
@@ -147,6 +154,7 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        keys.Take();
         if (!FeatureEnabled(0x15)) Host.SetChildVisible("m_radioMeso", false);
         if (FeatureEnabled(0xf4))
         {
@@ -198,6 +206,7 @@ public sealed class BlackMarketDialogController : UiController, IBlackMarketDial
     /// <summary>vfunc_67 (@0x1418cf680): the base close, no page, each page's vfunc_2, SendNpcTalkMode0.</summary>
     public override void Close()
     {
+        keys.Give();
         base.Close();
         curPage = -1;
         search.Shutdown();

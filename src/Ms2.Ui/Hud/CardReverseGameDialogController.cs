@@ -67,10 +67,19 @@ public sealed class CardReverseGameDialogController : UiController
 
     bool Loaded => Host?.Entity != null && !IsClosed;
 
+    /// <summary>The own pc's move and attack keys: OnLoadInit takes them (uicardreversegamedialog.cpp:161: FUN_141901470(0, 0x4f02)),
+    /// the close and the unload give them back (vfunc_67, :141: FUN_141901470(1, 0x4f02)).</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.MoveAndAttack, UiId);
+
+    public bool KeysHeld => keys.Held;
+
+    public CardReverseGameDialogController() { Unloaded += keys.Give; }
+
     /// <summary>OnLoadInit (@0x140f26cd0): the lists and counters reset, then CardReverseGame 0.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        keys.Take();
         shuffled = new List<Card>();
         deck.Clear();
         bindSeq = 0;
@@ -83,6 +92,7 @@ public sealed class CardReverseGameDialogController : UiController
     /// <summary>vfunc_67 (the close): every bound slot is destroyed.</summary>
     public override void Close()
     {
+        keys.Give();
         ReleaseBinds();
         base.Close();
     }

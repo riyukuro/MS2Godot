@@ -26,6 +26,26 @@ public sealed class ObjectStoreDialogController : StoreDialogController
     public new const string Bag = "ObjectStoreDialog";
 
     protected override int DialogId => UiId;
+
+    /// <summary>The own pc's move key (FUN_141901390, uiobjectstoredialog.cpp:177 and :161): OnLoadInit takes it with the dialog's UI
+    /// id as the layer, the close (vfunc_67) gives it back.</summary>
+    readonly KeyLayerHold keys = new(KeyLayerHold.Move, UiId);
+
+    public bool KeysHeld => keys.Held;
+
+    public ObjectStoreDialogController() { Unloaded += keys.Give; }
+
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        keys.Take();
+    }
+
+    public override void Close()
+    {
+        keys.Give();
+        base.Close();
+    }
     protected override string BagId => Bag;
 
     /// <summary>m_190: the store key (the cube's id).</summary>

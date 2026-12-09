@@ -86,6 +86,19 @@ public class ManufactureDialogTests
         }
     }
 
+    /// <summary>UIObject::vfunc_47 (uimanufacturedialog.cpp:265, :273): the load takes the own pc's move and skill channels (the
+    /// skill channel, the quick-slot block, is not ported), the close gives them back.</summary>
+    [Test]
+    [GameData]
+    public void TheDialogHoldsTheOwnPcUntilItCloses()
+    {
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        var d = new Dlg(Maid(MaidId()));
+        Assert.That((d.C.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((true, true)));
+        d.C.Close();
+        Assert.That((d.C.KeysHeld, KeyInput.Shared.MoveHeld), Is.EqualTo((false, false)));
+    }
+
     /// <summary>OnLoadComplete fills m_scrollList with one row per recipe of the maid's group and selects the last one the
     /// level reaches.</summary>
     [Test]

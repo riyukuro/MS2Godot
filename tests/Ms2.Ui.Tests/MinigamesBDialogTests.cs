@@ -363,6 +363,34 @@ public class MinigamesBDialogTests
         Assert.That(c.Binds, Has.Count.EqualTo(2));
     }
 
+    static bool Both => KeyInput.Shared.MoveHeld && KeyInput.Shared.AttackHeld;
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void CardReverseHoldsTheOwnPcFromItsLoadUntilItIsClosed(string set)
+    {
+        var c = new CardReverseGameDialogController { Send = _ => true };
+        Assert.That(KeyInput.Shared.MoveHeld, Is.False);
+        Load(c, out _);
+        Assert.That((c.KeysHeld, Both), Is.EqualTo((true, true)), "OnLoadInit takes FUN_141901470(0, 0x4f02)");
+        c.Close();
+        Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld, KeyInput.Shared.AttackHeld), Is.EqualTo((false, false, false)));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void BlueMarbleHoldsTheOwnPcFromItsLoadMessageUntilItIsClosed(string set)
+    {
+        var c = new BlueMarbleGameDialogController();
+        Load(c, out _);
+        Assert.That(c.KeysHeld, Is.False, "the load of the movie takes nothing: the 0xe5 kind 0 message does");
+        c.OnMessage(new MapleopolyMessage(MapleopolyMessage.Load, 0, 0, 0, 0, Array.Empty<MapleopolyCell>(), 0, 0, 0, 0, 0, 0));
+        Assert.That((c.KeysHeld, Both), Is.EqualTo((true, true)));
+        c.OnMessage(new MapleopolyMessage(MapleopolyMessage.Load, 1, 0, 0, 0, Array.Empty<MapleopolyCell>(), 0, 0, 0, 0, 0, 0));
+        c.Close();
+        Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld, KeyInput.Shared.AttackHeld), Is.EqualTo((false, false, false)), "one give frees the layer a second load message did not take twice");
+    }
+
     [TestCaseSource(nameof(Sets))]
     [GameData]
     public void BlueMarbleLoadsAndTheMovieCloseAsksFirst(string set)
