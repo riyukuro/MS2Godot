@@ -12,8 +12,11 @@ namespace Ms2.Ui;
 /// the current record's or its state changed (the state manager's vfunc_22 is State's, 0, for StateFloat); an unsent
 /// current record goes out first (vfunc_0, :510-526). A record carries the state, the point, the rotation, the move input
 /// (zero while the guide is busy at the edge of the build cells, :446-447), no speed (m_pos48 ZERO, :438), the camera mode
-/// type, the target yaw, the server tick it was made at and m_nA0 unset. A busy guide's record never equals its input, so
-/// a guide held at the edge makes a record each tick, as the client does.
+/// type, the target yaw, the server tick it was made at and m_nA0 unset.
+/// Deviation: in the client a busy guide's record holds no input and so never equals the held one: a move key pressed while
+/// the guide is already at the edge makes a record each tick and the last one goes out (vfunc_126, :446-447 with vfunc_0);
+/// with no frame cap that is a GuideObjectSync per frame. Here a busy guide whose current record already holds the zeroed input keeps that record: the guide does not
+/// move, so the dropped records carried nothing new. Every other record is made as the client makes it.
 /// Two records, reused; no allocation per tick.
 /// </summary>
 public sealed class GuideSyncRecorder
@@ -51,11 +54,12 @@ public sealed class GuideSyncRecorder
             times[current] += seconds;
             if (!sent[current] && (int)(times[current] * 1000f) >= TrafficLimitMs) send = Flush(out recordTick);
         }
-        if (current >= 0 && inputs[current] == moveInput && records[current].State == state) return send;
+        var input = busy ? Vector3.Zero : moveInput;
+        if (current >= 0 && records[current].State == state
+            && (inputs[current] == moveInput || busy && inputs[current] == input)) return send;   // busy: see the deviation above
         if (current >= 0 && !sent[current]) send = Flush(out recordTick);
         int next = current == 0 ? 1 : 0;
         var r = records[next];
-        var input = busy ? Vector3.Zero : moveInput;
         r.State = state;
         r.SubState = 0;
         r.Position = new Vector3S((short)position.X, (short)position.Y, (short)position.Z);

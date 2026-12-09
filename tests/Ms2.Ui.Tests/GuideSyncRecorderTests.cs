@@ -57,17 +57,50 @@ public class GuideSyncRecorderTests
     }
 
     [Test]
-    public void ABusyGuideSendsNoInputAndARecordEachTick()
+    public void ABusyGuideSendsNoInputAndKeepsItsRecord()
     {
         var r = new GuideSyncRecorder();
         Assert.That(Tick(r, Up, busy: true), Is.Null);
         Assert.That(r.Current.Animation, Is.EqualTo(9), "busy: m_pos3c zero");
-        for (int i = 0; i < 5; i++)
+        var made = r.Current;
+        for (int i = 0; i < 6; i++) Assert.That(Tick(r, Up, busy: true), Is.Null, "the zeroed input is the record's: no new one");
+        Assert.That(r.Current, Is.SameAs(made));
+        var rec = Tick(r, Up, busy: true);
+        Assert.That(rec, Is.SameAs(made), "the busy record goes out at its own limit");
+        Assert.That(rec.Animation, Is.EqualTo(9));
+        for (int i = 0; i < 20; i++) Assert.That(Tick(r, Up, busy: true), Is.Null, "and not again");
+    }
+
+    [Test]
+    public void AKeyHeldAgainstTheBuildCellEdgeSendsNoRecordPerFrame()
+    {
+        var c = CubeLiftStepTests.BuildMode(new CubeLiftStepTests.Owner { Point = CubeLiftStepTests.At(11, 11, 1) }, CubeLiftStepTests.Plot());
+        for (int i = 0; i < 600 && System.Math.Abs(c.Guide.RiseSpeed) > 0f; i++) c.FloatStep(1.0 / 60);
+        var r = new GuideSyncRecorder();
+        StateSync Step(Vector3 input, Vector3 world)
         {
-            var rec = Tick(r, Up, busy: true);
-            Assert.That(rec, Is.Not.Null, "the busy record never equals the input: a new one each tick, the last one sent");
-            Assert.That(rec.Animation, Is.EqualTo(9));
+            c.FloatStep(1.0 / 60, input, world);
+            return r.Tick(1f / 60f, CubeCraftState.GuideFloatState, input, c.Guide.Busy, c.Guide.Position, 0f, 2, 1000, out _);
         }
+        // fly east to the plot's last column and on against it (the record made in flight keeps the key), let go there,
+        // then press the key again: the guide is busy from the first frame, so its record would hold no input
+        for (int i = 0; i < 180; i++) Step(Vector3.UnitY, Vector3.UnitX);
+        Assert.That(c.Guide.Busy, Is.True, "held against the edge");
+        for (int i = 0; i < 20; i++) Step(Vector3.Zero, Vector3.Zero);
+        Assert.That(c.Guide.Busy, Is.False);
+        int sent = 0;
+        for (int i = 0; i < 60; i++)
+            if (Step(Vector3.UnitY, Vector3.UnitX) is { } rec)
+            {
+                sent++;
+                Assert.That(rec.Animation, Is.EqualTo(9), "a busy guide's record has no input");
+            }
+        Assert.That(c.Guide.Busy, Is.True);
+        Assert.That(sent, Is.LessThanOrEqualTo(1), "a key pressed again at the edge makes no record each frame");
+        // turned back west the guide moves again and a record with the input is made at once
+        Step(-Vector3.UnitY, -Vector3.UnitX);
+        Assert.That(c.Guide.Busy, Is.False);
+        Assert.That(r.Current.Animation, Is.Not.EqualTo(9), "the new input is recorded");
     }
 
     [Test]
