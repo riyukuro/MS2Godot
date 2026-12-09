@@ -26,6 +26,7 @@
     <Compile Include="../../game/scripts/PrecompiledImage.cs" Link="game/PrecompiledImage.cs" />
     <!-- the ray traced shadow's caster set, capsule and gate, which name no Godot type -->
     <Compile Include="../../game/scripts/RtCasters.cs" Link="game/RtCasters.cs" />
+    <Compile Include="../../game/scripts/RtAoMath.cs" Link="game/RtAoMath.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

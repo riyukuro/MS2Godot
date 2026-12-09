@@ -76,6 +76,8 @@ render_mode ambient_light_disabled, specular_disabled, blend_add, depth_draw_nev
 render_mode ambient_light_disabled, specular_disabled, blend_mix, depth_draw_never, MS2_CULL;
 #else
 render_mode ambient_light_disabled, specular_disabled, MS2_CULL;
+// the opaque form: in the depth prepass, so it takes the ray traced ambient occlusion
+#define OPAQUE
 #endif
 #endif
 #endif
@@ -143,6 +145,10 @@ global uniform float ms2_sun_shadow;
 // ms2_sun_vis (0 blocked, 1 lit, traced from the depth prepass); the shadow map then draws only the moving casters
 global uniform float ms2_sun_rt;
 global uniform sampler2D ms2_sun_vis : filter_nearest;
+// 1 while the ray traced ambient occlusion runs (RtAo.cs): ms2_ao holds per screen pixel the share of the ambient light
+// that reaches the surface there (1 open, toward 0 in corners, under props and characters), traced from the depth prepass
+global uniform float ms2_ao_rt;
+global uniform sampler2D ms2_ao : filter_nearest;
 uniform vec3 mat_ambient = vec3(0.7058824);
 uniform vec3 mat_diffuse = vec3(0.7058824);
 uniform sampler2D glow_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -361,6 +367,23 @@ void fragment() {
 	ms2_light(world_pos, normalize(world_normal), amb, dif, lit, lit0);
 	vec3 c = lit * t.rgb;
 	vec3 c0 = lit0 * t.rgb;
+#ifdef OPAQUE
+#ifndef CASTER
+	// the ray traced ambient occlusion (the opaque form only, the one in the depth it traces from): the ambient terms lose
+	// their occluded share, the world ambient and the sun's ambient (all of it in the sun's shadow, its 1 - N.L part in
+	// the sun); the sun's direct term, the point lights, emission, glow and specular keep theirs
+	if (ms2_ao_rt > 0.5) {
+		ivec2 ao_p = ivec2(FRAGCOORD.xy);
+		if (all(lessThan(ao_p, textureSize(ms2_ao, 0)))) {
+			float occ = 1.0 - texelFetch(ms2_ao, ao_p, 0).r;
+			float ao_ndl = max(dot(normalize(world_normal), -ms2_sun_dir), 0.0);
+			vec3 amb0 = ms2_ambient * amb + dif * ms2_sun_ambient;
+			c -= occ * (amb0 - dif * ms2_sun_ambient * ao_ndl) * t.rgb;
+			c0 -= occ * amb0 * t.rgb;
+		}
+	}
+#endif
+#endif
 	if (has_glow) {
 		vec3 g = texture(glow_tex, glow_uv).rgb;
 		c += g;

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Godot;
 using Godot.Collections;
 using Ms2.Formats.Model;
@@ -10,13 +9,13 @@ namespace Ms2Godot;
 /// <summary>
 /// The ray traced sun shadow (the "RT shadows" option, <see cref="Settings.RtShadows"/>, off by default) for the field's
 /// static casters. The copies of <see cref="RtCasterSet"/> (FieldBuilder gives them no shadow map rows then) are bottom-level
-/// structures built once at load under one top-level structure. Each frame, after the depth prepass, <see cref="RtSunPass"/>
-/// traces one ray per pixel from the depth buffer toward the sun, out to the sun's shadow distance with the map's fade, and
-/// writes the visibility (0 blocked, 1 lit) into a screen-sized texture that field_lit's light() reads (global ms2_sun_vis,
-/// switched by ms2_sun_rt). The sun keeps its shadow map for everything that moves (characters, props, actors, and static
-/// copies a runtime state hides or moves); field_lit takes the darker of the two terms. With the option off, or on a device
-/// without ray queries, none of this is made and the field draws as before.
-/// Adapted in part from MapLoader (mettaursp): the static scene as one acceleration structure per mesh plus instances.
+/// structures built once at load under one top-level structure (<see cref="RtStructure"/>, shared with the ray traced
+/// ambient occlusion). Each frame, after the depth prepass, <see cref="RtSunPass"/> traces one ray per pixel from the depth
+/// buffer toward the sun, out to the sun's shadow distance with the map's fade, and writes the visibility (0 blocked, 1 lit)
+/// into a screen-sized texture that field_lit's light() reads (global ms2_sun_vis, switched by ms2_sun_rt). The sun keeps
+/// its shadow map for everything that moves (characters, props, actors, and static copies a runtime state hides or moves);
+/// field_lit takes the darker of the two terms. With the option off, or on a device without ray queries, none of this is
+/// made and the field draws as before.
 /// </summary>
 public partial class RtSunShadow : Node
 {
@@ -37,40 +36,21 @@ public partial class RtSunShadow : Node
     public Texture2Drd Visibility { get; } = new();
     readonly DirectionalLight3D sun;
     readonly float far, fadeStart;
-    readonly List<Texture2D> held = new();   // the cutout base maps, kept alive while the pass samples them
     Rid shown;
     bool live;
 
     public RtSunShadow() { }
 
-    /// <summary>The shadow of a built field: <paramref name="set"/> placed under <paramref name="world"/> (FieldBuilder.World),
-    /// the sun's direction and shadow distance from <paramref name="sun"/> (the field sets the distance once, before this),
-    /// the cutouts' base maps from <paramref name="baseTexture"/>.</summary>
-    public RtSunShadow(RtCasterSet set, Node3D world, DirectionalLight3D sun, Func<ModelMesh, Texture2D> baseTexture)
+    /// <summary>The shadow of a built field: its static casters in <paramref name="structure"/> (RtStructure.ForField), the
+    /// sun's direction and shadow distance from <paramref name="sun"/> (the field sets the distance once, before this).</summary>
+    public RtSunShadow(RtStructure structure, DirectionalLight3D sun)
     {
         Name = "RtSunShadow";
         this.sun = sun;
         far = sun.DirectionalShadowMaxDistance;
         fadeStart = sun.DirectionalShadowFadeStart;
-        var sw = Stopwatch.StartNew();
-        // the field build, with the option on only: one render thread wait per distinct cutout base map (Tria: 1), kept here
-        var rids = new System.Collections.Generic.Dictionary<Texture2D, Rid>(ReferenceEqualityComparer.Instance);
-        var scene = RtScene.Build(set, world.GlobalTransform, m =>
-        {
-            var t = baseTexture(m);
-            if (t == null) return default;
-            if (rids.TryGetValue(t, out var known)) return known;
-            held.Add(t);
-            return rids[t] = RenderingServer.TextureGetRdTexture(t.GetRid());
-        });
-        scene.PrepMs = sw.Elapsed.TotalMilliseconds;
-        var root = world.GetTree()?.Root;
-        var size = root?.Size ?? new Vector2I(1920, 1080);
-        float scale = Math.Max(root?.Scaling3DScale ?? 1f, 1f);
-        var screen = DisplayServer.ScreenGetSize();
-        var vis = new Vector2I(Math.Max((int)(size.X * scale), screen.X), Math.Max((int)(size.Y * scale), screen.Y));
         Pass = new RtSunPass();
-        Pass.Start(scene, vis);
+        Pass.Start(structure, structure.ScreenSize);
         Current = this;
     }
 
@@ -213,51 +193,20 @@ public sealed class RtScene
 }
 
 /// <summary>
-/// The ray traced sun visibility pass (a compositor effect on the field camera, after the depth prepass). Render thread,
-/// except <see cref="Start"/>, <see cref="SetSun"/>, <see cref="Retire"/>, <see cref="Release"/> and the checks'
-/// <see cref="Probe"/> / <see cref="Pick"/> / <see cref="ReadVisibility"/>, which hand their work over under a lock or queue it there.
+/// The ray traced sun visibility pass (a compositor effect on the field camera, after the depth prepass), tracing the
+/// field's <see cref="RtStructure"/>. Render thread, except <see cref="Start"/>, <see cref="SetSun"/>, <see cref="Retire"/>,
+/// <see cref="Release"/> and the checks' <see cref="Probe"/> / <see cref="Pick"/> / <see cref="ReadVisibility"/>, which hand
+/// their work over under a lock or queue it there.
 /// </summary>
 public partial class RtSunPass : CompositorEffect
 {
-    const string Trace = @"
-#extension GL_EXT_ray_query : require
-#extension GL_EXT_nonuniform_qualifier : require
-layout(set = 0, binding = 0) uniform accelerationStructureEXT fieldAs;
+    const string FrameBlock = @"
 layout(set = 0, binding = 4, std140) uniform Frame { mat4 inv_proj; mat4 cam; vec4 to_sun; vec4 params; } f;
-layout(set = 0, binding = 5, std430) restrict readonly buffer Cuts { uvec4 cut[]; };
-layout(set = 0, binding = 6, std430) restrict readonly buffer Uvs { vec2 cut_uv[]; };
-layout(set = 0, binding = 7, std430) restrict readonly buffer Idx { uint cut_idx[]; };
-layout(set = 0, binding = 8) uniform sampler2D base_tex[TEXTURES];
-
 // to_sun.w: the shadow's fade start (a share of the distance); params: xy the view size, z the shadow distance, w the
 // probe's or pick's record count
-
-// field_lit's alpha test on a cutout's base map: the hit counts unless the test discards the pixel there
-bool kept(uint rec, uint prim, vec2 bc) {
-	uvec4 a = cut[rec * 2u];
-	uvec4 b = cut[rec * 2u + 1u];
-	uint k = a.y + prim * 3u;
-	vec2 uv = cut_uv[a.x + cut_idx[k]] * (1.0 - bc.x - bc.y) + cut_uv[a.x + cut_idx[k + 1u]] * bc.x + cut_uv[a.x + cut_idx[k + 2u]] * bc.y;
-	float al = textureLod(base_tex[nonuniformEXT(a.z & 0xFFFFFFu)], uv, 0.0).a * uintBitsToFloat(b.x);
-	uint clip = a.z >> 24;
-	float r = uintBitsToFloat(a.w);
-	return !((clip & 1u) != 0u && al > r || (clip & 2u) != 0u && al < r || (clip & 4u) != 0u && al == r);
-}
-
-bool blocked(vec3 o, vec3 dir, float reach) {
-	rayQueryEXT q;
-	rayQueryInitializeEXT(q, fieldAs, gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, o, 0.0, dir, reach);
-	while (rayQueryProceedEXT(q)) {
-		if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT
-			&& kept(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false), rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false))) {
-			rayQueryConfirmIntersectionEXT(q);
-		}
-	}
-	return rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT;
-}
 ";
 
-    const string Screen = @"
+    const string Screen = FrameBlock + @"
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(set = 0, binding = 2) uniform sampler2D depth_tex;
 layout(set = 0, binding = 3, r8) uniform restrict writeonly image2D vis;
@@ -299,7 +248,7 @@ void main() {
 }
 ";
 
-    const string ProbeCode = @"
+    const string ProbeCode = FrameBlock + @"
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 // two records a ray: its origin, then its direction and reach (reach 0: toward the sun, unbounded)
 layout(set = 0, binding = 9, std430) restrict readonly buffer Points { vec4 point[]; };
@@ -313,7 +262,7 @@ void main() {
 }
 ";
 
-    const string PickCode = @"
+    const string PickCode = FrameBlock + @"
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 layout(set = 0, binding = 2) uniform sampler2D depth_tex;
 // a pixel a record (xy); out: the world position of the surface drawn there (w 1), or w 0 for the sky
@@ -347,16 +296,13 @@ void main() {
     }
 
     RenderingDevice rd;
-    RtScene scene;
+    RtStructure st;
     Vector2I visSize;
     volatile int setup;   // 0 waiting, 1 ready, -1 failed
-    Rid shader, pipe, probeShader, probePipe, pickShader, pickPipe, fieldTlas, vertexBuf, indexBuf, cutBuf, uvBuf, idxBuf, ubo, sampler, white, vis;
-    readonly List<Rid> blas = new();
-    readonly List<Rid> shapeBuffers = new();
+    Rid shader, pipe, probeShader, probePipe, pickShader, pickPipe, ubo, vis;
     Vector3 toSun = Vector3.Up;
     float far = 4000f, fade = 0.8f;
     Rid set, setDepth, setVis;
-    int textureSlots;
     readonly byte[] uboBytes = new byte[160];
     readonly float[] uboFloats = new float[40];
 
@@ -367,14 +313,18 @@ void main() {
     /// <summary>The visibility texture the pass writes (main thread reads it to bind ms2_sun_vis).</summary>
     public Rid Visibility { get { lock (gate) return visOut; } }
 
-    /// <summary>Load figures, set on the render thread once the structures are built.</summary>
-    public double BuildGpuMs, PrepMs, VramMb;
-    public int BlasCount, InstanceCount;
-    public long TriangleCount;
+    /// <summary>The structure's load figures (<see cref="RtStructure"/>, set on the render thread once it is built).</summary>
+    public double BuildGpuMs => st?.BuildGpuMs ?? 0;
+    public double PrepMs => st?.PrepMs ?? 0;
+    public double VramMb => st?.VramMb ?? 0;
+    /// <summary>The structure build's CPU time on the render thread (the GPU time follows in <see cref="BuildGpuMs"/>).</summary>
+    public double BuildCpuMs => st?.BuildCpuMs ?? 0;
+    public int BlasCount => st?.BlasCount ?? 0;
+    public int InstanceCount => st?.InstanceCount ?? 0;
+    public long TriangleCount => st?.TriangleCount ?? 0;
     /// <summary>Per-frame GPU time sum (ms) and frame count of the visibility pass.</summary>
     public double PassGpuMs;
     public int PassFrames;
-    ulong lastMemory;
     // the GPU times are taken over the first frames alone: the device reports a frame's timestamps a few frames later
     const int TimedFrames = 240, ReadLag = 8;
     int readsLeft = TimedFrames + ReadLag;
@@ -386,139 +336,31 @@ void main() {
         AccessResolvedDepth = true;   // with multisampling the pass reads the resolved depth
     }
 
-    /// <summary>Main thread: the structures are built on the render thread in the pass's first callback (inside a frame,
-    /// so the device times the build like the per-frame work).</summary>
-    public void Start(RtScene s, Vector2I size)
+    /// <summary>Main thread: the pass traces <paramref name="s"/>, which it holds until <see cref="Release"/>; the structures
+    /// are built on the render thread in the first callback that needs them.</summary>
+    public void Start(RtStructure s, Vector2I size)
     {
-        scene = s;
+        st = s;
+        s.Acquire();
         visSize = size;
-        PrepMs = s.PrepMs;
     }
-
-    const RenderingDevice.BufferCreationBits AsInput = RenderingDevice.BufferCreationBits.DeviceAddressBit | RenderingDevice.BufferCreationBits.AccelerationStructureBuildInputReadOnlyBit;
 
     void Init()
     {
-        if (setup != 0 || scene == null) return;
-        rd = RenderingServer.GetRenderingDevice();
-        if (rd == null || !rd.HasFeature(RenderingDevice.Features.RayQuery)) { Fail("no ray query"); return; }
-        var sw = Stopwatch.StartNew();
-        ulong before = rd.GetMemoryUsage(RenderingDevice.MemoryType.Total);
-        textureSlots = 1;
-        while (textureSlots < Math.Max(scene.CutTextures.Length, 1)) textureSlots <<= 1;
-        if (textureSlots > 1024) { Fail($"{scene.CutTextures.Length} cutout textures"); return; }
-        if (!Compile(Screen, out shader, out pipe)) { Fail("shader"); return; }
-        rd.CaptureTimestamp("rt shadow build start");
-        if (scene.VertexCount > 0)
-        {
-            vertexBuf = rd.VertexBufferCreate((uint)scene.Vertices.Length, scene.Vertices, AsInput);
-            indexBuf = rd.IndexBufferCreate((uint)(scene.Indices.Length / 4), RenderingDevice.IndexBufferFormat.Uint32, scene.Indices, false, AsInput);
-        }
-        var instances = new Array<RDAccelerationStructureInstance>();   // perf-ok: once per field load
-        for (int mi = 0; mi < scene.MeshIndexCount.Length; mi++)
-        {
-            using var g = new RDAccelerationStructureGeometry
-            {
-                VertexBuffer = vertexBuf, VertexOffset = 0, VertexCount = (uint)scene.VertexCount, VertexStride = 12,
-                VertexFormat = RenderingDevice.DataFormat.R32G32B32Sfloat,
-                IndexBuffer = indexBuf, IndexOffset = (uint)(scene.MeshIndexOffset[mi] * 4), IndexCount = (uint)scene.MeshIndexCount[mi],
-                Flags = scene.MeshCutout[mi] ? 0 : RenderingDevice.AccelerationStructureGeometryFlagBits.OpaqueBit,
-            };
-            var b = rd.BlasCreate(new Array<RDAccelerationStructureGeometry> { g }, RenderingDevice.AccelerationStructureFlagBits.PreferFastTraceBit);   // perf-ok: once per distinct mesh, at load
-            rd.BlasBuild(b);
-            blas.Add(b);
-        }
-        for (int i = 0; i < scene.InstanceMesh.Length; i++)
-            instances.Add(new RDAccelerationStructureInstance
-            {
-                Blas = blas[scene.InstanceMesh[i]], Transform = scene.InstanceTransforms[i], Mask = 0xFF,
-                Flags = RenderingDevice.AccelerationStructureInstanceFlagBits.TriangleFacingCullDisableBit,
-                HitSbtRange = 1L << 32, Id = (uint)scene.InstanceCut[i],
-            });
-        // a field with no caster still gets a structure: one triangle out of every ray's mask
-        if (instances.Count == 0) instances.Add(Hidden(Solid(new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 }, new[] { 0, 1, 2 }, 9)));
-        fieldTlas = rd.TlasCreate((uint)instances.Count, RenderingDevice.AccelerationStructureFlagBits.PreferFastTraceBit);
-        rd.TlasBuild(fieldTlas, instances);
-        foreach (var inst in instances) inst.Dispose();
-        rd.CaptureTimestamp("rt shadow build end");
-
-        cutBuf = rd.StorageBufferCreate((uint)scene.Cuts.Length, scene.Cuts);
-        uvBuf = rd.StorageBufferCreate((uint)scene.CutUvs.Length, scene.CutUvs);
-        idxBuf = rd.StorageBufferCreate((uint)scene.CutIndices.Length, scene.CutIndices);
+        if (setup != 0 || st == null) return;
+        if (!st.Ready()) { if (st.Failed) setup = -1; return; }
+        rd = st.Device;
+        if (!st.Compile(Screen, out shader, out pipe)) { Fail("shader"); return; }
         ubo = rd.UniformBufferCreate((uint)uboBytes.Length, uboBytes);
-        sampler = rd.SamplerCreate(new RDSamplerState
-        {
-            MinFilter = RenderingDevice.SamplerFilter.Linear, MagFilter = RenderingDevice.SamplerFilter.Linear,
-            RepeatU = RenderingDevice.SamplerRepeatMode.Repeat, RepeatV = RenderingDevice.SamplerRepeatMode.Repeat,
-        });
-        white = rd.TextureCreate(new RDTextureFormat { Format = RenderingDevice.DataFormat.R8G8B8A8Unorm, Width = 1, Height = 1, UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.CanUpdateBit }, new RDTextureView(), new Array<byte[]> { new byte[] { 255, 255, 255, 255 } });   // perf-ok: once per field load
         NewVis(visSize);
-        BlasCount = blas.Count;
-        InstanceCount = scene.InstanceMesh.Length;
-        TriangleCount = scene.Triangles;
-        BuildCpuMs = sw.Elapsed.TotalMilliseconds;
-        lastMemory = rd.GetMemoryUsage(RenderingDevice.MemoryType.Total);
-        VramMb = (lastMemory - before) / (1024.0 * 1024.0);
-        scene.Vertices = scene.Indices = null;   // on the device now
         setup = 1;
-        GD.Print($"rt shadow: {BlasCount} meshes, {InstanceCount} instances, {TriangleCount} triangles, {scene.CutTextures.Length} cutout maps; prep {PrepMs:F1} ms, build {BuildCpuMs:F1} ms cpu, device memory +{VramMb:F1} MB");
     }
-
-    /// <summary>The structure build's CPU time on the render thread (the GPU time follows in <see cref="BuildGpuMs"/>).</summary>
-    public double BuildCpuMs;
 
     void Fail(string why)
     {
-        GD.PushError("rt shadow: " + why);
         setup = -1;
         // later fields build the full shadow map rows; this one keeps the map's moving casters only
-        RtSunShadow.Device.PassFailed();
-    }
-
-    bool Compile(string body, out Rid sh, out Rid pl)
-    {
-        sh = pl = default;
-        var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource
-        {
-            Language = RenderingDevice.ShaderLanguage.Glsl,
-            SourceCompute = "#version 460\n" + $"#define TEXTURES {textureSlots}\n" + Trace + body,
-        });
-        if (!string.IsNullOrEmpty(spirv.CompileErrorCompute))
-        {
-            GD.PushError("rt shadow shader: " + spirv.CompileErrorCompute);
-            return false;
-        }
-        sh = rd.ShaderCreateFromSpirV(spirv);
-        pl = rd.ComputePipelineCreate(sh);
-        return pl.IsValid;
-    }
-
-    static RDAccelerationStructureInstance Hidden(Rid b) => new()
-    {
-        Blas = b, Transform = Transform3D.Identity, Mask = 0, HitSbtRange = 1L << 32, Id = RtScene.NoCut,
-        Flags = RenderingDevice.AccelerationStructureInstanceFlagBits.TriangleFacingCullDisableBit,
-    };
-
-    /// <summary>An opaque bottom-level structure from float xyz positions (the first <paramref name="floats"/>) and a
-    /// triangle list.</summary>
-    Rid Solid(float[] pos, int[] idx, int floats)
-    {
-        var vb = new byte[floats * 4];
-        Buffer.BlockCopy(pos, 0, vb, 0, vb.Length);
-        var ib = new byte[idx.Length * 4];
-        Buffer.BlockCopy(idx, 0, ib, 0, ib.Length);
-        var v = rd.VertexBufferCreate((uint)vb.Length, vb, AsInput);
-        var i = rd.IndexBufferCreate((uint)idx.Length, RenderingDevice.IndexBufferFormat.Uint32, ib, false, AsInput);
-        shapeBuffers.Add(v);
-        shapeBuffers.Add(i);
-        using var g = new RDAccelerationStructureGeometry
-        {
-            VertexBuffer = v, VertexCount = (uint)(floats / 3), VertexStride = 12, VertexFormat = RenderingDevice.DataFormat.R32G32B32Sfloat,
-            IndexBuffer = i, IndexCount = (uint)idx.Length, Flags = RenderingDevice.AccelerationStructureGeometryFlagBits.OpaqueBit,
-        };
-        var b = rd.BlasCreate(new Array<RDAccelerationStructureGeometry> { g }, RenderingDevice.AccelerationStructureFlagBits.PreferFastTraceBit);   // perf-ok: once, for a field with no caster
-        rd.BlasBuild(b);
-        return b;
+        RtStructure.PassFailed("rt shadow: " + why);
     }
 
     void NewVis(Vector2I size)
@@ -543,17 +385,16 @@ void main() {
         if (at == readFrame) return;   // another view's callback in the same frame
         readFrame = at;
         uint count = rd.GetCapturedTimestampsCount();
-        ulong buildStart = 0, passStart = 0;
+        ulong passStart = 0;
         for (uint i = 0; i < count; i++)
         {
             string name = rd.GetCapturedTimestampName(i);
             ulong t = rd.GetCapturedTimestampGpuTime(i);
             switch (name)
             {
-                case "rt shadow build start": buildStart = t; break;
-                case "rt shadow build end": if (buildStart > 0 && BuildGpuMs == 0) BuildGpuMs = (t - buildStart) / 1e6; break;
                 case "rt shadow pass start": passStart = t; break;
                 case "rt shadow pass end": if (passStart > 0) { PassGpuMs += (t - passStart) / 1e6; PassFrames++; } break;
+                default: st.Timestamp(name, t); break;
             }
         }
     }
@@ -635,7 +476,7 @@ void main() {
         var done = pickDone;
         pickPixels = null;
         pickDone = null;
-        if (!pickPipe.IsValid && !Compile(PickCode, out pickShader, out pickPipe)) { Callable.From(() => done(null)).CallDeferred(); return; }
+        if (!pickPipe.IsValid && !st.Compile(PickCode, out pickShader, out pickPipe)) { Callable.From(() => done(null)).CallDeferred(); return; }
         var pf = new float[pixels.Length * 4];
         for (int i = 0; i < pixels.Length; i++) { pf[i * 4] = pixels[i].X; pf[i * 4 + 1] = pixels[i].Y; }
         var pb = new byte[pf.Length * 4];
@@ -668,31 +509,14 @@ void main() {
     Rid Uniforms(Rid sh, Rid depth, Rid visTex, Rid points, Rid hits)
     {
         var list = new Array<RDUniform>();   // perf-ok: on a new view size, a probe or a pick, not per frame
-        void Add(RenderingDevice.UniformType type, int binding, params Rid[] ids)
-        {
-            var r = new RDUniform { UniformType = type, Binding = binding };   // perf-ok: disposed after UniformSetCreate below
-            foreach (var id in ids) r.AddId(id);
-            list.Add(r);
-        }
-        Add(RenderingDevice.UniformType.AccelerationStructure, 0, fieldTlas);
-        if (depth.IsValid) Add(RenderingDevice.UniformType.SamplerWithTexture, 2, sampler, depth);
-        if (visTex.IsValid) Add(RenderingDevice.UniformType.Image, 3, visTex);
-        Add(RenderingDevice.UniformType.UniformBuffer, 4, ubo);
-        Add(RenderingDevice.UniformType.StorageBuffer, 5, cutBuf);
-        Add(RenderingDevice.UniformType.StorageBuffer, 6, uvBuf);
-        Add(RenderingDevice.UniformType.StorageBuffer, 7, idxBuf);
-        var tex = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = 8 };   // perf-ok: disposed after UniformSetCreate below
-        for (int i = 0; i < textureSlots; i++)
-        {
-            tex.AddId(sampler);
-            tex.AddId(i < scene.CutTextures.Length && scene.CutTextures[i].IsValid ? scene.CutTextures[i] : white);
-        }
-        list.Add(tex);
-        if (points.IsValid) Add(RenderingDevice.UniformType.StorageBuffer, 9, points);
-        if (hits.IsValid) Add(RenderingDevice.UniformType.StorageBuffer, 10, hits);
+        st.AddTrace(list);
+        if (depth.IsValid) RtStructure.Add(list, RenderingDevice.UniformType.SamplerWithTexture, 2, st.Sampler, depth);
+        if (visTex.IsValid) RtStructure.Add(list, RenderingDevice.UniformType.Image, 3, visTex);
+        RtStructure.Add(list, RenderingDevice.UniformType.UniformBuffer, 4, ubo);
+        if (points.IsValid) RtStructure.Add(list, RenderingDevice.UniformType.StorageBuffer, 9, points);
+        if (hits.IsValid) RtStructure.Add(list, RenderingDevice.UniformType.StorageBuffer, 10, hits);
         var s = rd.UniformSetCreate(list, sh, 0);
         foreach (var r in list) r.Dispose();
-
         return s;
     }
 
@@ -702,7 +526,7 @@ void main() {
     public void Probe(Vector3[] points, Vector3[] dirs, float[] reach, Action<bool[]> done) => RenderingServer.CallOnRenderThread(Callable.From(() =>
     {
         if (setup != 1 || points.Length == 0) { Callable.From(() => done(null)).CallDeferred(); return; }
-        if (!probePipe.IsValid && !Compile(ProbeCode, out probeShader, out probePipe)) { Callable.From(() => done(null)).CallDeferred(); return; }
+        if (!probePipe.IsValid && !st.Compile(ProbeCode, out probeShader, out probePipe)) { Callable.From(() => done(null)).CallDeferred(); return; }
         var pb = new byte[points.Length * 32];
         var pf = new float[points.Length * 8];
         for (int i = 0; i < points.Length; i++)
@@ -751,18 +575,17 @@ void main() {
 
     void FreeRids()
     {
-        if (rd == null) return;
         setup = -1;
-        void Free(ref Rid r) { if (r.IsValid) rd.FreeRid(r); r = default; }
-        Free(ref fieldTlas);
-        foreach (var b in blas) rd.FreeRid(b);
-        blas.Clear();
-        foreach (var b in shapeBuffers) rd.FreeRid(b);
-        shapeBuffers.Clear();
-        Free(ref vertexBuf); Free(ref indexBuf); Free(ref cutBuf); Free(ref uvBuf); Free(ref idxBuf); Free(ref ubo);
-        Free(ref vis); Free(ref white); Free(ref sampler);
-        Free(ref pickShader); Free(ref probeShader); Free(ref shader);   // frees the pipelines too
-        pickPipe = probePipe = pipe = set = default;
-        rd = null;
+        var s = st;
+        st = null;
+        if (rd != null)
+        {
+            void Free(ref Rid r) { if (r.IsValid) rd.FreeRid(r); r = default; }
+            Free(ref ubo); Free(ref vis);
+            Free(ref pickShader); Free(ref probeShader); Free(ref shader);   // frees the pipelines too
+            pickPipe = probePipe = pipe = set = default;
+            rd = null;
+        }
+        s?.Drop();   // the structure goes with the last pass that holds it
     }
 }

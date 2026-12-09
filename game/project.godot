@@ -670,6 +670,14 @@ ms2_sun_vis={
 "type": "sampler2D",
 "value": ""
 }
+ms2_ao_rt={
+"type": "float",
+"value": 0.0
+}
+ms2_ao={
+"type": "sampler2D",
+"value": ""
+}
 ms2_fog={
 "type": "vec4",
 "value": Vector4(5276, 20000, 1200, 0)

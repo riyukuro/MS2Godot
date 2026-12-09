@@ -88,6 +88,18 @@ public static class Settings
     }
     static bool? rtShadows;
 
+    /// <summary>
+    /// The ray traced ambient occlusion (<see cref="RtAmbientOcclusion"/>): contact darkening of the field's ambient light in
+    /// corners, under props and under characters, on a device with ray queries. Off by default; MS2_RT_AO=1, or [render]
+    /// rt_ao=true in res://local.cfg or user://settings.cfg, turns it on. Each field reads it as it loads.
+    /// </summary>
+    public static bool RtAo
+    {
+        get => rtAo ??= Flag("MS2_RT_AO", "render", "rt_ao", false);
+        set => rtAo = value;
+    }
+    static bool? rtAo;
+
     static bool Flag(string env, string section, string key, bool otherwise)
     {
         var v = System.Environment.GetEnvironmentVariable(env);
