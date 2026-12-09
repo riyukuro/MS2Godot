@@ -351,6 +351,8 @@ public sealed class CubeCraftState
         /// <summary>CConstructionGuideObject m_bBusy (cubecraft_1.cpp:870, :880): the last move step was undone at the edge of
         /// the build cells; the sync record then carries no move input (:446-447).</summary>
         public bool Busy;
+        /// <summary>CGuideObject m_ctrl: the guide's own record controller (<see cref="GuideSyncRecorder"/>), new with the guide.</summary>
+        public GuideSyncRecorder Records { get; } = new();
 
         public void UpdateBand()
         {
@@ -427,6 +429,9 @@ public sealed class CubeCraftState
         Guide = g;
         return g;
     }
+
+    /// <summary>StateFloat::vfunc_1 (@0x1417c88f0, statefloat.cpp:155): the construction guide's state id.</summary>
+    public const byte GuideFloatState = 0x24;
 
     /// <summary>The construction guide's rise speed at its create (FUN_1410a77e0(this, 10.0f), cubecraft_1.cpp:550).</summary>
     public const float CreateRiseSpeed = 10f;

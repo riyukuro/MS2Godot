@@ -45,6 +45,25 @@ public partial class LiveSession
         player.LookAtPointMs2(g.Position, false);
     }
 
+    readonly Ms2.Net.Packets.GuideObjectSyncOut constructionGuideSyncOut = new() { Kind = (short)Ms2.Net.Packets.GuideObjectMessage.TypeConstruction };
+
+    /// <summary>CGuideObject::vfunc_126 (@0x1410a1340, cubecraft_1.cpp:419-447) for the own construction guide, from the scene
+    /// tick after the own pc's records (scenestategame.cpp:1370-1375): its controller's record goes out as GuideObjectSync
+    /// (SendOp 0x35, kind 0: StatePcGuideObjectController::vfunc_0, state.cpp:510-526) by <see cref="GuideSyncRecorder"/>.
+    /// No allocation but the send's.</summary>
+    void SendOwnGuideSync(double delta)
+    {
+        if (CubeCraft.Guide is not { } g || CubeCraft.Owner is not { IsLocal: true } || player == null || !IsInstanceValid(player)) return;
+        var r = g.Records.Tick((float)delta, CubeCraftState.GuideFloatState, g.MoveInput, g.Busy, g.Position, g.Direction.Z,
+            (byte)(player.CameraModeType?.Invoke() ?? 2), game.Session.ServerTick, out int tick);
+        if (r == null) return;
+        var records = constructionGuideSyncOut.Records;
+        records.Clear();
+        records.Add((r, tick));
+        Send(constructionGuideSyncOut);
+        if (LogPackets) GD.Print($"live: GuideObjectSync sent, construction guide {g.Id} pos ({r.Position.X},{r.Position.Y},{r.Position.Z}) move 0x{r.Animation:x2} age {r.Unknown3}");
+    }
+
     /// <summary>ClientConstants CubeLiftHeightLimitUp / CubeLiftHeightLimitDown (2 each when the tables do not set them;
     /// unit_1402ab440_constantsblocks.cpp:901-902).</summary>
     (int Up, int Down)? liftLimits;

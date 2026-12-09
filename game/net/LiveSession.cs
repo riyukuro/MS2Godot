@@ -3415,6 +3415,7 @@ public partial class LiveSession : Node
         // the own construction guide's StateFloat (statefloat.cpp:74-145): its move and rise, before the craft reads its cell
         CubeCraft.FloatStep(delta, guideMove.Input, guideMove.World);
         FaceOwnGuide();
+        SendOwnGuideSync(delta);     // the own guides' records after the own pc's (scenestategame.cpp:1370-1375)
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
         TickCubeGuideMark();
         Portals?.Tick((uint)game.Session.ServerTick);
