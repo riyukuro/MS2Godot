@@ -70,6 +70,8 @@ public sealed partial class NpcTalk : Node
     /// <summary>For the headless shop check.</summary>
     internal FieldNpcs.Placed LiveTalkingForCheck { get => liveTalking; set => liveTalking = value; }
     internal bool RequestLiveTalkForCheck(FieldNpcs.Placed npc) => RequestLiveTalk(npc);
+    /// <summary>For the live run's talk-dialog step: the select page's choice, as the movie's onselect gives it.</summary>
+    internal bool SelectForCheck(int index) => side != null && side.OnCallback("onselect", new object[] { index });
     static NpcScriptTable scripts;
     static GameTables tables;
     static System.Collections.Generic.Dictionary<int, int> continentShadows;
