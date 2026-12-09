@@ -1,0 +1,209 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:24:52 -0600
+Subject: [PATCH] Path tracer: no empty frames while hit groups compile
+
+On a cold pipeline cache a custom hit group pipeline takes seconds to
+build, and every surface waiting on it is left out of the TLAS, so the
+trace drew only the sky. Hit groups now rebuild for the variant a view
+traces, most recently used first; the default variant made at start is
+no longer built or waited on. While at least a quarter of the view's
+surfaces still wait on their hit groups, the frame is rasterized
+instead of traced; tracing takes over once they are ready.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../render_forward_clustered_pt.cpp           |  8 +++++++
+ .../forward_clustered/render_raytracing.cpp   | 12 ++++++++++-
+ .../forward_clustered/render_raytracing.h     |  4 ++++
+ .../scene_shader_raytracing.cpp               | 21 +++++++++++++++----
+ .../scene_shader_raytracing.h                 |  4 ++++
+ 5 files changed, 44 insertions(+), 5 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+index 0a555508..862022dc 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+@@ -299,6 +299,14 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 
+ 	RD::get_singleton()->draw_command_end_label();
+ 
++	if (rt_state && raytracing->is_frame_incomplete()) {
++		// Most of the view still waits on its hit groups (first use on a cold pipeline cache): tracing it would draw an
++		// empty or sky-only frame. Rasterize this frame instead; the compile carries on and tracing resumes once ready.
++		// The cull skipped positional shadows for the path tracer, so this frame has directional shadows only.
++		RenderForwardClustered::_render_scene(p_render_data, p_default_bg_color);
++		return;
++	}
++
+ 	// Transparent geometry can still use lightmaps; make sure the matching shader
+ 	// group and pipeline requirements are live before we (re)compile pipelines.
+ 	if (scene_state.used_lightmap || scene_state.lightmaps_used > 0) {
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+index 3beee04d..1f89c686 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+@@ -4197,6 +4197,7 @@ private:
+ 	LocalVector<InstanceKind> instance_kinds; // Per rt_instances entry.
+ 	LocalVector<PendingMMSurface> pending_mm_surfaces;
+ 	uint32_t pending_surface_count = 0; // Surfaces left out until their hit group or capture is ready.
++	uint32_t traced_surface_count = 0; // Surfaces put in the TLAS this frame.
+ 
+ 	const bool collect_render_info = false;
+ 	const bool preserve_front_facing = false; // Matches the rasterizer, see rt_triangle_facing().
+@@ -4416,6 +4417,10 @@ void RTTlasBuilder::finish() {
+ 	if (pending_surface_count > 0) {
+ 		rt._flag_not_ready(RSE::RENDERING_NOT_READY_RT_PENDING_SURFACES);
+ 	}
++	// While hit groups compile (a cold pipeline cache takes seconds per variant) the surfaces waiting on them are left
++	// out of the TLAS. When that is a large part of the view, the trace would show an empty or sky-only scene, so the
++	// frame is drawn by the rasterizer instead until the hit groups are ready. Single late surfaces still pop in.
++	rt.frame_incomplete = pending_surface_count > 0 && pending_surface_count * 4 >= pending_surface_count + traced_surface_count;
+ }
+ 
+ // Collected from every light this frame so instance masks and light shadow_ray_masks agree (see RTShadowGroupTable).
+@@ -4507,6 +4512,7 @@ void RTTlasBuilder::_add_procedural_instance(const Instance &p_inst, const Insta
+ 			RD::ACCELERATION_STRUCTURE_INSTANCE_FORCE_OPAQUE_BIT;
+ 	rt.tlas_instances.flags.push_back(inst_flags);
+ 	rt.tlas_instances.masks.push_back(p_masks.opaque);
++	traced_surface_count++;
+ }
+ 
+ // Resolves materials and warms data caches; compute dispatches and TLAS assembly happen in add_multimesh_surfaces.
+@@ -4584,6 +4590,7 @@ void RTTlasBuilder::_gather_mm_surfaces(const Instance &p_inst, const InstanceMa
+ 				(captured || source.prev_offset != source.current_offset ||
+ 						(pending.bake.billboard_index != UINT32_MAX && state->merge_billboards[pending.bake.billboard_index] != state->merge_billboards[pending.bake.prev_billboard_index]));
+ 		pending_mm_surfaces.push_back(pending);
++		traced_surface_count++;
+ 	}
+ }
+ 
+@@ -4783,6 +4790,7 @@ void RTTlasBuilder::_plan_groups(RTPlanScratch &r_scratch, RTPlanArena &r_arena,
+ 
+ void RTTlasBuilder::_apply_mesh_instance(const Instance &p_inst, const RTPlanArena &p_arena, const RTPlanInstance &p_record) {
+ 	pending_surface_count += p_record.pending_surfaces;
++	traced_surface_count += p_record.surface_count;
+ 	if (p_record.surface_count == 0) {
+ 		return;
+ 	}
+@@ -5103,14 +5111,16 @@ RTViewportState *RenderRaytracing::build_tlas(const RenderDataRD *p_render_data,
+ 	}
+ 
+ 	prepare_frame();
++	frame_incomplete = false;
+ 	mesh_group_build_first_use = mesh_group_use_counter;
+ 	state->merge_billboards.clear();
+ #ifdef RT_VALIDATION_ENABLED
+ 	_rtv_begin_view();
+ #endif
+ 
+-	// Builds bundle if needed; live_ready_mask drives TLAS inclusion below.
++	// Builds bundle if needed; live_ready_mask drives TLAS inclusion below. Marked used so its hit groups compile first.
+ 	SceneShaderRaytracing::get_singleton()->ensure_pipeline_bundle(p_rt_flags);
++	SceneShaderRaytracing::get_singleton()->mark_pipeline_bundle_used(p_rt_flags);
+ 
+ 	_refresh_custom_shader_slots();
+ 	const RTPlanContext ctx = _make_plan_context(p_render_data, p_rt_flags, &r_captures);
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.h b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.h
+index f4bd161d..a4e6790d 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.h
+@@ -1257,6 +1257,7 @@ class RenderRaytracing {
+ 	uint64_t not_ready_frame = UINT64_MAX;
+ 	BitField<RSE::RenderingNotReadyReason> frame_not_ready_reasons;
+ 	void _flag_not_ready(RSE::RenderingNotReadyReason p_reason);
++	bool frame_incomplete = false; // Set by build_tlas, see is_frame_incomplete().
+ 	// Registers the light's projector texture as bindless; RT_LIGHT_NO_PROJECTOR when it has none.
+ 	uint32_t _light_projector_texture(RID p_light);
+ 
+@@ -1527,6 +1528,9 @@ public:
+ 	// Builds the view's TLAS. `r_captures` are the requests of `prepare_vertex_captures`, after the renderer recorded them;
+ 	// the ones traced this view are marked committed.
+ 	RTViewportState *build_tlas(const RenderDataRD *p_render_data, uint32_t p_rt_flags, LocalVector<RTCaptureRequest> &r_captures);
++	// True when the view build_tlas just built leaves out so many surfaces (hit groups still compiling) that tracing it
++	// would draw a mostly empty scene; the renderer then rasterizes the frame.
++	bool is_frame_incomplete() const { return frame_incomplete; }
+ 	void build_decal_volumes(RTViewportState *p_state, const RenderDataRD *p_render_data);
+ 	uint32_t gather_lights(const RenderDataRD *p_render_data, const RTViewportState *p_state, RT_LightData *r_light_data, uint32_t p_max_lights);
+ 	void update_scene_ubo(RTViewportState *p_state, const RenderDataRD *p_render_data, const Size2i &p_screen_size, const Color &p_default_bg_color);
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+index 6d3509e2..b1b3132b 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+@@ -693,7 +693,8 @@ bool SceneShaderRaytracing::is_compiling() {
+ 		}
+ 	}
+ 	for (const KeyValue<uint32_t, PipelineBundle> &kv : pipeline_bundles) {
+-		if (kv.value.dirty) {
++		// A variant no view traces is not rebuilt (_start_next_build_if_idle), so it is not waited on either.
++		if (kv.value.dirty && kv.value.last_used > 0) {
+ 			return true;
+ 		}
+ 	}
+@@ -1110,6 +1111,13 @@ void SceneShaderRaytracing::_bundle_resize_for_slots(PipelineBundle &r_bundle) {
+ 	}
+ }
+ 
++void SceneShaderRaytracing::mark_pipeline_bundle_used(uint32_t p_rt_flags) {
++	HashMap<uint32_t, PipelineBundle>::Iterator it = pipeline_bundles.find(p_rt_flags);
++	if (it != pipeline_bundles.end()) {
++		it->value.last_used = ++use_serial;
++	}
++}
++
+ const SceneShaderRaytracing::PipelineBundle &SceneShaderRaytracing::ensure_pipeline_bundle(uint32_t p_rt_flags) {
+ 	static PipelineBundle EMPTY_BUNDLE;
+ 
+@@ -1649,10 +1657,16 @@ void SceneShaderRaytracing::_start_next_build_if_idle() {
+ 	if (compile_lane.to_be_built != nullptr) {
+ 		return;
+ 	}
++	// The variant traced most recently first: a cold pipeline cache takes seconds per variant, and a variant no view
++	// traces (the default one made at init) would hold the lane while the visible one waits.
++	KeyValue<uint32_t, PipelineBundle> *next = nullptr;
+ 	for (KeyValue<uint32_t, PipelineBundle> &kv : pipeline_bundles) {
+-		if (!kv.value.dirty || !kv.value.initial_pipeline_built) {
+-			continue;
++		if (kv.value.dirty && kv.value.initial_pipeline_built && kv.value.last_used > 0 && (!next || kv.value.last_used > next->value.last_used)) {
++			next = &kv;
+ 		}
++	}
++	if (next) {
++		KeyValue<uint32_t, PipelineBundle> &kv = *next;
+ 		PipelineBuildTask *task = _make_pipeline_build_task(kv.key, kv.value);
+ 		if (task) {
+ 			kv.value.dirty = false;
+@@ -1664,7 +1678,6 @@ void SceneShaderRaytracing::_start_next_build_if_idle() {
+ 			}
+ 			// If async is disabled, the task is parked here unstarted; _drain_lane_inline_main_thread() runs it.
+ 		}
+-		break;
+ 	}
+ }
+ 
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
+index c29c9715..e3afc1d7 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
+@@ -509,7 +509,9 @@ public:
+ 
+ 		bool dirty = false;
+ 		bool initial_pipeline_built = false;
++		uint64_t last_used = 0; // use_serial when a view last traced with it; 0 = never (no hit group rebuild).
+ 	};
++	uint64_t use_serial = 0;
+ 
+ 	HashMap<uint32_t, PipelineBundle> pipeline_bundles;
+ 
+@@ -535,6 +537,8 @@ public:
+ 	void finalize_custom_shaders();
+ 
+ 	const PipelineBundle &ensure_pipeline_bundle(uint32_t p_rt_flags);
++	// Called for the variant a view traces with: dirty bundles rebuild most recently used first, unused ones never.
++	void mark_pipeline_bundle_used(uint32_t p_rt_flags);
+ 
+ 	RID get_raytracing_pipeline(uint32_t p_rt_flags) { return ensure_pipeline_bundle(p_rt_flags).pipeline; }
+ 	RID get_hit_sbt(uint32_t p_rt_flags) { return ensure_pipeline_bundle(p_rt_flags).hit_sbt; }
+-- 
+2.56.1
+

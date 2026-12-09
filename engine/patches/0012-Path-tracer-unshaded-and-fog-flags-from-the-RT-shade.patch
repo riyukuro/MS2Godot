@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 15:21:53 -0600
+Subject: [PATCH] Path tracer: unshaded and fog flags from the RT shader code,
+ linear source_color defaults
+
+The RT surface flags read unshaded and fog_disabled from the raster
+shader, so a material whose RT-preprocessed code differs got the wrong
+flags. Read them from the RT code when it exists.
+
+source_color uniform defaults are sRGB like set values; the rasterizer
+linearises both, the RT uniform packer only the set values. Linearise
+the defaults too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../forward_clustered/render_raytracing.cpp     | 17 +++++++++++++++--
+ .../scene_shader_forward_clustered.cpp          |  6 ++++++
+ .../scene_shader_forward_clustered.h            |  2 ++
+ 3 files changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+index 122a675b..c33e6656 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+@@ -2633,6 +2633,13 @@ static void pack_uniform(const ShaderLanguage::ShaderNode::Uniform &u, const Var
+ 				fv[0] = _def_real(u, 0);
+ 				fv[1] = _def_real(u, 1);
+ 				fv[2] = _def_real(u, 2);
++				if (u.hint == SL::ShaderNode::Uniform::HINT_SOURCE_COLOR) {
++					// Shader defaults are sRGB like set values; the rasterizer linearises both.
++					Color c = Color(fv[0], fv[1], fv[2]).srgb_to_linear();
++					fv[0] = c.r;
++					fv[1] = c.g;
++					fv[2] = c.b;
++				}
+ 			}
+ 			memcpy(dst, fv, 12);
+ 		} break;
+@@ -2657,6 +2664,12 @@ static void pack_uniform(const ShaderLanguage::ShaderNode::Uniform &u, const Var
+ 				for (int i = 0; i < 4; i++) {
+ 					fv[i] = _def_real(u, i);
+ 				}
++				if (u.hint == SL::ShaderNode::Uniform::HINT_SOURCE_COLOR) {
++					Color c = Color(fv[0], fv[1], fv[2], fv[3]).srgb_to_linear();
++					fv[0] = c.r;
++					fv[1] = c.g;
++					fv[2] = c.b;
++				}
+ 			}
+ 			memcpy(dst, fv, 16);
+ 		} break;
+@@ -3989,10 +4002,10 @@ static uint32_t _rt_surface_mat_flags(const SceneShaderForwardClustered::ShaderD
+ 	uint32_t flags = 0u;
+ 	if (sd) {
+ 		flags |= rt_material_shading_mode_flags(sd->diffuse_mode, sd->specular_mode);
+-		if (sd->unshaded) {
++		if (sd->rt ? sd->rt->unshaded : sd->unshaded) {
+ 			flags |= RT_MAT_FLAG_UNSHADED;
+ 		}
+-		if (sd->fog_disabled) {
++		if (sd->rt ? sd->rt->fog_disabled : sd->fog_disabled) {
+ 			flags |= RT_MAT_FLAG_FOG_DISABLED;
+ 		}
+ 	}
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
+index 7ba23cf9..1f392126 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
+@@ -327,6 +327,8 @@ void SceneShaderForwardClustered::ShaderData::set_code_rt(const String &p_code_r
+ 	bool local_uses_depth_prepass_alpha = false;
+ 	bool local_rt_force_opaque = false;
+ 	bool local_rt_force_transparent = false;
++	bool local_unshaded = false;
++	bool local_fog_disabled = false;
+ 
+ 	ShaderCompiler::IdentifierActions actions;
+ 	actions.entry_point_stages["vertex"] = ShaderCompiler::STAGE_VERTEX;
+@@ -343,6 +345,8 @@ void SceneShaderForwardClustered::ShaderData::set_code_rt(const String &p_code_r
+ 
+ 	actions.render_mode_flags["rt_force_opaque"] = &local_rt_force_opaque;
+ 	actions.render_mode_flags["rt_force_transparent"] = &local_rt_force_transparent;
++	actions.render_mode_flags["unshaded"] = &local_unshaded;
++	actions.render_mode_flags["fog_disabled"] = &local_fog_disabled;
+ 
+ 	actions.render_mode_values["alpha_to_coverage"] = Pair<int *, int>(&alpha_antialiasing_modei, ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE);
+ 	actions.render_mode_values["alpha_to_coverage_and_one"] = Pair<int *, int>(&alpha_antialiasing_modei, ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE_AND_TO_ONE);
+@@ -416,6 +420,8 @@ void SceneShaderForwardClustered::ShaderData::set_code_rt(const String &p_code_r
+ 	rt->uses_blend_alpha = blend_mode_uses_blend_alpha(BlendMode(rt->blend_mode));
+ 	rt->force_opaque = local_rt_force_opaque;
+ 	rt->force_transparent = local_rt_force_transparent;
++	rt->unshaded = local_unshaded;
++	rt->fog_disabled = local_fog_disabled;
+ 
+ 	rt->uses_screen_texture = rt_gen_code.uses_screen_texture;
+ 	rt->uses_depth_texture = rt_gen_code.uses_depth_texture || local_uses_scene_depth;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
+index 5b666131..ff861357 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
+@@ -339,6 +339,8 @@ public:
+ 			bool uses_normal_texture = false;
+ 			bool force_opaque = false; // render_mode rt_force_opaque
+ 			bool force_transparent = false; // render_mode rt_force_transparent
++			bool unshaded = false; // render_mode unshaded in the RT-preprocessed code
++			bool fog_disabled = false;
+ 		};
+ 		RTClassification *rt = nullptr;
+ 
+-- 
+2.56.1
+
