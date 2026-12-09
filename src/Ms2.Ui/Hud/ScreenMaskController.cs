@@ -13,6 +13,8 @@ public sealed class ScreenMaskController : UiController
     readonly string bgMask;
 
     public ScreenMaskController(string bgMask) { this.bgMask = bgMask ?? ""; }
+    /// <summary>The field's bgMask movie name ("" for a field without one).</summary>
+    public string BgMask => bgMask;
 
     public override string Movie => "uiscreenmask";
     protected override string EntityMethod => "load";      // the entity's own public method (loadComplete is private)

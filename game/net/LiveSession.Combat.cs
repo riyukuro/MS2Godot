@@ -816,6 +816,11 @@ public partial class LiveSession
                 Shot(step[5..] + ".png");
                 continue;
             }
+            if (step == "timerstate")      // the room timer, trigger timer, massive event and screen mask windows as the HUD holds them
+            {
+                GD.Print($"live: combat timerstate map {live.CurrentEntry?.MapId}: {hud.TimerStateText()}");
+                continue;
+            }
             if (step == "rewardstate")      // the dungeon reward window's state: open, its avatar, the render target's view and emotion
             {
                 GD.Print($"live: combat rewardstate: {hud.DungeonRewardText()}");
