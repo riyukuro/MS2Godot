@@ -29,6 +29,7 @@ login_saved_id	live		--options-file @OPTS@ --shot-dir @TMP@
 front_end	live-script		
 startup_display	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	--set f1920x1080 ;; --verify f1920x1080
 option_restart	-	XDG_DATA_HOME=@TMP@/xdg XDG_CONFIG_HOME=@TMP@/cfg	--set 1 --manifest @TMP@/manifest.txt ;; --verify 1 --manifest @TMP@/manifest.txt
+sun_shadow_contrast	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --label tria ;; --options-file @OPTS@ --field 02000062 --spawn 700,-300,900 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --label lith --want 0.51	900
 field_fog	-		--field 02000001_tw_tria --want 5276,20000,0 ;; --field 02000012_in --want 1000,10000,1
 cap_census	-			3000
 field_lights_shot	-		--dir @TMP@

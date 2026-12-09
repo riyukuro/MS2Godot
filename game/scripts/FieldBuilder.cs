@@ -598,7 +598,8 @@ public sealed class FieldBuilder
     /// <summary>The glow pass material of a model mesh, or null (ModelBuilder.GlowMaterial).</summary>
     internal Material GlowOf(ModelMesh mesh) => builder.GlowMaterial(mesh, mesh.Uvs1 != null, -1f);
 
-    /// <summary>The instance colour the field draws an entity with (its MaterialColor).</summary>
+    /// <summary>The instance colour the field draws an entity with: its MaterialColor tint (EntityTint.Of), or alpha 0 for the
+    /// NIF material's own ambient and diffuse.</summary>
     internal static Color ColorOf(FieldEntity e) => InstanceColor(e);
 
     /// <summary>A field model as the field build uses it: its data, meshes at the file's pose, bounds, collision and
@@ -1437,14 +1438,11 @@ public sealed class FieldBuilder
     }
 
     /// <summary>
-    /// The entity's MaterialColor (ambient = diffuse) as the instance colour; without one (effect meshes such as
-    /// portals) alpha 0, and the shader keeps the NIF material's own ambient and diffuse.
+    /// The entity's tint (EntityTint: its MaterialColor unless that is 180/255 grey) as the instance colour, ambient = diffuse;
+    /// without one alpha 0, and the shader keeps the NIF material's own ambient and diffuse.
     /// </summary>
-    static Color InstanceColor(FieldEntity e)
-    {
-        var c = e.Numbers("MaterialColor");
-        return c != null && c.Length >= 3 ? new Color((float)c[0], (float)c[1], (float)c[2]) : new Color(0, 0, 0, 0);
-    }
+    static Color InstanceColor(FieldEntity e) =>
+        EntityTint.Of(e) is var (r, g, b) ? new Color(r, g, b) : new Color(0, 0, 0, 0);
 
     enum Shell { None, Shared, Own }
 
