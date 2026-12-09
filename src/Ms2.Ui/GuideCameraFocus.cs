@@ -44,7 +44,4 @@ public sealed class GuideCameraFocus
         }
         return Step.None;
     }
-
-    /// <summary>No guide focused (a field left with the guide gone and the camera rebuilt).</summary>
-    public void Clear() => focused = null;
 }

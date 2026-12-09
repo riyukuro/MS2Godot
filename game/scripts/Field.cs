@@ -1774,12 +1774,12 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         : cameraTargetOther != null ? cameraTargetOther.Position()
         : player != null && IsInstanceValid(player) && player.IsInsideTree() ? player.GlobalPosition : null;
 
-    /// <summary>A camera target other than the own player: its place in the game's axes (vfunc_17), its rotation z in degrees
-    /// (vfunc_20), the local trigger cameras' turn (vfunc_21 with SetTargetYaw) and SetTarget's FUN_1416781a0 (the camera
-    /// mode type on the pc); the getters give null once the pc is gone and the setters then do nothing.</summary>
     /// <summary>The camera's target other than the own player (<see cref="SetCameraTarget"/>), null for the own player or none.</summary>
     public OtherCameraTarget CameraTargetOther => cameraTargetNone ? null : cameraTargetOther;
 
+    /// <summary>A camera target other than the own player: its place in the game's axes (vfunc_17), its rotation z in degrees
+    /// (vfunc_20), the local trigger cameras' turn (vfunc_21 with SetTargetYaw) and SetTarget's FUN_1416781a0 (the camera
+    /// mode type on the pc); the getters give null once the pc is gone and the setters then do nothing.</summary>
     public sealed record OtherCameraTarget(Func<Vector3?> Position, Func<float?> RotZ, Action<float> SetRotZ, Action<int> SetCameraMode);
 
     /// <summary>The current camera mode's type (vfunc_1): the free camera, the home camera, else the trigger camera's mode
