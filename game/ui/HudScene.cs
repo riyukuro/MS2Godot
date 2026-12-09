@@ -5415,10 +5415,8 @@ public partial class HudScene : Node, IUiStageHost
         {
             if (id == ItemLockDialogController.UiId) ToggleItemLock();
             else if (id == ItemBreakDialogController.UiId) ToggleItemBreak(false);
-            else if (id == ItemMergeOptionDialogController.UiId) ToggleItemMerge();
             else if (id == ItemEnchantDialogController.UiId) OpenItemEnchant();
             else if (id == EnchantSelectDialogController.UiId) ToggleEnchantSelect();    // OnClickItemEnchant (uiinventorydialog.cpp:1293)
-            else if (id == ItemRemakeOptionDialogController.UiId) OpenItemRemake();    // MyPC::FUN_141528970
             else if (id == ItemSocketSystemDialogController.UiId) ToggleItemSocketSystem();
             else GD.Print($"inventory: dialog 0x{id:x} is not in this HUD");
         };
@@ -5430,9 +5428,14 @@ public partial class HudScene : Node, IUiStageHost
         c.TalkRefused = () => Ms2Godot.Net.LiveSession.Instance?.SelfInBattle ?? false;   // MyPC::vfunc_65: the battle stance
         c.Button += name =>
         {
-            if (name == "onclickunlimitedenchant") InventoryUnlimitedEnchant();
-            else if (name == "onclickitemenchanttransform") InventoryEnchantTransform();
-            else GD.Print($"inventory: {name} is not sent (display only)");
+            switch (name.ToLowerInvariant())   // the movie's spelling (onClickUnlimitedEnchant); the client compares with _stricmp
+            {
+                case "onclickunlimitedenchant": InventoryUnlimitedEnchant(); break;
+                case "onclickitemenchanttransform": InventoryEnchantTransform(); break;
+                case "onclickitemmerge": InventoryItemMerge(); break;
+                case "onclickitemremakeoption": InventoryItemRemake(); break;
+                default: GD.Print($"inventory: {name} is not sent (display only)"); break;
+            }
         };
         if (!string.IsNullOrEmpty(TestHooks.Env(Hook.LIVE_COMBAT_STEP))) c.Diag += text => GD.Print($"inventory: {text}");
         c.SystemNotice += SystemNotice;

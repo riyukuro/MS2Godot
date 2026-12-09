@@ -24,7 +24,10 @@ public sealed class ItemMergeOptionDialogController : UiController
     /// <summary>The CommonDepth layer of the movie: UIItemMergeOptionDialog's ctor sets m_2c to 0x1b (uiitemmergeoptiondialog.cpp:317).</summary>
     public override int LoadLayer => CommonDepth.CinematicDialog;
     protected override string EntityMethod => "alignment";
-    public override string TypeName => "ItemMergeOptionDialog";
+    /// <summary>The talk route's dialog name (FUN_141b1eb90("ItemMergeOptionDialog"), uiinventorydialog.cpp:941; the npc talk's
+    /// open-dialog action).</summary>
+    public const string Name = "ItemMergeOptionDialog";
+    public override string TypeName => Name;
     /// <summary>UIItemMergeOptionDialog's ctor (@0x1419ccd00, uiitemmergeoptiondialog.cpp:314) has no SetTweenEnabled: m_c4 stays 0, so CloseDialog
     /// unloads at once (FUN_141924330, uidialog.cpp:393) and a following OpenDialog loads it again.</summary>
     protected override bool TweenEnabled => false;

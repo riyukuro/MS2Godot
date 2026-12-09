@@ -313,12 +313,12 @@ public partial class InventoryTests
 
     [Test]
     [GameData]
-    public void ItemMergeButtonRefusesThenOpensTheOptionDialog()
+    public void ItemMergeButtonRefusesThenTakesTheTalkRoute()
     {
         Packs();
         var (h, c, _) = Load();
-        var notices = new List<string>(); var toggled = new List<int>();
-        c.NoticeText += notices.Add; c.ToggleDialog += toggled.Add;
+        var notices = new List<string>(); var toggled = new List<int>(); var raised = new List<string>();
+        c.NoticeText += notices.Add; c.ToggleDialog += toggled.Add; c.Button += raised.Add;
         bool shut = true, refused = true;
         c.MergeShutdown = () => shut; c.TalkRefused = () => refused;
         Assert.That(c.OnCallback("onClickItemMerge", Array.Empty<object>()), Is.True);
@@ -327,9 +327,13 @@ public partial class InventoryTests
         c.OnCallback("onClickItemMerge", Array.Empty<object>());
         Assert.That((notices.Count, toggled.Count), Is.EqualTo((2, 0)), "battle state refuses");
         Assert.That(notices[1], Is.Not.EqualTo(notices[0]));
+        Assert.That(raised, Is.Empty, "a refused click begins no talk");
         refused = false;
         c.OnCallback("onClickItemMerge", Array.Empty<object>());
-        Assert.That(toggled, Is.EqualTo(new[] { 0x4e68 }));
+        // uiinventorydialog.cpp:936-941: the merge smith's talk without the npc, then FUN_141b1eb90("ItemMergeOptionDialog");
+        // no ToggleDialog of 0x4e68
+        Assert.That(raised, Is.EqualTo(new[] { "onClickItemMerge" }));
+        Assert.That(toggled, Is.Empty);
         Assert.That(notices.Count, Is.EqualTo(2));
     }
 
@@ -368,13 +372,14 @@ public partial class InventoryTests
         Assert.That(c.OnCallback("onClickOpenBank", Array.Empty<object>()), Is.False, "the client returns 0");
         Assert.That(c.OnCallback("onClickMesoDrop", Array.Empty<object>()), Is.False, "no branch in the client: 0");
         Assert.That(c.OnCallback("OnSelected", new object[] { "Elixir" }), Is.False, "no branch in the client: 0");
-        Assert.That(raised, Is.EqualTo(new[] { "onClickOpenBank" }), "the expand is the dialog's own; the two unhandled ones raise nothing");
-        // onClickItemRemakeOption (:945): MyPC::FUN_141528970 opens the Change Attributes window 0x4eeb, the callback still answers 0
-        Assert.That(toggled, Is.EqualTo(new[] { 0x4e8d, 0x4eeb }));
+        // onClickItemRemakeOption (:945): MyPC::FUN_141528970 begins its talk and opens the Change Attributes window through the
+        // talk route (raised, no ToggleDialog of 0x4eeb), the callback still answers 0
+        Assert.That(raised, Is.EqualTo(new[] { "onClickItemRemakeOption", "onClickOpenBank" }), "the expand is the dialog's own; the two unhandled ones raise nothing");
+        Assert.That(toggled, Is.EqualTo(new[] { 0x4e8d }));
         // onClickItemOption (:858-866): the auto-loot dialog 0x4e6c, SetMode(1) then OpenDialog
         var opened = new List<(int, int)>(); c.OpenDialogMode += (id, mode) => opened.Add((id, mode));
         Assert.That(c.OnCallback("onClickItemOption", Array.Empty<object>()), Is.True);
-        Assert.That((opened.Single(), raised.Count), Is.EqualTo(((0x4e6c, 1), 1)), "opened in mode 1, nothing raised");
+        Assert.That((opened.Single(), raised.Count), Is.EqualTo(((0x4e6c, 1), 2)), "opened in mode 1, nothing more raised");
 
         // an expired item: box 0x2a1, the answer sends (0 = stack)
         MessageBoxData shown = null;
