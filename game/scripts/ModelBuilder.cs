@@ -156,13 +156,15 @@ public sealed class ModelBuilder
     /// </summary>
     public ArrayMesh ShimmerMesh(ModelMesh m)
     {
-        var src = BuildMesh(m, skin: m.Skinned, instanceColor: true);
-        var arrays = src.SurfaceGetArrays(0);
-        arrays[(int)Mesh.ArrayType.Color] = new Color[((Vector3[])arrays[(int)Mesh.ArrayType.Vertex]).Length];
+        // BuildMesh's field form (instanceColor) made from the model's own arrays: reading a built mesh's surface back
+        // would wait on the render thread
+        var arrays = MeshArrays(m, out ulong format, skin: m.Skinned, instanceColor: true);
+        arrays[(int)Mesh.ArrayType.Color] = new Color[m.Positions.Length / 3];
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)FieldCustomFormat(m));
-        mesh.SurfaceSetMaterial(0, src.SurfaceGetMaterial(0));
-        mesh.CustomAabb = src.CustomAabb;
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
+        mesh.SurfaceSetMaterial(0, BuildMaterial(m, true));
+        if (m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
+        else if (m.Morph != null) mesh.CustomAabb = MorphAabb(m);
         return mesh;
     }
 
