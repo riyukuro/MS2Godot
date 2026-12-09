@@ -1245,7 +1245,10 @@ public sealed partial class GameTables
     /// null when no row has the skill. The rows are CDynamicActionData::Load's (@0x140347180): korDynamicAction.xml of
     /// the string folder (FUN_14071ae20), the &lt;key&gt; children of &lt;ms2&gt; picked by FUN_14028faa0(root, "key",
     /// "skillID"), and Find takes the first row in that order. With several string languages, the first language whose
-    /// file loads is used (the client loads one language's file).
+    /// file loads is the client's (it loads one language's file); the words of the other languages' files in the chain
+    /// (the string language, English, Korean) follow it, so a word typed in any of them runs the emotion
+    /// (<see cref="AddOtherLanguageWords"/>). The first word stays the string language's, which is the one the UI shows.
+    /// Retail deviation: the client reads only its own language's file.
     /// </summary>
     public IReadOnlyList<string> DynamicActionReserved(uint skillId)
     {
@@ -1269,11 +1272,54 @@ public sealed partial class GameTables
                 }
                 break;
             }
+            AddOtherLanguageWords(built);
             dynamicActions = built;
         }
         return dynamicActions.TryGetValue(skillId, out var r) ? r : null;
     }
     Dictionary<uint, string[]> dynamicActions;
+
+    /// <summary>
+    /// The reserved words of every string language in the chain (the string language, English, Korean) added after the
+    /// client's own file's words, "/"-prefixed and without a word the row already has (CompareNoCase, the way the typed
+    /// command is matched); a skill the client's file has no row for gets a row of them. A row of another locale than the
+    /// client's is read here too: the English file tags the words of many emotions NA ("hi|hello|greet|wave" of 90200011), which a
+    /// KR client's IsElementAvailable drops. Retail deviation: the client reads one language's file only, so on KMS data
+    /// the English words typed in chat did nothing there. A word the client's own file gives an emotion is not added to another
+    /// emotion: the typed command takes the first valid emotion in list order that has the word, so an added word on an earlier
+    /// emotion would take it over.
+    /// </summary>
+    void AddOtherLanguageWords(Dictionary<uint, string[]> built)
+    {
+        var added = new Dictionary<uint, List<string>>();
+        // a word the client's own file gives an emotion stays that emotion's: added to an earlier emotion of the list it would
+        // run that one instead (kr "wave" = 90200046, en "wave" also on 90200011)
+        var clientWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var words in built.Values) clientWords.UnionWith(words);
+        foreach (var lang in strings?.Languages ?? Array.Empty<string>())
+        {
+            string entry = $"string/{lang}/kordynamicaction.xml";
+            if (!packs.Exists("Xml", entry)) continue;
+            var root = GameStrings.Parse(packs.Read("Xml", entry)).Root;
+            if (root == null || root.Name.LocalName != "ms2") continue;
+            foreach (var e in root.Elements("key"))
+            {
+                if (!FeatureElements.IsAvailable(packs, "", (string)e.Attribute("feature") ?? "")) continue;
+                uint id = unchecked((uint)ReservedWords.Atoi((string)e.Attribute("skillID") ?? ""));
+                if (!added.TryGetValue(id, out var list))
+                {
+                    added[id] = list = new List<string>();
+                    if (built.TryGetValue(id, out var own)) list.AddRange(own);
+                }
+                foreach (var part in ((string)e.Attribute("reserved") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string word = "/" + part;
+                    if (!clientWords.Contains(word) && !list.Exists(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase))) list.Add(word);
+                }
+            }
+        }
+        foreach (var (id, list) in added) built[id] = list.ToArray();
+    }
 
     /// <summary>WeddingEmotionTable (Table/weddingEmotion.xml, weddingemotiondata.cpp:68), loaded on first use.</summary>
     public WeddingEmotionTable WeddingEmotions => weddingEmotions ??= WeddingEmotionTable.Load(packs);
