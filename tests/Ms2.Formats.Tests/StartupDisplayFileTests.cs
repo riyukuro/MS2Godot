@@ -69,6 +69,11 @@ public class StartupDisplayFileTests
 
     static string Folder() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "startup-display-" + Guid.NewGuid().ToString("N"))).FullName;
 
+    // How many whole writes and reads must overlap. The two threads end only when both counts are met, so the proof does
+    // not depend on which thread the scheduler runs faster (a loaded machine ran the reader a few times only, or not at all
+    // before the writer was done, when the test ended on the writer alone and asserted a read count).
+    const int OverlapWrites = 150, OverlapReads = 50;
+
     [Test]
     public void AReaderNeverSeesAHalfWrittenFile()
     {
@@ -79,21 +84,38 @@ public class StartupDisplayFileTests
             var a = string.Concat(Enumerable.Repeat("window/size/mode=0\n", 20000));
             var b = string.Concat(Enumerable.Repeat("window/size/mode=3\n", 20000));
             StartupDisplayFile.WriteAtomic(path, a);
-            int writes = 0;
-            var writer = Task.Run(() =>
+            int writes = 0, reads = 0, torn = 0;
+            bool readerDone = false;
+            using var firstRead = new ManualResetEventSlim();
+            // Its own thread, not a pool one: a pool busy with other fixtures must not delay the writer's start.
+            var writer = Task.Factory.StartNew(() =>
             {
-                for (; writes < 150; writes++) StartupDisplayFile.WriteAtomic(path, writes % 2 == 0 ? b : a);
-            });
-            int reads = 0, torn = 0;
-            while (!writer.IsCompleted)
+                firstRead.Wait();   // the writer starts after the reader has read the file once
+                while (!Volatile.Read(ref readerDone) && (writes < OverlapWrites || Volatile.Read(ref reads) < OverlapReads))
+                {
+                    StartupDisplayFile.WriteAtomic(path, writes % 2 == 0 ? b : a);
+                    writes++;
+                }
+            }, TaskCreationOptions.LongRunning);
+            try
             {
-                var t = File.ReadAllText(path);
-                reads++;
-                if (t != a && t != b) torn++;
+                while (!writer.IsCompleted)
+                {
+                    var t = File.ReadAllText(path);   // an exception here (a missing file during the replace) fails the test
+                    Volatile.Write(ref reads, reads + 1);
+                    if (t != a && t != b) torn++;
+                    firstRead.Set();
+                }
             }
-            writer.Wait();
+            finally
+            {
+                Volatile.Write(ref readerDone, true);
+                firstRead.Set();   // a reader that threw before its first read must not leave the writer waiting
+                writer.Wait();   // rethrows a failed write
+            }
             Assert.That(torn, Is.Zero, $"{torn} of {reads} reads saw an empty or partly written file");
-            Assert.That(reads, Is.GreaterThan(10));
+            Assert.That(writes, Is.GreaterThanOrEqualTo(OverlapWrites), "the writer ran for the whole run");
+            Assert.That(reads, Is.GreaterThanOrEqualTo(OverlapReads), "the reader ran for the whole run");
             Assert.That(Directory.GetFiles(dir), Is.EqualTo(new[] { path }), "no file of its own left behind");
         }
         finally { Directory.Delete(dir, true); }
