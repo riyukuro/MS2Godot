@@ -229,9 +229,11 @@ public class TextKeyPassTests
                 var want = old.Pass(keys, pos).ToList();
                 var got = new List<(double, string)>();
                 var sink = new Sink { Got = got };
-                r.Advance(keys, pos, loop && r.Backwards(pos), ref sink);
-                // the old pass threw a wrap's head before its tail; the shared pass throws the tail first (the order has its own test)
-                Assert.That(got.Select(g => g.Item2), Is.EquivalentTo(want), $"iter {iter} frame {f} pos {pos:0.####} len {len:0.###}");
+                bool wrapped = loop && r.Backwards(pos);
+                r.Advance(keys, pos, wrapped, ref sink);
+                // the old pass threw a wrap's head before its tail; the shared pass throws the tail first (the order has its own
+                // test), so only a wrap compares without the order; a forward pass keeps the exact order
+                Assert.That(got.Select(g => g.Item2), wrapped ? Is.EquivalentTo(want) : Is.EqualTo(want), $"iter {iter} frame {f} pos {pos:0.####} len {len:0.###}");
             }
         }
     }
@@ -256,14 +258,15 @@ public class TextKeyPassTests
                 var want = old.Pass(keys, pos).ToList();
                 var got = new List<(double, string)>();
                 var sink = new Sink { Got = got };
-                r.Advance(keys, pos, r.Backwards(pos), ref sink);
+                bool wrapped = r.Backwards(pos);
+                r.Advance(keys, pos, wrapped, ref sink);
                 if (first)
                 {
                     Assert.That(want, Is.Empty, "the old pass threw nothing on the first frame");
                     Assert.That(got.Select(g => g.Item2), Is.EqualTo(keys.Where(k => k.time <= pos).Select(k => k.text)), "the client throws keys 0..pos at the first update");
                     first = false;
                 }
-                else Assert.That(got.Select(g => g.Item2), Is.EquivalentTo(want), $"iter {iter} frame {f}");   // a wrap's tail goes first now
+                else Assert.That(got.Select(g => g.Item2), wrapped ? Is.EquivalentTo(want) : Is.EqualTo(want), $"iter {iter} frame {f}");   // only a wrap's tail goes first now
             }
         }
     }

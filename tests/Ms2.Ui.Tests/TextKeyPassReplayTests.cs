@@ -26,7 +26,7 @@ public class TextKeyPassReplayTests
     }
 
     /// <summary>The same keys; the old passes threw a wrap's head before its tail and the shared pass throws the tail first
-    /// (TextKeyPassTests has the order), so the own and remote comparisons ignore the order.</summary>
+    /// (TextKeyPassTests has the order), so only a wrap pass compares without the order; a forward pass keeps the exact order.</summary>
     static bool SameKeys(List<string> got, List<string> want) =>
         got.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(want.OrderBy(k => k, StringComparer.Ordinal));
 
@@ -67,9 +67,10 @@ public class TextKeyPassReplayTests
                         if (f == 40) { own.Restart(); rd.Restart(); }
                         var want = own.Pass(keys, pos).ToList();
                         var got = new List<string>(); var sink = new Sink { Got = got };
-                        rd.Advance(keys, pos, rd.Backwards(pos), ref sink);
+                        bool wrapped = rd.Backwards(pos);
+                        rd.Advance(keys, pos, wrapped, ref sink);
                         passes++; keysThrown += got.Count;
-                        if (!SameKeys(got, want)) { bad.Add($"own {row.Kfm} {seq.Name} dt {dt:0.####} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
+                        if (!(wrapped ? SameKeys(got, want) : got.SequenceEqual(want))) { bad.Add($"own {row.Kfm} {seq.Name} dt {dt:0.####} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
                     }
                     // npc cast: the clock's time, from the start and from a later position, a next round's restart at frame 25
                     foreach (double begin in new[] { 0, len * 0.4 })
@@ -99,14 +100,15 @@ public class TextKeyPassReplayTests
                         double pos = len > 0 ? clock % len : 0;
                         var want = remote.Pass(keys, pos).ToList();
                         var got = new List<string>(); var sink = new Sink { Got = got };
-                        rr.Advance(keys, pos, rr.Backwards(pos), ref sink);
+                        bool wrapped = rr.Backwards(pos);
+                        rr.Advance(keys, pos, wrapped, ref sink);
                         passes++; keysThrown += got.Count;
                         if (f == 0)
                         {
                             var first = keys.Where(k => k.time <= pos).Select(k => k.text).ToList();
                             if (want.Count != 0 || !got.SequenceEqual(first)) bad.Add($"remote {row.Kfm} {seq.Name} dt {dt:0.####} first frame {string.Join(",", got)} vs keys 0..{pos:0.###}");
                         }
-                        else if (!SameKeys(got, want)) { bad.Add($"remote {row.Kfm} {seq.Name} dt {dt:0.####} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
+                        else if (!(wrapped ? SameKeys(got, want) : got.SequenceEqual(want))) { bad.Add($"remote {row.Kfm} {seq.Name} dt {dt:0.####} f {f}: {string.Join(",", got)} vs {string.Join(",", want)}"); break; }
                     }
                 }
             }
