@@ -63,7 +63,7 @@ public partial class EquipFollowCheck : Node3D
         names.AddRange(new[] { "Idle_A", "Walk_A", "Run_A", "Attack_Idle_A", "Jump_Down_A" });
         // the lists of a freshly loaded body hold only the sequences loaded so far: ask each name's key first
         int compared = 0, differing = 0;
-        System.Func<string, bool> bHas = n => b.Anims.Sequence(n, false) != null;
+        System.Func<string, bool> bHas = n => b.Anims.Sequence(n) != null;
         foreach (string prefix in new[] { "", "OneHand_", "Orb_", "TwoHand_" })
         foreach (string seq in new[] { "Idle_A", "Walk_A", "Run_A", "Attack_Idle_A", "Jump_Down_A", "Attack_01_A", "Attack_02_A", "Skill_Fire_A", "Emotion_Hello_A", "Dead_A" })
         foreach (float speed in new[] { 1f, 1.5f })

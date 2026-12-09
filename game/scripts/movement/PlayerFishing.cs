@@ -181,14 +181,13 @@ public partial class Player
             fishingSeqLeft = oneShot ? 0 : -1;
             return;
         }
-        string key = Anims.Sequence(name, false);
+        string key = Anims.Sequence(name);
         if (key == null)
         {
             fishingSeqLeft = oneShot ? 0 : -1;
             return;
         }
         var a = Anim.GetAnimation(key);
-        Movement.ActionAnims.SetLoopMode(a, oneShot ? Animation.LoopModeEnum.None : Animation.LoopModeEnum.Linear);
         PlaySequence(key, 1f, restart: true);
         fishingSeqLeft = oneShot ? a.Length + Math.Max(blendHold, 0f) : -1;
     }

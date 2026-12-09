@@ -33,19 +33,18 @@ public sealed partial class RemotePc : IEmotionBody
     public EmotionPlay Play(string sequence, bool force)
     {
         if (Anims == null || Anim == null) return default;
-        string key = Anims.Sequence(sequence, false);
+        string key = Anims.Sequence(sequence);
         if (key == null || !Anim.HasAnimation(key)) return default;
         if (!force && key == currentName && Anim.IsPlaying()) return default;
         var a = Anim.GetAnimation(key);
         Anims.Kf.TryGetValue(key, out var kf);
-        bool loop = kf == null || kf.Cycle == 0;
-        Movement.ActionAnims.SetLoopMode(a, loop ? Godot.Animation.LoopModeEnum.Linear
-            : kf.Cycle == 1 ? Godot.Animation.LoopModeEnum.Pingpong : Godot.Animation.LoopModeEnum.None);
+        bool loop = kf == null || kf.Cycle == 0;   // the clip runs by this cycle already (ClipCache)
         bool same = key == currentName;
         Anim.Play(key, Blend(key));
         Anim.SpeedScale = 1f;
         if (same) Anim.Seek(0, true);
         currentAct = -1; currentName = key; textKeys.Restart();
+        SequenceBegun();
         return new EmotionPlay(true, a.Length, loop, kf != null ? SequenceEndClock.EndKey(kf.TextKeys) : -1);
     }
 

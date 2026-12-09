@@ -50,6 +50,9 @@ public sealed class InstrumentTable
     /// <summary>Every category row (GetCategories).</summary>
     public IEnumerable<Category> Categories => categories.Values;
 
+    /// <summary>Every instrument row.</summary>
+    public IEnumerable<Instrument> Instruments => instruments.Values;
+
     public Instrument? FindInstrument(int id) => instruments.TryGetValue(id, out var v) ? v : null;
     public Category? FindCategory(int id) => categories.TryGetValue(id, out var v) ? v : null;
 

@@ -3435,9 +3435,9 @@ public partial class LiveSession
                 hud.SubmitChatLine("/debug packet " + live.OwnUserStateBytes(1));
                 await frames(60);
                 // a name on the mount's kfm: one of the npc action names the trigger data gives, else its land
-                string name = new[] { "Bore_A", "Stun_A", "Attack_Idle_A" }.FirstOrDefault(n => me.Mount?.SequenceKey(n, false) != null)
-                    ?? me.Mount?.Key("JUMP_LAND", false);
-                string emoKey = name == null ? null : me.Mount?.SequenceKey(name, false);
+                string name = new[] { "Bore_A", "Stun_A", "Attack_Idle_A" }.FirstOrDefault(n => me.Mount?.SequenceKey(n) != null)
+                    ?? me.Mount?.Key("JUMP_LAND");
+                string emoKey = name == null ? null : me.Mount?.SequenceKey(name);
                 hud.SubmitChatLine("/debug packet " + live.OwnTriggerEmotionBytes(new[] { name ?? "" }));
                 await frames(10);
                 string pose35 = Pose();

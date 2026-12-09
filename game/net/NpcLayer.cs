@@ -105,7 +105,8 @@ public sealed partial class NpcLayer
         public float PushGravity;                 // the field's gravity down at the throw (units/s²)
         public PhysicsDirectBodyState3D PushState;   // the push box's direct state, read each frame it flies
         public string DeadAnim;                   // StateDeadNPC m_strAnim: the death sequence the dead state plays
-        public AnimationMixer.AnimationFinishedEventHandler DeadEnded;   // the dead sequence's end handler while it plays
+        public SequencePass DeadPass;             // the death sequence's first pass: its EndOfSequence sets m_bFinished once
+        public bool DeadPassing;                  // the death sequence plays and its first pass is not over
         public bool LiftDropped;                  // the dead state played a sequence the model lacks: m_unk_108 went to 0
         public bool DeadFinished;                 // StateDeadNPC m_bFinished: the death sequence reached its end
         public int CorpseEffectId;                // StateDeadNPC m_nEffect: the row's corpseEffect kept in the dead state
@@ -179,7 +180,8 @@ public sealed partial class NpcLayer
         public int CastSeq = -1;                  // the cast's sequence id as played here; -1 when the body has none
         public bool CastLast;                     // CSkillRecord::FUN_141759e40: the record's motion is the level's last
         public double CastEnded = -1;             // StateSkill m_fStartTime once the sequence ended (EndOfSequence); -1 while it plays
-        public double PlayEnds;                   // the layer time the sequence Play last started is over; +inf for a looping one
+        public double PlayEnds;                   // the layer time the sequence Play last started ends its first pass
+        public bool PlayLoops;                    // that sequence's kf loops (it plays on past PlayEnds)
         public double PlayedAt;                   // the layer time the player last started or sought a sequence, at PlaySpeed
         public float PlaySpeed = 1f;
         public Skeleton3D Skel;                   // the body's skeleton, and its child count when built (the gate's MayStop)
@@ -386,7 +388,7 @@ public sealed partial class NpcLayer
 
     /// <summary>A sequence's clip as read from its kf, without an engine object (a worker may read it,
     /// <see cref="ReadClip"/>): the kf, the off-screen reach under it, its end and text keys (the kfm's companion xml's
-    /// joined), its loop keys and loop mode, and whether it holds its last frame.</summary>
+    /// joined), its loop keys, and whether it holds its last frame.</summary>
     sealed class ClipData
     {
         public KfAnimation Kf;
@@ -395,7 +397,6 @@ public sealed partial class NpcLayer
         public List<(double time, string text)> Keys;
         public (float Start, float End) LoopKeys;
         public float Lift;
-        public Godot.Animation.LoopModeEnum Loop;
         public bool HoldsLast;
     }
 
@@ -434,23 +435,12 @@ public sealed partial class NpcLayer
             Ms2.Ui.Skills.NpcCastLoop.KeyTime(keys, Ms2.Ui.Skills.NpcCastLoop.LoopEndKey));
         // the sequence's height off the ground (AnimationCallbackManager's item text, in the same key order)
         c.Lift = Ms2.Ui.Skills.SkillHit.HeightFromGround(keys);
+        // the clip runs by the kf's cycle type (ClipCache); a talk sequence clamped on its last key holds it for the whole
+        // talk rather than fall back to idle, and so does a StateStun phase sequence (PCBase::PlayAnimation,
+        // statestun.cpp:105-110, 154-155, 184-185)
         string n = seq.Name;
-        bool loops = n.StartsWith("Idle", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Walk", StringComparison.OrdinalIgnoreCase)
-                  || n.StartsWith("Run", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Bore", StringComparison.OrdinalIgnoreCase) == false && n.Contains("Idle", StringComparison.OrdinalIgnoreCase);
-        c.Loop = loops ? Godot.Animation.LoopModeEnum.Linear : Godot.Animation.LoopModeEnum.None;
-        // a talk sequence runs by the kf's own cycle type for the whole talk and does not fall back to idle
-        // so does a StateStun phase sequence (PCBase::PlayAnimation, statestun.cpp:105-110, 154-155, 184-185)
         if (Ms2.Net.Replay.NpcTalkFacing.IsTalkSequence(n) || Ms2.Net.Replay.StunState.IsSetSequence(n))
-        {
-            var run = Ms2.Net.Replay.NpcTalkFacing.TalkRun(kf.Cycle);
-            c.Loop = run switch
-            {
-                Ms2.Net.Replay.NpcTalkFacing.Run.Loop => Godot.Animation.LoopModeEnum.Linear,
-                Ms2.Net.Replay.NpcTalkFacing.Run.BackAndForth => Godot.Animation.LoopModeEnum.Pingpong,
-                _ => Godot.Animation.LoopModeEnum.None,
-            };
-            c.HoldsLast = run == Ms2.Net.Replay.NpcTalkFacing.Run.HoldLast;
-        }
+            c.HoldsLast = Ms2.Net.Replay.NpcTalkFacing.TalkRun(kf.Cycle) == Ms2.Net.Replay.NpcTalkFacing.Run.HoldLast;
         return c;
     }
 
@@ -459,14 +449,13 @@ public sealed partial class NpcLayer
     {
         if (c == null) return null;
         ClipsMade++;
-        var a = ModelBuilder.BuildAnimation(c.Kf, m.Data, bones: bones);
+        var a = ClipCache.Build(c.Kf, m.Data, bones);
         if (bones) BoneClipsBuilt++;
         if (Gate() != null) m.Reach[seqId] = c.Reach;
         m.Ends[seqId] = c.Ends;
         m.Keys[seqId] = c.Keys;
         m.LoopKeys[seqId] = c.LoopKeys;
         if (c.Lift != 0) m.Lift[seqId] = c.Lift;
-        a.LoopMode = c.Loop;
         if (c.HoldsLast) m.HoldsLast.Add(seqId);
         return a;
     }
@@ -990,9 +979,7 @@ public sealed partial class NpcLayer
     static Godot.Animation Clip(Inst i, int seqId, Godot.Animation a)
     {
         if (i.Baked == null || a == null) return a;
-        var c = PoseFree(i.Model, seqId, a);
-        Movement.ActionAnims.SetLoopMode(c, a.LoopMode);
-        return c;
+        return PoseFree(i.Model, seqId, a);
     }
 
     /// <summary>The model's copy of <paramref name="a"/> with no bone track, made once.</summary>
@@ -1227,7 +1214,7 @@ public sealed partial class NpcLayer
     {
         if (i.Dead || i.StunPaused || i.PlaySpeed <= 0 || i.Player == null || !i.Player.IsPlaying()) return false;
         if (i.CastEnded < 0 && i.CastSeq >= 0 && i.Sequence == i.CastSeq) return false;
-        double settled = double.IsPositiveInfinity(i.PlayEnds) ? i.PlayedAt + FadeSettle / i.PlaySpeed : i.PlayEnds + FadeSettle;
+        double settled = i.PlayLoops ? i.PlayedAt + FadeSettle / i.PlaySpeed : i.PlayEnds + FadeSettle;
         if (Now < settled) return false;
         return i.Skel == null || !Hung(i);
     }
@@ -1257,8 +1244,8 @@ public sealed partial class NpcLayer
     /// from its start even when it is the one playing; without it a Play of the playing sequence goes on where it is. A start
     /// times the sequence's "end" key from now by its kf's own cycle (<see cref="Inst.SeqEnd"/>), whatever state played it:
     /// the key's EndOfSequence goes to the running state (CStateManager::OnEndOfSequence, statemanager.cpp:510-514).
-    /// With <paramref name="hold"/> a sequence that does not loop holds its last frame (no Idle_A queued after it), as the dead
-    /// state's sequences do.</summary>
+    /// The clip runs by its kf's cycle (<see cref="ClipCache"/>); a sequence that does not loop has Idle_A queued after it, a
+    /// play option of this port's: with <paramref name="hold"/> it holds its last frame instead, as the dead state's do.</summary>
     void Play(Inst i, int seqId, float speed = 1f, bool force = false, bool hold = false)
     {
         var a = Anim(i.Model, seqId, i.Baked != null);
@@ -1280,11 +1267,12 @@ public sealed partial class NpcLayer
         Widen(i, seqId, a);
         i.Playing = name; i.Sequence = seqId; SequencesPlayed++;
         // kept once per play, so the skill state's end (SkillEnd) reads no animation state each frame; from the player's
-        // position, since a Play of the animation already playing goes on from where it is rather than from its start
-        i.PlayEnds = double.PositiveInfinity;
-        if (a.LoopMode == Godot.Animation.LoopModeEnum.None)
+        // position, since a Play of the animation already playing goes on from where it is rather than from its start.
+        // A looping kf's "end" key is thrown once per pass (NiControllerSequence.cpp:542-589), so its first pass ends there too
+        i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - i.Player.CurrentAnimationPosition, 0) / Math.Max(speed, 0.01f);
+        i.PlayLoops = a.LoopMode != Godot.Animation.LoopModeEnum.None;
+        if (!i.PlayLoops)
         {
-            i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - i.Player.CurrentAnimationPosition, 0) / Math.Max(speed, 0.01f);
             var idle = hold || i.Model.HoldsLast.Contains(seqId) ? null : i.Model.Kfm.ByName("Idle_A");
             if (idle != null && idle.Id != seqId)
             {
@@ -1698,7 +1686,7 @@ public sealed partial class NpcLayer
     /// is the dead one: StateDeadNPC::vfunc_6 (@0x1417c2fa0, statedead.cpp:261-288). Once the death sequence has ended
     /// (m_bFinished), a corpse whose row has &lt;corpse hitAble&gt; plays Dead_Damg_A after Dead_A or Dead_Idle_A, Dead_Damg_B
     /// after Dead_B, from its start at 1 (PlayAnimation(kAnim, 1.0, true, false)); any other death sequence plays nothing.
-    /// The sequence holds its last frame as the death sequence does.
+    /// The sequence runs by its kf's cycle with no Idle_A after it, as the death sequence does.
     /// </summary>
     void CorpseHitSequence(Inst i, NpcRow row)
     {
@@ -1711,7 +1699,6 @@ public sealed partial class NpcLayer
         if (seq == null) { i.LiftDropped = true; return; }
         var a = Anim(i.Model, seq.Id, i.Baked != null);
         if (a == null) { SequencesMissing++; i.LiftDropped = true; return; }
-        Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // as the death sequence's clip in Die
         Play(i, seq.Id, 1f, force: true, hold: true);
         i.LiftDropped = false;
         CorpseHits++;
@@ -2406,12 +2393,11 @@ public sealed partial class NpcLayer
     void PlayDeadSequence(Inst i, NpcRow row)
     {
         if (i.Model == null) return;
-        if (i.DeadEnded != null) { i.Player.AnimationFinished -= i.DeadEnded; i.DeadEnded = null; }
+        i.DeadPassing = false;
         var seq = row == null ? null : i.Model.Kfm.ByName(i.DeadAnim);
         var a = seq == null ? null : Anim(i.Model, seq.Id, i.Baked != null);
         i.LiftDropped = a == null;   // its PlayAnimation sets the death sequence's height, 0 (as here) for one the model lacks
         if (a == null) { NoDeathSequence++; return; }
-        Movement.ActionAnims.SetLoopMode(a, Godot.Animation.LoopModeEnum.None);   // the clip is shared: a same-value write clears every player's caches
         var (name, key) = SeqName(seq.Id);
         Wake(i);
         var lib = i.Player.GetAnimationLibrary(DefaultLibrary);
@@ -2421,21 +2407,27 @@ public sealed partial class NpcLayer
         i.Player.SpeedScale = 1f;      // StateDeadNPC::vfunc_4 plays it at 1.0 (statedead.cpp:250), whatever the last block's speed
         SyncBaked(i, 0.1f);
         i.Playing = name; i.Sequence = seq.Id;
-        // EndOfSequence of the death sequence, once (m_bFinished); a body without a death sequence never gets there
-        var player = i.Player;
-        void Ended(StringName ended)
-        {
-            if (ended != name) return;
-            player.AnimationFinished -= Ended;
-            i.DeadEnded = null;
-            i.DeadFinished = true;
-            if (i.Exp <= 0) return;
-            long exp = i.Exp;
-            i.Exp = 0;
-            ExpShown?.Invoke(i.Talk, exp);
-        }
-        i.DeadEnded = Ended;
-        player.AnimationFinished += Ended;
+        // EndOfSequence of the death sequence (statedead.cpp:291-309) at the end of its first pass, looping kf or not
+        // (DeadStep); a body without a death sequence never gets there
+        i.DeadPass.Start();
+        i.DeadPassing = true;
+    }
+
+    /// <summary>
+    /// StateDeadNPC::EndOfSequence (@0x1417c3140, statedead.cpp:291-309) once the death sequence's first pass is over
+    /// (<see cref="SequencePass"/>: the clip stopped, or its position wrapped on a looping kf): m_bFinished is set and the exp
+    /// the own pc got shows. The sequence plays on by its kf's cycle, as vfunc_4's PlayAnimation(m_strAnim, 1.0, false, false)
+    /// (:249) leaves it; nothing here freezes it.
+    /// </summary>
+    void DeadStep(Inst i)
+    {
+        if (!i.DeadPassing || !i.DeadPass.Ended(i.Player)) return;
+        i.DeadPassing = false;
+        i.DeadFinished = true;
+        if (i.Exp <= 0) return;
+        long exp = i.Exp;
+        i.Exp = 0;
+        ExpShown?.Invoke(i.Talk, exp);
     }
 
     /// <summary>
@@ -3261,6 +3253,7 @@ public sealed partial class NpcLayer
             if (i.EffectUi != null) PlaceEffectUi(i);
             if (i.State == 0x10) { CastLoopStep(i); SkillEnd(i); }
             else if (i.State == 0xd) HitStep(i, dt);
+            if (i.DeadPassing) DeadStep(i);
             if (i.Pet)
             {
                 PetReviveStep(i, nowMs); PetOptionStep(i);

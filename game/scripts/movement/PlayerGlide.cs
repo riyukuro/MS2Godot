@@ -162,7 +162,7 @@ public partial class Player
     /// plays; a name the body lacks plays nothing.</summary>
     void PlayGlideSequence(string name)
     {
-        string key = Anims?.SequenceOwnCycle(name);
+        string key = Anims?.Sequence(name);
         if (key == null || Anim == null || !Anim.HasAnimation(key) || key == CurrentAnim) return;
         PlaySequence(key, 1f, restart: false);
     }

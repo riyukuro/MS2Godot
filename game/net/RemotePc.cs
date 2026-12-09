@@ -138,6 +138,7 @@ public sealed partial class RemotePc : IRemotePc
         DyeCycles?.Tick(Time.GetTicksMsec());         // PC::vfunc_53 -> CEquipment::FUN_1411e76c0 -> CEquipModel::FUN_1411ffee0
         TickFace();                                   // the face first (FUN_14166f940, pcbase.cpp:3729)
         ProbeGround();
+        SequencePassTick();
         States.Update(dt);
         flash.Tick(gameTime);                         // UpdateBoosts (pcbase.cpp:3733)
         Push.Tick(dt, this);
@@ -484,9 +485,9 @@ public sealed partial class RemotePc : IRemotePc
         ? (setNameFirst ? Anims?.NameWithSet((Act)action, WeaponPrefix, SetName) : Anims?.Name((Act)action, WeaponPrefix))
         : action switch
     {
-        0x1e => Mount.SequenceKey(Mount.Data.IdleXMotion, true),
-        0x1f => Mount.SequenceKey(Mount.Data.RunXMotion, true),
-        _ => Mount.Key(ActionAnims.TypeName(action), ActionAnims.Loops(action)),
+        0x1e => Mount.SequenceKey(Mount.Data.IdleXMotion),
+        0x1f => Mount.SequenceKey(Mount.Data.RunXMotion),
+        _ => Mount.Key(ActionAnims.TypeName(action)),
     };
 
     /// <summary>The blend into <paramref name="to"/>: NiActorManager's KFM transition from the current sequence (the local
@@ -547,6 +548,7 @@ public sealed partial class RemotePc : IRemotePc
         if (again) Anim.Seek(0, true);           // the same sequence again (a forced re-entry): Play alone would go on
         Anim.SpeedScale = 1f;
         currentAct = -1; currentName = name; castSpeed = speed;
+        SequenceBegun();
         FollowEquipment(name, speed, weaponSequence);
         textKeys.Restart();                      // an activated sequence throws its keys from 0 (m_bNeedFirstTextKey)
     }
@@ -572,6 +574,7 @@ public sealed partial class RemotePc : IRemotePc
         if (!Anim.IsPlaying() || Anim.CurrentAnimation != currentName) Anim.Play(currentName, 0, castSpeed);
         Anim.Seek(Math.Max(time, 0f), true);
         textKeys.Restart();                      // the throw of this frame's pass is taken; the next frame throws from 0
+        SequenceBegun();
     }
 
     /// <summary>The playing action's sequence is the one a set-name-first play found and not the action's name under
@@ -594,6 +597,7 @@ public sealed partial class RemotePc : IRemotePc
         if (restart && name == currentName && wasPlaying) Anim.Seek(0, true);   // a forced play of the playing sequence reactivates it from 0 (animationmanager.cpp:274-284)
         Anim.SpeedScale = rate;
         currentAct = action; currentName = name; textKeys.Restart();
+        SequenceBegun();
         FollowEquipment(name, rate, "");
         return true;
     }
@@ -616,7 +620,7 @@ public sealed partial class RemotePc : IRemotePc
     /// </summary>
     public bool PlaySequence(string name, float rate)
     {
-        if (!ReferenceEquals(name, seqName)) { seqName = name; seqKey = Anims?.Sequence(name, true); }
+        if (!ReferenceEquals(name, seqName)) { seqName = name; seqKey = Anims?.Sequence(name); }
         return PlayKey(seqKey, rate);
     }
     string seqName, seqKey;
@@ -630,6 +634,7 @@ public sealed partial class RemotePc : IRemotePc
         Anim.Play(key, Blend(key));
         Anim.SpeedScale = rate;
         currentAct = -1; currentName = key; textKeys.Restart();
+        SequenceBegun();
         FollowEquipment(key, rate, "");
         return true;
     }
@@ -781,8 +786,37 @@ public sealed partial class RemotePc : IRemotePc
     void OnAnimationFinished(StringName name)
     {
         if (name != currentName) return;
+        SequenceEnd();
+    }
+
+    void SequenceEnd()
+    {
+        SequenceEnds++;
         if (currentAct >= 0) States.SequenceEnded(currentAct);
         else if (States.Cur == RemotePcStates.StateSkill) States.CastSequenceEnded();
+    }
+
+    /// <summary>The current sequence's pass (<see cref="SequencePass"/>), restarted at each play and seek.</summary>
+    SequencePass pass;
+    /// <summary>The current sequence, a looping one, went into its next pass since it was played.</summary>
+    bool sequenceWrapped;
+    /// <summary>The EndOfSequence calls the current sequences threw, and whether the current one went into its next pass, for the checks.</summary>
+    public int SequenceEnds { get; private set; }
+    public bool SequenceWrapped => sequenceWrapped;
+
+    void SequenceBegun() { pass.Start(); sequenceWrapped = false; }
+
+    /// <summary>A looping kf throws its "end" key once per pass (NiControllerSequence.cpp:542-589) and never finishes, so its
+    /// EndOfSequence is read here, when its position wraps; a clamped one ends by <see cref="OnAnimationFinished"/>.</summary>
+    void SequencePassTick()
+    {
+        // a body paused by the stun (gameobject.cpp:902-909) is not at its end: its time does not advance, so it throws no
+        // "end" key; read here it would latch the pass as ended and end the sequence at the first frame after the resume
+        if (StunPausedNow) return;
+        if (currentName == null || Anim == null || !pass.Ended(Anim) || !Anim.IsPlaying()) return;
+        sequenceWrapped = true;
+        pass.Start();
+        SequenceEnd();
     }
 
     /// <summary>

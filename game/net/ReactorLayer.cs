@@ -100,8 +100,7 @@ public partial class ReactorLayer : Node3D
                 if (packs.Exists(EffectArchive, entry))
                 {
                     var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(EffectArchive, entry)), seq.Name);
-                    var anim = ModelBuilder.BuildAnimation(kf, m.Data);
-                    anim.LoopMode = kf.Cycle switch { 1 => Godot.Animation.LoopModeEnum.Pingpong, 2 => Godot.Animation.LoopModeEnum.None, _ => Godot.Animation.LoopModeEnum.Linear };
+                    var anim = ClipCache.Build(kf, m.Data);
                     a = (anim, new StringName("r" + seq.Id));
                 }
             }

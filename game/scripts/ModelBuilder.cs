@@ -1675,12 +1675,13 @@ public sealed class ModelBuilder
     /// a key lands within 2 ms of the evaluator's own (the flip keys are steps, 0.05 s apart on the firepots).</summary>
     const double FlipStep = 1.0 / 600.0;
 
-    /// <summary>Samples a KF sequence into a looping Godot animation on the model's skeleton bones, and the material
+    /// <summary>Samples a KF sequence into a Godot animation on the model's skeleton bones, and the material
     /// alpha it drives (<see cref="KfAnimation.MaterialAlpha"/>) as a value track on each mesh of that name.
-    /// <paramref name="bones"/> false: the alpha tracks only, no bone is sampled (a baked body: the bake draws the pose).</summary>
+    /// <paramref name="bones"/> false: the alpha tracks only, no bone is sampled (a baked body: the bake draws the pose).
+    /// The clip runs by the kf's cycle type (<see cref="ClipCache.LoopMode"/>), set here and never written again.</summary>
     public static Animation BuildAnimation(KfAnimation kf, ModelData md, double fps = 30.0, bool bones = true)
     {
-        var anim = new Animation { Length = (float)kf.Duration, LoopMode = Animation.LoopModeEnum.Linear };
+        var anim = new Animation { Length = (float)kf.Duration, LoopMode = ClipCache.LoopMode(kf.Cycle) };
         int nfr = FrameCount(kf, fps);
         var bad = new bool[nfr];
         if (bones)

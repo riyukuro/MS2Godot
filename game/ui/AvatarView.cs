@@ -316,7 +316,7 @@ public sealed partial class AvatarView : Node
         EnsureFace(true);
         face?.SetBattle(true, Ms);
         string held = rig != null && Ms2.Ui.Items.WeaponStance.HoldsWeapons(true, true, rig.RightHand) ? rig.Prefix : "";
-        if (Ms2.Ui.Items.WeaponStance.WinPose(held, n => anims.Sequence(n, false) != null) is { } pose) PlaySequence(pose, false);
+        if (Ms2.Ui.Items.WeaponStance.WinPose(held, n => anims.Sequence(n) != null) is { } pose) PlaySequence(pose, false);
     }
 
     /// <summary>UIAvatarPC::FUN_1418bca10 (@0x1418bca10, uiavatarbase.cpp:997,1407) with FUN_141b6dea0 (@0x141b6dea0,
@@ -359,7 +359,7 @@ public sealed partial class AvatarView : Node
     /// the sequence playing now is left as it is.</summary>
     (double, int)? PlaySequence(string name, bool force)
     {
-        string key = anims.SequenceOwnCycle(name);
+        string key = anims.Sequence(name);
         if (key == null || (!force && key == playing && anim.IsPlaying())) return null;
         anim.Play(key);
         anim.Seek(0, true);

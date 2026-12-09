@@ -36,7 +36,7 @@ public sealed partial class RideeAvatarView : Node
     public (Vector3 Eye, Vector3 Target) CameraAt { get; private set; }
 
     /// <summary>AvatarRidee::vfunc_12: Idle_A looping, once the model is in the tree.</summary>
-    public override void _Ready() => mount?.PlaySequence("Idle_A", true);
+    public override void _Ready() => mount?.PlaySequence("Idle_A");
 
     /// <summary>The faceView/&lt;w&gt;/&lt;h&gt; size of a render target url, or null.</summary>
     public static Vector2I? SizeOf(string url)

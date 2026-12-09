@@ -33,7 +33,7 @@ public sealed class EquipFollow
     public void Follow(AnimationPlayer body, ActionAnims bodyAnims, string key, float speed, string weaponSequence, string prefix)
     {
         if (body == null || bodyAnims == null) return;
-        if (!ReferenceEquals(anims, bodyAnims)) { anims = bodyAnims; bodyHas = n => bodyAnims.Sequence(n, false) != null; }
+        if (!ReferenceEquals(anims, bodyAnims)) { anims = bodyAnims; bodyHas = n => bodyAnims.Sequence(n) != null; }
         Asked = AskedName(bodyAnims, key, prefix, bodyHas);
         EquipApplier.FollowKfms(body.GetParent(), weaponSequence, prefix, Asked, speed);
     }

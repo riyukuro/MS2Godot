@@ -48,15 +48,23 @@ public sealed partial class RemotePc
         if (!string.IsNullOrEmpty(anim)) ApplyRemoteInstrumentAnim(anim);
     }
 
+    /// <summary>StatePlayInstrument::EndOfSequence (stateplayinstrumentdata.cpp:457-461) runs once per pass of the playing
+    /// sequence, as every EndOfSequence (the "end" key, NiControllerSequence.cpp:542-589): a clamped one that stopped, or a
+    /// looping one that went into its next pass (<see cref="SequencePassTick"/>), as the local twin reads it.</summary>
     void OnPlayInstrumentFrame(float dt)
     {
         if (!PlayInstrument.Active || Anim == null) return;
-        if (!Anim.IsPlaying())
+        if (!Anim.IsPlaying() || sequenceWrapped)
         {
+            sequenceWrapped = false;   // a play of the same sequence does not restart it, so the pass is taken here
+            InstrumentSequenceEnds++;
             string next = PlayInstrument.OnEndOfSequence(1, RemoteInstrumentRandom);
             if (!string.IsNullOrEmpty(next)) ApplyRemoteInstrumentAnim(next);
         }
     }
+
+    /// <summary>The EndOfSequence calls the instrument state took, for the checks.</summary>
+    public int InstrumentSequenceEnds { get; private set; }
 
     void OnPlayInstrumentExit()
     {

@@ -199,8 +199,7 @@ public sealed class FieldProps
     Godot.Animation Anim(ModelData md, KfAnimation kf, Dictionary<string, string> meshPaths)
     {
         if (anims.TryGetValue(md, out var a)) return a;
-        a = ModelBuilder.BuildAnimation(kf, md);
-        a.LoopMode = kf.Cycle switch { 1 => Godot.Animation.LoopModeEnum.Pingpong, 2 => Godot.Animation.LoopModeEnum.None, _ => Godot.Animation.LoopModeEnum.Linear };
+        a = ClipCache.Build(kf, md);
         // controllers on rigid meshes: node tracks on the mesh instance (its transform relative to the parent node)
         int nfr = Math.Max(2, (int)Math.Round(kf.Duration * 30) + 1);
         foreach (var (target, ch) in kf.Channels)

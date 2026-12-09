@@ -383,16 +383,16 @@ public partial class Player : CharacterBody3D
     /// <summary>The length in seconds of the body's sequence <paramref name="name"/>; null when the body has none.</summary>
     public double? SequenceSeconds(string name)
     {
-        string key = Anims?.Sequence(name, false);
+        string key = Anims?.Sequence(name);
         return key == null || Anim == null || !Anim.HasAnimation(key) ? null : Anim.GetAnimation(key).Length;
     }
 
-    /// <summary>A body sequence as PCBase::PlayAnimation plays StateStun's, by its kf's own cycle
-    /// (<see cref="ActionAnims.SequenceOwnCycle"/>, set on the clip here): its length, whether it loops and its "end" key
-    /// (EndOfSequence); not Played when the body has none.</summary>
+    /// <summary>A body sequence as PCBase::PlayAnimation plays StateStun's, by its kf's own cycle (every clip's,
+    /// <see cref="ClipCache"/>): its length, whether it loops and its "end" key (EndOfSequence); not Played when the body has
+    /// none.</summary>
     public Ms2.Net.Replay.EmotionPlay SequenceCycle(string name)
     {
-        string key = Anims?.SequenceOwnCycle(name);
+        string key = Anims?.Sequence(name);
         if (key == null || Anim == null || !Anim.HasAnimation(key)) return default;
         Anims.Kf.TryGetValue(key, out var kf);
         return new Ms2.Net.Replay.EmotionPlay(true, Anim.GetAnimation(key).Length, kf == null || kf.Cycle == 0,
@@ -1393,6 +1393,7 @@ public partial class Player : CharacterBody3D
     // ---- animation -----------------------------------------------------------------------------------------------------
 
     string interactAnim;
+    SequencePass interactPass;
     bool interactLoop;
 
     /// <summary>A non-loop interact motion played to its end (the state's EndOfSequence): StateReact 0x9e returns to idle
@@ -1401,7 +1402,8 @@ public partial class Player : CharacterBody3D
 
     /// <summary>
     /// StateInteraction::FUN_1417d25e0 / vfunc_4: plays a gather/use motion from the body's sequences. <paramref name="loop"/>
-    /// false plays it once to its end (0x8b / 0x8c, whose EndOfSequence leaves the state). True is a casting-bar state's
+    /// false ends the state at the sequence's first EndOfSequence (0x8b / 0x8c, whose EndOfSequence leaves the state): a
+    /// clamped kf's end, a looping kf's first pass (<see cref="SequencePass"/>). True is a casting-bar state's
     /// motion (0x8a, StateInteractionNpc, StateRecall, StateSummon, StateHomeConvenient, StateReact 0x9f): the kf's own cycle,
     /// and a clamped one holds its last key too, because those states' EndOfSequence does nothing while the bar runs
     /// (stateinteractdata.cpp:412-426); it holds until <see cref="StopInteractAnim"/> or the move state leaves idle.
@@ -1410,11 +1412,12 @@ public partial class Player : CharacterBody3D
     {
         if (string.IsNullOrEmpty(animName) || Anims == null || Anim == null) return;
         if (loop) { PlayStateAnimation(animName, holdsAtEnd: true); return; }
-        string key = Anims.SequenceOnce(animName);
+        string key = Anims.Sequence(animName);
         if (key == null) return;
         interactAnim = key;
         interactLoop = false;
         PlaySequence(key, 1f, restart: true);
+        interactPass.Start();
     }
 
     /// <summary>
@@ -1426,8 +1429,8 @@ public partial class Player : CharacterBody3D
     public (string Key, bool Holds)? PlayStateAnimation(string name, bool holdsAtEnd = false)
     {
         if (Anims == null || Anim == null) return null;
-        string seq = Ms2.Ui.SequenceResolve.Resolve(name, WeaponPrefix, n => Anims.Sequence(n, false) != null);
-        string key = seq == null ? null : Anims.SequenceOwnCycle(seq);
+        string seq = Ms2.Ui.SequenceResolve.Resolve(name, WeaponPrefix, n => Anims.Sequence(n) != null);
+        string key = seq == null ? null : Anims.Sequence(seq);
         if (key == null) return null;
         bool holds = holdsAtEnd || !Anims.Kf.TryGetValue(key, out var kf) || Ms2.Ui.SequenceResolve.Holds(kf.Cycle);
         interactAnim = key;
@@ -1449,7 +1452,7 @@ public partial class Player : CharacterBody3D
         if (StateSequenceHolds) return;   // a server-set state's own sequence (PlayerServerState)
         if (interactAnim != null)
         {
-            if (State != MoveState.Idle || (!interactLoop && !Anim.IsPlaying()))
+            if (State != MoveState.Idle || (!interactLoop && interactPass.Ended(Anim)))
             {
                 bool ended = State == MoveState.Idle;
                 interactAnim = null;

@@ -1315,8 +1315,7 @@ public sealed class EquipApplier
                 catch (Exception ex) { GD.PushWarning($"{what} {seq}: {ex.Message}"); kf = null; }
                 // a named row loads the kf's sequence of that name (NiActorManager.cpp:290-322): a kf without it adds none
                 if (kf == null || kf.Name != seq) { names.Remove(seq); return; }
-                var anim = ModelBuilder.BuildAnimation(kf, md);
-                anim.LoopMode = kf.Cycle == 0 ? Animation.LoopModeEnum.Linear : kf.Cycle == 1 ? Animation.LoopModeEnum.Pingpong : Animation.LoopModeEnum.None;
+                var anim = ClipCache.Build(kf, md);
                 lib.AddAnimation(seq, anim);
                 names[seq] = (s, null);
             }
@@ -1808,8 +1807,7 @@ public sealed class EquipApplier
             {
                 if (LoadKf(idle) is { } kf)
                 {
-                    var anim = ModelBuilder.BuildAnimation(kf, md);
-                    anim.LoopMode = Animation.LoopModeEnum.Linear;
+                    var anim = ClipCache.Build(kf, md);
                     player.GetAnimationLibrary(DefaultLibrary).AddAnimation(Ms2.Ui.SequenceResolve.IdleSequence, anim);
                     player.Play(Ms2.Ui.SequenceResolve.IdleSequence);
                     follow.Playing = Ms2.Ui.SequenceResolve.IdleSequence; follow.PlayingId = idle.Id;

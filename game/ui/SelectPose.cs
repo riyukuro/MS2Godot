@@ -65,7 +65,7 @@ public sealed class SelectPose
 /// <item>when the preview has loaded, sub state 0xe plays action 0x49 (UISceneLobbySelect::vfunc_12 ->
 /// UICharacterListDialog::FUN_1418f1f10 -> PCBase::FUN_14166cc40(0xe); StateIdle::vfunc_9 -> FUN_1417ce9b0);</item>
 /// <item>its end moves to sub state 0x15 and plays action 0x4a (StateIdle::EndOfSequence), which has no end branch:
-/// FUN_1417cee90 plays it again whenever it is not playing, so it loops for good;</item>
+/// FUN_1417cee90 plays it again whenever it is not playing, so it loops for good (a looping kf by its own cycle);</item>
 /// <item>every start of a sequence runs its keys again: an effect key builds the effect's nif under the character's
 /// scene root ("Scene Root" parent node) after its startDelay and removes it after its duration.</item>
 /// </list>
@@ -96,9 +96,7 @@ public sealed partial class SelectPosePlayer : Node
             var lib = anim.GetAnimationLibrary("");
             foreach (var (key, seq) in new[] { (Bore, pose.Bore), (BoreIdle, pose.BoreIdle) })
             {
-                var a = ModelBuilder.BuildAnimation(builder.LoadKf($"{dir}/{seq.Name.ToLowerInvariant()}.kf", seq.Name), md);
-                a.LoopMode = Animation.LoopModeEnum.None;
-                lib.AddAnimation(key, a);
+                lib.AddAnimation(key, ClipCache.Build(builder.LoadKf($"{dir}/{seq.Name.ToLowerInvariant()}.kf", seq.Name), md));
             }
             return true;
         }
@@ -108,13 +106,24 @@ public sealed partial class SelectPosePlayer : Node
     public override void _Ready()
     {
         anim.AnimationStarted += OnStarted;
-        anim.AnimationFinished += OnFinished;
         anim.Play(Bore);
+        pass.Start();
     }
 
-    void OnFinished(StringName name)
+    /// <summary>The pass of the playing sequence: each runs by its kf's cycle (<see cref="ClipCache"/>), so the end of a looping
+    /// one is its next pass, which throws its keys again (NiControllerSequence.cpp:542-589).</summary>
+    SequencePass pass;
+    bool othersPlay;
+
+    public override void _Process(double delta)
     {
-        if (name == Bore || name == BoreIdle) anim.Play(BoreIdle);
+        if (othersPlay || !pass.Ended(anim)) return;
+        string cur = anim.AssignedAnimation;
+        if (cur != Bore && cur != BoreIdle) { othersPlay = true; return; }    // the preview plays something else now
+        bool playing = anim.IsPlaying();
+        pass.Start();
+        if (playing && cur == BoreIdle) OnStarted(BoreIdle);    // 0x4a looping on: its next pass
+        else anim.Play(BoreIdle);                               // 0x49's end, or 0x4a played again (FUN_1417cee90)
     }
 
     void OnStarted(StringName name)

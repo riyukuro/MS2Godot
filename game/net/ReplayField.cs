@@ -24,6 +24,8 @@ public partial class ReplayField : Field
         public Node3D Root, Visual; public AnimationPlayer Anim;
         public Vector3 Target; public float TargetYaw; public int Moves; public string Name; public bool IsSelf;
         public string Current = "";
+        /// <summary>The skill motion's pass: it runs by its kf's cycle (<see cref="ClipCache"/>), so a looping one ends at its next pass.</summary>
+        public SequencePass Skill;
         public byte Gender;
         public Vector3 LastPos; public float Speed; public int Life;
     }
@@ -237,8 +239,7 @@ public partial class ReplayField : Field
         {
             if (packs.Exists(ModelBuilder.ModelArchive, entry))
             {
-                an = ModelBuilder.BuildAnimation(modelBuilder.LoadKf(entry, seq), Body(gender).md);
-                an.LoopMode = Godot.Animation.LoopModeEnum.None;
+                an = ClipCache.Build(modelBuilder.LoadKf(entry, seq), Body(gender).md);
             }
         }
         catch (Exception ex) { GD.PushWarning($"skill kf {entry}: {ex.Message}"); }
@@ -266,6 +267,7 @@ public partial class ReplayField : Field
                     lib.AddAnimation("skill", an);
                     a.Anim.Play("skill", 0.05, (float)Math.Max(u.Speed, 0.1));
                     a.Current = "skill"; SkillAnimsPlayed++;
+                    a.Skill.Start();
                 }
             }
             else npcs.PlaySequence(u.ActorId, motion.SequenceName);
@@ -354,7 +356,7 @@ public partial class ReplayField : Field
             a.LastPos = a.Root.Position;
             if (a.Current == "skill")
             {
-                if (a.Anim.IsPlaying()) continue;      // a skill motion runs to its end, then idle/walk/run take over again
+                if (!a.Skill.Ended(a.Anim)) continue;  // a skill motion runs to its end, then idle/walk/run take over again
                 a.Current = "";
             }
             string animName = a.Speed < 25 ? "idle" : a.Speed < 220 ? "walk" : "run";
