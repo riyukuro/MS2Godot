@@ -151,6 +151,9 @@ public sealed class FieldTriggers
                 if (!e.Bool("IsVisible", true)) TriggerFade.Switch(t, false);
             }
             else meshes.Remove(id);
+            // one loaded hidden keeps its collision as the client's does: the load gives a PhysX prop its CollisionGroup
+            // whatever IsVisible (WorldService::OnPhysXProp @0x141bc0530, worldservice_1.cpp:3708-3757), and only a trigger
+            // event moves it to group 5 (FUN_140b60e40, from TriggerObjectMesh/Rope::vfunc_2, triggeractioncli.cpp:679,746)
             if (fades && meshColliders != null && meshColliders.TryGetValue(e, out var tc)) colliders[id] = tc;
             else colliders.Remove(id);
         }
