@@ -186,24 +186,25 @@ public sealed record ItemEnchantDebugUidRequest(byte Mode, long Uid, int Extra) 
     public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteLong(Uid); if (Mode == 0x10) w.WriteInt(Extra); }
 }
 
-/// <summary>The NpcTalk companion every OnSelectItem sends (uiitemenchantdialog.cpp:746): with a talk active u8 6, i32 npc id,
-/// i32 the client constant (m_69a0), i16 1; else u8 4, i16 1; then i64 the item uid. Sent on 0x22 (NpcTalk).</summary>
-public sealed record ItemEnchantTalkRequest(bool Talking, int NpcId, int Constant, long Uid) : IOutPacket {
+/// <summary>The NpcTalk companion every OnSelectItem sends (uiitemenchantdialog.cpp:746): in a talk without an npc (FUN_141b213c0)
+/// u8 6, i32 npc id, i32 the client constant (m_69a0), i16 1; else (a field npc's talk or none) u8 4, i16 1; then i64 the item uid.
+/// Sent on 0x22 (NpcTalk).</summary>
+public sealed record ItemEnchantTalkRequest(bool WithoutNpc, int NpcId, int Constant, long Uid) : IOutPacket {
     public Outbound Op => Outbound.NpcTalk;
     public void Write(ByteWriter w) {
-        if (Talking) { w.WriteByte(6); w.WriteInt(NpcId); w.WriteInt(Constant); w.WriteShort(1); }
+        if (WithoutNpc) { w.WriteByte(6); w.WriteInt(NpcId); w.WriteInt(Constant); w.WriteShort(1); }
         else { w.WriteByte(4); w.WriteShort(1); }
         w.WriteLong(Uid);
     }
 }
 
-/// <summary>UIItemEnchantDialog::vfunc_85(type) (@0x1419bfca0): with a talk active u8 6, i32 npc id, i32 the client constant (m_69a0),
-/// i16 type; else the base's (@0x1419bee80) u8 4, i16 type. The step reports after a send (2), the completion (3) and a retry (4).
+/// <summary>UIItemEnchantDialog::vfunc_85(type) (@0x1419bfca0): in a talk without an npc (FUN_141b213c0) u8 6, i32 npc id, i32 the client
+/// constant (m_69a0), i16 type; else the base's (@0x1419bee80) u8 4, i16 type. The step reports after a send (2), the completion (3) and a retry (4).
 /// Sent on 0x22 (NpcTalk).</summary>
-public sealed record ItemEnchantStepRequest(bool Talking, int NpcId, int Constant, short Type) : IOutPacket {
+public sealed record ItemEnchantStepRequest(bool WithoutNpc, int NpcId, int Constant, short Type) : IOutPacket {
     public Outbound Op => Outbound.NpcTalk;
     public void Write(ByteWriter w) {
-        if (Talking) { w.WriteByte(6); w.WriteInt(NpcId); w.WriteInt(Constant); }
+        if (WithoutNpc) { w.WriteByte(6); w.WriteInt(NpcId); w.WriteInt(Constant); }
         else w.WriteByte(4);
         w.WriteShort(Type);
     }

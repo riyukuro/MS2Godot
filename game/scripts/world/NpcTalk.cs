@@ -186,6 +186,8 @@ public sealed partial class NpcTalk : Node
         live.IsTalking = () => liveTalking != null || (withoutNpc && !noNpcTalkOver);
         live.BeginHomeDoctorTalk = BeginHomeDoctorTalk;
         live.BeginScriptTalk = BeginScriptTalk;
+        live.TalkWithoutNpc = () => specialNpc > 0 || (flags & 0x10) != 0;   // FUN_141b213c0 (uitalkcinematic.cpp:1789)
+        live.TalkSpecialNpc = () => specialNpc;
         live.TalkEnded += OnTalkEndedByUi;
         live.Quests.NpcOffer += OnQuestOffer;
         live.Quests.Started += OnLiveQuestStarted;          // the popup's UIQuestEventListener slots 1 and 3
@@ -208,6 +210,8 @@ public sealed partial class NpcTalk : Node
         live.NpcTalkReceived -= OnLiveTalk;
         live.TalkEnded -= OnTalkEndedByUi;
         live.IsTalking = () => false;
+        live.TalkWithoutNpc = () => false;
+        live.TalkSpecialNpc = () => 0;
         live.Quests.NpcOffer -= OnQuestOffer;
         live.Quests.Started -= OnLiveQuestStarted;
         live.Quests.ProgressUpdated -= OnLiveQuestProgress;

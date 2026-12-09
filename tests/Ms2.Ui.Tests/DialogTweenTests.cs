@@ -30,6 +30,9 @@ public class DialogTweenTests
         (typeof(PhotoStudioMenuDialogController), "UIPhotoStudioMenuDialog @0x140e75ea0 uiphotostudiomenudialog.cpp:34"),
         (typeof(RevivalDialogController), "UIRevivalDialog @0x141aba6a0 uirevivaldialog.cpp:152"),
         (typeof(TriggerTimerDialogController), "UITriggerTimerDialog @0x141b330c0 uitriggertimerdialog.cpp:43"),
+        (typeof(ItemEnchantTransformDialogController), "UIItemEnchantTransformDialog @0x140c3cc10 uiitemenchanttransformdialog.cpp:97"),
+        (typeof(EnchantSelectDialogController), "UIEnchantSelectDialog @0x140e291e0 uienchantselectdialog.cpp:57"),
+        (typeof(ItemOptionCreateDialogController), "UIItemOptionCreateDialog @0x1412d2660 uiitemoptioncreatedialog.cpp:100"),
     };
 
     // ctors with SetTweenEnabled(1) (the tween stays on)
@@ -44,6 +47,8 @@ public class DialogTweenTests
         (typeof(LapenshardSystemController), "UILapenshardSystemDialog @ uilapenshardsystemdialog.cpp:694"),
         (typeof(ShadowExpeditionBossBarController), "UIShadowExpeditionBossBar @0x140f9cc60 uishadowexpeditionbossbar.cpp:243"),
         (typeof(DarkStreamScoreDialogController), "UIDarkStreamScoreDialog @0x140f35340 uidarkstreamscoredialog.cpp:36"),
+        (typeof(ItemBreakDialogController), "UIItemBreakBase @0x1419a1280 uiinventorydialog.cpp:2287"),
+        (typeof(ItemLockDialogController), "UIItemLockDialog uiitemlockdialog.cpp:106"),
     };
 
     static bool TweenOf(Type t)

@@ -10,9 +10,8 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The Change Attributes window: UIItemRemakeOptionDialog (0x4eeb) as <see cref="ItemRemakeOptionDialogController"/>, fed by the
 /// ChangeAttributes packets. The inventory's onClickItemRemakeOption (MyPC::FUN_141528970) and the NPC talk's open-dialog action
-/// ("ItemRemakeOptionDialog") open it. Live only. STILL-OPEN: the talk script that FUN_141528970 begins (npc 0xa7dabc kind 0x1e,
-/// BeginTalkWithoutNpc): the window opens without a talk; the equipment refresh after a worn item is stored (FUN_1411dd280,
-/// FUN_1411e7660).
+/// ("ItemRemakeOptionDialog") open it; the inventory's begins the talk script of npc 0xa7dabc kind 0x1e without the npc first
+/// (BeginTalkWithoutNpc). Live only. STILL-OPEN: the equipment refresh after a worn item is stored (FUN_1411dd280, FUN_1411e7660).
 /// </summary>
 public partial class HudScene
 {
@@ -20,6 +19,18 @@ public partial class HudScene
     MovieDialog itemRemakeMovie;                   // the movie, from open until the unload
 
     bool ItemRemakeOpen => itemRemake != null && !itemRemake.IsClosed;
+
+    /// <summary>The talk script MyPC::FUN_141528970 asks for (FUN_140856820(0xa7dabc, 0x1e), mypc.cpp:2706).</summary>
+    const int ItemRemakeScriptId = 0x1e, ItemRemakeNpc = 0xa7dabc;
+
+    /// <summary>MyPC::FUN_141528970 (mypc.cpp:2699-2716) past the battle notice: the talk script begins without the npc and the
+    /// window opens through the talk route; with no script nothing opens.</summary>
+    void InventoryItemRemake()
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        if (live?.BeginScriptTalk?.Invoke(ItemRemakeNpc, ItemRemakeScriptId) == true) OnTalkDialogOpen(ItemRemakeOptionDialogController.Bag, "");
+        else GD.Print("inventory: onclickitemremakeoption has no talk script");
+    }
 
     void OpenItemRemake()
     {

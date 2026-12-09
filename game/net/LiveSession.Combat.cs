@@ -6765,6 +6765,20 @@ public partial class LiveSession
                         await frames(90);
                         Check("enchant select: the choice closed and the enchant window opened", !hud.EnchantSelectOpenScripted() && hud.ItemEnchantShownScripted());
                         Shot("enh_select_enchant.png");
+                        // the exp npc's talk is a talk without an npc (FUN_141b213c0): the item choice's NpcTalk goes out as mode 6
+                        // with the npc (uiitemenchantdialog.cpp:747), and the server begins that npc's script 31
+                        var (without, npc) = live.EnchantBook.Talk();
+                        GD.Print($"live: combat enchant select talk: without npc {without}, npc {npc} (NpcTalk mode {(without ? 6 : 4)})");
+                        Check("enchant select: the enchant reports the talk without an npc with the exp npc", without && npc == Ms2.Ui.Hud.EnchantSelectDialogController.ExpNpc);
+                        var heldSel = hud.EnchantBagScripted();
+                        if (heldSel.Count > 0)
+                        {
+                            GD.Print($"live: combat enchant select item {heldSel[0]}: {(hud.EnchantSelectScripted(heldSel[0]) ? "sent" : "not sent")}");
+                            await until(() => hud.EnchantStateScripted().Selected == heldSel[0] && hud.EnchantStateScripted().Ingredients > 0, 60 * 10); await frames(60);
+                            var sts = hud.EnchantStateScripted();
+                            Check("enchant select: the server's info for the item chosen in the talk without an npc", sts.Selected == heldSel[0] && sts.Ingredients > 0);
+                            Shot("enh_select_item.png");
+                        }
                         hud.EnchantCloseScripted(); await frames(30);
                         break;
                     }
@@ -7261,6 +7275,8 @@ public partial class LiveSession
                         int weapon = int.Parse(Env(Hook.LIVE_COMBAT_WEAPON, "0"));
                         long uid = Env(Hook.LIVE_ENCHANT_WORN, "0") == "1" ? (live.Me.Equips?.FirstOrDefault(e => e.Id == weapon)?.Uid ?? 0) : (held.Count > 0 ? held[0] : 0);
                         Check("the item is in the enchantable bag", uid != 0 && held.Contains(uid));
+                        var (talkWithout, talkNpc) = live.EnchantBook.Talk();
+                        GD.Print($"live: combat enchant talk: without npc {talkWithout}, npc {talkNpc} (NpcTalk mode {(talkWithout ? 6 : 4)})");
                         GD.Print($"live: combat enchant select {uid}: {(hud.EnchantSelectScripted(uid) ? "sent" : "not sent")}");
                         await until(() => hud.EnchantStateScripted().Selected == uid && hud.EnchantStateScripted().Ingredients > 0, 60 * 10); await frames(60);
                         var st = hud.EnchantStateScripted();

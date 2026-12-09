@@ -73,6 +73,7 @@ public partial class HudScene
         || string.Equals(dialog, ManufactureDialogTypeName, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, UnlimitedEnchantDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, ItemEnchantTransformDialogController.Name, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(dialog, ItemMergeOptionDialogController.Name, StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, "WeddingInvitationDialog", StringComparison.OrdinalIgnoreCase)
         || string.Equals(dialog, "WeddingHallReservationDialog", StringComparison.OrdinalIgnoreCase);
 
@@ -145,6 +146,8 @@ public partial class HudScene
         }
         else if (string.Equals(dialog, UnlimitedEnchantDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenUnlimitedEnchant();
         else if (string.Equals(dialog, ItemEnchantTransformDialogController.Name, StringComparison.OrdinalIgnoreCase)) OpenEnchantTransform();
+        // the npc talk's and the inventory's merge: OpenOrQueueDialog's last branch, CUIService::OpenDialog (uitalkcinematic.cpp:1250)
+        else if (string.Equals(dialog, ItemMergeOptionDialogController.Name, StringComparison.OrdinalIgnoreCase)) { if (!ItemMergeOpen) ToggleItemMerge(); }
         else if (string.Equals(dialog, "WeddingInvitationDialog", StringComparison.OrdinalIgnoreCase)) OpenWeddingInvitation();   // OpenOrQueueDialog's last branch (uitalkcinematic.cpp:1250)
         else if (string.Equals(dialog, "WeddingHallReservationDialog", StringComparison.OrdinalIgnoreCase)) OpenWeddingReservation();
     }

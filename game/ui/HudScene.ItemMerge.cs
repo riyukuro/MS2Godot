@@ -10,8 +10,10 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The item merge window: UIItemMergeOptionDialog (0x4e68) as <see cref="ItemMergeOptionDialogController"/>, fed by the ItemMerge
 /// packets (0x74). Modes 0, 1, 2 and 4 go to the dialog; mode 5 reads the item body into the inventory item of the uid and shows
-/// the result (or the error), as CSceneStateGame::OnItemFusion does. Live only. STILL-OPEN: the NPC dialog that opens it (0x4e40,
-/// no caller in this HUD), the revert dialog 0x4f3d (mode 6 only refreshes the item), the equipment refresh after a result.
+/// the result (or the error), as CSceneStateGame::OnItemFusion does. The npc talk's open-dialog action ("ItemMergeOptionDialog",
+/// OpenOrQueueDialog uitalkcinematic.cpp:1250) and the inventory's onClickItemMerge (the merge smith's talk without the npc, then the
+/// same action, uiinventorydialog.cpp:920-943) open it. Live only. STILL-OPEN: the revert dialog 0x4f3d (mode 6 only refreshes the
+/// item), the equipment refresh after a result.
 /// </summary>
 public partial class HudScene
 {
@@ -19,6 +21,19 @@ public partial class HudScene
     MovieDialog itemMergeMovie;                  // the movie, from open until the unload
 
     bool ItemMergeOpen => itemMerge != null && !itemMerge.IsClosed;
+
+    /// <summary>CClientConstants MergeSmithScriptID (constantsblocks.cpp:1038, 10) and the merge smith npc the inventory's
+    /// onClickItemMerge talks as (uiinventorydialog.cpp:936).</summary>
+    const int MergeSmithScriptId = 10, MergeSmithNpc = 0xa7e618;
+
+    /// <summary>onClickItemMerge (uiinventorydialog.cpp:920-943) past its notices: the talk script begins without the npc and the
+    /// window opens through the talk route; with no script nothing opens.</summary>
+    void InventoryItemMerge()
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        if (live?.BeginScriptTalk?.Invoke(MergeSmithNpc, MergeSmithScriptId) == true) OnTalkDialogOpen(ItemMergeOptionDialogController.Name, "");
+        else GD.Print("inventory: onclickitemmerge has no talk script");
+    }
 
     /// <summary>CUIService::ToggleDialog(0x4e68).</summary>
     void ToggleItemMerge()
@@ -44,8 +59,8 @@ public partial class HudScene
             ChatLine = text => ChatLog.AddSystemLine(text, TalkKind.SystemNotice),
             Text = key => tables.Common(key) ?? key,
             ItemName = id => tables.ItemName(id) ?? "",
-            TalkActive = () => live.TalkNpcId != 0,                      // RequestResultTalk: FUN_141b213c0, a talk is open
-            TalkNpcId = () => live.TalkNpcDataId,                        // GetTalkNpcId @0x141b212f0: the npc data id
+            TalkActive = () => live.TalkWithoutNpc(),                    // RequestResultTalk: FUN_141b213c0, a talk without an npc
+            TalkNpcId = () => live.TalkNpcDataId,                        // GetTalkNpcId @0x141b212f0: the npc data id or m_nSpecialNpc
             IsGms2 = live.GameProfile.IsGms2,
         };
         c.Unloaded += () =>
@@ -103,11 +118,11 @@ public partial class HudScene
     public bool ItemMergeOpenScripted() => ItemMergeOpen && itemMergeMovie?.Loaded == true;
 
     /// <summary>The inventory's merge button as the player clicks it (onClickItemMerge, its shutdown and battle checks); with the
-    /// inventory closed the window's toggle itself.</summary>
+    /// inventory closed its talk route past the checks.</summary>
     public void ItemMergeInventoryScripted()
     {
         if (inventory is { IsClosed: false }) inventory.OnCallback("onClickItemMerge", System.Array.Empty<object>());
-        else if (!ItemMergeOpen) ToggleItemMerge();
+        else if (!ItemMergeOpen) InventoryItemMerge();
     }
 
     /// <summary>A movie command as the movie raises it (onMergeItemSelect uid, onMaterialItemSelect uid, onMerge,
