@@ -12,8 +12,7 @@ namespace Ms2.Ui.Hud;
 /// select sound) and "onSpinComplete" (the reward is announced, the next spin started or, after the last, BonusGame 3 sent and the dialog hidden);
 /// "onHideComplete" closes the dialog and ends the talk (SendNpcTalkMode0). The movie's tooltips "resultItem" (a slot of the result) and "slot_N"
 /// are the item tooltips of the slots (vfunc_49 @0x141ac5540).
-/// STILL-OPEN: vfunc_43's place under the talk window's lower cut (the dialog stays where it loads); the reward
-/// notify's FUN_141abf6e0 toast is the item reward notice.
+/// vfunc_43 (@0x141ac4d70) puts the dialog under the talk window's lower cut: <see cref="Layout"/>.
 /// </summary>
 public sealed class RouletteDialogController : UiController
 {
@@ -48,6 +47,8 @@ public sealed class RouletteDialogController : UiController
     public Action SendTalkEnd = () => { };
     /// <summary>The talk window's page after a further spin: UITalkCinematic::ShowRewardPage(item, title) and ModifyScript(page name) (uirewardnotify.cpp:966-971).</summary>
     public Action<Item, string, string> ShowSpinPage = (_, _, _) => { };
+    /// <summary>FindTalkCinematic(0x4e40)->GetLowerCutGlobalY (uitalkcinematic.cpp:731): -1 without the talk window or its entity.</summary>
+    public Func<int> LowerCutGlobalY = () => -1;
     /// <summary>UITalkManager::GetCurrentPageName.</summary>
     public Func<string> CurrentPageName = () => "";
     /// <summary>ReplaceObjectAndValueWords (the reserved words of a page text and a title).</summary>
@@ -69,6 +70,20 @@ public sealed class RouletteDialogController : UiController
 
     void Play(string name) { Played.Add(name); PlaySound(name); }
     void PlayStart(string name) { Played.Add(name); sound = PlayHandleSound(name); }
+
+    /// <summary>
+    /// vfunc_43 (@0x141ac4d70, uirewardnotify.cpp:905-921): with the talk window's lower cut line (not -1) the entity is aligned
+    /// (vfunc_2(1, 0, y)) with y = line - GetHeightCeil - 2, so the wheel sits right under the talk window's picture; without
+    /// the window it is aligned at (1, 0, 0).
+    /// </summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity == null) return;
+        int line = LowerCutGlobalY();
+        int y = 0;
+        if (line != -1) y = line - (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "height"))) - 2;
+        Host.Align(Host.Entity, 1, 0, y);
+    }
 
     /// <summary>OnLoadInit (@0x141ac4d40): UIObject's, then the slots are bound.</summary>
     public override void OnLoadComplete()

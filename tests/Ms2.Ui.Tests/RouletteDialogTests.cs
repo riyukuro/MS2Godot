@@ -258,4 +258,26 @@ public class RouletteDialogTests
         Assert.That(tRt.Errors, Is.Empty);
         Assert.That(o.Rt.Errors, Is.Empty);
     }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheDialogSitsUnderTheTalkWindowsLowerCut(string set)
+    {
+        // vfunc_43 (@0x141ac4d70, uirewardnotify.cpp:905-921): lower cut n != -1 -> Align(1, 0, n - ceil(height) - 2), else Align(1, 0, 0).
+        var o = OpenDialog(set);
+        if (o == null) { Assert.Pass(NoMovie); return; }
+        var c = o.C;
+        double Y() => Ms2.Avm2.Rt.ToNumber(o.Host.Get(o.Host.Entity, "y"));
+        c.LowerCutGlobalY = () => -1;
+        c.Layout(1280, 720);
+        double flush = Y();
+        double h = Math.Ceiling(Ms2.Avm2.Rt.ToNumber(o.Host.Get(o.Host.Entity, "height")));
+        c.LowerCutGlobalY = () => 600;
+        c.Layout(1280, 720);
+        Assert.That(Y() - flush, Is.EqualTo(600 - h - 2).Within(0.01), "n - GetHeightCeil - 2 below the unplaced position");
+        c.LowerCutGlobalY = () => -1;
+        c.Layout(1280, 720);
+        Assert.That(Y(), Is.EqualTo(flush).Within(0.01), "no talk window: Align(1, 0, 0)");
+        Assert.That(o.Rt.Errors, Is.Empty);
+    }
 }
