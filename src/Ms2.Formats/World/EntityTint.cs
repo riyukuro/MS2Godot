@@ -7,8 +7,8 @@ namespace Ms2.Formats.World;
 /// entity's scene, except when it is exactly 180/255 grey in all three channels (a float compare): then the NIF materials keep
 /// their own diffuse and ambient. The grey is both the default and a common placed value, so most field objects draw with
 /// their NIF material colours (often diffuse 1.0 over ambient 0.588), not with 0.706 for both.
-/// Not modelled: SetEntityTint also needs the entity's model to contain flat model 0x2ea80520 (the scene-graph tracked
-/// entities, worldservice_1.cpp:10296), which every placed field mesh entity here is taken to have.
+/// SetEntityTint also needs the entity's model to contain flat model 0x2ea80520, MS2MapProperties (ContainsModel, the
+/// scene-graph tracked entities, worldservice_1.cpp:10296); without it the materials keep their own colours too.
 /// </summary>
 public static class EntityTint
 {
@@ -16,9 +16,10 @@ public static class EntityTint
     public const float Grey = 180f / 255f;
 
     /// <summary>The tint SetEntityTint applies to <paramref name="e"/>'s materials, or null when it leaves them alone (no
-    /// MaterialColor, or MaterialColor exactly 180/255 grey).</summary>
+    /// MS2MapProperties model, no MaterialColor, or MaterialColor exactly 180/255 grey).</summary>
     public static (float R, float G, float B)? Of(FieldEntity e)
     {
+        if (!e.HasMixin("MS2MapProperties")) return null;
         var c = e.Numbers("MaterialColor");
         if (c == null || c.Length < 3) return null;
         float r = (float)c[0], g = (float)c[1], b = (float)c[2];

@@ -598,7 +598,8 @@ public sealed class FieldBuilder
     /// <summary>The glow pass material of a model mesh, or null (ModelBuilder.GlowMaterial).</summary>
     internal Material GlowOf(ModelMesh mesh) => builder.GlowMaterial(mesh, mesh.Uvs1 != null, -1f);
 
-    /// <summary>The instance colour the field draws an entity with (its MaterialColor).</summary>
+    /// <summary>The instance colour the field draws an entity with: its MaterialColor tint (EntityTint.Of), or alpha 0 for the
+    /// NIF material's own ambient and diffuse.</summary>
     internal static Color ColorOf(FieldEntity e) => InstanceColor(e);
 
     /// <summary>A field model as the field build uses it: its data, meshes at the file's pose, bounds, collision and
