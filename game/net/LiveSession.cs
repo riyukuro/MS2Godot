@@ -3411,6 +3411,7 @@ public partial class LiveSession : Node
         TickGameStart();   // WorldService::FUN_141bca240 (worldservice_1.cpp:817): OnGameStart once the own pc is in
         CubeCraft.Owner ??= cubeCraftOwner ??= new CubeCraftOwner(this);
         if (CubeCraft.InCubeMode) FillCubeBuildContext();
+        CubeCraft.FloatStep(delta);  // the own construction guide's StateFloat rise (statefloat.cpp:74-145), before the craft reads its cell
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
         TickCubeGuideMark();
         Portals?.Tick((uint)game.Session.ServerTick);

@@ -325,7 +325,8 @@ public partial class LiveSession
     /// The skill magic guides (type 2, every mode) go to <see cref="OnMagicGuideObject"/> first; fishing guides (type 1,
     /// local and remote PCs) go to <see cref="OnFishingGuide"/>.
     /// STILL-OPEN: the construction guide's mode 3 (release), model
-    /// and flight/camera (the guide stays where the server first put it).</summary>
+    /// and flight/camera (the guide stays over where the server first put it; only its rise moves it,
+    /// <see cref="Ms2.Ui.CubeCraftState.FloatStep"/>).</summary>
     void OnGuideObject(GuideObjectMessage m)
     {
         if (OnMagicGuideObject(m) || OnFishingGuide(m)) return;
