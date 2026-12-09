@@ -111,4 +111,37 @@ public partial class HudTests
         Assert.That(AllTexts(top), Has.Some.EndsWith("=Run (2/3)"));
         Assert.That(h.RT.Errors, Is.Empty);
     }
+
+    [Test, GameData]
+    public void QuestGuideFieldEntryWithoutMissionsMovesTheListUp()
+    {
+        // The client loads the tracker movie again at each field entry (FUN_141ad9e50 opens 0x4e43 again,
+        // uiservice.cpp:732), so the list sits where a fresh movie puts it. Ours keeps the movie: entering a field without
+        // missions after one with them must move the page bar and the list back up, as the fresh movie has them.
+        var (t, missions) = FieldMissionData();
+        var state = new ChangingQuests();
+        state.Set(new(1, 1, 10, 0, 1, false, false, new long[] { 0 }));
+        state.Set(new(9001, 1, 10, 0, 0, false, false, new long[] { 1 }));
+        var fresh = new QuestGuideController { Table = t, State = state, Missions = missions, FieldId = 200 };
+        var hf = Load(fresh, Model());
+        double Y(UiHost h, string bar) => Rt.ToNumber(h.Get(h.Get(h.Entity, bar), "y"));
+        var bars = new[] { "m_pageBar", "m_dragBar", "m_dragContainer" };
+        var want = bars.Select(b => Y(hf, b)).ToArray();
+
+        var c = new QuestGuideController { Table = t, State = state, Missions = missions, FieldId = 100 };
+        var h = Load(c, Model());
+        var top = (AsContainer)h.Get(h.Entity, "m_topContainer");
+        Assert.That(top.Children, Has.Count.EqualTo(1), "the field mission panel");
+        Assert.That(Y(h, "m_pageBar"), Is.GreaterThan(want[0] + 20), "the list sits below the mission panel");
+
+        c.FieldId = 200;
+        c.FieldEntered();
+        c.Tick();
+        Assert.That(top.Children, Is.Empty, "no mission panel in the new field");
+        Assert.That(bars.Select(b => Y(h, b)).ToArray(), Is.EqualTo(want), "the bars where a fresh movie has them");
+        var listed = (AsContainer)h.Get(h.Entity, "m_dragContainer");
+        Assert.That(listed.Children, Has.Count.EqualTo(1), "the tracked quest is listed again");
+        Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(hf.RT.Errors, Is.Empty);
+    }
 }

@@ -2143,8 +2143,9 @@ public partial class HudScene : Node, IUiStageHost
             questGuideSide.FieldId = xblockFieldId;
             // the client's tracker movie loads again in the new field, and OnLoadComplete (uiquesteventlistener.cpp:409)
             // runs BuildAll: the field mission panel, forceRegistGuide and the recommended quest's "Find <npc> ..." line
-            // are read for the new field; the movie stays loaded here, so the list is built again on the next frame
-            questGuideSide.QueueRebuild();
+            // are read for the new field; the movie stays loaded here, so its bars go back to their loaded place and the
+            // list is built again on the next frame
+            questGuideSide.FieldEntered();
         }
         if (questGuideInputs != null) questGuideInputs.FieldId = xblockFieldId;
         if (questLogSide?.Detail != null) questLogSide.Detail.FieldId = xblockFieldId;
