@@ -37,7 +37,7 @@ public sealed class FieldNpcs
     readonly ModelBuilder builder;
     readonly Dictionary<string, string> kfmByName = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, (ModelData md, KfmFile kfm, string folder, string archive)> models = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<(string, string, bool), Godot.Animation> anims = new();
+    readonly Dictionary<(string, string), Godot.Animation> anims = new();
     // per model, the reach under each animation it plays (OffscreenAnimation.Reach), worked out as the animation is first
     // made or taken for it: the kf itself (all its channels' keys) is not kept once the animation is built from it
     readonly Dictionary<ModelData, Dictionary<Godot.Animation, float>> reachOf = new();
@@ -124,13 +124,13 @@ public sealed class FieldNpcs
         return m.md == null ? null : m;
     }
 
-    /// <summary>The kfm's sequence of that name as an animation, or null. An npc's loops; with <paramref name="byCycle"/>
-    /// (a trigger actor's) it loops as the kf's cycle type says, as ReactorLayer plays a reactor's.</summary>
+    /// <summary>The kfm's sequence of that name as an animation, or null; it runs by its kf's cycle type (<see cref="ClipCache"/>).
+    /// <paramref name="byCycle"/> (a trigger actor's): the name is matched exactly, as ReactorLayer finds a reactor's.</summary>
     Godot.Animation Anim((ModelData md, KfmFile kfm, string folder, string archive) m, string seqName, bool byCycle = false)
     {
         var seq = byCycle ? m.kfm.Sequences.FirstOrDefault(s => s.Name == seqName) : m.kfm.ByName(seqName);
         if (seq == null) return null;
-        var slot = (m.archive + "/" + m.folder, seq.Name, byCycle);
+        var slot = (m.archive + "/" + m.folder, seq.Name);
         bool had = anims.TryGetValue(slot, out var a);
         // a kfm of the same folder (another model) plays it too: its reach is its own, under the kf the animation was made
         // from, read again (once per model). Measured on every field's actors, KMS2 and GMS2 data, each trigger actor
@@ -154,11 +154,9 @@ public sealed class FieldNpcs
             if (packs.Exists(m.archive, entry))
             {
                 var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(m.archive, entry)), seq.Name);
-                a = ModelBuilder.BuildAnimation(kf, m.md);
+                a = ClipCache.Build(kf, m.md);
                 kfEntryOf[a] = (entry, seq.Name);
                 if (Gate != null) KeepReach(m.md, a, OffscreenAnimation.Reach(m.md, kf));
-                a.LoopMode = !byCycle ? Godot.Animation.LoopModeEnum.Linear
-                    : kf.Cycle switch { 1 => Godot.Animation.LoopModeEnum.Pingpong, 2 => Godot.Animation.LoopModeEnum.None, _ => Godot.Animation.LoopModeEnum.Linear };
             }
         }
         catch (Exception ex) { GD.PushWarning($"kf {entry}: {ex.Message}"); }

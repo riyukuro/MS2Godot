@@ -105,8 +105,7 @@ public sealed class EffectObjectModel
                 if (packs.Exists(archive, entry))
                 {
                     var kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(archive, entry)), seq.Name);
-                    var anim = ModelBuilder.BuildAnimation(kf, Data);
-                    anim.LoopMode = kf.Cycle switch { 1 => Godot.Animation.LoopModeEnum.Pingpong, 2 => Godot.Animation.LoopModeEnum.None, _ => Godot.Animation.LoopModeEnum.Linear };
+                    var anim = ClipCache.Build(kf, Data);
                     c = new Clip { Kf = kf, Anim = anim, Name = new StringName("e" + seq.Id) };
                 }
             }

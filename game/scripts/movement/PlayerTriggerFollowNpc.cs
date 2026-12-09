@@ -8,7 +8,7 @@ namespace Ms2Godot;
 /// On a mount the state's owner is the ridee (FUN_141468360, :525-527: the Ridee class 0x6200045) and the sequence name
 /// comes from the rider's actor manager: the owner moves and turns, which here is the pc's own node (a mount moves the same
 /// body, the Ridee being a PCBase), the ridee plays the sequence of that name when its kfm has one
-/// (<see cref="Mount.PlaySequenceOwnCycle"/>), and the rider keeps the riding pose StateRide gives it.
+/// (<see cref="Mount.PlaySequence"/>), and the rider keeps the riding pose StateRide gives it.
 /// State::vfunc_4's and vfunc_3's base work (the speed setup, state.cpp:600-611) is not ported, as for the other trigger state.
 /// </summary>
 public partial class Player
@@ -47,7 +47,7 @@ public partial class Player
     /// (vfunc_19) and turned to its rotation at once (SetRotationAndTargetYaw), and when the npc's sequence key is set and
     /// differs from the last one, the pc plays Jump_Down_A for the jump keys (-2, -3) or its own sequence of that key
     /// (NiActorManager::GetSequenceData on the pc's body), at speed 1 without bForce (PCBase::PlayAnimation(name, 1, false,
-    /// false)): the kf's own cycle decides whether it loops (<see cref="ActionAnims.SequenceOwnCycle"/>); on a mount the ridee
+    /// false)): the kf's own cycle decides whether it loops (<see cref="ClipCache"/>); on a mount the ridee
     /// plays it.
     /// </summary>
     void TriggerFollowNpcUpdate()
@@ -61,8 +61,8 @@ public partial class Player
         followAnim = key;
         string name = key is -2 or -3 ? "Jump_Down_A" : Anims?.SequenceName(key);
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
-        if (Mount != null) { Mount.PlaySequenceOwnCycle(name); return; }
-        string seq = Anims.SequenceOwnCycle(name);
+        if (Mount != null) { Mount.PlaySequence(name); return; }
+        string seq = Anims.Sequence(name);
         if (seq != null) PlaySequence(seq, 1f, restart: false);
     }
 }

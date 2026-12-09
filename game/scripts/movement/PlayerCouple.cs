@@ -178,7 +178,7 @@ public partial class Player
         // STILL-OPEN: FUN_14166f8f0(0, 1) after it
         if (Couple.Sub == CoupleEmotionState.Waiting) PlayAct(InBattle ? Act.BattleIdle : Act.Idle);
         SyncWithPartner(p);
-        if (coupleAni != null && EmotionSequenceEnded(dt) && Anims?.Sequence(coupleAni, false) == CurrentAnim)
+        if (coupleAni != null && EmotionSequenceEnded(dt) && Anims?.Sequence(coupleAni) == CurrentAnim)
         {
             if (!PlayNextCoupleAni())
             {

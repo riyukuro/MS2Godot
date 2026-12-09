@@ -105,7 +105,7 @@ public partial class Player : ISkillMotionOwner
     public bool PlaySkillSequence(string sequenceName, float speed, CastMove move, float rotZ, Ms2.Ui.Skills.SkillData skill = null,
         string weaponSequence = "", int attachId = 0, string attachNode = null)
     {
-        var key = Mount != null ? Mount.SequenceKey(sequenceName, false) : Anims?.Sequence(sequenceName, false);
+        var key = Mount != null ? Mount.SequenceKey(sequenceName) : Anims?.Sequence(sequenceName);
         if (key == null || CastAnim == null) return false;
         // vfunc_59(0x10) leaves StateEmotion / StateEmotionIdle with their vfunc_5 (the face and the name tag offsets); the
         // skill state's end then goes to StateIdle
@@ -141,6 +141,7 @@ public partial class Player : ISkillMotionOwner
             followWeaponSequence = "";
         }
         skillSequence = key;
+        skillPass.Start();
         skillAttachId = attachId;
         skillAttachNode = attachNode ?? "";
         castSkill = skill;
@@ -332,6 +333,7 @@ public partial class Player : ISkillMotionOwner
             CastAnim.Play(skillSequence, 0, skillSpeed);
         }
         CastAnim.Seek(time, true);
+        skillPass.Start();
         skillMotion.Restarted(this, loopRestart);
     }
 
@@ -344,6 +346,7 @@ public partial class Player : ISkillMotionOwner
     bool skillHeld;         // the ended sequence's last frame held: the skill state lasts past its sequence (HoldSkillSequence)
     bool skillEnding;       // SkillSequenceEnding runs
     float skillSpeed;       // the own cast's sequenceSpeed (PlaySkillSequence), for the held end's restart
+    SequencePass skillPass; // the own cast's EndOfSequence: a clamped motion's end, a looping one's first pass
 
     /// <summary>The skill state stays after its sequence ended (a cooling next cast queued, FUN_1417ee120's per-frame poll):
     /// the body keeps the last frame and the movement input stays held until <see cref="CancelSkillSequence"/>.</summary>
@@ -353,7 +356,7 @@ public partial class Player : ISkillMotionOwner
     public bool SkillSequenceHeld => skillHeld && skillSequence != null;
 
     bool SkillSequenceRuns() =>
-        skillSequence != null && (object)CastCurrent == skillSequence && (skillHeld || Mount == null && blendHold >= 0 || CastAnim.IsPlaying());
+        skillSequence != null && (object)CastCurrent == skillSequence && (skillHeld || Mount == null && blendHold >= 0 || !skillPass.Ended(CastAnim));
 
     /// <summary>True while the own cast's sequence plays (PlayAct leaves the body to it); at its end the HUD's end step
     /// (<see cref="SkillSequenceEnding"/>) runs first, then it clears itself unless that kept the state.</summary>

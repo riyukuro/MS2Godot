@@ -170,9 +170,14 @@ public partial class NpcMoveCheck : Node3D
     {
         void Block(int obj, short seq, float speed) =>
             npcs.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = obj, Position = new Vector3S(0, 0, 0), Sequence = seq, AnimSpeed = speed }));
-        async System.Threading.Tasks.Task<bool> Until(System.Func<bool> done, int frames)
+        // step: the layer steps each frame as the field steps it (the death sequence's end is read there)
+        async System.Threading.Tasks.Task<bool> Until(System.Func<bool> done, int frames, bool step = false)
         {
-            for (int f = 0; f < frames && !done(); f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            for (int f = 0; f < frames && !done(); f++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (step) npcs.Process((float)GetProcessDeltaTime());
+            }
             return done();
         }
         string extra = "";
@@ -191,7 +196,7 @@ public partial class NpcMoveCheck : Node3D
             else
             {
                 if (npcs.AnimSpeed(3) != 1f) fails.Add($"the death sequence after a speed 0 block plays at {npcs.AnimSpeed(3)}");
-                if (!await Until(() => shown != 0, 600)) fails.Add("the death sequence after a speed 0 block never ended: the exp text is lost");
+                if (!await Until(() => shown != 0, 600, step: true)) fails.Add("the death sequence after a speed 0 block never ended: the exp text is lost");
             }
         }
         // the idle queued after a one-shot at speed 2: the first candidate npc with Idle_A and a one-shot sequence

@@ -88,7 +88,7 @@ public partial class RemoteRideCheck : Node3D
         return SyncRecord.From(s);
     }
 
-    string RiderKey(string seq) => rider.Anims.Sequence(seq, true);
+    string RiderKey(string seq) => rider.Anims.Sequence(seq);
 
     public override void _PhysicsProcess(double delta)
     {
@@ -309,7 +309,7 @@ public partial class RemoteRideCheck : Node3D
                 if (!caseOnly && !late) continue;
                 string key = sq.Name.ToLowerInvariant();
                 if (lib.HasAnimation(key)) lib.RemoveAnimation(key);    // a sequence of this name from another kfm
-                var got = mt.TextKeys(mt.SequenceKey(sq.Name, false)) ?? new List<(double time, string text)>();
+                var got = mt.TextKeys(mt.SequenceKey(sq.Name)) ?? new List<(double time, string text)>();
                 bool same = got.SequenceEqual(want);
                 if (caseOnly) { caseSeqs++; if (!same) caseWrong++; }
                 else { lateSeqs++; if (!same) orderWrong++; }
@@ -345,13 +345,13 @@ public partial class RemoteRideCheck : Node3D
             f.SetValue(b, entry[..entry.LastIndexOf('/')] + "/other_kfm_without_xml.kfm");
             foreach (var s in ((KfmFile)kf.GetValue(a)).Sequences)
             {
-                var ak = a.TextKeys(a.SequenceKey(s.Name, false));
-                var bk = b.TextKeys(b.SequenceKey(s.Name, false));
+                var ak = a.TextKeys(a.SequenceKey(s.Name));
+                var bk = b.TextKeys(b.SequenceKey(s.Name));
                 if (ak == null || bk == null || ak.Count == bk.Count) continue;
                 pairs++;
                 ((System.Collections.IDictionary)seqKeys.GetValue(a)).Clear();
                 ((System.Collections.IDictionary)textKeys.GetValue(a)).Clear();
-                var again = a.TextKeys(a.SequenceKey(s.Name, false));
+                var again = a.TextKeys(a.SequenceKey(s.Name));
                 if (again == null || again.Count != ak.Count) took++;
                 break;
             }

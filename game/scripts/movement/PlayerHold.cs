@@ -166,7 +166,7 @@ public partial class Player
 
     void HoldSequence(string name, float speed)
     {
-        var key = Anims?.Sequence(name, true);
+        var key = Anims?.Sequence(name);
         if (key != null && key != CurrentAnim) PlaySequence(key, speed, false);
     }
 }

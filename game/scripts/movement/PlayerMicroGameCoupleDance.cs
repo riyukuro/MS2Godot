@@ -114,7 +114,7 @@ public partial class Player
         string anim = EmotionCast.Animation(FaceEmotion?.Group, Dance.Action, 0);
         if (anim == null) return;
         PlayEmotion(anim, false);
-        if (EmotionSequenceEnded(dt) && Anims?.Sequence(anim, false) == CurrentAnim)
+        if (EmotionSequenceEnded(dt) && Anims?.Sequence(anim) == CurrentAnim)
             Dance.OnSequenceEnded(Dance.Action);
     }
 }

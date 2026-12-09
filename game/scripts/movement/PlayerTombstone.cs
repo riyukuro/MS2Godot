@@ -173,8 +173,7 @@ public sealed partial class PlayerTombstone : Node3D
                 if (packs.Exists(archive, entry))
                 {
                     var kf = KfAnimation.Load(NifFile.Load(builder.Spec, packs.Read(archive, entry)), seq.Name);
-                    a = ModelBuilder.BuildAnimation(kf, md);
-                    a.LoopMode = kf.Cycle switch { 1 => Godot.Animation.LoopModeEnum.Pingpong, 2 => Godot.Animation.LoopModeEnum.None, _ => Godot.Animation.LoopModeEnum.Linear };
+                    a = ClipCache.Build(kf, md);
                     player?.GetAnimationLibrary("").AddAnimation(seq.Name, a);
                 }
             }

@@ -163,6 +163,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
         Anim.SpeedScale = speed;
         currentAct = -1; currentName = key;
         if (played) textKeys.Restart();         // a sequence that was not played again goes on: its keys are not thrown twice
+        SequenceBegun();
     }
 
     /// <summary>
@@ -172,7 +173,7 @@ public sealed partial class RemotePc : IHitBody, IPushBody
     /// </summary>
     void OnHitUpdate(float dt)
     {
-        if (!hitSeqEnded && hitAnim.Length > 0 && currentName == hitAnim && !Anim.IsPlaying())
+        if (!hitSeqEnded && hitAnim.Length > 0 && currentName == hitAnim && (!Anim.IsPlaying() || sequenceWrapped))
         {
             hitSeqEnded = true;
             var end = hit.EndOfSequence(hitPlaying);

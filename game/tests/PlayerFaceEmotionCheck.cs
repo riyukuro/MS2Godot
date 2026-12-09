@@ -100,7 +100,7 @@ public partial class PlayerFaceEmotionCheck : Node3D
         GD.Print("player face emotion: sub 9 Trigger_panic, then rest");
 
         // the body's emo_ key: Emotion_Angry_A throws emo_angry at its start; the face rests again first
-        var angry = pc.Anims.Sequence("Emotion_Angry_A", false);
+        var angry = pc.Anims.Sequence("Emotion_Angry_A");
         Expect(angry != null, "no Emotion_Angry_A sequence");
         if (angry != null)
         {

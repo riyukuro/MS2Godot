@@ -65,7 +65,7 @@ public partial class RemoteHitCheck : Node3D
                 pc.EnterHit(new StateHitData { SpeedRate = 1f, Duration = 1f, UpDistance = 100f }, true);
                 if (pc.States.Cur != RemotePcStates.StateHit) fails.Add($"lifting hit: state {pc.States.Cur}");
                 if (!pc.Lifted || pc.OnGround) fails.Add($"lifting hit: lifted {pc.Lifted}, on ground {pc.OnGround}");
-                if (pc.HitAnim != pc.Anims.Sequence(StateHitTimeline.FlySequence, false) || pc.HitAnim.Length == 0)
+                if (pc.HitAnim != pc.Anims.Sequence(StateHitTimeline.FlySequence) || pc.HitAnim.Length == 0)
                     fails.Add($"lifting hit plays '{pc.HitAnim}', not {StateHitTimeline.FlySequence}");
                 pc.EnterHit(new StateHitData { SpeedRate = 1f, Duration = 0.1f, Priority = 7 }, false);
                 if (pc.HitPushPriority != 0 || pc.HitState.Duration != 1f) fails.Add("an unforced hit in StateHit replaced the first one");
@@ -95,7 +95,7 @@ public partial class RemoteHitCheck : Node3D
                     int draw = i;
                     pc.HitDraw = () => draw;
                     pc.EnterHit(new StateHitData { SpeedRate = 1f, Duration = 0.5f, Animation = "NoSuchSequence" }, true);
-                    string hitAction = pc.Anims.Sequence(names[i], false);
+                    string hitAction = pc.Anims.Sequence(names[i]);
                     if (pc.States.Cur != RemotePcStates.StateHit || string.IsNullOrEmpty(hitAction) || pc.HitAnim != hitAction)
                         fails.Add($"hit without a lift, draw {i}: state {pc.States.Cur}, anim '{pc.HitAnim}', not the hit action '{names[i]}'");
                 }

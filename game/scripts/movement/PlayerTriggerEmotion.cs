@@ -54,7 +54,7 @@ public partial class Player
         triggerEmotionLeft = -1;
         if (Mount != null) { PlayMountTriggerEmotion(Mount, name); return; }
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
-        string key = Anims.Sequence(name, false);
+        string key = Anims.Sequence(name);
         if (key == null)
         {
             if (MissingTriggerEmotions.Add($"{Anims.BodyDir}/{name}"))
@@ -71,7 +71,7 @@ public partial class Player
     void PlayMountTriggerEmotion(Mount m, string name)
     {
         if (string.IsNullOrEmpty(name) || m.Anim == null) return;
-        string key = m.SequenceKey(name, false);
+        string key = m.SequenceKey(name);
         if (key == null)
         {
             if (MissingTriggerEmotions.Add($"{m.KfmEntry}/{name}"))

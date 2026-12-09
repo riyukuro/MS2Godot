@@ -475,8 +475,7 @@ public partial class FadeAwayCheck : Node3D
         var start = own.Sent.Count > 0 ? own.Sent[0].Rec.Position : default;
         var pc = RemotePc.Create("Remote", visual, anim, anims, MoveConfig.SceneGravity, new Vector3(start.X, start.Z + 25, -(start.Y + 3000)), 0, faceGrids);
         for (int kind = 0; kind < 3; kind += 2) { pc.SetStat(kind, MoveSpeedRate.MovementSpeedStat, 100); pc.SetStat(kind, MoveSpeedRate.MountSpeedStat, 100); }
-        var castAnim = ModelBuilder.BuildAnimation(builder.LoadKf($"female/{CastSeq}.kf"), md);
-        castAnim.LoopMode = Animation.LoopModeEnum.None;
+        var castAnim = ClipCache.Build(builder.LoadKf($"female/{CastSeq}.kf"), md);   // by its kf's cycle, as the game's cast clips
         if (!anim.GetAnimationLibrary("").HasAnimation("cast_" + CastSeq)) anim.GetAnimationLibrary("").AddAnimation("cast_" + CastSeq, castAnim);
         AddChild(pc.Body);
         pc.Spawn();

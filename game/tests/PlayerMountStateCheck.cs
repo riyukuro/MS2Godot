@@ -85,7 +85,7 @@ public partial class PlayerMountStateCheck : Node3D
             if (d == null || string.IsNullOrEmpty(d.Kfm) || d.HideRider) continue;
             Mount m;
             try { m = Mount.Load(packs, builder, rid); } catch (System.IO.FileNotFoundException) { continue; }
-            if (m.Key("JUMP_LAND", false) != null && m.Key("IDLE", true) != null) return m;
+            if (m.Key("JUMP_LAND") != null && m.Key("IDLE") != null) return m;
         }
         return null;
     }
@@ -117,8 +117,8 @@ public partial class PlayerMountStateCheck : Node3D
         Refused("dash 0x14", () => pc.StartDash());
 
         // a trigger emotion with a name the mount's kfm has: it plays on the mount, the rider keeps its riding pose
-        string land = m.Key("JUMP_LAND", false);
-        string riderPose = pc.Anims.Sequence(Ms2.Net.Replay.StateRideAnim.For(0x35, 0, m.Data.Rider, false), true);
+        string land = m.Key("JUMP_LAND");
+        string riderPose = pc.Anims.Sequence(Ms2.Net.Replay.StateRideAnim.For(0x35, 0, m.Data.Rider, false));
         pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { land }, 0, 0, 0, false));
         Steps(2);
         Expect(pc.State == Player.MoveState.TriggerEmotion && pc.RideeStateIds.State == 0x35, $"emotion: state {pc.State}, ridee {pc.RideeStateIds.State:x}");

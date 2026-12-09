@@ -276,7 +276,7 @@ public sealed partial class UgcItemEditPreview : Node
             int rideeId = d?.RideeId ?? 0;
             if (rideeId == 0) return new Node3D { Name = "MountEmpty" };
             var mount = Mount.Load(packs, builder, rideeId, 1);
-            mount.PlaySequence("Idle_A", true);
+            mount.PlaySequence("Idle_A");
             return mount.Visual;
         }
         catch (Exception ex) { GD.PushWarning("ugc edit mount preview: " + ex.Message); return new Node3D { Name = "MountEmpty" }; }

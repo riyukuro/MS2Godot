@@ -151,7 +151,7 @@ public partial class SkillPauseCheck : Node3D
                 var mo = l.Motions[m];
                 // the data first: an attack with a pause of 3 frames or more and a shake, then the body's sequence
                 if (string.IsNullOrEmpty(mo.SequenceName) || !mo.Attacks.Any(a => a.Pause.Duration >= 0.05f && a.Pause.ShakeDuration > 0)
-                    || pc.Anims.Sequence(mo.SequenceName, false) is not { } key) continue;
+                    || pc.Anims.Sequence(mo.SequenceName) is not { } key) continue;
                 float k = KeyTime(pc.Anims, key, "pauseEvent");
                 if (k <= 0) continue;
                 foreach (var a in mo.Attacks)

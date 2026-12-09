@@ -94,27 +94,25 @@ public partial class Player
     }
 
     string stateSequence;
-    bool stateSequenceLoops;
     int stateSequencePlays;
     bool animationPaused;
 
     /// <summary>
     /// The sequence a server-set state plays on the body (PCBase::PlayAnimation from its enter, frame or EndOfSequence): held
     /// over the body's own sequences while it is set. <paramref name="action"/> names an action (the weapon prefix taken)
-    /// rather than a sequence. <paramref name="plays"/> rises with each new play, which starts the sequence over. A name the
+    /// rather than a sequence. It runs by its kf's cycle (<see cref="ClipCache"/>), whatever loop the state asked. <paramref name="plays"/> rises with each new play, which starts the sequence over. A name the
     /// body lacks plays nothing (the body's current sequence stays). Null ends it.
     /// </summary>
-    public void SetStateSequence(string name, bool loop, bool action, int plays)
+    public void SetStateSequence(string name, bool action, int plays)
     {
         if (name == null) { stateSequence = null; return; }
         if (name == stateSequence && plays == stateSequencePlays) return;
         stateSequencePlays = plays;
-        string key = action ? ActionKey(name) : Anims?.Sequence(name, loop);
-        if (key == null || Anim == null || !Anim.HasAnimation(key)) { stateSequence = name; stateSequenceLoops = loop; return; }
+        string key = action ? ActionKey(name) : Anims?.Sequence(name);
+        if (key == null || Anim == null || !Anim.HasAnimation(key)) { stateSequence = name; return; }
         CancelSkillSequence();
         StopInteractAnim();
         stateSequence = name;
-        stateSequenceLoops = loop;
         PlaySequence(key, 1f, restart: true);
     }
 

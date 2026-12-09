@@ -146,8 +146,7 @@ public partial class SeqFlipCheck : Node
         AddChild(body);
         var model = body.GetNode("Model");
         var player = model.GetNode<AnimationPlayer>("AnimationPlayer");
-        var anim = ModelBuilder.BuildAnimation(kf, md);
-        anim.LoopMode = Animation.LoopModeEnum.Linear;
+        var anim = ClipCache.Build(kf, md);   // by its kf's cycle, as the field's props
         player.GetAnimationLibrary("").AddAnimation("on", anim);
         var fire = md.Meshes.First(m => m.Name == "iobj_fire:0");
         var mi = model.GetNode<MeshInstance3D>(ModelBuilder.MeshNodePath(md, fire));
