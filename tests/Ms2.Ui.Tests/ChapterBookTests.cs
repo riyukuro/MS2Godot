@@ -252,6 +252,51 @@ public class ChapterBookTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    /// <summary>The page's keys (vfunc_2 / vfunc_3, uichapterbook.cpp:195-203): taken as the host shows it, given back by the movie's own
+    /// onHide, for a prologue and an epilogue page of every chapter. A cut scene's layer (0x4e58) taken meanwhile stays held through the
+    /// book's onHide, in either order of the two, and the move channel is free only after both have let go.</summary>
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    [GameData]
+    public void EveryChapterBookHoldsTheOwnPcUntilItsOnHide(string variable, string region)
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = new GameTables(packs, "en");
+        var model = new UiModel(tables) { HasLocalPlayer = true };
+        var bad = new List<string>();
+        uint flags = 0;
+        KeyInput.Shared.LocalPcFlag = block => { if (block) flags |= KeyInputLayers.MoveStateFlag; else flags &= ~KeyInputLayers.MoveStateFlag; };
+        string State() => $"move {KeyInput.Shared.MoveHeld} attack {KeyInput.Shared.AttackHeld} mode {KeyInput.ActionKeyMode} flags {flags:x}";
+        foreach (var b in tables.ChapterBooks.Books)
+        {
+            foreach (bool epilogue in new[] { false, true })
+            {
+                var (h, c, p, rt) = Open(packs, model, epilogue ? 0 : b.Id, epilogue ? b.Id : 0, () => null);
+                string what = $"{b.Id} {(epilogue ? "epilogue" : "prologue")}";
+                c.Show();
+                if (State() != $"move True attack True mode 0 flags {KeyInputLayers.MoveStateFlag:x}") bad.Add($"{what}: shown: {State()}");
+                // a cut scene over the book (its layer), the book's own close: the cut scene keeps the pc
+                KeyInput.Channels(false, KeyLayerHold.Move, 0x4e58);
+                c.OnCallback("onHide", System.Array.Empty<object>());
+                if (!KeyInput.Shared.MoveHeld || flags != KeyInputLayers.MoveStateFlag || KeyInput.Shared.AttackHeld) bad.Add($"{what}: book closed over a cut scene: {State()}");
+                KeyInput.Channels(true, KeyLayerHold.Move, 0x4e58);
+                if (State() != "move False attack False mode 1 flags 0") bad.Add($"{what}: both gone: {State()}");
+                // the page that is closed once more (the movie's onHide runs twice, or a hide after it) takes nothing and gives nothing
+                c.OnCallback("onHide", System.Array.Empty<object>());
+                c.Hide();
+                if (State() != "move False attack False mode 1 flags 0") bad.Add($"{what}: closed twice: {State()}");
+                // the cut scene first, the book inside it
+                KeyInput.Channels(false, KeyLayerHold.Move, 0x4e58);
+                c.Show();
+                KeyInput.Channels(true, KeyLayerHold.Move, 0x4e58);
+                if (!KeyInput.Shared.MoveHeld || !KeyInput.Shared.AttackHeld) bad.Add($"{what}: cut scene ended inside the book: {State()}");
+                c.OnCallback("onHide", System.Array.Empty<object>());
+                if (State() != "move False attack False mode 1 flags 0") bad.Add($"{what}: cut scene then book, both gone: {State()}");
+            }
+        }
+        Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(20)));
+    }
+
     /// <summary>The movie's onHide: the epilogue's rewards go to the reward notify and the chat (kind 0x14), both ids reset, the
     /// page hides and the reward notify's toasts are let through. A prologue hands out nothing.</summary>
     [DataCase("MS2_DATA", "KR")]

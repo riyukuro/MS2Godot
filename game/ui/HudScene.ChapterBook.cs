@@ -39,6 +39,12 @@ public partial class HudScene
             GD.Print("chapter book: hidden");
         }).CallDeferred();
         chapterBookMovie = dlg = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        // FUN_140e0a850 / FUN_140e0a890 show the page (vfunc_2, uichapterbook.cpp:195): the move and attack channels of the key
+        // layers are taken with it, so the own pc stands still while the book is up. The page's onHide gives them back (vfunc_3);
+        // a page that leaves the tree any other way (the HUD's teardown, the movie unloaded) gives them back there. A book that
+        // replaces another one keeps the layer (a set member), so only the page this scene still holds gives it back.
+        c.Show();
+        dlg.TreeExiting += () => { if (chapterBook == c) c.Hide(); };
         // the page loads into CommonDepth 0x23 (m_2c, uichapterbook.cpp:56), the guide event's layer, after the guide event
         // (loaded at init): its own canvas layer, at the end of the guide's run, so the guide's tip and arrows stay under it
         ((Node)guideEventLayer ?? uiRoot).AddChild(dlg);
