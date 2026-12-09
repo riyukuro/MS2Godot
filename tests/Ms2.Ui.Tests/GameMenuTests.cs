@@ -111,6 +111,34 @@ public partial class GameMenuTests
 
     [Test]
     [GameData]
+    public void CaptionWordsFitTheirTagLine()
+    {
+        // the 56 px tag line was made for the kr captions: an English word wider than the line was broken inside the word
+        // ("Characte / r"); every caption now takes the one size the longest word fits in, and a one-word caption stays on one line
+        var (h, _) = Load();
+        var menus = (Ms2.Avm2.Flash.AsContainer)h.Child("m_menus");
+        var sizes = new HashSet<double>();
+        int captions = 0;
+        foreach (var entry in menus.Children.OfType<Ms2.Avm2.Flash.AsContainer>())
+            if (entry.Children.OfType<Ms2.Avm2.Flash.AsTextField>().FirstOrDefault(t => t.InstanceName == "tag") is { } tag && tag.text.Length > 0)
+            {
+                captions++;
+                var f = (Ms2.Avm2.Flash.AsTextFormat)h.Invoke(tag, "getTextFormat");
+                double size = Rt.ToNumber(f.size);
+                sizes.Add(size);
+                foreach (var word in tag.text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    Assert.That(Ms2.Avm2.Flash.TextMeasure.Width(Rt.ToString(f.font), size, word), Is.LessThanOrEqualTo(tag.width - 4),
+                        $"{entry.InstanceName}: '{word}' at {size}");
+                if (FeatureOn(0xc4) && !tag.text.Contains(' '))
+                    Assert.That(tag.numLines, Is.EqualTo(1), $"{entry.InstanceName}: '{tag.text}' on one line");
+                TestContext.WriteLine($"{entry.InstanceName} '{tag.text}' {size} wordWrap {tag.wordWrap}");
+            }
+        if (!FeatureOn(0xc4)) Assert.That(captions, Is.Zero, "feature 0xc4 off: icons only");
+        else Assert.That(sizes, Has.Count.EqualTo(1), "one caption size on the bar");
+    }
+
+    [Test]
+    [GameData]
     public void ClickingAnEntryTogglesItsDialog()
     {
         var (h, c) = Load();
