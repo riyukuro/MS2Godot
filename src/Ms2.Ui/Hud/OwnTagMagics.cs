@@ -9,9 +9,11 @@ namespace Ms2.Ui.Hud;
 /// whether the owner (or the rider of the owner's ridee) is the local player, and the dead and stunned tests.
 /// <paramref name="WeaponMaterial"/> is the worn weapon's item data attackMaterial (+0x10c, CEquipment::FUN_1411e1860(5, 6, 0)),
 /// 0 without one: the hit sound's attack material when the attack has none (CMagic::PlayHitEffects).
-/// <paramref name="Sight"/> is the field's sight range and the local player's position, the end effects' distance cull.</summary>
+/// <paramref name="Sight"/> is the field's sight range and the local player's position, the end effects' distance cull.
+/// <paramref name="Pc"/> is whether the owner is a PC (WorldService::FUN_141bd19d0 kind 1 or 3), which alone stops a flight at
+/// the row's distance (CMagic::FUN_14145ec50, magicdata.cpp:983-996); false for an npc, a pet or a gone owner.</summary>
 public readonly record struct MagicOwner(Vector3 Position, float RotZ, bool LocalPlayer, bool Dead, bool Stunned, int WeaponMaterial = 0,
-    FieldSight Sight = default);
+    FieldSight Sight = default, bool Pc = true);
 
 /// <summary>One hit sound an own magic's fill plays (CEffectService::PlayHitSound, effectservice.cpp:1355): the attack and
 /// defence materials the hit sound table pairs, at the hit object's position (client space), at <paramref name="Volume"/>.</summary>
@@ -845,7 +847,7 @@ public sealed class OwnTagMagics
                 End(m, owner, splashes, endEffects, lifeEnd: true, nowMs, objects);
                 return Ended(m, nowMs);
             }
-            Fly(m, nowMs, objects, rayCast);
+            Fly(m, nowMs, objects, rayCast, owner.Pc);
             FillOnce(m, owner, objects, own, pass, sends, rand, rayBlocked, pkMode, hitSounds, ref registered);
             if (m.Remain <= 0f)
             {
@@ -1131,7 +1133,7 @@ public sealed class OwnTagMagics
                 return Ended(m, nowMs);
             }
             if (m.Control) FollowGuide(m);
-            else Fly(m, nowMs, objects, rayCast);
+            else Fly(m, nowMs, objects, rayCast, owner.Pc);
             // FUN_141461bd0 (magicdata.cpp:2063-2067): no fill for magicControl enable 2, so such a magic sends no hit and,
             // with no fill, no piercing splash; its damage is the server's
             if (!m.Filled && m.ControlEnable != 2)
@@ -1209,7 +1211,7 @@ public sealed class OwnTagMagics
     /// </list>
     /// Then CMagic::SetPosition and, with time left, the frame again.
     /// </summary>
-    static void Fly(Magic m, int nowMs, ReadOnlySpan<HitCandidate> objects, MagicRayCast rayCast)
+    static void Fly(Magic m, int nowMs, ReadOnlySpan<HitCandidate> objects, MagicRayCast rayCast, bool pcOwner)
     {
         var d = m.Row;
         if (NearlyEqual(m.Velocity, 0f)) return;
@@ -1248,7 +1250,7 @@ public sealed class OwnTagMagics
                 p = m.Current + m.Dir * m.Velocity * step;
             }
         }
-        if (!NearlyEqual(m.Remain, 0f))
+        if (pcOwner && !NearlyEqual(m.Remain, 0f))
         {
             float moved = Distance2D(m.Current, start);
             if (moved >= d.Distance) m.Remain = 0f;

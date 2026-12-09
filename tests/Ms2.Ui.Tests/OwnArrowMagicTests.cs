@@ -313,6 +313,33 @@ public class OwnArrowMagicTests
     }
 
     [Test]
+    public void OnlyAPcOwnersFlightStopsAtTheRowsDistance()
+    {
+        // CMagic::FUN_14145ec50 (magicdata.cpp:983-996): the 2D distance stop (remain 0 once the flight is m_fDistance from
+        // its start) runs only for a PC owner (WorldService::FUN_141bd19d0 kind 1 or 3); a path row without a distance ends a
+        // PC's magic on its first flight, while an npc's keeps flying at its target
+        var r = Record(nonTarget: false);
+        var objects = new[] { Me, Mob(9, 0, -600) };
+        var tags = new List<SkillDamageTarget> { new SkillDamageTarget(7, 9, 0, Array.Empty<SkillDamageLink>()) };
+        var npc = new MagicOwner(Vector3.Zero, 0, false, false, false, Pc: false);
+        foreach (bool pc in new[] { false, true })
+        {
+            var m = new OwnTagMagics();
+            Assert.That(m.Add(r.Skill, SkillAttackFire.AttackAt(r, 0), r, tags, T, Paths("vel=\"500\""), _ => Vector3.Zero,
+                ownerId: 42, objects: objects), Is.EqualTo(1));
+            var owner = pc ? Owner : npc;
+            m.Tick(T + 0, 0, owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
+            m.Tick(T + 200, 0, owner, objects, KeptCastRecords.Of(r), null, null, () => 0, null);
+            if (pc) Assert.That(m.Count, Is.EqualTo(0), "a PC's magic ends at a row distance of 0");
+            else
+            {
+                Assert.That(m.Count, Is.EqualTo(1), "an npc's magic flies past a row distance of 0");
+                Assert.That(m.Flight(0).Current.Y, Is.LessThan(-50f), "and moves on its velocity toward the mob");
+            }
+        }
+    }
+
+    [Test]
     public void TheMoveEndHoldKeepsTheMagicPastItsEnd()
     {
         var r = Record();

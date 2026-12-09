@@ -40,6 +40,51 @@ public sealed partial class RemoteLayer
     public (int Own, int Remote) TargetKeepEffectsShown => (ownTargetKeepEffects.Count, remoteTargetKeepEffects.Count);
 
     /// <summary>
+    /// The bare scene nodes the magics' effects hang on: CMagic's m_spScene, a NiNode of its own, is the effect request's node
+    /// (CMagic::FUN_14145e960 @0x14145e960, magicdata.cpp:914-935; the path segments' requests the same), so an attachToNode
+    /// part ("Scene Root", or a node it does not have) hangs on that node itself (CNifEffect::AttachToModelNode @0x14154bdd0,
+    /// nifeffectparam.cpp:1079-1113) and flies with the magic. Marked <see cref="EffectAttach.PlainNodeMeta"/>; a holder
+    /// whose magic went is kept (up to <see cref="Keep"/>) and taken again from the next frame on, once the effect parts
+    /// freed with it are gone, so a cast's magics make no node in a busy fight.
+    /// </summary>
+    sealed class MagicHolders
+    {
+        const int Keep = 32;
+        readonly Queue<(Node3D Node, ulong Frame)> free = new();
+
+        /// <summary>A holder under <paramref name="fx"/> posed at <paramref name="pose"/> (world).</summary>
+        public Node3D Take(World.RegionSkills fx, in Transform3D pose)
+        {
+            Node3D node = null;
+            ulong frame = Engine.GetProcessFrames();
+            while (free.Count > 0 && free.Peek().Frame < frame)
+            {
+                var n = free.Dequeue().Node;
+                if (!GodotObject.IsInstanceValid(n) || n.IsQueuedForDeletion()) continue;
+                // a holder of a field that went, or one still carrying a part its effect's handle did not hold, goes
+                if (n.GetParent() == fx && n.GetChildCount() == 0) { node = n; break; }
+                n.QueueFree();
+            }
+            if (node == null)
+            {
+                node = new Node3D();
+                node.SetMeta(EffectAttach.PlainNodeMeta, true);
+                fx.AddChild(node);
+            }
+            node.GlobalTransform = pose;
+            return node;
+        }
+
+        /// <summary>Gives back a holder whose effect was stopped (null and freed ones are skipped).</summary>
+        public void Give(Node3D node)
+        {
+            if (node == null || !GodotObject.IsInstanceValid(node) || node.IsQueuedForDeletion()) return;
+            if (free.Count < Keep) free.Enqueue((node, Engine.GetProcessFrames()));
+            else node.QueueFree();
+        }
+    }
+
+    /// <summary>
     /// The magics' scene effects in the field (CMagic m_nEffectId, <see cref="MagicSceneEffect"/>): a holder node per magic
     /// posed at its scene each frame, the effect kept on it by the effect service (FUN_1411a49c0 with the magic scene as the
     /// request's node: <see cref="World.RegionSkills.SpawnOn"/>), stopped with the node once the magic is gone (FUN_1411a6060).
@@ -50,6 +95,7 @@ public sealed partial class RemoteLayer
     {
         public readonly List<MagicSceneEffect> Now = new();
         readonly List<(int Key, Node3D Node, int Handle)> shown = new();
+        readonly MagicHolders holders = new();
         public int Count => shown.Count;
 
         public void Sync(World.RegionSkills fx)
@@ -59,7 +105,7 @@ public sealed partial class RemoteLayer
                 if (IndexOf(Now, shown[i].Key) >= 0) continue;
                 var (_, node, h) = shown[i];
                 if (h != 0 && fx != null) fx.FadeOut(h, 0);
-                if (node != null && GodotObject.IsInstanceValid(node)) node.QueueFree();
+                holders.Give(node);
                 shown.RemoveAt(i);
             }
             foreach (var e in Now)
@@ -74,11 +120,9 @@ public sealed partial class RemoteLayer
                     continue;
                 }
                 if (fx == null) continue;
-                var node = new Node3D();
-                fx.AddChild(node);
-                node.GlobalTransform = pose;
+                var node = holders.Take(fx, pose);
                 int h = fx.SpawnOn(e.File, node, casterKind);
-                if (h == 0) { node.QueueFree(); node = null; }
+                if (h == 0) { holders.Give(node); node = null; }
                 shown.Add((e.Key, node, h));
             }
             Now.Clear();
@@ -135,6 +179,7 @@ public sealed partial class RemoteLayer
     {
         public readonly List<MagicRaySegment> Now = new();
         readonly List<(long Key, Node3D Node, int Handle, LightningPoints Points)> shown = new();
+        readonly MagicHolders holders = new();
         public int Count => shown.Count;
         /// <summary>The segments spawned so far (for the checks).</summary>
         public int Spawned;
@@ -148,7 +193,7 @@ public sealed partial class RemoteLayer
                 if (IndexOf(Now, shown[i].Key) >= 0) continue;
                 var (_, node, h, _) = shown[i];
                 if (h != 0 && fx != null) fx.FadeOut(h, 0);
-                if (node != null && GodotObject.IsInstanceValid(node)) node.QueueFree();
+                holders.Give(node);
                 shown.RemoveAt(i);
             }
             foreach (var e in Now)
@@ -167,11 +212,9 @@ public sealed partial class RemoteLayer
                 }
                 if (fx == null) continue;
                 var points = new LightningPoints { From = e.From, To = e.To };
-                var node = new Node3D();
-                fx.AddChild(node);
-                node.GlobalTransform = pose;
+                var node = holders.Take(fx, pose);
                 int h = fx.SpawnOn(e.File, node, casterKind, points: points);
-                if (h == 0) { node.QueueFree(); node = null; }
+                if (h == 0) { holders.Give(node); node = null; }
                 else
                 {
                     Spawned++;
