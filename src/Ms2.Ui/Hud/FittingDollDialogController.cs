@@ -325,6 +325,18 @@ public sealed class FittingDollDialogController : UiController, IFittingDollSlot
         return ItemModelTable.SlotType(item.Data.FirstSlot) == slot;
     }
 
+    /// <summary>
+    /// The ASSlot flags of a worn doll slot: FittingDollSlot::vfunc_8 (@0x14121d810, fittingdollslot_2.cpp:243) builds it with
+    /// ASSlot::SetEquipItem(item, pc, slot, 0x49), so no 0x400 (DisableDrag): the worn item is a drag source back to the bag
+    /// (DragSlot -> InvenSlot::vfunc_18 / FittingDollSlot::DestroyDollItem, invenslot.cpp:1233). 0x4 stays from before: it stands
+    /// for vfunc_8's usable-state marks (itemLock / disable / conditionLock, :244-253), which the client sets for the plot's
+    /// owner only. The tooltip flags stay 0x2020.
+    /// </summary>
+    public const int WornSlotFlags = 0x49 | 4, WornTipFlags = 0x2020;
+
+    /// <summary>The model entry of one worn doll item under the slot bag's <paramref name="key"/> (bag.slot).</summary>
+    public static ItemInfoSlot WornSlot(string key, Item item) => new(key, item, 0, WornSlotFlags, WornTipFlags);
+
     // ---- IDragSlotOwner & IFittingDollSlotOwner ----------------------------------------------------------------------
 
     public bool IsDragSlot(string name) => ParseSlot(name, out _);
