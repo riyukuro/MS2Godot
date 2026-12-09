@@ -924,7 +924,10 @@ public sealed class FieldBuilder
                     // the entity either way and the Trigger packet's event shows or hides it (TriggerObjectMesh::vfunc_2,
                     // triggeractioncli.cpp:651,679: FadeEntity and FUN_140b60e40; TriggerObjectCube::vfunc_2, :821), so
                     // one loaded hidden that the field entry's states show is drawn (world/FieldTriggers starts it hidden).
-                    // Its particle systems keep the load IsVisible.
+                    // Its particle systems keep the load IsVisible. STILL-OPEN: they are in its scene graph, so a dynamic one loaded
+                    // hidden should start them hidden and its events switch them; none in the data (KMS and GMS2: 2 hidden trigger
+                    // draws with a particle model, both static on 52010018_qd, which run no particles shown or hidden; tests
+                    // Ms2.Ui.Tests/TriggerHiddenParticlesCensusTests).
                     // STILL-OPEN: a trigger model drawn as an animated prop (Elsewhere) keeps its load IsVisible
                     bool built = shown || (IsTriggerDrawn(e) && !me.Elsewhere);
                     if (me.Particles != null && shown && !asEffect)
