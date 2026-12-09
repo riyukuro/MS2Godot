@@ -8,8 +8,8 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/skill_point_notice.tscn, with game data): the reward notify's skill point button calls
 /// "onSkillLevelUp" and the client's UIRewardNotify::vfunc_28 (@0x141abe8b0, uirewardnotify.cpp:239) answers it with
 /// CUIService::OpenDialog(0x4f2d), the skill book, which opens only a closed dialog. The check shows the skill point toast and clicks
-/// the movie's own button (m_notify.m_levelUp): the skill book opens; a second press leaves that same book open (it is not toggled shut); after it is closed
-/// the press opens it again. Quits with 0 when all of that holds, else 1.
+/// the movie's own button (m_notify.m_levelUp): the skill book opens; while it is open the movie shows no button (OnSkillBookDialog),
+/// and the callback pressed directly leaves that same book open (it is not toggled shut); after it is closed a click opens it again. Quits with 0 when all of that holds, else 1.
 /// </summary>
 public partial class SkillPointNoticeCheck : Node
 {
@@ -41,12 +41,19 @@ public partial class SkillPointNoticeDriver : Node
     Ms2.Ui.Hud.SkillBookTreeController Book() => (Ms2.Ui.Hud.SkillBookTreeController)hud.GetType().GetField("skillBook", Private).GetValue(hud);
     bool BookUp() => Book() is { IsClosed: false };
 
-    /// <summary>A click on the movie's skill point button, as the player's: ButtonEvent buttonClick and MouseEvent click on m_notify.m_levelUp.</summary>
-    bool Press()
+    /// <summary>The movie's skill point button, or null while the toast is not up.</summary>
+    object Button()
     {
         var host = rn.Host;
         var button = host.Get(host.Get(host.Entity, "m_notify"), "m_levelUp");
-        if (Ms2.Avm2.Rt.IsNullish(button)) return false;
+        return Ms2.Avm2.Rt.IsNullish(button) ? null : button;
+    }
+
+    /// <summary>A click on the movie's skill point button, as the player's: ButtonEvent buttonClick and MouseEvent click on m_notify.m_levelUp.</summary>
+    bool Press()
+    {
+        if (Button() is not { } button) return false;
+        var host = rn.Host;
         host.Invoke(button, "dispatchEvent", host.RT.Construct(host.RT.GetClass("scaleform.clik.events.ButtonEvent"), new object[] { "buttonClick" }));
         host.Invoke(button, "dispatchEvent", host.RT.Construct(host.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
         return true;
@@ -91,9 +98,12 @@ public partial class SkillPointNoticeDriver : Node
                 wait = 0; stage = 11;
                 return;
             }
-            case 11:                        // OpenDialog on an open dialog does nothing
+            case 11:                        // the book is open: the movie shows no skill point button (OnSkillBookDialog), as the client shows the notice only for a closed 0x4f2d
             {
-                if (!PressWhenReady()) { if (++wait > 600) Finish(false, "the skill point button never came up for the second press"); return; }
+                if (wait == 0) rn.ShowSkillLevelUp();
+                if (Button() != null) { Finish(false, "the skill point button came up while the skill book is open"); return; }
+                if (++wait < 60) return;
+                rn.OnCallback("onSkillLevelUp", System.Array.Empty<object>());   // the OpenDialog guard: an open book is left as it is
                 wait = 0; stage = 2;
                 return;
             }
