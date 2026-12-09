@@ -24,12 +24,17 @@ namespace Ms2Godot.Tests;
 ///   whose flight has no distance stop), each made on its holder: the nif parts of the file show (an EffectInstance under
 ///   the holder) whenever the file has a nif part, a part whose path doubles a separator too. Prints one "magic projectile: skill" line per player job
 ///   skill (ids 1xxxxxxx) and one total line; MS2_MAGIC_PROJECTILE_ALL=1 prints every effect.
-/// - A frame of an Ice Spear in flight allocates nothing past its spawn.
+/// - The held bomb of the Henesys defence (item 18100052, its skill 99900937: an arrow attack on the curved path 99900937,
+///   effect Item/Skill/Eff_ObjectWeapon_Bomb2_Ball_01.xml whose one nif part attaches to "Extra_Point01", a node the magic
+///   has not, so it hangs on the magic node) thrown at a target 600 away: shown on its point and travels, as the Ice Spear.
+/// - A frame of an Ice Spear or a bomb in flight allocates nothing past its spawn.
 /// Quits 0 when all hold, else 1.
 /// </summary>
 public partial class MagicProjectileCheck : Node3D
 {
     const uint IceSpear = 10300051;
+    // the held Throwing Bomb (Henesys Invasion), item 18100052, whose property param1 is its skill (GitHub issue #86)
+    const uint HenesysBomb = 99900937;
     const int Me = 1, Target = 0x7701;
     readonly List<string> fails = new();
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
@@ -64,7 +69,8 @@ public partial class MagicProjectileCheck : Node3D
         field.AddChild(fx);
         layer = new RemoteLayer(field, builder, 1);
 
-        CheckIceSpear();
+        CheckFlight(IceSpear, "Ice Spear");
+        CheckFlight(HenesysBomb, "Henesys bomb throw");
         CheckWholeList();
     }
 
@@ -116,16 +122,16 @@ public partial class MagicProjectileCheck : Node3D
         layer.SyncOwnSceneEffects(magics);
     }
 
-    void CheckIceSpear()
+    void CheckFlight(uint id, string name)
     {
-        var skill = tables.Skills.GetSkillData(IceSpear);
+        var skill = tables.Skills.GetSkillData(id);
         var attack = skill != null ? ArrowAttack(skill) : null;
-        if (attack == null) { Check(false, "no Ice Spear arrow attack in the data"); return; }
+        if (attack == null) { Check(false, $"no {name} arrow attack in the data"); return; }
         var target = new System.Numerics.Vector3(0, 600, 0);
         var objects = Objects(target);
         int t = 1000;
         var magics = Fire(skill, attack, target, t, objects);
-        if (magics == null) { Check(false, "Ice Spear: no magic made"); return; }
+        if (magics == null) { Check(false, $"{name}: no magic made"); return; }
         var scene = new List<MagicSceneEffect>();
         Vector3? first = null, last = null;
         int shownFrames = 0, onPoint = 0;
@@ -152,12 +158,12 @@ public partial class MagicProjectileCheck : Node3D
             last = fxs[0].GlobalPosition;
         }
         float travelled = first != null && last != null ? first.Value.DistanceTo(last.Value) : 0;
-        GD.Print($"magic projectile: Ice Spear {attack.Arrow.Effect}: shown {shownFrames} frames, on the magic's point {onPoint}, " +
+        GD.Print($"magic projectile: {name} {attack.Arrow.Effect}: shown {shownFrames} frames, on the magic's point {onPoint}, " +
             $"worst {worst:0.0}, travelled {travelled:0}, {(measured > 0 ? bytes / measured : 0)} B per frame over {measured}");
-        Check(shownFrames > 0, "Ice Spear: its ball never shows on the magic's holder");
-        Check(shownFrames == 0 || onPoint == shownFrames, $"Ice Spear: the ball is off the magic's point (worst {worst:0.0})");
-        Check(travelled > 200, $"Ice Spear: the ball travelled {travelled:0} toward a target 600 away");
-        Check(measured == 0 || bytes == 0, $"Ice Spear: {bytes / measured} B a frame in flight");
+        Check(shownFrames > 0, $"{name}: its projectile never shows on the magic's holder");
+        Check(shownFrames == 0 || onPoint == shownFrames, $"{name}: the projectile is off the magic's point (worst {worst:0.0})");
+        Check(travelled > 200, $"{name}: the projectile travelled {travelled:0} toward a target 600 away");
+        Check(bytes == 0, $"{name}: {bytes} B over {measured} frames in flight");
         // drain: the magic ends, its holder goes
         for (int i = 0; i < 200 && magics.Count > 0; i++, t += 16) Step(magics, t, objects);
         Step(magics, t, objects);
