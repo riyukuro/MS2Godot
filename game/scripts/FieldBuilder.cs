@@ -526,14 +526,15 @@ public sealed class FieldBuilder
     public static Transform3D ZupToYup => new(new Basis(new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 1, 0)), Vector3.Zero);
 
     /// <summary>SceneGraphService::AttachSceneGraph for each of the entity's AttachedObjects entries: the node named by the
-    /// attach point (the scene root when empty), here only the root (the point empty or the model's root name).</summary>
+    /// attach point (the scene root when empty), here only the root (the point empty or the model's root name; empty only for
+    /// an entity without a NIF model, <paramref name="me"/> null).</summary>
     void AddAttached(FieldEntity e, ModelEntry me)
     {
         if (e.Raw == null || !e.Raw.Sets.ContainsKey("AttachedObjects")) return;
         foreach (var a in e.AttachedObjects())
         {
             var (aa, ae) = assets.Resolve(a.Llid);
-            bool root = a.AttachPoint.Length == 0 || string.Equals(a.AttachPoint, me.Data.RootName, StringComparison.Ordinal);
+            bool root = a.AttachPoint.Length == 0 || (me != null && string.Equals(a.AttachPoint, me.Data.RootName, StringComparison.Ordinal));
             if (aa == null || ae == null || !root || !string.Equals(aa, FieldEntity.EffectArchive, StringComparison.OrdinalIgnoreCase))
             {
                 AttachedNotPlaced++;
@@ -889,6 +890,10 @@ public sealed class FieldBuilder
                 // (FieldCollision.GeneratesBox), so such an entity still gets its box below
                 var llid = Ms2.Ui.FieldCollision.NifLlid(e);
                 var me = llid != null ? Model(llid) : null;
+                // a trigger actor has no NIF here (its model is the actor's, world/FieldNpcs.TriggerActor), but the client's
+                // entity has its scene graph all the same, so its attached nifs go under the root (CreateAttachedSceneGraphs)
+                // and world/FieldTriggers shows and hides them with the actor's events
+                if (me == null && Ms2.Net.Packets.TriggerObjects.KindOf(e.HasMixin) == Ms2.Net.Packets.TriggerObjectKind.Actor) AddAttached(e, null);
                 if (me == null && !Ms2.Ui.FieldCollision.GeneratesBox(e)) continue;
                 // a field breakable's NIF PhysX meshes never reach the scene (BreakableObjects.NifPhysX: no PhysXProp model);
                 // its only collision is the NxCollision box that follows the marker (world/FieldBreakables). Kept here, a

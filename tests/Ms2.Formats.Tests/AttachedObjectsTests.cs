@@ -59,6 +59,7 @@ public class AttachedObjectsTests
         var maps = new SortedSet<string>();
         var bad = new List<string>();
         var plates = new List<int>();
+        var carriers = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var x in packs.List(XBlock.Archive))
         {
             if (!x.StartsWith("xblock/", StringComparison.OrdinalIgnoreCase) || !x.EndsWith(".xblock", StringComparison.OrdinalIgnoreCase)) continue;
@@ -71,6 +72,8 @@ public class AttachedObjectsTests
                 {
                     entries++;
                     maps.Add(name);
+                    string carrier = $"{e.Flat?.Name}{(e.HasMixin("MS2Liftable") ? " lift" : "")}{(string.IsNullOrEmpty(e.Get("NifAsset")) ? " no-nif" : "")}{(e.Bool("IsVisible", true) ? "" : " hidden")}";
+                    carriers[carrier] = carriers.GetValueOrDefault(carrier) + 1;
                     var (archive, entry) = assets.Resolve(a.Llid);
                     bool root = a.AttachPoint.Length == 0 || a.AttachPoint == "Scene Root";
                     if (archive == null || !string.Equals(archive, FieldEntity.EffectArchive, StringComparison.OrdinalIgnoreCase) || !root)
@@ -83,7 +86,7 @@ public class AttachedObjectsTests
             }
         }
         TestContext.Progress.WriteLine($"{variable}: {fields} fields, {entries} attached nifs on {maps.Count} maps, {effects} effect models on the root; " +
-                                       $"Golden Tower 7F plates {string.Join(",", plates.OrderBy(i => i))}");
+                                       $"Golden Tower 7F plates {string.Join(",", plates.OrderBy(i => i))}; carriers {string.Join(", ", carriers.Select(c => $"{c.Key} x{c.Value}"))}");
         Assert.That(bad, Is.Empty);
         Assert.That(entries, Is.GreaterThan(0));
         Assert.That(plates.OrderBy(i => i), Is.EqualTo(Enumerable.Range(301, 8)));
