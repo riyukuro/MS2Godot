@@ -94,14 +94,15 @@ public static class Settings
     /// [game] env in res://local.cfg or user://settings.cfg, else null (the default, Live).
     /// </summary>
     public static string ServerType =>
-        Ms2.Ui.LobbyFeatures.EnvArg(OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs())) ?? Text("game", "env");
+        Ms2.Ui.LobbyFeatures.EnvArg(OS.GetCmdlineArgs().Concat(OS.GetCmdlineUserArgs())) ?? CfgText("game", "env");
 
-    static string Text(string section, string key)
+    /// <summary>The first non-empty [section] key text in res://local.cfg, then user://settings.cfg; else null.</summary>
+    static string CfgText(string section, string key)
     {
         foreach (var path in new[] { "res://local.cfg", UserConfig })
         {
             var cfg = new ConfigFile();
-            if (cfg.Load(path) != Error.Ok || !cfg.HasSectionKey(section, key)) continue;
+            if (cfg.Load(path) != Error.Ok) continue;
             var s = (string)cfg.GetValue(section, key, "");
             if (!string.IsNullOrEmpty(s)) return s;
         }
@@ -124,14 +125,6 @@ public static class Settings
     static string Get(string env, string key)
     {
         var v = System.Environment.GetEnvironmentVariable(env);
-        if (!string.IsNullOrEmpty(v)) return v;
-        foreach (var path in new[] { "res://local.cfg", UserConfig })
-        {
-            var cfg = new ConfigFile();
-            if (cfg.Load(path) != Error.Ok) continue;
-            var s = (string)cfg.GetValue("paths", key, "");
-            if (!string.IsNullOrEmpty(s)) return s;
-        }
-        return null;
+        return !string.IsNullOrEmpty(v) ? v : CfgText("paths", key);
     }
 }
