@@ -45,16 +45,8 @@ public sealed class ActionAnims
         "CHARACTER_SELECT_BORE", "CHARACTER_SELECT_BORE_IDLE",
     };
 
-    // the actions whose state stays on while the sequence cycles (no EndOfSequence step), for a mount's keys; the body's
-    // clips run by their kf's own cycle whatever this says (ClipCache)
-    static readonly HashSet<Act> Looping = new() { Act.Idle, Act.BattleIdle, Act.Run, Act.Walk, Act.JumpFall, Act.WaterIdle, Act.WaterSwim, Act.WaterDash, Act.LadderIdle, Act.ClimbIdle, Act.PoleIdle, Act.HoldIdle,
-        Act.UgcCraftIdle, Act.CraftIdle, Act.CraftRun, Act.CraftWalk, Act.TalkIdle, Act.ListenIdle };
-
     /// <summary>The pcactiondata type of action <paramref name="act"/> (IDLE, WALK, ...), null past the table.</summary>
     public static string TypeName(int act) => act >= 0 && act < TypeNames.Length ? TypeNames[act] : null;
-
-    /// <summary>Whether action <paramref name="act"/>'s sequence cycles.</summary>
-    public static bool Loops(int act) => Looping.Contains((Act)act);
 
     readonly Dictionary<Act, string> names = new();
     readonly HashSet<string> missing = new(StringComparer.Ordinal);
@@ -362,10 +354,6 @@ public sealed class ActionAnims
         Kf[key] = kf;
         return key;
     }
-
-    /// <summary>Whether the loaded sequence <paramref name="key"/> loops (its kf's cycle, IsAnimationLooping,
-    /// animationmanager.cpp:365); false for a key not loaded.</summary>
-    public bool Loops(string key) => key != null && Kf.TryGetValue(key, out var kf) && KfCycle.Loops(kf.Cycle);
 
     /// <summary>
     /// Sets a clip's loop mode only when it differs. Every write of Animation.loop_mode emits the clip's changed signal, even

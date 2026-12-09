@@ -105,7 +105,7 @@ public partial class Player : ISkillMotionOwner
     public bool PlaySkillSequence(string sequenceName, float speed, CastMove move, float rotZ, Ms2.Ui.Skills.SkillData skill = null,
         string weaponSequence = "", int attachId = 0, string attachNode = null)
     {
-        var key = Mount != null ? Mount.SequenceKey(sequenceName, false) : Anims?.Sequence(sequenceName);
+        var key = Mount != null ? Mount.SequenceKey(sequenceName) : Anims?.Sequence(sequenceName);
         if (key == null || CastAnim == null) return false;
         // vfunc_59(0x10) leaves StateEmotion / StateEmotionIdle with their vfunc_5 (the face and the name tag offsets); the
         // skill state's end then goes to StateIdle

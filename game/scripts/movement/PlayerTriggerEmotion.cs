@@ -71,7 +71,7 @@ public partial class Player
     void PlayMountTriggerEmotion(Mount m, string name)
     {
         if (string.IsNullOrEmpty(name) || m.Anim == null) return;
-        string key = m.SequenceKey(name, false);
+        string key = m.SequenceKey(name);
         if (key == null)
         {
             if (MissingTriggerEmotions.Add($"{m.KfmEntry}/{name}"))

@@ -217,9 +217,9 @@ public partial class PlayerFollowNpcCheck : Node3D
         short stun = KeyOf("Stun_A"), damg = KeyOf("Damg_B");
         Expect(stun != 0 && damg != 0, $"mounted: the pc body has no Stun_A ({stun}) or Damg_B ({damg})");
         var m = Mount.Load(packs, builder, 20910003);
-        string stunKey = m.SequenceKey("Stun_A", false), damgKey = m.SequenceKey("Damg_B", false);
+        string stunKey = m.SequenceKey("Stun_A"), damgKey = m.SequenceKey("Damg_B");
         Expect(stunKey != null && damgKey != null, "mounted: riding 20910003 has no Stun_A or Damg_B");
-        Expect(m.SequenceKey(n1, false) == null, $"mounted: riding 20910003 has {n1}, the name it should lack");
+        Expect(m.SequenceKey(n1) == null, $"mounted: riding 20910003 has {n1}, the name it should lack");
         pc.RideOn(m);
         Steps(5);
         string idle = m.Current;

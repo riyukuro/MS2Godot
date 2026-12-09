@@ -64,8 +64,7 @@ public partial class RemoteSyncCheck : Node3D
             return pc;
         }
         stone = Make("Stone", new Vector3(0, 25, 0), stoneFx);
-        var castAnim = ModelBuilder.BuildAnimation(builder.LoadKf($"female/{CastSeq}.kf"), md);
-        castAnim.LoopMode = Animation.LoopModeEnum.None;
+        var castAnim = ClipCache.Build(builder.LoadKf($"female/{CastSeq}.kf"), md);   // by its kf's cycle, as the game's cast clips
         wet = Make("Wet", new Vector3(3000, 25, 0), wetFx);
         cast = "cast_" + CastSeq;
         wet.Anim.GetAnimationLibrary("").AddAnimation(cast, castAnim);

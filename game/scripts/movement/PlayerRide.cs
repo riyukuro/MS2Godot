@@ -157,67 +157,53 @@ public sealed class Mount
         return m;
     }
 
-    /// <summary>Plays the sequence of an action type (IDLE, WALK, JUMP_UP, ...) when the mount's kfm has it.</summary>
-    public void Play(string type, bool loop, bool restart = false)
+    /// <summary>Plays the sequence of an action type (IDLE, WALK, JUMP_UP, ...) when the mount's kfm has it, by its kf's
+    /// cycle type as every clip runs (<see cref="ClipCache"/>).</summary>
+    public void Play(string type, bool restart = false)
     {
-        var key = Key(type, loop);
+        var key = Key(type);
         if (key == null || key == Current && !restart) return;
         Anim.Play(key, 0.15);
         if (restart) Anim.Seek(0, true);
         Current = key;
     }
 
-    /// <summary>Plays a kfm sequence by name (Ridee::vfunc_123's idleXMotion / runXMotion) when the mount's kfm has it.</summary>
-    public void PlaySequence(string seq, bool loop)
-    {
-        var key = SequenceKey(seq, loop);
-        if (key == null || key == Current) return;
-        Anim.Play(key, 0.15);
-        Current = key;
-    }
-
     /// <summary>
-    /// PCBase::PlayAnimation(name, 1, false, false) on the ridee, as StateTriggerFollowNpc::vfunc_3 plays the npc's sequence
-    /// (stateemotionidle.cpp:551-559): the kfm sequence of that name with the kf's own cycle deciding whether it loops (as
-    /// every pc clip runs, <see cref="ClipCache"/>), not started again while it is the one playing. False when the
-    /// mount's kfm has no sequence of the name (nothing plays, as GetSequenceData finds none).
+    /// PCBase::PlayAnimation(name, 1, false, false) on the ridee, as Ridee::vfunc_123 plays its idleXMotion / runXMotion and
+    /// StateTriggerFollowNpc::vfunc_3 the npc's sequence (stateemotionidle.cpp:551-559): the kfm sequence of that name by its
+    /// kf's own cycle type (<see cref="ClipCache"/>), not started again while it is the one playing. False when the mount's
+    /// kfm has no sequence of the name (nothing plays, as GetSequenceData finds none).
     /// </summary>
-    public bool PlaySequenceOwnCycle(string seq)
+    public bool PlaySequence(string seq)
     {
-        var key = SequenceKey(seq, false);
+        var key = SequenceKey(seq);
         if (key == null) return false;
-        int cycle = Cycles.TryGetValue(kfmEntry + "/" + key, out int c) ? c : 0;
-        ActionAnims.SetLoopMode(Anim.GetAnimationLibrary("").GetAnimation(key), cycle == 0 ? Godot.Animation.LoopModeEnum.Linear
-            : cycle == 1 ? Godot.Animation.LoopModeEnum.Pingpong : Godot.Animation.LoopModeEnum.None);
         if (key == Current) return true;
         Anim.Play(key, 0.15);
         Current = key;
         return true;
     }
 
-    /// <summary>The kf cycle type (KfAnimation.Cycle) of each loaded sequence, by "kfm entry/key".</summary>
-    static readonly Dictionary<string, int> Cycles = new(StringComparer.Ordinal);
-
     readonly Dictionary<string, string> typeKeys = new(StringComparer.Ordinal), seqKeys = new(StringComparer.Ordinal);
 
-    /// <summary>The animation key of an action type's sequence, loaded on first use (with <paramref name="loop"/> as its loop
-    /// mode); null when the action table or the kfm lacks it. Remembered per type, so a repeat call allocates nothing.</summary>
-    public string Key(string type, bool loop)
+    /// <summary>The animation key of an action type's sequence, loaded on first use; null when the action table or the kfm
+    /// lacks it. Remembered per type, so a repeat call allocates nothing.</summary>
+    public string Key(string type)
     {
         if (type == null) return null;
         if (typeKeys.TryGetValue(type, out var k)) return k;
-        k = actions.TryGetValue(type, out var seq) ? SequenceKey(seq, loop) : null;
+        k = actions.TryGetValue(type, out var seq) ? SequenceKey(seq) : null;
         typeKeys[type] = k;
         return k;
     }
 
     /// <summary>The animation key of a kfm sequence by name, loaded on first use; null when the kfm or the pack lacks it (or a
     /// bare mount has no model).</summary>
-    public string SequenceKey(string seq, bool loop)
+    public string SequenceKey(string seq)
     {
         if (string.IsNullOrEmpty(seq) || Anim == null || kfm == null) return null;
         if (seqKeys.TryGetValue(seq, out var k)) return k;
-        k = LoadSequence(seq, loop);
+        k = LoadSequence(seq);
         seqKeys[seq] = k;
         if (k != null && KeyCache.TryGetValue(kfmEntry + "/" + k, out var keys)) textKeys[k] = keys;
         return k;
@@ -291,7 +277,7 @@ public sealed class Mount
         return map;
     }
 
-    string LoadSequence(string seq, bool loop)
+    string LoadSequence(string seq)
     {
         string key = seq.ToLowerInvariant();
         var lib = Anim.GetAnimationLibrary("");
@@ -306,10 +292,7 @@ public sealed class Mount
         // the kf's keys, then the xml's, unsorted (NiTextKeyExtraData.cpp:69-72); the xml element is named like the kf file
         if (XmlKeys().TryGetValue(Path.GetFileNameWithoutExtension(kfName), out var extra)) keys.AddRange(extra);
         if (keys.Count > 0) KeyCache[kfmEntry + "/" + key] = keys;
-        Cycles[kfmEntry + "/" + key] = kf.Cycle;
-        var a = ModelBuilder.BuildAnimation(kf, md);
-        a.LoopMode = loop ? Godot.Animation.LoopModeEnum.Linear : Godot.Animation.LoopModeEnum.None;
-        lib.AddAnimation(key, a);
+        lib.AddAnimation(key, ClipCache.Build(kf, md));
         return key;
     }
 
@@ -734,24 +717,24 @@ public partial class Player
         switch (State)
         {
             case MoveState.Walk:
-                if (walkRunX) m.PlaySequence(m.Data.RunXMotion, true); else m.Play("WALK", true);
+                if (walkRunX) m.PlaySequence(m.Data.RunXMotion); else m.Play("WALK");
                 break;
             case MoveState.Swim:
-                if (SwimRunX) m.PlaySequence(m.Data.RunXMotion, true); else m.Play("WALK", true);
+                if (SwimRunX) m.PlaySequence(m.Data.RunXMotion); else m.Play("WALK");
                 break;
             case MoveState.Jump:
                 bool up = jumpTime < jumpApex;
-                if (jumpSub == 0x27) m.Play(up ? "STUNT_JUMP_UP" : "STUNT_JUMP_DOWN", false);
-                else m.Play(up ? "JUMP_UP" : "JUMP_DOWN", false);
+                if (jumpSub == 0x27) m.Play(up ? "STUNT_JUMP_UP" : "STUNT_JUMP_DOWN");
+                else m.Play(up ? "JUMP_UP" : "JUMP_DOWN");
                 break;
             case MoveState.Fall:
-                m.Play("JUMP_DOWN", false);
+                m.Play("JUMP_DOWN");
                 break;
             case MoveState.Land:
-                if (stateTime < 0.05f) m.Play(landRunX ? "STUNT_JUMP_LAND" : "JUMP_LAND", false, restart: true);
+                if (stateTime < 0.05f) m.Play(landRunX ? "STUNT_JUMP_LAND" : "JUMP_LAND", restart: true);
                 break;
             case MoveState.Idle:
-                if (RunX) m.PlaySequence(m.Data.IdleXMotion, true); else m.Play("IDLE", true);
+                if (RunX) m.PlaySequence(m.Data.IdleXMotion); else m.Play("IDLE");
                 break;
         }
     }

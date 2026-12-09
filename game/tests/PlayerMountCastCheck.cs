@@ -93,7 +93,7 @@ public partial class PlayerMountCastCheck : Node3D
                 if (string.IsNullOrEmpty(mo?.SequenceName)) continue;
                 Mount m;
                 try { m = Mount.Load(packs, builder, rid); } catch (System.IO.FileNotFoundException) { break; }
-                if (m.SequenceKey(mo.SequenceName, false) != null) return (m, (uint)sid, mo.SequenceName, Mathf.Max(mo.SequenceSpeed, 0.1f));
+                if (m.SequenceKey(mo.SequenceName) != null) return (m, (uint)sid, mo.SequenceName, Mathf.Max(mo.SequenceSpeed, 0.1f));
                 break;
             }
         }
@@ -108,7 +108,7 @@ public partial class PlayerMountCastCheck : Node3D
         pc.RideOn(m);
         Steps(20);
         string riderIdle = pc.CurrentAnim, mountIdle = m.Current;
-        string castKey = m.SequenceKey(seq, false);
+        string castKey = m.SequenceKey(seq);
         string riderPose = pc.Anims.Sequence(Ms2.Net.Replay.StateRideAnim.For(0x10, 0, m.Data.Rider, false));
         Expect(pc.PlaySkillSequence(seq, speed, default, pc.FacingRotZ), $"riding {m.Data.Id}: skill {sid} {seq} did not play");
         Steps(1);

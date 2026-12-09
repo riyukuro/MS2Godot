@@ -165,7 +165,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
     /// <summary>The cast sequence's AnimationPlayer key on <paramref name="body"/>: the mount kfm's sequence of that name for
     /// a ridee (<see cref="Mount.SequenceKey"/>), else the PC body's (<see cref="SkillAnim"/>); null when the model lacks it.</summary>
     string CastKey(Remote r, RemotePc body, string sequence) =>
-        body.Mount != null ? body.Mount.SequenceKey(sequence, false) : SkillAnim(r.Gender, sequence) is { an: not null } sk ? sk.name : null;
+        body.Mount != null ? body.Mount.SequenceKey(sequence) : SkillAnim(r.Gender, sequence) is { an: not null } sk ? sk.name : null;
 
     /// <summary>The effect files StateSkill plays for a motion (<see cref="SkillTagEffects.MotionEffects"/>).</summary>
     public static SkillTagEffects.MotionEffects EffectsOf(Ms2.Formats.World.SkillMotion m) =>
@@ -369,7 +369,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
     }
 
     /// <summary>
-    /// The body's &lt;sequence&gt;.kf as a one-shot animation (the replay's SkillAnim), cached per gender and name and added
+    /// The body's &lt;sequence&gt;.kf as an animation (the replay's SkillAnim), cached per gender and name and added
     /// once, under its own name, to the body's library that every PC of the gender shares.
     /// </summary>
     (Godot.Animation an, string name) SkillAnim(byte gender, string seq)
@@ -382,8 +382,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
             if (bodies.TryGetValue(gender, out var body) && packs.Exists(ModelBuilder.ModelArchive, entry))
             {
                 var kf = builder.LoadKf(entry, seq);
-                var an = ModelBuilder.BuildAnimation(kf, body.md);
-                an.LoopMode = Godot.Animation.LoopModeEnum.None;
+                var an = ClipCache.Build(kf, body.md);   // by its kf's cycle; a looping one ends at its next pass (RemotePc)
                 string name = "cast_" + low;
                 if (!body.lib.HasAnimation(name)) body.lib.AddAnimation(name, an);
                 if (body.anims != null && !body.anims.Kf.ContainsKey(name)) body.anims.AddSequenceKeys(name, low, kf);

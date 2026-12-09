@@ -109,7 +109,7 @@ public sealed partial class PetAvatarView : Node
             turn.AddChild(mount.Visual);
             PortraitView.OwnLights(mount.Visual, PortraitView.ModelViewLightDir);
             ModelNpc = (int)row.Id;
-            if (IsInsideTree()) mount.PlaySequence("Idle_A", true);
+            if (IsInsideTree()) mount.PlaySequence("Idle_A");
         }
         catch (Exception ex)
         {
@@ -119,7 +119,7 @@ public sealed partial class PetAvatarView : Node
     }
 
     /// <summary>AvatarPet::vfunc_12: Idle_A looping, once the model is in the tree.</summary>
-    public override void _Ready() => mount?.PlaySequence("Idle_A", true);
+    public override void _Ready() => mount?.PlaySequence("Idle_A");
 
     /// <summary>SetItemData with a new row: the model again (the control has already turned back to the start angle).</summary>
     void Rebuild()

@@ -484,9 +484,9 @@ public sealed partial class RemotePc : IRemotePc
         ? (setNameFirst ? Anims?.NameWithSet((Act)action, WeaponPrefix, SetName) : Anims?.Name((Act)action, WeaponPrefix))
         : action switch
     {
-        0x1e => Mount.SequenceKey(Mount.Data.IdleXMotion, true),
-        0x1f => Mount.SequenceKey(Mount.Data.RunXMotion, true),
-        _ => Mount.Key(ActionAnims.TypeName(action), ActionAnims.Loops(action)),
+        0x1e => Mount.SequenceKey(Mount.Data.IdleXMotion),
+        0x1f => Mount.SequenceKey(Mount.Data.RunXMotion),
+        _ => Mount.Key(ActionAnims.TypeName(action)),
     };
 
     /// <summary>The blend into <paramref name="to"/>: NiActorManager's KFM transition from the current sequence (the local
