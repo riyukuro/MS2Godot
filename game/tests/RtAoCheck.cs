@@ -5,9 +5,9 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Field check (res://tests/rt_ao.tscn) for the ray traced ambient occlusion option. It opens field.tscn (args after `--`:
-/// --field XBLOCK --dir SHOTDIR --label NAME --ao on|off [--sun on|off] [--still] [--ref PNG] [--dark x,y,w,h --open x,y,w,h];
+/// --field XBLOCK --dir SHOTDIR --label NAME --ao on|off [--sun on|off] [--still] [--settle FRAMES] [--ref PNG] [--dark x,y,w,h --open x,y,w,h];
 /// --ao sets the option for the field and --sun the ray traced sun shadow's, over the user's settings), waits for the
-/// load and the same fixed settle as res://tests/rt_shadow.tscn, and saves NAME.png. Run with --fixed-fps so two runs draw
+/// load and the same fixed settle as res://tests/rt_shadow.tscn (or --settle frames), and saves NAME.png. Run with --fixed-fps so two runs draw
 /// the same frames; with --still the settle counts only frames the camera has not moved in (its zoom-in after the load
 /// done), so two runs without --fixed-fps shoot the same view.
 /// Off (the option off): no occlusion object may exist (RtAmbientOcclusion.Current null, no RtAoPass on the camera), and with the ray traced sun shadow off too no top-level structure lives; with --ref (a shot of the
@@ -20,8 +20,9 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class RtAoCheck : Node
 {
-    // Settle matches RtShadowCheck so an off shot here equals one of rt_shadow.tscn at the base commit
-    const int LoadFrames = 60 * 300, Settle = 30, TimedWait = 300;
+    // the default settle matches RtShadowCheck so an off shot here equals one of rt_shadow.tscn at the base commit
+    const int LoadFrames = 60 * 300, TimedWait = 300;
+    int settle = 30;   // frames after the load (--settle)
     // the dark box: mean luminance at most this share of the off shot's; the open box: within this of it
     const float DarkAtMost = 0.97f, OpenWithin = 0.005f, OpenAo = 0.99f;
     int frames, wait = -1, timedWait = -1;
@@ -45,6 +46,7 @@ public partial class RtAoCheck : Node
             if (args[i] == "--ref") refPath = args[i + 1];
             if (args[i] == "--dark") dark = Box(args[i + 1]);
             if (args[i] == "--open") open = Box(args[i + 1]);
+            if (args[i] == "--settle") settle = int.Parse(args[i + 1]);
             if (args[i] == "--sun") Settings.RtShadows = args[i + 1] == "on";
         }
         // the option for the field about to load, whatever the user's settings say
@@ -79,7 +81,7 @@ public partial class RtAoCheck : Node
         }
         if (wait < 0)
         {
-            if (Field.LoadComplete && GetTree().CurrentScene is Field) wait = Settle;
+            if (Field.LoadComplete && GetTree().CurrentScene is Field) wait = settle;
             else if (frames > LoadFrames) { GD.Print("rt ao check: FAIL the field did not load"); GetTree().Quit(2); }
             return;
         }
@@ -89,7 +91,7 @@ public partial class RtAoCheck : Node
             var view = cam.GlobalTransform;
             bool moved = !view.IsEqualApprox(lastView);
             lastView = view;
-            if (moved && frames <= LoadFrames) { wait = Settle; return; }
+            if (moved && frames <= LoadFrames) { wait = settle; return; }
         }
         if (--wait > 0) return;
         string path = System.IO.Path.Combine(dir, label + ".png");
