@@ -118,3 +118,17 @@ public static class RtShadowGate
 {
     public static bool Active(bool option, bool rayQuery, bool sunCastsMap) => option && rayQuery && sunCastsMap;
 }
+
+/// <summary>The rendering device's ray traced shadow state: whether it traces rays from a compute shader, asked once as the
+/// device does not change, and whether the visibility pass failed to start on it. After a failed start every later field
+/// reads the device as unusable and builds the full shadow map rows; the field it failed on keeps the map's moving casters
+/// only. <see cref="Usable"/> runs on the main thread (field load), <see cref="PassFailed"/> on the render thread.</summary>
+public sealed class RtDevice
+{
+    bool? rayQuery;
+    volatile bool failed;
+
+    public bool Usable(Func<bool> query) => !failed && (rayQuery ??= query());
+
+    public void PassFailed() => failed = true;
+}

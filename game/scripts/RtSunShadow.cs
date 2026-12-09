@@ -23,12 +23,15 @@ public partial class RtSunShadow : Node
     /// <summary>The field's shadow while one runs (main thread).</summary>
     public static RtSunShadow Current { get; private set; }
 
-    static bool? rayQuery;
+    /// <summary>The device's state, shared by every field's pass.</summary>
+    internal static readonly RtDevice Device = new();
 
-    /// <summary>The rendering device can trace rays from a compute shader (VK_KHR_ray_query). Read once, as the device does
-    /// not change; the option itself is read at each field load (Field).</summary>
-    public static bool DeviceHasRayQuery() =>
-        rayQuery ??= RenderingServer.GetRenderingDevice() is { } rd && rd.HasFeature(RenderingDevice.Features.RayQuery);
+    /// <summary>The rendering device can trace rays from a compute shader (VK_KHR_ray_query) and the pass has not failed to
+    /// start on it (<see cref="RtDevice"/>); the option itself is read at each field load (Field).</summary>
+    public static bool DeviceHasRayQuery() => Device.Usable(AskDevice);
+
+    static bool AskDevice() =>
+        RenderingServer.GetRenderingDevice() is { } rd && rd.HasFeature(RenderingDevice.Features.RayQuery);
 
     public RtSunPass Pass { get; private set; }
     public Texture2Drd Visibility { get; } = new();
@@ -465,6 +468,8 @@ void main() {
     {
         GD.PushError("rt shadow: " + why);
         setup = -1;
+        // later fields build the full shadow map rows; this one keeps the map's moving casters only
+        RtSunShadow.Device.PassFailed();
     }
 
     bool Compile(string body, out Rid sh, out Rid pl)

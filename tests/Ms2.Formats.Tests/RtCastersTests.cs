@@ -22,6 +22,22 @@ public class RtCastersTests
         Assert.That(RtShadowGate.Active(true, true, true), Is.True);
     }
 
+    /// <summary>The device is asked once; once the pass failed to start on it, later fields read it as unusable and build the
+    /// full shadow map rows (the error is pushed once, by the failed pass).</summary>
+    [Test]
+    public void AFailedPassSendsLaterFieldsToTheMap()
+    {
+        var device = new RtDevice();
+        int asked = 0;
+        bool Query() { asked++; return true; }
+        Assert.That(device.Usable(Query), Is.True);
+        Assert.That(device.Usable(Query), Is.True);
+        Assert.That(asked, Is.EqualTo(1), "the device is asked once");
+        device.PassFailed();
+        Assert.That(device.Usable(Query), Is.False, "after a failed start, later fields keep the full map");
+        Assert.That(new RtDevice().Usable(() => false), Is.False, "no ray query");
+    }
+
     static ModelMesh Cut() => new()
     {
         Positions = new float[] { 0, 0, 0, 10, 0, 0, 0, 10, 0 }, Indices = new[] { 0, 1, 2 }, Uvs = new float[6],
