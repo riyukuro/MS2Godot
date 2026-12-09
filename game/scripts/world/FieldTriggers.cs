@@ -146,6 +146,9 @@ public sealed class FieldTriggers
                 var t = meshes[id] = new TriggerFade.Target();
                 foreach (var (mm, i) in draws) t.All.Add((mm, i, InstanceRows.Transform(mm, i)));
                 if (fadeDraws != null && fadeDraws.TryGetValue(e, out var drawn)) t.Draws.AddRange(drawn);
+                // FieldBuilder builds the object whatever its load IsVisible (0xa0b6b179); one loaded hidden starts hidden,
+                // until an event shows it (the field entry's states or a later change)
+                if (!e.Bool("IsVisible", true)) TriggerFade.Switch(t, false);
             }
             else meshes.Remove(id);
             if (fades && meshColliders != null && meshColliders.TryGetValue(e, out var tc)) colliders[id] = tc;

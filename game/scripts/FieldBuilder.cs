@@ -886,6 +886,13 @@ public sealed class FieldBuilder
                     // hides it (ugcbannerobject.cpp:38-45; world/FieldBannerDraws hides the ones loaded hidden).
                     // STILL-OPEN: a banner model drawn as an animated prop (Elsewhere) keeps its load IsVisible
                     bool shown = e.Bool("IsVisible", true) || stateShown.Contains(e) || (IsUgcBanner(e) && !me.Elsewhere);
+                    // a trigger mesh, rope / ladder or cube is built whatever its load IsVisible as well: the client makes
+                    // the entity either way and the Trigger packet's event shows or hides it (TriggerObjectMesh::vfunc_2,
+                    // triggeractioncli.cpp:651,679: FadeEntity and FUN_140b60e40; TriggerObjectCube::vfunc_2, :821), so
+                    // one loaded hidden that the field entry's states show is drawn (world/FieldTriggers starts it hidden).
+                    // Its particle systems keep the load IsVisible.
+                    // STILL-OPEN: a trigger model drawn as an animated prop (Elsewhere) keeps its load IsVisible
+                    bool built = shown || (IsTriggerDrawn(e) && !me.Elsewhere);
                     if (me.Particles != null && shown && !asEffect)
                     {
                         if (IsStatic(e)) StaticParticleModels.Add(e.ModelName);
@@ -898,7 +905,7 @@ public sealed class FieldBuilder
                         if (notReceiving.Contains(e)) NotReceivingElsewhere.Add(e);
                         if (LightOff(e, me) is var off and not 0) LightOffElsewhere[e] = off;
                     }
-                    else if (shown)
+                    else if (built)
                     {
                         Group(groups, llid, e, me, notReceiving.Contains(e));
                         grouped = true;            // counted when its group is placed
