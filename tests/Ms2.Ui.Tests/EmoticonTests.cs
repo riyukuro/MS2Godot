@@ -155,6 +155,59 @@ public class EmoticonTests
     }
 
     /// <summary>
+    /// A quest accepted or completed changes the npc's mark on the next update, not at its next 1000 ms tick: the client's
+    /// emoticon entity is a quest event listener and each event sets every npc's refresh flag (FUN_14192fbd0 -> FUN_141093e90).
+    /// </summary>
+    [Test]
+    [GameData]
+    public void AQuestEventRefreshesEveryNpcMarkOnTheNextUpdate()
+    {
+        long now = 10_000;
+        var quest = new QuestData { Id = 100, Type = 0 };
+        var c = new EmoticonController { TickMs = () => now, QuestOf = id => id == 100 ? quest : null };
+        var h = Load(c);
+        var mark = new NpcQuestMarks.Mark(0, 100, 0);
+        var npc = new EmoticonController.Actor { ObjectId = 1, IsNpc = true, ActorAdded = true, NpcKind = 0xb, Friendly = 1, HasQuests = true, Distance = 10 };
+        var other = new EmoticonController.Actor { ObjectId = 2, IsNpc = true, ActorAdded = true, NpcKind = 0xb, Friendly = 1, HasQuests = true, Distance = 10 };
+        var e = c.SpawnNpc(npc, () => mark);
+        c.SpawnNpc(other, () => mark);
+        c.NpcTick(npc, () => mark);
+        c.NpcTick(other, () => mark);
+        c.Process(At);
+        Assert.That(e.Opened, Is.EqualTo("emoticon_movie_quest_start_epic"));
+        // the accept packet arrives: no tick time has passed, yet the very next update shows the new mark
+        mark = new NpcQuestMarks.Mark(1, 100, 0);
+        now += 5;
+        c.NpcTick(npc, () => mark);
+        Assert.That(npc.Quest.State, Is.EqualTo(0), "no event: only the 1000 ms poll asks");
+        c.MarkQuestChanged();
+        c.NpcTick(npc, () => mark);
+        c.NpcTick(other, () => mark);
+        Assert.That(npc.Quest.State, Is.EqualTo(1));
+        Assert.That(other.Quest.State, Is.EqualTo(1), "every npc is asked, not one");
+        c.Process(At);
+        Assert.That(e.Opened, Is.EqualTo("emoticon_movie_quest_progress"));
+        Assert.That(Shown(h, e), Is.Not.Null);
+        Assert.That(h.RT.Errors, Is.Empty);
+    }
+
+    /// <summary>The quest packets that call the listeners the entity has (questmanager_2.cpp:1017-1073).</summary>
+    [Test]
+    public void OnlyTheQuestPacketsTheEntityListensToMarkTheNpcs()
+    {
+        var none = Array.Empty<long>();
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Start(1, 0, false, none), false), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Update(1, none), false), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Complete(1, 1, 0), true), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Complete(1, 1, 0), false), Is.False, "a quest the book did not have");
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Result(1, 0), false), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Abandon(1), false), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Expired(new[] { 1 }), false), Is.True);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Tracking(1, true), false), Is.False);
+        Assert.That(EmoticonController.QuestEventReachesEntities(new Ms2.Net.Packets.QuestMessage.Pinned(new[] { 1 }), false), Is.False);
+    }
+
+    /// <summary>
     /// vfunc_83 with ProgressiveLoading: an ask before the actor is added gets none (the client's spawn asks after the add;
     /// before it only when the model never loaded). Nothing of the npc's asks again but a quest mark change; the spawn after
     /// the add holds the kind at once.

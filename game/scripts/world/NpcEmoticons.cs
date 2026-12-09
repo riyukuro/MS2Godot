@@ -750,10 +750,18 @@ public sealed partial class NpcEmoticons : CanvasLayer
         if (Ms2.Ui.Hud.DamageFonts.StanceLoadsFont(emotion) && WornGemId(objectId, 2) is var gem and not 0) DamageFontAsked?.Invoke(gem);
     }
 
+    /// <summary>The quest event listeners (UIEmoticon::Entity::vfunc_o178_*): every npc's quest mark is asked for again on its next update.</summary>
+    void OnQuestEvent(Ms2.Net.Packets.QuestMessage q, bool had)
+    {
+        if (Ms2.Ui.Hud.EmoticonController.QuestEventReachesEntities(q, had)) controller?.MarkQuestChanged();
+    }
+
+    void OnQuestRecount(int questId, int condition) => controller?.MarkQuestChanged();   // UpdateQuestProgress's vfunc_3 (questmanager_2.cpp:1416)
+
     public override void _EnterTree()
     {
         if (talk != null) { talk.NpcNameTag += OnNameTag; talk.TalkPageShown += OnTalkPage; talk.SpecialNpcBalloon += OnSpecialNpcBalloon; }
-        if (live && Ms2Godot.Net.LiveSession.Instance is { } ls) { ls.BadgeEquipped += OnBadgeEquip; ls.BattleStanceChanged += OnBattleStance; ls.BuddyBadgeReceived += OnBuddyBadge; }
+        if (live && Ms2Godot.Net.LiveSession.Instance is { } ls) { ls.BadgeEquipped += OnBadgeEquip; ls.BattleStanceChanged += OnBattleStance; ls.BuddyBadgeReceived += OnBuddyBadge; ls.QuestReceived += OnQuestEvent; ls.Quests.ProgressRecounted += OnQuestRecount; }
         if (live) Live = this;
         sizeSource = GetViewport();
         sizeSource.SizeChanged += Relayout;
@@ -763,7 +771,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
     public override void _ExitTree()
     {
         if (talk != null) { talk.NpcNameTag -= OnNameTag; talk.TalkPageShown -= OnTalkPage; talk.SpecialNpcBalloon -= OnSpecialNpcBalloon; }
-        if (live && Ms2Godot.Net.LiveSession.Instance is { } ls) { ls.BadgeEquipped -= OnBadgeEquip; ls.BattleStanceChanged -= OnBattleStance; ls.BuddyBadgeReceived -= OnBuddyBadge; }
+        if (live && Ms2Godot.Net.LiveSession.Instance is { } ls) { ls.BadgeEquipped -= OnBadgeEquip; ls.BattleStanceChanged -= OnBattleStance; ls.BuddyBadgeReceived -= OnBuddyBadge; ls.QuestReceived -= OnQuestEvent; ls.Quests.ProgressRecounted -= OnQuestRecount; }
         // the field's PCs go with the field: each one's couple system released (SetEffectMode(1))
         foreach (var x in pcs.Values) x.Gems.CharEffect?.Remove();
         if (sizeSource != null) { sizeSource.SizeChanged -= Relayout; sizeSource = null; }

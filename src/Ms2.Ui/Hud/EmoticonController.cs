@@ -375,6 +375,38 @@ public sealed class EmoticonController : UiController
     }
 
     /// <summary>
+    /// UIEmoticon::Entity::FUN_14192fbd0 (@0x14192fbd0, uiemoticon.cpp:391) for every entity: its npc's FUN_141093e90 sets m_nE10, so
+    /// the npc's next update (CNpc::vfunc_53, uiemoticon's <see cref="NpcTick"/>) refreshes its quest mark at once instead of at its
+    /// next 1000 ms tick. The client's entity is a UIQuestEventListener (accepted 1, completed 2, progress 3, removed 5, result
+    /// 7: uiemoticon.cpp:287-313) and a UIStatusEventListener; each of those calls reaches every entity, and an entity of a
+    /// player does nothing.
+    /// STILL-OPEN: the status listener's calls (oa0 7 and 9, uiemoticon.cpp:275-284) are not wired: no quest mark depends on
+    /// them here.
+    /// </summary>
+    public void MarkQuestChanged()
+    {
+        foreach (var e in entities.Values)
+            if (e.Actor is { IsNpc: true } a) a.QuestDirty = true;
+    }
+
+    /// <summary>
+    /// Whether a quest packet calls the quest event listeners (CQuestManager's quest packet handler, questmanager_2.cpp:1017-1073):
+    /// mode 2 accepted (vfunc_1), mode 3 progress (vfunc_3), mode 4 completed (vfunc_2, only for a quest the book had),
+    /// mode 5 result (vfunc_7), modes 6 and 7 removed or expired (vfunc_5). Tracking (mode 9, vfunc_6), the lists and the
+    /// other modes call none the entity listens to.
+    /// </summary>
+    public static bool QuestEventReachesEntities(Ms2.Net.Packets.QuestMessage q, bool completedQuestWasKnown) => q switch
+    {
+        Ms2.Net.Packets.QuestMessage.Start => true,
+        Ms2.Net.Packets.QuestMessage.Update => true,
+        Ms2.Net.Packets.QuestMessage.Complete => completedQuestWasKnown,
+        Ms2.Net.Packets.QuestMessage.Result => true,
+        Ms2.Net.Packets.QuestMessage.Abandon => true,
+        Ms2.Net.Packets.QuestMessage.Expired => true,
+        _ => false,
+    };
+
+    /// <summary>
     /// CNpc::RefreshQuestState (@0x141093c80): a friendly npc with quests gets GetNpcQuestState(npc, all = 0) again; when the
     /// icon or the state changed, vfunc_83's emoticon (made now if the npc has none) refreshes (FUN_14192f910).
     /// </summary>
