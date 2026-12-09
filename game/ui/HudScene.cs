@@ -6128,6 +6128,8 @@ public partial class HudScene : Node, IUiStageHost
     static readonly string[] PerfDialogs = (TestHooks.Env(Hook.PERF_OPEN) ?? "")
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    bool perfShopOpensInventory;
+
     /// <summary>Opens (or closes) one of the MS2_PERF_OPEN windows.</summary>
     void PerfToggle(string d, bool open)
     {
@@ -6138,7 +6140,18 @@ public partial class HudScene : Node, IUiStageHost
             case "skill": ToggleSkillBook(); break;
             case "quest": ToggleQuestLog(); break;
             case "worldmap": ToggleWorldMap(); break;
-            case "shop": if (open) OpenShop(); else shop?.Close(); break;
+            // a shop opened with the inventory closed opens it beside itself (UIShopDialog::vfunc_66 "openWindowPos") and
+            // leaves it open when it closes; the run closes it with the shop, so every shop open measures the shop and the
+            // inventory it opened, and the windows after it start with the inventory closed
+            case "shop":
+                if (open) { perfShopOpensInventory = inventory == null || inventory.IsClosed; OpenShop(); }
+                else
+                {
+                    shop?.Close();
+                    if (perfShopOpensInventory && inventory != null && !inventory.IsClosed) inventory.Close();
+                    perfShopOpensInventory = false;
+                }
+                break;
             case "options": if (open) OpenGameOption(0); else CloseAllDialogs(); break;
             case "meratmarket": if (open) OpenMeratMarket(); else meratMarket?.Close(); break;
             case "meratregister": if (open) OpenMeratMarketRegister(); else meratRegister?.Close(); break;
