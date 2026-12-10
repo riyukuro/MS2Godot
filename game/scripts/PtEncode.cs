@@ -113,6 +113,10 @@ void main() {
     /// linear value a new sample counts with (a lone bright path, a firefly, would stay in the average for many frames).</summary>
     const float MaxFrames = 16, Brightest = 16;
 
+    /// <summary>Encode passes holding their GPU resources (the render thread's Init adds one, Free takes it off) and the
+    /// frames the history started again on: counts for the field check (tests/PtFieldCheck.cs), changed off the frame path.</summary>
+    public static int Live, Restarts;
+
     /// <summary>The most frames a moving surface point (the tracer's motion vector differs from the camera's) averages.</summary>
     const float MovingFrames = 4;
 
@@ -183,6 +187,7 @@ void main() {
         }
         ubo = rd.UniformBufferCreate((uint)frameBytes.Length, frameBytes);
         setup = 1;
+        System.Threading.Interlocked.Increment(ref Live);
     }
 
     /// <summary>Frees the pass's buffers (path tracing turned off); the effect does nothing after.</summary>
@@ -196,6 +201,7 @@ void main() {
         foreach (var r in pipes) if (r.IsValid) rd.FreeRid(r);
         foreach (var r in shaders) if (r.IsValid) rd.FreeRid(r);
         if (ubo.IsValid) rd.FreeRid(ubo);
+        System.Threading.Interlocked.Decrement(ref Live);
     }
 
     /// <summary>Main thread, each frame while tracing: the fog and background values (the field's globals as last set).</summary>
@@ -324,6 +330,7 @@ void main() {
         frame[48] = prevEye.X; frame[49] = prevEye.Y; frame[50] = prevEye.Z; frame[51] = 0;
         // a new start (tracing just began, the size changed, no last frame) averages from this frame
         frame[72] = fresh || !wasActive || !havePrev ? 1 : 0;
+        if (frame[72] > 0) System.Threading.Interlocked.Increment(ref Restarts);
         frame[73] = MaxFrames;
         frame[74] = Brightest;
         // the tracer makes the buffer (it writes it each traced frame)
