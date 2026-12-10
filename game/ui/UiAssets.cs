@@ -135,18 +135,22 @@ public sealed class UiAssets
     Lazy<byte[]> FontBytesLazy(string fontClass)
     {
         var packs = Packs;
-        return fontData.GetOrCreateValue(packs).GetOrAdd(fontClass, k => new Lazy<byte[]>(() =>
-        {
-            // the kept library has no glyphs (Dependency): the font's outlines are read from a parse of that font alone,
-            // dropped once its TTF is built
-            var lib = Dependency("gfxfontlib");
-            if (lib == null) return null;
-            foreach (var c in lib.Characters.Values)
-                if (c.Font != null && c.ClassName == k)
-                    return Gfx(packs, "gfxfontlib") is { } b && SwfMovie.ParseLight(b, c.Id).Characters.TryGetValue(c.Id, out var one) && one.Font != null
-                        ? TtfWriter.Build(one.Font) : null;
-            return null;
-        }));
+        // the install's file of the TTF (FontCache), else built from the font library
+        return fontData.GetOrCreateValue(packs).GetOrAdd(fontClass, k => new Lazy<byte[]>(() => FontCache.Get(packs, k, () => BuildFontBytes(k))));
+    }
+
+    /// <summary>The TTF of a flash font class built from gfxfontlib's glyph outlines; null when the class is not there.</summary>
+    internal byte[] BuildFontBytes(string fontClass)
+    {
+        // the kept library has no glyphs (Dependency): the font's outlines are read from a parse of that font alone,
+        // dropped once its TTF is built
+        var lib = Dependency("gfxfontlib");
+        if (lib == null) return null;
+        foreach (var c in lib.Characters.Values)
+            if (c.Font != null && c.ClassName == fontClass)
+                return Gfx(Packs, "gfxfontlib") is { } b && SwfMovie.ParseLight(b, c.Id).Characters.TryGetValue(c.Id, out var one) && one.Font != null
+                    ? TtfWriter.Build(one.Font) : null;
+        return null;
     }
 
     /// <summary>
@@ -272,7 +276,7 @@ public sealed class UiAssets
             foreach (var k in keys) try { ui.Dependency(k); } catch { }
             // the two text fonts' TTFs: each is built from a parse of that font alone (the kept library has no glyphs), so
             // the first dialog that shows one (inventory, mastery, the shared components) does not parse it on the main thread
-            foreach (var f in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" }) try { ui.PrefetchFont(f); } catch { }
+            foreach (var f in FontCache.TextFonts) try { ui.PrefetchFont(f); } catch { }
             foreach (var k in dialogs) try { src.Warm(k); } catch (Exception e) { EngineCalls.Warn($"UI prefetch {k}: {e.Message}"); }
         });
     }

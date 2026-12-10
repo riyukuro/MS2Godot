@@ -203,6 +203,9 @@ public static class DataCache
         progress?.Invoke(layoutPhase, 0);
         int layouts = LayoutCache.BuildAll(packs, f => progress?.Invoke(layoutPhase, f));
         if (layouts > 0) built.Add(layouts + " layouts");
+        // the text fonts' TTFs (in the same folder): every field load's HUD shows them
+        int fonts = FontCache.BuildAll(packs);
+        if (fonts > 0) built.Add(fonts + " fonts");
         // the UI's atlases, decoded to their pixels (in the same folder): a dialog's first open reads its atlases' files
         const string atlasPhase = "Reading the client's UI images";
         progress?.Invoke(atlasPhase, 0);
