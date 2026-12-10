@@ -8,6 +8,13 @@
 //                                 the PC (a walk record every 6 frames) with a normal attack cast every 120 (the perf gate's
 //                                 remotes traffic), on the ground below each point (a downward ray per walk step, cast at
 //                                 spawn; a fixed height walks them through the terrain, which a server never sends)
+//   MS2_CENSUS_CROWD=1            the remotes are a town crowd: both genders, every job in turn, each in its job's starter
+//                                 look (every third one of the PC's gender in the PC's own look); a third of them stand idle,
+//                                 a third walk and cast as above, a third stand and play an emotion every 4 s (the emotion
+//                                 skills of the skill table in turn)
+//   MS2_CENSUS_ANIM=full|manual|off  the remotes' animation players: as the game runs them (full); advanced by the census
+//                                 itself under a stopwatch, the same work in another place (manual: the summary's anim_ms);
+//                                 stopped at their pose (off: no sampling and no skin updates, the floor)
 //   MS2_CENSUS_POS=x,y,z          the PC's place (field coordinates)
 //   MS2_CENSUS_STEP / _NEAR       the npc grid's spacing and distance
 //   MS2_CENSUS_WARM / _FRAMES     frames before measuring (900) and measured frames (1200)
@@ -69,7 +76,18 @@ public sealed partial class GpuCensus : Node
     int remoteSkill, remoteCast, remoteFrame, remoteCount;
     const int RemoteBase = 0x10000;
     const int SpawnAt = 120, Win = 120;
-    bool walk;
+    bool walk, crowd;
+    string animMode = "full";
+    AnimationPlayer[] remoteAnims = Array.Empty<AnimationPlayer>();
+    int[] emotions = Array.Empty<int>();
+    int[] crowdGroup = Array.Empty<int>();
+    // per measured frame: the frame's delta, the manual advance, the deferred flush (the skeletons' skin updates: the census
+    // runs last in the process order, so its deferred stamp runs after every skeleton's NOTIFICATION_UPDATE_SKELETON)
+    readonly List<double> frameList = new(), animList = new(), flushList = new();
+    double animTick, flushFrom;
+    int gc0, gc1, gc2; long gcBytes;
+    /// <summary>The deferred stamp's end of the flush; set by <see cref="FlushEnd"/>.</summary>
+    void FlushEnd() { if (flushFrom > 0) flushList.Add((System.Diagnostics.Stopwatch.GetTimestamp() - flushFrom) * 1000.0 / System.Diagnostics.Stopwatch.Frequency); flushFrom = 0; }
     double ms, maxMs, procMs, physMs, spanMs, pspanMs; int pticks;
     /// <summary>Runs first in the process and physics orders; the census runs last, so last minus first is the node process span.</summary>
     sealed partial class Stamp : Node
@@ -94,6 +112,8 @@ public sealed partial class GpuCensus : Node
     {
         name = Env("MS2_CENSUS");
         walk = Env("MS2_CENSUS_WALK") == "1";
+        crowd = Env("MS2_CENSUS_CROWD") == "1";
+        animMode = Env("MS2_CENSUS_ANIM", "full");
         warm = EnvI("MS2_CENSUS_WARM", 900);
         frames = EnvI("MS2_CENSUS_FRAMES", 1200);
         hits = EnvI("MS2_CENSUS_HITS", 0);
@@ -193,23 +213,42 @@ public sealed partial class GpuCensus : Node
         remoteCount = count;
         Ground(count, at);
         var worn = Look.PlayerLook.OfflineWorn ?? Array.Empty<EquipItem>();
+        int[] jobs = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
+        crowdGroup = new int[count];
+        if (crowd)
+        {
+            var skills = Ms2.Ui.GameTables.Shared(field.Packs, Ms2Godot.GameOptions.StringLanguage).Skills;
+            emotions = skills.Skills.Values.Where(sd => sd.MainType == 0xe && !string.IsNullOrEmpty(sd.ParamStr)).OrderBy(sd => sd.Id)
+                .GroupBy(sd => sd.ParamStr).Select(g => (int)g.First().Id).Take(16).ToArray();
+            GD.Print($"census {name}: crowd emotions {string.Join(",", emotions)}");
+        }
         for (int i = 0; i < count; i++)
         {
+            int gender = Look.PlayerLook.OfflineGender, job = Look.PlayerLook.OfflineJob;
+            IReadOnlyList<EquipItem> look = worn;
+            if (crowd)
+            {
+                crowdGroup[i] = i % 3;
+                gender = i % 2;
+                job = jobs[i / 2 % jobs.Length];
+                if (!(i % 3 == 0 && gender == Look.PlayerLook.OfflineGender)) look = Look.StarterLook.Build(field.Packs, gender, job).items;
+            }
+            else crowdGroup[i] = 1;
             var u = new FieldAddUser
             {
                 ObjectId = RemoteBase + i,
                 User = new UserBlock
                 {
-                    CharacterId = 0x70000000L + i, Name = "Remote" + i, Gender = (byte)Look.PlayerLook.OfflineGender, Level = 50,
-                    JobCode = Look.PlayerLook.OfflineJob, Job = Look.PlayerLook.OfflineJob, GuildName = "", Motto = "", Picture = "",
+                    CharacterId = 0x70000000L + i, Name = "Remote" + i, Gender = (byte)gender, Level = 50,
+                    JobCode = job, Job = job, GuildName = "", Motto = "", Picture = "",
                 },
                 Position = RemoteAt(i, count, 0), InBattle = i % 4 == 0, Picture = "",
             };
             for (int k = 0; k < 3; k++) u.Stats[k] = (k == 2 && i % 4 == 0 ? 700 : 1000, 100, 100, 100, 100);
-            u.Equips.AddRange(worn);
+            u.Equips.AddRange(look);
             remotes.Tracker.Events.Enqueue(new UserAddedEvent(0, u, false));
         }
-        GD.Print($"census {name}: remotes {count} skill {remoteSkill}");
+        GD.Print($"census {name}: remotes {count} skill {remoteSkill} crowd {crowd} anim {animMode}");
     }
 
     /// <summary>Player <paramref name="i"/>'s point on its circle round the PC (radius 250..650) at walk step
@@ -254,6 +293,22 @@ public sealed partial class GpuCensus : Node
         for (int i = 0; i < count; i++)
         {
             int id = RemoteBase + i, fi = f + i * 7;
+            if (crowdGroup[i] == 0) continue;
+            if (crowdGroup[i] == 2)
+            {
+                // a standing emotion every 4 s, the next of the table's each time
+                if (fi % 240 == 0 && emotions.Length > 0)
+                {
+                    var p = RemoteAt(i, count, 0);
+                    var rec = new StateSync
+                    {
+                        State = 0xb, Position = new Vector3S((short)p.X, (short)p.Y, (short)p.Z), Unknown1 = 2, SyncNumber = 0x7fffffff,
+                        Flags = StateSync.Flag.Flag1, Flag1Value = emotions[(fi / 240 + i) % emotions.Length],
+                    };
+                    events.Enqueue(new UserMovedEvent(0, id, false, p, 0, rec));
+                }
+                continue;
+            }
             if (fi % 6 == 0)
             {
                 var p = RemoteAt(i, count, f / 6 + 1);
@@ -330,10 +385,32 @@ public sealed partial class GpuCensus : Node
             wall = start = System.Diagnostics.Stopwatch.GetTimestamp();
             t0 = ThreadTimes.Read();
             glue = new GlueProbe();
+            if (remotes != null)
+            {
+                remoteAnims = Under<AnimationPlayer>(remotes).ToArray();
+                int skels = 0, bones = 0, skinned = 0;
+                foreach (var sk in Under<Skeleton3D>(remotes)) { skels++; bones += sk.GetBoneCount(); }
+                foreach (var mi in Under<MeshInstance3D>(remotes)) if (mi.Skin != null) skinned++;
+                foreach (var a in remoteAnims)
+                    if (animMode == "manual") a.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual;
+                    else if (animMode == "off") a.Active = false;
+                GD.Print($"census-rig {name} remotes {remotes.UserCount} players {remoteAnims.Length} skeletons {skels} bones {bones} skinned_meshes {skinned}");
+            }
+            gc0 = GC.CollectionCount(0); gc1 = GC.CollectionCount(1); gc2 = GC.CollectionCount(2); gcBytes = GC.GetTotalAllocatedBytes();
             GD.Print($"census-measure {name} start");
         }
         if (n <= 0) return;
+        if (animMode == "manual")
+        {
+            long a0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            foreach (var a in remoteAnims) if (IsInstanceValid(a)) a.Advance(delta);
+            animList.Add(System.Diagnostics.Stopwatch.GetElapsedTime(a0).TotalMilliseconds);
+        }
+        frameList.Add(delta * 1000);
         long ts = System.Diagnostics.Stopwatch.GetTimestamp(); probe.Sample(); if (shimmer?.Active == true) { shimmerGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(shimmer.GetViewportRid()); shimmerFrames++; } sampleUs += System.Diagnostics.Stopwatch.GetElapsedTime(ts).TotalMicroseconds; sampled++;
+        // after the render probe's sample (it waits on the render thread): from here to the deferred stamp is the flush alone
+        flushFrom = System.Diagnostics.Stopwatch.GetTimestamp();
+        Callable.From(FlushEnd).CallDeferred();
         spanMs += span; ms += delta * 1000; maxMs = Math.Max(maxMs, delta * 1000);
         procMs += Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000; physMs += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000;
         if (n % Win != 0) return;
@@ -357,6 +434,11 @@ public sealed partial class GpuCensus : Node
                  $"drawn {Avg(13, "F0")} draws {Avg(5, "F0")} draws_max {Max(6, "F0")} prims {Avg(7, "F0")} prims_max {Max(8, "F0")} drawn_max {Max(9, "F0")} vmem {Max(10, "F1")} shimmer_gpu {shimmerGpu / Math.Max(1, n):F2} shimmer_frames {shimmerFrames} sample_us {sampleUs / Math.Max(1, sampled):F1}" +
                  (hits > 0 ? $" hits {hitCount} hit_us {hitTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, hitCount):F2} hit_bytes {(double)hitBytes / Math.Max(1, hitCount):F1} damage_numbers {damage?.Count ?? -1}" : ""));
         GD.Print($"census-glue-calls {name} {GlueProbe.Hist(n, 60)}");
+        static string Pct(List<double> l, double q) { if (l.Count == 0) return "-"; var c = l.OrderBy(x => x).ToList(); return c[Math.Min(c.Count - 1, (int)(q * c.Count))].ToString("F2", System.Globalization.CultureInfo.InvariantCulture); }
+        static string Mean(List<double> l) => l.Count == 0 ? "-" : l.Average().ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
+        GD.Print($"census-anim {name} mode {animMode} players {remoteAnims.Length} frame_p50 {Pct(frameList, 0.5)} frame_p99 {Pct(frameList, 0.99)} frame_worst {Pct(frameList, 1)} " +
+                 $"anim_ms {Mean(animList)} anim_p99 {Pct(animList, 0.99)} anim_worst {Pct(animList, 1)} flush_ms {Mean(flushList)} flush_p99 {Pct(flushList, 0.99)} flush_worst {Pct(flushList, 1)} " +
+                 $"gc0 {GC.CollectionCount(0) - gc0} gc1 {GC.CollectionCount(1) - gc1} gc2 {GC.CollectionCount(2) - gc2} alloc_kb_per_frame {(GC.GetTotalAllocatedBytes() - gcBytes) / 1024.0 / Math.Max(1, n):F1}");
         if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
