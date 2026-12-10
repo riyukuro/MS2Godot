@@ -174,7 +174,7 @@ public sealed class NpcBakes
                 {
                     var kfm = KfmFile.Load(packs, Archive, e);
                     string folder = e[..e.LastIndexOf('/')];
-                    string nif = $"{folder}/{kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant()}";
+                    string nif = KfmFile.Resolve(e, kfm.Nif);
                     if (packs.Exists(Archive, nif))
                     {
                         var md = ModelData.Load(NifFile.Load(spec, packs.Read(Archive, nif)));
@@ -215,7 +215,7 @@ public sealed class NpcBakes
         var clips = new List<(int, KfAnimation, int)>();
         foreach (var seq in seqs)
         {
-            string entry = $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
+            string entry = KfmFile.ResolveIn(folder, seq.KfPath);
             if (!packs.Exists(Archive, entry)) continue;
             try
             {

@@ -115,8 +115,7 @@ public sealed class FieldNpcs
         {
             string folder = kfmEntry[..kfmEntry.LastIndexOf('/')];
             var kfm = KfmFile.Load(packs, archive, kfmEntry);
-            string nif = kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant();
-            nif = $"{folder}/{Path.GetFileName(nif)}";
+            string nif = KfmFile.Resolve(kfmEntry, kfm.Nif);
             if (packs.Exists(archive, nif)) m = (builder.LoadModel(archive, nif), kfm, folder, archive);
         }
         catch (Exception ex) { GD.PushWarning($"actor model {kfmEntry}: {ex.Message}"); }
