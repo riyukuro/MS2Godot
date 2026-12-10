@@ -58,6 +58,9 @@ public partial class FieldCubesCheck : Node3D
     CubeCellMap cells;
     FieldCubes cubes;
     int step = -1, wait;
+    // a step that waits on time, not frames (the 200 ms turn of a rotate answer)
+    ulong settleAt;
+    float turnedAtAnswer = float.NaN;
     bool off;
     int perf;
     FieldBody placedBody;
@@ -107,11 +110,21 @@ public partial class FieldCubesCheck : Node3D
             Expect(cubes?.NodeAt(on) is { Visible: true }, "placed preset has a visible node");
             placedBody = cubes?.BodyAt(on);
         }));
-        steps.Add(("rotate", () => cells.Rotate(on, 90), () =>
+        // FUN_1410c2840: the collision takes the new rotation, the drawn cube turns from the old one over 200 ms
+        // (CCubeMotionManager::AddRotate), so in the frame of the answer it still faces the old way
+        steps.Add(("rotate", () =>
+        {
+            cells.Rotate(on, 90);
+            turnedAtAnswer = cubes?.NodeAt(on)?.Transform.Basis.X.Y ?? float.NaN;
+        }, () =>
         {
             ExpectTop(-5, -5, 1, cubes?.BodyAt(on), "turned preset");
+            Expect(Mathf.Abs(turnedAtAnswer) < 0.01f, $"turned node faces the old way in the answer's frame (basis x.y {turnedAtAnswer})");
+        }));
+        steps.Add(("rotate settles", () => settleAt = Time.GetTicksMsec() + 300, () =>
+        {
             var b = cubes?.NodeAt(on)?.Transform.Basis ?? Basis.Identity;
-            Expect(Mathf.Abs(b.X.Y) > 0.99f, $"turned node basis x {b.X}");
+            Expect(Mathf.Abs(b.X.Y) > 0.99f, $"turned node basis x {b.X} after the 200 ms turn");
         }));
         steps.Add(("nif", () => cells.Place(nif, Item(NifItem), Exists, 0), () =>
         {
@@ -325,6 +338,8 @@ public partial class FieldCubesCheck : Node3D
             return;
         }
         if (wait > 0) { wait--; return; }
+        if (settleAt != 0 && Time.GetTicksMsec() < settleAt) return;
+        settleAt = 0;
         if (step >= 0 && step < steps.Count)
         {
             try { steps[step].Verify(); }

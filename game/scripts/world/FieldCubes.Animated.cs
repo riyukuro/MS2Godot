@@ -9,7 +9,7 @@ namespace Ms2Godot.World;
 /// cubemapinformationservice_3.cpp:2619-2665, functioncubeobject.cpp:640-715).
 /// Excludes FittingDoll (<c>ControlType == 3 &amp;&amp; UiFunction == 2</c>) and InstallNPC (<c>ControlType == 0xb</c>).
 /// Ticks all animated function cubes via <see cref="AnimatedFunctionCubeTracker"/> in a flat list with 0 B/frame allocation;
-/// the node processes only while the tracker holds a cube.
+/// the node processes only while the tracker holds a cube or a placed cube turn (CubeTurns) is in flight.
 /// </summary>
 public sealed partial class FieldCubes
 {
@@ -64,6 +64,8 @@ public sealed partial class FieldCubes
             if (root == null) continue;
             if (p.Node != null) { p.Node.GetParent()?.RemoveChild(p.Node); p.Node.QueueFree(); }
             p.Node = root;
+            p.Xf = root.Transform;
+            p.YUp = true;
             ApplyPlaced(p);
         }
     }
@@ -96,7 +98,7 @@ public sealed partial class FieldCubes
         UpdateAnimatedProcess();
     }
 
-    void UpdateAnimatedProcess() => SetProcess(animTracker != null && animTracker.Count > 0);
+    void UpdateAnimatedProcess() => SetProcess((animTracker != null && animTracker.Count > 0) || turns.Count > 0);
 
     /// <summary>
     /// The KFM a function cube's actor loads (cubemapinformationservice_3.cpp:2636-2642): with an install preset the entity
@@ -190,6 +192,11 @@ public sealed partial class FieldCubes
 
     public override void _Process(double delta)
     {
+        if (turns.Count > 0)
+        {
+            turns.Update((float)(delta * 1000.0), applyTurn ??= TurnAt);
+            if (turns.Count == 0) UpdateAnimatedProcess();
+        }
         if (animTracker == null || animTracker.Count == 0) return;
         animTracker.Tick((float)delta);
     }
