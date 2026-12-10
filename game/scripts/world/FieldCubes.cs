@@ -42,10 +42,11 @@ namespace Ms2Godot.World;
 /// spaces (their Rids are freed on the exit; RemoveBody ignores a Rid it no longer holds) and are not made again on a re-entry.
 /// A function cube's entity (its preset, or MS2FunctionCubeNIF of the install asset) is drawn as a preset cube's
 /// (<see cref="FunctionCubeDrawn"/>), still: its state sequences and effects are CFunctionCubeObject's.
-/// STILL-OPEN: the fitting doll and tree entities, MS2FunctionCubeKFM and actor-preset function cubes (an animated entity
-/// with its state sequences), installs whose model does not resolve, and the shimmer meshes of a placed cube are not drawn
-/// (<see cref="NotDrawn"/>); a placed cube is not in the camera fade (BGTransparencyMgr), the alpha sort (AlphaSort) or the
-/// trigger / fall-return lists; CCloneCube is not made; the rebuilt map cube's box is built from the model entity's flat defaults, not the map entity's own property overrides; the area
+/// MS2FunctionCubeKFM and actor-preset function cubes are actors with their state sequences (FieldCubes.Animated.cs). A
+/// placed cube is not in the camera fade, as in the client (the MS2CubeProp entity's Transparency is false).
+/// STILL-OPEN: the fitting doll and tree entities, installs whose model does not resolve (counted in NoModel), and the
+/// shimmer meshes of a placed cube are not drawn; a placed cube is not in the alpha sort (AlphaSort) or the trigger /
+/// fall-return lists; CCloneCube is not made; the rebuilt map cube's box is built from the model entity's flat defaults, not the map entity's own property overrides; the area
 /// rule's group restore for a map cube with DisableCollision set in the map is not followed (its shapes are not built).
 /// </summary>
 public sealed partial class FieldCubes : Node
@@ -257,7 +258,8 @@ public sealed partial class FieldCubes : Node
     /// (FUN_1410b77e0, :1674-1700), a NIF drawn as a preset cube's. Not drawn: a fitting doll (FUN_1407072e0, objectdata.cpp:420:
     /// ControlType 3 with UiFunction 2, its FittingDollData entity, :2624-2632), an InstallNPC cube (kind 0xb, whose entity
     /// CreateCube makes invisible, IsVisible 0xa0b6b179 false, :2660-2663), and a KFM one (UsesKfm, objectdata.cpp:407, an
-    /// MS2FunctionCubeKFM actor; an actor preset likewise, <see cref="EntityOf"/>).
+    /// MS2FunctionCubeKFM actor; an actor preset likewise, <see cref="EntityOf"/>), which the actor spawner draws instead
+    /// (FieldCubes.Animated.cs).
     /// </summary>
     internal static bool FunctionCubeDrawn(Ms2.Formats.World.ObjectData.FunctionCube cube, string preset)
     {

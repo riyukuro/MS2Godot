@@ -626,7 +626,9 @@ public sealed class CubeCraftState
     /// the construction guide's (:1557-1561, <see cref="GuideCell"/>), nothing without the guide.
     /// Before the move the craft's current cell is checked again (FUN_1410ae380 on m_ptCell, :1568-1573) and a changed
     /// m_nCheck makes the guide again (CreateGuide, the other look).
-    /// STILL-OPEN: the sound and the rotate tween (visual).
+    /// A placed cube's rotate answer turns over 200 ms in the field (<see cref="CubeTurns"/>). STILL-OPEN: the move sound
+    /// (PlaySystemSound(DAT_143acf6c0), :1585-1586) and the guide's own yaw blend on m_tRotate (:1590-1606), whose Start
+    /// is in no recovered function (only Reset, :299 and :1605).
     /// </summary>
     public void Update()
     {
