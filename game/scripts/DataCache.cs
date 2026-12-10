@@ -38,7 +38,10 @@ public static class DataCache
 
     static void Log(CacheStore.Outcome outcome)
     {
-        if (outcome != null && (PerfLog.On || outcome.Diff != null)) EngineCalls.Print("table cache: " + outcome);
+        if (outcome == null) return;
+        // check mode: a cached table that differs from the rebuilt one is a cache bug, not a log line
+        if (outcome.Diff != null) EngineCalls.Warn("table cache: " + outcome);
+        else if (PerfLog.On) EngineCalls.Print("table cache: " + outcome);
     }
 
     /// <summary>The client archives the tables are read from.</summary>
@@ -170,6 +173,8 @@ public static class DataCache
         if (PerFileTable.BuildCache(packs, s, "map/", "fieldData")) built.Add("map files");
         if (PerFileTable.BuildCache(packs, s, "npc/", "npc")) built.Add("npc files");
         if (PerFileTable.BuildCache(packs, s, "quest/", "quest")) built.Add("quest files");
+        // the npc rows and names: every field's npc spawn and quest guide read them (after the npc files: GMS2's rows are read from them)
+        if (NpcTable.BuildCache(packs, quests.Language, s)) built.Add("npc table");
         progress?.Invoke(phase, 0.95);
         if (Ms2.Ui.Guide.GuideTable.BuildCache(packs, s)) built.Add("guide events");
         progress?.Invoke(phase, 0.97);

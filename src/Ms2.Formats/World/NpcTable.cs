@@ -316,8 +316,30 @@ public sealed class NpcTable
 
     static readonly PackCache<System.Runtime.CompilerServices.StrongBox<Slot>> shared = new();
 
-    /// <summary>The table build of <see cref="For"/>; a test may make it fail.</summary>
-    internal static Func<PackSet, string, NpcTable> Build = (packs, language) => new NpcTable(packs, language);
+    /// <summary>The table build of <see cref="For"/> (<see cref="Cached"/>); a test may make it fail.</summary>
+    internal static Func<PackSet, string, NpcTable> Build = Cached;
+
+    const string CachePiece = "npctable";
+    static string CacheBuild => Cache.CacheStore.Build(typeof(NpcTable).Assembly);
+
+    /// <summary>The cache configuration: the string languages the names are read in, in order, and the feature levels the
+    /// rows' environments are picked by.</summary>
+    static string CacheConfig(PackSet packs, string language) =>
+        $"{string.Join(",", new GameStrings(packs, language ?? "en").Languages)}|{Ms2.Ui.LobbyFeatures.Stamp(packs)}";
+
+    /// <summary>
+    /// The table from the install's file (<see cref="Cache.CacheStore"/>, keyed by the Xml archive's hashes, the languages,
+    /// the feature levels and the build of this code), else parsed and the file written. Reading every npc file and the
+    /// names took 126 MB (KMS) to 238 MB (GMS2) of allocations and 0.2 to 0.5 s of a worker on each session's first field;
+    /// the file (2.3 MB for KMS, read in 50 to 70 ms) is the rows as the parse leaves them (their shared values stay
+    /// shared). MS2_UICACHE=off parses; =check parses too and warns on the first difference.
+    /// </summary>
+    static NpcTable Cached(PackSet packs, string language) =>
+        Cache.CacheStore.Load(packs, CachePiece, CacheConfig(packs, language), CacheBuild, () => new NpcTable(packs, language), _ => { });
+
+    /// <summary>Writes the cache file of <paramref name="language"/>'s table when it is missing (the setup step); true when written.</summary>
+    public static bool BuildCache(PackSet packs, string language, Cache.CacheStore cache) =>
+        cache.Ensure(CachePiece, CacheConfig(packs, language), CacheBuild, () => new NpcTable(packs, language));
 
     /// <summary>
     /// The one table of a data set: the client reads its npc table once (the CNpcDataTable singleton, npcdata.h:385-392,
