@@ -119,6 +119,28 @@ public class LightParseTests
         }
     }
 
+    // UiAssets.BuildFontBytes: TtfWriter.BuildClass picks the class's font from the library's light parse (no glyphs) and
+    // builds the TTF the full parse gives; a class the library lacks gives null and leaves the library's file unread
+    [Test]
+    [GameData]
+    public void EveryLibraryFontClassBuildsItsTtfFromTheLibrary()
+    {
+        var p = Packs();
+        var b = p.Read("Resource/Gfx", p.FindByFileName("Resource/Gfx", "gfxfontlib.gfx"));
+        var full = SwfMovie.Parse(b);
+        var lib = SwfMovie.ParseLight(b);
+        var classes = lib.Characters.Values.Where(c => c.Font != null && c.ClassName != null).Select(c => c.ClassName).Distinct().ToList();
+        Assert.That(classes, Is.Not.Empty);
+        foreach (var cls in classes)
+        {
+            var first = full.Characters.Values.First(c => c.Font != null && c.ClassName == cls);
+            Assert.That(TtfWriter.BuildClass(lib, () => b, cls), Is.EqualTo(TtfWriter.Build(first.Font)), cls);
+        }
+        int reads = 0;
+        Assert.That(TtfWriter.BuildClass(lib, () => { reads++; return b; }, "$NoSuchFontClass"), Is.Null);
+        Assert.That(reads, Is.Zero);
+    }
+
     [Test]
     [GameData]
     public void LightMovieReleasesItsRawAbcOnceParsed()

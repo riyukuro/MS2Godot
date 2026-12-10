@@ -143,14 +143,9 @@ public sealed class UiAssets
     internal byte[] BuildFontBytes(string fontClass)
     {
         // the kept library has no glyphs (Dependency): the font's outlines are read from a parse of that font alone,
-        // dropped once its TTF is built
-        var lib = Dependency("gfxfontlib");
-        if (lib == null) return null;
-        foreach (var c in lib.Characters.Values)
-            if (c.Font != null && c.ClassName == fontClass)
-                return Gfx(Packs, "gfxfontlib") is { } b && SwfMovie.ParseLight(b, c.Id).Characters.TryGetValue(c.Id, out var one) && one.Font != null
-                    ? TtfWriter.Build(one.Font) : null;
-        return null;
+        // dropped once its TTF is built (TtfWriter.BuildClass: in the assembly whose build keys the per-install font files)
+        var packs = Packs;
+        return Dependency("gfxfontlib") is { } lib ? TtfWriter.BuildClass(lib, () => Gfx(packs, "gfxfontlib"), fontClass) : null;
     }
 
     /// <summary>
