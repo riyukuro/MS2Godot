@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 ///   leave the mount (the one body) in its state, the rider on its riding pose and still mounted;
 /// - the trigger emotion 0x35 enters on the mount: a name the mount's kfm has plays on the mount (stateemotionidle.cpp:410-414
 ///   with m_pOwner the ridee) and the rider keeps StateRide's pose for 0x35 (rideAniPC); the list's end goes back to idle;
-/// - a name the mount's kfm lacks plays nothing and the mount holds 0x35.
+/// - a name the mount's kfm lacks plays nothing new: the mount's playing sequence's end (END_OF_SEQUENCE for every sequence,
+///   animationcallbackmanager.cpp:163-164; statemanager.cpp:510-514) moves 0x35 on to idle, still mounted.
 /// The mount is the first riding row (in id order) with a kfm that has the JUMP_LAND action. Quits with 0 when all hold.
 /// </summary>
 public partial class PlayerMountStateCheck : Node3D
@@ -129,11 +130,14 @@ public partial class PlayerMountStateCheck : Node3D
         Expect(pc.State == Player.MoveState.Idle && pc.RideeStateIds.State == 1 && m.Current == mountIdle,
             $"emotion end: state {pc.State}, ridee {pc.RideeStateIds.State:x}, mount {m.Current} (want {mountIdle})");
 
-        // a name the kfm lacks: nothing plays, the mount holds the state
+        // a name the kfm lacks: nothing new plays; the mount's playing sequence's end moves the state on to idle
         pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { "Emotion_Hello_A" }, 0, 0, 0, false));
-        Steps(240);
+        Steps(2);
         Expect(pc.State == Player.MoveState.TriggerEmotion && pc.RideeStateIds.State == 0x35, $"no name: state {pc.State}, ridee {pc.RideeStateIds.State:x}");
         Expect(m.Current == mountIdle && pc.CurrentAnim == riderPose, $"no name: mount {m.Current} (want {mountIdle}), rider {pc.CurrentAnim} (want {riderPose})");
+        Steps((int)(m.Length(mountIdle) / Dt) + 30);
+        Expect(pc.State == Player.MoveState.Idle && pc.RideeStateIds.State == 1 && m.Current == mountIdle,
+            $"no name end: state {pc.State}, ridee {pc.RideeStateIds.State:x}, mount {m.Current} (want {mountIdle})");
         Expect(pc.Mount == m, "no name: rode off");
         GD.Print($"player mount state: riding {m.Data.Id}, 7 refused states kept {mountIdle} / {riderIdle}; emotion {land} on the mount, rider {riderPose}");
         pc.RideOff();
