@@ -110,6 +110,14 @@ public partial class FieldCubesCheck : Node3D
             Expect(cubes?.NodeAt(on) is { Visible: true }, "placed preset has a visible node");
             placedBody = cubes?.BodyAt(on);
         }));
+        // the construction guide's click pick (CameraMgr FUN_140af0850 with bFrontOnly): a ray down onto the placed cube finds
+        // it; one from inside the cube up through its top meets only the back of that face and finds nothing of it
+        steps.Add(("pick", () => { }, () =>
+        {
+            if (cubes == null) return;
+            Expect(PickedAt(new Vector3(-750f, 2000f, 750f), Vector3.Down, -5, -5, out string down), $"click pick down onto the placed cube finds it; records{down}");
+            Expect(!PickedAt(new Vector3(-750f, 225f, 750f), Vector3.Up, -5, -5, out string up), $"click pick from inside the placed cube up finds no back face of it; records{up}");
+        }));
         // FUN_1410c2840: the collision takes the new rotation, the drawn cube turns from the old one over 200 ms
         // (CCubeMotionManager::AddRotate), so in the frame of the answer it still faces the old way
         steps.Add(("rotate", () =>
@@ -408,6 +416,20 @@ public partial class FieldCubesCheck : Node3D
     {
         if (!fb.MapCubes.TryGetValue(key, out var c) || c.Draws.Count == 0) return null;
         return cubes?.MapDrawn(key) ?? true;
+    }
+
+    // a pick record of the placed cube on cell (cx, cy, 1): its mesh translate on that cell, above the floor's top
+    bool PickedAt(Vector3 from, Vector3 dir, int cx, int cy, out string seen)
+    {
+        seen = "";
+        bool found = false;
+        foreach (var h in cubes.PickCubes(from, dir))
+        {
+            seen += $" ({h.MeshOrigin.X:0},{h.MeshOrigin.Y:0},{h.MeshOrigin.Z:0})";
+            if (Mathf.Abs(h.MeshOrigin.X - cx * CubeCell.Size) < 76f && Mathf.Abs(h.MeshOrigin.Y - cy * CubeCell.Size) < 76f && h.MeshOrigin.Z > 75f)
+                found = true;
+        }
+        return found;
     }
 
     void Expect(bool ok, string what)
