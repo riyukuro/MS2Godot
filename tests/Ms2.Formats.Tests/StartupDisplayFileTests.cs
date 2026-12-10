@@ -64,6 +64,18 @@ public class StartupDisplayFileTests
         => Assert.That(Value(StartupDisplayFile.Render(1, 1280, 720, index, true, 1920, 1080, false), "anti_aliasing/quality/msaa_3d"), Is.EqualTo(msaa));
 
     [Test]
+    public void PathTracingTurnsOnTheEnginesSwitchOnlyWhenOn()
+    {
+        var on = StartupDisplayFile.Render(1, 1280, 720, 0, true, 1920, 1080, false, pathTracing: true);
+        var off = StartupDisplayFile.Render(1, 1280, 720, 0, true, 1920, 1080, false);
+        Assert.That(Value(on, "pathtracing/enabled"), Is.EqualTo("true"));
+        // under [rendering], the engine's section of the setting
+        Assert.That(on.IndexOf("pathtracing/enabled", StringComparison.Ordinal), Is.GreaterThan(on.IndexOf("[rendering]", StringComparison.Ordinal)));
+        Assert.That(off, Does.Not.Contain("pathtracing"));
+        Assert.That(off, Is.EqualTo(StartupDisplayFile.Render(1, 1280, 720, 0, true, 1920, 1080, false, pathTracing: false)));
+    }
+
+    [Test]
     public void TheTextIsTheSameForTheSameOptions()
         => Assert.That(StartupDisplayFile.Render(1, 1280, 720, 1, true, 1920, 1080, false), Is.EqualTo(StartupDisplayFile.Render(1, 1280, 720, 1, true, 1920, 1080, false)));
 

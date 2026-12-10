@@ -1,0 +1,108 @@
+using Godot;
+using Environment = Godot.Environment;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// The engine's path tracer, reached by name: the game builds against the stock Godot API, which has none of the path
+/// tracing members, so every property and method here goes through Set/Get/Call with cached names. Nothing in this class
+/// runs unless <see cref="Settings.PathTracing"/> is on; the names are built on first use.
+/// The engine reads its switch (rendering/pathtracing/enabled) once at startup, from the startup file the game writes
+/// (<see cref="StartupDisplay"/>), so turning the setting on takes effect at the next start.
+/// </summary>
+public static class PathTracer
+{
+    /// <summary>Bits of the rendering server's not-ready reasons.</summary>
+    public const int PipelineCompilation = 1, RtShaderCompilation = 2, RtPendingSurfaces = 4, RtStaleGeometry = 8;
+
+    /// <summary>The path tracer's viewport counters (ViewportGetRenderInfo types past the stock three).</summary>
+    public enum Counter
+    {
+        TlasInstances = 3, BlasBuilds, BlasRefits, TrianglesBuilt, TrianglesRefit, DynamicRebakes, DynamicRebakeVertices,
+        CapturedMeshes, CapturedVertices, DynamicUpdated, DynamicHeld, DynamicBudgetLimited, PendingSurfaces,
+        ScratchUsedKb, ScratchSizeKb, ScratchRollovers, CaptureArenaUsedKb, CaptureArenaSizeKb,
+    }
+
+    /// <summary>Environment.pathtracing_denoiser values.</summary>
+    public const int DenoiserNone = 0;
+
+    static class Names
+    {
+        public static readonly StringName Enabled = "pathtracing_enabled";
+        public static readonly StringName Denoiser = "pathtracing_denoiser";
+        public static readonly StringName MaxBounces = "pathtracing_max_bounces";
+        public static readonly StringName Samples = "pathtracing_samples_per_pixel";
+        public static readonly StringName SkyShader = "pathtracing_sky_shader_enabled";
+        public static readonly StringName DebugMode = "pathtracing_debug_mode";
+        public static readonly StringName UseViewport = "use_pathtracing";
+        public static readonly StringName NotReady = "get_rendering_not_ready_reasons";
+    }
+
+    const string EngineSwitch = "rendering/pathtracing/enabled";
+    static bool? engineOn, deviceOk;
+    static bool warned;
+
+    /// <summary>The engine started with its path tracing switch on.</summary>
+    public static bool EngineOn => engineOn ??= ProjectSettings.HasSetting(EngineSwitch) && ProjectSettings.GetSetting(EngineSwitch).AsBool();
+
+    /// <summary>The GPU can run the path tracer (a ray tracing pipeline and ray queries).</summary>
+    public static bool DeviceOk => deviceOk ??= RenderingServer.GetRenderingDevice() is { } rd
+        && rd.HasFeature(RenderingDevice.Features.RayQuery)
+        && ClassDB.ClassHasIntegerConstant("RenderingDevice", PipelineFeature)
+        && rd.HasFeature((RenderingDevice.Features)ClassDB.ClassGetIntegerConstant("RenderingDevice", PipelineFeature));
+
+    const string PipelineFeature = "SUPPORTS_RAYTRACING_PIPELINE";
+
+    /// <summary>The setting is on and the engine and GPU can trace. Logs once why not when the setting is on.</summary>
+    public static bool Active
+    {
+        get
+        {
+            if (!Settings.PathTracing) return false;
+            bool ok = EngineOn && DeviceOk;
+            if (!ok && !warned)
+            {
+                warned = true;
+                GD.Print(!EngineOn ? "path tracing: on in the settings, takes effect at the next start"
+                    : "path tracing: this GPU has no ray tracing pipeline, the field stays rasterized");
+            }
+            return ok;
+        }
+    }
+
+    /// <summary>Turns tracing on or off for an environment. Denoiser none (no SDK ships); one sample per pixel unless
+    /// <paramref name="samples"/> asks for more (stills).</summary>
+    public static void Enable(Environment env, bool on, int bounces = 3, int samples = 1)
+    {
+        if (on)
+        {
+            env.Set(Names.Denoiser, DenoiserNone);
+            env.Set(Names.MaxBounces, bounces);
+            env.Set(Names.Samples, samples);
+        }
+        env.Set(Names.Enabled, on);
+    }
+
+    public static bool IsEnabled(Environment env) => env.Get(Names.Enabled).AsBool();
+
+    public static void SetSamples(Environment env, int samples) => env.Set(Names.Samples, samples);
+
+    public static void SetBounces(Environment env, int bounces) => env.Set(Names.MaxBounces, bounces);
+
+    /// <summary>Whether the environment's sky shader is traced as the miss radiance (else its radiance map is).</summary>
+    public static void SetSkyShader(Environment env, bool on) => env.Set(Names.SkyShader, on);
+
+    public static void SetDebugMode(Environment env, int mode) => env.Set(Names.DebugMode, mode);
+
+    /// <summary>A viewport traces when its world's environment does; false keeps it rasterized (sub-viewports).</summary>
+    public static void SetViewport(Viewport vp, bool on) => vp.Set(Names.UseViewport, on);
+
+    /// <summary>The rendering server's not-ready reason bits (<see cref="RtShaderCompilation"/> and the rest).</summary>
+    public static int NotReady() => RenderingServer.Singleton.Call(Names.NotReady).AsInt32();
+
+    /// <summary>The traced hit shaders are built: the field's lights and sky can switch to their traced forms.</summary>
+    public static bool ShadersReady => (NotReady() & RtShaderCompilation) == 0;
+
+    public static long Read(Viewport vp, Counter c) =>
+        RenderingServer.ViewportGetRenderInfo(vp.GetViewportRid(), RenderingServer.ViewportRenderInfoType.Visible, (RenderingServer.ViewportRenderInfo)(int)c);
+}
