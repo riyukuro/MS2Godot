@@ -1599,10 +1599,13 @@ public sealed class ModelBuilder
         staged.Clear();
     }
 
-    /// <summary>Lets go of the staged pixels of <paramref name="keys"/> no load took (the others stay for their own owner).</summary>
-    internal void DropStaged(IEnumerable<string> keys)
+    /// <summary>Lets go of the staged pixels of <paramref name="keys"/> no load took (the others stay for their own owner); the
+    /// count let go.</summary>
+    internal int DropStaged(IEnumerable<string> keys)
     {
-        foreach (var k in keys) if (staged.Remove(k, out var img)) img.Dispose();
+        int n = 0;
+        foreach (var k in keys) if (staged.Remove(k, out var img)) { img.Dispose(); n++; }
+        return n;
     }
 
     /// <summary>The archive entry of a NIF's texture name, for a worker: <see cref="Texture"/>'s lookup without its warning

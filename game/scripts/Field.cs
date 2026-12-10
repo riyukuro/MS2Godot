@@ -292,7 +292,11 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var taxis = World.TaxiStations.BeforeBuild(map, World.TaxiStations.IsOpen(packs, taxiField));
         await Budget();
         fb.IndexCubes = fd?.MapType == Ms2.Ui.Hud.HomeMenuEntry.HomeMapType;   // a house's map cubes leave and come back with placed cubes and the area
-        foreach (var _ in fb.BuildSteps(map)) await Budget();
+        // workers read the field's models and decode their textures ahead of the build (FieldBuilder.Prep); the pixels
+        // stay staged for the effects and props built after it, to the end of the load (DropPrep)
+        fb.StartPrep(map);
+        try { foreach (var _ in fb.BuildSteps(map)) await Budget(); }
+        finally { fb.EndPrep(); }
         var fieldWorld = fb.World;
         AddChild(fieldWorld);
         AddChild(new AlphaSort(fb.AlphaEntries, fieldWorld));   // the client's alpha key on the field's blended draws
@@ -396,6 +400,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         abandon = null;
         contents.Animations.Sun = sunLight;
         contents.Start(map, fieldName, player, SpawnsLocalPlayer && !Net.LiveSession.Active);
+        fb.DropPrep();   // the prepped pixels the field's effects and props did not take either
         Fade.WarmProps();   // and the animated props' (built just now), not in the first test's frame
         World.FieldContents.WarmInstanceForms("load");   // the instance forms of the characters built, not compiled in their first fade, chaos or portrait
         Triggers.Bind(contents.TriggerActors);   // the actor trigger objects' drawn actors

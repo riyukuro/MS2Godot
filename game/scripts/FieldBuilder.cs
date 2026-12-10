@@ -12,7 +12,7 @@ namespace Ms2Godot;
 /// as physics server bodies (<see cref="FieldBodies"/>, a hit's shape tag in <see cref="ShapeTag"/>). Everything sits under a "World" node that rotates MS2 Z-up to Godot Y-up,
 /// in file units.
 /// </summary>
-public sealed class FieldBuilder
+public sealed partial class FieldBuilder
 {
     public const string MapArchive = "Resource/Model/Map";
     const float ChunkSize = 1500f;                     // collider bodies per 10 x 10 cubes
@@ -674,63 +674,90 @@ public sealed class FieldBuilder
         return sc.Systems.Count > 0 ? sc : null;
     }
 
+    /// <summary>A field model read with no engine call (<see cref="ReadAsset"/>, on a prep worker or the main thread): the
+    /// <see cref="ModelAsset"/> but its collision shapes, whose faces are here, and the warnings the read made, which
+    /// <see cref="LoadAsset"/> pushes on the main thread in the order they came.</summary>
+    sealed class PreppedAsset
+    {
+        public ModelAsset Asset;   // null: the read failed (the last warning says why)
+        public readonly List<(Vector3[] Faces, bool Convex)> Shapes = new();
+        public readonly List<string> Warnings = new();
+    }
+
+    static PreppedAsset ReadAsset(NifSpec spec, PackSet packs, string archive, string entry)
+    {
+        var pa = new PreppedAsset();
+        var me = new ModelAsset();
+        try
+        {
+            var nif = NifFile.Load(spec, packs.Read(archive, entry));
+            var md = ModelData.Load(nif);
+            // ModelBuilder.Read's warnings, pushed by LoadAsset
+            foreach (var w in md.Warnings) pa.Warnings.Add($"model {archive}/{entry}: {w}");
+            me.Data = md;
+            try { me.Controllers = KfAnimation.FromControllers(nif); }
+            catch (Exception ex) { me.ControllersError = ex.Message; }
+            try { me.Particles = ParticlesOf(nif); }
+            catch (Exception ex) { pa.Warnings.Add($"particles {archive}:{entry}: {ex.Message}"); }
+            foreach (var cm in PhysXCollision.Load(nif))
+            {
+                // A triangle's front is its PhysX normal (v1 - v0) x (v2 - v0); Godot takes Plane(v0, v1, v2), the
+                // opposite, so each triangle goes in as (v0, v2, v1). The CCT's triangle sweeps test a triangle from
+                // its front only unless it carries TCF_DOUBLE_SIDED (NxUtilLib.h:17-24, the flags getTriangle fills,
+                // CharacterControllerCallbacks.cpp:173), and no MS2 NiPhysXMeshDesc sets NX_MESH_DOUBLE_SIDED (Mesh
+                // Flags 0), so a triangle mesh is one-sided: a capsule inside a closed prop's volume touches none of
+                // it. A convex shape's hull triangles go to the sweeps with edge flags 7 and no TCF_DOUBLE_SIDED
+                // (outputConvexToStream, CharacterControllerCallbacks.cpp:367), so they are one-sided too.
+                var faces = new Vector3[cm.Triangles.Length];
+                for (int i = 0; i < faces.Length; i++)
+                {
+                    int v = cm.Triangles[i - i % 3 + (3 - i % 3) % 3] * 3;     // 0, 2, 1 of each triangle
+                    faces[i] = new Vector3(cm.Vertices[v], cm.Vertices[v + 1], cm.Vertices[v + 2]);
+                }
+                if (faces.Length < 3) continue;
+                pa.Shapes.Add((faces, cm.Convex));
+            }
+            bool first = true;
+            foreach (var m0 in md.Meshes)
+            {
+                // a skinned mesh is drawn at the file's node pose (nothing animates it here), not at its bind shape
+                var m = m0.Skinned ? md.Posed(m0) : m0;
+                var world = m.Skinned ? Xform.Identity
+                          : (m.ParentBone >= 0 ? md.Bones[m.ParentBone].World : Xform.Identity).Compose(m.Local);
+                var local = ModelBuilder.ToGodot(md.RootLocal.Compose(world));
+                me.Meshes.Add((m, local));
+                for (int i = 0; i < m.Positions.Length; i += 3)
+                {
+                    var p = local * new Vector3(m.Positions[i], m.Positions[i + 1], m.Positions[i + 2]);
+                    if (first) { me.Bounds = new Aabb(p, Vector3.Zero); first = false; }
+                    else me.Bounds = me.Bounds.Expand(p);
+                }
+            }
+            pa.Asset = me;
+        }
+        catch (Exception ex)
+        {
+            pa.Warnings.Add($"model {archive}:{entry}: {ex.Message}");
+        }
+        return pa;
+    }
+
+    /// <summary>A field model as <see cref="ModelAt"/> caches it: the prep's read when a worker made it
+    /// (<see cref="TakePrepped"/>), else read here; its warnings pushed and its collision shapes made (main thread).</summary>
     ModelAsset LoadAsset(string archive, string entry)
     {
-        var me = new ModelAsset();
+        var pa = TakePrepped((archive + "/" + entry).ToLowerInvariant());
+        if (pa == null) { pa = ReadAsset(builder.Spec, packs, archive, entry); prepMainReads++; }
+        foreach (var w in pa.Warnings) GD.PushWarning(w);
+        var me = pa.Asset;
+        if (me == null) return null;
+        foreach (var (faces, convex) in pa.Shapes)
         {
-            try
-            {
-                var nif = NifFile.Load(builder.Spec, packs.Read(archive, entry));
-                var md = ModelBuilder.Read(nif, archive + "/" + entry);
-                me.Data = md;
-                try { me.Controllers = KfAnimation.FromControllers(nif); }
-                catch (Exception ex) { me.ControllersError = ex.Message; }
-                try { me.Particles = ParticlesOf(nif); }
-                catch (Exception ex) { GD.PushWarning($"particles {archive}:{entry}: {ex.Message}"); }
-                foreach (var cm in PhysXCollision.Load(nif))
-                {
-                    // A triangle's front is its PhysX normal (v1 - v0) x (v2 - v0); Godot takes Plane(v0, v1, v2), the
-                    // opposite, so each triangle goes in as (v0, v2, v1). The CCT's triangle sweeps test a triangle from
-                    // its front only unless it carries TCF_DOUBLE_SIDED (NxUtilLib.h:17-24, the flags getTriangle fills,
-                    // CharacterControllerCallbacks.cpp:173), and no MS2 NiPhysXMeshDesc sets NX_MESH_DOUBLE_SIDED (Mesh
-                    // Flags 0), so a triangle mesh is one-sided: a capsule inside a closed prop's volume touches none of
-                    // it. A convex shape's hull triangles go to the sweeps with edge flags 7 and no TCF_DOUBLE_SIDED
-                    // (outputConvexToStream, CharacterControllerCallbacks.cpp:367), so they are one-sided too.
-                    var faces = new Vector3[cm.Triangles.Length];
-                    for (int i = 0; i < faces.Length; i++)
-                    {
-                        int v = cm.Triangles[i - i % 3 + (3 - i % 3) % 3] * 3;     // 0, 2, 1 of each triangle
-                        faces[i] = new Vector3(cm.Vertices[v], cm.Vertices[v + 1], cm.Vertices[v + 2]);
-                    }
-                    if (faces.Length < 3) continue;
-                    me.Collision.Add(new ConcavePolygonShape3D { Data = faces, BackfaceCollision = false });
-                    // checkOverlapCapsule has no sides: a triangle mesh counts from either side, and a convex shape is a
-                    // solid volume, so a capsule wholly inside a hull overlaps it
-                    me.Overlap.Add(cm.Convex ? new ConvexPolygonShape3D { Points = faces }
-                                             : new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true });
-                }
-                bool first = true;
-                foreach (var m0 in md.Meshes)
-                {
-                    // a skinned mesh is drawn at the file's node pose (nothing animates it here), not at its bind shape
-                    var m = m0.Skinned ? md.Posed(m0) : m0;
-                    var world = m.Skinned ? Xform.Identity
-                              : (m.ParentBone >= 0 ? md.Bones[m.ParentBone].World : Xform.Identity).Compose(m.Local);
-                    var local = ModelBuilder.ToGodot(md.RootLocal.Compose(world));
-                    me.Meshes.Add((m, local));
-                    for (int i = 0; i < m.Positions.Length; i += 3)
-                    {
-                        var p = local * new Vector3(m.Positions[i], m.Positions[i + 1], m.Positions[i + 2]);
-                        if (first) { me.Bounds = new Aabb(p, Vector3.Zero); first = false; }
-                        else me.Bounds = me.Bounds.Expand(p);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                GD.PushWarning($"model {archive}:{entry}: {ex.Message}");
-                me = null;
-            }
+            me.Collision.Add(new ConcavePolygonShape3D { Data = faces, BackfaceCollision = false });
+            // checkOverlapCapsule has no sides: a triangle mesh counts from either side, and a convex shape is a
+            // solid volume, so a capsule wholly inside a hull overlaps it
+            me.Overlap.Add(convex ? new ConvexPolygonShape3D { Points = faces }
+                                  : new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true });
         }
         return me;
     }
@@ -1315,6 +1342,8 @@ public sealed class FieldBuilder
     /// it is not in the tree, so nothing else frees it.</summary>
     public void Abandon()
     {
+        EndPrep();
+        DropPrep();
         if (building != null && GodotObject.IsInstanceValid(building)) building.Free();
         building = null;
     }
