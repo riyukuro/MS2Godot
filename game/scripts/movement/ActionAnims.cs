@@ -176,7 +176,8 @@ public sealed class ActionAnims
     sealed record BodyData(KfmFile Kfm, Dictionary<string, int> SeqIds, Dictionary<string, List<(double time, string text)>> XmlKeys)
     {
         /// <summary>The action table's kfs (<see cref="Load"/>) by entry and sequence name, parsed with the companion xml's
-        /// keys appended, read only from then on (null: the body has no such sequence). A field change builds the player's
+        /// keys appended, read only from then on (null: the body has no such entry or it does not parse; a read error is
+        /// not kept). A field change builds the player's
         /// clips from them again (the clip is the field's model's) without reading and parsing the kfs again.</summary>
         public readonly Dictionary<(string Entry, string Seq), KfAnimation> ActionKfs = new();
     }
@@ -266,6 +267,12 @@ public sealed class ActionAnims
     public KfmFile.Transition DefaultTransition => kfm?.DefaultNonSync;
 
     /// <summary>Reads the action table and loads each movement sequence the body has (female/&lt;name&gt;.kf).</summary>
+#if MS2_TESTHOOKS
+    /// <summary>Test seam (tests/action_kf_fault.tscn): the exception a kf read of the entry throws instead of reading it,
+    /// or null to read it.</summary>
+    internal static Func<string, Exception> KfReadFault;
+#endif
+
     public static ActionAnims Load(PackSet packs, ModelBuilder builder, ModelData md, AnimationPlayer player, string bodyDir)
     {
         var aa = Body(packs, builder, md, player, bodyDir);
@@ -289,8 +296,16 @@ public sealed class ActionAnims
                 lock (body.ActionKfs) kept = body.ActionKfs.TryGetValue(at, out kf);
                 if (!kept)
                 {
-                    try { kf = builder.LoadKf(at.Item1, at.Item2); }
-                    catch (Exception) { kf = null; }   // the body has no such sequence
+                    try
+                    {
+#if MS2_TESTHOOKS
+                        if (KfReadFault?.Invoke(at.Item1) is { } fault) throw fault;
+#endif
+                        kf = builder.LoadKf(at.Item1, at.Item2);
+                    }
+                    // a read error on an entry the pack has: not kept, the next load (the next field) reads it again
+                    catch (System.IO.IOException) when (packs.Exists(ModelBuilder.ModelArchive, at.Item1)) { continue; }
+                    catch (Exception) { kf = null; }   // the body has no such entry, or it does not parse: kept as none
                     if (kf != null) aa.AppendXmlKeys(key, kf);
                     lock (body.ActionKfs)
                         if (!body.ActionKfs.TryAdd(at, kf)) kf = body.ActionKfs[at];
