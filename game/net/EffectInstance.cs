@@ -630,7 +630,7 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     if (fl == 1) return textureLod(s, map_hold(o, cl, textureSize(s, 0)), 0.0);
     if (cl == 0) return texture(s, o);
 #ifdef RT
-    // the traced stages have no textureQueryLod: the top level, held
+    // the traced stages have no textureQueryLod (engine fork bug 6: a compile error): the top level, held
     return textureLod(s, map_hold(o, cl, textureSize(s, 0)), 0.0);
 #else
     float l = textureQueryLod(s, o).x, l0 = floor(l);

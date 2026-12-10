@@ -106,7 +106,7 @@ instance uniform float seq_alpha = -1.0;
 // Only in the INSTANCE_PARAMS form and not in the BAKED_SKIN one: its bake_a/b/t take the last of the 16 instance uniforms a
 // shader may declare (MAX_INSTANCE_UNIFORM_INDICES), and no baked npc mesh has a flip a sequence drives (KfTextureFlipSweepTests);
 // keeping flip_base_tex / flip_glow_tex / flip_maps inside this guard also avoids extra sampler bindings on default and BAKED_SKIN forms.
-// the traced form binds no array textures (bindless 2D only): it keeps the stored maps
+// the traced form binds no array textures (bindless 2D only, engine fork bug 5: one blacks out the traced frame): it keeps the stored maps
 #if !defined(BAKED_SKIN) && !defined(RT)
 #define HAS_SEQ_FLIP
 instance uniform float seq_flip_base = -1.0;

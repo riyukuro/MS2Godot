@@ -154,7 +154,7 @@ uniform vec3 mat_ambient = vec3(0.7058824);
 uniform vec3 mat_diffuse = vec3(0.7058824);
 uniform sampler2D glow_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_glow = false;
-// the traced form binds no array textures (bindless 2D only): it draws the slot's own texture
+// the traced form binds no array textures (bindless 2D only, engine fork bug 5: one blacks out the traced frame): it draws the slot's own texture
 #ifndef RT
 uniform sampler2DArray flip_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 #endif

@@ -147,7 +147,7 @@ void sky() {
                 oldSunMask = f.sunLight.LightCullMask;
             }
             // the blended surfaces (water, glass, effects, particles) draw rasterized over the trace, in gamma as the
-            // client's; TAA off (the fork's tracer misses every ray under it); the client's fog comes from PtEncode
+            // client's; TAA off (engine fork bug 11: the tracer misses every primary ray under it); the client's fog comes from PtEncode
             ProjectSettings.SetSetting(TransparencyLayers, 0);
             vp.UseTaa = false;
             env.FogEnabled = false;
