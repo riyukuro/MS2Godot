@@ -610,8 +610,8 @@ public sealed partial class FieldBuilder
         return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour);
     }
 
-    // the lit texels of a glow or additive texture, read once per pack set (null: not found or not readable)
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, System.Collections.Concurrent.ConcurrentDictionary<string, GlowTexels.Result?>> texels = new();
+    // the lit texels of a glow or additive texture, read once per pack set and held by it (null: not found or not readable)
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, GlowTexels.Result?>> texels = new();
 
     GlowTexels.Result? Texels(string fileName, bool alpha)
     {
