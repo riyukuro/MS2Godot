@@ -1,11 +1,13 @@
 using Maple2.PacketLib.Tools;
 using Ms2.Net;
 using Ms2.Net.Packets;
+using Ms2.Net.Wire;
 using NUnit.Framework;
 
 namespace Ms2.Net.Tests;
 
-/// <summary>Survival (KMS 0x119, GMS2 0x11B): no client handler is named; layouts from the GMS2 recordings (modes 0x16, 0x17, 0x1E).</summary>
+/// <summary>Survival (KMS 0x119, GMS2 0x11B): the restored client's CMapleSurvivalManager::OnPacket modes; the GMS2 recordings hold
+/// modes 0x16, 0x17 and 0x1E. MapleSurvival (KMS 0xC2, GMS2 0xAC): the manager's requests.</summary>
 public class RcSurvivalTests {
     static ByteReader Hex(string s) => new(RcPkt.Hex(s.Replace(" ", "")));
     static ByteReader R(Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()); }
@@ -41,11 +43,112 @@ public class RcSurvivalTests {
         Assert.That(m.Medals[1].Medals, Is.Empty);
     }
 
-    // recorded: 1362 packets, 47 bytes, body kept raw
-    [Test] public void Mode22KeepsTheRawBody() {
+    // recorded: 1362 packets, 47 bytes: season 0, active 4, no name
+    [Test] public void SeasonIsIdActiveTimeNameValueAndSixMore() {
         var m = SurvivalPacket.Read(Hex("16 00000000 04" + new string('0', 82)));
-        Assert.That(m.RawBody.Length, Is.EqualTo(46));
-        Assert.That(m.RawBody[4], Is.EqualTo(4));
+        Assert.That((m.Season.Id, m.Season.Active, m.Season.Time, m.Season.Name, m.Season.Value), Is.EqualTo((0, 4, 0L, "", 0)));
+        Assert.That(m.Season.Extra, Is.EqualTo(new int[6]));
+        var n = SurvivalPacket.Read(R(w => { w.WriteByte(0x16); w.WriteInt(3); w.WriteInt(1); w.WriteLong(99); w.WriteUnicodeString("S3"); w.WriteInt(1500); for (int i = 1; i <= 6; i++) w.WriteInt(i); }));
+        Assert.That((n.Season.Id, n.Season.Active, n.Season.Time, n.Season.Name, n.Season.Value), Is.EqualTo((3, 1, 99L, "S3", 1500)));
+        Assert.That(n.Season.Extra, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6 }));
+    }
+
+    /// <summary>Each mode OnPacket handles (maplesurvival.cpp:465-716), one body each, in the client's order of reads.</summary>
+    static IEnumerable<(byte Mode, Action<ByteWriter> Body)> ClientModes() {
+        foreach (byte m in new byte[] { 0x00, 0x01, 0x03, 0x13, 0x18, 0x1D }) yield return (m, _ => { });
+        yield return (0x02, w => { w.WriteLong(77); w.WriteBool(true); });
+        yield return (0x06, w => { w.WriteLong(78); w.WriteBool(false); });
+        yield return (0x11, w => { for (int i = 0; i < 16; i++) w.WriteInt(i + 1); for (int i = 0; i < 4; i++) w.WriteFloat(i + 0.5f);
+            w.WriteByte(2); for (int k = 0; k < 2; k++) { w.WriteInt(20000000 + k); w.WriteShort((short)(k + 1)); w.WriteInt(3 + k); for (int j = 0; j < 4; j++) w.WriteBool(j == k); } });
+        yield return (0x12, w => w.WriteInt(4));
+        yield return (0x14, w => { w.WriteBool(true); w.WriteInt(2); w.WriteLong(11); w.WriteLong(12); });
+        yield return (0x15, w => { w.WriteLong(500); w.WriteInt(6); w.WriteInt(5); });
+        yield return (0x16, w => { w.WriteInt(1); w.WriteInt(1); w.WriteLong(5); w.WriteUnicodeString("s"); w.WriteInt(2); for (int i = 0; i < 6; i++) w.WriteInt(0); });
+        yield return (0x17, w => { w.WriteLong(5); w.WriteInt(9); w.WriteBool(true); w.WriteLong(1); w.WriteInt(1); w.WriteInt(1); w.WriteInt(1); w.WriteLong(1); });
+        yield return (0x19, w => { w.WriteByte(1); w.WriteInt(3); w.WriteUnicodeString("fell"); });
+        yield return (0x19, w => { w.WriteByte(0); w.WriteUnicodeString("a"); w.WriteUnicodeString("b"); w.WriteByte(2); w.WriteInt(7); });
+        yield return (0x1A, w => w.WriteInt(19));
+        yield return (0x1B, w => { w.WriteInt(3); w.WriteInt(4); w.WriteByte(1); });
+        yield return (0x1E, w => { w.WriteByte(1); w.WriteInt(5); w.WriteInt(1); w.WriteInt(5); w.WriteLong(6); });
+        yield return (0x1F, w => { w.WriteByte(1); w.WriteInt(5); w.WriteLong(6); });
+        yield return (0x20, w => { w.WriteByte(2); w.WriteInt(5); });
+        yield return (0x21, w => { w.WriteByte(0); w.WriteInt(5); });
+        yield return (0x23, w => { w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteInt(4); });
+        yield return (0x24, w => { w.WriteInt(1234); w.WriteShort(3); });
+    }
+
+    [Test] public void EveryModeTheClientHandlesReadsToTheEnd() {
+        foreach (var (mode, body) in ClientModes()) {
+            var r = R(w => { w.WriteByte(mode); body(w); });
+            Assert.That(SurvivalPacket.Read(r).Mode, Is.EqualTo(mode));
+            Assert.That(r.Available, Is.EqualTo(0), $"mode 0x{mode:x2}");
+        }
+    }
+
+    [Test] public void MatchedAndReinviteAreCharacterAndShortTimer() {
+        var m = SurvivalPacket.Read(R(w => { w.WriteByte(0x02); w.WriteLong(77); w.WriteBool(true); }));
+        Assert.That((m.CharacterId, m.Short), Is.EqualTo((77L, true)));
+        var re = SurvivalPacket.Read(R(w => { w.WriteByte(0x06); w.WriteLong(78); w.WriteBool(false); }));
+        Assert.That((re.CharacterId, re.Short), Is.EqualTo((78L, false)));
+    }
+
+    [Test] public void ResultIsSixteenValuesFourFloatsAndItems() {
+        var (_, body) = ClientModes().First(x => x.Mode == 0x11);
+        var m = SurvivalPacket.Read(R(w => { w.WriteByte(0x11); body(w); }));
+        Assert.That(m.ResultValues, Is.EqualTo(Enumerable.Range(1, 16).ToArray()));
+        Assert.That(m.ResultFloats, Is.EqualTo(new[] { 0.5f, 1.5f, 2.5f, 3.5f }));
+        Assert.That(m.ResultItems.Count, Is.EqualTo(2));
+        Assert.That((m.ResultItems[1].Id, m.ResultItems[1].Rarity, m.ResultItems[1].Count), Is.EqualTo((20000001, (short)2, 4)));
+        Assert.That(m.ResultItems[1].Flags, Is.EqualTo(new[] { false, true, false, false }));
+    }
+
+    [Test] public void FinishProgressSurvivorsAndKillCounts() {
+        var f = SurvivalPacket.Read(R(w => { w.WriteByte(0x14); w.WriteBool(true); w.WriteInt(2); w.WriteLong(11); w.WriteLong(12); }));
+        Assert.That((f.End, f.Finished.ToArray()), Is.EqualTo((true, new long[] { 11, 12 })));
+        var p = SurvivalPacket.Read(R(w => { w.WriteByte(0x15); w.WriteLong(500); w.WriteInt(6); w.WriteInt(5); }));
+        Assert.That((p.Exp, p.Level, p.RewardLevel), Is.EqualTo((500L, 6, 5)));
+        Assert.That(SurvivalPacket.Read(R(w => { w.WriteByte(0x1A); w.WriteInt(19); })).Survivors, Is.EqualTo(19));
+        var k = SurvivalPacket.Read(R(w => { w.WriteByte(0x1B); w.WriteInt(3); w.WriteInt(4); w.WriteByte(2); }));
+        Assert.That((k.KillCountA, k.KillCountB, k.KillCountFlag), Is.EqualTo((3, 4, false)));
+        Assert.That(SurvivalPacket.Read(R(w => { w.WriteByte(0x12); w.WriteInt(4); })).RewardLevel, Is.EqualTo(4));
+        Assert.Throws<InvalidDataException>(() => SurvivalPacket.Read(R(w => { w.WriteByte(0x14); w.WriteBool(false); w.WriteInt(3); w.WriteLong(1); })));
+    }
+
+    [Test] public void KillFeedTypeOneIsValueAndVictimElseKillerVictimWeaponValue() {
+        var fall = SurvivalPacket.Read(R(w => { w.WriteByte(0x19); w.WriteByte(1); w.WriteInt(3); w.WriteUnicodeString("fell"); })).Kill;
+        Assert.That(fall, Is.EqualTo(new SurvivalKill(1, "", "fell", 0, 3)));
+        var kill = SurvivalPacket.Read(R(w => { w.WriteByte(0x19); w.WriteByte(0); w.WriteUnicodeString("a"); w.WriteUnicodeString("b"); w.WriteByte(2); w.WriteInt(7); })).Kill;
+        Assert.That(kill, Is.EqualTo(new SurvivalKill(0, "a", "b", 2, 7)));
+    }
+
+    [Test] public void MedalSlotAboveTwoStopsWithTheBodyUnread() {
+        var r = R(w => { w.WriteByte(0x1F); w.WriteByte(3); w.WriteInt(5); w.WriteLong(6); });
+        var m = SurvivalPacket.Read(r);
+        Assert.That((m.Slot, m.MedalId, r.Available), Is.EqualTo(((byte)3, 0, 12)));
+        var added = SurvivalPacket.Read(R(w => { w.WriteByte(0x1F); w.WriteByte(2); w.WriteInt(5); w.WriteLong(6); }));
+        Assert.That((added.Slot, added.MedalId, added.Expiry), Is.EqualTo(((byte)2, 5, 6L)));
+        var eq = SurvivalPacket.Read(R(w => { w.WriteByte(0x20); w.WriteByte(1); w.WriteInt(9); }));
+        Assert.That((eq.Slot, eq.MedalId), Is.EqualTo(((byte)1, 9)));
+    }
+
+    [Test] public void PassGainAndNameSymbol() {
+        Assert.That(SurvivalPacket.Read(R(w => { w.WriteByte(0x23); w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteInt(4); })).PassGain, Is.EqualTo(new[] { 1, 2, 3, 4 }));
+        var s = SurvivalPacket.Read(R(w => { w.WriteByte(0x24); w.WriteInt(1234); w.WriteShort(3); }));
+        Assert.That((s.ObjectId, s.Symbol), Is.EqualTo((1234, (short)3)));
+    }
+
+    static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }
+
+    /// <summary>The manager's sends (maplesurvival.cpp:100-460): u8 mode, the refusal a u8 reason more.</summary>
+    [Test] public void RequestsAreTheModeByte() {
+        foreach (byte m in new byte[] { 0, 1, 2, 5, 6, 0x12 }) {
+            var p = new MapleSurvivalRequest(m);
+            Assert.That(p.Op, Is.EqualTo(Outbound.MapleSurvival));
+            Assert.That(Bytes(p), Is.EqualTo(new[] { m }));
+        }
+        Assert.That(Bytes(new MapleSurvivalRefuse(4)), Is.EqualTo(new byte[] { 3, 4 }));
+        Assert.That(ProtocolProfile.Kms2525.Number(Outbound.MapleSurvival), Is.EqualTo((ushort) 0xC2));
+        Assert.That(ProtocolProfile.Gms2.Number(Outbound.MapleSurvival), Is.EqualTo((ushort) 0xAC));
     }
 
     [Test] public void UnknownModeReadsNothingMore() =>

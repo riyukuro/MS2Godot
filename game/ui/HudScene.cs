@@ -280,6 +280,7 @@ public partial class HudScene : Node, IUiStageHost
         unwatchDamage?.Invoke();
         unwatchDamage = null;
         UnwatchPvp();
+        UnwatchMapleSurvival();
         UnwatchPvpTeam();
         UnwatchPvpGuildTeam();
         UnwatchStateObserver();
@@ -648,6 +649,7 @@ public partial class HudScene : Node, IUiStageHost
         EventWidgets(uiRoot);
         LearningQuest();
         WatchDailyMission();
+        WatchMapleSurvival();
         if (unwatchCartoonBook == null) WatchCartoonBook();
         WatchWedding();
         if (unwatchPrestige == null) WatchPrestige();
@@ -4556,6 +4558,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == ManufactureStatusController.UiId) ToggleManufactureStatus();   // key row 400019
         else if (id == VipDialogController.UiId) ToggleVip();   // entry 23 "vip", key row 400026
         else if (id == CashShopDialogController.UiId) ToggleCashShop();   // entry 16 "cashshop", key row 400017
+        else if (id == MapleSurvivalDialogController.UiId) ToggleMapleSurvival();   // entry 50 "survivalmap"
     }
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --

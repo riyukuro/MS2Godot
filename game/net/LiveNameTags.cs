@@ -218,6 +218,11 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         return true;
     }
 
+    /// <summary>The Survival packet's name symbol (mode 0x24, the restored client's maplesurvival.cpp:702-714): PC::FUN_141661dc0
+    /// with the symbol and the PC's own shown flag (FUN_141661e20) kept. False when the player has no tag.</summary>
+    public bool SetSymbolKeepShown(Node3D root, ushort symbol) =>
+        root != null && tags.TryGetValue(root, out var t) && SetSymbol(root, symbol, t.InsigniaShown);
+
     /// <summary>
     /// Another PC's worn items changed (PC::vfunc_127 / vfunc_128 -> FUN_141656710 -> FUN_141a60f00, pc.cpp:1458, and
     /// OnItemUpdate): the enchant insignia reads the updated worn items. False when the player has no tag.

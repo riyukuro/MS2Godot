@@ -1,0 +1,140 @@
+using System.Globalization;
+using System.Xml.Linq;
+using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
+using Ms2.Ui;
+
+namespace Ms2.Formats.World;
+
+/// <summary>
+/// CMapleSurvivalTable (the restored client's maplesurvival.cpp:207-282, GMS loaders 0x6268e0, 0x626d20, 0x627460): the Mushking
+/// Royale tables the lobby reads. Load opens each file under table/na/ first, then table/ (ForEachRow, maplesurvival.cpp:153-173:
+/// the first folder that holds the file, its &lt;ms2&gt; root, every available row); a missing file gives no rows.
+/// <list type="bullet">
+/// <item>survivalLevel.xml, survivalLevelExp rows: level, reqExp (read as an unsigned 64-bit number), grade; by level.</item>
+/// <item>survivalLevelReward.xml, survivalLevelReward rows (loaded only while the pass mode, feature SurvivalContents03, is off):
+/// level and three item id / rank / count triples, a blank attribute 0; by level.</item>
+/// <item>mapleSurvivalOpenPeriod.xml, period rows: id, survivalLevelID, survivalRewardID, startTime, endTime, passPrice; by id.</item>
+/// </list>
+/// A later row of a key replaces the earlier one (std::map operator[]).
+/// STILL-OPEN: the pass reward files (survivalPassReward*.xml) and mapleSurvivalSkinInfo.xml belong to the pass and medal windows,
+/// which are not ported; they are not read here.
+/// </summary>
+public sealed class MapleSurvivalTable
+{
+    public const string LevelFile = "survivallevel.xml", LevelRewardFile = "survivallevelreward.xml", PeriodFile = "maplesurvivalopenperiod.xml";
+
+    /// <summary>ForEachRow's folders, in the order tried.</summary>
+    public static readonly string[] Folders = { "table/na/", "table/" };
+
+    /// <summary>SurvivalLevelData.</summary>
+    public sealed record Level(int Number, long ReqExp, int Grade);
+    /// <summary>SurvivalLevelReward: the three reward items (id, rank, count); an id of 0 is an empty slot.</summary>
+    public sealed record LevelReward(int Number, IReadOnlyList<(int Id, int Rank, int Count)> Items);
+    /// <summary>SurvivalOpenPeriod.</summary>
+    public sealed record Period(int Id, int LevelId, int RewardId, string StartTime, string EndTime, int PassPrice);
+
+    readonly Dictionary<int, Level> levels = new();
+    readonly Dictionary<int, LevelReward> levelRewards = new();
+    readonly Dictionary<int, Period> periods = new();
+
+    public IReadOnlyDictionary<int, Level> Levels => levels;
+    public IReadOnlyDictionary<int, LevelReward> LevelRewards => levelRewards;
+    public IReadOnlyDictionary<int, Period> Periods => periods;
+
+    /// <summary>The tables of a data set; <paramref name="passMode"/> is feature SurvivalContents03 (the level rewards are skipped
+    /// when it is on).</summary>
+    public MapleSurvivalTable(PackSet packs, bool passMode)
+        : this(Doc(packs, LevelFile), passMode ? null : Doc(packs, LevelRewardFile), Doc(packs, PeriodFile),
+            packs == null ? null : (Func<XElement, bool>)(e => FeatureElements.IsAvailable(packs, e))) { }
+
+    /// <summary>The tables from the files themselves (tests): a null document is a missing file; <paramref name="available"/> is
+    /// IsElementAvailable (every row when null).</summary>
+    public MapleSurvivalTable(XDocument level, XDocument levelReward, XDocument period, Func<XElement, bool> available)
+    {
+        available ??= _ => true;
+        foreach (var e in Rows(level, "survivalLevelExp", available))
+        {
+            int n = Int(e, "level");
+            levels[n] = new Level(n, (long)ULong(e, "reqExp"), Int(e, "grade"));
+        }
+        foreach (var e in Rows(levelReward, "survivalLevelReward", available))
+        {
+            int n = Int(e, "level");
+            var items = new (int, int, int)[3];
+            for (int i = 0; i < 3; i++)
+                items[i] = (Int(e, "rewardItemID" + (i + 1)), Int(e, "rewardItemRank" + (i + 1)), Int(e, "rewardItemCount" + (i + 1)));
+            levelRewards[n] = new LevelReward(n, items);
+        }
+        foreach (var e in Rows(period, "period", available))
+        {
+            int id = Int(e, "id");
+            periods[id] = new Period(id, Int(e, "survivalLevelID"), Int(e, "survivalRewardID"),
+                (string)e.Attribute("startTime") ?? "", (string)e.Attribute("endTime") ?? "", Int(e, "passPrice"));
+        }
+    }
+
+    /// <summary>The first of <see cref="Folders"/> holding the file, parsed; null when none does.</summary>
+    static XDocument Doc(PackSet packs, string file)
+    {
+        if (packs == null) return null;
+        foreach (var dir in Folders)
+            if (packs.Exists("Xml", dir + file)) return PackXml.Parse(packs.Read("Xml", dir + file));
+        return null;
+    }
+
+    static IEnumerable<XElement> Rows(XDocument doc, string element, Func<XElement, bool> available)
+    {
+        if (doc?.Root is not { Name.LocalName: "ms2" } root) yield break;
+        foreach (var e in root.Elements(element))
+            if (available(e)) yield return e;
+    }
+
+    /// <summary>AttrInt: the attribute's leading integer, 0 when blank or missing (_wtoi).</summary>
+    static int Int(XElement e, string name) =>
+        int.TryParse(((string)e.Attribute(name) ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
+
+    /// <summary>ParseUInt64W: the attribute as an unsigned 64-bit number, 0 when blank or missing.</summary>
+    static ulong ULong(XElement e, string name) =>
+        ulong.TryParse(((string)e.Attribute(name) ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong v) ? v : 0;
+
+    /// <summary>
+    /// The constant MapleSurvivalSeasonRewardUrl (OpenMapleSurvivalSeasonRewardUrl, maplesurvival.cpp:977-995): the first available
+    /// &lt;v&gt; row of table/constants.xml (that folder only) with that key, its value; "" without one.
+    /// </summary>
+    public static string SeasonRewardUrl(PackSet packs)
+    {
+        const string file = "table/constants.xml";
+        if (packs == null || !packs.Exists("Xml", file)) return "";
+        return SeasonRewardUrl(PackXml.Parse(packs.Read("Xml", file)), e => FeatureElements.IsAvailable(packs, e));
+    }
+
+    /// <summary>The constant from the constants document itself (tests).</summary>
+    public static string SeasonRewardUrl(XDocument constants, Func<XElement, bool> available)
+    {
+        available ??= _ => true;
+        foreach (var e in Rows(constants, "v", available))
+            if ((string)e.Attribute("key") == "MapleSurvivalSeasonRewardUrl") return (string)e.Attribute("value") ?? "";
+        return "";
+    }
+
+    /// <summary>The season period text's ten numbers (the restored lobby's SplitTime, maplesurvivaldialog.cpp:76-80): year, month,
+    /// day, hour, minute of "yyyy-mm-dd-hh-mm" start, then of end; a part that does not parse and the parts after it are 0.</summary>
+    public static int[] PeriodParts(string start, string end)
+    {
+        var v = new int[10];
+        Split(start, v, 0);
+        Split(end, v, 5);
+        return v;
+    }
+
+    static void Split(string text, int[] v, int at)
+    {
+        var parts = (text ?? "").Split('-');
+        for (int i = 0; i < 5 && i < parts.Length; i++)
+        {
+            if (!int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) return;
+            v[at + i] = n;
+        }
+    }
+}

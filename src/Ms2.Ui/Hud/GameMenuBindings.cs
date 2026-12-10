@@ -57,6 +57,8 @@ public static class GameMenuBindings
         0x4f1b,
         // the cash shop window (0x4ebc): entry 16 "cashshop" (FUN_14193b5b0, gated by CCashMarketMan::GetFlag)
         0x4ebc,
+        // the Mushking Royale lobby (0x4fc0): entry 50 "survivalmap" with the pass mode (feature 160) off
+        0x4fc0,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>

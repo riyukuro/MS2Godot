@@ -365,6 +365,7 @@ static class Gms2Opcodes {
         [Outbound.CardReverseGame] = 0x87,      // upstream RecvOp CardReverseGame
         [Outbound.Mapleopoly] = 0x8E,           // upstream RecvOp Mapleopoly
         [Outbound.SpectateMushtopia] = 0xAD,    // upstream RecvOp SpectateMushtopia
+        [Outbound.MapleSurvival] = 0xAC,        // upstream RecvOp Survival: its SurvivalHandler reads command 8 as u8 slot, i32 medal id, the restored EquipSkin layout
         [Outbound.Ugd] = 0xB0,                  // upstream RecvOp Ugd
         [Outbound.Attendance] = 0x67,
         [Outbound.NpcTalk] = 0x22,

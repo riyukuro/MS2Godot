@@ -43,7 +43,7 @@ public enum Inbound : ushort {
     NpcNotice = 0xE8,             // RecvOp NpcNotice (commonfiles/opcodes.h:236): CSceneStateGame::OnNpcNotice (scenestategame.cpp:1851, 9145, @0x141738430)
     LocalCamera = 0xE9,           // RecvOp LocalCamera (commonfiles/opcodes.h:237): CSceneStateGame::OnLocalCamera @0x14173a370 (scenestategame.cpp:6580-6588)
     BannerList = 0xB3,            // RecvOp BannerList: CAdBannerManagerCli::OnBannerList (adbannermanagercli.cpp:31, @0x14096b3a0)
-    Survival = 0x119,             // RecvOp Survival (commonfiles/opcodes.h:280): no named client handler; layouts from the recordings and the Maple2 server's SurvivalPacket
+    Survival = 0x119,             // RecvOp Survival (commonfiles/opcodes.h:280): no stock KMS handler; the restored client's CMapleSurvivalManager::OnPacket (restore maplesurvival.cpp:465)
     Mentoring = 0x10A,            // RecvOp Mentoring: CMentoringManager::OnPacket (mentoringmanager.cpp:255)
     DailyReset = 0x10B,           // no body; handlers: CQuestManager::ResetRefreshCount (questmanager_2.cpp:362, :766), UIDailyMissionDialog (uidailymissiondialog.cpp:116, :298) and other daily dialogs
     LegionBattle = 0xF4,          // RecvOp LegionBattle: CSceneStateGame::OnLegionBattle (scenestategame.cpp:8480)
@@ -389,6 +389,7 @@ public enum Outbound : ushort {
     MaidCraftItem = 0x68,       // SendOp MaidCraftItem (commonfiles/opcodes.h:409): CManufactureManager
     TreeWatering = 0xAA,        // SendOp TreeWatering (commonfiles/opcodes.h:473): StateTreeWatering
     HomeBlock = 0xC1,           // SendOp HomeBlock (commonfiles/opcodes.h:494): HomeBlockManager's list commands (KMS only)
+    MapleSurvival = 0xC2,       // the restored client's CMapleSurvivalManager sends (restore maplesurvival.h:16, MS2_SENDOP_MAPLESURVIVAL): KMS has no survival send op and SendOp ends at HomeBlock 0xC1; the Maple2 server fork takes it. GMS2 0xAC
     Microgame = 0xA8,           // SendOp::Microgame (commonfiles/opcodes.h:471): the rock paper scissors and couple dance sends (microgamemanagercli.cpp, uimicrogamerps.cpp:998) and UIRpsEventDialog's open banner (u16 0) and reward (u16 10) requests (uirpseventdialog.cpp); GMS2 0xA9
     // SendOp: the trophy dialog's sends
     ResolvePenalty = 0x44,  // SendOp ResolvePenalty (commonfiles/opcodes.h:373): CPaneltyResolveCinematicComponent's send
