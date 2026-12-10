@@ -7,7 +7,7 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// Mushking Royale: the session's <see cref="MapleSurvivalManager"/> (CMapleSurvivalManager) and the lobby UIMapleSurvivalDialog
-/// (0x4fc0, movie uimaplesurvivaldialog) as <see cref="MapleSurvivalDialogController"/>. The game menu entry 50 "survivalmap"
+/// (0x4fc0, movie uimaplesurvivaldialog) as <see cref="MapleSurvivalDialogController"/>. The game menu entry 50 "survival"
 /// toggles the lobby (the entry has no click action, so CUIService::ToggleDialog of its dialog id). The manager's state and season
 /// changes refresh an open lobby (MushkingUI Lobby_OnState / Lobby_OnSeason, the restored client's maplesurvival.cpp).
 /// </summary>

@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 namespace Ms2.Net.Tests;
 
-/// <summary>Survival (KMS 0x119, GMS2 0x11B): the restored client's CMapleSurvivalManager::OnPacket modes; the GMS2 recordings hold
+/// <summary>Survival (KMS 0x119, GMS2 0x11B): the restored client's CMapleSurvivalManager::OnPacket modes; the GMS2 sample packets hold
 /// modes 0x16, 0x17 and 0x1E. MapleSurvival (KMS 0xC2, GMS2 0xAC): the manager's requests.</summary>
 public class RcSurvivalTests {
     static ByteReader Hex(string s) => new(RcPkt.Hex(s.Replace(" ", "")));
@@ -43,7 +43,7 @@ public class RcSurvivalTests {
         Assert.That(m.Medals[1].Medals, Is.Empty);
     }
 
-    // recorded: 1362 packets, 47 bytes: season 0, active 4, no name
+    // GMS2 sample: 1362 packets, 47 bytes: season 0, active 4, no name
     [Test] public void SeasonIsIdActiveTimeNameValueAndSixMore() {
         var m = SurvivalPacket.Read(Hex("16 00000000 04" + new string('0', 82)));
         Assert.That((m.Season.Id, m.Season.Active, m.Season.Time, m.Season.Name, m.Season.Value), Is.EqualTo((0, 4, 0L, "", 0)));
@@ -107,9 +107,9 @@ public class RcSurvivalTests {
         Assert.That((f.End, f.Finished.ToArray()), Is.EqualTo((true, new long[] { 11, 12 })));
         var p = SurvivalPacket.Read(R(w => { w.WriteByte(0x15); w.WriteLong(500); w.WriteInt(6); w.WriteInt(5); }));
         Assert.That((p.Exp, p.Level, p.RewardLevel), Is.EqualTo((500L, 6, 5)));
-        Assert.That(SurvivalPacket.Read(R(w => { w.WriteByte(0x1A); w.WriteInt(19); })).Survivors, Is.EqualTo(19));
+        Assert.That(SurvivalPacket.Read(R(w => { w.WriteByte(0x1A); w.WriteInt(19); })).OwnKills, Is.EqualTo(19));
         var k = SurvivalPacket.Read(R(w => { w.WriteByte(0x1B); w.WriteInt(3); w.WriteInt(4); w.WriteByte(2); }));
-        Assert.That((k.KillCountA, k.KillCountB, k.KillCountFlag), Is.EqualTo((3, 4, false)));
+        Assert.That((k.Alive, k.Participants, k.AliveFlag), Is.EqualTo((3, 4, false)));
         Assert.That(SurvivalPacket.Read(R(w => { w.WriteByte(0x12); w.WriteInt(4); })).RewardLevel, Is.EqualTo(4));
         Assert.Throws<InvalidDataException>(() => SurvivalPacket.Read(R(w => { w.WriteByte(0x14); w.WriteBool(false); w.WriteInt(3); w.WriteLong(1); })));
     }

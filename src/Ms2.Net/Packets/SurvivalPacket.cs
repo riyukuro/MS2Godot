@@ -6,7 +6,7 @@ using Ms2.Net.Wire;
 
 namespace Ms2.Net.Packets;
 
-/// <summary>One medal (skin) row of the medal list: i32 id, i64 expiry (the recordings hold long.MaxValue).</summary>
+/// <summary>One medal (skin) row of the medal list: i32 id, i64 expiry (GMS2 packets carry long.MaxValue).</summary>
 public readonly record struct SurvivalMedal(int Id, long Expiry);
 
 /// <summary>One medal (skin) slot of the medal list: i32 equipped medal id, i32 count, then count medals.</summary>
@@ -37,7 +37,7 @@ public sealed record SurvivalKill(byte Type, string Killer, string Victim, byte 
 /// i32, i32, i64, string and seven i32.</item>
 /// <item>0x17 own record: i64, i32, u8, i64 exp, i32 level, i32, i32, i64 (the restore's m_record0, m_record1, m_1c, m_exp, m_level,
 /// m_1e, m_20, m_record7; the property names are the Maple2 server's).</item>
-/// <item>0x19 kill feed: <see cref="SurvivalKill"/>. 0x1A survivors: i32. 0x1B kill counts: i32, i32, u8 flag (== 1).</item>
+/// <item>0x19 kill feed: <see cref="SurvivalKill"/>. 0x1A own kills: i32. 0x1B alive, participants: i32, i32, u8 flag (== 1).</item>
 /// <item>0x1E medal list: u8 n, n × (i32 equipped, i32 count, count × (i32 id, i64 expiry)).</item>
 /// <item>0x1F medal added: u8 slot, i32 id, i64 expiry. 0x20 medal equipped: u8 slot, i32 id. 0x21 medal learned: u8 slot, i32 id.
 /// A slot above 2 makes the client break with the rest of the body unread (maplesurvival.cpp:654, :666, :676), and so does this read.</item>
@@ -49,7 +49,7 @@ public sealed record SurvivalPacket(byte Mode)
 {
     public const byte MatchStartedMode = 0x00, MatchCancelledMode = 0x01, MatchedMode = 0x02, MatchRefusedMode = 0x03, ReinviteMode = 0x06,
         ResultMode = 0x11, RewardLevelMode = 0x12, GameStartMode = 0x13, GameFinishMode = 0x14, ProgressMode = 0x15, SeasonMode = 0x16,
-        UpdateStatsMode = 0x17, SeasonRecordMode = 0x18, KillFeedMode = 0x19, SurvivorsMode = 0x1A, KillCountsMode = 0x1B, InStormMode = 0x1D,
+        UpdateStatsMode = 0x17, SeasonRecordMode = 0x18, KillFeedMode = 0x19, OwnKillsMode = 0x1A, AliveCountsMode = 0x1B, InStormMode = 0x1D,
         LoadMedalsMode = 0x1E, MedalAddedMode = 0x1F, MedalEquippedMode = 0x20, MedalLearnedMode = 0x21, PassGainMode = 0x23, NameSymbolMode = 0x24;
     /// <summary>The highest medal slot the client takes (modes 0x1F-0x21 break above it).</summary>
     public const int MaxMedalSlot = 2;
@@ -79,12 +79,12 @@ public sealed record SurvivalPacket(byte Mode)
     public long ExpGained { get; init; }
     /// <summary>Mode 0x19.</summary>
     public SurvivalKill Kill { get; init; }
-    /// <summary>Mode 0x1A: the survivors left.</summary>
-    public int Survivors { get; init; }
-    /// <summary>Mode 0x1B: the two counts and the flag byte == 1.</summary>
-    public int KillCountA { get; init; }
-    public int KillCountB { get; init; }
-    public bool KillCountFlag { get; init; }
+    /// <summary>Mode 0x1A: the local player's kills (the restore's m_alive).</summary>
+    public int OwnKills { get; init; }
+    /// <summary>Mode 0x1B: the players alive, the participants and the flag byte == 1 (the restore's m_killA / m_killB).</summary>
+    public int Alive { get; init; }
+    public int Participants { get; init; }
+    public bool AliveFlag { get; init; }
     /// <summary>Mode 0x1E.</summary>
     public IReadOnlyList<SurvivalMedalType> Medals { get; init; } = Array.Empty<SurvivalMedalType>();
     /// <summary>Modes 0x1F-0x21: the slot, the medal id and (0x1F) the expiry.</summary>
@@ -165,11 +165,11 @@ public sealed record SurvivalPacket(byte Mode)
             case KillFeedMode:
                 o = o with { Kill = ReadKill(r) };
                 break;
-            case SurvivorsMode:
-                o = o with { Survivors = r.ReadInt() };
+            case OwnKillsMode:
+                o = o with { OwnKills = r.ReadInt() };
                 break;
-            case KillCountsMode:
-                o = o with { KillCountA = r.ReadInt(), KillCountB = r.ReadInt(), KillCountFlag = r.ReadByte() == 1 };
+            case AliveCountsMode:
+                o = o with { Alive = r.ReadInt(), Participants = r.ReadInt(), AliveFlag = r.ReadByte() == 1 };
                 break;
             case LoadMedalsMode: {
                 int types = r.ReadByte();

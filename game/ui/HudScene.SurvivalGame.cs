@@ -41,23 +41,24 @@ public partial class HudScene
         Action onStart = OnSurvivalGameStart;
         Action<bool> onFinish = OnSurvivalGameFinish;
         Action<SurvivalKill> onKill = k => EnsureSurvivalKillLog(m).AddKill(k.Killer, k.Victim);
-        Action onAlive = () => SurvivalKillLog?.RefreshStatus();
+        Action onOwnKills = () => SurvivalKillLog?.RefreshStatus();
         Action<bool> onCounts = _ => SurvivalKillLog?.RefreshStatus();
         m.ResultReceived += onResult;
         m.GameStarted += onStart;
         m.GameFinished += onFinish;
         m.Killed += onKill;
-        m.SurvivorsChanged += onAlive;
-        m.KillCountsChanged += onCounts;
+        m.OwnKillsChanged += onOwnKills;
+        m.AliveCountsChanged += onCounts;
         unwatchSurvivalGame = () =>
         {
             m.ResultReceived -= onResult;
             m.GameStarted -= onStart;
             m.GameFinished -= onFinish;
             m.Killed -= onKill;
-            m.SurvivorsChanged -= onAlive;
-            m.KillCountsChanged -= onCounts;
+            m.OwnKillsChanged -= onOwnKills;
+            m.AliveCountsChanged -= onCounts;
             DropSurvivalMovie(ref survivalKillLogMovie);
+            survivalResult?.RestoreHud();      // a result window dropped without its close keeps nothing hidden
             DropSurvivalMovie(ref survivalResultMovie);
             DropSurvivalMovie(ref survivalObserverMovie);
             survivalKillLog = null;
@@ -249,6 +250,20 @@ public partial class HudScene
             Watch = id => Net.LiveSession.Instance?.SendMinigame(new SpectateMushtopiaWatch(id)),
             // vfunc_67 (survivalgameresultdialog.cpp:202-215): RequestMoveField u8 1.
             Leave = () => Net.LiveSession.Instance?.SendTalk(new RequestMoveFieldLeave()),
+            // slot 8 (GMS 0x899ef0) / vfunc_67 (0x899f60): the main player info (hide reason 8), the game menu and the quest guide
+            ShowHud = show =>
+            {
+                playerInfo?.SetHideReason(StateObserverController.MainPlayerInfoHideMask, show);
+                if (gameMenuMovie != null && IsInstanceValid(gameMenuMovie)) gameMenuMovie.Visible = show;
+                if (questGuide != null && IsInstanceValid(questGuide)) questGuide.Visible = show;
+            },
+            // chosen here: the trigger timer (0x4e95) countdown under the result header
+            CountdownShown = () => triggerTimerMovie != null && IsInstanceValid(triggerTimerMovie) && triggerTimer is { IsClosed: false }
+                && triggerTimerMovie.Visible,
+            ShowCountdown = show =>
+            {
+                if (triggerTimerMovie != null && IsInstanceValid(triggerTimerMovie)) triggerTimerMovie.Visible = show;
+            },
         };
         c.Unloaded += () => { if (survivalResult == c) DropSurvivalMovie(ref survivalResultMovie); };
         return c;

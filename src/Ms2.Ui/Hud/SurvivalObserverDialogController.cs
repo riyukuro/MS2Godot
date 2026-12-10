@@ -1,3 +1,5 @@
+using Ms2.Quest;
+
 namespace Ms2.Ui.Hud;
 
 /// <summary>
@@ -41,6 +43,9 @@ public sealed class SurvivalObserverDialogController : UiController
     public Func<int> FieldId = () => 0;
     /// <summary>The local player is in the observer state (PCBase::GetCurStateId == 0x3f).</summary>
     public Func<bool> Observing = () => false;
+    /// <summary>The game is a squad game: GMS 0x89ccc0 tests the flag at 0x4ab450, most likely the team mode (the squad text exists
+    /// only under feature SurvivalContentsTeam). STILL-OPEN: squad registration is not ported, so this stays false.</summary>
+    public Func<bool> SquadGame = () => false;
 
     string name = "", message = "";        // m_strName, m_strMessage
     long leaveAt;                          // m_dwLeaveAt (0: off)
@@ -129,14 +134,21 @@ public sealed class SurvivalObserverDialogController : UiController
         if (Loaded) Host.Invoke(Host.Entity, "setGameMessage", message);
     }
 
-    /// <summary>OnGameFinish (GMS 0x89ccc0, Observer_OnGameFinish on mode 0x14): while open the leave timer starts; a watcher whose
-    /// squad is still in gets s_maple_survival_squad_finish_observer in the window, else the notice s_maple_survival_finish_observer.</summary>
+    /// <summary>
+    /// OnGameFinish (GMS 0x89ccc0, Observer_OnGameFinish on mode 0x14): while open the leave timer starts. In a squad game (the
+    /// GMS flag 0x4ab450, <see cref="SquadGame"/>) a watcher in the finish list gets s_maple_survival_squad_finish_observer
+    /// ("{0} wins!") in the window; otherwise, or when the data has no squad text (KMS), the notice
+    /// s_maple_survival_finish_observer ("{0} is the last Mapler standing!..."). The local id in the list alone does not pick the
+    /// squad text: the end packet lists the fallen too. Chosen here: {0} is the watched player's name (<see cref="PlayerName"/>),
+    /// the last one standing when the game ends; the restore passes the texts unformatted (survivalobserverdialog.cpp:188-199).
+    /// </summary>
     public void OnGameFinish(bool localIn)
     {
         if (!open) return;
         leaveAt = NowMs() + LeaveDelayMs;
         if (leaveAt == 0) leaveAt = 1;
-        if (localIn) SetGameMessage(CommonByKey(SquadFinishKey));
-        else Notice(CommonByKey(FinishKey));
+        var squad = localIn && SquadGame() ? CommonByKey(SquadFinishKey) ?? "" : "";
+        if (squad.Length == 0) Notice(ClientFormat.Format(CommonByKey(FinishKey) ?? "", name));
+        else SetGameMessage(ClientFormat.Format(squad, name));
     }
 }

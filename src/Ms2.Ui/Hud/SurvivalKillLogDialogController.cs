@@ -129,12 +129,12 @@ public sealed class SurvivalKillLogDialogController : UiController
         if (ownKill || ownDeath) Sound(KillPlayerSound);
     }
 
-    /// <summary>RefreshStatus (GMS 0x89c2a0): setStatus(the 0x1b first count, its second count, the 0x1a count). The movie shows the
-    /// first as the survivors and the third (below 65535) as the own kills.</summary>
+    /// <summary>RefreshStatus (GMS 0x89c2a0): setStatus(alive, participants, own kills), i.e. the restore's m_killA, m_killB, m_alive.
+    /// The movie shows the first as the survivors and the third (below 65535) as the own kills.</summary>
     public void RefreshStatus()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "setStatus", Survival.KillCountA, Survival.KillCountB, Survival.Survivors);
+        Host.Invoke(Host.Entity, "setStatus", Survival.Alive, Survival.Participants, Survival.OwnKills);
     }
 
     /// <summary>SetVisiblePlayInfo (GMS 0x89c500): kept, then "setVisiblePlayInfo".</summary>

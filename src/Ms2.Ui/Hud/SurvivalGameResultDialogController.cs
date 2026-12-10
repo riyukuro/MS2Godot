@@ -65,10 +65,24 @@ public sealed class SurvivalGameResultDialogController : UiController
     public Action HidePlayInfo = () => { };
     /// <summary>RequestMoveField u8 1 (leave the field).</summary>
     public Action Leave = () => { };
+    /// <summary>
+    /// The HUD windows under the result window, shown (true) or hidden (false). Show(bool) slot 8 (GMS 0x899ef0) hides them
+    /// when the window shows: the main player info SetHideReason(8, false) (GMS id 0x4e60, RTTI UIMainPlayerInfo; KMS 0x4e5f),
+    /// the game menu 0x4e28 and the quest guide 0x4e43 Show(false); vfunc_67 (GMS 0x899f60) shows the same three again before
+    /// its leave check. The restore leaves this out (survivalgameresultdialog.cpp:201-202).
+    /// </summary>
+    public Action<bool> ShowHud = _ => { };
+    /// <summary>The trigger timer (UITriggerTimerDialog 0x4e95) is open and shown: the field countdown, which the map's trigger
+    /// keeps after the end and which draws over the result header.</summary>
+    public Func<bool> CountdownShown = () => false;
+    /// <summary>The trigger timer shown (true) or hidden (false). Chosen here: GMS slot 8 does not hide it (only the three windows
+    /// of <see cref="ShowHud"/>); the result window hides an open countdown and shows it again on close.</summary>
+    public Action<bool> ShowCountdown = _ => { };
 
     readonly object[] slots = new object[SlotCount];
     readonly int[] itemIds = new int[SlotCount], ranks = new int[SlotCount];
     bool watching, pending;
+    bool hudHidden, countdownHidden;       // slot 8's hide is on; the countdown was open and hidden by it
     int fieldId;
 
     /// <summary>m_bWatching: OnWatch closed the window (no leave).</summary>
@@ -102,11 +116,20 @@ public sealed class SurvivalGameResultDialogController : UiController
         }
     }
 
-    /// <summary>OnShow (GMS 0x89b290 with its caller 0x6e3110's open): the field id kept, watching cleared, then Populate.</summary>
+    /// <summary>OnShow (GMS 0x89b290 with its caller 0x6e3110's open): the field id kept, watching cleared, then Populate. The
+    /// open's Show(true) (slot 8, GMS 0x899ef0) hides the HUD under the window once per open (<see cref="ShowHud"/>, and the
+    /// countdown, chosen here).</summary>
     public void Show()
     {
         fieldId = FieldId();
         watching = false;
+        if (!hudHidden)
+        {
+            hudHidden = true;
+            ShowHud(false);
+            countdownHidden = CountdownShown();
+            if (countdownHidden) ShowCountdown(false);
+        }
         Populate();
     }
 
@@ -144,16 +167,29 @@ public sealed class SurvivalGameResultDialogController : UiController
         return true;
     }
 
-    /// <summary>vfunc_26 (GMS 0x899e50) drops the slots; vfunc_67 (GMS 0x899f60): unless watching, a local player still in the
-    /// result's field sends RequestMoveField 1.</summary>
+    /// <summary>vfunc_26 (GMS 0x899e50) drops the slots; vfunc_67 (GMS 0x899f60) shows the hidden HUD again, then, unless
+    /// watching, a local player still in the result's field sends RequestMoveField 1.</summary>
     public override void Close()
     {
         bool wasOpen = !CloseAsked;      // a close still tweening counts as closed: one leave per open
         Array.Clear(slots); Array.Clear(itemIds); Array.Clear(ranks);
         base.Close();
+        RestoreHud();
         if (!wasOpen || watching) return;
         if (!HasLocalPlayer() || FieldId() != fieldId) return;
         Leave();
+    }
+
+    /// <summary>vfunc_67's first part (GMS 0x899f60): the HUD hidden by <see cref="Show"/> shown again, before the leave check; the
+    /// countdown only if it was open and hidden here (a closed one is not opened again). Also for a window dropped without its
+    /// close (the HUD's teardown).</summary>
+    public void RestoreHud()
+    {
+        if (!hudHidden) return;
+        hudHidden = false;
+        ShowHud(true);
+        if (countdownHidden) ShowCountdown(true);
+        countdownHidden = false;
     }
 
     /// <summary>The headline key by rank (GMS 0x89a4d0): 1 victory, 2..<see cref="TopN"/> top n, else etc.</summary>

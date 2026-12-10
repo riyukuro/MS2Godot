@@ -161,7 +161,9 @@ public sealed class GameMenuTable
         new(47, "rps", "$s_gamemenu_popup_rps", "s_tooltip_gamemenu_rps", "", 0, 0x4f5f, 0, Action: "FUN_14193d250"),
         new(48, "characterSelect", "$s_gamemenu_popup_characterselect", "s_tooltip_gamemenu_characterselect", "", 0, 0, 0, Action: GameMenuActions.SelectCharacter),
         new(49, "end", "$s_gamemenu_popup_end", "s_tooltip_gamemenu_end", "", 0, 0, 0, Action: GameMenuActions.GameEnd),
-        new(50, "survivalmap", "$s_maple_survival_title", "s_tooltip_gamemenu_survival", "", 0, 0x4fc0, 0),
+        // the icon symbol is export_common_menu_survival (commonResource has no export_common_menu_survivalmap; the xml id
+        // "SurvivalMap" maps through Ids)
+        new(50, "survival", "$s_maple_survival_title", "s_tooltip_gamemenu_survival", "", 0, 0x4fc0, 0),
         new(51, "adventure_level", "$s_gamemenu_popup_adventure_level", "s_tooltip_gamemenu_adventure_level", "", 0, 0x4f67, 0),
         new(52, "world_champion", "$s_gamemenu_popup_world_champion", "s_tooltip_gamemenu_world_champion", "", 0, 0, 199, Action: "SendWorldChampionMode8"),
         new(53, "cashAttend", "$s_gamemenu_popup_cashAttend", "s_tooltip_gamemenu_cashAttend", "", 0, 0x4eb9, 0, Action: "FUN_14193d560"),

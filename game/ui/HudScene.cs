@@ -4558,8 +4558,12 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == ManufactureStatusController.UiId) ToggleManufactureStatus();   // key row 400019
         else if (id == VipDialogController.UiId) ToggleVip();   // entry 23 "vip", key row 400026
         else if (id == CashShopDialogController.UiId) ToggleCashShop();   // entry 16 "cashshop", key row 400017
-        else if (id == MapleSurvivalDialogController.UiId) ToggleMapleSurvival();   // entry 50 "survivalmap"
+        else if (id == MapleSurvivalDialogController.UiId) ToggleMapleSurvival();   // entry 50 "survival"
+        else if (unhandledMenuIds.Add(id))   // a dialog this HUD does not have (the pass window 0x4fc1): said once, no fallback
+            GD.Print($"game menu: 0x{id:x} not handled ({(GameMenuBindings.KeyOnlyNotPorted.TryGetValue(id, out var why) ? why : "not listed")})");
     }
+
+    readonly HashSet<int> unhandledMenuIds = new();
 
     // ---- character window: uimyinfodialog run by its own ActionScript, UIMyInfoDialog's C++ side as MyInfoController --
 

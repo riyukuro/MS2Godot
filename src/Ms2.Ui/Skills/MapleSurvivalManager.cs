@@ -38,11 +38,12 @@ public sealed class MapleSurvivalManager
     public SurvivalPacket Result { get; private set; }
     /// <summary>m_season (mode 0x16 with active 1).</summary>
     public SurvivalSeason Season { get; private set; }
-    /// <summary>m_alive (mode 0x1a), m_killA / m_killB and the flag (mode 0x1b).</summary>
-    public int Survivors { get; private set; }
-    public int KillCountA { get; private set; }
-    public int KillCountB { get; private set; }
-    public bool KillCountFlag { get; private set; }
+    /// <summary>The own kills (mode 0x1a, the restore's m_alive), the players alive and the participants with the flag (mode 0x1b,
+    /// the restore's m_killA / m_killB).</summary>
+    public int OwnKills { get; private set; }
+    public int Alive { get; private set; }
+    public int Participants { get; private set; }
+    public bool AliveFlag { get; private set; }
     /// <summary>m_passGain (mode 0x23).</summary>
     public IReadOnlyList<int> PassGain { get; private set; } = new int[4];
 
@@ -104,9 +105,9 @@ public sealed class MapleSurvivalManager
     /// <summary>KillLog_OnKill (mode 0x19).</summary>
     public event Action<SurvivalKill> Killed;
     /// <summary>KillLog_OnAlive (mode 0x1a).</summary>
-    public event Action SurvivorsChanged;
+    public event Action OwnKillsChanged;
     /// <summary>KillLog_OnCounts (mode 0x1b).</summary>
-    public event Action<bool> KillCountsChanged;
+    public event Action<bool> AliveCountsChanged;
     /// <summary>RefreshSkins (GMS 0x6e2810: Pass_OnSkins, Skin_OnSkins).</summary>
     public event Action SkinsChanged;
 
@@ -261,15 +262,15 @@ public sealed class MapleSurvivalManager
                 if (killFeed.Count > KillFeedMax) killFeed.RemoveAt(0);
                 Killed?.Invoke(p.Kill);
                 break;
-            case SurvivalPacket.SurvivorsMode:
-                Survivors = p.Survivors;
-                SurvivorsChanged?.Invoke();
+            case SurvivalPacket.OwnKillsMode:
+                OwnKills = p.OwnKills;
+                OwnKillsChanged?.Invoke();
                 break;
-            case SurvivalPacket.KillCountsMode:
-                KillCountA = p.KillCountA;
-                KillCountB = p.KillCountB;
-                KillCountFlag = p.KillCountFlag;
-                KillCountsChanged?.Invoke(p.KillCountFlag);
+            case SurvivalPacket.AliveCountsMode:
+                Alive = p.Alive;
+                Participants = p.Participants;
+                AliveFlag = p.AliveFlag;
+                AliveCountsChanged?.Invoke(p.AliveFlag);
                 break;
             case SurvivalPacket.InStormMode:
             {

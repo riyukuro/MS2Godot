@@ -136,10 +136,10 @@ public class SurvivalGameDialogTests
     {
         var r = OpenKillLog();
         Action refresh = r.C.RefreshStatus;
-        r.M.SurvivorsChanged += refresh;
-        r.M.KillCountsChanged += _ => refresh();
-        r.M.Apply(new SurvivalPacket(SurvivalPacket.KillCountsMode) { KillCountA = 17, KillCountB = 3 });
-        r.M.Apply(new SurvivalPacket(SurvivalPacket.SurvivorsMode) { Survivors = 2 });
+        r.M.OwnKillsChanged += refresh;
+        r.M.AliveCountsChanged += _ => refresh();
+        r.M.Apply(new SurvivalPacket(SurvivalPacket.AliveCountsMode) { Alive = 17, Participants = 3 });
+        r.M.Apply(new SurvivalPacket(SurvivalPacket.OwnKillsMode) { OwnKills = 2 });
         // setStatus(the 0x1b first count, its second, the 0x1a count): the first is the survivor text, the third the own kills.
         Assert.That(r.Text("m_textSurvivor"), Is.EqualTo("17"));
         Assert.That(r.Text("m_textKilledByMe"), Is.EqualTo("2"));
@@ -161,6 +161,8 @@ public class SurvivalGameDialogTests
         public readonly List<string> Notices = new();
         public int Leaves, HiddenPlayInfo, Field = 2000;
         public long Killer = KillerChar;
+        public readonly List<bool> Hud = new(), Countdown = new();
+        public bool CountdownOpen = true;
         public string Text(string path)
         {
             object o = Host.Entity;
@@ -175,11 +177,11 @@ public class SurvivalGameDialogTests
         }
     }
 
-    static ResultRig OpenResult(bool observer = true, int items = 2)
+    static ResultRig OpenResult(bool observer = true, int items = 2, bool countdown = true)
     {
         var (packs, src) = Data();
         var model = new UiModel(new GameTables(packs, "en"));
-        var r = new ResultRig { M = new MapleSurvivalManager() };
+        var r = new ResultRig { M = new MapleSurvivalManager(), CountdownOpen = countdown };
         r.C = new SurvivalGameResultDialogController(r.M)
         {
             CommonByKey = k => model.Tables.Common(k),
@@ -192,6 +194,9 @@ public class SurvivalGameDialogTests
             HidePlayInfo = () => r.HiddenPlayInfo++,
             Watch = id => r.Sent.Add(new SpectateMushtopiaWatch(id)),
             Leave = () => r.Leaves++,
+            ShowHud = r.Hud.Add,
+            CountdownShown = () => r.CountdownOpen,
+            ShowCountdown = r.Countdown.Add,
         };
         var values = new int[16];
         values[SurvivalGameResultDialogController.Record4] = 20;
@@ -275,6 +280,36 @@ public class SurvivalGameDialogTests
     }
 
     [Test]
+    [GameData]
+    public void TheResultHidesTheHudAndTheCountdownUntilItCloses()
+    {
+        var r = OpenResult();
+        Assert.That(r.Hud, Is.EqualTo(new[] { false }), "slot 8 Show hides the player info, game menu and quest guide");
+        Assert.That(r.Countdown, Is.EqualTo(new[] { false }), "the open countdown hides under the result window");
+        r.C.Show();
+        Assert.That(r.Hud, Has.Count.EqualTo(1), "a second result packet hides nothing twice");
+        r.C.OnCallback("OnExit", Array.Empty<object>());
+        Assert.That(r.Hud, Is.EqualTo(new[] { false, true }), "vfunc_67 shows them again");
+        Assert.That(r.Countdown, Is.EqualTo(new[] { false, true }));
+        r.C.Close();
+        Assert.That(r.Hud, Has.Count.EqualTo(2), "a second close shows nothing twice");
+
+        var watch = OpenResult();
+        watch.C.OnWatch();
+        Assert.That(watch.Hud, Is.EqualTo(new[] { false, true }), "the watch close shows them again too");
+    }
+
+    [Test]
+    [GameData]
+    public void AClosedCountdownIsNotReopenedByTheResult()
+    {
+        var r = OpenResult(countdown: false);
+        r.C.OnCallback("OnExit", Array.Empty<object>());
+        Assert.That(r.Countdown, Is.Empty, "no countdown was open: nothing is hidden or shown");
+        Assert.That(r.Hud, Is.EqualTo(new[] { false, true }));
+    }
+
+    [Test]
     public void TheWatchRequestIsModeZeroAndTheCharacter()
     {
         var p = new SpectateMushtopiaWatch(0x0102030405060708);
@@ -291,7 +326,10 @@ public class SurvivalGameDialogTests
         public (string Text, Action Ok)? Asked;
         public long Now = 1000;
         public int Field = 2000;
-        public bool Observing = true;
+        public bool Observing = true, Squad;
+        public readonly Dictionary<string, string> Texts = new();
+        public Func<string, string> Common;
+        public UiModel Model;
         public string Message => Rt.ToString(Host.Get(Host.Child("m_gameMessage"), "text"));
         public string Target => Rt.ToString(Host.Get(Host.Entity, "m_targetName"));
     }
@@ -303,8 +341,9 @@ public class SurvivalGameDialogTests
         var r = new ObserverRig();
         r.C = new SurvivalObserverDialogController
         {
-            CommonByKey = k => "<" + k + ">",
+            CommonByKey = k => r.Common != null ? r.Common(k) : r.Texts.TryGetValue(k, out var t) ? t : "<" + k + ">",
             Notice = r.Notices.Add,
+            SquadGame = () => r.Squad,
             AskExit = (t, ok) => r.Asked = (t, ok),
             Stop = () => r.Calls.Add("stop"),
             Leave = () => r.Calls.Add("leave"),
@@ -314,6 +353,7 @@ public class SurvivalGameDialogTests
         };
         r.C.OnOpen(Killer);
         if (load) r.Host = Load(r.C, model, src);
+        r.Model = model;
         return r;
     }
 
@@ -359,8 +399,8 @@ public class SurvivalGameDialogTests
         var r = OpenObserver();
         r.C.OnGameFinish(localIn: true);
         Assert.That(r.C.LeaveTimerOn, Is.True);
-        Assert.That(r.Message, Is.EqualTo("<" + SurvivalObserverDialogController.SquadFinishKey + ">"), "the own squad still in: the HUD message");
-        Assert.That(r.Notices, Is.Empty);
+        Assert.That(r.Notices, Is.EqualTo(new[] { "<" + SurvivalObserverDialogController.FinishKey + ">" }), "no squad game: the notice");
+        Assert.That(r.Message, Is.Empty);
         r.Now += SurvivalObserverDialogController.LeaveDelayMs - 1;
         r.C.Tick();
         Assert.That(r.Calls, Is.Empty, "not due yet");
@@ -380,6 +420,72 @@ public class SurvivalGameDialogTests
         Assert.That(r.Notices, Is.EqualTo(new[] { "<" + SurvivalObserverDialogController.FinishKey + ">" }));
         Assert.That(r.Message, Is.Empty);
         Assert.That(r.C.LeaveTimerOn, Is.True);
+    }
+
+    [Test]
+    [GameData]
+    public void TheSoloFinishNoticeNamesTheWinner()
+    {
+        var r = OpenObserver();
+        r.Texts[SurvivalObserverDialogController.FinishKey] = "{0} is the last Mapler standing!";
+        r.C.OnGameFinish(localIn: false);
+        Assert.That(r.Notices, Is.EqualTo(new[] { Killer + " is the last Mapler standing!" }));
+        Assert.That(r.Message, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheOwnIdInTheFinishListIsNoSquadGame()
+    {
+        // the fork's end packet lists the fallen too, so a fallen solo watcher is in the list: still the solo notice
+        var r = OpenObserver();
+        r.Texts[SurvivalObserverDialogController.FinishKey] = "{0} is the last Mapler standing!";
+        r.Texts[SurvivalObserverDialogController.SquadFinishKey] = "{0} wins!";
+        r.C.OnGameFinish(localIn: true);
+        Assert.That(r.Notices, Is.EqualTo(new[] { Killer + " is the last Mapler standing!" }));
+        Assert.That(r.Message, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void ASquadGameWithoutTheSquadTextFallsBackToTheNotice()
+    {
+        var r = OpenObserver();
+        r.Squad = true;
+        r.Texts[SurvivalObserverDialogController.FinishKey] = "{0} is the last Mapler standing!";
+        r.Texts[SurvivalObserverDialogController.SquadFinishKey] = "";
+        r.C.OnGameFinish(localIn: true);
+        Assert.That(r.Notices, Is.EqualTo(new[] { Killer + " is the last Mapler standing!" }));
+        Assert.That(r.Message, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void ASquadGameShowsTheSquadTextInTheHud()
+    {
+        var r = OpenObserver();
+        r.Squad = true;
+        r.Texts[SurvivalObserverDialogController.SquadFinishKey] = "{0} wins!";
+        r.C.OnGameFinish(localIn: true);
+        Assert.That(r.Message, Is.EqualTo(Killer + " wins!"));
+        Assert.That(r.Notices, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheDataFinishTextsAreFilled()
+    {
+        // the data set's own texts: KMS has no squad key (the notice), GMS2 has "{0} wins!" (the HUD message)
+        foreach (var squad in new[] { false, true })
+        {
+            var r = OpenObserver();
+            r.Common = k => r.Model.Tables.Common(k);
+            r.Squad = squad;
+            r.C.OnGameFinish(localIn: true);
+            var shown = r.Notices.Append(r.Message).Where(t => t.Length != 0).ToList();
+            Assert.That(shown, Has.Count.EqualTo(1), $"squad {squad}: one text, notice or HUD message");
+            Assert.That(shown[0], Does.Contain(Killer).And.Not.Contain("{0}"), $"squad {squad}");
+        }
     }
 
     [Test]
