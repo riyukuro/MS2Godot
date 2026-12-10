@@ -224,7 +224,14 @@ public static class FieldLights
                 if (node != null) { node.QueueFree(); node = null; }
                 continue;
             }
-            if (node != null && copies.Same(i)) continue;
+            // a night lamp light (the day and night cycle's, FieldLight.Night) sits at the lamp's head, inside the lamp's
+            // own parts: traced shadows would shut it in, and its raster form casts none either
+            bool shadow = !(current != null && i < current.Lights.Count && current.Lights[i].Night);
+            if (node != null && copies.Same(i))
+            {
+                if (node.ShadowEnabled != shadow) node.ShadowEnabled = shadow;
+                continue;
+            }
             copies.Keep(i);
             float C = R(1, 3), L = R(2, 3), Q = R(3, 3);
             double D(double x)   // the distance where 1 / max(1, C + L d + Q d^2) = x
@@ -251,7 +258,6 @@ public static class FieldLights
             if (node == null)
             {
                 node = spot ? new SpotLight3D { SpotAngleAttenuation = 1f } : new OmniLight3D();
-                node.ShadowEnabled = true;
                 node.LightSize = 10f;
                 parent.AddChild(node);
                 made++;
@@ -272,6 +278,7 @@ public static class FieldLights
                 o.OmniAttenuation = (float)decay;
                 o.GlobalPosition = pos;
             }
+            node.ShadowEnabled = shadow;
             node.LightColor = new Color(r / maxc, g / maxc, b / maxc);
             node.LightEnergy = (float)energy;
         }

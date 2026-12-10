@@ -387,9 +387,18 @@ void fragment() {
 	vec3 w = ms2_ambient + ms2_sun_color;
 	vec3 m = mix(dif, (ms2_ambient * amb + ms2_sun_color * dif) / max(w, vec3(1e-4)), step(vec3(1e-4), w));
 	ALBEDO = clamp(ms2_rt_lin(m * t.rgb), 0.0, 1.0);
+	// the day and night cycle's terms as in the raster form below: the lamp part's night glow and the env highlight's
+	// tone (per-vertex lit copies only; the per-pixel ones took the sun's specular, which carries the cycle's tint)
+	if (per_vertex()) {
+		spec *= ms2_env_tone;
+	}
 	vec3 e = emissive * t.rgb + spec;
 	if (has_glow) {
 		e += texture(glow_tex, glow_uv).rgb;
+	}
+	if (night_glow.x > 0.0 && ms2_night_glow > 0.0) {
+		float nm = night_glow.y < 0.0 ? 1.0 : smoothstep(night_glow.y, night_glow.z, max(max(t.r, t.g), t.b));
+		e += t.rgb * (night_glow.x * ms2_night_glow * nm);
 	}
 	EMISSION = ms2_rt_lin(e);
 	ROUGHNESS = 1.0;
