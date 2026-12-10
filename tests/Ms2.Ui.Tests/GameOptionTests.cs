@@ -103,6 +103,8 @@ public class GameOptionTests
         public void SetMouseControl(bool on) => Log.Add("mouse " + on);
         public void ResetUiLayout() => Log.Add("layout");
         public void UiScaleChanged(float s) { }
+        public float MinUi = 0.8f;
+        public float MinUiScale => MinUi;
         public void ApplyStatus(GameOption.Status s) => Log.Add("status");
         public void SendRideMode(bool d) => Log.Add("ride " + d);
     }
@@ -500,5 +502,21 @@ public class GameOptionTests
         if (p.RT.GetProperty(o, Name.Public("name")) as string == name) return o;
         if (o is AsContainer c) foreach (var k in c.Children) if (FindNamed(p, k, name) is { } f) return f;
         return null;
+    }
+
+    /// <summary>The real movie's slider runs 80..120 on a window that allows no smaller option than 0.8; a stored 0.5 (chosen
+    /// on a wide window) is cut to 120 there. The page must still read back as unchanged and keep 0.5, and a wide window's
+    /// range reaches 150.</summary>
+    [TestCase(0.8f, 0.5f, 0.5f, 120f)]
+    [TestCase(0.5f, 0.5f, 0.5f, 150f)]
+    [TestCase(0.8f, 1.0f, 1.0f, 100f)]
+    [TestCase(0.64f, 0.65f, 0.65f, 135f)]
+    [GameData]
+    public void AnUntouchedUiScaleSliderKeepsTheStoredOption(float minUi, float option, float kept, float shown)
+    {
+        var (h, host) = Load(2, setup: x => { x.MinUi = minUi; x.Opt.InterfaceOption.UIScale = option; });
+        Assert.That(host.Movie.GetValue("m_sliderUI"), Is.EqualTo(shown));
+        Assert.That(host.Dialog.IsNoPageChanged(), Is.True, "nothing was touched");
+        Assert.That(((Ms2.Formats.Options.InterfaceOptionPage)host.Dialog.GetPageByIndex(2)).State.UIScale, Is.EqualTo(kept).Within(1e-5f));
     }
 }

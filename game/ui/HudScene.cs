@@ -529,6 +529,7 @@ public partial class HudScene : Node, IUiStageHost
             if (m != null && m.IsInsideTree()) resizing.Add(m);
         var before = new (double W, double H)[resizing.Count];
         for (int i = 0; i < resizing.Count; i++) before[i] = resizing[i].ResizeViewport(window);   // ResizeMovies
+        optionDialog?.RefreshScaleRange();      // an open Interface tab: the UI scale slider's range follows the window
         damageEffect?.Align(window);
         playerNameTag?.Resize(window);
         playerBar?.Resize(window);

@@ -33,6 +33,48 @@ public class GameOptionTests
         Assert.That(GameOption.IsCurrent(Doc("<ms2/>")), Is.False);
     }
 
+    /// <summary>The client keeps the UI scale in 0.8..1.2; a window wider than 2400 lets the option go lower, down to 0.5 at 3840
+    /// (the stage stays 1920 wide), and the file may hold what was chosen. Up to 2400 wide the floor is the client's 0.8.</summary>
+    [TestCase(1024f, 0.8f)]
+    [TestCase(1920f, 0.8f)]
+    [TestCase(2400f, 0.8f)]
+    [TestCase(2560f, 0.75f)]
+    [TestCase(3000f, 0.64f)]
+    [TestCase(3840f, 0.5f)]
+    [TestCase(7680f, 0.5f)]
+    public void MinimumOptionFollowsTheWindowWidth(float width, float min) =>
+        Assert.That(GameOption.Interface.MinScaleFor(width), Is.EqualTo(min).Within(1e-5f));
+
+    /// <summary>What the movies are drawn with: the stored option, not below the window's floor.</summary>
+    [TestCase(0.5f, 1920f, 0.8f)]
+    [TestCase(0.5f, 3840f, 0.5f)]
+    [TestCase(0.6f, 3000f, 0.64f)]
+    [TestCase(1.0f, 3840f, 1.0f)]
+    [TestCase(1.2f, 1280f, 1.2f)]
+    [TestCase(0.9f, 1920f, 0.9f)]
+    public void TheDrawnOptionIsTheStoredOneNotBelowTheWindowsFloor(float stored, float width, float drawn) =>
+        Assert.That(GameOption.Interface.EffectiveScale(stored, width), Is.EqualTo(drawn).Within(1e-5f));
+
+    /// <summary>GetMovieScale (uiservice.cpp:1195/2840, FUN_141276490 with the option): what the movies that pass their stage size
+    /// (npc talk, cut scene, job change, massive event) are told. It matches the scale the other movies are drawn with, 1 / this.</summary>
+    [TestCase(1.0f, 1920f, 1.0f)]
+    [TestCase(0.5f, 1920f, 0.8f)]
+    [TestCase(0.5f, 3840f, 0.5f)]
+    [TestCase(1.0f, 3840f, 1.0f)]
+    [TestCase(1.0f, 1280f, 1.43333f)]
+    [TestCase(0.9f, 1280f, 1.29f)]
+    [TestCase(0.5f, 1280f, 1.14667f)]
+    public void TheMovieScaleCarriesTheEffectiveOption(float stored, float width, float scale) =>
+        Assert.That(GameOption.Interface.MovieScale(stored, width), Is.EqualTo(scale).Within(1e-4f));
+
+    [TestCase("0.6", 0.6f)]
+    [TestCase("0.3", 0.5f)]
+    [TestCase("1.5", 1.2f)]
+    [TestCase("junk", 0.8f)]
+    [TestCase("0.8", 0.8f)]
+    public void FileKeepsTheOptionDownToHalf(string text, float expected) =>
+        Assert.That(Loaded($@"<ms2><interface UIScale=""{text}""/></ms2>").InterfaceOption.UIScale, Is.EqualTo(expected).Within(1e-5f));
+
     [Test]
     public void ReadHelpersFollowTinyXml()
     {

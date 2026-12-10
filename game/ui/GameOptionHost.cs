@@ -359,6 +359,7 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     /// <summary>CGameOptionInterface::vfunc_11 (@0x141256b50, gameoptionstruct.cpp:396-401): applies the new UI scale and
     /// triggers entity layout refresh only when the clamped scale actually changed.</summary>
     public Action<float> UiScaleApplied;
+    public float MinUiScale => UiScale.MinOptionNow();
     public void UiScaleChanged(float scale)
     {
         if (UiScale.SetOptionScale(scale))
