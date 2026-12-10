@@ -134,6 +134,18 @@ public partial class FieldCubesCheck : Node3D
             var b = cubes?.NodeAt(on)?.Transform.Basis ?? Basis.Identity;
             Expect(Mathf.Abs(b.X.Y) > 0.99f, $"turned node basis x {b.X} after the 200 ms turn");
         }));
+        // a replace is a new entity: CCubeMotionManager::Update finds no entity for the old turn and drops it
+        // (cubemotionmanager.cpp:241-327), so a cube replaced mid-turn stands at its own rotation, not the old turn's end
+        steps.Add(("replace mid-turn", () =>
+        {
+            cells.Rotate(on, 180);
+            cells.Replace(on, Item(Preset2), Exists, 0);
+            settleAt = Time.GetTicksMsec() + 300;
+        }, () =>
+        {
+            var b = cubes?.NodeAt(on)?.Transform.Basis ?? new Basis(Vector3.Up, 1f);
+            Expect(b.X.X > 0.99f && Mathf.Abs(b.X.Y) < 0.01f, $"cube replaced mid-turn stands at rotation 0 (basis x {b.X})");
+        }));
         steps.Add(("nif", () => cells.Place(nif, Item(NifItem), Exists, 0), () =>
         {
             var body = cubes?.BodyAt(nif);

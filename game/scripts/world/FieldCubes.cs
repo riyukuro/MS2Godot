@@ -388,6 +388,9 @@ public sealed partial class FieldCubes : Node
 
     void Remove(int key)
     {
+        // the cube's turn goes with it: a replace is a new entity, whose turn CCubeMotionManager::Update drops
+        // (cubemotionmanager.cpp:241-327); a rotate reads its from before this and starts a new turn after
+        turns.Remove(key);
         RemoveAnimatedCube(key);
         if (!placed.Remove(key, out var p)) return;
         if (p.Node != null) { p.Node.GetParent()?.RemoveChild(p.Node); p.Node.QueueFree(); }   // a KFM actor sits under the actor parent
