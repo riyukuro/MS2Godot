@@ -568,6 +568,13 @@ public sealed partial class GameTables
     /// <summary>Exp needed from <paramref name="level"/> to the next level; 0 = unknown level.</summary>
     public long NextExp(int level) => nextExp.TryGetValue(level, out var v) ? v : 0;
     public int MaxLevel => nextExp.Count == 0 ? 0 : nextExp.Keys.Max();
+    MapleSurvivalTable mapleSurvival;
+    /// <summary>CMapleSurvivalTable (Mushking Royale levels, level rewards, season periods), read on the first use; the level rewards
+    /// are skipped while feature SurvivalContents03 (the pass mode) is on.</summary>
+    public MapleSurvivalTable MapleSurvival =>
+        mapleSurvival ??= new MapleSurvivalTable(packs, packs != null && LobbyFeatures.IsEnabled(packs, "SurvivalContents03"));
+    /// <summary>The constant MapleSurvivalSeasonRewardUrl of table/constants.xml ("" without it).</summary>
+    public string MapleSurvivalSeasonRewardUrl => MapleSurvivalTable.SeasonRewardUrl(packs);
     /// <summary>The job's display name by sub job code (string table 6); the code as text when unknown.</summary>
     public string JobName(int subJob) => jobNames.TryGetValue(subJob.ToString(CultureInfo.InvariantCulture), out var n) && n != null ? n : subJob.ToString(CultureInfo.InvariantCulture);
     /// <summary>CStringTable::FUN_141811980(6, id): the job name of a sub job code, "" when unknown.</summary>

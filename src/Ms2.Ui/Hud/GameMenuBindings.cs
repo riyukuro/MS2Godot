@@ -57,6 +57,8 @@ public static class GameMenuBindings
         0x4f1b,
         // the cash shop window (0x4ebc): entry 16 "cashshop" (FUN_14193b5b0, gated by CCashMarketMan::GetFlag)
         0x4ebc,
+        // the Mushking Royale lobby (0x4fc0): entry 50 "survival" with the pass mode (feature 160) off
+        0x4fc0,
     };
 
     /// <summary>The m_onClick handlers the HUD answers.</summary>
@@ -92,6 +94,8 @@ public static class GameMenuBindings
     /// <summary>Key rows whose dialog has no game menu entry and is not ported, by dialog id.</summary>
     public static readonly IReadOnlyDictionary<int, string> KeyOnlyNotPorted = new Dictionary<int, string>
     {
+        // entry 50 swaps to it with feature 160 (SurvivalContents03, on in GMS2 data): its click does nothing
+        [0x4fc1] = "the Mushking Royale pass window (0x4fc1, feature 160) is not ported",
     };
 
     /// <summary>Whether a key row's dialog is answered by the HUD or listed as not ported (every other id is unbound).</summary>

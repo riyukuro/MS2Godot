@@ -4502,7 +4502,7 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.UgcItemTitle)) OnUgcItemTitle(p);
             else if (game.Is(p, Inbound.PlayInstrument)) OnPlayInstrument(p);
             else if (game.Is(p, Inbound.Survival))
-                ReadNotApplied("Survival", Ms2.Net.Packets.SurvivalPacket.Read(p.Reader()).Mode);   // the survival season pass and medals; no client handler is named in the decompile and the survival UI is not ported
+                OnSurvival(p);   // CMapleSurvivalManager::OnPacket (the restored client's maplesurvival.cpp:520)
             else if (game.Is(p, Inbound.DailyReset))
             {
                 Quests.ResetRefreshCount();     // CQuestManager::ResetRefreshCount (questmanager_2.cpp:362)

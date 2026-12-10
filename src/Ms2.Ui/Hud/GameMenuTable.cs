@@ -107,7 +107,9 @@ public sealed class GameMenuTable
     public static IReadOnlyList<GameMenuDef> Defs => AllDefs;
 
     /// <summary>RegisterDefs in its order; an entry whose feature is off is not registered. Id 51's dialog is 0x4f67 with
-    /// feature 251 on, else 0x4f87.</summary>
+    /// feature 251 on, else 0x4f87. Id 50 (the Mushking Royale lobby, the restored client's gameeventmanagercli.cpp:877-889; GMS
+    /// menu loader 0x7e776d) has no click action, so a click toggles its dialog: the pass window 0x4fc1 with feature 160
+    /// (SurvivalContents03) on, else the lobby 0x4fc0.</summary>
     static readonly GameMenuDef[] AllDefs =
     {
         new(1, "worldmap", "$s_gamemenu_btn_worldmap", "s_tooltip_gamemenu_worldmap", "", 400006, 0x4e42, 0),
@@ -159,6 +161,9 @@ public sealed class GameMenuTable
         new(47, "rps", "$s_gamemenu_popup_rps", "s_tooltip_gamemenu_rps", "", 0, 0x4f5f, 0, Action: "FUN_14193d250"),
         new(48, "characterSelect", "$s_gamemenu_popup_characterselect", "s_tooltip_gamemenu_characterselect", "", 0, 0, 0, Action: GameMenuActions.SelectCharacter),
         new(49, "end", "$s_gamemenu_popup_end", "s_tooltip_gamemenu_end", "", 0, 0, 0, Action: GameMenuActions.GameEnd),
+        // the icon symbol is export_common_menu_survival (commonResource has no export_common_menu_survivalmap; the xml id
+        // "SurvivalMap" maps through Ids)
+        new(50, "survival", "$s_maple_survival_title", "s_tooltip_gamemenu_survival", "", 0, 0x4fc0, 0),
         new(51, "adventure_level", "$s_gamemenu_popup_adventure_level", "s_tooltip_gamemenu_adventure_level", "", 0, 0x4f67, 0),
         new(52, "world_champion", "$s_gamemenu_popup_world_champion", "s_tooltip_gamemenu_world_champion", "", 0, 0, 199, Action: "SendWorldChampionMode8"),
         new(53, "cashAttend", "$s_gamemenu_popup_cashAttend", "s_tooltip_gamemenu_cashAttend", "", 0, 0x4eb9, 0, Action: "FUN_14193d560"),
@@ -218,7 +223,8 @@ public sealed class GameMenuTable
         foreach (var d in AllDefs)
         {
             if (d.Feature != 0 && !featureOn(d.Feature)) continue;
-            var def = d.Id == 51 && !featureOn(251) ? d with { UiId = 0x4f87 } : d;
+            var def = d.Id == 51 && !featureOn(251) ? d with { UiId = 0x4f87 }
+                : d.Id == 50 && featureOn(SurvivalPassFeature) ? d with { UiId = 0x4fc1 } : d;
             defs[def.Id] = def;
             order.Add(def);
         }
@@ -230,6 +236,27 @@ public sealed class GameMenuTable
             int s = SetOf((string)set.Attribute("type"));
             foreach (var menu in set.Elements("menu"))
                 if (available(menu)) sets[s].Add(Load(menu, available));
+        }
+        if (featureOn(SurvivalMenuFeature)) AddSurvivalChild(sets[SetGame]);
+    }
+
+    /// <summary>SurvivalContents01 (gates the lobby's menu child) and SurvivalContents03 (the pass mode).</summary>
+    public const int SurvivalMenuFeature = 158, SurvivalPassFeature = 160;
+
+    /// <summary>
+    /// The restored client's Init (gameeventmanagercli.cpp:408-432): table/gamemenu.xml has the SurvivalMap child only in the
+    /// gamepad contents group, so with feature 158 on, every game-set ContentsGroup (1002) item that holds no id 50 gets a child 50
+    /// right after its last IndividualBattle (19) child, or at its end without one.
+    /// </summary>
+    static void AddSurvivalChild(List<GameMenuItem> items)
+    {
+        foreach (var item in items)
+        {
+            if (item.Id != 1002 || item.HasId(50)) continue;
+            int pos = item.Children.Count;
+            for (int j = 0; j < item.Children.Count; j++)
+                if (item.Children[j].Id == 19) pos = j + 1;
+            item.Children.Insert(pos, new GameMenuItem { Id = 50 });
         }
     }
 

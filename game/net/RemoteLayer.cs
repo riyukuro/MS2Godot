@@ -287,6 +287,13 @@ public sealed partial class RemoteLayer : Node3D
         return users.TryGetValue(objectId, out var r) && tags.SetSymbol(r.Root, symbol, shown);
     }
 
+    /// <summary>The Survival packet's name symbol on another player: the symbol set, the player's shown flag kept.</summary>
+    public bool SetSymbolKeepShown(int objectId, ushort symbol)
+    {
+        CatchUp(objectId, npc: false);
+        return users.TryGetValue(objectId, out var r) && tags.SetSymbolKeepShown(r.Root, symbol);
+    }
+
     /// <summary>UserEnv mode 1 on another player (CSceneStateGame::OnUserEnv, scenestategame.cpp:4414-4422: FindPCById, then
     /// PC::FUN_141661c70 and the name tag's refresh, <see cref="LiveNameTags.SetTitle"/>); false when the player is not here.</summary>
     public bool SetTitle(int objectId, int title)
