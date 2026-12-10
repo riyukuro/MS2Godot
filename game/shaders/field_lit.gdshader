@@ -386,7 +386,7 @@ void fragment() {
 	// diffuse: their mix weighted by the field's ambient and sun (the diffuse when the two are the same)
 	vec3 w = ms2_ambient + ms2_sun_color;
 	vec3 m = mix(dif, (ms2_ambient * amb + ms2_sun_color * dif) / max(w, vec3(1e-4)), step(vec3(1e-4), w));
-	ALBEDO = clamp(ms2_rt_lin(m * t.rgb), 0.0, 1.0);
+	vec3 alb = clamp(ms2_rt_lin(m * t.rgb), 0.0, 1.0);
 	// the day and night cycle's terms as in the raster form below: the lamp part's night glow and the env highlight's
 	// tone (per-vertex lit copies only; the per-pixel ones took the sun's specular, which carries the cycle's tint)
 	if (per_vertex()) {
@@ -400,7 +400,23 @@ void fragment() {
 		float nm = night_glow.y < 0.0 ? 1.0 : smoothstep(night_glow.y, night_glow.z, max(max(t.r, t.g), t.b));
 		e += t.rgb * (night_glow.x * ms2_night_glow * nm);
 	}
-	EMISSION = ms2_rt_lin(e);
+	// The client adds the glow, emissive and specular to the lit colour in gamma space (c above), so the traced sum of
+	// linear(lit) and linear(e) would draw a glowing pixel darker than the client's. The pixel's self-lit share
+	// f = max(e) / max(lit + e) of the client's colour is drawn as the client draws it: that share of the albedo becomes
+	// the analytic lit colour as emission, and the emission adds the linear step from the lit colour to the client's sum,
+	// linear(lit + e) - linear(lit). A pixel without glow (f = 0) is all traced, a fully glowing one (f = 1) all the
+	// client's. Pixels with nothing to add skip the light loop.
+	EMISSION = vec3(0.0);
+	if (any(greaterThan(e, vec3(0.0)))) {
+		vec3 lit, lit0;
+		ms2_light(world_pos, normalize(world_normal), amb, dif, lit, lit0);
+		vec3 b = max(lit - emissive, vec3(0.0)) * t.rgb;
+		vec3 s = b + e;
+		float f = clamp(max(e.r, max(e.g, e.b)) / max(max(s.r, max(s.g, s.b)), 1e-4), 0.0, 1.0);
+		EMISSION = ms2_rt_lin(s) - (1.0 - f) * ms2_rt_lin(b);
+		alb *= 1.0 - f;
+	}
+	ALBEDO = alb;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
