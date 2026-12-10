@@ -7,8 +7,14 @@ namespace Ms2.Formats.World;
 /// field that carry no light of their own: a small warm light at the lamp's head, dark by day and faded in with the night
 /// (<see cref="DayNight.Glow"/>). The client has no night; the rule is our own:
 /// <list type="bullet">
-/// <item>A lamp is a placed map model <see cref="NightGlow.LampModel"/> names; one whose head lies within reach of one of
-/// the field's own point or spot lights already has its light and gets none.</item>
+/// <item>A lamp is a placed map model <see cref="NightGlow.LampModel"/> names; its light is warm (<see cref="Colour"/>) and
+/// reaches by its head height (<see cref="RangeFor"/>).</item>
+/// <item>Any other placed map model with parts that light themselves (a glow map or an additive part,
+/// <see cref="NightGlow.LightTexture"/>: the taxi station's sign, lit windows, shop signs, gems, signal lights) gets one
+/// too, at the centre of those parts, when they are lit enough (<see cref="GlowColour"/>): its own colour, from the lit
+/// texels of their textures (a grey one warm, as a lamp), and a reach by their size (<see cref="RangeForSize"/>).</item>
+/// <item>One whose head lies within reach of one of the field's own point or spot lights, or with one of those within its
+/// own reach, already has its light and gets none.</item>
 /// <item>At most <see cref="CapFor"/> per field (<see cref="Cap"/>, and never into the slots the effect lights keep,
 /// <see cref="EffectReserve"/>), picked spread out (farthest point first, from the first lamp in xblock order), so the
 /// light count and the per-pixel cost stay bounded whatever the lamp count.</item>
@@ -19,8 +25,9 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class NightLamps
 {
-    /// <summary>One lamp: its head (client space, Z up) and the light's reach there.</summary>
-    public readonly record struct Lamp(Vec3 Head, float Range);
+    /// <summary>One lamp or glowing object: its head (client space, Z up), the light's reach there, and its colour (null: the
+    /// lamps' warm <see cref="NightLamps.Colour"/>).</summary>
+    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null);
 
     /// <summary>The most night lamp lights a field gets.</summary>
     public const int Cap = 12;
@@ -38,14 +45,51 @@ public static class NightLamps
     /// <summary>The light's reach for a head <paramref name="height"/> units over the lamp's base.</summary>
     public static float RangeFor(float height) => Math.Clamp(2f * height, MinRange, MaxRange);
 
+    /// <summary>A glowing object's light reach: this times the radius of its glowing parts, within
+    /// <see cref="MinGlowRange"/> and <see cref="MaxRange"/>.</summary>
+    public const float GlowReach = 3f, MinGlowRange = 250f;
+
+    /// <summary>The light's reach for glowing parts of <paramref name="radius"/> (field units).</summary>
+    public static float RangeForSize(float radius) => Math.Clamp(GlowReach * radius, MinGlowRange, MaxRange);
+
+    /// <summary>The least lit share times brightness (<see cref="Pixels.GlowTexels.Result"/>) a glowing part needs for a light:
+    /// a door frame's few lit texels or a shop wall's thin trim give none.</summary>
+    public const float MinGlow = 0.005f;
+    /// <summary>A glowing object's light at its brightest channel (the lamps' is <see cref="Colour"/>'s 1.6).</summary>
+    public const float GlowStrength = 1.6f;
+    /// <summary>The saturation ((max - min) / max) below which a glow's light is the lamps' warm colour and above which it is
+    /// fully its own (a grey window glow lights warm, a blue gem blue).</summary>
+    public const float GreyBelow = 0.15f, OwnAbove = 0.5f;
+
+    /// <summary>Whether a glowing part with these lit texels is lit enough for a light (<see cref="MinGlow"/>).</summary>
+    public static bool Glows(Pixels.GlowTexels.Result lit) => lit.Share * MathF.Max(lit.R, MathF.Max(lit.G, lit.B)) >= MinGlow;
+
+    /// <summary>The light colour of a glowing part from its lit texels, or null when too little of it is lit
+    /// (<see cref="Glows"/>).</summary>
+    public static float[] GlowColour(Pixels.GlowTexels.Result lit)
+    {
+        float max = MathF.Max(lit.R, MathF.Max(lit.G, lit.B)), min = MathF.Min(lit.R, MathF.Min(lit.G, lit.B));
+        if (max <= 0f || !Glows(lit)) return null;
+        float sat = (max - min) / max;
+        float own = Math.Clamp((sat - GreyBelow) / (OwnAbove - GreyBelow), 0f, 1f);
+        own = own * own * (3f - 2f * own);
+        float warmMax = MathF.Max(Colour[0], MathF.Max(Colour[1], Colour[2]));
+        var c = new float[3];
+        Span<float> rgb = stackalloc float[] { lit.R, lit.G, lit.B };
+        for (int k = 0; k < 3; k++)
+            c[k] = GlowStrength * ((1f - own) * Colour[k] / warmMax + own * rgb[k] / max);
+        return c;
+    }
+
     /// <summary>How many night lamp lights <paramref name="set"/> can take.</summary>
     public static int CapFor(FieldLightSet set) => Math.Clamp(FieldLightSet.MaskBits - EffectReserve - set.Lights.Count, 0, Cap);
 
-    /// <summary>Whether one of the field's own lights reaches the lamp head at <paramref name="head"/>.</summary>
-    public static bool HasOwnLight(FieldLightSet set, Vec3 head)
+    /// <summary>Whether one of the field's own lights reaches the lamp head at <paramref name="head"/>, or lies within the
+    /// lamp's own <paramref name="range"/>.</summary>
+    public static bool HasOwnLight(FieldLightSet set, Vec3 head, float range = 0f)
     {
         foreach (var l in set.Lights)
-            if (!l.Night && Distance(l.Position, head) < l.Range) return true;
+            if (!l.Night && Distance(l.Position, head) < MathF.Max(l.Range, range)) return true;
         return false;
     }
 
@@ -57,7 +101,7 @@ public static class NightLamps
         int cap = CapFor(set);
         var free = new List<Lamp>();
         foreach (var l in lamps)
-            if (!HasOwnLight(set, l.Head)) free.Add(l);
+            if (!HasOwnLight(set, l.Head, l.Range)) free.Add(l);
         if (cap == 0 || free.Count == 0) return 0;
         // farthest point first: each next lamp the one farthest from those picked (the first in order on a tie)
         var near = new float[free.Count];
@@ -69,7 +113,7 @@ public static class NightLamps
             set.Lights.Add(new FieldLight
             {
                 Index = set.Lights.Count, Night = true, Position = lamp.Head, Direction = new Vec3(1, 0, 0), Range = lamp.Range,
-                Dimmer = 1f, Diffuse = (float[])Colour.Clone(), Ambient = new float[3], Specular = new float[3],
+                Dimmer = 1f, Diffuse = (float[])(lamp.Colour ?? Colour).Clone(), Ambient = new float[3], Specular = new float[3],
                 Constant = 1f, Linear = 0f, Quadratic = Falloff / (lamp.Range * lamp.Range), OuterCos = -1f, InnerCos = -1f, Exponent = 1f,
             });
             set.NightLights++;

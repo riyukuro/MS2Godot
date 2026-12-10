@@ -2,6 +2,7 @@ using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
+using Ms2.Formats.Pixels;
 using Ms2.Formats.World;
 
 namespace Ms2Godot;
@@ -514,33 +515,100 @@ public sealed partial class FieldBuilder
     }
 
     /// <summary>
-    /// Adds the day and night cycle's night lamp lights (<see cref="NightLamps"/>) to <see cref="Lights"/>, before the build: one
-    /// per shown lamp model (<see cref="NightGlow.LampModel"/>) up to the cap, at its head, the centre of the parts that glow or
-    /// light themselves (else the model's bound). Loads the lamp models into the field's cache, where the build finds them.
-    /// Returns how many were added.
+    /// Adds the day and night cycle's night lamp lights (<see cref="NightLamps"/>) to <see cref="Lights"/>, before the build, up
+    /// to the cap: one per shown lamp model (<see cref="NightGlow.LampModel"/>), warm, at its head (the centre of the parts
+    /// that glow or light themselves, else the model's bound); and one per other shown map model whose self-lit parts are lit
+    /// enough (<see cref="NightGlow.LightTexture"/>, <see cref="NightLamps.GlowColour"/>), in their colour, at their centre,
+    /// reaching by their size. Loads those models into the field's cache, where the build finds them; a step per entity, so
+    /// the loading screen keeps its frames. <see cref="NightLampsAdded"/> holds how many were added once it ends.
     /// </summary>
-    internal int AddNightLamps(IEnumerable<FieldEntity> entities)
+    internal IEnumerable<int> AddNightLamps(IEnumerable<FieldEntity> entities)
     {
         var lamps = new List<NightLamps.Lamp>();
+        NightLampGlows = 0;
         foreach (var e in entities)
         {
             if (!e.Bool("IsVisible", true) || Ms2.Ui.FieldCollision.NifLlid(e) is not { } llid) continue;
             var (archive, entry) = assets.Resolve(llid);
-            if (!NightGlow.LampModel(archive, entry) || Model(llid) is not { } me) continue;
-            Vector3 head = default;
-            int n = 0;
-            foreach (var (m, local) in me.Meshes)
+            if (!string.Equals(archive, NightGlow.Archive, StringComparison.OrdinalIgnoreCase)) continue;
+            bool lamp = NightGlow.LampModel(archive, entry);
+            if (Model(llid) is not { } me) { yield return 0; continue; }
+            var xf = ModelBuilder.ToGodot(e.Transform);   // Z-up field space, as the entity transform
+            if (lamp)
             {
-                if (m.Bound == null || m.NightGlow == NightGlowForm.None && !NightGlow.SelfLit(m)) continue;
-                head += local * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
-                n++;
+                Vector3 head = default;
+                int n = 0;
+                foreach (var (m, local) in me.Meshes)
+                {
+                    if (m.Bound == null || m.NightGlow == NightGlowForm.None && !NightGlow.SelfLit(m)) continue;
+                    head += local * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
+                    n++;
+                }
+                var w = xf * (n > 0 ? head / n : me.SphereCenter);
+                var at = new Vec3(w.X, w.Y, w.Z);
+                lamps.Add(new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z))));
             }
-            head = n > 0 ? head / n : me.SphereCenter;
-            var w = ModelBuilder.ToGodot(e.Transform) * head;   // Z-up field space, as the entity transform
-            var at = new Vec3(w.X, w.Y, w.Z);
-            lamps.Add(new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z))));
+            else if (GlowLight(me, xf, (float)e.Scale) is { } glow)
+            {
+                lamps.Add(glow);
+                NightLampGlows++;
+            }
+            yield return 0;
         }
-        return NightLamps.Add(Lights, lamps);
+        NightLampOwnLit = lamps.Count(l => NightLamps.HasOwnLight(Lights, l.Head, l.Range));
+        NightLampsAdded = NightLamps.Add(Lights, lamps);
+        NightLampCandidates = lamps.Count;
+    }
+
+    /// <summary>How many night lamp lights <see cref="AddNightLamps"/> added, of how many candidates (lamps and glowing
+    /// objects), how many candidates were glowing objects and how many already had a field light.</summary>
+    internal int NightLampsAdded, NightLampCandidates, NightLampGlows, NightLampOwnLit;
+
+    // the night light of a map model that is no lamp: at the centre of its self-lit parts lit enough, in their mean lit colour
+    // (weighted by lit share and size), reaching by their size; null when none is lit enough
+    NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale)
+    {
+        Vector3 centre = default;
+        int n = 0;
+        double r = 0, g = 0, b = 0, wsum = 0;
+        float share = 0;
+        foreach (var (m, local) in me.Meshes)
+        {
+            if (m.Bound == null || NightGlow.LightTexture(m) is not var (tex, alpha)) continue;
+            if (Texels(tex, alpha) is not { } lit || !NightLamps.Glows(lit)) continue;
+            double w = lit.Share * Math.Max(1f, m.Bound[3] * m.Bound[3]);
+            r += w * lit.R; g += w * lit.G; b += w * lit.B; wsum += w;
+            share = MathF.Max(share, lit.Share);
+            centre += local * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
+            n++;
+        }
+        if (n == 0) return null;
+        centre /= n;
+        float radius = 0;
+        foreach (var (m, local) in me.Meshes)
+        {
+            if (m.Bound == null || NightGlow.LightTexture(m) == null) continue;
+            var c = local * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
+            radius = MathF.Max(radius, c.DistanceTo(centre) + m.Bound[3] * local.Basis.Scale.X);
+        }
+        var colour = NightLamps.GlowColour(new((float)(r / wsum), (float)(g / wsum), (float)(b / wsum), share));
+        if (colour == null) return null;
+        var at = xf * centre;
+        return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour);
+    }
+
+    // the lit texels of a glow or additive texture, read once per pack set (null: not found or not readable)
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PackSet, System.Collections.Concurrent.ConcurrentDictionary<string, GlowTexels.Result?>> texels = new();
+
+    GlowTexels.Result? Texels(string fileName, bool alpha)
+    {
+        var cache = texels.GetOrCreateValue(packs);
+        string key = (alpha ? "a:" : "g:") + fileName.ToLowerInvariant();
+        if (cache.TryGetValue(key, out var hit)) return hit;
+        var (archive, entry) = builder.FindTexture(fileName);
+        var res = archive == null ? null : GlowTexels.Of(packs.Read(archive, entry), alpha);
+        cache[key] = res;
+        return res;
     }
 
     readonly Dictionary<string, ModelEntry> models = new(StringComparer.OrdinalIgnoreCase);

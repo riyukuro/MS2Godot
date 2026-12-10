@@ -27,7 +27,8 @@ public enum NightGlowForm : byte
 /// <item>A lamp model with none of these (one body with the panes painted in, the Tria lantern) glows on its bright texels.</item>
 /// </list>
 /// Windows, signs and screens are left alone: a lit window or screen carries a glow map (it already glows), and the ones
-/// without are painted wall tiles where no texel tells the glass from the frame.
+/// without are painted wall tiles where no texel tells the glass from the frame. Every part that lights itself, lamp or not,
+/// can still give its surroundings a night light (<see cref="LightTexture"/>, <see cref="NightLamps"/>).
 /// </summary>
 public static class NightGlow
 {
@@ -52,6 +53,18 @@ public static class NightGlow
     /// <summary>A part that lights itself already: a glow map or an additive mesh.</summary>
     public static bool SelfLit(ModelMesh m) =>
         m.Textures.ContainsKey("glow") || m.Blend is BlendForm.Add or BlendForm.AddUnweighted;
+
+    /// <summary>The texture a part's night light (<see cref="NightLamps"/>) takes its colour from, and whether its alpha counts:
+    /// a glow map (its colour is added, the alpha unread), else an additive part's own texture (its alpha counts); null for a
+    /// part that does not light itself, or a glow slot holding a specular map ("_sp": the asphalt floor's).</summary>
+    public static (string Texture, bool Alpha)? LightTexture(ModelMesh m)
+    {
+        if (m.Textures.TryGetValue("glow", out var g) && !string.IsNullOrEmpty(g))
+            return Path.GetFileNameWithoutExtension(g).EndsWith("_sp", StringComparison.OrdinalIgnoreCase) ? null : (g, false);
+        if (m.Blend is BlendForm.Add or BlendForm.AddUnweighted && m.Textures.TryGetValue("base", out var b) && !string.IsNullOrEmpty(b))
+            return (b, true);
+        return null;
+    }
 
     static bool Lit(float[] c) => c != null && (c[0] > 0 || c[1] > 0 || c[2] > 0);
 

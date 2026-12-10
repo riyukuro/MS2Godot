@@ -73,6 +73,82 @@ public class NightGlowTests
         Assert.That(NightGlow.Param(NightGlowForm.None).Strength, Is.EqualTo(0f));
     }
 
+    [Test]
+    public void LightTextureIsTheGlowMapElseAnAdditivePartsOwn()
+    {
+        var glow = Mesh(glow: true);
+        Assert.That(NightGlow.LightTexture(glow), Is.EqualTo(("glow.dds", false)));
+        var sp = Mesh();
+        sp.Textures["glow"] = "ugc_ground_asphalt_A01_sp.dds";
+        Assert.That(NightGlow.LightTexture(sp), Is.Null, "a specular map in the glow slot");
+        var add = Mesh(Add);
+        add.Textures["base"] = "flame.dds";
+        Assert.That(NightGlow.LightTexture(add), Is.EqualTo(("flame.dds", true)));
+        var plain = Mesh();
+        plain.Textures["base"] = "wall.dds";
+        Assert.That(NightGlow.LightTexture(plain), Is.Null);
+        Assert.That(NightGlow.LightTexture(Mesh(Mix, emissive: new[] { 1f, 1f, 1f })), Is.Null);
+    }
+
+    static readonly string[] TextureArchives = { NightGlow.Archive, "Resource/Model/Textures", "Resource/Model/Effect" };
+
+    static Pixels.GlowTexels.Result? Texels(PackSet packs, string name, bool alpha)
+    {
+        foreach (var n in new[] { name, Path.ChangeExtension(name, ".dds") })
+            foreach (var a in TextureArchives)
+                if (packs.FindByFileName(a, n) is { } en) return Pixels.GlowTexels.Of(packs.Read(a, en), alpha);
+        return null;
+    }
+
+    /// <summary>The map models in Tria, Ellinia and Kerning that are no lamp but light themselves, through the glow light rule
+    /// (<see cref="NightGlow.LightTexture"/>, <see cref="NightLamps.Glows"/>): the taxi station's sign, the Ellinia star crates,
+    /// chimneys and gems and the Tria lit windows give a light, the asphalt floor (a specular map in its glow slot) none; the
+    /// counts per field are logged for the report.</summary>
+    [Test]
+    [GameData]
+    public void GlowingObjectsInTheCityFields()
+    {
+        var (packs, spec) = NifEnv.Open();
+        var flats = new FlatLibrary(packs);
+        var idx = AssetIndex.For(packs);
+        var models = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);   // map model entry -> gives a glow light
+        foreach (var (name, field) in new[] { ("Tria", 2000001), ("Ellinia", 2000023), ("Kerning", 2000100) })
+        {
+            var xblock = FieldData.Document(packs).Root!.Elements("fieldData").Select(FieldData.FromEntry).Single(f => f?.Id == field).XBlock;
+            int lamps = 0, glows = 0, kinds = 0;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in FieldMap.Load(packs, flats, xblock).Entities)
+            {
+                if (!e.Bool("IsVisible", true) || e.Get("NifAsset") is not { } llid || !llid.StartsWith("urn:llid:", StringComparison.Ordinal)) continue;
+                var (a, en) = idx.Resolve(llid);
+                if (!string.Equals(a, NightGlow.Archive, StringComparison.OrdinalIgnoreCase) || en == null) continue;
+                if (NightGlow.LampModel(a, en)) { lamps++; continue; }
+                if (!models.TryGetValue(en, out bool gives))
+                {
+                    gives = false;
+                    try
+                    {
+                        foreach (var m in ModelData.Load(NifFile.Load(spec, packs.Read(a, en))).Meshes)
+                            if (NightGlow.LightTexture(m) is var (tex, alpha) && Texels(packs, tex, alpha) is { } lit && NightLamps.Glows(lit))
+                                gives = true;
+                    }
+                    catch (Exception) { }
+                    models[en] = gives;
+                }
+                if (!gives) continue;
+                glows++;
+                if (seen.Add(en)) kinds++;
+            }
+            TestContext.Progress.WriteLine($"{DataSets.Var} {name}: {lamps} lamps, {glows} glowing objects ({kinds} models)");
+            Assert.That(glows, Is.GreaterThan(5), name);
+        }
+        bool Gives(string file) => models.Single(m => Path.GetFileName(m.Key).Equals(file, StringComparison.OrdinalIgnoreCase)).Value;
+        Assert.That(Gives("co_fi_struc_station_a01.nif"), Is.True, "the taxi station's sign");
+        Assert.That(Gives("el_fi_prop_woodbox_b01.nif") && Gives("el_fi_prop_chimney_a01.nif") && Gives("el_fi_prop_gem_a01.nif"), Is.True);
+        Assert.That(Gives("ugc_floor_asphalt_a01.nif"), Is.False, "the asphalt floor");
+        Assert.That(models.Where(m => Path.GetFileName(m.Key).StartsWith("tr_fi_prop_glass", StringComparison.OrdinalIgnoreCase)).All(m => m.Value), Is.True, "the Tria lit windows");
+    }
+
     /// <summary>Every lamp model the cycle fields place, through the rule: the Kerning street lamp's globe and the Tria
     /// lantern glow, and the counts (models and placed instances per form) are logged for the report.</summary>
     [Test]

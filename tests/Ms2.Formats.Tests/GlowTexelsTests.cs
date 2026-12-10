@@ -1,0 +1,76 @@
+using System;
+using Ms2.Formats.Pixels;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>The lit texels of a glow texture (<see cref="GlowTexels"/>), read from synthetic DXT1 and DXT5 files.</summary>
+public class GlowTexelsTests
+{
+    // a DDS file of w x h texels with fourCC four and the given top level blocks
+    static byte[] Dds(int w, int h, string four, byte[] blocks)
+    {
+        var d = new byte[128 + blocks.Length];
+        d[0] = (byte)'D'; d[1] = (byte)'D'; d[2] = (byte)'S'; d[3] = (byte)' ';
+        BitConverter.GetBytes(124).CopyTo(d, 4);
+        BitConverter.GetBytes(h).CopyTo(d, 12);
+        BitConverter.GetBytes(w).CopyTo(d, 16);
+        BitConverter.GetBytes(32).CopyTo(d, 76);
+        BitConverter.GetBytes(4).CopyTo(d, 80);   // DDPF_FOURCC
+        for (int i = 0; i < 4; i++) d[84 + i] = (byte)four[i];
+        blocks.CopyTo(d, 128);
+        return d;
+    }
+
+    // a DXT colour block: c0 for indices 0, c1 for 1 (c0 > c1: four colours), index i for every texel
+    static byte[] ColourBlock(ushort c0, ushort c1, int index)
+    {
+        var b = new byte[8];
+        BitConverter.GetBytes(c0).CopyTo(b, 0);
+        BitConverter.GetBytes(c1).CopyTo(b, 2);
+        uint idx = 0;
+        for (int t = 0; t < 16; t++) idx |= (uint)index << (2 * t);
+        BitConverter.GetBytes(idx).CopyTo(b, 4);
+        return b;
+    }
+
+    const ushort Red = 0xF800, Black = 0x0000, Blue = 0x001F;
+
+    [Test]
+    public void Dxt1CountsTheLitBlocksColourAndShare()
+    {
+        // two blocks: one all red, one all black
+        var blocks = new byte[16];
+        ColourBlock(Red, Black, 0).CopyTo(blocks, 0);
+        ColourBlock(Red, Black, 1).CopyTo(blocks, 8);
+        var r = GlowTexels.Of(Dds(8, 4, "DXT1", blocks), alpha: false);
+        Assert.That(r, Is.Not.Null);
+        Assert.That(r.Value.Share, Is.EqualTo(0.5f));
+        Assert.That(r.Value.R, Is.EqualTo(1f));
+        Assert.That(r.Value.G + r.Value.B, Is.Zero);
+    }
+
+    [Test]
+    public void Dxt5AlphaCountsOnlyWhenAsked()
+    {
+        // one block: blue colour, alpha 0 everywhere (a0 = a1 = 0, all indices 0)
+        var block = new byte[16];
+        ColourBlock(Blue, Black, 0).CopyTo(block, 8);
+        var dds = Dds(4, 4, "DXT5", block);
+        Assert.That(GlowTexels.Of(dds, alpha: false).Value.Share, Is.EqualTo(1f), "a glow map: the alpha is not read");
+        Assert.That(GlowTexels.Of(dds, alpha: false).Value.B, Is.EqualTo(1f));
+        Assert.That(GlowTexels.Of(dds, alpha: true).Value.Share, Is.Zero, "an additive part's texture: a clear texel is not lit");
+        block[0] = 255; block[1] = 255;   // alpha 1
+        Assert.That(GlowTexels.Of(Dds(4, 4, "DXT5", block), alpha: true).Value.Share, Is.EqualTo(1f));
+    }
+
+    [Test]
+    public void DarkTexelsAreNotLitAndOtherFilesAreNotRead()
+    {
+        var r = GlowTexels.Of(Dds(4, 4, "DXT1", ColourBlock(Black, Black, 0)), alpha: false);
+        Assert.That(r.Value.Share, Is.Zero);
+        Assert.That(GlowTexels.Of(Dds(4, 4, "ATI2", new byte[16]), alpha: false), Is.Null);
+        Assert.That(GlowTexels.Of(new byte[200], alpha: false), Is.Null);
+        Assert.That(GlowTexels.Of(Dds(64, 64, "DXT1", new byte[8]), alpha: false), Is.Null, "shorter than its blocks");
+    }
+}

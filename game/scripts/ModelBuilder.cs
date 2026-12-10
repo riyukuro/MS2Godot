@@ -1700,6 +1700,13 @@ public sealed class ModelBuilder
     /// <summary>The archive entry of a NIF's texture name (a warning when no archive has it).</summary>
     (string Archive, string Entry) Find(string fileName, bool warn = true)
     {
+        return FindTexture(fileName, warn);
+    }
+
+    /// <summary>The archive entry of a NIF's texture name in <see cref="TextureArchives"/> (null archive and entry when none
+    /// has it; a warning then when <paramref name="warn"/>).</summary>
+    internal (string Archive, string Entry) FindTexture(string fileName, bool warn = false)
+    {
         string entry = null, archive = null;
         foreach (var a in TextureArchives)
             if ((entry = packs.FindByFileName(a, fileName)) != null) { archive = a; break; }

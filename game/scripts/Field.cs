@@ -275,10 +275,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         rtBuilder = rtCasters != null ? fb : null;
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
         fb.Lights = FieldLightSet.Read(map.Entities);       // before the build: each draw takes the lights that reach it
-        // the day and night cycle's night lamp lights: only with the option on and on a field the cycle runs on
-        bool dayNightHere = Settings.DayNight && DayNightFields.Applies(fd, BgDay(packs, fieldName));
-        if (dayNightHere)
-            GD.Print($"MS2Godot night lamps: {fb.AddNightLamps(map.Entities)}");
+        bool dayNightHere = Settings.DayNight && DayNightFields.Applies(fd, BgDay(packs, fieldName));   // the day and night cycle runs here
         FieldLights.Clear();   // the region skills replayed during the build and packets in the load wait for this field's Add
         lightSet = fb.Lights;
         abandon = () =>   // what a stopped load holds off the tree
@@ -298,6 +295,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         var taxis = World.TaxiStations.BeforeBuild(map, World.TaxiStations.IsOpen(packs, taxiField));
         await Budget();
         fb.IndexCubes = fd?.MapType == Ms2.Ui.Hud.HomeMenuEntry.HomeMapType;   // a house's map cubes leave and come back with placed cubes and the area
+        // the day and night cycle's night lamp lights: only with the option on and on a field the cycle runs on (after the taxi
+        // swap: a closed station's sign gives none; before the prep, which then leaves the models read here to the cache)
+        if (dayNightHere)
+        {
+            foreach (var _ in fb.AddNightLamps(map.Entities)) await Budget();
+            GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
+        }
         // workers read the field's models and decode their textures ahead of the build (FieldBuilder.Prep); the pixels
         // stay staged for the effects and props built after it, to the end of the load (DropPrep)
         fb.StartPrep(map);

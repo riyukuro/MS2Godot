@@ -84,6 +84,51 @@ public class NightLampsTests
     }
 
     [Test]
+    public void FieldLightWithinTheGlowsReachAlsoCounts()
+    {
+        // the field light (reach 100) does not reach the glow's head 300 away, but lies within the glow's own reach (400)
+        var set = FieldLightSet.Read(new[] { Point("0, 0, 300", "100") });
+        Assert.That(NightLamps.HasOwnLight(set, new Vec3(300, 0, 300)), Is.False);
+        Assert.That(NightLamps.HasOwnLight(set, new Vec3(300, 0, 300), 400), Is.True);
+        Assert.That(NightLamps.Add(set, new[] { Lamp(300), Lamp(2000) }), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void GlowRangeFollowsTheSizeWithinBounds()
+    {
+        Assert.That(NightLamps.RangeForSize(10), Is.EqualTo(NightLamps.MinGlowRange));
+        Assert.That(NightLamps.RangeForSize(120), Is.EqualTo(120 * NightLamps.GlowReach));
+        Assert.That(NightLamps.RangeForSize(5000), Is.EqualTo(NightLamps.MaxRange));
+    }
+
+    [Test]
+    public void GlowColourKeepsItsOwnHueAndWarmsGrey()
+    {
+        // a saturated blue gem: blue, at the glow strength
+        var blue = NightLamps.GlowColour(new(0.1f, 0.2f, 0.8f, 0.5f));
+        Assert.That(blue[2], Is.EqualTo(NightLamps.GlowStrength).Within(1e-5));
+        Assert.That(blue[0], Is.LessThan(blue[2] / 4));
+        // a grey window glow: the lamps' warm colour scaled to the glow strength
+        var grey = NightLamps.GlowColour(new(0.17f, 0.17f, 0.17f, 0.26f));
+        for (int k = 0; k < 3; k++)
+            Assert.That(grey[k], Is.EqualTo(NightLamps.Colour[k] / NightLamps.Colour[0] * NightLamps.GlowStrength).Within(1e-5));
+        // too few lit texels: none (a door frame's trim)
+        Assert.That(NightLamps.GlowColour(new(0.5f, 0.5f, 0.5f, 0.001f)), Is.Null);
+        Assert.That(NightLamps.GlowColour(new(0, 0, 0, 0)), Is.Null);
+    }
+
+    [Test]
+    public void GlowLightTakesItsOwnColour()
+    {
+        var set = FieldLightSet.Read(System.Array.Empty<FieldEntity>());
+        var c = new[] { 0.2f, 0.4f, 1.6f };
+        NightLamps.Add(set, new[] { new NightLamps.Lamp(new Vec3(0, 0, 300), 300, c), Lamp(5000) });
+        Assert.That(set.Lights[0].Diffuse, Is.EqualTo(c));
+        Assert.That(set.Lights[0].Diffuse, Is.Not.SameAs(c));
+        Assert.That(set.Lights[1].Diffuse, Is.EqualTo(NightLamps.Colour));
+    }
+
+    [Test]
     public void PicksSpreadOutFarthestFirst()
     {
         // a cluster at 0..300 and lamps at 5000 and 2500: the first, then the farthest, then the one between
