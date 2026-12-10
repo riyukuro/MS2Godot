@@ -81,6 +81,13 @@ public sealed class Mount
         return (null, null);
     }
 
+    /// <summary>The nif a mount's KFM names, from the KFM's folder (<see cref="KfmFile.Resolve"/>); ".nif" added when it has none.</summary>
+    static string KfmNif(string kfmEntry, KfmFile kfm)
+    {
+        string nif = KfmFile.Resolve(kfmEntry, kfm.Nif);
+        return nif.EndsWith(".nif") ? nif : nif + ".nif";
+    }
+
     static string NifFileName(string nif)
     {
         nif = Path.GetFileName(nif.Replace('\\', '/')).ToLowerInvariant();
@@ -110,7 +117,7 @@ public sealed class Mount
             m.folder = m.kfmEntry[..m.kfmEntry.LastIndexOf('/')];
             m.kfm = KfmFile.Load(packs, m.archive, m.kfmEntry);
             nifArchive = m.archive;
-            nifEntry = $"{m.folder}/{NifFileName(m.kfm.Nif.Replace('\\', '/').TrimStart('.', '/'))}";
+            nifEntry = KfmNif(m.kfmEntry, m.kfm);
         }
         else if (!string.IsNullOrEmpty(d.Nif))
         {
@@ -145,7 +152,7 @@ public sealed class Mount
         if (m.kfmEntry == null) throw new FileNotFoundException($"kfm {kfmName} not in the model packs");
         m.folder = m.kfmEntry[..m.kfmEntry.LastIndexOf('/')];
         m.kfm = KfmFile.Load(packs, m.archive, m.kfmEntry);
-        string nifEntry = $"{m.folder}/{NifFileName(m.kfm.Nif.Replace('\\', '/').TrimStart('.', '/'))}";
+        string nifEntry = KfmNif(m.kfmEntry, m.kfm);
         if (!mb.TextureArchives.Contains(m.archive)) mb.TextureArchives = mb.TextureArchives.Prepend(m.archive).ToArray();
         m.md = mb.LoadModel(m.archive, nifEntry);
         m.Visual = mb.Build(m.md, "Mount");

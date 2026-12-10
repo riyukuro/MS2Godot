@@ -106,16 +106,37 @@ public sealed class KfmFile
 
     /// <summary>
     /// The nif entry to read for the model <paramref name="entry"/> of <paramref name="archive"/>: a nif is itself, a KFM is
-    /// the nif it names, kept relative to the KFM's own folder ("..\23000056_b_robot.nif" and the like), as the npc layer joins
-    /// it. A field model path may name a KFM (an interact mesh's reactable asset: 52020001_qd's robot), which is not a nif.
+    /// the nif it names (<see cref="Resolve"/>). A field model path may name a KFM (an interact mesh's reactable asset:
+    /// 52020001_qd's robot), which is not a nif.
     /// </summary>
     public static string ModelEntry(PackSet packs, string archive, string entry)
     {
         if (!entry.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase)) return entry;
-        var k = LoadEntry(packs, archive, entry);
-        int slash = entry.LastIndexOf('/');
-        string nif = k.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant();
-        return slash < 0 ? nif : $"{entry[..slash]}/{nif}";
+        return Resolve(entry, LoadEntry(packs, archive, entry).Nif);
+    }
+
+    /// <summary>
+    /// The entry of a file a KFM names (its nif or a sequence's kf), relative to the folder of the KFM
+    /// <paramref name="kfmEntry"/>, as the client's NiPath::ConvertToAbsolute resolves it: "." is skipped, ".." is the parent
+    /// folder. Two npc KFMs name their nif and kfs in a sibling folder (11003583_m_conder.kfm: ".\..\11003534\...").
+    /// </summary>
+    public static string Resolve(string kfmEntry, string named)
+    {
+        int slash = kfmEntry.Replace('\\', '/').LastIndexOf('/');
+        return ResolveIn(slash < 0 ? "" : kfmEntry[..slash], named);
+    }
+
+    /// <summary><see cref="Resolve"/> from the KFM's folder <paramref name="folder"/> (an entry path, "" for the root).</summary>
+    public static string ResolveIn(string folder, string named)
+    {
+        var parts = new List<string>(folder.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries));
+        foreach (var p in named.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (p == ".") continue;
+            if (p == "..") { if (parts.Count > 0) parts.RemoveAt(parts.Count - 1); continue; }
+            parts.Add(p);
+        }
+        return string.Join('/', parts).ToLowerInvariant();
     }
 
     public static KfmFile Load(byte[] d)

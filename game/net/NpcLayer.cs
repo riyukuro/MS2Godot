@@ -342,9 +342,9 @@ public sealed partial class NpcLayer
             {
                 string folder = kfmEntry[..kfmEntry.LastIndexOf('/')];
                 var kfm = KfmFile.Load(packs, NpcArchive, kfmEntry);
-                string nif = kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant();
-                if (packs.Exists(NpcArchive, $"{folder}/{nif}"))
-                    m = new Model { Data = mb.LoadModel(NpcArchive, $"{folder}/{nif}"), Kfm = kfm, Folder = folder, Row = row, KfmEntry = kfmEntry };
+                string nif = KfmFile.Resolve(kfmEntry, kfm.Nif);
+                if (packs.Exists(NpcArchive, nif))
+                    m = new Model { Data = mb.LoadModel(NpcArchive, nif), Kfm = kfm, Folder = folder, Row = row, KfmEntry = kfmEntry };
             }
         }
         catch (Exception ex) { GD.PushWarning($"npc {row.Id} {kfmName}: {ex.Message}"); }
@@ -413,7 +413,7 @@ public sealed partial class NpcLayer
         return MakeClip(m, seqId, c, bones);
     }
 
-    static string ClipEntry(string folder, KfmFile.Sequence seq) => $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
+    static string ClipEntry(string folder, KfmFile.Sequence seq) => KfmFile.ResolveIn(folder, seq.KfPath);
 
     /// <summary>The sequence's clip data from its kf (null when the kf is not in the pack); no engine call, so a worker may
     /// read it. Throws what the kf's load throws.</summary>
