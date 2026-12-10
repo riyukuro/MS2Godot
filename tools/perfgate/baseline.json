@@ -2999,7 +2999,7 @@
     "remotes_spawn.install.jit_methods": {
       "min": 416,
       "max": 424,
-      "limit": 441
+      "limit": 434
     },
     "remotes_spawn.install.jit_ms": {
       "median": 39.873,
@@ -3019,12 +3019,12 @@
     "remotes_spawn.install.nodes": {
       "min": 1756,
       "max": 1809,
-      "limit": 1917
+      "limit": 1864
     },
     "remotes_spawn.install.objects": {
       "min": 4436,
       "max": 4678,
-      "limit": 5061
+      "limit": 4819
     },
     "remotes_spawn.install.remotes": {
       "min": 20,
@@ -3044,7 +3044,7 @@
     "remotes_spawn.install.wrappers": {
       "min": 16026,
       "max": 16811,
-      "limit": 18101
+      "limit": 17316
     },
     "remotes_spawn.session.gc0": {
       "min": 0,
