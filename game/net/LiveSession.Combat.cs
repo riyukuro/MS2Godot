@@ -5174,17 +5174,26 @@ public partial class LiveSession
                     Shot($"chargekey_{sid}_before.png");
                     // an optional <second skill id>@<frame>: that skill's key pressed (and let go 6 frames later) at that frame
                     // of the hold, the key of the first still down (Cripple pressed in Squall's last stage, while its 10200281
-                    // buff is enabled)
+                    // buff is enabled). The second skill must already be on a key; the frame must leave the press and its
+                    // release inside the hold (0..frames-7), else the step itself fails and no second key is pressed
                     uint sid2 = 0; int at2 = -1; Key? key2 = null;
                     if (c.Length > 2 && c[2].Split('@') is [var s2, var a2])
                     {
                         sid2 = uint.Parse(s2); at2 = int.Parse(a2);
-                        int dik2 = hud.SkillKeyScripted(sid2);
-                        key2 = dik2 != 0 ? hud.GodotKeyScripted(dik2) : null;
-                        GD.Print($"live: combat chargekey: second skill {sid2} key 0x{dik2:x} ({key2?.ToString() ?? "none"}) at held frame {at2}");
-                        Check($"chargekey: second skill {sid2} on a key bound quick slot", key2 != null);
+                        if (at2 < 0 || at2 + 6 >= hold)
+                        {
+                            Check($"chargekey: second skill frame {at2} inside the hold (0..{hold - 7})", false);
+                            at2 = -1;
+                        }
+                        else
+                        {
+                            int dik2 = hud.SkillKeyScripted(sid2);
+                            key2 = dik2 != 0 ? hud.GodotKeyScripted(dik2) : null;
+                            GD.Print($"live: combat chargekey: second skill {sid2} key 0x{dik2:x} ({key2?.ToString() ?? "none"}) at held frame {at2}");
+                            Check($"chargekey: second skill {sid2} on a key bound quick slot", key2 != null);
+                        }
                     }
-                    bool second = false;
+                    bool second = false, down2 = false;
                     Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
                     for (int f = 0; f < hold; f++)
                     {
@@ -5194,9 +5203,13 @@ public partial class LiveSession
                         {
                             GD.Print($"live: combat chargekey: second skill {sid2} pressed at held frame {f}: {hud.OwnCastScripted()}");
                             Input.ParseInputEvent(new InputEventKey { Keycode = k2, PhysicalKeycode = k2, Pressed = true });
+                            down2 = true;
                         }
                         if (key2 is { } k3 && f == at2 + 6)
+                        {
                             Input.ParseInputEvent(new InputEventKey { Keycode = k3, PhysicalKeycode = k3, Pressed = false });
+                            down2 = false;
+                        }
                         if (key2 != null && f > at2 && !second && hud.OwnCastIdScripted.Skill == sid2)
                         {
                             second = true;
@@ -5205,6 +5218,8 @@ public partial class LiveSession
                         }
                         await frames(1);
                     }
+                    // the second key never stays down into the next steps
+                    if (down2 && key2 is { } k4) Input.ParseInputEvent(new InputEventKey { Keycode = k4, PhysicalKeycode = k4, Pressed = false });
                     if (key2 != null) Check($"chargekey: second skill {sid2} cast while {sid} held", second);
                     GD.Print($"live: combat chargekey: let go after {hold} frames: {hud.OwnCastScripted()}");
                     Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
