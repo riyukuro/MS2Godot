@@ -187,7 +187,7 @@ public sealed class EquipApplier
             string kfmName = name.Replace("urn:gamebryo-animation:", "").Replace("urn:", "");
             string kfmEntry = packs.FindByFileName(ItemArchive, kfmName.ToLowerInvariant() + ".kfm");
             if (kfmEntry == null) return null;
-            var kfm = KfmFile.Load(packs.Read(ItemArchive, kfmEntry));
+            var kfm = KfmFile.LoadEntry(packs, ItemArchive, kfmEntry);
             entry = kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)] + System.IO.Path.GetFileName(kfm.Nif.Replace('\\', '/')).ToLowerInvariant();
         }
         return packs.Exists(ItemArchive, entry) ? NifFile.Load(mb.Spec, packs.Read(ItemArchive, entry)) : null;

@@ -196,7 +196,7 @@ public sealed class ActionAnims
             string kfmEntry = $"{bodyDir}/{bodyDir}.kfm";
             if (packs.Exists(ModelBuilder.ModelArchive, kfmEntry))
             {
-                kfm = KfmFile.Load(packs.Read(ModelBuilder.ModelArchive, kfmEntry));
+                kfm = KfmFile.LoadEntry(packs, ModelBuilder.ModelArchive, kfmEntry);
                 foreach (var sq in kfm.Sequences)
                     ids.TryAdd(Path.GetFileNameWithoutExtension(sq.KfPath.Replace('\\', '/')), sq.Id);
             }

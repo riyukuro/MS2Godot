@@ -61,7 +61,7 @@ public sealed class KfmFile
     /// </summary>
     public static KfmFile Load(PackSet packs, string archive, string kfmEntry)
     {
-        var k = Load(packs.Read(archive, kfmEntry));
+        var k = LoadEntry(packs, archive, kfmEntry);
         string folder = kfmEntry[..(kfmEntry.LastIndexOf('/') + 1)];
         k.NameUnnamed(kf =>
         {
@@ -91,43 +91,101 @@ public sealed class KfmFile
         return named;
     }
 
+    /// <summary>The KFM entry <paramref name="kfmEntry"/> of <paramref name="archive"/>, read as its inflate streams in (no
+    /// array of the whole entry: a body's KFM is a 35 MB entry of mostly default transition rows, its parse ~0.5 MB). An
+    /// inflate that fails reads the entry the usual way.</summary>
+    public static KfmFile LoadEntry(PackSet packs, string archive, string kfmEntry)
+    {
+        try
+        {
+            using var s = packs.OpenRead(archive, kfmEntry);
+            return Load(s);
+        }
+        catch (Exception e) when (e is IOException and not FileNotFoundException) { return Load(packs.Read(archive, kfmEntry)); }
+    }
+
     public static KfmFile Load(byte[] d)
     {
+        using var s = new MemoryStream(d, false);
+        return Load(s);
+    }
+
+    /// <summary>A KFM read from <paramref name="stream"/> (from its position, which ends past the last row).</summary>
+    public static KfmFile Load(Stream stream)
+    {
         const string magic = ";Gamebryo KFM File Version 30.2.0.3b\n";
-        if (!Encoding.Latin1.GetString(d, 0, Math.Min(d.Length, magic.Length)).Equals(magic)) throw new InvalidDataException("not a 30.2.0.3b KFM");
-        int o = magic.Length;
-        uint U() { o += 4; return BitConverter.ToUInt32(d, o - 4); }
-        float F() { o += 4; return BitConverter.ToSingle(d, o - 4); }
-        string S() { int n = (int)U(); o += n; return Encoding.Latin1.GetString(d, o - n, n); }
+        using var r = new Reader(stream);
+        if (!r.Matches(magic)) throw new InvalidDataException("not a 30.2.0.3b KFM");
         var k = new KfmFile();
-        o++;                         // endian byte
-        k.Nif = S(); k.Root = S();
+        r.Skip(1);                   // endian byte
+        k.Nif = r.S(); k.Root = r.S();
         // the default sync and non-sync transitions: both types, then both durations
-        var syncType = (TransitionType)U(); var nonSyncType = (TransitionType)U();
-        float syncDur = F(), nonSyncDur = F();
+        var syncType = (TransitionType)r.U(); var nonSyncType = (TransitionType)r.U();
+        float syncDur = r.F(), nonSyncDur = r.F();
         k.DefaultSync = new Transition(syncType, syncDur);
         k.DefaultNonSync = new Transition(nonSyncType, nonSyncDur);
-        uint count = U();
+        uint count = r.U();
         for (uint i = 0; i < count; i++)
         {
-            int id = (int)U(); string kf = S(), name = S();
-            uint nt = U();
+            int id = (int)r.U(); string kf = r.S(), name = r.S();
+            uint nt = r.U();
             for (uint t = 0; t < nt; t++)
             {
-                int dest = (int)U();
-                var type = (TransitionType)U();
+                int dest = (int)r.U();
+                var type = (TransitionType)r.U();
                 if (type == TransitionType.DefaultNonSync) continue;
                 if (type == TransitionType.DefaultSync) { k.transitions[(id, dest)] = k.DefaultSync; continue; }
-                float dur = F();
-                int pairs = (int)U();
-                for (int c = 0; c < pairs; c++) { S(); S(); }      // start key, target key
-                int chain = (int)U();
+                float dur = r.F();
+                int pairs = (int)r.U();
+                for (int c = 0; c < pairs; c++) { r.SkipString(); r.SkipString(); }      // start key, target key
+                int chain = (int)r.U();
                 var links = chain == 0 ? Array.Empty<(int, float)>() : new (int, float)[chain];
-                for (int c = 0; c < chain; c++) links[c] = ((int)U(), F());   // sequence id, duration
+                for (int c = 0; c < chain; c++) links[c] = ((int)r.U(), r.F());   // sequence id, duration
                 k.transitions[(id, dest)] = new Transition(type, dur, pairs, chain) { Chain = links };
             }
             k.Sequences.Add(new Sequence(id, kf, name));
         }
         return k;
+    }
+
+    // little-endian reads through one pooled buffer; a read past the stream's end throws EndOfStreamException
+    sealed class Reader : IDisposable
+    {
+        readonly Stream s;
+        byte[] buf = System.Buffers.ArrayPool<byte>.Shared.Rent(1 << 16);
+        int at, end;
+        public Reader(Stream s) => this.s = s;
+
+        // makes n bytes (n at most the buffer's size) readable at buf[at..]
+        void Need(int n)
+        {
+            if (end - at >= n) return;
+            if (n > buf.Length) throw new InvalidDataException($"a KFM field of {n} bytes");
+            Buffer.BlockCopy(buf, at, buf, 0, end - at);
+            end -= at; at = 0;
+            while (end < n)
+            {
+                int got = s.Read(buf, end, buf.Length - end);
+                if (got == 0) throw new EndOfStreamException();
+                end += got;
+            }
+        }
+        public uint U() { Need(4); at += 4; return BitConverter.ToUInt32(buf, at - 4); }
+        public float F() { Need(4); at += 4; return BitConverter.ToSingle(buf, at - 4); }
+        public string S() { int n = (int)U(); Need(n); at += n; return Encoding.Latin1.GetString(buf, at - n, n); }
+        public void SkipString() => Skip((int)U());
+        public void Skip(int n)
+        {
+            while (n > 0) { Need(Math.Min(n, buf.Length)); int m = Math.Min(n, end - at); at += m; n -= m; }
+        }
+        public bool Matches(string text)
+        {
+            // a stream shorter than the text is not a KFM (the array read compared what there was)
+            try { Need(text.Length); } catch (EndOfStreamException) { return false; }
+            bool ok = Encoding.Latin1.GetString(buf, at, text.Length) == text;
+            at += text.Length;
+            return ok;
+        }
+        public void Dispose() { if (buf != null) { System.Buffers.ArrayPool<byte>.Shared.Return(buf); buf = null; } }
     }
 }
