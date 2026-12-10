@@ -13,7 +13,10 @@ namespace Ms2Godot.Tests;
 /// sun shadow and occlusion on. --probe samples the root viewport's render rows (RenderProbe: GPU and render CPU ms) over that
 /// many frames at each time. Each time prints the sun's direction and the ambient the shaders read, and the check wants every
 /// time after the first to differ from noon (the cycle moved the light) and noon to keep the field's own sun direction.
-/// Quits with 0, 1 when a check fails, or 2 when the field does not load.
+/// Then (not with --off) the server step: at night it sets a foreign ambient and sun colour as field properties 8 and 9 do
+/// (the server's colour must be shown), then the field's own colours again, byte-rounded as the server sends them (the
+/// cycle's night colours must come back, also after the next step), and the getters a server fade starts from must read the
+/// shown colours. Quits with 0, 1 when a check fails, or 2 when the field does not load.
 /// </summary>
 public partial class DayNightCheck : Node
 {
@@ -27,6 +30,8 @@ public partial class DayNightCheck : Node
     Field field;
     RenderProbe probe;
     Vector3 noonDir;
+    int serverStage;
+    Color nightEnv, nightAmb, nightSun;
     readonly List<string> rows = new();
 
     public override void _Ready()
@@ -89,9 +94,16 @@ public partial class DayNightCheck : Node
         }
         if (probe != null && wait <= probeFrames) { if (sampled++ == 0) probe.Reset(); probe.Sample(); }
         if (--wait > 0) return;
+        if (serverStage > 0)
+        {
+            try { ServerStep(); }
+            catch (Exception e) { Fail("server step: " + e); Finish(); }
+            return;
+        }
         string name = off ? "off" : $"t{(int)Math.Round(times[index] * 1000):000}";
         Shot(name);
-        if (off || ++index >= times.Length) { Finish(); return; }
+        if (off) { Finish(); return; }
+        if (++index >= times.Length) { serverStage = 1; field.ForceDayNightTime(0); wait = 5; return; }
         field.ForceDayNightTime(times[index]);
         wait = PerTime + Math.Max(0, probeFrames);
         sampled = 0;
@@ -109,9 +121,54 @@ public partial class DayNightCheck : Node
         GD.Print(row);
         rows.Add(row);
         if (off) return;
-        if (Math.Abs(times[index] - 0.5) < 1e-6) noonDir = d;
+        if (Math.Abs(times[index] - 0.5) < 1e-6)
+        {
+            noonDir = d;
+            if ((d - field.DayNightOwnSunDir).Length() > 1e-3f) Fail("noon moved the sun off the field's own direction");
+        }
         else if (index > 0 && noonDir != Vector3.Zero && d.IsEqualApprox(noonDir)) Fail($"the sun did not move at {name}");
         if (d.Y >= 0) Fail($"the light does not shine down at {name}");
+    }
+
+    Ms2.Ui.Hud.IFieldLights Lights => this.field;   // "this.": in an accessor a bare field is the property's own backing field
+
+    Color EnvAmbient() =>
+        (GetViewport().GetCamera3D()?.GetWorld3D()?.Environment ?? GetViewport().World3D?.Environment)?.AmbientLightColor ?? default;
+
+    static Color Of(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+    static System.Numerics.Vector3 Bytes(Color c) =>
+        new(MathF.Round(c.R * 255) / 255, MathF.Round(c.G * 255) / 255, MathF.Round(c.B * 255) / 255);
+    static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) < 0.01f && Math.Abs(a.G - b.G) < 0.01f && Math.Abs(a.B - b.B) < 0.01f;
+    static string Rgb(Color c) => $"{c.R:0.000},{c.G:0.000},{c.B:0.000}";
+
+    /// <summary>The server step at night: a foreign colour wins, the field's own colour re-sent hands the light back.</summary>
+    void ServerStep()
+    {
+        if (serverStage == 1)
+        {
+            nightEnv = EnvAmbient(); nightAmb = Of(Lights.Ambient); nightSun = Of(Lights.Sun);
+            GD.Print($"day/night check: server night own ambient {Rgb(field.DayNightOwnAmbient)} shown {Rgb(nightAmb)} env {Rgb(nightEnv)}"
+                + $" own sun {Rgb(field.DayNightOwnSun)} shown {Rgb(nightSun)}");
+            if (Near(nightAmb, field.DayNightOwnAmbient)) Fail("the ambient getter reads the untinted colour at night");
+            if (Near(nightSun, field.DayNightOwnSun)) Fail("the sun getter reads the untinted colour at night");
+            if (!Near(nightEnv, nightAmb)) Fail("the ambient getter is not the colour shown");
+            var foreign = new Color(0.9f, 0.2f, 0.2f);
+            Lights.Ambient = new(foreign.R, foreign.G, foreign.B);
+            Lights.Sun = new(foreign.R, foreign.G, foreign.B);
+            GD.Print($"day/night check: server foreign env {Rgb(EnvAmbient())} ambient {Rgb(Of(Lights.Ambient))} sun {Rgb(Of(Lights.Sun))}");
+            if (!Near(EnvAmbient(), foreign) || !Near(Of(Lights.Ambient), foreign)) Fail("a server ambient does not win over the cycle");
+            if (!Near(Of(Lights.Sun), foreign)) Fail("a server sun does not win over the cycle");
+            Lights.Ambient = Bytes(field.DayNightOwnAmbient);   // the field's own colour, as the server's bytes carry it
+            Lights.Sun = Bytes(field.DayNightOwnSun);
+            field.ForceDayNightTime(0);   // the next step
+            serverStage = 2; wait = 5;
+            return;
+        }
+        var env = EnvAmbient(); var amb = Of(Lights.Ambient); var sun = Of(Lights.Sun);
+        GD.Print($"day/night check: server own re-sent env {Rgb(env)} ambient {Rgb(amb)} sun {Rgb(sun)}");
+        if (!Near(env, nightEnv) || !Near(amb, nightAmb)) Fail("the cycle did not take the ambient back after the field's own was re-sent");
+        if (!Near(sun, nightSun)) Fail("the cycle did not take the sun back after the field's own was re-sent");
+        Finish();
     }
 
     void Fail(string why) { failed = true; GD.Print("day/night check: FAIL " + why); }

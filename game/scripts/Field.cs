@@ -820,14 +820,15 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>The ambient light's AmbientColor (entity property 0xb086f4a8), which the field property of kind 8 sets
     /// (FieldPropertyAmbientLightCli::vfunc_4, fieldpropertycli.cpp:202; the fade, WorldService::UpdateAmbientLight,
-    /// worldservice_1.cpp:4362). The Dimmer stays the field's own.</summary>
+    /// worldservice_1.cpp:4362). The Dimmer stays the field's own. It reads back the colour shown (the day and night cycle's tint
+    /// while the cycle drives it), so a fade starts from what is on screen.</summary>
     System.Numerics.Vector3 Ms2.Ui.Hud.IFieldLights.Ambient
     {
-        get => new(ambientColor.R, ambientColor.G, ambientColor.B);
+        get { var c = DayNightShownAmbient(); return new(c.R, c.G, c.B); }
         set
         {
             ambientColor = new Color(value.X, value.Y, value.Z);
-            serverAmbient = true;   // the day and night cycle leaves it as set
+            serverAmbient = !DayNightOwnColour(ambientColor, dayNightAmbient);   // the cycle leaves a set colour, takes the field's own back
             if (environment != null) environment.AmbientLightColor = ambientColor;
             SetSunAndAmbient(lightScale);
         }
@@ -835,14 +836,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>The directional light's DiffuseColor (0x2d8cf386); setting it sets its SpecularColor (0xc3f0329e) too, as the field
     /// property of kind 9 does (fieldpropertycli.cpp:222-237, UpdateDirectionalLight, worldservice_1.cpp:4396). Its AmbientColor
-    /// is untouched.</summary>
+    /// is untouched. It reads back the colour shown, as the ambient does.</summary>
     System.Numerics.Vector3 Ms2.Ui.Hud.IFieldLights.Sun
     {
-        get => new(sunColor.R, sunColor.G, sunColor.B);
+        get { var c = DayNightShownSun(); return new(c.R, c.G, c.B); }
         set
         {
             sunColor = sunSpecular = new Color(value.X, value.Y, value.Z);
-            serverSun = true;   // the day and night cycle leaves it as set
+            serverSun = !DayNightOwnColour(sunColor, dayNightSun);   // the cycle leaves a set colour, takes the field's own back
             if (sunLight != null) sunLight.LightColor = sunColor;
             SetSunAndAmbient(lightScale);
         }
@@ -883,6 +884,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         {
             DayNightColours(ref amb, ref sun, ref sunAmb, ref spec);
             if (environment != null) environment.AmbientLightColor = amb;
+            dayNightShownAmbient = amb; dayNightShownSun = sun;
         }
         RenderingServer.GlobalShaderParameterSet("ms2_ambient", Rgb(amb, ambient));
         RenderingServer.GlobalShaderParameterSet("ms2_sun_color", Rgb(sun, sunDim));

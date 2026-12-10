@@ -116,25 +116,33 @@ public static class DayNight
         return colour * mul;
     }
 
+    /// <summary>Whether a colour is the field's own as near as the server's bytes carry it (a field property colour is a byte
+    /// per channel): every channel within 1/255.</summary>
+    public static bool SameColour(Vector3 a, Vector3 own)
+    {
+        const float Byte = 1f / 255f + 1e-5f;
+        var d = Vector3.Abs(a - own);
+        return d.X <= Byte && d.Y <= Byte && d.Z <= Byte;
+    }
+
     /// <summary>
-    /// The direction the light shines (Godot space, Y up, unit) at the blend, from the field's own sun direction: the field's
-    /// direction at noon; else the light swings <see cref="SwingDeg"/> about the vertical either side of the field's azimuth
-    /// over its half cycle, with its elevation rising from <see cref="LowestDeg"/> to the field's (the moon's
-    /// <see cref="MoonPeakDeg"/>) and back.
+    /// The direction the light shines (Godot space, Y up, unit) at the blend, from the field's own sun direction: the light
+    /// swings <see cref="SwingDeg"/> about the vertical either side of the field's azimuth over its half cycle, with its
+    /// elevation rising from <see cref="LowestDeg"/> (or the field's own, when that is lower) to the field's own and back, so
+    /// noon is the field's own direction; the moon rises from <see cref="LowestDeg"/> to <see cref="MoonPeakDeg"/>.
     /// </summary>
     public static Vector3 Direction(Vector3 fieldDir, in State s)
     {
         var to = -Vector3.Normalize(fieldDir);   // towards the light
         float elev0 = MathF.Asin(Math.Clamp(to.Y, -1f, 1f));
         float az0 = MathF.Atan2(to.Z, to.X);
-        float lowest = Deg(LowestDeg);
-        float peak = s.Moon ? Deg(MoonPeakDeg) : MathF.Max(elev0, lowest);
+        float low = s.Moon ? Deg(LowestDeg) : MathF.Min(Deg(LowestDeg), elev0);
+        float peak = s.Moon ? Deg(MoonPeakDeg) : elev0;
         float arc = Math.Clamp(s.Arc, 0f, 1f);
-        if (!s.Moon && arc == 0.5f) return Vector3.Normalize(fieldDir);
-        float elev = lowest + (peak - lowest) * MathF.Sin(MathF.PI * arc);
+        float elev = low + (peak - low) * MathF.Sin(MathF.PI * arc);
         float az = az0 + Deg(SwingDeg) * (2f * arc - 1f);
         float c = MathF.Cos(elev);
-        return -new Vector3(c * MathF.Cos(az), MathF.Sin(elev), c * MathF.Sin(az));
+        return Vector3.Normalize(-new Vector3(c * MathF.Cos(az), MathF.Sin(elev), c * MathF.Sin(az)));
     }
 
     static float Deg(float d) => d * MathF.PI / 180f;

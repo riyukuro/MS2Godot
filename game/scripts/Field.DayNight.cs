@@ -24,7 +24,9 @@ public partial class Field
     bool serverAmbient, serverSun, serverFog, serverHeightFog, serverBackdrop;
     // the field's own values the cycle starts from
     Vector3 dayNightSunDir;
-    Color dayNightFog, dayNightClear, dayNightHeightFog;
+    Color dayNightFog, dayNightClear, dayNightHeightFog, dayNightAmbient, dayNightSun;
+    // the ambient and sun colours SetSunAndAmbient last gave the shaders while the cycle drives them
+    Color dayNightShownAmbient, dayNightShownSun;
 
     static readonly StringName SunDirName = "ms2_sun_dir", FogColourName = "ms2_fog_color", HeightFogColourName = "ms2_hfog_color";
 
@@ -39,6 +41,13 @@ public partial class Field
 
     /// <summary>The direction the sun or moon shines now (the ms2_sun_dir the shaders read), for checks.</summary>
     public Vector3 DayNightSunDir { get; private set; }
+
+    /// <summary>The field's own sun direction (unit), the one noon keeps, for checks.</summary>
+    public Vector3 DayNightOwnSunDir => dayNightSunDir.Normalized();
+
+    /// <summary>The field's own ambient and sun colours (the mapxblock's), for checks.</summary>
+    public Color DayNightOwnAmbient => dayNightAmbient;
+    public Color DayNightOwnSun => dayNightSun;
 
     /// <summary>Forces the cycle to <paramref name="timeOfDay"/> (0..1) from the next frame on, as the test hook does at load
     /// (for checks); no effect where the cycle does not run.</summary>
@@ -57,6 +66,7 @@ public partial class Field
         if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay)) return;
         dayNightOn = true;
         dayNightSunDir = sunDir; dayNightFog = fog; dayNightClear = clear; dayNightHeightFog = heightFog;
+        dayNightAmbient = ambientColor; dayNightSun = sunColor;
         if (DayNight.Forced(TestHooks.Env(Hook.DAY_NIGHT_TIME)) is double t) dayNightForced = t;
     }
 
@@ -128,6 +138,18 @@ public partial class Field
             specular = Tinted(specular, m, s);
         }
     }
+
+    /// <summary>The ambient colour shown: the cycle's tint while it drives the ambient, else the colour as set.</summary>
+    Color DayNightShownAmbient() => dayNightOn && !serverAmbient ? dayNightShownAmbient : ambientColor;
+
+    /// <summary>The sun colour shown: the cycle's tint while it drives the sun, else the colour as set.</summary>
+    Color DayNightShownSun() => dayNightOn && !serverSun ? dayNightShownSun : sunColor;
+
+    /// <summary>Whether a colour the server sets is the field's own (as near as its bytes carry it): then the cycle takes the
+    /// light back, as it does a fog set back to the field's own (field property kinds 8 and 9 have no unapply).</summary>
+    static bool DayNightOwnColour(Color set, Color own) => DayNight.SameColour(ToNum(set), ToNum(own));
+
+    static Num ToNum(Color c) => new(c.R, c.G, c.B);
 
     static Color Tinted(Color c, Num mul, in DayNight.State s)
     {

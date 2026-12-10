@@ -43,7 +43,21 @@ public class DayNightTests
         Assert.That(DayNight.Lamps(s), Is.EqualTo(1f));
         Assert.That(DayNight.Apply(TriaAmbient, DayNight.Ambient(s), s), Is.EqualTo(TriaAmbient));
         var d = Vector3.Normalize(new Vector3(0.3f, -0.8f, 0.5f));
-        Assert.That(DayNight.Direction(d, s), Is.EqualTo(d));
+        var n = DayNight.Direction(d, s);
+        Assert.That((n - d).Length(), Is.LessThan(1e-5f));
+    }
+
+    /// <summary>A server colour is the field's own when every channel is within one byte step of it (the field property
+    /// carries a byte per channel), so the cycle takes the light back after a re-send of the field's own colour.</summary>
+    [Test]
+    public void OwnColourWithinAByte()
+    {
+        var own = new Vector3(0.62f, 0.55f, 0.48f);
+        var resent = new Vector3(MathF.Round(own.X * 255) / 255, MathF.Round(own.Y * 255) / 255, MathF.Round(own.Z * 255) / 255);
+        Assert.That(DayNight.SameColour(own, own), Is.True);
+        Assert.That(DayNight.SameColour(resent, own), Is.True);
+        Assert.That(DayNight.SameColour(own + new Vector3(0, 2.5f / 255, 0), own), Is.False);
+        Assert.That(DayNight.SameColour(new Vector3(0.9f, 0.2f, 0.2f), own), Is.False);
     }
 
     /// <summary>Night is darker and bluer than noon, but not black; dusk warms the sun; the lamps rise at night.</summary>
@@ -67,9 +81,21 @@ public class DayNightTests
     /// <summary>The blend is continuous over the cycle (no step larger than a small share between neighbouring steps), and
     /// the sun's dimmer share is zero where the sun turns into the moon, so the direction swap at the horizon shows nothing.</summary>
     [Test]
-    public void BlendIsContinuousAndTheSwapIsDark()
+    public void BlendIsContinuousAndTheSwapIsDark() => Continuous(Vector3.Normalize(new Vector3(-0.4f, -0.7f, 0.3f)));
+
+    /// <summary>A field sun lower than the cycle's lowest elevation (3 degrees) moves as smoothly, with no jump at noon, and
+    /// noon keeps it.</summary>
+    [Test]
+    public void LowFieldSunHasNoNoonJump()
     {
-        var fieldDir = Vector3.Normalize(new Vector3(-0.4f, -0.7f, 0.3f));
+        float e = 3f * MathF.PI / 180f, az = 30f * MathF.PI / 180f;
+        var fieldDir = -new Vector3(MathF.Cos(e) * MathF.Cos(az), MathF.Sin(e), MathF.Cos(e) * MathF.Sin(az));
+        Continuous(fieldDir);
+        Assert.That((DayNight.Direction(fieldDir, DayNight.State.Noon) - fieldDir).Length(), Is.LessThan(1e-5f));
+    }
+
+    static void Continuous(Vector3 fieldDir)
+    {
         var prev = DayNight.At(0);
         var prevDir = DayNight.Direction(fieldDir, prev);
         float worstLight = 0, worstDir = 0;
