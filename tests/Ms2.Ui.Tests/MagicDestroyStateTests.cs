@@ -84,7 +84,8 @@ public class MagicDestroyStateTests
     [GameData]
     public void EveryMagicStaysThroughItsDestroyTime(string env)
     {
-        using var packs = new PackSet(DataSets.DirOf(env));
+        // Shared set: a private parse of the GMS2 skill table ran out of the 7 GiB test-host heap beside the parallel fixtures
+        var packs = TestData.Packs(DataSets.DirOf(env));
         var tables = GameTables.Shared(packs, "en");
         var paths = tables.MagicPaths;
         int attacks = 0, withEffect = 0, skipped = 0, noEnd = 0;

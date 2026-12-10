@@ -27,7 +27,7 @@ public class RayEffectSweepTests
     public void EveryRayAttackPlaysALightningOrBeamAndEveryStripIsLaid()
     {
         var dir = DataSets.Dir();
-        using var packs = new PackSet(dir);
+        var packs = TestData.Packs(dir);
         var tables = GameTables.Shared(packs, "en");
         var effects = new EffectTable(packs);
         var paths = tables.MagicPaths;

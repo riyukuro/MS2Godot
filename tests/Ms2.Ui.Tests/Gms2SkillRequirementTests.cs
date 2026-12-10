@@ -69,8 +69,8 @@ public class Gms2SkillRequirementTests
     [GameData("kms")]
     public void EveryGms2JobSkillHasTheKmsRequirement()
     {
-        using var gPacks = new PackSet(DataSets.DirOf("MS2_GMS2_DATA"));
-        using var kPacks = new PackSet(DataSets.Dir());
+        var gPacks = TestData.Packs(DataSets.DirOf("MS2_GMS2_DATA"));
+        var kPacks = TestData.Packs(DataSets.Dir());
         var g = Jobs(gPacks);
         var k = Jobs(kPacks);
         int rows = 0, both = 0, same = 0, withReq = 0, gated = 0;
@@ -144,8 +144,8 @@ public class Gms2SkillRequirementTests
     [GameData("gms2")]
     public void ALevelOneGms2ArcherCannotLevelAGatedSkill()
     {
-        using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
         var t = tables.Skills;
         var js = new JobSystem(t);
         js.Read(1, 50, t.Jobs.GetJobData(50).Skills.Select(r => new BookSkill((int)r.SkillId, 1, false, r.IsLearn, false)));

@@ -121,7 +121,7 @@ public class NpcMagicSweepTests
     public void EveryNpcProjectileSkillBuildsItsChainOrHasACause(string env)
     {
         var spec = new NifSpec(Nif());
-        using var packs = new PackSet(DataSets.DirOf(env));
+        var packs = TestData.Packs(DataSets.DirOf(env));
         var tables = GameTables.Shared(packs, "en");
         var skills = tables.Skills.Skills;
         var paths = tables.MagicPaths;
