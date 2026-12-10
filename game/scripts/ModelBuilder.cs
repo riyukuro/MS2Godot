@@ -1741,6 +1741,8 @@ public sealed class ModelBuilder
     /// <summary>Texture pixels a worker decoded (<see cref="DecodeOffThread"/>) by their <see cref="TextureKey"/>, waiting for
     /// the main thread's first <see cref="Texture"/> of them: that makes only the texture from them.</summary>
     readonly Dictionary<string, Image> staged = new();
+    /// <summary>How many staged pixels wait for their texture (tests).</summary>
+    internal int StagedCount => staged.Count;
 
     /// <summary>Hands pixels a worker decoded to the next load of their texture (main thread).</summary>
     internal void Stage(string key, Image img)
@@ -1756,10 +1758,13 @@ public sealed class ModelBuilder
         staged.Clear();
     }
 
-    /// <summary>Lets go of the staged pixels of <paramref name="keys"/> no load took (the others stay for their own owner).</summary>
-    internal void DropStaged(IEnumerable<string> keys)
+    /// <summary>Lets go of the staged pixels of <paramref name="keys"/> no load took (the others stay for their own owner); the
+    /// count let go.</summary>
+    internal int DropStaged(IEnumerable<string> keys)
     {
-        foreach (var k in keys) if (staged.Remove(k, out var img)) img.Dispose();
+        int n = 0;
+        foreach (var k in keys) if (staged.Remove(k, out var img)) { img.Dispose(); n++; }
+        return n;
     }
 
     /// <summary>The archive entry of a NIF's texture name, for a worker: <see cref="Texture"/>'s lookup without its warning

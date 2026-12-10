@@ -146,6 +146,14 @@ public class PoolThreadEngineCallTests
             "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
             "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
             "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
+        new("scripts/FieldBuilder.Prep.cs", "Task.Run(() => PrepLoop(decoded))", null,
+            "the field build's model prep, two workers a bounded window ahead of the build: FieldBuilder.ReadAsset (NifFile, " +
+            "ModelData, KfAnimation, EffectScene, PhysXCollision from PackSet reads, Ms2.Formats, and Godot structs only: the " +
+            "collision shapes are made by the main thread, which also pushes the read's warnings) and ModelBuilder.FindQuiet " +
+            "(PackSet lookups, no warning); ModelBuilder.DecodeOffThread reads the entry, then builds and loads the Image under " +
+            "EngineCalls.Gate while the quit has not closed it, and the worker hands it over or, once the prep ended " +
+            "(EndPrep sets prepDropped under the same gate), disposes it there; the textures are made on the main thread " +
+            "(ModelBuilder.Dds); a failed read's line goes through EngineCalls"),
         new("audio/StreamFeed.cs", "new Thread(Run)", null,
             "StreamFeeder, the streamed voices' feeder: the decode is Ms2.Audio (MpegStreamCursor, no engine); its engine calls " +
             "(the playbacks' frame counts and pushes, the deferred drain call) run under lock (EngineCalls.Gate) while EngineCalls.Closed " +

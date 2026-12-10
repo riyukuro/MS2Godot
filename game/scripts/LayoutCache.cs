@@ -62,6 +62,10 @@ public static class LayoutCache
         }
     }
 
+    /// <summary>The store of the install's UI files (the UI code's folder) and the Gfx archive's hashes; a null store when the
+    /// folder can't be used.</summary>
+    internal static (CacheStore Store, string Config) StoreOf(PackSet packs) { var s = Of(packs); return (s.Store, s.Config); }
+
     /// <summary>
     /// The layout of movie <paramref name="key"/>, built once per pack set and shared (read-only: a caller that changes it
     /// takes a <see cref="LayoutCodec.Clone"/>). <paramref name="full"/> builds it with its imports' symbols (the file's

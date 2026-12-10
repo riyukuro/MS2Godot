@@ -153,6 +153,55 @@ public sealed class NpcScriptTable
     readonly GameStrings gameText;
     ReservedWords words;
 
+    /// <summary>What the parse makes (the cache file holds it): the npcs' scripts, the monologues and the script texts.</summary>
+    sealed class Parsed
+    {
+        public Dictionary<int, Npc> Npcs;
+        public Dictionary<int, List<Script>> Monologues;
+        public ScriptStrings Strings;
+    }
+
+    NpcScriptTable(Parsed p, GameStrings text)
+    {
+        npcs = p.Npcs;
+        monologues = p.Monologues;
+        strings = p.Strings;
+        gameText = text;
+    }
+
+    const string CachePiece = "npcscripts";
+    static string CacheBuild => Cache.CacheStore.Build(typeof(NpcScriptTable).Assembly);
+
+    /// <summary>The cache configuration: the string languages the texts are read in, in order, and the feature levels the
+    /// monologues and the text rows are picked by.</summary>
+    static string CacheConfig(PackSet packs, GameStrings text) => $"{string.Join(",", text.Languages)}|{LobbyFeatures.Stamp(packs)}";
+
+    static Parsed Parse(PackSet packs, GameStrings text)
+    {
+        var t = new NpcScriptTable(packs, text, e => FeatureElements.IsAvailable(packs, e));
+        return new Parsed { Npcs = t.npcs, Monologues = t.monologues, Strings = t.strings };
+    }
+
+    /// <summary>
+    /// The game's table in <paramref name="language"/> (the monologues picked by <see cref="FeatureElements.IsAvailable"/>):
+    /// from the install's file (<see cref="Cache.CacheStore"/>, keyed by the Xml archive's hashes, the languages, the feature
+    /// levels and the build of this code), else parsed and the file written. The parse reads every npc script file and the
+    /// script strings on each session's first field; the file is the parsed scripts and texts. MS2_UICACHE=off parses;
+    /// =check parses too and reports the first difference.
+    /// </summary>
+    public static NpcScriptTable Load(PackSet packs, string language)
+    {
+        var text = new GameStrings(packs, language);
+        return new NpcScriptTable(Cache.CacheStore.Load(packs, CachePiece, CacheConfig(packs, text), CacheBuild, () => Parse(packs, text), _ => { }), text);
+    }
+
+    /// <summary>Writes the cache file of <paramref name="language"/>'s table when it is missing (the setup step); true when written.</summary>
+    public static bool BuildCache(PackSet packs, string language, Cache.CacheStore cache)
+    {
+        var text = new GameStrings(packs, language);
+        return cache.Ensure(CachePiece, CacheConfig(packs, text), CacheBuild, () => Parse(packs, text));
+    }
+
     /// <param name="available">
     /// IsElementAvailable (the locale and feature test, Ms2.Ui FeatureElements.IsAvailable), which LoadNpcTalks
     /// (talkscript.cpp:704) runs on each &lt;monologue&gt;; null keeps them all.

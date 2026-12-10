@@ -113,6 +113,14 @@ public static class NifCache
     public static bool HasModel(PackSet packs, string key) => models.ContainsKey((packs, key));
     public static bool HasTexture(PackSet packs, string key) => textures.ContainsKey((packs, key));
 
+    /// <summary>The keys of the textures kept for a pack set, as they are now (main thread; a worker reads the copy).</summary>
+    public static List<string> TextureKeys(PackSet packs)
+    {
+        var keys = new List<string>(textures.Count);
+        foreach (var k in textures.Keys) if (k.Item1 == packs) keys.Add(k.Item2);
+        return keys;
+    }
+
     /// <summary>A use of a model already taken (the client's Load on a cache hit): refreshes its last use and lowers its class
     /// to the asked one; nothing when it is not kept.</summary>
     public static void Touch(PackSet packs, string key, CacheClass cls) => Find(models, packs, key, cls);
