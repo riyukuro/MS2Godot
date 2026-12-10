@@ -84,13 +84,19 @@ public partial class Field
         dayNightWait = 0;
     }
 
-    /// <summary>The mapxblock's bgDay (the backdrop picture the cycle's field test reads), null when it does not load. Read
-    /// before the build only with the option on (the night lamps).</summary>
-    static string BgDay(Ms2.Formats.Pack.PackSet packs, string fieldName)
+    /// <summary>The field's mapxblock read before the build with the option on (the cycle's field test, for the night lamps),
+    /// taken by BuildEnvironment so the field reads it once; null with the option off or when it does not load (BuildEnvironment
+    /// reads it again and warns).</summary>
+    System.Xml.Linq.XDocument dayNightXBlock;
+
+    static System.Xml.Linq.XDocument LoadXBlock(Ms2.Formats.Pack.PackSet packs, string fieldName)
     {
-        try { return (string)MapXBlock.Load(packs, fieldName)?.Root?.Element("clientProperty")?.Attribute("bgDay"); }
+        try { return MapXBlock.Load(packs, fieldName); }
         catch (Exception) { return null; }
     }
+
+    /// <summary>The mapxblock's bgDay (the backdrop picture the cycle's field test reads), null without one.</summary>
+    static string BgDay(System.Xml.Linq.XDocument x) => (string)x?.Root?.Element("clientProperty")?.Attribute("bgDay");
 
     /// <summary>Called by BuildEnvironment once the field's lights, fog and backdrop are made: whether the cycle runs here,
     /// and the values it starts from.</summary>

@@ -275,7 +275,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         rtBuilder = rtCasters != null ? fb : null;
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
         fb.Lights = FieldLightSet.Read(map.Entities);       // before the build: each draw takes the lights that reach it
-        bool dayNightHere = Settings.DayNight && DayNightFields.Applies(fd, BgDay(packs, fieldName));   // the day and night cycle runs here
+        // the day and night cycle runs here; its field test reads the mapxblock, which BuildEnvironment then takes as read
+        dayNightXBlock = Settings.DayNight ? LoadXBlock(packs, fieldName) : null;
+        bool dayNightHere = Settings.DayNight && DayNightFields.Applies(fd, BgDay(dayNightXBlock));
         fb.DayNight = builder.DayNight = dayNightHere;   // before the prep: its workers mark lamp parts only then
         FieldLights.Clear();   // the region skills replayed during the build and packets in the load wait for this field's Add
         lightSet = fb.Lights;
@@ -927,9 +929,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     void BuildEnvironment(FieldMap map, string fieldName, bool hdrOn)
     {
-        XDocument x = null;
-        try { x = MapXBlock.Load(packs, fieldName); }
-        catch (Exception ex) { GD.PushWarning("mapxblock: " + ex.Message); }
+        XDocument x = dayNightXBlock;   // read before the build when the option is on
+        dayNightXBlock = null;
+        if (x == null)
+        {
+            try { x = MapXBlock.Load(packs, fieldName); }
+            catch (Exception ex) { GD.PushWarning("mapxblock: " + ex.Message); }
+        }
         // The depth fog as the client's field entry applies it: CFieldDataCli::LoadXBlock's fog (FieldFog.Parse), then
         // ApplyEffect::ApplyFieldFog (@0x1409a49b0, applyeffect.cpp:497-514) passes IsFogEnabled to ApplyFieldFogRange and
         // SetFogRange (applyeffect.cpp:417-424, 586-622). IsFogEnabled (@0x14125e020, gameoptionstruct.cpp:2022-2028) is
