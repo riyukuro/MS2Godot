@@ -85,6 +85,39 @@ public class FieldPropertiesTests
         Assert.That(l.Ambient, Is.EqualTo(new Vector3(0.1f, 0.2f, 0.3f)), "the fade has ended: nothing moves it again");
     }
 
+    /// <summary>Lights whose own colour a day and night cycle tints (to half): a fade back to the own colour ends on the tint.</summary>
+    sealed class TintedLights : IFieldLights
+    {
+        public static readonly Vector3 Own = LightFade.Rgb(102, 153, 204);
+        public Vector3 Ambient { get; set; } = Own * 0.5f;
+        public Vector3 Sun { get; set; } = Own * 0.5f;
+        public Vector3 AmbientTarget(Vector3 set) => set == Own ? set * 0.5f : set;
+        public Vector3 SunTarget(Vector3 set) => set == Own ? set * 0.5f : set;
+    }
+
+    [Test]
+    public void AFadeBackToTheFieldsOwnColourMovesTowardsTheCyclesTintAndEndsOnTheOwnColour()
+    {
+        var f = new FieldProperties { Lights = new TintedLights() };
+        var l = (TintedLights)f.Lights;
+        f.Apply(new FieldPropertyMessage.Add(Amb(255, 0, 0, false, 0)));
+        f.Apply(new FieldPropertyMessage.Add(Dir(255, 0, 0, false, 0)));
+        Assert.That((l.Ambient, l.Sun), Is.EqualTo((Vector3.UnitX, Vector3.UnitX)));
+        // the own colour back over 2 s: the frames head for the tint (half of it), not the own colour
+        f.Apply(new FieldPropertyMessage.List(new FieldProperty[] { Amb(102, 153, 204, true, 2), Dir(102, 153, 204, true, 2) }));
+        var tint = TintedLights.Own * 0.5f;
+        f.StepLights(1.5f);
+        Assert.That(Vector3.Distance(l.Ambient, Vector3.Lerp(Vector3.UnitX, tint, 0.75f)), Is.LessThan(1e-6f));
+        Assert.That(Vector3.Distance(l.Sun, Vector3.Lerp(Vector3.UnitX, tint, 0.75f)), Is.LessThan(1e-6f));
+        // the end sets the own colour itself, so the lights' owner hands it back to the cycle, which shows the tint the fade reached
+        f.StepLights(0.5f);
+        Assert.That((l.Ambient, l.Sun), Is.EqualTo((TintedLights.Own, TintedLights.Own)));
+        // a fade to any other colour ends on that colour, as before
+        f.Apply(new FieldPropertyMessage.Add(Amb(0, 255, 0, true, 1)));
+        f.StepLights(1);
+        Assert.That(l.Ambient, Is.EqualTo(Vector3.UnitY));
+    }
+
     [Test]
     public void ASunFadeMovesTheSunAndLeavesTheAmbientAlone()
     {

@@ -275,6 +275,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         rtBuilder = rtCasters != null ? fb : null;
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
         fb.Lights = FieldLightSet.Read(map.Entities);       // before the build: each draw takes the lights that reach it
+        // the day and night cycle runs here; its field test reads the mapxblock, which BuildEnvironment then takes as read
+        dayNightXBlock = Settings.DayNight ? LoadXBlock(packs, fieldName) : null;
+        bool dayNightHere = Settings.DayNight && DayNightFields.Applies(fd, BgDay(dayNightXBlock));
+        fb.DayNight = builder.DayNight = dayNightHere;   // before the prep: its workers mark lamp parts only then
         FieldLights.Clear();   // the region skills replayed during the build and packets in the load wait for this field's Add
         lightSet = fb.Lights;
         abandon = () =>   // what a stopped load holds off the tree
@@ -303,6 +307,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 #if MS2_TESTHOOKS
             if (AfterPrepStart is { } afterPrep) { AfterPrepStart = null; afterPrep(fb, builder); }
 #endif
+            // the day and night cycle's night lamp lights: only with the option on and on a field the cycle runs on (after the
+            // taxi swap: a closed station's sign gives none); before the build, the models taken from the prep's workers
+            if (dayNightHere)
+            {
+                foreach (var _ in fb.AddNightLamps(map.Entities)) await Budget();
+                GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
+            }
             foreach (var _ in fb.BuildSteps(map)) await Budget();
         }
         finally { fb.EndPrep(); }
@@ -339,7 +350,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         contents.Props.Entities.AddRange(fb.DrawnElsewhere);
         contents.Props.NotReceiving.UnionWith(fb.NotReceivingElsewhere);
         foreach (var (e, off) in fb.LightOffElsewhere) contents.Props.LightOff[e] = off;
-        AddChild(World.FieldEffects.Build(packs, builder, fb.EffectEntities, portalEffects));
+        AddChild(World.FieldEffects.Build(packs, builder, fb.EffectEntities, portalEffects, dayNightHere ? timeShown : null));
+        if (timeShown.Count > 0) GD.Print($"MS2Godot time shown effects: {timeShown.Count(t => t.kind == TimeShowKind.Night)} night, {timeShown.Count(t => t.kind == TimeShowKind.Day)} day");
         var attachedEffects = new Dictionary<FieldEntity, List<Node3D>>();
         AddChild(World.FieldEffects.BuildAttached(packs, builder, fb.AttachedEffects, attachedEffects));
         Triggers.BindAttached(attachedEffects);
@@ -918,9 +930,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     void BuildEnvironment(FieldMap map, string fieldName, bool hdrOn)
     {
-        XDocument x = null;
-        try { x = MapXBlock.Load(packs, fieldName); }
-        catch (Exception ex) { GD.PushWarning("mapxblock: " + ex.Message); }
+        XDocument x = dayNightXBlock;   // read before the build when the option is on
+        dayNightXBlock = null;
+        if (x == null)
+        {
+            try { x = MapXBlock.Load(packs, fieldName); }
+            catch (Exception ex) { GD.PushWarning("mapxblock: " + ex.Message); }
+        }
         // The depth fog as the client's field entry applies it: CFieldDataCli::LoadXBlock's fog (FieldFog.Parse), then
         // ApplyEffect::ApplyFieldFog (@0x1409a49b0, applyeffect.cpp:497-514) passes IsFogEnabled to ApplyFieldFogRange and
         // SetFogRange (applyeffect.cpp:417-424, 586-622). IsFogEnabled (@0x14125e020, gameoptionstruct.cpp:2022-2028) is

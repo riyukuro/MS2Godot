@@ -31,6 +31,9 @@ public sealed class FieldLight
     public float Priority;
     /// <summary>AlwaysAffectedByLight / NeverAffectedByLight entity ids (the priority overrides, set to 100 / 0).</summary>
     public HashSet<string> Always = new(StringComparer.OrdinalIgnoreCase), Never = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>A night lamp light of the day and night cycle (<see cref="NightLamps"/>), not one of the field's: no entity, after
+    /// the field's lights, and its dimmer follows the night.</summary>
+    public bool Night;
 }
 
 /// <summary>
@@ -67,6 +70,9 @@ public sealed class FieldLightSet
 
     public readonly List<FieldLight> Lights = new();
     public int DirectionalLights;
+    /// <summary>The night lamp lights at the end of <see cref="Lights"/> (<see cref="NightLamps"/>); 0 unless the day and night
+    /// cycle added them.</summary>
+    public int NightLights;
 
     /// <summary>UpdateRelightingMode (ms2lightservice.cpp:316-337): more than 3 point (spots included), 2 spot or 3 directional lights.</summary>
     public bool AutomaticRelighting
@@ -75,7 +81,8 @@ public sealed class FieldLightSet
         {
             int points = 0, spots = 0;
             foreach (var l in Lights)
-                if (l.Entity.HasMixin("PointLight")) points++;
+                if (l.Night) continue;
+                else if (l.Entity.HasMixin("PointLight")) points++;
                 else if (l.Spot) spots++;
             return !(points <= 3 && spots <= 2 && DirectionalLights <= 3);
         }
@@ -242,11 +249,37 @@ public sealed class FieldLightSet
     public uint Unlit(FieldEntity receiver, Vec3 center, float radius)
     {
         if (Lights.Count == 0) return 0;
-        if (!Receives(receiver)) return EffectUnlit(Lights.Count);
+        int own = Lights.Count - NightLights;
+        uint nightOff = NightLights == 0 ? 0 : Bits(Lights.Count) & ~Bits(own) & ~NightLit(center, radius, receiver);
+        if (!Receives(receiver)) return nightOff | EffectUnlit(own);
         uint attached = Pick(receiver, center, radius, spot: false, (uint)receiver.Number("MaxPointLights", 0))
                       | Pick(receiver, center, radius, spot: true, (uint)receiver.Number("MaxSpotLights", 0));
-        uint all = Lights.Count >= MaskBits ? (1u << MaskBits) - 1 : (1u << Lights.Count) - 1;
-        return (all & ~attached) | EffectUnlit(System.Numerics.BitOperations.PopCount(attached));
+        return (Bits(own) & ~attached) | nightOff | EffectUnlit(System.Numerics.BitOperations.PopCount(attached));
+    }
+
+    /// <summary>The mask bits of the first <paramref name="n"/> lights.</summary>
+    static uint Bits(int n) => n >= MaskBits ? (1u << MaskBits) - 1 : (1u << n) - 1;
+
+    /// <summary>The night lamp lights (<see cref="NightLamps"/>) that light a draw at (<paramref name="center"/>,
+    /// <paramref name="radius"/>): those whose range reaches it, a receiver only the <see cref="NightLamps.PerDraw"/> (two) nearest.</summary>
+    uint NightLit(Vec3 center, float radius, FieldEntity receiver)
+    {
+        bool limit = Receives(receiver);
+        int a = -1, b = -1;
+        float da = float.MaxValue, db = float.MaxValue;
+        uint bits = 0;
+        for (int i = Lights.Count - NightLights; i < Lights.Count && i < MaskBits; i++)
+        {
+            var l = Lights[i];
+            if (!AffectsReceiver(l, center, radius)) continue;
+            if (!limit) { bits |= 1u << i; continue; }
+            float dx = (float)(l.Position.X - center.X), dy = (float)(l.Position.Y - center.Y), dz = (float)(l.Position.Z - center.Z);
+            float d = dx * dx + dy * dy + dz * dz;
+            if (d < da) { b = a; db = da; a = i; da = d; }
+            else if (d < db) { b = i; db = d; }
+        }
+        if (!limit) return bits;
+        return (a >= 0 ? 1u << a : 0) | (b >= 0 ? 1u << b : 0);
     }
 
     uint Pick(FieldEntity receiver, Vec3 center, float radius, bool spot, uint max)
@@ -255,7 +288,7 @@ public sealed class FieldLightSet
         var queue = new List<(float priority, int index)>();
         foreach (var l in Lights)
         {
-            if (l.Spot != spot) continue;
+            if (l.Spot != spot || l.Night) continue;
             bool always = l.Always.Contains(id) && !l.Never.Contains(id);
             if (always || AffectsReceiver(l, center, radius))
                 queue.Add((PriorityFor(l, id, center, radius), l.Index));

@@ -19,6 +19,8 @@ public interface IOptionTab
     void SetSelected(string name, bool selected);
     float? GetValue(string name);
     void SetValue(string name, float value);
+    /// <summary>ASSlider minimum / maximum. A tab without sliders of its own ranges ignores it.</summary>
+    void SetRange(string name, float minimum, float maximum) { }
     int? GetSelectedIndex(string name);
     void SetSelectedIndex(string name, int index);
     string GetText(string name);
@@ -274,6 +276,9 @@ public interface IGameOptionDialogHost
     /// <summary>CGameOptionInterface::vfunc_11 (@0x141256b50): CUIService::FUN_141adbe00(scale, 0), and when the scale
     /// changed, UISwfEntityManager::vfunc_6.</summary>
     void UiScaleChanged(float scale);
+    /// <summary>The smallest UI scale option the window lets apply (UiScale.MinOption): 0.8 on every window up to 2400 wide, then
+    /// lower, down to 0.5 at 3840. The Interface page's slider reaches as far as this.</summary>
+    float MinUiScale => GameOption.Interface.ClientMinScale;
     /// <summary>CGameOptionStatus::vfunc_10's hud side (@0x14125ae50): the upper hp bar (0x4e3d) and the exp bars
     /// (0x4e27, 0x4f66) follow the switches.</summary>
     void ApplyStatus(GameOption.Status state);
@@ -472,6 +477,9 @@ public sealed class GameOptionDialog
     /// <summary>@0x141944460: the n-th page in map order, counted from 1. The map has 17 bins and keys 1..16, so its order
     /// is the key order.</summary>
     public OptionPage GetPageByIndex(int index) => index >= 1 && index <= pages.Count ? pages.Values.ElementAt(index - 1) : null;
+
+    /// <summary>The window was resized: an open Interface tab takes the new UI scale range.</summary>
+    public void RefreshScaleRange() => (GetPageByIndex(2) as InterfaceOptionPage)?.RefreshScaleRange();
 
     /// <summary>@0x1419445c0 (FUN_141944590 @0x141944590 is the call from OnLoadComplete): the key goes only when n is 0.</summary>
     public void RemovePage(int key, int n)
@@ -773,6 +781,33 @@ public sealed class InterfaceOptionPage : OptionPage
         Host.NextMessageBox();
     }
 
+    /// <summary>The slider position FillControls showed, after the movie cut it to its range (NaN before).</summary>
+    float shownSlider = float.NaN;
+
+    /// <summary>The slider counts 200 - option * 100 in steps of 5 (movie range 80..120); a wide window raises its maximum.</summary>
+    void SetScaleRange()
+    {
+        float sliderMax = MathF.Floor((200.0f - Host.MinUiScale * 100.0f + 1e-3f) / 5.0f) * 5.0f;
+        Tab.SetRange("m_sliderUI", 80.0f, MathF.Max(120.0f, sliderMax));
+    }
+
+    /// <summary>The window changed size while this tab is open: the slider's maximum follows the new window. An untouched
+    /// slider shows the stored option again (cut to the new range, and not read back as a move); a moved one keeps its
+    /// position, cut to the new range.</summary>
+    public void RefreshScaleRange()
+    {
+        if (!Active) return;
+        float? at = Tab.GetValue("m_sliderUI");
+        bool untouched = at is not float v || v == shownSlider;
+        SetScaleRange();
+        if (untouched)
+        {
+            Tab.SetValue("m_sliderUI", 200.0f - State.UIScale * 100.0f);
+            shownSlider = Tab.GetValue("m_sliderUI") is float shown ? shown : float.NaN;
+        }
+        else Tab.SetValue("m_sliderUI", at.Value);
+    }
+
     /// <summary>@0x141255c10. The UI scale slider runs 80..120 the other way round (200 - scale * 100).</summary>
     public override void FillControls()
     {
@@ -784,7 +819,9 @@ public sealed class InterfaceOptionPage : OptionPage
         Tab.SetSelected("m_showDamageMeter", State.EnableIndividualDamageMeter);
         Tab.SetEnabled("m_showChaosDamageMeter", State.ChaosDamageMeterAllowed);
         Tab.SetSelected("m_showChaosDamageMeter", State.EnableChaosDamageMeter);
+        SetScaleRange();
         Tab.SetValue("m_sliderUI", 200.0f - State.UIScale * 100.0f);
+        shownSlider = Tab.GetValue("m_sliderUI") is float shown ? shown : float.NaN;
         Tab.SetValue("m_damageTextScaleStep", State.DamageTextScaleStep);
         Tab.SetValue("m_damageEffectAlphaStep", State.DamageEffectAlpha);
     }
@@ -798,7 +835,9 @@ public sealed class InterfaceOptionPage : OptionPage
         if (Tab.IsSelected("m_showTipText") is bool t) State.EnableShowTipText = t;
         if (Tab.IsSelected("m_showDamageMeter") is bool d) State.EnableIndividualDamageMeter = d;
         if (Tab.IsSelected("m_showChaosDamageMeter") is bool x && Host.IsFeatureEnabled(0xbe)) State.EnableChaosDamageMeter = x;
-        if (Tab.GetValue("m_sliderUI") is float s) State.UIScale = (200 - (int)s) / 100.0f;
+        // an untouched slider keeps the stored option: a value outside the slider's range (0.5 chosen on a wide window, read
+        // on a narrower one) is cut by the movie, and reading the cut value back would replace it
+        if (Tab.GetValue("m_sliderUI") is float s && s != shownSlider) State.UIScale = (200 - (int)s) / 100.0f;
         if (Tab.GetValue("m_damageTextScaleStep") is float ds) State.DamageTextScaleStep = (int)ds;
         if (Tab.GetValue("m_damageEffectAlphaStep") is float da) State.DamageEffectAlpha = (int)da;
     }
@@ -808,6 +847,8 @@ public sealed class InterfaceOptionPage : OptionPage
     public override void Save()
     {
         base.Save();
+        // what was just saved is the new untouched position: a later move back to the old one is a move
+        if (Active) shownSlider = Tab.GetValue("m_sliderUI") is float now ? now : float.NaN;
         Host.ApplyInterface(State);
         Host.MouseControlFlag.Value = MouseControl;
         Host.SetMouseControl(MouseControl);

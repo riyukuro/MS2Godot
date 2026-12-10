@@ -154,6 +154,13 @@ uniform vec3 mat_ambient = vec3(0.7058824);
 uniform vec3 mat_diffuse = vec3(0.7058824);
 uniform sampler2D glow_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_glow = false;
+// a lamp part's night glow (World.NightGlow, our day and night option): x strength, y and z the brightness mask's low and
+// high end (y < 0: the whole surface); ms2_night_glow is the cycle's night share, 0 with the option off
+uniform vec4 night_glow = vec4(0.0);
+global uniform float ms2_night_glow;
+// the day and night cycle's tone for the environment map's highlight where no light scales it (a per-vertex lit copy, an
+// unlit form): the cycle's sky multiplier, one with the option off
+global uniform vec3 ms2_env_tone;
 // the traced form binds no array textures (bindless 2D only, engine fork bug 5: one blacks out the traced frame): it draws the slot's own texture
 #ifndef RT
 uniform sampler2DArray flip_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -429,7 +436,21 @@ void fragment() {
 		c += g;
 		c0 += g;
 	}
-	// the final colour is diffuse + specular (CompositeFinalRGBColor), before the fog; the shadow does not scale it
+	if (night_glow.x > 0.0 && ms2_night_glow > 0.0) {
+		float nm = night_glow.y < 0.0 ? 1.0 : smoothstep(night_glow.y, night_glow.z, max(max(t.r, t.g), t.b));
+		vec3 ng = t.rgb * (night_glow.x * ms2_night_glow * nm);
+		c += ng;
+		c0 += ng;
+	}
+	// the final colour is diffuse + specular (CompositeFinalRGBColor), before the fog; the shadow does not scale it.
+	// The highlight the sun's specular left as it was (above) takes the cycle's tone (ms2_env_tone), after the glass opacity
+#ifdef LIT
+	if (per_vertex()) {
+		spec *= ms2_env_tone;
+	}
+#else
+	spec *= ms2_env_tone;
+#endif
 	c += spec;
 	c0 += spec;
 	// Height fog (mapxblock heightfog), the engine's CalculateHeightFog fragment (NiStandardMaterialNodeLibrary, MS2 patch):

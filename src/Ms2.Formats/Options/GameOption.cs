@@ -184,8 +184,7 @@ public sealed class GameOption
             Xml.ReadFloat(d, "interface", "UIScale", ref UIScale);
             Xml.ReadInt(d, "interface", "DamageTextScaleStep", ref DamageTextScaleStep);
             Xml.ReadInt(d, "interface", "damageEffectAlpha", ref DamageEffectAlpha);
-            if (UIScale < 0.8f) UIScale = 0.8f;
-            if (UIScale > 1.2f) UIScale = 1.2f;
+            UIScale = UIScale <= 0f ? ClientMinScale : Math.Clamp(UIScale, MinScale, MaxScale);   // 0: an unparsable value, as the client's clamp has it
             DamageTextScaleStep = Math.Clamp(DamageTextScaleStep, 50, 150);
             DamageEffectAlpha = Math.Clamp(DamageEffectAlpha, 0, 100);
             if (!partyDamageMeter) EnableChaosDamageMeter = false;
@@ -193,14 +192,52 @@ public sealed class GameOption
 
         public Interface Clone() => (Interface)MemberwiseClone();
 
+        /// <summary>The client's own UI scale range is 0.8..1.2 (gameoptionstruct.cpp:398, uiservice.cpp:1191): a smaller option
+        /// draws the movies larger, and at 0.8 the stage of a 1920 wide window is 1536 wide. This port keeps that 0.8 as the floor
+        /// of every window and lets the option go down to <see cref="MinScale"/> on windows wide enough to keep a 1920 stage
+        /// (UiScale.MinOption); the file holds what was chosen, the window decides what applies.</summary>
+        public const float ClientMinScale = 0.8f;
+        /// <summary>The smallest option a file may hold: the stage of a 3840 wide window is then 1920 wide, the UI drawn twice as large.</summary>
+        public const float MinScale = 0.5f;
+        /// <summary>The client's largest option.</summary>
+        public const float MaxScale = 1.2f;
+        /// <summary>The designed width of a full-screen dialog; the option never takes the stage of a wider window below it.</summary>
+        public const float DesignWidth = 1920f;
+
+        /// <summary>The smallest option a window this wide applies: 0.8 up to 2400 wide, then the one that keeps the stage
+        /// <see cref="DesignWidth"/> wide (0.75 at 2560, 0.5 at 3840 and wider).</summary>
+        public static float MinScaleFor(float windowWidth) =>
+            Math.Clamp(DesignWidth / Math.Max(windowWidth, 1f), MinScale, ClientMinScale);
+
+        /// <summary>The client's viewport factor for a window width (FUN_141276490): 1 from 1920 wide, bigger below, times the
+        /// option.</summary>
+        public static float ViewportFactor(float width, float option = 1f)
+        {
+            float s = 1f;
+            if (width >= DesignWidth) s = 1f;
+            else if (width > 1366f) s = 2.0f - width / DesignWidth;
+            else if (width > 1279f) s = 2.1f - width / DesignWidth;
+            else if (width > 1024f) s = 2.2f - width / DesignWidth;
+            else if (Math.Abs(width - 1024f) < 0.5f) s = 2.32f - width / DesignWidth;
+            return s * option;
+        }
+
+        /// <summary>GFxManager::GetMovieScale for a window width and the stored option: the viewport factor with the option the
+        /// window applies (<see cref="EffectiveScale"/>). The movies that tell their stage size to the movie (setStageSize)
+        /// pass this, so their stage is the one the other movies have.</summary>
+        public static float MovieScale(float stored, float windowWidth) => ViewportFactor(windowWidth, EffectiveScale(stored, windowWidth));
+
+        /// <summary>The option the movies are drawn with: the stored one, but not below what the window's width allows.</summary>
+        public static float EffectiveScale(float stored, float windowWidth) => Math.Max(stored, MinScaleFor(windowWidth));
+
         /// <summary>
-        /// Clamps <paramref name="scale"/> to the client's 0.8..1.2 range (1.0 when non-positive) and updates
+        /// Clamps <paramref name="scale"/> to <see cref="MinScale"/>..<see cref="MaxScale"/> (1.0 when non-positive) and updates
         /// <paramref name="current"/>, returning true only when the value actually changed
         /// (CUIService::FUN_141adbe00 / CGameOptionInterface::vfunc_11, gameoptionstruct.cpp:396-401).
         /// </summary>
         public static bool TryUpdateScale(ref float current, float scale)
         {
-            float next = scale <= 0f ? 1f : Math.Clamp(scale, 0.8f, 1.2f);
+            float next = scale <= 0f ? 1f : Math.Clamp(scale, MinScale, MaxScale);
             if (MathF.Abs(next - current) < 1e-5f) return false;
             current = next;
             return true;

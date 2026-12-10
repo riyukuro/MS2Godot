@@ -60,7 +60,7 @@ public class DayNightTests
         Assert.That(DayNight.SameColour(new Vector3(0.9f, 0.2f, 0.2f), own), Is.False);
     }
 
-    /// <summary>Night is darker and bluer than noon, but not black; dusk warms the sun; the lamps rise at night.</summary>
+    /// <summary>Night is darker and bluer than noon, but not black; dusk warms the sun; dawn is warm; the lamps rise at night.</summary>
     [Test]
     public void NightIsDarkBlueAndDuskWarm()
     {
@@ -76,6 +76,10 @@ public class DayNightTests
         Assert.That(dusk.Twilight, Is.GreaterThan(0.5f));
         var sun = DayNight.Sun(dusk);
         Assert.That(sun.X, Is.GreaterThan(sun.Z * 1.5f));
+        // dawn's ambient is warm, not mauve: the dusk tint lerped with the night's blue keeps blue near green
+        var dawn = DayNight.Ambient(DayNight.At(0.27));
+        Assert.That(dawn.X, Is.GreaterThan(dawn.Z));
+        Assert.That(dawn.Z - dawn.Y, Is.LessThan(0.03f));
     }
 
     /// <summary>The blend is continuous over the cycle (no step larger than a small share between neighbouring steps), and
@@ -171,5 +175,154 @@ public class DayNightTests
         Assert.That(taken.Select(f => f.Id), Does.Contain(2000001));                         // Tria
         Assert.That(taken.All(f => f.MapType is 1 or 2 or 4 && f.ContinentCode != 202), Is.True);
         Assert.That(misfitsTaken, Is.EquivalentTo(DayNightFields.Misfits));
+        foreach (var t in DayNightFields.Table.Where(t => !t.Off))
+            Assert.That(taken.Select(f => f.Id), Does.Contain(t.Field), $"tuned row {t.Field} is a cycle field");
+    }
+
+    /// <summary>The dusk never falls below the night: the ambient and sky multipliers stay at or over midnight's per channel
+    /// at every step (the dusk tint outlasts the day, and took them under it), and while the moon is low after sunset and
+    /// before dawn the ambient carries the moonrise fill (the low moon left Kritias darker at 0.78 than at midnight), which
+    /// is zero by day, at the horizon swap and at midnight and never over its bound.</summary>
+    [Test]
+    public void DuskIsNeverDarkerThanNight()
+    {
+        var mid = DayNight.At(0);
+        for (int i = 0; i < DayNight.Steps; i++)
+        {
+            var s = DayNight.At(DayNight.TimeOfStep(i));
+            Assert.That(Vector3.Min(DayNight.Ambient(s) - DayNight.Ambient(mid), Vector3.Zero), Is.EqualTo(Vector3.Zero), $"ambient at step {i}");
+            Assert.That(Vector3.Min(DayNight.Sky(s) - DayNight.Sky(mid), Vector3.Zero), Is.EqualTo(Vector3.Zero), $"sky at step {i}");
+            Assert.That(DayNight.MoonFill(s), Is.InRange(0f, DayNight.MoonFillMax));
+            if (!s.Moon) Assert.That(DayNight.MoonFill(s), Is.Zero);
+        }
+        Assert.That(DayNight.MoonFill(mid), Is.EqualTo(0f).Within(1e-6f));
+        foreach (var t in new[] { 0.78, 0.22 })
+        {
+            var low = DayNight.At(t);
+            Assert.That(DayNight.MoonFill(low), Is.GreaterThan(0.1f), $"{t}");
+            var d = DayNight.Ambient(low) - DayNight.Ambient(mid);
+            Assert.That(Math.Min(d.X, Math.Min(d.Y, d.Z)), Is.GreaterThan(0.03f), $"{t}");
+        }
+        Assert.That(DayNight.MoonFill(DayNight.At(0.78)), Is.EqualTo(DayNight.MoonFill(DayNight.At(0.22))).Within(1e-4f), "dusk and dawn alike");
+    }
+
+    /// <summary>The hand rows: one per field, each with a reason; the off rows are the misfits; a tuned field's night is its
+    /// row's strength and its noon stays the field's own; a field without a row is as the rule makes it.</summary>
+    /// <summary>The environment map highlight's tone (glass and painted highlights no light scales): one at noon, dark and
+    /// blue at night, warm at dusk, never darker than the night's and never above one.</summary>
+    [Test]
+    public void EnvHighlightFollowsTheSky()
+    {
+        Assert.That(DayNight.EnvTone(DayNight.At(0.5)), Is.EqualTo(Vector3.One));
+        var night = DayNight.EnvTone(DayNight.At(0));
+        Assert.That(night.X + night.Y + night.Z, Is.LessThan(1.0f), "a window's highlight goes dark at night");
+        Assert.That(night.Z, Is.GreaterThan(night.X));
+        var dusk = DayNight.EnvTone(DayNight.At(0.74));
+        Assert.That(dusk.X, Is.GreaterThan(dusk.Z));
+        for (int i = 0; i < DayNight.Steps; i++)
+        {
+            var t = DayNight.EnvTone(DayNight.At(DayNight.TimeOfStep(i)));
+            Assert.That(Vector3.Min(t, night), Is.EqualTo(night), $"step {i} under the night");
+            Assert.That(Vector3.Max(t, Vector3.One), Is.EqualTo(Vector3.One), $"step {i} over one");
+        }
+    }
+
+    [Test]
+    public void MoonHangsInFrontOfTheView()
+    {
+        var fieldDir = Vector3.Normalize(new Vector3(-0.4f, -0.7f, 0.3f));
+        float view = 1.1f;   // the camera's default facing, Atan2(z, x)
+        for (double t = 0.76; t < 1.24; t += 0.02)
+        {
+            var s = DayNight.At(t);
+            Assert.That(s.Moon, Is.True, $"{t}");
+            var to = -DayNight.Direction(fieldDir, s, view);
+            float rel = MathF.Atan2(MathF.Sin(MathF.Atan2(to.Z, to.X) - view), MathF.Cos(MathF.Atan2(to.Z, to.X) - view)) * 180f / MathF.PI;
+            Assert.That(MathF.Abs(rel), Is.LessThanOrEqualTo(25f + 1e-3f), $"within the swing of the view at {t}");
+            Assert.That(to.Y, Is.GreaterThan(0f), $"above the horizon at {t}");
+        }
+        // midnight: straight ahead at the peak
+        var m = -DayNight.Direction(fieldDir, DayNight.At(0), view);
+        Assert.That(MathF.Atan2(m.Z, m.X), Is.EqualTo(view).Within(1e-4f));
+        Assert.That(MathF.Asin(m.Y) * 180f / MathF.PI, Is.EqualTo(DayNight.MoonHighDeg).Within(1e-3f));
+        // the sun's path is the field's own whatever the view
+        for (double t = 0.3; t < 0.7; t += 0.05)
+            Assert.That((DayNight.Direction(fieldDir, DayNight.At(t), view) - DayNight.Direction(fieldDir, DayNight.At(t))).Length(), Is.LessThan(1e-6f), $"{t}");
+    }
+
+    [Test]
+    public void MoonDiscOnlyAtNight()
+    {
+        for (int i = 0; i < 100; i++)
+        {
+            var s = DayNight.At(i / 100.0);
+            float v = DayNight.MoonDisc(s);
+            Assert.That(v, Is.InRange(0f, 1f));
+            if (!s.Moon || s.Night < 0.3f) Assert.That(v, Is.Zero, $"none by day ({i / 100.0})");
+        }
+        Assert.That(DayNight.MoonDisc(DayNight.At(0)), Is.EqualTo(1f).Within(1e-5f), "midnight");
+        Assert.That(DayNight.MoonDisc(DayNight.At(0.75)), Is.Zero, "the moon has not risen at dusk");
+        Assert.That(DayNight.MoonDisc(DayNight.At(0.25)), Is.Zero, "set at dawn");
+    }
+
+    [Test]
+    public void MoonDiscPlace()
+    {
+        float low = DayNight.MoonLowDeg * MathF.PI / 180f, high = DayNight.MoonHighDeg * MathF.PI / 180f;
+        Assert.That(DayNight.MoonPictureV(low), Is.EqualTo(DayNight.MoonLowV));
+        Assert.That(DayNight.MoonPictureV(high), Is.EqualTo(DayNight.MoonHighV).Within(1e-6f));
+        Assert.That(DayNight.MoonPictureV((low + high) / 2), Is.LessThan(DayNight.MoonLowV).And.GreaterThan(DayNight.MoonHighV), "higher up the picture as it climbs");
+        Assert.That(DayNight.MoonPictureV(0f), Is.EqualTo(DayNight.MoonLowV), "clamped");
+        // a camera facing -z (Godot's own), right +x, half field of view 45 degrees across
+        var fw = new Vector3(0, -0.6f, -0.8f); var right = Vector3.UnitX;
+        Assert.That(DayNight.MoonScreenX(new Vector3(0, 0.7f, -0.7f), right, fw, 1f, out float x), Is.True);
+        Assert.That(x, Is.EqualTo(0.5f).Within(1e-6f), "ahead: the middle");
+        Assert.That(DayNight.MoonScreenX(Vector3.Normalize(new Vector3(1, 0.5f, -1)), right, fw, 1f, out x), Is.True);
+        Assert.That(x, Is.EqualTo(1f).Within(1e-5f), "45 degrees right: the right edge");
+        Assert.That(DayNight.MoonScreenX(Vector3.Normalize(new Vector3(-1, 0.5f, -1)), right, fw, 1f, out x), Is.True);
+        Assert.That(x, Is.EqualTo(0f).Within(1e-5f), "45 degrees left: the left edge");
+        Assert.That(DayNight.MoonScreenX(new Vector3(0, 0.5f, 0.8f), right, fw, 1f, out _), Is.False, "behind");
+    }
+
+    [Test]
+    public void StarsComeOutAfterTheSkyDarkens()
+    {
+        Assert.That(DayNight.Stars(DayNight.At(0.5)), Is.Zero, "noon");
+        Assert.That(DayNight.Stars(DayNight.At(0)), Is.EqualTo(1f).Within(1e-5f), "midnight");
+        float last = 0f;
+        for (int i = 0; i <= 50; i++)
+        {
+            var s = DayNight.At(0.5 + i * 0.01);   // noon to midnight
+            float v = DayNight.Stars(s);
+            Assert.That(v, Is.InRange(0f, 1f));
+            Assert.That(v, Is.GreaterThanOrEqualTo(last - 1e-6f), "rises through the evening");
+            if (s.Night < 0.5f) Assert.That(v, Is.Zero, "none before the night share is one half");
+            last = v;
+        }
+    }
+
+    [Test]
+    public void FieldTable()
+    {
+        var t = DayNightFields.Table;
+        Assert.That(t.Select(r => r.Field), Is.Unique);
+        Assert.That(t.All(r => !string.IsNullOrWhiteSpace(r.Reason)), Is.True);
+        Assert.That(t.All(r => r.Off || r.Night is > 0f and <= 1.5f), Is.True);
+        Assert.That(DayNightFields.Misfits, Is.EquivalentTo(t.Where(r => r.Off).Select(r => r.Field)));
+        Assert.That(DayNightFields.Night(2000001), Is.LessThan(1f));               // Tria
+        Assert.That(DayNightFields.Night(2000062), Is.LessThan(1f));               // Lith Harbor
+        Assert.That(DayNightFields.Night(2010002), Is.LessThan(1f));               // Ludari
+        Assert.That(DayNightFields.Night(2000023), Is.EqualTo(1f));                // Ellinia: no row
+        Assert.That(DayNightFields.Night(2000203), Is.EqualTo(1f));                // off rows never run, the strength is moot
+
+        float m = DayNightFields.Night(2000001);
+        var noon = DayNight.State.Noon;
+        Assert.That(DayNight.Ambient(noon, m), Is.EqualTo(Vector3.One));
+        Assert.That(DayNight.Sun(noon, m), Is.EqualTo(Vector3.One));
+        var night = DayNight.At(0);
+        Assert.That((DayNight.Ambient(night, m) - DayNight.Ambient(night) * m).Length(), Is.LessThan(1e-6f));
+        Assert.That((DayNight.Sun(night, m) - DayNight.Sun(night) * m).Length(), Is.LessThan(1e-6f));
+        var dusk = DayNight.At(0.7);
+        Assert.That(DayNight.Sun(dusk, m), Is.EqualTo(DayNight.Sun(dusk)), "the sun side is the field's own");
     }
 }

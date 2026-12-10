@@ -22,7 +22,10 @@ public class GameOptionDialogTests
         public bool? IsSelected(string n) => Selected.TryGetValue(n, out var v) ? v : null;
         public void SetSelected(string n, bool v) => Selected[n] = v;
         public float? GetValue(string n) => Values.TryGetValue(n, out var v) ? v : null;
-        public void SetValue(string n, float v) => Values[n] = v;
+        // a movie slider cuts a value to its range, as the Flash slider does
+        public void SetValue(string n, float v) => Values[n] = Ranges.TryGetValue(n, out var r) ? Math.Clamp(v, r.Min, r.Max) : v;
+        public readonly Dictionary<string, (float Min, float Max)> Ranges = new();
+        public void SetRange(string n, float min, float max) => Ranges[n] = (min, max);
         public int? GetSelectedIndex(string n) => Index.TryGetValue(n, out var v) ? v : null;
         public void SetSelectedIndex(string n, int v) => Index[n] = v;
         public string GetText(string n) => Text.TryGetValue(n, out var v) ? v : null;
@@ -136,6 +139,8 @@ public class GameOptionDialogTests
         public void SetMouseControl(bool on) => Log.Add("mouse " + on);
         public void ResetUiLayout() => Log.Add("layout");
         public void UiScaleChanged(float s) => Log.Add("uiscale " + s);
+        public float MinUi = GameOption.Interface.ClientMinScale;
+        public float MinUiScale => MinUi;
         public void ApplyStatus(GameOption.Status s) => Log.Add("status");
         public void SendRideMode(bool d) => Log.Add("ride " + d);
     }
@@ -611,6 +616,107 @@ public class GameOptionDialogTests
         public void UpdateModifiedKeys() => Calls.Add("modified");
     }
 
+    /// <summary>The Interface page's UI scale slider counts 200 - option * 100 and the movie's own range is 80..120 (option 1.2..0.8).
+    /// A window wide enough for a smaller option (the host's MinUiScale) raises the maximum before the value is set, so the
+    /// value is not cut to the movie's range; an ordinary window leaves 80..120 and every option in it as it was.</summary>
+    [TestCase(0.8f, 0.8f, 120f, 120f)]
+    [TestCase(0.8f, 1.1f, 120f, 90f)]
+    [TestCase(0.5f, 0.5f, 150f, 150f)]
+    [TestCase(0.5f, 1.0f, 150f, 100f)]
+    [TestCase(0.64f, 0.65f, 135f, 135f)]
+    public void InterfaceSliderReachesTheWindowsSmallestOption(float minUi, float option, float max, float value)
+    {
+        var h0 = new FakeHost { MinUi = minUi };
+        h0.Opt.InterfaceOption.UIScale = option;
+        var (d, h) = Open(h0);
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        Assert.That(h.T.Ranges["m_sliderUI"], Is.EqualTo((80f, max)));
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(value).Within(1e-3f));
+    }
+
+    /// <summary>A stored option below what this window allows (0.5 chosen on a 4K window, read on 1080p) is cut by the movie's
+    /// slider to its end. An untouched slider must keep the stored option: no "save changes" box, and a Save from another
+    /// control on the page must not write the cut value. Moving the slider writes the new one.</summary>
+    [Test]
+    public void AnUntouchedSliderKeepsTheStoredOptionBelowTheWindowsFloor()
+    {
+        var h0 = new FakeHost { MinUi = 0.8f };
+        h0.Opt.InterfaceOption.UIScale = 0.5f;
+        var (d, h) = Open(h0);
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(120f), "the movie cut the slider to its end");
+        Assert.That(d.IsNoPageChanged(), Is.True, "nothing was touched");
+        h.T.Selected["m_autoDesc"] = !h.Opt.InterfaceOption.EnableAutoDesc;
+        d.GetPageByIndex(2).Save();
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(0.5f).Within(1e-5f), "saving another control keeps the 4K choice");
+        h.T.SetValue("m_sliderUI", 110f);
+        d.GetPageByIndex(2).Save();
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(0.9f).Within(1e-5f), "a moved slider writes its position");
+    }
+
+    /// <summary>The window changes size while the Interface tab is open (fullscreen toggle): the slider's maximum follows it,
+    /// without reading the new cut back as a move. A closed tab is left alone.</summary>
+    [Test]
+    public void TheSliderRangeFollowsAResizeWhileTheInterfaceTabIsOpen()
+    {
+        var h0 = new FakeHost { MinUi = 0.5f };
+        h0.Opt.InterfaceOption.UIScale = 0.5f;
+        var (d, h) = Open(h0);
+        d.RefreshScaleRange();
+        Assert.That(h.T.Ranges, Is.Empty, "no tab is open: no range is set");
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        Assert.That(h.T.Ranges["m_sliderUI"].Max, Is.EqualTo(150f));
+        h.MinUi = 0.8f;
+        d.RefreshScaleRange();
+        Assert.That(h.T.Ranges["m_sliderUI"], Is.EqualTo((80f, 120f)), "1080p: the range ends at 0.8");
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(120f), "the slider was cut to the new end");
+        Assert.That(d.IsNoPageChanged(), Is.True, "the cut is not a move");
+        h.MinUi = 0.5f;
+        d.RefreshScaleRange();
+        Assert.That(h.T.Ranges["m_sliderUI"].Max, Is.EqualTo(150f), "back on 4K the range reaches 0.5 again");
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(150f), "an untouched slider shows the stored option again");
+        Assert.That(d.IsNoPageChanged(), Is.True);
+    }
+
+    /// <summary>Apply with the dialog open, then move the slider back to where it was before the Apply: that is a move, so the
+    /// second Apply writes it and the page reports a change until then.</summary>
+    [Test]
+    public void ApplyThenMovingTheSliderBackWritesTheOldPosition()
+    {
+        var (d, h) = Open(new FakeHost { MinUi = 0.8f });
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        h.T.SetValue("m_sliderUI", 90f);
+        d.Call("OnSave");
+        d.RefreshScaleRange();
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(1.1f).Within(1e-5f), "the first Apply wrote the move");
+        Assert.That(d.IsNoPageChanged(), Is.True, "what was just applied is not a pending change");
+        h.T.SetValue("m_sliderUI", 100f);
+        Assert.That(d.IsNoPageChanged(), Is.False, "moving back is a change");
+        d.Call("OnSave");
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(1.0f).Within(1e-5f), "the second Apply wrote the old position");
+        Assert.That(d.IsNoPageChanged(), Is.True);
+    }
+
+    /// <summary>A slider the player moved keeps its position through a resize that still holds it, and a Save writes it.</summary>
+    [Test]
+    public void AMovedSliderKeepsItsPositionThroughAResize()
+    {
+        var h0 = new FakeHost { MinUi = 0.5f };
+        var (d, h) = Open(h0);
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        h.T.SetValue("m_sliderUI", 110f);
+        h.MinUi = 0.8f;
+        d.RefreshScaleRange();
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(110f));
+        d.GetPageByIndex(2).Save();
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(0.9f).Within(1e-5f));
+    }
+
     static (GameOptionDialog, FakeHost, TrackingKeys, FakeSlots, OptionPage) OpenInput(int tab = 8)
     {
         var (d, h) = Open();
@@ -930,6 +1036,25 @@ public class GameOptionDialogTests
         for (int i = 0; i < 300; i++) d.Update();   // warm-up (tiered JIT)
         // the least of up to 5 rounds (Alloc.Least): a round can take the loop's one-time JIT cost, not per frame
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) d.Update(); }), Is.EqualTo(0));
+    }
+
+    /// <summary>The movies that tell the movie their stage size pass GetMovieScale, which includes the UI scale option; the
+    /// bare viewport factor would put their stage at 1.0 where every other movie is drawn at the option.</summary>
+    [TestCase("scripts/world/NpcTalk.cs")]
+    [TestCase("ui/HudScene.CutSceneCinematic.cs")]
+    [TestCase("ui/HudScene.JobChange.cs")]
+    [TestCase("ui/HudScene.MassiveEvent.cs")]
+    public void StageSizeMoviesPassTheMovieScaleWithTheOption(string file)
+    {
+        string gameDir = null;
+        for (var d = new System.IO.DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (System.IO.Directory.Exists(System.IO.Path.Combine(d.FullName, "src", "Ms2.Formats"))
+                && System.IO.File.Exists(System.IO.Path.Combine(d.FullName, "game", "project.godot")))
+            { gameDir = System.IO.Path.Combine(d.FullName, "game"); break; }
+        if (gameDir == null) Assert.Ignore("source tree not found");
+        string src = System.IO.File.ReadAllText(System.IO.Path.Combine(gameDir, file));
+        Assert.That(src, Does.Contain("UiScale.MovieScale(size.X)"));
+        Assert.That(src, Does.Not.Contain("UiScale.ViewportFactor(size.X)"), "no movie scale without the option");
     }
 
     [Test]

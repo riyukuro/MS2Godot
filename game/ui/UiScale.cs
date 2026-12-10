@@ -15,34 +15,42 @@ public static class UiScale
 
     static float optionScale = 1f;
 
-    /// <summary>Active UI scale option from GameOption.Interface.UIScale (0.8..1.2, default 1.0; gameoptionstruct.cpp:398, uiservice.cpp:1191).</summary>
+    /// <summary>Active UI scale option from GameOption.Interface.UIScale (0.5..1.2 here, the client's 0.8..1.2 on every window up to 2400 wide; default 1.0; gameoptionstruct.cpp:398, uiservice.cpp:1191).</summary>
     public static float OptionScale => optionScale;
 
-    /// <summary>Updates <see cref="OptionScale"/> (clamped to the client's 0.8..1.2 range, 1.0 if non-positive);
+    /// <summary>
+    /// The smallest option a window of this width applies. The client's floor is 0.8 (the option's stage is then 0.8 of the
+    /// window); a window wider than 2400 keeps the stage at least <see cref="DesignWidth"/> wide instead, so the UI can be
+    /// drawn up to twice as large (0.5 at 3840). Up to 2400 wide it is 0.8 and everything is as the client has it.
+    /// </summary>
+    public static float MinOption(float width) => Ms2.Formats.Options.GameOption.Interface.MinScaleFor(width);
+
+    /// <summary><see cref="MinOption"/> for the window the game runs in now.</summary>
+    public static float MinOptionNow() =>
+        (Engine.GetMainLoop() as SceneTree)?.Root is { } root ? MinOption(root.GetVisibleRect().Size.X) : Ms2.Formats.Options.GameOption.Interface.ClientMinScale;
+
+    /// <summary>The option the movies are drawn with in a window this wide: the player's, but not below <see cref="MinOption"/>.</summary>
+    public static float EffectiveOption(float width) => Ms2.Formats.Options.GameOption.Interface.EffectiveScale(optionScale, width);
+
+    /// <summary>Updates <see cref="OptionScale"/> (clamped to 0.5..1.2, 1.0 if non-positive; a window narrower than 3840 applies it no lower than <see cref="MinOption"/>);
     /// returns true only when the clamped scale actually changed (CGameOptionInterface::vfunc_11, gameoptionstruct.cpp:396-401).</summary>
     public static bool SetOptionScale(float scale) =>
         Ms2.Formats.Options.GameOption.Interface.TryUpdateScale(ref optionScale, scale);
 
     /// <summary>The client's viewport factor for a window width and the UI scale option (1 by default).</summary>
-    public static float ViewportFactor(float width, float option = 1f)
-    {
-        float s = 1f;
-        if (width >= DesignWidth) s = 1f;
-        else if (width > 1366f) s = 2.0f - width / DesignWidth;
-        else if (width > 1279f) s = 2.1f - width / DesignWidth;
-        else if (width > 1024f) s = 2.2f - width / DesignWidth;
-        else if (Math.Abs(width - 1024f) < 0.5f) s = 2.32f - width / DesignWidth;
-        return s * option;
-    }
+    public static float ViewportFactor(float width, float option = 1f) => Ms2.Formats.Options.GameOption.Interface.ViewportFactor(width, option);
+
+    /// <summary>GetMovieScale: the viewport factor with the effective option, what a movie's setStageSize is told.</summary>
+    public static float MovieScale(float width) => Ms2.Formats.Options.GameOption.Interface.MovieScale(optionScale, width);
 
     /// <summary>Scale at which movies are drawn (using <see cref="OptionScale"/>).</summary>
-    public static float For(Vector2 window) => For(window, OptionScale);
+    public static float For(Vector2 window) => For(window, EffectiveOption(window.X));
 
     /// <summary>Scale at which movies are drawn for an explicit UI scale option.</summary>
     public static float For(Vector2 window, float option) => 1f / ViewportFactor(window.X, option);
 
     /// <summary>Stage size in stage units, the space movies place themselves in (using <see cref="OptionScale"/>).</summary>
-    public static Vector2 Stage(Vector2 window) => Stage(window, OptionScale);
+    public static Vector2 Stage(Vector2 window) => Stage(window, EffectiveOption(window.X));
 
     /// <summary>Stage size in stage units, the space movies place themselves in.</summary>
     public static Vector2 Stage(Vector2 window, float option) => window / For(window, option);
@@ -67,7 +75,7 @@ public static class UiScale
     /// Stage::stageWidthGet / stageHeightGet return the visible frame rect's size cast to SInt32, so it is truncated:
     /// 1837 x 1034 for a 1280 x 720 window.
     /// </summary>
-    public static Vector2 MovieStage(Vector2 window) => MovieStage(window, OptionScale);
+    public static Vector2 MovieStage(Vector2 window) => MovieStage(window, EffectiveOption(window.X));
 
     /// <summary>The stage a movie sees in AS3 for an explicit UI scale option.</summary>
     public static Vector2 MovieStage(Vector2 window, float option) =>

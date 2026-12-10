@@ -34,6 +34,8 @@ public static class FieldLights
     /// <summary>The field's own lights' extra dimmer factor (the day and night cycle's lamps at night, Field.DayNight); 1 otherwise.
     /// Effect lights keep theirs.</summary>
     static float fieldBoost = 1;
+    /// <summary>The night lamp lights' dimmer factor (FieldLight.Night, the cycle's night share); 0 until the cycle sets it.</summary>
+    static float nightLamps;
     /// <summary>The rows as the shaders should see them: row r of light i at (r * MaxLights + i) * 4.</summary>
     static readonly float[] data = new float[MaxLights * Rows * 4];
     /// <summary>The rows as last set on the globals (all 0 at start, as project.godot declares them).</summary>
@@ -48,11 +50,12 @@ public static class FieldLights
     {
         scale = dimmerScale;
         fieldBoost = 1;
+        nightLamps = 0;
         int n = Math.Min(set?.Lights.Count ?? 0, MaxLights);
         if (set != null && set.Lights.Count > MaxLights) GD.PushWarning($"field lights: {set.Lights.Count} lights, using the first {MaxLights}");
         current = set;
         Array.Clear(data);
-        for (int i = 0; i < n; i++) PutLight(i, set.Lights[i], scale);
+        for (int i = 0; i < n; i++) PutLight(i, set.Lights[i], scale * (set.Lights[i].Night ? nightLamps : 1));
         Publish(n);
         return n;
     }
@@ -99,15 +102,17 @@ public static class FieldLights
         scale = dimmerScale;
         if (current == null) return;
         int n = Math.Min(current.Lights.Count, MaxLights);
-        for (int i = 0; i < n; i++) PutLight(i, current.Lights[i], scale * fieldBoost);
+        for (int i = 0; i < n; i++) PutLight(i, current.Lights[i], scale * (current.Lights[i].Night ? nightLamps : fieldBoost));
         Refresh();
     }
 
-    /// <summary>Sets the field's own lights' extra dimmer factor (<see cref="fieldBoost"/>); an unchanged one does nothing.</summary>
-    public static void SetFieldBoost(float boost)
+    /// <summary>Sets the field's own lights' extra dimmer factor (<see cref="fieldBoost"/>) and the night lamp lights'
+    /// (<see cref="nightLamps"/>); unchanged ones do nothing.</summary>
+    public static void SetDayNight(float boost, float night)
     {
-        if (fieldBoost == boost) return;
+        if (fieldBoost == boost && nightLamps == night) return;
         fieldBoost = boost;
+        nightLamps = night;
         Rescale(scale);
     }
 
