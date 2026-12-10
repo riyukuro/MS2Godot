@@ -14,7 +14,8 @@ namespace Ms2Godot.Tests;
 /// quits with 2. It opens the HUD offline in its start field (<c>--field</c>), then, after <c>--</c>:
 /// <list type="number">
 /// <item>raster: path tracing off, <c>--pt-swaps=N</c> (10) field changes (HudScene.SwapField), each settled
-/// <c>--pt-settle=s</c> (6) seconds, one row each with the rendering server's texture, buffer and video memory;</item>
+/// <c>--pt-settle=s</c> (6) seconds, then a full garbage collection and 10 frames, one row each with the rendering
+/// server's texture, buffer and video memory;</item>
 /// <item>traced: the same with path tracing on. FAIL when the texture memory grows more over the traced changes than over
 /// the raster ones plus 10 MB, or when more than one encode pass holds its GPU resources (<see cref="PtEncode.Live"/>).
 /// The buffer and video memory are printed, not checked (the engine's acceleration structures are its own);</item>
@@ -55,6 +56,7 @@ public partial class PtFieldDriver : Node
     readonly ulong startMs = Time.GetTicksMsec();
     readonly List<long> rasterTex = new(), tracedTex = new();
     int restartsBefore, liveBefore;
+    int collectWait = -1;
     int burstStarts, lightNodes;
     readonly List<FieldLight> burstLights = new();
     int burstPhase;
@@ -118,6 +120,17 @@ public partial class PtFieldDriver : Node
             case Step.Raster:
             case Step.Traced:
                 if (!Settled()) return;
+                if (collectWait < 0)
+                {
+                    // the old field's textures go when the GC finalizes their wrappers: collect first so both runs read the
+                    // memory still held, not a sawtooth of pending finalizers
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    collectWait = 10;
+                }
+                if (--collectWait > 0) return;
+                collectWait = -1;
                 Row(step == Step.Raster ? rasterTex : tracedTex);
                 if (swapsDone < swaps) { Swap(); return; }
                 if (step == Step.Raster)
