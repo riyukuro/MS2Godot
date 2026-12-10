@@ -164,8 +164,9 @@ void main() {
 	imageStore(dst, q, vec4(s, 1.0));
 }
 #elif MODE == 4
-// the outline blur's down pass (OuterBlur_V, OuterGaussianBlur ps in postprocessing.fxo): 9 point-sampled taps at
-// (i - 4) * step_uv from the texel centre, full size, 8-bit; the across pass is a copy and is not run (Ms2.Formats.Options.OutlineBlur)
+// the outline blur's stepping pass (OuterBlur_V, or OuterBlur_H in a window taller than wide; OuterGaussianBlur ps in
+// postprocessing.fxo): 9 point-sampled taps at (i - 4) * step_uv from the texel centre, full size, 8-bit; the other pass is
+// a copy and is not run (Ms2.Formats.Options.OutlineBlur)
 layout(set = 0, binding = 0) uniform sampler2D src;
 layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
 void main() {
@@ -554,8 +555,8 @@ void main() {
     Rid occludeDepth;
     Vector2I occludeSize;
 
-    /// <summary>The outline blur's full-size target (OutlineRenderStep m_c0), held only while something is outlined. The
-    /// across pass's target (m_b8) is not needed: that pass is a copy.</summary>
+    /// <summary>The outline blur's full-size target (OutlineRenderStep m_c0), held only while something is outlined. A second
+    /// target (m_b8) is not needed: one of the two passes is always a copy.</summary>
     void FreeOutlineTargets()
     {
         if (outlineV.IsValid) rd.FreeRid(outlineV);
@@ -581,11 +582,17 @@ void main() {
         return mask;
     }
 
-    /// <summary>The down pass's step: one texel of the width in v, as the client's OuterBlur_V registers hold it.</summary>
-    static Vector2 OutlineStep(Vector2I size) => new(0, Ms2.Formats.Options.OutlineBlur.DownStep(size.X, size.Y));
+    /// <summary>The stepping pass's step: one texel of the window's longer side, along its shorter side (in v when at least
+    /// as wide as tall, else in u), as the client's OuterBlur_V / OuterBlur_H registers hold it.</summary>
+    static Vector2 OutlineStep(Vector2I size)
+    {
+        var (across, down) = Ms2.Formats.Options.OutlineBlur.Steps(size.X, size.Y);
+        return new(across, down);
+    }
 
-    /// <summary>OutlineRenderStep (outlinerenderstep.cpp:19-77): the mask blurred down (the across pass reads zero offsets, so
-    /// it is a copy and is skipped), then composited. The client's ring is thin and only above and below the mask's edges.</summary>
+    /// <summary>OutlineRenderStep (outlinerenderstep.cpp:19-77): the mask blurred along the window's shorter side (the other
+    /// pass reads zero offsets, so it is a copy and is skipped), then composited. In a landscape window the client's ring is
+    /// thin and only above and below the mask's edges.</summary>
     void RunOutline(int mode, Vector2I size, Rid color, Rid mask, Uniform bloom, Uniform f = default, Uniform g = default)
     {
         Run(4, size, OutlineStep(size), Sampled(0, mask, true), Image(1, outlineV));
