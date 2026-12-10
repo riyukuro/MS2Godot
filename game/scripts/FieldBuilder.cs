@@ -516,7 +516,7 @@ public sealed partial class FieldBuilder
 
     /// <summary>
     /// Adds the day and night cycle's night lamp lights (<see cref="NightLamps"/>) to <see cref="Lights"/>, before the build, up
-    /// to the cap: one per shown lamp model (<see cref="NightGlow.LampModel"/>), warm, at its head (the centre of the parts
+    /// to the cap (after <see cref="StartPrep"/>, whose workers read the models it takes): one per shown lamp model (<see cref="NightGlow.LampModel"/>), warm, at its head (the centre of the parts
     /// that glow or light themselves, else the model's bound); and one per other shown map model whose self-lit parts are lit
     /// enough (<see cref="NightGlow.LightTexture"/>, <see cref="NightLamps.GlowColour"/>), in their colour, at their centre,
     /// reaching by their size. Loads those models into the field's cache, where the build finds them; a step per entity, so
@@ -532,6 +532,12 @@ public sealed partial class FieldBuilder
             var (archive, entry) = assets.Resolve(llid);
             if (!string.Equals(archive, NightGlow.Archive, StringComparison.OrdinalIgnoreCase)) continue;
             bool lamp = NightGlow.LampModel(archive, entry);
+            // the prep's workers read it (the pass runs after StartPrep): wait for them, a frame at a time
+            if (entry != null && !models.ContainsKey(llid))
+            {
+                string key = (archive + "/" + entry).ToLowerInvariant();
+                while (!PrepReady(key)) yield return 0;
+            }
             if (Model(llid) is not { } me) { yield return 0; continue; }
             var xf = ModelBuilder.ToGodot(e.Transform);   // Z-up field space, as the entity transform
             if (lamp)
