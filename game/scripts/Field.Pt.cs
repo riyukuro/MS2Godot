@@ -151,8 +151,8 @@ void sky() {
             vp.UseTaa = false;
             env.FogEnabled = false;
             encode = new PtEncode();
-            rasterEffects = f.camera.Compositor?.CompositorEffects ?? new Godot.Collections.Array<CompositorEffect>();
-            var effects = new Godot.Collections.Array<CompositorEffect> { encode.Before };
+            rasterEffects = f.camera.Compositor?.CompositorEffects ?? new Godot.Collections.Array<CompositorEffect>(); // perf-ok: once per turn on, kept to restore
+            var effects = new Godot.Collections.Array<CompositorEffect> { encode.Before }; // perf-ok: once per turn on, held by the compositor
             foreach (var e in rasterEffects) { if (e == f.bloom) effects.Add(encode); effects.Add(e); }
             if (!effects.Contains(encode)) effects.Add(encode);
             f.camera.Compositor = new Compositor { CompositorEffects = effects };

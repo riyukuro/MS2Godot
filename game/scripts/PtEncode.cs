@@ -154,7 +154,11 @@ void main() {
             EffectCallbackType = EffectCallbackTypeEnum.PreOpaque;
         }
 
-        public override void _RenderCallback(int effectCallbackType, RenderData renderData) => owner?._RenderCallback(effectCallbackType, renderData);
+        public override void _RenderCallback(int effectCallbackType, RenderData renderData)
+        {
+            using var owned = renderData;
+            owner?.Render(effectCallbackType, owned);
+        }
     }
 
     void Init()
@@ -281,7 +285,13 @@ void main() {
 
     public override void _RenderCallback(int effectCallbackType, RenderData renderData)
     {
-        using var data = renderData;
+        using var owned = renderData;
+        Render(effectCallbackType, owned);
+    }
+
+    /// <summary>Both callback points (the caller owns <paramref name="renderData"/>).</summary>
+    void Render(int effectCallbackType, RenderData renderData)
+    {
         bool active = Active;
         if (setup != 1 || !active) { wasActive = false; return; }
         using var sceneBuffers = renderData.GetRenderSceneBuffers();
