@@ -73,10 +73,16 @@ public sealed partial class FieldCubes
         if (!pickMeshes.TryGetValue(mesh, out var m))
         {
             var box = mesh.GetAabb();
-            pickMeshes[mesh] = m = (mesh.GetFaces(), box.GetCenter(), box.Size.Length() * 0.5f);
+            pickMeshes[mesh] = m = (null, box.GetCenter(), box.Size.Length() * 0.5f);
         }
         var s = xf.Basis.Scale;
         if (!RayNearSphere(o, d, xf * m.Centre, m.Radius * Math.Max(s.X, Math.Max(s.Y, s.Z)))) return;
+        // the faces (a vertex copy) only for a mesh the ray comes near
+        if (m.Faces == null)
+        {
+            m.Faces = mesh.GetFaces();
+            pickMeshes[mesh] = m;
+        }
         var inv = xf.AffineInverse();
         var lo = inv * o;
         var ld = inv.Basis * d;
