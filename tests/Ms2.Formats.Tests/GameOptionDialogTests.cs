@@ -1018,6 +1018,25 @@ public class GameOptionDialogTests
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) d.Update(); }), Is.EqualTo(0));
     }
 
+    /// <summary>The movies that tell the movie their stage size pass GetMovieScale, which includes the UI scale option; the
+    /// bare viewport factor would put their stage at 1.0 where every other movie is drawn at the option.</summary>
+    [TestCase("scripts/world/NpcTalk.cs")]
+    [TestCase("ui/HudScene.CutSceneCinematic.cs")]
+    [TestCase("ui/HudScene.JobChange.cs")]
+    [TestCase("ui/HudScene.MassiveEvent.cs")]
+    public void StageSizeMoviesPassTheMovieScaleWithTheOption(string file)
+    {
+        string gameDir = null;
+        for (var d = new System.IO.DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (System.IO.Directory.Exists(System.IO.Path.Combine(d.FullName, "src", "Ms2.Formats"))
+                && System.IO.File.Exists(System.IO.Path.Combine(d.FullName, "game", "project.godot")))
+            { gameDir = System.IO.Path.Combine(d.FullName, "game"); break; }
+        if (gameDir == null) Assert.Ignore("source tree not found");
+        string src = System.IO.File.ReadAllText(System.IO.Path.Combine(gameDir, file));
+        Assert.That(src, Does.Contain("UiScale.MovieScale(size.X)"));
+        Assert.That(src, Does.Not.Contain("UiScale.ViewportFactor(size.X)"), "no movie scale without the option");
+    }
+
     [Test]
     public void GameOptionHost_GatesUiScaleRelayoutAndAvoidsDuplicateApplyVolumes()
     {

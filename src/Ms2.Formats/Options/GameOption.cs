@@ -209,6 +209,24 @@ public sealed class GameOption
         public static float MinScaleFor(float windowWidth) =>
             Math.Clamp(DesignWidth / Math.Max(windowWidth, 1f), MinScale, ClientMinScale);
 
+        /// <summary>The client's viewport factor for a window width (FUN_141276490): 1 from 1920 wide, bigger below, times the
+        /// option.</summary>
+        public static float ViewportFactor(float width, float option = 1f)
+        {
+            float s = 1f;
+            if (width >= DesignWidth) s = 1f;
+            else if (width > 1366f) s = 2.0f - width / DesignWidth;
+            else if (width > 1279f) s = 2.1f - width / DesignWidth;
+            else if (width > 1024f) s = 2.2f - width / DesignWidth;
+            else if (Math.Abs(width - 1024f) < 0.5f) s = 2.32f - width / DesignWidth;
+            return s * option;
+        }
+
+        /// <summary>GFxManager::GetMovieScale for a window width and the stored option: the viewport factor with the option the
+        /// window applies (<see cref="EffectiveScale"/>). The movies that tell their stage size to the movie (setStageSize)
+        /// pass this, so their stage is the one the other movies have.</summary>
+        public static float MovieScale(float stored, float windowWidth) => ViewportFactor(windowWidth, EffectiveScale(stored, windowWidth));
+
         /// <summary>The option the movies are drawn with: the stored one, but not below what the window's width allows.</summary>
         public static float EffectiveScale(float stored, float windowWidth) => Math.Max(stored, MinScaleFor(windowWidth));
 

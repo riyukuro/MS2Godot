@@ -55,6 +55,18 @@ public class GameOptionTests
     public void TheDrawnOptionIsTheStoredOneNotBelowTheWindowsFloor(float stored, float width, float drawn) =>
         Assert.That(GameOption.Interface.EffectiveScale(stored, width), Is.EqualTo(drawn).Within(1e-5f));
 
+    /// <summary>GetMovieScale (uiservice.cpp:1195/2840, FUN_141276490 with the option): what the movies that pass their stage size
+    /// (npc talk, cut scene, job change, massive event) are told. It matches the scale the other movies are drawn with, 1 / this.</summary>
+    [TestCase(1.0f, 1920f, 1.0f)]
+    [TestCase(0.5f, 1920f, 0.8f)]
+    [TestCase(0.5f, 3840f, 0.5f)]
+    [TestCase(1.0f, 3840f, 1.0f)]
+    [TestCase(1.0f, 1280f, 1.43333f)]
+    [TestCase(0.9f, 1280f, 1.29f)]
+    [TestCase(0.5f, 1280f, 1.14667f)]
+    public void TheMovieScaleCarriesTheEffectiveOption(float stored, float width, float scale) =>
+        Assert.That(GameOption.Interface.MovieScale(stored, width), Is.EqualTo(scale).Within(1e-4f));
+
     [TestCase("0.6", 0.6f)]
     [TestCase("0.3", 0.5f)]
     [TestCase("1.5", 1.2f)]

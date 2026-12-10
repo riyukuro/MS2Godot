@@ -38,16 +38,10 @@ public static class UiScale
         Ms2.Formats.Options.GameOption.Interface.TryUpdateScale(ref optionScale, scale);
 
     /// <summary>The client's viewport factor for a window width and the UI scale option (1 by default).</summary>
-    public static float ViewportFactor(float width, float option = 1f)
-    {
-        float s = 1f;
-        if (width >= DesignWidth) s = 1f;
-        else if (width > 1366f) s = 2.0f - width / DesignWidth;
-        else if (width > 1279f) s = 2.1f - width / DesignWidth;
-        else if (width > 1024f) s = 2.2f - width / DesignWidth;
-        else if (Math.Abs(width - 1024f) < 0.5f) s = 2.32f - width / DesignWidth;
-        return s * option;
-    }
+    public static float ViewportFactor(float width, float option = 1f) => Ms2.Formats.Options.GameOption.Interface.ViewportFactor(width, option);
+
+    /// <summary>GetMovieScale: the viewport factor with the effective option, what a movie's setStageSize is told.</summary>
+    public static float MovieScale(float width) => Ms2.Formats.Options.GameOption.Interface.MovieScale(optionScale, width);
 
     /// <summary>Scale at which movies are drawn (using <see cref="OptionScale"/>).</summary>
     public static float For(Vector2 window) => For(window, EffectiveOption(window.X));
