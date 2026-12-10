@@ -121,6 +121,44 @@ public static class Settings
     }
     static bool? rtAo;
 
+    /// <summary>
+    /// The anisotropic filtering of the world's textures (the root viewport's level; the field shaders sample with the
+    /// anisotropic filter): [render] anisotropic = 0 (off), 2, 4, 8 or 16 in res://local.cfg or user://settings.cfg, or
+    /// MS2_ANISOTROPIC; 4 (the engine's own level) otherwise. Read once at startup.
+    /// </summary>
+    public static Viewport.AnisotropicFiltering Anisotropic =>
+        anisotropic ??= Text("MS2_ANISOTROPIC", "render", "anisotropic") switch
+        {
+            "0" or "1" or "off" => Viewport.AnisotropicFiltering.Disabled,
+            "2" => Viewport.AnisotropicFiltering.Anisotropy2X,
+            "8" => Viewport.AnisotropicFiltering.Anisotropy8X,
+            "16" => Viewport.AnisotropicFiltering.Anisotropy16X,
+            _ => Viewport.AnisotropicFiltering.Anisotropy4X,
+        };
+    static Viewport.AnisotropicFiltering? anisotropic;
+
+    /// <summary>
+    /// A screen-space antialiasing pass over the world's 3D image, beside the options' multisampling: [render] screen_aa =
+    /// smaa (sharp edges, the textures keep their detail), fxaa (softer, blurs texture detail too) or off, in
+    /// res://local.cfg or user://settings.cfg, or MS2_SCREEN_AA; off otherwise. The 2D layers (the HUD, names, damage
+    /// numbers) are drawn after it and keep their pixels. Read once at startup.
+    /// </summary>
+    public static Viewport.ScreenSpaceAAEnum ScreenAa =>
+        screenAa ??= Text("MS2_SCREEN_AA", "render", "screen_aa")?.ToLowerInvariant() switch
+        {
+            "smaa" => Viewport.ScreenSpaceAAEnum.Smaa,
+            "fxaa" => Viewport.ScreenSpaceAAEnum.Fxaa,
+            _ => Viewport.ScreenSpaceAAEnum.Disabled,
+        };
+    static Viewport.ScreenSpaceAAEnum? screenAa;
+
+    /// <summary>The environment variable when set, else the first non-empty [section] key text in the config files.</summary>
+    static string Text(string env, string section, string key)
+    {
+        var v = System.Environment.GetEnvironmentVariable(env);
+        return !string.IsNullOrEmpty(v) ? v.Trim() : CfgText(section, key)?.Trim();
+    }
+
     static bool Flag(string env, string section, string key, bool otherwise)
     {
         var v = System.Environment.GetEnvironmentVariable(env);
