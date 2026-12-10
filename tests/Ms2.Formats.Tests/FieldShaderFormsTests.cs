@@ -31,7 +31,8 @@ public class FieldShaderFormsTests
         return null!;
     }
 
-    /// <summary>The lines left after the conditionals (#ifdef, #ifndef, #if defined(X), #elif defined(X), #else, #endif), with
+    /// <summary>The lines left after the conditionals (#ifdef, #ifndef, #if/#elif with defined(X) and !defined(X) terms joined
+    /// by &amp;&amp;, #else, #endif), with
     /// the given names defined (#define inside a live block adds one).</summary>
     static List<string> Resolve(string src, IEnumerable<string> defines)
     {
@@ -44,9 +45,17 @@ public class FieldShaderFormsTests
         {
             if (line.StartsWith("#ifdef ")) return defined.Contains(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
             if (line.StartsWith("#ifndef ")) return !defined.Contains(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
-            var m = System.Text.RegularExpressions.Regex.Match(line, @"^#(?:el)?if\s+defined\s*\(\s*(\w+)\s*\)\s*$");
+            // #if/#elif: defined(X) and !defined(X) terms joined by &&
+            var m = System.Text.RegularExpressions.Regex.Match(line, @"^#(?:el)?if\s+(.+)$");
             Assert.That(m.Success, $"unsupported conditional: {line}");
-            return defined.Contains(m.Groups[1].Value);
+            bool all = true;
+            foreach (var term in m.Groups[1].Value.Split("&&"))
+            {
+                var t = System.Text.RegularExpressions.Regex.Match(term.Trim(), @"^(!?)\s*defined\s*\(\s*(\w+)\s*\)$");
+                Assert.That(t.Success, $"unsupported conditional: {line}");
+                all &= defined.Contains(t.Groups[2].Value) != (t.Groups[1].Value == "!");
+            }
+            return all;
         }
         foreach (var raw in src.Split('\n'))
         {
@@ -104,6 +113,21 @@ public class FieldShaderFormsTests
                 Assert.That(modes[0], Does.Contain("ambient_light_disabled").And.Contain("specular_disabled"), name);
                 Assert.That(lines.Any(l => l.StartsWith("instance uniform float ms2_receive")), name);
             }
+        }
+    }
+
+    /// <summary>The path tracer compiles each form again with RT defined: still one render_mode, and no FOG write (the client
+    /// fog is applied on the traced image, so the hit shaders write none).</summary>
+    [TestCase("field_lit.gdshader")]
+    [TestCase("field_glow.gdshader")]
+    public void TracedFormsResolve(string file)
+    {
+        var src = ShaderSource(file);
+        foreach (var (name, defines) in Forms)
+        {
+            var lines = Resolve(src, defines.Append("RT"));
+            Assert.That(lines.Count(l => l.StartsWith("render_mode ")), Is.EqualTo(1), $"{file} {name} RT");
+            Assert.That(lines.Any(l => l.StartsWith("FOG =")), Is.False, $"{file} {name} RT: FOG");
         }
     }
 
