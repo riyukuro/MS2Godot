@@ -88,7 +88,7 @@ public sealed partial class FieldBuilder
             PreppedAsset a = null;
             try
             {
-                a = ReadAsset(builder.Spec, packs, s.Archive, s.Entry);
+                a = ReadAsset(builder.Spec, packs, s.Archive, s.Entry, DayNight);
                 // the model's textures before the model is handed over: the build makes them right after it takes it
                 if (a.Asset != null) PrepTextures(a.Asset.Data, names, decoded);
             }
@@ -148,6 +148,27 @@ public sealed partial class FieldBuilder
         DrainPrep();
         return a;
     }
+
+    /// <summary>Whether the prep's read of the model <paramref name="key"/> names is done, or the prep does not have it (main
+    /// thread): moves the workers' window up to it and waits a few milliseconds for the worker on it. The night-lamp pass asks
+    /// before it takes a model (<see cref="AddNightLamps"/>) and gives the frame back until it is, so the workers read the
+    /// field's models, not the main thread; <see cref="TakePrepped"/> then hands the read over.</summary>
+    bool PrepReady(string key)
+    {
+        if (!prepRunning || !prepSlots.TryGetValue(key, out var s)) return true;
+        lock (prepLock)
+        {
+            if (s.Index > prepReached) { prepReached = s.Index; Monitor.PulseAll(prepLock); }
+        }
+        lock (s)
+        {
+            if (s.State < 2) Monitor.Wait(s, PrepReadyWaitMs);
+            return s.State >= 2;
+        }
+    }
+
+    /// <summary>How long <see cref="PrepReady"/> waits for a worker before the pass gives the frame back.</summary>
+    const int PrepReadyWaitMs = 4;
 
     /// <summary>Stages the pixels the workers decoded so far in the builder (main thread).</summary>
     void DrainPrep()

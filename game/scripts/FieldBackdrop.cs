@@ -29,10 +29,12 @@ public sealed class FieldBackdrop
     Vector2 stage = new(-1, -1);
     Vector2 pos;
     Vector2 appliedPos = new(float.NaN, float.NaN);
+    readonly float pictureHeight;     // the picture's own height in texels (the moon's radius is given in them)
 
     FieldBackdrop(CanvasLayer layer, TextureRect rect, Vector2 content, bool scroll, bool posFlag, MinimapInfo minimap)
     {
         this.layer = layer; this.rect = rect; this.content = content; this.scroll = scroll; this.posFlag = posFlag; this.minimap = minimap;
+        pictureHeight = content.Y;
     }
 
     /// <summary>
@@ -50,9 +52,12 @@ public sealed class FieldBackdrop
 
     /// <summary>The picture of Image.m2d's <paramref name="entry"/> (a .png or .dds), read into a pooled buffer that goes back
     /// once the engine has its copy (<see cref="PackSet.ReadRented"/>); null when the engine cannot load it.</summary>
-    internal static Image LoadImage(PackSet packs, string entry)
+    internal static Image LoadImage(PackSet packs, string entry) => LoadImage(packs, Archive, entry);
+
+    /// <summary>The picture of <paramref name="archive"/>'s <paramref name="entry"/>, as <see cref="LoadImage(PackSet, string)"/>.</summary>
+    internal static Image LoadImage(PackSet packs, string archive, string entry)
     {
-        var bytes = packs.ReadRented(Archive, entry, out int length, out bool rented);
+        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
         try
         {
             var img = new Image();
@@ -106,6 +111,84 @@ public sealed class FieldBackdrop
         if (GodotObject.IsInstanceValid(rect)) rect.SelfModulate = c;
     }
 
+    /// <summary>The star layer's strength the picture's material holds; the star shader is put on at the first non-zero value.</summary>
+    float starsShown;
+
+    /// <summary>The day and night cycle's stars over the picture's sky (Field.DayNight; DayNight.Stars), set only when the value
+    /// changes. The picture keeps the plain shader until the first night: with the option off it is drawn as before.</summary>
+    public void Stars(float strength)
+    {
+        if (strength == starsShown || !GodotObject.IsInstanceValid(rect) || rect.Material is not ShaderMaterial m) return;
+        if (starsShown == 0f && m.Shader != StarShader) m.Shader = StarShader;
+        starsShown = strength;
+        m.SetShaderParameter(StarsName, strength);
+    }
+
+    /// <summary>The star layer's strength now (for checks).</summary>
+    public float StarsShown => starsShown;
+
+    /// <summary>The moon disc's strength (DayNight.MoonDisc) and the direction towards the moon (Godot space), as the day and
+    /// night cycle last set them; the disc's place follows the camera in <see cref="Update"/>.</summary>
+    float moonStrength;
+    Vector3 moonTowards;
+    Vector4 moonShown;
+
+    /// <summary>The moon disc's radius on screen at a 720 high window (pixels); it scales with the picture.</summary>
+    const float MoonRadius = 34f;
+
+    /// <summary>The day and night cycle's moon disc over the picture's sky (Field.DayNight; DayNight.MoonDisc), set only when
+    /// the value changes: <paramref name="towards"/> the moon (Godot space), its <paramref name="strength"/>, and the texture
+    /// it is drawn from (needed only with a non-zero strength). Like the stars, nothing changes until the first night.</summary>
+    public void Moon(Vector3 towards, float strength, Texture2D texture)
+    {
+        if (strength == moonStrength && towards == moonTowards) return;
+        if (!GodotObject.IsInstanceValid(rect) || rect.Material is not ShaderMaterial m) return;
+        if (strength > 0f && moonStrength == 0f)
+        {
+            if (m.Shader != StarShader) m.Shader = StarShader;
+            if (texture != null) m.SetShaderParameter(MoonTextureName, texture);
+        }
+        moonStrength = strength; moonTowards = towards;
+        if (strength == 0f) SetMoon(m, default);
+    }
+
+    /// <summary>The moon disc's shader value now: centre in picture UV, radius in picture texels, strength (for checks).</summary>
+    public Vector4 MoonShown => moonShown;
+
+    void SetMoon(ShaderMaterial m, Vector4 v)
+    {
+        if (v == moonShown) return;
+        moonShown = v;
+        m.SetShaderParameter(MoonName, v);
+    }
+
+    /// <summary>Places the moon disc for this frame's camera: across the screen by the moon's direction against the camera's
+    /// facing, up the picture by its elevation (so it slides with the picture as the camera pitches). Sets the shader value
+    /// only when the disc moves by half a pixel or more.</summary>
+    void PlaceMoon(Camera3D camera)
+    {
+        if (rect.Material is not ShaderMaterial m || content.X <= 0f || content.Y <= 0f) return;
+        var b = camera.GlobalBasis;
+        float tanX = Mathf.Tan(Mathf.DegToRad(camera.Fov) * 0.5f) * stage.X / stage.Y;
+        if (!DayNight.MoonScreenX(ToNum(moonTowards), ToNum(b.X), ToNum(-b.Z), tanX, out float sx))
+        {
+            SetMoon(m, default);
+            return;
+        }
+        float u = (sx * stage.X - pos.X) / content.X;
+        float v = DayNight.MoonPictureV(Mathf.Asin(Mathf.Clamp(moonTowards.Y, -1f, 1f)));
+        var next = new Vector4(u, v, MoonRadius * stage.Y / 720f * pictureHeight / content.Y, moonStrength);
+        var o = moonShown;
+        if (o.W == next.W && Mathf.Abs(o.X - next.X) * content.X < 0.5f && Mathf.Abs(o.Y - next.Y) * content.Y < 0.5f && Mathf.Abs(o.Z - next.Z) < 0.5f) return;
+        SetMoon(m, next);
+    }
+
+    static System.Numerics.Vector3 ToNum(Vector3 v) => new(v.X, v.Y, v.Z);
+
+    static Shader starShader;
+    static Shader StarShader => starShader ??= GD.Load<Shader>("res://shaders/backdrop_stars.gdshader");
+    static readonly StringName StarsName = "stars", MoonName = "moon", MoonTextureName = "moon_tex";
+
     /// <summary>Frees the layer: the movie m_mapMovies slot 4 held is replaced (GFxManager::LoadBackgroundMovie, gfxmanager.cpp:174).</summary>
     public void Free()
     {
@@ -149,19 +232,23 @@ public sealed class FieldBackdrop
         if (!GodotObject.IsInstanceValid(rect)) return;
         var size = rect.GetViewportRect().Size;
         if (size != stage) Resize(size);
-        if (minimap == null || stage.X <= 0 || stage.Y <= 0) return;
-        uint w = (uint)stage.X, h = (uint)stage.Y;
-        if (scroll && camera != null)
+        if (stage.X <= 0 || stage.Y <= 0) return;
+        if (minimap != null)
         {
-            var up = camera.GlobalBasis.Y.Normalized();
-            pos.Y = (float)FieldBackground.CameraY(content.Y, h, FieldBackground.CameraAngle(up.X));
+            uint w = (uint)stage.X, h = (uint)stage.Y;
+            if (scroll && camera != null)
+            {
+                var up = camera.GlobalBasis.Y.Normalized();
+                pos.Y = (float)FieldBackground.CameraY(content.Y, h, FieldBackground.CameraAngle(up.X));
+            }
+            if (posFlag && player != null)
+            {
+                var g = player.GlobalPosition;     // FieldBuilder.ToGodotPoint: (x, y, z) -> (x, z, -y)
+                if (minimap.ToScreenX(new Vec3(g.X, -g.Z, g.Y), out var sx))
+                    pos.X = (float)FieldBackground.PosX(content.X, w, sx);
+            }
+            ApplyPosition();
         }
-        if (posFlag && player != null)
-        {
-            var g = player.GlobalPosition;     // FieldBuilder.ToGodotPoint: (x, y, z) -> (x, z, -y)
-            if (minimap.ToScreenX(new Vec3(g.X, -g.Z, g.Y), out var sx))
-                pos.X = (float)FieldBackground.PosX(content.X, w, sx);
-        }
-        ApplyPosition();
+        if (moonStrength > 0f && camera != null) PlaceMoon(camera);
     }
 }

@@ -25,9 +25,27 @@ public partial class Field
     // the field's own values the cycle starts from
     Vector3 dayNightSunDir;
     Color dayNightFog, dayNightClear, dayNightHeightFog, dayNightAmbient, dayNightSun;
+    /// <summary>The field's night strength (DayNightFields.Night), read when the cycle starts on it.</summary>
+    float dayNightNight = 1f;
     // the ambient and sun colours SetSunAndAmbient last gave the shaders while the cycle drives them
     Color dayNightShownAmbient, dayNightShownSun;
 
+    /// <summary>The field's effects that show by day or by night only (TimeShow), filled only when the cycle runs here.</summary>
+    readonly System.Collections.Generic.List<(TimeShowKind kind, Node3D fx)> timeShown = new();
+    /// <summary>Whether <see cref="timeShown"/> shows its night kinds now; null before the first apply.</summary>
+    bool? timeShownNight;
+
+    static readonly StringName NightGlowName = "ms2_night_glow", EnvToneName = "ms2_env_tone";
+    /// <summary>The ms2_env_tone the shaders hold: one unless a cycle field set it.</summary>
+    static Vector3 envToneShown = Vector3.One;
+
+    /// <summary>The environment map highlight's tone the shaders hold now (for checks).</summary>
+    public static Vector3 EnvToneShown => envToneShown;
+    /// <summary>The ms2_night_glow the shaders hold (a global outlives the field): 0 unless a cycle field set it.</summary>
+    static float nightGlowShown;
+
+    /// <summary>The lamp parts' night glow the shaders hold now (for checks).</summary>
+    public static float NightGlowShown => nightGlowShown;
     static readonly StringName SunDirName = "ms2_sun_dir", FogColourName = "ms2_fog_color", HeightFogColourName = "ms2_hfog_color";
 
     /// <summary>The seconds between clock reads; a value changes only when the cycle's step (3.5 s) does.</summary>
@@ -35,6 +53,13 @@ public partial class Field
 
     /// <summary>Whether the cycle runs on this field (for checks).</summary>
     public bool DayNightActive => dayNightOn;
+
+    /// <summary>The backdrop's star layer strength now, or NaN without a backdrop (for checks).</summary>
+    public float BackdropStars => backdrop?.StarsShown ?? float.NaN;
+    /// <summary>The backdrop's moon disc value now (centre in picture UV, radius, strength; zero when none shows), for checks.</summary>
+    public Vector4 BackdropMoon => backdrop?.MoonShown ?? default;
+    /// <summary>Whether the field has a backdrop picture (for checks).</summary>
+    public bool BackdropHere => backdrop != null;
 
     /// <summary>The cycle's time of day now, or NaN when it does not run.</summary>
     public double DayNightTime => dayNightOn ? DayNight.TimeOfStep(dayNightStep) : double.NaN;
@@ -59,14 +84,34 @@ public partial class Field
         dayNightWait = 0;
     }
 
+    /// <summary>The field's mapxblock read before the build with the option on (the cycle's field test, for the night lamps),
+    /// taken by BuildEnvironment so the field reads it once; null with the option off or when it does not load (BuildEnvironment
+    /// reads it again and warns).</summary>
+    System.Xml.Linq.XDocument dayNightXBlock;
+
+    static System.Xml.Linq.XDocument LoadXBlock(Ms2.Formats.Pack.PackSet packs, string fieldName)
+    {
+        try { return MapXBlock.Load(packs, fieldName); }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>The mapxblock's bgDay (the backdrop picture the cycle's field test reads), null without one.</summary>
+    static string BgDay(System.Xml.Linq.XDocument x) => (string)x?.Root?.Element("clientProperty")?.Attribute("bgDay");
+
     /// <summary>Called by BuildEnvironment once the field's lights, fog and backdrop are made: whether the cycle runs here,
     /// and the values it starts from.</summary>
     void PrepareDayNight(string bgDay, Vector3 sunDir, Color fog, Color clear, Color heightFog)
     {
-        if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay)) return;
+        if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay))
+        {
+            SetNightGlow(0f);
+            SetEnvTone(Vector3.One);
+            return;
+        }
         dayNightOn = true;
         dayNightSunDir = sunDir; dayNightFog = fog; dayNightClear = clear; dayNightHeightFog = heightFog;
         dayNightAmbient = ambientColor; dayNightSun = sunColor;
+        dayNightNight = DayNightFields.Night(fieldData.Id);
         if (DayNight.Forced(TestHooks.Env(Hook.DAY_NIGHT_TIME)) is double t) dayNightForced = t;
     }
 
@@ -93,13 +138,36 @@ public partial class Field
         ApplyDayNight(DayNight.At(double.IsNaN(dayNightForced) ? DayNight.TimeOfStep(step) : t));
     }
 
+    /// <summary>The field camera's default facing as an azimuth (Atan2(z, x) of its forward vector, Godot space): minus the
+    /// follow camera's HAngleDeg (UpdateCamera turns it by HAngleDeg + 180 degrees about the client's z axis); the user's own
+    /// turn is left out, so the moon's path stays put when the view is turned.</summary>
+    float ViewAzimuth => -Mathf.DegToRad(cam.HAngleDeg);
+
+    /// <summary>The game's own full moon texture (an effect texture, the same in every data set), for the backdrop's moon disc;
+    /// read at the first night and kept for the field.</summary>
+    const string MoonArchive = "Resource/Model/Effect", MoonEntry = "textures/moontexture01.dds";
+    Texture2D moonTexture;
+    bool moonTextureRead;
+
+    Texture2D MoonTexture()
+    {
+        if (moonTextureRead) return moonTexture;
+        moonTextureRead = true;
+        if (!packs.Exists(MoonArchive, MoonEntry)) { GD.PushWarning($"moon texture {MoonEntry} not found"); return null; }
+        var img = FieldBackdrop.LoadImage(packs, MoonArchive, MoonEntry);
+        if (img == null) return null;
+        moonTexture = ImageTexture.CreateFromImage(img);
+        img.Dispose();
+        return moonTexture;
+    }
+
     void ApplyDayNight(in DayNight.State s)
     {
         dayNightState = s;
         SetSunAndAmbient(lightScale);
+        var d = ToGodot(DayNight.Direction(ToNum(dayNightSunDir), s, ViewAzimuth));
         if (sunLight != null)
         {
-            var d = ToGodot(DayNight.Direction(ToNum(dayNightSunDir), s));
             sunLight.LookAtFromPosition(Vector3.Zero, d, Mathf.Abs(d.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
             RenderingServer.GlobalShaderParameterSet(SunDirName, d);
             DayNightSunDir = d;
@@ -117,8 +185,62 @@ public partial class Field
             RenderingServer.GlobalShaderParameterSet(HeightFogColourName, hfogColorShown = new Vector3(h.R, h.G, h.B));
         }
         if (environment != null) environment.BackgroundColor = Tinted(dayNightClear, sky, s).LinearToSrgb();
-        if (!serverBackdrop) backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
-        FieldLights.SetFieldBoost(DayNight.Lamps(s));
+        if (!serverBackdrop)
+        {
+            backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
+            backdrop?.Stars(DayNight.Stars(s));
+            if (backdrop != null)
+            {
+                float disc = DayNight.MoonDisc(s);
+                var tex = disc > 0f ? MoonTexture() : null;
+                backdrop.Moon(-d, tex != null ? disc : 0f, tex);
+            }
+        }
+        FieldLights.SetDayNight(DayNight.Lamps(s), DayNight.Glow(s));
+        SetNightGlow(DayNight.Glow(s));
+        SetEnvTone(ToGodot(DayNight.EnvTone(s)));
+        ShowTimed(s.Night);
+    }
+
+    /// <summary>Shows the night-only or the day-only effects when the night share crosses TimeShow.Threshold.</summary>
+    void ShowTimed(float night)
+    {
+        bool isNight = night >= TimeShow.Threshold;
+        if (timeShownNight == isNight) return;
+        timeShownNight = isNight;
+        foreach (var (kind, fx) in timeShown) World.FieldEffects.Show(fx, TimeShow.Shown(kind, night));
+    }
+
+    /// <summary>The field's night-only and day-only effects: how many show now and how many there are (for checks).</summary>
+    public (int nightShown, int night, int dayShown, int day) TimeShownCounts
+    {
+        get
+        {
+            int ns = 0, n = 0, ds = 0, d = 0;
+            foreach (var (kind, fx) in timeShown)
+            {
+                bool shown = IsInstanceValid(fx) && fx.Visible;
+                if (kind == TimeShowKind.Night) { n++; if (shown) ns++; }
+                else { d++; if (shown) ds++; }
+            }
+            return (ns, n, ds, d);
+        }
+    }
+
+    /// <summary>Sets the environment map highlight's tone (field_lit ms2_env_tone) when it changes.</summary>
+    static void SetEnvTone(Vector3 v)
+    {
+        if (v == envToneShown) return;
+        envToneShown = v;
+        RenderingServer.GlobalShaderParameterSet(EnvToneName, v);
+    }
+
+    /// <summary>Sets the lamp parts' night glow (field_lit ms2_night_glow) when it changes.</summary>
+    static void SetNightGlow(float v)
+    {
+        if (v == nightGlowShown) return;
+        nightGlowShown = v;
+        RenderingServer.GlobalShaderParameterSet(NightGlowName, v);
     }
 
     /// <summary>SetSunAndAmbient's colours at the cycle's hour (the ones the server set stay as set).</summary>
@@ -127,13 +249,13 @@ public partial class Field
         var s = dayNightState;
         if (!serverAmbient)
         {
-            var a = DayNight.Ambient(s);
+            var a = DayNight.Ambient(s, dayNightNight);
             ambient = Tinted(ambient, a, s);
             sunAmb = Tinted(sunAmb, a, s);
         }
         if (!serverSun)
         {
-            var m = DayNight.Sun(s);
+            var m = DayNight.Sun(s, dayNightNight);
             sun = Tinted(sun, m, s);
             specular = Tinted(specular, m, s);
         }
@@ -144,6 +266,23 @@ public partial class Field
 
     /// <summary>The sun colour shown: the cycle's tint while it drives the sun, else the colour as set.</summary>
     Color DayNightShownSun() => dayNightOn && !serverSun ? dayNightShownSun : sunColor;
+
+    /// <summary>A server fade's target (<see cref="Ms2.Ui.Hud.IFieldLights.AmbientTarget"/>): back to the field's own colour while
+    /// the cycle runs, the tint the cycle shows for that colour now; else the colour as set.</summary>
+    System.Numerics.Vector3 Ms2.Ui.Hud.IFieldLights.AmbientTarget(System.Numerics.Vector3 set) =>
+        DayNightTarget(set, dayNightAmbient, DayNight.Ambient(dayNightState, dayNightNight));
+
+    /// <summary>The sun's fade target, as <see cref="Ms2.Ui.Hud.IFieldLights.AmbientTarget"/>.</summary>
+    System.Numerics.Vector3 Ms2.Ui.Hud.IFieldLights.SunTarget(System.Numerics.Vector3 set) =>
+        DayNightTarget(set, dayNightSun, DayNight.Sun(dayNightState, dayNightNight));
+
+    System.Numerics.Vector3 DayNightTarget(System.Numerics.Vector3 set, Color own, Num mul)
+    {
+        var c = new Color(set.X, set.Y, set.Z);
+        if (!dayNightOn || !DayNightOwnColour(c, own)) return set;
+        var t = Tinted(c, mul, dayNightState);
+        return new(t.R, t.G, t.B);
+    }
 
     /// <summary>Whether a colour the server sets is the field's own (as near as its bytes carry it): then the cycle takes the
     /// light back, as it does a fog set back to the field's own (field property kinds 8 and 9 have no unapply).</summary>

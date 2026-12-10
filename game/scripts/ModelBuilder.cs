@@ -70,6 +70,10 @@ public sealed class ModelBuilder
 
     public ModelBuilder(NifSpec spec, PackSet packs) { this.spec = spec; this.packs = packs; }
 
+    /// <summary>The day and night cycle runs on the field this builder builds: only then do lamp materials take their night
+    /// glow parameter (<see cref="ModelMesh.NightGlow"/>).</summary>
+    public bool DayNight;
+
     static readonly Dictionary<string, NifSpec> specs = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -984,6 +988,14 @@ public sealed class ModelBuilder
     /// DRAW_CCW_OR_BOTH the back faces (field_lit's default). The same mapping as the effect meshes (EffectInstance.RenderModes).</summary>
     internal static string CullDefine(ModelMesh m) => m.Cull switch { FaceCull.None => "CULL_NONE", FaceCull.Front => "CULL_FRONT", _ => null };
 
+    /// <summary>A lamp part's night glow (field_lit night_glow, World.NightGlow): it shows only while the day and night cycle
+    /// raises ms2_night_glow, so it costs nothing at zero.</summary>
+    static Vector4 NightGlowParam(Ms2.Formats.World.NightGlowForm f)
+    {
+        var (k, lo, hi) = Ms2.Formats.World.NightGlow.Param(f);
+        return new Vector4(k, lo, hi, 0f);
+    }
+
     /// <summary>The field shader for a NiAlphaProperty: opaque, blended, or additive (destination factor ONE), with the mesh's culling.
     /// An unblended alpha property with dest ONE draws opaque here, height fog included, where the client's bAdditive reads
     /// the dest alone (NiStandardMaterial.cpp:692); no Map or Item mesh has one, so no variant.</summary>
@@ -1146,6 +1158,7 @@ public sealed class ModelBuilder
             sm.SetShaderParameter(ShaderParam.AlphaRef, m.AlphaTestRef);
             SetAlphaClip(sm, m);
             if (m.Emissive != null) sm.SetShaderParameter(ShaderParam.Emissive, new Vector3(m.Emissive[0], m.Emissive[1], m.Emissive[2]));
+            if (DayNight && m.NightGlow != Ms2.Formats.World.NightGlowForm.None) sm.SetShaderParameter(ShaderParam.NightGlow, NightGlowParam(m.NightGlow));
             if (m.Ambient != null) sm.SetShaderParameter(ShaderParam.MatAmbient, new Vector3(m.Ambient[0], m.Ambient[1], m.Ambient[2]));
             if (m.Diffuse != null) sm.SetShaderParameter(ShaderParam.MatDiffuse, new Vector3(m.Diffuse[0], m.Diffuse[1], m.Diffuse[2]));
             var glow = m.Textures.TryGetValue("glow", out var glowName) ? Texture(glowName) : null;
@@ -1690,6 +1703,13 @@ public sealed class ModelBuilder
 
     /// <summary>The archive entry of a NIF's texture name (a warning when no archive has it).</summary>
     (string Archive, string Entry) Find(string fileName, bool warn = true)
+    {
+        return FindTexture(fileName, warn);
+    }
+
+    /// <summary>The archive entry of a NIF's texture name in <see cref="TextureArchives"/> (null archive and entry when none
+    /// has it; a warning then when <paramref name="warn"/>).</summary>
+    internal (string Archive, string Entry) FindTexture(string fileName, bool warn = false)
     {
         string entry = null, archive = null;
         foreach (var a in TextureArchives)

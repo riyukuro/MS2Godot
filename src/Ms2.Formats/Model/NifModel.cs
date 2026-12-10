@@ -137,6 +137,8 @@ public sealed class ModelMesh
     /// <summary>The mesh or a node above it carries a "shimmer" UserPropBuffer tag (NifModel.TaggedShimmer): the client never
     /// draws it in the scene; it only writes the screen offset the heat shimmer pass bends the scene by.</summary>
     public bool Shimmer;
+    /// <summary>How the mesh glows at night under the day and night cycle (World.NightGlow); set as a field model loads.</summary>
+    public World.NightGlowForm NightGlow;
     public bool SpecularOn;              // an NiSpecularProperty with its enable flag set
     public float[] Colors;                // rgba 0..1 per vertex, or null
     public float[] Uvs1;                  // second uv set (TEXCOORD1), or null

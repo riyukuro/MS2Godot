@@ -16,8 +16,10 @@ public static class FieldEffects
 {
     /// <param name="portals">Filled with each portal entity's effect (Ms2.Ui.PortalDraws shows and hides it). A portal hidden
     /// at the load starts hidden and not processing.</param>
+    /// <param name="timed">Only when the day and night cycle runs on the field: filled with each effect whose model shows by
+    /// day or by night only (<see cref="TimeShow"/>), for the cycle to show and hide.</param>
     public static Node3D Build(PackSet packs, ModelBuilder builder, List<(FieldEntity entity, string archive, string entry)> list,
-        Dictionary<FieldEntity, Node3D> portals = null)
+        Dictionary<FieldEntity, Node3D> portals = null, List<(TimeShowKind kind, Node3D fx)> timed = null)
     {
         var root = new Node3D { Name = "FieldEffects" };
         var scenes = new Dictionary<string, EffectScene>();
@@ -36,6 +38,7 @@ public static class FieldEffects
                     portals?.TryAdd(e, fx);
                     Show(fx, e.Bool("IsVisible", true));
                 }
+                else if (timed != null && TimeShow.Kind(e) is var kind && kind != TimeShowKind.Always) timed.Add((kind, fx));
                 root.AddChild(fx);
                 n++;
             }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 
 namespace Ms2.Formats.World;
@@ -39,21 +40,28 @@ public static class DayNight
 
     // The night, dusk and moon targets as multipliers of the field's own colours (linear, per channel); tuned on Tria and
     // Lith Harbor, checked on Ellinia, Kerning, Rudelhi and Kritias. The night keeps a blue fill bright enough to play in;
-    // the dusk warms the sun more than the ambient.
+    // the dusk warms the sun more than the ambient, and its ambient keeps blue near green, so dawn reads warm, not mauve.
     static readonly Vector3 NightAmbient = new(0.44f, 0.50f, 0.76f);
-    static readonly Vector3 DuskAmbient = new(0.96f, 0.80f, 0.86f);
+    static readonly Vector3 DuskAmbient = new(0.96f, 0.82f, 0.78f);
     static readonly Vector3 MoonColour = new(0.55f, 0.66f, 1.00f);
     static readonly Vector3 DuskSun = new(1.00f, 0.58f, 0.34f);
     static readonly Vector3 NightSky = new(0.10f, 0.13f, 0.28f);
     static readonly Vector3 DuskSky = new(1.00f, 0.60f, 0.46f);
     /// <summary>The moon's share of the sun's dimmer at night.</summary>
     public const float MoonStrength = 0.30f;
+    /// <summary>The most the moonrise fill adds to the ambient (<see cref="MoonFill"/>).</summary>
+    public const float MoonFillMax = 0.25f;
     /// <summary>How far the night takes the field's colours towards grey before the tint (0 none, 1 grey).</summary>
     public const float NightDesaturate = 0.35f;
     /// <summary>The field's point and spot lights at full night, times their own dimmer.</summary>
     public const float NightLampBoost = 1.6f;
     /// <summary>The sun's swing either side of the field's own direction over a half cycle, and its lowest elevation.</summary>
     const float SwingDeg = 70f, LowestDeg = 8f, MoonPeakDeg = 50f;
+    /// <summary>The moon's swing either side of the view's facing (<see cref="Direction"/>): it crosses the backdrop's sky in
+    /// front of the camera, where its disc can be seen.</summary>
+    const float MoonSwingDeg = 25f;
+    /// <summary>The moon's lowest and highest elevation (degrees).</summary>
+    public const float MoonLowDeg = LowestDeg, MoonHighDeg = MoonPeakDeg;
     /// <summary>The sun heights (sine of the cycle angle) over which the day turns into the night, the twilight colours
     /// fade, and the sun's (or the moon's) dimmer rises from the horizon: the low sun stays strong, so the dusk keeps its
     /// long warm shadows, and fades only just above the horizon where it turns into the moon.</summary>
@@ -91,14 +99,52 @@ public static class DayNight
         return new State(day, twilight, strength, moon, (float)(half * 2));
     }
 
-    /// <summary>The ambient colour multiplier (ambient light, the sun's ambient term, the Godot environment's ambient).</summary>
-    public static Vector3 Ambient(in State s) => Vector3.Lerp(NightAmbient, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight);
+    /// <summary>The ambient colour multiplier (ambient light, the sun's ambient term, the Godot environment's ambient), with
+    /// the field's <paramref name="night"/> (<see cref="DayNightFields.Night"/>) scaling the night's light. Never below the
+    /// night's own (the dusk tint fades after the day, and would take the ambient under it), plus <see cref="MoonFill"/>.</summary>
+    public static Vector3 Ambient(in State s, float night = 1f)
+    {
+        var n = NightAmbient * night;
+        return Vector3.Max(Vector3.Lerp(n, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight), n) * (1f + MoonFill(s));
+    }
 
-    /// <summary>The sun's colour multiplier, its dimmer share folded in.</summary>
-    public static Vector3 Sun(in State s) => (s.Moon ? MoonColour : Vector3.Lerp(Vector3.One, DuskSun, s.Twilight)) * s.SunStrength;
+    /// <summary>The moonrise fill: the low moon lights open ground less than the high one (the sine of its elevation), so the
+    /// hour after sunset fell below the midnight (Kritias, Aurora Lake). The ambient takes back the share of the moon's light
+    /// the ground misses, times <see cref="MoonFillMax"/> (tuned on the Kritias and Aurora Lake shots: the hour after sunset
+    /// stays between the dusk and the midnight). Zero by day, at the swap (no moon yet) and at midnight.</summary>
+    public static float MoonFill(in State s)
+    {
+        if (!s.Moon) return 0f;
+        float arc = Math.Clamp(s.Arc, 0f, 1f);
+        float elev = Deg(LowestDeg) + (Deg(MoonPeakDeg) - Deg(LowestDeg)) * MathF.Sin(MathF.PI * arc);
+        return MoonFillMax * (s.SunStrength / MoonStrength) * (1f - MathF.Sin(elev) / MathF.Sin(Deg(MoonPeakDeg)));
+    }
 
-    /// <summary>The fog, clear and backdrop colour multiplier.</summary>
-    public static Vector3 Sky(in State s) => Vector3.Lerp(NightSky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight);
+    /// <summary>The sun's colour multiplier, its dimmer share folded in; the moon's times the field's <paramref name="night"/>.</summary>
+    public static Vector3 Sun(in State s, float night = 1f) =>
+        s.Moon ? MoonColour * (s.SunStrength * night) : Vector3.Lerp(Vector3.One, DuskSun, s.Twilight) * s.SunStrength;
+
+    /// <summary>The fog, clear and backdrop colour multiplier, never below the night's own.</summary>
+    public static Vector3 Sky(in State s) =>
+        Vector3.Max(Vector3.Lerp(NightSky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight), NightSky);
+
+    /// <summary>The environment map highlight's tone where no light scales it (field_lit ms2_env_tone: glass and painted
+    /// highlights on per-vertex lit and unlit copies, which the client adds at full whatever the light): the sky's multiplier,
+    /// as the map pictures the sky, so it dims and warms with the backdrop and the fog. One at noon.</summary>
+    public static Vector3 EnvTone(in State s) => Sky(s);
+
+    /// <summary>The lamp parts' night glow share (World.NightGlow) and the night lamp lights' dimmer (World.NightLamps): none
+    /// by day, full at night, rising through dusk.</summary>
+    public static float Glow(in State s) => s.Night;
+
+    /// <summary>The backdrop's star layer (game/shaders/backdrop_stars.gdshader): none until the night share passes one half,
+    /// full at midnight, so the stars come out after the sky has darkened.</summary>
+    public static float Stars(in State s) => SmoothStep(0.5f, 1f, s.Night);
+
+    /// <summary>The moon disc's strength on the backdrop (FieldBackdrop.Moon): 0 by day, faded in with the night and with the
+    /// moonlight's own dimmer, so it rises and sets as the light does.</summary>
+    public static float MoonDisc(in State s) =>
+        s.Moon ? SmoothStep(0.3f, 0.8f, s.Night) * Math.Clamp(s.SunStrength / MoonStrength, 0f, 1f) : 0f;
 
     /// <summary>The field's point and spot lights' dimmer multiplier.</summary>
     public static float Lamps(in State s) => 1f + (NightLampBoost - 1f) * s.Night;
@@ -129,20 +175,54 @@ public static class DayNight
     /// The direction the light shines (Godot space, Y up, unit) at the blend, from the field's own sun direction: the light
     /// swings <see cref="SwingDeg"/> about the vertical either side of the field's azimuth over its half cycle, with its
     /// elevation rising from <see cref="LowestDeg"/> (or the field's own, when that is lower) to the field's own and back, so
-    /// noon is the field's own direction; the moon rises from <see cref="LowestDeg"/> to <see cref="MoonPeakDeg"/>.
+    /// noon is the field's own direction; the moon rises from <see cref="LowestDeg"/> to <see cref="MoonPeakDeg"/>. With a
+    /// <paramref name="viewAzimuth"/> (the field camera's default facing, Atan2(z, x) of its forward vector) the moon swings
+    /// <see cref="MoonSwingDeg"/> either side of it instead, so it hangs in the sky in front of the camera, where its disc is
+    /// drawn on the backdrop, and its shadows fall towards the viewer.
     /// </summary>
-    public static Vector3 Direction(Vector3 fieldDir, in State s)
+    public static Vector3 Direction(Vector3 fieldDir, in State s, float viewAzimuth = float.NaN)
     {
         var to = -Vector3.Normalize(fieldDir);   // towards the light
         float elev0 = MathF.Asin(Math.Clamp(to.Y, -1f, 1f));
-        float az0 = MathF.Atan2(to.Z, to.X);
+        bool view = s.Moon && !float.IsNaN(viewAzimuth);
+        float az0 = view ? viewAzimuth : MathF.Atan2(to.Z, to.X);
         float low = s.Moon ? Deg(LowestDeg) : MathF.Min(Deg(LowestDeg), elev0);
         float peak = s.Moon ? Deg(MoonPeakDeg) : elev0;
         float arc = Math.Clamp(s.Arc, 0f, 1f);
         float elev = low + (peak - low) * MathF.Sin(MathF.PI * arc);
-        float az = az0 + Deg(SwingDeg) * (2f * arc - 1f);
+        float az = az0 + Deg(view ? MoonSwingDeg : SwingDeg) * (2f * arc - 1f);
         float c = MathF.Cos(elev);
         return Vector3.Normalize(-new Vector3(c * MathF.Cos(az), MathF.Sin(elev), c * MathF.Sin(az)));
+    }
+
+    /// <summary>The moon disc's height in the backdrop picture (its v, 0 top, 1 bottom) at its lowest and highest elevation:
+    /// the picture is no sky dome, so the moon's elevation maps onto the band of it the follow camera shows over the scene,
+    /// and the disc slides up and down with the picture as the camera pitches.</summary>
+    public const float MoonLowV = 0.55f, MoonHighV = 0.36f;
+
+    /// <summary>The moon disc's picture v for a moon at <paramref name="elevation"/> (radians).</summary>
+    public static float MoonPictureV(float elevation)
+    {
+        float k = Math.Clamp((elevation - Deg(LowestDeg)) / (Deg(MoonPeakDeg) - Deg(LowestDeg)), 0f, 1f);
+        return MoonLowV + (MoonHighV - MoonLowV) * k;
+    }
+
+    /// <summary>The moon disc's place across the screen (0 left edge, 1 right) for the direction <paramref name="towards"/> the
+    /// moon, seen by a camera with these <paramref name="right"/> and <paramref name="forward"/> vectors and this tangent of
+    /// its half horizontal field of view; false when the moon is beside or behind the camera.</summary>
+    public static bool MoonScreenX(Vector3 towards, Vector3 right, Vector3 forward, float tanHalfFovX, out float x)
+    {
+        var fh = new Vector3(forward.X, 0f, forward.Z);
+        var rh = new Vector3(right.X, 0f, right.Z);
+        x = 0f;
+        if (fh.LengthSquared() < 1e-8f || rh.LengthSquared() < 1e-8f || tanHalfFovX <= 0f) return false;
+        // the camera's level facing and right (a pitched camera's forward is shorter than one when made level)
+        fh = Vector3.Normalize(fh); rh = Vector3.Normalize(rh);
+        var th = new Vector3(towards.X, 0f, towards.Z);
+        float z = Vector3.Dot(th, fh), r = Vector3.Dot(th, rh);
+        if (z <= 1e-4f) return false;
+        x = 0.5f + 0.5f * (r / z) / tanHalfFovX;
+        return true;
     }
 
     static float Deg(float d) => d * MathF.PI / 180f;
@@ -160,13 +240,39 @@ public static class DayNight
 /// continent 101 to 105 (not the shadow world, 202), of map type 1, 2 or 4 (town and quest field, life, field; not the home,
 /// dungeon, pocket realm, event, pvp, Alikar, shadow, shelter, arcade or survival types), whose bgDay backdrop is an open sky
 /// (not the indoor, cave, night, dark or shadow world pictures, nor none), minus the <see cref="Misfits"/>.
-/// KMS2: 221 of 1285 fields, GMS2: 214 of 1574 (DayNightTests).
+/// KMS2: 221 of 1285 fields, GMS2: 214 of 1574 (DayNightTests). The <see cref="Table"/> holds the hand rows: the misfits the
+/// rule takes but the cycle must skip, and the fields whose night needs its own strength.
 /// </summary>
 public static class DayNightFields
 {
-    /// <summary>Fields the rule takes that are not outdoors: two interiors with a sky picture through their windows and a boss
-    /// room (02000127, 02000203, 02000144).</summary>
-    public static readonly int[] Misfits = { 2000127, 2000144, 2000203 };
+    /// <summary>One field's own row: <see cref="Night"/> 0 the cycle is off there, else the night's light (the night ambient
+    /// and the moon) times it. <see cref="Reason"/> says why, in one line.</summary>
+    public readonly record struct Tuning(int Field, float Night, string Reason)
+    {
+        public bool Off => Night == 0f;
+    }
+
+    /// <summary>The hand rows, by field id. Only for fields no rule covers.</summary>
+    public static readonly Tuning[] Table =
+    {
+        new(2000127, 0f, "an interior with a sky picture through its windows"),
+        new(2000144, 0f, "a boss room"),
+        new(2000203, 0f, "an interior with a sky picture through its windows"),
+        new(2000001, 0.8f, "Tria: the white stone plaza and its painted light stay pale at night"),
+        new(2000062, 0.8f, "Lith Harbor: white stone streets and quays stay pale at night, brighter than Tria before its row"),
+        new(2010002, 0.8f, "Ludari: the pale sandstone squares stay as bright at night as Lith Harbor"),
+    };
+
+    /// <summary>Fields the rule takes that are not outdoors (the table's off rows).</summary>
+    public static readonly int[] Misfits = Array.FindAll(Table, t => t.Off).Select(t => t.Field).ToArray();
+
+    /// <summary>The field's night strength (<see cref="DayNight.Ambient"/>, <see cref="DayNight.Sun"/>): its row's, else 1.</summary>
+    public static float Night(int fieldId)
+    {
+        foreach (var t in Table)
+            if (t.Field == fieldId) return t.Off ? 1f : t.Night;
+        return 1f;
+    }
 
     /// <summary>Whether the cycle runs on the field (<paramref name="bgDay"/>: the mapxblock clientProperty bgDay).</summary>
     public static bool Applies(FieldData fd, string bgDay) =>
