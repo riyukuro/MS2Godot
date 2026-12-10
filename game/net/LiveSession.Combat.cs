@@ -56,6 +56,21 @@ public partial class LiveSession
         GD.Print($"live: combat worn kfms at {when}: {(playing.Count == 0 ? "none" : string.Join(", ", playing))}");
     }
 
+    /// <summary>A sweep entry's prep, <c>&lt;id&gt;[+&lt;id&gt;...]*&lt;casts&gt;=&lt;effect id&gt;</c>; false for anything else (the
+    /// step list splits on ',', so a ',' between the prep ids never reaches here whole). <c>*0</c> casts no prep: the sweep
+    /// only waits for an effect the pc gets on its own (a passive's effect that is off while the pc moves).</summary>
+    static bool TryParseSweepPrep(string prep, out uint[] preps, out int most, out uint need)
+    {
+        preps = null; most = 0; need = 0;
+        int star = prep.IndexOf('*'), eq = prep.IndexOf('=');
+        if (star <= 0 || eq <= star + 1 || eq == prep.Length - 1) return false;
+        var ids = prep[..star].Split('+');
+        preps = new uint[ids.Length];
+        for (int i = 0; i < ids.Length; i++)
+            if (!uint.TryParse(ids[i], out preps[i])) return false;
+        return int.TryParse(prep[(star + 1)..eq], out most) && most >= 0 && uint.TryParse(prep[(eq + 1)..], out need);
+    }
+
     /// <summary>The action key pressed once through the engine's input (a Space key down, held a few frames so the field's
     /// physics tick reads it, then the key up).</summary>
     static async Task PressActionKey(Func<int, Task> frames)
@@ -4904,11 +4919,18 @@ public partial class LiveSession
                 {
                     // <skill id>@<distance>: the own pc put that far from the mob on the line to it before the cast (a rush's mob
                     // further than its move start)
-                    // <skill id>^<prep id>[,<prep id>...]*<casts>=<effect id>: a skill whose condition's requireEffect needs an
+                    // <skill id>^<prep id>[+<prep id>...]*<casts>=<effect id>: a skill whose condition's requireEffect needs an
                     // own effect first: the prep skills cast in turn, at most <casts> times, until the effect is on and enabled
+                    // ('+' between the prep ids: ',' ends the step)
                     string spec = entry, prep = null;
                     int hat = entry.IndexOf('^');
                     if (hat >= 0) { spec = entry[..hat]; prep = entry[(hat + 1)..]; }
+                    uint[] preps = null; int most = 0; uint need = 0;
+                    if (prep != null && !TryParseSweepPrep(prep, out preps, out most, out need))
+                    {
+                        Check($"{step}: sweep entry '{entry}': the prep is not <id>[+<id>...]*<casts>=<effect id>", false);
+                        continue;
+                    }
                     int at = spec.IndexOf('@');
                     uint sid = uint.Parse(at < 0 ? spec : spec[..at]);
                     float away = at < 0 ? 0 : float.Parse(spec[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture);
@@ -4936,10 +4958,6 @@ public partial class LiveSession
                     uint needId = 0;
                     if (prep != null)
                     {
-                        int star = prep.IndexOf('*'), eq = prep.IndexOf('=');
-                        var preps = prep[..star].Split(',').Select(uint.Parse).ToArray();
-                        int most = int.Parse(prep[(star + 1)..eq]);
-                        uint need = uint.Parse(prep[(eq + 1)..]);
                         needId = need;
                         // an effect left from an earlier skill that ends within 3 s would be gone by the cast: it is waited out and prepped again
                         if (live.OwnBuffList?.Buffs.FirstOrDefault(b => b.Enabled != 0 && b.Id == need) is { } left && left.EndTick - live.OwnBuffList.ServerTick() < 3000)
@@ -4973,6 +4991,14 @@ public partial class LiveSession
                         var me = live.player.GlobalPosition; var back = me - target.Position; back.Y = 0;
                         if (back.LengthSquared() > 1e-6f) { var to = target.Position + back.Normalized() * away; to.Y = me.Y; live.player.GlobalPosition = to; }
                         await frames(10);
+                    }
+                    // the placement is a move: an effect that is off while the pc moves (Snipe's 10500111 for Screwdriver Shot)
+                    // comes back only once the server sees it stand
+                    if (needId != 0 && live.OwnBuffList?.HasEnabledWithId(needId) != true)
+                    {
+                        ulong needFrom = Time.GetTicksMsec();
+                        await until(() => live.OwnBuffList?.HasEnabledWithId(needId) == true, 60 * 6);
+                        GD.Print($"live: sweep {sid}: effect {needId} {(live.OwnBuffList?.HasEnabledWithId(needId) == true ? "on" : "still off")} after {Time.GetTicksMsec() - needFrom} ms");
                     }
                     if (Alive(target)) dist = hud.FaceScripted(target.Position);
                     int sp0 = stats.SpCurrent, ep0 = stats.EpCurrent, c0 = live.CastsSent, d0 = live.DamagesSent, h0 = live.HitsSent,
