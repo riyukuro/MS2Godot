@@ -42,7 +42,7 @@ public static class NightGlow
     public static bool LampModel(string archive, string entry)
     {
         if (entry == null || !string.Equals(archive, Archive, StringComparison.OrdinalIgnoreCase)) return false;
-        return LampName.IsMatch(Path.GetFileNameWithoutExtension(entry));
+        return LampName.IsMatch(Path.GetFileNameWithoutExtension(entry.AsSpan()));
     }
 
     /// <summary>A lamp head: the glass material, or an alpha-blended (not additive) mesh with an emissive colour and no glow map.</summary>
@@ -102,9 +102,11 @@ public static class NightGlow
         _ => (0f, 0f, 0f),
     };
 
-    /// <summary>Sets <see cref="ModelMesh.NightGlow"/> on a model's meshes (at load).</summary>
-    public static void Mark(string archive, string entry, ModelData md)
+    /// <summary>Sets <see cref="ModelMesh.NightGlow"/> on a lamp model's meshes (at load), only where the day and night cycle
+    /// runs (<paramref name="dayNight"/>): with it off, or for a model that is no lamp, nothing is read or made.</summary>
+    public static void Mark(string archive, string entry, ModelData md, bool dayNight)
     {
+        if (!dayNight || !LampModel(archive, entry)) return;
         var f = Forms(archive, entry, md.Meshes);
         for (int i = 0; i < f.Length; i++) md.Meshes[i].NightGlow = f[i];
     }

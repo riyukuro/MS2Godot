@@ -276,6 +276,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
         fb.Lights = FieldLightSet.Read(map.Entities);       // before the build: each draw takes the lights that reach it
         bool dayNightHere = Settings.DayNight && DayNightFields.Applies(fd, BgDay(packs, fieldName));   // the day and night cycle runs here
+        fb.DayNight = builder.DayNight = dayNightHere;   // before the prep: its workers mark lamp parts only then
         FieldLights.Clear();   // the region skills replayed during the build and packets in the load wait for this field's Add
         lightSet = fb.Lights;
         abandon = () =>   // what a stopped load holds off the tree

@@ -53,6 +53,30 @@ public class NightGlowTests
             Is.EqualTo(new[] { NightGlowForm.Bright, NightGlowForm.None }));
     }
 
+    /// <summary>The marking a model read makes runs only where the day and night cycle does: with the option off a lamp's
+    /// meshes stay unmarked and nothing is allocated (the option-off rule: no per-load work), with it on the head is marked;
+    /// a model that is no lamp is left with no array made.</summary>
+    [Test]
+    public void MarkOnlyWhereTheCycleRuns()
+    {
+        const string lamp = "kerningcity/field/ke_fi_prop_light_a01.nif", tree = "xx_fi_prop_tree_a01.nif";
+        static ModelData Model() => new() { Meshes = { Mesh(), Mesh(Mix, "MS2GlassMaterial", new[] { 0.2f, 0.2f, 0.2f }) } };
+        var off = Model();
+        NightGlow.Mark(NightGlow.Archive, lamp, off, false);
+        Assert.That(off.Meshes.Select(m => m.NightGlow), Is.All.EqualTo(NightGlowForm.None));
+        var on = Model();
+        NightGlow.Mark(NightGlow.Archive, lamp, on, true);
+        Assert.That(on.Meshes.Select(m => m.NightGlow), Is.EqualTo(new[] { NightGlowForm.None, NightGlowForm.Whole }));
+        var other = Model();
+        NightGlow.Mark(NightGlow.Archive, tree, other, true);
+        Assert.That(other.Meshes.Select(m => m.NightGlow), Is.All.EqualTo(NightGlowForm.None));
+
+        long offBytes = Alloc.Least(() => { for (int i = 0; i < 100; i++) NightGlow.Mark(NightGlow.Archive, lamp, off, false); });
+        long otherBytes = Alloc.Least(() => { for (int i = 0; i < 100; i++) NightGlow.Mark(NightGlow.Archive, tree, other, true); });
+        Assert.That(offBytes, Is.Zero, "a lamp read with the option off");
+        Assert.That(otherBytes, Is.Zero, "a model that is no lamp");
+    }
+
     [Test]
     public void SelfLitLampsStayAsTheyAre()
     {

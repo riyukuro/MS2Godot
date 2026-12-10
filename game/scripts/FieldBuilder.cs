@@ -536,6 +536,8 @@ public sealed partial class FieldBuilder
             var xf = ModelBuilder.ToGodot(e.Transform);   // Z-up field space, as the entity transform
             if (lamp)
             {
+                // the process's model cache may hold it from a field without the cycle, read unmarked (same values again)
+                if (me.Data != null) NightGlow.Mark(archive, entry, me.Data, true);
                 Vector3 head = default;
                 int n = 0;
                 foreach (var (m, local) in me.Meshes)
@@ -563,6 +565,11 @@ public sealed partial class FieldBuilder
     /// <summary>How many night lamp lights <see cref="AddNightLamps"/> added, of how many candidates (lamps and glowing
     /// objects), how many candidates were glowing objects and how many already had a field light.</summary>
     internal int NightLampsAdded, NightLampCandidates, NightLampGlows, NightLampOwnLit;
+
+    /// <summary>The day and night cycle runs on this field (set on the main thread before <see cref="StartPrep"/>): only then
+    /// does a model read mark its lamp parts (<see cref="NightGlow.Mark"/>); the prep workers read this copy, never the
+    /// option itself.</summary>
+    internal bool DayNight;
 
     // the night light of a map model that is no lamp: at the centre of its self-lit parts lit enough, in their mean lit colour
     // (weighted by lit share and size), reaching by their size; null when none is lit enough
@@ -782,7 +789,7 @@ public sealed partial class FieldBuilder
         public readonly List<string> Warnings = new();
     }
 
-    static PreppedAsset ReadAsset(NifSpec spec, PackSet packs, string archive, string entry)
+    static PreppedAsset ReadAsset(NifSpec spec, PackSet packs, string archive, string entry, bool dayNight)
     {
         var pa = new PreppedAsset();
         var me = new ModelAsset();
@@ -790,7 +797,7 @@ public sealed partial class FieldBuilder
         {
             var nif = NifFile.Load(spec, packs.Read(archive, entry));
             var md = ModelData.Load(nif);
-            NightGlow.Mark(archive, entry, md);
+            NightGlow.Mark(archive, entry, md, dayNight);
             // ModelBuilder.Read's warnings, pushed by LoadAsset
             foreach (var w in md.Warnings) pa.Warnings.Add($"model {archive}/{entry}: {w}");
             me.Data = md;
@@ -846,7 +853,7 @@ public sealed partial class FieldBuilder
     ModelAsset LoadAsset(string archive, string entry)
     {
         var pa = TakePrepped((archive + "/" + entry).ToLowerInvariant());
-        if (pa == null) { pa = ReadAsset(builder.Spec, packs, archive, entry); prepMainReads++; }
+        if (pa == null) { pa = ReadAsset(builder.Spec, packs, archive, entry, DayNight); prepMainReads++; }
         foreach (var w in pa.Warnings) GD.PushWarning(w);
         var me = pa.Asset;
         if (me == null) return null;
