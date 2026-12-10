@@ -141,8 +141,8 @@ public class WiringGuardTests
         var g = Source("game/scripts/GlowPass.cs");
         Assert.That(g, Does.Contain("SetProcess(active);"), "a switched-off glow pass must not run its _Process");
         var l = Source("game/scripts/FieldLights.cs");
-        Assert.That(l, Does.Contain("PutLight(i, current.Lights[i], scale * fieldBoost);"),
-            "Rescale re-puts the field lights' columns (the HDR scale times the day and night lamp boost)");
+        Assert.That(l, Does.Contain("PutLight(i, current.Lights[i], scale * (current.Lights[i].Night ? nightLamps : fieldBoost));"),
+            "Rescale re-puts the field lights' columns (the HDR scale times the cycle's factor: the night lamps' share for a night lamp, the lamp boost for the field's own)");
         Assert.That(l, Does.Contain("Refresh();"), "Rescale re-puts the effect lights' columns too (they are scaled as well)");
         Assert.That(l, Does.Contain("PutColourRows(data, w, i, l, scale);"), "every put light carries the HDR scale");
         Assert.That(f, Does.Not.Contain("bloom.Glow = hdrOn"), "Glow stays set: the render thread reads it");
