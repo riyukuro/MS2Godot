@@ -158,6 +158,7 @@ public partial class HudScene
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (gateIdleName != null && gateLastTick != 0) gateFrameMs.Add(GateMark.Ms(gateLastTick, now));
         gateLastTick = now;
+        if (gateIdleName != null && gateFrameMs.Count == 1) StallRecorder.Step = gateIdleName;   // from the window's first timed frame
         if (gateIdleName != null) gateRender?.Sample();
         if (gateRemoteChurn) GateRemotesTick();
         if (gateChurn) GateChurn();
@@ -321,7 +322,7 @@ public partial class HudScene
     void GateIdleStart(string name)
     {
         gateIdleName = name;
-        StallRecorder.Step = name;   // MS2_STALL rows name the window their long frame is in
+        StallRecorder.Step = "start " + name;   // the start frame (census, forced collections) is the harness's, not the window's
         gateCensus = GateCensus();   // before the mark: its allocation is not the window's
         gateIdle = GateMark.Now();
         gateFrameMs.Clear();
@@ -422,6 +423,7 @@ public partial class HudScene
 
     void GateIdleEnd()
     {
+        StallRecorder.Step = "";   // the closing census and collection are the harness's
         var m = GateMark.Now();
         var o = GateDelta(gateIdle, m);
         if (TestHooks.Env(Hook.PERF_GATE_ATTRIB) == "1")
@@ -449,6 +451,5 @@ public partial class HudScene
         if (gateRender != null) o["gpu"] = GateGpu();
         gateOut[gateIdleName] = o;
         gateIdleName = null;
-        StallRecorder.Step = "";
     }
 }

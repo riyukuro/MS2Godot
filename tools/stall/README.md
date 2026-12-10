@@ -17,7 +17,8 @@ Finds out where a long frame's time went. Two parts:
   - machine pressure (PSI) and the other CPUs' load.
 
   It also writes count rows (frames over 50, 100 and 250 ms) every minute, and per step when `StallRecorder.Step` changes. The live
-  harness sets `Step` to its current step, and the perf gate (tools/perfgate) to the window it is timing.
+  harness sets `Step` to its current step, and the perf gate (tools/perfgate) to the window it is timing
+  (`start <window>` for the frame its start ran in: the census and forced collections, outside frame_ms).
   A headless run (the perf gate's) draws nothing, so the frame ends where the next frame's first hook runs: its `post` holds
   everything after `_Process` up to then, and `draw` is 0. Before, no headless frame ever ended and no row was written.
 - `stall-perf.py` puts a `perf record` of the same run under each stall row. For each stall it shows the main thread's on-CPU
