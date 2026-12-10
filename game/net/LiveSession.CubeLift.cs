@@ -104,18 +104,76 @@ public partial class LiveSession
     (int Up, int Down) LiftLimits => liftLimits ??=
         (Constants()?.Int("CubeLiftHeightLimitUp", 2) ?? 2, Constants()?.Int("CubeLiftHeightLimitDown", 2) ?? 2);
 
-    /// <summary>UGCKeyController::vfunc_6 (uiugccubepalettedialog.cpp:2207): the wheel, while the own pc is in cube mode and
-    /// the event reached the field (no dialog took it, FUN_1422aeed0(2) == 0), to the controller's key mode. The mode is
-    /// UGCKeyMode1 from the ctor (:2139-2142; F1-F3 switch it, :2145-2159, not ported), whose wheel (vfunc_7, :2049-2058)
-    /// steps only while GetUGCCubePaletteDialog(0x4f16) finds the palette (<see cref="PaletteHotKey"/> set). The camera
-    /// zoom still reads the wheel.</summary>
+    /// <summary>The cube palette's key controller (<see cref="Ms2.Ui.UgcKeyController"/>): the palette dialog is made once, so
+    /// its mode lasts the session.</summary>
+    public readonly UgcKeyController CubeKeys = new();
+
+    /// <summary>UGCKeyController::vfunc_0 (@0x140ef29c0, uiugccubepalettedialog.cpp:2145-2159), run in the palette's per-frame
+    /// update (:849): the release of F1, F2 or F3 swaps the key mode while the own pc is in cube mode. The client polls the
+    /// key state (WasKeyReleased) and takes nothing from the other key readers, so the event is only looked at here.</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: false, Echo: false } k || PaletteHotKey == null) return;
+        int dik = k.PhysicalKeycode switch { Key.F1 => UgcKeyController.KeyPlain, Key.F2 => UgcKeyController.KeyPick, Key.F3 => UgcKeyController.KeyPickAll, _ => 0 };
+        if (dik != 0 && CubeKeys.KeyReleased(dik, CubeCraft.InCubeMode))
+            GD.Print($"live: cube key mode {CubeKeys.Mode}");
+    }
+
+    /// <summary>The palette's field mouse slots (UIUGCCubePaletteDialog::vfunc_32..39, uiugccubepalettedialog.cpp:975-1008) to
+    /// UGCKeyController::vfunc_1..6 (:2162-2214), each while the own pc is in cube mode (FUN_140ef4970) and, past the move,
+    /// the event reached the field (no dialog took it, FUN_1422aeed0(2) == 0), then to the key mode
+    /// (<see cref="CubeKeys"/>):
+    /// the left button's release is the mode's click move (its per-frame vfunc_1, WasMouseButtonReleased(0)); the right
+    /// button's press (slot 35 to the controller's vfunc_4 @0x140ef2d90, the mode's vfunc_5) places or removes at the craft's
+    /// cell; the wheel (slot 39, vfunc_6 :2207, the mode's vfunc_7 :2049-2058) steps the craft in mode 1 only, while
+    /// GetUGCCubePaletteDialog(0x4f16) finds the palette. Everything here needs the palette open (<see cref="PaletteHotKey"/>
+    /// set). The camera zoom still reads the wheel.
+    /// STILL-OPEN: slot 35 is taken as the right button's press from the slots' order (32-37 as WM_LBUTTONDOWN..
+    /// WM_RBUTTONDBLCLK, 38 the move, 39 the wheel); the scene's message switch that calls them (windowservice.cpp:682-707
+    /// to the scene state's vfunc_13) is not recovered.</summary>
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is not InputEventMouseButton { Pressed: true } mb || !CubeCraft.InCubeMode) return;
-        if (mb.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown)) return;
+        if (e is not InputEventMouseButton mb || !CubeCraft.InCubeMode) return;
+        bool wheel = mb.Pressed && mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown;
+        bool click = !mb.Pressed && mb.ButtonIndex == MouseButton.Left;
+        bool place = mb.Pressed && mb.ButtonIndex == MouseButton.Right;
+        if (!(wheel || click || place)) return;
         if (Ms2Godot.Ui.As3View.AnyMouseOverUi(GetViewport())) return;
         if (PaletteHotKey == null) return;
-        CubeLiftStep(mb.ButtonIndex == MouseButton.WheelUp);
+        if (click) { if (CubeKeys.Picks) CubeClickMove(mb.Position, CubeKeys.PickSkips); }
+        else if (place) { if (CubeKeys.PlaceRemove) CubeMousePlace(); }
+        else if (CubeKeys.Wheel) CubeLiftStep(mb.ButtonIndex == MouseButton.WheelUp);
+    }
+
+    /// <summary>The palette's place (<see cref="Ms2.Ui.Hud.UgcCubePaletteDialogController.PlaceOrBuySelected"/>), set while it
+    /// is open.</summary>
+    public Func<bool> PalettePlace;
+
+    /// <summary>UGCKeyMode1::vfunc_5 (@0x140ef21c0, uiugccubepalettedialog.cpp:2031-2046) and UGCKeyMode2::vfunc_5
+    /// (@0x140ef2810, :2119-2134): a cube at the craft's cell (HasCubeAtPoint) is removed (FUN_140ef3840,
+    /// <see cref="CubeRemoveKey"/>), else the palette's selected cube is placed (FUN_140ef2fb0, <see cref="PalettePlace"/>).</summary>
+    void CubeMousePlace()
+    {
+        if (CubeCraft.Current is not { } c || CubeCraft.BuildContext?.Cubes is not { } map) return;
+        bool remove = map.HasCubeAtKey(CubeCell.Key(c.Cell));
+        GD.Print($"live: cube mouse {(remove ? "remove" : "place")} at ({c.Cell.X},{c.Cell.Y},{c.Cell.Z})");
+        if (remove) CubeRemoveKey();
+        else PalettePlace?.Invoke();
+    }
+
+    /// <summary>UGCKeyMode1::vfunc_1 (@0x140ef1c70, uiugccubepalettedialog.cpp:1967-2028; UGCKeyMode2's @0x140ef2370,
+    /// :2068-2116, has no skips), run by the palette's per-frame
+    /// UGCKeyController::vfunc_0 (:2145-2159) while the palette is open: on the left button's release over the field
+    /// (WasMouseButtonReleased(0), FUN_1422aeed0(2) == 0) CameraMgr's pick under the cursor (<see cref="World.FieldCubes.PickCubes"/>)
+    /// and the construction guide's jump onto the first cube that passes (<see cref="CubeCraftState.ClickMoveGuide"/>). The
+    /// guide's point is the one its float and the camera read, so GuideObjectSync and the camera follow it.</summary>
+    void CubeClickMove(Vector2 at, bool skips)
+    {
+        if (CubeCraft.Guide is not { } g || triggerField is not { } f || !IsInstanceValid(f) || f.PlacedCubes is not { } cubes) return;
+        if (GetViewport().GetCamera3D() is not { } cam) return;
+        var hits = cubes.PickCubes(cam.ProjectRayOrigin(at), cam.ProjectRayNormal(at));
+        bool moved = CubeCraft.ClickMoveGuide(hits, skips);
+        if (LiveCheck) GD.Print($"live: cube click move at ({at.X:0},{at.Y:0}): {hits.Length} records, moved {moved}, guide ({g.Position.X:0},{g.Position.Y:0},{g.Position.Z:0})");
     }
 
     /// <summary>Steps the cube craft lift up or down within ClientConstants CubeLiftHeightLimitUp/Down and displays refusal notice.</summary>

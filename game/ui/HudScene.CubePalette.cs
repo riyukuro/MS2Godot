@@ -107,6 +107,7 @@ public partial class HudScene
         live.Furnishing.Changed += OnCubePaletteCountChanged;
         live.PaletteSelectUid = c.SelectCubeByUid;
         live.PaletteHotKey = c.HotKey;
+        live.PalettePlace = c.PlaceOrBuySelected;
         var m = cubePaletteMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
@@ -147,6 +148,7 @@ public partial class HudScene
         live.Furnishing.Changed -= OnCubePaletteCountChanged;
         live.PaletteSelectUid = null;
         live.PaletteHotKey = null;
+        live.PalettePlace = null;
         cubePaletteLive = null;
     }
 

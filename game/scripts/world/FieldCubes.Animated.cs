@@ -19,6 +19,10 @@ public sealed partial class FieldCubes
     readonly Dictionary<int, Ms2.Net.Packets.CubeItemInfo> kfmWaiting = new();
     AnimatedFunctionCubeTracker animTracker;
     FieldNpcs spawner;
+#if MS2_TESTHOOKS
+    /// <summary>The live harness: a KFM function cube's actor stands at this cell key.</summary>
+    public bool AnimatedAtScripted(int key) => animByCell.ContainsKey(key);
+#endif
     Node3D actorParent;
 
     sealed class AnimatedNode

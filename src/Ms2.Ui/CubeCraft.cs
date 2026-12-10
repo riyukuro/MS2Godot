@@ -502,6 +502,63 @@ public sealed class CubeCraftState
     bool GuideInBuildCells(ConstructionGuide g, int dz) =>
         BuildContext is { } ctx && (ctx.Massive || ctx.Cubes?.InBuildCells(g.Position, g.Direction.Z, 200f, dz) == true);
 
+    /// <summary>One mesh under the cursor, as the click move reads a pick record (NiPick::Record of CameraMgr FUN_140af0850).</summary>
+    public readonly struct GuidePickHit
+    {
+        /// <summary>The hit mesh's world translate (GetWorldTranslate, MS2 axes).</summary>
+        public readonly Vector3 MeshOrigin;
+        /// <summary>WorldService::FindObjectByMesh found its object (worldservice_1.cpp:6121): a pc, npc or guide's mesh.</summary>
+        public readonly bool WorldObject;
+        /// <summary>Its MS2StandardMaterial's kind (FUN_140ef4dd0, m_540; 0 for any other material).</summary>
+        public readonly int MaterialKind;
+
+        public GuidePickHit(Vector3 meshOrigin, bool worldObject = false, int materialKind = 0)
+        {
+            MeshOrigin = meshOrigin;
+            WorldObject = worldObject;
+            MaterialKind = materialKind;
+        }
+    }
+
+    /// <summary>The click move's step up from the hit mesh to the cell it tests (NiPoint3(0, 0, 75), uiugccubepalettedialog.cpp:2003).</summary>
+    public const float ClickMoveCellRise = 75f;
+    /// <summary>The click move's step from that point up to the guide (vUp, :1999).</summary>
+    public const float ClickMoveGuideRise = 250f;
+    /// <summary>The click move's extra height when the support search (FUN_1410b8790) ends on the hit cube's own cell (:2015-2016).</summary>
+    public const float ClickMoveOwnCellRise = 150f;
+
+    /// <summary>
+    /// The click move of UGCKeyMode1::vfunc_1 (@0x140ef1c70, uiugccubepalettedialog.cpp:1967-2028) and UGCKeyMode2::vfunc_1
+    /// (@0x140ef2370, :2068-2116) on the left button's release, once the host picked (<paramref name="hits"/>, nearest first,
+    /// as Gamebryo's NiPick sorts its records). Nothing unless the local pc is in cube mode with a construction guide. Each
+    /// hit in turn: with <paramref name="skips"/> (mode 1 only) a mesh of a world object (FindObjectByMesh) or of material
+    /// kind 1, 2 or 3 is passed over. The mesh origin must pass FUN_1410cdd80(origin, the guide's rotation, 200,
+    /// DAT_143ab2398 = the zero offset, ugcdesigntable.cpp:40) (<see cref="CubeBuildContext.Massive"/> passes; else the build
+    /// cells, <see cref="CubeCellMap.InBuildCells(Vector3, float, float, int)"/>) and GetCubeAtPoint must find a cube 75 above
+    /// it (<see cref="CubeCellMap.HasCubeAtKey"/>); the guide then goes 250 above that point (vfunc_19, the guide's point),
+    /// 150 more when the cube there is the one FUN_1410b8790 (<see cref="CubeCellMap.SupportCell"/>) stands on, and the first
+    /// such hit ends the walk. Returns whether the guide moved. No allocation.
+    /// </summary>
+    public bool ClickMoveGuide(ReadOnlySpan<GuidePickHit> hits, bool skips)
+    {
+        var g = Guide;
+        if (g == null || !InCubeMode || Owner is not { IsLocal: true }) return false;
+        if (BuildContext is not { Cubes: { } map } ctx) return false;
+        foreach (var h in hits)
+        {
+            if (skips && (h.WorldObject || h.MaterialKind is 1 or 2 or 3)) continue;
+            if (!ctx.Massive && !map.InBuildCells(h.MeshOrigin, g.Direction.Z, 200f, 0)) continue;
+            var end = h.MeshOrigin + new Vector3(0f, 0f, ClickMoveCellRise);
+            if (!map.HasCubeAtKey(CubeCell.Key(end))) continue;
+            var top = end + new Vector3(0f, 0f, ClickMoveGuideRise);
+            var cell = CubeCell.Of(end);
+            if (map.SupportCell(cell, ctx.Massive) == cell) top.Z += ClickMoveOwnCellRise;
+            g.Position = top;
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>What <see cref="RemoveGuide"/> asks the host to do.</summary>
     public enum GuideRemoval
     {

@@ -383,8 +383,9 @@ public class CubeBuildValidatorTests
     [Test]
     public void ACellOutsideTheAreaIs0x2c()
     {
-        // a cube past the area box (added after the box was set) to stand on
-        map.AddMapCube(CubeCell.Key(15, 2, 0), new CubeTraits { Kind = 1, Group = 1 });
+        // a map cube past the area box (added after the box was set) to stand on; the support search (FUN_1410b8790)
+        // takes only map cubes (f2b8)
+        map.AddMapCube((15, 2, 0), new Vector3(15 * 150, 2 * 150, 0), new CubeTraits { Kind = 1, Group = 1 });
         IsFail(CubeBuildValidator.Build(c, (15, 2, 1), Item(Obj)), 0x2c);
         IsFail(CubeBuildValidator.Replace(c, (15, 2, 0), Item(Floor)), 0x2c);
     }
@@ -394,10 +395,14 @@ public class CubeBuildValidatorTests
     [Test]
     public void ACellAboveTheBuildHeightIs0x2b()
     {
-        // an object cube (not ground) 5 under the cell: the support, and its cell one lower is 6 under it
-        Place((3, 3, 1), Obj);
+        // a map object cube (not ground) 5 under the cell: the support, and its cell one lower is 6 under it
+        map.AddMapCube((3, 3, 1), new Vector3(3 * 150, 3 * 150, 150), new CubeTraits { Kind = 4, Group = 1 });
         IsFail(CubeBuildValidator.Build(c, (3, 3, 6), Item(Obj)), 0x2b);
         Assert.That(CubeBuildValidator.Build(c, (3, 3, 5), Item(Obj)).Passes, Is.True);
+        // a placed cube is no support (FUN_1410b8790 tests f2b8): the search from z 7 goes the house height (5) + 1 cells
+        // down past the placed cube at z 2 and finds nothing, so vfunc_34 fails (7)
+        Place((3, 3, 2), Obj);
+        IsFail(CubeBuildValidator.Build(c, (3, 3, 7), Item(Obj)), 7);
     }
 
     [Test]
