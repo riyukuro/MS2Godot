@@ -73,8 +73,8 @@ named `client-<commit>`. They need your own KMS2 or GMS2 game install. See [docs
 
 You need:
 
-- [Godot 4.8-rc2 .NET edition](https://godotengine.org/download/archive/4.8-rc2/) (the ".NET" download, not the standard
-  one; the game builds against its C# packages, `Godot.NET.Sdk` 4.8.0-rc.2).
+- [Godot 4.8 .NET edition](https://godotengine.org/download/archive/4.8-stable/) (the ".NET" download, not the standard
+  one; the game builds against its C# packages, `Godot.NET.Sdk` 4.8.0).
 - The .NET SDK 10 (the game project) and .NET SDK 8 (the libraries and tests also target net8.0).
 - Your own MapleStory 2 client: the `Data` folder that holds `Xml.m2d` and `Resource/Model/*.m2d`.
 - niftools `nif.xml` ([nifxml](https://github.com/niftools/nifxml), GPL-3.0). It is a git submodule at `external/nifxml`.
@@ -91,8 +91,8 @@ godot-mono --path .
 `godot-mono` is the name of the Godot .NET binary on some distributions; use whatever your install calls it, or open
 `game/project.godot` in the editor and press Play.
 
-Stock Godot 4.8-rc2 runs the game with its default render thread model. Our patched 4.8-rc2 build (Releases, tag
-`engine-4.8-rc2-msN`) fixes the engine bugs in the separate render thread and runs the game on it: main-thread time per
+Stock Godot 4.8 runs the game with its default render thread model. Our patched 4.8 build (Releases, tag
+`engine-4.8-stable-msN`) fixes the engine bugs in the separate render thread and runs the game on it: main-thread time per
 frame drops from about 21-23 ms to 1-2.5 ms in our measurements. See [docs/render-thread.md](docs/render-thread.md).
 
 On the first run the game shows a setup screen. Choose the client's `Data` folder, then give it `nif.xml` (download it,
