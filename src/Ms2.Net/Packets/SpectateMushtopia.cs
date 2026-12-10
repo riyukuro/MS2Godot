@@ -27,3 +27,14 @@ public sealed record SpectateMushtopiaRequest(long TargetId) : IOutPacket
     public Outbound Op => Outbound.SpectateMushtopia;
     public void Write(ByteWriter w) { w.WriteByte(2); w.WriteLong(TargetId); }
 }
+
+/// <summary>
+/// Outbound SpectateMushtopia (SendOp 0xAB; GMS2 0xAD), UISurvivalGameResultDialog's "OnWatch" (GMS 0x89a090, the restored client's
+/// survivalgameresultdialog.cpp:191-194): u8 0, i64 the character id of the player who killed the local player (0: none known,
+/// the server picks one). The server answers with SpectateMushtopia 0x11A mode 1.
+/// </summary>
+public sealed record SpectateMushtopiaWatch(long TargetId) : IOutPacket
+{
+    public Outbound Op => Outbound.SpectateMushtopia;
+    public void Write(ByteWriter w) { w.WriteByte(0); w.WriteLong(TargetId); }
+}

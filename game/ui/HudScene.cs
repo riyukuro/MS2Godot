@@ -6416,6 +6416,7 @@ public partial class HudScene : Node, IUiStageHost
         MailSendTick();
         MailTick();                          // FUN_1408e48f0 and UIMailListDialog::vfunc_15
         RevivalTick();                       // UIRevivalDialog::vfunc_72 and its open on the own death
+        SurvivalGameTick();                  // UISurvivalKillLogDialog::vfunc_72
         BlackMarketTick();                   // UIBlackMarketDialog::vfunc_15
         ShopTick();                          // UIShopDialog::vfunc_72
         DailyMissionFrame();

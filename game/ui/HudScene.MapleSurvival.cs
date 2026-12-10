@@ -45,8 +45,10 @@ public partial class HudScene
         Action onSeason = () => MapleSurvivalLobby?.RefreshSeason();
         m.StateChanged += onState;
         m.LobbySeasonChanged += onSeason;
+        WatchSurvivalGame(m);
         unwatchMapleSurvival = () =>
         {
+            UnwatchSurvivalGame();
             m.StateChanged -= onState;
             m.LobbySeasonChanged -= onSeason;
             if (mapleSurvivalMovie != null) { mapleSurvivalMovie.Host.Unload(); mapleSurvivalMovie.QueueFree(); mapleSurvivalMovie = null; }
