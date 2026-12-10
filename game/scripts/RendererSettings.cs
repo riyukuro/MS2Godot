@@ -4,7 +4,8 @@ using Ms2.Formats.Options;
 namespace Ms2Godot;
 
 /// <summary>
-/// The renderer's multisampling and vsync from the graphic options, as MS2RenderService::CreateRendererSized
+/// The renderer's multisampling and vsync from the graphic options (and the settings file's anisotropic filtering and
+/// screen-space antialiasing, <see cref="Settings.Anisotropic"/> and <see cref="Settings.ScreenAa"/>), as MS2RenderService::CreateRendererSized
 /// (ms2renderservice.cpp:601-609) creates the renderer with them: m_eDX9FBFormat = GetMultisampleValue(multisamplingIdx)
 /// (graphicoptiontable.cpp:178-192) and m_bVSync. The client's world is drawn into an offscreen target made with the
 /// renderer's multisample type (PostProcessingService::CreateOffscreenTarget, postprocessingservice.cpp:1494-1555), which
@@ -48,6 +49,10 @@ public static class RendererSettings
         var g = GameOptions.Current.GraphicOption;
         ApplyMultisample(root, GraphicOptionTable.GetMultisampleValue(g.MultisamplingIndex));
         ApplyVsync(g.Vsync);
-        GD.Print($"renderer: multisampling {g.MultisamplingIndex} ({root.Msaa3D}), vsync {(g.Vsync ? "on" : "off")}");
+        // the settings file's extras beyond the client's options; their defaults are the engine's own (4x, no pass)
+        root.AnisotropicFilteringLevel = Settings.Anisotropic;
+        root.ScreenSpaceAA = Settings.ScreenAa;
+        GD.Print($"renderer: multisampling {g.MultisamplingIndex} ({root.Msaa3D}), vsync {(g.Vsync ? "on" : "off")}, " +
+                 $"anisotropic {root.AnisotropicFilteringLevel}, screen aa {root.ScreenSpaceAA}");
     }
 }

@@ -121,6 +121,57 @@ public static class Settings
     }
     static bool? rtAo;
 
+    /// <summary>
+    /// The anisotropic filtering of the world's textures (the root viewport's level; the field shaders sample with the
+    /// anisotropic filter): [render] anisotropic = 0 (off), 2, 4, 8 or 16 in res://local.cfg or user://settings.cfg, or
+    /// MS2_ANISOTROPIC (a trailing x and any case are accepted: 16x, Off); 4 (the engine's own level) otherwise, and an
+    /// unknown value prints one settings line and keeps 4. Read once at startup.
+    /// </summary>
+    public static Viewport.AnisotropicFiltering Anisotropic =>
+        anisotropic ??= ParseAnisotropic(Text("MS2_ANISOTROPIC", "render", "anisotropic"));
+    static Viewport.AnisotropicFiltering ParseAnisotropic(string v) => v?.ToLowerInvariant().TrimEnd('x') switch
+    {
+        null or "" or "4" => Viewport.AnisotropicFiltering.Anisotropy4X,
+        "0" or "1" or "off" => Viewport.AnisotropicFiltering.Disabled,
+        "2" => Viewport.AnisotropicFiltering.Anisotropy2X,
+        "8" => Viewport.AnisotropicFiltering.Anisotropy8X,
+        "16" => Viewport.AnisotropicFiltering.Anisotropy16X,
+        _ => Unknown("anisotropic", v, "0 (off), 2, 4, 8 or 16", Viewport.AnisotropicFiltering.Anisotropy4X),
+    };
+    static Viewport.AnisotropicFiltering? anisotropic;
+
+    /// <summary>
+    /// A screen-space antialiasing pass over the world's 3D image, beside the options' multisampling: [render] screen_aa =
+    /// smaa (sharp edges, the textures keep their detail), fxaa (softer, blurs texture detail too) or off, in
+    /// res://local.cfg or user://settings.cfg, or MS2_SCREEN_AA, in any case; off otherwise (an unknown value prints one
+    /// settings line). The 2D layers (the HUD, names, damage
+    /// numbers) are drawn after it and keep their pixels. Read once at startup.
+    /// </summary>
+    public static Viewport.ScreenSpaceAAEnum ScreenAa =>
+        screenAa ??= ParseScreenAa(Text("MS2_SCREEN_AA", "render", "screen_aa"));
+    static Viewport.ScreenSpaceAAEnum ParseScreenAa(string v) => v?.ToLowerInvariant() switch
+    {
+        null or "" or "off" or "none" => Viewport.ScreenSpaceAAEnum.Disabled,
+        "smaa" => Viewport.ScreenSpaceAAEnum.Smaa,
+        "fxaa" => Viewport.ScreenSpaceAAEnum.Fxaa,
+        _ => Unknown("screen_aa", v, "smaa, fxaa or off", Viewport.ScreenSpaceAAEnum.Disabled),
+    };
+
+    /// <summary>A [render] value none of the choices name: says so once (the property is read once) and uses the default.</summary>
+    static T Unknown<T>(string key, string value, string allowed, T otherwise)
+    {
+        GD.Print($"settings: [render] {key} '{value}' is not {allowed}; using {otherwise}");
+        return otherwise;
+    }
+    static Viewport.ScreenSpaceAAEnum? screenAa;
+
+    /// <summary>The environment variable when set, else the first non-empty [section] key text in the config files.</summary>
+    static string Text(string env, string section, string key)
+    {
+        var v = System.Environment.GetEnvironmentVariable(env);
+        return !string.IsNullOrEmpty(v) ? v.Trim() : CfgText(section, key)?.Trim();
+    }
+
     static bool Flag(string env, string section, string key, bool otherwise)
     {
         var v = System.Environment.GetEnvironmentVariable(env);

@@ -22,6 +22,7 @@ options_threads	-		--options-file @OPTS@
 #   render before the option needs a shot of the same GPU and driver, so it is taken by hand with --ref (a base build's
 #   rt_ao or rt_shadow off shot). The third run has npcs: the character capsules (more than the player's) are drawn.
 rt_ao	-		--field 02000001_tw_tria --no-npcs --dir @TMP@ --label off --ao off --still ;; --field 02000001_tw_tria --no-npcs --dir @TMP@ --label on --ao on --still --ref @TMP@/off.png --dark 568,152,32,32 --open 496,616,32,32 ;; --field 02000001_tw_tria --dir @TMP@ --label npcs --ao on --still --min-capsules 2
+quality_shot	-	MS2_SCREEN_AA=smaa MS2_ANISOTROPIC=16	--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 1100 --pitch 30 --dir @TMP@ --want-ssaa smaa --want-af 16 --timed 30 --steps base:;off:aa=off,af=4	900
 screen_mode	-		--options-file @OPTS@
 window_row	display<2560x1440		--options-file @OPTS@
 hud_resize	display>=1920x1080		
