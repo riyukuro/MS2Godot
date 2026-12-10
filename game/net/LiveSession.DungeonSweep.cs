@@ -12,7 +12,9 @@ namespace Ms2Godot.Net;
 /// The live run's dungeon sweep step (MS2_LIVE_COMBAT_STEP or "combat:" in MS2_LIVE_MOVES):
 /// dsweep:&lt;list file&gt;[:&lt;clear secs&gt;[:&lt;first row&gt;[:&lt;rows&gt;]]] goes through each room of the list (one row per line:
 /// room id, its first field, its field ids comma separated, its type; tab separated, '#' lines skipped) and for each:
-/// the GM dungeon command (or, with MS2_DSWEEP_ENTER=room, the room window's enter request) makes the room and puts the pc in its lobby; a lobby that is not one of the room's fields is left by
+/// the GM dungeon command (or, with MS2_DSWEEP_ENTER=room, the room window's enter request) makes the room and puts the pc in its lobby
+/// (with MS2_DSWEEP_ENTER=here the pc is already in the room's lobby or field, entered the way a player does, e.g. a quest guide's goto
+/// button: no enter request and no leave, so a quest the room clears is turned in after the step); a lobby that is not one of the room's fields is left by
 /// the type 9 portal's request (RoomDungeon 9, PortalAction::SendRoomDungeon); the windows open on the field are listed; the
 /// field's mobs are killed (the GM kill command) every few seconds and the trigger boxes visited in turn while none stands,
 /// until the room's result (the closing photo, RoomDungeon 10/0x0B) or the reward window (DungeonReward) comes or the time
@@ -54,6 +56,7 @@ public partial class LiveSession
         int count = a.Length > 3 ? int.Parse(a[3]) : int.MaxValue;
         string outPath = TestHooks.Env(Hook.DSWEEP_OUT);
         bool roomEnter = TestHooks.Env(Hook.DSWEEP_ENTER) == "room";
+        bool here = TestHooks.Env(Hook.DSWEEP_ENTER) == "here";
         if (!File.Exists(a[0]) || string.IsNullOrEmpty(outPath)) { check($"{step}: the list file and MS2_DSWEEP_OUT", false); return true; }
         var rows = ReadSweepRows(File.ReadLines(a[0])).Skip(from).Take(count).ToList();
         if (!File.Exists(outPath))
@@ -85,10 +88,11 @@ public partial class LiveSession
                 // 1. enter: the GM dungeon command, the lobby; MS2_DSWEEP_ENTER=room (a server without the command): the room
                 // window's solo enter request (RoomDungeon 2, UIDungeonRoomInfo::RequestEntry @0x1412b6250) without portal or ticket
                 LastFieldEntranceRefusal = null;
-                if (roomEnter) SendParty(new Ms2.Net.Packets.RoomDungeonEntryRequest(row.Room, false, 0, false));
+                if (here) { }
+                else if (roomEnter) SendParty(new Ms2.Net.Packets.RoomDungeonEntryRequest(row.Room, false, 0, false));
                 else hud.SubmitChatLine($"/dungeon {row.Room}");
-                await until(() => FieldId != home || errors.Count > 0 || LastFieldEntranceRefusal != null, 60 * 30);
-                if (FieldId == home)
+                if (!here) await until(() => FieldId != home || errors.Count > 0 || LastFieldEntranceRefusal != null, 60 * 30);
+                if (FieldId == home && !here)
                 {
                     broke = LastFieldEntranceRefusal is { } fe ? $"enter: refused (FieldEntrance result {fe.Result}, limit type {fe.Type})"
                         : errors.Count > 0 ? $"enter: {string.Join(' ', errors)}" : "enter: no field change in 30 s";
@@ -129,15 +133,41 @@ public partial class LiveSession
                 // 3. the fight: the mobs killed every 4 s; while none stands, the trigger boxes visited in turn (a room's waves start from a box)
                 bool Ended() => photos > 0 || rewards > 0 || hud.DungeonRewardText().StartsWith("open", StringComparison.Ordinal);
                 var deadline = DateTime.UtcNow.AddSeconds(clearSecs);
-                int boxAt = 0, boxField = -1; bool useTurn = false;
-                var tried = new HashSet<string>();
+                int boxField = -1;
+                var tried = new HashSet<string>(); var boxSeen = new HashSet<int>();
                 var killedOnce = new HashSet<int>(); var stuck = new HashSet<int>(); int killField = FieldId ?? -1;
+                DateTime? outSince = null;
+                var nextState = DateTime.UtcNow;     // the loop's state line, every 30 s: what it waits on when a room gives no result
                 while (!Ended() && DateTime.UtcNow < deadline)
                 {
                     // object ids are per field (the boss field hands out the first field's ids again): a new field starts the sets over
                     if (FieldId != killField) { killField = FieldId ?? -1; killedOnce.Clear(); stuck.Clear(); }
-                    // the mobs alive that two kills left standing (an invincible or trigger-held one) no longer hold the walk up
-                    var alive = aliveMobs().Where(id => !stuck.Contains(id)).ToHashSet();
+                    // a failed room (a defend target lost, the trigger's fail branch) moves the pc out with no result: the row ends
+                    // once the pc has stood 15 s outside the room's fields
+                    if (FieldId is int inField && !row.Fields.Contains(inField))
+                    {
+                        outSince ??= DateTime.UtcNow;
+                        if (DateTime.UtcNow - outSince.Value > TimeSpan.FromSeconds(15)) { broke = $"clear: the room moved the pc out to {inField} with no result ({kills} kills, {boxes} box visits)"; break; }
+                        await frames(60); continue;
+                    }
+                    outSince = null;
+                    // a pc the mobs killed is revived for free (the revival dialog), as the walk's alive step does
+                    if (Me.Dead)
+                    {
+                        await until(() => hud.RevivalUiUp(), 60 * 10);
+                        GD.Print($"live: dsweep row {row.Room}: dead, free revive {(hud.ReviveScripted(1) ? "sent" : "no dialog")}");
+                        await until(() => !Me.Dead, 60 * 15);
+                        await frames(30);
+                        continue;
+                    }
+                    // the mobs alive that two kills left standing (an invincible or trigger-held one) no longer hold the walk up; a corpse
+                    // (dead, its body not taken off yet) is not alive
+                    var alive = aliveMobs().Where(id => !stuck.Contains(id) && !NpcDead(id)).ToHashSet();
+                    if (DateTime.UtcNow >= nextState)
+                    {
+                        nextState = DateTime.UtcNow.AddSeconds(30);
+                        GD.Print($"live: dsweep row {row.Room}: field {FieldId}, {alive.Count} alive, {stuck.Count} left standing, {LiveNpcs.Count(n => !NpcDead(n.ObjectId))} field npcs not dead, {kills} kills, {boxes} box visits, {uses} object uses, {portals} portals, scene {(Cinematic.KeyMode ? "key mode" : Cinematic.IsShowing ? "showing" : "none")}");
+                    }
                     if (alive.Count > 0)
                     {
                         foreach (int id in alive) if (killedOnce.Contains(id)) stuck.Add(id);
@@ -145,7 +175,11 @@ public partial class LiveSession
                         if (alive.All(stuck.Contains)) continue;
                         hud.SubmitChatLine("/kill all mob"); kills++; await frames(60 * 4); continue;
                     }
-                    if (FieldId != boxField) { boxField = FieldId ?? -1; boxAt = 0; tried.Clear(); }
+                    // a running scene holds the pc (the cinematic key mode, a showing pane): no box, portal or object is taken until it
+                    // ends, so a scene's boxes come in its order (02000254: the 901 scene spawns Devilina, spawn 106, only once a pc
+                    // stands in 902; a visit to 903 before that clears the room on monster_dead 106 with no such monster)
+                    if (Cinematic.KeyMode || Cinematic.IsShowing) { await frames(60); continue; }
+                    if (FieldId != boxField) { boxField = FieldId ?? -1; boxSeen.Clear(); tried.Clear(); }
                     // an enabled portal into one of the room's fields not walked yet (the boss field past the first one); PortalAction
                     // takes a portal on its glow (PortalEnable) alone, so a hidden one still moves (the Golden Tower floors' exits)
                     var next = Portals?.All.FirstOrDefault(p => p.Glow && p.HasEntity && p.HasBox && p.TargetMap != 0 && p.TargetMap != FieldId
@@ -172,17 +206,32 @@ public partial class LiveSession
                         await frames(180);
                         continue;
                     }
-                    // a reactable interact object (the trigger waits for its use: SetInteractObject 1, then its return to 0); taken in
-                    // turn with the trigger boxes, so a field of many objects still gets its boxes walked
+                    // the next target is the one nearest the pc, as a player walks the room: a reactable interact object (the trigger
+                    // waits for its use: SetInteractObject 1, then its return to 0) or a trigger box not stood in yet this round (a
+                    // room's waves start from a box). Nearest first keeps a scene's boxes in the room's order (02000254: entry -> 901,
+                    // not pillar 10000442 inside 903, whose visit cleared the room before the 902 scene spawned Devilina)
                     var io = InteractObjects;
-                    var obj = io?.All.FirstOrDefault(o => o.State == 1 && o.Kind != Ms2.Net.Packets.InteractObjectMessage.KindGathering && !tried.Contains(o.Name));
                     var trig = triggerField != null && IsInstanceValid(triggerField) ? triggerField.Triggers : null;
-                    var ids = trig?.BoxIds ?? Array.Empty<int>();
-                    useTurn = !useTurn;
-                    if (obj != null && player != null && IsInstanceValid(player) && (useTurn || ids.Count == 0))
+                    if (player == null || !IsInstanceValid(player)) { await frames(60 * 2); continue; }
+                    var pcAt = player.GlobalPosition;
+                    // a used object leaves the tried set once it is seen back at 0: a trigger that makes it reactable again wants a
+                    // second use (02000293: set05 used during the opening scene opens its door, then the random pick 5 turns the
+                    // same spot's answer 10000531 back to 1 and waits for its use)
+                    if (io != null && tried.Count > 0) foreach (var o in io.All) if (o.State != 1) tried.Remove(o.Name);
+                    var objs = io?.All.Where(o => o.State == 1 && o.Kind != Ms2.Net.Packets.InteractObjectMessage.KindGathering && !tried.Contains(o.Name))
+                        .Select(o => (obj: o, at: FieldBuilder.ToGodotPoint(o.Position))).ToList() ?? new();
+                    var boxIds = trig?.BoxIds ?? Array.Empty<int>();
+                    if (boxIds.Count > 0 && boxIds.All(boxSeen.Contains)) boxSeen.Clear();     // every box stood in: the next round
+                    var boxPts = boxIds.Where(id => !boxSeen.Contains(id)).Select(id => (id, at: trig.BoxCenter(id)))
+                        .Where(b => b.at != null).Select(b => (b.id, at: FieldBuilder.ToGodotPoint(b.at.Value))).ToList();
+                    var obj = objs.OrderBy(o => o.at.DistanceSquaredTo(pcAt)).FirstOrDefault();
+                    var box = boxPts.OrderBy(b => b.at.DistanceSquaredTo(pcAt)).FirstOrDefault();
+                    bool takeObj = obj.obj != null && (boxPts.Count == 0 || obj.at.DistanceSquaredTo(pcAt) <= box.at.DistanceSquaredTo(pcAt));
+                    if (takeObj)
                     {
-                        tried.Add(obj.Name);
-                        player.GlobalPosition = FieldBuilder.ToGodotPoint(obj.Position) + new Vector3(0, 5, 0); player.Velocity = Vector3.Zero;
+                        tried.Add(obj.obj.Name);
+                        GD.Print($"live: dsweep use {obj.obj.Name} row {obj.obj.RowId} state {obj.obj.State} at {obj.obj.Position}");
+                        player.GlobalPosition = obj.at + new Vector3(0, 5, 0); player.Velocity = Vector3.Zero;
                         await frames(90);
                         await PressActionKey(frames);
                         await until(() => !io.IsCasting, 60 * 15);
@@ -190,15 +239,16 @@ public partial class LiveSession
                         await frames(60);
                         continue;
                     }
-                    if (ids.Count > 0 && player != null && IsInstanceValid(player) && trig.BoxCenter(ids[boxAt % ids.Count]) is { } bc)
+                    if (boxPts.Count > 0)
                     {
-                        player.GlobalPosition = FieldBuilder.ToGodotPoint(bc) + new Vector3(0, 5, 0); player.Velocity = Vector3.Zero;
-                        boxAt++; boxes++;
+                        boxSeen.Add(box.id);
+                        player.GlobalPosition = box.at + new Vector3(0, 5, 0); player.Velocity = Vector3.Zero;
+                        boxes++;
                     }
                     await frames(60 * 2);
                 }
                 if (hud.BossBarText() is { } bb && bb.StartsWith("open", StringComparison.Ordinal)) bossbar = bb;
-                if (!Ended()) broke = $"clear: no result in {clearSecs} s ({kills} kills, {portals} portals, {uses} object uses, {boxes} box visits, {stuck.Count} mobs left standing)";
+                if (!Ended() && broke == "") broke = $"clear: no result in {clearSecs} s ({kills} kills, {portals} portals, {uses} object uses, {boxes} box visits, {stuck.Count} mobs left standing)";
                 // 4. the result: the reward window
                 if (Ended()) { await until(() => hud.DungeonRewardText().StartsWith("open", StringComparison.Ordinal), 60 * 20); await frames(60); }
                 reward = hud.DungeonRewardText();
@@ -212,7 +262,7 @@ public partial class LiveSession
                 ShadowExpeditionReceived -= OnScore; DungeonRewardReceived -= OnReward; DungeonClosingPhotoReceived -= OnPhoto; FieldEntered -= OnField;
                 // 5. leave: the system menu's leave field box, its countdown, RequestMoveField 1; a GM warp home when that fails
                 if (!IsInstanceValid(hud)) { if (broke == "") broke = "session: the hud was freed (disconnected)"; }
-                else if (FieldId != home)
+                else if (FieldId != home && !here)
                 {
                     int? at = FieldId;
                     bool asked = hud.LeaveFieldScripted();
