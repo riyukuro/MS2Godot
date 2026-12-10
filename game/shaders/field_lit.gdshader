@@ -375,7 +375,11 @@ void fragment() {
 	// Path traced: the albedo is lit by the field's traced lights (sun, map point and spot lights, the ambient as the
 	// sky, Field.Pt.cs); the material's own emissive, glow map and environment specular are emission. Linear outputs;
 	// the client fog is applied on the traced image (PtEncode), the hit shaders write no FOG.
-	ALBEDO = clamp(ms2_rt_lin(dif * t.rgb), 0.0, 1.0);
+	// One albedo for every traced light, while the client lights its ambient with the ambient colour and the sun with the
+	// diffuse: their mix weighted by the field's ambient and sun (the diffuse when the two are the same)
+	vec3 w = ms2_ambient + ms2_sun_color;
+	vec3 m = mix(dif, (ms2_ambient * amb + ms2_sun_color * dif) / max(w, vec3(1e-4)), step(vec3(1e-4), w));
+	ALBEDO = clamp(ms2_rt_lin(m * t.rgb), 0.0, 1.0);
 	vec3 e = emissive * t.rgb + spec;
 	if (has_glow) {
 		e += texture(glow_tex, glow_uv).rgb;
