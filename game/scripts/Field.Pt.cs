@@ -1,0 +1,245 @@
+using Godot;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// The field under the path tracer (<see cref="Settings.PathTracing"/>, off by default; <see cref="PathTracer"/>). The traced
+/// forms of field_lit and character_lit output linear albedo and emission, and the lights the raster shaders evaluate
+/// themselves become Godot lights the tracer samples: the sun (its DirectionalLight3D), the ambient as a sky the rays miss
+/// into, and the point and spot rows (<see cref="FieldLights.Mirror"/>). So the lighting changes (bounced light, soft sun
+/// shadows, lamps casting shadows) while the textures, palette, effects, fog, bloom and HUD stay the field's own: the
+/// blended surfaces and effects draw rasterized over the trace as without it, <see cref="PtEncode"/> turns the traced buffer
+/// back into gamma values and adds the client's fog, and the bloom, glow, outline and shimmer passes run unchanged.
+/// The characters' camera-locked key and rim stay analytic (character_lit's traced form puts them in the emission), so
+/// they carry <see cref="KeyLitLayer"/> and the traced sun does not light them (its cull mask); they still cast its shadow.
+/// Nothing here runs with the setting off: the field never calls <see cref="PtSet"/> and the driver node is not made.
+/// </summary>
+public partial class Field
+{
+    /// <summary>The render layer bit of the meshes whose sun light is their own (the characters' camera-locked key): the
+    /// traced sun's cull mask leaves it out. A layer no camera tells apart (every cull mask keeps it).</summary>
+    public const uint KeyLitLayer = 1u << 12;
+
+    const string TransparencyLayers = "rendering/pathtracing/max_transparency_layers";
+
+    PtDriver pt;
+
+    /// <summary>Turns the path tracer on or off for this field (the field build when <see cref="PathTracer.Active"/>; the
+    /// probe's toggles). The lights and sky switch once the traced shaders are built: the engine rasterizes the frames before.</summary>
+    public void PtSet(bool on)
+    {
+        if (on == (pt != null) || environment == null || camera == null) return;
+        if (on) AddChild(pt = new PtDriver(this));
+        else
+        {
+            pt.Restore();
+            pt.QueueFree();
+            pt = null;
+            SetSunAndAmbient(lightScale);
+        }
+    }
+
+    static Color Lin(Vector3 g) => new Color(Mathf.Max(g.X, 0f), Mathf.Max(g.Y, 0f), Mathf.Max(g.Z, 0f)).SrgbToLinear();
+
+    static Vector3 Rgb(Color c, float m) => new(c.R * m, c.G * m, c.B * m);
+
+    /// <summary>
+    /// The sun and the ambient sky in the tracer's units from the field's values (with the day and night cycle's tint when it
+    /// runs). The fork's lights keep Godot's units: a uniform sky of radiance L lights an albedo-1 face to L and a sun of energy E
+    /// to E * N.L (measured on a sunlit and a shaded floor, no pi either way). The client sums ambient + sun * N.L in gamma
+    /// (MS2Light, unclamped: a lit floor can pass 1 before the texture scales it), which a linear sum cannot follow for every
+    /// angle; the sun is fitted so an up-facing floor in sun lands where the client's sum does, and a face in shadow keeps
+    /// the client's ambient.
+    /// </summary>
+    void PtLight(ShaderMaterial sky)
+    {
+        float sunDim = baseSunDim * lightScale, ambient = baseAmbient * lightScale;
+        Color amb = ambientColor, sun = sunColor, sunAmb = sunAmbient, spec = sunSpecular;
+        if (dayNightOn) DayNightColours(ref amb, ref sun, ref sunAmb, ref spec);
+        var sunG = Rgb(sun, sunDim);
+        var ambG = Rgb(amb, ambient);
+        var sunAmbG = Rgb(sunAmb, sunDim);
+        var d = -sunLight.GlobalTransform.Basis.Z.Normalized();
+        float up = Mathf.Max(-d.Y, 0.1f);
+        float ambMax = Mathf.Max(ambG.X, Mathf.Max(ambG.Y, ambG.Z)), sunMax = Mathf.Max(sunG.X, Mathf.Max(sunG.Y, sunG.Z));
+        float floorLin = Mathf.Pow(ambMax + sunMax * up, 2.2f), ambLin = Mathf.Pow(ambMax, 2.2f);
+        if (sunMax > 1e-4f)
+        {
+            sunLight.LightColor = new Color(sunG.X / sunMax, sunG.Y / sunMax, sunG.Z / sunMax);
+            sunLight.LightEnergy = Mathf.Max(floorLin - ambLin, 0f) / up;
+        }
+        else sunLight.LightEnergy = 0;
+        environment.AmbientLightEnergy = 1f;   // SetSunAndAmbient's dimmer is in the sky's radiance here
+        sunLight.ShadowEnabled = true;
+        sunLight.LightAngularDistance = 1f;
+        sunLight.LightCullMask = 0xFFFFF & ~KeyLitLayer;
+        // The client's ambient: ms2_ambient on every side, the sun's ambient colour on the side away from the sun (MS2Light:
+        // sun ambient * (1 - N.L)). As a sky: the ambient everywhere, plus the sun ambient over the half the sun does not
+        // shine from, so a face turned from the sun sees about all of it and a sunlit face about half.
+        // Radiance: a diffuse face under an even sky of radiance L reflects albedo * L, the client's albedo * ambient
+        var ambL = Lin(ambG);
+        var sunAmbL = Lin(sunAmbG) * 2f;
+        sky.SetShaderParameter(PtDriver.Amb, new Vector3(ambL.R, ambL.G, ambL.B));
+        sky.SetShaderParameter(PtDriver.SunAmb, new Vector3(sunAmbL.R, sunAmbL.G, sunAmbL.B));
+        sky.SetShaderParameter(PtDriver.SunDirParam, d);
+    }
+
+    /// <summary>The path tracer's per field state: what it changed (restored when it turns off), the readiness wait, and the
+    /// per frame inputs (fog and background to <see cref="PtEncode"/>; the sun, sky and lamps again when the day and night
+    /// cycle, the server or a trigger changes them).</summary>
+    sealed partial class PtDriver : Node
+    {
+        public static readonly StringName Amb = "amb", SunAmb = "sun_amb", SunDirParam = "sun_dir";
+
+        const string SkyCode = @"shader_type sky;
+uniform vec3 amb;
+uniform vec3 sun_amb;
+uniform vec3 sun_dir;   // the direction the sun's light travels
+void sky() {
+	float away = clamp(0.5 + 0.5 * dot(EYEDIR, sun_dir), 0.0, 1.0);
+	COLOR = amb + sun_amb * away;
+}
+";
+
+        readonly Field field;
+        readonly PtEncode encode;
+        readonly Godot.Collections.Array<CompositorEffect> rasterEffects;
+        readonly Variant oldLayers;
+        readonly bool oldTaa;
+        readonly Godot.Environment.AmbientSource oldAmbientSource;
+        readonly Godot.Environment.ReflectionSource oldReflected;
+        readonly float oldAmbientEnergy, oldSkyContribution;
+        readonly bool oldFog;
+        readonly Sky oldSky;
+        readonly Color oldSunColour;
+        readonly bool oldSunShadow;
+        readonly float oldSunAngle;
+        readonly uint oldSunMask;
+        ShaderMaterial sky;
+        Node3D lights;
+        bool lit;
+        int lightsVersion = -1;
+        // the inputs the sun and sky were last fitted from
+        (float, Color, Color, Color, int, Basis, float) litFrom;
+
+        public PtDriver() { }
+
+        public PtDriver(Field f)
+        {
+            Name = "PathTracing";
+            field = f;
+            var env = f.environment;
+            var vp = f.GetViewport();
+            oldLayers = ProjectSettings.GetSetting(TransparencyLayers);
+            oldTaa = vp.UseTaa;
+            oldAmbientSource = env.AmbientLightSource;
+            oldReflected = env.ReflectedLightSource;
+            oldAmbientEnergy = env.AmbientLightEnergy;
+            oldSkyContribution = env.AmbientLightSkyContribution;
+            oldFog = env.FogEnabled;
+            oldSky = env.Sky;
+            if (f.sunLight != null)
+            {
+                oldSunColour = f.sunLight.LightColor;
+                oldSunShadow = f.sunLight.ShadowEnabled;
+                oldSunAngle = f.sunLight.LightAngularDistance;
+                oldSunMask = f.sunLight.LightCullMask;
+            }
+            // the blended surfaces (water, glass, effects, particles) draw rasterized over the trace, in gamma as the
+            // client's; TAA off (the fork's tracer misses every ray under it); the client's fog comes from PtEncode
+            ProjectSettings.SetSetting(TransparencyLayers, 0);
+            vp.UseTaa = false;
+            env.FogEnabled = false;
+            encode = new PtEncode();
+            rasterEffects = f.camera.Compositor?.CompositorEffects ?? new Godot.Collections.Array<CompositorEffect>();
+            var effects = new Godot.Collections.Array<CompositorEffect> { encode.Before };
+            foreach (var e in rasterEffects) { if (e == f.bloom) effects.Add(encode); effects.Add(e); }
+            if (!effects.Contains(encode)) effects.Add(encode);
+            f.camera.Compositor = new Compositor { CompositorEffects = effects };
+            PathTracer.Enable(env, true);
+        }
+
+        public override void _Process(double delta)
+        {
+            // the engine rasterizes a frame while a traced pipeline is still compiling; the encode runs on traced frames only
+            int notReady = PathTracer.NotReady();
+            bool traced = (notReady & (PathTracer.RtShaderCompilation | PathTracer.PipelineCompilation)) == 0;
+            encode.Active = traced;
+            var f = field;
+            if (traced && !lit) Light();
+            if (lit && f.sunLight != null)
+            {
+                if (FieldLights.Version != lightsVersion) Mirror();
+                var from = Inputs();
+                if (from != litFrom || f.sunLight.LightEnergy != sunEnergy) Fit(from);
+            }
+            var env = f.environment;
+            if (env.FogEnabled) env.FogEnabled = false;   // a fog change turns the environment's back on
+            encode.Set(f.fogParams, f.fogColorShown, f.hfogShown, f.hfogColorShown, env.BackgroundColor.SrgbToLinear(),
+                env.BackgroundMode == Godot.Environment.BGMode.Canvas);
+        }
+
+        float sunEnergy;
+
+        (float, Color, Color, Color, int, Basis, float) Inputs() =>
+            (field.lightScale, field.ambientColor, field.sunColor, field.sunAmbient, field.dayNightOn ? field.dayNightStep : -1,
+                field.sunLight.GlobalTransform.Basis, field.baseSunDim);
+
+        void Fit((float, Color, Color, Color, int, Basis, float) from)
+        {
+            field.PtLight(sky);
+            sunEnergy = field.sunLight.LightEnergy;
+            litFrom = from;
+        }
+
+        void Mirror()
+        {
+            lights?.QueueFree();
+            field.AddChild(lights = new Node3D { Name = "PathTracedLights" });
+            FieldLights.Mirror(lights);
+            lightsVersion = FieldLights.Version;
+        }
+
+        /// <summary>The traced shaders are built: the sun, sky and lamps switch to the tracer's forms.</summary>
+        void Light()
+        {
+            lit = true;
+            var env = field.environment;
+            sky = new ShaderMaterial { Shader = new Shader { Code = SkyCode } };
+            env.Sky = new Sky { SkyMaterial = sky, ProcessMode = Sky.ProcessModeEnum.Realtime, RadianceSize = Sky.RadianceSizeEnum.Size64 };
+            env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
+            env.ReflectedLightSource = Godot.Environment.ReflectionSource.Sky;
+            env.AmbientLightEnergy = 1f;
+            env.AmbientLightSkyContribution = 1f;
+            if (field.sunLight != null) Fit(Inputs());
+            Mirror();
+        }
+
+        public void Restore()
+        {
+            var f = field;
+            var env = f.environment;
+            PathTracer.Enable(env, false);
+            encode.Active = false;
+            encode.Release();
+            f.camera.Compositor = new Compositor { CompositorEffects = rasterEffects };
+            ProjectSettings.SetSetting(TransparencyLayers, oldLayers);
+            f.GetViewport().UseTaa = oldTaa;
+            env.FogEnabled = oldFog;
+            env.Sky = oldSky;
+            env.AmbientLightSource = oldAmbientSource;
+            env.ReflectedLightSource = oldReflected;
+            env.AmbientLightEnergy = oldAmbientEnergy;
+            env.AmbientLightSkyContribution = oldSkyContribution;
+            if (f.sunLight != null)
+            {
+                f.sunLight.LightColor = oldSunColour;
+                f.sunLight.ShadowEnabled = oldSunShadow;
+                f.sunLight.LightAngularDistance = oldSunAngle;
+                f.sunLight.LightCullMask = oldSunMask;
+            }
+            lights?.QueueFree();
+            lights = null;
+        }
+    }
+}

@@ -57,7 +57,8 @@ shader_type spatial;
 // (0.5, 0.5, 0) with no depth written, as the client's MS2ShimmerMaterial (ms2_shimmer.gdshaderinc)
 render_mode unshaded, blend_mix, depth_draw_never, fog_disabled, MS2_CULL;
 #include "res://shaders/ms2_shimmer.gdshaderinc"
-#elif defined(SHELL)
+// the path tracer draws a mesh's first material pass only, so under RT the fluid shell is the lit blended pass itself
+#elif defined(SHELL) && !defined(RT)
 render_mode unshaded, blend_mix, depth_draw_always, MS2_CULL;
 #else
 #ifdef FADE
@@ -153,7 +154,10 @@ uniform vec3 mat_ambient = vec3(0.7058824);
 uniform vec3 mat_diffuse = vec3(0.7058824);
 uniform sampler2D glow_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_glow = false;
+// the traced form binds no array textures (bindless 2D only): it draws the slot's own texture
+#ifndef RT
 uniform sampler2DArray flip_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
 uniform int flip_slot = -1;          // 0 base, 1 dark
 uniform int flip_count = 1;
 uniform float flip_period = 1.0;
@@ -273,11 +277,21 @@ void vertex() {
 #endif
 }
 
+#ifdef RT
+// The path tracer's inputs are linear: the colours here are the client's gamma values (sRGB decode)
+vec3 ms2_rt_lin(vec3 c) {
+	c = max(c, vec3(0.0));
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+#endif
+
 vec4 sample_slot(sampler2D tex, int slot, vec2 uv) {
+#ifndef RT
 	if (flip_slot == slot) {
 		float frame = floor(mod(anim_time(), flip_period) / flip_period * float(flip_count));
 		return texture(flip_tex, vec3(uv, min(frame, float(flip_count - 1))));
 	}
+#endif
 	return texture(tex, uv);
 }
 
@@ -357,6 +371,23 @@ void fragment() {
 	// with LightIntensity = max(0, N.L) and Attenuate = Shadow for a directional light. Lit: sun * N.L + sun ambient * (1 - N.L);
 	// fully in shadow: sun ambient alone.
 	// lit0: the same colour fully in the sun's shadow (Shadow = 0)
+#if defined(LIT) && defined(RT) && !defined(ADD)
+	// Path traced: the albedo is lit by the field's traced lights (sun, map point and spot lights, the ambient as the
+	// sky, Field.Pt.cs); the material's own emissive, glow map and environment specular are emission. Linear outputs;
+	// the client fog is applied on the traced image (PtEncode), the hit shaders write no FOG.
+	ALBEDO = clamp(ms2_rt_lin(dif * t.rgb), 0.0, 1.0);
+	vec3 e = emissive * t.rgb + spec;
+	if (has_glow) {
+		e += texture(glow_tex, glow_uv).rgb;
+	}
+	EMISSION = ms2_rt_lin(e);
+	ROUGHNESS = 1.0;
+	METALLIC = 0.0;
+	SPECULAR = 0.0;
+#ifdef BLEND
+	ALPHA = a;
+#endif
+#else
 	vec3 lit, lit0;
 #ifdef LIT
 	if (per_vertex()) {
@@ -424,7 +455,11 @@ void fragment() {
 		fog_out = vec4(0.0);
 	}
 #endif
-#ifdef LIT
+#if defined(LIT) && defined(RT)
+	// additive forms traced: the analytic colour as linear emission
+	ALBEDO = vec3(0.0);
+	EMISSION = ms2_rt_lin(c);
+#elif defined(LIT)
 	// lit forms: everything but the sun is emission; the sun's share comes back in light(), times its shadow. Out of the
 	// shadow the sum is c, the formula above; in full shadow it is c0, the sun ambient alone (MS2Light above). In between
 	// Godot's shadow factor interpolates the two, as the client's Shadow term does.
@@ -438,9 +473,12 @@ void fragment() {
 #ifdef BLEND
 	ALPHA = a;
 #endif
+#ifndef RT
 	FOG = fog_out;
-#ifdef SHELL
+#endif
+#if defined(SHELL) && !defined(RT)
 	ALPHA = 0.0;
+#endif
 #endif
 #endif
 }
