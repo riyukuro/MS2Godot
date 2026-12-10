@@ -1716,6 +1716,14 @@ public partial class LiveSession
                 Shot($"dialogclosed_{id}.png");
                 continue;
             }
+            if (step.StartsWith("questgo:"))      // questgo:<callback>:<quest id>: a goto button of the quest guide (onMoveDungeon, onMoveField, ...), the request it sends logged with MS2_LIVE_PACKETS
+            {
+                var qa = step.Split(':');
+                string res = qa.Length == 3 && int.TryParse(qa[2], out int qid) ? hud.QuestGuideGotoScripted(qa[1], qid) : null;
+                GD.Print($"live: combat {step}: {res ?? "no guide or no quest record"}");
+                Check($"{step}: the guide button is raised", res != null);
+                continue;
+            }
             if (step == "alive")      // a pc the mobs killed between steps revived for free (the revival dialog), so the walk picks up and talks again
             {
                 if (live.Me.Dead)
