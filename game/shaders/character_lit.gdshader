@@ -454,7 +454,9 @@ void fragment() {
 	vec3 ambient = own ? own_ambient : ms2_ambient;
 	vec3 diffuse;
 	vec3 spec_light = vec3(0.0);
+#ifdef RT
 	float chr_i = 0.0;   // the character light's intensity (the share of the sun's ambient it leaves)
+#endif
 	if (chr) {
 		vec3 l = -light_dir;
 		float half_lambert = pow(0.5 * dot(l, n) + 0.5, 2.0);
@@ -462,7 +464,9 @@ void fragment() {
 		float rim = max(0.0, -dot(rim_dir, n)) * fresnel;
 		float intensity = half_lambert + rim;
 		diffuse = sun_color * intensity + sun_ambient * (1.0 - intensity);
+#ifdef RT
 		chr_i = intensity;
+#endif
 		if (skin) {
 			float ndl = dot(l, n);
 			float band = max(0.0, smoothstep(-sss_power, 1.0, ndl) - smoothstep(0.0, 1.0, ndl));
