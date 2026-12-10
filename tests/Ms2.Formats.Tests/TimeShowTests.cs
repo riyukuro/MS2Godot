@@ -47,7 +47,8 @@ public class TimeShowTests
     }
 
     /// <summary>Every flat that sets timeShowEnabled, through the rule: the fireflies and the milky way are night kinds, the
-    /// one flat with a night timing is one, and the counts per kind are logged for the report.</summary>
+    /// one flat with a night timing is one, none carries a day or night ambience or another timing, and the counts per kind
+    /// are logged for the report.</summary>
     [Test]
     [GameData]
     public void EveryTimeShowFlat()
@@ -68,6 +69,12 @@ public class TimeShowTests
         foreach (var (f, k) in kinds)
             if (f.Props.TryGetValue("nightVisibleTiming", out var t) && double.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out var night) && night > 0)
                 Assert.That(k, Is.EqualTo(TimeShowKind.Night), f.Name);
+        // the MS2TimeAmbSetting values hold nothing to take over: no flat of these sets dayAmb or nightAmb (those are the sound
+        // flats' ambience slots, empty there too), and every day or night timing is 0 but one firefly flat's night timing
+        foreach (var f in kinds.Keys)
+            Assert.That(f.Props.ContainsKey("dayAmb") || f.Props.ContainsKey("nightAmb"), Is.False, f.Name);
+        bool Timed(FlatModel f, string k) => f.Props.TryGetValue(k, out var v) && double.TryParse(v, System.Globalization.CultureInfo.InvariantCulture, out var d) && d != 0;
+        Assert.That(kinds.Keys.Count(f => Timed(f, "dayVisibleTiming") || Timed(f, "nightVisibleTiming")), Is.LessThanOrEqualTo(1));
         Assert.That(kinds.Count(x => x.Value == TimeShowKind.Night), Is.GreaterThanOrEqualTo(5));
         Assert.That(kinds.Count(x => x.Value == TimeShowKind.Day), Is.GreaterThanOrEqualTo(5));
     }

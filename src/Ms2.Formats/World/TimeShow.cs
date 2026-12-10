@@ -17,8 +17,10 @@ public enum TimeShowKind
 /// draw (only the sound skip, <see cref="EnvironmentSounds"/>), so with the option off they all show as today. The flag alone
 /// is no night sign: the 48 flats that set it are fireflies and the milky way, but also sun shafts, rainbows and butterflies,
 /// and smoke, torches and water that belong to every hour; every placement keeps the flat's timings (both 0, the one
-/// firefly flat's nightVisibleTiming 0.7 aside). So the kind comes from the flat's name (<see cref="Kind"/>), and with the
-/// option on a night kind shows only once the night share reaches <see cref="Threshold"/>, a day kind only below it.
+/// firefly flat's nightVisibleTiming 0.7 aside, a flat no field places with the flag on), and none of them sets dayAmb or
+/// nightAmb (KMS and GMS2 alike), so the data holds no night colour or hour to take over. So the kind comes from the
+/// flat's name (<see cref="Kind"/>), and with the option on a night kind shows only once the night share reaches
+/// <see cref="Threshold"/>, a day kind only below it.
 /// </summary>
 public static class TimeShow
 {
