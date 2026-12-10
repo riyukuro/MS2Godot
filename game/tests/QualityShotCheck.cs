@@ -14,10 +14,11 @@ namespace Ms2Godot.Tests;
 /// over <see cref="Timed"/> frames (vsync off) and saves the frame as &lt;dir&gt;/&lt;step&gt;.png. Every step starts from the
 /// field's own settings, so a step names only what it changes.
 /// Args after `--`: the field's own (--field XBLOCK --spawn x,y,z --no-npcs), --view DIST --pitch DEG --turn DEG for the
-/// camera, --dir SHOTDIR, --timed N, and --steps "name:key=value,key=value;name2:..." with keys aa (off, fxaa, smaa,
+/// camera, --dir SHOTDIR (user://quality_shot by default), --want-ssaa NAME and --want-af N (what the run set through
+/// the settings: the startup must have put exactly these on the root viewport, named as the aa and af step keys), --timed N, and --steps "name:key=value,key=value;name2:..." with keys aa (off, fxaa, smaa,
 /// msaa2, msaa4, msaa8, taa), af (0 off, 2, 4, 8, 16), bias (the mipmap bias) and shadowq (0 hard .. 5 soft ultra).
 /// Quits with 0 after the last step; 1 when the startup did not set the settings file's screen-space antialiasing and
-/// anisotropic filtering on the root viewport; 2 when the field does not load in time.
+/// anisotropic filtering on the root viewport, or not the --want-ssaa / --want-af values; 2 when the field does not load in time.
 /// </summary>
 public partial class QualityShotCheck : Node
 {
@@ -25,7 +26,8 @@ public partial class QualityShotCheck : Node
     int timedFrames = 300;
     int frames, loadedAt = -1, step, wait;
     readonly List<double> gpu = new();
-    string dir = "";
+    string dir = "user://quality_shot";
+    string wantSsaa, wantAf;
     float view, pitch = float.NaN, turn = float.NaN;
     readonly List<(string Name, Dictionary<string, string> Set)> steps = new();
     (Viewport.Msaa Msaa, Viewport.ScreenSpaceAAEnum Ssaa, bool Taa, Viewport.AnisotropicFiltering Af, float Bias) start;
@@ -48,6 +50,8 @@ public partial class QualityShotCheck : Node
             if (args[i] == "--view") view = float.Parse(args[i + 1], c);
             if (args[i] == "--pitch") pitch = float.Parse(args[i + 1], c);
             if (args[i] == "--turn") turn = float.Parse(args[i + 1], c);
+            if (args[i] == "--want-ssaa") wantSsaa = args[i + 1];
+            if (args[i] == "--want-af") wantAf = args[i + 1];
             if (args[i] == "--steps")
                 foreach (var s in args[i + 1].Split(';', StringSplitOptions.RemoveEmptyEntries))
                 {
@@ -63,6 +67,7 @@ public partial class QualityShotCheck : Node
                 }
         }
         if (steps.Count == 0) steps.Add(("base", new Dictionary<string, string>()));
+        dir = ProjectSettings.GlobalizePath(dir);
         DirAccess.MakeDirRecursiveAbsolute(dir);
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         CallDeferred(MethodName.Move);
@@ -91,16 +96,11 @@ public partial class QualityShotCheck : Node
             {
                 case "aa":
                     root.Msaa3D = v switch { "msaa2" => Viewport.Msaa.Msaa2X, "msaa4" => Viewport.Msaa.Msaa4X, "msaa8" => Viewport.Msaa.Msaa8X, _ => Viewport.Msaa.Disabled };
-                    root.ScreenSpaceAA = v switch { "fxaa" => Viewport.ScreenSpaceAAEnum.Fxaa, "smaa" => Viewport.ScreenSpaceAAEnum.Smaa, _ => Viewport.ScreenSpaceAAEnum.Disabled };
+                    root.ScreenSpaceAA = ScreenAaOf(v);
                     root.UseTaa = v == "taa";
                     break;
                 case "af":
-                    root.AnisotropicFilteringLevel = v switch
-                    {
-                        "2" => Viewport.AnisotropicFiltering.Anisotropy2X, "4" => Viewport.AnisotropicFiltering.Anisotropy4X,
-                        "8" => Viewport.AnisotropicFiltering.Anisotropy8X, "16" => Viewport.AnisotropicFiltering.Anisotropy16X,
-                        _ => Viewport.AnisotropicFiltering.Disabled,
-                    };
+                    root.AnisotropicFilteringLevel = AnisotropicOf(v);
                     break;
                 case "bias": root.TextureMipmapBias = float.Parse(v, c); break;
                 case "shadowq":
@@ -109,6 +109,16 @@ public partial class QualityShotCheck : Node
                     break;
             }
     }
+
+    static Viewport.ScreenSpaceAAEnum ScreenAaOf(string v) =>
+        v switch { "fxaa" => Viewport.ScreenSpaceAAEnum.Fxaa, "smaa" => Viewport.ScreenSpaceAAEnum.Smaa, _ => Viewport.ScreenSpaceAAEnum.Disabled };
+
+    static Viewport.AnisotropicFiltering AnisotropicOf(string v) => v switch
+    {
+        "2" => Viewport.AnisotropicFiltering.Anisotropy2X, "4" => Viewport.AnisotropicFiltering.Anisotropy4X,
+        "8" => Viewport.AnisotropicFiltering.Anisotropy8X, "16" => Viewport.AnisotropicFiltering.Anisotropy16X,
+        _ => Viewport.AnisotropicFiltering.Disabled,
+    };
 
     public override void _Process(double delta)
     {
@@ -126,6 +136,12 @@ public partial class QualityShotCheck : Node
                 if (start.Ssaa != Settings.ScreenAa || start.Af != Settings.Anisotropic)
                 {
                     GD.Print($"quality shot: FAIL the startup left ssaa {start.Ssaa} af {start.Af}, the settings ask {Settings.ScreenAa} {Settings.Anisotropic}");
+                    GetTree().Quit(1);
+                    return;
+                }
+                if ((wantSsaa != null && start.Ssaa != ScreenAaOf(wantSsaa)) || (wantAf != null && start.Af != AnisotropicOf(wantAf)))
+                {
+                    GD.Print($"quality shot: FAIL the run asked ssaa {wantSsaa ?? "(any)"} af {wantAf ?? "(any)"} but the root has ssaa {start.Ssaa} af {start.Af}");
                     GetTree().Quit(1);
                     return;
                 }
