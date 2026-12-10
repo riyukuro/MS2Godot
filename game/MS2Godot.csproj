@@ -87,9 +87,12 @@
     assemblies keep their metadata and IL and point at it). Compiled on its own, the game assembly's code reads fields
     of its node types at offsets that depend on GodotSharp's classes; the runtime rejects such a method when an offset is
     past 2 KB (the large node classes, such as the HUD), and the JIT compiles it at load. In one image the layout of both
-    is fixed, so the code stays. The image records the CoreLib it was compiled against and the runtime refuses to start
-    with another one, so it is compiled after the GC swap (satori.targets), against the CoreLib the export ships.
-    Ms2AppComposite=false leaves both to the SDK's ReadyToRun step (one image each).
+    is fixed, so the code stays. With inputbubble every referenced assembly of the publish joins the image's version
+    bubble: the image is bound to the exact build of each one (the framework, the runtime's CoreLib, the Ms2 libraries),
+    and a different build of any of them stops the start (no JIT fallback). So it is compiled after the GC swap
+    (satori.targets), against the files the export ships. On by default for linux-x64 and win-x64, the platforms that are
+    built and run; elsewhere -p:Ms2AppComposite=true opts in. Ms2AppComposite=false leaves both to the SDK's ReadyToRun
+    step (one image each).
   -->
   <PropertyGroup Condition="$(RuntimeIdentifier.Contains('-'))">
     <_Ms2RidOs>$(RuntimeIdentifier.Substring(0, $(RuntimeIdentifier.IndexOf('-'))))</_Ms2RidOs>
@@ -98,8 +101,8 @@
   </PropertyGroup>
   <PropertyGroup>
     <Ms2AppComposite Condition="'$(Ms2AppComposite)' == '' And '$(RuntimeIdentifier)' != ''
-                                And ('$(_Ms2RidOs)' == 'linux' Or '$(_Ms2RidOs)' == 'windows' Or '$(_Ms2RidOs)' == 'osx')
-                                And ('$(_Ms2RidArch)' == 'x64' Or '$(_Ms2RidArch)' == 'arm64')">true</Ms2AppComposite>
+                                And ('$(_Ms2RidOs)' == 'linux' Or '$(_Ms2RidOs)' == 'windows')
+                                And '$(_Ms2RidArch)' == 'x64'">true</Ms2AppComposite>
   </PropertyGroup>
   <!-- items are evaluated after every property (the SDK's SelfContained too): the same condition as the target below -->
   <ItemGroup Condition="'$(Ms2AppComposite)' == 'true' And '$(PublishReadyToRun)' == 'true' And '$(SelfContained)' == 'true'">

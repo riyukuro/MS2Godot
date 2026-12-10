@@ -65,6 +65,9 @@ jobs:
               -o "$RUNNER_TEMP/publish-$rid" | tee "$RUNNER_TEMP/publish-$rid.log"
             case "$MS2_GC" in satori) want="GC: Satori " ;; *) want="GC: stock " ;; esac
             grep -q "$want" "$RUNNER_TEMP/publish-$rid.log" || { echo "::error::$rid: the publish did not name the GC $MS2_GC"; exit 1; }
+            # the game and GodotSharp in one image: without it 600+ methods of the field load fall back to the JIT
+            grep -q "one composite image (MS2Godot.r2r.dll)" "$RUNNER_TEMP/publish-$rid.log" && [ -f "$RUNNER_TEMP/publish-$rid/MS2Godot.r2r.dll" ] \
+              || { echo "::error::$rid: the publish made no composite image (Ms2AppComposite)"; exit 1; }
           done
       # the exported assembly carries none of the test hooks or test scenes' scripts (the lint above checks the source)
       - name: Release export has no test hooks
