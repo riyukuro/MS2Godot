@@ -1,0 +1,391 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:29:19 -0600
+Subject: [PATCH] Path tracer: ray tracing buffer flags and fog noise only when
+ used
+
+Mesh, multimesh and particle buffers get the device address and
+acceleration structure build input flags only when the new project
+setting rendering/pathtracing/enabled is on (read once, at the first
+buffer) and the device can trace rays. With it off they are created
+exactly as stock, and an environment that asks for path tracing is drawn
+with the rasterizer and a one-time warning, so the tracer never meets a
+buffer without the flags.
+
+The volumetric fog FAST noise texture is made the first time FAST Noise
+sampling is selected instead of at init; until then the sky and forward
+base sets bind the default black 2D array, which no other mode reads.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ doc/classes/Environment.xml                   |  1 +
+ doc/classes/ProjectSettings.xml               |  4 +
+ .../rendering/renderer_rd/environment/sky.cpp | 91 +++++++++++--------
+ .../rendering/renderer_rd/environment/sky.h   |  3 +
+ .../render_forward_clustered_pt.cpp           | 13 ++-
+ .../renderer_rd/renderer_scene_render_rd.cpp  | 15 ++-
+ .../renderer_rd/renderer_scene_render_rd.h    |  7 +-
+ .../renderer_rd/storage_rd/mesh_storage.cpp   | 22 +++--
+ .../renderer_rd/storage_rd/mesh_storage.h     |  5 +
+ .../storage_rd/particles_storage.cpp          |  3 +-
+ servers/rendering/rendering_server.cpp        |  1 +
+ 11 files changed, 112 insertions(+), 53 deletions(-)
+
+diff --git a/doc/classes/Environment.xml b/doc/classes/Environment.xml
+index 1a6f26cf..af1b7e7e 100644
+--- a/doc/classes/Environment.xml
++++ b/doc/classes/Environment.xml
+@@ -211,6 +211,7 @@
+ 		<member name="pathtracing_enabled" type="bool" setter="set_pathtracing_enabled" getter="is_pathtracing_enabled" default="false">
+ 			If [code]true[/code], enables hardware-accelerated path tracing for this environment. Path tracing produces physically accurate global illumination, reflections, and shadows by simulating light rays bouncing through the scene. Requires a GPU with ray tracing support.
+ 			[b]Note:[/b] Path tracing is mutually exclusive with rasterization-based rendering. When enabled, features such as SDFGI, screen-space reflections, and shadow maps are bypassed.
++			[b]Note:[/b] Requires [member ProjectSettings.rendering/pathtracing/enabled]; without it the environment is drawn with the rasterizer.
+ 		</member>
+ 		<member name="pathtracing_max_bounces" type="int" setter="set_pathtracing_max_bounces" getter="get_pathtracing_max_bounces" default="3">
+ 			Maximum number of times a ray is allowed to bounce off surfaces before it is terminated. Higher values produce more accurate indirect lighting and inter-reflections at the cost of GPU performance. A value of [code]0[/code] produces direct illumination only.
+diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
+index 7cda97f9..d168f45f 100644
+--- a/doc/classes/ProjectSettings.xml
++++ b/doc/classes/ProjectSettings.xml
+@@ -3340,6 +3340,10 @@
+ 			One in this many BLAS updates of dynamic geometry is a full rebuild instead of a refit, restoring the BVH quality that refits slowly lose as particles spread. Geometry updated every frame rebuilds every this many frames; each item has its own phase, so rebuilds spread evenly over frames.
+ 			Per shader, [code]render_mode rt_blas_refit[/code] only refits (foliage swaying in the wind) and [code]rt_blas_rebuild[/code] only rebuilds (spreading particles); [member GeometryInstance3D.rt_blas_update] overrides it per instance.
+ 		</member>
++		<member name="rendering/pathtracing/enabled" type="bool" setter="" getter="" default="false">
++			If [code]true[/code], mesh, multimesh and particle buffers are created as ray tracing build inputs with device addresses, which [member Environment.pathtracing_enabled] needs. If [code]false[/code], those buffers keep their usual flags and environments that enable path tracing are drawn with the rasterizer.
++			[b]Note:[/b] Read when the first buffer is created; changing it requires a restart.
++		</member>
+ 		<member name="rendering/pathtracing/max_decals" type="int" setter="" getter="" default="1024">
+ 			Maximum number of [Decal]s the path tracer considers per frame, from [code]0[/code] to [code]65536[/code]. Decals around the camera, including those behind it, are gathered and the ones covering the largest solid angle are kept, preferring decals in front of the camera. Up to 4 decals are blended at any point; past that the bottom-most are dropped. Set to [code]0[/code] to compile decals out of the path tracing pipeline entirely. Changing between [code]0[/code] and a non-zero value switches pipelines, which may compile shaders.
+ 		</member>
+diff --git a/servers/rendering/renderer_rd/environment/sky.cpp b/servers/rendering/renderer_rd/environment/sky.cpp
+index 0f91f4a0..7008c3c6 100644
+--- a/servers/rendering/renderer_rd/environment/sky.cpp
++++ b/servers/rendering/renderer_rd/environment/sky.cpp
+@@ -845,43 +845,7 @@ void sky() {
+ 
+ 		sky_scene_state.uniform_buffer = RD::get_singleton()->uniform_buffer_create(sizeof(SkySceneState::UBO));
+ 
+-		Vector<RD::Uniform> uniforms;
+-
+-		{
+-			RD::Uniform u;
+-			u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+-			u.binding = 0;
+-			u.append_id(RendererSceneRenderRD::get_singleton()->volumetric_fog_noise_get_texture());
+-			uniforms.push_back(u);
+-		}
+-
+-		{
+-			RD::Uniform u;
+-			u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+-			u.binding = 1;
+-			u.append_id(RendererRD::MaterialStorage::get_singleton()->global_shader_uniforms_get_storage_buffer());
+-			uniforms.push_back(u);
+-		}
+-
+-		{
+-			RD::Uniform u;
+-			u.binding = 2;
+-			u.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
+-			u.append_id(sky_scene_state.uniform_buffer);
+-			uniforms.push_back(u);
+-		}
+-
+-		{
+-			RD::Uniform u;
+-			u.binding = 3;
+-			u.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
+-			u.append_id(sky_scene_state.directional_light_buffer);
+-			uniforms.push_back(u);
+-		}
+-
+-		material_storage->samplers_rd_get_default().append_uniforms(uniforms, SAMPLERS_BINDING_FIRST_INDEX);
+-
+-		sky_scene_state.uniform_set = RD::get_singleton()->uniform_set_create(uniforms, sky_shader.default_shader_rd, SKY_SET_UNIFORMS);
++		_create_scene_uniform_set();
+ 	}
+ 
+ 	{
+@@ -956,6 +920,59 @@ RID SkyRD::SkySceneState::get_fog_only_texture_uniform_set(RID p_default_shader_
+ 	return uniform_set_rid;
+ }
+ 
++// Binding 0 is the volumetric fog FAST noise, made on first use: volumetric_fog_noise_changed() rebuilds the set then.
++void SkyRD::_create_scene_uniform_set() {
++	RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
++
++	Vector<RD::Uniform> uniforms;
++
++	{
++		RD::Uniform u;
++		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
++		u.binding = 0;
++		u.append_id(RendererSceneRenderRD::get_singleton()->volumetric_fog_noise_get_texture());
++		uniforms.push_back(u);
++	}
++
++	{
++		RD::Uniform u;
++		u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
++		u.binding = 1;
++		u.append_id(RendererRD::MaterialStorage::get_singleton()->global_shader_uniforms_get_storage_buffer());
++		uniforms.push_back(u);
++	}
++
++	{
++		RD::Uniform u;
++		u.binding = 2;
++		u.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
++		u.append_id(sky_scene_state.uniform_buffer);
++		uniforms.push_back(u);
++	}
++
++	{
++		RD::Uniform u;
++		u.binding = 3;
++		u.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
++		u.append_id(sky_scene_state.directional_light_buffer);
++		uniforms.push_back(u);
++	}
++
++	material_storage->samplers_rd_get_default().append_uniforms(uniforms, SAMPLERS_BINDING_FIRST_INDEX);
++
++	sky_scene_state.uniform_set = RD::get_singleton()->uniform_set_create(uniforms, sky_shader.default_shader_rd, SKY_SET_UNIFORMS);
++}
++
++void SkyRD::volumetric_fog_noise_changed() {
++	if (sky_scene_state.uniform_set.is_null()) {
++		return; // Not initialized yet: init() binds the current texture.
++	}
++	if (RD::get_singleton()->uniform_set_is_valid(sky_scene_state.uniform_set)) {
++		RD::get_singleton()->free_rid(sky_scene_state.uniform_set);
++	}
++	_create_scene_uniform_set();
++}
++
+ void SkyRD::set_texture_format(RD::DataFormat p_texture_format) {
+ 	texture_format = p_texture_format;
+ }
+diff --git a/servers/rendering/renderer_rd/environment/sky.h b/servers/rendering/renderer_rd/environment/sky.h
+index 91384730..9bf7dd74 100644
+--- a/servers/rendering/renderer_rd/environment/sky.h
++++ b/servers/rendering/renderer_rd/environment/sky.h
+@@ -318,6 +318,8 @@ public:
+ 	mutable RID_Owner<Sky, true> sky_owner;
+ 	int roughness_layers;
+ 
++	void _create_scene_uniform_set();
++
+ 	RendererRD::MaterialStorage::ShaderData *_create_sky_shader_func();
+ 	static RendererRD::MaterialStorage::ShaderData *_create_sky_shader_funcs();
+ 
+@@ -326,6 +328,7 @@ public:
+ 
+ 	SkyRD();
+ 	void init();
++	void volumetric_fog_noise_changed();
+ 	void set_texture_format(RD::DataFormat p_texture_format);
+ 	~SkyRD();
+ 
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+index c09c91ff..b3317369 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+@@ -674,9 +674,16 @@ BitField<RSE::RenderingNotReadyReason> RenderForwardClusteredPT::get_not_ready_r
+ }
+ 
+ bool RenderForwardClusteredPT::pathtracing_is_used(RID p_env, RID p_viewport) const {
+-	return p_env.is_valid() && environment_get_pathtracing_enabled(p_env) &&
+-			(p_viewport.is_null() || RSG::viewport->viewport_get_use_pathtracing(p_viewport)) &&
+-			RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) &&
++	if (!(p_env.is_valid() && environment_get_pathtracing_enabled(p_env) &&
++				(p_viewport.is_null() || RSG::viewport->viewport_get_use_pathtracing(p_viewport)))) {
++		return false;
++	}
++	// Mesh buffers only carry the ray tracing build inputs when the project enables the path tracer.
++	if (!RendererRD::MeshStorage::rt_build_inputs_enabled()) {
++		WARN_PRINT_ONCE("Path tracing needs the rendering/pathtracing/enabled project setting (and a device with ray tracing); drawing with the rasterizer.");
++		return false;
++	}
++	return RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) &&
+ 			!(raytracing && raytracing->shader && raytracing->shader->is_pipeline_unavailable());
+ }
+ 
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+index ab4ae79b..0237a8c4 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+@@ -101,9 +101,22 @@ void RendererSceneRenderRD::environment_set_volumetric_fog_sampling(RSE::Environ
+ 		return;
+ 	}
+ 	volumetric_fog_sampling = p_sampling;
++	if (p_sampling == RSE::ENV_VOLUMETRIC_FOG_SAMPLING_FAST_NOISE && volumetric_fog_noise_texture.is_null()) {
++		// Made on first use, so a project that never picks FAST Noise holds no copy; the sets binding it rebuild.
++		_create_volumetric_fog_noise_texture();
++		sky.volumetric_fog_noise_changed();
++		base_uniforms_changed();
++	}
+ 	_update_shader_quality_settings(); // Forward+ bakes the mode into a specialization constant.
+ }
+ 
++RID RendererSceneRenderRD::volumetric_fog_noise_get_texture() const {
++	if (volumetric_fog_noise_texture.is_valid()) {
++		return volumetric_fog_noise_texture;
++	}
++	return RendererRD::TextureStorage::get_singleton()->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK);
++}
++
+ void RendererSceneRenderRD::environment_set_sdfgi_ray_count(RSE::EnvironmentSDFGIRayCount p_ray_count) {
+ 	gi.sdfgi_ray_count = p_ray_count;
+ }
+@@ -1950,8 +1963,6 @@ void RendererSceneRenderRD::init() {
+ 		ShaderIncludeDB::register_built_in_include_file("godot/scene_data_inc.glsl", scene_data_inc_shader_glsl);
+ 	}
+ 
+-	_create_volumetric_fog_noise_texture(); // The sky binds it in init().
+-
+ 	/* SKY SHADER */
+ 
+ 	sky.init();
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.h b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
+index 612b722a..23943fa5 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.h
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
+@@ -346,10 +346,9 @@ public:
+ 	_FORCE_INLINE_ RSE::EnvironmentVolumetricFogSampling volumetric_fog_sampling_get() const {
+ 		return volumetric_fog_sampling;
+ 	}
+-	/// FAST noise layers (RG8 2D array) read by RSE::ENV_VOLUMETRIC_FOG_SAMPLING_FAST_NOISE.
+-	_FORCE_INLINE_ RID volumetric_fog_noise_get_texture() const {
+-		return volumetric_fog_noise_texture;
+-	}
++	/// FAST noise layers (RG8 2D array) read by RSE::ENV_VOLUMETRIC_FOG_SAMPLING_FAST_NOISE. Made when that mode is first
++	/// selected; a black placeholder before, which no other mode reads.
++	RID volumetric_fog_noise_get_texture() const;
+ 	int get_roughness_layers() const;
+ 	bool is_using_radiance_octmap_array() const;
+ 
+diff --git a/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp b/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
+index 0ea4a068..c1c0ad77 100644
+--- a/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
+@@ -188,6 +188,13 @@ MeshStorage::MeshStorage() {
+ 	}
+ }
+ 
++bool MeshStorage::rt_build_inputs_enabled() {
++	// Read once: every buffer of a run is made with the same flags, so the path tracer never meets a buffer without them.
++	static const bool enabled = bool(GLOBAL_GET("rendering/pathtracing/enabled")) &&
++			(RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) || RD::get_singleton()->has_feature(RD::SUPPORTS_RAY_QUERY));
++	return enabled;
++}
++
+ MeshStorage::~MeshStorage() {
+ 	//def buffers
+ 	for (int i = 0; i < DEFAULT_RD_BUFFER_MAX; i++) {
+@@ -379,9 +386,10 @@ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::Surfa
+ 	const bool requested_storage_buffer = (new_surface.format & RSE::ARRAY_FLAG_USE_STORAGE_BUFFER);
+ 	BitField<RD::BufferCreationBits> as_storage_flag = (use_as_storage || requested_storage_buffer) ? RD::BUFFER_CREATION_AS_STORAGE_BIT : 0;
+ 	BitField<RD::BufferCreationBits> requested_storage_flag = requested_storage_buffer ? RD::BUFFER_CREATION_AS_STORAGE_BIT : 0;
+-	// Raytracing needs all geometry buffers usable as acceleration-structure build
++	// The path tracer needs all geometry buffers usable as acceleration-structure build
+ 	// inputs and addressable via buffer device address for bindless closest-hit access.
+-	if (RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) || RD::get_singleton()->has_feature(RD::SUPPORTS_RAY_QUERY)) {
++	// Off unless the project enables it, so buffers stay as stock when the path tracer is never used.
++	if (rt_build_inputs_enabled()) {
+ 		as_storage_flag.set_flag(RD::BUFFER_CREATION_DEVICE_ADDRESS_BIT);
+ 		as_storage_flag.set_flag(RD::BUFFER_CREATION_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT);
+ 		as_storage_flag.set_flag(RD::BUFFER_CREATION_AS_STORAGE_BIT);
+@@ -436,9 +444,11 @@ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::Surfa
+ 			s->lods = memnew_arr(Mesh::Surface::LOD, new_surface.lods.size());
+ 			s->lod_count = new_surface.lods.size();
+ 
++			// Stock LOD index buffers take no creation bits; the path tracer adds its own.
++			const BitField<RD::BufferCreationBits> lod_index_flag = rt_build_inputs_enabled() ? requested_storage_flag : BitField<RD::BufferCreationBits>(0);
+ 			for (int i = 0; i < new_surface.lods.size(); i++) {
+ 				uint32_t indices = new_surface.lods[i].index_data.size() / (is_index_16 ? 2 : 4);
+-				s->lods[i].index_buffer = RD::get_singleton()->index_buffer_create(indices, is_index_16 ? RD::INDEX_BUFFER_FORMAT_UINT16 : RD::INDEX_BUFFER_FORMAT_UINT32, new_surface.lods[i].index_data, false, requested_storage_flag);
++				s->lods[i].index_buffer = RD::get_singleton()->index_buffer_create(indices, is_index_16 ? RD::INDEX_BUFFER_FORMAT_UINT16 : RD::INDEX_BUFFER_FORMAT_UINT32, new_surface.lods[i].index_data, false, lod_index_flag);
+ 				s->lods[i].index_buffer_size = new_surface.lods[i].index_data.size();
+ 				s->lods[i].index_array = RD::get_singleton()->index_array_create(s->lods[i].index_buffer, 0, indices);
+ 				s->lods[i].edge_length = new_surface.lods[i].edge_length;
+@@ -1116,7 +1126,7 @@ void MeshStorage::_mesh_instance_add_surface(MeshInstance *mi, Mesh *mesh, uint3
+ void MeshStorage::_mesh_instance_add_surface_buffer(MeshInstance *mi, Mesh *mesh, MeshInstance::Surface *s, uint32_t p_surface, uint32_t p_buffer_index) {
+ 	BitField<RD::BufferCreationBits> buffer_flags = RD::BUFFER_CREATION_AS_STORAGE_BIT;
+ 	// Allow this skinned/blend-shape output buffer to be consumed by the raytracing path as a BLAS triangle source.
+-	if (RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) || RD::get_singleton()->has_feature(RD::SUPPORTS_RAY_QUERY)) {
++	if (rt_build_inputs_enabled()) {
+ 		buffer_flags.set_flag(RD::BUFFER_CREATION_DEVICE_ADDRESS_BIT);
+ 		buffer_flags.set_flag(RD::BUFFER_CREATION_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT);
+ 	}
+@@ -1663,7 +1673,7 @@ void MeshStorage::_multimesh_allocate_data(RID p_multimesh, int p_instances, RSE
+ 	if (multimesh->instances) {
+ 		uint32_t buffer_size = multimesh->instances * multimesh->stride_cache * sizeof(float);
+ 		BitField<RD::BufferCreationBits> mm_flags = 0;
+-		if (RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) || RD::get_singleton()->has_feature(RD::SUPPORTS_RAY_QUERY)) {
++		if (rt_build_inputs_enabled()) {
+ 			mm_flags.set_flag(RD::BUFFER_CREATION_DEVICE_ADDRESS_BIT);
+ 		}
+ 		LocalVector<uint8_t> zeros;
+@@ -1692,7 +1702,7 @@ void MeshStorage::_multimesh_enable_motion_vectors(MultiMesh *multimesh) {
+ 	uint32_t buffer_size = multimesh->instances * multimesh->stride_cache * sizeof(float);
+ 	uint32_t new_buffer_size = buffer_size * 2;
+ 	BitField<RD::BufferCreationBits> mm_mv_flags = 0;
+-	if (RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) || RD::get_singleton()->has_feature(RD::SUPPORTS_RAY_QUERY)) {
++	if (rt_build_inputs_enabled()) {
+ 		mm_mv_flags.set_flag(RD::BUFFER_CREATION_DEVICE_ADDRESS_BIT);
+ 	}
+ 	RID new_buffer = RD::get_singleton()->storage_buffer_create(new_buffer_size, {}, 0, mm_mv_flags);
+diff --git a/servers/rendering/renderer_rd/storage_rd/mesh_storage.h b/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
+index 8129fc44..89cd528e 100644
+--- a/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
++++ b/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
+@@ -363,6 +363,11 @@ private:
+ public:
+ 	static MeshStorage *get_singleton();
+ 
++	// True when mesh, multimesh and particle buffers carry the ray tracing build input and device address flags:
++	// the project enables the path tracer (rendering/pathtracing/enabled, read at the first buffer) and the device
++	// can trace rays.
++	static bool rt_build_inputs_enabled();
++
+ 	MeshStorage();
+ 	virtual ~MeshStorage();
+ 
+diff --git a/servers/rendering/renderer_rd/storage_rd/particles_storage.cpp b/servers/rendering/renderer_rd/storage_rd/particles_storage.cpp
+index 4ee79aa3..69f2f61c 100644
+--- a/servers/rendering/renderer_rd/storage_rd/particles_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/particles_storage.cpp
+@@ -32,6 +32,7 @@
+ 
+ #include "servers/rendering/renderer_rd/effects/sort_effects.h"
+ #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
++#include "servers/rendering/renderer_rd/storage_rd/mesh_storage.h"
+ #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
+ #include "servers/rendering/renderer_viewport.h"
+ #include "servers/rendering/rendering_server_globals.h"
+@@ -1413,7 +1414,7 @@ void ParticlesStorage::_particles_update_buffers(Particles *particles) {
+ 
+ 			// Ray tracing reads per-instance custom data through the buffer device address.
+ 			BitField<RD::BufferCreationBits> instance_flags = 0;
+-			if (RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) || RD::get_singleton()->has_feature(RD::SUPPORTS_RAY_QUERY)) {
++			if (RendererRD::MeshStorage::rt_build_inputs_enabled()) {
+ 				instance_flags.set_flag(RD::BUFFER_CREATION_DEVICE_ADDRESS_BIT);
+ 			}
+ 			particles->particle_instance_buffer = RD::get_singleton()->storage_buffer_create(particle_instance_buffer_size, data, 0, instance_flags);
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index f5332f38..097d1a1b 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -3883,6 +3883,7 @@ void RenderingServer::init() {
+ 	GLOBAL_DEF_RST(PropertyInfo(Variant::INT, "rendering/limits/spatial_indexer/threaded_cull_minimum_instances", PROPERTY_HINT_RANGE, "32,65536,1"), 1000);
+ 
+ 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/limits/cluster_builder/max_clustered_elements", PROPERTY_HINT_RANGE, "32,8192,1"), 512);
++	GLOBAL_DEF_RST("rendering/pathtracing/enabled", false);
+ 	GLOBAL_DEF("rendering/pathtracing/use_shader_execution_reordering", true);
+ 	GLOBAL_DEF("rendering/pathtracing/async_shader_compilation", true);
+ 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/pathtracing/debug_heatmap_max_ticks", PROPERTY_HINT_RANGE, "1,10000000,1,or_greater"), 100000.0);
+-- 
+2.56.1
+
