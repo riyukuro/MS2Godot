@@ -139,7 +139,7 @@ public sealed class ModelBuilder
         public KfAnimation Kf;
         public readonly List<(string Path, Animation.TrackType Type, float[] Keys)> Tracks = new();
 
-        /// <summary>The bytes of the packed keys.</summary>
+        /// <summary>The bytes the samples keep: the packed keys and the kf's estimate (<see cref="KfAnimation.EstimatedBytes"/>).</summary>
         public long Bytes;
     }
 
@@ -160,6 +160,7 @@ public sealed class ModelBuilder
             if (k.Rotation is { } rv) Pack(s, path, Animation.TrackType.Rotation3D, kf, nfr, Same(rv) ? 1 : nfr, 4, (f, o, i) => { var q = rv[f]; o[i] = q.X; o[i + 1] = q.Y; o[i + 2] = q.Z; o[i + 3] = q.W; });
             if (k.Scale is { } sv) Pack(s, path, Animation.TrackType.Scale3D, kf, nfr, Same(sv) ? 1 : nfr, 3, (f, o, i) => { var v = sv[f]; o[i] = v.X; o[i + 1] = v.Y; o[i + 2] = v.Z; });
         }
+        s.Bytes += kf.EstimatedBytes();
         return s;
     }
 

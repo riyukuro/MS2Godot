@@ -15,7 +15,9 @@ namespace Ms2Godot.Tests;
 /// - a prefetched sequence's first play takes the worker's result (no kf read in the frame): the clip is in the library and its
 ///   kf carries the same text keys as a kf read in the frame with the companion keys appended;
 /// - a sequence not queued, and one dropped with its body, take nothing (the play reads it as before), and the held bytes go
-///   back to where they started once every result was taken or dropped.
+///   back to where they started once every result was taken or dropped;
+/// - the own player's prefetch leaves with its field (Field._ExitTree): its held bytes go back and the body takes no new
+///   prefetch.
 /// Prints the main-thread bytes of each route's build. Quits 0 when all hold, else 1.
 /// </summary>
 public partial class ClipPrefetchCheck : Node
@@ -42,7 +44,7 @@ public partial class ClipPrefetchCheck : Node
             long bulkBytes = 0, insertBytes = 0;
             // and every 40th kf of the body's folder (by name), for sequences of many kinds
             var spread = packs.List(ModelBuilder.ModelArchive).Where(e => e.StartsWith(dir + "/") && e.EndsWith(".kf") && e.IndexOf('/', dir.Length + 1) < 0)
-                .OrderBy(e => e, System.StringComparer.Ordinal).Where((_, i) => i % 40 == 0).Select(e => e[(dir.Length + 1)..^3]);
+                .OrderBy(e => e, System.StringComparer.Ordinal).Where((_, i) => i % 40 == 0).Select(e => e[(dir.Length + 1)..^3]).ToList();
             foreach (var name in seqs.Concat(new[] { aa.Name(ActionAnims.Act.Idle), aa.Name(ActionAnims.Act.Run) }).Concat(spread).Where(n => n != null).Distinct())
             {
                 string entry = $"{dir}/{name.ToLowerInvariant()}.kf";
@@ -93,11 +95,31 @@ public partial class ClipPrefetchCheck : Node
                 second.DropPrefetch();
                 if (second.TakePrefetched(other, out _)) fails.Add($"{dir}: a dropped sequence was taken");
             }
+            // 4. the own player's prefetch leaves with its field (Field._ExitTree): the bytes of its ready and queued sequences
+            //    go back, and the dropped body takes no new prefetch
+            var own = ActionAnims.Load(packs, builder, md, anim, dir);
+            var later = spread.Where(n => !anim.HasAnimation(n.ToLowerInvariant())).Take(6).ToList();
+            long before = ActionAnims.PrefetchHeldBytes;
+            int ownQueued = own.Prefetch(later);
+            wait.Restart();
+            while (!own.PrefetchIdle && wait.ElapsedMilliseconds < 30000) System.Threading.Thread.Sleep(5);
+            long ownHeld = ActionAnims.PrefetchHeldBytes - before;
+            if (ownQueued == 0 || ownHeld <= 0) fails.Add($"{dir}: the field exit check queued {ownQueued} sequences holding {ownHeld} bytes: it cannot tell");
+            var field = new Field();
+            var player = new Player { Anims = own };
+            typeof(Field).GetField("player", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(field, player);
+            field._ExitTree();
+            if (ActionAnims.PrefetchHeldBytes != before)
+                fails.Add($"{dir}: {ActionAnims.PrefetchHeldBytes - before} of the own body's {ownHeld} prefetched bytes still held after its field left");
+            if (own.Prefetch(later) != 0) fails.Add($"{dir}: a body dropped with its field took a new prefetch");
+            GD.Print($"clip prefetch: {dir} own body: {ownQueued} sequences, {ownHeld} bytes held, {ActionAnims.PrefetchHeldBytes - before} after its field left");
+            field.Free();
+            player.Free();
             visual.QueueFree();
         }
         if (ActionAnims.PrefetchHeldBytes != held0) fails.Add($"{ActionAnims.PrefetchHeldBytes - held0} bytes still held after every result was taken or dropped");
         if (compared == 0) fails.Add("no clip compared");
-        GD.Print($"clip prefetch: {compared} clips compared, {ActionAnims.PrefetchTaken} taken, {ActionAnims.PrefetchLate} late");
+        GD.Print($"clip prefetch: {compared} clips compared, {ActionAnims.PrefetchTaken} taken, {ActionAnims.PrefetchLate} late, {ActionAnims.PrefetchCapped} capped");
         foreach (var f in fails.Take(40)) GD.PrintErr("clip prefetch: " + f);
         GD.Print(fails.Count == 0 ? "clip prefetch: OK" : $"clip prefetch: FAIL ({fails.Count})");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

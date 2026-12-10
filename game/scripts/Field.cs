@@ -691,6 +691,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         FieldLights.Clear(lightSet);
         if (began && !IsLoaded) World.FieldContents.AbandonLoad(this, loadMove);
         layers?.Stop();
+        player?.Anims?.DropPrefetch();   // the own body's first-cast prefetch (LiveSession.PrefetchOwnCasts) leaves with it
         FaceGrids.Clear();  // a freed body's RID may be reused by the next field's
         ColliderGroups.Clear();   // one field's colliders at a time
         models.Dispose();   // the models stay cached for the next field until the sweep finds them unused (NifCache)
