@@ -22,7 +22,8 @@ public class GameOptionDialogTests
         public bool? IsSelected(string n) => Selected.TryGetValue(n, out var v) ? v : null;
         public void SetSelected(string n, bool v) => Selected[n] = v;
         public float? GetValue(string n) => Values.TryGetValue(n, out var v) ? v : null;
-        public void SetValue(string n, float v) => Values[n] = v;
+        // a movie slider cuts a value to its range, as the Flash slider does
+        public void SetValue(string n, float v) => Values[n] = Ranges.TryGetValue(n, out var r) ? Math.Clamp(v, r.Min, r.Max) : v;
         public readonly Dictionary<string, (float Min, float Max)> Ranges = new();
         public void SetRange(string n, float min, float max) => Ranges[n] = (min, max);
         public int? GetSelectedIndex(string n) => Index.TryGetValue(n, out var v) ? v : null;
@@ -632,6 +633,27 @@ public class GameOptionDialogTests
         d.Call("OnTabInit", 2);
         Assert.That(h.T.Ranges["m_sliderUI"], Is.EqualTo((80f, max)));
         Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(value).Within(1e-3f));
+    }
+
+    /// <summary>A stored option below what this window allows (0.5 chosen on a 4K window, read on 1080p) is cut by the movie's
+    /// slider to its end. An untouched slider must keep the stored option: no "save changes" box, and a Save from another
+    /// control on the page must not write the cut value. Moving the slider writes the new one.</summary>
+    [Test]
+    public void AnUntouchedSliderKeepsTheStoredOptionBelowTheWindowsFloor()
+    {
+        var h0 = new FakeHost { MinUi = 0.8f };
+        h0.Opt.InterfaceOption.UIScale = 0.5f;
+        var (d, h) = Open(h0);
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(120f), "the movie cut the slider to its end");
+        Assert.That(d.IsNoPageChanged(), Is.True, "nothing was touched");
+        h.T.Selected["m_autoDesc"] = !h.Opt.InterfaceOption.EnableAutoDesc;
+        d.GetPageByIndex(2).Save();
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(0.5f).Within(1e-5f), "saving another control keeps the 4K choice");
+        h.T.SetValue("m_sliderUI", 110f);
+        d.GetPageByIndex(2).Save();
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(0.9f).Within(1e-5f), "a moved slider writes its position");
     }
 
     static (GameOptionDialog, FakeHost, TrackingKeys, FakeSlots, OptionPage) OpenInput(int tab = 8)

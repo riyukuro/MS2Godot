@@ -778,6 +778,9 @@ public sealed class InterfaceOptionPage : OptionPage
         Host.NextMessageBox();
     }
 
+    /// <summary>The slider position FillControls showed, after the movie cut it to its range (NaN before).</summary>
+    float shownSlider = float.NaN;
+
     /// <summary>@0x141255c10. The UI scale slider runs 80..120 the other way round (200 - scale * 100).</summary>
     public override void FillControls()
     {
@@ -793,6 +796,7 @@ public sealed class InterfaceOptionPage : OptionPage
         float sliderMax = MathF.Floor((200.0f - Host.MinUiScale * 100.0f + 1e-3f) / 5.0f) * 5.0f;
         Tab.SetRange("m_sliderUI", 80.0f, MathF.Max(120.0f, sliderMax));
         Tab.SetValue("m_sliderUI", 200.0f - State.UIScale * 100.0f);
+        shownSlider = Tab.GetValue("m_sliderUI") is float shown ? shown : float.NaN;
         Tab.SetValue("m_damageTextScaleStep", State.DamageTextScaleStep);
         Tab.SetValue("m_damageEffectAlphaStep", State.DamageEffectAlpha);
     }
@@ -806,7 +810,9 @@ public sealed class InterfaceOptionPage : OptionPage
         if (Tab.IsSelected("m_showTipText") is bool t) State.EnableShowTipText = t;
         if (Tab.IsSelected("m_showDamageMeter") is bool d) State.EnableIndividualDamageMeter = d;
         if (Tab.IsSelected("m_showChaosDamageMeter") is bool x && Host.IsFeatureEnabled(0xbe)) State.EnableChaosDamageMeter = x;
-        if (Tab.GetValue("m_sliderUI") is float s) State.UIScale = (200 - (int)s) / 100.0f;
+        // an untouched slider keeps the stored option: a value outside the slider's range (0.5 chosen on a wide window, read
+        // on a narrower one) is cut by the movie, and reading the cut value back would replace it
+        if (Tab.GetValue("m_sliderUI") is float s && s != shownSlider) State.UIScale = (200 - (int)s) / 100.0f;
         if (Tab.GetValue("m_damageTextScaleStep") is float ds) State.DamageTextScaleStep = (int)ds;
         if (Tab.GetValue("m_damageEffectAlphaStep") is float da) State.DamageEffectAlpha = (int)da;
     }
