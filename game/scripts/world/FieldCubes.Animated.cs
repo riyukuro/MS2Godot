@@ -22,6 +22,8 @@ public sealed partial class FieldCubes
 #if MS2_TESTHOOKS
     /// <summary>The live harness: a KFM function cube's actor stands at this cell key.</summary>
     public bool AnimatedAtScripted(int key) => animByCell.ContainsKey(key);
+    /// <summary>The live harness: the placed cube at this cell key is mid-turn, at these degrees.</summary>
+    public bool TurningScripted(int key, out float degrees) => turns.TryAt(key, out degrees);
 #endif
     Node3D actorParent;
 

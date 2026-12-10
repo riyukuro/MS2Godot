@@ -1364,6 +1364,16 @@ public partial class LiveSession
                 for (int i = int.Parse(step[5..]); i > 0; i--) { await PressActionKey(frames); await frames(60); }
                 continue;
             }
+            if (step == "esc")      // one Escape press (a talk's Close ESC, as the home entry's realtor talk)
+            {
+                foreach (bool down in new[] { true, false })
+                {
+                    Godot.Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Escape, PhysicalKeycode = Godot.Key.Escape, Pressed = down });
+                    await frames(2);
+                }
+                await frames(60);
+                continue;
+            }
             if (step.StartsWith("aimcell:"))      // aimcell:x y z: the craft's cell made the cell of a target box at the map point
             {
                 // PutDownLiftableAction takes the box's cell as GetCellPosition gives it (cut toward zero), which for a box at
@@ -4690,10 +4700,30 @@ public partial class LiveSession
                     Shot("cubeedit_placed.png");
 
                     cells.TryRotation(key, out float r0);
+                    // the answer turns the drawn cube over 200 ms (CubeTurns): the field adds the turn as the answer lands (from the
+                    // cube's z rotation now); a slow lane display can run the whole 200 ms in one or two frames, so the start is
+                    // read in the change itself and the frames in between are only logged
+                    var turnLayer = triggerFieldOf(live)?.PlacedCubes;
+                    float turnFrom = float.NaN;
+                    bool turnStarted = false;
+                    void OnTurn(Ms2.Ui.CubeChange c)
+                    {
+                        if (c.Kind == Ms2.Ui.CubeChangeKind.Rotated && c.Key == key && turnLayer != null) turnStarted = turnLayer.TurningScripted(key, out turnFrom);
+                    }
+                    cells.Changed += OnTurn;
                     var rs = live.CubeRotate();
-                    await until(() => cells.TryRotation(key, out float r) && r != r0, 60 * 5); await frames(30);
+                    var turnSeen = new List<float>();
+                    await until(() =>
+                    {
+                        if (turnLayer?.TurningScripted(key, out float d) == true) { turnSeen.Add(d); if (turnSeen.Count == 2) Shot("cubeedit_midturn.png"); }
+                        return cells.TryRotation(key, out float r) && r != r0 && turnLayer?.TurningScripted(key, out _) != true;
+                    }, 60 * 5);
+                    cells.Changed -= OnTurn;
                     cells.TryRotation(key, out float r1);
-                    Check($"{step}: rotate: {rs}, rotation {r0} -> {r1}", r1 != r0);
+                    GD.Print($"live: combat {step}: the turn from {turnFrom:0.#} to {r1}, drawn over {turnSeen.Count} frame(s): {string.Join(" ", turnSeen.ConvertAll(d => d.ToString("0.#")))}");
+                    Check($"{step}: the rotate answer starts the drawn cube's turn from {r0} (from {turnFrom:0.#})", turnStarted && turnFrom == r0);
+                    await frames(30);
+                    Check($"{step}: rotate: {rs}, rotation {r0} -> {r1}, turn done {turnLayer?.TurningScripted(key, out _) == false}", r1 != r0 && turnLayer?.TurningScripted(key, out _) == false);
                     Shot("cubeedit_rotated.png");
 
                     if (!await live.ConfirmBuildItemBeforePlace(step, "same-item check", itemA, hud, until, Check)) continue;
