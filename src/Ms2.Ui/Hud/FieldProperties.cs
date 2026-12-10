@@ -204,14 +204,23 @@ public sealed class FieldProperties
     }
 
     /// <summary>One world update's light fades (UpdateAmbientLight then UpdateDirectionalLight): each light with a running fade
-    /// and a record still registered moves towards the record's colour, and the colour is set exactly when the seconds are up.</summary>
+    /// and a record still registered moves towards the record's colour, and the colour is set exactly when the seconds are up.
+    /// The frames move towards <see cref="IFieldLights.AmbientTarget"/> (<see cref="IFieldLights.SunTarget"/>): the record's
+    /// colour, or what our day and night cycle shows for it when it is the field's own; the last step sets the record's colour,
+    /// which hands the light back to the cycle at the colour the fade ended on.</summary>
     public void StepLights(float dt)
     {
         if (lights == null || fades.Count == 0) return;
-        if (fades.TryGetValue(8, out var fa) && Find(8) is FieldProperty.AmbientLight a
-            && fa.Step(dt, LightFade.Rgb(a.R, a.G, a.B), a.Value) is Vector3 ca) lights.Ambient = ca;
-        if (fades.TryGetValue(9, out var fd) && Find(9) is FieldProperty.DirectionalLight d
-            && fd.Step(dt, LightFade.Rgb(d.R1, d.G1, d.B1), d.Value) is Vector3 cd) lights.Sun = cd;
+        if (fades.TryGetValue(8, out var fa) && Find(8) is FieldProperty.AmbientLight a)
+        {
+            var set = LightFade.Rgb(a.R, a.G, a.B);
+            if (fa.Step(dt, lights.AmbientTarget(set), a.Value) is Vector3 ca) lights.Ambient = fa.Active ? ca : set;
+        }
+        if (fades.TryGetValue(9, out var fd) && Find(9) is FieldProperty.DirectionalLight d)
+        {
+            var set = LightFade.Rgb(d.R1, d.G1, d.B1);
+            if (fd.Step(dt, lights.SunTarget(set), d.Value) is Vector3 cd) lights.Sun = fd.Active ? cd : set;
+        }
     }
 
     /// <summary>The property of <paramref name="kind"/>, null without one.</summary>
@@ -270,6 +279,14 @@ public interface IFieldLights
 {
     Vector3 Ambient { get; set; }
     Vector3 Sun { get; set; }
+
+    /// <summary>The colour a fade to <paramref name="set"/> moves towards: <paramref name="set"/>, or, where our day and night
+    /// cycle (a graphics option, off by default) takes the light back at <paramref name="set"/> (the field's own colour), the
+    /// colour the cycle shows for it now, so the fade ends where the cycle goes on instead of snapping to it.</summary>
+    Vector3 AmbientTarget(Vector3 set) => set;
+
+    /// <summary>The sun's <see cref="AmbientTarget"/>.</summary>
+    Vector3 SunTarget(Vector3 set) => set;
 }
 
 /// <summary>The field's physics scene: the MS2PhysXScene entity's Gravity, which the scene and every character controller of

@@ -228,6 +228,23 @@ public partial class Field
     /// <summary>The sun colour shown: the cycle's tint while it drives the sun, else the colour as set.</summary>
     Color DayNightShownSun() => dayNightOn && !serverSun ? dayNightShownSun : sunColor;
 
+    /// <summary>A server fade's target (<see cref="Ms2.Ui.Hud.IFieldLights.AmbientTarget"/>): back to the field's own colour while
+    /// the cycle runs, the tint the cycle shows for that colour now; else the colour as set.</summary>
+    System.Numerics.Vector3 Ms2.Ui.Hud.IFieldLights.AmbientTarget(System.Numerics.Vector3 set) =>
+        DayNightTarget(set, dayNightAmbient, DayNight.Ambient(dayNightState, dayNightNight));
+
+    /// <summary>The sun's fade target, as <see cref="Ms2.Ui.Hud.IFieldLights.AmbientTarget"/>.</summary>
+    System.Numerics.Vector3 Ms2.Ui.Hud.IFieldLights.SunTarget(System.Numerics.Vector3 set) =>
+        DayNightTarget(set, dayNightSun, DayNight.Sun(dayNightState, dayNightNight));
+
+    System.Numerics.Vector3 DayNightTarget(System.Numerics.Vector3 set, Color own, Num mul)
+    {
+        var c = new Color(set.X, set.Y, set.Z);
+        if (!dayNightOn || !DayNightOwnColour(c, own)) return set;
+        var t = Tinted(c, mul, dayNightState);
+        return new(t.R, t.G, t.B);
+    }
+
     /// <summary>Whether a colour the server sets is the field's own (as near as its bytes carry it): then the cycle takes the
     /// light back, as it does a fog set back to the field's own (field property kinds 8 and 9 have no unapply).</summary>
     static bool DayNightOwnColour(Color set, Color own) => DayNight.SameColour(ToNum(set), ToNum(own));

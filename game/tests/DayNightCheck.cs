@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Ms2.Net.Packets;
 
 namespace Ms2Godot.Tests;
 
@@ -16,7 +17,8 @@ namespace Ms2Godot.Tests;
 /// Then (not with --off) the server step: at night it sets a foreign ambient and sun colour as field properties 8 and 9 do
 /// (the server's colour must be shown), then the field's own colours again, byte-rounded as the server sends them (the
 /// cycle's night colours must come back, also after the next step), and the getters a server fade starts from must read the
-/// shown colours. Quits with 0, 1 when a check fails, or 2 when the field does not load.
+/// shown colours; last a fade from a foreign colour back to the field's own (kinds 8 and 9 with the flag) must head for the
+/// night tint and end on it. Quits with 0, 1 when a check fails, or 2 when the field does not load.
 /// </summary>
 public partial class DayNightCheck : Node
 {
@@ -188,7 +190,36 @@ public partial class DayNightCheck : Node
         GD.Print($"day/night check: server own re-sent env {Rgb(env)} ambient {Rgb(amb)} sun {Rgb(sun)}");
         if (!Near(env, nightEnv) || !Near(amb, nightAmb)) Fail("the cycle did not take the ambient back after the field's own was re-sent");
         if (!Near(sun, nightSun)) Fail("the cycle did not take the sun back after the field's own was re-sent");
+        FadeStep();
         Finish();
+    }
+
+    /// <summary>A server fade (field property kinds 8 and 9 with the flag) from a foreign colour back to the field's own at night:
+    /// the frames head for the cycle's night tint, and the end is that tint with the cycle driving the light again (no snap).</summary>
+    void FadeStep()
+    {
+        var props = new Ms2.Ui.Hud.FieldProperties { Lights = Lights };
+        var foreign = new Color(0.9f, 0.2f, 0.2f);
+        byte B(float v) => (byte)MathF.Round(v * 255);
+        props.Apply(new FieldPropertyMessage.Add(new FieldProperty.AmbientLight(B(foreign.R), B(foreign.G), B(foreign.B), false, 0)));
+        props.Apply(new FieldPropertyMessage.Add(new FieldProperty.DirectionalLight(B(foreign.R), B(foreign.G), B(foreign.B), 0, 0, 0, false, 0)));
+        var from = Of(Lights.Ambient); var sunFrom = Of(Lights.Sun);
+        Color own = field.DayNightOwnAmbient, ownSun = field.DayNightOwnSun;
+        props.Apply(new FieldPropertyMessage.List(new FieldProperty[]
+        {
+            new FieldProperty.AmbientLight(B(own.R), B(own.G), B(own.B), true, 1),
+            new FieldProperty.DirectionalLight(B(ownSun.R), B(ownSun.G), B(ownSun.B), 0, 0, 0, true, 1),
+        }));
+        props.StepLights(0.75f);
+        Color mid = Of(Lights.Ambient), sunMid = Of(Lights.Sun);
+        props.StepLights(0.25f);
+        Color end = Of(Lights.Ambient), sunEnd = Of(Lights.Sun), env = EnvAmbient();
+        GD.Print($"day/night check: server fade from {Rgb(from)} at 0.75 {Rgb(mid)} end {Rgb(end)} env {Rgb(env)} tint {Rgb(nightAmb)}"
+            + $" sun at 0.75 {Rgb(sunMid)} end {Rgb(sunEnd)} tint {Rgb(nightSun)}");
+        if (!Near(mid, from.Lerp(nightAmb, 0.75f))) Fail("a fade back to the field's own ambient does not head for the night tint");
+        if (!Near(sunMid, sunFrom.Lerp(nightSun, 0.75f))) Fail("a fade back to the field's own sun does not head for the night tint");
+        if (!Near(end, nightAmb) || !Near(env, nightAmb)) Fail("a fade back to the field's own ambient does not end on the night tint");
+        if (!Near(sunEnd, nightSun)) Fail("a fade back to the field's own sun does not end on the night tint");
     }
 
     void Fail(string why) { failed = true; GD.Print("day/night check: FAIL " + why); }
