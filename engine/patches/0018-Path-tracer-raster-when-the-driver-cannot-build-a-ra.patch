@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 18:47:23 -0600
+Subject: [PATCH] Path tracer: raster when the driver cannot build a ray
+ tracing pipeline
+
+A device can list VK_KHR_ray_tracing_pipeline and still fail every pipeline
+creation (a software Vulkan driver does). Path tracing then drew black frames
+and retried the pipeline every frame. The first failure now turns path
+tracing off for the session: that frame and every later one rasterize, with
+one error in the log.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../forward_clustered/render_forward_clustered_pt.cpp      | 7 +++++--
+ .../forward_clustered/scene_shader_raytracing.cpp          | 6 +++++-
+ .../forward_clustered/scene_shader_raytracing.h            | 5 +++++
+ 3 files changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+index 862022dc..c09c91ff 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+@@ -299,10 +299,12 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 
+ 	RD::get_singleton()->draw_command_end_label();
+ 
+-	if (rt_state && raytracing->is_frame_incomplete()) {
++	if ((rt_state && raytracing->is_frame_incomplete()) || raytracing->shader->is_pipeline_unavailable()) {
+ 		// Most of the view still waits on its hit groups (first use on a cold pipeline cache): tracing it would draw an
+ 		// empty or sky-only frame. Rasterize this frame instead; the compile carries on and tracing resumes once ready.
+ 		// The cull skipped positional shadows for the path tracer, so this frame has directional shadows only.
++		// Same when the driver could not build the ray tracing pipeline at all (pathtracing_is_used is false from the
++		// next frame on).
+ 		RenderForwardClustered::_render_scene(p_render_data, p_default_bg_color);
+ 		return;
+ 	}
+@@ -674,7 +676,8 @@ BitField<RSE::RenderingNotReadyReason> RenderForwardClusteredPT::get_not_ready_r
+ bool RenderForwardClusteredPT::pathtracing_is_used(RID p_env, RID p_viewport) const {
+ 	return p_env.is_valid() && environment_get_pathtracing_enabled(p_env) &&
+ 			(p_viewport.is_null() || RSG::viewport->viewport_get_use_pathtracing(p_viewport)) &&
+-			RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE);
++			RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE) &&
++			!(raytracing && raytracing->shader && raytracing->shader->is_pipeline_unavailable());
+ }
+ 
+ bool RenderForwardClusteredPT::_setup_rt() {
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+index b1b3132b..be56bfe8 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+@@ -1125,6 +1125,9 @@ const SceneShaderRaytracing::PipelineBundle &SceneShaderRaytracing::ensure_pipel
+ 	if (it != pipeline_bundles.end() && it->value.initial_pipeline_built) {
+ 		return it->value;
+ 	}
++	if (pipeline_unavailable) {
++		return EMPTY_BUNDLE;
++	}
+ 
+ 	if (!_ensure_variant_compile_context(p_rt_flags)) {
+ 		WARN_PRINT(vformat("RT: Failed to build base compile context for variant 0x%x.", p_rt_flags));
+@@ -1177,7 +1180,8 @@ bool SceneShaderRaytracing::_build_initial_bundle(uint32_t p_rt_flags, PipelineB
+ 			{ hit_groups.ptr(), (uint64_t)hit_groups.size() },
+ 			RT_MAX_RECURSION_DEPTH);
+ 	if (new_pipeline.is_null()) {
+-		WARN_PRINT(vformat("RT: initial raytracing_pipeline_create failed for variant 0x%x.", p_rt_flags));
++		pipeline_unavailable = true;
++		ERR_PRINT(vformat("RT: initial raytracing_pipeline_create failed for variant 0x%x; path tracing is off for this session, views rasterize.", p_rt_flags));
+ 		return false;
+ 	}
+ 	RD::get_singleton()->set_resource_name(new_pipeline, String("RT Pipeline initial [flags=") + itos(p_rt_flags) + "]");
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
+index e3afc1d7..e4758237 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
+@@ -539,6 +539,9 @@ public:
+ 	const PipelineBundle &ensure_pipeline_bundle(uint32_t p_rt_flags);
+ 	// Called for the variant a view traces with: dirty bundles rebuild most recently used first, unused ones never.
+ 	void mark_pipeline_bundle_used(uint32_t p_rt_flags);
++	// The driver failed to create a ray tracing pipeline (it lists the extension but cannot build one, e.g. a software
++	// device): path tracing stays off for the session and views rasterize.
++	bool is_pipeline_unavailable() const { return pipeline_unavailable; }
+ 
+ 	RID get_raytracing_pipeline(uint32_t p_rt_flags) { return ensure_pipeline_bundle(p_rt_flags).pipeline; }
+ 	RID get_hit_sbt(uint32_t p_rt_flags) { return ensure_pipeline_bundle(p_rt_flags).hit_sbt; }
+@@ -548,6 +551,8 @@ public:
+ 	RID get_pipeline_shader_rd(uint32_t p_rt_flags) { return ensure_pipeline_bundle(p_rt_flags).base_shader; }
+ 
+ private:
++	bool pipeline_unavailable = false;
++
+ 	// Source-hash slot management.
+ 	uint32_t _register_slot(uint32_t p_shader_id, RID p_material, bool p_is_procedural);
+ 	bool _preprocess_shader(RID p_material, bool p_is_procedural, CustomShaderEntry &r_entry);
+-- 
+2.56.1
+
