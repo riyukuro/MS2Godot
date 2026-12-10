@@ -847,6 +847,8 @@ public sealed class InterfaceOptionPage : OptionPage
     public override void Save()
     {
         base.Save();
+        // what was just saved is the new untouched position: a later move back to the old one is a move
+        if (Active) shownSlider = Tab.GetValue("m_sliderUI") is float now ? now : float.NaN;
         Host.ApplyInterface(State);
         Host.MouseControlFlag.Value = MouseControl;
         Host.SetMouseControl(MouseControl);

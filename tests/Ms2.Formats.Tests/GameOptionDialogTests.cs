@@ -681,6 +681,26 @@ public class GameOptionDialogTests
         Assert.That(d.IsNoPageChanged(), Is.True);
     }
 
+    /// <summary>Apply with the dialog open, then move the slider back to where it was before the Apply: that is a move, so the
+    /// second Apply writes it and the page reports a change until then.</summary>
+    [Test]
+    public void ApplyThenMovingTheSliderBackWritesTheOldPosition()
+    {
+        var (d, h) = Open(new FakeHost { MinUi = 0.8f });
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        h.T.SetValue("m_sliderUI", 90f);
+        d.Call("OnSave");
+        d.RefreshScaleRange();
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(1.1f).Within(1e-5f), "the first Apply wrote the move");
+        Assert.That(d.IsNoPageChanged(), Is.True, "what was just applied is not a pending change");
+        h.T.SetValue("m_sliderUI", 100f);
+        Assert.That(d.IsNoPageChanged(), Is.False, "moving back is a change");
+        d.Call("OnSave");
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(1.0f).Within(1e-5f), "the second Apply wrote the old position");
+        Assert.That(d.IsNoPageChanged(), Is.True);
+    }
+
     /// <summary>A slider the player moved keeps its position through a resize that still holds it, and a Save writes it.</summary>
     [Test]
     public void AMovedSliderKeepsItsPositionThroughAResize()
