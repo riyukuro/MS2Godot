@@ -65,6 +65,14 @@ public partial class Field
         dayNightWait = 0;
     }
 
+    /// <summary>The mapxblock's bgDay (the backdrop picture the cycle's field test reads), null when it does not load. Read
+    /// before the build only with the option on (the night lamps).</summary>
+    static string BgDay(Ms2.Formats.Pack.PackSet packs, string fieldName)
+    {
+        try { return (string)MapXBlock.Load(packs, fieldName)?.Root?.Element("clientProperty")?.Attribute("bgDay"); }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>Called by BuildEnvironment once the field's lights, fog and backdrop are made: whether the cycle runs here,
     /// and the values it starts from.</summary>
     void PrepareDayNight(string bgDay, Vector3 sunDir, Color fog, Color clear, Color heightFog)
@@ -128,7 +136,7 @@ public partial class Field
         }
         if (environment != null) environment.BackgroundColor = Tinted(dayNightClear, sky, s).LinearToSrgb();
         if (!serverBackdrop) backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
-        FieldLights.SetFieldBoost(DayNight.Lamps(s));
+        FieldLights.SetDayNight(DayNight.Lamps(s), DayNight.Glow(s));
         SetNightGlow(DayNight.Glow(s));
     }
 

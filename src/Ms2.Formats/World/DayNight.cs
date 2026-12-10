@@ -100,10 +100,11 @@ public static class DayNight
     /// <summary>The fog, clear and backdrop colour multiplier.</summary>
     public static Vector3 Sky(in State s) => Vector3.Lerp(NightSky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight);
 
-    /// <summary>The field's point and spot lights' dimmer multiplier.</summary>
-    /// <summary>The lamp parts' night glow share (World.NightGlow): none by day, full at night, rising through dusk.</summary>
+    /// <summary>The lamp parts' night glow share (World.NightGlow) and the night lamp lights' dimmer (World.NightLamps): none
+    /// by day, full at night, rising through dusk.</summary>
     public static float Glow(in State s) => s.Night;
 
+    /// <summary>The field's point and spot lights' dimmer multiplier.</summary>
     public static float Lamps(in State s) => 1f + (NightLampBoost - 1f) * s.Night;
 
     /// <summary><paramref name="colour"/> (linear rgb) at the blend: greyed by the night, then times <paramref name="mul"/>.

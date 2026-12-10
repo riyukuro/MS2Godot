@@ -513,6 +513,36 @@ public sealed partial class FieldBuilder
         LightMaskedDraws++;
     }
 
+    /// <summary>
+    /// Adds the day and night cycle's night lamp lights (<see cref="NightLamps"/>) to <see cref="Lights"/>, before the build: one
+    /// per shown lamp model (<see cref="NightGlow.LampModel"/>) up to the cap, at its head, the centre of the parts that glow or
+    /// light themselves (else the model's bound). Loads the lamp models into the field's cache, where the build finds them.
+    /// Returns how many were added.
+    /// </summary>
+    internal int AddNightLamps(IEnumerable<FieldEntity> entities)
+    {
+        var lamps = new List<NightLamps.Lamp>();
+        foreach (var e in entities)
+        {
+            if (!e.Bool("IsVisible", true) || Ms2.Ui.FieldCollision.NifLlid(e) is not { } llid) continue;
+            var (archive, entry) = assets.Resolve(llid);
+            if (!NightGlow.LampModel(archive, entry) || Model(llid) is not { } me) continue;
+            Vector3 head = default;
+            int n = 0;
+            foreach (var (m, local) in me.Meshes)
+            {
+                if (m.Bound == null || m.NightGlow == NightGlowForm.None && !NightGlow.SelfLit(m)) continue;
+                head += local * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
+                n++;
+            }
+            head = n > 0 ? head / n : me.SphereCenter;
+            var w = ModelBuilder.ToGodot(e.Transform) * head;   // Z-up field space, as the entity transform
+            var at = new Vec3(w.X, w.Y, w.Z);
+            lamps.Add(new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z))));
+        }
+        return NightLamps.Add(Lights, lamps);
+    }
+
     readonly Dictionary<string, ModelEntry> models = new(StringComparer.OrdinalIgnoreCase);
 
     public FieldBuilder(PackSet packs, AssetIndex assets, ModelBuilder builder)

@@ -1,0 +1,132 @@
+using System.Linq;
+using Ms2.Formats.Model;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>The day and night cycle's night lamp lights (<see cref="NightLamps"/>): the pick, the cap and which draws take them
+/// (<see cref="FieldLightSet.Unlit"/>).</summary>
+[DataFixture]
+public class NightLampsTests
+{
+    static FieldEntity Point(string position, string range)
+    {
+        var raw = new XEntity { Id = "light", ModelName = "MS2PointLight" };
+        raw.Props["Position"] = position;
+        raw.Props["Range"] = range;
+        var flat = new FlatModel { Name = "MS2PointLight" };
+        flat.Mixins.Add("PointLight"); flat.Mixins.Add("Light");
+        flat.Props["ConstantAttenuation"] = "1"; flat.Props["LinearAttenuation"] = "0"; flat.Props["LightPriority"] = "50";
+        return new FieldEntity { Raw = raw, Flat = flat };
+    }
+
+    static FieldEntity Mesh(bool lightable)
+    {
+        var flat = new FlatModel { Name = "mesh" };
+        flat.Mixins.Add("Mesh");
+        if (lightable) flat.Mixins.Add("Lightable");
+        flat.Props["MaxPointLights"] = "3";
+        flat.Props["MaxSpotLights"] = "2";
+        return new FieldEntity { Raw = new XEntity { Id = "r", ModelName = "mesh" }, Flat = flat };
+    }
+
+    static NightLamps.Lamp Lamp(double x, double y = 0, float range = 400) => new(new Vec3(x, y, 300), range);
+
+    [Test]
+    public void RangeFollowsTheHeadHeightWithinBounds()
+    {
+        Assert.That(NightLamps.RangeFor(250), Is.EqualTo(500f));
+        Assert.That(NightLamps.RangeFor(10), Is.EqualTo(NightLamps.MinRange));
+        Assert.That(NightLamps.RangeFor(5000), Is.EqualTo(NightLamps.MaxRange));
+    }
+
+    [Test]
+    public void LightsAreWarmDarkByDefaultFactorAndFallOffAtTheirRange()
+    {
+        var set = new FieldLightSet();
+        Assert.That(NightLamps.Add(set, new[] { Lamp(0, range: 500) }), Is.EqualTo(1));
+        var l = set.Lights.Single();
+        Assert.That(l.Night, Is.True);
+        Assert.That(l.Entity, Is.Null);
+        Assert.That(l.Diffuse[0], Is.GreaterThan(l.Diffuse[1]).And.GreaterThan(l.Diffuse[2]), "warm");
+        Assert.That(l.Ambient, Is.All.Zero);
+        Assert.That(l.Specular, Is.All.Zero);
+        Assert.That(1f / (l.Constant + l.Linear * 500 + l.Quadratic * 500 * 500), Is.EqualTo(1f / (1f + NightLamps.Falloff)).Within(1e-6));
+        Assert.That(set.NightLights, Is.EqualTo(1));
+        Assert.That(set.AutomaticRelighting, Is.False, "a night lamp is no light of the field's");
+    }
+
+    [Test]
+    public void CapKeepsTheEffectSlotsAndBoundsTheCount()
+    {
+        var many = Enumerable.Range(0, 40).Select(i => Lamp(i * 1000.0)).ToArray();
+        var set = new FieldLightSet();
+        Assert.That(NightLamps.Add(set, many), Is.EqualTo(NightLamps.Cap));
+        Assert.That(set.Lights.Count, Is.EqualTo(NightLamps.Cap));
+        Assert.That(FieldLightSet.MaskBits - set.Lights.Count, Is.GreaterThanOrEqualTo(NightLamps.EffectReserve));
+        Assert.Throws<System.InvalidOperationException>(() => NightLamps.Add(set, many));
+
+        // a field with its own lights: fewer, never into the effect slots
+        var own = FieldLightSet.Read(Enumerable.Range(0, 5).Select(i => Point($"{-100000 - i * 1000}, 0, 0", "100")).ToArray());
+        Assert.That(NightLamps.Add(own, many), Is.EqualTo(FieldLightSet.MaskBits - NightLamps.EffectReserve - 5));
+        Assert.That(own.Lights.Take(5).All(l => !l.Night) && own.Lights.Skip(5).All(l => l.Night), Is.True, "after the field's own");
+        var full = FieldLightSet.Read(Enumerable.Range(0, 14).Select(i => Point($"{-100000 - i * 1000}, 0, 0", "100")).ToArray());
+        Assert.That(NightLamps.Add(full, many), Is.Zero);
+    }
+
+    [Test]
+    public void LampWithItsOwnLightGetsNone()
+    {
+        var set = FieldLightSet.Read(new[] { Point("0, 0, 300", "250") });
+        Assert.That(NightLamps.Add(set, new[] { Lamp(100), Lamp(1000) }), Is.EqualTo(1));
+        Assert.That(set.Lights[1].Position.X, Is.EqualTo(1000));
+    }
+
+    [Test]
+    public void PicksSpreadOutFarthestFirst()
+    {
+        // a cluster at 0..300 and lamps at 5000 and 2500: the first, then the farthest, then the one between
+        var lamps = new[] { Lamp(0), Lamp(100), Lamp(200), Lamp(300), Lamp(5000), Lamp(2500) };
+        var set = new FieldLightSet();
+        NightLamps.Add(set, lamps);
+        Assert.That(set.Lights.Select(l => l.Position.X).Take(3), Is.EqualTo(new[] { 0.0, 5000.0, 2500.0 }));
+        Assert.That(set.Lights.Count, Is.EqualTo(6));
+    }
+
+    [Test]
+    public void ReceiverTakesTheTwoNearestThatReach()
+    {
+        var set = new FieldLightSet();
+        NightLamps.Add(set, new[] { Lamp(0), Lamp(300), Lamp(600), Lamp(5000) });
+        // the pick order: 0, 5000, then 600 (farther from both), then 300
+        var x = set.Lights.Select(l => l.Position.X).ToArray();
+        Assert.That(x, Is.EqualTo(new[] { 0.0, 5000.0, 600.0, 300.0 }));
+        uint lit(Vec3 c, float r, bool lightable) => ~set.Unlit(Mesh(lightable), c, r) & 0b1111u;
+        // at 250: all of 0, 300 and 600 reach; a receiver takes the two nearest (300 and 0)
+        Assert.That(lit(new Vec3(250, 0, 0), 100, true), Is.EqualTo((1u << 3) | (1u << 0)));
+        // an entity outside the relight takes every one that reaches it
+        Assert.That(lit(new Vec3(250, 0, 0), 100, false), Is.EqualTo((1u << 3) | (1u << 0) | (1u << 2)));
+        // far from all: none, and the effect slots stay as they were
+        Assert.That(set.Unlit(Mesh(true), new Vec3(20000, 0, 0), 10), Is.EqualTo(0b1111u));
+        Assert.That(set.Unlit(Mesh(false), new Vec3(20000, 0, 0), 10), Is.EqualTo(0b1111u));
+    }
+
+    [Test]
+    public void NightLampsNeverTakeAFieldLightsPlace()
+    {
+        // one field light that reaches everywhere: with and without the night lamps, every draw keeps it and the effect slots
+        var plain = FieldLightSet.Read(new[] { Point("0, 0, 0", "100000") });
+        var lit = FieldLightSet.Read(new[] { Point("0, 0, 0", "100000") });
+        NightLamps.Add(lit, Enumerable.Range(0, 12).Select(i => Lamp(1000 + i * 50)).ToArray());
+        foreach (var lightable in new[] { true, false })
+        foreach (var c in new[] { new Vec3(0, 0, 0), new Vec3(1200, 0, 0), new Vec3(50000, 0, 0) })
+        {
+            uint before = plain.Unlit(Mesh(lightable), c, 50), after = lit.Unlit(Mesh(lightable), c, 50);
+            Assert.That(after & 1u, Is.EqualTo(before & 1u), $"{c} field light");
+            Assert.That(after & ~((1u << 13) - 1), Is.EqualTo(before & ~((1u << 13) - 1)), $"{c} effect slots");
+        }
+        // with none added the masks are the field's own (the option off)
+        Assert.That(plain.NightLights, Is.Zero);
+    }
+}

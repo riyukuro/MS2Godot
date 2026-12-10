@@ -275,6 +275,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         rtBuilder = rtCasters != null ? fb : null;
         fb.Load = contents.Load = new World.LoadCount();   // the entity count the loading screen shows
         fb.Lights = FieldLightSet.Read(map.Entities);       // before the build: each draw takes the lights that reach it
+        // the day and night cycle's night lamp lights: only with the option on and on a field the cycle runs on
+        if (Settings.DayNight && DayNightFields.Applies(fd, BgDay(packs, fieldName)))
+            GD.Print($"MS2Godot night lamps: {fb.AddNightLamps(map.Entities)}");
         FieldLights.Clear();   // the region skills replayed during the build and packets in the load wait for this field's Add
         lightSet = fb.Lights;
         abandon = () =>   // what a stopped load holds off the tree
