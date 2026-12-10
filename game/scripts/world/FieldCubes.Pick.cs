@@ -7,21 +7,23 @@ namespace Ms2Godot.World;
 
 /// <summary>
 /// The cube meshes under the cursor for the construction guide's click move (<see cref="CubeCraftState.ClickMoveGuide"/>):
-/// CameraMgr FUN_140af0850(x, y, true, true, false, 0) in UGCKeyMode1::vfunc_1 / UGCKeyMode2::vfunc_1
-/// (uiugccubepalettedialog.cpp:1985 and :2083), a Gamebryo NiPick from the camera through the cursor whose records come
-/// nearest first. Each drawn map cube instance and each shown placed cube mesh is one record: the bound sphere, then its
-/// triangles either side, as world/FieldFade picks its props. Runs on the button's release only; the per-mesh triangles and
-/// bound are copied out once and kept.
+/// CameraMgr FUN_140af0850(x, y, true, true, false, 0) (@0x140af0850, camera.cpp:1080-1104: front only, app culled skipped,
+/// every record) in UGCKeyMode1::vfunc_1 / UGCKeyMode2::vfunc_1 (uiugccubepalettedialog.cpp:1985 and :2083), a Gamebryo
+/// NiPick from the camera through the cursor whose records come nearest first. Each drawn map cube instance, each shown
+/// placed cube mesh and each shown model mesh of a KFM function cube's actor (FieldCubes.Animated: an entity of
+/// EntityWorldManager, cubemapinformationservice_3.cpp:2636-2642, not a WorldService object, so FindObjectByMesh finds no
+/// owner for it) is one record: the bound sphere, then its triangles facing the ray, as world/FieldFade picks its props.
+/// A mesh with a character material carries its type (<see cref="ModelBuilder.MaterialTypeMeta"/>), which mode 1 passes
+/// over. Runs on the button's release only; the per-mesh triangles, bound and type are read once and kept.
 /// STILL-OPEN: the client's pick takes every mesh under the root (pcs, npcs, map props, effects); only cube meshes are
-/// records here, so <see cref="CubeCraftState.GuidePickHit.WorldObject"/> is always false (no pc or npc mesh is picked).
-/// STILL-OPEN: the material kind FUN_140ef4dd0 reads (MS2StandardMaterial m_540) is not carried by our meshes: always 0.
-/// STILL-OPEN: a KFM function cube's actor (FieldCubes.Animated) is not picked.
-/// STILL-OPEN: the pick's front-only flag (the second true) is not read; both sides of a triangle hit.
+/// records here, so <see cref="CubeCraftState.GuidePickHit.WorldObject"/> is always false. Mode 1 (the palette's default)
+/// passes over pc and npc meshes (an owner, and character materials), so only mode 2 (its hot key) reads them.
+/// STILL-OPEN: a skinned actor mesh is tested in its bind pose, not the pose its sequence plays.
 /// </summary>
 public sealed partial class FieldCubes
 {
-    readonly Dictionary<Mesh, (Vector3[] Faces, Vector3 Centre, float Radius)> pickMeshes = new();
-    readonly List<(float T, System.Numerics.Vector3 Origin)> pickRecords = new();
+    readonly Dictionary<Mesh, (Vector3[] Faces, Vector3 Centre, float Radius, int Type)> pickMeshes = new();
+    readonly List<(float T, System.Numerics.Vector3 Origin, int Type)> pickRecords = new();
     CubeCraftState.GuidePickHit[] pickHits = Array.Empty<CubeCraftState.GuidePickHit>();
 
     /// <summary>The cube meshes the ray (Godot global, from the camera along <paramref name="dir"/>) passes through, nearest
@@ -53,7 +55,13 @@ public sealed partial class FieldCubes
         var pd = pinv.Basis * dir;
         foreach (var p in placed.Values)
         {
-            if (p.Node == null || !p.Shown || p.Away || p.Node.GetParent() != parent) continue;
+            if (p.Node == null || !p.Shown || p.Away || !p.Node.Visible) continue;
+            if (p.Node.GetParent() != parent)
+            {
+                // a KFM function cube's actor root under the Y-up actor parent: its model meshes in the global frame
+                if (p.YUp) RecordActor(p.Node, toWorld, from, dir);
+                continue;
+            }
             var node = p.Node.Transform;
             for (int i = 0, n = p.Node.GetChildCount(); i < n; i++)
                 if (p.Node.GetChild(i) is MultiMeshInstance3D { Layers: not GlowPass.Bit, Multimesh: { } mm })
@@ -61,8 +69,22 @@ public sealed partial class FieldCubes
         }
         pickRecords.Sort(static (a, b) => a.T.CompareTo(b.T));
         if (pickHits.Length < pickRecords.Count) pickHits = new CubeCraftState.GuidePickHit[Math.Max(pickRecords.Count, pickHits.Length * 2)];
-        for (int i = 0; i < pickRecords.Count; i++) pickHits[i] = new CubeCraftState.GuidePickHit(pickRecords[i].Origin);
+        for (int i = 0; i < pickRecords.Count; i++) pickHits[i] = new CubeCraftState.GuidePickHit(pickRecords[i].Origin, false, pickRecords[i].Type);
         return pickHits.AsSpan(0, pickRecords.Count);
+    }
+
+    // the model meshes (the ones ModelBuilder.Build tags with their index, not glow twins or effects) shown under an actor
+    // node, in the global frame
+    void RecordActor(Node node, Transform3D toWorld, Vector3 from, Vector3 dir)
+    {
+        for (int i = 0, n = node.GetChildCount(); i < n; i++)
+        {
+            var c = node.GetChild(i);
+            if (c is Node3D { Visible: false }) continue;
+            if (c is MeshInstance3D { Layers: not GlowPass.Bit, Mesh: { } mesh } mi && mi.HasMeta(ModelBuilder.MeshIndexMeta))
+                Record(mesh, mi.GlobalTransform, toWorld, from, dir);
+            RecordActor(c, toWorld, from, dir);
+        }
     }
 
     // one mesh at xf (in a frame whose transform to the World node, the MS2 frame, is toWorld) against the ray o + t d in that
@@ -73,7 +95,8 @@ public sealed partial class FieldCubes
         if (!pickMeshes.TryGetValue(mesh, out var m))
         {
             var box = mesh.GetAabb();
-            pickMeshes[mesh] = m = (null, box.GetCenter(), box.Size.Length() * 0.5f);
+            pickMeshes[mesh] = m = (null, box.GetCenter(), box.Size.Length() * 0.5f,
+                mesh.HasMeta(ModelBuilder.MaterialTypeMeta) ? mesh.GetMeta(ModelBuilder.MaterialTypeMeta).AsInt32() : 0);
         }
         var s = xf.Basis.Scale;
         if (!RayNearSphere(o, d, xf * m.Centre, m.Radius * Math.Max(s.X, Math.Max(s.Y, s.Z)))) return;
@@ -92,7 +115,7 @@ public sealed partial class FieldCubes
             if (RayTriangle(lo, ld, f[i], f[i + 1], f[i + 2], out float t) && t < best) best = t;
         if (best == float.MaxValue) return;
         var w = (toWorld * xf).Origin;
-        pickRecords.Add((best, new System.Numerics.Vector3(w.X, w.Y, w.Z)));
+        pickRecords.Add((best, new System.Numerics.Vector3(w.X, w.Y, w.Z), m.Type));
     }
 
     // the ray from o along d (any length) comes within r of c ahead of o, or starts inside
@@ -105,14 +128,16 @@ public sealed partial class FieldCubes
         return (o + d * t - c).LengthSquared() <= r * r;
     }
 
-    // Moller-Trumbore, either side, ahead of the origin: t along d
+    // Moller-Trumbore, the front side only (the pick's bFrontOnly), ahead of the origin: t along d. A Godot front face
+    // winds clockwise as seen (the winding the model builders emit for the file's front, NifModel FaceCull), so its
+    // (p1 - p0) x (p2 - p0) points along the ray and det = -(d . n) is negative
     static bool RayTriangle(Vector3 o, Vector3 v, Vector3 p0, Vector3 p1, Vector3 p2, out float t)
     {
         t = 0;
         var e1 = p1 - p0; var e2 = p2 - p0;
         var p = v.Cross(e2);
         float det = e1.Dot(p);
-        if (Math.Abs(det) < 1e-12f) return false;
+        if (det > -1e-12f) return false;
         float inv = 1f / det;
         var s = o - p0;
         float u = s.Dot(p) * inv;

@@ -49,6 +49,17 @@ public sealed class ModelBuilder
     /// name is not unique and Godot rewrites some characters in it).</summary>
     public static readonly StringName MeshIndexMeta = "mesh_index";
 
+    /// <summary>The meta on a built mesh whose material is a character one: its MS2StandardMaterial type 1-3
+    /// (<see cref="ModelData.StandardMaterialType"/>, m_540 that FUN_140ef4dd0 reads), which the construction guide's
+    /// click pick passes over (<see cref="World.FieldCubes.PickCubes"/>). No meta: another type.</summary>
+    public static readonly StringName MaterialTypeMeta = "ms2_material_type";
+
+    static void TagMaterialType(ArrayMesh mesh, ModelMesh m)
+    {
+        int type = ModelData.StandardMaterialType(m.Material);
+        if (type is >= 1 and <= 3) mesh.SetMeta(MaterialTypeMeta, type);
+    }
+
     readonly NifSpec spec;
     public NifSpec Spec => spec;
     readonly PackSet packs;
@@ -163,6 +174,7 @@ public sealed class ModelBuilder
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
         mesh.SurfaceSetMaterial(0, BuildMaterial(m, true));
+        TagMaterialType(mesh, m);
         if (m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
         else if (m.Morph != null) mesh.CustomAabb = MorphAabb(m);
         return mesh;
@@ -359,6 +371,7 @@ public sealed class ModelBuilder
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
         mesh.SurfaceSetMaterial(0, BuildMaterial(m, instanceColor));
+        TagMaterialType(mesh, m);
         if (instanceColor && m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
         else if (m.Billboard >= 0 && !m.Skinned && effectMorph == null && !uv2 && !vertexColor) mesh.CustomAabb = BillboardAabb(m);   // a drop's icon and orb planes: turned about their billboard node
         else if (instanceColor && m.Morph != null) mesh.CustomAabb = MorphAabb(m);

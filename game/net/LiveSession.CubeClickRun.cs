@@ -39,7 +39,12 @@ public partial class LiveSession
         shot($"cubeclick_{n++}_start.png");
 
         // 1. click ground cube A (each target is looked for round the guide right before its click: the camera follows it)
-        if (await NextGround("A") is not { } a) { await Off(); return; }
+        // A at least 3 cells in from both of the guide's sides (the guide starts in the room's front corner): the camera draws
+        // its guide low on the view, so an item placed by a front edge sits under the palette with no ground in front of it
+        // left on screen to walk the guide to
+        var startCell = NearCell(g.Position);
+        if ((await NextGround("A", keep: c => c.X >= startCell.X + 3 && c.Y >= startCell.Y + 3, must: false) ?? await NextGround("A on any side"))
+            is not { } a) { await Off(); return; }
         await ClickTo(a.Cell, "ground A");
         // 2. right press: place at the craft's cell
         var placeCell = NearCell(craft.Cell);
@@ -74,7 +79,10 @@ public partial class LiveSession
         // 3. F1: no click move, no place
         // B no further toward the view's top than the placed item: the home camera looks along +x +y, so a cell with a lower
         // x + y than the guide's draws lower, and from a guide past the item the item would sit under the palette
-        if (await NextGround("B", keep: c => c.X + c.Y <= placeCell.X + placeCell.Y) is not { } b) { await Off(); return; }
+        // (a guide next to the room's front edge, or with the palette over every such cell, has none: then any side, and the
+        // walk toward the placed item below brings it back clear)
+        if ((await NextGround("B", keep: c => c.X + c.Y <= placeCell.X + placeCell.Y, must: false) ?? await NextGround("B on any side"))
+            is not { } b) { await Off(); return; }
         await PressKey(Godot.Key.F1);
         check($"{step}: F1 is the plain mode", CubeKeys.Mode == UgcKeyMode.Plain);
         var before = g.Position;
@@ -98,21 +106,23 @@ public partial class LiveSession
         await ClickTo(b.Cell, "ground B after F2");
         // 5. from B, click the placed item: the support search from a placed item goes on down to the ground cube under it (a
         // placed item is no map cube), so the guide lands at the height it had over ground cube A
-        // (a KFM function cube's actor is no pick record yet, FieldCubes.Pick STILL-OPEN: that click is not checked)
-        if (triggerField.PlacedCubes is { } fieldCubes && fieldCubes.AnimatedAtScripted(placeKey))
-            GD.Print($"live: cubeclick {step}: the placed item {itemId} at {placeCell} is a KFM function cube actor, not picked yet: its click is not checked");
-        else
+        // (a KFM function cube's actor is picked by its own meshes, FieldCubes.Pick)
+        bool actor = triggerField.PlacedCubes is { } fieldCubes && fieldCubes.AnimatedAtScripted(placeKey);
+        if (actor) GD.Print($"live: cubeclick {step}: the placed item {itemId} at {placeCell} is a KFM function cube actor");
         {
             // the camera on B can leave the placed item under the palette or off the view's bottom: walk the guide to the
             // ground cell nearest the item's column (cell steps) until the item is clear
             for (int i = 0; i < 4 && await Aim(placeCell) == null; i++)
                 if (await NextGround($"toward the placed item {i}", keep: c => c.X + c.Y <= placeCell.X + placeCell.Y, score: (c, _) => MathF.Abs(c.X - placeCell.X) + MathF.Abs(c.Y - placeCell.Y)) is { } near)
                     await ClickTo(near.Cell, $"ground toward the placed item {i}");
-            if (await ClickTo(placeCell, "placed item"))
+            if (await ClickTo(placeCell, "placed item", exact: !actor))
             {
                 GD.Print($"live: cubeclick {step}: guide z over ground A {zA:0}, over the placed item {g.Position.Z:0}");
-                // the craft's cell is the item's own again, so a right press retrieves it (and leaves the home as it was)
-                if (await Aim(placeCell) is { } itemAt)
+                // the craft's cell is the item's own again, so a right press retrieves it (and leaves the home as it was); over a
+                // KFM actor's raised mesh the craft can sit a cell higher, where a right press would place, not retrieve
+                if (CubeCell.Key(craft.Cell) != placeKey)
+                    GD.Print($"live: cubeclick {step}: the craft over the placed item is at {NearCell(craft.Cell)}, not its cell: no right press");
+                else if (await Aim(placeCell) is { } itemAt)
                 {
                     await Press(MouseButton.Right, itemAt);
                     await until(() => HousingItemAt(placeKey) == 0, 60 * 5); await frames(30);
@@ -134,7 +144,7 @@ public partial class LiveSession
         // a ground cube 2-6 cells round the guide (or round a given cell) whose top is on screen, clear of the dialogs, with
         // an empty cell above, not under the guide; with a score, the lowest-scored of all of them
         async Task<((int X, int Y, int Z) Cell, Vector2 At)?> NextGround(string name, (int X, int Y, int Z)? around = null,
-            Func<(int X, int Y, int Z), Vector2, float> score = null, Func<(int X, int Y, int Z), bool> keep = null)
+            Func<(int X, int Y, int Z), Vector2, float> score = null, Func<(int X, int Y, int Z), bool> keep = null, bool must = true)
         {
             ((int X, int Y, int Z) Cell, Vector2 At)? best = null;
             await until(OnGuide, 60 * 3); await frames(20);
@@ -165,7 +175,8 @@ public partial class LiveSession
                 GD.Print($"live: cubeclick {step}: ground {name} {pick.Cell} at {pick.At}");
                 return pick;
             }
-            check($"{step}: a ground cube {name} on screen round the guide, clear of the dialogs", false);
+            if (must) check($"{step}: a ground cube {name} on screen round the guide, clear of the dialogs", false);
+            else GD.Print($"live: cubeclick {step}: no ground {name} on screen round the guide");
             return null;
         }
 
@@ -188,7 +199,10 @@ public partial class LiveSession
             return null;
         }
 
-        async Task<bool> ClickTo((int X, int Y, int Z) cell, string what)
+        // exact: the guide over the cell's centre (a map cube or a placed cube mesh has its translate there); a KFM actor's hit
+        // mesh hangs off a bone, and the click move puts the guide over that mesh's world translate (vfunc_1 :1999-2016,
+        // CubeCraftState.ClickMoveGuide), so only its column is checked
+        async Task<bool> ClickTo((int X, int Y, int Z) cell, string what, bool exact = true)
         {
             if (await Aim(cell) is not { } at)
             {
@@ -210,7 +224,9 @@ public partial class LiveSession
             await Press(MouseButton.Left, at, release: true);
             await frames(30);
             Log($"left click on {what} {cell} at {at}");
-            bool ok = Math.Abs(g.Position.X - cell.X * CubeCell.Size) < 1f && Math.Abs(g.Position.Y - cell.Y * CubeCell.Size) < 1f
+            var over = NearCell(g.Position);
+            bool ok = (exact ? Math.Abs(g.Position.X - cell.X * CubeCell.Size) < 1f && Math.Abs(g.Position.Y - cell.Y * CubeCell.Size) < 1f
+                    : over.X == cell.X && over.Y == cell.Y)
                 && g.Position.Z > (cell.Z + 1) * CubeCell.Size && g.Position != was;
             check($"{step}: the click on {what} {cell} takes the guide over it ({g.Position.X:0},{g.Position.Y:0},{g.Position.Z:0})", ok);
             check($"{step}: the camera follows the guide after the click on {what}", OnGuide());

@@ -58,6 +58,9 @@ public partial class FieldCubesCheck : Node3D
     CubeCellMap cells;
     FieldCubes cubes;
     int step = -1, wait;
+    // a step that waits on time, not frames (the 200 ms turn of a rotate answer)
+    ulong settleAt;
+    float turnedAtAnswer = float.NaN;
     bool off;
     int perf;
     FieldBody placedBody;
@@ -107,11 +110,41 @@ public partial class FieldCubesCheck : Node3D
             Expect(cubes?.NodeAt(on) is { Visible: true }, "placed preset has a visible node");
             placedBody = cubes?.BodyAt(on);
         }));
-        steps.Add(("rotate", () => cells.Rotate(on, 90), () =>
+        // the construction guide's click pick (CameraMgr FUN_140af0850 with bFrontOnly): a ray down onto the placed cube finds
+        // it; one from inside the cube up through its top meets only the back of that face and finds nothing of it
+        steps.Add(("pick", () => { }, () =>
+        {
+            if (cubes == null) return;
+            Expect(PickedAt(new Vector3(-750f, 2000f, 750f), Vector3.Down, -5, -5, out string down), $"click pick down onto the placed cube finds it; records{down}");
+            Expect(!PickedAt(new Vector3(-750f, 225f, 750f), Vector3.Up, -5, -5, out string up), $"click pick from inside the placed cube up finds no back face of it; records{up}");
+        }));
+        // FUN_1410c2840: the collision takes the new rotation, the drawn cube turns from the old one over 200 ms
+        // (CCubeMotionManager::AddRotate), so in the frame of the answer it still faces the old way
+        steps.Add(("rotate", () =>
+        {
+            cells.Rotate(on, 90);
+            turnedAtAnswer = cubes?.NodeAt(on)?.Transform.Basis.X.Y ?? float.NaN;
+        }, () =>
         {
             ExpectTop(-5, -5, 1, cubes?.BodyAt(on), "turned preset");
+            Expect(Mathf.Abs(turnedAtAnswer) < 0.01f, $"turned node faces the old way in the answer's frame (basis x.y {turnedAtAnswer})");
+        }));
+        steps.Add(("rotate settles", () => settleAt = Time.GetTicksMsec() + 300, () =>
+        {
             var b = cubes?.NodeAt(on)?.Transform.Basis ?? Basis.Identity;
-            Expect(Mathf.Abs(b.X.Y) > 0.99f, $"turned node basis x {b.X}");
+            Expect(Mathf.Abs(b.X.Y) > 0.99f, $"turned node basis x {b.X} after the 200 ms turn");
+        }));
+        // a replace is a new entity: CCubeMotionManager::Update finds no entity for the old turn and drops it
+        // (cubemotionmanager.cpp:241-327), so a cube replaced mid-turn stands at its own rotation, not the old turn's end
+        steps.Add(("replace mid-turn", () =>
+        {
+            cells.Rotate(on, 180);
+            cells.Replace(on, Item(Preset2), Exists, 0);
+            settleAt = Time.GetTicksMsec() + 300;
+        }, () =>
+        {
+            var b = cubes?.NodeAt(on)?.Transform.Basis ?? new Basis(Vector3.Up, 1f);
+            Expect(b.X.X > 0.99f && Mathf.Abs(b.X.Y) < 0.01f, $"cube replaced mid-turn stands at rotation 0 (basis x {b.X})");
         }));
         steps.Add(("nif", () => cells.Place(nif, Item(NifItem), Exists, 0), () =>
         {
@@ -325,6 +358,8 @@ public partial class FieldCubesCheck : Node3D
             return;
         }
         if (wait > 0) { wait--; return; }
+        if (settleAt != 0 && Time.GetTicksMsec() < settleAt) return;
+        settleAt = 0;
         if (step >= 0 && step < steps.Count)
         {
             try { steps[step].Verify(); }
@@ -393,6 +428,20 @@ public partial class FieldCubesCheck : Node3D
     {
         if (!fb.MapCubes.TryGetValue(key, out var c) || c.Draws.Count == 0) return null;
         return cubes?.MapDrawn(key) ?? true;
+    }
+
+    // a pick record of the placed cube on cell (cx, cy, 1): its mesh translate on that cell, above the floor's top
+    bool PickedAt(Vector3 from, Vector3 dir, int cx, int cy, out string seen)
+    {
+        seen = "";
+        bool found = false;
+        foreach (var h in cubes.PickCubes(from, dir))
+        {
+            seen += $" ({h.MeshOrigin.X:0},{h.MeshOrigin.Y:0},{h.MeshOrigin.Z:0})";
+            if (Mathf.Abs(h.MeshOrigin.X - cx * CubeCell.Size) < 76f && Mathf.Abs(h.MeshOrigin.Y - cy * CubeCell.Size) < 76f && h.MeshOrigin.Z > 75f)
+                found = true;
+        }
+        return found;
     }
 
     void Expect(bool ok, string what)

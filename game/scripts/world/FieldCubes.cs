@@ -42,11 +42,11 @@ namespace Ms2Godot.World;
 /// spaces (their Rids are freed on the exit; RemoveBody ignores a Rid it no longer holds) and are not made again on a re-entry.
 /// A function cube's entity (its preset, or MS2FunctionCubeNIF of the install asset) is drawn as a preset cube's
 /// (<see cref="FunctionCubeDrawn"/>), still: its state sequences and effects are CFunctionCubeObject's.
-/// STILL-OPEN: the fitting doll and tree entities, MS2FunctionCubeKFM and actor-preset function cubes (an animated entity
-/// with its state sequences), installs whose model does not resolve, and the shimmer meshes of a placed cube are not drawn
-/// (<see cref="NotDrawn"/>); a placed cube is not in the camera fade (BGTransparencyMgr), the alpha sort (AlphaSort) or the
-/// trigger / fall-return lists; the turn is set at once, not CCubeMotionManager::AddRotate's 200 ms tween; CCloneCube is not
-/// made; the rebuilt map cube's box is built from the model entity's flat defaults, not the map entity's own property overrides; the area
+/// MS2FunctionCubeKFM and actor-preset function cubes are actors with their state sequences (FieldCubes.Animated.cs). A
+/// placed cube is not in the camera fade, as in the client (the MS2CubeProp entity's Transparency is false).
+/// STILL-OPEN: the fitting doll and tree entities, installs whose model does not resolve (counted in NoModel), and the
+/// shimmer meshes of a placed cube are not drawn; a placed cube is not in the alpha sort (AlphaSort) or the trigger /
+/// fall-return lists; CCloneCube is not made; the rebuilt map cube's box is built from the model entity's flat defaults, not the map entity's own property overrides; the area
 /// rule's group restore for a map cube with DisableCollision set in the map is not followed (its shapes are not built).
 /// </summary>
 public sealed partial class FieldCubes : Node
@@ -96,7 +96,16 @@ public sealed partial class FieldCubes : Node
         public UseFurnitureState.BoneFind BoneFound;
         public System.Numerics.Vector3 BonePos;
         public System.Numerics.Matrix4x4 BoneRot;
+        // the z rotation it was made with and its node's transform then, the base of a turn in flight (TurnTo); YUp for a
+        // KFM actor's root under the Y-up actor parent, which turns about +Y (MS2 +Z there)
+        public float Rotation;
+        public Transform3D Xf;
+        public bool YUp;
     }
+
+    // CCubeMotionManager's rotate map (CubeTurns), advanced in _Process; applyTurn is TurnAt, made once
+    readonly CubeTurns turns = new();
+    System.Func<int, float, bool> applyTurn;
 
     /// <summary>The placed cubes drawn or collided now.</summary>
     public int Count => placed.Count;
@@ -163,10 +172,13 @@ public sealed partial class FieldCubes : Node
             case CubeChangeKind.Placed: Add(c.Key, c.Item, c.Rotation); break;
             case CubeChangeKind.Removed: Remove(c.Key); break;
             case CubeChangeKind.Rotated:
-                // the same entity turns (FUN_1410c2840): an out-of-area cube stays hidden and out of collision
+                // the same entity turns (FUN_1410c2840): an out-of-area cube stays hidden and out of collision. The draw
+                // turns from its z rotation now to the new one in 200 ms (AddRotate, CubeTurns); the collision takes the
+                // new turn at once
                 if (placed.TryGetValue(c.Key, out var was))
                 {
                     bool shown = was.Shown, colliding = was.Colliding;
+                    float from = turns.TryAt(c.Key, out float mid) ? mid : was.Rotation;
                     Remove(c.Key);
                     Add(c.Key, c.Item, c.Rotation);
                     if (placed.TryGetValue(c.Key, out var now))
@@ -174,6 +186,13 @@ public sealed partial class FieldCubes : Node
                         now.Shown = shown;
                         now.Colliding = colliding;
                         ApplyPlaced(now);
+                        if (from != c.Rotation)
+                        {
+                            turns.Add(c.Key, from, c.Rotation, CubeCellMap.RotateMilliseconds);
+                            TurnTo(now, from);
+                        }
+                        else turns.Remove(c.Key);
+                        UpdateAnimatedProcess();
                     }
                 }
                 break;
@@ -239,7 +258,8 @@ public sealed partial class FieldCubes : Node
     /// (FUN_1410b77e0, :1674-1700), a NIF drawn as a preset cube's. Not drawn: a fitting doll (FUN_1407072e0, objectdata.cpp:420:
     /// ControlType 3 with UiFunction 2, its FittingDollData entity, :2624-2632), an InstallNPC cube (kind 0xb, whose entity
     /// CreateCube makes invisible, IsVisible 0xa0b6b179 false, :2660-2663), and a KFM one (UsesKfm, objectdata.cpp:407, an
-    /// MS2FunctionCubeKFM actor; an actor preset likewise, <see cref="EntityOf"/>).
+    /// MS2FunctionCubeKFM actor; an actor preset likewise, <see cref="EntityOf"/>), which the actor spawner draws instead
+    /// (FieldCubes.Animated.cs).
     /// </summary>
     internal static bool FunctionCubeDrawn(Ms2.Formats.World.ObjectData.FunctionCube cube, string preset)
     {
@@ -270,6 +290,12 @@ public sealed partial class FieldCubes : Node
         if (isKfmFunc) p.Node = TrySpawnAnimatedFunctionCube(key, e, d, item);
         if (p.Node == null && me != null) { p.Node = Draw(e, me, xf); p.Model = me.Data; }
         if (p.Node == null && !generate) { NoModel++; return; }
+        p.Rotation = rotation;
+        if (p.Node != null)
+        {
+            p.Xf = p.Node.Transform;
+            p.YUp = animByCell.TryGetValue(key, out var an) && ReferenceEquals(an.Actor.Root, p.Node);
+        }
         p.Shown = cells.DrawsPlacedAt(key);
 
         var tag = new ShapeTag(e.Get("MapAttribute") ?? "", p.Group, Cell: FieldBuilder.CellOf(e));
@@ -301,6 +327,22 @@ public sealed partial class FieldCubes : Node
         p.AwayOff = p.Away && !cells.AwayCollides(key);
         ApplyPlaced(p);
         placed[key] = p;
+    }
+
+    // a turn in flight: the node at its base transform turned by the z rotation's difference from the one it was made with
+    void TurnTo(Placed p, float degrees)
+    {
+        if (p.Node == null) return;
+        var turn = new Basis(p.YUp ? Vector3.Up : Vector3.Back, Mathf.DegToRad(degrees - p.Rotation));
+        p.Node.Transform = new Transform3D(turn * p.Xf.Basis, p.Xf.Origin);
+    }
+
+    // CubeTurns' apply: false once the cube is gone (Update drops the turn)
+    bool TurnAt(int key, float degrees)
+    {
+        if (!placed.TryGetValue(key, out var p)) return false;
+        TurnTo(p, degrees);
+        return true;
     }
 
     // drawn when the area shows it and it is not away; in collision when the area keeps it and the away does not take it:
@@ -346,6 +388,9 @@ public sealed partial class FieldCubes : Node
 
     void Remove(int key)
     {
+        // the cube's turn goes with it: a replace is a new entity, whose turn CCubeMotionManager::Update drops
+        // (cubemotionmanager.cpp:241-327); a rotate reads its from before this and starts a new turn after
+        turns.Remove(key);
         RemoveAnimatedCube(key);
         if (!placed.Remove(key, out var p)) return;
         if (p.Node != null) { p.Node.GetParent()?.RemoveChild(p.Node); p.Node.QueueFree(); }   // a KFM actor sits under the actor parent

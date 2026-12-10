@@ -33,6 +33,8 @@ public partial class FurnitureBoneCheck : Node3D
     CubeCellMap cells;
     FieldCubes cubes;
     int step = -1, wait;
+    // a step that waits on time, not frames (a turn's 200 ms)
+    ulong settleAt;
 
     static bool Exists(int id) => true;
 
@@ -66,11 +68,13 @@ public partial class FurnitureBoneCheck : Node3D
             rel0 = rel;
             rot0 = rot;
             if (minOffset > 0) Expect(rel.Length() > minOffset, $"{item}: bone offset {rel} off the cube root, want over {minOffset}");
+            ExpectActorPicked(item, -5, -5);
         }));
         foreach (float deg in new[] { 90f, 180f, 270f })
         {
             float d = deg;
-            steps.Add(($"{item} turn {d}", () => cells.Rotate(at, d), () =>
+            // the drawn actor turns to the answer over 200 ms (CubeTurns, CCubeMotionManager::AddRotate): read it after that
+            steps.Add(($"{item} turn {d}", () => { cells.Rotate(at, d); settleAt = Time.GetTicksMsec() + 300; }, () =>
             {
                 if (!Bone(item, at, out var rel, out var rot)) return;
                 var turn = N.Matrix4x4.CreateRotationZ(d * MathF.PI / 180f);
@@ -114,6 +118,30 @@ public partial class FurnitureBoneCheck : Node3D
         return true;
     }
 
+    /// <summary>The construction guide's click pick (<see cref="FieldCubes.PickCubes"/>) straight down through the cell finds
+    /// the actor's model: a record above the floor cube's (whose translate is the floor's top, z 0) on that cell, of a
+    /// non-character material. Rays through the cell's middle and 40 off it.</summary>
+    void ExpectActorPicked(int item, int cx, int cy)
+    {
+        string seen = "";
+        foreach (var (dx, dy) in new[] { (0f, 0f), (40f, 0f), (-40f, 0f), (0f, 40f), (0f, -40f) })
+        {
+            var from = new Vector3(cx * CubeCell.Size + dx, 2000f, -(cy * CubeCell.Size + dy));
+            var hits = cubes.PickCubes(from, Vector3.Down);
+            foreach (var h in hits)
+            {
+                seen += $" ({h.MeshOrigin.X:0},{h.MeshOrigin.Y:0},{h.MeshOrigin.Z:0} type {h.MaterialKind})";
+                if (MathF.Abs(h.MeshOrigin.X - cx * CubeCell.Size) < 76f && MathF.Abs(h.MeshOrigin.Y - cy * CubeCell.Size) < 76f
+                    && h.MeshOrigin.Z > 75f && h.MaterialKind == 0)
+                {
+                    Expect(true, $"{item}: the click pick finds the actor's mesh at ({h.MeshOrigin.X:0},{h.MeshOrigin.Y:0},{h.MeshOrigin.Z:0})");
+                    return;
+                }
+            }
+        }
+        fails.Add($"{item}: the click pick down through cell ({cx},{cy}) finds no mesh of the actor; records{seen}");
+    }
+
     static float RotErr(in N.Matrix4x4 a, in N.Matrix4x4 b)
     {
         float e = 0;
@@ -125,6 +153,11 @@ public partial class FurnitureBoneCheck : Node3D
     public override void _Process(double delta)
     {
         if (wait > 0) { wait--; return; }
+        if (settleAt != 0)
+        {
+            if (Time.GetTicksMsec() < settleAt) return;
+            settleAt = 0;
+        }
         if (step >= 0 && step < steps.Count)
         {
             try { steps[step].Verify(); }
