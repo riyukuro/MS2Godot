@@ -656,6 +656,47 @@ public class GameOptionDialogTests
         Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(0.9f).Within(1e-5f), "a moved slider writes its position");
     }
 
+    /// <summary>The window changes size while the Interface tab is open (fullscreen toggle): the slider's maximum follows it,
+    /// without reading the new cut back as a move. A closed tab is left alone.</summary>
+    [Test]
+    public void TheSliderRangeFollowsAResizeWhileTheInterfaceTabIsOpen()
+    {
+        var h0 = new FakeHost { MinUi = 0.5f };
+        h0.Opt.InterfaceOption.UIScale = 0.5f;
+        var (d, h) = Open(h0);
+        d.RefreshScaleRange();
+        Assert.That(h.T.Ranges, Is.Empty, "no tab is open: no range is set");
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        Assert.That(h.T.Ranges["m_sliderUI"].Max, Is.EqualTo(150f));
+        h.MinUi = 0.8f;
+        d.RefreshScaleRange();
+        Assert.That(h.T.Ranges["m_sliderUI"], Is.EqualTo((80f, 120f)), "1080p: the range ends at 0.8");
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(120f), "the slider was cut to the new end");
+        Assert.That(d.IsNoPageChanged(), Is.True, "the cut is not a move");
+        h.MinUi = 0.5f;
+        d.RefreshScaleRange();
+        Assert.That(h.T.Ranges["m_sliderUI"].Max, Is.EqualTo(150f), "back on 4K the range reaches 0.5 again");
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(150f), "an untouched slider shows the stored option again");
+        Assert.That(d.IsNoPageChanged(), Is.True);
+    }
+
+    /// <summary>A slider the player moved keeps its position through a resize that still holds it, and a Save writes it.</summary>
+    [Test]
+    public void AMovedSliderKeepsItsPositionThroughAResize()
+    {
+        var h0 = new FakeHost { MinUi = 0.5f };
+        var (d, h) = Open(h0);
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        h.T.SetValue("m_sliderUI", 110f);
+        h.MinUi = 0.8f;
+        d.RefreshScaleRange();
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(110f));
+        d.GetPageByIndex(2).Save();
+        Assert.That(h.Opt.InterfaceOption.UIScale, Is.EqualTo(0.9f).Within(1e-5f));
+    }
+
     static (GameOptionDialog, FakeHost, TrackingKeys, FakeSlots, OptionPage) OpenInput(int tab = 8)
     {
         var (d, h) = Open();

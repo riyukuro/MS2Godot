@@ -478,6 +478,9 @@ public sealed class GameOptionDialog
     /// is the key order.</summary>
     public OptionPage GetPageByIndex(int index) => index >= 1 && index <= pages.Count ? pages.Values.ElementAt(index - 1) : null;
 
+    /// <summary>The window was resized: an open Interface tab takes the new UI scale range.</summary>
+    public void RefreshScaleRange() => (GetPageByIndex(2) as InterfaceOptionPage)?.RefreshScaleRange();
+
     /// <summary>@0x1419445c0 (FUN_141944590 @0x141944590 is the call from OnLoadComplete): the key goes only when n is 0.</summary>
     public void RemovePage(int key, int n)
     {
@@ -781,6 +784,30 @@ public sealed class InterfaceOptionPage : OptionPage
     /// <summary>The slider position FillControls showed, after the movie cut it to its range (NaN before).</summary>
     float shownSlider = float.NaN;
 
+    /// <summary>The slider counts 200 - option * 100 in steps of 5 (movie range 80..120); a wide window raises its maximum.</summary>
+    void SetScaleRange()
+    {
+        float sliderMax = MathF.Floor((200.0f - Host.MinUiScale * 100.0f + 1e-3f) / 5.0f) * 5.0f;
+        Tab.SetRange("m_sliderUI", 80.0f, MathF.Max(120.0f, sliderMax));
+    }
+
+    /// <summary>The window changed size while this tab is open: the slider's maximum follows the new window. An untouched
+    /// slider shows the stored option again (cut to the new range, and not read back as a move); a moved one keeps its
+    /// position, cut to the new range.</summary>
+    public void RefreshScaleRange()
+    {
+        if (!Active) return;
+        float? at = Tab.GetValue("m_sliderUI");
+        bool untouched = at is not float v || v == shownSlider;
+        SetScaleRange();
+        if (untouched)
+        {
+            Tab.SetValue("m_sliderUI", 200.0f - State.UIScale * 100.0f);
+            shownSlider = Tab.GetValue("m_sliderUI") is float shown ? shown : float.NaN;
+        }
+        else Tab.SetValue("m_sliderUI", at.Value);
+    }
+
     /// <summary>@0x141255c10. The UI scale slider runs 80..120 the other way round (200 - scale * 100).</summary>
     public override void FillControls()
     {
@@ -792,9 +819,7 @@ public sealed class InterfaceOptionPage : OptionPage
         Tab.SetSelected("m_showDamageMeter", State.EnableIndividualDamageMeter);
         Tab.SetEnabled("m_showChaosDamageMeter", State.ChaosDamageMeterAllowed);
         Tab.SetSelected("m_showChaosDamageMeter", State.EnableChaosDamageMeter);
-        // the slider counts 200 - option * 100 in steps of 5 (movie range 80..120); a wide window raises its maximum
-        float sliderMax = MathF.Floor((200.0f - Host.MinUiScale * 100.0f + 1e-3f) / 5.0f) * 5.0f;
-        Tab.SetRange("m_sliderUI", 80.0f, MathF.Max(120.0f, sliderMax));
+        SetScaleRange();
         Tab.SetValue("m_sliderUI", 200.0f - State.UIScale * 100.0f);
         shownSlider = Tab.GetValue("m_sliderUI") is float shown ? shown : float.NaN;
         Tab.SetValue("m_damageTextScaleStep", State.DamageTextScaleStep);
