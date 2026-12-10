@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:38:55 -0600
+Subject: [PATCH] Core: fix the TSAN annotations in the lock-free
+ RID_Alloc::owns()
+
+owns() released a validator through a variable that no longer exists, so
+use_tsan builds failed to compile. Annotate the slot validator it reads,
+acquire before and release after, as get_or_null() does.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ core/templates/rid_owner.h | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/core/templates/rid_owner.h b/core/templates/rid_owner.h
+index 30afd085..a009e6a3 100644
+--- a/core/templates/rid_owner.h
++++ b/core/templates/rid_owner.h
+@@ -321,13 +321,19 @@ public:
+ 		uint32_t idx_element = idx % elements_in_chunk;
+ 
+ 		uint32_t validator = uint32_t(id >> 32);
+-		uint32_t slot_validator = chunks[idx_chunk][idx_element].validator;
++		const uint32_t *slot_validator_ptr = &chunks[idx_chunk][idx_element].validator;
++		if constexpr (THREAD_SAFE) {
++#ifdef TSAN_ENABLED
++			__tsan_acquire(const_cast<uint32_t *>(slot_validator_ptr)); // We know not a race in practice.
++#endif
++		}
++		uint32_t slot_validator = *slot_validator_ptr;
+ 
+ 		bool owned = slot_validator != 0xFFFFFFFF && !(validator & 0x80000000) && (slot_validator & 0x7FFFFFFF) == validator;
+ 
+ 		if constexpr (THREAD_SAFE) {
+ #ifdef TSAN_ENABLED
+-			__tsan_release(const_cast<uint32_t *>(&c.validator));
++			__tsan_release(const_cast<uint32_t *>(slot_validator_ptr));
+ #endif
+ 		}
+ 
+-- 
+2.56.1
+

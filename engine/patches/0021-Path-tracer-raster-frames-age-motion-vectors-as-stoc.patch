@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:38:15 -0600
+Subject: [PATCH] Path tracer: raster frames age motion vectors as stock
+
+The motion-vector age-out had moved into a pre-pass that ran every frame,
+path tracing on or off, and aged one frame later than stock. Raster frames
+now age in _fill_render_list exactly as before (frame > change frame);
+only path traced frames skip that and run the pre-pass with the extra
+frame their ray traced history needs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../forward_clustered/render_forward_clustered.cpp    | 11 ++++++-----
+ .../forward_clustered/render_forward_clustered.h      |  1 +
+ .../forward_clustered/render_forward_clustered_pt.cpp |  3 +--
+ 3 files changed, 8 insertions(+), 7 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index ba289fd3..37ee7735 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -992,6 +992,7 @@ _FORCE_INLINE_ static uint32_t _indices_to_primitives(RSE::PrimitiveType p_primi
+ }
+ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, const RenderDataRD *p_render_data, PassMode p_pass_mode, bool p_using_sdfgi, bool p_using_opaque_gi, bool p_using_motion_pass, bool p_append, bool p_alpha_only) {
+ 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
++	uint64_t frame = RSG::rasterizer->get_frame_number();
+ 
+ 	if (p_render_list == RENDER_LIST_OPAQUE) {
+ 		scene_state.used_sss = false;
+@@ -1079,9 +1080,6 @@ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, con
+ 				}
+ 			}
+ 
+-			// Age-out is handled in the pre-pass (_age_out_motion_vectors) which
+-			// covers both raster-only and RT-only instances before this loop runs.
+-
+ 			// Alpha-only (RT path): skip instances with no transparent/fading
+ 			// surfaces; opaque geometry is in the TLAS. Uses rt_pass_flags so
+ 			// `#if defined(RT)` overrides are honored.
+@@ -1190,8 +1188,11 @@ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, con
+ 			lod_distance = surface_distance.length();
+ 		}
+ 
+-		// Motion-vector age-out is handled in the pre-pass (_age_out_motion_vectors),
+-		// which covers both raster-only and RT-only instances before this loop runs.
++		// Path traced frames age motion vectors in their own pre-pass (one frame later, for the ray traced history).
++		if (unlikely(!motion_age_out_external && inst->transform_status != GeometryInstanceForwardClustered::TransformStatus::NONE && frame > inst->prev_transform_change_frame && inst->prev_transform_change_frame)) {
++			inst->prev_transform = inst->transform;
++			inst->transform_status = GeometryInstanceForwardClustered::TransformStatus::NONE;
++		}
+ 
+ 		while (surf) {
+ 			surf->sort.uses_forward_gi = 0;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+index 93ece695..9c2855dd 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+@@ -494,6 +494,7 @@ protected:
+ 	static RenderForwardClustered *singleton;
+ 
+ 	bool preserve_front_facing_when_mirrored = false; // rendering/shading/overrides/preserve_front_facing_when_mirrored, read on startup.
++	bool motion_age_out_external = false; // True while the path tracer renders: it ages motion vectors in its own pre-pass.
+ 
+ 	uint32_t _setup_environment(const RenderDataRD *p_render_data, bool p_no_fog, const Size2i &p_screen_size, const Size2 &p_viewport_size, const Color &p_default_bg_color, bool p_opaque_render_buffers = false, bool p_apply_alpha_multiplier = false, bool p_pancake_shadows = false);
+ 	void _setup_voxelgis(const PagedArray<RID> &p_voxelgis);
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+index b3317369..35fde95d 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+@@ -126,9 +126,8 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 	if (!timing_enabled && rb->has_texture(RB_SCOPE_RT_TIMING, RB_TEX_RT_TIMING)) {
+ 		rb->clear_context(RB_SCOPE_RT_TIMING);
+ 	}
++	motion_age_out_external = use_rt;
+ 	if (!use_rt) {
+-		_age_out_motion_vectors(p_render_data);
+-
+ 		// Path tracing is off for this view: drop any DLSS Ray Reconstruction state
+ 		if (rb_data.is_valid()) {
+ 			if (raytracing && raytracing->dlss_rr_has_buffers(rb.ptr())) {
+-- 
+2.56.1
+

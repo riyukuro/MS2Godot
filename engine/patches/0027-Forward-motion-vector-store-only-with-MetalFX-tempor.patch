@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 00:49:49 -0600
+Subject: [PATCH] Forward+: motion vector store only with MetalFX temporal, as
+ stock
+
+The path tracer port had moved the MotionVectorsStore out of the
+METAL_MFXTEMPORAL_ENABLED block, so every Forward+ start compiled its
+compute shader and pipeline. Only the MetalFX temporal scale mode uses it,
+and that mode only exists in builds with MetalFX; create and free it
+there again, as stock does.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../forward_clustered/render_forward_clustered.cpp    | 11 +++++------
+ 1 file changed, 5 insertions(+), 6 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index b29f7f5a..22f34d8e 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -5589,8 +5589,8 @@ RenderForwardClustered::RenderForwardClustered() {
+ 	taa = memnew(RendererRD::TAA);
+ 	fsr2_effect = memnew(RendererRD::FSR2Effect);
+ 	ss_effects = memnew(RendererRD::SSEffects);
+-	motion_vectors_store = memnew(RendererRD::MotionVectorsStore);
+ #ifdef METAL_MFXTEMPORAL_ENABLED
++	motion_vectors_store = memnew(RendererRD::MotionVectorsStore);
+ 	mfx_temporal_effect = memnew(RendererRD::MFXTemporalEffect);
+ #endif
+ 
+@@ -5613,17 +5613,16 @@ RenderForwardClustered::~RenderForwardClustered() {
+ 		fsr2_effect = nullptr;
+ 	}
+ 
+-	if (motion_vectors_store) {
+-		memdelete(motion_vectors_store);
+-		motion_vectors_store = nullptr;
+-	}
+-
+ #ifdef METAL_MFXTEMPORAL_ENABLED
+ 	if (mfx_temporal_effect) {
+ 		memdelete(mfx_temporal_effect);
+ 		mfx_temporal_effect = nullptr;
+ 	}
+ 
++	if (motion_vectors_store) {
++		memdelete(motion_vectors_store);
++		motion_vectors_store = nullptr;
++	}
+ #endif
+ 
+ 	RD::get_singleton()->free_rid(shadow_sampler);
+-- 
+2.56.1
+

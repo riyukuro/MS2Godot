@@ -1,0 +1,166 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 15:21:58 -0600
+Subject: [PATCH] Path tracer: CUSTOM0 vertex attribute in RT hit shaders
+
+Hit shaders read custom0_attrib as a constant zero: the geometry data
+carried no CUSTOM0 offset and the RT shader compiler never passed the
+CUSTOM0_USED usage define. Store the CUSTOM0 byte offset and format in
+the geometry data, fetch and interpolate it per hit for materials that
+read CUSTOM0, and define CUSTOM0_USED for them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../forward_clustered/render_raytracing.cpp   |  7 ++++++
+ .../forward_clustered/render_raytracing.h     |  5 +++-
+ .../scene_shader_raytracing.cpp               |  5 ++++
+ .../raytracing_custom_fragment_inc.glsl       |  7 ++++++
+ .../raytracing/raytracing_data_inc.glsl       |  5 +++-
+ .../raytracing/raytracing_hit_inc.glsl        | 25 +++++++++++++++++++
+ 6 files changed, 52 insertions(+), 2 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+index ee5d46ff..3beee04d 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+@@ -2435,6 +2435,8 @@ static void _fill_surface_geometry_data(
+ 	geom.uv_byte_offset = RT_OFFSET_NONE;
+ 	geom.uv2_byte_offset = RT_OFFSET_NONE;
+ 	geom.color_byte_offset = RT_OFFSET_NONE;
++	geom.custom0_byte_offset = RT_OFFSET_NONE;
++	geom.custom0_format = 0;
+ 
+ 	if (surface_format & RSE::ARRAY_FORMAT_COLOR) {
+ 		geom.color_byte_offset = attrib_offset;
+@@ -2453,6 +2455,10 @@ static void _fill_surface_geometry_data(
+ 		if (surface_format & (1ULL << (RSE::ARRAY_CUSTOM0 + ci))) {
+ 			uint32_t fmt = (surface_format >> fmt_shift[ci]) & RSE::ARRAY_FORMAT_CUSTOM_MASK;
+ 			const uint32_t fmtsize[RSE::ARRAY_CUSTOM_MAX] = { 4, 4, 4, 8, 4, 8, 12, 16 };
++			if (ci == 0) {
++				geom.custom0_byte_offset = attrib_offset;
++				geom.custom0_format = fmt;
++			}
+ 			attrib_offset += fmtsize[fmt];
+ 		}
+ 	}
+@@ -4483,6 +4489,7 @@ void RTTlasBuilder::_add_procedural_instance(const Instance &p_inst, const Insta
+ 	geom.uv_byte_offset = RT_OFFSET_NONE;
+ 	geom.uv2_byte_offset = RT_OFFSET_NONE;
+ 	geom.color_byte_offset = RT_OFFSET_NONE;
++	geom.custom0_byte_offset = RT_OFFSET_NONE;
+ 	geom.aabb_size_x = (float)ps->culling_aabb.size.x;
+ 	geom.aabb_size_y = (float)ps->culling_aabb.size.y;
+ 	geom.aabb_size_z = (float)ps->culling_aabb.size.z;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.h b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.h
+index 91061467..f4bd161d 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.h
+@@ -111,8 +111,11 @@ struct alignas(8) RT_GeometryData {
+ 	uint32_t debug_state; // See RTDynamicGeometryDebug::pack().
+ 	uint32_t material_index; // See rt_pack_material_index().
+ 	uint32_t material_flags;
++	// CUSTOM0 vertex attribute: byte offset inside attribute_stride (RT_OFFSET_NONE if absent) and its RSE::ArrayCustomFormat.
++	uint32_t custom0_byte_offset;
++	uint32_t custom0_format;
+ };
+-static_assert(sizeof(RT_GeometryData) == 152, "RT_GeometryData must be 152 bytes for std430");
++static_assert(sizeof(RT_GeometryData) == 160, "RT_GeometryData must be 160 bytes for std430");
+ 
+ // Marks an absent field in RT_GeometryData::instance_data_layout.
+ static constexpr uint32_t RT_INSTANCE_DATA_FIELD_NONE = 0xFF;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+index e00f717b..6d3509e2 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+@@ -1279,6 +1279,11 @@ SceneShaderRaytracing::PipelineBuildTask *SceneShaderRaytracing::_make_pipeline_
+ 		if (entry.uses_instance_custom) {
+ 			tex_defines += "#define RT_USES_INSTANCE_CUSTOM\n";
+ 		}
++		// The raster usage defines do not reach RT hit stages; CUSTOM0 (renamed custom0_attrib) is fetched per hit
++		// in raytracing_custom_fragment_inc.glsl only when the material reads it.
++		if (entry.vertex_code.contains("custom0_attrib") || entry.fragment_code.contains("custom0_attrib")) {
++			tex_defines += "#define CUSTOM0_USED\n";
++		}
+ 
+ 		String vertex_function;
+ 		String vertex_call;
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
+index 522d1a83..0d33503f 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
+@@ -27,6 +27,13 @@ GeometryData rt_geom = geometries[rt_geometry_idx];
+ #ifdef RT_USES_INSTANCE_CUSTOM
+ instance_custom = fetch_instance_custom(rt_geom, uint(gl_PrimitiveID));
+ #endif
++#ifdef CUSTOM0_USED
++{
++	uint rt_c0_i0, rt_c0_i1, rt_c0_i2;
++	get_triangle_indices(rt_geom, rt_c0_i0, rt_c0_i1, rt_c0_i2);
++	custom0_attrib = fetch_custom0(rt_geom, rt_c0_i0, rt_c0_i1, rt_c0_i2, vec3(1.0 - attribs.x - attribs.y, attribs.x, attribs.y));
++}
++#endif
+ read_model_matrix = mat4(gl_ObjectToWorldEXT);
+ // Matches the rasterizer's uniform-scale case; instance scale flags that would
+ // select the inverse-transpose form are not available to hit shaders.
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_data_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_data_inc.glsl
+index bee5c875..d7b0b85d 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_data_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_data_inc.glsl
+@@ -12,7 +12,7 @@ layout(buffer_reference, std430) readonly buffer Uint32Buffer {
+ };
+ 
+ // ============================================================================
+-// GEOMETRY DATA (matches C++ RT_GeometryData, 152 bytes, 8-byte alignment)
++// GEOMETRY DATA (matches C++ RT_GeometryData, 160 bytes, 8-byte alignment)
+ // ============================================================================
+ struct GeometryData {
+ 	uint64_t vertex_address;
+@@ -58,6 +58,9 @@ struct GeometryData {
+ 	uint debug_state; // See RTDynamicGeometryDebug::pack().
+ 	uint material_index; // See rt_pack_material_index().
+ 	uint material_flags;
++	// CUSTOM0 attribute byte offset inside `attribute_stride` (OFFSET_NONE if absent) and its ArrayCustomFormat.
++	uint custom0_byte_offset;
++	uint custom0_format;
+ };
+ 
+ // ============================================================================
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_hit_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_hit_inc.glsl
+index 0c19e9ad..91ea91c2 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_hit_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_hit_inc.glsl
+@@ -164,6 +164,31 @@ vec4 fetch_color(in GeometryData geom, uint i0, uint i1, uint i2, vec3 bary) {
+ 	return bary.x * col0 + bary.y * col1 + bary.z * col2;
+ }
+ 
++// ============================================================================
++// CUSTOM0 FETCHING (any ArrayCustomFormat)
++// ============================================================================
++vec4 fetch_custom0_vertex(in GeometryData geom, Uint32Buffer attr, uint i) {
++	uint w = i * (geom.attribute_stride >> 2) + (geom.custom0_byte_offset >> 2);
++	switch (geom.custom0_format) {
++		case 0u: return unpackUnorm4x8(attr.v[w]); // RGBA8_UNORM
++		case 1u: return unpackSnorm4x8(attr.v[w]); // RGBA8_SNORM
++		case 2u: return vec4(unpackHalf2x16(attr.v[w]), 0.0, 0.0); // RG_HALF
++		case 3u: return vec4(unpackHalf2x16(attr.v[w]), unpackHalf2x16(attr.v[w + 1u])); // RGBA_HALF
++		case 4u: return vec4(uintBitsToFloat(attr.v[w]), 0.0, 0.0, 0.0); // R_FLOAT
++		case 5u: return vec4(uintBitsToFloat(attr.v[w]), uintBitsToFloat(attr.v[w + 1u]), 0.0, 0.0); // RG_FLOAT
++		case 6u: return vec4(uintBitsToFloat(attr.v[w]), uintBitsToFloat(attr.v[w + 1u]), uintBitsToFloat(attr.v[w + 2u]), 0.0); // RGB_FLOAT
++		default: return vec4(uintBitsToFloat(attr.v[w]), uintBitsToFloat(attr.v[w + 1u]), uintBitsToFloat(attr.v[w + 2u]), uintBitsToFloat(attr.v[w + 3u])); // RGBA_FLOAT
++	}
++}
++
++vec4 fetch_custom0(in GeometryData geom, uint i0, uint i1, uint i2, vec3 bary) {
++	if (geom.custom0_byte_offset == OFFSET_NONE || geom.attribute_address == 0ul) {
++		return vec4(0.0);
++	}
++	Uint32Buffer attr = Uint32Buffer(geom.attribute_address);
++	return bary.x * fetch_custom0_vertex(geom, attr, i0) + bary.y * fetch_custom0_vertex(geom, attr, i1) + bary.z * fetch_custom0_vertex(geom, attr, i2);
++}
++
+ // ============================================================================
+ // TBN FETCHING
+ // ============================================================================
+-- 
+2.56.1
+

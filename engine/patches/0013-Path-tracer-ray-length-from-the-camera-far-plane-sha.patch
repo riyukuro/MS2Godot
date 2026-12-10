@@ -1,0 +1,187 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 15:21:58 -0600
+Subject: [PATCH] Path tracer: ray length from the camera far plane, shader
+ dumps under the user dir
+
+Scene rays used a fixed 10000 unit length, which cut far geometry in
+scenes built in large units. Primary rays now end at the camera far
+plane like the raster pass; bounce, shadow and light rays use twice the
+far plane, never below 10000.
+
+RT shader dumps go under the user data dir instead of the OS temp dir,
+and the material UBO fallback warning prints its sizes as int64.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../forward_clustered/render_raytracing.cpp         |  6 +++---
+ .../forward_clustered/scene_shader_raytracing.cpp   |  7 +++++--
+ .../raytracing_closest_hit_common_inc.glsl          |  6 +++---
+ .../shaders/raytracing/raytracing_common_inc.glsl   |  4 ++++
+ .../shaders/raytracing/raytracing_lights_inc.glsl   |  2 +-
+ .../shaders/raytracing/scene_raytracing_raygen.glsl | 13 +++++++------
+ 6 files changed, 23 insertions(+), 15 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+index c33e6656..ee5d46ff 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+@@ -3268,9 +3268,9 @@ RTMaterialData *RenderRaytracing::process_material(RID p_material_rid, uint16_t
+ 						: "pool exhausted";
+ 				WARN_PRINT_ONCE(vformat(
+ 						"RT Material UBO falling back to dedicated buffer (%s): "
+-						"sbt_offset=%u, uniform_total_size=%u, slot_size=%u.",
+-						String(reason), mat_data->rt_sbt_offset,
+-						cse->uniform_total_size, MAT_UBO_POOL_SLOT_SIZE));
++						"sbt_offset=%d, uniform_total_size=%d, slot_size=%d.",
++						String(reason), int64_t(mat_data->rt_sbt_offset),
++						int64_t(cse->uniform_total_size), int64_t(MAT_UBO_POOL_SLOT_SIZE)));
+ 
+ 				if (mat_data->uniform_pool_slot != UINT32_MAX) {
+ 					mat_ubo_pool_release(mat_data->uniform_pool_slot);
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+index 56fbb5be..e00f717b 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+@@ -37,6 +37,7 @@
+ #include "core/os/os.h"
+ #include "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h"
+ #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
++#include "core/io/dir_access.h"
+ #include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
+ #include "servers/rendering/rendering_server_globals.h"
+ #include "servers/rendering/shader_types.h"
+@@ -45,8 +46,10 @@
+ using namespace RendererSceneRenderImplementation;
+ 
+ static void _dump_failed_shader(const String &p_source, const String &p_label, const String &p_error = String()) {
+-	String tmp_dir = OS::get_singleton()->get_temp_path();
+-	String path = tmp_dir.path_join("rt_shader_" + p_label + ".glsl");
++	// Under the user data dir (not the OS temp dir, which may be RAM-backed and shared).
++	String dump_dir = OS::get_singleton()->get_user_data_dir().path_join("rt_shader_dumps");
++	DirAccess::make_dir_recursive_absolute(dump_dir);
++	String path = dump_dir.path_join("rt_shader_" + p_label + ".glsl");
+ 	Ref<FileAccess> f = FileAccess::open(path, FileAccess::WRITE);
+ 	if (f.is_valid()) {
+ 		f->store_string(p_source);
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
+index 2463da73..fb164bcd 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
+@@ -350,7 +350,7 @@ vec3 debug_directional_shadow_blocker(vec3 p_geometry_normal, uint p_receiver_sh
+ 	vec3 origin = offset_ray_origin(gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * gl_HitTEXT, p_geometry_normal);
+ 	vec3 transmittance = vec3(1.0);
+ 	rayQueryEXT rq;
+-	rayQueryInitializeEXT(rq, tlas, gl_RayFlagsNoOpaqueEXT, RT_SHADOW_GROUPS_MASK & p_receiver_shadow_mask, origin, 0.001, to_sun, 10000.0);
++	rayQueryInitializeEXT(rq, tlas, gl_RayFlagsNoOpaqueEXT, RT_SHADOW_GROUPS_MASK & p_receiver_shadow_mask, origin, 0.001, to_sun, RT_T_MAX);
+ 	while (rayQueryProceedEXT(rq)) {
+ 		uint geometry_idx = RT_RQ_GEOMETRY_IDX(rq, false);
+ 		uint mat_flags = rt_entry_material_flags(geometry_idx);
+@@ -709,7 +709,7 @@ vec2 dlss_rr_specular_motion_vector(vec3 p_hit_pos, vec3 p_prev_hit_pos, vec3 p_
+ 	vec3 spec_origin = offset_ray_origin(p_hit_pos, spec_dir);
+ 	rayQueryEXT spec_rq;
+ 	// A/B: TerminateOnFirstHit stops at whichever hit traversal finds first, not the closest.
+-	rayQueryInitializeEXT(spec_rq, tlas, RT_RAY_FLAGS | gl_RayFlagsTerminateOnFirstHitEXT, p_mask, spec_origin, 0.001, spec_dir, 10000.0);
++	rayQueryInitializeEXT(spec_rq, tlas, RT_RAY_FLAGS | gl_RayFlagsTerminateOnFirstHitEXT, p_mask, spec_origin, 0.001, spec_dir, RT_T_MAX);
+ 	while (rayQueryProceedEXT(spec_rq)) {
+ 		if (rayQueryGetIntersectionTypeEXT(spec_rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT &&
+ 				ray_query_alpha_test(
+@@ -721,7 +721,7 @@ vec2 dlss_rr_specular_motion_vector(vec3 p_hit_pos, vec3 p_prev_hit_pos, vec3 p_
+ 	}
+ 	if (rayQueryGetIntersectionTypeEXT(spec_rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+ 		// Reflected sky is at infinity: only camera rotation moves it, like the primary sky velocity.
+-		vec3 far_world = p_hit_pos - V * 10000.0;
++		vec3 far_world = p_hit_pos - V * RT_T_MAX;
+ 		return rt_motion_vector(far_world, far_world);
+ 	}
+ 
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
+index 8db0ddbc..95bcb1a8 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
+@@ -14,6 +14,10 @@ layout(constant_id = 0) const uint RT_FLAGS = 0u;
+ 
+ // Unified TLAS masks: bit 0 = opaque camera lane, bit 1 = transparent camera
+ // lane, bits 2-7 = shadow-caster groups.
++// Longest scene ray: twice the camera far plane (covers the frustum diagonal and bounce/shadow rays
++// across the visible scene), never below the old fixed 10000 units. A fixed cap cut far geometry
++// in scenes built in large units.
++#define RT_T_MAX max(scene_data_block.data.z_far * 2.0, 10000.0)
+ #define RT_VIS_MASK 0x01u
+ #define RT_TMASK_TRANSPARENT 0x02u
+ #define RT_SHADOW_GROUPS_MASK 0xFCu
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
+index 9efd1034..9dc3e870 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
+@@ -159,7 +159,7 @@ LightSample lights_prepare_sample(vec3 hit_pos, RTLightData light) {
+ 
+ 	// Max shadow ray distance.
+ 	float sphere_max = dist + light.radius;
+-	float dir_max = 10000.0;
++	float dir_max = RT_T_MAX;
+ 	s.max_distance = mix(sphere_max, dir_max, is_directional);
+ 
+ 	return s;
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/scene_raytracing_raygen.glsl b/servers/rendering/renderer_rd/shaders/raytracing/scene_raytracing_raygen.glsl
+index 74e8961e..897be08a 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/scene_raytracing_raygen.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/scene_raytracing_raygen.glsl
+@@ -122,7 +122,7 @@ void dlss_rr_replace_primary_surface(vec3 p_origin, vec3 p_dir, float p_hit_t) {
+ 				(mirrors == DLSS_RR_REPLACEMENT_MAX_MIRRORS ? GUIDE_LAST_FLAG : 0u);
+ 		gs.hit_t = -1.0;
+ 		path_pack(payload, gs);
+-		traceRayEXT(tlas, RT_RAY_FLAGS, RT_VIS_MASK, 0, 0, 0, ray_origin, 0.001, ray_dir, 10000.0, 0);
++		traceRayEXT(tlas, RT_RAY_FLAGS, RT_VIS_MASK, 0, 0, 0, ray_origin, 0.001, ray_dir, RT_T_MAX, 0);
+ 		if (payload.hit_t < 0.0 || (payload.packed_bounces_flags & GUIDE_RESULT_FLAG) == 0u) {
+ 			return;
+ 		}
+@@ -173,7 +173,8 @@ void main() {
+ 
+ 	// Depth composite against a co-tenant viewport (reverse-Z clear is 0.0): primary rays
+ 	// stop at its depth, and on a primary miss its color/velocity/guides win the pixel.
+-	float composite_t_max = 10000.0;
++	// Primary rays end at the camera far plane, like the raster pass.
++	float composite_t_max = orthogonal ? scene_data_block.data.z_far : scene_data_block.data.z_far / max(-view_direction.z, 1e-4);
+ 	float composite_prepass_depth = 0.0;
+ 	// The co-tenant renders the whole shared target before us, so on a primary miss
+ 	// its color is the correct background whatever its depth. Testing the depth here
+@@ -230,7 +231,7 @@ void main() {
+ 			uint flags_entry = ps.packed_bounces_flags;
+ 			ps.hit_t = -1.0; // A miss must not retain the previous segment's hit distance.
+ 			path_pack(payload, ps);
+-			float t_far = (bounce == 0u) ? composite_t_max : 10000.0;
++			float t_far = (bounce == 0u) ? composite_t_max : RT_T_MAX;
+ 
+ #ifdef USE_SER
+ 			hitObjectEXT hitObject;
+@@ -536,7 +537,7 @@ void main() {
+ 
+ 			// Sky velocity: reproject a far-plane point using unjittered VPs.
+ 			{
+-				vec3 far_world = gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * 10000.0;
++				vec3 far_world = gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * RT_T_MAX;
+ 				vec2 curr_uv = project_uv(far_world, curr_vp_unjittered);
+ 				vec2 prev_uv = project_uv(far_world, prev_vp_unjittered);
+ 				imageStore(rt_velocity_image, pixel, vec4(prev_uv - curr_uv, 0.0, 0.0));
+@@ -574,7 +575,7 @@ void main() {
+ 		}
+ 
+ 		if (get_total_bounces(ps.packed_bounces_flags) == 0u && rt_volumetric_fog_enabled()) {
+-			vec3 far_world = gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * 10000.0;
++			vec3 far_world = gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * RT_T_MAX;
+ 			sky_color = rt_volumetric_fog_apply_sky(sky_color, project_uv(far_world, curr_vp_unjittered));
+ 		}
+ 	}
+@@ -597,7 +598,7 @@ void main() {
+ 		if (VIS_MODE == 20) {
+ 			ps.radiance = vec3(1.0);
+ 		} else if (VIS_MODE == RT_VIS_VOLUMETRIC_FOG || VIS_MODE == RT_VIS_VOLUMETRIC_FOG_TRANSMITTANCE) {
+-			vec3 far_world = gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * 10000.0;
++			vec3 far_world = gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * RT_T_MAX;
+ 			ps.radiance = rt_volumetric_fog_debug(VIS_MODE, rt_volumetric_fog_sky_sample(project_uv(far_world, curr_vp_unjittered)));
+ 		} else if (VIS_MODE == 0) {
+ 			ps.radiance += ps.throughput * sky_color;
+-- 
+2.56.1
+

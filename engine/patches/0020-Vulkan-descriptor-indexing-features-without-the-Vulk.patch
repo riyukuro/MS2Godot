@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:37:26 -0600
+Subject: [PATCH] Vulkan: descriptor indexing features without the Vulkan 1.2
+ struct
+
+The device chain already holds the float16/int8, buffer device address
+and memory model feature structs, so chaining VkPhysicalDeviceVulkan12Features
+as well is invalid (VUID-VkDeviceCreateInfo-pNext-02830). Keep the stock
+chain and add VkPhysicalDeviceDescriptorIndexingFeatures only when a ray
+tracing extension is in use; other devices get the stock chain and the
+unbounded-array binding flags stay off.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../vulkan/rendering_device_driver_vulkan.cpp | 32 ++++++++++---------
+ 1 file changed, 17 insertions(+), 15 deletions(-)
+
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index c6ab2274..6a7a69d8 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -1536,27 +1536,29 @@ Error RenderingDeviceDriverVulkan::_initialize_device(const LocalVector<VkDevice
+ 		create_info_next = &ray_query_features;
+ 	}
+ 
++	// Descriptor indexing for the ray tracing shaders' texture arrays. Only chained when a ray tracing extension is in
++	// use, so other devices get the stock feature chain. VkPhysicalDeviceVulkan12Features is not used here: the chain
++	// already holds the float16/int8, buffer device address and memory model structs, and the two may not be combined.
++	VkPhysicalDeviceDescriptorIndexingFeatures descriptor_indexing_features = {};
++	const bool descriptor_indexing_wanted = descriptor_indexing_capabilities.shader_sampled_image_array_non_uniform_indexing || descriptor_indexing_capabilities.descriptor_binding_partially_bound || descriptor_indexing_capabilities.descriptor_binding_variable_descriptor_count || descriptor_indexing_capabilities.runtime_descriptor_array;
++	if (descriptor_indexing_wanted && (raytracing_capabilities.raytracing_pipeline_support || ray_query_support)) {
++		descriptor_indexing_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
++		descriptor_indexing_features.pNext = create_info_next;
++		descriptor_indexing_features.shaderSampledImageArrayNonUniformIndexing = descriptor_indexing_capabilities.shader_sampled_image_array_non_uniform_indexing;
++		descriptor_indexing_features.descriptorBindingPartiallyBound = descriptor_indexing_capabilities.descriptor_binding_partially_bound;
++		descriptor_indexing_features.descriptorBindingVariableDescriptorCount = descriptor_indexing_capabilities.descriptor_binding_variable_descriptor_count;
++		descriptor_indexing_features.runtimeDescriptorArray = descriptor_indexing_capabilities.runtime_descriptor_array;
++		create_info_next = &descriptor_indexing_features;
++	} else {
++		descriptor_indexing_capabilities = {};
++	}
++
+ 	VkPhysicalDeviceVulkan11Features vulkan_1_1_features = {};
+-	VkPhysicalDeviceVulkan12Features vulkan_1_2_features = {};
+ 	VkPhysicalDevice16BitStorageFeaturesKHR storage_features = {};
+ 	VkPhysicalDeviceMultiviewFeatures multiview_features = {};
+ 	const bool enable_1_2_features = physical_device_properties.apiVersion >= VK_API_VERSION_1_2;
+ 	if (enable_1_2_features) {
+ 		// In Vulkan 1.2 and newer we use a newer struct to enable various features.
+-		// Enable Vulkan 1.2 features (descriptor indexing, buffer device address, etc.).
+-		vulkan_1_2_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+-		vulkan_1_2_features.pNext = create_info_next;
+-		vulkan_1_2_features.bufferDeviceAddress = buffer_device_address_support;
+-		vulkan_1_2_features.vulkanMemoryModel = vulkan_memory_model_support;
+-		vulkan_1_2_features.vulkanMemoryModelDeviceScope = vulkan_memory_model_device_scope_support;
+-		vulkan_1_2_features.shaderFloat16 = shader_capabilities.shader_float16_is_supported;
+-		vulkan_1_2_features.shaderInt8 = shader_capabilities.shader_int8_is_supported;
+-		// Descriptor indexing features for bindless textures.
+-		vulkan_1_2_features.shaderSampledImageArrayNonUniformIndexing = descriptor_indexing_capabilities.shader_sampled_image_array_non_uniform_indexing;
+-		vulkan_1_2_features.descriptorBindingPartiallyBound = descriptor_indexing_capabilities.descriptor_binding_partially_bound;
+-		vulkan_1_2_features.descriptorBindingVariableDescriptorCount = descriptor_indexing_capabilities.descriptor_binding_variable_descriptor_count;
+-		vulkan_1_2_features.runtimeDescriptorArray = descriptor_indexing_capabilities.runtime_descriptor_array;
+-		create_info_next = &vulkan_1_2_features;
+ 
+ 		vulkan_1_1_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+ 		vulkan_1_1_features.pNext = create_info_next;
+-- 
+2.56.1
+

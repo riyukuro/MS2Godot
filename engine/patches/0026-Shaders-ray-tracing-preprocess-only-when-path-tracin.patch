@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:42:35 -0600
+Subject: [PATCH] Shaders: ray tracing preprocess only when path tracing is
+ enabled
+
+Shader::set_code ran a second preprocessor pass with RT defined, kept a
+second copy of the code and sent it to the server, which hashed it, for
+every shader load. Only the path tracer reads that state, and it needs the
+rendering/pathtracing/enabled project setting (a restart setting). Without
+the setting the RT pass, the shader_set_code_rt call and the RT hash are
+skipped; the RT code getter already falls back to the raster code.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ scene/resources/shader.cpp                    | 27 +++++++++++++++----
+ scene/resources/shader.h                      |  1 +
+ .../storage_rd/material_storage.cpp           | 11 +++++++-
+ 3 files changed, 33 insertions(+), 6 deletions(-)
+
+diff --git a/scene/resources/shader.cpp b/scene/resources/shader.cpp
+index 4449632e..0f0d8666 100644
+--- a/scene/resources/shader.cpp
++++ b/scene/resources/shader.cpp
+@@ -32,6 +32,7 @@
+ #include "shader.compat.inc"
+ 
+ #include "core/config/engine.h"
++#include "core/config/project_settings.h"
+ #include "core/object/callable_mp.h"
+ #include "core/object/class_db.h"
+ #include "scene/main/scene_tree.h"
+@@ -45,6 +46,13 @@
+ #include "editor/doc/editor_help.h"
+ #endif
+ 
++// The `RT` preprocess pass and the RT code copy are only read by the path tracer, which needs
++// rendering/pathtracing/enabled (a restart setting, read once).
++bool Shader::_pathtracing_enabled() {
++	static const bool enabled = ProjectSettings::get_singleton() && bool(ProjectSettings::get_singleton()->get_setting("rendering/pathtracing/enabled", false));
++	return enabled;
++}
++
+ Shader::Mode Shader::get_mode() const {
+ 	return mode;
+ }
+@@ -53,7 +61,9 @@ void Shader::_check_shader_rid() const {
+ 	MutexLock lock(shader_rid_mutex);
+ 	if (shader_rid.is_null() && !preprocessed_code.is_empty()) {
+ 		shader_rid = RenderingServer::get_singleton()->shader_create_from_code(preprocessed_code, get_path());
+-		RenderingServer::get_singleton()->shader_set_code_rt(shader_rid, preprocessed_code_rt);
++		if (_pathtracing_enabled()) {
++			RenderingServer::get_singleton()->shader_set_code_rt(shader_rid, preprocessed_code_rt);
++		}
+ 		preprocessed_code = String();
+ 		preprocessed_code_rt = String();
+ 	}
+@@ -109,9 +119,14 @@ void Shader::set_code(const String &p_code) {
+ 
+ 		// Second pass with `RT` defined for ray-tracing consumers. Raster
+ 		// pass above is authoritative for include-dependency tracking.
+-		ShaderPreprocessor preprocessor_rt;
+-		preprocessor_rt.add_define("RT", "1");
+-		preprocessor_rt.preprocess(p_code, path, preprocessed_code_rt);
++		// Only the path tracer reads it, so it runs only when the project enables it.
++		if (_pathtracing_enabled()) {
++			ShaderPreprocessor preprocessor_rt;
++			preprocessor_rt.add_define("RT", "1");
++			preprocessor_rt.preprocess(p_code, path, preprocessed_code_rt);
++		} else {
++			preprocessed_code_rt = String();
++		}
+ 	}
+ 
+ 	// Try to get the shader type from the final, fully preprocessed shader code.
+@@ -137,7 +152,9 @@ void Shader::set_code(const String &p_code) {
+ 
+ 	if (shader_rid.is_valid()) {
+ 		RenderingServer::get_singleton()->shader_set_code(shader_rid, preprocessed_code);
+-		RenderingServer::get_singleton()->shader_set_code_rt(shader_rid, preprocessed_code_rt);
++		if (_pathtracing_enabled()) {
++			RenderingServer::get_singleton()->shader_set_code_rt(shader_rid, preprocessed_code_rt);
++		}
+ 		preprocessed_code = String();
+ 		preprocessed_code_rt = String();
+ 	}
+diff --git a/scene/resources/shader.h b/scene/resources/shader.h
+index 2c14f572..ca38ced8 100644
+--- a/scene/resources/shader.h
++++ b/scene/resources/shader.h
+@@ -67,6 +67,7 @@ private:
+ 	HashMap<StringName, HashMap<int, Ref<Texture>>> default_textures;
+ 
+ 	void _check_shader_rid() const;
++	static bool _pathtracing_enabled();
+ 	void _dependency_changed();
+ 	void _recompile();
+ 	virtual void _update_shader() const; //used for visual shader
+diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
+index f8fd397c..e1f945b6 100644
+--- a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
+@@ -2266,6 +2266,13 @@ void MaterialStorage::shader_free(RID p_rid) {
+ 	shader_owner.free(p_rid);
+ }
+ 
++// Shader RT code and hashes are only read by the path tracer, which needs rendering/pathtracing/enabled
++// (a restart setting, read once). Without it shader loads skip the hashing.
++static bool _rt_shader_state_enabled() {
++	static const bool enabled = bool(GLOBAL_GET("rendering/pathtracing/enabled"));
++	return enabled;
++}
++
+ void MaterialStorage::Shader::update_rt_hashes() {
+ 	const String &source = code_rt.is_empty() ? code : code_rt;
+ 	if (source.is_empty()) {
+@@ -2287,7 +2294,9 @@ void MaterialStorage::shader_set_code(RID p_shader, const String &p_code) {
+ 	MutexLock lock(*shader->mutex);
+ 
+ 	shader->code = p_code;
+-	shader->update_rt_hashes();
++	if (_rt_shader_state_enabled()) {
++		shader->update_rt_hashes();
++	}
+ 	String mode_string = ShaderLanguage::get_shader_type(p_code);
+ 
+ 	ShaderType new_type;
+-- 
+2.56.1
+
