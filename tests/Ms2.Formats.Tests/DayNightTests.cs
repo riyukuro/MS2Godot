@@ -204,6 +204,25 @@ public class DayNightTests
 
     /// <summary>The hand rows: one per field, each with a reason; the off rows are the misfits; a tuned field's night is its
     /// row's strength and its noon stays the field's own; a field without a row is as the rule makes it.</summary>
+    /// <summary>The environment map highlight's tone (glass and painted highlights no light scales): one at noon, dark and
+    /// blue at night, warm at dusk, never darker than the night's and never above one.</summary>
+    [Test]
+    public void EnvHighlightFollowsTheSky()
+    {
+        Assert.That(DayNight.EnvTone(DayNight.At(0.5)), Is.EqualTo(Vector3.One));
+        var night = DayNight.EnvTone(DayNight.At(0));
+        Assert.That(night.X + night.Y + night.Z, Is.LessThan(1.0f), "a window's highlight goes dark at night");
+        Assert.That(night.Z, Is.GreaterThan(night.X));
+        var dusk = DayNight.EnvTone(DayNight.At(0.74));
+        Assert.That(dusk.X, Is.GreaterThan(dusk.Z));
+        for (int i = 0; i < DayNight.Steps; i++)
+        {
+            var t = DayNight.EnvTone(DayNight.At(DayNight.TimeOfStep(i)));
+            Assert.That(Vector3.Min(t, night), Is.EqualTo(night), $"step {i} under the night");
+            Assert.That(Vector3.Max(t, Vector3.One), Is.EqualTo(Vector3.One), $"step {i} over one");
+        }
+    }
+
     [Test]
     public void FieldTable()
     {

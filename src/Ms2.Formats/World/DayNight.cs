@@ -123,6 +123,11 @@ public static class DayNight
     public static Vector3 Sky(in State s) =>
         Vector3.Max(Vector3.Lerp(NightSky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight), NightSky);
 
+    /// <summary>The environment map highlight's tone where no light scales it (field_lit ms2_env_tone: glass and painted
+    /// highlights on per-vertex lit and unlit copies, which the client adds at full whatever the light): the sky's multiplier,
+    /// as the map pictures the sky, so it dims and warms with the backdrop and the fog. One at noon.</summary>
+    public static Vector3 EnvTone(in State s) => Sky(s);
+
     /// <summary>The lamp parts' night glow share (World.NightGlow) and the night lamp lights' dimmer (World.NightLamps): none
     /// by day, full at night, rising through dusk.</summary>
     public static float Glow(in State s) => s.Night;

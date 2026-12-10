@@ -30,7 +30,12 @@ public partial class Field
     // the ambient and sun colours SetSunAndAmbient last gave the shaders while the cycle drives them
     Color dayNightShownAmbient, dayNightShownSun;
 
-    static readonly StringName NightGlowName = "ms2_night_glow";
+    static readonly StringName NightGlowName = "ms2_night_glow", EnvToneName = "ms2_env_tone";
+    /// <summary>The ms2_env_tone the shaders hold: one unless a cycle field set it.</summary>
+    static Vector3 envToneShown = Vector3.One;
+
+    /// <summary>The environment map highlight's tone the shaders hold now (for checks).</summary>
+    public static Vector3 EnvToneShown => envToneShown;
     /// <summary>The ms2_night_glow the shaders hold (a global outlives the field): 0 unless a cycle field set it.</summary>
     static float nightGlowShown;
 
@@ -82,6 +87,7 @@ public partial class Field
         if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay))
         {
             SetNightGlow(0f);
+            SetEnvTone(Vector3.One);
             return;
         }
         dayNightOn = true;
@@ -141,6 +147,15 @@ public partial class Field
         if (!serverBackdrop) backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
         FieldLights.SetDayNight(DayNight.Lamps(s), DayNight.Glow(s));
         SetNightGlow(DayNight.Glow(s));
+        SetEnvTone(ToGodot(DayNight.EnvTone(s)));
+    }
+
+    /// <summary>Sets the environment map highlight's tone (field_lit ms2_env_tone) when it changes.</summary>
+    static void SetEnvTone(Vector3 v)
+    {
+        if (v == envToneShown) return;
+        envToneShown = v;
+        RenderingServer.GlobalShaderParameterSet(EnvToneName, v);
     }
 
     /// <summary>Sets the lamp parts' night glow (field_lit ms2_night_glow) when it changes.</summary>

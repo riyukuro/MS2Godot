@@ -157,6 +157,9 @@ uniform bool has_glow = false;
 // high end (y < 0: the whole surface); ms2_night_glow is the cycle's night share, 0 with the option off
 uniform vec4 night_glow = vec4(0.0);
 global uniform float ms2_night_glow;
+// the day and night cycle's tone for the environment map's highlight where no light scales it (a per-vertex lit copy, an
+// unlit form): the cycle's sky multiplier, one with the option off
+global uniform vec3 ms2_env_tone;
 uniform sampler2DArray flip_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int flip_slot = -1;          // 0 base, 1 dark
 uniform int flip_count = 1;
@@ -404,7 +407,15 @@ void fragment() {
 		c += ng;
 		c0 += ng;
 	}
-	// the final colour is diffuse + specular (CompositeFinalRGBColor), before the fog; the shadow does not scale it
+	// the final colour is diffuse + specular (CompositeFinalRGBColor), before the fog; the shadow does not scale it.
+	// The highlight the sun's specular left as it was (above) takes the cycle's tone (ms2_env_tone), after the glass opacity
+#ifdef LIT
+	if (per_vertex()) {
+		spec *= ms2_env_tone;
+	}
+#else
+	spec *= ms2_env_tone;
+#endif
 	c += spec;
 	c0 += spec;
 	// Height fog (mapxblock heightfog), the engine's CalculateHeightFog fragment (NiStandardMaterialNodeLibrary, MS2 patch):

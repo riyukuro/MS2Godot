@@ -118,16 +118,20 @@ public partial class DayNightCheck : Node
         string row = $"day/night check: {label} {name} time {field.DayNightTime:0.000} sun dir {d.X:0.000},{d.Y:0.000},{d.Z:0.000}"
             + $" env ambient {amb.R:0.000},{amb.G:0.000},{amb.B:0.000} clear {bg.R:0.000},{bg.G:0.000},{bg.B:0.000}";
         float glow = Field.NightGlowShown;
-        row += $" night glow {glow:0.00}";
+        var tone = Field.EnvToneShown;
+        row += $" night glow {glow:0.00} env tone {tone.X:0.000},{tone.Y:0.000},{tone.Z:0.000}";
         if (probe != null && probe.Frames > 0) row += " | " + probe.Line();
         GD.Print(row);
         rows.Add(row);
         if (off)
         {
             if (glow != 0f) Fail("the lamp parts glow with the option off");
+            if (tone != Vector3.One) Fail("the env highlight is toned with the option off");
             return;
         }
         if (Math.Abs(glow - Ms2.Formats.World.DayNight.Glow(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f) Fail($"the lamp glow at {name} is not the cycle's");
+        var want = Ms2.Formats.World.DayNight.EnvTone(Ms2.Formats.World.DayNight.At(times[index]));
+        if (!tone.IsEqualApprox(new Vector3(want.X, want.Y, want.Z))) Fail($"the env highlight tone at {name} is not the cycle's");
         if (Math.Abs(times[index] - 0.5) < 1e-6)
         {
             noonDir = d;
