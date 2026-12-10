@@ -158,6 +158,7 @@ public partial class HudScene
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (gateIdleName != null && gateLastTick != 0) gateFrameMs.Add(GateMark.Ms(gateLastTick, now));
         gateLastTick = now;
+        if (gateIdleName != null && gateFrameMs.Count == 1) StallRecorder.Step = gateIdleName;   // from the window's first timed frame
         if (gateIdleName != null) gateRender?.Sample();
         if (gateRemoteChurn) GateRemotesTick();
         if (gateChurn) GateChurn();
@@ -321,10 +322,15 @@ public partial class HudScene
     void GateIdleStart(string name)
     {
         gateIdleName = name;
+        StallRecorder.Step = "start " + name;   // the start frame (census, forced collections) is the harness's, not the window's
         gateCensus = GateCensus();   // before the mark: its allocation is not the window's
         gateIdle = GateMark.Now();
         gateFrameMs.Clear();
         gateRender?.Reset();
+        // the window's first frame is timed from here: the census and the full collections its start ran (GateLiveStart,
+        // GateRemotesStart) are the harness's, and were that frame's worst time in every window (idle 13-20 ms, the live,
+        // move and remotes windows 300-1000 ms)
+        gateLastTick = System.Diagnostics.Stopwatch.GetTimestamp();
     }
 
     /// <summary>The window's render rows (the gpu session): times (names ending in ms, recorded only) and counts, the
@@ -417,6 +423,7 @@ public partial class HudScene
 
     void GateIdleEnd()
     {
+        StallRecorder.Step = "";   // the closing census and collection are the harness's
         var m = GateMark.Now();
         var o = GateDelta(gateIdle, m);
         if (TestHooks.Env(Hook.PERF_GATE_ATTRIB) == "1")
@@ -439,6 +446,8 @@ public partial class HudScene
         gateFrameMs.Sort();
         o["frame_ms_median"] = gateFrameMs.Count == 0 ? 0 : Math.Round(gateFrameMs[gateFrameMs.Count / 2], 3);
         o["frame_ms_worst"] = gateFrameMs.Count == 0 ? 0 : Math.Round(gateFrameMs[^1], 3);
+        // nearest rank: of 300 frames, the 4th worst
+        o["frame_ms_p99"] = gateFrameMs.Count == 0 ? 0 : Math.Round(gateFrameMs[(int)Math.Ceiling(gateFrameMs.Count * 0.99) - 1], 3);
         if (gateRender != null) o["gpu"] = GateGpu();
         gateOut[gateIdleName] = o;
         gateIdleName = null;

@@ -153,6 +153,7 @@ static JsonObject Summarize(List<JsonObject> sessions)
             foreach (var k in new[] { "gc0", "gc1", "gc2", "objects", "nodes", "jit_methods", "jit_all_methods", "jit_ms" }) Add(idle + "." + k, o[k]);
             Add(idle + ".frame_median_ms", o["frame_ms_median"]);   // times: their names end in ms
             Add(idle + ".frame_worst_ms", o["frame_ms_worst"]);
+            if (o["frame_ms_p99"] is { } p99) Add(idle + ".frame_p99_ms", p99);   // absent in runs made before it
             Add(idle + ".fx_us_per_effect_ms", o["fx_us_per_effect"]);   // a time (its name ends in ms for the rule above)
         }
         double firstMs = 0, repeatMs = 0;
