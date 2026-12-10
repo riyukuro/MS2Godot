@@ -46,9 +46,12 @@ public partial class Player
     }
 
     /// <summary>PCBase::PlayAnimation (@0x14166dd20, pcbase.cpp:1521-1527) of a body sequence by name; the time to its end
-    /// is kept for EndOfSequence. A name the body has no sequence for plays nothing and never ends, as in the client: the
-    /// pc stays in the state until the server or a death moves it out. Such a name is logged once per body, so a name the
-    /// port fails to find shows up; the trigger data names two the bodies lack (Hello_A, Emotion_Surprise_A).</summary>
+    /// is kept for EndOfSequence. A name the body has no sequence for plays nothing (CAnimationManager::PlayAnimation returns
+    /// false on an invalid sequence id, animationmanager.cpp:238-244) and the body keeps the sequence it plays. Every body
+    /// sequence registers END_OF_SEQUENCE (animationcallbackmanager.cpp:163-164, 345-346) and CStateManager::OnEndOfSequence
+    /// (statemanager.cpp:510-514) hands any sequence's end to the running state, so the playing one's next end runs
+    /// EndOfSequence as the missing name's would have. Such a name is logged once per body, so a name the port fails to
+    /// find shows up; the trigger data names two the bodies lack (Hello_A, Emotion_Surprise_A).</summary>
     void PlayTriggerEmotion(string name)
     {
         triggerEmotionLeft = -1;
@@ -58,7 +61,8 @@ public partial class Player
         if (key == null)
         {
             if (MissingTriggerEmotions.Add($"{Anims.BodyDir}/{name}"))
-                Godot.GD.PushWarning($"trigger emotion: the {Anims.BodyDir} body has no sequence \"{name}\" ({Ms2.Formats.Model.BodySequences.Entry(Anims.BodyDir, name)}); the pc stays in the emotion state");
+                Godot.GD.PushWarning($"trigger emotion: the {Anims.BodyDir} body has no sequence \"{name}\" ({Ms2.Formats.Model.BodySequences.Entry(Anims.BodyDir, name)}); the playing sequence's end moves the state on");
+            triggerEmotionLeft = PlayingSequenceLeft(Anim);
             return;
         }
         PlaySequence(key, 1f, restart: true);
@@ -66,8 +70,8 @@ public partial class Player
     }
 
     /// <summary>The ridee's PlayAnimation of the name (stateemotionidle.cpp:410-414, 446-457 with m_pOwner the ridee) on the
-    /// mount's kfm, from its start, at speed 1. A kfm without the name plays nothing and never ends: the mount holds the
-    /// state, as the pc does.</summary>
+    /// mount's kfm, from its start, at speed 1. A kfm without the name plays nothing; the mount's playing sequence's end
+    /// moves the state on, as the pc body's does.</summary>
     void PlayMountTriggerEmotion(Mount m, string name)
     {
         if (string.IsNullOrEmpty(name) || m.Anim == null) return;
@@ -75,11 +79,23 @@ public partial class Player
         if (key == null)
         {
             if (MissingTriggerEmotions.Add($"{m.KfmEntry}/{name}"))
-                Godot.GD.PushWarning($"trigger emotion: the mount kfm {m.KfmEntry} has no sequence \"{name}\"; the mount stays in the emotion state");
+                Godot.GD.PushWarning($"trigger emotion: the mount kfm {m.KfmEntry} has no sequence \"{name}\"; the playing sequence's end moves the state on");
+            triggerEmotionLeft = PlayingSequenceLeft(m.Anim);
             return;
         }
         m.PlayCast(key, 1f);
         triggerEmotionLeft = m.Length(key);
+    }
+
+    /// <summary>The seconds until the sequence the player plays reaches its end (its "end" text key, which a looped sequence
+    /// passes each cycle); -1 when none plays, as a clamped sequence already past its end raises no more ends.</summary>
+    static double PlayingSequenceLeft(Godot.AnimationPlayer a)
+    {
+        if (a == null || !a.IsPlaying() || string.IsNullOrEmpty(a.CurrentAnimation)) return -1;
+        double len = a.CurrentAnimationLength, speed = System.Math.Abs(a.GetPlayingSpeed());
+        if (len <= 0 || speed <= 0) return -1;
+        double left = len - a.CurrentAnimationPosition;
+        return (left > 0 ? left : len) / speed;
     }
 
     /// <summary>The state's frame: no move (vfunc_3 is empty). When the played sequence ends, EndOfSequence (@0x1417c47d0,
