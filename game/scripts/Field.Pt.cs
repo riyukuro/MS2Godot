@@ -215,8 +215,17 @@ void sky() {
             Mirror();
         }
 
+        /// <summary>The field leaves (a field change, the scene's end) with tracing on: the encode pass's GPU resources and
+        /// the project and viewport settings go back as at <see cref="PtSet"/>(false), so the next field starts from them.</summary>
+        public override void _ExitTree() => Restore();
+
+        bool restored;
+
+        /// <summary>Puts back what the driver changed and frees the encode pass; once (turning off, then the node's exit).</summary>
         public void Restore()
         {
+            if (restored) return;
+            restored = true;
             var f = field;
             var env = f.environment;
             PathTracer.Enable(env, false);
