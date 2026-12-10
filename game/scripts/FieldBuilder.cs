@@ -690,7 +690,8 @@ public sealed partial class FieldBuilder
         var me = new ModelAsset();
         try
         {
-            var nif = NifFile.Load(spec, packs.Read(archive, entry));
+            // a model path that names a KFM reads the KFM's nif
+            var nif = NifFile.Load(spec, packs.Read(archive, KfmFile.ModelEntry(packs, archive, entry)));
             var md = ModelData.Load(nif);
             // ModelBuilder.Read's warnings, pushed by LoadAsset
             foreach (var w in md.Warnings) pa.Warnings.Add($"model {archive}/{entry}: {w}");

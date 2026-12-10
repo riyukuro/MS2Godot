@@ -104,6 +104,20 @@ public sealed class KfmFile
         catch (Exception e) when (e is IOException and not FileNotFoundException) { return Load(packs.Read(archive, kfmEntry)); }
     }
 
+    /// <summary>
+    /// The nif entry to read for the model <paramref name="entry"/> of <paramref name="archive"/>: a nif is itself, a KFM is
+    /// the nif it names, kept relative to the KFM's own folder ("..\23000056_b_robot.nif" and the like), as the npc layer joins
+    /// it. A field model path may name a KFM (an interact mesh's reactable asset: 52020001_qd's robot), which is not a nif.
+    /// </summary>
+    public static string ModelEntry(PackSet packs, string archive, string entry)
+    {
+        if (!entry.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase)) return entry;
+        var k = LoadEntry(packs, archive, entry);
+        int slash = entry.LastIndexOf('/');
+        string nif = k.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant();
+        return slash < 0 ? nif : $"{entry[..slash]}/{nif}";
+    }
+
     public static KfmFile Load(byte[] d)
     {
         using var s = new MemoryStream(d, false);
