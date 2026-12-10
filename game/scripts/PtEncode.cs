@@ -24,7 +24,7 @@ layout(rgba16f, set = 0, binding = 2) uniform restrict image2D back;
 #if MODE == 1
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
 // inv_proj: this frame's; cam: view to world; prev_vp: last frame's world to clip; prev_eye: last frame's camera position;
-// fog: near, far, bias, off; fog_color; hfog: upper, lower, density; hfog_color; bg: the clear colour (gamma), w 1 for the
+// fog: near, far, bias, off; fog_color; hfog: upper, lower, density; hfog_color; bg: the clear colour (linear), w 1 for the
 // canvas copy; acc: x 1 to start the history again, y the most frames it averages, z the brightest a new sample counts,
 // w the most frames a moving surface point averages (0: no motion vectors, the camera's motion alone)
 layout(set = 0, binding = 3, std140) uniform Frame { mat4 inv_proj; mat4 cam; mat4 prev_vp; vec4 prev_eye; vec4 fog; vec4 fog_color;
