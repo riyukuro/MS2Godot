@@ -117,6 +117,7 @@ void sky() {
         readonly uint oldSunMask;
         ShaderMaterial sky;
         Node3D lights;
+        readonly FieldLights.Copies lightCopies = new();
         bool lit;
         int lightsVersion = -1;
         // the inputs the sun and sky were last fitted from
@@ -192,11 +193,11 @@ void sky() {
             litFrom = from;
         }
 
+        /// <summary>The field's and effect lights' Godot copies follow the published rows (changed slots only).</summary>
         void Mirror()
         {
-            lights?.QueueFree();
-            field.AddChild(lights = new Node3D { Name = "PathTracedLights" });
-            FieldLights.Mirror(lights);
+            if (lights == null) field.AddChild(lights = new Node3D { Name = "PathTracedLights" });
+            FieldLights.Mirror(lights, lightCopies);
             lightsVersion = FieldLights.Version;
         }
 
