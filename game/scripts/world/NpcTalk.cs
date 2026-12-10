@@ -221,8 +221,7 @@ public sealed partial class NpcTalk : Node
     static System.Threading.Tasks.Task<NpcScriptTable> scriptsRead;
     static readonly object scriptsGate = new();
 
-    static NpcScriptTable NewScripts(PackSet packs, string language) =>
-        new NpcScriptTable(packs, new GameStrings(packs, language), e => FeatureElements.IsAvailable(packs, e));
+    static NpcScriptTable NewScripts(PackSet packs, string language) => NpcScriptTable.Load(packs, language);
 
     /// <summary>Builds the npc script table on a worker while the field builds: the first talk check (the talk key's
     /// FindTalkable, the mouse pick) reads it, and its build (every script file and the script strings) takes about half a

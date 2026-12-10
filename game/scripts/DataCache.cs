@@ -175,6 +175,8 @@ public static class DataCache
         if (PerFileTable.BuildCache(packs, s, "quest/", "quest")) built.Add("quest files");
         // the npc rows and names: every field's npc spawn and quest guide read them (after the npc files: GMS2's rows are read from them)
         if (NpcTable.BuildCache(packs, quests.Language, s)) built.Add("npc table");
+        // the npc talk scripts and their texts: every field's first talk check reads them
+        if (NpcScriptTable.BuildCache(packs, quests.Language, s)) built.Add("npc scripts");
         progress?.Invoke(phase, 0.95);
         if (Ms2.Ui.Guide.GuideTable.BuildCache(packs, s)) built.Add("guide events");
         progress?.Invoke(phase, 0.97);
