@@ -446,6 +446,8 @@ public partial class HudScene
         $"run {ownCast.Skill.Id} m{ownCast.Motion}{(ownCast.MotionDone ? "d" : "")} next {ownNext?.Skill.Id ?? 0} queued {ownQueued?.Skill.Id ?? 0} " +
         $"win i{(ownWindow.InputCombo ? 1 : 0)} si{(ownWindow.SelfInputCombo ? 1 : 0)} c{(ownWindow.Combo ? 1 : 0)} sc{(ownWindow.SelfCombo ? 1 : 0)} e{(ownWindow.Ended ? 1 : 0)} " +
         $"ended {(ownEnded ? 1 : 0)} refused {pollRefusedKey:x}:{pollRefusedSkill?.Id ?? 0}";
+    /// <summary>Harness: whether the own buff strip draws additional effect <paramref name="id"/>.</summary>
+    public bool BuffBarShowsScripted(uint id) => playerInfo?.BuffShown(id) == true;
 #endif
 
     /// <summary>The own skill state runs (<see cref="OwnSkillStateRuns"/>).</summary>
@@ -476,9 +478,6 @@ public partial class HudScene
         if (parts.Count == 1) parts.Add($"no slot holds it; without a slot: {One(new Ms2.Ui.Skills.SkillSlotState(w, skillId, 0, 0))}");
         return string.Join(", ", parts);
     }
-
-    /// <summary>Harness: whether the own buff strip draws additional effect <paramref name="id"/>.</summary>
-    public bool BuffBarShowsScripted(uint id) => playerInfo?.BuffShown(id) == true;
 
     /// <summary>Harness: the learning quest dialog no longer opens by itself (as with its game option on), so a shot of the
     /// screen centre is not covered by the next new learning quest. True when the dialog object exists.</summary>
