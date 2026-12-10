@@ -120,6 +120,8 @@ public partial class DayNightCheck : Node
         float glow = Field.NightGlowShown;
         var tone = Field.EnvToneShown;
         row += $" night glow {glow:0.00} env tone {tone.X:0.000},{tone.Y:0.000},{tone.Z:0.000}";
+        var ts = field.TimeShownCounts;
+        row += $" timed night {ts.nightShown}/{ts.night} day {ts.dayShown}/{ts.day}";
         if (probe != null && probe.Frames > 0) row += " | " + probe.Line();
         GD.Print(row);
         rows.Add(row);
@@ -127,11 +129,14 @@ public partial class DayNightCheck : Node
         {
             if (glow != 0f) Fail("the lamp parts glow with the option off");
             if (tone != Vector3.One) Fail("the env highlight is toned with the option off");
+            if (ts.night + ts.day != 0) Fail("day-only or night-only effects are taken with the option off");
             return;
         }
         if (Math.Abs(glow - Ms2.Formats.World.DayNight.Glow(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f) Fail($"the lamp glow at {name} is not the cycle's");
         var want = Ms2.Formats.World.DayNight.EnvTone(Ms2.Formats.World.DayNight.At(times[index]));
         if (!tone.IsEqualApprox(new Vector3(want.X, want.Y, want.Z))) Fail($"the env highlight tone at {name} is not the cycle's");
+        bool isNight = Ms2.Formats.World.DayNight.At(times[index]).Night >= Ms2.Formats.World.TimeShow.Threshold;
+        if (ts.nightShown != (isNight ? ts.night : 0) || ts.dayShown != (isNight ? 0 : ts.day)) Fail($"the day-only or night-only effects at {name} do not follow the hour");
         if (Math.Abs(times[index] - 0.5) < 1e-6)
         {
             noonDir = d;

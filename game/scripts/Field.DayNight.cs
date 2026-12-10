@@ -30,6 +30,11 @@ public partial class Field
     // the ambient and sun colours SetSunAndAmbient last gave the shaders while the cycle drives them
     Color dayNightShownAmbient, dayNightShownSun;
 
+    /// <summary>The field's effects that show by day or by night only (TimeShow), filled only when the cycle runs here.</summary>
+    readonly System.Collections.Generic.List<(TimeShowKind kind, Node3D fx)> timeShown = new();
+    /// <summary>Whether <see cref="timeShown"/> shows its night kinds now; null before the first apply.</summary>
+    bool? timeShownNight;
+
     static readonly StringName NightGlowName = "ms2_night_glow", EnvToneName = "ms2_env_tone";
     /// <summary>The ms2_env_tone the shaders hold: one unless a cycle field set it.</summary>
     static Vector3 envToneShown = Vector3.One;
@@ -148,6 +153,32 @@ public partial class Field
         FieldLights.SetDayNight(DayNight.Lamps(s), DayNight.Glow(s));
         SetNightGlow(DayNight.Glow(s));
         SetEnvTone(ToGodot(DayNight.EnvTone(s)));
+        ShowTimed(s.Night);
+    }
+
+    /// <summary>Shows the night-only or the day-only effects when the night share crosses TimeShow.Threshold.</summary>
+    void ShowTimed(float night)
+    {
+        bool isNight = night >= TimeShow.Threshold;
+        if (timeShownNight == isNight) return;
+        timeShownNight = isNight;
+        foreach (var (kind, fx) in timeShown) World.FieldEffects.Show(fx, TimeShow.Shown(kind, night));
+    }
+
+    /// <summary>The field's night-only and day-only effects: how many show now and how many there are (for checks).</summary>
+    public (int nightShown, int night, int dayShown, int day) TimeShownCounts
+    {
+        get
+        {
+            int ns = 0, n = 0, ds = 0, d = 0;
+            foreach (var (kind, fx) in timeShown)
+            {
+                bool shown = IsInstanceValid(fx) && fx.Visible;
+                if (kind == TimeShowKind.Night) { n++; if (shown) ns++; }
+                else { d++; if (shown) ds++; }
+            }
+            return (ns, n, ds, d);
+        }
     }
 
     /// <summary>Sets the environment map highlight's tone (field_lit ms2_env_tone) when it changes.</summary>
