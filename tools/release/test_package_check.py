@@ -175,6 +175,12 @@ class PackageCheckTest(unittest.TestCase):
         bad = self.run_check(export(self.root, "windows", extra={f"{d}/coreclr.dll": ELF}), "windows")
         self.assert_fails(bad, "coreclr.dll: not a PE image")
 
+    def test_composite_image_outside_deps_passes(self):
+        d = pc.DATA_DIR["linux"]
+        self.assertEqual([], self.run_check(export(self.root, extra={f"{d}/MS2Godot.r2r.dll": PE})))
+        bad = self.run_check(export(os.path.join(self.root, "b"), extra={f"{d}/MS2Godot.r2r.dll": b"text\n"}))
+        self.assert_fails(bad, "MS2Godot.r2r.dll: not a PE image")
+
     def test_framework_name_not_in_deps_fails(self):
         d = pc.DATA_DIR["linux"]
         bad = self.run_check(export(self.root, extra={f"{d}/System.Extra.dll": PE, f"{d}/ko/Microsoft.CodeAnalysis.resources.dll": PE}))

@@ -47,7 +47,10 @@ DATA_DIR = {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_
 # the .NET folder: the runtime (framework assemblies and native libraries), our assemblies and their packages
 OURS = ["MS2Godot.dll", "MS2Godot.deps.json", "MS2Godot.runtimeconfig.json", "GodotSharp.dll",
         "Ms2.Formats.dll", "Ms2.Swf.dll", "Ms2.Net.dll", "Ms2.Audio.dll", "Ms2.Video.dll", "Ms2.Navigation.dll",
-        "Ms2.Quest.dll", "Ms2.Avm2.dll", "Ms2.Ui.dll", "Ms2.UiGen.dll"]
+        "Ms2.Quest.dll", "Ms2.Avm2.dll", "Ms2.Ui.dll", "Ms2.UiGen.dll", "MS2Godot.r2r.dll"]
+# the machine code of MS2Godot.dll and GodotSharp.dll in one image (game/MS2Godot.csproj): made after the deps file, and
+# the runtime opens it beside the two assemblies, which name it, so it is the one .NET file MS2Godot.deps.json leaves out
+COMPOSITE = "MS2Godot.r2r.dll"
 # NuGet packages our assemblies use (their licences are in THIRD-PARTY-NOTICES.txt); Microsoft.CodeAnalysis (Roslyn)
 # falls under FRAMEWORK below
 PACKAGES = ["Maple2.File.Parser.dll", "Maple2.File.IO.dll", "Maple2.File.Flat.dll", "Maple2.PacketLib.dll",
@@ -311,7 +314,7 @@ def check(path, platform, package, tracked):
             bad.append(f"{deps.path}: no targets with the files of the publish")
         else:
             bad += [f"{p}: not named in MS2Godot.deps.json (not made by the publish)" for p in dotnet
-                    if p[len(data_dir) + 1:] not in named]
+                    if p[len(data_dir) + 1:] not in named and p[len(data_dir) + 1:] != COMPOSITE]
     need = [exe, "MS2Godot.pck", f"{data_dir}/MS2Godot.dll", f"{data_dir}/MS2Godot.deps.json",
             f"{data_dir}/GodotSharp.dll", compiler]
     if package:
