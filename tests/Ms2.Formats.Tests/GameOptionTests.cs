@@ -33,6 +33,26 @@ public class GameOptionTests
         Assert.That(GameOption.IsCurrent(Doc("<ms2/>")), Is.False);
     }
 
+    /// <summary>The client keeps the UI scale in 0.8..1.2; a window wider than 2400 lets the option go lower, down to 0.5 at 3840
+    /// (the stage stays 1920 wide), and the file may hold what was chosen. Up to 2400 wide the floor is the client's 0.8.</summary>
+    [TestCase(1024f, 0.8f)]
+    [TestCase(1920f, 0.8f)]
+    [TestCase(2400f, 0.8f)]
+    [TestCase(2560f, 0.75f)]
+    [TestCase(3000f, 0.64f)]
+    [TestCase(3840f, 0.5f)]
+    [TestCase(7680f, 0.5f)]
+    public void MinimumOptionFollowsTheWindowWidth(float width, float min) =>
+        Assert.That(GameOption.Interface.MinScaleFor(width), Is.EqualTo(min).Within(1e-5f));
+
+    [TestCase("0.6", 0.6f)]
+    [TestCase("0.3", 0.5f)]
+    [TestCase("1.5", 1.2f)]
+    [TestCase("junk", 0.8f)]
+    [TestCase("0.8", 0.8f)]
+    public void FileKeepsTheOptionDownToHalf(string text, float expected) =>
+        Assert.That(Loaded($@"<ms2><interface UIScale=""{text}""/></ms2>").InterfaceOption.UIScale, Is.EqualTo(expected).Within(1e-5f));
+
     [Test]
     public void ReadHelpersFollowTinyXml()
     {

@@ -23,6 +23,8 @@ public class GameOptionDialogTests
         public void SetSelected(string n, bool v) => Selected[n] = v;
         public float? GetValue(string n) => Values.TryGetValue(n, out var v) ? v : null;
         public void SetValue(string n, float v) => Values[n] = v;
+        public readonly Dictionary<string, (float Min, float Max)> Ranges = new();
+        public void SetRange(string n, float min, float max) => Ranges[n] = (min, max);
         public int? GetSelectedIndex(string n) => Index.TryGetValue(n, out var v) ? v : null;
         public void SetSelectedIndex(string n, int v) => Index[n] = v;
         public string GetText(string n) => Text.TryGetValue(n, out var v) ? v : null;
@@ -136,6 +138,8 @@ public class GameOptionDialogTests
         public void SetMouseControl(bool on) => Log.Add("mouse " + on);
         public void ResetUiLayout() => Log.Add("layout");
         public void UiScaleChanged(float s) => Log.Add("uiscale " + s);
+        public float MinUi = GameOption.Interface.ClientMinScale;
+        public float MinUiScale => MinUi;
         public void ApplyStatus(GameOption.Status s) => Log.Add("status");
         public void SendRideMode(bool d) => Log.Add("ride " + d);
     }
@@ -609,6 +613,25 @@ public class GameOptionDialogTests
         public void Put(int skillId, int itemId, long itemUid, int page, int slot) => Calls.Add($"put {skillId},{itemId},{itemUid},{page},{slot}");
         public void Refresh() => Calls.Add("refresh");
         public void UpdateModifiedKeys() => Calls.Add("modified");
+    }
+
+    /// <summary>The Interface page's UI scale slider counts 200 - option * 100 and the movie's own range is 80..120 (option 1.2..0.8).
+    /// A window wide enough for a smaller option (the host's MinUiScale) raises the maximum before the value is set, so the
+    /// value is not cut to the movie's range; an ordinary window leaves 80..120 and every option in it as it was.</summary>
+    [TestCase(0.8f, 0.8f, 120f, 120f)]
+    [TestCase(0.8f, 1.1f, 120f, 90f)]
+    [TestCase(0.5f, 0.5f, 150f, 150f)]
+    [TestCase(0.5f, 1.0f, 150f, 100f)]
+    [TestCase(0.64f, 0.65f, 135f, 135f)]
+    public void InterfaceSliderReachesTheWindowsSmallestOption(float minUi, float option, float max, float value)
+    {
+        var h0 = new FakeHost { MinUi = minUi };
+        h0.Opt.InterfaceOption.UIScale = option;
+        var (d, h) = Open(h0);
+        d.Call("OnOpenTab", 2);
+        d.Call("OnTabInit", 2);
+        Assert.That(h.T.Ranges["m_sliderUI"], Is.EqualTo((80f, max)));
+        Assert.That(h.T.Values["m_sliderUI"], Is.EqualTo(value).Within(1e-3f));
     }
 
     static (GameOptionDialog, FakeHost, TrackingKeys, FakeSlots, OptionPage) OpenInput(int tab = 8)

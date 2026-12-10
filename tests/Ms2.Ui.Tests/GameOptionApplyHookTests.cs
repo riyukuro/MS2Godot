@@ -193,8 +193,8 @@ public sealed class GameOptionApplyHookTests
         Assert.That(cur, Is.EqualTo(0.9f).Within(1e-5f));
         Assert.That(GameOption.Interface.TryUpdateScale(ref cur, 0.9f), Is.False, "repeat of same scale must not trigger relayout");
         Assert.That(GameOption.Interface.TryUpdateScale(ref cur, 0.5f), Is.True);
-        Assert.That(cur, Is.EqualTo(0.8f).Within(1e-5f), "clamped to 0.8 minimum");
-        Assert.That(GameOption.Interface.TryUpdateScale(ref cur, 0.4f), Is.False, "both clamp to 0.8 (no real change)");
+        Assert.That(cur, Is.EqualTo(0.5f).Within(1e-5f), "0.5 is the smallest option; a window narrower than 3840 applies it no lower than UiScale.MinOption");
+        Assert.That(GameOption.Interface.TryUpdateScale(ref cur, 0.4f), Is.False, "both clamp to 0.5 (no real change)");
         Assert.That(GameOption.Interface.TryUpdateScale(ref cur, 2.0f), Is.True);
         Assert.That(cur, Is.EqualTo(1.2f).Within(1e-5f), "clamped to 1.2 maximum");
     }

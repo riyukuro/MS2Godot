@@ -108,6 +108,14 @@ public sealed class GameOptionController : UiController, IOptionTab
         if (Child(name) is { } c) Host.Set(c, "value", (double)value);
     }
 
+    /// <summary>ASSlider minimum and maximum (the maximum first, so a value above the movie's own range is kept).</summary>
+    public void SetRange(string name, float minimum, float maximum)
+    {
+        if (Child(name) is not { } c) return;
+        Host.Set(c, "maximum", (double)maximum);
+        Host.Set(c, "minimum", (double)minimum);
+    }
+
     /// <summary>ASDropdownMenu::GetSelectedIndex.</summary>
     public int? GetSelectedIndex(string name) => Child(name) is { } c ? Rt.ToInt32(Host.Get(c, "selectedIndex")) : null;
 

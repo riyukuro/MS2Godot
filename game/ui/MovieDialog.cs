@@ -149,7 +149,7 @@ public partial class MovieDialog : Node2D
 
     /// <summary>The UI scale option this movie is drawn with (<see cref="UiController.StageOption"/>): the player's
     /// <see cref="UiScale.OptionScale"/> for most movies.</summary>
-    float Option(Vector2 window) => stageController.StageOption(window.X, UiScale.ViewportFactor(window.X), UiScale.OptionScale);
+    float Option(Vector2 window) => stageController.StageOption(window.X, UiScale.ViewportFactor(window.X), UiScale.EffectiveOption(window.X));
 
     void Resize(Vector2 window)
     {

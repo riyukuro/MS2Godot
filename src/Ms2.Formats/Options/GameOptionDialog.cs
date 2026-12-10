@@ -19,6 +19,8 @@ public interface IOptionTab
     void SetSelected(string name, bool selected);
     float? GetValue(string name);
     void SetValue(string name, float value);
+    /// <summary>ASSlider minimum / maximum. A tab without sliders of its own ranges ignores it.</summary>
+    void SetRange(string name, float minimum, float maximum) { }
     int? GetSelectedIndex(string name);
     void SetSelectedIndex(string name, int index);
     string GetText(string name);
@@ -274,6 +276,9 @@ public interface IGameOptionDialogHost
     /// <summary>CGameOptionInterface::vfunc_11 (@0x141256b50): CUIService::FUN_141adbe00(scale, 0), and when the scale
     /// changed, UISwfEntityManager::vfunc_6.</summary>
     void UiScaleChanged(float scale);
+    /// <summary>The smallest UI scale option the window lets apply (UiScale.MinOption): 0.8 on every window up to 2400 wide, then
+    /// lower, down to 0.5 at 3840. The Interface page's slider reaches as far as this.</summary>
+    float MinUiScale => GameOption.Interface.ClientMinScale;
     /// <summary>CGameOptionStatus::vfunc_10's hud side (@0x14125ae50): the upper hp bar (0x4e3d) and the exp bars
     /// (0x4e27, 0x4f66) follow the switches.</summary>
     void ApplyStatus(GameOption.Status state);
@@ -784,6 +789,9 @@ public sealed class InterfaceOptionPage : OptionPage
         Tab.SetSelected("m_showDamageMeter", State.EnableIndividualDamageMeter);
         Tab.SetEnabled("m_showChaosDamageMeter", State.ChaosDamageMeterAllowed);
         Tab.SetSelected("m_showChaosDamageMeter", State.EnableChaosDamageMeter);
+        // the slider counts 200 - option * 100 in steps of 5 (movie range 80..120); a wide window raises its maximum
+        float sliderMax = MathF.Floor((200.0f - Host.MinUiScale * 100.0f + 1e-3f) / 5.0f) * 5.0f;
+        Tab.SetRange("m_sliderUI", 80.0f, MathF.Max(120.0f, sliderMax));
         Tab.SetValue("m_sliderUI", 200.0f - State.UIScale * 100.0f);
         Tab.SetValue("m_damageTextScaleStep", State.DamageTextScaleStep);
         Tab.SetValue("m_damageEffectAlphaStep", State.DamageEffectAlpha);
