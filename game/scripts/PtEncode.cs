@@ -126,7 +126,8 @@ void main() {
     Rid ubo, back;
     Vector2I backSize;
     int setup, ping;
-    bool wasActive, havePrev;
+    // restart: the textures were made again at a new size (in either callback; the post opaque one starts the history again)
+    bool wasActive, havePrev, restart;
     readonly object gate = new();
     // the frame values: 3 matrices then 7 vectors (the Frame block); the main thread's part (Set) in fogIn
     readonly float[] frame = new float[Floats];
@@ -251,15 +252,17 @@ void main() {
 
     Rid sampler;
 
-    /// <summary>The pass's own textures at <paramref name="size"/> (none at size 0): the canvas copy and the two histories.</summary>
-    bool Textures(Vector2I size)
+    /// <summary>The pass's own textures at <paramref name="size"/> (none at size 0): the canvas copy and the two histories.
+    /// New ones at a new size set <see cref="restart"/>: the pre opaque callback, which runs first, makes them.</summary>
+    void Textures(Vector2I size)
     {
-        if (back.IsValid && backSize == size) return false;
+        if (back.IsValid && backSize == size) return;
         sets.Clear();
         foreach (var r in new[] { back, hist[0], hist[1], dist[0], dist[1], sampler }) if (r.IsValid) rd.FreeRid(r);
         back = hist[0] = hist[1] = dist[0] = dist[1] = sampler = default;
         backSize = size;
-        if (size.X < 1) return true;
+        if (size.X < 1) return;
+        restart = true;
         Rid Make(RenderingDevice.DataFormat format) => rd.TextureCreate(new RDTextureFormat
         {
             Format = format, Width = (uint)size.X, Height = (uint)size.Y,
@@ -272,7 +275,6 @@ void main() {
             dist[i] = Make(RenderingDevice.DataFormat.R32Sfloat);
         }
         sampler = rd.SamplerCreate(new RDSamplerState());   // nearest, clamped: the shader fetches texels
-        return true;
     }
 
     void Run(int mode, Vector2I size, Rid set)
@@ -311,7 +313,7 @@ void main() {
             Array.Copy(fogIn, 0, frame, 52, fogIn.Length);
             canvas = fogIn[19] > 0.5f;
         }
-        bool fresh = Textures(size);
+        Textures(size);
         if (effectCallbackType == (int)EffectCallbackTypeEnum.PreOpaque)
         {
             if (canvas) Run(0, size, UniformSet(0, color, default));
@@ -329,7 +331,8 @@ void main() {
         Mat(frame, 32, prevVp);
         frame[48] = prevEye.X; frame[49] = prevEye.Y; frame[50] = prevEye.Z; frame[51] = 0;
         // a new start (tracing just began, the size changed, no last frame) averages from this frame
-        frame[72] = fresh || !wasActive || !havePrev ? 1 : 0;
+        frame[72] = restart || !wasActive || !havePrev ? 1 : 0;
+        restart = false;
         if (frame[72] > 0) System.Threading.Interlocked.Increment(ref Restarts);
         frame[73] = MaxFrames;
         frame[74] = Brightest;
