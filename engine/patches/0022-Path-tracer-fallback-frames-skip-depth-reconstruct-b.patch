@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:38:31 -0600
+Subject: [PATCH] Path tracer: fallback frames skip depth reconstruct, bundle
+ failures end tracing
+
+A raster fallback frame (hit groups still compiling, or no pipeline) kept
+the previous traced frame's depth reconstruct request; clear it as the
+path-tracing-off branch does. A missing base shader or a failed hit
+binding table now marks the pipeline unavailable for the session instead
+of retrying every frame.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../forward_clustered/render_forward_clustered_pt.cpp       | 3 +++
+ .../forward_clustered/scene_shader_raytracing.cpp           | 6 ++++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+index 35fde95d..f4452127 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+@@ -304,6 +304,9 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 		// The cull skipped positional shadows for the path tracer, so this frame has directional shadows only.
+ 		// Same when the driver could not build the ray tracing pipeline at all (pathtracing_is_used is false from the
+ 		// next frame on).
++		if (rb_data.is_valid()) {
++			rb->set_depth_reconstruct_requested(false);
++		}
+ 		RenderForwardClustered::_render_scene(p_render_data, p_default_bg_color);
+ 		return;
+ 	}
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+index be56bfe8..7dc3038f 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+@@ -1152,6 +1152,8 @@ const SceneShaderRaytracing::PipelineBundle &SceneShaderRaytracing::ensure_pipel
+ 
+ bool SceneShaderRaytracing::_build_initial_bundle(uint32_t p_rt_flags, PipelineBundle &r_bundle) {
+ 	if (!r_bundle.base_shader.is_valid()) {
++		pipeline_unavailable = true;
++		ERR_PRINT(vformat("RT: no base shader for variant 0x%x; path tracing is off for this session, views rasterize.", p_rt_flags));
+ 		return false;
+ 	}
+ 
+@@ -1192,6 +1194,8 @@ bool SceneShaderRaytracing::_build_initial_bundle(uint32_t p_rt_flags, PipelineB
+ 	RID new_sbt = RD::get_singleton()->hit_sbt_create(new_pipeline, sbt_size);
+ 	if (new_sbt.is_null()) {
+ 		RD::get_singleton()->free_rid(new_pipeline);
++		pipeline_unavailable = true;
++		ERR_PRINT(vformat("RT: hit shader binding table creation failed for variant 0x%x; path tracing is off for this session, views rasterize.", p_rt_flags));
+ 		return false;
+ 	}
+ 	RD::get_singleton()->set_resource_name(new_sbt, String("RT Hit SBT initial [flags=") + itos(p_rt_flags) + "]");
+@@ -1200,6 +1204,8 @@ bool SceneShaderRaytracing::_build_initial_bundle(uint32_t p_rt_flags, PipelineB
+ 	if (!sbt_range) {
+ 		RD::get_singleton()->free_rid(new_sbt);
+ 		RD::get_singleton()->free_rid(new_pipeline);
++		pipeline_unavailable = true;
++		ERR_PRINT(vformat("RT: hit shader binding table range allocation failed for variant 0x%x; path tracing is off for this session, views rasterize.", p_rt_flags));
+ 		return false;
+ 	}
+ 
+-- 
+2.56.1
+

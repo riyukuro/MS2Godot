@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:39:19 -0600
+Subject: [PATCH] Forward+: create the OIT resolve shader on first use
+
+The weighted-blended OIT composite shader, version and pipeline were made
+in the renderer constructor on every Forward+ start. Make them on the
+first OIT composite and free them only if they were made.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../render_forward_clustered.cpp              | 53 +++++++++++--------
+ .../render_forward_clustered.h                |  1 +
+ 2 files changed, 31 insertions(+), 23 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index 37ee7735..b29f7f5a 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -112,7 +112,34 @@ RID RenderForwardClustered::RenderBufferDataForwardClustered::get_oit_fb() {
+ 	return FramebufferCacheRD::get_singleton()->get_cache_multiview(1, accum, reveal, depth);
+ }
+ 
++void RenderForwardClustered::_ensure_oit_resolve() {
++	// Made on the first OIT composite: projects without blend_oit materials never compile it.
++	if (oit_resolve.shader_version.is_valid()) {
++		return;
++	}
++	Vector<String> modes;
++	modes.push_back("\n");
++	oit_resolve.shader.initialize(modes);
++	oit_resolve.shader_version = oit_resolve.shader.version_create();
++
++	// Composite is a premultiplied blend onto the color buffer.
++	RD::PipelineColorBlendState::Attachment ba;
++	ba.enable_blend = true;
++	ba.color_blend_op = RD::BLEND_OP_ADD;
++	ba.alpha_blend_op = RD::BLEND_OP_ADD;
++	ba.src_color_blend_factor = RD::BLEND_FACTOR_ONE;
++	ba.dst_color_blend_factor = RD::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
++	ba.src_alpha_blend_factor = RD::BLEND_FACTOR_ZERO;
++	ba.dst_alpha_blend_factor = RD::BLEND_FACTOR_ONE;
++	RD::PipelineColorBlendState blend_state;
++	blend_state.attachments.push_back(ba);
++
++	oit_resolve.pipeline.setup(oit_resolve.shader.version_get_shader(oit_resolve.shader_version, 0), RD::RENDER_PRIMITIVE_TRIANGLES, RD::PipelineRasterizationState(), RD::PipelineMultisampleState(), RD::PipelineDepthStencilState(), blend_state, 0);
++}
++
+ void RenderForwardClustered::_composite_oit(Ref<RenderBufferDataForwardClustered> p_rb_data) {
++	_ensure_oit_resolve();
++
+ 	RID accum = p_rb_data->get_oit_accum();
+ 	RID reveal = p_rb_data->get_oit_reveal();
+ 	RID dest_fb = p_rb_data->get_color_only_fb();
+@@ -5483,28 +5510,6 @@ RenderForwardClustered::RenderForwardClustered() {
+ 		shadow_sampler = RD::get_singleton()->sampler_create(sampler);
+ 	}
+ 
+-	/* OIT resolve */
+-	{
+-		Vector<String> modes;
+-		modes.push_back("\n");
+-		oit_resolve.shader.initialize(modes);
+-		oit_resolve.shader_version = oit_resolve.shader.version_create();
+-
+-		// Composite is a premultiplied blend onto the color buffer.
+-		RD::PipelineColorBlendState::Attachment ba;
+-		ba.enable_blend = true;
+-		ba.color_blend_op = RD::BLEND_OP_ADD;
+-		ba.alpha_blend_op = RD::BLEND_OP_ADD;
+-		ba.src_color_blend_factor = RD::BLEND_FACTOR_ONE;
+-		ba.dst_color_blend_factor = RD::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+-		ba.src_alpha_blend_factor = RD::BLEND_FACTOR_ZERO;
+-		ba.dst_alpha_blend_factor = RD::BLEND_FACTOR_ONE;
+-		RD::PipelineColorBlendState blend_state;
+-		blend_state.attachments.push_back(ba);
+-
+-		oit_resolve.pipeline.setup(oit_resolve.shader.version_get_shader(oit_resolve.shader_version, 0), RD::RENDER_PRIMITIVE_TRIANGLES, RD::PipelineRasterizationState(), RD::PipelineMultisampleState(), RD::PipelineDepthStencilState(), blend_state, 0);
+-	}
+-
+ 	{
+ 		Vector<String> modes;
+ 		modes.push_back("\n");
+@@ -5627,7 +5632,9 @@ RenderForwardClustered::~RenderForwardClustered() {
+ 	RD::get_singleton()->free_rid(best_fit_normal.pipeline);
+ 	RD::get_singleton()->free_rid(best_fit_normal.texture);
+ 	best_fit_normal.shader.version_free(best_fit_normal.shader_version);
+-	oit_resolve.shader.version_free(oit_resolve.shader_version);
++	if (oit_resolve.shader_version.is_valid()) {
++		oit_resolve.shader.version_free(oit_resolve.shader_version);
++	}
+ 
+ 	RD::get_singleton()->free_rid(dfg_lut.pipeline);
+ 	RD::get_singleton()->free_rid(dfg_lut.texture);
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+index 9c2855dd..22268fe8 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+@@ -225,6 +225,7 @@ protected:
+ 		PipelineCacheRD pipeline;
+ 	} oit_resolve;
+ 
++	void _ensure_oit_resolve();
+ 	void _composite_oit(Ref<RenderBufferDataForwardClustered> p_rb_data);
+ 
+ 	enum PassMode {
+-- 
+2.56.1
+
