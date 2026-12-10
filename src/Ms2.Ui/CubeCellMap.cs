@@ -203,30 +203,12 @@ public sealed class CubeCellMap : ICubeCells
         return false;
     }
 
-    /// <summary>
-    /// FUN_1410b8790 (@0x1410b8790, :563-587): the cube a build at <paramref name="cell"/> stands on. Down from the cell for up
-    /// to the height + 1 cells with an owner (20 + 1 without), the first key with a cube that is either in a massive
-    /// construction (<paramref name="massive"/>, FUN_1408a07b0) or has a group (field50) stops the search; the cube at that
-    /// cell, else at the start cell when none stopped it.
-    /// STILL-OPEN: HasCubeAtKey's removal timers (f1f8, FUN_1410d2f40 here) are not kept.
-    /// </summary>
+    /// <summary>FUN_1410b8790 (@0x1410b8790, :563-587): <see cref="SupportCell"/>, then the cube at that cell
+    /// (the function's GetCubeAtCell).</summary>
     public bool TrySupportCube((int X, int Y, int Z) cell, bool massive, out CubeTraits t, out (int X, int Y, int Z) at)
     {
-        int maxDrop = Owner != 0 ? Height : 20;
-        var hit = cell;
-        var pt = cell;
-        int drop = 0;
-        while (drop++ <= maxDrop)
-        {
-            if (traits.TryGetValue(CubeCell.Key(pt.X, pt.Y, pt.Z), out var c) && (massive || c.Group != 0))
-            {
-                hit = pt;
-                break;
-            }
-            pt.Z--;
-        }
-        at = hit;
-        return TryCubeAtCell(hit, out t);
+        at = SupportCell(cell, massive);
+        return TryCubeAtCell(at, out t);
     }
 
     /// <summary>
@@ -235,7 +217,7 @@ public sealed class CubeCellMap : ICubeCells
     /// key of a map cube (f2b8, FUN_1410d2f40 :1155-1160) whose cube GetCubeByKey finds (in f98, not away in f1f8, :617-624)
     /// and that is in a massive construction (<paramref name="massive"/>, FUN_1408a07b0) or has a group (field50) stops the
     /// search. Returns that cell, else <paramref name="cell"/>; the function's GetCubeAtCell of it is the caller's
-    /// (<see cref="HasCubeAtKey"/>). <see cref="TrySupportCube"/> leaves out the f2b8 and away tests.
+    /// (<see cref="HasCubeAtKey"/>, <see cref="TrySupportCube"/>).
     /// </summary>
     public (int X, int Y, int Z) SupportCell((int X, int Y, int Z) cell, bool massive)
     {

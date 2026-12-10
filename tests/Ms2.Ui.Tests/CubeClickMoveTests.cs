@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
+using System.Xml.Linq;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using NUnit.Framework;
 using static Ms2.Ui.Tests.CubeLiftStepTests;
@@ -123,5 +126,21 @@ public class CubeClickMoveTests
         Assert.That(map.SupportCell((30, 30, 2), massive: false), Is.EqualTo((30, 30, 2)), "nothing under it: the start cell");
         Assert.That(map.SendAway(CubeCell.Key(11, 11, 0), 0, 0), Is.True);
         Assert.That(map.SupportCell((11, 11, 3), massive: false), Is.EqualTo((11, 11, 3)), "an away cube is no support");
+    }
+
+    [Test]
+    public void TheHeightLimitInAMassiveConstructionCountsFromTheMapCubeUnderAPlacedStack()
+    {
+        var map = Plot().Cubes;
+        for (int z = 1; z <= 3; z++)
+            Assert.That(map.Place(CubeCell.Key(11, 11, z), new CubeItemInfo { ItemId = 50100001, InstanceId = 2 + z, Count = 1 }, _ => true, group: 0), Is.True);
+        var table = new UgcMapTable(new Dictionary<int, XDocument>
+        {
+            [2000062] = XDocument.Parse("<ugcmap><group no=\"1\" sellType=\"0\" heightLimit=\"3\"/></ugcmap>"),
+        });
+        // FUN_1410d2590 -> FUN_1410b8790: a placed cube is no map cube (f2b8), so the search passes the stack and stops at the
+        // ground cube at z 0 (kind 1, no lowering): 0 + 3 < 4
+        Assert.That(map.HeightOk((11, 11, 4), 1, 7, false, craftMode: 0, massive: true, table, 2000062), Is.False);
+        Assert.That(map.HeightOk((11, 11, 3), 1, 7, false, craftMode: 0, massive: true, table, 2000062), Is.True);
     }
 }
