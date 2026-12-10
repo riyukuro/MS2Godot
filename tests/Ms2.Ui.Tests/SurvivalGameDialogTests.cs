@@ -281,4 +281,143 @@ public class SurvivalGameDialogTests
         Assert.That(p.Op, Is.EqualTo(Outbound.SpectateMushtopia));
         Assert.That(Bytes(p), Is.EqualTo(new byte[] { 0, 8, 7, 6, 5, 4, 3, 2, 1 }));
     }
+
+    sealed class ObserverRig
+    {
+        public UiHost Host;
+        public SurvivalObserverDialogController C;
+        public readonly List<string> Calls = new();
+        public readonly List<string> Notices = new();
+        public (string Text, Action Ok)? Asked;
+        public long Now = 1000;
+        public int Field = 2000;
+        public bool Observing = true;
+        public string Message => Rt.ToString(Host.Get(Host.Child("m_gameMessage"), "text"));
+        public string Target => Rt.ToString(Host.Get(Host.Entity, "m_targetName"));
+    }
+
+    static ObserverRig OpenObserver(bool load = true)
+    {
+        var (packs, src) = Data();
+        var model = new UiModel(new GameTables(packs, "en"));
+        var r = new ObserverRig();
+        r.C = new SurvivalObserverDialogController
+        {
+            CommonByKey = k => "<" + k + ">",
+            Notice = r.Notices.Add,
+            AskExit = (t, ok) => r.Asked = (t, ok),
+            Stop = () => r.Calls.Add("stop"),
+            Leave = () => r.Calls.Add("leave"),
+            NowMs = () => r.Now,
+            FieldId = () => r.Field,
+            Observing = () => r.Observing,
+        };
+        r.C.OnOpen(Killer);
+        if (load) r.Host = Load(r.C, model, src);
+        return r;
+    }
+
+    [Test]
+    [GameData]
+    public void TheObserverHudNamesTheWatchedPlayerOnLoad()
+    {
+        var r = OpenObserver();
+        Assert.That(r.Target, Is.EqualTo(Killer), "initData(name) on the load");
+        Assert.That(r.Message, Is.Empty);
+        r.C.ChangePlayerName(Other);
+        Assert.That(r.Target, Is.EqualTo(Other));
+        Assert.That(r.C.PlayerName, Is.EqualTo(Other));
+    }
+
+    [Test]
+    [GameData]
+    public void EscAsksAndOkStopsWatchingThenLeaves()
+    {
+        var r = OpenObserver();
+        Assert.That(r.C.EscapeKey(), Is.True, "the observer HUD takes the Esc");
+        Assert.That(r.Asked?.Text, Is.EqualTo("<" + SurvivalObserverDialogController.ExitKey + ">"));
+        Assert.That(r.Calls, Is.Empty, "nothing is sent before the box's OK");
+        r.Asked!.Value.Ok();
+        Assert.That(r.Calls, Is.EqualTo(new[] { "stop", "leave" }));
+    }
+
+    [Test]
+    [GameData]
+    public void AClosedObserverHudLetsTheEscGo()
+    {
+        var r = OpenObserver();
+        r.C.Close();
+        Assert.That(r.C.IsOpen, Is.False);
+        Assert.That(r.C.EscapeKey(), Is.False);
+        Assert.That(r.Asked, Is.Null);
+    }
+
+    [Test]
+    [GameData]
+    public void TheGameFinishStartsTheLeaveTimerOnce()
+    {
+        var r = OpenObserver();
+        r.C.OnGameFinish(localIn: true);
+        Assert.That(r.C.LeaveTimerOn, Is.True);
+        Assert.That(r.Message, Is.EqualTo("<" + SurvivalObserverDialogController.SquadFinishKey + ">"), "the own squad still in: the HUD message");
+        Assert.That(r.Notices, Is.Empty);
+        r.Now += SurvivalObserverDialogController.LeaveDelayMs - 1;
+        r.C.Tick();
+        Assert.That(r.Calls, Is.Empty, "not due yet");
+        r.Now += 1;
+        r.C.Tick();
+        r.C.Tick();
+        Assert.That(r.Calls, Is.EqualTo(new[] { "leave" }), "the due timer leaves once, without the stop");
+        Assert.That(r.C.LeaveTimerOn, Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void TheGameFinishWithoutTheOwnSquadIsANotice()
+    {
+        var r = OpenObserver();
+        r.C.OnGameFinish(localIn: false);
+        Assert.That(r.Notices, Is.EqualTo(new[] { "<" + SurvivalObserverDialogController.FinishKey + ">" }));
+        Assert.That(r.Message, Is.Empty);
+        Assert.That(r.C.LeaveTimerOn, Is.True);
+    }
+
+    [Test]
+    [GameData]
+    public void AFieldChangeOrTheObserverStateEndingClosesTheHud()
+    {
+        var moved = OpenObserver();
+        moved.Field = 2001;
+        moved.C.Tick();
+        Assert.That(moved.C.IsOpen, Is.False, "a field other than the one it opened on");
+        var back = OpenObserver();
+        back.Observing = false;
+        back.C.Tick();
+        Assert.That(back.C.IsOpen, Is.False, "the local player left the observer state");
+        var stays = OpenObserver();
+        stays.C.Tick();
+        Assert.That(stays.C.IsOpen, Is.True);
+    }
+
+    [Test]
+    [GameData]
+    public void AFinishOnAClosedObserverHudDoesNothing()
+    {
+        var r = OpenObserver();
+        r.C.Close();
+        r.C.OnGameFinish(localIn: false);
+        r.Now += SurvivalObserverDialogController.LeaveDelayMs * 2;
+        r.C.Tick();
+        Assert.That(r.Notices, Is.Empty);
+        Assert.That(r.Calls, Is.Empty);
+        Assert.That(r.C.LeaveTimerOn, Is.False);
+    }
+
+    [Test]
+    public void TheStopRequestIsModeThree()
+    {
+        var p = new SpectateMushtopiaStop();
+        Assert.That(p.Op, Is.EqualTo(Outbound.SpectateMushtopia));
+        Assert.That(Bytes(p), Is.EqualTo(new byte[] { 3 }));
+    }
 }

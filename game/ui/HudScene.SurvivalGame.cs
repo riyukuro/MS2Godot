@@ -11,7 +11,9 @@ namespace Ms2Godot.Ui;
 /// survivalgameresultdialog.cpp): the game start (Survival 0x13) opens the kill log HUD UISurvivalKillLogDialog (0x4fc5), the kill
 /// feed (0x19) and the counts (0x1a, 0x1b) update it, the game finish (0x14) and a field change close it, and the result (0x11)
 /// opens UISurvivalGameResultDialog (0x4fc4). Both controllers are kept for the session (the client registers one object of each),
-/// so a kill that comes before the HUD's movie waits in it.
+/// so a kill that comes before the HUD's movie waits in it. While the game is on and the local player is in the observer state
+/// (SpectateMushtopia 0x11A mode 1, <see cref="OnSpectateMushtopia"/>), the watch HUD UISurvivalObserverDialog (0x4fc6) is open
+/// (survivalobserverdialog.cpp).
 /// </summary>
 public partial class HudScene
 {
@@ -19,12 +21,18 @@ public partial class HudScene
     MovieDialog survivalKillLogMovie;
     SurvivalGameResultDialogController survivalResult;
     MovieDialog survivalResultMovie;
+    SurvivalObserverDialogController survivalObserver;
+    MovieDialog survivalObserverMovie;
+    long survivalObserverTarget;      // the watched character id the observer HUD names
     Action unwatchSurvivalGame;
+    MapleSurvivalManager survivalObserverOwner;
 
     /// <summary>The kill log while open, for checks.</summary>
     public SurvivalKillLogDialogController SurvivalKillLog => survivalKillLog is { IsClosed: false } && survivalKillLogMovie != null ? survivalKillLog : null;
     /// <summary>The result window while open, for checks.</summary>
     public SurvivalGameResultDialogController SurvivalResult => survivalResult is { IsClosed: false } && survivalResultMovie != null ? survivalResult : null;
+    /// <summary>The observer HUD while open, for checks.</summary>
+    public SurvivalObserverDialogController SurvivalObserver => survivalObserver is { IsOpen: true } && survivalObserverMovie != null ? survivalObserver : null;
 
     void WatchSurvivalGame(MapleSurvivalManager m)
     {
@@ -51,8 +59,10 @@ public partial class HudScene
             m.KillCountsChanged -= onCounts;
             DropSurvivalMovie(ref survivalKillLogMovie);
             DropSurvivalMovie(ref survivalResultMovie);
+            DropSurvivalMovie(ref survivalObserverMovie);
             survivalKillLog = null;
             survivalResult = null;
+            survivalObserver = null;
         };
     }
 
@@ -117,10 +127,12 @@ public partial class HudScene
         c.OnGameStart();
     }
 
-    /// <summary>Observer_OnGameFinish (mode 0x14, survivalobserverdialog.cpp:204-214): CloseGameHud.</summary>
+    /// <summary>Observer_OnGameFinish (mode 0x14, survivalobserverdialog.cpp:204-214): CloseGameHud, then the open observer HUD's
+    /// OnGameFinish (the leave timer and the finish text).</summary>
     void OnSurvivalGameFinish(bool localIn)
     {
         CloseSurvivalGameHud();
+        survivalObserver?.OnGameFinish(localIn);
     }
 
     /// <summary>UISurvivalKillLogDialog::CloseGameHud (survivalkilllogdialog.cpp:68-78): the game is off and the kill log closes.
@@ -133,11 +145,75 @@ public partial class HudScene
     }
 
     /// <summary>UISurvivalKillLogDialog::vfunc_72 each frame (survivalkilllogdialog.cpp:153-172): a field other than the one the HUD
-    /// opened on closes the game HUD.</summary>
+    /// opened on closes the game HUD; while the game is on, the local player in the observer state opens the observer HUD. Then the
+    /// observer HUD's own vfunc_72 (survivalobserverdialog.cpp:139-156). No allocation.</summary>
     void SurvivalGameTick()
     {
         if (survivalKillLog == null) return;
-        if (SurvivalKillLog != null && (SurvivalFieldId is not int fid || fid != survivalKillLog.FieldId)) CloseSurvivalGameHud();
+        if (SurvivalKillLog != null)
+        {
+            if (SurvivalFieldId is not int fid || fid != survivalKillLog.FieldId) CloseSurvivalGameHud();
+            else if (survivalKillLog.InGame && SurvivalLocalObserving() && survivalObserver is not { IsOpen: true }) OpenSurvivalObserver();
+        }
+        if (survivalObserver is not { IsOpen: true } o) return;
+        o.Tick();
+        if (o.IsOpen) SurvivalObserverFollowTarget(o);
+    }
+
+    /// <summary>PCBase::GetCurStateId() == 0x3f for the local player.</summary>
+    bool SurvivalLocalObserving() => player != null && IsInstanceValid(player) && player.State == Player.MoveState.Observer;
+
+    /// <summary>OpenDialog(0x4fc6) and its vfunc_65: named after the local player's killer (the result window's watch target).</summary>
+    void OpenSurvivalObserver()
+    {
+        var c = EnsureSurvivalObserver(Survival);
+        c.OnOpen(survivalKillLog?.KillerName ?? "");
+        survivalObserverTarget = survivalKillLog?.KillerId ?? 0;
+        DropSurvivalMovie(ref survivalObserverMovie);
+        survivalObserverMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        uiRoot.AddChild(survivalObserverMovie);
+    }
+
+    /// <summary>The observer HUD names the player actually watched: the restore keeps the killer's name after a switch (Space, the
+    /// server's pick or the kill follow), which shows the wrong player, so a target change renames it (ChangePlayerName, GMS
+    /// 0x89cb90). The lookup runs only on a change.</summary>
+    void SurvivalObserverFollowTarget(SurvivalObserverDialogController o)
+    {
+        if (!stateObserver.Active || stateObserver.TargetId == survivalObserverTarget) return;
+        survivalObserverTarget = stateObserver.TargetId;
+        string name = SurvivalNameOfCharacter(survivalObserverTarget);
+        if (name.Length != 0) o.ChangePlayerName(name);
+    }
+
+    /// <summary>The field player's name of a character id, "" when none.</summary>
+    static string SurvivalNameOfCharacter(long characterId)
+    {
+        if (characterId == 0 || Net.LiveSession.Instance is not { } live) return "";
+        foreach (var u in live.FieldUsers())
+            if (u.CharacterId == characterId) return u.Name ?? "";
+        return "";
+    }
+
+    SurvivalObserverDialogController EnsureSurvivalObserver(MapleSurvivalManager m)
+    {
+        if (survivalObserver != null && survivalObserverOwner == m) return survivalObserver;
+        DropSurvivalMovie(ref survivalObserverMovie);
+        survivalObserverOwner = m;
+        var c = survivalObserver = new SurvivalObserverDialogController
+        {
+            CommonByKey = key => hudModel?.Tables?.Common(key) ?? "",
+            Notice = text => { if (!string.IsNullOrEmpty(text)) ChatLog.ShowSystemNotice?.Invoke(text, 1, true); },
+            // vfunc_13 (survivalobserverdialog.cpp:79-92): a type 1 box; its OK (button 0) runs the exit.
+            AskExit = (text, ok) => MessageBoxQueue.ShowWithCallback(text, 1, (button, _) => { if (button == 0) ok(); return true; }),
+            // OnExitBox (survivalobserverdialog.cpp:94-105): SpectateMushtopia u8 3, then RequestMoveField u8 1.
+            Stop = () => Net.LiveSession.Instance?.SendMinigame(new SpectateMushtopiaStop()),
+            Leave = () => Net.LiveSession.Instance?.SendTalk(new RequestMoveFieldLeave()),
+            NowMs = () => (long)Godot.Time.GetTicksMsec(),
+            FieldId = () => SurvivalFieldId ?? 0,
+            Observing = SurvivalLocalObserving,
+        };
+        c.Unloaded += () => { if (survivalObserver == c) DropSurvivalMovie(ref survivalObserverMovie); };
+        return c;
     }
 
     /// <summary>Result_Show / UISurvivalGameResultDialog::OnShow (mode 0x11, survivalgameresultdialog.cpp:336-359): an open revival
