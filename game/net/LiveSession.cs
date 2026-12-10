@@ -1257,6 +1257,10 @@ public partial class LiveSession : Node
     public event Action<int, int> DropRefused;
     /// <summary>The field's drop of the object id: where it is, its state and its effects (<see cref="DropLayer.Shown"/>).</summary>
     public (Vector3 At, int State, bool Glow, bool BeEffect)? DropShown(int objectId) => drops?.Shown(objectId);
+#if MS2_TESTHOOKS
+    public int[] DropIds() => drops?.DropIds() ?? [];
+    public (int Item, bool Requested, float Distance, float Range)? DropProbe(int objectId) => drops?.Probe(objectId);
+#endif
     /// <summary>The constants of the field's drop of the object id, and whether they are the SP and EP orbs' (<see cref="DropLayer.SetOf"/>).</summary>
     public (Ms2.Formats.World.DropConstants Set, bool SpepBall)? DropSet(int objectId) => drops?.SetOf(objectId);
     /// <summary>An OnFieldPickupItem read for a drop of the field (picked or refused).</summary>

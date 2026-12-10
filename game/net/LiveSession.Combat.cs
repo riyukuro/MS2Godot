@@ -1716,6 +1716,50 @@ public partial class LiveSession
                 Shot($"dialogclosed_{id}.png");
                 continue;
             }
+            if (step.StartsWith("questgo:"))      // questgo:<callback>:<quest id>: a goto button of the quest guide (onMoveDungeon, onMoveField, ...), the request it sends logged with MS2_LIVE_PACKETS
+            {
+                var qa = step.Split(':');
+                string res = qa.Length == 3 && int.TryParse(qa[2], out int qid) ? hud.QuestGuideGotoScripted(qa[1], qid) : null;
+                GD.Print($"live: combat {step}: {res ?? "no guide or no quest record"}");
+                Check($"{step}: the guide button is raised", res != null);
+                continue;
+            }
+            if (step == "alive")      // a pc the mobs killed between steps revived for free (the revival dialog), so the walk picks up and talks again
+            {
+                if (live.Me.Dead)
+                {
+                    await until(() => hud.RevivalUiUp(), 60 * 10);
+                    GD.Print($"live: combat alive: dead, free revive {(hud.ReviveScripted(1) ? "sent" : "no dialog")}");
+                    await until(() => !live.Me.Dead, 60 * 15);
+                    await frames(30);
+                }
+                GD.Print($"live: combat alive: dead {live.Me.Dead}");
+                continue;
+            }
+            if (step.StartsWith("pickupnear:"))      // pickupnear:<radius>: a walk to each resting drop within the radius of the pc (a picked one flies or fades, and stays listed until it is gone), the pickup key held there; the bag count before and after
+            {
+                float radius = float.Parse(step[11..], System.Globalization.CultureInfo.InvariantCulture);
+                long bag = BagSum(live);
+                int walked = 0;
+                foreach (int id in live.DropIds())
+                {
+                    if (live.player == null || !GodotObject.IsInstanceValid(live.player)) break;
+                    var shown = live.DropShown(id);
+                    float flat = shown is { } sh ? new Vector2(sh.At.X - live.player.GlobalPosition.X, sh.At.Z - live.player.GlobalPosition.Z).Length() : -1;
+                    GD.Print($"live: combat {step}: drop {id} {live.DropProbe(id)} state {shown?.State} at {shown?.At} flat {flat:0} pc {live.player.GlobalPosition}");
+                    if (shown is not { State: Ms2.Formats.World.DropMotion.Rest } || flat > radius) continue;
+                    walked++;
+                    for (int f = 0; f < 60 * 4 && live.DropShown(id) is { State: Ms2.Formats.World.DropMotion.Rest } s && hud.DriveTowardScripted(s.At, false) > 40; f++) await frames(1);
+                    hud.DriveScripted(Vector2.Zero, false);
+                    live.PickupKeyHeld = true;
+                    await frames(45);
+                    live.PickupKeyHeld = false;
+                    GD.Print($"live: combat {step}: drop {id} after the walk {live.DropProbe(id)} state {live.DropShown(id)?.State} pc {live.player.GlobalPosition}");
+                }
+                await frames(60);
+                GD.Print($"live: combat {step}: {walked} drop(s) walked to, bag {bag} -> {BagSum(live)}");
+                continue;
+            }
             if (step == "pickup")      // the pickup key held 4 s where the pc stands (a drop at its feet); the bag count before and after
             {
                 long bag = BagSum(live);
@@ -3086,9 +3130,11 @@ public partial class LiveSession
                     if (target == null) { failWhy = $"no npc {(ks.Pick == HarnessSteps.KillPick.Id ? id.ToString() : ks.Pick.ToString().ToLowerInvariant())} on the field within 30 s (not spawned yet, or already dead); alive npc ids: {string.Join(' ', FieldServerNpcs().Where(Alive).GroupBy(x => x.Row.Id).Select(g => $"{g.Key}x{g.Count()}"))}; ever added: {string.Join(' ', FieldServerNpcs().Where(x => x.Row.Id == id).Select(x => $"{x.ObjectId}(root {x.Root != null}, gone {goneNpcs.Contains(x.ObjectId)})"))}"; break; }
                     GD.Print($"live: combat {step}: target npc {target.ObjectId} (row {target.Row?.Id}, boss {target.Row?.IsBoss == true}) at {target.Position}, pc at {live.player.GlobalPosition}");
                     float dist = hud.FaceScripted(target.Position);
+                    // the move input is camera relative (Player.WorldDir), so the walk input is the one toward the npc; a plain forward
+                    // input ran the pc along the camera's diagonal, off ledges, whatever side the npc stood on
                     for (int walk = 0; walk < 60 * 25 && dist > 200 && Alive(target); walk++)
                     {
-                        dist = hud.FaceScripted(target.Position); hud.DriveScripted(new Vector2(0, 1), false); await frames(1);
+                        hud.FaceScripted(target.Position); dist = hud.DriveTowardScripted(target.Position, false); await frames(1);
                     }
                     hud.DriveEnd(); await frames(20);
                     if (dist > 250 && Alive(target) && Env(Hook.LIVE_WALK_ONLY, "0") == "1")      // as a player: attack from where the walk stopped
@@ -3142,7 +3188,7 @@ public partial class LiveSession
                         if (dist > 300 && Alive(target) && Env(Hook.LIVE_WALK_ONLY, "0") != "1")      // the boss moved off: walk to it again
                         {
                             far++;
-                            for (int walk = 0; walk < 60 * 4 && dist > 200 && Alive(target); walk++) { dist = hud.FaceScripted(lastNpcAt = target.Position); hud.DriveScripted(new Vector2(0, 1), false); await frames(1); frameBudget--; }
+                            for (int walk = 0; walk < 60 * 4 && dist > 200 && Alive(target); walk++) { hud.FaceScripted(lastNpcAt = target.Position); dist = hud.DriveTowardScripted(target.Position, false); await frames(1); frameBudget--; }
                             hud.DriveEnd();
                         }
                         var pr = Probe(); if (pr.Invincible) invuln++; if (pr.Hp >= 0) hpLast = pr.Hp;
@@ -3186,11 +3232,13 @@ public partial class LiveSession
                 await frames(120);
                 continue;
             }
-            if (step.StartsWith("portal:") && flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) is FieldContents pfc)      // portal:<id|any>: into a server-listed open portal, then the action key
+            if (step.StartsWith("portal:") && flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) is FieldContents pfc)      // portal:<id|any|map:<map id>>: into a server-listed open portal (map: the last listed one to that map, as a portal the server adds at runtime is listed after the field's), then the action key
             {
                 string pid = step[7..];
                 var list = live.Portals?.All ?? (System.Collections.Generic.IReadOnlyList<Ms2.Ui.LivePortal>)Array.Empty<Ms2.Ui.LivePortal>();
-                var p = pid == "any" ? list.FirstOrDefault(x => x.HasBox && x.Glow && x.TargetMap != 0) : list.FirstOrDefault(x => x.Id.ToString() == pid);
+                var p = pid == "any" ? list.FirstOrDefault(x => x.HasBox && x.Glow && x.TargetMap != 0)
+                    : pid.StartsWith("map:") ? list.LastOrDefault(x => x.TargetMap.ToString() == pid[4..])
+                    : list.FirstOrDefault(x => x.Id.ToString() == pid);
                 int entered = 0; void Entered(int map, long ms) => entered++;
                 live.FieldEntered += Entered;
                 int sends = live.PortalSends;

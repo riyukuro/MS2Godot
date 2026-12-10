@@ -439,6 +439,16 @@ public partial class HudScene
           + $"charge tick {ownLoop.ChargeTick} ended {ownWindow.Ended}";
 
 #if MS2_TESTHOOKS
+    /// <summary>A goto button of the quest guide as its movie raises it (onMoveField, onMoveDungeon, onMoveReEntry, ...) with the quest id,
+    /// after the guide's button list for the quest. Null without the guide or a record of the quest.</summary>
+    public string QuestGuideGotoScripted(string callback, int questId)
+    {
+        if (questGuideSide?.State?.Get(questId) is not { } r) return null;
+        var buttons = questGuideSide.GotoButtons?.Invoke(questGuideSide.Table?.Quest(questId), r);
+        questGuideSide.OnCallback(callback, new object[] { (uint)questId });
+        return $"buttons [{string.Join(" ", buttons ?? new System.Collections.Generic.List<string>())}], {callback} raised";
+    }
+
     /// <summary>The own skill state's cast id and skill id (0, 0 without a cast), for a step that counts the casts.</summary>
     public (long Cast, uint Skill) OwnCastIdScripted => ownCast == null ? (0, 0) : (ownCast.CastId, ownCast.Skill.Id);
     /// <summary>Harness view of the own chain: the next cast, the combo window, the refused poll and the queued cooling cast.</summary>

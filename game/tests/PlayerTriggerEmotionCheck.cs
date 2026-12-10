@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 ///   the pc meanwhile, and its sync records carry state 0x35;
 /// - a list while the state runs is ignored (bForce 0); a timed one (sub 8, bForce 1) restarts it and replays its name until
 ///   the duration has passed;
-/// - a dead pc does not enter it.
+/// - a dead pc does not enter it;
+/// - a name the body lacks plays nothing and the playing sequence's end moves the state on.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class PlayerTriggerEmotionCheck : Node3D
@@ -123,21 +124,47 @@ public partial class PlayerTriggerEmotionCheck : Node3D
         pc.DeadFlag = false;
         GD.Print($"player trigger emotion: timed {durationMs} ms, idle after {secs:0.###} s");
     }
-    /// <summary>A name the body has no sequence for (Hello_A, named by trigger 52000132): the state is entered and stays,
-    /// as in the client, and the name is logged once per body.</summary>
+    /// <summary>The seconds until the pc's playing sequence reaches its end at its playing speed.</summary>
+    double SequenceLeft()
+    {
+        double l = pc.Anim.CurrentAnimationLength - pc.Anim.CurrentAnimationPosition;
+        return (l > 0 ? l : pc.Anim.CurrentAnimationLength) / System.Math.Abs(pc.Anim.GetPlayingSpeed());
+    }
+
+    /// <summary>A name the body has no sequence for (Hello_A, named by trigger 52000132; Emotion_Surprise_A, 52000133): the
+    /// state is entered, the name plays nothing and is logged once per body, and the sequence the body keeps playing ends the
+    /// state at its next end (any sequence's end reaches the running state, statemanager.cpp:510-514), back to idle.</summary>
     void Missing()
     {
+        Steps(30);
+        Expect(pc.State == Player.MoveState.Idle && pc.Anim.IsPlaying(), $"missing: before {pc.State}, playing {pc.Anim.IsPlaying()}");
+        string playing = pc.Anim.CurrentAnimation;
+        double len = pc.Anim.CurrentAnimationLength;
+        // the state ends at the playing sequence's next end, (len - pos) / speed after entry; an end at once is wrong
+        double want = SequenceLeft();
         int logged = Player.MissingTriggerEmotionsLogged;
         pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { "Hello_A" }, 0, 0, 0, false));
-        int n = StepsWhileInState(300);
-        Expect(pc.State == Player.MoveState.TriggerEmotion && n == 300, $"missing: {pc.State} after {n} frames");
+        Expect(pc.State == Player.MoveState.TriggerEmotion, $"missing: state {pc.State} on entry");
+        int cap = Mathf.CeilToInt(len / Dt) + 10;
+        int n = StepsWhileInState(cap * 2);
+        Expect(pc.State == Player.MoveState.Idle && System.Math.Abs(n * Dt - want) <= 3 * Dt,
+            $"missing: {pc.State} after {n} frames, want {want / Dt:0}, playing {playing} ({len:0.###} s)");
         Expect(Player.MissingTriggerEmotionsLogged == logged + 1, $"missing: {Player.MissingTriggerEmotionsLogged - logged} names logged, want 1");
-        pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { "hello_a" }, 1, 0, 100, true));
+        // a timed list of a missing name replays it on each end of the playing sequence until the duration has passed
+        Steps(5);
+        double len2 = pc.Anim.CurrentAnimationLength;
+        int durationMs = Mathf.CeilToInt(len2 * 1000 * 1.5);
+        // the first end at or after the duration: the playing sequence's next end, then one more per wrap; an end within two
+        // frames of the duration may fall on either side of it
+        double end = SequenceLeft(), duration = durationMs / 1000.0;
+        while (end < duration - 2 * Dt) end += len2;
+        double want2 = end, alt2 = end < duration + 2 * Dt ? end + len2 : end;
+        pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { "hello_a" }, 1, 0, durationMs, true));
         Expect(Player.MissingTriggerEmotionsLogged == logged + 1, "missing: the name was logged again");
-        // a forced entry of a name the body has moves the pc on, and it goes back to idle as before
-        pc.EnterTriggerEmotion(new TriggerEmotionData(new[] { pc.Anims.Name(Act.JumpLand, "") }, 0, 0, 0, true));
-        StepsWhileInState(2000);
-        Expect(pc.State == Player.MoveState.Idle, $"missing: {pc.State} after a forced entry of a known name");
-        GD.Print($"player trigger emotion: missing name stays {n} frames, logged once");
+        int n2 = StepsWhileInState(Mathf.CeilToInt(len2 * 4 / Dt));
+        float secs = n2 * Dt;
+        Expect(pc.State == Player.MoveState.Idle && (System.Math.Abs(secs - want2) <= 3 * Dt || System.Math.Abs(secs - alt2) <= 3 * Dt),
+            $"missing timed: {pc.State} after {secs:0.###} s, want {want2:0.###} s, playing {len2:0.###} s, duration {durationMs} ms");
+        GD.Print($"player trigger emotion: missing name, playing {playing} ({len:0.###} s), idle after {n} frames (want {want / Dt:0}); timed idle after {secs:0.###} s (want {want2:0.###} s); logged once");
     }
 }
