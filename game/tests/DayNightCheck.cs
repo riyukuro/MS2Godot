@@ -117,10 +117,17 @@ public partial class DayNightCheck : Node
         Color amb = env?.AmbientLightColor ?? default, bg = env?.BackgroundColor ?? default;
         string row = $"day/night check: {label} {name} time {field.DayNightTime:0.000} sun dir {d.X:0.000},{d.Y:0.000},{d.Z:0.000}"
             + $" env ambient {amb.R:0.000},{amb.G:0.000},{amb.B:0.000} clear {bg.R:0.000},{bg.G:0.000},{bg.B:0.000}";
+        float glow = Field.NightGlowShown;
+        row += $" night glow {glow:0.00}";
         if (probe != null && probe.Frames > 0) row += " | " + probe.Line();
         GD.Print(row);
         rows.Add(row);
-        if (off) return;
+        if (off)
+        {
+            if (glow != 0f) Fail("the lamp parts glow with the option off");
+            return;
+        }
+        if (Math.Abs(glow - Ms2.Formats.World.DayNight.Glow(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f) Fail($"the lamp glow at {name} is not the cycle's");
         if (Math.Abs(times[index] - 0.5) < 1e-6)
         {
             noonDir = d;

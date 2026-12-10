@@ -692,6 +692,7 @@ public sealed partial class FieldBuilder
         {
             var nif = NifFile.Load(spec, packs.Read(archive, entry));
             var md = ModelData.Load(nif);
+            NightGlow.Mark(archive, entry, md);
             // ModelBuilder.Read's warnings, pushed by LoadAsset
             foreach (var w in md.Warnings) pa.Warnings.Add($"model {archive}/{entry}: {w}");
             me.Data = md;

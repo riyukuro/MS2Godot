@@ -28,6 +28,12 @@ public partial class Field
     // the ambient and sun colours SetSunAndAmbient last gave the shaders while the cycle drives them
     Color dayNightShownAmbient, dayNightShownSun;
 
+    static readonly StringName NightGlowName = "ms2_night_glow";
+    /// <summary>The ms2_night_glow the shaders hold (a global outlives the field): 0 unless a cycle field set it.</summary>
+    static float nightGlowShown;
+
+    /// <summary>The lamp parts' night glow the shaders hold now (for checks).</summary>
+    public static float NightGlowShown => nightGlowShown;
     static readonly StringName SunDirName = "ms2_sun_dir", FogColourName = "ms2_fog_color", HeightFogColourName = "ms2_hfog_color";
 
     /// <summary>The seconds between clock reads; a value changes only when the cycle's step (3.5 s) does.</summary>
@@ -63,7 +69,11 @@ public partial class Field
     /// and the values it starts from.</summary>
     void PrepareDayNight(string bgDay, Vector3 sunDir, Color fog, Color clear, Color heightFog)
     {
-        if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay)) return;
+        if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay))
+        {
+            SetNightGlow(0f);
+            return;
+        }
         dayNightOn = true;
         dayNightSunDir = sunDir; dayNightFog = fog; dayNightClear = clear; dayNightHeightFog = heightFog;
         dayNightAmbient = ambientColor; dayNightSun = sunColor;
@@ -119,6 +129,15 @@ public partial class Field
         if (environment != null) environment.BackgroundColor = Tinted(dayNightClear, sky, s).LinearToSrgb();
         if (!serverBackdrop) backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
         FieldLights.SetFieldBoost(DayNight.Lamps(s));
+        SetNightGlow(DayNight.Glow(s));
+    }
+
+    /// <summary>Sets the lamp parts' night glow (field_lit ms2_night_glow) when it changes.</summary>
+    static void SetNightGlow(float v)
+    {
+        if (v == nightGlowShown) return;
+        nightGlowShown = v;
+        RenderingServer.GlobalShaderParameterSet(NightGlowName, v);
     }
 
     /// <summary>SetSunAndAmbient's colours at the cycle's hour (the ones the server set stay as set).</summary>
