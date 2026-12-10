@@ -100,7 +100,7 @@ public partial class Ms2Bloom : CompositorEffect
     /// <summary>Render thread: as dofShaders, for the shimmer's passes.</summary>
     int shimmerShaders;
     readonly Rid[] shaders = new Rid[ModeDefines.Length], pipes = new Rid[ModeDefines.Length];
-    Rid sampler, point, bright, blurH, blurV, black, outlineH, outlineV, dofA, dofB, dofMaskA, dofMaskB, sceneCopy;
+    Rid sampler, point, bright, blurH, blurV, black, outlineV, dofA, dofB, dofMaskA, dofMaskB, sceneCopy;
     Vector2I quarter, outlineSize, dofSize, copySize;
     // the push constants, filled per pass on the render thread: step_uv, threshold, offset, scale, glow_scale, then the depth
     // of field's near, far and the camera's z planes and orthogonal flag
@@ -164,8 +164,9 @@ void main() {
 	imageStore(dst, q, vec4(s, 1.0));
 }
 #elif MODE == 4
-// the outline blur (OuterBlur_H / OuterBlur_V, OuterGaussianBlur ps in postprocessing.fxo): 9 point-sampled taps at
-// (i - 4) / width or (i - 4) / height (SetTexelSizeAndBlurOffsets, postprocessingservice.cpp:2543-2560), full size, 8-bit
+// the outline blur's stepping pass (OuterBlur_V, or OuterBlur_H in a window taller than wide; OuterGaussianBlur ps in
+// postprocessing.fxo): 9 point-sampled taps at (i - 4) * step_uv from the texel centre, full size, 8-bit; the other pass is
+// a copy and is not run (Ms2.Formats.Options.OutlineBlur)
 layout(set = 0, binding = 0) uniform sampler2D src;
 layout(rgba8, set = 0, binding = 1) uniform restrict writeonly image2D dst;
 void main() {
@@ -516,8 +517,7 @@ void main() {
         Run(11, size, new Vector2(0, 1f / size.Y), Sampled(0, dofMaskB, true), Image(1, dofMaskA));
         if (mask.IsValid)
         {
-            Run(4, size, new Vector2(1f / size.X, 0), Sampled(0, mask, true), Image(1, outlineH));
-            Run(4, size, new Vector2(0, 1f / size.Y), Sampled(0, outlineH, true), Image(1, outlineV));
+            Run(4, size, OutlineStep(size), Sampled(0, mask, true), Image(1, outlineV));
             Run(13, size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(2, mask, true), Sampled(3, outlineV, true), Sampled(4, dofMaskA, true));
         }
         else Run(12, size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(4, dofMaskA, true));
@@ -555,12 +555,12 @@ void main() {
     Rid occludeDepth;
     Vector2I occludeSize;
 
-    /// <summary>The outline blur's two full-size targets (OutlineRenderStep m_b8, m_c0), held only while something is outlined.</summary>
+    /// <summary>The outline blur's full-size target (OutlineRenderStep m_c0), held only while something is outlined. A second
+    /// target (m_b8) is not needed: one of the two passes is always a copy.</summary>
     void FreeOutlineTargets()
     {
-        if (outlineH.IsValid) rd.FreeRid(outlineH);
         if (outlineV.IsValid) rd.FreeRid(outlineV);
-        outlineH = outlineV = default;
+        outlineV = default;
     }
 
     /// <summary>The outline mask when it is drawn this frame, else an invalid id (and the blur targets go).</summary>
@@ -570,24 +570,32 @@ void main() {
         var mask = pass != null && pass.Active && IsInstanceValid(pass) ? pass.Texture() : default;
         if (!mask.IsValid)
         {
-            if (outlineH.IsValid) FreeOutlineTargets();
+            if (outlineV.IsValid) FreeOutlineTargets();
             return default;
         }
-        if (size != outlineSize || !outlineH.IsValid)
+        if (size != outlineSize || !outlineV.IsValid)
         {
             FreeOutlineTargets();
             outlineSize = size;
-            outlineH = Target(size);
             outlineV = Target(size);
         }
         return mask;
     }
 
-    /// <summary>OutlineRenderStep (outlinerenderstep.cpp:19-77): the mask blurred across, then down, then composited.</summary>
+    /// <summary>The stepping pass's step: one texel of the window's longer side, along its shorter side (in v when at least
+    /// as wide as tall, else in u), as the client's OuterBlur_V / OuterBlur_H registers hold it.</summary>
+    static Vector2 OutlineStep(Vector2I size)
+    {
+        var (across, down) = Ms2.Formats.Options.OutlineBlur.Steps(size.X, size.Y);
+        return new(across, down);
+    }
+
+    /// <summary>OutlineRenderStep (outlinerenderstep.cpp:19-77): the mask blurred along the window's shorter side (the other
+    /// pass reads zero offsets, so it is a copy and is skipped), then composited. In a landscape window the client's ring is
+    /// thin and only above and below the mask's edges.</summary>
     void RunOutline(int mode, Vector2I size, Rid color, Rid mask, Uniform bloom, Uniform f = default, Uniform g = default)
     {
-        Run(4, size, new Vector2(1f / size.X, 0), Sampled(0, mask, true), Image(1, outlineH));
-        Run(4, size, new Vector2(0, 1f / size.Y), Sampled(0, outlineH, true), Image(1, outlineV));
+        Run(4, size, OutlineStep(size), Sampled(0, mask, true), Image(1, outlineV));
         if (bloom.Tex.IsValid) Run(mode, size, Vector2.Zero, Image(0, color), bloom, Sampled(2, mask, true), Sampled(3, outlineV, true), default, f, g);
         else Run(mode, size, Vector2.Zero, Image(0, color), Sampled(2, mask, true), Sampled(3, outlineV, true));
     }
