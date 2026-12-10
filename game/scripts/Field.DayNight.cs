@@ -25,6 +25,8 @@ public partial class Field
     // the field's own values the cycle starts from
     Vector3 dayNightSunDir;
     Color dayNightFog, dayNightClear, dayNightHeightFog, dayNightAmbient, dayNightSun;
+    /// <summary>The field's night strength (DayNightFields.Night), read when the cycle starts on it.</summary>
+    float dayNightNight = 1f;
     // the ambient and sun colours SetSunAndAmbient last gave the shaders while the cycle drives them
     Color dayNightShownAmbient, dayNightShownSun;
 
@@ -85,6 +87,7 @@ public partial class Field
         dayNightOn = true;
         dayNightSunDir = sunDir; dayNightFog = fog; dayNightClear = clear; dayNightHeightFog = heightFog;
         dayNightAmbient = ambientColor; dayNightSun = sunColor;
+        dayNightNight = DayNightFields.Night(fieldData.Id);
         if (DayNight.Forced(TestHooks.Env(Hook.DAY_NIGHT_TIME)) is double t) dayNightForced = t;
     }
 
@@ -154,13 +157,13 @@ public partial class Field
         var s = dayNightState;
         if (!serverAmbient)
         {
-            var a = DayNight.Ambient(s);
+            var a = DayNight.Ambient(s, dayNightNight);
             ambient = Tinted(ambient, a, s);
             sunAmb = Tinted(sunAmb, a, s);
         }
         if (!serverSun)
         {
-            var m = DayNight.Sun(s);
+            var m = DayNight.Sun(s, dayNightNight);
             sun = Tinted(sun, m, s);
             specular = Tinted(specular, m, s);
         }

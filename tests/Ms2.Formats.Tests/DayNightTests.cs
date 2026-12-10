@@ -171,5 +171,59 @@ public class DayNightTests
         Assert.That(taken.Select(f => f.Id), Does.Contain(2000001));                         // Tria
         Assert.That(taken.All(f => f.MapType is 1 or 2 or 4 && f.ContinentCode != 202), Is.True);
         Assert.That(misfitsTaken, Is.EquivalentTo(DayNightFields.Misfits));
+        foreach (var t in DayNightFields.Table.Where(t => !t.Off))
+            Assert.That(taken.Select(f => f.Id), Does.Contain(t.Field), $"tuned row {t.Field} is a cycle field");
+    }
+
+    /// <summary>The dusk never falls below the night: the ambient and sky multipliers stay at or over midnight's per channel
+    /// at every step (the dusk tint outlasts the day, and took them under it), and while the moon is low after sunset and
+    /// before dawn the ambient carries the moonrise fill (the low moon left Kritias darker at 0.78 than at midnight), which
+    /// is zero by day, at the horizon swap and at midnight and never over its bound.</summary>
+    [Test]
+    public void DuskIsNeverDarkerThanNight()
+    {
+        var mid = DayNight.At(0);
+        for (int i = 0; i < DayNight.Steps; i++)
+        {
+            var s = DayNight.At(DayNight.TimeOfStep(i));
+            Assert.That(Vector3.Min(DayNight.Ambient(s) - DayNight.Ambient(mid), Vector3.Zero), Is.EqualTo(Vector3.Zero), $"ambient at step {i}");
+            Assert.That(Vector3.Min(DayNight.Sky(s) - DayNight.Sky(mid), Vector3.Zero), Is.EqualTo(Vector3.Zero), $"sky at step {i}");
+            Assert.That(DayNight.MoonFill(s), Is.InRange(0f, DayNight.MoonFillMax));
+            if (!s.Moon) Assert.That(DayNight.MoonFill(s), Is.Zero);
+        }
+        Assert.That(DayNight.MoonFill(mid), Is.EqualTo(0f).Within(1e-6f));
+        foreach (var t in new[] { 0.78, 0.22 })
+        {
+            var low = DayNight.At(t);
+            Assert.That(DayNight.MoonFill(low), Is.GreaterThan(0.1f), $"{t}");
+            var d = DayNight.Ambient(low) - DayNight.Ambient(mid);
+            Assert.That(Math.Min(d.X, Math.Min(d.Y, d.Z)), Is.GreaterThan(0.03f), $"{t}");
+        }
+        Assert.That(DayNight.MoonFill(DayNight.At(0.78)), Is.EqualTo(DayNight.MoonFill(DayNight.At(0.22))).Within(1e-4f), "dusk and dawn alike");
+    }
+
+    /// <summary>The hand rows: one per field, each with a reason; the off rows are the misfits; a tuned field's night is its
+    /// row's strength and its noon stays the field's own; a field without a row is as the rule makes it.</summary>
+    [Test]
+    public void FieldTable()
+    {
+        var t = DayNightFields.Table;
+        Assert.That(t.Select(r => r.Field), Is.Unique);
+        Assert.That(t.All(r => !string.IsNullOrWhiteSpace(r.Reason)), Is.True);
+        Assert.That(t.All(r => r.Off || r.Night is > 0f and <= 1.5f), Is.True);
+        Assert.That(DayNightFields.Misfits, Is.EquivalentTo(t.Where(r => r.Off).Select(r => r.Field)));
+        Assert.That(DayNightFields.Night(2000001), Is.LessThan(1f));               // Tria
+        Assert.That(DayNightFields.Night(2000062), Is.EqualTo(1f));                // Lith Harbor: no row
+        Assert.That(DayNightFields.Night(2000203), Is.EqualTo(1f));                // off rows never run, the strength is moot
+
+        float m = DayNightFields.Night(2000001);
+        var noon = DayNight.State.Noon;
+        Assert.That(DayNight.Ambient(noon, m), Is.EqualTo(Vector3.One));
+        Assert.That(DayNight.Sun(noon, m), Is.EqualTo(Vector3.One));
+        var night = DayNight.At(0);
+        Assert.That((DayNight.Ambient(night, m) - DayNight.Ambient(night) * m).Length(), Is.LessThan(1e-6f));
+        Assert.That((DayNight.Sun(night, m) - DayNight.Sun(night) * m).Length(), Is.LessThan(1e-6f));
+        var dusk = DayNight.At(0.7);
+        Assert.That(DayNight.Sun(dusk, m), Is.EqualTo(DayNight.Sun(dusk)), "the sun side is the field's own");
     }
 }

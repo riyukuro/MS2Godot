@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Numerics;
 
 namespace Ms2.Formats.World;
@@ -48,6 +49,8 @@ public static class DayNight
     static readonly Vector3 DuskSky = new(1.00f, 0.60f, 0.46f);
     /// <summary>The moon's share of the sun's dimmer at night.</summary>
     public const float MoonStrength = 0.30f;
+    /// <summary>The most the moonrise fill adds to the ambient (<see cref="MoonFill"/>).</summary>
+    public const float MoonFillMax = 0.25f;
     /// <summary>How far the night takes the field's colours towards grey before the tint (0 none, 1 grey).</summary>
     public const float NightDesaturate = 0.35f;
     /// <summary>The field's point and spot lights at full night, times their own dimmer.</summary>
@@ -91,14 +94,34 @@ public static class DayNight
         return new State(day, twilight, strength, moon, (float)(half * 2));
     }
 
-    /// <summary>The ambient colour multiplier (ambient light, the sun's ambient term, the Godot environment's ambient).</summary>
-    public static Vector3 Ambient(in State s) => Vector3.Lerp(NightAmbient, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight);
+    /// <summary>The ambient colour multiplier (ambient light, the sun's ambient term, the Godot environment's ambient), with
+    /// the field's <paramref name="night"/> (<see cref="DayNightFields.Night"/>) scaling the night's light. Never below the
+    /// night's own (the dusk tint fades after the day, and would take the ambient under it), plus <see cref="MoonFill"/>.</summary>
+    public static Vector3 Ambient(in State s, float night = 1f)
+    {
+        var n = NightAmbient * night;
+        return Vector3.Max(Vector3.Lerp(n, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight), n) * (1f + MoonFill(s));
+    }
 
-    /// <summary>The sun's colour multiplier, its dimmer share folded in.</summary>
-    public static Vector3 Sun(in State s) => (s.Moon ? MoonColour : Vector3.Lerp(Vector3.One, DuskSun, s.Twilight)) * s.SunStrength;
+    /// <summary>The moonrise fill: the low moon lights open ground less than the high one (the sine of its elevation), so the
+    /// hour after sunset fell below the midnight (Kritias, Aurora Lake). The ambient takes back the share of the moon's light
+    /// the ground misses, times <see cref="MoonFillMax"/> (tuned on the Kritias and Aurora Lake shots: the hour after sunset
+    /// stays between the dusk and the midnight). Zero by day, at the swap (no moon yet) and at midnight.</summary>
+    public static float MoonFill(in State s)
+    {
+        if (!s.Moon) return 0f;
+        float arc = Math.Clamp(s.Arc, 0f, 1f);
+        float elev = Deg(LowestDeg) + (Deg(MoonPeakDeg) - Deg(LowestDeg)) * MathF.Sin(MathF.PI * arc);
+        return MoonFillMax * (s.SunStrength / MoonStrength) * (1f - MathF.Sin(elev) / MathF.Sin(Deg(MoonPeakDeg)));
+    }
 
-    /// <summary>The fog, clear and backdrop colour multiplier.</summary>
-    public static Vector3 Sky(in State s) => Vector3.Lerp(NightSky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight);
+    /// <summary>The sun's colour multiplier, its dimmer share folded in; the moon's times the field's <paramref name="night"/>.</summary>
+    public static Vector3 Sun(in State s, float night = 1f) =>
+        s.Moon ? MoonColour * (s.SunStrength * night) : Vector3.Lerp(Vector3.One, DuskSun, s.Twilight) * s.SunStrength;
+
+    /// <summary>The fog, clear and backdrop colour multiplier, never below the night's own.</summary>
+    public static Vector3 Sky(in State s) =>
+        Vector3.Max(Vector3.Lerp(NightSky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight), NightSky);
 
     /// <summary>The lamp parts' night glow share (World.NightGlow) and the night lamp lights' dimmer (World.NightLamps): none
     /// by day, full at night, rising through dusk.</summary>
@@ -164,13 +187,37 @@ public static class DayNight
 /// continent 101 to 105 (not the shadow world, 202), of map type 1, 2 or 4 (town and quest field, life, field; not the home,
 /// dungeon, pocket realm, event, pvp, Alikar, shadow, shelter, arcade or survival types), whose bgDay backdrop is an open sky
 /// (not the indoor, cave, night, dark or shadow world pictures, nor none), minus the <see cref="Misfits"/>.
-/// KMS2: 221 of 1285 fields, GMS2: 214 of 1574 (DayNightTests).
+/// KMS2: 221 of 1285 fields, GMS2: 214 of 1574 (DayNightTests). The <see cref="Table"/> holds the hand rows: the misfits the
+/// rule takes but the cycle must skip, and the fields whose night needs its own strength.
 /// </summary>
 public static class DayNightFields
 {
-    /// <summary>Fields the rule takes that are not outdoors: two interiors with a sky picture through their windows and a boss
-    /// room (02000127, 02000203, 02000144).</summary>
-    public static readonly int[] Misfits = { 2000127, 2000144, 2000203 };
+    /// <summary>One field's own row: <see cref="Night"/> 0 the cycle is off there, else the night's light (the night ambient
+    /// and the moon) times it. <see cref="Reason"/> says why, in one line.</summary>
+    public readonly record struct Tuning(int Field, float Night, string Reason)
+    {
+        public bool Off => Night == 0f;
+    }
+
+    /// <summary>The hand rows, by field id. Only for fields no rule covers.</summary>
+    public static readonly Tuning[] Table =
+    {
+        new(2000127, 0f, "an interior with a sky picture through its windows"),
+        new(2000144, 0f, "a boss room"),
+        new(2000203, 0f, "an interior with a sky picture through its windows"),
+        new(2000001, 0.8f, "Tria: the white stone plaza and its painted light stay pale at night"),
+    };
+
+    /// <summary>Fields the rule takes that are not outdoors (the table's off rows).</summary>
+    public static readonly int[] Misfits = Array.FindAll(Table, t => t.Off).Select(t => t.Field).ToArray();
+
+    /// <summary>The field's night strength (<see cref="DayNight.Ambient"/>, <see cref="DayNight.Sun"/>): its row's, else 1.</summary>
+    public static float Night(int fieldId)
+    {
+        foreach (var t in Table)
+            if (t.Field == fieldId) return t.Off ? 1f : t.Night;
+        return 1f;
+    }
 
     /// <summary>Whether the cycle runs on the field (<paramref name="bgDay"/>: the mapxblock clientProperty bgDay).</summary>
     public static bool Applies(FieldData fd, string bgDay) =>
