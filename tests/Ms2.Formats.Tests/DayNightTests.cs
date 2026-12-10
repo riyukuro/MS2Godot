@@ -249,7 +249,9 @@ public class DayNightTests
         Assert.That(t.All(r => r.Off || r.Night is > 0f and <= 1.5f), Is.True);
         Assert.That(DayNightFields.Misfits, Is.EquivalentTo(t.Where(r => r.Off).Select(r => r.Field)));
         Assert.That(DayNightFields.Night(2000001), Is.LessThan(1f));               // Tria
-        Assert.That(DayNightFields.Night(2000062), Is.EqualTo(1f));                // Lith Harbor: no row
+        Assert.That(DayNightFields.Night(2000062), Is.LessThan(1f));               // Lith Harbor
+        Assert.That(DayNightFields.Night(2010002), Is.LessThan(1f));               // Ludari
+        Assert.That(DayNightFields.Night(2000023), Is.EqualTo(1f));                // Ellinia: no row
         Assert.That(DayNightFields.Night(2000203), Is.EqualTo(1f));                // off rows never run, the strength is moot
 
         float m = DayNightFields.Night(2000001);

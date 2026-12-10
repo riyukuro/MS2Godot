@@ -215,6 +215,8 @@ public static class DayNightFields
         new(2000144, 0f, "a boss room"),
         new(2000203, 0f, "an interior with a sky picture through its windows"),
         new(2000001, 0.8f, "Tria: the white stone plaza and its painted light stay pale at night"),
+        new(2000062, 0.8f, "Lith Harbor: white stone streets and quays stay pale at night, brighter than Tria before its row"),
+        new(2010002, 0.8f, "Ludari: the pale sandstone squares stay as bright at night as Lith Harbor"),
     };
 
     /// <summary>Fields the rule takes that are not outdoors (the table's off rows).</summary>
