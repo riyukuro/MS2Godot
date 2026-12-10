@@ -132,6 +132,10 @@ public static class DayNight
     /// by day, full at night, rising through dusk.</summary>
     public static float Glow(in State s) => s.Night;
 
+    /// <summary>The backdrop's star layer (game/shaders/backdrop_stars.gdshader): none until the night share passes one half,
+    /// full at midnight, so the stars come out after the sky has darkened.</summary>
+    public static float Stars(in State s) => SmoothStep(0.5f, 1f, s.Night);
+
     /// <summary>The field's point and spot lights' dimmer multiplier.</summary>
     public static float Lamps(in State s) => 1f + (NightLampBoost - 1f) * s.Night;
 

@@ -224,6 +224,23 @@ public class DayNightTests
     }
 
     [Test]
+    public void StarsComeOutAfterTheSkyDarkens()
+    {
+        Assert.That(DayNight.Stars(DayNight.At(0.5)), Is.Zero, "noon");
+        Assert.That(DayNight.Stars(DayNight.At(0)), Is.EqualTo(1f).Within(1e-5f), "midnight");
+        float last = 0f;
+        for (int i = 0; i <= 50; i++)
+        {
+            var s = DayNight.At(0.5 + i * 0.01);   // noon to midnight
+            float v = DayNight.Stars(s);
+            Assert.That(v, Is.InRange(0f, 1f));
+            Assert.That(v, Is.GreaterThanOrEqualTo(last - 1e-6f), "rises through the evening");
+            if (s.Night < 0.5f) Assert.That(v, Is.Zero, "none before the night share is one half");
+            last = v;
+        }
+    }
+
+    [Test]
     public void FieldTable()
     {
         var t = DayNightFields.Table;

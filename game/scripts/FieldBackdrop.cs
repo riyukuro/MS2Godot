@@ -106,6 +106,26 @@ public sealed class FieldBackdrop
         if (GodotObject.IsInstanceValid(rect)) rect.SelfModulate = c;
     }
 
+    /// <summary>The star layer's strength the picture's material holds; the star shader is put on at the first non-zero value.</summary>
+    float starsShown;
+
+    /// <summary>The day and night cycle's stars over the picture's sky (Field.DayNight; DayNight.Stars), set only when the value
+    /// changes. The picture keeps the plain shader until the first night: with the option off it is drawn as before.</summary>
+    public void Stars(float strength)
+    {
+        if (strength == starsShown || !GodotObject.IsInstanceValid(rect) || rect.Material is not ShaderMaterial m) return;
+        if (starsShown == 0f && m.Shader != StarShader) m.Shader = StarShader;
+        starsShown = strength;
+        m.SetShaderParameter(StarsName, strength);
+    }
+
+    /// <summary>The star layer's strength now (for checks).</summary>
+    public float StarsShown => starsShown;
+
+    static Shader starShader;
+    static Shader StarShader => starShader ??= GD.Load<Shader>("res://shaders/backdrop_stars.gdshader");
+    static readonly StringName StarsName = "stars";
+
     /// <summary>Frees the layer: the movie m_mapMovies slot 4 held is replaced (GFxManager::LoadBackgroundMovie, gfxmanager.cpp:174).</summary>
     public void Free()
     {

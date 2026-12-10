@@ -54,6 +54,9 @@ public partial class Field
     /// <summary>Whether the cycle runs on this field (for checks).</summary>
     public bool DayNightActive => dayNightOn;
 
+    /// <summary>The backdrop's star layer strength now, or NaN without a backdrop (for checks).</summary>
+    public float BackdropStars => backdrop?.StarsShown ?? float.NaN;
+
     /// <summary>The cycle's time of day now, or NaN when it does not run.</summary>
     public double DayNightTime => dayNightOn ? DayNight.TimeOfStep(dayNightStep) : double.NaN;
 
@@ -149,7 +152,11 @@ public partial class Field
             RenderingServer.GlobalShaderParameterSet(HeightFogColourName, hfogColorShown = new Vector3(h.R, h.G, h.B));
         }
         if (environment != null) environment.BackgroundColor = Tinted(dayNightClear, sky, s).LinearToSrgb();
-        if (!serverBackdrop) backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
+        if (!serverBackdrop)
+        {
+            backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
+            backdrop?.Stars(DayNight.Stars(s));
+        }
         FieldLights.SetDayNight(DayNight.Lamps(s), DayNight.Glow(s));
         SetNightGlow(DayNight.Glow(s));
         SetEnvTone(ToGodot(DayNight.EnvTone(s)));
