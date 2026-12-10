@@ -25,13 +25,16 @@ layout(rgba16f, set = 0, binding = 2) uniform restrict image2D back;
 layout(set = 0, binding = 1) uniform sampler2D depth_tex;
 // inv_proj: this frame's; cam: view to world; prev_vp: last frame's world to clip; prev_eye: last frame's camera position;
 // fog: near, far, bias, off; fog_color; hfog: upper, lower, density; hfog_color; bg: the clear colour (gamma), w 1 for the
-// canvas copy; acc: x 1 to start the history again, y the most frames it averages, z the brightest a new sample counts
+// canvas copy; acc: x 1 to start the history again, y the most frames it averages, z the brightest a new sample counts,
+// w the most frames a moving surface point averages (0: no motion vectors, the camera's motion alone)
 layout(set = 0, binding = 3, std140) uniform Frame { mat4 inv_proj; mat4 cam; mat4 prev_vp; vec4 prev_eye; vec4 fog; vec4 fog_color;
 	vec4 hfog; vec4 hfog_color; vec4 bg; vec4 acc; } f;
 layout(rgba16f, set = 0, binding = 4) uniform restrict readonly image2D hist_in;
 layout(r32f, set = 0, binding = 5) uniform restrict readonly image2D dist_in;
 layout(rgba16f, set = 0, binding = 6) uniform restrict writeonly image2D hist_out;
 layout(r32f, set = 0, binding = 7) uniform restrict writeonly image2D dist_out;
+// the tracer's motion vectors (last frame's uv minus this one's, the surface's own motion: moving and skinned meshes too)
+layout(set = 0, binding = 8) uniform sampler2D velocity_tex;
 
 vec3 encode(vec3 c) {
 	c = max(c, vec3(0.0));
@@ -66,12 +69,21 @@ void main() {
 	if (f.acc.x < 0.5) {
 		vec4 pc = f.prev_vp * vec4(w, 1.0);
 		if (pc.w > 0.0) {
-			ivec2 q = ivec2(floor((pc.xy / pc.w * 0.5 + 0.5) * vec2(size)));
+			vec2 at = (pc.xy / pc.w * 0.5 + 0.5) * vec2(size);
+			float most = f.acc.y;
+			if (f.acc.w > 0.0) {
+				// where the point itself was: a moving or animated surface keeps its own history (not the pixel's), and a
+				// short one, its light changes as it moves
+				vec2 own = ((vec2(p) + 0.5) / vec2(size) + texelFetch(velocity_tex, p, 0).xy) * vec2(size);
+				if (distance(own, at) > 0.5) most = f.acc.w;
+				at = own;
+			}
+			ivec2 q = ivec2(floor(at));
 			if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, size))) {
 				float was = imageLoad(dist_in, q).r, now = distance(w, f.prev_eye.xyz);
 				if (was > 0.0 && abs(was - now) < now * 0.01 + 1.0) {
 					vec4 h = imageLoad(hist_in, q);
-					n = min(h.a, f.acc.y - 1.0);
+					n = min(h.a, most - 1.0);
 					sum = h.rgb;
 				}
 			}
@@ -101,6 +113,9 @@ void main() {
     /// linear value a new sample counts with (a lone bright path, a firefly, would stay in the average for many frames).</summary>
     const float MaxFrames = 16, Brightest = 16;
 
+    /// <summary>The most frames a moving surface point (the tracer's motion vector differs from the camera's) averages.</summary>
+    const float MovingFrames = 4;
+
     const int Floats = 16 * 3 + 4 * 7;
     RenderingDevice rd;
     readonly Rid[] shaders = new Rid[2], pipes = new Rid[2], hist = new Rid[2], dist = new Rid[2];
@@ -115,7 +130,7 @@ void main() {
     readonly float[] fogIn = new float[4 * 5];
     Projection prevVp;
     Vector3 prevEye;
-    readonly System.Collections.Generic.Dictionary<(int, Rid, Rid, int), Rid> sets = new();
+    readonly System.Collections.Generic.Dictionary<(int, Rid, Rid, Rid, int), Rid> sets = new();
 
     /// <summary>The pre opaque half (an effect has one callback point): the canvas copy, into this pass's texture.</summary>
     public readonly CompositorEffect Before;
@@ -193,9 +208,9 @@ void main() {
         }
     }
 
-    Rid UniformSet(int mode, Rid scene, Rid depth)
+    Rid UniformSet(int mode, Rid scene, Rid depth, Rid velocity = default)
     {
-        var key = (mode, scene, depth, ping);
+        var key = (mode, scene, depth, velocity, ping);
         if (sets.TryGetValue(key, out var known) && rd.UniformSetIsValid(known)) return known;
         if (sets.Count >= 32) sets.Clear();
         using var raw = new Godot.Collections.Array();
@@ -217,6 +232,7 @@ void main() {
             Add(RenderingDevice.UniformType.Image, 5, dist[ping ^ 1]);
             Add(RenderingDevice.UniformType.Image, 6, hist[ping]);
             Add(RenderingDevice.UniformType.Image, 7, dist[ping]);
+            Add(RenderingDevice.UniformType.SamplerWithTexture, 8, velocity.IsValid ? velocity : depth, sampler);
         }
         var set = UniformSetCacheRD.GetCache(shaders[mode], 0, new Godot.Collections.Array<RDUniform>(raw));
         sets[key] = set;
@@ -300,10 +316,12 @@ void main() {
         frame[72] = fresh || !wasActive || !havePrev ? 1 : 0;
         frame[73] = MaxFrames;
         frame[74] = Brightest;
-        frame[75] = 0;
+        // the tracer makes the buffer (it writes it each traced frame)
+        var velocity = buffers.GetVelocityTexture(false);
+        frame[75] = velocity.IsValid ? MovingFrames : 0;
         Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
         rd.BufferUpdate(ubo, 0, (uint)frameBytes.Length, frameBytes);
-        Run(1, size, UniformSet(1, color, buffers.GetDepthLayer(0, false)));
+        Run(1, size, UniformSet(1, color, buffers.GetDepthLayer(0, false), velocity));
         prevVp = proj * new Projection(cam.AffineInverse());
         prevEye = cam.Origin;
         havePrev = true;
