@@ -143,7 +143,7 @@ public class SkillSwingCancelTests
     public void TheMagicClawIsCutAfterItsInputKeyOnly(string env)
     {
         var d = DataSets.Dir();
-        using var packs = new PackSet(d);
+        var packs = TestData.Packs(d);
         var t = GameTables.Shared(packs, "en").Skills.Skills;
         var s = t.GetSkillData(10300001);
         var tele = t.GetSkillData(10300081);

@@ -133,7 +133,7 @@ public class MagicTargetPointTests
     [GameData]
     public void EveryAttacksMagicFollowsTheClientsTargetPoint(string env)
     {
-        using var packs = new PackSet(DataSets.DirOf(env));
+        var packs = TestData.Packs(DataSets.DirOf(env));
         var tables = GameTables.Shared(packs, "en");
         var paths = tables.MagicPaths;
         int attacks = 0, cube = 0, offset = 0, cubeOffset = 0, skipped = 0, made = 0;

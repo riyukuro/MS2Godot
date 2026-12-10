@@ -167,7 +167,7 @@ public class SkillLevelBlockTests
     [GameData]
     public void TheSwordBasicAttackCyclesThroughItsCombo(string env)
     {
-        using var packs = new PackSet(DataSets.Dir());
+        var packs = TestData.Packs(DataSets.Dir());
         var t = GameTables.Shared(packs, "en").Skills;
         var w = new SlotWorld { Tables = t };
         uint running = 200001;
@@ -201,7 +201,7 @@ public class SkillLevelBlockTests
     [GameData]
     public void EveryLevelReadsTheBlocksItsFileHolds(string env)
     {
-        using var packs = new PackSet(DataSets.Dir());
+        var packs = TestData.Packs(DataSets.Dir());
         var t = GameTables.Shared(packs, "en").Skills.Skills;
         var rows = Ms2.Formats.World.SkillTable.For(packs);
         var elements = new Dictionary<uint, XElement>();
@@ -290,7 +290,7 @@ public class SkillLevelBlockTests
     [GameData("gms2")]
     public void Gms2LevelsThatDifferKeepTheirOwnBlocks()
     {
-        using var packs = new PackSet(DataSets.Dir());
+        var packs = TestData.Packs(DataSets.Dir());
         var t = GameTables.Shared(packs, "en").Skills.Skills;
         var s = t.GetSkillData(11000028);
         Assert.That(s.GetLevelData(1).Combo.Output(11000026), Is.EqualTo(11000026u));

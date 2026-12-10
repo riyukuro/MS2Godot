@@ -92,7 +92,7 @@ public class MagicTargetKeepEffectTests
     [GameData]
     public void EveryTargetKeepEffectShowsWhileItsMagicLives(string env)
     {
-        using var packs = new PackSet(DataSets.DirOf(env));
+        var packs = TestData.Packs(DataSets.DirOf(env));
         var tables = GameTables.Shared(packs, "en");
         var paths = tables.MagicPaths;
         int attacks = 0, nonTarget = 0, skipped = 0, noPath = 0, noEnd = 0;

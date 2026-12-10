@@ -84,7 +84,8 @@ public class MagicDestroyStateTests
     [GameData]
     public void EveryMagicStaysThroughItsDestroyTime(string env)
     {
-        using var packs = new PackSet(DataSets.DirOf(env));
+        // The session-shared pack set and tables: the sweep only reads them, and a private PackSet would parse the whole skill table again
+        var packs = TestData.Packs(DataSets.DirOf(env));
         var tables = GameTables.Shared(packs, "en");
         var paths = tables.MagicPaths;
         int attacks = 0, withEffect = 0, skipped = 0, noEnd = 0;

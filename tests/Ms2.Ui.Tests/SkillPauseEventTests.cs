@@ -170,8 +170,8 @@ public class SkillPauseEventTests
     [Test, GameData]
     public void EveryAttackPauseIsRead()
     {
-        using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
         var raw = new Dictionary<uint, XElement>();
         var elementNames = new SortedSet<string>();
         foreach (var n in GameTables.SkillFiles(packs))
