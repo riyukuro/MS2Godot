@@ -1210,6 +1210,7 @@ public sealed partial class RemoteLayer : Node3D
             anim.RemoveAnimationLibrary("");
             anim.AddAnimationLibrary("", body.lib);
         }
+        PrefetchCasts(u, gender, body.anims);   // its first cast's sequences, effects and sounds, on the worker paths
         var pc = RemotePc.Create($"Pc{u.ObjectId}", visual, anim, body.anims, gravity, SpawnPoint(G(u.Position)), u.Rotation.Z, faceGrids);
         pc.JobGroup = u.User.JobCode;          // the user block's job group (CharacterInfo maps JobGroup from it)
         pc.Platforms = LiveSession.Instance?.Breakables;   // the ride on a moving marker (PCBase::vfunc_68)

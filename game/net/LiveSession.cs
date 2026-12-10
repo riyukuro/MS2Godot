@@ -3376,6 +3376,7 @@ public partial class LiveSession : Node
             Send(new StateChange(mode, arg, game.Session.ServerTick, new System.Numerics.Vector3(pos.X, pos.Y, pos.Z)));   // mypc.cpp:3661: GetServerTick
             if (LogPackets) GD.Print($"live: State sent, mode {mode} arg {arg}");
         };
+        PrefetchOwnCasts(triggerFieldOf(this));   // the book listed before the body was built
         OwnPlayerBound?.Invoke();
     }
 

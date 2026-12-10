@@ -7,6 +7,9 @@
     "pack_index": "6c33e3e410fd473c"
   },
   "gpu_device": "NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus",
+  "added": {
+    "remotes_spawn.": 3
+  },
   "metrics": {
     "field.install.gc0": {
       "min": 34,
@@ -2989,39 +2992,39 @@
       "worst": 0
     },
     "remotes_spawn.install.jit_all_methods": {
-      "median": 358,
-      "median_max": 361,
-      "worst": 361
+      "median": 451,
+      "median_max": 455,
+      "worst": 455
     },
     "remotes_spawn.install.jit_methods": {
-      "min": 356,
-      "max": 358,
-      "limit": 368
+      "min": 416,
+      "max": 424,
+      "limit": 434
     },
     "remotes_spawn.install.jit_ms": {
-      "median": 35.205,
-      "median_max": 39.417,
-      "worst": 39.417
+      "median": 39.873,
+      "median_max": 54.418,
+      "worst": 54.418
     },
     "remotes_spawn.install.main_bytes": {
-      "min": 43389528,
-      "max": 43416816,
-      "limit": 44312441
+      "min": 43542896,
+      "max": 43838408,
+      "limit": 45010689
     },
     "remotes_spawn.install.ms": {
-      "median": 222.32,
-      "median_max": 401.922,
-      "worst": 401.922
+      "median": 256.914,
+      "median_max": 434.279,
+      "worst": 434.279
     },
     "remotes_spawn.install.nodes": {
-      "min": 1749,
-      "max": 1749,
-      "limit": 1802
+      "min": 1756,
+      "max": 1809,
+      "limit": 1864
     },
     "remotes_spawn.install.objects": {
-      "min": 4352,
-      "max": 4352,
-      "limit": 4483
+      "min": 4436,
+      "max": 4678,
+      "limit": 4819
     },
     "remotes_spawn.install.remotes": {
       "min": 20,
@@ -3034,14 +3037,14 @@
       "limit": 22
     },
     "remotes_spawn.install.total_bytes": {
-      "median": 43416816,
-      "median_max": 43416816,
-      "worst": 43416816
+      "median": 49361096,
+      "median_max": 49412136,
+      "worst": 49412136
     },
     "remotes_spawn.install.wrappers": {
-      "min": 15886,
-      "max": 15886,
-      "limit": 16363
+      "min": 16026,
+      "max": 16811,
+      "limit": 17316
     },
     "remotes_spawn.session.gc0": {
       "min": 0,
@@ -3059,39 +3062,39 @@
       "limit": 2
     },
     "remotes_spawn.session.jit_all_methods": {
-      "median": 358.5,
-      "median_max": 364.5,
-      "worst": 371
+      "median": 456,
+      "median_max": 456,
+      "worst": 456
     },
     "remotes_spawn.session.jit_methods": {
-      "min": 356,
-      "max": 358,
-      "limit": 368
+      "min": 423,
+      "max": 424,
+      "limit": 434
     },
     "remotes_spawn.session.jit_ms": {
-      "median": 36.56,
-      "median_max": 41.948,
-      "worst": 44.589
+      "median": 44.302,
+      "median_max": 44.734,
+      "worst": 47.021
     },
     "remotes_spawn.session.main_bytes": {
-      "min": 43416432,
-      "max": 43611120,
-      "limit": 44678031
+      "min": 43837704,
+      "max": 44032288,
+      "limit": 45107518
     },
     "remotes_spawn.session.ms": {
-      "median": 211.888,
-      "median_max": 295.012,
-      "worst": 383.226
+      "median": 245.069,
+      "median_max": 248.374,
+      "worst": 266.42
     },
     "remotes_spawn.session.nodes": {
-      "min": 1749,
-      "max": 1749,
-      "limit": 1802
+      "min": 1809,
+      "max": 1809,
+      "limit": 1864
     },
     "remotes_spawn.session.objects": {
-      "min": 4352,
-      "max": 4352,
-      "limit": 4483
+      "min": 4678,
+      "max": 4678,
+      "limit": 4819
     },
     "remotes_spawn.session.remotes": {
       "min": 20,
@@ -3104,14 +3107,14 @@
       "limit": 22
     },
     "remotes_spawn.session.total_bytes": {
-      "median": 43513588,
-      "median_max": 43525948,
-      "worst": 43611120
+      "median": 49482936,
+      "median_max": 49574052,
+      "worst": 49761912
     },
     "remotes_spawn.session.wrappers": {
-      "min": 15886,
-      "max": 15886,
-      "limit": 16363
+      "min": 16811,
+      "max": 16811,
+      "limit": 17316
     }
   }
 }

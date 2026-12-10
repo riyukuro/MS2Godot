@@ -240,6 +240,12 @@ public sealed class ActionAnims
     public void AddSequenceKeys(string name, string seq, KfAnimation kf)
     {
         AppendXmlKeys(seq, kf);
+        AddSortedKeys(name, kf);
+    }
+
+    /// <summary><see cref="AddSequenceKeys"/> of a kf whose companion keys a prefetch already appended (<see cref="TakePrefetched"/>).</summary>
+    public void AddSortedKeys(string name, KfAnimation kf)
+    {
         var sorted = kf.TextKeys.OrderBy(k => k.time).ToList();   // stable: keys of one time keep their order
         kf.TextKeys.Clear();
         kf.TextKeys.AddRange(sorted);
@@ -346,6 +352,12 @@ public sealed class ActionAnims
         string key = seq.ToLowerInvariant();
         if (lib.HasAnimation(key)) return key;
         if (noKf.Contains(key)) return null;
+        if (TakePrefetched(key, out var ready))
+        {
+            lib.AddAnimation(key, ClipCache.Build(ready, md));
+            Kf[key] = ready.Kf;
+            return key;
+        }
         KfAnimation kf;
         try { kf = builder.LoadKf(BodySequences.Entry(bodyDir, key), seq); }
         catch (Exception) { noKf.Add(key); return null; }
@@ -353,6 +365,131 @@ public sealed class ActionAnims
         lib.AddAnimation(key, ClipCache.Build(kf, md));
         Kf[key] = kf;
         return key;
+    }
+
+    /// <summary>A prefetched sequence: its kf (the companion keys appended) and its bone tracks, published by the worker under
+    /// its own lock; an entry the main thread gave up on (<see cref="Abandoned"/>) is not published.</summary>
+    sealed class Prefetched
+    {
+        public ModelBuilder.ClipSamples Samples;
+        public bool Failed, Abandoned;
+    }
+
+    /// <summary>The sequences <see cref="Prefetch"/> queued, by lower-case name (main thread only); each leaves at its take.</summary>
+    readonly Dictionary<string, Prefetched> prefetched = new(StringComparer.Ordinal);
+    Task prefetchWork;
+    volatile bool prefetchDropped;
+
+    /// <summary>Prefetched sequences read and sampled by the workers, taken by a first play, and found not ready at it (all
+    /// bodies, for the checks).</summary>
+    public static int PrefetchRead, PrefetchTaken, PrefetchLate;
+    /// <summary>Prefetched sequences not read because the held bytes were at <see cref="PrefetchCapBytes"/> (all bodies): their
+    /// first play reads them as before.</summary>
+    public static int PrefetchCapped;
+    /// <summary>The bytes of the prefetched sequences published and not taken yet (all bodies): the packed key floats and an
+    /// estimate of the kf each keeps (<see cref="ModelBuilder.ClipSamples.Bytes"/>), the memory the prefetch holds. A worker
+    /// reads no further sequence while this is over <see cref="PrefetchCapBytes"/>.</summary>
+    public static long PrefetchHeldBytes => Interlocked.Read(ref prefetchHeld);
+    static long prefetchHeld;
+    /// <summary>The bytes the workers allocated reading, parsing and sampling the prefetched sequences (all bodies).</summary>
+    public static long PrefetchWorkerBytes => Interlocked.Read(ref prefetchWorkerBytes);
+    static long prefetchWorkerBytes;
+    public const long PrefetchCapBytes = 32L << 20;
+
+    /// <summary>
+    /// Reads, parses and samples the body's &lt;seq&gt;.kf of each of <paramref name="seqs"/> on a pool thread
+    /// (<see cref="ModelBuilder.SampleBones"/>; no engine call), one sequence after another in the order given, so a first
+    /// play takes the ready kf and tracks (<see cref="TakePrefetched"/>) instead of reading and sampling the kf in its frame.
+    /// A sequence already in the library, queued or known missing is skipped. Main thread; returns the count queued.
+    /// </summary>
+    public int Prefetch(IEnumerable<string> seqs)
+    {
+        if (lib == null || prefetchDropped) return 0;   // a dropped body (its field left) takes no new prefetch
+        List<(string Key, string Seq, Prefetched P)> work = null;
+        foreach (var seq in seqs)
+        {
+            if (string.IsNullOrEmpty(seq)) continue;
+            string key = seq.ToLowerInvariant();
+            if (noKf.Contains(key) || prefetched.ContainsKey(key) || lib.HasAnimation(key)) continue;
+            var p = new Prefetched();
+            prefetched[key] = p;
+            (work ??= new()).Add((key, seq, p));
+        }
+        if (work == null) return 0;
+        var b = builder;
+        var m = md;
+        string dir = bodyDir;
+        void Run()
+        {
+            foreach (var (key, seq, p) in work)
+            {
+                if (prefetchDropped) return;
+                if (Interlocked.Read(ref prefetchHeld) >= PrefetchCapBytes) { lock (p) p.Failed = true; Interlocked.Increment(ref PrefetchCapped); continue; }
+                ModelBuilder.ClipSamples s = null;
+                long at = GC.GetAllocatedBytesForCurrentThread();
+                try
+                {
+                    var kf = b.LoadKf(BodySequences.Entry(dir, key), seq);
+                    AppendXmlKeys(key, kf);
+                    s = ModelBuilder.SampleBones(kf, m);
+                }
+                catch (Exception) { }   // the play reads it again as before and keeps the miss (noKf)
+                Interlocked.Add(ref prefetchWorkerBytes, GC.GetAllocatedBytesForCurrentThread() - at);
+                lock (p)
+                {
+                    if (s == null) { p.Failed = true; continue; }
+                    if (p.Abandoned) continue;
+                    p.Samples = s;
+                    Interlocked.Increment(ref PrefetchRead);
+                    Interlocked.Add(ref prefetchHeld, s.Bytes);
+                }
+            }
+        }
+        prefetchWork = prefetchWork == null || prefetchWork.IsCompleted ? Task.Run(Run)
+            : prefetchWork.ContinueWith(_ => Run(), TaskScheduler.Default);
+        return work.Count;
+    }
+
+    /// <summary>The prefetched kf and bone tracks of <paramref name="seq"/> when its worker finished it (<see cref="Prefetch"/>);
+    /// false when it was not queued, failed or is still being read: the caller then reads the kf in this frame as before (no
+    /// wait). The sequence leaves the queue either way. Main thread.</summary>
+    public bool TakePrefetched(string seq, out ModelBuilder.ClipSamples samples)
+    {
+        samples = null;
+        if (prefetched.Count == 0 || !prefetched.Remove(seq.ToLowerInvariant(), out var p)) return false;
+        lock (p)
+        {
+            samples = p.Samples;
+            if (samples == null)
+            {
+                if (!p.Failed) PrefetchLate++;
+                p.Abandoned = true;
+                return false;
+            }
+            p.Samples = null;
+        }
+        Interlocked.Add(ref prefetchHeld, -samples.Bytes);
+        PrefetchTaken++;
+        return true;
+    }
+
+    /// <summary>No prefetch of this body is running or queued on the worker (the checks wait for it).</summary>
+    public bool PrefetchIdle => prefetchWork == null || prefetchWork.IsCompleted;
+
+    /// <summary>The queued sequences not read yet are dropped and the ready ones let go (the body's field left: the remotes'
+    /// layer and the field's own player, so the held bytes do not outlive the body). Later prefetches of this body queue
+    /// nothing. Main thread.</summary>
+    public void DropPrefetch()
+    {
+        prefetchDropped = true;
+        foreach (var p in prefetched.Values)
+            lock (p)
+            {
+                if (p.Samples != null) Interlocked.Add(ref prefetchHeld, -p.Samples.Bytes);
+                p.Samples = null;
+                p.Abandoned = true;
+            }
+        prefetched.Clear();
     }
 
     /// <summary>Time of a text key ("begin", "end", ...) in a sequence, or -1.</summary>

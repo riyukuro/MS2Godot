@@ -8,6 +8,8 @@ public sealed class KfChannel
     public Func<double, Vec3> T;
     public Func<double, Quat> R;
     public Func<double, double> S;
+    /// <summary>The bytes of the key arrays the channel's curves keep (times, values, tangents, B-spline control points).</summary>
+    public long KeyBytes;
 }
 
 /// <summary>A KF sequence (NiSequenceData) with evaluators for keyed and B-spline transform channels.</summary>
@@ -34,6 +36,22 @@ public sealed class KfAnimation
     /// </summary>
     public Dictionary<(string Node, int Map), Func<double, double>> TextureFlip = new();
     public List<(double time, string text)> TextKeys = new();
+
+    /// <summary>
+    /// An estimate of the managed bytes the sequence keeps: its channels' key arrays (<see cref="KfChannel.KeyBytes"/>),
+    /// 160 bytes per channel for the channel object, its curve closures and its map entry, 96 per material alpha or texture
+    /// flip curve (their keys are not counted, few sequences have them), and its text keys with their strings.
+    /// </summary>
+    public long EstimatedBytes()
+    {
+        long b = 0;
+        foreach (var ch in Channels.Values) b += ch.KeyBytes + 160;
+        b += 96L * (MaterialAlpha.Count + TextureFlip.Count);
+        for (int i = 0; i < TextKeys.Count; i++) b += 48 + 2L * (TextKeys[i].text?.Length ?? 0);
+        return b;
+    }
+
+    static long Size(Keys k) => k == null ? 0 : 4L * (k.Time.Length + k.V.Length) + 8L * ((k.Fwd?.Length ?? 0) + (k.Bwd?.Length ?? 0));
 
     const long Invalid = 0xFFFF;
     const double FltMax = 3.0e38;
@@ -319,6 +337,8 @@ public sealed class KfAnimation
             keysT = KeyGroup(data.TryGetValue("Translations", out var tg) ? tg as NifStruct : null, VecConv);
             keysS = KeyGroup(data.TryGetValue("Scales", out var sg) ? sg as NifStruct : null, Scalar);
         }
+        ch.KeyBytes += Size(keysT) + Size(keysS) + (keysR != null ? 4L * (keysR.Time.Length + keysR.Q.Length) : 0) + 64L * (tbcR?.Length ?? 0);
+        if (euler != null) foreach (var k in euler) ch.KeyBytes += Size(k);
         if (tOn)
         {
             if (keysT != null) ch.T = t => { Span<double> a = stackalloc double[4]; Lerp(keysT, t, a); return new Vec3(a[0], a[1], a[2]); };
@@ -391,6 +411,7 @@ public sealed class KfAnimation
                     var raw = data.Floats("Float Control Points");
                     for (int i = 0; i < cps.Length; i++) cps[i] = raw[handle + i];
                 }
+                ch.KeyBytes += 8L * cps.Length;
                 return cps;
             }
 

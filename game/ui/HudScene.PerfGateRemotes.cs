@@ -17,10 +17,15 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     static readonly int GateRemoteCount = int.TryParse(TestHooks.Env(Hook.PERF_GATE_REMOTES), out var gr) && gr >= 0 ? gr : 20;
+    /// <summary>MS2_PERF_GATE_REMOTE_JOBS=1: the players are of every job in turn, both genders, each with its job's whole
+    /// first-rank skill tab at the table's max levels, as a crowded live field's players are sent (the first-cast prefetch's
+    /// load). Off by default: the gate's players then carry no tab.</summary>
+    static readonly bool GateRemoteJobs = TestHooks.Env(Hook.PERF_GATE_REMOTE_JOBS) == "1";
+    static readonly int[] GateJobs = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
     const int GateRemoteSettle = 120, GateRemoteBase = 0x10000;
     Net.RemoteLayer gateRemotes;
     System.Numerics.Vector3[] gateRemoteAt;      // each player's place, in the packets' coordinates (z up)
-    int gateRemoteSkill, gateRemoteFrame;
+    int gateRemoteSkill, gateRemoteFrame, gateRemoteTabSkills;
     long gateRemoteCast;
     GateMark gateSpawn;
     bool gateRemoteChurn;
@@ -48,6 +53,7 @@ public partial class HudScene
         var g = player.GlobalPosition;
         var home = new System.Numerics.Vector3(g.X, -g.Z, g.Y);
         var worn = Look.PlayerLook.OfflineWorn ?? System.Array.Empty<EquipItem>();
+        var jobs = GateRemoteJobs ? Ms2.Ui.Skills.JobTable.Load(field.Packs) : null;
         gateRemoteAt = new System.Numerics.Vector3[GateRemoteCount];
         GateCollect();
         gateSpawn = GateMark.Now();
@@ -66,7 +72,17 @@ public partial class HudScene
                 Position = at, InBattle = hurt, Picture = "",
             };
             for (int k = 0; k < 3; k++) u.Stats[k] = (k == 2 && hurt ? 700 : 1000, 100, 100, 100, 100);
+            if (jobs != null)
+            {
+                int job = GateJobs[i % GateJobs.Length];
+                u.User.JobCode = u.User.Job = job;
+                u.User.Gender = (byte)(i / GateJobs.Length % 2 == 0 ? Look.PlayerLook.OfflineGender : 1 - Look.PlayerLook.OfflineGender);
+                if (jobs.GetJobData(job) is { } jd)
+                    foreach (var sd in jd.Skills)
+                        if (sd.JobLevel <= 1) u.Skills.Add(((int)sd.SkillId, Math.Max(1, (int)jobs.GetSkillMaxLevel(sd.SkillId)), false, true));
+            }
             u.Equips.AddRange(worn);
+            gateRemoteTabSkills += u.Skills.Count;
             gateRemotes.Tracker.Events.Enqueue(new UserAddedEvent(0, u, false));
         }
     }
@@ -92,7 +108,18 @@ public partial class HudScene
     {
         gateRemoteChurn = false;
         GateIdleEnd();
-        ((JsonObject)gateOut["remotes"])["remotes"] = GateRemoteCount;
+        var o = (JsonObject)gateOut["remotes"];
+        o["remotes"] = GateRemoteCount;
+        // the first-cast prefetch (RemoteLayer.PrefetchCasts): sequences queued, taken ready, found not ready, bytes still held
+        o["cast_prefetch"] = new JsonObject
+        {
+            ["seqs"] = gateRemotes?.CastSeqsPrefetched ?? 0, ["files"] = gateRemotes?.CastFilesPrefetched ?? 0,
+            ["read"] = Movement.ActionAnims.PrefetchRead, ["taken"] = Movement.ActionAnims.PrefetchTaken,
+            ["late"] = Movement.ActionAnims.PrefetchLate, ["held_bytes"] = Movement.ActionAnims.PrefetchHeldBytes,
+            ["worker_bytes"] = Movement.ActionAnims.PrefetchWorkerBytes, ["sounds_predecoded"] = FieldAudio.Instance?.SoundsPredecoded ?? 0,
+            ["capped"] = Movement.ActionAnims.PrefetchCapped, ["skills_skipped"] = gateRemotes?.CastSkillsSkipped ?? 0,
+            ["tab_skills"] = gateRemoteTabSkills,
+        };
     }
 
     /// <summary>Player <paramref name="i"/>'s point of the recorded walk at step <paramref name="step"/>: the players spread

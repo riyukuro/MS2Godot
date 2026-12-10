@@ -44,6 +44,14 @@ public sealed class ClipCache
         return ModelBuilder.BuildAnimation(kf, md, bones: bones);
     }
 
+    /// <summary>The clip of a kf sampled ahead (<see cref="ModelBuilder.SampleBones"/>): the same clip as <see cref="Build(KfAnimation, ModelData, bool)"/>,
+    /// each bone track set whole. Main thread.</summary>
+    public static Animation Build(ModelBuilder.ClipSamples samples, ModelData md)
+    {
+        Built++;
+        return ModelBuilder.BuildAnimation(samples, md);
+    }
+
     public bool TryGet(Key key, out Animation clip) => clips.TryGetValue(key, out clip);
 
     /// <summary>Keeps <paramref name="clip"/> (null: the model has no such sequence) under <paramref name="key"/>.</summary>

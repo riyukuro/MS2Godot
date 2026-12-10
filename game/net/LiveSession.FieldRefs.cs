@@ -11,10 +11,33 @@ public partial class LiveSession
     {
         var field = triggerFieldOf(this);
         field?.EffectPreloader?.AddBook(SkillBook);
+        PrefetchOwnCasts(field);
         if (field == null || FieldAudio.Instance is not { } audio) return;
         audio.PredecodeHitSounds(field.EffectPreloader);
         if (Me.User is { } me) audio.PredecodeOwnSounds(field.EffectPreloader, me.JobCode, me.Gender);
     }
+
+    /// <summary>
+    /// The own player's first cast made ready (<see cref="CastPrefetch"/>): its normal attacks' effect files go to the field's
+    /// effect preload as the book's do (their sounds with the book's, PredecodeOwnSounds), and the body sequences of those and
+    /// of the book's skills are read and sampled on a worker (<see cref="Movement.ActionAnims.Prefetch"/>), taken by the
+    /// cast's <see cref="Movement.ActionAnims.Sequence"/>. At the book's listing and when the own player is bound (the
+    /// earlier of the two has no body yet); a sequence already queued or built is skipped.
+    /// </summary>
+    void PrefetchOwnCasts(Field field)
+    {
+        if (field?.Packs is not { } packs) return;
+        var casts = CastPrefetch.Casts(packs, Me.Equips, null);   // the normal attacks, ahead of the book's skills
+        foreach (var (id, level) in casts) field.EffectPreloader?.AddSkill(id, level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+        if (SkillBook != null)
+            foreach (var s in SkillBook.Skills)
+                if (s.Level > 0) casts.Add((s.SkillId, s.Level));
+        if (player != null && IsInstanceValid(player) && player.Anims is { } anims)
+            OwnCastSeqsPrefetched += anims.Prefetch(CastPrefetch.Sequences(Ms2.Formats.World.SkillTable.For(packs), casts));
+    }
+
+    /// <summary>Own sequences queued by <see cref="PrefetchOwnCasts"/>.</summary>
+    public int OwnCastSeqsPrefetched;
 
     static Field triggerFieldOf(LiveSession live) => live.triggerField != null && GodotObject.IsInstanceValid(live.triggerField) ? live.triggerField : null;
 }
