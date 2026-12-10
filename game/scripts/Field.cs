@@ -173,6 +173,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         catch (Exception ex)
         {
             GD.PushError("field load: " + ex);
+            dropPrep?.Invoke();   // the pixels the model prep staged for this load (no texture load takes them now)
+            dropPrep = null;
             // a loading screen this load carried but never adopted would stay over the field, and its move would be taken by the next load
             World.FieldContents.AbandonLoad(this, loadMove);
             DropUnbuiltPlayer();
@@ -295,7 +297,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // workers read the field's models and decode their textures ahead of the build (FieldBuilder.Prep); the pixels
         // stay staged for the effects and props built after it, to the end of the load (DropPrep)
         fb.StartPrep(map);
-        try { foreach (var _ in fb.BuildSteps(map)) await Budget(); }
+        dropPrep = fb.DropPrep;
+        try
+        {
+#if MS2_TESTHOOKS
+            if (AfterPrepStart is { } afterPrep) { AfterPrepStart = null; afterPrep(fb, builder); }
+#endif
+            foreach (var _ in fb.BuildSteps(map)) await Budget();
+        }
         finally { fb.EndPrep(); }
         var fieldWorld = fb.World;
         AddChild(fieldWorld);
@@ -401,6 +410,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         contents.Animations.Sun = sunLight;
         contents.Start(map, fieldName, player, SpawnsLocalPlayer && !Net.LiveSession.Active);
         fb.DropPrep();   // the prepped pixels the field's effects and props did not take either
+        dropPrep = null;
         Fade.WarmProps();   // and the animated props' (built just now), not in the first test's frame
         World.FieldContents.WarmInstanceForms("load");   // the instance forms of the characters built, not compiled in their first fade, chaos or portrait
         Triggers.Bind(contents.TriggerActors);   // the actor trigger objects' drawn actors
@@ -632,6 +642,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     }
     bool coverStarted, staged;
     Action abandon;
+    /// <summary>Lets go of the load's prepped pixels (FieldBuilder.DropPrep) when the load fails after the prep started.</summary>
+    Action dropPrep;
+#if MS2_TESTHOOKS
+    /// <summary>Test seam (tests/field_load_error.tscn): called once, on the next load, right after the model prep starts;
+    /// an exception it throws is a load error at that point.</summary>
+    internal static Action<FieldBuilder, ModelBuilder> AfterPrepStart;
+#endif
     World.Travel.Move loadMove;   // the move this load took (FieldContents.Start consumes it)
 
     /// <summary>Gives the frame back once this frame's share of the load has run; the field stays hidden meanwhile. Only

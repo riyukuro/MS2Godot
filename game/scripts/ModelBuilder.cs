@@ -1584,6 +1584,8 @@ public sealed class ModelBuilder
     /// <summary>Texture pixels a worker decoded (<see cref="DecodeOffThread"/>) by their <see cref="TextureKey"/>, waiting for
     /// the main thread's first <see cref="Texture"/> of them: that makes only the texture from them.</summary>
     readonly Dictionary<string, Image> staged = new();
+    /// <summary>How many staged pixels wait for their texture (tests).</summary>
+    internal int StagedCount => staged.Count;
 
     /// <summary>Hands pixels a worker decoded to the next load of their texture (main thread).</summary>
     internal void Stage(string key, Image img)
