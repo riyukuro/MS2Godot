@@ -129,10 +129,21 @@ public sealed partial class StallRecorder : Node
         if (samplerThread == null || samplerThread.Join(500)) mainStats?.Dispose();
     }
 
-    void OnPhysicsFirst() { long now = Stopwatch.GetTimestamp(); if (physSteps++ == 0) physStart = now; physStepStart = now; phase = (int)Phase.Physics; }
+    void OnPhysicsFirst() { EndHeadlessFrame(); long now = Stopwatch.GetTimestamp(); if (physSteps++ == 0) physStart = now; physStepStart = now; phase = (int)Phase.Physics; }
     long physStepStart;
     void OnPhysicsLast() { physSum += Stopwatch.GetTimestamp() - physStepStart; phase = (int)Phase.Gap; }
-    void OnProcessFirst() { procStart = Stopwatch.GetTimestamp(); phase = (int)Phase.Process; }
+    void OnProcessFirst() { EndHeadlessFrame(); procStart = Stopwatch.GetTimestamp(); phase = (int)Phase.Process; }
+
+    /// <summary>A headless run draws nothing, so FramePostDraw never comes: there the frame ends where the next one's first hook
+    /// runs (its first physics step, else its _Process), and its post column holds everything after _Process up to that point
+    /// (deferred calls, the message queue, the main loop's own work); draw is 0.</summary>
+    void EndHeadlessFrame()
+    {
+        if (!headless || phase != (int)Phase.Post) return;
+        preDraw = Stopwatch.GetTimestamp();
+        OnPostDraw();
+    }
+    readonly bool headless = DisplayServer.GetName() == "headless";
     void OnProcessLast() { procEnd = Stopwatch.GetTimestamp(); phase = (int)Phase.Post; }
     void OnPreDraw() { preDraw = Stopwatch.GetTimestamp(); phase = (int)Phase.Draw; }
 

@@ -321,6 +321,7 @@ public partial class HudScene
     void GateIdleStart(string name)
     {
         gateIdleName = name;
+        StallRecorder.Step = name;   // MS2_STALL rows name the window their long frame is in
         gateCensus = GateCensus();   // before the mark: its allocation is not the window's
         gateIdle = GateMark.Now();
         gateFrameMs.Clear();
@@ -448,5 +449,6 @@ public partial class HudScene
         if (gateRender != null) o["gpu"] = GateGpu();
         gateOut[gateIdleName] = o;
         gateIdleName = null;
+        StallRecorder.Step = "";
     }
 }
