@@ -173,7 +173,13 @@ public sealed class ActionAnims
     /// <summary>A body's KFM, its sequence ids and its companion xml keys: static data, read and parsed once per pack set and
     /// body and shared, read only, by every load of the body (the KMS2 female.kfm is a 35 MB entry; reading it on each field
     /// load put a large-object array on the GC heap every time).</summary>
-    sealed record BodyData(KfmFile Kfm, Dictionary<string, int> SeqIds, Dictionary<string, List<(double time, string text)>> XmlKeys);
+    sealed record BodyData(KfmFile Kfm, Dictionary<string, int> SeqIds, Dictionary<string, List<(double time, string text)>> XmlKeys)
+    {
+        /// <summary>The action table's kfs (<see cref="Load"/>) by entry and sequence name, parsed with the companion xml's
+        /// keys appended, read only from then on (null: the body has no such sequence). A field change builds the player's
+        /// clips from them again (the clip is the field's model's) without reading and parsing the kfs again.</summary>
+        public readonly Dictionary<(string Entry, string Seq), KfAnimation> ActionKfs = new();
+    }
 
     /// <summary>Per pack set: the bodies read so far, and table/pcactiondata.xml's group 0 (type to names), read once.</summary>
     sealed class PackData
@@ -263,6 +269,7 @@ public sealed class ActionAnims
     public static ActionAnims Load(PackSet packs, ModelBuilder builder, ModelData md, AnimationPlayer player, string bodyDir)
     {
         var aa = Body(packs, builder, md, player, bodyDir);
+        var body = ReadBody(packs, bodyDir);
         var table = ActionTable(packs);
 
         var lib = aa.lib;
@@ -276,10 +283,19 @@ public sealed class ActionAnims
             if (a is Act.BattleIdle or Act.Stun or Act.ModePvpDead or Act.ModePvpWin or (>= Act.UgcCraftIdle and <= Act.CraftJumpLand)) { aa.names[a] = key; continue; }
             if (!lib.HasAnimation(key))
             {
+                var at = ($"{bodyDir}/{key}.kf", list[0]);
                 KfAnimation kf;
-                try { kf = builder.LoadKf($"{bodyDir}/{key}.kf", list[0]); }
-                catch (Exception) { continue; }        // the body has no such sequence
-                aa.AppendXmlKeys(key, kf);
+                bool kept;
+                lock (body.ActionKfs) kept = body.ActionKfs.TryGetValue(at, out kf);
+                if (!kept)
+                {
+                    try { kf = builder.LoadKf(at.Item1, at.Item2); }
+                    catch (Exception) { kf = null; }   // the body has no such sequence
+                    if (kf != null) aa.AppendXmlKeys(key, kf);
+                    lock (body.ActionKfs)
+                        if (!body.ActionKfs.TryAdd(at, kf)) kf = body.ActionKfs[at];
+                }
+                if (kf == null) continue;
                 lib.AddAnimation(key, ClipCache.Build(kf, md));
                 aa.Kf[key] = kf;
             }
