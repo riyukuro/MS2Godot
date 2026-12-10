@@ -1,0 +1,140 @@
+using System;
+using Godot;
+using Ms2.Formats.World;
+using Num = System.Numerics.Vector3;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// The day and night cycle (our own graphics option, <see cref="Settings.DayNight"/>, off by default; <see cref="DayNight"/>):
+/// on an outdoor field (<see cref="DayNightFields"/>) the field's own ambient, sun, fog, clear and backdrop colours, the sun's
+/// direction and its point and spot lights follow the UTC time of day. Off, or on another field, none of this runs and the
+/// field keeps its values. The values the server or a trigger sets win: the ambient (field property kind 8), the sun
+/// (kind 9), the fog (SetFogRange, SetFogEffect) and the backdrop (ChangeBackground) stop following the cycle once set.
+/// The driver only sets light, fog and sky values; the shaders and the ray traced passes read them as they do the field's own.
+/// </summary>
+public partial class Field
+{
+    bool dayNightOn;
+    /// <summary>The forced time of day (the test hook), else NaN: the clock.</summary>
+    double dayNightForced = double.NaN;
+    double dayNightWait;
+    int dayNightStep = -1;
+    DayNight.State dayNightState = DayNight.State.Noon;
+    bool serverAmbient, serverSun, serverFog, serverHeightFog, serverBackdrop;
+    // the field's own values the cycle starts from
+    Vector3 dayNightSunDir;
+    Color dayNightFog, dayNightClear, dayNightHeightFog;
+
+    static readonly StringName SunDirName = "ms2_sun_dir", FogColourName = "ms2_fog_color", HeightFogColourName = "ms2_hfog_color";
+
+    /// <summary>The seconds between clock reads; a value changes only when the cycle's step (3.5 s) does.</summary>
+    const double DayNightPoll = 0.5;
+
+    /// <summary>Whether the cycle runs on this field (for checks).</summary>
+    public bool DayNightActive => dayNightOn;
+
+    /// <summary>The cycle's time of day now, or NaN when it does not run.</summary>
+    public double DayNightTime => dayNightOn ? DayNight.TimeOfStep(dayNightStep) : double.NaN;
+
+    /// <summary>The direction the sun or moon shines now (the ms2_sun_dir the shaders read), for checks.</summary>
+    public Vector3 DayNightSunDir { get; private set; }
+
+    /// <summary>Forces the cycle to <paramref name="timeOfDay"/> (0..1) from the next frame on, as the test hook does at load
+    /// (for checks); no effect where the cycle does not run.</summary>
+    public void ForceDayNightTime(double timeOfDay)
+    {
+        if (!dayNightOn) return;
+        dayNightForced = timeOfDay - Math.Floor(timeOfDay);
+        dayNightStep = -1;
+        dayNightWait = 0;
+    }
+
+    /// <summary>Called by BuildEnvironment once the field's lights, fog and backdrop are made: whether the cycle runs here,
+    /// and the values it starts from.</summary>
+    void PrepareDayNight(string bgDay, Vector3 sunDir, Color fog, Color clear, Color heightFog)
+    {
+        if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay)) return;
+        dayNightOn = true;
+        dayNightSunDir = sunDir; dayNightFog = fog; dayNightClear = clear; dayNightHeightFog = heightFog;
+        if (DayNight.Forced(TestHooks.Env(Hook.DAY_NIGHT_TIME)) is double t) dayNightForced = t;
+    }
+
+    /// <summary>The first apply, after the field's lights are added (FieldLights.Add), so the lamps start at the hour too.</summary>
+    void StartDayNight()
+    {
+        if (!dayNightOn) return;
+        dayNightStep = -1;
+        StepDayNight(DayNightPoll);
+        GD.Print($"MS2Godot day/night: time {DayNightTime:0.000}, day {dayNightState.Day:0.00}, twilight {dayNightState.Twilight:0.00}");
+    }
+
+    /// <summary>From _Process while the cycle runs: reads the clock every <see cref="DayNightPoll"/> seconds and applies a
+    /// changed step. No allocation.</summary>
+    void StepDayNight(double delta)
+    {
+        dayNightWait -= delta;
+        if (dayNightWait > 0) return;
+        dayNightWait = DayNightPoll;
+        double t = double.IsNaN(dayNightForced) ? DayNight.TimeOfDay(DateTime.UtcNow) : dayNightForced;
+        int step = DayNight.Step(t);
+        if (step == dayNightStep) return;
+        dayNightStep = step;
+        ApplyDayNight(DayNight.At(double.IsNaN(dayNightForced) ? DayNight.TimeOfStep(step) : t));
+    }
+
+    void ApplyDayNight(in DayNight.State s)
+    {
+        dayNightState = s;
+        SetSunAndAmbient(lightScale);
+        if (sunLight != null)
+        {
+            var d = ToGodot(DayNight.Direction(ToNum(dayNightSunDir), s));
+            sunLight.LookAtFromPosition(Vector3.Zero, d, Mathf.Abs(d.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+            RenderingServer.GlobalShaderParameterSet(SunDirName, d);
+            DayNightSunDir = d;
+        }
+        var sky = DayNight.Sky(s);
+        if (!serverFog)
+        {
+            var fog = Tinted(dayNightFog, sky, s);
+            RenderingServer.GlobalShaderParameterSet(FogColourName, fogColorShown = new Vector3(fog.R, fog.G, fog.B));
+            if (environment != null) environment.FogLightColor = fog.LinearToSrgb();
+        }
+        if (!serverHeightFog && loadedFog.HeightFog)
+        {
+            var h = Tinted(dayNightHeightFog, sky, s);
+            RenderingServer.GlobalShaderParameterSet(HeightFogColourName, hfogColorShown = new Vector3(h.R, h.G, h.B));
+        }
+        if (environment != null) environment.BackgroundColor = Tinted(dayNightClear, sky, s).LinearToSrgb();
+        if (!serverBackdrop) backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
+        FieldLights.SetFieldBoost(DayNight.Lamps(s));
+    }
+
+    /// <summary>SetSunAndAmbient's colours at the cycle's hour (the ones the server set stay as set).</summary>
+    void DayNightColours(ref Color ambient, ref Color sun, ref Color sunAmb, ref Color specular)
+    {
+        var s = dayNightState;
+        if (!serverAmbient)
+        {
+            var a = DayNight.Ambient(s);
+            ambient = Tinted(ambient, a, s);
+            sunAmb = Tinted(sunAmb, a, s);
+        }
+        if (!serverSun)
+        {
+            var m = DayNight.Sun(s);
+            sun = Tinted(sun, m, s);
+            specular = Tinted(specular, m, s);
+        }
+    }
+
+    static Color Tinted(Color c, Num mul, in DayNight.State s)
+    {
+        var v = DayNight.Apply(new Num(c.R, c.G, c.B), mul, s);
+        return new Color(v.X, v.Y, v.Z, c.A);
+    }
+
+    static Num ToNum(Vector3 v) => new(v.X, v.Y, v.Z);
+    static Vector3 ToGodot(Num v) => new(v.X, v.Y, v.Z);
+}

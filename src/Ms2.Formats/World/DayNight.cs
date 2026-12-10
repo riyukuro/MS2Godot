@@ -1,0 +1,184 @@
+using System;
+using System.Numerics;
+
+namespace Ms2.Formats.World;
+
+/// <summary>
+/// Our own day and night cycle, a graphics option with no client counterpart: the client keeps each field's lights as the
+/// mapxblock and the server set them, and nothing in it reads the MS2TimeAmbSetting mixin's dayVisibleTiming,
+/// nightVisibleTiming, dayAmb or nightAmb (only its timeShowEnabled, as a sound skip, <see cref="EnvironmentSounds"/>).
+/// Every field's time comes from the UTC clock over one <see cref="CycleSeconds"/> cycle, so all players see the same hour.
+/// The driver sets light, fog and sky values only; it knows nothing of the renderer.
+/// </summary>
+public static class DayNight
+{
+    /// <summary>One day and night in real seconds (2 hours).</summary>
+    public const double CycleSeconds = 7200;
+
+    /// <summary>The steps of one cycle the driver applies (3.5 s each): a value changes only when the step does.</summary>
+    public const int Steps = 2048;
+
+    /// <summary>The time of day of <paramref name="utc"/>, 0 midnight, 0.25 dawn, 0.5 noon, 0.75 dusk.</summary>
+    public static double TimeOfDay(DateTime utc)
+    {
+        double s = (utc.Ticks - DateTime.UnixEpoch.Ticks) / (double)TimeSpan.TicksPerSecond;
+        double t = s % CycleSeconds / CycleSeconds;
+        return t < 0 ? t + 1 : t;
+    }
+
+    /// <summary>The step of <paramref name="timeOfDay"/>, 0 to <see cref="Steps"/> - 1.</summary>
+    public static int Step(double timeOfDay) => Math.Clamp((int)(timeOfDay * Steps), 0, Steps - 1);
+
+    /// <summary>The time of day a step stands for (its start).</summary>
+    public static double TimeOfStep(int step) => step / (double)Steps;
+
+    /// <summary>A forced time of day ("0.5" noon, "0.75" dusk), or null when the text is no number in 0..1.</summary>
+    public static double? Forced(string text) =>
+        double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t)
+        && t >= 0 && t <= 1 ? t % 1 : null;
+
+    // The night, dusk and moon targets as multipliers of the field's own colours (linear, per channel); tuned on Tria and
+    // Lith Harbor, checked on Ellinia, Kerning, Rudelhi and Kritias. The night keeps a blue fill bright enough to play in;
+    // the dusk warms the sun more than the ambient.
+    static readonly Vector3 NightAmbient = new(0.44f, 0.50f, 0.76f);
+    static readonly Vector3 DuskAmbient = new(0.96f, 0.80f, 0.86f);
+    static readonly Vector3 MoonColour = new(0.55f, 0.66f, 1.00f);
+    static readonly Vector3 DuskSun = new(1.00f, 0.58f, 0.34f);
+    static readonly Vector3 NightSky = new(0.10f, 0.13f, 0.28f);
+    static readonly Vector3 DuskSky = new(1.00f, 0.60f, 0.46f);
+    /// <summary>The moon's share of the sun's dimmer at night.</summary>
+    public const float MoonStrength = 0.30f;
+    /// <summary>How far the night takes the field's colours towards grey before the tint (0 none, 1 grey).</summary>
+    public const float NightDesaturate = 0.35f;
+    /// <summary>The field's point and spot lights at full night, times their own dimmer.</summary>
+    public const float NightLampBoost = 1.6f;
+    /// <summary>The sun's swing either side of the field's own direction over a half cycle, and its lowest elevation.</summary>
+    const float SwingDeg = 70f, LowestDeg = 8f, MoonPeakDeg = 50f;
+    /// <summary>The sun heights (sine of the cycle angle) over which the day turns into the night, the twilight colours
+    /// fade, and the sun's (or the moon's) dimmer rises from the horizon: the low sun stays strong, so the dusk keeps its
+    /// long warm shadows, and fades only just above the horizon where it turns into the moon.</summary>
+    const float Edge = 0.3f, TwilightEdge = 0.45f, SunEdge = 0.12f;
+
+    /// <summary>The blend at one time of day: <see cref="Day"/> 1 full day, 0 full night; <see cref="Twilight"/> 1 at sunrise
+    /// and sunset; <see cref="SunStrength"/> the directional light's dimmer share, 0 at the horizon where the sun turns into
+    /// the moon so the direction swap shows no shadow jump.</summary>
+    public readonly struct State
+    {
+        public readonly float Day, Twilight, SunStrength;
+        public readonly bool Moon;
+        /// <summary>The share of the half cycle the light has crossed (0 rising, 0.5 highest, 1 setting).</summary>
+        public readonly float Arc;
+
+        public State(float day, float twilight, float sunStrength, bool moon, float arc)
+        { Day = day; Twilight = twilight; SunStrength = sunStrength; Moon = moon; Arc = arc; }
+
+        /// <summary>The field's own look: noon.</summary>
+        public static State Noon => At(0.5);
+
+        public float Night => 1f - Day;
+    }
+
+    /// <summary>The blend at <paramref name="timeOfDay"/>.</summary>
+    public static State At(double timeOfDay)
+    {
+        double t = timeOfDay - Math.Floor(timeOfDay);
+        float h = (float)Math.Sin(2 * Math.PI * (t - 0.25));   // 1 noon, -1 midnight, 0 dawn and dusk
+        float day = SmoothStep(-Edge, Edge, h);
+        float twilight = 1f - SmoothStep(0f, TwilightEdge, MathF.Abs(h));
+        bool moon = h < 0;
+        float strength = moon ? MoonStrength * SmoothStep(0f, SunEdge, -h) : SmoothStep(0f, SunEdge, h);
+        double half = moon ? (t + 0.25) % 1 : t - 0.25;   // dusk .. dawn, or dawn .. dusk, as 0 .. 0.5
+        return new State(day, twilight, strength, moon, (float)(half * 2));
+    }
+
+    /// <summary>The ambient colour multiplier (ambient light, the sun's ambient term, the Godot environment's ambient).</summary>
+    public static Vector3 Ambient(in State s) => Vector3.Lerp(NightAmbient, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight);
+
+    /// <summary>The sun's colour multiplier, its dimmer share folded in.</summary>
+    public static Vector3 Sun(in State s) => (s.Moon ? MoonColour : Vector3.Lerp(Vector3.One, DuskSun, s.Twilight)) * s.SunStrength;
+
+    /// <summary>The fog, clear and backdrop colour multiplier.</summary>
+    public static Vector3 Sky(in State s) => Vector3.Lerp(NightSky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight);
+
+    /// <summary>The field's point and spot lights' dimmer multiplier.</summary>
+    public static float Lamps(in State s) => 1f + (NightLampBoost - 1f) * s.Night;
+
+    /// <summary><paramref name="colour"/> (linear rgb) at the blend: greyed by the night, then times <paramref name="mul"/>.
+    /// At noon (the multiplier one, no night) it is the colour itself.</summary>
+    public static Vector3 Apply(Vector3 colour, Vector3 mul, in State s)
+    {
+        float grey = s.Night * NightDesaturate;
+        if (grey > 0f)
+        {
+            float l = 0.2126f * colour.X + 0.7152f * colour.Y + 0.0722f * colour.Z;
+            colour = Vector3.Lerp(colour, new Vector3(l), grey);
+        }
+        return colour * mul;
+    }
+
+    /// <summary>
+    /// The direction the light shines (Godot space, Y up, unit) at the blend, from the field's own sun direction: the field's
+    /// direction at noon; else the light swings <see cref="SwingDeg"/> about the vertical either side of the field's azimuth
+    /// over its half cycle, with its elevation rising from <see cref="LowestDeg"/> to the field's (the moon's
+    /// <see cref="MoonPeakDeg"/>) and back.
+    /// </summary>
+    public static Vector3 Direction(Vector3 fieldDir, in State s)
+    {
+        var to = -Vector3.Normalize(fieldDir);   // towards the light
+        float elev0 = MathF.Asin(Math.Clamp(to.Y, -1f, 1f));
+        float az0 = MathF.Atan2(to.Z, to.X);
+        float lowest = Deg(LowestDeg);
+        float peak = s.Moon ? Deg(MoonPeakDeg) : MathF.Max(elev0, lowest);
+        float arc = Math.Clamp(s.Arc, 0f, 1f);
+        if (!s.Moon && arc == 0.5f) return Vector3.Normalize(fieldDir);
+        float elev = lowest + (peak - lowest) * MathF.Sin(MathF.PI * arc);
+        float az = az0 + Deg(SwingDeg) * (2f * arc - 1f);
+        float c = MathF.Cos(elev);
+        return -new Vector3(c * MathF.Cos(az), MathF.Sin(elev), c * MathF.Sin(az));
+    }
+
+    static float Deg(float d) => d * MathF.PI / 180f;
+
+    static float SmoothStep(float a, float b, float x)
+    {
+        float t = Math.Clamp((x - a) / (b - a), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+}
+
+/// <summary>
+/// Which fields the day and night cycle runs on: the outdoor towns and fields of the five home continents. A field of the
+/// 02xxxxxx world range (the quest, cutscene, guild, wedding and other instanced families have their own ranges), of
+/// continent 101 to 105 (not the shadow world, 202), of map type 1, 2 or 4 (town and quest field, life, field; not the home,
+/// dungeon, pocket realm, event, pvp, Alikar, shadow, shelter, arcade or survival types), whose bgDay backdrop is an open sky
+/// (not the indoor, cave, night, dark or shadow world pictures, nor none), minus the <see cref="Misfits"/>.
+/// KMS2: 221 of 1285 fields, GMS2: 214 of 1574 (DayNightTests).
+/// </summary>
+public static class DayNightFields
+{
+    /// <summary>Fields the rule takes that are not outdoors: two interiors with a sky picture through their windows and a boss
+    /// room (02000127, 02000203, 02000144).</summary>
+    public static readonly int[] Misfits = { 2000127, 2000144, 2000203 };
+
+    /// <summary>Whether the cycle runs on the field (<paramref name="bgDay"/>: the mapxblock clientProperty bgDay).</summary>
+    public static bool Applies(FieldData fd, string bgDay) =>
+        fd != null && Applies(fd.Id, fd.ContinentCode, fd.MapType, bgDay);
+
+    public static bool Applies(int fieldId, int continent, int mapType, string bgDay) =>
+        fieldId / 1_000_000 == 2 && continent is >= 101 and <= 105 && mapType is 1 or 2 or 4
+        && OpenSky(bgDay) && Array.IndexOf(Misfits, fieldId) < 0;
+
+    /// <summary>Whether a bgDay value names an open sky picture (the first of a comma separated list).</summary>
+    public static bool OpenSky(string bgDay)
+    {
+        if (string.IsNullOrWhiteSpace(bgDay)) return false;
+        var first = bgDay.Split(',')[0].Trim();
+        if (first.Length == 0) return false;
+        if (first.StartsWith("SW_", StringComparison.OrdinalIgnoreCase)) return false;
+        foreach (var w in NotSky)
+            if (first.Contains(w, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    static readonly string[] NotSky = { "indoor", "cave", "night", "dark" };
+}

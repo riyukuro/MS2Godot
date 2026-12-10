@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>Our day and night cycle (<see cref="DayNight"/>): the clock, the blend and which fields it runs on.</summary>
+[DataFixture]
+public class DayNightTests
+{
+    static readonly Vector3 TriaAmbient = new(0.55f, 0.6f, 0.7f);
+
+    [Test]
+    public void ClockRunsOverTheCycleFromUtc()
+    {
+        var epoch = DateTime.UnixEpoch;
+        Assert.That(DayNight.TimeOfDay(epoch), Is.EqualTo(0).Within(1e-9));
+        Assert.That(DayNight.TimeOfDay(epoch.AddSeconds(DayNight.CycleSeconds / 2)), Is.EqualTo(0.5).Within(1e-9));
+        Assert.That(DayNight.TimeOfDay(epoch.AddSeconds(DayNight.CycleSeconds * 1000 + 1800)), Is.EqualTo(0.25).Within(1e-9));
+        Assert.That(DayNight.TimeOfDay(epoch.AddSeconds(-1800)), Is.EqualTo(0.75).Within(1e-9));
+        Assert.That(DayNight.Step(0.999999), Is.EqualTo(DayNight.Steps - 1));
+        Assert.That(DayNight.Step(DayNight.TimeOfStep(77)), Is.EqualTo(77));
+        Assert.That(DayNight.Forced("0.75"), Is.EqualTo(0.75));
+        Assert.That(DayNight.Forced("1"), Is.EqualTo(0));
+        Assert.That(DayNight.Forced("2"), Is.Null);
+        Assert.That(DayNight.Forced("dusk"), Is.Null);
+        Assert.That(DayNight.Forced(null), Is.Null);
+    }
+
+    /// <summary>Noon is the field's own look: every multiplier one, no grey, the field's own sun direction.</summary>
+    [Test]
+    public void NoonIsTheFieldsOwnLook()
+    {
+        var s = DayNight.State.Noon;
+        Assert.That((s.Day, s.Twilight, s.SunStrength, s.Moon), Is.EqualTo((1f, 0f, 1f, false)));
+        Assert.That(DayNight.Ambient(s), Is.EqualTo(Vector3.One));
+        Assert.That(DayNight.Sun(s), Is.EqualTo(Vector3.One));
+        Assert.That(DayNight.Sky(s), Is.EqualTo(Vector3.One));
+        Assert.That(DayNight.Lamps(s), Is.EqualTo(1f));
+        Assert.That(DayNight.Apply(TriaAmbient, DayNight.Ambient(s), s), Is.EqualTo(TriaAmbient));
+        var d = Vector3.Normalize(new Vector3(0.3f, -0.8f, 0.5f));
+        Assert.That(DayNight.Direction(d, s), Is.EqualTo(d));
+    }
+
+    /// <summary>Night is darker and bluer than noon, but not black; dusk warms the sun; the lamps rise at night.</summary>
+    [Test]
+    public void NightIsDarkBlueAndDuskWarm()
+    {
+        var night = DayNight.At(0);
+        Assert.That((night.Day, night.Moon), Is.EqualTo((0f, true)));
+        var a = DayNight.Apply(TriaAmbient, DayNight.Ambient(night), night);
+        Assert.That(a.X + a.Y + a.Z, Is.LessThan(0.6f * (TriaAmbient.X + TriaAmbient.Y + TriaAmbient.Z)));
+        Assert.That(a.X + a.Y + a.Z, Is.GreaterThan(0.2f * (TriaAmbient.X + TriaAmbient.Y + TriaAmbient.Z)));
+        Assert.That(a.Z, Is.GreaterThan(a.X));
+        Assert.That(DayNight.Sun(night).Length(), Is.LessThan(0.5f));
+        Assert.That(DayNight.Lamps(night), Is.EqualTo(DayNight.NightLampBoost));
+        var dusk = DayNight.At(0.74);
+        Assert.That(dusk.Twilight, Is.GreaterThan(0.5f));
+        var sun = DayNight.Sun(dusk);
+        Assert.That(sun.X, Is.GreaterThan(sun.Z * 1.5f));
+    }
+
+    /// <summary>The blend is continuous over the cycle (no step larger than a small share between neighbouring steps), and
+    /// the sun's dimmer share is zero where the sun turns into the moon, so the direction swap at the horizon shows nothing.</summary>
+    [Test]
+    public void BlendIsContinuousAndTheSwapIsDark()
+    {
+        var fieldDir = Vector3.Normalize(new Vector3(-0.4f, -0.7f, 0.3f));
+        var prev = DayNight.At(0);
+        var prevDir = DayNight.Direction(fieldDir, prev);
+        float worstLight = 0, worstDir = 0;
+        for (int i = 1; i <= DayNight.Steps; i++)
+        {
+            var s = DayNight.At(DayNight.TimeOfStep(i % DayNight.Steps));
+            worstLight = Math.Max(worstLight, (DayNight.Ambient(s) - DayNight.Ambient(prev)).Length());
+            worstLight = Math.Max(worstLight, (DayNight.Sky(s) - DayNight.Sky(prev)).Length());
+            var dir = DayNight.Direction(fieldDir, s);
+            if (s.Moon == prev.Moon)
+                worstDir = Math.Max(worstDir, MathF.Acos(Math.Clamp(Vector3.Dot(dir, prevDir), -1f, 1f)));
+            else
+                Assert.That(Math.Max(s.SunStrength, prev.SunStrength), Is.LessThan(0.01f), $"swap at step {i}");
+            Assert.That(dir.Y, Is.LessThan(0f), $"the light shines down at step {i}");
+            prev = s; prevDir = dir;
+        }
+        Assert.That(worstLight, Is.LessThan(0.02f));
+        Assert.That(worstDir * 180 / MathF.PI, Is.LessThan(0.5f));
+    }
+
+    [Test]
+    public void OpenSkyPictures()
+    {
+        Assert.That(DayNightFields.OpenSky("BG_Tria.dds"), Is.True);
+        Assert.That(DayNightFields.OpenSky("BG_Henesys_A.dds,BG_Henesys_B.dds"), Is.True);
+        Assert.That(DayNightFields.OpenSky("BG_Indoor_A.dds"), Is.False);
+        Assert.That(DayNightFields.OpenSky("BG_Cave_B.dds"), Is.False);
+        Assert.That(DayNightFields.OpenSky("BG_Lith_night.dds"), Is.False);
+        Assert.That(DayNightFields.OpenSky("SW_Bg_A.dds"), Is.False);
+        Assert.That(DayNightFields.OpenSky(""), Is.False);
+        Assert.That(DayNightFields.OpenSky(null), Is.False);
+    }
+
+    [Test]
+    public void FieldRule()
+    {
+        Assert.That(DayNightFields.Applies(2000001, 102, 1, "BG_Tria.dds"), Is.True);          // Tria
+        Assert.That(DayNightFields.Applies(2000001, 102, 1, "BG_Indoor_A.dds"), Is.False);
+        Assert.That(DayNightFields.Applies(2000001, 202, 1, "BG_Tria.dds"), Is.False);         // the shadow world
+        Assert.That(DayNightFields.Applies(2000001, 102, 5, "BG_Tria.dds"), Is.False);         // a dungeon
+        Assert.That(DayNightFields.Applies(52000012, 102, 1, "BG_Tria.dds"), Is.False);        // a quest instance
+        Assert.That(DayNightFields.Applies(2000203, 102, 1, "BG_Henesys_A.dds"), Is.False);    // a misfit
+    }
+
+    [Test] [GameData("kms")] public void KmsFields() => Census("MS2_DATA", 150);
+    [Test] [GameData("gms2")] public void Gms2Fields() => Census("MS2_GMS2_DATA", 150);
+
+    /// <summary>Every field of the table through the rule: the home towns are in, no dungeon, home, pvp or shadow world field
+    /// is, and every misfit is a field the rest of the rule takes (so the table holds no stale row).</summary>
+    static void Census(string variable, int atLeast)
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var taken = new List<FieldData>();
+        int fields = 0;
+        var misfitsTaken = new HashSet<int>();
+        foreach (var e in FieldData.Document(packs).Root!.Elements("fieldData"))
+        {
+            var fd = FieldData.FromEntry(e);
+            if (fd?.XBlock == null) continue;
+            fields++;
+            string bg = null;
+            try { bg = (string)MapXBlock.Load(packs, fd.XBlock)?.Root?.Element("clientProperty")?.Attribute("bgDay"); }
+            catch (Exception) { continue; }
+            if (Array.IndexOf(DayNightFields.Misfits, fd.Id) >= 0 && DayNightFields.Applies(fd.Id, fd.ContinentCode, fd.MapType, bg) == false
+                && fd.Id / 1_000_000 == 2 && fd.ContinentCode is >= 101 and <= 105 && fd.MapType is 1 or 2 or 4 && DayNightFields.OpenSky(bg))
+                misfitsTaken.Add(fd.Id);
+            if (DayNightFields.Applies(fd, bg)) taken.Add(fd);
+        }
+        TestContext.Progress.WriteLine($"{variable}: {taken.Count} of {fields} fields; by continent "
+            + string.Join(", ", taken.GroupBy(f => f.ContinentCode).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))
+            + "; by map type " + string.Join(", ", taken.GroupBy(f => f.MapType).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
+        Assert.That(taken.Count, Is.GreaterThan(atLeast));
+        Assert.That(taken.Select(f => f.Id), Does.Contain(2000001));                         // Tria
+        Assert.That(taken.All(f => f.MapType is 1 or 2 or 4 && f.ContinentCode != 202), Is.True);
+        Assert.That(misfitsTaken, Is.EquivalentTo(DayNightFields.Misfits));
+    }
+}
