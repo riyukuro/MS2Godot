@@ -40,7 +40,9 @@ One build runs at a time. A newer push replaces an older one that is still waiti
 3. `tools/release/export.sh <platform> <engine dir> <out dir>` imports the project and exports the release build.
    Each platform exports on its own system. The export ships the ReadyToRun compiler of the machine that exports
    (`crossgen2/`), and the game uses it to compile the per-install UI code. A Windows build exported on Linux would
-   ship the Linux compiler and could not run that step.
+   ship the Linux compiler and could not run that step. The machine code of `MS2Godot.dll` and `GodotSharp.dll` is
+   one composite image, `MS2Godot.r2r.dll` (`Ms2AppComposite` in `game/MS2Godot.csproj`): compiled apart, the game's
+   methods that read fields of its large node classes are rejected at load and compiled by the JIT.
 4. `tools/release/package.py <platform> <export dir> <dist dir> <short commit>` makes the archive. It adds
    `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and a `README.txt`.
 5. `tools/release/package-check.py` checks the export folder and the archive (below). If the check fails, nothing

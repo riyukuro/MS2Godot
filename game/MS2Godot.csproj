@@ -83,6 +83,61 @@
     <Crossgen2Exe Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(Crossgen2Dir)crossgen2.exe</Crossgen2Exe>
   </PropertyGroup>
   <!--
+    An export compiles the game assembly and GodotSharp together into one composite image (MS2Godot.r2r.dll, the two
+    assemblies keep their metadata and IL and point at it). Compiled on its own, the game assembly's code reads fields
+    of its node types at offsets that depend on GodotSharp's classes; the runtime rejects such a method when an offset is
+    past 2 KB (the large node classes, such as the HUD), and the JIT compiles it at load. In one image the layout of both
+    is fixed, so the code stays. With inputbubble every referenced assembly of the publish joins the image's version
+    bubble: the image is bound to the exact build of each one (the framework, the runtime's CoreLib, the Ms2 libraries),
+    and a different build of any of them stops the start (no JIT fallback). So it is compiled after the GC swap
+    (satori.targets), against the files the export ships. On by default for linux-x64 and win-x64, the platforms that are
+    built and run; elsewhere -p:Ms2AppComposite=true opts in. Ms2AppComposite=false leaves both to the SDK's ReadyToRun
+    step (one image each).
+  -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.Contains('-'))">
+    <_Ms2RidOs>$(RuntimeIdentifier.Substring(0, $(RuntimeIdentifier.IndexOf('-'))))</_Ms2RidOs>
+    <_Ms2RidOs Condition="'$(_Ms2RidOs)' == 'win'">windows</_Ms2RidOs>
+    <_Ms2RidArch>$(RuntimeIdentifier.Substring($([MSBuild]::Add($(RuntimeIdentifier.LastIndexOf('-')), 1))))</_Ms2RidArch>
+  </PropertyGroup>
+  <PropertyGroup>
+    <Ms2AppComposite Condition="'$(Ms2AppComposite)' == '' And '$(RuntimeIdentifier)' != ''
+                                And ('$(_Ms2RidOs)' == 'linux' Or '$(_Ms2RidOs)' == 'windows')
+                                And '$(_Ms2RidArch)' == 'x64'">true</Ms2AppComposite>
+  </PropertyGroup>
+  <!-- items are evaluated after every property (the SDK's SelfContained too): the same condition as the target below -->
+  <ItemGroup Condition="'$(Ms2AppComposite)' == 'true' And '$(PublishReadyToRun)' == 'true' And '$(SelfContained)' == 'true'">
+    <PublishReadyToRunExclude Include="$(AssemblyName).dll;GodotSharp.dll" />
+  </ItemGroup>
+  <Target Name="Ms2AppComposite" AfterTargets="Ms2SatoriRuntime"
+          Condition="'$(Ms2AppComposite)' == 'true' And '$(PublishReadyToRun)' == 'true' And '$(SelfContained)' == 'true'">
+    <PropertyGroup>
+      <_Ms2CompositeDir>$(IntermediateOutputPath)R2RApp/</_Ms2CompositeDir>
+      <_Ms2CompositeName>$(AssemblyName).r2r.dll</_Ms2CompositeName>
+    </PropertyGroup>
+    <ItemGroup>
+      <_Ms2CompositeIn Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == '$(AssemblyName).dll' Or '%(Filename)%(Extension)' == 'GodotSharp.dll'" />
+      <_Ms2CompositeRef Include="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.dll' And '%(Filename)%(Extension)' != '$(AssemblyName).dll' And '%(Filename)%(Extension)' != 'GodotSharp.dll'" />
+      <_Ms2CompositeRsp Include="@(_Ms2CompositeIn->'&quot;%(FullPath)&quot;')" />
+      <_Ms2CompositeRsp Include="--composite;--inputbubble;-O;--targetos:$(_Ms2RidOs);--targetarch:$(_Ms2RidArch)" />
+      <_Ms2CompositeRsp Include="-o:&quot;$([System.IO.Path]::GetFullPath('$(_Ms2CompositeDir)$(_Ms2CompositeName)'))&quot;" />
+      <_Ms2CompositeRsp Include="@(_Ms2CompositeRef->'-r:&quot;%(FullPath)&quot;')" />
+    </ItemGroup>
+    <Error Condition="'@(_Ms2CompositeIn->Count())' != '2'" Text="Expected $(AssemblyName).dll and GodotSharp.dll in the publish for the composite image, found: @(_Ms2CompositeIn->'%(Filename)%(Extension)')" />
+    <RemoveDir Directories="$(_Ms2CompositeDir)" />
+    <MakeDir Directories="$(_Ms2CompositeDir)" />
+    <WriteLinesToFile File="$(_Ms2CompositeDir)crossgen2.rsp" Lines="@(_Ms2CompositeRsp)" Overwrite="true" />
+    <Exec Command="&quot;$(Crossgen2Exe)&quot; @&quot;$(_Ms2CompositeDir)crossgen2.rsp&quot;" StandardOutputImportance="low" />
+    <ItemGroup>
+      <_Ms2CompositeOut Include="$(_Ms2CompositeDir)$(AssemblyName).dll;$(_Ms2CompositeDir)GodotSharp.dll;$(_Ms2CompositeDir)$(_Ms2CompositeName)" />
+      <ResolvedFileToPublish Remove="@(_Ms2CompositeIn)" />
+      <ResolvedFileToPublish Include="@(_Ms2CompositeOut)">
+        <RelativePath>%(_Ms2CompositeOut.Filename)%(_Ms2CompositeOut.Extension)</RelativePath>
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+    <Message Importance="high" Text="ReadyToRun: $(AssemblyName) and GodotSharp in one composite image ($(_Ms2CompositeName))" />
+  </Target>
+  <!--
     Ms2Precompile=false builds without the images (and without the compiler's package, which a restore downloads: an
     offline build). A build that can't make them (no compiler, no shared runtime under the SDK, a compiler error) warns
     and goes on: the game then runs the JIT for those assemblies.
