@@ -209,6 +209,9 @@ public sealed class GameOption
         public static float MinScaleFor(float windowWidth) =>
             Math.Clamp(DesignWidth / Math.Max(windowWidth, 1f), MinScale, ClientMinScale);
 
+        /// <summary>The option the movies are drawn with: the stored one, but not below what the window's width allows.</summary>
+        public static float EffectiveScale(float stored, float windowWidth) => Math.Max(stored, MinScaleFor(windowWidth));
+
         /// <summary>
         /// Clamps <paramref name="scale"/> to <see cref="MinScale"/>..<see cref="MaxScale"/> (1.0 when non-positive) and updates
         /// <paramref name="current"/>, returning true only when the value actually changed

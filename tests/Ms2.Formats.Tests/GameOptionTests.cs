@@ -45,6 +45,16 @@ public class GameOptionTests
     public void MinimumOptionFollowsTheWindowWidth(float width, float min) =>
         Assert.That(GameOption.Interface.MinScaleFor(width), Is.EqualTo(min).Within(1e-5f));
 
+    /// <summary>What the movies are drawn with: the stored option, not below the window's floor.</summary>
+    [TestCase(0.5f, 1920f, 0.8f)]
+    [TestCase(0.5f, 3840f, 0.5f)]
+    [TestCase(0.6f, 3000f, 0.64f)]
+    [TestCase(1.0f, 3840f, 1.0f)]
+    [TestCase(1.2f, 1280f, 1.2f)]
+    [TestCase(0.9f, 1920f, 0.9f)]
+    public void TheDrawnOptionIsTheStoredOneNotBelowTheWindowsFloor(float stored, float width, float drawn) =>
+        Assert.That(GameOption.Interface.EffectiveScale(stored, width), Is.EqualTo(drawn).Within(1e-5f));
+
     [TestCase("0.6", 0.6f)]
     [TestCase("0.3", 0.5f)]
     [TestCase("1.5", 1.2f)]

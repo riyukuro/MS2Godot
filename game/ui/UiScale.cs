@@ -30,7 +30,7 @@ public static class UiScale
         (Engine.GetMainLoop() as SceneTree)?.Root is { } root ? MinOption(root.GetVisibleRect().Size.X) : Ms2.Formats.Options.GameOption.Interface.ClientMinScale;
 
     /// <summary>The option the movies are drawn with in a window this wide: the player's, but not below <see cref="MinOption"/>.</summary>
-    public static float EffectiveOption(float width) => Math.Max(optionScale, MinOption(width));
+    public static float EffectiveOption(float width) => Ms2.Formats.Options.GameOption.Interface.EffectiveScale(optionScale, width);
 
     /// <summary>Updates <see cref="OptionScale"/> (clamped to 0.5..1.2, 1.0 if non-positive; a window narrower than 3840 applies it no lower than <see cref="MinOption"/>);
     /// returns true only when the clamped scale actually changed (CGameOptionInterface::vfunc_11, gameoptionstruct.cpp:396-401).</summary>
