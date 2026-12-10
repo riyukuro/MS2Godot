@@ -60,6 +60,7 @@ public partial class HudScene
     {
         unwatchMapleSurvival?.Invoke();
         unwatchMapleSurvival = null;
+        UnwatchSurvivalGame();           // already run by the lobby's unwatch above; named here so the teardown reaches it plainly
     }
 
     void ToggleMapleSurvival()
