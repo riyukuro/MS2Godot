@@ -224,6 +224,63 @@ public class DayNightTests
     }
 
     [Test]
+    public void MoonHangsInFrontOfTheView()
+    {
+        var fieldDir = Vector3.Normalize(new Vector3(-0.4f, -0.7f, 0.3f));
+        float view = 1.1f;   // the camera's default facing, Atan2(z, x)
+        for (double t = 0.76; t < 1.24; t += 0.02)
+        {
+            var s = DayNight.At(t);
+            Assert.That(s.Moon, Is.True, $"{t}");
+            var to = -DayNight.Direction(fieldDir, s, view);
+            float rel = MathF.Atan2(MathF.Sin(MathF.Atan2(to.Z, to.X) - view), MathF.Cos(MathF.Atan2(to.Z, to.X) - view)) * 180f / MathF.PI;
+            Assert.That(MathF.Abs(rel), Is.LessThanOrEqualTo(25f + 1e-3f), $"within the swing of the view at {t}");
+            Assert.That(to.Y, Is.GreaterThan(0f), $"above the horizon at {t}");
+        }
+        // midnight: straight ahead at the peak
+        var m = -DayNight.Direction(fieldDir, DayNight.At(0), view);
+        Assert.That(MathF.Atan2(m.Z, m.X), Is.EqualTo(view).Within(1e-4f));
+        Assert.That(MathF.Asin(m.Y) * 180f / MathF.PI, Is.EqualTo(DayNight.MoonHighDeg).Within(1e-3f));
+        // the sun's path is the field's own whatever the view
+        for (double t = 0.3; t < 0.7; t += 0.05)
+            Assert.That((DayNight.Direction(fieldDir, DayNight.At(t), view) - DayNight.Direction(fieldDir, DayNight.At(t))).Length(), Is.LessThan(1e-6f), $"{t}");
+    }
+
+    [Test]
+    public void MoonDiscOnlyAtNight()
+    {
+        for (int i = 0; i < 100; i++)
+        {
+            var s = DayNight.At(i / 100.0);
+            float v = DayNight.MoonDisc(s);
+            Assert.That(v, Is.InRange(0f, 1f));
+            if (!s.Moon || s.Night < 0.3f) Assert.That(v, Is.Zero, $"none by day ({i / 100.0})");
+        }
+        Assert.That(DayNight.MoonDisc(DayNight.At(0)), Is.EqualTo(1f).Within(1e-5f), "midnight");
+        Assert.That(DayNight.MoonDisc(DayNight.At(0.75)), Is.Zero, "the moon has not risen at dusk");
+        Assert.That(DayNight.MoonDisc(DayNight.At(0.25)), Is.Zero, "set at dawn");
+    }
+
+    [Test]
+    public void MoonDiscPlace()
+    {
+        float low = DayNight.MoonLowDeg * MathF.PI / 180f, high = DayNight.MoonHighDeg * MathF.PI / 180f;
+        Assert.That(DayNight.MoonPictureV(low), Is.EqualTo(DayNight.MoonLowV));
+        Assert.That(DayNight.MoonPictureV(high), Is.EqualTo(DayNight.MoonHighV).Within(1e-6f));
+        Assert.That(DayNight.MoonPictureV((low + high) / 2), Is.LessThan(DayNight.MoonLowV).And.GreaterThan(DayNight.MoonHighV), "higher up the picture as it climbs");
+        Assert.That(DayNight.MoonPictureV(0f), Is.EqualTo(DayNight.MoonLowV), "clamped");
+        // a camera facing -z (Godot's own), right +x, half field of view 45 degrees across
+        var fw = new Vector3(0, -0.6f, -0.8f); var right = Vector3.UnitX;
+        Assert.That(DayNight.MoonScreenX(new Vector3(0, 0.7f, -0.7f), right, fw, 1f, out float x), Is.True);
+        Assert.That(x, Is.EqualTo(0.5f).Within(1e-6f), "ahead: the middle");
+        Assert.That(DayNight.MoonScreenX(Vector3.Normalize(new Vector3(1, 0.5f, -1)), right, fw, 1f, out x), Is.True);
+        Assert.That(x, Is.EqualTo(1f).Within(1e-5f), "45 degrees right: the right edge");
+        Assert.That(DayNight.MoonScreenX(Vector3.Normalize(new Vector3(-1, 0.5f, -1)), right, fw, 1f, out x), Is.True);
+        Assert.That(x, Is.EqualTo(0f).Within(1e-5f), "45 degrees left: the left edge");
+        Assert.That(DayNight.MoonScreenX(new Vector3(0, 0.5f, 0.8f), right, fw, 1f, out _), Is.False, "behind");
+    }
+
+    [Test]
     public void StarsComeOutAfterTheSkyDarkens()
     {
         Assert.That(DayNight.Stars(DayNight.At(0.5)), Is.Zero, "noon");

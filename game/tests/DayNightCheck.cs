@@ -126,6 +126,14 @@ public partial class DayNightCheck : Node
         row += $" timed night {ts.nightShown}/{ts.night} day {ts.dayShown}/{ts.day}";
         float stars = field.BackdropStars;
         row += $" stars {stars:0.00}";
+        var moon = field.BackdropMoon;
+        row += $" moon {moon.W:0.00} at {moon.X:0.000},{moon.Y:0.000}";
+        if (moon.W > 0f && GetViewport().GetCamera3D() is { } cam)
+        {
+            // the moon's place against the camera's facing: it hangs in front, so its shadows fall towards the viewer
+            var fw = -cam.GlobalBasis.Z; var to = -d;
+            row += $" moon az {Mathf.RadToDeg(Mathf.Atan2(fw.X * to.Z - fw.Z * to.X, fw.X * to.X + fw.Z * to.Z)):0.0} elev {Mathf.RadToDeg(Mathf.Asin(to.Y)):0.0}";
+        }
         if (probe != null && probe.Frames > 0) row += " | " + probe.Line();
         GD.Print(row);
         rows.Add(row);
@@ -135,12 +143,16 @@ public partial class DayNightCheck : Node
             if (tone != Vector3.One) Fail("the env highlight is toned with the option off");
             if (ts.night + ts.day != 0) Fail("day-only or night-only effects are taken with the option off");
             if (stars > 0f) Fail("the backdrop shows stars with the option off");
+            if (moon.W != 0f) Fail("the backdrop shows the moon with the option off");
             return;
         }
         if (Math.Abs(glow - Ms2.Formats.World.DayNight.Glow(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f) Fail($"the lamp glow at {name} is not the cycle's");
         var want = Ms2.Formats.World.DayNight.EnvTone(Ms2.Formats.World.DayNight.At(times[index]));
         if (!tone.IsEqualApprox(new Vector3(want.X, want.Y, want.Z))) Fail($"the env highlight tone at {name} is not the cycle's");
         if (!float.IsNaN(stars) && Math.Abs(stars - Ms2.Formats.World.DayNight.Stars(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f) Fail($"the backdrop stars at {name} are not the cycle's");
+        if (field.BackdropHere && Math.Abs(moon.W - Ms2.Formats.World.DayNight.MoonDisc(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f
+            && moon != Vector4.Zero) Fail($"the moon disc at {name} is not the cycle's");
+        if (moon.W > 0f && !Ms2.Formats.World.DayNight.At(times[index]).Moon) Fail($"the moon disc shows by day at {name}");
         bool isNight = Ms2.Formats.World.DayNight.At(times[index]).Night >= Ms2.Formats.World.TimeShow.Threshold;
         if (ts.nightShown != (isNight ? ts.night : 0) || ts.dayShown != (isNight ? 0 : ts.day)) Fail($"the day-only or night-only effects at {name} do not follow the hour");
         if (Math.Abs(times[index] - 0.5) < 1e-6)

@@ -56,6 +56,10 @@ public partial class Field
 
     /// <summary>The backdrop's star layer strength now, or NaN without a backdrop (for checks).</summary>
     public float BackdropStars => backdrop?.StarsShown ?? float.NaN;
+    /// <summary>The backdrop's moon disc value now (centre in picture UV, radius, strength; zero when none shows), for checks.</summary>
+    public Vector4 BackdropMoon => backdrop?.MoonShown ?? default;
+    /// <summary>Whether the field has a backdrop picture (for checks).</summary>
+    public bool BackdropHere => backdrop != null;
 
     /// <summary>The cycle's time of day now, or NaN when it does not run.</summary>
     public double DayNightTime => dayNightOn ? DayNight.TimeOfStep(dayNightStep) : double.NaN;
@@ -128,13 +132,36 @@ public partial class Field
         ApplyDayNight(DayNight.At(double.IsNaN(dayNightForced) ? DayNight.TimeOfStep(step) : t));
     }
 
+    /// <summary>The field camera's default facing as an azimuth (Atan2(z, x) of its forward vector, Godot space): minus the
+    /// follow camera's HAngleDeg (UpdateCamera turns it by HAngleDeg + 180 degrees about the client's z axis); the user's own
+    /// turn is left out, so the moon's path stays put when the view is turned.</summary>
+    float ViewAzimuth => -Mathf.DegToRad(cam.HAngleDeg);
+
+    /// <summary>The game's own full moon texture (an effect texture, the same in every data set), for the backdrop's moon disc;
+    /// read at the first night and kept for the field.</summary>
+    const string MoonArchive = "Resource/Model/Effect", MoonEntry = "textures/moontexture01.dds";
+    Texture2D moonTexture;
+    bool moonTextureRead;
+
+    Texture2D MoonTexture()
+    {
+        if (moonTextureRead) return moonTexture;
+        moonTextureRead = true;
+        if (!packs.Exists(MoonArchive, MoonEntry)) { GD.PushWarning($"moon texture {MoonEntry} not found"); return null; }
+        var img = FieldBackdrop.LoadImage(packs, MoonArchive, MoonEntry);
+        if (img == null) return null;
+        moonTexture = ImageTexture.CreateFromImage(img);
+        img.Dispose();
+        return moonTexture;
+    }
+
     void ApplyDayNight(in DayNight.State s)
     {
         dayNightState = s;
         SetSunAndAmbient(lightScale);
+        var d = ToGodot(DayNight.Direction(ToNum(dayNightSunDir), s, ViewAzimuth));
         if (sunLight != null)
         {
-            var d = ToGodot(DayNight.Direction(ToNum(dayNightSunDir), s));
             sunLight.LookAtFromPosition(Vector3.Zero, d, Mathf.Abs(d.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
             RenderingServer.GlobalShaderParameterSet(SunDirName, d);
             DayNightSunDir = d;
@@ -156,6 +183,12 @@ public partial class Field
         {
             backdrop?.Tint(new Color(sky.X, sky.Y, sky.Z));
             backdrop?.Stars(DayNight.Stars(s));
+            if (backdrop != null)
+            {
+                float disc = DayNight.MoonDisc(s);
+                var tex = disc > 0f ? MoonTexture() : null;
+                backdrop.Moon(-d, tex != null ? disc : 0f, tex);
+            }
         }
         FieldLights.SetDayNight(DayNight.Lamps(s), DayNight.Glow(s));
         SetNightGlow(DayNight.Glow(s));

@@ -57,6 +57,11 @@ public static class DayNight
     public const float NightLampBoost = 1.6f;
     /// <summary>The sun's swing either side of the field's own direction over a half cycle, and its lowest elevation.</summary>
     const float SwingDeg = 70f, LowestDeg = 8f, MoonPeakDeg = 50f;
+    /// <summary>The moon's swing either side of the view's facing (<see cref="Direction"/>): it crosses the backdrop's sky in
+    /// front of the camera, where its disc can be seen.</summary>
+    const float MoonSwingDeg = 25f;
+    /// <summary>The moon's lowest and highest elevation (degrees).</summary>
+    public const float MoonLowDeg = LowestDeg, MoonHighDeg = MoonPeakDeg;
     /// <summary>The sun heights (sine of the cycle angle) over which the day turns into the night, the twilight colours
     /// fade, and the sun's (or the moon's) dimmer rises from the horizon: the low sun stays strong, so the dusk keeps its
     /// long warm shadows, and fades only just above the horizon where it turns into the moon.</summary>
@@ -136,6 +141,11 @@ public static class DayNight
     /// full at midnight, so the stars come out after the sky has darkened.</summary>
     public static float Stars(in State s) => SmoothStep(0.5f, 1f, s.Night);
 
+    /// <summary>The moon disc's strength on the backdrop (FieldBackdrop.Moon): 0 by day, faded in with the night and with the
+    /// moonlight's own dimmer, so it rises and sets as the light does.</summary>
+    public static float MoonDisc(in State s) =>
+        s.Moon ? SmoothStep(0.3f, 0.8f, s.Night) * Math.Clamp(s.SunStrength / MoonStrength, 0f, 1f) : 0f;
+
     /// <summary>The field's point and spot lights' dimmer multiplier.</summary>
     public static float Lamps(in State s) => 1f + (NightLampBoost - 1f) * s.Night;
 
@@ -165,20 +175,54 @@ public static class DayNight
     /// The direction the light shines (Godot space, Y up, unit) at the blend, from the field's own sun direction: the light
     /// swings <see cref="SwingDeg"/> about the vertical either side of the field's azimuth over its half cycle, with its
     /// elevation rising from <see cref="LowestDeg"/> (or the field's own, when that is lower) to the field's own and back, so
-    /// noon is the field's own direction; the moon rises from <see cref="LowestDeg"/> to <see cref="MoonPeakDeg"/>.
+    /// noon is the field's own direction; the moon rises from <see cref="LowestDeg"/> to <see cref="MoonPeakDeg"/>. With a
+    /// <paramref name="viewAzimuth"/> (the field camera's default facing, Atan2(z, x) of its forward vector) the moon swings
+    /// <see cref="MoonSwingDeg"/> either side of it instead, so it hangs in the sky in front of the camera, where its disc is
+    /// drawn on the backdrop, and its shadows fall towards the viewer.
     /// </summary>
-    public static Vector3 Direction(Vector3 fieldDir, in State s)
+    public static Vector3 Direction(Vector3 fieldDir, in State s, float viewAzimuth = float.NaN)
     {
         var to = -Vector3.Normalize(fieldDir);   // towards the light
         float elev0 = MathF.Asin(Math.Clamp(to.Y, -1f, 1f));
-        float az0 = MathF.Atan2(to.Z, to.X);
+        bool view = s.Moon && !float.IsNaN(viewAzimuth);
+        float az0 = view ? viewAzimuth : MathF.Atan2(to.Z, to.X);
         float low = s.Moon ? Deg(LowestDeg) : MathF.Min(Deg(LowestDeg), elev0);
         float peak = s.Moon ? Deg(MoonPeakDeg) : elev0;
         float arc = Math.Clamp(s.Arc, 0f, 1f);
         float elev = low + (peak - low) * MathF.Sin(MathF.PI * arc);
-        float az = az0 + Deg(SwingDeg) * (2f * arc - 1f);
+        float az = az0 + Deg(view ? MoonSwingDeg : SwingDeg) * (2f * arc - 1f);
         float c = MathF.Cos(elev);
         return Vector3.Normalize(-new Vector3(c * MathF.Cos(az), MathF.Sin(elev), c * MathF.Sin(az)));
+    }
+
+    /// <summary>The moon disc's height in the backdrop picture (its v, 0 top, 1 bottom) at its lowest and highest elevation:
+    /// the picture is no sky dome, so the moon's elevation maps onto the band of it the follow camera shows over the scene,
+    /// and the disc slides up and down with the picture as the camera pitches.</summary>
+    public const float MoonLowV = 0.55f, MoonHighV = 0.36f;
+
+    /// <summary>The moon disc's picture v for a moon at <paramref name="elevation"/> (radians).</summary>
+    public static float MoonPictureV(float elevation)
+    {
+        float k = Math.Clamp((elevation - Deg(LowestDeg)) / (Deg(MoonPeakDeg) - Deg(LowestDeg)), 0f, 1f);
+        return MoonLowV + (MoonHighV - MoonLowV) * k;
+    }
+
+    /// <summary>The moon disc's place across the screen (0 left edge, 1 right) for the direction <paramref name="towards"/> the
+    /// moon, seen by a camera with these <paramref name="right"/> and <paramref name="forward"/> vectors and this tangent of
+    /// its half horizontal field of view; false when the moon is beside or behind the camera.</summary>
+    public static bool MoonScreenX(Vector3 towards, Vector3 right, Vector3 forward, float tanHalfFovX, out float x)
+    {
+        var fh = new Vector3(forward.X, 0f, forward.Z);
+        var rh = new Vector3(right.X, 0f, right.Z);
+        x = 0f;
+        if (fh.LengthSquared() < 1e-8f || rh.LengthSquared() < 1e-8f || tanHalfFovX <= 0f) return false;
+        // the camera's level facing and right (a pitched camera's forward is shorter than one when made level)
+        fh = Vector3.Normalize(fh); rh = Vector3.Normalize(rh);
+        var th = new Vector3(towards.X, 0f, towards.Z);
+        float z = Vector3.Dot(th, fh), r = Vector3.Dot(th, rh);
+        if (z <= 1e-4f) return false;
+        x = 0.5f + 0.5f * (r / z) / tanHalfFovX;
+        return true;
     }
 
     static float Deg(float d) => d * MathF.PI / 180f;
