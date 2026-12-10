@@ -68,6 +68,149 @@ public sealed class ModelBuilder
     /// </summary>
     public static NifSpec SharedSpec(string path) => specs.TryGetValue(path, out var s) ? s : specs[path] = new NifSpec(path);
 
+    /// <summary>The value tracks of <see cref="BuildAnimation(KfAnimation, ModelData, double, bool)"/> that are not bones: the material
+    /// alpha a kf drives on each mesh of that name and the texture flip index, sampled at the clip's <paramref name="nfr"/> frames.</summary>
+    static void AddMaterialTracks(Animation anim, KfAnimation kf, ModelData md, int nfr)
+    {
+        foreach (var (node, alpha) in kf.MaterialAlpha)
+            foreach (var m in md.Meshes)
+            {
+                if (m.Name != node) continue;
+                // kept at 0 or above: below 0 is the shader's "no sequence alpha"
+                float a0 = Math.Max(0f, (float)alpha(0));
+                bool constant = true;
+                for (int f = 1; f < nfr && constant; f++) constant = Math.Max(0f, (float)alpha(kf.Duration * f / (nfr - 1))) == a0;
+                // the mesh and, when it has one, its glow pass twin: the glow pass reads the same NiMaterialProperty
+                // (MS2GlowMaterial), so a sequence that hides the mesh hides its glow
+                var path = MeshNodePath(md, m);
+                foreach (var target in HasGlowTwin(m) ? new[] { path, path + GlowSuffix } : new[] { path })
+                {
+                    int tr = anim.AddTrack(Animation.TrackType.Value);
+                    anim.TrackSetPath(tr, new NodePath($"{target}:{SeqAlphaProperty}"));
+                    anim.ValueTrackSetUpdateMode(tr, Animation.UpdateMode.Continuous);
+                    anim.TrackInsertKey(tr, 0, a0);
+                    if (constant) continue;
+                    for (int f = 1; f < nfr; f++)
+                    {
+                        double t = kf.Duration * f / (nfr - 1);
+                        anim.TrackInsertKey(tr, t, Math.Max(0f, (float)alpha(t)));
+                    }
+                }
+            }
+        // the texture index each flip evaluator picks (KfAnimation.TextureFlip), keyed where it changes, on each mesh of that
+        // name whose map the bound controller sets (SeqFlipFrames) and its glow twin, which reads the base and the glow map
+        foreach (var ((node, map), index) in kf.TextureFlip)
+        {
+            string prop = map == 0 ? SeqFlipBaseProperty : map == 4 ? SeqFlipGlowProperty : null;
+            if (prop == null) continue;
+            foreach (var m in md.Meshes)
+            {
+                if (m.Name != node || SeqFlipFrames(m, map) is not { } frames) continue;
+                var path = MeshNodePath(md, m);
+                foreach (var target in HasGlowTwin(m) ? new[] { path, path + GlowSuffix } : new[] { path })
+                {
+                    int tr = anim.AddTrack(Animation.TrackType.Value);
+                    anim.TrackSetPath(tr, new NodePath($"{target}:{prop}"));
+                    anim.ValueTrackSetUpdateMode(tr, Animation.UpdateMode.Discrete);
+                    int last = FlipIndex(index(0), frames.Length);
+                    anim.TrackInsertKey(tr, 0, (float)last);
+                    int steps = (int)Math.Ceiling(kf.Duration / FlipStep);
+                    for (int s = 1; s <= steps; s++)
+                    {
+                        double t = Math.Min(kf.Duration, s * FlipStep);
+                        int i = FlipIndex(index(t), frames.Length);
+                        if (i == last) continue;
+                        anim.TrackInsertKey(tr, t, (float)i);
+                        last = i;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A kf's bone tracks sampled for <see cref="BuildAnimation(ClipSamples, ModelData)"/>: what <see cref="BuildAnimation(KfAnimation, ModelData, double, bool)"/>
+    /// keys, each track's values packed as the engine stores a whole 3D track (per key the time, the transition 1, then
+    /// x y z, or x y z w for a rotation). Makes no engine object, so a worker samples it; the main thread then makes the clip
+    /// with one call per track instead of one per key.
+    /// </summary>
+    public sealed class ClipSamples
+    {
+        public KfAnimation Kf;
+        public readonly List<(string Path, Animation.TrackType Type, float[] Keys)> Tracks = new();
+
+        /// <summary>The bytes of the packed keys.</summary>
+        public long Bytes;
+    }
+
+    /// <summary>The bone tracks of <paramref name="kf"/> on <paramref name="md"/> (<see cref="ClipSamples"/>), each channel sampled
+    /// as <see cref="BuildAnimation(KfAnimation, ModelData, double, bool)"/> samples it. No engine call: safe on a worker.</summary>
+    public static ClipSamples SampleBones(KfAnimation kf, ModelData md, double fps = 30.0)
+    {
+        var s = new ClipSamples { Kf = kf };
+        int nfr = FrameCount(kf, fps);
+        var bad = new bool[nfr];
+        foreach (var (node, ch) in kf.Channels)
+        {
+            int bone = md.BoneIndex(node);
+            if (bone < 0) continue;
+            string path = $"{SkeletonName}:{md.Bones[bone].SkeletonName}";
+            var k = SampleChannel(kf, md, ch, bone, nfr, bad);
+            if (k.Position is { } pv) Pack(s, path, Animation.TrackType.Position3D, kf, nfr, Same(pv) ? 1 : nfr, 3, (f, o, i) => { var v = pv[f]; o[i] = v.X; o[i + 1] = v.Y; o[i + 2] = v.Z; });
+            if (k.Rotation is { } rv) Pack(s, path, Animation.TrackType.Rotation3D, kf, nfr, Same(rv) ? 1 : nfr, 4, (f, o, i) => { var q = rv[f]; o[i] = q.X; o[i + 1] = q.Y; o[i + 2] = q.Z; o[i + 3] = q.W; });
+            if (k.Scale is { } sv) Pack(s, path, Animation.TrackType.Scale3D, kf, nfr, Same(sv) ? 1 : nfr, 3, (f, o, i) => { var v = sv[f]; o[i] = v.X; o[i + 1] = v.Y; o[i + 2] = v.Z; });
+        }
+        return s;
+    }
+
+    static void Pack(ClipSamples s, string path, Animation.TrackType type, KfAnimation kf, int nfr, int keys, int width, Action<int, float[], int> value)
+    {
+        int stride = 2 + width;
+        var packed = new float[keys * stride];
+        for (int f = 0; f < keys; f++)
+        {
+            int at = f * stride;
+            packed[at] = (float)(kf.Duration * f / (nfr - 1));
+            packed[at + 1] = 1f;   // the transition a key inserted by time gets
+            value(f, packed, at + 2);
+        }
+        s.Tracks.Add((path, type, packed));
+        s.Bytes += packed.Length * sizeof(float);
+    }
+
+    static string[] trackKeys = Array.Empty<string>();
+
+    /// <summary>The clip of <see cref="SampleBones"/>' tracks and <paramref name="samples"/>' kf's material tracks: the same clip
+    /// <see cref="BuildAnimation(KfAnimation, ModelData, double, bool)"/> makes (its key times kept as the engine's single
+    /// precision track data), each bone track set whole. Main thread.</summary>
+    public static Animation BuildAnimation(ClipSamples samples, ModelData md, double fps = 30.0)
+    {
+        var kf = samples.Kf;
+        var anim = new Animation { Length = (float)kf.Duration, LoopMode = ClipCache.LoopMode(kf.Cycle) };
+        // the engine copies the path, the property name and the packed keys: each wrapper is let go here, not left to the
+        // finalizer, and a bone's tracks (consecutive) share one path
+        string last = null;
+        NodePath np = null;
+        foreach (var (path, type, keys) in samples.Tracks)
+        {
+            int tr = anim.AddTrack(type);
+            if (path != last) { np?.Dispose(); np = new NodePath(path); last = path; }
+            anim.TrackSetPath(tr, np);
+            if (tr >= trackKeys.Length)
+            {
+                int n = trackKeys.Length;
+                Array.Resize(ref trackKeys, Math.Max(tr + 1, n * 2));
+                for (int i = n; i < trackKeys.Length; i++) trackKeys[i] = $"tracks/{i}/keys";
+            }
+            using var name = new StringName(trackKeys[tr]);
+            using var v = Variant.CreateFrom(keys);
+            anim.Set(name, v);
+        }
+        np?.Dispose();
+        AddMaterialTracks(anim, kf, md, FrameCount(kf, fps));
+        return anim;
+    }
+
     // bake-form: begin
     public static Transform3D ToGodot(Xform x)
     {
@@ -1713,60 +1856,7 @@ public sealed class ModelBuilder
                     for (int f = 0; f < keys; f++) anim.ScaleTrackInsertKey(tr, kf.Duration * f / (nfr - 1), sv[f]);
                 }
             }
-        foreach (var (node, alpha) in kf.MaterialAlpha)
-            foreach (var m in md.Meshes)
-            {
-                if (m.Name != node) continue;
-                // kept at 0 or above: below 0 is the shader's "no sequence alpha"
-                float a0 = Math.Max(0f, (float)alpha(0));
-                bool constant = true;
-                for (int f = 1; f < nfr && constant; f++) constant = Math.Max(0f, (float)alpha(kf.Duration * f / (nfr - 1))) == a0;
-                // the mesh and, when it has one, its glow pass twin: the glow pass reads the same NiMaterialProperty
-                // (MS2GlowMaterial), so a sequence that hides the mesh hides its glow
-                var path = MeshNodePath(md, m);
-                foreach (var target in HasGlowTwin(m) ? new[] { path, path + GlowSuffix } : new[] { path })
-                {
-                    int tr = anim.AddTrack(Animation.TrackType.Value);
-                    anim.TrackSetPath(tr, new NodePath($"{target}:{SeqAlphaProperty}"));
-                    anim.ValueTrackSetUpdateMode(tr, Animation.UpdateMode.Continuous);
-                    anim.TrackInsertKey(tr, 0, a0);
-                    if (constant) continue;
-                    for (int f = 1; f < nfr; f++)
-                    {
-                        double t = kf.Duration * f / (nfr - 1);
-                        anim.TrackInsertKey(tr, t, Math.Max(0f, (float)alpha(t)));
-                    }
-                }
-            }
-        // the texture index each flip evaluator picks (KfAnimation.TextureFlip), keyed where it changes, on each mesh of that
-        // name whose map the bound controller sets (SeqFlipFrames) and its glow twin, which reads the base and the glow map
-        foreach (var ((node, map), index) in kf.TextureFlip)
-        {
-            string prop = map == 0 ? SeqFlipBaseProperty : map == 4 ? SeqFlipGlowProperty : null;
-            if (prop == null) continue;
-            foreach (var m in md.Meshes)
-            {
-                if (m.Name != node || SeqFlipFrames(m, map) is not { } frames) continue;
-                var path = MeshNodePath(md, m);
-                foreach (var target in HasGlowTwin(m) ? new[] { path, path + GlowSuffix } : new[] { path })
-                {
-                    int tr = anim.AddTrack(Animation.TrackType.Value);
-                    anim.TrackSetPath(tr, new NodePath($"{target}:{prop}"));
-                    anim.ValueTrackSetUpdateMode(tr, Animation.UpdateMode.Discrete);
-                    int last = FlipIndex(index(0), frames.Length);
-                    anim.TrackInsertKey(tr, 0, (float)last);
-                    int steps = (int)Math.Ceiling(kf.Duration / FlipStep);
-                    for (int s = 1; s <= steps; s++)
-                    {
-                        double t = Math.Min(kf.Duration, s * FlipStep);
-                        int i = FlipIndex(index(t), frames.Length);
-                        if (i == last) continue;
-                        anim.TrackInsertKey(tr, t, (float)i);
-                        last = i;
-                    }
-                }
-            }
-        }
+        AddMaterialTracks(anim, kf, md, nfr);
         return anim;
     }
 

@@ -379,7 +379,17 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
         string low = seq.ToLowerInvariant(), entry = $"{BodyDir(gender)}/{low}.kf";
         try
         {
-            if (bodies.TryGetValue(gender, out var body) && packs.Exists(ModelBuilder.ModelArchive, entry))
+            bool have = bodies.TryGetValue(gender, out var body);
+            if (have && body.anims?.TakePrefetched(low, out var ready) == true)
+            {
+                // read, parsed and sampled on a worker at the spawn (PrefetchCasts): the clip is made from its tracks
+                var an = ClipCache.Build(ready, body.md);
+                string name = "cast_" + low;
+                if (!body.lib.HasAnimation(name)) body.lib.AddAnimation(name, an);
+                if (!body.anims.Kf.ContainsKey(name)) body.anims.AddSortedKeys(name, ready.Kf);
+                sk = (an, name);
+            }
+            else if (have && packs.Exists(ModelBuilder.ModelArchive, entry))
             {
                 var kf = builder.LoadKf(entry, seq);
                 var an = ClipCache.Build(kf, body.md);   // by its kf's cycle; a looping one ends at its next pass (RemotePc)

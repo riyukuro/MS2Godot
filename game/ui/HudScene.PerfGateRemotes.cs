@@ -92,7 +92,16 @@ public partial class HudScene
     {
         gateRemoteChurn = false;
         GateIdleEnd();
-        ((JsonObject)gateOut["remotes"])["remotes"] = GateRemoteCount;
+        var o = (JsonObject)gateOut["remotes"];
+        o["remotes"] = GateRemoteCount;
+        // the first-cast prefetch (RemoteLayer.PrefetchCasts): sequences queued, taken ready, found not ready, bytes still held
+        o["cast_prefetch"] = new JsonObject
+        {
+            ["seqs"] = gateRemotes?.CastSeqsPrefetched ?? 0, ["files"] = gateRemotes?.CastFilesPrefetched ?? 0,
+            ["read"] = Movement.ActionAnims.PrefetchRead, ["taken"] = Movement.ActionAnims.PrefetchTaken,
+            ["late"] = Movement.ActionAnims.PrefetchLate, ["held_bytes"] = Movement.ActionAnims.PrefetchHeldBytes,
+            ["worker_bytes"] = Movement.ActionAnims.PrefetchWorkerBytes, ["sounds_predecoded"] = FieldAudio.Instance?.SoundsPredecoded ?? 0,
+        };
     }
 
     /// <summary>Player <paramref name="i"/>'s point of the recorded walk at step <paramref name="step"/>: the players spread

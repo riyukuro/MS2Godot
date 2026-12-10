@@ -106,6 +106,14 @@ public class PoolThreadEngineCallTests
         new("scripts/NpcBakes.cs", "tcs.SetResult(BakeNow(kfmEntry, md, seqs, idle, folder))", null,
             "an npc model baked at its first use, one at a time: kf reads (PackSet, KfAnimation), AnimBake.Compute and Serialize " +
             "(structs and arrays, no engine objects) and the cache write (CacheStore); the lines go through EngineCalls"),
+        new("scripts/movement/ActionAnims.cs", "Task.Run(Run)", null,
+            "Prefetch, a body's cast sequences read ahead of their first play: BodySequences.Entry (Ms2.Formats), ModelBuilder.LoadKf " +
+            "(PackSet read, NifFile, KfAnimation: no engine), the companion xml keys (a dictionary built with the body and only read " +
+            "after) and ModelBuilder.SampleBones (arrays of floats, no engine objects); each sequence's state is under its own lock " +
+            "and the counters are Interlocked; it stops once DropPrefetch sets prefetchDropped, and the clip is built on the main " +
+            "thread (TakePrefetched, ClipCache.Build)"),
+        new("scripts/movement/ActionAnims.cs", ".ContinueWith(_ => Run(), TaskScheduler.Default)", null,
+            "Prefetch's later batch for the same body, run after the one before it (the same Run as the Task.Run(Run) row)"),
         new("net/EffectPreload.cs", "Task.Run(() => f.Parts = table.Get(f.Xml))", null,
             "an effect file's parts ahead of its preload steps: EffectTable.Get (Ms2.Formats under its own lock, no engine)"),
         new("net/EffectPreload.cs", "Task.Run(() => ParseScenes(f))", null,
