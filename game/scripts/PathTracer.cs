@@ -40,6 +40,7 @@ public static class PathTracer
 
     const string EngineSwitch = "rendering/pathtracing/enabled";
     static bool? engineOn, deviceOk;
+    static string refusal;
     static bool warned;
 
     /// <summary>The engine started with its path tracing switch on.</summary>
@@ -53,20 +54,22 @@ public static class PathTracer
 
     const string PipelineFeature = "SUPPORTS_RAYTRACING_PIPELINE";
 
+    /// <summary>Why the engine and GPU cannot trace (<see cref="PtGate.Refusal"/>: the switch, the device's features, an
+    /// NVIDIA GPU), or empty when they can; decided once.</summary>
+    public static string Refusal => refusal ??= PtGate.Refusal(EngineOn, () => DeviceOk, RenderingServer.GetVideoAdapterVendor) ?? "";
+
     /// <summary>The setting is on and the engine and GPU can trace. Logs once why not when the setting is on.</summary>
     public static bool Active
     {
         get
         {
             if (!Settings.PathTracing) return false;
-            bool ok = EngineOn && DeviceOk;
-            if (!ok && !warned)
+            if (Refusal.Length > 0 && !warned)
             {
                 warned = true;
-                GD.Print(!EngineOn ? "path tracing: on in the settings, takes effect at the next start"
-                    : "path tracing: this GPU has no ray tracing pipeline, the field stays rasterized");
+                GD.Print("path tracing: " + Refusal);
             }
-            return ok;
+            return Refusal.Length == 0;
         }
     }
 

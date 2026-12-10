@@ -27,6 +27,8 @@
     <!-- the ray traced shadow's caster set, capsule and gate, which name no Godot type -->
     <Compile Include="../../game/scripts/RtCasters.cs" Link="game/RtCasters.cs" />
     <Compile Include="../../game/scripts/RtAoMath.cs" Link="game/RtAoMath.cs" />
+    <!-- the path tracer's gate (engine switch, device, vendor), which names no Godot type -->
+    <Compile Include="../../game/scripts/PtGate.cs" Link="game/PtGate.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

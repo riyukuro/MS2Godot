@@ -105,9 +105,9 @@ public partial class PtFieldDriver : Node
             case Step.Start:
                 if (GetTree().CurrentScene is not HudScene h || !Settled()) return;
                 hud = h;
-                if (!PathTracer.EngineOn || !PathTracer.DeviceOk)
+                if (PathTracer.Refusal.Length > 0)
                 {
-                    GD.Print($"pt field: SKIP engine switch {PathTracer.EngineOn}, device {PathTracer.DeviceOk}");
+                    GD.Print("pt field: SKIP " + PathTracer.Refusal);
                     GetTree().Quit(2);
                     SetProcess(false);
                     return;
