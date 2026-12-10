@@ -6,7 +6,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// Every flat model of the data with the MS2Breakable mixin: ecrPhysX PropService::HandleSceneGraphAddedMessage gives a NIF
-/// its PhysX meshes only when the model holds PhysXProp (PropService.cpp:455-458), so <see cref="BreakableObjects.NifPhysX"/>
+/// its PhysX meshes only when the model holds PhysXProp (PropService.cpp:445-452), so <see cref="FieldCollision.NifPhysX"/>
 /// must answer that for each of them, and the field entities that use them must count among the dropped ones.
 /// </summary>
 [DataFixture]
@@ -28,7 +28,7 @@ public class BreakableNifPhysXCensusTests
             models.Add(name);
             bool client = e.HasMixin("PhysXProp");
             if (client) withPhysX.Add(name);
-            Assert.That(BreakableObjects.NifPhysX(e), Is.EqualTo(client), name);
+            Assert.That(FieldCollision.NifPhysX(e), Is.EqualTo(client), name);
         }
         TestContext.WriteLine($"{variable}: {models.Count} MS2Breakable models ({string.Join(", ", models)}); with PhysXProp: {(withPhysX.Count == 0 ? "none" : string.Join(", ", withPhysX))}");
         Assert.That(models, Is.Not.Empty);

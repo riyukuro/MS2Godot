@@ -283,7 +283,7 @@ public sealed partial class FieldCubes : Node
             bodies.Add(p.Body, box, at, tag);
             p.Ground = fb.NpcGround.AddBody(box, at);
         }
-        else if (me != null && me.Collision.Count > 0 && BreakableObjects.NifPhysX(e))
+        else if (me != null && me.Collision.Count > 0 && FieldCollision.NifPhysX(e))
         {
             // the NIF's own PhysX meshes (PropService::AddPhysXPropToPropData), in the cube's group
             p.Body = bodies.Create(GroupLayer(p.Group), p.Group == 0 ? 1u : 0u, p.Group);

@@ -183,6 +183,9 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         if (SlotExpand) effects.SetPosB(0x5d, -60); else effects.SetPosB(0x48, -12);
     }
 
+    /// <summary>Whether the buff strip draws an effect of additional effect <paramref name="id"/>.</summary>
+    public bool BuffShown(uint id) => effects?.ShowsId(id) == true;
+
     /// <summary>AddBuffEffect @0x1419f0fe0: to the manager, else pending; then FUN_1419f37f0(5).</summary>
     public void AddBuffEffect(Skills.AdditionalBuff buff)
     {

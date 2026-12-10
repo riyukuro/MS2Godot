@@ -13,7 +13,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/crate_jump.tscn): the own pc jumping onto and around Tria's floating crate (el_move_woodbox_B04_
 /// at (-1517, 5305, 3437), a field breakable that bobs 10 up and down over 1 s). A field breakable's NIF PhysX meshes never
-/// reach the scene (PropService.cpp:455-458 makes the NIF prop only for a PhysXProp model; BreakableObjects.NifPhysX): its
+/// reach the scene (PropService.cpp:455-458 makes the NIF prop only for a PhysXProp model; FieldCollision.NifPhysX): its
 /// one collider is CBreakableObject's ShapeDimensions box (MakeNxBoxController, breakableobject.cpp:656-705), moved with the
 /// marker (:435-444). The field is built the way Field builds it, the markers attached and stepped every frame (MarkerStep)
 /// and the box kept by world/FieldBreakables. 17 azimuths at two frame rates, 6 jumps each toward the crate.

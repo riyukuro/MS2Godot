@@ -86,7 +86,7 @@ public class TriggerBreakableSweepTests
                 if (m == null) { bad.Add($"{u.File}: id {u.Id} ({e.Raw.Id}) has no marker"); continue; }
                 // its NIF's PhysX meshes stay out of the scene (no PhysXProp model): only the box that follows the marker
                 // collides, so nothing at rest holds a rider back
-                if (BreakableObjects.NifPhysX(e)) bad.Add($"{u.File}: id {u.Id} ({e.Flat?.Name}) keeps its NIF PhysX meshes");
+                if (FieldCollision.NifPhysX(e)) bad.Add($"{u.File}: id {u.Id} ({e.Flat?.Name}) keeps its NIF PhysX meshes");
                 if (!m.Moves) continue;
                 moving++;
                 // the cycle (wait, go, wait, back) at 50 ms steps and at the end of the go: the marker stays on its segment and
