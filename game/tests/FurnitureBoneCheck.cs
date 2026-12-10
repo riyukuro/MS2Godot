@@ -33,6 +33,8 @@ public partial class FurnitureBoneCheck : Node3D
     CubeCellMap cells;
     FieldCubes cubes;
     int step = -1, wait;
+    // a step that waits on time, not frames (a turn's 200 ms)
+    ulong settleAt;
 
     static bool Exists(int id) => true;
 
@@ -70,7 +72,8 @@ public partial class FurnitureBoneCheck : Node3D
         foreach (float deg in new[] { 90f, 180f, 270f })
         {
             float d = deg;
-            steps.Add(($"{item} turn {d}", () => cells.Rotate(at, d), () =>
+            // the drawn actor turns to the answer over 200 ms (CubeTurns, CCubeMotionManager::AddRotate): read it after that
+            steps.Add(($"{item} turn {d}", () => { cells.Rotate(at, d); settleAt = Time.GetTicksMsec() + 300; }, () =>
             {
                 if (!Bone(item, at, out var rel, out var rot)) return;
                 var turn = N.Matrix4x4.CreateRotationZ(d * MathF.PI / 180f);
@@ -125,6 +128,11 @@ public partial class FurnitureBoneCheck : Node3D
     public override void _Process(double delta)
     {
         if (wait > 0) { wait--; return; }
+        if (settleAt != 0)
+        {
+            if (Time.GetTicksMsec() < settleAt) return;
+            settleAt = 0;
+        }
         if (step >= 0 && step < steps.Count)
         {
             try { steps[step].Verify(); }
