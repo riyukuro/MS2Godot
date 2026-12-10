@@ -40,9 +40,9 @@ public static class DayNight
 
     // The night, dusk and moon targets as multipliers of the field's own colours (linear, per channel); tuned on Tria and
     // Lith Harbor, checked on Ellinia, Kerning, Rudelhi and Kritias. The night keeps a blue fill bright enough to play in;
-    // the dusk warms the sun more than the ambient.
+    // the dusk warms the sun more than the ambient, and its ambient keeps blue near green, so dawn reads warm, not mauve.
     static readonly Vector3 NightAmbient = new(0.44f, 0.50f, 0.76f);
-    static readonly Vector3 DuskAmbient = new(0.96f, 0.80f, 0.86f);
+    static readonly Vector3 DuskAmbient = new(0.96f, 0.82f, 0.78f);
     static readonly Vector3 MoonColour = new(0.55f, 0.66f, 1.00f);
     static readonly Vector3 DuskSun = new(1.00f, 0.58f, 0.34f);
     static readonly Vector3 NightSky = new(0.10f, 0.13f, 0.28f);

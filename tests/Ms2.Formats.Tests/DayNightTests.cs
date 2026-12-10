@@ -60,7 +60,7 @@ public class DayNightTests
         Assert.That(DayNight.SameColour(new Vector3(0.9f, 0.2f, 0.2f), own), Is.False);
     }
 
-    /// <summary>Night is darker and bluer than noon, but not black; dusk warms the sun; the lamps rise at night.</summary>
+    /// <summary>Night is darker and bluer than noon, but not black; dusk warms the sun; dawn is warm; the lamps rise at night.</summary>
     [Test]
     public void NightIsDarkBlueAndDuskWarm()
     {
@@ -76,6 +76,10 @@ public class DayNightTests
         Assert.That(dusk.Twilight, Is.GreaterThan(0.5f));
         var sun = DayNight.Sun(dusk);
         Assert.That(sun.X, Is.GreaterThan(sun.Z * 1.5f));
+        // dawn's ambient is warm, not mauve: the dusk tint lerped with the night's blue keeps blue near green
+        var dawn = DayNight.Ambient(DayNight.At(0.27));
+        Assert.That(dawn.X, Is.GreaterThan(dawn.Z));
+        Assert.That(dawn.Z - dawn.Y, Is.LessThan(0.03f));
     }
 
     /// <summary>The blend is continuous over the cycle (no step larger than a small share between neighbouring steps), and
