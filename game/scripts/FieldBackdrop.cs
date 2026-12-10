@@ -100,6 +100,12 @@ public sealed class FieldBackdrop
     /// <summary>The picture's entry in Image.m2d.</summary>
     public string Entry { get; private init; }
 
+    /// <summary>Multiplies the picture's linear colour (the day and night cycle's sky tint, Field.DayNight); white leaves it as is.</summary>
+    public void Tint(Color c)
+    {
+        if (GodotObject.IsInstanceValid(rect)) rect.SelfModulate = c;
+    }
+
     /// <summary>Frees the layer: the movie m_mapMovies slot 4 held is replaced (GFxManager::LoadBackgroundMovie, gfxmanager.cpp:174).</summary>
     public void Free()
     {

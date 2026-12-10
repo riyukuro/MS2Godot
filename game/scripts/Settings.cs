@@ -172,6 +172,19 @@ public static class Settings
         return !string.IsNullOrEmpty(v) ? v.Trim() : CfgText(section, key)?.Trim();
     }
 
+    /// <summary>
+    /// The day and night cycle (Field.DayNight): on an outdoor town or field the lights, fog, sky and sun direction follow
+    /// the UTC time of day over a 2 hour cycle, and the lamps rise at night. Off by default (the fields keep their own
+    /// light); MS2_DAY_NIGHT=1, or [render] day_night=true in res://local.cfg or user://settings.cfg, turns it on. Each field
+    /// reads it as it loads.
+    /// </summary>
+    public static bool DayNight
+    {
+        get => dayNight ??= Flag("MS2_DAY_NIGHT", "render", "day_night", false);
+        set => dayNight = value;
+    }
+    static bool? dayNight;
+
     static bool Flag(string env, string section, string key, bool otherwise)
     {
         var v = System.Environment.GetEnvironmentVariable(env);

@@ -371,6 +371,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         BuildEnvironment(map, fieldName, hdrOn);
         await Budget();
         GD.Print($"MS2Godot lights: {FieldLights.Add(fb.Lights, Ms2.Formats.Options.GraphicGates.LightDimmerScale(hdrOn))}, {fb.LightMaskedDraws} draws masked");
+        StartDayNight();
         await Budget();
         Movement.MoveProof.Effects = (packs, builder);   // the scripted run's fx step
         if (SpawnsLocalPlayer) SpawnPlayer(builder, map);
@@ -660,6 +661,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         if (string.IsNullOrEmpty(name) || environment == null) return null;
         backdrop?.Free();
+        serverBackdrop = true;   // the day and night cycle leaves the new picture untinted
         backdrop = FieldBackdrop.Load(this, environment, packs, name, true, true, mapXBlock);
         return backdrop?.Entry;
     }
@@ -818,13 +820,15 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>The ambient light's AmbientColor (entity property 0xb086f4a8), which the field property of kind 8 sets
     /// (FieldPropertyAmbientLightCli::vfunc_4, fieldpropertycli.cpp:202; the fade, WorldService::UpdateAmbientLight,
-    /// worldservice_1.cpp:4362). The Dimmer stays the field's own.</summary>
+    /// worldservice_1.cpp:4362). The Dimmer stays the field's own. It reads back the colour shown (the day and night cycle's tint
+    /// while the cycle drives it), so a fade starts from what is on screen.</summary>
     System.Numerics.Vector3 Ms2.Ui.Hud.IFieldLights.Ambient
     {
-        get => new(ambientColor.R, ambientColor.G, ambientColor.B);
+        get { var c = DayNightShownAmbient(); return new(c.R, c.G, c.B); }
         set
         {
             ambientColor = new Color(value.X, value.Y, value.Z);
+            serverAmbient = !DayNightOwnColour(ambientColor, dayNightAmbient);   // the cycle leaves a set colour, takes the field's own back
             if (environment != null) environment.AmbientLightColor = ambientColor;
             SetSunAndAmbient(lightScale);
         }
@@ -832,13 +836,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
 
     /// <summary>The directional light's DiffuseColor (0x2d8cf386); setting it sets its SpecularColor (0xc3f0329e) too, as the field
     /// property of kind 9 does (fieldpropertycli.cpp:222-237, UpdateDirectionalLight, worldservice_1.cpp:4396). Its AmbientColor
-    /// is untouched.</summary>
+    /// is untouched. It reads back the colour shown, as the ambient does.</summary>
     System.Numerics.Vector3 Ms2.Ui.Hud.IFieldLights.Sun
     {
-        get => new(sunColor.R, sunColor.G, sunColor.B);
+        get { var c = DayNightShownSun(); return new(c.R, c.G, c.B); }
         set
         {
             sunColor = sunSpecular = new Color(value.X, value.Y, value.Z);
+            serverSun = !DayNightOwnColour(sunColor, dayNightSun);   // the cycle leaves a set colour, takes the field's own back
             if (sunLight != null) sunLight.LightColor = sunColor;
             SetSunAndAmbient(lightScale);
         }
@@ -874,10 +879,17 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (environment != null) environment.AmbientLightEnergy = ambient;
         if (sunLight != null) sunLight.LightEnergy = sunDim;
         Vector3 Rgb(Color c, float m) => new(c.R * m, c.G * m, c.B * m);
-        RenderingServer.GlobalShaderParameterSet("ms2_ambient", Rgb(ambientColor, ambient));
-        RenderingServer.GlobalShaderParameterSet("ms2_sun_color", Rgb(sunColor, sunDim));
-        RenderingServer.GlobalShaderParameterSet("ms2_sun_ambient", Rgb(sunAmbient, sunDim));
-        RenderingServer.GlobalShaderParameterSet("ms2_sun_specular", Rgb(sunSpecular, sunDim));
+        Color amb = ambientColor, sun = sunColor, sunAmb = sunAmbient, spec = sunSpecular;
+        if (dayNightOn)
+        {
+            DayNightColours(ref amb, ref sun, ref sunAmb, ref spec);
+            if (environment != null) environment.AmbientLightColor = amb;
+            dayNightShownAmbient = amb; dayNightShownSun = sun;
+        }
+        RenderingServer.GlobalShaderParameterSet("ms2_ambient", Rgb(amb, ambient));
+        RenderingServer.GlobalShaderParameterSet("ms2_sun_color", Rgb(sun, sunDim));
+        RenderingServer.GlobalShaderParameterSet("ms2_sun_ambient", Rgb(sunAmb, sunDim));
+        RenderingServer.GlobalShaderParameterSet("ms2_sun_specular", Rgb(spec, sunDim));
     }
 
     void BuildEnvironment(FieldMap map, string fieldName, bool hdrOn)
@@ -1007,6 +1019,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         sun.LookAtFromPosition(Vector3.Zero, d, Mathf.Abs(d.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
         SetSunAndAmbient(k);
         RenderingServer.GlobalShaderParameterSet("ms2_sun_dir", d);
+        PrepareDayNight((string)x?.Root?.Element("clientProperty")?.Attribute("bgDay"), d, fog, clear,
+            ff.HeightFog ? Unpacked(ff.HeightFogColor) : Colors.Black);
         // no shadow map: the field meshes light per vertex (field_lit.gdshader, NiStandardMaterial's PERVERTEXFORLIGHTS)
         RenderingServer.GlobalShaderParameterSet("ms2_sun_shadow", sun.ShadowEnabled ? 1f : 0f);
         // the ray traced shadow holds the static casters (the build gave the map no rows for them); the sun keeps its map for
@@ -1293,6 +1307,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// range the shaders get under the field camera (CameraFrustum.ShaderFogRange).</summary>
     public void SetFogRange(bool on, float near, float far, uint color)
     {
+        // the day and night cycle leaves a fog the server or a trigger sets, and takes the field's own back (the telescope's skip)
+        serverFog = loadedFog is not { } own || on != own.Fog || near != own.FogNear || far != own.FogFar || color != own.FogColor;
         var c = Unpacked(color);
         (near, far) = cameraPlanes.ShaderFogRange(near, far);
         RenderingServer.GlobalShaderParameterSet("ms2_fog_color", fogColorShown = new Vector3(c.R, c.G, c.B));
@@ -1305,6 +1321,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             environment.FogDepthBegin = near;
             environment.FogDepthEnd = far;
         }
+        if (dayNightOn && !serverFog) ApplyDayNight(dayNightState);
     }
 
     /// <summary>ApplyEffect::SetFogEffect (@0x1409a46a0, applyeffect.cpp:625): the height fog's colour, upper and lower heights
@@ -1313,10 +1330,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     /// STILL-OPEN: the client's off sets the upper height to -10000 and keeps the rest; field_lit's blend has no such case.</summary>
     public void SetFogEffect(bool on, uint color, float upper, float lower, float percentage)
     {
+        serverHeightFog = loadedFog is not { } own || on != own.HeightFog || color != own.HeightFogColor || upper != own.HeightFogUpper
+            || lower != own.HeightFogLower || percentage != own.HeightFogPercentage;
         if (on)
             RenderingServer.GlobalShaderParameterSet("ms2_hfog_color",
                 hfogColorShown = new Vector3(((color >> 16) & 0xff) / 255f, ((color >> 8) & 0xff) / 255f, (color & 0xff) / 255f));
         SetHeightFog(Ms2.Ui.FieldFog.HeightFogGlobal(on, upper, lower, percentage));
+        if (dayNightOn && !serverHeightFog) ApplyDayNight(dayNightState);
     }
 
     void SetHeightFog((float Upper, float Lower, float Density) h) =>
@@ -2108,6 +2128,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public override void _Process(double delta)
     {
         Ui.PerfLog.Frame("field");                 // MS2_PERF: frame time and draw calls also without the HUD
+        if (dayNightOn) StepDayNight(delta);
         StepReactionDoors();
         if (devBreakables != null)
         {

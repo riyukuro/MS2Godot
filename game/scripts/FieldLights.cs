@@ -31,6 +31,9 @@ public static class FieldLights
     static FieldLightSet current;
     /// <summary>The HDR light scale every light's dimmer is times (GraphicGates.LightDimmerScale).</summary>
     static float scale = 1;
+    /// <summary>The field's own lights' extra dimmer factor (the day and night cycle's lamps at night, Field.DayNight); 1 otherwise.
+    /// Effect lights keep theirs.</summary>
+    static float fieldBoost = 1;
     /// <summary>The rows as the shaders should see them: row r of light i at (r * MaxLights + i) * 4.</summary>
     static readonly float[] data = new float[MaxLights * Rows * 4];
     /// <summary>The rows as last set on the globals (all 0 at start, as project.godot declares them).</summary>
@@ -44,11 +47,12 @@ public static class FieldLights
     public static int Add(FieldLightSet set, float dimmerScale)
     {
         scale = dimmerScale;
+        fieldBoost = 1;
         int n = Math.Min(set?.Lights.Count ?? 0, MaxLights);
         if (set != null && set.Lights.Count > MaxLights) GD.PushWarning($"field lights: {set.Lights.Count} lights, using the first {MaxLights}");
         current = set;
         Array.Clear(data);
-        for (int i = 0; i < n; i++) PutLight(i, set.Lights[i]);
+        for (int i = 0; i < n; i++) PutLight(i, set.Lights[i], scale);
         Publish(n);
         return n;
     }
@@ -95,8 +99,16 @@ public static class FieldLights
         scale = dimmerScale;
         if (current == null) return;
         int n = Math.Min(current.Lights.Count, MaxLights);
-        for (int i = 0; i < n; i++) PutLight(i, current.Lights[i]);
+        for (int i = 0; i < n; i++) PutLight(i, current.Lights[i], scale * fieldBoost);
         Refresh();
+    }
+
+    /// <summary>Sets the field's own lights' extra dimmer factor (<see cref="fieldBoost"/>); an unchanged one does nothing.</summary>
+    public static void SetFieldBoost(float boost)
+    {
+        if (fieldBoost == boost) return;
+        fieldBoost = boost;
+        Rescale(scale);
     }
 
     /// <summary>Rewrites the effect lights' rows and the count: the field's lights keep theirs.</summary>
@@ -107,13 +119,13 @@ public static class FieldLights
         {
             var l = current.Effects[i];
             if (l == null) { ClearLight(n + i); continue; }
-            PutLight(n + i, l);
+            PutLight(n + i, l, scale);
             top = n + i + 1;
         }
         Publish(top);
     }
 
-    static void PutLight(int i, FieldLight l)
+    static void PutLight(int i, FieldLight l, float scale)
     {
         var pos = FieldBuilder.ToGodotPoint(l.Position);
         var dir = FieldBuilder.ToGodotPoint(l.Direction).Normalized();
