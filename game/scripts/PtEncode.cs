@@ -126,6 +126,8 @@ void main() {
     Rid ubo, back;
     Vector2I backSize;
     int setup, ping;
+    // set by Release on the main thread: an Init that runs after it (a turn off before the render thread's setup) makes nothing
+    volatile bool released;
     // restart: the textures were made again at a new size (in either callback; the post opaque one starts the history again)
     bool wasActive, havePrev, restart;
     readonly object gate = new();
@@ -168,6 +170,7 @@ void main() {
 
     void Init()
     {
+        if (released) { setup = -1; return; }
         rd = RenderingServer.GetRenderingDevice();
         if (rd == null) { setup = -1; return; }
         for (int m = 0; m < 2; m++)
@@ -191,13 +194,19 @@ void main() {
         System.Threading.Interlocked.Increment(ref Live);
     }
 
-    /// <summary>Frees the pass's buffers (path tracing turned off); the effect does nothing after.</summary>
-    public void Release() => RenderingServer.CallOnRenderThread(Callable.From(Free));
+    /// <summary>Frees the pass's buffers (path tracing turned off); the effect does nothing after, also when the render
+    /// thread had not set it up yet.</summary>
+    public void Release()
+    {
+        released = true;
+        RenderingServer.CallOnRenderThread(Callable.From(Free));
+    }
 
     void Free()
     {
-        if (setup != 1) return;
+        bool held = setup == 1;
         setup = -1;
+        if (!held) return;
         Textures(default);
         foreach (var r in pipes) if (r.IsValid) rd.FreeRid(r);
         foreach (var r in shaders) if (r.IsValid) rd.FreeRid(r);
