@@ -84,7 +84,7 @@ public class MagicDestroyStateTests
     [GameData]
     public void EveryMagicStaysThroughItsDestroyTime(string env)
     {
-        // The session-shared pack set and tables: the sweep only reads them, and a private PackSet would parse the whole skill table again
+        // Shared set: a private parse of the GMS2 skill table ran out of the 7 GiB test-host heap beside the parallel fixtures
         var packs = TestData.Packs(DataSets.DirOf(env));
         var tables = GameTables.Shared(packs, "en");
         var paths = tables.MagicPaths;
