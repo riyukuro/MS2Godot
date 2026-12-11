@@ -22,6 +22,7 @@ short=${sha:0:9}
 tag=client-$short
 keep=5
 engine_tag=$(awk '$1 == "tag" { print $2 }' "$root/engine/release.txt")
+engine_ver=${engine_tag#engine-}; engine_ver=${engine_ver%-ms*}    # engine-4.8-stable-ms1 -> 4.8-stable
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "publish.sh: SHA must be a full commit id: $sha" >&2; exit 2; }
 [[ "$engine_tag" =~ ^engine- ]] || { echo "publish.sh: engine/release.txt names no engine tag" >&2; exit 2; }
 change() { if [ "${DRY_RUN:-}" = 1 ]; then printf 'dry-run:'; printf ' %q' "$@"; echo; else "$@"; fi; }
@@ -67,7 +68,7 @@ notes=$dist/notes.md
     echo
     gc_line
     echo
-    echo "Engine: Godot 4.8-stable with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in each archive."
+    echo "Engine: Godot $engine_ver with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in each archive."
     echo
     if [ -n "$prev" ]; then
         n=$(git -C "$root" rev-list --count --no-merges "$prev_sha..$sha")
