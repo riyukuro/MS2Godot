@@ -6,6 +6,7 @@
     "Xml.m2d": "8da7798293104d90",
     "pack_index": "6c33e3e410fd473c"
   },
+  "gpu_device": "NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus",
   "added": {
     "open.options.install.objects": 6,
     "open.options.install.nodes": 6,
@@ -26,9 +27,10 @@
     "gpu.open.options.draw_calls": 6,
     "gpu.open.options.primitives": 6,
     "gpu.open.options.buffer_mem_mb": 6,
-    "gpu.open.options.video_mem_mb": 6
+    "gpu.open.options.video_mem_mb": 6,
+    "open.myinfo.install.wrappers_kept": 3,
+    "open.myinfo.session.wrappers_kept": 3
   },
-  "gpu_device": "NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus",
   "metrics": {
     "field.install.gc0": {
       "min": 26,
@@ -1711,9 +1713,9 @@
       "worst": 31669504
     },
     "open.myinfo.install.wrappers_kept": {
-      "min": 1208,
-      "max": 1208,
-      "limit": 1269
+      "min": 1271,
+      "max": 1271,
+      "limit": 1335
     },
     "open.myinfo.repeat.gc0": {
       "min": 0,
@@ -1846,9 +1848,9 @@
       "worst": 31680000
     },
     "open.myinfo.session.wrappers_kept": {
-      "min": 1208,
-      "max": 1208,
-      "limit": 1269
+      "min": 1271,
+      "max": 1271,
+      "limit": 1335
     },
     "open.options.install.gc0": {
       "median": 0,
