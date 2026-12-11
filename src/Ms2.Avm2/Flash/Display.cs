@@ -510,11 +510,13 @@ public class AsContainer : AsInteractiveObject
     /// first, then "removed" goes to the child (bubbling through the old parent, which it still names) and
     /// "removedFromStage" down its branch (AvmDisplayObj::OnRemoved @0x14251ace0), and only then is the parent cleared.
     /// A "removed" listener so sees the container without the child (numChildren already one less), unlike Flash Player.
+    /// A child not in the list (FindDisplayIndex below 0) returns with no events and its parent left alone, so a listener
+    /// that removes the child again, or adds it elsewhere, does not send "removed" a second time.
     /// </summary>
     internal void RemoveChildInternal(AsDisplayObject child, bool events)
     {
         bool onStage = OnStage;
-        Children.Remove(child);
+        if (!Children.Remove(child)) return;
         if (events)
         {
             child.Send("flash.events.Event", "removed", true);
