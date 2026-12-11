@@ -17,7 +17,8 @@ public class CursorDelegateTests
     [TearDown]
     public void Clear() => UiHost.MouseCursor = null;
 
-    static (Runtime rt, Player p) cursorMovie;
+    static (Runtime rt, Player p) cursorMovie { get => cursorMovieBySet.Value; set => cursorMovieBySet.Value = value; }
+    static readonly PerDataSet<(Runtime rt, Player p)> cursorMovieBySet = new();
 
     static MouseCursorController Cursor(string env)
     {
