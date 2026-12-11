@@ -313,7 +313,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             bool traced = PathTracer.Active;
             if (dayNightHere || traced)
             {
-                foreach (var _ in fb.AddNightLamps(map.Entities)) await Budget();
+                foreach (var _ in fb.AddNightLamps(map.Entities, traced)) await Budget();
                 GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
             }
             ptLamps = traced ? Ms2.Formats.World.NightLamps.Traced(fb.Lights, fb.Lamps, FieldLights.TracedLampCap) : null;

@@ -522,9 +522,11 @@ public sealed partial class FieldBuilder
     /// that glow or light themselves, else the model's bound, sized by those parts); and one per other shown map model whose self-lit parts are lit
     /// enough (<see cref="NightGlow.LightTexture"/>, <see cref="NightLamps.GlowColour"/>), in their colour, at their centre,
     /// reaching by their size. Loads those models into the field's cache, where the build finds them; a step per entity, so
-    /// the loading screen keeps its frames. <see cref="NightLampsAdded"/> holds how many were added once it ends.
+    /// the loading screen keeps its frames. <see cref="NightLampsAdded"/> holds how many were added once it ends. Only for the
+    /// path tracer (<paramref name="traced"/>) are the lit parts' emission and surface read (<see cref="PartsEmit"/>): the
+    /// raster's lights take none of them.
     /// </summary>
-    internal IEnumerable<int> AddNightLamps(IEnumerable<FieldEntity> entities)
+    internal IEnumerable<int> AddNightLamps(IEnumerable<FieldEntity> entities, bool traced)
     {
         var lamps = new List<NightLamps.Lamp>();
         NightLampGlows = 0;
@@ -566,14 +568,15 @@ public sealed partial class FieldBuilder
                 var w = xf * local0;
                 var at = new Vec3(w.X, w.Y, w.Z);
                 var lampLit = new List<ModelMesh>();
-                var emit = PartsEmit(me, m => m.NightGlow != NightGlowForm.None || NightGlow.SelfLit(m), (float)e.Scale, out var surface, litParts: lampLit);
+                float surface = 0;
+                var emit = traced ? PartsEmit(me, m => m.NightGlow != NightGlowForm.None || NightGlow.SelfLit(m), (float)e.Scale, out surface, litParts: lampLit) : null;
                 var headLamp = new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z)), Size: size * (float)e.Scale, Emit: emit,
                     Surface: surface);
                 lamps.Add(headLamp);
                 lampMeshes[headLamp] = lampLit;
                 lampEntity[headLamp] = e;
             }
-            else if (GlowLight(me, xf, (float)e.Scale, me.AnimatesMaterial && IsStatic(e), out var glowLit) is { } glow)
+            else if (GlowLight(me, xf, (float)e.Scale, me.AnimatesMaterial && IsStatic(e), traced, out var glowLit) is { } glow)
             {
                 lamps.Add(glow);
                 lampMeshes[glow] = glowLit;
@@ -607,8 +610,9 @@ public sealed partial class FieldBuilder
     // the night light of a map model that is no lamp: at the centre of its self-lit parts lit enough, in their mean lit colour
     // (weighted by lit share and size), reaching by their size; null when none is lit enough. When the shaders fade one of
     // its lit parts on its alpha controller, the parts too (NightLamps.GlowCycle, the path tracer's light; frozen: a static
-    // entity's controllers, held at the build's time; litParts: the parts the light comes from)
-    NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale, bool frozen, out List<ModelMesh> litParts)
+    // entity's controllers, held at the build's time; litParts: the parts the light comes from; traced: for the path tracer,
+    // else no emit, surface or cycle)
+    NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale, bool frozen, bool traced, out List<ModelMesh> litParts)
     {
         litParts = new List<ModelMesh>();
         Vector3 centre = default;
@@ -637,6 +641,7 @@ public sealed partial class FieldBuilder
         var colour = NightLamps.GlowColour(new((float)(r / wsum), (float)(g / wsum), (float)(b / wsum), share));
         if (colour == null) return null;
         var at = xf * centre;
+        if (!traced) return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale);
         var parts = new List<NightLamps.GlowCycle.Part>();
         var emit = PartsEmit(me, m => NightGlow.LightTexture(m) != null, scale, out var surface, parts, litParts);
         return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale, emit,
