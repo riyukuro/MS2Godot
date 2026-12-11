@@ -270,6 +270,13 @@ public static class FieldLights
         return made;
     }
 
+    /// <summary>Metres per field unit as the path tracer takes them (rendering/pathtracing/world_unit_scale, project.godot):
+    /// its lights' energy is their brightness at one metre.</summary>
+    static double WorldUnit => worldUnit ??= ProjectSettings.HasSetting(WorldUnitSetting)
+        ? Math.Max(ProjectSettings.GetSetting(WorldUnitSetting).AsDouble(), 1e-6) : 1;
+    static double? worldUnit;
+    const string WorldUnitSetting = "rendering/pathtracing/world_unit_scale";
+
     // one light (gamma colour r g b, the client's attenuation C L Q) as a Godot omni or spot light; made when node is null or
     // of the other kind; true when made
     static bool Place(Node parent, ref Light3D node, Vector3 pos, float r, float g, float b, float C, float L, float Q, bool spot,
@@ -284,16 +291,18 @@ public static class FieldLights
             if (L > 1e-12) return t / L;
             return double.PositiveInfinity;
         }
-        double lin = Math.Pow(maxc, 2.2);
+        double lin = Math.Pow(maxc, 2.2), m = WorldUnit;
         double d1 = D(0.5), d2 = D(0.05), decay, energy;
         if (double.IsInfinity(d2) || d2 <= 0) { decay = 0; energy = lin * Math.Pow(1 / Math.Max(1, C), 2.2); d2 = 5000; }
         else
         {
             if (d1 < 1) d1 = Math.Max(1, d2 * 0.1);
             decay = Math.Log(Math.Pow(0.5, 2.2) / Math.Pow(0.05, 2.2)) / Math.Log(d2 / d1);
-            energy = lin * Math.Pow(0.5, 2.2) * Math.Pow(d1, decay);
+            // the energy is the brightness at one metre (the tracer's d^-decay takes metres): the client's 0.5 at d1 metres
+            energy = lin * Math.Pow(0.5, 2.2) * Math.Pow(d1 * m, decay);
         }
-        double range = Math.Clamp(decay > 0 ? Math.Pow(energy * 512, 1 / decay) : d2 * 4, 50, 20000);
+        // the range (field units) ends where the light falls to 1/512 of white
+        double range = Math.Clamp(decay > 0 ? Math.Pow(energy * 512, 1 / decay) / m : d2 * 4, 50, 20000);
         bool made = false;
         if (node != null && (node is SpotLight3D) != spot) { node.QueueFree(); node = null; }
         if (node == null)
