@@ -726,6 +726,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         LiftMarkers?.Detach();
         portalDraws?.Detach();
         FieldLights.Clear(lightSet);
+        LeaveDayNight();
         if (began && !IsLoaded) World.FieldContents.AbandonLoad(this, loadMove);
         layers?.Stop();
         player?.Anims?.DropPrefetch();   // the own body's first-cast prefetch (LiveSession.PrefetchOwnCasts) leaves with it
@@ -918,6 +919,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Color amb = ambientColor, sun = sunColor, sunAmb = sunAmbient, spec = sunSpecular;
         if (dayNightOn)
         {
+            SetFxLight(Rgb(amb, ambient), Rgb(sun, sunDim), Rgb(sunAmb, sunDim));
             DayNightColours(ref amb, ref sun, ref sunAmb, ref spec);
             if (environment != null) environment.AmbientLightColor = amb;
             dayNightShownAmbient = amb; dayNightShownSun = sun;

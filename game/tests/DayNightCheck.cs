@@ -8,7 +8,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Field check (res://tests/day_night.tscn) of the day and night cycle (<see cref="Settings.DayNight"/>): it opens field.tscn
 /// (args after `--`: --field XBLOCK [--spawn x,y,z] [--view DIST [--pitch DEG] [--turn DEG]] --dir SHOTDIR --label NAME
-/// [--times T,T,..] [--off] [--rt on] [--shadow-level N] [--probe FRAMES]), waits for the load and a settle, then forces each
+/// [--times T,T,..] [--night 0..100] [--off] [--rt on] [--shadow-level N] [--probe FRAMES]), waits for the load and a settle, then forces each
 /// time of day in turn (default noon, dusk, night, dawn: 0.5,0.74,0,0.26) and saves NAME_tTTT.png from the same camera.
 /// With --off the option stays off: the check wants the cycle not running and saves NAME_off.png. --rt on turns the ray traced
 /// sun shadow and occlusion on. --probe samples the root viewport's render rows (RenderProbe: GPU and render CPU ms) over that
@@ -18,7 +18,8 @@ namespace Ms2Godot.Tests;
 /// (the server's colour must be shown), then the field's own colours again, byte-rounded as the server sends them (the
 /// cycle's night colours must come back, also after the next step), and the getters a server fade starts from must read the
 /// shown colours; last a fade from a foreign colour back to the field's own (kinds 8 and 9 with the flag) must head for the
-/// night tint and end on it. Quits with 0, 1 when a check fails, or 2 when the field does not load.
+/// night tint and end on it. The effects' own light (ms2_fx_*) must be on with the same colours, the field's own, at every
+/// time while the cycle runs, and off with --off. Quits with 0, 1 when a check fails, or 2 when the field does not load.
 /// </summary>
 public partial class DayNightCheck : Node
 {
@@ -28,6 +29,7 @@ public partial class DayNightCheck : Node
     float view = -1;
     float? pitch, turn;
     bool off, failed;
+    Vector3? fxAmbient;
     double[] times = { 0.5, 0.74, 0, 0.26 };
     Field field;
     RenderProbe probe;
@@ -55,6 +57,7 @@ public partial class DayNightCheck : Node
             if (args[i] == "--rt") rt = args[i + 1] == "on";
             if (args[i] == "--shadow-level") shadowLevel = int.Parse(args[i + 1], c);
             if (args[i] == "--probe") probeFrames = int.Parse(args[i + 1], c);
+            if (args[i] == "--night") Settings.NightBrightness = int.Parse(args[i + 1], c);
             if (args[i] == "--times") times = Array.ConvertAll(args[i + 1].Split(','), t => double.Parse(t, c));
         }
         Settings.DayNight = !off;   // the field reads it as it loads
@@ -134,6 +137,7 @@ public partial class DayNightCheck : Node
             var fw = -cam.GlobalBasis.Z; var to = -d;
             row += $" moon az {Mathf.RadToDeg(Mathf.Atan2(fw.X * to.Z - fw.Z * to.X, fw.X * to.X + fw.Z * to.Z)):0.0} elev {Mathf.RadToDeg(Mathf.Asin(to.Y)):0.0}";
         }
+        row += FxRow();
         if (probe != null && probe.Frames > 0) row += " | " + probe.Line();
         GD.Print(row);
         rows.Add(row);
@@ -146,14 +150,14 @@ public partial class DayNightCheck : Node
             if (moon.W != 0f) Fail("the backdrop shows the moon with the option off");
             return;
         }
-        if (Math.Abs(glow - Ms2.Formats.World.DayNight.Glow(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f) Fail($"the lamp glow at {name} is not the cycle's");
-        var want = Ms2.Formats.World.DayNight.EnvTone(Ms2.Formats.World.DayNight.At(times[index]));
+        if (Math.Abs(glow - Ms2.Formats.World.DayNight.Glow(Ms2.Formats.World.DayNight.At(times[index], Settings.NightBrightness))) > 1e-4f) Fail($"the lamp glow at {name} is not the cycle's");
+        var want = Ms2.Formats.World.DayNight.EnvTone(Ms2.Formats.World.DayNight.At(times[index], Settings.NightBrightness));
         if (!tone.IsEqualApprox(new Vector3(want.X, want.Y, want.Z))) Fail($"the env highlight tone at {name} is not the cycle's");
-        if (!float.IsNaN(stars) && Math.Abs(stars - Ms2.Formats.World.DayNight.Stars(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f) Fail($"the backdrop stars at {name} are not the cycle's");
-        if (field.BackdropHere && Math.Abs(moon.W - Ms2.Formats.World.DayNight.MoonDisc(Ms2.Formats.World.DayNight.At(times[index]))) > 1e-4f
+        if (!float.IsNaN(stars) && Math.Abs(stars - Ms2.Formats.World.DayNight.Stars(Ms2.Formats.World.DayNight.At(times[index], Settings.NightBrightness))) > 1e-4f) Fail($"the backdrop stars at {name} are not the cycle's");
+        if (field.BackdropHere && Math.Abs(moon.W - Ms2.Formats.World.DayNight.MoonDisc(Ms2.Formats.World.DayNight.At(times[index], Settings.NightBrightness))) > 1e-4f
             && moon != Vector4.Zero) Fail($"the moon disc at {name} is not the cycle's");
-        if (moon.W > 0f && !Ms2.Formats.World.DayNight.At(times[index]).Moon) Fail($"the moon disc shows by day at {name}");
-        bool isNight = Ms2.Formats.World.DayNight.At(times[index]).Night >= Ms2.Formats.World.TimeShow.Threshold;
+        if (moon.W > 0f && !Ms2.Formats.World.DayNight.At(times[index], Settings.NightBrightness).Moon) Fail($"the moon disc shows by day at {name}");
+        bool isNight = Ms2.Formats.World.DayNight.At(times[index], Settings.NightBrightness).Night >= Ms2.Formats.World.TimeShow.Threshold;
         if (ts.nightShown != (isNight ? ts.night : 0) || ts.dayShown != (isNight ? 0 : ts.day)) Fail($"the day-only or night-only effects at {name} do not follow the hour");
         if (Math.Abs(times[index] - 0.5) < 1e-6)
         {
@@ -162,6 +166,22 @@ public partial class DayNightCheck : Node
         }
         else if (index > 0 && noonDir != Vector3.Zero && d.IsEqualApprox(noonDir)) Fail($"the sun did not move at {name}");
         if (d.Y >= 0) Fail($"the light does not shine down at {name}");
+    }
+
+    /// <summary>The effects' own-light state against the option's.</summary>
+    string FxRow()
+    {
+        bool own = Field.FxOwnShown;
+        if (own == off) Fail($"the effects' own light is {(off ? "on with the option off" : "off while the cycle runs")}");
+        string row = $" fx own {(own ? 1 : 0)}";
+        if (!off)
+        {
+            var a = Field.FxAmbientShown;
+            row += $" fx ambient {a.X:0.000},{a.Y:0.000},{a.Z:0.000}";
+            if (fxAmbient == null) fxAmbient = a;
+            else if (!a.IsEqualApprox(fxAmbient.Value)) Fail("the effects' ambient follows the hour");
+        }
+        return row;
     }
 
     Ms2.Ui.Hud.IFieldLights Lights => this.field;   // "this.": in an accessor a bare field is the property's own backing field

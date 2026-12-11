@@ -20,6 +20,7 @@ public partial class Field
     double dayNightForced = double.NaN;
     double dayNightWait;
     int dayNightStep = -1;
+    int dayNightBrightness = DayNight.DefaultBrightness;
     DayNight.State dayNightState = DayNight.State.Noon;
     bool serverAmbient, serverSun, serverFog, serverHeightFog, serverBackdrop;
     // the field's own values the cycle starts from
@@ -36,11 +37,15 @@ public partial class Field
     bool? timeShownNight;
 
     static readonly StringName NightGlowName = "ms2_night_glow", EnvToneName = "ms2_env_tone";
+    static readonly StringName FxOwnName = "ms2_fx_own", FxAmbientName = "ms2_fx_ambient", FxSunName = "ms2_fx_sun_color", FxSunAmbientName = "ms2_fx_sun_ambient";
     /// <summary>The ms2_env_tone the shaders hold: one unless a cycle field set it.</summary>
     static Vector3 envToneShown = Vector3.One;
 
     /// <summary>The environment map highlight's tone the shaders hold now (for checks).</summary>
     public static Vector3 EnvToneShown => envToneShown;
+    /// <summary>Whether the effects take the field's own light (ms2_fx_own), and that ambient, as last set (the checks).</summary>
+    public static bool FxOwnShown => fxOwnShown;
+    public static Vector3 FxAmbientShown => fxAmbientShown;
     /// <summary>The ms2_night_glow the shaders hold (a global outlives the field): 0 unless a cycle field set it.</summary>
     static float nightGlowShown;
 
@@ -102,17 +107,35 @@ public partial class Field
     /// and the values it starts from.</summary>
     void PrepareDayNight(string bgDay, Vector3 sunDir, Color fog, Color clear, Color heightFog)
     {
+        FieldLights.SetOwnLight(0f, Vector3.Zero);   // the last field's own light; this field's comes with its player
         if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay))
         {
             SetNightGlow(0f);
             SetEnvTone(Vector3.One);
+            SetFxOwn(false);
+            dayNightOwner = null;
             return;
         }
         dayNightOn = true;
+        dayNightOwner = this;
         dayNightSunDir = sunDir; dayNightFog = fog; dayNightClear = clear; dayNightHeightFog = heightFog;
         dayNightAmbient = ambientColor; dayNightSun = sunColor;
         dayNightNight = DayNightFields.Night(fieldData.Id);
         if (DayNight.Forced(TestHooks.Env(Hook.DAY_NIGHT_TIME)) is double t) dayNightForced = t;
+    }
+
+    /// <summary>The cycle field that set the own light and the effects' own colours last; only it turns them off as it leaves.</summary>
+    static Field dayNightOwner;
+
+    /// <summary>From _ExitTree: a cycle field leaving for a scene without a field (logout to character select or login)
+    /// turns its own light and the effects' own colours off, so effects and characters there take the plain light again.
+    /// A field that came in after it keeps its own values.</summary>
+    void LeaveDayNight()
+    {
+        if (dayNightOwner != this) return;
+        dayNightOwner = null;
+        FieldLights.SetOwnLight(0f, Vector3.Zero);
+        SetFxOwn(false);
     }
 
     /// <summary>The first apply, after the field's lights are added (FieldLights.Add), so the lamps start at the hour too.</summary>
@@ -128,14 +151,32 @@ public partial class Field
     /// changed step. No allocation.</summary>
     void StepDayNight(double delta)
     {
+        if (ownLight > 0f || ownLightOn) StepOwnLight();
         dayNightWait -= delta;
         if (dayNightWait > 0) return;
         dayNightWait = DayNightPoll;
         double t = double.IsNaN(dayNightForced) ? DayNight.TimeOfDay(DateTime.UtcNow) : dayNightForced;
         int step = DayNight.Step(t);
-        if (step == dayNightStep) return;
+        int brightness = Settings.NightBrightness;
+        if (step == dayNightStep && brightness == dayNightBrightness) return;
         dayNightStep = step;
-        ApplyDayNight(DayNight.At(double.IsNaN(dayNightForced) ? DayNight.TimeOfStep(step) : t));
+        dayNightBrightness = brightness;
+        ApplyDayNight(DayNight.At(double.IsNaN(dayNightForced) ? DayNight.TimeOfStep(step) : t, brightness));
+    }
+
+    /// <summary>The own character's night light's dimmer at the shown step (DayNight.OwnLight), and whether it is lit.</summary>
+    float ownLight;
+    bool ownLightOn;
+
+    /// <summary>From _Process while the own light is lit or due: follows the own character (FieldLights.SetOwnLight sets only
+    /// what changed). No allocation.</summary>
+    void StepOwnLight()
+    {
+        bool on = ownLight > 0f && player != null;
+        if (!on && !ownLightOn) return;
+        ownLightOn = on;
+        var at = on ? player.GlobalPosition + new Vector3(0, DayNight.OwnLightHeight, 0) : Vector3.Zero;
+        FieldLights.SetOwnLight(on ? ownLight : 0f, at);
     }
 
     /// <summary>The field camera's default facing as an azimuth (Atan2(z, x) of its forward vector, Godot space): minus the
@@ -197,6 +238,7 @@ public partial class Field
             }
         }
         FieldLights.SetDayNight(DayNight.Lamps(s), DayNight.Glow(s));
+        ownLight = DayNight.OwnLight(s);
         SetNightGlow(DayNight.Glow(s));
         SetEnvTone(ToGodot(DayNight.EnvTone(s)));
         ShowTimed(s.Night);
@@ -233,6 +275,26 @@ public partial class Field
         if (v == envToneShown) return;
         envToneShown = v;
         RenderingServer.GlobalShaderParameterSet(EnvToneName, v);
+    }
+
+    /// <summary>Whether the effects take the field's own light colours (the effect shaders' ms2_fx_own), when it changes.</summary>
+    static void SetFxOwn(bool own)
+    {
+        if (own == fxOwnShown) return;
+        fxOwnShown = own;
+        RenderingServer.GlobalShaderParameterSet(FxOwnName, own ? 1f : 0f);
+    }
+    static bool fxOwnShown;
+    static Vector3 fxAmbientShown;
+
+    /// <summary>The field's own light colours (before the hour's) for the effects (ms2_fx_*: EffectInstance's LightDecl).</summary>
+    static void SetFxLight(Vector3 ambient, Vector3 sun, Vector3 sunAmbient)
+    {
+        fxAmbientShown = ambient;
+        RenderingServer.GlobalShaderParameterSet(FxAmbientName, ambient);
+        RenderingServer.GlobalShaderParameterSet(FxSunName, sun);
+        RenderingServer.GlobalShaderParameterSet(FxSunAmbientName, sunAmbient);
+        SetFxOwn(true);
     }
 
     /// <summary>Sets the lamp parts' night glow (field_lit ms2_night_glow) when it changes.</summary>

@@ -38,21 +38,64 @@ public static class DayNight
         double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t)
         && t >= 0 && t <= 1 ? t % 1 : null;
 
-    // The night, dusk and moon targets as multipliers of the field's own colours (linear, per channel); tuned on Tria and
-    // Lith Harbor, checked on Ellinia, Kerning, Rudelhi and Kritias. The night keeps a blue fill bright enough to play in;
-    // the dusk warms the sun more than the ambient, and its ambient keeps blue near green, so dawn reads warm, not mauve.
-    static readonly Vector3 NightAmbient = new(0.44f, 0.50f, 0.76f);
+    // The night, dusk and moon targets as multipliers of the field's own colours (linear, per channel). The dusk warms the
+    // sun more than the ambient, and its ambient keeps blue near green, so dawn reads warm, not mauve. The night's own
+    // values are a <see cref="NightLook"/>, by the night brightness option.
     static readonly Vector3 DuskAmbient = new(0.96f, 0.82f, 0.78f);
-    static readonly Vector3 MoonColour = new(0.55f, 0.66f, 1.00f);
     static readonly Vector3 DuskSun = new(1.00f, 0.58f, 0.34f);
-    static readonly Vector3 NightSky = new(0.10f, 0.13f, 0.28f);
     static readonly Vector3 DuskSky = new(1.00f, 0.60f, 0.46f);
-    /// <summary>The moon's share of the sun's dimmer at night.</summary>
-    public const float MoonStrength = 0.30f;
-    /// <summary>The most the moonrise fill adds to the ambient (<see cref="MoonFill"/>).</summary>
-    public const float MoonFillMax = 0.25f;
-    /// <summary>How far the night takes the field's colours towards grey before the tint (0 none, 1 grey).</summary>
-    public const float NightDesaturate = 0.35f;
+
+    /// <summary>The night's own values: the ambient, moon and sky multipliers at midnight, the moon's share of the sun's
+    /// dimmer, how far the night takes the field's colours towards grey before the tint (0 none, 1 grey), and the most the
+    /// fill for the missing moonlight adds to the ambient (<see cref="MoonFill"/>).</summary>
+    public readonly record struct NightLook(Vector3 Ambient, Vector3 Moon, Vector3 Sky, float MoonStrength, float Desaturate, float Fill)
+    {
+        public static NightLook Lerp(in NightLook a, in NightLook b, float t) => new(
+            Vector3.Lerp(a.Ambient, b.Ambient, t), Vector3.Lerp(a.Moon, b.Moon, t), Vector3.Lerp(a.Sky, b.Sky, t),
+            a.MoonStrength + (b.MoonStrength - a.MoonStrength) * t, a.Desaturate + (b.Desaturate - a.Desaturate) * t,
+            a.Fill + (b.Fill - a.Fill) * t);
+    }
+
+    /// <summary>The night brightness option's range and default (the [render] night_brightness setting).</summary>
+    public const int DarkestNight = 0, BrightestNight = 100, DefaultBrightness = 50;
+
+    /// <summary>Brightness 0: the night colours the cycle had before the option (midnight a quarter to a third of noon). The
+    /// cycle around them is today's (the luma floor, the moon fill, the hand rows), so 0 is darker, not the old night exactly.</summary>
+    public static readonly NightLook DarkNight = new(new(0.44f, 0.50f, 0.76f), new(0.55f, 0.66f, 1.00f), new(0.10f, 0.13f, 0.28f), 0.30f, 0.35f, 0.25f);
+
+    /// <summary>The default (brightness 50), tuned on Tria, Ellinia and Kerning (midnight about 55% of the noon brightness),
+    /// checked on Lith Harbor, Rudelhi, Kritias and Nazkar. It reads from colour, not darkness: the ambient turns blue (its
+    /// blue over one, which costs next to no brightness) and only a little darker, and the moon is a cool key that keeps
+    /// the shadows, so the scene keeps its contrast; the lamps stand out warm against it.</summary>
+    public static readonly NightLook DefaultNight = new(new(0.84f, 0.98f, 1.46f), new(0.60f, 0.72f, 1.00f), new(0.36f, 0.42f, 0.70f), 0.82f, 0.25f, 0.45f);
+
+    /// <summary>Brightness 100: the brightest night that still reads as night (a full moon: blue, starry, lamps lit). Its
+    /// ambient stays under the noon's by luma (<see cref="Ambient"/> floors every hour at the night's), so the extra light
+    /// is the moon's key, the sky's and a little less grey.</summary>
+    public static readonly NightLook BrightNight = new(new(0.84f, 0.98f, 1.52f), new(0.66f, 0.78f, 1.00f), new(0.50f, 0.56f, 0.84f), 1.00f, 0.15f, 0.50f);
+
+    /// <summary>The night at a brightness (clamped to 0..100): 0 <see cref="DarkNight"/>, 50 <see cref="DefaultNight"/>,
+    /// 100 <see cref="BrightNight"/>, straight between.</summary>
+    public static NightLook Look(int brightness)
+    {
+        int b = Math.Clamp(brightness, DarkestNight, BrightestNight);
+        return b <= DefaultBrightness
+            ? NightLook.Lerp(DarkNight, DefaultNight, (b - DarkestNight) / (float)(DefaultBrightness - DarkestNight))
+            : NightLook.Lerp(DefaultNight, BrightNight, (b - DefaultBrightness) / (float)(BrightestNight - DefaultBrightness));
+    }
+
+    /// <summary>The stored night brightness: a whole number 0..100 (out of range clamped, a fraction rounded); anything else,
+    /// or nothing, is the default.</summary>
+    public static int ParseBrightness(string text) =>
+        double.TryParse(text?.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
+        && double.IsFinite(v)
+            ? (int)Math.Clamp(Math.Round(v, MidpointRounding.AwayFromZero), DarkestNight, BrightestNight)
+            : DefaultBrightness;
+
+    /// <summary>The night brightness as stored (<see cref="ParseBrightness"/> reads it back).</summary>
+    public static string FormatBrightness(int brightness) =>
+        Math.Clamp(brightness, DarkestNight, BrightestNight).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>The field's point and spot lights at full night, times their own dimmer.</summary>
     public const float NightLampBoost = 1.6f;
     /// <summary>The sun's swing either side of the field's own direction over a half cycle, and its lowest elevation.</summary>
@@ -76,9 +119,14 @@ public static class DayNight
         public readonly bool Moon;
         /// <summary>The share of the half cycle the light has crossed (0 rising, 0.5 highest, 1 setting).</summary>
         public readonly float Arc;
+        /// <summary>The sun's height, the sine of the cycle angle: 1 noon, -1 midnight, 0 at the swap.</summary>
+        public readonly float Height;
 
-        public State(float day, float twilight, float sunStrength, bool moon, float arc)
-        { Day = day; Twilight = twilight; SunStrength = sunStrength; Moon = moon; Arc = arc; }
+        /// <summary>The night's own values, by the night brightness.</summary>
+        public readonly NightLook Look;
+
+        public State(float day, float twilight, float sunStrength, bool moon, float arc, float height, in NightLook look)
+        { Day = day; Twilight = twilight; SunStrength = sunStrength; Moon = moon; Arc = arc; Height = height; Look = look; }
 
         /// <summary>The field's own look: noon.</summary>
         public static State Noon => At(0.5);
@@ -86,47 +134,66 @@ public static class DayNight
         public float Night => 1f - Day;
     }
 
-    /// <summary>The blend at <paramref name="timeOfDay"/>.</summary>
-    public static State At(double timeOfDay)
+    /// <summary>The blend at <paramref name="timeOfDay"/>, with the night at <paramref name="brightness"/> (0..100).</summary>
+    public static State At(double timeOfDay, int brightness = DefaultBrightness) => At(timeOfDay, Look(brightness));
+
+    /// <summary>The blend at <paramref name="timeOfDay"/>, with the night's own values <paramref name="look"/>.</summary>
+    public static State At(double timeOfDay, in NightLook look)
     {
         double t = timeOfDay - Math.Floor(timeOfDay);
         float h = (float)Math.Sin(2 * Math.PI * (t - 0.25));   // 1 noon, -1 midnight, 0 dawn and dusk
         float day = SmoothStep(-Edge, Edge, h);
         float twilight = 1f - SmoothStep(0f, TwilightEdge, MathF.Abs(h));
         bool moon = h < 0;
-        float strength = moon ? MoonStrength * SmoothStep(0f, SunEdge, -h) : SmoothStep(0f, SunEdge, h);
+        float strength = moon ? look.MoonStrength * SmoothStep(0f, SunEdge, -h) : SmoothStep(0f, SunEdge, h);
         double half = moon ? (t + 0.25) % 1 : t - 0.25;   // dusk .. dawn, or dawn .. dusk, as 0 .. 0.5
-        return new State(day, twilight, strength, moon, (float)(half * 2));
+        return new State(day, twilight, strength, moon, (float)(half * 2), h, look);
     }
 
     /// <summary>The ambient colour multiplier (ambient light, the sun's ambient term, the Godot environment's ambient), with
-    /// the field's <paramref name="night"/> (<see cref="DayNightFields.Night"/>) scaling the night's light. Never below the
-    /// night's own (the dusk tint fades after the day, and would take the ambient under it), plus <see cref="MoonFill"/>.</summary>
+    /// the field's <paramref name="night"/> (<see cref="DayNightFields.Night"/>) scaling the night's light. The night's blue
+    /// over one fades out through the twilight, so dawn and dusk read warm; never dimmer (by luma) than the night's own (the
+    /// dusk tint fades after the day, and would take the ambient under it); plus <see cref="MoonFill"/>.</summary>
     public static Vector3 Ambient(in State s, float night = 1f)
     {
-        var n = NightAmbient * night;
-        return Vector3.Max(Vector3.Lerp(n, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight), n) * (1f + MoonFill(s));
+        var n = s.Look.Ambient * night;
+        var capped = Vector3.Min(n, Vector3.One);
+        var a = Vector3.Lerp(capped + (n - capped) * (1f - s.Twilight), Vector3.One, s.Day)
+              * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight);
+        float la = Luma(a), ln = Luma(n);
+        if (la < ln) a *= ln / la;
+        return a * (1f + MoonFill(s));
     }
 
-    /// <summary>The moonrise fill: the low moon lights open ground less than the high one (the sine of its elevation), so the
-    /// hour after sunset fell below the midnight (Kritias, Aurora Lake). The ambient takes back the share of the moon's light
-    /// the ground misses, times <see cref="MoonFillMax"/> (tuned on the Kritias and Aurora Lake shots: the hour after sunset
-    /// stays between the dusk and the midnight). Zero by day, at the swap (no moon yet) and at midnight.</summary>
+    /// <summary>The brightness of a linear colour (Rec. 709 weights).</summary>
+    public static float Luma(Vector3 c) => 0.2126f * c.X + 0.7152f * c.Y + 0.0722f * c.Z;
+
+    /// <summary>The fill for the moonlight the ground misses: the low moon lights open ground less than the high one (the
+    /// sine of its elevation), and around the swap at the horizon the key fades out altogether, so the hour after sunset (and
+    /// the sunset itself, under the bright moon) fell below the midnight (Kritias, Aurora Lake, Tria). The ambient takes back
+    /// the share of the midnight moon's light the ground misses, times the look's <see cref="NightLook.Fill"/>: full at the swap, zero by day
+    /// (the sun's dimmer full) and at midnight.</summary>
     public static float MoonFill(in State s)
     {
-        if (!s.Moon) return 0f;
-        float arc = Math.Clamp(s.Arc, 0f, 1f);
-        float elev = Deg(LowestDeg) + (Deg(MoonPeakDeg) - Deg(LowestDeg)) * MathF.Sin(MathF.PI * arc);
-        return MoonFillMax * (s.SunStrength / MoonStrength) * (1f - MathF.Sin(elev) / MathF.Sin(Deg(MoonPeakDeg)));
+        // the key's share over the day and night edge (wider than the dimmer's, so the fill moves slowly): zero at the swap,
+        // one past the edge; the moon's times its elevation's
+        float share = SmoothStep(0f, Edge, MathF.Abs(s.Height));
+        if (s.Moon)
+        {
+            float arc = Math.Clamp(s.Arc, 0f, 1f);
+            float elev = Deg(LowestDeg) + (Deg(MoonPeakDeg) - Deg(LowestDeg)) * MathF.Sin(MathF.PI * arc);
+            share *= MathF.Sin(elev) / MathF.Sin(Deg(MoonPeakDeg));
+        }
+        return s.Look.Fill * Math.Clamp(1f - share, 0f, 1f);
     }
 
     /// <summary>The sun's colour multiplier, its dimmer share folded in; the moon's times the field's <paramref name="night"/>.</summary>
     public static Vector3 Sun(in State s, float night = 1f) =>
-        s.Moon ? MoonColour * (s.SunStrength * night) : Vector3.Lerp(Vector3.One, DuskSun, s.Twilight) * s.SunStrength;
+        s.Moon ? s.Look.Moon * (s.SunStrength * night) : Vector3.Lerp(Vector3.One, DuskSun, s.Twilight) * s.SunStrength;
 
     /// <summary>The fog, clear and backdrop colour multiplier, never below the night's own.</summary>
     public static Vector3 Sky(in State s) =>
-        Vector3.Max(Vector3.Lerp(NightSky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight), NightSky);
+        Vector3.Max(Vector3.Lerp(s.Look.Sky, Vector3.One, s.Day) * Vector3.Lerp(Vector3.One, DuskSky, s.Twilight), s.Look.Sky);
 
     /// <summary>The environment map highlight's tone where no light scales it (field_lit ms2_env_tone: glass and painted
     /// highlights on per-vertex lit and unlit copies, which the client adds at full whatever the light): the sky's multiplier,
@@ -137,6 +204,15 @@ public static class DayNight
     /// by day, full at night, rising through dusk.</summary>
     public static float Glow(in State s) => s.Night;
 
+    /// <summary>The own character's night light (our addition, not the client's: the game's Field.DayNight and FieldLights.SetOwnLight):
+    /// its dimmer, none by day, rising through dusk with the night share.</summary>
+    public static float OwnLight(in State s) => s.Night;
+
+    /// <summary>The own character's night light: a soft warm white (linear rgb, diffuse only), this far above the character's
+    /// feet, reaching this far (field units), fading to none at the reach.</summary>
+    public static readonly Vector3 OwnLightColour = new(0.30f, 0.28f, 0.24f);
+    public const float OwnLightHeight = 160f, OwnLightReach = 420f;
+
     /// <summary>The backdrop's star layer (game/shaders/backdrop_stars.gdshader): none until the night share passes one half,
     /// full at midnight, so the stars come out after the sky has darkened.</summary>
     public static float Stars(in State s) => SmoothStep(0.5f, 1f, s.Night);
@@ -144,7 +220,7 @@ public static class DayNight
     /// <summary>The moon disc's strength on the backdrop (FieldBackdrop.Moon): 0 by day, faded in with the night and with the
     /// moonlight's own dimmer, so it rises and sets as the light does.</summary>
     public static float MoonDisc(in State s) =>
-        s.Moon ? SmoothStep(0.3f, 0.8f, s.Night) * Math.Clamp(s.SunStrength / MoonStrength, 0f, 1f) : 0f;
+        s.Moon ? SmoothStep(0.3f, 0.8f, s.Night) * Math.Clamp(s.SunStrength / s.Look.MoonStrength, 0f, 1f) : 0f;
 
     /// <summary>The field's point and spot lights' dimmer multiplier.</summary>
     public static float Lamps(in State s) => 1f + (NightLampBoost - 1f) * s.Night;
@@ -153,7 +229,7 @@ public static class DayNight
     /// At noon (the multiplier one, no night) it is the colour itself.</summary>
     public static Vector3 Apply(Vector3 colour, Vector3 mul, in State s)
     {
-        float grey = s.Night * NightDesaturate;
+        float grey = s.Night * s.Look.Desaturate;
         if (grey > 0f)
         {
             float l = 0.2126f * colour.X + 0.7152f * colour.Y + 0.0722f * colour.Z;
@@ -261,6 +337,7 @@ public static class DayNightFields
         new(2000001, 0.8f, "Tria: the white stone plaza and its painted light stay pale at night"),
         new(2000062, 0.8f, "Lith Harbor: white stone streets and quays stay pale at night, brighter than Tria before its row"),
         new(2010002, 0.8f, "Ludari: the pale sandstone squares stay as bright at night as Lith Harbor"),
+        new(2000100, 0.8f, "Kerning City: its street lamps light the streets, so the moon and the night ambient are kept lower"),
     };
 
     /// <summary>Fields the rule takes that are not outdoors (the table's off rows).</summary>

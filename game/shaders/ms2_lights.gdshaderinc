@@ -160,6 +160,23 @@ global uniform vec4 ms2_l23_3;
 global uniform vec4 ms2_l23_4;
 global uniform vec4 ms2_l23_5;
 
+// The own character's night light (our addition, not the client's: Field.DayNight, FieldLights.SetOwnLight): its world
+// place (xyz) and reach (w; 0 = off), and its colour times the dimmer. A diffuse-only pool, N.L times (1 - d^2/reach^2)^2,
+// nothing past the reach; with w 0 nothing at all. Field surfaces and every character in the field take it, the player's
+// own model too (its head and shoulders sit just under the light); portrait and UI copies of a character (own_lights)
+// do not. Raster only: under path tracing Field.Pt's traced light copy stands for it.
+global uniform vec4 ms2_own_light;
+global uniform vec3 ms2_own_light_color;
+
+vec3 ms2_own_light_at(vec3 p, vec3 n) {
+	if (ms2_own_light.w <= 0.0) { return vec3(0.0); }
+	vec3 to = ms2_own_light.xyz - p;
+	float d2 = dot(to, to), r2 = ms2_own_light.w * ms2_own_light.w;
+	if (d2 >= r2) { return vec3(0.0); }
+	float f = 1.0 - d2 / r2;
+	return ms2_own_light_color * (f * f * max(dot(to, n), 0.0) * inversesqrt(max(d2, 1e-6)));
+}
+
 // The Attenuate of a light (rows r0-r5) at distance d along the unit vector l towards it.
 float ms2_light_atten(vec4 r0, vec4 r1, vec4 r2, vec4 r3, vec4 r4, vec4 r5, vec3 l, float d) {
 	float att = 1.0 / max(1.0, r1.w + r2.w * d + r3.w * d * d);

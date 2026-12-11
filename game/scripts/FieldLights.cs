@@ -116,6 +116,37 @@ public static class FieldLights
         Rescale(scale);
     }
 
+    /// <summary>The own character's night light (our addition, DayNight.OwnLight; ms2_lights.gdshaderinc's ms2_own_light): its own
+    /// pair of globals, not a slot of the field's lights, so the draws pay for it only within its reach. As last set.</summary>
+    static readonly StringName ownName = "ms2_own_light", ownColourName = "ms2_own_light_color";
+    static Vector4 ownShown;
+    static float ownDimmerShown;
+
+    /// <summary>The own light as last set: its position and reach (reach 0 = off) and its dimmer, for the path tracer's copy.</summary>
+    public static Vector4 OwnLightShown => ownShown;
+    public static float OwnDimmerShown => ownDimmerShown;
+
+    /// <summary>The own light moves only when it is this far (field units) from where it was last set.</summary>
+    const float OwnMoveStep = 2f;
+
+    /// <summary>The own character's night light at <paramref name="at"/> (Godot space, the light's own place) with the dimmer
+    /// <paramref name="dimmer"/>; 0 turns it off. Sets the place only when it moved <see cref="OwnMoveStep"/> and the colour only
+    /// when the dimmer changed; nothing otherwise. No allocation.</summary>
+    public static void SetOwnLight(float dimmer, Vector3 at)
+    {
+        if (dimmer != ownDimmerShown)
+        {
+            ownDimmerShown = dimmer;
+            var c = DayNight.OwnLightColour * dimmer;
+            RenderingServer.GlobalShaderParameterSet(ownColourName, new Vector3(c.X, c.Y, c.Z));
+        }
+        var v = dimmer > 0f ? new Vector4(at.X, at.Y, at.Z, DayNight.OwnLightReach) : Vector4.Zero;
+        if (v.W == ownShown.W && (v.W == 0f || (Math.Abs(v.X - ownShown.X) < OwnMoveStep && Math.Abs(v.Y - ownShown.Y) < OwnMoveStep
+            && Math.Abs(v.Z - ownShown.Z) < OwnMoveStep))) return;
+        ownShown = v;
+        RenderingServer.GlobalShaderParameterSet(ownName, v);
+    }
+
     /// <summary>Rewrites the effect lights' rows and the count: the field's lights keep theirs.</summary>
     static void Refresh()
     {
