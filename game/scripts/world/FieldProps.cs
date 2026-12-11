@@ -25,7 +25,8 @@ public sealed class FieldProps
     /// <summary>The entities whose lamp the path tracer carries as a traced light (FieldBuilder.TracedEntities).</summary>
     public readonly HashSet<FieldEntity> Traced = new(ReferenceEqualityComparer.Instance);
     /// <summary>The traced lamps' lit parts by kind (FieldBuilder.TracedParts): drawn for a <see cref="Traced"/> entity, their
-    /// emission is left off the paths' bounces, as in FieldBuilder.BuildFieldMesh.</summary>
+    /// emission is left off the paths' bounces, as in FieldBuilder.BuildFieldMesh. A skinned part is in it as the model's own
+    /// mesh too, which this draws (LampPartKeys).</summary>
     public IReadOnlyDictionary<ModelMesh, int> TracedParts = new Dictionary<ModelMesh, int>();
     static readonly StringName LightOffParam = "ms2_light_off";
     static readonly StringName ReceiveParam = "ms2_receive";

@@ -652,13 +652,15 @@ public sealed partial class FieldBuilder
     // (GlowTexels.Emitted) as the field shader draws it (a glow map or an additive part's own texture added as it is; a lamp
     // part's night glow, its base texture times its form's strength and mask), weighted by the part's surface (its triangles'
     // area, else its bound's radius squared); null when none is known. surface: the lit parts' area at the entity's scale
-    // (field units squared, 0 when not known). parts, when given, takes each lit part's (NightLamps.GlowCycle.Part)
+    // (field units squared, 0 when not known). parts, when given, takes each lit part's (NightLamps.GlowCycle.Part);
+    // litParts each lit part's meshes (LampPartKeys: a posed skinned copy and the model's own mesh)
     float[] PartsEmit(ModelEntry me, Func<ModelMesh, bool> part, float scale, out float surface,
         List<NightLamps.GlowCycle.Part> parts = null, List<ModelMesh> litParts = null)
     {
         double r = 0, g = 0, b = 0, wsum = 0, area = 0;
-        foreach (var (m, local) in me.Meshes)
+        for (int mi = 0; mi < me.Meshes.Count; mi++)
         {
+            var (m, local) = me.Meshes[mi];
             if (m.Bound == null || !part(m)) continue;
             float[] sum = null;
             if (NightGlow.LightTexture(m) is var (tex, alpha) && Emitted(tex, alpha, 1f, -1f, 0f) is { } lit) sum = Add(sum, lit);
@@ -669,7 +671,7 @@ public sealed partial class FieldBuilder
             }
             if (sum == null) continue;
             LampParts.Add(m);
-            litParts?.Add(m);
+            if (litParts != null) LampPartKeys.Add(litParts, me.Data, mi, m);
             double rad = m.Bound[3] * local.Basis.Scale.X * scale, tri = TriangleArea(m, local) * scale * scale;
             double w = Math.Max(tri > 0 ? tri : rad * rad, 1e-6);
             area += tri;
