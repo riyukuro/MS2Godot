@@ -13,14 +13,17 @@ namespace Ms2Godot;
 /// </summary>
 public static class PtTone
 {
-    /// <summary>The curve's contrast (Environment.TonemapAgxContrast; Godot's default 1.25, Blender's look): at 1 the toe
-    /// lifts each colour's dim channels and pales the palette (frames lose 6 to 20% of their saturation, hair turns pastel);
-    /// 1.15 keeps the client palette's saturation within a few percent of the raster frame.</summary>
+    /// <summary>The curve's contrast (Environment.TonemapAgxContrast; Godot's default 1.25, Blender's look,
+    /// scene/resources/environment.h:120 at the 4.8 tag): at 1 the toe lifts each colour's dim channels and pales the
+    /// palette (frames lose 6 to 20% of their saturation, hair turns pastel); 1.15 keeps the client palette's saturation
+    /// within a few percent of the raster frame.</summary>
     public const float Contrast = 1.15f;
 
-    /// <summary>The linear value the curve takes to white (Environment.TonemapWhite): a lamp's hot spot reaches white only
-    /// this many times above mid grey's 0.18 crossover.</summary>
-    public const float White = 12f;
+    /// <summary>The linear value the curve takes to white (Environment.TonemapAgxWhite; Godot's default 16.29, Blender's
+    /// white, scene/resources/environment.h:119 at the 4.8 tag): a traced value of 16.29 after the exposure encodes to 1.
+    /// The engine's own value: a lower white (12) changes no measured frame, since the curves part by under 0.01 below 4
+    /// and few traced values reach past that.</summary>
+    public const float White = 16.29f;
 
     /// <summary>The albedo of the surface the exposure keeps: a mid grey texture (0.18 linear) on the field's lit floor
     /// shows the raster value. A brighter key pushes the exposure to its bound on sunlit fields and washes the frame out.</summary>
