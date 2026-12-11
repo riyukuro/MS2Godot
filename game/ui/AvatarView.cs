@@ -22,8 +22,9 @@ namespace Ms2Godot.Ui;
 /// position raised to its bound's centre but at most 25 above Eff_Body (vfunc_13).</item>
 /// <item>Re-dress: a live session's put-on / put-off (MyCharacter's equip lists replaced, CSceneStateGame::OnItemPutOn /
 /// OnItemPutOff) builds the model again from the new lists, keeping the turn and the zoom.</item>
-/// <item>Emotion (the skill preview's, <see cref="PlayEmotion"/>): the body's emotion sequences and the face item's emotion
-/// group, made at the first emotion; <see cref="PreviewEmotion"/> runs the states.</item>
+/// <item>Emotion (the skill preview's, <see cref="PlayEmotion"/>): the body's emotion sequences, made at the first emotion, and
+/// the face item's emotion group, put on with the dress (its rest face shows at once); <see cref="PreviewEmotion"/> runs the
+/// states.</item>
 /// </list>
 /// </summary>
 public sealed partial class AvatarView : Node
@@ -64,7 +65,7 @@ public sealed partial class AvatarView : Node
 
     /// <summary>Whether the copy's weapons sit in its hands now (the weapon rig's state); false without a weapon.</summary>
     public bool WeaponsHeld => Ms2Godot.Net.EquipApplier.RigOf(copy)?.WeaponsHeld ?? false;
-    /// <summary>The face's rest expression ("default", "defaultBattle"), "-" before a face is made.</summary>
+    /// <summary>The face's rest expression ("default", "defaultBattle"), "-" with no face (a look without a face item).</summary>
     public string FaceRest => face?.Rest ?? "-";
     /// <summary>The sequence key the body plays now, "-" before one played.</summary>
     public string PlayingSequence => playing ?? "-";
@@ -157,6 +158,10 @@ public sealed partial class AvatarView : Node
         copy.Visible = !modelHidden;
         emotion = null; anims = null; face = null; faceGroup = null; playing = null;
         view.AddChild(copy);
+        // the face item's rest face at once, as the client puts the group on with the face item (CEquipItem::FUN_1411dd150,
+        // equipitem.cpp:472-480: PCBase::FUN_14166f380 for the avatar pc too); without it the face mesh shows its own default
+        // texture until the first emotion
+        EnsureFace(false);
         if (anim.HasAnimation("idle")) anim.Play("idle");     // Idle_A
         PortraitView.OwnLights(copy, PortraitView.ModelViewLightDir);
         pivot = PivotHeight(copy);
@@ -287,7 +292,7 @@ public sealed partial class AvatarView : Node
 
     EmotionGroup faceGroup;
 
-    /// <summary>The face item's emotion part, made at the first use (the emotion's or the win pose's): the rest face of the stance
+    /// <summary>The face item's emotion part, made with the dress (<see cref="Dress"/>): the rest face of the stance
     /// (PCBase::SetEmotion, FaceEmotion.SetBattle). A face made before keeps its own state. Returns the emotion group.</summary>
     EmotionGroup EnsureFace(bool inBattle)
     {

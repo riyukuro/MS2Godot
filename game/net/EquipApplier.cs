@@ -127,6 +127,11 @@ public sealed class EquipApplier
     /// <summary>The ItemModel an item wears (its row's tool itemPreset redirect followed), null when it has none.</summary>
     public XElement WornModel(int itemId) => FindItem(itemId);
 
+    /// <summary>The model name a slot's first model was built from on the look (a cap's hair variant or the folded ear and face,
+    /// <see cref="VariantName"/>), null when the slot has no part.</summary>
+    public string WornModelName(Node3D visual, EquipSlot slot) =>
+        looks.TryGetValue(visual, out var l) && l.Parts.TryGetValue(slot, out var p) ? p.WornName : null;
+
     XElement FindModel(int id)
     {
         int prefix = id / 100000;
@@ -242,6 +247,7 @@ public sealed class EquipApplier
         public Vec3 CapDeltaPos, CapDeltaRot;               // last FUN_1411ef2e0 pos/rot applied to capModels[0] (m_pos60 / m_pos6c)
         public float AppliedCapScale = 1f;                  // last vfunc_22 hair capscale applied to KFM roots
         public Ms2.Ui.Items.ItemColorCycle Cycle;           // CItemExtraData multi-slot colour cycle (null for single-colour items)
+        public string OwnName, WornName;                    // the first model's asset name, and the variant of it worn (VariantName)
         public readonly List<MeshInstance3D> CycleMeshes = new();      // meshes whose live override material is tinted on cycle ticks
     }
 
@@ -303,6 +309,8 @@ public sealed class EquipApplier
         public readonly Dictionary<EquipSlot, Part> Parts = new();
         public Dictionary<EquipSlot, WornEquips.SlotKey> Keys = new();
         public CapPlacement Cap;
+        /// <summary>The visible item per slot the parts are built from (the worn cap picks the hair, ear and face variants).</summary>
+        public List<EquipItem> Shown = new();
         /// <summary>The held item worn on layer 5 (HeldItem.WornEquip), null without one, and the worn right and left hand
         /// types under it (PC::FUN_141655ee0), which PC::FUN_141658150 still reads for the left hand.</summary>
         public EquipItem Held; public int WornRhSubtype, WornLhSubtype;
@@ -334,6 +342,7 @@ public sealed class EquipApplier
         items = WithHeld(look, items, held);
         Skin(look, bodyNodes);       // the body takes the skin colour pair too (every mesh drawn with the skin material)
         var list = Visible(items);
+        look.Shown = list;
         foreach (var item in list) AddPart(look, item);
         Hide(look);
         PlaceCap(look);
@@ -343,6 +352,7 @@ public sealed class EquipApplier
         ApplySkinDecal(look, list);
         PlayIdleEffects(visual, look, items);
         PlayEnchantGlows(visual, look, EnchantEffectShown());
+        Ms2Godot.FieldShadows.Recast(visual);   // a body dressed again after its casters were cleared
     }
 
     /// <summary>
@@ -360,6 +370,12 @@ public sealed class EquipApplier
         var now = WornEquips.Shown(list);
         var slots = WornEquips.Changed(look.Keys, now);
         if (force is { } f && WornEquips.DrawsModel(f) && !slots.Contains(f)) slots.Add(f);
+        look.Shown = list;
+        // a cap or hair put on or off changes the model the hair, the ears and the face wear (FUN_1411e6ab0 runs FUN_1411eacf0 and
+        // FUN_1411eb3c0 again): a kept part whose variant changed is rebuilt with the slots that changed
+        foreach (var dep in VariantSlots)
+            if (!slots.Contains(dep) && look.Parts.TryGetValue(dep, out var kept) && kept.OwnName != null
+                && VariantName(look, kept.Item, kept.OwnName) != kept.WornName) slots.Add(dep);
         SlotsRebuilt = slots.Count;
         if (slots.Count == 0)
         {
@@ -397,6 +413,7 @@ public sealed class EquipApplier
         look.Keys = now;
         look.Worn = items as List<EquipItem> ?? items.ToList();
         PlayEnchantGlows(visual, look, EnchantEffectShown());
+        Ms2Godot.FieldShadows.Recast(visual);   // the rebuilt parts out of the sun's shadow too, where the model's casters are off
         return true;
     }
 
@@ -679,6 +696,41 @@ public sealed class EquipApplier
         foreach (var fx in model.FindChildren($"itemfx_{itemId}_*", "", true, false)) { fx.Name = "old_" + fx.Name; fx.QueueFree(); }
     }
 
+    /// <summary>The slots whose first model a worn cap or hair picks a variant of (<see cref="VariantName"/>).</summary>
+    static readonly EquipSlot[] VariantSlots = { EquipSlot.HR, EquipSlot.ER, EquipSlot.FA };
+
+    /// <summary>
+    /// The model name an item's first model (<paramref name="name"/>) wears on the look (<see cref="CapModelVariant"/>):
+    /// - The hair (FUN_1411eb3c0 / FUN_1411eb550, equipment.cpp:2355-2420): the shown cap's variant letter swapped into its name,
+    ///   when that model is packed. Ours shows every worn cap (the client's FUN_1411dc670 asks that no tag hides it: Lower,
+    ///   Expired, PCBang, VIP, Customize; the port tags no cap).
+    /// - The ear item and the face (FUN_1411eacf0, :2300-2350): the "_D" model when the ears fold, when packed. The client
+    ///   folds the face only with an ear item worn and swaps neither while the fold has not changed from 0 (its m_00).
+    /// STILL-OPEN: the cap, hair and ear come from <see cref="Visible"/>, the last item per primary slot. The client takes
+    /// FUN_1411e1860(slot, 6, 0) (equipment.cpp:816: the top layer item that passes CanUseItem, a multi-slot item's group
+    /// slot included) and FUN_1411dc670 (equipitem.cpp:234) skips models a hide tag covers (Lower, Expired, ...;
+    /// equipment.cpp:1283-1320), so a multi-slot outfit over CP or an expired cap can pick another cap than the client
+    /// (multi-slot groups: WornEquips.cs).
+    /// </summary>
+    string VariantName(BuiltLook look, EquipItem item, string name)
+    {
+        if (item.Slot != EquipSlot.HR && item.Slot != EquipSlot.ER && item.Slot != EquipSlot.FA) return name;
+        EquipItem cap = null, hair = null, ear = null;
+        foreach (var it in look.Shown)
+            if (it.Slot == EquipSlot.CP) cap = it;
+            else if (it.Slot == EquipSlot.HR) hair = it;
+            else if (it.Slot == EquipSlot.ER) ear = it;
+        var capIm = cap != null ? FindItem(cap.Id) : null;
+        Func<XElement, bool> forGender = a => ForGender(a, look.Gender);
+        if (item.Slot == EquipSlot.HR)
+            return Ms2.Ui.Items.CapModelVariant.HairOn(FindItem(item.Id), capIm, forGender, ModelExists) ?? name;
+        if (ear == null) return name;
+        bool folded = Ms2.Ui.Items.CapModelVariant.EarsFold(hair != null ? FindItem(hair.Id) : null, capIm, cap != null, forGender);
+        return Ms2.Ui.Items.CapModelVariant.FoldedOn(name, folded, ModelExists);
+    }
+
+    bool ModelExists(string name) => Ms2.Ui.Items.CapModelVariant.Exists(packs, name);
+
     /// <summary>Builds one worn item's models and records what it hides; false when the item draws nothing.</summary>
     void AddPart(BuiltLook look, EquipItem item)
     {
@@ -692,10 +744,20 @@ public sealed class EquipApplier
         EquipColor? singleDye = part.Cycle == null ? DyeOf(item, im) : null;
         int subtype = part.Subtype;
         int modelIndex = 0;
+        bool firstModel = true;
         foreach (var slot in im.Element("slots")?.Elements("slot") ?? Enumerable.Empty<XElement>())
         {
             var asset = slot.Elements("asset").FirstOrDefault(a => ForGender(a, gender));
             if (asset == null) { NoAsset++; continue; }
+            var ownAsset = asset;
+            if (firstModel)
+            {
+                // the item's first model (models[0]) wears the variant the worn cap picks (CapModelVariant)
+                firstModel = false;
+                part.OwnName = (string)asset.Attribute("name") ?? "";
+                part.WornName = VariantName(look, item, part.OwnName);
+                if (part.WornName != part.OwnName) { asset = new XElement(asset); asset.SetAttributeValue("name", part.WornName); }
+            }
             // ModelPart::Load (itemdatastruct.cpp:287-303): a name not ending in ".nif" is a kfm asset, a CKfmModel
             bool isNif = ((string)asset.Attribute("name") ?? "").TrimEnd().EndsWith(".nif", StringComparison.Ordinal);
             ModelData md = null;
@@ -751,7 +813,7 @@ public sealed class EquipApplier
                 part.Meshes.AddRange(made);
             }
             int ponyIndex = 0;
-            foreach (var pony in slot.Elements("asset").Where(a => a != asset && (string)a.Attribute("pony") == "1"
+            foreach (var pony in slot.Elements("asset").Where(a => a != ownAsset && (string)a.Attribute("pony") == "1"
                          && ForGender(a, gender)))
             {
                 int ponyRootsBefore = part.Roots.Count;

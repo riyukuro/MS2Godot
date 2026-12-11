@@ -60,7 +60,7 @@ public static class FieldShadows
     /// <see cref="RealShadow"/>, for a body built again under an owner that has its simple shadow.</summary>
     public static void ModelCasters(Node3D model, string kind)
     {
-        if (!RealShadow(kind)) NoCasters(model);
+        if (!RealShadow(kind)) Off(model);
         RtAmbientOcclusion.AddBody(model);   // its capsule in the ray traced ambient occlusion (nothing with the option off)
     }
 
@@ -68,9 +68,27 @@ public static class FieldShadows
     /// the model's meshes out of the sun's shadow.</summary>
     public static void CastersOff(Node3D model)
     {
-        if (model != null) NoCasters(model);
+        if (model != null) Off(model);
         RtAmbientOcclusion.RemoveBody(model);
     }
+
+    /// <summary>A model whose casters were cleared (<see cref="ModelCasters"/> below the level, <see cref="CastersOff"/>) keeps
+    /// them cleared on the parts built again later (EquipApplier.Apply/Reapply call this when their mesh changes end): the
+    /// client's casters are cleared on the whole model (SetShadowCaster @0x141567330), new parts included, while here a
+    /// rebuilt part (a cap put on or off rebuilds the hair, ears and face too) came back casting with its shadow-only twin
+    /// shown, and a body twin hidden before came back with the body's shown state.</summary>
+    public static void Recast(Node3D model)
+    {
+        if (model != null && model.HasMeta(CastersOffMeta)) NoCasters(model);
+    }
+
+    static void Off(Node3D model)
+    {
+        model.SetMeta(CastersOffMeta, true);
+        NoCasters(model);
+    }
+
+    static readonly StringName CastersOffMeta = "casters_off";
 
     /// <summary>The name <see cref="BlobShadow.Add"/> gives the shadow node under its owner.</summary>
     public const string ShadowNode = "Shadow";
@@ -93,9 +111,18 @@ public static class FieldShadows
     /// (CNpc::IsBoss = CNpcData::IsBoss), else monster; its shadow is sized by the model's shadowScale and lifted 1.</summary>
     public static string NpcKind(Ms2.Formats.World.NpcRow row) => row.IsBoss ? GraphicOptionTable.BossMonster : GraphicOptionTable.Monster;
 
+    /// <summary>Below the level the client clears the model's shadow casters (SetShadowCaster @0x141567330,
+    /// unit_141567000.cpp:184-224): nothing of it goes into the shadow, and what it draws stays as drawn. A shadow-only twin
+    /// (ModelBuilder.Attached's "_shadow" mesh of a blended mesh, NodeFade's fade twin) draws nothing but its shadow, so it is
+    /// hidden: with its cast set Off it was drawn in colour with its caster material, the opaque form of the mesh's own
+    /// texture (a face item's default face drawn under the face layer: eyes and brows of another face over the shown one).</summary>
     static void NoCasters(Node n)
     {
-        if (n is GeometryInstance3D g) g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        if (n is GeometryInstance3D g)
+        {
+            if (g.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly) g.Visible = false;
+            else g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        }
         foreach (var c in n.Kids()) NoCasters(c);
     }
 }

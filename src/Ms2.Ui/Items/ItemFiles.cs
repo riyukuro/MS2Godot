@@ -53,14 +53,16 @@ public sealed class ItemFiles
     static bool HasPalette(XElement customize) => ItemData.Atoi((string)customize?.Attribute("colorPalette") ?? "0") != 0;
 
     /// <summary>The item model row (&lt;ItemModel id&gt;) of a model id, null when the data has none.</summary>
-    public XElement Model(int id)
+    public XElement Model(int id) => Models(id / 100000).FirstOrDefault(e => (string)e.Attribute("id") == id.ToString());
+
+    /// <summary>Every item model row (&lt;ItemModel id&gt;) of an id prefix (id / 100000; 102 hair, 113 caps).</summary>
+    public IEnumerable<XElement> Models(int prefix)
     {
-        int prefix = id / 100000;
         if (!modelRoots.TryGetValue(prefix, out var root))
         {
             string entry = $"itemmodel/{prefix}.xml";
             modelRoots[prefix] = root = PerFileTable.Choose(packs.Exists("Xml", entry), () => PackXml.Parse(packs.Read("Xml", entry)), () => PerFileTable.ItemModels(packs, prefix))?.Root;
         }
-        return root?.Elements("ItemModel").FirstOrDefault(e => (string)e.Attribute("id") == id.ToString());
+        return root?.Elements("ItemModel") ?? Enumerable.Empty<XElement>();
     }
 }
