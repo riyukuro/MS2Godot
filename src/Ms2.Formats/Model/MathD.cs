@@ -44,7 +44,7 @@ public readonly record struct Quat(double W, double X, double Y, double Z)
         };
     }
 
-    public static Quat FromMatrix(double[] m)
+    public static Quat FromMatrix(ReadOnlySpan<double> m)
     {
         double t = m[0] + m[4] + m[8];
         Quat q;

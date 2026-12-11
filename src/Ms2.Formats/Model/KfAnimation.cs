@@ -446,8 +446,248 @@ public sealed class KfAnimation
                 }
             }
         }
+        else if (e.Type == "NiPathInterpolator")
+        {
+            var path = PathCurve.Of(B, e);
+            if (path == null) return null;
+            ch.T = path.Position;
+            if (path.Follow) ch.R = path.Rotation;
+            ch.KeyBytes = path.Bytes;
+        }
         else return null;
         return ch.T != null || ch.R != null || ch.S != null ? ch : null;
+    }
+
+    /// <summary>
+    /// An NiPathInterpolator (Gamebryo NiPathInterpolator.cpp): a node moved along a curve through its NiPosData keys, at the
+    /// fraction of the curve its NiFloatData percent keys give at the controller's time, and turned to face along it when
+    /// FOLLOW is set (field butterflies, he_obj_butterfly_a01_ani.nif). Update (:315-366): percent = the percent keys at t;
+    /// GetLoc (:445-523) the span and its parameter (by arc length with CONSTVELOCITY, GetPercentLoc :375-442, else by the path
+    /// keys' own times); the position is the span's key interpolation there (GenPathInterp :525-540) and the rotation its
+    /// reference frame (CalcRefFrame :542-707). The span lengths are summed once, as LinkObject does (:930-956).
+    /// </summary>
+    sealed class PathCurve
+    {
+        // NiPathInterpolator.h:134-142
+        const int OpenCurve = 0x2, AllowFlip = 0x4, Bank = 0x8, ConstVelocity = 0x10, FollowFlag = 0x20, Flip = 0x40;
+        // PathLength's 5-point Gauss-Legendre roots mapped to [0,1] and half weights (NiPathInterpolator.cpp:728-760)
+        static readonly double[] Root = { 0.046910077, 0.230765345, 0.5, 0.769234655, 0.953089922 };
+        static readonly double[] Coeff = { 0.118463442, 0.239314335, 0.284444444, 0.239314335, 0.118463442 };
+
+        Keys path, pct;
+        int flags, followAxis, bankDir;
+        double maxBank, smoothing, maxCurvature, total;
+        double[] partial;
+        public bool Follow => (flags & FollowFlag) != 0;
+        public long Bytes => Size(path) + Size(pct) + 8L * partial.Length;
+
+        public static PathCurve Of(List<NifStruct> B, NifStruct e)
+        {
+            long pd = e.IntOr("Path Data", -1), cd = e.IntOr("Percent Data", -1);
+            if (pd < 0 || cd < 0) return null;
+            var path = KeyGroup(B[(int)pd].Struct("Data"), VecConv);
+            var pct = KeyGroup(B[(int)cd].Struct("Data"), Scalar);
+            // Update returns false without either key array; GetPercentLoc and GetLoc need two path keys (asserts)
+            if (path == null || pct == null || path.Time.Length < 2 || path.Step) return null;
+            var c = new PathCurve
+            {
+                path = path, pct = pct, flags = (int)e.IntOr("Flags", 0), followAxis = (int)e.IntOr("Follow Axis", 0),
+                bankDir = (int)e.IntOr("Bank Dir", 1), maxBank = e.Float("Max Bank Angle"), smoothing = e.Float("Smoothing"),
+            };
+            int n = path.Time.Length;
+            // GetTotalPathLength (:274-301): the arc length of every span, summed
+            c.partial = new double[n];
+            for (int i = 0; i + 1 < n; i++) c.partial[i + 1] = c.partial[i] + c.Length(i, 1);
+            c.total = c.partial[n - 1];
+            // the curve's largest pseudo-curvature, sampled 20 times per span (NiBezPosKey/NiTCBPosKey::ComputeMaxCurvature,
+            // ms_iSampleSize NiPosKey.cpp:24); 0 for linear keys (NiLinPosKey.cpp:38-42)
+            if (path.Fwd != null)
+                for (int i = 0; i + 1 < n; i++)
+                    for (int j = 0; j <= 20; j++)
+                    {
+                        double u = j / 20.0;
+                        var d1 = c.D1(i, u); var d2 = c.D2(i, u);
+                        double l2 = Dot(d1, d1);
+                        if (l2 > 0) c.maxCurvature = Math.Max(c.maxCurvature, Len(Cross(d1, d2)) / l2);
+                    }
+            return c;
+        }
+
+        public Vec3 Position(double t) { var (i, u) = Loc(t); return Pos(i, u); }
+
+        public Quat Rotation(double t) { var (i, u) = Loc(t); return RefFrame(i, u); }
+
+        /// <summary>The span (key i to i + 1) and its parameter at controller time t (Update :346-351, GetLoc).</summary>
+        (int i, double u) Loc(double t)
+        {
+            double p = Lerp1(pct, t);
+            int n = path.Time.Length;
+            if ((flags & ConstVelocity) == 0)
+            {
+                // the percent read as a time on the path keys, clamped to them
+                var time = path.Time;
+                if (p <= time[0]) return (0, 0);
+                if (p >= time[n - 1]) return (n - 2, 1);
+                int k = 0;
+                while (k < n - 2 && p >= time[k + 1]) k++;
+                double span = time[k + 1] - time[k];
+                return (k, span > 0 ? (p - time[k]) / span : 0);
+            }
+            // GetPercentLoc: 0 and 1 are the curve's ends, other values outside [0, 1] wrap
+            if (p == 0) return (0, 0);
+            if (p < 0) p = p % 1.0 + 1.0;
+            if (p == 1) return (n - 2, 1);
+            if (p > 1) p %= 1.0;
+            double length = p * total, dist = 0, u = 0;
+            int i0 = n - 2;
+            for (int i = 0; i + 1 < n; i++)
+                if (length <= partial[i + 1])
+                {
+                    i0 = i;
+                    dist = length - partial[i];
+                    double seg = partial[i + 1] - partial[i];
+                    u = seg > 0 ? dist / seg : 0;
+                    break;
+                }
+            // Newton's method on the span's arc length (:420-437)
+            for (int it = 0; it < 32; it++)
+            {
+                double diff = Length(i0, u) - dist;
+                if (Math.Abs(diff) <= 1e-4) break;
+                double speed = Len(D1(i0, u));
+                if (speed == 0) break;
+                u -= diff / speed;
+            }
+            return (i0, u);
+        }
+
+        /// <summary>The arc length of span i from 0 to u (PathLength :728-760).</summary>
+        double Length(int i, double u)
+        {
+            double r = 0;
+            for (int k = 0; k < Root.Length; k++) r += Coeff[k] * Len(D1(i, u * Root[k]));
+            return r * u;
+        }
+
+        // A span of linear keys is the line between them (NiLinPosKey.cpp:69-97); one of quadratic or TCB keys is the cubic
+        // P0 + (T0 + (A + B u) u) u with key0's out and key1's in tangent, A = 3(P1 - P0) - (T1 + 2 T0),
+        // B = T0 + T1 - 2(P1 - P0) (NiBezPosKey.cpp Interpolate, InterpolateD1/D2, FillDerivedVals; NiTCBPosKey alike).
+        Vec3 P(int i) => new(path.V[3 * i], path.V[3 * i + 1], path.V[3 * i + 2]);
+        Vec3 Out(int i) => new(path.Bwd[3 * i], path.Bwd[3 * i + 1], path.Bwd[3 * i + 2]);
+        Vec3 In(int i) => new(path.Fwd[3 * i], path.Fwd[3 * i + 1], path.Fwd[3 * i + 2]);
+
+        (Vec3 a, Vec3 b) Coefs(int i)
+        {
+            Vec3 d = P(i + 1) - P(i), t0 = Out(i), t1 = In(i + 1);
+            return (d * 3 - (t1 + t0 * 2), t0 + t1 - d * 2);
+        }
+
+        Vec3 Pos(int i, double u)
+        {
+            if (path.Fwd == null) return P(i) + (P(i + 1) - P(i)) * u;
+            var (a, b) = Coefs(i);
+            return P(i) + (Out(i) + (a + b * u) * u) * u;
+        }
+
+        Vec3 D1(int i, double u)
+        {
+            if (path.Fwd == null) return P(i + 1) - P(i);
+            var (a, b) = Coefs(i);
+            return Out(i) + (a * 2 + b * (3 * u)) * u;
+        }
+
+        Vec3 D2(int i, double u)
+        {
+            if (path.Fwd == null) return new Vec3(0, 0, 0);
+            var (a, b) = Coefs(i);
+            return a * 2 + b * (6 * u);
+        }
+
+        /// <summary>The span's unit tangent, normal and binormal at u, and its pseudo-curvature (NiPosKey::CoordinateFrame,
+        /// NiPosKey.cpp:216-265).</summary>
+        (Vec3 t, Vec3 n, Vec3 b, double k) Frame(int i, double u)
+        {
+            Vec3 d1 = D1(i, u), d2 = D2(i, u), normal;
+            double l2 = Dot(d1, d1), inv = 1 / Math.Sqrt(l2);
+            var tangent = d1 * inv;
+            double k = Len(Cross(d1, d2)) * inv * inv;
+            if (Math.Abs(k) > 1e-6) normal = d2 * l2 - d1 * Dot(d1, d2);
+            else
+            {
+                k = 0;
+                normal = Math.Abs(tangent.X) > 1e-6 || Math.Abs(tangent.Y) > 1e-6 ? new Vec3(tangent.Y, -tangent.X, 0) : new Vec3(0, -tangent.Z, tangent.Y);
+            }
+            normal = Unit(normal);
+            return (tangent, normal, Cross(tangent, normal), k);
+        }
+
+        /// <summary>CalcRefFrame (:542-707): the node's rotation, its columns the direction, up and right.</summary>
+        Quat RefFrame(int i1, double u)
+        {
+            int n = path.Time.Length, i2 = i1 + 1;
+            Vec3 c0, c1, c2, tangent;
+            double k;
+            if ((flags & AllowFlip) != 0)
+            {
+                (tangent, var normal, var binormal, k) = Frame(i1, u);
+                // near a key the normal blends with the next (or previous) span's, so it does not jump there
+                if (smoothing != 0)
+                {
+                    if (u >= 1 - smoothing)
+                    {
+                        int i2a = (flags & OpenCurve) == 0 && i2 == n - 1 ? 0 : i2;
+                        if (i2a < n - 1)
+                        {
+                            double a0 = (1 - u + smoothing) / (2 * smoothing), a1 = 1 - a0;
+                            var f0 = Frame(i1, 1 - smoothing); var f1 = Frame(i2a, smoothing);
+                            normal = Unit(f0.n * a0 + f1.n * a1);
+                            k = a0 * f0.k + a1 * f1.k;
+                            binormal = Cross(tangent, normal);
+                        }
+                    }
+                    else if (u <= smoothing)
+                    {
+                        int i1a = (flags & OpenCurve) == 0 && i1 == 0 ? n - 1 : i1;
+                        if (i1a >= 1)
+                        {
+                            double a1 = (smoothing - u) / (2 * smoothing), a0 = 1 - a1;
+                            var f0 = Frame(i1, smoothing); var f1 = Frame(i1a - 1, 1 - smoothing);
+                            normal = Unit(f0.n * a0 + f1.n * a1);
+                            k = a0 * f0.k + a1 * f1.k;
+                            binormal = Cross(tangent, normal);
+                        }
+                    }
+                }
+                (c0, c1, c2) = (tangent, normal * -1, binormal * -1);
+            }
+            else
+            {
+                (tangent, _, _, k) = Frame(i1, u);
+                var up = Unit(Cross(new Vec3(0, 0, 1), tangent));   // NiPoint3::UNIT_Z.UnitCross(kTangent)
+                (c0, c1, c2) = (tangent, up, Cross(tangent, up));
+            }
+            if ((flags & Flip) != 0) (c0, c1) = (c0 * -1, c1 * -1);
+            if (followAxis == 1) (c0, c1) = (c1 * -1, c0);
+            else if (followAxis == 2) (c0, c2) = (c2 * -1, c0);
+            // the matrix with those columns, row-major (Quat.FromMatrix is efd::Quaternion::FromRotation, Shoemake)
+            Span<double> m = stackalloc double[9];      // per sample, so no array
+            (m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]) = (c0.X, c1.X, c2.X, c0.Y, c1.Y, c2.Y, c0.Z, c1.Z, c2.Z);
+            var q = Quat.FromMatrix(m);
+            if ((flags & Bank) != 0)
+            {
+                double amt = bankDir * maxBank;
+                if (k < maxCurvature) amt *= 4 / Math.PI * Math.Atan(k / maxCurvature);
+                // kBankMat.MakeRotation(amt, tangent) (Matrix3_Win32.cpp:127-152) turns by -amt about the tangent; kTm = bank * kTm
+                double h = -amt / 2, s = Math.Sin(h);
+                q = new Quat(Math.Cos(h), tangent.X * s, tangent.Y * s, tangent.Z * s) * q;
+            }
+            return q;
+        }
+
+        static double Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        static Vec3 Cross(Vec3 a, Vec3 b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+        static double Len(Vec3 a) => Math.Sqrt(Dot(a, a));
+        static Vec3 Unit(Vec3 a) { double l = Len(a); return l > 0 ? a * (1 / l) : a; }
     }
 
     /// <summary>
