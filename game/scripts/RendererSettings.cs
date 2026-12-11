@@ -41,6 +41,17 @@ public static class RendererSettings
         DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
     }
 
+    /// <summary>The size the 3D world is drawn at in <paramref name="parent"/>: the window's size, scaled down while FSR is on.
+    /// The glow, outline and shimmer passes use it, so their textures line up with the scene Ms2Bloom reads; their sampling
+    /// steps stay in window pixels (see Ms2Bloom).</summary>
+    public static Vector2I PassSize(Viewport parent)
+    {
+        var window = (Vector2I)parent.GetVisibleRect().Size;
+        if (parent.Scaling3DMode != Viewport.Scaling3DModeEnum.Fsr) return window;
+        var (w, h) = Ms2.Formats.Options.FsrScaling.InternalSize(window.X, window.Y, parent.Scaling3DScale);
+        return new Vector2I(w, h);
+    }
+
     /// <summary>
     /// FSR 1 resolution scaling (<see cref="Settings.Fsr"/>) on the viewport the world is drawn in: the 3D image is rendered
     /// at the scale and upscaled by the engine's FSR 1 on its way to the window, and the 2D layers drawn over it (the HUD,

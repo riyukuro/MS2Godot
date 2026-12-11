@@ -231,7 +231,7 @@ public partial class ShimmerPass : SubViewport
 
     public override void _Process(double delta)
     {
-        var size = (Vector2I)GetParent().GetViewport().GetVisibleRect().Size;   // full size, as the client's texture 6
+        var size = RendererSettings.PassSize(GetParent().GetViewport());   // full size, as the client's texture 6
         if (size.X > 8 && size != Size) Size = size;
         cam.GlobalTransform = src.GlobalTransform;
         cam.Fov = src.Fov; cam.Near = src.Near; cam.Far = src.Far;

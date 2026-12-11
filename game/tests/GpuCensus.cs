@@ -21,6 +21,9 @@
 //   MS2_CENSUS_SHOT=file.png      a screenshot at the end
 //   MS2_CENSUS_SHOTS=n,...        also one at each of these measured frames (file-<n>.png; with --fixed-fps the same
 //                                 moments in two runs: a same-camera compare of two builds or settings)
+//   MS2_CENSUS_MSAA=2|4|8         the root viewport's multisampling (with MS2_SCREEN_AA the screen aa pass too): the FSR interaction shots
+//   MS2_CENSUS_PASSES=outline,glow  boxes in front of the PC drawn through the field's outline mask and glow target (a same-camera
+//                                 look at those passes under the FSR 3D scale: the effect widths stay the same in window pixels)
 //   MS2_CENSUS_BAKE_CHECK=1       the baked remotes' bones against their clips sampled at the AnimationPlayer's time (census-bake-check; FAIL and exit 1 on too few frames, a frame over the tolerance or a swap over 8 ms)
 //   MS2_CENSUS_HITS=n             n hits a frame by the PC on the npcs in turn, through the hud's damage text
 //   MS2_CENSUS_HIT_GRADE=g        their grade (default 1, critical; 0 normal)
@@ -53,6 +56,18 @@ public sealed partial class GpuCensus : Node
     {
         if (!Active || hooked) return;
         hooked = true;
+        RendererSettings.ApplyFsr();   // the census scene skips the game flow's renderer startup: only the 3D scale (MS2_FSR) is applied
+        GD.Print($"census-fsr {Settings.Fsr}");
+        if (Env("MS2_CENSUS_MSAA").Length > 0 || Settings.ScreenAa != Viewport.ScreenSpaceAAEnum.Disabled)   // the options' multisampling and the screen aa pass, as the game flow sets them
+        {
+            var root = (Engine.GetMainLoop() as SceneTree)?.Root;
+            if (root != null)
+            {
+                root.Msaa3D = Env("MS2_CENSUS_MSAA") switch { "2" => Viewport.Msaa.Msaa2X, "4" => Viewport.Msaa.Msaa4X, "8" => Viewport.Msaa.Msaa8X, _ => Viewport.Msaa.Disabled };
+                root.ScreenSpaceAA = Settings.ScreenAa;
+                GD.Print($"census-aa msaa {root.Msaa3D} screen_aa {root.ScreenSpaceAA}");
+            }
+        }
         Field.Built += (f, b) => { if (f.GetNodeOrNull<GpuCensus>(nameof(GpuCensus)) == null) f.AddChild(new GpuCensus { Name = nameof(GpuCensus), field = f }); };
     }
     static bool hooked;
@@ -142,6 +157,34 @@ public sealed partial class GpuCensus : Node
         for (int i = 0; i < n.GetChildCount(); i++) foreach (var c in Under<T>(n.GetChild(i))) yield return c;
     }
 
+    /// <summary>MS2_CENSUS_PASSES: a grey box on the main layer with a copy on the outline layer (flat red, the mask the outline pass draws) and
+    /// one with a bright copy on the glow layer, each in front of the PC; the outline mask is switched on.</summary>
+    void SpawnPassBoxes(Vector3 at, Vector3 fwd, Vector3 right)
+    {
+        var want = Env("MS2_CENSUS_PASSES").Split(',');
+        var mesh = new BoxMesh { Size = new Vector3(60, 120, 60) };
+        void Box(Vector3 p, uint layer, Color c, bool unshaded)
+        {
+            var mi = new MeshInstance3D { Mesh = mesh, Layers = layer, GlobalTransform = new Transform3D(Basis.Identity, p), MaterialOverride = new StandardMaterial3D { AlbedoColor = c, ShadingMode = unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel } };
+            field.AddChild(mi);
+        }
+        var base3 = at + fwd * 260 + Vector3.Up * 60;
+        if (Array.IndexOf(want, "outline") >= 0)
+        {
+            var p = base3 - right * 90;
+            Box(p, 1, new Color(0.5f, 0.5f, 0.55f), false);
+            Box(p, OutlinePass.Bit, new Color(1, 0, 0), true);
+            Under<OutlinePass>(field).FirstOrDefault()?.SetActive(true);
+        }
+        if (Array.IndexOf(want, "glow") >= 0)
+        {
+            var p = base3 + right * 90;
+            Box(p, 1, new Color(0.5f, 0.5f, 0.55f), false);
+            Box(p, GlowPass.Bit, new Color(2, 1.6f, 0.8f), true);
+        }
+        GD.Print($"census-passes {Env("MS2_CENSUS_PASSES")} at {base3}");
+    }
+
     void Spawn()
     {
         player = Under<Player>(field).FirstOrDefault();
@@ -190,6 +233,7 @@ public sealed partial class GpuCensus : Node
         }
         if (hits > 0 && npcs != null) damage = Under<Ms2Godot.Ui.DamageText>(GetTree().Root).FirstOrDefault();
         if (hits > 0) GD.Print($"census {name}: {hits} critical hits a frame on {(damage == null ? "no damage text" : ids.Count + " npcs")}");
+        if (Env("MS2_CENSUS_PASSES").Length > 0) SpawnPassBoxes(at, fwd, right);
         int nrem = EnvI("MS2_CENSUS_REMOTES", 0);
         if (nrem > 0) SpawnRemotes(nrem, builder, at);
         int nfx = EnvI("MS2_CENSUS_FX", 0);

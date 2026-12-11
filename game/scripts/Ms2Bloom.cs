@@ -497,9 +497,10 @@ void main() {
 
     /// <summary>DepthOfFieldRenderStep (postprocessingservice.cpp:548-628) on the gamma scene in <paramref name="color"/>,
     /// then the outline (step 0x11) and the conversion.</summary>
-    void RunDof(Vector2I size, Rid color, Rid depth, Rid mask)
+    void RunDof(Vector2I size, Vector2I window, Rid color, Rid depth, Rid mask)
     {
         var q = size / 4;
+        var wq = window / 4;   // the blur steps are fractions of the window, so the effect keeps its width in window pixels when FSR draws smaller
         if (size != dofSize || !dofA.IsValid)
         {
             FreeDofTargets();
@@ -510,14 +511,14 @@ void main() {
             dofMaskB = Target(size);
         }
         Run(8, q, Vector2.Zero, Image(0, color), Image(1, dofA));
-        Run(9, q, new Vector2(1f / q.X, 0), Sampled(0, dofA), Image(1, dofB));
-        Run(9, q, new Vector2(0, 1f / q.Y), Sampled(0, dofB), Image(1, dofA));
+        Run(9, q, new Vector2(1f / wq.X, 0), Sampled(0, dofA), Image(1, dofB));
+        Run(9, q, new Vector2(0, 1f / wq.Y), Sampled(0, dofB), Image(1, dofA));
         Run(10, size, Vector2.Zero, Sampled(0, depth, true), Image(1, dofMaskA));
-        Run(11, size, new Vector2(1f / size.X, 0), Sampled(0, dofMaskA, true), Image(1, dofMaskB));
-        Run(11, size, new Vector2(0, 1f / size.Y), Sampled(0, dofMaskB, true), Image(1, dofMaskA));
+        Run(11, size, new Vector2(1f / window.X, 0), Sampled(0, dofMaskA, true), Image(1, dofMaskB));
+        Run(11, size, new Vector2(0, 1f / window.Y), Sampled(0, dofMaskB, true), Image(1, dofMaskA));
         if (mask.IsValid)
         {
-            Run(4, size, OutlineStep(size), Sampled(0, mask, true), Image(1, outlineV));
+            Run(4, size, OutlineStep(window), Sampled(0, mask, true), Image(1, outlineV));
             Run(13, size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(2, mask, true), Sampled(3, outlineV, true), Sampled(4, dofMaskA, true));
         }
         else Run(12, size, Vector2.Zero, Image(0, color), Sampled(1, dofA), Sampled(4, dofMaskA, true));
@@ -593,9 +594,9 @@ void main() {
     /// <summary>OutlineRenderStep (outlinerenderstep.cpp:19-77): the mask blurred along the window's shorter side (the other
     /// pass reads zero offsets, so it is a copy and is skipped), then composited. In a landscape window the client's ring is
     /// thin and only above and below the mask's edges.</summary>
-    void RunOutline(int mode, Vector2I size, Rid color, Rid mask, Uniform bloom, Uniform f = default, Uniform g = default)
+    void RunOutline(int mode, Vector2I size, Vector2I window, Rid color, Rid mask, Uniform bloom, Uniform f = default, Uniform g = default)
     {
-        Run(4, size, OutlineStep(size), Sampled(0, mask, true), Image(1, outlineV));
+        Run(4, size, OutlineStep(window), Sampled(0, mask, true), Image(1, outlineV));
         if (bloom.Tex.IsValid) Run(mode, size, Vector2.Zero, Image(0, color), bloom, Sampled(2, mask, true), Sampled(3, outlineV, true), default, f, g);
         else Run(mode, size, Vector2.Zero, Image(0, color), Sampled(2, mask, true), Sampled(3, outlineV, true));
     }
@@ -670,6 +671,8 @@ void main() {
         using var sceneBuffers = renderData.GetRenderSceneBuffers();
         if (sceneBuffers is not RenderSceneBuffersRD buffers) return;
         var size = buffers.GetInternalSize();
+        var window = buffers.GetTargetSize();   // the window; larger than size while FSR draws the world smaller
+        if (window.X < size.X || window.Y < size.Y) window = size;
         var mask = size.X > 0 && size.Y > 0 ? OutlineMask(size) : default;
         bool dof = Dof && size.X >= 4 && size.Y >= 4 && DofReady() && DofSetup(renderData);
         if (!dof && dofA.IsValid) FreeDofTargets();
@@ -679,8 +682,8 @@ void main() {
             for (uint view = 0; view < buffers.GetViewCount(); view++)
             {
                 var c = buffers.GetColorLayer(view, false);
-                if (dof) RunDof(size, c, buffers.GetDepthLayer(view, false), mask);
-                else if (mask.IsValid) RunOutline(6, size, c, mask, default);
+                if (dof) RunDof(size, window, c, buffers.GetDepthLayer(view, false), mask);
+                else if (mask.IsValid) RunOutline(6, size, window, c, mask, default);
                 else Run(3, size, Vector2.Zero, Image(0, c));
             }
             return;
@@ -695,7 +698,7 @@ void main() {
             blurH = Target(q);
             blurV = Target(q);
         }
-        var texel = 1f / q.X;   // the client steps both blur passes by 1 / width
+        var texel = 1f / (window.X / 4);   // the client steps both blur passes by 1 / width
         var shimmer = ShimmerTarget(size, renderData);
         Uniform copy = shimmer.IsValid ? Image(5, sceneCopy) : default, bent = shimmer.IsValid ? Sampled(6, shimmer, true) : default;
         for (uint view = 0; view < buffers.GetViewCount(); view++)
@@ -715,9 +718,9 @@ void main() {
             {
                 if (shimmer.IsValid) Run(16, size, Vector2.Zero, Image(0, color), Sampled(1, blurV), default, default, default, copy, bent);
                 else Run(7, size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
-                RunDof(size, color, buffers.GetDepthLayer(view, false), mask);
+                RunDof(size, window, color, buffers.GetDepthLayer(view, false), mask);
             }
-            else if (mask.IsValid) RunOutline(shimmer.IsValid ? 15 : 5, size, color, mask, Sampled(1, blurV), copy, bent);
+            else if (mask.IsValid) RunOutline(shimmer.IsValid ? 15 : 5, size, window, color, mask, Sampled(1, blurV), copy, bent);
             else if (shimmer.IsValid) Run(14, size, Vector2.Zero, Image(0, color), Sampled(1, blurV), default, default, default, copy, bent);
             else Run(2, size, Vector2.Zero, Image(0, color), Sampled(1, blurV));
         }

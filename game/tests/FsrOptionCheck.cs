@@ -56,12 +56,16 @@ public partial class FsrOptionCheck : Node
         RendererSettings.ApplyFsr(vp);
         Check(vp.Scaling3DMode == Viewport.Scaling3DModeEnum.Bilinear && vp.Scaling3DScale == 1.5f, "off leaves another setting's scale alone");
         vp.Scaling3DScale = 1f;
+        vp.Size = new Vector2I(1920, 1080);
+        Check(RendererSettings.PassSize(vp) == new Vector2I(1920, 1080), $"off: the glow, outline and shimmer passes are {RendererSettings.PassSize(vp)}, want the window's 1920x1080");
         foreach (var scale in new[] { FsrScaling.Quality, FsrScaling.Performance, 0.6f })
         {
             Settings.Fsr = scale;
             RendererSettings.ApplyFsr(vp);
             Check(vp.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr && Mathf.IsEqualApprox(vp.Scaling3DScale, scale)
                   && Mathf.IsEqualApprox(vp.FsrSharpness, Settings.FsrSharpness), $"fsr {FsrScaling.Name(scale)}: {vp.Scaling3DMode} at {vp.Scaling3DScale}, sharpness {vp.FsrSharpness}");
+            var (iw, ih) = FsrScaling.InternalSize(1920, 1080, scale);   // the 3D image the passes' textures must match
+            Check(RendererSettings.PassSize(vp) == new Vector2I(iw, ih), $"fsr {FsrScaling.Name(scale)}: the passes are {RendererSettings.PassSize(vp)}, want the internal {iw}x{ih}");
         }
         Settings.Fsr = 1f;
         RendererSettings.ApplyFsr(vp);
