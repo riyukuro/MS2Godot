@@ -67,7 +67,7 @@ notes=$dist/notes.md
     echo
     gc_line
     echo
-    echo "Engine: Godot 4.8-rc2 with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in each archive."
+    echo "Engine: Godot 4.8-stable with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in each archive."
     echo
     if [ -n "$prev" ]; then
         n=$(git -C "$root" rev-list --count --no-merges "$prev_sha..$sha")

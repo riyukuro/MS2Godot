@@ -1,7 +1,7 @@
 MS2Godot is licensed under the GNU Affero General Public License v3.0 (LICENSE.txt). The build also holds the
 components below, each under its own licence. Their source and full licence texts are at the addresses given.
 
-Godot Engine 4.8-rc2 (the game executable and GodotSharp.dll), MIT licence, with the patches in engine/patches of the
+Godot Engine 4.8-stable (the game executable and GodotSharp.dll), MIT licence, with the patches in engine/patches of the
 MS2Godot repository. Godot's own third-party components and their licences:
   https://github.com/godotengine/godot/blob/master/COPYRIGHT.txt
   https://github.com/godotengine/godot/blob/master/LICENSE.txt

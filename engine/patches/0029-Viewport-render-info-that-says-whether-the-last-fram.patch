@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 09:15:54 -0600
+Subject: [PATCH] Viewport: render info that says whether the last frame was
+ path traced
+
+Path tracing falls back to the rasterizer while most of a view still waits
+for its ray tracing pipeline (a cold pipeline cache) or when the driver
+cannot build it, and the game had no way to tell. RENDER_INFO_RT_TRACED
+(VIEWPORT_RENDER_INFO_RT_TRACED on the server) reads 1 for a traced frame
+and 0 for a rasterized one, under RENDER_INFO_TYPE_VISIBLE.
+
+Fixes finding 6 (no way to tell traced frames from raster fallback).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ doc/classes/RenderingServer.xml                              | 5 ++++-
+ doc/classes/Viewport.xml                                     | 5 ++++-
+ scene/main/viewport.cpp                                      | 1 +
+ scene/main/viewport.h                                        | 1 +
+ .../forward_clustered/render_forward_clustered_pt.cpp        | 3 +++
+ servers/rendering/rendering_server.cpp                       | 1 +
+ servers/rendering/rendering_server_enums.h                   | 1 +
+ 7 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/doc/classes/RenderingServer.xml b/doc/classes/RenderingServer.xml
+index 77bbf8ad..513e7c70 100644
+--- a/doc/classes/RenderingServer.xml
++++ b/doc/classes/RenderingServer.xml
+@@ -5709,7 +5709,10 @@
+ 		<constant name="VIEWPORT_RENDER_INFO_RT_CAPTURE_ARENA_SIZE_KB" value="20" enum="ViewportRenderInfo">
+ 			Size, in kilobytes, of the vertex capture arena (ray tracing only).
+ 		</constant>
+-		<constant name="VIEWPORT_RENDER_INFO_MAX" value="21" enum="ViewportRenderInfo">
++		<constant name="VIEWPORT_RENDER_INFO_RT_TRACED" value="21" enum="ViewportRenderInfo">
++			[code]1[/code] when the frame was path traced, [code]0[/code] when it was rasterized: path tracing off for the viewport, or a raster fallback while most of the view still waits on its ray tracing pipeline (first use on a cold pipeline cache) or when the driver can't build it. Only meaningful for [constant VIEWPORT_RENDER_INFO_TYPE_VISIBLE].
++		</constant>
++		<constant name="VIEWPORT_RENDER_INFO_MAX" value="22" enum="ViewportRenderInfo">
+ 			Represents the size of the [enum ViewportRenderInfo] enum.
+ 		</constant>
+ 		<constant name="VIEWPORT_RENDER_INFO_TYPE_VISIBLE" value="0" enum="ViewportRenderInfoType">
+diff --git a/doc/classes/Viewport.xml b/doc/classes/Viewport.xml
+index 8efb7162..0f86a505 100644
+--- a/doc/classes/Viewport.xml
++++ b/doc/classes/Viewport.xml
+@@ -693,7 +693,10 @@
+ 		<constant name="RENDER_INFO_RT_CAPTURE_ARENA_SIZE_KB" value="20" enum="RenderInfo">
+ 			Size, in kilobytes, of the vertex capture arena (ray tracing only).
+ 		</constant>
+-		<constant name="RENDER_INFO_MAX" value="21" enum="RenderInfo">
++		<constant name="RENDER_INFO_RT_TRACED" value="21" enum="RenderInfo">
++			[code]1[/code] when the frame was path traced, [code]0[/code] when it was rasterized: path tracing off for the viewport, or a raster fallback while most of the view still waits on its ray tracing pipeline (first use on a cold pipeline cache) or when the driver can't build it. Only meaningful for [constant RENDER_INFO_TYPE_VISIBLE].
++		</constant>
++		<constant name="RENDER_INFO_MAX" value="22" enum="RenderInfo">
+ 			Represents the size of the [enum RenderInfo] enum.
+ 		</constant>
+ 		<constant name="RENDER_INFO_TYPE_VISIBLE" value="0" enum="RenderInfoType">
+diff --git a/scene/main/viewport.cpp b/scene/main/viewport.cpp
+index ecd55046..62710e32 100644
+--- a/scene/main/viewport.cpp
++++ b/scene/main/viewport.cpp
+@@ -5560,6 +5560,7 @@ void Viewport::_bind_methods() {
+ 	BIND_ENUM_CONSTANT(RENDER_INFO_RT_SCRATCH_ROLLOVERS);
+ 	BIND_ENUM_CONSTANT(RENDER_INFO_RT_CAPTURE_ARENA_USED_KB);
+ 	BIND_ENUM_CONSTANT(RENDER_INFO_RT_CAPTURE_ARENA_SIZE_KB);
++	BIND_ENUM_CONSTANT(RENDER_INFO_RT_TRACED);
+ 	BIND_ENUM_CONSTANT(RENDER_INFO_MAX);
+ 
+ 	BIND_ENUM_CONSTANT(RENDER_INFO_TYPE_VISIBLE);
+diff --git a/scene/main/viewport.h b/scene/main/viewport.h
+index 80cde33f..f6df6259 100644
+--- a/scene/main/viewport.h
++++ b/scene/main/viewport.h
+@@ -167,6 +167,7 @@ public:
+ 		RENDER_INFO_RT_SCRATCH_ROLLOVERS,
+ 		RENDER_INFO_RT_CAPTURE_ARENA_USED_KB,
+ 		RENDER_INFO_RT_CAPTURE_ARENA_SIZE_KB,
++		RENDER_INFO_RT_TRACED,
+ 		RENDER_INFO_MAX
+ 	};
+ 
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+index 48509416..248151a7 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+@@ -510,6 +510,9 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 		Size2i rt_size = rb->get_internal_size();
+ 		RD::get_singleton()->raytracing_list_trace_rays(raytracing_list, 0, raytracing->get_shader()->get_hit_sbt(rt_flags), rt_size.width, rt_size.height, 1);
+ 		RD::get_singleton()->raytracing_list_end();
++		if (p_render_data->render_info) {
++			p_render_data->render_info->info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_RT_TRACED] = 1;
++		}
+ 
+ 		RD::get_singleton()->draw_command_end_label();
+ 
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index 097d1a1b..ad3b17dd 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -3011,6 +3011,7 @@ void RenderingServer::_bind_methods() {
+ 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_RENDER_INFO_RT_SCRATCH_ROLLOVERS);
+ 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_RENDER_INFO_RT_CAPTURE_ARENA_USED_KB);
+ 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_RENDER_INFO_RT_CAPTURE_ARENA_SIZE_KB);
++	BIND_ENUM_CONSTANT(RSE::VIEWPORT_RENDER_INFO_RT_TRACED);
+ 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_RENDER_INFO_MAX);
+ 
+ 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE);
+diff --git a/servers/rendering/rendering_server_enums.h b/servers/rendering/rendering_server_enums.h
+index f298e6c9..acf9073e 100644
+--- a/servers/rendering/rendering_server_enums.h
++++ b/servers/rendering/rendering_server_enums.h
+@@ -588,6 +588,7 @@ enum ViewportRenderInfo {
+ 	VIEWPORT_RENDER_INFO_RT_SCRATCH_ROLLOVERS,
+ 	VIEWPORT_RENDER_INFO_RT_CAPTURE_ARENA_USED_KB,
+ 	VIEWPORT_RENDER_INFO_RT_CAPTURE_ARENA_SIZE_KB,
++	VIEWPORT_RENDER_INFO_RT_TRACED,
+ 	VIEWPORT_RENDER_INFO_MAX,
+ };
+ 
+-- 
+2.56.1
+
