@@ -247,6 +247,9 @@ public sealed partial class RemoteBakes : Node
         public HashSet<string> KeySet;
         public List<(StringName Name, string Key)> Posed;
         public readonly Dictionary<Mesh, Conv> Convs = new();
+        // a player's mesh and skin as ConvOf found them: its next swap reads no bind again (the skins are made per
+        // instance and never changed after, ModelBuilder.SkinOf; only binds by bone index are kept)
+        public readonly Dictionary<(Mesh, Skin), Conv> SkinConvs = new();
         public readonly Dictionary<Material, OwnCopy> Own = new();
         public bool Usable => Finished && !Failed && FreeReady;
     }
@@ -564,6 +567,7 @@ public sealed partial class RemoteBakes : Node
     {
         foreach (var c in g.Convs.Values) c.Mesh?.Dispose();
         g.Convs.Clear();
+        g.SkinConvs.Clear();
         foreach (var o in g.Own.Values) o.Copy?.Dispose();
         g.Own.Clear();
         g.Bake?.Release();
@@ -1049,6 +1053,19 @@ public sealed partial class RemoteBakes : Node
         var skin = mi.Skin;
         if (mi.Mesh is not ArrayMesh src) return new Conv { Refused = "not an array mesh" };
         if (!mi.Transform.IsEqualApprox(Transform3D.Identity)) return new Conv { Refused = "mesh offset" };
+        if (gen.SkinConvs.TryGetValue((src, skin), out var known))
+        {
+            if (known.Work != null) Finish(gen, known);
+            return known;
+        }
+        var r = ConvOfBinds(gen, mi, src, skin, out bool byIndex);
+        if (byIndex) gen.SkinConvs[(src, skin)] = r;
+        return r;
+    }
+
+    Conv ConvOfBinds(Gen gen, MeshInstance3D mi, ArrayMesh src, Skin skin, out bool byIndex)
+    {
+        byIndex = true;
         int nb = skin.GetBindCount();
         var entry = new int[nb];
         var corr = new Transform3D[nb];
@@ -1056,7 +1073,7 @@ public sealed partial class RemoteBakes : Node
         for (int k = 0; k < nb; k++)
         {
             int bone = skin.GetBindBone(k);
-            if (bone < 0) bone = s_FindBone(mi, skin.GetBindName(k));
+            if (bone < 0) { byIndex = false; bone = s_FindBone(mi, skin.GetBindName(k)); }
             if (bone < 0 || bone >= bake.BoneEntry.Length || bake.BoneEntry[bone] < 0) return new Conv { Refused = "bone not baked" };
             int e = bake.BoneEntry[bone];
             entry[k] = e;
