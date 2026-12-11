@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Ms2Godot.World;
 
 namespace Ms2Godot.Tests;
 
@@ -8,21 +9,51 @@ namespace Ms2Godot.Tests;
 /// wrappers per frame. It needs the real renderer (the render callbacks are part of the frame; --headless runs the dummy
 /// one), so run it on a display with --fixed-fps 60:
 ///   godot-mono --display-driver x11 --fixed-fps 60 --path . res://tests/field_steady.tscn -- --field 02020120_bf --no-npcs
-/// It opens field.tscn, waits for the load and 60 frames more, then samples the engine's ObjectCount and the two tables of
-/// GodotSharp's DisposablesTracker every 30 frames for 600 frames. The peak over the start must stay under Slack for each:
-/// a GC can collect garbage mid-run, so the peak and not the end value is what shows a per-frame leak (the bloom pass's
+/// It opens field.tscn, waits for the load and the warm-up, then samples the engine's ObjectCount and the two tables of
+/// GodotSharp's DisposablesTracker every 30 frames for 600 frames. The peak over the start must stay within the budget for
+/// each: a GC can collect garbage mid-run, so the peak and not the end value is what shows a per-frame leak (the bloom pass's
 /// undisposed uniform Variants were ~9 objects and ~9 Variant wrappers a frame, ~5400 in 600 frames).
-/// Quits with 0 when all three stay flat, else 1; 2 when the field does not load in time.
+/// The warm-up is 5 s and 60 frames, and on a field with npcs also the idle monologues' first lines: each npc's chat balloon clip is
+/// made by its first line (CNpc::UpdateMonologue asks CNpc::vfunc_85, which makes the entity on first use and keeps it until
+/// the npc goes), and its display nodes are built when it first shows, MonologueInterval to MonologueInterval +
+/// MonologueRandom after the npc's spawn, then closed MonologueShowTime later; on the default field that is ~30 nodes for
+/// each of 9 npcs between 15 and 25 s. So with npcs the check waits Interval + Random + ShowTime + 1 s (31 s with the
+/// table's 15/10/5) before the first sample. Those clips are kept and reused, so after that a standing field adds none.
+/// Options (after --, besides the field's own --field / --no-npcs): --slack N, the peak's budget for all three (default
+/// 60: a wrapper of a freed node stays in the table until a GC finalizes it; the field with npcs takes 150: each emoticon
+/// timeline swap leaves ~11 wrappers of freed nodes for the GC, several swaps a second across the field, and the 600
+/// frames last longer on a slow display); --object-growth N, the objects kept: the
+/// fewest objects over the last 150 frames against the fewest over the first 150, read every frame (default no limit).
+/// Floors and not single samples, as a standing field's count goes up and down a little: the npcs' emoticon clips, for
+/// one, play timelines whose frames add and remove display objects, and their nodes come and go with them. On the
+/// default field with npcs the count stays in a band (3 objects wide over 6000 frames at 60 fps, with no step up and
+/// one step down of 6 at a GC; 6 wide over a dozen runs), and a 150-frame floor can land anywhere in it, so that
+/// field's budget is 6; a field with no npcs keeps 0. A leak of one object a frame is ~+450 (one every 10 frames ~+45);
+/// slower than about one per 70 frames passes the npc field's 6.
+/// Quits with 0 when all three stay within, else 1; 2 when the field does not load in time.
 /// </summary>
 public partial class FieldSteadyCheck : Node
 {
-    const int Settle = 60, Run = 600, Every = 30, Slack = 60, LoadFrames = 60 * 300;
-    int frames, loadedAt = -1;
+    const int Settle = 60, Run = 600, Every = 30, LoadFrames = 60 * 300;
+    const int Tail = 150;
+    /// <summary>The fewest seconds after the load before the first sample: a field adds a few objects in its first second
+    /// (+4 on 02020120_bf), and without --fixed-fps the 60 settle frames can pass in a fraction of that.</summary>
+    const double MinWarm = 5;
+    int frames, loadedAt = -1, slack = 60;
+    long objectGrowth = -1;
+    double warm;   // seconds of the warm-up still to wait (frame time, so it holds without --fixed-fps too)
     long[] start, peak;
+    long headFloor = long.MaxValue, floor = long.MaxValue;   // the fewest objects over the first and the last Tail frames
 
     public override void _Ready()
     {
         ProcessMode = ProcessModeEnum.Always;
+        var args = OS.GetCmdlineUserArgs();
+        for (int i = 0; i + 1 < args.Length; i++)
+        {
+            if (args[i] == "--object-growth") objectGrowth = long.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+            if (args[i] == "--slack") slack = int.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+        }
         // stay on the root across the scene change
         CallDeferred(MethodName.Move);
     }
@@ -40,12 +71,22 @@ public partial class FieldSteadyCheck : Node
         frames++;
         if (loadedAt < 0)
         {
-            if (Field.LoadComplete && GetTree().CurrentScene is Field) loadedAt = frames;
+            if (Field.LoadComplete && GetTree().CurrentScene is Field f) { loadedAt = frames; warm = WarmUp(f); }
             else if (frames > LoadFrames) { GD.Print("field steady: FAIL the field did not load"); GetTree().Quit(2); }
             return;
         }
+        if (warm > 0)
+        {
+            warm -= delta;
+            if (warm <= 0) loadedAt = frames;
+            return;
+        }
         int n = frames - loadedAt - Settle;
-        if (n < 0 || n % Every != 0) return;
+        if (n < 0) return;
+        long objects = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);   // every frame: a floor sees each phase of a cycle
+        if (n < Tail) headFloor = Math.Min(headFloor, objects);
+        if (n > Run - Tail) floor = Math.Min(floor, objects);
+        if (n % Every != 0) return;
         var now = Counts();
         if (start == null) { start = now; peak = (long[])now.Clone(); return; }
         for (int i = 0; i < now.Length; i++) peak[i] = Math.Max(peak[i], now[i]);
@@ -56,10 +97,23 @@ public partial class FieldSteadyCheck : Node
         {
             long grew = peak[i] - start[i];
             GD.Print($"field steady: {names[i]} start {start[i]} peak {peak[i]} end {now[i]} (+{grew} in {Run} frames)");
-            if (grew > Slack) ok = false;
+            if (grew > slack) ok = false;
         }
+        long kept = floor - headFloor;
+        GD.Print($"field steady: objects floor over the first {Tail} frames {headFloor}, over the last {floor} ({kept:+0;-0;+0})");
+        if (objectGrowth >= 0 && kept > objectGrowth) ok = false;
         GD.Print(ok ? "field steady: ok" : "field steady: FAIL");
         GetTree().Quit(ok ? 0 : 1);
+    }
+
+    /// <summary>The seconds to wait after the load before the <see cref="Settle"/> frames: <see cref="MinWarm"/>, or the idle
+    /// monologues' first-line window when the field has npcs with balloons on the monologue timers.</summary>
+    static double WarmUp(Field f)
+    {
+        if (f.FindChild("NpcEmoticons", true, false) is not NpcEmoticons e || e.Monologue is not { } m || e.MonologueNpcs == 0) return MinWarm;
+        double s = Math.Max(MinWarm, ((double)m.IntervalMs + m.RandomMs + m.ShowTimeMs) / 1000 + 1);
+        GD.Print($"field steady: {e.MonologueNpcs} npcs with balloons, monologue warm-up {s:0.#} s");
+        return s;
     }
 
     /// <summary>ObjectCount and the entry counts of DisposablesTracker's GodotObjectInstances and OtherInstances (internal, read by

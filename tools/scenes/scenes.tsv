@@ -46,4 +46,4 @@ field_lights_shot	-		--dir @TMP@
 multisample_shot	-		--dir @TMP@
 sun_shadow_footprint	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 400 --dir @TMP@ --label tria
 rt_shadow	-		--options-file @OPTS@ --dir @TMP@ --label off --rt off --shadow-level 3 ;; --options-file @OPTS@ --dir @TMP@ --label on --rt on --ref @TMP@/off --shadow-level 3
-field_steady	-		--field 02020120_bf --no-npcs
+field_steady	-		--options-file @OPTS@ --field 02020120_bf --no-npcs --object-growth 0 ;; --options-file @OPTS@ --object-growth 6 --slack 150	
