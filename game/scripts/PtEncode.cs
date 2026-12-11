@@ -6,11 +6,13 @@ namespace Ms2Godot;
 /// <summary>
 /// The path traced field back into the form the rest of the frame expects. The field and character shaders' traced forms
 /// output linear albedo and emission (their raster forms output the client's gamma values), so the traced colour buffer is
-/// linear light. Right after the trace (post opaque) this pass turns it into gamma values (the sRGB encode, the inverse of
-/// the shaders' decode, with nothing clamped: the bloom's threshold reads values above 1 as the raster ones), and applies
-/// what the traced forms leave out: the client's height fog and depth fog (ms2_fog.gdshaderinc, field_lit.gdshader), from
-/// the depth buffer. A pixel no camera ray hit (depth at the far plane) gets the background back: the clear colour, or in
-/// canvas mode (the field backdrop, FieldBackdrop) the colour buffer as it stood before the trace, copied pre opaque.
+/// linear light with no upper bound. Right after the trace (post opaque) this pass puts it through the field's camera
+/// (<see cref="PtTone"/>: a fixed exposure, then Godot's AgX curve, which rolls the highlights off to white), turns that
+/// into gamma values (the sRGB encode, the inverse of the shaders' decode), and then applies what the traced forms leave
+/// out, in gamma as the raster frame does: the client's height fog and depth fog (ms2_fog.gdshaderinc, field_lit.gdshader),
+/// from the depth buffer. The buffer then holds what the raster frame's does, the client's 8-bit range, so the bloom keeps
+/// the client's threshold. A pixel no camera ray hit (depth at the far plane) gets the background back: the clear colour,
+/// or in canvas mode (the field backdrop, FieldBackdrop) the colour buffer as it stood before the trace, copied pre opaque.
 /// The blended meshes, effects and particles then draw rasterized over it in gamma, and the bloom, glow, outline and
 /// shimmer passes run as without tracing. Made only while path tracing is on (Field.Pt.cs); <see cref="Active"/> is set
 /// once the traced hit shaders are built (the engine rasterizes the frames before that).
@@ -26,9 +28,10 @@ layout(set = 0, binding = 1) uniform sampler2D depth_tex;
 // inv_proj: this frame's; cam: view to world; prev_vp: last frame's world to clip; prev_eye: last frame's camera position;
 // fog: near, far, bias, off; fog_color; hfog: upper, lower, density; hfog_color; bg: the clear colour (linear), w 1 for the
 // canvas copy; acc: x 1 to start the history again, y the most frames it averages, z the brightest a new sample counts,
-// w the most frames a moving surface point averages (0: no motion vectors, the camera's motion alone)
+// w the most frames a moving surface point averages (0: no motion vectors, the camera's motion alone); tone: the field's
+// exposure (0: none, the encode alone), then the AgX curve's contrast, toe_a and slope; tone_w: the curve's w (PtTone)
 layout(set = 0, binding = 3, std140) uniform Frame { mat4 inv_proj; mat4 cam; mat4 prev_vp; vec4 prev_eye; vec4 fog; vec4 fog_color;
-	vec4 hfog; vec4 hfog_color; vec4 bg; vec4 acc; } f;
+	vec4 hfog; vec4 hfog_color; vec4 bg; vec4 acc; vec4 tone; vec4 tone_w; } f;
 layout(rgba16f, set = 0, binding = 4) uniform restrict readonly image2D hist_in;
 layout(r32f, set = 0, binding = 5) uniform restrict readonly image2D dist_in;
 layout(rgba16f, set = 0, binding = 6) uniform restrict writeonly image2D hist_out;
@@ -39,6 +42,26 @@ layout(set = 0, binding = 8) uniform sampler2D velocity_tex;
 vec3 encode(vec3 c) {
 	c = max(c, vec3(0.0));
 	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+
+// Godot's AgX (servers/rendering/renderer_rd/shaders/effects/tonemap.glsl tonemap_agx, allenwp_curve; SDR, white 1):
+// Rec. 709 to Rec. 2020 with the AgX inset, the curve per channel, the outset back to Rec. 709
+vec3 agx(vec3 x) {
+	const mat3 inset = mat3(
+			0.544814746488245, 0.140416948464053, 0.0888104196149096,
+			0.373787398372697, 0.754137554567394, 0.178871756420858,
+			0.0813978551390581, 0.105445496968552, 0.732317823964232);
+	const mat3 outset = mat3(
+			1.96488741169489, -0.299313364904742, -0.164352742528393,
+			-0.855988495690215, 1.32639796461980, -0.238183969428088,
+			-0.108898916004672, -0.0270845997150571, 1.40253671195648);
+	x = inset * max(x, vec3(0.0));
+	vec3 s = x - 0.18;
+	vec3 ss = f.tone.w * s;
+	s = ss * (1.0 + s / f.tone_w.x) / (1.0 + ss / 0.82) + 0.18;
+	vec3 t = pow(x, vec3(f.tone.y));
+	t = t / (t + f.tone.z);
+	return outset * min(mix(s, t, lessThan(x, vec3(0.18))), vec3(1.0));
 }
 #endif
 
@@ -92,7 +115,8 @@ void main() {
 	vec3 avg = mix(sum, lin, 1.0 / (n + 1.0));
 	imageStore(hist_out, p, vec4(avg, n + 1.0));
 	imageStore(dist_out, p, vec4(length(v.xyz)));
-	vec3 g = encode(avg);
+	// the camera (exposure, then the filmic curve) on the linear light; the fog after it, in gamma
+	vec3 g = encode(f.tone.x > 0.0 ? agx(avg * f.tone.x) : avg);
 	if (f.hfog.z > 0.0) {
 		g = mix(g, f.hfog_color.rgb, f.hfog.z * (1.0 - clamp((w.y - f.hfog.y) / (f.hfog.x - f.hfog.y), 0.0, 1.0)));
 	}
@@ -124,7 +148,7 @@ void main() {
     /// <summary>The most frames a moving surface point (the tracer's motion vector differs from the camera's) averages.</summary>
     const float MovingFrames = 4;
 
-    const int Floats = 16 * 3 + 4 * 7;
+    const int Floats = 16 * 3 + 4 * 9;
     RenderingDevice rd;
     readonly Rid[] shaders = new Rid[2], pipes = new Rid[2], hist = new Rid[2], dist = new Rid[2];
     Rid ubo, back;
@@ -139,6 +163,9 @@ void main() {
     readonly float[] frame = new float[Floats];
     readonly byte[] frameBytes = new byte[Floats * 4];
     readonly float[] fogIn = new float[4 * 5];
+    float exposureIn;
+    // the tonemap curve's parameters (PtTone: constants)
+    static readonly (float, float, float, float) curve = PtTone.Curve();
     Projection prevVp;
     Vector3 prevEye;
     readonly System.Collections.Generic.Dictionary<(int, Rid, Rid, Rid, int), Rid> sets = new();
@@ -219,10 +246,11 @@ void main() {
     }
 
     /// <summary>Main thread, each frame while tracing: the fog and background values (the field's globals as last set).</summary>
-    public void Set(Vector4 fog, Vector3 fogColour, Vector3 hfog, Vector3 hfogColour, Color background, bool canvas)
+    public void Set(Vector4 fog, Vector3 fogColour, Vector3 hfog, Vector3 hfogColour, Color background, bool canvas, float exposure)
     {
         lock (gate)
         {
+            exposureIn = exposure;
             var u = fogIn;
             u[0] = fog.X; u[1] = fog.Y; u[2] = fog.Z; u[3] = fog.W;
             u[4] = fogColour.X; u[5] = fogColour.Y; u[6] = fogColour.Z; u[7] = 0;
@@ -325,6 +353,7 @@ void main() {
         {
             Array.Copy(fogIn, 0, frame, 52, fogIn.Length);
             canvas = fogIn[19] > 0.5f;
+            frame[76] = exposureIn;
         }
         Textures(size);
         if (effectCallbackType == (int)EffectCallbackTypeEnum.PreOpaque)
@@ -352,6 +381,7 @@ void main() {
         // the tracer makes the buffer (it writes it each traced frame)
         var velocity = buffers.GetVelocityTexture(false);
         frame[75] = velocity.IsValid ? MovingFrames : 0;
+        (frame[77], frame[78], frame[79], frame[80]) = curve;
         Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
         rd.BufferUpdate(ubo, 0, (uint)frameBytes.Length, frameBytes);
         Run(1, size, UniformSet(1, color, buffers.GetDepthLayer(0, false), velocity));

@@ -192,7 +192,7 @@ void sky() {
             var env = f.environment;
             if (env.FogEnabled) env.FogEnabled = false;   // a fog change turns the environment's back on
             encode.Set(f.fogParams, f.fogColorShown, f.hfogShown, f.hfogColorShown, env.BackgroundColor.SrgbToLinear(),
-                env.BackgroundMode == Godot.Environment.BGMode.Canvas);
+                env.BackgroundMode == Godot.Environment.BGMode.Canvas, 1f);
         }
 
         float sunEnergy;
