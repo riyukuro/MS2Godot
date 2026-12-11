@@ -33,6 +33,8 @@
     <Compile Include="../../game/scripts/FieldGroupKey.cs" Link="game/FieldGroupKey.cs" />
     <!-- the meshes a lamp's lit part is known by, which name no Godot type -->
     <Compile Include="../../game/scripts/LampPartKeys.cs" Link="game/LampPartKeys.cs" />
+    <!-- the path traced frame's exposure and tonemap curve, which name no Godot type -->
+    <Compile Include="../../game/scripts/PtTone.cs" Link="game/PtTone.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

@@ -1,0 +1,143 @@
+using System;
+using Ms2Godot;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>The path traced frame's camera (game/scripts/PtTone.cs): Godot's AgX curve on grey values, as the engine's
+/// tonemap.glsl and environment_get_tonemap_parameters work it out, and the per-field exposure that keeps a mid grey surface
+/// on the sunlit floor at its raster value.</summary>
+public class PtToneTests
+{
+    [Test]
+    public void CurveKeepsMidGreyAndReachesWhiteAtWhite()
+    {
+        Assert.That(PtTone.Grey(0.18f), Is.EqualTo(0.18f).Within(1e-4f), "the crossover maps to itself");
+        Assert.That(PtTone.Grey(PtTone.White), Is.EqualTo(1f).Within(1e-4f), "white maps to the output's white");
+        Assert.That(PtTone.Grey(PtTone.White * 4), Is.EqualTo(1f), "above white stays white, never past it");
+        Assert.That(PtTone.Grey(0f), Is.EqualTo(0f));
+    }
+
+    [Test]
+    public void CurveRisesEverywhereAndRollsOffHighlights()
+    {
+        float last = -1f;
+        for (float x = 0f; x <= PtTone.White; x += 0.01f)
+        {
+            float y = PtTone.Grey(x);
+            Assert.That(y, Is.GreaterThanOrEqualTo(last), $"rises at {x}");
+            last = y;
+        }
+        // a value the raster frame clips (linear 1 and 4 both show white there) keeps headroom under the curve
+        Assert.That(PtTone.Grey(1f), Is.LessThan(0.65f));
+        Assert.That(PtTone.Grey(4f), Is.GreaterThan(PtTone.Grey(1f)) & Is.LessThan(1f));
+    }
+
+    /// <summary>environment_get_tonemap_parameters (environment_storage.cpp at the 4.8 tag) worked out in double precision
+    /// by hand: Godot's defaults (contrast 1.25, white 16.29), this camera's contrast with that white, and with white 12.</summary>
+    [TestCase(1.25f, 16.29f, 0.534112f, 1.025000f, 324.4151f)]
+    [TestCase(1.15f, 16.29f, 0.634023f, 0.943000f, 298.4619f)]
+    [TestCase(1.15f, 12f, 0.634023f, 0.943000f, 160.6693f)]
+    public void CurveParametersAreTheEngineValues(float contrast, float white, float toeA, float slope, float w)
+    {
+        var p = PtTone.Curve(contrast, white);
+        Assert.That(p.Contrast, Is.EqualTo(contrast));
+        Assert.That(p.ToeA, Is.EqualTo(toeA).Within(1e-5f), "toe_a");
+        Assert.That(p.Slope, Is.EqualTo(slope).Within(1e-5f), "slope");
+        Assert.That(p.W, Is.EqualTo(w).Within(1e-2f), "w");
+    }
+
+    /// <summary>allenwp_curve (tonemap.glsl at the 4.8 tag) on grey inputs, worked out in double precision by hand: the toe
+    /// (0.05), the shoulder (0.5, 1, 4) and the white end.</summary>
+    [TestCase(1.25f, 16.29f, 0.05f, 0.04239f)]
+    [TestCase(1.25f, 16.29f, 0.5f, 0.41452f)]
+    [TestCase(1.25f, 16.29f, 1f, 0.59611f)]
+    [TestCase(1.25f, 16.29f, 4f, 0.86599f)]
+    [TestCase(1.25f, 16.29f, 12f, 0.97600f)]
+    [TestCase(1.15f, 16.29f, 1f, 0.57907f)]
+    [TestCase(1.15f, 16.29f, 4f, 0.85650f)]
+    [TestCase(1.15f, 12f, 0.05f, 0.04791f)]
+    [TestCase(1.15f, 12f, 0.5f, 0.40102f)]
+    [TestCase(1.15f, 12f, 1f, 0.58000f)]
+    [TestCase(1.15f, 12f, 4f, 0.86383f)]
+    public void CurveMatchesTheEngine(float contrast, float white, float x, float y)
+    {
+        Assert.That(PtTone.Grey(x, contrast, white), Is.EqualTo(y).Within(2e-4f));
+    }
+
+    [Test]
+    public void CameraUsesItsOwnSettings()
+    {
+        Assert.That(PtTone.Curve(), Is.EqualTo(PtTone.Curve(PtTone.Contrast, PtTone.White)));
+        Assert.That(PtTone.Grey(2f), Is.EqualTo(PtTone.Grey(2f, PtTone.Contrast, PtTone.White)));
+    }
+
+    /// <summary>The shader PtEncode runs is the engine's tonemap_agx (tonemap.glsl at the 4.8 tag): its inset and outset
+    /// matrices digit for digit and in order, the 0.18 crossover, the 0.82 shoulder (SDR white less the crossover), the
+    /// clamp to white before the outset.</summary>
+    [Test]
+    public void ShaderIsTheEngineAgx()
+    {
+        string[] inset =
+        {
+            "0.544814746488245", "0.140416948464053", "0.0888104196149096",
+            "0.373787398372697", "0.754137554567394", "0.178871756420858",
+            "0.0813978551390581", "0.105445496968552", "0.732317823964232",
+        };
+        string[] outset =
+        {
+            "1.96488741169489", "-0.299313364904742", "-0.164352742528393",
+            "-0.855988495690215", "1.32639796461980", "-0.238183969428088",
+            "-0.108898916004672", "-0.0270845997150571", "1.40253671195648",
+        };
+        string g = PtTone.Glsl;
+        int at = g.IndexOf("const mat3 inset = mat3(", StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), "the inset matrix");
+        foreach (string v in inset) at = Next(g, v + (v == inset[^1] ? ")" : ","), at);
+        at = g.IndexOf("const mat3 outset = mat3(", at, StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), "the outset matrix after the inset");
+        foreach (string v in outset) at = Next(g, v + (v == outset[^1] ? ")" : ","), at);
+        Assert.That(g, Does.Contain("x = inset * max(x, vec3(0.0));"));
+        Assert.That(g, Does.Contain("vec3 s = x - 0.18;"), "the crossover");
+        Assert.That(g, Does.Contain("s = ss * (1.0 + s / w) / (1.0 + ss / 0.82) + 0.18;"), "the shoulder, 0.82 = 1 - 0.18");
+        Assert.That(g, Does.Contain("t = t / (t + toe_a);"), "the toe");
+        Assert.That(g, Does.Contain("lessThan(x, vec3(0.18))"), "toe below the crossover");
+        Assert.That(g, Does.Contain("return outset * min(mix(s, t, lessThan(x, vec3(0.18))), vec3(1.0));"), "white clamp, then the outset");
+
+        static int Next(string g, string v, int from)
+        {
+            int i = g.IndexOf(v, from, StringComparison.Ordinal);
+            Assert.That(i, Is.GreaterThan(from), $"{v} in order");
+            return i + v.Length;
+        }
+    }
+
+    [TestCase(0.05f)]
+    [TestCase(0.18f)]
+    [TestCase(0.5f)]
+    [TestCase(0.9f)]
+    public void InverseUndoesTheCurve(float y)
+    {
+        Assert.That(PtTone.Grey(PtTone.GreyInverse(y)), Is.EqualTo(y).Within(1e-4f));
+    }
+
+    /// <summary>Tria's night (ambient 0.934, sun 0.525 on an up face: the client's lit floor 1.89 times the linear
+    /// albedo), a noon field and a dim one: a key albedo surface on the floor shows its raster value.</summary>
+    [TestCase(1.8927f)]
+    [TestCase(1.0f)]
+    [TestCase(0.6f)]
+    public void ExposureKeepsTheKeySurfaceAtItsRasterValue(float floorLin)
+    {
+        float e = PtTone.Exposure(floorLin), key = PtTone.KeyAlbedo * floorLin;
+        Assert.That(e, Is.InRange(PtTone.MinExposure, PtTone.MaxExposure));
+        Assert.That(PtTone.Grey(key * e), Is.EqualTo(key).Within(1e-3f), "the raster frame shows albedo times floor light");
+    }
+
+    [Test]
+    public void ExposureStaysUsableWithoutLight()
+    {
+        Assert.That(PtTone.Exposure(0f), Is.EqualTo(1f), "no light: the plain camera");
+        Assert.That(PtTone.Exposure(float.NaN), Is.EqualTo(1f));
+        Assert.That(PtTone.Exposure(1e-3f), Is.InRange(PtTone.MinExposure, PtTone.MaxExposure), "a near black field: the toe's own slope");
+    }
+}

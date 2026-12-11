@@ -51,6 +51,9 @@ public partial class Field
 
     static Vector3 Rgb(Color c, float m) => new(c.R * m, c.G * m, c.B * m);
 
+    /// <summary>The traced frame's exposure (PtTone.Exposure from the light PtLight fits), for PtEncode.</summary>
+    float ptExposure = 1f;
+
     /// <summary>
     /// The sun and the ambient sky in the tracer's units from the field's values (with the day and night cycle's tint when it
     /// runs). The fork's lights keep Godot's units: a uniform sky of radiance L lights an albedo-1 face to L and a sun of energy E
@@ -71,6 +74,7 @@ public partial class Field
         float up = Mathf.Max(-d.Y, 0.1f);
         float ambMax = Mathf.Max(ambG.X, Mathf.Max(ambG.Y, ambG.Z)), sunMax = Mathf.Max(sunG.X, Mathf.Max(sunG.Y, sunG.Z));
         float floorLin = Mathf.Pow(ambMax + sunMax * up, 2.2f), ambLin = Mathf.Pow(ambMax, 2.2f);
+        ptExposure = PtTone.Exposure(floorLin);
         if (sunMax > 1e-4f)
         {
             sunLight.LightColor = new Color(sunG.X / sunMax, sunG.Y / sunMax, sunG.Z / sunMax);
@@ -192,7 +196,7 @@ void sky() {
             var env = f.environment;
             if (env.FogEnabled) env.FogEnabled = false;   // a fog change turns the environment's back on
             encode.Set(f.fogParams, f.fogColorShown, f.hfogShown, f.hfogColorShown, env.BackgroundColor.SrgbToLinear(),
-                env.BackgroundMode == Godot.Environment.BGMode.Canvas);
+                env.BackgroundMode == Godot.Environment.BGMode.Canvas, f.ptExposure);
         }
 
         float sunEnergy;
