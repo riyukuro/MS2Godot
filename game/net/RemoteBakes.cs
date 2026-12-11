@@ -250,7 +250,8 @@ public sealed partial class RemoteBakes : Node
         public List<(StringName Name, string Key)> Posed;
         public readonly Dictionary<Mesh, Conv> Convs = new();
         // a player's mesh and skin as ConvOf found them: its next swap reads no bind again (the skins are made per
-        // instance and never changed after, ModelBuilder.SkinOf; only binds by bone index are kept)
+        // instance and never changed after, ModelBuilder.SkinOf; only binds by bone index are kept). A key is one player's
+        // only: the player's slot lists its keys (Slot.SkinKeys) and drops them when it leaves or wears a look without them
         public readonly Dictionary<(Mesh, Skin), Conv> SkinConvs = new();
         public readonly Dictionary<Material, OwnCopy> Own = new();
         public bool Usable => Finished && !Failed && FreeReady;
@@ -640,6 +641,8 @@ public sealed partial class RemoteBakes : Node
         // each mesh's skeleton path as it was before its first swap (read once: the getter makes a NodePath a time)
         internal readonly Dictionary<MeshInstance3D, NodePath> SkelPaths = new();
         internal readonly List<(BoneAttachment3D Att, int Bone)> Atts = new();
+        // the Gen.SkinConvs entries ConvOf made for this player's meshes (DropSkinKeys)
+        internal readonly List<(Gen Gen, Mesh Mesh, Skin Skin)> SkinKeys = new();
         internal int SkelChildren = -1;
         // the last play: when, its blend and speed (the quiet test)
         internal double BegunAt = double.NegativeInfinity;
@@ -709,6 +712,37 @@ public sealed partial class RemoteBakes : Node
         slots.Remove(s);
         byVisual.Remove(s.Visual.GetInstanceId());
         if (s.Player != null) { BakedPlayer.Unbind(s.Skel); ReleaseRefs(s); s.Player = null; }
+        DropSkinKeys(s, null);
+    }
+
+    /// <summary>Drops the player's <see cref="Gen.SkinConvs"/> entries but those of <paramref name="keep"/> (its meshes as
+    /// swapped in now, on its current generation). Only the keys go: the Conv is the generation's conversion of the mesh
+    /// (Gen.Convs, shared by every player wearing it, released with the generation) and the skin is the player's mesh's own.</summary>
+    static void DropSkinKeys(Slot s, List<Saved> keep)
+    {
+        for (int i = s.SkinKeys.Count - 1; i >= 0; i--)
+        {
+            var (g, m, skin) = s.SkinKeys[i];
+            if (keep != null && g == s.Gen && Wears(keep, m, skin)) continue;
+            g.SkinConvs.Remove((m, skin));
+            s.SkinKeys.RemoveAt(i);
+        }
+    }
+
+    static bool Wears(List<Saved> saved, Mesh m, Skin skin)
+    {
+        foreach (var sv in saved) if (sv.Mesh == m && sv.Skin == skin) return true;
+        return false;
+    }
+
+    /// <summary>The kept mesh and skin entries over every generation (the checks).</summary>
+    internal int SkinConvCount()
+    {
+        int n = 0;
+        foreach (var b in bodies)
+            if (b != null)
+                for (int i = 0, k = GenCount(b); i < k; i++) n += GenAt(b, i)?.SkinConvs.Count ?? 0;
+        return n;
     }
 
     /// <summary>The player whose body <paramref name="n"/> is or is under goes back to the skeleton (an effect is about to
@@ -863,7 +897,7 @@ public sealed partial class RemoteBakes : Node
             // on the skeleton, or a mesh's shadow-caster twin (ModelBuilder.Attached: its child, the same mesh and skin)
             if (mi.GetParent() != s.Skel && !(mi.GetParent() is MeshInstance3D pm && pm.GetParent() == s.Skel && pm.Mesh == mi.Mesh && pm.Skin == mi.Skin))
             { Refuse("skinned mesh off the skeleton"); s.RetryAt = now + 5; return false; }
-            var c = ConvOf(gen, mi);
+            var c = ConvOf(s, gen, mi);
             if (c.Refused != null) { Refuse(c.Refused); ItemsRefused++; s.RetryAt = now + 5; return false; }
             if (c.Mesh == null) pending = true;   // its arrays on a worker: the other meshes start theirs, then a retry
             else plan.Add((mi, c));
@@ -927,6 +961,7 @@ public sealed partial class RemoteBakes : Node
         s.SkelChildren = -1;
         ScanAttachments(s);
         for (int k = 0; k < s.Atts.Count; k++) s.Atts[k].Att.Transform = s.Player.BoneGlobal(s.Atts[k].Bone, now);
+        DropSkinKeys(s, s.Saved);   // the entries of a look the player no longer wears, or of an older generation
         Lap(9, ref tl);
         SwapsIn++;
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
@@ -1083,7 +1118,7 @@ public sealed partial class RemoteBakes : Node
     /// normal and tangent are moved from the mesh's binds to the entries' (C = entry inverse bind * mesh bind; the vertex
     /// takes the weighted sum, exact when the bones' corrections agree, the error kept). One per mesh and generation.
     /// </summary>
-    Conv ConvOf(Gen gen, MeshInstance3D mi)
+    Conv ConvOf(Slot s, Gen gen, MeshInstance3D mi)
     {
         var skin = mi.Skin;
         if (mi.Mesh is not ArrayMesh src) return new Conv { Refused = "not an array mesh" };
@@ -1094,7 +1129,7 @@ public sealed partial class RemoteBakes : Node
             return known;
         }
         var r = ConvOfBinds(gen, mi, src, skin, out bool byIndex);
-        if (byIndex) gen.SkinConvs[(src, skin)] = r;
+        if (byIndex) { gen.SkinConvs[(src, skin)] = r; s.SkinKeys.Add((gen, src, skin)); }
         return r;
     }
 
