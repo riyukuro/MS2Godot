@@ -595,6 +595,10 @@ public sealed partial class RemoteBakes : Node
         /// <summary>Back to the skeleton now (something is about to change the look or read the bones as the skeleton
         /// route makes them).</summary>
         public void Unbake() => Owner.Unbake(this);
+
+        /// <summary>A bone attachment on the skeleton was pointed at another bone (a weapon drawn or sheathed,
+        /// EquipApplier.WeaponRig): the bake reads the attachments' bones again at its next frame.</summary>
+        public void Rescan() => SkelChildren = -1;
     }
 
     internal sealed class Saved
