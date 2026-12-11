@@ -20,13 +20,16 @@ namespace Ms2Godot.Tests;
 /// each of 9 npcs between 15 and 25 s. So with npcs the check waits Interval + Random + ShowTime + 1 s (31 s with the
 /// table's 15/10/5) before the first sample. Those clips are kept and reused, so after that a standing field adds none.
 /// Options (after --, besides the field's own --field / --no-npcs): --slack N, the peak's budget for all three (default
-/// 60: a wrapper of a freed node stays in the table until a GC finalizes it); --object-growth N, the objects kept: the
+/// 60: a wrapper of a freed node stays in the table until a GC finalizes it; the field with npcs takes 150: each emoticon
+/// timeline swap leaves ~11 wrappers of freed nodes for the GC, several swaps a second across the field, and the 600
+/// frames last longer on a slow display); --object-growth N, the objects kept: the
 /// fewest objects over the last 150 frames against the fewest over the first 150, read every frame (default no limit).
 /// Floors and not single samples, as a standing field's count goes up and down a little: the npcs' emoticon clips, for
 /// one, play timelines whose frames add and remove display objects, and their nodes come and go with them. On the
 /// default field with npcs the count stays in a band (3 objects wide over 6000 frames at 60 fps, with no step up and
 /// one step down of 6 at a GC; 6 wide over a dozen runs), and a 150-frame floor can land anywhere in it, so that
-/// field's budget is 6; a field with no npcs keeps 0. A leak of one object a frame is +600.
+/// field's budget is 6; a field with no npcs keeps 0. A leak of one object a frame is ~+450 (one every 10 frames ~+45);
+/// slower than about one per 70 frames passes the npc field's 6.
 /// Quits with 0 when all three stay within, else 1; 2 when the field does not load in time.
 /// </summary>
 public partial class FieldSteadyCheck : Node
@@ -104,12 +107,12 @@ public partial class FieldSteadyCheck : Node
     }
 
     /// <summary>The seconds to wait after the load before the <see cref="Settle"/> frames: <see cref="MinWarm"/>, or the idle
-    /// monologues' first-line window when the field has npcs on the monologue timers.</summary>
+    /// monologues' first-line window when the field has npcs with balloons on the monologue timers.</summary>
     static double WarmUp(Field f)
     {
         if (f.FindChild("NpcEmoticons", true, false) is not NpcEmoticons e || e.Monologue is not { } m || e.MonologueNpcs == 0) return MinWarm;
         double s = Math.Max(MinWarm, ((double)m.IntervalMs + m.RandomMs + m.ShowTimeMs) / 1000 + 1);
-        GD.Print($"field steady: {e.MonologueNpcs} npcs on the monologue timers, warm-up {s:0.#} s");
+        GD.Print($"field steady: {e.MonologueNpcs} npcs with balloons, monologue warm-up {s:0.#} s");
         return s;
     }
 
