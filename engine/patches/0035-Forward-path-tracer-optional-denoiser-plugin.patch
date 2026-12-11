@@ -1,0 +1,1282 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 12:46:05 -0600
+Subject: [PATCH] Forward+: path tracer optional denoiser plugin
+
+The path tracer can hand its noisy radiance and guide buffers to an
+optional denoiser plugin: a shared library in a "denoiser" folder next
+to the executable (pt_denoiser.so / pt_denoiser.dll), loaded once at
+start when path tracing is on. The plain C interface is
+servers/rendering/pt_denoiser_api.h; the engine needs no vendor SDK.
+
+- The plugin lists the Vulkan instance and device extensions and the
+  device features it needs; the engine adds those the loader and the
+  device have before creating them.
+- After the device exists the plugin's init gets the Vulkan handles, the
+  proc address functions, a writable per-user data folder and its own
+  folder, and returns its capabilities (denoise, denoise + upscale) or 0
+  with a reason.
+- RenderingServer.get_pathtracing_denoiser_status() reports absent / failed /
+  ready with the message and capabilities; the ray reconstruction
+  denoiser and upscale mode can be picked only when the plugin is ready.
+- Each frame with the ray reconstruction denoiser records one plugin
+  call into the frame's command buffer: linear HDR colour before the
+  tone chain (or at the upscale slot when upscaling), depth, motion,
+  albedos, normal + roughness, jitter, matrices and a stable view key.
+  History resets on camera cuts, size or mode changes and
+  pathtracing_denoiser_reset(); a view's history is released once no
+  frame in flight uses it.
+
+Without the plugin nothing changes: no library is opened unless path
+tracing is on, no extension is added and no per-frame work is done.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ doc/classes/RenderingServer.xml               |  12 +
+ .../rendering_context_driver_vulkan.cpp       |  16 ++
+ .../vulkan/rendering_device_driver_vulkan.cpp |  44 ++++
+ .../vulkan/rendering_device_driver_vulkan.h   |   1 +
+ servers/rendering/SCsub                       |   1 +
+ servers/rendering/pt_denoiser_api.h           | 132 ++++++++++
+ servers/rendering/pt_denoiser_plugin.cpp      | 196 +++++++++++++++
+ servers/rendering/pt_denoiser_plugin.h        |  90 +++++++
+ .../renderer_rd/effects/pt_denoiser.cpp       | 231 ++++++++++++++++++
+ .../renderer_rd/effects/pt_denoiser.h         | 132 ++++++++++
+ .../render_forward_clustered_pt.cpp           |  73 +++++-
+ .../render_forward_clustered_pt.h             |   4 +
+ servers/rendering/rendering_server.cpp        |  18 ++
+ servers/rendering/rendering_server.h          |   5 +
+ 14 files changed, 952 insertions(+), 3 deletions(-)
+ create mode 100644 servers/rendering/pt_denoiser_api.h
+ create mode 100644 servers/rendering/pt_denoiser_plugin.cpp
+ create mode 100644 servers/rendering/pt_denoiser_plugin.h
+ create mode 100644 servers/rendering/renderer_rd/effects/pt_denoiser.cpp
+ create mode 100644 servers/rendering/renderer_rd/effects/pt_denoiser.h
+
+diff --git a/doc/classes/RenderingServer.xml b/doc/classes/RenderingServer.xml
+index 513e7c7..244b7b8 100644
+--- a/doc/classes/RenderingServer.xml
++++ b/doc/classes/RenderingServer.xml
+@@ -1688,6 +1688,12 @@
+ 				Returns the time taken to setup rendering on the CPU in milliseconds. This value is shared across all viewports and does [i]not[/i] require [method viewport_set_measure_render_time] to be enabled on a viewport to be queried. See also [method viewport_get_measured_render_time_cpu].
+ 			</description>
+ 		</method>
++		<method name="get_pathtracing_denoiser_status" qualifiers="const">
++			<return type="Dictionary" />
++			<description>
++				Returns the state of the optional path tracing denoiser plugin: [code]status[/code] ([code]0[/code] no plugin, [code]1[/code] loaded but not usable on this device, [code]2[/code] ready), [code]ray_reconstruction[/code] and [code]upscale[/code] capabilities, the plugin [code]name[/code] and a [code]message[/code] that says why it is not used.
++			</description>
++		</method>
+ 		<method name="get_rendering_device" qualifiers="const">
+ 			<return type="RenderingDevice" />
+ 			<description>
+@@ -3508,6 +3514,12 @@
+ 				If [code]true[/code], particles use local coordinates. If [code]false[/code] they use global coordinates. Equivalent to [member GPUParticles3D.local_coords].
+ 			</description>
+ 		</method>
++		<method name="pathtracing_denoiser_reset">
++			<return type="void" />
++			<description>
++				Drops the history of the path tracing denoiser plugin for every view on its next frame. Call it when the whole scene changes at once, such as after a loading screen.
++			</description>
++		</method>
+ 		<method name="positional_soft_shadow_filter_set_quality">
+ 			<return type="void" />
+ 			<param index="0" name="quality" type="int" enum="RenderingServer.ShadowQuality" />
+diff --git a/drivers/vulkan/rendering_context_driver_vulkan.cpp b/drivers/vulkan/rendering_context_driver_vulkan.cpp
+index 4d5a639..9b219a6 100644
+--- a/drivers/vulkan/rendering_context_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_context_driver_vulkan.cpp
+@@ -38,6 +38,7 @@
+ #include "core/version.h"
+ #include "drivers/vulkan/rendering_device_driver_vulkan.h"
+ #include "drivers/vulkan/vulkan_hooks.h"
++#include "servers/rendering/pt_denoiser_plugin.h"
+ 
+ #ifndef DEV_ENABLED
+ #include "core/os/os.h"
+@@ -395,6 +396,8 @@ RenderingContextDriverVulkan::~RenderingContextDriverVulkan() {
+ 	if (instance != VK_NULL_HANDLE) {
+ 		vkDestroyInstance(instance, get_allocation_callbacks(VK_OBJECT_TYPE_INSTANCE));
+ 	}
++
++	PtDenoiserPlugin::unload();
+ }
+ 
+ Error RenderingContextDriverVulkan::_initialize_vulkan_version() {
+@@ -465,6 +468,16 @@ Error RenderingContextDriverVulkan::_initialize_instance_extensions() {
+ 		_register_requested_instance_extension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME, false);
+ 	}
+ 
++	{
++		LocalVector<CharString> plugin_extensions;
++		PtDenoiserPlugin::get_instance_extensions(plugin_extensions);
++		for (const CharString &name : plugin_extensions) {
++			if (!requested_instance_extensions.has(name)) {
++				_register_requested_instance_extension(name, false);
++			}
++		}
++	}
++
+ 	// Load instance extensions that are available.
+ 	uint32_t instance_extension_count = 0;
+ 	VkResult err = vkEnumerateInstanceExtensionProperties(nullptr, &instance_extension_count, nullptr);
+@@ -933,6 +946,9 @@ Error RenderingContextDriverVulkan::initialize() {
+ 	err = _initialize_vulkan_version();
+ 	ERR_FAIL_COND_V(err != OK, err);
+ 
++	// An optional denoiser plugin can ask for instance and device extensions; it loads first so it can.
++	PtDenoiserPlugin::load();
++
+ 	err = _initialize_instance_extensions();
+ 	ERR_FAIL_COND_V(err != OK, err);
+ 
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index 6a7a69d..0f59f11 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -36,6 +36,7 @@
+ #include "core/os/os.h"
+ #include "core/templates/fixed_vector.h"
+ #include "drivers/vulkan/vulkan_hooks.h"
++#include "servers/rendering/pt_denoiser_plugin.h"
+ 
+ #include <thirdparty/misc/smolv.h>
+ 
+@@ -636,6 +637,17 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
+ 
+ 	_register_requested_device_extension(VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME, false);
+ 
++	pt_denoiser_extensions.clear();
++	if (PtDenoiserPlugin::claim_device(this)) {
++		// Optional here: when one is missing the device still comes up and only the plugin stays off.
++		PtDenoiserPlugin::get_device_extensions(context_driver->instance_get(), physical_device, (PtDenoiserGetInstanceProcAddr)vkGetInstanceProcAddr, pt_denoiser_extensions);
++		for (const CharString &name : pt_denoiser_extensions) {
++			if (!requested_device_extensions.has(name)) {
++				_register_requested_device_extension(name, false);
++			}
++		}
++	}
++
+ 	uint32_t device_extension_count = 0;
+ 	VkResult err = vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &device_extension_count, nullptr);
+ 	ERR_FAIL_COND_V_MSG(err != VK_SUCCESS, ERR_CANT_CREATE, vformat("Couldn't get Vulkan device extension count (VkResult error %d).", err));
+@@ -1993,6 +2005,31 @@ Error RenderingDeviceDriverVulkan::initialize(uint32_t p_device_index, uint32_t
+ 	err = _initialize_device(queue_create_info);
+ 	ERR_FAIL_COND_V_MSG(err != OK, err, "Couldn't initialize Vulkan device. This may be caused by an incompatible or outdated graphics driver.");
+ 
++	if (PtDenoiserPlugin::claim_device(this)) {
++		String missing;
++		for (const CharString &name : pt_denoiser_extensions) {
++			if (!enabled_device_extension_names.has(name)) {
++				missing += (missing.is_empty() ? "" : ", ") + String::utf8(name.get_data());
++			}
++		}
++		const String data_dir = PtDenoiserPlugin::prepare_data_dir();
++		const String plugin_dir = PtDenoiserPlugin::get_plugin_folder();
++		const CharString data_dir_utf8 = data_dir.utf8();
++		const CharString plugin_dir_utf8 = plugin_dir.utf8();
++		PtDenoiserDeviceInfo info = {};
++		info.struct_size = sizeof(PtDenoiserDeviceInfo);
++		info.vulkan_api_version = VK_MAKE_API_VERSION(0, device_capabilities.version_major, device_capabilities.version_minor, 0);
++		info.instance = context_driver->instance_get();
++		info.physical_device = physical_device;
++		info.device = vk_device;
++		info.get_instance_proc_addr = (PtDenoiserGetInstanceProcAddr)vkGetInstanceProcAddr;
++		info.get_device_proc_addr = (PtDenoiserGetDeviceProcAddr)vkGetDeviceProcAddr;
++		info.features = buffer_device_address_support ? PT_DENOISER_FEATURE_BUFFER_DEVICE_ADDRESS : 0;
++		info.data_dir = data_dir_utf8.get_data();
++		info.plugin_dir = plugin_dir_utf8.get_data();
++		PtDenoiserPlugin::device_created(this, info, missing);
++	}
++
+ 	err = _initialize_allocator();
+ 	ERR_FAIL_COND_V_MSG(err != OK, err, "Couldn't initialize Vulkan memory allocator. This may be caused by an incompatible or outdated graphics driver.");
+ 
+@@ -8039,6 +8076,13 @@ RenderingDeviceDriverVulkan::~RenderingDeviceDriverVulkan() {
+ 	}
+ 
+ 	if (vk_device != VK_NULL_HANDLE) {
++		if (PtDenoiserPlugin::is_loaded()) {
++			// The plugin's own objects live on this device.
++			if (PtDenoiserPlugin::is_ready()) {
++				vkDeviceWaitIdle(vk_device);
++			}
++			PtDenoiserPlugin::device_destroying(this);
++		}
+ 		vkDestroyDevice(vk_device, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_DEVICE));
+ 	}
+ }
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.h b/drivers/vulkan/rendering_device_driver_vulkan.h
+index a2f8ab6..eeb6945 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.h
++++ b/drivers/vulkan/rendering_device_driver_vulkan.h
+@@ -158,6 +158,7 @@ class RenderingDeviceDriverVulkan : public RenderingDeviceDriver {
+ 	VkPhysicalDeviceFeatures requested_device_features = {};
+ 	HashMap<CharString, bool> requested_device_extensions;
+ 	HashSet<CharString> enabled_device_extension_names;
++	LocalVector<CharString> pt_denoiser_extensions; // Asked for by the optional denoiser plugin.
+ 	TightLocalVector<TightLocalVector<Queue>> queue_families;
+ 	TightLocalVector<VkQueueFamilyProperties> queue_family_properties;
+ 	RDD::Capabilities device_capabilities;
+diff --git a/servers/rendering/SCsub b/servers/rendering/SCsub
+index b7d8d26..dc44553 100644
+--- a/servers/rendering/SCsub
++++ b/servers/rendering/SCsub
+@@ -4,6 +4,7 @@ from misc.utility.scons_hints import *
+ Import("env")
+ 
+ env.add_source_files(env.servers_sources, "instance_uniforms.cpp")
++env.add_source_files(env.servers_sources, "pt_denoiser_plugin.cpp")
+ env.add_source_files(env.servers_sources, "renderer_canvas_cull.cpp")
+ env.add_source_files(env.servers_sources, "renderer_canvas_render.cpp")
+ env.add_source_files(env.servers_sources, "renderer_compositor.cpp")
+diff --git a/servers/rendering/pt_denoiser_api.h b/servers/rendering/pt_denoiser_api.h
+new file mode 100644
+index 0000000..d3e87ed
+--- /dev/null
++++ b/servers/rendering/pt_denoiser_api.h
+@@ -0,0 +1,132 @@
++/**************************************************************************/
++/*  pt_denoiser_api.h                                                     */
++/**************************************************************************/
++/* Plain C interface between the engine and an optional path tracing      */
++/* denoiser plugin. The plugin is a shared library the user builds and    */
++/* places in a "denoiser" folder next to the executable; the engine runs  */
++/* unchanged when it is absent. Vulkan handles cross as integers/pointers */
++/* so neither side needs the other's headers.                             */
++/**************************************************************************/
++
++#ifndef PT_DENOISER_API_H
++#define PT_DENOISER_API_H
++
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define PT_DENOISER_API_VERSION 1u
++#define PT_DENOISER_ENTRY_POINT "pt_denoiser_get_api"
++
++#if defined(_WIN32)
++#define PT_DENOISER_EXPORT __declspec(dllexport)
++#else
++#define PT_DENOISER_EXPORT __attribute__((visibility("default")))
++#endif
++
++/* Capability bits returned by init(). Zero means the plugin cannot run. */
++#define PT_DENOISER_CAP_RAY_RECONSTRUCTION 0x1u /* denoise at the render size */
++#define PT_DENOISER_CAP_UPSCALE 0x2u /* denoise while upscaling to a larger output */
++
++/* Device features the plugin needs enabled at device creation. */
++#define PT_DENOISER_FEATURE_BUFFER_DEVICE_ADDRESS 0x1u
++
++/* PtDenoiserFrame.flags */
++#define PT_DENOISER_FRAME_RESET 0x1u /* drop history: camera cut, new field, size or mode change */
++#define PT_DENOISER_FRAME_DEPTH_INVERTED 0x2u /* depth is reverse-Z (1 = near) */
++
++typedef void (*PtDenoiserVoidFunction)(void);
++/* vkGetInstanceProcAddr / vkGetDeviceProcAddr with the handles as pointers. */
++typedef PtDenoiserVoidFunction (*PtDenoiserGetInstanceProcAddr)(void *instance, const char *name);
++typedef PtDenoiserVoidFunction (*PtDenoiserGetDeviceProcAddr)(void *device, const char *name);
++
++typedef struct PtDenoiserDeviceInfo {
++	uint32_t struct_size;
++	uint32_t vulkan_api_version; /* instance API version */
++	void *instance; /* VkInstance */
++	void *physical_device; /* VkPhysicalDevice */
++	void *device; /* VkDevice */
++	PtDenoiserGetInstanceProcAddr get_instance_proc_addr;
++	PtDenoiserGetDeviceProcAddr get_device_proc_addr;
++	uint32_t features; /* PT_DENOISER_FEATURE_* enabled on the device */
++	uint32_t reserved;
++	const char *data_dir; /* writable per-user folder, UTF-8, exists */
++	const char *plugin_dir; /* folder holding the plugin, UTF-8 */
++} PtDenoiserDeviceInfo;
++
++typedef struct PtDenoiserImage {
++	uint64_t image; /* VkImage, 0 when not provided */
++	uint64_t view; /* VkImageView of the whole image */
++	uint32_t format; /* VkFormat */
++	uint32_t width;
++	uint32_t height;
++} PtDenoiserImage;
++
++/* One evaluation, recorded into command_buffer. Inputs are in
++ * VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL and the output in
++ * VK_IMAGE_LAYOUT_GENERAL; the engine places the barriers around the call.
++ * The plugin must leave the layouts as it found them. */
++typedef struct PtDenoiserFrame {
++	uint32_t struct_size;
++	uint32_t flags; /* PT_DENOISER_FRAME_* */
++	uint64_t view_key; /* stable per viewport/view: one history per key */
++	void *command_buffer; /* VkCommandBuffer, recording */
++
++	PtDenoiserImage color; /* noisy linear HDR radiance, render size */
++	PtDenoiserImage output; /* linear HDR result, output size, storage */
++	PtDenoiserImage depth; /* NDC depth, R32F, render size */
++	PtDenoiserImage motion; /* previous minus current position, UV units */
++	PtDenoiserImage diffuse_albedo;
++	PtDenoiserImage specular_albedo;
++	PtDenoiserImage normal_roughness; /* world-space normal xyz, roughness w */
++	PtDenoiserImage specular_motion; /* optional, image 0 when absent */
++
++	uint32_t render_width;
++	uint32_t render_height;
++	uint32_t output_width;
++	uint32_t output_height;
++
++	float jitter_x; /* sub-pixel camera jitter in render pixels */
++	float jitter_y;
++	float motion_scale_x; /* multiply motion by this to get pixels */
++	float motion_scale_y;
++
++	float world_to_view[16]; /* column-major, camera looks down -Z */
++	float view_to_clip[16]; /* column-major engine projection (OpenGL-style clip), without jitter */
++
++	float frame_time_ms;
++	uint32_t reserved;
++} PtDenoiserFrame;
++
++typedef struct PtDenoiserApi {
++	uint32_t struct_size;
++	uint32_t api_version; /* PT_DENOISER_API_VERSION the plugin was built against */
++	const char *name;
++
++	/* Instance extensions to enable; the engine enables those the loader has. */
++	uint32_t (*instance_extensions)(const char *const **r_names);
++	/* Device extensions to enable for this physical device. */
++	uint32_t (*device_extensions)(void *instance, void *physical_device, PtDenoiserGetInstanceProcAddr get_instance_proc_addr, const char *const **r_names);
++	uint32_t required_features; /* PT_DENOISER_FEATURE_* */
++
++	/* Called once after the device exists. Returns PT_DENOISER_CAP_* bits,
++	 * 0 when the plugin cannot run (r_message says why). */
++	uint32_t (*init)(const PtDenoiserDeviceInfo *info, const char **r_message);
++	/* Records one evaluation. Returns 0 on success. */
++	int32_t (*evaluate)(const PtDenoiserFrame *frame);
++	/* The view's buffers are gone; free its history. Called once no frame in
++	 * flight can still use it. */
++	void (*release_view)(uint64_t view_key);
++	/* Called before the device is destroyed. */
++	void (*shutdown)(void);
++} PtDenoiserApi;
++
++typedef const PtDenoiserApi *(*PtDenoiserGetApi)(uint32_t engine_api_version);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif // PT_DENOISER_API_H
+diff --git a/servers/rendering/pt_denoiser_plugin.cpp b/servers/rendering/pt_denoiser_plugin.cpp
+new file mode 100644
+index 0000000..9dbf0b0
+--- /dev/null
++++ b/servers/rendering/pt_denoiser_plugin.cpp
+@@ -0,0 +1,196 @@
++/**************************************************************************/
++/*  pt_denoiser_plugin.cpp                                                */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++
++#include "pt_denoiser_plugin.h"
++
++#include "core/config/project_settings.h"
++#include "core/io/dir_access.h"
++#include "core/io/file_access.h"
++#include "core/os/os.h"
++
++String PtDenoiserPlugin::get_plugin_folder() {
++	return OS::get_singleton()->get_executable_path().get_base_dir().path_join("denoiser");
++}
++
++String PtDenoiserPlugin::get_plugin_path() {
++#if defined(WINDOWS_ENABLED)
++	const char *file = "pt_denoiser.dll";
++#elif defined(MACOS_ENABLED)
++	const char *file = "pt_denoiser.dylib";
++#else
++	const char *file = "pt_denoiser.so";
++#endif
++	return get_plugin_folder().path_join(file);
++}
++
++String PtDenoiserPlugin::prepare_data_dir() {
++	// Per-user and writable: the plugin keeps its logs and any downloaded model files here.
++	const String dir = OS::get_singleton()->get_user_data_dir().path_join("denoiser");
++	if (!DirAccess::exists(dir)) {
++		DirAccess::make_dir_recursive_absolute(dir);
++	}
++	return dir;
++}
++
++void PtDenoiserPlugin::_fail(const String &p_message) {
++	status = STATUS_LOADED;
++	caps = 0;
++	message = p_message;
++	print_line(vformat("Path tracing denoiser plugin not used: %s", p_message));
++}
++
++void PtDenoiserPlugin::load() {
++	if (library != nullptr || OS::get_singleton() == nullptr) {
++		return;
++	}
++	// The plugin only serves the path tracer, a restart setting. This runs before the rendering server defines it, so read
++	// the project's value without the definition.
++	const ProjectSettings *settings = ProjectSettings::get_singleton();
++	const StringName enabled_setting = "rendering/pathtracing/enabled";
++	if (settings == nullptr || !settings->has_setting(enabled_setting) || !bool(settings->get_setting(enabled_setting))) {
++		return;
++	}
++	const String path = get_plugin_path();
++	if (!FileAccess::exists(path)) {
++		return;
++	}
++
++	void *handle = nullptr;
++	if (OS::get_singleton()->open_dynamic_library(path, handle) != OK || handle == nullptr) {
++		_fail("the library did not load");
++		return;
++	}
++	library = handle;
++
++	void *symbol = nullptr;
++	if (OS::get_singleton()->get_dynamic_library_symbol_handle(library, PT_DENOISER_ENTRY_POINT, symbol, true) != OK || symbol == nullptr) {
++		_fail("no " PT_DENOISER_ENTRY_POINT " entry point");
++		return;
++	}
++	const PtDenoiserApi *table = ((PtDenoiserGetApi)symbol)(PT_DENOISER_API_VERSION);
++	if (table == nullptr || table->struct_size < sizeof(PtDenoiserApi) || table->api_version != PT_DENOISER_API_VERSION ||
++			!table->init || !table->evaluate || !table->shutdown) {
++		_fail("the plugin was built for another interface version");
++		return;
++	}
++	api = table;
++	name = table->name ? String::utf8(table->name) : String("unnamed");
++	status = STATUS_LOADED;
++	message = "waiting for the rendering device";
++	print_verbose(vformat("Path tracing denoiser plugin loaded: %s (%s).", name, path));
++}
++
++void PtDenoiserPlugin::unload() {
++	if (library != nullptr) {
++		OS::get_singleton()->close_dynamic_library(library);
++		library = nullptr;
++	}
++	api = nullptr;
++}
++
++void PtDenoiserPlugin::get_instance_extensions(LocalVector<CharString> &r_names) {
++	if (api == nullptr || !api->instance_extensions) {
++		return;
++	}
++	const char *const *names = nullptr;
++	const uint32_t count = api->instance_extensions(&names);
++	for (uint32_t i = 0; names != nullptr && i < count; i++) {
++		if (names[i] != nullptr) {
++			r_names.push_back(CharString(names[i]));
++		}
++	}
++}
++
++bool PtDenoiserPlugin::claim_device(const void *p_owner) {
++	if (api == nullptr) {
++		return false;
++	}
++	if (device_owner == nullptr) {
++		device_owner = p_owner;
++	}
++	return device_owner == p_owner;
++}
++
++void PtDenoiserPlugin::get_device_extensions(void *p_instance, void *p_physical_device, PtDenoiserGetInstanceProcAddr p_get_instance_proc_addr, LocalVector<CharString> &r_names) {
++	if (api == nullptr || !api->device_extensions) {
++		return;
++	}
++	const char *const *names = nullptr;
++	const uint32_t count = api->device_extensions(p_instance, p_physical_device, p_get_instance_proc_addr, &names);
++	for (uint32_t i = 0; names != nullptr && i < count; i++) {
++		if (names[i] != nullptr) {
++			r_names.push_back(CharString(names[i]));
++		}
++	}
++}
++
++void PtDenoiserPlugin::device_created(const void *p_owner, const PtDenoiserDeviceInfo &p_info, const String &p_missing) {
++	if (api == nullptr || p_owner != device_owner) {
++		return;
++	}
++	if (!p_missing.is_empty()) {
++		_fail(vformat("the device lacks %s", p_missing));
++		return;
++	}
++	if ((api->required_features & ~p_info.features) != 0) {
++		_fail("the device lacks a required feature");
++		return;
++	}
++	const char *init_message = nullptr;
++	const uint32_t init_caps = api->init(&p_info, &init_message);
++	if ((init_caps & (PT_DENOISER_CAP_RAY_RECONSTRUCTION | PT_DENOISER_CAP_UPSCALE)) == 0) {
++		_fail(init_message ? String::utf8(init_message) : String("the plugin reported no capability"));
++		// init may have created state before failing.
++		api->shutdown();
++		return;
++	}
++	device = p_info.device;
++	caps = init_caps;
++	status = STATUS_READY;
++	message = init_message ? String::utf8(init_message) : String();
++	print_line(vformat("Path tracing denoiser plugin ready: %s%s", name, message.is_empty() ? String() : " (" + message + ")"));
++}
++
++void PtDenoiserPlugin::device_destroying(const void *p_owner) {
++	if (p_owner != device_owner) {
++		return;
++	}
++	if (api != nullptr && status == STATUS_READY) {
++		api->shutdown();
++	}
++	if (status == STATUS_READY) {
++		status = STATUS_LOADED;
++		message = "the rendering device is gone";
++	}
++	caps = 0;
++	device = nullptr;
++	device_owner = nullptr;
++}
+diff --git a/servers/rendering/pt_denoiser_plugin.h b/servers/rendering/pt_denoiser_plugin.h
+new file mode 100644
+index 0000000..3834c73
+--- /dev/null
++++ b/servers/rendering/pt_denoiser_plugin.h
+@@ -0,0 +1,90 @@
++/**************************************************************************/
++/*  pt_denoiser_plugin.h                                                  */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#pragma once
++
++#include "core/string/ustring.h"
++#include "core/templates/safe_refcount.h"
++#include "core/templates/local_vector.h"
++#include "servers/rendering/pt_denoiser_api.h"
++
++// Optional path tracing denoiser plugin. Loaded by the Vulkan context only when
++// the project enables the path tracer and <executable dir>/denoiser/ holds the
++// plugin library; otherwise every call here is a cheap no-op.
++class PtDenoiserPlugin {
++public:
++	enum Status {
++		STATUS_ABSENT = 0, // No plugin file (or path tracing off).
++		STATUS_LOADED = 1, // Loaded, but it cannot run on this device (see message).
++		STATUS_READY = 2, // Loaded and initialized on the rendering device.
++	};
++
++private:
++	static inline void *library = nullptr;
++	static inline const PtDenoiserApi *api = nullptr;
++	static inline Status status = STATUS_ABSENT;
++	static inline uint32_t caps = 0;
++	static inline String message;
++	static inline String name;
++	static inline const void *device_owner = nullptr;
++	static inline void *device = nullptr;
++	static inline SafeNumeric<uint32_t> reset_serial{ 0u };
++
++	static void _fail(const String &p_message);
++
++public:
++	static String get_plugin_folder();
++	static String get_plugin_path();
++	static String prepare_data_dir();
++
++	// Vulkan context: before the instance extensions are chosen / after the instance is gone.
++	static void load();
++	static void unload();
++	static void get_instance_extensions(LocalVector<CharString> &r_names);
++
++	// Vulkan device driver. Only the first device that claims the plugin gets it
++	// (the main rendering device; local devices never do).
++	static bool claim_device(const void *p_owner);
++	static void get_device_extensions(void *p_instance, void *p_physical_device, PtDenoiserGetInstanceProcAddr p_get_instance_proc_addr, LocalVector<CharString> &r_names);
++	static void device_created(const void *p_owner, const PtDenoiserDeviceInfo &p_info, const String &p_missing);
++	static void device_destroying(const void *p_owner);
++
++	static Status get_status() { return status; }
++	static uint32_t get_caps() { return caps; }
++	static const String &get_message() { return message; }
++	static const String &get_name() { return name; }
++	static bool is_loaded() { return api != nullptr; }
++	static bool is_ready() { return status == STATUS_READY; }
++	static const PtDenoiserApi *get_api() { return status == STATUS_READY ? api : nullptr; }
++
++	// Any thread: drop every view's history on its next evaluation (new field, loading screen).
++	static void request_reset() { reset_serial.increment(); }
++	static uint32_t get_reset_serial() { return reset_serial.get(); }
++};
+diff --git a/servers/rendering/renderer_rd/effects/pt_denoiser.cpp b/servers/rendering/renderer_rd/effects/pt_denoiser.cpp
+new file mode 100644
+index 0000000..fdca2fa
+--- /dev/null
++++ b/servers/rendering/renderer_rd/effects/pt_denoiser.cpp
+@@ -0,0 +1,231 @@
++/**************************************************************************/
++/*  pt_denoiser.cpp                                                       */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++
++#include "pt_denoiser.h"
++
++#include "core/config/project_settings.h"
++#include "servers/rendering/pt_denoiser_plugin.h"
++#include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
++
++using namespace RendererRD;
++
++// A camera that turns more than this between two frames, or moves further than
++// CUT_DISTANCE_METERS, has cut: the old history would smear across the new view.
++static constexpr real_t CUT_MIN_FORWARD_DOT = 0.5; // 60 degrees.
++static constexpr real_t CUT_DISTANCE_METERS = 4.0;
++
++PtDenoiserEffect::ViewData::~ViewData() {
++	free_data();
++}
++
++void PtDenoiserEffect::ViewData::free_data() {
++	if (view_key != 0) {
++		_queue_release(view_key);
++		view_key = 0;
++	}
++	has_history = false;
++}
++
++void PtDenoiserEffect::_queue_release(uint64_t p_view_key) {
++	MutexLock lock(release_mutex);
++	PendingRelease release;
++	release.view_key = p_view_key;
++	release.frame = current_frame;
++	pending_releases.push_back(release);
++}
++
++void PtDenoiserEffect::begin_frame(uint64_t p_frame) {
++	current_frame = p_frame;
++	MutexLock lock(release_mutex);
++	if (pending_releases.is_empty()) {
++		return;
++	}
++	const PtDenoiserApi *api = PtDenoiserPlugin::get_api();
++	const uint64_t delay = uint64_t(RD::get_singleton()->get_frame_delay()) + 1;
++	for (uint32_t i = 0; i < pending_releases.size();) {
++		if (p_frame >= pending_releases[i].frame + delay || p_frame < pending_releases[i].frame) {
++			if (api && api->release_view) {
++				api->release_view(pending_releases[i].view_key);
++			}
++			pending_releases.remove_at_unordered(i);
++		} else {
++			i++;
++		}
++	}
++}
++
++void PtDenoiserEffect::_callback(RenderingDeviceDriver *p_driver, RenderingDeviceDriver::CommandBufferID p_command_buffer, void *p_userdata) {
++	PtDenoiserFrame *p_frame = static_cast<PtDenoiserFrame *>(p_userdata);
++	const PtDenoiserApi *api = PtDenoiserPlugin::get_api();
++	if (api) {
++		p_frame->command_buffer = p_driver->command_buffer_get_native_handle(p_command_buffer);
++		const int32_t result = api->evaluate(p_frame);
++		if (result != 0) {
++			WARN_PRINT_ONCE(vformat("Path tracing denoiser plugin evaluation failed (%d).", result));
++		}
++	}
++}
++
++void PtDenoiserEffect::_fill_image(PtDenoiserImage &r_image, RID p_texture, const Size2i &p_size) {
++	RD *rd = RD::get_singleton();
++	r_image.image = rd->get_driver_resource(RD::DRIVER_RESOURCE_TEXTURE, p_texture);
++	r_image.view = rd->get_driver_resource(RD::DRIVER_RESOURCE_TEXTURE_VIEW, p_texture);
++	r_image.format = uint32_t(rd->get_driver_resource(RD::DRIVER_RESOURCE_TEXTURE_DATA_FORMAT, p_texture));
++	r_image.width = uint32_t(p_size.width);
++	r_image.height = uint32_t(p_size.height);
++}
++
++bool PtDenoiserEffect::_camera_cut(const Transform3D &p_prev, const Transform3D &p_cur) const {
++	const Vector3 prev_forward = -p_prev.basis.get_column(2).normalized();
++	const Vector3 cur_forward = -p_cur.basis.get_column(2).normalized();
++	if (prev_forward.dot(cur_forward) < CUT_MIN_FORWARD_DOT) {
++		return true;
++	}
++	return p_prev.origin.distance_to(p_cur.origin) > cut_distance;
++}
++
++static void pt_denoiser_store_matrix(float *r_dst, const Projection &p_matrix) {
++	for (int c = 0; c < 4; c++) {
++		for (int r = 0; r < 4; r++) {
++			r_dst[c * 4 + r] = float(p_matrix.columns[c][r]);
++		}
++	}
++}
++
++bool PtDenoiserEffect::evaluate(const Ref<RenderSceneBuffersRD> &p_render_buffers, const Parameters &p_params) {
++	const PtDenoiserApi *api = PtDenoiserPlugin::get_api();
++	ERR_FAIL_COND_V(p_render_buffers.is_null(), false);
++	if (!api) {
++		return false;
++	}
++	const uint32_t need_cap = p_params.mode == MODE_UPSCALE ? PT_DENOISER_CAP_UPSCALE : PT_DENOISER_CAP_RAY_RECONSTRUCTION;
++	if (!(PtDenoiserPlugin::get_caps() & need_cap)) {
++		return false;
++	}
++	// The plugin writes the output as a storage image and has one history per view.
++	if (!p_render_buffers->get_can_be_storage() || p_render_buffers->get_view_count() != 1) {
++		return false;
++	}
++	if (p_params.color.is_null() || p_params.output.is_null() || p_params.depth.is_null() || p_params.motion.is_null() ||
++			p_params.diffuse_albedo.is_null() || p_params.specular_albedo.is_null() || p_params.normal_roughness.is_null()) {
++		return false;
++	}
++
++	static const StringName scope = "pt_denoiser";
++	Ref<ViewData> view;
++	if (p_render_buffers->has_custom_data(scope)) {
++		view = p_render_buffers->get_custom_data(scope);
++	} else {
++		view.instantiate();
++		p_render_buffers->set_custom_data(scope, view);
++	}
++	if (view->view_key == 0) {
++		view->view_key = next_view_key++;
++		view->has_history = false;
++	}
++
++	const uint32_t reset_serial = PtDenoiserPlugin::get_reset_serial();
++	const bool reset = !view->has_history || view->mode != p_params.mode || view->render_size != p_params.render_size ||
++			view->output_size != p_params.output_size || view->reset_serial != reset_serial ||
++			view->last_frame + 1 != current_frame || // Skipped frames: raster fallback, path tracing toggled.
++			_camera_cut(view->cam_transform, p_params.cam_transform);
++	view->has_history = true;
++	view->mode = p_params.mode;
++	view->render_size = p_params.render_size;
++	view->output_size = p_params.output_size;
++	view->cam_transform = p_params.cam_transform;
++	view->reset_serial = reset_serial;
++	view->last_frame = current_frame;
++
++	PtDenoiserFrame *frame = &frame_ring[frame_ring_next];
++	frame_ring_next = (frame_ring_next + 1) % FRAME_RING_SIZE;
++	*frame = PtDenoiserFrame();
++	frame->struct_size = sizeof(PtDenoiserFrame);
++	frame->flags = (reset ? PT_DENOISER_FRAME_RESET : 0u) | (p_params.depth_inverted ? PT_DENOISER_FRAME_DEPTH_INVERTED : 0u);
++	frame->view_key = view->view_key;
++	_fill_image(frame->color, p_params.color, p_params.render_size);
++	_fill_image(frame->output, p_params.output, p_params.output_size);
++	_fill_image(frame->depth, p_params.depth, p_params.render_size);
++	_fill_image(frame->motion, p_params.motion, p_params.render_size);
++	_fill_image(frame->diffuse_albedo, p_params.diffuse_albedo, p_params.render_size);
++	_fill_image(frame->specular_albedo, p_params.specular_albedo, p_params.render_size);
++	_fill_image(frame->normal_roughness, p_params.normal_roughness, p_params.render_size);
++	if (p_params.specular_motion.is_valid()) {
++		_fill_image(frame->specular_motion, p_params.specular_motion, p_params.render_size);
++	}
++	frame->render_width = uint32_t(p_params.render_size.width);
++	frame->render_height = uint32_t(p_params.render_size.height);
++	frame->output_width = uint32_t(p_params.output_size.width);
++	frame->output_height = uint32_t(p_params.output_size.height);
++	frame->jitter_x = float(p_params.jitter.x);
++	frame->jitter_y = float(p_params.jitter.y);
++	// Motion is in UV units (previous minus current); the render size turns it into pixels.
++	frame->motion_scale_x = float(p_params.render_size.width);
++	frame->motion_scale_y = float(p_params.render_size.height);
++	pt_denoiser_store_matrix(frame->world_to_view, Projection(p_params.cam_transform.affine_inverse()));
++	pt_denoiser_store_matrix(frame->view_to_clip, p_params.cam_projection);
++	frame->frame_time_ms = p_params.frame_time_ms;
++
++	RD::CallbackResource resources[8];
++	uint32_t resource_count = 0;
++	const RID inputs[7] = { p_params.color, p_params.depth, p_params.motion, p_params.diffuse_albedo, p_params.specular_albedo, p_params.normal_roughness, p_params.specular_motion };
++	for (const RID &input : inputs) {
++		if (input.is_valid()) {
++			resources[resource_count].rid = input;
++			resources[resource_count].type = RD::CALLBACK_RESOURCE_TYPE_TEXTURE;
++			resources[resource_count].usage = RD::CALLBACK_RESOURCE_USAGE_TEXTURE_SAMPLE;
++			resource_count++;
++		}
++	}
++	resources[resource_count].rid = p_params.output;
++	resources[resource_count].type = RD::CALLBACK_RESOURCE_TYPE_TEXTURE;
++	resources[resource_count].usage = RD::CALLBACK_RESOURCE_USAGE_STORAGE_IMAGE_READ_WRITE;
++	resource_count++;
++
++	const Error err = RD::get_singleton()->driver_callback_add(_callback, frame, VectorView<RD::CallbackResource>(resources, resource_count));
++	if (err != OK) {
++		view->has_history = false;
++		return false;
++	}
++	return true;
++}
++
++PtDenoiserEffect::PtDenoiserEffect() {
++	singleton = this;
++	const real_t world_unit_scale = MAX(real_t(GLOBAL_GET("rendering/pathtracing/world_unit_scale")), real_t(1.0e-6));
++	cut_distance = CUT_DISTANCE_METERS / world_unit_scale;
++}
++
++PtDenoiserEffect::~PtDenoiserEffect() {
++	if (singleton == this) {
++		singleton = nullptr;
++	}
++}
+diff --git a/servers/rendering/renderer_rd/effects/pt_denoiser.h b/servers/rendering/renderer_rd/effects/pt_denoiser.h
+new file mode 100644
+index 0000000..fc7fb96
+--- /dev/null
++++ b/servers/rendering/renderer_rd/effects/pt_denoiser.h
+@@ -0,0 +1,132 @@
++/**************************************************************************/
++/*  pt_denoiser.h                                                         */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++
++#pragma once
++
++#include "core/math/projection.h"
++#include "core/math/transform_3d.h"
++#include "core/os/mutex.h"
++#include "core/templates/local_vector.h"
++#include "servers/rendering/pt_denoiser_api.h"
++#include "servers/rendering/renderer_rd/storage_rd/render_buffer_custom_data_rd.h"
++#include "servers/rendering/rendering_device.h"
++
++class RenderSceneBuffersRD;
++
++namespace RendererRD {
++
++// Runs the optional denoiser plugin (servers/rendering/pt_denoiser_plugin.h) inside the
++// path traced frame: records a driver callback that hands the plugin the native command
++// buffer and images. Only created when the plugin reported ready.
++class PtDenoiserEffect {
++public:
++	enum Mode {
++		MODE_NATIVE, // Denoise at the render size, straight after the trace.
++		MODE_UPSCALE, // Denoise while upscaling, in place of the temporal upscaler.
++	};
++
++	struct Parameters {
++		Mode mode = MODE_NATIVE;
++		RID color;
++		RID output;
++		RID depth;
++		RID motion;
++		RID diffuse_albedo;
++		RID specular_albedo;
++		RID normal_roughness;
++		RID specular_motion; // Optional.
++		Size2i render_size;
++		Size2i output_size;
++		Vector2 jitter; // Render pixels.
++		Transform3D cam_transform;
++		Projection cam_projection; // Without jitter.
++		bool depth_inverted = true;
++		float frame_time_ms = 0.0f;
++	};
++
++private:
++	class ViewData : public RenderBufferCustomDataRD {
++		GDCLASS(ViewData, RenderBufferCustomDataRD);
++
++	public:
++		uint64_t view_key = 0;
++		bool has_history = false;
++		Mode mode = MODE_NATIVE;
++		Size2i render_size;
++		Size2i output_size;
++		Transform3D cam_transform;
++		uint32_t reset_serial = 0;
++		uint64_t last_frame = 0;
++
++		virtual void configure(RenderSceneBuffersRD *p_render_buffers) override {}
++		virtual void free_data() override;
++		~ViewData();
++	};
++
++	struct PendingRelease {
++		uint64_t view_key = 0;
++		uint64_t frame = 0;
++	};
++
++	static inline PtDenoiserEffect *singleton = nullptr;
++	static inline Mutex release_mutex;
++	static inline LocalVector<PendingRelease> pending_releases;
++	static inline uint64_t current_frame = 0;
++	static inline uint64_t next_view_key = 1;
++
++	// The callbacks of a frame run when its draw graph is flushed, long before the
++	// ring wraps (one slot per evaluated view and frame). Static: a callback
++	// recorded in the last frame may run after the effect is gone.
++	static constexpr uint32_t FRAME_RING_SIZE = 32;
++	static inline PtDenoiserFrame frame_ring[FRAME_RING_SIZE] = {};
++	static inline uint32_t frame_ring_next = 0;
++	real_t cut_distance = 4.0;
++
++	static void _queue_release(uint64_t p_view_key);
++	static void _callback(RenderingDeviceDriver *p_driver, RenderingDeviceDriver::CommandBufferID p_command_buffer, void *p_userdata);
++	static void _fill_image(PtDenoiserImage &r_image, RID p_texture, const Size2i &p_size);
++	bool _camera_cut(const Transform3D &p_prev, const Transform3D &p_cur) const;
++
++public:
++	static bool is_available() { return singleton != nullptr; }
++
++	// Once per rendered frame: hands views that went away to the plugin after the
++	// frames that could still use their history have finished on the GPU.
++	void begin_frame(uint64_t p_frame);
++	// Records the evaluation. False when the inputs do not suit the plugin; the
++	// caller then takes its usual path.
++	bool evaluate(const Ref<RenderSceneBuffersRD> &p_render_buffers, const Parameters &p_params);
++
++	PtDenoiserEffect();
++	~PtDenoiserEffect();
++};
++
++} // namespace RendererRD
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+index 248151a..df2d050 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
+@@ -94,6 +94,7 @@
+ #include "render_forward_clustered_pt.h"
+ 
+ #include "core/config/project_settings.h"
++#include "servers/rendering/pt_denoiser_plugin.h"
+ #include "servers/rendering/renderer_rd/environment/fog.h"
+ #include "servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h"
+ #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
+@@ -143,6 +144,10 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 		return;
+ 	}
+ 
++	if (pt_denoiser) {
++		pt_denoiser->begin_frame(p_render_data->scene_data->frame_number);
++	}
++
+ 	scene_state.used_uniform_buffer_count = 0;
+ 
+ 	static const int texture_multisamples[RSE::VIEWPORT_MSAA_MAX] = { 1, 2, 4, 8 };
+@@ -255,6 +260,8 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 	// Set below and consumed by the sky block further down, which draws the real
+ 	// sky shader into the RT sky texture before the trace dispatch.
+ 	bool pt_sky_screen = false;
++	// The shader writes the Ray Reconstruction guides this frame.
++	bool dlss_rr_enabled = false;
+ 
+ 	const bool rt_available = rb_data.is_valid() && raytracing && raytracing->get_shader();
+ 	if (rt_available) {
+@@ -264,7 +271,7 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 		const bool volumetric_fog_enabled = rt_environment.is_valid() && environment_get_volumetric_fog_enabled(rt_environment);
+ 		rt_flags = SceneShaderRaytracing::compute_rt_flags(rt_environment, fog_enabled, volumetric_fog_enabled);
+ 
+-		const bool dlss_rr_enabled = (rt_flags & SceneShaderRaytracing::RT_FLAG_DLSS_RR_ENABLED) != 0;
++		dlss_rr_enabled = (rt_flags & SceneShaderRaytracing::RT_FLAG_DLSS_RR_ENABLED) != 0;
+ 		if (dlss_rr_enabled) {
+ 			raytracing->dlss_rr_ensure_buffers(rb.ptr());
+ 			using_depth_reconstruct = true;
+@@ -474,6 +481,9 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 		}
+ 	}
+ 
++	// Set when the denoiser plugin produced this frame's colour (it then replaces TAA or the temporal upscaler).
++	bool pt_denoised = false;
++
+ 	// Execute raytracing (replaces the opaque + motion vector pass). Without a built TLAS and its uniform set there is nothing valid to trace.
+ 	bool trace = rb_data.is_valid() && raytracing && raytracing->get_shader() && rt_state && rt_uniform_set.is_valid();
+ #ifdef RT_VALIDATION_ENABLED
+@@ -524,7 +534,17 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 			RD::get_singleton()->draw_command_end_label();
+ 		}
+ 
+-		raytracing->copy_output_texture(p_render_data);
++		// Ray Reconstruction at the render size writes the denoised linear radiance
++		// where the copy would have gone, ahead of the post-opaque effects.
++		if (pt_denoiser && dlss_rr_enabled && !using_upscaling && raytracing->dlss_rr_has_buffers(rb.ptr())) {
++			RD::get_singleton()->draw_command_begin_label("Path Tracing Denoiser");
++			RENDER_TIMESTAMP("Path Tracing Denoiser");
++			pt_denoised = _pt_denoise(p_render_data, RendererRD::PtDenoiserEffect::MODE_NATIVE, raytracing->rt_get_texture(rb.ptr()), rb->get_internal_texture(0), rb->get_internal_size(), time_step);
++			RD::get_singleton()->draw_command_end_label();
++		}
++		if (!pt_denoised) {
++			raytracing->copy_output_texture(p_render_data);
++		}
+ 	}
+ 
+ 	if (rt_state) {
+@@ -648,7 +668,16 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 			dlss_rr_guides.normal_roughness = raytracing->dlss_rr_get_normal_roughness(rb.ptr());
+ 			dlss_rr_guides.specular_motion_vectors = raytracing->dlss_rr_get_specular_motion_vectors(rb.ptr());
+ 		}
+-		_render_3d_upscaling(p_render_data, scale_type, using_taa, time_step, dlss_rr_guides);
++		// Ray Reconstruction while upscaling takes the temporal upscaler's place.
++		if (pt_denoiser && dlss_rr_enabled && scale_type == SCALE_3D_FSR2 && dlss_rr_guides.active && raytracing->rt_has_depth_texture(rb.ptr())) {
++			RD::get_singleton()->draw_command_begin_label("Path Tracing Denoiser Upscale");
++			RENDER_TIMESTAMP("Path Tracing Denoiser Upscale");
++			pt_denoised = _pt_denoise(p_render_data, RendererRD::PtDenoiserEffect::MODE_UPSCALE, rb->get_internal_texture(0), rb->get_upscaled_texture(0), rb->get_target_size(), time_step);
++			RD::get_singleton()->draw_command_end_label();
++		}
++		if (!pt_denoised) {
++			_render_3d_upscaling(p_render_data, scale_type, using_taa, time_step, dlss_rr_guides);
++		}
+ 	}
+ 
+ 	_debug_draw_cluster(rb);
+@@ -696,6 +725,34 @@ bool RenderForwardClusteredPT::pathtracing_is_used(RID p_env, RID p_viewport) co
+ 			!(raytracing && raytracing->shader && raytracing->shader->is_pipeline_unavailable());
+ }
+ 
++bool RenderForwardClusteredPT::_pt_denoise(const RenderDataRD *p_render_data, RendererRD::PtDenoiserEffect::Mode p_mode, RID p_color, RID p_output, const Size2i &p_output_size, double p_time_step) {
++	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
++	// The denoiser keeps the radiance linear HDR; a non-float colour buffer cannot hold it.
++	if (rb.is_null() || rb->get_base_data_format() != RD::DATA_FORMAT_R16G16B16A16_SFLOAT || !rb->has_velocity_buffer(false)) {
++		return false;
++	}
++	const RenderSceneDataRD *scene_data = p_render_data->scene_data;
++	RendererRD::PtDenoiserEffect::Parameters params;
++	params.mode = p_mode;
++	params.color = p_color;
++	params.output = p_output;
++	params.depth = raytracing->rt_get_depth_texture(rb.ptr());
++	params.motion = rb->get_velocity_buffer(false);
++	params.diffuse_albedo = raytracing->dlss_rr_get_diffuse_albedo(rb.ptr());
++	params.specular_albedo = raytracing->dlss_rr_get_specular_albedo(rb.ptr());
++	params.normal_roughness = raytracing->dlss_rr_get_normal_roughness(rb.ptr());
++	params.specular_motion = raytracing->dlss_rr_get_specular_motion_vectors(rb.ptr());
++	params.render_size = rb->get_internal_size();
++	params.output_size = p_output_size;
++	// Same pixel jitter the temporal upscalers take.
++	params.jitter = scene_data->taa_jitter * Vector2(rb->get_internal_size()) * 0.5f;
++	params.cam_transform = scene_data->cam_transform;
++	params.cam_projection = scene_data->cam_projection;
++	params.depth_inverted = true; // Reverse-Z.
++	params.frame_time_ms = float(p_time_step * 1000.0);
++	return pt_denoiser->evaluate(rb, params);
++}
++
+ bool RenderForwardClusteredPT::_setup_rt() {
+ 	if (!RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE)) {
+ 		WARN_PRINT_ONCE("Raytracing not supported on this device.");
+@@ -714,6 +771,13 @@ bool RenderForwardClusteredPT::_setup_rt() {
+ 			rt_defines += "\n#define USE_RADIANCE_OCTMAP_ARRAY \n";
+ 		}
+ 		raytracing->shader->init(rt_defines);
++
++		// Ray Reconstruction is offered only when the optional plugin initialized on this device.
++		const bool rr_ready = PtDenoiserPlugin::is_ready() && (PtDenoiserPlugin::get_caps() & PT_DENOISER_CAP_RAY_RECONSTRUCTION);
++		SceneShaderRaytracing::set_ray_reconstruction_available(rr_ready);
++		if (rr_ready) {
++			pt_denoiser = memnew(RendererRD::PtDenoiserEffect);
++		}
+ 	}
+ 
+ 	if (!fog_shadows) {
+@@ -994,6 +1058,9 @@ RenderForwardClusteredPT::~RenderForwardClusteredPT() {
+ 	if (fog_shadows) {
+ 		memdelete(fog_shadows);
+ 	}
++	if (pt_denoiser) {
++		memdelete(pt_denoiser);
++	}
+ 	if (raytracing) {
+ 		memdelete(raytracing);
+ 	}
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.h b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.h
+index c88127f..6997209 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.h
+@@ -33,6 +33,7 @@
+ #include "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h"
+ #include "servers/rendering/renderer_rd/forward_clustered/render_raytracing.h"
+ #include "servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.h"
++#include "servers/rendering/renderer_rd/effects/pt_denoiser.h"
+ 
+ namespace RendererSceneRenderImplementation {
+ 
+@@ -45,6 +46,8 @@ class RenderForwardClusteredPT : public RenderForwardClustered {
+ 
+ 	RenderRaytracing *raytracing = nullptr;
+ 	RTFogShadows *fog_shadows = nullptr;
++	// Only exists while the optional denoiser plugin is ready.
++	RendererRD::PtDenoiserEffect *pt_denoiser = nullptr;
+ 
+ 	RID rt_capture_framebuffer;
+ 	LocalVector<RTCaptureRequest> rt_capture_requests;
+@@ -59,6 +62,7 @@ class RenderForwardClusteredPT : public RenderForwardClustered {
+ 	bool _preload_rt_capture_pipeline(const GeometryInstanceSurfaceDataCache *p_surface_cache, RTVertexCapture::Mode p_mode);
+ 	void _update_rt_capture_preloads();
+ 	void _age_out_motion_vectors(const RenderDataRD *p_render_data);
++	bool _pt_denoise(const RenderDataRD *p_render_data, RendererRD::PtDenoiserEffect::Mode p_mode, RID p_color, RID p_output, const Size2i &p_output_size, double p_time_step);
+ 	void _update_pt_volumetric_fog(RenderDataRD *p_render_data, RTViewportState *p_rt_state, uint32_t p_directional_light_count, uint32_t p_positional_light_count);
+ 
+ protected:
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index 48eb71b..9b1eaeb 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -36,6 +36,7 @@
+ #include "core/object/class_db.h"
+ #include "core/os/os.h"
+ #include "core/variant/typed_array.h"
++#include "servers/rendering/pt_denoiser_plugin.h"
+ #include "servers/rendering/rendering_device.h"
+ #include "servers/rendering/rendering_server_types.h"
+ #include "servers/rendering/shader_language.h"
+@@ -2251,6 +2252,21 @@ void RenderingServer::get_argument_options(const StringName &p_function, int p_i
+ }
+ #endif
+ 
++Dictionary RenderingServer::get_pathtracing_denoiser_status() const {
++	Dictionary status;
++	const uint32_t caps = PtDenoiserPlugin::is_ready() ? PtDenoiserPlugin::get_caps() : 0;
++	status["status"] = int(PtDenoiserPlugin::get_status());
++	status["ray_reconstruction"] = (caps & PT_DENOISER_CAP_RAY_RECONSTRUCTION) != 0;
++	status["upscale"] = (caps & PT_DENOISER_CAP_UPSCALE) != 0;
++	status["name"] = PtDenoiserPlugin::get_name();
++	status["message"] = PtDenoiserPlugin::get_message();
++	return status;
++}
++
++void RenderingServer::pathtracing_denoiser_reset() {
++	PtDenoiserPlugin::request_reset();
++}
++
+ void RenderingServer::_bind_methods() {
+ 	BIND_CONSTANT(RSE::NO_INDEX_ARRAY);
+ 	BIND_CONSTANT(RSE::ARRAY_WEIGHTS_SIZE);
+@@ -3618,6 +3634,8 @@ void RenderingServer::_bind_methods() {
+ 	BIND_ENUM_CONSTANT(RSE::RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION);
+ 
+ 	ClassDB::bind_method(D_METHOD("get_rendering_not_ready_reasons"), &RenderingServer::get_rendering_not_ready_reasons);
++	ClassDB::bind_method(D_METHOD("get_pathtracing_denoiser_status"), &RenderingServer::get_pathtracing_denoiser_status);
++	ClassDB::bind_method(D_METHOD("pathtracing_denoiser_reset"), &RenderingServer::pathtracing_denoiser_reset);
+ 	BIND_BITFIELD_FLAG(RSE::RENDERING_NOT_READY_PIPELINE_COMPILATION);
+ 	BIND_BITFIELD_FLAG(RSE::RENDERING_NOT_READY_RT_SHADER_COMPILATION);
+ 	BIND_BITFIELD_FLAG(RSE::RENDERING_NOT_READY_RT_PENDING_SURFACES);
+diff --git a/servers/rendering/rendering_server.h b/servers/rendering/rendering_server.h
+index 61cb6bc..aa4e3f6 100644
+--- a/servers/rendering/rendering_server.h
++++ b/servers/rendering/rendering_server.h
+@@ -1010,6 +1010,11 @@ public:
+ 	// Why the last drawn frame may differ from a fully converged one; empty when output is final.
+ 	virtual BitField<RSE::RenderingNotReadyReason> get_rendering_not_ready_reasons() = 0;
+ 
++	// Optional path tracing denoiser plugin: status, capabilities, name and why it is not used.
++	Dictionary get_pathtracing_denoiser_status() const;
++	// Drops the denoiser history of every view on its next frame (new field, loading screen).
++	void pathtracing_denoiser_reset();
++
+ 	virtual String get_video_adapter_name() const = 0;
+ 	virtual String get_video_adapter_vendor() const = 0;
+ 	virtual RenderingDeviceEnums::DeviceType get_video_adapter_type() const = 0;
+-- 
+2.56.1
+
