@@ -58,6 +58,7 @@ public static class FieldLights
         scale = dimmerScale;
         fieldBoost = 1;
         nightLamps = 0;
+        SetLamps(null);
         int n = Math.Min(set?.Lights.Count ?? 0, MaxLights);
         if (set != null && set.Lights.Count > MaxLights) GD.PushWarning($"field lights: {set.Lights.Count} lights, using the first {MaxLights}");
         current = set;
@@ -72,7 +73,10 @@ public static class FieldLights
     /// <paramref name="set"/>: only when it is still the current one (a field leaving after the next one's Add keeps that).</summary>
     public static void Clear(FieldLightSet set = null)
     {
-        if (set == null || current == set) current = null;
+        if (set != null && current != set) return;
+        current = null;
+        lampsOn = false;
+        PublishLampDim();
     }
 
     /// <summary>Starts an effect light at a client-space place (CLightEffect, FieldLightSet.StartEffect); null when the field has
@@ -111,6 +115,7 @@ public static class FieldLights
         int n = Math.Min(current.Lights.Count, MaxLights);
         for (int i = 0; i < n; i++) PutLight(i, current.Lights[i], scale * (current.Lights[i].Night ? nightLamps : fieldBoost));
         Refresh();
+        PublishLampDim();
     }
 
     /// <summary>Sets the field's own lights' extra dimmer factor (<see cref="fieldBoost"/>) and the night lamp lights'
@@ -121,6 +126,55 @@ public static class FieldLights
         fieldBoost = boost;
         nightLamps = night;
         Rescale(scale);
+    }
+
+    /// <summary>The raster's lamp lights (LampGrid, ms2_lamps.gdshaderinc) as last set: on while a field's grid has any.</summary>
+    static bool lampsOn;
+    static float lampDimShown;
+    static readonly StringName lampTableName = "ms2_lamp_table", lampGridName = "ms2_lamp_grid", lampCellsName = "ms2_lamp_cells",
+        lampDimName = "ms2_lamp_dim";
+
+    /// <summary>The raster lamp grid of the field's lamps and glowing objects the field's own lights leave
+    /// (<see cref="NightLamps.Free"/>): built before the field's draws, which then take no night lamp rows
+    /// (<see cref="FieldLightSet.LampsByGrid"/>).</summary>
+    public static LampGrid LampsFor(FieldLightSet set, System.Collections.Generic.IReadOnlyList<NightLamps.Lamp> lamps) =>
+        LampGrid.Build(NightLamps.Free(set, lamps ?? Array.Empty<NightLamps.Lamp>()));
+
+    /// <summary>Sets the raster's lamp lights to <paramref name="grid"/> (null or none: off), once per field after
+    /// <see cref="Add"/>: the lamp table (a column a lamp, two rows) and the grid as textures, the grid's place. Their
+    /// strength follows the night share (<see cref="SetDayNight"/>); nothing is set per frame.</summary>
+    public static void SetLamps(LampGrid grid)
+    {
+        lampsOn = grid != null && grid.Lights.Count > 0;
+        if (lampsOn)
+        {
+            int n = grid.Lights.Count;
+            var table = new float[n * 2 * 4];
+            for (int i = 0; i < n; i++)
+            {
+                var l = grid.Lights[i];
+                int a = i * 4, b = (n + i) * 4;
+                table[a] = (float)l.At.X; table[a + 1] = (float)l.At.Y; table[a + 2] = (float)l.At.Z; table[a + 3] = l.Range;
+                table[b] = l.R; table[b + 1] = l.G; table[b + 2] = l.B; table[b + 3] = l.Size;
+            }
+            var bytes = new byte[table.Length * 4];
+            Buffer.BlockCopy(table, 0, bytes, 0, bytes.Length);
+            RenderingServer.GlobalShaderParameterSet(lampTableName, ImageTexture.CreateFromImage(Image.CreateFromData(n, 2, false, Image.Format.Rgbaf, bytes)));
+            RenderingServer.GlobalShaderParameterSet(lampGridName,
+                ImageTexture.CreateFromImage(Image.CreateFromData(grid.Nx, grid.Nz, false, Image.Format.Rgba8, grid.Cells)));
+            RenderingServer.GlobalShaderParameterSet(lampCellsName, new Vector3(grid.X0, grid.Z0, 1f / grid.Cell));
+        }
+        PublishLampDim();
+    }
+
+    /// <summary>The lamps' strength: the night share times the HDR light scale to the power 2.2 (the tracer's lamps,
+    /// NightLamps.Power); 0 by day or without lamps, which skips them in the shader. Set only when it changed.</summary>
+    static void PublishLampDim()
+    {
+        float d = lampsOn && nightLamps > 0 ? MathF.Pow(scale * nightLamps, 2.2f) : 0f;
+        if (d == lampDimShown) return;
+        lampDimShown = d;
+        RenderingServer.GlobalShaderParameterSet(lampDimName, d);
     }
 
     /// <summary>The own character's night light (our addition, DayNight.OwnLight; ms2_lights.gdshaderinc's ms2_own_light): its own

@@ -316,6 +316,14 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 foreach (var _ in fb.AddNightLamps(map.Entities, traced)) await Budget();
                 GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
             }
+            // the raster's lamp lights (the cycle's, not the tracer's: it lights the lamps itself): each pixel takes the lamps
+            // nearest it (LampGrid), the field's draws none of the night lamp rows; set after the lights (FieldLights.SetLamps)
+            lampGrid = dayNightHere && !traced && fb.Lamps != null ? FieldLights.LampsFor(fb.Lights, fb.Lamps) : null;
+            if (lampGrid != null)
+            {
+                fb.Lights.LampsByGrid = lampGrid.Lights.Count > 0;
+                GD.Print($"MS2Godot lamp grid: {lampGrid.Lights.Count} lamps ({lampGrid.Dropped} without a known emission), {lampGrid.Nx}x{lampGrid.Nz} cells of {lampGrid.Cell:0}");
+            }
             ptLamps = traced ? Ms2.Formats.World.NightLamps.Traced(fb.Lights, fb.Lamps, FieldLights.TracedLampCap) : null;
             if (traced)
             {
@@ -413,6 +421,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         BuildEnvironment(map, fieldName, hdrOn);
         await Budget();
         GD.Print($"MS2Godot lights: {FieldLights.Add(fb.Lights, Ms2.Formats.Options.GraphicGates.LightDimmerScale(hdrOn))}, {fb.LightMaskedDraws} draws masked");
+        FieldLights.SetLamps(lampGrid);
         StartDayNight();
         await Budget();
         Movement.MoveProof.Effects = (packs, builder);   // the scripted run's fx step
@@ -792,6 +801,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     }
 
     FieldLightSet lightSet;         // this field's lights (FieldLights.Add), dropped when it leaves
+    Ms2.Formats.World.LampGrid lampGrid;   // this field's raster lamp lights (FieldLights.SetLamps)
     Viewport rasterSource;          // the viewport whose size_changed moves the projection window, while connected
     readonly NifCache.Lease models = new();   // the field's hold on the cached models it built from (NifCache)
     /// <summary>The field's hold on the cached models it uses (its build's and its effects'), released as it leaves the tree.</summary>

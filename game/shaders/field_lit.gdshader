@@ -40,6 +40,7 @@
 // MS2GlassMaterial turns that specular into opacity too (see fragment()).
 shader_type spatial;
 #include "res://shaders/ms2_lights.gdshaderinc"
+#include "res://shaders/ms2_lamps.gdshaderinc"
 #include "res://shaders/ms2_fog.gdshaderinc"
 // Culling from the mesh's NiStencilProperty draw mode (ModelMesh.DrawMode, ModelBuilder.FieldShader), as NiDX9RenderState
 // maps it (NiDX9RenderState::ApplyStencil, NiDX9RenderState.cpp:592, mapping :380-389, left-handed off): DRAW_BOTH = no culling, DRAW_CW = the front faces, DRAW_CCW and
@@ -461,6 +462,20 @@ void fragment() {
 		}
 	}
 #endif
+#endif
+#if defined(LIT) && !defined(ADD)
+	// the lamps (ms2_lamps.gdshaderinc, at night only): their light on the albedo the traced form takes (above), added in
+	// linear light to the client's colour as the tracer adds its lamps, the same in and out of the sun's shadow
+	if (ms2_lamp_dim > 0.0) {
+		vec3 lamp = ms2_lamps(world_pos, normalize(world_normal));
+		if (any(greaterThan(lamp, vec3(0.0)))) {
+			vec3 lw = ms2_ambient + ms2_sun_color;
+			vec3 lm = mix(dif, (ms2_ambient * amb + ms2_sun_color * dif) / max(lw, vec3(1e-4)), step(vec3(1e-4), lw));
+			vec3 lamp_lit = clamp(ms2_lamp_lin(lm * t.rgb), 0.0, 1.0) * lamp;
+			c = ms2_lamp_gamma(ms2_lamp_lin(c) + lamp_lit);
+			c0 = ms2_lamp_gamma(ms2_lamp_lin(c0) + lamp_lit);
+		}
+	}
 #endif
 	if (has_glow) {
 		vec3 g = texture(glow_tex, glow_uv).rgb;
