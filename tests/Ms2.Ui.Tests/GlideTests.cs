@@ -293,7 +293,7 @@ public class GlideDataTests
         var missing = items.Where(i => i.GlideItemId == 0 || glides.Find(i.GlideItemId) == null).Select(i => $"{i.Id}->{i.GlideItemId}").ToList();
         Assert.That(missing, Is.Empty, "glide items without a row");
 
-        var tables = new GameTables(p, "en");
+        var tables = GameTables.Shared(p, "en");
         var w = new SlotWorld { Tables = tables.Skills };
         var badSkills = new List<string>();
         foreach (var item in items)
@@ -337,7 +337,7 @@ public class GlideDataTests
     public void Gms2GlideItemsResolveRowsWithScaledMotionAndPassCastGate()
     {
         var p = Packs();
-        var tables = new GameTables(p, "en");
+        var tables = GameTables.Shared(p, "en");
         var glides = GlideDataTable.Load(p);
         var balloon = tables.Items.Get(40400001);
         var eagle = tables.Items.Get(40400002);

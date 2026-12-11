@@ -19,7 +19,7 @@ public class ItemMarketCategoryTests
     public void EveryItemKeepsItsBlackMarketCategoryText()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         int withCategory = 0, without = 0, checkedItems = 0;
         var bad = new List<string>();
         foreach (var (id, env) in ItemSweep.Environments(packs))

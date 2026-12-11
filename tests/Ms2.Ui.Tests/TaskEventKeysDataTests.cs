@@ -10,7 +10,7 @@ public class TaskEventKeysDataTests
 {
     static readonly PerDataSet<GameTables> tablesBySet = new();
 
-    static GameTables Tables() => tablesBySet.Value ??= new GameTables(TestData.Packs(DataSets.Dir()), "en");
+    static GameTables Tables() => tablesBySet.Value ??= GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
 
     /// <summary>The GMS2 table has the three NPC keys; the KMS restore has Goldus's and lacks Pesca's (the line shows empty there, as the client's
     /// GetStringByKey of a missing key does), so only the keys present are asserted.</summary>

@@ -12,7 +12,7 @@ public partial class GameMenuTests
     [GameData]
     public void TheClosedSeasonBoxKeyResolvesToText()
     {
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         Assert.That(tables.Common(FieldShortcuts.PvpArenaClosedKey), Is.Not.Null.And.Not.Empty.And.Not.EqualTo(FieldShortcuts.PvpArenaClosedKey));
     }
 }

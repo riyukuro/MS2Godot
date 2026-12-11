@@ -22,7 +22,7 @@ public class SkillTableTests
         var d = DataSets.Dir();
         var p = packs = new PackSet(d);
         gms2 = JobTable.IsCodeShape(GameStrings.Parse(p.Read("Xml", "table/job.xml")).Root);
-        return tables = new GameTables(p, "en");
+        return tables = GameTables.Shared(p, "en");
     }
 
     /// <summary>The packs <see cref="Tables"/> reads, for the tests that read a raw table row beside the tables.</summary>

@@ -44,7 +44,7 @@ public class QuestDialogChapterTextTests
         var src = TestData.Movies(packs);
         var (rt, p) = src.Open(c.Movie, r => { r.Budget = 20_000_000; r.FixedWallClock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc); });
         p.StageW = 1920; p.StageH = 1080;
-        var h = new UiHost(p, c, new UiModel(new GameTables(packs, "en"))) { Folder = new Folder(), ClientStageW = 1920, ClientStageH = 1080 };
+        var h = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en"))) { Folder = new Folder(), ClientStageW = 1920, ClientStageH = 1080 };
         Assert.DoesNotThrow(() =>
         {
             Assert.That(h.Load(), Is.True, string.Join("; ", rt.Errors));

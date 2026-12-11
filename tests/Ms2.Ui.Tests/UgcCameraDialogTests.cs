@@ -60,7 +60,7 @@ public class UgcCameraDialogTests
         r.C.MinSize = k.Int("UGCCameraMinSize", 160);
         r.C.MaxSize = k.Int("UGCCameraMaxSize", 640);
         r.C.PreviewTime = k.Int("UGCCameraSnapshotPreviewTime", 3000);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         r.Frame = () => p.Tick();

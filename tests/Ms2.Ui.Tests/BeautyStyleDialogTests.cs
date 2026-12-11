@@ -59,7 +59,7 @@ public class BeautyStyleDialogTests
         public Rig(bool load = true)
         {
             Packs();
-            var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             C.Customize = Cu;
             C.Send = Sent.Add;
             C.ShowData = Boxes.Add;
@@ -114,7 +114,7 @@ public class BeautyStyleDialogTests
     public void TheConstantsComeFromTheTable()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         // each the data's own row (KMS2: 330, 1, 30, 5; GMS2: the NA price 980 and a max of 0, no slot to buy)
         long Want(string key, long fallback) => ClientConstantsTests.TableValue(packs, key) is { } v ? long.Parse(v, CultureInfo.InvariantCulture) : fallback;
         Assert.That(t.BeautyStyleExpandSlotPrice, Is.EqualTo(Want("BeautyStyleExpandSlotPrice", 790)));

@@ -58,7 +58,7 @@ public class PetCollectEventPlacesTests
     public void CollectTooltipShowsEventCapturePlacesFromPacketAndOmitsThemWhenInactive()
     {
         LoadPacks();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         model.Features.Add(0x8d);
 

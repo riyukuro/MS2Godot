@@ -48,7 +48,7 @@ public class SkillCompactControlTests
     static Rig Load()
     {
         var w = new Rig();
-        w.Model = new UiModel(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
+        w.Model = new UiModel(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
         w.Model.Keys = new KeyTable(Packs(), "en");
         w.Model.Keys.KeyBindingChanged += w.Bound.Add;
         var t = w.Model.Tables.Skills;

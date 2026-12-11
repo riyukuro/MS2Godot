@@ -52,7 +52,7 @@ public class ItemBillboardDialogTests
     {
         var (packs, src) = Data(set);
         var r = new Rig();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         r.C = new ItemBillboardDialogController
         {
             Send = r.Sent.Add,
@@ -215,7 +215,7 @@ public class ItemBillboardDialogTests
     {
         var (packs, _) = Data(set);
         var banners = new List<string>();
-        var c = new ItemBillboardDialogController { Tables = new GameTables(packs, "en"), Banner = banners.Add };
+        var c = new ItemBillboardDialogController { Tables = GameTables.Shared(packs, "en"), Banner = banners.Add };
         Assert.That(c.OnPacket(new ItemBillboardMessage.InstallResult(0)), Is.False);
         Assert.That(banners, Has.Count.EqualTo(1));
         Assert.That(banners[0], Is.Not.Empty.And.Not.Contains("s_special_item_billboard"), "the result text from the string table");
@@ -228,7 +228,7 @@ public class ItemBillboardDialogTests
     public void Card_names_the_first_sub_job_of_the_job_group(string set)
     {
         var (packs, _) = Data(set);
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var r = Open(set, c => { c.JobName = null; c.Tables = t; c.OnPacket(new ItemBillboardMessage.Info(Card())); });
         var customer = r.Child("customerMovie", r.Child("m_content"));
         int sub = t.Skills.Jobs.GetSubJob1(10);

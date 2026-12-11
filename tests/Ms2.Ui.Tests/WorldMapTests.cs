@@ -77,13 +77,13 @@ public partial class WorldMapTests
             meta = FieldMeta.Load(packs);
             npcs = new Ms2.Formats.World.NpcTable(packs);
             rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs));
-            var names = new GameTables(packs, "en");
+            var names = GameTables.Shared(packs, "en");
             table = WorldMapTable.Load(packs, names.MapName, id => meta.ParentFields.TryGetValue(id, out int p) ? p : null);
         }
         return packs;
     }
 
-    static UiModel NewModel() => new(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
+    static UiModel NewModel() => new(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
 
     const uint Tria = 2000001;
 

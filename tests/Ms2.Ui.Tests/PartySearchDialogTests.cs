@@ -27,7 +27,7 @@ public class PartySearchDialogTests
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
-        return tables ??= new GameTables(packs, "en");
+        return tables ??= GameTables.Shared(packs, "en");
     }
 
     static void Open(UiController c)

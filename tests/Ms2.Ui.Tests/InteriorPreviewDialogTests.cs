@@ -69,7 +69,7 @@ public class InteriorPreviewDialogTests
     public void ARealPackageListsItsCubesOnceEachWithTheRowCountAndTheCloseReleasesThem(string set)
     {
         var (packs, src) = Data();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var reader = new UgcMapPackages(packs);
         var items = RealPackages(packs, tables, reader);
         Assert.That(items, Is.Not.Empty, "a UGCMapPackage item whose package has cubes");
@@ -131,7 +131,7 @@ public class InteriorPreviewDialogTests
     public void TheMeratMarketPreviewTakesTheItemIdTextOfAPackageItem(string set)
     {
         var (packs, src) = Data();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var reader = new UgcMapPackages(packs);
         var data = RealPackages(packs, tables, reader).First();
         var opened = new List<int>();

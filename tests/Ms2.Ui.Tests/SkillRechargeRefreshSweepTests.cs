@@ -15,7 +15,7 @@ public class SkillRechargeRefreshSweepTests
     [Test, GameData]
     public void EveryChargeSkillsUseQueuesTheSlotRefresh()
     {
-        var skills = new GameTables(TestData.Packs(DataSets.Dir()), "en").Skills.Skills;
+        var skills = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").Skills.Skills;
         var c = new SkillCooltimes(skills.GetSkillData);
         var flags = new List<int>();
         c.SlotRefresh += flags.Add;

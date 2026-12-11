@@ -64,7 +64,7 @@ public class UgcItemEditDialogTests
         public Rig(bool load = true)
         {
             Packs();
-            var tables = new GameTables(packs, "en");
+            var tables = GameTables.Shared(packs, "en");
             var model = new UiModel(tables) { HasLocalPlayer = true };
             model.Player.Mesos = 1_000_000;
             M = new UgcManager(Fs, tables)
@@ -535,7 +535,7 @@ public class UgcItemEditDialogTests
     [GameData]
     [Test] public void TheNameLimitsComeFromTheConstants() {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var k = FeatureElements.Constants(packs);
         Assert.That(t.UgcNameLengthMin, Is.EqualTo(k.Int("UgcNameLengthMin", 3)));
         Assert.That(t.UgcNameLengthMax, Is.EqualTo(k.Int("UgcNameLengthMax", 14)));

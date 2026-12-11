@@ -38,7 +38,7 @@ public class ItemLulluBoxDialogTests
     public void EveryLulluItemNamesItsKeyAndBoxTagsAndListsItsPreview()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         int items = 0, simple = 0, withPrice = 0, previewed = 0;
         var bad = new List<string>();
         foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
@@ -84,7 +84,7 @@ public class ItemLulluBoxDialogTests
 
         public Rig(int itemId)
         {
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Data = Model.Tables.Items.Get(itemId);
             KeyTag = ItemTags.ByName(Data.FunctionXmlString("keyItemTag"));
             BoxTag = ItemTags.ByName(Data.FunctionXmlString("boxItemTag"));
@@ -123,7 +123,7 @@ public class ItemLulluBoxDialogTests
     static int FindLullu(string function, bool needPrice = false)
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
             if (t.Items.Get(id) is { } d && d.FunctionName == function && ItemTags.ByName(d.FunctionXmlString("keyItemTag")) != 0
                 && (!needPrice || d.HasFunctionXmlKey("boxPrice") && d.FunctionXmlInt("boxPrice") >= 0))
@@ -265,7 +265,7 @@ public class ItemLulluBoxDialogTests
     public void OnlyASimpleBoxWithItsStyleShopButtonOnAsksForTheStyleShop()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         int items = 0, shown = 0;
         var bad = new List<string>();
         foreach (int id in ItemFunctionSweepTests.ItemIds(packs))

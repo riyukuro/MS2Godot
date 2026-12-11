@@ -45,7 +45,7 @@ public class TextLinkTests
         if (packs == null)
         {
             packs = TestData.Packs(DataSets.Dir());
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         return packs;
     }

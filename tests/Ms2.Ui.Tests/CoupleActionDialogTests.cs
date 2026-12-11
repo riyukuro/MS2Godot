@@ -46,7 +46,7 @@ public class CoupleActionDialogTests
         var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
     }
 
     static Rig Load(Action<Rig> setup)

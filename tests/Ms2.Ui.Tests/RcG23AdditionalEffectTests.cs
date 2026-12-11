@@ -19,7 +19,7 @@ public class RcG23AdditionalEffectTests
     public void TheKmsAdditionalKeepsItsLevel()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var g = new GameTables(packs, "en");
+        var g = GameTables.Shared(packs, "en");
         var lv = g.Additional.GetLevel(100000001, 1);
         Assert.That(lv, Is.Not.Null, "kms additional/1000.xml 100000001 level 1");
         Assert.That(lv.DurationTick, Is.EqualTo(600000u));
@@ -31,7 +31,7 @@ public class RcG23AdditionalEffectTests
     public void TheGms2AdditionalEffectAndItsTextLoad()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var g = new GameTables(packs, "en");
+        var g = GameTables.Shared(packs, "en");
         var lv = g.Additional.GetLevel(100000001, 1);
         Assert.That(lv, Is.Not.Null, "gms/additionaleffect/100000001.xml level 1");
         Assert.That(lv.DurationTick, Is.EqualTo(600000u), "BasicProperty durationTick=\"600000\"");

@@ -28,7 +28,7 @@ public class RewardNotifyTests
 
     static (UiHost Host, RewardNotifyController C, Player P) Load(int subScene = 0, bool? bookOpenBeforeLoad = null)
     {
-        var model = new UiModel(new GameTables(Packs(), "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(Packs(), "en")) { HasLocalPlayer = true };
         var c = new RewardNotifyController { SubSceneId = () => subScene };
         if (bookOpenBeforeLoad is bool b) c.NotifySkillBookDialog(b);
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
@@ -128,7 +128,7 @@ public class RewardNotifyTests
     [GameData]
     public void ToastStringsAndIconKeysResolveInTheData()
     {
-        var t = new GameTables(Packs(), "en");
+        var t = GameTables.Shared(Packs(), "en");
         foreach (int id in new[] { 0x681, 0x683, 0x687, 0x689, 0x68c, 0x68d, 0x68e, 0x68f, 0x804, 0x85b, 0xbd8, 0xbd9 })
             Assert.That(t.Common(id), Is.Not.Empty, "string 0x" + id.ToString("x"));
         foreach (var k in new[] { "s_system_achieve_reward_reverse_coin", "s_system_achieve_reward_star_point", "s_reward_notify_skill_point", "s_reward_notify_stat_point" })
@@ -319,7 +319,7 @@ public class RewardNotifyTests
     public void ACashCouponIsTheBoxOpenToastWithTheItemsIconAndName()
     {
         var (h, c, p) = Load();
-        var model = new UiModel(new GameTables(Packs(), "en"));
+        var model = new UiModel(GameTables.Shared(Packs(), "en"));
         int id = Enumerable.Range(20000000, 1000000).First(i => model.Tables.Items.Get(i) is { IconPath.Length: > 0 } && !string.IsNullOrEmpty(model.Tables.ItemName(i)));
         c.ItemOf = i => i == id ? model.Tables.Items.Get(i) : null;
         c.Block = true;

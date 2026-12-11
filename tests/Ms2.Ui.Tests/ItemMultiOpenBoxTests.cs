@@ -29,7 +29,7 @@ public class ItemMultiOpenBoxTests
             var d = DataSets.Dir();
             var packs = new PackSet(d);
             var src = TestData.Movies(packs);
-            var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             C.NowMs = () => Now;
             C.InBag = _ => inBag;
             C.Send = Sent.Add;
@@ -115,7 +115,7 @@ public class ItemMultiOpenBoxTests
     {
         var packs = new PackSet(DataSets.Dir());
         var src = TestData.Movies(packs);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var boxData = ItemSweep.All(packs, model.Tables.Items).First(d => d.FunctionName == "OpenItemBox");
         var boxItem = Item.Create(model.Tables.Items, boxData.Id, 1);
         boxItem.Uid = 77;
@@ -146,7 +146,7 @@ public class ItemMultiOpenBoxTests
     public void OpenItemBoxChecksCurrencyCapacityAndRespectsSevenDayTimers()
     {
         var packs = new PackSet(DataSets.Dir());
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         // Find an OpenItemBox whose drop table yields a capped token currency (payType in TokenCaps, != 0x10).
         ItemData tokenBox = null;
         int tokenPayType = 0;
@@ -243,7 +243,7 @@ public class ItemMultiOpenBoxTests
     public void UseItemCheckCapacityChecksMaxCountNotJustMinCount()
     {
         var packs = new PackSet(DataSets.Dir());
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         ItemData rangedBox = null;
         int payType = 0;
         ItemDropEntry rangedEntry = null;
@@ -289,7 +289,7 @@ public class ItemMultiOpenBoxTests
     public void BlueprintUidZeroAndRecallWeddingDispatchCleanly()
     {
         var packs = new PackSet(DataSets.Dir());
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var all = ItemSweep.All(packs, model.Tables.Items);
         var bp = all.FirstOrDefault(d => d.FunctionName == "BlueprintImport");
         var wed = all.FirstOrDefault(d => d.FunctionName == "RecallWedding");

@@ -48,7 +48,7 @@ public class EnchantScrollTableTests
     public void EveryScrollRowOfTheDataIsRead()
     {
         var packs = Packs(DataSets.Var);
-        var t = new GameTables(packs, "en").EnchantScrolls;
+        var t = GameTables.Shared(packs, "en").EnchantScrolls;
         var path = TablePath.Resolve(packs, "enchantscroll.xml");
         Assert.That(path, Is.Not.Null);
         var rows = GameStrings.Parse(packs.Read("Xml", path)).Root!.Elements("scroll").ToList();
@@ -83,7 +83,7 @@ public class EnchantScrollTableTests
     public void EveryProtectorItemHasItsRankAndCount()
     {
         var packs = Packs(DataSets.Var);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var scrolls = tables.EnchantScrolls;
         int super = 0, scrollItems = 0, noScroll = 0;
         var ranks = new SortedDictionary<int, int>();

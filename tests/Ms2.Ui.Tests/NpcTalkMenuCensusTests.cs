@@ -27,7 +27,7 @@ public class NpcTalkMenuCensusTests
         var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var npcs = Ms2.Formats.World.NpcTable.For(packs);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var scripts = new NpcScriptTable(packs, new GameStrings(packs, "en"), e => FeatureElements.IsAvailable(packs, e));
 
         int viaJobScript = 0, shops = 0, functions = 0, jobScripts = 0, withJob = 0, ported = 0, fallbackText = 0;

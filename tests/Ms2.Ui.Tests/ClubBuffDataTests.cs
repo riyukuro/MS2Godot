@@ -15,7 +15,7 @@ public class ClubBuffDataTests
     static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
     static readonly PerDataSet<GameTables> tablesBySet = new();
 
-    static GameTables Tables() => tables ??= new GameTables(TestData.Packs(DataSets.Dir()), "en");
+    static GameTables Tables() => tables ??= GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
 
     [Test, GameData]
     public void EveryClubBuffIsFoundByIdAndEffect()

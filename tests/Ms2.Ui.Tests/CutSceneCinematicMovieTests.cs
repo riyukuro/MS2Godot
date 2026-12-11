@@ -39,7 +39,7 @@ public class CutSceneCinematicMovieTests
         long now = 1000;
         var state = new CutSceneCinematic { Clock = () => now, PlayerName = () => "me", NpcName = id => "npc" + id };
         var c = new CutSceneCinematicController(state);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');
@@ -88,7 +88,7 @@ public class CutSceneCinematicMovieTests
         }
         long now = 1000;
         var state = new CutSceneCinematic { Clock = () => now, PlayerName = () => "me", NpcName = id => "npc" + id };
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         (UiHost Host, Player Player)? pane = null;
         int Backgrounds(UiHost h) => System.Convert.ToInt32(h.Get(h.Child("m_bgLayer"), "numChildren"));
         void Frame()
@@ -141,7 +141,7 @@ public class CutSceneCinematicMovieTests
             var c = new CutSceneCinematicController(new CutSceneCinematic()) { ClientWidth = 1280, ClientHeight = 720, MovieScale = scale };
             var (rt, p) = ms.Open(c.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1835; p.StageH = 1032;
-            var host = new UiHost(p, c, new UiModel(new GameTables(pk, "en")) { HasLocalPlayer = true });
+            var host = new UiHost(p, c, new UiModel(GameTables.Shared(pk, "en")) { HasLocalPlayer = true });
             Assert.That(host.Load(), Is.True, string.Join("; ", rt.Errors));
             for (int i = 0; i < 10; i++) p.Tick();
             c.Layout(1835, 1032);

@@ -139,7 +139,7 @@ public class InstrumentOpenCheckTextTests
     [Test, GameData]
     public void Every_notice_has_a_text()
     {
-        var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
         foreach (var key in new[] { InstrumentOpenCheck.InvalidState, InstrumentOpenCheck.InvalidMap, InstrumentOpenCheck.WhileWriteMusic,
                      InstrumentOpenCheck.WhilePreListening, InstrumentOpenCheck.NotRegistered })
             Assert.That(tables.Common(key), Is.Not.Null.And.Not.Empty, key);

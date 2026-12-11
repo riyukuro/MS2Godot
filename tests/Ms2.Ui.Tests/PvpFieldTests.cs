@@ -101,7 +101,7 @@ public class PvpFieldTests
         var c = FeatureElements.Constants(Packs());
         Assert.That(c.String("NameTagColorPCHostile"), Is.Not.Null.And.Not.Empty);
         Assert.That(c.Color("NameTagColorPCHostile", (-1f, -1f, -1f)), Is.Not.EqualTo((-1f, -1f, -1f)), "a colour value");
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         foreach (int id in new[] { 0x96d, 0x96e, 0x96f, 0x970, 0x972, 0x973 })
             Assert.That(tables.Common(id), Is.Not.Empty, $"common string 0x{id:x} ({CommonStringIds.Key(id)})");
     }
@@ -133,7 +133,7 @@ public class PvpFieldTests
 
     static (UiHost Host, PvPKillLogController C, Sinks S) Load(string me, Action<PvPKillLogController> before = null)
     {
-        var model = new UiModel(new GameTables(Packs(), "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(Packs(), "en")) { HasLocalPlayer = true };
         var s = new Sinks();
         var c = new PvPKillLogController
         {

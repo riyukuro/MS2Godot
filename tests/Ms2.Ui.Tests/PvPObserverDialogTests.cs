@@ -63,7 +63,7 @@ public class PvPObserverDialogTests
         {
             var packs = TestData.Packs(DataSets.Dir());
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var e = new Env();
         e.C.OwnCharacterId = () => e.Own;

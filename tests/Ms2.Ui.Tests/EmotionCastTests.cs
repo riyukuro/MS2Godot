@@ -153,7 +153,7 @@ public class EmotionCastTests
     static void EveryEmotionResolvesAndPlays(string variable)
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var rows = tables.Skills.Skills.Rows.Where(s => s.MainType == EmotionCast.MainTypeEmotion).OrderBy(s => s.Id).ToList();
         var table = new EmotionTable(packs, EmotionTable.Item);
         var faces = packs.List("Xml").Where(e => e.StartsWith("emotion/item/", StringComparison.OrdinalIgnoreCase))
@@ -245,7 +245,7 @@ public class EmotionCastTests
     static void EveryEmotionItemTeachesAnEmotion(string path, string label, bool gms2)
     {
         using var packs = new PackSet(path);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var all = ItemIds(packs).Distinct().Select(tables.Items.Get).Where(d => d != null).ToList();
         var items = all.Where(d => d.IsEmotionItem).ToList();
         var noSkill = items.Where(d => d.SkillId == 0).Select(d => d.Id).ToList();
@@ -334,7 +334,7 @@ public class EmotionCastTests
     static void EveryEmotionCommandRunsItsEmotion(string variable, string language)
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, language);
+        var tables = GameTables.Shared(packs, language);
         var rows = tables.Skills.Skills.Rows.Where(s => s.MainType == EmotionCast.MainTypeEmotion).OrderBy(s => s.Id).ToList();
         Assert.That(rows, Is.Not.Empty);
         var noRow = new List<uint>();

@@ -59,7 +59,7 @@ public class EnchantScrollDialogTests
         public Rig(bool load = true)
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             ItemId = new[] { 11300001, 12000001, 20000001, 30000001 }.FirstOrDefault(i => !string.IsNullOrEmpty(Model.Tables.ItemName(i)));
             if (ItemId == 0) Assert.Ignore("no known item");
             Book.Send = Sent.Add;

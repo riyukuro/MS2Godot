@@ -33,7 +33,7 @@ public class GambleEventBoxCouponTests
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var host = new UiHost(p, c, model);
         Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 10; i++) p.Tick();
@@ -43,7 +43,7 @@ public class GambleEventBoxCouponTests
     static List<Item> SomeItems(int n)
     {
         Packs();
-        var tables = new UiModel(new GameTables(packs, "en")).Tables;
+        var tables = new UiModel(GameTables.Shared(packs, "en")).Tables;
         var list = new List<Item>();
         foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
         {
@@ -256,7 +256,7 @@ public class GambleEventBoxCouponTests
     public void TheEventBoxTextsReplaceTheValueWords()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         model.Player.Name = "Tester";
         Assert.That(ItemEventOpenBoxController.EventText(model, "Hi $MyPCName$!"), Is.EqualTo("Hi Tester!"));
         Assert.That(ItemEventOpenBoxController.EventText(model, null), Is.EqualTo(""));

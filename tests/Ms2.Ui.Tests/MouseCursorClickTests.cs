@@ -23,7 +23,7 @@ public class MouseCursorClickTests
         var c = new MouseCursorController();
         var (_, p) = TestData.Movies(packs).Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
-        var h = new UiHost(p, c, new UiModel(new GameTables(packs, "en")));
+        var h = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")));
         h.Load();
         for (int i = 0; i < 5 && !c.Ready; i++) p.Tick();
         Assert.That(c.Ready, Is.True, "initializeClass(root, cursor)");

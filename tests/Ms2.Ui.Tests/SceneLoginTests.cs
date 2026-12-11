@@ -28,7 +28,7 @@ public class SceneLoginTests
 
     static (UiHost, SceneLoginController, Player, Runtime) Load(bool background, Action<SceneLoginController> setup = null)
     {
-        var model = new UiModel(new GameTables(Packs(), "en"));
+        var model = new UiModel(GameTables.Shared(Packs(), "en"));
         var c = new SceneLoginController();
         setup?.Invoke(c);
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);

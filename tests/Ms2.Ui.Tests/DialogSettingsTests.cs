@@ -59,7 +59,7 @@ public class DialogSettingsTests
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         c ??= new QuestDialogController();
         var (rt, p) = src.Open(c.Movie, r => { r.Budget = 20_000_000; r.FixedWallClock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc); });

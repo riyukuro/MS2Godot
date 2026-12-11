@@ -28,7 +28,7 @@ public class ItemAutoUseOptionTests
     static int ConsumableId()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en"));
         foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
             if (model.Tables.Items.Get(id) is { IsConsumable: true }) return id;
         Assert.Ignore("no consumable in this data");
@@ -45,7 +45,7 @@ public class ItemAutoUseOptionTests
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');
-        var host = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+        var host = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
         Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 10; i++) p.Tick();
         return (c, host, sent, boxes);
@@ -122,7 +122,7 @@ public class ItemAutoUseOptionTests
     {
         int id = ConsumableId();
         var (c, h, _, boxes) = Open(new PetOption(3, 60f, id));
-        var item = Ms2.Ui.Items.Item.Create(new UiModel(new GameTables(packs, "en")).Tables.Items, id, 1);
+        var item = Ms2.Ui.Items.Item.Create(new UiModel(GameTables.Shared(packs, "en")).Tables.Items, id, 1);
         c.FindPetItem = i => i == id ? item : null;
         c.AddFromPetInventory(item);
         Assert.That((boxes.Count, c.ItemIdOf(0), c.ItemIdOf(1)), Is.EqualTo((1, id, 0)), "0xc1d");

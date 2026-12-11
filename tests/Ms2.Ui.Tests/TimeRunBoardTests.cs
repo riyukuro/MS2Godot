@@ -222,7 +222,7 @@ public class TimeRunBoardTests
     {
         var (packs, src) = SetData();
         var r = Make(x => { x.Now = Start + Day + 100; x.Quests[1001] = Rec(1001, 2); });
-        var model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var c = new TimeRunEventDialogController(r.Board);
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;

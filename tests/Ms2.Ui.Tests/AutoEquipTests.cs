@@ -256,7 +256,7 @@ public class AutoEquipTests
     public void SweepAutoEquipData()
     {
         var p = Packs();
-        var t = new GameTables(p, "en");
+        var t = GameTables.Shared(p, "en");
         string set = DataSets.Dir();
         string name = FeatureTable.Names[AutoEquip.FeatureId - 1];
         bool on = LobbyFeatures.IsEnabledByName(p, name);

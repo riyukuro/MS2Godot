@@ -60,7 +60,7 @@ public class ChannelSessionUiTests
         {
             using var packs = new PackSet(dir);
             var src = TestData.Movies(packs);
-            var tables = new GameTables(packs, lang);
+            var tables = GameTables.Shared(packs, lang);
 
             // UISystemMenuDialog::vfunc_79 (uisystemmenudialog.cpp:282) -> SelectCurrentChannel
             var menu = new SystemMenuController
@@ -115,7 +115,7 @@ public class ChannelSessionUiTests
         foreach (var (label, dir, lang) in roots)
         {
             using var packs = new PackSet(dir);
-            var tables = new GameTables(packs, lang);
+            var tables = GameTables.Shared(packs, lang);
 
             // Every channel common string id / key used by channel change, server enter, and CSceneStateMove
             foreach (int sid in new[] { 0x579, ChannelChange.NoticeNotAllowed, ChannelChange.NoticeEmote, ChannelChange.NoticeDead, 0x2d7 })

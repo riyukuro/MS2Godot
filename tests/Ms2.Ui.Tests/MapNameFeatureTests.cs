@@ -173,7 +173,7 @@ public class MapNameFeatureTests
         Assert.That(total, Is.GreaterThan(1000));
         using var packs = new PackSet(data);
         Assert.That(LobbyFeatures.IsEnabledByName(packs, "EpicApocalypse01"), Is.True, "the feature is on for KR");
-        var name = new GameTables(packs, "en").MapName(EpicApocalypseField);
+        var name = GameTables.Shared(packs, "en").MapName(EpicApocalypseField);
         Assert.That(name, Is.Not.Null.And.Not.Empty, "the field keeps its name");
         Assert.That(name, Does.Not.Contain(":[F]"), "the other language's text, not the placeholder row of the en table");
     }
@@ -186,7 +186,7 @@ public class MapNameFeatureTests
         string data = variable == "MS2_DATA" ? RcGap.KmsData() : RcGap.Data(variable);
         using var packs = new PackSet(data);
         var meta = FieldMeta.Load(packs);
-        var names = new GameTables(packs, "en");
+        var names = GameTables.Shared(packs, "en");
         var table = WorldMapTable.Load(packs, names.MapName, id => meta.ParentFields.TryGetValue(id, out int p) ? p : null);
         int tiles = table.Worlds.Values.Sum(w => w.Count), unnamedTiles = 0, markers = 0;
         foreach (var t in table.Worlds.Values.SelectMany(w => w))

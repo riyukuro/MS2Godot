@@ -37,7 +37,7 @@ public class CameraEditDialogTests
         {
             packs = TestData.Packs(DataSets.Dir());
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var g = new Rig();
         g.C = new CameraEditDialogController

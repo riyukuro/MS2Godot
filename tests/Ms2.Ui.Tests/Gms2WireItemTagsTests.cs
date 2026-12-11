@@ -24,7 +24,7 @@ public sealed class Gms2WireItemTagsTests
     {
         if (tablesBySet.Value != null) return tablesBySet.Value;
         packsBySet.Value ??= TestData.Packs(DataSets.Dir());
-        return tablesBySet.Value = new GameTables(packsBySet.Value, "en");
+        return tablesBySet.Value = GameTables.Shared(packsBySet.Value, "en");
     }
 
     [Test]

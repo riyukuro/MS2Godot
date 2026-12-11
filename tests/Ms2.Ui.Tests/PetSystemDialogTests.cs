@@ -62,7 +62,7 @@ public class PetSystemDialogTests
         public Rig(PetSystemDialogController c = null, bool withPet = true, int[] features = null, Action<Rig> before = null)
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             if (features != null) Model.Features.UnionWith(features);
             Row = BattlePet(Model.Tables);
             if (Row == null) Assert.Ignore("no battle pet item in this data");
@@ -283,7 +283,7 @@ public class PetSystemDialogTests
     public void TheRideeCameraConstantsLoad()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         TestContext.Out.WriteLine($"lookat {t.RideeCameraLookat} pos {t.RideeCameraPos} min {t.RideeCameraMinDistance} velocity {t.RideeCameraZoomVelocity}");
         Assert.That(t.RideeCameraPos, Is.Not.EqualTo((0f, 0f, 0f)), "the eye offset");
         Assert.That(t.RideeCameraMinDistance, Is.GreaterThan(0f));
@@ -432,7 +432,7 @@ public class PetSystemDialogTests
     {
         var other = new OtherPetSystemDialogController();
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var row = BattlePet(t);
         if (row == null) Assert.Ignore("no battle pet item in this data");
         int id = (int)row.GetItemId();
@@ -471,7 +471,7 @@ public class PetSystemDialogTests
     public void EveryBattlePetsOptionTextIsBuilt()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
         int n = 0, withText = 0;
         foreach (var p in t.Pets.Ids.Select(t.Pets.Find))
@@ -494,7 +494,7 @@ public class PetSystemDialogTests
     public void ATamingPetsTooltipHasTheSizeUpRowAndTheExpGauge()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
         var p = t.Pets.Ids.Select(t.Pets.Find).FirstOrDefault(x => x.Type == 1 && t.Items.Get((int)x.GetItemId()) is { IsPetItem: true } d && d.PetId == x.Id);
         if (p == null) Assert.Ignore("no taming pet item in this data");
@@ -548,7 +548,7 @@ public class PetSystemDialogTests
     public void PetGroupTwoNamesAreInDisplayOrder()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
         var d = t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).FirstOrDefault(x => x is { IsPetItem: true });
         if (d == null) Assert.Ignore("no pet item in this data");
@@ -573,7 +573,7 @@ public class PetSystemDialogTests
     public void APetsStatusBlockHasTheOptionCountRowWithFlag10000()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
         var d = t.Pets.Ids.Select(t.Pets.Find).Select(p => t.Items.Get((int)p.GetItemId())).FirstOrDefault(x => x is { IsPetItem: true });
         if (d == null) Assert.Ignore("no pet item in this data");
@@ -597,7 +597,7 @@ public class PetSystemDialogTests
     public void APetsCompactBlockCountsItsOptionsAsPetOptions()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
         bool kms = packs.Exists("Xml", "table/itemoptionrandom.xml");
         var kmsRandoms = new Dictionary<int, (int Pick, bool RarePickOne)>();
@@ -700,7 +700,7 @@ public class PetSystemDialogTests
     public void Gms2PetPickCountFollowsRandomIdAndSkipsNonBattlePets()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
         var slime = t.Items.Get(61000002);
         Assert.That(slime, Is.Not.Null);
@@ -745,7 +745,7 @@ public class PetSystemDialogTests
     {
         DataSets.IgnoreWhenKmsSlotHoldsGms2Data("GMS2 pets carry a RandomId and GMS2 variation tables have no highStat");
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
         var o = t.ItemOptions;
 
@@ -911,7 +911,7 @@ public class PetSystemDialogTests
     public void EveryNonPetItemResolvesRandomOptionsIdenticallyToRandomId()
     {
         Packs();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;
         var o = t.ItemOptions;
         bool kms = packs.Exists("Xml", "table/itemoptionrandom.xml");

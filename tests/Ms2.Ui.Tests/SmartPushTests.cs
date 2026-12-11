@@ -326,7 +326,7 @@ public class SmartPushTests
         var d = DataSets.Dir();
         var packs = new PackSet(d);
         Assert.That(TablePath.Resolve(packs, "smartpush.xml"), Is.Not.Null, "no smartpush.xml in this data");
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         Assert.That(tables.SmartPush.Count, Is.GreaterThan(0));
     }
 }

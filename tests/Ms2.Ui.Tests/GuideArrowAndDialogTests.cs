@@ -29,7 +29,7 @@ public class GuideArrowAndDialogTests
     {
         var packs = packsBySet.Value ??= TestData.Packs(DataSets.Dir());
         var src = srcBySet.Value ??= TestData.Movies(packs);
-        var tables = tablesBySet.Value ??= new GameTables(packs, "en");
+        var tables = tablesBySet.Value ??= GameTables.Shared(packs, "en");
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1920; p.StageH = 1080;
         var h = new UiHost(p, c, new UiModel(tables));

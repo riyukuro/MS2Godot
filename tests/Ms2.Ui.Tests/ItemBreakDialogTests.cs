@@ -46,7 +46,7 @@ public class ItemBreakDialogTests
         public Rig(bool donation = false, bool flash = false)
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             M.Send = Sent.Add;
             M.Find = u => Inv.GetValueOrDefault(u);
             M.ShowBox = Boxes.Add;

@@ -21,7 +21,7 @@ public class SkillTierTickTests
 
     static GameTables Tables()
     {
-        if (tables == null) tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        if (tables == null) tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
         return tables;
     }
 

@@ -153,7 +153,7 @@ public class DtEventTests
     static Opened Open(string set, Rig r)
     {
         var (packs, src) = SetData();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var c = new DtEventDialogController(r.Board);
         if (set == "gms2")
@@ -262,7 +262,7 @@ public class DtEventTests
         if (o == null) { Assert.Pass("the GMS2 data has no uidteventdialog movie"); return; }
         // the controller's maps were filled on load with a local player; a fresh load without one keeps all three empty
         var c2 = new DtEventDialogController(r.Board);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = false };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = false };
         var (rt, p) = src.Open(c2.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;
         var host = new UiHost(p, c2, model);

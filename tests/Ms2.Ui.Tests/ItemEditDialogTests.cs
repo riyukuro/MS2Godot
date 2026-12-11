@@ -52,7 +52,7 @@ public class ItemEditDialogTests
         public Rig(bool load = true)
         {
             Packs();
-            var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             C.Customize = Cu;
             C.ShowData = Boxes.Add;
             C.Left += () => Left++;
@@ -228,7 +228,7 @@ public class ItemEditDialogTests
         Assert.That(flow.Open(), Is.True);
         var (rt, p) = src.Open(flow.Current.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
-        Assert.That(new UiHost(p, flow.Current, new UiModel(new GameTables(packs, "en"))).Load(), Is.True, string.Join("; ", rt.Errors));
+        Assert.That(new UiHost(p, flow.Current, new UiModel(GameTables.Shared(packs, "en"))).Load(), Is.True, string.Join("; ", rt.Errors));
         Assert.That(flow.Open(), Is.False, "already open");
         Assert.That(cu.Calls, Is.EqualTo(new List<string> { "select6" }));
         flow.Shutdown();
@@ -295,7 +295,7 @@ public class ItemEditDialogTests
         Assert.That(flow.Open(), Is.True);
         var (rt, p) = src.Open(flow.Current.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
-        Assert.That(new UiHost(p, flow.Current, new UiModel(new GameTables(packs, "en"))).Load(), Is.True, string.Join("; ", rt.Errors));
+        Assert.That(new UiHost(p, flow.Current, new UiModel(GameTables.Shared(packs, "en"))).Load(), Is.True, string.Join("; ", rt.Errors));
         Assert.That(camEvents, Is.EqualTo(new[] { true }), "OnLoadComplete opens camera edit 0x4ef2");
 
         // Modify the worn cap on slot 6 and commit via OnSave (UIItemEditDialog::OnSave @0x1419bd920)

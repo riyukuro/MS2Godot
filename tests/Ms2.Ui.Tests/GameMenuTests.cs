@@ -27,7 +27,7 @@ public partial class GameMenuTests
         return packs;
     }
 
-    static UiModel NewModel(string language = "en") => new(new GameTables(Packs(), language)) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
+    static UiModel NewModel(string language = "en") => new(GameTables.Shared(Packs(), language)) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
     static bool FeatureOn(int id) => NewModel().IsFeatureEnabled(id);
 
     /// <summary>The menu on the <paramref name="language"/> strings; <paramref name="retext"/> (key, text) may give a string

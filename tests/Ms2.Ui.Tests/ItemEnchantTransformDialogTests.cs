@@ -51,7 +51,7 @@ public class ItemEnchantTransformDialogTests
         public Rig()
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             var table = Model.Tables.EnchantTransform;
             foreach (int id in table.ItemIds.OrderBy(i => i))
             {

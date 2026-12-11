@@ -40,7 +40,7 @@ public class ServerCastRecordDataTests
     [Test, GameData]
     public void EverySkillLevelMakesAServerCastRecord()
     {
-        var table = new GameTables(TestData.Packs(DataSets.Dir()), "en").Skills.Skills;
+        var table = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").Skills.Skills;
         int levels = 0, missing = 0, sequence = 0, attacks = 0;
         foreach (var s in table.Values)
             foreach (var lv in s.Levels)

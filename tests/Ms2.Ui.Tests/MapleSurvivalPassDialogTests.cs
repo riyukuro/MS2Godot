@@ -66,7 +66,7 @@ public class MapleSurvivalPassDialogTests
     {
         var (packs, src) = Data();
         var r = new Rig();
-        r.Model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
+        r.Model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
         r.Party = party ?? default;
         long now = 1000;
         r.M = new MapleSurvivalManager
@@ -321,7 +321,7 @@ public class MapleSurvivalPassDialogTests
     public void ThePassTablesLoadWithThePassModeOnly()
     {
         var (packs, _) = Data();
-        var t = new GameTables(packs, "en").MapleSurvival;
+        var t = GameTables.Shared(packs, "en").MapleSurvival;
         bool pass = LobbyFeatures.IsEnabled(packs, "SurvivalContents03");
         int seasonWithRewards = PassSeason(t);
         TestContext.Out.WriteLine($"{DataSets.Name}: pass {pass}, {t.Periods.Count} periods, season {seasonWithRewards}, skins {t.Skins.Count}");

@@ -21,7 +21,7 @@ public class ItemExchangeScrollCheckTests
     {
         if (tables != null) return tables;
         packs = TestData.Packs(DataSets.Dir());
-        return tables = new GameTables(packs, "en");
+        return tables = GameTables.Shared(packs, "en");
     }
 
     static ItemExchangeScrollData Row(long meso = 1000, int receipeCount = 1, params MasteryRecipeTable.Ingredient[] require) =>

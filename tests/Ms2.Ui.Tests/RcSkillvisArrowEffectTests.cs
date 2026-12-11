@@ -16,7 +16,7 @@ public class RcSkillvisArrowEffectTests
     public void TheSkillOneArrowIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var arrow = new GameTables(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0].Attacks[0].Arrow;
+        var arrow = GameTables.Shared(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0].Attacks[0].Arrow;
         Assert.That(arrow.IsNonTargetOne, Is.True, "skill 1 <arrow nonTarget=\"1\">");
     }
 
@@ -26,7 +26,7 @@ public class RcSkillvisArrowEffectTests
     public void TheGms2ArrowCarriesItsEffect()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var arrow = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10800001, 1).Motions[0].Attacks[0].Arrow;
+        var arrow = GameTables.Shared(packs, "en").Skills.Skills.GetSkillLevelData(10800001, 1).Motions[0].Attacks[0].Arrow;
         Assert.That(RcGap.Member<string>(arrow, "Effect"), Is.EqualTo("CH/Skill/Assassin/Eff_Assassin_LuckySeven_Ball_01.xml"));
     }
 }

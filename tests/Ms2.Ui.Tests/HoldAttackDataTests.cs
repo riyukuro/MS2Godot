@@ -22,7 +22,7 @@ public class HoldAttackDataTests
         int featureLevel = LobbyFeatures.LevelOf(packs, "HoldAttack");
         var constants = FeatureElements.Constants(packs);
         int skillId = constants.Int("HoldAttackSkillID", SkillCast.HoldAttackSkillDefault);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var level = tables.Skills.GetSkillData((uint)skillId)?.GetLevelData(1);
         var motions = level == null ? "none" : string.Join(" ", level.Motions.Select(m => m.SequenceName));
 

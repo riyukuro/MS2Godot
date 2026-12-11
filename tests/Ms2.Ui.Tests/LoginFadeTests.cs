@@ -50,7 +50,7 @@ public class LoginFadeTests
     {
         var packs = Packs();
         var src = TestData.Movies(packs);
-        var model = new UiModel(new GameTables(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en"));
         var x = new Pair { Scene = new SceneLoginController(), Dialog = new LoginDialogController() };
         x.Scene.EndPopdown += () => x.SceneEnds++;
         x.Scene.BindLoginDialog(x.Dialog, () => x.Connects++);

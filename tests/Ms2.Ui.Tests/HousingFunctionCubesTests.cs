@@ -121,7 +121,7 @@ public class HousingFunctionCubesTests
     public void PaletteHotKeysHandleSpaceBuyBoxLiftWSAndMouseHasModeGuard(string set)
     {
         var packs = Packs();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var src = TestData.Movies(packs);
         var ctx = new CubePaletteContext
         {

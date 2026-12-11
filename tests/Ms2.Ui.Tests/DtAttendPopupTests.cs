@@ -251,7 +251,7 @@ public class DtAttendPopupTests
         r.Attend.Apply(Msg(0, Event(1, popup: 600)));
         Value(r, 0x6a, 1, 61);
         r.Open = false;
-        var model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var c = new DtAttendPopupController(r.Popup);
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;

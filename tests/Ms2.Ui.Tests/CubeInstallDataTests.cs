@@ -70,7 +70,7 @@ public class CubeInstallDataTests
     public void EveryItemsInstallFieldsAreKeptAndUsed()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         int attachableSkipped = 0, yawChecked = 0, installs = 0, animatable = 0, indoor = 0, staticAngle = 0, cubeProp = 0;
         var bad = new List<string>();
         foreach (var (id, env) in ItemSweep.Environments(packs))

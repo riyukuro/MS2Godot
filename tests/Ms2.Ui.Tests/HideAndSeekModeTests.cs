@@ -85,7 +85,7 @@ public class HideAndSeekModeTests
     {
         var packs = TestData.Packs(DataSets.Dir());
         var src = TestData.Movies(packs);
-        var model = new UiModel(new GameTables(packs, "en")) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true };
         UiFixture.Apply(model);
         var c = new MainPlayerInfoController();
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000);

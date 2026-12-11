@@ -139,7 +139,7 @@ public class BingoEventTests
     static Opened Open(string set, Rig r)
     {
         var (packs, src) = SetData();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var c = r.Controller();
         if (set == "gms2")

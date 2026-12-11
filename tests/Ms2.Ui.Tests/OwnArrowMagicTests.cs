@@ -843,7 +843,7 @@ public class OwnArrowMagicTests
     {
         // skill 900021 (the assassin's star attack) attack 0: arrow effect="CH/Weapon/Star/Eff_Star_Attack01_Ball_01.xml"
         string data = DataSets.Dir();
-        var s = new GameTables(Ms2.Formats.Pack.PackSet.Shared(data), "en").Skills.GetSkillData(900021);
+        var s = GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(data), "en").Skills.GetSkillData(900021);
         Assert.That(s?.GetLevelData(1)?.Motions[0].Attacks[0].Arrow.Effect, Is.EqualTo("CH/Weapon/Star/Eff_Star_Attack01_Ball_01.xml"));
     }
 }

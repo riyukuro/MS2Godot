@@ -15,6 +15,8 @@ public sealed class MovieSource
 {
     readonly Func<string, SwfMovie> parse;
     readonly Func<string, SwfMovie> full;
+    // where the libraries come from: this source, or the one a scoped source was made from (see Scoped)
+    readonly MovieSource libs;
     readonly Dictionary<string, SwfMovie> movies = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, List<(string Name, AbcFile Abc)>> abcs = new(StringComparer.OrdinalIgnoreCase);
 
@@ -22,6 +24,21 @@ public sealed class MovieSource
     public MovieSource(Func<string, byte[]> read) { parse = k => read(k) is { } b ? SwfMovie.Parse(b) : null; }
 
     MovieSource(Func<string, SwfMovie> parsed, Func<string, SwfMovie> full) { parse = parsed; this.full = full; }
+
+    MovieSource(MovieSource libraries) { parse = libraries.parse; full = libraries.full; libs = libraries; Layouts = libraries.Layouts; }
+
+    /// <summary>
+    /// A source over the same movies that takes what is read as a library (the movies the opened ones import, their ABC and
+    /// layouts) from this one and keeps the rest (the movies it opens, their ABC and layouts) to itself, so that part goes
+    /// with it. For a user that opens a few movies and then ends while this source lives on with the shared libraries
+    /// (a test fixture: one run-long source kept every movie the suite opened, ~1.5 GB per data set).
+    /// </summary>
+    public MovieSource Scoped() => new(libs ?? this);
+
+    // a movie read as an import: from the source that keeps the libraries
+    SwfMovie LibMovie(string key) => libs != null ? libs.Movie(key) : Movie(key);
+    List<(string Name, AbcFile Abc)> LibAbc(string key) => libs != null ? libs.Abc(key) : Abc(key);
+    SwfMovie LibFull(string key) => libs != null ? libs.Full(key) : Full(key);
 
     /// <summary>
     /// A source over movies already parsed elsewhere (a cache shared by every load: the parse is pure and nothing changes a
@@ -65,6 +82,7 @@ public sealed class MovieSource
     /// <summary>The layout of a movie used as a library (built once; read-only).</summary>
     public JsonObject Layout(string key)
     {
+        if (libs != null) return libs.Layout(key);
         key = Path.GetFileNameWithoutExtension(key);
         var k0 = key;
         return Cached(layouts, key, () => Movie(k0) == null ? null
@@ -77,7 +95,7 @@ public sealed class MovieSource
     // a movie's own layout (its imports resolved), built once like the library layouts: the build is pure and the player
     // and views only read it
     JsonObject MainLayout(string key) => Cached(mains, key,
-        () => Layouts != null ? Layouts(key, true, () => LayoutJson.Build(Full(key), key, Full), null) : LayoutJson.Build(Full(key), key, Full));
+        () => Layouts != null ? Layouts(key, true, () => LayoutJson.Build(Full(key), key, LibFull), null) : LayoutJson.Build(Full(key), key, LibFull));
 
     /// <summary>
     /// Reads and parses what <see cref="Open"/> of <paramref name="key"/> reads before it makes the runtime: the movie and its
@@ -95,9 +113,9 @@ public sealed class MovieSource
             foreach (var g in mm.Imports)
             {
                 var ik = Path.GetFileNameWithoutExtension(g.Url);
-                if (!seen.Add(ik) || Movie(ik) is not { } im) continue;
+                if (!seen.Add(ik) || LibMovie(ik) is not { } im) continue;
                 Imports(im);
-                Abc(ik);
+                LibAbc(ik);
                 Layout(ik);
             }
         }
@@ -128,7 +146,7 @@ public sealed class MovieSource
         {
             foreach (var ik in keys)
             {
-                if (!seen0.Add(ik) || Movie(ik) is not { } im) continue;
+                if (!seen0.Add(ik) || LibMovie(ik) is not { } im) continue;
                 importKeys.Add(ik); ImportKeys(Direct(im), seen0);
             }
         }
@@ -140,10 +158,10 @@ public sealed class MovieSource
             foreach (var ik in keys)
             {
                 if (!seen.Add(ik)) continue;
-                var im = Movie(ik);
+                var im = LibMovie(ik);
                 if (im == null) { rt.NoteMissing("movie " + ik); continue; }
                 Imports(Direct(im));
-                foreach (var (n, abc) in Abc(ik)) rt.Load(abc, ik + ":" + n);
+                foreach (var (n, abc) in LibAbc(ik)) rt.Load(abc, ik + ":" + n);
             }
         }
         Imports(libs.Concat(Direct(m)));

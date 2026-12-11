@@ -114,7 +114,7 @@ public class SnowmanEventTests
     static Opened Open(string set, Rig r, bool localPlayer = true)
     {
         var (packs, src) = SetData();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = localPlayer };
         var c = new SnowmanEventDialogController(r.Board);
         if (set == "gms2")

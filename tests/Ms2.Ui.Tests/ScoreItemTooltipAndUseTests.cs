@@ -16,7 +16,7 @@ public sealed class ScoreItemTooltipAndUseTests
     [Test, GameData]
     public void TooltipFillsScoreFieldsOnPackedScoreItem()
     {
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
 
         // Packed custom score (35100001, CustomNote == true): fills statDescription, extraComment, and itemCreateTime (0x9c2)
@@ -54,7 +54,7 @@ public sealed class ScoreItemTooltipAndUseTests
     [Test, GameData]
     public void TooltipFillsScoreStatExtraCommentDescriptionGuideAndWriter()
     {
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
 
         // 1. Empty custom score (FUN_140525730): statDescription 0x9c0 (noteLengthMax), extraComment 0x9bd (playCount), no itemCreateTime
@@ -175,7 +175,7 @@ public sealed class ScoreItemTooltipAndUseTests
     public void MusicScoreTableLoadsPlayCountAndMasteryValueMax()
     {
         var packs = Packs();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         bool sawPlayCount = false;
         for (int id = 35000001; id <= 35000050; id++)
         {

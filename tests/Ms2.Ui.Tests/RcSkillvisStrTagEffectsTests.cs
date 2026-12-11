@@ -16,7 +16,7 @@ public class RcSkillvisStrTagEffectsTests
     public void TheSkillOneMotionKeepsItsSequenceAndAttack()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var m = new GameTables(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0];
+        var m = GameTables.Shared(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0];
         Assert.That(m.SequenceName, Is.EqualTo("Attack_01_A"));
         Assert.That(m.Attacks[0].Point, Is.EqualTo("p0"));
     }
@@ -27,7 +27,7 @@ public class RcSkillvisStrTagEffectsTests
     public void TheGms2MotionExposesItsTagEffects()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var m = new GameTables(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0];
+        var m = GameTables.Shared(packs, "en").Skills.GetSkillData(1).GetLevelData(1).Motions[0];
         var tags = RcGap.Member<List<(string Key, string Path)>>(m, "StrTagEffects");
         Assert.That(tags, Is.EqualTo(new List<(string, string)> { ("e0", "CH/Weapon/Hand/Eff_Hand_Attack01_Cast_01.xml") }));
     }

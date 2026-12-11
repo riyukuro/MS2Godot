@@ -68,7 +68,7 @@ public class ItemMergeOptionShapeTests
     {
         var d = DataSets.Dir();
         using var packs = new PackSet(d);
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         int slots = 0, options = 0, rates = 0;
         foreach (var (file, subtype) in new[] { ("itemmergeoptionbase.xml", 21), (ItemMergeOptionTable.MaterialFile, 22) })
         {

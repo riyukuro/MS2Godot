@@ -30,7 +30,7 @@ public class MusicConcertDialogTests
         yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
     }
 
-    static string Tx(string key) => new GameTables(Data().Item1, "en").Common(key) ?? "";
+    static string Tx(string key) => GameTables.Shared(Data().Item1, "en").Common(key) ?? "";
 
     sealed class Rig
     {
@@ -70,7 +70,7 @@ public class MusicConcertDialogTests
             ChangeCamera = () => r.CameraSwitched,
             Throttle = r.Throttle,
         };
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1600; p.StageH = 1200;
         r.Host = new UiHost(p, r.C, model);

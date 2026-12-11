@@ -52,7 +52,7 @@ public class Gms2BoxTests
     {
         var dir = DataSets.Dir();
         using var packs = new PackSet(dir);
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var expect = new Dictionary<int, int>();
         var smart = new HashSet<int>();
         int files = 0;

@@ -43,7 +43,7 @@ public class ItemEnchantDialogTests
         public Rig(byte expMode = 1)
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Book.SetModeByName(expMode == 2 ? "expMode" : "");
             Book.Find = u => Inv.TryGetValue(u, out var i) ? i : null;
             Book.Send = Sent.Add;

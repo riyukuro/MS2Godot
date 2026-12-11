@@ -164,7 +164,17 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
 
     public void BeforeTest(ITest test) { }
 
+    /// <summary>Called with the fixture when a build of a [DataFixture] class ends, after its <see cref="PerDataSet{T}"/> slots are
+    /// dropped: for what a test helper keeps per fixture (the Ui tests' movie sources).</summary>
+    public static event Action<ITest> Ended;
+
     public void AfterTest(ITest test)
+    {
+        try { DropSlots(test); }
+        finally { Ended?.Invoke(test); }
+    }
+
+    static void DropSlots(ITest test)
     {
         if (test.TypeInfo?.Type is not { } type || !test.Properties.ContainsKey(DataSets.Property)) return;
         int index = 1 + Array.FindIndex(DataSets.All, s => s.Name == (string)test.Properties.Get(DataSets.Property));

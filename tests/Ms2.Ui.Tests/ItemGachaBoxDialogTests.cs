@@ -40,7 +40,7 @@ public class ItemGachaBoxDialogTests
     public void EveryGachaItemsMachineListsItsDropsByRankAcrossItsThreeBags()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         int items = 0, noGacha = 0, listed = 0, emptyForAll = 0, someEmpty = 0, withMachine = 0, withCoin = 0;
         var bad = new List<string>();
         foreach (int id in ItemFunctionSweepTests.ItemIds(packs))
@@ -95,7 +95,7 @@ public class ItemGachaBoxDialogTests
 
         public Rig(int itemId)
         {
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Box = Item.Create(Model.Tables.Items, itemId, 1);
             Box.Uid = 77;
             Gacha = Box.Data.FunctionArgInt(0, 0);
@@ -126,7 +126,7 @@ public class ItemGachaBoxDialogTests
     static int FirstGachaItem(bool listed = true)
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         foreach (int id in GachaItems(t))
             if (!listed || ItemGachaBoxDialogController.Drops(t, t.Items.Get(id).FunctionArgInt(0, 0), 10, 0).Count > 0) return id;
         Assert.Ignore("no OpenGachaBox item with a listed gacha in this data");
@@ -206,7 +206,7 @@ public class ItemGachaBoxDialogTests
     public void TheCapsuleMachineIsNeededOnlyWithItsFeature()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         int id = GachaItems(t).FirstOrDefault(i => t.Items.Get(i).FunctionArgInt(1, 0) != 0);
         if (id == 0) Assert.Ignore("no OpenGachaBox item that names a capsule machine in this data");
         var r = new Rig(id) { Have = 1, MachineHave = 0 };
@@ -226,7 +226,7 @@ public class ItemGachaBoxDialogTests
     public void TheCoinShopButtonAsksTheSystemShopForTheGachasCoin()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         int id = GachaItems(t).FirstOrDefault(i => t.GachaBoxes.Coin(t.Items.Get(i).FunctionArgInt(0, 0)) is { ItemId: > 0 });
         if (id == 0) Assert.Ignore("no gacha with a coin item in this data");
         var r = new Rig(id);

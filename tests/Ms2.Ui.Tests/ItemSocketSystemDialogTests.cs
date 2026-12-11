@@ -53,7 +53,7 @@ public class ItemSocketSystemDialogTests
         public Rig(int tab, params int[] features)
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Model.Features.Add(Feature.ItemSocketSystem);
             foreach (var f in features) Model.Features.Add(f);
             GemId = Model.Tables.GemstoneUpgrades.ItemIds.OrderBy(i => i)

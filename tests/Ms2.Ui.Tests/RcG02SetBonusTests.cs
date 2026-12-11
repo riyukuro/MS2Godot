@@ -17,7 +17,7 @@ public class RcG02SetBonusTests
     public void TheKmsSetKeepsItsParts()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var set = new GameTables(packs, "en").SetItems.Get(15123101);
+        var set = GameTables.Shared(packs, "en").SetItems.Get(15123101);
         Assert.That(set, Is.Not.Null, "kms table/setiteminfo.xml set 15123101");
         Assert.That(set.Parts, Does.ContainKey(2));
         Assert.That(set.Parts, Does.ContainKey(4));
@@ -32,7 +32,7 @@ public class RcG02SetBonusTests
     public void TheGms2SetReadsItsOptionParts()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var set = new GameTables(packs, "en").SetItems.Get(15123101);
+        var set = GameTables.Shared(packs, "en").SetItems.Get(15123101);
         Assert.That(set, Is.Not.Null, "gms table/setiteminfo.xml set 15123101");
         Assert.That(set.Parts, Does.ContainKey(2), "gms table/setitemoption.xml option 15123101 part count 2");
         Assert.That(set.Parts, Does.ContainKey(4));

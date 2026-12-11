@@ -36,7 +36,7 @@ public class ItemOptionCreateDialogTests
         public Rig()
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             C.Send = p => Sent.Add(((ItemCreateRequest)p).Body);
             var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
@@ -122,7 +122,7 @@ public class ItemOptionCreateDialogTests
     public void TheItemNameIdsAreTheFeatureRowsOnePerId()
     {
         Packs();
-        var ids = new GameTables(packs, "en").ItemNameIds();
+        var ids = GameTables.Shared(packs, "en").ItemNameIds();
         Assert.That(ids, Is.Not.Empty);
         Assert.That(ids, Is.Unique, "FUN_14028faa0 keeps one row per id");
     }

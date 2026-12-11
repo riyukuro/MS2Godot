@@ -31,7 +31,7 @@ public class LevelUpPackageTests
         {
             packs = TestData.Packs(DataSets.Dir());
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var m = new UiModel(tables) { HasLocalPlayer = true };
         UiFixture.Apply(m);

@@ -37,7 +37,7 @@ public class NametagSymbolSettingTests
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');
-        var host = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+        var host = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
         Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 10; i++) p.Tick();
         return (c, host, sent);
@@ -104,7 +104,7 @@ public class NametagSymbolSettingTests
     public void AHiddenSymbolIsOneWithHideSymbolAndAnUnmetCondition()
     {
         Packs();
-        var t = new GameTables(packs, "en").NametagSymbols;
+        var t = GameTables.Shared(packs, "en").NametagSymbols;
         foreach (var id in t.Ids)
         {
             var s = t.Get(id)!;
@@ -120,7 +120,7 @@ public class NametagSymbolSettingTests
         // CheckCondition (@0x1406c5d60, nametagsymboltable.cpp:236): every condition the data uses, met at its threshold and
         // not met one step under it. Server time 2024-06-15; the birthday is the same month or the next one.
         Packs();
-        var t = new GameTables(packs, "en").NametagSymbols;
+        var t = GameTables.Shared(packs, "en").NametagSymbols;
         var titles = t.Ids.Select(t.Get).Where(x => x.Condition == NametagSymbols.Condition.Title).Select(x => x.Code).ToArray();
         long now = new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
         long june = new DateTimeOffset(2000, 6, 10, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
@@ -160,7 +160,7 @@ public class NametagSymbolSettingTests
         // PC::FUN_141661e40 (pc.cpp:3282-3310): the items under the grade or the level constants drop out, the rest sort by
         // enchant level, then rarity (Unk_PCEnchantOrder), and the first gives "grade" (level) and "rank" (rarity).
         Packs();
-        var t = new GameTables(packs, "en").NametagSymbols;
+        var t = GameTables.Shared(packs, "en").NametagSymbols;
         int g = t.EnchantItemGrade, l = t.EnchantLevel;
         Assert.That(t.BestEnchant(null), Is.Null);
         Assert.That(t.BestEnchant(new[] { (g - 1, l + 5), (g, l - 1) }), Is.Null, "under the grade or under the level");
@@ -176,7 +176,7 @@ public class NametagSymbolSettingTests
         // no list allocation or item-table scan on stat ticks when the worn insignia is not Condition.Enchant,
         // and zero-allocation scan directly over IReadOnlyList<EquipItem> when it is.
         Packs();
-        var t = new GameTables(packs, "en").NametagSymbols;
+        var t = GameTables.Shared(packs, "en").NametagSymbols;
         ushort enchantId = t.Ids.FirstOrDefault(i => i != 0 && t.Get(i).Condition == NametagSymbols.Condition.Enchant);
         ushort otherId = t.Ids.FirstOrDefault(i => i != 0 && t.Get(i).Condition != NametagSymbols.Condition.Enchant);
         Assert.That(enchantId, Is.Not.Zero, "an enchant symbol");
@@ -225,7 +225,7 @@ public class NametagSymbolSettingTests
         // Both data sets hold a trophy and a level symbol, and commonNameTag's classes are nametag_mark_trophy1000..3000 and
         // nametag_mark_level50..90 (no bare "trophy" or "level" class).
         Packs();
-        var t = new GameTables(packs, "en").NametagSymbols;
+        var t = GameTables.Shared(packs, "en").NametagSymbols;
         var p = new NametagSymbols.Player(55, 650, 0, Array.Empty<uint>(), 0);
         var trophies = t.Ids.Where(i => t.Get(i).Condition == NametagSymbols.Condition.TrophyPoint).ToList();
         var levels = t.Ids.Where(i => t.Get(i).Condition == NametagSymbols.Condition.Level).ToList();

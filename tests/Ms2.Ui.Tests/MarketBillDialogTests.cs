@@ -40,7 +40,7 @@ public class MarketBillDialogTests
         public Rig(int rows = 2, Action<MarketBillParam> configure = null)
         {
             Packs();
-            var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             for (int i = 0; i < rows; i++)
                 Param.Rows.Add(new MarketBillRow { ItemId = 11300001, Name = "row" + i, Price = 100 * (i + 1), PayType = 3, SerialId = 7000 + i, Icon = new() });
             configure?.Invoke(Param);
@@ -211,7 +211,7 @@ public class MarketBillDialogTests
         // uimarketbilldialog.cpp:457-488, :605-610: FillFeeTexts grows m_90 height by m_totalFee's height delta and
         // calls validateNow (vfunc_24(true)) so Constraints.BOTTOM moves m_btnBuy and m_notice below the Total line.
         Packs();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         foreach (bool hasUgc in new[] { false, true })
         {
             var model = new UiModel(tables) { HasLocalPlayer = true };

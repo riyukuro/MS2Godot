@@ -31,7 +31,7 @@ public class LevelUpGuideTests
         var langs = new GameStrings(packs, "en").Languages;
         packsBySet.Value = packs;
         srcBySet.Value = TestData.Movies(packs);
-        tablesBySet.Value = new GameTables(packs, "en");
+        tablesBySet.Value = GameTables.Shared(packs, "en");
         questsBySet.Value = QuestTable.LoadEnabled(packs, langs, locale, LobbyFeatures.Enabled(packs), null, out _);
         var doc = GameStrings.Parse(packs.Read("Xml", "table/recommendcontents.xml"));
         contentsBySet.Value = LevelUpGuideController.LoadContents(doc, e => FeatureElements.IsAvailable(packs, e));

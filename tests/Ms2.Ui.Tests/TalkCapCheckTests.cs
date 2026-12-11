@@ -52,7 +52,7 @@ public class TalkCapCheckTests
     [Test, GameData]
     public void EveryMirrorNoticeHasAText()
     {
-        var t = new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        var t = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
         foreach (int id in new[] { TalkCapCheck.NotEditable, TalkCapCheck.HiddenByGem, TalkCapCheck.NoCap })
             Assert.That(t.Common(CommonStringIds.Key(id)), Is.Not.Null.And.Not.Empty, $"notice 0x{id:x}");
     }
@@ -74,7 +74,7 @@ public class TalkCapCheckTests
     public void EveryCapItemGetsTheClientsAnswer()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var flagged = new HashSet<int>(); var capModels = new HashSet<int>();
         for (int prefix = 0; prefix < 1000; prefix++)
         {

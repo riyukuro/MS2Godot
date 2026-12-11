@@ -29,7 +29,7 @@ public class PartyNoticesTests
         {
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         return tables;
     }

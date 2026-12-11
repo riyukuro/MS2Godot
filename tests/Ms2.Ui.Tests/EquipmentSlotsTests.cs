@@ -80,7 +80,7 @@ public class EquipmentSlotsTests
     {
         var d = DataSets.Dir();
         var packs = TestData.Packs(d);
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var all = EmotionCastTests.ItemIds(packs).Distinct().Select(t.Items.Get).Where(x => x is { Type: 1 }).ToList();
         var sets = new Dictionary<string, int>();
         var bad = new List<string>();

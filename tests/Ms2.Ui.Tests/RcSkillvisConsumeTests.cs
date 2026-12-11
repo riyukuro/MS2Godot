@@ -16,7 +16,7 @@ public class RcSkillvisConsumeTests
     public void TheKmsLevelKeepsItsEp()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10100091, 1);
+        var lv = GameTables.Shared(packs, "en").Skills.Skills.GetSkillLevelData(10100091, 1);
         Assert.That(lv, Is.Not.Null, "kms skilldata/101.xml skill 10100091 level 1");
         Assert.That(lv.Ep, Is.EqualTo(40), "level@ep=40");
     }
@@ -26,7 +26,7 @@ public class RcSkillvisConsumeTests
     public void TheGms2LevelReadsItsConsumeBlock()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10100091, 1);
+        var lv = GameTables.Shared(packs, "en").Skills.Skills.GetSkillLevelData(10100091, 1);
         Assert.That(lv, Is.Not.Null, "gms/skill/10/10100091.xml level 1");
         Assert.That(lv.Ep, Is.EqualTo(40), "consume/stat ep=\"40\"");
         Assert.That(lv.Sp, Is.EqualTo(0));
@@ -40,7 +40,7 @@ public class RcSkillvisConsumeTests
     public void TheGms2LevelReadsItsCooldownTime()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10000001, 1);
+        var lv = GameTables.Shared(packs, "en").Skills.Skills.GetSkillLevelData(10000001, 1);
         Assert.That(lv, Is.Not.Null);
         Assert.That(lv.CooldownMs, Is.EqualTo(400u), "round(beginCondition@cooldownTime 0.4 * 1000)");
     }

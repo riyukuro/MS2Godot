@@ -64,7 +64,7 @@ public class BeautyShopDialogTests
         public Rig(bool load = true)
         {
             Packs();
-            var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             C.Customize = Cu;
             C.Send = Sent.Add;
             C.ShowData = Boxes.Add;
@@ -707,7 +707,7 @@ public class BeautyShopDialogTests
             var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
-            var host = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+            var host = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
             Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
             Player = p;
             c.Unloaded += () => Unloads++;

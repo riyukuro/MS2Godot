@@ -66,7 +66,7 @@ public class PetComposePageTests
         public Rig()
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Model.Features.Add(0x8d);
             Row = BattlePet(Model.Tables);
             if (Row == null) Assert.Ignore("no battle pet item in this data");

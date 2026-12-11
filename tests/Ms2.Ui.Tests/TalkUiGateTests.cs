@@ -123,7 +123,7 @@ public class TalkUiGateTests
     public void EveryNpcTypeMapsToTheClientsUiId()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var rows = NpcTable.For(packs).Rows.ToList();
         var perId = new SortedDictionary<int, int>();
         var wrong = new List<string>();
@@ -149,7 +149,7 @@ public class TalkUiGateTests
     [Test, GameData]
     public void TheRefusalTextsExist()
     {
-        var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
         foreach (string key in new[] { CommonStringIds.Key(0x2f7), CommonStringIds.Key(TalkUiGate.StoreOpenBox), TalkUiGate.DeadKey, GuideManager.DialogLimitNotice })
         {
             Assert.That(key, Is.Not.Null);

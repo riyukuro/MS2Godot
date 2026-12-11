@@ -41,7 +41,7 @@ public class GemSettingDialogTests
         {
             Packs();
             Gem = gem;
-            var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             C.Slot = slot;
             C.TransparencyHidden = () => Gem;
             C.Send = Sent.Add;

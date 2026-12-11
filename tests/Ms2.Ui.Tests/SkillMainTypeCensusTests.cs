@@ -29,7 +29,7 @@ public class SkillMainTypeCensusTests
         ["GMS2 0 / KMS 2"] = 1, ["GMS2 0 / KMS 31"] = 1, ["GMS2 1 / KMS 2"] = 2, ["GMS2 2 / KMS 6"] = 1, ["GMS2 18 / KMS 19"] = 2,
     };
 
-    static SkillDataTable Table(string dir) => new GameTables(TestData.Packs(dir), "en").Skills.Skills;
+    static SkillDataTable Table(string dir) => GameTables.Shared(TestData.Packs(dir), "en").Skills.Skills;
 
     [Test, GameData("kms")]
     public void EveryGms2MainTypeMatchesTheKmsMainTypeOfTheSameSkill()

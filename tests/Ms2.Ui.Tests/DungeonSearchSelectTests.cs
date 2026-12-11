@@ -24,7 +24,7 @@ public class DungeonSearchSelectTests
     {
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
     }
 
     static (UiHost Host, Player Player) Open(UiController c)

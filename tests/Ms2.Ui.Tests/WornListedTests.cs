@@ -19,7 +19,7 @@ public class WornListedTests
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
-        return new GameTables(packs, "en");
+        return GameTables.Shared(packs, "en");
     }
 
     static EquipItem E(int id, long uid, EquipSlot slot) => new() { Id = id, Uid = uid, Slot = slot, Rarity = 1 };

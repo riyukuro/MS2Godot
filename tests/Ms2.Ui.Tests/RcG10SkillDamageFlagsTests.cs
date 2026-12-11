@@ -17,7 +17,7 @@ public class RcG10SkillDamageFlagsTests
     public void TheSkillOneDamageIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var d = new GameTables(packs, "en").SkillDamage.Get(1, 1, 0, 0);
+        var d = GameTables.Shared(packs, "en").SkillDamage.Get(1, 1, 0, 0);
         Assert.That(d, Is.Not.Null, "skill 1 level 1 motion 0 attack 0 (kms skilldata/000.xml, gms skill/00/00000001.xml)");
         Assert.That(d.Rate, Is.EqualTo(0.2f));
         Assert.That(d.HasDamage, Is.True);
@@ -29,7 +29,7 @@ public class RcG10SkillDamageFlagsTests
     public void TheGms2DamageFlagsAreRead()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var g = new GameTables(packs, "en");
+        var g = GameTables.Shared(packs, "en");
         var one = g.SkillDamage.Get(1, 1, 0, 0);
         Assert.That(one, Is.Not.Null, "gms/skill/00/00000001.xml skill 1");
         Assert.That(RcGap.Member<bool>(one, "IsConstDamageValue"), Is.False, "isConstDamageValue=\"0\"");

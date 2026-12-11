@@ -22,7 +22,7 @@ public class BeautyListDialogTests
     static GameTables Tables()
     {
         if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
-        return new GameTables(packs, "en");
+        return GameTables.Shared(packs, "en");
     }
 
     static byte[] Bytes(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return w.Buffer.AsSpan(0, w.Length).ToArray(); }

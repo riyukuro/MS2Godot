@@ -59,7 +59,7 @@ public class JobErrorNoticeTests
     public void EveryErrorHasItsTextInTheData()
     {
         using var packs = new PackSet(RcGap.Data(DataSets.Var));
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var empty = new List<int>();
         for (int e = 1; e < 256; e++)
             if (JobErrorNotice.Text(e, 3, t.Common).Notice.Length == 0) empty.Add(e);

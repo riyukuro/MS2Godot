@@ -37,7 +37,7 @@ public class EventIntroduceTests
         {
             var packs = TestData.Packs(DataSets.Dir());
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var e = new Env();
         var (rt, p) = src.Open(e.C.Movie, r => r.Budget = 20_000_000, e.C.Libraries);

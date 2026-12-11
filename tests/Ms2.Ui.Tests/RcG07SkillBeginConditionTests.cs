@@ -23,7 +23,7 @@ public class RcG07SkillBeginConditionTests
     public void TheKmsSkillKeepsItsCooldownAndWeapons()
     {
         using var packs = new PackSet(RcGap.KmsData());
-        var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10000001, 1);
+        var lv = GameTables.Shared(packs, "en").Skills.Skills.GetSkillLevelData(10000001, 1);
         Assert.That(lv, Is.Not.Null, "kms skilldata/100.xml skill 10000001 level 1");
         Assert.That(lv.CooldownMs, Is.EqualTo(400u), "level@cooldown=400");
         Assert.That(lv.Skill.Weapons, Is.EqualTo(Weapons), "basic/condition/weapon");
@@ -34,7 +34,7 @@ public class RcG07SkillBeginConditionTests
     public void TheGms2LevelReadsItsBeginCondition()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var lv = new GameTables(packs, "en").Skills.Skills.GetSkillLevelData(10000001, 1);
+        var lv = GameTables.Shared(packs, "en").Skills.Skills.GetSkillLevelData(10000001, 1);
         Assert.That(lv, Is.Not.Null, "gms/skill/10/10000001.xml level 1");
         Assert.That(lv.CooldownMs, Is.EqualTo(400u), "round(beginCondition@cooldownTime 0.4 * 1000)");
         Assert.That(lv.Skill.Weapons, Is.EqualTo(Weapons), "beginCondition/weapon rows");

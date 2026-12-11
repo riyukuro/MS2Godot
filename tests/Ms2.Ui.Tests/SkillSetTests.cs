@@ -113,7 +113,7 @@ public class SkillSetTests
     {
         // JobSystemCli::vfunc_2 (jobsystemcli.cpp:91-95) / vfunc_1 (:63-67): the set's skill is learnt and has the set's level
         var data = DataSets.Dir();
-        var tables = new GameTables(TestData.Packs(data), "en");
+        var tables = GameTables.Shared(TestData.Packs(data), "en");
         var set = tables.SkillSets.Rows.Values.Select(s => (Set: s, Skill: s.SkillIds.FirstOrDefault(id =>
             tables.Skills.GetSkillData((uint)id) is { } d && JobSystem.IsBookSkillKind(d)))).FirstOrDefault(x => x.Skill != 0);
         if (set.Set == null) Assert.Ignore("no set with a book kind skill");
@@ -135,7 +135,7 @@ public class SkillSetTests
     public void EveryRidingSkillSetIsInTheTable()
     {
         var packs = TestData.Packs(RcGap.Data(DataSets.Var));
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var sets = tables.SkillSets;
         var ids = packs.List("Xml").Where(e => e.StartsWith("riding/") && e.Count(c => c == '/') == 1 && e.EndsWith(".xml"))
             .Select(e => int.TryParse(e[7..^4], out var id) ? id : -1).Where(id => id > 0).OrderBy(id => id).ToList();

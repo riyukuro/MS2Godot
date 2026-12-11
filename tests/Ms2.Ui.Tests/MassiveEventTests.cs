@@ -40,7 +40,7 @@ public class MassiveEventTests
         {
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var g = new Rig();
         g.C = new MassiveEventController

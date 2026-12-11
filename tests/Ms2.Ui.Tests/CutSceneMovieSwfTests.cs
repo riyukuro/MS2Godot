@@ -44,7 +44,7 @@ public class CutSceneMovieSwfTests
         var state = new CutSceneMovie(sent.Add);
         started?.Invoke(state);
         var c = new CutSceneMovieController(state);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');

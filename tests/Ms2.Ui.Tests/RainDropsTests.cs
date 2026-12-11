@@ -294,7 +294,7 @@ public class RainDropsTests
         if (nx == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
         var spec = new Ms2.Formats.Nif.NifSpec(nx);
         var packs = TestData.Packs(RcGap.Data(DataSets.Var));
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         const string archive = "Resource/Model/Effect", prefix = "./Data/" + archive + "/";
         string Entry(string path)
         {

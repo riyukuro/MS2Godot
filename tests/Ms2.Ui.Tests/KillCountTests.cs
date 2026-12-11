@@ -86,7 +86,7 @@ public class KillCountTests
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
-        var m = new UiModel(new GameTables(packs, "en"));
+        var m = new UiModel(GameTables.Shared(packs, "en"));
         var (rt, p) = src.Open(c.Movie, r => { r.Budget = 20_000_000; r.FixedWallClock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc); }, c.Libraries);
         p.StageW = 1920; p.StageH = 1080;
         var h = new UiHost(p, c, m);

@@ -29,7 +29,7 @@ public class HomeInfoEditDialogTests
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
     }
 
     sealed class Info(IHomeInfoHost h) : HomeInfoDialogController(h);

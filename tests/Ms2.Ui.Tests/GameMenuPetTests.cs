@@ -11,7 +11,7 @@ public partial class GameMenuTests
     static UiModel PetFeatureModel(bool on)
     {
         string name = FeatureTable.Names[GameMenuController.PetAttackFeature - 1];
-        return new(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => f == name ? on : LobbyFeatures.IsEnabled(Packs(), f) };
+        return new(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => f == name ? on : LobbyFeatures.IsEnabled(Packs(), f) };
     }
 
     static bool Shown(UiHost h, string child) => Rt.ToBoolean(h.Get(h.Child(child), "visible"));

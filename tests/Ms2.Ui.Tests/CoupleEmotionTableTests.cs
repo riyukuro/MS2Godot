@@ -108,7 +108,7 @@ public class CoupleEmotionTableTests
     static void EveryCoupleEmotionPlays(string variable)
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var table = tables.CoupleEmotions;
         var rows = table.Rows.OrderBy(r => r.Id).ToList();
         string nx = NifXmlPath();
@@ -199,8 +199,8 @@ public class CoupleEmotionTableTests
     {
         using var kms = new PackSet(DataSets.Dir());
         using var gms = new PackSet(DataSets.DirOf("MS2_GMS2_DATA"));
-        var k = new GameTables(kms, "en").Skills.Skills.Rows.Where(s => s.MainType == 0xf).ToDictionary(s => s.Id, s => s.Param1);
-        var g = new GameTables(gms, "en").Skills.Skills.Rows.Where(s => s.MainType == 0xf).ToDictionary(s => s.Id, s => s.Param1);
+        var k = GameTables.Shared(kms, "en").Skills.Skills.Rows.Where(s => s.MainType == 0xf).ToDictionary(s => s.Id, s => s.Param1);
+        var g = GameTables.Shared(gms, "en").Skills.Skills.Rows.Where(s => s.MainType == 0xf).ToDictionary(s => s.Id, s => s.Param1);
         var both = k.Keys.Intersect(g.Keys).OrderBy(i => i).ToList();
         var differ = both.Where(i => k[i] != g[i]).Select(i => $"{i}: {k[i]} / {g[i]}").ToList();
         TestContext.WriteLine($"{both.Count} couple skills in both; differ: {Show(differ)}");

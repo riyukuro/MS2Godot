@@ -55,7 +55,7 @@ public class PetRemakeOptionPageTests
         public Rig()
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Model.Features.Add(0x8d);
             Model.Features.Add(PetEvolutionPage.Feature);
             Model.Features.Add(PetRemakeOptionPage.Feature);

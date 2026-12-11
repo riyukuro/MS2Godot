@@ -16,7 +16,7 @@ public class PaybackDataTests
 {
     static readonly PerDataSet<GameTables> tablesBySet = new();
 
-    static GameTables Tables() => tablesBySet.Value ??= new GameTables(TestData.Packs(DataSets.Dir()), "en");
+    static GameTables Tables() => tablesBySet.Value ??= GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
     static MovieSource Movies() => TestData.Movies(TestData.Packs(DataSets.Dir()));
 
     /// <summary>The KMS restore has the payback rows; the GMS2 client ships PaybackTable.xml with no rows (and no payback strings, no

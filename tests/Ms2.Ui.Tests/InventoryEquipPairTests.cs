@@ -31,7 +31,7 @@ public class InventoryEquipPairTests
     static Rig Build()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var r = new Rig { T = t, Model = new UiModel(t) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true } };
         var m = t.ItemModels;
         var weapons = EmotionCastTests.ItemIds(packs).Distinct().OrderBy(i => i).Select(t.Items.Get)

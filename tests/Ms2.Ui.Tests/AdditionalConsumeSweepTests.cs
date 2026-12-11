@@ -106,7 +106,7 @@ public class AdditionalConsumeSweepTests
         var packs = TestData.Packs(DataSets.Dir());
         var row = AdditionalControlFieldSweepTests.Rows(packs).Select(r => AdditionalData.Load(r, _ => true)).FirstOrDefault(d => d?.Id == 10500181);
         Assert.That(row, Is.Not.Null, "effect 10500181");
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         AdditionalBuffList own = null;
         var w = new SlotWorld { Tables = tables.Skills, Jobs = new JobSystem(tables.Skills), Level = 99, Field = new SlotField(), Sp = 0 };
         w.TakeBuffs(() => own);

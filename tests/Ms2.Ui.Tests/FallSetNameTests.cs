@@ -65,7 +65,7 @@ public class FallSetNameDataTests
     public void EverySetPrefixResolvesTheFallSequences()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var sets = new GameTables(packs, "en").SetItems;
+        var sets = GameTables.Shared(packs, "en").SetItems;
         var prefixes = sets.All.SelectMany(s => s.Parts.Values.Select(p => p.AnimationPrefix)).Where(p => p.Length > 0).Distinct().ToList();
         Assert.That(prefixes, Is.Not.Empty);
         var bad = new List<string>();

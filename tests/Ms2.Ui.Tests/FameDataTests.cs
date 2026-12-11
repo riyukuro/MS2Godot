@@ -30,7 +30,7 @@ public class FameDataTests
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var m = new UiModel(tables) { HasLocalPlayer = true };
         UiFixture.Apply(m);

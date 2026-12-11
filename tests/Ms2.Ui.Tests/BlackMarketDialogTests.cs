@@ -64,7 +64,7 @@ public class BlackMarketDialogTests
                 var d = DataSets.Dir();
                 packs = TestData.Packs(d);
                 src = TestData.Movies(packs);
-                tables = new GameTables(packs, "en");
+                tables = GameTables.Shared(packs, "en");
                 items = new ItemDataTable(packs);
             }
             for (int id = 20000001; id < 20000500 && Data == null; id++)

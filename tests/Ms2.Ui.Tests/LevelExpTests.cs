@@ -140,7 +140,7 @@ public class LevelExpTests
     static readonly PerDataSet<MovieSource> srcBySet = new();
     static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
     static readonly PerDataSet<GameTables> tablesBySet = new();
-    static GameTables Tables() => tables ??= new GameTables(Packs(), "en");
+    static GameTables Tables() => tables ??= GameTables.Shared(Packs(), "en");
 
     /// <summary>A new archer's book (job 50, rank 1) where nothing is learnt yet, as a packet that says so would read.</summary>
     static JobSystem UnlearntArcher(out List<JobSkill> learnByRank)

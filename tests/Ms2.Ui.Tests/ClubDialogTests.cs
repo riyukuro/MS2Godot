@@ -58,7 +58,7 @@ public class ClubDialogTests
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
             P = p;
-            Host = new UiHost(p, C, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+            Host = new UiHost(p, C, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
             Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
             for (int i = 0; i < 10; i++) p.Tick();
         }
@@ -185,7 +185,7 @@ public class ClubDialogTests
         var box = r.Only();
         // the box's length is Client::Constants ClubNameLengthMax (Define default 12), not the invite box's 0x18
         Assert.That(box.InputMaxChars, Is.EqualTo(12));
-        Assert.That(new GameTables(packs, "en").ClubNameLengthMax, Is.GreaterThan(0));
+        Assert.That(GameTables.Shared(packs, "en").ClubNameLengthMax, Is.GreaterThan(0));
         r.Typed = "Fresh";
         Assert.That(box.InvokeCallback(0, null), Is.True);
         Assert.That(r.Sent.Single(), Is.EqualTo(new ClubRenameRequest(5, "Fresh")));
@@ -295,7 +295,7 @@ public class ClubDialogTests
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');
-        var h = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+        var h = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 10; i++) p.Tick();
         return h;

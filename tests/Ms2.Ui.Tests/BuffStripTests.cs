@@ -290,7 +290,7 @@ public class BuffStripTests
         var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var m = new UiModel(tables) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true };
         UiFixture.Apply(m);
         var c = new MainPlayerInfoController();
@@ -351,7 +351,7 @@ public class BuffStripTests
         var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var m = new UiModel(tables) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true };
         UiFixture.Apply(m);
         var c = new MainPlayerInfoController();
@@ -396,7 +396,7 @@ public class BuffStripTests
         var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var m = new UiModel(tables) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true };
         UiFixture.Apply(m);
         var c = new MainPlayerInfoController();

@@ -244,7 +244,7 @@ public class MasteryControllerTests
         var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         model.Player.Mesos = 100;
         var c = new MasteryController { Table = Table(), Data = new MasteryData() };
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
@@ -311,7 +311,7 @@ public class MasteryControllerTests
     {
         var d = DataSets.Dir();
         var p = new PackSet(d);
-        var tables = new GameTables(p, "en");
+        var tables = GameTables.Shared(p, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var data = new MasteryData();
         var none = new MasteryController { Table = tables.MasteryRecipes, Data = data, World = () => model };
@@ -338,7 +338,7 @@ public class MasteryControllerTests
     {
         var d = DataSets.Dir();
         var p = new PackSet(d);
-        var tables = new GameTables(p, "en");
+        var tables = GameTables.Shared(p, "en");
         var ms = TestData.Movies(p);
         var interior = new Ms2.Formats.World.MasteryInteriorTable(p);
         var housing = new HousingState();

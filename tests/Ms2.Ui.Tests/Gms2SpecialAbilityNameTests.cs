@@ -44,7 +44,7 @@ public class Gms2SpecialAbilityNameTests
         var d = DataSets.Dir();
         using var packs = new PackSet(d);
         Assume.That(packs.Exists("Xml", "table/specialabilitystringtable.xml"), Is.False, "a pack with the table names them from it");
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var stems = Gms2SpecialAbilities.LegacyNameKeys.ToDictionary(k => k.Id, k => k.Stem);
         foreach (int id in new[] { 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x20, 0x21, 0x25, 0x26 })
             Assert.That(t.SpecialAbilityName(id), Is.Not.Empty.And.EqualTo(t.Common("s_item_opt_sa_" + stems[id])), $"ability {id:x}");
@@ -83,7 +83,7 @@ public class Gms2SpecialAbilityNameTests
         var d = DataSets.Dir();
         using var packs = new PackSet(d);
         Assume.That(packs.Exists("Xml", "table/specialabilitystringtable.xml"), Is.False, "a pack with the table reads its rows");
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var o = t.ItemOptions;
         Assert.That(o.IsSpecialRate(7), Is.True, "finalAdditionalDamage, the gem's total damage");
         Assert.That(o.FindSpecialByName("finalAdditionalDamage"), Is.EqualTo(7));

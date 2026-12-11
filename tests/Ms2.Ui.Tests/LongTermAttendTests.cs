@@ -140,7 +140,7 @@ public class LongTermAttendTests
     {
         var (packs, src) = SetData();
         if (NoMovieInGms2(set, src, "uilongtermattendgiftdialog")) return;
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var r = new Rig();
         r.Set(LongTermAttendState.AttendedType, "4");
         r.Set(LongTermAttendState.PointsType, "6");
@@ -186,7 +186,7 @@ public class LongTermAttendTests
     {
         var (packs, src) = SetData();
         if (NoMovieInGms2(set, src, "uilongtermattendgiftdialog")) return;
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var r = new Rig();
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var c = r.Controller();
@@ -231,7 +231,7 @@ public class LongTermAttendTests
     {
         var (packs, src) = SetData();
         if (NoMovieInGms2(set, src, "uilongtermattendgiftdialog")) return;
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var r = new Rig { Event = null };
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var c = r.Controller();

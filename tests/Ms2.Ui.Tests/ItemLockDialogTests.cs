@@ -45,7 +45,7 @@ public class ItemLockDialogTests
         public Rig()
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Book.Send = Sent.Add;
             Book.Find = u => Inv.TryGetValue(u, out var i) ? i : null;
             Book.CanBeLocked = i => i.Id < 1000;
@@ -317,7 +317,7 @@ public class ItemLockDialogTests
     public void TheUnlockWaitIsTheClientConstantInHours()
     {
         Packs();
-        Assert.That(new GameTables(packs, "en").ItemUnLockTime, Is.GreaterThan(0u));
+        Assert.That(GameTables.Shared(packs, "en").ItemUnLockTime, Is.GreaterThan(0u));
     }
 
     sealed class InvOwner : IInvenSlotOwner

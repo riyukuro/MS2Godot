@@ -17,7 +17,7 @@ public class RcG25ItemOptionTests
     public void TheKmsConstantOptionsAreUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var g = new GameTables(packs, "en");
+        var g = GameTables.Shared(packs, "en");
         var item = g.Items.Get(11200006);
         Assert.That(item, Is.Not.Null, "kms itemdata/112.xml");
         var c = g.ItemOptions.ConstantOptions(item, 4);
@@ -31,7 +31,7 @@ public class RcG25ItemOptionTests
     public void TheGms2ConstantAndRandomOptionsLoad()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var g = new GameTables(packs, "en");
+        var g = GameTables.Shared(packs, "en");
         var item = g.Items.Get(11200001);
         Assert.That(item, Is.Not.Null, "gms/item/1/12/11200001.xml");
         int mar = g.ItemOptions.FindStatByName("mar");

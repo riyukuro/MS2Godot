@@ -37,7 +37,7 @@ public class BirdHeadControllerTests
     public void TheHeadWritesItsNamesOnTheTickAfterShowAndFollowsItsPointUntilHidden(string set)
     {
         var (packs, src) = Data();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         (float X, float Y)? screen = (300f, 200f);
         var asked = new List<Vec3>();
         var c = new BirdHeadController { Project = at => { asked.Add(at); return screen; } };

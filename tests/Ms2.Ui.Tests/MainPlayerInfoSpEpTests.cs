@@ -40,7 +40,7 @@ public class MainPlayerInfoSpEpTests
     {
         var packs = TestData.Packs(DataSets.Dir());   // the run-long set: never disposed here (other fixtures read it at the same time)
         var src = TestData.Movies(packs);
-        var r = new Rig { Model = new UiModel(new GameTables(packs, "en")) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true } };
+        var r = new Rig { Model = new UiModel(GameTables.Shared(packs, "en")) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true } };
         UiFixture.Apply(r.Model);                                    // sp 82 / 100, ep 100 / 120
         var c = new MainPlayerInfoController();
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000);

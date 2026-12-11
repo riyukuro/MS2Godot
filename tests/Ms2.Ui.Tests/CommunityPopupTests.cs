@@ -44,7 +44,7 @@ public class CommunityPopupTests
         {
             using var packs = new PackSet(dir);
             var src = TestData.Movies(packs);
-            var model = new UiModel(new GameTables(packs, lang));
+            var model = new UiModel(GameTables.Shared(packs, lang));
             long now = 5000;
             var opened = new List<string>();
             var c = new CommunityPopupController { ServerTime = () => now, OpenUrl = opened.Add };

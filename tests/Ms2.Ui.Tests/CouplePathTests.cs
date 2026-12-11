@@ -111,7 +111,7 @@ public class CouplePathTests
         if (nx == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
         var spec = new Ms2.Formats.Nif.NifSpec(nx);
         using var packs = new PackSet(DataSets.Dir());
-        var table = new GameTables(packs, "en").CoupleEmotions;
+        var table = GameTables.Shared(packs, "en").CoupleEmotions;
         var entries = table.Rows.SelectMany(d => d.All()).SelectMany(x => x.Item3.NifPaths)
             .Select(n => n.ToLowerInvariant()).Distinct().Where(e => packs.Exists("Resource/Model/Path", e)).OrderBy(e => e).ToList();
         const int frames = 600;

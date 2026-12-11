@@ -81,7 +81,7 @@ public class ChapterBookTests
     public void EveryChapterBookRowIsCompleteAndItsQuestsAreStoryQuests(string variable, string region)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var quests = Quests(packs, region);
         var books = tables.ChapterBooks;
         Assert.That(books.Count, Is.GreaterThan(20), "the table is read");
@@ -118,7 +118,7 @@ public class ChapterBookTests
     public void EveryQuestStartOpensTheChapterBookOnlyForAPrologue(string variable, string region)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var quests = Quests(packs, region);
         int opened = 0;
         var bad = new List<string>();
@@ -147,7 +147,7 @@ public class ChapterBookTests
     public void EveryEpilogueCompleteOpensTheChapterBookOnlyWithItsPrologueRewarded(string variable, string region)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var quests = Quests(packs, region);
         var bad = new List<string>();
         int withRewards = 0;
@@ -198,7 +198,7 @@ public class ChapterBookTests
     public void EveryChapterShowsItsNameAndItsEpilogueRewards(string variable, string region)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         model.Player.Name = "Tester";
         var bad = new List<string>();
@@ -237,7 +237,7 @@ public class ChapterBookTests
     public void TheProloguePageHidesItselfAfterItsTime(string variable, string region)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var nc = new RewardNotifyController { ItemOf = tables.Items.Get, Block = true };
         var book = WithQuests(tables.ChapterBooks).First();
@@ -261,7 +261,7 @@ public class ChapterBookTests
     public void EveryChapterBookHoldsTheOwnPcUntilItsOnHide(string variable, string region)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var bad = new List<string>();
         uint flags = 0;
@@ -305,7 +305,7 @@ public class ChapterBookTests
     public void HidingTheEpilogueHandsItsRewardsToTheNotifyAndTheChat(string variable, string region)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var nc = new RewardNotifyController { ItemOf = tables.Items.Get };
         var (nrt, np) = TestData.Movies(packs).Open(nc.Movie, r => r.Budget = 20_000_000);

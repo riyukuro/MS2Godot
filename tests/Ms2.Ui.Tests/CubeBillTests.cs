@@ -204,7 +204,7 @@ public class CubeBillTests
         Assert.That(flash.TryGetValue("$s_ugc_cube_bill_title_calculate", out var title), Is.True, "the data's Flash row");
         var (b, _, _) = Make();
         b.OnBill(Bill(ResponseCubeBill.ModeBlueprint, true, (1, 5)));
-        var model = new UiModel(new GameTables(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en"));
         var c = new CubeBillDialogController(b) { FeatureOn = _ => false, Wallet = () => new long[4] };
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;

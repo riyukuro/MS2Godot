@@ -58,7 +58,7 @@ public class UgcBlueprintCreateDialogTests
         public Rig(long itemUid = 0, bool feeRow = true)
         {
             Packs();
-            var tables = new GameTables(packs, "en");
+            var tables = GameTables.Shared(packs, "en");
             var model = new UiModel(tables) { HasLocalPlayer = true };
             M = new UgcManager(new Files(), tables)
             {
@@ -253,7 +253,7 @@ public class UgcDesignTableTests
 {
     [GameData]
     [Test] public void TheCreationFeeRowIsInTheTable() {
-        var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
         var row = tables.UgcDesigns.Get(UgcBlueprintCreateDialogController.FeeDesignId);
         Assert.That(tables.UgcDesigns.Count, Is.GreaterThan(0));
         Assert.That(row, Is.Not.Null, "the fee row 35200000");

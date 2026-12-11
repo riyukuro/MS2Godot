@@ -17,7 +17,7 @@ public class CameraModeHelpDialogTests
         var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var src = TestData.Movies(packs);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var c = new CameraModeHelpDialogController();
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
         p.StageW = 1920; p.StageH = 1080;
@@ -38,7 +38,7 @@ public class CameraModeHelpDialogTests
         var c = new CameraModeHelpDialogController();
         var (rt, p) = TestData.Movies(packs).Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
         p.StageW = 1920; p.StageH = 1080;
-        var h = new UiHost(p, c, new UiModel(new GameTables(packs, "en")));
+        var h = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")));
         Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
         int w = (int)Rt.ToNumber(h.Get(h.Entity, "width"));
         // the movie's show tween slides the dialog in from 25 below its place; it settles on the placed y

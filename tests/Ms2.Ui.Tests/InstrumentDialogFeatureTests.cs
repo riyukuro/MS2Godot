@@ -44,7 +44,7 @@ public sealed class InstrumentDialogFeatureTests
             GetMasteryGrade = () => grade,
             MasteryGradeValue = g => g switch { 1 => 0u, 2 => 1000u, 3 => 3000u, 4 => 6000u, _ => 0u },
         };
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (_, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         var host = new UiHost(p, c, model);
         Assert.That(host.Load(), Is.True);
@@ -97,7 +97,7 @@ public sealed class InstrumentDialogFeatureTests
             CloseAutoPlayPane = () => { paneOpen = false; paneCloses++; },
             SlotItemUid = _ => 901,
         };
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (_, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         var host = new UiHost(p, c, model);
         Assert.That(host.Load(), Is.True);
@@ -144,7 +144,7 @@ public sealed class InstrumentDialogFeatureTests
             FindItem = mgr.FindItem,
             SlotItemUid = key => key == "InventoryDialog.2" ? 901 : 0,
         };
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         var host = new UiHost(p, c, model);
         Assert.That(host.Load(), Is.True);
@@ -229,7 +229,7 @@ public sealed class InstrumentDialogFeatureTests
             WasKeyPressed = k => pressed.Contains(k),
             WasKeyReleased = k => released.Contains(k),
         };
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (_, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         var host = new UiHost(p, c, model);
         Assert.That(host.Load(), Is.True);
@@ -266,7 +266,7 @@ public sealed class InstrumentDialogFeatureTests
     public void WriteMusicDialogKeyboardGuideShowsBox0x302AndCloseClosesStoryBook()
     {
         var (packs, src) = Data();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var mgr = new InstrumentManager { LocalObjectId = () => 5 };
         var session = new WriteMusicSession
         {
