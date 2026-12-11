@@ -25,15 +25,6 @@ public sealed class ExperimentalOptions : IExperimentalStore
     static bool PathTracingDeviceOk() =>
         PtGate.Refusal(true, () => PathTracer.DeviceOk, RenderingServer.GetVideoAdapterVendor) == null;
 
-    static string Env(string key) => key switch
-    {
-        "day_night" => "MS2_DAY_NIGHT",
-        "path_tracing" => "MS2_PATH_TRACING",
-        "rt_shadows" => "MS2_RT_SHADOWS",
-        "rt_ao" => "MS2_RT_AO",
-        _ => throw new ArgumentException("no experimental option " + key),
-    };
-
     public bool Get(string key) => key switch
     {
         "day_night" => Settings.DayNight,
@@ -56,10 +47,9 @@ public sealed class ExperimentalOptions : IExperimentalStore
 
     public string Lock(string key)
     {
-        string env = Env(key);
-        switch (Settings.SourceOf(env, "render", key))
+        switch (Settings.SourceOfRenderFlag(key))
         {
-            case Settings.Source.Environment: return $"Set by the environment ({env}).";
+            case Settings.Source.Environment: return $"Set by the environment ({Settings.RenderFlagEnv(key)}).";
             case Settings.Source.LocalCfg: return "Set in local.cfg.";
         }
         return key switch
