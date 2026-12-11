@@ -882,7 +882,7 @@ public sealed partial class FieldBuilder
     internal ArrayMesh BuildFieldMesh(ModelMesh mesh, bool traced)
     {
         var built = builder.BuildMesh(mesh, skin: false, instanceColor: true);
-        if (traced && RtCasters != null && TracedParts.TryGetValue(mesh, out int kind))
+        if (traced && TracedParts.TryGetValue(mesh, out int kind))
             for (var m = built.SurfaceGetMaterial(0) as ShaderMaterial; m != null; m = m.NextPass as ShaderMaterial)
                 m.SetShaderParameter(ShaderParam.RtLampPart, kind);
         return built;
@@ -1593,7 +1593,7 @@ public sealed partial class FieldBuilder
     void Group(Dictionary<string, List<FieldEntity>> groups, string llid, FieldEntity e, ModelEntry me, bool noRecv, bool traced)
     {
         uint off = LightOff(e, me);
-        var key = FieldGroupKey.Of(BatchKey(llid, e), noRecv, off, traced && RtCasters != null, me.AnimatesMaterial && IsStatic(e));
+        var key = FieldGroupKey.Of(BatchKey(llid, e), noRecv, off, traced, me.AnimatesMaterial && IsStatic(e));
         if (off != 0) groupLightOff[key] = off;
         if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<FieldEntity>();
         list.Add(e);
