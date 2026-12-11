@@ -63,16 +63,39 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
         }),
     };
 
-    static readonly Option[] All = Sections.SelectMany(s => s.Options).ToArray();
-    static readonly OwnRow[] Layout = Sections.SelectMany((s, i) =>
-            (i > 0 ? new[] { new OwnRow(OwnRowKind.Line, null, null) } : Array.Empty<OwnRow>())
-            .Append(new OwnRow(OwnRowKind.Header, null, s.Header))
-            .Concat(s.Options.SelectMany(o => new[]
+    // Built with plain loops, no LINQ: the page is made when the options dialog first opens, and LINQ over these value-type
+    // records is generic code the precompiled images do not carry, so it was compiled at that open (over 100 methods).
+    static readonly Option[] All = Flatten();
+    static readonly OwnRow[] Layout = BuildLayout();   // after All, which it reads
+
+    static Option[] Flatten()
+    {
+        int n = 0;
+        foreach (var s in Sections) n += s.Options.Length;
+        var all = new Option[n];
+        n = 0;
+        foreach (var s in Sections)
+            foreach (var o in s.Options) all[n++] = o;
+        return all;
+    }
+
+    /// <summary>Per section: a line before every section but the first, its header, then a check box and its note per choice.</summary>
+    static OwnRow[] BuildLayout()
+    {
+        var rows = new OwnRow[2 * Sections.Length - 1 + 2 * All.Length];
+        int n = 0;
+        for (int i = 0; i < Sections.Length; i++)
+        {
+            if (i > 0) rows[n++] = new OwnRow(OwnRowKind.Line, null, null);
+            rows[n++] = new OwnRow(OwnRowKind.Header, null, Sections[i].Header);
+            foreach (var o in Sections[i].Options)
             {
-                new OwnRow(OwnRowKind.Check, o.Control, o.Label),
-                new OwnRow(OwnRowKind.Note, NoteName(o.Control), o.Note),
-            })))
-        .ToArray();
+                rows[n++] = new OwnRow(OwnRowKind.Check, o.Control, o.Label);
+                rows[n++] = new OwnRow(OwnRowKind.Note, NoteName(o.Control), o.Note);
+            }
+        }
+        return rows;
+    }
 
     /// <summary>The note field under a check box.</summary>
     public static string NoteName(string control) => control + "Note";
@@ -94,8 +117,12 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
     /// <summary>The reason <paramref name="key"/>'s row is greyed, null when it is not.</summary>
     public string LockOf(string key) { Load(); return locks[IndexOf(key)]; }
 
-    static int IndexOf(string key) => Array.FindIndex(All, o => o.Key == key) is var i and >= 0 ? i
-        : throw new ArgumentException("no experimental option " + key);
+    static int IndexOf(string key)
+    {
+        for (int i = 0; i < All.Length; i++)
+            if (All[i].Key == key) return i;
+        throw new ArgumentException("no experimental option " + key);
+    }
 
     void Load()
     {

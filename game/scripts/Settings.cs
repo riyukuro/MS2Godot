@@ -70,7 +70,7 @@ public static class Settings
     /// </summary>
     public static bool BakedNpcAnimation
     {
-        get => bakedNpc ??= Flag("MS2_ANIM_BAKE", "render", "baked_npc_animation", true);
+        get => bakedNpc ??= RenderFlag("baked_npc_animation", true);
         set => bakedNpc = value;
     }
     static bool? bakedNpc;
@@ -83,7 +83,7 @@ public static class Settings
     /// </summary>
     public static bool RtShadows
     {
-        get => rtShadows ??= Flag("MS2_RT_SHADOWS", "render", "rt_shadows", false);
+        get => rtShadows ??= RenderFlag("rt_shadows", false);
         set => rtShadows = value;
     }
     static bool? rtShadows;
@@ -116,7 +116,7 @@ public static class Settings
     /// </summary>
     public static bool RtAo
     {
-        get => rtAo ??= Flag("MS2_RT_AO", "render", "rt_ao", false);
+        get => rtAo ??= RenderFlag("rt_ao", false);
         set => rtAo = value;
     }
     static bool? rtAo;
@@ -131,7 +131,7 @@ public static class Settings
     /// </summary>
     public static bool PathTracing
     {
-        get => pathTracing ??= Flag("MS2_PATH_TRACING", "render", "path_tracing", false);
+        get => pathTracing ??= RenderFlag("path_tracing", false);
         set => pathTracing = value;
     }
     static bool? pathTracing;
@@ -206,7 +206,7 @@ public static class Settings
     /// </summary>
     public static bool DayNight
     {
-        get => dayNight ??= Flag("MS2_DAY_NIGHT", "render", "day_night", false);
+        get => dayNight ??= RenderFlag("day_night", false);
         set => dayNight = value;
     }
     static bool? dayNight;
@@ -233,6 +233,36 @@ public static class Settings
         cfg.SetValue("render", "night_brightness", NightBrightness);
         return cfg.Save(UserConfig);
     }
+
+    /// <summary>The environment variable that overrides the [render] flag <paramref name="key"/> (the flags' getters read
+    /// it through <see cref="RenderFlag"/>); null when <paramref name="key"/> is not a [render] flag.</summary>
+    public static string RenderFlagEnv(string key) => key switch
+    {
+        "day_night" => "MS2_DAY_NIGHT",
+        "path_tracing" => "MS2_PATH_TRACING",
+        "rt_shadows" => "MS2_RT_SHADOWS",
+        "rt_ao" => "MS2_RT_AO",
+        "baked_npc_animation" => "MS2_ANIM_BAKE",
+        _ => null,
+    };
+
+    /// <summary>Where a [render] flag's value in force comes from: the environment variable, then res://local.cfg, then
+    /// the player's own (user://settings.cfg or the default), in the order <see cref="Flag"/> reads them.</summary>
+    public enum Source { Player, Environment, LocalCfg }
+
+    /// <summary>The <see cref="Source"/> of the [render] flag <paramref name="key"/>: Environment when its variable is set,
+    /// LocalCfg when res://local.cfg has the key, else Player, so the player's value is the one in force only for
+    /// Player.</summary>
+    public static Source SourceOfRenderFlag(string key)
+    {
+        var env = RenderFlagEnv(key) ?? throw new System.ArgumentException("no [render] flag " + key);
+        if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(env))) return Source.Environment;
+        var local = new ConfigFile();
+        return local.Load("res://local.cfg") == Error.Ok && local.HasSectionKey("render", key) ? Source.LocalCfg : Source.Player;
+    }
+
+    static bool RenderFlag(string key, bool otherwise) =>
+        Flag(RenderFlagEnv(key) ?? throw new System.ArgumentException("no [render] flag " + key), "render", key, otherwise);
 
     static bool Flag(string env, string section, string key, bool otherwise)
     {

@@ -16,19 +16,14 @@ public sealed class ExperimentalOptions : IExperimentalStore
 {
     /// <summary>The GPU can run the path tracer: ray tracing pipelines and ray queries on an NVIDIA GPU (the test
     /// PathTracer makes, with the engine switch taken as on).</summary>
-    public Func<bool> PathTracingDevice = () =>
-        PtGate.Refusal(true, () => PathTracer.DeviceOk, RenderingServer.GetVideoAdapterVendor) == null;
+    public Func<bool> PathTracingDevice = PathTracingDeviceOk;
     /// <summary>The GPU has ray queries (the RT shadow and AO passes' test).</summary>
     public Func<bool> RayQueryDevice = RtSunShadow.DeviceHasRayQuery;
 
-    static string Env(string key) => key switch
-    {
-        "day_night" => "MS2_DAY_NIGHT",
-        "path_tracing" => "MS2_PATH_TRACING",
-        "rt_shadows" => "MS2_RT_SHADOWS",
-        "rt_ao" => "MS2_RT_AO",
-        _ => throw new ArgumentException("no experimental option " + key),
-    };
+    // a method, not a lambda in the field's initializer: the lambda's compiler-made class was compiled when the
+    // dialog first opened and made this store, before the probe is ever asked
+    static bool PathTracingDeviceOk() =>
+        PtGate.Refusal(true, () => PathTracer.DeviceOk, RenderingServer.GetVideoAdapterVendor) == null;
 
     public bool Get(string key) => key switch
     {
@@ -52,10 +47,11 @@ public sealed class ExperimentalOptions : IExperimentalStore
 
     public string Lock(string key)
     {
-        string env = Env(key);
-        if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(env))) return $"Set by the environment ({env}).";
-        var local = new ConfigFile();
-        if (local.Load("res://local.cfg") == Error.Ok && local.HasSectionKey("render", key)) return "Set in local.cfg.";
+        switch (Settings.SourceOfRenderFlag(key))
+        {
+            case Settings.Source.Environment: return $"Set by the environment ({Settings.RenderFlagEnv(key)}).";
+            case Settings.Source.LocalCfg: return "Set in local.cfg.";
+        }
         return key switch
         {
             "path_tracing" when !PathTracingDevice() => "Needs an NVIDIA GPU with ray tracing.",

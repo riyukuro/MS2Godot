@@ -6,6 +6,28 @@
     "Xml.m2d": "8da7798293104d90",
     "pack_index": "6c33e3e410fd473c"
   },
+  "added": {
+    "open.options.install.objects": 6,
+    "open.options.install.nodes": 6,
+    "open.options.install.wrappers_kept": 6,
+    "open.options.install.main_bytes": 6,
+    "open.options.install.total_bytes": 6,
+    "open.options.session.objects": 6,
+    "open.options.session.nodes": 6,
+    "open.options.session.wrappers_kept": 6,
+    "open.options.session.main_bytes": 6,
+    "open.options.session.total_bytes": 6,
+    "open.options.repeat.objects": 6,
+    "open.options.repeat.nodes": 6,
+    "open.options.repeat.wrappers_kept": 6,
+    "open.options.repeat.main_bytes": 6,
+    "open.options.repeat.total_bytes": 6,
+    "gpu.open.options.objects_drawn": 6,
+    "gpu.open.options.draw_calls": 6,
+    "gpu.open.options.primitives": 6,
+    "gpu.open.options.buffer_mem_mb": 6,
+    "gpu.open.options.video_mem_mb": 6
+  },
   "gpu_device": "NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus",
   "metrics": {
     "field.install.gc0": {
@@ -409,14 +431,14 @@
       "limit": 333
     },
     "gpu.open.options.buffer_mem_mb": {
-      "min": 60.7,
-      "max": 60.7,
+      "min": 60.8,
+      "max": 60.8,
       "limit": 65
     },
     "gpu.open.options.draw_calls": {
-      "min": 933,
-      "max": 933,
-      "limit": 943
+      "min": 935,
+      "max": 935,
+      "limit": 945
     },
     "gpu.open.options.gpu_avg_ms": {
       "median": 4.584,
@@ -429,14 +451,14 @@
       "worst": 17.612
     },
     "gpu.open.options.objects_drawn": {
-      "min": 2909,
-      "max": 2909,
-      "limit": 2939
+      "min": 2942,
+      "max": 2942,
+      "limit": 2972
     },
     "gpu.open.options.primitives": {
-      "min": 1115080,
-      "max": 1115080,
-      "limit": 1126231
+      "min": 1115146,
+      "max": 1115146,
+      "limit": 1126298
     },
     "gpu.open.options.render_cpu_avg_ms": {
       "median": 1.397,
@@ -454,8 +476,8 @@
       "limit": 205
     },
     "gpu.open.options.video_mem_mb": {
-      "min": 335.9,
-      "max": 335.9,
+      "min": 336,
+      "max": 336,
       "limit": 343
     },
     "gpu.open.quest.buffer_mem_mb": {
@@ -1864,9 +1886,9 @@
       "limit": 66
     },
     "open.options.install.main_bytes": {
-      "min": 17595624,
-      "max": 17596440,
-      "limit": 17949185
+      "min": 17686600,
+      "max": 17687520,
+      "limit": 18042191
     },
     "open.options.install.ms": {
       "median": 36.92,
@@ -1874,24 +1896,24 @@
       "worst": 47.521
     },
     "open.options.install.nodes": {
-      "min": 492,
-      "max": 492,
-      "limit": 508
+      "min": 507,
+      "max": 507,
+      "limit": 523
     },
     "open.options.install.objects": {
-      "min": 552,
-      "max": 552,
-      "limit": 569
+      "min": 570,
+      "max": 570,
+      "limit": 588
     },
     "open.options.install.total_bytes": {
-      "median": 19050156,
-      "median_max": 19050568,
-      "worst": 19050568
+      "median": 19140912,
+      "median_max": 19141656,
+      "worst": 19141656
     },
     "open.options.install.wrappers_kept": {
-      "min": 530,
-      "max": 530,
-      "limit": 557
+      "min": 546,
+      "max": 546,
+      "limit": 574
     },
     "open.options.repeat.gc0": {
       "min": 0,
@@ -1929,9 +1951,9 @@
       "limit": 21
     },
     "open.options.repeat.main_bytes": {
-      "min": 9607368,
-      "max": 9730032,
-      "limit": 10047297
+      "min": 9694688,
+      "max": 9818032,
+      "limit": 10137737
     },
     "open.options.repeat.ms": {
       "median": 25.589,
@@ -1939,24 +1961,24 @@
       "worst": 84.984
     },
     "open.options.repeat.nodes": {
-      "min": 491,
-      "max": 491,
-      "limit": 507
+      "min": 506,
+      "max": 506,
+      "limit": 522
     },
     "open.options.repeat.objects": {
-      "min": 551,
-      "max": 551,
-      "limit": 568
+      "min": 569,
+      "max": 569,
+      "limit": 587
     },
     "open.options.repeat.total_bytes": {
-      "median": 11086288,
-      "median_max": 11086428,
-      "worst": 11184384
+      "median": 11173844,
+      "median_max": 11173904,
+      "worst": 11272392
     },
     "open.options.repeat.wrappers_kept": {
-      "min": 466,
-      "max": 466,
-      "limit": 490
+      "min": 482,
+      "max": 482,
+      "limit": 507
     },
     "open.options.repeat1.kept_objects": {
       "min": 1,
@@ -1999,9 +2021,9 @@
       "limit": 66
     },
     "open.options.session.main_bytes": {
-      "min": 17595880,
-      "max": 17596440,
-      "limit": 17948929
+      "min": 17686480,
+      "max": 17687736,
+      "limit": 18042747
     },
     "open.options.session.ms": {
       "median": 35.004,
@@ -2009,24 +2031,24 @@
       "worst": 67.839
     },
     "open.options.session.nodes": {
-      "min": 492,
-      "max": 492,
-      "limit": 508
+      "min": 507,
+      "max": 507,
+      "limit": 523
     },
     "open.options.session.objects": {
-      "min": 552,
-      "max": 552,
-      "limit": 569
+      "min": 570,
+      "max": 570,
+      "limit": 588
     },
     "open.options.session.total_bytes": {
-      "median": 19050264,
-      "median_max": 19050416,
-      "worst": 19050568
+      "median": 19141098,
+      "median_max": 19141652,
+      "worst": 19141872
     },
     "open.options.session.wrappers_kept": {
-      "min": 530,
-      "max": 530,
-      "limit": 557
+      "min": 546,
+      "max": 546,
+      "limit": 574
     },
     "open.quest.install.gc0": {
       "median": 0,
