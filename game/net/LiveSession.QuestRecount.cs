@@ -82,6 +82,10 @@ public partial class LiveSession
         }
     }
 
+    /// <summary>CQuestManager::vfunc_o10_20 (a quest's equipment require): FUN_1416d3af0's worn count is not 0; 0 without the own pc in
+    /// the field (GetLocalPlayer, questmanager_2.cpp:2311).</summary>
+    public bool WearsAny(uint[] items) => selfObject >= 0 && QuestBook.WearsAny(items, Me.Equips, Me.Outfit2);
+
     /// <summary>UpdateQuestProgress(silent): nothing without the own pc in the field (GetLocalPlayer, :1379-1380).</summary>
     void RecountQuestProgress(bool silent)
     {

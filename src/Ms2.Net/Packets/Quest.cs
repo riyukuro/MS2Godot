@@ -225,6 +225,19 @@ public sealed class QuestBook {
         return n;
     }
 
+    /// <summary>Whether any of <paramref name="items"/> is worn: <see cref="WornCount"/> over the quest data's equipment list is not 0
+    /// (CQuestManager::vfunc_o10_20, questmanager_2.cpp, the require of CanAcceptQuest). No allocation.</summary>
+    public static bool WearsAny(uint[] items, IReadOnlyList<EquipItem> gear, IReadOnlyList<EquipItem> outfit) {
+        if (items == null || items.Length == 0) return false;
+        int total = (gear?.Count ?? 0) + (outfit?.Count ?? 0);
+        for (int i = 0; i < total; i++) {
+            var e = WornAt(gear, outfit, i);
+            if (e == null || e.HeaderFlagD4) continue;
+            for (int k = 0; k < items.Length; k++) if (items[k] == e.Id) return true;
+        }
+        return false;
+    }
+
     static EquipItem WornAt(IReadOnlyList<EquipItem> gear, IReadOnlyList<EquipItem> outfit, int i) {
         int g = gear?.Count ?? 0;
         return i < g ? gear[i] : outfit[i - g];

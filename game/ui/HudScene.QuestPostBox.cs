@@ -31,7 +31,7 @@ public partial class HudScene
                                                         f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
             { JobGroup = live.Me.User.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = FameGradeNow, MasteryGradeSource = t => live.MasteryGradeOf(t), HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
               AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3, AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
-              StampSource = live.HasStamp };
+              StampSource = live.HasStamp, EquipmentSource = live.WearsAny };
             return new QuestRules(table, state).PostboxQuests();
         }
         catch (System.Exception e) { GD.PushWarning($"quest postbox: list skipped ({e.Message})"); return System.Array.Empty<int>(); }
@@ -54,7 +54,7 @@ public partial class HudScene
         {
             PostboxQuests = PostboxQuests,
             QuestType = PostboxQuestType,
-            QuestTitle = q => table.Words.ReplaceValueWords(table.QuestName(q)),   // GetQuestTitle(quest, false)
+            QuestTitle = q => table.QuestTitle(q, false),
             QuestLevel = q => table.Quest(q)?.Level ?? 0,
             UsesPostbox = q => table.Quest(q)?.UsePostbox == true,
         };
@@ -97,7 +97,9 @@ public partial class HudScene
 
     /// <summary>The quest events the postbox and the game menu's quest button take: the postbox's slot 1 (vfunc_o178_1, a
     /// started postbox quest closes it) and the menu's slot 5 (vfunc_o178_5, a quest removed: UpdateQuestMenu).
-    /// UIQuestEventDispatcher::vfunc_1 (@0x141aa88e0) sends a started quest of type 3, 4, 5, 7 or 10 to slots 8 to 12.</summary>
+    /// UIQuestEventDispatcher::vfunc_1 (@0x141aa88e0) sends a started quest of type 3, 4, 5, 7 or 10 to slots 8 to 12.
+    /// With them the menu's item event slots 21 and 22 (the own pc's put-off and a moved worn item: a postbox quest's equipment
+    /// require), its 0x10b daily reset handler and the "QuestTag" game event.</summary>
     void WatchQuestPostBox()
     {
         if (unwatchQuestPostBox != null || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
@@ -107,8 +109,21 @@ public partial class HudScene
             if (QuestPostBoxOpen) questPostBox.OnQuestStarted(id);
         };
         Action<int> onRemoved = id => gameMenu?.OnQuestRemoved(id);
+        Action<Ms2.Net.Packets.EquipItem> onPutOff = _ => gameMenu?.OnItemPutOff();
+        Action<Ms2.Net.Packets.EquipItem> onMoved = _ => gameMenu?.OnWornItemMoved();
+        Action onReset = () => gameMenu?.OnDailyReset();                       // the menu's 0x10b handler, FUN_14193b2f0
+        Action<int, string, int> onGameEvent = (_, name, _) => gameMenu?.OnGameEventChanged(name);
+        var me = live.Me;
         live.Quests.Started += onStarted;
         live.Quests.Removed += onRemoved;
-        unwatchQuestPostBox = () => { live.Quests.Started -= onStarted; live.Quests.Removed -= onRemoved; };
+        me.OwnItemPutOff += onPutOff;
+        me.OwnWornItemMoved += onMoved;
+        live.DailyReset += onReset;
+        live.EventStates.Changed += onGameEvent;
+        unwatchQuestPostBox = () =>
+        {
+            live.Quests.Started -= onStarted; live.Quests.Removed -= onRemoved; me.OwnItemPutOff -= onPutOff;
+            me.OwnWornItemMoved -= onMoved; live.DailyReset -= onReset; live.EventStates.Changed -= onGameEvent;
+        };
     }
 }

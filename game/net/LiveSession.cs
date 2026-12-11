@@ -4244,8 +4244,9 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.AutoRevive)) AutoReviveStarted?.Invoke(AutoRevive.Read(p.Reader()).DurationMs);   // OnAutoRevive (:4332)
             else if (game.Is(p, Inbound.ItemPutOnOrOff))
             {
-                var o = ItemPutOnOrOff.Read(p.Reader());   // CSceneStateGame::OnItemPutOnOrOff (scenestategame.cpp:2575); read only, no c2s answer
+                var o = ItemPutOnOrOff.Read(p.Reader());   // CSceneStateGame::OnItemPutOnOrOff (scenestategame.cpp:2575); no c2s answer
                 if (LiveCheck) GD.Print($"live: item put on/off {o}");
+                if (o is ItemPutOnOrOff.MoveWorn move) Me.Apply(move);   // mode 5: the hub's vfunc_22 for an own worn item
             }
             else if (game.Is(p, Inbound.KeyTable))
             {

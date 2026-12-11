@@ -25,6 +25,10 @@ public static class PadKinds
     /// <summary>MS2InputService::GetPadFamily (@0x140d8c660, ms2inputservice.cpp:852-857): the Steam pad (3) counts as family 1.</summary>
     public static int Family(int padKind) => padKind == Steam ? XInput : padKind;
 
+    /// <summary>MS2InputService::GetPadKindName (@0x140d8c690, ms2inputservice.cpp:861-868): "dual" for pad kind 2, else "xbox"
+    /// (no pad too); the layout part of the game pad key icon names.</summary>
+    public static string KindName(int padKind) => padKind == Dual ? "dual" : "xbox";
+
     /// <summary>
     /// GetInputDeviceName (@0x141900b70, uicommon.cpp:1398-1412): the pad family 1 gives "xbox", 2 "dualshock", 3 "steam" (never reached,
     /// GetPadFamily folds 3 into 1); with no pad, "mouse" when CMouseController has a mode (mouse control on), else "keyboard".

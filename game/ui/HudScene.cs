@@ -3034,7 +3034,7 @@ public partial class HudScene : Node, IUiStageHost
                         MasteryGradeSource = t => live.MasteryGradeOf(t),
                         AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3,
                         AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
-                        StampSource = live.HasStamp,
+                        StampSource = live.HasStamp, EquipmentSource = live.WearsAny,
                     }
                     : new NoQuestState(data.Player.Level);
             return new QuestLog(questTable, state) { Meta = fieldMeta, FieldCodes = fieldCodes };
@@ -3056,7 +3056,7 @@ public partial class HudScene : Node, IUiStageHost
                                                     live.FieldId, null)
         { JobGroup = live.Me.User?.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = a => FameGradeNow(a), MasteryGradeSource = t => live.MasteryGradeOf(t), HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
           AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3, AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
-          StampSource = live.HasStamp };
+          StampSource = live.HasStamp, EquipmentSource = live.WearsAny };
         return Ms2.Ui.Items.ItemTooltip.QuestItemLinks(questTable, state, item);
     }
 
@@ -4156,6 +4156,9 @@ public partial class HudScene : Node, IUiStageHost
             DynamicActionListed = id => id > 0 && hudModel.Tables.DynamicActionReserved((uint)id) != null,
             ShortcutsRestricted = () => Ms2.Ui.Guide.GuideManager.Current?.IsRestricted(Ms2.Ui.Guide.GuideLimit.ItemUse) == true,
             ShortcutsRestrictedNotice = () => SystemNotice("s_tutorial_shortcutkey_limit"),
+            // GetKeyName's game pad icons: feature 0xb5 and GetPadKindName's pad kind
+            PadFeature = PadFeature,
+            PadKind = () => GameOptionHost.DetectPadKind(PadFeature()),
         };
         WireReservedWordState(hudModel.Tables.ReservedWords);
         // the server's key table when live (OnKeyTable), else the packet a new character gets

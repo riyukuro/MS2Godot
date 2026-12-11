@@ -370,7 +370,7 @@ public sealed partial class ReservedWords
     public const int ItemName = 1, NpcName = 2, MapName = 3, InteractObjectAction = 11, LiftableTargetBox = 12, RegionName = 18, NpcTitle = 19, FieldEnterance = 20,
                      AchieveName = 24, ContinentName = 25, IslandName = 26, NpcNamePlural = 61, ItemNamePlural = 62,
                      PetCollectGroupName = 65, SkillName = 4, JobName = 6, NpcFunctionName = 10, MasteryRecipeName = 0x2f,
-                     MasteryRecipeNamePlural = 0x4e;
+                     MasteryRecipeNamePlural = 0x4e, SpecialQuestType = 0x50;
 
     public static readonly (int Table, string File)[] Tables =
     {
@@ -383,12 +383,13 @@ public sealed partial class ReservedWords
 
     /// <summary>
     /// The string tables the words $skill, $job, $npcFunction, $masteryRecipe and $masteryRecipePlural read (string tables 4, 6,
-    /// 10, 0x2f and 0x4e), read through GameStrings.Table since the data may keep a table in several numbered files.
+    /// 10, 0x2f and 0x4e), and GetQuestTitle's quest kinds (0x50 SpecialQuestType), read through GameStrings.Table since the data may keep a table in several numbered files.
     /// </summary>
     public static readonly (int Table, string File)[] GameStringTables =
     {
         (SkillName, "skillname"), (JobName, "jobname"), (NpcFunctionName, "npcfunctionname"),
         (MasteryRecipeName, "stringmasteryreceipename"), (MasteryRecipeNamePlural, "stringmasteryreceipenameplural"),
+        (SpecialQuestType, "specialquesttype"),
     };
 
     /// <summary>

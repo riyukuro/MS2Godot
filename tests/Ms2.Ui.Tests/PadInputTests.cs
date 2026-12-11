@@ -1,5 +1,6 @@
 using Ms2.Formats.Pack;
 using Ms2.Ui;
+using Ms2.Ui.Hud;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -195,6 +196,31 @@ public class PadInputTests
         Assert.That(k.FindKeyByActionAndPriority(PadInput.RightClickSetting, 2), Is.EqualTo(RightStick));
         Assert.That(k.FindKeyByActionAndPriority(0x30d41, 2), Is.EqualTo(PadInput.LeftStickUp), "move up 200001");
         Assert.That(k.GetKeyAction(KeyTable.MakeCombineKey(L2, DpadLeft, 0xf0)), Is.EqualTo(500001));
+    }
+
+    // CKeyTable::GetKeyName (keytable.cpp:1339-1369): with feature 0xb5 a game pad key's name is the pad icon html of
+    // s_gamepad_key_icon(_combine) in GetPadKindName's layout, which the action tooltip shows without its key box
+    [Test]
+    [GameData]
+    public void PadKeyNameIsThePadIconWithTheGamePadFeature()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        Assert.That(LobbyFeatures.IsEnabledByName(packs, FeatureTable.Names[0xb5 - 1]), Is.True, "feature 0xb5 in the data");
+        var k = XboxKeys();
+        int kind = PadKinds.XInput;
+        k.PadFeature = () => true;
+        k.PadKind = () => kind;
+        int interact = k.FindKeyByActionAndPriority(ActionTooltipController.ActionKeyCode, 2);
+        Assert.That(KeyTable.IsGamepadKey(interact), Is.True, "the interaction action's pad key");
+        Assert.That(k.GetKeyName(GamePadKeys.West), Does.StartWith("<Img Src='export_icon_key_xbox_x'"));
+        Assert.That(k.GetKeyName(KeyTable.MakeCombineKey(L2, DpadLeft, 0xf0)),
+            Does.StartWith("<Img Src='export_icon_key_xbox_lt'").And.Contains("<Img Src='export_icon_key_xbox_dleft'"));
+        kind = PadKinds.Dual;
+        Assert.That(k.GetKeyName(GamePadKeys.West), Does.StartWith("<Img Src='export_icon_key_dual_x'"));
+        Assert.That(k.GetKeyName(0x2d), Is.EqualTo("X"), "a keyboard key keeps its name");
+        Assert.That(k.GetKeyName(0), Is.EqualTo(""), "no key");
+        k.PadFeature = () => false;
+        Assert.That(k.GetKeyName(GamePadKeys.North), Is.EqualTo("Y"), "feature off: the name");
     }
 
     [Test]

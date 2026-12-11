@@ -250,7 +250,8 @@ public sealed class ItemBook {
     /// only listener is the highlight menu's gem check: at most one extra check per add.
     /// STILL-OPEN: mode 1 (:2884) also raises the hub's vfunc_21 (put off) for a removed item that is worn (FUN_140526b90() >= 0);
     /// here put off is raised only by the equip packet. Its listener (the highlight menu's vfunc_22) sets the gem bit only while
-    /// the socket bit is set, and while that is set the menu checks every tick anyway, so nothing shown differs.</summary>
+    /// the socket bit is set, and while that is set the menu checks every tick anyway, so nothing shown differs. The game
+    /// menu's vfunc_21 (UpdateQuestMenu) would be the other listener; the server writes -1 for that int32, so it never runs.</summary>
     public event Action<EquipItem> Added;
     /// <summary>The item event hub's vfunc_2 (@0x1419cafe0, UIItemEventListener vfunc_3) for an item that left the bag, raised after it
     /// left: mode 1 Remove (scenestategame.cpp:2893) and each item a smaller SetExtraSlots drops (inventory.cpp:453), both with false.

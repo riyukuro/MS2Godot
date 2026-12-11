@@ -81,7 +81,13 @@ public sealed partial class NpcTalk
         if (popupModel != null) return popupModel;
         tables ??= GameTables.Shared(packs, GameOptions.StringLanguage);
         popupModel = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
-        popupModel.Keys = popupKeys ??= new KeyTable(packs, GameOptions.StringLanguage);
+        // GetKeyName's game pad icons: feature 0xb5 and GetPadKindName's pad kind
+        bool padFeature = LobbyFeatures.IsEnabledByName(packs, FeatureTable.Names[0xb5 - 1]);
+        popupModel.Keys = popupKeys ??= new KeyTable(packs, GameOptions.StringLanguage)
+        {
+            PadFeature = () => padFeature,
+            PadKind = () => GameOptionHost.DetectPadKind(padFeature),
+        };
         // the server's key table when live (OnKeyTable), else the packet a new character gets
         popupModel.ServerKeys = live?.KeyTable is { Loaded: true } k ? k : UiFixture.NewCharacterKeyTable();
         popupModel.Keys.Apply(popupModel.ServerKeys);
