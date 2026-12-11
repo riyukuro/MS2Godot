@@ -26,6 +26,7 @@ public sealed class StanceBarController : UiController, IStanceBar
     protected override bool IsDialog => false;                  // a UIHeadUpDisplay
     public override string TypeName => "StanceBar";             // GetTypeName (@0x140ba2290)
     public override int LoadLayer => CommonDepth.HeadUpDisplay; // m_2c = 0x1f in the ctor (@0x140ba2180)
+    public override int MovieGroup => PostDisplayGroup;          // m_28 = 3 (unit_140ba2180_uistancesbar.cpp:25)
     /// <summary>m_58 = 0 in the ctor: hidden at load.</summary>
     public override bool VisibleOnLoad => false;
 

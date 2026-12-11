@@ -1108,6 +1108,61 @@ public class ShopTests
     }
 
     /// <summary>
+    /// The sell cursor: InvenSlot::vfunc_0 (the slot's tooltip, invenslot.cpp:1516-1522) sets GetMouseCursor(6)->ChangeType(8)
+    /// when FUN_14140d3e0(item, 1) is 2, the shop dialog at the head and an item it buys; vfunc_14 case 2 (the right click,
+    /// :919-925) sets the hand (0) back once FUN_14140be60 has sold it. An item the shop does not buy, or no shop at the head,
+    /// leaves the cursor.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void ASellableItemsTooltipShowsTheSellCursorAndItsSaleTheHand()
+    {
+        Packs();
+        var model = NewModel();
+        model.Tables.ShopSellConfirmPrice = 10_000;
+        var (_, c) = Load(model);
+        var sent = new List<IOutPacket>();
+        c.Send = sent.Add;
+        c.ServerTime = () => 1_000;
+        var book = new ItemBook { TabOf = _ => 0, BaseSlots = _ => 48 };
+        book.Apply(new ItemMessage.LoadTab(0, new List<EquipItem> {
+            new() { Uid = 5001, Id = 11300001, Rarity = 1, Amount = 1, InventorySlot = 0 },
+            new() { Uid = 5003, Id = 20000028, Rarity = 1, Amount = 5, InventorySlot = 1 },
+        }));
+        int head = ShopController.UiId;
+        var inv = new InventoryController { View = new InventoryView(book) { ServerTime = () => 1_000 }, Shop = () => c, DialogHead = () => head };
+        var cursors = new List<int>();
+        inv.SetCursor = cursors.Add;
+        var (_, invPlayer) = src.Open(inv.Movie, r => r.Budget = 20_000_000);
+        invPlayer.StageW = 1280; invPlayer.StageH = 720;
+        var invHost = new UiHost(invPlayer, inv, model);
+        Assert.That(invHost.Load(), Is.True);
+        Assert.That(inv.ShowTab(0), Is.True);
+        for (int i = 0; i < 3; i++) { invPlayer.Tick(); inv.Process(); }
+        var sellable = inv.FindItem(5001);
+        sellable.Data.ShopSell = true; sellable.Data.SellPrices = new List<long> { 500 };
+        inv.FindItem(5003).Data.ShopSell = false;
+
+        Assert.That(inv.GetSlotTooltip("InventoryDialog.1"), Is.Not.Null);
+        Assert.That(cursors, Is.Empty, "an item the shop does not buy: use mode 0, the cursor stays");
+        Assert.That(inv.GetSlotTooltip("InventoryDialog.0"), Is.Not.Null);
+        Assert.That(cursors, Is.EqualTo(new[] { InventoryController.SellCursor }), "use mode 2: ChangeType(8)");
+        head = 0;
+        inv.GetSlotTooltip("InventoryDialog.0");
+        Assert.That(cursors, Has.Count.EqualTo(1), "no shop at the head: the cursor stays");
+
+        head = ShopController.UiId;
+        cursors.Clear();
+        inv.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0", 1 });
+        Assert.That(sent, Is.EqualTo(new[] { new ShopSellRequest(5001, 1) }), "the right click sells it");
+        Assert.That(cursors, Is.EqualTo(new[] { InventoryController.HandCursor }), "case 2 after the sale: ChangeType(0)");
+        c.ShopShutdown = true;
+        cursors.Clear();
+        inv.OnCallback("notifySlotUse", new object[] { "InventoryDialog.0", 1 });
+        Assert.That(cursors, Is.Empty, "a refused sale leaves the cursor");
+    }
+
+    /// <summary>
     /// FUN_14140cb90 (invenslot.cpp:1882-1917): an item a quest uses (CQuestManager::IsItemUsedByQuest,
     /// questmanager_2.cpp:1217) asks before it is sold: one, type 0x11 with s_msg_quest_item_sell; a stack, type 0x12 with
     /// s_msg_quest_item_sell_stack; both with the quest names, tag "sell", title 0x460. The box's yes sells one

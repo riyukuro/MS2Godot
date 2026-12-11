@@ -641,6 +641,11 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     public Func<int, bool> IsDialogOpen = _ => false;
     /// <summary>CUIService::OpenDialog(id).</summary>
     public Action<int> OpenDialog;
+    /// <summary>GetGFxManager()->GetMouseCursor(6)->ChangeType(type): the shop's sell cursor on a sellable item's tooltip
+    /// (InvenSlot::vfunc_0, invenslot.cpp:1516-1522) and the hand after a sell (vfunc_14 case 2, :919-925).</summary>
+    public Action<int> SetCursor;
+    /// <summary>Unk_MouseCursorType 8 (DelegateMouseCursor.CURSOR_SELL) and 0 (CURSOR_HAND).</summary>
+    public const int SellCursor = 8, HandCursor = 0;
     /// <summary>CPhysXHelper::CastRay from the player straight down (groups 0x389): a floor under the player. True by default.</summary>
     public Func<bool> FloorBelow = () => true;
     /// <summary>Unk_Inventory::GetItemUseError (inventory.cpp:1578) for the local player; 0 by default.</summary>
@@ -962,7 +967,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         int mode = UseMode(item, false);
         Diag?.Invoke($"right click: item {item.Data.Id} type {item.Data.Type} use mode {mode}");
         if (mode == 1) { TryAddToTrade(item); return; }
-        if (mode == 2) { TrySellItem(item); return; }
+        if (mode == 2) { if (TrySellItem(item) != 0) SetCursor?.Invoke(HandCursor); return; }   // case 2: the hand after a sell
         if (mode == 3 && BankDeposit != null) { BankDeposit(item); return; }
         if (mode == 4 && FittingDollEquip != null) { FittingDollEquip(item); return; }   // case 4 (invenslot.cpp:953-959): put on fitting doll
         if (mode is 8 or 9 && BreakAdd != null) { BreakAdd(item); return; }              // cases 8, 9: the open break dialog lists it
@@ -1906,8 +1911,9 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     /// ItemExchangeScroll item shows its exchange result (CItemExchangeScrollTable) instead: not ported, none here. Else the
     /// worn item it is compared with (FUN_14140c030: MyPC::FUN_14152e2f0); none when that is the item itself. ASTooltip(the
     /// player, 0x80, 2).FUN_1409e13a0(worn, item), then SetEnablePutonBoth("", vfunc_22) and, the slot being enabled (the
-    /// ctor's SetEnabled(true), invenslot.cpp:630), SetEnablePreviewBoth(none, item). The use mode 2 parts (the mouse
-    /// cursor, customizeColor cleared) and the dagger swap sound need an open dialog or audio and are not here.
+    /// ctor's SetEnabled(true), invenslot.cpp:630), SetEnablePreviewBoth(none, item). Use mode 2 (an item the open
+    /// shop buys) sets the sell cursor (8) first, <see cref="SetCursor"/>. The use mode 2 customizeColor clearing and the
+    /// dagger swap sound need an open dialog or audio and are not here.
     /// </summary>
     /// <summary>MyPC::FUN_14152e2f0 (WornEquipment.ForCompare): the worn item <paramref name="item"/> is compared with in a
     /// tooltip; null when none.</summary>
@@ -1920,6 +1926,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (View?.ItemAt(View.Tab, i) is not { } e || Model == null || !Model.HasLocalPlayer) return null;
         var item = ToItem(e, Model.Tables.Items);
         if (item == null) return null;
+        if (UseMode(item, true) == 2) SetCursor?.Invoke(SellCursor);     // an item the open shop buys: the sell cursor
         if (item.Data.FunctionName == "ItemExchangeScroll") return null;
         var record = Wearer?.Invoke();
         var equipment = WornEquipment.Of(record, Model.Tables.Items);

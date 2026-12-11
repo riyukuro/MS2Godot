@@ -256,4 +256,68 @@ public sealed class WorldMapMissionTests
         Assert.That(closeBody, Does.Contain("WorldMapController.UiId"), "CloseInteractDialog must close WorldMapController.UiId");
         Assert.That(closeBody, Does.Contain("worldMapSide.Close()"), "CloseInteractDialog must close worldMapSide");
     }
+
+    sealed class MissionRecords : IQuestState
+    {
+        public readonly Dictionary<int, Ms2.Quest.QuestRecord> Map = new();
+        public IReadOnlyList<Ms2.Quest.QuestRecord> Records => Map.Values.OrderBy(r => r.Id).ToList();
+        public Ms2.Quest.QuestRecord Get(int questId) => Map.TryGetValue(questId, out var r) ? r : null;
+        public bool CanStart(int questId) => false;
+        public int PlayerLevel => 60;
+        public long CharacterId => 0;
+        public bool NpcFieldOpen(int npcId, int fieldId) => false;
+    }
+
+    /// <summary>
+    /// FUN_141b5f740 (uiworldmapdialog.cpp:2151-2184), every tile of the world map: a field with field mission quests
+    /// (GetQuestIdsByMap on the tile's field) carries "fieldMission" {total, clear, tooltip} and "missionMode" (m_210), the
+    /// data the tile's setFieldMission draws the exploration stars from when "Show" is on; a field without one carries
+    /// neither. Cleared = rewarded or complete; the tooltip is the quests' condition texts, one quest per line.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void EveryTileWithFieldMissionsCarriesTheirProgress()
+    {
+        var p = Packs();
+        var missions = FieldMissions.Load(p, new Ms2.Formats.World.GameStrings(p, "en").Languages, LobbyFeatures.LocaleOf(p), f => LobbyFeatures.IsEnabled(p, f));
+        var state = new MissionRecords();
+        var (_, c, _, _, _) = OpenMap(w => { w.Missions = missions; w.MissionState = state; });
+        var tiles = tableBySet.Value.Worlds.Values.SelectMany(l => l).Where(t => t.FieldId != 0).ToList();
+        int with = 0, checkedClear = 0;
+        foreach (var t in tiles)
+        {
+            var o = c.TileObject(t);
+            if (o == null) continue;
+            var ids = missions.QuestIds((int)t.FieldId);
+            if (ids.Count == 0)
+            {
+                Assert.That(o.ContainsKey("fieldMission") || o.ContainsKey("missionMode"), Is.False, $"field {t.FieldId} has no missions");
+                continue;
+            }
+            with++;
+            var fm = (Dictionary<string, object>)o["fieldMission"];
+            Assert.That(fm["total"], Is.EqualTo((uint)ids.Count), $"field {t.FieldId} total");
+            Assert.That(fm["clear"], Is.EqualTo(0), $"field {t.FieldId} nothing cleared without records");
+            Assert.That(((string)fm["tooltip"]).Split('\n').Length, Is.EqualTo(ids.Count), $"field {t.FieldId} one tooltip line per quest");
+            Assert.That(o["missionMode"], Is.EqualTo(0));
+            if (checkedClear < 5)
+            {
+                // a rewarded quest and a complete one count; an accepted one does not
+                state.Map.Clear();
+                state.Map[ids[0]] = new Ms2.Quest.QuestRecord(ids[0], 2, 0, 0, 0, false, false);
+                if (ids.Count > 1) state.Map[ids[1]] = new Ms2.Quest.QuestRecord(ids[1], 1, 0, 0, 0, true, false);
+                if (ids.Count > 2) state.Map[ids[2]] = new Ms2.Quest.QuestRecord(ids[2], 1, 0, 0, 0, false, false);
+                Assert.That(((Dictionary<string, object>)c.TileObject(t)["fieldMission"])["clear"], Is.EqualTo(Math.Min(ids.Count, 2)), $"field {t.FieldId} cleared");
+                state.Map.Clear();
+                checkedClear++;
+            }
+        }
+        TestContext.WriteLine($"tiles {tiles.Count}, with field missions {with}");
+        Assert.That(with, Is.GreaterThan(0), "the data has fields with field missions");
+
+        // the "Show" toggle (onCllckFieldMission, :732-741) sets m_210, which the tiles built after it carry
+        var shown = tiles.First(t => missions.QuestIds((int)t.FieldId).Count > 0 && c.TileObject(t) != null);
+        c.OnCallback("onCllckFieldMission", new object[] { shown.FieldId, true });
+        Assert.That(c.TileObject(shown)["missionMode"], Is.EqualTo(1));
+    }
 }

@@ -56,6 +56,8 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     public int AirTaxiTickets, AdvancedAirTaxiTickets;
     /// <summary>QuestDataTable's field mission quests (questType 4): their number is the exploration total.</summary>
     public FieldMissions Missions;
+    /// <summary>CQuestManager's records (vfunc_o10_3), read by the tiles' field mission counts; null counts none cleared.</summary>
+    public IQuestState MissionState;
     /// <summary>CFieldMissionTable: the exploration rewards by round.</summary>
     public FieldMissionTable MissionRewards;
     /// <summary>CommonResource icon keys for stat and skill point exploration rewards (commonresource.cpp:138-140, :320-325).</summary>
@@ -683,9 +685,35 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         o["buddy"] = Array.Empty<object>(); o["buddyChannel"] = Array.Empty<object>();
         TaxiMembers(t, o);
         SpecialNpcMembers(t, o);
-        // FUN_141b5f740 (field mission) and SetEventScript are not ported
+        FieldMissionMembers(t.FieldId, o);
+        // SetEventScript is not ported
         SetDungeonScript(t.FieldId, o);
         return o;
+    }
+
+    /// <summary>
+    /// FUN_141b5f740 @0x141b5f740 (uiworldmapdialog.cpp:2151-2184): a field with field mission quests (GetQuestIdsByMap on
+    /// the tile's own field, questdata.cpp:1889) gets "fieldMission" {total, clear, tooltip} and "missionMode" (m_210), which
+    /// the tile's setFieldMission draws as the exploration stars the "Show" toggle shows. A quest counts as cleared when its
+    /// record is rewarded (state 2) or complete; the tooltip is each quest's condition texts (GetQuestConditionTexts,
+    /// questuidata.cpp:333) joined with nothing between them, the quests split by a line break. Nothing for a field without one.
+    /// </summary>
+    void FieldMissionMembers(uint fieldId, Dictionary<string, object> o)
+    {
+        var ids = Missions?.QuestIds((int)fieldId);
+        if (ids == null || ids.Count == 0) return;
+        var tooltip = new System.Text.StringBuilder();
+        int clear = 0;
+        foreach (int id in ids)
+        {
+            var r = MissionState?.Get(id);
+            if (r != null && (r.State == 2 || r.Complete)) clear++;
+            if (tooltip.Length != 0) tooltip.Append('\n');
+            var q = Missions.Quest(id);
+            for (int j = 0; q != null && j < q.Conditions.Length; j++) tooltip.Append(Missions.ConditionText(id, j, r));
+        }
+        o["missionMode"] = missionMode ? 1 : 0;
+        o["fieldMission"] = new Dictionary<string, object> { ["total"] = (uint)ids.Count, ["clear"] = clear, ["tooltip"] = tooltip.ToString() };
     }
 
     /// <summary>The party book whose online members the party icons list (CPartyManager::GetMembers).</summary>
@@ -1303,13 +1331,42 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (Table.FindTile(key) is { } n) UpdateAdditionalInfo(n);
     }
 
-    /// <summary>SetFieldSearchInfo (:2359): m_searchInfo.setData(BuildFieldSearch).</summary>
+    /// <summary>SetFieldSearchInfo (:2359): m_searchInfo.setData(BuildFieldSearch): the field's details, or with "Show" on
+    /// its exploration goals (<see cref="MissionSearch"/>). (BuildFieldSearch returns 1 either way, so the client sets an
+    /// empty object for a field it does not know; ours sets nothing then.)</summary>
     void SetFieldSearchInfo(uint id, bool mission)
     {
         if (Host.Child("m_searchInfo") is not { } info) return;
-        // BuildMissionSearch (worldmapmanager.cpp:1403) is not ported; BuildFieldSearch returns 1 either way
-        var o = mission ? new Dictionary<string, object>() : FieldDetails(id);
+        var o = mission ? MissionSearch(id) : FieldDetails(id);
         if (o != null) Host.Invoke(info, "setData", o);
+    }
+
+    /// <summary>
+    /// BuildMissionSearch @0x141b9bf10 (worldmapmanager.cpp:1403): the field's title (s_worldmap_search_map_title with
+    /// its name and level), its fishing spot line, and "mission": one {text} per condition of each of the field's field
+    /// mission quests (GetQuestIdsByMap, GetQuestConditionTexts: every condition's text, with its count suffix), the
+    /// panel's "Exploration Goals" list. Null for a field the table does not know.
+    /// </summary>
+    public Dictionary<string, object> MissionSearch(uint id)
+    {
+        if (Table.FindField(id) is not { } f) return null;
+        var missions = new List<object>();
+        var ids = Missions?.QuestIds((int)id);
+        if (ids != null)
+            foreach (int quest in ids)
+            {
+                var record = MissionState?.Get(quest);
+                var q = Missions.Quest(quest);
+                for (int j = 0; q != null && j < q.Conditions.Length; j++)
+                    missions.Add(new Dictionary<string, object> { ["text"] = Missions.ConditionText(quest, j, record) });
+            }
+        return new Dictionary<string, object>
+        {
+            ["fieldSN"] = id,
+            ["title"] = Fill(Common("s_worldmap_search_map_title"), MapName(id), f.MapLevel),
+            ["fishingSpot"] = FishingSpot(id),
+            ["mission"] = missions,
+        };
     }
 
     /// <summary>NpcDataTableCli (npcdata/*.xml, NpcDataCli::LoadXml): the npcs the search and the field panel list.</summary>
