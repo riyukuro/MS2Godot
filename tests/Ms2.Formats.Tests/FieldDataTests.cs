@@ -54,7 +54,7 @@ public class FieldDataTests
         int withCap = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (env?.Element("xblock")?.Attribute("name") == null) continue;
             var prop = env.Element("property") ?? fd.Element("property");
             int want = int.TryParse((string)prop?.Attribute("capacity"), out var w) ? w : 0;
@@ -74,7 +74,7 @@ public class FieldDataTests
         int checkedOff = 0, checkedOn = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (env?.Element("xblock")?.Attribute("name") == null) continue;
             var prop = env.Element("property") ?? fd.Element("property");
             var a = (string)prop?.Attribute("gemSystem");
@@ -98,7 +98,7 @@ public class FieldDataTests
         int on = 0, off = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (env?.Element("xblock")?.Attribute("name") == null) continue;
             var prop = env.Element("property") ?? fd.Element("property");
             bool want = ((string)prop?.Attribute("minimapPing"))?.ToLowerInvariant() is "true" or "yes" or "1";
@@ -123,7 +123,7 @@ public class FieldDataTests
         int on = 0, off = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (env?.Element("xblock")?.Attribute("name") == null) continue;
             bool want = (string)env.Element("ui")?.Attribute("useRidee") != "0";
             var f = FieldData.FindById(packs, (int)fd.Attribute("id"));
@@ -145,7 +145,7 @@ public class FieldDataTests
         int withReturn = 0, withAuto = 0, noPenalty = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (env?.Element("xblock")?.Attribute("name") == null) continue;
             var prop = env.Element("property") ?? fd.Element("property");
             int I(string a, int d) => int.TryParse((string)prop?.Attribute(a), out var n) ? n : d;
@@ -177,7 +177,7 @@ public class FieldDataTests
         var byXb = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             var xb = (string)env?.Element("xblock")?.Attribute("name");
             if (xb == null || (int?)fd.Attribute("id") is not int id) continue;
             byId[id] = xb;
@@ -206,7 +206,7 @@ public class FieldDataTests
         var packs = new PackSet(data);
         string last = null;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
-            if ((string)fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null)?.Element("xblock")?.Attribute("name") is { } xb)
+            if ((string)FieldData.SelectedEnvironment(packs, fd)?.Element("xblock")?.Attribute("name") is { } xb)
                 last = xb;
         Assert.That(FieldData.FindByXBlock(packs, last), Is.Not.Null);      // warm: the index is built once
         FieldData f = null;
@@ -226,7 +226,7 @@ public class FieldDataTests
         int indoor = 0, outdoor = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (env?.Element("xblock")?.Attribute("name") == null) continue;
             var f = FieldData.FindById(packs, (int)fd.Attribute("id"));
             if (f == null || f.Id != (int)fd.Attribute("id")) continue;
@@ -256,7 +256,7 @@ public class FieldDataTests
         int rows = 0;
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var env = FieldData.DefaultEnvironment(fd);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (env?.Element("xblock")?.Attribute("name") == null) continue;
             var f = FieldData.FindById(packs, (int)fd.Attribute("id"));
             if (f == null || f.Id != (int)fd.Attribute("id")) continue;
@@ -275,5 +275,35 @@ public class FieldDataTests
         Assert.That(extra.Count, Is.EqualTo(extraRows));
         Assert.That(extra.Values.Sum(), Is.EqualTo(extraSum));
         Assert.That(string.Join(",", fileSetting), Is.EqualTo(fileSettings));
+    }
+
+    /// <summary>
+    /// CFieldData::LoadFieldData (fielddata.cpp:583) builds each field from FUN_14028f8d0's environment: the KMS frontier
+    /// fields list a Season3 environment first and a BattleField51to55 one after, and the later feature's xblock (_BF_02, where
+    /// the server places portals and spawns) is the field. Taking the first environment built the _BF layout, whose ground
+    /// stands where _BF_02's portals are, so an arrival at one of them landed inside the cubes and fell through the field.
+    /// Every row with several available environments reads the same environment as the feature pick.
+    /// </summary>
+    [Test]
+    [GameData]
+    public void FieldsAreBuiltFromTheFeaturePickedEnvironment()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        int multi = 0;
+        foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
+        {
+            if (fd.Elements("environment").Count(e => Ms2.Ui.FeatureElements.IsAvailable(packs, e)) < 2) continue;
+            var want = (string)Ms2.Ui.FeatureElements.SelectEnvironment(packs, fd)?.Element("xblock")?.Attribute("name");
+            if (want == null || (int?)fd.Attribute("id") is not int id) continue;
+            multi++;
+            Assert.That(FieldData.XBlockOf(packs, id), Is.EqualTo(want), "field " + id);
+            Assert.That(FieldData.FindById(packs, id)?.XBlock, Is.EqualTo(want), "field " + id);
+            Assert.That(FieldData.FindByXBlock(packs, want)?.Id, Is.EqualTo(id), "field " + id);
+        }
+        TestContext.WriteLine($"{DataSets.Var}: {multi} fields with several available environments");
+        var frontier = FieldData.EntryByXBlock(packs, "02000261_BF_02");
+        if (frontier == null) Assert.Ignore("the data has no frontier fields with two environments");
+        foreach (int id in new[] { 2000176, 2000235, 2000236, 2000259, 2000260, 2000261, 2000262, 2000263, 2000264 })
+            Assert.That(FieldData.XBlockOf(packs, id), Is.EqualTo($"0{id}_BF_02"), "frontier field " + id);
     }
 }

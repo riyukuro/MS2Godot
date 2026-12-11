@@ -6,7 +6,7 @@ using Ms2.Formats.Text;
 namespace Ms2.Formats.World;
 
 /// <summary>
-/// The camera and bloom parts of a field's entry in Xml.m2d : table/fielddata.xml (&lt;environment&gt; without a locale).
+/// The camera and bloom parts of a field's entry in Xml.m2d : table/fielddata.xml (its selected &lt;environment&gt;).
 /// Unset values keep the client's defaults (CFieldDataCli / CFieldData constructors).
 /// </summary>
 public sealed class FieldCamera
@@ -202,7 +202,7 @@ public sealed class FieldData
         var ix = new Index();
         foreach (var fd in Doc(p).Root.Elements("fieldData"))
         {
-            var xb = (string)DefaultEnvironment(fd)?.Element("xblock")?.Attribute("name");
+            var xb = (string)SelectedEnvironment(p, fd)?.Element("xblock")?.Attribute("name");
             if (xb == null) continue;
             if ((int?)fd.Attribute("id") is int id) ix.ById[id] = fd;
             ix.ByXBlock.TryAdd(xb, fd);
@@ -211,37 +211,33 @@ public sealed class FieldData
     });
 
     /// <summary>
-    /// The first &lt;environment&gt; without a locale of a fieldData element, or null (also for a null element).
-    /// STILL-OPEN: the client picks the environment by locale and feature: @0x14028f8d0 (commonutil.cpp:1064) keeps the
-    /// available ones (IsElementAvailable) and folds them with CFeatureManager::SelectFeatureElement (:1078; ported as
-    /// Ms2.Ui FeatureElements), so the higher feature level or the client's locale wins. Taking the first one without a
-    /// locale gives a different environment for 9 of the table's entries.
+    /// The &lt;environment&gt; of a fieldData element the client loads (CFieldData::LoadFieldData, fielddata.cpp:583:
+    /// FUN_14028f8d0, ported as <see cref="Ms2.Ui.FeatureElements.SelectEnvironment"/>): among the available ones (the
+    /// data's locale or none, an enabled feature or none) the higher feature level wins, so a field whose data has a
+    /// later feature's environment (the KMS frontier fields: Season3 then BattleField51to55) is built from that one's xblock.
+    /// Null for a null element or one with no available environment (the client skips that entry).
     /// </summary>
-    public static XElement DefaultEnvironment(XElement fd)
-    {
-        if (fd == null) return null;
-        foreach (var e in fd.Elements("environment"))
-            if (e.Attribute("locale") == null) return e;
-        return null;
-    }
+    public static XElement SelectedEnvironment(PackSet packs, XElement fd) =>
+        fd == null ? null : Ms2.Ui.FeatureElements.SelectEnvironment(packs, fd);
 
-    /// <summary>The shared fieldData element whose default environment uses the given xblock (case-insensitive), or null.
+    /// <summary>The shared fieldData element whose selected environment uses the given xblock (case-insensitive), or null.
     /// Read only, as <see cref="Document"/>.</summary>
     public static XElement EntryByXBlock(PackSet packs, string xblockName) =>
         xblockName != null && IndexOf(packs).ByXBlock.TryGetValue(xblockName, out var fd) ? fd : null;
 
-    /// <summary>The entry whose default environment uses the given xblock (case-insensitive), or null.</summary>
+    /// <summary>The entry whose selected environment uses the given xblock (case-insensitive), or null.</summary>
     public static FieldData FindByXBlock(PackSet packs, string xblockName) =>
-        EntryByXBlock(packs, xblockName) is { } fd ? FromEntry(fd) : null;
+        EntryByXBlock(packs, xblockName) is { } fd ? FromEntry(packs, fd) : null;
 
-    /// <summary>The entry of a field (map) id, or null when the table lacks it or the entry has no default xblock.</summary>
+    /// <summary>The entry of a field (map) id, or null when the table lacks it or the entry has no selected xblock.</summary>
     public static FieldData FindById(PackSet packs, int fieldId) =>
-        IndexOf(packs).ById.TryGetValue(fieldId, out var fd) ? FromEntry(fd) : null;
+        IndexOf(packs).ById.TryGetValue(fieldId, out var fd) ? FromEntry(packs, fd) : null;
 
-    /// <summary>One fieldData row of the table, read as CFieldData / CFieldDataCli load it; null without a default xblock.</summary>
-    public static FieldData FromEntry(XElement fd)
+    /// <summary>One fieldData row of the table, read as CFieldData / CFieldDataCli load it from its selected environment
+    /// (<see cref="SelectedEnvironment"/>); null without an xblock there.</summary>
+    public static FieldData FromEntry(PackSet packs, XElement fd)
     {
-        var env = DefaultEnvironment(fd);      // the first without a locale; the client's pick is STILL-OPEN, see there
+        var env = SelectedEnvironment(packs, fd);
         var xb = (string)env?.Element("xblock")?.Attribute("name");
         if (xb == null) return null;
         var o = new FieldData { Id = (int?)fd.Attribute("id") ?? 0, XBlock = xb };
@@ -332,9 +328,9 @@ public sealed class FieldData
         return o;
     }
 
-    /// <summary>The xblock name of a field id (its default environment), or null.</summary>
+    /// <summary>The xblock name of a field id (its selected environment), or null.</summary>
     public static string XBlockOf(PackSet packs, int fieldId) =>
-        IndexOf(packs).ById.TryGetValue(fieldId, out var fd) ? (string)DefaultEnvironment(fd).Element("xblock").Attribute("name") : null;
+        IndexOf(packs).ById.TryGetValue(fieldId, out var fd) ? (string)SelectedEnvironment(packs, fd).Element("xblock").Attribute("name") : null;
 
     /// <summary>TiXmlElement::QueryIntAttribute (sscanf "%d", tinyxml.cpp:1160): the leading signed digits after white space; no
     /// attribute, or a value with no leading number, keeps <paramref name="fallback"/>.</summary>

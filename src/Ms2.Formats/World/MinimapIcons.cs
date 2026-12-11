@@ -51,7 +51,7 @@ public sealed class MinimapIcons
             foreach (var fd in FieldData.Document(packs).Root!.Elements("fieldData"))
             {
                 if (!int.TryParse((string)fd.Attribute("id"), out int fid)) continue;
-                var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null) ?? fd.Element("environment");
+                var env = FieldData.SelectedEnvironment(packs, fd) ?? fd.Element("environment");
                 var ind = env?.Element("indoor") ?? fd.Element("indoor");
                 if (ind != null && (string)ind.Attribute("type") is "1" or "2") indoor.Add(fid);
             }

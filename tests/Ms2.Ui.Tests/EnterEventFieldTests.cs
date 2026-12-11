@@ -194,7 +194,7 @@ public class EnterEventFieldTests
         var badHidden = new List<int>();
         foreach (var e in FieldData.Document(packs).Root!.Elements())
         {
-            if (FieldData.FromEntry(e) is not { } f) continue;
+            if (FieldData.FromEntry(packs, e) is not { } f) continue;
             g.Field = (f.Id, f.HasTutorialType, f.MapType);
             g.Step(1000);
             bool expect = !f.HasTutorialType && f.MapType is not (5 or 7 or 8 or 9 or 14 or 17);

@@ -111,7 +111,7 @@ public class CashCallItemsTests
         var medicIds = new List<int>(); var marketIds = new List<int>();
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var f = FieldData.FromEntry(fd);
+            var f = FieldData.FromEntry(packs, fd);
             if (f == null) continue;
             fields++;
             var facts = Ok();

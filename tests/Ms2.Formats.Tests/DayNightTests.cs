@@ -161,7 +161,7 @@ public class DayNightTests
         var misfitsTaken = new HashSet<int>();
         foreach (var e in FieldData.Document(packs).Root!.Elements("fieldData"))
         {
-            var fd = FieldData.FromEntry(e);
+            var fd = FieldData.FromEntry(packs, e);
             if (fd?.XBlock == null) continue;
             fields++;
             string bg = null;

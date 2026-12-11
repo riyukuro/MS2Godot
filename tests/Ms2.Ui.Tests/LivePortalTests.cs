@@ -190,7 +190,7 @@ public class LivePortalTests
         var touchMaps = new List<string>();
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var d = FieldData.FromEntry(fd);
+            var d = FieldData.FromEntry(packs, fd);
             if (d == null || string.IsNullOrEmpty(d.XBlock) || !seen.Add(d.XBlock)) continue;
             FieldMap map;
             try { map = FieldMap.Load(packs, flats, d.XBlock); } catch { continue; }

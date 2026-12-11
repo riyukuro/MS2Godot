@@ -620,9 +620,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         return path;
     }
 
-    /// <summary>The full &lt;bgm&gt; spec of a field's fielddata entry (default environment; CFieldDataCli::vfunc_1 @0x140a55500, fielddatacli.cpp:240-249).</summary>
+    /// <summary>The full &lt;bgm&gt; spec of a field's fielddata entry (selected environment; CFieldDataCli::vfunc_1 @0x140a55500, fielddatacli.cpp:240-249).</summary>
     public static FieldBgmSpec FieldBgm(PackSet packs, string xblockName) =>
-        FieldBgmSpec.Parse(FieldData.DefaultEnvironment(FieldData.EntryByXBlock(packs, xblockName))?.Element("bgm"));
+        FieldBgmSpec.Parse(FieldData.SelectedEnvironment(packs, FieldData.EntryByXBlock(packs, xblockName))?.Element("bgm"));
 
     /// <summary>The full &lt;bgm&gt; spec of a field by numeric id (including map 1 which may lack an xblock).</summary>
     public static FieldBgmSpec FieldBgmById(PackSet packs, int fieldId)
@@ -632,7 +632,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds
         System.Xml.Linq.XElement match = null;
         foreach (var fd in root.Elements("fieldData"))
             if ((int?)fd.Attribute("id") == fieldId) match = fd;
-        return FieldBgmSpec.Parse(FieldData.DefaultEnvironment(match)?.Element("bgm"));
+        return FieldBgmSpec.Parse(FieldData.SelectedEnvironment(packs, match)?.Element("bgm"));
     }
 
 

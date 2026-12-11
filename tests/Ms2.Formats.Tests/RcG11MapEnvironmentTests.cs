@@ -25,7 +25,7 @@ public class RcG11MapEnvironmentTests
 
     // Already passes at origin/main: FieldData.Table reads the GMS2 map/ files through PerFileTable, which already picks
     // the environment with FeatureElements.SelectEnvironment, so the per-file row holds the (CBT,NA) environment. The
-    // still-open part is DefaultEnvironment on the multi-environment table rows (KMS), which this fixture does not have.
+    // multi-environment table rows (KMS) take the same pick through FieldData.SelectedEnvironment.
     [Test]
     [GameData("gms2")]
     public void TheGms2LoginMapPicksTheNaEnvironment()
