@@ -53,9 +53,11 @@ public sealed class ExperimentalOptions : IExperimentalStore
     public string Lock(string key)
     {
         string env = Env(key);
-        if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(env))) return $"Set by the environment ({env}).";
-        var local = new ConfigFile();
-        if (local.Load("res://local.cfg") == Error.Ok && local.HasSectionKey("render", key)) return "Set in local.cfg.";
+        switch (Settings.SourceOf(env, "render", key))
+        {
+            case Settings.Source.Environment: return $"Set by the environment ({env}).";
+            case Settings.Source.LocalCfg: return "Set in local.cfg.";
+        }
         return key switch
         {
             "path_tracing" when !PathTracingDevice() => "Needs an NVIDIA GPU with ray tracing.",

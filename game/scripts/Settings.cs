@@ -234,6 +234,20 @@ public static class Settings
         return cfg.Save(UserConfig);
     }
 
+    /// <summary>Where a value comes from when it is set above user://settings.cfg, so the player's own value there is not
+    /// the one in force: the environment variable, then res://local.cfg (the order <see cref="Flag"/> and
+    /// <see cref="Text"/> read them).</summary>
+    public enum Source { Player, Environment, LocalCfg }
+
+    /// <summary>The <see cref="Source"/> of the [section] key's value: Environment when <paramref name="env"/> is set,
+    /// LocalCfg when res://local.cfg has the key, else Player (user://settings.cfg or the default).</summary>
+    public static Source SourceOf(string env, string section, string key)
+    {
+        if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable(env))) return Source.Environment;
+        var local = new ConfigFile();
+        return local.Load("res://local.cfg") == Error.Ok && local.HasSectionKey(section, key) ? Source.LocalCfg : Source.Player;
+    }
+
     static bool Flag(string env, string section, string key, bool otherwise)
     {
         var v = System.Environment.GetEnvironmentVariable(env);
