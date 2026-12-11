@@ -515,9 +515,11 @@ public sealed partial class FieldBuilder
     }
 
     /// <summary>
-    /// Adds the day and night cycle's night lamp lights (<see cref="NightLamps"/>) to <see cref="Lights"/>, before the build, up
-    /// to the cap (after <see cref="StartPrep"/>, whose workers read the models it takes): one per shown lamp model (<see cref="NightGlow.LampModel"/>), warm, at its head (the centre of the parts
-    /// that glow or light themselves, else the model's bound); and one per other shown map model whose self-lit parts are lit
+    /// Adds the day and night cycle's night lamp lights (<see cref="NightLamps"/>) to <see cref="Lights"/> when it runs here
+    /// (<see cref="DayNight"/>), before the build, up to the cap, and keeps every candidate in <see cref="Lamps"/> (the path
+    /// tracer's lights, <see cref="NightLamps.Traced"/>; without the cycle only the glowing objects, the lamps' heads lighting
+    /// only at night) (after <see cref="StartPrep"/>, whose workers read the models it takes): one per shown lamp model (<see cref="NightGlow.LampModel"/>), warm, at its head (the centre of the parts
+    /// that glow or light themselves, else the model's bound, sized by those parts); and one per other shown map model whose self-lit parts are lit
     /// enough (<see cref="NightGlow.LightTexture"/>, <see cref="NightLamps.GlowColour"/>), in their colour, at their centre,
     /// reaching by their size. Loads those models into the field's cache, where the build finds them; a step per entity, so
     /// the loading screen keeps its frames. <see cref="NightLampsAdded"/> holds how many were added once it ends.
@@ -540,7 +542,7 @@ public sealed partial class FieldBuilder
             }
             if (Model(llid) is not { } me) { yield return 0; continue; }
             var xf = ModelBuilder.ToGodot(e.Transform);   // Z-up field space, as the entity transform
-            if (lamp)
+            if (lamp && DayNight)
             {
                 // the process's model cache may hold it from a field without the cycle, read unmarked (same values again)
                 if (me.Data != null) NightGlow.Mark(archive, entry, me.Data, true);
@@ -552,9 +554,18 @@ public sealed partial class FieldBuilder
                     head += local * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
                     n++;
                 }
-                var w = xf * (n > 0 ? head / n : me.SphereCenter);
+                var local0 = n > 0 ? head / n : me.SphereCenter;
+                // the lit parts' radius around the head (model units): the path tracer's light is that size
+                float size = 0;
+                foreach (var (m, local) in me.Meshes)
+                {
+                    if (m.Bound == null || m.NightGlow == NightGlowForm.None && !NightGlow.SelfLit(m)) continue;
+                    var c = local * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
+                    size = MathF.Max(size, c.DistanceTo(local0) + m.Bound[3] * local.Basis.Scale.X);
+                }
+                var w = xf * local0;
                 var at = new Vec3(w.X, w.Y, w.Z);
-                lamps.Add(new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z))));
+                lamps.Add(new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z)), Size: size * (float)e.Scale));
             }
             else if (GlowLight(me, xf, (float)e.Scale) is { } glow)
             {
@@ -564,9 +575,13 @@ public sealed partial class FieldBuilder
             yield return 0;
         }
         NightLampOwnLit = lamps.Count(l => NightLamps.HasOwnLight(Lights, l.Head, l.Range));
-        NightLampsAdded = NightLamps.Add(Lights, lamps);
+        NightLampsAdded = DayNight ? NightLamps.Add(Lights, lamps) : 0;
         NightLampCandidates = lamps.Count;
+        Lamps = lamps;
     }
+
+    /// <summary>The lamps and glowing objects <see cref="AddNightLamps"/> found, every one (null before it runs).</summary>
+    internal List<NightLamps.Lamp> Lamps;
 
     /// <summary>How many night lamp lights <see cref="AddNightLamps"/> added, of how many candidates (lamps and glowing
     /// objects), how many candidates were glowing objects and how many already had a field light.</summary>
@@ -607,7 +622,7 @@ public sealed partial class FieldBuilder
         var colour = NightLamps.GlowColour(new((float)(r / wsum), (float)(g / wsum), (float)(b / wsum), share));
         if (colour == null) return null;
         var at = xf * centre;
-        return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour);
+        return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale);
     }
 
     // the lit texels of a glow or additive texture, read once per pack set and held by it (null: not found or not readable)

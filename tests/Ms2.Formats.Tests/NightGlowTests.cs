@@ -227,4 +227,74 @@ public class NightGlowTests
         Assert.That(models.Count(m => m.Value == NightGlowForm.Bright), Is.GreaterThan(5));
         Assert.That(models.Count(m => m.Value == NightGlowForm.None), Is.GreaterThan(models.Count / 2));   // most lamps light themselves
     }
+
+    /// <summary>The path tracer's lamp lights per field (<see cref="NightLamps.Traced"/>), over every field: the cycle fields'
+    /// lamps and every field's glowing objects, less those a field light already reaches (taken at the entity's position
+    /// with the smallest reach, so the count is if anything high), against the tracer's cap of 39 (its 64 lights less the
+    /// sun and the 24 field and effect lights). Slow (every field read, every map model's glow read once); the counts are
+    /// logged for the report.</summary>
+    [Test]
+    [Explicit, GameData]
+    public void TracedLampCensus()
+    {
+        const int cap = 64 - 1 - 24;
+        var (packs, spec) = NifEnv.Open();
+        var flats = new FlatLibrary(packs);
+        var idx = AssetIndex.For(packs);
+        var gives = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var rows = new List<(int Id, bool Cycle, int Lamps, int Glows, int Free)>();
+        foreach (var x in FieldData.Document(packs).Root!.Elements("fieldData"))
+        {
+            var fd = FieldData.FromEntry(x);
+            if (fd?.XBlock == null) continue;
+            string bg;
+            FieldMap map;
+            try
+            {
+                bg = (string)MapXBlock.Load(packs, fd.XBlock)?.Root?.Element("clientProperty")?.Attribute("bgDay");
+                map = FieldMap.Load(packs, flats, fd.XBlock);
+            }
+            catch (Exception) { continue; }
+            bool cycle = DayNightFields.Applies(fd, bg);
+            var set = FieldLightSet.Read(map.Entities);
+            var cands = new List<NightLamps.Lamp>();
+            int lamps = 0, glows = 0;
+            foreach (var e in map.Entities)
+            {
+                if (!e.Bool("IsVisible", true) || e.Get("NifAsset") is not { } llid || !llid.StartsWith("urn:llid:", StringComparison.Ordinal)) continue;
+                var (a, en) = idx.Resolve(llid);
+                if (!string.Equals(a, NightGlow.Archive, StringComparison.OrdinalIgnoreCase) || en == null) continue;
+                if (NightGlow.LampModel(a, en))
+                {
+                    if (!cycle) continue;
+                    lamps++;
+                    cands.Add(new NightLamps.Lamp(e.Position, NightLamps.MinRange));
+                    continue;
+                }
+                if (!gives.TryGetValue(en, out bool g))
+                {
+                    try
+                    {
+                        g = ModelData.Load(NifFile.Load(spec, packs.Read(a, en))).Meshes.Any(m =>
+                            NightGlow.LightTexture(m) is var (tex, alpha) && Texels(packs, tex, alpha) is { } lit && NightLamps.Glows(lit));
+                    }
+                    catch (Exception) { g = false; }
+                    gives[en] = g;
+                }
+                if (!g) continue;
+                glows++;
+                cands.Add(new NightLamps.Lamp(e.Position, NightLamps.MinGlowRange, NightLamps.Colour));
+            }
+            if (cands.Count == 0) continue;
+            rows.Add((fd.Id, cycle, lamps, glows, NightLamps.Free(set, cands).Count));
+        }
+        int over = rows.Count(r => r.Free > cap);
+        TestContext.Progress.WriteLine($"{DataSets.Var}: {rows.Count} fields with lamp lights ({rows.Count(r => r.Cycle)} cycle fields), "
+            + $"{over} over the cap of {cap}; most: "
+            + string.Join(", ", rows.OrderByDescending(r => r.Free).Take(15).Select(r => $"{r.Id} {r.Free} ({r.Lamps} lamps, {r.Glows} glowing{(r.Cycle ? ", cycle" : "")})")));
+        foreach (var id in new[] { 2000001, 2000023, 2000100 })
+            if (rows.FirstOrDefault(r => r.Id == id) is { Id: > 0 } r)
+                TestContext.Progress.WriteLine($"{DataSets.Var} {id}: {r.Free} lights ({r.Lamps} lamps, {r.Glows} glowing objects, {r.Lamps + r.Glows - r.Free} lit by the field)");
+        Assert.That(rows.Count, Is.GreaterThan(10));
+    }
 }

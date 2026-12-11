@@ -27,6 +27,13 @@ public static class FieldLights
     const int Rows = 6;
     /// <summary>The light mask is a float instance uniform: 24 bits are exact.</summary>
     const int MaxLights = 24;
+    /// <summary>The path tracer's light buffer: it lights from at most this many lights per frame (RT_LIGHTS_MAX,
+    /// render_raytracing.h), keeping the ones nearest the camera.</summary>
+    const int TracerLights = 64;
+    /// <summary>How many lamp and glowing object lights the path tracer gets (<see cref="NightLamps.Traced"/>): what its
+    /// light buffer holds besides the sun and the <see cref="MaxLights"/> field and effect lights, so it never drops one of
+    /// those, nor a lamp's light as the camera moves.</summary>
+    internal const int TracedLampCap = TracerLights - 1 - MaxLights;
 
     static FieldLightSet current;
     /// <summary>The HDR light scale every light's dimmer is times (GraphicGates.LightDimmerScale).</summary>
@@ -239,18 +246,22 @@ public static class FieldLights
     /// by Godot's d^-decay through the distances where the client's falls to 0.5 and 0.05. The flat core inside the knee
     /// (max(1, ...)) has no Godot form. The slots are stable (the field's lights first, then the effect lights' slots), so
     /// a slot's node is kept and set again when its rows change (an effect light's dimmer, a rescale), made when the slot
-    /// lights up and freed when it goes dark. Returns how many nodes it made.</summary>
-    public static int Mirror(Node parent, Copies copies)
+    /// lights up and freed when it goes dark. With <paramref name="ownLamps"/> the night lamp rows (FieldLight.Night) stay
+    /// dark: the caller lights up to <see cref="TracedLampCap"/> lamps and glowing objects itself, picked spread out
+    /// (<see cref="MirrorLamps"/>, Ms2.Formats.World.NightLamps.Traced). Returns how many nodes it made.</summary>
+    public static int Mirror(Node parent, Copies copies, bool ownLamps = false)
     {
         const int w = MaxLights;
         int made = 0;
+        int nightTop = ownLamps && current != null ? Math.Min(current.Lights.Count, w) : 0;
         for (int i = 0; i < w; i++)
         {
             float R(int row, int c) => data[(row * w + i) * 4 + c];
             float r = R(1, 0), g = R(1, 1), b = R(1, 2);
             float maxc = Math.Max(r, Math.Max(g, b));
             ref var node = ref copies.Nodes[i];
-            if (i >= published || maxc <= 1e-4f)
+            // the night lamp rows stay dark when the caller lights the lamps itself (MirrorLamps: its own spread-out pick)
+            if (i >= published || maxc <= 1e-4f || i < nightTop && current.Lights[i].Night)
             {
                 if (node != null) { node.QueueFree(); node = null; }
                 continue;
@@ -264,55 +275,116 @@ public static class FieldLights
                 continue;
             }
             copies.Keep(i);
-            float C = R(1, 3), L = R(2, 3), Q = R(3, 3);
-            double D(double x)   // the distance where 1 / max(1, C + L d + Q d^2) = x
-            {
-                double t = 1 / x - C;
-                if (t <= 0) return 0;
-                if (Q > 1e-12) return (-L + Math.Sqrt(L * (double)L + 4 * Q * t)) / (2 * Q);
-                if (L > 1e-12) return t / L;
-                return double.PositiveInfinity;
-            }
-            double lin = Math.Pow(maxc, 2.2);
-            double d1 = D(0.5), d2 = D(0.05), decay, energy;
-            if (double.IsInfinity(d2) || d2 <= 0) { decay = 0; energy = lin * Math.Pow(1 / Math.Max(1, C), 2.2); d2 = 5000; }
-            else
-            {
-                if (d1 < 1) d1 = Math.Max(1, d2 * 0.1);
-                decay = Math.Log(Math.Pow(0.5, 2.2) / Math.Pow(0.05, 2.2)) / Math.Log(d2 / d1);
-                energy = lin * Math.Pow(0.5, 2.2) * Math.Pow(d1, decay);
-            }
-            double range = Math.Clamp(decay > 0 ? Math.Pow(energy * 512, 1 / decay) : d2 * 4, 50, 20000);
-            var pos = new Vector3(R(0, 0), R(0, 1), R(0, 2));
             bool spot = ((int)R(0, 3) & 1) != 0;
-            if (node != null && (node is SpotLight3D) != spot) { node.QueueFree(); node = null; }
-            if (node == null)
-            {
-                node = spot ? new SpotLight3D { SpotAngleAttenuation = 1f } : new OmniLight3D();
-                node.LightSize = 10f;
-                parent.AddChild(node);
-                made++;
-            }
-            if (node is SpotLight3D s)
-            {
-                var dir = new Vector3(R(4, 0), R(4, 1), R(4, 2));
-                float outer = Mathf.RadToDeg(Mathf.Acos(Math.Clamp(R(4, 3), -1f, 1f)));
-                s.SpotRange = (float)range;
-                s.SpotAttenuation = (float)decay;
-                s.SpotAngle = Math.Clamp(outer, 1f, 89f);
-                s.LookAtFromPosition(pos, pos + dir, Mathf.Abs(dir.Normalized().Y) > 0.99f ? Vector3.Forward : Vector3.Up);
-            }
-            else
-            {
-                var o = (OmniLight3D)node;
-                o.OmniRange = (float)range;
-                o.OmniAttenuation = (float)decay;
-                o.GlobalPosition = pos;
-            }
-            node.ShadowEnabled = shadow;
-            node.LightColor = new Color(r / maxc, g / maxc, b / maxc);
-            node.LightEnergy = (float)energy;
+            if (Place(parent, ref node, new Vector3(R(0, 0), R(0, 1), R(0, 2)), r, g, b, R(1, 3), R(2, 3), R(3, 3), spot,
+                    new Vector3(R(4, 0), R(4, 1), R(4, 2)), R(4, 3), shadow)) made++;
         }
+        return made;
+    }
+
+    /// <summary>The path tracer's lights of the lamps and glowing objects (NightLamps.Traced): one node per lamp, as
+    /// <see cref="Mirror"/> turns a row, the lamp's light (NightLamps.Light) at the HDR light scale, a lamp's also times the
+    /// night share (a glowing object's glow is lit by day as by night). <paramref name="dims"/> holds the dimmer each node was
+    /// last set from: only a change sets one again (the night share's steps). Returns how many nodes it made.</summary>
+    public static int MirrorLamps(Node parent, IReadOnlyList<NightLamps.Lamp> lamps, Light3D[] nodes, float[] dims)
+    {
+        int made = 0;
+        for (int i = 0; i < lamps.Count; i++)
+        {
+            var lamp = lamps[i];
+            float dim = scale * (lamp.DayLit ? 1 : nightLamps);
+            ref var node = ref nodes[i];
+            if (node != null && dims[i] == dim) continue;
+            dims[i] = dim;
+            var l = NightLamps.Light(lamp, i);
+            float r = l.Diffuse[0] * dim, g = l.Diffuse[1] * dim, b = l.Diffuse[2] * dim;
+            if (Math.Max(r, Math.Max(g, b)) <= 1e-4f)
+            {
+                if (node != null) { node.QueueFree(); node = null; }
+                continue;
+            }
+            // the light is the lamp's own lit parts' size (at least the core where its curve would pass the client's
+            // brightest), and casts traced shadows only: its light then stops at those parts' surface rather than inside
+            // them, and what stands between the lamp and the ground shades it (the raster's form casts none, as the client's)
+            if (Place(parent, ref node, FieldBuilder.ToGodotPoint(l.Position), r, g, b, l.Constant, l.Linear, l.Quadratic, false,
+                    Vector3.Zero, -1f, true, lamp.Size)) made++;
+        }
+        return made;
+    }
+
+    /// <summary>Metres per field unit as the path tracer takes them (rendering/pathtracing/world_unit_scale, project.godot):
+    /// its lights' energy is their brightness at one metre. An engine without that setting (no pt_world_unit_scale feature
+    /// tag) takes the field unit as the metre, so 1 here keeps its lights as bright as they were.</summary>
+    static double WorldUnit => worldUnit ??= OS.HasFeature(WorldUnitFeature) && ProjectSettings.HasSetting(WorldUnitSetting)
+        ? Math.Max(ProjectSettings.GetSetting(WorldUnitSetting).AsDouble(), 1e-6) : 1;
+    static double? worldUnit;
+    const string WorldUnitSetting = "rendering/pathtracing/world_unit_scale";
+    const string WorldUnitFeature = "pt_world_unit_scale";
+    /// <summary>Light3D.shadow_renderers (the engine's path tracer patches): which renderers draw a light's shadow, a flag
+    /// set (rasterizer 1, path tracer 2).</summary>
+    static readonly StringName ShadowRenderers = "shadow_renderers";
+    const int ShadowPathTracer = 2;
+
+    // one light (gamma colour r g b, the client's attenuation C L Q) as a Godot omni or spot light; made when node is null or
+    // of the other kind; true when made. size < 0: a field or effect light (shadows for both renderers, the fixed size);
+    // else a lamp's light: traced shadows only, the size the larger of size and the core inside which the fitted curve
+    // would be brighter than the client's brightest (the tracer's falloff is flat inside the light's size)
+    static bool Place(Node parent, ref Light3D node, Vector3 pos, float r, float g, float b, float C, float L, float Q, bool spot,
+        Vector3 dir, float outerCos, bool shadow, float size = -1)
+    {
+        float maxc = Math.Max(r, Math.Max(g, b));
+        double D(double x)   // the distance where 1 / max(1, C + L d + Q d^2) = x
+        {
+            double t = 1 / x - C;
+            if (t <= 0) return 0;
+            if (Q > 1e-12) return (-L + Math.Sqrt(L * (double)L + 4 * Q * t)) / (2 * Q);
+            if (L > 1e-12) return t / L;
+            return double.PositiveInfinity;
+        }
+        double lin = Math.Pow(maxc, 2.2), m = WorldUnit;
+        double d1 = D(0.5), d2 = D(0.05), decay, energy;
+        if (double.IsInfinity(d2) || d2 <= 0) { decay = 0; energy = lin * Math.Pow(1 / Math.Max(1, C), 2.2); d2 = 5000; }
+        else
+        {
+            if (d1 < 1) d1 = Math.Max(1, d2 * 0.1);
+            decay = Math.Log(Math.Pow(0.5, 2.2) / Math.Pow(0.05, 2.2)) / Math.Log(d2 / d1);
+            // the energy is the brightness at one metre (the tracer's d^-decay takes metres): the client's 0.5 at d1 metres
+            energy = lin * Math.Pow(0.5, 2.2) * Math.Pow(d1 * m, decay);
+        }
+        // the core: where lin * 0.5^2.2 * (d1 / d)^decay reaches the client's brightest, lin * (1 / max(1, C))^2.2
+        double core = decay > 0 ? d1 * Math.Pow(0.5 * Math.Max(1, C), 2.2 / decay) : 0;
+        // the range (field units) ends where the light falls to 1/512 of white
+        double range = Math.Clamp(decay > 0 ? Math.Pow(energy * 512, 1 / decay) / m : d2 * 4, 50, 20000);
+        bool made = false;
+        if (node != null && (node is SpotLight3D) != spot) { node.QueueFree(); node = null; }
+        if (node == null)
+        {
+            node = spot ? new SpotLight3D { SpotAngleAttenuation = 1f } : new OmniLight3D();
+            node.LightSize = 10f;
+            // the path tracer's lights only: the raster renders no shadow map for a lamp's light
+            if (size >= 0) node.Set(ShadowRenderers, ShadowPathTracer);
+            parent.AddChild(node);
+            made = true;
+        }
+        if (size >= 0) node.LightSize = (float)Math.Clamp(Math.Max(core, size), 10, range * 0.5);
+        if (node is SpotLight3D s)
+        {
+            float outer = Mathf.RadToDeg(Mathf.Acos(Math.Clamp(outerCos, -1f, 1f)));
+            s.SpotRange = (float)range;
+            s.SpotAttenuation = (float)decay;
+            s.SpotAngle = Math.Clamp(outer, 1f, 89f);
+            s.LookAtFromPosition(pos, pos + dir, Mathf.Abs(dir.Normalized().Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+        }
+        else
+        {
+            var o = (OmniLight3D)node;
+            o.OmniRange = (float)range;
+            o.OmniAttenuation = (float)decay;
+            o.GlobalPosition = pos;
+        }
+        node.ShadowEnabled = shadow;
+        node.LightColor = new Color(r / maxc, g / maxc, b / maxc);
+        node.LightEnergy = (float)energy;
         return made;
     }
 
