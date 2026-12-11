@@ -272,11 +272,62 @@ public static class NightLamps
     /// The path tracer's form (our own optional path traced mode): every lamp and glowing object without a field light of its
     /// own gets its light, up to <paramref name="cap"/> rather than <see cref="Cap"/> (the tracer samples its lights rather
     /// than looping over them per pixel, and has no light mask whose slots the effect lights need, but its light buffer has a
-    /// size), from the same candidates, rule and light as the raster's, picked spread out as <see cref="Add"/> picks
-    /// (<see cref="Spread"/>). A glowing object's glow map is lit by day as by night, so its light is too
+    /// size), from the same candidates, rule and light as the raster's, picked spread out and by power
+    /// (<see cref="SpreadByPower"/>). A glowing object's glow map is lit by day as by night, so its light is too
     /// (<see cref="Lamp.DayLit"/>); a lamp's head lights only at night, so its light takes the night share as the raster's.
     /// </summary>
-    public static List<Lamp> Traced(FieldLightSet set, IReadOnlyList<Lamp> lamps, int cap) => Spread(Free(set, lamps), cap);
+    public static List<Lamp> Traced(FieldLightSet set, IReadOnlyList<Lamp> lamps, int cap) => SpreadByPower(Free(set, lamps), cap);
+
+    /// <summary>At most <paramref name="cap"/> of <paramref name="free"/> for the path tracer, picked as <see cref="Spread"/>
+    /// with each lamp's distance weighted by its reach: the square root of its traced light's power at full dimmer
+    /// (<see cref="Power"/>, the distance at which it lights a surface by a given amount), the median reach for a lamp whose
+    /// emission is not known. The brightest first, each next the one whose distance to those picked times its reach is the
+    /// largest (the first in order on a tie): a bright lamp beside dim ones is kept and they go, where <see cref="Spread"/>
+    /// would keep the first of them. Equal reaches pick as <see cref="Spread"/>.</summary>
+    public static List<Lamp> SpreadByPower(List<Lamp> free, int cap)
+    {
+        var picked = new List<Lamp>(Math.Min(cap, free.Count));
+        if (free.Count == 0 || cap <= 0) return picked;
+        var reach = new double[free.Count];
+        var known = new List<double>(free.Count);
+        Span<float> colour = stackalloc float[3];
+        for (int i = 0; i < free.Count; i++)
+        {
+            var l = free[i];
+            if (l.Emit is not { Length: 3 } e) { reach[i] = double.NaN; continue; }
+            reach[i] = l.Size > 0 ? Math.Sqrt(Power(e, l.LitSurface, 1.0, 1f, TracedScale, colour)) : 0;
+            known.Add(reach[i]);
+        }
+        known.Sort();
+        double median = known.Count == 0 ? 1 : known.Count % 2 == 1 ? known[known.Count / 2]
+            : (known[known.Count / 2 - 1] + known[known.Count / 2]) / 2;
+        int pick = 0;
+        for (int i = 0; i < free.Count; i++)
+        {
+            if (double.IsNaN(reach[i])) reach[i] = median;
+            if (reach[i] > reach[pick]) pick = i;
+        }
+        var near = new double[free.Count];
+        Array.Fill(near, double.MaxValue);
+        for (int n = 0; n < cap && n < free.Count; n++)
+        {
+            var lamp = free[pick];
+            picked.Add(lamp);
+            near[pick] = -1;
+            int next = -1;
+            double best = -1;
+            for (int i = 0; i < free.Count; i++)
+            {
+                if (near[i] < 0) continue;
+                near[i] = Math.Min(near[i], Distance(free[i].Head, lamp.Head));
+                double score = near[i] * reach[i];
+                if (next < 0 || score > best) { next = i; best = score; }
+            }
+            if (next < 0) break;
+            pick = next;
+        }
+        return picked;
+    }
 
     static float Distance(Vec3 a, Vec3 b)
     {

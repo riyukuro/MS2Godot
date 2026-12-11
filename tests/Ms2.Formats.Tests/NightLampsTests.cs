@@ -114,8 +114,8 @@ public class NightLampsTests
     [Test]
     public void TracedKeepsItsCapAndPicksSpreadOutAsTheRaster()
     {
-        // more lamps than the tracer's light buffer holds: never more than the cap, picked as the raster picks (the first,
-        // then the farthest from those picked)
+        // more lamps than the tracer's light buffer holds: never more than the cap; lamps of one power (here none known)
+        // picked as the raster picks (the first, then the farthest from those picked)
         var many = Enumerable.Range(0, 100).Select(i => Lamp(100 * i, (i % 7) * 50)).ToArray();
         Assert.That(NightLamps.Traced(new FieldLightSet(), many, 39), Has.Count.EqualTo(39));
         var lamps = new[] { Lamp(0), Lamp(100), Lamp(200), Lamp(300), Lamp(5000), Lamp(2500) };
@@ -125,6 +125,25 @@ public class NightLampsTests
         Assert.That(traced.Select(l => l.Head.X), Is.EqualTo(new[] { 0.0, 5000.0, 2500.0 }));
         Assert.That(traced.Select(l => l.Head.X), Is.EqualTo(set.Lights.Select(l => l.Position.X).Take(3)));
         Assert.That(NightLamps.Traced(new FieldLightSet(), lamps, 0), Is.Empty);
+    }
+
+    /// <summary>The tracer's pick weighs distance by reach: one bright lamp among dim ones at one spot is kept over the first
+    /// of them, and the far dim lamp still comes next; the raster's pick keeps the first dim one.</summary>
+    [Test]
+    public void TracedPicksTheBrightLampAmongDimOnes()
+    {
+        static NightLamps.Lamp At(double x, float emit) =>
+            new(new Vec3(x, 0, 300), 400, Size: 20, Emit: new[] { emit, emit, emit }, Surface: 400);
+        var lamps = new[] { At(0, 0.05f), At(0, 0.05f), At(0, 0.05f), At(0, 0.05f), At(0, 0.05f), At(0, 1f), At(3000, 0.05f) };
+        var traced = NightLamps.Traced(new FieldLightSet(), lamps, 2);
+        Assert.That(traced, Has.Count.EqualTo(2));
+        Assert.That(traced[0].Emit[0], Is.EqualTo(1f), "the bright lamp first");
+        Assert.That(traced[1].Head.X, Is.EqualTo(3000.0), "then the far dim one");
+        var raster = NightLamps.Spread(lamps.ToList(), 2);
+        Assert.That(raster[0].Emit[0], Is.EqualTo(0.05f), "the raster's pick keeps the first");
+        // a lamp whose emission is not known takes the median reach
+        var mixed = new[] { At(0, 0.05f), new NightLamps.Lamp(new Vec3(4000, 0, 300), 400), At(0, 1f) };
+        Assert.That(NightLamps.Traced(new FieldLightSet(), mixed, 2).Select(l => l.Head.X), Is.EqualTo(new[] { 0.0, 4000.0 }));
     }
 
     [Test]
