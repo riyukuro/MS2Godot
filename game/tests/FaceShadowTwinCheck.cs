@@ -19,7 +19,9 @@ namespace Ms2Godot.Tests;
 /// was drawn in colour instead, the face item's default face under the shown face layer (other eyes and brows over the face).
 /// For each face: put on (EquipApplier.Reapply), the casters cleared at the headless level (2, below every row's real-shadow
 /// level), then no twin is drawn and no shown mesh casts. Once per body a fade (NodeFade) runs before the casters are cleared
-/// and ends after: its twins are not drawn either, and the faded meshes get no cast back.
+/// and ends after: its twins are not drawn either, and the faded meshes get no cast back. Then, with the casters cleared,
+/// a cap is put on and taken off (Reapply builds the cap and the hair, ears and face of its model variant again): the parts
+/// built again stay out of the shadow and their twins are not drawn (FieldShadows.Recast).
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Prints the counts; quits with 0 when every look holds, else 1.
 /// </summary>
 public partial class FaceShadowTwinCheck : Node3D
@@ -50,7 +52,7 @@ public partial class FaceShadowTwinCheck : Node3D
         }
         var faces = files.Models(103).Select(e => (int)e.Attribute("id")).Distinct().OrderBy(i => i).ToList();
         if (faces.Count == 0) fails.Add("no face in itemmodel 103");
-        int looks = 0, faceTwins = 0, twins = 0, fadeTwins = 0;
+        int looks = 0, faceTwins = 0, twins = 0, fadeTwins = 0, capLooks = 0, capRebuilt = 0, capTwins = 0;
         var missing = new SortedSet<int>();
 
         foreach (int gender in new[] { 0, 1 })
@@ -64,7 +66,7 @@ public partial class FaceShadowTwinCheck : Node3D
             var start = items.Where(i => i.Slot != EquipSlot.FA).ToList();
             var equip = new EquipApplier(packs, builder);
             equip.Apply(v, md, gender, start);
-            int firstFace = 0;
+            int firstFace = 0, lastFace = 0;
 
             foreach (int f in faces.Where(f => GenderOf(f) is var g && (g == 2 || g == gender)))
             {
@@ -72,12 +74,36 @@ public partial class FaceShadowTwinCheck : Node3D
                 await Frame();
                 if (equip.MissingIds.Contains(f)) { missing.Add(f); continue; }
                 if (firstFace == 0) firstFace = f;
+                lastFace = f;
                 looks++;
                 var shadowOnly = Twins(v);
                 twins += shadowOnly.Count;
                 faceTwins += shadowOnly.Count(t => t.Name.ToString().StartsWith($"eq{f}_"));
                 FieldShadows.ModelCasters(v, Kind);
                 Holds(v, shadowOnly, $"{dir} face {f}", fails);
+            }
+            // a cap on and off after the casters were cleared: the slots Reapply builds again keep them cleared
+            if (lastFace != 0)
+            {
+                var faceItem = new EquipItem { Id = lastFace, Uid = 1001, Slot = EquipSlot.FA };
+                int cap = new[] { 11300018, 11300262, 11300003 }.FirstOrDefault(c => GenderOf(c) is var g && (g == 2 || g == gender));
+                if (cap == 0) fails.Add($"{dir}: no cap of the list fits");
+                else
+                {
+                    var bare = start.Where(i => i.Slot != EquipSlot.CP).Append(faceItem).ToList();
+                    foreach (var (worn, what) in new[] {
+                        (bare.Append(new EquipItem { Id = cap, Uid = 1002, Slot = EquipSlot.CP }).ToList(), "put on"),
+                        (bare, "taken off") })
+                    {
+                        equip.Reapply(v, worn);
+                        capRebuilt += equip.SlotsRebuilt;
+                        await Frame();
+                        capLooks++;
+                        var capTwinsNow = Twins(v);
+                        capTwins += capTwinsNow.Count;
+                        Holds(v, capTwinsNow, $"{dir} cap {cap} {what} below the level", fails);
+                    }
+                }
             }
             v.QueueFree();
             await Frame();
@@ -103,10 +129,11 @@ public partial class FaceShadowTwinCheck : Node3D
             await Frame();
         }
         GD.Print($"face shadow twin: {looks} face looks, {twins} shadow-only twins ({faceTwins} of the face items' meshes), "
-            + $"{fadeTwins} fade twins, {(DateTime.UtcNow - started).TotalSeconds:F0} s");
+            + $"{fadeTwins} fade twins, {capLooks} cap looks with {capRebuilt} slots built again and {capTwins} twins, {(DateTime.UtcNow - started).TotalSeconds:F0} s");
         GD.Print($"face shadow twin: {missing.Count} faces with no model file in the data: {string.Join(",", missing)}");
         if (looks == 0) fails.Add("no face look");
         if (faceTwins == 0) fails.Add("no face item mesh had a shadow twin");
+        if (capRebuilt == 0) fails.Add("no cap put on or taken off built a slot again");
     }
 
     /// <summary>Below the level: none of the twins taken before the casters were cleared is drawn (a twin set to cast nothing
@@ -120,9 +147,11 @@ public partial class FaceShadowTwinCheck : Node3D
             if (g.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off) fails.Add($"{at}: {Path(v, g)} casts ({g.CastShadow})");
     }
 
+    /// <summary>The shadow-only twins on the model, drawn or not: a part built again once the casters are cleared has its twin
+    /// hidden already (FieldShadows.Recast).</summary>
     static List<GeometryInstance3D> Twins(Node3D v) =>
         v.FindChildren("*", "GeometryInstance3D", true, false).Cast<GeometryInstance3D>()
-            .Where(g => !g.IsQueuedForDeletion() && g.IsVisibleInTree() && g.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly).ToList();
+            .Where(g => !g.IsQueuedForDeletion() && g.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly).ToList();
 
     static IEnumerable<GeometryInstance3D> Shown(Node3D v) =>
         v.FindChildren("*", "GeometryInstance3D", true, false).Cast<GeometryInstance3D>().Where(g => !g.IsQueuedForDeletion() && g.IsVisibleInTree());

@@ -60,7 +60,7 @@ public static class FieldShadows
     /// <see cref="RealShadow"/>, for a body built again under an owner that has its simple shadow.</summary>
     public static void ModelCasters(Node3D model, string kind)
     {
-        if (!RealShadow(kind)) NoCasters(model);
+        if (!RealShadow(kind)) Off(model);
         RtAmbientOcclusion.AddBody(model);   // its capsule in the ray traced ambient occlusion (nothing with the option off)
     }
 
@@ -68,9 +68,27 @@ public static class FieldShadows
     /// the model's meshes out of the sun's shadow.</summary>
     public static void CastersOff(Node3D model)
     {
-        if (model != null) NoCasters(model);
+        if (model != null) Off(model);
         RtAmbientOcclusion.RemoveBody(model);
     }
+
+    /// <summary>A model whose casters were cleared (<see cref="ModelCasters"/> below the level, <see cref="CastersOff"/>) keeps
+    /// them cleared on the parts built again later (EquipApplier.Apply/Reapply call this when their mesh changes end): the
+    /// client's casters are cleared on the whole model (SetShadowCaster @0x141567330), new parts included, while here a
+    /// rebuilt part (a cap put on or off rebuilds the hair, ears and face too) came back casting with its shadow-only twin
+    /// shown, and a body twin hidden before came back with the body's shown state.</summary>
+    public static void Recast(Node3D model)
+    {
+        if (model != null && model.HasMeta(CastersOffMeta)) NoCasters(model);
+    }
+
+    static void Off(Node3D model)
+    {
+        model.SetMeta(CastersOffMeta, true);
+        NoCasters(model);
+    }
+
+    static readonly StringName CastersOffMeta = "casters_off";
 
     /// <summary>The name <see cref="BlobShadow.Add"/> gives the shadow node under its owner.</summary>
     public const string ShadowNode = "Shadow";

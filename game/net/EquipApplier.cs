@@ -352,6 +352,7 @@ public sealed class EquipApplier
         ApplySkinDecal(look, list);
         PlayIdleEffects(visual, look, items);
         PlayEnchantGlows(visual, look, EnchantEffectShown());
+        Ms2Godot.FieldShadows.Recast(visual);   // a body dressed again after its casters were cleared
     }
 
     /// <summary>
@@ -412,6 +413,7 @@ public sealed class EquipApplier
         look.Keys = now;
         look.Worn = items as List<EquipItem> ?? items.ToList();
         PlayEnchantGlows(visual, look, EnchantEffectShown());
+        Ms2Godot.FieldShadows.Recast(visual);   // the rebuilt parts out of the sun's shadow too, where the model's casters are off
         return true;
     }
 
@@ -704,6 +706,11 @@ public sealed class EquipApplier
     ///   Expired, PCBang, VIP, Customize; the port tags no cap).
     /// - The ear item and the face (FUN_1411eacf0, :2300-2350): the "_D" model when the ears fold, when packed. The client
     ///   folds the face only with an ear item worn and swaps neither while the fold has not changed from 0 (its m_00).
+    /// STILL-OPEN: the cap, hair and ear come from <see cref="Visible"/>, the last item per primary slot. The client takes
+    /// FUN_1411e1860(slot, 6, 0) (equipment.cpp:816: the top layer item that passes CanUseItem, a multi-slot item's group
+    /// slot included) and FUN_1411dc670 (equipitem.cpp:234) skips models a hide tag covers (Lower, Expired, ...;
+    /// equipment.cpp:1283-1320), so a multi-slot outfit over CP or an expired cap can pick another cap than the client
+    /// (multi-slot groups: WornEquips.cs).
     /// </summary>
     string VariantName(BuiltLook look, EquipItem item, string name)
     {
