@@ -25,7 +25,7 @@ public partial class MoveStartCheck : Node
         const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         typeof(FieldContents).GetMethod("BeginMove", Private).Invoke(field, new object[]
         {
-            2000062, (Func<Travel.Move>)(() => null), (Func<bool>)(() => { started++; return false; }),
+            2000062, (Func<Travel.Move>)(() => null), (Func<bool>)(() => { started++; return false; }), null,
         });
         typeof(FieldContents).GetMethod("ShowLoadingOverField", Private).Invoke(field, new object[]
         {
