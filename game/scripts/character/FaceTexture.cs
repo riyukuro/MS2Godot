@@ -34,6 +34,7 @@ public sealed class FaceTexture : IFaceTexture
     bool hasCtrl;
     bool shown;                         // the layer was put on by the last Show and not taken off by a Stop since
     bool under;                         // the last Show's frame waits under a texture override on the mesh (Uncovered)
+    MeshInstance3D underOn;             // that mesh
 
     public FaceTexture(Node3D visual, ModelBuilder builder) { this.visual = visual; this.builder = builder; }
 
@@ -119,7 +120,7 @@ public sealed class FaceTexture : IFaceTexture
         if (mi == null) return false;
         // a texture override (kind 2) on the mesh stays on top: the frame goes under it (LayerEntry::AddLayer :65-75,
         // Refresh :81-88 applies only the top layer) and is shown when the override ends
-        if (Net.TextureOverrideEffect.Covers(mi, this)) { shown = true; under = true; return true; }
+        if (Net.TextureOverrideEffect.Covers(mi, this)) { shown = true; under = true; underOn = mi; return true; }
         under = false;
         if (mi == layerOn) FollowInstanceForm();
         // the layer's material is made once per mesh and kept while the mesh's own material stays as it was
@@ -181,7 +182,9 @@ public sealed class FaceTexture : IFaceTexture
     /// applied): the frame is shown now, unless a Stop came since.</summary>
     internal void Uncovered()
     {
-        if (!under || !shown || shownName == null || !GodotObject.IsInstanceValid(visual)) return;
+        // only on the mesh the frame went under: a face rebuilt meanwhile (a face item change) is not this layer's mesh
+        if (!under || !shown || shownName == null || !GodotObject.IsInstanceValid(visual)
+            || !GodotObject.IsInstanceValid(underOn) || Find(shownName) != underOn) return;
         under = false;
         shown = false;
         Show(shownName, shownBase, shownCtrl);

@@ -136,6 +136,18 @@ public partial class FaceOverrideCheck : Node
         Off(a); Expect(o, "override end", "frame");
         ft.Stop(); Expect(o, "frame end", "skin copy");
         Done();
+        // the face mesh rebuilt (a face item change) while the frame waits under the override: the old layer's frame does
+        // not come back on the new mesh at the override's end
+        Build(); o = "override, frame, face rebuilt, override end";
+        a = On(); ft.Show("face", "", "");
+        face.Visible = false; face.Name = "face_old";
+        var rebuilt = new MeshInstance3D { Name = "face", Mesh = face.Mesh };
+        face.GetParent().AddChild(rebuilt);
+        var equip2 = (ShaderMaterial)equip.Duplicate();
+        rebuilt.SetSurfaceOverrideMaterial(0, equip2);
+        Look.FaceTexture.MeshSetsChanged();
+        Off(a); face = rebuilt; equip = equip2; Expect(o, "override end on the new mesh", "equip");
+        Done();
         GD.Print($"face override: {(fails.Count == 0 ? "ok" : $"FAIL ({fails.Count})\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
