@@ -319,7 +319,9 @@ public sealed partial class RemoteBakes : Node
             Keys = g.Seq.Count;
             TextureBytes = g.Bake.TextureBytes;
             g.Free = new AnimationLibrary();
-            g.FreeTodo = b.Lib.GetAnimationList().ToArray();
+            var clips = b.Lib.GetAnimationList();
+            g.FreeTodo = new StringName[clips.Count];
+            clips.CopyTo(g.FreeTodo, 0);
             GD.Print($"pc bake: {Piece(b.Gender)}: {g.Seq.Count} of {g.Keys.Length} keys, {g.Bake.TexWidth}x{g.Bake.TexHeight} ({g.Bake.TextureBytes / 1048576.0:F1} MB)");
             return;
         }
