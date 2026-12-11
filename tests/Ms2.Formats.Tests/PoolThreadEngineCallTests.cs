@@ -126,6 +126,16 @@ public class PoolThreadEngineCallTests
             "an other player's item mesh moved onto the body bake's bones: ModelBuilder.MeshArrays builds the mesh's Godot arrays and " +
             "the loop rewrites them (structs and packed arrays), all under EngineCalls.Gate while the quit has not closed it; the " +
             "mesh is made on the main thread once the task completed; a failure's line goes through EngineCalls"),
+        new("net/RemoteBakes.cs", "t.Result?.Arrays is { } a", "EngineCalls.Gate",
+            "ReleaseGen, an item mesh conversion still on its worker when its generation is let go: once it ends, its Godot arrays " +
+            "are disposed under EngineCalls.Gate while the quit has not closed it; nothing else"),
+        new("net/RemoteBakes.cs", "t.Result is { } r) lock (EngineCalls.Gate)", "EngineCalls.Gate",
+            "the field's exit with a body bake still being made: once its work ends, the bake it hands back (never finished, so " +
+            "only its Image and mesh arrays are held) is released (AnimBake.Release) under EngineCalls.Gate while the quit has " +
+            "not closed it"),
+        new("net/RemoteBakes.cs", "to.Write(piece, key, bytes, onlyConfig: true)", null,
+            "WriteSeen, a body's seen clip keys stored after the writes before it: the cache write (CacheStore, file IO, no " +
+            "engine), a thread id compare (EngineCalls.OnMainThread) and an Interlocked count; the warning goes through EngineCalls"),
         new("scripts/movement/ActionAnims.cs", "Task.Run(Run)", null,
             "Prefetch, a body's cast sequences read ahead of their first play: BodySequences.Entry (Ms2.Formats), ModelBuilder.LoadKf " +
             "(PackSet read, NifFile, KfAnimation: no engine), the companion xml keys (a dictionary built with the body and only read " +
