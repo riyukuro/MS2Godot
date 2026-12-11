@@ -589,9 +589,34 @@ public sealed class KeyTable : IKeyTable
         return slotItemId(index);
     }
 
-    /// <summary>GetKeyName (:1339): the key's name; "" for no key. (Game pad keys build an icon string with feature 0xb5;
-    /// they never carry a DefaultKey binding here.)</summary>
-    public string GetKeyName(int key) => byId.TryGetValue(key, out var k) ? k.Name : "";
+    /// <summary>Feature 0xb5 (the game pad feature) for <see cref="GetKeyName"/>. Set once by the host; null = off.</summary>
+    public Func<bool> PadFeature;
+
+    /// <summary>MS2InputService::GetPadKind for <see cref="GetKeyName"/>'s icon layout. Set once by the host; null = no pad.</summary>
+    public Func<int> PadKind;
+
+    Func<string, string> common;    // the common strings, loaded by the first game pad key name
+
+    /// <summary>
+    /// CKeyTable::GetKeyName @0x14142d220 (keytable.cpp:1339-1369): "" for no key; the key's name while feature 0xb5 is off or
+    /// for a key that is no game pad key (<see cref="IsGamepadKey"/>). A game pad key with the feature on gives the pad icon
+    /// html: its name made lower case (MakeLower lowers the key's own name, so later reads of it see the lower case one too),
+    /// split at "," (FUN_14025a680, empty parts skipped), the layout MS2InputService::GetPadKindName (<see cref="PadKinds.KindName"/>)
+    /// and common string s_gamepad_key_icon_combine (layout, first part, layout, second part) for a combine key, else
+    /// s_gamepad_key_icon (layout, name). The action tooltip hides its key box for such a name (ActionTooltip.show, "Img Src").
+    /// </summary>
+    public string GetKeyName(int key)
+    {
+        if (!byId.TryGetValue(key, out var k)) return "";
+        if (PadFeature?.Invoke() != true || !IsGamepadKey(key)) return k.Name;
+        string name = k.Name = (k.Name ?? "").ToLowerInvariant();
+        string layout = PadKinds.KindName(PadKind?.Invoke() ?? PadKinds.None);
+        common ??= strings?.Common() ?? (_ => null);
+        string[] parts = name.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 1
+            ? Ms2.Quest.ClientFormat.Format(common("s_gamepad_key_icon_combine") ?? "", layout, parts[0], layout, parts[1])
+            : Ms2.Quest.ClientFormat.Format(common("s_gamepad_key_icon") ?? "", layout, name);
+    }
 
     /// <summary>CKeyTable::GetKeyDisplayName @0x14142d580 (client/ms2/keytable.cpp:1372-1391): short display label for
     /// modifier keys (LCtrl/RCtrl/LWindow/RWindow/LAlt/RAlt/LShift/RShift), falling back to <see cref="GetKeyName"/>.</summary>

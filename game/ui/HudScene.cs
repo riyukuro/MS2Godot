@@ -4156,6 +4156,9 @@ public partial class HudScene : Node, IUiStageHost
             DynamicActionListed = id => id > 0 && hudModel.Tables.DynamicActionReserved((uint)id) != null,
             ShortcutsRestricted = () => Ms2.Ui.Guide.GuideManager.Current?.IsRestricted(Ms2.Ui.Guide.GuideLimit.ItemUse) == true,
             ShortcutsRestrictedNotice = () => SystemNotice("s_tutorial_shortcutkey_limit"),
+            // GetKeyName's game pad icons: feature 0xb5 and GetPadKindName's pad kind
+            PadFeature = PadFeature,
+            PadKind = () => GameOptionHost.DetectPadKind(PadFeature()),
         };
         WireReservedWordState(hudModel.Tables.ReservedWords);
         // the server's key table when live (OnKeyTable), else the packet a new character gets
