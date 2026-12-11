@@ -65,6 +65,7 @@ public sealed partial class FittingDollLayer : Node3D
             Rgba? secondary = doll.SkinColor.Secondary.R != 0 || doll.SkinColor.Secondary.G != 0 || doll.SkinColor.Secondary.B != 0
                 ? doll.SkinColor.Secondary : null;
             equip.Apply(visual, md, gender, items, primary, secondary);
+            Look.FaceRest.Attach(visual, builder, packs, gender, equip.FaceItem(visual));   // the face item's rest face (FUN_14166f380)
             var root = new Node3D { Name = $"FittingDoll_{doll.ObjectId}" };
             root.AddChild(visual);
             // FittingDollPC::vfunc_19 (@0x14121c1c0): +10 Z hover in MS2 axes -> Godot (X, Z + 10, -Y)
@@ -85,6 +86,7 @@ public sealed partial class FittingDollLayer : Node3D
         var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
         var slots = new BeautyItemSlots(tables.Items.Get, tables.ItemModels.Get);
         equip.Reapply(entry.Visual, doll.VisualEquips(slots.SlotOfId));
+        entry.Visual.GetNodeOrNull<Look.FaceRest>(Look.FaceRest.NodeName)?.Dress(equip.FaceItem(entry.Visual));
     }
 
     void OnRemoved(int objectId, long uid)

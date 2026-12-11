@@ -222,11 +222,20 @@ public sealed partial class UgcItemEditPreview : Node
         pivots[model] = PivotHeight(built);
     }
 
+    /// <summary>The body's face item rest face (PCBase::FUN_14166f380 with the face item), as the field's pc has it.</summary>
+    void AddFaceRest(Node3D visual, string bodyDir)
+    {
+        if (visual == null) return;
+        int worn = visual.HasMeta(Look.FaceTexture.FaceItemMeta) ? (int)visual.GetMeta(Look.FaceTexture.FaceItemMeta) : 0;
+        Look.FaceRest.Attach(visual, builder, packs, bodyDir == "male" ? 0 : 1, worn);
+    }
+
     Node3D BuildLocalPc()
     {
         try
         {
-            var (visual, anim, _, _) = Look.PlayerLook.Build(builder, packs, own => controller.DressPc(own, 1));
+            var (visual, anim, _, dir) = Look.PlayerLook.Build(builder, packs, own => controller.DressPc(own, 1));
+            AddFaceRest(visual, dir);
             if (anim != null && anim.HasAnimation("idle")) anim.Play("idle");
             return visual;
         }
@@ -244,7 +253,8 @@ public sealed partial class UgcItemEditPreview : Node
             int g = controller.ModelGender(model);
             if (g < 0) g = model == 2 ? 0 : 1;
             var look = new CharacterLook(0, "", (byte)g, 10, Array.Empty<Ms2.Net.Packets.EquipItem>(), DefaultMannequinSkin);
-            var (visual, anim, _, _) = Look.PlayerLook.Build(builder, packs, _ => controller.DressPc(null, model), look);
+            var (visual, anim, _, dir) = Look.PlayerLook.Build(builder, packs, _ => controller.DressPc(null, model), look);
+            AddFaceRest(visual, dir);
             if (anim != null && anim.HasAnimation("idle")) anim.Play("idle");
             return visual;
         }
