@@ -284,50 +284,32 @@ public static class FieldLights
 
     /// <summary>The path tracer's lights of the lamps and glowing objects (NightLamps.Traced): one node per lamp, as
     /// <see cref="Mirror"/> turns a row, the lamp's light (NightLamps.Light) at the HDR light scale, a lamp's also times the
-    /// night share (a glowing object's glow is lit by day as by night). <paramref name="shown"/> holds the colour each node
-    /// was last set to: only a change sets one again (the night share's steps). Returns how many nodes it made.</summary>
-    public static int MirrorLamps(Node parent, IReadOnlyList<NightLamps.Lamp> lamps, Light3D[] nodes, Vector3[] shown,
-        float time, float frozenAt)
+    /// night share (a glowing object's glow is lit by day as by night). <paramref name="dims"/> holds the dimmer each node was
+    /// last set from: only a change sets one again (the night share's steps). Returns how many nodes it made.</summary>
+    public static int MirrorLamps(Node parent, IReadOnlyList<NightLamps.Lamp> lamps, Light3D[] nodes, float[] dims)
     {
         int made = 0;
         for (int i = 0; i < lamps.Count; i++)
-            if (MirrorLamp(parent, lamps[i], i, ref nodes[i], ref shown[i], time, frozenAt)) made++;
+        {
+            var lamp = lamps[i];
+            float dim = scale * (lamp.DayLit ? 1 : nightLamps);
+            ref var node = ref nodes[i];
+            if (node != null && dims[i] == dim) continue;
+            dims[i] = dim;
+            var l = NightLamps.Light(lamp, i);
+            float r = l.Diffuse[0] * dim, g = l.Diffuse[1] * dim, b = l.Diffuse[2] * dim;
+            if (Math.Max(r, Math.Max(g, b)) <= 1e-4f)
+            {
+                if (node != null) { node.QueueFree(); node = null; }
+                continue;
+            }
+            // the light is the lamp's own lit parts' size (at least the core where its curve would pass the client's
+            // brightest), and casts traced shadows only: its light then stops at those parts' surface rather than inside
+            // them, and what stands between the lamp and the ground shades it (the raster's form casts none, as the client's)
+            if (Place(parent, ref node, FieldBuilder.ToGodotPoint(l.Position), r, g, b, l.Constant, l.Linear, l.Quadratic, false,
+                    Vector3.Zero, -1f, true, lamp.Size)) made++;
+        }
         return made;
-    }
-
-    /// <summary>One lamp of <see cref="MirrorLamps"/>, when its colour changed. A glowing object whose glowing parts fade on
-    /// their alpha controllers (NightLamps.GlowCycle, a signal's lenses) is in their colour at the shaders' scene time
-    /// <paramref name="time"/> (a static entity's: <paramref name="frozenAt"/>, its controllers' held time), so its light
-    /// follows the lens the field shows; the caller runs those each frame. Returns whether it made the node.</summary>
-    public static bool MirrorLamp(Node parent, in NightLamps.Lamp lamp, int index, ref Light3D node, ref Vector3 shown,
-        float time, float frozenAt)
-    {
-        float dim = scale * (lamp.DayLit ? 1 : nightLamps);
-        Vector3 c;
-        if (lamp.Cycle is { } cycle)
-        {
-            Span<float> rgb = stackalloc float[3];
-            cycle.ColourAt(cycle.Frozen ? frozenAt : time, rgb);
-            c = new Vector3(rgb[0], rgb[1], rgb[2]) * dim;
-        }
-        else
-        {
-            var d = lamp.Colour ?? NightLamps.Colour;
-            c = new Vector3(d[0], d[1], d[2]) * dim;
-        }
-        if (node != null && shown == c) return false;
-        shown = c;
-        if (Math.Max(c.X, Math.Max(c.Y, c.Z)) <= 1e-4f)
-        {
-            if (node != null) { node.QueueFree(); node = null; }
-            return false;
-        }
-        var l = NightLamps.Light(lamp, index);
-        // the light is the lamp's own lit parts' size (at least the core where its curve would pass the client's
-        // brightest), and casts traced shadows only: its light then stops at those parts' surface rather than inside
-        // them, and what stands between the lamp and the ground shades it (the raster's form casts none, as the client's)
-        return Place(parent, ref node, FieldBuilder.ToGodotPoint(l.Position), c.X, c.Y, c.Z, l.Constant, l.Linear, l.Quadratic,
-            false, Vector3.Zero, -1f, true, lamp.Size);
     }
 
     /// <summary>Metres per field unit as the path tracer takes them (rendering/pathtracing/world_unit_scale, project.godot):

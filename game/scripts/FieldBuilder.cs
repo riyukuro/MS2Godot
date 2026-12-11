@@ -567,7 +567,7 @@ public sealed partial class FieldBuilder
                 var at = new Vec3(w.X, w.Y, w.Z);
                 lamps.Add(new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z)), Size: size * (float)e.Scale));
             }
-            else if (GlowLight(me, xf, (float)e.Scale, me.AnimatesMaterial && IsStatic(e)) is { } glow)
+            else if (GlowLight(me, xf, (float)e.Scale) is { } glow)
             {
                 lamps.Add(glow);
                 NightLampGlows++;
@@ -583,10 +583,6 @@ public sealed partial class FieldBuilder
     /// <summary>The lamps and glowing objects <see cref="AddNightLamps"/> found, every one (null before it runs).</summary>
     internal List<NightLamps.Lamp> Lamps;
 
-    /// <summary>The scene time the last <see cref="BuildSteps"/> holds static entities' material controllers at
-    /// (<see cref="ModelBuilder.Freeze"/>; -1 before one runs).</summary>
-    internal float FreezeAt = -1f;
-
     /// <summary>How many night lamp lights <see cref="AddNightLamps"/> added, of how many candidates (lamps and glowing
     /// objects), how many candidates were glowing objects and how many already had a field light.</summary>
     internal int NightLampsAdded, NightLampCandidates, NightLampGlows, NightLampOwnLit;
@@ -597,26 +593,22 @@ public sealed partial class FieldBuilder
     internal bool DayNight;
 
     // the night light of a map model that is no lamp: at the centre of its self-lit parts lit enough, in their mean lit colour
-    // (weighted by lit share and size), reaching by their size; null when none is lit enough. When the shaders fade one of
-    // those parts on its alpha controller, the parts too (NightLamps.GlowCycle, the path tracer's light; frozen: a static
-    // entity's, held at the add time)
-    NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale, bool frozen)
+    // (weighted by lit share and size), reaching by their size; null when none is lit enough
+    NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale)
     {
         Vector3 centre = default;
         int n = 0;
         double r = 0, g = 0, b = 0, wsum = 0;
         float share = 0;
-        var parts = new List<(ModelMesh, GlowTexels.Result, float)>();
         foreach (var (m, local) in me.Meshes)
         {
             if (m.Bound == null || NightGlow.LightTexture(m) is not var (tex, alpha)) continue;
             if (Texels(tex, alpha) is not { } lit || !NightLamps.Glows(lit)) continue;
-            double w = NightLamps.GlowWeight(m, lit);
+            double w = lit.Share * Math.Max(1f, m.Bound[3] * m.Bound[3]);
             r += w * lit.R; g += w * lit.G; b += w * lit.B; wsum += w;
             share = MathF.Max(share, lit.Share);
             centre += local * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
             n++;
-            parts.Add((m, lit, (float)w));
         }
         if (n == 0) return null;
         centre /= n;
@@ -630,8 +622,7 @@ public sealed partial class FieldBuilder
         var colour = NightLamps.GlowColour(new((float)(r / wsum), (float)(g / wsum), (float)(b / wsum), share));
         if (colour == null) return null;
         var at = xf * centre;
-        var cycle = NightLamps.GlowCycle.Of(parts, frozen);
-        return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale, cycle);
+        return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale);
     }
 
     // the lit texels of a glow or additive texture, read once per pack set and held by it (null: not found or not readable)
@@ -948,7 +939,7 @@ public sealed partial class FieldBuilder
     {
         World = null;
         Load?.Begin(map.Entities.Count);
-        float freezeAt = FreezeAt = ModelBuilder.FreezeTimeNow();
+        float freezeAt = ModelBuilder.FreezeTimeNow();
         var world = new Node3D { Name = "World", Transform = ZupToYup };
         building = world;
         var visuals = new Node3D { Name = "Visuals" };

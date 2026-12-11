@@ -28,9 +28,6 @@ public partial class Field
     /// <summary>The lamps and glowing objects the path tracer lights (NightLamps.Traced), gathered as the field loads with it
     /// on; null with it off.</summary>
     System.Collections.Generic.List<Ms2.Formats.World.NightLamps.Lamp> ptLamps;
-    // the scene time the field's static entities hold their material controllers at (FieldBuilder.FreezeAt): a frozen
-    // glowing object's light cycle (NightLamps.GlowCycle) holds there too
-    float ptFreezeAt;
 
     /// <summary>Turns the path tracer on or off for this field (the field build when <see cref="PathTracer.Active"/>; the
     /// probe's toggles). The lights and sky switch once the traced shaders are built: the engine rasterizes the frames before.</summary>
@@ -127,9 +124,7 @@ void sky() {
         Node3D lights;
         readonly FieldLights.Copies lightCopies = new();
         Light3D[] lampNodes;
-        Vector3[] lampShown;
-        // the lamps whose light follows their glowing parts' alpha controllers (NightLamps.GlowCycle): set each frame
-        int[] cycling;
+        float[] lampDims;
         bool lit;
         int lightsVersion = -1;
         // the inputs the sun and sky were last fitted from
@@ -183,7 +178,6 @@ void sky() {
             if (lit && f.sunLight != null)
             {
                 if (FieldLights.Version != lightsVersion) Mirror();
-                else if (cycling is { Length: > 0 }) Cycle();
                 if (FieldLights.OwnLightShown != ownFrom || FieldLights.OwnDimmerShown != ownDimFrom) MirrorOwn();
                 var from = Inputs();
                 if (from != litFrom || f.sunLight.LightEnergy != sunEnergy) Fit(from);
@@ -219,31 +213,10 @@ void sky() {
             if (lamps != null)
             {
                 lampNodes ??= new Light3D[lamps.Count];
-                lampShown ??= new Vector3[lamps.Count];
-                FieldLights.MirrorLamps(lights, lamps, lampNodes, lampShown, FrameRateClock.ShaderTime, field.ptFreezeAt);
-                if (cycling == null)
-                {
-                    int n = 0;
-                    for (int i = 0; i < lamps.Count; i++)
-                        if (lamps[i].Cycle is { Frozen: false }) n++;
-                    cycling = new int[n];
-                    n = 0;
-                    for (int i = 0; i < lamps.Count; i++)
-                        if (lamps[i].Cycle is { Frozen: false }) cycling[n++] = i;
-                }
+                lampDims ??= new float[lamps.Count];
+                FieldLights.MirrorLamps(lights, lamps, lampNodes, lampDims);
             }
             lightsVersion = FieldLights.Version;
-        }
-
-        /// <summary>The lights of the glowing objects whose glowing parts fade on their alpha controllers (a signal's lenses,
-        /// NightLamps.GlowCycle) follow those parts at the shaders' scene time (FrameRateClock.ShaderTime), each frame; a node
-        /// is set again only when its colour changed.</summary>
-        void Cycle()
-        {
-            var lamps = field.ptLamps;
-            float time = FrameRateClock.ShaderTime;
-            foreach (int i in cycling)
-                FieldLights.MirrorLamp(lights, lamps[i], i, ref lampNodes[i], ref lampShown[i], time, field.ptFreezeAt);
         }
 
         OmniLight3D own;
