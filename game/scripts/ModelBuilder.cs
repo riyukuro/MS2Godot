@@ -1396,6 +1396,9 @@ public sealed class ModelBuilder
         {
             if (!instanceMade.Add(bakedPending[i])) continue;
             instanceWarm.Add(new ShaderMaterial { Shader = bakedPending[i] });
+            // and its uniform names, which a copy of a baked material asks (the face layer's, FaceTexture.Show): the first
+            // ask waits on the renderer, 36 ms in the first other player's move onto the bake with no warm
+            MaterialCopy.UniformNames(bakedPending[i]);
             made++;
         }
         bakedPending.Clear();
