@@ -149,17 +149,22 @@ public sealed class ActionAnims
 
     public bool Has(Act a) => names.ContainsKey(a);
 
-    /// <summary>The library keys of every name the action table gives the body (each action's names, loaded or not): the
-    /// sequences the other players' pose bake covers (RemoteBakes).</summary>
-    internal IEnumerable<string> ActionKeys()
+    readonly Dictionary<Act, string[]> lists = new();
+
+    /// <summary>The library key of every name the action table gives the bodies (each name of each action <see cref="Load"/>
+    /// takes the table's names of, loaded or not), from the table alone: the sequences the other players' pose bake covers
+    /// (RemoteBakes.BaseKeys, and the names RemoteBakes.ExpectPrefix puts a prefix in front of).</summary>
+    internal static IEnumerable<string> TableKeys(PackSet packs)
     {
-        foreach (var k in names.Values) yield return k;
-        foreach (var list in lists.Values)
+        var table = ActionTable(packs);
+        foreach (Act a in Enum.GetValues<Act>())
+        {
+            int id = (int)a;
+            if (id >= TypeNames.Length || !table.TryGetValue(TypeNames[id], out var list) || list[0].Length == 0) continue;
             foreach (var n in list)
                 if (n.Length > 0) yield return n.ToLowerInvariant();
+        }
     }
-
-    readonly Dictionary<Act, string[]> lists = new();
 
     /// <summary>
     /// PCBase::FUN_141679170(type, index) (@0x141679170, pcbase.cpp:3508) -> PCActionGroupCustom::Name (actioncontainer.cpp:335):

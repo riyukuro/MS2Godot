@@ -112,6 +112,16 @@ public class PoolThreadEngineCallTests
             "the cache write, CacheStore); the generation's key table and bake time are read by the main thread only once the task " +
             "completed; AnimBake.Prepare builds the texture's Image and the meshes' arrays under EngineCalls.Gate while the quit has " +
             "not closed it, and the texture and meshes are made on the main thread (AnimBake.FinishStep); the lines go through EngineCalls"),
+        new("net/RemoteBakes.cs", "BaseOfDir(gender, gender == 0", null,
+            "an other player's body keys at the field's load, one thread per body: the action table's names (ActionAnims.TableKeys, " +
+            "the table built under its PackSet's lock), the weapon actions and skill motions (PackSet reads and Exists, SkillTable), " +
+            "the seen keys (CacheStore read); the main thread reads the set only through the task's Result"),
+        new("net/RemoteBakes.cs", "Task.Factory.StartNew(PrepareCode", null,
+            "the bake's methods compiled ahead of the first spawn (RuntimeHelpers.PrepareMethod only, no call of them; the type's " +
+            "static constructor already ran on the main thread)"),
+        new("net/RemoteBakes.Setup.cs", "Parallel.For(0, 2, gender =>", null,
+            "the setup's other player body bakes, one per body: PackSet reads, NifFile, ModelData, KfAnimation, AnimBake.Compute and " +
+            "Serialize (structs and arrays, no engine objects) and the cache write (CacheStore); the lines go through EngineCalls"),
         new("net/RemoteBakes.cs", "ConvertArrays(m, entry, corr)", "EngineCalls.Gate",
             "an other player's item mesh moved onto the body bake's bones: ModelBuilder.MeshArrays builds the mesh's Godot arrays and " +
             "the loop rewrites them (structs and packed arrays), all under EngineCalls.Gate while the quit has not closed it; the " +

@@ -20,6 +20,9 @@ public sealed class WeaponActionTable
 
     public static readonly WeaponActionTable Empty = new();
 
+    /// <summary>The &lt;weapon&gt; rows in file order.</summary>
+    public IReadOnlyList<WeaponAction> Actions => actions;
+
     public static WeaponActionTable Load(PackSet packs)
     {
         if (packs == null) return Empty;

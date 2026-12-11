@@ -765,6 +765,8 @@ public sealed class AnimBake
         bakedCopies.Clear();
         if (Meshes != null) foreach (var m in Meshes) m?.Dispose();
         Meshes = null;
+        textureVar.Dispose();
+        textureVar = default;
         Texture?.Dispose();
         Texture = null;
         image?.Dispose();
@@ -828,13 +830,17 @@ public sealed class AnimBake
         var c = MaterialCopy.Of(sm);
         c.Shader = form;
         ModelBuilder.InstanceMaterialMade(form, true);
-        c.SetShaderParameter(BakeTex, Texture);
+        // one Variant of the texture for every copy (one made a call is a tracked wrapper the finalizer frees)
+        if (textureVar.VariantType == Variant.Type.Nil && Texture != null) textureVar = Texture;
+        c.SetShaderParameter(BakeTex, textureVar);
         c.SetShaderParameter(BakeLo, Lo);
         c.SetShaderParameter(BakeSpan, Span);
         c.SetShaderParameter(BakeWidth, Width);
         c.SetShaderParameter(BakeBlockRows, BlockRows);
         return c;
     }
+
+    Variant textureVar;
 
     static readonly StringName BakeTex = "bake_tex", BakeLo = "bake_lo", BakeSpan = "bake_span", BakeWidth = "bake_width", BakeBlockRows = "bake_block_rows";
     static readonly NodePath NoSkeleton = new(""), PlayerPath = "Model/AnimationPlayer";

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Cache;
@@ -33,7 +34,7 @@ public sealed partial class RemoteBakes : Node
     public static long ProcessFrames;
     public static float MaxBindError;
     public static long BakedFrames, SkeletonFrames, TextureBytes;
-    public static int Keys, KeysSeen;
+    public static int Keys, KeysSeen, KeysExpected;
     public static readonly Dictionary<string, int> Refusals = new();
 
     /// <summary>The players on the bake now and in all (for the checks and the census).</summary>
@@ -48,7 +49,7 @@ public sealed partial class RemoteBakes : Node
         double frames = Math.Max(1, BakedFrames + SkeletonFrames);
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"pose_bake slots {slots.Count} baked {BakedNow} baked_share {BakedFrames / frames:F3} bodies {BodiesBaked} from_cache {BodiesFromCache} refused_bodies {BodiesRefused} " +
-            $"keys {Keys} keys_seen {KeysSeen} items {ItemsConverted} items_refused {ItemsRefused} items_waited {ItemsWaited} swaps_in {SwapsIn} swaps_out {SwapsOut} " +
+            $"keys {Keys} keys_seen {KeysSeen} keys_expected {KeysExpected} items {ItemsConverted} items_refused {ItemsRefused} items_waited {ItemsWaited} swaps_in {SwapsIn} swaps_out {SwapsOut} " +
             $"swap_ms {SwapMs / Math.Max(1, SwapsIn + SwapsOut):F3} swap_worst {MaxSwapMs:F2} process_ms {ProcessMs / Math.Max(1, ProcessFrames):F3} process_worst {MaxProcessMs:F2} bake_ms {BakeMs:F0} tex_mb {TextureBytes / 1048576.0:F1} bind_err {MaxBindError:E2} refusals {refusals}");
     }
 
@@ -58,7 +59,7 @@ public sealed partial class RemoteBakes : Node
         {
             ["slots"] = slots.Count, ["baked"] = BakedNow,
             ["baked_share"] = Math.Round((double)BakedFrames / Math.Max(1, BakedFrames + SkeletonFrames), 3),
-            ["bodies"] = BodiesBaked, ["from_cache"] = BodiesFromCache, ["refused_bodies"] = BodiesRefused, ["keys"] = Keys, ["keys_seen"] = KeysSeen,
+            ["bodies"] = BodiesBaked, ["from_cache"] = BodiesFromCache, ["refused_bodies"] = BodiesRefused, ["keys"] = Keys, ["keys_seen"] = KeysSeen, ["keys_expected"] = KeysExpected,
             ["items"] = ItemsConverted, ["items_refused"] = ItemsRefused, ["items_waited"] = ItemsWaited, ["swaps_in"] = SwapsIn, ["swaps_out"] = SwapsOut,
             ["swap_ms"] = Math.Round(SwapMs / Math.Max(1, SwapsIn + SwapsOut), 3), ["swap_worst_ms"] = Math.Round(MaxSwapMs, 2),
             ["process_ms"] = Math.Round(ProcessMs / Math.Max(1, ProcessFrames), 3), ["process_worst_ms"] = Math.Round(MaxProcessMs, 2),
@@ -104,6 +105,74 @@ public sealed partial class RemoteBakes : Node
         this.builder = builder;
         spec = builder.Spec;
         (store, config, build) = NpcBakes.Where(packs, spec, "Character");
+        // the bodies' setup keys and seen keys, read at the field's load on threads of their own (not queued behind the
+        // field's pool work, which a first spawn would wait on): the first spawn takes them made
+        baseWork = new Task<BaseSet>[2];
+        for (byte i = 0; i < 2; i++)
+        {
+            byte gender = i;
+            baseWork[i] = Task.Factory.StartNew(() => BaseOfDir(gender, gender == 0 ? "male" : "female"), CancellationToken.None, Own, TaskScheduler.Default);
+        }
+        Task.Factory.StartNew(PrepareCode, CancellationToken.None, Own, TaskScheduler.Default);
+    }
+
+    /// <summary>The bake's work on a thread of its own: the field load's pool queue is full of the effect, sound and cast
+    /// reads, and the spawn's frames wait on this work (the keys, the bake read).</summary>
+    const TaskCreationOptions Own = TaskCreationOptions.LongRunning;
+
+    /// <summary>
+    /// The bake's code compiled on a worker at the field's load (worker thread): the first spawn's frames would
+    /// otherwise compile it on the main thread (about 80 methods: the registration, the swaps, the per-frame step, their
+    /// iterators and closures). A method the main thread reaches first is compiled there as before.
+    /// </summary>
+    static void PrepareCode()
+    {
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.DeclaredOnly | System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        var types = new List<Type> { typeof(RemoteBakes), typeof(AnimClock) };
+        for (int i = 0; i < types.Count; i++)
+            types.AddRange(types[i].GetNestedTypes(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic));
+        foreach (var t in types)
+        {
+            if (t.ContainsGenericParameters) continue;
+            foreach (var m in t.GetMethods(all))
+                if (!m.IsAbstract && !m.ContainsGenericParameters) Prepare(m.MethodHandle);
+            foreach (var c in t.GetConstructors(all)) Prepare(c.MethodHandle);
+        }
+
+        static void Prepare(RuntimeMethodHandle h)
+        {
+            try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(h); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException) { }
+        }
+    }
+
+    readonly Task<BaseSet>[] baseWork;
+
+    /// <summary>A body's <see cref="BaseKeys"/>, the action table's names (<see cref="ActionAnims.TableKeys"/>, each once:
+    /// what <see cref="ExpectPrefix"/> puts a prefix in front of) and the keys the last sessions saw (<see cref="ReadSeen"/>).</summary>
+    sealed class BaseSet
+    {
+        public SortedSet<string> Keys;
+        public string[] Names, Seen;
+    }
+
+    BaseSet BaseOfDir(byte gender, string dir)
+    {
+        var names = new HashSet<string>(ActionAnims.TableKeys(packs), StringComparer.Ordinal);
+        var set = new BaseSet { Keys = BaseKeys(packs, dir), Names = new string[names.Count], Seen = ReadSeen(gender) };
+        names.CopyTo(set.Names);
+        return set;
+    }
+
+    /// <summary>The body's <see cref="BaseSet"/>: the field load's worker read (waited for when the first spawn comes
+    /// before it ends), else read here.</summary>
+    BaseSet BaseOf(byte gender, string dir)
+    {
+        if (gender < 2 && dir == (gender == 0 ? "male" : "female"))
+            try { return baseWork[gender].Result; }
+            catch (AggregateException e) { EngineCalls.Warn($"pc bake keys {dir}: {e.InnerException?.Message}"); }
+        return BaseOfDir(gender, dir);
     }
 
     // ---- bodies and their bake generations ----
@@ -119,6 +188,12 @@ public sealed partial class RemoteBakes : Node
         public Gen Current, Building;
         public readonly List<Gen> Retired = new();
         public double RebakeAt = double.PositiveInfinity;
+        public bool SeenDirty;
+        // the keys every generation holds (BaseKeys): the setup's bake is of these alone
+        public SortedSet<string> Base;
+        public string[] Names;
+        // the prefixes whose stance clips were expected (ExpectPrefix)
+        public readonly HashSet<string> Prefixes = new(StringComparer.Ordinal);
         // the copies of the library's clips with no bone track (one per clip, kept across generations)
         public readonly Dictionary<Godot.Animation, Godot.Animation> PoseFree = new();
         public AnimationLibrary.AnimationAddedEventHandler Added;
@@ -134,11 +209,17 @@ public sealed partial class RemoteBakes : Node
         public double BakeMs;   // the worker's bake time, added to the census total on the main thread
         public AnimBake Bake;
         public bool Finished, Failed;
+        // its keys are the body's BaseKeys alone: the setup's bake (another cache piece than the bakes with seen keys)
+        public bool IsBase;
         public int Users;
         public AnimationLibrary Free;
         public StringName[] FreeTodo;
         public int FreeAt;
         public bool FreeReady;
+        // the keys as a set: the library built while the worker reads the bake takes a key's clip as baked (its copy
+        // with no bone track); the names a key the bake has no clip for got that way are put back when it ends (FixFree)
+        public HashSet<string> KeySet;
+        public List<(StringName Name, string Key)> Posed;
         public readonly Dictionary<Mesh, Conv> Convs = new();
         public readonly Dictionary<Material, OwnCopy> Own = new();
         public bool Usable => Finished && !Failed && FreeReady;
@@ -167,78 +248,148 @@ public sealed partial class RemoteBakes : Node
 
     internal sealed class OwnCopy { public ShaderMaterial Copy; public int Refs; }
 
-    readonly Dictionary<byte, Body> bodies = new();
+    // by gender (the two bodies): an array, so the first spawn compiles no byte-keyed dictionary
+    readonly Body[] bodies = new Body[2];
+
+    bool BodyOf(byte gender, out Body b)
+    {
+        b = gender < bodies.Length ? bodies[gender] : null;
+        return b != null;
+    }
     readonly List<Slot> slots = new();
     static readonly Dictionary<ulong, Slot> byVisual = new();
 
-    /// <summary>A body's first player: its bake starts (read from the cache, else baked on a worker).</summary>
+    /// <summary>A body's first player: its bake starts at the next frame's step (read from the cache, else baked on a worker).</summary>
     public void Register(byte gender, ModelData md, ActionAnims anims, AnimationLibrary lib, string dir)
     {
-        if (bodies.ContainsKey(gender) || md == null || anims == null || lib == null) return;
+        if (gender >= bodies.Length || bodies[gender] != null || md == null || anims == null || lib == null) return;
         var b = new Body { Gender = gender, Md = md, Anims = anims, Lib = lib, Dir = dir };
-        foreach (var k in ReadSeen(b)) b.Seen.Add(k);
         // a clip the body loads later (an on-demand sequence) is put in each generation's library too, at once: a player
-        // on that library plays it the same frame
-        b.Added = name => { foreach (var g in GensOf(b)) if (g.Free != null && !g.Free.HasAnimation(name)) g.Free.AddAnimation(name, b.Lib.GetAnimation(name)); };
+        // on that library plays it the same frame (a baked one as its copy with no bone track, as at the library's build)
+        b.Added = name =>
+        {
+            for (int i = 0, n = GenCount(b); i < n; i++)
+                if (GenAt(b, i) is { Free: not null } g && !g.Free.HasAnimation(name) && b.Lib.GetAnimation(name) is { } a)
+                    AddFree(b, g, name, a);
+        };
         lib.AnimationAdded += b.Added;
         bodies[gender] = b;
+        // the first bake starts now, of the setup's keys and the seen ones: a fresh install reads the setup's bake
+        // (BuildAll); what the spawn expects past them goes to the next generation
+        var set = BaseOf(gender, dir);
+        b.Base = set.Keys;
+        b.Names = set.Names;
+        foreach (var k in set.Seen) b.Seen.Add(k);
         StartGen(b);
     }
 
-    IEnumerable<Gen> GensOf(Body b)
+    /// <summary>
+    /// The skill sequences a player of the body is expected to play (its casts made ready at its spawn,
+    /// RemoteLayer.PrefetchCasts): taken into the body's first bake when they come before it starts, else into the next
+    /// generation (after <see cref="RebakeDelay"/>), and kept with the seen keys for the next session's first bake.
+    /// </summary>
+    public void Expect(byte gender, List<string> seqs)
     {
-        if (b.Current != null) yield return b.Current;
-        if (b.Building != null) yield return b.Building;
-        foreach (var g in b.Retired) yield return g;
+        if (seqs == null || seqs.Count == 0 || !BodyOf(gender, out var b)) return;
+        bool added = false;
+        foreach (var seq in seqs)
+            if (!string.IsNullOrEmpty(seq)) added |= ExpectKey(b, "cast_" + seq.ToLowerInvariant());
+        if (added) Expected(b);
     }
 
-    string SeenPiece(Body b) => $"animbake-pc-{b.Gender}-seen";
-
-    IEnumerable<string> ReadSeen(Body b)
+    /// <summary>
+    /// The stance clips of a prefix a player of the body plays with (PC::vfunc_60's: the weapon action's prefix, or the
+    /// equipment's set name; ActionAnims puts it in front of each action name the body has it for): its spawn holding the
+    /// weapon plays them at once. Taken as <see cref="Expect"/>'s, once per prefix and body; names with no sequence in the
+    /// body's pack are left out.
+    /// </summary>
+    public void ExpectPrefix(byte gender, string prefix)
     {
-        if (store == null) yield break;
-        string piece = SeenPiece(b), key = CacheStore.Key(piece, config, build);
+        if (string.IsNullOrEmpty(prefix) || !BodyOf(gender, out var b) || !b.Prefixes.Add(prefix)) return;
+        string pre = prefix.ToLowerInvariant();
+        bool added = false;
+        foreach (var k in b.Names)
+        {
+            string key = pre + k;
+            if (!b.Seen.Contains(key) && packs.Exists(ModelBuilder.ModelArchive, BodySequences.Entry(b.Dir, key))) added |= ExpectKey(b, key);
+        }
+        if (added) Expected(b);
+    }
+
+    bool ExpectKey(Body b, string key)
+    {
+        if (b.Seen.Contains(key) || InAGen(b, key)) return false;
+        b.Seen.Add(key);
+        KeysExpected++;
+        return true;
+    }
+
+    void Expected(Body b)
+    {
+        b.SeenDirty = true;
+        if (double.IsPositiveInfinity(b.RebakeAt)) b.RebakeAt = AnimClock.Now + RebakeDelay;
+    }
+
+    bool InAGen(Body b, string key)
+    {
+        for (int i = 0, n = GenCount(b); i < n; i++)
+            if (GenAt(b, i) is { } g && Array.BinarySearch(g.Keys, key, StringComparer.Ordinal) >= 0) return true;
+        return false;
+    }
+
+    /// <summary>The body's generations by index, <see cref="GenAt"/>'s: the current one, the one building, then the
+    /// retired ones (null where there is none). An index loop, so the first spawn compiles no iterator.</summary>
+    static int GenCount(Body b) => 2 + b.Retired.Count;
+    static Gen GenAt(Body b, int i) => i == 0 ? b.Current : i == 1 ? b.Building : b.Retired[i - 2];
+
+    static string SeenPiece(byte gender) => $"animbake-pc-{gender}-seen";
+
+    /// <summary>The keys the body's players played in the last sessions (worker thread, at the field's load), empty
+    /// when none are stored.</summary>
+    string[] ReadSeen(byte gender)
+    {
+        if (store == null) return Array.Empty<string>();
+        string piece = SeenPiece(gender), key = CacheStore.Key(piece, config, build);
         byte[] body = null;
         try { if (store.Current(piece, key)) body = store.Read(piece, key); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        if (body == null) yield break;
-        foreach (var line in System.Text.Encoding.UTF8.GetString(body).Split('\n'))
-            if (line.Length > 0) yield return line;
+        if (body == null) return Array.Empty<string>();
+        return System.Text.Encoding.UTF8.GetString(body).Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     void WriteSeen(Body b)
     {
-        if (store == null) return;
-        string piece = SeenPiece(b), key = CacheStore.Key(piece, config, build);
+        if (store == null || !b.SeenDirty) return;
+        b.SeenDirty = false;
+        string piece = SeenPiece(b.Gender), key = CacheStore.Key(piece, config, build);
         try { store.Write(piece, key, System.Text.Encoding.UTF8.GetBytes(string.Join('\n', b.Seen)), onlyConfig: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn("pc bake cache: " + e.Message); }
     }
 
     void StartGen(Body b)
     {
-        var keys = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var k in b.Anims.ActionKeys()) keys.Add(k);
+        var keys = new SortedSet<string>(b.Base, StringComparer.Ordinal);
         foreach (var k in b.Seen) keys.Add(k);
         var g = new Gen { Body = b, Keys = new string[keys.Count] };
         keys.CopyTo(g.Keys);
+        g.IsBase = keys.Count == b.Base.Count;
+        g.KeySet = new HashSet<string>(g.Keys, StringComparer.Ordinal);
+        g.Posed = new List<(StringName, string)>();
+        // its library is built (LibraryBudgetMs a frame) while the worker reads or makes the bake
+        g.Free = new AnimationLibrary();
+        var clips = b.Lib.GetAnimationList();
+        g.FreeTodo = new StringName[clips.Count];
+        clips.CopyTo(g.FreeTodo, 0);
         b.Building = g;
         var md = b.Md; string dir = b.Dir;
-        g.Work = Task.Run(() =>
+        g.Work = Task.Factory.StartNew(() =>
         {
             AnimBake r = null;
             try { r = Cached(b.Gender, g, md) ?? BakeNow(b.Gender, g, md, dir); }
             catch (Exception e) { EngineCalls.Warn($"pc bake {b.Gender}: {e.Message}"); }
             lock (EngineCalls.Gate) if (!EngineCalls.Closed) r?.Prepare();
             return r;
-        });
-    }
-
-    string Piece(byte gender) => $"animbake-pc-{(gender == 0 ? "male" : "female")}";
-
-    string ConfigOf(Gen g)
-    {
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', g.Keys)));
-        return config + ",keys" + Convert.ToHexString(hash, 0, 8) + ",rest";
+        }, CancellationToken.None, Own, TaskScheduler.Default);
     }
 
     /// <summary>The bake of the generation's keys as the cache holds it, null when it holds none. Worker thread; the
@@ -246,7 +397,7 @@ public sealed partial class RemoteBakes : Node
     AnimBake Cached(byte gender, Gen g, ModelData md)
     {
         if (store == null) return null;
-        string piece = Piece(gender), key = CacheStore.Key(piece, ConfigOf(g), build);
+        string piece = Piece(gender, g.IsBase), key = CacheStore.Key(piece, ConfigOf(config, g.Keys), build);
         if (!store.Current(piece, key) || store.Read(piece, key) is not { } body) return null;
         var c = AnimBake.Deserialize(md, body);
         if (c == null) return null;
@@ -258,32 +409,13 @@ public sealed partial class RemoteBakes : Node
     AnimBake BakeNow(byte gender, Gen g, ModelData md, string dir)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var clips = new List<(int, KfAnimation, int)>();
-        int idle = -1;
-        for (int i = 0; i < g.Keys.Length; i++)
-        {
-            string k = g.Keys[i];
-            string stem = k.StartsWith("cast_", StringComparison.Ordinal) ? k[5..] : k;
-            string entry = BodySequences.Entry(dir, stem);
-            if (!packs.Exists(ModelBuilder.ModelArchive, entry)) continue;
-            try
-            {
-                var kf = KfAnimation.Load(NifFile.Load(spec, packs.Read(ModelBuilder.ModelArchive, entry)), stem);
-                clips.Add((i, kf, AnimBake.LoopOf(kf.Cycle)));
-                g.Seq[k] = i;
-                if (idle < 0 && k == "idle_a") idle = i;
-            }
-            catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException)
-            {
-            }
-        }
-        var b = AnimBake.Compute(md, clips, idle, restBinds: true);
+        var b = Compute(packs, spec, md, dir, g.Keys, g.Seq, out int clips);
         g.BakeMs = sw.Elapsed.TotalMilliseconds;
         System.Threading.Interlocked.Increment(ref BodiesBaked);
-        EngineCalls.Print($"pc bake: {Piece(gender)}: {clips.Count} of {g.Keys.Length} keys baked in {sw.Elapsed.TotalMilliseconds:F0} ms{(b.Refused != null ? ", refused: " + b.Refused : "")}");
+        EngineCalls.Print($"pc bake: {Piece(gender, g.IsBase)}: {clips} of {g.Keys.Length} keys baked in {sw.Elapsed.TotalMilliseconds:F0} ms{(b.Refused != null ? ", refused: " + b.Refused : "")}");
         if (store != null)
         {
-            string piece = Piece(gender), key = CacheStore.Key(piece, ConfigOf(g), build);
+            string piece = Piece(gender, g.IsBase), key = CacheStore.Key(piece, ConfigOf(config, g.Keys), build);
             try { store.Write(piece, key, b.Serialize(), onlyConfig: true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn($"pc bake cache {piece}: {e.Message}"); }
         }
@@ -299,6 +431,7 @@ public sealed partial class RemoteBakes : Node
             if (AnimClock.Now >= b.RebakeAt) { b.RebakeAt = double.PositiveInfinity; WriteSeen(b); StartGen(b); }
             return;
         }
+        if (!g.FreeReady) BuildFree(b, g);
         if (!g.Finished)
         {
             if (!g.Work.IsCompleted) return;
@@ -309,25 +442,33 @@ public sealed partial class RemoteBakes : Node
                 Refuse("body bake: " + (g.Bake?.Refused ?? "failed"));
                 BodiesRefused++;
                 g.Bake?.Release();
+                ReleaseFree(g);
                 g.Finished = g.Failed = true;
                 b.Building = null;
                 return;
             }
             if (!g.Bake.FinishStep(builder, FinishBudgetMs)) return;
-            if (g.Bake.Refused != null) { Refuse("body bake: " + g.Bake.Refused); BodiesRefused++; g.Finished = g.Failed = true; b.Building = null; return; }
+            if (g.Bake.Refused != null) { Refuse("body bake: " + g.Bake.Refused); BodiesRefused++; ReleaseFree(g); g.Finished = g.Failed = true; b.Building = null; return; }
             g.Finished = true;
             g.LoopOf = new int[g.Keys.Length];
             Array.Fill(g.LoopOf, -2);
             Keys = g.Seq.Count;
             TextureBytes = g.Bake.TextureBytes;
-            g.Free = new AnimationLibrary();
-            var clips = b.Lib.GetAnimationList();
-            g.FreeTodo = new StringName[clips.Count];
-            clips.CopyTo(g.FreeTodo, 0);
-            GD.Print($"pc bake: {Piece(b.Gender)}: {g.Seq.Count} of {g.Keys.Length} keys, {g.Bake.TexWidth}x{g.Bake.TexHeight} ({g.Bake.TextureBytes / 1048576.0:F1} MB)");
+            FixFree(b, g);
+            GD.Print($"pc bake: {Piece(b.Gender, g.IsBase)}: {g.Seq.Count} of {g.Keys.Length} keys, {g.Bake.TexWidth}x{g.Bake.TexHeight} ({g.Bake.TextureBytes / 1048576.0:F1} MB)");
             return;
         }
-        // the generation's library: the body's clips, the baked ones as copies with no bone track
+        if (!g.FreeReady) return;
+        if (b.Current != null) b.Retired.Add(b.Current);
+        b.Current = g;
+        b.Building = null;
+        DropRetired(b);
+    }
+
+    /// <summary>The generation's library, <see cref="LibraryBudgetMs"/> a frame: the body's clips, the baked ones as
+    /// copies with no bone track (a key's while the bake is read, <see cref="FixFree"/> after).</summary>
+    static void BuildFree(Body b, Gen g)
+    {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         while (g.FreeAt < g.FreeTodo.Length)
         {
@@ -336,14 +477,40 @@ public sealed partial class RemoteBakes : Node
             if (g.Free.HasAnimation(name)) continue;
             var a = b.Lib.GetAnimation(name);
             if (a == null) continue;
-            g.Free.AddAnimation(name, g.Seq.ContainsKey(name) ? PoseFreeOf(b, a) : a);
+            AddFree(b, g, name, a);
         }
         g.FreeReady = true;
         g.FreeTodo = null;
-        if (b.Current != null) b.Retired.Add(b.Current);
-        b.Current = g;
-        b.Building = null;
-        DropRetired(b);
+    }
+
+    /// <summary>One clip into the generation's library: its copy with no bone track when the bake has it (the keys
+    /// before the bake ends: the worker fills <see cref="Gen.Seq"/>), else the body's clip.</summary>
+    static void AddFree(Body b, Gen g, StringName name, Godot.Animation a)
+    {
+        string key = name;
+        if (!(g.Finished ? g.Seq.ContainsKey(key) : g.KeySet.Contains(key))) { g.Free.AddAnimation(name, a); return; }
+        g.Free.AddAnimation(name, PoseFreeOf(b, a));
+        if (!g.Finished) g.Posed.Add((name, key));
+    }
+
+    /// <summary>The bake ended (main thread, its keys in <see cref="Gen.Seq"/>): a name taken as baked that the bake has
+    /// no clip for gets the body's clip back.</summary>
+    static void FixFree(Body b, Gen g)
+    {
+        foreach (var (name, key) in g.Posed)
+            if (!g.Seq.ContainsKey(key) && b.Lib.GetAnimation(name) is { } a)
+            {
+                g.Free.RemoveAnimation(name);
+                g.Free.AddAnimation(name, a);
+            }
+        g.Posed = null;
+        g.KeySet = null;
+    }
+
+    static void ReleaseFree(Gen g)
+    {
+        g.Free?.Dispose();
+        g.Free = null;
     }
 
     static Godot.Animation PoseFreeOf(Body b, Godot.Animation a)
@@ -381,10 +548,13 @@ public sealed partial class RemoteBakes : Node
     /// <summary>A sequence the bake lacks was played: the next generation takes it in (after <see cref="RebakeDelay"/>).</summary>
     void Saw(Body b, string key)
     {
-        if (string.IsNullOrEmpty(key) || b.Seen.Contains(key) || !b.Lib.HasAnimation(key)) return;
-        foreach (var g in GensOf(b)) if (Array.BinarySearch(g.Keys, key, StringComparer.Ordinal) >= 0) return;
+        // the library's test last: the common case (a key seen or baked already) makes no engine call
+        if (string.IsNullOrEmpty(key) || b.Seen.Contains(key) || InAGen(b, key) || !b.Lib.HasAnimation(key)) return;
         b.Seen.Add(key);
         KeysSeen++;
+        // kept at once: the next session's first bake takes it in even when this one ends before the rebake
+        b.SeenDirty = true;
+        WriteSeen(b);
         if (double.IsPositiveInfinity(b.RebakeAt)) b.RebakeAt = AnimClock.Now + RebakeDelay;
     }
 
@@ -402,6 +572,8 @@ public sealed partial class RemoteBakes : Node
         internal Gen Gen;
         internal BakedPlayer Player;
         internal readonly List<Saved> Saved = new();
+        // each mesh's skeleton path as it was before its first swap (read once: the getter makes a NodePath a time)
+        internal readonly Dictionary<MeshInstance3D, NodePath> SkelPaths = new();
         internal readonly List<(BoneAttachment3D Att, int Bone)> Atts = new();
         internal int SkelChildren = -1;
         // the last play: when, its blend and speed (the quiet test)
@@ -413,6 +585,9 @@ public sealed partial class RemoteBakes : Node
         internal int ResyncFrames;
         internal double NextResync;
         internal float SeenSpeed;
+        // the clip of the last play (Begun): the AnimationPlayer's assigned one, read without its StringName getter; null
+        // until the first play after the swap, when the getter is read once
+        internal string Key;
         internal bool Gone;
         public bool Baked => Player != null;
 
@@ -440,6 +615,8 @@ public sealed partial class RemoteBakes : Node
     }
 
     static readonly NodePath NoSkeleton = new("");
+    /// <summary>The AnimationPlayer's default library's name (one wrapper, not one per swap).</summary>
+    static readonly StringName DefaultLib = new("");
 
     internal Slot Add(RemotePc pc, Node3D visual, byte gender, Look.FaceTexture face)
     {
@@ -478,12 +655,13 @@ public sealed partial class RemoteBakes : Node
     {
         s.BegunAt = AnimClock.Now;
         s.BegunBlend = blend;
+        s.Key = key;
         if (s.Gen != null && key != null && s.Gen.Seq.ContainsKey(key))
         {
             if (s.Player != null) { s.MirrorDue = true; s.MirrorFade = blend; s.ResyncFrames = 2; }
             return;
         }
-        if (bodies.TryGetValue(s.Gender, out var b)) Saw(b, key);
+        if (BodyOf(s.Gender, out var b)) Saw(b, key);
         // the player's blend from the baked clip needs its bone tracks: the skeleton route before the player processes
         if (s.Player != null) Unbake(s);
     }
@@ -493,7 +671,7 @@ public sealed partial class RemoteBakes : Node
         long tp = System.Diagnostics.Stopwatch.GetTimestamp();
         AnimClock.Tick(delta);
         double now = AnimClock.Now;
-        foreach (var b in bodies.Values) Advance(b);
+        foreach (var b in bodies) if (b != null) Advance(b);
         int baked = 0, swaps = 0;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         for (int i = slots.Count - 1; i >= 0; i--)
@@ -508,7 +686,7 @@ public sealed partial class RemoteBakes : Node
             }
             if (swaps >= SwapsPerFrame || now < s.RetryAt) continue;
             if (swaps > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds > SwapBudgetMs) continue;
-            if (!bodies.TryGetValue(s.Gender, out var body) || body.Current is not { Usable: true } gen) continue;
+            if (!BodyOf(s.Gender, out var body) || body.Current is not { Usable: true } gen) continue;
             if (!Quiet(s, now)) continue;
             swaps++;
             if (BakeIn(s, gen, now)) baked++;
@@ -557,11 +735,10 @@ public sealed partial class RemoteBakes : Node
     bool MirrorNow(Slot s, double now, float blend)
     {
         var p = s.Pc.Anim;
-        string key = p.AssignedAnimation;
+        string key = s.Key ??= p.AssignedAnimation;
         if (string.IsNullOrEmpty(key) || !s.Gen.Seq.TryGetValue(key, out int seq)) return false;
         bool playing = p.IsPlaying();
-        string cur = p.CurrentAnimation;
-        if (!playing && string.IsNullOrEmpty(cur) && p.CurrentAnimationLength <= 0) return false;
+        if (!playing && p.CurrentAnimationLength <= 0 && string.IsNullOrEmpty(p.CurrentAnimation)) return false;
         float speed = p.GetPlayingSpeed();
         float scale = (float)p.SpeedScale;
         int loop = s.Gen.LoopOf[seq];
@@ -589,11 +766,11 @@ public sealed partial class RemoteBakes : Node
     bool BakeIn(Slot s, Gen gen, double now)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        string why = Blocked(s, gen);
+        string why = Blocked(s, gen, out string clip);
         if (why != null)
         {
             Refuse(why);
-            if (why == ClipNotBaked && bodies.TryGetValue(s.Gender, out var b)) Saw(b, s.Pc.Anim.AssignedAnimation);
+            if (why == ClipNotBaked && BodyOf(s.Gender, out var b)) Saw(b, clip);
             s.RetryAt = now + 0.5;
             return false;
         }
@@ -627,12 +804,14 @@ public sealed partial class RemoteBakes : Node
         s.Face?.Release();
         var rids = new Rid[plan.Count];
         s.Saved.Clear();
+        if (s.SkelPaths.Count > 4 * plan.Count) s.SkelPaths.Clear();   // the meshes of looks the player no longer wears
         for (int j = 0; j < plan.Count; j++)
         {
             var (mi, c) = plan[j];
+            if (!s.SkelPaths.TryGetValue(mi, out var skelPath)) s.SkelPaths[mi] = skelPath = mi.Skeleton;
             var sv = new Saved
             {
-                Mi = mi, Mesh = mi.Mesh, Skin = mi.Skin, Skeleton = mi.Skeleton, Aabb = mi.CustomAabb, Override = mi.MaterialOverride,
+                Mi = mi, Mesh = mi.Mesh, Skin = mi.Skin, Skeleton = skelPath, Aabb = mi.CustomAabb, Override = mi.MaterialOverride,
                 Surfaces = new Material[mi.GetSurfaceOverrideMaterialCount()], HadFade = mi.HasMeta(NodeFade.Meta),
             };
             for (int k = 0; k < sv.Surfaces.Length; k++) sv.Surfaces[k] = mi.GetSurfaceOverrideMaterial(k);
@@ -649,8 +828,8 @@ public sealed partial class RemoteBakes : Node
             rids[j] = mi.GetInstance();
         }
         var p = s.Pc.Anim;
-        p.RemoveAnimationLibrary("");
-        p.AddAnimationLibrary("", gen.Free);
+        p.RemoveAnimationLibrary(DefaultLib);
+        p.AddAnimationLibrary(DefaultLib, gen.Free);
         s.Player = new BakedPlayer(gen.Bake, rids);
         foreach (var sv in s.Saved) BakedPlayer.Owners.AddOrUpdate(sv.Mi, s.Player);
         s.Player.Bind(s.Skel);
@@ -679,13 +858,15 @@ public sealed partial class RemoteBakes : Node
     /// <summary>Why the player cannot go onto the bake now; null when it can.</summary>
     const string ClipNotBaked = "clip not baked";
 
-    static string Blocked(Slot s, Gen gen)
+    static string Blocked(Slot s, Gen gen, out string key)
     {
+        key = null;
         var pc = s.Pc;
         if (pc.Ridee != null || pc.Mount != null) return "riding";
         if (pc.HitFlashMaterials.Count > 0) return "hit flash";
         if (pc.DyeCycles is { Count: > 0 }) return "dye cycle";
-        string key = pc.Anim.AssignedAnimation;
+        // the AnimationPlayer's clip, read once per swap: the bake follows the plays after it (Begun)
+        s.Key = key = pc.Anim.AssignedAnimation;
         if (string.IsNullOrEmpty(key)) return "no clip";
         if (!gen.Seq.ContainsKey(key)) return ClipNotBaked;
         var all = new List<MeshInstance3D>();
@@ -740,10 +921,10 @@ public sealed partial class RemoteBakes : Node
         }
         BakedPlayer.Unbind(s.Skel);
         var p = s.Pc.Anim;
-        if (GodotObject.IsInstanceValid(p) && bodies.TryGetValue(s.Gender, out var b))
+        if (GodotObject.IsInstanceValid(p) && BodyOf(s.Gender, out var b))
         {
-            p.RemoveAnimationLibrary("");
-            p.AddAnimationLibrary("", b.Lib);
+            p.RemoveAnimationLibrary(DefaultLib);
+            p.AddAnimationLibrary(DefaultLib, b.Lib);
         }
         if (alpha is { } al && al < 1f) NodeFade.Set(s.Visual, al, false);
         s.Face?.Restore();
@@ -769,7 +950,7 @@ public sealed partial class RemoteBakes : Node
                 }
         s.Saved.Clear();
         gen.Users--;
-        if (bodies.TryGetValue(s.Gender, out var b) && b.Retired.Contains(gen)) DropRetired(b);
+        if (BodyOf(s.Gender, out var b) && b.Retired.Contains(gen)) DropRetired(b);
     }
 
     /// <summary>The bones hung on the skeleton (a weapon's, an effect's attachment); false when one holds a skinned mesh.</summary>
@@ -966,12 +1147,16 @@ public sealed partial class RemoteBakes : Node
     public override void _ExitTree()
     {
         foreach (var s in slots.ToArray()) Remove(s);
-        foreach (var b in bodies.Values)
+        foreach (var b in bodies)
         {
+            if (b == null) continue;
             if (GodotObject.IsInstanceValid(b.Lib)) b.Lib.AnimationAdded -= b.Added;
-            foreach (var g in GensOf(b)) if (g.Finished) ReleaseGen(g);
+            for (int i = 0, n = GenCount(b); i < n; i++)
+                if (GenAt(b, i) is not { } g) continue;
+                else if (g.Finished) ReleaseGen(g);
+                else ReleaseFree(g);   // its library, built while its bake is read
             foreach (var a in b.PoseFree.Values) a.Dispose();
         }
-        bodies.Clear();
+        Array.Clear(bodies);
     }
 }

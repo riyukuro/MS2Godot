@@ -549,6 +549,7 @@ public sealed partial class RemoteLayer : Node3D
         r.Pc.DyeCycles = EquipApplier.DyeCyclesOf(r.Visual);
         UpdateSetName(r);
         RefreshWeapons(r);
+        ExpectStance(r);
         if (equip.FaceItem(r.Visual) != faceBefore) SetRemoteFace(r);   // a new face item: its group (PC::vfunc_69)
         r.Buffs?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
         tags?.SetGear(r.Root, r.Equips);   // FUN_141656710 -> FUN_141a60f00 (pc.cpp:1458): refresh the enchant insignia on PutOn/PutOff/ItemUpdated
@@ -1172,6 +1173,18 @@ public sealed partial class RemoteLayer : Node3D
     }
 
 
+    /// <summary>The AnimationPlayer's default library's name (one wrapper, not one per spawn).</summary>
+    static readonly StringName DefaultLib = new("");
+
+    /// <summary>The stance prefixes the player may play with (the weapon's and the set's), into the pose bake before it plays
+    /// them (RemoteBakes.ExpectPrefix).</summary>
+    void ExpectStance(Remote r)
+    {
+        if (bakes == null) return;
+        bakes.ExpectPrefix(r.Gender, r.Weapons?.Prefix);
+        bakes.ExpectPrefix(r.Gender, r.SetNames.Name);
+    }
+
     /// The remote's weapon hold, from its state machine: State::vfunc_15 of the current state, sub state and StateWalk's run flag.
     /// Called on a key change (RemotePcStates.WeaponKeyChanged) and on a battle-stance change, not per frame.
     static void RefreshWeapons(Remote r)
@@ -1205,7 +1218,7 @@ public sealed partial class RemoteLayer : Node3D
         if (setNameClock < 0.5f) return;
         setNameClock = 0;
         foreach (var r in users.Values)
-            if (UpdateSetName(r)) RefreshWeapons(r);
+            if (UpdateSetName(r)) { RefreshWeapons(r); ExpectStance(r); }
     }
     Remote Spawn(FieldAddUser u)
     {
@@ -1226,8 +1239,8 @@ public sealed partial class RemoteLayer : Node3D
         }
         else
         {
-            anim.RemoveAnimationLibrary("");
-            anim.AddAnimationLibrary("", body.lib);
+            anim.RemoveAnimationLibrary(DefaultLib);
+            anim.AddAnimationLibrary(DefaultLib, body.lib);
         }
         PrefetchCasts(u, gender, body.anims);   // its first cast's sequences, effects and sounds, on the worker paths
         var pc = RemotePc.Create($"Pc{u.ObjectId}", visual, anim, body.anims, gravity, SpawnPoint(G(u.Position)), u.Rotation.Z, faceGrids);
@@ -1305,6 +1318,7 @@ public sealed partial class RemoteLayer : Node3D
         r.Pc.States.WeaponKeyChanged = () => RefreshWeapons(r);
         UpdateSetName(r);   // the new PC's CEquipment: its worn models load and mark the set (equipmodel.cpp:729)
         RefreshWeapons(r);
+        ExpectStance(r);
         // FUN_14165f1f0's vfunc_127 / vfunc_128 (pc.cpp:3443, :3453): the held item's model on layer 5 and its weapon action
         r.Held.Changed += () => Redress(r);
         if (r.Held.Held) Redress(r);
