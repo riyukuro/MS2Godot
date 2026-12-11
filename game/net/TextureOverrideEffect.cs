@@ -18,9 +18,11 @@ namespace Ms2Godot.Net;
 ///   A makeup decal put on or taken off meanwhile (EquipApplier.ApplySkinDecal writes the override) goes with it: the
 ///   client's layer leaves the decal maps alone (<see cref="MaterialCopy.CarryDecal"/>).
 /// No per-frame work after the start: the copies are made once.
-/// STILL-OPEN: the client's TextureLayerManager stacks the layers of a property by kind (0 the property's own, 1 a
-/// CTextureAnimation, 2 this), so a face frame or a dye change while the override is on stays under it there; here the
-/// last one to set the surface override shows, and meshes added to the owner after the start (an equip change) get none.
+/// The client's TextureLayerManager stacks the layers of a property by kind (0 the property's own, 1 a CTextureAnimation, 2
+/// this; LayerEntry::AddLayer @0x1414436a0, layer.cpp:51-77): a face frame (Look.FaceTexture) shown while the override is
+/// on goes under it (<see cref="Covers"/>) and is shown at its end; a face layer stopped meanwhile leaves the restore chain.
+/// STILL-OPEN: a dye change while the override is on stays under it in the client; here the last one to set the surface
+/// override shows, and meshes added to the owner after the start (an equip change) get none.
 /// Meshes not in a character material (the walk takes every NiTexturingProperty) are not changed.
 /// </summary>
 public sealed partial class TextureOverrideEffect : Node3D
@@ -29,6 +31,7 @@ public sealed partial class TextureOverrideEffect : Node3D
     static readonly List<TextureOverrideEffect> Active = new();
     struct Swap { public MeshInstance3D Mesh; public int Surface; public Material Before; public ShaderMaterial Mine; }
     readonly List<Swap> swaps = new();
+    List<Look.FaceTexture> under;       // face layers whose frame came while this was on (shown again at the end)
     Node3D owner;
     Texture2D texture;
     double wait, left;
@@ -61,6 +64,47 @@ public sealed partial class TextureOverrideEffect : Node3D
         return false;
     }
     public Texture2D Texture => texture;
+
+    /// <summary>A running override has swapped the face layer's surface (0) of <paramref name="mi"/>: a face frame goes under
+    /// it (kind 1 under kind 2, LayerEntry::AddLayer :65-75), and <paramref name="face"/>, when given, is shown again when
+    /// that override ends (<see cref="Look.FaceTexture.Uncovered"/>).</summary>
+    internal static bool Covers(MeshInstance3D mi, Look.FaceTexture face)
+    {
+        for (int i = Active.Count - 1; i >= 0; i--)
+        {
+            var fx = Active[i];
+            for (int j = 0; j < fx.swaps.Count; j++)
+            {
+                if (fx.swaps[j].Mesh != mi || fx.swaps[j].Surface != 0) continue;
+                if (face != null)
+                {
+                    fx.under ??= new List<Look.FaceTexture>();
+                    if (!fx.under.Contains(face)) fx.under.Add(face);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>A running override puts <paramref name="m"/> back on that surface at its end (its start found it there).</summary>
+    internal static bool Restores(MeshInstance3D mesh, int surface, Material m)
+    {
+        for (int i = 0; i < Active.Count; i++)
+            for (int j = 0; j < Active[i].swaps.Count; j++)
+                if (Active[i].swaps[j].Mesh == mesh && Active[i].swaps[j].Surface == surface && Active[i].swaps[j].Before == m) return true;
+        return false;
+    }
+
+    /// <summary>What the oldest running override on that surface puts back at its end: the material under every override
+    /// there (a later override's own Before is the copy under it; UnlinkBefore keeps the chain when one ends).</summary>
+    internal static Material Underneath(MeshInstance3D mesh, int surface)
+    {
+        for (int i = 0; i < Active.Count; i++)
+            for (int j = 0; j < Active[i].swaps.Count; j++)
+                if (Active[i].swaps[j].Mesh == mesh && Active[i].swaps[j].Surface == surface) return Active[i].swaps[j].Before;
+        return null;
+    }
 
     public override void _Ready()
     {
@@ -159,9 +203,18 @@ public sealed partial class TextureOverrideEffect : Node3D
             if (disposeMine) s.Mine?.Dispose();
         }
         swaps.Clear();
+        // the face frames that went under this override: the new top layer is applied (LayerEntry::RemoveLayer :101-103)
+        if (under != null)
+        {
+            var faces = under;
+            under = null;
+            for (int i = 0; i < faces.Count; i++) faces[i].Uncovered();
+        }
     }
 
-    static bool UnlinkBefore(MeshInstance3D mesh, int surface, ShaderMaterial mine, Material before)
+    /// <summary>The overrides that put <paramref name="mine"/> back on that surface put <paramref name="before"/> back
+    /// instead (a layer under them left the stack).</summary>
+    internal static bool UnlinkBefore(MeshInstance3D mesh, int surface, ShaderMaterial mine, Material before)
     {
         bool unlinked = false;
         for (int i = 0; i < Active.Count; i++)

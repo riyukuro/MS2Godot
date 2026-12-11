@@ -12,6 +12,12 @@ namespace Ms2Godot.Look;
 /// mesh's character material (TextureLayer::vfunc_19, :599-606: SetBaseTexture and shader map 0, which the port's material
 /// holds as its control map, ColorOverrideMapIndex 0); a mesh with no control map keeps none. Stop puts the mesh's own
 /// material back (TextureLayerManager::RemoveLayer).
+/// The client keeps a property's layers sorted by kind and shows the top one (LayerEntry::AddLayer @0x1414436a0,
+/// layer.cpp:51-77; RemoveLayer @0x141443930, :92-104): this layer is kind 1 (CTextureAnimation::ShowFrame @0x141848890,
+/// textureanimationdata.cpp:380-384), a texture override kind 2 (textureoverrideeffectparam.cpp:144). So a frame shown while
+/// an override is on the mesh goes under it (<see cref="Net.TextureOverrideEffect.Covers"/>) and comes on when the override
+/// ends (<see cref="Uncovered"/>); a stop while it is under the override takes it out of the override's restore chain, so the
+/// override's end puts the mesh's own material back, not this layer.
 /// </summary>
 public sealed class FaceTexture : IFaceTexture
 {
@@ -27,6 +33,8 @@ public sealed class FaceTexture : IFaceTexture
     ShaderMaterial layer;
     bool hasCtrl;
     bool shown;                         // the layer was put on by the last Show and not taken off by a Stop since
+    bool under;                         // the last Show's frame waits under a texture override on the mesh (Uncovered)
+    MeshInstance3D underOn;             // that mesh
 
     public FaceTexture(Node3D visual, ModelBuilder builder) { this.visual = visual; this.builder = builder; }
 
@@ -110,6 +118,10 @@ public sealed class FaceTexture : IFaceTexture
         shownName = name; shownBase = baseEntry; shownCtrl = controlEntry;
         var mi = Find(name);
         if (mi == null) return false;
+        // a texture override (kind 2) on the mesh stays on top: the frame goes under it (LayerEntry::AddLayer :65-75,
+        // Refresh :81-88 applies only the top layer) and is shown when the override ends
+        if (Net.TextureOverrideEffect.Covers(mi, this)) { shown = true; under = true; underOn = mi; return true; }
+        under = false;
         if (mi == layerOn) FollowInstanceForm();
         // the layer's material is made once per mesh and kept while the mesh's own material stays as it was
         var cur = mi.GetSurfaceOverrideMaterial(0);
@@ -148,12 +160,34 @@ public sealed class FaceTexture : IFaceTexture
     {
         FollowInstanceForm();
         shown = false;
-        if (layerOn != null && GodotObject.IsInstanceValid(layerOn) && layerOn.GetSurfaceOverrideMaterial(0) == layer)
+        under = false;
+        if (layerOn == null || layer == null || !GodotObject.IsInstanceValid(layerOn)) return;
+        if (layerOn.GetSurfaceOverrideMaterial(0) == layer)
         {
             // the makeup decal put on or taken off while the frame showed (MaterialCopy.CarryDecal)
             before = MaterialCopy.CarryDecal(layer, before, layerOn, 0);
             layerOn.SetSurfaceOverrideMaterial(0, before);
         }
+        // a texture override went on over the layer and holds it as the material it puts back: the layer leaves the stack
+        // under it (LayerEntry::RemoveLayer :92-100, not the top: nothing shown changes), so the override's end puts back
+        // what was under the layer
+        else if (Net.TextureOverrideEffect.Restores(layerOn, 0, layer))
+        {
+            before = MaterialCopy.CarryDecal(layer, before, layerOn, 0);
+            Net.TextureOverrideEffect.UnlinkBefore(layerOn, 0, layer, before);
+        }
+    }
+
+    /// <summary>The texture override the last frame went under ended (LayerEntry::RemoveLayer :101-103: the new top layer is
+    /// applied): the frame is shown now, unless a Stop came since.</summary>
+    internal void Uncovered()
+    {
+        // only on the mesh the frame went under: a face rebuilt meanwhile (a face item change) is not this layer's mesh
+        if (!under || !shown || shownName == null || !GodotObject.IsInstanceValid(visual)
+            || !GodotObject.IsInstanceValid(underOn) || Find(shownName) != underOn) return;
+        under = false;
+        shown = false;
+        Show(shownName, shownBase, shownCtrl);
     }
 
     /// <summary>
@@ -166,8 +200,12 @@ public sealed class FaceTexture : IFaceTexture
     /// </summary>
     void FollowInstanceForm()
     {
-        if (!shown || layer == null || layerOn == null || !GodotObject.IsInstanceValid(layerOn)) return;
+        if (!shown || under || layer == null || layerOn == null || !GodotObject.IsInstanceValid(layerOn)) return;
         if (layerOn.GetSurfaceOverrideMaterial(0) is not ShaderMaterial cur || cur == layer || cur == before) return;
+        // an override's copy (or its instance form) is on top of the layer, not the layer in another form: the layer is what
+        // the overrides put back (it may have taken the instance form before the first of them went on)
+        if (Net.TextureOverrideEffect.Covers(layerOn, null)
+            && (Net.TextureOverrideEffect.Underneath(layerOn, 0) is not ShaderMaterial u || (cur = u) == layer || u == before)) return;
         if (!ModelBuilder.HasInstanceParams(cur.Shader) || ModelBuilder.HasInstanceParams(layer.Shader)) return;
         layer = cur;
         if ((before ?? layerOn.Mesh?.SurfaceGetMaterial(0)) is ShaderMaterial b && ModelBuilder.InstanceCopy(b) is { } bc) before = bc;
