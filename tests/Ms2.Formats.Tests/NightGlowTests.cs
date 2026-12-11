@@ -116,7 +116,7 @@ public class NightGlowTests
 
     static readonly string[] TextureArchives = { NightGlow.Archive, "Resource/Model/Textures", "Resource/Model/Effect" };
 
-    static Pixels.GlowTexels.Result? Texels(PackSet packs, string name, bool alpha)
+    internal static Pixels.GlowTexels.Result? Texels(PackSet packs, string name, bool alpha)
     {
         foreach (var n in new[] { name, Path.ChangeExtension(name, ".dds") })
             foreach (var a in TextureArchives)

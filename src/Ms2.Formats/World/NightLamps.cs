@@ -27,11 +27,66 @@ public static class NightLamps
 {
     /// <summary>One lamp or glowing object: its head (client space, Z up), the light's reach there, its colour (null: the
     /// lamps' warm <see cref="NightLamps.Colour"/>) and the radius of its own lit parts around the head (field units, 0:
-    /// not known; the path tracer's light is that size, so the parts are not lit brighter than the light).</summary>
-    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null, float Size = 0)
+    /// not known; the path tracer's light is that size, so the parts are not lit brighter than the light). A glowing object
+    /// whose glowing parts fade in and out on an alpha controller (a signal's lenses) also carries those parts
+    /// (<see cref="GlowCycle"/>): the path tracer's light follows them; the raster's keeps <paramref name="Colour"/>.</summary>
+    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null, float Size = 0, GlowCycle Cycle = null)
     {
         /// <summary>A glowing object (its own colour, lit day and night), not a lamp (lit at night only).</summary>
         public bool DayLit => Colour != null;
+    }
+
+    /// <summary>
+    /// The glowing parts of a glowing object at least one of which the shaders fade on its NiAlphaController
+    /// (<see cref="AlphaAnim.Shown"/>; a traffic signal's red lens): each part's light colour (<see cref="GlowColour"/> of its
+    /// own lit texels), its weight (lit share times its size, as the object's mean colour weighs it) and its alpha, from the
+    /// controller at the scene time or its material's own. The light is the parts' colours weighted by alpha times weight,
+    /// over the larger of that weight sum and the heaviest part's weight (<see cref="ColourAt"/>): every part lit gives their
+    /// mean, one part lit its own colour, none lit none, so a lens that is dark in the field gives no light.
+    /// <see cref="Frozen"/>: a static entity's controllers hold at the field's add time (FieldBuilder.IsStatic).
+    /// </summary>
+    public sealed class GlowCycle
+    {
+        public readonly record struct Part(float[] Colour, float Weight, AlphaAnim Anim, float Alpha);
+
+        public readonly Part[] Parts;
+        public readonly bool Frozen;
+        readonly float heaviest;
+
+        /// <summary>The cycle of a glowing object's glowing parts (each lit enough, with its lit texels and
+        /// <see cref="GlowWeight"/>), or null when the shaders fade none of them (the light keeps the parts' mean colour).</summary>
+        public static GlowCycle Of(IReadOnlyList<(ModelMesh Mesh, Pixels.GlowTexels.Result Lit, float Weight)> parts, bool frozen)
+        {
+            bool fades = false;
+            foreach (var p in parts) fades |= p.Mesh.AlphaAnim is { Shown: true };
+            if (!fades) return null;
+            var list = new List<Part>(parts.Count);
+            foreach (var p in parts)
+                if (GlowColour(p.Lit) is { } c) list.Add(new Part(c, p.Weight, p.Mesh.AlphaAnim, p.Mesh.MaterialAlpha));
+            return list.Count == 0 ? null : new GlowCycle(list.ToArray(), frozen);
+        }
+
+        public GlowCycle(Part[] parts, bool frozen)
+        {
+            Parts = parts;
+            Frozen = frozen;
+            foreach (var p in parts) heaviest = MathF.Max(heaviest, p.Weight);
+        }
+
+        /// <summary>The light colour at scene time <paramref name="time"/> (seconds) into <paramref name="rgb"/>.</summary>
+        public void ColourAt(float time, Span<float> rgb)
+        {
+            float r = 0, g = 0, b = 0, sum = 0;
+            foreach (var p in Parts)
+            {
+                float a = Math.Clamp(p.Anim is { Shown: true } anim ? anim.At(time) : p.Alpha, 0f, 1f) * p.Weight;
+                r += a * p.Colour[0]; g += a * p.Colour[1]; b += a * p.Colour[2];
+                sum += a;
+            }
+            float over = MathF.Max(sum, heaviest);
+            if (over <= 0f) { rgb[0] = rgb[1] = rgb[2] = 0f; return; }
+            rgb[0] = r / over; rgb[1] = g / over; rgb[2] = b / over;
+        }
     }
 
     /// <summary>The most night lamp lights a field gets.</summary>
@@ -65,6 +120,9 @@ public static class NightLamps
     /// <summary>The saturation ((max - min) / max) below which a glow's light is the lamps' warm colour and above which it is
     /// fully its own (a grey window glow lights warm, a blue gem blue).</summary>
     public const float GreyBelow = 0.15f, OwnAbove = 0.5f;
+
+    /// <summary>A glowing part's weight in its object's light colour: its lit share times its bound's area (at least 1).</summary>
+    public static float GlowWeight(ModelMesh m, Pixels.GlowTexels.Result lit) => lit.Share * MathF.Max(1f, m.Bound[3] * m.Bound[3]);
 
     /// <summary>Whether a glowing part with these lit texels is lit enough for a light (<see cref="MinGlow"/>).</summary>
     public static bool Glows(Pixels.GlowTexels.Result lit) => lit.Share * MathF.Max(lit.R, MathF.Max(lit.G, lit.B)) >= MinGlow;

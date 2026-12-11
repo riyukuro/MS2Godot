@@ -1025,7 +1025,10 @@ public sealed class ModelBuilder
     /// (the sum of the frame steps, which differs under --fixed-fps or after a stall). Only the held value matters, as
     /// the client's controllers hold the game time at the add.
     /// </summary>
-    public static float FreezeTimeNow() => (float)(Time.GetTicksMsec() / 1000.0 % 3600.0);
+    public static float FreezeTimeNow() => (float)(Time.GetTicksMsec() / 1000.0 % TimeRollover);
+
+    /// <summary>The shader TIME's rollover (rendering/limits/time/time_rollover_secs, its default one hour), in seconds.</summary>
+    public const double TimeRollover = 3600.0;
 
     /// <summary>
     /// A static entity's field mesh: every field material on it (and its next passes) holds its controllers at
@@ -1212,10 +1215,10 @@ public sealed class ModelBuilder
         return CharacterMaterial(m, tex);
     }
 
-    /// <summary>A mesh's NiAlphaController (ModelMesh.AlphaAnim) as the ms2_alpha_anim uniforms; up to 8 keys.</summary>
+    /// <summary>A mesh's NiAlphaController (ModelMesh.AlphaAnim) as the ms2_alpha_anim uniforms; up to AlphaAnim.ShaderKeys keys.</summary>
     static void SetAlphaAnim(ShaderMaterial sm, ModelMesh m)
     {
-        if (m.AlphaAnim is not { } aa || aa.Times.Length > 8) return;
+        if (m.AlphaAnim is not { Shown: true } aa) return;
         static float[] Pad(float[] v) { var r = new float[8]; if (v != null) System.Array.Copy(v, r, v.Length); return r; }
         sm.SetShaderParameter(ShaderParam.AlphaAnimCount, aa.Times.Length);
         sm.SetShaderParameter(ShaderParam.AlphaAnimType, aa.KeyType);

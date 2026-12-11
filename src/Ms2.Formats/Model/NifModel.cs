@@ -406,7 +406,15 @@ public sealed class TexMap
 /// (KeyType 2, NiBezFloatKey with InTan / OutTan in file order). NiTimeController::ComputeScaledTime maps the time as
 /// freq * t + phase, looped over Start..Stop; NiFloatKey::GenInterp holds the end values outside the keys.
 /// </summary>
-public sealed class AlphaAnim : FloatAnim { }
+public sealed class AlphaAnim : FloatAnim
+{
+    /// <summary>The most keys the field and character shaders run (ms2_alpha_anim.gdshaderinc's arrays); a controller with
+    /// more keeps the material's own alpha there (<see cref="Shown"/>).</summary>
+    public const int ShaderKeys = 8;
+
+    /// <summary>Whether the shaders run this controller (<see cref="ShaderKeys"/> keys at most).</summary>
+    public bool Shown => Times != null && Times.Length > 0 && Times.Length <= ShaderKeys;
+}
 
 /// <summary>
 /// A relative POSITION morph (NiMorphMeshModifier) under a running NiMorphWeightsController (see ModelData.ReadMorph):
@@ -430,6 +438,37 @@ public class FloatAnim
     public float Start, Stop, Frequency = 1f, Phase;
     public int KeyType;
     public float[] Times, Values, InTans, OutTans;
+
+    /// <summary>
+    /// The value at scene time <paramref name="time"/> (seconds), as the shader's alpha_anim() gives it
+    /// (ms2_alpha_anim.gdshaderinc): the time looped into Start..Stop as freq * t + phase (an empty span holds Start), the end
+    /// values outside the keys, else the segment's lerp (KeyType 1) or Bezier (KeyType 2: NiInterpScalar::Bezier,
+    /// NiInterpScalar.cpp:26-36, with the first key's OutTan and the next key's InTan).
+    /// </summary>
+    public float At(float time)
+    {
+        int n = Times?.Length ?? 0;
+        if (n == 0 || Values == null) return 0f;
+        float span = Stop - Start;
+        float t = span == 0f ? Start : Start + Mod(Frequency * time + Phase - Start, span);
+        if (t <= Times[0]) return Values[0];
+        for (int i = 0; i + 1 < n; i++)
+        {
+            float t0 = Times[i], t1 = Times[i + 1];
+            if (t > t1) continue;
+            float u = (t - t0) / MathF.Max(t1 - t0, 1e-6f);
+            float p = Values[i], q = Values[i + 1];
+            if (KeyType != 2) return p * (1f - u) + q * u;
+            float dp = OutTans != null && i < OutTans.Length ? OutTans[i] : 0f;
+            float dq = InTans != null && i + 1 < InTans.Length ? InTans[i + 1] : 0f;
+            float a = 3f * (q - p) - (dq + 2f * dp), b = dp + dq - 2f * (q - p);
+            return p + (dp + (a + b * u) * u) * u;
+        }
+        return Values[n - 1];
+    }
+
+    // GLSL mod: x - y * floor(x / y)
+    static float Mod(float x, float y) => x - y * MathF.Floor(x / y);
 }
 
 /// <summary>
