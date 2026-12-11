@@ -647,7 +647,7 @@ public partial class AlphaRenderCheck : Node
         var tw = zw.GetNodeOrNull<MeshInstance3D>("blend_zw_shadow");
         if (zw.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off) fails.Add("blended z-write mesh still casts from its transparent material");
         if (tw == null || tw.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly || tw.Mesh != zw.Mesh
-            || tw.MaterialOverride is not ShaderMaterial tm || tm.Shader.Code.Contains("#define BLEND") || !tm.Shader.Code.Contains("render_mode unshaded, cull_back;"))
+            || tw.MaterialOverride is not ShaderMaterial tm || tm.Shader.Code.Contains("#define BLEND") || !tm.Shader.Code.Contains("render_mode cull_back;"))
             fails.Add("no opaque shadow-only twin of the blended z-write mesh");
         // the shadow write ignores the z-write bit (SetShadowCaster @0x141567330 marks every render object): the mesh without it casts the same way
         var nz = skel.GetNode<MeshInstance3D>("blend_nozw");

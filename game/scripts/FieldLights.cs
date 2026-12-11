@@ -169,6 +169,120 @@ public static class FieldLights
             RenderingServer.GlobalShaderParameterSet(rowNames[k], new Vector4(data[o], data[o + 1], data[o + 2], data[o + 3]));
         }
         RenderingServer.GlobalShaderParameterSet(countName, (float)count);
+        published = count;
+        Version++;
+    }
+
+    static int published;
+
+    /// <summary>Counts the publishes: the path tracer's light copies (<see cref="Mirror"/>) follow when it moves.</summary>
+    public static int Version { get; private set; }
+
+    /// <summary>The path tracer's Godot lights for the published slots (<see cref="Mirror"/>): one node per lit slot and
+    /// the rows it was last set from.</summary>
+    public sealed class Copies
+    {
+        internal readonly Light3D[] Nodes = new Light3D[MaxLights];
+        internal readonly float[] From = new float[MaxLights * Rows * 4];
+
+        /// <summary>Slot <paramref name="i"/>'s rows are the ones its node was set from.</summary>
+        internal bool Same(int i)
+        {
+            for (int row = 0; row < Rows; row++)
+            {
+                int o = (row * MaxLights + i) * 4;
+                if (data[o] != From[o] || data[o + 1] != From[o + 1] || data[o + 2] != From[o + 2] || data[o + 3] != From[o + 3]) return false;
+            }
+            return true;
+        }
+
+        internal void Keep(int i)
+        {
+            for (int row = 0; row < Rows; row++) Array.Copy(data, (row * MaxLights + i) * 4, From, (row * MaxLights + i) * 4, 4);
+        }
+    }
+
+    /// <summary>The published light rows as Godot omni and spot lights under <paramref name="parent"/>, for the path tracer
+    /// (the raster shaders evaluate the rows themselves and ignore every Godot light but the sun's shadow). The client's
+    /// attenuation 1 / max(1, C + L d + Q d^2) acts on gamma values; in linear light it is that to the power 2.2, fitted here
+    /// by Godot's d^-decay through the distances where the client's falls to 0.5 and 0.05. The flat core inside the knee
+    /// (max(1, ...)) has no Godot form. The slots are stable (the field's lights first, then the effect lights' slots), so
+    /// a slot's node is kept and set again when its rows change (an effect light's dimmer, a rescale), made when the slot
+    /// lights up and freed when it goes dark. Returns how many nodes it made.</summary>
+    public static int Mirror(Node parent, Copies copies)
+    {
+        const int w = MaxLights;
+        int made = 0;
+        for (int i = 0; i < w; i++)
+        {
+            float R(int row, int c) => data[(row * w + i) * 4 + c];
+            float r = R(1, 0), g = R(1, 1), b = R(1, 2);
+            float maxc = Math.Max(r, Math.Max(g, b));
+            ref var node = ref copies.Nodes[i];
+            if (i >= published || maxc <= 1e-4f)
+            {
+                if (node != null) { node.QueueFree(); node = null; }
+                continue;
+            }
+            // a night lamp light (the day and night cycle's, FieldLight.Night) sits at the lamp's head, inside the lamp's
+            // own parts: traced shadows would shut it in, and its raster form casts none either
+            bool shadow = !(current != null && i < current.Lights.Count && current.Lights[i].Night);
+            if (node != null && copies.Same(i))
+            {
+                if (node.ShadowEnabled != shadow) node.ShadowEnabled = shadow;
+                continue;
+            }
+            copies.Keep(i);
+            float C = R(1, 3), L = R(2, 3), Q = R(3, 3);
+            double D(double x)   // the distance where 1 / max(1, C + L d + Q d^2) = x
+            {
+                double t = 1 / x - C;
+                if (t <= 0) return 0;
+                if (Q > 1e-12) return (-L + Math.Sqrt(L * (double)L + 4 * Q * t)) / (2 * Q);
+                if (L > 1e-12) return t / L;
+                return double.PositiveInfinity;
+            }
+            double lin = Math.Pow(maxc, 2.2);
+            double d1 = D(0.5), d2 = D(0.05), decay, energy;
+            if (double.IsInfinity(d2) || d2 <= 0) { decay = 0; energy = lin * Math.Pow(1 / Math.Max(1, C), 2.2); d2 = 5000; }
+            else
+            {
+                if (d1 < 1) d1 = Math.Max(1, d2 * 0.1);
+                decay = Math.Log(Math.Pow(0.5, 2.2) / Math.Pow(0.05, 2.2)) / Math.Log(d2 / d1);
+                energy = lin * Math.Pow(0.5, 2.2) * Math.Pow(d1, decay);
+            }
+            double range = Math.Clamp(decay > 0 ? Math.Pow(energy * 512, 1 / decay) : d2 * 4, 50, 20000);
+            var pos = new Vector3(R(0, 0), R(0, 1), R(0, 2));
+            bool spot = ((int)R(0, 3) & 1) != 0;
+            if (node != null && (node is SpotLight3D) != spot) { node.QueueFree(); node = null; }
+            if (node == null)
+            {
+                node = spot ? new SpotLight3D { SpotAngleAttenuation = 1f } : new OmniLight3D();
+                node.LightSize = 10f;
+                parent.AddChild(node);
+                made++;
+            }
+            if (node is SpotLight3D s)
+            {
+                var dir = new Vector3(R(4, 0), R(4, 1), R(4, 2));
+                float outer = Mathf.RadToDeg(Mathf.Acos(Math.Clamp(R(4, 3), -1f, 1f)));
+                s.SpotRange = (float)range;
+                s.SpotAttenuation = (float)decay;
+                s.SpotAngle = Math.Clamp(outer, 1f, 89f);
+                s.LookAtFromPosition(pos, pos + dir, Mathf.Abs(dir.Normalized().Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+            }
+            else
+            {
+                var o = (OmniLight3D)node;
+                o.OmniRange = (float)range;
+                o.OmniAttenuation = (float)decay;
+                o.GlobalPosition = pos;
+            }
+            node.ShadowEnabled = shadow;
+            node.LightColor = new Color(r / maxc, g / maxc, b / maxc);
+            node.LightEnergy = (float)energy;
+        }
+        return made;
     }
 
     static void Put(float[] data, int w, int light, int row, float x, float y, float z, float a)

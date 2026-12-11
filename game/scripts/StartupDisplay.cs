@@ -21,7 +21,8 @@ public static class StartupDisplay
         // a scene started on its own shows its window in the option but the file keeps the one the option was read with
         var (mode, _, storedWidth, storedHeight) = ScreenMode.StoredWindow ?? (g.ScreenMode, g.ResolutionIndex, g.Width, g.Height);
         var (width, height) = ScreenMode.Modes.Available(storedWidth, storedHeight);   // the size the start uses (ScreenModes.Startup)
-        return StartupDisplayFile.Render(mode, width, height, g.MultisamplingIndex, g.Vsync, screenWidth, screenHeight, OperatingSystem.IsWindows());
+        return StartupDisplayFile.Render(mode, width, height, g.MultisamplingIndex, g.Vsync, screenWidth, screenHeight, OperatingSystem.IsWindows(),
+            Settings.PathTracing);
     }
 
     /// <summary>Writes the file for <paramref name="g"/> unless the run is not the user's own (a test run with its own options

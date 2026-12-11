@@ -63,7 +63,8 @@ uniform float mat_alpha = 1.0;   // the NiMaterialProperty alpha (1 without a ma
 // seq_flip_glow, the same tracks), a layer of flip_base_tex / flip_glow_tex; -1 = the stored map
 #ifdef INSTANCE_PARAMS
 instance uniform float seq_alpha = -1.0;
-#ifndef BAKED_SKIN
+// the traced form binds no array textures (bindless 2D only, engine fork bug 5: one blacks out the traced frame): it keeps the stored maps
+#if !defined(BAKED_SKIN) && !defined(RT)
 #define HAS_SEQ_FLIP
 instance uniform float seq_flip_base = -1.0;
 instance uniform float seq_flip_glow = -1.0;

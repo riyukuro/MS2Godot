@@ -122,6 +122,21 @@ public static class Settings
     static bool? rtAo;
 
     /// <summary>
+    /// Path tracing (<see cref="PathTracer"/>): the field lit by the engine's path tracer instead of the shaders' own light
+    /// (sun, sky, map lights and emissive surfaces with traced shadows and bounce light), on an NVIDIA GPU with ray tracing
+    /// pipelines. Off by default; MS2_PATH_TRACING=1, or [render] path_tracing=true in res://local.cfg or user://settings.cfg,
+    /// turns it on. The engine's own path tracing switch is read once as it starts (its buffers are made as ray tracing
+    /// inputs from the first one on), so the game writes it into the startup file (<see cref="StartupDisplay"/>) and a
+    /// change takes effect at the next start. Each field reads this as it loads.
+    /// </summary>
+    public static bool PathTracing
+    {
+        get => pathTracing ??= Flag("MS2_PATH_TRACING", "render", "path_tracing", false);
+        set => pathTracing = value;
+    }
+    static bool? pathTracing;
+
+    /// <summary>
     /// The anisotropic filtering of the world's textures (the root viewport's level; the field shaders sample with the
     /// anisotropic filter): [render] anisotropic = 0 (off), 2, 4, 8 or 16 in res://local.cfg or user://settings.cfg, or
     /// MS2_ANISOTROPIC (a trailing x and any case are accepted: 16x, Off); 4 (the engine's own level) otherwise, and an

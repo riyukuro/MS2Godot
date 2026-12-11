@@ -510,6 +510,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         bloom.AccessResolvedDepth = dof || shimmer.Active && shimmer.Occlude;
         bloom.Dof = dof;
         AddChild(camera);
+        if (PathTracer.Active) PtSet(true);
         listener = new AudioListener3D();
         AddChild(listener);
         listener.MakeCurrent();

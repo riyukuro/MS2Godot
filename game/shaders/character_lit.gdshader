@@ -59,7 +59,11 @@ shader_type spatial;
 // (ModelMesh.Blend: blend_mix, blend_add, or blend_premul_alpha with ALPHA 0 for ONE / ONE), its z write and z test
 // (NiZBufferProperty, NiDX9RenderState::ApplyZBuffer, NiDX9RenderState.cpp:626-647) and its culling (NiStencilProperty draw
 // mode, ModelMesh.Cull), and defines BLEND (blended) and ONE (ONE / ONE) above it.
-render_mode unshaded, cull_back;
+// The traced form (RT) is not unshaded: the path tracer lights its albedo (the camera-term split in fragment())
+#ifndef RT
+render_mode unshaded;
+#endif
+render_mode cull_back;
 
 global uniform vec3 ms2_ambient;       // scene ambient light colour * dimmer
 global uniform vec3 ms2_sun_color;     // directional light diffuse colour * dimmer
@@ -102,7 +106,8 @@ instance uniform float seq_alpha = -1.0;
 // Only in the INSTANCE_PARAMS form and not in the BAKED_SKIN one: its bake_a/b/t take the last of the 16 instance uniforms a
 // shader may declare (MAX_INSTANCE_UNIFORM_INDICES), and no baked npc mesh has a flip a sequence drives (KfTextureFlipSweepTests);
 // keeping flip_base_tex / flip_glow_tex / flip_maps inside this guard also avoids extra sampler bindings on default and BAKED_SKIN forms.
-#ifndef BAKED_SKIN
+// the traced form binds no array textures (bindless 2D only, engine fork bug 5: one blacks out the traced frame): it keeps the stored maps
+#if !defined(BAKED_SKIN) && !defined(RT)
 #define HAS_SEQ_FLIP
 instance uniform float seq_flip_base = -1.0;
 instance uniform float seq_flip_glow = -1.0;
@@ -370,6 +375,14 @@ void ms2_std_lights(vec3 p, vec3 n, vec3 v, bool nis, inout vec3 diffuse, inout 
 	ms2_std_light(p, n, v, nis, ms2_l23_0, ms2_l23_1, ms2_l23_2, ms2_l23_3, ms2_l23_4, ms2_l23_5, diffuse, ambient, spec_light);
 }
 
+#ifdef RT
+// The path tracer's inputs are linear: the colours here are the client's gamma values (sRGB decode)
+vec3 ms2_rt_lin(vec3 c) {
+	c = max(c, vec3(0.0));
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+#endif
+
 void fragment() {
 #ifdef HAS_SEQ_FLIP
 	vec4 t = !has_tex ? vec4(1.0) : seq_flip_base >= 0.0 && (flip_maps & 1) != 0 ? texture(flip_base_tex, vec3(UV, seq_flip_base)) : texture(base_tex, UV);
@@ -400,7 +413,13 @@ void fragment() {
 		n = normalize(tg * m.x + bn * m.y + n * m.z);
 	}
 	vec3 cam_pos = INV_VIEW_MATRIX[3].xyz;
+#ifdef RT
+	// traced: the view vector is the ray's (VIEW, view space), so a reflection or bounce hit sees the character as from
+	// where the ray came; at a camera ray it is the raster one
+	vec3 v = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+#else
 	vec3 v = normalize(cam_pos - world_pos);
+#endif
 
 	// gakCharacterLightDirection and gakRimLightDirection from the camera direction (SetSunDirection @0x14107b050,
 	// unit_14107ac30_tcreatecharinfo.cpp:262-281): the flat direction and the camera direction, both turned down by
@@ -414,6 +433,12 @@ void fragment() {
 	// reaches |h| < 1e-5.
 	vec3 up = vec3(0.0, 1.0, 0.0);
 	vec3 fwd = -INV_VIEW_MATRIX[2].xyz;
+#ifdef RT
+	// the camera-locked light and rim follow the ray at a hit that is not the camera's (v is not the camera's)
+	if (dot(normalize(world_pos - cam_pos), v) > -0.99999) {
+		fwd = -v;
+	}
+#endif
 	float h = length(fwd.xz);
 	vec3 flat_dir = normalize(vec3(fwd.x, 0.0, fwd.z) + vec3(1e-5, 0.0, 0.0));
 	float tilt = radians(light_pitch_deg);
@@ -429,6 +454,9 @@ void fragment() {
 	vec3 ambient = own ? own_ambient : ms2_ambient;
 	vec3 diffuse;
 	vec3 spec_light = vec3(0.0);
+#ifdef RT
+	float chr_i = 0.0;   // the character light's intensity (the share of the sun's ambient it leaves)
+#endif
 	if (chr) {
 		vec3 l = -light_dir;
 		float half_lambert = pow(0.5 * dot(l, n) + 0.5, 2.0);
@@ -436,6 +464,9 @@ void fragment() {
 		float rim = max(0.0, -dot(rim_dir, n)) * fresnel;
 		float intensity = half_lambert + rim;
 		diffuse = sun_color * intensity + sun_ambient * (1.0 - intensity);
+#ifdef RT
+		chr_i = intensity;
+#endif
 		if (skin) {
 			float ndl = dot(l, n);
 			float band = max(0.0, smoothstep(-sss_power, 1.0, ndl) - smoothstep(0.0, 1.0, ndl));
@@ -455,9 +486,11 @@ void fragment() {
 		// unattenuated, the skin's LambSkin band (:3385-3446) on the raw N.L times Attenuate, and the specular times
 		// Attenuate. A character gets every light of the field (FieldLightSet: OnRenderedEntityAdded attaches them all,
 		// LightService.cpp:1926-1932).
+#ifndef RT
 		if (!own) {
 			ms2_char_lights(world_pos, n, v, ht, rim, diffuse, spec_light);
 		}
+#endif
 	} else {
 		// MS2Light and NiStandardMaterial: the light's own world direction, intensity max(0, N.L)
 		vec3 l = -(own ? own_sun_dir : ms2_sun_dir);
@@ -474,9 +507,11 @@ void fragment() {
 		}
 		// the field's point and spot lights in one pass: MS2Light's ambient by 1 - N.L unattenuated (as field_lit's
 		// ms2_point_lights), NiStandardMaterial's ambient times Attenuate into the ambient accumulator
+#ifndef RT
 		if (!own) {
 			ms2_std_lights(world_pos, n, v, nis, diffuse, ambient, spec_light);
 		}
+#endif
 	}
 
 	vec3 spec = vec3(0.0);
@@ -489,6 +524,36 @@ void fragment() {
 	vec3 emi = vc_emissive ? COLOR.rgb : emissive;
 	vec3 amb_m = vc_ambient ? COLOR.rgb : mat_ambient;
 	vec3 dif_m = vc_diffuse ? COLOR.rgb : mat_diffuse;
+#ifdef RT
+	// Path traced (the camera-term split): the field's traced lights (sky, sun, map lights, bounces; Field.Pt.cs) light the
+	// diffuse albedo. A character's light is camera-locked (the half-lambert key and rim), so it stays analytic: the
+	// emission is the raster composite in linear light less the share the traced sky stands for (the scene ambient and the
+	// sun's ambient), so where the sky is open the sum is the raster colour and where it is blocked (under a roof, in a
+	// corner) the character darkens; no shadow rays for the key. The standard and Gamebryo forms light from the world sun,
+	// so the tracer gives all of theirs. The glow, specular and chaos rim are emission too. No fog (PtEncode).
+	float boost = chr ? color_boost : 1.0;
+	vec3 alb = lighting_e ? vec3(0.0) : dif_m * boost * t.rgb;
+	vec3 extra = spec;
+	if (has_glow && !(chaos_on > 0.5)) {
+		extra += texture(glow_tex, UV).rgb * glow_scale;
+	}
+	vec3 full = (chr && !lighting_e ? emi + ambient * amb_m + diffuse * dif_m : emi) * boost * t.rgb;
+	vec3 sky = chr && !lighting_e ? (ambient * amb_m + sun_ambient * (1.0 - chr_i) * dif_m) * boost * t.rgb : vec3(0.0);
+	if (chaos_on > 0.5) {
+		float cf = chaos_boost * pow(1.0 - abs(dot(n, v)), chaos_exponent);
+		full = full * chaos_dimmer + chaos_color * (max(0.0, -dot(rim_dir, n)) * cf);
+		sky *= chaos_dimmer;
+		extra *= chaos_dimmer;
+		alb *= chaos_dimmer;
+	}
+	vec3 e = max(ms2_rt_lin(full) - ms2_rt_lin(sky), vec3(0.0)) + ms2_rt_lin(extra);
+	ALBEDO = clamp(ms2_rt_lin(alb), 0.0, 1.0);
+	EMISSION = e;
+	ROUGHNESS = specular_on ? 0.6 : 1.0;
+	METALLIC = 0.0;
+	SPECULAR = 0.0;
+	a = min(a, 1.0);
+#else
 	vec3 lit = lighting_e ? emi : emi + ambient * amb_m + diffuse * dif_m;
 	// ColorBoost scales the whole composite, emissive and ambient too, before the albedo and with nothing saturated
 	// (captures/02000110_450_1650_4350_char, PS 0x42a9d9d0: mad r0, c18.x, col * albedo, spec)
@@ -529,6 +594,7 @@ void fragment() {
 	ALBEDO = clamp(mix(c, ms2_fog_color, fog_share) * k, 0.0, 1.0);   // gamma values, as field_lit.gdshader
 	FOG = vec4(0.0);
 	a = min(a, 1.0);
+#endif
 #ifdef BLEND
 #ifdef ONE
 	// ONE / ONE adds the colour unweighted: blend_premul_alpha is src + dst * (1 - ALPHA)

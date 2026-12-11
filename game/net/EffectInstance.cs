@@ -629,9 +629,14 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     }
     if (fl == 1) return textureLod(s, map_hold(o, cl, textureSize(s, 0)), 0.0);
     if (cl == 0) return texture(s, o);
+#ifdef RT
+    // the traced stages have no textureQueryLod (engine fork bug 6: a compile error): the top level, held
+    return textureLod(s, map_hold(o, cl, textureSize(s, 0)), 0.0);
+#else
     float l = textureQueryLod(s, o).x, l0 = floor(l);
     vec4 c = textureLod(s, map_hold(o, cl, textureSize(s, int(l0))), l0);
     return l > l0 ? mix(c, textureLod(s, map_hold(o, cl, textureSize(s, int(l0) + 1)), l0 + 1.0), l - l0) : c;
+#endif
 }";
 
     // FogDecl / FogVert in place of the FOGDECL / FOGVERT marks: the height fog goes into the colour, the depth fog

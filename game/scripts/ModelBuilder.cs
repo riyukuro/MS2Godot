@@ -495,6 +495,8 @@ public sealed class ModelBuilder
                 ShimmerPass.Watch(mi, mi.GetAabb());
                 continue;
             }
+            // the traced sun leaves out a character's own light (its camera-locked key, in character_lit's traced emission)
+            if (PathTracer.Active && LightForm(m) == 0) mi.Layers |= Field.KeyLitLayer;
             AddGlowTwin(mi, m, skin);
             Attached(mi, m, skel, b => b, this);
         }
@@ -1252,9 +1254,10 @@ public sealed class ModelBuilder
         var key = defines + modes;
         if (characterShaders.TryGetValue(key, out var sh)) return sh;
         characterCode ??= characterShader.Code;
-        const string opaque = "render_mode unshaded, cull_back;";
+        // unshaded is its own line in the shader, left out of the traced form (character_lit.gdshader)
+        const string opaque = "render_mode cull_back;";
         int nl = characterCode.IndexOf('\n', characterCode.IndexOf("shader_type")) + 1;
-        var code = characterCode.Replace(opaque, $"render_mode unshaded, {modes};").Insert(nl, defines);
+        var code = characterCode.Replace(opaque, $"render_mode {modes};").Insert(nl, defines);
         characterForms[sh = new Shader { Code = code }] = (modes, defines);
         return characterShaders[key] = sh;
     }

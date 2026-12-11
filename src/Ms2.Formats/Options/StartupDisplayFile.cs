@@ -24,9 +24,11 @@ public static class StartupDisplayFile
     /// the game makes of the request once it runs: on Windows (<paramref name="windows"/>) the popup of w x h on the primary monitor
     /// (topmost unless the full window, windowservice.cpp:293-334), elsewhere the plan of <see cref="ScreenModes.Plan"/> on a
     /// screen of <paramref name="screenWidth"/> x <paramref name="screenHeight"/> (the window manager's full-screen state, or
-    /// the framed window of the size clamped to the screen and centred by the engine).
+    /// the framed window of the size clamped to the screen and centred by the engine). <paramref name="pathTracing"/> (our own
+    /// path tracing option) turns on the engine's path tracing switch, which the engine reads once as it starts (it makes its
+    /// mesh buffers ray tracing inputs from then on); off, the file has no line for it and the engine keeps its default (off).
     /// </summary>
-    public static string Render(int screenMode, int width, int height, int msaaIndex, bool vsync, int screenWidth, int screenHeight, bool windows)
+    public static string Render(int screenMode, int width, int height, int msaaIndex, bool vsync, int screenWidth, int screenHeight, bool windows, bool pathTracing = false)
     {
         var r = new WindowRequest(screenMode == 0, screenMode == 2, width, height);
         int mode, w, h;
@@ -56,8 +58,12 @@ public static class StartupDisplayFile
         sb.Append(inv, $"window/vsync/vsync_mode={(vsync ? 1 : 0)}\n\n");
         sb.Append("[rendering]\n\n");
         sb.Append(inv, $"anti_aliasing/quality/msaa_3d={MsaaSetting(GraphicOptionTable.GetMultisampleValue(msaaIndex))}\n");
+        if (pathTracing) sb.Append(PathTracingLine);
         return sb.ToString();
     }
+
+    /// <summary>The [rendering] line that turns on the engine's path tracing switch.</summary>
+    public const string PathTracingLine = "pathtracing/enabled=true\n";
 
     /// <summary>Puts <paramref name="text"/> in <paramref name="path"/> so that a reader (the engine of a second client starting
     /// while this one saves) sees the old file or the new one whole, never an empty or half-written one: the text goes to a file of
