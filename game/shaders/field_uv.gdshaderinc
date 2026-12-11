@@ -3,11 +3,14 @@
 // The controllers' time. A static entity (Bakeable IsStatic) is updated once, at the game time it is added
 // (SceneGraphService.cpp:2380 SetIsDynamic(!IsStatic), :1255-1262 AddToUpdateOnce), so its controllers hold that value:
 // frozen_time is that time. -1: the entity is dynamic and its controllers run on the scene time.
-// STILL-OPEN: TIME wraps at its default 3600 s rollover and does not follow the game's pause or a reload's phase.
+// The scene time is ms2_scene_time, FrameRateClock.ShaderTime set once per process frame, so the C# side (the traced
+// signal lamps' colour) reads the number the controllers run on, also across frames the renderer does not draw.
+// STILL-OPEN: the scene time wraps at the 3600 s rollover and does not follow the game's pause or a reload's phase.
 uniform float frozen_time = -1.0;
+global uniform float ms2_scene_time;
 
 float anim_time() {
-	return frozen_time >= 0.0 ? frozen_time : TIME;
+	return frozen_time >= 0.0 ? frozen_time : ms2_scene_time;
 }
 
 // NiTimeController::ComputeScaledTime (NiTimeController.cpp:97-186) for a LOOP cycle: freq * t + phase, wrapped into

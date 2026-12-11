@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Ms2.Formats.Model;
 using Ms2.Formats.World;
@@ -113,8 +114,8 @@ public class NightLampsTests
     [Test]
     public void TracedKeepsItsCapAndPicksSpreadOutAsTheRaster()
     {
-        // more lamps than the tracer's light buffer holds: never more than the cap, picked as the raster picks (the first,
-        // then the farthest from those picked)
+        // more lamps than the tracer's light buffer holds: never more than the cap; lamps of one power (here none known)
+        // picked as the raster picks (the first, then the farthest from those picked)
         var many = Enumerable.Range(0, 100).Select(i => Lamp(100 * i, (i % 7) * 50)).ToArray();
         Assert.That(NightLamps.Traced(new FieldLightSet(), many, 39), Has.Count.EqualTo(39));
         var lamps = new[] { Lamp(0), Lamp(100), Lamp(200), Lamp(300), Lamp(5000), Lamp(2500) };
@@ -124,6 +125,25 @@ public class NightLampsTests
         Assert.That(traced.Select(l => l.Head.X), Is.EqualTo(new[] { 0.0, 5000.0, 2500.0 }));
         Assert.That(traced.Select(l => l.Head.X), Is.EqualTo(set.Lights.Select(l => l.Position.X).Take(3)));
         Assert.That(NightLamps.Traced(new FieldLightSet(), lamps, 0), Is.Empty);
+    }
+
+    /// <summary>The tracer's pick weighs distance by reach: one bright lamp among dim ones at one spot is kept over the first
+    /// of them, and the far dim lamp still comes next; the raster's pick keeps the first dim one.</summary>
+    [Test]
+    public void TracedPicksTheBrightLampAmongDimOnes()
+    {
+        static NightLamps.Lamp At(double x, float emit) =>
+            new(new Vec3(x, 0, 300), 400, Size: 20, Emit: new[] { emit, emit, emit }, Surface: 400);
+        var lamps = new[] { At(0, 0.05f), At(0, 0.05f), At(0, 0.05f), At(0, 0.05f), At(0, 0.05f), At(0, 1f), At(3000, 0.05f) };
+        var traced = NightLamps.Traced(new FieldLightSet(), lamps, 2);
+        Assert.That(traced, Has.Count.EqualTo(2));
+        Assert.That(traced[0].Emit[0], Is.EqualTo(1f), "the bright lamp first");
+        Assert.That(traced[1].Head.X, Is.EqualTo(3000.0), "then the far dim one");
+        var raster = NightLamps.Spread(lamps.ToList(), 2);
+        Assert.That(raster[0].Emit[0], Is.EqualTo(0.05f), "the raster's pick keeps the first");
+        // a lamp whose emission is not known takes the median reach
+        var mixed = new[] { At(0, 0.05f), new NightLamps.Lamp(new Vec3(4000, 0, 300), 400), At(0, 1f) };
+        Assert.That(NightLamps.Traced(new FieldLightSet(), mixed, 2).Select(l => l.Head.X), Is.EqualTo(new[] { 0.0, 4000.0 }));
     }
 
     [Test]
@@ -213,5 +233,32 @@ public class NightLampsTests
         }
         // with none added the masks are the field's own (the option off)
         Assert.That(plain.NightLights, Is.Zero);
+    }
+    [Test]
+    public void EmitterIsTheLitPartsSphereAtOneScale()
+    {
+        // lit parts 50 units (0.5 m) round, giving off (0.5, 0.25, 0) linear: energy = scale x 0.5 x 0.5^2 at one metre
+        var lamp = new NightLamps.Lamp(default, 300, Size: 50, Emit: new[] { 0.5f, 0.25f, 0f });
+        var t = NightLamps.Emitter(lamp, 0.01, 1f).Value;
+        Assert.That(t.Energy, Is.EqualTo(NightLamps.TracedScale * 0.5 * 0.25).Within(1e-9));
+        Assert.That(t.Colour, Is.EqualTo(new[] { 1f, 0.5f, 0f }));
+        // the reach: where it falls to the floor, energy / d^2 = floor
+        Assert.That(t.Range * 0.01, Is.EqualTo(Math.Sqrt(t.Energy / NightLamps.TracedFloor)).Within(1e-6));
+        // the dimmer is a gamma value: the light takes it to the power 2.2
+        Assert.That(NightLamps.Emitter(lamp, 0.01, 0.5f).Value.Energy, Is.EqualTo(t.Energy * Math.Pow(0.5, 2.2)).Within(1e-6));
+        // twice the size: four times the energy (the same surface brightness over four times the area)
+        Assert.That(NightLamps.Emitter(lamp with { Size = 100 }, 0.01, 1f).Value.Energy, Is.EqualTo(4 * t.Energy).Within(1e-6));
+        // a faint lamp still reaches past its own parts
+        Assert.That(NightLamps.Emitter(lamp with { Emit = new[] { 1e-6f, 0f, 0f } }, 0.01, 1f).Value.Range, Is.EqualTo(100).Within(1e-6));
+        Assert.That(NightLamps.Emitter(lamp with { Emit = null }, 0.01, 1f), Is.Null);
+        Assert.That(NightLamps.Emitter(lamp with { Size = 0 }, 0.01, 1f), Is.Null);
+        Assert.That(NightLamps.Emitter(lamp, 0.01, 0f), Is.Null);
+        // with the lit parts' own surface: the power of that surface (a sphere of r^2 = S / 4 pi), the sphere's size kept
+        // for the reach; a post a quarter of the sphere's surface gives a quarter of its light
+        double sphere = 4 * Math.PI * 50 * 50;
+        var post = NightLamps.Emitter(lamp with { Surface = (float)(sphere / 4) }, 0.01, 1f).Value;
+        Assert.That(post.Energy, Is.EqualTo(t.Energy / 4).Within(1e-4).Percent);
+        Assert.That(NightLamps.Emitter(lamp with { Surface = (float)sphere }, 0.01, 1f).Value.Energy, Is.EqualTo(t.Energy).Within(1e-4).Percent);
+        Assert.That(NightLamps.Emitter(lamp with { Size = 0, Surface = 1000 }, 0.01, 1f), Is.Null, "no sphere, no light");
     }
 }

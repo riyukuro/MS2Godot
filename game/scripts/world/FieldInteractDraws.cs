@@ -578,7 +578,7 @@ public sealed class FieldInteractDraws
         {
             if (mesh.Shimmer) continue;
             if (!spawnedMeshCache.TryGetValue(mesh, out var built))
-                spawnedMeshCache[mesh] = built = (meshBuilder.BuildFieldMesh(mesh), meshBuilder.GlowOf(mesh));
+                spawnedMeshCache[mesh] = built = (meshBuilder.BuildFieldMesh(mesh, traced: false), meshBuilder.GlowOf(mesh));   // a spawned entity is no traced lamp
             var mi = new MeshInstance3D { Mesh = built.Mesh, Transform = local };
             node.AddChild(mi);
             if (built.Glow != null)

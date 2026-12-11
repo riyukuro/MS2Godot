@@ -26,12 +26,121 @@ namespace Ms2.Formats.World;
 public static class NightLamps
 {
     /// <summary>One lamp or glowing object: its head (client space, Z up), the light's reach there, its colour (null: the
-    /// lamps' warm <see cref="NightLamps.Colour"/>) and the radius of its own lit parts around the head (field units, 0:
-    /// not known; the path tracer's light is that size, so the parts are not lit brighter than the light).</summary>
-    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null, float Size = 0)
+    /// lamps' warm <see cref="NightLamps.Colour"/>), the radius of its own lit parts around the head (field units, 0: not
+    /// known) and what those parts emit at full night (linear rgb, their mean over the parts' surface,
+    /// Pixels.GlowTexels.Emitted; null: not known): the path tracer's light is a sphere of that size giving off that
+    /// (<see cref="Emitter(Lamp, double, float, double)"/>). A glowing object whose lit parts fade on their alpha controllers
+    /// (a traffic signal's lenses) also carries those parts (<see cref="GlowCycle"/>): the path tracer's light follows the
+    /// parts the field shows lit; the raster's keeps <paramref name="Colour"/>. <paramref name="Surface"/> is the lit parts'
+    /// surface (field units squared, the sum of their triangles; 0: not known, the sphere's).</summary>
+    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null, float Size = 0, float[] Emit = null,
+        GlowCycle Cycle = null, float Surface = 0)
     {
         /// <summary>A glowing object (its own colour, lit day and night), not a lamp (lit at night only).</summary>
         public bool DayLit => Colour != null;
+
+        /// <summary>The surface that gives off <see cref="Emit"/> (field units squared): <see cref="Surface"/>, else the
+        /// sphere of <see cref="Size"/>.</summary>
+        public double LitSurface => Surface > 0 ? Surface : 4 * Math.PI * Size * Size;
+    }
+
+    /// <summary>How much brighter a lamp's light source is than its art shows it, one number for every lamp and glowing
+    /// object (the path tracer's lights, <see cref="Emitter(Lamp, double, float, double)"/>). The art's lit parts are drawn at most
+    /// white, as a display shows them, while a real lamp is thousands of times brighter than the street it lights; this
+    /// gives that back. 1 would be the art's own brightness taken as the light's.</summary>
+    public const float TracedScale = 500f;
+    /// <summary>The traced light's reach ends where it gives a white surface facing it this much (linear): on a dark night
+    /// surface about one 8-bit step of the displayed colour (1/1024 linear is 3/255 from black), under one on a lit one.</summary>
+    public const double TracedFloor = 1.0 / 1024;
+
+    /// <summary>A lamp's light in the path tracer: its colour (linear, the brightest channel 1), its energy (the brightness,
+    /// linear, it gives a white surface facing it one metre away) and its reach (field units).</summary>
+    public readonly record struct TracedLight(float[] Colour, double Energy, double Range);
+
+    /// <summary>
+    /// A lamp's light in the path tracer, as a physical light: a sphere of the lamp's lit parts (<see cref="Lamp.Size"/>, r)
+    /// whose surface shows what the art emits (<see cref="Lamp.Emit"/>, L, linear), falling off by the inverse square of
+    /// the distance outside it. Such a sphere lights a surface facing it d away by pi L r^2 / d^2, and a Lambert surface of
+    /// albedo a shows a L r^2 / d^2 of it: the energy (at one metre) is L r^2 in metres, times <see cref="TracedScale"/>, the
+    /// one scale for every lamp. The power is the lit parts' own (<see cref="Lamp.LitSurface"/>, S): a body of surface S
+    /// shows S / 4 of it to every side on average (a convex one exactly), as a sphere of r^2 = S / (4 pi), so a lamp whose lit
+    /// part is a post or a pane gives the light of its surface, not of the sphere around it. <paramref name="dim"/> is the light's dimmer in the client's gamma terms (the HDR light
+    /// scale times the night share, as the art's glow fades with it), so the light takes it to the power 2.2. The reach
+    /// ends where the light falls under <see cref="TracedFloor"/>, at least the sphere's diameter.
+    /// <paramref name="metresPerUnit"/> is the tracer's metres per field unit; <paramref name="scale"/> the one scale. Null without a size or an emission, or dark.
+    /// </summary>
+    public static TracedLight? Emitter(Lamp lamp, double metresPerUnit, float dim, double scale = TracedScale)
+    {
+        if (lamp.Emit is not { Length: 3 } e) return null;
+        var colour = new float[3];
+        double energy = lamp.Size > 0 ? Power(e, lamp.LitSurface, metresPerUnit, dim, scale, colour) : 0;
+        if (energy <= 0) return null;
+        double range = Math.Max(Math.Sqrt(energy / TracedFloor) / metresPerUnit, 2.0 * lamp.Size);
+        return new TracedLight(colour, energy, range);
+    }
+
+    /// <summary>The energy of <see cref="Emitter(Lamp, double, float, double)"/> for a lit surface of <paramref name="surface"/>
+    /// (field units squared) emitting <paramref name="emit"/>, its colour (the brightest channel 1) into
+    /// <paramref name="colour"/>; 0 when dark.</summary>
+    public static double Power(ReadOnlySpan<float> emit, double surface, double metresPerUnit, float dim, double scale, Span<float> colour)
+    {
+        colour.Clear();
+        if (surface <= 0 || dim <= 0) return 0;
+        float max = MathF.Max(emit[0], MathF.Max(emit[1], emit[2]));
+        if (max <= 0) return 0;
+        double r2 = surface / (4 * Math.PI) * metresPerUnit * metresPerUnit;
+        double energy = scale * max * r2 * Math.Pow(dim, 2.2);
+        if (energy <= 1e-6) return 0;
+        for (int i = 0; i < 3; i++) colour[i] = emit[i] / max;
+        return energy;
+    }
+
+    /// <summary>
+    /// The lit parts of a glowing object at least one of which the shaders fade on its NiAlphaController (a traffic signal's
+    /// red and green lenses): each part's emission (<see cref="Pixels.GlowTexels.Emitted"/>, each channel at most 1), its
+    /// weight (its surface, as <see cref="Lamp.Emit"/> weighs it) and its alpha, from the controller at the scene time
+    /// (<see cref="FloatAnim.At"/>) or its material's own. What the object emits then is the parts' emission times their
+    /// alpha, over the surface of every part (<see cref="EmitAt"/>): a dark lens gives no light, every part lit gives
+    /// <see cref="Lamp.Emit"/>. <see cref="Frozen"/>: a static entity's controllers hold at the field's add time.
+    /// </summary>
+    public sealed class GlowCycle
+    {
+        public readonly record struct Part(float[] Emit, float Weight, AlphaAnim Anim, float Alpha);
+
+        public readonly Part[] Parts;
+        public readonly bool Frozen;
+        readonly float weights;
+
+        /// <summary>The cycle of a glowing object's lit parts, or null when the shaders fade none of them.</summary>
+        public static GlowCycle Of(IReadOnlyList<Part> parts, bool frozen)
+        {
+            bool fades = false;
+            foreach (var p in parts) fades |= Fades(p.Anim);
+            return fades ? new GlowCycle(parts.ToArray(), frozen) : null;
+        }
+
+        public GlowCycle(Part[] parts, bool frozen)
+        {
+            Parts = parts;
+            Frozen = frozen;
+            foreach (var p in parts) weights += p.Weight;
+        }
+
+        // the shaders run a controller with keys (ModelBuilder.SetAlphaAnim); one without keeps the material's alpha
+        static bool Fades(AlphaAnim a) => a is { Times.Length: > 0 } && a.Values?.Length == a.Times.Length;
+
+        /// <summary>What the parts emit at scene time <paramref name="time"/> (seconds), linear rgb, into <paramref name="rgb"/>.</summary>
+        public void EmitAt(float time, Span<float> rgb)
+        {
+            float r = 0, g = 0, b = 0;
+            foreach (var p in Parts)
+            {
+                float a = Math.Clamp(Fades(p.Anim) ? p.Anim.At(time) : p.Alpha, 0f, 1f) * p.Weight;
+                r += a * p.Emit[0]; g += a * p.Emit[1]; b += a * p.Emit[2];
+            }
+            float over = MathF.Max(weights, 1e-12f);
+            rgb[0] = r / over; rgb[1] = g / over; rgb[2] = b / over;
+        }
     }
 
     /// <summary>The most night lamp lights a field gets.</summary>
@@ -163,11 +272,62 @@ public static class NightLamps
     /// The path tracer's form (our own optional path traced mode): every lamp and glowing object without a field light of its
     /// own gets its light, up to <paramref name="cap"/> rather than <see cref="Cap"/> (the tracer samples its lights rather
     /// than looping over them per pixel, and has no light mask whose slots the effect lights need, but its light buffer has a
-    /// size), from the same candidates, rule and light as the raster's, picked spread out as <see cref="Add"/> picks
-    /// (<see cref="Spread"/>). A glowing object's glow map is lit by day as by night, so its light is too
+    /// size), from the same candidates, rule and light as the raster's, picked spread out and by power
+    /// (<see cref="SpreadByPower"/>). A glowing object's glow map is lit by day as by night, so its light is too
     /// (<see cref="Lamp.DayLit"/>); a lamp's head lights only at night, so its light takes the night share as the raster's.
     /// </summary>
-    public static List<Lamp> Traced(FieldLightSet set, IReadOnlyList<Lamp> lamps, int cap) => Spread(Free(set, lamps), cap);
+    public static List<Lamp> Traced(FieldLightSet set, IReadOnlyList<Lamp> lamps, int cap) => SpreadByPower(Free(set, lamps), cap);
+
+    /// <summary>At most <paramref name="cap"/> of <paramref name="free"/> for the path tracer, picked as <see cref="Spread"/>
+    /// with each lamp's distance weighted by its reach: the square root of its traced light's power at full dimmer
+    /// (<see cref="Power"/>, the distance at which it lights a surface by a given amount), the median reach for a lamp whose
+    /// emission is not known. The brightest first, each next the one whose distance to those picked times its reach is the
+    /// largest (the first in order on a tie): a bright lamp beside dim ones is kept and they go, where <see cref="Spread"/>
+    /// would keep the first of them. Equal reaches pick as <see cref="Spread"/>.</summary>
+    public static List<Lamp> SpreadByPower(List<Lamp> free, int cap)
+    {
+        var picked = new List<Lamp>(Math.Min(cap, free.Count));
+        if (free.Count == 0 || cap <= 0) return picked;
+        var reach = new double[free.Count];
+        var known = new List<double>(free.Count);
+        Span<float> colour = stackalloc float[3];
+        for (int i = 0; i < free.Count; i++)
+        {
+            var l = free[i];
+            if (l.Emit is not { Length: 3 } e) { reach[i] = double.NaN; continue; }
+            reach[i] = l.Size > 0 ? Math.Sqrt(Power(e, l.LitSurface, 1.0, 1f, TracedScale, colour)) : 0;
+            known.Add(reach[i]);
+        }
+        known.Sort();
+        double median = known.Count == 0 ? 1 : known.Count % 2 == 1 ? known[known.Count / 2]
+            : (known[known.Count / 2 - 1] + known[known.Count / 2]) / 2;
+        int pick = 0;
+        for (int i = 0; i < free.Count; i++)
+        {
+            if (double.IsNaN(reach[i])) reach[i] = median;
+            if (reach[i] > reach[pick]) pick = i;
+        }
+        var near = new double[free.Count];
+        Array.Fill(near, double.MaxValue);
+        for (int n = 0; n < cap && n < free.Count; n++)
+        {
+            var lamp = free[pick];
+            picked.Add(lamp);
+            near[pick] = -1;
+            int next = -1;
+            double best = -1;
+            for (int i = 0; i < free.Count; i++)
+            {
+                if (near[i] < 0) continue;
+                near[i] = Math.Min(near[i], Distance(free[i].Head, lamp.Head));
+                double score = near[i] * reach[i];
+                if (next < 0 || score > best) { next = i; best = score; }
+            }
+            if (next < 0) break;
+            pick = next;
+        }
+        return picked;
+    }
 
     static float Distance(Vec3 a, Vec3 b)
     {

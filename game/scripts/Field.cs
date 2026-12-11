@@ -313,12 +313,23 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             bool traced = PathTracer.Active;
             if (dayNightHere || traced)
             {
-                foreach (var _ in fb.AddNightLamps(map.Entities)) await Budget();
+                foreach (var _ in fb.AddNightLamps(map.Entities, traced)) await Budget();
                 GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
             }
             ptLamps = traced ? Ms2.Formats.World.NightLamps.Traced(fb.Lights, fb.Lamps, FieldLights.TracedLampCap) : null;
-            if (traced) GD.Print($"MS2Godot path traced lamp lights: {ptLamps.Count} (cap {FieldLights.TracedLampCap})");
+            if (traced)
+            {
+                fb.TraceLamps(ptLamps);
+                GD.Print($"MS2Godot path traced lamp lights: {ptLamps.Count} (cap {FieldLights.TracedLampCap})");
+            }
             foreach (var _ in fb.BuildSteps(map)) await Budget();
+            ptFreezeAt = fb.FreezeAt;
+            if (traced)
+            {
+                int asProps = 0;
+                foreach (var e in fb.DrawnElsewhere) if (fb.TracedEntities.Contains(e)) asProps++;
+                GD.Print($"MS2Godot path traced lamps drawn as props: {asProps}");
+            }
         }
         finally { fb.EndPrep(); }
         var fieldWorld = fb.World;
@@ -354,6 +365,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         contents.Props.Entities.AddRange(fb.DrawnElsewhere);
         contents.Props.NotReceiving.UnionWith(fb.NotReceivingElsewhere);
         foreach (var (e, off) in fb.LightOffElsewhere) contents.Props.LightOff[e] = off;
+        contents.Props.Traced.UnionWith(fb.TracedEntities);   // a traced lamp drawn as a prop leaves its lit parts off the bounces
+        contents.Props.TracedParts = fb.TracedParts;
         AddChild(World.FieldEffects.Build(packs, builder, fb.EffectEntities, portalEffects, dayNightHere ? timeShown : null));
         if (timeShown.Count > 0) GD.Print($"MS2Godot time shown effects: {timeShown.Count(t => t.kind == TimeShowKind.Night)} night, {timeShown.Count(t => t.kind == TimeShowKind.Day)} day");
         var attachedEffects = new Dictionary<FieldEntity, List<Node3D>>();

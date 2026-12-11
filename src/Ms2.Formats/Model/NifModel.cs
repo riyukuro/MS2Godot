@@ -406,7 +406,26 @@ public sealed class TexMap
 /// (KeyType 2, NiBezFloatKey with InTan / OutTan in file order). NiTimeController::ComputeScaledTime maps the time as
 /// freq * t + phase, looped over Start..Stop; NiFloatKey::GenInterp holds the end values outside the keys.
 /// </summary>
-public sealed class AlphaAnim : FloatAnim { }
+public sealed class AlphaAnim : FloatAnim
+{
+    /// <summary>The most keys the alpha_anim uniform arrays hold (ms2_alpha_anim.gdshaderinc); a controller with more goes to
+    /// the shaders as its <see cref="Curve"/>.</summary>
+    public const int ShaderKeys = 8;
+
+    /// <summary>The samples in a <see cref="Curve"/>: closer than the keys of the most keyed controllers (201 linear keys 33 ms
+    /// apart over 6.7 s: 6.5 ms) and of the traffic signal's green lens (blinks 33 ms apart over 12 s: 11.7 ms).</summary>
+    public const int CurveSamples = 1024;
+
+    /// <summary>The keyed value (<see cref="FloatAnim.KeyAt"/>) at <see cref="CurveSamples"/> even steps from the first key's time
+    /// to the last's, both ends included: the shaders' alpha curve texture for a controller past <see cref="ShaderKeys"/>.</summary>
+    public float[] Curve()
+    {
+        var r = new float[CurveSamples];
+        float t0 = Times[0], t1 = Times[^1];
+        for (int i = 0; i < r.Length; i++) r[i] = KeyAt(t0 + (t1 - t0) * i / (r.Length - 1));
+        return r;
+    }
+}
 
 /// <summary>
 /// A relative POSITION morph (NiMorphMeshModifier) under a running NiMorphWeightsController (see ModelData.ReadMorph):
@@ -430,6 +449,41 @@ public class FloatAnim
     public float Start, Stop, Frequency = 1f, Phase;
     public int KeyType;
     public float[] Times, Values, InTans, OutTans;
+
+    /// <summary>The value at scene time <paramref name="time"/> (seconds), as the shader's alpha_anim() gives it
+    /// (ms2_alpha_anim.gdshaderinc): the time looped into Start..Stop as freq * t + phase (an empty span holds Start), then
+    /// <see cref="KeyAt"/>.</summary>
+    public float At(float time)
+    {
+        float span = Stop - Start;
+        return KeyAt(span == 0f ? Start : Start + Mod(Frequency * time + Phase - Start, span));
+    }
+
+    /// <summary>The keys' value at controller time <paramref name="t"/>: the end values outside the keys, else the segment's
+    /// lerp (KeyType 1) or Bezier (KeyType 2: NiInterpScalar::Bezier, NiInterpScalar.cpp:26-36, with the first key's OutTan
+    /// and the next key's InTan).</summary>
+    public float KeyAt(float t)
+    {
+        int n = Times?.Length ?? 0;
+        if (n == 0 || Values == null) return 0f;
+        if (t <= Times[0]) return Values[0];
+        for (int i = 0; i + 1 < n; i++)
+        {
+            float t0 = Times[i], t1 = Times[i + 1];
+            if (t > t1) continue;
+            float u = (t - t0) / MathF.Max(t1 - t0, 1e-6f);
+            float p = Values[i], q = Values[i + 1];
+            if (KeyType != 2) return p * (1f - u) + q * u;
+            float dp = OutTans != null && i < OutTans.Length ? OutTans[i] : 0f;
+            float dq = InTans != null && i + 1 < InTans.Length ? InTans[i + 1] : 0f;
+            float a = 3f * (q - p) - (dq + 2f * dp), b = dp + dq - 2f * (q - p);
+            return p + (dp + (a + b * u) * u) * u;
+        }
+        return Values[n - 1];
+    }
+
+    // GLSL mod: x - y * floor(x / y)
+    static float Mod(float x, float y) => x - y * MathF.Floor(x / y);
 }
 
 /// <summary>

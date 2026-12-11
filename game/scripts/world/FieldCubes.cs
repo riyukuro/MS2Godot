@@ -61,7 +61,7 @@ public sealed partial class FieldCubes : Node
     readonly Node3D parent;
     readonly Dictionary<int, Placed> placed = new();
     // the built mesh and glow material of a model mesh, shared by every placed cube that draws it
-    readonly Dictionary<ModelMesh, (Mesh Mesh, Material Glow)> meshes = new();
+    readonly Dictionary<(ModelMesh, bool Traced), (Mesh Mesh, Material Glow)> meshes = new();
     // the map cubes a placed cube took (FieldBuilder.MapCubes keys), and those the area rule turned off
     readonly HashSet<int> mapTaken = new(), mapOut = new();
     // the rebuilt map cubes made outside the area while the house has an owner: not drawn, colliding (FUN_1410d0e30)
@@ -366,10 +366,11 @@ public sealed partial class FieldCubes : Node
         var color = FieldBuilder.ColorOf(e);
         bool shadows = fb.CastsShadows && e.CastsShadow;
         int drawn = 0;
+        bool traced = fb.TracedEntities.Contains(e);   // a traced lamp's parts (FieldBuilder.BuildFieldMesh)
         foreach (var (mesh, local) in me.Meshes)
         {
             if (mesh.Shimmer) continue;   // STILL-OPEN: the shimmer pass of a placed cube
-            if (!meshes.TryGetValue(mesh, out var built)) meshes[mesh] = built = (fb.BuildFieldMesh(mesh), fb.GlowOf(mesh));
+            if (!meshes.TryGetValue((mesh, traced), out var built)) meshes[(mesh, traced)] = built = (fb.BuildFieldMesh(mesh, traced), fb.GlowOf(mesh));
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built.Mesh, InstanceCount = 1 };
             InstanceRows.SetTransform(mm, 0, local);
             InstanceRows.SetColor(mm, 0, color);

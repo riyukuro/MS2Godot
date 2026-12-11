@@ -1020,12 +1020,16 @@ public sealed class ModelBuilder
     }
 
     /// <summary>
-    /// The time a field's static entities are added at, in seconds wrapped at the shader TIME's default one-hour rollover.
-    /// <see cref="Freeze"/> holds their material controllers there. It is wall time since start, not the shader's TIME
-    /// (the sum of the frame steps, which differs under --fixed-fps or after a stall). Only the held value matters, as
+    /// The time a field's static entities are added at, in seconds wrapped at the one-hour rollover.
+    /// <see cref="Freeze"/> holds their material controllers there. It is wall time since start, not the shaders' scene
+    /// time (FrameRateClock.ShaderTime, the sum of the frame steps, which differs under --fixed-fps or after a stall). Only the held value matters, as
     /// the client's controllers hold the game time at the add.
     /// </summary>
-    public static float FreezeTimeNow() => (float)(Time.GetTicksMsec() / 1000.0 % 3600.0);
+    public static float FreezeTimeNow() => (float)(Time.GetTicksMsec() / 1000.0 % TimeRollover);
+
+    /// <summary>The scene time's rollover in seconds (FrameRateClock.ShaderTime, the ms2_scene_time global): one hour, as
+    /// the shader TIME's default (rendering/limits/time/time_rollover_secs).</summary>
+    public const double TimeRollover = 3600.0;
 
     /// <summary>
     /// A static entity's field mesh: every field material on it (and its next passes) holds its controllers at
@@ -1212,18 +1216,47 @@ public sealed class ModelBuilder
         return CharacterMaterial(m, tex);
     }
 
-    /// <summary>A mesh's NiAlphaController (ModelMesh.AlphaAnim) as the ms2_alpha_anim uniforms; up to 8 keys.</summary>
+    /// <summary>A mesh's NiAlphaController (ModelMesh.AlphaAnim) as the ms2_alpha_anim uniforms: up to AlphaAnim.ShaderKeys keys
+    /// in the arrays, more as the baked curve (<see cref="AlphaCurve"/>) over the first and last key's times.</summary>
     static void SetAlphaAnim(ShaderMaterial sm, ModelMesh m)
     {
-        if (m.AlphaAnim is not { } aa || aa.Times.Length > 8) return;
-        static float[] Pad(float[] v) { var r = new float[8]; if (v != null) System.Array.Copy(v, r, v.Length); return r; }
+        if (m.AlphaAnim is not { } aa || aa.Times is not { Length: > 0 } || aa.Values?.Length != aa.Times.Length) return;
+        static float[] Pad(float[] v) { var r = new float[AlphaAnim.ShaderKeys]; if (v != null) System.Array.Copy(v, r, Math.Min(v.Length, r.Length)); return r; }
         sm.SetShaderParameter(ShaderParam.AlphaAnimCount, aa.Times.Length);
         sm.SetShaderParameter(ShaderParam.AlphaAnimType, aa.KeyType);
         sm.SetShaderParameter(ShaderParam.AlphaAnimTime, new Vector4(aa.Start, aa.Stop, aa.Frequency, aa.Phase));
+        if (aa.Times.Length > AlphaAnim.ShaderKeys)
+        {
+            sm.SetShaderParameter(ShaderParam.AlphaAnimT, Pad(new[] { aa.Times[0], aa.Times[^1] }));
+            sm.SetShaderParameter(ShaderParam.AlphaAnimCurve, AlphaCurve(aa));
+            return;
+        }
         sm.SetShaderParameter(ShaderParam.AlphaAnimT, Pad(aa.Times));
         sm.SetShaderParameter(ShaderParam.AlphaAnimV, Pad(aa.Values));
         sm.SetShaderParameter(ShaderParam.AlphaAnimIn, Pad(aa.InTans));
         sm.SetShaderParameter(ShaderParam.AlphaAnimOut, Pad(aa.OutTans));
+    }
+
+    static readonly Dictionary<string, ImageTexture> alphaCurves = new(StringComparer.Ordinal);
+
+    /// <summary>A controller's <see cref="AlphaAnim.Curve"/> as a one-row half float texture, one per distinct curve (a model's
+    /// parts and its copies share theirs). Half floats, as the shader filters it linearly, which every GPU does for a half
+    /// float format but not for every full float one; an alpha in 0..1 keeps about three decimals.</summary>
+    static ImageTexture AlphaCurve(AlphaAnim aa)
+    {
+        var curve = aa.Curve();
+        var half = new Half[curve.Length];
+        for (int i = 0; i < curve.Length; i++) half[i] = (Half)curve[i];
+        var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(half.AsSpan()).ToArray();
+        string key = Convert.ToBase64String(bytes);
+        lock (alphaCurves)
+        {
+            if (alphaCurves.TryGetValue(key, out var tex)) return tex;
+            using var img = Image.CreateFromData(curve.Length, 1, false, Image.Format.Rh, bytes);
+            tex = ImageTexture.CreateFromImage(img);
+            alphaCurves[key] = tex;
+            return tex;
+        }
     }
 
     static Shader characterShader;

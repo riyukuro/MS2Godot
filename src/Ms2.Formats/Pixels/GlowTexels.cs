@@ -21,12 +21,31 @@ public static class GlowTexels
     /// mostly zero); with it true a texel needs <see cref="MinAlpha"/> (an alpha-blended or additive part's own texture).</summary>
     public static Result? Of(byte[] dds, bool alpha)
     {
-        if (dds == null || dds.Length < 128 || dds[0] != 'D' || dds[1] != 'D' || dds[2] != 'S') return null;
+        var acc = new Acc { Alpha = alpha };
+        return Scan(dds, ref acc) ? acc.Result() : null;
+    }
+
+    /// <summary>What a lamp part of this texture emits at full night, as the field shader draws it (field_lit's night glow):
+    /// each texel's colour times <paramref name="strength"/>, on texels whose brightest channel passes the mask from
+    /// <paramref name="low"/> to <paramref name="high"/> (smoothstep; <paramref name="low"/> below zero: every texel), clipped
+    /// to white as the display clips it, in linear light, weighted by the texel's alpha when <paramref name="alpha"/> (a
+    /// blended part) and averaged over every texel of the surface: the part's mean emitted radiance (linear rgb), its dark
+    /// texels counted as zero. A glow map is strength 1 with no mask. Null for a file this cannot read.</summary>
+    public static float[] Emitted(byte[] dds, bool alpha, float strength, float low = -1f, float high = 0f)
+    {
+        var acc = new Acc { Alpha = alpha, Strength = strength, Low = low, High = high };
+        if (!Scan(dds, ref acc) || acc.All == 0) return null;
+        return new[] { (float)(acc.Er / acc.All), (float)(acc.Eg / acc.All), (float)(acc.Eb / acc.All) };
+    }
+
+    // reads every sampled texel of dds into acc; false for a file this cannot read
+    static bool Scan(byte[] dds, ref Acc acc)
+    {
+        if (dds == null || dds.Length < 128 || dds[0] != 'D' || dds[1] != 'D' || dds[2] != 'S') return false;
         if (!DdsPixels.IsBlockCompressed(dds))
         {
             var rgba = DdsPixels.ToRgba(dds, out int w, out int h);
-            if (rgba == null || w <= 0 || h <= 0) return null;
-            var acc = new Acc { Alpha = alpha };
+            if (rgba == null || w <= 0 || h <= 0) return false;
             int step = Math.Max(1, Math.Max(w, h) / (MaxBlocks * 4));
             for (int y = 0; y < h; y += step)
                 for (int x = 0; x < w; x += step)
@@ -34,13 +53,12 @@ public static class GlowTexels
                     int i = (y * w + x) * 4;
                     acc.Add(rgba[i] / 255f, rgba[i + 1] / 255f, rgba[i + 2] / 255f, rgba[i + 3] / 255f);
                 }
-            return acc.Result();
+            return true;
         }
         int hb = (BitConverter.ToInt32(dds, 12) + 3) / 4, wb = (BitConverter.ToInt32(dds, 16) + 3) / 4;
         uint four = BitConverter.ToUInt32(dds, 84);
         int size = four switch { 0x31545844 => 8, 0x33545844 or 0x35545844 => 16, _ => 0 };   // DXT1, DXT3, DXT5
-        if (size == 0 || wb <= 0 || hb <= 0 || 128L + (long)wb * hb * size > dds.Length) return null;
-        var a = new Acc { Alpha = alpha };
+        if (size == 0 || wb <= 0 || hb <= 0 || 128L + (long)wb * hb * size > dds.Length) return false;
         Span<float> rgb = stackalloc float[48], alphas = stackalloc float[16];
         int sy = Math.Max(1, hb / MaxBlocks), sx = Math.Max(1, wb / MaxBlocks);
         for (int by = 0; by < hb; by += sy)
@@ -53,23 +71,48 @@ public static class GlowTexels
                     if (four == 0x33545844) ExplicitAlpha(dds, at, alphas); else InterpolatedAlpha(dds, at, alphas);
                     Colour(dds, at + 8, rgb, alphas, false);
                 }
-                for (int t = 0; t < 16; t++) a.Add(rgb[t * 3], rgb[t * 3 + 1], rgb[t * 3 + 2], alphas[t]);
+                for (int t = 0; t < 16; t++) acc.Add(rgb[t * 3], rgb[t * 3 + 1], rgb[t * 3 + 2], alphas[t]);
             }
-        return a.Result();
+        return true;
     }
 
     struct Acc
     {
         double r, g, b;
-        long lit, all;
+        long lit;
+        public long All;
         public bool Alpha;
+        // the night glow's emission (Emitted): strength, mask and the linear sums
+        public float Strength, Low, High;
+        public double Er, Eg, Eb;
         public void Add(float R, float G, float B, float A)
         {
-            all++;
-            if (Alpha && A < MinAlpha || Math.Max(R, Math.Max(G, B)) < MinBright) return;
+            All++;
+            float max = Math.Max(R, Math.Max(G, B));
+            if (Strength > 0)
+            {
+                float m = Low < 0 ? 1f : Smooth(Low, High, max);
+                float k = Strength * m, cover = Alpha ? A : 1f;
+                if (k > 0 && cover > 0)
+                {
+                    Er += cover * Lin(R * k); Eg += cover * Lin(G * k); Eb += cover * Lin(B * k);
+                }
+            }
+            if (Alpha && A < MinAlpha || max < MinBright) return;
             r += R; g += G; b += B; lit++;
         }
-        public Result Result() => lit == 0 ? new(0, 0, 0, 0) : new((float)(r / lit), (float)(g / lit), (float)(b / lit), (float)lit / all);
+        public Result Result() => lit == 0 ? new(0, 0, 0, 0) : new((float)(r / lit), (float)(g / lit), (float)(b / lit), (float)lit / All);
+        // sRGB decode, as the traced shaders take the client's colours (field_lit ms2_rt_lin)
+        static double Lin(float c)
+        {
+            c = Math.Clamp(c, 0f, 1f);
+            return c <= 0.04045f ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+        static float Smooth(float a, float b, float x)
+        {
+            float t = Math.Clamp((x - a) / Math.Max(b - a, 1e-6f), 0f, 1f);
+            return t * t * (3f - 2f * t);
+        }
     }
 
     static void Rgb565(ushort c, Span<float> o)

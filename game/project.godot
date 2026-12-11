@@ -88,6 +88,10 @@ ms2_night_glow={
 "type": "float",
 "value": 0.0
 }
+ms2_scene_time={
+"type": "float",
+"value": 0.0
+}
 ms2_env_tone={
 "type": "vec3",
 "value": Vector3(1, 1, 1)

@@ -110,7 +110,11 @@ void main() {
     public volatile bool Active;
 
     /// <summary>The most frames the running average of a still surface point holds (1 spp, no denoiser), and the brightest
-    /// linear value a new sample counts with (a lone bright path, a firefly, would stay in the average for many frames).</summary>
+    /// linear value a new sample counts with (a lone bright path, a firefly, would stay in the average for many frames).
+    /// STILL-OPEN: the average is not rejected when a light changes, so a signal lamp's lit ground follows its lens by up to
+    /// <see cref="MaxFrames"/> frames. Shortening the history on each cycling lamp's jump was tried and left the history
+    /// short most of the time on fields with pulsing glows (many grainy frames); a clamp to this frame's 3x3 neighbourhood
+    /// in the history shader is the general fix.</summary>
     const float MaxFrames = 16, Brightest = 16;
 
     /// <summary>Encode passes holding their GPU resources (the render thread's Init adds one, Free takes it off) and the
