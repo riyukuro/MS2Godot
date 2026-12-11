@@ -515,6 +515,7 @@ public sealed partial class RemoteBakes : Node
         // the bake's own main-thread time a frame (what the skeletons' work moved to, beside the GPU's skinning)
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(tp).TotalMilliseconds;
         ProcessMs += ms; ProcessFrames++;
+        QueueCheck();
         if (ms > MaxProcessMs) MaxProcessMs = ms;
     }
 

@@ -1298,6 +1298,15 @@ public sealed class BakedPlayer
     /// <summary>The clip changed from is still fading out at <paramref name="now"/>.</summary>
     public bool Fading(double now) => prev != null && fadeLen > 0 && now - fadeStart < fadeLen;
 
+    /// <summary>The fade at <paramref name="now"/> (for the checks): the clip fading out, its position in seconds and the
+    /// playing clip's weight; no clip outside a fade.</summary>
+    public (AnimBake.Clip Prev, double PrevSec, double W) FadeAt(double now)
+    {
+        if (!Fading(now)) return (null, 0, 1);
+        var (b0, _, bf) = Frames(prev, prevLoop, PhaseB(now));
+        return (prev, (b0 - prev.Row + bf) / Math.Max(prev.Fps, 1e-3f), Math.Clamp((now - fadeStart) / fadeLen, 0, 1));
+    }
+
     /// <summary>The frame pair of the playing clip at <paramref name="now"/>.</summary>
     public (int A, int B, float F) FramesAt(double now) => Frames(cur, curLoop, PhaseA(now));
 
