@@ -21,6 +21,7 @@ static class ShaderParam
         AlphaAnimV = "alpha_anim_v",
         AlphaAnimIn = "alpha_anim_in",
         AlphaAnimOut = "alpha_anim_out",
+        AlphaAnimCurve = "alpha_anim_curve",
         FadeVcSwap = "fade_vc_swap",
         FrozenTime = "frozen_time",
         UvTt = "uv_tt", UvTtMethod = "uv_tt_method",

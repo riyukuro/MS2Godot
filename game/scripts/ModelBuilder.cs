@@ -1212,18 +1212,45 @@ public sealed class ModelBuilder
         return CharacterMaterial(m, tex);
     }
 
-    /// <summary>A mesh's NiAlphaController (ModelMesh.AlphaAnim) as the ms2_alpha_anim uniforms; up to 8 keys.</summary>
+    /// <summary>A mesh's NiAlphaController (ModelMesh.AlphaAnim) as the ms2_alpha_anim uniforms: up to AlphaAnim.ShaderKeys keys
+    /// in the arrays, more as the baked curve (<see cref="AlphaCurve"/>) over the first and last key's times.</summary>
     static void SetAlphaAnim(ShaderMaterial sm, ModelMesh m)
     {
-        if (m.AlphaAnim is not { } aa || aa.Times.Length > 8) return;
-        static float[] Pad(float[] v) { var r = new float[8]; if (v != null) System.Array.Copy(v, r, v.Length); return r; }
+        if (m.AlphaAnim is not { } aa || aa.Times is not { Length: > 0 } || aa.Values?.Length != aa.Times.Length) return;
+        static float[] Pad(float[] v) { var r = new float[AlphaAnim.ShaderKeys]; if (v != null) System.Array.Copy(v, r, Math.Min(v.Length, r.Length)); return r; }
         sm.SetShaderParameter(ShaderParam.AlphaAnimCount, aa.Times.Length);
         sm.SetShaderParameter(ShaderParam.AlphaAnimType, aa.KeyType);
         sm.SetShaderParameter(ShaderParam.AlphaAnimTime, new Vector4(aa.Start, aa.Stop, aa.Frequency, aa.Phase));
+        if (aa.Times.Length > AlphaAnim.ShaderKeys)
+        {
+            sm.SetShaderParameter(ShaderParam.AlphaAnimT, Pad(new[] { aa.Times[0], aa.Times[^1] }));
+            sm.SetShaderParameter(ShaderParam.AlphaAnimCurve, AlphaCurve(aa));
+            return;
+        }
         sm.SetShaderParameter(ShaderParam.AlphaAnimT, Pad(aa.Times));
         sm.SetShaderParameter(ShaderParam.AlphaAnimV, Pad(aa.Values));
         sm.SetShaderParameter(ShaderParam.AlphaAnimIn, Pad(aa.InTans));
         sm.SetShaderParameter(ShaderParam.AlphaAnimOut, Pad(aa.OutTans));
+    }
+
+    static readonly Dictionary<string, ImageTexture> alphaCurves = new(StringComparer.Ordinal);
+
+    /// <summary>A controller's <see cref="AlphaAnim.Curve"/> as a one-row float texture, one per distinct curve (a model's
+    /// parts and its copies share theirs).</summary>
+    static ImageTexture AlphaCurve(AlphaAnim aa)
+    {
+        var curve = aa.Curve();
+        var bytes = new byte[curve.Length * sizeof(float)];
+        Buffer.BlockCopy(curve, 0, bytes, 0, bytes.Length);
+        string key = Convert.ToBase64String(bytes);
+        lock (alphaCurves)
+        {
+            if (alphaCurves.TryGetValue(key, out var tex)) return tex;
+            using var img = Image.CreateFromData(curve.Length, 1, false, Image.Format.Rf, bytes);
+            tex = ImageTexture.CreateFromImage(img);
+            alphaCurves[key] = tex;
+            return tex;
+        }
     }
 
     static Shader characterShader;
