@@ -1278,6 +1278,7 @@ public partial class LiveSession
         Snowmen.Apply(m);
         Bingos.Apply(m);
         FinishPaybacks.Apply(m);
+        MapleSurvivalPassBundle.Apply(m);
         EventStates.Apply(m);
         Festivals.Apply(m);
         BattlePetSpawns.Apply(m);

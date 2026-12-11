@@ -2484,6 +2484,7 @@ public partial class LiveSession : Node
         Snowmen.Clear();
         Bingos.Clear();
         FinishPaybacks.Clear();
+        MapleSurvivalPassBundle.Clear();
         EventStates.Clear();
         Festivals.Clear();
         BattlePetSpawns.Clear();

@@ -16,6 +16,8 @@ public partial class LiveSession
     MapleSurvivalManager mapleSurvival;
     /// <summary>CMapleSurvivalManager: the queue state, the season, the level and the game's events.</summary>
     public MapleSurvivalManager MapleSurvival => mapleSurvival ??= NewMapleSurvival();
+    /// <summary>s_passBundle: the running GameEventMapleSurvivalPassBundle's prices and bonus item, kept across fields.</summary>
+    public readonly Ms2.Ui.MapleSurvivalPassBundle MapleSurvivalPassBundle = new();
 
     /// <summary>Each Survival packet after the manager took it (live checks).</summary>
     public event Action<SurvivalPacket> SurvivalReceived;

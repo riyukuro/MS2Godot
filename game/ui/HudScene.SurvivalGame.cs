@@ -244,6 +244,7 @@ public partial class HudScene
             Notice = text => { if (!string.IsNullOrEmpty(text)) ChatLog.ShowSystemNotice?.Invoke(text, 1, true); },
             Table = () => hudModel?.Tables?.MapleSurvival,
             FeatureEnabled = id => hudModel?.IsFeatureEnabled(id) == true,
+            ObserverShutdown = () => Net.LiveSession.Instance?.EventStates.IsEnabled("ShutdownSurvivalObserver") == true,
             HasLocalPlayer = () => hudModel?.HasLocalPlayer == true,
             FieldId = () => SurvivalFieldId ?? 0,
             KillerId = () => survivalKillLog?.KillerId ?? 0,

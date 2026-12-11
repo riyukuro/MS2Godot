@@ -49,8 +49,8 @@ public sealed class MapleSurvivalPassDialogController : UiController
     /// <summary>The skin window (UIMapleSurvivalSkinDialog, <see cref="MapleSurvivalSkinDialogController"/>) on the clicked slot
     /// (0 tail, 1 riding, 2 gliding).</summary>
     public Action<int> OpenSkinWindow;
-    /// <summary>GetMapleSurvivalPassBundle: true while the pass bundle event runs, which opens the buy bundle window instead of the
-    /// box. STILL-OPEN with that window: not ported, so the box always shows.</summary>
+    /// <summary>GetMapleSurvivalPassBundle (<see cref="MapleSurvivalPassBundle.On"/>): true while the pass bundle event runs, which
+    /// opens the buy bundle window (<see cref="OpenBuyBundle"/>, <see cref="MapleSurvivalBuyBundleDialogController"/>) instead of the box.</summary>
     public Func<bool> PassBundleActive = () => false;
     public Action OpenBuyBundle;
 

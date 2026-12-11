@@ -309,6 +309,29 @@ public class MapleSurvivalPassDialogTests
     }
 
     [Test]
+    [GameData]
+    public void BuyingThePassWhileTheBundleRunsOpensTheBundleWindow()
+    {
+        var r = Open();
+        if (r.SeasonId == 0) return;
+        var bundle = new MapleSurvivalPassBundle();
+        int opened = 0;
+        r.C.PassBundleActive = () => bundle.On;
+        r.C.OpenBuyBundle = () => opened++;
+        Record(r, gold: false, level: 1, exp: 0, silver: 0, goldClaimed: 0);
+        var buy = r.Find("m_activePaidPassButton", r.Find("m_paidPassInfo", r.Reward));
+        bundle.Apply(new GameEventMessage(0, Array.Empty<ShutdownInteractObjectEvent>(), Array.Empty<int>(), false)
+            { EventContexts = new object[] { new MapleSurvivalPassBundleEvent(5, 990, 1490, 20000001) } });
+        r.Click(buy);
+        Assert.That(opened, Is.EqualTo(1), "the bundle window instead of the box");
+        Assert.That(r.Sent, Is.Empty);
+        // the event ends: the box again
+        bundle.Apply(new GameEventMessage(2, Array.Empty<ShutdownInteractObjectEvent>(), new[] { 5 }, false));
+        r.Click(buy);
+        Assert.That(opened, Is.EqualTo(1));
+    }
+
+    [Test]
     public void PassPacketsAreWrittenByteForByte()
     {
         Assert.That(Bytes(new MapleSurvivalBuyPass(true, 0x0102030405L)), Is.EqualTo(new byte[] { 0x22, 1, 5, 4, 3, 2, 1, 0, 0, 0 }));

@@ -24,6 +24,9 @@ public partial class HudScene
     MapleSurvivalSkinDialogController mapleSurvivalSkin;   // the skin window's C++ side (0x4fc3), kept between opens
     MovieDialog mapleSurvivalSkinMovie;
     AvatarView mapleSurvivalSkinView;                     // the skin window's preview avatar, from its render target load until the unload
+    MapleSurvivalBuyBundleDialogController mapleSurvivalBuyBundle;   // the buy bundle window (0x4fc2) while its movie is up
+    MovieDialog mapleSurvivalBuyBundleMovie;
+    Action unwatchMapleSurvivalBuyBundle;
 
     /// <summary>The manager the windows read: the session's, else an offline one.</summary>
     MapleSurvivalManager Survival => Net.LiveSession.Instance?.MapleSurvival ?? (offlineSurvival ??= HostSurvival(new MapleSurvivalManager()));
@@ -33,6 +36,9 @@ public partial class HudScene
 
     /// <summary>The pass window while open, for checks.</summary>
     public MapleSurvivalPassDialogController MapleSurvivalPass => mapleSurvivalPass != null && !mapleSurvivalPass.IsClosed && mapleSurvivalPassMovie != null ? mapleSurvivalPass : null;
+
+    /// <summary>The buy bundle window while open, for checks.</summary>
+    public MapleSurvivalBuyBundleDialogController MapleSurvivalBuyBundle => mapleSurvivalBuyBundle != null && !mapleSurvivalBuyBundle.IsClosed && mapleSurvivalBuyBundleMovie != null ? mapleSurvivalBuyBundle : null;
 
     /// <summary>The skin window while open, for checks.</summary>
     public MapleSurvivalSkinDialogController MapleSurvivalSkin => mapleSurvivalSkin != null && !mapleSurvivalSkin.IsClosed && mapleSurvivalSkinMovie != null ? mapleSurvivalSkin : null;
@@ -165,6 +171,8 @@ public partial class HudScene
                 SeasonRewardUrl = () => hudModel?.Tables?.MapleSurvivalSeasonRewardUrl ?? "",
                 OpenRanking = (type, sub) => { EnsureGameRanking().SelectCategory(type, sub); OpenGameRanking(null); },
                 OpenSkinWindow = OpenMapleSurvivalSkin,
+                PassBundleActive = () => Net.LiveSession.Instance?.MapleSurvivalPassBundle.On == true,
+                OpenBuyBundle = OpenMapleSurvivalBuyBundle,
             };
             c.Unloaded += () =>
             {
@@ -176,6 +184,36 @@ public partial class HudScene
         }
         mapleSurvivalPassMovie = new MovieDialog(assets, mapleSurvivalPass, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(mapleSurvivalPassMovie);
+    }
+
+    /// <summary>
+    /// OpenDialog(0x4fc2) from the pass window's buy while the pass bundle event runs: UIMapleSurvivalBuyBundleDialog over the
+    /// session's bundle slot. MushkingUI::BuyBundle_OnBundle (the slot set or cleared) refreshes the open window, which closes once
+    /// the bundle is gone.
+    /// </summary>
+    void OpenMapleSurvivalBuyBundle()
+    {
+        if (MapleSurvivalBuyBundle != null || Net.LiveSession.Instance is not { } live) return;
+        if (GuideRefusesOpen(MapleSurvivalBuyBundleDialogController.Name)) return;
+        unwatchMapleSurvivalBuyBundle?.Invoke();
+        if (mapleSurvivalBuyBundleMovie != null) { mapleSurvivalBuyBundleMovie.Host.Unload(); mapleSurvivalBuyBundleMovie.QueueFree(); mapleSurvivalBuyBundleMovie = null; }
+        var c = mapleSurvivalBuyBundle = new MapleSurvivalBuyBundleDialogController(Survival) { Bundle = live.MapleSurvivalPassBundle };
+        Action changed = () => { if (!c.IsClosed) c.Refresh(); };
+        live.MapleSurvivalPassBundle.Changed += changed;
+        unwatchMapleSurvivalBuyBundle = () =>
+        {
+            unwatchMapleSurvivalBuyBundle = null;
+            live.MapleSurvivalPassBundle.Changed -= changed;
+        };
+        var m = mapleSurvivalBuyBundleMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += () =>
+        {
+            unwatchMapleSurvivalBuyBundle?.Invoke();
+            m.Host.Unload();
+            m.QueueFree();
+            if (mapleSurvivalBuyBundleMovie == m) { mapleSurvivalBuyBundleMovie = null; mapleSurvivalBuyBundle = null; }
+        };
+        uiRoot.AddChild(m);
     }
 
     void FreeMapleSurvivalSkinMovie()
