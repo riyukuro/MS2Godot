@@ -10,12 +10,15 @@ namespace Ms2.Ui.Hud;
 /// or of a guild vs game (Guild 0x7a, SetVsGameResult, guildmanager.cpp:2698): the two guilds with their result, score, name,
 /// time and mark, and the reward line. The dialog object always exists (CUIService::FindObject); a result refreshes it when its
 /// movie is loaded, else opens it (FUN_141924630 / FUN_141924680). Closing a guild battle's result (mode 0) sends Pvp 0x68.
-/// Tweens on; closable (SetFlag(1, 1)).
+/// Tweens on; not closable (SetFlag(1, 1), <see cref="NotClosable"/>).
 /// </summary>
 public sealed class PvPGuildTeamResultDialogController : UiController
 {
     public override string Movie => "uipvpguildteamresultdialog";
     public override string TypeName => Name;
+    /// <summary>The ctor's SetFlag(1, 1) (uipvpguildteamresultdialog.cpp:110): the Esc key and CloseAllDialogs pass it by (UIDialog::vfunc_13,
+    /// uidialog.cpp:848; CUIService::IsDialogClosable, uiservice.cpp:1009).</summary>
+    public override bool NotClosable => true;
     public const string Name = "PvPGuildTeamResultDialog";
     public const int UiId = 0x4ec7;
     /// <summary>The guild battle's reward item (0x55d4a86) and the common strings of the time (0x3ff), the negative seconds (0x400)

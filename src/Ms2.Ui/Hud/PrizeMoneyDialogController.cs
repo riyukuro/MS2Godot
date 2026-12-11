@@ -3,13 +3,16 @@ namespace Ms2.Ui.Hud;
 /// <summary>
 /// UIPrizeMoneyDialog (client/ms2/uiprizemoneydialog.cpp, UI id 0x4f46, type name "PrizeMoneyDialog", movie uiprizemoneydialog):
 /// the UGC OX quiz event's two prize amounts, the total and the share of each winner. HomeAction kind 10 stage packets
-/// (FUN_140e00b40, unit_140dfef30_ugcoxevent.cpp:533) open it and set the amounts. Closable (SetFlag(1, 1)), no tween; the
+/// (FUN_140e00b40, unit_140dfef30_ugcoxevent.cpp:533) open it and set the amounts. Not closable (SetFlag(1, 1), <see cref="NotClosable"/>), no tween; the
 /// dialog object outlives its movie, so amounts set before the open show at the load.
 /// </summary>
 public sealed class PrizeMoneyDialogController : UiController
 {
     public override string Movie => "uiprizemoneydialog";
     public override string TypeName => Name;
+    /// <summary>The ctor's SetFlag(1, 1) (uiprizemoneydialog.cpp:37): the Esc key and CloseAllDialogs pass it by (UIDialog::vfunc_13,
+    /// uidialog.cpp:848; CUIService::IsDialogClosable, uiservice.cpp:1009).</summary>
+    public override bool NotClosable => true;
     public const string Name = "PrizeMoneyDialog";
     public const int UiId = 0x4f46;
 
