@@ -797,10 +797,14 @@ public sealed partial class RemoteBakes : Node
 
     // ---- the swaps ----
 
+    // a swap's lists, reused (a refused swap retries every 0.1-5 s per player)
+    readonly List<MeshInstance3D> meshes = new();
+    readonly List<(MeshInstance3D Mi, Conv Conv)> planScratch = new();
+
     bool BakeIn(Slot s, Gen gen, double now)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), tl = t0;
-        string why = Blocked(s, gen, out string clip);
+        string why = Blocked(s, gen, meshes, out string clip);
         Lap(0, ref tl);
         if (why != null)
         {
@@ -809,12 +813,12 @@ public sealed partial class RemoteBakes : Node
             s.RetryAt = now + 0.5;
             return false;
         }
-        // the meshes the body draws (its own and its items', and their glow twins), each converted to the bake
-        var all = new List<MeshInstance3D>();
-        AnimBake.Collect(s.Skel, all);
-        var plan = new List<(MeshInstance3D Mi, Conv Conv)>();
+        // the meshes the body draws (its own and its items', and their glow twins, as Blocked collected them), each
+        // converted to the bake
+        var plan = planScratch;
+        plan.Clear();
         bool pending = false;
-        foreach (var mi in all)
+        foreach (var mi in meshes)
         {
             if (mi.Skin == null) continue;   // a rigid mesh (on a bone attachment, set from the bake each frame)
             // on the skeleton, or a mesh's shadow-caster twin (ModelBuilder.Attached: its child, the same mesh and skin)
@@ -899,11 +903,14 @@ public sealed partial class RemoteBakes : Node
         return ModelBuilder.IsBakedForm(sm.Shader) || ModelBuilder.BakedForm(sm.Shader) != null;
     }
 
-    /// <summary>Why the player cannot go onto the bake now; null when it can.</summary>
+    /// <summary>The refusal of a clip the bake lacks (its key is taken as seen).</summary>
     const string ClipNotBaked = "clip not baked";
 
-    static string Blocked(Slot s, Gen gen, out string key)
+    /// <summary>Why the player cannot go onto the bake now (null when it can); <paramref name="meshes"/> gets the meshes
+    /// the body draws once the clip checks pass.</summary>
+    static string Blocked(Slot s, Gen gen, List<MeshInstance3D> meshes, out string key)
     {
+        meshes.Clear();
         key = null;
         var pc = s.Pc;
         if (pc.Ridee != null || pc.Mount != null) return "riding";
@@ -913,9 +920,8 @@ public sealed partial class RemoteBakes : Node
         s.Key = key = pc.Anim.AssignedAnimation;
         if (string.IsNullOrEmpty(key)) return "no clip";
         if (!gen.Seq.ContainsKey(key)) return ClipNotBaked;
-        var all = new List<MeshInstance3D>();
-        AnimBake.Collect(s.Skel, all);
-        foreach (var mi in all)
+        AnimBake.Collect(s.Skel, meshes);
+        foreach (var mi in meshes)
         {
             if (NodeFade.Active(mi)) return "fading";
             if (ChaosLayers.Top(mi) != null) return "chaos light";
