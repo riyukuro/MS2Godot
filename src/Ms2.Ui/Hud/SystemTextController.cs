@@ -19,6 +19,7 @@ public sealed class SystemTextController : UiController
     protected override string EntityMethod => "appendWarningMessage";
     protected override bool IsDialog => false;              // a UIHeadUpDisplay
     public override int LoadLayer => CommonDepth.SystemText;   // m_2c = 0x24 (uisystemtext.cpp:140)
+    public override int MovieGroup => PostDisplayGroup;          // m_28 = 3 (uisystemtext.cpp:139)
     public override string TypeName => "SystemText";        // GetTypeName (:149)
 
     /// <summary>The message types ShowMessage takes (the AS method each one calls, :236).</summary>

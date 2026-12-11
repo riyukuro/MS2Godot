@@ -24,7 +24,13 @@ namespace Ms2.Ui;
 /// The press's "down" label and the release's hand and "up" label come for every left press and release, over a dialog or the
 /// field, from the cursor layer (<see cref="MouseCursorController.MouseDown"/>, <see cref="MouseCursorController.MouseUp"/>),
 /// which hears them before the movies do. So the press here only adds the drag, and the release only the types other than the
-/// hand, set after the layer's hand as checkTargetUp's are before its "up".
+/// hand, each followed by the label again ("down", "up"): the label plays on the cursor of the type shown, as checkTargetDown's
+/// drag and checkTargetUp's types come before the client's one "down" or "up".
+/// <para>The client's one delegate sees one mouseOut before the next mouseOver. Here a move from one movie to another runs the
+/// new movie's over before the old one's out (the top view's MouseMove, then the covered movie's out), so the cursor type
+/// and which delegate last set it (m_currentCursor) are shared: an out, or the watched target leaving the stage, puts the hand
+/// back only for the delegate that set the cursor since, else it only ends the watch (an input field in one movie keeps the
+/// text cursor while the title bar under the mouse a moment ago, in another, sends its out).</para>
 /// </summary>
 public sealed class CursorDelegate
 {
@@ -34,7 +40,10 @@ public sealed class CursorDelegate
     readonly Player player;
     readonly AsPlainFunction removed;
     bool rightDown;                 // m_rightDown
-    uint current = Hand;            // m_currentCursor
+    static uint current = Hand;     // m_currentCursor, shared by the movies' delegates as the client's one delegate's
+    static int owner;               // the delegate whose over or press came last (its number, so a closed movie's is not kept)
+    static int made;
+    readonly int id = System.Threading.Interlocked.Increment(ref made);
     AsClass dragButton, textField, dragTarget, resizeButton, talkMovie, icon, dragManager;
     bool classesKnown;
 
@@ -60,7 +69,7 @@ public sealed class CursorDelegate
     {
         this.player = player;
         var rt = player.RT;
-        removed = Fn("handlerRemovedFromStage", _ => Fire(Hand));
+        removed = Fn("handlerRemovedFromStage", _ => { if (owner == id) Fire(Hand); });
         var stage = player.Stage;
         stage.addEventListener("mouseUp", Fn("handlerMouseUp", e => Up(e.target)));
         stage.addEventListener("mouseDown", Fn("handlerMouseDown", e => Down(e.target)));
@@ -77,8 +86,8 @@ public sealed class CursorDelegate
             }));
     }
 
-    /// <summary>The last type this delegate sent (m_currentCursor).</summary>
-    public uint Current => current;
+    /// <summary>The last type a delegate sent (m_currentCursor).</summary>
+    public static uint Current => current;
 
     void Classes()
     {
@@ -107,6 +116,7 @@ public sealed class CursorDelegate
     {
         Classes();
         if (Held(e)) return;
+        owner = id;
         var t = e.target;
         if (Is(t, dragButton)) Fire(Move);
         else if (Is(t, textField)) { if (InputField(t)) Fire(Text); }
@@ -122,26 +132,32 @@ public sealed class CursorDelegate
         Classes();
         if (Held(e)) return;
         var t = e.target;
-        if (Is(t, dragButton) || Is(t, textField) || Is(t, dragTarget) || Is(t, resizeButton) || Is(t, talkMovie)) Fire(Hand);
-        Label("default");
+        if (owner == id)
+        {
+            if (Is(t, dragButton) || Is(t, textField) || Is(t, dragTarget) || Is(t, resizeButton) || Is(t, talkMovie)) Fire(Hand);
+            Label("default");
+        }
         (t as AsEventDispatcher)?.removeEventListener("removedFromStage", removed);                                  // checkTargetRemoveFromStage(t, false)
     }
 
     void Down(AsObject t)
     {
         Classes();
-        if (Is(t, dragTarget) && Is(player.RT.GetProperty(t, Name.Public("content")), icon)) Fire(Drag);
+        owner = id;
+        if (Is(t, dragTarget) && Is(player.RT.GetProperty(t, Name.Public("content")), icon)) { Fire(Drag); Label("down"); }
     }
 
     void Up(AsObject t)
     {
         Classes();
+        owner = id;
         if (Is(t, dragButton)) Fire(Move);
         else if (InputField(t)) Fire(Text);
-        else if (Is(t, textField) || Is(t, dragTarget)) current = Hand;
+        else if (Is(t, textField) || Is(t, dragTarget)) { current = Hand; return; }
         else if (Is(t, resizeButton)) Fire(CursorOf(t));
         else if (Is(t, talkMovie)) TalkCursor();
-        else current = Hand;        // the last branch's hand: the cursor layer sent it
+        else { current = Hand; return; }   // the last branch's hand: the cursor layer sent it, and its "up"
+        Label("up");
     }
 
     uint CursorOf(AsObject t) => (uint)Rt.ToNumber(player.RT.GetProperty(t, Name.Public("cursor")));
