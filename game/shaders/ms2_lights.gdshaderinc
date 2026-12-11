@@ -162,7 +162,9 @@ global uniform vec4 ms2_l23_5;
 
 // The own character's night light (our addition, not the client's: Field.DayNight, FieldLights.SetOwnLight): its world
 // place (xyz) and reach (w; 0 = off), and its colour times the dimmer. A diffuse-only pool, N.L times (1 - d^2/reach^2)^2,
-// nothing past the reach; with w 0 nothing at all.
+// nothing past the reach; with w 0 nothing at all. Field surfaces and every character in the field take it, the player's
+// own model too (its head and shoulders sit just under the light); portrait and UI copies of a character (own_lights)
+// do not. Raster only: under path tracing Field.Pt's traced light copy stands for it.
 global uniform vec4 ms2_own_light;
 global uniform vec3 ms2_own_light_color;
 
