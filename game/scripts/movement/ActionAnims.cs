@@ -149,6 +149,16 @@ public sealed class ActionAnims
 
     public bool Has(Act a) => names.ContainsKey(a);
 
+    /// <summary>The library keys of every name the action table gives the body (each action's names, loaded or not): the
+    /// sequences the other players' pose bake covers (RemoteBakes).</summary>
+    internal IEnumerable<string> ActionKeys()
+    {
+        foreach (var k in names.Values) yield return k;
+        foreach (var list in lists.Values)
+            foreach (var n in list)
+                if (n.Length > 0) yield return n.ToLowerInvariant();
+    }
+
     readonly Dictionary<Act, string[]> lists = new();
 
     /// <summary>

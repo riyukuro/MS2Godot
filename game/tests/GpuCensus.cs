@@ -19,6 +19,8 @@
 //   MS2_CENSUS_STEP / _NEAR       the npc grid's spacing and distance
 //   MS2_CENSUS_WARM / _FRAMES     frames before measuring (900) and measured frames (1200)
 //   MS2_CENSUS_SHOT=file.png      a screenshot at the end
+//   MS2_CENSUS_SHOTS=n,...        also one at each of these measured frames (file-<n>.png; with --fixed-fps the same
+//                                 moments in two runs: a same-camera compare of two builds or settings)
 //   MS2_CENSUS_HITS=n             n hits a frame by the PC on the npcs in turn, through the hud's damage text
 //   MS2_CENSUS_HIT_GRADE=g        their grade (default 1, critical; 0 normal)
 //                                 (DamageText.OnNpc, as a skill damage record shows them); the summary adds the hits' own
@@ -107,6 +109,7 @@ public sealed partial class GpuCensus : Node
     Ms2Godot.Ui.DamageText damage;
     int hits, hitNext, hitGrade;
     long hitTicks, hitBytes, hitCount;
+    readonly HashSet<int> shots = new();
 
     public override void _Ready()
     {
@@ -118,6 +121,7 @@ public sealed partial class GpuCensus : Node
         frames = EnvI("MS2_CENSUS_FRAMES", 1200);
         hits = EnvI("MS2_CENSUS_HITS", 0);
         hitGrade = EnvI("MS2_CENSUS_HIT_GRADE", 1);
+        foreach (var f in Env("MS2_CENSUS_SHOTS").Split(',', StringSplitOptions.RemoveEmptyEntries)) shots.Add(int.Parse(f));
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
         ProcessPriority = int.MaxValue; ProcessPhysicsPriority = int.MaxValue;
@@ -385,6 +389,8 @@ public sealed partial class GpuCensus : Node
             wall = start = System.Diagnostics.Stopwatch.GetTimestamp();
             t0 = ThreadTimes.Read();
             glue = new GlueProbe();
+            // the bake's own frame time over the measured frames only (its swaps ran in the warm-up)
+            RemoteBakes.ProcessMs = RemoteBakes.MaxProcessMs = 0; RemoteBakes.ProcessFrames = 0;
             if (remotes != null)
             {
                 remoteAnims = Under<AnimationPlayer>(remotes).ToArray();
@@ -400,6 +406,7 @@ public sealed partial class GpuCensus : Node
             GD.Print($"census-measure {name} start");
         }
         if (n <= 0) return;
+        if (shots.Contains(n)) GetViewport().GetTexture().GetImage().SavePng(Env("MS2_CENSUS_SHOT").Replace(".png", $"-{n}.png"));
         if (animMode == "manual")
         {
             long a0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -439,6 +446,7 @@ public sealed partial class GpuCensus : Node
         GD.Print($"census-anim {name} mode {animMode} players {remoteAnims.Length} frame_p50 {Pct(frameList, 0.5)} frame_p99 {Pct(frameList, 0.99)} frame_worst {Pct(frameList, 1)} " +
                  $"anim_ms {Mean(animList)} anim_p99 {Pct(animList, 0.99)} anim_worst {Pct(animList, 1)} flush_ms {Mean(flushList)} flush_p99 {Pct(flushList, 0.99)} flush_worst {Pct(flushList, 1)} " +
                  $"gc0 {GC.CollectionCount(0) - gc0} gc1 {GC.CollectionCount(1) - gc1} gc2 {GC.CollectionCount(2) - gc2} alloc_kb_per_frame {(GC.GetTotalAllocatedBytes() - gcBytes) / 1024.0 / Math.Max(1, n):F1}");
+        if (remotes?.Bakes is { } bakes) GD.Print($"census-bake {name} {bakes.Line()}");
         if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");

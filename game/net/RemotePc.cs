@@ -545,6 +545,7 @@ public sealed partial class RemotePc : IRemotePc
 #endif
         bool again = name == currentName;
         Anim.Play(name, 0.05, speed);
+        playedBlend = 0.05f;
         if (again) Anim.Seek(0, true);           // the same sequence again (a forced re-entry): Play alone would go on
         Anim.SpeedScale = 1f;
         currentAct = -1; currentName = name; castSpeed = speed;
@@ -593,7 +594,7 @@ public sealed partial class RemotePc : IRemotePc
         PlayingSetSequence = setNameFirst && name != ActionKey(action);
         bool wasPlaying = Anim.IsPlaying();
         if (name == currentName && !restart && wasPlaying) { Anim.SpeedScale = rate; currentAct = action; return true; }
-        Anim.Play(name, Blend(name));
+        PlayBlended(name);
         if (restart && name == currentName && wasPlaying) Anim.Seek(0, true);   // a forced play of the playing sequence reactivates it from 0 (animationmanager.cpp:274-284)
         Anim.SpeedScale = rate;
         currentAct = action; currentName = name; textKeys.Restart();
@@ -631,7 +632,7 @@ public sealed partial class RemotePc : IRemotePc
     {
         if (key == null) return false;      // a key from ActionAnims is a loaded sequence
         if (key == currentName && Anim.IsPlaying()) { Anim.SpeedScale = rate; return true; }
-        Anim.Play(key, Blend(key));
+        PlayBlended(key);
         Anim.SpeedScale = rate;
         currentAct = -1; currentName = key; textKeys.Restart();
         SequenceBegun();
@@ -804,7 +805,25 @@ public sealed partial class RemotePc : IRemotePc
     public int SequenceEnds { get; private set; }
     public bool SequenceWrapped => sequenceWrapped;
 
-    void SequenceBegun() { pass.Start(); sequenceWrapped = false; }
+    void SequenceBegun()
+    {
+        pass.Start(); sequenceWrapped = false;
+        Baked?.Begun(currentName, playedBlend);
+        playedBlend = 0;
+    }
+
+    /// <summary>The body on the baked pose route (<see cref="RemoteBakes"/>), null on the skeleton's.</summary>
+    internal RemoteBakes.Slot Baked;
+    // the blend of the last play, for the baked route's follow of it (SequenceBegun)
+    float playedBlend;
+
+    /// <summary>Plays <paramref name="key"/> with the transition from the current sequence (<see cref="Blend"/>).</summary>
+    void PlayBlended(string key)
+    {
+        double b = Blend(key);
+        Anim.Play(key, b);
+        playedBlend = (float)b;
+    }
 
     /// <summary>A looping kf throws its "end" key once per pass (NiControllerSequence.cpp:542-589) and never finishes, so its
     /// EndOfSequence is read here, when its position wraps; a clamped one ends by <see cref="OnAnimationFinished"/>.</summary>

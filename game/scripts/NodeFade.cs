@@ -43,6 +43,14 @@ public static class NodeFade
     /// twin too (<see cref="BakedPlayer.TwinAdded"/>).</summary>
     static BakedPlayer BakedOf(MeshInstance3D mesh) => BakedPlayer.Owners.TryGetValue(mesh, out var p) ? p : null;
 
+    /// <summary>A fade is on <paramref name="mi"/> (its instance form or its blended override): a body moving between the
+    /// skeleton and the baked route takes it off first and puts it on again after (RemoteBakes).</summary>
+    public static bool Active(MeshInstance3D mi) => mi.HasMeta(Fading) || mi.HasMeta(Override);
+
+    /// <summary>The fade's alpha on <paramref name="mi"/> (<see cref="Active"/>); null for a mesh that inherits it (its value is
+    /// not the alpha).</summary>
+    public static float? AlphaOf(MeshInstance3D mi) => mi.HasMeta(Inherit) ? null : mi.GetInstanceShaderParameter(ShaderParam.NodeAlpha).AsSingle();
+
     /// <summary>SetNodeAlpha(root, <paramref name="alpha"/>, <paramref name="force"/>).</summary>
     public static void Set(Node root, float alpha, bool force)
     {

@@ -525,6 +525,7 @@ public sealed class EquipApplier
             if (n is BoneAttachment3D ba && ba.GetParent() is Skeleton3D s)
             {
                 int b = s.FindBone(ba.BoneName);
+                BakedPlayer.Pose(s);   // a baked body's skeleton holds the bake's pose only once posed
                 if (b >= 0) t = s.GetBoneGlobalPose(b) * t;
                 n = s;
                 continue;
@@ -570,6 +571,7 @@ public sealed class EquipApplier
         {
             var toSkel = InSkeleton(s, skel);
             var mats = new Transform3D[skin.GetBindCount()];
+            BakedPlayer.Pose(s);   // a baked body's skeleton holds the bake's pose only once posed
             for (int j = 0; j < mats.Length; j++)
             {
                 int b = skin.GetBindBone(j);

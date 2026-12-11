@@ -526,8 +526,17 @@ public sealed class ModelBuilder
         else if (m.Billboard >= 0 && !m.Skinned && effectMorph == null && !uv2 && !vertexColor) mesh.CustomAabb = BillboardAabb(m);   // a drop's icon and orb planes: turned about their billboard node
         else if (instanceColor && m.Morph != null) mesh.CustomAabb = MorphAabb(m);
         else if (effectMorph != null) mesh.CustomAabb = MorphAabb(effectMorph.Base ?? m.Positions, effectMorph);
+        if (skin && !instanceColor && !uv2 && !vertexColor && effectMorph == null) Sources.AddOrUpdate(mesh, m);
         return mesh;
     }
+
+    /// <summary>The model mesh each mesh <see cref="BuildMesh"/> made with its defaults came from (as long as the mesh
+    /// lives): a mesh's arrays from the model, not read back from the renderer.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ArrayMesh, ModelMesh> Sources = new();
+
+    /// <summary>The model mesh <paramref name="mesh"/> was built from by <see cref="BuildMesh"/>'s defaults (its arrays are
+    /// <see cref="MeshArrays"/>' of it), false when it was not.</summary>
+    public static bool SourceOf(ArrayMesh mesh, out ModelMesh m) => Sources.TryGetValue(mesh, out m);
 
     /// <summary>The material <see cref="BuildMesh"/> gives a character mesh (main thread: it loads textures).</summary>
     public Material CharacterMaterial(ModelMesh m) => BuildMaterial(m, false);

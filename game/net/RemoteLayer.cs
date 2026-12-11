@@ -22,6 +22,10 @@ public sealed partial class RemoteLayer : Node3D
     sealed class Remote
     {
         public RemotePc Pc; public Node3D Root, Visual;
+        /// <summary>The body on the baked pose route (<see cref="RemoteBakes"/>) and the face texture it takes off and puts
+        /// back around a move between the routes.</summary>
+        public RemoteBakes.Slot Baked;
+        public Look.FaceTexture FaceTex;
         /// <summary>The fishing rod StateFishing put in its hand (a child of <see cref="Visual"/>, freed with it).</summary>
         public Node3D FishingRod;
         /// <summary>The buff list's body (its tails).</summary>
@@ -134,12 +138,18 @@ public sealed partial class RemoteLayer : Node3D
     {
         int n = 0;
         foreach (var r in users.Values)
+        {
+            r.Baked?.Unbake();
             if (r.Visual != null && equip.RefreshEnchantGlow(r.Visual, on)) n++;
+        }
         return n;
     }
     /// <summary>Per gender: the body model, its action sequences and the animation library they are in, shared by the PCs
     /// of that gender (the first one's player loads them).</summary>
     readonly Dictionary<byte, (ModelData md, ActionAnims anims, AnimationLibrary lib)> bodies = new();
+    /// <summary>The other players' baked pose route (null with it off).</summary>
+    readonly RemoteBakes bakes;
+    public RemoteBakes Bakes => bakes;
     float gravity;
     GroundEffectTable groundTable;
     readonly List<string> groundFiles = new();
@@ -532,6 +542,7 @@ public sealed partial class RemoteLayer : Node3D
     /// </summary>
     void Redress(Remote r, EquipSlot? force = null)
     {
+        r.Baked?.Unbake();
         int faceBefore = equip.FaceItem(r.Visual);
         equip.Reapply(r.Visual, LookOf(r), force, r.Held.WornEquip(LiveSession.WornLayer));
         r.Weapons = EquipApplier.RigOf(r.Visual);
@@ -545,8 +556,13 @@ public sealed partial class RemoteLayer : Node3D
 
     /// <summary>The PC's face emotion on its built model: PCBase::FUN_14166f380 with the group of PC::vfunc_69's face item
     /// (<see cref="EmotionGroup"/>); not the own pc's, so its frames wait for their textures.</summary>
-    void SetRemoteFace(Remote r) =>
-        r.Pc.SetFace(new Ms2.Ui.FaceEmotion(new Look.FaceTexture(r.Visual, builder), own: false), EmotionGroup(equip.FaceItem(r.Visual), r.Gender));
+    void SetRemoteFace(Remote r)
+    {
+        r.Baked?.Unbake();
+        r.FaceTex = new Look.FaceTexture(r.Visual, builder);
+        RemoteBakes.SetFace(r.Baked, r.FaceTex);
+        r.Pc.SetFace(new Ms2.Ui.FaceEmotion(r.FaceTex, own: false), EmotionGroup(equip.FaceItem(r.Visual), r.Gender));
+    }
 
     /// <summary>Another pc's weapon rig (null without one or without the pc).</summary>
     public EquipApplier.WeaponRig WeaponsOf(int objectId) => users.TryGetValue(objectId, out var r) ? r.Weapons : null;
@@ -681,6 +697,7 @@ public sealed partial class RemoteLayer : Node3D
     {
         if (!users.TryGetValue(objectId, out var r)) return false;
         r.Skin = skin;
+        r.Baked?.Unbake();
         return r.Visual != null && GodotObject.IsInstanceValid(r.Visual) && equip.SetSkinColor(r.Visual, skin.Primary, skin.Secondary);
     }
 
@@ -702,6 +719,7 @@ public sealed partial class RemoteLayer : Node3D
         if (!mb.TextureArchives.Contains(ModelBuilder.ModelArchive)) mb.TextureArchives = mb.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
         var packs = this.packs = field.Packs;
         equip = new EquipApplier(packs, mb) { Palettes = new Look.ColorPalettes(packs), EnchantGlow = true };
+        if (Settings.BakedRemoteAnimation) AddChild(bakes = new RemoteBakes(packs, mb));
         var table = Ms2Godot.World.FieldContents.Npcs(packs);   // the string language, as every npc table user asks (NpcTable.For)
         Tracker.NpcLayoutOf = id => { var r = table.Find(id); return r == null ? default : new NpcLayout(r.IsBoss, r.HasDamagedHpBarTag); };
         npcs = new NpcLayer(packs, mb, table, this)
@@ -1204,6 +1222,7 @@ public sealed partial class RemoteLayer : Node3D
             body.anims = ActionAnims.Load(packs, builder, md, anim, dir);
             body.lib = anim.GetAnimationLibrary("");
             bodies[gender] = body;
+            bakes?.Register(gender, md, body.anims, body.lib, dir);
         }
         else
         {
@@ -1274,6 +1293,7 @@ public sealed partial class RemoteLayer : Node3D
         // RebuildGuides' carried model (cubecraft_2.cpp:523-531) on every craft change
         r.Cube.CraftChanged = () =>
         {
+            r.Baked?.Unbake();
             bool built = Look.CarriedModel.Sync(r.Visual, r.Cube.Current, builder, packs, LiveSession.ItemDataOf);
             pc.CarriesGuide2 = r.Cube.InCubeMode && built;
             LiveSession.Instance?.RefreshLiftMarkers();   // cubecraft_2.cpp:416, any pc's craft
@@ -1340,6 +1360,8 @@ public sealed partial class RemoteLayer : Node3D
         }, StopKeptEffect, () => KeptEffectScope);
         pc.FaceEffects = faceFx.Host;
         SetRemoteFace(r);
+        // the baked pose route (RemoteBakes): the body moves onto it at its first quiet moment
+        r.Baked = pc.Baked = bakes?.Add(pc, visual, gender, r.FaceTex);
         pc.NameTagOffset = v => tags.SetExtraOffset(root, v);
         pc.HpBarOffset = v => bars.SetExtraOffset(root, v);
         pc.States.StateChanged = s =>
@@ -1507,7 +1529,7 @@ public sealed partial class RemoteLayer : Node3D
                 case UserAddedEvent add:
                     if (add.User.User.CharacterId == selfCharacter) break;
                     // a replaced or leaving PC: PCBase::vfunc_15 (pcbase.cpp:873) clears buffs while the PC is still in the map (worldservice_1.cpp:3216-3220)
-                    if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); users.Remove(add.User.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); old.Pc.Free(); }
+                    if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); users.Remove(add.User.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); bakes?.Remove(old.Baked); old.Pc.Free(); }
                     if (old != null) { TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                     var added = users[add.User.ObjectId] = Spawn(add.User); UsersSpawned++; ArmCodi();
                     TargetBar()?.Track(added.ObjectId);
@@ -1529,6 +1551,7 @@ public sealed partial class RemoteLayer : Node3D
                     {
                         gone.Buffs?.ClearAll();                  // PCBase::vfunc_15 (pcbase.cpp:873) before m_118.RemoveKey (worldservice_1.cpp:3216-3220)
                         users.Remove(rem.ObjectId);
+                        bakes?.Remove(gone.Baked);
                         ClearRemoteFurniture(rem.ObjectId);
                         gone.Invincible.End(null, RegionFx);   // ~PC, pc.cpp:764-768
                         Hud?.Remove(gone.ObjectId);
@@ -1908,6 +1931,7 @@ public sealed partial class RemoteLayer : Node3D
     static void AttachFishingRod(Remote r, int rodItemId)
     {
         DetachFishingRod(r);
+        r.Baked?.Unbake();
         if (rodItemId > 0 && r.Visual != null && IsInstanceValid(r.Visual)) r.FishingRod = LiveFishingVisuals.AttachRod(r.Visual, out _);
     }
 

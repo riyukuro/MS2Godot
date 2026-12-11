@@ -85,7 +85,13 @@ public sealed partial class RemotePc : IHitBody, IPushBody
 
     /// <summary>PC::vfunc_33 / vfunc_35 (pc.cpp:953-954, :1074-1075): AddColorBoost on a hit of damage or push, on the body and its
     /// ridee (<see cref="PcColorBoost"/>). <see cref="PcHitFeedback.Flashes"/> says when.</summary>
-    public void HitFlash() => flash.Hit(gameTime, Visual, Ridee?.Visual);
+    public void HitFlash()
+    {
+        // the flash writes the skeleton route's materials
+        Baked?.Unbake();
+        Ridee?.Baked?.Unbake();
+        flash.Hit(gameTime, Visual, Ridee?.Visual);
+    }
 
     /// <summary>The colour flash now written to the body (1 with none).</summary>
     public float HitFlashScale => flash.Scale;
@@ -158,7 +164,8 @@ public sealed partial class RemotePc : IHitBody, IPushBody
         if (key == null) return;
         bool same = key == currentName;
         bool played = !same || restart || !Anim.IsPlaying();
-        if (played) Anim.Play(key, same ? 0 : Blend(key));
+        if (played && same) Anim.Play(key, 0);
+        else if (played) PlayBlended(key);
         if (restart) Anim.Seek(0, true);
         Anim.SpeedScale = speed;
         currentAct = -1; currentName = key;

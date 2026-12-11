@@ -58,6 +58,7 @@ public sealed partial class RemoteLayer
     void RideOn(Remote r, RideOnAction a)
     {
         if (a == null || r.Ridee != null) return;
+        r.Baked?.Unbake();   // a rider's pose is the seat's, on the skeleton route
         Mount m;
         try { m = Mount.Load(packs, builder, a.RideId, r.Gender); }
         catch (Exception ex) { GD.PushWarning($"live: riding {a.RideId} of {r.Name}: {ex.Message}"); return; }

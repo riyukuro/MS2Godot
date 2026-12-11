@@ -149,9 +149,12 @@ public sealed class AnimBake
 
     /// <summary>The bake's values with no engine call (a worker thread may run it); <see cref="Finish"/> makes its texture
     /// and meshes.</summary>
-    public static AnimBake Compute(ModelData md, IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq = -1)
+    /// <param name="restBinds">a bone no mesh is bound to gets its rest bind (the bone's World^-1, as
+    /// <see cref="ModelBuilder.BindOf"/> gives a skin with no bind of its own) rather than identity, so a mesh made for this
+    /// skeleton elsewhere (another player's worn item) maps onto the entries with one correction (RemoteBakes)</param>
+    public static AnimBake Compute(ModelData md, IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq = -1, bool restBinds = false)
     {
-        var b = new AnimBake(md);
+        var b = new AnimBake(md) { restBinds = restBinds };
         var sw = Stopwatch.StartNew();
         b.Palette();
         // a model whose rest or keys hold a value that is not a number (Basis.Scale throws on one) stays on the skeleton
@@ -257,7 +260,9 @@ public sealed class AnimBake
     int meshAt;
 
     // bake-form: begin
-    /// <summary>An entry (identity bind) for each bone no mesh is bound to, after the palette.</summary>
+    bool restBinds;
+
+    /// <summary>An entry (identity bind, or the rest bind: Compute's restBinds) for each bone no mesh is bound to, after the palette.</summary>
     void BoneEntries()
     {
         PaletteCount = Entries.Count;
@@ -265,7 +270,12 @@ public sealed class AnimBake
         Array.Fill(BoneEntry, -1);
         for (int e = 0; e < Entries.Count; e++) if (BoneEntry[Entries[e].Bone] < 0) BoneEntry[Entries[e].Bone] = e;
         for (int b = 0; b < BoneEntry.Length; b++)
-            if (BoneEntry[b] < 0) { BoneEntry[b] = Entries.Count; Entries.Add((b, Transform3D.Identity)); }
+            if (BoneEntry[b] < 0)
+            {
+                BoneEntry[b] = Entries.Count;
+                var w = Data.Bones[b].World;
+                Entries.Add((b, !restBinds || w.S == 0 ? Transform3D.Identity : ModelBuilder.ToGodot(w).AffineInverse()));
+            }
         Width = Entries.Count * 2;
     }
 
@@ -798,9 +808,24 @@ public sealed class AnimBake
         if (m is not ShaderMaterial sm) return null;
         if (bakedCopies.TryGetValue(sm, out var c)) return c;
         if (ModelBuilder.IsBakedForm(sm.Shader)) return sm;
+        c = NewBakedCopy(sm);
+        return c == null ? null : bakedCopies[sm] = c;
+    }
+
+    /// <summary><see cref="BakedCopy"/> not kept by the bake: a copy of one instance's own material (a dyed or tinted one),
+    /// which the caller disposes when the instance leaves the bake; <paramref name="m"/> itself when it is in a baked form
+    /// already, null when it is not a character or glow material.</summary>
+    public ShaderMaterial BakedCopyOwn(Material m)
+    {
+        if (m is not ShaderMaterial sm) return null;
+        return ModelBuilder.IsBakedForm(sm.Shader) ? sm : NewBakedCopy(sm);
+    }
+
+    ShaderMaterial NewBakedCopy(ShaderMaterial sm)
+    {
         var form = ModelBuilder.BakedForm(sm.Shader);
         if (form == null) return null;
-        c = MaterialCopy.Of(sm);
+        var c = MaterialCopy.Of(sm);
         c.Shader = form;
         ModelBuilder.InstanceMaterialMade(form, true);
         c.SetShaderParameter(BakeTex, Texture);
@@ -808,7 +833,7 @@ public sealed class AnimBake
         c.SetShaderParameter(BakeSpan, Span);
         c.SetShaderParameter(BakeWidth, Width);
         c.SetShaderParameter(BakeBlockRows, BlockRows);
-        return bakedCopies[sm] = c;
+        return c;
     }
 
     static readonly StringName BakeTex = "bake_tex", BakeLo = "bake_lo", BakeSpan = "bake_span", BakeWidth = "bake_width", BakeBlockRows = "bake_block_rows";
@@ -891,7 +916,7 @@ public sealed class AnimBake
     /// <summary>The model's own meshes under its skeleton. A node with a skeleton of its own hung there (a model-built effect
     /// on a bone or a dummy, there when a body moves to the bake after its build) is not the model's: its meshes carry their
     /// own model's mesh indices and stay as they are.</summary>
-    static void Collect(Node n, List<MeshInstance3D> to)
+    internal static void Collect(Node n, List<MeshInstance3D> to)
     {
         for (int i = 0; i < n.GetChildCount(); i++)
         {
@@ -1342,6 +1367,9 @@ public sealed class BakedPlayer
 
     /// <summary>The skeleton <see cref="Pose"/> poses for this instance (the bones the CPU reads).</summary>
     public void Bind(Skeleton3D sk) => posed.AddOrUpdate(sk, this);
+
+    /// <summary>The skeleton is no longer posed from a bake (its instance went back to the skeleton route).</summary>
+    public static void Unbind(Skeleton3D sk) => posed.Remove(sk);
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Skeleton3D, BakedPlayer> posed = new();
     // the clock the skeleton was last posed at; NaN after a change of the clip state (Push)

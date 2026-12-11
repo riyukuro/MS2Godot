@@ -40,7 +40,7 @@ public sealed partial class RemotePc : IEmotionBody
         Anims.Kf.TryGetValue(key, out var kf);
         bool loop = kf == null || kf.Cycle == 0;   // the clip runs by this cycle already (ClipCache)
         bool same = key == currentName;
-        Anim.Play(key, Blend(key));
+        PlayBlended(key);
         Anim.SpeedScale = 1f;
         if (same) Anim.Seek(0, true);
         currentAct = -1; currentName = key; textKeys.Restart();
