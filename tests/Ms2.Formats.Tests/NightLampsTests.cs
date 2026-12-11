@@ -261,4 +261,18 @@ public class NightLampsTests
         Assert.That(NightLamps.Emitter(lamp with { Surface = (float)sphere }, 0.01, 1f).Value.Energy, Is.EqualTo(t.Energy).Within(1e-4).Percent);
         Assert.That(NightLamps.Emitter(lamp with { Size = 0, Surface = 1000 }, 0.01, 1f), Is.Null, "no sphere, no light");
     }
+
+    [Test]
+    public void ACyclingLampJumpsWhenItGoesOutComesOnOrMovesPastItsShare()
+    {
+        var red = new System.Numerics.Vector4(100, 1, 0.1f, 0.1f);
+        var dark = new System.Numerics.Vector4(0, 0, 0, 0);
+        Assert.That(NightLamps.Jumped(red, dark), Is.True, "goes out");
+        Assert.That(NightLamps.Jumped(dark, red), Is.True, "comes on");
+        Assert.That(NightLamps.Jumped(dark, dark), Is.False, "stays out");
+        Assert.That(NightLamps.Jumped(red, red with { X = 90 }), Is.False, "a step of a slow fade");
+        Assert.That(NightLamps.Jumped(red, red with { X = 70 }), Is.True, "the fade added up past a quarter");
+        Assert.That(NightLamps.Jumped(red, red with { X = 130 }), Is.False, "a quarter of the larger, not of the old");
+        Assert.That(NightLamps.Jumped(red, new System.Numerics.Vector4(100, 0.1f, 1, 0.1f)), Is.True, "red to green at one energy");
+    }
 }

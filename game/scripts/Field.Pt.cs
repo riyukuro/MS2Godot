@@ -128,7 +128,7 @@ void sky() {
         readonly FieldLights.Copies lightCopies = new();
         Light3D[] lampNodes;
         float[] lampDims;
-        Vector4[] lampShown;
+        Vector4[] lampShown, lampSettled;
         // the lamps whose light follows their lit parts' alpha controllers (NightLamps.GlowCycle), set each frame
         int[] cycling;
         bool lit;
@@ -222,7 +222,9 @@ void sky() {
                 lampNodes ??= new Light3D[lamps.Count];
                 lampDims ??= new float[lamps.Count];
                 lampShown ??= new Vector4[lamps.Count];
-                FieldLights.MirrorLamps(lights, lamps, lampNodes, lampDims, lampShown, FrameRateClock.ShaderTime, field.ptFreezeAt);
+                lampSettled ??= new Vector4[lamps.Count];
+                FieldLights.MirrorLamps(lights, lamps, lampNodes, lampDims, lampShown, lampSettled, FrameRateClock.ShaderTime,
+                    field.ptFreezeAt);
                 if (cycling == null)
                 {
                     int n = 0;
@@ -238,13 +240,18 @@ void sky() {
         }
 
         /// <summary>The traced lights of the glowing objects whose lit parts fade on their alpha controllers (a signal's lenses,
-        /// NightLamps.GlowCycle) follow those parts at the shaders' scene time (FrameRateClock.ShaderTime), each frame.</summary>
+        /// NightLamps.GlowCycle) follow those parts at the shaders' scene time (FrameRateClock.ShaderTime), each frame. A light
+        /// that jumped (a lens going out or coming on) shortens the traced history for a few frames, so the lit ground and
+        /// the lens follow it in those frames rather than the history's full length (PtEncode.Shorten).</summary>
         void Cycle()
         {
             var lamps = field.ptLamps;
             float time = FrameRateClock.ShaderTime;
+            bool jumped = false;
             foreach (int i in cycling)
-                FieldLights.CycleLamp(lamps[i], lampNodes[i], lampDims[i], time, field.ptFreezeAt, ref lampShown[i]);
+                jumped |= FieldLights.CycleLamp(lamps[i], lampNodes[i], lampDims[i], time, field.ptFreezeAt, ref lampShown[i],
+                    ref lampSettled[i]);
+            if (jumped) encode.Shorten();
         }
 
         OmniLight3D own;

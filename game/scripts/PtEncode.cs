@@ -120,6 +120,18 @@ void main() {
     /// <summary>The most frames a moving surface point (the tracer's motion vector differs from the camera's) averages.</summary>
     const float MovingFrames = 4;
 
+    /// <summary>After a traced light jumped (<see cref="Shorten"/>): the most frames every point averages, for that many frames.
+    /// The old light then weighs 1/2 per frame (1/16 after the 4) instead of staying in the full history's 16.</summary>
+    const float ShortFrames = 2;
+    const int ShortFor = 4;
+    // frames left with the short history: set on the main thread, counted down on the render thread
+    int shortLeft;
+
+    /// <summary>A traced light jumped (a lens went out or came on, FieldLights.CycleLamp): the next <see cref="ShortFor"/>
+    /// traced frames average at most <see cref="ShortFrames"/> frames, so the light follows in those frames rather than
+    /// over the history's length (16 frames, its time the frame rate's). Main thread.</summary>
+    public void Shorten() => System.Threading.Volatile.Write(ref shortLeft, ShortFor);
+
     const int Floats = 16 * 3 + 4 * 7;
     RenderingDevice rd;
     readonly Rid[] shaders = new Rid[2], pipes = new Rid[2], hist = new Rid[2], dist = new Rid[2];
@@ -343,11 +355,14 @@ void main() {
         frame[72] = restart || !wasActive || !havePrev ? 1 : 0;
         restart = false;
         if (frame[72] > 0) System.Threading.Interlocked.Increment(ref Restarts);
-        frame[73] = MaxFrames;
+        int left = System.Threading.Volatile.Read(ref shortLeft);
+        // a set from the main thread between the read and the count down wins (the count starts again)
+        if (left > 0) System.Threading.Interlocked.CompareExchange(ref shortLeft, left - 1, left);
+        frame[73] = left > 0 ? ShortFrames : MaxFrames;
         frame[74] = Brightest;
         // the tracer makes the buffer (it writes it each traced frame)
         var velocity = buffers.GetVelocityTexture(false);
-        frame[75] = velocity.IsValid ? MovingFrames : 0;
+        frame[75] = velocity.IsValid ? (left > 0 ? Math.Min(MovingFrames, ShortFrames) : MovingFrames) : 0;
         Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
         rd.BufferUpdate(ubo, 0, (uint)frameBytes.Length, frameBytes);
         Run(1, size, UniformSet(1, color, buffers.GetDepthLayer(0, false), velocity));
