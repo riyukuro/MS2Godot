@@ -31,6 +31,33 @@ public class PathInterpolatorTests
 
     static double Dist(Vec3 a, Vec3 b) { var d = a - b; return Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z); }
 
+    /// <summary>Every model placed in a field (an xblock entity's NifAsset) by its asset id: where it resolves, how many
+    /// entities place it and on which maps.</summary>
+    internal static Dictionary<string, (string archive, string entry, int entities, SortedSet<string> maps)> FieldModels(PackSet packs)
+    {
+        var flats = new FlatLibrary(packs);
+        var assets = new AssetIndex(packs);
+        var models = new Dictionary<string, (string archive, string entry, int entities, SortedSet<string> maps)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var x in packs.List(XBlock.Archive))
+        {
+            if (!x.StartsWith("xblock/", StringComparison.OrdinalIgnoreCase) || !x.EndsWith(".xblock", StringComparison.OrdinalIgnoreCase)) continue;
+            string map = Path.GetFileNameWithoutExtension(x);
+            foreach (var e in FieldMap.Load(packs, flats, map).Entities)
+            {
+                var llid = e.Get("NifAsset");
+                if (string.IsNullOrEmpty(llid)) continue;
+                if (!models.TryGetValue(llid, out var m))
+                {
+                    var (archive, entry) = assets.Resolve(llid);
+                    m = (archive, entry, 0, new SortedSet<string>(StringComparer.Ordinal));
+                }
+                m.maps.Add(map);
+                models[llid] = (m.archive, m.entry, m.entities + 1, m.maps);
+            }
+        }
+        return models;
+    }
+
     [GameData]
     [DataCase("MS2_DATA")]
     [DataCase("MS2_GMS2_DATA")]
@@ -44,8 +71,9 @@ public class PathInterpolatorTests
         var paths = PathControllers(nif).ToList();
         Assert.That(paths, Has.Count.EqualTo(3), "three butterflies, each on its own path");
 
-        // the route a field EffectMesh plays by (EffectScene node channels) has them
+        // the route a field EffectMesh plays by (EffectScene node channels) and the prop route (FromControllers) both have them
         var scene = EffectScene.Load(nif);
+        var props = KfAnimation.FromControllers(nif);
         foreach (var (target, ctl, ip) in paths)
         {
             string name = nif.NodeName(target);
@@ -54,6 +82,7 @@ public class PathInterpolatorTests
             Assert.That(ch.T, Is.Not.Null, name);
             Assert.That(ch.R, Is.Not.Null, $"{name}: FOLLOW (flags 0x70) turns the node along the path");
             Assert.That(scene.Nodes[scene.NodeOfBlock[target]].Anim?.T, Is.Not.Null, $"{name}: effect runtime");
+            Assert.That(props.Channels.ContainsKey(name), $"{name}: prop route");
 
             // percent 0 is the first path key (GetPercentLoc :385-391)
             var keys = nif.Blocks[(int)ip.Int("Path Data")].Struct("Data").Structs("Keys");
@@ -87,6 +116,61 @@ public class PathInterpolatorTests
     }
 
     /// <summary>
+    /// The prop route (FieldProps bakes KfAnimation.FromControllers into one clip over the longest controller): the
+    /// ks_npc butterflies and dragonfly beat their wings on 0.33-0.4 s controllers under a 10-10.4 s flight path. Each
+    /// looping controller cycles on its own span, so the wings still beat at any point of the flight.
+    /// </summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void PropWingsKeepBeatingThroughTheFlight(string env)
+    {
+        var dir = DataSets.DirOf(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        var spec = new NifSpec(NifEnv.NifXml());
+        foreach (var entry in new[] { "common/etc/ks_npc_butterfly_a01.nif", "common/etc/ks_npc_butterfly_b01.nif", "common/etc/ks_npc_dragonfly_a02.nif" })
+        {
+            var nif = NifFile.Load(spec, packs.Read("Resource/Model/Map", entry));
+            var anim = KfAnimation.FromControllers(nif);
+            Assert.That(anim, Is.Not.Null, entry);
+            Assert.That(anim.Duration, Is.GreaterThan(9.9), $"{entry}: one clip over the flight path");
+            int wings = 0;
+            foreach (var c in nif.Blocks)
+            {
+                if (c.Type != "NiTransformController") continue;
+                var tc = TimeCtl.Of(c);
+                if (tc.Cycle != 0 || tc.Stop - tc.Start > 1) continue;
+                string name = nif.NodeName((int)c.Int("Target"));
+                if (!anim.Channels.TryGetValue(name, out var ch)) continue;
+                tc.Freq = tc.Freq <= 0 ? 1 : tc.Freq;
+                // one beat in the clip: the controller's span at the speed that fits whole beats in the clip
+                double span = (tc.Stop - tc.Start) / tc.Freq / KfAnimation.ClipFitOf(tc, anim.Duration);
+                // how far the node gets from its pose at time a within one beat after a
+                double Beat(double a)
+                {
+                    double far = 0;
+                    for (int k = 1; k < 8; k++)
+                    {
+                        double b = a + span * k / 8;
+                        if (ch.T != null) far = Math.Max(far, Dist(ch.T(a), ch.T(b)));
+                        if (ch.R != null) far = Math.Max(far, 1 - Math.Abs(ch.R(a).Dot(ch.R(b))));
+                    }
+                    return far;
+                }
+                double first = Beat(0);
+                if (first < 1e-3) continue;   // a helper node held still
+                wings++;
+                // late in the flight the wing still moves through the beat, and a beat later it is where it was
+                Assert.That(Beat(5), Is.GreaterThan(first * 0.1), $"{entry} {name}: beats at 5 s");
+                if (ch.R != null) Assert.That(1 - Math.Abs(ch.R(5.1).Dot(ch.R(5.1 + span))), Is.LessThan(1e-6), $"{entry} {name}: one beat per {span:0.###} s");
+                if (ch.T != null) Assert.That(Dist(ch.T(5.1), ch.T(5.1 + span)), Is.LessThan(1e-3), $"{entry} {name}: one beat per {span:0.###} s");
+            }
+            Assert.That(wings, Is.GreaterThan(0), entry);
+        }
+    }
+
+    /// <summary>
     /// Whole list: every model placed in a field (an xblock entity's NifAsset) with a node on an NiPathInterpolator, every
     /// such path sampled at 30 Hz over its controller's loop: finite, and the node moves.
     /// </summary>
@@ -99,26 +183,7 @@ public class PathInterpolatorTests
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
-        var flats = new FlatLibrary(packs);
-        var assets = new AssetIndex(packs);
-        var models = new Dictionary<string, (string archive, string entry, int entities, SortedSet<string> maps)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var x in packs.List(XBlock.Archive))
-        {
-            if (!x.StartsWith("xblock/", StringComparison.OrdinalIgnoreCase) || !x.EndsWith(".xblock", StringComparison.OrdinalIgnoreCase)) continue;
-            string map = Path.GetFileNameWithoutExtension(x);
-            foreach (var e in FieldMap.Load(packs, flats, map).Entities)
-            {
-                var llid = e.Get("NifAsset");
-                if (string.IsNullOrEmpty(llid)) continue;
-                if (!models.TryGetValue(llid, out var m))
-                {
-                    var (archive, entry) = assets.Resolve(llid);
-                    m = (archive, entry, 0, new SortedSet<string>(StringComparer.Ordinal));
-                }
-                m.maps.Add(map);
-                models[llid] = (m.archive, m.entry, m.entities + 1, m.maps);
-            }
-        }
+        var models = FieldModels(packs);
 
         int files = 0, paths = 0, entities = 0, follow = 0;
         var maps = new SortedSet<string>(StringComparer.Ordinal);

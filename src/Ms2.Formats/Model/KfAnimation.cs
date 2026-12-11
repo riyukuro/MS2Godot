@@ -793,39 +793,63 @@ public sealed class KfAnimation
 
     /// <summary>
     /// The transform controllers stored in a model NIF (NiTransformController on its nodes, as on flags, wheels and
-    /// effect meshes) as one sequence: the node name -> channel, timed from the earliest controller start to the latest
-    /// stop. Returns null when the NIF has no keyed transform controller. Frequency and phase are applied per channel.
+    /// effect meshes; keyed or path interpolators) as one sequence: the node name -> channel, timed from the earliest
+    /// controller start to the latest stop. Returns null when the NIF has no keyed transform controller. Frequency and phase
+    /// are applied per channel.
+    /// <para>
+    /// Each controller keeps its own time, as the effect runtime's <see cref="TimeCtl.Local"/> does
+    /// (NiTimeController::ComputeScaledTime): a looping or reversing controller shorter than the sequence cycles on its own
+    /// span (the ks_npc butterflies' and dragonfly's 0.33-0.4 s wing beats under their 10-10.4 s flight paths, the flying
+    /// birds' 0.6 s wings under a 28.6 s tail), and a clamped one holds its last key. One clip plays all of them, so when
+    /// the sequence loops, its length is the merged span times the smallest <see cref="ClipSpans"/> count (up to
+    /// <see cref="MaxClipSpans"/>, <see cref="MaxClipSeconds"/>) that fits whole cycles of every looping controller within
+    /// <see cref="ClipFit"/> of its speed (else the closest), and each looping controller runs the whole count of cycles
+    /// nearest to its own in that length: at the clip's loop each controller steps from its last key to its first, as its
+    /// own loop does, and nothing else jumps.
+    /// </para>
     /// </summary>
     public static KfAnimation FromControllers(NifFile nif)
     {
         var B = nif.Blocks;
-        var ctrls = new List<(NifStruct c, string target, bool mesh)>();
+        var ctrls = new List<(NifStruct c, string target, bool mesh, TimeCtl tc)>();
         foreach (var c in B)
         {
             if (c.Type != "NiTransformController" || !c.Has("Target")) continue;
             long ti = c.Int("Target"), ii = c.IntOr("Interpolator", -1);
-            if (ti < 0 || ii < 0 || B[(int)ii].Type != "NiTransformInterpolator") continue;
-            if (B[(int)ii].IntOr("Data", -1) < 0) continue;                // a constant pose, nothing moves
+            if (ti < 0 || ii < 0) continue;
+            var it = B[(int)ii].Type;
+            if (it == "NiTransformInterpolator") { if (B[(int)ii].IntOr("Data", -1) < 0) continue; }   // a constant pose, nothing moves
+            else if (it != "NiPathInterpolator") continue;
             var name = nif.NodeName((int)ti);
             if (string.IsNullOrEmpty(name)) continue;
-            ctrls.Add((c, name, B[(int)ti].Type != "NiNode"));
+            var tc = TimeCtl.Of(c);
+            if (tc.Freq <= 0) tc.Freq = 1;
+            ctrls.Add((c, name, B[(int)ti].Type != "NiNode", tc));
         }
         if (ctrls.Count == 0) return null;
-        double start = ctrls.Min(x => (double)x.c.Float("Start Time")), stop = ctrls.Max(x => (double)x.c.Float("Stop Time"));
-        var anim = new KfAnimation { Name = "controllers", Duration = Math.Max(stop - start, 1.0 / 30) };
-        anim.Cycle = (int)((ctrls[0].c.IntOr("Flags", 8) >> 1) & 3);
-        foreach (var (c, target, mesh) in ctrls)
+        double start = ctrls.Min(x => x.tc.Start), stop = ctrls.Max(x => x.tc.Stop), span = stop - start;
+        var anim = new KfAnimation { Name = "controllers" };
+        anim.Cycle = ctrls[0].tc.Cycle;
+        bool Short(TimeCtl t) => t.Cycle != 2 && t.Stop - t.Start < span - 1e-4;
+        int k = anim.Cycle == 0 ? ClipSpans(span, ctrls.Where(x => Short(x.tc)).Select(x => x.tc)) : 1;
+        double len = k * span;
+        anim.Duration = Math.Max(len, 1.0 / 30);
+        foreach (var (c, target, mesh, tc) in ctrls)
         {
             var ip = B[(int)c.Int("Interpolator")];
             var ch = new KfChannel();
-            KeyedChannel(B, ip.Struct("Transform"), ip.Int("Data"), ch, true, true, true);
-            double freq = c.Float("Frequency"), phase = c.Float("Phase");
-            if (freq <= 0) freq = 1;
-            // the key time for sequence time u (from the earliest start): (u + start) * frequency + phase
-            if (freq != 1 || phase != 0 || start != 0)
+            if (ip.Type == "NiPathInterpolator") ch = ChannelOf(nif, ip) ?? ch;
+            else KeyedChannel(B, ip.Struct("Transform"), ip.Int("Data"), ch, true, true, true);
+            double freq = tc.Freq, phase = tc.Phase;
+            // the key time for sequence time u (from the earliest start): (u + start) * frequency + phase, which a clamped
+            // controller's key sampling holds at its ends; a looping one cycles on its own span (in a clip longer than one
+            // merged span every looping one does), at the speed that fits whole cycles in the clip when the clip loops
+            bool wrap = Short(tc) || (k > 1 && tc.Cycle != 2);
+            double g = wrap && anim.Cycle == 0 ? ClipFitOf(tc, len) : 1;
+            if (wrap || freq != 1 || phase != 0 || start != 0)
             {
                 var (t0, r0, s0) = (ch.T, ch.R, ch.S);
-                double Map(double u) => (u + start) * freq + phase;
+                double Map(double u) => wrap ? tc.Local(start + u * g) : (u + start) * freq + phase;
                 if (t0 != null) ch.T = u => t0(Map(u));
                 if (r0 != null) ch.R = u => r0(Map(u));
                 if (s0 != null) ch.S = u => s0(Map(u));
@@ -835,5 +859,40 @@ public sealed class KfAnimation
             if (mesh) anim.MeshTargets.Add(target);
         }
         return anim.Channels.Count == 0 ? null : anim;
+    }
+
+    /// <summary>The longest a controllers clip grows to fit its looping controllers' cycles: merged spans and seconds (one
+    /// merged span is always allowed).</summary>
+    public const int MaxClipSpans = 8;
+    public const double MaxClipSeconds = 60;
+    /// <summary>The speed change a looping controller may take to run whole cycles in its clip.</summary>
+    public const double ClipFit = 0.02;
+
+    /// <summary>A looping controller's speed factor in a clip of <paramref name="len"/> seconds: its whole cycle count nearest
+    /// to the one it would run (at least one) over the count it would run.</summary>
+    public static double ClipFitOf(TimeCtl tc, double len)
+    {
+        double period = (tc.Stop - tc.Start) * (tc.Cycle == 1 ? 2 : 1);
+        if (period <= 1e-9 || len <= 0) return 1;
+        double cycles = tc.Freq * len / period;
+        return Math.Max(1, Math.Round(cycles)) / cycles;
+    }
+
+    /// <summary>How many merged spans a looping controllers clip runs: the fewest whose length fits every looping controller
+    /// shorter than the span within <see cref="ClipFit"/> of its speed, else the count with the smallest largest change.</summary>
+    public static int ClipSpans(double span, IEnumerable<TimeCtl> loops)
+    {
+        var list = loops.ToList();
+        if (list.Count == 0 || span <= 0) return 1;
+        int best = 1;
+        double bestErr = double.MaxValue;
+        for (int k = 1; k <= MaxClipSpans && (k == 1 || k * span <= MaxClipSeconds); k++)
+        {
+            double err = 0;
+            foreach (var t in list) err = Math.Max(err, Math.Abs(ClipFitOf(t, k * span) - 1));
+            if (err <= ClipFit) return k;
+            if (err < bestErr - 1e-9) (best, bestErr) = (k, err);
+        }
+        return best;
     }
 }
