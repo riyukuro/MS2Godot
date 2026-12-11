@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Cache;
@@ -105,20 +104,18 @@ public sealed partial class RemoteBakes : Node
         this.builder = builder;
         spec = builder.Spec;
         (store, config, build) = NpcBakes.Where(packs, spec, "Character");
-        // the bodies' setup keys and seen keys, read at the field's load on threads of their own (not queued behind the
-        // field's pool work, which a first spawn would wait on): the first spawn takes them made
+        // the bodies' setup keys and seen keys, read on workers at the field's load: the first spawn takes them made.
+        // Pool workers, not threads of their own (TaskCreationOptions.LongRunning): with those started here, at the field
+        // load, the perf gate's first skill dialog open (after the load) read its largest atlas on the main thread
+        // (+5.2 MB there) in 3 of 3 runs; with pool workers in none of 3, as on main
         baseWork = new Task<BaseSet>[2];
         for (byte i = 0; i < 2; i++)
         {
             byte gender = i;
-            baseWork[i] = Task.Factory.StartNew(() => BaseOfDir(gender, gender == 0 ? "male" : "female"), CancellationToken.None, Own, TaskScheduler.Default);
+            baseWork[i] = Task.Run(() => BaseOfDir(gender, gender == 0 ? "male" : "female"));
         }
-        Task.Factory.StartNew(PrepareCode, CancellationToken.None, Own, TaskScheduler.Default);
+        Task.Run(PrepareCode);
     }
-
-    /// <summary>The bake's work on a thread of its own: the field load's pool queue is full of the effect, sound and cast
-    /// reads, and the spawn's frames wait on this work (the keys, the bake read).</summary>
-    const TaskCreationOptions Own = TaskCreationOptions.LongRunning;
 
     /// <summary>
     /// The bake's code compiled on a worker at the field's load (worker thread): the first spawn's frames would
@@ -382,14 +379,14 @@ public sealed partial class RemoteBakes : Node
         clips.CopyTo(g.FreeTodo, 0);
         b.Building = g;
         var md = b.Md; string dir = b.Dir;
-        g.Work = Task.Factory.StartNew(() =>
+        g.Work = Task.Run(() =>
         {
             AnimBake r = null;
             try { r = Cached(b.Gender, g, md) ?? BakeNow(b.Gender, g, md, dir); }
             catch (Exception e) { EngineCalls.Warn($"pc bake {b.Gender}: {e.Message}"); }
             lock (EngineCalls.Gate) if (!EngineCalls.Closed) r?.Prepare();
             return r;
-        }, CancellationToken.None, Own, TaskScheduler.Default);
+        });
     }
 
     /// <summary>The bake of the generation's keys as the cache holds it, null when it holds none. Worker thread; the

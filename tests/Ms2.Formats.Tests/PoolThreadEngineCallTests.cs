@@ -116,7 +116,7 @@ public class PoolThreadEngineCallTests
             "an other player's body keys at the field's load, one thread per body: the action table's names (ActionAnims.TableKeys, " +
             "the table built under its PackSet's lock), the weapon actions and skill motions (PackSet reads and Exists, SkillTable), " +
             "the seen keys (CacheStore read); the main thread reads the set only through the task's Result"),
-        new("net/RemoteBakes.cs", "Task.Factory.StartNew(PrepareCode", null,
+        new("net/RemoteBakes.cs", "Task.Run(PrepareCode", null,
             "the bake's methods compiled ahead of the first spawn (RuntimeHelpers.PrepareMethod only, no call of them; the type's " +
             "static constructor already ran on the main thread)"),
         new("net/RemoteBakes.Setup.cs", "Parallel.For(0, 2, gender =>", null,
