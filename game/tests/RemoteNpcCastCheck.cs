@@ -100,12 +100,14 @@ public partial class RemoteNpcCastCheck : Node3D
 
         // the same sequence again a while later: from its start
         // (the sequence's own position is waited for: its pose starts a load frame after the cast, in which the layer clock has
-        // already run on, so a wait on the clock alone left the position at 0.28-0.31 s of the 0.333 s clip, at the check's edge)
+        // already run on, so a wait on the clock alone left the position at 0.28-0.31 s of the 0.333 s clip, at the check's edge;
+        // and a point well inside the clip, 0.15 s: a frame of 40 ms plays 0.07 s of it at the sequence speed 1.8, and the wait
+        // for 0.3 s stepped over the clip's end, to its queued Idle_A, on a frame that long)
         // (and taken on the cast's own clip: once the one-shot ends, Play's queued Idle_A runs, and a sample of the idle would let
         // the cast below start from 0 whatever the same-sequence rule does)
         string castClip = Playing(obj);
         float t0 = npcs.Now;
-        while (Position(obj) <= 0.3f && Playing(obj) == castClip && npcs.Now - t0 < 3f) await Frame();
+        while (Position(obj) <= 0.15f && Playing(obj) == castClip && npcs.Now - t0 < 3f) await Frame();
         float before = Position(obj);
         string beforeClip = Playing(obj);
         // a Stat packet's attack speed 250, sequence speed 0.8
@@ -116,11 +118,13 @@ public partial class RemoteNpcCastCheck : Node3D
         float after = Position(obj);
         Check(Mathf.Abs(s - 2f) < 1e-4f, $"attack speed 250, sequence speed 0.8 played at {s}, not 2");
         Check(!string.IsNullOrEmpty(castClip) && beforeClip == castClip, $"the sample before the second cast was taken on {beforeClip}, not the cast's clip {castClip}");
-        Check(before > 0.3f && after >= 0 && after < before - 0.2f, $"the same sequence cast again went on at {after:0.000} s (was {before:0.000} s), not from its start");
+        Check(before > 0.15f && after >= 0 && after < before - 0.05f, $"the same sequence cast again went on at {after:0.000} s (was {before:0.000} s), not from its start");
 
         // the same cast (uid and motion) once more: already recorded, so no state entry and no play; the sequence goes on
+        // (the sequence's own position is waited for, as above: the clip is 0.333 s long and a wait on the layer clock plus a slow
+        // frame ran it past its end into the queued Idle_A, whose position is 0)
         float d0 = npcs.Now;
-        while (npcs.Now - d0 < 0.1f) await Frame();
+        while (Position(obj) <= 0.05f && Playing(obj) == castClip && npcs.Now - d0 < 3f) await Frame();
         float dupBefore = Position(obj);
         Cast(obj, 602, 1);
         await Frame();

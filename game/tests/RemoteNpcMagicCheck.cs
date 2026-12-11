@@ -269,7 +269,7 @@ public partial class RemoteNpcMagicCheck : Node3D
             return ((double)bytes / StressFrames, maxBytes, ms / StressFrames, maxMs, magics, frameMs, allocating);
         }
         var idle = await Measure();
-        var far = new System.Numerics.Vector3(0, -3000, 0);
+        var far = new System.Numerics.Vector3(0, -12000, 0);
         Add(A, TargetNpc, far);
         Add(B, TargetNpc, far + new System.Numerics.Vector3(400, 0, 0));
         for (int o = 0; o < StressOwners; o++)
