@@ -627,8 +627,10 @@ public sealed class CubeCraftState
     /// Before the move the craft's current cell is checked again (FUN_1410ae380 on m_ptCell, :1568-1573) and a changed
     /// m_nCheck makes the guide again (CreateGuide, the other look).
     /// A placed cube's rotate answer turns over 200 ms in the field (<see cref="CubeTurns"/>). STILL-OPEN: the move sound
-    /// (PlaySystemSound(DAT_143acf6c0), :1585-1586) and the guide's own yaw blend on m_tRotate (:1590-1606), whose Start
-    /// is in no recovered function (only Reset, :299 and :1605).
+    /// (PlaySystemSound(DAT_143acf6c0), :1585-1586). The guide's own yaw blend on m_tRotate (:1590-1606) is never started: the
+    /// timer is only reset (:299, :1605) and read, no function of the exe writes the timer at +0xe0 or m_fRotFrom/m_fRotTo
+    /// (+0x118/+0x11c) of the craft (the decompiled craft unit and every other unit were searched), so the yaw is always the
+    /// snapped target yaw and there is nothing to show.
     /// </summary>
     public void Update()
     {
