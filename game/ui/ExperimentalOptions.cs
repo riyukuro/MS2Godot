@@ -16,10 +16,14 @@ public sealed class ExperimentalOptions : IExperimentalStore
 {
     /// <summary>The GPU can run the path tracer: ray tracing pipelines and ray queries on an NVIDIA GPU (the test
     /// PathTracer makes, with the engine switch taken as on).</summary>
-    public Func<bool> PathTracingDevice = () =>
-        PtGate.Refusal(true, () => PathTracer.DeviceOk, RenderingServer.GetVideoAdapterVendor) == null;
+    public Func<bool> PathTracingDevice = PathTracingDeviceOk;
     /// <summary>The GPU has ray queries (the RT shadow and AO passes' test).</summary>
     public Func<bool> RayQueryDevice = RtSunShadow.DeviceHasRayQuery;
+
+    // a method, not a lambda in the field's initializer: the lambda's compiler-made class was compiled when the
+    // dialog first opened and made this store, before the probe is ever asked
+    static bool PathTracingDeviceOk() =>
+        PtGate.Refusal(true, () => PathTracer.DeviceOk, RenderingServer.GetVideoAdapterVendor) == null;
 
     static string Env(string key) => key switch
     {
