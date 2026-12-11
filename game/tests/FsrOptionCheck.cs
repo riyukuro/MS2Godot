@@ -27,7 +27,7 @@ public partial class FsrOptionCheck : Node
         foreach (var (text, scale) in new[]
         {
             ("off", 1f), ("Off", 1f), ("", 1f), ("quality", FsrScaling.Quality), ("BALANCED", FsrScaling.Balanced),
-            ("performance", 0.5f), ("ultra", 1f / 3f), ("0.6", 0.6f),
+            ("performance", 0.5f), ("ultra", 1f / 3f), ("0.6", 0.6f), ("0.99995", 1f),
         })
         {
             var before = Settings.LastUnknownLine;

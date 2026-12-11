@@ -72,7 +72,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         cfg.Load(Settings.UserConfig);   // a missing file starts empty
         foreach (var (key, on) in values)
         {
-            // fsr stores a mode, not a flag: the mode in force when it stays on (a changed row was switched), else quality / off
+            // fsr stores a mode, not a flag. Only a switched row is saved: switched on writes quality, switched off writes off.
+            // A row that stays checked is not written, so a mode the file names (performance...) is kept.
             if (key == "fsr") cfg.SetValue("render", key, on ? FsrScaling.Name(FsrScaling.Quality) : "off");
             else cfg.SetValue("render", key, on);
             Set(key, on);

@@ -38,13 +38,22 @@ public class FsrScalingTests
     [TestCase("bogus")]
     [TestCase("true")]
     [TestCase("1.5")]      // above 1 is not a reduction
-    [TestCase("0.1")]      // below the engine's 0.25
+    [TestCase("0.1")]      // below the setting's 0.25
     [TestCase("-1")]
     [TestCase("nan")]
     public void UnknownValueIsOffAndNotKnown(string value)
     {
         Assert.That(FsrScaling.Parse(value, out var known), Is.EqualTo(1f));
         Assert.That(known, Is.False);
+    }
+
+    [TestCase("0.99995")]   // within the engine's 1e-4 of 1: it runs at exactly 1, so it is off
+    public void NearOneIsOffAndKnown(string value)
+    {
+        Assert.That(FsrScaling.Parse(value, out var known), Is.EqualTo(1f));
+        Assert.That(known, Is.True);
+        Assert.That(FsrScaling.IsOn(0.99995f), Is.False);
+        Assert.That(FsrScaling.IsOn(0.9998f), Is.True);
     }
 
     [Test]

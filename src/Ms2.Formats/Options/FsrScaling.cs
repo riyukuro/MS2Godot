@@ -17,7 +17,10 @@ public static class FsrScaling
     public const float Performance = 0.5f;
     public const float Ultra = 1f / 3f;
 
-    /// <summary>The engine's smallest 3D scale.</summary>
+    /// <summary>The engine runs a spatial scale within this of 1 as exactly 1 (no reduction, no FSR).</summary>
+    const float NearOne = 1e-4f;
+
+    /// <summary>The smallest scale the setting accepts (the engine itself goes down to 0.1).</summary>
     public const float MinScale = 0.25f;
 
     /// <summary>AMD's default sharpening, which the engine's FSR sharpness shares (0 sharpest, halves per whole number, up to 2).</summary>
@@ -39,7 +42,7 @@ public static class FsrScaling
             case "ultra": return Ultra;
         }
         if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s >= MinScale && s <= 1f)
-            return s;
+            return s > 1f - NearOne ? Off : s;   // the engine treats a scale this close to 1 as exactly 1
         known = false;
         return Off;
     }
@@ -58,7 +61,7 @@ public static class FsrScaling
     }
 
     /// <summary>The scale reduces the render size, so the engine's FSR runs.</summary>
-    public static bool IsOn(float scale) => scale < 1f;
+    public static bool IsOn(float scale) => scale <= 1f - NearOne;
 
     /// <summary>The value written for a scale: the mode name when it is one, else the number.</summary>
     public static string Name(float scale)
