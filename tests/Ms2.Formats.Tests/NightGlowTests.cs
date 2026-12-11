@@ -245,7 +245,7 @@ public class NightGlowTests
         var rows = new List<(int Id, bool Cycle, int Lamps, int Glows, int Free)>();
         foreach (var x in FieldData.Document(packs).Root!.Elements("fieldData"))
         {
-            var fd = FieldData.FromEntry(x);
+            var fd = FieldData.FromEntry(packs, x);
             if (fd?.XBlock == null) continue;
             string bg;
             FieldMap map;
