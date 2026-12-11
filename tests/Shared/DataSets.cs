@@ -67,6 +67,19 @@ public static class DataSets
         return d;
     }
 
+    /// <summary>For a test of what the KMS data holds: ignored when the KMS slot (MS2_DATA) names the same folder as the GMS2 slot
+    /// (MS2_GMS2_DATA), the "GMS2 env" some runs use. Its expectations are KMS rows, tables or files that GMS2 data does not have, and the
+    /// GMS2 build of the same fixture covers that data. A no-op in the GMS2 build and when the two slots differ.</summary>
+    public static void IgnoreWhenKmsSlotHoldsGms2Data(string reason)
+    {
+        if (Name != All[0].Name) return;
+        var kms = Environment.GetEnvironmentVariable(All[0].Var);
+        var gms2 = Environment.GetEnvironmentVariable(All[1].Var);
+        if (string.IsNullOrEmpty(kms) || string.IsNullOrEmpty(gms2)) return;
+        static string Full(string d) => Path.GetFullPath(d).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(Full(kms), Full(gms2), StringComparison.Ordinal)) Assert.Ignore($"{reason} (MS2_DATA holds the GMS2 data)");
+    }
+
     static readonly object readersLock = new();
 
     static Exception NotADataTest()
