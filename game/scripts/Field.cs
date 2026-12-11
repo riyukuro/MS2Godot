@@ -318,7 +318,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             }
             // the raster's lamp lights (the cycle's, not the tracer's: it lights the lamps itself): each pixel takes the lamps
             // nearest it (LampGrid), the field's draws none of the night lamp rows; set after the lights (FieldLights.SetLamps)
-            lampGrid = dayNightHere && !traced && fb.Lamps != null ? FieldLights.LampsFor(fb.Lights, fb.Lamps) : null;
+            lampGrid = dayNightHere && !traced && fb.Lamps != null ? FieldLights.LampsFor(fb.Lights, fb.Lamps, fb.FreezeAt) : null;
             if (lampGrid != null)
             {
                 fb.Lights.LampsByGrid = lampGrid.Lights.Count > 0;
@@ -2201,6 +2201,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         Ui.PerfLog.Frame("field");                 // MS2_PERF: frame time and draw calls also without the HUD
         if (dayNightOn) StepDayNight(delta);
+        if (lampGrid != null) FieldLights.CycleLamps(lampGrid, FrameRateClock.ShaderTime);
         StepReactionDoors();
         if (devBreakables != null)
         {

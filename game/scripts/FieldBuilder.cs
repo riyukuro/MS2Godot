@@ -613,7 +613,7 @@ public sealed partial class FieldBuilder
     // (weighted by lit share and size), reaching by their size; null when none is lit enough. When the shaders fade one of
     // its lit parts on its alpha controller, the parts too (NightLamps.GlowCycle, the path tracer's light; frozen: a static
     // entity's controllers, held at the build's time; litParts: the parts the light comes from; traced: for the path tracer;
-    // with the cycle (DayNight) the emission and surface too, for the raster's lamp grid; else no emit, surface or cycle)
+    // with the cycle (DayNight) the emission, surface and parts' cycle too, for the raster's lamp grid; else none of them)
     NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale, bool frozen, bool traced, out List<ModelMesh> litParts)
     {
         litParts = new List<ModelMesh>();
@@ -644,11 +644,11 @@ public sealed partial class FieldBuilder
         if (colour == null) return null;
         var at = xf * centre;
         if (!traced && !DayNight) return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale);
-        // the raster's lamp light (LampGrid, with the cycle) takes the emission and surface only, all parts lit
-        var parts = traced ? new List<NightLamps.GlowCycle.Part>() : null;
+        // the raster's lamp light (LampGrid, with the cycle) takes the emission, surface and parts' cycle, not the lit meshes
+        var parts = new List<NightLamps.GlowCycle.Part>();
         var emit = PartsEmit(me, m => NightGlow.LightTexture(m) != null, scale, out var surface, parts, traced ? litParts : null, traced);
         return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale, emit,
-            traced ? NightLamps.GlowCycle.Of(parts, frozen) : null, surface);
+            NightLamps.GlowCycle.Of(parts, frozen), surface);
     }
 
     // what a model's lit parts (those passing part) emit at full night, linear rgb: each part's mean emitted radiance

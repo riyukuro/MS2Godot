@@ -136,16 +136,21 @@ public static class FieldLights
 
     /// <summary>The raster lamp grid of the field's lamps and glowing objects the field's own lights leave
     /// (<see cref="NightLamps.Free"/>): built before the field's draws, which then take no night lamp rows
-    /// (<see cref="FieldLightSet.LampsByGrid"/>).</summary>
-    public static LampGrid LampsFor(FieldLightSet set, System.Collections.Generic.IReadOnlyList<NightLamps.Lamp> lamps) =>
-        LampGrid.Build(NightLamps.Free(set, lamps ?? Array.Empty<NightLamps.Lamp>()));
+    /// (<see cref="FieldLightSet.LampsByGrid"/>). <paramref name="frozenAt"/>: a static entity's controllers' held time
+    /// (FieldBuilder.FreezeAt).</summary>
+    public static LampGrid LampsFor(FieldLightSet set, System.Collections.Generic.IReadOnlyList<NightLamps.Lamp> lamps, float frozenAt) =>
+        LampGrid.Build(NightLamps.Free(set, lamps ?? Array.Empty<NightLamps.Lamp>()), frozenAt);
 
     /// <summary>Sets the raster's lamp lights to <paramref name="grid"/> (null or none: off), once per field after
     /// <see cref="Add"/>: the lamp table (a column a lamp, two rows) and the grid as textures, the grid's place. Their
-    /// strength follows the night share (<see cref="SetDayNight"/>); nothing is set per frame.</summary>
+    /// strength follows the night share (<see cref="SetDayNight"/>); per frame only a cycling lamp's texel, when it
+    /// changed (<see cref="CycleLamps"/>).</summary>
     public static void SetLamps(LampGrid grid)
     {
         lampsOn = grid != null && grid.Lights.Count > 0;
+        lampsShown = lampsOn ? grid : null;
+        lampTable = null;
+        lampTableTexture = null;
         if (lampsOn)
         {
             int n = grid.Lights.Count;
@@ -159,12 +164,38 @@ public static class FieldLights
             }
             var bytes = new byte[table.Length * 4];
             Buffer.BlockCopy(table, 0, bytes, 0, bytes.Length);
-            RenderingServer.GlobalShaderParameterSet(lampTableName, ImageTexture.CreateFromImage(Image.CreateFromData(n, 2, false, Image.Format.Rgbaf, bytes)));
+            lampTable = Image.CreateFromData(n, 2, false, Image.Format.Rgbaf, bytes);
+            lampTableTexture = ImageTexture.CreateFromImage(lampTable);
+            RenderingServer.GlobalShaderParameterSet(lampTableName, lampTableTexture);
             RenderingServer.GlobalShaderParameterSet(lampGridName,
                 ImageTexture.CreateFromImage(Image.CreateFromData(grid.Nx, grid.Nz, false, Image.Format.Rgba8, grid.Cells)));
             RenderingServer.GlobalShaderParameterSet(lampCellsName, new Vector3(grid.X0, grid.Z0, 1f / grid.Cell));
         }
         PublishLampDim();
+    }
+
+    static LampGrid lampsShown;
+    static Image lampTable;
+    static ImageTexture lampTableTexture;
+
+    /// <summary>The raster lamp lights whose lit parts fade on their controllers (<see cref="LampGrid.Cycling"/>, a traffic
+    /// signal's lenses) follow those parts at the shaders' scene <paramref name="time"/>, as the tracer's (<see cref="CycleLamp"/>):
+    /// the lamp table's texel is set again only when one changed, and not while the lamps are off. Each frame, for the
+    /// field's grid while it is the one set (<see cref="SetLamps"/>).</summary>
+    public static void CycleLamps(LampGrid grid, float time)
+    {
+        if (grid != lampsShown || grid.Cycling.Count == 0 || lampDimShown <= 0) return;
+        bool changed = false;
+        foreach (int i in grid.Cycling)
+        {
+            var (r, g, b) = grid.CycleAt(i, time);
+            var l = grid.Lights[i];
+            if (l.R == r && l.G == g && l.B == b) continue;
+            grid.Lights[i] = l with { R = r, G = g, B = b };
+            lampTable.SetPixel(i, 1, new Color(r, g, b, l.Size));
+            changed = true;
+        }
+        if (changed) lampTableTexture.Update(lampTable);
     }
 
     /// <summary>The lamps' strength: the night share times the HDR light scale to the power 2.2 (the tracer's lamps,

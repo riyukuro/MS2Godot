@@ -41,13 +41,20 @@ public sealed class LampGrid
     public byte[] Cells = Array.Empty<byte>();
     /// <summary>Lamps left out: no lit parts' size or emission known (no tracer light either), or past <see cref="MaxLamps"/>.</summary>
     public int Dropped;
+    /// <summary>The lamp each of <see cref="Lights"/> is (same index).</summary>
+    public readonly List<NightLamps.Lamp> Lamps = new();
+    /// <summary>The lights whose lit parts fade on their controllers over the scene time (<see cref="NightLamps.GlowCycle"/>,
+    /// not frozen: a traffic signal's lenses), which <see cref="CycleAt"/> follows each frame as the tracer's do.</summary>
+    public readonly List<int> Cycling = new();
 
     /// <summary>Field z-up to Godot y-up, as FieldBuilder.ToGodotPoint maps it.</summary>
     public static Vec3 YUp(Vec3 p) => new(p.X, p.Z, -p.Y);
 
     /// <summary>The grid of <paramref name="free"/> (the lamps the field's own lights leave, <see cref="NightLamps.Free"/>), at
-    /// most <see cref="MaxLamps"/> of them (spread by power, <see cref="NightLamps.SpreadByPower"/>).</summary>
-    public static LampGrid Build(List<NightLamps.Lamp> free)
+    /// most <see cref="MaxLamps"/> of them (spread by power, <see cref="NightLamps.SpreadByPower"/>). A lamp whose lit parts
+    /// fade (<see cref="NightLamps.GlowCycle"/>) reaches as far as with every part lit, as the tracer's; a frozen one (a static
+    /// entity's controllers) gives what its parts show at <paramref name="frozenAt"/>, the others go into <see cref="Cycling"/>.</summary>
+    public static LampGrid Build(List<NightLamps.Lamp> free, float frozenAt = -1f)
     {
         var g = new LampGrid();
         var pick = free.Count > MaxLamps ? NightLamps.SpreadByPower(free, MaxLamps) : free;
@@ -59,9 +66,31 @@ public sealed class LampGrid
             float e = (float)t.Energy;
             g.Lights.Add(new Light(YUp(lamp.Head), (float)Math.Min(t.Range, Reach), t.Colour[0] * e, t.Colour[1] * e, t.Colour[2] * e,
                 lamp.Size));
+            g.Lamps.Add(lamp);
         }
+        // the cells rank every lamp by its light with every part lit; a cycling one then gives what its parts show
         g.Place();
+        for (int i = 0; i < g.Lights.Count; i++)
+        {
+            if (g.Lamps[i].Cycle is not { } cycle) continue;
+            if (!cycle.Frozen) { g.Cycling.Add(i); continue; }
+            var (r, gr, b) = g.CycleAt(i, frozenAt);
+            g.Lights[i] = g.Lights[i] with { R = r, G = gr, B = b };
+        }
         return g;
+    }
+
+    /// <summary>What light <paramref name="i"/> gives (<see cref="Light"/>'s brightness) at scene time
+    /// <paramref name="time"/> (seconds) when its lamp's lit parts fade on their controllers: the tracer's energy of what
+    /// those parts emit then (<see cref="NightLamps.GlowCycle.EmitAt"/>, <see cref="NightLamps.Power"/>, as FieldLights.CycleLamp
+    /// sets the tracer's light) times its colour; 0 while every part is dark.</summary>
+    public (float R, float G, float B) CycleAt(int i, float time)
+    {
+        var lamp = Lamps[i];
+        Span<float> e = stackalloc float[3], c = stackalloc float[3];
+        lamp.Cycle.EmitAt(time, e);
+        float k = (float)NightLamps.Power(e, lamp.Size > 0 ? lamp.LitSurface : 0, 1.0, 1f, NightLamps.TracedScale, c);
+        return (c[0] * k, c[1] * k, c[2] * k);
     }
 
     /// <summary>The light lamp <paramref name="l"/> gives a white surface at <paramref name="p"/> facing <paramref name="n"/>

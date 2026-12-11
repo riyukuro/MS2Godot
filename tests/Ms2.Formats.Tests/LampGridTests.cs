@@ -79,6 +79,30 @@ public class LampGridTests
     }
 
     [Test]
+    public void ASignalsLightIsTheLensItShows()
+    {
+        // a signal's red lens lit 0-1 s and 2-4 s of a 4 s loop, its green one dark (the material's alpha 0)
+        static AlphaAnim Blink() => new() { KeyType = 1, Times = new[] { 0f, 1f, 1.001f, 2f, 2.001f, 4f },
+            Values = new[] { 1f, 1f, 0f, 0f, 1f, 1f }, Start = 0, Stop = 4, Frequency = 1 };
+        float[] red = { 0.9f, 0.05f, 0.05f }, green = { 0.05f, 0.8f, 0.1f };
+        NightLamps.Lamp Signal(double x, bool frozen) => new(new Vec3(x, 0, 300), 400, new[] { 1f, 1f, 1f }, 30,
+            new[] { (red[0] + green[0]) / 2, (red[1] + green[1]) / 2, (red[2] + green[2]) / 2 },
+            NightLamps.GlowCycle.Of(new NightLamps.GlowCycle.Part[] { new(red, 1f, Blink(), 1f), new(green, 1f, null, 0f) }, frozen));
+        var g = LampGrid.Build(new() { Lamp(0), Signal(200, false), Signal(400, true) }, frozenAt: 1.5f);
+        Assert.That(g.Cycling, Is.EqualTo(new[] { 1 }), "the static entity's signal holds; the other follows the scene time");
+        var full = NightLamps.Emitter(g.Lamps[1], 1.0, 1f).Value;
+        Assert.That(g.Lights[1].Range, Is.EqualTo((float)Math.Min(full.Range, LampGrid.Reach)), "it reaches as far as with every lens lit");
+        Assert.That(g.Lights[2].R + g.Lights[2].G + g.Lights[2].B, Is.Zero, "held while every lens is dark: no light");
+        Assert.That(g.CycleAt(1, 1.5f), Is.EqualTo((0f, 0f, 0f)));
+        // lit: the red lens alone over both lenses' surface, the tracer's energy of it (FieldLights.CycleLamp's)
+        var c = new float[3];
+        double e = NightLamps.Power(new[] { red[0] / 2, red[1] / 2, red[2] / 2 }, g.Lamps[1].LitSurface, 1.0, 1f, NightLamps.TracedScale, c);
+        var (r, gr, b) = g.CycleAt(1, 0.5f);
+        Assert.That(new[] { r, gr, b }, Is.EqualTo(new[] { c[0] * e, c[1] * e, c[2] * e }).Within(1e-3).Percent);
+        Assert.That(r, Is.GreaterThan(10 * gr), "the red lens's colour, not every lens's mix");
+    }
+
+    [Test]
     public void FieldDrawsTakeNoNightRowWithTheGrid()
     {
         var mesh = new FieldEntity { Raw = new XEntity { Id = "r", ModelName = "mesh" }, Flat = new FlatModel { Name = "mesh" } };

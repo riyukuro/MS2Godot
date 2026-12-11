@@ -31,7 +31,7 @@ public static class NightLamps
     /// Pixels.GlowTexels.Emitted; null: not known): the path tracer's light is a sphere of that size giving off that
     /// (<see cref="Emitter(Lamp, double, float, double)"/>). A glowing object whose lit parts fade on their alpha controllers
     /// (a traffic signal's lenses) also carries those parts (<see cref="GlowCycle"/>): the path tracer's light follows the
-    /// parts the field shows lit; the raster's keeps <paramref name="Colour"/>. <paramref name="Surface"/> is the lit parts'
+    /// parts the field shows lit, as does the raster's lamp grid (<see cref="LampGrid.CycleAt"/>). <paramref name="Surface"/> is the lit parts'
     /// surface (field units squared, the sum of their triangles; 0: not known, the sphere's).</summary>
     public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null, float Size = 0, float[] Emit = null,
         GlowCycle Cycle = null, float Surface = 0)
