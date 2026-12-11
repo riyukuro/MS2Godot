@@ -119,6 +119,15 @@ public sealed class GameOptionController : UiController, IOptionTab
 
     /// <summary>The movie index of our own tab, 0 when there is none.</summary>
     public int OwnIndex => ownIndex;
+    /// <summary>Our own page's button index in the page list, -1 when there is none.</summary>
+    public int OwnButton => ownGroup;
+
+    /// <summary>Enables our own page's button (the movie's enableTabButton(index, enabled)); setLobbyTab in simple mode
+    /// greys every button but 1, 2 and 4, and ours holds graphics settings like Graphics does.</summary>
+    public void EnableOwnTab()
+    {
+        if (ownGroup > 0 && Host?.Entity != null) Host.Invoke(Host.Entity, "enableTabButton", ownGroup, true);
+    }
     /// <summary>The tab of our own page once built.</summary>
     public AsObject OwnTab => ownTab;
 

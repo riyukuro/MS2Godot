@@ -22,7 +22,7 @@ public static class StartupDisplay
         var (mode, _, storedWidth, storedHeight) = ScreenMode.StoredWindow ?? (g.ScreenMode, g.ResolutionIndex, g.Width, g.Height);
         var (width, height) = ScreenMode.Modes.Available(storedWidth, storedHeight);   // the size the start uses (ScreenModes.Startup)
         return StartupDisplayFile.Render(mode, width, height, g.MultisamplingIndex, g.Vsync, screenWidth, screenHeight, OperatingSystem.IsWindows(),
-            Settings.PathTracing);
+            Settings.PathTracingNextStart);
     }
 
     /// <summary>Writes the file for <paramref name="g"/> unless the run is not the user's own (a test run with its own options

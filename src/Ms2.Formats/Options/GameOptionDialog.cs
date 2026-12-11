@@ -148,6 +148,9 @@ public interface IGameOptionDialogHost
     /// <summary>Our own page list entry (not the client's): the movie adds it after its own entries and returns the movie index
     /// of its tab, or 0 when it has no place for it (then the dialog shows the client's pages only).</summary>
     int AddOwnTab(IOwnOptionTab tab) => 0;
+    /// <summary>Enables our own page's tab button. The movie's setLobbyTab (simple mode) keeps only buttons 1, 2 and 4
+    /// usable, a rule written for the client's own buttons; our page holds graphics settings, so it stays usable there.</summary>
+    void EnableOwnTab() { }
     /// <summary>FUN_140651390, the locale passed to initData.</summary>
     string Locale { get; }
     /// <summary>GFxSceneService::GetSceneId.</summary>
@@ -544,6 +547,7 @@ public sealed class GameOptionDialog
             p.Open(0);
         }
         Host.Invoke("setTabComponent", Tab, Simple, false);
+        if (Simple && ownIndex > 0) Host.EnableOwnTab();   // ours, not the client's: setLobbyTab greys it as a side effect
         UpdateAgreementRedCircle();
     }
 

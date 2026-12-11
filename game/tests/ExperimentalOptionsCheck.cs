@@ -13,7 +13,9 @@ namespace Ms2Godot.Tests;
 /// the page list has one more entry, whose tab is built only when it is first opened, from the Graphics tab's parts;
 /// each choice toggled and OK puts it in force (Settings) and in user://settings.cfg, the client's option file stays
 /// byte-same; reopened, the page shows the stored values; a change closed with Cancel (Escape, then Escape on the modified
-/// box) is dropped; Reset gives every row off, which OK stores; with a store whose device has no ray tracing (and
+/// box) is dropped; Reset gives every row off, which OK stores; path tracing chosen there is for the next start only (the
+/// run keeps its state, the startup file's text carries it); the login scene's own dialog (simple mode) keeps our tab
+/// button usable and a row toggled there is stored; with a store whose device has no ray tracing (and
 /// MS2_DAY_NIGHT set) every such row is greyed with its reason and OK stores none of them.
 /// --eo-shots DIR saves the Graphics and Experimental pages and every client tab with and without our page.
 /// Quits with 0 when all of that holds, else 1. With no Experimental page the check fails.
@@ -71,7 +73,7 @@ public partial class ExperimentalOptionsDriver : Node
     static bool InForce(string key) => key switch
     {
         "day_night" => Settings.DayNight,
-        "path_tracing" => Settings.PathTracing,
+        "path_tracing" => Settings.PathTracingNextStart,   // the run keeps its own (PathTracingStays)
         "rt_shadows" => Settings.RtShadows,
         _ => Settings.RtAo,
     };
@@ -95,9 +97,9 @@ public partial class ExperimentalOptionsDriver : Node
         await Frames(10);
     }
 
-    async System.Threading.Tasks.Task<FrontEndOptions> OpenDialog(string where, IExperimentalStore store = null, bool page = true)
+    async System.Threading.Tasks.Task<FrontEndOptions> OpenDialog(string where, IExperimentalStore store = null, bool page = true, int scene = 0)
     {
-        var o = new FrontEndOptions(assets, 0, store, page);
+        var o = new FrontEndOptions(assets, scene, store, page);
         AddChild(o);
         o.Open();
         if (!await Until(() => o is { IsOpen: true, Movie: not null } && o.Host.Movie?.Host?.Entity != null, 600))
@@ -133,6 +135,17 @@ public partial class ExperimentalOptionsDriver : Node
     {
         foreach (var (key, on) in want)
             if (o.Host.Movie.IsSelected(Control(key)) != on) Fail($"{where}: {key} shows {o.Host.Movie.IsSelected(Control(key))}, not {on}");
+    }
+
+    /// <summary>Path tracing chosen in the options is for the next start only: the run keeps the state it started with (off
+    /// here), the startup file's text carries the new value.</summary>
+    void PathTracingStays(string where, bool next)
+    {
+        if (Settings.PathTracing) Fail($"{where}: the run's path tracing changed to on");
+        if (PathTracer.Active) Fail($"{where}: the path tracer turned active in the run");
+        if (Settings.PathTracingNextStart != next) Fail($"{where}: path tracing for the next start is {Settings.PathTracingNextStart}, not {next}");
+        bool line = StartupDisplay.Text(GameOptions.Current.GraphicOption, 1920, 1080).Contains(StartupDisplayFile.PathTracingLine);
+        if (line != next) Fail($"{where}: the startup file text {(line ? "has" : "lacks")} the path tracing line");
     }
 
     public override async void _Ready()
@@ -178,6 +191,7 @@ public partial class ExperimentalOptionsDriver : Node
         foreach (var k in Keys) c.SetSelected(Control(k), true);
         c.OnCallback("OnSave", System.Array.Empty<object>());
         CheckStored("OK", allOn);
+        PathTracingStays("OK", true);
         if (!OptionFile().SequenceEqual(optionFile)) Fail("OK with only our page changed rewrote the option file with other bytes");
         await Close("OK", o);
 
@@ -202,8 +216,31 @@ public partial class ExperimentalOptionsDriver : Node
         CheckShown("reset", o, allOff);
         c.OnCallback("OnSave", System.Array.Empty<object>());
         CheckStored("reset", allOff);
+        PathTracingStays("reset", false);
         if (!OptionFile().SequenceEqual(optionFile)) Fail("the reset's OK rewrote the option file with other bytes");
         await Close("reset", o);
+
+        // the login scene's own dialog (simple mode): the client's setLobbyTab keeps only Graphics, Sound and Language
+        // usable; ours holds graphics settings and stays usable too
+        o = await OpenDialog("simple", scene: GameFlow.SceneIdFor(GameFlow.State.Login));
+        if (o == null) { Done(null); return; }
+        c = o.Host.Movie;
+        h = c.Host;
+        if (!o.Dialog.Simple) Fail("simple: the login scene's dialog is not in simple mode");
+        bool ButtonOn(int i) => Ms2.Avm2.Rt.ToBoolean(h.Get(h.Invoke(h.Get(h.Entity, "m_option"), "getButtonAt", i), "enabled"));
+        GD.Print($"experimental options: simple buttons {string.Join(",", Enumerable.Range(0, 6).Select(i => ButtonOn(i) ? "on" : "off"))}");
+        if (!ButtonOn(5)) Fail("simple: our tab button is greyed");
+        if (ButtonOn(0) || ButtonOn(3)) Fail("simple: a client button the lobby greys is usable");
+        await Select(o, 5);
+        Shot("13_experimental_simple.png");
+        if (o.Dialog.Tab != o.Dialog.OwnIndex || !o.Dialog.Pages.OfType<ExperimentalOptionPage>().First().Active) Fail($"simple: our tab did not open (tab {o.Dialog.Tab})");
+        c.SetSelected(Control("rt_shadows"), true);
+        c.OnCallback("OnSave", System.Array.Empty<object>());
+        CheckStored("simple", new Dictionary<string, bool> { ["rt_shadows"] = true });
+        c.SetSelected(Control("rt_shadows"), false);
+        c.OnCallback("OnSave", System.Array.Empty<object>());
+        CheckStored("simple off", allOff);
+        await Close("simple", o);
 
         // a GPU without ray tracing, day and night set by the environment: every row greyed with its reason
         System.Environment.SetEnvironmentVariable("MS2_DAY_NIGHT", "0");

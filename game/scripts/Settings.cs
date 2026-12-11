@@ -136,6 +136,17 @@ public static class Settings
     }
     static bool? pathTracing;
 
+    /// <summary>Path tracing for the next start: the options' value, which goes into the startup file and user://settings.cfg.
+    /// The running game keeps <see cref="PathTracing"/> as it started (the engine switch is read once at start, and a model
+    /// built after a mid-run change would light unlike the rest of the field); <see cref="PathTracing"/> until the options
+    /// set it.</summary>
+    public static bool PathTracingNextStart
+    {
+        get => pathTracingNext ?? PathTracing;
+        set => pathTracingNext = value;
+    }
+    static bool? pathTracingNext;
+
     /// <summary>
     /// The anisotropic filtering of the world's textures (the root viewport's level; the field shaders sample with the
     /// anisotropic filter): [render] anisotropic = 0 (off), 2, 4, 8 or 16 in res://local.cfg or user://settings.cfg, or

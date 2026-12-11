@@ -35,6 +35,7 @@ public class GameOptionTests
         public void SetApplyEnabled(bool e) { Log.Add("apply " + e); Movie.SetApplyEnabled(e); }
         public void CloseDialog() { Log.Add("close"); Movie.CloseMovie(); }
         public int AddOwnTab(IOwnOptionTab tab) => Movie.AddOwnTab(tab);
+        public void EnableOwnTab() => Movie.EnableOwnTab();
         public bool IsClosed => Movie == null || Movie.IsClosed;
         public void MessageBox(int id, string tag) => Log.Add($"box {id:x} {tag}");
         public void Notice(int id) => Log.Add($"notice {id:x}");
@@ -46,7 +47,7 @@ public class GameOptionTests
         public bool IsFeatureEnabled(int f) => Features.Contains(f);
         public int BuildNumber => 0;
         public string Locale => "KR";
-        public int SceneId => 0;
+        public int SceneId { get; set; }
         public bool GuideRestricted(int n) => false;
         public bool QuickSlotsBound => true;
         public void SaveGameSettings() => Log.Add("save");
@@ -110,7 +111,7 @@ public class GameOptionTests
         public void SendRideMode(bool d) => Log.Add("ride " + d);
     }
 
-    static (UiHost, Host) Load(int tab, int stageW = 1282, int stageH = 722, Action<Host> setup = null)
+    static (UiHost, Host) Load(int tab, int stageW = 1282, int stageH = 722, Action<Host> setup = null, int scene = 0)
     {
         if (packs == null)
         {
@@ -119,7 +120,7 @@ public class GameOptionTests
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
         }
-        var host = new Host();
+        var host = new Host { SceneId = scene };
         host.Dialog = new GameOptionDialog(host);
         host.Movie = new GameOptionController { Dialog = host.Dialog };
         setup?.Invoke(host);
@@ -321,6 +322,31 @@ public class GameOptionTests
         Select(1);
         Assert.That(host.Dialog.Tab, Is.EqualTo(6));
         Assert.That(c.GetText("m_devicename"), Is.EqualTo("Test GPU"));
+    }
+
+    /// <summary>At login and character select (simple mode) the movie's setLobbyTab keeps only the client's buttons 1, 2
+    /// and 4 usable; our page holds graphics settings like Graphics, so its button stays usable and opens its tab.</summary>
+    [TestCase(0x6200009)]
+    [TestCase(0x620000d)]
+    [GameData]
+    public void ExperimentalPageUsableInSimpleMode(int scene)
+    {
+        var store = new Store();
+        ExperimentalOptionPage page = null;
+        var (h, host) = Load(0, setup: x => x.Dialog.AddOwnPage(page = new ExperimentalOptionPage(store)), scene: scene);
+        Assert.That(host.Dialog.Simple, Is.True);
+        var option = h.Get(h.Entity, "m_option");
+        bool Enabled(int i) => Rt.ToBoolean(h.Get(h.Invoke(option, "getButtonAt", i), "enabled"));
+        Assert.That(Enabled(5), Is.True, "ours stays usable");
+        Assert.That(Enabled(1) && Enabled(2) && Enabled(4), Is.True, "the client's lobby buttons");
+        Assert.That(Enabled(0), Is.False, "the client's own rule still greys the rest");
+        Assert.That(Enabled(3), Is.False);
+        h.Set(option, "selectedIndex", 5);
+        h.Invoke(h.Entity, "onOption", (object)null);
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        Assert.That(host.Dialog.Tab, Is.EqualTo(host.Dialog.OwnIndex));
+        Assert.That(host.Movie.OwnTab, Is.Not.Null, "built on open");
+        Assert.That(page.Active, Is.True);
     }
 
     /// <summary>Without our page the movie and the indices are the client's.</summary>

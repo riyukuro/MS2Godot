@@ -8,8 +8,9 @@ namespace Ms2Godot.Ui;
 /// settings (<see cref="Settings"/>), never the client's option file. A value the environment or res://local.cfg sets
 /// wins over user://settings.cfg (Settings reads them in that order), so its row is greyed with the reason; so is a
 /// ray tracing row on a GPU that cannot run it. OK writes only the changed keys to user://settings.cfg and puts them in
-/// force through Settings' setters: the fields read them as they load, path tracing's engine switch goes into the
-/// startup file when the options save (StartupDisplay) and takes effect at the next start.
+/// force through Settings' setters: the fields read them as they load. Path tracing is for the next start only: the
+/// value goes into the startup file when the options save (StartupDisplay) and the running game keeps the state it
+/// started with (Settings.PathTracingNextStart).
 /// </summary>
 public sealed class ExperimentalOptions : IExperimentalStore
 {
@@ -32,7 +33,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
     public bool Get(string key) => key switch
     {
         "day_night" => Settings.DayNight,
-        "path_tracing" => Settings.PathTracing,
+        "path_tracing" => Settings.PathTracingNextStart,   // the stored value; the run keeps the one it started with
         "rt_shadows" => Settings.RtShadows,
         "rt_ao" => Settings.RtAo,
         _ => throw new ArgumentException("no experimental option " + key),
@@ -43,7 +44,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         switch (key)
         {
             case "day_night": Settings.DayNight = on; break;
-            case "path_tracing": Settings.PathTracing = on; break;
+            case "path_tracing": Settings.PathTracingNextStart = on; break;   // next start only (Settings.PathTracingNextStart)
             case "rt_shadows": Settings.RtShadows = on; break;
             case "rt_ao": Settings.RtAo = on; break;
         }
