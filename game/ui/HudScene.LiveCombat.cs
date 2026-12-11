@@ -190,6 +190,7 @@ public partial class HudScene
                     return GameRankingDialog != null;
                 }
                 break;
+            case "survpass": OpenMapleSurvivalPass(); return MapleSurvivalPass != null;     // the Royale pass window (entry 50 with feature 160)
             case "worldchampion": WorldChampionMode8(); return Net.LiveSession.Instance != null;   // entry 52: the dialog opens on the answer
             case "mastery": OpenMastery(); return MasteryOpen;
             case "famemenu": FamePointBoardMenu(); return FamePointBoardOpen;    // the game menu entry: s_fame_point_board_warn2 without a tab
