@@ -173,5 +173,9 @@ public class CapModelVariantTests
         TestContext.Progress.WriteLine($"{DataSets.Name}: {folding} of {caps} caps fold the ears; {facesFolded} of {faces} faces have a _D model");
         Assert.That(bad, Is.Empty);
         Assert.That(folding, Is.GreaterThan(0));
+        // a face with a _D model is rebuilt by Reapply under an ear-folding cap while its face item stays the same, so
+        // PlayerLook.Dress / RemoteLayer.Redress make no new face and the new FA mesh draws its own default texture until
+        // the next frame change; a data set with such a face needs the face layer shown again after that FA rebuild
+        Assert.That(facesFolded, Is.Zero, "a face has a _D model: show the face layer again after the folded FA rebuild");
     }
 }

@@ -140,7 +140,12 @@ public static class CapModelVariant
     }
 
     /// <summary>FUN_1411eacf0's fold: with a cap worn (shown or not) the cap decides (<see cref="CapFoldsEars"/>), else an
-    /// earfold model of the hair.</summary>
+    /// earfold model of the hair.
+    /// Deliberate deviation: the client keeps the fold in m_00. FUN_1411eacf0 (equipment.cpp:2309-2420) returns early when
+    /// m_00 already equals the new fold and sets m_00 only when the ear's _D file exists; FUN_1411ea5d0 builds the face
+    /// names from m_00. So the client does not fold an ear or face put on under a cap that already folds, and does not
+    /// unfold a face when the ear's _D file was missing. The port works the fold out again at every Reapply, the look the
+    /// cap asks for (retail deviation for a visible bug).</summary>
     public static bool EarsFold(XElement hairModel, XElement capModel, bool capWorn, Func<XElement, bool> forGender)
     {
         if (capWorn)
