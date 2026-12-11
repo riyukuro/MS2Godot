@@ -153,9 +153,11 @@ public class GameOptionDialogTests
         public readonly Dictionary<string, bool> Values = new();
         public readonly Dictionary<string, string> Locks = new();
         public readonly List<string> Saves = new();
+        public readonly HashSet<string> Hidden = new();
         public int Reads;
         public bool Get(string key) { Reads++; return Values.GetValueOrDefault(key); }
         public string Lock(string key) => Locks.GetValueOrDefault(key);
+        public bool Shown(string key) => !Hidden.Contains(key);
         public void Save(IReadOnlyList<KeyValuePair<string, bool>> values)
         {
             foreach (var (k, v) in values) { Values[k] = v; Saves.Add($"{k}={v}"); }
@@ -273,6 +275,36 @@ public class GameOptionDialogTests
         d.Call("OnOpenTab", 13);
         Assert.That(store.Reads, Is.GreaterThan(reads));
         Assert.That(t.Selected["m_rtShadows"], Is.True);
+    }
+
+    /// <summary>A choice the store does not show (Ray Reconstruction without the denoiser plugin) has no row: the layout
+    /// leaves its check box and note out, the rest keep their order, and its value is never read, filled, reset or stored.</summary>
+    [Test]
+    public void ExperimentalPageLeavesHiddenChoicesOut()
+    {
+        string[] rr = { "pt_ray_reconstruction", "pt_rr_upscale" };
+        var store = new Store { Values = { ["pt_ray_reconstruction"] = true, ["rt_ao"] = true } };
+        foreach (var k in rr) store.Hidden.Add(k);
+        var (d, h, page, _) = OpenWithOwn(13, store);
+        var full = new ExperimentalOptionPage(new Store());
+        var names = page.Rows.Select(r => r.Name ?? r.Text ?? "-").ToList();
+        var fullNames = full.Rows.Select(r => r.Name ?? r.Text ?? "-").ToList();
+        Assert.That(fullNames, Does.Contain("m_ptRayReconstruction").And.Contain("m_ptRrUpscaleNote"));
+        Assert.That(names, Is.EqualTo(fullNames.Where(n => !n.StartsWith("m_ptR")).ToList()));
+        Assert.That(page.Has("pt_ray_reconstruction"), Is.False);
+        Assert.That(page.Has("rt_ao"), Is.True);
+
+        var t = h.T;
+        d.Call("OnOpenTab", 13);
+        d.Call("OnTabInit", 13);
+        Assert.That(t.Selected.Keys, Has.None.StartsWith("m_ptR"));
+        Assert.That(t.Selected["m_rtAo"], Is.True);
+        Assert.That(page.Value("pt_ray_reconstruction"), Is.False);
+        t.Selected["m_ptRayReconstruction"] = false;   // no such control: never read back
+        d.ResetPages(1);
+        d.Call("OnSave");
+        Assert.That(store.Saves, Is.EqualTo(new[] { "rt_ao=False" }));
+        Assert.That(store.Values["pt_ray_reconstruction"], Is.True);
     }
 
     static (GameOptionDialog, FakeHost) Open(FakeHost h = null)

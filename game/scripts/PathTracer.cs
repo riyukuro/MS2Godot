@@ -24,7 +24,10 @@ public static class PathTracer
     }
 
     /// <summary>Environment.pathtracing_denoiser values.</summary>
-    public const int DenoiserNone = 0;
+    public const int DenoiserNone = 0, DenoiserRayReconstruction = 1;
+
+    /// <summary>RenderingServer.get_pathtracing_denoiser_status()'s status: no plugin, a plugin that cannot run, ready.</summary>
+    public const int DenoiserAbsent = 0, DenoiserFailed = 1, DenoiserReady = 2;
 
     static class Names
     {
@@ -36,6 +39,8 @@ public static class PathTracer
         public static readonly StringName DebugMode = "pathtracing_debug_mode";
         public static readonly StringName UseViewport = "use_pathtracing";
         public static readonly StringName NotReady = "get_rendering_not_ready_reasons";
+        public static readonly StringName DenoiserStatus = "get_pathtracing_denoiser_status";
+        public static readonly StringName DenoiserReset = "pathtracing_denoiser_reset";
     }
 
     const string EngineSwitch = "rendering/pathtracing/enabled";
@@ -73,13 +78,49 @@ public static class PathTracer
         }
     }
 
-    /// <summary>Turns tracing on or off for an environment. Denoiser none (no SDK ships); one sample per pixel unless
-    /// <paramref name="samples"/> asks for more (stills).</summary>
-    public static void Enable(Environment env, bool on, int bounces = 3, int samples = 1)
+    /// <summary>The engine's optional denoiser plugin, as it reported at start (the plugin is loaded once, with the engine's
+    /// path tracing switch on): its status (<see cref="DenoiserReady"/> and the rest), whether it runs Ray Reconstruction
+    /// and its upscale mode, and its message. Absent on an engine without the plugin interface.</summary>
+    public readonly record struct DenoiserPlugin(int Status, bool RayReconstruction, bool Upscale, string Message);
+
+    static DenoiserPlugin? denoiserPlugin;
+
+    public static DenoiserPlugin Denoiser => denoiserPlugin ??= ReadDenoiser();
+
+    static DenoiserPlugin ReadDenoiser()
+    {
+        var rs = RenderingServer.Singleton;
+        if (!rs.HasMethod(Names.DenoiserStatus)) return new DenoiserPlugin(DenoiserAbsent, false, false, "");
+        var d = rs.Call(Names.DenoiserStatus).AsGodotDictionary();
+        var p = new DenoiserPlugin(d["status"].AsInt32(), d["ray_reconstruction"].AsBool(), d["upscale"].AsBool(), d["message"].AsString());
+        if (p.Status != DenoiserAbsent) GD.Print($"path tracing denoiser plugin: {d["name"].AsString()} status {p.Status} rr {p.RayReconstruction} upscale {p.Upscale} {p.Message}");
+        return p;
+    }
+
+    /// <summary>The plugin is ready and runs Ray Reconstruction.</summary>
+    public static bool RayReconstructionReady => Denoiser is { Status: DenoiserReady, RayReconstruction: true };
+
+    /// <summary>The denoiser a traced field uses: Ray Reconstruction when <see cref="Settings.PtRayReconstruction"/> is on
+    /// and the plugin runs it, else none.</summary>
+    public static int DenoiserFor(bool rayReconstruction) => rayReconstruction && RayReconstructionReady ? DenoiserRayReconstruction : DenoiserNone;
+
+    /// <summary>Ray Reconstruction upscales (<see cref="Settings.PtRrUpscale"/>, the plugin's upscale mode) for
+    /// <paramref name="denoiser"/>.</summary>
+    public static bool UpscaleFor(int denoiser, bool upscale) => denoiser == DenoiserRayReconstruction && upscale && Denoiser.Upscale;
+
+    /// <summary>The denoiser drops its history (a new field, a camera cut); nothing without the plugin interface.</summary>
+    public static void ResetDenoiser()
+    {
+        if (Denoiser.Status == DenoiserReady) RenderingServer.Singleton.Call(Names.DenoiserReset);
+    }
+
+    /// <summary>Turns tracing on or off for an environment with <paramref name="denoiser"/> (<see cref="DenoiserFor"/>); one
+    /// sample per pixel unless <paramref name="samples"/> asks for more (stills).</summary>
+    public static void Enable(Environment env, bool on, int bounces = 3, int samples = 1, int denoiser = DenoiserNone)
     {
         if (on)
         {
-            env.Set(Names.Denoiser, DenoiserNone);
+            env.Set(Names.Denoiser, denoiser);
             env.Set(Names.MaxBounces, bounces);
             env.Set(Names.Samples, samples);
         }

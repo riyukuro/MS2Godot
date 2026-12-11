@@ -1,0 +1,27 @@
+#version 450
+// Mock denoiser: copies (and with tint set, marks) the colour into the output, scaling with a
+// bilinear sampler when the output is larger. SPIR-V in copy_spv.h; rebuild it with
+//   glslangValidator -V --target-env vulkan1.1 --vn copy_spv -o copy_spv.h copy.comp
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D source_color;
+layout(set = 0, binding = 1, rgba16f) uniform restrict writeonly image2D output_color;
+
+layout(push_constant, std430) uniform Params {
+	uvec2 output_size;
+	uint tint;
+	uint pad;
+} params;
+
+void main() {
+	uvec2 pixel = gl_GlobalInvocationID.xy;
+	if (any(greaterThanEqual(pixel, params.output_size))) {
+		return;
+	}
+	vec2 uv = (vec2(pixel) + 0.5) / vec2(params.output_size);
+	vec4 color = textureLod(source_color, uv, 0.0);
+	if (params.tint != 0u) {
+		color.gb *= 0.25;
+	}
+	imageStore(output_color, ivec2(pixel), color);
+}

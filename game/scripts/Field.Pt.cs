@@ -168,11 +168,16 @@ void sky() {
                 oldSunMask = f.sunLight.LightCullMask;
             }
             // the blended surfaces (water, glass, effects, particles) draw rasterized over the trace, in gamma as the
-            // client's; TAA off (engine fork bug 11: the tracer misses every primary ray under it); the client's fog comes from PtEncode
+            // client's; TAA off as before (engine fork bug 11, every primary ray missing under TAA, no longer reproduces on
+            // this engine), except under native Ray Reconstruction, which takes the TAA resolve's place and needs its
+            // sub-pixel camera jitter (without it the traced detail comes out smoothed); the client's fog comes from PtEncode
+            int denoiser = PathTracer.DenoiserFor(Settings.PtRayReconstruction);
+            bool rrUpscale = PathTracer.UpscaleFor(denoiser, Settings.PtRrUpscale);
             ProjectSettings.SetSetting(TransparencyLayers, 0);
-            vp.UseTaa = false;
+            vp.UseTaa = denoiser == PathTracer.DenoiserRayReconstruction && !rrUpscale;
             // the traced image is drawn at the window size: the upscaler (FSR 1, RendererSettings.ApplyFsr) is off while it runs
-            if (oldScaleMode != Viewport.Scaling3DModeEnum.Bilinear || oldScale != 1f)
+            // (Ray Reconstruction upscaling sets its own scale below)
+            if (!rrUpscale && (oldScaleMode != Viewport.Scaling3DModeEnum.Bilinear || oldScale != 1f))
             {
                 vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
                 vp.Scaling3DScale = 1f;
@@ -184,7 +189,15 @@ void sky() {
             foreach (var e in rasterEffects) { if (e == f.bloom) effects.Add(encode); effects.Add(e); }
             if (!effects.Contains(encode)) effects.Add(encode);
             f.camera.Compositor = new Compositor { CompositorEffects = effects };
-            PathTracer.Enable(env, true);
+            // the denoiser: none, or Ray Reconstruction from the player's plugin, at full resolution or upscaling from half
+            // (it takes the temporal upscaler's place, so the viewport asks for that one); a new field starts its history afresh
+            if (rrUpscale)
+            {
+                vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr2;
+                vp.Scaling3DScale = 0.5f;
+            }
+            PathTracer.Enable(env, true, denoiser: denoiser);
+            if (denoiser != PathTracer.DenoiserNone) PathTracer.ResetDenoiser();
         }
 
         public override void _Process(double delta)
