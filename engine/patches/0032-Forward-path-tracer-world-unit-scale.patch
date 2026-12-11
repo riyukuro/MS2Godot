@@ -4,41 +4,63 @@ Date: Thu, 10 Dec 2026 18:49:33 -0600
 Subject: [PATCH] Forward+: path tracer world unit scale
 
 The path tracer's distance constants were in scene units: the light
-falloff pow(d, -decay), the shortest ray (0.001), the longest ray, the
-size below which a light is a point, the behind-camera buffer in light
-and decal scoring, the fog shadow rays, and the settings in metres
+falloff pow(d, -decay), the shortest ray (0.001), the longest bounce,
+shadow and light ray (10000), the size below which a light is a point,
+the behind-camera buffer in light and decal scoring, the fog shadow
+rays, the debug shadow blocker window, and the settings in metres
 (transparency_indirect_range and _fade). A scene built in centimetres
 needed light energies of 1e5 to 1e8 to light its own surroundings, past
-the half floats the light buffer stores, and an earlier far-plane patch
-raised the longest ray to twice the camera far plane.
+the half floats the light buffer stores, and its bounce rays ended at
+100 m.
 
 rendering/pathtracing/world_unit_scale (metres per unit, default 1, a
 restart setting) converts them inside the tracer only: falloff distance,
 ray tmin and tmax (1 mm and 10 km), point light size, scoring distances,
-fog shadow rays and the metre settings. Material distance fade is stored
-in metres, so the half floats hold far fades. The longest ray goes back
-to a fixed 10 km, past the stock camera's far plane (4 km). The raster
-renderer, physics and the light range in units are unchanged, and at the
-default scale every value is the stock one.
+fog shadow rays, the debug window and the metre settings. Material
+distance fade is stored in metres, so the half floats hold far fades.
+The raster renderer, physics and the light range in units are
+unchanged, and at the default scale every value is the stock one.
+
+OS.has_feature("pt_world_unit_scale") is true on a build with the
+setting, so a project can keep its old light energies on an engine
+without it.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
+ core/os/os.cpp                                |  6 ++++
  doc/classes/ProjectSettings.xml               |  3 ++
  .../forward_clustered/render_raytracing.cpp   | 28 ++++++++++++++-----
  .../render_raytracing_fog_shadows.cpp         |  1 +
  .../render_raytracing_fog_shadows.h           |  2 +-
  .../scene_shader_raytracing.h                 |  1 +
  .../volumetric_fog_ray_query_inc.glsl         |  8 ++++--
- .../raytracing_closest_hit_common_inc.glsl    |  6 ++--
- .../raytracing/raytracing_common_inc.glsl     | 12 +++++---
+ .../raytracing_closest_hit_common_inc.glsl    |  8 +++---
+ .../raytracing/raytracing_common_inc.glsl     | 10 +++++--
  .../shaders/raytracing/raytracing_inc.glsl    |  1 +
  .../raytracing/raytracing_lights_inc.glsl     | 15 +++++-----
  .../raytracing/scene_raytracing_raygen.glsl   | 11 ++++----
  servers/rendering/rendering_server.cpp        |  1 +
- 12 files changed, 59 insertions(+), 30 deletions(-)
+ 13 files changed, 66 insertions(+), 29 deletions(-)
 
+diff --git a/core/os/os.cpp b/core/os/os.cpp
+index 4f2795a6..bce0c991 100644
+--- a/core/os/os.cpp
++++ b/core/os/os.cpp
+@@ -491,6 +491,12 @@ bool OS::has_feature(const String &p_feature) {
+ 		return true;
+ 	}
+ 
++	// Marker of the path tracer world unit scale (rendering/pathtracing/world_unit_scale): a project that sets its light
++	// energies for the scale can check that the tracer applies it.
++	if (p_feature == "pt_world_unit_scale") {
++		return true;
++	}
++
+ #ifdef DEBUG_ENABLED
+ 	if (p_feature == "debug") {
+ 		return true;
 diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
-index d168f45f..a35bd71e 100644
+index d168f45f..c9486ee1 100644
 --- a/doc/classes/ProjectSettings.xml
 +++ b/doc/classes/ProjectSettings.xml
 @@ -3408,6 +3408,9 @@
@@ -46,13 +68,13 @@ index d168f45f..a35bd71e 100644
  			[b]Note:[/b] Only has an effect when path tracing and [member Environment.volumetric_fog_enabled] are enabled on the active [Environment].
  		</member>
 +		<member name="rendering/pathtracing/world_unit_scale" type="float" setter="" getter="" default="1.0">
-+			The length of one scene unit in meters, for the path tracer only. The path tracer's own distances are in meters: the light distance falloff (a light's [member Light3D.light_energy] is its brightness at 1 meter), the shortest and longest ray, the size below which a light is a point, and the settings in meters such as [member ProjectSettings.rendering/pathtracing/transparency_indirect_range]. A scene built in centimeters sets [code]0.01[/code]. The rasterizer, physics and the light's range in units are not affected.
++			The length of one scene unit in meters, for the path tracer only. The path tracer's own distances are in meters: the light distance falloff (a light's [member Light3D.light_energy] is its brightness at 1 meter), the shortest and longest ray, the size below which a light is a point, and the settings in meters such as [member ProjectSettings.rendering/pathtracing/transparency_indirect_range]. A scene built in centimeters sets [code]0.01[/code]. The rasterizer, physics and the light's range in units are not affected. A build that has this setting reports the [code]pt_world_unit_scale[/code] feature tag ([method OS.has_feature]).
 +		</member>
  		<member name="rendering/reflections/reflection_atlas/reflection_count" type="int" setter="" getter="" default="64">
  			Number of cubemaps to store in the reflection atlas. The number of [ReflectionProbe]s in a scene will be limited by this amount. A higher number requires more VRAM.
  		</member>
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
-index 155174eb..47f46ba1 100644
+index 514536bd..2bded16c 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
 @@ -56,6 +56,12 @@ using namespace RendererSceneRenderImplementation;
@@ -68,7 +90,7 @@ index 155174eb..47f46ba1 100644
  RTBlasTransformPool::Slot RTBlasTransformPool::allocate(const float *p_matrix) {
  	RD *rd = RD::get_singleton();
  	if (free_slots.is_empty()) {
-@@ -3622,10 +3628,11 @@ RTMaterialData *RenderRaytracing::process_material(RID p_material_rid, uint16_t
+@@ -3623,10 +3629,11 @@ RTMaterialData *RenderRaytracing::process_material(RID p_material_rid, uint16_t
  		Variant dist_min_var = material_storage->material_get_param(p_material_rid, "distance_fade_min");
  		Variant dist_max_var = material_storage->material_get_param(p_material_rid, "distance_fade_max");
  		if (dist_min_var.get_type() == Variant::FLOAT && dist_max_var.get_type() == Variant::FLOAT) {
@@ -83,7 +105,7 @@ index 155174eb..47f46ba1 100644
  		}
  	}
  
-@@ -5538,12 +5545,15 @@ const RenderRaytracing::DecalCacheEntry &RenderRaytracing::_get_decal_cache_entr
+@@ -5539,12 +5546,15 @@ const RenderRaytracing::DecalCacheEntry &RenderRaytracing::_get_decal_cache_entr
  // Elements behind the camera fade from 1 to RT_BEHIND_CAMERA_PENALTY over RT_BEHIND_CAMERA_BUFFER meters.
  static constexpr float RT_BEHIND_CAMERA_PENALTY = 0.05f;
  static constexpr float RT_BEHIND_CAMERA_BUFFER = 20.0f;
@@ -100,7 +122,7 @@ index 155174eb..47f46ba1 100644
  	return Math::lerp(RT_BEHIND_CAMERA_PENALTY, 1.0f, t);
  }
  
-@@ -5741,7 +5751,8 @@ uint32_t RenderRaytracing::gather_lights(const RenderDataRD *p_render_data, cons
+@@ -5742,7 +5752,8 @@ uint32_t RenderRaytracing::gather_lights(const RenderDataRD *p_render_data, cons
  		if (distance_fade <= 0.0f) {
  			return;
  		}
@@ -110,7 +132,7 @@ index 155174eb..47f46ba1 100644
  		Color color = ls->light_get_color(base);
  		float energy = ls->light_get_param(base, RSE::LIGHT_PARAM_ENERGY);
  		float lum = color.r * 0.2126f + color.g * 0.7152f + color.b * 0.0722f;
-@@ -6002,8 +6013,11 @@ RID RenderRaytracing::update_uniform_set(RTViewportState *p_state, const RenderD
+@@ -6003,8 +6014,11 @@ RID RenderRaytracing::update_uniform_set(RTViewportState *p_state, const RenderD
  		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_MAX_TRANSPARENCY_LAYERS_INDIRECT] = (float)GLOBAL_GET_CACHED(int, "rendering/pathtracing/max_transparency_layers_indirect");
  		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_TRANSPARENCY_MAX_BOUNCE] = (float)GLOBAL_GET_CACHED(int, "rendering/pathtracing/transparency_max_bounce");
  		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_TRANSPARENT_COUNT] = (float)p_state->transparent_instance_count;
@@ -195,9 +217,18 @@ index 822a0f51..607d9e89 100644
  	return p_slot.light * visibility * (p_slot.weight_sum / p_slot.weight);
  }
 diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
-index fb164bcd..c6f29dc0 100644
+index fb164bcd..699d7fdd 100644
 --- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
 +++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
+@@ -318,7 +318,7 @@ uint rt_receiver_shadow_mask(uint p_geometry_idx) {
+ 
+ bool debug_is_camera_visible(uint p_geometry_idx, vec3 p_origin, vec3 p_direction, float p_t) {
+ 	rayQueryEXT rq;
+-	rayQueryInitializeEXT(rq, tlas, gl_RayFlagsNoOpaqueEXT, RT_VIS_MASK, p_origin, max(p_t - 0.01, 0.0), p_direction, p_t + 0.01);
++	rayQueryInitializeEXT(rq, tlas, gl_RayFlagsNoOpaqueEXT, RT_VIS_MASK, p_origin, max(p_t - RT_T_MIN * 10.0, 0.0), p_direction, p_t + RT_T_MIN * 10.0);
+ 	while (rayQueryProceedEXT(rq)) {
+ 		if (RT_RQ_GEOMETRY_IDX(rq, false) == p_geometry_idx) {
+ 			rayQueryConfirmIntersectionEXT(rq);
 @@ -350,7 +350,7 @@ vec3 debug_directional_shadow_blocker(vec3 p_geometry_normal, uint p_receiver_sh
  	vec3 origin = offset_ray_origin(gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * gl_HitTEXT, p_geometry_normal);
  	vec3 transmittance = vec3(1.0);
@@ -226,24 +257,22 @@ index fb164bcd..c6f29dc0 100644
  		if (rayQueryGetIntersectionTypeEXT(spec_rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT &&
  				ray_query_alpha_test(
 diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
-index 95bcb1a8..aece5ce6 100644
+index 350f425c..6f90ddb1 100644
 --- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
 +++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
-@@ -14,10 +14,14 @@ layout(constant_id = 0) const uint RT_FLAGS = 0u;
+@@ -14,8 +14,14 @@ layout(constant_id = 0) const uint RT_FLAGS = 0u;
  
  // Unified TLAS masks: bit 0 = opaque camera lane, bit 1 = transparent camera
  // lane, bits 2-7 = shadow-caster groups.
--// Longest scene ray: twice the camera far plane (covers the frustum diagonal and bounce/shadow rays
--// across the visible scene), never below the old fixed 10000 units. A fixed cap cut far geometry
--// in scenes built in large units.
--#define RT_T_MAX max(scene_data_block.data.z_far * 2.0, 10000.0)
+-// Longest bounce, shadow and light ray (the stock fixed length). Primary rays end at the camera far plane.
+-#define RT_T_MAX 10000.0
 +// The tracer's distance constants are in metres; scenes built in other units set
 +// rendering/pathtracing/world_unit_scale (metres per unit, 1 = stock) and the tracer converts here.
 +// Not available in any-hit shaders (get_rt_param).
 +#define RT_WORLD_UNIT_SCALE get_rt_param(RT_PARAM_WORLD_UNIT_SCALE)
 +// Shortest ray (self-intersection guard): 1 mm.
 +#define RT_T_MIN (0.001 / RT_WORLD_UNIT_SCALE)
-+// Longest scene ray: 10 km.
++// Longest bounce, shadow and light ray: 10 km. Primary rays end at the camera far plane.
 +#define RT_T_MAX (10000.0 / RT_WORLD_UNIT_SCALE)
  #define RT_VIS_MASK 0x01u
  #define RT_TMASK_TRANSPARENT 0x02u

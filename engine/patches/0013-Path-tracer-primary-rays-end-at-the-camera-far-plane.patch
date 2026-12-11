@@ -1,13 +1,13 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 15:21:58 -0600
-Subject: [PATCH] Path tracer: ray length from the camera far plane, shader
+Subject: [PATCH] Path tracer: primary rays end at the camera far plane, shader
  dumps under the user dir
 
-Scene rays used a fixed 10000 unit length, which cut far geometry in
-scenes built in large units. Primary rays now end at the camera far
-plane like the raster pass; bounce, shadow and light rays use twice the
-far plane, never below 10000.
+Primary rays used a fixed 10000 unit length, which cut far geometry in
+scenes built in small units. They now end at the camera far plane like
+the raster pass. Bounce, shadow and light rays keep the stock 10000,
+now named RT_T_MAX in one place instead of nine literals.
 
 RT shader dumps go under the user data dir instead of the OS temp dir,
 and the material UBO fallback warning prints its sizes as int64.
@@ -17,10 +17,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../forward_clustered/render_raytracing.cpp         |  6 +++---
  .../forward_clustered/scene_shader_raytracing.cpp   |  7 +++++--
  .../raytracing_closest_hit_common_inc.glsl          |  6 +++---
- .../shaders/raytracing/raytracing_common_inc.glsl   |  4 ++++
+ .../shaders/raytracing/raytracing_common_inc.glsl   |  2 ++
  .../shaders/raytracing/raytracing_lights_inc.glsl   |  2 +-
  .../shaders/raytracing/scene_raytracing_raygen.glsl | 13 +++++++------
- 6 files changed, 23 insertions(+), 15 deletions(-)
+ 6 files changed, 21 insertions(+), 15 deletions(-)
 
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
 index c33e6656..ee5d46ff 100644
@@ -96,17 +96,15 @@ index 2463da73..fb164bcd 100644
  	}
  
 diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
-index 8db0ddbc..95bcb1a8 100644
+index 8db0ddbc..350f425c 100644
 --- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
 +++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
-@@ -14,6 +14,10 @@ layout(constant_id = 0) const uint RT_FLAGS = 0u;
+@@ -14,6 +14,8 @@ layout(constant_id = 0) const uint RT_FLAGS = 0u;
  
  // Unified TLAS masks: bit 0 = opaque camera lane, bit 1 = transparent camera
  // lane, bits 2-7 = shadow-caster groups.
-+// Longest scene ray: twice the camera far plane (covers the frustum diagonal and bounce/shadow rays
-+// across the visible scene), never below the old fixed 10000 units. A fixed cap cut far geometry
-+// in scenes built in large units.
-+#define RT_T_MAX max(scene_data_block.data.z_far * 2.0, 10000.0)
++// Longest bounce, shadow and light ray (the stock fixed length). Primary rays end at the camera far plane.
++#define RT_T_MAX 10000.0
  #define RT_VIS_MASK 0x01u
  #define RT_TMASK_TRANSPARENT 0x02u
  #define RT_SHADOW_GROUPS_MASK 0xFCu
