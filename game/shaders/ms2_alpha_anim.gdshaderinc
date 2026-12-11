@@ -4,9 +4,11 @@
 // arrays; a controller with more (AlphaAnim.ShaderKeys: lenses and glow cards with up to 201 keys) comes as its keyed value
 // baked into alpha_anim_curve (AlphaAnim.Curve) from its first key's time alpha_anim_t[0] to its last's alpha_anim_t[1].
 // ALPHA_ANIM_TIME is the controller time: the field shaders define it as field_uv's anim_time() before the include, so a
-// static entity's alpha holds at its frozen_time as its uv controllers do; the character shader runs on the scene time.
+// static entity's alpha holds at its frozen_time as its uv controllers do; the character shader runs on the scene time
+// (ms2_scene_time, FrameRateClock.ShaderTime).
 #ifndef ALPHA_ANIM_TIME
-#define ALPHA_ANIM_TIME TIME
+global uniform float ms2_scene_time;
+#define ALPHA_ANIM_TIME ms2_scene_time
 #endif
 uniform int alpha_anim_count = 0;
 uniform int alpha_anim_type = 1;

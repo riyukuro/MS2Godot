@@ -22,16 +22,19 @@ public partial class FrameRateClock : Node
         if (MemProbe.Enabled) AddChild(new MemProbe());                 // diagnostic, off unless MS2_MEMPROBE is set
     }
 
-    /// <summary>The shaders' TIME as the main thread sees it: the scaled process steps summed from start-up and wrapped at the
-    /// one-hour rollover (rendering/limits/time/time_rollover_secs' default), as the renderer sums the same step per drawn
-    /// frame (RendererCompositorRD::begin_frame) and the field shaders run their controllers on it. A frame the engine skips
-    /// drawing (a minimised window) moves TIME no further, so the two can part by those frames.</summary>
+    /// <summary>The scene time the field and character shaders run their controllers on: the scaled process steps summed
+    /// from start-up and wrapped at the one-hour rollover (<see cref="ModelBuilder.TimeRollover"/>), handed to the shaders
+    /// as the ms2_scene_time global every process frame. The shaders read it instead of TIME, which moves only on frames
+    /// the renderer draws (a minimised window draws none), so the C# side reading this value (the traced signal lamps)
+    /// stays in phase with the lens it follows.</summary>
     public static float ShaderTime => (float)shaderTime;
     static double shaderTime;
+    static readonly StringName SceneTime = "ms2_scene_time";
 
     public override void _Process(double delta)
     {
         shaderTime = (shaderTime + delta) % ModelBuilder.TimeRollover;
+        RenderingServer.GlobalShaderParameterSet(SceneTime, (float)shaderTime);
         FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);
         GcRecorder.Tick();
     }
