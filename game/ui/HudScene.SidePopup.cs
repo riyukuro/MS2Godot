@@ -166,7 +166,7 @@ public partial class HudScene
         {
             NpcDisplayName = words.NpcDisplayName,
             Portrait = id => npcs.Find(id) is { } row ? row.Portrait ?? "" : null,
-            QuestTitle = id => QuestLogSource()?.Table is { } t && t.Quest(id) != null ? t.QuestName(id) : null,
+            QuestTitle = id => QuestLogSource()?.Table is { } t && t.Quest(id) != null ? t.QuestTitle(id, true) : null,
             ReplaceValueWords = t => words.ReplaceValueWords(t, hudModel.HasLocalPlayer ? hudModel.Player.Name : null),
             Common = hudModel.Tables.Common,
             Loaded = () => whisperNotify is { Loaded: true },

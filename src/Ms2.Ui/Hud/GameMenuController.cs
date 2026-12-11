@@ -445,6 +445,24 @@ public sealed class GameMenuController : UiController
     /// read the worn items. The put-on (slot 20) does not run it.</summary>
     public void OnItemPutOff() => UpdateQuestMenu();
 
+    /// <summary>vfunc_22 @0x1419378a0 (uigamemenudialog.cpp:1036), UIItemEventListener slot 22: an own worn item moved
+    /// (CSceneStateGame::OnItemPutOnOrOff mode 5, scenestategame.cpp:2603); the quest button (UpdateQuestMenu).</summary>
+    public void OnWornItemMoved() => UpdateQuestMenu();
+
+    /// <summary>FUN_14193b2f0 @0x14193b2f0 (uigamemenudialog.cpp:1747), the dialog's handler of packet 0x10b (the daily
+    /// reset): the quest button (UpdateQuestMenu).</summary>
+    public void OnDailyReset() => UpdateQuestMenu();
+
+    /// <summary>OnNotifyGameEventChanged @0x14193a020 (uigamemenudialog.cpp:1566), its "QuestTag" branch: the quest button
+    /// (UpdateQuestMenu), whose postbox quests read the running quest tags. Returns whether it ran.
+    /// STILL-OPEN: its IsAffectedBy dirty mark and the SurvivalKillExp / SurvivalTimeExp branch (FUN_14193a120).</summary>
+    public bool OnGameEventChanged(string name)
+    {
+        if (name != "QuestTag") return false;
+        UpdateQuestMenu();
+        return true;
+    }
+
     /// <summary>CQuestManager::FUN_1416d0920 (<see cref="Ms2.Quest.QuestRules.PostboxQuests"/>): the postbox quests the
     /// character may take now.</summary>
     public Func<IReadOnlyList<int>> PostboxQuests = Array.Empty<int>;
@@ -455,10 +473,12 @@ public sealed class GameMenuController : UiController
     /// UpdateQuestMenu @0x14193b360 (uigamemenudialog.cpp:1760): with feature 0xa8 (QuestPostbox) and the movie, setQuest
     /// with whether any postbox quest may be taken (the m_quest button shown, which the movie hides at its start) and whether
     /// one of them is an epic quest (type 0: the button's effect). RefreshMenu, the quest events (started, rewarded,
-    /// removed), the level change and the own put-off (<see cref="OnItemPutOff"/>) run it.
-    /// STILL-OPEN: its other callers: vfunc_21 from the inventory's remove of a worn item (scenestategame.cpp:2890), vfunc_22
-    /// (OnItemPutOnOrOff mode 5, :2603, which ours reads only), vfunc_33 (scene 0x6200004), FUN_14193b2f0 (packet 0x10b)
-    /// and OnNotifyGameEventChanged's "QuestTag".
+    /// removed), the level change, the own put-off (<see cref="OnItemPutOff"/>), a moved worn item
+    /// (<see cref="OnWornItemMoved"/>), the daily reset (<see cref="OnDailyReset"/>) and the "QuestTag" game event
+    /// (<see cref="OnGameEventChanged"/>) run it.
+    /// STILL-OPEN: vfunc_21 from the inventory's remove (scenestategame.cpp:2884-2891) runs only for an item whose stream's
+    /// second int32 (CItem m_60) is 0 or more; the server writes -1 there and ours does not keep it. vfunc_33 (n 0x6200004,
+    /// raised by UIItemEventDispatcher::vfunc_32 @0x1419cc2e0) has no recovered caller.
     /// </summary>
     public void UpdateQuestMenu()
     {

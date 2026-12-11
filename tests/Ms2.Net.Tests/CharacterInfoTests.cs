@@ -338,6 +338,24 @@ public class CharacterInfoTests {
         Assert.That(takenOff, Is.EqualTo(new long[] { 13 }), "only the item with a model preset taken off is excluded from the auto-equip");
     }
 
+    /// <summary>OnItemPutOnOrOff mode 5 (scenestategame.cpp:2588-2603): the hub's vfunc_22 only for the own PC wearing the uid.</summary>
+    [Test]
+    public void AMovedWornItemRaisesTheItemEventOnlyForAnOwnWornUid()
+    {
+        var me = new MyCharacter();
+        var moved = new List<long>();
+        me.OwnWornItemMoved += e => moved.Add(e.Uid);
+        Assert.That(me.Apply(new ItemPutOnOrOff.MoveWorn(1, 11, 1, 0)), Is.False, "no own pc yet");
+        var u = new FieldAddUser { ObjectId = 1, User = new UserBlock { Name = "a" } };
+        u.Equips.Add(new EquipItem { Id = 15000001, Uid = 11, Slot = EquipSlot.RH });
+        me.Apply(u);
+        Assert.That(me.Apply(new ItemPutOnOrOff.MoveWorn(7, 11, 1, 0)), Is.False, "another pc");
+        Assert.That(me.Apply(new ItemPutOnOrOff.MoveWorn(1, 99, 1, 0)), Is.False, "an uid not worn");
+        Assert.That(me.Apply(new ItemPutOnOrOff.MoveWorn(1, 11, 1, 0)), Is.True);
+        Assert.That(moved, Is.EqualTo(new long[] { 11 }));
+        Assert.That(me.Equips.Single().Uid, Is.EqualTo(11L), "the lists stay");
+    }
+
     /// <summary>The item event hub's vfunc_20 (scenestategame.cpp:3117) follows PC::vfunc_127 for the own PC only.</summary>
     [Test]
     public void TheOwnPutOnRaisesTheItemEventWithTheItemOnly()

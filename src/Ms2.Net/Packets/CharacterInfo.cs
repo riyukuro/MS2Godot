@@ -389,6 +389,9 @@ public sealed class MyCharacter {
     /// <summary>The item event hub's vfunc_21 (OnItemPutOff, scenestategame.cpp:3161) for the own PC: the worn item of the uid
     /// (PC::FUN_141655b80), raised after vfunc_128 whether or not the item had a model preset and left the lists.</summary>
     public event Action<EquipItem> OwnItemPutOff;
+    /// <summary>The item event hub's vfunc_22 (OnItemPutOnOrOff mode 5, scenestategame.cpp:2603) for the own PC: the worn
+    /// item of the uid (CEquipment::FindItemByUid) after its move.</summary>
+    public event Action<EquipItem> OwnWornItemMoved;
 
     /// <summary>The own FieldAddUser: object id, user block, the title (PC::FUN_141661c00 = m_n10f4) and the architect score
     /// values after the ride block (scenestategame.cpp:11220-11224).</summary>
@@ -782,6 +785,20 @@ public sealed class MyCharacter {
         PutOnOrOff?.Invoke();
         if (worn != null) OwnItemPutOff?.Invoke(worn);
         return changed;
+    }
+
+    /// <summary>
+    /// CSceneStateGame::OnItemPutOnOrOff mode 5 (scenestategame.cpp:2588-2603): only for the own PC (the MyPC cast of
+    /// FindPCById) that wears the uid (CEquipment::FindItemByUid), the item event hub's vfunc_22
+    /// (<see cref="OwnWornItemMoved"/>). Returns whether it was raised.
+    /// STILL-OPEN: the move itself (CEquipment::FUN_1411e4150 with the packet's slot and FUN_140222f60 of its type) is not
+    /// ported; the lists stay.
+    /// </summary>
+    public bool Apply(ItemPutOnOrOff.MoveWorn p) {
+        if (User == null || p.ObjectId != ObjectId) return false;
+        if (!WornEquips.IsWorn(Equips, Outfit2, p.Uid) || EquipByUid(p.Uid) is not { } worn) return false;
+        OwnWornItemMoved?.Invoke(worn);
+        return true;
     }
 
     /// <summary>

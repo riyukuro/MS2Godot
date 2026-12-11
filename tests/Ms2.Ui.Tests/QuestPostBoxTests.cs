@@ -134,6 +134,29 @@ public class QuestPostBoxTests
         Assert.That(QuestButton(h), Is.EqualTo((true, true)), "the level notify updates it");
     }
 
+    /// <summary>The menu's other UpdateQuestMenu callers: item event slot 22 (a moved worn item), the 0x10b handler
+    /// FUN_14193b2f0 and OnNotifyGameEventChanged's "QuestTag" branch (uigamemenudialog.cpp:1036, :1747, :1571).</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void AMovedWornItemTheDailyResetAndAQuestTagEventUpdateTheButton(string variable)
+    {
+        var quests = new List<int>();
+        var (h, c) = Menu(variable, true, quests);
+        Assert.That(QuestButton(h).Button, Is.False);
+        quests.Add(1);
+        c.OnWornItemMoved();
+        Assert.That(QuestButton(h).Button, Is.True, "vfunc_22");
+        quests.Clear();
+        c.OnDailyReset();
+        Assert.That(QuestButton(h).Button, Is.False, "the 0x10b handler");
+        quests.Add(2);
+        Assert.That(c.OnGameEventChanged("BlueMarble"), Is.False);
+        Assert.That(QuestButton(h).Button, Is.False, "another game event leaves the button");
+        Assert.That(c.OnGameEventChanged("QuestTag"), Is.True);
+        Assert.That(QuestButton(h), Is.EqualTo((true, true)), "a QuestTag event updates it");
+    }
+
     [GameData]
     [DataCase("MS2_DATA")]
     [DataCase("MS2_GMS2_DATA")]

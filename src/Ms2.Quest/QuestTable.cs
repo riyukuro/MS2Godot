@@ -945,6 +945,42 @@ public sealed partial class QuestTable
         return Words.ReplaceValueWords(name);
     }
 
+    /// <summary>GetQuestNameWithLevel (questuidata.cpp:256 @0x1416e5210): FUN_14028dfa0 of the common string
+    /// <paramref name="key"/> with GetQuestName and the quest's level; the name alone without quest data.</summary>
+    public string QuestNameWithLevel(int id, string key = "s_quest_name_with_level")
+    {
+        string name = QuestName(id);
+        var d = Quest(id);
+        return d == null ? name : ClientFormat.Format(Common(key), name, d.Level);
+    }
+
+    /// <summary>The "old epic" kind GetQuestTitle gives a locked epic quest (its literal, not a string table row).</summary>
+    public const string OldEpicKind = "\uad6c\uc5d0\ud53d";
+
+    /// <summary>
+    /// GetQuestTitle (questuidata.cpp:342 @0x1416e5900): "[kind] name". The kind is the quest's SpecialQuestType row (string
+    /// table 0x50), else by quest type (FUN_14074bc90): common strings 1501-1503 (s_quest_main_quest, s_quest_sub_quest,
+    /// s_quest_event_quest) for 0-2, then s_quest_daily_mission 3, s_quest_field_mission 4, s_quest_event_mission 5,
+    /// s_quest_guild_quest 6, s_quest_field_quest 8, s_quest_alliance_quest 9, none for any other. A locked (m_30) epic quest
+    /// (FUN_14074b050 == 0) is <see cref="OldEpicKind"/> whatever the row says. The name is GetQuestName, or with
+    /// <paramref name="withLevel"/> GetQuestNameWithLevel(s_quest_name_with_level).
+    /// </summary>
+    public string QuestTitle(int id, bool withLevel)
+    {
+        var d = Quest(id);
+        string kind = Words.Get(ReservedWords.SpecialQuestType, id);
+        if (kind.Length == 0)
+            kind = (d?.Type ?? 11) switch
+            {
+                0 => Common("s_quest_main_quest"), 1 => Common("s_quest_sub_quest"), 2 => Common("s_quest_event_quest"),
+                6 => Common("s_quest_guild_quest"), 3 => Common("s_quest_daily_mission"), 4 => Common("s_quest_field_mission"),
+                5 => Common("s_quest_event_mission"), 8 => Common("s_quest_field_quest"), 9 => Common("s_quest_alliance_quest"),
+                _ => "",
+            };
+        if (d != null && d.Type == 0 && d.Locking) kind = OldEpicKind;
+        return $"[{kind}] {(withLevel ? QuestNameWithLevel(id) : QuestName(id))}";
+    }
+
     /// <summary>FUN_14074b790: a field quest (type 8) or one with forceRegistGuide is always registered.</summary>
     public bool ForceRegist(int id)
     {
