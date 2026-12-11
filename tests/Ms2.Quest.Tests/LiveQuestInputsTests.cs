@@ -122,4 +122,37 @@ public class LiveQuestInputsTests
             Assert.That(Start(q, id => id == q.Id), Is.Not.False, $"{q.Id} with its stamp");
         TestContext.Out.WriteLine($"{env}: {quests.Count} stamp event missions, {asked.Count} left to the stamp");
     }
+
+    [GameData]
+    [DataCase("MS2_DATA", "KR")]
+    [DataCase("MS2_GMS2_DATA", "NA")]
+    public void APostboxQuestWithAnEquipmentRequireStartsOnlyWhileOneOfItsItemsIsWorn(string env, string region)
+    {
+        // CanAcceptQuest's equipment require (vfunc_o10_20): FUN_1416d3af0's worn count over the gear and outfit is not 0. Before,
+        // the live state never answered it, so these postbox quests (the premium outfit quests) never lit the game menu's quest button
+        using var packs = new PackSet(RcGap.Data(env));
+        var table = QuestTable.Load(packs, new[] { "en" }, region, _ => true);
+        var quests = table.PostboxQuestIds.Select(i => table.Quest((int)i))
+            .Where(q => q != null && q.Require.Equipment.Length != 0 && string.IsNullOrEmpty(q.Schedule) && q.RequireQuest.Length == 0).ToList();
+        if (quests.Count == 0) Assert.Ignore($"{env}: no postbox quest with an equipment require and no schedule");
+        bool? Start(QuestData q, List<EquipItem> gear, List<EquipItem> outfit, bool withSource = true)
+        {
+            var st = new LiveQuestState(new QuestBook(), table, null, 1, Math.Max(1, q.Require.Level), 2000001, null)
+            {
+                JobSource = () => q.Require.Job.Length > 0 ? q.Require.Job[0] : 0,
+                EquipmentSource = withSource ? items => QuestBook.WearsAny(items, gear, outfit) : null,
+            };
+            return new QuestRules(table, st).CanStart((int)q.Id);
+        }
+        var none = new List<EquipItem> { new() { Id = 1 } };
+        foreach (var q in quests)
+        {
+            Assert.That(Start(q, none, null, withSource: false), Is.Not.True, $"{q.Id}: no source, the require is unknown");
+            Assert.That(Start(q, none, null), Is.False, $"{q.Id}: none of its items worn");
+            var item = new EquipItem { Id = (int)q.Require.Equipment[^1] };
+            Assert.That(Start(q, none, new List<EquipItem> { new() { Id = item.Id, HeaderFlagD4 = true } }), Is.False, $"{q.Id}: its item with m_d4 set");
+            Assert.That(Start(q, none, new List<EquipItem> { item }), Is.True, $"{q.Id}: its item worn on the outfit layer");
+        }
+        TestContext.Out.WriteLine($"{env}: {quests.Count} postbox quests with an equipment require: {string.Join(" ", quests.Select(q => q.Id))}");
+    }
 }

@@ -278,7 +278,7 @@ public sealed partial class NpcTalk : Node
         HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
         AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3,
         AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
-        StampSource = live.HasStamp,
+        StampSource = live.HasStamp, EquipmentSource = live.WearsAny,
     };
 
     /// <summary>The record's state: 0 none, 1 started, 2 rewarded.</summary>

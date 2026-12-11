@@ -31,7 +31,7 @@ public partial class HudScene
                                                         f => meta.ParentFields.TryGetValue(f, out int p) ? p : null)
             { JobGroup = live.Me.User.JobCode, SubJobSource = () => live.Me.User?.Job, FameGradeSource = FameGradeNow, MasteryGradeSource = t => live.MasteryGradeOf(t), HelperRewardSource = live.DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = live.QuestDungeonEnterState,
               AchievementDoneSource = id => live.Achieves.Find((int)id)?.State == 3, AchievementGradeClearedSource = (id, g) => live.Achieves.IsGradeCleared((int)id, g),
-              StampSource = live.HasStamp };
+              StampSource = live.HasStamp, EquipmentSource = live.WearsAny };
             return new QuestRules(table, state).PostboxQuests();
         }
         catch (System.Exception e) { GD.PushWarning($"quest postbox: list skipped ({e.Message})"); return System.Array.Empty<int>(); }
@@ -97,7 +97,8 @@ public partial class HudScene
 
     /// <summary>The quest events the postbox and the game menu's quest button take: the postbox's slot 1 (vfunc_o178_1, a
     /// started postbox quest closes it) and the menu's slot 5 (vfunc_o178_5, a quest removed: UpdateQuestMenu).
-    /// UIQuestEventDispatcher::vfunc_1 (@0x141aa88e0) sends a started quest of type 3, 4, 5, 7 or 10 to slots 8 to 12.</summary>
+    /// UIQuestEventDispatcher::vfunc_1 (@0x141aa88e0) sends a started quest of type 3, 4, 5, 7 or 10 to slots 8 to 12.
+    /// With them the menu's item event slot 21: the own pc's put-off (a postbox quest's equipment require).</summary>
     void WatchQuestPostBox()
     {
         if (unwatchQuestPostBox != null || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
@@ -107,8 +108,11 @@ public partial class HudScene
             if (QuestPostBoxOpen) questPostBox.OnQuestStarted(id);
         };
         Action<int> onRemoved = id => gameMenu?.OnQuestRemoved(id);
+        Action<Ms2.Net.Packets.EquipItem> onPutOff = _ => gameMenu?.OnItemPutOff();
+        var me = live.Me;
         live.Quests.Started += onStarted;
         live.Quests.Removed += onRemoved;
-        unwatchQuestPostBox = () => { live.Quests.Started -= onStarted; live.Quests.Removed -= onRemoved; };
+        me.OwnItemPutOff += onPutOff;
+        unwatchQuestPostBox = () => { live.Quests.Started -= onStarted; live.Quests.Removed -= onRemoved; me.OwnItemPutOff -= onPutOff; };
     }
 }

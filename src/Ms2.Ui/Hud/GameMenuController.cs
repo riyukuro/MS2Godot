@@ -440,6 +440,11 @@ public sealed class GameMenuController : UiController
     /// the quest button (UpdateQuestMenu).</summary>
     public void OnQuestRemoved(int questId) => UpdateQuestMenu();
 
+    /// <summary>vfunc_21 @0x141937870 (uigamemenudialog.cpp:1030), UIItemEventListener slot 21: the own pc took an item off
+    /// (CSceneStateGame::OnItemPutOff, scenestategame.cpp:3157-3163); the quest button (UpdateQuestMenu), whose postbox quests
+    /// read the worn items. The put-on (slot 20) does not run it.</summary>
+    public void OnItemPutOff() => UpdateQuestMenu();
+
     /// <summary>CQuestManager::FUN_1416d0920 (<see cref="Ms2.Quest.QuestRules.PostboxQuests"/>): the postbox quests the
     /// character may take now.</summary>
     public Func<IReadOnlyList<int>> PostboxQuests = Array.Empty<int>;
@@ -450,8 +455,9 @@ public sealed class GameMenuController : UiController
     /// UpdateQuestMenu @0x14193b360 (uigamemenudialog.cpp:1760): with feature 0xa8 (QuestPostbox) and the movie, setQuest
     /// with whether any postbox quest may be taken (the m_quest button shown, which the movie hides at its start) and whether
     /// one of them is an epic quest (type 0: the button's effect). RefreshMenu, the quest events (started, rewarded,
-    /// removed) and the level change run it.
-    /// STILL-OPEN: its other callers: vfunc_21 / vfunc_22, vfunc_33 (scene 0x6200004), FUN_14193b2f0 (a packet handler)
+    /// removed), the level change and the own put-off (<see cref="OnItemPutOff"/>) run it.
+    /// STILL-OPEN: its other callers: vfunc_21 from the inventory's remove of a worn item (scenestategame.cpp:2890), vfunc_22
+    /// (OnItemPutOnOrOff mode 5, :2603, which ours reads only), vfunc_33 (scene 0x6200004), FUN_14193b2f0 (packet 0x10b)
     /// and OnNotifyGameEventChanged's "QuestTag".
     /// </summary>
     public void UpdateQuestMenu()

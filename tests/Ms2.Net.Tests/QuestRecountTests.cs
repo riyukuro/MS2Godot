@@ -132,6 +132,19 @@ public class QuestRecountTests
     }
 
     [Test]
+    public void WearsAnyIsAWornCountAboveZero()
+    {
+        // vfunc_o10_20 (a quest's equipment require) reads FUN_1416d3af0 != 0
+        var gear = new List<EquipItem> { Worn(10, d4: true), Worn(30) };
+        var outfit = new List<EquipItem> { Worn(20) };
+        Assert.That(QuestBook.WearsAny(new uint[] { 10 }, gear, outfit), Is.False, "10 has m_d4 set");
+        Assert.That(QuestBook.WearsAny(new uint[] { 10, 20 }, gear, outfit), Is.True, "the outfit layer's 20");
+        Assert.That(QuestBook.WearsAny(new uint[] { 40 }, gear, outfit), Is.False);
+        Assert.That(QuestBook.WearsAny(Array.Empty<uint>(), gear, outfit), Is.False);
+        Assert.That(QuestBook.WearsAny(new uint[] { 30 }, null, null), Is.False);
+    }
+
+    [Test]
     public void TheWornCountAllocatesNothing()
     {
         var ids = new long[] { 10, 20 };

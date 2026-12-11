@@ -71,7 +71,7 @@ public partial class LiveSession
             HelperRewardSource = DungeonRecords.HelperRewardFlag, DungeonEnterStateSource = QuestDungeonEnterState,
             AchievementDoneSource = id => Achieves.Find((int)id)?.State == 3,
             AchievementGradeClearedSource = (id, g) => Achieves.IsGradeCleared((int)id, g),
-            StampSource = HasStamp,
+            StampSource = HasStamp, EquipmentSource = WearsAny,
         };
     }
 

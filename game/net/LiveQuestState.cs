@@ -11,7 +11,7 @@ namespace Ms2Godot.Net;
 /// (questmanager_2.cpp @0x1416c9e10) through <see cref="QuestRules"/>. The time is the server's
 /// (<see cref="ClientSession.ServerTime"/>, CMainSystem::GetServerTime) on the zone it sent (<see cref="MsTime"/>).
 /// What the session does not carry yet (gear score, job group, sub job, guild, achievements, fame, mastery, dungeon records,
-/// mentoring, vip, equipment, the term tags, the stamp event, the character and guild member times)
+/// mentoring, vip, equipment without <see cref="EquipmentSource"/>, the term tags, the stamp event, the character and guild member times)
 /// is unknown, so a quest whose rules read it is not offered (CanStart false), never guessed. A quest of a term tag
 /// counts as not expired while the tags are unknown.
 /// The character's level and job are the session's at the time of each question (<see cref="LevelSource"/>,
@@ -104,7 +104,10 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
     public int? DungeonHelperReward(uint dungeon) => HelperRewardSource?.Invoke(dungeon);
     public int? MentoringRole => null;
     public bool? Vip => null;
-    public bool? HasEquipment(uint[] items) => null;
+    /// <summary>vfunc_o10_20 (CanAcceptQuest's equipment require): whether one of the items is worn, from the own character's gear and
+    /// outfit (LiveSession.WearsAny, CQuestManager::FUN_1416d3af0 over CEquipment::CollectShownItems); null when no source is given.</summary>
+    public Func<uint[], bool> EquipmentSource { get; init; }
+    public bool? HasEquipment(uint[] items) => EquipmentSource?.Invoke(items);
     /// <summary>CGameRule::GetTermTag (gamerule.cpp:1296-1328): the running tag the TermTag packet registered; once the login list arrived
     /// the set is known and a name nothing registered gives no tag, before it (or on a server that never sends it) the answer is unknown.</summary>
     public (bool Known, TermTag Tag) TermTag(string name) =>
