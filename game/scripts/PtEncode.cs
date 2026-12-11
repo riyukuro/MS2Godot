@@ -44,25 +44,7 @@ vec3 encode(vec3 c) {
 	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 
-// Godot's AgX (servers/rendering/renderer_rd/shaders/effects/tonemap.glsl tonemap_agx, allenwp_curve; SDR, white 1):
-// Rec. 709 to Rec. 2020 with the AgX inset, the curve per channel, the outset back to Rec. 709
-vec3 agx(vec3 x) {
-	const mat3 inset = mat3(
-			0.544814746488245, 0.140416948464053, 0.0888104196149096,
-			0.373787398372697, 0.754137554567394, 0.178871756420858,
-			0.0813978551390581, 0.105445496968552, 0.732317823964232);
-	const mat3 outset = mat3(
-			1.96488741169489, -0.299313364904742, -0.164352742528393,
-			-0.855988495690215, 1.32639796461980, -0.238183969428088,
-			-0.108898916004672, -0.0270845997150571, 1.40253671195648);
-	x = inset * max(x, vec3(0.0));
-	vec3 s = x - 0.18;
-	vec3 ss = f.tone.w * s;
-	s = ss * (1.0 + s / f.tone_w.x) / (1.0 + ss / 0.82) + 0.18;
-	vec3 t = pow(x, vec3(f.tone.y));
-	t = t / (t + f.tone.z);
-	return outset * min(mix(s, t, lessThan(x, vec3(0.18))), vec3(1.0));
-}
+" + PtTone.Glsl + @"
 #endif
 
 void main() {
@@ -116,7 +98,7 @@ void main() {
 	imageStore(hist_out, p, vec4(avg, n + 1.0));
 	imageStore(dist_out, p, vec4(length(v.xyz)));
 	// the camera (exposure, then the filmic curve) on the linear light; the fog after it, in gamma
-	vec3 g = encode(f.tone.x > 0.0 ? agx(avg * f.tone.x) : avg);
+	vec3 g = encode(f.tone.x > 0.0 ? agx(avg * f.tone.x, f.tone.y, f.tone.z, f.tone.w, f.tone_w.x) : avg);
 	if (f.hfog.z > 0.0) {
 		g = mix(g, f.hfog_color.rgb, f.hfog.z * (1.0 - clamp((w.y - f.hfog.y) / (f.hfog.x - f.hfog.y), 0.0, 1.0)));
 	}

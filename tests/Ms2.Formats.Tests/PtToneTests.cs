@@ -33,17 +33,83 @@ public class PtToneTests
         Assert.That(PtTone.Grey(4f), Is.GreaterThan(PtTone.Grey(1f)) & Is.LessThan(1f));
     }
 
-    [Test]
-    public void CurveParametersMatchTheEngine()
+    /// <summary>environment_get_tonemap_parameters (environment_storage.cpp at the 4.8 tag) worked out in double precision
+    /// by hand: Godot's defaults (contrast 1.25, white 16.29), this camera's contrast with that white, and with white 12.</summary>
+    [TestCase(1.25f, 16.29f, 0.534112f, 1.025000f, 324.4151f)]
+    [TestCase(1.15f, 16.29f, 0.634023f, 0.943000f, 298.4619f)]
+    [TestCase(1.15f, 12f, 0.634023f, 0.943000f, 160.6693f)]
+    public void CurveParametersAreTheEngineValues(float contrast, float white, float toeA, float slope, float w)
     {
-        // environment_get_tonemap_parameters: toe_a = (1/0.18 - 1) * 0.18^contrast, slope from the toe's
-        // derivative at the crossover, w = (white - 0.18)^2 / 0.82 * slope
-        var (c, toeA, slope, w) = PtTone.Curve();
-        float t = MathF.Pow(0.18f, c), ta = (1f / 0.18f - 1f) * t, s = c * MathF.Pow(0.18f, c - 1f) * ta / ((t + ta) * (t + ta));
-        Assert.That(toeA, Is.EqualTo(ta).Within(1e-6f));
-        Assert.That(slope, Is.EqualTo(s).Within(1e-6f));
-        Assert.That(w, Is.EqualTo((PtTone.White - 0.18f) * (PtTone.White - 0.18f) / 0.82f * s).Within(1e-3f));
-        if (c == 1f) Assert.That(slope, Is.EqualTo(0.82f).Within(1e-5f), "contrast 1: the toe's slope at the crossover");
+        var p = PtTone.Curve(contrast, white);
+        Assert.That(p.Contrast, Is.EqualTo(contrast));
+        Assert.That(p.ToeA, Is.EqualTo(toeA).Within(1e-5f), "toe_a");
+        Assert.That(p.Slope, Is.EqualTo(slope).Within(1e-5f), "slope");
+        Assert.That(p.W, Is.EqualTo(w).Within(1e-2f), "w");
+    }
+
+    /// <summary>allenwp_curve (tonemap.glsl at the 4.8 tag) on grey inputs, worked out in double precision by hand: the toe
+    /// (0.05), the shoulder (0.5, 1, 4) and the white end.</summary>
+    [TestCase(1.25f, 16.29f, 0.05f, 0.04239f)]
+    [TestCase(1.25f, 16.29f, 0.5f, 0.41452f)]
+    [TestCase(1.25f, 16.29f, 1f, 0.59611f)]
+    [TestCase(1.25f, 16.29f, 4f, 0.86599f)]
+    [TestCase(1.25f, 16.29f, 12f, 0.97600f)]
+    [TestCase(1.15f, 16.29f, 1f, 0.57907f)]
+    [TestCase(1.15f, 16.29f, 4f, 0.85650f)]
+    [TestCase(1.15f, 12f, 0.05f, 0.04791f)]
+    [TestCase(1.15f, 12f, 0.5f, 0.40102f)]
+    [TestCase(1.15f, 12f, 1f, 0.58000f)]
+    [TestCase(1.15f, 12f, 4f, 0.86383f)]
+    public void CurveMatchesTheEngine(float contrast, float white, float x, float y)
+    {
+        Assert.That(PtTone.Grey(x, contrast, white), Is.EqualTo(y).Within(2e-4f));
+    }
+
+    [Test]
+    public void CameraUsesItsOwnSettings()
+    {
+        Assert.That(PtTone.Curve(), Is.EqualTo(PtTone.Curve(PtTone.Contrast, PtTone.White)));
+        Assert.That(PtTone.Grey(2f), Is.EqualTo(PtTone.Grey(2f, PtTone.Contrast, PtTone.White)));
+    }
+
+    /// <summary>The shader PtEncode runs is the engine's tonemap_agx (tonemap.glsl at the 4.8 tag): its inset and outset
+    /// matrices digit for digit and in order, the 0.18 crossover, the 0.82 shoulder (SDR white less the crossover), the
+    /// clamp to white before the outset.</summary>
+    [Test]
+    public void ShaderIsTheEngineAgx()
+    {
+        string[] inset =
+        {
+            "0.544814746488245", "0.140416948464053", "0.0888104196149096",
+            "0.373787398372697", "0.754137554567394", "0.178871756420858",
+            "0.0813978551390581", "0.105445496968552", "0.732317823964232",
+        };
+        string[] outset =
+        {
+            "1.96488741169489", "-0.299313364904742", "-0.164352742528393",
+            "-0.855988495690215", "1.32639796461980", "-0.238183969428088",
+            "-0.108898916004672", "-0.0270845997150571", "1.40253671195648",
+        };
+        string g = PtTone.Glsl;
+        int at = g.IndexOf("const mat3 inset = mat3(", StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), "the inset matrix");
+        foreach (string v in inset) at = Next(g, v + (v == inset[^1] ? ")" : ","), at);
+        at = g.IndexOf("const mat3 outset = mat3(", at, StringComparison.Ordinal);
+        Assert.That(at, Is.GreaterThanOrEqualTo(0), "the outset matrix after the inset");
+        foreach (string v in outset) at = Next(g, v + (v == outset[^1] ? ")" : ","), at);
+        Assert.That(g, Does.Contain("x = inset * max(x, vec3(0.0));"));
+        Assert.That(g, Does.Contain("vec3 s = x - 0.18;"), "the crossover");
+        Assert.That(g, Does.Contain("s = ss * (1.0 + s / w) / (1.0 + ss / 0.82) + 0.18;"), "the shoulder, 0.82 = 1 - 0.18");
+        Assert.That(g, Does.Contain("t = t / (t + toe_a);"), "the toe");
+        Assert.That(g, Does.Contain("lessThan(x, vec3(0.18))"), "toe below the crossover");
+        Assert.That(g, Does.Contain("return outset * min(mix(s, t, lessThan(x, vec3(0.18))), vec3(1.0));"), "white clamp, then the outset");
+
+        static int Next(string g, string v, int from)
+        {
+            int i = g.IndexOf(v, from, StringComparison.Ordinal);
+            Assert.That(i, Is.GreaterThan(from), $"{v} in order");
+            return i + v.Length;
+        }
     }
 
     [TestCase(0.05f)]
