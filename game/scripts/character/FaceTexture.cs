@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
@@ -224,5 +223,5 @@ public sealed class FaceTexture : IFaceTexture
 
     /// <summary>The face items' emotion table per pack set: its groups are parsed once (EmotionTable.Group caches them under
     /// a lock), not again at every window open or re-dress of a model view.</summary>
-    static readonly ConditionalWeakTable<PackSet, EmotionTable> ItemEmotions = new();
+    static readonly PackCache<EmotionTable> ItemEmotions = new();
 }
