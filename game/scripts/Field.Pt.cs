@@ -6,9 +6,9 @@ namespace Ms2Godot;
 /// The field under the path tracer (<see cref="Settings.PathTracing"/>, off by default; <see cref="PathTracer"/>). The traced
 /// forms of field_lit and character_lit output linear albedo and emission, and the lights the raster shaders evaluate
 /// themselves become Godot lights the tracer samples: the sun (its DirectionalLight3D), the ambient as a sky the rays miss
-/// into, the point and spot rows (<see cref="FieldLights.Mirror"/>), and one light per lamp and glowing object
-/// (<see cref="Ms2.Formats.World.NightLamps.Traced"/>, day and night: a sign's glow lights what is around it). So the
-/// lighting changes (bounced light, soft sun shadows, lamps casting shadows) while the textures, palette, effects, fog, bloom and HUD stay the field's own: the
+/// into, the point and spot rows (<see cref="FieldLights.Mirror"/>), and up to <see cref="FieldLights.TracedLampCap"/> lamps and
+/// glowing objects, picked spread out (<see cref="Ms2.Formats.World.NightLamps.Traced"/>, day and night: a sign's glow lights what
+/// is around it). So the lighting changes (bounced light, soft sun shadows, lamps casting shadows) while the textures, palette, effects, fog, bloom and HUD stay the field's own: the
 /// blended surfaces and effects draw rasterized over the trace as without it, <see cref="PtEncode"/> turns the traced buffer
 /// back into gamma values and adds the client's fog, and the bloom, glow, outline and shimmer passes run unchanged.
 /// The characters' camera-locked key and rim stay analytic (character_lit's traced form puts them in the emission), so
@@ -201,8 +201,8 @@ void sky() {
         }
 
         /// <summary>The field's and effect lights' Godot copies follow the published rows (changed slots only), and the
-        /// lamps' and glowing objects' lights the night share and light scale (all of them: the capped night lamp rows
-        /// stay dark).</summary>
+        /// lamps' and glowing objects' lights the night share and light scale (up to FieldLights.TracedLampCap, picked spread
+        /// out at load; the night lamp rows stay dark).</summary>
         void Mirror()
         {
             if (lights == null) field.AddChild(lights = new Node3D { Name = "PathTracedLights" });

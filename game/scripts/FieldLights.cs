@@ -216,7 +216,8 @@ public static class FieldLights
     /// (max(1, ...)) has no Godot form. The slots are stable (the field's lights first, then the effect lights' slots), so
     /// a slot's node is kept and set again when its rows change (an effect light's dimmer, a rescale), made when the slot
     /// lights up and freed when it goes dark. With <paramref name="ownLamps"/> the night lamp rows (FieldLight.Night) stay
-    /// dark: the caller lights every lamp itself (<see cref="MirrorLamps"/>). Returns how many nodes it made.</summary>
+    /// dark: the caller lights up to <see cref="TracedLampCap"/> lamps and glowing objects itself, picked spread out
+    /// (<see cref="MirrorLamps"/>, Ms2.Formats.World.NightLamps.Traced). Returns how many nodes it made.</summary>
     public static int Mirror(Node parent, Copies copies, bool ownLamps = false)
     {
         const int w = MaxLights;
@@ -228,7 +229,7 @@ public static class FieldLights
             float r = R(1, 0), g = R(1, 1), b = R(1, 2);
             float maxc = Math.Max(r, Math.Max(g, b));
             ref var node = ref copies.Nodes[i];
-            // the night lamp rows stay dark when the caller lights the lamps itself (MirrorLamps: all of them, not the capped few)
+            // the night lamp rows stay dark when the caller lights the lamps itself (MirrorLamps: its own spread-out pick)
             if (i >= published || maxc <= 1e-4f || i < nightTop && current.Lights[i].Night)
             {
                 if (node != null) { node.QueueFree(); node = null; }
