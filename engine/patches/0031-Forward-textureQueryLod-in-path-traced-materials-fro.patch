@@ -8,8 +8,9 @@ textureQueryLod is a fragment stage GLSL function, so a custom shader that
 called it failed to compile its hit shaders. Hit shaders now answer it from
 a ray cone (Akenine-Moller et al., "Improved Shader and Texture Level of
 Detail Using Ray Cones", JCGT 2021): the triangle's world and UV areas, the
-pixel spread of the camera and the hit distance give the LOD the raster
-frame would use for the primary hit. Only materials that call it fetch the
+pixel spread of the camera (narrowed by cos^2 off the view axis, as the
+raster derivatives are) and the hit distance give the LOD the raster frame
+would use for the primary hit. Only materials that call it fetch the
 triangle positions.
 
 Fixes fork bug 6 (textureQueryLod not available in ray tracing stages).
@@ -17,10 +18,10 @@ Fixes fork bug 6 (textureQueryLod not available in ray tracing stages).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  .../scene_shader_raytracing.cpp               |  6 ++++
- .../raytracing_custom_fragment_inc.glsl       | 29 +++++++++++++++++++
- .../raytracing_custom_globals_inc.glsl        | 16 ++++++++++
- .../raytracing/raytracing_hit_inc.glsl        | 17 +++++++++++
- 4 files changed, 68 insertions(+)
+ .../raytracing_custom_fragment_inc.glsl       | 35 +++++++++++++++++++
+ .../raytracing_custom_globals_inc.glsl        | 16 +++++++++
+ .../raytracing/raytracing_hit_inc.glsl        | 17 +++++++++
+ 4 files changed, 74 insertions(+)
 
 diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
 index 31ce6cd4..c7ef3639 100644
@@ -47,10 +48,10 @@ index 31ce6cd4..c7ef3639 100644
  		String vertex_function;
  		String vertex_call;
 diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
-index 0d33503f..c85967d6 100644
+index 0d33503f..29edbb46 100644
 --- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
 +++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
-@@ -48,6 +48,35 @@ inv_projection_matrix = scene_data_block.data.inv_projection_matrix;
+@@ -48,6 +48,41 @@ inv_projection_matrix = scene_data_block.data.inv_projection_matrix;
  read_viewport_size = scene_data_block.data.viewport_size;
  global_time = scene_data_block.data.time;
  
@@ -75,7 +76,13 @@ index 0d33503f..c85967d6 100644
 +	float rt_lod_uv_area = abs(rt_lod_e1.x * rt_lod_e2.y - rt_lod_e2.x * rt_lod_e1.y);
 +	// One pixel's angle (perspective) or width (orthogonal); both are 2 / (P[1][1] * height).
 +	float rt_lod_pixel = 2.0 / (abs(projection_matrix[1][1]) * float(gl_LaunchSizeEXT.y));
-+	float rt_lod_width = projection_matrix[3][3] != 0.0 ? rt_lod_pixel : rt_lod_pixel * gl_HitTEXT;
++	// Perspective: a launch pixel off the view axis by theta spans cos^2(theta) of the centre pixel's angle, as the
++	// raster derivatives do (a camera facing plane then gets the same LOD across the screen). Taken from this launch
++	// pixel's primary ray, so bounce rays get it too and err further toward sharper mips.
++	vec2 rt_lod_ndc = (vec2(gl_LaunchIDEXT.xy) + 0.5) / vec2(gl_LaunchSizeEXT.xy) * 2.0 - 1.0;
++	vec4 rt_lod_view = inv_projection_matrix * vec4(rt_lod_ndc, 0.0, 1.0);
++	float rt_lod_axis_cos = abs(normalize(rt_lod_view.xyz / rt_lod_view.w).z);
++	float rt_lod_width = projection_matrix[3][3] != 0.0 ? rt_lod_pixel : rt_lod_pixel * rt_lod_axis_cos * rt_lod_axis_cos * gl_HitTEXT;
 +	float rt_lod_cos = max(abs(dot(rt_normal, gl_WorldRayDirectionEXT)), 1e-3);
 +	if (rt_lod_world_area > 0.0 && rt_lod_uv_area > 0.0 && rt_lod_width > 0.0) {
 +		rt_texture_lod_base = 0.5 * log2(rt_lod_uv_area / rt_lod_world_area) + log2(rt_lod_width / rt_lod_cos);

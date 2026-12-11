@@ -7,10 +7,12 @@ extends Node3D
 #   alod  textureQueryLod on the sampler2DArray: red = LOD / 4, green = marker.
 # marker is 0.5 in raster and 1.0 only when the quad's own custom hit shader drew it: hit shaders have no
 # derivatives and answer fwidth() with a constant 1e-6. A raster fallback or a failed hit shader reads 0.5 or other.
-# The traced LOD comes from a ray cone, not screen derivatives, so it must be within MAX_LOD_DIFF of raster.
+# The traced LOD comes from a ray cone, not screen derivatives, so it must be within MAX_LOD_DIFF of raster. The cone
+# narrows by cos^2 off the view axis as the raster derivatives do, so both quads (about 11 and 29 degrees off axis)
+# match raster to a few hundredths; without that the off-axis quad reads about 0.4 above raster.
 # Prints one PTS line per quad and frame, then "PTSAMPLERS PASS" or "PTSAMPLERS FAIL <reasons>", and saves
 # raster.png / traced.png to the directory in env PTSAMPLERS_OUT when set.
-const MAX_LOD_DIFF = 0.75
+const MAX_LOD_DIFF = 0.25
 const TRACE_TIMEOUT = 90.0
 const MARKER = "float marker(vec2 uv) { return fwidth(uv.x) < 1e-5 ? 1.0 : 0.5; }\n"
 
