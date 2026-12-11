@@ -86,6 +86,6 @@ public partial class GameMenuTests
             && !GameMenuBindings.NotPorted.ContainsKey(d.Id) && GameMenuBindings.StateOfKeyDialog(d.UiId) == GameMenuBindings.State.Unbound)
             .Select(d => $"{d.Id} {d.Name} 0x{d.UiId:x}").ToList();
         Assert.That(unbound, Is.Empty);
-        Assert.That(GameMenuBindings.StateOfKeyDialog(0x4fc1), Is.EqualTo(GameMenuBindings.State.NotPortedListed));
+        Assert.That(GameMenuBindings.StateOfKeyDialog(0x4fc1), Is.EqualTo(GameMenuBindings.State.Bound));
     }
 }

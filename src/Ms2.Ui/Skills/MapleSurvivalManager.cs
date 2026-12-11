@@ -132,6 +132,30 @@ public sealed class MapleSurvivalManager
     public void CancelMatch() => Send(new MapleSurvivalRequest(MapleSurvivalRequest.Cancel));
     public void RefuseMatch(byte reason) => Send(new MapleSurvivalRefuse(reason));
     public void AcceptRejoin() => Send(new MapleSurvivalRequest(MapleSurvivalRequest.Rejoin));
+    /// <summary>The party as the squad register sees it (CPartyManager: IsInParty, IsLocalPlayerLeader, GetMemberCount,
+    /// IsSurvivalSquadRegistered).</summary>
+    public readonly record struct SquadParty(bool InParty, bool IsLeader, int Members, bool Registered);
+    public Func<SquadParty> Party = () => default;
+    /// <summary>The party size a squad cannot reach (maplesurvival.cpp:411).</summary>
+    public const int SquadOverCount = 5;
+    /// <summary>The refusal line key RequestSquadMatch gives for the party, null when the register may go (maplesurvival.cpp:407-416).</summary>
+    public static string SquadRefusal(SquadParty p) =>
+        p.InParty && !p.IsLeader ? "s_maple_survival_error_squad_register_only_party_chief"
+        : p.Members >= SquadOverCount ? "s_maple_survival_error_squad_register_over_count"
+        : p.Registered ? "s_maple_survival_ui_cant_now" : null;
+    /// <summary>RequestSquadMatch (:405-424): a refusal line, else mode 4 throttled 1000 ms under key 4. False when refused.</summary>
+    public bool RequestSquadMatch()
+    {
+        string error = SquadRefusal(Party());
+        if (error != null) { SystemLine(CommonByKey(error)); return false; }
+        Throttled(MapleSurvivalRequest.SquadMatch, 1000);
+        return true;
+    }
+    /// <summary>BuyPass (:447-453): mode 0x22, throttled 1000 ms under key 0x22.</summary>
+    public void BuyPass(bool paid, long price) =>
+        Throttle.Send(new MapleSurvivalBuyPass(paid, price), MapleSurvivalBuyPass.Mode, 1000, NowMsec(), Send);
+    /// <summary>ClaimRewards (:454-460): mode 0x23, not throttled.</summary>
+    public void ClaimRewards(int free, int paid) => Send(new MapleSurvivalClaimRewards(free, paid));
     /// <summary>RequestSeasonRecord (:425-430): mode 5, throttled 1000 ms under key 5.</summary>
     public bool RequestSeasonRecord() => Throttled(MapleSurvivalRequest.SeasonRecord, 1000);
     /// <summary>RequestRefresh (:440-445): mode 0x12, throttled 500 ms under key 0x12.</summary>

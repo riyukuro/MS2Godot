@@ -225,11 +225,11 @@ public sealed record SurvivalPacket(byte Mode)
 /// <summary>
 /// Outbound MapleSurvival (KMS 0xC2, restore maplesurvival.h:16; GMS2 0xAC): u8 mode. The restored CMapleSurvivalManager's sends
 /// (maplesurvival.cpp:100-460): 0 RequestMatch, 1 AcceptMatch, 2 CancelMatch, 5 RequestSeasonRecord, 6 AcceptRejoin and 0x12
-/// RequestRefresh carry nothing more; 3 RefuseMatch carries a u8 reason (<see cref="MapleSurvivalRefuse"/>).
+/// RequestRefresh carry nothing more, as does 4 RequestSquadMatch (the party chief registers its party); 3 RefuseMatch carries a u8 reason (<see cref="MapleSurvivalRefuse"/>).
 /// </summary>
 public sealed record MapleSurvivalRequest(byte Mode) : IOutPacket
 {
-    public const byte Match = 0x00, Accept = 0x01, Cancel = 0x02, SeasonRecord = 0x05, Rejoin = 0x06, Refresh = 0x12;
+    public const byte Match = 0x00, Accept = 0x01, Cancel = 0x02, SquadMatch = 0x04, SeasonRecord = 0x05, Rejoin = 0x06, Refresh = 0x12;
     public Outbound Op => Outbound.MapleSurvival;
     public void Write(ByteWriter w) => w.WriteByte(Mode);
 }
@@ -240,4 +240,20 @@ public sealed record MapleSurvivalRefuse(byte Reason) : IOutPacket
     public const byte Mode = 0x03;
     public Outbound Op => Outbound.MapleSurvival;
     public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte(Reason); }
+}
+
+/// <summary>BuyPass (maplesurvival.cpp:447-453): u8 0x22, bool paid pass, i64 price; throttled 1000 ms under key 0x22.</summary>
+public sealed record MapleSurvivalBuyPass(bool Paid, long Price) : IOutPacket
+{
+    public const byte Mode = 0x22;
+    public Outbound Op => Outbound.MapleSurvival;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteBool(Paid); w.WriteLong(Price); }
+}
+
+/// <summary>ClaimRewards (maplesurvival.cpp:454-460): u8 0x23, i32 free levels claimed up to, i32 paid levels claimed up to.</summary>
+public sealed record MapleSurvivalClaimRewards(int Free, int Paid) : IOutPacket
+{
+    public const byte Mode = 0x23;
+    public Outbound Op => Outbound.MapleSurvival;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteInt(Free); w.WriteInt(Paid); }
 }

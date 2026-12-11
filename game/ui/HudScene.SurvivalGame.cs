@@ -212,6 +212,8 @@ public partial class HudScene
             NowMs = () => (long)Godot.Time.GetTicksMsec(),
             FieldId = () => SurvivalFieldId ?? 0,
             Observing = SurvivalLocalObserving,
+            // the flag the client keeps at GMS 0x4ab450 is most likely the squad mode; read here as the party's squad registration
+            SquadGame = () => partyBook?.SurvivalSquadRegistered == true,
         };
         c.Unloaded += () => { if (survivalObserver == c) DropSurvivalMovie(ref survivalObserverMovie); };
         return c;
