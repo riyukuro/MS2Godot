@@ -18,12 +18,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  .../rendering/renderer_rd/bindless_block.cpp  | 121 +++++++++++-------
  .../rendering/renderer_rd/bindless_block.h    |  43 +++++--
- .../forward_clustered/render_raytracing.cpp   |  19 ++-
+ .../forward_clustered/render_raytracing.cpp   |  20 ++-
  .../render_raytracing_fog_shadows.cpp         |   2 +-
  .../scene_shader_raytracing.cpp               |  19 ++-
  .../scene_shader_raytracing.h                 |   5 +
  .../raytracing/scene_raytracing_raygen.glsl   |  15 ++-
- 7 files changed, 159 insertions(+), 65 deletions(-)
+ 7 files changed, 160 insertions(+), 65 deletions(-)
 
 diff --git a/servers/rendering/renderer_rd/bindless_block.cpp b/servers/rendering/renderer_rd/bindless_block.cpp
 index acdb98c1..25a50167 100644
@@ -288,7 +288,7 @@ index 0ed9bfca..41c5829a 100644
 +	void _append_table(Vector<RD::Uniform> &r_uniforms, Table p_table, uint32_t p_binding) const;
  };
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
-index 501c552d..155174eb 100644
+index 501c552d..514536bd 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
 @@ -3417,13 +3417,15 @@ RTMaterialData *RenderRaytracing::process_material(RID p_material_rid, uint16_t
@@ -317,14 +317,15 @@ index 501c552d..155174eb 100644
  							}
  						}
  					}
-@@ -3459,13 +3461,22 @@ RTMaterialData *RenderRaytracing::process_material(RID p_material_rid, uint16_t
+@@ -3459,13 +3461,23 @@ RTMaterialData *RenderRaytracing::process_material(RID p_material_rid, uint16_t
  							default_tex = ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
  							break;
  					}
-+					// Arrays and 3D textures take the default of their own type (no aniso default there).
++					// Arrays and 3D textures take the defaults raster gives them (MaterialStorage::MaterialData::get_default_texture_id):
++					// black or transparent when hinted so, white otherwise.
 +					using DT = RendererRD::TextureStorage::DefaultRDTexture;
 +					if (table == BindlessBlock::TABLE_2D_ARRAY) {
-+						const DT d = tui.hint == Hint::HINT_DEFAULT_BLACK ? DT::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK : (tui.hint == Hint::HINT_DEFAULT_TRANSPARENT ? DT::DEFAULT_RD_TEXTURE_2D_ARRAY_TRANSPARENT : (tui.hint == Hint::HINT_NORMAL ? DT::DEFAULT_RD_TEXTURE_2D_ARRAY_NORMAL : DT::DEFAULT_RD_TEXTURE_2D_ARRAY_WHITE));
++						const DT d = tui.hint == Hint::HINT_DEFAULT_BLACK ? DT::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK : (tui.hint == Hint::HINT_DEFAULT_TRANSPARENT ? DT::DEFAULT_RD_TEXTURE_2D_ARRAY_TRANSPARENT : DT::DEFAULT_RD_TEXTURE_2D_ARRAY_WHITE);
 +						default_tex = ts->texture_rd_get_default(d);
 +					} else if (table == BindlessBlock::TABLE_3D) {
 +						const DT d = tui.hint == Hint::HINT_DEFAULT_BLACK ? DT::DEFAULT_RD_TEXTURE_3D_BLACK : (tui.hint == Hint::HINT_DEFAULT_TRANSPARENT ? DT::DEFAULT_RD_TEXTURE_3D_TRANSPARENT : DT::DEFAULT_RD_TEXTURE_3D_WHITE);
