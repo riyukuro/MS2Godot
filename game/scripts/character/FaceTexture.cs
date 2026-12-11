@@ -149,7 +149,11 @@ public sealed class FaceTexture : IFaceTexture
         FollowInstanceForm();
         shown = false;
         if (layerOn != null && GodotObject.IsInstanceValid(layerOn) && layerOn.GetSurfaceOverrideMaterial(0) == layer)
+        {
+            // the makeup decal put on or taken off while the frame showed (MaterialCopy.CarryDecal)
+            before = MaterialCopy.CarryDecal(layer, before, layerOn, 0);
             layerOn.SetSurfaceOverrideMaterial(0, before);
+        }
     }
 
     /// <summary>

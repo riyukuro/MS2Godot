@@ -37,7 +37,7 @@ static class ShaderParam
         CtrlTex = "ctrl_tex",
         DarkTex = "dark_tex",
         DarkUv2 = "dark_uv2",
-        DecalTex = "decal_tex",
+        DecalTex = "decal_tex", DecalTransform = "decal_transform", DecalTint = "decal_tint",
         DetailTex = "detail_tex", DetailUv2 = "detail_uv2",
         Emissive = "emissive",
         NightGlow = "night_glow",
@@ -88,4 +88,6 @@ static class ShaderParam
 
     /// <summary>"color0".."color2", the character shader's three recolour parameters.</summary>
     public static readonly StringName[] Color = { "color0", "color1", "color2" };
+    /// <summary>"decal_color0".."decal_color2", the skin decal's three recolour parameters (DecalOverrideColor0..2).</summary>
+    public static readonly StringName[] DecalColor = { "decal_color0", "decal_color1", "decal_color2" };
 }

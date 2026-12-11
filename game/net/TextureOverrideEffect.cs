@@ -15,6 +15,8 @@ namespace Ms2Godot.Net;
 /// - vfunc_7 @0x14184bb80 / FUN_14184bd70 (:148-163): when the part ends or the effect is stopped (the node leaves the
 ///   tree) each surface gets back what it had, unless something else replaced the override since; an override the
 ///   INSTANCE_PARAMS form took over (a chaos layer or a fade going on after this one) gets the old material in that form.
+///   A makeup decal put on or taken off meanwhile (EquipApplier.ApplySkinDecal writes the override) goes with it: the
+///   client's layer leaves the decal maps alone (<see cref="MaterialCopy.CarryDecal"/>).
 /// No per-frame work after the start: the copies are made once.
 /// STILL-OPEN: the client's TextureLayerManager stacks the layers of a property by kind (0 the property's own, 1 a
 /// CTextureAnimation, 2 this), so a face frame or a dye change while the override is on stays under it there; here the
@@ -119,12 +121,15 @@ public sealed partial class TextureOverrideEffect : Node3D
             if (IsInstanceValid(s.Mesh) && s.Mesh.Mesh != null && s.Surface < s.Mesh.GetSurfaceOverrideMaterialCount())
             {
                 var now = s.Mesh.GetSurfaceOverrideMaterial(s.Surface);
+                // a makeup decal put on or taken off while the override showed went on our copy: it goes with the
+                // material put back (MaterialCopy.CarryDecal)
                 if (now == s.Mine)
                 {
-                    s.Mesh.SetSurfaceOverrideMaterial(s.Surface, before);
+                    s.Mesh.SetSurfaceOverrideMaterial(s.Surface, MaterialCopy.CarryDecal(s.Mine, before, s.Mesh, s.Surface));
                     disposeMine = true;
                 }
-                // another active override stacked on top of ours: splice our slot out of its restore chain (TextureLayerManager::RemoveLayer)
+                // another active override stacked on top of ours: splice our slot out of its restore chain (TextureLayerManager::RemoveLayer);
+                // its copy took ours at its start and carries the decal when it stops
                 else if (UnlinkBefore(s.Mesh, s.Surface, s.Mine, before))
                     disposeMine = true;
                 // the INSTANCE_PARAMS copy of this override (ModelBuilder.UseInstanceParams after the start): match HasCtrl == false
@@ -133,7 +138,7 @@ public sealed partial class TextureOverrideEffect : Node3D
                     && !HasCtrlParam(cur) && SameOverrideTex(cur, texture) && !OwnedByActive(s.Mesh, s.Surface, cur)
                     && (before ?? s.Mesh.Mesh.SurfaceGetMaterial(s.Surface)) is ShaderMaterial old)
                 {
-                    s.Mesh.SetSurfaceOverrideMaterial(s.Surface, ModelBuilder.InstanceCopy(old) ?? old);
+                    s.Mesh.SetSurfaceOverrideMaterial(s.Surface, MaterialCopy.CarryDecal(cur, ModelBuilder.InstanceCopy(old) ?? old, s.Mesh, s.Surface));
                     disposeMine = true;
                 }
             }

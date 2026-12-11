@@ -46,8 +46,11 @@
 // ms2standardmaterial.cpp:774-790), as the effect shader's.
 // STILL-OPEN: NiStandardMaterial lights per vertex unless the mesh has a normal or parallax map or a shadow map
 // (NiStandardMaterial.cpp:648-666); form 2 lights per pixel.
-//
-// Not done: face decals.
+// The skin decal (a worn makeup item, EquipApplier.ApplySkinDecal) is the decal branch of HandleColorOverride
+// (@0x14274d9c0, ms2standardmaterial.cpp:113-158) after the dye: decal_tex (custom map 01, clamped) sampled at the mesh UV
+// moved by decal_transform (TexCoordTransform2D, ms2materialnodelibrary.cpp:4133-4192: x, y, angle in radians, scale),
+// on a tinted item recoloured by its own channels (custom map 02, the same file; DecalColorOverride, :4036-4132, where its
+// alpha is above 0), then laid over by its alpha (AlphaBlendColors, :370). The chaos hair material (type 3) skips it.
 shader_type spatial;
 #include "res://shaders/ms2_lights.gdshaderinc"
 #include "res://shaders/ms2_fog.gdshaderinc"
@@ -140,6 +143,13 @@ uniform bool has_ctrl = false;
 uniform vec3 color0 = vec3(1.0, 0.0, 0.0);
 uniform vec3 color1 = vec3(0.0, 1.0, 0.0);
 uniform vec3 color2 = vec3(0.0, 0.0, 1.0);
+uniform sampler2D decal_tex : filter_linear_mipmap, repeat_disable;
+uniform bool has_decal = false;
+uniform vec4 decal_transform = vec4(0.0, 0.0, 0.0, 1.0);   // x, y, angle, scale (DecalMapTransform)
+uniform bool decal_tint = false;
+uniform vec3 decal_color0 = vec3(0.0);
+uniform vec3 decal_color1 = vec3(0.0);
+uniform vec3 decal_color2 = vec3(0.0);
 uniform vec3 mat_ambient = vec3(1.0);
 uniform vec3 mat_diffuse = vec3(1.0);
 uniform vec3 emissive = vec3(0.0);
@@ -403,6 +413,19 @@ void fragment() {
 		vec4 c = texture(ctrl_tex, UV);
 		vec3 dye = color0 * c.r + color1 * c.g + color2 * (1.0 - c.r);
 		t.rgb = mix(t.rgb, dye, c.a);
+	}
+	if (has_decal && decal_transform.w != 0.0) {
+		vec2 d = UV - 0.5 - decal_transform.xy;
+		d.x *= 2.0;
+		float ds = sin(-decal_transform.z);
+		float dc = cos(-decal_transform.z);
+		vec2 duv = vec2(dc * d.x - ds * d.y, ds * d.x + dc * d.y) / decal_transform.w + 0.5;
+		vec4 dt = texture(decal_tex, duv);
+		vec3 drgb = dt.rgb;
+		if (decal_tint && dt.a > 0.0) {
+			drgb = decal_color0 * dt.r + decal_color1 * dt.g + decal_color2 * (1.0 - dt.r);
+		}
+		t.rgb = mix(t.rgb, drgb, dt.a);
 	}
 
 	vec3 n = normalize(world_normal);

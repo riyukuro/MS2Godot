@@ -152,6 +152,51 @@ public class KillCountTests
         Assert.That(r.H.RT.Errors, Is.Empty);
     }
 
+    /// <summary>GitHub issue #99: within one show the particles (export_effect_particle1, 60 frames, stop on 60) play to
+    /// their last frame, which holds no image, however the kills come.</summary>
+    [GameData]
+    [TestCase(3, 0), TestCase(6, 20), TestCase(6, 45), TestCase(6, 59), TestCase(6, 61), TestCase(6, 70)]
+    public void TheParticlesEndOnTheirEmptyLastFrame(int kills, int ticksBetween)
+    {
+        var r = new Rig();
+        for (int k = 0; k < kills; k++)
+        {
+            r.Kill(); for (int i = 0; i < ticksBetween; i++) r.H.Player.Tick();
+        }
+        for (int i = 0; i < 70; i++) r.H.Player.Tick();
+        foreach (var n in new[] { "m_particle01", "m_particle02" })
+        {
+            var mc = (AsMovieClip)Named(r.Ani, n);
+            Assert.That(mc.Children, Is.Empty, n + " shows nothing once stopped on its frame 60");
+        }
+    }
+
+    /// <summary>
+    /// GitHub issue #99. The grade effect ends on its frame 120 with visible = false and removes itself; its "removed"
+    /// handler (onRemoveAni) then finds the holder empty and hides it and the counter, as the client sends "removed" after
+    /// the entry left the list (AvmDisplayObjContainer::RemoveChild @0x142522570). Showing the counter again then
+    /// clears the hidden state down to the reused effect's particles, which play out and end on their empty frame 60.
+    /// Steps: kN = N kills, tN = N frames, h = the show window passes and the hide plays out.
+    /// </summary>
+    [GameData]
+    [TestCase("k3 h k3"), TestCase("k21 h k3"), TestCase("k3 h k3 h k3"), TestCase("k3 t30 h t5 k3"), TestCase("k3 t75 h k1 k1 k1"), TestCase("k21 t70")]
+    public void TheParticlesPlayOutAgainWhenTheCounterShowsAfterItsHide(string steps)
+    {
+        var r = new Rig();
+        foreach (var st in steps.Split(' '))
+        {
+            int n = st.Length > 1 ? int.Parse(st.Substring(1)) : 0;
+            if (st[0] == 'k') for (int i = 0; i < n; i++) r.Kill();
+            else if (st[0] == 't') for (int i = 0; i < n; i++) r.H.Player.Tick();
+            else { r.Now += 5000; r.C.Process(); for (int i = 0; i < 40; i++) r.H.Player.Tick(); }
+        }
+        for (int i = 0; i < 70; i++) r.H.Player.Tick();
+        var left = Tree(r.Root).OfType<AsMovieClip>().Where(m => m.InstanceName?.StartsWith("m_particle") == true && m.Children.Count > 0)
+            .Select(m => $"{m.InstanceName} frame {m.currentFrame} playing {m.isPlaying}").ToList();
+        Assert.That(left, Is.Empty, "no particle holds an image once its 60 frames passed");
+        Assert.That(r.H.RT.Errors, Is.Empty);
+    }
+
     [Test, GameData]
     public void TheShownValueCarriesTheGradeAndTheBonusExp()
     {

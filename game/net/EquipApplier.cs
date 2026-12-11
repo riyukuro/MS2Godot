@@ -18,7 +18,8 @@ namespace Ms2Godot.Net;
 /// Colours: an item's dye (its EquipColor, or the item model's default palette row when the record carries none) goes to the
 /// dye colours of its meshes; the skin colour pair goes to every mesh drawn with the skin material, the body's and the items'
 /// (the client walks the whole character for that material).
-/// Not done: decal items (face makeup), item animations, cape physics.
+/// A worn makeup item (slot FD) is a decal on the face skin mesh (<see cref="ApplySkinDecal"/>).
+/// Not done: item animations, cape physics.
 /// </summary>
 public sealed class EquipApplier
 {
@@ -339,6 +340,7 @@ public sealed class EquipApplier
         look.Keys = WornEquips.Shown(list);
         look.Worn = items as List<EquipItem> ?? items.ToList();
         SaveRig(visual, look);
+        ApplySkinDecal(look, list);
         PlayIdleEffects(visual, look, items);
         PlayEnchantGlows(visual, look, EnchantEffectShown());
     }
@@ -367,6 +369,7 @@ public sealed class EquipApplier
             foreach (var item in list)
                 if (look.Parts.TryGetValue(item.Slot, out var part)) part.Item = item;
             SyncEnchantGlows(visual, look, EnchantEffectShown());
+            ApplySkinDecal(look, list);     // a makeup item draws no model: its change lands here
             return true;
         }
         var model = visual.GetNodeOrNull<Node3D>("Model");
@@ -390,6 +393,7 @@ public sealed class EquipApplier
                 if (list.FirstOrDefault(i => i.Slot == slot) is { } it) IdleEffectsOf(model, look.Skel, it, names);
         }
         SaveRig(visual, look);
+        ApplySkinDecal(look, list);
         look.Keys = now;
         look.Worn = items as List<EquipItem> ?? items.ToList();
         PlayEnchantGlows(visual, look, EnchantEffectShown());
@@ -794,6 +798,80 @@ public sealed class EquipApplier
         foreach (var part in look.Parts.Values) Skin(look, part.Meshes);
         return true;
     }
+
+    /// <summary>The face skin mesh the makeup decal goes on (ApplySkinDecal's GetObjectByName("FA_Skin")).</summary>
+    public const string SkinDecalMesh = "FA_Skin";
+
+    /// <summary>
+    /// CEquipment::ApplySkinDecal (@0x1411e6b50, equipment.cpp:1730-1753), which MergeMeshes (:2445) and the appearance re-apply
+    /// (PC::FUN_141656780, pc.cpp:4710-4738) run after the character's models change: the face skin mesh (the first shown mesh
+    /// named FA_Skin, the body's or a face item's) gets its own textures back (RestoreOriginalTextures), then the shown slot 3 item
+    /// whose model's first slot is FD (<see cref="Ms2.Ui.Items.CharacterDecal"/>) puts its decal on when its record's scale is not 0
+    /// (FUN_14116e3f0 @0x14116e3f0, unit_14116e3f0_customizedmeshdecaltextures.cpp:68-92): the decal file, the DecalMapTransform
+    /// (x, y, angle, scale), and on an item whose model head has its colour on (FUN_140547190, flag10) the tint with the record's
+    /// three colours (GetCurrentRgbComponent 0..2; the palette default when the record carries none, as the dye). The parameters go
+    /// on the mesh's own material copy (as the dye's, <see cref="SetColors"/>); FaceTexture carries them across an emotion frame.
+    /// A decal file the data lacks draws nothing (GetTexture's miss is not in the decomp).
+    /// STILL-OPEN: the merged mesh (m_meshes68[0], used in place of FA_Skin when the client merges the character's meshes) is not
+    /// ported; the port does not merge.
+    /// </summary>
+    void ApplySkinDecal(BuiltLook look, List<EquipItem> shown)
+    {
+        var mesh = FindShownMesh(look, SkinDecalMesh);
+        if (mesh == null) return;
+        var item = shown.FirstOrDefault(i => i.Slot == EquipSlot.FD);
+        var im = item == null ? null : FindItem(item.Id);
+        var decal = Ms2.Ui.Items.CharacterDecal.Of(im);
+        var t = decal == null ? null : Ms2.Ui.Items.CharacterDecal.Transform(item.Appearance);
+        var tex = t == null ? null : mb.TextureEntry(Ms2.Ui.Items.CharacterDecal.Archive, Ms2.Ui.Items.CharacterDecal.Entry(decal.Texture));
+        var over = mesh.GetSurfaceOverrideMaterial(0) as ShaderMaterial;
+        if (tex == null)
+        {
+            // RestoreOriginalTextures: only a copy of the mesh's own can hold a decal
+            if (over != null && ModelBuilder.IsCharacterShader(over.Shader)) over.SetShaderParameter(ShaderParam.HasDecal, false);
+            return;
+        }
+        var sm = over ?? mesh.GetActiveMaterial(0) as ShaderMaterial;
+        if (sm == null || !ModelBuilder.IsCharacterShader(sm.Shader)) return;
+        var copy = over ?? MaterialCopy.Of(sm);
+        var cust = CustomizeOverride?.Invoke(item.Id)
+            ?? Ms2.Ui.Items.ItemFiles.ColourHead(im, () => packs.Exists("Xml", $"itemdata/{item.Id / 100000}.xml") ? null : shared.Files(packs).Item(item.Id));
+        bool tint = cust != null && Ms2.Ui.Items.ItemModelTable.HeadOf(cust, Array.Empty<int>()).ColorEnabled;
+        var (x, y, angle, scale) = t.Value;
+        copy.SetShaderParameter(ShaderParam.HasDecal, true);
+        using (var v = Variant.From(tex)) copy.SetShaderParameter(ShaderParam.DecalTex, v);
+        copy.SetShaderParameter(ShaderParam.DecalTransform, new Vector4(x, y, angle, scale));
+        copy.SetShaderParameter(ShaderParam.DecalTint, tint);
+        if (tint)
+        {
+            var c = DyeOf(item, im) ?? item.Color;
+            copy.SetShaderParameter(ShaderParam.DecalColor[0], V(c.Primary));
+            copy.SetShaderParameter(ShaderParam.DecalColor[1], V(c.Secondary));
+            copy.SetShaderParameter(ShaderParam.DecalColor[2], V(c.Tertiary));
+        }
+        if (over == null) mesh.SetSurfaceOverrideMaterial(0, copy);
+    }
+
+    /// <summary>The face skin mesh's material (its override, else its own) of an applied character, the one
+    /// <see cref="ApplySkinDecal"/> puts the decal on; null when the look shows no such mesh. For the checks.</summary>
+    public ShaderMaterial SkinDecalMaterial(Node3D visual) =>
+        looks.TryGetValue(visual, out var l) && FindShownMesh(l, SkinDecalMesh) is { } n
+            ? (n.GetSurfaceOverrideMaterial(0) ?? n.GetActiveMaterial(0)) as ShaderMaterial : null;
+
+    /// <summary>The first shown mesh named <paramref name="name"/> on the look: the body's, then the worn items' (an item mesh by
+    /// its NIF name, the "mesh" meta).</summary>
+    static MeshInstance3D FindShownMesh(BuiltLook look, string name)
+    {
+        foreach (var n in look.BodyNodes)
+            if (GodotObject.IsInstanceValid(n) && n.Visible && NameOf(n) == name) return n;
+        foreach (var part in look.Parts.Values)
+            foreach (var n in part.Meshes)
+                if (GodotObject.IsInstanceValid(n) && n.Visible && NameOf(n) == name) return n;
+        return null;
+    }
+
+    static string NameOf(MeshInstance3D n) => n.HasMeta(MeshMeta) ? (string)n.GetMeta(MeshMeta) : n.Name.ToString();
+    static readonly StringName MeshMeta = "mesh";
 
     /// <summary>Which body and item meshes show, from the parts that are on: the body as built, minus what a replace asset
     /// takes the place of and what an item cuts by name.</summary>
