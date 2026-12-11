@@ -274,13 +274,16 @@ public sealed class MapleSurvivalPassDialogController : UiController
         Host.SetVisible(modeSelector, false);
     }
 
-    /// <summary>RefreshMode (GMS 0x79fe90): the background frame ("solo" / "squad") and the mode text (squad: {0} = party size, at least 1).</summary>
+    /// <summary>The squad size the mode text passes as its second arg: GMS x64 RefreshMode passes the constant 4 (0x1406961f8). A one-arg string (KMS) ignores it.</summary>
+    public const int SquadSize = 4;
+
+    /// <summary>RefreshMode (GMS 0x79fe90): the background frame ("solo" / "squad") and the mode text (squad: {0} = party size, at least 1; {1} = SquadSize where the string has it).</summary>
     public void RefreshMode()
     {
         if (mainInfo == null) return;
         GotoFrame(Child("m_mainInfoBG", mainInfo), squad ? "squad" : "solo");
         string text = squad
-            ? Fmt("s_maple_survival_ui_info_mode_squad", Math.Max(Survival.Party().Members, 1))
+            ? ClientFormat.Format(CommonByKey("s_maple_survival_ui_info_mode_squad"), Math.Max(Survival.Party().Members, 1), SquadSize)
             : CommonByKey("s_maple_survival_ui_info_mode_solo");
         SetText(Child("m_modeText", mainInfo), text);
     }

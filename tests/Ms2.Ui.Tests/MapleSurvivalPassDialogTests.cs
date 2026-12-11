@@ -163,7 +163,7 @@ public class MapleSurvivalPassDialogTests
         Assert.That(r.Visible(r.Find("m_modeSelector")), Is.False);
     }
 
-    static string MapleSurvivalPassDialogControllerText(Rig r, string key, int count) => ClientFormat.Format(r.Model.Tables.Common(key) ?? "", count);
+    static string MapleSurvivalPassDialogControllerText(Rig r, string key, int count) => ClientFormat.Format(r.Model.Tables.Common(key) ?? "", count, MapleSurvivalPassDialogController.SquadSize);
 
     [Test]
     [GameData]
@@ -203,6 +203,7 @@ public class MapleSurvivalPassDialogTests
         var unhook = MapleSurvivalPassDialogController.FollowParty(book, () => r.C);
         book.Apply(new PartyJoin(Member(3)), 1, false);
         Assert.That(r.Text(r.Find("m_modeText", main)), Is.EqualTo(MapleSurvivalPassDialogControllerText(r, "s_maple_survival_ui_info_mode_squad", 3)));
+        Assert.That(r.Text(r.Find("m_modeText", main)), Does.Not.Contain("{"), "every format arg of the squad text is filled");
         Assert.That((r.Visible(r.Find("m_registerButton", main)), r.Visible(r.Find("m_unregisterButton", main))), Is.EqualTo((true, false)));
         book.Apply(new PartySurvivalSquadRegister(true, false), 1, false);       // the register answer: unregister takes the place of register
         Assert.That((r.Visible(r.Find("m_registerButton", main)), r.Visible(r.Find("m_unregisterButton", main))), Is.EqualTo((false, true)));
