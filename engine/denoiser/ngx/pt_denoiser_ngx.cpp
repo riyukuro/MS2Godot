@@ -7,7 +7,8 @@
 // The engine hands over the noisy linear radiance and the guide buffers at the render size; the plugin records one
 // DLSS-RR evaluation into the engine's command buffer, writing linear HDR at the output size (equal for DLAA, larger
 // when upscaling). One NGX feature per engine view; it is recreated when the sizes or the depth direction change, and
-// a replaced feature is released only after enough later evaluations that no frame in flight can still use it.
+// a replaced feature is released after enough later evaluations that no frame in flight can still use it, or with its
+// view.
 
 #include "../pt_denoiser_api.h"
 
@@ -37,9 +38,14 @@ struct Feature {
 	NVSDK_NGX_Handle *handle = nullptr;
 	uint32_t render_width = 0, render_height = 0, output_width = 0, output_height = 0;
 	int create_flags = 0;
+	// The last create that failed: not tried again for the same sizes and flags until a reset.
+	bool create_failed = false;
+	uint32_t failed_render_width = 0, failed_render_height = 0, failed_output_width = 0, failed_output_height = 0;
+	int failed_create_flags = 0;
 };
 
 struct Retired {
+	uint64_t view_key;
 	NVSDK_NGX_Handle *handle;
 	uint64_t release_at;
 };
@@ -379,8 +385,14 @@ int32_t evaluate(const PtDenoiserFrame *p_frame) {
 			feature->output_width != p_frame->output_width || feature->output_height != p_frame->output_height ||
 			feature->create_flags != create_flags) {
 		if (feature->handle) {
-			s.retired.push_back({ feature->handle, s.evaluations + RETIRE_AFTER_EVALUATIONS });
+			s.retired.push_back({ feature->view_key, feature->handle, s.evaluations + RETIRE_AFTER_EVALUATIONS });
 			feature->handle = nullptr;
+		}
+		if (feature->create_failed && !(p_frame->flags & PT_DENOISER_FRAME_RESET) &&
+				feature->failed_render_width == p_frame->render_width && feature->failed_render_height == p_frame->render_height &&
+				feature->failed_output_width == p_frame->output_width && feature->failed_output_height == p_frame->output_height &&
+				feature->failed_create_flags == create_flags) {
+			return 1;
 		}
 		NVSDK_NGX_DLSSD_Create_Params create = {};
 		create.InDenoiseMode = NVSDK_NGX_DLSS_Denoise_Mode_DLUnified;
@@ -395,6 +407,12 @@ int32_t evaluate(const PtDenoiserFrame *p_frame) {
 		const NVSDK_NGX_Result result = NGX_VULKAN_CREATE_DLSSD_EXT1(s.device, cmd, 1, 1, &feature->handle, s.parameters, &create);
 		if (NVSDK_NGX_FAILED(result) || !feature->handle) {
 			feature->handle = nullptr;
+			feature->create_failed = true;
+			feature->failed_render_width = p_frame->render_width;
+			feature->failed_render_height = p_frame->render_height;
+			feature->failed_output_width = p_frame->output_width;
+			feature->failed_output_height = p_frame->output_height;
+			feature->failed_create_flags = create_flags;
 			if (s.failures_logged++ < 8) {
 				log_line("create %ux%u -> %ux%u failed: 0x%08x", p_frame->render_width, p_frame->render_height,
 						p_frame->output_width, p_frame->output_height, unsigned(result));
@@ -406,6 +424,7 @@ int32_t evaluate(const PtDenoiserFrame *p_frame) {
 		feature->output_width = p_frame->output_width;
 		feature->output_height = p_frame->output_height;
 		feature->create_flags = create_flags;
+		feature->create_failed = false;
 		fresh = true;
 		log_line("view %llu: %ux%u -> %ux%u quality %d", (unsigned long long)p_frame->view_key, p_frame->render_width,
 				p_frame->render_height, p_frame->output_width, p_frame->output_height, int(create.InPerfQualityValue));
@@ -456,10 +475,20 @@ int32_t evaluate(const PtDenoiserFrame *p_frame) {
 void release_view(uint64_t p_view_key) {
 	State &s = state();
 	std::lock_guard<std::mutex> lock(s.mutex);
+	// The engine calls this once no frame in flight uses the view, so the features it replaced
+	// on resizes go now too, not after later evaluations that may never come.
+	for (size_t i = 0; i < s.retired.size();) {
+		if (s.retired[i].view_key == p_view_key) {
+			NVSDK_NGX_VULKAN_ReleaseFeature(s.retired[i].handle);
+			s.retired[i] = s.retired.back();
+			s.retired.pop_back();
+		} else {
+			i++;
+		}
+	}
 	for (size_t i = 0; i < s.features.size(); i++) {
 		if (s.features[i].view_key == p_view_key) {
 			if (s.features[i].handle) {
-				// The engine calls this once no frame in flight uses the view.
 				NVSDK_NGX_VULKAN_ReleaseFeature(s.features[i].handle);
 			}
 			s.features[i] = s.features.back();
