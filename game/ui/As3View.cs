@@ -1625,8 +1625,9 @@ public partial class FieldText : Node2D
             node = null;
             var def = Def(tf, key);
             var rect = new Rect2((float)box.X, (float)box.Y, (float)box.W, (float)box.H);
-            bool html = tf.RenderHtml is { } h && !(h.Length > 1 && h[0] == '$');
-            string source = html ? tf.RenderHtml : tf.Text;
+            string drawHtml = Ms2.Ui.FieldTextSource.Html(tf);
+            bool html = drawHtml != null;
+            string source = html ? drawHtml : tf.Text;
             node = pool?.Claim(scope, def, key, source, html);
             version = -1;
             if (node != null)
@@ -1667,7 +1668,7 @@ public partial class FieldText : Node2D
             if (textChanged)
             {
                 version = tf.TextVersion;
-                if (tf.RenderHtml is { } html && !(html.Length > 1 && html[0] == '$')) node.SetHtml(html);
+                if (Ms2.Ui.FieldTextSource.Html(tf) is { } html) node.SetHtml(html);
                 else node.Text = tf.Text;
             }
             // TextFieldEx.setTextAutoSize(SHRINK / FIT): LineBuffer::Scale (sfr_render_04d.cpp:394) scales every line's offsets and
