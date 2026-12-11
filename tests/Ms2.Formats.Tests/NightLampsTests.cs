@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Ms2.Formats.Model;
 using Ms2.Formats.World;
@@ -213,5 +214,32 @@ public class NightLampsTests
         }
         // with none added the masks are the field's own (the option off)
         Assert.That(plain.NightLights, Is.Zero);
+    }
+    [Test]
+    public void EmitterIsTheLitPartsSphereAtOneScale()
+    {
+        // lit parts 50 units (0.5 m) round, giving off (0.5, 0.25, 0) linear: energy = scale x 0.5 x 0.5^2 at one metre
+        var lamp = new NightLamps.Lamp(default, 300, Size: 50, Emit: new[] { 0.5f, 0.25f, 0f });
+        var t = NightLamps.Emitter(lamp, 0.01, 1f).Value;
+        Assert.That(t.Energy, Is.EqualTo(NightLamps.TracedScale * 0.5 * 0.25).Within(1e-9));
+        Assert.That(t.Colour, Is.EqualTo(new[] { 1f, 0.5f, 0f }));
+        // the reach: where it falls to the floor, energy / d^2 = floor
+        Assert.That(t.Range * 0.01, Is.EqualTo(Math.Sqrt(t.Energy / NightLamps.TracedFloor)).Within(1e-6));
+        // the dimmer is a gamma value: the light takes it to the power 2.2
+        Assert.That(NightLamps.Emitter(lamp, 0.01, 0.5f).Value.Energy, Is.EqualTo(t.Energy * Math.Pow(0.5, 2.2)).Within(1e-6));
+        // twice the size: four times the energy (the same surface brightness over four times the area)
+        Assert.That(NightLamps.Emitter(lamp with { Size = 100 }, 0.01, 1f).Value.Energy, Is.EqualTo(4 * t.Energy).Within(1e-6));
+        // a faint lamp still reaches past its own parts
+        Assert.That(NightLamps.Emitter(lamp with { Emit = new[] { 1e-6f, 0f, 0f } }, 0.01, 1f).Value.Range, Is.EqualTo(100).Within(1e-6));
+        Assert.That(NightLamps.Emitter(lamp with { Emit = null }, 0.01, 1f), Is.Null);
+        Assert.That(NightLamps.Emitter(lamp with { Size = 0 }, 0.01, 1f), Is.Null);
+        Assert.That(NightLamps.Emitter(lamp, 0.01, 0f), Is.Null);
+        // with the lit parts' own surface: the power of that surface (a sphere of r^2 = S / 4 pi), the sphere's size kept
+        // for the reach; a post a quarter of the sphere's surface gives a quarter of its light
+        double sphere = 4 * Math.PI * 50 * 50;
+        var post = NightLamps.Emitter(lamp with { Surface = (float)(sphere / 4) }, 0.01, 1f).Value;
+        Assert.That(post.Energy, Is.EqualTo(t.Energy / 4).Within(1e-4).Percent);
+        Assert.That(NightLamps.Emitter(lamp with { Surface = (float)sphere }, 0.01, 1f).Value.Energy, Is.EqualTo(t.Energy).Within(1e-4).Percent);
+        Assert.That(NightLamps.Emitter(lamp with { Size = 0, Surface = 1000 }, 0.01, 1f), Is.Null, "no sphere, no light");
     }
 }

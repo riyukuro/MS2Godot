@@ -158,6 +158,10 @@ uniform bool has_glow = false;
 // high end (y < 0: the whole surface); ms2_night_glow is the cycle's night share, 0 with the option off
 uniform vec4 night_glow = vec4(0.0);
 global uniform float ms2_night_glow;
+// a lamp's lit part whose light the path tracer carries as a traced light (FieldBuilder.TracedParts): its emission is seen
+// directly and in mirrors, but not on a path's diffuse bounces, where the traced light already brings that energy and the
+// art's would count it twice
+uniform bool rt_lamp_part = false;
 // the day and night cycle's tone for the environment map's highlight where no light scales it (a per-vertex lit copy, an
 // unlit form): the cycle's sky multiplier, one with the option off
 global uniform vec3 ms2_env_tone;
@@ -416,6 +420,7 @@ void fragment() {
 		EMISSION = ms2_rt_lin(s) - (1.0 - f) * ms2_rt_lin(b);
 		alb *= 1.0 - f;
 	}
+	EMISSION_INDIRECT = rt_lamp_part ? 0.0 : 1.0;
 	ALBEDO = alb;
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
@@ -509,6 +514,7 @@ void fragment() {
 	// additive forms traced: the analytic colour as linear emission
 	ALBEDO = vec3(0.0);
 	EMISSION = ms2_rt_lin(c);
+	EMISSION_INDIRECT = rt_lamp_part ? 0.0 : 1.0;
 #elif defined(LIT)
 	// lit forms: everything but the sun is emission; the sun's share comes back in light(), times its shadow. Out of the
 	// shadow the sum is c, the formula above; in full shadow it is c0, the sun ambient alone (MS2Light above). In between

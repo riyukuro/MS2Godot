@@ -22,8 +22,16 @@ public partial class FrameRateClock : Node
         if (MemProbe.Enabled) AddChild(new MemProbe());                 // diagnostic, off unless MS2_MEMPROBE is set
     }
 
+    /// <summary>The shaders' TIME as the main thread sees it: the scaled process steps summed from start-up and wrapped at the
+    /// one-hour rollover (rendering/limits/time/time_rollover_secs' default), as the renderer sums the same step per drawn
+    /// frame (RendererCompositorRD::begin_frame) and the field shaders run their controllers on it. A frame the engine skips
+    /// drawing (a minimised window) moves TIME no further, so the two can part by those frames.</summary>
+    public static float ShaderTime => (float)shaderTime;
+    static double shaderTime;
+
     public override void _Process(double delta)
     {
+        shaderTime = (shaderTime + delta) % ModelBuilder.TimeRollover;
         FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);
         GcRecorder.Tick();
     }

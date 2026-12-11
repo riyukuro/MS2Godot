@@ -317,8 +317,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
             }
             ptLamps = traced ? Ms2.Formats.World.NightLamps.Traced(fb.Lights, fb.Lamps, FieldLights.TracedLampCap) : null;
-            if (traced) GD.Print($"MS2Godot path traced lamp lights: {ptLamps.Count} (cap {FieldLights.TracedLampCap})");
+            if (traced)
+            {
+                fb.TraceLamps(ptLamps);
+                GD.Print($"MS2Godot path traced lamp lights: {ptLamps.Count} (cap {FieldLights.TracedLampCap})");
+            }
             foreach (var _ in fb.BuildSteps(map)) await Budget();
+            ptFreezeAt = fb.FreezeAt;
         }
         finally { fb.EndPrep(); }
         var fieldWorld = fb.World;

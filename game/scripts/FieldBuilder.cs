@@ -565,11 +565,17 @@ public sealed partial class FieldBuilder
                 }
                 var w = xf * local0;
                 var at = new Vec3(w.X, w.Y, w.Z);
-                lamps.Add(new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z)), Size: size * (float)e.Scale));
+                var lampLit = new List<ModelMesh>();
+                var emit = PartsEmit(me, m => m.NightGlow != NightGlowForm.None || NightGlow.SelfLit(m), (float)e.Scale, out var surface, litParts: lampLit);
+                var headLamp = new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z)), Size: size * (float)e.Scale, Emit: emit,
+                    Surface: surface);
+                lamps.Add(headLamp);
+                lampMeshes[headLamp] = lampLit;
             }
-            else if (GlowLight(me, xf, (float)e.Scale) is { } glow)
+            else if (GlowLight(me, xf, (float)e.Scale, me.AnimatesMaterial && IsStatic(e), out var glowLit) is { } glow)
             {
                 lamps.Add(glow);
+                lampMeshes[glow] = glowLit;
                 NightLampGlows++;
             }
             yield return 0;
@@ -583,6 +589,10 @@ public sealed partial class FieldBuilder
     /// <summary>The lamps and glowing objects <see cref="AddNightLamps"/> found, every one (null before it runs).</summary>
     internal List<NightLamps.Lamp> Lamps;
 
+    /// <summary>The scene time the last <see cref="BuildSteps"/> holds static entities' material controllers at
+    /// (<see cref="ModelBuilder.FreezeTimeNow"/>; -1 before one runs).</summary>
+    internal float FreezeAt = -1f;
+
     /// <summary>How many night lamp lights <see cref="AddNightLamps"/> added, of how many candidates (lamps and glowing
     /// objects), how many candidates were glowing objects and how many already had a field light.</summary>
     internal int NightLampsAdded, NightLampCandidates, NightLampGlows, NightLampOwnLit;
@@ -593,9 +603,12 @@ public sealed partial class FieldBuilder
     internal bool DayNight;
 
     // the night light of a map model that is no lamp: at the centre of its self-lit parts lit enough, in their mean lit colour
-    // (weighted by lit share and size), reaching by their size; null when none is lit enough
-    NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale)
+    // (weighted by lit share and size), reaching by their size; null when none is lit enough. When the shaders fade one of
+    // its lit parts on its alpha controller, the parts too (NightLamps.GlowCycle, the path tracer's light; frozen: a static
+    // entity's controllers, held at the build's time; litParts: the parts the light comes from)
+    NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale, bool frozen, out List<ModelMesh> litParts)
     {
+        litParts = new List<ModelMesh>();
         Vector3 centre = default;
         int n = 0;
         double r = 0, g = 0, b = 0, wsum = 0;
@@ -622,7 +635,96 @@ public sealed partial class FieldBuilder
         var colour = NightLamps.GlowColour(new((float)(r / wsum), (float)(g / wsum), (float)(b / wsum), share));
         if (colour == null) return null;
         var at = xf * centre;
-        return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale);
+        var parts = new List<NightLamps.GlowCycle.Part>();
+        var emit = PartsEmit(me, m => NightGlow.LightTexture(m) != null, scale, out var surface, parts, litParts);
+        return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale, emit,
+            NightLamps.GlowCycle.Of(parts, frozen), surface);
+    }
+
+    // what a model's lit parts (those passing part) emit at full night, linear rgb: each part's mean emitted radiance
+    // (GlowTexels.Emitted) as the field shader draws it (a glow map or an additive part's own texture added as it is; a lamp
+    // part's night glow, its base texture times its form's strength and mask), weighted by the part's surface (its triangles'
+    // area, else its bound's radius squared); null when none is known. surface: the lit parts' area at the entity's scale
+    // (field units squared, 0 when not known). parts, when given, takes each lit part's (NightLamps.GlowCycle.Part)
+    float[] PartsEmit(ModelEntry me, Func<ModelMesh, bool> part, float scale, out float surface,
+        List<NightLamps.GlowCycle.Part> parts = null, List<ModelMesh> litParts = null)
+    {
+        double r = 0, g = 0, b = 0, wsum = 0, area = 0;
+        foreach (var (m, local) in me.Meshes)
+        {
+            if (m.Bound == null || !part(m)) continue;
+            float[] sum = null;
+            if (NightGlow.LightTexture(m) is var (tex, alpha) && Emitted(tex, alpha, 1f, -1f, 0f) is { } lit) sum = Add(sum, lit);
+            if (m.NightGlow != NightGlowForm.None && m.Textures.TryGetValue("base", out var bt) && !string.IsNullOrEmpty(bt))
+            {
+                var (k, lo, hi) = NightGlow.Param(m.NightGlow);
+                if (Emitted(bt, m.Blend != BlendForm.Opaque, k, lo, hi) is { } glow) sum = Add(sum, glow);
+            }
+            if (sum == null) continue;
+            LampParts.Add(m);
+            litParts?.Add(m);
+            double rad = m.Bound[3] * local.Basis.Scale.X * scale, tri = TriangleArea(m, local) * scale * scale;
+            double w = Math.Max(tri > 0 ? tri : rad * rad, 1e-6);
+            area += tri;
+            float er = Math.Min(sum[0], 1f), eg = Math.Min(sum[1], 1f), eb = Math.Min(sum[2], 1f);
+            r += w * er; g += w * eg; b += w * eb; wsum += w;
+            parts?.Add(new(new[] { er, eg, eb }, (float)w, m.AlphaAnim, m.MaterialAlpha));
+        }
+        surface = (float)area;
+        return wsum > 0 ? new[] { (float)(r / wsum), (float)(g / wsum), (float)(b / wsum) } : null;
+
+        static float[] Add(float[] a, float[] c) => a == null ? c : new[] { a[0] + c[0], a[1] + c[1], a[2] + c[2] };
+    }
+
+    // a mesh's triangles' area placed by local (model units squared); 0 without its triangles
+    static double TriangleArea(ModelMesh m, Transform3D local)
+    {
+        if (m.Positions is not { } p || m.Indices is not { } ix) return 0;
+        double s = 0;
+        for (int i = 0; i + 2 < ix.Length; i += 3)
+        {
+            Vector3 a = local * At(ix[i]), b = local * At(ix[i + 1]), c = local * At(ix[i + 2]);
+            s += (b - a).Cross(c - a).Length() * 0.5;
+        }
+        return s;
+
+        Vector3 At(int k) => new(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
+    }
+
+    /// <summary>The parts whose emission makes a lamp's or glowing object's traced light (<see cref="AddNightLamps"/>): their
+    /// sun shadow casters cast for the rasterizer only, as the traced light is the sphere of those parts and would be shut
+    /// in by them (<see cref="AddShadowCells"/>).</summary>
+    internal readonly HashSet<ModelMesh> LampParts = new(ReferenceEqualityComparer.Instance);
+
+    // each lamp's and glowing object's lit parts (AddNightLamps), for TraceLamps
+    readonly Dictionary<NightLamps.Lamp, List<ModelMesh>> lampMeshes = new();
+
+    /// <summary>The lit parts of the lamps the path tracer carries as traced lights (<see cref="TraceLamps"/>): their emission
+    /// is left off the paths' bounces (<see cref="BuildFieldMesh"/>). A lamp left out by the tracer's cap keeps it, as no light
+    /// carries its power; a part shared by a traced and a left out lamp of one model goes with the traced one.</summary>
+    internal readonly HashSet<ModelMesh> TracedParts = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Takes the path tracer's pick of <see cref="Lamps"/> (NightLamps.Traced), before <see cref="BuildSteps"/>.</summary>
+    internal void TraceLamps(IEnumerable<NightLamps.Lamp> traced)
+    {
+        foreach (var l in traced)
+            if (lampMeshes.TryGetValue(l, out var lit)) TracedParts.UnionWith(lit);
+    }
+    static readonly StringName ShadowRenderers = "shadow_renderers";
+    const int ShadowRasterizer = 1;
+
+    // a texture's emitted radiance (GlowTexels.Emitted), read once per pack set and held by it
+    static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, float[]>> emitted = new();
+
+    float[] Emitted(string fileName, bool alpha, float strength, float low, float high)
+    {
+        var cache = emitted.GetOrCreateValue(packs);
+        string key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(alpha ? 'a' : 'g')}:{strength}:{low}:{high}:{fileName.ToLowerInvariant()}");
+        if (cache.TryGetValue(key, out var hit)) return hit;
+        var (archive, entry) = builder.FindTexture(fileName);
+        var res = archive == null ? null : GlowTexels.Emitted(packs.Read(archive, entry), alpha, strength, low, high);
+        cache[key] = res;
+        return res;
     }
 
     // the lit texels of a glow or additive texture, read once per pack set and held by it (null: not found or not readable)
@@ -751,8 +853,16 @@ public sealed partial class FieldBuilder
         return null;
     }
 
-    /// <summary>The mesh the field's MultiMeshes draw for a model mesh (ModelBuilder.BuildMesh with the instance colour).</summary>
-    internal Mesh BuildFieldMesh(ModelMesh mesh) => builder.BuildMesh(mesh, skin: false, instanceColor: true);
+    /// <summary>The mesh the field's MultiMeshes draw for a model mesh (ModelBuilder.BuildMesh with the instance colour). Traced, a
+    /// lamp's lit part (<see cref="TracedParts"/>) leaves its emission off the paths' bounces, which its traced light lights.</summary>
+    internal ArrayMesh BuildFieldMesh(ModelMesh mesh)
+    {
+        var built = builder.BuildMesh(mesh, skin: false, instanceColor: true);
+        if (RtCasters != null && TracedParts.Contains(mesh))
+            for (var m = built.SurfaceGetMaterial(0) as ShaderMaterial; m != null; m = m.NextPass as ShaderMaterial)
+                m.SetShaderParameter(ShaderParam.RtLampPart, true);
+        return built;
+    }
 
     /// <summary>The glow pass material of a model mesh, or null (ModelBuilder.GlowMaterial).</summary>
     internal Material GlowOf(ModelMesh mesh) => builder.GlowMaterial(mesh, mesh.Uvs1 != null, -1f);
@@ -939,7 +1049,7 @@ public sealed partial class FieldBuilder
     {
         World = null;
         Load?.Begin(map.Entities.Count);
-        float freezeAt = ModelBuilder.FreezeTimeNow();
+        float freezeAt = FreezeAt = ModelBuilder.FreezeTimeNow();
         var world = new Node3D { Name = "World", Transform = ZupToYup };
         building = world;
         var visuals = new Node3D { Name = "Visuals" };
@@ -1273,7 +1383,7 @@ public sealed partial class FieldBuilder
                     {
                         TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                         UseColors = true,
-                        Mesh = builder.BuildMesh(mesh, skin: false, instanceColor: true),
+                        Mesh = BuildFieldMesh(mesh),
                         InstanceCount = ents.Count,
                     };
                     if (frozen) { ModelBuilder.Freeze(sm.Mesh, freezeAt); FrozenGroups++; }
@@ -1296,7 +1406,7 @@ public sealed partial class FieldBuilder
                 }
                 if (objects != null && mesh.AlphaBlendOn)
                 {
-                    var shared = builder.BuildMesh(mesh, skin: false, instanceColor: true);
+                    var shared = BuildFieldMesh(mesh);
                     if (frozen) { ModelBuilder.Freeze(shared, freezeAt); FrozenGroups++; }
                     var glow = builder.GlowMaterial(mesh, mesh.Uvs1 != null, frozen ? freezeAt : -1f);
                     for (int k = 0; k < objects.Count; k++)
@@ -1344,7 +1454,7 @@ public sealed partial class FieldBuilder
                 {
                     TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                     UseColors = true,
-                    Mesh = builder.BuildMesh(mesh, skin: false, instanceColor: true),
+                    Mesh = BuildFieldMesh(mesh),
                     InstanceCount = ents.Count,
                 };
                 if (frozen) { ModelBuilder.Freeze(mm.Mesh, freezeAt); FrozenGroups++; }
@@ -1495,7 +1605,7 @@ public sealed partial class FieldBuilder
     /// of the mesh, as before); a fade or trigger reaches a copy through its own group's MultiMesh and index.</summary>
     void AddDrawCells(Node3D parent, List<FieldEntity> ents, ModelMesh mesh, Transform3D local, float freezeAt, bool noRecv, uint lightOff, string name)
     {
-        var built = builder.BuildMesh(mesh, skin: false, instanceColor: true);
+        var built = BuildFieldMesh(mesh);
         if (freezeAt >= 0f) { ModelBuilder.Freeze(built, freezeAt); FrozenGroups++; }
         var glow = builder.GlowMaterial(mesh, mesh.Uvs1 != null, freezeAt);
         int c = 0;
@@ -1524,20 +1634,20 @@ public sealed partial class FieldBuilder
         Instances += ents.Count;
         if (!mesh.NoShadow && (CastsShadows || RtCasters != null))
         {
-            if (RtCasters == null) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
+            if (RtCasters == null) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local, LampParts.Contains(mesh));
             else if (RtSunTraced)
             {
                 // the static copies are traced; the map keeps the copies a runtime state hides or moves, and every copy of a
                 // mesh the trace does not take
                 var toMap = new List<FieldEntity>();
                 RtCasters.Add(mesh, ents, Affine(local), runtimeDrawn ??= RuntimeDrawn, toMap);
-                if (toMap.Count > 0 && CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, toMap, local);
+                if (toMap.Count > 0 && CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, toMap, local, LampParts.Contains(mesh));
             }
             else
             {
                 // the ambient occlusion alone traces them: the sun's map keeps every casting copy as without the option
                 RtCasters.Add(mesh, ents, Affine(local), runtimeDrawn ??= RuntimeDrawn);
-                if (CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local);
+                if (CastsShadows) AddShadowCells(parent, ents[0].ModelName, built, ents.Where(e => e.CastsShadow).ToList(), local, LampParts.Contains(mesh));
             }
         }
     }
@@ -1588,7 +1698,7 @@ public sealed partial class FieldBuilder
     /// <summary>The sun shadow casters of one mesh: per cell, the drawn mesh and material with the drawn transforms and
     /// instance colours, shadow only. The same triangles reach the shadow map as from the drawn MultiMesh, culled per cell.
     /// Only the copies whose FieldEntity.CastsShadow holds are passed (IsCastingShadow: grass, flowers, fences, water).</summary>
-    void AddShadowCells(Node parent, string name, Mesh mesh, List<FieldEntity> ents, Transform3D local)
+    void AddShadowCells(Node parent, string name, Mesh mesh, List<FieldEntity> ents, Transform3D local, bool lampPart = false)
     {
         // the drawn material in its form with no instance uniform (ModelBuilder.FieldCaster): a cell holds no block of the
         // instance uniform buffer (InstanceUniformCensus.BufferBlocks), of which the cells of a large field (82000000: about
@@ -1605,7 +1715,10 @@ public sealed partial class FieldBuilder
                 InstanceRows.SetColor(mm, i, InstanceColor(list[i]));
                 AddTriggerDraw(list[i], mm, i, xf);
             }
-            parent.AddChild(new MultiMeshInstance3D { Name = name + "_shadow", Multimesh = mm, MaterialOverride = caster, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+            var sn = new MultiMeshInstance3D { Name = name + "_shadow", Multimesh = mm, MaterialOverride = caster, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly };
+            // a lamp's lit parts: the path tracer's lamp light is their sphere (NightLamps.Emitter), not shut in by them
+            if (lampPart) sn.Set(ShadowRenderers, ShadowRasterizer);
+            parent.AddChild(sn);
             ShadowCasters++;
         }
     }

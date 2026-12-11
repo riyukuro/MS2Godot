@@ -73,4 +73,41 @@ public class GlowTexelsTests
         Assert.That(GlowTexels.Of(new byte[200], alpha: false), Is.Null);
         Assert.That(GlowTexels.Of(Dds(64, 64, "DXT1", new byte[8]), alpha: false), Is.Null, "shorter than its blocks");
     }
+    [Test]
+    public void EmittedIsTheLinearMeanOverEveryTexel()
+    {
+        // two blocks: one all red, one all black: half the surface gives off red 1
+        var blocks = new byte[16];
+        ColourBlock(Red, Black, 0).CopyTo(blocks, 0);
+        ColourBlock(Red, Black, 1).CopyTo(blocks, 8);
+        var e = GlowTexels.Emitted(Dds(8, 4, "DXT1", blocks), alpha: false, strength: 1f);
+        Assert.That(e[0], Is.EqualTo(0.5f).Within(1e-6));
+        Assert.That(e[1] + e[2], Is.Zero);
+        // the strength scales the gamma colour before the sRGB decode: red 0.5 is 0.214 linear, on half the texels
+        e = GlowTexels.Emitted(Dds(8, 4, "DXT1", blocks), alpha: false, strength: 0.5f);
+        Assert.That(e[0], Is.EqualTo(0.5 * Math.Pow((0.5 + 0.055) / 1.055, 2.4)).Within(1e-5));
+        // over white the display clips it: strength 1.2 gives what 1 does
+        e = GlowTexels.Emitted(Dds(8, 4, "DXT1", blocks), alpha: false, strength: 1.2f);
+        Assert.That(e[0], Is.EqualTo(0.5f).Within(1e-6));
+    }
+
+    [Test]
+    public void EmittedTakesTheMaskAndTheAlpha()
+    {
+        // a mid grey block (16 of 31, 32 of 63): under the bright form's mask (0.5 to 0.8) it is barely lit
+        const ushort Grey = (16 << 11) | (32 << 5) | 16;
+        var grey = Dds(4, 4, "DXT1", ColourBlock(Grey, Black, 0));
+        float all = GlowTexels.Emitted(grey, alpha: false, strength: 1f)[0];
+        float masked = GlowTexels.Emitted(grey, alpha: false, strength: 1f, low: 0.5f, high: 0.8f)[0];
+        Assert.That(masked, Is.LessThan(all * 0.05f).And.GreaterThan(0f));
+        Assert.That(GlowTexels.Emitted(grey, alpha: false, strength: 1f, low: 0.6f, high: 0.8f)[0], Is.Zero);
+        // a clear texel of a blended part gives off nothing; an opaque one all of it
+        var block = new byte[16];
+        ColourBlock(Blue, Black, 0).CopyTo(block, 8);
+        Assert.That(GlowTexels.Emitted(Dds(4, 4, "DXT5", block), alpha: true, strength: 1f)[2], Is.Zero);
+        Assert.That(GlowTexels.Emitted(Dds(4, 4, "DXT5", block), alpha: false, strength: 1f)[2], Is.EqualTo(1f).Within(1e-6));
+        block[0] = 255; block[1] = 255;
+        Assert.That(GlowTexels.Emitted(Dds(4, 4, "DXT5", block), alpha: true, strength: 1f)[2], Is.EqualTo(1f).Within(1e-6));
+        Assert.That(GlowTexels.Emitted(new byte[200], alpha: false, strength: 1f), Is.Null);
+    }
 }

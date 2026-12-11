@@ -42,6 +42,7 @@ static class ShaderParam
         DetailTex = "detail_tex", DetailUv2 = "detail_uv2",
         Emissive = "emissive",
         NightGlow = "night_glow",
+        RtLampPart = "rt_lamp_part",
         EnvTex = "env_tex", EnvU = "env_u", EnvV = "env_v",
         Glass = "glass",
         Fill = "fill",

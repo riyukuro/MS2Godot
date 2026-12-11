@@ -285,8 +285,12 @@ public static class FieldLights
     /// <summary>The path tracer's lights of the lamps and glowing objects (NightLamps.Traced): one node per lamp, as
     /// <see cref="Mirror"/> turns a row, the lamp's light (NightLamps.Light) at the HDR light scale, a lamp's also times the
     /// night share (a glowing object's glow is lit by day as by night). <paramref name="dims"/> holds the dimmer each node was
-    /// last set from: only a change sets one again (the night share's steps). Returns how many nodes it made.</summary>
-    public static int MirrorLamps(Node parent, IReadOnlyList<NightLamps.Lamp> lamps, Light3D[] nodes, float[] dims)
+    /// last set from: only a change sets one again (the night share's steps). A glowing object whose lit parts fade
+    /// (NightLamps.GlowCycle) is set to what they show at the shaders' <paramref name="time"/> (a static entity's at
+    /// <paramref name="frozenAt"/>, <see cref="CycleLamp"/>; <paramref name="shown"/> holds what each was set to). Returns how
+    /// many nodes it made.</summary>
+    public static int MirrorLamps(Node parent, IReadOnlyList<NightLamps.Lamp> lamps, Light3D[] nodes, float[] dims,
+        Vector4[] shown, float time, float frozenAt)
     {
         int made = 0;
         for (int i = 0; i < lamps.Count; i++)
@@ -296,6 +300,19 @@ public static class FieldLights
             ref var node = ref nodes[i];
             if (node != null && dims[i] == dim) continue;
             dims[i] = dim;
+            // a lamp whose lit parts and their emission are known: a physical light, the sphere of those parts giving off
+            // what they show times the one scale (NightLamps.Emitter)
+            if (NightLamps.Emitter(lamp, WorldUnit, dim) is { } t)
+            {
+                if (PlaceTraced(parent, ref node, FieldBuilder.ToGodotPoint(lamp.Head), t, lamp.Size)) made++;
+                if (lamp.Cycle != null)
+                {
+                    // its reach stays the one with every part lit
+                    shown[i] = new Vector4(-1f, 0f, 0f, 0f);
+                    CycleLamp(lamp, node, dim, time, frozenAt, ref shown[i]);
+                }
+                continue;
+            }
             var l = NightLamps.Light(lamp, i);
             float r = l.Diffuse[0] * dim, g = l.Diffuse[1] * dim, b = l.Diffuse[2] * dim;
             if (Math.Max(r, Math.Max(g, b)) <= 1e-4f)
@@ -309,6 +326,51 @@ public static class FieldLights
             if (Place(parent, ref node, FieldBuilder.ToGodotPoint(l.Position), r, g, b, l.Constant, l.Linear, l.Quadratic, false,
                     Vector3.Zero, -1f, true, lamp.Size)) made++;
         }
+        return made;
+    }
+
+    /// <summary>A glowing object's traced light (<see cref="MirrorLamps"/>' node) whose lit parts fade on their alpha controllers
+    /// (NightLamps.GlowCycle, a traffic signal's lenses): its colour and energy are what those parts emit at the shaders' scene
+    /// <paramref name="time"/> (a static entity's: <paramref name="frozenAt"/>, its controllers' held time), so the light is
+    /// the lens the field shows lit and goes out while every part is dark. Sets the node only when that changed from
+    /// <paramref name="shown"/> (energy, colour); the path tracer's driver runs it each frame.</summary>
+    public static void CycleLamp(in NightLamps.Lamp lamp, Light3D node, float dim, float time, float frozenAt, ref Vector4 shown)
+    {
+        if (node == null || lamp.Cycle is not { } cycle) return;
+        Span<float> e = stackalloc float[3], c = stackalloc float[3];
+        cycle.EmitAt(cycle.Frozen ? frozenAt : time, e);
+        double energy = NightLamps.Power(e, lamp.Size > 0 ? lamp.LitSurface : 0, WorldUnit, dim, NightLamps.TracedScale, c);
+        var now = new Vector4((float)energy, c[0], c[1], c[2]);
+        if (now == shown) return;
+        shown = now;
+        node.Visible = energy > 0;
+        if (energy <= 0) return;
+        node.LightColor = new Color(c[0], c[1], c[2]).LinearToSrgb();
+        node.LightEnergy = (float)energy;
+    }
+
+    // a lamp's physical light (NightLamps.Emitter) as an omni light: inverse square (decay 2) outside the sphere of the lamp's
+    // lit parts (size, field units: the tracer's falloff is flat inside the light's size), its art's colour (linear, given as
+    // the sRGB colour the engine decodes), traced shadows only; true when made
+    static bool PlaceTraced(Node parent, ref Light3D node, Vector3 pos, NightLamps.TracedLight t, float size)
+    {
+        bool made = false;
+        if (node is SpotLight3D) { node.QueueFree(); node = null; }
+        if (node == null)
+        {
+            node = new OmniLight3D();
+            node.Set(ShadowRenderers, ShadowPathTracer);
+            parent.AddChild(node);
+            made = true;
+        }
+        var o = (OmniLight3D)node;
+        o.LightSize = size;
+        o.OmniRange = (float)t.Range;
+        o.OmniAttenuation = 2f;
+        o.GlobalPosition = pos;
+        o.ShadowEnabled = true;
+        o.LightColor = new Color(t.Colour[0], t.Colour[1], t.Colour[2]).LinearToSrgb();
+        o.LightEnergy = (float)t.Energy;
         return made;
     }
 
