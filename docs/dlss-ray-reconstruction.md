@@ -76,3 +76,10 @@ To turn the plugin off, delete the `denoiser` folder next to the executable.
 - Without upscaling, Ray Reconstruction uses TAA's 16 camera jitter positions. 32 positions (NVIDIA's suggested
   minimum) were tried and showed no difference in still detail at 1280x720, so the count stays at 16.
 - Release packages never carry a `denoiser` folder: the package check fails on any file not on its allow-list.
+
+## Licence
+
+The plugin source in `engine/denoiser/ngx/` carries an additional permission under GNU AGPL version 3 section 7
+(`engine/denoiser/ngx/LICENSE-EXCEPTION.txt`) for linking it with the NVIDIA SDK. The permission covers only that
+folder and does not change NVIDIA's terms. The plugin you build is still for your own install: NVIDIA's terms add
+attribution and trademark rules for any build that is shared, and this project does not ship one.

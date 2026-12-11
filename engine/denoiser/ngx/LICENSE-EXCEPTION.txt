@@ -1,0 +1,11 @@
+Additional permission under GNU AGPL version 3 section 7
+
+If you modify this Program, or any covered work, by linking or combining it with the NVIDIA DLSS / NGX SDK (or a
+modified version of that library), containing parts covered by the terms of the NVIDIA RTX SDKs license, the
+licensors of this Program grant you additional permission to convey the resulting work. Corresponding Source for a
+non-source form of such a combination shall not include the source code for the parts of the NVIDIA SDK used as
+well as that of the covered work.
+
+This permission covers only the files in engine/denoiser/ngx/. It does not change NVIDIA's own terms: the NVIDIA
+SDK is used under the user's own licence agreement with NVIDIA, and those terms still decide whether and how a built
+plugin may be shared.

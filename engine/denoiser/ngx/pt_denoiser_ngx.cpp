@@ -4,6 +4,9 @@
 // their own licence agreement with NVIDIA (engine/denoiser/build.sh --ngx-sdk <path>); no SDK file is part of this
 // repository. See docs/dlss-ray-reconstruction.md.
 //
+// This directory has an additional permission under GNU AGPL version 3 section 7 for linking with the NVIDIA SDK:
+// engine/denoiser/ngx/LICENSE-EXCEPTION.txt.
+//
 // The engine hands over the noisy linear radiance and the guide buffers at the render size; the plugin records one
 // DLSS-RR evaluation into the engine's command buffer, writing linear HDR at the output size (equal for DLAA, larger
 // when upscaling). One NGX feature per engine view; it is recreated when the sizes or the depth direction change, and
