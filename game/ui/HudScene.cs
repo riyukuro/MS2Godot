@@ -3335,6 +3335,7 @@ public partial class HudScene : Node, IUiStageHost
         // read. GetLocalPlayer is WireTaxi's HasPlayer: offline there is no player, so no lines.
         worldMapSide.PlayerLevel = PlayerLevel;
         var questLog = QuestLogSource();
+        worldMapSide.MissionState = questLog?.State;     // FUN_141b5f740's cleared field missions
         if (questLog == null) worldMapSide.Quests = null;
         else
         {
