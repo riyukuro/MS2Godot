@@ -85,6 +85,7 @@ public sealed partial class RemoteLayer
             files.AddRange(castFiles);
         }
         castSeqsQueued += seqs.Count;
+        bakes?.Expect(gender, seqs);   // the pose bake takes them in (RemoteBakes.Expect)
         CastSeqsPrefetched += anims.Prefetch(seqs);
         if (files.Count == 0) return;
         CastFilesPrefetched += files.Count;

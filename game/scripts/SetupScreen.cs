@@ -187,7 +187,8 @@ public partial class SetupScreen : Control
         // the npc animation bake's threads: one per core but one, as many as the free memory holds (a bake holds its
         // model's clips while it runs), read here with the nif spec (engine calls)
         bool bakeNpcs = Settings.BakedNpcAnimation && packs != null;
-        var spec = bakeNpcs ? ModelBuilder.SharedSpec(nif) : null;
+        bool bakePcs = Settings.BakedRemoteAnimation && packs != null;
+        var spec = bakeNpcs || bakePcs ? ModelBuilder.SharedSpec(nif) : null;
         int bakeThreads = BakeThreads(OS.GetMemoryInfo());
         uiBuild = System.Threading.Tasks.Task.Run(() =>
         {
@@ -232,6 +233,17 @@ public partial class SetupScreen : Control
                     else if (Ui.PerfLog.On) EngineCalls.Print($"npc bakes: all {rep.Current} current, checked in {rep.Seconds * 1000:F1} ms{(rep.Stamped ? " (stamp)" : "")}");
                 }
                 catch (System.Exception e) { EngineCalls.Warn("npc bake build failed: " + e.GetBaseException().Message); }
+            // the other players' bodies' first bake (Settings.BakedRemoteAnimation), once per install: else a fresh install's
+            // first field with other players bakes it while it plays
+            if (bakePcs)
+                try
+                {
+                    uiPhase = "Baking the player animations";
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    int n = Net.RemoteBakes.BuildAll(packs, spec);
+                    if (n == 0 && Ui.PerfLog.On) EngineCalls.Print($"pc bakes: current, checked in {sw.Elapsed.TotalMilliseconds:F1} ms");
+                }
+                catch (System.Exception e) { EngineCalls.Warn("pc bake build failed: " + e.GetBaseException().Message); }
             // the start field's navmesh, once per install (NavConfig.Version): else the first session builds it while it plays
             if (packs != null)
                 try

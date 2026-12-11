@@ -148,6 +148,7 @@ public sealed partial class RemoteLayer
         float best = float.MaxValue;
         if (body != null && IsInstanceValid(body))
         {
+            BakedPlayer.Pose(body);   // a baked body's skeleton holds the bake's pose only once posed
             foreach (var (bone, name) in HoldPoints(body))
             {
                 float d = (body.GlobalTransform * body.GetBoneGlobalPose(bone)).Origin.DistanceTo(from);

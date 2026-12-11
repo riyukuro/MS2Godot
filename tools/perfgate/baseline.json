@@ -721,14 +721,14 @@
       "worst": 10.79
     },
     "gpu.remotes.texture_mem_mb": {
-      "min": 202.1,
-      "max": 202.1,
-      "limit": 207
+      "min": 214.9,
+      "max": 214.9,
+      "limit": 220
     },
     "gpu.remotes.video_mem_mb": {
-      "min": 343.6,
-      "max": 343.6,
-      "limit": 351
+      "min": 365,
+      "max": 365,
+      "limit": 373
     },
     "idle.install.finalized_godot_per_frame": {
       "min": 0,

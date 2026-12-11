@@ -1104,6 +1104,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         }
 
         player = Player.Create(visual, anim, FaceGrids);
+        // the other players' bodies draw the local player's shader forms in their BAKED_SKIN form once on the bake
+        // (RemoteBakes): marked here, compiled with the load (WarmInstanceForms), not in the first body's move onto it
+        if (Settings.BakedRemoteAnimation) AnimBake.WantForms(visual);
         player.Gender = bodyDir == "male" ? 0 : 1;
         player.RootName = md.RootName;
         player.Weapons = Net.EquipApplier.RigOf(visual);

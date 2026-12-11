@@ -71,13 +71,14 @@ public sealed class NpcBakes
     }
 
     /// <summary>The cache of <paramref name="packs"/>' bakes and the configuration and build parts of their keys (no store when
-    /// the folder cannot be read).</summary>
-    static (CacheStore Store, string Config, string Build) Where(PackSet packs, Ms2.Formats.Nif.NifSpec spec)
+    /// the folder cannot be read); <paramref name="archive"/>: the model archive whose stamps key them (the pc bodies'
+    /// bakes, RemoteBakes, are keyed by Character's).</summary>
+    internal static (CacheStore Store, string Config, string Build) Where(PackSet packs, Ms2.Formats.Nif.NifSpec spec, string archive = "Npc")
     {
         string build = BuildPart;
         try
         {
-            var pack = Path.Combine(packs.DataDir, "Resource", "Model", "Npc.m2d");
+            var pack = Path.Combine(packs.DataDir, "Resource", "Model", archive + ".m2d");
             string config = UiCode.Stamps.Hash(pack) + "," + UiCode.Stamps.Hash(Path.ChangeExtension(pack, ".m2h"))
                             + $",bake{AnimBake.Version},tol{AnimBake.MidTolerance},track{BoneTrackCodec.Budget}/{BoneTrackCodec.AngleCap}"
                             // the nif.xml the readers follow (another file can read the same bytes as other values)

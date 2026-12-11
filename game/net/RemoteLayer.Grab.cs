@@ -94,6 +94,7 @@ public sealed partial class RemoteLayer
         if (bones.Length == 0) return null;
         World.OffscreenAnimation.SettleSkeleton(sk);   // a baked npc grabber's bones: the bake's pose at the clock
         var world = ToClient * sk.GlobalTransform;
+        BakedPlayer.Pose(sk);   // a baked body's skeleton holds the bake's pose only once posed
         var p = new Vector3(pos.X, pos.Y, pos.Z);
         string nearest = null;
         float best = float.MaxValue;

@@ -151,6 +151,21 @@ public sealed class ActionAnims
 
     readonly Dictionary<Act, string[]> lists = new();
 
+    /// <summary>The library key of every name the action table gives the bodies (each name of each action <see cref="Load"/>
+    /// takes the table's names of, loaded or not), from the table alone: the sequences the other players' pose bake covers
+    /// (RemoteBakes.BaseKeys, and the names RemoteBakes.ExpectPrefix puts a prefix in front of).</summary>
+    internal static IEnumerable<string> TableKeys(PackSet packs)
+    {
+        var table = ActionTable(packs);
+        foreach (Act a in Enum.GetValues<Act>())
+        {
+            int id = (int)a;
+            if (id >= TypeNames.Length || !table.TryGetValue(TypeNames[id], out var list) || list[0].Length == 0) continue;
+            foreach (var n in list)
+                if (n.Length > 0) yield return n.ToLowerInvariant();
+        }
+    }
+
     /// <summary>
     /// PCBase::FUN_141679170(type, index) (@0x141679170, pcbase.cpp:3508) -> PCActionGroupCustom::Name (actioncontainer.cpp:335):
     /// the action's <paramref name="index"/>-th sequence name, loaded as a one-shot; PCActionList::Name gives "" past the list's

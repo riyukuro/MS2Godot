@@ -149,19 +149,27 @@ public sealed class AnimBake
 
     /// <summary>The bake's values with no engine call (a worker thread may run it); <see cref="Finish"/> makes its texture
     /// and meshes.</summary>
-    public static AnimBake Compute(ModelData md, IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq = -1)
+    /// <param name="restBinds">a bone no mesh is bound to gets its rest bind (the bone's World^-1, as
+    /// <see cref="ModelBuilder.BindOf"/> gives a skin with no bind of its own) rather than identity, so a mesh made for this
+    /// skeleton elsewhere (another player's worn item) maps onto the entries with one correction (RemoteBakes)</param>
+    /// <param name="stop">checked between clips and between the steps: once cancelled the work ends with null (the bake's
+    /// owner left, as at a field's exit); a caller with no token never gets null</param>
+    public static AnimBake Compute(ModelData md, IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq = -1, bool restBinds = false,
+        System.Threading.CancellationToken stop = default)
     {
-        var b = new AnimBake(md);
+        var b = new AnimBake(md) { restBinds = restBinds };
         var sw = Stopwatch.StartNew();
         b.Palette();
         // a model whose rest or keys hold a value that is not a number (Basis.Scale throws on one) stays on the skeleton
-        try { if (b.Refused == null) { b.BoneEntries(); b.EntryBoxes(); b.Sample(clips, idleSeq); } }
+        try { if (b.Refused == null) { b.BoneEntries(); b.EntryBoxes(); b.Sample(clips, idleSeq, stop); } }
         catch (ArithmeticException e) { b.Refused = "a value that is not a number: " + e.Message; }
         b.SampleMs = sw.Elapsed.TotalMilliseconds;
+        if (stop.IsCancellationRequested) return null;
         if (b.Refused != null) return b;
         sw.Restart();
         b.Pack(clips);
         b.PackMs = sw.Elapsed.TotalMilliseconds;
+        if (stop.IsCancellationRequested) return null;
         sw.Restart();
         b.Encode();
         b.EncodeMs = sw.Elapsed.TotalMilliseconds;
@@ -216,6 +224,8 @@ public sealed class AnimBake
     }
 
     Image image;
+    /// <summary>Whether <see cref="Prepare"/>'s image is held (made, neither finished into the texture nor released).</summary>
+    internal bool HoldsImage => image != null;
     Godot.Collections.Array[] meshArrays;
 
     /// <summary>The texture and the baked meshes (main thread; <see cref="Prepare"/> first when it was not run). False when
@@ -257,7 +267,9 @@ public sealed class AnimBake
     int meshAt;
 
     // bake-form: begin
-    /// <summary>An entry (identity bind) for each bone no mesh is bound to, after the palette.</summary>
+    bool restBinds;
+
+    /// <summary>An entry (identity bind, or the rest bind: Compute's restBinds) for each bone no mesh is bound to, after the palette.</summary>
     void BoneEntries()
     {
         PaletteCount = Entries.Count;
@@ -265,7 +277,12 @@ public sealed class AnimBake
         Array.Fill(BoneEntry, -1);
         for (int e = 0; e < Entries.Count; e++) if (BoneEntry[Entries[e].Bone] < 0) BoneEntry[Entries[e].Bone] = e;
         for (int b = 0; b < BoneEntry.Length; b++)
-            if (BoneEntry[b] < 0) { BoneEntry[b] = Entries.Count; Entries.Add((b, Transform3D.Identity)); }
+            if (BoneEntry[b] < 0)
+            {
+                BoneEntry[b] = Entries.Count;
+                var w = Data.Bones[b].World;
+                Entries.Add((b, !restBinds || w.S == 0 ? Transform3D.Identity : ModelBuilder.ToGodot(w).AffineInverse()));
+            }
         Width = Entries.Count * 2;
     }
 
@@ -342,7 +359,7 @@ public sealed class AnimBake
         return order.ToArray();
     }
 
-    void Sample(IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq)
+    void Sample(IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq, System.Threading.CancellationToken stop)
     {
         int nb = Data.Bones.Count, ne = Entries.Count;
         var order = ParentFirst(Data);
@@ -379,6 +396,7 @@ public sealed class AnimBake
         var parts = new List<float[]>();
         foreach (var (seq, kf, loop) in clips)
         {
+            if (stop.IsCancellationRequested) return;
             if (Clips.ContainsKey(seq)) continue;
             int nfr = ModelBuilder.FrameCount(kf), rate = 1;
             var keyed = new bool[nb * 3];
@@ -755,6 +773,8 @@ public sealed class AnimBake
         bakedCopies.Clear();
         if (Meshes != null) foreach (var m in Meshes) m?.Dispose();
         Meshes = null;
+        textureVar.Dispose();
+        textureVar = default;
         Texture?.Dispose();
         Texture = null;
         image?.Dispose();
@@ -798,18 +818,37 @@ public sealed class AnimBake
         if (m is not ShaderMaterial sm) return null;
         if (bakedCopies.TryGetValue(sm, out var c)) return c;
         if (ModelBuilder.IsBakedForm(sm.Shader)) return sm;
+        c = NewBakedCopy(sm);
+        return c == null ? null : bakedCopies[sm] = c;
+    }
+
+    /// <summary><see cref="BakedCopy"/> not kept by the bake: a copy of one instance's own material (a dyed or tinted one),
+    /// which the caller disposes when the instance leaves the bake; <paramref name="m"/> itself when it is in a baked form
+    /// already, null when it is not a character or glow material.</summary>
+    public ShaderMaterial BakedCopyOwn(Material m)
+    {
+        if (m is not ShaderMaterial sm) return null;
+        return ModelBuilder.IsBakedForm(sm.Shader) ? sm : NewBakedCopy(sm);
+    }
+
+    ShaderMaterial NewBakedCopy(ShaderMaterial sm)
+    {
         var form = ModelBuilder.BakedForm(sm.Shader);
         if (form == null) return null;
-        c = MaterialCopy.Of(sm);
+        var c = MaterialCopy.Of(sm);
         c.Shader = form;
         ModelBuilder.InstanceMaterialMade(form, true);
-        c.SetShaderParameter(BakeTex, Texture);
+        // one Variant of the texture for every copy (one made a call is a tracked wrapper the finalizer frees)
+        if (textureVar.VariantType == Variant.Type.Nil && Texture != null) textureVar = Texture;
+        c.SetShaderParameter(BakeTex, textureVar);
         c.SetShaderParameter(BakeLo, Lo);
         c.SetShaderParameter(BakeSpan, Span);
         c.SetShaderParameter(BakeWidth, Width);
         c.SetShaderParameter(BakeBlockRows, BlockRows);
-        return bakedCopies[sm] = c;
+        return c;
     }
+
+    Variant textureVar;
 
     static readonly StringName BakeTex = "bake_tex", BakeLo = "bake_lo", BakeSpan = "bake_span", BakeWidth = "bake_width", BakeBlockRows = "bake_block_rows";
     static readonly NodePath NoSkeleton = new(""), PlayerPath = "Model/AnimationPlayer";
@@ -891,7 +930,7 @@ public sealed class AnimBake
     /// <summary>The model's own meshes under its skeleton. A node with a skeleton of its own hung there (a model-built effect
     /// on a bone or a dummy, there when a body moves to the bake after its build) is not the model's: its meshes carry their
     /// own model's mesh indices and stay as they are.</summary>
-    static void Collect(Node n, List<MeshInstance3D> to)
+    internal static void Collect(Node n, List<MeshInstance3D> to)
     {
         for (int i = 0; i < n.GetChildCount(); i++)
         {
@@ -1273,6 +1312,15 @@ public sealed class BakedPlayer
     /// <summary>The clip changed from is still fading out at <paramref name="now"/>.</summary>
     public bool Fading(double now) => prev != null && fadeLen > 0 && now - fadeStart < fadeLen;
 
+    /// <summary>The fade at <paramref name="now"/> (for the checks): the clip fading out, its position in seconds and the
+    /// playing clip's weight; no clip outside a fade.</summary>
+    public (AnimBake.Clip Prev, double PrevSec, double W) FadeAt(double now)
+    {
+        if (!Fading(now)) return (null, 0, 1);
+        var (b0, _, bf) = Frames(prev, prevLoop, PhaseB(now));
+        return (prev, (b0 - prev.Row + bf) / Math.Max(prev.Fps, 1e-3f), Math.Clamp((now - fadeStart) / fadeLen, 0, 1));
+    }
+
     /// <summary>The frame pair of the playing clip at <paramref name="now"/>.</summary>
     public (int A, int B, float F) FramesAt(double now) => Frames(cur, curLoop, PhaseA(now));
 
@@ -1342,6 +1390,9 @@ public sealed class BakedPlayer
 
     /// <summary>The skeleton <see cref="Pose"/> poses for this instance (the bones the CPU reads).</summary>
     public void Bind(Skeleton3D sk) => posed.AddOrUpdate(sk, this);
+
+    /// <summary>The skeleton is no longer posed from a bake (its instance went back to the skeleton route).</summary>
+    public static void Unbind(Skeleton3D sk) => posed.Remove(sk);
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Skeleton3D, BakedPlayer> posed = new();
     // the clock the skeleton was last posed at; NaN after a change of the clip state (Push)

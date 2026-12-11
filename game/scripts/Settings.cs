@@ -76,6 +76,19 @@ public static class Settings
     static bool? bakedNpc;
 
     /// <summary>
+    /// Other players' bodies draw the action clips from a pose texture baked once per install per body (RemoteBakes) while
+    /// they play one of them; a clip outside the bake (a skill, an emote) or a part that cannot follow the bake puts that
+    /// body back on the skeleton until it is quiet again. On by default; MS2_REMOTE_BAKE=0, or [render]
+    /// baked_remote_animation=false in res://local.cfg or user://settings.cfg, turns it off. Read once.
+    /// </summary>
+    public static bool BakedRemoteAnimation
+    {
+        get => bakedRemote ??= Flag("MS2_REMOTE_BAKE", "render", "baked_remote_animation", true);
+        set => bakedRemote = value;
+    }
+    static bool? bakedRemote;
+
+    /// <summary>
     /// The ray traced sun shadow (<see cref="RtSunShadow"/>) for the field's static casters, on a device with ray queries; the
     /// sun's shadow map keeps the moving ones. Off by default; MS2_RT_SHADOWS=1, or [render] rt_shadows=true in
     /// res://local.cfg or user://settings.cfg, turns it on. Each field reads it as it loads, so a change through the setter

@@ -120,6 +120,8 @@ public partial class HudScene
             ["capped"] = Movement.ActionAnims.PrefetchCapped, ["skills_skipped"] = gateRemotes?.CastSkillsSkipped ?? 0,
             ["tab_skills"] = gateRemoteTabSkills,
         };
+        // the baked pose route (RemoteBakes): players on it, swaps, refusals
+        if (gateRemotes?.Bakes is { } bakes) o["pose_bake"] = bakes.Report();
     }
 
     /// <summary>Player <paramref name="i"/>'s point of the recorded walk at step <paramref name="step"/>: the players spread
