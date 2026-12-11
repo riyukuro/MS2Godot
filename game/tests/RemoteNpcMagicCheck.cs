@@ -269,9 +269,18 @@ public partial class RemoteNpcMagicCheck : Node3D
             return ((double)bytes / StressFrames, maxBytes, ms / StressFrames, maxMs, magics, frameMs, allocating);
         }
         var idle = await Measure();
-        var far = new System.Numerics.Vector3(0, -3000, 0);
+        // The flights run on the wall clock (Measure passes Time.GetTicksMsec(); the magic tick steps by its difference, no cap):
+        // the targets give a flight of twice the window at 0.1 s a frame, so the flights outlast it while the runner averages
+        // under 0.2 s a frame; the count assertion prints the seconds flown. A flight also ends by its row's LifeTime whatever
+        // the distance: a row with a LifeTime under the window ends them early, which the count assertion below names.
+        var tables = Ms2.Ui.GameTables.Shared(PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage);
+        var row = tables.MagicPaths.Get(tables.Skills.GetSkillData(Skill).GetLevelData(1).Motions[Motion].Attacks[0].MagicPathId, 0);
+        float windowSeconds = (StressFrames + 30 + 4) * 0.1f, reach = row.Velocity * windowSeconds * 2f;
+        var far = new System.Numerics.Vector3(0, -System.MathF.Max(reach, 1000f), 0);
+        GD.Print($"remote npc magic perf: row speed {row.Velocity:0} /s, life time {row.LifeTime:0.0} s; targets {-far.Y:0} away, a flight of {-far.Y / System.MathF.Max(row.Velocity, 1f):0.0} s against a window of {windowSeconds:0.0} s at 0.1 s a frame (wall clock)");
         Add(A, TargetNpc, far);
         Add(B, TargetNpc, far + new System.Numerics.Vector3(400, 0, 0));
+        ulong flownFrom = Time.GetTicksMsec();
         for (int o = 0; o < StressOwners; o++)
             Add(100 + o, OwnerNpc, new System.Numerics.Vector3(-750 + 100 * o, 0, 0));
         await Frame();
@@ -300,7 +309,8 @@ public partial class RemoteNpcMagicCheck : Node3D
             + $"{idle.Ms:0.000} ms (max {idle.MaxMs:0.000}), frame {idle.FrameMs:0.00} ms; {busy.Magics} npc magics of {StressOwners} owners: "
             + $"{busy.Bytes:0} B/call (max {busy.MaxBytes}, {busy.Allocating} of {StressFrames} calls allocate), {busy.Ms:0.000} ms "
             + $"(max {busy.MaxMs:0.000}), frame {busy.FrameMs:0.00} ms, scene effects shown {ScenesShown()}");
-        Check(busy.Magics >= StressOwners * StressRoots, $"the stress kept {busy.Magics} npc magics in flight");
+        Check(busy.Magics >= StressOwners * StressRoots, $"the stress kept {busy.Magics} npc magics in flight (row speed {row.Velocity:0} /s, life time {row.LifeTime:0.0} s, targets {-far.Y:0} away: "
+            + $"{(Time.GetTicksMsec() - flownFrom) / 1000.0:0.0} s flown of a {-far.Y / System.MathF.Max(row.Velocity, 1f):0.0} s flight)");
         return $"{busy.Magics} magics: {busy.Bytes:0} B/call, {busy.Ms:0.000} ms/call";
     }
 

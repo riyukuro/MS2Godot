@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 09:15:55 -0600
+Subject: [PATCH] Forward+: textureQueryLod in path traced materials from a ray
+ cone
+
+textureQueryLod is a fragment stage GLSL function, so a custom shader that
+called it failed to compile its hit shaders. Hit shaders now answer it from
+a ray cone (Akenine-Moller et al., "Improved Shader and Texture Level of
+Detail Using Ray Cones", JCGT 2021): the triangle's world and UV areas, the
+pixel spread of the camera (narrowed by cos^2 off the view axis, as the
+raster derivatives are) and the hit distance give the LOD the raster frame
+would use for the primary hit. Only materials that call it fetch the
+triangle positions.
+
+Fixes fork bug 6 (textureQueryLod not available in ray tracing stages).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../scene_shader_raytracing.cpp               |  6 ++++
+ .../raytracing_custom_fragment_inc.glsl       | 35 +++++++++++++++++++
+ .../raytracing_custom_globals_inc.glsl        | 16 +++++++++
+ .../raytracing/raytracing_hit_inc.glsl        | 17 +++++++++
+ 4 files changed, 74 insertions(+)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+index 31ce6cd4..c7ef3639 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.cpp
+@@ -617,6 +617,8 @@ bool SceneShaderRaytracing::_preprocess_shader(RID p_material, bool p_is_procedu
+ 	bool uses_instance_custom = false;
+ 	actions.usage_flag_pointers["INSTANCE_CUSTOM"] = &uses_instance_custom;
+ 	actions.function_renames["fwidth"] = "rt_fwidth";
++	// textureQueryLod is fragment-only GLSL; hit shaders answer it from a ray cone.
++	actions.function_renames["textureQueryLod"] = "rt_textureQueryLod";
+ 	int blend_modei = RendererRD::MaterialStorage::ShaderData::BLEND_MODE_MIX;
+ 	actions.render_mode_values["blend_add"] = Pair<int *, int>(&blend_modei, RendererRD::MaterialStorage::ShaderData::BLEND_MODE_ADD);
+ 	actions.render_mode_values["blend_mix"] = Pair<int *, int>(&blend_modei, RendererRD::MaterialStorage::ShaderData::BLEND_MODE_MIX);
+@@ -1317,6 +1319,10 @@ SceneShaderRaytracing::PipelineBuildTask *SceneShaderRaytracing::_make_pipeline_
+ 		if (entry.vertex_code.contains("custom0_attrib") || entry.fragment_code.contains("custom0_attrib")) {
+ 			tex_defines += "#define CUSTOM0_USED\n";
+ 		}
++		// The ray cone LOD costs three vertex fetches per hit, so only materials that query it pay for it.
++		if (entry.fragment_code.contains("rt_textureQueryLod")) {
++			tex_defines += "#define RT_USES_TEXTURE_QUERY_LOD\n";
++		}
+ 
+ 		String vertex_function;
+ 		String vertex_call;
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
+index 0d33503f..29edbb46 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_fragment_inc.glsl
+@@ -48,6 +48,41 @@ inv_projection_matrix = scene_data_block.data.inv_projection_matrix;
+ read_viewport_size = scene_data_block.data.viewport_size;
+ global_time = scene_data_block.data.time;
+ 
++#ifdef RT_USES_TEXTURE_QUERY_LOD
++// Ray cone texture LOD (Akenine-Moller et al., "Improved Shader and Texture Level of Detail
++// Using Ray Cones", JCGT 2021): UV/world area ratio of the triangle, cone width at the hit
++// and the incidence angle. The cone spreads one launch pixel; bounce rays measure it from
++// their own origin, which errs toward sharper mips.
++if ((rt_geom.flags & FLAG_PROCEDURAL) == 0u && rt_geom.vertex_address != 0ul &&
++		rt_geom.uv_byte_offset != OFFSET_NONE && rt_geom.attribute_address != 0ul) {
++	uint rt_lod_i0, rt_lod_i1, rt_lod_i2;
++	get_triangle_indices(rt_geom, rt_lod_i0, rt_lod_i1, rt_lod_i2);
++	vec3 rt_lod_p0 = gl_ObjectToWorldEXT * vec4(rt_fetch_object_position(rt_geom, rt_lod_i0), 1.0);
++	vec3 rt_lod_p1 = gl_ObjectToWorldEXT * vec4(rt_fetch_object_position(rt_geom, rt_lod_i1), 1.0);
++	vec3 rt_lod_p2 = gl_ObjectToWorldEXT * vec4(rt_fetch_object_position(rt_geom, rt_lod_i2), 1.0);
++	vec2 rt_lod_t0 = fetch_uv_vertex(rt_geom, rt_geom.uv_byte_offset, rt_geom.uv_scale_packed, rt_lod_i0);
++	vec2 rt_lod_t1 = fetch_uv_vertex(rt_geom, rt_geom.uv_byte_offset, rt_geom.uv_scale_packed, rt_lod_i1);
++	vec2 rt_lod_t2 = fetch_uv_vertex(rt_geom, rt_geom.uv_byte_offset, rt_geom.uv_scale_packed, rt_lod_i2);
++	float rt_lod_world_area = length(cross(rt_lod_p1 - rt_lod_p0, rt_lod_p2 - rt_lod_p0));
++	vec2 rt_lod_e1 = rt_lod_t1 - rt_lod_t0;
++	vec2 rt_lod_e2 = rt_lod_t2 - rt_lod_t0;
++	float rt_lod_uv_area = abs(rt_lod_e1.x * rt_lod_e2.y - rt_lod_e2.x * rt_lod_e1.y);
++	// One pixel's angle (perspective) or width (orthogonal); both are 2 / (P[1][1] * height).
++	float rt_lod_pixel = 2.0 / (abs(projection_matrix[1][1]) * float(gl_LaunchSizeEXT.y));
++	// Perspective: a launch pixel off the view axis by theta spans cos^2(theta) of the centre pixel's angle, as the
++	// raster derivatives do (a camera facing plane then gets the same LOD across the screen). Taken from this launch
++	// pixel's primary ray, so bounce rays get it too and err further toward sharper mips.
++	vec2 rt_lod_ndc = (vec2(gl_LaunchIDEXT.xy) + 0.5) / vec2(gl_LaunchSizeEXT.xy) * 2.0 - 1.0;
++	vec4 rt_lod_view = inv_projection_matrix * vec4(rt_lod_ndc, 0.0, 1.0);
++	float rt_lod_axis_cos = abs(normalize(rt_lod_view.xyz / rt_lod_view.w).z);
++	float rt_lod_width = projection_matrix[3][3] != 0.0 ? rt_lod_pixel : rt_lod_pixel * rt_lod_axis_cos * rt_lod_axis_cos * gl_HitTEXT;
++	float rt_lod_cos = max(abs(dot(rt_normal, gl_WorldRayDirectionEXT)), 1e-3);
++	if (rt_lod_world_area > 0.0 && rt_lod_uv_area > 0.0 && rt_lod_width > 0.0) {
++		rt_texture_lod_base = 0.5 * log2(rt_lod_uv_area / rt_lod_world_area) + log2(rt_lod_width / rt_lod_cos);
++	}
++}
++#endif
++
+ mat4 rt_world_to_object = mat4(gl_WorldToObjectEXT);
+ 
+ vertex = (rt_world_to_object * vec4(rt_hit_pos, 1.0)).xyz;
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_globals_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_globals_inc.glsl
+index 5cfb6825..2d99e811 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_globals_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_custom_globals_inc.glsl
+@@ -120,6 +120,22 @@ vec4 rt_fwidth(vec4 value) {
+ 	return vec4(RT_FWIDTH_EPSILON);
+ }
+ 
++// textureQueryLod needs derivatives, which hit shaders lack. rt_texture_lod_base is the
++// ray cone LOD of the hit for a texture of one texel per UV unit, set per hit by
++// raytracing_custom_fragment_inc.glsl; the queried texture adds log2 of its size.
++// Like the raster query, .x is the clamped mip level and .y the unclamped LOD. The cone
++// follows UV, so coordinates scaled from UV are off by log2 of that scale.
++float rt_texture_lod_base = 0.0;
++
++vec2 rt_texture_query_lod(ivec2 p_size, int p_levels) {
++	float lod = rt_texture_lod_base + 0.5 * log2(max(float(p_size.x) * float(p_size.y), 1.0));
++	return vec2(clamp(lod, 0.0, float(max(p_levels - 1, 0))), lod);
++}
++
++// A macro, not a function: a combined sampler constructor can't be passed as a function argument.
++// Works for every 2D, 2D array and 3D sampler type; the coordinates are not needed.
++#define rt_textureQueryLod(m_sampler, m_coords) rt_texture_query_lod(textureSize(m_sampler, 0).xy, textureQueryLevels(m_sampler))
++
+ /* RT_CUSTOM_TEXTURE_DEFINES */
+ /* RT_CUSTOM_FRAGMENT_GLOBALS */
+ 
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_hit_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_hit_inc.glsl
+index 91ea91c2..7fa618aa 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_hit_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_hit_inc.glsl
+@@ -105,6 +105,23 @@ vec3 rt_side_checked_normal(in GeometryData geom, vec3 p_normal, bool p_front_fa
+ 	return (!p_front_facing && (geom.flags & FLAG_SIDE_CHECK) != 0u) ? -p_normal : p_normal;
+ }
+ 
++// ============================================================================
++// POSITION FETCHING
++// ============================================================================
++// Object-space vertex position. Compressed meshes store unorm16 xyz over the mesh AABB.
++vec3 rt_fetch_object_position(in GeometryData geom, uint index) {
++	if ((geom.flags & FLAG_COMPRESSED) != 0u) {
++		Uint32Buffer vb = Uint32Buffer(geom.vertex_address);
++		uint w0 = vb.v[index * 2u];
++		uint w1 = vb.v[index * 2u + 1u];
++		vec3 q = vec3(float(w0 & 0xFFFFu), float(w0 >> 16), float(w1 & 0xFFFFu)) / 65535.0;
++		return q * vec3(geom.aabb_size_x, geom.aabb_size_y, geom.aabb_size_z) + vec3(geom.aabb_pos_x, geom.aabb_pos_y, geom.aabb_pos_z);
++	}
++	FloatBuffer vb = FloatBuffer(geom.vertex_address);
++	uint base = index * (geom.position_stride >> 2);
++	return vec3(vb.v[base], vb.v[base + 1u], vb.v[base + 2u]);
++}
++
+ // ============================================================================
+ // UV FETCHING
+ // ============================================================================
+-- 
+2.56.1
+
