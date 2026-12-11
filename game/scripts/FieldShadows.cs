@@ -93,9 +93,18 @@ public static class FieldShadows
     /// (CNpc::IsBoss = CNpcData::IsBoss), else monster; its shadow is sized by the model's shadowScale and lifted 1.</summary>
     public static string NpcKind(Ms2.Formats.World.NpcRow row) => row.IsBoss ? GraphicOptionTable.BossMonster : GraphicOptionTable.Monster;
 
+    /// <summary>Below the level the client clears the model's shadow casters (SetShadowCaster @0x141567330,
+    /// unit_141567000.cpp:184-224): nothing of it goes into the shadow, and what it draws stays as drawn. A shadow-only twin
+    /// (ModelBuilder.Attached's "_shadow" mesh of a blended mesh, NodeFade's fade twin) draws nothing but its shadow, so it is
+    /// hidden: with its cast set Off it was drawn in colour with its caster material, the opaque form of the mesh's own
+    /// texture (a face item's default face drawn under the face layer: eyes and brows of another face over the shown one).</summary>
     static void NoCasters(Node n)
     {
-        if (n is GeometryInstance3D g) g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        if (n is GeometryInstance3D g)
+        {
+            if (g.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly) g.Visible = false;
+            else g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        }
         foreach (var c in n.Kids()) NoCasters(c);
     }
 }
