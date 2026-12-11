@@ -5,8 +5,9 @@
 2. The mock plugin builds with the C compiler (warnings are errors) and exports only the entry point.
 3. Playing the engine's part through ctypes, with fake Vulkan functions that record what they get: the interface
    table, the device extensions, init, one evaluation (the commands it records, the image views and layouts it binds),
-   a rejected frame, release_view, shutdown (every object it made destroyed, its log written), an init that reports no
-   capability, and a refused interface version.
+   a rejected frame, release_view, shutdown (every object it made destroyed, its log written), evaluations that fail
+   after a set count (PT_DENOISER_MOCK_FAIL_AFTER, for the engine's fallback), an init that reports no capability, and a
+   refused interface version.
 
 Without a C compiler steps 2 and 3 are skipped (and said so). Exit code 0 = pass.
 """
@@ -269,6 +270,7 @@ def check_mock(cc):
 
         os.environ.pop("PT_DENOISER_MOCK_CAPS", None)
         os.environ.pop("PT_DENOISER_MOCK_TINT", None)
+        os.environ.pop("PT_DENOISER_MOCK_FAIL_AFTER", None)
         lib = ctypes.CDLL(lib_path)
         get_api = lib.pt_denoiser_get_api
         get_api.restype = ctypes.POINTER(Api)
@@ -319,7 +321,22 @@ def check_mock(cc):
               "shutdown destroyed %s" % fake.destroyed)
         log_path = os.path.join(tmp, "pt_denoiser_mock.log")
         log = open(log_path, encoding="utf-8").read().strip() if os.path.exists(log_path) else ""
-        check(log == "frames=2 upscaled=1 resets=1 releases=1 rejected=1", "mock log %r" % log)
+        check(log == "frames=2 upscaled=1 resets=1 releases=1 rejected=1 failed=0", "mock log %r" % log)
+
+        # PT_DENOISER_MOCK_FAIL_AFTER=1: the first evaluation runs, every later one fails and records nothing.
+        os.environ["PT_DENOISER_MOCK_FAIL_AFTER"] = "1"
+        fake = FakeDevice()
+        caps = api.init(ctypes.byref(make_info(fake, tmp)), ctypes.byref(message))
+        check(caps == 3, "fail-after init caps %d" % caps)
+        check(api.evaluate(ctypes.byref(make_frame((1280, 720), (1280, 720)))) == 0 and len(fake.commands) == 4,
+              "fail-after: the first evaluation did not run")
+        fake.commands.clear()
+        results = [api.evaluate(ctypes.byref(make_frame((1280, 720), (1280, 720)))) for _ in range(3)]
+        check(results == [1, 1, 1] and not fake.commands, "fail-after: later evaluations %s, commands %s" % (results, fake.commands))
+        api.shutdown()
+        os.environ.pop("PT_DENOISER_MOCK_FAIL_AFTER")
+        log = open(log_path, encoding="utf-8").read().strip() if os.path.exists(log_path) else ""
+        check(log == "frames=1 upscaled=0 resets=0 releases=0 rejected=0 failed=3", "fail-after mock log %r" % log)
 
         # Capabilities 0: init fails, says why, makes nothing.
         os.environ["PT_DENOISER_MOCK_CAPS"] = "0"

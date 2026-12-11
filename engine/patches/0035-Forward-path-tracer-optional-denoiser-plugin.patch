@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 11 Dec 2026 12:46:05 -0600
+Date: Fri, 11 Dec 2026 15:03:23 -0600
 Subject: [PATCH] Forward+: path tracer optional denoiser plugin
 
 The path tracer can hand its noisy radiance and guide buffers to an
@@ -26,6 +26,11 @@ servers/rendering/pt_denoiser_api.h; the engine needs no vendor SDK.
   History resets on camera cuts, size or mode changes and
   pathtracing_denoiser_reset(); a view's history is released once no
   frame in flight uses it.
+- After two failed plugin calls in a row the frame shows the path
+  tracer's own output, with one warning, until the view size, the mode
+  or the history reset changes; then the plugin is tried again.
+- Without upscaling no TAA resolve runs after the denoiser, so the
+  raster transparents drawn after it use the unjittered camera.
 
 Without the plugin nothing changes: no library is opened unless path
 tracing is on, no extension is added and no per-frame work is done.
@@ -34,19 +39,19 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  doc/classes/RenderingServer.xml               |  12 +
  .../rendering_context_driver_vulkan.cpp       |  16 ++
- .../vulkan/rendering_device_driver_vulkan.cpp |  44 ++++
+ .../vulkan/rendering_device_driver_vulkan.cpp |  44 +++
  .../vulkan/rendering_device_driver_vulkan.h   |   1 +
  servers/rendering/SCsub                       |   1 +
- servers/rendering/pt_denoiser_api.h           | 132 ++++++++++
- servers/rendering/pt_denoiser_plugin.cpp      | 196 +++++++++++++++
+ servers/rendering/pt_denoiser_api.h           | 133 +++++++++
+ servers/rendering/pt_denoiser_plugin.cpp      | 196 ++++++++++++++
  servers/rendering/pt_denoiser_plugin.h        |  90 +++++++
- .../renderer_rd/effects/pt_denoiser.cpp       | 231 ++++++++++++++++++
- .../renderer_rd/effects/pt_denoiser.h         | 132 ++++++++++
- .../render_forward_clustered_pt.cpp           |  73 +++++-
+ .../renderer_rd/effects/pt_denoiser.cpp       | 252 ++++++++++++++++++
+ .../renderer_rd/effects/pt_denoiser.h         | 144 ++++++++++
+ .../render_forward_clustered_pt.cpp           |  80 +++++-
  .../render_forward_clustered_pt.h             |   4 +
  servers/rendering/rendering_server.cpp        |  18 ++
  servers/rendering/rendering_server.h          |   5 +
- 14 files changed, 952 insertions(+), 3 deletions(-)
+ 14 files changed, 993 insertions(+), 3 deletions(-)
  create mode 100644 servers/rendering/pt_denoiser_api.h
  create mode 100644 servers/rendering/pt_denoiser_plugin.cpp
  create mode 100644 servers/rendering/pt_denoiser_plugin.h
@@ -233,10 +238,10 @@ index b7d8d26..dc44553 100644
  env.add_source_files(env.servers_sources, "renderer_compositor.cpp")
 diff --git a/servers/rendering/pt_denoiser_api.h b/servers/rendering/pt_denoiser_api.h
 new file mode 100644
-index 0000000..d3e87ed
+index 0000000..3a37fab
 --- /dev/null
 +++ b/servers/rendering/pt_denoiser_api.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,133 @@
 +/**************************************************************************/
 +/*  pt_denoiser_api.h                                                     */
 +/**************************************************************************/
@@ -333,7 +338,8 @@ index 0000000..d3e87ed
 +	float motion_scale_y;
 +
 +	float world_to_view[16]; /* column-major, camera looks down -Z */
-+	float view_to_clip[16]; /* column-major engine projection (OpenGL-style clip), without jitter */
++	float view_to_clip[16]; /* column-major engine projection (OpenGL-style clip, z -1..1), without jitter;
++	                         * depth holds reverse-Z Vulkan NDC (1 near, 0 far), not this matrix's z */
 +
 +	float frame_time_ms;
 +	uint32_t reserved;
@@ -669,10 +675,10 @@ index 0000000..3834c73
 +};
 diff --git a/servers/rendering/renderer_rd/effects/pt_denoiser.cpp b/servers/rendering/renderer_rd/effects/pt_denoiser.cpp
 new file mode 100644
-index 0000000..fdca2fa
+index 0000000..af3d9a9
 --- /dev/null
 +++ b/servers/rendering/renderer_rd/effects/pt_denoiser.cpp
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,252 @@
 +/**************************************************************************/
 +/*  pt_denoiser.cpp                                                       */
 +/**************************************************************************/
@@ -764,7 +770,10 @@ index 0000000..fdca2fa
 +		p_frame->command_buffer = p_driver->command_buffer_get_native_handle(p_command_buffer);
 +		const int32_t result = api->evaluate(p_frame);
 +		if (result != 0) {
++			failed_evaluations.increment();
 +			WARN_PRINT_ONCE(vformat("Path tracing denoiser plugin evaluation failed (%d).", result));
++		} else {
++			failed_evaluations.set(0);
 +		}
 +	}
 +}
@@ -814,6 +823,25 @@ index 0000000..fdca2fa
 +		return false;
 +	}
 +
++	// A plugin that failed its last evaluations wrote nothing: the caller's path runs instead
++	// until something the failure may have depended on changes.
++	const uint32_t reset_serial = PtDenoiserPlugin::get_reset_serial();
++	if (failed_evaluations.get() >= MAX_FAILED_EVALUATIONS) {
++		if (!failed_held) {
++			failed_held = true;
++			failed_mode = p_params.mode;
++			failed_render_size = p_params.render_size;
++			failed_output_size = p_params.output_size;
++			failed_reset_serial = reset_serial;
++			WARN_PRINT(vformat("Path tracing denoiser plugin failed %d evaluations in a row; the path tracer's own output is shown until the view size, the mode or the scene changes.", MAX_FAILED_EVALUATIONS));
++		}
++		if (p_params.mode == failed_mode && p_params.render_size == failed_render_size && p_params.output_size == failed_output_size && reset_serial == failed_reset_serial) {
++			return false;
++		}
++		failed_held = false;
++		failed_evaluations.set(0);
++	}
++
 +	static const StringName scope = "pt_denoiser";
 +	Ref<ViewData> view;
 +	if (p_render_buffers->has_custom_data(scope)) {
@@ -827,7 +855,6 @@ index 0000000..fdca2fa
 +		view->has_history = false;
 +	}
 +
-+	const uint32_t reset_serial = PtDenoiserPlugin::get_reset_serial();
 +	const bool reset = !view->has_history || view->mode != p_params.mode || view->render_size != p_params.render_size ||
 +			view->output_size != p_params.output_size || view->reset_serial != reset_serial ||
 +			view->last_frame + 1 != current_frame || // Skipped frames: raster fallback, path tracing toggled.
@@ -906,10 +933,10 @@ index 0000000..fdca2fa
 +}
 diff --git a/servers/rendering/renderer_rd/effects/pt_denoiser.h b/servers/rendering/renderer_rd/effects/pt_denoiser.h
 new file mode 100644
-index 0000000..fc7fb96
+index 0000000..87b53b0
 --- /dev/null
 +++ b/servers/rendering/renderer_rd/effects/pt_denoiser.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,144 @@
 +/**************************************************************************/
 +/*  pt_denoiser.h                                                         */
 +/**************************************************************************/
@@ -946,6 +973,7 @@ index 0000000..fc7fb96
 +#include "core/math/projection.h"
 +#include "core/math/transform_3d.h"
 +#include "core/os/mutex.h"
++#include "core/templates/safe_refcount.h"
 +#include "core/templates/local_vector.h"
 +#include "servers/rendering/pt_denoiser_api.h"
 +#include "servers/rendering/renderer_rd/storage_rd/render_buffer_custom_data_rd.h"
@@ -1022,6 +1050,17 @@ index 0000000..fc7fb96
 +	static inline uint32_t frame_ring_next = 0;
 +	real_t cut_distance = 4.0;
 +
++	// Evaluations the plugin failed in a row (counted by the driver callback, on the render
++	// thread). After MAX_FAILED_EVALUATIONS the caller's own path runs again, and the plugin is
++	// not asked again until the mode, the sizes or a reset change.
++	static constexpr uint32_t MAX_FAILED_EVALUATIONS = 2;
++	static inline SafeNumeric<uint32_t> failed_evaluations{ 0u };
++	bool failed_held = false;
++	Mode failed_mode = MODE_NATIVE;
++	Size2i failed_render_size;
++	Size2i failed_output_size;
++	uint32_t failed_reset_serial = 0;
++
 +	static void _queue_release(uint64_t p_view_key);
 +	static void _callback(RenderingDeviceDriver *p_driver, RenderingDeviceDriver::CommandBufferID p_command_buffer, void *p_userdata);
 +	static void _fill_image(PtDenoiserImage &r_image, RID p_texture, const Size2i &p_size);
@@ -1043,7 +1082,7 @@ index 0000000..fc7fb96
 +
 +} // namespace RendererRD
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
-index 248151a..df2d050 100644
+index 248151a..cd076f0 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered_pt.cpp
 @@ -94,6 +94,7 @@
@@ -1112,7 +1151,22 @@ index 248151a..df2d050 100644
  	}
  
  	if (rt_state) {
-@@ -648,7 +668,16 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+@@ -601,7 +621,14 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
+ 
+ 		RD::get_singleton()->draw_command_begin_label("Render 3D Transparent Pass");
+ 
++		// Native Ray Reconstruction already resolved the jittered trace and no TAA
++		// resolve runs after it, so the raster transparents are drawn unjittered.
++		const Vector2 pt_saved_taa_jitter = p_render_data->scene_data->taa_jitter;
++		if (pt_denoised) {
++			p_render_data->scene_data->taa_jitter = Vector2();
++		}
+ 		uint32_t transparent_pass_uniform_buffer_index = _setup_environment(p_render_data, false, screen_size, screen_size, p_default_bg_color, false);
++		p_render_data->scene_data->taa_jitter = pt_saved_taa_jitter;
+ 
+ 		RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_ALPHA, p_render_data, p_render_data->scene_data->view_count > 1, radiance_texture, samplers, transparent_pass_uniform_buffer_index, true);
+ 
+@@ -648,7 +675,16 @@ void RenderForwardClusteredPT::_render_scene(RenderDataRD *p_render_data, const
  			dlss_rr_guides.normal_roughness = raytracing->dlss_rr_get_normal_roughness(rb.ptr());
  			dlss_rr_guides.specular_motion_vectors = raytracing->dlss_rr_get_specular_motion_vectors(rb.ptr());
  		}
@@ -1130,7 +1184,7 @@ index 248151a..df2d050 100644
  	}
  
  	_debug_draw_cluster(rb);
-@@ -696,6 +725,34 @@ bool RenderForwardClusteredPT::pathtracing_is_used(RID p_env, RID p_viewport) co
+@@ -696,6 +732,34 @@ bool RenderForwardClusteredPT::pathtracing_is_used(RID p_env, RID p_viewport) co
  			!(raytracing && raytracing->shader && raytracing->shader->is_pipeline_unavailable());
  }
  
@@ -1165,7 +1219,7 @@ index 248151a..df2d050 100644
  bool RenderForwardClusteredPT::_setup_rt() {
  	if (!RD::get_singleton()->has_feature(RD::SUPPORTS_RAYTRACING_PIPELINE)) {
  		WARN_PRINT_ONCE("Raytracing not supported on this device.");
-@@ -714,6 +771,13 @@ bool RenderForwardClusteredPT::_setup_rt() {
+@@ -714,6 +778,13 @@ bool RenderForwardClusteredPT::_setup_rt() {
  			rt_defines += "\n#define USE_RADIANCE_OCTMAP_ARRAY \n";
  		}
  		raytracing->shader->init(rt_defines);
@@ -1179,7 +1233,7 @@ index 248151a..df2d050 100644
  	}
  
  	if (!fog_shadows) {
-@@ -994,6 +1058,9 @@ RenderForwardClusteredPT::~RenderForwardClusteredPT() {
+@@ -994,6 +1065,9 @@ RenderForwardClusteredPT::~RenderForwardClusteredPT() {
  	if (fog_shadows) {
  		memdelete(fog_shadows);
  	}

@@ -6,7 +6,10 @@
  *   PT_DENOISER_MOCK_CAPS  capability bits to report (default 3: ray reconstruction + upscale;
  *                          0 makes init fail, for the "loaded but not usable" path)
  *   PT_DENOISER_MOCK_TINT  1 darkens green and blue in the output, to see in a shot that it ran
- * On shutdown it writes pt_denoiser_mock.log in the data folder: frames, resets, releases.
+ *   PT_DENOISER_MOCK_FAIL_AFTER  N > 0: every evaluation after the first N fails (records nothing, returns 1),
+ *                          for the engine's fallback after failed evaluations
+ * On shutdown it writes pt_denoiser_mock.log in the data folder: frames, resets, releases, rejected and failed
+ * evaluations.
  *
  * Only the few Vulkan types it uses are declared here, so it builds with any C compiler and no
  * Vulkan headers. */
@@ -185,12 +188,14 @@ static struct {
 	VkHandle shader_module;
 	VkHandle pipeline;
 	uint32_t tint;
+	uint64_t fail_after;
 	char log_path[4096];
 	uint64_t frames;
 	uint64_t upscaled_frames;
 	uint64_t resets;
 	uint64_t releases;
 	uint64_t rejected;
+	uint64_t failed;
 } mock;
 
 static uint32_t mock_instance_extensions(const char *const **r_names) {
@@ -228,9 +233,11 @@ static void mock_destroy_objects(void) {
 static uint32_t mock_init(const PtDenoiserDeviceInfo *info, const char **r_message) {
 	const char *caps_env = getenv("PT_DENOISER_MOCK_CAPS");
 	const char *tint_env = getenv("PT_DENOISER_MOCK_TINT");
+	const char *fail_env = getenv("PT_DENOISER_MOCK_FAIL_AFTER");
 	const uint32_t caps = caps_env ? (uint32_t)strtoul(caps_env, NULL, 0) : (PT_DENOISER_CAP_RAY_RECONSTRUCTION | PT_DENOISER_CAP_UPSCALE);
 	memset(&mock, 0, sizeof(mock));
 	mock.tint = (tint_env && tint_env[0] == '1') ? 1u : 0u;
+	mock.fail_after = fail_env ? (uint64_t)strtoull(fail_env, NULL, 0) : 0u;
 	if (info->data_dir) {
 		snprintf(mock.log_path, sizeof(mock.log_path), "%s/pt_denoiser_mock.log", info->data_dir);
 	}
@@ -354,6 +361,10 @@ static int32_t mock_evaluate(const PtDenoiserFrame *frame) {
 		mock.rejected++;
 		return 1;
 	}
+	if (mock.fail_after > 0 && mock.frames >= mock.fail_after) {
+		mock.failed++;
+		return 1;
+	}
 	VkCommandBuffer cmd = (VkCommandBuffer)frame->command_buffer;
 	VkDescriptorImageInfo images[2];
 	memset(images, 0, sizeof(images));
@@ -397,10 +408,10 @@ static void mock_shutdown(void) {
 	if (mock.log_path[0]) {
 		FILE *log = fopen(mock.log_path, "w");
 		if (log) {
-			fprintf(log, "frames=%llu upscaled=%llu resets=%llu releases=%llu rejected=%llu\n",
+			fprintf(log, "frames=%llu upscaled=%llu resets=%llu releases=%llu rejected=%llu failed=%llu\n",
 					(unsigned long long)mock.frames, (unsigned long long)mock.upscaled_frames,
 					(unsigned long long)mock.resets, (unsigned long long)mock.releases,
-					(unsigned long long)mock.rejected);
+					(unsigned long long)mock.rejected, (unsigned long long)mock.failed);
 			fclose(log);
 		}
 	}

@@ -94,7 +94,8 @@ typedef struct PtDenoiserFrame {
 	float motion_scale_y;
 
 	float world_to_view[16]; /* column-major, camera looks down -Z */
-	float view_to_clip[16]; /* column-major engine projection (OpenGL-style clip), without jitter */
+	float view_to_clip[16]; /* column-major engine projection (OpenGL-style clip, z -1..1), without jitter;
+	                         * depth holds reverse-Z Vulkan NDC (1 near, 0 far), not this matrix's z */
 
 	float frame_time_ms;
 	uint32_t reserved;
