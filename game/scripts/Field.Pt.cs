@@ -179,11 +179,15 @@ void sky() {
 
         public override void _Process(double delta)
         {
+            // turned off this frame (PtSet(false) ran before this node's turn): the node leaves at the frame's end, and setting
+            // the flags again here would leave the raster frames on the traced bloom (Restore runs once)
+            if (restored) return;
             // the engine rasterizes a frame while a traced pipeline is still compiling; the encode runs on traced frames only
             int notReady = PathTracer.NotReady();
             bool traced = (notReady & (PathTracer.RtShaderCompilation | PathTracer.PipelineCompilation)) == 0;
             encode.Active = traced;
             var f = field;
+            if (f.bloom != null) f.bloom.Traced = traced;
             if (traced && !lit) Light();
             if (lit && f.sunLight != null)
             {
@@ -313,6 +317,7 @@ void sky() {
             var env = f.environment;
             PathTracer.Enable(env, false);
             encode.Active = false;
+            if (f.bloom != null) f.bloom.Traced = false;
             encode.Release();
             f.camera.Compositor = new Compositor { CompositorEffects = rasterEffects };
             ProjectSettings.SetSetting(TransparencyLayers, oldLayers);
