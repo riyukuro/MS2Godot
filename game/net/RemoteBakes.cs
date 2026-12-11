@@ -39,6 +39,8 @@ public sealed partial class RemoteBakes : Node
     public static long Retries, RetryBytes;
     public static long BakedFrames, SkeletonFrames, TextureBytes;
     public static int Keys, KeysSeen, KeysExpected;
+    /// <summary>The seen keys' cache writes made on the main thread (the checks: none, they go to a worker).</summary>
+    internal static int SeenWritesOnMain;
     public static readonly Dictionary<string, int> Refusals = new();
 
     /// <summary>The players on the bake now and in all (for the checks and the census).</summary>
@@ -389,14 +391,27 @@ public sealed partial class RemoteBakes : Node
         return System.Text.Encoding.UTF8.GetString(body).Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
+    /// <summary>The seen keys the cache holds now (the checks).</summary>
+    internal string[] StoredSeen(byte gender) => ReadSeen(gender);
+
+    /// <summary>Stores the body's seen keys: their list taken now, the file written on a worker after the writes before it
+    /// (a new key's write comes in the frame the key is played).</summary>
     void WriteSeen(Body b)
     {
         if (store == null || !b.SeenDirty) return;
         b.SeenDirty = false;
         string piece = SeenPiece(b.Gender), key = CacheStore.Key(piece, config, build);
-        try { store.Write(piece, key, System.Text.Encoding.UTF8.GetBytes(string.Join('\n', b.Seen)), onlyConfig: true); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn("pc bake cache: " + e.Message); }
+        var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join('\n', b.Seen));
+        var to = store;
+        seenWrite = seenWrite.ContinueWith(_ =>
+        {
+            if (EngineCalls.OnMainThread) System.Threading.Interlocked.Increment(ref SeenWritesOnMain);
+            try { to.Write(piece, key, bytes, onlyConfig: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineCalls.Warn("pc bake cache: " + e.Message); }
+        }, TaskScheduler.Default);
     }
+
+    Task seenWrite = Task.CompletedTask;
 
     void StartGen(Body b)
     {
