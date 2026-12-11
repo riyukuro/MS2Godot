@@ -217,7 +217,7 @@ public class EffectLodTests
     /// characterIdle effect (item rows: itemdata/ on KMS, item/ per file on GMS2; "idle") and the select screen pose's "effect_"
     /// keys (anikeyinfo/male.xml and female.xml; "pose"). Read with a plain scan of every row, so a row no character wears is
     /// counted too.</summary>
-    static SortedDictionary<string, string> ModelOnlyEffectXmls(PackSet packs, out int idleItems, out int poseKeys)
+    internal static SortedDictionary<string, string> ModelOnlyEffectXmls(PackSet packs, out int idleItems, out int poseKeys)
     {
         var names = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         idleItems = poseKeys = 0;
