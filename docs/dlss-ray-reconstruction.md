@@ -54,8 +54,8 @@ Reconstruction model library (`libnvidia-ngx-dlssd.so.<version>` or `nvngx_dlssd
    Reconstruction status 2`. Status 1 means the plugin loaded but cannot run; the line gives the reason.
 4. Options > Experimental now shows:
    - **DLSS Ray Reconstruction**: the plugin denoises the traced image at full resolution (DLAA).
-   - **Ray Reconstruction upscaling**: traces at half resolution and the plugin upscales. This is faster, at some
-     loss of detail.
+   - **Ray Reconstruction upscaling**: needs DLSS Ray Reconstruction on as well. It traces at half resolution and
+     the plugin upscales. This is faster, at some loss of detail.
 
    Both are off by default, are saved with your options, and apply on the next map.
 

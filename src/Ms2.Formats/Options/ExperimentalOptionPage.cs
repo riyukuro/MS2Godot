@@ -71,7 +71,7 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
             new Option("pt_ray_reconstruction", "m_ptRayReconstruction", "DLSS Ray Reconstruction",
                 "Your plugin denoises the trace. Applies on the next map."),
             new Option("pt_rr_upscale", "m_ptRrUpscale", "Ray Reconstruction upscaling",
-                "With DLSS Ray Reconstruction on: traces at half resolution. Applies on the next map."),
+                "Needs Ray Reconstruction on. Applies on the next map."),
         }),
     };
 
