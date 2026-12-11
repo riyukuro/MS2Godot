@@ -112,5 +112,56 @@ public class PropControllerClipTests
         Assert.That(bad, Is.Empty, $"{bad.Count} controllers:\n" + string.Join("\n", bad.Take(40)));
     }
 
+    /// <summary>
+    /// A clip whose first controller clamps still loops when another controller loops: the barn's first controller plays
+    /// once, and the clip took its cycle, so the pig's looping points, bones and ears stopped after one pass of the clip.
+    /// Gamebryo has no clip-wide cycle (NiTimeController::ComputeScaledTime wraps each controller by its own type).
+    /// Past the clip's end the pig still moves, and each looping channel is back where it was one of its periods later.
+    /// </summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void BarnPigKeepsMovingAfterItsClampedSiblingEnds(string env)
+    {
+        var dir = DataSets.DirOf(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        var spec = new NifSpec(NifEnv.NifXml());
+        var m = PathInterpolatorTests.FieldModels(packs).Values
+            .FirstOrDefault(x => x.archive != null && x.entry.EndsWith("he_fi_struc_barn_a01_ani.nif", StringComparison.OrdinalIgnoreCase));
+        Assert.That(m.archive, Is.Not.Null, "the barn is placed in a field");
+        var nif = NifFile.Load(spec, packs.Read(m.archive, m.entry));
+        var anim = KfAnimation.FromControllers(nif);
+        Assert.That(anim, Is.Not.Null);
+        var B = nif.Blocks;
+        Assert.That(anim.Cycle, Is.EqualTo(0), "the clip loops");
+        // the clip as a player runs it: a looping clip wraps, a clamped one holds its end
+        double d = anim.Duration;
+        double Play(double t) => anim.Cycle == 0 ? t % d : Math.Min(t, d);
+        var byTarget = new Dictionary<string, TimeCtl>(StringComparer.Ordinal);
+        foreach (var c in B)
+        {
+            if (c.Type != "NiTransformController" || !c.Has("Target")) continue;
+            var name = nif.NodeName((int)c.Int("Target"));
+            if (!string.IsNullOrEmpty(name)) byTarget[name] = TimeCtl.Of(c);
+        }
+        var moved = new List<string>();
+        int loops = 0;
+        foreach (var (name, tc0) in byTarget)
+        {
+            var tc = tc0;
+            if (tc.Cycle != 0 || !anim.Channels.TryGetValue(name, out var ch)) continue;
+            if (tc.Freq <= 0) tc.Freq = 1;
+            loops++;
+            double per = (tc.Stop - tc.Start) / tc.Freq / KfAnimation.ClipFitOf(tc, d);
+            double a = Play(d + 0.3), b = Play(d + 1.3), c2 = Play(d + 1.3 + per);
+            double Gap(double x, double y) => Math.Max(ch.T != null ? Distance(ch.T(x), ch.T(y)) : 0, ch.R != null ? (1 - Math.Abs(ch.R(x).Dot(ch.R(y)))) * 1e3 : 0);
+            if (Gap(a, b) > 1e-3) moved.Add(name);
+            Assert.That(Gap(b, c2), Is.LessThan(1e-3), $"{name}: back where it was one period ({per:0.###} s) later");
+        }
+        TestContext.Out.WriteLine($"{env}: {m.entry} clip {d:0.###} s, {loops} looping channels, {moved.Count} move past the clip's end: " + string.Join(", ", moved.Take(20)));
+        Assert.That(moved.Count(x => x.Contains("pig", StringComparison.OrdinalIgnoreCase)), Is.GreaterThan(0), "the pig moves after the clip's first pass");
+    }
+
     static double Distance(Vec3 a, Vec3 b) { var d = a - b; return Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z); }
 }

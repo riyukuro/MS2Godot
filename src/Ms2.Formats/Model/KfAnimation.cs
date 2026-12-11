@@ -785,7 +785,9 @@ public sealed class KfAnimation
     }
 
     /// <summary>Cycle type: a KF sequence's own (NiSequenceData "Cycle Type", NiAnimationConstants::CycleType), or for
-    /// <see cref="FromControllers"/> that of the controllers (NiTimeController flags bits 1-2).</summary>
+    /// <see cref="FromControllers"/> that of the first controller, or loop when it clamps and another one does not: there is
+    /// no clip-wide cycle in Gamebryo (NiTimeController::ComputeScaledTime wraps each controller by its own), so a looping
+    /// controller never stops because a sibling clamps.</summary>
     public int Cycle;          // 0 loop, 1 reverse (back and forth), 2 clamp
 
     /// <summary>Block names of transform controller targets that are not NiNodes (rigid meshes).</summary>
@@ -829,7 +831,7 @@ public sealed class KfAnimation
         if (ctrls.Count == 0) return null;
         double start = ctrls.Min(x => x.tc.Start), stop = ctrls.Max(x => x.tc.Stop), span = stop - start;
         var anim = new KfAnimation { Name = "controllers" };
-        anim.Cycle = ctrls[0].tc.Cycle;
+        anim.Cycle = ctrls[0].tc.Cycle == 2 && ctrls.Any(x => x.tc.Cycle != 2) ? 0 : ctrls[0].tc.Cycle;
         bool Short(TimeCtl t) => t.Cycle != 2 && t.Stop - t.Start < span - 1e-4;
         int k = anim.Cycle == 0 ? ClipSpans(span, ctrls.Where(x => Short(x.tc)).Select(x => x.tc)) : 1;
         double len = k * span;
