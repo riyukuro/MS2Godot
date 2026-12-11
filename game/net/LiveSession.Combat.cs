@@ -12,7 +12,7 @@ namespace Ms2Godot.Net;
 
 public partial class LiveSession
 {
-    /// <summary>The interact objects the walk's interact step used, with the time (ms) of the use.</summary>
+    /// <summary>The gathering objects the walk's interact step used in the last 32 s, with the time (ms) of the use (a gathering object keeps its state while it cools down for one character).</summary>
     static readonly System.Collections.Generic.Dictionary<Ms2.Ui.LiveInteractObject, long> interactUsedAt = new();
 
     /// <summary>
@@ -1531,18 +1531,22 @@ public partial class LiveSession
                 GD.Print($"live: combat quests: field {live.FieldId}, talk npcs {string.Join(" ", live.TalkNpcs.Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, server npcs {string.Join(" ", FieldServerNpcs().Where(Alive).Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, interact objects {string.Join(" ", live.InteractObjects?.All.Select(x => $"{x.RowId}/{x.State}").Distinct() ?? Enumerable.Empty<string>())}");
                 continue;
             }
-            if (step.StartsWith("interact:"))      // interact:<interact id>: the own pc put at the nearest field interact object of that id not used by this step in the last 32 s (no walk), then the action key; the cast and its end are waited for
+            if (step.StartsWith("interact:"))      // interact:<interact id>: the own pc put at the nearest ready field interact object of that id (no walk), then the action key; the cast and its end are waited for
             {
                 int id = int.Parse(step[9..]);
-                var io = live.InteractObjects;
                 Ms2.Ui.LiveInteractObject o = null;
-                // an object this step used in the last 32 s is on its reset (the row's Time.Reset, 30 s at most on the walked
-                // quests): the next nearest one is taken, so the step repeated walks a field's set for a count condition
-                long now = (long)Time.GetTicksMsec();
-                await until(() => live.player != null && (o = io?.All.Where(x => x.RowId == id && !(interactUsedAt.TryGetValue(x, out long at) && now - at < 32000))
+                // ready: a used object is Normal (0) for its row's Time.Reset, then Reactable (1) again (the server's React), so the
+                // step repeated walks a field's set for a count condition; a gathering object keeps its state (each character is
+                // timed apart), so for it the step's own 32 s list of its uses stands in
+                bool Ready(Ms2.Ui.LiveInteractObject x) => x.Kind == Ms2.Net.Packets.InteractObjectMessage.KindGathering
+                    ? !(interactUsedAt.TryGetValue(x, out long at) && (long)Time.GetTicksMsec() - at < 32000)
+                    : x.State == 1;
+                // the field's objects read on each try: a field move during the wait makes new ones
+                await until(() => live.player != null && GodotObject.IsInstanceValid(live.player) && (o = live.InteractObjects?.All.Where(x => x.RowId == id && Ready(x))
                     .OrderBy(x => FieldBuilder.ToGodotPoint(x.Position).DistanceSquaredTo(live.player.GlobalPosition)).FirstOrDefault()) != null, 60 * 20);
-                Check($"{step}: the object in the field ({o?.Name}, state {o?.State})", o != null);
-                if (o == null) continue;
+                var io = live.InteractObjects;
+                Check($"{step}: a ready object of the row in the field ({o?.Name}, state {o?.State}; {io?.All.Count(x => x.RowId == id) ?? 0} of the row, {io?.All.Count(x => x.RowId == id && !Ready(x)) ?? 0} on their reset)", o != null);
+                if (o == null || io == null) continue;
                 live.player.GlobalPosition = FieldBuilder.ToGodotPoint(o.Position) + new Vector3(0, 5, 0);
                 live.player.Velocity = Vector3.Zero;
                 await frames(90);
@@ -1550,7 +1554,12 @@ public partial class LiveSession
                 await PressActionKey(frames);
                 await until(() => io.IsCasting || live.InteractSends > sends, 60 * 3);
                 bool started = io.IsCasting || live.InteractSends > sends;
-                interactUsedAt[o] = (long)Time.GetTicksMsec();
+                if (started && o.Kind == Ms2.Net.Packets.InteractObjectMessage.KindGathering)
+                {
+                    long used = (long)Time.GetTicksMsec();
+                    foreach (var old in interactUsedAt.Where(kv => used - kv.Value >= 32000).Select(kv => kv.Key).ToList()) interactUsedAt.Remove(old);
+                    interactUsedAt[o] = used;
+                }
                 // the body's animation is sampled every 15 frames while the bar runs: it must not fall back to the idle one before the end
                 // (GitHub issue #76); a shot at the first sample, then every 60 frames
                 int bar = 0, idleInBar = 0;
@@ -1818,6 +1827,10 @@ public partial class LiveSession
                 else if (kindWanted >= 0) GD.Print($"live: combat {step}: the field's npcs (id:kind) {string.Join(" ", live.TalkNpcs.Where(x => x.Root.Visible).Select(x => $"{x.Row.Id}:{x.Row.Kind}"))}");
                 Check($"{step}: the npc in the field", n != null);
                 if (n == null || tfc?.Talk == null || live.player == null || !GodotObject.IsInstanceValid(live.player)) continue;
+                // a field move later in the step (a story map's trigger) frees this field's contents, its npc and the pc: the step
+                // ends there and the walk goes on in the new field
+                var talkPc = live.player;
+                bool Gone() => !GodotObject.IsInstanceValid(tfc) || !GodotObject.IsInstanceValid(n.Root) || !GodotObject.IsInstanceValid(talkPc) || live.player != talkPc;
                 double yaw = n.Root.Rotation.Y;
                 // the spot: 120 in front of the npc first, then the other seven sides and nearer (an npc on a ledge or a tower
                 // top drops a pc put off its edge out of the talk range); the first spot where the talk key finds this npc
@@ -1825,20 +1838,24 @@ public partial class LiveSession
                 bool found = false;
                 for (int t = 0; t < 16 && !found; t++)
                 {
+                    if (Gone()) { Check($"{step}: the field stayed while the pc was placed", false); break; }
                     double y = yaw + t % 8 * Math.PI / 4;
                     var side = new Vector3((float)Math.Sin(y), 0, (float)Math.Cos(y));
                     live.player.GlobalPosition = n.Position + side * (t < 8 ? 120 : 60) + new Vector3(0, 20, 0);
                     live.player.Velocity = Vector3.Zero;
                     live.player.Face(-side);
                     await frames(90);
+                    if (Gone()) { Check($"{step}: the field stayed while the pc was placed", false); break; }
                     var at = live.player.GlobalPosition;
                     var face = n.Position - at; face.Y = 0;
                     if (face.LengthSquared() > 1) live.player.Face(face.Normalized());
                     await frames(2);
+                    if (Gone()) { Check($"{step}: the field stayed while the pc was placed", false); break; }
                     found = tfc.Talk.FindTalkable() == n;
                     GD.Print($"live: combat {step}: spot {t}: pc {at.DistanceTo(n.Position):0} from the npc (capsule radius {n.Row.CapsuleRadius:0}, height {at.Y - n.Position.Y:0}), npc {(n.Root.Visible ? "shown" : "hidden")}, talk key finds it {found}");
                     if (!n.Root.Visible) break;    // hidden (its quest mask): no spot helps
                 }
+                if (Gone()) continue;
                 // a page with a screen effect (screenEffectMovie): its name logged, shots a third into the fade and a second after it
                 async System.Threading.Tasks.Task FxShots(Ms2.Formats.World.NpcScriptTable.Content fx, string fxName)
                 {
@@ -1852,7 +1869,8 @@ public partial class LiveSession
                 string FxName(Ms2.Formats.World.NpcScriptTable.Content fx, int pageNo) => $"talk{id}_s{tfc.Talk.ScriptId}_p{pageNo}_{fx.ScreenEffectMovie}_{fx.ScreenEffectAction}{fx.ScreenEffectValue}";
                 Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_before.png");   // the field before the action key
                 tfc.Talk.ActionKey();
-                await until(() => tfc.Talk.Open, 60 * 5);
+                await until(() => Gone() || tfc.Talk.Open, 60 * 5);
+                if (Gone()) { GD.Print($"live: combat {step}: the field changed as the talk opened"); await frames(120); continue; }
                 Check($"{step}: the talk opened", tfc.Talk.Open);
                 if (tfc.Talk.Open && tfc.Talk.ContentAt(0) is { ScreenEffectMovie: { Length: > 0 } } first)
                     await FxShots(first, FxName(first, tfc.Talk.Page + 1));
@@ -1860,7 +1878,7 @@ public partial class LiveSession
                 if (waitList) await until(() => tfc.Talk.ShownChoices.Count > 0 || !tfc.Talk.Open, 60 * 20);
                 if (waitList) { await frames(30); Shot($"talk{id}_list.png"); }
                 for (int k = 0; k < focusDown && tfc.Talk.Open; k++) { tfc.Talk.FocusDown(); await frames(10); }
-                for (int k = 0; k < pages && tfc.Talk.Open; k++)
+                for (int k = 0; k < pages && !Gone() && tfc.Talk.Open; k++)
                 {
                     GD.Print($"live: combat {step} page {k + 1}: script {tfc.Talk.ScriptId} page {tfc.Talk.Page + 1}, quest page {tfc.Talk.OnQuestPage}, choices [{string.Join(" | ", tfc.Talk.ShownChoices)}], shop window {hud.ShopWindowOpen}");
                     // a next page with a screen effect: a shot before it, then the fade's
@@ -1870,13 +1888,14 @@ public partial class LiveSession
                     tfc.Talk.ActionKey();
                     if (fx != null)
                     {
-                        await until(() => tfc.Talk.ScriptId != 0 && tfc.Talk.ContentAt(0) == fx, 60 * 5);
-                        await FxShots(fx, fxName);
+                        await until(() => Gone() || tfc.Talk.ScriptId != 0 && tfc.Talk.ContentAt(0) == fx, 60 * 5);
+                        if (!Gone()) await FxShots(fx, fxName);
                     }
                     else await frames(90);
                     if (tfc.Talk.Open) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_k{k + 1}.png");   // each page as it stands, for the pages' speakers and reward block
                     if (k == 0 && tfc.Talk.Open) Shot($"talk{id}_{Math.Abs(step.GetHashCode()) % 1000}_page2.png");   // the window drawn, its second page
                 }
+                if (Gone()) { GD.Print($"live: combat {step}: the field changed during the talk"); await frames(120); continue; }
                 if (waitList) await until(() => hud.ShopWindowOpen, 60 * 8);
                 if (focusDown > 0) Shot($"talk{id}_picked.png");     // the picked choice's answer (a talk ui opened by it) before the talk ends
                 GD.Print($"live: combat {step}: after the pages: talk open {tfc.Talk.Open}, shop window {hud.ShopWindowOpen}");
@@ -1906,9 +1925,10 @@ public partial class LiveSession
             if (step.StartsWith("click:"))     // click:<npc id>: mouse control on, the own pc put 600 in front of the field's npc of that id facing it, a left click at the npc's middle on screen (CMouseController: the npc pick, the walk, the talk when in reach), then the talk ended
             {
                 int id = int.Parse(step.Split(':')[1]);
-                var tfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 FieldNpcs.Placed n = null;
                 await until(() => (n = live.TalkNpcs.FirstOrDefault(x => x.Row.Id == id && Alive(x))) != null, 60 * 30);
+                // the field's contents after the npc wait, as in talk:
+                var tfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 Check($"{step}: the npc in the field", n != null);
                 if (n == null || tfc?.Talk == null || live.player == null || !GodotObject.IsInstanceValid(live.player)) continue;
                 bool feature = GameOptions.FeatureEnabled(0xe2);
@@ -4535,12 +4555,23 @@ public partial class LiveSession
                 Shot("killcount_hidden.png");
                 continue;
             }
-            if (step == "msgyes")      // msgyes: the shown message box's first button clicked as a player does (a quest dispatch box's go, for one), then 2 s
+            if (step == "msgyes" || step.StartsWith("msgyes:"))      // msgyes[:<text>]: the shown message box (one whose text has <text>) answered with its first button by a click as a player does (a quest dispatch box's go, for one), through its callback if the click left it up; FAIL when no such box shows or it stays up; then 2 s
             {
-                await until(() => hud.ShownBoxScripted() != null, 60 * 5);
+                string want = step.Length > 7 ? step[7..] : null;
+                bool Wanted(Ms2.Ui.Hud.MessageBoxData b) => b != null && (want == null || (b.Msg ?? "").Contains(want, StringComparison.Ordinal));
+                await until(() => Wanted(hud.ShownBoxScripted()), 60 * 5);
                 var shownBox = hud.ShownBoxScripted();
-                if (shownBox != null) { await frames(60); Ms2Godot.Ui.MessageBoxLayer.Instance?.Click(0); }      // the box fades in; a click before it is drawn is lost
-                GD.Print($"live: combat {step}: {(shownBox != null ? $"box \"{shownBox.Msg}\" pressed" : "no box")}");
+                Check($"{step}: a box{(want != null ? $" with \"{want}\"" : "")} is shown (\"{shownBox?.Msg}\")", Wanted(shownBox));
+                if (!Wanted(shownBox)) continue;
+                await frames(60);      // the box fades in; a click before it is drawn is lost
+                bool same = ReferenceEquals(hud.ShownBoxScripted(), shownBox);
+                Check($"{step}: the same box is shown after its fade (\"{hud.ShownBoxScripted()?.Msg}\")", same);
+                if (!same) continue;
+                Ms2Godot.Ui.MessageBoxLayer.Instance?.Click(0);
+                await until(() => !ReferenceEquals(hud.ShownBoxScripted(), shownBox), 60 * 3);
+                bool clicked = !ReferenceEquals(hud.ShownBoxScripted(), shownBox);
+                if (!clicked) { GD.Print($"live: combat {step}: the click left the box up, answered through its callback"); hud.BagBoxAnswerScripted(shownBox, 0, shownBox.Extra ?? ""); await frames(30); }
+                Check($"{step}: box \"{shownBox.Msg}\" answered with its first button ({(clicked ? "click" : "callback")})", !ReferenceEquals(hud.ShownBoxScripted(), shownBox));
                 await frames(120);
                 continue;
             }
