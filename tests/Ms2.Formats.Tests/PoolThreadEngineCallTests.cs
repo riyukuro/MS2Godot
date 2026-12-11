@@ -106,6 +106,16 @@ public class PoolThreadEngineCallTests
         new("scripts/NpcBakes.cs", "tcs.SetResult(BakeNow(kfmEntry, md, seqs, idle, folder))", null,
             "an npc model baked at its first use, one at a time: kf reads (PackSet, KfAnimation), AnimBake.Compute and Serialize " +
             "(structs and arrays, no engine objects) and the cache write (CacheStore); the lines go through EngineCalls"),
+        new("net/RemoteBakes.cs", "Cached(b.Gender, g, md) ?? BakeNow(", "EngineCalls.Gate",
+            "an other player's body bake, one per body at a time: the cache read (CacheStore, AnimBake.Deserialize: no engine) or " +
+            "the bake (PackSet reads, NifFile, KfAnimation, AnimBake.Compute and Serialize: structs and arrays, no engine objects; " +
+            "the cache write, CacheStore); the generation's key table and bake time are read by the main thread only once the task " +
+            "completed; AnimBake.Prepare builds the texture's Image and the meshes' arrays under EngineCalls.Gate while the quit has " +
+            "not closed it, and the texture and meshes are made on the main thread (AnimBake.FinishStep); the lines go through EngineCalls"),
+        new("net/RemoteBakes.cs", "ConvertArrays(m, entry, corr)", "EngineCalls.Gate",
+            "an other player's item mesh moved onto the body bake's bones: ModelBuilder.MeshArrays builds the mesh's Godot arrays and " +
+            "the loop rewrites them (structs and packed arrays), all under EngineCalls.Gate while the quit has not closed it; the " +
+            "mesh is made on the main thread once the task completed; a failure's line goes through EngineCalls"),
         new("scripts/movement/ActionAnims.cs", "Task.Run(Run)", null,
             "Prefetch, a body's cast sequences read ahead of their first play: BodySequences.Entry (Ms2.Formats), ModelBuilder.LoadKf " +
             "(PackSet read, NifFile, KfAnimation: no engine), the companion xml keys (a dictionary built with the body and only read " +

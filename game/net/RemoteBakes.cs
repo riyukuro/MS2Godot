@@ -131,6 +131,7 @@ public sealed partial class RemoteBakes : Node
         public readonly Dictionary<string, int> Seq = new(StringComparer.Ordinal);
         public int[] LoopOf;
         public Task<AnimBake> Work;
+        public double BakeMs;   // the worker's bake time, added to the census total on the main thread
         public AnimBake Bake;
         public bool Finished, Failed;
         public int Users;
@@ -277,7 +278,7 @@ public sealed partial class RemoteBakes : Node
             }
         }
         var b = AnimBake.Compute(md, clips, idle, restBinds: true);
-        BakeMs += sw.Elapsed.TotalMilliseconds;
+        g.BakeMs = sw.Elapsed.TotalMilliseconds;
         System.Threading.Interlocked.Increment(ref BodiesBaked);
         EngineCalls.Print($"pc bake: {Piece(gender)}: {clips.Count} of {g.Keys.Length} keys baked in {sw.Elapsed.TotalMilliseconds:F0} ms{(b.Refused != null ? ", refused: " + b.Refused : "")}");
         if (store != null)
@@ -302,6 +303,7 @@ public sealed partial class RemoteBakes : Node
         {
             if (!g.Work.IsCompleted) return;
             g.Bake = g.Work.IsCompletedSuccessfully ? g.Work.Result : null;
+            BakeMs += g.BakeMs; g.BakeMs = 0;   // this block repeats while FinishStep runs over frames
             if (g.Bake == null || g.Bake.Refused != null)
             {
                 Refuse("body bake: " + (g.Bake?.Refused ?? "failed"));
