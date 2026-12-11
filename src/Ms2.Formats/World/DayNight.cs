@@ -203,6 +203,15 @@ public static class DayNight
     /// by day, full at night, rising through dusk.</summary>
     public static float Glow(in State s) => s.Night;
 
+    /// <summary>The own character's night light (our addition, not the client's: the game's Field.DayNight and FieldLights.SetOwnLight):
+    /// its dimmer, none by day, rising through dusk with the night share.</summary>
+    public static float OwnLight(in State s) => s.Night;
+
+    /// <summary>The own character's night light: a soft warm white (linear rgb, diffuse only), this far above the character's
+    /// feet, reaching this far (field units), fading to none at the reach.</summary>
+    public static readonly Vector3 OwnLightColour = new(0.30f, 0.28f, 0.24f);
+    public const float OwnLightHeight = 160f, OwnLightReach = 420f;
+
     /// <summary>The backdrop's star layer (game/shaders/backdrop_stars.gdshader): none until the night share passes one half,
     /// full at midnight, so the stars come out after the sky has darkened.</summary>
     public static float Stars(in State s) => SmoothStep(0.5f, 1f, s.Night);

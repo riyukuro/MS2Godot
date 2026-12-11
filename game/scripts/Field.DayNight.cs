@@ -107,6 +107,7 @@ public partial class Field
     /// and the values it starts from.</summary>
     void PrepareDayNight(string bgDay, Vector3 sunDir, Color fog, Color clear, Color heightFog)
     {
+        FieldLights.SetOwnLight(0f, Vector3.Zero);   // the last field's own light; this field's comes with its player
         if (!Settings.DayNight || !DayNightFields.Applies(fieldData, bgDay))
         {
             SetNightGlow(0f);
@@ -134,6 +135,7 @@ public partial class Field
     /// changed step. No allocation.</summary>
     void StepDayNight(double delta)
     {
+        if (ownLight > 0f || ownLightOn) StepOwnLight();
         dayNightWait -= delta;
         if (dayNightWait > 0) return;
         dayNightWait = DayNightPoll;
@@ -144,6 +146,21 @@ public partial class Field
         dayNightStep = step;
         dayNightBrightness = brightness;
         ApplyDayNight(DayNight.At(double.IsNaN(dayNightForced) ? DayNight.TimeOfStep(step) : t, brightness));
+    }
+
+    /// <summary>The own character's night light's dimmer at the shown step (DayNight.OwnLight), and whether it is lit.</summary>
+    float ownLight;
+    bool ownLightOn;
+
+    /// <summary>From _Process while the own light is lit or due: follows the own character (FieldLights.SetOwnLight sets only
+    /// what changed). No allocation.</summary>
+    void StepOwnLight()
+    {
+        bool on = ownLight > 0f && player != null;
+        if (!on && !ownLightOn) return;
+        ownLightOn = on;
+        var at = on ? player.GlobalPosition + new Vector3(0, DayNight.OwnLightHeight, 0) : Vector3.Zero;
+        FieldLights.SetOwnLight(on ? ownLight : 0f, at);
     }
 
     /// <summary>The field camera's default facing as an azimuth (Atan2(z, x) of its forward vector, Godot space): minus the
@@ -205,6 +222,7 @@ public partial class Field
             }
         }
         FieldLights.SetDayNight(DayNight.Lamps(s), DayNight.Glow(s));
+        ownLight = DayNight.OwnLight(s);
         SetNightGlow(DayNight.Glow(s));
         SetEnvTone(ToGodot(DayNight.EnvTone(s)));
         ShowTimed(s.Night);

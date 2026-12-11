@@ -513,6 +513,9 @@ void fragment() {
 		}
 #endif
 	}
+	if (!own) {
+		diffuse += ms2_own_light_at(world_pos, n);   // the own character's night light (ms2_lights.gdshaderinc)
+	}
 
 	vec3 spec = vec3(0.0);
 	if (specular_on) {

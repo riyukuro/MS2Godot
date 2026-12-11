@@ -231,7 +231,7 @@ void amb_dif(vec4 inst, vec4 vc, out vec3 amb, out vec3 dif) {
 // MS2Light's sum for normal n at p (see fragment()): lit, and unsun / lit0 without the sun's direct share.
 void ms2_light(vec3 p, vec3 n, vec3 amb, vec3 dif, out vec3 lit, out vec3 lit0) {
 	float ndl = max(dot(n, -ms2_sun_dir), 0.0);
-	vec3 unsun = emissive + ms2_ambient * amb + dif * ms2_point_lights(p, n, int(ms2_light_off));
+	vec3 unsun = emissive + ms2_ambient * amb + dif * (ms2_point_lights(p, n, int(ms2_light_off)) + ms2_own_light_at(p, n));
 	lit = unsun + dif * (ms2_sun_color * ndl + ms2_sun_ambient * (1.0 - ndl));
 	lit0 = unsun + dif * ms2_sun_ambient;
 }
