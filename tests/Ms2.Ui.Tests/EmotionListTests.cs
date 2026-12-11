@@ -37,6 +37,21 @@ public class EmotionListTests
     }
 
     [Test]
+    public void The_concert_field_makes_the_clap_and_light_stick_emotions_learned()
+    {
+        // IsEmotionLearned returns 1 for 0x5607ed1 / 0x5607ed2 in the concert field (skillslot.cpp:2809), so the stage
+        // window's emotions stay on although the player never learned them
+        var list = new EmotionList();
+        Assert.That(list.IsLearned(0x5607ed1, 1, 0), Is.False, "outside the concert field");
+        list.InConcertField = true;
+        Assert.That(list.IsLearned(0x5607ed1, 1, 0), Is.True, "clap");
+        Assert.That(list.IsLearned(0x5607ed2, 1, 0), Is.True, "light stick");
+        Assert.That(list.IsLearned(90200001, 1, 0), Is.False, "other emotions still need learning");
+        list.Apply(new EmoteMessage.List(new[] { E(0x5607ed1, 1) }), 0);
+        Assert.That(list.All, Is.Empty, "AddEmotion skips an id that counts as learned (skillslot.cpp:2792)");
+    }
+
+    [Test]
     public void DuplicateIdAndLevelIsSkippedUnlessExpired()
     {
         // AddEmotion adds only when IsEmotionLearned is 0 (skillslot.cpp:2792); an expired one is not learned (:2824)
