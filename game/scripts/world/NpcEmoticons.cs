@@ -162,6 +162,10 @@ public sealed partial class NpcEmoticons : CanvasLayer
     public ChatSpeakerBalloon Speakers => speakers;
     /// <summary>The other players' profile pictures (null when the movie did not load).</summary>
     public PopupProfileImageController Profiles => profiles;
+    /// <summary>The idle monologues' timers (null when the balloon movie did not load).</summary>
+    public NpcMonologue Monologue => monologue;
+    /// <summary>The npcs on the idle monologue timers (an npc with a monologue gets its balloon clip on its first line).</summary>
+    public int MonologueNpcs => byMonologue.Count;
     /// <summary>The live field's layer, while it is in the tree (the HUD's chat shows its lines through it).</summary>
     public static NpcEmoticons Live { get; private set; }
 
