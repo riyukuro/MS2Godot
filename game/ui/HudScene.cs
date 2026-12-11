@@ -257,6 +257,7 @@ public partial class HudScene : Node, IUiStageHost
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
         KeyInput.ReleaseAll();
         keySides.Clear();
+        ExitPad();                       // the pad cursor's lock and a held pad click outlive the scene otherwise
         ResetSceneHotkeys();
         CleanupAdPush();
         UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
@@ -2596,16 +2597,17 @@ public partial class HudScene : Node, IUiStageHost
     /// level read that gives nothing while Unk_PCMove::FUN_141683ef0 (@0x141683ef0) refuses (input held, a state flag, the
     /// owner's stun): that gate is the reader's (the drop layer's GetKeyDown, the mount's RunX, StateSwimDash), so the level is
     /// kept here whatever holds then. A key held from before a stun counts again once it ends, and does not pick up during it.
+    /// The keyboard's level is kept apart from the pad's (<see cref="PadHeldActions"/>): the live state is either one held.
     /// </summary>
     void TrackPickupKey(InputEvent e)
     {
         if (e is not InputEventKey { Echo: false } k) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         foreach (int dik in hudModel.Keys.KeysOfAction(PickupAction))
-            if (EventIsKey(k, dik)) { live.PickupKeyHeld = k.Pressed; break; }
+            if (EventIsKey(k, dik)) { keyPickupHeld = k.Pressed; live.PickupKeyHeld = k.Pressed || padPickupHeld; break; }
         // the attack key the same way, for the own mount's RunX (Ridee::UpdateRunEffects' IsActionKeyDown(0x49401))
         foreach (int dik in hudModel.Keys.KeysOfAction(AttackAction))
-            if (EventIsKey(k, dik)) { live.AttackKeyHeld = k.Pressed; return; }
+            if (EventIsKey(k, dik)) { keyAttackHeld = k.Pressed; live.AttackKeyHeld = k.Pressed || padAttackHeld; return; }
     }
 
     const int AttackAction = 0x49401;

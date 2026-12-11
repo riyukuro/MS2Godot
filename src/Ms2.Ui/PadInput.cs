@@ -31,6 +31,7 @@ public sealed class PadInput
     int lh, lv, rh, rv, lastLh, lastLv, lastRh, lastRv;
     float flipX, flipY;                              // FUN_140d8c550's DAT_143ac30a8 / DAT_143ac30ac
     bool leftDown, rightDown;                        // m_nLeftDown / m_nRightDown
+    bool releaseLeft, releaseRight;                  // a held click a Clear let go, its up not given yet
     float cursorRestX, cursorRestY;
 
     /// <summary>A pad is there (m_spGamePad): with none every key reads up.</summary>
@@ -52,28 +53,52 @@ public sealed class PadInput
     public event Action<int, bool> ModifiedKeySelect;
 
     /// <summary>One frame's read of the pad: the current state becomes the last (NiInputGamePad's per-frame update).
-    /// <paramref name="pressedButtons"/> has bit (key - 0x92) set per held button; the axes are -127..127.</summary>
+    /// <paramref name="pressedButtons"/> has bit (key - 0x92) set per held button; the axes are -127..127.
+    /// With <paramref name="present"/> false (the pad pulled) the state is cleared as <see cref="Clear"/> does, the cursor mode kept.</summary>
     public void Update(bool present, uint pressedButtons, int leftH, int leftV, int rightH, int rightV)
     {
         lastButtons = buttons; lastLh = lh; lastLv = lv; lastRh = rh; lastRv = rv;
-        if (!present) { Clear(); return; }
+        if (!present) { Clear(keepCursorMode: true); return; }
         Present = true;
         buttons = pressedButtons;
         lh = leftH; lv = leftV; rh = rightH; rv = rightV;
     }
 
-    /// <summary>No pad (SetGamePadEnabled(false) clears m_spGamePad): every key up, no edges, the cursor mode off.</summary>
-    public void Clear()
+    /// <summary>
+    /// No pad (SetGamePadEnabled(false) clears m_spGamePad): every key up, no edges, the cursor mode off. A click the cursor mode
+    /// still holds is left for its up (<see cref="TakeClickRelease"/>), so the control that got the down gets its up. A pulled pad
+    /// keeps the cursor mode (<paramref name="keepCursorMode"/>): the client's m_nCursorMode changes only in ToggleCursorMode, so
+    /// the mode is back when the pad is.
+    /// </summary>
+    public void Clear(bool keepCursorMode = false)
     {
         Present = false;
         buttons = lastButtons = 0;
         lh = lv = rh = rv = lastLh = lastLv = lastRh = lastRv = 0;
         flipX = flipY = 0;
-        leftDown = rightDown = false;
-        CursorMode = false;
+        LetGoClicks();
+        if (!keepCursorMode) CursorMode = false;
         cursorRestX = cursorRestY = 0;
         if (HeldModifier != -1) { int k = HeldModifier; HeldModifier = -1; ModifiedKeySelect?.Invoke(k, false); }
     }
+
+    /// <summary>The clicks the cursor mode holds are let go: their ups wait in <see cref="TakeClickRelease"/>.</summary>
+    public void LetGoClicks()
+    {
+        releaseLeft |= leftDown; releaseRight |= rightDown;
+        leftDown = rightDown = false;
+    }
+
+    /// <summary>The mouse buttons a <see cref="Clear"/> let go while the cursor mode held them down: each is given once.</summary>
+    public bool TakeClickRelease(out bool left, out bool right)
+    {
+        left = releaseLeft; right = releaseRight;
+        releaseLeft = releaseRight = false;
+        return left || right;
+    }
+
+    /// <summary>A click is held, or one a <see cref="Clear"/> let go still waits for its up (<see cref="TakeClickRelease"/>).</summary>
+    public bool ClickPending => leftDown || rightDown || releaseLeft || releaseRight;
 
     /// <summary>NiInputGamePad's stick value of a Godot axis value (-1..1): 0 inside <see cref="DeadZone"/>, else -127..127.</summary>
     public static int AxisValue(float godot)

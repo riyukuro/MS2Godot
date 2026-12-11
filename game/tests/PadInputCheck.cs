@@ -3,6 +3,7 @@ using System.Reflection;
 using Godot;
 using Ms2.Ui;
 using Ms2Godot.Movement;
+using Ms2Godot.Net;
 using Ms2Godot.Ui;
 
 namespace Ms2Godot.Tests;
@@ -17,7 +18,13 @@ namespace Ms2Godot.Tests;
 /// - the right d-pad button with the left trigger held is the quick slot combo, not the inventory's row: the inventory stays shut;
 /// - the right d-pad button alone opens the inventory (400001);
 /// - the select button switches the cursor mode and its cursor, type 10 (ToggleCursorMode, ms2inputservice.cpp:643/649); the pad
-///   option page's save in the cursor mode puts the hand back (gameoptiongamepad.cpp:195-201); select again leaves the mode.
+///   option page's save in the cursor mode puts the hand back (gameoptiongamepad.cpp:195-201); select again leaves the mode;
+/// - the keyboard's and the pad's held attack / pickup are apart: a pad release keeps a held key's level, a pad pickup held over
+///   the field's leave (the live state's clear) is put back;
+/// - a pulled pad (Godot's joy_connection_changed) gives a held pad click its mouse up and keeps the cursor mode, the pad cursor
+///   hidden until the pad is back;
+/// - the HUD's exit in the cursor mode unlocks the cursor and shows the hand; the next HUD shows the pad cursor again, and the
+///   option going off leaves the mode with the hand, unlocked.
 /// Quits 0 when all hold, else 1.
 /// </summary>
 public partial class PadInputCheck : Node
@@ -38,6 +45,11 @@ public partial class PadInputDriver : Node
     HudScene hud;
     int ticks, step, wait;
     bool prevUse;
+    LiveSession session;
+    HudScene oldHud;
+    Key attackKey;
+    int exitType = -2;
+    bool exitUnlocked;
 
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
@@ -47,13 +59,33 @@ public partial class PadInputDriver : Node
     static void Button(JoyButton b, bool down) =>
         Input.ParseInputEvent(new InputEventJoypadButton { Device = 0, ButtonIndex = b, Pressed = down, Pressure = down ? 1f : 0f });
 
+    static void Pulled(bool on) => Input.Singleton.EmitSignal(Input.SignalName.JoyConnectionChanged, 0, on);
+
+    void KeyboardAttack(bool down) => typeof(HudScene).GetMethod("TrackPickupKey", Private)!.Invoke(hud,
+        new object[] { new InputEventKey { Keycode = attackKey, PhysicalKeycode = attackKey, Pressed = down } });
+
+    static int CursorType => MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+
+    // the cursor takes a type change: unlocked (a locked cursor keeps its type); the hand again after
+    static bool CursorUnlocked()
+    {
+        var c = MouseCursorLayer.Cursor;
+        if (c == null) return false;
+        c.ChangeType(MouseCursorController.Interact);
+        bool unlocked = c.GetCursorType() == MouseCursorController.Interact;
+        c.ChangeType(MouseCursorController.Hand);
+        return unlocked;
+    }
+
+    void SetSession(LiveSession ls) => typeof(LiveSession).GetProperty("Instance")!.SetValue(null, ls);
+
     static bool KeyIdDown(int id) => (bool)typeof(HudScene).GetMethod("KeyIdDown", PrivateStatic)!.Invoke(null, new object[] { id })!;
 
     public override void _Process(double delta)
     {
         if (hud == null)
         {
-            if (GetTree().CurrentScene is HudScene h && Field.LoadComplete) hud = h;
+            if (GetTree().CurrentScene is HudScene h && h != oldHud && h.IsInsideTree() && Field.LoadComplete) { hud = h; wait = 30; }
             else if (++ticks > 1200) { Check(false, "timed out waiting for HudScene"); Done(); }
             return;
         }
@@ -65,11 +97,11 @@ public partial class PadInputDriver : Node
                 prevUse = GameOptions.GamePad.Use;
                 MoveInput.GamePad = false;
                 GameOptions.GamePad.Use = true;
-                // a saved key table without pad rows (one keyboard jump key), then the game scene's start with the pad option on
+                // a saved key table without pad rows (keyboard jump and attack keys), then the game scene's start with the pad option on
                 var model = (UiModel)typeof(HudScene).GetField("hudModel", Private)!.GetValue(hud);
                 var saved = new Ms2.Net.Packets.ServerKeyTable();
                 saved.Apply(new Maple2.PacketLib.Tools.ByteReader(Ms2.Net.Packets.ServerKeyTable.Write(0, false,
-                    new[] { new Ms2.Net.Packets.KeyBinding(46, 2, 300001, 0, 0) }, 0,
+                    new[] { new Ms2.Net.Packets.KeyBinding(46, 2, 300001, 0, 0), new Ms2.Net.Packets.KeyBinding(45, 2, 300033, 0, 0) }, 0,
                     System.Array.Empty<IReadOnlyList<(int, Ms2.Net.Packets.QuickSlotEntry)>>())));
                 model.Keys.Apply(saved);
                 Check(model.Keys.FindKeyByActionAndPriority(KeyTable.PadMarkerAction, 2) == 0, "the saved table has a pad key");
@@ -125,6 +157,77 @@ public partial class PadInputDriver : Node
             case 9:
                 Button(JoyButton.Back, false);
                 Check(!PadInput.Shared.CursorMode, "the select button did not switch the cursor mode off");
+                // the held attack: the keyboard's key held, the pad's button tapped
+                var keys = ((UiModel)typeof(HudScene).GetField("hudModel", Private)!.GetValue(hud)).Keys;
+                foreach (int id in keys.KeysOfAction(0x49401))
+                    if (typeof(HudScene).GetMethod("GodotKeyOfId", PrivateStatic)!.Invoke(null, new object[] { id }) is Key k) { attackKey = k; break; }
+                Check(attackKey != Key.None, "no keyboard key on the attack action");
+                session = new LiveSession();
+                SetSession(session);
+                KeyboardAttack(true);
+                Check(session.AttackKeyHeld, "the attack key held is not the live state's");
+                Button(JoyButton.Y, true);
+                break;
+            case 10:
+                Check(session.AttackKeyHeld, "the pad attack button held is not the live state's");
+                Button(JoyButton.Y, false);
+                break;
+            case 11:
+                Check(session.AttackKeyHeld, "the pad attack button's release dropped the held attack key");
+                KeyboardAttack(false);
+                Check(!session.AttackKeyHeld, "the attack key's release left the attack held");
+                Button(JoyButton.RightShoulder, true);
+                break;
+            case 12:
+                Check(session.PickupKeyHeld, "the pad pickup button held is not the live state's");
+                session.PickupKeyHeld = false;   // the field's leave (LiveSession's drop layer exit)
+                break;
+            case 13:
+                Check(session.PickupKeyHeld, "the pad pickup button held over the field's leave was lost");
+                Button(JoyButton.RightShoulder, false);
+                break;
+            case 14:
+                Check(!session.PickupKeyHeld, "the pad pickup button's release left the pickup held");
+                SetSession(null);
+                session.Free();
+                session = null;
+                Button(JoyButton.Back, true);
+                break;
+            case 15:
+                Button(JoyButton.Back, false);
+                Check(PadInput.Shared.CursorMode && CursorType == 10, $"cursor mode again: mode {PadInput.Shared.CursorMode}, type {CursorType}");
+                Button(JoyButton.LeftStick, true);   // the left click row's button (800006)
+                break;
+            case 16:
+                Check(Input.IsMouseButtonPressed(MouseButton.Left), "the left click row's button did not press the left mouse button");
+                Pulled(false);
+                break;
+            case 17:
+                Check(!Input.IsMouseButtonPressed(MouseButton.Left), "the pad pulled with its click held left the left mouse button down");
+                Check(PadInput.Shared.CursorMode, "the pad pulled left the cursor mode (the client keeps it)");
+                Check(CursorType == MouseCursorController.Hand, $"the pad pulled still shows cursor type {CursorType}");
+                Button(JoyButton.LeftStick, false);
+                Pulled(true);
+                break;
+            case 18:
+                Check(PadInput.Shared.CursorMode && CursorType == 10, $"the pad back: mode {PadInput.Shared.CursorMode}, type {CursorType}");
+                // the HUD goes (a log out, a scene change) in the cursor mode, a new one comes
+                oldHud = hud;
+                oldHud.TreeExited += () => { exitType = CursorType; exitUnlocked = CursorUnlocked(); };
+                hud = null;
+                ticks = 0;
+                GetTree().ChangeSceneToFile("res://ui/hud.tscn");
+                break;
+            case 19:
+                Check(exitType == MouseCursorController.Hand && exitUnlocked,
+                    $"the HUD's exit in the cursor mode left cursor type {exitType}, unlocked {exitUnlocked}");
+                Check(PadInput.Shared.CursorMode && CursorType == 10, $"the next HUD in the cursor mode: mode {PadInput.Shared.CursorMode}, type {CursorType}");
+                GameOptions.GamePad.Use = false;   // the pad option off
+                break;
+            case 20:
+                Check(!PadInput.Shared.CursorMode, "the option off kept the cursor mode");
+                Check(CursorType == MouseCursorController.Hand && CursorUnlocked(),
+                    $"the option off after a HUD change left cursor type {CursorType}");
                 Done();
                 break;
         }
@@ -132,6 +235,7 @@ public partial class PadInputDriver : Node
 
     void Done()
     {
+        if (session != null) { SetSession(null); session.Free(); session = null; }
         GameOptions.GamePad.Use = prevUse;
         foreach (var f in fails) GD.PrintErr("pad input: " + f);
         GD.Print(fails.Count == 0 ? "pad input: PASS" : $"pad input: FAIL ({fails.Count})");

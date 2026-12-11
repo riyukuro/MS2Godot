@@ -148,6 +148,41 @@ public class PadInputTests
         Assert.That(p.TickCursor(0.25f, 0.25f, 1f, LeftStick, RightStick, Select).Dx, Is.EqualTo(0), "out of the cursor mode");
     }
 
+    // cursor mode on, then the left click row's button held: the click's down was posted
+    static PadInput PadInCursorModeWithLeftClickHeld()
+    {
+        var p = Pad();
+        p.Update(true, Bits(Select), 0, 0, 0, 0);
+        p.TickCursor(0.25f, 0.25f, 1f, LeftStick, RightStick, Select);
+        p.Update(true, Bits(LeftStick), 0, 0, 0, 0);
+        Assert.That(p.TickCursor(0.25f, 0.25f, 1f, LeftStick, RightStick, Select).LeftDown, Is.True);
+        return p;
+    }
+
+    [Test]
+    public void ClearGivesTheHeldClickItsUpOnce()
+    {
+        var p = PadInCursorModeWithLeftClickHeld();
+        p.Clear();
+        Assert.That(p.TakeClickRelease(out bool left, out bool right), Is.True, "the held click has no up after the option went off");
+        Assert.That((left, right), Is.EqualTo((true, false)));
+        Assert.That(p.TakeClickRelease(out _, out _), Is.False, "the up is given once");
+        Assert.That(p.CursorMode, Is.False, "the option off leaves the cursor mode");
+    }
+
+    [Test]
+    public void PulledPadKeepsTheCursorModeAndGivesTheHeldClickItsUp()
+    {
+        var p = PadInCursorModeWithLeftClickHeld();
+        p.Update(false, 0, 0, 0, 0, 0);
+        Assert.That(p.Present, Is.False);
+        Assert.That(p.CursorMode, Is.True, "a pulled pad left the cursor mode (the client keeps m_nCursorMode)");
+        Assert.That(p.TakeClickRelease(out bool left, out _) && left, Is.True, "the held click has no up after the pad was pulled");
+        p.Update(true, 0, 0, 0, 0, 0);
+        var s = p.TickCursor(0.25f, 0.25f, 1f, LeftStick, RightStick, Select);
+        Assert.That(p.CursorMode && !s.Toggled && !s.LeftUp, Is.True, "back in the cursor mode with the pad, no second up");
+    }
+
     [Test]
     [GameData]
     public void XboxTableHasTheClientsPadRows()
