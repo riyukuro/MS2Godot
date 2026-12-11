@@ -24,11 +24,11 @@ public class HomeFieldMapTypeTests
         int ugc = 0;
         foreach (var fd in FieldData.Document(packs).Root!.Elements("fieldData"))
         {
-            var xb = (string)FieldData.DefaultEnvironment(fd)?.Element("xblock")?.Attribute("name");
+            var xb = (string)FieldData.SelectedEnvironment(packs, fd)?.Element("xblock")?.Attribute("name");
             if (xb == null || (int?)fd.Attribute("id") is not int id) continue;
             if (xb.IndexOf("ugc", StringComparison.OrdinalIgnoreCase) < 0) continue;
             ugc++;
-            int type = FieldData.FromEntry(fd).MapType;
+            int type = FieldData.FromEntry(packs, fd).MapType;
             if (type != Hud.HomeMenuEntry.HomeMapType) other.Add($"{id} {xb} map type {type}");
         }
         TestContext.Progress.WriteLine($"{DataSets.Var}: {ugc} UGC-named fields, {other.Count} not map type {Hud.HomeMenuEntry.HomeMapType}: {string.Join("; ", other)}");

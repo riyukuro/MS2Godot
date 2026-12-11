@@ -52,12 +52,12 @@ public sealed class CreateTables
     /// <summary>JobTable::GetSubJob1: the sub job 1 of the job group (0 when the table has none), from either layout of table/job.xml.</summary>
     public int SubJob1(int jobGroup) => jobTable.GetSubJob1(jobGroup);
 
-    /// <summary>The xblock name of a map id (table/fielddata.xml, the environment without a locale).</summary>
+    /// <summary>The xblock name of a map id (table/fielddata.xml, its selected environment).</summary>
     public string XBlockOf(int mapId)
     {
         var x = packs.Exists("Xml", "table/fielddata.xml") ? Xml("table/fielddata.xml") : Ms2.Formats.World.FieldData.Document(packs);
         var fd = x?.Root.Elements("fieldData").FirstOrDefault(e => (int?)e.Attribute("id") == mapId);
-        var env = fd?.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+        var env = Ms2.Formats.World.FieldData.SelectedEnvironment(packs, fd);
         return (string)env?.Element("xblock")?.Attribute("name");
     }
 }

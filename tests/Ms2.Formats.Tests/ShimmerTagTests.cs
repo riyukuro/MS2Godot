@@ -111,7 +111,7 @@ public class ShimmerTagTests
         var modes = new SortedDictionary<int, int>();
         foreach (var fd in FieldData.Document(packs).Root!.Elements("fieldData"))
         {
-            if (FieldData.FromEntry(fd) is not { } f) continue;   // no environment xblock
+            if (FieldData.FromEntry(packs, fd) is not { } f) continue;   // no environment xblock
             modes[f.FastShimmer] = modes.GetValueOrDefault(f.FastShimmer) + 1;
         }
         TestContext.Progress.WriteLine("fields per fastshimmer mode: " + string.Join(", ", modes.Select(kv => $"{kv.Key}: {kv.Value}")));

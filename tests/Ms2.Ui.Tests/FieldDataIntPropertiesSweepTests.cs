@@ -78,7 +78,7 @@ public class FieldDataIntPropertiesSweepTests
             var row = new XElement("fieldData", new XAttribute("id", 1), env);
             int want = Query(target, p.Name, p.Default);
             if (Bools.Contains(p.Name)) want = want != 0 ? 1 : 0;
-            int got = p.Ours(FieldData.FromEntry(row));
+            int got = p.Ours(FieldData.FromEntry(null, row));   // one environment, no feature: no data needed for the pick
             if (got != want) problems.Add($"{p.Element} {p.Name}=\"{value}\": {got}, the client reads {want}");
         }
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
@@ -92,7 +92,7 @@ public class FieldDataIntPropertiesSweepTests
         var rows = new Dictionary<int, XElement>();
         foreach (var fd in FieldData.Document(packs).Root!.Elements("fieldData"))
         {
-            var env = FieldData.DefaultEnvironment(fd);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (env?.Element("xblock")?.Attribute("name") == null) continue;
             if ((int?)fd.Attribute("id") is int id) rows[id] = fd;
         }
@@ -103,7 +103,7 @@ public class FieldDataIntPropertiesSweepTests
         int present = 0;
         foreach (var (id, fd) in rows.OrderBy(r => r.Key))
         {
-            var env = FieldData.DefaultEnvironment(fd);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             var ours = FieldData.FindById(packs, id);
             foreach (var p in Props)
             {

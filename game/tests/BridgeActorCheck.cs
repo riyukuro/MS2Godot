@@ -63,7 +63,7 @@ public partial class BridgeActorCheck : Node
         int fields = 0, failed = 0;
         foreach (var fdx in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var fd = FieldData.FromEntry(fdx);
+            var fd = FieldData.FromEntry(packs, fdx);
             if (fd?.XBlock == null) continue;
             FieldMap map;
             try { map = FieldMap.Load(packs, new FlatLibrary(packs), fd.XBlock); } catch { failed++; continue; }

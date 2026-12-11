@@ -37,8 +37,8 @@ public class PerFileTableTests
         Assert.That(row.Element("environment").Attribute("locale"), Is.Null);
         Assert.That(row.Element("environment").Attribute("feature"), Is.Null);
         Assert.That(row.Element("environment").Elements().Select(e => e.Name.LocalName), Is.EqualTo(kms.Element("environment").Elements().Select(e => e.Name.LocalName)));
-        Assert.That(FieldData.DefaultEnvironment(row).Element("xblock").Attribute("name")?.Value,
-            Is.EqualTo(FieldData.DefaultEnvironment(kms).Element("xblock").Attribute("name")?.Value));
+        Assert.That(row.Element("environment").Element("xblock").Attribute("name")?.Value,
+            Is.EqualTo(kms.Element("environment").Element("xblock").Attribute("name")?.Value));
     }
 
     [Test]

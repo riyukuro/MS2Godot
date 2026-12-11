@@ -138,7 +138,7 @@ public class NightGlowTests
         var models = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);   // map model entry -> gives a glow light
         foreach (var (name, field) in new[] { ("Tria", 2000001), ("Ellinia", 2000023), ("Kerning", 2000100) })
         {
-            var xblock = FieldData.Document(packs).Root!.Elements("fieldData").Select(FieldData.FromEntry).Single(f => f?.Id == field).XBlock;
+            var xblock = FieldData.Document(packs).Root!.Elements("fieldData").Select(e => FieldData.FromEntry(packs, e)).Single(f => f?.Id == field).XBlock;
             int lamps = 0, glows = 0, kinds = 0;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in FieldMap.Load(packs, flats, xblock).Entities)
@@ -185,7 +185,7 @@ public class NightGlowTests
         var placed = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var x in FieldData.Document(packs).Root!.Elements("fieldData"))
         {
-            var fd = FieldData.FromEntry(x);
+            var fd = FieldData.FromEntry(packs, x);
             if (fd?.XBlock == null) continue;
             string bg;
             try { bg = (string)MapXBlock.Load(packs, fd.XBlock)?.Root?.Element("clientProperty")?.Attribute("bgDay"); }

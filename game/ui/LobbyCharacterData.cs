@@ -29,11 +29,11 @@ public sealed class LobbyCharacterData
         common = strings.Common();
         var res = Xml(packs, "table/commonresource.xml");
         NoProfile = (string)res?.Root?.Element("DEFAULT_PROFILE_IMAGE_PATH")?.Attribute("value") ?? "";
-        // CFieldDataCli m_nEnterReturnId: <property enterreturnid> of the field's default environment
+        // CFieldDataCli m_nEnterReturnId: <property enterreturnid> of the field's selected environment
         var fields = packs.Exists("Xml", FieldData.Entry) ? Xml(packs, FieldData.Entry) : FieldData.Document(packs);
         foreach (var fd in fields?.Root?.Elements("fieldData") ?? Enumerable.Empty<XElement>())
         {
-            var env = fd.Elements("environment").FirstOrDefault(e => e.Attribute("locale") == null);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             if (int.TryParse((string)fd.Attribute("id"), out int id)
                 && int.TryParse((string)env?.Element("property")?.Attribute("enterreturnid"), out int ret))
                 enterReturn[id] = ret;

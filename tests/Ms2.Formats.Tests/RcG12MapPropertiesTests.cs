@@ -62,10 +62,10 @@ public class RcG12MapPropertiesTests
         var wrong = new List<string>();
         foreach (var fd in FieldData.Document(packs).Root.Elements("fieldData"))
         {
-            var f = FieldData.FromEntry(fd);
+            var f = FieldData.FromEntry(packs, fd);
             if (f == null) continue;
             fields++;
-            var env = FieldData.DefaultEnvironment(fd);
+            var env = FieldData.SelectedEnvironment(packs, fd);
             var prop = env.Element("property") ?? fd.Element("property");
             var drop = env.Element("drop");
             var cash = env.Element("cashCall");

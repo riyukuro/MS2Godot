@@ -146,14 +146,16 @@ public sealed partial class ReservedWords
     /// set. <paramref name="available"/> is IsElementAvailable; <paramref name="parentField"/> is CFieldMetaTable::GetParentField
     /// (<see cref="FieldMeta.ParentFields"/>).
     /// Where a file has several available environments the client picks one (FUN_14028f8d0, SelectFeatureElement,
-    /// featuremanager.cpp:1049: the higher feature level, then the locale): the npc rows fold them the same way
+    /// featuremanager.cpp:1049: the higher feature level, then the locale): the npc rows, the fieldData rows and the world map group fold them the same way
     /// (<see cref="Ms2.Ui.FeatureElements.Fold"/>); for an item only whether one is available counts.
     /// </summary>
     public void LoadBold(PackSet packs, Func<string, string, bool> availableAttrs, IReadOnlyDictionary<int, int> parentField)
     {
         const string A = "Xml";
         bool available(XElement e) => availableAttrs((string)e.Attribute("locale"), (string)e.Attribute("feature"));
-        XElement Pick(XElement e) => e.Elements("environment").Where(available).LastOrDefault();
+        // FUN_14028f8d0 (fielddata.cpp:583, worldmapmanager.cpp:412): SelectFeatureElement folds the available environments
+        XElement Pick(XElement e) => e.Elements("environment").Where(available).Aggregate((XElement)null,
+            (k, x) => k == null ? x : Ms2.Ui.FeatureElements.Fold(packs, k, x, y => (string)y.Attribute("feature") ?? "", y => (string)y.Attribute("locale") ?? ""));
         XDocument Doc(string entry)
         {
             try { return PackXml.Parse(packs.Read(A, entry)); }
