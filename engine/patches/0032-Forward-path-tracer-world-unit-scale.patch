@@ -17,7 +17,7 @@ restart setting) converts them inside the tracer only: falloff distance,
 ray tmin and tmax (1 mm and 10 km), point light size, scoring distances,
 fog shadow rays and the metre settings. Material distance fade is stored
 in metres, so the half floats hold far fades. The longest ray goes back
-to a fixed 10 km, which covers the far plane at any scale. The raster
+to a fixed 10 km, past the stock camera's far plane (4 km). The raster
 renderer, physics and the light range in units are unchanged, and at the
 default scale every value is the stock one.
 
