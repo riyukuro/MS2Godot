@@ -137,6 +137,12 @@ public partial class HudScene
         if (DungeonRewardOpen) dungeonReward.Tick();
     }
 
+    /// <summary>Scripted runs: whether the window is open, and the meso line it shows.</summary>
+#if MS2_TESTHOOKS
+    public bool DungeonRewardOpenScripted => DungeonRewardOpen;
+    public string DungeonRewardMesoScripted() => DungeonRewardOpen ? dungeonReward.MesoShown() : "";
+#endif
+
     /// <summary>Scripted runs: the state of the window, for the log.</summary>
     public string DungeonRewardText() => !DungeonRewardOpen ? $"closed view={dungeonRewardView != null}"
         : $"open type={dungeonReward.Type} win={dungeonReward.Win} load={dungeonRewardMovie?.Loaded} avatar={dungeonReward.Avatar != null} view={dungeonRewardView != null} emotion={dungeonRewardView?.EmotionState ?? "-"} tip={dungeonReward.Tip.Replace('\n', '|')}";

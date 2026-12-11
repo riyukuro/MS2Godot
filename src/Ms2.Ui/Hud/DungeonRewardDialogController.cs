@@ -611,6 +611,14 @@ public sealed class DungeonRewardDialogController : UiController
 
     // ---- helpers ----
 
+    /// <summary>The meso text the window shows now (m_mesoText), "" while not there; for a check of a run.</summary>
+    public string MesoShown()
+    {
+        if (Host?.FindNamed("m_mesoText", Node(rewardInfo)) is not { } m) return "";
+        var field = Host.Has(m, "htmlText") ? m : Host.Child("textField", m);
+        return field == null ? "" : Ms2.Avm2.Rt.ToString(Host.Get(field, "text"));
+    }
+
     void SetText(object clip, string text)
     {
         if (clip == null) return;

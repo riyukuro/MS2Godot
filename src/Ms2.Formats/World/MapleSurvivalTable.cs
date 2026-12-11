@@ -17,12 +17,15 @@ namespace Ms2.Formats.World;
 /// <item>mapleSurvivalOpenPeriod.xml, period rows: id, survivalLevelID, survivalRewardID, startTime, endTime, passPrice; by id.</item>
 /// </list>
 /// A later row of a key replaces the earlier one (std::map operator[]).
-/// STILL-OPEN: the pass reward files (survivalPassReward*.xml) and mapleSurvivalSkinInfo.xml belong to the pass and medal windows,
-/// which are not ported; they are not read here.
+/// <item>survivalPassReward.xml and survivalPassReward_paid.xml (loaded only while the pass mode is on): rows of a reward set id and
+/// a level with isSpecial and two entries (type, id, value, count as the text the file holds); by set, then level. A season uses the
+/// set its period's survivalRewardID names (<see cref="PassRewards"/>).</item>
+/// <item>mapleSurvivalSkinInfo.xml, skinInfo rows: id, type, imagePath, mainImagePath, value1, additionalEffectId and Level; by id.</item>
 /// </summary>
 public sealed class MapleSurvivalTable
 {
-    public const string LevelFile = "survivallevel.xml", LevelRewardFile = "survivallevelreward.xml", PeriodFile = "maplesurvivalopenperiod.xml";
+    public const string LevelFile = "survivallevel.xml", LevelRewardFile = "survivallevelreward.xml", PeriodFile = "maplesurvivalopenperiod.xml",
+        PassFreeFile = "survivalpassreward.xml", PassPaidFile = "survivalpassreward_paid.xml", SkinFile = "maplesurvivalskininfo.xml";
 
     /// <summary>ForEachRow's folders, in the order tried.</summary>
     public static readonly string[] Folders = { "table/na/", "table/" };
@@ -34,23 +37,45 @@ public sealed class MapleSurvivalTable
     /// <summary>SurvivalOpenPeriod.</summary>
     public sealed record Period(int Id, int LevelId, int RewardId, string StartTime, string EndTime, int PassPrice);
 
+    /// <summary>SurvivalPassRewardEntry: the type ("item", "genderItem", "additionalEffect" or blank) and the comma lists the file holds.</summary>
+    public sealed record PassEntry(string Type, string Id, string Value, string Count);
+    /// <summary>SurvivalPassReward: one level of a reward set.</summary>
+    public sealed record PassReward(int Id, int Level, bool Special, IReadOnlyList<PassEntry> Entries);
+    /// <summary>SurvivalSkinInfo.</summary>
+    public sealed record SkinInfo(int Id, string Type, string ImagePath, string MainImagePath, int Value1, int EffectId, int EffectLevel);
+
     readonly Dictionary<int, Level> levels = new();
+    readonly Dictionary<int, Dictionary<int, PassReward>> passFree = new(), passPaid = new();
+    readonly Dictionary<int, SkinInfo> skins = new();
     readonly Dictionary<int, LevelReward> levelRewards = new();
     readonly Dictionary<int, Period> periods = new();
 
     public IReadOnlyDictionary<int, Level> Levels => levels;
     public IReadOnlyDictionary<int, LevelReward> LevelRewards => levelRewards;
     public IReadOnlyDictionary<int, Period> Periods => periods;
+    public IReadOnlyDictionary<int, SkinInfo> Skins => skins;
+
+    static readonly IReadOnlyDictionary<int, PassReward> NoRewards = new Dictionary<int, PassReward>();
+
+    /// <summary>PassRewards (maplesurvival.cpp:284-294): the levels of the reward set the season's period names, free or paid; empty
+    /// without the period or the set.</summary>
+    public IReadOnlyDictionary<int, PassReward> PassRewards(bool paid, int seasonId)
+    {
+        if (!periods.TryGetValue(seasonId, out var period)) return NoRewards;
+        return (paid ? passPaid : passFree).TryGetValue(period.RewardId, out var set) ? set : NoRewards;
+    }
 
     /// <summary>The tables of a data set; <paramref name="passMode"/> is feature SurvivalContents03 (the level rewards are skipped
     /// when it is on).</summary>
     public MapleSurvivalTable(PackSet packs, bool passMode)
         : this(Doc(packs, LevelFile), passMode ? null : Doc(packs, LevelRewardFile), Doc(packs, PeriodFile),
-            packs == null ? null : (Func<XElement, bool>)(e => FeatureElements.IsAvailable(packs, e))) { }
+            packs == null ? null : (Func<XElement, bool>)(e => FeatureElements.IsAvailable(packs, e)),
+            passMode ? Doc(packs, PassFreeFile) : null, passMode ? Doc(packs, PassPaidFile) : null, Doc(packs, SkinFile)) { }
 
     /// <summary>The tables from the files themselves (tests): a null document is a missing file; <paramref name="available"/> is
     /// IsElementAvailable (every row when null).</summary>
-    public MapleSurvivalTable(XDocument level, XDocument levelReward, XDocument period, Func<XElement, bool> available)
+    public MapleSurvivalTable(XDocument level, XDocument levelReward, XDocument period, Func<XElement, bool> available,
+        XDocument passFreeDoc = null, XDocument passPaidDoc = null, XDocument skinDoc = null)
     {
         available ??= _ => true;
         foreach (var e in Rows(level, "survivalLevelExp", available))
@@ -71,6 +96,31 @@ public sealed class MapleSurvivalTable
             int id = Int(e, "id");
             periods[id] = new Period(id, Int(e, "survivalLevelID"), Int(e, "survivalRewardID"),
                 (string)e.Attribute("startTime") ?? "", (string)e.Attribute("endTime") ?? "", Int(e, "passPrice"));
+        }
+        LoadPass(passFreeDoc, passFree, available);
+        LoadPass(passPaidDoc, passPaid, available);
+        foreach (var e in Rows(skinDoc, "skinInfo", available))
+        {
+            int id = Int(e, "id");
+            skins[id] = new SkinInfo(id, (string)e.Attribute("type") ?? "", (string)e.Attribute("imagePath") ?? "",
+                (string)e.Attribute("mainImagePath") ?? "", Int(e, "value1"), Int(e, "additionalEffectId"), Int(e, "additionalEffectLevel"));
+        }
+    }
+
+    static void LoadPass(XDocument doc, Dictionary<int, Dictionary<int, PassReward>> into, Func<XElement, bool> available)
+    {
+        foreach (var e in Rows(doc, "survivalPassReward", available))
+        {
+            int id = Int(e, "id"), level = Int(e, "level");
+            var entries = new PassEntry[2];
+            for (int i = 0; i < 2; i++)
+            {
+                string n = (i + 1).ToString(CultureInfo.InvariantCulture);
+                entries[i] = new PassEntry((string)e.Attribute("type" + n) ?? "", (string)e.Attribute("id" + n) ?? "",
+                    (string)e.Attribute("value" + n) ?? "", (string)e.Attribute("count" + n) ?? "");
+            }
+            if (!into.TryGetValue(id, out var set)) into[id] = set = new Dictionary<int, PassReward>();
+            set[level] = new PassReward(id, level, Int(e, "isSpecial") != 0, entries);   // the tables hold several sets; a season uses one
         }
     }
 

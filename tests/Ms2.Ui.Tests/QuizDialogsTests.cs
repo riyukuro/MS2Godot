@@ -99,6 +99,39 @@ public class QuizDialogsTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    // ASCountDownTimer::Update sets the digit clips through FUN_140cffde0, the named child's gotoAndStop(10 - remain): the 10-frame
+    // clips stay on their digit. Before, "m_number" was written as a property and the clips played through every digit on a loop.
+    [Test, GameData]
+    public void TheCountdownDigitsStopOnTheirFrame()
+    {
+        Setup();
+        long now = 1000;
+        var c = new QuizDialogController { TickMs = () => now, Sound = _ => { } };
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
+        p.StageW = 1920; p.StageH = 1200;
+        var h = new UiHost(p, c, new UiModel(tables)) { ClientStageW = 1920, ClientStageH = 1200 };
+        Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
+        for (int i = 0; i < 3; i++) p.Tick();
+        if (h.Child("m_countDown") is not { } clip) { Assert.Ignore("this data set's quiz movie has no m_countDown clip"); return; }
+        var number = (AsMovieClip)h.Child("m_number", clip);
+        var outline = (AsMovieClip)h.Child("m_numberOutline", clip);
+        c.OnQuizPacket(new QuizQuestion("c", "q", "", 4));
+        Assert.That(number.currentFrame, Is.EqualTo(6), "remain 4 -> digit frame 10 - 4");
+        Assert.That(outline.currentFrame, Is.EqualTo(6));
+        var seen = new HashSet<int>();
+        for (int ms = 17; ms < 990; ms += 17)
+        {
+            now = 1000 + ms; c.Update();
+            p.Tick();
+            seen.Add(number.currentFrame);
+            Assert.That(outline.currentFrame, Is.EqualTo(number.currentFrame));
+        }
+        Assert.That(seen, Is.EqualTo(new[] { 6 }), "the digit stays put within its second");
+        now = 2200; c.Update();
+        Assert.That(number.currentFrame, Is.EqualTo(7), "the next second, remain 3");
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     [Test, GameData]
     public void TheCountdownWaitsForTheFifthSecond()
     {

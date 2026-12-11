@@ -51,6 +51,36 @@ public partial class LiveSession
                 shot("minigames_quizcard_answer.png");
                 break;
             }
+            case "quizcount":    // QuizEvent mode 0 with 7 s: the countdown digit counts 5 .. 1 once a second and stops on its frame
+            {
+                var b = new List<byte> { 0 };
+                Unicode(b, "Animals"); Unicode(b, "Is a cat an animal?"); Unicode(b, ""); I32(b, 7);
+                InjectInbound(Inbound.QuizEvent, b);
+                if (!await Loaded(() => hud.QuizCard, "the quiz card (countdown)", "minigames_quizcount_0.png")) break;
+                var host = hud.QuizCard.Host;
+                var shown = new List<string>();
+                bool steady = true;
+                for (int sec = 0; sec < 8; sec++)
+                {
+                    // the digit sits on frame 10 - remain; a clip left playing would drift off it between two samples
+                    for (int k = 0; k < 4; k++)
+                    {
+                        await frames(15);
+                        int remain = hud.QuizCard.CountDown.Remain;
+                        if (host.Child("m_countDown") is { } clip && host.Child("m_number", clip) is { } num
+                            && host.Get(num, "currentFrame") is { } f)
+                        {
+                            int fr = System.Convert.ToInt32(f);
+                            if (remain > 0 && remain <= hud.QuizCard.CountDown.Count && fr != 10 - remain) steady = false;
+                            shown.Add($"{remain}:{fr}");
+                        }
+                    }
+                    shot($"minigames_quizcount_{sec + 1}.png");
+                }
+                GD.Print($"live: quiz countdown remain:frame samples: {string.Join(" ", shown)}");
+                check("minigames: the countdown digit sits on frame 10 - remain", steady);
+                break;
+            }
             case "oxcreate":     // HomeAction 10 sub 0 (the fees) opens the create form
             {
                 var b = Home(0); b.Add(3); I32(b, 100); I32(b, 500); I32(b, 1000);
@@ -111,6 +141,20 @@ public partial class LiveSession
                 var b = new List<byte> { 8 }; I32(b, selfObject); I32(b, 3); I32(b, 20300001); I32(b, 7); I32(b, 5);
                 InjectInbound(Inbound.HideAndSeek, b);
                 await Loaded(() => hud.HideAndSeekResultDialog, "the hide and seek result (HideAndSeek mode 8)", "minigames_hideseek.png");
+                break;
+            }
+            case "oxresult":     // DungeonReward mode 1 as the server writes a minigame record: round 3 of 10, 1000 mesos (a 2 entrant OX game, pot 2000, 50% to the winner)
+            {
+                var b = new List<byte> { 1 }; I32(b, 3); I32(b, 10);
+                I32(b, 3); b.Add(1); I32(b, 1000); b.Add(2); I32(b, 0); b.Add(3); I32(b, 0);     // the Meso, Exp and Prestige lines
+                I32(b, 0);                                                                        // no items
+                InjectInbound(Inbound.DungeonReward, b);
+                await until(() => hud.DungeonRewardOpenScripted, 300);
+                await frames(120);
+                shot("minigames_oxresult.png");
+                string meso = hud.DungeonRewardMesoScripted();
+                GD.Print($"live: minigames: the result window shows mesos '{meso}' ({hud.DungeonRewardText()})");
+                check("minigames: the result window opens and shows the paid 1,000 mesos", hud.DungeonRewardOpenScripted && meso.Replace(",", "") == "1000");
                 break;
             }
             case "rps":          // Microgame sub 4 (the reset): the card window; a card pick goes out
