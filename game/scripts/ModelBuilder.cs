@@ -1238,18 +1238,20 @@ public sealed class ModelBuilder
 
     static readonly Dictionary<string, ImageTexture> alphaCurves = new(StringComparer.Ordinal);
 
-    /// <summary>A controller's <see cref="AlphaAnim.Curve"/> as a one-row float texture, one per distinct curve (a model's
-    /// parts and its copies share theirs).</summary>
+    /// <summary>A controller's <see cref="AlphaAnim.Curve"/> as a one-row half float texture, one per distinct curve (a model's
+    /// parts and its copies share theirs). Half floats, as the shader filters it linearly, which every GPU does for a half
+    /// float format but not for every full float one; an alpha in 0..1 keeps about three decimals.</summary>
     static ImageTexture AlphaCurve(AlphaAnim aa)
     {
         var curve = aa.Curve();
-        var bytes = new byte[curve.Length * sizeof(float)];
-        Buffer.BlockCopy(curve, 0, bytes, 0, bytes.Length);
+        var half = new Half[curve.Length];
+        for (int i = 0; i < curve.Length; i++) half[i] = (Half)curve[i];
+        var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(half.AsSpan()).ToArray();
         string key = Convert.ToBase64String(bytes);
         lock (alphaCurves)
         {
             if (alphaCurves.TryGetValue(key, out var tex)) return tex;
-            using var img = Image.CreateFromData(curve.Length, 1, false, Image.Format.Rf, bytes);
+            using var img = Image.CreateFromData(curve.Length, 1, false, Image.Format.Rh, bytes);
             tex = ImageTexture.CreateFromImage(img);
             alphaCurves[key] = tex;
             return tex;
