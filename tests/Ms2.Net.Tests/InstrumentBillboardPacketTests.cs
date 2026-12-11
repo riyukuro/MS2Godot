@@ -78,7 +78,7 @@ public class InstrumentBillboardPacketTests
         Assert.That(made.ItemBody, Is.EqualTo(new byte[] { 1, 2, 3 }));
         Assert.That(InstrumentMessage.Read(Reader(w => { w.WriteByte(9); w.WriteLong(99); w.WriteInt(5); })), Is.EqualTo(new InstrumentMessage.ScoreValue(99, 5)));
         Assert.That(InstrumentMessage.Read(Reader(w => { w.WriteByte(10); w.WriteLong(99); w.WriteString("c d e"); })), Is.EqualTo(new InstrumentMessage.ScoreText(99, "c d e")));
-        Assert.That(InstrumentMessage.Read(Reader(w => { w.WriteByte(14); w.WriteInt(1234); })), Is.EqualTo(new InstrumentMessage.EnsembleEffect(1234)));
+        Assert.That(InstrumentMessage.Read(Reader(w => { w.WriteByte(14); w.WriteInt(1234); })), Is.EqualTo(new InstrumentMessage.ConcertFirework(1234)));
         Assert.That(InstrumentMessage.Read(Reader(w => { w.WriteByte(17); w.WriteByte(2); })), Is.EqualTo(new InstrumentMessage.ComposeResult(2)));
         Assert.That(InstrumentMessage.Read(Reader(w => w.WriteByte(12))), Is.EqualTo(new InstrumentMessage.Other(12)));
     }

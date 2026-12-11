@@ -106,6 +106,28 @@ public partial class LiveSession
         if (HasOwnPlayer) player.LeavePlayInstrument();
     }
 
+    /// <summary>The commonResource.xml key of CommonResource +0x598 (commonresource.cpp:250).</summary>
+    public const string ConcertFireworkKey = "EFFECT_INSTRUMENT_CONCERT_FIREWORK";
+
+    /// <summary>
+    /// CInstrumentManager::OnPacket type 14 (instrumentmanager.cpp:481-495): the concert firework inserted with PC
+    /// <paramref name="objectId"/> as its actor (FindPCById, not its ridee) and kind 1 for the own PC, 3 for another; nothing
+    /// when that PC or the own PC is not here.
+    /// </summary>
+    public void PlayConcertFirework(int objectId)
+    {
+        if (!HasOwnPlayer) return;
+        string path = CommonEffectPath(ConcertFireworkKey);
+        if (objectId == selfObject)
+        {
+            if (LiveCheck) GD.Print($"live: concert firework on the own PC: {path}");
+            PlayOwnEffect(path);
+            return;
+        }
+        bool played = remote?.PlayActorEffect(objectId, path, onRidee: false) ?? false;
+        if (LiveCheck) GD.Print($"live: concert firework on object {objectId}: {(played ? "played" : "no actor")}");
+    }
+
     /// <summary>PlayEvents: returns true if actor <paramref name="objectId"/> exists in the field (WorldService::FindPCById).</summary>
     public bool InstrumentActorExists(int objectId) =>
         objectId == selfObject ? HasOwnPlayer : (remote?.HasUser(objectId) ?? false);

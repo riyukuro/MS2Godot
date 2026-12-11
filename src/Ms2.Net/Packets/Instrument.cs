@@ -47,8 +47,9 @@ public abstract record InstrumentMessage
     public sealed record ScoreValue(long ItemUid, int Value) : InstrumentMessage;
     /// <summary>Type 10: the score text of an item, for the write dialog.</summary>
     public sealed record ScoreText(long ItemUid, string Text) : InstrumentMessage;
-    /// <summary>Type 14: the ensemble effect over a player (m_strEnsembleEffect; target kind 1 for yourself, 3 otherwise).</summary>
-    public sealed record EnsembleEffect(int ObjectId) : InstrumentMessage;
+    /// <summary>Type 14: the concert firework over a player (CommonResource +0x598 EFFECT_INSTRUMENT_CONCERT_FIREWORK; target kind 1 for
+    /// yourself, 3 otherwise), the answer to the stage window's firework button (mode 14).</summary>
+    public sealed record ConcertFirework(int ObjectId) : InstrumentMessage;
     /// <summary>Type 17: the compose result (0 = success is what the write dialog treats as made).</summary>
     public sealed record ComposeResult(byte Result) : InstrumentMessage;
     /// <summary>A type the client has no branch for.</summary>
@@ -114,8 +115,8 @@ public abstract record InstrumentMessage
             case 14:
             {
                 int id = r.ReadInt();
-                r.ExpectEnd("PlayInstrument.EnsembleEffect");
-                return new EnsembleEffect(id);
+                r.ExpectEnd("PlayInstrument.ConcertFirework");
+                return new ConcertFirework(id);
             }
             case 17:
             {
