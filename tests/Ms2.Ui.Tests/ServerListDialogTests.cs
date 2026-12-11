@@ -7,8 +7,13 @@ using NUnit.Framework;
 namespace Ms2.Ui.Tests;
 
 [DataFixture]
+[NonParallelizable]   // the list's type name sets the process-wide server type other fixtures read
 public sealed class ServerListDialogTests
 {
+    /// <summary>The list's type name is applied to the process-wide server type: put the default back after each test.</summary>
+    [TearDown]
+    public void ServerTypeBack() => LobbyFeatures.SetServerTypeName("Live");
+
     static ServerList SampleList() => new("dev", new List<ServerListChannelEntry>
     {
         new(2, "Beta", 1, new[] { ("10.0.0.2", (ushort)21002) }, 40, new ushort[] { 1, 2, 3, 4 }),
@@ -235,5 +240,34 @@ public sealed class ServerListDialogTests
         Assert.That(connects[0].Name, Is.EqualTo("Beta"));
         Assert.That(connects[0].Id, Is.EqualTo(2));
         Assert.That(c.ServerId, Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// ReceiveServerList (uiserverlistdialog.cpp:314) hands the packet's type name to CFeatureManager::SetServerTypeName, so the
+    /// lobby reads its feature levels for the list's type, whatever the -env start value was; an empty name is ignored there.
+    /// Dev's level (99) holds more features than Live's (78).
+    /// </summary>
+    [Test, GameData]
+    public void ListTypeNameBecomesTheServerTypeTheFeatureLevelsAreReadFor()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var c = new ServerListDialogController();
+        LobbyFeatures.SetServerTypeName("Dev");
+        int atDev = LobbyFeatures.Enabled(packs).Count;
+        LobbyFeatures.SetServerTypeName("Live");
+        int atLive = LobbyFeatures.Enabled(packs).Count;
+        Assert.That(atDev, Is.GreaterThan(atLive), "the data has a feature between Live's and Dev's level");
+
+        LobbyFeatures.SetServerTypeName("Dev");             // the -env start value
+        c.ReceiveServerList(new ServerList("live", new List<ServerListChannelEntry>()));
+        Assert.That(LobbyFeatures.ServerType, Is.EqualTo("live"));
+        Assert.That(LobbyFeatures.Enabled(packs).Count, Is.EqualTo(atLive), "the list's type name replaced the start value");
+
+        c.ReceiveServerList(new ServerList("dev", new List<ServerListChannelEntry>()));
+        Assert.That(LobbyFeatures.Enabled(packs).Count, Is.EqualTo(atDev));
+
+        c.ReceiveServerList(new ServerList("", new List<ServerListChannelEntry>()));
+        Assert.That(LobbyFeatures.ServerType, Is.EqualTo("dev"), "an empty name is ignored (featuremanager.cpp:1116-1122)");
+        Assert.That(c.ServerTypeName, Is.EqualTo(""));
     }
 }

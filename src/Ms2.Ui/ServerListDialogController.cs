@@ -44,7 +44,7 @@ public sealed class ServerListDialogController : UiController
     readonly List<ServerListChannelEntry> orderedServers = new();
     bool bannerOpened;
 
-    /// <summary>CFeatureManager::SetServerTypeName (uiserverlistdialog.cpp:314).</summary>
+    /// <summary>The server type name the list carried, applied by <see cref="ReceiveServerList"/> (CFeatureManager::SetServerTypeName, uiserverlistdialog.cpp:314).</summary>
     public string ServerTypeName { get; private set; } = "";
     /// <summary>m_strServer: selected server name (initialised from GameOption.ConnectOption.WorldName, :249).</summary>
     public string ServerName { get; set; } = "";
@@ -107,6 +107,9 @@ public sealed class ServerListDialogController : UiController
         orderedServers.Clear();
         if (list == null) return;
         ServerTypeName = list.EnvName ?? "";
+        // CFeatureManager::SetServerTypeName(packet.ReadString()) (:314): the list's server type becomes the one the lobby's feature
+        // levels are read for, replacing the -env start value; an empty name is ignored there
+        LobbyFeatures.SetServerTypeName(ServerTypeName);
         foreach (var s in list.Servers)
         {
             if (s == null) continue;
