@@ -13,8 +13,10 @@ namespace Ms2Godot;
 /// </summary>
 public static class PtTone
 {
-    /// <summary>The curve's contrast (Environment.TonemapAgxContrast): Godot's default, Blender's look.</summary>
-    public const float Contrast = 1.25f;
+    /// <summary>The curve's contrast (Environment.TonemapAgxContrast; Godot's default 1.25, Blender's look): at 1 the toe
+    /// lifts each colour's dim channels and pales the palette (frames lose 6 to 20% of their saturation, hair turns pastel);
+    /// 1.15 keeps the client palette's saturation within a few percent of the raster frame.</summary>
+    public const float Contrast = 1.15f;
 
     /// <summary>The linear value the curve takes to white (Environment.TonemapWhite): a lamp's hot spot reaches white only
     /// this many times above mid grey's 0.18 crossover.</summary>
