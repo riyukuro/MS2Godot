@@ -96,17 +96,34 @@ public class NightLampsTests
     [Test]
     public void TracedLightsEveryLampWithoutItsOwnLightPastTheCap()
     {
-        // the path tracer's form: the same rule as the raster's (a lamp a field light reaches gets none), without the cap
+        // the path tracer's form: the same rule as the raster's (a lamp a field light reaches gets none), past the raster's
+        // cap up to its own
         var set = FieldLightSet.Read(new[] { Point("0, 0, 300", "250") });
         var many = Enumerable.Range(0, 40).Select(i => Lamp(1000 * i)).ToArray();
-        var traced = NightLamps.Traced(set, many);
+        var traced = NightLamps.Traced(set, many, 64);
         Assert.That(traced, Has.Count.EqualTo(39));
         Assert.That(traced.Select(l => l.Head.X), Has.No.Member(0.0));
         Assert.That(set.Lights, Has.Count.EqualTo(1), "the field's set is left as it was");
         int cap = NightLamps.CapFor(set);
         Assert.That(cap, Is.LessThan(39));
         Assert.That(NightLamps.Add(set, many), Is.EqualTo(cap), "the raster's set keeps its cap");
-        Assert.That(NightLamps.Traced(set, many), Has.Count.EqualTo(39), "the raster's night lamps are no field light of their own");
+        Assert.That(NightLamps.Traced(set, many, 64), Has.Count.EqualTo(39), "the raster's night lamps are no field light of their own");
+    }
+
+    [Test]
+    public void TracedKeepsItsCapAndPicksSpreadOutAsTheRaster()
+    {
+        // more lamps than the tracer's light buffer holds: never more than the cap, picked as the raster picks (the first,
+        // then the farthest from those picked)
+        var many = Enumerable.Range(0, 100).Select(i => Lamp(100 * i, (i % 7) * 50)).ToArray();
+        Assert.That(NightLamps.Traced(new FieldLightSet(), many, 39), Has.Count.EqualTo(39));
+        var lamps = new[] { Lamp(0), Lamp(100), Lamp(200), Lamp(300), Lamp(5000), Lamp(2500) };
+        var set = new FieldLightSet();
+        NightLamps.Add(set, lamps);
+        var traced = NightLamps.Traced(new FieldLightSet(), lamps, 3);
+        Assert.That(traced.Select(l => l.Head.X), Is.EqualTo(new[] { 0.0, 5000.0, 2500.0 }));
+        Assert.That(traced.Select(l => l.Head.X), Is.EqualTo(set.Lights.Select(l => l.Position.X).Take(3)));
+        Assert.That(NightLamps.Traced(new FieldLightSet(), lamps, 0), Is.Empty);
     }
 
     [Test]

@@ -27,6 +27,13 @@ public static class FieldLights
     const int Rows = 6;
     /// <summary>The light mask is a float instance uniform: 24 bits are exact.</summary>
     const int MaxLights = 24;
+    /// <summary>The path tracer's light buffer: it lights from at most this many lights per frame (RT_LIGHTS_MAX,
+    /// render_raytracing.h), keeping the ones nearest the camera.</summary>
+    const int TracerLights = 64;
+    /// <summary>How many lamp and glowing object lights the path tracer gets (<see cref="NightLamps.Traced"/>): what its
+    /// light buffer holds besides the sun and the <see cref="MaxLights"/> field and effect lights, so it never drops one of
+    /// those, nor a lamp's light as the camera moves.</summary>
+    internal const int TracedLampCap = TracerLights - 1 - MaxLights;
 
     static FieldLightSet current;
     /// <summary>The HDR light scale every light's dimmer is times (GraphicGates.LightDimmerScale).</summary>
@@ -264,23 +271,34 @@ public static class FieldLights
                 if (node != null) { node.QueueFree(); node = null; }
                 continue;
             }
+            // the light is the lamp's own lit parts' size (at least the core where its curve would pass the client's
+            // brightest), and casts traced shadows only: its light then stops at those parts' surface rather than inside
+            // them, and what stands between the lamp and the ground shades it (the raster's form casts none, as the client's)
             if (Place(parent, ref node, FieldBuilder.ToGodotPoint(l.Position), r, g, b, l.Constant, l.Linear, l.Quadratic, false,
-                    Vector3.Zero, -1f, false)) made++;
+                    Vector3.Zero, -1f, true, lamp.Size)) made++;
         }
         return made;
     }
 
     /// <summary>Metres per field unit as the path tracer takes them (rendering/pathtracing/world_unit_scale, project.godot):
-    /// its lights' energy is their brightness at one metre.</summary>
-    static double WorldUnit => worldUnit ??= ProjectSettings.HasSetting(WorldUnitSetting)
+    /// its lights' energy is their brightness at one metre. An engine without that setting (no pt_world_unit_scale feature
+    /// tag) takes the field unit as the metre, so 1 here keeps its lights as bright as they were.</summary>
+    static double WorldUnit => worldUnit ??= OS.HasFeature(WorldUnitFeature) && ProjectSettings.HasSetting(WorldUnitSetting)
         ? Math.Max(ProjectSettings.GetSetting(WorldUnitSetting).AsDouble(), 1e-6) : 1;
     static double? worldUnit;
     const string WorldUnitSetting = "rendering/pathtracing/world_unit_scale";
+    const string WorldUnitFeature = "pt_world_unit_scale";
+    /// <summary>Light3D.shadow_renderers (the engine's path tracer patches): which renderers draw a light's shadow, a flag
+    /// set (rasterizer 1, path tracer 2).</summary>
+    static readonly StringName ShadowRenderers = "shadow_renderers";
+    const int ShadowPathTracer = 2;
 
     // one light (gamma colour r g b, the client's attenuation C L Q) as a Godot omni or spot light; made when node is null or
-    // of the other kind; true when made
+    // of the other kind; true when made. size < 0: a field or effect light (shadows for both renderers, the fixed size);
+    // else a lamp's light: traced shadows only, the size the larger of size and the core inside which the fitted curve
+    // would be brighter than the client's brightest (the tracer's falloff is flat inside the light's size)
     static bool Place(Node parent, ref Light3D node, Vector3 pos, float r, float g, float b, float C, float L, float Q, bool spot,
-        Vector3 dir, float outerCos, bool shadow)
+        Vector3 dir, float outerCos, bool shadow, float size = -1)
     {
         float maxc = Math.Max(r, Math.Max(g, b));
         double D(double x)   // the distance where 1 / max(1, C + L d + Q d^2) = x
@@ -301,6 +319,8 @@ public static class FieldLights
             // the energy is the brightness at one metre (the tracer's d^-decay takes metres): the client's 0.5 at d1 metres
             energy = lin * Math.Pow(0.5, 2.2) * Math.Pow(d1 * m, decay);
         }
+        // the core: where lin * 0.5^2.2 * (d1 / d)^decay reaches the client's brightest, lin * (1 / max(1, C))^2.2
+        double core = decay > 0 ? d1 * Math.Pow(0.5 * Math.Max(1, C), 2.2 / decay) : 0;
         // the range (field units) ends where the light falls to 1/512 of white
         double range = Math.Clamp(decay > 0 ? Math.Pow(energy * 512, 1 / decay) / m : d2 * 4, 50, 20000);
         bool made = false;
@@ -309,9 +329,12 @@ public static class FieldLights
         {
             node = spot ? new SpotLight3D { SpotAngleAttenuation = 1f } : new OmniLight3D();
             node.LightSize = 10f;
+            // the path tracer's lights only: the raster renders no shadow map for a lamp's light
+            if (size >= 0) node.Set(ShadowRenderers, ShadowPathTracer);
             parent.AddChild(node);
             made = true;
         }
+        if (size >= 0) node.LightSize = (float)Math.Clamp(Math.Max(core, size), 10, range * 0.5);
         if (node is SpotLight3D s)
         {
             float outer = Mathf.RadToDeg(Mathf.Acos(Math.Clamp(outerCos, -1f, 1f)));

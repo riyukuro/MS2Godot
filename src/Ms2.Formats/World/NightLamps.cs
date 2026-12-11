@@ -25,9 +25,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class NightLamps
 {
-    /// <summary>One lamp or glowing object: its head (client space, Z up), the light's reach there, and its colour (null: the
-    /// lamps' warm <see cref="NightLamps.Colour"/>).</summary>
-    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null)
+    /// <summary>One lamp or glowing object: its head (client space, Z up), the light's reach there, its colour (null: the
+    /// lamps' warm <see cref="NightLamps.Colour"/>) and the radius of its own lit parts around the head (field units, 0:
+    /// not known; the path tracer's light is that size, so the parts are not lit brighter than the light).</summary>
+    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null, float Size = 0)
     {
         /// <summary>A glowing object (its own colour, lit day and night), not a lamp (lit at night only).</summary>
         public bool DayLit => Colour != null;
@@ -160,12 +161,13 @@ public static class NightLamps
 
     /// <summary>
     /// The path tracer's form (our own optional path traced mode): every lamp and glowing object without a field light of its
-    /// own gets its light, without <see cref="Cap"/> (the tracer samples its lights rather than looping over them per pixel,
-    /// and has no light mask whose slots the effect lights need), from the same candidates, rule and light as the raster's.
-    /// A glowing object's glow map is lit by day as by night, so its light is too (<see cref="Lamp.DayLit"/>); a lamp's head
-    /// lights only at night, so its light takes the night share as the raster's.
+    /// own gets its light, up to <paramref name="cap"/> rather than <see cref="Cap"/> (the tracer samples its lights rather
+    /// than looping over them per pixel, and has no light mask whose slots the effect lights need, but its light buffer has a
+    /// size), from the same candidates, rule and light as the raster's, picked spread out as <see cref="Add"/> picks
+    /// (<see cref="Spread"/>). A glowing object's glow map is lit by day as by night, so its light is too
+    /// (<see cref="Lamp.DayLit"/>); a lamp's head lights only at night, so its light takes the night share as the raster's.
     /// </summary>
-    public static List<Lamp> Traced(FieldLightSet set, IReadOnlyList<Lamp> lamps) => Free(set, lamps);
+    public static List<Lamp> Traced(FieldLightSet set, IReadOnlyList<Lamp> lamps, int cap) => Spread(Free(set, lamps), cap);
 
     static float Distance(Vec3 a, Vec3 b)
     {
