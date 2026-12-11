@@ -81,7 +81,7 @@ public partial class GuideLayerDriver : Node
         // uidialog.cpp:574/580) after the guide event (loaded at init): in the guide's layer, after it,
         // so the guide's tip and arrows draw under them
         OverGuide(hud, guide, "ShowChapterBook", new object[] { 1, true }, "chapterBookMovie", "the chapter book page", failures);
-        OverGuide(hud, guide, "OpenRandomCoupon", new object[] { 1, 0, 1, "coupon" }, "randomCouponMovie", "the random coupon pick", failures);
+        OverGuide(hud, guide, "OpenRandomCoupon", new object[] { 1, 0, 1, "coupon", System.Type.Missing }, "randomCouponMovie", "the random coupon pick", failures);
         OverGuide(hud, guide, "ToggleChangeJob", System.Array.Empty<object>(), "changeJobMovie", "the change job window", failures);
         Finish(failures, gl.Layer);
     }
@@ -91,9 +91,18 @@ public partial class GuideLayerDriver : Node
     static void OverGuide(HudScene hud, Node guide, string open, object[] args, string field, string what, List<string> failures)
     {
         const BindingFlags any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        var method = typeof(HudScene).GetMethod(open, any);
+        // an overload the test does not call (ShowChapterBook also takes the page controller) is told apart by its argument count
+        var method = System.Array.Find(typeof(HudScene).GetMethods(any), m => m.Name == open && m.GetParameters().Length == args.Length);
         if (method == null) { failures.Add($"no HudScene.{open}"); return; }
-        method.Invoke(hud, args);
+        // a data case, not a layer fault: the GMS2 pack has no uirandomcoupon. Only that one movie is skipped, before the open; a
+        // movie missing anywhere else throws from the open and fails the check
+        if (open == "OpenRandomCoupon" && typeof(HudScene).GetField("assets", any)?.GetValue(hud) is Ms2Godot.Ui.UiAssets ui && ui.FullMovie("uirandomcoupon") == null)
+        {
+            GD.Print($"guide layer: {what} skipped, movie uirandomcoupon is not in this data");
+            return;
+        }
+        try { method.Invoke(hud, args); }
+        catch (TargetInvocationException e) when (e.InnerException != null) { failures.Add($"{open} threw {e.InnerException.GetType().Name}: {e.InnerException.Message}"); return; }
         if (typeof(HudScene).GetField(field, any)?.GetValue(hud) is not Node movie) { failures.Add($"{open} opened no {what}"); return; }
         var layer = LayerOf(movie);
         if (layer != LayerOf(guide) || movie.GetParent() != guide.GetParent() || movie.GetIndex() <= guide.GetIndex())

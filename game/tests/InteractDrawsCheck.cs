@@ -161,7 +161,14 @@ public partial class InteractDrawsCheck : Node
             int collide = props.Count(o => b.Draws.Collision(o.Entity) != null);
             GD.Print($"interact draws check: {xblock} {props.Count} objects with a model drawn by FieldProps ({own} own, {twins} reactable twins), {collide} with a swapped collision, {b.Fb.ReactableNotDrawn} reactable models not drawn");
             if (props.Count == 0) { fails.Add($"{xblock}: no object with a reactable model drawn by FieldProps"); continue; }
-            if (wantCollision && collide == 0) fails.Add($"{xblock}: no object drawn by FieldProps has a swapped collision");
+            // the NIF collision, and so the swap of it, is only for a model with PhysXProp (FieldCollision.NifPhysX, 3a800db41): no
+            // reactable interact mesh in the KMS or GMS2 data has it (0 of 331), so no collision swaps here and the swap-expected arm
+            // (phys && wantCollision) is dormant in the data; one that had it would swap
+            foreach (var o in props)
+            {
+                bool swaps = b.Draws.Collision(o.Entity) != null, phys = Ms2.Ui.FieldCollision.NifPhysX(o.Entity);
+                if (swaps != (phys && wantCollision)) fails.Add($"{o.Name} ({xblock}): swapped collision {swaps}, PhysXProp {phys}");
+            }
             foreach (var o in props)
             {
                 var e = o.Entity;
@@ -214,14 +221,20 @@ public partial class InteractDrawsCheck : Node
         if (timed == 0) fails.Add("no animated model shown again had its controllers moved on");
     }
 
-    /// <summary>52020001_qd: an object whose reactable model does not load has no twin, so it keeps its own model's collision.</summary>
+    /// <summary>52020001_qd: every object with a reactable model has its twin (the robot KFM loads since f8ac74a0d, none is left
+    /// without one); an object that has none would keep its own model's collision, which the loop after the assert reports.</summary>
     void CheckNoTwinCollision()
     {
         var b = BuildField("52020001_qd");
         var noTwin = b.Live.All.Where(o => o.AssetType == 1 && o.AssetB.StartsWith("urn:llid:") && o.AssetB != o.AssetA
                                            && !b.Fb.InteractReactableDraws.ContainsKey(o.Entity) && b.Draws.ReactableProp(o.Entity) == null).ToList();
         GD.Print($"interact draws check: 52020001_qd {noTwin.Count} objects with a reactable model and no twin, {b.Fb.ReactableNotDrawn} reactable models not drawn");
-        if (noTwin.Count == 0) { fails.Add("52020001_qd: no object with a reactable model and no twin"); return; }
+        // the robot KFM that did not load here has loaded since f8ac74a0d: its object has a twin now, so none may be left without
+        // one, and the object must still be there with its twin
+        var reactable = b.Live.All.Where(o => o.AssetType == 1 && o.AssetB.StartsWith("urn:llid:") && o.AssetB != o.AssetA).ToList();
+        if (reactable.Count == 0) { fails.Add("52020001_qd: no object with a reactable model"); return; }
+        if (noTwin.Count > 0) fails.Add($"52020001_qd: {noTwin.Count} objects with a reactable model and no twin: {string.Join(",", noTwin.Select(o => o.Name))}");
+        // a diagnostic if the twin is lost again: an object with no twin keeps its own model's collision (no swap)
         foreach (var o in noTwin)
             foreach (byte state in new byte[] { 1, 2, 0 })
             {
@@ -243,6 +256,15 @@ public partial class InteractDrawsCheck : Node
             var list = b.Live.All.Where(o => b.Draws.Collision(o.Entity) is { B: not null }).ToList();
             int withA = list.Count(o => b.Draws.Collision(o.Entity).A != null);
             GD.Print($"interact draws check: {xblock} {b.Fb.ReactableColliders} reactable colliders, {list.Count} objects with them ({withA} with their own model's too)");
+            // only a model with PhysXProp has NIF collision (3a800db41), and no reactable interact mesh of these fields has it (none in
+            // the KMS or GMS2 data, 0 of 331): they have no reactable colliders and no swap, so the swap steps below are dormant in
+            // the data and run only for a model that has it
+            bool anyPhys = b.Live.All.Any(o => o.AssetType == 1 && o.AssetB.StartsWith("urn:llid:") && o.AssetB != o.AssetA && Ms2.Ui.FieldCollision.NifPhysX(o.Entity));
+            if (!anyPhys)
+            {
+                if (list.Count != 0 || b.Fb.ReactableColliders != 0) fails.Add($"{xblock}: {list.Count} objects with reactable collision, {b.Fb.ReactableColliders} reactable colliders, none has PhysXProp");
+                continue;
+            }
             if (list.Count == 0 || wantA && withA == 0 || !wantA && withA == list.Count) { fails.Add($"{xblock}: {list.Count} objects with reactable collision, {withA} with their own"); continue; }
             void Expect(LiveInteractObject o, string when, bool onB)
             {

@@ -15,8 +15,10 @@ namespace Ms2Godot.Tests;
 /// HUD (offline) it opens the skill book, finds the movie's lapenshard button and presses it through Input at its centre, then
 /// <list type="bullet">
 /// <item>the skill book's controller got onLapenshardBtn;</item>
-/// <item>with the feature 0xd3 on (UILapenshardSystemDialog vfunc_75) the lapenshard window (0x4f6d) is open, loaded, on its first
-/// tab, and a second press closes it; with the feature off, no window opens;</item>
+/// <item>with the feature 0xd3 on (UILapenshardSystemDialog vfunc_75) and the opening condition unmet (no rewarded quest, the
+/// input handler off debug mode: LapenshardOpenGate) the press opens nothing; with the condition met (debug mode on) the
+/// lapenshard window (0x4f6d) is open, loaded, on its first tab, and a second press closes it; with the feature off, no window
+/// opens;</item>
 /// </list>
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -37,7 +39,7 @@ public partial class SkillBookLapenshardDriver : Node
     HudScene hud;
     MovieDialog book;
     Vector2 button;
-    bool feature;
+    bool feature, gated;
     int stage, wait, failures;
     readonly ulong startMs = Time.GetTicksMsec();
 
@@ -90,7 +92,11 @@ public partial class SkillBookLapenshardDriver : Node
                 if (GetTree().CurrentScene is not HudScene h || !Field.LoadComplete) return;
                 if (++wait < 30) return;
                 hud = h;
-                feature = ((UiModel)Get(hud, "hudModel")).IsFeatureEnabled(Ms2.Ui.Hud.LapenshardSystemController.FeatureId);
+                var model = (UiModel)Get(hud, "hudModel");
+                feature = model.IsFeatureEnabled(Ms2.Ui.Hud.LapenshardSystemController.FeatureId);
+                // The offline player has no rewarded quest: the gate refuses unless the constant is empty on the one-id (GMS2) rule.
+                gated = !Ms2.Ui.Hud.LapenshardOpenGate.Check(model.Tables.LapenShardOpenQuestID, _ => false, model.Player.JobGroup, false).Open;
+                if (model.Tables.LapenShardOpenQuestID is { Count: 2 } && !gated) Fail("the two-id opening condition is met by an offline player with no rewarded quest");
                 Call(hud, "ToggleSkillBook");
                 book = Get(hud, "skillBookMovie") as MovieDialog;
                 if (book == null) { Fail("the skill book did not open"); Finish("no skill book"); return; }
@@ -115,6 +121,15 @@ public partial class SkillBookLapenshardDriver : Node
                     Finish("feature off: the press opens nothing");
                     return;
                 }
+                if (gated)
+                {
+                    // The opening condition is unmet: the press is refused, then debug mode meets it and the press opens the window.
+                    if (Window != null && !Window.IsClosed) Fail("the window opened without the opening condition");
+                    Ms2.Ui.InputKeyHandler.DebugMode = true;
+                    Click(button);
+                    gated = false; wait = 0;
+                    return;
+                }
                 if (Window == null || WindowMovie == null || Window.IsClosed) { Fail("the lapenshard window did not open"); Finish("not opened"); return; }
                 if (WindowMovie.Host.Entity == null) return;
                 if (Window.Page != Window.Tabs[0]) Fail("the window is not on its first tab");
@@ -134,7 +149,8 @@ public partial class SkillBookLapenshardDriver : Node
                     var r = WindowMovie.View.GetGlobalTransformWithCanvas() * new Rect2((float)w.X, (float)w.Y, (float)w.W, (float)w.H);
                     Fail($"a second press did not close the window (onLapenshardBtn x{book.Host.Calls.Count(c => c == "onLapenshardBtn")}, window {r})");
                 }
-                Finish("the button opens and closes the window");
+                Ms2.Ui.InputKeyHandler.DebugMode = false;
+                Finish("the gate refuses, then the button opens and closes the window");
                 break;
         }
     }

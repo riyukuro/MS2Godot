@@ -42,6 +42,8 @@ public partial class PressRoutingCheck : Node
     int frames;
     As3View lower, upper;
     AsSprite lowerBox, upperBox;
+    // the real pointer rests inside the upper dialog, not on its corner: the client's fill test (HitTestFill) leaves a point on the left edge out
+    static readonly Vector2 Rest = new(10, 10);
     Game game;
     int lowerDown, upperDown;
     bool controlAdded;
@@ -50,9 +52,8 @@ public partial class PressRoutingCheck : Node
 
     public override void _Ready()
     {
-        // the setup samples the real cursor at the viewport's (0, 0): headless it is there, on a display it is wherever the
-        // pointer was left (a check run before this one moves it), so it is put there first
-        Input.WarpMouse(Vector2.Zero);
+        // the real cursor is put at the viewport's rest point (10, 10) first: a check run before this one leaves it elsewhere
+        Input.WarpMouse(Rest);
         game = new Game();
         AddChild(game);
         var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
@@ -94,22 +95,22 @@ public partial class PressRoutingCheck : Node
 
     void Is(bool ok, string what) { if (!ok) fails.Add(what); }
 
-    /// <summary>Every sample of the check is built on the real pointer resting at the viewport's (0, 0): a display that ignores the
+    /// <summary>Every sample of the check is built on the real pointer resting at the viewport's rest point (10, 10): a display that ignores the
     /// warp, or a pointer moved during the run, fails here with its place instead of as a routing failure.</summary>
     void PointerAtOrigin(string when)
     {
         var pointer = GetViewport().GetMousePosition();
-        Is(pointer.Length() < 1, $"setup ({when}): the pointer is at {pointer}, not at the viewport's (0, 0)");
+        Is(pointer.DistanceTo(Rest) < 1, $"setup ({when}): the pointer is at {pointer}, not at {Rest}");
     }
 
     public override void _Process(double delta)
     {
         frames++;
         // the views sample the real pointer (Viewport.GetMousePosition), not the pushed events: it rests at the viewport's
-        // (0, 0) headless, and on a display it is put there (once the window is mapped), so the check does not depend on
+        // rest point, put there once the window is mapped, so the check does not depend on
         // where the display left it (the screen's centre on a fresh X server)
-        if (frames == 3) Input.WarpMouse(Vector2.Zero);
-        // by frame 15 the real cursor is at the viewport's (0, 0): the upper dialog, drawn there, sampled "over"
+        if (frames == 3) Input.WarpMouse(Rest);
+        // by frame 15 the real cursor is at the viewport's rest point (10, 10): the upper dialog, drawn there, sampled "over"
         if (frames == 15)
         {
             PointerAtOrigin("frame 15");

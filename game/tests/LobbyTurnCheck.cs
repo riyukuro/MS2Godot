@@ -14,8 +14,8 @@ namespace Ms2Godot.Tests;
 /// - a move left of the press point turns the other way, wrapping once below 0;
 /// - motion with no press, and a left-button drag, do not turn;
 /// - a right press while the UI holds the cursor (the sampled flag, a shown message box) starts no drag, and a move after it
-///   does not turn; a held drag goes on when the flag comes up mid-drag, and its release is not gated (FUN_1418de260 gates
-///   only the press, vfunc_36);
+///   does not turn; a held drag goes on when the flag comes up mid-drag; a right release over the UI keeps the drag (vfunc_35
+///   returns before it ends it) and a release off the UI ends it; a left press over the UI ends a held drag (vfunc_33);
 /// - a quick second right press (WM_RBUTTONDBLCLK under the window class's CS_DBLCLKS) starts no drag;
 /// - a new preview faces the spawn point's way again.
 /// Quits with 0 when all hold, else 1.
@@ -96,8 +96,23 @@ public partial class LobbyTurnCheck : Node
         Expect(70.3125f, "held drag over the UI");
         Press(MouseButton.Right, false, 600);
         MoveTo(700);
-        Expect(70.3125f, "release over the UI ends the drag");
+        Expect(140.625f, "release over the UI keeps the drag");
         p.Blocked = false;
+        Press(MouseButton.Right, false, 700);
+        MoveTo(800);
+        Expect(140.625f, "release off the UI ends the drag");
+        // a left press over the UI ends a held drag, a left press off the UI does not
+        p.Show();
+        Press(MouseButton.Right, true, 500);
+        Press(MouseButton.Left, true, 500);
+        MoveTo(600);
+        Expect(70.3125f, "left press off the UI leaves the drag");
+        p.Blocked = true;
+        Press(MouseButton.Left, true, 600);
+        MoveTo(700);
+        Expect(70.3125f, "left press over the UI ends the drag");
+        p.Blocked = false;
+        Press(MouseButton.Right, false, 700);
         // a quick second press
         p.Show();
         p.Feed(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, DoubleClick = true, Position = new Vector2(500, 400) });

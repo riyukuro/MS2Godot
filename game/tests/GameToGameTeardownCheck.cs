@@ -39,7 +39,7 @@ public partial class GameToGameTeardownCheck : Node
         Set(session, "triggerField", oldField);
         session.EffectNifs.Load(new[] { (1, new TriggerEffectNif(1, "x.nif", false, 1, 0)) });
         session.FieldProperties.Apply(new FieldPropertyMessage.Add(new FieldProperty.Weather(3)));
-        Set(session, "fishingGuideId", 5L);
+        session.Fishing.ApplyGuide(new GuideObjectMessage.Create(GuideObjectMessage.TypeFishing, 5, 42, System.Numerics.Vector3.Zero, System.Numerics.Vector3.Zero, 0, null), 42, out _);
         Set(session, "dungeonRoomId", 99);
 
         try { S.GetMethod("OnGameToGame", Any)!.Invoke(session, new object[] { new GameToGame(0, 1, 2, new byte[] { 127, 0, 0, 1 }, 1, 2000062, 0) }); }
@@ -50,7 +50,7 @@ public partial class GameToGameTeardownCheck : Node
         if (Get(session, "triggerField") != null) fails.Add("the trigger field is still the old field");
         if (session.EffectNifs.Count != 0) fails.Add("a trigger effect nif of the old field is left");
         if (session.FieldProperties.Count != 0) fails.Add("a field property of the old field is left");
-        if ((long)Get(session, "fishingGuideId") != 0) fails.Add("the old field's fishing guide is left");
+        if (session.Fishing.Guides.Count != 0) fails.Add("the old field's fishing guide is left");
 
         // the next server's entry: its RequestFieldEnter's dungeon room id is taken
         var enter = new RequestFieldEnter(0, 2000062, 0, 0, 0, 42, default, default, 0);
