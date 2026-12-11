@@ -12,7 +12,7 @@ namespace Ms2Godot.Tests;
 /// UIAvatarPC::FUN_1418bc790(14, 85) on an AvatarPC of m_nType 0: StateWaitingSelect::vfunc_2(0x55), statewaitingselect.cpp:126-131),
 /// on the offline starter look (a weapon, no combat stance, no live session):
 /// <list type="bullet">
-/// <item>before the pose the weapons are sheathed and no face is made;</item>
+/// <item>before the pose the weapons are sheathed and the face rests on "default" (put on with the dress);</item>
 /// <item>the pose puts the weapons in the hands, whatever the own combat state (there is none here), and plays Attack_Idle_A behind
 /// the held weapon prefix, looping;</item>
 /// <item>the closing photo's copy of another player (built from that player's look) takes the same pose: the client's source PC is not a
@@ -45,7 +45,7 @@ public partial class AvatarWinPoseCheck : Node3D
         if (view == null) { fails.Add("no avatar view"); Finish(); return; }
         AddChild(view);
         Expect(!view.WeaponsHeld, "before the pose the weapons are in the hands");
-        Expect(view.FaceRest == "-", "before the pose a face is made");
+        Expect(view.FaceRest == "default", $"before the pose the face rests on '{view.FaceRest}', not default");
         // another player in the closing photo: a world player is a plain PC (not a ClonePC), so CreateAvatarFromPC gives m_nType 0
         // there too (avatarpc.cpp:375-380) and the same waiting-select branch runs
         var skin = new Ms2.Net.Packets.SkinColor(new Ms2.Net.Packets.Rgba(0xC8, 0xD2, 0xE6, 0xFF), new Ms2.Net.Packets.Rgba(0xC8, 0xD2, 0xE6, 0xFF));
