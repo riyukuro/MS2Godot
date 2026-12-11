@@ -43,7 +43,9 @@ public class MapleSurvivalHudSiteTests
     public void TheSkinPlusAndTheRefusalNoticeAreWired()
     {
         var survival = Text("ui/HudScene.MapleSurvival.cs");
-        Assert.That(Regex.IsMatch(survival, @"OpenSkinWindow\s*=\s*slot\s*=>\s*NotApplied\.Print\("), "no silent dead button");
+        Assert.That(Regex.IsMatch(survival, @"OpenSkinWindow\s*=\s*OpenMapleSurvivalSkin\s*,"), "the plus opens the skin window");
+        Assert.That(Body(survival, "void OpenMapleSurvivalSkin(int slot)"), Does.Contain("new MapleSurvivalSkinDialogController"));
+        Assert.That(Regex.IsMatch(survival, @"PreviewSkin\s*=\s*\(cat,\s*value\)\s*=>\s*NotApplied\.Print\("), "no silent preview");
         Assert.That(Regex.IsMatch(survival, @"m\.SystemNotice\s*=\s*\(text,\s*kind\)\s*=>[^;]*ShowSystemNotice\?\.Invoke\(text,\s*kind,\s*true\)"));
     }
 

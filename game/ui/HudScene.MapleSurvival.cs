@@ -21,6 +21,9 @@ public partial class HudScene
     Action unwatchMapleSurvivalParty;
     MapleSurvivalPassDialogController mapleSurvivalPass;   // the pass window's C++ side (0x4fc1), kept between opens
     MovieDialog mapleSurvivalPassMovie;
+    MapleSurvivalSkinDialogController mapleSurvivalSkin;   // the skin window's C++ side (0x4fc3), kept between opens
+    MovieDialog mapleSurvivalSkinMovie;
+    AvatarView mapleSurvivalSkinView;                     // the skin window's preview avatar, from its render target load until the unload
 
     /// <summary>The manager the windows read: the session's, else an offline one.</summary>
     MapleSurvivalManager Survival => Net.LiveSession.Instance?.MapleSurvival ?? (offlineSurvival ??= HostSurvival(new MapleSurvivalManager()));
@@ -30,6 +33,9 @@ public partial class HudScene
 
     /// <summary>The pass window while open, for checks.</summary>
     public MapleSurvivalPassDialogController MapleSurvivalPass => mapleSurvivalPass != null && !mapleSurvivalPass.IsClosed && mapleSurvivalPassMovie != null ? mapleSurvivalPass : null;
+
+    /// <summary>The skin window while open, for checks.</summary>
+    public MapleSurvivalSkinDialogController MapleSurvivalSkin => mapleSurvivalSkin != null && !mapleSurvivalSkin.IsClosed && mapleSurvivalSkinMovie != null ? mapleSurvivalSkin : null;
 
     /// <summary>The manager's host calls: the strings, ShowSystemNotice(text, 2, 1), the system sounds and the pass mode feature.
     /// The HUD model is made after the session is watched, so each is looked up when used.</summary>
@@ -67,7 +73,7 @@ public partial class HudScene
         Action passState = () => MapleSurvivalPass?.RefreshState();
         Action passSeason = () => MapleSurvivalPass?.RefreshSeason();
         Action passRecord = () => MapleSurvivalPass?.RefreshRecord();
-        Action passSkins = () => MapleSurvivalPass?.RefreshSkins();
+        Action passSkins = () => { MapleSurvivalPass?.RefreshSkins(); MapleSurvivalSkin?.RefreshSkins(); };   // Pass_OnSkins, Skin_OnSkins
         m.StateChanged += passState;
         m.PassSeasonChanged += passSeason;
         m.RecordChanged += passRecord;
@@ -84,6 +90,8 @@ public partial class HudScene
             m.SkinsChanged -= passSkins;
             if (mapleSurvivalPassMovie != null) { mapleSurvivalPassMovie.Host.Unload(); mapleSurvivalPassMovie.QueueFree(); mapleSurvivalPassMovie = null; }
             mapleSurvivalPass = null;
+            FreeMapleSurvivalSkinMovie();
+            mapleSurvivalSkin = null;
             if (mapleSurvivalMovie != null) { mapleSurvivalMovie.Host.Unload(); mapleSurvivalMovie.QueueFree(); mapleSurvivalMovie = null; }
             mapleSurvivalLobby = null;
         };
@@ -156,8 +164,7 @@ public partial class HudScene
                 FeatureEnabled = id => hudModel?.IsFeatureEnabled(id) == true,
                 SeasonRewardUrl = () => hudModel?.Tables?.MapleSurvivalSeasonRewardUrl ?? "",
                 OpenRanking = (type, sub) => { EnsureGameRanking().SelectCategory(type, sub); OpenGameRanking(null); },
-                // UIMapleSurvivalSkinDialog and the pass bundle window are not ported (STILL-OPEN): the click is answered with a line, once
-                OpenSkinWindow = slot => NotApplied.Print($"UIMapleSurvivalSkinDialog (slot {slot}) is not ported (STILL-OPEN)"),
+                OpenSkinWindow = OpenMapleSurvivalSkin,
             };
             c.Unloaded += () =>
             {
@@ -169,5 +176,66 @@ public partial class HudScene
         }
         mapleSurvivalPassMovie = new MovieDialog(assets, mapleSurvivalPass, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(mapleSurvivalPassMovie);
+    }
+
+    void FreeMapleSurvivalSkinMovie()
+    {
+        mapleSurvivalSkinView?.QueueFree();
+        mapleSurvivalSkinView = null;
+        if (mapleSurvivalSkinMovie != null) { mapleSurvivalSkinMovie.Host.Unload(); mapleSurvivalSkinMovie.QueueFree(); mapleSurvivalSkinMovie = null; }
+    }
+
+    /// <summary>
+    /// The pass window's "+" on a skin slot (OnSkinPlus, the restore's maplesurvivalpassdialog.cpp:760-775): SetSlot on the skin window,
+    /// then OpenDialog(0x4fc3) while it is closed, else its layer raised and its list refreshed. The movie's m_skinPreview loads
+    /// "img://&lt;movie&gt;:avatar/&lt;w&gt;/&lt;h&gt;": the character window's paper doll of the local player at the Mushking shrink
+    /// (1 + the scale of additional effect 71000068 level 1, as AdditionalCli scales the body) with the dialog's camera
+    /// (minimum distance 300, the target 30 lower).
+    /// </summary>
+    void OpenMapleSurvivalSkin(int slot)
+    {
+        var survival = Survival;
+        if (mapleSurvivalSkin == null || mapleSurvivalSkin.Survival != survival)
+        {
+            FreeMapleSurvivalSkinMovie();
+            var made = mapleSurvivalSkin = new MapleSurvivalSkinDialogController(survival)
+            {
+                CommonByKey = key => hudModel?.Tables?.Common(key) ?? "",
+                SystemNotice = text => { if (!string.IsNullOrEmpty(text)) ChatLog.ShowSystemNotice?.Invoke(text, 1, true); },
+                Table = () => hudModel?.Tables?.MapleSurvival,
+                SkinName = id => hudModel?.Tables?.MapleSurvivalSkinName(id) ?? "",
+                SkinDescription = id => hudModel?.Tables?.MapleSurvivalSkinDescription(id) ?? "",
+                HasLocalPlayer = () => GetTree().GetFirstNodeInGroup(Player.Group) is Player,
+                RotateLimit = avatarLimit ??= AvatarRotateLimit.FromConstants(assets.Packs),
+                // OnItemSelect's tail / mount / glider preview on the window's avatar: no window avatar rides or glides yet
+                PreviewSkin = (cat, value) => NotApplied.Print($"Mushking skin preview (category {cat}, value {value}) on the window avatar is not ported (STILL-OPEN)"),
+            };
+            made.Unloaded += () => { if (mapleSurvivalSkin == made) FreeMapleSurvivalSkinMovie(); };
+        }
+        var c = mapleSurvivalSkin;
+        c.SetSlot(slot);
+        if (MapleSurvivalSkin != null)
+        {
+            uiRoot.MoveChild(mapleSurvivalSkinMovie, -1);   // SetTopMostLayer
+            c.RefreshSkins();
+            return;
+        }
+        if (GuideRefusesOpen(MapleSurvivalSkinDialogController.Name)) return;
+        FreeMapleSurvivalSkinMovie();
+        var m = mapleSurvivalSkinMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        string avatar = "img://" + m.Host.Id + ":avatar/";
+        float scale = 1f + (hudModel?.Tables?.Additional.GetLevel(MapleSurvivalSkinDialogController.ShrinkEffect, 1)?.Scale ?? 0f);
+        foreach (var n in m.Kids())
+            if (n is As3View v) v.ImageLookup = url =>
+            {
+                if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.Avatar == null) return null;
+                if (mapleSurvivalSkinView == null && AvatarView.SizeOf(url) is { } size
+                    && (mapleSurvivalSkinView = AvatarView.Create(assets.Packs, Settings.NifXml, size, c.Avatar,
+                        MapleSurvivalSkinDialogController.CameraMinDistance, modelScale: scale,
+                        targetDrop: MapleSurvivalSkinDialogController.CameraTargetDrop)) != null)
+                    AddChild(mapleSurvivalSkinView);
+                return mapleSurvivalSkinView?.Image;
+            };
+        uiRoot.AddChild(m);
     }
 }

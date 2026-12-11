@@ -250,6 +250,15 @@ public sealed record MapleSurvivalBuyPass(bool Paid, long Price) : IOutPacket
     public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteBool(Paid); w.WriteLong(Price); }
 }
 
+/// <summary>EquipSkin (maplesurvival.cpp:432-439): u8 8, u8 slot (0 tail, 1 riding, 2 gliding), i32 skin id (0 takes the slot's
+/// skin off); not throttled.</summary>
+public sealed record MapleSurvivalEquipSkin(byte Slot, int Skin) : IOutPacket
+{
+    public const byte Mode = 0x08;
+    public Outbound Op => Outbound.MapleSurvival;
+    public void Write(ByteWriter w) { w.WriteByte(Mode); w.WriteByte(Slot); w.WriteInt(Skin); }
+}
+
 /// <summary>ClaimRewards (maplesurvival.cpp:454-460): u8 0x23, i32 free levels claimed up to, i32 paid levels claimed up to.</summary>
 public sealed record MapleSurvivalClaimRewards(int Free, int Paid) : IOutPacket
 {
