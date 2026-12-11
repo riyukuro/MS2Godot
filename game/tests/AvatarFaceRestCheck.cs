@@ -54,6 +54,7 @@ public partial class AvatarFaceRestCheck : Node3D
         int looks = 0, layered = 0, ownFrame = 0, noTarget = 0;
         var builder = ModelBuilder.Ui(packs, Settings.NifXml);
         var emotions = new EmotionTable(packs, EmotionTable.Item);
+        long createTicks = 0;               // AvatarView.Create (the dress and the face with it), main thread
 
         foreach (int gender in new[] { 0, 1 })
         {
@@ -64,7 +65,9 @@ public partial class AvatarFaceRestCheck : Node3D
             {
                 var worn = start.Append(new EquipItem { Id = f, Uid = 1001, Slot = EquipSlot.FA, Amount = 1 }).ToList();
                 var look = new CharacterLook(3, "face", (byte)gender, 0, worn, skin);
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var view = AvatarView.Create(packs, Settings.NifXml, new Vector2I(64, 64), control, other: look);
+                createTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
                 string at = $"{(gender == 0 ? "male" : "female")} face {f}";
                 if (view == null) { fails.Add($"{at}: no avatar view"); continue; }
                 AddChild(view);
@@ -100,7 +103,8 @@ public partial class AvatarFaceRestCheck : Node3D
             }
         }
         GD.Print($"avatar face rest: {looks} face looks, {layered} with the rest layer drawn, {ownFrame} whose rest frame is the mesh's own texture, "
-                 + $"{noTarget} with no target mesh, {(DateTime.UtcNow - started).TotalSeconds:F0} s");
+                 + $"{noTarget} with no target mesh, {(DateTime.UtcNow - started).TotalSeconds:F0} s; create "
+                 + $"{createTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, looks):F2} ms a look");
         if (looks == 0) fails.Add("no face look");
     }
 

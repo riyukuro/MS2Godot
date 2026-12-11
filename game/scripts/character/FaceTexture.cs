@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
@@ -179,7 +180,11 @@ public sealed class FaceTexture : IFaceTexture
     {
         int worn = visual.HasMeta(FaceItemMeta) ? (int)visual.GetMeta(FaceItemMeta) : 0;
         int id = FaceEmotion.FaceItem(worn, worn != 0, packs, gender);
-        var group = id > 0 ? new EmotionTable(packs, EmotionTable.Item).Group((uint)id) : null;
+        var group = id > 0 ? ItemEmotions.GetValue(packs, p => new EmotionTable(p, EmotionTable.Item)).Group((uint)id) : null;
         return (new FaceEmotion(new FaceTexture(visual, builder)), group);
     }
+
+    /// <summary>The face items' emotion table per pack set: its groups are parsed once (EmotionTable.Group caches them under
+    /// a lock), not again at every window open or re-dress of a model view.</summary>
+    static readonly ConditionalWeakTable<PackSet, EmotionTable> ItemEmotions = new();
 }
