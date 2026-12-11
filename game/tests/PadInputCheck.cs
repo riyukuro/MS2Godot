@@ -24,13 +24,25 @@ namespace Ms2Godot.Tests;
 /// - a pulled pad (Godot's joy_connection_changed) gives a held pad click its mouse up and keeps the cursor mode, the pad cursor
 ///   hidden until the pad is back;
 /// - the HUD's exit in the cursor mode unlocks the cursor and shows the hand; the next HUD shows the pad cursor again, and the
-///   option going off leaves the mode with the hand, unlocked.
-/// Quits 0 when all hold, else 1.
+///   option going off leaves the mode with the hand, unlocked;
+/// - with a chosen character and the option off, the pad option read allocates nothing.
+/// Run with `-- --options-file &lt;file&gt;` (tools/scenes/scenes.tsv gives a fresh one): the check sets options and loads a test
+/// character's files beside that file, never in the shared user folder. Quits 0 when all hold, 1 on a failure, 2 without
+/// --options-file.
 /// </summary>
 public partial class PadInputCheck : Node
 {
     public override void _Ready()
     {
+        bool optionsFile = false;
+        var args = OS.GetCmdlineUserArgs();
+        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--options-file") optionsFile = true;
+        if (!optionsFile)
+        {
+            GD.Print("pad input: FAIL no --options-file after \"--\": the check would write the shared user option files");
+            GetTree().Quit(2);
+            return;
+        }
         GetTree().Root.Size = new Vector2I(1280, 720);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new PadInputDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -88,17 +100,23 @@ public partial class PadInputDriver : Node
         {
             User = new Ms2.Net.Packets.UserBlock { AccountId = 5002, CharacterId = 7002, Name = "pad", Level = 1, JobCode = 10, Gender = 1 },
         };
-        var stored = GameOptions.GamePad;   // the character's files read here, once
-        bool use = stored.Use;
-        stored.Use = false;
-        bool any = false;
-        long before = System.GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) any |= PadPoll.Enabled || GameOptions.GamePad.Use;
-        long bytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
-        Check(!any, "the pad option read on with the option off");
-        Check(bytes == 0, $"1000 pad option reads with the option off allocated {bytes} B");
-        stored.Use = use;
-        Ms2Godot.Flow.Session.Chosen = prev;
+        try
+        {
+            var stored = GameOptions.GamePad;   // the character's files read here, once (beside the --options-file)
+            bool use = stored.Use;
+            stored.Use = false;
+            try
+            {
+                bool any = false;
+                long before = System.GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 1000; i++) any |= PadPoll.Enabled || GameOptions.GamePad.Use;
+                long bytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
+                Check(!any, "the pad option read on with the option off");
+                Check(bytes == 0, $"1000 pad option reads with the option off allocated {bytes} B");
+            }
+            finally { stored.Use = use; }
+        }
+        finally { Ms2Godot.Flow.Session.Chosen = prev; }
     }
 
     static bool KeyIdDown(int id) => (bool)typeof(HudScene).GetMethod("KeyIdDown", PrivateStatic)!.Invoke(null, new object[] { id })!;
