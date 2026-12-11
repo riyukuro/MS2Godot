@@ -1,0 +1,73 @@
+# DLSS Ray Reconstruction (optional)
+
+The path tracer (Options > Experimental > Path tracing) can hand its noisy image to an optional denoiser plugin. The
+plugin in `engine/denoiser/ngx` runs NVIDIA DLSS Ray Reconstruction. It needs an NVIDIA RTX card and its Vulkan driver.
+
+Neither the game nor this repository holds any NVIDIA file. The plugin is source code only: you build it yourself,
+against the NVIDIA DLSS SDK you download. The SDK comes under NVIDIA's licence, which is your own agreement with
+NVIDIA. Read it before you download. The plugin you build is for your own install. Do not commit it or share it with
+the game.
+
+Without the plugin the game runs as before, and the Ray Reconstruction choices do not show.
+
+## What you need
+
+- An engine build with the denoiser plugin hook (engine patch 0035 and later). A client build made on an older engine
+  shows no Ray Reconstruction choice.
+- The NVIDIA DLSS SDK, version 310.9 or newer: download a release from
+  [github.com/NVIDIA/DLSS](https://github.com/NVIDIA/DLSS) and unpack it into a folder of its own, outside this
+  repository.
+- Linux: a C++17 compiler (`c++`, from gcc or clang) and the Vulkan headers (`vulkan/vulkan.h`; any recent
+  `vulkan-headers` package, or the engine's `thirdparty/vulkan/include`).
+- Windows: Visual Studio with the C++ tools and Git Bash. The SDK's libraries are MSVC libraries, so MinGW cannot
+  link the plugin. Use the Vulkan SDK's `Include` folder for the headers.
+- An NVIDIA driver new enough for the SDK. If it is too old, the game log names the version it needs.
+
+## Build
+
+From the repository root:
+
+```
+engine/denoiser/build.sh --ngx-sdk <DLSS SDK folder> --out <out folder>
+```
+
+Add `--vulkan-include <folder>` when `vulkan/vulkan.h` is not in the compiler's default include path.
+
+On Windows, run it from Git Bash started inside an "x64 Native Tools Command Prompt" so `cl` is on the path:
+
+```
+PLATFORM=windows CXX=cl engine/denoiser/build.sh --ngx-sdk <DLSS SDK folder> --vulkan-include <Vulkan SDK>/Include --out <out folder>
+```
+
+The out folder then holds the plugin (`pt_denoiser.so` or `pt_denoiser.dll`) and a copy of the SDK's Ray
+Reconstruction model library (`libnvidia-ngx-dlssd.so.<version>` or `nvngx_dlssd.dll`). The default out folder,
+`engine/denoiser/out`, is ignored by git.
+
+## Install
+
+1. Make a folder named `denoiser` next to the game executable (`MS2Godot.x86_64` or `MS2Godot.exe`; for the editor
+   binary, next to the editor).
+2. Copy both files from the out folder into it. On Windows the model DLL must be there, or Ray Reconstruction may not
+   start. If the copy is missing, copy `lib/Windows_x86_64/rel/nvngx_dlssd.dll` from the SDK yourself.
+3. Start the game with path tracing on. The game log has a line `path tracing denoiser plugin: DLSS Ray
+   Reconstruction status 2`. Status 1 means the plugin loaded but cannot run; the line gives the reason.
+4. Options > Experimental now shows:
+   - **DLSS Ray Reconstruction**: the plugin denoises the traced image at full resolution (DLAA).
+   - **Ray Reconstruction upscaling**: traces at half resolution and the plugin upscales. This is faster, at some
+     loss of detail.
+
+   Both are off by default, are saved with your options, and apply on the next map.
+
+The plugin writes its own log, `pt_denoiser_ngx.log`, and NVIDIA's files to a `denoiser` folder in the game's user
+folder (`~/.local/share/godot/app_userdata/MS2Godot/denoiser` on Linux,
+`%APPDATA%\Godot\app_userdata\MS2Godot\denoiser` on Windows).
+
+To turn the plugin off, delete the `denoiser` folder next to the executable.
+
+## Notes
+
+- The plugin is loaded once, at start, and only when path tracing is on. Changing the plugin needs a restart, and the
+  Ray Reconstruction choices show only after a start with path tracing on.
+- The first map with Ray Reconstruction on compiles its tracing shaders once. Until that is done the map shows the
+  normal (not traced) image.
+- Release packages never carry a `denoiser` folder: the package check fails on any file not on its allow-list.
