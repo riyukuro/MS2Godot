@@ -513,9 +513,13 @@ void fragment() {
 		}
 #endif
 	}
+	// the own character's night light (ms2_lights.gdshaderinc); traced, Field.Pt's light copy stands for it, as for the
+	// field's point lights. Portrait and UI copies (own) skip it; the player's model in the field takes it.
+#ifndef RT
 	if (!own) {
-		diffuse += ms2_own_light_at(world_pos, n);   // the own character's night light (ms2_lights.gdshaderinc)
+		diffuse += ms2_own_light_at(world_pos, n);
 	}
+#endif
 
 	vec3 spec = vec3(0.0);
 	if (specular_on) {
