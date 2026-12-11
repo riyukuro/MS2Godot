@@ -876,7 +876,7 @@ public partial class LiveSession
                 Shot("avatar_after.png");
                 continue;
             }
-            if (step.StartsWith("openwin:"))      // openwin:inventory|quest|sysmenu|achieve|fame|famemenu|ranking[:type]: the window opens (the others shut), then settles for a shot
+            if (step.StartsWith("openwin:"))      // openwin:inventory|quest|sysmenu|options|achieve|fame|famemenu|ranking[:type]: the window opens (the others shut), then settles for a shot
             {
                 Check($"the {step[8..]} window opens", hud.OpenWindowScripted(step[8..]));
                 await frames(90);

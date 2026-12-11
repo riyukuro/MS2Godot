@@ -143,6 +143,130 @@ public class GameOptionDialogTests
         public float MinUiScale => MinUi;
         public void ApplyStatus(GameOption.Status s) => Log.Add("status");
         public void SendRideMode(bool d) => Log.Add("ride " + d);
+        public int OwnTabIndex;
+        public int AddOwnTab(IOwnOptionTab t) { Log.Add("owntab " + t.Label); return OwnTabIndex; }
+    }
+
+    sealed class Store : IExperimentalStore
+    {
+        public readonly Dictionary<string, bool> Values = new();
+        public readonly Dictionary<string, string> Locks = new();
+        public readonly List<string> Saves = new();
+        public int Reads;
+        public bool Get(string key) { Reads++; return Values.GetValueOrDefault(key); }
+        public string Lock(string key) => Locks.GetValueOrDefault(key);
+        public void Save(IReadOnlyList<KeyValuePair<string, bool>> values)
+        {
+            foreach (var (k, v) in values) { Values[k] = v; Saves.Add($"{k}={v}"); }
+        }
+    }
+
+    static (GameOptionDialog, FakeHost, ExperimentalOptionPage, Store) OpenWithOwn(int movieIndex, Store store = null)
+    {
+        var h = new FakeHost { OwnTabIndex = movieIndex };
+        var d = new GameOptionDialog(h);
+        var page = new ExperimentalOptionPage(store ??= new Store());
+        d.AddOwnPage(page);
+        d.OnLoadComplete();
+        return (d, h, page, store);
+    }
+
+    /// <summary>Our own page sits at the movie index the host gives it; the client's pages keep theirs (the account tab
+    /// after it moves up one), and the store is not read until the page fills.</summary>
+    [Test]
+    public void OwnPageTakesTheMovieIndex()
+    {
+        var (d, h, page, store) = OpenWithOwn(13);
+        Assert.That(h.Log, Does.Contain("owntab Experimental"));
+        Assert.That(d.OwnIndex, Is.EqualTo(13));
+        Assert.That(d.GetPageByIndex(13), Is.SameAs(page));
+        Assert.That(d.GetPageByIndex(6), Is.InstanceOf<GraphicOptionPage>());
+        Assert.That(d.GetPageByIndex(12), Is.SameAs(d.Page(14)));
+        Assert.That(d.GetPageByIndex(14), Is.SameAs(d.Page(16)));
+        Assert.That(d.GetPageByIndex(15), Is.Null);
+        Assert.That(store.Reads, Is.Zero);
+        var (plain, _) = Open();
+        for (int i = 1; i <= 12; i++) Assert.That(d.GetPageByIndex(i).Id, Is.EqualTo(plain.GetPageByIndex(i).Id), "index " + i);
+    }
+
+    /// <summary>A host that cannot show the page leaves every index the client's; the page is never filled or saved.</summary>
+    [Test]
+    public void OwnPageWithoutAnEntryStaysOut()
+    {
+        var (d, h, page, store) = OpenWithOwn(0);
+        Assert.That(d.OwnIndex, Is.Zero);
+        Assert.That(d.GetPageByIndex(13), Is.SameAs(d.Page(16)));
+        Assert.That(d.GetPageByIndex(14), Is.Null);
+        d.Call("OnSave");
+        Assert.That(store.Reads, Is.Zero);
+        Assert.That(store.Saves, Is.Empty);
+        Assert.That(h.Log, Does.Contain("save"));
+    }
+
+    [Test]
+    public void OwnPageKeyMustFollowTheClients()
+    {
+        var d = new GameOptionDialog(new FakeHost());
+        Assert.Throws<ArgumentException>(() => d.AddOwnPage(new OptionPage(14, 14)));
+    }
+
+    /// <summary>The Experimental page fills its check boxes from the store, greys a locked row with the reason, stores
+    /// only the changed free rows on OK, drops changes on Cancel and resets the free rows to off.</summary>
+    [Test]
+    public void ExperimentalPageFillsSavesDropsAndResets()
+    {
+        var store = new Store { Values = { ["rt_ao"] = true, ["path_tracing"] = true }, Locks = { ["path_tracing"] = "Set by the environment (MS2_PATH_TRACING)." } };
+        var (d, h, page, _) = OpenWithOwn(13, store);
+        var t = h.T;
+        d.Call("OnOpenTab", 13);
+        d.Call("OnTabInit", 13);
+        Assert.That(t.Selected["m_dayNight"], Is.False);
+        Assert.That(t.Selected["m_rtAo"], Is.True);
+        Assert.That(t.Selected["m_pathTracing"], Is.True);
+        Assert.That(t.Enabled["m_pathTracing"], Is.False);
+        Assert.That(t.Enabled["m_dayNight"], Is.True);
+        Assert.That(t.Text["m_pathTracingNote"], Is.EqualTo("Set by the environment (MS2_PATH_TRACING)."));
+        Assert.That(t.Text["m_rtShadowsNote"], Does.EndWith("Applies on the next map."));
+        Assert.That(t.Text["m_dayNightNote"], Does.EndWith("Applies on the next map."));
+        foreach (var o in ExperimentalOptionPage.Options)
+            Assert.That(o.Note, Does.EndWith(o.Key == "path_tracing" ? "Applies after a restart." : "Applies on the next map."), o.Key);
+
+        // Cancel
+        t.Selected["m_dayNight"] = true;
+        t.Selected["m_pathTracing"] = false;   // greyed: not read back
+        d.Call("OnCloseTab");
+        Assert.That(d.IsNoPageChanged(), Is.False);
+        d.DropAllChanges();
+        Assert.That(page.Value("day_night"), Is.False);
+        Assert.That(store.Saves, Is.Empty);
+        d.Call("OnOpenTab", 13);   // the page shows the stored values again
+        Assert.That(t.Selected["m_dayNight"], Is.False);
+        Assert.That(d.IsNoPageChanged(), Is.True);
+
+        // OK
+        t.Selected["m_dayNight"] = true;
+        t.Selected["m_pathTracing"] = false;
+        d.Call("OnSave");
+        Assert.That(store.Saves, Is.EqualTo(new[] { "day_night=True" }));
+        Assert.That(page.Value("path_tracing"), Is.True);
+        Assert.That(d.IsNoPageChanged(), Is.True);
+
+        // Reset this page, then OK
+        store.Saves.Clear();
+        d.ResetPages(1);
+        Assert.That(t.Selected["m_dayNight"], Is.False);
+        Assert.That(t.Selected["m_rtAo"], Is.False);
+        Assert.That(t.Selected["m_pathTracing"], Is.True);
+        d.Call("OnSave");
+        Assert.That(store.Saves, Is.EquivalentTo(new[] { "day_night=False", "rt_ao=False" }));
+
+        // the dialog reloads: the store is read again
+        int reads = store.Reads;
+        store.Values["rt_shadows"] = true;
+        d.OnLoadComplete();
+        d.Call("OnOpenTab", 13);
+        Assert.That(store.Reads, Is.GreaterThan(reads));
+        Assert.That(t.Selected["m_rtShadows"], Is.True);
     }
 
     static (GameOptionDialog, FakeHost) Open(FakeHost h = null)

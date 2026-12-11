@@ -1,4 +1,5 @@
 using Ms2.Avm2;
+using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
 
 namespace Ms2.Ui.Hud;
@@ -25,6 +26,9 @@ public sealed class GameOptionController : UiController, IOptionTab
         base.OnLoadComplete();
         if (Host.Entity == null) return;
         Dialog.OnLoadComplete();
+        // the dialog opens on our own page
+        if (ownIndex > 0 && ownTab == null && Dialog.Tab == ownIndex)
+            BuildOwnTab();   // its OnTabInit runs the fill OpenTab left pending
     }
 
     /// <summary>vfunc_67 @0x141942a10: every page deactivates, UIDialog's close (through the host's CloseDialog, which
@@ -58,8 +62,158 @@ public sealed class GameOptionController : UiController, IOptionTab
     public override bool OnCallbackBeforeDialog(string name, object[] args) =>
         string.Equals(name, "OnCloseDialog", StringComparison.OrdinalIgnoreCase) && Dialog.Call(name, args);
 
-    /// <summary>vfunc_28 @0x141942cc0: the dialog's calls, then the open page's (vfunc_5).</summary>
-    public override bool OnCallback(string name, object[] args) => Dialog.Call(name, args);
+    /// <summary>vfunc_28 @0x141942cc0: the dialog's calls, then the open page's (vfunc_5). Our own page's tab is built when
+    /// the movie first opens it.</summary>
+    public override bool OnCallback(string name, object[] args)
+    {
+        if (ownIndex > 0 && ownTab == null && string.Equals(name, "OnOpenTab", StringComparison.OrdinalIgnoreCase)
+            && args.Length > 0 && Rt.ToInt32(args[0]) == ownIndex)
+            BuildOwnTab();
+        return Dialog.Call(name, args);
+    }
+
+    // ---- our own page (not the client's) --------------------------------------------------------------------------
+
+    IOwnOptionTab own;
+    int ownGroup = -1, ownIndex;
+    AsObject ownTab;
+
+    /// <summary>Our own page list entry: one more button after the movie's own, with one category, whose tab is built from
+    /// the Graphics tab's parts only when it is first opened (<see cref="BuildOwnTab"/>). The movie's own entries, groups
+    /// and tab instances are left as they are; the entry's group goes in at the button's position, so the groups after it
+    /// (the account group, which has no button) keep following their buttons. Returns the movie index of the tab (the
+    /// movie counts every tab of every group from 1), 0 when the movie is not as expected.</summary>
+    public int AddOwnTab(IOwnOptionTab tab)
+    {
+        own = null; ownGroup = -1; ownIndex = 0; ownTab = null;
+        if (Host?.Entity == null) return 0;
+        var e = Host.Entity;
+        var option = Host.Get(e, "m_option");
+        var provider = Host.Get(option, "dataProvider");
+        if (Host.Get(e, "m_tabInstance") is not AsArray tabs || Host.Get(e, "m_categoryDict") is not AsArray categories
+            || Host.Get(e, "m_categoryLastSelect") is not AsArray lastSelect || Rt.IsNullish(provider))
+            return 0;
+        int button = Rt.ToInt32(Host.Get(provider, "length"));
+        if (button > tabs.Items.Count || button > categories.Items.Count || button > lastSelect.Items.Count) return 0;
+        int index = 1;
+        for (int i = 0; i < button; i++) index += (tabs.Items[i] as AsArray)?.Items.Count ?? 0;
+        var entry = new Dictionary<string, object>
+        {
+            ["label"] = tab.Label,
+            ["tooltipData"] = new Dictionary<string, object>
+            {
+                ["className"] = "export_common_tooltip_tooltipText", ["id"] = tab.Tooltip, ["align"] = "topLeft",
+            },
+        };
+        Host.Invoke(tabs, "splice", button, 0, new List<object> { null });
+        Host.Invoke(categories, "splice", button, 0, new List<object> { entry });
+        Host.Invoke(lastSelect, "splice", button, 0, 0);
+        Host.Invoke(provider, "push", entry);
+        Host.Invoke(provider, "invalidate");   // push alone does not tell the bar (no CHANGE): it would draw no button for it
+        Host.Invoke(option, "validateNow");
+        var b = Host.Invoke(option, "getButtonAt", button);
+        if (!Rt.IsNullish(b)) Host.Invoke(b, "setNew", false);
+        own = tab; ownGroup = button; ownIndex = index;
+        return index;
+    }
+
+    /// <summary>The movie index of our own tab, 0 when there is none.</summary>
+    public int OwnIndex => ownIndex;
+    /// <summary>The tab of our own page once built.</summary>
+    public AsObject OwnTab => ownTab;
+
+    // Placement in the tab, from the Graphics tab: section headers at x 16 (its header texts), section lines at its line's
+    // x and scale, check boxes at its check boxes' x and scale. The steps follow its spacing: line to header 9, header to
+    // control 29 (header 93, check 143 less the slider row), control to control 32, last control to line 31.
+    const double FirstHeaderY = 14, LineToHeader = 9, HeaderToCheck = 29, CheckToNote = 27, NoteToCheck = 30,
+        LastRowToLine = 31, NoteX = 46;
+
+    /// <summary>Builds our own tab: a GameOptionTab (the class every page of the dialog has) with the Graphics tab's section
+    /// header text, section line and check box, placed as that tab places them, then shows it (updateTab), which runs the
+    /// tab's OnTabInit.</summary>
+    void BuildOwnTab()
+    {
+        var e = Host.Entity;
+        if (own == null || Host.Get(e, "m_tabInstance") is not AsArray tabs || ownGroup >= tabs.Items.Count
+            || tabs.Items[ownGroup] is not AsArray group || group.Items.Count == 0)
+            return;
+        // the Graphics group's tab: its parts are the templates
+        var graphic = (tabs.Items.ElementAtOrDefault(1) as AsArray)?.Items.ElementAtOrDefault(0) as AsDisplayObject;
+        AsTextField header = null; AsDisplayObject line = null, check = null;
+        if (graphic != null)
+            for (int i = 0, n = Rt.ToInt32(Host.Get(graphic, "numChildren")); i < n; i++)
+            {
+                var c = Host.Invoke(graphic, "getChildAt", (double)i) as AsDisplayObject;
+                if (c is AsTextField t && (string)(t.Symbol?["text"] as System.Text.Json.Nodes.JsonObject)?["initial"] == "$s_gameoption_effectStep") header = t;
+                else if (c?.Class.Name == "bg_inven_line" && line == null) line = c;
+                else if (c != null && Rt.ToString(Host.Get(c, "name")) == "m_vsync") check = c;
+            }
+        if (header == null || line == null || check == null) { Host.RT.NoteMissing("options: graphics tab parts"); return; }
+        AsObject New(string cls)
+        {
+            object o = null;
+            Host.RT.Guard("options own tab " + cls, () => o = Host.RT.Construct(Host.RT.GetClass(cls), Array.Empty<object>()));
+            return o as AsObject;
+        }
+        var tab = New("scaleform.ms2.controls.dialog.GameOption.GameOptionTab");
+        if (tab == null) return;
+        AsTextField Text(string name, string text, double y)
+        {
+            if (New("flash.text.TextField") is not AsTextField f) return null;
+            f.FromSymbol(header.Symbol);
+            if (name != null) Host.Set(f, "name", name);
+            Host.Set(f, "text", text ?? "");
+            Host.Set(f, "x", Rt.ToNumber(Host.Get(header, "x")));
+            Host.Set(f, "y", y);
+            Host.Invoke(tab, "addChild", f);
+            return f;
+        }
+        double y = FirstHeaderY, lastX = Rt.ToNumber(Host.Get(check, "x"));
+        foreach (var row in own.Rows)
+            switch (row.Kind)
+            {
+                case OwnRowKind.Line:
+                    y += LastRowToLine;
+                    if (New(line.Class.Name) is { } l)
+                    {
+                        Host.Set(l, "x", Rt.ToNumber(Host.Get(line, "x")));
+                        Host.Set(l, "y", y);
+                        Host.Set(l, "scaleX", Rt.ToNumber(Host.Get(line, "scaleX")));
+                        Host.Set(l, "scaleY", Rt.ToNumber(Host.Get(line, "scaleY")));
+                        Host.Invoke(tab, "addChild", l);
+                    }
+                    y += LineToHeader;
+                    break;
+                case OwnRowKind.Header:
+                    Text(null, row.Text, y);
+                    y += HeaderToCheck;
+                    break;
+                case OwnRowKind.Check:
+                    if (New(check.Class.Name) is { } c)
+                    {
+                        Host.Set(c, "name", row.Name);
+                        Host.Set(c, "x", lastX);
+                        Host.Set(c, "y", y);
+                        Host.Set(c, "scaleX", Rt.ToNumber(Host.Get(check, "scaleX")));
+                        Host.Set(c, "scaleY", Rt.ToNumber(Host.Get(check, "scaleY")));
+                        Host.Set(c, "label", row.Text);
+                        Host.Invoke(tab, "addChild", c);
+                    }
+                    y += CheckToNote;
+                    break;
+                case OwnRowKind.Note:
+                    if (Text(row.Name, row.Text, y) is { } note) Host.Set(note, "x", NoteX);
+                    y += NoteToCheck;
+                    break;
+            }
+        group.Items[0] = tab;
+        ownTab = tab;
+        // the movie's updateTab (not public) found no tab for the entry and left the container empty: the tab goes in
+        // as updateTab would put it
+        if (Rt.ToInt32(Host.Get(Host.Get(e, "m_option"), "selectedIndex")) == ownGroup
+            && Host.Get(e, "m_container") is { } container && Rt.ToInt32(Host.Get(container, "numChildren")) == 0)
+            Host.Invoke(container, "addChild", tab);
+    }
 
     // ---- the root's calls ------------------------------------------------------------------------------------------
 

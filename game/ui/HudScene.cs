@@ -997,6 +997,7 @@ public partial class HudScene : Node, IUiStageHost
         if (hudModel?.Keys is { } k && k != KeyTable.Empty) optionHost.Keys = k;
         optionHost.QuickSlots = new OptionQuickSlots(this);
         optionDialog = optionHost.Dialog = new Ms2.Formats.Options.GameOptionDialog(optionHost);
+        optionDialog.AddOwnPage(new Ms2.Formats.Options.ExperimentalOptionPage(new ExperimentalOptions()));
     }
 
     Ms2.Ui.Hud.HouseVisitQuestion houseVisit;

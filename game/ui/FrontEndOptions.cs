@@ -24,12 +24,15 @@ public sealed partial class FrontEndOptions : Node
     MovieDialog movie;
 
     /// <param name="sceneId">GFxSceneService::GetSceneId of the scene that opens it (GameFlow.SceneIdFor: 0x6200009 login, 0x620000d character select).</param>
-    public FrontEndOptions(UiAssets assets, int sceneId)
+    /// <param name="experimental">Our Experimental page's store (a check's own); null is the game's settings, and with
+    /// <paramref name="experimentalPage"/> false the dialog has only the client's pages.</param>
+    public FrontEndOptions(UiAssets assets, int sceneId, IExperimentalStore experimental = null, bool experimentalPage = true)
     {
         Name = "GameOption";
         this.assets = assets;
         host = new GameOptionHost(this, assets.Packs, new GameStrings(assets.Packs, assets.Language).Common()) { SceneId = sceneId };
         dialog = host.Dialog = new GameOptionDialog(host);
+        if (experimentalPage) dialog.AddOwnPage(new ExperimentalOptionPage(experimental ?? new ExperimentalOptions()));
     }
 
     public GameOptionDialog Dialog => dialog;
