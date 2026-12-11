@@ -9,8 +9,10 @@ namespace Ms2Godot.Net;
 /// with the bone the skeleton route would draw: its clip sampled at the AnimationPlayer's position. Only the bones whose
 /// chain the clip turns (a rotation track on the bone and every parent): a part with no track is where an earlier clip left
 /// it on the skeleton route and at the bake's fill on the bake, as on the npc bake. Outside the fades against the npc
-/// bake's tolerance (1% of the body's longest side / 15 deg); in a fade the mixer's local blend of the two clips (at the
-/// bake's weight and positions) against the bake's skeleton-space one, reported apart.
+/// bake's mid-frame tolerance (2% of the body's longest side / 15 deg); in a fade the mixer's local blend of the two clips
+/// (at the bake's weight and positions) against the bake's skeleton-space one, reported apart (the bake blends in skinning
+/// space, as the npc bake). The census fails (<see cref="CheckFailure"/>) on a frame over the tolerance, too few frames
+/// compared, or a swap over <see cref="CheckMaxSwapMs"/>.
 /// </summary>
 public sealed partial class RemoteBakes
 {
@@ -101,8 +103,8 @@ public sealed partial class RemoteBakes
         if (CheckTol == 0)
         {
             var box = s.Gen.Bake.Bounds;
-            CheckTol = 0.01 * box.GetLongestAxisSize();
-            GD.Print($"bake check: tolerance {CheckTol:G3} (1% of {box.Size})");
+            CheckTol = 0.02 * box.GetLongestAxisSize();
+            GD.Print($"bake check: tolerance {CheckTol:G3} (2% of {box.Size})");
         }
         double wp = 0, wr = 0;
         int at = -1, bones = 0;
@@ -135,10 +137,26 @@ public sealed partial class RemoteBakes
         CheckFrames++;
         CheckSumPos += wp;
         CheckBones = Math.Max(CheckBones, bones); CheckBonesOf = nb;
-        if (wp > CheckTol || wr > 15) CheckOver++;
+        if (wp > CheckTol || wr > CheckMaxRot) CheckOver++;
         CheckWorstRot = Math.Max(CheckWorstRot, wr);
         CheckWorstPhase = Math.Max(CheckWorstPhase, phase);
         if (wp > CheckWorstPos) { CheckWorstPos = wp; CheckWorstAt = where; }
+    }
+
+    /// <summary>The fewest frames compared outside the fades (the census's 600 measure 400-560), the rotation tolerance
+    /// (deg), the longest swap allowed (ms; one swap is about 1-3 ms with the baked forms warm).</summary>
+    public const int CheckMinFrames = 100;
+    public const double CheckMaxRot = 15, CheckMaxSwapMs = 8;
+
+    /// <summary>Why the census's check fails (null when it holds): too few frames compared, a frame over the tolerance,
+    /// or a swap over <see cref="CheckMaxSwapMs"/> (the field's load included).</summary>
+    public static string CheckFailure()
+    {
+        var why = new System.Collections.Generic.List<string>();
+        if (CheckFrames < CheckMinFrames) why.Add($"{CheckFrames} frames compared (fewer than {CheckMinFrames})");
+        if (CheckOver > 0) why.Add($"{CheckOver} frames over the tolerance (worst {CheckWorstPos:G3} of {CheckTol:G3}, {CheckWorstRot:G3} of {CheckMaxRot} deg)");
+        if (MaxSwapMs > CheckMaxSwapMs) why.Add($"swap_worst {MaxSwapMs:F2} ms over {CheckMaxSwapMs} ms");
+        return why.Count == 0 ? null : string.Join("; ", why);
     }
 
     /// <summary>The check's results as one line (the census).</summary>

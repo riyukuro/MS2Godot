@@ -32,6 +32,11 @@ public sealed partial class RemoteBakes : Node
     public static double SwapMs, BakeMs, MaxSwapMs, ProcessMs, MaxProcessMs;
     public static long ProcessFrames;
     public static float MaxBindError;
+    /// <summary>A swap-in's main thread time by step (sum, worst): where a swap's hitch goes.</summary>
+    public static readonly string[] StepNames = { "blocked", "plan", "forms", "face_release", "meshes", "library", "player", "mirror", "face_restore", "attach" };
+    public static readonly double[] StepMs = new double[10], StepWorst = new double[10];
+    /// <summary>The swap tries that did not swap (a blocked player, items still converting) and the bytes they allocated.</summary>
+    public static long Retries, RetryBytes;
     public static long BakedFrames, SkeletonFrames, TextureBytes;
     public static int Keys, KeysSeen, KeysExpected;
     public static readonly Dictionary<string, int> Refusals = new();
@@ -49,7 +54,25 @@ public sealed partial class RemoteBakes : Node
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"pose_bake slots {slots.Count} baked {BakedNow} baked_share {BakedFrames / frames:F3} bodies {BodiesBaked} from_cache {BodiesFromCache} refused_bodies {BodiesRefused} " +
             $"keys {Keys} keys_seen {KeysSeen} keys_expected {KeysExpected} items {ItemsConverted} items_refused {ItemsRefused} items_waited {ItemsWaited} swaps_in {SwapsIn} swaps_out {SwapsOut} " +
-            $"swap_ms {SwapMs / Math.Max(1, SwapsIn + SwapsOut):F3} swap_worst {MaxSwapMs:F2} process_ms {ProcessMs / Math.Max(1, ProcessFrames):F3} process_worst {MaxProcessMs:F2} bake_ms {BakeMs:F0} tex_mb {TextureBytes / 1048576.0:F1} bind_err {MaxBindError:E2} refusals {refusals}");
+            $"swap_ms {SwapMs / Math.Max(1, SwapsIn + SwapsOut):F3} swap_worst {MaxSwapMs:F2} process_ms {ProcessMs / Math.Max(1, ProcessFrames):F3} process_worst {MaxProcessMs:F2} bake_ms {BakeMs:F0} tex_mb {TextureBytes / 1048576.0:F1} bind_err {MaxBindError:E2} refusals {refusals} swap_steps {StepsLine()} retries {Retries} retry_bytes {RetryBytes / Math.Max(1, Retries)}");
+    }
+
+    /// <summary>The swap-in steps as name:mean/worst (ms).</summary>
+    static string StepsLine()
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < StepNames.Length; i++)
+            sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"{(i == 0 ? "" : ",")}{StepNames[i]}:{StepMs[i] / Math.Max(1, SwapsIn):F3}/{StepWorst[i]:F2}");
+        return sb.ToString();
+    }
+
+    static void Lap(int step, ref long t)
+    {
+        long n = System.Diagnostics.Stopwatch.GetTimestamp();
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t, n).TotalMilliseconds;
+        t = n;
+        StepMs[step] += ms;
+        if (ms > StepWorst[step]) StepWorst[step] = ms;
     }
 
     public System.Text.Json.Nodes.JsonObject Report()
@@ -64,6 +87,11 @@ public sealed partial class RemoteBakes : Node
             ["process_ms"] = Math.Round(ProcessMs / Math.Max(1, ProcessFrames), 3), ["process_worst_ms"] = Math.Round(MaxProcessMs, 2),
             ["bake_ms"] = Math.Round(BakeMs), ["texture_bytes"] = TextureBytes, ["bind_error"] = MaxBindError,
         };
+        var steps = new System.Text.Json.Nodes.JsonObject();
+        for (int i = 0; i < StepNames.Length; i++)
+            steps[StepNames[i]] = new System.Text.Json.Nodes.JsonObject { ["mean_ms"] = Math.Round(StepMs[i] / Math.Max(1, SwapsIn), 3), ["worst_ms"] = Math.Round(StepWorst[i], 2) };
+        o["swap_steps"] = steps;
+        o["retries"] = Retries; o["retry_bytes"] = RetryBytes / Math.Max(1, Retries);
         var r = new System.Text.Json.Nodes.JsonObject();
         lock (Refusals) foreach (var kv in Refusals) r[kv.Key] = kv.Value;
         o["refusals"] = r;
@@ -76,6 +104,7 @@ public sealed partial class RemoteBakes : Node
     {
         BodiesBaked = BodiesFromCache = BodiesRefused = ItemsConverted = ItemsRefused = ItemsWaited = SwapsIn = SwapsOut = 0;
         SwapMs = BakeMs = MaxSwapMs = ProcessMs = MaxProcessMs = 0; ProcessFrames = 0; MaxBindError = 0; BakedFrames = SkeletonFrames = 0;
+        Array.Clear(StepMs); Array.Clear(StepWorst); Retries = RetryBytes = 0;
         lock (Refusals) Refusals.Clear();
     }
 
@@ -686,11 +715,15 @@ public sealed partial class RemoteBakes : Node
                 continue;
             }
             if (swaps >= SwapsPerFrame || now < s.RetryAt) continue;
+            // one swap a frame at least; a further one only while the frame's swaps so far took under SwapBudgetMs, so a
+            // swap over the budget is the frame's last (the census's swap_steps and swap_worst show a swap's cost)
             if (swaps > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds > SwapBudgetMs) continue;
             if (!BodyOf(s.Gender, out var body) || body.Current is not { Usable: true } gen) continue;
             if (!Quiet(s, now)) continue;
             swaps++;
+            long a0 = GC.GetAllocatedBytesForCurrentThread();
             if (BakeIn(s, gen, now)) baked++;
+            else { Retries++; RetryBytes += GC.GetAllocatedBytesForCurrentThread() - a0; }
         }
         BakedNow = baked;
         BakedFrames += baked;
@@ -766,8 +799,9 @@ public sealed partial class RemoteBakes : Node
 
     bool BakeIn(Slot s, Gen gen, double now)
     {
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), tl = t0;
         string why = Blocked(s, gen, out string clip);
+        Lap(0, ref tl);
         if (why != null)
         {
             Refuse(why);
@@ -793,6 +827,7 @@ public sealed partial class RemoteBakes : Node
         }
         if (pending) { ItemsWaited++; s.RetryAt = now + 0.1; return false; }
         if (plan.Count == 0) { s.RetryAt = now + 5; return false; }
+        Lap(1, ref tl);
         // every material each mesh draws has a baked form
         foreach (var (mi, _) in plan)
         {
@@ -801,8 +836,10 @@ public sealed partial class RemoteBakes : Node
                 if (mi.GetSurfaceOverrideMaterial(k) is { } so && !OwnFormOk(gen, so)) { Refuse("surface override material"); s.RetryAt = now + 5; return false; }
         }
         if (!ScanAttachments(s)) { Refuse("skinned mesh on a bone"); s.RetryAt = now + 5; return false; }
+        Lap(2, ref tl);
 
         s.Face?.Release();
+        Lap(3, ref tl);
         var rids = new Rid[plan.Count];
         s.Saved.Clear();
         if (s.SkelPaths.Count > 4 * plan.Count) s.SkelPaths.Clear();   // the meshes of looks the player no longer wears
@@ -828,20 +865,26 @@ public sealed partial class RemoteBakes : Node
             if (sv.HadFade && ModelBuilder.BakedForm(sv.Fade.As<Shader>()) is { } fade) mi.SetMeta(NodeFade.Meta, fade);
             rids[j] = mi.GetInstance();
         }
+        Lap(4, ref tl);
         var p = s.Pc.Anim;
         p.RemoveAnimationLibrary(DefaultLib);
         p.AddAnimationLibrary(DefaultLib, gen.Free);
+        Lap(5, ref tl);
         s.Player = new BakedPlayer(gen.Bake, rids);
         foreach (var sv in s.Saved) BakedPlayer.Owners.AddOrUpdate(sv.Mi, s.Player);
         s.Player.Bind(s.Skel);
         s.Gen = gen;
         gen.Users++;
+        Lap(6, ref tl);
         s.SeenSpeed = p.GetPlayingSpeed();
         if (!MirrorNow(s, AnimClock.Now, 0f)) { Unbake(s); return false; }
+        Lap(7, ref tl);
         s.Face?.Restore();
+        Lap(8, ref tl);
         s.SkelChildren = -1;
         ScanAttachments(s);
         for (int k = 0; k < s.Atts.Count; k++) s.Atts[k].Att.Transform = s.Player.BoneGlobal(s.Atts[k].Bone, now);
+        Lap(9, ref tl);
         SwapsIn++;
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         SwapMs += ms;

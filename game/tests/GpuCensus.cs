@@ -21,7 +21,7 @@
 //   MS2_CENSUS_SHOT=file.png      a screenshot at the end
 //   MS2_CENSUS_SHOTS=n,...        also one at each of these measured frames (file-<n>.png; with --fixed-fps the same
 //                                 moments in two runs: a same-camera compare of two builds or settings)
-//   MS2_CENSUS_BAKE_CHECK=1       the baked remotes' bones against their clips sampled at the AnimationPlayer's time (census-bake-check)
+//   MS2_CENSUS_BAKE_CHECK=1       the baked remotes' bones against their clips sampled at the AnimationPlayer's time (census-bake-check; FAIL and exit 1 on too few frames, a frame over the tolerance or a swap over 8 ms)
 //   MS2_CENSUS_HITS=n             n hits a frame by the PC on the npcs in turn, through the hud's damage text
 //   MS2_CENSUS_HIT_GRADE=g        their grade (default 1, critical; 0 normal)
 //                                 (DamageText.OnNpc, as a skill damage record shows them); the summary adds the hits' own
@@ -450,14 +450,15 @@ public sealed partial class GpuCensus : Node
                  $"anim_ms {Mean(animList)} anim_p99 {Pct(animList, 0.99)} anim_worst {Pct(animList, 1)} flush_ms {Mean(flushList)} flush_p99 {Pct(flushList, 0.99)} flush_worst {Pct(flushList, 1)} " +
                  $"gc0 {GC.CollectionCount(0) - gc0} gc1 {GC.CollectionCount(1) - gc1} gc2 {GC.CollectionCount(2) - gc2} alloc_kb_per_frame {(GC.GetTotalAllocatedBytes() - gcBytes) / 1024.0 / Math.Max(1, n):F1}");
         if (remotes?.Bakes is { } bakes) GD.Print($"census-bake {name} {bakes.Line()}");
-        if (RemoteBakes.Check) GD.Print($"census-bake-check {name} {RemoteBakes.CheckLine()}");
+        string bakeFail = RemoteBakes.Check ? RemoteBakes.CheckFailure() : null;
+        if (RemoteBakes.Check) GD.Print($"census-bake-check {name} {RemoteBakes.CheckLine()} {(bakeFail == null ? "ok" : "FAIL " + bakeFail)}");
         if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");
         GD.Print($"census-audio {name} {StreamFeeder.Line(wallS)}");
         VisCensus();
         if (Env("MS2_CENSUS_SHOT").Length > 0) GetViewport().GetTexture().GetImage().SavePng(Env("MS2_CENSUS_SHOT"));
-        GetTree().Quit();
+        GetTree().Quit(bakeFail == null ? 0 : 1);
     }
 
     /// <summary>The main thread's and the whole process's CPU time (Linux /proc; null elsewhere). On-CPU and run-queue wait

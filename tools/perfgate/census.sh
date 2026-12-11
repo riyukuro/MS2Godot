@@ -124,8 +124,10 @@ for c in $cases; do
     timeout --foreground 600 "$exe" --log-file "$L.log" "${driver[@]}" --rendering-driver vulkan --audio-driver Dummy \
       --resolution 1280x720 --disable-vsync "${census_args[@]}" -- --field $field --options-file "$opts" > "$L.out" 2>&1
   rc=$?
-  if grep -q "^census-summary $c " "$L.log" 2>/dev/null; then echo "census: $c done ($((SECONDS - t0)) s)"
-  else echo "census: $c FAILED rc $rc ($L.log)"; failed=$((failed + 1)); fi
+  if ! grep -q "^census-summary $c " "$L.log" 2>/dev/null; then echo "census: $c FAILED rc $rc ($L.log)"; failed=$((failed + 1))
+  # the baked remotes' check (MS2_CENSUS_BAKE_CHECK=1) failed: its line says why
+  elif grep -q "^census-bake-check $c .* FAIL " "$L.log"; then echo "census: $c bake check FAILED: $(grep "^census-bake-check $c " "$L.log" | grep -o "FAIL .*")"; failed=$((failed + 1))
+  else echo "census: $c done ($((SECONDS - t0)) s)"; fi
 done
 
 # the table: one row per case from its census-summary line
