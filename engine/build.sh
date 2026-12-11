@@ -39,6 +39,10 @@ read -r -a templates <<< "${TEMPLATES:-template_release template_debug}"
 tag=4.8-stable
 tag_commit=6b1d9928daae3867beddb1110a99468b4b09cf34
 export GODOT_VERSION_STATUS=stable
+# The C# assemblies build in processes of their own: no shared compiler server, MSBuild node or MSBuild server left
+# running from another build, which may see a different source tree (a build in a sandbox or another work dir) and
+# then fails with CS2001 or waits on it forever.
+export UseSharedCompilation=false MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
 jobs=${JOBS:-$(nproc)}
 case "$what" in editor|glue|templates|all) ;; *) echo "build.sh: unknown step $what" >&2; exit 2 ;; esac
 case "$platform" in linuxbsd|windows) ;; *) echo "build.sh: unknown PLATFORM $platform" >&2; exit 2 ;; esac
