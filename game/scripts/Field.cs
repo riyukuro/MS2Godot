@@ -726,6 +726,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         LiftMarkers?.Detach();
         portalDraws?.Detach();
         FieldLights.Clear(lightSet);
+        LeaveDayNight();
         if (began && !IsLoaded) World.FieldContents.AbandonLoad(this, loadMove);
         layers?.Stop();
         player?.Anims?.DropPrefetch();   // the own body's first-cast prefetch (LiveSession.PrefetchOwnCasts) leaves with it

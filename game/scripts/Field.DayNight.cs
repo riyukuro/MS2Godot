@@ -113,13 +113,29 @@ public partial class Field
             SetNightGlow(0f);
             SetEnvTone(Vector3.One);
             SetFxOwn(false);
+            dayNightOwner = null;
             return;
         }
         dayNightOn = true;
+        dayNightOwner = this;
         dayNightSunDir = sunDir; dayNightFog = fog; dayNightClear = clear; dayNightHeightFog = heightFog;
         dayNightAmbient = ambientColor; dayNightSun = sunColor;
         dayNightNight = DayNightFields.Night(fieldData.Id);
         if (DayNight.Forced(TestHooks.Env(Hook.DAY_NIGHT_TIME)) is double t) dayNightForced = t;
+    }
+
+    /// <summary>The cycle field that set the own light and the effects' own colours last; only it turns them off as it leaves.</summary>
+    static Field dayNightOwner;
+
+    /// <summary>From _ExitTree: a cycle field leaving for a scene without a field (logout to character select or login)
+    /// turns its own light and the effects' own colours off, so effects and characters there take the plain light again.
+    /// A field that came in after it keeps its own values.</summary>
+    void LeaveDayNight()
+    {
+        if (dayNightOwner != this) return;
+        dayNightOwner = null;
+        FieldLights.SetOwnLight(0f, Vector3.Zero);
+        SetFxOwn(false);
     }
 
     /// <summary>The first apply, after the field's lights are added (FieldLights.Add), so the lamps start at the hour too.</summary>
