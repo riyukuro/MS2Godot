@@ -201,8 +201,8 @@ public static class Settings
     static bool? dayNight;
 
     /// <summary>
-    /// How bright the day and night cycle's night is, 0..100 (Ms2.Formats.World.DayNight.Look): 0 the darker night from
-    /// before the option, 50 the default, 100 the brightest that still reads as night. [render] night_brightness in
+    /// How bright the day and night cycle's night is, 0..100 (Ms2.Formats.World.DayNight.Look): 0 uses the night colours
+    /// from before the option (darker), 50 the default, 100 the brightest that still reads as night. [render] night_brightness in
     /// res://local.cfg or user://settings.cfg, MS2_NIGHT_BRIGHTNESS overrides; setting it here changes the running field at
     /// its next day and night step, <see cref="SaveNightBrightness"/> keeps it.
     /// </summary>

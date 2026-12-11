@@ -199,6 +199,8 @@ public class DayNightTests
             Assert.That(Vector3.Min(DayNight.Sky(s) - DayNight.Sky(mid), Vector3.Zero), Is.EqualTo(Vector3.Zero), $"sky at step {i}");
             Assert.That(DayNight.MoonFill(s), Is.InRange(0f, DayNight.DefaultNight.Fill));
             if (!s.Moon && s.Day >= 1f) Assert.That(DayNight.MoonFill(s), Is.Zero, "no fill by day");
+            // dusk and dawn never light the shadowed ground more than noon; under the moon the fill may, for the low moon
+            if (!s.Moon) Assert.That(Luma(DayNight.Ambient(s)), Is.LessThanOrEqualTo(1f + 1e-5f), $"sun side over noon at step {i}");
         }
         Assert.That(DayNight.MoonFill(mid), Is.EqualTo(0f).Within(1e-6f));
         foreach (var t in new[] { 0.78, 0.22 })
@@ -353,7 +355,7 @@ public class DayNightTests
     [Test]
     public void NightBrightnessMapsDarkDefaultBright()
     {
-        // 0 is the night from before the option, the default is the plain cycle, and only the night moves
+        // 0 uses the night colours from before the option, the default is the plain cycle, and only the night moves
         var dark = DayNight.Look(0);
         Assert.That(dark.Ambient, Is.EqualTo(new Vector3(0.44f, 0.50f, 0.76f)));
         Assert.That(dark.Sky, Is.EqualTo(new Vector3(0.10f, 0.13f, 0.28f)));

@@ -59,7 +59,8 @@ public static class DayNight
     /// <summary>The night brightness option's range and default (the [render] night_brightness setting).</summary>
     public const int DarkestNight = 0, BrightestNight = 100, DefaultBrightness = 50;
 
-    /// <summary>Brightness 0: the darker night the cycle had before the option (midnight a quarter to a third of noon).</summary>
+    /// <summary>Brightness 0: the night colours the cycle had before the option (midnight a quarter to a third of noon). The
+    /// cycle around them is today's (the luma floor, the moon fill, the hand rows), so 0 is darker, not the old night exactly.</summary>
     public static readonly NightLook DarkNight = new(new(0.44f, 0.50f, 0.76f), new(0.55f, 0.66f, 1.00f), new(0.10f, 0.13f, 0.28f), 0.30f, 0.35f, 0.25f);
 
     /// <summary>The default (brightness 50), tuned on Tria, Ellinia and Kerning (midnight about 55% of the noon brightness),
@@ -152,7 +153,10 @@ public static class DayNight
     /// <summary>The ambient colour multiplier (ambient light, the sun's ambient term, the Godot environment's ambient), with
     /// the field's <paramref name="night"/> (<see cref="DayNightFields.Night"/>) scaling the night's light. The night's blue
     /// over one fades out through the twilight, so dawn and dusk read warm; never dimmer (by luma) than the night's own (the
-    /// dusk tint fades after the day, and would take the ambient under it); plus <see cref="MoonFill"/>.</summary>
+    /// dusk tint fades after the day, and would take the ambient under it); plus <see cref="MoonFill"/>; and never brighter
+    /// (by luma) than noon's, one, while the sun is up: the fill is full at the horizon swap, so dusk and dawn would light the
+    /// shadowed ground more than noon. Under the moon the cap rises from one at the swap to one plus the fill past the edge,
+    /// so the ambient stays continuous and the low moon's hour keeps its fill (its key lands flat, Kritias).</summary>
     public static Vector3 Ambient(in State s, float night = 1f)
     {
         var n = s.Look.Ambient * night;
@@ -161,7 +165,9 @@ public static class DayNight
               * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight);
         float la = Luma(a), ln = Luma(n);
         if (la < ln) a *= ln / la;
-        return a * (1f + MoonFill(s));
+        a *= 1f + MoonFill(s);
+        float l = Luma(a), cap = s.Moon ? 1f + s.Look.Fill * SmoothStep(0f, Edge, -s.Height) : 1f;
+        return l > cap ? a * (cap / l) : a;
     }
 
     /// <summary>The brightness of a linear colour (Rec. 709 weights).</summary>
