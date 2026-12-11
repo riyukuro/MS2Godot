@@ -145,6 +145,12 @@ public interface IGameOptionDialogHost
     void ResetMessageBox(string padArg, Func<int, string, bool> callback) { }
     /// <summary>DAT_143ab2914, compared with 0x32 for bNewBuild.</summary>
     int BuildNumber { get; }
+    /// <summary>Our own page list entry (not the client's): the movie adds it after its own entries and returns the movie index
+    /// of its tab, or 0 when it has no place for it (then the dialog shows the client's pages only).</summary>
+    int AddOwnTab(IOwnOptionTab tab) => 0;
+    /// <summary>Enables our own page's tab button. The movie's setLobbyTab (simple mode) keeps only buttons 1, 2 and 4
+    /// usable, a rule written for the client's own buttons; our page holds graphics settings, so it stays usable there.</summary>
+    void EnableOwnTab() { }
     /// <summary>FUN_140651390, the locale passed to initData.</summary>
     string Locale { get; }
     /// <summary>GFxSceneService::GetSceneId.</summary>
@@ -476,7 +482,36 @@ public sealed class GameOptionDialog
 
     /// <summary>@0x141944460: the n-th page in map order, counted from 1. The map has 17 bins and keys 1..16, so its order
     /// is the key order.</summary>
-    public OptionPage GetPageByIndex(int index) => index >= 1 && index <= pages.Count ? pages.Values.ElementAt(index - 1) : null;
+    /// <remarks>Our own page (<see cref="AddOwnPage"/>) sits at the movie index the host gave it; the client's pages keep
+    /// their order around it.</remarks>
+    public OptionPage GetPageByIndex(int index)
+    {
+        int count = pages.Count;
+        if (own != null)
+        {
+            if (ownIndex > 0 && index == ownIndex) return own;
+            if (ownIndex > 0 && index > ownIndex) index--;
+            count--;   // its key is the highest, so the client's pages come first in map order
+        }
+        return index >= 1 && index <= count ? pages.Values.ElementAt(index - 1) : null;
+    }
+
+    OptionPage own;
+    int ownIndex;
+
+    /// <summary>A page of our own, after the client's pages (its key must be higher than theirs). It is saved, dropped and
+    /// reset with them; the movie shows it once <see cref="OnLoadComplete"/> has asked the host for its entry.</summary>
+    public void AddOwnPage(OptionPage page)
+    {
+        if (pages.Count > 0 && page.Id <= pages.Keys.Max()) throw new ArgumentException("own page key must follow the client's");
+        page.Attach(this);
+        pages[page.Id] = page;
+        frameSnapshot = null;
+        own = page;
+    }
+
+    /// <summary>The movie index of our own page, 0 while the movie has not placed it.</summary>
+    public int OwnIndex => ownIndex;
 
     /// <summary>The window was resized: an open Interface tab takes the new UI scale range.</summary>
     public void RefreshScaleRange() => (GetPageByIndex(2) as InterfaceOptionPage)?.RefreshScaleRange();
@@ -494,6 +529,7 @@ public sealed class GameOptionDialog
         int gamePad = Host.IsFeatureEnabled(0xb5) ? 1 : 0;
         RemovePage(0x10, newBuild);   // FUN_141944590
         Host.Invoke("initData", Host.Locale, newBuild, gamePad);
+        ownIndex = own is IOwnOptionTab t ? Host.AddOwnTab(t) : 0;
         ApplySimpleMode();
         OpenTab(Tab);
     }
@@ -511,6 +547,7 @@ public sealed class GameOptionDialog
             p.Open(0);
         }
         Host.Invoke("setTabComponent", Tab, Simple, false);
+        if (Simple && ownIndex > 0) Host.EnableOwnTab();   // ours, not the client's: setLobbyTab greys it as a side effect
         UpdateAgreementRedCircle();
     }
 

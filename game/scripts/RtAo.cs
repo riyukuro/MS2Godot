@@ -52,10 +52,13 @@ public partial class RtAmbientOcclusion : Node
 
     static readonly List<Body> bodies = new();
 
-    /// <summary>A character model: it gets a capsule while it is in the field and shown. Nothing when the option is off.</summary>
+    /// <summary>A character model: it gets a capsule while it is in the field and shown. While a field's pass runs it takes
+    /// every model until the field ends (the field decided at its build; an option turned off mid-map keeps the map's
+    /// occlusion whole, not mixed); between fields the option decides, so a model built before the next build is in it.
+    /// Nothing when the option is off and no pass runs.</summary>
     public static void AddBody(Node3D model)
     {
-        if (model == null || !Enabled) return;
+        if (model == null || (Current == null && !Enabled)) return;
         bodies.RemoveAll(static b => !IsInstanceValid(b.Model));   // freed models never call RemoveBody (not per frame)
         foreach (var b in bodies)
             if (b.Model == model) return;

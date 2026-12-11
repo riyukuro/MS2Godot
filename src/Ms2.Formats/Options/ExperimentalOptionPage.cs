@@ -1,0 +1,174 @@
+namespace Ms2.Formats.Options;
+
+/// <summary>One line of a page of our own (<see cref="IOwnOptionTab"/>), top to bottom: a section header, a section line, a
+/// check box (its <see cref="Name"/> is the control's instance name, its <see cref="Text"/> the label) or a note under the
+/// control before it (a text field named <see cref="Name"/>).</summary>
+public enum OwnRowKind { Header, Line, Check, Note }
+
+public readonly record struct OwnRow(OwnRowKind Kind, string Name, string Text);
+
+/// <summary>A page the client does not have, added to the options dialog as one more entry of its page list with one
+/// category. The movie builds the tab from the dialog's own components (the Graphics tab's header text, section line and
+/// check box) only when the entry is first opened.</summary>
+public interface IOwnOptionTab
+{
+    /// <summary>The page list entry's label.</summary>
+    string Label { get; }
+    /// <summary>The entry's tooltip.</summary>
+    string Tooltip { get; }
+    IReadOnlyList<OwnRow> Rows { get; }
+}
+
+/// <summary>Where the experimental options are kept: the game's own settings (not the client's option file).</summary>
+public interface IExperimentalStore
+{
+    /// <summary>The value in force now.</summary>
+    bool Get(string key);
+    /// <summary>Null when the player may change the value; else the short reason the row shows, greyed.</summary>
+    string Lock(string key);
+    /// <summary>The changed values of the rows the player may change: stored and put in force.</summary>
+    void Save(IReadOnlyList<KeyValuePair<string, bool>> values);
+}
+
+/// <summary>
+/// The Experimental page: our own graphics choices that the client never had, all off by default. Its key comes after
+/// every key of the client's pages, so their order and indices stay the client's; the dialog shows it at the movie index
+/// the host gives it (<see cref="GameOptionDialog.AddOwnPage"/>). The values live in the game's settings
+/// (<see cref="IExperimentalStore"/>); nothing here touches the client's option file. The store is read when the page
+/// is first filled, not when the dialog opens.
+/// </summary>
+public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
+{
+    public const int Key = 17;
+
+    /// <summary>A choice of the page: its settings key, check box, label and the note under it.</summary>
+    public readonly record struct Option(string Key, string Control, string Label, string Note);
+
+    /// <summary>The page's sections and choices, in order.</summary>
+    public static readonly (string Header, Option[] Options)[] Sections =
+    {
+        ("Lighting", new[]
+        {
+            new Option("day_night", "m_dayNight", "Day and night cycle",
+                "Time of day on towns and fields. Applies on the next map."),
+        }),
+        ("Ray tracing", new[]
+        {
+            new Option("path_tracing", "m_pathTracing", "Path tracing",
+                "Traced light, shadows and bounces. Applies after a restart."),
+            new Option("rt_shadows", "m_rtShadows", "Ray traced shadows",
+                "Traced sun shadows. Applies on the next map."),
+            new Option("rt_ao", "m_rtAo", "Ray traced ambient occlusion",
+                "Traced shade in corners. Applies on the next map."),
+        }),
+    };
+
+    static readonly Option[] All = Sections.SelectMany(s => s.Options).ToArray();
+    static readonly OwnRow[] Layout = Sections.SelectMany((s, i) =>
+            (i > 0 ? new[] { new OwnRow(OwnRowKind.Line, null, null) } : Array.Empty<OwnRow>())
+            .Append(new OwnRow(OwnRowKind.Header, null, s.Header))
+            .Concat(s.Options.SelectMany(o => new[]
+            {
+                new OwnRow(OwnRowKind.Check, o.Control, o.Label),
+                new OwnRow(OwnRowKind.Note, NoteName(o.Control), o.Note),
+            })))
+        .ToArray();
+
+    /// <summary>The note field under a check box.</summary>
+    public static string NoteName(string control) => control + "Note";
+
+    readonly IExperimentalStore store;
+    readonly bool[] values = new bool[All.Length], stored = new bool[All.Length];
+    readonly string[] locks = new string[All.Length];
+    bool loaded;
+
+    public ExperimentalOptionPage(IExperimentalStore store) : base(Key, Key) { this.store = store; }
+
+    public string Label => "Experimental";
+    public string Tooltip => "Our own options the original game did not have";
+    public IReadOnlyList<OwnRow> Rows => Layout;
+    public static IReadOnlyList<Option> Options => All;
+
+    /// <summary>The page's value of <paramref name="key"/> (what OK would keep).</summary>
+    public bool Value(string key) { Load(); return values[IndexOf(key)]; }
+    /// <summary>The reason <paramref name="key"/>'s row is greyed, null when it is not.</summary>
+    public string LockOf(string key) { Load(); return locks[IndexOf(key)]; }
+
+    static int IndexOf(string key) => Array.FindIndex(All, o => o.Key == key) is var i and >= 0 ? i
+        : throw new ArgumentException("no experimental option " + key);
+
+    void Load()
+    {
+        if (loaded) return;
+        for (int i = 0; i < All.Length; i++)
+        {
+            stored[i] = values[i] = store.Get(All[i].Key);
+            locks[i] = store.Lock(All[i].Key);
+        }
+        loaded = true;
+    }
+
+    /// <summary>The dialog loads (n 0): the store is read again at the next fill, so a value set elsewhere shows.</summary>
+    public override void Open(int n)
+    {
+        if (n == 0) loaded = false;
+        base.Open(n);
+    }
+
+    public override void FillControls()
+    {
+        Load();
+        for (int i = 0; i < All.Length; i++)
+        {
+            var o = All[i];
+            Tab.SetSelected(o.Control, values[i]);
+            Tab.SetEnabled(o.Control, locks[i] == null);
+            Tab.SetText(NoteName(o.Control), locks[i] ?? o.Note);
+        }
+    }
+
+    public override void ReadControls()
+    {
+        if (!loaded) return;
+        for (int i = 0; i < All.Length; i++)
+            if (locks[i] == null && Tab.IsSelected(All[i].Control) is bool on) values[i] = on;
+    }
+
+    public override int HasChanges()
+    {
+        if (!loaded) return 0;
+        for (int i = 0; i < All.Length; i++)
+            if (values[i] != stored[i]) return 1;
+        return 0;
+    }
+
+    /// <summary>Cancel: the page shows the stored values again.</summary>
+    public override void DropChanges()
+    {
+        if (!loaded) return;
+        Array.Copy(stored, values, values.Length);
+    }
+
+    /// <summary>Reset: every row the player may change goes back to off (the default).</summary>
+    public override void ResetToDefaults()
+    {
+        Load();
+        for (int i = 0; i < All.Length; i++)
+            if (locks[i] == null) values[i] = false;
+        if (Active) FillControls();
+    }
+
+    /// <summary>OK / Apply: the changed rows are stored; unchanged ones are not written.</summary>
+    public override void Save()
+    {
+        base.Save();
+        if (!loaded) return;
+        List<KeyValuePair<string, bool>> changed = null;
+        for (int i = 0; i < All.Length; i++)
+            if (locks[i] == null && values[i] != stored[i])
+                (changed ??= new()).Add(new(All[i].Key, values[i]));
+        if (changed == null) return;
+        store.Save(changed);
+        Array.Copy(values, stored, values.Length);
+    }
+}

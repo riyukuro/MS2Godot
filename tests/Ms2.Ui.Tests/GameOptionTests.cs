@@ -34,6 +34,8 @@ public class GameOptionTests
         public string InvokeString(string m) => Movie.InvokeString(m);
         public void SetApplyEnabled(bool e) { Log.Add("apply " + e); Movie.SetApplyEnabled(e); }
         public void CloseDialog() { Log.Add("close"); Movie.CloseMovie(); }
+        public int AddOwnTab(IOwnOptionTab tab) => Movie.AddOwnTab(tab);
+        public void EnableOwnTab() => Movie.EnableOwnTab();
         public bool IsClosed => Movie == null || Movie.IsClosed;
         public void MessageBox(int id, string tag) => Log.Add($"box {id:x} {tag}");
         public void Notice(int id) => Log.Add($"notice {id:x}");
@@ -45,7 +47,7 @@ public class GameOptionTests
         public bool IsFeatureEnabled(int f) => Features.Contains(f);
         public int BuildNumber => 0;
         public string Locale => "KR";
-        public int SceneId => 0;
+        public int SceneId { get; set; }
         public bool GuideRestricted(int n) => false;
         public bool QuickSlotsBound => true;
         public void SaveGameSettings() => Log.Add("save");
@@ -109,7 +111,7 @@ public class GameOptionTests
         public void SendRideMode(bool d) => Log.Add("ride " + d);
     }
 
-    static (UiHost, Host) Load(int tab, int stageW = 1282, int stageH = 722, Action<Host> setup = null)
+    static (UiHost, Host) Load(int tab, int stageW = 1282, int stageH = 722, Action<Host> setup = null, int scene = 0)
     {
         if (packs == null)
         {
@@ -118,7 +120,7 @@ public class GameOptionTests
             src = TestData.Movies(packs);
             tables = new GameTables(packs, "en");
         }
-        var host = new Host();
+        var host = new Host { SceneId = scene };
         host.Dialog = new GameOptionDialog(host);
         host.Movie = new GameOptionController { Dialog = host.Dialog };
         setup?.Invoke(host);
@@ -221,6 +223,142 @@ public class GameOptionTests
         host.Dialog.Call("OnCloseDialog");
         Assert.That(host.Log, Does.Contain("close"), "nothing changed since the save: the dialog closes");
         Assert.That(host.Dialog.Tab, Is.EqualTo(1), "vfunc_67 resets the tab");
+    }
+
+    /// <summary>The Experimental page's store: the values in force, greyed keys and the saves.</summary>
+    sealed class Store : IExperimentalStore
+    {
+        public readonly Dictionary<string, bool> Values = new();
+        public readonly Dictionary<string, string> Locks = new();
+        public readonly List<string> Saves = new();
+        public int Reads;
+        public bool Get(string key) { Reads++; return Values.GetValueOrDefault(key); }
+        public string Lock(string key) => Locks.GetValueOrDefault(key);
+        public void Save(IReadOnlyList<KeyValuePair<string, bool>> values)
+        {
+            foreach (var (k, v) in values) { Values[k] = v; Saves.Add($"{k}={v}"); }
+        }
+    }
+
+    /// <summary>Our Experimental page is one more page list entry after the client's five (the account group keeps its
+    /// place after it), built from the Graphics tab's header, line and check box only when first opened. Its check boxes
+    /// show the store, a greyed key shows its reason, OK stores only the changed keys, Cancel and Reset behave as the
+    /// client's pages do, and the client's pages keep their indices.</summary>
+    [Test]
+    [GameData]
+    public void ExperimentalPageIsOneMoreEntry()
+    {
+        var store = new Store { Values = { ["rt_ao"] = true }, Locks = { ["path_tracing"] = "Needs an NVIDIA GPU with ray tracing." } };
+        ExperimentalOptionPage page = null;
+        var (h, host) = Load(0, setup: x => x.Dialog.AddOwnPage(page = new ExperimentalOptionPage(store)));
+        var c = host.Movie;
+        var option = h.Get(h.Entity, "m_option");
+        Assert.That(Rt.ToInt32(h.Get(h.Get(option, "dataProvider"), "length")), Is.EqualTo(6), "one more entry");
+        var button = h.Invoke(option, "getButtonAt", 5);
+        Assert.That(Rt.IsNullish(button), Is.False, "the bar draws a button for it");
+        Assert.That(Rt.ToString(h.Get(button, "label")), Is.EqualTo("Experimental"));
+        Assert.That(Rt.IsNullish(h.Invoke(option, "getButtonAt", 4)), Is.False, "the client's buttons stay");
+        var tabs = (AsArray)h.Get(h.Entity, "m_tabInstance");
+        Assert.That(tabs.Items.Select(g => ((AsArray)g).Items.Count), Is.EqualTo(new[] { 5, 1, 1, 4, 1, 1, 1 }));
+        Assert.That(host.Dialog.OwnIndex, Is.EqualTo(13), "after the 12 tabs of the client's entries");
+        Assert.That(c.OwnTab, Is.Null, "nothing built until opened");
+        Assert.That(store.Reads, Is.Zero, "the store is not read until the page fills");
+        Assert.That(host.Dialog.GetPageByIndex(12), Is.SameAs(host.Dialog.Page(14)), "language keeps its index");
+        Assert.That(host.Dialog.GetPageByIndex(14), Is.SameAs(host.Dialog.Page(16)), "the account tab follows ours");
+        Assert.That(host.Dialog.GetPageByIndex(13), Is.SameAs(page));
+
+        void Select(int o)
+        {
+            h.Set(option, "selectedIndex", o);
+            h.Invoke(h.Entity, "onOption", (object)null);
+            for (int i = 0; i < 5; i++) h.Player.Tick();
+        }
+        Select(5);
+        Assert.That(host.Dialog.Tab, Is.EqualTo(13));
+        Assert.That(c.OwnTab, Is.Not.Null, "built on open");
+        Assert.That(page.Active, Is.True, "the tab's OnTabInit reached the page");
+        Assert.That(c.IsSelected("m_dayNight"), Is.False);
+        Assert.That(c.IsSelected("m_rtAo"), Is.True);
+        Assert.That(Rt.ToBoolean(h.Get(h.Invoke(h.Entity, "getTabChild", "m_pathTracing", -1), "enabled")), Is.False, "greyed");
+        Assert.That(c.GetText("m_pathTracingNote"), Is.EqualTo("Needs an NVIDIA GPU with ray tracing."));
+        Assert.That(c.GetText("m_dayNightNote"), Does.Contain("next map"));
+        // every row's label and note fit the tab's width on one line
+        foreach (var o in ExperimentalOptionPage.Options)
+        {
+            var note = h.Invoke(h.Entity, "getTabChild", ExperimentalOptionPage.NoteName(o.Control), -1);
+            Assert.That(Rt.ToNumber(h.Get(note, "textWidth")), Is.LessThan(Rt.ToNumber(h.Get(note, "width")) - 4), o.Key + " note fits");
+            Assert.That(Rt.ToString(h.Get(h.Invoke(h.Entity, "getTabChild", o.Control, -1), "label")), Is.EqualTo(o.Label));
+        }
+
+        // Cancel: the change is dropped, nothing stored
+        c.SetSelected("m_dayNight", true);
+        c.SetSelected("m_pathTracing", true);   // greyed: never read back
+        host.Dialog.Call("OnCloseTab");
+        Assert.That(page.HasChanges(), Is.EqualTo(1));
+        host.Dialog.DropAllChanges();
+        Assert.That(page.Value("day_night"), Is.False);
+        Assert.That(store.Saves, Is.Empty);
+
+        // OK: only the changed key is stored
+        host.Dialog.OpenTab(13);
+        c.SetSelected("m_dayNight", true);
+        c.SetSelected("m_pathTracing", true);
+        Assert.That(c.OnCallback("OnSave", Array.Empty<object>()), Is.True);
+        Assert.That(store.Saves, Is.EqualTo(new[] { "day_night=True" }));
+        Assert.That(host.Log, Does.Contain("save"), "the client's option file is written as before");
+
+        // Reset (this page): the free rows go off, the greyed one keeps its value
+        store.Values["path_tracing"] = true;
+        page.Open(0);
+        host.Dialog.ResetPages(1);
+        Assert.That(c.IsSelected("m_dayNight"), Is.False);
+        Assert.That(c.IsSelected("m_rtAo"), Is.False);
+        Assert.That(page.Value("path_tracing"), Is.True, "a greyed row is not reset");
+        store.Saves.Clear();
+        c.OnCallback("OnSave", Array.Empty<object>());
+        Assert.That(store.Saves, Is.EquivalentTo(new[] { "day_night=False", "rt_ao=False" }));
+
+        // the client's pages still open at their indices
+        Select(1);
+        Assert.That(host.Dialog.Tab, Is.EqualTo(6));
+        Assert.That(c.GetText("m_devicename"), Is.EqualTo("Test GPU"));
+    }
+
+    /// <summary>At login and character select (simple mode) the movie's setLobbyTab keeps only the client's buttons 1, 2
+    /// and 4 usable; our page holds graphics settings like Graphics, so its button stays usable and opens its tab.</summary>
+    [TestCase(0x6200009)]
+    [TestCase(0x620000d)]
+    [GameData]
+    public void ExperimentalPageUsableInSimpleMode(int scene)
+    {
+        var store = new Store();
+        ExperimentalOptionPage page = null;
+        var (h, host) = Load(0, setup: x => x.Dialog.AddOwnPage(page = new ExperimentalOptionPage(store)), scene: scene);
+        Assert.That(host.Dialog.Simple, Is.True);
+        var option = h.Get(h.Entity, "m_option");
+        bool Enabled(int i) => Rt.ToBoolean(h.Get(h.Invoke(option, "getButtonAt", i), "enabled"));
+        Assert.That(Enabled(5), Is.True, "ours stays usable");
+        Assert.That(Enabled(1) && Enabled(2) && Enabled(4), Is.True, "the client's lobby buttons");
+        Assert.That(Enabled(0), Is.False, "the client's own rule still greys the rest");
+        Assert.That(Enabled(3), Is.False);
+        h.Set(option, "selectedIndex", 5);
+        h.Invoke(h.Entity, "onOption", (object)null);
+        for (int i = 0; i < 5; i++) h.Player.Tick();
+        Assert.That(host.Dialog.Tab, Is.EqualTo(host.Dialog.OwnIndex));
+        Assert.That(host.Movie.OwnTab, Is.Not.Null, "built on open");
+        Assert.That(page.Active, Is.True);
+    }
+
+    /// <summary>Without our page the movie and the indices are the client's.</summary>
+    [Test]
+    [GameData]
+    public void NoOwnPageLeavesTheMovie()
+    {
+        var (h, host) = Load(0);
+        Assert.That(Rt.ToInt32(h.Get(h.Get(h.Get(h.Entity, "m_option"), "dataProvider"), "length")), Is.EqualTo(5));
+        Assert.That(((AsArray)h.Get(h.Entity, "m_tabInstance")).Items.Count, Is.EqualTo(6));
+        Assert.That(host.Dialog.OwnIndex, Is.Zero);
+        Assert.That(host.Dialog.GetPageByIndex(13), Is.SameAs(host.Dialog.Page(16)));
     }
 
     /// <summary>The client's shots go Game, Graphics, Sound by the tab buttons (m_option's BUTTON_SELECT, onOption). Apply

@@ -40,6 +40,8 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public string InvokeString(string method) => Movie?.InvokeString(method) ?? "";
     public void SetApplyEnabled(bool enabled) => Movie?.SetApplyEnabled(enabled);
     public void CloseDialog() => Movie?.CloseMovie();
+    public int AddOwnTab(IOwnOptionTab tab) => Movie?.AddOwnTab(tab) ?? 0;
+    public void EnableOwnTab() => Movie?.EnableOwnTab();
     /// <summary>UIDialog::vfunc_55: closed and unloaded (no movie counts as closed).</summary>
     public bool IsClosed => Movie == null || Movie.IsClosed;
 

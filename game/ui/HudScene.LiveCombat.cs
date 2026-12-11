@@ -170,6 +170,7 @@ public partial class HudScene
             case "inventory": return OpenInventoryScripted();
             case "quest": ToggleQuestLog(); return questLogSide is { IsClosed: false };
             case "sysmenu": OpenSystemMenu(); return systemMenu is { IsClosed: false };
+            case "options": OpenGameOption(0); return optionHost?.Movie != null;     // the system menu's options entry, on the page it last showed
             case "achieve": OpenAchieve(); return AchieveOpen;
             case "fame": OpenFamePointBoard(); return FamePointBoardOpen;
             case "dailymission": OpenDailyMission(); return DailyMissionOpen;

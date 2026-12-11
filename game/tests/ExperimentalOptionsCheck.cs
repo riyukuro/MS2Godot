@@ -1,0 +1,300 @@
+using Godot;
+using Ms2.Formats.Options;
+using Ms2.Formats.Pack;
+using Ms2Godot.Flow;
+using Ms2Godot.Ui;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Check on a display (res://tests/experimental_options.tscn, with --options-file, in a user folder of its own: it writes
+/// the [render] keys of user://settings.cfg): our Experimental page of the options dialog. On the login scene it opens the
+/// options dialog as a field opens it (not simple) and checks:
+/// the page list has one more entry, whose tab is built only when it is first opened, from the Graphics tab's parts;
+/// each choice toggled and OK puts it in force (Settings) and in user://settings.cfg, the client's option file stays
+/// byte-same; reopened, the page shows the stored values; a change closed with Cancel (Escape, then Escape on the modified
+/// box) is dropped; Reset gives every row off, which OK stores; path tracing chosen there is for the next start only (the
+/// run keeps its state, the startup file's text carries it); the login scene's own dialog (simple mode) keeps our tab
+/// button usable and a row toggled there is stored; with a store whose device has no ray tracing (and
+/// MS2_DAY_NIGHT set) every such row is greyed with its reason and OK stores none of them.
+/// --eo-shots DIR saves the Graphics and Experimental pages and every client tab with and without our page.
+/// Quits with 0 when all of that holds, else 1. With no Experimental page the check fails.
+/// </summary>
+public partial class ExperimentalOptionsCheck : Node
+{
+    public override void _Ready()
+    {
+        GetTree().Root.Size = new Vector2I(1280, 720);
+        GetTree().Root.CallDeferred(Node.MethodName.AddChild, new ExperimentalOptionsDriver());
+        GameFlow.Start(GetTree());
+    }
+}
+
+/// <summary>The check's driver, at the tree root.</summary>
+public partial class ExperimentalOptionsDriver : Node
+{
+    static readonly string[] Keys = { "day_night", "path_tracing", "rt_shadows", "rt_ao" };
+    string shotDir;
+    int failures;
+    UiAssets assets;
+
+    void Fail(string what) { failures++; GD.Print("experimental options: FAIL " + what); }
+
+    async System.Threading.Tasks.Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+    async System.Threading.Tasks.Task<bool> Until(System.Func<bool> cond, int maxFrames)
+    {
+        for (int i = 0; i < maxFrames; i++) { if (cond()) return true; await Frames(1); }
+        return cond();
+    }
+    GameFlow Flow => GetTree().Root.GetNodeOrNull<GameFlow>("GameFlow");
+
+    void Shot(string name)
+    {
+        if (shotDir == null) return;
+        DirAccess.MakeDirRecursiveAbsolute(shotDir);
+        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shotDir, name));
+    }
+
+    static void Key(Key k)
+    {
+        Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
+    }
+
+    static bool Stored(string key, out bool on)
+    {
+        var cfg = new ConfigFile();
+        on = false;
+        if (cfg.Load(Settings.UserConfig) != Error.Ok || !cfg.HasSectionKey("render", key)) return false;
+        on = cfg.GetValue("render", key).AsBool();
+        return true;
+    }
+
+    static bool InForce(string key) => key switch
+    {
+        "day_night" => Settings.DayNight,
+        "path_tracing" => Settings.PathTracingNextStart,   // the run keeps its own (PathTracingStays)
+        "rt_shadows" => Settings.RtShadows,
+        _ => Settings.RtAo,
+    };
+
+    static string Control(string key) => ExperimentalOptionPage.Options.First(o => o.Key == key).Control;
+
+    static byte[] OptionFile() => System.IO.File.Exists(GameOptions.FilePath) ? System.IO.File.ReadAllBytes(GameOptions.FilePath) : System.Array.Empty<byte>();
+
+    /// <summary>The page list entry <paramref name="option"/> and its category <paramref name="category"/>, as a click on
+    /// them does (GameOptionDialog.onOption / onCategory).</summary>
+    async System.Threading.Tasks.Task Select(FrontEndOptions o, int option, int category = 0)
+    {
+        var h = o.Host.Movie.Host;
+        h.Set(h.Get(h.Entity, "m_option"), "selectedIndex", option);
+        h.Invoke(h.Entity, "onOption", (object)null);
+        if (category > 0)
+        {
+            h.Set(h.Get(h.Entity, "m_category"), "selectedIndex", category);
+            h.Invoke(h.Entity, "onCategory", (object)null);
+        }
+        await Frames(10);
+    }
+
+    async System.Threading.Tasks.Task<FrontEndOptions> OpenDialog(string where, IExperimentalStore store = null, bool page = true, int scene = 0)
+    {
+        var o = new FrontEndOptions(assets, scene, store, page);
+        AddChild(o);
+        o.Open();
+        if (!await Until(() => o is { IsOpen: true, Movie: not null } && o.Host.Movie?.Host?.Entity != null, 600))
+        {
+            Fail($"{where}: the options dialog did not open");
+            return null;
+        }
+        await Frames(30);
+        return o;
+    }
+
+    async System.Threading.Tasks.Task Close(string where, FrontEndOptions o)
+    {
+        Key(Godot.Key.Escape);
+        await Frames(10);
+        if (o.IsOpen && MessageBoxLayer.Instance?.Shown == true) Key(Godot.Key.Escape);   // the modified box: cancel
+        if (!await Until(() => !o.IsOpen && o.Movie == null, 600)) Fail($"{where}: Escape did not close the options dialog");
+        if (MessageBoxLayer.Instance?.Shown == true) Fail($"{where}: a message box stayed open");
+        o.QueueFree();
+        await Frames(5);
+    }
+
+    void CheckStored(string where, IReadOnlyDictionary<string, bool> want)
+    {
+        foreach (var (key, on) in want)
+        {
+            if (InForce(key) != on) Fail($"{where}: {key} in force is {InForce(key)}, not {on}");
+            if (!Stored(key, out bool s) || s != on) Fail($"{where}: settings.cfg [render] {key} is {(Stored(key, out _) ? s.ToString() : "missing")}, not {on}");
+        }
+    }
+
+    void CheckShown(string where, FrontEndOptions o, IReadOnlyDictionary<string, bool> want)
+    {
+        foreach (var (key, on) in want)
+            if (o.Host.Movie.IsSelected(Control(key)) != on) Fail($"{where}: {key} shows {o.Host.Movie.IsSelected(Control(key))}, not {on}");
+    }
+
+    /// <summary>Path tracing chosen in the options is for the next start only: the run keeps the state it started with (off
+    /// here), the startup file's text carries the new value.</summary>
+    void PathTracingStays(string where, bool next)
+    {
+        if (Settings.PathTracing) Fail($"{where}: the run's path tracing changed to on");
+        if (PathTracer.Active) Fail($"{where}: the path tracer turned active in the run");
+        if (Settings.PathTracingNextStart != next) Fail($"{where}: path tracing for the next start is {Settings.PathTracingNextStart}, not {next}");
+        bool line = StartupDisplay.Text(GameOptions.Current.GraphicOption, 1920, 1080).Contains(StartupDisplayFile.PathTracingLine);
+        if (line != next) Fail($"{where}: the startup file text {(line ? "has" : "lacks")} the path tracing line");
+    }
+
+    public override async void _Ready()
+    {
+        var args = OS.GetCmdlineUserArgs();
+        for (int i = 0; i + 1 < args.Length; i++)
+            if (args[i] == "--eo-shots") shotDir = args[i + 1];
+
+        if (!await Until(() => Flow?.Current == GameFlow.State.Login && GetTree().CurrentScene is LoginScene s && s.Controller.Host?.Entity != null, 3000)) { Done("no login scene"); return; }
+        foreach (var k in Keys)
+            if (InForce(k) || Stored(k, out _)) { Done($"{k} is on or stored before the check: run it in a user folder of its own, without MS2_* render variables"); return; }
+        assets = UiAssets.Shared(PackSet.Shared(Settings.DataDir));
+        GameOptions.Save();
+        byte[] optionFile = OptionFile();
+        await Frames(60);
+
+        // the dialog as a field opens it: our entry, the tab not built until opened
+        var o = await OpenDialog("first open");
+        if (o == null) { Done(null); return; }
+        var d = o.Dialog;
+        var c = o.Host.Movie;
+        var h = c.Host;
+        var page = d.Pages.OfType<ExperimentalOptionPage>().FirstOrDefault();
+        if (page == null || d.OwnIndex == 0) { Done("the dialog has no Experimental page"); return; }
+        int entries = Ms2.Avm2.Rt.ToInt32(h.Get(h.Get(h.Get(h.Entity, "m_option"), "dataProvider"), "length"));
+        GD.Print($"experimental options: page list entries {entries}, our tab index {d.OwnIndex}");
+        if (entries != 6) Fail($"the page list has {entries} entries, not 6");
+        if (c.OwnTab != null) Fail("our tab was built before it was opened");
+        await Select(o, 1);
+        Shot("10_graphics.png");
+        await Select(o, 5);
+        Shot("11_experimental.png");
+        if (c.OwnTab == null || !page.Active || d.Tab != d.OwnIndex) { Done($"our tab did not open (built {c.OwnTab != null}, active {page.Active}, tab {d.Tab})"); return; }
+        foreach (var opt in ExperimentalOptionPage.Options)
+        {
+            string lockReason = page.LockOf(opt.Key);
+            GD.Print($"experimental options: {opt.Key} label '{ Ms2.Avm2.Rt.ToString(h.Get(h.Invoke(h.Entity, "getTabChild", opt.Control, -1), "label"))}' note '{c.GetText(ExperimentalOptionPage.NoteName(opt.Control))}' lock '{lockReason}'");
+            if (lockReason != null) Fail($"{opt.Key} is greyed on this machine: {lockReason}");
+        }
+
+        // every choice on, OK
+        var allOn = Keys.ToDictionary(k => k, _ => true);
+        foreach (var k in Keys) c.SetSelected(Control(k), true);
+        c.OnCallback("OnSave", System.Array.Empty<object>());
+        CheckStored("OK", allOn);
+        PathTracingStays("OK", true);
+        if (!OptionFile().SequenceEqual(optionFile)) Fail("OK with only our page changed rewrote the option file with other bytes");
+        await Close("OK", o);
+
+        // reopened: the page shows them; a change closed with Cancel is dropped
+        o = await OpenDialog("reopen");
+        if (o == null) { Done(null); return; }
+        c = o.Host.Movie;
+        await Select(o, 5);
+        CheckShown("reopen", o, allOn);
+        c.SetSelected(Control("rt_shadows"), false);
+        await Close("cancel", o);
+        CheckStored("cancel", allOn);
+
+        // Reset (this page), OK: all off
+        o = await OpenDialog("reset");
+        if (o == null) { Done(null); return; }
+        c = o.Host.Movie;
+        await Select(o, 5);
+        CheckShown("after cancel", o, allOn);
+        o.Dialog.ResetPages(1);
+        var allOff = Keys.ToDictionary(k => k, _ => false);
+        CheckShown("reset", o, allOff);
+        c.OnCallback("OnSave", System.Array.Empty<object>());
+        CheckStored("reset", allOff);
+        PathTracingStays("reset", false);
+        if (!OptionFile().SequenceEqual(optionFile)) Fail("the reset's OK rewrote the option file with other bytes");
+        await Close("reset", o);
+
+        // the login scene's own dialog (simple mode): the client's setLobbyTab keeps only Graphics, Sound and Language
+        // usable; ours holds graphics settings and stays usable too
+        o = await OpenDialog("simple", scene: GameFlow.SceneIdFor(GameFlow.State.Login));
+        if (o == null) { Done(null); return; }
+        c = o.Host.Movie;
+        h = c.Host;
+        if (!o.Dialog.Simple) Fail("simple: the login scene's dialog is not in simple mode");
+        bool ButtonOn(int i) => Ms2.Avm2.Rt.ToBoolean(h.Get(h.Invoke(h.Get(h.Entity, "m_option"), "getButtonAt", i), "enabled"));
+        GD.Print($"experimental options: simple buttons {string.Join(",", Enumerable.Range(0, 6).Select(i => ButtonOn(i) ? "on" : "off"))}");
+        if (!ButtonOn(5)) Fail("simple: our tab button is greyed");
+        if (ButtonOn(0) || ButtonOn(3)) Fail("simple: a client button the lobby greys is usable");
+        await Select(o, 5);
+        Shot("13_experimental_simple.png");
+        if (o.Dialog.Tab != o.Dialog.OwnIndex || !o.Dialog.Pages.OfType<ExperimentalOptionPage>().First().Active) Fail($"simple: our tab did not open (tab {o.Dialog.Tab})");
+        c.SetSelected(Control("rt_shadows"), true);
+        c.OnCallback("OnSave", System.Array.Empty<object>());
+        CheckStored("simple", new Dictionary<string, bool> { ["rt_shadows"] = true });
+        c.SetSelected(Control("rt_shadows"), false);
+        c.OnCallback("OnSave", System.Array.Empty<object>());
+        CheckStored("simple off", allOff);
+        await Close("simple", o);
+
+        // a GPU without ray tracing, day and night set by the environment: every row greyed with its reason
+        System.Environment.SetEnvironmentVariable("MS2_DAY_NIGHT", "0");
+        var store = new ExperimentalOptions { PathTracingDevice = () => false, RayQueryDevice = () => false };
+        o = await OpenDialog("unsupported", store);
+        if (o == null) { Done(null); return; }
+        c = o.Host.Movie;
+        h = c.Host;
+        await Select(o, 5);
+        Shot("12_experimental_greyed.png");
+        var reasons = new Dictionary<string, string>
+        {
+            ["day_night"] = "Set by the environment (MS2_DAY_NIGHT).",
+            ["path_tracing"] = "Needs an NVIDIA GPU with ray tracing.",
+            ["rt_shadows"] = "Needs a GPU with ray queries.",
+            ["rt_ao"] = "Needs a GPU with ray queries.",
+        };
+        foreach (var (k, reason) in reasons)
+        {
+            bool enabled = Ms2.Avm2.Rt.ToBoolean(h.Get(h.Invoke(h.Entity, "getTabChild", Control(k), -1), "enabled"));
+            string note = c.GetText(ExperimentalOptionPage.NoteName(Control(k)));
+            if (enabled) Fail($"unsupported: {k} is not greyed");
+            if (note != reason) Fail($"unsupported: {k} note '{note}', not '{reason}'");
+            c.SetSelected(Control(k), true);
+        }
+        c.OnCallback("OnSave", System.Array.Empty<object>());
+        CheckStored("unsupported", allOff);
+        await Close("unsupported", o);
+        System.Environment.SetEnvironmentVariable("MS2_DAY_NIGHT", null);
+
+        // every client tab with and without our page (shots only; the pictures are compared outside)
+        if (shotDir != null)
+            foreach (bool with in new[] { true, false })
+            {
+                o = await OpenDialog(with ? "tabs with" : "tabs without", page: with);
+                if (o == null) break;
+                h = o.Host.Movie.Host;
+                var groups = (Ms2.Avm2.AsArray)h.Get(h.Entity, "m_tabInstance");
+                for (int g = 0; g < 5; g++)
+                    for (int cat = 0; cat < ((Ms2.Avm2.AsArray)groups.Items[g]).Items.Count; cat++)
+                    {
+                        await Select(o, g, cat);
+                        await Frames(10);
+                        Shot($"tab_{(with ? "with" : "without")}_{g}_{cat}.png");
+                    }
+                await Close("tabs", o);
+            }
+        Done(null);
+    }
+
+    void Done(string fail)
+    {
+        if (fail != null) Fail(fail);
+        GD.Print($"experimental options: {(failures == 0 ? "ok" : "FAIL")}, {failures} failures");
+        GetTree().Quit(failures == 0 ? 0 : 1);
+    }
+}
