@@ -20,6 +20,7 @@ public partial class Field
     double dayNightForced = double.NaN;
     double dayNightWait;
     int dayNightStep = -1;
+    int dayNightBrightness = DayNight.DefaultBrightness;
     DayNight.State dayNightState = DayNight.State.Noon;
     bool serverAmbient, serverSun, serverFog, serverHeightFog, serverBackdrop;
     // the field's own values the cycle starts from
@@ -133,9 +134,11 @@ public partial class Field
         dayNightWait = DayNightPoll;
         double t = double.IsNaN(dayNightForced) ? DayNight.TimeOfDay(DateTime.UtcNow) : dayNightForced;
         int step = DayNight.Step(t);
-        if (step == dayNightStep) return;
+        int brightness = Settings.NightBrightness;
+        if (step == dayNightStep && brightness == dayNightBrightness) return;
         dayNightStep = step;
-        ApplyDayNight(DayNight.At(double.IsNaN(dayNightForced) ? DayNight.TimeOfStep(step) : t));
+        dayNightBrightness = brightness;
+        ApplyDayNight(DayNight.At(double.IsNaN(dayNightForced) ? DayNight.TimeOfStep(step) : t, brightness));
     }
 
     /// <summary>The field camera's default facing as an azimuth (Atan2(z, x) of its forward vector, Godot space): minus the

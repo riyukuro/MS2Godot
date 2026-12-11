@@ -200,6 +200,29 @@ public static class Settings
     }
     static bool? dayNight;
 
+    /// <summary>
+    /// How bright the day and night cycle's night is, 0..100 (Ms2.Formats.World.DayNight.Look): 0 the darker night from
+    /// before the option, 50 the default, 100 the brightest that still reads as night. [render] night_brightness in
+    /// res://local.cfg or user://settings.cfg, MS2_NIGHT_BRIGHTNESS overrides; setting it here changes the running field at
+    /// its next day and night step, <see cref="SaveNightBrightness"/> keeps it.
+    /// </summary>
+    public static int NightBrightness
+    {
+        get => nightBrightness ??= Ms2.Formats.World.DayNight.ParseBrightness(Text("MS2_NIGHT_BRIGHTNESS", "render", "night_brightness"));
+        set => nightBrightness = System.Math.Clamp(value, Ms2.Formats.World.DayNight.DarkestNight, Ms2.Formats.World.DayNight.BrightestNight);
+    }
+    static int? nightBrightness;
+
+    /// <summary>Sets <see cref="NightBrightness"/> and writes it to user://settings.cfg with the other options.</summary>
+    public static Error SaveNightBrightness(int brightness)
+    {
+        NightBrightness = brightness;
+        var cfg = new ConfigFile();
+        cfg.Load(UserConfig);
+        cfg.SetValue("render", "night_brightness", NightBrightness);
+        return cfg.Save(UserConfig);
+    }
+
     static bool Flag(string env, string section, string key, bool otherwise)
     {
         var v = System.Environment.GetEnvironmentVariable(env);
