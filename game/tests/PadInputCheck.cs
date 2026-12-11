@@ -79,6 +79,28 @@ public partial class PadInputDriver : Node
 
     void SetSession(LiveSession ls) => typeof(LiveSession).GetProperty("Instance")!.SetValue(null, ls);
 
+    /// <summary>With a chosen character and the pad option off, the option check the per-frame readers make (the HUD's pad tick,
+    /// each move read) allocates nothing and makes no Godot call: 1000 reads, 0 B.</summary>
+    void OffPathAllocatesNothing()
+    {
+        var prev = Ms2Godot.Flow.Session.Chosen;
+        Ms2Godot.Flow.Session.Chosen = new Ms2.Net.Packets.CharacterEntry
+        {
+            User = new Ms2.Net.Packets.UserBlock { AccountId = 5002, CharacterId = 7002, Name = "pad", Level = 1, JobCode = 10, Gender = 1 },
+        };
+        var stored = GameOptions.GamePad;   // the character's files read here, once
+        bool use = stored.Use;
+        stored.Use = false;
+        bool any = false;
+        long before = System.GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) any |= PadPoll.Enabled || GameOptions.GamePad.Use;
+        long bytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
+        Check(!any, "the pad option read on with the option off");
+        Check(bytes == 0, $"1000 pad option reads with the option off allocated {bytes} B");
+        stored.Use = use;
+        Ms2Godot.Flow.Session.Chosen = prev;
+    }
+
     static bool KeyIdDown(int id) => (bool)typeof(HudScene).GetMethod("KeyIdDown", PrivateStatic)!.Invoke(null, new object[] { id })!;
 
     public override void _Process(double delta)
@@ -228,6 +250,7 @@ public partial class PadInputDriver : Node
                 Check(!PadInput.Shared.CursorMode, "the option off kept the cursor mode");
                 Check(CursorType == MouseCursorController.Hand && CursorUnlocked(),
                     $"the option off after a HUD change left cursor type {CursorType}");
+                OffPathAllocatesNothing();
                 Done();
                 break;
         }
