@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 18:50:11 -0600
+Subject: [PATCH] Forward+: path tracer picks lights by their brightness at the
+ hit
+
+The light picked for a hit's shadow ray was drawn uniformly from up to
+16 random candidates, so with dozens of lights a lamp next to the hit
+was picked as often as a faint one across the scene, and the near lamp's
+light came out as sparse bright speckles.
+
+The pick now keeps a candidate in proportion to its emission luminance
+times its distance falloff at the hit (resampled importance sampling
+over the same candidates), with the matching pdf, so the estimate stays
+unbiased and the same lights get more of the rays where they matter.
+With equal weights the pdf is the old one.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../raytracing/raytracing_lights_inc.glsl     | 39 ++++++++++++++-----
+ 1 file changed, 29 insertions(+), 10 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
+index d3be3349..eb9b2261 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
+@@ -333,8 +333,24 @@ uint lights_directional_count(uint light_count) {
+ 	return count;
+ }
+ 
+-// Mini-batch reservoir selection over rt_light_buffer[first, first + count): draws k
+-// candidates and keeps one valid light uniformly. Returns false if none is valid.
++// What a valid light gives hit_pos before shading and shadows: its emission luminance times the
++// distance falloff (positional lights). Zero exactly where the light can give nothing.
++float lights_select_weight(RTLightData light, vec3 hit_pos) {
++	float weight = dot(light.emission, vec3(0.2126, 0.7152, 0.0722));
++	if (light.type == RT_LIGHT_TYPE_OMNI || light.type == RT_LIGHT_TYPE_SPOT) {
++		vec3 to_l = light.position - hit_pos;
++		LightSample ls;
++		ls.distance_sq = max(dot(to_l, to_l), 1e-10);
++		weight *= lights_get_attenuation(ls, light.inv_max_range, light.attenuation);
++	}
++	return weight;
++}
++
++// Resampled selection over rt_light_buffer[first, first + count): draws k candidates uniformly and keeps
++// one in proportion to lights_select_weight(), so bright and near lights get the shadow rays rather than
++// faint or far ones. r_select_pdf is the RIS estimate's effective pdf, w(picked) * k / (count * sum w):
++// unbiased since the weight is positive wherever the light contributes. Returns false if no candidate
++// can light hit_pos.
+ bool lights_select(vec3 hit_pos, uint first, uint count, uint instance_layers, inout uint rng_state,
+ 		out uint r_idx, out float r_select_pdf) {
+ 	r_idx = first;
+@@ -344,7 +360,8 @@ bool lights_select(vec3 hit_pos, uint first, uint count, uint instance_layers, i
+ 	}
+ 
+ 	const uint k = min(uint(RT_LIGHT_RESERVOIR_SIZE), count);
+-	uint valid_found = 0u;
++	float weight_sum = 0.0;
++	float picked_weight = 0.0;
+ 
+ 	for (uint i = 0u; i < k; i++) {
+ 		uint idx = first + min(uint(rand(rng_state) * float(count)), count - 1u);
+@@ -362,20 +379,22 @@ bool lights_select(vec3 hit_pos, uint first, uint count, uint instance_layers, i
+ 		}
+ 
+ 		if (is_valid) {
+-			valid_found++;
+-			if (rand(rng_state) < 1.0 / float(valid_found)) {
+-				r_idx = idx;
++			float weight = lights_select_weight(test_light, hit_pos);
++			if (weight > 0.0) {
++				weight_sum += weight;
++				if (rand(rng_state) * weight_sum < weight) {
++					r_idx = idx;
++					picked_weight = weight;
++				}
+ 			}
+ 		}
+ 	}
+ 
+-	if (valid_found == 0u) {
++	if (weight_sum <= 0.0) {
+ 		return false;
+ 	}
+ 
+-	// Estimate valid count from sample ratio, PDF = 1/validCount.
+-	float valid_count_estimate = float(count) * (float(valid_found) / float(k));
+-	r_select_pdf = 1.0 / max(valid_count_estimate, 1.0);
++	r_select_pdf = picked_weight * float(k) / (float(count) * weight_sum);
+ 	return true;
+ }
+ 
+-- 
+2.56.1
+
