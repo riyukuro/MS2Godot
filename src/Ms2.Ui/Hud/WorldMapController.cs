@@ -1331,13 +1331,42 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (Table.FindTile(key) is { } n) UpdateAdditionalInfo(n);
     }
 
-    /// <summary>SetFieldSearchInfo (:2359): m_searchInfo.setData(BuildFieldSearch).</summary>
+    /// <summary>SetFieldSearchInfo (:2359): m_searchInfo.setData(BuildFieldSearch): the field's details, or with "Show" on
+    /// its exploration goals (<see cref="MissionSearch"/>). (BuildFieldSearch returns 1 either way, so the client sets an
+    /// empty object for a field it does not know; ours sets nothing then.)</summary>
     void SetFieldSearchInfo(uint id, bool mission)
     {
         if (Host.Child("m_searchInfo") is not { } info) return;
-        // BuildMissionSearch (worldmapmanager.cpp:1403) is not ported; BuildFieldSearch returns 1 either way
-        var o = mission ? new Dictionary<string, object>() : FieldDetails(id);
+        var o = mission ? MissionSearch(id) : FieldDetails(id);
         if (o != null) Host.Invoke(info, "setData", o);
+    }
+
+    /// <summary>
+    /// BuildMissionSearch @0x141b9bf10 (worldmapmanager.cpp:1403): the field's title (s_worldmap_search_map_title with
+    /// its name and level), its fishing spot line, and "mission": one {text} per condition of each of the field's field
+    /// mission quests (GetQuestIdsByMap, GetQuestConditionTexts: every condition's text, with its count suffix), the
+    /// panel's "Exploration Goals" list. Null for a field the table does not know.
+    /// </summary>
+    public Dictionary<string, object> MissionSearch(uint id)
+    {
+        if (Table.FindField(id) is not { } f) return null;
+        var missions = new List<object>();
+        var ids = Missions?.QuestIds((int)id);
+        if (ids != null)
+            foreach (int quest in ids)
+            {
+                var record = MissionState?.Get(quest);
+                var q = Missions.Quest(quest);
+                for (int j = 0; q != null && j < q.Conditions.Length; j++)
+                    missions.Add(new Dictionary<string, object> { ["text"] = Missions.ConditionText(quest, j, record) });
+            }
+        return new Dictionary<string, object>
+        {
+            ["fieldSN"] = id,
+            ["title"] = Fill(Common("s_worldmap_search_map_title"), MapName(id), f.MapLevel),
+            ["fishingSpot"] = FishingSpot(id),
+            ["mission"] = missions,
+        };
     }
 
     /// <summary>NpcDataTableCli (npcdata/*.xml, NpcDataCli::LoadXml): the npcs the search and the field panel list.</summary>
