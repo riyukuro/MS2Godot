@@ -67,6 +67,20 @@ public static class InputBlock
     public static bool RideeKeysBlocked => Active;
 
     /// <summary>
+    /// The interact key's gate, the field scene's read of action 0x493e2: a press in UISceneGamePlay::vfunc_14 (@0x141aca2b0,
+    /// uiscenegame.cpp:1112-1115) and the held key in its HandleDebugHotkeys (@0x141aca870, :1428-1436) run the action key's
+    /// current action (Unk_ActionKeyManager::ActivateCurrentAction / TryActivateCurrentAction) only for a local player that is
+    /// not dead (PCBase::IsDead) and holds no state flag (PCBase::vfunc_63). The scene's key handlers run only while it is the
+    /// current sub scene (0x620001d): the entity manager's key walk skips a scene that is not shown (FUN_1422d1c20,
+    /// uiswfentitymanager.cpp:339), and SetSubScene hides UISceneGamePlay for every other one. So in the cut scene
+    /// (UISceneGameCinematicCutScene, 0x6200041), the npc talk, the beauty shop or the screenshot scene no interactable of any
+    /// kind (npc talk, portal, object, cube, reactor, lift, the others the poll offers) starts by the key; the cut scene's key
+    /// group also holds the move channel (state flag 0x20), the flag term.
+    /// </summary>
+    public static bool InteractKeyRuns(int subScene, bool dead, uint ownStateFlags) =>
+        subScene == SubSceneId.Field && !dead && MoveGate.CanAct(ownStateFlags);
+
+    /// <summary>
     /// CKeyTable::FUN_141431fc0 (@0x141431fc0, keytable.cpp:2620): m_nMode is not 0 (the attack channel of s_keyInput holds it at
     /// 0) and no held input. ExecuteActionKey, the quick slot item keys and FUN_14142bb10 ask it.
     /// </summary>
