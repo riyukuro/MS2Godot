@@ -830,6 +830,7 @@ public sealed partial class RemotePc : IRemotePc
     void TextKeys()
     {
         if (currentName == null) return;
+        if (effectKeySequence != currentName) { effectKeySequence = currentName; EffectKeys.Activated(currentName); }   // PCBase::AnimActivated
         bool cast = currentAct < 0 && States.Cur == RemotePcStates.StateSkill;
         // a ridee's cast reads its keys in time order, as a PC body's (Mount.CastKeys)
         var keys = Mount != null ? cast ? Mount.CastKeys(currentName) : Mount.TextKeys(currentName)
@@ -840,7 +841,13 @@ public sealed partial class RemotePc : IRemotePc
         textKeys.Advance(keys, pos, wrap, ref sink);
     }
 
-    /// <summary>A key of the pass: the ground effects of a step key, the face's emo_ key, a cast's StateSkill key.</summary>
+    /// <summary>The body's effect_ and ani_eff_ keys (PCBase::TextKeyEvent, pcbase.cpp:1009-1031), played on this PC with its
+    /// object kind 3; set by the remote layer. STILL-OPEN: on a mount the keys read are the mount's sequence's, whose effect
+    /// keys are not played here (whether the ridee's keys reach PCBase::TextKeyEvent is not traced).</summary>
+    public readonly PcEffectKeys EffectKeys = new();
+    string effectKeySequence;
+
+    /// <summary>A key of the pass: the ground effects of a step key, an effect key, the face's emo_ key, a cast's StateSkill key.</summary>
     struct KeySink : ITextKeySink
     {
         public RemotePc Pc;
@@ -849,6 +856,7 @@ public sealed partial class RemotePc : IRemotePc
         {
             var pc = Pc;
             if (GroundEffectGate.StepKey(key, pc.States.Cur, ClassPc)) pc.PlayEffects(key);
+            if (pc.Mount == null) pc.EffectKeys.Key(key, pc.currentName);   // effect_ / ani_eff_ (pcbase.cpp:1009-1031)
             pc.FaceTextKey(key);                      // the emo_ keys of the target sequence (pcbase.cpp:1032-1039)
             if (Cast) pc.States.CastTextKey(key, (float)time);
             return true;                              // a key that took the sequence back restarted the reader; the rest go on
@@ -865,6 +873,7 @@ public sealed partial class RemotePc : IRemotePc
         States.SwimTubes.Free();                      // ~StateSwim, ~StateIdle: the kept swim effects stop
         States.FreeStateEffects();                    // ~State (state.h:104): the kept state effects stop
         FreeFace();                                   // ~PCBase: ClearEffects (pcbase.cpp:830)
+        EffectKeys.Clear();                           // ~PCBase: FUN_141679e90 (pcbase.cpp:831)
         DyeCycles = null;
         Anim.AnimationFinished -= OnAnimationFinished;
         if (RideBox != null)

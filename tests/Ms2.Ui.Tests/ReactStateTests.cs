@@ -356,6 +356,56 @@ public class ReactStateTests
     }
 
     [Test]
+    public void ADamageHitLeavesTheReactAndTheInteractionCastsWithoutASend()
+    {
+        // GitHub issue #100. PC::vfunc_33/35 (pc.cpp:921-952): a damage record changes the state or runs the kept state's
+        // vfunc_6; StateInteraction, StateInteractionNpc and StateReact's vfunc_6 is vfunc_59(1), whose vfunc_5 cancels the bar
+        var (st, host, _, r) = Start();
+        var objHost = new LiveInteractObjectsTests.Host();
+        var objects = new LiveInteractObjects(objHost, new InteractObjectTable(new Dictionary<int, InteractObjectRow>
+        {
+            [301] = new() { Id = 301, Type = 1, InteractionDistance = 150, ReactTimeMs = 2000 },
+        }));
+        objects.Attach(new[] { InteractEntity("box-1", 301) });
+        objects.Apply(new InteractObjectMessage { Mode = InteractObjectMessage.ModeState, Name = "box-1", State = 1, Kind = 1 });
+        var npcHost = new LiveInteractNpcTests.Host();
+        var npcs = new LiveInteractNpc(npcHost);
+        npcs.Add(7, LiveInteractNpcTests.Row(), talkable: true, new Ms2.Formats.Model.Vec3(100, 0, 0));
+        var at = new Ms2.Formats.Model.Vec3(0, 0, 0);
+
+        Assert.That(InteractKey.LeaveForHit(objects, npcs, st, null, null), Is.False, "nothing runs, nothing is left");
+
+        objects.Poll(at);
+        Assert.That(objects.Use(at), Is.True);
+        Assert.That(objects.IsCasting, Is.True);
+        Assert.That(InteractKey.LeaveForHit(objects, npcs, st, null, null), Is.True);
+        Assert.That(objects.IsCasting, Is.False, "StateInteraction is left");
+        Assert.That(objHost.CastCancels, Is.EqualTo(1), "its vfunc_5 cancels the bar");
+
+        npcs.Poll(at);
+        Assert.That(npcs.Use(), Is.True);
+        Assert.That(InteractKey.LeaveForHit(objects, npcs, st, null, null), Is.True);
+        Assert.That(npcs.IsCasting, Is.False, "StateInteractionNpc is left");
+        Assert.That(npcHost.Cancels, Is.EqualTo(1));
+
+        st.Begin(ReactState.KindReact, r.Data, "box");
+        Assert.That(InteractKey.LeaveForHit(objects, npcs, st, null, null), Is.True);
+        Assert.That(st.Active, Is.False, "StateReact is left");
+        Assert.That(host.Cancels, Is.EqualTo(1));
+
+        // a finish that comes after the hit sends nothing: the casts are gone
+        npcHost.NowMs += 10_000;
+        objHost.NowMs += 10_000;
+        npcs.Tick(at, false);
+        objects.Tick(at, false);
+        st.OnCastingFinished();
+        st.Tick(new Vector3(100, 0, 0), false);
+        Assert.That(npcHost.Sent, Is.Empty);
+        Assert.That(objHost.Sent, Has.Count.EqualTo(1), "only the start request, never the complete");
+        Assert.That(host.Sent, Is.Empty);
+    }
+
+    [Test]
     public void FindByNameUsesTheNameMap()
     {
         var (f, r) = Field(Vector3.Zero);

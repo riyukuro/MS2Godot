@@ -855,6 +855,7 @@ public partial class FieldContents : Node3D
             LiveInteractTick(playerMs2, player.State != Player.MoveState.Idle);
             if (!pressed) return;
             if (talk != null && talk.Open) { talk.ActionKey(); return; }
+            if (!ActionKeyRuns()) return;   // UISceneGamePlay::vfunc_14 (uiscenegame.cpp:1112-1115): field scene, alive, no state flag
             RunCurrentAction(playerMs2, cubeMode);
             return;
         }
@@ -882,6 +883,11 @@ public partial class FieldContents : Node3D
 
     /// <summary>The action key's current action (m_nCur) as the last poll left it; None offline.</summary>
     public Ms2.Ui.ActionKeyTarget CurrentAction => offline ? Ms2.Ui.ActionKeyTarget.None : actionKeys.Current;
+
+    /// <summary>The interact key's gate (<see cref="Ms2.Ui.InputBlock.InteractKeyRuns"/>): the field scene is the current sub
+    /// scene, the own pc is not dead and holds no state flag. GitHub issue #96.</summary>
+    bool ActionKeyRuns() => Ms2.Ui.InputBlock.InteractKeyRuns(MovieLayerHost.Layers.CurrentSubScene, player.IsDead,
+        Ms2.Ui.InputBlock.OwnStateFlags());
 
     /// <summary>CMouseInteract::vfunc_4 (mouseinteract.cpp:227-234): a mouse pick runs the action key's current action
     /// (Unk_ActionKeyManager::ActivateCurrentAction) as the key does.</summary>

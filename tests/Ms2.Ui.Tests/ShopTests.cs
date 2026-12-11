@@ -790,11 +790,14 @@ public class ShopTests
         var (h, c) = Load(model);
         var sent = new List<IOutPacket>();
         var boxes = new List<MessageBoxData>();
+        var sounds = new List<string>();
         c.Send = sent.Add;
         c.ShowBox = boxes.Add;
+        c.Sound = sounds.Add;
 
         var row = h.Obj(("serialID", 1), ("productType", 0));
         Assert.That(c.OnCallback("OnBuyItem", new object[] { row, 0 }), Is.True);
+        Assert.That(sounds, Is.EqualTo(new[] { "shop_itembuy" }), "SendPurchase, uishopdialog.cpp:2852");
         Assert.That(boxes, Is.Empty, "below ShopBuyConfirmPrice sends directly");
         Assert.That(sent, Has.Count.EqualTo(1));
         Assert.That(sent[0], Is.EqualTo(new ShopBuyRequest(1, 1, 106)));
@@ -957,6 +960,35 @@ public class ShopTests
         Assert.That(c.SendPurchase(1, 0), Is.False);
         Assert.That(c.SendPurchase(1, -2), Is.False);
         Assert.That(sent, Is.Empty);
+    }
+
+    /// <summary>RequestSellItem (@0x141425fc0, itemugcmesh.cpp:1104) plays shop_itemsell after its mode 5 send; a refused sale (a
+    /// summoned pet, no count) plays nothing.</summary>
+    [Test]
+    [GameData]
+    public void SellPlaysShopItemSellAfterItsSend()
+    {
+        Packs();
+        var model = NewModel();
+        var (_, c) = Load(model);
+        var sent = new List<IOutPacket>();
+        var sounds = new List<string>();
+        c.Send = p => { sent.Add(p); sounds.Add("send"); };
+        c.Sound = sounds.Add;
+        c.SystemNotice = _ => { };
+        var item = Item.Create(model.Tables.Items, 11300001, 1);
+        item.Uid = 5001; item.Count = 3;
+
+        c.IsSummonedPet = uid => uid == 5001;
+        Assert.That(c.RequestSellItem(item, 3), Is.False);
+        c.IsSummonedPet = _ => false;
+        Assert.That(c.RequestSellItem(item, 0), Is.False);
+        Assert.That(sounds, Is.Empty);
+
+        Assert.That(c.RequestSellItem(item, 3), Is.True);
+        Assert.That(sent, Is.EqualTo(new[] { new ShopSellRequest(5001, 3) }));
+        Assert.That(sounds, Is.EqualTo(new[] { "send", ShopController.SellSound }));
+        Assert.That(ShopController.SellSound, Is.EqualTo("shop_itemsell"));
     }
 
     [Test]
@@ -1353,8 +1385,10 @@ public class ShopTests
         var (h, c) = Load(model);
         var sent = new List<IOutPacket>();
         var notices = new List<string>();
+        var sounds = new List<string>();
         c.Send = sent.Add;
         c.SystemNotice = notices.Add;
+        c.Sound = sounds.Add;
 
         // Cmd 6 (RepurchaseStart, 1 item) + Cmd 7 (RepurchaseAdd, price 1200)
         c.OnShopPacket(ShopPacket.Read(new Maple2.PacketLib.Tools.ByteReader(ShopPacket.WriteRepurchaseStart(1))));
@@ -1380,6 +1414,7 @@ public class ShopTests
         model.Player.Mesos = 2_000;
         Assert.That(c.OnCallback("OnBuyItem", new object[] { row, 0 }), Is.True);
         Assert.That(sent, Is.EqualTo(new[] { new ShopRepurchaseRequest(77) }));
+        Assert.That(sounds, Is.EqualTo(new[] { "shop_itembuy" }), "RequestRepurchase, uishopdialog.cpp:2830; the refused one plays nothing");
         Assert.That(c.ShopEnabled, Is.False);
         Assert.That(model.Player.Mesos, Is.EqualTo(2_000), "mesos unchanged until server answers");
 

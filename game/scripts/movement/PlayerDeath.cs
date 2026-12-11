@@ -138,6 +138,10 @@ public partial class Player
     /// <summary>The hide reason of the field's HideMyPC property (field property 3).</summary>
     public const int HideReasonField = 1;
 
+    /// <summary>PCBase::IsDead: <see cref="DeadFlag"/> outside StateRevival (OnRevival clears it before entering 0x18,
+    /// scenestategame.cpp:7397-7401), or StateDead.</summary>
+    public bool IsDead => (DeadFlag && State != MoveState.Revival) || State == MoveState.Dead;
+
     /// <summary>UIHudEntity::Entity::vfunc_8 (uihudentity.cpp:195-213, called with IsDead from UINameTag::Entity::vfunc_8,
     /// uinametag.cpp:320-334): StateObserver (0x3f) always hides the name tag even while dead; otherwise a living body hidden
     /// by vfunc_23(1) (without a visible ridee) or buff-hidden (FUN_141674bc0) hides its name tag while a dead one keeps it.
@@ -145,7 +149,7 @@ public partial class Player
     /// even while DeadFlag is still waiting on the HP PlayerStat.</summary>
     public bool HidesNameTag => Ms2.Ui.Hud.PcNameTagRules.Hidden(
         ClientStateId,
-        (DeadFlag && State != MoveState.Revival) || State == MoveState.Dead,
+        IsDead,
         Visual is { Visible: false } && Mount?.Visual is not { Visible: true },
         BuffHidden);
 

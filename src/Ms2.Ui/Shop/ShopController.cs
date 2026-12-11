@@ -94,7 +94,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
     public Action CloseBox = Hud.MessageBoxQueue.Next;
     /// <summary>FUN_14151f820: the current modal message box (defaults to <see cref="Hud.MessageBoxQueue.Current"/>).</summary>
     public Func<Hud.MessageBoxData> CurrentBox = Hud.MessageBoxQueue.Current;
-    /// <summary>PlaySystemSound (shop_itembuy, shop_reset, system_notice_error_warningBag).</summary>
+    /// <summary>PlaySystemSound (shop_itembuy, shop_itemsell, shop_reset, system_notice_error_warningBag).</summary>
     public Action<string> Sound;
     /// <summary>The local player's equipment record (MyPC) for compare tooltips (vfunc_49, uishopdialog.cpp:1303).</summary>
     public Func<PcInfo> Wearer;
@@ -2230,6 +2230,9 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         return true;
     }
 
+    /// <summary>s_strShopItemSell (itemugcmesh.cpp:67): the system sound of a sell request.</summary>
+    public const string SellSound = "shop_itemsell";
+
     /// <summary>UIShopDialog::SendPurchase (@0x141b00060, uishopdialog.cpp:2837): checks quantity &gt; 0, product existence
     /// and currency, then sends Outbound 0x28 mode 4 (serial, quantity, shopId) and plays shop_itembuy.</summary>
     public bool SendPurchase(int serial, int quantity)
@@ -2314,8 +2317,9 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         else if (CanSellItem(item)) RequestSellItem(item, (int)item.Count);
     }
 
-    /// <summary>RequestSellItem (@0x141425fc0, itemugcmesh.cpp:1084): checks count &gt; 0 and summoned pet (notice
-    /// s_err_cannot_sell_petitem_summon), then sends Outbound 0x28 mode 5 (itemUid, count).</summary>
+    /// <summary>RequestSellItem (@0x141425fc0, itemugcmesh.cpp:1084-1107): checks count &gt; 0 and summoned pet (notice
+    /// s_err_cannot_sell_petitem_summon), then sends Outbound 0x28 mode 5 (itemUid, count) and plays shop_itemsell
+    /// (:1104, PlaySystemSound of s_strShopItemSell), as the buy and the buyback play shop_itembuy after their send.</summary>
     public bool RequestSellItem(Item item, int count)
     {
         if (item == null || count <= 0) return false;
@@ -2325,6 +2329,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
             return false;
         }
         Send?.Invoke(new ShopSellRequest(item.Uid, count));
+        Sound?.Invoke(SellSound);
         return true;
     }
 
