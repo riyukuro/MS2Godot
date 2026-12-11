@@ -5564,6 +5564,7 @@ public partial class HudScene : Node, IUiStageHost
         c.ItemUseError = item => itemUse?.Error(item) ?? 0;
         c.OpenDialog = id => { if (id == VipDialogController.UiId) OpenVip(); else GD.Print($"inventory: dialog 0x{id:x} is not in this HUD"); };
         c.FieldIsTutorial = FieldHasTutorial;
+        c.SetCursor = t => MouseCursorLayer.Cursor?.ChangeType(t);                                // GetMouseCursor(6)->ChangeType
         c.AddToQuickSlot = item => playerInfo?.AddItemFromBag(item);                           // InvenSlot::vfunc_14 case 7
         c.FindMyInfoDialog = () => myInfo is { IsClosed: false } ? myInfo : null;                // case 12: FindMyInfoDialog(0x2711)
         c.IsQuestRewarded = id => live?.Quests.Get(id)?.State == 2;

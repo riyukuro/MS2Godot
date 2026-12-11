@@ -87,6 +87,9 @@ public sealed class UiHost
             Controller.PlayOpenSound();                             // (:587) the open sound
         }
         if (!Player.Start()) return false;
+        // Main.addedToStage's last step, m_mouseCursor = new DelegateMouseCursor(stage): for a movie in main.gfx's layers, not
+        // the tooltip and mouse cursor movies of their own. Made after the document class here, before it in the client
+        if (Player.InGame && Controller.LoadLayer >= 0) RT.Guard("DelegateMouseCursor " + Id, () => CursorDelegate.Listen(Player));
         Mark?.Invoke("as-construct");
         // The client's Loader path: MovieRoot::ProcessLoadQueueEntry (sfr_as3_18.cpp:8483-8508) queues the INIT / COMPLETE events
         // on AL_Manual; FrameCounter::AdvanceFrame (sfr_as3_16z.cpp:240) requeues them behind the loaded movie's frame-1 script, and
