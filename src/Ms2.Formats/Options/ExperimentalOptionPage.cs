@@ -28,6 +28,9 @@ public interface IExperimentalStore
     string Lock(string key);
     /// <summary>The changed values of the rows the player may change: stored and put in force.</summary>
     void Save(IReadOnlyList<KeyValuePair<string, bool>> values);
+    /// <summary>Whether the page has a row for <paramref name="key"/> at all (a choice that needs something the player adds,
+    /// such as the denoiser plugin, has none without it). Asked once, as the page is made.</summary>
+    bool Shown(string key) => true;
 }
 
 /// <summary>
@@ -65,6 +68,10 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
                 "Traced sun shadows. Applies on the next map."),
             new Option("rt_ao", "m_rtAo", "Ray traced ambient occlusion",
                 "Traced shade in corners. Applies on the next map."),
+            new Option("pt_ray_reconstruction", "m_ptRayReconstruction", "DLSS Ray Reconstruction",
+                "Your plugin denoises the trace. Applies on the next map."),
+            new Option("pt_rr_upscale", "m_ptRrUpscale", "Ray Reconstruction upscaling",
+                "Traces at half resolution. Applies on the next map."),
         }),
     };
 
@@ -84,17 +91,22 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
         return all;
     }
 
-    /// <summary>Per section: a line before every section but the first, its header, then a check box and its note per choice.</summary>
-    static OwnRow[] BuildLayout()
+    /// <summary>Per section: a line before every section but the first, its header, then a check box and its note per choice
+    /// (per shown choice when <paramref name="shown"/> is given, indexed as <see cref="All"/>).</summary>
+    static OwnRow[] BuildLayout(bool[] shown = null)
     {
-        var rows = new OwnRow[2 * Sections.Length - 1 + 2 * All.Length];
-        int n = 0;
+        int count = 0;
+        for (int i = 0; i < All.Length; i++)
+            if (shown == null || shown[i]) count++;
+        var rows = new OwnRow[2 * Sections.Length - 1 + 2 * count];
+        int n = 0, k = 0;
         for (int i = 0; i < Sections.Length; i++)
         {
             if (i > 0) rows[n++] = new OwnRow(OwnRowKind.Line, null, null);
             rows[n++] = new OwnRow(OwnRowKind.Header, null, Sections[i].Header);
             foreach (var o in Sections[i].Options)
             {
+                if (shown != null && !shown[k++]) continue;
                 rows[n++] = new OwnRow(OwnRowKind.Check, o.Control, o.Label);
                 rows[n++] = new OwnRow(OwnRowKind.Note, NoteName(o.Control), o.Note);
             }
@@ -106,16 +118,26 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
     public static string NoteName(string control) => control + "Note";
 
     readonly IExperimentalStore store;
-    readonly bool[] values = new bool[All.Length], stored = new bool[All.Length];
+    readonly bool[] values = new bool[All.Length], stored = new bool[All.Length], shown = new bool[All.Length];
     readonly string[] locks = new string[All.Length];
+    readonly OwnRow[] layout;
     bool loaded;
 
-    public ExperimentalOptionPage(IExperimentalStore store) : base(Key, Key) { this.store = store; }
+    public ExperimentalOptionPage(IExperimentalStore store) : base(Key, Key)
+    {
+        this.store = store;
+        bool all = true;
+        for (int i = 0; i < All.Length; i++) all &= shown[i] = store.Shown(All[i].Key);
+        layout = all ? Layout : BuildLayout(shown);
+    }
 
     public string Label => "Experimental";
     public string Tooltip => "Our own options the original game did not have";
-    public IReadOnlyList<OwnRow> Rows => Layout;
+    public IReadOnlyList<OwnRow> Rows => layout;
+    /// <summary>Every choice of the page, shown or not.</summary>
     public static IReadOnlyList<Option> Options => All;
+    /// <summary>Whether this page has a row for <paramref name="key"/> (<see cref="IExperimentalStore.Shown"/>).</summary>
+    public bool Has(string key) => shown[IndexOf(key)];
 
     /// <summary>The page's value of <paramref name="key"/> (what OK would keep).</summary>
     public bool Value(string key) { Load(); return values[IndexOf(key)]; }
@@ -134,6 +156,7 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
         if (loaded) return;
         for (int i = 0; i < All.Length; i++)
         {
+            if (!shown[i]) continue;   // no row: never read, never written
             stored[i] = values[i] = store.Get(All[i].Key);
             locks[i] = store.Lock(All[i].Key);
         }
@@ -152,6 +175,7 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
         Load();
         for (int i = 0; i < All.Length; i++)
         {
+            if (!shown[i]) continue;
             var o = All[i];
             Tab.SetSelected(o.Control, values[i]);
             Tab.SetEnabled(o.Control, locks[i] == null);
@@ -163,7 +187,7 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
     {
         if (!loaded) return;
         for (int i = 0; i < All.Length; i++)
-            if (locks[i] == null && Tab.IsSelected(All[i].Control) is bool on) values[i] = on;
+            if (shown[i] && locks[i] == null && Tab.IsSelected(All[i].Control) is bool on) values[i] = on;
     }
 
     public override int HasChanges()

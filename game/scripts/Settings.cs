@@ -161,6 +161,32 @@ public static class Settings
     static bool? pathTracingNext;
 
     /// <summary>
+    /// DLSS Ray Reconstruction as the path tracer's denoiser (<see cref="PathTracer.DenoiserFor"/>): only with the denoiser
+    /// plugin the player builds and adds (the engine reports it ready) and <see cref="PathTracing"/> on. Off by default;
+    /// MS2_PT_RAY_RECONSTRUCTION=1, or [render] pt_ray_reconstruction=true in res://local.cfg or user://settings.cfg, turns
+    /// it on. Each field reads it as it turns the tracer on.
+    /// </summary>
+    public static bool PtRayReconstruction
+    {
+        get => ptRayReconstruction ??= RenderFlag("pt_ray_reconstruction", false);
+        set => ptRayReconstruction = value;
+    }
+    static bool? ptRayReconstruction;
+
+    /// <summary>
+    /// With <see cref="PtRayReconstruction"/> in force: the path tracer traces at half the resolution and Ray
+    /// Reconstruction upscales (the plugin must report the upscale mode). Off by default; MS2_PT_RR_UPSCALE=1, or [render]
+    /// pt_rr_upscale=true in res://local.cfg or user://settings.cfg, turns it on. Each field reads it as it turns the
+    /// tracer on.
+    /// </summary>
+    public static bool PtRrUpscale
+    {
+        get => ptRrUpscale ??= RenderFlag("pt_rr_upscale", false);
+        set => ptRrUpscale = value;
+    }
+    static bool? ptRrUpscale;
+
+    /// <summary>
     /// The anisotropic filtering of the world's textures (the root viewport's level; the field shaders sample with the
     /// anisotropic filter): [render] anisotropic = 0 (off), 2, 4, 8 or 16 in res://local.cfg or user://settings.cfg, or
     /// MS2_ANISOTROPIC (a trailing x and any case are accepted: 16x, Off); 4 (the engine's own level) otherwise, and an
@@ -293,6 +319,8 @@ public static class Settings
         "rt_shadows" => "MS2_RT_SHADOWS",
         "rt_ao" => "MS2_RT_AO",
         "fsr" => "MS2_FSR",
+        "pt_ray_reconstruction" => "MS2_PT_RAY_RECONSTRUCTION",
+        "pt_rr_upscale" => "MS2_PT_RR_UPSCALE",
         "baked_npc_animation" => "MS2_ANIM_BAKE",
         _ => null,
     };

@@ -10,7 +10,8 @@ namespace Ms2Godot.Ui;
 /// ray tracing row on a GPU that cannot run it. OK writes only the changed keys to user://settings.cfg and puts them in
 /// force through Settings' setters: the fields read them as they load. Path tracing is for the next start only: the
 /// value goes into the startup file when the options save (StartupDisplay) and the running game keeps the state it
-/// started with (Settings.PathTracingNextStart).
+/// started with (Settings.PathTracingNextStart). The Ray Reconstruction rows exist only when the engine reports the
+/// player's denoiser plugin ready (and, for upscaling, its upscale mode).
 /// </summary>
 public sealed class ExperimentalOptions : IExperimentalStore
 {
@@ -19,6 +20,10 @@ public sealed class ExperimentalOptions : IExperimentalStore
     public Func<bool> PathTracingDevice = PathTracingDeviceOk;
     /// <summary>The GPU has ray queries (the RT shadow and AO passes' test).</summary>
     public Func<bool> RayQueryDevice = RtSunShadow.DeviceHasRayQuery;
+    /// <summary>The engine's denoiser plugin as it reported at start (PathTracer.Denoiser).</summary>
+    public Func<PathTracer.DenoiserPlugin> Plugin = PluginStatus;
+
+    static PathTracer.DenoiserPlugin PluginStatus() => PathTracer.Denoiser;
 
     // a method, not a lambda in the field's initializer: the lambda's compiler-made class was compiled when the
     // dialog first opened and made this store, before the probe is ever asked
@@ -32,6 +37,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "rt_shadows" => Settings.RtShadows,
         "rt_ao" => Settings.RtAo,
         "fsr" => FsrScaling.IsOn(Settings.Fsr),
+        "pt_ray_reconstruction" => Settings.PtRayReconstruction,
+        "pt_rr_upscale" => Settings.PtRrUpscale,
         _ => throw new ArgumentException("no experimental option " + key),
     };
 
@@ -47,6 +54,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 if (on != FsrScaling.IsOn(Settings.Fsr)) Settings.Fsr = on ? FsrScaling.Quality : FsrScaling.Off;
                 RendererSettings.ApplyFsr();   // live: the viewport reallocates at the next frame
                 break;
+            case "pt_ray_reconstruction": Settings.PtRayReconstruction = on; break;
+            case "pt_rr_upscale": Settings.PtRrUpscale = on; break;
         }
     }
 
@@ -65,6 +74,13 @@ public sealed class ExperimentalOptions : IExperimentalStore
             _ => null,
         };
     }
+
+    public bool Shown(string key) => key switch
+    {
+        "pt_ray_reconstruction" => Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true },
+        "pt_rr_upscale" => Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true, Upscale: true },
+        _ => true,
+    };
 
     public void Save(IReadOnlyList<KeyValuePair<string, bool>> values)
     {

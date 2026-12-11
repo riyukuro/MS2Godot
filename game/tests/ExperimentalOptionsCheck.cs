@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// box) is dropped; Reset gives every row off, which OK stores; path tracing chosen there is for the next start only (the
 /// run keeps its state, the startup file's text carries it); the login scene's own dialog (simple mode) keeps our tab
 /// button usable and a row toggled there is stored; with a store whose device has no ray tracing (and
-/// MS2_DAY_NIGHT set) every such row is greyed with its reason and OK stores none of them.
+/// MS2_DAY_NIGHT set) every such row is greyed with its reason and OK stores none of them; without a denoiser plugin
+/// the Ray Reconstruction rows are left out.
 /// --eo-shots DIR saves the Graphics and Experimental pages and every client tab with and without our page.
 /// Quits with 0 when all of that holds, else 1. With no Experimental page the check fails.
 /// </summary>
@@ -193,8 +194,12 @@ public partial class ExperimentalOptionsDriver : Node
         await Select(o, 5);
         Shot("11_experimental.png");
         if (c.OwnTab == null || !page.Active || d.Tab != d.OwnIndex) { Done($"our tab did not open (built {c.OwnTab != null}, active {page.Active}, tab {d.Tab})"); return; }
+        bool rrPlugin = PathTracer.RayReconstructionReady;
+        foreach (var key in new[] { "pt_ray_reconstruction", "pt_rr_upscale" })
+            if (page.Has(key) && !rrPlugin) Fail($"{key} has a row without a denoiser plugin");
         foreach (var opt in ExperimentalOptionPage.Options)
         {
+            if (!page.Has(opt.Key)) continue;
             string lockReason = page.LockOf(opt.Key);
             GD.Print($"experimental options: {opt.Key} label '{ Ms2.Avm2.Rt.ToString(h.Get(h.Invoke(h.Entity, "getTabChild", opt.Control, -1), "label"))}' note '{c.GetText(ExperimentalOptionPage.NoteName(opt.Control))}' lock '{lockReason}'");
             if (lockReason != null) Fail($"{opt.Key} is greyed on this machine: {lockReason}");
