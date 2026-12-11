@@ -94,6 +94,29 @@ public class NightLampsTests
     }
 
     [Test]
+    public void TracedLightsEveryLampWithoutItsOwnLightPastTheCap()
+    {
+        // the path tracer's form: the same rule as the raster's (a lamp a field light reaches gets none), without the cap
+        var set = FieldLightSet.Read(new[] { Point("0, 0, 300", "250") });
+        var many = Enumerable.Range(0, 40).Select(i => Lamp(1000 * i)).ToArray();
+        var traced = NightLamps.Traced(set, many);
+        Assert.That(traced, Has.Count.EqualTo(39));
+        Assert.That(traced.Select(l => l.Head.X), Has.No.Member(0.0));
+        Assert.That(set.Lights, Has.Count.EqualTo(1), "the field's set is left as it was");
+        int cap = NightLamps.CapFor(set);
+        Assert.That(cap, Is.LessThan(39));
+        Assert.That(NightLamps.Add(set, many), Is.EqualTo(cap), "the raster's set keeps its cap");
+        Assert.That(NightLamps.Traced(set, many), Has.Count.EqualTo(39), "the raster's night lamps are no field light of their own");
+    }
+
+    [Test]
+    public void OnlyAGlowingObjectLightsByDay()
+    {
+        Assert.That(Lamp(0).DayLit, Is.False);
+        Assert.That(new NightLamps.Lamp(new Vec3(0, 0, 0), 300, new[] { 1f, 0.5f, 0.2f }).DayLit, Is.True);
+    }
+
+    [Test]
     public void GlowRangeFollowsTheSizeWithinBounds()
     {
         Assert.That(NightLamps.RangeForSize(10), Is.EqualTo(NightLamps.MinGlowRange));

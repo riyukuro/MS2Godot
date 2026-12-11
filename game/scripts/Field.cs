@@ -308,12 +308,15 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             if (AfterPrepStart is { } afterPrep) { AfterPrepStart = null; afterPrep(fb, builder); }
 #endif
             // the day and night cycle's night lamp lights: only with the option on and on a field the cycle runs on (after the
-            // taxi swap: a closed station's sign gives none); before the build, the models taken from the prep's workers
-            if (dayNightHere)
+            // taxi swap: a closed station's sign gives none); before the build, the models taken from the prep's workers. The
+            // path tracer's lights of the glowing objects come from the same pass, only with it on (ptLamps)
+            bool traced = PathTracer.Active;
+            if (dayNightHere || traced)
             {
                 foreach (var _ in fb.AddNightLamps(map.Entities)) await Budget();
                 GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
             }
+            ptLamps = traced ? Ms2.Formats.World.NightLamps.Traced(fb.Lights, fb.Lamps) : null;
             foreach (var _ in fb.BuildSteps(map)) await Budget();
         }
         finally { fb.EndPrep(); }

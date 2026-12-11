@@ -6,8 +6,9 @@ namespace Ms2Godot;
 /// The field under the path tracer (<see cref="Settings.PathTracing"/>, off by default; <see cref="PathTracer"/>). The traced
 /// forms of field_lit and character_lit output linear albedo and emission, and the lights the raster shaders evaluate
 /// themselves become Godot lights the tracer samples: the sun (its DirectionalLight3D), the ambient as a sky the rays miss
-/// into, and the point and spot rows (<see cref="FieldLights.Mirror"/>). So the lighting changes (bounced light, soft sun
-/// shadows, lamps casting shadows) while the textures, palette, effects, fog, bloom and HUD stay the field's own: the
+/// into, the point and spot rows (<see cref="FieldLights.Mirror"/>), and one light per lamp and glowing object
+/// (<see cref="Ms2.Formats.World.NightLamps.Traced"/>, day and night: a sign's glow lights what is around it). So the
+/// lighting changes (bounced light, soft sun shadows, lamps casting shadows) while the textures, palette, effects, fog, bloom and HUD stay the field's own: the
 /// blended surfaces and effects draw rasterized over the trace as without it, <see cref="PtEncode"/> turns the traced buffer
 /// back into gamma values and adds the client's fog, and the bloom, glow, outline and shimmer passes run unchanged.
 /// The characters' camera-locked key and rim stay analytic (character_lit's traced form puts them in the emission), so
@@ -23,6 +24,10 @@ public partial class Field
     const string TransparencyLayers = "rendering/pathtracing/max_transparency_layers";
 
     PtDriver pt;
+
+    /// <summary>The lamps and glowing objects the path tracer lights (NightLamps.Traced), gathered as the field loads with it
+    /// on; null with it off.</summary>
+    System.Collections.Generic.List<Ms2.Formats.World.NightLamps.Lamp> ptLamps;
 
     /// <summary>Turns the path tracer on or off for this field (the field build when <see cref="PathTracer.Active"/>; the
     /// probe's toggles). The lights and sky switch once the traced shaders are built: the engine rasterizes the frames before.</summary>
@@ -118,6 +123,8 @@ void sky() {
         ShaderMaterial sky;
         Node3D lights;
         readonly FieldLights.Copies lightCopies = new();
+        Light3D[] lampNodes;
+        float[] lampDims;
         bool lit;
         int lightsVersion = -1;
         // the inputs the sun and sky were last fitted from
@@ -193,11 +200,20 @@ void sky() {
             litFrom = from;
         }
 
-        /// <summary>The field's and effect lights' Godot copies follow the published rows (changed slots only).</summary>
+        /// <summary>The field's and effect lights' Godot copies follow the published rows (changed slots only), and the
+        /// lamps' and glowing objects' lights the night share and light scale (all of them: the capped night lamp rows
+        /// stay dark).</summary>
         void Mirror()
         {
             if (lights == null) field.AddChild(lights = new Node3D { Name = "PathTracedLights" });
-            FieldLights.Mirror(lights, lightCopies);
+            var lamps = field.ptLamps;
+            FieldLights.Mirror(lights, lightCopies, lamps != null);
+            if (lamps != null)
+            {
+                lampNodes ??= new Light3D[lamps.Count];
+                lampDims ??= new float[lamps.Count];
+                FieldLights.MirrorLamps(lights, lamps, lampNodes, lampDims);
+            }
             lightsVersion = FieldLights.Version;
         }
 

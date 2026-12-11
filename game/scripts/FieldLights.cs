@@ -208,18 +208,21 @@ public static class FieldLights
     /// by Godot's d^-decay through the distances where the client's falls to 0.5 and 0.05. The flat core inside the knee
     /// (max(1, ...)) has no Godot form. The slots are stable (the field's lights first, then the effect lights' slots), so
     /// a slot's node is kept and set again when its rows change (an effect light's dimmer, a rescale), made when the slot
-    /// lights up and freed when it goes dark. Returns how many nodes it made.</summary>
-    public static int Mirror(Node parent, Copies copies)
+    /// lights up and freed when it goes dark. With <paramref name="ownLamps"/> the night lamp rows (FieldLight.Night) stay
+    /// dark: the caller lights every lamp itself (<see cref="MirrorLamps"/>). Returns how many nodes it made.</summary>
+    public static int Mirror(Node parent, Copies copies, bool ownLamps = false)
     {
         const int w = MaxLights;
         int made = 0;
+        int nightTop = ownLamps && current != null ? Math.Min(current.Lights.Count, w) : 0;
         for (int i = 0; i < w; i++)
         {
             float R(int row, int c) => data[(row * w + i) * 4 + c];
             float r = R(1, 0), g = R(1, 1), b = R(1, 2);
             float maxc = Math.Max(r, Math.Max(g, b));
             ref var node = ref copies.Nodes[i];
-            if (i >= published || maxc <= 1e-4f)
+            // the night lamp rows stay dark when the caller lights the lamps itself (MirrorLamps: all of them, not the capped few)
+            if (i >= published || maxc <= 1e-4f || i < nightTop && current.Lights[i].Night)
             {
                 if (node != null) { node.QueueFree(); node = null; }
                 continue;
@@ -233,55 +236,91 @@ public static class FieldLights
                 continue;
             }
             copies.Keep(i);
-            float C = R(1, 3), L = R(2, 3), Q = R(3, 3);
-            double D(double x)   // the distance where 1 / max(1, C + L d + Q d^2) = x
-            {
-                double t = 1 / x - C;
-                if (t <= 0) return 0;
-                if (Q > 1e-12) return (-L + Math.Sqrt(L * (double)L + 4 * Q * t)) / (2 * Q);
-                if (L > 1e-12) return t / L;
-                return double.PositiveInfinity;
-            }
-            double lin = Math.Pow(maxc, 2.2);
-            double d1 = D(0.5), d2 = D(0.05), decay, energy;
-            if (double.IsInfinity(d2) || d2 <= 0) { decay = 0; energy = lin * Math.Pow(1 / Math.Max(1, C), 2.2); d2 = 5000; }
-            else
-            {
-                if (d1 < 1) d1 = Math.Max(1, d2 * 0.1);
-                decay = Math.Log(Math.Pow(0.5, 2.2) / Math.Pow(0.05, 2.2)) / Math.Log(d2 / d1);
-                energy = lin * Math.Pow(0.5, 2.2) * Math.Pow(d1, decay);
-            }
-            double range = Math.Clamp(decay > 0 ? Math.Pow(energy * 512, 1 / decay) : d2 * 4, 50, 20000);
-            var pos = new Vector3(R(0, 0), R(0, 1), R(0, 2));
             bool spot = ((int)R(0, 3) & 1) != 0;
-            if (node != null && (node is SpotLight3D) != spot) { node.QueueFree(); node = null; }
-            if (node == null)
-            {
-                node = spot ? new SpotLight3D { SpotAngleAttenuation = 1f } : new OmniLight3D();
-                node.LightSize = 10f;
-                parent.AddChild(node);
-                made++;
-            }
-            if (node is SpotLight3D s)
-            {
-                var dir = new Vector3(R(4, 0), R(4, 1), R(4, 2));
-                float outer = Mathf.RadToDeg(Mathf.Acos(Math.Clamp(R(4, 3), -1f, 1f)));
-                s.SpotRange = (float)range;
-                s.SpotAttenuation = (float)decay;
-                s.SpotAngle = Math.Clamp(outer, 1f, 89f);
-                s.LookAtFromPosition(pos, pos + dir, Mathf.Abs(dir.Normalized().Y) > 0.99f ? Vector3.Forward : Vector3.Up);
-            }
-            else
-            {
-                var o = (OmniLight3D)node;
-                o.OmniRange = (float)range;
-                o.OmniAttenuation = (float)decay;
-                o.GlobalPosition = pos;
-            }
-            node.ShadowEnabled = shadow;
-            node.LightColor = new Color(r / maxc, g / maxc, b / maxc);
-            node.LightEnergy = (float)energy;
+            if (Place(parent, ref node, new Vector3(R(0, 0), R(0, 1), R(0, 2)), r, g, b, R(1, 3), R(2, 3), R(3, 3), spot,
+                    new Vector3(R(4, 0), R(4, 1), R(4, 2)), R(4, 3), shadow)) made++;
         }
+        return made;
+    }
+
+    /// <summary>The path tracer's lights of the lamps and glowing objects (NightLamps.Traced): one node per lamp, as
+    /// <see cref="Mirror"/> turns a row, the lamp's light (NightLamps.Light) at the HDR light scale, a lamp's also times the
+    /// night share (a glowing object's glow is lit by day as by night). <paramref name="dims"/> holds the dimmer each node was
+    /// last set from: only a change sets one again (the night share's steps). Returns how many nodes it made.</summary>
+    public static int MirrorLamps(Node parent, IReadOnlyList<NightLamps.Lamp> lamps, Light3D[] nodes, float[] dims)
+    {
+        int made = 0;
+        for (int i = 0; i < lamps.Count; i++)
+        {
+            var lamp = lamps[i];
+            float dim = scale * (lamp.DayLit ? 1 : nightLamps);
+            ref var node = ref nodes[i];
+            if (node != null && dims[i] == dim) continue;
+            dims[i] = dim;
+            var l = NightLamps.Light(lamp, i);
+            float r = l.Diffuse[0] * dim, g = l.Diffuse[1] * dim, b = l.Diffuse[2] * dim;
+            if (Math.Max(r, Math.Max(g, b)) <= 1e-4f)
+            {
+                if (node != null) { node.QueueFree(); node = null; }
+                continue;
+            }
+            if (Place(parent, ref node, FieldBuilder.ToGodotPoint(l.Position), r, g, b, l.Constant, l.Linear, l.Quadratic, false,
+                    Vector3.Zero, -1f, false)) made++;
+        }
+        return made;
+    }
+
+    // one light (gamma colour r g b, the client's attenuation C L Q) as a Godot omni or spot light; made when node is null or
+    // of the other kind; true when made
+    static bool Place(Node parent, ref Light3D node, Vector3 pos, float r, float g, float b, float C, float L, float Q, bool spot,
+        Vector3 dir, float outerCos, bool shadow)
+    {
+        float maxc = Math.Max(r, Math.Max(g, b));
+        double D(double x)   // the distance where 1 / max(1, C + L d + Q d^2) = x
+        {
+            double t = 1 / x - C;
+            if (t <= 0) return 0;
+            if (Q > 1e-12) return (-L + Math.Sqrt(L * (double)L + 4 * Q * t)) / (2 * Q);
+            if (L > 1e-12) return t / L;
+            return double.PositiveInfinity;
+        }
+        double lin = Math.Pow(maxc, 2.2);
+        double d1 = D(0.5), d2 = D(0.05), decay, energy;
+        if (double.IsInfinity(d2) || d2 <= 0) { decay = 0; energy = lin * Math.Pow(1 / Math.Max(1, C), 2.2); d2 = 5000; }
+        else
+        {
+            if (d1 < 1) d1 = Math.Max(1, d2 * 0.1);
+            decay = Math.Log(Math.Pow(0.5, 2.2) / Math.Pow(0.05, 2.2)) / Math.Log(d2 / d1);
+            energy = lin * Math.Pow(0.5, 2.2) * Math.Pow(d1, decay);
+        }
+        double range = Math.Clamp(decay > 0 ? Math.Pow(energy * 512, 1 / decay) : d2 * 4, 50, 20000);
+        bool made = false;
+        if (node != null && (node is SpotLight3D) != spot) { node.QueueFree(); node = null; }
+        if (node == null)
+        {
+            node = spot ? new SpotLight3D { SpotAngleAttenuation = 1f } : new OmniLight3D();
+            node.LightSize = 10f;
+            parent.AddChild(node);
+            made = true;
+        }
+        if (node is SpotLight3D s)
+        {
+            float outer = Mathf.RadToDeg(Mathf.Acos(Math.Clamp(outerCos, -1f, 1f)));
+            s.SpotRange = (float)range;
+            s.SpotAttenuation = (float)decay;
+            s.SpotAngle = Math.Clamp(outer, 1f, 89f);
+            s.LookAtFromPosition(pos, pos + dir, Mathf.Abs(dir.Normalized().Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+        }
+        else
+        {
+            var o = (OmniLight3D)node;
+            o.OmniRange = (float)range;
+            o.OmniAttenuation = (float)decay;
+            o.GlobalPosition = pos;
+        }
+        node.ShadowEnabled = shadow;
+        node.LightColor = new Color(r / maxc, g / maxc, b / maxc);
+        node.LightEnergy = (float)energy;
         return made;
     }
 

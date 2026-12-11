@@ -27,7 +27,11 @@ public static class NightLamps
 {
     /// <summary>One lamp or glowing object: its head (client space, Z up), the light's reach there, and its colour (null: the
     /// lamps' warm <see cref="NightLamps.Colour"/>).</summary>
-    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null);
+    public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null)
+    {
+        /// <summary>A glowing object (its own colour, lit day and night), not a lamp (lit at night only).</summary>
+        public bool DayLit => Colour != null;
+    }
 
     /// <summary>The most night lamp lights a field gets.</summary>
     public const int Cap = 12;
@@ -99,24 +103,38 @@ public static class NightLamps
     {
         if (set.NightLights != 0) throw new InvalidOperationException("night lamps already added");
         int cap = CapFor(set);
+        if (cap == 0) return 0;
+        foreach (var lamp in Spread(Free(set, lamps), cap))
+        {
+            set.Lights.Add(Light(lamp, set.Lights.Count));
+            set.NightLights++;
+        }
+        return set.NightLights;
+    }
+
+    /// <summary>The lamps of <paramref name="lamps"/> (in xblock order) that get a light: those without one of the field's own
+    /// (<see cref="HasOwnLight"/>).</summary>
+    public static List<Lamp> Free(FieldLightSet set, IReadOnlyList<Lamp> lamps)
+    {
         var free = new List<Lamp>();
         foreach (var l in lamps)
             if (!HasOwnLight(set, l.Head, l.Range)) free.Add(l);
-        if (cap == 0 || free.Count == 0) return 0;
-        // farthest point first: each next lamp the one farthest from those picked (the first in order on a tie)
+        return free;
+    }
+
+    /// <summary>At most <paramref name="cap"/> of <paramref name="free"/>, picked spread out: farthest point first, each next
+    /// lamp the one farthest from those picked (the first in order on a tie), from the first.</summary>
+    public static List<Lamp> Spread(List<Lamp> free, int cap)
+    {
+        var picked = new List<Lamp>(Math.Min(cap, free.Count));
+        if (free.Count == 0) return picked;
         var near = new float[free.Count];
         Array.Fill(near, float.MaxValue);
         int pick = 0;
         for (int n = 0; n < cap && n < free.Count; n++)
         {
             var lamp = free[pick];
-            set.Lights.Add(new FieldLight
-            {
-                Index = set.Lights.Count, Night = true, Position = lamp.Head, Direction = new Vec3(1, 0, 0), Range = lamp.Range,
-                Dimmer = 1f, Diffuse = (float[])(lamp.Colour ?? Colour).Clone(), Ambient = new float[3], Specular = new float[3],
-                Constant = 1f, Linear = 0f, Quadratic = Falloff / (lamp.Range * lamp.Range), OuterCos = -1f, InnerCos = -1f, Exponent = 1f,
-            });
-            set.NightLights++;
+            picked.Add(lamp);
             near[pick] = -1f;
             int next = -1;
             for (int i = 0; i < free.Count; i++)
@@ -128,8 +146,26 @@ public static class NightLamps
             if (next < 0) break;
             pick = next;
         }
-        return set.NightLights;
+        return picked;
     }
+
+    /// <summary>A lamp's light row in slot <paramref name="index"/>: a point light at its head, its colour at full dimmer, and
+    /// the attenuation that falls to 1 / (1 + <see cref="Falloff"/>) at its reach.</summary>
+    public static FieldLight Light(Lamp lamp, int index) => new()
+    {
+        Index = index, Night = true, Position = lamp.Head, Direction = new Vec3(1, 0, 0), Range = lamp.Range,
+        Dimmer = 1f, Diffuse = (float[])(lamp.Colour ?? Colour).Clone(), Ambient = new float[3], Specular = new float[3],
+        Constant = 1f, Linear = 0f, Quadratic = Falloff / (lamp.Range * lamp.Range), OuterCos = -1f, InnerCos = -1f, Exponent = 1f,
+    };
+
+    /// <summary>
+    /// The path tracer's form (our own optional path traced mode): every lamp and glowing object without a field light of its
+    /// own gets its light, without <see cref="Cap"/> (the tracer samples its lights rather than looping over them per pixel,
+    /// and has no light mask whose slots the effect lights need), from the same candidates, rule and light as the raster's.
+    /// A glowing object's glow map is lit by day as by night, so its light is too (<see cref="Lamp.DayLit"/>); a lamp's head
+    /// lights only at night, so its light takes the night share as the raster's.
+    /// </summary>
+    public static List<Lamp> Traced(FieldLightSet set, IReadOnlyList<Lamp> lamps) => Free(set, lamps);
 
     static float Distance(Vec3 a, Vec3 b)
     {

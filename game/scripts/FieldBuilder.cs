@@ -515,8 +515,10 @@ public sealed partial class FieldBuilder
     }
 
     /// <summary>
-    /// Adds the day and night cycle's night lamp lights (<see cref="NightLamps"/>) to <see cref="Lights"/>, before the build, up
-    /// to the cap (after <see cref="StartPrep"/>, whose workers read the models it takes): one per shown lamp model (<see cref="NightGlow.LampModel"/>), warm, at its head (the centre of the parts
+    /// Adds the day and night cycle's night lamp lights (<see cref="NightLamps"/>) to <see cref="Lights"/> when it runs here
+    /// (<see cref="DayNight"/>), before the build, up to the cap, and keeps every candidate in <see cref="Lamps"/> (the path
+    /// tracer's lights, <see cref="NightLamps.Traced"/>; without the cycle only the glowing objects, the lamps' heads lighting
+    /// only at night) (after <see cref="StartPrep"/>, whose workers read the models it takes): one per shown lamp model (<see cref="NightGlow.LampModel"/>), warm, at its head (the centre of the parts
     /// that glow or light themselves, else the model's bound); and one per other shown map model whose self-lit parts are lit
     /// enough (<see cref="NightGlow.LightTexture"/>, <see cref="NightLamps.GlowColour"/>), in their colour, at their centre,
     /// reaching by their size. Loads those models into the field's cache, where the build finds them; a step per entity, so
@@ -540,7 +542,7 @@ public sealed partial class FieldBuilder
             }
             if (Model(llid) is not { } me) { yield return 0; continue; }
             var xf = ModelBuilder.ToGodot(e.Transform);   // Z-up field space, as the entity transform
-            if (lamp)
+            if (lamp && DayNight)
             {
                 // the process's model cache may hold it from a field without the cycle, read unmarked (same values again)
                 if (me.Data != null) NightGlow.Mark(archive, entry, me.Data, true);
@@ -564,9 +566,13 @@ public sealed partial class FieldBuilder
             yield return 0;
         }
         NightLampOwnLit = lamps.Count(l => NightLamps.HasOwnLight(Lights, l.Head, l.Range));
-        NightLampsAdded = NightLamps.Add(Lights, lamps);
+        NightLampsAdded = DayNight ? NightLamps.Add(Lights, lamps) : 0;
         NightLampCandidates = lamps.Count;
+        Lamps = lamps;
     }
+
+    /// <summary>The lamps and glowing objects <see cref="AddNightLamps"/> found, every one (null before it runs).</summary>
+    internal List<NightLamps.Lamp> Lamps;
 
     /// <summary>How many night lamp lights <see cref="AddNightLamps"/> added, of how many candidates (lamps and glowing
     /// objects), how many candidates were glowing objects and how many already had a field light.</summary>
