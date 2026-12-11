@@ -171,6 +171,7 @@ void sky() {
             if (lit && f.sunLight != null)
             {
                 if (FieldLights.Version != lightsVersion) Mirror();
+                if (FieldLights.OwnLightShown != ownFrom || FieldLights.OwnDimmerShown != ownDimFrom) MirrorOwn();
                 var from = Inputs();
                 if (from != litFrom || f.sunLight.LightEnergy != sunEnergy) Fit(from);
             }
@@ -183,7 +184,8 @@ void sky() {
         float sunEnergy;
 
         (float, Color, Color, Color, int, Basis, float) Inputs() =>
-            (field.lightScale, field.ambientColor, field.sunColor, field.sunAmbient, field.dayNightOn ? field.dayNightStep : -1,
+            (field.lightScale, field.ambientColor, field.sunColor, field.sunAmbient,
+                field.dayNightOn ? field.dayNightStep * 128 + field.dayNightBrightness : -1,   // the night brightness option moves the tint too
                 field.sunLight.GlobalTransform.Basis, field.baseSunDim);
 
         void Fit((float, Color, Color, Color, int, Basis, float) from)
@@ -200,6 +202,38 @@ void sky() {
             FieldLights.Mirror(lights, lightCopies);
             lightsVersion = FieldLights.Version;
         }
+
+        OmniLight3D own;
+        Vector4 ownFrom;
+        float ownDimFrom;
+
+        /// <summary>The own character's night light (<see cref="FieldLights.SetOwnLight"/>) as a traced light: shadowless as its
+        /// raster term, no distance decay but the range's fade (the raster term's (1 - d^2 / r^2)^2 window), its colour in
+        /// linear light. Set only when the raster term's inputs change.</summary>
+        void MirrorOwn()
+        {
+            var v = ownFrom = FieldLights.OwnLightShown;
+            float dim = ownDimFrom = FieldLights.OwnDimmerShown;
+            if (v.W <= 0f || dim <= 0f)
+            {
+                if (own != null) own.Visible = false;
+                return;
+            }
+            if (lights == null) field.AddChild(lights = new Node3D { Name = "PathTracedLights" });
+            if (own == null) lights.AddChild(own = new OmniLight3D { Name = "OwnLight", ShadowEnabled = false, OmniAttenuation = 0f });
+            var c = Ms2.Formats.World.DayNight.OwnLightColour * dim;
+            float m = Mathf.Max(c.X, Mathf.Max(c.Y, c.Z));
+            own.LightColor = new Color(c.X / m, c.Y / m, c.Z / m);
+            own.LightEnergy = m * OwnTracedEnergy;
+            own.OmniRange = v.W;
+            own.GlobalPosition = new Vector3(v.X, v.Y, v.Z);
+            own.Visible = true;
+        }
+
+        /// <summary>The traced own light's energy per unit of its raster colour. The raster term adds its colour to a lit gamma
+        /// value, which a linear light cannot follow at every albedo: this lands the traced pool near the raster one's on Tria's
+        /// floor at midnight (luma added within 60, 150 and 300 px of the character: raster 15, 9, 3; traced 13, 10, 4).</summary>
+        const float OwnTracedEnergy = 1.25f;
 
         /// <summary>The traced shaders are built: the sun, sky and lamps switch to the tracer's forms.</summary>
         void Light()
@@ -250,6 +284,7 @@ void sky() {
             }
             lights?.QueueFree();
             lights = null;
+            own = null;
         }
     }
 }

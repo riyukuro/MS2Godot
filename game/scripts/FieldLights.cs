@@ -121,6 +121,11 @@ public static class FieldLights
     static readonly StringName ownName = "ms2_own_light", ownColourName = "ms2_own_light_color";
     static Vector4 ownShown;
     static float ownDimmerShown;
+
+    /// <summary>The own light as last set: its position and reach (reach 0 = off) and its dimmer, for the path tracer's copy.</summary>
+    public static Vector4 OwnLightShown => ownShown;
+    public static float OwnDimmerShown => ownDimmerShown;
+
     /// <summary>The own light moves only when it is this far (field units) from where it was last set.</summary>
     const float OwnMoveStep = 2f;
 
