@@ -994,17 +994,16 @@ public sealed partial class QuestTable
 
     /// <summary>
     /// CFieldData::LoadFieldData over table/fielddata.xml: each fieldData's continentCode and regionCode from its
-    /// environment that passes (FUN_14028f8d0). In the client data every field whose environments pass gives the same
-    /// codes from each, so the first that passes is taken; a field with none is not loaded.
+    /// environment FUN_14028f8d0 picks (fielddata.cpp:583, FieldData.SelectedEnvironment); a field with none is not loaded.
     /// </summary>
-    public static Dictionary<int, (int Continent, int Region)> FieldCodes(XDocument doc, Func<XElement, bool> available)
+    public static Dictionary<int, (int Continent, int Region)> FieldCodes(Ms2.Formats.Pack.PackSet packs, XDocument doc)
     {
         var codes = new Dictionary<int, (int, int)>();
         foreach (var fd in doc.Root?.Elements("fieldData") ?? Enumerable.Empty<XElement>())
         {
             int id = 0;
             QueryUInt(fd, "id", ref id);
-            var env = fd.Elements("environment").FirstOrDefault(available);
+            var env = Ms2.Formats.World.FieldData.SelectedEnvironment(packs, fd);
             if (env == null) continue;
             int continent = 0, region = 0;
             var p = env.Element("property");

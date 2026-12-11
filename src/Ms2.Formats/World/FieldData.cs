@@ -183,11 +183,15 @@ public sealed class FieldData
     public static XDocument Document(PackSet packs) => Doc(packs);
 
     /// <summary>
-    /// The table's entries by id and by default-environment xblock, built once per pack set. The client keeps the loaded
+    /// The table's entries by id and by the selected environment's xblock, built once per pack set. The client keeps the loaded
     /// fields in a map by id (CFieldData::LoadFieldData @0x140373d50, fielddata.cpp:591 s_fields.SetAt(id, field)) and
     /// looks one up by key (FindField @0x140374140, fielddata.cpp:610 s_fields.Lookup); entries without a selected
     /// environment are skipped (:583), and a later entry of the same id replaces the earlier one. The client has no
     /// xblock lookup; ours keeps the first entry of a name (case-insensitive), as the old scan did.
+    /// <para>STILL-OPEN: the client builds this table under its startup server type ("Dev" or the -env value; LoadFieldData
+    /// runs before the server list), ours picks under LobbyFeatures' "Live" and the index is not rebuilt when the server
+    /// type changes. On the client data both give the same pick on every field; a field split by features between the two
+    /// types' levels would differ.</para>
     /// </summary>
     sealed class Index
     {
@@ -330,7 +334,7 @@ public sealed class FieldData
 
     /// <summary>The xblock name of a field id (its selected environment), or null.</summary>
     public static string XBlockOf(PackSet packs, int fieldId) =>
-        IndexOf(packs).ById.TryGetValue(fieldId, out var fd) ? (string)SelectedEnvironment(packs, fd).Element("xblock").Attribute("name") : null;
+        IndexOf(packs).ById.TryGetValue(fieldId, out var fd) ? (string)SelectedEnvironment(packs, fd)?.Element("xblock")?.Attribute("name") : null;
 
     /// <summary>TiXmlElement::QueryIntAttribute (sscanf "%d", tinyxml.cpp:1160): the leading signed digits after white space; no
     /// attribute, or a value with no leading number, keeps <paramref name="fallback"/>.</summary>

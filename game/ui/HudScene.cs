@@ -3017,7 +3017,7 @@ public partial class HudScene : Node, IUiStageHost
             SessionQuestTable();
             perf?.Step("quest-table");
             perf?.Done();
-            fieldCodes ??= QuestTable.FieldCodes(FieldData.Document(assets.Packs), questTable.Available);   // the session's parsed table
+            fieldCodes ??= QuestTable.FieldCodes(assets.Packs, FieldData.Document(assets.Packs));   // the session's parsed table
             var live = Ms2Godot.Net.LiveSession.Instance;
             var meta = fieldMeta;
             IQuestState state = questFixture ? new QuestShotState(questTable, data.Player.Level)

@@ -301,8 +301,10 @@ public class FieldDataTests
             Assert.That(FieldData.FindByXBlock(packs, want)?.Id, Is.EqualTo(id), "field " + id);
         }
         TestContext.WriteLine($"{DataSets.Var}: {multi} fields with several available environments");
-        var frontier = FieldData.EntryByXBlock(packs, "02000261_BF_02");
-        if (frontier == null) Assert.Ignore("the data has no frontier fields with two environments");
+        // the guard reads the data, not the result under test: a fall back to _BF must fail here, not skip
+        var row = FieldData.Document(packs).Root.Elements("fieldData").FirstOrDefault(f => (int?)f.Attribute("id") == 2000261);
+        if (row == null || !row.Elements("environment").Any(e => (string)e.Attribute("feature") == "BattleField51to55"))
+            Assert.Ignore("the data has no frontier fields with two environments");
         foreach (int id in new[] { 2000176, 2000235, 2000236, 2000259, 2000260, 2000261, 2000262, 2000263, 2000264 })
             Assert.That(FieldData.XBlockOf(packs, id), Is.EqualTo($"0{id}_BF_02"), "frontier field " + id);
     }
