@@ -65,6 +65,27 @@ public static class InteractKey
         react?.End();
     }
 
+    /// <summary>A hit record on the own pc with damage (PC::vfunc_33 @0x141652080, pc.cpp:921-952; vfunc_35 @0x141652e20,
+    /// :1043-1075; GetTotalDamage() &lt; 0, or a push while grabbed) either changes the state (vfunc_59(0xd) to StateHit, or
+    /// vfunc_59(1) on a push) or keeps it and runs its vfunc_6. Both leave a running cast state: the change runs the left
+    /// state's vfunc_5, and vfunc_6 of StateInteraction (0x19, stateinteractdata.cpp:405-409), StateInteractionNpc (0x1a,
+    /// :663-667), StateReact (0x3d, statereact.cpp:256-260), StateSummon (0x26, statesummon.cpp:390-394) and StateRecall
+    /// (statesummon.cpp:577-581) is vfunc_59(1), which runs it too. Their vfunc_5 cancels the casting bar and sends nothing, so
+    /// a cast that finishes later sends nothing either. A miss (no damage) runs neither. DoT records (vfunc_34) do not reach
+    /// vfunc_6; they leave a cast only through StateHit, which <see cref="HitReaction"/> already decides. Returns whether a
+    /// cast was left.</summary>
+    public static bool LeaveForHit(LiveInteractObjects objects, LiveInteractNpc npcs, ReactState react, SummonCast summon,
+        RecallCast recall)
+    {
+        bool left = false;
+        if (objects != null && objects.IsCasting) { objects.CancelCast(); left = true; }
+        if (npcs != null && npcs.IsCasting) { npcs.CancelCast(); left = true; }
+        if (react != null && react.Active) { react.End(); left = true; }
+        if (summon != null && summon.IsCasting) { summon.Cancel(); left = true; }
+        if (recall != null && recall.IsCasting) { recall.Cancel(); left = true; }
+        return left;
+    }
+
     /// <summary>CSceneStateGame::OnReactor mode 5 (scenestategame.cpp:6756-6767): the own pc's vfunc_59(0x3d, .., 0x9e, 1).
     /// MyPC::vfunc_59 runs PC::vfunc_124 first (pc.cpp:1189), which refuses 0x3d for a dead pc
     /// (<see cref="Ms2.Net.Packets.MyCharacter.DeathOnlyStates"/>); else ChangeState leaves a running StateInteraction or

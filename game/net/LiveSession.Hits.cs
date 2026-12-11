@@ -1,5 +1,6 @@
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
+using Ms2.Ui;
 using Ms2.Ui.Skills;
 
 namespace Ms2Godot.Net;
@@ -68,6 +69,11 @@ public partial class LiveSession : IOwnHitField
                 Godot.GD.Print($"live: mode {d.Mode} hit on the own player: {change}, total {total}, flash {flashes}, push {player.Push.Running}, up {ownHitData.UpDistance}, grab {record.OwnerId} {grabNode}, kind {record.Attack.GetPush(ground)}, armor {armor}, invincible {Invincible.Active}, state 0x{player.ClientStateId:x}, map type {mapType}, skill {d.SkillId}/{d.Level} {d.Motion}/{d.AttackPoint}");
             }
             if (change != HitReaction.Change.None) LeaveCallsByHit();   // vfunc_59 runs the left state's vfunc_5 before the new one
+            // The state change, or the kept state's vfunc_6 (pc.cpp:952), leaves a running interaction, npc interaction,
+            // react, summon or recall cast: the bar is cancelled and nothing is sent
+            if ((change != HitReaction.Change.None || total < 0)
+                && InteractKey.LeaveForHit(InteractObjects, InteractNpcs, reactState, summonCast, recallCast) && LiveCheck)
+                Godot.GD.Print($"live: own cast left by a hit, change {change}, total {total}");
             if (change == HitReaction.Change.Hit) player.EnterHit(ownHitData, ownHitData.Duration > 0f);   // vfunc_59(0xd, data, 0, duration > 0), pc.cpp:943
             else if (change == HitReaction.Change.Idle) player.ReactIdle();
             else if (change == HitReaction.Change.Grab) player.GrabOn(record.OwnerId, grabNode);   // PC::FUN_1416538d0's vfunc_59(0x2b)

@@ -196,6 +196,21 @@ public class RideSummonTests
     }
 
     [Test]
+    public void ADamageHitMidCastSendsNoRideRequest()
+    {
+        // GitHub issue #100. StateSummon::vfunc_6 (statesummon.cpp:390-394) is vfunc_59(1): its vfunc_5 cancels the bar
+        var h = new Host();
+        var s = new SummonCast(h);
+        s.Start(0x1234, false, null);
+        Assert.That(InteractKey.LeaveForHit(null, null, null, s, null), Is.True);
+        Assert.That((s.IsCasting, h.Cancels), Is.EqualTo((false, 1)));
+        h.Listener.OnCastingFinished();
+        Assert.That(s.Tick(false), Is.False);
+        Assert.That(h.Sent, Is.Empty);
+        Assert.That(InteractKey.LeaveForHit(null, null, null, s, null), Is.False, "nothing left to leave");
+    }
+
+    [Test]
     public void AServerSummonStateKeepsTheCast()
     {
         // StateSummon keeps State::vfunc_25 (true): the same state again does not leave it

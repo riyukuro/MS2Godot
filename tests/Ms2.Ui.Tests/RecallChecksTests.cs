@@ -178,6 +178,20 @@ public class RecallChecksTests
     }
 
     [Test]
+    public void ADamageHitMidRecallUsesNoScroll()
+    {
+        // GitHub issue #100. StateRecall::vfunc_6 (statesummon.cpp:577-581) is vfunc_59(1): its vfunc_5 cancels the bar
+        var h = new Host();
+        var s = new RecallCast(h);
+        s.Start(0x77, 5000, "Recalling");
+        Assert.That(InteractKey.LeaveForHit(null, null, null, null, s), Is.True);
+        Assert.That((s.IsCasting, h.Cancels), Is.EqualTo((false, 1)));
+        h.Listener.OnCastingFinished();
+        Assert.That(s.Tick(false), Is.False);
+        Assert.That((h.Used.Count, h.Sent.Count), Is.EqualTo((0, 0)));
+    }
+
+    [Test]
     public void AFinishedRecallCastUsesTheScrollOrSendsTheMeratRecall()
     {
         var h = new Host();
