@@ -49,21 +49,6 @@ public static class NightLamps
     /// white, as a display shows them, while a real lamp is thousands of times brighter than the street it lights; this
     /// gives that back. 1 would be the art's own brightness taken as the light's.</summary>
     public const float TracedScale = 500f;
-
-    /// <summary>The share of a traced lamp's energy, or of a colour channel (largest 1), a change must pass to count as a jump.</summary>
-    public const float JumpShare = 0.25f;
-
-    /// <summary>A cycling traced lamp's light (energy, then its colour with the largest channel 1, <see cref="Power"/>)
-    /// jumped from <paramref name="was"/>: it went out or came on, or its energy moved by more than <see cref="JumpShare"/>
-    /// of the larger, or a colour channel by more than that share. A slow fade passes it only once it adds up.</summary>
-    public static bool Jumped(System.Numerics.Vector4 was, System.Numerics.Vector4 now)
-    {
-        if (was.X > 0 != now.X > 0) return true;
-        if (now.X <= 0) return false;
-        if (Math.Abs(now.X - was.X) > JumpShare * Math.Max(now.X, was.X)) return true;
-        return Math.Abs(now.Y - was.Y) > JumpShare || Math.Abs(now.Z - was.Z) > JumpShare || Math.Abs(now.W - was.W) > JumpShare;
-    }
-
     /// <summary>The traced light's reach ends where it gives a white surface facing it this much (linear): on a dark night
     /// surface about one 8-bit step of the displayed colour (1/1024 linear is 3/255 from black), under one on a lit one.</summary>
     public const double TracedFloor = 1.0 / 1024;

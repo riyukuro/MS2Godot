@@ -110,7 +110,11 @@ void main() {
     public volatile bool Active;
 
     /// <summary>The most frames the running average of a still surface point holds (1 spp, no denoiser), and the brightest
-    /// linear value a new sample counts with (a lone bright path, a firefly, would stay in the average for many frames).</summary>
+    /// linear value a new sample counts with (a lone bright path, a firefly, would stay in the average for many frames).
+    /// STILL-OPEN: the average is not rejected when a light changes, so a signal lamp's lit ground follows its lens by up to
+    /// <see cref="MaxFrames"/> frames. Shortening the history on each cycling lamp's jump was tried and left the history
+    /// short most of the time on fields with pulsing glows (many grainy frames); a clamp to this frame's 3x3 neighbourhood
+    /// in the history shader is the general fix.</summary>
     const float MaxFrames = 16, Brightest = 16;
 
     /// <summary>Encode passes holding their GPU resources (the render thread's Init adds one, Free takes it off) and the
@@ -119,18 +123,6 @@ void main() {
 
     /// <summary>The most frames a moving surface point (the tracer's motion vector differs from the camera's) averages.</summary>
     const float MovingFrames = 4;
-
-    /// <summary>After a traced light jumped (<see cref="Shorten"/>): the most frames every point averages, for that many frames.
-    /// The old light then weighs 1/2 per frame (1/16 after the 4) instead of staying in the full history's 16.</summary>
-    const float ShortFrames = 2;
-    const int ShortFor = 4;
-    // frames left with the short history: set on the main thread, counted down on the render thread
-    int shortLeft;
-
-    /// <summary>A traced light jumped (a lens went out or came on, FieldLights.CycleLamp): the next <see cref="ShortFor"/>
-    /// traced frames average at most <see cref="ShortFrames"/> frames, so the light follows in those frames rather than
-    /// over the history's length (16 frames, its time the frame rate's). Main thread.</summary>
-    public void Shorten() => System.Threading.Volatile.Write(ref shortLeft, ShortFor);
 
     const int Floats = 16 * 3 + 4 * 7;
     RenderingDevice rd;
@@ -355,14 +347,11 @@ void main() {
         frame[72] = restart || !wasActive || !havePrev ? 1 : 0;
         restart = false;
         if (frame[72] > 0) System.Threading.Interlocked.Increment(ref Restarts);
-        int left = System.Threading.Volatile.Read(ref shortLeft);
-        // a set from the main thread between the read and the count down wins (the count starts again)
-        if (left > 0) System.Threading.Interlocked.CompareExchange(ref shortLeft, left - 1, left);
-        frame[73] = left > 0 ? ShortFrames : MaxFrames;
+        frame[73] = MaxFrames;
         frame[74] = Brightest;
         // the tracer makes the buffer (it writes it each traced frame)
         var velocity = buffers.GetVelocityTexture(false);
-        frame[75] = velocity.IsValid ? (left > 0 ? Math.Min(MovingFrames, ShortFrames) : MovingFrames) : 0;
+        frame[75] = velocity.IsValid ? MovingFrames : 0;
         Buffer.BlockCopy(frame, 0, frameBytes, 0, frameBytes.Length);
         rd.BufferUpdate(ubo, 0, (uint)frameBytes.Length, frameBytes);
         Run(1, size, UniformSet(1, color, buffers.GetDepthLayer(0, false), velocity));

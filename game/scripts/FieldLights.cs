@@ -287,10 +287,10 @@ public static class FieldLights
     /// night share (a glowing object's glow is lit by day as by night). <paramref name="dims"/> holds the dimmer each node was
     /// last set from: only a change sets one again (the night share's steps). A glowing object whose lit parts fade
     /// (NightLamps.GlowCycle) is set to what they show at the shaders' <paramref name="time"/> (a static entity's at
-    /// <paramref name="frozenAt"/>, <see cref="CycleLamp"/>; <paramref name="shown"/> holds what each was set to,
-    /// <paramref name="settled"/> what it last jumped to). Returns how many nodes it made.</summary>
+    /// <paramref name="frozenAt"/>, <see cref="CycleLamp"/>; <paramref name="shown"/> holds what each was set to). Returns how
+    /// many nodes it made.</summary>
     public static int MirrorLamps(Node parent, IReadOnlyList<NightLamps.Lamp> lamps, Light3D[] nodes, float[] dims,
-        Vector4[] shown, Vector4[] settled, float time, float frozenAt)
+        Vector4[] shown, float time, float frozenAt)
     {
         int made = 0;
         for (int i = 0; i < lamps.Count; i++)
@@ -309,8 +309,7 @@ public static class FieldLights
                 {
                     // its reach stays the one with every part lit
                     shown[i] = new Vector4(-1f, 0f, 0f, 0f);
-                    settled[i] = Vector4.Zero;
-                    CycleLamp(lamp, node, dim, time, frozenAt, ref shown[i], ref settled[i]);
+                    CycleLamp(lamp, node, dim, time, frozenAt, ref shown[i]);
                 }
                 continue;
             }
@@ -334,28 +333,20 @@ public static class FieldLights
     /// (NightLamps.GlowCycle, a traffic signal's lenses): its colour and energy are what those parts emit at the shaders' scene
     /// <paramref name="time"/> (a static entity's: <paramref name="frozenAt"/>, its controllers' held time), so the light is
     /// the lens the field shows lit and goes out while every part is dark. Sets the node only when that changed from
-    /// <paramref name="shown"/> (energy, colour); the path tracer's driver runs it each frame. True when the light jumped
-    /// from <paramref name="settled"/> (the state the last jump left, which it then becomes): it went out or came on, its
-    /// energy or a colour channel moved past NightLamps.JumpShare, <see cref="NightLamps.Jumped"/>. The
-    /// driver then shortens the traced history (PtEncode.Shorten), which would otherwise keep the old light for its frames.</summary>
-    public static bool CycleLamp(in NightLamps.Lamp lamp, Light3D node, float dim, float time, float frozenAt, ref Vector4 shown,
-        ref Vector4 settled)
+    /// <paramref name="shown"/> (energy, colour); the path tracer's driver runs it each frame.</summary>
+    public static void CycleLamp(in NightLamps.Lamp lamp, Light3D node, float dim, float time, float frozenAt, ref Vector4 shown)
     {
-        if (node == null || lamp.Cycle is not { } cycle) return false;
+        if (node == null || lamp.Cycle is not { } cycle) return;
         Span<float> e = stackalloc float[3], c = stackalloc float[3];
         cycle.EmitAt(cycle.Frozen ? frozenAt : time, e);
         double energy = NightLamps.Power(e, lamp.Size > 0 ? lamp.LitSurface : 0, WorldUnit, dim, NightLamps.TracedScale, c);
         var now = new Vector4((float)energy, c[0], c[1], c[2]);
-        if (now == shown) return false;
+        if (now == shown) return;
         shown = now;
-        bool jumped = NightLamps.Jumped(new System.Numerics.Vector4(settled.X, settled.Y, settled.Z, settled.W),
-            new System.Numerics.Vector4(now.X, now.Y, now.Z, now.W));
-        if (jumped) settled = now;
         node.Visible = energy > 0;
-        if (energy <= 0) return jumped;
+        if (energy <= 0) return;
         node.LightColor = new Color(c[0], c[1], c[2]).LinearToSrgb();
         node.LightEnergy = (float)energy;
-        return jumped;
     }
 
     // a lamp's physical light (NightLamps.Emitter) as an omni light: inverse square (decay 2) outside the sphere of the lamp's
