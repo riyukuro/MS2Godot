@@ -873,7 +873,8 @@ public sealed class EquipApplier
     /// whose model's first slot is FD (<see cref="Ms2.Ui.Items.CharacterDecal"/>) puts its decal on when its record's scale is not 0
     /// (FUN_14116e3f0 @0x14116e3f0, unit_14116e3f0_customizedmeshdecaltextures.cpp:68-92): the decal file, the DecalMapTransform
     /// (x, y, angle, scale), and on an item whose model head has its colour on (FUN_140547190, flag10) the tint with the record's
-    /// three colours (GetCurrentRgbComponent 0..2; the palette default when the record carries none, as the dye). The parameters go
+    /// three colours (GetCurrentRgbComponent 0..2 of the record as it is: a record without a dye draws black, the palette default is only
+    /// put on an item the client creates itself, CItemExtraData::vfunc_4, never on a record the server sent). The parameters go
     /// on the mesh's own material copy (as the dye's, <see cref="SetColors"/>); FaceTexture carries them across an emotion frame.
     /// A decal file the data lacks draws nothing (GetTexture's miss is not in the decomp).
     /// STILL-OPEN: the merged mesh (m_meshes68[0], used in place of FA_Skin when the client merges the character's meshes) is not
@@ -908,7 +909,7 @@ public sealed class EquipApplier
         copy.SetShaderParameter(ShaderParam.DecalTint, tint);
         if (tint)
         {
-            var c = DyeOf(item, im) ?? item.Color;
+            var c = item.Color;   // the record's own colours, drawn as they are: an undyed record is black, no palette default
             copy.SetShaderParameter(ShaderParam.DecalColor[0], V(c.Primary));
             copy.SetShaderParameter(ShaderParam.DecalColor[1], V(c.Secondary));
             copy.SetShaderParameter(ShaderParam.DecalColor[2], V(c.Tertiary));
@@ -1220,6 +1221,10 @@ public sealed class EquipApplier
         int.TryParse((string)cust.Attribute("defaultColorIndex"), out int idx);
         return Palettes.Equip(pal, idx);
     }
+
+    /// <summary>The palette default <see cref="DyeOf"/> would give an item whose record carries no dye (null when it has none). For the checks:
+    /// the decal no longer takes it, so this counts the decals whose colour changed.</summary>
+    internal EquipColor? DefaultDyeOf(EquipItem item) => DyeOf(item, FindItem(item.Id));
 
     static Vector3 V(Rgba c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
 

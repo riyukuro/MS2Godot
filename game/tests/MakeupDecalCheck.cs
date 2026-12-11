@@ -55,7 +55,7 @@ public partial class MakeupDecalCheck : Node3D
             .GroupBy(m => m.Id).Select(g => g.First()).OrderBy(m => m.Id).ToList();
         GD.Print($"makeup decal: {makeup.Count} makeup models");
         if (makeup.Count == 0) { fails.Add("no makeup model in itemmodel 104"); return; }
-        int worn = 0, on = 0, tinted = 0, noFile = 0, carried = 0, overridden = 0;
+        int worn = 0, on = 0, tinted = 0, paletteDefault = 0, noFile = 0, carried = 0, overridden = 0;
         var freeze = new Ms2.Formats.World.EffectTable(packs).Get(Freeze)?.FirstOrDefault(p => p.TypeId == Ms2.Formats.World.EffectSkipTable.TypeTextureOverride);
         if (freeze == null) fails.Add($"{Freeze}: no texture override part");
         foreach (int gender in new[] { 0, 1 })
@@ -67,7 +67,7 @@ public partial class MakeupDecalCheck : Node3D
             var (items, _) = Look.StarterLook.Build(packs, gender, 10, new Dictionary<string, int>(), 0);
             for (int i = 0; i < items.Count; i++) if (items[i].Uid == 0) items[i].Uid = 2001 + i;
             var start = items.Where(i => i.Slot != EquipSlot.FD).ToList();
-            var equip = new EquipApplier(packs, builder);
+            var equip = new EquipApplier(packs, builder) { Palettes = Look.ColorPalettes.Of(packs) };
             equip.Apply(v, md, gender, start);
             ShaderMaterial Skin() => equip.SkinDecalMaterial(v);
             await Frame();
@@ -98,7 +98,24 @@ public partial class MakeupDecalCheck : Node3D
                     if (m.GetShaderParameter(ShaderParam.DecalTex).As<Texture2D>() != tex) fails.Add($"{at}: decal texture is not {decal.Texture}");
                     var t = m.GetShaderParameter(ShaderParam.DecalTransform).AsVector4();
                     if (t != new Vector4(c.X, c.Y, c.Angle, scale)) fails.Add($"{at}: transform {t}, the record's ({c.X}, {c.Y}, {c.Angle}, {scale})");
-                    if (m.GetShaderParameter(ShaderParam.DecalTint).AsBool()) tinted++;
+                    if (m.GetShaderParameter(ShaderParam.DecalTint).AsBool())
+                    {
+                        tinted++;
+                        // the record's colours as they are: an undyed (all zero) record draws black, not the item model's palette default
+                        if (equip.DefaultDyeOf(item) != null) paletteDefault++;
+                        for (int k = 0; k < 3; k++)
+                            if (m.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3() != Godot.Vector3.Zero)
+                                fails.Add($"{at}: undyed record, decal colour {k} is {m.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3()}, not black");
+                        var dyed = new EquipItem { Id = id, Uid = 9002, Slot = EquipSlot.FD, Appearance = item.Appearance,
+                            Color = new EquipColor(new Rgba(R: 0x33, G: 0x66, B: 0x99, A: 0), new Rgba(R: 0x99, G: 0x33, B: 0x66, A: 0), new Rgba(R: 0x66, G: 0x99, B: 0x33, A: 0), -1, 0) };
+                        equip.Reapply(v, start.Append(dyed).ToList());
+                        var md2 = Skin();
+                        var want = new[] { new Godot.Vector3(0x33, 0x66, 0x99), new Godot.Vector3(0x99, 0x33, 0x66), new Godot.Vector3(0x66, 0x99, 0x33) };
+                        for (int k = 0; k < 3; k++)
+                            if ((md2.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3() - want[k] / 255f).Length() > 1e-4f)
+                                fails.Add($"{at}: dyed record, decal colour {k} is {md2.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3()}, not the record's");
+                        equip.Reapply(v, with);
+                    }
                 }
                 // off again
                 equip.Reapply(v, start);
@@ -136,7 +153,7 @@ public partial class MakeupDecalCheck : Node3D
             v.QueueFree();
             await Frame();
         }
-        GD.Print($"makeup decal: {worn} worn, {on} decals on ({tinted} tinted), {noFile} with no file in the data, {carried} kept across an emotion frame, {overridden} across a texture override");
+        GD.Print($"makeup decal: {worn} worn, {on} decals on ({tinted} tinted, {paletteDefault} of them would have had a palette default colour before), {noFile} with no file in the data, {carried} kept across an emotion frame, {overridden} across a texture override");
         if (worn == 0) fails.Add("no makeup item worn");
     }
 
