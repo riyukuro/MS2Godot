@@ -504,6 +504,7 @@ public class DynamicActionDialogTests
     [GameData]
     public void EnterKeyInSearchInputCommitsSearchAndShiftsFocus()
     {
+        DataSets.IgnoreWhenKmsSlotHoldsGms2Data("the GMS2 uidynamicaction movie has no m_inputSearch box");
         // UIDynamicActionDialog::vfunc_13 @0x14192b520 (uidynamicactiondialog.cpp:210-226)
         var r = Load(r =>
         {

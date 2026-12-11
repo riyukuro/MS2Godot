@@ -271,6 +271,7 @@ public class CoupleActionDialogTests
     [GameData]
     public void EnterKeyInSearchInputCommitsSearchAndShiftsFocus()
     {
+        DataSets.IgnoreWhenKmsSlotHoldsGms2Data("the GMS2 uicoupleaction movie has no m_inputSearch box");
         // UICoupleActionDialog::vfunc_13 @0x140bec570 (uicoupleactiondialog.cpp:251-271)
         var r = Load(r =>
         {

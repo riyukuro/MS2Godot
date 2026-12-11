@@ -743,6 +743,7 @@ public class PetSystemDialogTests
     [Test, GameData("kms")]
     public void KmsPetRandomOptionsHighlightMaxAndHighRolls()
     {
+        DataSets.IgnoreWhenKmsSlotHoldsGms2Data("GMS2 pets carry a RandomId and GMS2 variation tables have no highStat");
         Packs();
         var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
         var t = model.Tables;

@@ -1357,6 +1357,7 @@ public class BeautyShopDialogTests
     [Test]
     public void SkinColorPagePopulatesSkinPaletteViaVfunc86()
     {
+        DataSets.IgnoreWhenKmsSlotHoldsGms2Data("GMS2 data has no avatar colour item 10100001, so no skin palette");
         var r = new Rig();
         var tables = r.Model.Tables;
         var hair = FindColorableHairIds(tables, 1)[0];
