@@ -44,6 +44,7 @@ public class MapleSurvivalPassDialogTests
         public readonly List<IOutPacket> Sent = new();
         public readonly List<string> Notices = new(), Lines = new();
         public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<(string Text, int Kind)> Refusals = new();
         public int SeasonId;
         public object Find(string n, object parent = null) => Host.Child(n, parent);
         public bool Visible(object o) => o != null && Rt.ToBoolean(Host.Get(o, "visible"));
@@ -70,7 +71,7 @@ public class MapleSurvivalPassDialogTests
         long now = 1000;
         r.M = new MapleSurvivalManager
         {
-            Send = r.Sent.Add, CommonByKey = k => r.Model.Tables.Common(k), SystemLine = r.Lines.Add,
+            Send = r.Sent.Add, CommonByKey = k => r.Model.Tables.Common(k), SystemLine = r.Lines.Add, SystemNotice = (t, k) => r.Refusals.Add((t, k)),
             ShowBox = r.Boxes.Add, NowMsec = () => now, Throttle = new PacketThrottle(), Party = () => r.Party,
         };
         var t = r.Model.Tables.MapleSurvival;
@@ -179,7 +180,47 @@ public class MapleSurvivalPassDialogTests
         Assert.That(MapleSurvivalManager.SquadRefusal(new(true, true, 3, false)), Is.Null);
         Assert.That(r.M.RequestSquadMatch(), Is.False);
         Assert.That(r.Sent, Is.Empty);
-        Assert.That(r.Lines, Is.EqualTo(new[] { r.Model.Tables.Common("s_maple_survival_error_squad_register_only_party_chief") }));
+        // the refusal is ShowSystemNotice(text, 1, 1) (maplesurvival.cpp:417); only the rejoin line is kind 2
+        Assert.That(r.Lines, Is.Empty);
+        Assert.That(r.Refusals, Is.EqualTo(new[] { (r.Model.Tables.Common("s_maple_survival_error_squad_register_only_party_chief"), 1) }));
+    }
+
+    static PartyUser Member(long id) => new() { AccountId = id + 100, CharacterId = id, Name = "n" + id, MapId = 2000001, Level = 30, Channel = 1 };
+
+    [Test]
+    [GameData]
+    public void TheOpenWindowFollowsThePartyBookMessages()
+    {
+        var r = Open();
+        var book = new PartyBook();
+        r.M.Party = () => new MapleSurvivalManager.SquadParty(book.IsInParty, book.IsLeader(1), book.Members.Count, book.SurvivalSquadRegistered);
+        r.C.OnSelectMode(2);
+        Assert.That(r.C.Squad, Is.True);
+        var main = r.Main;
+        // before the window follows the book, a party message leaves the mode text and the buttons as they were
+        book.Apply(new PartyInfo(false, 1, 1, new[] { new PartyInfoMember(false, Member(1)), new PartyInfoMember(false, Member(2)) }, false, 0), 1, false);
+        Assert.That(r.Text(r.Find("m_modeText", main)), Is.EqualTo(MapleSurvivalPassDialogControllerText(r, "s_maple_survival_ui_info_mode_squad", 1)), "not followed yet");
+        var unhook = MapleSurvivalPassDialogController.FollowParty(book, () => r.C);
+        book.Apply(new PartyJoin(Member(3)), 1, false);
+        Assert.That(r.Text(r.Find("m_modeText", main)), Is.EqualTo(MapleSurvivalPassDialogControllerText(r, "s_maple_survival_ui_info_mode_squad", 3)));
+        Assert.That((r.Visible(r.Find("m_registerButton", main)), r.Visible(r.Find("m_unregisterButton", main))), Is.EqualTo((true, false)));
+        book.Apply(new PartySurvivalSquadRegister(true, false), 1, false);       // the register answer: unregister takes the place of register
+        Assert.That((r.Visible(r.Find("m_registerButton", main)), r.Visible(r.Find("m_unregisterButton", main))), Is.EqualTo((false, true)));
+        unhook();
+        book.Apply(new PartySurvivalSquadRegister(false, false), 1, false);
+        Assert.That(r.Visible(r.Find("m_unregisterButton", main)), Is.True, "unhooked: no refresh");
+    }
+
+    [Test]
+    [GameData]
+    public void TheSkinPlusButtonsAskTheHostForTheSkinWindowOnTheirSlot()
+    {
+        var r = Open();
+        var slots = new List<int>();
+        r.C.OpenSkinWindow = slots.Add;
+        r.C.OnSkinPlus(1);
+        r.C.OnSkinPlus(3);                  // not a slot
+        Assert.That(slots, Is.EqualTo(new[] { 1 }));
     }
 
     [Test]

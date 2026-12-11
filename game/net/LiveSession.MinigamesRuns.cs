@@ -143,6 +143,20 @@ public partial class LiveSession
                 await Loaded(() => hud.HideAndSeekResultDialog, "the hide and seek result (HideAndSeek mode 8)", "minigames_hideseek.png");
                 break;
             }
+            case "oxresult":     // DungeonReward mode 1 as the server writes a minigame record: round 3 of 10, 1000 mesos (a 2 entrant OX game, pot 2000, 50% to the winner)
+            {
+                var b = new List<byte> { 1 }; I32(b, 3); I32(b, 10);
+                I32(b, 3); b.Add(1); I32(b, 1000); b.Add(2); I32(b, 0); b.Add(3); I32(b, 0);     // the Meso, Exp and Prestige lines
+                I32(b, 0);                                                                        // no items
+                InjectInbound(Inbound.DungeonReward, b);
+                await until(() => hud.DungeonRewardOpenScripted, 300);
+                await frames(120);
+                shot("minigames_oxresult.png");
+                string meso = hud.DungeonRewardMesoScripted();
+                GD.Print($"live: minigames: the result window shows mesos '{meso}' ({hud.DungeonRewardText()})");
+                check("minigames: the result window opens and shows the paid 1,000 mesos", hud.DungeonRewardOpenScripted && meso.Replace(",", "") == "1000");
+                break;
+            }
             case "rps":          // Microgame sub 4 (the reset): the card window; a card pick goes out
             {
                 // The partner id is a character id of a PC in the field (FUN_141bd1530 finds the own PC too): the own one stands in.

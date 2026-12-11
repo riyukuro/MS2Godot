@@ -18,6 +18,7 @@ public partial class HudScene
     MovieDialog mapleSurvivalMovie;                     // from open until the close's unload
     MapleSurvivalManager offlineSurvival;               // without a game server: a manager that sends nothing
     Action unwatchMapleSurvival;
+    Action unwatchMapleSurvivalParty;
     MapleSurvivalPassDialogController mapleSurvivalPass;   // the pass window's C++ side (0x4fc1), kept between opens
     MovieDialog mapleSurvivalPassMovie;
 
@@ -37,12 +38,21 @@ public partial class HudScene
         m.CommonByKey = key => hudModel?.Tables?.Common(key) ?? "";
         m.Common = id => hudModel?.Tables?.Common(id) ?? "";
         m.SystemLine = text => { if (!string.IsNullOrEmpty(text)) ChatLog.ShowSystemNotice?.Invoke(text, 2, true); };
+        m.SystemNotice = (text, kind) => { if (!string.IsNullOrEmpty(text)) ChatLog.ShowSystemNotice?.Invoke(text, kind, true); };
         m.Sound = key => FieldAudio.Instance?.PlayUi(key);
         m.PassMode = () => hudModel?.IsFeatureEnabled(MapleSurvivalManager.PassModeFeature) == true;
         // the squad register reads the party (CPartyManager) at the click: in a party, the chief, the member count, the squad flag
         m.Party = () => partyBook is not { } book ? default
             : new MapleSurvivalManager.SquadParty(book.IsInParty, book.IsLeader(Net.LiveSession.Instance?.CharacterId ?? 0), book.Members.Count, book.SurvivalSquadRegistered);
         return m;
+    }
+
+    /// <summary>The pass window's refresh on the party book's messages; once per scene, after <see cref="WatchParty"/> (which is what
+    /// sets <c>partyBook</c>: the book is not known when <see cref="WatchMapleSurvival"/> runs from BuildHud).</summary>
+    void WatchMapleSurvivalParty()
+    {
+        if (partyBook == null || unwatchMapleSurvivalParty != null) return;
+        unwatchMapleSurvivalParty = MapleSurvivalPassDialogController.FollowParty(partyBook, () => MapleSurvivalPass);
     }
 
     void WatchMapleSurvival()
@@ -62,10 +72,6 @@ public partial class HudScene
         m.PassSeasonChanged += passSeason;
         m.RecordChanged += passRecord;
         m.SkinsChanged += passSkins;
-        // the queue and the mode text follow the party (a squad register answer, a member joining or leaving)
-        var book = partyBook;
-        Action<PartyMessage> onParty = _ => { MapleSurvivalPass?.RefreshMode(); MapleSurvivalPass?.RefreshState(); };
-        if (book != null) book.Applied += onParty;
         WatchSurvivalGame(m);
         unwatchMapleSurvival = () =>
         {
@@ -76,7 +82,6 @@ public partial class HudScene
             m.PassSeasonChanged -= passSeason;
             m.RecordChanged -= passRecord;
             m.SkinsChanged -= passSkins;
-            if (book != null) book.Applied -= onParty;
             if (mapleSurvivalPassMovie != null) { mapleSurvivalPassMovie.Host.Unload(); mapleSurvivalPassMovie.QueueFree(); mapleSurvivalPassMovie = null; }
             mapleSurvivalPass = null;
             if (mapleSurvivalMovie != null) { mapleSurvivalMovie.Host.Unload(); mapleSurvivalMovie.QueueFree(); mapleSurvivalMovie = null; }
@@ -86,6 +91,8 @@ public partial class HudScene
 
     void UnwatchMapleSurvival()
     {
+        unwatchMapleSurvivalParty?.Invoke();
+        unwatchMapleSurvivalParty = null;
         unwatchMapleSurvival?.Invoke();
         unwatchMapleSurvival = null;
         UnwatchSurvivalGame();           // already run by the lobby's unwatch above; named here so the teardown reaches it plainly
@@ -149,6 +156,8 @@ public partial class HudScene
                 FeatureEnabled = id => hudModel?.IsFeatureEnabled(id) == true,
                 SeasonRewardUrl = () => hudModel?.Tables?.MapleSurvivalSeasonRewardUrl ?? "",
                 OpenRanking = (type, sub) => { EnsureGameRanking().SelectCategory(type, sub); OpenGameRanking(null); },
+                // UIMapleSurvivalSkinDialog and the pass bundle window are not ported (STILL-OPEN): the click is answered with a line, once
+                OpenSkinWindow = slot => NotApplied.Print($"UIMapleSurvivalSkinDialog (slot {slot}) is not ported (STILL-OPEN)"),
             };
             c.Unloaded += () =>
             {

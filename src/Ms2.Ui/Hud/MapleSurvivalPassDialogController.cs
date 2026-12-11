@@ -1,4 +1,5 @@
 using Ms2.Avm2;
+using Ms2.Net.Packets;
 using Ms2.Formats.World;
 using Ms2.Quest;
 using Ms2.Ui.Items;
@@ -46,7 +47,7 @@ public sealed class MapleSurvivalPassDialogController : UiController
     public Func<string> SeasonRewardUrl = () => "";
     public Action<string> OpenUrl;
     /// <summary>The skin window (UIMapleSurvivalSkinDialog) on the clicked slot (0 tail, 1 riding, 2 gliding). STILL-OPEN: that window
-    /// is not ported, so the host leaves it null and the plus buttons do nothing.</summary>
+    /// is not ported, so the host answers the click with a log line (the plus buttons stay, the movie shows them in the client).</summary>
     public Action<int> OpenSkinWindow;
     /// <summary>GetMapleSurvivalPassBundle: true while the pass bundle event runs, which opens the buy bundle window instead of the
     /// box. STILL-OPEN with that window: not ported, so the box always shows.</summary>
@@ -512,6 +513,18 @@ public sealed class MapleSurvivalPassDialogController : UiController
     {
         if (Survival.GoldPass || Table() is not { } t || !t.Periods.TryGetValue(Survival.SeasonId, out var period)) return;
         Survival.BuyPass(true, period.PassPrice);
+    }
+
+    // ---- party ----
+
+    /// <summary>The queue buttons and the mode text follow the party (a squad register answer, a member joining or leaving, a chief
+    /// change): the refresh runs after each party message the book applied, on the window while it is open. The book is a parameter
+    /// because the host only knows it once the party is watched; the result unhooks.</summary>
+    public static Action FollowParty(PartyBook book, Func<MapleSurvivalPassDialogController> pass)
+    {
+        Action<PartyMessage> onParty = _ => { var p = pass(); p?.RefreshMode(); p?.RefreshState(); };
+        book.Applied += onParty;
+        return () => book.Applied -= onParty;
     }
 
     // ---- skins ----

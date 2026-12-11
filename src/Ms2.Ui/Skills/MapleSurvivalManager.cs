@@ -70,6 +70,8 @@ public sealed class MapleSurvivalManager
     public Func<int, string> Common = _ => "";
     /// <summary>SystemLine: ShowSystemNotice(text, 2, 1) (maplesurvival.cpp:77-80).</summary>
     public Action<string> SystemLine = _ => { };
+    /// <summary>ShowSystemNotice(text, kind, 1) for the refusal lines of the squad register (maplesurvival.cpp:417 uses kind 1).</summary>
+    public Action<string, int> SystemNotice = (_, _) => { };
     /// <summary>PlaySystemSound(name, "").</summary>
     public Action<string> Sound = _ => { };
     /// <summary>FUN_140d73c60: the box shown.</summary>
@@ -147,7 +149,7 @@ public sealed class MapleSurvivalManager
     public bool RequestSquadMatch()
     {
         string error = SquadRefusal(Party());
-        if (error != null) { SystemLine(CommonByKey(error)); return false; }
+        if (error != null) { SystemNotice(CommonByKey(error), 1); return false; }
         Throttled(MapleSurvivalRequest.SquadMatch, 1000);
         return true;
     }

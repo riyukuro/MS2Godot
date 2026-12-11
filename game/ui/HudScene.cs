@@ -146,6 +146,7 @@ public partial class HudScene : Node, IUiStageHost
         BuildHud();
         WatchParty();
         WatchPartySearch();
+        WatchMapleSurvivalParty();
         WatchDungeonRoom();
         WatchPcInfo();
         WatchItemMerge();
