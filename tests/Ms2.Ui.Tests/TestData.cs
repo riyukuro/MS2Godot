@@ -23,7 +23,7 @@ static class TestData
     static readonly ConditionalWeakTable<PackSet, MovieSource> movies = new();
     static readonly ConcurrentDictionary<(ITest Fixture, PackSet Packs), MovieSource> fixtureMovies = new();
 
-    static TestData() => DataFixtureAttribute.Ended += f =>
+    static TestData() => DataFixtureAttribute.Ended += f =>   // parallel-ok: subscribed once by the static constructor; the handler only touches a ConcurrentDictionary
     {
         foreach (var k in fixtureMovies.Keys)
             if (k.Fixture == f) fixtureMovies.TryRemove(k, out _);
