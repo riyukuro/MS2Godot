@@ -59,8 +59,8 @@ case "$what" in
             windows)
                 ngx_lib="$sdk/lib/Windows_x86_64/x64/nvsdk_ngx_s.lib"
                 [ -f "$ngx_lib" ] || { echo "build.sh: missing $ngx_lib" >&2; exit 2; }
-                winc=()
-                for d in "$sdk/include" $vulkan_include; do winc+=("/I$d"); done
+                winc=("/I$sdk/include")
+                [ -z "$vulkan_include" ] || winc+=("/I$vulkan_include")
                 "${CXX:-cl}" /nologo /std:c++17 /O2 /EHsc /MT /LD "${winc[@]}" "$here/ngx/pt_denoiser_ngx.cpp" \
                     "/Fe$out/$lib" "/Fo$out/" /link "$ngx_lib"
                 model="$sdk/lib/Windows_x86_64/rel/nvngx_dlssd.dll"

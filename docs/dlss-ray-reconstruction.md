@@ -20,7 +20,8 @@ Without the plugin the game runs as before, and the Ray Reconstruction choices d
 - Linux: a C++17 compiler (`c++`, from gcc or clang) and the Vulkan headers (`vulkan/vulkan.h`; any recent
   `vulkan-headers` package, or the engine's `thirdparty/vulkan/include`).
 - Windows: Visual Studio with the C++ tools and Git Bash. The SDK's libraries are MSVC libraries, so MinGW cannot
-  link the plugin. Use the Vulkan SDK's `Include` folder for the headers.
+  link the plugin. Use the Vulkan SDK's `Include` folder for the headers. The Windows build has not been tested yet;
+  only the Linux build has been run.
 - An NVIDIA driver new enough for the SDK. If it is too old, the game log names the version it needs.
 
 ## Build
@@ -70,4 +71,8 @@ To turn the plugin off, delete the `denoiser` folder next to the executable.
   Ray Reconstruction choices show only after a start with path tracing on.
 - The first map with Ray Reconstruction on compiles its tracing shaders once. Until that is done the map shows the
   normal (not traced) image.
+- If the plugin fails two frames in a row, the game shows the path tracer's own image until the view size, the mode
+  or the map changes, and the game log says so. A size the plugin could not set up is not tried again on every frame.
+- Without upscaling, Ray Reconstruction uses TAA's 16 camera jitter positions. 32 positions (NVIDIA's suggested
+  minimum) were tried and showed no difference in still detail at 1280x720, so the count stays at 16.
 - Release packages never carry a `denoiser` folder: the package check fails on any file not on its allow-list.
