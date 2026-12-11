@@ -20,6 +20,18 @@ public class FieldShaderFormsTests
         ("shell", new[] { "BLEND", "SHELL" }),
     };
 
+    /// <summary>Every form the path tracer compiles again with RT: the colour forms above, the faded fluid shell, the shimmer
+    /// mesh, the shadow casters (ModelBuilder) and the glow shader's z-write form. Kept apart from Forms, whose test holds
+    /// every non-shell form lit (the shimmer is unshaded).</summary>
+    static readonly (string name, string[] defines)[] TracedForms = Forms.Concat(new (string, string[])[]
+    {
+        ("fade shell", new[] { "BLEND", "FADE", "SHELL" }),
+        ("shimmer", new[] { "SHIMMER" }),
+        ("caster", new[] { "CASTER" }),
+        ("blend caster", new[] { "BLEND", "CASTER" }),
+        ("blend zwrite", new[] { "BLEND", "ZWRITE" }),
+    }).ToArray();
+
     static string ShaderSource(string file = "field_lit.gdshader")
     {
         for (var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory); dir != null; dir = dir.Parent)
@@ -123,7 +135,7 @@ public class FieldShaderFormsTests
     public void TracedFormsResolve(string file)
     {
         var src = ShaderSource(file);
-        foreach (var (name, defines) in Forms)
+        foreach (var (name, defines) in TracedForms)
         {
             var lines = Resolve(src, defines.Append("RT"));
             Assert.That(lines.Count(l => l.StartsWith("render_mode ")), Is.EqualTo(1), $"{file} {name} RT");
