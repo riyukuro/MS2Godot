@@ -223,10 +223,13 @@ void sky() {
                 FieldLights.MirrorLamps(lights, lamps, lampNodes, lampShown, FrameRateClock.ShaderTime, field.ptFreezeAt);
                 if (cycling == null)
                 {
-                    var list = new System.Collections.Generic.List<int>();
+                    int n = 0;
                     for (int i = 0; i < lamps.Count; i++)
-                        if (lamps[i].Cycle is { Frozen: false }) list.Add(i);
-                    cycling = list.ToArray();
+                        if (lamps[i].Cycle is { Frozen: false }) n++;
+                    cycling = new int[n];
+                    n = 0;
+                    for (int i = 0; i < lamps.Count; i++)
+                        if (lamps[i].Cycle is { Frozen: false }) cycling[n++] = i;
                 }
             }
             lightsVersion = FieldLights.Version;
