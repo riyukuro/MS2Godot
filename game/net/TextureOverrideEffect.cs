@@ -96,6 +96,16 @@ public sealed partial class TextureOverrideEffect : Node3D
         return false;
     }
 
+    /// <summary>What the oldest running override on that surface puts back at its end: the material under every override
+    /// there (a later override's own Before is the copy under it; UnlinkBefore keeps the chain when one ends).</summary>
+    internal static Material Underneath(MeshInstance3D mesh, int surface)
+    {
+        for (int i = 0; i < Active.Count; i++)
+            for (int j = 0; j < Active[i].swaps.Count; j++)
+                if (Active[i].swaps[j].Mesh == mesh && Active[i].swaps[j].Surface == surface) return Active[i].swaps[j].Before;
+        return null;
+    }
+
     public override void _Ready()
     {
         if (wait <= 0) Start();

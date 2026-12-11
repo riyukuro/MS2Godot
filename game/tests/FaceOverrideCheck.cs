@@ -123,6 +123,19 @@ public partial class FaceOverrideCheck : Node
         Off(b); Expect(o, "second override end", "frame");
         ft.Stop(); Expect(o, "frame end", "equip");
         Done();
+        // the layer takes the INSTANCE_PARAMS form (a chaos layer or a fade) before the override goes on
+        Build(); o = "frame, instance form, override, frame end, override end";
+        ft.Show("face", "", ""); ModelBuilder.UseInstanceParams(face); a = On();
+        ft.Stop(); Expect(o, "frame end", "freeze");
+        Off(a); Expect(o, "override end", "skin copy");
+        ft.Show("face", "", ""); ft.Stop(); Expect(o, "next frame and its end", "skin copy");
+        Done();
+        // instance form while the override is on, frame under it
+        Build(); o = "override, instance form, frame, override end, frame end";
+        a = On(); ModelBuilder.UseInstanceParams(face); ft.Show("face", "", ""); Expect(o, "frame under the override", "freeze");
+        Off(a); Expect(o, "override end", "frame");
+        ft.Stop(); Expect(o, "frame end", "skin copy");
+        Done();
         GD.Print($"face override: {(fails.Count == 0 ? "ok" : $"FAIL ({fails.Count})\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }

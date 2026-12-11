@@ -199,8 +199,10 @@ public sealed class FaceTexture : IFaceTexture
     {
         if (!shown || under || layer == null || layerOn == null || !GodotObject.IsInstanceValid(layerOn)) return;
         if (layerOn.GetSurfaceOverrideMaterial(0) is not ShaderMaterial cur || cur == layer || cur == before) return;
-        // an override's copy (or its instance form) is on top of the layer, not the layer in another form
-        if (Net.TextureOverrideEffect.Covers(layerOn, null)) return;
+        // an override's copy (or its instance form) is on top of the layer, not the layer in another form: the layer is what
+        // the overrides put back (it may have taken the instance form before the first of them went on)
+        if (Net.TextureOverrideEffect.Covers(layerOn, null)
+            && (Net.TextureOverrideEffect.Underneath(layerOn, 0) is not ShaderMaterial u || (cur = u) == layer || u == before)) return;
         if (!ModelBuilder.HasInstanceParams(cur.Shader) || ModelBuilder.HasInstanceParams(layer.Shader)) return;
         layer = cur;
         if ((before ?? layerOn.Mesh?.SurfaceGetMaterial(0)) is ShaderMaterial b && ModelBuilder.InstanceCopy(b) is { } bc) before = bc;
