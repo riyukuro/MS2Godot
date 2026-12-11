@@ -53,6 +53,21 @@ public static class StartupDisplay
     static bool Applies => DisplayServer.GetName() != "headless" && !Engine.IsEmbeddedInEditor() && !OS.HasFeature("editor")
         && GameOptions.FilePath == ProjectSettings.GlobalizePath(GameOptions.UserFile);
 
+    /// <summary>
+    /// A run of the editor binary (a run from the editor, or any development run) reads no startup file (<see cref="Applies"/>),
+    /// so its first window is the project's default and the saved one came only with the game's startup apply after the setup
+    /// screen (GitHub issue #84). Such a run applies the saved window as the main scene starts instead, as the file gives an
+    /// exported run its window: not inside the editor's game view, whose window stays the editor's (<see cref="ScreenMode"/>), and
+    /// not on a first run, whose options are the defaults (as an exported first run opens with the engine's window too).
+    /// </summary>
+    public static void ApplyInEditorRun()
+    {
+        if (DisplayServer.GetName() == "headless" || !OS.HasFeature("editor") || Engine.IsEmbeddedInEditor()) return;
+        GameOptions.Load();
+        if (GameOptions.FromDefault) return;
+        ScreenMode.ApplyAtStartup();
+    }
+
     /// <summary>The window as the engine made it (before any script changed it), for the log and the start-up check.</summary>
     public readonly record struct Opened(Window.ModeEnum Mode, bool Borderless, bool TopMost, Vector2I Position, Vector2I Size,
         DisplayServer.VSyncMode Vsync, Viewport.Msaa Msaa)

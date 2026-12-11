@@ -48,6 +48,7 @@ public partial class SetupScreen : Control
             return;
         }
 #endif
+        StartupDisplay.ApplyInEditorRun();   // the saved window from the start, under the editor binary too (no startup file there)
         if (Settings.Ready) { CallDeferred(nameof(PrepareUiCode), false); return; }
         dataDir = Settings.DataDir;
         nifPath = Settings.NifXml;
