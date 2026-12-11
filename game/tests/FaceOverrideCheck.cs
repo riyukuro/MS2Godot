@@ -13,7 +13,9 @@ namespace Ms2Godot.Tests;
 /// The client keeps a property's layers sorted by kind and shows the top one (LayerEntry::AddLayer @0x1414436a0,
 /// RemoveLayer @0x141443930, layer.cpp:51-104): while the override is on it shows; a frame shown meanwhile goes under it and
 /// shows at its end; once both are gone the mesh has its equipment material again (the same material, nothing left of the
-/// override or a frame on it). Also two overrides stacked over a frame.
+/// override or a frame on it). Also: two overrides stacked over a frame (either one ending first), a second override after
+/// the first ended, a frame ending and a new one starting under the same override, the layer in the INSTANCE_PARAMS form
+/// (before the override or under it), Release/Restore under an override, and the face mesh rebuilt under an override.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class FaceOverrideCheck : Node
@@ -135,6 +137,31 @@ public partial class FaceOverrideCheck : Node
         a = On(); ModelBuilder.UseInstanceParams(face); ft.Show("face", "", ""); Expect(o, "frame under the override", "freeze");
         Off(a); Expect(o, "override end", "frame");
         ft.Stop(); Expect(o, "frame end", "skin copy");
+        Done();
+        // a frame ends and a new one starts under the same override
+        Build(); o = "override, frame, frame end, frame, override end, frame end";
+        a = On(); ft.Show("face", "", ""); ft.Stop(); ft.Show("face", "", ""); Expect(o, "second frame under", "freeze");
+        Off(a); Expect(o, "override end", "frame");
+        ft.Stop(); Expect(o, "frame end", "equip");
+        Done();
+        // a second override after the first ended, the frame still on
+        Build(); o = "override, frame, override end, override 2, frame, frame end, override 2 end";
+        a = On(); ft.Show("face", "", ""); Off(a); Expect(o, "override end", "frame");
+        b = On(); Expect(o, "override 2 on", "freeze");
+        ft.Show("face", "", ""); ft.Stop(); Expect(o, "frame end under override 2", "freeze");
+        Off(b); Expect(o, "override 2 end", "equip");
+        Done();
+        // two overrides stacked over a frame, the second ends first
+        Build(); o = "frame, override, override 2, override 2 end, frame end, override end";
+        ft.Show("face", "", ""); a = On(); b = On(); Off(b); Expect(o, "override 2 end", "freeze");
+        ft.Stop(); Expect(o, "frame end", "freeze");
+        Off(a); Expect(o, "override end", "equip");
+        Done();
+        // Release/Restore (a body moved to the baked route) while the frame is under the override
+        Build(); o = "override, frame, release, restore, override end, frame end";
+        a = On(); ft.Show("face", "", ""); ft.Release(); ft.Restore(); Expect(o, "restored under", "freeze");
+        Off(a); Expect(o, "override end", "frame");
+        ft.Stop(); Expect(o, "frame end", "equip");
         Done();
         // the face mesh rebuilt (a face item change) while the frame waits under the override: the old layer's frame does
         // not come back on the new mesh at the override's end
