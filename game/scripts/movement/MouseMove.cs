@@ -193,9 +193,9 @@ public partial class MouseMove : Node
         var from = camera.ProjectRayOrigin(mb.Position);
         var normal = camera.ProjectRayNormal(mb.Position);
         // The picks (npc talk, portal, object) are dropped while held. FUN_140ad3550 (:805-829) asks no flag either and its
-        // pick runs from UpdateHover (:690-718) at once the action is current, but the key runs no action under a cutscene's
-        // lock either (InputBlock.InteractKeyRuns: UISceneGamePlay reads the key only as the current sub scene, for a pc with
-        // no state flag), so a click does not start a talk or portal the key cannot.
+        // pick runs from UpdateHover (:690-718) at once the action is current. The pick asks only the flag term (the key's sub
+        // scene and death terms, InputBlock.InteractKeyRuns, are UISceneGamePlay's, not the mouse controller's), so in the
+        // beauty shop or the hidden UI a click can still run the current action, as in the client.
         // STILL-OPEN: whether the client's mouse controller picks at all in the cut scene sub scene is not traced.
         // The click is then a ground click; the kept pick is cleared as FUN_140ad3550's start does.
         if (held) ClearPick();
