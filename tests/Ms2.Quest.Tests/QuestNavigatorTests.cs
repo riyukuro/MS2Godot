@@ -175,6 +175,31 @@ public class QuestNavigatorTests
         Assert.That(nav.Context.InteractIds, Is.EquivalentTo(new[] { 21 }));
     }
 
+    // CQuestManager::AddQuest keeps the mission quests (3, 4, 5, 7, 10) out of m_quests20, the list RebuildTraceContext walks:
+    // an accepted mission with a talk-to-npc condition gives that npc no navigation mark (a field mission asking for a talk
+    // to an npc had its npc marked).
+    [TestCase(0, true)]
+    [TestCase(1, true)]
+    [TestCase(2, true)]
+    [TestCase(3, false)]
+    [TestCase(4, false)]
+    [TestCase(5, false)]
+    [TestCase(6, true)]
+    [TestCase(7, false)]
+    [TestCase(8, true)]
+    [TestCase(9, true)]
+    [TestCase(10, false)]
+    public void MissionQuestsGiveNoTraceContext(int type, bool marked)
+    {
+        var meta = FieldMetaOf();
+        var table = Table($@"<quest id=""110""><basic questType=""{type}""/><condition type=""dialogue"" code=""12"" value=""1""/></quest>");
+        var state = new State();
+        state.List.Add(Active(110, false, 0));
+        var nav = new QuestNavigator(table, state) { Map = new QuestNavigationMap(table, meta, QuestMapGraph.From(meta)), FieldId = () => 2 };
+        nav.RebuildTraceContext();
+        Assert.That(nav.Context.NpcIds.Contains(12), Is.EqualTo(marked));
+    }
+
     [Test]
     public void AnotherFieldGoesThroughThePortalOnThePath()
     {

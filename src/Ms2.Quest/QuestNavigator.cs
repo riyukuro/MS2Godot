@@ -134,7 +134,11 @@ public sealed class QuestNavigator
         RebuildTraceContext();
     }
 
-    /// <summary>RebuildTraceContext (@0x140c9ac80): every active quest's targets in the current field.</summary>
+    /// <summary>
+    /// RebuildTraceContext (@0x140c9ac80): the targets in the current field of every active quest of m_quests20
+    /// (GetQuestsFiltered(1, 11, -1)). The mission quests (types 3, 4, 5, 7 and 10) are kept in their own maps and give no
+    /// target here (<see cref="QuestCommon.InMainQuestMap"/>).
+    /// </summary>
     public void RebuildTraceContext()
     {
         Context.NpcIds.Clear();
@@ -143,7 +147,7 @@ public sealed class QuestNavigator
         if (Map == null) return;
         int field = FieldId();
         foreach (var r in quests.Records)
-            if (r.State == 1) Map.AddFieldTargets(r, field, Context);
+            if (r.State == 1 && QuestCommon.InMainQuestMap(table.Quest(r.Id))) Map.AddFieldTargets(r, field, Context);
     }
 
     /// <summary>FUN_140c99ee0, each frame: re-trace the selected quest while the beam exists, then the context when dirty.</summary>
