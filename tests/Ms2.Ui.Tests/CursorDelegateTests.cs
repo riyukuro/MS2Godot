@@ -207,4 +207,26 @@ public class CursorDelegateTests
         Fire(rt, field, "mouseOver");
         Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), "no DelegateMouseCursor in CommonPostDisplay");
     }
+
+    /// <summary>A's input field, then B's plain area (no cursor target), then A's covered out (B's over comes first
+    /// across movies). The client's one delegate sees out(A) -> hand + "default", then over(B) -> "over": the hand.</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void PlainAreaOfTheNextDialogGivesTheHandBeforeTheCoveredOut(string env)
+    {
+        var cursor = Cursor(env);
+        var (_, rtA, pA) = Load(env, new HomePasswordDialogController());
+        var (_, rtB, pB) = Load(env, new HomePasswordDialogController());
+        var field = (AsDisplayObject)rtA.GetClass("flash.text.TextField").Construct();
+        rtA.SetProperty(field, Name.Public("type"), "input");
+        pA.Stage.addChild(field);
+        var plain = (AsDisplayObject)rtB.GetClass("flash.display.Sprite").Construct();
+        pB.Stage.addChild(plain);
+        Fire(rtA, field, "mouseOver");
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Text), "A's input field");
+        Fire(rtB, plain, "mouseOver");
+        Fire(rtA, field, "mouseOut");
+        Assert.That(cursor.GetCursorType(), Is.EqualTo(CursorDelegate.Hand), "the pointer is over B's plain area");
+    }
 }

@@ -118,11 +118,14 @@ public sealed class CursorDelegate
         if (Held(e)) return;
         owner = id;
         var t = e.target;
+        bool typed = true;
         if (Is(t, dragButton)) Fire(Move);
-        else if (Is(t, textField)) { if (InputField(t)) Fire(Text); }
-        else if (Is(t, dragTarget)) { }
+        else if (Is(t, textField)) { if (InputField(t)) Fire(Text); else typed = false; }
+        else if (Is(t, dragTarget)) typed = false;
         else if (Is(t, resizeButton)) Fire(CursorOf(t));
         else if (Is(t, talkMovie)) TalkCursor();
+        else typed = false;
+        if (!typed && current != Hand) Fire(Hand);   // another movie's type whose out comes after this over
         Label("over");
         if (t is AsEventDispatcher d && current != Hand) d.addEventListener("removedFromStage", removed);   // checkTargetRemoveFromStage(t, true)
     }
