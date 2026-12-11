@@ -199,8 +199,6 @@ public class DayNightTests
             Assert.That(Vector3.Min(DayNight.Sky(s) - DayNight.Sky(mid), Vector3.Zero), Is.EqualTo(Vector3.Zero), $"sky at step {i}");
             Assert.That(DayNight.MoonFill(s), Is.InRange(0f, DayNight.DefaultNight.Fill));
             if (!s.Moon && s.Day >= 1f) Assert.That(DayNight.MoonFill(s), Is.Zero, "no fill by day");
-            // dusk and dawn never light the shadowed ground more than noon; under the moon the fill may, for the low moon
-            if (!s.Moon) Assert.That(Luma(DayNight.Ambient(s)), Is.LessThanOrEqualTo(1f + 1e-5f), $"sun side over noon at step {i}");
         }
         Assert.That(DayNight.MoonFill(mid), Is.EqualTo(0f).Within(1e-6f));
         foreach (var t in new[] { 0.78, 0.22 })
@@ -210,6 +208,30 @@ public class DayNightTests
             Assert.That(Luma(DayNight.Ambient(low)) - Luma(DayNight.Ambient(mid)), Is.GreaterThan(0.03f), $"{t}");
         }
         Assert.That(DayNight.MoonFill(DayNight.At(0.78)), Is.EqualTo(DayNight.MoonFill(DayNight.At(0.22))).Within(1e-4f), "dusk and dawn alike");
+    }
+
+    /// <summary>The light on flat open ground: the ambient plus the key times its slope (the sun's by day, the moon's by night).</summary>
+    static float Flat(in DayNight.State s, Vector3 sunDir, float night) =>
+        Luma(DayNight.Ambient(s, night)) + Luma(DayNight.Sun(s, night)) * MathF.Max(0f, -DayNight.Direction(sunDir, s).Y);
+
+    /// <summary>Once the sun is down the scene never brightens again before midnight (nor after it before sunrise): the total
+    /// light on flat ground stays within a tenth over the sunset's, across the brightness, the field's night and a high and a
+    /// low field sun. A cap on the dusk ambient alone dropped the swap under midnight and climbed back within the hour.</summary>
+    [Test]
+    public void NoBrighteningAfterSunset()
+    {
+        foreach (var dir in new[] { new Vector3(0.501f, -0.839f, 0.214f), Vector3.Normalize(new(0.3f, -0.5f, 0.8f)) })
+        foreach (int b in new[] { DayNight.DarkestNight, DayNight.DefaultBrightness, DayNight.BrightestNight })
+        foreach (float night in new[] { 1f, 0.8f })
+        {
+            float dusk = Flat(DayNight.At(0.75, b), dir, night), dawn = Flat(DayNight.At(0.25, b), dir, night);
+            for (int i = 0; i <= 200; i++)
+            {
+                double t = 0.75 + 0.25 * i / 200.0, u = 0.25 - 0.25 * i / 200.0;
+                Assert.That(Flat(DayNight.At(t, b), dir, night), Is.LessThanOrEqualTo(dusk * 1.10f), $"after sunset t {t} b {b} night {night}");
+                Assert.That(Flat(DayNight.At(u, b), dir, night), Is.LessThanOrEqualTo(dawn * 1.10f), $"before sunrise t {u} b {b} night {night}");
+            }
+        }
     }
 
     /// <summary>The hand rows: one per field, each with a reason; the off rows are the misfits; a tuned field's night is its

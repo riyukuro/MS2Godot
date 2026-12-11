@@ -153,10 +153,7 @@ public static class DayNight
     /// <summary>The ambient colour multiplier (ambient light, the sun's ambient term, the Godot environment's ambient), with
     /// the field's <paramref name="night"/> (<see cref="DayNightFields.Night"/>) scaling the night's light. The night's blue
     /// over one fades out through the twilight, so dawn and dusk read warm; never dimmer (by luma) than the night's own (the
-    /// dusk tint fades after the day, and would take the ambient under it); plus <see cref="MoonFill"/>; and never brighter
-    /// (by luma) than noon's, one, while the sun is up: the fill is full at the horizon swap, so dusk and dawn would light the
-    /// shadowed ground more than noon. Under the moon the cap rises from one at the swap to one plus the fill past the edge,
-    /// so the ambient stays continuous and the low moon's hour keeps its fill (its key lands flat, Kritias).</summary>
+    /// dusk tint fades after the day, and would take the ambient under it); plus <see cref="MoonFill"/>.</summary>
     public static Vector3 Ambient(in State s, float night = 1f)
     {
         var n = s.Look.Ambient * night;
@@ -165,9 +162,7 @@ public static class DayNight
               * Vector3.Lerp(Vector3.One, DuskAmbient, s.Twilight);
         float la = Luma(a), ln = Luma(n);
         if (la < ln) a *= ln / la;
-        a *= 1f + MoonFill(s);
-        float l = Luma(a), cap = s.Moon ? 1f + s.Look.Fill * SmoothStep(0f, Edge, -s.Height) : 1f;
-        return l > cap ? a * (cap / l) : a;
+        return a * (1f + MoonFill(s));
     }
 
     /// <summary>The brightness of a linear colour (Rec. 709 weights).</summary>
