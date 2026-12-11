@@ -126,9 +126,12 @@ public partial class RemoteNpcCastCheck : Node3D
         float d0 = npcs.Now;
         while (Position(obj) <= 0.05f && Playing(obj) == castClip && npcs.Now - d0 < 3f) await Frame();
         float dupBefore = Position(obj);
+        string dupBeforeClip = Playing(obj);
         Cast(obj, 602, 1);
         await Frame();
         float dupAfter = Position(obj);
+        string dupAfterClip = Playing(obj);
+        Check(dupBeforeClip == castClip && dupAfterClip == castClip, $"the repeated cast was sampled on {dupBeforeClip} then {dupAfterClip}, not on the cast's clip {castClip}");
         Check(dupBefore > 0.05f && dupAfter >= dupBefore - 1e-3f, $"the same cast repeated took the sequence from {dupBefore:0.000} s back to {dupAfter:0.000} s");
 
         // move type 3: the sequence speed as is

@@ -96,6 +96,7 @@ public partial class SkillBookLapenshardDriver : Node
                 feature = model.IsFeatureEnabled(Ms2.Ui.Hud.LapenshardSystemController.FeatureId);
                 // The offline player has no rewarded quest: the gate refuses unless the constant is empty on the one-id (GMS2) rule.
                 gated = !Ms2.Ui.Hud.LapenshardOpenGate.Check(model.Tables.LapenShardOpenQuestID, _ => false, model.Player.JobGroup, false).Open;
+                if (model.Tables.LapenShardOpenQuestID is { Count: 2 } && !gated) Fail("the two-id opening condition is met by an offline player with no rewarded quest");
                 Call(hud, "ToggleSkillBook");
                 book = Get(hud, "skillBookMovie") as MovieDialog;
                 if (book == null) { Fail("the skill book did not open"); Finish("no skill book"); return; }

@@ -94,13 +94,15 @@ public partial class GuideLayerDriver : Node
         // an overload the test does not call (ShowChapterBook also takes the page controller) is told apart by its argument count
         var method = System.Array.Find(typeof(HudScene).GetMethods(any), m => m.Name == open && m.GetParameters().Length == args.Length);
         if (method == null) { failures.Add($"no HudScene.{open}"); return; }
-        try { method.Invoke(hud, args); }
-        catch (TargetInvocationException e) when (e.InnerException is System.IO.FileNotFoundException nf && nf.Message.StartsWith("movie "))
+        // a data case, not a layer fault: the GMS2 pack has no uirandomcoupon. Only that one movie is skipped, before the open; a
+        // movie missing anywhere else throws from the open and fails the check
+        if (open == "OpenRandomCoupon" && typeof(HudScene).GetField("assets", any)?.GetValue(hud) is Ms2Godot.Ui.UiAssets ui && ui.FullMovie("uirandomcoupon") == null)
         {
-            // a data case, not a layer fault: this data set ships no such movie (the GMS2 pack has no uirandomcoupon)
-            GD.Print($"guide layer: {what} skipped, {nf.Message} is not in this data");
+            GD.Print($"guide layer: {what} skipped, movie uirandomcoupon is not in this data");
             return;
         }
+        try { method.Invoke(hud, args); }
+        catch (TargetInvocationException e) when (e.InnerException != null) { failures.Add($"{open} threw {e.InnerException.GetType().Name}: {e.InnerException.Message}"); return; }
         if (typeof(HudScene).GetField(field, any)?.GetValue(hud) is not Node movie) { failures.Add($"{open} opened no {what}"); return; }
         var layer = LayerOf(movie);
         if (layer != LayerOf(guide) || movie.GetParent() != guide.GetParent() || movie.GetIndex() <= guide.GetIndex())
