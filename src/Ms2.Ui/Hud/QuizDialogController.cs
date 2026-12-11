@@ -6,8 +6,8 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// ASCountDownTimer (client/ms2/ascountdowntimer.cpp): the number clip of a countdown. It shows the remaining whole seconds while
-/// that is within the count it was given (SetCount, at most 9); the clip's "m_number" and "m_numberOutline" hold the number
-/// and its animation restarts each second, with a system sound.
+/// that is within the count it was given (SetCount, at most 9); the clip's "m_number" and "m_numberOutline" children stop on the
+/// number's frame (10 - remain) and the clip's animation restarts each second, with a system sound.
 /// </summary>
 public sealed class CountDownTimer
 {
@@ -68,8 +68,10 @@ public sealed class CountDownTimer
         if (c == null) return;
         host.SetVisible(c, true);
         int n = MaxCount - remain + 1;
-        host.Set(c, "m_number", n);
-        host.Set(c, "m_numberOutline", n);
+        // FUN_140cffde0 (gfxutilwrappers): the named child clip's vfunc_14 = gotoAndStop(frame). The digit clips have 10 frames, so a
+        // property write left them playing through every digit on a loop.
+        if (host.Child("m_number", c) is { } num) host.Invoke(num, "gotoAndStop", n);
+        if (host.Child("m_numberOutline", c) is { } outline) host.Invoke(outline, "gotoAndStop", n);
         host.Invoke(c, "gotoAndPlay", 1);
         if (type == SoundType1)
         {
