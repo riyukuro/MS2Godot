@@ -1216,6 +1216,11 @@ public sealed partial class RemoteLayer : Node3D
         pc.Platforms = LiveSession.Instance?.Breakables;   // the ride on a moving marker (PCBase::vfunc_68)
         pc.BattleStance = u.InBattle;
         pc.Effects = PlayGroundEffects;
+        // the body's effect keys, on the PC with its object kind 3 (PCBase::TextKeyEvent, pcbase.cpp:1009-1031)
+        pc.EffectKeys.Insert = fx => ReleaseKeptEffect(SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc));
+        pc.EffectKeys.Spawn = fx => SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+        pc.EffectKeys.Remove = StopKeptEffect;
+        pc.EffectKeys.Layer = () => KeptEffectScope;
         int asker = u.ObjectId;
         pc.HoldLookup = (id, node) => FindHoldTarget(asker, id, node);
         pc.GrabLookup = FindGrabTarget;

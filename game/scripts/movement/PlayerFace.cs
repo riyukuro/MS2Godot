@@ -90,14 +90,15 @@ public partial class Player
     /// <summary>
     /// The keys the body's target sequence passed since the last step, handed to PCBase::TextKeyEvent (pcbase.cpp:997-1039):
     /// a "run*"/"walk*" key plays the ground's step effects (<see cref="StepKey"/>), an emo_ key changes the face
-    /// (<see cref="FaceEmotion.TextKey"/>; a sequence such as Emotion_Angry_A or Bore_A). The keys are the kf's and the body's
+    /// (<see cref="FaceEmotion.TextKey"/>; a sequence such as Emotion_Angry_A or Bore_A), an effect_ or ani_eff_ key plays its
+    /// effect on the PC (<see cref="EffectKeys"/>: Jump_Damg_A's fall damage voice, the hit voices). The keys are the kf's and the body's
     /// companion xml's (<see cref="ActionAnims.Kf"/>).
     /// STILL-OPEN: on a mount the steps are the mount's sequence keys (the ridee's TextKeyEvent); the own mount's are not read.
     /// </summary>
     void BodyTextKeys()
     {
         if (Anims == null || Anim == null || string.IsNullOrEmpty(CurrentAnim) || !Anim.IsPlaying()) return;
-        if (faceKeyAnim != CurrentAnim) { faceKeyAnim = CurrentAnim; faceKeys.Restart(); }
+        if (faceKeyAnim != CurrentAnim) { faceKeyAnim = CurrentAnim; faceKeys.Restart(); EffectKeys.Activated(CurrentAnim); }   // PCBase::AnimActivated
         double pos = Anim.CurrentAnimationPosition;
         // a position that went back wrapped when the clip loops; a clip whose LoopMode is not Linear (a clamp, or our mapping of
         // kf cycle 1 as a ping-pong: Gamebryo sequences are only loop or clamp) moved by a seek that restarts the mark, or back on its
@@ -108,7 +109,11 @@ public partial class Player
         faceKeys.Advance(keys, pos, wrap, ref sink);
     }
 
-    /// <summary>One body key to PCBase::TextKeyEvent's two branches: the step keys and the emo_ keys.</summary>
+    /// <summary>The body's effect_ and ani_eff_ keys (PCBase::TextKeyEvent, pcbase.cpp:1009-1031), on the own PC with its
+    /// object kind 1; set by the live session.</summary>
+    public readonly Ms2.Net.Replay.PcEffectKeys EffectKeys = new();
+
+    /// <summary>One body key to PCBase::TextKeyEvent's branches: the step keys, the effect keys and the emo_ keys.</summary>
     struct BodyKeySink : Ms2.Net.Replay.ITextKeySink
     {
         public Player Player;
@@ -116,6 +121,7 @@ public partial class Player
         {
             var p = Player;
             if (Ms2.Net.Replay.GroundEffectGate.StepKey(key, p.ClientStateId, ClassPc)) p.StepKey?.Invoke(key);
+            p.EffectKeys.Key(key, p.CurrentAnim);
             p.FaceEmotion?.TextKey(key, p.FaceMs);
             return true;
         }

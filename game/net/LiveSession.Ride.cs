@@ -75,6 +75,11 @@ public partial class LiveSession
         // Ridee::vfunc_12's loop effect at the own mount (ridee.cpp:527-534), the actor's kind the own pc's
         p.KeepRideEffect = (path, actor) => SpawnKeptEffect(path, actor, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         p.StopRideEffect = StopKeptEffect;
+        // the body's effect keys on the own PC, object kind 1 (PCBase::TextKeyEvent, pcbase.cpp:1009-1031)
+        p.EffectKeys.Insert = path => PlayOwnEffect(path);
+        p.EffectKeys.Spawn = path => p.Visual != null ? SpawnKeptEffect(path, p.Visual, Ms2.Audio.SoundMusicEffectState.CasterMyPc) : 0;
+        p.EffectKeys.Remove = StopKeptEffect;
+        p.EffectKeys.Layer = () => remote?.KeptEffectScope;
         p.RideEffectScope = () => remote?.KeptEffectScope;
         p.RunXNoEp += () =>
         {
