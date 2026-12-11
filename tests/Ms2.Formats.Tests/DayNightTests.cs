@@ -60,17 +60,21 @@ public class DayNightTests
         Assert.That(DayNight.SameColour(new Vector3(0.9f, 0.2f, 0.2f), own), Is.False);
     }
 
-    /// <summary>Night is darker and bluer than noon, but not black; dusk warms the sun; dawn is warm; the lamps rise at night.</summary>
+    /// <summary>Night reads from colour, not darkness: the ambient turns blue (its blue over one, which costs next to no
+    /// brightness) without getting much darker, the moon is a cool key well under the sun; dusk warms the sun; dawn is warm;
+    /// the lamps rise at night.</summary>
     [Test]
     public void NightIsDarkBlueAndDuskWarm()
     {
         var night = DayNight.At(0);
         Assert.That((night.Day, night.Moon), Is.EqualTo((0f, true)));
         var a = DayNight.Apply(TriaAmbient, DayNight.Ambient(night), night);
-        Assert.That(a.X + a.Y + a.Z, Is.LessThan(0.6f * (TriaAmbient.X + TriaAmbient.Y + TriaAmbient.Z)));
-        Assert.That(a.X + a.Y + a.Z, Is.GreaterThan(0.2f * (TriaAmbient.X + TriaAmbient.Y + TriaAmbient.Z)));
-        Assert.That(a.Z, Is.GreaterThan(a.X));
-        Assert.That(DayNight.Sun(night).Length(), Is.LessThan(0.5f));
+        Assert.That(Luma(a), Is.LessThan(Luma(TriaAmbient)));
+        Assert.That(Luma(a), Is.GreaterThan(0.6f * Luma(TriaAmbient)));
+        Assert.That(a.Z / TriaAmbient.Z, Is.GreaterThan(1.3f * a.X / TriaAmbient.X), "the ambient turns blue");
+        var moon = DayNight.Sun(night);
+        Assert.That(Luma(moon), Is.InRange(0.4f, 0.7f), "the moon is a key, well under the sun");
+        Assert.That(moon.Z, Is.GreaterThan(moon.X * 1.5f));
         Assert.That(DayNight.Lamps(night), Is.EqualTo(DayNight.NightLampBoost));
         var dusk = DayNight.At(0.74);
         Assert.That(dusk.Twilight, Is.GreaterThan(0.5f));
@@ -179,10 +183,10 @@ public class DayNightTests
             Assert.That(taken.Select(f => f.Id), Does.Contain(t.Field), $"tuned row {t.Field} is a cycle field");
     }
 
-    /// <summary>The dusk never falls below the night: the ambient and sky multipliers stay at or over midnight's per channel
-    /// at every step (the dusk tint outlasts the day, and took them under it), and while the moon is low after sunset and
-    /// before dawn the ambient carries the moonrise fill (the low moon left Kritias darker at 0.78 than at midnight), which
-    /// is zero by day, at the horizon swap and at midnight and never over its bound.</summary>
+    /// <summary>The dusk never falls below the night: the ambient stays at or over midnight's brightness and the sky at or
+    /// over midnight's per channel at every step (the dusk tint outlasts the day, and took them under it), and around the
+    /// horizon swap and while the moon is low the ambient carries the fill for the missing moonlight (the low moon left
+    /// Kritias darker at 0.78 than at midnight), which is zero by day and at midnight and never over its bound.</summary>
     [Test]
     public void DuskIsNeverDarkerThanNight()
     {
@@ -190,18 +194,18 @@ public class DayNightTests
         for (int i = 0; i < DayNight.Steps; i++)
         {
             var s = DayNight.At(DayNight.TimeOfStep(i));
-            Assert.That(Vector3.Min(DayNight.Ambient(s) - DayNight.Ambient(mid), Vector3.Zero), Is.EqualTo(Vector3.Zero), $"ambient at step {i}");
+            // by brightness: the night's blue over one fades through the twilight, so a channel may sit under the midnight's
+            Assert.That(Luma(DayNight.Ambient(s)), Is.GreaterThanOrEqualTo(Luma(DayNight.Ambient(mid)) - 1e-5f), $"ambient at step {i}");
             Assert.That(Vector3.Min(DayNight.Sky(s) - DayNight.Sky(mid), Vector3.Zero), Is.EqualTo(Vector3.Zero), $"sky at step {i}");
             Assert.That(DayNight.MoonFill(s), Is.InRange(0f, DayNight.MoonFillMax));
-            if (!s.Moon) Assert.That(DayNight.MoonFill(s), Is.Zero);
+            if (!s.Moon && s.Day >= 1f) Assert.That(DayNight.MoonFill(s), Is.Zero, "no fill by day");
         }
         Assert.That(DayNight.MoonFill(mid), Is.EqualTo(0f).Within(1e-6f));
         foreach (var t in new[] { 0.78, 0.22 })
         {
             var low = DayNight.At(t);
             Assert.That(DayNight.MoonFill(low), Is.GreaterThan(0.1f), $"{t}");
-            var d = DayNight.Ambient(low) - DayNight.Ambient(mid);
-            Assert.That(Math.Min(d.X, Math.Min(d.Y, d.Z)), Is.GreaterThan(0.03f), $"{t}");
+            Assert.That(Luma(DayNight.Ambient(low)) - Luma(DayNight.Ambient(mid)), Is.GreaterThan(0.03f), $"{t}");
         }
         Assert.That(DayNight.MoonFill(DayNight.At(0.78)), Is.EqualTo(DayNight.MoonFill(DayNight.At(0.22))).Within(1e-4f), "dusk and dawn alike");
     }
@@ -215,7 +219,7 @@ public class DayNightTests
     {
         Assert.That(DayNight.EnvTone(DayNight.At(0.5)), Is.EqualTo(Vector3.One));
         var night = DayNight.EnvTone(DayNight.At(0));
-        Assert.That(night.X + night.Y + night.Z, Is.LessThan(1.0f), "a window's highlight goes dark at night");
+        Assert.That(night.X + night.Y + night.Z, Is.LessThan(1.5f), "a window's highlight dims at night");
         Assert.That(night.Z, Is.GreaterThan(night.X));
         var dusk = DayNight.EnvTone(DayNight.At(0.74));
         Assert.That(dusk.X, Is.GreaterThan(dusk.Z));
@@ -312,6 +316,7 @@ public class DayNightTests
         Assert.That(DayNightFields.Night(2000001), Is.LessThan(1f));               // Tria
         Assert.That(DayNightFields.Night(2000062), Is.LessThan(1f));               // Lith Harbor
         Assert.That(DayNightFields.Night(2010002), Is.LessThan(1f));               // Ludari
+        Assert.That(DayNightFields.Night(2000100), Is.LessThan(1f));               // Kerning City
         Assert.That(DayNightFields.Night(2000023), Is.EqualTo(1f));                // Ellinia: no row
         Assert.That(DayNightFields.Night(2000203), Is.EqualTo(1f));                // off rows never run, the strength is moot
 
@@ -325,4 +330,6 @@ public class DayNightTests
         var dusk = DayNight.At(0.7);
         Assert.That(DayNight.Sun(dusk, m), Is.EqualTo(DayNight.Sun(dusk)), "the sun side is the field's own");
     }
+
+    static float Luma(Vector3 c) => DayNight.Luma(c);
 }
