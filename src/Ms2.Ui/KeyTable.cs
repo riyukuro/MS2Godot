@@ -510,6 +510,19 @@ public sealed class KeyTable : IKeyTable
             if (IsKeyEntryValid(boundKeys[i], slots)) into.Add(boundIds[i]);
     }
 
+    /// <summary>
+    /// The game pad's keys (buttons, stick directions, combos: <see cref="IsGamepadKey"/>) that have an action, in the table's
+    /// order, into <paramref name="into"/> (cleared first): the keys the per-frame pad read asks for a press (UISceneGame::vfunc_13's
+    /// IsActionKeyPressed and MyPC's WasKeyPressed walk the same bindings). 0 B once <paramref name="into"/> has grown.
+    /// </summary>
+    public void GetBoundPadKeys(List<int> into)
+    {
+        into.Clear();
+        EnsureBound();
+        for (int i = 0; i < boundIds.Length; i++)
+            if (boundKeys[i].Code != 0 && IsGamepadKey(boundIds[i])) into.Add(boundIds[i]);
+    }
+
     void EnsureBound()
     {
         if (boundIds.Length == keys.Count) return;

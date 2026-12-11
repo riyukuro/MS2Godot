@@ -965,11 +965,12 @@ public sealed class GameOption
     /// <summary>GamePad (Unk_GpState, 0x10 bytes; the character file's "gamepad" section): reset FUN_14125f2c0
     /// gameoptionstruct.cpp:2525-2532, load :2537-2565 (the sensitivities clamp to 0.01..0.5; vibration with feature 0xc3 and the
     /// left stick with 0xd6, that one clamped to 0..100), save :2571-2582. <see cref="LStickDefault"/> is the client constant
-    /// read at reset (clientconstants +0xe5b0), which the tables here do not carry.</summary>
+    /// read at reset (clientconstants +0xe5b0, GamePadStickMoveValue).</summary>
     public sealed class GamePad
     {
-        /// <summary>STILL-OPEN: the client constant (clientconstants +0xe5b0) is not in the tables here, so the default is 0.</summary>
-        public static int LStickDefault;
+        /// <summary>The client constant GamePadStickMoveValue (clientconstants +0xe5b0; constantsblocks.cpp's Define default 50),
+        /// which the field's constants table sets when it loads (MoveConfig.LoadConstants).</summary>
+        public static int LStickDefault = 50;
         public bool Use, ShowSkillName = true, Vibration;
         public float SensitivityH = 0.25f, SensitivityV = 0.25f;
         public int LStick = LStickDefault;

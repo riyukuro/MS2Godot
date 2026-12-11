@@ -227,6 +227,15 @@ public partial class HudScene : Node, IUiStageHost
         Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(commonStrings("s_gamepad_notice_search_gamepad"), 1, null, "");
     }
 
+    /// <summary>UISceneGamePlay::vfunc_11 (@0x141aca1a0, uiscenegame.cpp:1091): the game scene re-applies the character file's pad
+    /// switch (SetGamepadEnabled(state.Use, notify off)). With the pad on and no pad key in the table (a saved table without pad
+    /// rows), the pad file loads (MS2InputService::SetGamePadEnabled, ms2inputservice.cpp:615-621); the player info and the upper
+    /// HUD take the switch when they are built.</summary>
+    void EnterScenePad()
+    {
+        if (GameOptions.GamePad.Use) hudModel?.Keys?.LoadDefaultPadKeysIfUnset(GameOptionHost.DetectPadKind(PadFeature()));
+    }
+
     /// <summary>SetGamepadEnabled's HUD calls: MainPlayerInfo ChangeSkillSlot, then UpperHud SetGamePadMode.</summary>
     void OnGamepadEnabled(bool use)
     {
@@ -248,6 +257,7 @@ public partial class HudScene : Node, IUiStageHost
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
         KeyInput.ReleaseAll();
         keySides.Clear();
+        ExitPad();                       // the pad cursor's lock and a held pad click outlive the scene otherwise
         ResetSceneHotkeys();
         CleanupAdPush();
         UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
@@ -2588,16 +2598,17 @@ public partial class HudScene : Node, IUiStageHost
     /// level read that gives nothing while Unk_PCMove::FUN_141683ef0 (@0x141683ef0) refuses (input held, a state flag, the
     /// owner's stun): that gate is the reader's (the drop layer's GetKeyDown, the mount's RunX, StateSwimDash), so the level is
     /// kept here whatever holds then. A key held from before a stun counts again once it ends, and does not pick up during it.
+    /// The keyboard's level is kept apart from the pad's (<see cref="PadHeldActions"/>): the live state is either one held.
     /// </summary>
     void TrackPickupKey(InputEvent e)
     {
         if (e is not InputEventKey { Echo: false } k) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         foreach (int dik in hudModel.Keys.KeysOfAction(PickupAction))
-            if (EventIsKey(k, dik)) { live.PickupKeyHeld = k.Pressed; break; }
+            if (EventIsKey(k, dik)) { keyPickupHeld = k.Pressed; live.PickupKeyHeld = k.Pressed || padPickupHeld; break; }
         // the attack key the same way, for the own mount's RunX (Ridee::UpdateRunEffects' IsActionKeyDown(0x49401))
         foreach (int dik in hudModel.Keys.KeysOfAction(AttackAction))
-            if (EventIsKey(k, dik)) { live.AttackKeyHeld = k.Pressed; return; }
+            if (EventIsKey(k, dik)) { keyAttackHeld = k.Pressed; live.AttackKeyHeld = k.Pressed || padAttackHeld; return; }
     }
 
     const int AttackAction = 0x49401;
@@ -4155,6 +4166,7 @@ public partial class HudScene : Node, IUiStageHost
             hudModel.Keys.KeysSentToServer += keysSentHandler = keySender.SendKeyTableSaveAll;
         }
         hudModel.Keys.Apply(hudModel.ServerKeys, PadDefaultsKind());
+        EnterScenePad();
         // the own skill system's skill sets live with the session's own pc (a mount's set outlasts a HUD rebuild)
         if (Ms2Godot.Net.LiveSession.Instance is { } setOwner) hudModel.SkillSets = setOwner.OwnSkillSets;
         var p = hudModel.Player;
@@ -5245,9 +5257,11 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>
     /// NiInputKeyboard::KeyIsDown of a client key id: its physical key is held, and for a key with a left and a right id
     /// (Ctrl, Shift, Alt, Windows) the id's own side is (<see cref="Ms2.Ui.KeySides"/>): a binding on the left Ctrl is not held
-    /// while only the right Ctrl is down. False for an id that is no keyboard key.
+    /// while only the right Ctrl is down. A game pad key or combo key reads the pad (<see cref="Ms2.Ui.PadInput"/>, gated as
+    /// IsKeyDownGated: a button under a held modifier is up); false for any other id.
     /// </summary>
-    static bool KeyIdDown(int id) => GodotKeyOfId(id) is { } g && keySides.IsDown(id, Input.IsPhysicalKeyPressed(g));
+    static bool KeyIdDown(int id) => GodotKeyOfId(id) is { } g ? keySides.IsDown(id, Input.IsPhysicalKeyPressed(g))
+        : id > 0x91 && Ms2.Ui.PadInput.Shared.IsKeyDownGated(id);   // a pad key or combo: MS2InputService::IsKeyDownGated
 
     /// <summary>A key event is the press or release of client key <paramref name="id"/>: its physical key, and its side when
     /// the event names one.</summary>
@@ -6326,6 +6340,7 @@ public partial class HudScene : Node, IUiStageHost
         GameRankingTick();                                    // CGameRankingCli::Update + UIGameRankingDialog::vfunc_72
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts
         gameMenu?.Update();                                   // UIGameMenuDialog::vfunc_15: a dirty menu refreshed
+        TickPad(delta);                                       // MS2InputService::OnTick + the pad keys' presses (HudScene.Pad)
         TickOwnQueued();                                      // StateSkill::FUN_1417f11d0: the queued press
         TickOwnPause();                                       // StateSkill::vfunc_3's UpdatePause (stateskill.cpp:624)
         TickOwnAttacks();                                     // StateSkill::TextKeyEvent: the own cast's attack points

@@ -113,7 +113,9 @@ public static class GameOptions
     static GameOption.CharacterFlag mouseControl = GameOption.CharacterFlag.MouseControl(), learningQuest = GameOption.CharacterFlag.LearningQuest();
     static GameOption.AccountCommunity accountCommunity = new();
     static XDocument accountDoc, characterDoc;
-    static string accountPath, characterPath, loadedFor;
+    static string accountPath, characterPath;
+    static bool loadedHas;   // the character the files were read for, by id (the folders follow from the ids; the root is fixed per run)
+    static ulong loadedAccount, loadedCharacter;
 
     /// <summary>GetAccountFolder "../../Config/&lt;account id&gt;" and GetCharacterFolder "…/&lt;account id&gt;/&lt;character
     /// id&gt;" (unit_141274d10_uihelpers.cpp:408-420), beside the game file. Null without a chosen character.</summary>
@@ -126,13 +128,16 @@ public static class GameOptions
     }
 
     /// <summary>The account and character files of the chosen character, read when it changes. Without one the blocks keep
-    /// their reset values over the default documents and nothing is written.</summary>
+    /// their reset values over the default documents and nothing is written. The check compares the ids only (no path built,
+    /// no Godot call), as the per-frame readers (the pad option) go through it.</summary>
     static void EnsureCharacter()
     {
+        var u = Ms2Godot.Flow.Session.Chosen?.User;
+        bool has = u != null;
+        ulong account = has ? (ulong)u.AccountId : 0, character = has ? (ulong)u.CharacterId : 0;
+        if (characterDoc != null && has == loadedHas && account == loadedAccount && character == loadedCharacter) return;
+        loadedHas = has; loadedAccount = account; loadedCharacter = character;
         var f = Folders();
-        var key = f?.Character ?? "";
-        if (characterDoc != null && key == loadedFor) return;
-        loadedFor = key;
         accountPath = f == null ? null : System.IO.Path.Combine(f.Value.Account, "AccountOption.xml");
         characterPath = f == null ? null : System.IO.Path.Combine(f.Value.Character, "CharacterOption.xml");
         accountDoc = ReadOrDefault(accountPath, "table/default/defaultaccountoption.xml");

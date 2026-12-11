@@ -272,7 +272,23 @@ public partial class DevEndpoint
                 Godot.Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = down, Strength = (float)r.GetDouble("strength", 1) });
             return new JsonObject { ["sent"] = "action " + action };
         }
-        throw new ArgumentException("input needs key, mouse or action");
+        if (r.GetString("pad") is { } padName)
+        {
+            // game pad 0 (what PadPoll reads): an axis (JoyAxis name, e.g. LeftY, TriggerLeft) set to value, or a button
+            // (JoyButton name, e.g. A, DpadRight) pressed, released, or both when pressed is omitted
+            if (Enum.TryParse<JoyAxis>(padName, out var axis) && axis is >= JoyAxis.LeftX and < JoyAxis.Max)
+            {
+                float v = Math.Clamp((float)r.GetDouble("value"), -1f, 1f);
+                Godot.Input.ParseInputEvent(new InputEventJoypadMotion { Device = 0, Axis = axis, AxisValue = v });
+                return new JsonObject { ["sent"] = "pad axis " + axis, ["value"] = v };
+            }
+            if (!Enum.TryParse<JoyButton>(padName, out var button) || button is < JoyButton.A or >= JoyButton.SdlMax)
+                throw new ArgumentException("unknown pad axis or button " + padName);
+            foreach (bool down in pressed is { } one ? new[] { one } : new[] { true, false })
+                Godot.Input.ParseInputEvent(new InputEventJoypadButton { Device = 0, ButtonIndex = button, Pressed = down, Pressure = down ? 1f : 0f });
+            return new JsonObject { ["sent"] = "pad button " + button };
+        }
+        throw new ArgumentException("input needs key, mouse, action or pad");
     }
 
     // ---- log ------------------------------------------------------------------------------------------------------

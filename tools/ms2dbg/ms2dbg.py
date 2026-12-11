@@ -38,9 +38,11 @@ COMMANDS = {
         "file": ("s", "plain file name, e.g. door.png")}),
     "monitors": ("Godot Performance monitors plus managed GC counts and bytes.", {
         "names": ("l", "monitor enum names; none = all")}),
-    "input": ("Send a key, mouse or action event (the only command that changes the game).", {
+    "input": ("Send a key, mouse, action or game pad event (the only command that changes the game).", {
         "key": ("s", "key name, e.g. Space, Enter, A"), "text": ("s", "typed characters (each a key press and release carrying its character, as a keyboard sends them)"), "mouse": ("s", "move|left|right|middle|wheel_up|wheel_down"),
         "action": ("s", "InputMap action"), "x": ("n", "mouse x"), "y": ("n", "mouse y"),
+        "pad": ("s", "game pad 0: a JoyAxis name (LeftX, LeftY, RightX, RightY, TriggerLeft, TriggerRight) set to value, or a JoyButton name (A, B, X, Y, DpadUp, LeftShoulder, Back, ...)"),
+        "value": ("n", "pad axis value, -1..1"),
         "pressed": ("b", "omit = press and release / click"), "strength": ("n", "action strength"),
         "shift": ("b", "shift held"), "ctrl": ("b", "ctrl held"), "alt": ("b", "alt held"), "meta": ("b", "meta held")}),
     "log": ("Game log lines (print, push_error, push_warning) after sequence number since.", {
