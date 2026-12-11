@@ -28,7 +28,7 @@ public class TokenPocketTests
 
     static (UiHost Host, TokenPocketController C, UiModel Model) Load(int[] features, bool starPoint = false)
     {
-        var model = new UiModel(new GameTables(Packs(), "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(Packs(), "en")) { HasLocalPlayer = true };
         foreach (var f in features) model.Features.Add(f);
         model.Player.StarPointEvent = starPoint;
         model.Player.Tokens[6] = 1234; model.Player.Tokens[7] = 5;

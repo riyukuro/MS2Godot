@@ -30,7 +30,7 @@ public class DungeonClosingPhotoDialogTests
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
-        return tables ??= new GameTables(packs, "en");
+        return tables ??= GameTables.Shared(packs, "en");
     }
 
     const long Self = 1;

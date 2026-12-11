@@ -18,7 +18,7 @@ public class ItemUseSessionTests
         if (sets.Value.Tables == null)
         {
             var packs = TestData.Packs(DataSets.Dir());
-            var tables = new GameTables(packs, "en");
+            var tables = GameTables.Shared(packs, "en");
             sets.Value = (tables, ItemSweep.All(packs, tables.Items));
         }
         return sets.Value;

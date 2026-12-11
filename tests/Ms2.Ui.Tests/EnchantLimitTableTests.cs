@@ -28,7 +28,7 @@ public class EnchantLimitTableTests
     public void EveryEquipItemFollowsItsSlotsLimitRow()
     {
         var packs = Packs(DataSets.Var);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         Assert.That(packs.Exists("Xml", "table/enchantlimittable.xml"), Is.True);
         var root = GameStrings.Parse(packs.Read("Xml", "table/enchantlimittable.xml")).Root!;
         var rows = new Dictionary<int, (int Min, int Max, int Grade)>();
@@ -72,7 +72,7 @@ public class EnchantLimitTableTests
     public void EveryTransformInputHasItsLowestLevel()
     {
         var packs = Packs(DataSets.Var);
-        var t = new GameTables(packs, "en").EnchantTransform;
+        var t = GameTables.Shared(packs, "en").EnchantTransform;
         var path = TablePath.Resolve(packs, "itemenchanttransform.xml") ?? "table/itemenchanttransform.xml";
         Assert.That(packs.Exists("Xml", path), Is.True);
         var lowest = new Dictionary<int, int>();

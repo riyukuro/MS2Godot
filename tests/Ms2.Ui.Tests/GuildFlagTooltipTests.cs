@@ -29,7 +29,7 @@ public class GuildFlagTooltipTests
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
     }
 
     static LiveInteractObject Flag(string name, int type)

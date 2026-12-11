@@ -23,7 +23,7 @@ public class SelectItemBoxSweepTests
     {
         var d = DataSets.Dir();
         var packs = TestData.Packs(d);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         int args = 0, xml = 0, noBox = 0, someJobsEmpty = 0;
         Dictionary<int, HashSet<string>> raw = null;
         var unavailable = new SortedDictionary<string, int>();

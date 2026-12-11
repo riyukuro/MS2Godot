@@ -132,7 +132,7 @@ public class HouseMarkTests
         };
         c.Add(5, new Vec3(100, 0, 1000), true);
         Assert.That((c.PendingCount, c.Marks.Count), Is.EqualTo((1, 0)), "pending until the movie is loaded");
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         var h = new UiHost(p, c, model);

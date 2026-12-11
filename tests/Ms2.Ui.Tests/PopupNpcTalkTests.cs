@@ -61,7 +61,7 @@ public class PopupNpcTalkTests
     {
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1837; p.StageH = 1034;
-        var model = new UiModel(new GameTables(Packs(), "en")) { Keys = new KeyTable(Packs(), "en") };
+        var model = new UiModel(GameTables.Shared(Packs(), "en")) { Keys = new KeyTable(Packs(), "en") };
         model.Keys.Apply(UiFixture.NewCharacterKeyTable());
         var h = new UiHost(p, c, model);
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));

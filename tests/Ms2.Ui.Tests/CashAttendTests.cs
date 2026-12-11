@@ -172,7 +172,7 @@ public class CashAttendTests
     public void TheDataSetsTableHasDayGroupsOfItems(string set)
     {
         var (packs, _) = SetData();
-        var t = new GameTables(packs, "en").AttendGiftData;
+        var t = GameTables.Shared(packs, "en").AttendGiftData;
         Assert.That(t.Count, Is.GreaterThan(0));
         foreach (int id in t.Ids)
         {
@@ -187,7 +187,7 @@ public class CashAttendTests
     public void TheMovieShowsTheEventButtonsTheDaysThePeriodAndTheUsePointButtonAndAnswersTheClicks(string set)
     {
         var (packs, src) = SetData();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         int table = tables.AttendGiftData.Ids.First();
         int days = tables.AttendGiftData.GroupCount(table);
         var r = Make();

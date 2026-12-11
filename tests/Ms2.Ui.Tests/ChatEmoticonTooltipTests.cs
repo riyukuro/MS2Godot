@@ -21,7 +21,7 @@ public sealed class ChatEmoticonTooltipTests
 
     static PackSet Packs() => packs ??= TestData.Packs(DataSets.Dir());
 
-    static UiModel NewModel() => new(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
+    static UiModel NewModel() => new(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
 
     [Test]
     [GameData]

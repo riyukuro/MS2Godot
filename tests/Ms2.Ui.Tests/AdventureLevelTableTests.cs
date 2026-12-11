@@ -26,7 +26,7 @@ public class AdventureLevelTableTests
 
     static AdventureLevelTable Load(bool missions) =>
         AdventureLevelTable.Load(Table("adventurelevelreward"), Table("adventurelevelability"), Table("adventurelevelmission"),
-            e => FeatureElements.IsAvailable(Packs(), e), missions, new GameTables(Packs(), "en").Additional);
+            e => FeatureElements.IsAvailable(Packs(), e), missions, GameTables.Shared(Packs(), "en").Additional);
 
     [Test]
     [GameData]

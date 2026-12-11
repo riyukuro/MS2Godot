@@ -42,7 +42,7 @@ public class MailSendDialogTests
         public Rig(MailInfo reply = null, Action<MailSendDialogController> setup = null)
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             C = new MailSendDialogController { Send = Sent.Add, DateText = t => "D" + t, FormatId = (id, a) => id + ":" + string.Join("|", a) };
             C.NoticeText += Notices.Add;
             setup?.Invoke(C);
@@ -194,7 +194,7 @@ public class MailSendDialogTests
     {
         Packs();
         var texts = MailTexts.Empty();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         texts.CommonByKey = k => tables.Common(k);
         var mail = new MailInfo { Sender = "Ann", Title = "Hi", Content = "Body", SentTime = 7 };
         var r = new Rig(mail, c => c.FormatId = texts.CommonF);

@@ -41,7 +41,7 @@ public class LapenshardSystemControllerTests
 
     static (UiHost, LapenshardSystemController, Page equip, Page upgrade) Load()
     {
-        var model = new UiModel(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
         var c = new LapenshardSystemController { Text = k => k };
         var equip = new Page("equip", "s_lapenshard_tabname_equip");
         var upgrade = new Page("upgrade", "s_lapenshard_tabname_upgrade");

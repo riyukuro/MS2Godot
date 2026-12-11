@@ -31,7 +31,7 @@ public class StoreDialogTests
 
     static UiModel NewModel()
     {
-        var m = new UiModel(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
+        var m = new UiModel(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
         m.HasLocalPlayer = true;
         return m;
     }

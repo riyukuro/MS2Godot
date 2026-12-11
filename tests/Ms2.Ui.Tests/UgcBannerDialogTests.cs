@@ -169,7 +169,7 @@ public class UgcBannerDialogTests
     public void FieldBannerTableAndBannerDialogMovieWorkOnRealGameData(string set)
     {
         var (packs, src) = Data();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         Assert.That(tables.FieldBanners.Count, Is.GreaterThan(0), "Table/banner.xml must load banners on " + set);
 
         var firstAd = tables.FieldBanners.All.FirstOrDefault(b => b.Ad == 1);
@@ -259,7 +259,7 @@ public class UgcBannerDialogTests
     public void BannerDialogRefusesASecondUploadWhileTheReserveIsOutAndReadsOneDigitSlots(string set)
     {
         var (packs, src) = Data();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         tables.UseFieldBanners(TestBanners());
         var reserves = new List<UgcBannerReserveRequest>();
         var sent = new List<UgcUploadCtrl>();
@@ -315,7 +315,7 @@ public class UgcBannerDialogTests
     public void ImageUploadDialogChecksTheBannerPriceAgainstTheMesos(string set)
     {
         var (packs, src) = Data();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         tables.UseFieldBanners(TestBanners());
         var boxes = new List<int>();
         var mgr = new UgcManager(new OneImageFiles(), tables)

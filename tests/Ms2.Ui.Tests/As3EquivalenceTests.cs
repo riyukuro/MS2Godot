@@ -67,7 +67,7 @@ public class As3EquivalenceTests
         byte[] Read(string k) => byKey.TryGetValue(k.ToLowerInvariant(), out var e) ? packs.Read("Resource/Gfx", e) : null;
         src = new MovieSource(Read);
         keys = byKey.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
-        tables = new GameTables(packs, "en");
+        tables = GameTables.Shared(packs, "en");
         var blocks = new List<Ms2.Swf.Abc.AbcFile>();
         var unread = new List<string>();
         // a source per movie: only the code is kept, not every parsed movie with its shapes, fonts and layouts (all ~490 of

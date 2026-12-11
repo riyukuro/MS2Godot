@@ -28,7 +28,7 @@ public class ShadowExpeditionBossBarTests
         var d = DataSets.Dir();
         packs ??= new PackSet(d);
         src ??= new MovieSource(k => packs.FindByFileName("Resource/Gfx", k + ".gfx") is { } e ? packs.Read("Resource/Gfx", e) : null);
-        return tables ??= new GameTables(packs, "en");
+        return tables ??= GameTables.Shared(packs, "en");
     }
 
     static ShadowExpeditionBossBarController Open(int cur, int max, string title, out UiHost host)

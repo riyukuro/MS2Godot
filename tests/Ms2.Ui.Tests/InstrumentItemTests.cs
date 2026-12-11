@@ -19,7 +19,7 @@ public class InstrumentItemTests
     public void Every_open_instrument_item_names_an_instrument_row_the_function_param1_does_not()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var t = tables.Instruments;
         int n = 0;
         foreach (var d in OpenInstrumentItems(packs, tables))
@@ -41,8 +41,8 @@ public class InstrumentItemTests
         if (DataSets.Name != "gms2") Assert.Ignore("compares the two sets once, from the GMS2 build");
         var kms = TestData.Packs(DataSets.DirOf("MS2_DATA"));
         var gms = TestData.Packs(DataSets.DirOf("MS2_GMS2_DATA"));
-        var kt = new GameTables(kms, "en");
-        var gt = new GameTables(gms, "en");
+        var kt = GameTables.Shared(kms, "en");
+        var gt = GameTables.Shared(gms, "en");
         int shared = 0, sameId = 0;
         foreach (var g in OpenInstrumentItems(gms, gt))
         {

@@ -43,7 +43,7 @@ public class BossNoticeTests
         if (packs != null) return;
         packs = TestData.Packs(DataSets.Dir());
         src = TestData.Movies(packs);
-        tables = new GameTables(packs, "en");
+        tables = GameTables.Shared(packs, "en");
         npcs = NpcTable.For(packs, "en");
         quests = QuestTable.Load(packs, new[] { "en" }, LobbyFeatures.LocaleOf(packs), f => LobbyFeatures.IsEnabled(packs, f));
     }

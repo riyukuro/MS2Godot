@@ -35,7 +35,7 @@ public class BillDialogTests
                 packs = TestData.Packs(d);
                 src = TestData.Movies(packs);
             }
-            var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Data = new BillData
             {
                 Answer = (r, c) => Answers.Add((r, c)),

@@ -166,7 +166,7 @@ public class StampBoardTests
         var (packs, src) = SetData();
         var r = Make();
         r.Rewarded.UnionWith(new[] { 1001, 1002 });
-        var model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var c = new StampEventDialogController(r.Board)
         {
             QuestName = id => "quest " + id, ConditionLines = id => "do " + id,

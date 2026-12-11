@@ -60,7 +60,7 @@ public class ItemColoringDialogTests
         public Rig(bool load = true)
         {
             Packs();
-            var model = Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            var model = Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             C.Customize = Cu;
             C.Send = Sent.Add;
             C.ShowData = Boxes.Add;
@@ -345,7 +345,7 @@ public class ItemColoringDialogTests
     public void PreviewItemPopulatesColorListAndResetRestoresSelection()
     {
         Packs();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         // Find a real dyeable item in this dataset (works on both KMS and GMS2 tables)
         Ms2.Ui.Items.ItemData dyeItem = null;
         Ms2.Ui.Items.ItemModelTable.Model dyeModel = null;
@@ -434,7 +434,7 @@ public class ItemColoringDialogTests
     public void AvatarColorItemBuildsCurrentAndResetPayloadsWithoutWornItem()
     {
         Packs();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var data = tables.Items.Get(Ms2.Ui.Items.WornEquipment.AvatarColorItemId);
         Assert.That(data, Is.Not.Null, "KMS dataset has avatar colour item 0x9a1d21");
         var model = tables.ItemModels.ForItem(data);
@@ -478,7 +478,7 @@ public class ItemColoringDialogTests
     public void Gms2AvatarColorItemReturnsNullWhenItemAbsent()
     {
         Packs();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         Assert.That(tables.Items.Get(Ms2.Ui.Items.WornEquipment.AvatarColorItemId), Is.Null);
         var avatar = new TestAvatar();
         var cust = new BeautyCustomize(avatar) { IsAvatarColorId = id => id == Ms2.Ui.Items.WornEquipment.AvatarColorItemId };
@@ -498,7 +498,7 @@ public class ItemColoringDialogTests
     public void NonGrayscalePaletteColorRoundTripsWithoutRedBlueSwap()
     {
         Packs();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         // Pick a real dyeable equip item whose palette contains a non-grayscale row (R != B)
         Ms2.Ui.Items.ItemData chosen = null;
         Ms2.Ui.Items.ColorPaletteTable.Color chosenRow = null;
@@ -549,7 +549,7 @@ public class ItemColoringDialogTests
     public void DyeCommitViaRealBillDialogSendsClientPacketAndPersistsColorAfterLeave()
     {
         Packs();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         Ms2.Ui.Items.ItemData dyeItem = null;
         Ms2.Ui.Items.ItemModelTable.Model dyeModel = null;
         IReadOnlyList<Ms2.Ui.Items.ColorPaletteTable.Color> rows = null;

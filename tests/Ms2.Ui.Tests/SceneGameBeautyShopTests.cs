@@ -19,7 +19,7 @@ public class SceneGameBeautyShopTests
     static (UiHost, SceneGameBeautyShopController, Runtime) Load(BeautyShopScene scene)
     {
         if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
-        var model = new UiModel(new GameTables(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en"));
         var c = new SceneGameBeautyShopController { Scene = scene };
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;

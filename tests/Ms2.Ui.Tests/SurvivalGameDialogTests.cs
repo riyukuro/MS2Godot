@@ -63,7 +63,7 @@ public class SurvivalGameDialogTests
     static KillRig OpenKillLog(bool load = true)
     {
         var (packs, src) = Data();
-        var model = new UiModel(new GameTables(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en"));
         var r = new KillRig { M = new MapleSurvivalManager() };
         r.C = new SurvivalKillLogDialogController(r.M)
         {
@@ -125,7 +125,7 @@ public class SurvivalGameDialogTests
         r.C.AddKill(Killer, Me);
         Assert.That(r.C.KillerId, Is.EqualTo(KillerChar), "the killer is kept at once");
         var (packs, src) = Data();
-        r.Host = Load(r.C, new UiModel(new GameTables(packs, "en")), src);
+        r.Host = Load(r.C, new UiModel(GameTables.Shared(packs, "en")), src);
         Assert.That(r.Text(r.Member(1), "m_attackerName"), Is.EqualTo(Killer));
         Assert.That(r.Text(r.Member(1), "m_targetName"), Is.EqualTo(Me));
     }
@@ -180,7 +180,7 @@ public class SurvivalGameDialogTests
     static ResultRig OpenResult(bool observer = true, int items = 2, bool countdown = true)
     {
         var (packs, src) = Data();
-        var model = new UiModel(new GameTables(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en"));
         var r = new ResultRig { M = new MapleSurvivalManager(), CountdownOpen = countdown };
         r.C = new SurvivalGameResultDialogController(r.M)
         {
@@ -337,7 +337,7 @@ public class SurvivalGameDialogTests
     static ObserverRig OpenObserver(bool load = true)
     {
         var (packs, src) = Data();
-        var model = new UiModel(new GameTables(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en"));
         var r = new ObserverRig();
         r.C = new SurvivalObserverDialogController
         {

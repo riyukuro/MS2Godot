@@ -22,7 +22,7 @@ public class Gms2ItemFileTests
         if (gms2 != null) return gms2;
         var d = DataSets.Dir();
         gms2Packs = TestData.Packs(d);
-        return gms2 = new GameTables(gms2Packs, "en");
+        return gms2 = GameTables.Shared(gms2Packs, "en");
     }
 
     static ItemData Load(string env) => ItemData.Load(1, XElement.Parse(env));

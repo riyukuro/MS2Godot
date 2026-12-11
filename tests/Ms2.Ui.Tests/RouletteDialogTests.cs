@@ -108,7 +108,7 @@ public class RouletteDialogTests
     static Opened OpenDialog(string set)
     {
         var (packs, src) = SetData();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var o = new Opened();
         o.Board = new RouletteBoard { Send = o.Sent.Add };
@@ -215,7 +215,7 @@ public class RouletteDialogTests
         var o = OpenDialog(set);
         if (o == null) { Assert.Pass(NoMovie); return; }
         var (packs, src) = SetData();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var talk = new TalkCinematicController
         {

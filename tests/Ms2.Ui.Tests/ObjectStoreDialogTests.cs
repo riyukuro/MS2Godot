@@ -122,7 +122,7 @@ public class ObjectStoreDialogTests
     static Rig Open(string variable, int which = 0)
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var r = new Rig { Tables = new GameTables(packs, "en") };
+        var r = new Rig { Tables = GameTables.Shared(packs, "en") };
         var banks = BankItems(packs, r.Tables);
         if (banks.Count == 0) Assert.Fail("no bank cube item");
         var (item, obj) = banks[which % banks.Count];
@@ -211,7 +211,7 @@ public class ObjectStoreDialogTests
     public void EveryBankCubeItemHasItsBankSize()
     {
         var packs = TestData.Packs(RcGap.Data(DataSets.Var));
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         Assert.That(t.Banks.Count, Is.GreaterThan(0), "bankType.xml");
         var items = BankItems(packs, t);
         var bad = new List<string>();

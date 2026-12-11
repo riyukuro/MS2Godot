@@ -16,7 +16,7 @@ public class TermTagTooltipTests
     public void ATermTagItemShowsTheTagsEnd()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var model = new UiModel(new GameTables(packs, "en"));
+        var model = new UiModel(GameTables.Shared(packs, "en"));
         int id = ItemFunctionSweepTests.ItemIds(packs).FirstOrDefault(i =>
             model.Tables.Items.Get(i) is { TermTag.Length: > 0, UsePeriod: 0, ExpirationTime: 0, ExpirationType: 0, PCBang: false });
         if (id == 0) Assert.Ignore("no term tag item in this data");

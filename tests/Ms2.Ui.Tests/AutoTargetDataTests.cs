@@ -30,7 +30,7 @@ public class AutoTargetDataTests
     public void TheDefaultBasicAttackTurnsToTheMoreAheadOfTwoMobs()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var d = tables.Skills.GetSkillData(DefaultRow);
         Assert.That(d, Is.Not.Null);
         var r = new CastRecord { Skill = d, Level = d.GetLevelData(1), Rotation = new Vector3(0, 0, 90) };
@@ -57,7 +57,7 @@ public class AutoTargetDataTests
     public void EverySkillRowReadsTheAutoTargetingAttributesOrTheDefaults()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var raw = new Dictionary<uint, XElement>();
         foreach (var n in GameTables.SkillFiles(packs))
         {

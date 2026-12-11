@@ -27,7 +27,7 @@ sealed class WorldMapQuestRig : IQuestContext, IQuestState
     {
         Packs = TestData.Packs(DataSets.Dir());
         Meta = FieldMeta.Load(Packs);
-        Names = new GameTables(Packs, "en");
+        Names = GameTables.Shared(Packs, "en");
         Map = WorldMapTable.Load(Packs, Names.MapName, id => Meta.ParentFields.TryGetValue(id, out int p) ? p : null);
         Table = QuestTable.Load(Packs, new GameStrings(Packs, "en").Languages, locale, _ => true);
         Marks = new NpcQuestMarks(Table);

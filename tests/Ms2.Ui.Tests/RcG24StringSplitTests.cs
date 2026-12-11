@@ -18,7 +18,7 @@ public class RcG24StringSplitTests
     public void TheKmsSkillNameIsUnchanged()
     {
         using var packs = new PackSet(DataSets.Dir());
-        Assert.That(new GameTables(packs, "en").SkillName(10000001), Is.Not.Empty, "kms string/en/skillname.xml");
+        Assert.That(GameTables.Shared(packs, "en").SkillName(10000001), Is.Not.Empty, "kms string/en/skillname.xml");
     }
 
     [Test]
@@ -26,7 +26,7 @@ public class RcG24StringSplitTests
     public void TheGms2SplitNamesAndDescriptionsLoad()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var g = new GameTables(packs, "en");
+        var g = GameTables.Shared(packs, "en");
         Assert.That(g.SkillName(10000001), Is.EqualTo("Hammer Blow"), "gms string/en/skillname_1.xml");
         Assert.That(g.SkillDescriptionText(10000001), Is.Null, "the GMS2 data has no stringskilldescription.xml");
         Assert.That(Ms2.Ui.Skills.SkillTooltip.Description(g, 10000001, 1), Is.EqualTo(Raw(packs, "korskilldescription_1.xml", 10000001, 1)).And.Not.Empty,

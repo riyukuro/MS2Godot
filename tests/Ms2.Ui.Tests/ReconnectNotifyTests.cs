@@ -45,7 +45,7 @@ public class ReconnectNotifyTests
         {
             using var packs = new PackSet(dir);
             var src = TestData.Movies(packs);
-            var model = new UiModel(new GameTables(packs, lang));
+            var model = new UiModel(GameTables.Shared(packs, lang));
             var c = new ReconnectTopLayerNotifyController();
             c.SetRetryCount(2, 5);
             var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
@@ -95,7 +95,7 @@ public class ReconnectNotifyTests
         foreach (var (label, dir, lang) in roots)
         {
             using var packs = new PackSet(dir);
-            var tables = new GameTables(packs, lang);
+            var tables = GameTables.Shared(packs, lang);
             string ById(int id) => CommonStringIds.Key(id) is { } k ? tables.Common(k) : null;
             Assert.That(ById(DisconnectNotice.DisconnectFormatId), Is.Not.Empty, $"{label}: 0x20f");
             Assert.That(DisconnectNotice.FormatSessionEnded(ById), Does.Contain("0"), $"{label}: session ended");

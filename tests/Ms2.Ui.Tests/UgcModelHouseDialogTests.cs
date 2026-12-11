@@ -67,7 +67,7 @@ public class UgcModelHouseDialogTests
         var sent = new List<byte[]>();
         var c = new UgcModelHouseDialogController { Send = p => { sent.Add(Bytes(p)); return true; } };
         c.SetPlot(3);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;
         var host = new UiHost(p, c, model);

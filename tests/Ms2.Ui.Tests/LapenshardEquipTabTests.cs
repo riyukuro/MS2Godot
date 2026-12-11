@@ -29,7 +29,7 @@ public class LapenshardEquipTabTests
     }
 
     /// <summary>Table items of a kind: a worn id without a table row never reaches the client's tables (EquipLapenshard).</summary>
-    static int[] Ids(int mask) => new GameTables(Packs(), "en") is var t ? t.Lapenshards.ItemIds().Where(i => t.Lapenshards.Mask(i) == (uint)mask).OrderBy(i => i).Take(3).ToArray() : null;
+    static int[] Ids(int mask) => GameTables.Shared(Packs(), "en") is var t ? t.Lapenshards.ItemIds().Where(i => t.Lapenshards.Mask(i) == (uint)mask).OrderBy(i => i).Take(3).ToArray() : null;
 
     [ThreadStatic] static List<Runtime> opened;
     [SetUp] public void ForgetOpenedMovies() => opened = new List<Runtime>();
@@ -43,7 +43,7 @@ public class LapenshardEquipTabTests
 
     static (UiHost, LapenshardSystemController, List<IOutPacket> sent, List<string> boxes) Load(bool battle = false, bool fieldLimit = false)
     {
-        var model = new UiModel(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
         model.Player.Lapenshards.Apply(new LapenshardMessage.Worn(new[] { (1, Ids(1)[0]), (4, Ids(2)[0]) }));
         var sent = new List<IOutPacket>();
         var boxes = new List<string>();

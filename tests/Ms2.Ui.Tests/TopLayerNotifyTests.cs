@@ -17,7 +17,7 @@ public class TopLayerNotifyTests
         var d = DataSets.Dir();
         var packs = TestData.Packs(d);
         var src = TestData.Movies(packs);
-        var m = new UiModel(new GameTables(packs, "en"));
+        var m = new UiModel(GameTables.Shared(packs, "en"));
         var c = new TopLayerNotifyController();
         Player p = null;
         UiHost h = null;

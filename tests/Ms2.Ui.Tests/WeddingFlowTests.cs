@@ -411,7 +411,7 @@ public sealed class WeddingFlowTests
     {
         var p = Packs();
         var src = TestData.Movies(p);
-        var model = new UiModel(new GameTables(p, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(p, "en")) { HasLocalPlayer = true };
         var boxes = new List<MessageBoxData>();
         var proposed = new List<string>();
         bool weddingOn = true;

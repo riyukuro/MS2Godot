@@ -17,7 +17,7 @@ public class RcG13JobLearnLevelTests
     public void TheKmsJobKeepsItsLearntSkills()
     {
         using var packs = new PackSet(RcGap.KmsData());
-        var j = new GameTables(packs, "en").Skills.Jobs.GetJobData(1);
+        var j = GameTables.Shared(packs, "en").Skills.Jobs.GetJobData(1);
         Assert.That(j, Is.Not.Null, "kms table/job.xml job 1");
         var s = j.FindSkill(10000001);
         Assert.That(s, Is.Not.Null);
@@ -30,7 +30,7 @@ public class RcG13JobLearnLevelTests
     public void TheGms2JobMapsItsLearnLevels()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var j = new GameTables(packs, "en").Skills.Jobs.GetJobData(1);
+        var j = GameTables.Shared(packs, "en").Skills.Jobs.GetJobData(1);
         Assert.That(j, Is.Not.Null, "gms table/job.xml job code 001");
         var rank = j.FindSkill(10000001);
         Assert.That(rank, Is.Not.Null, "job 001 <learn level=\"2\">");

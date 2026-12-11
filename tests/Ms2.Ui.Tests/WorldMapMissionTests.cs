@@ -33,7 +33,7 @@ public sealed class WorldMapMissionTests
         {
             var p = TestData.Packs(DataSets.Dir());
             var meta = FieldMeta.Load(p);
-            var names = new GameTables(p, "en");
+            var names = GameTables.Shared(p, "en");
             srcBySet.Value = TestData.Movies(p);
             tableBySet.Value = WorldMapTable.Load(p, names.MapName, id => meta.ParentFields.TryGetValue(id, out int parent) ? parent : null);
             missionsBySet.Value = FieldMissionTable.Load(p);
@@ -50,7 +50,7 @@ public sealed class WorldMapMissionTests
         Action<WorldMapController> configure = null)
     {
         var p = Packs();
-        var model = new UiModel(new GameTables(p, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(p, f) };
+        var model = new UiModel(GameTables.Shared(p, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(p, f) };
         var sent = new List<IOutPacket>();
         var boxes = new List<MessageBoxData>();
         var c = new WorldMapController

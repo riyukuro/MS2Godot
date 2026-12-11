@@ -37,7 +37,7 @@ public class EnchantSelectDialogTests
         public Rig(bool recommend = false)
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             if (recommend) Model.Features.Add(EnchantSelectDialogController.RecommendFeature);
             C.TalkRefused = () => Battle;
             C.BeginTalk = npc => { Talks.Add(npc); return HasScript; };

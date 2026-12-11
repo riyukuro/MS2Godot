@@ -124,7 +124,7 @@ public class ItemRecoveryGateTests
     public void EveryRecoveryRowOfTheDataKeepsItsFlags()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var add = tables.Additional;
         var ids = tables.Skills.Skills.Values.SelectMany(s => s.Levels).SelectMany(l => l.Additional).Select(a => a.Id).Distinct().ToList();
         int rows = 0, hidden = 0, shared = 0, noCrit = 0, notRecovery = 0, dotGated = 0;
@@ -151,7 +151,7 @@ public class ItemRecoveryGateTests
     public void EveryRecoveryItemSkillOfTheDataRefusesAtFull()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var add = tables.Additional;
         int levels = 0, hp = 0, sp = 0, ep = 0;
         var bad = new List<string>();

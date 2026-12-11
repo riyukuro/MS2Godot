@@ -35,7 +35,7 @@ public class EnglishCommandTests
         using var packs = new PackSet(DataSets.Dir());
         foreach (var ui in Uis("kms"))
         {
-            var tables = new GameTables(packs, ui);
+            var tables = GameTables.Shared(packs, ui);
             foreach (var w in new[] { "/greet", "/hi", "/HELLO" })
                 Assert.That(Runs(tables, 90200011, w), Is.True, $"{w} with {ui} strings runs emotion 90200011");
         }
@@ -47,7 +47,7 @@ public class EnglishCommandTests
         using var packs = new PackSet(DataSets.Dir());
         foreach (var ui in Uis("kms"))
         {
-            var tables = new GameTables(packs, ui);
+            var tables = GameTables.Shared(packs, ui);
             var chain = new GameStrings(packs, ui).Languages;
             var first = chain.First(l => packs.Exists("Xml", $"string/{l}/kordynamicaction.xml"));
             var root = GameStrings.Parse(packs.Read("Xml", $"string/{first}/kordynamicaction.xml")).Root;
@@ -73,7 +73,7 @@ public class EnglishCommandTests
         using var packs = new PackSet(DataSets.Dir());
         foreach (var ui in Uis(DataSets.Name))
         {
-            var tables = new GameTables(packs, ui);
+            var tables = GameTables.Shared(packs, ui);
             var langs = new GameStrings(packs, ui).Languages.Where(l => packs.Exists("Xml", $"string/{l}/kordynamicaction.xml")).ToList();
             var expected = new SortedDictionary<uint, List<string>>();
             // the client's own file's words (CDynamicActionData::Load of the first language, locale filtered): another
@@ -125,7 +125,7 @@ public class EnglishCommandTests
         using var packs = new PackSet(DataSets.Dir());
         foreach (var ui in Uis(DataSets.Name))
         {
-            var tables = new GameTables(packs, ui);
+            var tables = GameTables.Shared(packs, ui);
             var gs = new GameStrings(packs, ui);
             var qt = QuestTable.Load(packs, gs.Languages, LobbyFeatures.LocaleOf(packs), n => LobbyFeatures.IsEnabledByName(packs, n));
             var skills = tables.Skills.Skills.Rows.Where(s => s.MainType == EmotionCast.MainTypeEmotion).ToList();
@@ -161,7 +161,7 @@ public class EnglishCommandTests
         using var packs = new PackSet(DataSets.Dir());
         foreach (var ui in Uis(DataSets.Name))
         {
-            var tables = new GameTables(packs, ui);
+            var tables = GameTables.Shared(packs, ui);
             var cmds = tables.UserCommands;
             var o = new StringBuilder();
             foreach (var (alias, info) in cmds.Aliases.OrderBy(a => a.Key, StringComparer.Ordinal))
@@ -183,7 +183,7 @@ public class EnglishCommandTests
         var bad = new List<string>();
         foreach (var ui in DataSets.Name == "kms" ? new[] { "kr", "en" } : new[] { "en", "de", "pt" })
         {
-            var tables = new GameTables(packs, ui);
+            var tables = GameTables.Shared(packs, ui);
             var langs = new GameStrings(packs, ui).Languages;
             string first = langs.First(l => packs.Exists("Xml", $"string/{l}/kordynamicaction.xml"));
             var own = new Dictionary<uint, string[]>();

@@ -15,7 +15,7 @@ public class EnterLimitSweepTests
     static readonly PerDataSet<GameTables> tablesBySet = new();
     static readonly PerDataSet<PackSet> packsBySet = new();
     static PackSet Packs() => packsBySet.Value ??= new PackSet(DataSets.Dir());
-    static GameTables Tables() => tablesBySet.Value ??= new GameTables(Packs(), "en");
+    static GameTables Tables() => tablesBySet.Value ??= GameTables.Shared(Packs(), "en");
 
     static string Common(GameTables t, int id) => t.Common(id) ?? "";
     static string Key(GameTables t, string k) => t.Common(k) ?? "";

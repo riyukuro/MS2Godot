@@ -53,7 +53,7 @@ public class RowIconClickTests
     static (UiHost H, object List, object Row) Load()
     {
         if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         Assume.That(model.Tables.Items.Get(ChatItem)?.FunctionName, Is.EqualTo("SuperWorldChat"));
         var c = new Rows();
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);

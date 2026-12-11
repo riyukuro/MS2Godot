@@ -26,7 +26,7 @@ public class ItemNameTests
         {
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
-            model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
+            model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
         }
         return model;
     }

@@ -27,7 +27,7 @@ public partial class MeratMarketDialogTests
             packs = TestData.Packs(DataSets.Dir());
             src = TestData.Movies(packs);
         }
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         return (t, new UiModel(t) { HasLocalPlayer = true });
     }
 
@@ -384,7 +384,7 @@ public partial class MeratMarketDialogTests
         Assert.That(design.Select(x => x.Id), Is.EqualTo(new[] { 0, 60001, 60002, 60003, 60004, 60005, 60006, 60007, 60008, 60009, 60010, 60011 }));
         Assert.That(design.All(x => x.IsSort), Is.True);
         Assert.That(design.Select(x => x.SortGender), Is.EqualTo(Enumerable.Repeat(true, 10).Concat(new[] { false, false })));
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         Assert.That(design.Select(x => tables.CategoryName(x.NameId)), Has.All.Not.Empty, "string table 13 names every design category");
     }
 

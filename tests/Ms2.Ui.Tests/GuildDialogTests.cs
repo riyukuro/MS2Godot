@@ -27,7 +27,7 @@ public class GuildDialogTests
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
         var t = tables;
         var c = new GuildDialogController(book)
         {
@@ -60,7 +60,7 @@ public class GuildDialogTests
     {
         var p = TestData.Packs(RcGap.Data(DataSets.Var));
         var movies = TestData.Movies(p);
-        var t = new GameTables(p, "en");
+        var t = GameTables.Shared(p, "en");
         var c = new GuildDialogController(new GuildBook { Common = id => $"c{id:x}", CommonByKey = k => k, PlayerName = () => "Ma" })
         {
             Common = t.Common,

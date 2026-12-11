@@ -22,6 +22,10 @@ public sealed partial class GameTables
     readonly IReadOnlyDictionary<string, string> itemNames = new Dictionary<string, string>();
     // the item names holding "$" with their object words replaced, by id (the shared rows above stay as read)
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> itemNameWords = new(StringComparer.Ordinal);
+    /// <summary>A table text with its object words replaced, by the text read: the rewrite is kept here and not written back
+    /// into the table rows, which several threads may read at once (the Ui tests share one GameTables per data set).</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> objectWordTexts = new(StringComparer.Ordinal);
+    string ObjectWords(string text) => objectWordTexts.GetOrAdd(text, ReservedWords.ReplaceObjectWords);
     readonly Dictionary<int, string> statNames = new(), specialNames = new(), statOptions = new();
 
     /// <summary>
@@ -1228,7 +1232,7 @@ public sealed partial class GameTables
                 }
             if (d != null && d.TryGetValue(tag, out var t))
             {
-                if (t.Contains('$')) d[tag] = t = ReservedWords.ReplaceObjectWords(t);
+                if (t.Contains('$')) t = ObjectWords(t);
                 text = t;
             }
         }
@@ -1506,7 +1510,7 @@ public sealed partial class GameTables
     {
         var t = Lazy(ref d, table, "name");
         if (!t.TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var n) || n == null) return "";
-        if (n.Contains('$')) t[id.ToString(CultureInfo.InvariantCulture)] = n = ReservedWords.ReplaceObjectWords(n);
+        if (n.Contains('$')) n = ObjectWords(n);
         return n;
     }
     Dictionary<string, string> recommendNames, recommendSearches, recommendTooltips;
@@ -1968,7 +1972,7 @@ public sealed partial class GameTables
         if (table == 0x15) { file = "stringfieldenterance"; attr = "uiDescription"; }   // the room's description (uidungeonroomdialog.cpp:631)
         if (file == null) return "";
         string cache = attr == "name" ? file : file + "/" + attr;
-        if (!numberedTables.TryGetValue(cache, out var d)) numberedTables[cache] = d = strings?.Table(file, attr) ?? new Dictionary<string, string>();
+        var d = numberedTables.GetOrAdd(cache, _ => strings?.Table(file, attr) ?? new Dictionary<string, string>());
         string key = id.ToString(CultureInfo.InvariantCulture);
         if (!d.TryGetValue(key, out var n))
         {
@@ -1979,10 +1983,10 @@ public sealed partial class GameTables
         if (n == null) return "";
         // CStringTable::Load @0x141810f70 runs the object words over every table at load (stringtable.cpp:640), the name
         // tables too (achievename's "$map:61000001$ Participant")
-        if (n.Contains('$')) d[key] = n = ReservedWords.ReplaceObjectWords(n);
+        if (n.Contains('$')) n = ObjectWords(n);
         return n;
     }
-    readonly Dictionary<string, Dictionary<string, string>> numberedTables = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, string>> numberedTables = new(StringComparer.Ordinal);
 
     Dictionary<string, string> Lazy(ref Dictionary<string, string> d, string table, string attr)
         => d ??= strings?.Table(table, attr) ?? new Dictionary<string, string>();

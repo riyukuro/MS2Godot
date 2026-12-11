@@ -27,7 +27,7 @@ public class CursorDelegateTests
         var (crt, p) = TestData.Movies(packs).Open(c.Movie, r => r.Budget = 20_000_000);
         cursorMovie = (crt, p);
         p.StageW = 1280; p.StageH = 720;
-        new UiHost(p, c, new UiModel(new GameTables(packs, "en"))).Load();
+        new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en"))).Load();
         for (int i = 0; i < 5 && !c.Ready; i++) p.Tick();
         Assert.That(c.Ready, Is.True, "initializeClass(root, cursor)");
         UiHost.MouseCursor = c;
@@ -39,7 +39,7 @@ public class CursorDelegateTests
         var packs = TestData.Packs(RcGap.Data(env));
         var (rt, p) = TestData.Movies(packs).Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
         p.StageW = 1280; p.StageH = 720;
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var h = new UiHost(p, c, model);
         Assert.That(h.Load(), Is.True, c.Movie + " load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 5; i++) p.Tick();

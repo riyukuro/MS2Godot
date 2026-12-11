@@ -164,7 +164,17 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
 
     public void BeforeTest(ITest test) { }
 
+    /// <summary>Called with the fixture when a build of a [DataFixture] class ends, after its <see cref="PerDataSet{T}"/> slots are
+    /// dropped: for what a test helper keeps per fixture (the Ui tests' movie sources).</summary>
+    public static event Action<ITest> Ended;
+
     public void AfterTest(ITest test)
+    {
+        try { DropSlots(test); }
+        finally { Ended?.Invoke(test); }
+    }
+
+    static void DropSlots(ITest test)
     {
         if (test.TypeInfo?.Type is not { } type || !test.Properties.ContainsKey(DataSets.Property)) return;
         int index = 1 + Array.FindIndex(DataSets.All, s => s.Name == (string)test.Properties.Get(DataSets.Property));
@@ -191,6 +201,7 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
             var label = args == null ? "" : string.Join(",", args) + ",";
             var plainParams = new TestFixtureParameters(args ?? []) { TestName = args == null ? null : $"{typeInfo.Name}({label.TrimEnd(',')})" };
             var plain = args == null ? builder.BuildFrom(typeInfo, new Kind(filter, set: null)) : builder.BuildFrom(typeInfo, new Kind(filter, set: null), plainParams);
+            Scope(plain, typeInfo);
             if (plain.HasChildren) yield return plain;
             foreach (var (name, v) in DataSets.All)
             {
@@ -201,6 +212,7 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
                 try { suite = builder.BuildFrom(typeInfo, new Kind(filter, name), p); }
                 finally { DataSets.Building = null; }
                 if (!suite.HasChildren) continue;
+                Scope(suite, typeInfo);
                 var dir = Environment.GetEnvironmentVariable(v);
                 if (suite.RunState == RunState.Runnable && (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)))
                 {
@@ -210,6 +222,15 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
                 yield return suite;
             }
         }
+    }
+
+    /// <summary>The class's [NonParallelizable] or [Parallelizable] on a suite built here: the fixture builder does not put it on
+    /// them (no ParallelScope on the built suites), so a [NonParallelizable] class's data set builds ran on the parallel workers,
+    /// beside each other and the rest.</summary>
+    static void Scope(TestSuite suite, ITypeInfo typeInfo)
+    {
+        if (suite.Properties.ContainsKey(PropertyNames.ParallelScope)) return;
+        foreach (var a in typeInfo.GetCustomAttributes<ParallelizableAttribute>(true)) a.ApplyToTest(suite);
     }
 
     IEnumerable<object[]> Arguments(Type type)

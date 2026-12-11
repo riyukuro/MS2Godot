@@ -37,7 +37,7 @@ public class RowPatternClickTests
     static (UiHost H, AsInteractiveObject Row) Row(string movie, string rendererClass)
     {
         if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var c = new Window(movie);
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;

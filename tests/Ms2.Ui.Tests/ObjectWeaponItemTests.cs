@@ -169,7 +169,7 @@ public class ObjectWeaponItemTests
     {
         const int crystal = 18100077, throwSkill = 99901033;
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var items = tables.Items;
         Assert.That(items.Get(crystal)?.ObjectWeaponSkillId, Is.EqualTo(throwSkill), "the crystal's skill");
         var skill = tables.Skills.GetSkillData((uint)throwSkill);
@@ -246,7 +246,7 @@ public class ObjectWeaponItemTests
     public void EveryObjectWeaponItemHasItsSkillItsKindAndItsStance()
     {
         var packs = TestData.Packs(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var items = tables.Items;
         var actions = WeaponActionTable.Load(packs);
         bool gms2 = !UiDataRows.IsKr(packs);   // by the data read: a GMS2 run points both variables at GMS2

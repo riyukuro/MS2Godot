@@ -52,7 +52,7 @@ public class ItemExtractionScrollDialogTests
         public Rig()
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Model.Features.Add(ItemExtractionScrollDialogController.FeatureId);
             var t = Model.Tables.Extraction;
             ItemId = t.ItemIds.FirstOrDefault(id => Item.Create(Model.Tables.Items, id, 1)?.Data != null
@@ -117,7 +117,7 @@ public class ItemExtractionScrollDialogTests
     public void TheTableGivesEveryRowItsScrollsAndResult()
     {
         Packs();
-        var t = new GameTables(packs, "en").Extraction;
+        var t = GameTables.Shared(packs, "en").Extraction;
         Assert.That(t.ItemIds, Is.Not.Empty);
         foreach (int id in t.ItemIds)
         {

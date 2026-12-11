@@ -31,7 +31,7 @@ public class RcG16MergeOptionsTests
     public void TheKmsMergeOptionKeepsItsFirstRange()
     {
         using var packs = new PackSet(RcGap.KmsData());
-        var g = new GameTables(packs, "en");
+        var g = GameTables.Shared(packs, "en");
         var options = g.MergeOptions.Find(Equip(13), Material(37000013));
         Assert.That(PapRange(g, options), Is.EqualTo((3, 19)), "kms 37000013 min=2 idx0_max=4 .. idx9_max=19");
     }
@@ -41,7 +41,7 @@ public class RcG16MergeOptionsTests
     public void TheGms2MergeOptionReadsItsSteps()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var g = new GameTables(packs, "en");
+        var g = GameTables.Shared(packs, "en");
         var options = g.MergeOptions.Find(Equip(13), Material(37000001));
         Assert.That(PapRange(g, options), Is.EqualTo((3, 19)), "gms 37000001 pap idx0=\"3,4\" .. idx9=\"18,19\"");
     }

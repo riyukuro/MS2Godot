@@ -62,7 +62,7 @@ public partial class HighlightGameMenuTests
         if (packs != null) return;
         packs = TestData.Packs(d);
         src = TestData.Movies(packs);
-        tables = new GameTables(packs, "en");
+        tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
         menuTable = GameMenuTable.Load(packs, model.IsFeatureEnabled);
     }

@@ -42,7 +42,7 @@ public class EventWidgetTests
         return env.Descendants("essentialJobItem").Select(e => ((int)e.Attribute("code"), (uint)e.Attribute("count"))).ToList();
     }
 
-    static UiModel NewModel() => new(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
+    static UiModel NewModel() => new(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
 
     sealed class Rewarded : IQuestState
     {

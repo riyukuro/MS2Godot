@@ -106,7 +106,7 @@ public class UgcPortalDialogTests
             FriendRows = () => new[] { ("11", "x"), ("12", "y") },
         };
         c.Open(new HomeActionPacket.PortalSettings(0x01, "door", 1, 0, "", new[] { "door", "back" }));
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;
         var host = new UiHost(p, c, model);

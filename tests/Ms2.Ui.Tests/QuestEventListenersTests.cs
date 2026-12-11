@@ -56,7 +56,7 @@ public class QuestEventListenersTests
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var c = new MinimapController { ImageName = "map/minimap/02000001.dds", LocalPlayer = () => (default, 90f, false) };
         var (rt, p) = src.Open(c.Movie, r => { r.Budget = 20_000_000; r.FixedWallClock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc); });

@@ -227,7 +227,7 @@ public class SkillFollowTests
         // after its start, so a press in its first part is dropped; it does not move by input, so the walk input is held
         var d = DataSets.Dir();
         var packs = new PackSet(d);
-        var s = new GameTables(packs, "en").Skills.GetSkillData(1);
+        var s = GameTables.Shared(packs, "en").Skills.GetSkillData(1);
         Assert.That(s, Is.Not.Null);
         var lv = s.GetLevelData(1);
         var m = lv.Motions[0];

@@ -202,7 +202,7 @@ public class RoomStageDungeonCliTests
         // Event class, the count text of a fresh mission ((0/total), a penalty mission (total/total)); the rows with no name text are counted.
         var d = DataSets.Dir();
         using var packs = new Ms2.Formats.Pack.PackSet(d);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var missions = tables.DungeonMissions;
         int rows = 0, noName = 0, counted = 0, penalty = 0;
         var wrong = new List<string>();

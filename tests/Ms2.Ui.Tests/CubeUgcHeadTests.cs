@@ -102,7 +102,7 @@ public class CubeUgcHeadTests
     public void MovieControllerSyncFramePlacesDisplayObjectWithZeroAllocation(string set)
     {
         var (packs, src) = Data();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var head = new CubeUgcHead(0x010203, new Vector3(150f, 300f, 150f), "TriggerCube", 100, isTriggerTool: true, isTriggerControl: false);
         head.Show(0x010203);
         var ctrl = new CubeUgcHeadController(head);

@@ -31,7 +31,7 @@ public class CastStateRefusalDataTests
     [Test, GameData]
     public void EveryStateSkillsRefusalIsKnown()
     {
-        var table = new GameTables(TestData.Packs(DataSets.Dir()), "en").Skills.Skills;
+        var table = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").Skills.Skills;
         var kinds = new SortedDictionary<int, int>();
         int other = 0;
         foreach (var s in table.Values)

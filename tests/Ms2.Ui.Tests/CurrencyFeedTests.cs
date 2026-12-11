@@ -19,7 +19,7 @@ public class CurrencyFeedTests
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
         }
-        return new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        return new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
     }
 
     sealed class Seen

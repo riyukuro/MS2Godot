@@ -138,7 +138,7 @@ public class BuffRequireSkillTests
     {
         var packs = TestData.Packs(DataSets.Dir());
         var table = GameTables.NewAdditionalTable(packs);
-        var skills = new GameTables(packs, "en").Skills;
+        var skills = GameTables.Shared(packs, "en").Skills;
         int flagged = 0, tested = 0, kc99 = 0;
         var ids = new SortedSet<uint>();
         var notSkills = new List<string>();

@@ -53,7 +53,7 @@ public class UnlimitedEnchantDialogTests
         public Rig()
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             foreach (int id in LimitBreakIds)
             {
                 var d = Model.Tables.Items.Get(id);

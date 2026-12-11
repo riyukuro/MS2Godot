@@ -72,7 +72,7 @@ public class WeddingBillboardDialogTests
     {
         var (packs, src) = Data(set);
         var r = new Rig();
-        r.Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = localName != null };
+        r.Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = localName != null };
         r.C = new WeddingBillboardDialogController
         {
             Send = p => r.Sent.Add(Bytes(p)),

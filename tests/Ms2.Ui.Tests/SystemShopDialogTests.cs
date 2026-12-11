@@ -24,7 +24,7 @@ public class SystemShopDialogTests
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
         }
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var c = new SystemShopController { Mode = mode };
         setup?.Invoke(c);
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);

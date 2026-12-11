@@ -113,7 +113,7 @@ public class RpsEventTests
     static Opened Open(string set, Rig r)
     {
         var (packs, src) = SetData();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var o = new Opened();
         var c = new RpsEventDialogController(r.Board);
@@ -250,7 +250,7 @@ public class RpsEventTests
         var o = Open(set, r);
         if (o == null) { Assert.Pass(NoMovie); return; }
         var c2 = new RpsEventDialogController(r.Board);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = false };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = false };
         var (rt, p) = src.Open(c2.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1280; p.StageH = 720;
         var host = new UiHost(p, c2, model);

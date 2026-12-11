@@ -26,7 +26,7 @@ public class WriteMusicDialogTests
         return dataBySet.Value;
     }
 
-    static string Tx(string key) => new GameTables(Data().Item1, "en").Common(key) ?? "";
+    static string Tx(string key) => GameTables.Shared(Data().Item1, "en").Common(key) ?? "";
 
     static IEnumerable<TestCaseData> Sets()
     {
@@ -156,7 +156,7 @@ public class WriteMusicDialogTests
         if (read) { r.S.Mode = 2; r.S.Item = r.Blank; r.S.Text = text; } else r.S.BeginWriteWithItem(r.Blank);
         r.C = new WriteMusicDialogController { Session = r.S, Table = table, ShowBox = r.Boxes.Add };
         r.C.PickSavePath = done => done("/nonexistent-dir/never.ms2mml");
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 40_000_000);
         p.StageW = 1600; p.StageH = 1200;
         r.Host = new UiHost(p, r.C, model);
@@ -494,7 +494,7 @@ public class WriteMusicDialogTests
     public void The_title_check_texts_and_the_help_constants_load(string set)
     {
         var (packs, _) = Data();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         foreach (var k in new[] { "s_ban_check_title_err_min_length", "s_ban_check_title_err_max_length", "s_ban_check_title_err_invalid_char",
                      "s_ban_check_title_err_invalid_char_space", "s_ban_check_title_err_any_word" })
             Assert.That(t.Common(k), Is.Not.Null.And.Not.Empty, k);

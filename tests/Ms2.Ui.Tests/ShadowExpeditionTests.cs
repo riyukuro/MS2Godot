@@ -48,7 +48,7 @@ public class ShadowExpeditionTests
         {
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         return tables;
     }
@@ -257,7 +257,7 @@ public class ShadowExpeditionTests
     static void EveryUse(string variable)
     {
         using var data = new PackSet(variable == "MS2_DATA" ? RcGap.KmsData() : DataSets.Dir());
-        var strings = new GameTables(data, "en").TriggerStrings;
+        var strings = GameTables.Shared(data, "en").TriggerStrings;
         int opens = 0, closes = 0, points = 0, files = 0, keyed = 0;
         var shapes = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var missing = new SortedSet<string>(StringComparer.Ordinal);

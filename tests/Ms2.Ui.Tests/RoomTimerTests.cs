@@ -123,7 +123,7 @@ public class RoomTimerTests
         {
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var g = new Rig();
         g.C = new TimerDialogController
@@ -295,7 +295,7 @@ public class RoomTimerTests
         {
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var g = new GaugeRig();
         g.C = new TimerGaugeDialogController { ServerTick = () => g.Server, NowMs = () => g.Ms };
@@ -410,7 +410,7 @@ public class RoomTimerTests
         {
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
         }
         var rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs)).RoomList
             .Where(r => r.TimerType == RoomTimerMessage.TimerGauge).ToList();

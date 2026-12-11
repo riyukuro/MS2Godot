@@ -384,7 +384,7 @@ public sealed class SmartPushPortTests
     [Test, GameData]
     public void GameTables_LoadsAutoActionPricePackagesOnGameData()
     {
-        var tables = new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
         Assert.That(tables.SmartPush.GetPackageCount("AutoFishing"), Is.GreaterThan(0));
         Assert.That(tables.SmartPush.GetPackageCount("AutoPlayInstrument"), Is.GreaterThan(0));
     }

@@ -131,7 +131,7 @@ public class BootyPopupsTests
     public void EveryPopupItemHasItsPopupAndText()
     {
         using var packs = new PackSet(RcGap.Data(DataSets.Var));
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var bad = new List<string>();
         int items = 0, withDuration = 0, withTip = 0, usable = 0;
         var popupObjects = new SortedSet<int>();
@@ -196,7 +196,7 @@ public class BootyPopupsTests
         var c = new BootyPopupController(popup);
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
-        var h = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+        var h = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 5; i++) p.Tick();
         Assert.That(h.Entity, Is.Not.Null, "the root with setText");

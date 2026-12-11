@@ -57,7 +57,7 @@ public class PetBagTests
         public Rig(int bagSlots = 4)
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Row = BattlePet(Model.Tables);
             if (Row == null) Assert.Ignore("no battle pet item in this data");
             StackId = Stackable(Model.Tables);

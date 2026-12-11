@@ -241,7 +241,7 @@ public class PvpEndModeTests
         }
         Assert.That(Names("MODEPVP_WIN"), Is.EqualTo(string.Join(",", Win)));
         Assert.That(Names("MODEPVP_DEAD"), Is.EqualTo(string.Join(",", Dead)));
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         foreach (int id in new[] { 2421, 2422, 2423, 2424 })
         {
             string text = ClientFormat.Format(tables.Common(id), "Name");

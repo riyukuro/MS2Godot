@@ -102,7 +102,7 @@ public class EquipmentSetNameDataTests
     [Test, GameData]
     public void EveryCompleteMotionSetNamesTheEquipment()
     {
-        var sets = new GameTables(TestData.Packs(DataSets.Dir()), "en").SetItems;
+        var sets = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").SetItems;
         var motion = sets.All.Where(s => s.Parts.Any(p => p.Key <= s.ItemIds.Count && p.Value.AnimationPrefix.Length > 0 && p.Value.SetEffect.Length > 0)).ToList();
         Assert.That(motion, Is.Not.Empty, "no set part with an animation prefix and a set effect");
         var unnamed = new List<int>();

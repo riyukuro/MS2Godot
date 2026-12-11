@@ -55,7 +55,7 @@ public class BirthdayCardDialogTests
     {
         var (packs, src) = Data(set);
         var r = new Rig();
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         r.C = new BirthdayCardDialogController
         {
             Send = p => r.Sent.Add(Bytes(p)),

@@ -44,7 +44,7 @@ public class DynamicActionDialogTests
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
     }
 
     static Rig Load(Action<Rig> setup)

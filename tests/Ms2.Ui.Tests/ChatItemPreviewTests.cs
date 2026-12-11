@@ -36,7 +36,7 @@ public class ChatItemPreviewTests
             var d = DataSets.Dir();
             packs = TestData.Packs(d);
             src = TestData.Movies(packs);
-            tables = new GameTables(packs, "en");
+            tables = GameTables.Shared(packs, "en");
             keys = new KeyTable(packs, "en");
         }
         var m = new UiModel(tables) { Keys = keys };

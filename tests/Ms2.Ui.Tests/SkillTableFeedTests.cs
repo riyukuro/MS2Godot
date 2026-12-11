@@ -97,7 +97,7 @@ public class SkillTableFeedTests
         // the files gives, skill by skill
         var d = DataSets.Dir();
         var packs = new PackSet(d);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         tables.PrefetchSkillDamage().Wait();
         long before = GC.GetAllocatedBytesForCurrentThread();
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -122,7 +122,7 @@ public class SkillTableFeedTests
         // the skill book's first tooltip read every description file on its frame (GMS2: 13 korskilldescription files, a
         // 155 ms frame); the field build's prefetch reads them on its worker
         var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         tables.PrefetchSkillDamage().Wait();
         long before = GC.GetAllocatedBytesForCurrentThread();
         string text = SkillTooltip.Description(tables, 10000001, 1);

@@ -40,7 +40,7 @@ public class ReportDialogTests
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
             P = p;
-            Host = new UiHost(p, C, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+            Host = new UiHost(p, C, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
             Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
             for (int i = 0; i < 10; i++) p.Tick();
         }
@@ -180,7 +180,7 @@ public class ReportDialogTests
     public void PopupMenuReportUserCoversChatAndPet()
     {
         if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         model.Player.Name = "Me";
         var popup = new PopupMenuController { SelfCharacterId = 1, WorldToMovie = _ => (10f, 20f) };
         var (_, p) = src.Open(popup.Movie, r => r.Budget = 20_000_000);

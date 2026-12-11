@@ -99,7 +99,7 @@ public class MasteryEventsTests
     static ItemDataTable Table()
     {
         var d = DataSets.Dir();
-        return new GameTables(new Ms2.Formats.Pack.PackSet(d), "en").Items;
+        return GameTables.Shared(new Ms2.Formats.Pack.PackSet(d), "en").Items;
     }
 
     const int Potion = 20000004, PetItem = 60000001, MaidItem = 50800001;   // consumable, pet and maid (itemdata/002, /600, /508)

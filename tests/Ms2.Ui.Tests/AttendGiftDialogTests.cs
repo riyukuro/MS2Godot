@@ -28,7 +28,7 @@ public class AttendGiftDialogTests
     static readonly PerDataSet<(PackSet Packs, GameTables Tables)> tables = new();
     static GameTables Tables(PackSet packs)
     {
-        if (tables.Value.Packs != packs) tables.Value = (packs, new GameTables(packs, "en"));
+        if (tables.Value.Packs != packs) tables.Value = (packs, GameTables.Shared(packs, "en"));
         return tables.Value.Tables;
     }
 

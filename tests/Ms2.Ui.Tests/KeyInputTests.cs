@@ -210,7 +210,7 @@ public class KeyInputTests
         var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var c = new ItemMultiOpenBoxController(3);
         c.State.Open(20300327, 1, "k", 5);
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);

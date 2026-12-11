@@ -22,7 +22,7 @@ public class ChangeJobTests
     public void EveryRowOfTheDataIsAChangeTheWindowCanShow()
     {
         using var packs = new PackSet(RcGap.Data(DataSets.Var));
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         var jobs = tables.Skills.Jobs;
         var player = new SkillTooltipPlayer { Jobs = new JobSystem(tables.Skills), Level = 60 };
@@ -59,7 +59,7 @@ public class ChangeJobTests
     public void FeatureOffLoadsNoRow()
     {
         using var packs = new PackSet(DataSets.Dir());
-        Assert.That(ChangeJobTable.Load(packs, _ => false, new GameTables(packs, "en")).Rows, Is.Empty);
+        Assert.That(ChangeJobTable.Load(packs, _ => false, GameTables.Shared(packs, "en")).Rows, Is.Empty);
     }
 
     /// <summary>Load @0x1401d6550: a row whose feature is off is left out, a missing int keeps the last value read (one nValue,
@@ -94,7 +94,7 @@ public class ChangeJobTests
     public void CanChangeJobIsTheClientsRule()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         var jobs = tables.Skills.Jobs;
         int start = t.GetStartQuestId(300);
@@ -118,7 +118,7 @@ public class ChangeJobTests
     {
         var packs = new PackSet(DataSets.Dir());
         var src = TestData.Movies(packs);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         var notices = new List<int>();
@@ -164,7 +164,7 @@ public class ChangeJobTests
     {
         var packs = new PackSet(DataSets.Dir());
         var src = TestData.Movies(packs);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         int job = t.Get(300).ChangeSubJobCode;
@@ -195,7 +195,7 @@ public class ChangeJobTests
     public void TheGms2SkillBlockGivesEveryRowsSubJob()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         Assert.That(t.Rows, Has.Count.EqualTo(11));
         var bad = new List<string>();
@@ -220,7 +220,7 @@ public class ChangeJobTests
     public void TheSkillBookCountIsTheChangedMainSkills()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var t = new GameTables(packs, "en").Skills;
+        var t = GameTables.Shared(packs, "en").Skills;
         var rows = t.Jobs.GetJobData(30).Skills.ToList();
         var main = rows.Where(r => r.SubSkillIds.Count == 0).Take(3).Select(r => r.SkillId).ToList();
         uint sub = rows.First(r => r.SubSkillIds.Count > 0).SubSkillIds[0];

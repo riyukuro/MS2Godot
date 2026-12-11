@@ -54,7 +54,7 @@ public class MapleSurvivalDialogTests
     {
         var (packs, src) = Data();
         var r = new Rig();
-        r.Model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
+        r.Model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
         long now = 1000;
         r.M = new MapleSurvivalManager
         {
@@ -155,7 +155,7 @@ public class MapleSurvivalDialogTests
     public void TablesAndRewardUrlOfTheDataSet()
     {
         var (packs, _) = Data();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var table = t.MapleSurvival;
         string url = t.MapleSurvivalSeasonRewardUrl;
         TestContext.Out.WriteLine($"{DataSets.Name}: {table.Levels.Count} levels, {table.LevelRewards.Count} rewards, {table.Periods.Count} periods, url '{url}'");

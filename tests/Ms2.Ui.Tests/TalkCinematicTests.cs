@@ -51,7 +51,7 @@ public class TalkCinematicTests
         p.StageW = 1837; p.StageH = 1034;
         // the movie translator (GFxManager::Localize; the game's As3View reads korflash): the one key these pages format
         p.Translate = k => k == "$s_talk_script_reward_exp" ? "{0} Experience" : null;
-        var model = new UiModel(new GameTables(Packs(), "en"));
+        var model = new UiModel(GameTables.Shared(Packs(), "en"));
         model.Player.JobGroup = jobGroup;
         var h = new UiHost(p, c, model);
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
@@ -331,7 +331,7 @@ public class TalkCinematicTests
         c.SendNext += _ => order.Add("next");
         c.SendEnd += () => ended = true;
         Assert.That(c.Talking, Is.True, "set 14 is a component, not the unknown-set end");
-        string accept = new GameTables(Packs(), "en").Common(0x669);
+        string accept = GameTables.Shared(Packs(), "en").Common(0x669);
         Assert.That(accept, Is.Not.Empty, "0x669 has a text");
         var buttons = h.Get(Script(h), "m_buttons");
         var parts = accept.Split('|');                  // the movie splits "button" into its next and end labels
@@ -378,7 +378,7 @@ public class TalkCinematicTests
     {
         Packs();
         var npcs = Ms2.Formats.World.NpcTable.For(packs);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var scripts = new Ms2.Formats.World.NpcScriptTable(packs, new Ms2.Formats.World.GameStrings(packs, "en"), e => Ms2.Ui.FeatureElements.IsAvailable(packs, e));
         string label = tables.Common(0x669).Split('|')[0];
         var boats = npcs.Rows.Where(r => r.Kind == 82).Select(r => r.Id).OrderBy(i => i).ToList();
@@ -429,7 +429,7 @@ public class TalkCinematicTests
         c.PlayerLevel = () => 30;
         c.Meso = () => TalkCinematicController.ResolvePenaltyPrice(30, 0);
         Assert.That(c.Talking, Is.True, "set 13 is a component, not the unknown-set end");
-        string accept = new GameTables(Packs(), "en").Common(0x66a);
+        string accept = GameTables.Shared(Packs(), "en").Common(0x66a);
         Assert.That(accept, Is.Not.Empty, "0x66a has a text");
         var buttons = h.Get(Script(h), "m_buttons");
         Assert.That(Rt.ToString(h.Get(h.Get(buttons, "m_next"), "label")), Is.EqualTo(accept.Split('|')[0]), "s_resolve_panelty_accept (0x66a)");
@@ -490,7 +490,7 @@ public class TalkCinematicTests
         Assert.That(c.Talking, Is.True, "set 0x12 is a component");
         var buttons = h.Get(Script(h), "m_buttons");
         Assert.That(Rt.ToString(h.Get(h.Get(buttons, "m_next"), "label")),
-            Is.EqualTo(new GameTables(Packs(), "en").Common(0x66a).Split('|')[0]), "s_resolve_panelty_accept (0x66a)");
+            Is.EqualTo(GameTables.Shared(Packs(), "en").Common(0x66a).Split('|')[0]), "s_resolve_panelty_accept (0x66a)");
         c.Key(TalkCinematicController.TalkKey.Next);
         Assert.That(sent, Is.EqualTo(sends ? 1 : 0));
         Assert.That(sounds, Is.EqualTo(sends ? new[] { "PC_cure_deadPanelty" } : System.Array.Empty<string>()));
@@ -699,7 +699,7 @@ public class TalkCinematicTests
         var (h, c, p, rt) = Load(new() { Script = "Here you go.", OpenTalkReward = true }, 4, x =>
         {
             x.RewardItemNotify = (id, g) => toasts.Add((id, g));
-            x.OnRewardItems(new[] { (20000451, 1, 2), (90000001, 1, 500), (90000004, 1, 7) }, new GameTables(Packs(), "en").Items);
+            x.OnRewardItems(new[] { (20000451, 1, 2), (90000001, 1, 500), (90000004, 1, 7) }, GameTables.Shared(Packs(), "en").Items);
         });
         Assert.That(h.FindNamed("m_rewardItem1"), Is.Not.Null, "FillTalkReward put the item on the page");
         Assert.That(toasts.Select(t => t.Item1), Is.EqualTo(new[] { 20000451 }), "only the non-currency item gets a toast");
@@ -713,7 +713,7 @@ public class TalkCinematicTests
     {
         var toasts = new List<int>();
         var (_, c, _, _) = Load(new() { Script = "Page one." }, 4, x => x.RewardItemNotify = (id, g) => toasts.Add(id));
-        c.OnRewardItems(new[] { (20000451, 1, 2), (90000001, 1, 500), (90000004, 1, 7), (20000451, 1, 3) }, new GameTables(Packs(), "en").Items);
+        c.OnRewardItems(new[] { (20000451, 1, 2), (90000001, 1, 500), (90000004, 1, 7), (20000451, 1, 3) }, GameTables.Shared(Packs(), "en").Items);
         Assert.That(c.Reward.Items.Select(i => (i.ItemId, (int)i.Count)), Is.EqualTo(new[] { (20000451, 2), (90000004, 7), (20000451, 3) }));
         Assert.That(c.Reward.Meso, Is.EqualTo(500), "a meso item adds to the meso");
         Assert.That(toasts, Is.EqualTo(new[] { 20000451, 20000451 }));
@@ -803,7 +803,7 @@ public class TalkCinematicTests
         int next = -1;
         c.SendNext += i => next = i;
         Assert.That(c.Talking, Is.True);
-        string skip = new GameTables(Packs(), "en").Common("s_roulette_talk_skip");
+        string skip = GameTables.Shared(Packs(), "en").Common("s_roulette_talk_skip");
         Assert.That(skip, Is.Not.Empty);
         Assert.That(ButtonLabel(h, "m_next"), Is.EqualTo(skip.Split('|')[0]));
         c.Key(TalkCinematicController.TalkKey.Next);
@@ -824,7 +824,7 @@ public class TalkCinematicTests
         c.SendBonusSpin += () => spins++;
         c.SendEnd += () => ended = true;
         Assert.That(c.Talking, Is.True, "set 16 is a component, not the unknown-set end");
-        string accept = new GameTables(Packs(), "en").Common("s_roulette_accept");
+        string accept = GameTables.Shared(Packs(), "en").Common("s_roulette_accept");
         Assert.That(accept, Is.Not.Empty);
         Assert.That(ButtonLabel(h, "m_next"), Is.EqualTo(accept.Split('|')[0]));
         c.Key(TalkCinematicController.TalkKey.Next);
@@ -852,7 +852,7 @@ public class TalkCinematicTests
         c.ToggleSellUgcMapDialog += () => dialogs++;
         c.SystemNotice += notices.Add;
         Assert.That(c.Talking, Is.True);
-        string accept = new GameTables(Packs(), "en").Common("s_sell_ugc_map_accept");
+        string accept = GameTables.Shared(Packs(), "en").Common("s_sell_ugc_map_accept");
         Assert.That(accept, Is.Not.Empty);
         Assert.That(ButtonLabel(h, "m_next"), Is.EqualTo(accept.Split('|')[0]));
         c.Key(TalkCinematicController.TalkKey.Next);

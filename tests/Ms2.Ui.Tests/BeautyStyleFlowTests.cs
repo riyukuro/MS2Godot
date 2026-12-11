@@ -45,7 +45,7 @@ public class BeautyStyleFlowTests
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         p.Translate = k => k.TrimStart('$');
-        var host = new UiHost(p, c, new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true });
+        var host = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true });
         Assert.That(host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         return c;
     }

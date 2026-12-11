@@ -46,7 +46,7 @@ public class AdditionalCooldownOptionTests
     [Test, GameData]
     public void EveryCooldownOptionIsARateOrAFlatCut()
     {
-        var table = new GameTables(TestData.Packs(DataSets.Dir()), "en").Additional;
+        var table = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").Additional;
         int rates = 0, flats = 0, levels = 0;
         foreach (var a in table.LoadAll())
             foreach (var lv in a.Levels)

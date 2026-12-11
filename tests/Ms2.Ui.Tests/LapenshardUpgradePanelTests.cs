@@ -59,7 +59,7 @@ public class LapenshardUpgradePanelTests
 
     static Rig Load(Func<GameTables, IEnumerable<Item>> inventory, Func<GameTables, (int, int)[]> worn = null)
     {
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
         model.Player.Level = 99; model.Player.JobGroup = 10;
         model.Player.Lapenshards.Apply(new LapenshardMessage.Worn(worn?.Invoke(tables) ?? Array.Empty<(int, int)>()));

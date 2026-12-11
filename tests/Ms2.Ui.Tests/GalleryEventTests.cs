@@ -160,7 +160,7 @@ public class GalleryEventTests
     static Opened Open(string set, Rig r)
     {
         var (packs, src) = SetData();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         var o = new Opened();
         var c = new GalleryEventDialogController(r.Board)

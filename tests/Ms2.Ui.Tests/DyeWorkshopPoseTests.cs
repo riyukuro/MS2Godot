@@ -23,7 +23,7 @@ public class DyeWorkshopPoseTests
     {
         if (packs != null) return;
         packs = TestData.Packs(DataSets.Dir());
-        tables = new GameTables(packs, "en");
+        tables = GameTables.Shared(packs, "en");
     }
 
     [Test]

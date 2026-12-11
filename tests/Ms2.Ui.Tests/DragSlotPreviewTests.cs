@@ -33,7 +33,7 @@ public class DragSlotPreviewTests
         return packs;
     }
 
-    static UiModel NewModel() => new(new GameTables(Packs(), "en"))
+    static UiModel NewModel() => new(GameTables.Shared(Packs(), "en"))
     {
         FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f),
         HasLocalPlayer = true,

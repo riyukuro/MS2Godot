@@ -24,7 +24,7 @@ public class DungeonSearchSettingDialogTests
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
         p.StageW = 1920; p.StageH = 1080;
         var h = new UiHost(p, c, new UiModel(tables));
@@ -37,7 +37,7 @@ public class DungeonSearchSettingDialogTests
     {
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
     }
 
     /// <summary>A user pick: the control's row, then its "listIndexChange" (the dropdown raises it on a pick, not on a script set).</summary>

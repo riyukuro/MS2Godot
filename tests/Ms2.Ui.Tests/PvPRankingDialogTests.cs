@@ -31,7 +31,7 @@ public class PvPRankingDialogTests
         var d = DataSets.Dir();
         packs ??= TestData.Packs(d);
         src ??= TestData.Movies(packs);
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
     }
 
     /// <summary>A field of PCs: ids 1..n are in the field (online) unless listed offline; their sub job is 10 times the id.</summary>

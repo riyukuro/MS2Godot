@@ -32,7 +32,7 @@ public class MainPlayerInfoInfinityTests
     {
         var packs = TestData.Packs(DataSets.Dir());   // the run-long set: never disposed here (other fixtures read it at the same time)
         var src = TestData.Movies(packs);
-        var r = new Rig { Model = new UiModel(new GameTables(packs, "en")) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true } };
+        var r = new Rig { Model = new UiModel(GameTables.Shared(packs, "en")) { Keys = new KeyTable(packs, "en"), HasLocalPlayer = true } };
         UiFixture.Apply(r.Model);
         r.C = new MainPlayerInfoController { OwnBuffs = own };
         var (rt, p) = src.Open(r.C.Movie, x => x.Budget = 20_000_000);

@@ -121,7 +121,7 @@ public class IntroMovieTests
     static (IntroMovieController c, Ms2.Avm2.Flash.Player p, Runtime rt) Open(IntroMovie state)
     {
         var c = new IntroMovieController(state);
-        var model = new UiModel(new GameTables(Packs(), "en"));
+        var model = new UiModel(GameTables.Shared(Packs(), "en"));
         var (rt, p) = TestData.Movies(Packs()).Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         var host = new UiHost(p, c, model);
@@ -137,7 +137,7 @@ public class IntroMovieTests
         int shown = 0;
         var state = IntroMovie.Load(Packs());
         var c = new IntroMovieController(state) { ShowGameWindow = () => shown++ };
-        var model = new UiModel(new GameTables(Packs(), "en"));
+        var model = new UiModel(GameTables.Shared(Packs(), "en"));
         var (rt, p) = TestData.Movies(Packs()).Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
         Assert.That(new UiHost(p, c, model).Load(), Is.True, "load: " + string.Join("; ", rt.Errors));

@@ -67,7 +67,7 @@ public class LapenshardItemBagTests
 
     static Rig Load(Func<GameTables, (int, int)[]> worn, Func<GameTables, IEnumerable<Item>> inventory, bool battle = false, Func<Item, bool> canUse = null, Func<GameTables, Func<Item, bool>> canUseFor = null, bool withUpgrade = false)
     {
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = true };
         model.Player.Level = 99; model.Player.JobGroup = 10;
         model.Player.Lapenshards.Apply(new LapenshardMessage.Worn(worn(tables)));

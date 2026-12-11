@@ -123,7 +123,7 @@ public class HouseDemolishDialogTests
     public void TheMovieLoadsHiddenAndShowWritesTheCountAndKey(string set)
     {
         var (packs, src) = Data();
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var count = (2, 5);
         var c = new HouseDemolishDialogController

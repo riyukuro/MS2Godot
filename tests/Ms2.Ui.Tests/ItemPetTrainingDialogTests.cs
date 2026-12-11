@@ -39,7 +39,7 @@ public class ItemPetTrainingDialogTests
     public void EveryTrainingItemHasAnOffsetAndEveryBattlePetPreviewsALevel()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         int items = 0;
         var bad = new List<string>();
         var offsets = new List<long>();
@@ -87,7 +87,7 @@ public class ItemPetTrainingDialogTests
         public Rig()
         {
             Packs();
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Training = ItemFunctionSweepTests.ItemIds(packs).Select(Model.Tables.Items.Get)
                 .FirstOrDefault(d => IsTraining(d) && (uint)d.FunctionXmlInt("offsetExp") != 0);
             if (Training == null) Assert.Ignore("no PetTraining item with an offsetExp in this data");
@@ -187,7 +187,7 @@ public class ItemPetTrainingDialogTests
     public void TheTrainingSpendsTheExpLevelByLevelAndStopsAtTheMaxLevel()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         var table = t.PetExp;
         long n1 = table.Need(1, 1, 0), n2 = table.Need(2, 1, 0), n3 = table.Need(3, 1, 0);
         if (n1 == 0 || n2 == 0 || n3 == 0) Assert.Ignore("no pet exp rows");

@@ -284,7 +284,7 @@ public class QuestGotoDataSweepTests
         var packs = TestData.Packs(dir);
         var strings = new GameStrings(packs, "en");
         var quests = QuestTable.Load(packs, strings.Languages, locale, _ => true);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var meta = FieldMeta.Load(packs);
         var rooms = new Ms2.Formats.World.DungeonRoomTable(packs, FeatureElements.Constants(packs));
         var st = new States();

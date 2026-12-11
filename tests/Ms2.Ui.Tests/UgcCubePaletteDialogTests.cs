@@ -33,7 +33,7 @@ public class UgcCubePaletteDialogTests
         if (dataBySet.Value.Item1 == null)
         {
             var p = TestData.Packs(DataSets.Dir());
-            dataBySet.Value = (p, TestData.Movies(p), new GameTables(p, "en"));
+            dataBySet.Value = (p, TestData.Movies(p), GameTables.Shared(p, "en"));
         }
         return dataBySet.Value;
     }

@@ -52,7 +52,7 @@ public class EquipmentAbilitiesAndCapTests
     public void SetItemSpecialAbilitiesAddIntoAbilitiesAndAbilityTotal()
     {
         var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         // Find a real set in this data set with at least one special ability part and real equippable items
         SetItemTable.Set chosen = null;
         SetItemTable.Part chosenPart = null;
@@ -107,7 +107,7 @@ public class EquipmentAbilitiesAndCapTests
     public void WornEquipmentTracksPerSlotShownFlagForMultiSlotItems()
     {
         var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         // Find a real multi-slot item (e.g., two-handed weapon or full-body suit with SlotTypes.Count >= 2)
         ItemData multi = null;
         IReadOnlyList<int> slots = null;
@@ -139,7 +139,7 @@ public class EquipmentAbilitiesAndCapTests
     public void MyInfoNotifiesAvatarRefreshAndUpdatesPeriodOnActiveCodiTab()
     {
         var packs = new PackSet(DataSets.Dir());
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var info = new PcInfo { Name = "Hero", Level = 50, CodiStart = 1000, CodiEnd = 1000 + 86400 * 3, Equips = new List<EquipItem>() };
         int refreshes = 0;

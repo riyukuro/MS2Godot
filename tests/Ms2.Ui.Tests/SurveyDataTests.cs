@@ -12,7 +12,7 @@ public class SurveyDataTests
     [GameData]
     public void TheSurveyStringsAreInTheCommonStrings()
     {
-        var t = tablesBySet.Value ??= new GameTables(TestData.Packs(DataSets.Dir()), "en");
+        var t = tablesBySet.Value ??= GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
         var missing = Enumerable.Range(0xc8d, 0xc9b - 0xc8d + 1).Where(id => string.IsNullOrEmpty(t.Common(id))).Select(id => "0x" + id.ToString("x")).ToList();
         TestContext.Out.WriteLine($"{DataSets.Name} missing: {string.Join(" ", missing)}");
         Assert.That(missing, Is.Empty, DataSets.Name);

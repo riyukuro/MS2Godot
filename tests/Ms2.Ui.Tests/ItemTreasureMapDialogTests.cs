@@ -33,7 +33,7 @@ public class ItemTreasureMapDialogTests
     static List<int> MapIds()
     {
         Packs();
-        var t = new GameTables(packs, "en");
+        var t = GameTables.Shared(packs, "en");
         return ItemFunctionSweepTests.ItemIds(packs).Where(id => t.Items.Get(id)?.FunctionName == ItemTreasureMapDialogController.Function).ToList();
     }
 
@@ -69,7 +69,7 @@ public class ItemTreasureMapDialogTests
 
         public Rig(int mapId, string argument = "")
         {
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
             Map = Item.Create(Model.Tables.Items, mapId, 1);
             Map.Uid = 501;
             Other = Item.Create(Model.Tables.Items, NotAMap(Model), 1);

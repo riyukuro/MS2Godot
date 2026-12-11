@@ -131,7 +131,7 @@ public class RegionSplashPushSweepTests
     public void EveryRegionAndSplashSkillLandsAsItsPushKind()
     {
         var packs = new PackSet(DataSets.Dir());
-        var table = new GameTables(packs, "en").SkillDamage;
+        var table = GameTables.Shared(packs, "en").SkillDamage;
         var children = SplashChildren(packs);
         var flats = new FlatLibrary(packs);
         // the maps' placements

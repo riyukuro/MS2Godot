@@ -35,7 +35,7 @@ public sealed class MinimapCallbacksAndTooltipsTests
             srcBySet.Value = TestData.Movies(p);
             packsBySet.Value = p;
         }
-        var model = new UiModel(new GameTables(packsBySet.Value, "en"))
+        var model = new UiModel(GameTables.Shared(packsBySet.Value, "en"))
         {
             FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packsBySet.Value, f),
         };

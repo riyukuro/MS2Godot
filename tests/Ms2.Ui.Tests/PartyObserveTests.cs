@@ -179,7 +179,7 @@ public class PartyObserveRoomsDataTests
     {
         var packs = TestData.Packs(DataSets.Dir());
         var movies = TestData.Movies(packs);
-        var model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
         var book = new PartyBook();
         book.Apply(new PartyInfo(false, 1, 2, new[]
         {

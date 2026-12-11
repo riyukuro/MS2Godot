@@ -261,7 +261,7 @@ public class NoticeTests
     {
         var d = DataSets.Dir();
         using var packs = new PackSet(d);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var t = new StringIdText(true, 1, 74, Array.Empty<string>(), "");     // s_err_invalid_item from a GMS2 server
         var gms2 = new NoticeController { Tables = tables, ServerStringKey = Ms2.Formats.Text.Gms2CommonStringIds.Key };
         Assert.That(tables.Common("s_err_invalid_item"), Is.Not.Empty);
@@ -287,7 +287,7 @@ public class NoticeTests
             string label = gms2 ? "GMS2" : "KMS";
             labels.Add(label);
             string lang = packs.Exists("Xml", "string/kr/stringcommon.xml") ? "kr" : "en";
-            var c = new NoticeController { Tables = new GameTables(packs, lang) };
+            var c = new NoticeController { Tables = GameTables.Shared(packs, lang) };
             if (gms2) c.ServerStringKey = Ms2.Formats.Text.Gms2CommonStringIds.Key;
             foreach (var (id, key) in ServerStringCodes)
             {

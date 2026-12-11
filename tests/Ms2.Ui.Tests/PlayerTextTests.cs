@@ -35,7 +35,7 @@ public class PlayerTextTests
         return packs;
     }
 
-    static UiModel NewModel() => new(new GameTables(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
+    static UiModel NewModel() => new(GameTables.Shared(Packs(), "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f) };
 
     static readonly System.Text.RegularExpressions.Regex Anchor = new(
         @"<a\s[^>]*href\s*=\s*['""]event:(?<kind>[A-Za-z]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -222,7 +222,7 @@ public class PlayerTextTests
     [GameData]
     public void AMinimapPlayerTooltipDrawsAsTyped()
     {
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         string tip = MinimapController.OtherPlayerTip(tables, new MinimapController.OtherPlayer { Name = Markup, TodayMemo = Markup });
         var p = TooltipTests.DrawStage(AsTooltip.Text(tip));
         Assert.That(Foreign(p.Stage), Is.Empty);

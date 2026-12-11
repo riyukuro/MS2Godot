@@ -39,7 +39,7 @@ public class LapenshardUpgradeTabTests
 
     static Rig Load(Func<GameTables, (int, int)[]> worn = null, bool player = true)
     {
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         var model = new UiModel(tables) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(Packs(), f), HasLocalPlayer = player };
         model.Player.Level = 99; model.Player.JobGroup = 10;
         model.Player.Lapenshards.Apply(new LapenshardMessage.Worn(worn?.Invoke(tables) ?? Array.Empty<(int, int)>()));
@@ -108,7 +108,7 @@ public class LapenshardUpgradeTabTests
     [GameData]
     public void AWornItemWithoutAUidIsFoundByItsSlot()
     {
-        var s0 = Source(new GameTables(Packs(), "en"), 0);
+        var s0 = Source(GameTables.Shared(Packs(), "en"), 0);
         var r = Load(_ => new[] { (4, s0.ItemId) });
         Assert.That(r.Page.SendMode3(s0), Is.True);
         Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { new LapenshardPreviewRequest(0, s0.ItemId, 4) }));
@@ -206,7 +206,7 @@ public class LapenshardUpgradeTabTests
     public void TheTagCountSkipsItemsThePlayerCannotUse()
     {
         Packs();
-        var tables = new GameTables(Packs(), "en");
+        var tables = GameTables.Shared(Packs(), "en");
         var row = tables.Lapenshards.ItemIds().Select(i => tables.Lapenshards.Get(i)).SelectMany(w => w.Ingredients)
             .First(i => i.ItemId != 0 && Ms2.Ui.Items.ItemTags.ByName(tables.Items.Get(i.ItemId)?.StringTag) != 0);
         int tag = Ms2.Ui.Items.ItemTags.ByName(tables.Items.Get(row.ItemId).StringTag);

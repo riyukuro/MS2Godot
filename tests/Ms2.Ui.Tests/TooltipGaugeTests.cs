@@ -15,7 +15,7 @@ public class TooltipGaugeTests
     {
         var d = DataSets.Dir();
         var packs = new Ms2.Formats.Pack.PackSet(d);
-        var m = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
+        var m = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f) };
         m.HasLocalPlayer = true;
         var gauge = new EquipItem { Id = 15000307, Uid = 12, Rarity = 4, Amount = 1 };
         gauge.Enchant.Level = 3; gauge.Enchant.Charge = 5000; gauge.Enchant.Version = 1;

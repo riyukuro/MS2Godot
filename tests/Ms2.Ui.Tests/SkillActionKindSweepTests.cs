@@ -15,7 +15,7 @@ public class SkillActionKindSweepTests
     static SkillDataTable Table(string dir)
     {
         var packs = TestData.Packs(dir);
-        return new GameTables(packs, "en").Skills.Skills;
+        return GameTables.Shared(packs, "en").Skills.Skills;
     }
 
     [Test, GameData("kms")]

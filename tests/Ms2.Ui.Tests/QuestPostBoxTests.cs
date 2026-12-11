@@ -43,7 +43,7 @@ public class QuestPostBoxTests
     static (UiHost, QuestPostBoxDialogController, Ms2.Avm2.Flash.Player) Open(string variable, List<int> quests)
     {
         var (packs, src) = Data(variable);
-        var tables = new GameTables(packs, "en");
+        var tables = GameTables.Shared(packs, "en");
         var c = new QuestPostBoxDialogController
         {
             PostboxQuests = () => quests,
@@ -89,7 +89,7 @@ public class QuestPostBoxTests
     static (UiHost, GameMenuController) Menu(string variable, bool feature, List<int> quests)
     {
         var (packs, src) = Data(variable);
-        var model = new UiModel(new GameTables(packs, "en"))
+        var model = new UiModel(GameTables.Shared(packs, "en"))
         {
             FeatureEnabledByName = f => f == "QuestPostbox" ? feature : LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true,
         };

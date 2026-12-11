@@ -21,7 +21,7 @@ public class EnterLimitRoomDataTests
     public void EveryRoomsLimitAchievementAndEffectsReachTheNotice()
     {
         packs ??= new PackSet(DataSets.Dir());
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
         int withAchieve = 0, withEffects = 0;
         foreach (var data in tables.DungeonRooms.RoomList)
         {
@@ -51,7 +51,7 @@ public class EnterLimitRoomDataTests
     public void EveryReasonTheServerSendsShowsAText()
     {
         packs ??= new PackSet(DataSets.Dir());
-        tables ??= new GameTables(packs, "en");
+        tables ??= GameTables.Shared(packs, "en");
         var room = tables.DungeonRooms.RoomList.First();
         foreach (int reason in new[] { 12, 13, 14, 15, 16, 17, 18 })
         {

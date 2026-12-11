@@ -34,7 +34,7 @@ public class CharacterCreateMoverTests
         var c = new Quiet();
         var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
         p.StageW = 1280; p.StageH = 720;
-        var h = new UiHost(p, c, new UiModel(new GameTables(packs, "en")));
+        var h = new UiHost(p, c, new UiModel(GameTables.Shared(packs, "en")));
         Assert.That(h.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
         for (int i = 0; i < 5; i++) p.Tick();
         h.Invoke(h.Entity, "initData", 0, h.Obj(("name", "x"), ("iconPath", "")));

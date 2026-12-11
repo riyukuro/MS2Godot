@@ -45,7 +45,7 @@ public class SelectSuperWorldChatTests
         public Rig(int selected, bool player = true, bool movieSelection = false)
         {
             if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
-            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = player };
+            Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = player };
             var data = Model.Tables.Items.Get(SuperItem);
             Assume.That(data?.FunctionName, Is.EqualTo("SuperWorldChat"));
             var other = new[] { 20000001, 20000002, 30000001 }.Select(Model.Tables.Items.Get).FirstOrDefault(d => d != null && d.FunctionName != "SuperWorldChat" && d.FunctionName != "WeddingChat");

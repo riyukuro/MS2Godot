@@ -277,7 +277,7 @@ public class OwnControlBuffTests
         Assert.That(list.Find(1)?.LevelData?.ItemSlotDisable, Is.EqualTo(3u));
         Assert.That((list.IsItemSlotDisabled(3), list.IsItemSlotDisabled(8)), Is.EqualTo((true, false)));
 
-        var t = new GameTables(TestData.Packs(dir), "en");
+        var t = GameTables.Shared(TestData.Packs(dir), "en");
         EquipItem E(int id, EquipSlot slot, int key, int value)
         {
             var e = new EquipItem { Id = id, Uid = id, Slot = slot, Rarity = 1 };

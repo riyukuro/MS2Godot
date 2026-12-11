@@ -21,7 +21,7 @@ public class Gms2InventoryTests
         var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
-        var model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         model.Player.Mesos = 1234567;
         var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = _ => 48 };
         book.Apply(new ItemMessage.LoadTab(0, new[] { new EquipItem { Id = 1, Uid = 1, InventorySlot = 0, Amount = 1 } }));
@@ -50,7 +50,7 @@ public class Gms2InventoryTests
         var d = DataSets.Dir();
         var packs = new PackSet(d);
         var src = TestData.Movies(packs);
-        var model = new UiModel(new GameTables(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
+        var model = new UiModel(GameTables.Shared(packs, "en")) { FeatureEnabledByName = f => LobbyFeatures.IsEnabled(packs, f), HasLocalPlayer = true };
         Assert.That(model.Tables.Common("s_inventory_tab_survival"), Is.Not.Null.And.Not.Empty, "the GMS2 strings name the tab");
         // 30001102 has property@survival 1 in the GMS2 data (the tab rule @0x140344be0 files it in wire 14)
         var book = new ItemBook { TabOf = id => id == 30001102 ? ItemBook.SurvivalTab : 7, BaseSlots = _ => 48 };

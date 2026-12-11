@@ -28,7 +28,7 @@ public class TriggerEditorDialogTests
     static GameTables Tables()
     {
         if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
-        return new GameTables(packs, "en");
+        return GameTables.Shared(packs, "en");
     }
 
     sealed class Rig
