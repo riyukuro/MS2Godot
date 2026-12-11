@@ -91,6 +91,22 @@ ms2_env_tone={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
 }
+ms2_fx_own={
+"type": "float",
+"value": 0.0
+}
+ms2_fx_ambient={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+ms2_fx_sun_color={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+ms2_fx_sun_ambient={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 ms2_hfog_color={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

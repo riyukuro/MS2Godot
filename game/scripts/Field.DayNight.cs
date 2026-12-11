@@ -37,11 +37,15 @@ public partial class Field
     bool? timeShownNight;
 
     static readonly StringName NightGlowName = "ms2_night_glow", EnvToneName = "ms2_env_tone";
+    static readonly StringName FxOwnName = "ms2_fx_own", FxAmbientName = "ms2_fx_ambient", FxSunName = "ms2_fx_sun_color", FxSunAmbientName = "ms2_fx_sun_ambient";
     /// <summary>The ms2_env_tone the shaders hold: one unless a cycle field set it.</summary>
     static Vector3 envToneShown = Vector3.One;
 
     /// <summary>The environment map highlight's tone the shaders hold now (for checks).</summary>
     public static Vector3 EnvToneShown => envToneShown;
+    /// <summary>Whether the effects take the field's own light (ms2_fx_own), and that ambient, as last set (the checks).</summary>
+    public static bool FxOwnShown => fxOwnShown;
+    public static Vector3 FxAmbientShown => fxAmbientShown;
     /// <summary>The ms2_night_glow the shaders hold (a global outlives the field): 0 unless a cycle field set it.</summary>
     static float nightGlowShown;
 
@@ -107,6 +111,7 @@ public partial class Field
         {
             SetNightGlow(0f);
             SetEnvTone(Vector3.One);
+            SetFxOwn(false);
             return;
         }
         dayNightOn = true;
@@ -236,6 +241,26 @@ public partial class Field
         if (v == envToneShown) return;
         envToneShown = v;
         RenderingServer.GlobalShaderParameterSet(EnvToneName, v);
+    }
+
+    /// <summary>Whether the effects take the field's own light colours (the effect shaders' ms2_fx_own), when it changes.</summary>
+    static void SetFxOwn(bool own)
+    {
+        if (own == fxOwnShown) return;
+        fxOwnShown = own;
+        RenderingServer.GlobalShaderParameterSet(FxOwnName, own ? 1f : 0f);
+    }
+    static bool fxOwnShown;
+    static Vector3 fxAmbientShown;
+
+    /// <summary>The field's own light colours (before the hour's) for the effects (ms2_fx_*: EffectInstance's LightDecl).</summary>
+    static void SetFxLight(Vector3 ambient, Vector3 sun, Vector3 sunAmbient)
+    {
+        fxAmbientShown = ambient;
+        RenderingServer.GlobalShaderParameterSet(FxAmbientName, ambient);
+        RenderingServer.GlobalShaderParameterSet(FxSunName, sun);
+        RenderingServer.GlobalShaderParameterSet(FxSunAmbientName, sunAmbient);
+        SetFxOwn(true);
     }
 
     /// <summary>Sets the lamp parts' night glow (field_lit ms2_night_glow) when it changes.</summary>

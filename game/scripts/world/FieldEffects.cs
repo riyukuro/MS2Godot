@@ -32,7 +32,7 @@ public static class FieldEffects
                     scenes[entry] = scene = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(archive, entry)));
                 // the entity's full rotation R = Rx * Ry * Rz and scale (FieldEntity.EffectSpace, XBlock.cs), as the field props
                 // take it; the position goes on the node
-                var fx = new EffectInstance(scene, builder, 1e7f, n) { Name = "Effect_" + n, Position = FieldBuilder.ToGodotPoint(e.Position), FileSpace = ModelBuilder.ToGodot(e.EffectSpace) };
+                var fx = new EffectInstance(scene, builder, 1e7f, n, cycleLit: true) { Name = "Effect_" + n, Position = FieldBuilder.ToGodotPoint(e.Position), FileSpace = ModelBuilder.ToGodot(e.EffectSpace) };
                 if (e.HasMixin("Portal"))
                 {
                     portals?.TryAdd(e, fx);
@@ -65,7 +65,7 @@ public static class FieldEffects
             {
                 if (!scenes.TryGetValue(entry, out var scene))
                     scenes[entry] = scene = EffectScene.Load(NifFile.Load(builder.Spec, packs.Read(archive, entry)));
-                var fx = new EffectInstance(scene, builder, 1e7f, n)
+                var fx = new EffectInstance(scene, builder, 1e7f, n, cycleLit: true)
                 {
                     Name = "Attached_" + n,
                     Position = FieldBuilder.ToGodotPoint(world.T),
@@ -105,7 +105,7 @@ public static class FieldEffects
         {
             try
             {
-                root.AddChild(new EffectInstance(scene, builder, 1e7f, n) { Name = "Particles_" + n, Position = FieldBuilder.ToGodotPoint(e.Position), FileSpace = ModelBuilder.ToGodot(e.EffectSpace) });
+                root.AddChild(new EffectInstance(scene, builder, 1e7f, n, cycleLit: true) { Name = "Particles_" + n, Position = FieldBuilder.ToGodotPoint(e.Position), FileSpace = ModelBuilder.ToGodot(e.EffectSpace) });
                 n++;
             }
             catch (Exception ex) { GD.PushWarning($"particles {e.ModelName}: {ex.Message}"); }

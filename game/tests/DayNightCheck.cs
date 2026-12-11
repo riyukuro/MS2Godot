@@ -18,7 +18,8 @@ namespace Ms2Godot.Tests;
 /// (the server's colour must be shown), then the field's own colours again, byte-rounded as the server sends them (the
 /// cycle's night colours must come back, also after the next step), and the getters a server fade starts from must read the
 /// shown colours; last a fade from a foreign colour back to the field's own (kinds 8 and 9 with the flag) must head for the
-/// night tint and end on it. Quits with 0, 1 when a check fails, or 2 when the field does not load.
+/// night tint and end on it. The effects' own light (ms2_fx_*) must be on with the same colours, the field's own, at every
+/// time while the cycle runs, and off with --off. Quits with 0, 1 when a check fails, or 2 when the field does not load.
 /// </summary>
 public partial class DayNightCheck : Node
 {
@@ -28,6 +29,7 @@ public partial class DayNightCheck : Node
     float view = -1;
     float? pitch, turn;
     bool off, failed;
+    Vector3? fxAmbient;
     double[] times = { 0.5, 0.74, 0, 0.26 };
     Field field;
     RenderProbe probe;
@@ -135,6 +137,7 @@ public partial class DayNightCheck : Node
             var fw = -cam.GlobalBasis.Z; var to = -d;
             row += $" moon az {Mathf.RadToDeg(Mathf.Atan2(fw.X * to.Z - fw.Z * to.X, fw.X * to.X + fw.Z * to.Z)):0.0} elev {Mathf.RadToDeg(Mathf.Asin(to.Y)):0.0}";
         }
+        row += FxRow();
         if (probe != null && probe.Frames > 0) row += " | " + probe.Line();
         GD.Print(row);
         rows.Add(row);
@@ -163,6 +166,22 @@ public partial class DayNightCheck : Node
         }
         else if (index > 0 && noonDir != Vector3.Zero && d.IsEqualApprox(noonDir)) Fail($"the sun did not move at {name}");
         if (d.Y >= 0) Fail($"the light does not shine down at {name}");
+    }
+
+    /// <summary>The effects' own-light state against the option's.</summary>
+    string FxRow()
+    {
+        bool own = Field.FxOwnShown;
+        if (own == off) Fail($"the effects' own light is {(off ? "on with the option off" : "off while the cycle runs")}");
+        string row = $" fx own {(own ? 1 : 0)}";
+        if (!off)
+        {
+            var a = Field.FxAmbientShown;
+            row += $" fx ambient {a.X:0.000},{a.Y:0.000},{a.Z:0.000}";
+            if (fxAmbient == null) fxAmbient = a;
+            else if (!a.IsEqualApprox(fxAmbient.Value)) Fail("the effects' ambient follows the hour");
+        }
+        return row;
     }
 
     Ms2.Ui.Hud.IFieldLights Lights => this.field;   // "this.": in an accessor a bare field is the property's own backing field

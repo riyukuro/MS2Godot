@@ -11,7 +11,7 @@ static class FxParam
         Frames = "frames", Alpha = "alpha", BaseR0 = "base_r0", BaseR1 = "base_r1", GlowR0 = "glow_r0", GlowR1 = "glow_r1",
         BaseUv2 = "base_uv2", GlowUv2 = "glow_uv2", BaseClamp = "base_clamp", GlowClamp = "glow_clamp", BaseFilter = "base_filter", GlowFilter = "glow_filter", DetailFilter = "detail_filter",
         HasDetail = "has_detail", DetailOpacity = "detail_opacity", DetailTex = "detail_tex", DetailR0 = "detail_r0", DetailR1 = "detail_r1", DetailUv2 = "detail_uv2", DetailClamp = "detail_clamp",
-        Ambient = "mat_ambient", MatDiffuse = "mat_diffuse", LightForm = "light_form", LitNormals = "lit_normals", VcEmi = "vc_emi", VcDif = "vc_dif", VcAmb = "vc_amb", VcOpacity = "vc_opacity", MorphW = "morph_w",
+        Ambient = "mat_ambient", MatDiffuse = "mat_diffuse", LightForm = "light_form", LitNormals = "lit_normals", CycleLit = "cycle_lit", VcEmi = "vc_emi", VcDif = "vc_dif", VcAmb = "vc_amb", VcOpacity = "vc_opacity", MorphW = "morph_w",
         AlphaBoost = "alpha_boost", NormalTex = "normal_tex", NormalR0 = "normal_r0", NormalR1 = "normal_r1", GlossTex = "gloss_tex",
         HoEmi = "ho_emi", HoSpec = "ho_spec", HoPower = "ho_power", AlphaTest = "alpha_test", AlphaRef = "alpha_ref",
         HasDark = "has_dark", DarkTex = "dark_tex", DarkR0 = "dark_r0", DarkR1 = "dark_r1", DarkUv2 = "dark_uv2", DarkClamp = "dark_clamp", DarkFilter = "dark_filter",
@@ -113,6 +113,7 @@ public sealed partial class EffectInstance : Node3D
     readonly bool anyWorld;              // a system with particles is a world-space one (KeepWorld)
     Transform3D lastZg; bool haveZg;     // z's world transform at the last step in the tree (KeepWorld)
     readonly bool useLighting;           // the part's <attachInfo useLighting> (the constructor's)
+    readonly bool cycleLit;              // lit by the day and night cycle's hour, as the field (the constructor's; LightDecl)
     Vector3 worldX = new(1, 0, 0), worldZ = new(0, 0, 1);
     bool inTree, shown = true;           // shown: z's Visible as last set (a new node is visible)
     readonly Random rng;
@@ -591,22 +592,32 @@ vec3 ms2_fog_apply(vec3 c, uint layers) {
     // light (SCM_DEF_AMBIENTLIGHT); the directional light adds sun * N.L to the diffuse and its ambient colour to the
     // ambient (form 1, Gamebryo's Light) or sun * N.L + its ambient colour * (1 - N.L) to the diffuse (form 2, MS2Light).
     // Without normals (lit_normals false) the directional light is dropped; form 0 (LightingE) takes no light.
+    // While the day and night cycle runs (ms2_fx_own 1, Field.DayNight) the effects take the field's own light colours
+    // (ms2_fx_*), not the hour's, so skill effects, markers and drop beams read the same at night; the effects placed in
+    // the field and the weather (cycle_lit, EffectInstance's cycleLit) take the hour's as the scene around them.
     const string LightDecl = @"global uniform vec3 ms2_sun_color;
 global uniform vec3 ms2_sun_ambient;
 global uniform vec3 ms2_sun_dir;
+global uniform float ms2_fx_own;
+global uniform vec3 ms2_fx_ambient;
+global uniform vec3 ms2_fx_sun_color;
+global uniform vec3 ms2_fx_sun_ambient;
 uniform vec3 mat_diffuse = vec3(1.0);
 uniform int light_form = 1;
 uniform bool lit_normals = true;
+uniform bool cycle_lit = false;
 varying vec3 light_amb;
 varying vec3 light_dif;
 void light_vert(vec3 n, out vec3 amb, out vec3 dif) {
     float ndl = max(dot(n, -ms2_sun_dir), 0.0);
     amb = vec3(0.0); dif = vec3(0.0);
     if (light_form == 0) return;
-    amb = ms2_ambient;
+    bool own = ms2_fx_own > 0.5 && !cycle_lit;
+    vec3 sun = own ? ms2_fx_sun_color : ms2_sun_color, sun_amb = own ? ms2_fx_sun_ambient : ms2_sun_ambient;
+    amb = own ? ms2_fx_ambient : ms2_ambient;
     if (!lit_normals) return;
-    if (light_form == 1) { amb += ms2_sun_ambient; dif = ms2_sun_color * ndl; }
-    else dif = ms2_sun_color * ndl + ms2_sun_ambient * (1.0 - ndl);
+    if (light_form == 1) { amb += sun_amb; dif = sun * ndl; }
+    else dif = sun * ndl + sun_amb * (1.0 - ndl);
 }";
 
     // A map's sample (MAPDECL): its texture transform's rows (map_uv), then the clamp mode (bit 0 S, bit 1 T) as CLAMP
@@ -849,9 +860,11 @@ void fragment() {
     /// after the nif's controller time was taken (CNifEffect::vfunc_3 :739-744, vfunc_9 :856-859). Map effects and the other scene
     /// effects do not walk the tags.</param>
     /// <param name="partDuration0">The part's own duration is 0 (<paramref name="duration"/> may be a stand-in for it).</param>
-    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false)
+    /// <param name="cycleLit">Lit by the day and night cycle's hour as the field around it (the field's placed effects and its
+    /// weather); otherwise the effect keeps the field's own light colours while the cycle runs (LightDecl).</param>
+    public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false)
     {
-        this.scene = scene; this.mb = mb; this.useLighting = useLighting; rng = new Random(seed);
+        this.scene = scene; this.mb = mb; this.useLighting = useLighting; this.cycleLit = cycleLit; rng = new Random(seed);
         // The client removes an effect once the game time passes start + duration (CEffect::vfunc_9, OnTick), with no tail
         // and no fade: a fade-out runs only when the effect is faded on request. A zero duration takes the longest
         // controller end time of the loaded nif (CNifEffect::vfunc_3).
@@ -969,6 +982,7 @@ void fragment() {
                 if (vcu.Opacity) mat.SetShaderParameter(FxParam.VcOpacity, true);
                 if (d.Material.AlphaBoost) mat.SetShaderParameter(FxParam.AlphaBoost, true);
                 mat.SetShaderParameter(FxParam.LightForm, EffectMesh.PartLightForm(d.Material.LightForm, useLighting));
+                if (cycleLit) mat.SetShaderParameter(FxParam.CycleLit, true);
                 Shade(ps.Shading, 0, false, true);
                 mat.SetShaderParameter(FxParam.Alpha, ps.Shading.LastAlpha = (float)d.Material.Opacity(0, false));
             }
@@ -1104,6 +1118,7 @@ void fragment() {
             if (vcu.Opacity) mat.SetShaderParameter(FxParam.VcOpacity, true);
             if (em.AlphaBoost) mat.SetShaderParameter(FxParam.AlphaBoost, true);
             mat.SetShaderParameter(FxParam.LightForm, EffectMesh.PartLightForm(em.LightForm, useLighting));
+            if (cycleLit) mat.SetShaderParameter(FxParam.CycleLit, true);
             if (m.Normals == null) mat.SetShaderParameter(FxParam.LitNormals, false);
             Shade(ms, 0, false, true);
             mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = (float)em.Opacity(0, false));   // the static material alpha (portal meshes are 0.05-0.75)

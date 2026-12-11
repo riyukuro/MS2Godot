@@ -918,6 +918,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Color amb = ambientColor, sun = sunColor, sunAmb = sunAmbient, spec = sunSpecular;
         if (dayNightOn)
         {
+            SetFxLight(Rgb(amb, ambient), Rgb(sun, sunDim), Rgb(sunAmb, sunDim));
             DayNightColours(ref amb, ref sun, ref sunAmb, ref spec);
             if (environment != null) environment.AmbientLightColor = amb;
             dayNightShownAmbient = amb; dayNightShownSun = sun;
