@@ -230,7 +230,12 @@ public class GameOptionDialogTests
         Assert.That(t.Text["m_rtShadowsNote"], Does.EndWith("Applies on the next map."));
         Assert.That(t.Text["m_dayNightNote"], Does.EndWith("Applies on the next map."));
         foreach (var o in ExperimentalOptionPage.Options)
-            Assert.That(o.Note, Does.EndWith(o.Key == "path_tracing" ? "Applies after a restart." : "Applies on the next map."), o.Key);
+            Assert.That(o.Note, Does.EndWith(o.Key switch
+            {
+                "path_tracing" => "Applies after a restart.",
+                "fsr" => "Applies at once.",
+                _ => "Applies on the next map.",
+            }), o.Key);
 
         // Cancel
         t.Selected["m_dayNight"] = true;

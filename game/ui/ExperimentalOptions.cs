@@ -31,6 +31,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "path_tracing" => Settings.PathTracingNextStart,   // the stored value; the run keeps the one it started with
         "rt_shadows" => Settings.RtShadows,
         "rt_ao" => Settings.RtAo,
+        "fsr" => FsrScaling.IsOn(Settings.Fsr),
         _ => throw new ArgumentException("no experimental option " + key),
     };
 
@@ -42,6 +43,10 @@ public sealed class ExperimentalOptions : IExperimentalStore
             case "path_tracing": Settings.PathTracingNextStart = on; break;   // next start only (Settings.PathTracingNextStart)
             case "rt_shadows": Settings.RtShadows = on; break;
             case "rt_ao": Settings.RtAo = on; break;
+            case "fsr":   // on picks Quality; a mode the settings file names (performance...) stays while the box stays checked
+                if (on != FsrScaling.IsOn(Settings.Fsr)) Settings.Fsr = on ? FsrScaling.Quality : FsrScaling.Off;
+                RendererSettings.ApplyFsr();   // live: the viewport reallocates at the next frame
+                break;
         }
     }
 
@@ -56,6 +61,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             "path_tracing" when !PathTracingDevice() => "Needs an NVIDIA GPU with ray tracing.",
             "rt_shadows" or "rt_ao" when !RayQueryDevice() => "Needs a GPU with ray queries.",
+            "fsr" when PathTracer.Active => "Off while path tracing runs.",
             _ => null,
         };
     }
@@ -66,7 +72,9 @@ public sealed class ExperimentalOptions : IExperimentalStore
         cfg.Load(Settings.UserConfig);   // a missing file starts empty
         foreach (var (key, on) in values)
         {
-            cfg.SetValue("render", key, on);
+            // fsr stores a mode, not a flag: the mode in force when it stays on (a changed row was switched), else quality / off
+            if (key == "fsr") cfg.SetValue("render", key, on ? FsrScaling.Name(FsrScaling.Quality) : "off");
+            else cfg.SetValue("render", key, on);
             Set(key, on);
             GD.Print($"options: experimental {key} {(on ? "on" : "off")}");
         }

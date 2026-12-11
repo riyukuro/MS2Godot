@@ -196,10 +196,47 @@ public static class Settings
         _ => Unknown("screen_aa", v, "smaa, fxaa or off", Viewport.ScreenSpaceAAEnum.Disabled),
     };
 
-    /// <summary>A [render] value none of the choices name: says so once (the property is read once) and uses the default.</summary>
-    static T Unknown<T>(string key, string value, string allowed, T otherwise)
+    /// <summary>
+    /// FSR 1 resolution scaling (<see cref="Ms2.Formats.Options.FsrScaling"/>): the 3D world is drawn at this fraction of the
+    /// window size and upscaled by the engine's FSR 1; the HUD, names and damage numbers stay at window size. [render] fsr =
+    /// off | quality (1/1.5) | balanced (1/1.7) | performance (1/2) | ultra (1/3), or a scale from 0.25 to under 1, in
+    /// res://local.cfg or user://settings.cfg, or MS2_FSR, in any case. 1 (off) otherwise; an unknown value prints one
+    /// settings line. Read once at startup; the Experimental options page sets it, and <see cref="RendererSettings.ApplyFsr"/>
+    /// puts it on the viewport. Path tracing ignores it.
+    /// </summary>
+    public static float Fsr
     {
-        GD.Print($"settings: [render] {key} '{value}' is not {allowed}; using {otherwise}");
+        get => fsr ??= ParseFsr(Text("MS2_FSR", "render", "fsr"));
+        set => fsr = value;
+    }
+    internal static float ParseFsr(string v)
+    {
+        var s = Ms2.Formats.Options.FsrScaling.Parse(v, out var known);
+        return known ? s : Unknown("fsr", v, "off, quality, balanced, performance, ultra or a scale from 0.25 to under 1", "off", s);
+    }
+    static float? fsr;
+
+    /// <summary>The FSR 1 sharpening, 0 (sharpest) to 2 (the engine's scale; halves with every whole number): [render]
+    /// fsr_sharpness or MS2_FSR_SHARPNESS; 0.2 (AMD's default) otherwise, and an unknown value prints one settings line.</summary>
+    public static float FsrSharpness =>
+        fsrSharpness ??= ParseFsrSharpness(Text("MS2_FSR_SHARPNESS", "render", "fsr_sharpness"));
+    internal static float ParseFsrSharpness(string v)
+    {
+        var s = Ms2.Formats.Options.FsrScaling.ParseSharpness(v, out var known);
+        return known ? s : Unknown("fsr_sharpness", v, "0 to 2", s, s);
+    }
+    static float? fsrSharpness;
+
+    /// <summary>The last settings line <see cref="Unknown{T}"/> printed (for the checks).</summary>
+    internal static string LastUnknownLine { get; private set; }
+
+    /// <summary>A [render] value none of the choices name: says so once (the property is read once) and uses the default.</summary>
+    static T Unknown<T>(string key, string value, string allowed, T otherwise) => Unknown(key, value, allowed, otherwise, otherwise);
+
+    static T Unknown<T, S>(string key, string value, string allowed, S shown, T otherwise)
+    {
+        LastUnknownLine = $"settings: [render] {key} '{value}' is not {allowed}; using {shown}";
+        GD.Print(LastUnknownLine);
         return otherwise;
     }
     static Viewport.ScreenSpaceAAEnum? screenAa;
@@ -248,13 +285,14 @@ public static class Settings
     }
 
     /// <summary>The environment variable that overrides the [render] flag <paramref name="key"/> (the flags' getters read
-    /// it through <see cref="RenderFlag"/>); null when <paramref name="key"/> is not a [render] flag.</summary>
+    /// it through <see cref="RenderFlag"/>); null when <paramref name="key"/> is not one (fsr is a value, not a flag, but is locked the same way).</summary>
     public static string RenderFlagEnv(string key) => key switch
     {
         "day_night" => "MS2_DAY_NIGHT",
         "path_tracing" => "MS2_PATH_TRACING",
         "rt_shadows" => "MS2_RT_SHADOWS",
         "rt_ao" => "MS2_RT_AO",
+        "fsr" => "MS2_FSR",
         "baked_npc_animation" => "MS2_ANIM_BAKE",
         _ => null,
     };

@@ -1,0 +1,90 @@
+using Ms2.Formats.Options;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>
+/// The FSR 1 resolution scaling setting (<see cref="FsrScaling"/>): each [render] fsr value gives the scale AMD names for
+/// it, an unknown value is reported as unknown (the caller prints one line) and gives off, the sharpness is held to the
+/// engine's 0..2, and the internal size is the window size times the scale (at least 1 pixel).
+/// </summary>
+public class FsrScalingTests
+{
+    [TestCase("off", 1f)]
+    [TestCase("Off", 1f)]
+    [TestCase("none", 1f)]
+    [TestCase("quality", 1f / 1.5f)]
+    [TestCase("QUALITY", 1f / 1.5f)]
+    [TestCase("balanced", 1f / 1.7f)]
+    [TestCase("performance", 0.5f)]
+    [TestCase("ultra", 1f / 3f)]
+    [TestCase(" quality ", 1f / 1.5f)]
+    [TestCase("0.75", 0.75f)]
+    [TestCase("0.4", 0.4f)]
+    public void ValueGivesItsScale(string value, float scale)
+    {
+        Assert.That(FsrScaling.Parse(value, out var known), Is.EqualTo(scale).Within(1e-6f));
+        Assert.That(known, Is.True);
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    public void NoValueIsOffAndKnown(string value)
+    {
+        Assert.That(FsrScaling.Parse(value, out var known), Is.EqualTo(1f));
+        Assert.That(known, Is.True);
+    }
+
+    [TestCase("bogus")]
+    [TestCase("true")]
+    [TestCase("1.5")]      // above 1 is not a reduction
+    [TestCase("0.1")]      // below the engine's 0.25
+    [TestCase("-1")]
+    [TestCase("nan")]
+    public void UnknownValueIsOffAndNotKnown(string value)
+    {
+        Assert.That(FsrScaling.Parse(value, out var known), Is.EqualTo(1f));
+        Assert.That(known, Is.False);
+    }
+
+    [Test]
+    public void OneIsOff()
+    {
+        Assert.That(FsrScaling.Parse("1", out var known), Is.EqualTo(1f));
+        Assert.That(known, Is.True);
+        Assert.That(FsrScaling.IsOn(1f), Is.False);
+        Assert.That(FsrScaling.IsOn(FsrScaling.Quality), Is.True);
+    }
+
+    [Test]
+    public void NamesRoundTrip()
+    {
+        foreach (var n in new[] { "off", "quality", "balanced", "performance", "ultra" })
+            Assert.That(FsrScaling.Name(FsrScaling.Parse(n, out _)), Is.EqualTo(n));
+        Assert.That(FsrScaling.Name(0.75f), Is.EqualTo("0.75"));
+    }
+
+    [TestCase(null, 0.2f, true)]
+    [TestCase("", 0.2f, true)]
+    [TestCase("0", 0f, true)]
+    [TestCase("0.5", 0.5f, true)]
+    [TestCase("2", 2f, true)]
+    [TestCase("3", 0.2f, false)]
+    [TestCase("-0.1", 0.2f, false)]
+    [TestCase("sharp", 0.2f, false)]
+    public void Sharpness(string value, float expect, bool known)
+    {
+        Assert.That(FsrScaling.ParseSharpness(value, out var k), Is.EqualTo(expect).Within(1e-6f));
+        Assert.That(k, Is.EqualTo(known));
+    }
+
+    [Test]
+    public void InternalSizeIsWindowTimesScale()
+    {
+        Assert.That(FsrScaling.InternalSize(1920, 1080, 1f), Is.EqualTo((1920, 1080)));
+        Assert.That(FsrScaling.InternalSize(1920, 1080, 0.5f), Is.EqualTo((960, 540)));
+        Assert.That(FsrScaling.InternalSize(1920, 1080, 1f / 1.5f), Is.EqualTo((1280, 720)));
+        Assert.That(FsrScaling.InternalSize(2, 2, 0.25f), Is.EqualTo((1, 1)));
+        Assert.That(FsrScaling.InternalSize(1, 1, 0.25f), Is.EqualTo((1, 1)));
+    }
+}
