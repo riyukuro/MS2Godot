@@ -150,42 +150,11 @@ public sealed class FaceTexture : IFaceTexture
         shown = false;
         if (layerOn != null && GodotObject.IsInstanceValid(layerOn) && layerOn.GetSurfaceOverrideMaterial(0) == layer)
         {
-            CarryDecal();
+            // the makeup decal put on or taken off while the frame showed (MaterialCopy.CarryDecal)
+            before = MaterialCopy.CarryDecal(layer, before, layerOn, 0);
             layerOn.SetSurfaceOverrideMaterial(0, before);
         }
     }
-
-    /// <summary>
-    /// The makeup decal (EquipApplier.ApplySkinDecal) is the skin mesh's own, not the frame's: in the client the texture layer
-    /// swaps the base texture and map 0 only (TextureLayer::vfunc_19, textureanimationdata.cpp:599-606) and leaves the decal
-    /// maps on. A decal put on or taken off while the layer showed went on the layer's copy, so it is carried to the material
-    /// put back: onto <see cref="before"/>, or, when the mesh had no copy of its own, a new copy of its material.
-    /// </summary>
-    void CarryDecal()
-    {
-        bool on = layer.GetShaderParameter(ShaderParam.HasDecal).AsBool();
-        var back = before as ShaderMaterial;
-        if (back == null)
-        {
-            if (!on || (layerOn.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial) is not { } own || !ModelBuilder.IsCharacterShader(own.Shader)) return;
-            before = back = MaterialCopy.Of(own);
-            if (ModelBuilder.HasInstanceParams(layer.Shader) && ModelBuilder.InstanceCopy(back) is { } ic) before = back = ic;
-        }
-        else if (!ModelBuilder.IsCharacterShader(back.Shader) || !on && !back.GetShaderParameter(ShaderParam.HasDecal).AsBool()) return;
-        back.SetShaderParameter(ShaderParam.HasDecal, on);
-        if (!on) return;
-        foreach (var p in DecalParams)
-        {
-            using var v = layer.GetShaderParameter(p);
-            back.SetShaderParameter(p, v);
-        }
-    }
-
-    static readonly StringName[] DecalParams =
-    {
-        ShaderParam.DecalTex, ShaderParam.DecalTransform, ShaderParam.DecalTint,
-        ShaderParam.DecalColor[0], ShaderParam.DecalColor[1], ShaderParam.DecalColor[2],
-    };
 
     /// <summary>
     /// The layer put in the INSTANCE_PARAMS form while it shows (ModelBuilder.UseInstanceParams: a chaos layer going on, or a

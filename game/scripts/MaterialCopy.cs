@@ -57,4 +57,41 @@ public static class MaterialCopy
         lock (uniforms) uniforms[shader] = found;
         return found;
     }
+
+    static readonly StringName[] DecalParams =
+    {
+        ShaderParam.DecalTex, ShaderParam.DecalTransform, ShaderParam.DecalTint,
+        ShaderParam.DecalColor[0], ShaderParam.DecalColor[1], ShaderParam.DecalColor[2],
+    };
+
+    /// <summary>
+    /// The makeup decal (EquipApplier.ApplySkinDecal) is the skin mesh's own, not a texture layer's: in the client a texture
+    /// layer (an emotion frame, a texture override) swaps the base texture and map 0 only (TextureLayer::vfunc_19,
+    /// textureanimationdata.cpp:599-606) and leaves the decal maps on. A decal put on or taken off while the layer's copy
+    /// <paramref name="from"/> was the surface's material went on that copy, so it is carried to the material put back when
+    /// the layer goes: <paramref name="back"/>, or, when that is none (or the mesh's own material, which every instance of
+    /// the model shares) and the decal is on, a new copy of the mesh's material, in the INSTANCE_PARAMS form when
+    /// <paramref name="from"/> has it. Returns the material to put back.
+    /// </summary>
+    public static Material CarryDecal(ShaderMaterial from, Material back, MeshInstance3D mesh, int surface)
+    {
+        if (from == null || !ModelBuilder.IsCharacterShader(from.Shader)) return back;
+        bool on = from.GetShaderParameter(ShaderParam.HasDecal).AsBool();
+        var own = mesh.Mesh?.SurfaceGetMaterial(surface) as ShaderMaterial;
+        var to = back as ShaderMaterial;
+        if (to == null || to == own)
+        {
+            if (!on || own == null || !ModelBuilder.IsCharacterShader(own.Shader)) return back;
+            to = (ModelBuilder.HasInstanceParams(from.Shader) ? ModelBuilder.InstanceCopy(own) : null) ?? Of(own);
+        }
+        else if (!ModelBuilder.IsCharacterShader(to.Shader) || !on && !to.GetShaderParameter(ShaderParam.HasDecal).AsBool()) return back;
+        to.SetShaderParameter(ShaderParam.HasDecal, on);
+        if (on)
+            foreach (var p in DecalParams)
+            {
+                using var v = from.GetShaderParameter(p);
+                to.SetShaderParameter(p, v);
+            }
+        return to;
+    }
 }

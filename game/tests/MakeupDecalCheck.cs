@@ -15,12 +15,15 @@ namespace Ms2Godot.Tests;
 /// Every makeup item of the data set worn on a starter pc of its gender (EquipApplier.ApplySkinDecal, CEquipment::ApplySkinDecal
 /// @0x1411e6b50): the face skin mesh's material has the decal on, with the item's decal file and the DecalMapTransform of its
 /// record (x, y, angle, scale), and the tint when the item's colour is on; taking the item off takes the decal off; an emotion
-/// frame shown while the item goes on or off (FaceTexture) leaves the mesh with the decal state the item gives once it stops.
+/// frame shown while the item goes on or off (FaceTexture) leaves the mesh with the decal state the item gives once it stops,
+/// and so does a texture override (TextureOverrideEffect, a freeze) on the pc meanwhile.
 /// The record's floats are the model's first placement and its &lt;scale value&gt; (the defaults CDecalExtraData vfunc_4 picks
 /// from). A decal file the data lacks puts no decal on.
 /// </summary>
 public partial class MakeupDecalCheck : Node3D
 {
+    const string Freeze = "additional/freeze/eff_additional_freeze_keep.xml";
+
     public override async void _Ready()
     {
         var fails = new List<string>();
@@ -52,7 +55,9 @@ public partial class MakeupDecalCheck : Node3D
             .GroupBy(m => m.Id).Select(g => g.First()).OrderBy(m => m.Id).ToList();
         GD.Print($"makeup decal: {makeup.Count} makeup models");
         if (makeup.Count == 0) { fails.Add("no makeup model in itemmodel 104"); return; }
-        int worn = 0, on = 0, tinted = 0, noFile = 0, carried = 0;
+        int worn = 0, on = 0, tinted = 0, noFile = 0, carried = 0, overridden = 0;
+        var freeze = new Ms2.Formats.World.EffectTable(packs).Get(Freeze)?.FirstOrDefault(p => p.TypeId == Ms2.Formats.World.EffectSkipTable.TypeTextureOverride);
+        if (freeze == null) fails.Add($"{Freeze}: no texture override part");
         foreach (int gender in new[] { 0, 1 })
         {
             string dir = gender == 0 ? "male" : "female";
@@ -110,11 +115,28 @@ public partial class MakeupDecalCheck : Node3D
                 bool keptOff = !On(Skin());
                 if (keptOn && keptOff) carried++;
                 else fails.Add($"{at}: after an emotion frame the decal is {(keptOn ? "" : "not ")}on with the item and {(keptOff ? "off" : "on")} without it");
+                if (freeze == null) continue;
+                // a texture override on while the item goes on, then while it comes off
+                bool Overridden(List<EquipItem> to)
+                {
+                    var fx = TextureOverrideEffect.Make(freeze, v, builder);
+                    v.AddChild(fx);
+                    bool over = Skin() is { } sm && sm.GetShaderParameter(ShaderParam.BaseTex).As<Texture2D>() == fx.Texture;
+                    if (!over) fails.Add($"{at}: the override does not show on the {EquipApplier.SkinDecalMesh} mesh");
+                    equip.Reapply(v, to);
+                    v.RemoveChild(fx); fx.Free();
+                    return over;
+                }
+                bool overOn = Overridden(with) && On(Skin());
+                equip.Reapply(v, with);
+                bool overOff = Overridden(start) && !On(Skin());
+                if (overOn && overOff) overridden++;
+                else fails.Add($"{at}: after a texture override the decal is {(overOn ? "" : "not ")}on with the item and {(overOff ? "off" : "on")} without it");
             }
             v.QueueFree();
             await Frame();
         }
-        GD.Print($"makeup decal: {worn} worn, {on} decals on ({tinted} tinted), {noFile} with no file in the data, {carried} kept across an emotion frame");
+        GD.Print($"makeup decal: {worn} worn, {on} decals on ({tinted} tinted), {noFile} with no file in the data, {carried} kept across an emotion frame, {overridden} across a texture override");
         if (worn == 0) fails.Add("no makeup item worn");
     }
 
