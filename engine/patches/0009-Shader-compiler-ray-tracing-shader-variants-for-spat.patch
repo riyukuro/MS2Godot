@@ -12,7 +12,7 @@ export step for the new variants.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  .../shader_baker_export_plugin.cpp            |  2 +-
- servers/rendering/renderer_rd/shader_rd.cpp   | 51 ++++++++++++--
+ servers/rendering/renderer_rd/shader_rd.cpp   | 49 ++++++++++++--
  servers/rendering/renderer_rd/shader_rd.h     |  1 +
  servers/rendering/shader_compiler.cpp         | 64 +++++++++++-------
  servers/rendering/shader_compiler.h           |  3 +
@@ -22,10 +22,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  servers/rendering/shader_preprocessor.h       |  2 +
  servers/rendering/shader_types.cpp            | 67 ++++++++++++++++++-
  servers/rendering/shader_types.h              |  2 +
- 11 files changed, 193 insertions(+), 34 deletions(-)
+ 11 files changed, 191 insertions(+), 34 deletions(-)
 
 diff --git a/editor/export/shader_baker/shader_baker_export_plugin.cpp b/editor/export/shader_baker/shader_baker_export_plugin.cpp
-index 0f51b22c..151514c9 100644
+index 0f51b22..151514c 100644
 --- a/editor/export/shader_baker/shader_baker_export_plugin.cpp
 +++ b/editor/export/shader_baker/shader_baker_export_plugin.cpp
 @@ -101,7 +101,7 @@ bool ShaderBakerExportPlugin::_begin_customize_resources(const Ref<EditorExportP
@@ -38,7 +38,7 @@ index 0f51b22c..151514c9 100644
  	}
  
 diff --git a/servers/rendering/renderer_rd/shader_rd.cpp b/servers/rendering/renderer_rd/shader_rd.cpp
-index b4e30f68..f5d36fbb 100644
+index 26ad9fc..24a6be0 100644
 --- a/servers/rendering/renderer_rd/shader_rd.cpp
 +++ b/servers/rendering/renderer_rd/shader_rd.cpp
 @@ -360,35 +360,35 @@ Vector<String> ShaderRD::_build_variant_stage_sources(uint32_t p_variant, Compil
@@ -92,17 +92,15 @@ index b4e30f68..f5d36fbb 100644
  	}
  }
  
-@@ -629,6 +632,9 @@ void ShaderRD::_load_variant_from_cache(uint32_t p_variant, CompileData p_data)
+@@ -635,6 +638,7 @@ void ShaderRD::_load_variant_from_cache(uint32_t p_variant, CompileData p_data)
+ 		_compile_variant(p_variant, p_data);
+ 	} else {
+ 		p_data.version->variants.write[variant] = shader;
++		RD::get_singleton()->set_resource_name(shader, name + ":" + itos(variant));
  	}
- 
- 	p_data.version->variants.write[variant] = RD::get_singleton()->shader_create_from_bytecode_with_samplers(p_data.version->variant_data[variant], p_data.version->variants[variant], immutable_samplers);
-+	if (p_data.version->variants[variant].is_valid()) {
-+		RD::get_singleton()->set_resource_name(p_data.version->variants[variant], name + ":" + itos(variant));
-+	}
  }
  
- bool ShaderRD::_load_from_cache(Version *p_version, int p_group) {
-@@ -891,6 +897,37 @@ bool ShaderRD::version_is_valid(RID p_version) {
+@@ -900,6 +904,37 @@ bool ShaderRD::version_is_valid(RID p_version) {
  	return version->valid;
  }
  
@@ -140,7 +138,7 @@ index b4e30f68..f5d36fbb 100644
  bool ShaderRD::version_free(RID p_version) {
  	if (version_owner.owns(p_version)) {
  		{
-@@ -1167,7 +1204,7 @@ Vector<RD::ShaderStageSPIRVData> ShaderRD::compile_stages(const Vector<String> &
+@@ -1176,7 +1211,7 @@ Vector<RD::ShaderStageSPIRVData> ShaderRD::compile_stages(const Vector<String> &
  	RD::ShaderStage compilation_failed_stage = RD::SHADER_STAGE_MAX;
  	bool compilation_failed = false;
  	for (int64_t i = 0; i < p_stage_sources.size() && !compilation_failed; i++) {
@@ -149,7 +147,7 @@ index b4e30f68..f5d36fbb 100644
  			continue;
  		}
  
-@@ -1184,7 +1221,7 @@ Vector<RD::ShaderStageSPIRVData> ShaderRD::compile_stages(const Vector<String> &
+@@ -1193,7 +1228,7 @@ Vector<RD::ShaderStageSPIRVData> ShaderRD::compile_stages(const Vector<String> &
  	}
  
  	if (compilation_failed) {
@@ -159,7 +157,7 @@ index b4e30f68..f5d36fbb 100644
  
  #ifdef DEBUG_ENABLED
 diff --git a/servers/rendering/renderer_rd/shader_rd.h b/servers/rendering/renderer_rd/shader_rd.h
-index 23933210..fb481dbc 100644
+index 2393321..fb481db 100644
 --- a/servers/rendering/renderer_rd/shader_rd.h
 +++ b/servers/rendering/renderer_rd/shader_rd.h
 @@ -232,6 +232,7 @@ public:
@@ -171,7 +169,7 @@ index 23933210..fb481dbc 100644
  	bool version_free(RID p_version);
  
 diff --git a/servers/rendering/shader_compiler.cpp b/servers/rendering/shader_compiler.cpp
-index 8b6a0544..476fa404 100644
+index 8b6a054..476fa40 100644
 --- a/servers/rendering/shader_compiler.cpp
 +++ b/servers/rendering/shader_compiler.cpp
 @@ -715,7 +715,7 @@ String ShaderCompiler::_dump_node_code(const SL::Node *p_node, int p_level, Gene
@@ -296,7 +294,7 @@ index 8b6a0544..476fa404 100644
  				code = "continue;";
  			} else if (cfnode->flow_op == SL::FLOW_OP_BREAK) {
 diff --git a/servers/rendering/shader_compiler.h b/servers/rendering/shader_compiler.h
-index f651d18b..a7610bcf 100644
+index f651d18..a7610bc 100644
 --- a/servers/rendering/shader_compiler.h
 +++ b/servers/rendering/shader_compiler.h
 @@ -54,11 +54,13 @@ public:
@@ -322,7 +320,7 @@ index f651d18b..a7610bcf 100644
  		bool check_multiview_samplers = false;
  	};
 diff --git a/servers/rendering/shader_language.cpp b/servers/rendering/shader_language.cpp
-index d7dd127f..8453053a 100644
+index d7dd127..8453053 100644
 --- a/servers/rendering/shader_language.cpp
 +++ b/servers/rendering/shader_language.cpp
 @@ -214,6 +214,7 @@ const char *ShaderLanguage::token_names[TK_MAX] = {
@@ -392,7 +390,7 @@ index d7dd127f..8453053a 100644
  		shader->stencil_modes.push_back(mode);
  	} else {
 diff --git a/servers/rendering/shader_language.h b/servers/rendering/shader_language.h
-index dce96a6c..927d6277 100644
+index dce96a6..927d627 100644
 --- a/servers/rendering/shader_language.h
 +++ b/servers/rendering/shader_language.h
 @@ -180,6 +180,7 @@ public:
@@ -420,7 +418,7 @@ index dce96a6c..927d6277 100644
  	static bool has_builtin(const HashMap<StringName, ShaderLanguage::FunctionInfo> &p_functions, const StringName &p_name, bool p_check_global_funcs = false);
  
 diff --git a/servers/rendering/shader_preprocessor.cpp b/servers/rendering/shader_preprocessor.cpp
-index dea79507..94a14163 100644
+index dea7950..94a1416 100644
 --- a/servers/rendering/shader_preprocessor.cpp
 +++ b/servers/rendering/shader_preprocessor.cpp
 @@ -1250,6 +1250,10 @@ void ShaderPreprocessor::insert_builtin_define(String p_name, String p_value, St
@@ -446,7 +444,7 @@ index dea79507..94a14163 100644
  
  Error ShaderPreprocessor::preprocess(const String &p_code, const String &p_filename, String &r_result, HashSet<Ref<ShaderInclude>> *r_includes) {
 diff --git a/servers/rendering/shader_preprocessor.h b/servers/rendering/shader_preprocessor.h
-index 851d4fc9..46d4177c 100644
+index 851d4fc..46d4177 100644
 --- a/servers/rendering/shader_preprocessor.h
 +++ b/servers/rendering/shader_preprocessor.h
 @@ -169,6 +169,7 @@ private:
@@ -466,7 +464,7 @@ index 851d4fc9..46d4177c 100644
  #ifdef TOOLS_ENABLED
  	typedef void (*IncludeCompletionFunction)(List<EditorLanguage::CompletionOption> *);
 diff --git a/servers/rendering/shader_types.cpp b/servers/rendering/shader_types.cpp
-index 83025693..b1eadea1 100644
+index 8302569..b1eadea 100644
 --- a/servers/rendering/shader_types.cpp
 +++ b/servers/rendering/shader_types.cpp
 @@ -54,6 +54,16 @@ const List<String> &ShaderTypes::get_types_list() const {
@@ -584,7 +582,7 @@ index 83025693..b1eadea1 100644
  		shader_modes[RSE::SHADER_SPATIAL].stencil_modes.push_back({ PNAME("write") });
  		shader_modes[RSE::SHADER_SPATIAL].stencil_modes.push_back({ PNAME("write_depth_fail") });
 diff --git a/servers/rendering/shader_types.h b/servers/rendering/shader_types.h
-index d3fd1241..3f12c5a0 100644
+index d3fd124..3f12c5a 100644
 --- a/servers/rendering/shader_types.h
 +++ b/servers/rendering/shader_types.h
 @@ -56,5 +56,7 @@ public:
