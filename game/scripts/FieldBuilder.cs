@@ -702,9 +702,16 @@ public sealed partial class FieldBuilder
     readonly Dictionary<NightLamps.Lamp, List<ModelMesh>> lampMeshes = new();
     readonly Dictionary<NightLamps.Lamp, FieldEntity> lampEntity = new();
 
-    /// <summary>The lit parts of the lamps the path tracer carries as traced lights (<see cref="TraceLamps"/>): drawn for a
-    /// traced entity (<see cref="TracedEntities"/>), their emission is left off the paths' bounces (<see cref="BuildFieldMesh"/>).</summary>
-    internal readonly HashSet<ModelMesh> TracedParts = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The lit parts of the lamps the path tracer carries as traced lights (<see cref="TraceLamps"/>), with their kind
+    /// (<see cref="LampPartGlow"/>, <see cref="LampPartHead"/>): drawn for a traced entity (<see cref="TracedEntities"/>),
+    /// their emission is left off the paths' bounces where their traced light brings it (<see cref="BuildFieldMesh"/>).</summary>
+    internal readonly Dictionary<ModelMesh, int> TracedParts = new(ReferenceEqualityComparer.Instance);
+    /// <summary>A glowing object's lit part (<see cref="NightLamps.Lamp.DayLit"/>): its traced light shines day and night, so
+    /// its emission is off the bounces always (field_lit rt_lamp_part 1).</summary>
+    internal const int LampPartGlow = 1;
+    /// <summary>A lamp head's lit part: its traced light takes the night share (ms2_night_glow), so its emission stays on the
+    /// bounces for the rest, by day in full (field_lit rt_lamp_part 2).</summary>
+    internal const int LampPartHead = 2;
 
     /// <summary>The entities whose lamp the path tracer carries as a traced light (<see cref="TraceLamps"/>): they draw in
     /// their own groups (<see cref="Group"/>), so a copy of the same model left out by the tracer's cap keeps its parts'
@@ -716,7 +723,8 @@ public sealed partial class FieldBuilder
     {
         foreach (var l in traced)
         {
-            if (lampMeshes.TryGetValue(l, out var lit)) TracedParts.UnionWith(lit);
+            if (lampMeshes.TryGetValue(l, out var lit))
+                foreach (var m in lit) TracedParts[m] = l.DayLit ? LampPartGlow : LampPartHead;
             if (lampEntity.TryGetValue(l, out var e)) TracedEntities.Add(e);
         }
     }
@@ -869,9 +877,9 @@ public sealed partial class FieldBuilder
     internal ArrayMesh BuildFieldMesh(ModelMesh mesh, bool traced)
     {
         var built = builder.BuildMesh(mesh, skin: false, instanceColor: true);
-        if (traced && RtCasters != null && TracedParts.Contains(mesh))
+        if (traced && RtCasters != null && TracedParts.TryGetValue(mesh, out int kind))
             for (var m = built.SurfaceGetMaterial(0) as ShaderMaterial; m != null; m = m.NextPass as ShaderMaterial)
-                m.SetShaderParameter(ShaderParam.RtLampPart, true);
+                m.SetShaderParameter(ShaderParam.RtLampPart, kind);
         return built;
     }
 
