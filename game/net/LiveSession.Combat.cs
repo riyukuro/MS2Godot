@@ -4672,6 +4672,69 @@ public partial class LiveSession
                 Check($"{step}: the build mode ended (guide {(live.CubeCraft.Guide == null ? "removed" : "still there")})", !live.CubeCraft.InCubeMode);
                 continue;
             }
+            if (step.StartsWith("guidehold:"))      // guidehold:<item>[:<seconds>]: the pc GM-placed on its own plot's first cube, the build mode with that item held for the seconds (30) while another client watches the guide, then off
+            {
+                var a = step[10..].Split(':');
+                int itemId = int.Parse(a[0]), secs = a.Length > 1 ? int.Parse(a[1]) : 30;
+                var stand = live.OwnPlotStandPoint();
+                Check($"{step}: an own plot on this field ({stand})", stand != null);
+                if (stand is { } at)
+                {
+                    hud.SubmitChatLine($"/coord {at.X:0} {at.Y:0} {at.Z:0} -f");
+                    await frames(180);
+                }
+                bool sent = live.SendCraftModeStart(itemId);
+                await until(() => live.CubeCraft.InCubeMode && live.CubeCraft.Guide != null, 60 * 10); await frames(60);
+                var guide = live.CubeCraft.Guide;
+                GD.Print($"live: combat {step}: GUIDEHOLD pc {live.OwnPoint} guide {guide?.Position} id {guide?.Id ?? 0} item {guide?.ItemId ?? 0} sent {sent}");
+                Check($"{step}: the build mode with the guide", live.CubeCraft.InCubeMode && guide != null);
+                Shot("guidehold_builder.png");
+                await frames(60 * secs);
+                Shot("guidehold_builder_end.png");
+                live.SendCraftModeOff();
+                await until(() => !live.CubeCraft.InCubeMode, 60 * 10); await frames(30);
+                continue;
+            }
+            if (step.StartsWith("guidewatch:"))      // guidewatch:<seconds>: waits for another player's construction guide, stands 450 west of it and then 450 south (the same GM points as the original client's shots), shoots each, then waits for the guide to go
+            {
+                int secs = int.Parse(step[11..]);
+                await until(() => live.OtherConstructionGuide(out _, out _, out _, out _), 60 * secs);
+                bool seen = live.OtherConstructionGuide(out var at, out int item, out bool model, out string seq);
+                Check($"{step}: another player's guide shown", seen);
+                if (!seen) continue;
+                GD.Print($"live: combat {step}: GUIDEWATCH guide {at} item {item} item model {model} sequence {seq}");
+                Check($"{step}: the guide model plays {Ms2.Ui.CubeCraftState.ConstructionGuide.IdleSequence}", seq == Ms2.Ui.CubeCraftState.ConstructionGuide.IdleSequence);
+                Check($"{step}: the held item's model on the lift node", item != 0 && model);
+                foreach (var (dx, dy, shot) in new[] { (-450f, 0f, "guidewatch_w.png"), (0f, -450f, "guidewatch_s.png") })
+                {
+                    hud.SubmitChatLine($"/coord {at.X + dx:0} {at.Y + dy:0} {at.Z + 50:0} -f");
+                    await frames(60);
+                    // an account without the GM command runs there along the field's navmesh route (straight when it has none)
+                    var to = new Vector3(at.X + dx, at.Z, -(at.Y + dy));
+                    var me = FieldPortals.ToMs2(live.OwnPlayer.GlobalPosition);
+                    var route = (triggerFieldOf(live)?.GetNodeOrNull<NavDebug>("NavDebug")?.Navigation)?.FindPath(me.X, me.Y, me.Z, at.X + dx, at.Y + dy, at.Z);
+                    var corners = new List<Vector3>();
+                    if (route != null) foreach (var (cx, cy, cz) in route) corners.Add(new Vector3((float)cx, (float)cz, -(float)cy));
+                    corners.Add(to);
+                    float dist = 0;
+                    foreach (var corner in corners)
+                    {
+                        dist = hud.DriveTowardScripted(corner, false);
+                        for (int n = 0; n < 60 * 25 && dist > 60; n++) { dist = hud.DriveTowardScripted(corner, false); await frames(1); }
+                    }
+                    hud.DriveEnd();
+                    dist = (live.OwnPlayer.GlobalPosition - to).Length();
+                    GD.Print($"live: combat {step}: {shot} route {(route == null ? "none" : route.Count + " corners")}");
+                    GD.Print($"live: combat {step}: {shot} from {FieldPortals.ToMs2(live.OwnPlayer.GlobalPosition)} ({dist:F0} off)");
+                    await frames(120);
+                    Shot(shot);
+                }
+                await until(() => !live.OtherConstructionGuide(out _, out _, out _, out _), 60 * secs);
+                await frames(60);
+                Check($"{step}: the guide went with its owner's build mode", !live.OtherConstructionGuide(out _, out _, out _, out _));
+                Shot("guidewatch_after.png");
+                continue;
+            }
             if (step == "palette" || step.StartsWith("palette:"))      // palette[:item id]: the build mode (as buildmode) opens the cube palette (FUN_140ef4330); the 1, 2 and F keys reach its hot keys (FUN_140eee630); the build mode off closes it
             {
                 bool sent;

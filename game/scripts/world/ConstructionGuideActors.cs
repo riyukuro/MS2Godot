@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Ui;
+using Ms2.Ui.Items;
+using Ms2Godot.Net;
+
+namespace Ms2Godot.World;
+
+/// <summary>
+/// The construction guides' models, the own one and other players' alike (CConstructionGuideObject, cubecraft_1.cpp): FUN_1410a1ee0
+/// gives every guide the model <see cref="CubeCraftState.ConstructionGuide.ModelKfm"/> (:546-548) whatever its owner, vfunc_11
+/// plays <see cref="CubeCraftState.ConstructionGuide.IdleSequence"/> once it is in and hangs the "Lift Node" 100 under its
+/// scene root (:806-821), and each update FUN_1410a2440 puts the craft item's model on the lift node at half scale (:599-615)
+/// and FUN_1410a3190 turns the lift node (<see cref="CubeCraftState.GuideLiftYaw"/>, :717-760). The actor stands at the
+/// guide's point and rotation z, which the own steering or the sync records move.
+/// The lift effect (CommonResource <see cref="CubeCraftState.ConstructionGuide.LiftEffectKey"/>) plays where the model comes in
+/// (vfunc_11 inserts it on the guide, :801-805) and on the owner when its guide goes while the owner stays (vfunc_128,
+/// :774-783). An entry whose actor went with its field is made again in the next one. A frame where nothing moved sets
+/// nothing.
+/// A preset item's model is its preset entity's mesh (CKfmCubeGuide, FUN_1410a2a60 :680-692).
+/// STILL-OPEN: the local guide's centerMark on the lift node with its ground ray (:617-638); an actor preset's MS2Actor and
+/// the fitting doll (FUN_1410a2a60, :665-706, <see cref="Look.CarriedModel"/>); the UGC look; the guide's god mode info.
+/// </summary>
+public sealed class ConstructionGuideActors
+{
+    sealed class Entry
+    {
+        public CubeCraftState.ConstructionGuide Guide;
+        public int OwnerObjectId;
+        public FieldNpcs.TriggerActor Actor;
+        public Node3D Lift, Item;
+        public int ItemId;
+        public float LiftYaw = float.NaN;
+        public System.Numerics.Vector3 At = new(float.NaN);
+        public float Yaw = float.NaN;
+        public bool Seen;
+    }
+
+    static readonly NodePath BodyPath = "Body";
+    readonly List<Entry> entries = new();
+    FieldContents contents;
+
+    /// <summary>The field's actor spawner, looked up only while a guide is out.</summary>
+    public Func<FieldContents> Contents;
+    public Func<ModelBuilder> Builder;
+    public Func<PackSet> Packs;
+    public Func<int, ItemData> ItemData;
+    /// <summary>A preset item's guide model (CKfmCubeGuide, <see cref="FieldCubes.PresetGuideModel"/>); null when the field has none.</summary>
+    public Func<int, Node3D> PresetModel;
+    /// <summary>The field's cube map for an attachable item's lift turn; null leaves the snap.</summary>
+    public Func<CubeCellMap> Cubes;
+    /// <summary>The lift effect at a guide whose model came in (godot point, yaw radians).</summary>
+    public Action<Vector3, float> LiftEffectAt;
+    /// <summary>The lift effect on the owner of a guide that went (the owner's object id).</summary>
+    public Action<int> LiftEffectOn;
+
+    /// <summary>How many guides have an actor (tests, the live log).</summary>
+    public int Count => entries.Count;
+
+    /// <summary>The first guide owned by another object than <paramref name="self"/> (the live check): its map point, its
+    /// item, whether that item's model hangs on the lift node and the model's sequence.</summary>
+    public bool Other(int self, out System.Numerics.Vector3 at, out int itemId, out bool itemModel, out string sequence)
+    {
+        foreach (var e in entries)
+        {
+            if (e.OwnerObjectId == self || !GodotObject.IsInstanceValid(e.Actor.Root)) continue;
+            at = e.Guide.Position;
+            itemId = e.ItemId;
+            itemModel = e.Item != null && GodotObject.IsInstanceValid(e.Item) && e.Item.GetParent() == e.Lift;
+            sequence = e.Actor.Sequence;
+            return true;
+        }
+        at = default;
+        itemId = 0;
+        itemModel = false;
+        sequence = null;
+        return false;
+    }
+
+    /// <summary>The start of a frame: every guide is unseen until <see cref="Show"/> takes it.</summary>
+    public void Begin()
+    {
+        for (int i = 0; i < entries.Count; i++) entries[i].Seen = false;
+    }
+
+    /// <summary>A craft state's guide this frame (owned by <paramref name="ownerObjectId"/>); its item copy is already up to date
+    /// (<see cref="CubeCraftState.UpdateGuideItem"/>).</summary>
+    public void Show(CubeCraftState cube, int ownerObjectId)
+    {
+        var g = cube?.Guide;
+        if (g == null) return;
+        Entry e = null;
+        for (int i = 0; i < entries.Count; i++)
+            if (ReferenceEquals(entries[i].Guide, g)) { e = entries[i]; break; }
+        if (e != null && !GodotObject.IsInstanceValid(e.Actor.Root)) { entries.Remove(e); e = null; }   // the field went with it
+        if (e == null)
+        {
+            e = Spawn(g, ownerObjectId);
+            if (e == null) return;
+            entries.Add(e);
+        }
+        e.Seen = true;
+        e.OwnerObjectId = ownerObjectId;
+        if (g.Position != e.At || g.Direction.Z != e.Yaw)
+        {
+            e.At = g.Position;
+            e.Yaw = g.Direction.Z;
+            e.Actor.Pose(new Vec3(g.Position.X, g.Position.Y, g.Position.Z), g.Direction.Z);
+        }
+        int item = g.ShowsItemModel ? g.Item.ItemId : 0;
+        var data = item != 0 || g.Item.ItemId != 0 ? ItemData?.Invoke(g.Item.ItemId) : null;
+        if (item != e.ItemId) SetItem(e, item, data);
+        float lift = cube.GuideLiftYaw(data, Cubes?.Invoke());
+        if (lift != e.LiftYaw)
+        {
+            e.LiftYaw = lift;
+            e.Lift.Basis = new Basis(Vector3.Up, Mathf.DegToRad(lift));
+        }
+    }
+
+    /// <summary>The end of a frame: the guides not shown go (vfunc_14's FUN_1410a29c0 and the object's removal); one whose
+    /// field is still here plays the lift effect on its owner.</summary>
+    public void End()
+    {
+        for (int i = entries.Count - 1; i >= 0; i--)
+        {
+            var e = entries[i];
+            if (e.Seen) continue;
+            entries.RemoveAt(i);
+            if (!GodotObject.IsInstanceValid(e.Actor.Root)) continue;
+            e.Actor.Root.QueueFree();
+            LiftEffectOn?.Invoke(e.OwnerObjectId);
+            if (LiveSession.LiveCheck) GD.Print($"live: construction guide {e.Guide.Id} of {e.OwnerObjectId} gone");
+        }
+    }
+
+    /// <summary>Every actor goes with no effect (the session or the field ends).</summary>
+    public void Clear()
+    {
+        foreach (var e in entries)
+            if (GodotObject.IsInstanceValid(e.Actor.Root)) e.Actor.Root.QueueFree();
+        entries.Clear();
+    }
+
+    /// <summary>FUN_1410a1ee0's model and vfunc_11: the kfm actor at the guide, its idle, its lift node and the lift effect.</summary>
+    Entry Spawn(CubeCraftState.ConstructionGuide g, int ownerObjectId)
+    {
+        if (contents == null || !GodotObject.IsInstanceValid(contents)) contents = Contents?.Invoke();
+        if (contents?.Actors is not { } spawner || contents.ActorParent is not { } parent || !GodotObject.IsInstanceValid(parent)) return null;
+        string name = "ConstructionGuide_" + g.Id.ToString(CultureInfo.InvariantCulture);
+        var raw = new XEntity { Id = name, ModelName = "MS2InteractActor", Name = name };
+        raw.Props["KfmAsset"] = "urn:gamebryo-animation:" + CubeCraftState.ConstructionGuide.ModelKfm;
+        raw.Props["InitialSequence"] = CubeCraftState.ConstructionGuide.IdleSequence;
+        raw.Props["Position"] = string.Create(CultureInfo.InvariantCulture, $"{g.Position.X:R}, {g.Position.Y:R}, {g.Position.Z:R}");
+        raw.Props["Rotation"] = string.Create(CultureInfo.InvariantCulture, $"0, 0, {g.Direction.Z:R}");
+        var actor = spawner.PlaceSpawned(parent, new FieldEntity { Raw = raw }, CubeCraftState.ConstructionGuide.ModelKfm);
+        if (actor == null)
+        {
+            GD.PushWarning($"construction guide: no {CubeCraftState.ConstructionGuide.ModelKfm}.kfm");
+            return null;
+        }
+        // "Lift Node" under the model's scene root at (0, 0, -100): under the body, which carries the guide's turn and scale
+        var body = actor.Root.GetNodeOrNull<Node3D>(BodyPath) ?? actor.Root;
+        var lift = new Node3D { Name = CubeCraftState.ConstructionGuide.LiftNodeName, Position = FieldBuilder.ToGodotPoint(new Vec3(0, 0, CubeCraftState.ConstructionGuide.LiftNodeZ)) };
+        body.AddChild(lift);
+        var e = new Entry { Guide = g, OwnerObjectId = ownerObjectId, Actor = actor, Lift = lift, Yaw = g.Direction.Z, At = g.Position };
+        LiftEffectAt?.Invoke(actor.Root.GlobalPosition, Mathf.DegToRad(g.Direction.Z));
+        if (LiveSession.LiveCheck) GD.Print($"live: construction guide {g.Id} of {ownerObjectId} model {CubeCraftState.ConstructionGuide.ModelKfm} at {g.Position} plays {actor.Sequence}");
+        return e;
+    }
+
+    /// <summary>FUN_1410a29c0 then FUN_1410a2a60 with vfunc_9(0.5f) and vfunc_10(lift node): the old item model goes, the new
+    /// one (none for 0) hangs on the lift node at half scale: the preset's (CKfmCubeGuide) for an item with one, else the
+    /// install asset's (CNifCubeGuide).</summary>
+    void SetItem(Entry e, int itemId, ItemData data)
+    {
+        if (e.Item != null && GodotObject.IsInstanceValid(e.Item)) e.Item.QueueFree();
+        e.Item = null;
+        e.ItemId = itemId;
+        if (itemId == 0) return;
+        var model = !string.IsNullOrEmpty(data?.InstallPreset)
+            ? PresetModel?.Invoke(itemId)
+            : Look.CarriedModel.BuildInstall(data, itemId, Builder?.Invoke(), Packs?.Invoke(), "GuideItem", "construction guide");
+        if (model != null)
+        {
+            float s = CubeCraftState.ConstructionGuide.ItemScale;
+            model.Scale = new Vector3(s, s, s);
+            e.Lift.AddChild(model);
+            e.Item = model;
+        }
+        if (LiveSession.LiveCheck) GD.Print($"live: construction guide {e.Guide.Id} item {itemId} model {(model != null ? "on the lift node" : "not built")}");
+    }
+}

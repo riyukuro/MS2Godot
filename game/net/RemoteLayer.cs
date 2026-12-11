@@ -582,7 +582,8 @@ public sealed partial class RemoteLayer : Node3D
     /// dead, else PC::vfunc_135 (@0x141659450, pc.cpp:3068-3082): a pc not in the cube mode yet goes to StateIdle (StateFall
     /// while its model is not in, FUN_14123bea0), then the mode and the craft (FUN_141659250), then the weapon hold
     /// (FUN_141659000: no weapons in the cube mode). False when no pc took it.
-    /// STILL-OPEN: the craft's guide cube for another pc (Unk_PCCubeCraft::FUN_1410a8af0's RebuildGuides, cubecraft_2.cpp:340).
+    /// The craft's guide cube is the local pc's only (Unk_PCCubeCraft::CreateGuide returns for another owner,
+    /// cubecraft_2.cpp:421-428); RebuildGuides' carried model is built for any pc (CraftChanged, Look.CarriedModel).
     /// </summary>
     public bool SetCraftMode(int objectId, int cubeMode, int craftMode, Ms2.Net.Packets.CubeItemInfo item)
     {
