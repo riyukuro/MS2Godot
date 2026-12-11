@@ -571,11 +571,13 @@ public sealed partial class FieldBuilder
                     Surface: surface);
                 lamps.Add(headLamp);
                 lampMeshes[headLamp] = lampLit;
+                lampEntity[headLamp] = e;
             }
             else if (GlowLight(me, xf, (float)e.Scale, me.AnimatesMaterial && IsStatic(e), out var glowLit) is { } glow)
             {
                 lamps.Add(glow);
                 lampMeshes[glow] = glowLit;
+                lampEntity[glow] = e;
                 NightLampGlows++;
             }
             yield return 0;
@@ -696,19 +698,27 @@ public sealed partial class FieldBuilder
     /// in by them (<see cref="AddShadowCells"/>).</summary>
     internal readonly HashSet<ModelMesh> LampParts = new(ReferenceEqualityComparer.Instance);
 
-    // each lamp's and glowing object's lit parts (AddNightLamps), for TraceLamps
+    // each lamp's and glowing object's lit parts and entity (AddNightLamps), for TraceLamps
     readonly Dictionary<NightLamps.Lamp, List<ModelMesh>> lampMeshes = new();
+    readonly Dictionary<NightLamps.Lamp, FieldEntity> lampEntity = new();
 
-    /// <summary>The lit parts of the lamps the path tracer carries as traced lights (<see cref="TraceLamps"/>): their emission
-    /// is left off the paths' bounces (<see cref="BuildFieldMesh"/>). A lamp left out by the tracer's cap keeps it, as no light
-    /// carries its power; a part shared by a traced and a left out lamp of one model goes with the traced one.</summary>
+    /// <summary>The lit parts of the lamps the path tracer carries as traced lights (<see cref="TraceLamps"/>): drawn for a
+    /// traced entity (<see cref="TracedEntities"/>), their emission is left off the paths' bounces (<see cref="BuildFieldMesh"/>).</summary>
     internal readonly HashSet<ModelMesh> TracedParts = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The entities whose lamp the path tracer carries as a traced light (<see cref="TraceLamps"/>): they draw in
+    /// their own groups (<see cref="Group"/>), so a copy of the same model left out by the tracer's cap keeps its parts'
+    /// emission on the bounces, as no light carries its power.</summary>
+    internal readonly HashSet<FieldEntity> TracedEntities = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Takes the path tracer's pick of <see cref="Lamps"/> (NightLamps.Traced), before <see cref="BuildSteps"/>.</summary>
     internal void TraceLamps(IEnumerable<NightLamps.Lamp> traced)
     {
         foreach (var l in traced)
+        {
             if (lampMeshes.TryGetValue(l, out var lit)) TracedParts.UnionWith(lit);
+            if (lampEntity.TryGetValue(l, out var e)) TracedEntities.Add(e);
+        }
     }
     static readonly StringName ShadowRenderers = "shadow_renderers";
     const int ShadowRasterizer = 1;
@@ -853,12 +863,13 @@ public sealed partial class FieldBuilder
         return null;
     }
 
-    /// <summary>The mesh the field's MultiMeshes draw for a model mesh (ModelBuilder.BuildMesh with the instance colour). Traced, a
-    /// lamp's lit part (<see cref="TracedParts"/>) leaves its emission off the paths' bounces, which its traced light lights.</summary>
-    internal ArrayMesh BuildFieldMesh(ModelMesh mesh)
+    /// <summary>The mesh the field's MultiMeshes draw for a model mesh (ModelBuilder.BuildMesh with the instance colour). For the
+    /// copies of a traced lamp (<paramref name="traced"/>, <see cref="TracedEntities"/>), its lit part (<see cref="TracedParts"/>)
+    /// leaves its emission off the paths' bounces, which its traced light lights.</summary>
+    internal ArrayMesh BuildFieldMesh(ModelMesh mesh, bool traced)
     {
         var built = builder.BuildMesh(mesh, skin: false, instanceColor: true);
-        if (RtCasters != null && TracedParts.Contains(mesh))
+        if (traced && RtCasters != null && TracedParts.Contains(mesh))
             for (var m = built.SurfaceGetMaterial(0) as ShaderMaterial; m != null; m = m.NextPass as ShaderMaterial)
                 m.SetShaderParameter(ShaderParam.RtLampPart, true);
         return built;
@@ -1212,7 +1223,7 @@ public sealed partial class FieldBuilder
                     }
                     else if (built)
                     {
-                        Group(groups, llid, e, me, notReceiving.Contains(e));
+                        Group(groups, llid, e, me, notReceiving.Contains(e), TracedEntities.Contains(e));
                         grouped = true;            // counted when its group is placed
                     }
                     // the entity's scene graph exists: its attached nifs go under it (CreateAttachedSceneGraphs)
@@ -1351,15 +1362,16 @@ public sealed partial class FieldBuilder
                 continue;
             }
             reactableOf[twin] = e;
-            Group(groups, llidB, twin, me, notReceiving.Contains(e));
+            Group(groups, llidB, twin, me, notReceiving.Contains(e), TracedEntities.Contains(e));
         }
 
         foreach (var (key, ents) in groups)
         {
             var me = models[key.Split('\n')[0]];
-            bool noRecv = key.Contains(NotReceivingKey, StringComparison.Ordinal);
+            bool noRecv = FieldGroupKey.IsNotReceiving(key);
             uint lightOff = groupLightOff.TryGetValue(key, out var lo) ? lo : 0;
-            bool frozen = key.EndsWith(FrozenKey, StringComparison.Ordinal);
+            bool frozen = FieldGroupKey.IsFrozen(key);
+            bool tracedGroup = FieldGroupKey.IsTraced(key);
             int mi = 0;
             // shells (FUN_1413fa4c0): the shared group draws through ModelBuilder.MakeFluidShell; an own group draws each
             // blended mesh's depth-only shell as a twin instance sorted just behind its colour, so it comes right before it
@@ -1383,7 +1395,7 @@ public sealed partial class FieldBuilder
                     {
                         TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                         UseColors = true,
-                        Mesh = BuildFieldMesh(mesh),
+                        Mesh = BuildFieldMesh(mesh, tracedGroup),
                         InstanceCount = ents.Count,
                     };
                     if (frozen) { ModelBuilder.Freeze(sm.Mesh, freezeAt); FrozenGroups++; }
@@ -1406,7 +1418,7 @@ public sealed partial class FieldBuilder
                 }
                 if (objects != null && mesh.AlphaBlendOn)
                 {
-                    var shared = BuildFieldMesh(mesh);
+                    var shared = BuildFieldMesh(mesh, tracedGroup);
                     if (frozen) { ModelBuilder.Freeze(shared, freezeAt); FrozenGroups++; }
                     var glow = builder.GlowMaterial(mesh, mesh.Uvs1 != null, frozen ? freezeAt : -1f);
                     for (int k = 0; k < objects.Count; k++)
@@ -1447,14 +1459,14 @@ public sealed partial class FieldBuilder
                 // an opaque mesh: its copies in compact groups, one MultiMesh each (AddDrawCells); from here on, a blended one
                 if (!mesh.AlphaBlendOn)
                 {
-                    AddDrawCells(visuals, ents, mesh, local, frozen ? freezeAt : -1f, noRecv, lightOff, $"{ents[0].ModelName}{mi++}");
+                    AddDrawCells(visuals, ents, mesh, local, frozen ? freezeAt : -1f, noRecv, lightOff, $"{ents[0].ModelName}{mi++}", tracedGroup);
                     continue;
                 }
                 var mm = new MultiMesh
                 {
                     TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                     UseColors = true,
-                    Mesh = BuildFieldMesh(mesh),
+                    Mesh = BuildFieldMesh(mesh, tracedGroup),
                     InstanceCount = ents.Count,
                 };
                 if (frozen) { ModelBuilder.Freeze(mm.Mesh, freezeAt); FrozenGroups++; }
@@ -1563,13 +1575,12 @@ public sealed partial class FieldBuilder
 
     /// <summary>Puts a visible entity drawn with <paramref name="llid"/> in its group: copies reached by different field lights
     /// draw apart, each with its light mask (the client's instancing batches split on their nearby-light list the same way,
-    /// Unk_MeshInstancingConfig::Equals).</summary>
-    void Group(Dictionary<string, List<FieldEntity>> groups, string llid, FieldEntity e, ModelEntry me, bool noRecv)
+    /// Unk_MeshInstancingConfig::Equals). The copies of a traced lamp (<paramref name="traced"/>, <see cref="TracedEntities"/>)
+    /// draw apart from the copies the path tracer's cap left out.</summary>
+    void Group(Dictionary<string, List<FieldEntity>> groups, string llid, FieldEntity e, ModelEntry me, bool noRecv, bool traced)
     {
         uint off = LightOff(e, me);
-        var key = BatchKey(llid, e) + (noRecv ? NotReceivingKey : "")
-                  + (off != 0 ? LightKey + off : "")
-                  + (me.AnimatesMaterial && IsStatic(e) ? FrozenKey : "");
+        var key = FieldGroupKey.Of(BatchKey(llid, e), noRecv, off, traced && RtCasters != null, me.AnimatesMaterial && IsStatic(e));
         if (off != 0) groupLightOff[key] = off;
         if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<FieldEntity>();
         list.Add(e);
@@ -1603,9 +1614,10 @@ public sealed partial class FieldBuilder
     /// <see cref="DrawSplit"/> triangles stays one MultiMesh. Opaque only: a blended mesh keeps one draw for its alpha sort key.
     /// The copies keep their transform, colour, fade, trigger and shadow casters (<see cref="AddShadowCells"/>, over every copy
     /// of the mesh, as before); a fade or trigger reaches a copy through its own group's MultiMesh and index.</summary>
-    void AddDrawCells(Node3D parent, List<FieldEntity> ents, ModelMesh mesh, Transform3D local, float freezeAt, bool noRecv, uint lightOff, string name)
+    void AddDrawCells(Node3D parent, List<FieldEntity> ents, ModelMesh mesh, Transform3D local, float freezeAt, bool noRecv, uint lightOff, string name,
+        bool traced)
     {
-        var built = BuildFieldMesh(mesh);
+        var built = BuildFieldMesh(mesh, traced);
         if (freezeAt >= 0f) { ModelBuilder.Freeze(built, freezeAt); FrozenGroups++; }
         var glow = builder.GlowMaterial(mesh, mesh.Uvs1 != null, freezeAt);
         int c = 0;
@@ -1783,12 +1795,9 @@ public sealed partial class FieldBuilder
 
     enum Shell { None, Shared, Own }
 
-    /// <summary>The group key suffix of copies some field lights do not reach, followed by their light bits.</summary>
-    const string LightKey = "\nlightoff";
+    // each light-masked group's light bits (FieldGroupKey.LightOff)
     readonly Dictionary<string, uint> groupLightOff = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The group key suffix of copies that receive no sun shadow (after BatchKey; '\n' never ends one).</summary>
-    const string NotReceivingKey = "\nnorecv";
     static readonly StringName ReceiveParam = "ms2_receive";
     /// <summary>MultiMeshes (opaque and blended) drawn with the sun's shadow off (ShadowReceivers).</summary>
     public int NotReceivingDraws, NotReceivingBlended;
@@ -1818,8 +1827,6 @@ public sealed partial class FieldBuilder
     /// </summary>
     public static bool IsStatic(FieldEntity e) => e.HasMixin("Bakeable") && e.Bool("IsStatic");
 
-    /// <summary>The batch-key suffix of static entities whose model animates a material: their meshes hold the add time.</summary>
-    const string FrozenKey = "\nstatic";
     public int FrozenGroups;
 
     /// <summary>

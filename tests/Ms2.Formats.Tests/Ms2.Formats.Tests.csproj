@@ -29,6 +29,8 @@
     <Compile Include="../../game/scripts/RtAoMath.cs" Link="game/RtAoMath.cs" />
     <!-- the path tracer's gate (engine switch, device, vendor), which names no Godot type -->
     <Compile Include="../../game/scripts/PtGate.cs" Link="game/PtGate.cs" />
+    <!-- the field draw groups' keys, which name no Godot type -->
+    <Compile Include="../../game/scripts/FieldGroupKey.cs" Link="game/FieldGroupKey.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />
