@@ -1,0 +1,383 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 18:49:33 -0600
+Subject: [PATCH] Forward+: path tracer world unit scale
+
+The path tracer's distance constants were in scene units: the light
+falloff pow(d, -decay), the shortest ray (0.001), the longest ray, the
+size below which a light is a point, the behind-camera buffer in light
+and decal scoring, the fog shadow rays, and the settings in metres
+(transparency_indirect_range and _fade). A scene built in centimetres
+needed light energies of 1e5 to 1e8 to light its own surroundings, past
+the half floats the light buffer stores, and an earlier far-plane patch
+raised the longest ray to twice the camera far plane.
+
+rendering/pathtracing/world_unit_scale (metres per unit, default 1, a
+restart setting) converts them inside the tracer only: falloff distance,
+ray tmin and tmax (1 mm and 10 km), point light size, scoring distances,
+fog shadow rays and the metre settings. Material distance fade is stored
+in metres, so the half floats hold far fades. The longest ray goes back
+to a fixed 10 km, which covers the far plane at any scale. The raster
+renderer, physics and the light range in units are unchanged, and at the
+default scale every value is the stock one.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ doc/classes/ProjectSettings.xml               |  3 ++
+ .../forward_clustered/render_raytracing.cpp   | 28 ++++++++++++++-----
+ .../render_raytracing_fog_shadows.cpp         |  1 +
+ .../render_raytracing_fog_shadows.h           |  2 +-
+ .../scene_shader_raytracing.h                 |  1 +
+ .../volumetric_fog_ray_query_inc.glsl         |  8 ++++--
+ .../raytracing_closest_hit_common_inc.glsl    |  6 ++--
+ .../raytracing/raytracing_common_inc.glsl     | 12 +++++---
+ .../shaders/raytracing/raytracing_inc.glsl    |  1 +
+ .../raytracing/raytracing_lights_inc.glsl     | 15 +++++-----
+ .../raytracing/scene_raytracing_raygen.glsl   | 11 ++++----
+ servers/rendering/rendering_server.cpp        |  1 +
+ 12 files changed, 59 insertions(+), 30 deletions(-)
+
+diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
+index d168f45f..a35bd71e 100644
+--- a/doc/classes/ProjectSettings.xml
++++ b/doc/classes/ProjectSettings.xml
+@@ -3408,6 +3408,9 @@
+ 			If [code]true[/code], volumetric fog traces ray query shadows for shadowed lights when path tracing. If [code]false[/code], those lights scatter into the fog unoccluded, which is faster and useful to check whether geometry is blocking the fog lighting.
+ 			[b]Note:[/b] Only has an effect when path tracing and [member Environment.volumetric_fog_enabled] are enabled on the active [Environment].
+ 		</member>
++		<member name="rendering/pathtracing/world_unit_scale" type="float" setter="" getter="" default="1.0">
++			The length of one scene unit in meters, for the path tracer only. The path tracer's own distances are in meters: the light distance falloff (a light's [member Light3D.light_energy] is its brightness at 1 meter), the shortest and longest ray, the size below which a light is a point, and the settings in meters such as [member ProjectSettings.rendering/pathtracing/transparency_indirect_range]. A scene built in centimeters sets [code]0.01[/code]. The rasterizer, physics and the light's range in units are not affected.
++		</member>
+ 		<member name="rendering/reflections/reflection_atlas/reflection_count" type="int" setter="" getter="" default="64">
+ 			Number of cubemaps to store in the reflection atlas. The number of [ReflectionProbe]s in a scene will be limited by this amount. A higher number requires more VRAM.
+ 		</member>
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+index 155174eb..47f46ba1 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+@@ -56,6 +56,12 @@ using namespace RendererSceneRenderImplementation;
+ // Grouping variants kept per mesh. Variants appear when material state changes which surfaces merge.
+ static constexpr uint32_t RT_MESH_GROUP_MAX_VARIANTS = 4;
+ 
++// Metres per scene unit (rendering/pathtracing/world_unit_scale, 1 = stock). The tracer's own distance
++// constants and its settings in metres are converted with it; raster and gameplay never see it.
++static float _rt_world_unit_scale() {
++	return MAX((float)GLOBAL_GET_CACHED(double, "rendering/pathtracing/world_unit_scale"), 1.0e-6f);
++}
++
+ RTBlasTransformPool::Slot RTBlasTransformPool::allocate(const float *p_matrix) {
+ 	RD *rd = RD::get_singleton();
+ 	if (free_slots.is_empty()) {
+@@ -3622,10 +3628,11 @@ RTMaterialData *RenderRaytracing::process_material(RID p_material_rid, uint16_t
+ 		Variant dist_min_var = material_storage->material_get_param(p_material_rid, "distance_fade_min");
+ 		Variant dist_max_var = material_storage->material_get_param(p_material_rid, "distance_fade_max");
+ 		if (dist_min_var.get_type() == Variant::FLOAT && dist_max_var.get_type() == Variant::FLOAT) {
+-			// Dither modes are approximated as smooth alpha fade in RT.
++			// Dither modes are approximated as smooth alpha fade in RT. In metres: the half floats hold 65504 at most.
+ 			mat.flags |= RT_MAT_FLAG_DISTANCE_FADE;
+-			mat.distance_fade.min_distance = Math::make_half_float(float(dist_min_var));
+-			mat.distance_fade.max_distance = Math::make_half_float(float(dist_max_var));
++			const float scale = _rt_world_unit_scale();
++			mat.distance_fade.min_distance = Math::make_half_float(float(dist_min_var) * scale);
++			mat.distance_fade.max_distance = Math::make_half_float(float(dist_max_var) * scale);
+ 		}
+ 	}
+ 
+@@ -5538,12 +5545,15 @@ const RenderRaytracing::DecalCacheEntry &RenderRaytracing::_get_decal_cache_entr
+ // Elements behind the camera fade from 1 to RT_BEHIND_CAMERA_PENALTY over RT_BEHIND_CAMERA_BUFFER meters.
+ static constexpr float RT_BEHIND_CAMERA_PENALTY = 0.05f;
+ static constexpr float RT_BEHIND_CAMERA_BUFFER = 20.0f;
++// Closest distance a light is ranked at: 10 cm.
++static constexpr float RT_LIGHT_SCORE_MIN_DISTANCE = 0.1f;
+ // Bonus for decals selected last frame, so the set doesn't flicker at the budget edge.
+ static constexpr float RT_DECAL_HYSTERESIS = 1.25f;
+ 
+ // p_forward_depth is positive in front of the camera.
+ static float _rt_behind_camera_factor(float p_forward_depth) {
+-	const float t = CLAMP((p_forward_depth + RT_BEHIND_CAMERA_BUFFER) / RT_BEHIND_CAMERA_BUFFER, 0.0f, 1.0f);
++	const float buffer = RT_BEHIND_CAMERA_BUFFER / _rt_world_unit_scale();
++	const float t = CLAMP((p_forward_depth + buffer) / buffer, 0.0f, 1.0f);
+ 	return Math::lerp(RT_BEHIND_CAMERA_PENALTY, 1.0f, t);
+ }
+ 
+@@ -5741,7 +5751,8 @@ uint32_t RenderRaytracing::gather_lights(const RenderDataRD *p_render_data, cons
+ 		if (distance_fade <= 0.0f) {
+ 			return;
+ 		}
+-		float dist_sq = MAX(to_light.dot(to_light), 0.01f);
++		const float min_distance = RT_LIGHT_SCORE_MIN_DISTANCE / _rt_world_unit_scale();
++		float dist_sq = MAX(to_light.dot(to_light), min_distance * min_distance);
+ 		Color color = ls->light_get_color(base);
+ 		float energy = ls->light_get_param(base, RSE::LIGHT_PARAM_ENERGY);
+ 		float lum = color.r * 0.2126f + color.g * 0.7152f + color.b * 0.0722f;
+@@ -6002,8 +6013,11 @@ RID RenderRaytracing::update_uniform_set(RTViewportState *p_state, const RenderD
+ 		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_MAX_TRANSPARENCY_LAYERS_INDIRECT] = (float)GLOBAL_GET_CACHED(int, "rendering/pathtracing/max_transparency_layers_indirect");
+ 		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_TRANSPARENCY_MAX_BOUNCE] = (float)GLOBAL_GET_CACHED(int, "rendering/pathtracing/transparency_max_bounce");
+ 		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_TRANSPARENT_COUNT] = (float)p_state->transparent_instance_count;
+-		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_TRANSPARENCY_INDIRECT_RANGE] = (float)GLOBAL_GET_CACHED(double, "rendering/pathtracing/transparency_indirect_range");
+-		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_TRANSPARENCY_INDIRECT_FADE] = (float)GLOBAL_GET_CACHED(double, "rendering/pathtracing/transparency_indirect_fade");
++		// The settings are in metres, the shaders compare scene distances.
++		const float world_unit_scale = _rt_world_unit_scale();
++		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_WORLD_UNIT_SCALE] = world_unit_scale;
++		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_TRANSPARENCY_INDIRECT_RANGE] = (float)GLOBAL_GET_CACHED(double, "rendering/pathtracing/transparency_indirect_range") / world_unit_scale;
++		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_TRANSPARENCY_INDIRECT_FADE] = (float)GLOBAL_GET_CACHED(double, "rendering/pathtracing/transparency_indirect_fade") / world_unit_scale;
+ 		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_SKY_SCREEN_ENABLED] = p_state->sky_screen_enabled ? 1.0f : 0.0f;
+ 		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_FRAME_INDEX] = float(p_state->frame_counter++);
+ 		rt_ubo.params[SceneShaderRaytracing::RT_PARAM_DECAL_COUNT] = float(p_state->decal_count);
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.cpp
+index 50a6bc17..be4143f4 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.cpp
+@@ -114,6 +114,7 @@ bool RTFogShadows::prepare(RenderRaytracing *p_raytracing, RTViewportState *p_st
+ 	params.frame_index = p_state->frame_counter;
+ 	params.trace_shadows = GLOBAL_GET_CACHED(bool, "rendering/pathtracing/volumetric_fog_shadows") ? 1 : 0;
+ 	params.shadow_mask = RT_SHADOW_GROUPS_MASK & ~uint32_t(p_state->shadow_groups.self_shadow_bit);
++	params.world_unit_scale = MAX((float)GLOBAL_GET_CACHED(double, "rendering/pathtracing/world_unit_scale"), 1.0e-6f);
+ 	RD::get_singleton()->buffer_update(p_state->fog_shadows_ubo, 0, sizeof(ParamsUBO), &params);
+ 
+ 	if (p_state->fog_shadows_uniform_set.is_valid() && RD::get_singleton()->uniform_set_is_valid(p_state->fog_shadows_uniform_set)) {
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.h b/servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.h
+index 31c1cf23..33c01819 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing_fog_shadows.h
+@@ -58,7 +58,7 @@ private:
+ 		uint32_t frame_index;
+ 		uint32_t trace_shadows;
+ 		uint32_t shadow_mask; // TLAS shadow-caster groups, without the SELF_SHADOWING group.
+-		uint32_t pad;
++		float world_unit_scale; // rendering/pathtracing/world_unit_scale.
+ 	};
+ 
+ 	VolumetricFogProcessShaderRD shader;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
+index d4f75f75..95716408 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_raytracing.h
+@@ -146,6 +146,7 @@ public:
+ 	static constexpr int RT_PARAM_MAX_TRANSPARENCY_LAYERS_INDIRECT = 20;
+ 	static constexpr int RT_PARAM_SELF_SHADOW_MASK = 21; // RTShadowGroupTable::self_shadow_bit.
+ 	static constexpr int RT_PARAM_VOLUMETRIC_FOG_SAMPLING = 22; // RSE::EnvironmentVolumetricFogSampling.
++	static constexpr int RT_PARAM_WORLD_UNIT_SCALE = 23; // Metres per scene unit (rendering/pathtracing/world_unit_scale).
+ 	// Which path vertices receive decals (rendering/pathtracing/decals). Must match RT_DECAL_MODE_* in GLSL.
+ 	enum RTDecalMode {
+ 		RT_DECAL_MODE_ALL_HITS = 0,
+diff --git a/servers/rendering/renderer_rd/shaders/environment/volumetric_fog_ray_query_inc.glsl b/servers/rendering/renderer_rd/shaders/environment/volumetric_fog_ray_query_inc.glsl
+index 822a0f51..607d9e89 100644
+--- a/servers/rendering/renderer_rd/shaders/environment/volumetric_fog_ray_query_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/environment/volumetric_fog_ray_query_inc.glsl
+@@ -28,7 +28,7 @@ layout(set = 1, binding = 4, std140) uniform FogRayQueryParams {
+ 	uint frame_index;
+ 	uint trace_shadows;
+ 	uint shadow_mask; // Shadow-caster groups of the unified TLAS mask, without the SELF_SHADOWING group.
+-	uint pad1;
++	float world_unit_scale; // Metres per scene unit.
+ }
+ fog_ray_query;
+ 
+@@ -40,7 +40,9 @@ layout(constant_id = 0) const uint FOG_RQ_POSITIONAL_SHADOW_RAYS = 2u;
+ 
+ // Must match RTFogShadows::MAX_POSITIONAL_SHADOW_RAYS.
+ #define FOG_RQ_MAX_POSITIONAL_SHADOW_RAYS 4
+-#define FOG_RQ_DIRECTIONAL_DISTANCE 10000.0
++// In metres (10 km, 1 mm), converted with world_unit_scale.
++#define FOG_RQ_DIRECTIONAL_DISTANCE (10000.0 / fog_ray_query.world_unit_scale)
++#define FOG_RQ_T_MIN (0.001 / fog_ray_query.world_unit_scale)
+ #define FOG_RQ_ALPHA_LOD 2.0
+ 
+ struct FogShadowSlot {
+@@ -122,7 +124,7 @@ vec3 fog_shadows_trace(vec3 p_view_pos, FogShadowSlot p_slot, inout uint r_rng)
+ 	vec3 direction = normalize(mat3(fog_ray_query.view_to_world) * p_slot.to_light);
+ 	vec3 visibility = vec3(1.0);
+ 	if (fog_ray_query.trace_shadows != 0u) {
+-		visibility = ray_query_shadow_transmittance(origin, direction, 0.001, p_slot.distance - 0.001, fog_ray_query.shadow_mask, FOG_RQ_ALPHA_LOD, r_rng);
++		visibility = ray_query_shadow_transmittance(origin, direction, FOG_RQ_T_MIN, p_slot.distance - FOG_RQ_T_MIN, fog_ray_query.shadow_mask, FOG_RQ_ALPHA_LOD, r_rng);
+ 	}
+ 	return p_slot.light * visibility * (p_slot.weight_sum / p_slot.weight);
+ }
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
+index fb164bcd..c6f29dc0 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_closest_hit_common_inc.glsl
+@@ -350,7 +350,7 @@ vec3 debug_directional_shadow_blocker(vec3 p_geometry_normal, uint p_receiver_sh
+ 	vec3 origin = offset_ray_origin(gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * gl_HitTEXT, p_geometry_normal);
+ 	vec3 transmittance = vec3(1.0);
+ 	rayQueryEXT rq;
+-	rayQueryInitializeEXT(rq, tlas, gl_RayFlagsNoOpaqueEXT, RT_SHADOW_GROUPS_MASK & p_receiver_shadow_mask, origin, 0.001, to_sun, RT_T_MAX);
++	rayQueryInitializeEXT(rq, tlas, gl_RayFlagsNoOpaqueEXT, RT_SHADOW_GROUPS_MASK & p_receiver_shadow_mask, origin, RT_T_MIN, to_sun, RT_T_MAX);
+ 	while (rayQueryProceedEXT(rq)) {
+ 		uint geometry_idx = RT_RQ_GEOMETRY_IDX(rq, false);
+ 		uint mat_flags = rt_entry_material_flags(geometry_idx);
+@@ -476,7 +476,7 @@ void debug_visualize(int vis_mode, MaterialDebugInputs dbg, float alpha) {
+ 				ps.radiance = vec3(0.1, 0.1, 0.4);
+ 			}
+ 		} else {
+-			float spec_hit_t = gl_HitTEXT;
++			float spec_hit_t = gl_HitTEXT * RT_WORLD_UNIT_SCALE;
+ 			float v = clamp(log(spec_hit_t + 1.0) / log(1000.0), 0.0, 1.0);
+ 			vec3 color;
+ 			if (v < 0.33) {
+@@ -709,7 +709,7 @@ vec2 dlss_rr_specular_motion_vector(vec3 p_hit_pos, vec3 p_prev_hit_pos, vec3 p_
+ 	vec3 spec_origin = offset_ray_origin(p_hit_pos, spec_dir);
+ 	rayQueryEXT spec_rq;
+ 	// A/B: TerminateOnFirstHit stops at whichever hit traversal finds first, not the closest.
+-	rayQueryInitializeEXT(spec_rq, tlas, RT_RAY_FLAGS | gl_RayFlagsTerminateOnFirstHitEXT, p_mask, spec_origin, 0.001, spec_dir, RT_T_MAX);
++	rayQueryInitializeEXT(spec_rq, tlas, RT_RAY_FLAGS | gl_RayFlagsTerminateOnFirstHitEXT, p_mask, spec_origin, RT_T_MIN, spec_dir, RT_T_MAX);
+ 	while (rayQueryProceedEXT(spec_rq)) {
+ 		if (rayQueryGetIntersectionTypeEXT(spec_rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT &&
+ 				ray_query_alpha_test(
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
+index 95bcb1a8..aece5ce6 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_common_inc.glsl
+@@ -14,10 +14,14 @@ layout(constant_id = 0) const uint RT_FLAGS = 0u;
+ 
+ // Unified TLAS masks: bit 0 = opaque camera lane, bit 1 = transparent camera
+ // lane, bits 2-7 = shadow-caster groups.
+-// Longest scene ray: twice the camera far plane (covers the frustum diagonal and bounce/shadow rays
+-// across the visible scene), never below the old fixed 10000 units. A fixed cap cut far geometry
+-// in scenes built in large units.
+-#define RT_T_MAX max(scene_data_block.data.z_far * 2.0, 10000.0)
++// The tracer's distance constants are in metres; scenes built in other units set
++// rendering/pathtracing/world_unit_scale (metres per unit, 1 = stock) and the tracer converts here.
++// Not available in any-hit shaders (get_rt_param).
++#define RT_WORLD_UNIT_SCALE get_rt_param(RT_PARAM_WORLD_UNIT_SCALE)
++// Shortest ray (self-intersection guard): 1 mm.
++#define RT_T_MIN (0.001 / RT_WORLD_UNIT_SCALE)
++// Longest scene ray: 10 km.
++#define RT_T_MAX (10000.0 / RT_WORLD_UNIT_SCALE)
+ #define RT_VIS_MASK 0x01u
+ #define RT_TMASK_TRANSPARENT 0x02u
+ #define RT_SHADOW_GROUPS_MASK 0xFCu
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_inc.glsl
+index 7e868c6f..4e5b077f 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_inc.glsl
+@@ -43,6 +43,7 @@
+ #define RT_PARAM_MAX_TRANSPARENCY_LAYERS_INDIRECT 20 // rt_params[5].x - peel budget on other indirect segments
+ #define RT_PARAM_SELF_SHADOW_MASK 21 // rt_params[5].y - TLAS shadow group bit of SELF_SHADOWING casters (0 = none)
+ #define RT_PARAM_VOLUMETRIC_FOG_SAMPLING 22 // rt_params[5].z - VOLUMETRIC_FOG_SAMPLING_* froxel lookup filter
++#define RT_PARAM_WORLD_UNIT_SCALE 23 // rt_params[5].w - metres per scene unit (rendering/pathtracing/world_unit_scale, 1 = stock)
+ // RT_PARAM_VIS_MODE values. Must match Environment::PathtracingDebugMode.
+ #define RT_VIS_TRANSPARENCY_LAYERS 23
+ #define RT_VIS_DYNAMIC_GEOMETRY 29
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
+index 9dc3e870..d3be3349 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/raytracing_lights_inc.glsl
+@@ -186,14 +186,15 @@ vec3 lights_sample_cone(LightSample ls, vec2 u, out float pdf) {
+ 
+ // Godot-style windowed distance attenuation, identical to the rasterizer's get_omni_attenuation().
+ // window = (1 - (d/range)^4)^2, combined with pow(d, -decay). Not clamped: lights closer than
+-// 1 unit must brighten past 1.0, which small-range fixture lights rely on.
++// 1 m must brighten past 1.0, which small-range fixture lights rely on. The falloff distance is in
++// metres (RT_WORLD_UNIT_SCALE; at 1 the rasterizer's units), the window's ratio has no unit.
+ float lights_get_attenuation(LightSample ls, float inv_max_range, float decay) {
+ 	if (ls.distance_sq <= 0.0) {
+ 		return 1.0; // Directional: no distance attenuation.
+ 	}
+ 
+ 	float distance = sqrt(ls.distance_sq);
+-	float atten = pow(max(distance, 0.0001), -decay);
++	float atten = pow(max(distance * RT_WORLD_UNIT_SCALE, 0.0001), -decay);
+ 
+ 	// Windowed falloff if range is finite (inv_max_range >= 0).
+ 	if (inv_max_range >= 0.0) {
+@@ -254,7 +255,7 @@ vec3 lights_trace_shadow_ray(vec3 origin, vec3 direction, float max_dist, uint p
+ #ifdef USE_RAY_QUERY_SHADOWS
+ 	// Ray queries are faster but approximate custom or animated material outputs
+ 	// with a direct albedo texture sample.
+-	return ray_query_shadow_transmittance(origin, direction, 0.001, max_dist - 0.001, p_shadow_mask, 0.0, rng_state);
++	return ray_query_shadow_transmittance(origin, direction, RT_T_MIN, max_dist - RT_T_MIN, p_shadow_mask, 0.0, rng_state);
+ #elif defined(USE_SER)
+ 	PathPayload saved_payload = payload;
+ 	PathState shadow_ps;
+@@ -271,7 +272,7 @@ vec3 lights_trace_shadow_ray(vec3 origin, vec3 direction, float max_dist, uint p
+ 	hitObjectTraceRayEXT(hitObject, tlas,
+ 			gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT | gl_RayFlagsNoOpaqueEXT,
+ 			p_shadow_mask, 0, 0, 0,
+-			origin, 0.001, direction, max_dist - 0.001, 0);
++			origin, RT_T_MIN, direction, max_dist - RT_T_MIN, 0);
+ 
+ 	shadow_ps = path_unpack(payload);
+ 	rng_state = shadow_ps.rng_state;
+@@ -296,7 +297,7 @@ vec3 lights_trace_shadow_ray(vec3 origin, vec3 direction, float max_dist, uint p
+ 	traceRayEXT(tlas,
+ 			gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT | gl_RayFlagsNoOpaqueEXT,
+ 			p_shadow_mask, 0, 0, 0,
+-			origin, 0.001, direction, max_dist - 0.001, 0);
++			origin, RT_T_MIN, direction, max_dist - RT_T_MIN, 0);
+ 
+ 	// Unpack the colored visibility written by the miss shader.
+ 	shadow_ps = path_unpack(payload);
+@@ -393,8 +394,8 @@ vec3 lights_evaluate_positional(RTLightData light, vec3 hit_pos, vec3 N, vec3 V,
+ 	vec3 L;
+ 	float shadow_dist;
+ 
+-	if (light.radius <= 0.01) {
+-		// True point light: exact direction.
++	if (light.radius * RT_WORLD_UNIT_SCALE <= 0.01) {
++		// True point light (1 cm or less): exact direction.
+ 		L = to_light / max(dist, 0.0001);
+ 		shadow_dist = dist;
+ 	} else {
+diff --git a/servers/rendering/renderer_rd/shaders/raytracing/scene_raytracing_raygen.glsl b/servers/rendering/renderer_rd/shaders/raytracing/scene_raytracing_raygen.glsl
+index 21d7b3c2..6f596df3 100644
+--- a/servers/rendering/renderer_rd/shaders/raytracing/scene_raytracing_raygen.glsl
++++ b/servers/rendering/renderer_rd/shaders/raytracing/scene_raytracing_raygen.glsl
+@@ -122,7 +122,7 @@ void dlss_rr_replace_primary_surface(vec3 p_origin, vec3 p_dir, float p_hit_t) {
+ 				(mirrors == DLSS_RR_REPLACEMENT_MAX_MIRRORS ? GUIDE_LAST_FLAG : 0u);
+ 		gs.hit_t = -1.0;
+ 		path_pack(payload, gs);
+-		traceRayEXT(tlas, RT_RAY_FLAGS, RT_VIS_MASK, 0, 0, 0, ray_origin, 0.001, ray_dir, RT_T_MAX, 0);
++		traceRayEXT(tlas, RT_RAY_FLAGS, RT_VIS_MASK, 0, 0, 0, ray_origin, RT_T_MIN, ray_dir, RT_T_MAX, 0);
+ 		if (payload.hit_t < 0.0 || (payload.packed_bounces_flags & GUIDE_RESULT_FLAG) == 0u) {
+ 			return;
+ 		}
+@@ -235,11 +235,11 @@ void main() {
+ 
+ #ifdef USE_SER
+ 			hitObjectEXT hitObject;
+-			hitObjectTraceRayEXT(hitObject, tlas, RT_RAY_FLAGS, RT_VIS_MASK, 0, 0, 0, ray_origin, 0.001, ray_dir, t_far, 0);
++			hitObjectTraceRayEXT(hitObject, tlas, RT_RAY_FLAGS, RT_VIS_MASK, 0, 0, 0, ray_origin, RT_T_MIN, ray_dir, t_far, 0);
+ 			reorderThreadEXT(hitObject);
+ 			hitObjectExecuteShaderEXT(hitObject, 0);
+ #else
+-			traceRayEXT(tlas, RT_RAY_FLAGS, RT_VIS_MASK, 0, 0, 0, ray_origin, 0.001, ray_dir, t_far, 0);
++			traceRayEXT(tlas, RT_RAY_FLAGS, RT_VIS_MASK, 0, 0, 0, ray_origin, RT_T_MIN, ray_dir, t_far, 0);
+ #endif
+ 
+ 			ps = path_unpack(payload);
+@@ -297,7 +297,7 @@ void main() {
+ 						: is_singular_path(flags_entry) ? RT_PARAM_MAX_TRANSPARENCY_LAYERS_REFLECTION
+ 														: RT_PARAM_MAX_TRANSPARENCY_LAYERS_INDIRECT;
+ 				uint layer_cap = min(uint(get_rt_param(layer_param)), 64u);
+-				float peel_tmin = 0.001;
++				float peel_tmin = RT_T_MIN;
+ 				for (uint l = 0u; l < layer_cap && T_total > (1.0 / 256.0) && peel_tmin < seg_end; l++) {
+ 					ps.hit_t = -1.0;
+ 					ps.packed_bounces_flags = flags_entry | PEEL_RAY_FLAG;
+@@ -842,7 +842,8 @@ void main() {
+ 		vec3 fade_view_pos = (fade_view_mat * vec4(h.hit_pos, 1.0)).xyz;
+ 		if ((mat.flags & RT_MAT_FLAG_DISTANCE_FADE) != 0u) {
+ 			vec2 distance_fade = unpackHalf2x16(mat.distance_fade);
+-			m.alpha *= clamp(smoothstep(distance_fade.x, distance_fade.y, length(fade_view_pos)), 0.0, 1.0);
++			// Stored in metres (half floats would overflow at 65504 scene units).
++			m.alpha *= clamp(smoothstep(distance_fade.x, distance_fade.y, length(fade_view_pos) * RT_WORLD_UNIT_SCALE), 0.0, 1.0);
+ 		}
+ 		if ((mat.flags & RT_MAT_FLAG_PROXIMITY_FADE) != 0u && (payload.packed_bounces_flags & PEEL_RAY_FLAG) != 0u) {
+ 			// Peel rays carry the segment's opaque NDC depth; 0.0 = far (no fade).
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index ad3b17dd..48eb71b3 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -3899,6 +3899,7 @@ void RenderingServer::init() {
+ 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "rendering/pathtracing/transparency_dominant_layer_alpha", PROPERTY_HINT_RANGE, "0,1,0.01"), 0.5);
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/pathtracing/volumetric_fog_positional_shadow_rays", PROPERTY_HINT_RANGE, "1,4,1"), 2);
+ 	GLOBAL_DEF("rendering/pathtracing/volumetric_fog_shadows", true);
++	GLOBAL_DEF_RST(PropertyInfo(Variant::FLOAT, "rendering/pathtracing/world_unit_scale", PROPERTY_HINT_RANGE, "0.0001,1000,0.0001,or_greater,suffix:m"), 1.0);
+ 	// Decal budget; 0 compiles decals out of the RT pipeline. Changing between 0 and non-zero swaps pipelines.
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/pathtracing/max_decals", PROPERTY_HINT_RANGE, "0,65536,1"), 1024);
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/pathtracing/decals", PROPERTY_HINT_ENUM, "All Hits,Skip After Diffuse,Singular Only"), 0);
+-- 
+2.56.1
+
