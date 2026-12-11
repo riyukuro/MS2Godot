@@ -64,7 +64,7 @@ public static class MoveConfig
                     case "ClimbVelocityV": float.TryParse(val, System.Globalization.NumberStyles.Float, ci, out ClimbVelocityV); break;
                     case "ClimbVelocityH": float.TryParse(val, System.Globalization.NumberStyles.Float, ci, out ClimbVelocityH); break;
                     case "SwimDashSpeed": float.TryParse(val, System.Globalization.NumberStyles.Float, ci, out SwimDashSpeed); break;
-                    case "GamePadStickMoveValue": int.TryParse(val, out GamePadStickMoveValue); break;
+                    case "GamePadStickMoveValue": if (int.TryParse(val, out GamePadStickMoveValue)) Ms2.Formats.Options.GameOption.GamePad.LStickDefault = GamePadStickMoveValue; break;
                 }
             }
         }

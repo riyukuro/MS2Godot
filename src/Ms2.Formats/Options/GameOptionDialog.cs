@@ -170,6 +170,10 @@ public interface IGameOptionDialogHost
     /// <summary>SetGamepadEnabled (@0x14125f670): the block's Use, the input service, the player info's skill slots, the upper
     /// hud's gamepad mode, then SaveCharacterSettings. <paramref name="stored"/> is the block whose Use is set.</summary>
     void SetGamepadEnabled(GameOption.GamePad stored, bool use, bool notify);
+    /// <summary>The pad page's save after SetGamepadEnabled (gameoptiongamepad.cpp:195-201): with the input service in the pad's
+    /// cursor mode (FUN_140a58520, m_nCursorMode), the HUD mouse cursor (GetMouseCursor(6)) is unlocked and shows type 0, the
+    /// hand. The cursor mode itself stays on.</summary>
+    void ResetPadCursorIfCursorMode() { }
     /// <summary>CGameOption +0x1b4, the stored agreement (GetPersonalInfoAgreement @0x140a46860).</summary>
     PersonalInfoAgreement Agreement { get; }
     /// <summary>CPersonalInfoAgreement::SendAgreement (@0x141261dd0): SendOp 0xC0 with the group and the stored flags.</summary>
@@ -1346,13 +1350,14 @@ public sealed class GamePadOptionPage : OptionPage
         if (Tab.GetValue("m_sensitivityV") is float v) State.SensitivityV = Math.Max(v / 100f, 0.01f);
     }
 
-    /// <summary>@0x140a57c20: the stored block takes the state, then SetGamepadEnabled(state.Use, notify). The client also
-    /// unlocks the mouse cursor and resets its type when the input service is in cursor mode; not ported.</summary>
+    /// <summary>@0x140a57c20: the stored block takes the state, then SetGamepadEnabled(state.Use, notify), then with the input
+    /// service in the pad's cursor mode the mouse cursor is unlocked and shows the hand (<see cref="IGameOptionDialogHost.ResetPadCursorIfCursorMode"/>).</summary>
     public override void Save()
     {
         base.Save();
         Host.GamePad.CopyFrom(State);
         Host.SetGamepadEnabled(Host.GamePad, State.Use, true);
+        Host.ResetPadCursorIfCursorMode();
     }
 
     /// <summary>@0x140a57d00: the defaults, then the default game document's gamepad section (FUN_1412442a0).</summary>

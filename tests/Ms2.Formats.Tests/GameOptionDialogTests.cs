@@ -88,6 +88,7 @@ public class GameOptionDialogTests
         public GameOption.GamePad GamePad { get; } = new();
         public PersonalInfoAgreement Agreement { get; } = new();
         public void SetGamepadEnabled(GameOption.GamePad stored, bool use, bool notify) { stored.Use = use; Log.Add($"gamepad {use} {notify}"); }
+        public void ResetPadCursorIfCursorMode() => Log.Add("pad cursor reset");
         public void SendAgreement(int group) => Log.Add($"agreement {group} {Agreement.Flags}");
         public void RefreshAgreementReminders() => Log.Add("reminders");
         public void OpenAgreementDetail() => Log.Add("detail");
@@ -896,6 +897,8 @@ public class GameOptionDialogTests
         Assert.That(h.GamePad.Use, Is.True);
         Assert.That(h.GamePad.SensitivityV, Is.EqualTo(0.6f).Within(0.0001f));
         Assert.That(h.Log, Does.Contain("gamepad True True"));
+        Assert.That(h.Log.IndexOf("pad cursor reset"), Is.EqualTo(h.Log.IndexOf("gamepad True True") + 1),
+            "the cursor mode's cursor reset comes right after SetGamepadEnabled (gameoptiongamepad.cpp:195-201)");
         Assert.That(p.HasChanges(), Is.EqualTo(0));
     }
 

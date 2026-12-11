@@ -147,6 +147,14 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     /// <summary>SetGamepadEnabled (@0x14125f670): the block's switch, the HUD followers and the character file.</summary>
     public void SetGamepadEnabled(GameOption.GamePad stored, bool use, bool notify) => GameOptions.SetGamepadEnabled(stored, use, notify);
 
+    /// <summary>gameoptiongamepad.cpp:195-201: in the pad's cursor mode the HUD cursor is unlocked and shows the hand.</summary>
+    public void ResetPadCursorIfCursorMode()
+    {
+        if (!Ms2.Ui.PadInput.Shared.CursorMode || MouseCursorLayer.Cursor is not { } c) return;
+        c.Unlock();
+        c.ChangeType(Ms2.Ui.MouseCursorController.Hand);
+    }
+
     /// <summary>GetUGCMapInfo() != 0: the local home's map info is known (set by ResponseCube mode 0x14, <see cref="Net.LiveSession.Home"/>).
     /// Without it MyPC::SendHouseSetting returns at once, as the client does.</summary>
     public Func<bool> HasUgcMapInfo = () => Net.LiveSession.Instance?.Home.HasInfo == true;

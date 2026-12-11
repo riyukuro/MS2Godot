@@ -1,4 +1,5 @@
 using Godot;
+using Ms2.Ui;
 
 namespace Ms2Godot.Movement;
 
@@ -26,9 +27,8 @@ public static class MoveInput
         public bool Walk;         // walkPress held
     }
 
-    /// <summary>gamepad/bGamePadUse (default off; the client also needs feature 0xb5).</summary>
+    /// <summary>The --gamepad switch: the pad is read as with the pad option (gamepad/bGamePadUse) on (<see cref="PadPoll"/>).</summary>
     public static bool GamePad;
-    static Vector2 lastStick;
 
     /// <summary>
     /// Unk_PCMove::GetMoveDirection (@0x141683290, unit_141682f80.cpp:313-317) gives no direction while the guide holds
@@ -61,14 +61,14 @@ public static class MoveInput
     {
         var s = new State();
         if (Blocked()) return s;
-        if (GamePad && ReadPad(ref s)) return Hold(s);
+        if (PadPoll.Enabled && ReadPad(ref s)) return Hold(s);
         static bool K(Key k) => Input.IsPhysicalKeyPressed(k);
         // Unk_PCMove::GetMoveDirection: left wins over right, up over down
         if (K(Key.Left)) s.Move.X = -1;
         else if (K(Key.Right)) s.Move.X = 1;
         if (K(Key.Up)) s.Move.Y = 1;
         else if (K(Key.Down)) s.Move.Y = -1;
-        s.Jump = K(Key.C) || K(Key.Alt);
+        s.Jump = K(Key.C) || K(Key.Alt) || (PadPoll.Enabled && PadJump(PadInput.Shared));
         s.Walk = K(Key.Comma);
         return Hold(s);
     }
@@ -82,22 +82,50 @@ public static class MoveInput
     }
 
     /// <summary>
-    /// The pad (device 0) when its stick is off centre: the left stick's direction, analog and unit length (the client
-    /// reads it with no dead zone; Godot's 0.2 keeps a resting stick still); a stick whose sign flips gives no direction
-    /// for that frame. At GamePadStickMoveValue percent or less it walks (feature 0xd6). The bottom face button jumps
-    /// (defaultxboxkey 300001 -> NIGP_RDOWN). The stick replaces the keyboard.
+    /// Unk_PCMove::GetMoveDirection's pad part (@0x141683290, unit_141682f80.cpp:340-396) over <see cref="PadInput.Shared"/>: out of
+    /// the cursor mode, with the left stick off centre the direction is the stick's, analog and unit length (GetLeftStickMoveDir),
+    /// none in a frame its sign flips (FUN_140d8c550); at the left stick option's percent or less it walks (StateWalk with feature
+    /// 0xd6: max(|x%|, |y%|) &lt;= gamePadLStickMoveSensitivity, default the GamePadStickMoveValue constant). In the cursor mode
+    /// the stick moves the cursor, so a pad move key held (FindKeyByActionAndPriority(move, 2)) gives no direction; otherwise the
+    /// keyboard's. The jump is the jump action's pad key (DefaultXboxKey 300001: the bottom face button) or the keyboard's.
+    /// False leaves the read to the keyboard.
     /// </summary>
     static bool ReadPad(ref State s)
     {
-        var stick = new Vector2(Input.GetJoyAxis(0, JoyAxis.LeftX), -Input.GetJoyAxis(0, JoyAxis.LeftY));
-        bool jump = Input.IsJoyButtonPressed(0, JoyButton.A);
-        if (stick.Length() < 0.2f) { lastStick = Vector2.Zero; s.Jump |= jump; return jump; }
-        bool flipped = (lastStick.X * stick.X < 0) || (lastStick.Y * stick.Y < 0);
-        lastStick = stick;
-        float pct = Mathf.Max(Mathf.Abs(stick.X), Mathf.Abs(stick.Y)) * 100f;
-        s.Move = flipped ? Vector2.Zero : stick.Normalized();
-        s.Walk = pct <= MoveConfig.GamePadStickMoveValue;
-        s.Jump = jump || Input.IsPhysicalKeyPressed(Key.C) || Input.IsPhysicalKeyPressed(Key.Alt);
+        var pad = PadPoll.Poll();
+        if (!pad.Present) return false;
+        bool kept = pad.StickKeptSign();
+        bool keyJump = Input.IsPhysicalKeyPressed(Key.C) || Input.IsPhysicalKeyPressed(Key.Alt);
+        if (pad.CursorMode)
+        {
+            if (!PadMoveKeyDown(pad)) return false;
+            s.Jump = keyJump || PadJump(pad);
+            return true;
+        }
+        if (!pad.LeftStickMoveDir(out float x, out float y)) return false;
+        s.Move = kept ? new Vector2(x, y) : Vector2.Zero;
+        int pct = Mathf.Max(Mathf.Abs(pad.LeftStickXPercent), Mathf.Abs(pad.LeftStickYPercent));
+        s.Walk = (StickWalks && pct <= GameOptions.GamePad.LStick) || Input.IsPhysicalKeyPressed(Key.Comma);
+        s.Jump = keyJump || PadJump(pad);
         return true;
     }
+
+    static int stickWalks = -1;
+
+    /// <summary>Feature 0xd6 (GamePadLStickMoveSensitivity): without it the stick always runs. Read once.</summary>
+    static bool StickWalks => (stickWalks < 0 ? stickWalks = GameOptions.FeatureEnabled(0xd6) ? 1 : 0 : stickWalks) == 1;
+
+    static readonly long[] MoveActions = { 0x30d41, 0x30d42, 0x30d43, 0x30d44 };
+
+    static bool PadMoveKeyDown(PadInput pad)
+    {
+        if (pad.Keys == null) return pad.LeftStickXPercent != 0 || pad.LeftStickYPercent != 0;
+        foreach (long a in MoveActions)
+            if (pad.Keys.FindKeyByActionAndPriority(a, 2) is var k and not 0 && pad.IsKeyDownGated(k)) return true;
+        return false;
+    }
+
+    /// <summary>The jump action's pad key held (the pad's table row; with no table the bottom face button, its default).</summary>
+    static bool PadJump(PadInput pad) =>
+        pad.Present && (pad.Keys != null ? pad.IsActionKeyDown(JumpAction) : pad.IsKeyDown(Ms2.Ui.GamePadKeys.South));
 }
