@@ -152,19 +152,24 @@ public sealed class AnimBake
     /// <param name="restBinds">a bone no mesh is bound to gets its rest bind (the bone's World^-1, as
     /// <see cref="ModelBuilder.BindOf"/> gives a skin with no bind of its own) rather than identity, so a mesh made for this
     /// skeleton elsewhere (another player's worn item) maps onto the entries with one correction (RemoteBakes)</param>
-    public static AnimBake Compute(ModelData md, IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq = -1, bool restBinds = false)
+    /// <param name="stop">checked between clips and between the steps: once cancelled the work ends with null (the bake's
+    /// owner left, as at a field's exit); a caller with no token never gets null</param>
+    public static AnimBake Compute(ModelData md, IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq = -1, bool restBinds = false,
+        System.Threading.CancellationToken stop = default)
     {
         var b = new AnimBake(md) { restBinds = restBinds };
         var sw = Stopwatch.StartNew();
         b.Palette();
         // a model whose rest or keys hold a value that is not a number (Basis.Scale throws on one) stays on the skeleton
-        try { if (b.Refused == null) { b.BoneEntries(); b.EntryBoxes(); b.Sample(clips, idleSeq); } }
+        try { if (b.Refused == null) { b.BoneEntries(); b.EntryBoxes(); b.Sample(clips, idleSeq, stop); } }
         catch (ArithmeticException e) { b.Refused = "a value that is not a number: " + e.Message; }
         b.SampleMs = sw.Elapsed.TotalMilliseconds;
+        if (stop.IsCancellationRequested) return null;
         if (b.Refused != null) return b;
         sw.Restart();
         b.Pack(clips);
         b.PackMs = sw.Elapsed.TotalMilliseconds;
+        if (stop.IsCancellationRequested) return null;
         sw.Restart();
         b.Encode();
         b.EncodeMs = sw.Elapsed.TotalMilliseconds;
@@ -219,6 +224,8 @@ public sealed class AnimBake
     }
 
     Image image;
+    /// <summary>Whether <see cref="Prepare"/>'s image is held (made, neither finished into the texture nor released).</summary>
+    internal bool HoldsImage => image != null;
     Godot.Collections.Array[] meshArrays;
 
     /// <summary>The texture and the baked meshes (main thread; <see cref="Prepare"/> first when it was not run). False when
@@ -352,7 +359,7 @@ public sealed class AnimBake
         return order.ToArray();
     }
 
-    void Sample(IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq)
+    void Sample(IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq, System.Threading.CancellationToken stop)
     {
         int nb = Data.Bones.Count, ne = Entries.Count;
         var order = ParentFirst(Data);
@@ -389,6 +396,7 @@ public sealed class AnimBake
         var parts = new List<float[]>();
         foreach (var (seq, kf, loop) in clips)
         {
+            if (stop.IsCancellationRequested) return;
             if (Clips.ContainsKey(seq)) continue;
             int nfr = ModelBuilder.FrameCount(kf), rate = 1;
             var keyed = new bool[nb * 3];

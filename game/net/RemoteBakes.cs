@@ -280,6 +280,9 @@ public sealed partial class RemoteBakes : Node
     // by gender (the two bodies): an array, so the first spawn compiles no byte-keyed dictionary
     readonly Body[] bodies = new Body[2];
 
+    /// <summary>The body's bake generation being made, its worker's task (the checks); null when none is.</summary>
+    internal Task<AnimBake> BuildingWork(byte gender) => gender < bodies.Length ? bodies[gender]?.Building?.Work : null;
+
     bool BodyOf(byte gender, out Body b)
     {
         b = gender < bodies.Length ? bodies[gender] : null;
@@ -411,15 +414,25 @@ public sealed partial class RemoteBakes : Node
         clips.CopyTo(g.FreeTodo, 0);
         b.Building = g;
         var md = b.Md; string dir = b.Dir;
+        var stop = exitStop.Token;
         g.Work = Task.Run(() =>
         {
             AnimBake r = null;
-            try { r = Cached(b.Gender, g, md) ?? BakeNow(b.Gender, g, md, dir); }
+            try { r = Cached(b.Gender, g, md) ?? BakeNow(b.Gender, g, md, dir, stop); }
             catch (Exception e) { EngineCalls.Warn($"pc bake {b.Gender}: {e.Message}"); }
-            lock (EngineCalls.Gate) if (!EngineCalls.Closed) r?.Prepare();
+            lock (EngineCalls.Gate)
+            {
+                if (EngineCalls.Closed) return r;
+                // the field left while this ran: nothing takes the bake (an exit after this point: _ExitTree's release)
+                if (stop.IsCancellationRequested) { r?.Release(); return null; }
+                r?.Prepare();
+            }
             return r;
         });
     }
+
+    /// <summary>Cancelled at the exit: a body's bake being made stops at its next key (<see cref="Compute"/>).</summary>
+    System.Threading.CancellationTokenSource exitStop = new();
 
     /// <summary>The bake of the generation's keys as the cache holds it, null when it holds none. Worker thread; the
     /// keys the body has no clip for are dropped from <see cref="Gen.Seq"/> (the same with the bake read or made).</summary>
@@ -435,10 +448,11 @@ public sealed partial class RemoteBakes : Node
         return c;
     }
 
-    AnimBake BakeNow(byte gender, Gen g, ModelData md, string dir)
+    AnimBake BakeNow(byte gender, Gen g, ModelData md, string dir, System.Threading.CancellationToken stop)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var b = Compute(packs, spec, md, dir, g.Keys, g.Seq, out int clips);
+        var b = Compute(packs, spec, md, dir, g.Keys, g.Seq, out int clips, stop);
+        if (b == null) return null;   // cancelled
         g.BakeMs = sw.Elapsed.TotalMilliseconds;
         System.Threading.Interlocked.Increment(ref BodiesBaked);
         EngineCalls.Print($"pc bake: {Piece(gender, g.IsBase)}: {clips} of {g.Keys.Length} keys baked in {sw.Elapsed.TotalMilliseconds:F0} ms{(b.Refused != null ? ", refused: " + b.Refused : "")}");
@@ -565,7 +579,13 @@ public sealed partial class RemoteBakes : Node
 
     static void ReleaseGen(Gen g)
     {
-        foreach (var c in g.Convs.Values) c.Mesh?.Dispose();
+        foreach (var c in g.Convs.Values)
+        {
+            c.Mesh?.Dispose();
+            // a conversion still on its worker: its arrays are let go once it ends
+            c.Work?.ContinueWith(static t => { if (t.IsCompletedSuccessfully && t.Result?.Arrays is { } a) lock (EngineCalls.Gate) if (!EngineCalls.Closed) a.Dispose(); }, TaskScheduler.Default);
+            c.Work = null;
+        }
         g.Convs.Clear();
         g.SkinConvs.Clear();
         foreach (var o in g.Own.Values) o.Copy?.Dispose();
@@ -1213,6 +1233,9 @@ public sealed partial class RemoteBakes : Node
 
     public override void _ExitTree()
     {
+        // a body's bake still being made: its work stops, and the bake it hands back is let go
+        exitStop.Cancel();
+        exitStop = new System.Threading.CancellationTokenSource();
         foreach (var s in slots.ToArray()) Remove(s);
         foreach (var b in bodies)
         {
@@ -1221,7 +1244,14 @@ public sealed partial class RemoteBakes : Node
             for (int i = 0, n = GenCount(b); i < n; i++)
                 if (GenAt(b, i) is not { } g) continue;
                 else if (g.Finished) ReleaseGen(g);
-                else ReleaseFree(g);   // its library, built while its bake is read
+                else
+                {
+                    ReleaseFree(g);   // its library, built while its bake is read
+                    g.Work?.ContinueWith(static t =>
+                    {
+                        if (t.IsCompletedSuccessfully && t.Result is { } r) lock (EngineCalls.Gate) if (!EngineCalls.Closed) r.Release();
+                    }, TaskScheduler.Default);
+                }
             foreach (var a in b.PoseFree.Values) a.Dispose();
         }
         Array.Clear(bodies);

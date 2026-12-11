@@ -56,13 +56,17 @@ public sealed partial class RemoteBakes
     }
 
     /// <summary>The bake of <paramref name="keys"/> (a "cast_" key is its sequence's), each key the body has a sequence of
-    /// put in <paramref name="seq"/> by its index; <paramref name="clips"/>: their count. Any thread.</summary>
-    static AnimBake Compute(PackSet packs, NifSpec spec, ModelData md, string dir, string[] keys, Dictionary<string, int> seq, out int clips)
+    /// put in <paramref name="seq"/> by its index; <paramref name="clips"/>: their count. Any thread; null when
+    /// <paramref name="stop"/> was cancelled.</summary>
+    static AnimBake Compute(PackSet packs, NifSpec spec, ModelData md, string dir, string[] keys, Dictionary<string, int> seq, out int clips,
+        System.Threading.CancellationToken stop = default)
     {
         var list = new List<(int, KfAnimation, int)>();
         int idle = -1;
+        clips = 0;
         for (int i = 0; i < keys.Length; i++)
         {
+            if (stop.IsCancellationRequested) return null;
             string k = keys[i];
             string stem = k.StartsWith("cast_", StringComparison.Ordinal) ? k[5..] : k;
             string entry = BodySequences.Entry(dir, stem);
@@ -79,7 +83,8 @@ public sealed partial class RemoteBakes
             }
         }
         clips = list.Count;
-        return AnimBake.Compute(md, list, idle, restBinds: true);
+        if (stop.IsCancellationRequested) return null;
+        return AnimBake.Compute(md, list, idle, restBinds: true, stop: stop);   // null once cancelled; engine objects come at Prepare: none to let go
     }
 
     /// <summary>
