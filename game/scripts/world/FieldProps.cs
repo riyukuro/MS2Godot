@@ -15,13 +15,18 @@ public sealed class FieldProps
 {
     readonly ModelBuilder builder;
     readonly Dictionary<string, (ModelData md, KfAnimation anim)> byLlid = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<(ModelData, int, Color, bool), ArrayMesh> meshes = new();
+    readonly Dictionary<(ModelData, int, Color, bool, int), ArrayMesh> meshes = new();
     readonly Dictionary<ModelData, Godot.Animation> anims = new();
     public readonly List<FieldEntity> Entities = new();
     /// <summary>The entities that receive no sun shadow (FieldBuilder.NotReceivingElsewhere).</summary>
     public readonly HashSet<FieldEntity> NotReceiving = new();
     /// <summary>The field lights that do not reach an entity, by entity (FieldBuilder.LightOffElsewhere); absent: all reach it.</summary>
     public readonly Dictionary<FieldEntity, uint> LightOff = new();
+    /// <summary>The entities whose lamp the path tracer carries as a traced light (FieldBuilder.TracedEntities).</summary>
+    public readonly HashSet<FieldEntity> Traced = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The traced lamps' lit parts by kind (FieldBuilder.TracedParts): drawn for a <see cref="Traced"/> entity, their
+    /// emission is left off the paths' bounces, as in FieldBuilder.BuildFieldMesh.</summary>
+    public IReadOnlyDictionary<ModelMesh, int> TracedParts = new Dictionary<ModelMesh, int>();
     static readonly StringName LightOffParam = "ms2_light_off";
     static readonly StringName ReceiveParam = "ms2_receive";
     static readonly NodePath ModelPath = "Model";
@@ -72,7 +77,7 @@ public sealed class FieldProps
             bool frozen = FieldBuilder.IsStatic(e);
             var list = new List<PropMesh>();
             var node = BuildOne(m.md, m.anim, col, e.Name ?? e.ModelName, e.CastsShadow && FieldShadows.MapObjects, !NotReceiving.Contains(e), frozen,
-                                LightOff.TryGetValue(e, out var off) ? off : 0, list);
+                                LightOff.TryGetValue(e, out var off) ? off : 0, Traced.Contains(e), list);
             meshesOf[e] = list;
             node.Transform = ModelBuilder.ToGodot(e.Transform);
             nodes[e] = node;
@@ -139,8 +144,9 @@ public sealed class FieldProps
     /// <param name="receives">The entity takes the sun's shadow (ShadowReceivers); else every mesh's ms2_receive is 0, as in
     /// FieldBuilder.</param>
     /// <param name="lightOff">The field lights that do not reach the entity (FieldLightSet.Unlit), as each mesh's ms2_light_off.</param>
+    /// <param name="traced">The path tracer carries the entity's lamp (<see cref="Traced"/>).</param>
     /// <param name="built">Each mesh made, in model order.</param>
-    Node3D BuildOne(ModelData md, KfAnimation kf, Color col, string name, bool casts, bool receives, bool frozen, uint lightOff, List<PropMesh> built)
+    Node3D BuildOne(ModelData md, KfAnimation kf, Color col, string name, bool casts, bool receives, bool frozen, uint lightOff, bool traced, List<PropMesh> built)
     {
         var root = new Node3D { Name = name.ValidateNodeName() };
         var model = new Node3D { Name = "Model", Transform = ModelBuilder.ToGodot(md.RootLocal) };
@@ -153,7 +159,7 @@ public sealed class FieldProps
         for (int mi = 0; mi < md.Meshes.Count; mi++)
         {
             var m = md.Meshes[mi];
-            var inst = new MeshInstance3D { Name = $"m{mi}", Mesh = Mesh(md, mi, col, frozen) };
+            var inst = new MeshInstance3D { Name = $"m{mi}", Mesh = Mesh(md, mi, col, frozen, traced && TracedParts.TryGetValue(md.Meshes[mi], out int part) ? part : 0) };
             if (!casts || m.NoShadow || m.Shimmer) inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             // a shimmer mesh (its field_lit SHIMMER form) draws only on the shimmer layer, as the scene's offset, never as colour
             if (m.Shimmer) { inst.Layers = Field.ShimmerLayer; ShimmerPass.Watch(inst, inst.GetAabb()); }
@@ -223,11 +229,12 @@ public sealed class FieldProps
         return anims[md] = a;
     }
 
-    /// <summary>The field mesh with the entity's material colour as the vertex COLOR (field_lit reads the material from COLOR).</summary>
-    ArrayMesh Mesh(ModelData md, int mi, Color col, bool frozen)
+    /// <summary>The field mesh with the entity's material colour as the vertex COLOR (field_lit reads the material from COLOR);
+    /// <paramref name="part"/> a traced lamp's lit part kind (<see cref="TracedParts"/>), else 0.</summary>
+    ArrayMesh Mesh(ModelData md, int mi, Color col, bool frozen, int part)
     {
         frozen &= md.Meshes[mi].AnimatesMaterial;
-        if (meshes.TryGetValue((md, mi, col, frozen), out var mesh)) return mesh;
+        if (meshes.TryGetValue((md, mi, col, frozen, part), out var mesh)) return mesh;
         var m = md.Meshes[mi];
         var src = builder.BuildMesh(m, skin: m.Skinned, instanceColor: true);
         var arrays = src.SurfaceGetArrays(0);
@@ -241,6 +248,9 @@ public sealed class FieldProps
         mesh.SurfaceSetMaterial(0, src.SurfaceGetMaterial(0));
         mesh.CustomAabb = src.CustomAabb;   // a billboard's or morph's swept bounds (ModelBuilder.BuildMesh)
         if (frozen) ModelBuilder.Freeze(mesh, freezeAt);
-        return meshes[(md, mi, col, frozen)] = mesh;
+        if (part != 0)
+            for (var sm = mesh.SurfaceGetMaterial(0) as ShaderMaterial; sm != null; sm = sm.NextPass as ShaderMaterial)
+                sm.SetShaderParameter(ShaderParam.RtLampPart, part);
+        return meshes[(md, mi, col, frozen, part)] = mesh;
     }
 }
