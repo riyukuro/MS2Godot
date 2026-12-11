@@ -26,6 +26,13 @@ public sealed class PreviewTurn
     /// <summary>Godot's MouseButton.Right.</summary>
     public const int RightButton = 2;
 
+    /// <summary>The cursor types the drag sets on the HUD cursor (GetMouseCursor(6)->ChangeType): the rotate cursor on the
+    /// right press, the hand on the right release (<see cref="Hud.CameraEditDialogController.CursorDrag"/>, the same dialog).</summary>
+    public const int CursorRotate = Hud.CameraEditDialogController.CursorDrag, CursorNormal = Hud.CameraEditDialogController.CursorNormal;
+
+    /// <summary>GetMouseCursor(6)->ChangeType(type), through the one cursor path every dialog uses (null: no cursor movie).</summary>
+    public Action<int> SetCursor;
+
     float pressX, pressYaw;
 
     /// <summary>The right button is held since a press.</summary>
@@ -41,9 +48,11 @@ public sealed class PreviewTurn
     /// A mouse button press or release at pointer x <paramref name="x"/>; <paramref name="overUi"/> is the scene's
     /// FUN_1418de260 sample (the pointer over the UI movie, or a message box shown). A right press starts a drag unless over the UI
     /// (vfunc_36); a right release ends it unless over the UI (vfunc_35 returns first, the drag stays held); a left press over
-    /// the UI ends a held drag (vfunc_33). Other buttons do nothing.
+    /// the UI ends a held drag (vfunc_33). Other buttons do nothing. The right press that starts a drag turns the cursor to
+    /// <see cref="CursorRotate"/> (vfunc_36's ChangeType(4), only with a target: <paramref name="hasTarget"/>, GetTargetObject), the
+    /// right release that is not over the UI to <see cref="CursorNormal"/> (vfunc_35's ChangeType(0), with or without a drag).
     /// </summary>
-    public void Button(int button, bool pressed, float x, bool overUi = false)
+    public void Button(int button, bool pressed, float x, bool overUi = false, bool hasTarget = true)
     {
         if (button == LeftButton)
         {
@@ -51,10 +60,12 @@ public sealed class PreviewTurn
             return;
         }
         if (button != RightButton || overUi) return;
-        Dragging = pressed;
-        if (!pressed) return;
+        if (!pressed) { Dragging = false; SetCursor?.Invoke(CursorNormal); return; }
+        if (!hasTarget) return;
+        Dragging = true;
         pressX = x;
         pressYaw = Yaw;
+        SetCursor?.Invoke(CursorRotate);
     }
 
     /// <summary>A mouse move to pointer x <paramref name="x"/>: the new <see cref="Yaw"/>; unchanged outside a drag.</summary>

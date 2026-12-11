@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -128,5 +129,49 @@ public class PreviewTurnTests
         var t = new PreviewTurn();
         t.Button(PreviewTurn.RightButton, true, 500, overUi: true);
         Assert.That(t.Dragging, Is.False);
+    }
+
+    /// <summary>
+    /// GitHub issue #105 (character select): vfunc_36 (@0x1418de110) ends with GetMouseCursor(6)->ChangeType(4) (the rotate
+    /// cursor) and vfunc_35 (@0x1418de060) with ChangeType(0) (the hand): the right press and release are the only lobby calls,
+    /// the left button, the hover and a move set none.
+    /// </summary>
+    [Test]
+    public void TheRightPressTurnsTheCursorToRotateAndTheReleaseBackToTheHand()
+    {
+        var types = new List<int>();
+        var t = new PreviewTurn { SetCursor = types.Add };
+        t.Move(300);
+        t.Button(PreviewTurn.LeftButton, true, 300);
+        t.Button(PreviewTurn.LeftButton, false, 300);
+        Assert.That(types, Is.Empty, "hover, a move and the left button set no cursor");
+        t.Button(PreviewTurn.RightButton, true, 500);
+        Assert.That(types, Is.EqualTo(new[] { 4 }), "rotate (MouseCursorController type 4)");
+        t.Move(600);
+        t.Button(PreviewTurn.LeftButton, true, 600);
+        Assert.That(types, Is.EqualTo(new[] { 4 }), "a move and a left press off the UI change nothing");
+        t.Button(PreviewTurn.RightButton, false, 600);
+        Assert.That(types, Is.EqualTo(new[] { 4, 0 }), "the release: the hand");
+        t.Button(PreviewTurn.RightButton, false, 600);
+        Assert.That(types, Is.EqualTo(new[] { 4, 0, 0 }), "a release with no drag still sends the hand");
+    }
+
+    /// <summary>The gates return before the ChangeType: over the UI neither the press nor the release touches the cursor, and
+    /// with no target (GetTargetObject null) a press starts no drag and sets no cursor.</summary>
+    [Test]
+    public void TheCursorFollowsTheSameGatesAsTheDrag()
+    {
+        var types = new List<int>();
+        var t = new PreviewTurn { SetCursor = types.Add };
+        t.Button(PreviewTurn.RightButton, true, 500, overUi: true);
+        t.Button(PreviewTurn.RightButton, false, 500, overUi: true);
+        Assert.That(types, Is.Empty, "over the UI");
+        t.Button(PreviewTurn.RightButton, true, 500, hasTarget: false);
+        Assert.That(types, Is.Empty, "no preview character");
+        Assert.That(t.Dragging, Is.False);
+        t.Button(PreviewTurn.RightButton, true, 500);
+        t.Button(PreviewTurn.RightButton, false, 500, overUi: true);
+        Assert.That(types, Is.EqualTo(new[] { 4 }), "a release over the UI keeps the drag and the rotate cursor (vfunc_35 returns first)");
+        Assert.That(t.Dragging, Is.True);
     }
 }

@@ -19,7 +19,9 @@ public partial class LobbyFieldScene : Field
 
     /// <summary>Live and scripted checks: the preview's yaw about the up axis in degrees (0 before a turn; NaN with no preview).</summary>
     public float PreviewYawDegrees => preview == null ? float.NaN : Mathf.RadToDeg(preview.Rotation.Y);
-    readonly PreviewTurn turn = new();
+    readonly PreviewTurn turn;
+
+    public LobbyFieldScene() => turn = new() { SetCursor = t => MouseCursorLayer.Cursor?.ChangeType(t) };   // GetMouseCursor(6)->ChangeType
 
     protected override bool SpawnsLocalPlayer => false;
 
@@ -135,7 +137,7 @@ public partial class LobbyFieldScene : Field
             if (button != PreviewTurn.RightButton && button != PreviewTurn.LeftButton) return;
             if (b.Pressed && button == PreviewTurn.RightButton && b.DoubleClick) return;
             if (button == PreviewTurn.LeftButton && (!b.Pressed || !turn.Dragging)) return;
-            turn.Button(button, b.Pressed, b.Position.X, TurnPressBlocked());
+            turn.Button(button, b.Pressed, b.Position.X, TurnPressBlocked(), preview != null);
         }
         else if (e is InputEventMouseMotion m && turn.Dragging)
         {
