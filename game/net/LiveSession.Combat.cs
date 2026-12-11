@@ -1810,9 +1810,10 @@ public partial class LiveSession
                 int id = kindWanted >= 0 ? 0 : int.Parse(a[1]), pages = a.Length > 2 ? int.Parse(a[2]) : 16;
                 bool waitList = a.Length > 3 && a[3] == "list";
                 int focusDown = a.Length > 4 ? int.Parse(a[4]) : 0;     // talk:<id>:<pages>:list:<n>: the focus moved down n choices before the pages
-                var tfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 FieldNpcs.Placed n = null;
                 await until(() => (n = live.TalkNpcs.FirstOrDefault(x => (kindWanted >= 0 ? x.Row.Kind == kindWanted && x.Root.Visible : x.Row.Id == id) && Alive(x))) != null, 60 * 30);
+                // the field's contents after the npc wait: a field move during it (a story map's move back) frees the old ones
+                var tfc = flow.GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents;
                 if (n != null) id = n.Row.Id;
                 else if (kindWanted >= 0) GD.Print($"live: combat {step}: the field's npcs (id:kind) {string.Join(" ", live.TalkNpcs.Where(x => x.Root.Visible).Select(x => $"{x.Row.Id}:{x.Row.Kind}"))}");
                 Check($"{step}: the npc in the field", n != null);
