@@ -41,6 +41,51 @@ public static class RendererSettings
         DisplayServer.WindowSetVsyncMode(on ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
     }
 
+    /// <summary>The size the 3D world is drawn at in <paramref name="parent"/>: the window's size, scaled down while FSR is on.
+    /// The glow, outline and shimmer passes use it, so their textures line up with the scene Ms2Bloom reads; their sampling
+    /// steps stay in window pixels (see Ms2Bloom).</summary>
+    public static Vector2I PassSize(Viewport parent)
+    {
+        var window = (Vector2I)parent.GetVisibleRect().Size;
+        if (parent.Scaling3DMode != Viewport.Scaling3DModeEnum.Fsr) return window;
+        var (w, h) = Ms2.Formats.Options.FsrScaling.InternalSize(window.X, window.Y, parent.Scaling3DScale);
+        return new Vector2I(w, h);
+    }
+
+    /// <summary>
+    /// FSR 1 resolution scaling (<see cref="Settings.Fsr"/>) on the viewport the world is drawn in: the 3D image is rendered
+    /// at the scale and upscaled by the engine's FSR 1 on its way to the window, and the 2D layers drawn over it (the HUD,
+    /// names, damage numbers) keep the window's pixels. With the setting off nothing is touched (the engine's own bilinear
+    /// mode at scale 1); turning it off again puts those two back. While path tracing runs the setting is ignored (the
+    /// traced image is drawn at window size; PtDriver also restores the scale as it turns off), so the scale stays 1.
+    /// Safe at any time: the viewport reallocates its 3D buffers at the next frame.
+    /// </summary>
+    public static void ApplyFsr(Viewport vp = null)
+    {
+        vp ??= Root;
+        if (vp == null) return;
+        float scale = Settings.Fsr;
+        bool want = FsrScaling.IsOn(scale);
+        if (want && PathTracer.Active)
+        {
+            if (!fsrIgnoredLogged) GD.Print("renderer: fsr " + FsrScaling.Name(scale) + " ignored while path tracing runs");
+            fsrIgnoredLogged = true;
+            want = false;
+        }
+        if (want)
+        {
+            vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr;
+            vp.Scaling3DScale = scale;
+            vp.FsrSharpness = Settings.FsrSharpness;
+        }
+        else if (vp.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr)
+        {
+            vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+            vp.Scaling3DScale = 1f;
+        }
+    }
+    static bool fsrIgnoredLogged;
+
     /// <summary>CreateRendererSized at startup: the saved option's multisampling on the root viewport and its vsync.</summary>
     public static void ApplyAtStartup()
     {
@@ -52,7 +97,9 @@ public static class RendererSettings
         // the settings file's extras beyond the client's options; their defaults are the engine's own (4x, no pass)
         root.AnisotropicFilteringLevel = Settings.Anisotropic;
         root.ScreenSpaceAA = Settings.ScreenAa;
+        ApplyFsr(root);
         GD.Print($"renderer: multisampling {g.MultisamplingIndex} ({root.Msaa3D}), vsync {(g.Vsync ? "on" : "off")}, " +
-                 $"anisotropic {root.AnisotropicFilteringLevel}, screen aa {root.ScreenSpaceAA}");
+                 $"anisotropic {root.AnisotropicFilteringLevel}, screen aa {root.ScreenSpaceAA}, " +
+                 $"3D scale {(root.Scaling3DMode == Viewport.Scaling3DModeEnum.Fsr ? $"fsr {FsrScaling.Name(root.Scaling3DScale)} sharpness {root.FsrSharpness}" : "off")}");
     }
 }

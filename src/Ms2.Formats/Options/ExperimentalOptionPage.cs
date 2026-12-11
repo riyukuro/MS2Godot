@@ -52,6 +52,11 @@ public sealed class ExperimentalOptionPage : OptionPage, IOwnOptionTab
             new Option("day_night", "m_dayNight", "Day and night cycle",
                 "Time of day on towns and fields. Applies on the next map."),
         }),
+        ("Performance", new[]
+        {
+            new Option("fsr", "m_fsr", "Render the 3D world smaller (FSR 1)",
+                "Draws the world smaller and upscales it. Applies at once."),
+        }),
         ("Ray tracing", new[]
         {
             new Option("path_tracing", "m_pathTracing", "Path tracing",

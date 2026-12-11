@@ -118,6 +118,8 @@ void sky() {
         readonly Godot.Collections.Array<CompositorEffect> rasterEffects;
         readonly Variant oldLayers;
         readonly bool oldTaa;
+        readonly Viewport.Scaling3DModeEnum oldScaleMode;
+        readonly float oldScale;
         readonly Godot.Environment.AmbientSource oldAmbientSource;
         readonly Godot.Environment.ReflectionSource oldReflected;
         readonly float oldAmbientEnergy, oldSkyContribution;
@@ -150,6 +152,8 @@ void sky() {
             var vp = f.GetViewport();
             oldLayers = ProjectSettings.GetSetting(TransparencyLayers);
             oldTaa = vp.UseTaa;
+            oldScaleMode = vp.Scaling3DMode;
+            oldScale = vp.Scaling3DScale;
             oldAmbientSource = env.AmbientLightSource;
             oldReflected = env.ReflectedLightSource;
             oldAmbientEnergy = env.AmbientLightEnergy;
@@ -167,6 +171,12 @@ void sky() {
             // client's; TAA off (engine fork bug 11: the tracer misses every primary ray under it); the client's fog comes from PtEncode
             ProjectSettings.SetSetting(TransparencyLayers, 0);
             vp.UseTaa = false;
+            // the traced image is drawn at the window size: the upscaler (FSR 1, RendererSettings.ApplyFsr) is off while it runs
+            if (oldScaleMode != Viewport.Scaling3DModeEnum.Bilinear || oldScale != 1f)
+            {
+                vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+                vp.Scaling3DScale = 1f;
+            }
             env.FogEnabled = false;
             encode = new PtEncode();
             rasterEffects = f.camera.Compositor?.CompositorEffects ?? new Godot.Collections.Array<CompositorEffect>(); // perf-ok: once per turn on, kept to restore
@@ -317,6 +327,8 @@ void sky() {
             f.camera.Compositor = new Compositor { CompositorEffects = rasterEffects };
             ProjectSettings.SetSetting(TransparencyLayers, oldLayers);
             f.GetViewport().UseTaa = oldTaa;
+            f.GetViewport().Scaling3DMode = oldScaleMode;
+            f.GetViewport().Scaling3DScale = oldScale;
             env.FogEnabled = oldFog;
             env.Sky = oldSky;
             env.AmbientLightSource = oldAmbientSource;

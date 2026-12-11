@@ -35,7 +35,7 @@ public partial class GlowPass : SubViewport
     public override void _Process(double delta)
     {
         // full size, as the client's glow texture ([8], postprocessingservice.cpp:2533-2534)
-        var size = (Vector2I)GetParent().GetViewport().GetVisibleRect().Size;
+        var size = RendererSettings.PassSize(GetParent().GetViewport());
         if (size.X > 8 && size != Size) Size = size;
         cam.GlobalTransform = src.GlobalTransform;
         cam.Fov = src.Fov; cam.Near = src.Near; cam.Far = src.Far;
