@@ -201,6 +201,7 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
             var label = args == null ? "" : string.Join(",", args) + ",";
             var plainParams = new TestFixtureParameters(args ?? []) { TestName = args == null ? null : $"{typeInfo.Name}({label.TrimEnd(',')})" };
             var plain = args == null ? builder.BuildFrom(typeInfo, new Kind(filter, set: null)) : builder.BuildFrom(typeInfo, new Kind(filter, set: null), plainParams);
+            Scope(plain, typeInfo);
             if (plain.HasChildren) yield return plain;
             foreach (var (name, v) in DataSets.All)
             {
@@ -211,6 +212,7 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
                 try { suite = builder.BuildFrom(typeInfo, new Kind(filter, name), p); }
                 finally { DataSets.Building = null; }
                 if (!suite.HasChildren) continue;
+                Scope(suite, typeInfo);
                 var dir = Environment.GetEnvironmentVariable(v);
                 if (suite.RunState == RunState.Runnable && (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)))
                 {
@@ -220,6 +222,15 @@ public sealed class DataFixtureAttribute : NUnitAttribute, IFixtureBuilder2, ITe
                 yield return suite;
             }
         }
+    }
+
+    /// <summary>The class's [NonParallelizable] or [Parallelizable] on a suite built here: the fixture builder does not put it on
+    /// them (no ParallelScope on the built suites), so a [NonParallelizable] class's data set builds ran on the parallel workers,
+    /// beside each other and the rest.</summary>
+    static void Scope(TestSuite suite, ITypeInfo typeInfo)
+    {
+        if (suite.Properties.ContainsKey(PropertyNames.ParallelScope)) return;
+        foreach (var a in typeInfo.GetCustomAttributes<ParallelizableAttribute>(true)) a.ApplyToTest(suite);
     }
 
     IEnumerable<object[]> Arguments(Type type)

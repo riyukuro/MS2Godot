@@ -16,7 +16,7 @@ public sealed class MovieSource
     readonly Func<string, SwfMovie> parse;
     readonly Func<string, SwfMovie> full;
     // where the libraries come from: this source, or the one a scoped source was made from (see Scoped)
-    readonly MovieSource libs;
+    readonly MovieSource libSource;
     readonly Dictionary<string, SwfMovie> movies = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, List<(string Name, AbcFile Abc)>> abcs = new(StringComparer.OrdinalIgnoreCase);
 
@@ -25,7 +25,7 @@ public sealed class MovieSource
 
     MovieSource(Func<string, SwfMovie> parsed, Func<string, SwfMovie> full) { parse = parsed; this.full = full; }
 
-    MovieSource(MovieSource libraries) { parse = libraries.parse; full = libraries.full; libs = libraries; Layouts = libraries.Layouts; }
+    MovieSource(MovieSource libraries) { parse = libraries.parse; full = libraries.full; libSource = libraries; }
 
     /// <summary>
     /// A source over the same movies that takes what is read as a library (the movies the opened ones import, their ABC and
@@ -33,12 +33,12 @@ public sealed class MovieSource
     /// with it. For a user that opens a few movies and then ends while this source lives on with the shared libraries
     /// (a test fixture: one run-long source kept every movie the suite opened, ~1.5 GB per data set).
     /// </summary>
-    public MovieSource Scoped() => new(libs ?? this);
+    public MovieSource Scoped() => new(libSource ?? this);
 
     // a movie read as an import: from the source that keeps the libraries
-    SwfMovie LibMovie(string key) => libs != null ? libs.Movie(key) : Movie(key);
-    List<(string Name, AbcFile Abc)> LibAbc(string key) => libs != null ? libs.Abc(key) : Abc(key);
-    SwfMovie LibFull(string key) => libs != null ? libs.Full(key) : Full(key);
+    SwfMovie LibMovie(string key) => libSource != null ? libSource.Movie(key) : Movie(key);
+    List<(string Name, AbcFile Abc)> LibAbc(string key) => libSource != null ? libSource.Abc(key) : Abc(key);
+    SwfMovie LibFull(string key) => libSource != null ? libSource.Full(key) : Full(key);
 
     /// <summary>
     /// A source over movies already parsed elsewhere (a cache shared by every load: the parse is pure and nothing changes a
@@ -75,14 +75,15 @@ public sealed class MovieSource
     /// <summary>
     /// Where the layouts come from when set (the game's per-install files): given the movie key, whether its imports'
     /// symbols are wanted (a main movie) or not (a library), and the two builds it stands for, it returns that layout.
-    /// Unset, the layouts are built here.
+    /// Unset, the layouts are built here; a scoped source unset here reads its parent's.
     /// </summary>
-    public Func<string, bool, Func<JsonObject>, Func<JsonObject>, JsonObject> Layouts { get; set; }
+    public Func<string, bool, Func<JsonObject>, Func<JsonObject>, JsonObject> Layouts { get => layoutSource ?? libSource?.Layouts; set => layoutSource = value; }
+    Func<string, bool, Func<JsonObject>, Func<JsonObject>, JsonObject> layoutSource;
 
     /// <summary>The layout of a movie used as a library (built once; read-only).</summary>
     public JsonObject Layout(string key)
     {
-        if (libs != null) return libs.Layout(key);
+        if (libSource != null) return libSource.Layout(key);
         key = Path.GetFileNameWithoutExtension(key);
         var k0 = key;
         return Cached(layouts, key, () => Movie(k0) == null ? null

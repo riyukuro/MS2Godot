@@ -522,6 +522,8 @@ public sealed class AdditionalTable
     readonly Func<string, XDocument> read;
     readonly Func<XElement, bool> featureEnabled;
     readonly Func<string, int> saType;
+    // filled on read; one table can be read from several threads (the Ui tests share one per data set), so every read and
+    // fill holds the lock on data
     readonly Dictionary<uint, AdditionalData> data = new();
     readonly HashSet<string> loaded = new(StringComparer.Ordinal);
     readonly AdditionalCache cache;
@@ -548,23 +550,30 @@ public sealed class AdditionalTable
     /// <summary>Every effect from the XML (the cache build).</summary>
     internal IEnumerable<AdditionalData> LoadAll()
     {
-        foreach (var n in names()) LoadFile(n);
-        all = true;
-        return data.Values;
+        lock (data)
+        {
+            foreach (var n in names()) LoadFile(n);
+            all = true;
+            return data.Values.ToList();
+        }
     }
 
+    /// <summary>Under the lock on data.</summary>
     void LoadFile(string name)
     {
-        if (!loaded.Add(name)) return;
-        if (read(name)?.Root is not { } root || root.Name != "ms2") return;
-        if (IsGms2File(name))
+        if (loaded.Contains(name)) return;
+        if (read(name)?.Root is { } root && root.Name == "ms2")
         {
-            if (uint.TryParse(Path.GetFileNameWithoutExtension(name), NumberStyles.None, CultureInfo.InvariantCulture, out uint id)
-                && AdditionalData.Load(FromGms2(id, root), featureEnabled, saType) is { } g) data[g.Id] = g;
-            return;
+            if (IsGms2File(name))
+            {
+                if (uint.TryParse(Path.GetFileNameWithoutExtension(name), NumberStyles.None, CultureInfo.InvariantCulture, out uint id)
+                    && AdditionalData.Load(FromGms2(id, root), featureEnabled, saType) is { } g) data[g.Id] = g;
+            }
+            else
+                foreach (var e in root.Elements("additional"))
+                    if (AdditionalData.Load(e, featureEnabled, saType) is { } d) data[d.Id] = d;
         }
-        foreach (var e in root.Elements("additional"))
-            if (AdditionalData.Load(e, featureEnabled, saType) is { } d) data[d.Id] = d;
+        loaded.Add(name);
     }
 
     /// <summary>The GMS2 data's folder of per-effect files, additionaleffect/&lt;id&gt;.xml, read when the data has no additional/.</summary>
@@ -674,6 +683,11 @@ public sealed class AdditionalTable
     public AdditionalData GetAdditional(uint id)
     {
         if (id == 0) return null;
+        lock (data) return Get(id);
+    }
+
+    AdditionalData Get(uint id)
+    {
         if (data.TryGetValue(id, out var d)) return d;
         if (cache?.Valid == true) return data[id] = cache.ReadEffect(id);
         if (all) return null;
