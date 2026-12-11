@@ -73,7 +73,7 @@ public class PathInterpolatorTests
 
         // the route a field EffectMesh plays by (EffectScene node channels) and the prop route (FromControllers) both have them
         var scene = EffectScene.Load(nif);
-        var props = KfAnimation.FromControllers(nif);
+        var props = KfAnimation.FromControllers(nif, loopWhenAnyLoops: true);
         foreach (var (target, ctl, ip) in paths)
         {
             string name = nif.NodeName(target);
@@ -132,7 +132,7 @@ public class PathInterpolatorTests
         foreach (var entry in new[] { "common/etc/ks_npc_butterfly_a01.nif", "common/etc/ks_npc_butterfly_b01.nif", "common/etc/ks_npc_dragonfly_a02.nif" })
         {
             var nif = NifFile.Load(spec, packs.Read("Resource/Model/Map", entry));
-            var anim = KfAnimation.FromControllers(nif);
+            var anim = KfAnimation.FromControllers(nif, loopWhenAnyLoops: true);
             Assert.That(anim, Is.Not.Null, entry);
             Assert.That(anim.Duration, Is.GreaterThan(9.9), $"{entry}: one clip over the flight path");
             int wings = 0;
@@ -202,7 +202,7 @@ public class PathInterpolatorTests
             entities += m.entities;
             maps.UnionWith(m.maps);
             var spans = nif.Blocks.Where(c => c.Type == "NiTransformController").Select(c => TimeCtl.Of(c)).Select(c => $"{c.Start:0.###}-{c.Stop:0.###}/c{c.Cycle}/f{c.Freq:0.###}");
-            lines.Add($"{m.archive}/{m.entry}: {list.Count} paths, {m.entities} entities on {m.maps.Count} maps; controllers {string.Join(" ", spans)}, merged {KfAnimation.FromControllers(nif)?.Duration:0.###}");
+            lines.Add($"{m.archive}/{m.entry}: {list.Count} paths, {m.entities} entities on {m.maps.Count} maps; controllers {string.Join(" ", spans)}, merged {KfAnimation.FromControllers(nif, loopWhenAnyLoops: true)?.Duration:0.###}");
             foreach (var (target, ctl, ip) in list)
             {
                 paths++;

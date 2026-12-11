@@ -823,7 +823,7 @@ public sealed partial class FieldBuilder
             // ModelBuilder.Read's warnings, pushed by LoadAsset
             foreach (var w in md.Warnings) pa.Warnings.Add($"model {archive}/{entry}: {w}");
             me.Data = md;
-            try { me.Controllers = KfAnimation.FromControllers(nif); }
+            try { me.Controllers = KfAnimation.FromControllers(nif, loopWhenAnyLoops: true); }
             catch (Exception ex) { me.ControllersError = ex.Message; }
             try { me.Particles = ParticlesOf(nif); }
             catch (Exception ex) { pa.Warnings.Add($"particles {archive}:{entry}: {ex.Message}"); }

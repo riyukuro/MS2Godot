@@ -1,6 +1,7 @@
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
@@ -44,7 +45,7 @@ public class PropControllerClipTests
             NifFile nif;
             try { nif = NifFile.Load(spec, packs.Read(m.archive, m.entry)); }
             catch (Exception) { continue; }
-            var anim = KfAnimation.FromControllers(nif);
+            var anim = KfAnimation.FromControllers(nif, loopWhenAnyLoops: true);
             if (anim == null || anim.Cycle != 0) continue;
             // the controllers FromControllers plays, the last one per target (the channel it keeps)
             var B = nif.Blocks;
@@ -131,7 +132,7 @@ public class PropControllerClipTests
             .FirstOrDefault(x => x.archive != null && x.entry.EndsWith("he_fi_struc_barn_a01_ani.nif", StringComparison.OrdinalIgnoreCase));
         Assert.That(m.archive, Is.Not.Null, "the barn is placed in a field");
         var nif = NifFile.Load(spec, packs.Read(m.archive, m.entry));
-        var anim = KfAnimation.FromControllers(nif);
+        var anim = KfAnimation.FromControllers(nif, loopWhenAnyLoops: true);
         Assert.That(anim, Is.Not.Null);
         var B = nif.Blocks;
         Assert.That(anim.Cycle, Is.EqualTo(0), "the clip loops");
@@ -161,6 +162,81 @@ public class PropControllerClipTests
         }
         TestContext.Out.WriteLine($"{env}: {m.entry} clip {d:0.###} s, {loops} looping channels, {moved.Count} move past the clip's end: " + string.Join(", ", moved.Take(20)));
         Assert.That(moved.Count(x => x.Contains("pig", StringComparison.OrdinalIgnoreCase)), Is.GreaterThan(0), "the pig moves after the clip's first pass");
+    }
+
+    /// <summary>
+    /// The rule above is for field props only. An effect clip (EffectNif.Build: an item's idle effect, the select screen's
+    /// pose effect) keeps its first controller's cycle: one that starts with a clamp controller plays once and holds, so its
+    /// bursts and flares do not replay every pass while a looping sibling runs on. Named case: the r firecracker flare of
+    /// ride 50600290, whose Sphere01 clamps, moves within the clip and holds its end past it. Whole list: every nif the
+    /// model-only effect routes name whose first controller clamps while another loops keeps the clamp.
+    /// </summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void EffectClipsStartingWithAClampDoNotReplay(string env)
+    {
+        var dir = DataSets.DirOf(env);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
+        using var packs = new PackSet(dir);
+        var spec = new NifSpec(NifEnv.NifXml());
+        const string Archive = "Resource/Model/Effect";
+
+        var flare = packs.List(Archive).FirstOrDefault(e => e.EndsWith("eff_item_ride_50600290_r_firecracker_bflare.nif", StringComparison.OrdinalIgnoreCase));
+        Assert.That(flare, Is.Not.Null, "the firecracker flare nif");
+        var nif = NifFile.Load(spec, packs.Read(Archive, flare));
+        var (first, anyLoops) = FirstAndLooping(nif);
+        Assert.That(first == 2 && anyLoops, Is.True, $"{flare}: the first controller clamps and another one loops");
+        var anim = KfAnimation.FromControllers(nif);
+        Assert.That(anim.Cycle, Is.EqualTo(2), $"{flare}: the effect clip clamps");
+        double d = anim.Duration;
+        double Play(double t) => anim.Cycle == 0 ? t % d : Math.Min(t, d);
+        Assert.That(anim.Channels.TryGetValue("Sphere01", out var ch), Is.True, "Sphere01 has a channel");
+        double Gap(double x, double y) => Math.Max(Math.Max(ch.T != null ? Distance(ch.T(x), ch.T(y)) : 0,
+            ch.R != null ? (1 - Math.Abs(ch.R(x).Dot(ch.R(y)))) * 1e3 : 0), ch.S != null ? Math.Abs(ch.S(x) - ch.S(y)) : 0);
+        double moves = Enumerable.Range(0, 31).Max(i => Gap(0, d * i / 30));
+        Assert.That(moves, Is.GreaterThan(1e-3), "Sphere01 moves within the clip, so a replay would show");
+        Assert.That(Gap(Play(d + 0.2), d), Is.LessThan(1e-6), "Sphere01 holds its end 0.2 s past the clip");
+
+        var table = new EffectTable(packs);
+        var names = EffectLodTests.ModelOnlyEffectXmls(packs, out _, out _);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var mixed = new List<string>(); var replay = new List<string>();
+        foreach (var (name, from) in names)
+            foreach (var p in table.Get(name) ?? new List<EffectPart>())
+            {
+                if (p.Type != "nif" || string.IsNullOrEmpty(p.FilePath)) continue;
+                var entry = p.FilePath.Replace('\\', '/').ToLowerInvariant();
+                if (!seen.Add(entry) || !packs.Exists(Archive, entry)) continue;
+                NifFile n;
+                try { n = NifFile.Load(spec, packs.Read(Archive, entry)); } catch (Exception) { continue; }
+                var (f, loops) = FirstAndLooping(n);
+                if (f != 2 || !loops) continue;
+                mixed.Add($"{entry} ({from})");
+                if (KfAnimation.FromControllers(n)?.Cycle != 2) replay.Add(entry);
+            }
+        TestContext.Out.WriteLine($"{env}: {names.Count} model-only effect xmls, {seen.Count} nifs, {mixed.Count} start with a clamp beside a looping controller: " + string.Join(", ", mixed));
+        Assert.That(replay, Is.Empty, "effect clips that would replay their clamped parts");
+    }
+
+    /// <summary>The cycle of the first transform controller FromControllers keeps (keyed data or a path) and whether any of them
+    /// loops or reverses: the test's own scan, so it does not lean on the code it checks.</summary>
+    static (int first, bool anyLoops) FirstAndLooping(NifFile nif)
+    {
+        var B = nif.Blocks;
+        int first = -1; bool loops = false;
+        foreach (var c in B)
+        {
+            if (c.Type != "NiTransformController" || !c.Has("Target")) continue;
+            long ti = c.Int("Target"), ii = c.IntOr("Interpolator", -1);
+            if (ti < 0 || ii < 0 || string.IsNullOrEmpty(nif.NodeName((int)ti))) continue;
+            var it = B[(int)ii].Type;
+            if (it == "NiTransformInterpolator" ? B[(int)ii].IntOr("Data", -1) < 0 : it != "NiPathInterpolator") continue;
+            int cy = TimeCtl.Of(c).Cycle;
+            if (first < 0) first = cy;
+            if (cy != 2) loops = true;
+        }
+        return (first, loops);
     }
 
     static double Distance(Vec3 a, Vec3 b) { var d = a - b; return Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z); }

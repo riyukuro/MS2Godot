@@ -785,9 +785,10 @@ public sealed class KfAnimation
     }
 
     /// <summary>Cycle type: a KF sequence's own (NiSequenceData "Cycle Type", NiAnimationConstants::CycleType), or for
-    /// <see cref="FromControllers"/> that of the first controller, or loop when it clamps and another one does not: there is
-    /// no clip-wide cycle in Gamebryo (NiTimeController::ComputeScaledTime wraps each controller by its own), so a looping
-    /// controller never stops because a sibling clamps.</summary>
+    /// <see cref="FromControllers"/> that of the first controller. A prop clip (loopWhenAnyLoops) loops instead when its first
+    /// controller clamps and another one does not: there is no clip-wide cycle in Gamebryo
+    /// (NiTimeController::ComputeScaledTime wraps each controller by its own), so a field prop's looping controller never
+    /// stops because a sibling clamps. Effect clips keep the first controller's cycle, so their clamped parts play once.</summary>
     public int Cycle;          // 0 loop, 1 reverse (back and forth), 2 clamp
 
     /// <summary>Block names of transform controller targets that are not NiNodes (rigid meshes).</summary>
@@ -810,7 +811,9 @@ public sealed class KfAnimation
     /// own loop does, and nothing else jumps.
     /// </para>
     /// </summary>
-    public static KfAnimation FromControllers(NifFile nif)
+    /// <param name="loopWhenAnyLoops">A field prop's clip (FieldBuilder): loop it when any controller loops, see <see cref="Cycle"/>.
+    /// Effect and camera clips leave it false and take the first controller's cycle.</param>
+    public static KfAnimation FromControllers(NifFile nif, bool loopWhenAnyLoops = false)
     {
         var B = nif.Blocks;
         var ctrls = new List<(NifStruct c, string target, bool mesh, TimeCtl tc)>();
@@ -831,7 +834,7 @@ public sealed class KfAnimation
         if (ctrls.Count == 0) return null;
         double start = ctrls.Min(x => x.tc.Start), stop = ctrls.Max(x => x.tc.Stop), span = stop - start;
         var anim = new KfAnimation { Name = "controllers" };
-        anim.Cycle = ctrls[0].tc.Cycle == 2 && ctrls.Any(x => x.tc.Cycle != 2) ? 0 : ctrls[0].tc.Cycle;
+        anim.Cycle = loopWhenAnyLoops && ctrls[0].tc.Cycle == 2 && ctrls.Any(x => x.tc.Cycle != 2) ? 0 : ctrls[0].tc.Cycle;
         bool Short(TimeCtl t) => t.Cycle != 2 && t.Stop - t.Start < span - 1e-4;
         int k = anim.Cycle == 0 ? ClipSpans(span, ctrls.Where(x => Short(x.tc)).Select(x => x.tc)) : 1;
         double len = k * span;
