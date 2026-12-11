@@ -12,6 +12,9 @@ namespace Ms2Godot.Net;
 
 public partial class LiveSession
 {
+    /// <summary>The interact objects the walk's interact step used, with the time (ms) of the use.</summary>
+    static readonly System.Collections.Generic.Dictionary<Ms2.Ui.LiveInteractObject, long> interactUsedAt = new();
+
     /// <summary>
     /// MS2_LIVE_COMBAT_STEP with MS2_LIVE_COMBAT_SHOTS=<dir>: one scripted combat run against the live server, with shots and
     /// "live: combat ..." result lines (PASS / FAIL per check). Steps, comma separated, run in the one field entry:
@@ -1528,12 +1531,15 @@ public partial class LiveSession
                 GD.Print($"live: combat quests: field {live.FieldId}, talk npcs {string.Join(" ", live.TalkNpcs.Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, server npcs {string.Join(" ", FieldServerNpcs().Where(Alive).Select(x => x.Row.Id).Distinct().OrderBy(x => x))}, interact objects {string.Join(" ", live.InteractObjects?.All.Select(x => $"{x.RowId}/{x.State}").Distinct() ?? Enumerable.Empty<string>())}");
                 continue;
             }
-            if (step.StartsWith("interact:"))      // interact:<interact id>: the own pc put at the nearest field interact object of that id (no walk), then the action key; the cast and its end are waited for
+            if (step.StartsWith("interact:"))      // interact:<interact id>: the own pc put at the nearest field interact object of that id not used by this step in the last 32 s (no walk), then the action key; the cast and its end are waited for
             {
                 int id = int.Parse(step[9..]);
                 var io = live.InteractObjects;
                 Ms2.Ui.LiveInteractObject o = null;
-                await until(() => live.player != null && (o = io?.All.Where(x => x.RowId == id)
+                // an object this step used in the last 32 s is on its reset (the row's Time.Reset, 30 s at most on the walked
+                // quests): the next nearest one is taken, so the step repeated walks a field's set for a count condition
+                long now = (long)Time.GetTicksMsec();
+                await until(() => live.player != null && (o = io?.All.Where(x => x.RowId == id && !(interactUsedAt.TryGetValue(x, out long at) && now - at < 32000))
                     .OrderBy(x => FieldBuilder.ToGodotPoint(x.Position).DistanceSquaredTo(live.player.GlobalPosition)).FirstOrDefault()) != null, 60 * 20);
                 Check($"{step}: the object in the field ({o?.Name}, state {o?.State})", o != null);
                 if (o == null) continue;
@@ -1544,6 +1550,7 @@ public partial class LiveSession
                 await PressActionKey(frames);
                 await until(() => io.IsCasting || live.InteractSends > sends, 60 * 3);
                 bool started = io.IsCasting || live.InteractSends > sends;
+                interactUsedAt[o] = (long)Time.GetTicksMsec();
                 // the body's animation is sampled every 15 frames while the bar runs: it must not fall back to the idle one before the end
                 // (GitHub issue #76); a shot at the first sample, then every 60 frames
                 int bar = 0, idleInBar = 0;
@@ -4525,6 +4532,15 @@ public partial class LiveSession
                 await frames(90);
                 Check($"the kill counter hid once the combo window passed (shown {kc.Shown})", kc.Shown == 0);
                 Shot("killcount_hidden.png");
+                continue;
+            }
+            if (step == "msgyes")      // msgyes: the shown message box's first button clicked as a player does (a quest dispatch box's go, for one), then 2 s
+            {
+                await until(() => hud.ShownBoxScripted() != null, 60 * 5);
+                var shownBox = hud.ShownBoxScripted();
+                if (shownBox != null) { await frames(60); Ms2Godot.Ui.MessageBoxLayer.Instance?.Click(0); }      // the box fades in; a click before it is drawn is lost
+                GD.Print($"live: combat {step}: {(shownBox != null ? $"box \"{shownBox.Msg}\" pressed" : "no box")}");
+                await frames(120);
                 continue;
             }
             if (step.StartsWith("chat:"))      // chat:<line>: one line (no comma in it) submitted through the chat window as a player types it, then 2 s; a GM account's server commands take their bool options as bare names ("/kill all mob")
