@@ -7595,6 +7595,22 @@ public partial class LiveSession
                         GD.Print($"live: minigames maker: {hud.MinigameState}");
                         Shot("minigames_maker.png");
                         break;
+                    case "makerpick":      // the script picker: "..." shows the Lua Script dialog, a pick sets the label, play sends Ugd
+                        {
+                            Check("minigames: game maker opened", hud.GameMakerOpenScripted()); await frames(90);
+                            var lua = System.IO.Path.Combine(OS.GetUserDataDir(), "makerpick.lua");
+                            System.IO.File.WriteAllText(lua, "print('maker')");
+                            Check("minigames: lua picker shown", hud.GameMakerBrowseScripted()); await frames(60);
+                            Shot("minigames_maker_picker.png");
+                            var label = hud.GameMakerPickScripted(lua); await frames(30);
+                            Check("minigames: picked file on the label", label == "makerpick.lua");
+                            int n0 = live.MinigamePacketsSent;
+                            hud.GameMakerPlayScripted(); await frames(30);
+                            Check("minigames: play sent the script", live.MinigamePacketsSent == n0 + 1 && live.LastMinigameOut.Contains("Ugd"));
+                            GD.Print($"live: minigames makerpick: label {label}; sent {live.MinigamePacketsSent - n0} last {live.LastMinigameOut}");
+                            Shot("minigames_maker_picked.png");
+                        }
+                        break;
                     case "pvp":
                         Check("minigames: ugc pvp control opened", hud.UgcPvpScripted(1)); await frames(150);
                         GD.Print($"live: minigames pvp: {hud.MinigameState}");

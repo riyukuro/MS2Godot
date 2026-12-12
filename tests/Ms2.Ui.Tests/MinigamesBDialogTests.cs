@@ -32,6 +32,10 @@ public class MinigamesBDialogTests
         yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
     }
 
+    /// <summary>A MouseEvent.CLICK on a movie button (the game maker's buttons listen for it, not buttonClick).</summary>
+    static void MouseClick(UiHost h, object button) =>
+        h.Invoke(button, "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
+
     static byte[] Bytes(IOutPacket p) { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return w.ToArray(); }
 
     static UiHost Load(UiController c, out UiModel model)
@@ -111,15 +115,26 @@ public class MinigamesBDialogTests
             ChooseFile = done => done(("/x/a.lua", "a.lua")),
             ReadFile = path => path == "/x/a.lua" ? "print(1)" : null,
         };
-        Load(c, out _);
-        Assert.That(c.OnCallback("OnPlay", Array.Empty<object>()), Is.True);
+        var h = Load(c, out _);
+        var label = h.Child("m_labelTitle");
+        Assert.That(h.Get(label, "text")?.ToString(), Is.EqualTo("No Project"));
+        MouseClick(h, h.Child("m_buttonPlay"));
         Assert.That(sent, Is.Empty, "no file picked: nothing to play");
-        c.OnCallback("OnOpen", Array.Empty<object>());
+        // the movie's buttons (GameMakerMainDialog.onClickOpen/onClickPlay/onClickExecute) call OnOpen, OnPlay and OnExecute
+        // with the command input's text, which the movie then clears; OnOpen's pick goes to setLabel (uigamemakermaindialog.cpp:66-73)
+        MouseClick(h, h.Child("m_buttonOpen"));
         Assert.That(c.Path, Is.EqualTo("/x/a.lua"));
-        c.OnCallback("OnPlay", Array.Empty<object>());
-        c.OnCallback("OnExecute", new object[] { "cmd" });
-        Assert.That(sent, Has.Count.EqualTo(2));
+        Assert.That(h.Get(label, "text")?.ToString(), Is.EqualTo("a.lua"));
+        MouseClick(h, h.Child("m_buttonPlay"));
+        var input = h.Child("m_inputCommand");
+        h.Set(input, "text", "cmd");
+        MouseClick(h, h.Child("m_buttonExecute"));
+        Assert.That(h.Get(input, "text")?.ToString(), Is.EqualTo(""));
+        MouseClick(h, h.Child("m_buttonExecute"));
+        Assert.That(sent, Has.Count.EqualTo(2), "an empty command is not sent");
         Assert.That(sent[0], Is.Not.EqualTo(sent[1]));
+        Assert.That(sent[1], Is.EqualTo(Bytes(new UgdScriptRequest("cmd"))));
+        Assert.That(h.RT.Errors, Is.Empty);
     }
 
     [TestCaseSource(nameof(Sets))]

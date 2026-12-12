@@ -216,7 +216,11 @@ public partial class HudScene
         };
     }
 
-    /// <summary>The "Lua Script" open dialog (GameMakerMainDialogController.Filter).</summary>
+    FileDialog luaPicker;   // the shown "Lua Script" dialog, for the live step
+
+    /// <summary>The "Lua Script" open dialog (GameMakerMainDialogController.Filter). The client builds a CFileDialog with
+    /// bOpenFileDialog 0 (a save-style box that also takes a name of no file, which OnPlay then cannot open); this one is an open
+    /// box, so only a script that exists can be kept: OnPlay reads the kept path.</summary>
     void ChooseLuaFile(Action<(string Path, string FileName)?> done)
     {
         var d = new FileDialog
@@ -234,6 +238,8 @@ public partial class HudScene
         }
         d.FileSelected += p => Answer((p, System.IO.Path.GetFileName(p)));
         d.Canceled += () => Answer(null);
+        d.TreeExiting += () => { if (luaPicker == d) luaPicker = null; };
+        luaPicker = d;
         AddChild(d);
         d.PopupCentered(new Vector2I(720, 480));
     }
@@ -311,6 +317,28 @@ public partial class HudScene
     internal bool BlueMarbleOpenScripted() => OpenMinigameDialog("BlueMarbleGameDialog") != 0;
     internal bool CardReverseOpenScripted() => OpenMinigameDialog("CardReverseGameDialog") != 0;
     internal bool GameMakerOpenScripted() => OpenMinigameDialog("GameMakerMainDialog") != 0;
+
+    /// <summary>The movie's "..." button (onClickOpen -> OnOpen): true when the Lua Script dialog is shown.</summary>
+    internal bool GameMakerBrowseScripted()
+    {
+        if (!GameMakerOpen || gameMaker.Host is not { } h) return false;
+        GameMakerClick(h, "m_buttonOpen");
+        return luaPicker is { Visible: true };
+    }
+
+    /// <summary>Picks <paramref name="file"/> in the shown Lua Script dialog, then reads the movie's project label.</summary>
+    internal string GameMakerPickScripted(string file)
+    {
+        if (luaPicker is not { } d || gameMaker?.Host is not { } h) return null;
+        d.EmitSignal(FileDialog.SignalName.FileSelected, file);
+        return h.Get(h.Child("m_labelTitle"), "text")?.ToString();
+    }
+
+    /// <summary>The movie's play button (onClickPlay -> OnPlay).</summary>
+    internal void GameMakerPlayScripted() { if (GameMakerOpen && gameMaker.Host is { } h) GameMakerClick(h, "m_buttonPlay"); }
+
+    static void GameMakerClick(Ms2.Ui.UiHost h, string button) =>
+        h.Invoke(h.Child(button), "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
     internal bool ArcadeMainOpenScripted() { ToggleArcadeMain(); return ArcadeMainOpen; }
     internal bool ArcadeSelectGameScripted(int index) { if (!ArcadeMainOpen) return false; arcadeMain.OnGameButton(index); return true; }
     internal string ArcadeBoardSummaryScripted()
