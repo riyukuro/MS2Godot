@@ -30,7 +30,7 @@ namespace Ms2Godot.World;
 /// actor: a region's spawn or insert does not make a nif or soundEvent part out of view of the owner's kind, and a spawn
 /// that made no part fails, so its point waits (<see cref="RegionSkillObject.UpdateEffects"/>).
 /// </summary>
-public partial class RegionSkills : Node3D, IRegionSkillEffects
+public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
 {
     const string EffectArchive = "Resource/Model/Effect";
     readonly PackSet packs;
@@ -309,6 +309,9 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects
         kept[h] = nodes;
         return h;
     }
+
+    Node3D ITailEffects.LinkRoot => this;
+    int ITailEffects.SpawnOn(string effect, Node3D actor, int casterKind) => SpawnOn(effect, actor, casterKind);
 
     static readonly Xform Identity = new(new Vec3(0, 0, 0), new double[] { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, 1);
 

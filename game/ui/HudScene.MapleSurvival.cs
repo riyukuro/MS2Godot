@@ -24,6 +24,8 @@ public partial class HudScene
     MapleSurvivalSkinDialogController mapleSurvivalSkin;   // the skin window's C++ side (0x4fc3), kept between opens
     MovieDialog mapleSurvivalSkinMovie;
     AvatarView mapleSurvivalSkinView;                     // the skin window's preview avatar, from its render target load until the unload
+    /// <summary>The skin window's preview avatar (for the checks); null while none is made.</summary>
+    public AvatarView MapleSurvivalSkinView => mapleSurvivalSkinView;
     MapleSurvivalBuyBundleDialogController mapleSurvivalBuyBundle;   // the buy bundle window (0x4fc2) while its movie is up
     MovieDialog mapleSurvivalBuyBundleMovie;
     Action unwatchMapleSurvivalBuyBundle;
@@ -216,6 +218,18 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
+    /// <summary>OnItemSelect's preview on the window avatar: category 0 the tail row, 1 the mount item (ShowRidee with the
+    /// item's ridee row), 2 the glider item (its glide row).</summary>
+    void PreviewMapleSurvivalSkin(int category, int value)
+    {
+        if (mapleSurvivalSkinView is not { } view) return;
+        if (category == 0) { view.PreviewSkinTail(value); return; }
+        var item = hudModel?.Tables?.Items?.Get(value);
+        if (category == 1) view.PreviewSkinRide(value, item?.IsRideItem == true, item?.RideeId ?? 0);
+        else if (category == 2 && item != null)
+            view.PreviewSkinGlide((slotGlides ??= Ms2.Ui.Skills.GlideDataTable.Shared(assets.Packs)).Find(item.GlideItemId));
+    }
+
     void FreeMapleSurvivalSkinMovie()
     {
         mapleSurvivalSkinView?.QueueFree();
@@ -245,8 +259,8 @@ public partial class HudScene
                 SkinDescription = id => hudModel?.Tables?.MapleSurvivalSkinDescription(id) ?? "",
                 HasLocalPlayer = () => GetTree().GetFirstNodeInGroup(Player.Group) is Player,
                 RotateLimit = avatarLimit ??= AvatarRotateLimit.FromConstants(assets.Packs),
-                // OnItemSelect's tail / mount / glider preview on the window's avatar: no window avatar rides or glides yet
-                PreviewSkin = (cat, value) => NotApplied.Print($"Mushking skin preview (category {cat}, value {value}) on the window avatar is not ported (STILL-OPEN)"),
+                StopTail = () => mapleSurvivalSkinView?.StopSkinTail(),
+                PreviewSkin = PreviewMapleSurvivalSkin,
             };
             made.Unloaded += () => { if (mapleSurvivalSkin == made) FreeMapleSurvivalSkinMovie(); };
         }

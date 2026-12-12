@@ -192,6 +192,7 @@ public sealed partial class AvatarView : Node
                 old?.QueueFree();
                 Turn();
                 if (currentPose != 0) ApplyPose(currentPose);
+                ReapplySkinPreview();
             }
             catch (Exception ex) { GD.PushWarning("avatar view: refresh: " + ex.Message); }
         }).CallDeferred();
@@ -258,6 +259,7 @@ public sealed partial class AvatarView : Node
         var g = control.GodotRotation();
         var r = new Basis(new Vector3((float)g[0], (float)g[3], (float)g[6]), new Vector3((float)g[1], (float)g[4], (float)g[7]),
                           new Vector3((float)g[2], (float)g[5], (float)g[8]));
+        if (TurnMount(r)) return;   // riding: the drag turns the mount (UIAvatarPC::vfunc_23 is the ridee)
         var p = new Vector3(0, pivot, 0);
         if (modelScale != 1f) r = r.Scaled(new Vector3(modelScale, modelScale, modelScale));
         copy.Transform = new Transform3D(r, p * modelScale - r * p);
@@ -401,6 +403,7 @@ public sealed partial class AvatarView : Node
     public override void _Process(double delta)
     {
         if (camera != null && zoom.Update((float)delta)) Place();
+        TickSkinPreview();
         if (emotion == null && face == null) return;
         clock += delta * 1000;
         face?.Tick(Ms);                // the face before the states, as PCBase::vfunc_53
@@ -411,6 +414,7 @@ public sealed partial class AvatarView : Node
     public override void _ExitTree()
     {
         if (me != null) { me.Changed -= Redress; me = null; }
+        EndSkinPreview();
         if (control == null) return;
         control.Turned -= Turn;
         control.Zoom -= StartZoom;

@@ -105,6 +105,30 @@ public class TailEffectTests
     }
 
     [Test]
+    public void ARowChangeRemakesTheWantedLinksFromTheNewRowAndNoRowKeepsTheOld()
+    {
+        // FUN_140ad0120 (taileffectobject.cpp:394-403), what the window avatar's tail preview runs after SetCount
+        var links = new Links();
+        var t = new TailEffectChain(links, Row);
+        t.SetCount(2);
+        t.Update(At(0, 0));
+        links.Log.Clear();
+        Assert.That(t.SetData(null, At(0, 0)), Is.False);
+        Assert.That((t.Data, t.LinkCount, links.Log.Count), Is.EqualTo((Row, 2, 0)), "no row: the old row and links stay");
+        var other = new TailEffectData { Id = 1002, EffectPath = "other.xml", Distance = 20f, Speed = 0.5f };
+        t.SetCount(3);
+        Assert.That(t.SetData(other, At(0, 0, 0f, 2f)), Is.True);
+        Assert.That(t.Data, Is.SameAs(other));
+        Assert.That(t.LinkCount, Is.EqualTo(3), "the wanted count at once, no Update needed");
+        Assert.That(links.Log, Is.EqualTo(new[]
+        {
+            "stop 2", "insert end.xml 0 60 0 1", "stop 1", "insert end.xml 0 30 0 1",
+            "spawn other.xml 9 True 0 40 0", "alpha 3 1", "spawn other.xml 9 True 0 80 0", "alpha 4 1",
+            "spawn other.xml 9 True 0 120 0", "alpha 5 1",
+        }), "the old links end with the old row's end effect, the new ones stand the new row's spacing apart");
+    }
+
+    [Test]
     public void TheCountIsClampedAndAShrinkPlaysTheEndEffectWhereTheLinksStood()
     {
         var links = new Links();

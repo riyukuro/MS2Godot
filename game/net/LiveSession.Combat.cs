@@ -12,6 +12,10 @@ namespace Ms2Godot.Net;
 
 public partial class LiveSession
 {
+    /// <summary>The survskin step's category order: the tail, the glide on foot, then the mount (a glide pick while riding
+    /// shows nothing new).</summary>
+    static readonly int[] SurvSkinOrder = { 0, 2, 1 };
+
     /// <summary>
     /// MS2_LIVE_COMBAT_STEP with MS2_LIVE_COMBAT_SHOTS=<dir>: one scripted combat run against the live server, with shots and
     /// "live: combat ..." result lines (PASS / FAIL per check). Steps, comma separated, run in the one field entry:
@@ -880,6 +884,50 @@ public partial class LiveSession
             {
                 Check($"the {step[8..]} window opens", hud.OpenWindowScripted(step[8..]));
                 await frames(90);
+                continue;
+            }
+            if (step == "survskin")      // the Royale pass window, its "+" on the tail slot: the skin window lists the table's tail skins
+            {
+                Check("the Royale skin window opens", hud.OpenWindowScripted("survskin"));
+                await frames(120);
+                var sk = hud.MapleSurvivalSkin;
+                GD.Print($"live: combat survskin: {(sk == null ? "closed" : $"slot {sk.Slot} category {sk.SelectedCategory()} skins [{string.Join(' ', sk.Ids)}]")}");
+                Check("the skin window lists skins", sk is { Ids.Count: > 0 });
+                Shot("survskin.png");
+                // a row pick per category on the window's avatar: the tail, the glide (on foot), then the mount
+                foreach (int c in SurvSkinOrder)
+                {
+                    if (hud.MapleSurvivalSkin is not { } w) break;
+                    w.SetSlot(c);
+                    await frames(30);
+                    if (w.Ids.Count == 0) { GD.Print($"live: combat survskin: category {c} owns nothing"); continue; }
+                    var list = w.Host.Child("m_items");
+                    w.Host.Set(list, "selectedIndex", 0);
+                    w.Host.Invoke(list, "validateNow");
+                    await frames(150);
+                    var av = hud.MapleSurvivalSkinView;
+                    GD.Print($"live: combat survskin: category {c} skin {w.Ids[0]}: tail row {av?.TailRow} links {av?.TailLinkCount}"
+                        + $" mount {(av?.MountModel == null ? "none" : av.MountModel.Name)} ride item {av?.SkinPreview?.RideItem}"
+                        + $" glide {av?.SkinPreview?.Gliding?.Id} effects {av?.Effects?.Spawned}");
+                    Check($"the skin window previews category {c}", c switch
+                    {
+                        0 => av is { TailLinkCount: > 0 },
+                        1 => av?.MountModel != null,
+                        _ => av?.SkinPreview?.Gliding != null,
+                    });
+                    Shot($"survskin_c{c}.png");
+                }
+                continue;
+            }
+            if (step == "survbundle")    // the Royale pass window's buy while a pass bundle event runs: the buy bundle window
+            {
+                Check("the Royale pass window opens", hud.OpenWindowScripted("survpass"));
+                await frames(120);
+                GD.Print($"live: combat survbundle: bundle {(live.MapleSurvivalPassBundle.Get(out long plain, out long price, out int bonus) ? $"{plain} {price} item {bonus}" : "none")}");
+                hud.MapleSurvivalPass?.OnBuyPaidPass();
+                await frames(150);
+                Check("the buy bundle window opens", hud.MapleSurvivalBuyBundle != null);
+                Shot("survbundle.png");
                 continue;
             }
             if (step == "rankingboards" || step.StartsWith("rankingboard:"))

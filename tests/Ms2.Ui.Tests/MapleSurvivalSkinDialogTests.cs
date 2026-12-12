@@ -46,7 +46,9 @@ public class MapleSurvivalSkinDialogTests
         public UiModel Model;
         public readonly List<IOutPacket> Sent = new();
         public readonly List<string> Notices = new();
+        /// <summary>The avatar calls in order: (-1, 0) the tail stop, else (category, value1) a preview.</summary>
         public readonly List<(int Cat, int Value)> Previews = new();
+        public bool TableGone;
         public object Find(string n, object parent = null) => Host.Child(n, parent);
         public void Click(object button) => Host.Invoke(button, "dispatchEvent", Host.RT.Construct(Host.RT.GetClass("scaleform.clik.events.ButtonEvent"), new object[] { "buttonClick" }));
         public byte[][] SentBytes => Sent.Select(Bytes).ToArray();
@@ -74,11 +76,12 @@ public class MapleSurvivalSkinDialogTests
         {
             CommonByKey = r.Common,
             SystemNotice = r.Notices.Add,
-            Table = () => r.Model.Tables.MapleSurvival,
+            Table = () => r.TableGone ? null : r.Model.Tables.MapleSurvival,
             SkinName = r.Model.Tables.MapleSurvivalSkinName,
             SkinDescription = r.Model.Tables.MapleSurvivalSkinDescription,
             HasLocalPlayer = () => localPlayer,
             PreviewSkin = (cat, v) => r.Previews.Add((cat, v)),
+            StopTail = () => r.Previews.Add((-1, 0)),
         };
         c.SetSlot(slot);
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000);
@@ -110,9 +113,15 @@ public class MapleSurvivalSkinDialogTests
         Assert.That(r.C.SelectedCategory(), Is.EqualTo(1));
         var dp = r.Host.Get(bar, "dataProvider");
         Assert.That(Rt.ToInt32(r.Host.Get(dp, "length")), Is.EqualTo(3));
+        // the three names are stringcommon rows of feature SurvivalContents03: the common table keeps them only while that feature
+        // is on in the data (CommonString::LoadCommon's row check), so a data set with it off shows three unnamed tabs
+        bool named = FeatureElements.IsAvailable(Data().Packs, "", "SurvivalContents03");
         for (int i = 0; i < 3; i++)
-            Assert.That(Rt.ToString(r.Host.Get(r.Host.Invoke(dp, "requestItemAt", i), "label")),
-                Is.EqualTo(r.Common("s_maple_survival_ui_skin_category" + (i + 1))));
+        {
+            string label = Rt.ToString(r.Host.Get(r.Host.Invoke(dp, "requestItemAt", i), "label"));
+            Assert.That(label, Is.EqualTo(r.Common("s_maple_survival_ui_skin_category" + (i + 1))));
+            Assert.That(label != "", Is.EqualTo(named), $"category {i}: a name exactly while the feature is on");
+        }
         Assert.That(r.C.Avatar, Is.Not.Null, "the preview avatar is made at load");
         Assert.That(Open(0, localPlayer: false).C.Avatar, Is.Null, "no local player: no avatar");
         // the "+" of another slot on the open window moves the bar
@@ -147,9 +156,15 @@ public class MapleSurvivalSkinDialogTests
             Assert.That(Rt.ToBoolean(r.Host.Get(row0, "active")), Is.False);
             Assert.That(Rt.ToBoolean(r.Host.Get(r.RowAt(1), "active")), Is.True);
             Assert.That(Rt.ToInt32(r.Host.Get(r.Items, "selectedIndex")), Is.EqualTo(-1));
-            // a pick previews the skin's value1 on the avatar
+            // a pick stops the tail, then previews the skin's value1 on the avatar
             r.Pick(0);
-            Assert.That(r.Previews, Is.EqualTo(new[] { (cat, t.Skins[a].Value1) }));
+            Assert.That(r.Previews, Is.EqualTo(new[] { (-1, 0), (cat, t.Skins[a].Value1) }));
+            // the stop comes before the skin lookup: a skin the table no longer has still stops the tail, and shows nothing
+            r.Previews.Clear();
+            r.TableGone = true;
+            r.Pick(1);
+            Assert.That(r.Previews, Is.EqualTo(new[] { (-1, 0) }));
+            r.TableGone = false;
             // another category: that slot owns nothing
             r.Host.Set(r.Find("m_category"), "selectedIndex", (cat + 1) % 3);
             Assert.That((r.C.Slot, r.RowCount), Is.EqualTo(((cat + 1) % 3, 0)));

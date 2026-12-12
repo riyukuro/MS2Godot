@@ -5,6 +5,20 @@ using Ms2.Ui.Skills;
 
 namespace Ms2Godot.Net;
 
+/// <summary>The effect service a tail's links play on: the field's (<see cref="World.RegionSkills"/>) or a window avatar's
+/// (<see cref="Ui.WindowEffects"/>, the Mushking skin preview).</summary>
+public interface ITailEffects
+{
+    /// <summary>GetLeastLoadedRoot: the node a link's node goes under.</summary>
+    Node3D LinkRoot { get; }
+    /// <summary>FUN_1411a49c0 with the link's node as the actor: the kept effect's handle, 0 when nothing spawned.</summary>
+    int SpawnOn(string effect, Node3D actor, int casterKind);
+    void SetVisible(int handle, bool visible);
+    void FadeOut(int handle, float seconds);
+    /// <summary>InsertEffect at a place, owned by nothing.</summary>
+    void Insert(string effect, Xform at, bool always, int randomIndex, int casterKind);
+}
+
 /// <summary>
 /// A PC's tails from its additional effects (PC::m_mapTail1280, <see cref="BuffTailSet"/>) with their links on the field's
 /// effect service: each link a node under the world effect root (the RegionSkills node) holding its kept effect
@@ -17,7 +31,7 @@ namespace Ms2Godot.Net;
 public sealed class PcTails : ITailLinks
 {
     readonly RemoteLayer layer;
-    readonly World.RegionSkills directFx;
+    readonly ITailEffects directFx;
     readonly int casterKind;
     public readonly BuffTailSet Set;
     readonly Dictionary<int, (Node3D Node, int Handle)> links = new();
@@ -30,8 +44,9 @@ public sealed class PcTails : ITailLinks
         Set = new BuffTailSet(this, table.Find);
     }
 
-    /// <summary>Direct effect-service constructor for scene checks without a network layer.</summary>
-    internal PcTails(World.RegionSkills fx, int casterKind, TailEffectTable table)
+    /// <summary>Direct effect-service constructor: scene checks without a network layer, and a window avatar's links (no
+    /// buff tails then, <see cref="Set"/> stays empty).</summary>
+    internal PcTails(ITailEffects fx, int casterKind, TailEffectTable table)
     {
         directFx = fx;
         this.casterKind = casterKind;
@@ -43,7 +58,7 @@ public sealed class PcTails : ITailLinks
     /// <summary>A link's node (for the checks); null for none.</summary>
     public Node3D LinkNode(int link) => links.TryGetValue(link, out var l) ? l.Node : null;
 
-    World.RegionSkills Fx => directFx != null && GodotObject.IsInstanceValid(directFx) ? directFx
+    ITailEffects Fx => directFx is GodotObject d && GodotObject.IsInstanceValid(d) ? directFx
         : layer != null && GodotObject.IsInstanceValid(layer) ? layer.EffectService : null;
 
     /// <summary>PC::Update's loop (pc.cpp:4480-4484) with the owner at <paramref name="visual"/>.</summary>
@@ -66,7 +81,7 @@ public sealed class PcTails : ITailLinks
         int h = 0;
         if (fx != null)
         {
-            fx.AddChild(node);
+            fx.LinkRoot.AddChild(node);
             // Place before SpawnOn so EffectSkipMgr::IsOutOfView @0x1411b86e0 and sound events see the link's position, not (0, 0, 0)
             node.GlobalTransform = new Transform3D(new Basis(Vector3.Up, turn).Scaled(new Vector3(scale, scale, scale)), new Vector3(at.X, at.Z, -at.Y));
             h = fx.SpawnOn(effect, node, casterKind);

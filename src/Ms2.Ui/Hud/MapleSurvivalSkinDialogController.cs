@@ -11,10 +11,9 @@ namespace Ms2.Ui.Hud;
 /// categories (tail, riding, gliding: the manager's three skin slots), the owned unexpired skins of the picked one in a 60x60 tile
 /// list (the equipped one marked "active"), a tooltip per skin (its name, description and end time), put on (mode 8 with the skin)
 /// and take off (mode 8 with 0), and a copy of the local player in m_skinPreview with the Mushking shrink effect.
-/// <para>The preview avatar is the host's (<see cref="Avatar"/> takes the mouse turn and zoom). STILL-OPEN: the row preview of
-/// OnItemSelect (GMS 0x7a5440): a tail effect (UIAvatarPC FUN_1418bd150), a mount (FUN_1418bd050) or a glider on the window's
-/// avatar; no window avatar rides or glides here yet (the skill preview window plays emotions only), so a row click selects it
-/// and nothing more.</para>
+/// <para>The preview avatar is the host's (<see cref="Avatar"/> takes the mouse turn and zoom). A row pick stops the avatar's
+/// tail (<see cref="StopTail"/>) and then shows the skin on it (<see cref="PreviewSkin"/>: a tail effect, a mount or a glide,
+/// <see cref="AvatarSkinPreview"/>).</para>
 /// </summary>
 public sealed class MapleSurvivalSkinDialogController : UiController
 {
@@ -51,6 +50,8 @@ public sealed class MapleSurvivalSkinDialogController : UiController
 
     /// <summary>The row preview of OnItemSelect on the avatar: (category, value1).</summary>
     public Action<int, int> PreviewSkin;
+    /// <summary>FUN_141663ea0 on the avatar's PC: its tail stopped, on every pick that names a row (before the skin lookup).</summary>
+    public Action StopTail;
 
     /// <summary>The preview avatar's turn and zoom (UIAvatarBase::vfunc_27); null while no avatar is made.</summary>
     public AvatarControl Avatar { get; private set; }
@@ -188,12 +189,15 @@ public sealed class MapleSurvivalSkinDialogController : UiController
     int SelectedRow() => items == null ? -1 : Rt.ToInt32(Host.Get(items, "selectedIndex"));
 
     /// <summary>OnItemSelect (GMS 0x7a5440): the picked row's skin on the avatar: <see cref="PreviewSkin"/> with the category and the
-    /// skin's value1 (the tail id, the mount item or the glider item). STILL-OPEN (see the class): the host's preview itself.</summary>
+    /// skin's value1 (the tail id, the mount item or the glider item), after <see cref="StopTail"/> (the restore's
+    /// maplesurvivalskindialog.cpp:250-288: the tail stop comes before the table lookup, so a skin the table lacks still stops
+    /// it).</summary>
     void OnItemSelect()
     {
         if (!Loaded || Avatar == null) return;
         int cat = SelectedCategory(), row = SelectedRow();
         if (cat < 0 || row < 0 || row >= ids.Count || ids[row] == 0) return;
+        StopTail?.Invoke();
         if (Table()?.Skins is not { } skins || !skins.TryGetValue(ids[row], out var info)) return;
         PreviewSkin?.Invoke(cat, info.Value1);
     }

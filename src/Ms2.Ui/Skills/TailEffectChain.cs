@@ -45,9 +45,11 @@ public readonly record struct TailOwner(int ObjectId, Vector3 Position, float Tu
 ///   node after that): a link farther than spacing + 1 steps (length - spacing) / spacing * speed toward it, turned to face it
 ///   (FUN_140a0b080's z: atan2 of the gap plus 90 degrees, as FromEulerAnglesXYZ(0, 0, -z)), at the owner's scale. The step
 ///   is per frame, not per second, as the client's is.
+/// - The PC's default tail (PC ctor's TailEffectDefaultID 101, pc.cpp:734-737) gets a count and a row only on the window
+///   avatar (AvatarPC::FUN_1409f4cf0's SetTailEffect, avatarpc.cpp:603-608, the Mushking skin preview; <see cref="SetData"/>);
+///   a field PC's keeps count 0, so no field PC has links of it.
 /// STILL-OPEN: the class 0x6200044 owner's branch (links under the owner's own root, never moved) is not taken: no tail is
-/// made for that class here. The PC's default tail (PC ctor's TailEffectDefaultID 101, PC::SetTailEffect from
-/// AvatarPC, avatarpc.cpp:607) is not ported.
+/// made for that class here.
 /// </summary>
 public sealed class TailEffectChain
 {
@@ -76,6 +78,23 @@ public sealed class TailEffectChain
 
     /// <summary>SetCount @0x140ad00e0.</summary>
     public void SetCount(int n) => count = Math.Clamp(n, 0, 30);
+
+    /// <summary>The row the links are made of now.</summary>
+    public TailEffectData Data => data;
+
+    /// <summary>
+    /// FUN_140ad0120 @0x140ad0120 (taileffectobject.cpp:394-403), the row change PC::SetTailEffect makes after SetCount: nothing
+    /// without a row (the old row and links stay, false); else every link removed (FUN_140acf7b0, each with its end effect),
+    /// the new row kept and the wanted count of links made from it at once (FUN_140acee90 each, from <paramref name="owner"/>).
+    /// </summary>
+    public bool SetData(TailEffectData row, in TailOwner owner)
+    {
+        if (row == null) return false;
+        RemoveAll();
+        data = row;
+        for (int i = 0; i < count; i++) Append(owner);
+        return true;
+    }
 
     /// <summary>FUN_140ad01d0 @0x140ad01d0: the count 0 and every link removed.</summary>
     public void Clear()
