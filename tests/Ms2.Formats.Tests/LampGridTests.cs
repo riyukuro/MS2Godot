@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Ms2.Formats.Model;
 using Ms2.Formats.World;
@@ -286,6 +287,23 @@ public class LampGridTests
         // the cells take it wherever either lens's light reaches: the cell under the green lens names it
         var under = LampGrid.YUp(greenAt);
         Assert.That(g.CellAt(under.X, under.Z), Does.Contain(1));
+        // the housing behind the lenses (y 0 to 40, wide and tall round them) shuts in each lens's raster light as seen
+        // from that lens: nothing behind it, the ground in front as without it
+        var housing = Box(100, 0, 200, 300, 40, 420);
+        var housed = NightLamps.GlowCycle.Of(cycle.Parts.Select(p => p with { Sight = LampGrid.Sight(p.At, housing) }).ToArray(), false);
+        var hg = LampGrid.Build(new() { Lamp(0), signal with { Cycle = housed } });
+        Assert.That(hg.Shut, Is.EqualTo(1), "the signal is shut in by its housing");
+        Vec3 behind = LampGrid.YUp(new Vec3(200, 150, 330)), facing = LampGrid.YUp(new Vec3(0, -1, 0));
+        Vec3 front = LampGrid.YUp(new Vec3(200, -150, 330)), back = LampGrid.YUp(new Vec3(0, 1, 0));
+        Assert.That(LampGrid.At(g.Lights[1], behind, facing).R, Is.GreaterThan(0), "without the housing's sight: light behind it");
+        Assert.That(LampGrid.At(hg.Lights[1], behind, facing).R, Is.Zero, "red time: none behind the housing");
+        Assert.That(LampGrid.At(hg.Lights[1], front, back).R, Is.EqualTo(LampGrid.At(g.Lights[1], front, back).R).Within(1e-6),
+            "red time: the ground in front as without it");
+        Span<float> seen = stackalloc float[4];
+        Assert.That(hg.LensAt(1, 2f, out lens, out _, seen), Is.True);
+        var greenLit = hg.Lights[1] with { At = lens, V0 = seen[0], Vx = seen[1], Vy = seen[2], Vz = seen[3] };
+        Assert.That(seen[0], Is.EqualTo(housed.Parts[1].Sight[0]), "green time: the green lens's sight");
+        Assert.That(LampGrid.At(greenLit, behind, facing).G, Is.Zero, "green time: none behind the housing");
         // the tracer's light is moved there by the same call, and nothing else places it
         string lights = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "FieldLights.cs"));
         foreach (var line in new[]
@@ -294,9 +312,54 @@ public class LampGridTests
             "var at = LampGrid.YUp(lens);",
             "node.GlobalPosition = new Vector3(place.X, place.Y, place.Z);",
             "node.LightSize = size;",
-            "if (grid.LensAt(i, time, out var at, out float size)) now = now with { At = at, Size = size };",
+            "if (grid.LensAt(i, time, out var at, out float size, v))",
+            "now = now with { At = at, Size = size, V0 = v[0], Vx = v[1], Vy = v[2], Vz = v[3] };",
+            "lampTable.SetPixel(i, 2, new Color(now.V0, now.Vx, now.Vy, now.Vz));",
         })
             Assert.That(lights, Does.Contain(FieldLightShaderMirrorTests.Flat(line)), line);
+    }
+
+    /// <summary>Where a cycling object's lit part's light stands (<see cref="NightLamps.GlowCycle.Lens"/>): a closed part (a
+    /// cube at the model's centre, its normals cancelling) keeps it at its centre; an open lens pushes it out past its
+    /// surface, away from the housing.</summary>
+    [Test]
+    public void AClosedLitPartKeepsItsLightAtItsCentre()
+    {
+        var centre = new Vec3(50, 20, 300);
+        var cube = Box(40, 10, 290, 60, 30, 310);
+        Assert.That(NightLamps.GlowCycle.Lens(cube, centre, 10f, centre, out bool open), Is.EqualTo(centre));
+        Assert.That(open, Is.False, "closed");
+        // the cube's front face alone (facing -y), the housing behind it (+y): pushed out to the front by the face plus the size
+        var lens = new List<float>();
+        for (int i = 0; i + 8 < cube.Length; i += 9)
+            if (cube[i + 1] == 10 && cube[i + 4] == 10 && cube[i + 7] == 10) lens.AddRange(cube.Skip(i).Take(9));
+        Assert.That(lens, Has.Count.EqualTo(18));
+        var at = NightLamps.GlowCycle.Lens(lens.ToArray(), centre, 10f, new Vec3(50, 100, 300), out open);
+        Assert.That(open, Is.True, "open");
+        Assert.That(at.X, Is.EqualTo(50).Within(1e-6));
+        Assert.That(at.Y, Is.EqualTo(0).Within(1e-6), "the centre's y 20, less the face's 10 in front of it and the size's 10");
+        Assert.That(at.Z, Is.EqualTo(300).Within(1e-6));
+    }
+
+    // a closed box (field z-up, nine floats a triangle), every face wound outward
+    static float[] Box(double x0, double y0, double z0, double x1, double y1, double z1)
+    {
+        var t = new List<float>();
+        var mid = new Vec3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        void Tri(Vec3 a, Vec3 b, Vec3 c)
+        {
+            var u = b - a; var v = c - a;
+            var n = new Vec3(u.Y * v.Z - u.Z * v.Y, u.Z * v.X - u.X * v.Z, u.X * v.Y - u.Y * v.X);
+            var o = (a + b + c) * (1.0 / 3) - mid;
+            foreach (var p in n.X * o.X + n.Y * o.Y + n.Z * o.Z >= 0 ? new[] { a, b, c } : new[] { a, c, b })
+            { t.Add((float)p.X); t.Add((float)p.Y); t.Add((float)p.Z); }
+        }
+        void Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d) { Tri(a, b, c); Tri(a, c, d); }
+        Vec3 P(int i, int j, int k) => new(i == 0 ? x0 : x1, j == 0 ? y0 : y1, k == 0 ? z0 : z1);
+        Quad(P(0, 0, 0), P(0, 1, 0), P(0, 1, 1), P(0, 0, 1)); Quad(P(1, 0, 0), P(1, 1, 0), P(1, 1, 1), P(1, 0, 1));
+        Quad(P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1)); Quad(P(0, 1, 0), P(1, 1, 0), P(1, 1, 1), P(0, 1, 1));
+        Quad(P(0, 0, 0), P(1, 0, 0), P(1, 1, 0), P(0, 1, 0)); Quad(P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1));
+        return t.ToArray();
     }
 
     [Test]

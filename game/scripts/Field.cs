@@ -329,6 +329,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
                 GD.Print($"MS2Godot lamp grid: {lampGrid.Lights.Count} lamps ({lampGrid.Dropped} without a known emission, {lampGrid.Shut} shut in by their own model), {lampGrid.Nx}x{lampGrid.Nz} cells of {lampGrid.Cell:0}, "
                     + $"{lampGrid.Overflow} cells missing over {LampGrid.OverflowShare:P0} (worst {lampGrid.WorstMissing:P1}), "
                     + $"{lampGrid.Visible} of them by a display step or more (worst {lampGrid.WorstSteps:0.0} at {lampGrid.WorstX:0},{lampGrid.WorstZ:0}), "
+                    + $"{lampGrid.CycleLights} cycling ({lampGrid.LensesOpen} lenses open, {lampGrid.LensesClosed} closed, farthest {lampGrid.LensFar:0.0} from the head), "
                     + $"{gridMs:0.0} ms {gridKB:0} KB");
             }
             ptLamps = traced ? Ms2.Formats.World.NightLamps.Traced(fb.Lights, fb.Lamps, FieldLights.TracedLampCap) : null;

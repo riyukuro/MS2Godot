@@ -197,23 +197,26 @@ public static class FieldLights
 
     /// <summary>The raster lamp lights whose lit parts fade on their controllers (<see cref="LampGrid.Cycling"/>, a traffic
     /// signal's lenses) follow those parts at the shaders' scene <paramref name="time"/>, as the tracer's (<see cref="CycleLamp"/>):
-    /// each gives what they show from the lens shown lit (<see cref="LampGrid.LensAt"/>). The lamp table's texels are set again
-    /// only when one changed, and not while the lamps are off. Each frame, for the field's grid while it is the one set
-    /// (<see cref="SetLamps"/>).</summary>
+    /// each gives what they show from the lens shown lit (<see cref="LampGrid.LensAt"/>), shut in by its own model as seen
+    /// from that lens (row 2). The lamp table's texels are set again only when one changed, and not while the lamps are off.
+    /// Each frame, for the field's grid while it is the one set (<see cref="SetLamps"/>).</summary>
     public static void CycleLamps(LampGrid grid, float time)
     {
         if (grid != lampsShown || grid.Cycling.Count == 0 || lampDimShown <= 0) return;
         bool changed = false;
+        Span<float> v = stackalloc float[4];
         foreach (int i in grid.Cycling)
         {
             var (r, g, b) = grid.CycleAt(i, time);
             var l = grid.Lights[i];
             var now = l with { R = r, G = g, B = b };
-            if (grid.LensAt(i, time, out var at, out float size)) now = now with { At = at, Size = size };
+            if (grid.LensAt(i, time, out var at, out float size, v))
+                now = now with { At = at, Size = size, V0 = v[0], Vx = v[1], Vy = v[2], Vz = v[3] };
             if (now == l) continue;
             grid.Lights[i] = now;
             if (now.At != l.At) lampTable.SetPixel(i, 0, new Color((float)at.X, (float)at.Y, (float)at.Z, l.Range));
             lampTable.SetPixel(i, 1, new Color(r, g, b, now.Size));
+            if ((now.V0, now.Vx, now.Vy, now.Vz) != (l.V0, l.Vx, l.Vy, l.Vz)) lampTable.SetPixel(i, 2, new Color(now.V0, now.Vx, now.Vy, now.Vz));
             changed = true;
         }
         if (changed) lampTableTexture.Update(lampTable);

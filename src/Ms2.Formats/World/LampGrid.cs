@@ -91,6 +91,11 @@ public sealed class LampGrid
     /// <summary>The lights whose lit parts fade on their controllers over the scene time (<see cref="NightLamps.GlowCycle"/>,
     /// not frozen: a traffic signal's lenses), which <see cref="CycleAt"/> follows each frame as the tracer's do.</summary>
     public readonly List<int> Cycling = new();
+    /// <summary>The lights whose lit parts fade (<see cref="NightLamps.GlowCycle"/>, frozen or not), how many of their lenses
+    /// stand outside an open lens and how many at a closed part's centre (<see cref="NightLamps.GlowCycle.Lens"/>), and the
+    /// farthest a lens's light stands from its lamp's head (field units).</summary>
+    public int CycleLights, LensesOpen, LensesClosed;
+    public float LensFar;
 
     /// <summary>Field z-up to Godot y-up, as FieldBuilder.ToGodotPoint maps it.</summary>
     public static Vec3 YUp(Vec3 p) => new(p.X, p.Z, -p.Y);
@@ -127,21 +132,30 @@ public sealed class LampGrid
             if (g.Lamps[i].Cycle is not { } cycle) continue;
             var head = g.Lights[i].At;
             double far = 0;
+            g.CycleLights++;
             foreach (var p in cycle.Parts)
                 if (p.Size > 0)
                 {
                     var d = YUp(p.At) - head;
                     far = Math.Max(far, Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z));
+                    if (p.Open) g.LensesOpen++; else g.LensesClosed++;
                 }
+            g.LensFar = MathF.Max(g.LensFar, (float)far);
             g.Lights[i] = g.Lights[i] with { Range = (float)(reach[i] + far) };
         }
         g.Place();
+        Span<float> seen = stackalloc float[4];
         for (int i = 0; i < g.Lights.Count; i++)
         {
             if (g.Lamps[i].Cycle is not { } cycle) continue;
             g.Lights[i] = g.Lights[i] with { Range = reach[i] };
             float time = cycle.Frozen ? frozenAt : 0f;
-            if (g.LensAt(i, time, out var at, out float size)) g.Lights[i] = g.Lights[i] with { At = at, Size = size };
+            // it stands at the lens shown, shut in by its own model as seen from there (its row 2 then)
+            if (g.LensAt(i, time, out var at, out float size, seen))
+            {
+                g.Lights[i] = g.Lights[i] with { At = at, Size = size, V0 = seen[0], Vx = seen[1], Vy = seen[2], Vz = seen[3] };
+                if (seen[0] < 1) g.Shut++;
+            }
             if (!cycle.Frozen) { g.Cycling.Add(i); continue; }
             var (r, gr, b) = g.CycleAt(i, frozenAt);
             g.Lights[i] = g.Lights[i] with { R = r, G = gr, B = b };
@@ -154,9 +168,14 @@ public sealed class LampGrid
     /// its lamp's lit parts fade on their controllers and carry their own lights' place: the lens shown lit, just outside it
     /// (<see cref="NightLamps.GlowCycle.LightAt"/>, as FieldLights.CycleLamp moves the tracer's light). False while none of
     /// them is lit, or none has a place: the light stays where it stood.</summary>
-    public bool LensAt(int i, float time, out Vec3 at, out float size)
+    public bool LensAt(int i, float time, out Vec3 at, out float size) => LensAt(i, time, out at, out size, default);
+
+    /// <summary><see cref="LensAt(int, float, out Vec3, out float)"/>, and into <paramref name="sight"/> (four floats, when
+    /// given) which ways the light leaves its own model from there (<see cref="Light"/>'s V0 Vx Vy Vz,
+    /// <see cref="NightLamps.GlowCycle.Part.Sight"/> weighted as the place is).</summary>
+    public bool LensAt(int i, float time, out Vec3 at, out float size, Span<float> sight)
     {
-        if (Lamps[i].Cycle is { } cycle && cycle.LightAt(time, out var lens, out size)) { at = YUp(lens); return true; }
+        if (Lamps[i].Cycle is { } cycle && cycle.LightAt(time, out var lens, out size, sight)) { at = YUp(lens); return true; }
         at = default;
         size = 0;
         return false;

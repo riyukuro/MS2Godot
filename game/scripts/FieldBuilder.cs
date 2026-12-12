@@ -691,54 +691,45 @@ public sealed partial class FieldBuilder
         Func<ModelMesh, bool> lightPart = m => NightGlow.LightTexture(m) != null;
         var emit = PartsEmit(me, lightPart, scale, out var surface, parts, traced ? litParts : null, traced, partMeshes);
         var head = new Vec3(at.X, at.Y, at.Z);
-        // a cycling object's light stands at the lens it shows, outside its housing (both renderers): no own-model sight then
+        // a cycling object's light stands at the lens it shows (both renderers, NightLamps.GlowCycle.Lens), the raster's shut
+        // in by its own model as seen from each lens (the tracer's shadow rays stop at the housing)
         bool cycles = NightLamps.GlowCycle.AnyFades(parts);
         if (cycles)
+        {
+            var occ = traced ? null : Occluders(me, xf, lightPart);
+            var housing = xf * me.SphereCenter;
             for (int k = 0; k < parts.Count; k++)
             {
                 var (m, local) = me.Meshes[partMeshes[k]];
-                var (lensAt, lensSize) = Lens(me, m, local, xf, scale);
-                parts[k] = parts[k] with { At = lensAt, Size = lensSize };
+                var w = xf * local;
+                var c = w * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
+                float lensSize = m.Bound[3] * local.Basis.Scale.X * scale;
+                var lensAt = NightLamps.GlowCycle.Lens(Triangles(m, w), new Vec3(c.X, c.Y, c.Z), lensSize,
+                    new Vec3(housing.X, housing.Y, housing.Z), out bool open);
+                parts[k] = parts[k] with { At = lensAt, Size = lensSize, Open = open, Sight = occ == null ? null : LampGrid.Sight(lensAt, occ) };
             }
+        }
         return new NightLamps.Lamp(head, NightLamps.RangeForSize(radius * scale), colour, radius * scale, emit,
             NightLamps.GlowCycle.Of(parts, frozen), surface,
             traced || cycles ? null : LampGrid.Sight(head, Occluders(me, xf, lightPart)), at.Z - xf.Origin.Z);
     }
 
-    // where a cycling object's lit part's light stands (NightLamps.GlowCycle.Part.At, the field's z-up) and its size: the
-    // part's bound centre placed by xf, pushed out of the part along its triangles' summed normal turned away from the
-    // housing (the model's sphere centre), or along the way from the housing when the part is closed (its normals cancel),
-    // by its farthest vertex that way plus the light's size (the bound's radius), so the light's sphere stands just outside
-    // the lens and its own housing never shuts it in
-    static (Vec3 At, float Size) Lens(ModelEntry me, ModelMesh m, Transform3D local, Transform3D xf, float scale)
+    // a mesh's triangles placed by w (field z-up, nine floats a triangle; none without positions or indices)
+    static float[] Triangles(ModelMesh m, Transform3D w)
     {
-        var w = xf * local;
-        var c = w * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
-        float size = m.Bound[3] * local.Basis.Scale.X * scale;
-        var away = c - xf * me.SphereCenter;
-        Vector3 n = default;
-        double area = 0;
+        if (m.Positions == null || m.Indices == null) return Array.Empty<float>();
         float[] p = m.Positions;
         int[] ix = m.Indices;
-        if (p != null && ix != null)
-            for (int i = 0; i + 2 < ix.Length; i += 3)
+        var t = new float[ix.Length / 3 * 9];
+        int o = 0;
+        for (int i = 0; i + 2 < ix.Length; i += 3)
+            for (int c = 0; c < 3; c++)
             {
-                Vector3 a = w * At(ix[i]), e = (w * At(ix[i + 1]) - a).Cross(w * At(ix[i + 2]) - a);
-                n += e;
-                area += e.Length();
+                int k = ix[i + c] * 3;
+                var v = w * new Vector3(p[k], p[k + 1], p[k + 2]);
+                t[o++] = v.X; t[o++] = v.Y; t[o++] = v.Z;
             }
-        if (n.Length() <= 0.25 * area || n.LengthSquared() <= 0) n = away;
-        else if (n.Dot(away) < 0) n = -n;
-        if (n.LengthSquared() <= 1e-12f) return (new Vec3(c.X, c.Y, c.Z), size);
-        n = n.Normalized();
-        float surface = 0;
-        if (p != null)
-            for (int k = 0; k + 2 < p.Length; k += 3)
-                surface = MathF.Max(surface, (w * new Vector3(p[k], p[k + 1], p[k + 2]) - c).Dot(n));
-        var at = c + n * (surface + size);
-        return (new Vec3(at.X, at.Y, at.Z), size);
-
-        Vector3 At(int k) => new(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
+        return t;
     }
 
     // what a model's lit parts (those passing part) emit at full night, linear rgb: each part's mean emitted radiance
