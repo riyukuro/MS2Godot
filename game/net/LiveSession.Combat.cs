@@ -12,10 +12,6 @@ namespace Ms2Godot.Net;
 
 public partial class LiveSession
 {
-    /// <summary>The survskin step's category order: the tail, the glide on foot, then the mount (a glide pick while riding
-    /// shows nothing new).</summary>
-    static readonly int[] SurvSkinOrder = { 0, 2, 1 };
-
     /// <summary>
     /// MS2_LIVE_COMBAT_STEP with MS2_LIVE_COMBAT_SHOTS=<dir>: one scripted combat run against the live server, with shots and
     /// "live: combat ..." result lines (PASS / FAIL per check). Steps, comma separated, run in the one field entry:
@@ -8794,5 +8790,9 @@ public partial class LiveSession
             live.MesoChanged -= onMesoChanged;
         }
     }
+
+    /// <summary>The survskin step's category order: the tail, the glide on foot, then the mount (a glide pick while riding
+    /// shows nothing new).</summary>
+    static readonly int[] SurvSkinOrder = { 0, 2, 1 };
 }
 #endif
