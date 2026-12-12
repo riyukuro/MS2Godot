@@ -201,13 +201,13 @@ public struct HoldTarget
 /// Ported states: StateIdle (1), StateWalk (2), StateLand (4), StateFall (5), StateJump (6), StateSwim (0x1b), StateFallDamage (0x1f), and StateSkill
 /// (0x10) as far as the queue and the next state go (<see cref="Cast"/>, <see cref="CastSequenceEnded"/>, <see cref="EndSkill"/>), StateHold (0x20, on
 /// the held actor's node: <see cref="Hold"/>), StateGrabTarget (0x2b, on the grabber's node: <see cref="Release"/>), and
-/// StateEmotion (0xb) and StateEmotionIdle (0xf) on <see cref="Emotion"/>.
-/// STILL-OPEN: every other registered state (pc.cpp:668-721: crawl, ladder, rope, dash, climb, glide, swim
+/// StateEmotion (0xb) and StateEmotionIdle (0xf) on <see cref="Emotion"/>, and StateGlide (0x1e) on <see cref="Glide"/>.
+/// STILL-OPEN: every other registered state (pc.cpp:668-721: crawl, ladder, rope, dash, climb, swim
 /// dash, ...) changes the id here and runs no update of its own; the records still place the PC (FUN_1417dbd00 snaps for
 /// those states at once). A record's StateData (FUN_1417dc9a0 / vfunc_27, read by its vfunc_2) is read for StateHold,
-/// StateGrabTarget and the two emotion states only. The push
+/// StateGrabTarget, StateGlide and the two emotion states only. The push
 /// control (m_pushControl, statemanager.cpp:591), the marker the sender stood on (m_str88, FUN_1417dc4c0
-/// statemanager.cpp:606-620), the cube cell (FUN_141678300) and the fixed Z rotation of PCBase::vfunc_21
+/// statemanager.cpp:606-620) and the fixed Z rotation of PCBase::vfunc_21
 /// (AdditionalCliList::TryGetFixedZRotation) are not ported. FUN_141676b70 (m_unk_b80, the ride/stunt idle and walk subs
 /// 0xc / 0x17 / 0x27 / 0x87) is taken as 0. The viewer's camera local-target mode (CameraMgr::IsLocalTargetMode,
 /// pcbase.cpp:1864-1869, which skips TurnTowardTargetYaw for a non-target PC while the viewer's camera is in local-target
@@ -218,7 +218,7 @@ public sealed class RemotePcStates
     public const int StateNone = 0, StateIdle = 1, StateWalk = 2, StateLand = 4, StateFall = 5, StateJump = 6,
         StateSkill = 0x10, StateHold = 0x20, StateRide = 0x21, StateSwim = 0x1b, StateDead = 0xc, StateHit = 0xd,
         StateStun = 0x12, StateEmotion = 0xb, StateEmotionIdle = 0xf, StateCoupleEmotion = 0x3a, StateGrabTarget = 0x2b,
-        StateFallDamage = 0x1f, StateUseFurniture = 0x29, StatePlayInstrument = 0x2f, StateBanner = 0x3b, StateMicroGameRps = 0x3c, StateFishing = 0x2d, StateMicroGameCoupleDance = 0x45;
+        StateFallDamage = 0x1f, StateUseFurniture = 0x29, StatePlayInstrument = 0x2f, StateBanner = 0x3b, StateMicroGameRps = 0x3c, StateFishing = 0x2d, StateMicroGameCoupleDance = 0x45, StateGlide = 0x1e;
     /// <summary>StateFishing sub-states (statefishingdata.cpp:205,314,370,406,410).</summary>
     public const int SubFishingStart = 0x75, SubFishingIdle = 0x76, SubFishingBore = 0x77, SubFishingReelIn = 0x78, SubFishingEnd = 0x79;
     /// <summary>StateBanner::vfunc_2's subs (@0x140b7eff0): 0x97 shows the banner, 0x98 takes it down.</summary>
@@ -464,6 +464,23 @@ public sealed class RemotePcStates
     /// <summary>A tag effect of the cast's motion plays on the caster (StateSkill::TextKeyEvent, stateskill.cpp:792-834): the
     /// key and the effect xml (<see cref="CastTextKey"/>); the kept effect's id (CEffectService::FUN_1411a49c0), 0 for none.</summary>
     public Func<string, string, int> TagEffect;
+    /// <summary>StateGlide's row and move (null: no glide table, vfunc_38 fails and the PC falls back to StateIdle).</summary>
+    public IRemoteGlide Glide;
+    /// <summary>StateGlide's effect (vfunc_4 / vfunc_9, stateglide.cpp:142-148, :236-244, :250-258): the row's effectIdle or
+    /// effectRun kept on the PC at object kind 0 with SetActor and flag31 (CEffectService::FUN_1411a49c0); the kept effect's
+    /// id, 0 for none. Stopped by <see cref="StopEffect"/> in the field it was kept in (<see cref="StateEffectScope"/>).</summary>
+    public Func<string, int> GlideEffect;
+    /// <summary>CPhysXHelper::GetGroundDistance(vfunc_18, &amp;d, probe) (stateglide.cpp:173-176): the ground's distance under
+    /// the PC within the probe, null when no ground is hit.</summary>
+    public Func<float, float?> GroundDistance;
+    /// <summary>AdditionalCliList::FUN_140970a00 (stateglide.cpp:182): a buff that forbids the glide is on the PC.</summary>
+    public Func<bool> GlideNoFly;
+    /// <summary>PCBase m_unk_af4 (FUN_1416782e0): the cube cell the PC stood on last, set by each record's cell
+    /// (CStateManager::FUN_1417dc4c0 statemanager.cpp:622-623 -> FUN_141678300, pcbase.cpp:2177); 0x7fffffff unset.</summary>
+    public int StandCell { get; private set; } = 0x7fffffff;
+    int pendingGlideSkill, pendingGlideLevel, pendingGlideId;
+    int glideAnim = 99, glideEffect;
+    object glideEffectScope;
     /// <summary>An effect of the cast's motion kept on the caster (CEffectService::FUN_1411a49c0 with SetActor): the motion
     /// effect (StateSkill::AnimActivated, stateskill.cpp:750-761, at the sequence's start, <see cref="Cast"/>), the loop
     /// effect ("loopstart", :851-859) and the loop keep effect (StartLoopEffect, :2358-2372); the effect xml, the kept
@@ -597,6 +614,7 @@ public sealed class RemotePcStates
         Speed = owner.RunSpeed;                      // PCBase::vfunc_10: FUN_141671960(m_unk_180.m_z) (pcbase.cpp:916)
         TargetYaw = owner.RotationZ;                 // and SetTargetYaw(vfunc_20().z) (pcbase.cpp:915)
         subs[StateWalk] = 0x18;
+        subs[StateGlide] = 99;                       // StateGlide's ctor: m_n10 = 99 (stateglide.cpp:93-97)
         Stun = new StunState { Rand = () => rng.Next(0x8000) };
     }
 
@@ -1079,6 +1097,7 @@ public sealed class RemotePcStates
             pc.RotationZ = r.RotationZ;              // vfunc_21(m_dir2c)
             TargetYaw = r.TargetYaw;                 // SetTargetYaw(m_f58)
         }
+        if (r.CubeCell != 0x7fffffff) StandCell = r.CubeCell;   // FUN_141678300(m_nA0) (statemanager.cpp:622-623)
         if (!TakesRecords) return;
         if (r.State == StateHit || r.State == StateStun) return;
         bool force = Cur == r.State && StateForces(r);
@@ -1092,6 +1111,9 @@ public sealed class RemotePcStates
         if (r.State == StateBanner) pendingBanner = ParseBannerId(r.GrabNode);
         // StateFishingData::vfunc_2 (@0x140dda390, statefishingdata.cpp:174-178): m_nRod = ParseUInt(m_str70)
         if (r.State == StateFishing) pendingFishingRod = ParseBannerId(r.GrabNode);
+        // StateGlideData::vfunc_2 (@0x1417c1160, state.cpp:2089-2093): StateSkillData's skill (m_n64) and level (m_n6c),
+        // then m_n20 = m_n68, the glide id
+        if (r.State == StateGlide) { pendingGlideSkill = r.SkillId; pendingGlideLevel = r.Level; pendingGlideId = r.GlideId; }
         // StateUseFurnitureData::vfunc_2 (@0x141282b60, stateusefurnituredata.cpp:147): m_strKey = m_str70
         if (r.State == StateUseFurniture) pendingFurnitureKey = r.GrabNode ?? "";
         // StateCoupleEmotionData::vfunc_2 (@0x140b7fbe0, statecoupleemotion.cpp:190-205): the emotion (m_n64) and the
@@ -1151,6 +1173,7 @@ public sealed class RemotePcStates
     bool StateForces(SyncRecord r) => Cur == StateJump ? subs[StateJump] != r.Sub
         : Cur == StateCoupleEmotion ? subs[StateCoupleEmotion] != r.Sub    // StateCoupleEmotion::vfunc_28 @0x140b81f70
         : Cur == StateFishing ? subs[StateFishing] != r.Sub                // StateFishing::vfunc_22 @0x140ddb4e0 (statefishingdata.cpp:418-425)
+        : Cur == StateGlide ? Glide == null || Glide.RowId == 0 || Glide.RowId != r.GlideId   // StateGlide::vfunc_28 @0x1417c9660 (stateglide.cpp:268-273)
         : Cur == StateMicroGameRps ? subs[StateMicroGameRps] != r.Sub || !RpsSame(r.SpecialTail)   // StateMicroGameRps::vfunc_28 @0x140b87100
         : Cur == StateMicroGameCoupleDance ? subs[StateMicroGameCoupleDance] != r.Sub || !CoupleDanceSame(r.SpecialTail)   // StateMicroGameCoupleDance::vfunc_28 @0x140b89350
         : Cur == StateEmotion && (!emotionData || emotionId != r.SkillId);
@@ -1243,8 +1266,9 @@ public sealed class RemotePcStates
     }
 
     /// <summary>The PC's teardown: State's destructor (state.h:104, the dtor beside slots 4/5) runs FUN_1417b9310, so the
-    /// kept state effects of a PC that leaves the field (or is added again) in an emotion state stop with it.</summary>
-    public void FreeStateEffects() => StopStateEffects();
+    /// kept state effects of a PC that leaves the field (or is added again) in an emotion state stop with it; and
+    /// StateGlide's (stateglide.cpp:99-106) stops its m_nEffect when set, so a PC freed mid-glide stops its glide effect.</summary>
+    public void FreeStateEffects() { StopStateEffects(); StopGlideEffect(); }
 
     /// <summary>State::FUN_1417b92a0 (@0x1417b92a0, state.cpp:934-939): the kept state effects stop, then the current state's
     /// (vfunc_1) effects of StateEffectMgr are kept.</summary>
@@ -1711,6 +1735,9 @@ public sealed class RemotePcStates
                 FishingRodId = pendingFishingRod;
                 FishingEntered?.Invoke(FishingRodId);
                 break;
+            case StateGlide:
+                GlideEnter();
+                break;
         }
     }
 
@@ -1807,6 +1834,9 @@ public sealed class RemotePcStates
                 subs[StateFishing] = 0;
                 FishingLeft?.Invoke();
                 break;
+            case StateGlide:
+                GlideExit();
+                break;
         }
     }
 
@@ -1882,6 +1912,9 @@ public sealed class RemotePcStates
             }
             case StateJump:
                 JumpMove(dt);
+                break;
+            case StateGlide:
+                GlideMove(dt);
                 break;
             case StateHold:
                 HoldMove();
@@ -1961,6 +1994,7 @@ public sealed class RemotePcStates
         switch (Cur)
         {
             case StateIdle: IdleFrame(); break;
+            case StateGlide: GlideFrame(); break;
             case StateFishing:
             {
                 // StateFishing::vfunc_9 (@0x140ddb010, statefishingdata.cpp:385-415)
@@ -2240,6 +2274,100 @@ public sealed class RemotePcStates
 
     /// <summary>FUN_14028d260: seconds to whole milliseconds (truncated).</summary>
     static int Ms(float s) => (int)(s * 1000f);
+
+    // ---- StateGlide (0x1e) ------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// StateGlide::vfunc_4 (@0x1417c8a60, stateglide.cpp:109-155). StateMoveSkill::vfunc_4 (statemanager.cpp:670-676):
+    /// State::vfunc_4, then without vfunc_38's rows (<see cref="IRemoteGlide.Load"/>) FUN_1417df370 enters the fallback
+    /// StateFall (5); StateGlide then finds no row and enters StateIdle. With the rows: the clock and start height from the
+    /// stand cell, StopJump, the idle effect kept on the PC, the name tag and hp bar offsets, AniIdle at the anim rate
+    /// (FUN_1416713c0). The MyPC block (the capsule overlap, SendRequestCube, the push reset, :134-139) is the own PC's.
+    /// STILL-OPEN: vfunc_47(false) (unknown; the own glide skips it too).
+    /// </summary>
+    void GlideEnter()
+    {
+        pc.AnimSpeed = 1f;                                // State::vfunc_4 -> State::vfunc_10
+        glideAnim = 99;
+        if (Glide == null || !Glide.Load(pendingGlideSkill, pendingGlideLevel, pendingGlideId))
+        {
+            ChangeState(StateFall);                       // StateMoveSkill::FUN_1417df370: vfunc_59(m_nFallbackState 5)
+            ChangeState(StateIdle);                       // m_spRow == 0: vfunc_59(1) (stateglide.cpp:112-116)
+            return;
+        }
+        Glide.Start(StandCell, Prev == StateGlide, pc.Position.Z);
+        pc.StopJump();
+        glideEffect = GlideEffect?.Invoke(Glide.EffectIdle) ?? 0;
+        glideEffectScope = glideEffect != 0 ? StateEffectScope?.Invoke() : null;
+        Emotion?.Offsets(Glide.NameTagOffset, Glide.NameTagOffset);   // FUN_141670330 / FUN_141670360
+        pc.PlaySequence(Glide.AniIdle, pc.AnimSpeed);
+    }
+
+    /// <summary>
+    /// StateGlide::vfunc_3 (@0x1417c8f60, stateglide.cpp:158-185): the hit report cleared, UpdateGlide (:304-311: the speed
+    /// set to the row's horizontal velocity, SetKVelocity of the horizontal move, vfunc_68 of the frame's move with
+    /// bNoVelocity and group 0x10 left out); then with onGroundDisable the ground under the feet (FUN_141671a30, or
+    /// GetGroundDistance within 200 under 100) lands, and a landing or the no-fly buff (FUN_140970a00) enters StateIdle.
+    /// STILL-OPEN: the class 0x6200044 test that never lands, and the PC's FUN_141662930(0x73) vertical bonus (taken as 0).
+    /// </summary>
+    void GlideMove(float dt)
+    {
+        pc.ClearHits();
+        if (Glide == null || Glide.RowId == 0) return;
+        var move = Glide.Step(dt, MoveDirection(), pc.Position.Z, out var vel);
+        Speed = Glide.HorizontalVelocity * 100f;      // FUN_141671960(GetHorizontalVelocity())
+        pc.SetVelocity(vel * 100f);
+        MoveBy(move, dt, 0x10, noVelocity: true);
+        bool land = Glide.OnGroundDisable
+            && (pc.OnGround || GroundDistance?.Invoke(200f) is float d && d < 100f);
+        if (GlideNoFly?.Invoke() == true || land) ChangeState(StateIdle);
+    }
+
+    /// <summary>
+    /// StateGlide::vfunc_9 (@0x1417c9360, stateglide.cpp:229-265): when the sub (m_n10, the record's 99 idle / 100 run; the
+    /// own PC's vfunc_8 sets it) differs from the one shown, the kept effect (if any) is swapped for the row's run or idle
+    /// effect and the run or idle sequence plays.
+    /// </summary>
+    void GlideFrame()
+    {
+        int want = subs[StateGlide];
+        if (glideAnim == want || Glide == null || Glide.RowId == 0) return;
+        bool run = glideAnim == 99;
+        if (glideEffect != 0)
+        {
+            StopGlideEffect();
+            glideEffect = GlideEffect?.Invoke(run ? Glide.EffectRun : Glide.EffectIdle) ?? 0;
+            glideEffectScope = glideEffect != 0 ? StateEffectScope?.Invoke() : null;
+        }
+        pc.PlaySequence(run ? Glide.AniRun : Glide.AniIdle, pc.AnimSpeed);
+        glideAnim = want;
+    }
+
+    /// <summary>
+    /// StateGlide::vfunc_5 (@0x1417c9110, stateglide.cpp:188-207): StateMoveSkill::vfunc_5 (the speed back to the run
+    /// speed), StopJump, the offsets 0, the kept effect stopped (FUN_1411a6060), the row cleared, the rest face
+    /// (FUN_14166f8f0(0, 1)). The MyPC FUN_141676060 is the own PC's. STILL-OPEN: vfunc_47(true).
+    /// </summary>
+    void GlideExit()
+    {
+        Speed = pc.RunSpeed;
+        pc.StopJump();
+        Emotion?.Offsets(0, 0);
+        StopGlideEffect();
+        glideAnim = 99;
+        Glide?.Clear();
+        Emotion?.FaceRest();
+    }
+
+    void StopGlideEffect()
+    {
+        if (glideEffect != 0 && ReferenceEquals(glideEffectScope, StateEffectScope?.Invoke())) StopEffect?.Invoke(glideEffect);
+        glideEffect = 0;
+        glideEffectScope = null;
+    }
+
+    /// <summary>The kept glide effect's id now, 0 for none (tests).</summary>
+    public int GlideEffectId => glideEffect;
 
     // ---- direction and turn ----------------------------------------------------------------------------------------
 

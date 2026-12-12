@@ -205,8 +205,9 @@ public class GuideWorld
             Ms2.Formats.World.RegionSkillObject.EulerXyzRadians(eulerRadians.X, eulerRadians.Y, eulerRadians.Z), scale), false, 0) ?? 0;
     /// <summary>CEffectService FUN_1411a6060 (guideaction.cpp:457, effectservice.cpp:1446-1459): the kept effect ends at once.</summary>
     public virtual void StopEffect(int handle) => Effects?.FadeOut(handle, 0);
-    /// <summary>The inventory's align mode and open animation (EquipWeaponTutorial).</summary>
-    public virtual void SetInventoryTutorial(bool on) { }
+    /// <summary>EquipWeaponTutorial (guideaction.cpp:1078-1090): UIInventoryDialog::SetAlignMode(isUse) and the my-info
+    /// dialog's SetUseOpenAnim(isUse) on start, both 0 on stop. The base keeps no inventory.</summary>
+    public virtual void SetInventoryTutorial(int mode) { }
     /// <summary>The camera mode (SequenceCamera skips the interpolation in mode 2).</summary>
     public virtual int CameraMode => 0;
     public virtual void CameraInterpolation(float time) { }

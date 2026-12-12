@@ -895,6 +895,11 @@ public sealed partial class RemoteLayer : Node3D
 
     Ms2.Ui.Skills.SkillDamageTable SkillDamage => skillDamage ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).SkillDamage;
     Ms2.Ui.Skills.SkillDataTable skillRows;
+    /// <summary>Table/glideData.xml (or the per-skill rows), read once per pack set: StateGlide's rows of the other PCs.</summary>
+    Ms2.Ui.Skills.GlideDataTable Glides => glides ??= Ms2.Ui.Skills.GlideDataTable.Shared(packs);
+    Ms2.Ui.Skills.GlideDataTable glides;
+    /// <summary>The field's bounds top (field z), the glide height limit's FUN_1417ca000.</summary>
+    public Func<float> FieldBoundsMaxZ = () => float.MaxValue;
     /// <summary>The skill rows (SkillDataTableCli), kept after the first read: the per-hit super armor reads them with no
     /// allocation (GameTables.Shared makes its factory closure on every call).</summary>
     Ms2.Ui.Skills.SkillDataTable SkillRows => skillRows ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Skills.Skills;
@@ -1369,6 +1374,19 @@ public sealed partial class RemoteLayer : Node3D
             }
         };
         pc.States.StateEffectScope = () => KeptEffectScope;
+        // StateGlide (stateglide.cpp): the skill level and glide rows of vfunc_38, the row's effect kept on the PC with no
+        // object kind (query.m_nObject 0, SetActor, bFlag31: stateglide.cpp:142-148, :236-258), the ground probe and the
+        // no-fly buff of vfunc_3 (:165-183)
+        pc.States.Glide = new Ms2.Ui.Skills.RemoteGlide(id => Glides.Find(id),
+            (skill, level) => SkillRows.GetSkillLevelData((uint)skill, level) != null, () => FieldBoundsMaxZ());
+        pc.States.GlideEffect = fx =>
+        {
+            int glideFx = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterSystem);
+            if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} glide effect {fx} -> {(glideFx != 0 ? glideFx.ToString() : "none")}");
+            return glideFx;
+        };
+        pc.States.GroundDistance = pc.GroundDistanceWithin;
+        pc.States.GlideNoFly = () => r.Buffs?.NoFly == true;
         // the PC's face emotion (PCBase m_spD10 / m_sp638, RemotePcFace.cs) and its effects, kept on the PC with its object kind 3
         // in this field's effect layer (FieldScopedEffects)
         var faceFx = new Ms2.Ui.FieldScopedEffects(file =>

@@ -86,6 +86,21 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     public Action<Item> PreviewItem;
     /// <summary>DAT_143af62d0, initData's second argument (the dev mode: the auto pick-up option button enabled).</summary>
     public bool DevMode;
+    /// <summary>UIInventoryDialog::s_nAlignMode (uiinventorydialog.cpp:481), set by SetAlignMode (@0x141999d20, :1071-1074) from
+    /// CGuideActionEquipWeaponTutorial's isUse while that guide action runs (guideaction.cpp:1078-1090); 0 = UIDialog's own place.</summary>
+    public Func<int> AlignMode = static () => 0;
+
+    /// <summary>
+    /// UIInventoryDialog::vfunc_43 (@0x1419974e0, uiinventorydialog.cpp:564-576): in the tutorial align mode the bag goes right of
+    /// centre, ASDisplayObject::vfunc_2(4 = CENTERRIGHT, -200, 0), and loses its drag, FUN_141923710(0) = ASWindow::SetCanDrag(0)
+    /// (uidialog.cpp:244-251, aswindow.cpp:37-41: Window.setCanDrag). Otherwise UIDialog's (<see cref="UiController.Layout"/>).
+    /// </summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        if (AlignMode() == 0) { base.Layout(stageW, stageH); return; }
+        AlignTo(4, -200, 0);
+        Host.Invoke("setCanDrag", false);
+    }
 
     /// <summary>CUIService::ToggleDialog(id) of a button: item break 0x4e8d, item lock 0x4f08, socket and gem 0x4f0a, enchant 0x4e91.</summary>
     public event Action<int> ToggleDialog;

@@ -342,6 +342,11 @@ public sealed partial class RemotePc : IRemotePc
         groundDistance = Ray(Body.GlobalPosition, 0f) is var (p, _, _) ? Body.GlobalPosition.Y - p.Y : float.MaxValue;
     }
 
+    /// <summary>CPhysXHelper::GetGroundDistance(feet, &amp;d, probe) (StateGlide::vfunc_3, stateglide.cpp:173-176): the down ray
+    /// on groups 0x389 within <paramref name="probe"/>; the distance, null with no hit.</summary>
+    public float? GroundDistanceWithin(float probe) =>
+        Ray(Body.GlobalPosition, probe) is var (p, _, _) ? Body.GlobalPosition.Y - p.Y : null;
+
     /// <summary>The nearest hit straight down from <paramref name="from"/> on groups 0x389 (CPhysXHelper's default down
     /// groups), <paramref name="len"/> 0 = unlimited: its point, collider and shape.</summary>
     (Vector3 pos, ulong colId, int shape)? Ray(Vector3 from, float len) => Ray(from, Vector3.Down, len);
