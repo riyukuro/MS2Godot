@@ -4756,7 +4756,7 @@ public partial class LiveSession
                     // an account without the GM command runs there along the field's navmesh route (straight when it has none)
                     var to = new Vector3(at.X + dx, at.Z, -(at.Y + dy));
                     var me = FieldPortals.ToMs2(live.OwnPlayer.GlobalPosition);
-                    var route = (triggerFieldOf(live)?.GetNodeOrNull<NavDebug>("NavDebug")?.Navigation)?.FindPath(me.X, me.Y, me.Z, at.X + dx, at.Y + dy, at.Z);
+                    var route = (triggerFieldOf(live)?.GetNodeOrNull<NavDebug>(NavDebugPath)?.Navigation)?.FindPath(me.X, me.Y, me.Z, at.X + dx, at.Y + dy, at.Z);
                     var corners = new List<Vector3>();
                     if (route != null) foreach (var (cx, cy, cz) in route) corners.Add(new Vector3((float)cx, (float)cz, -(float)cy));
                     corners.Add(to);
@@ -8794,5 +8794,8 @@ public partial class LiveSession
     /// <summary>The survskin step's category order: the tail, the glide on foot, then the mount (a glide pick while riding
     /// shows nothing new).</summary>
     static readonly int[] SurvSkinOrder = { 0, 2, 1 };
+
+    /// <summary>The field's navmesh debug node, the guidewatch step's route source.</summary>
+    static readonly NodePath NavDebugPath = "NavDebug";
 }
 #endif
