@@ -120,4 +120,21 @@ public class ContentShutdownTests
         Assert.That(Ms2.Ui.Skills.SkillUseCheck.Check(rec, new Ms2.Ui.Skills.UseCheckWorld { ContentShutdown36 = s.IsShutdown(0x36) }, out _),
             Is.EqualTo(Ms2.Ui.Skills.SkillUseCheck.Result.Ok));
     }
+
+    [TestCase(ContentShutdownState.Blueprint)]
+    [TestCase(ContentShutdownState.BlueprintShop)]
+    public void BlueprintContentChecksShutdownBeforeTheFeature(int content)
+    {
+        var s = new ContentShutdownState();
+        int notices = 0, asked = 0;
+        bool Feature() { asked++; return true; }
+        Assert.That(s.ContentAvailable(content, true, () => notices++, Feature), Is.True);
+        Assert.That((notices, asked), Is.EqualTo((0, 1)));
+        s.Apply(new[] { (ushort)content });
+        Assert.That(s.ContentAvailable(content, false, () => notices++, Feature), Is.False);
+        Assert.That((notices, asked), Is.EqualTo((0, 1)), "no message: silent, the feature is not read");
+        Assert.That(s.ContentAvailable(content, true, () => notices++, Feature), Is.False);
+        Assert.That(notices, Is.EqualTo(1), "the notice of common 0x2f7");
+        Assert.That(ContentShutdownState.ShutdownNotice, Is.EqualTo(0x2f7));
+    }
 }

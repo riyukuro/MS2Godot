@@ -48,6 +48,8 @@ public interface IHomeMenuHost
     void SendDemolish();
     /// <summary>GetHomeSaveSlotDialog(0x4f27)->SetLoadMode() (SetSaveMode with <paramref name="save"/>).</summary>
     void SetSaveSlotMode(bool save);
+    /// <summary>FUN_140bd2c00 (uichatemoticondialog.cpp:130-139, the Merat market dialog 0x4ec1)->SearchByCategory(tab, category).</summary>
+    void SearchMeratMarket(int tab, int category);
     /// <summary>UIHomeMenuDialog::SetFreeCamera's camera and dialog work (CameraMgr mode 6 and 0x4f3e, or the saved camera back).</summary>
     void SetFreeCamera(bool on);
     /// <summary>CameraMgr::GetModeType() == 1.</summary>
@@ -58,8 +60,7 @@ public interface IHomeMenuHost
 /// UIHomeMenuDialog (uihomemenudialog.cpp; dialog 0x4f7c, movie uihomemenudialog, GetTypeName "HomeMenuDialog"): the state frame the movie
 /// shows after the load (Refresh @0x140c29600), the button states (FUN_140c2a780), and the movie's calls (vfunc_28 @0x140c29340, matched
 /// without case).
-/// STILL-OPEN: OnScreenshot (@0x140c29c70, the upload box and the render pass of FUN_140c2b180), OnBlueprintShop
-/// (UIMeratMarketDialog::SearchByCategory(3, 0xcc)), the 0x4f7a (home attribute) and 0x4f7b (blueprint export) dialogs behind their
+/// STILL-OPEN: OnScreenshot (@0x140c29c70, the upload box and the render pass of FUN_140c2b180), the 0x4f7a (home attribute) and 0x4f7b (blueprint export) dialogs behind their
 /// ToggleDialog calls, and the camera work of <see cref="IHomeMenuHost.SetFreeCamera"/>. Those calls do nothing here.
 /// </summary>
 public class HomeMenuDialogController : UiController, IMessageBoxListener
@@ -193,7 +194,8 @@ public class HomeMenuDialogController : UiController, IMessageBoxListener
         else if (Is(name, "OnBlueprintImport")) OnBlueprintImport();
         else if (Is(name, "OnDesignSave")) OnDesignSave();
         else if (Is(name, "OnBlueprintSave")) OnBlueprintSave();
-        else if (Is(name, "OnScreenshot") || Is(name, "OnBlueprintShop")) { }   // STILL-OPEN, see the class doc
+        else if (Is(name, "OnBlueprintShop")) OnBlueprintShop();
+        else if (Is(name, "OnScreenshot")) { }   // STILL-OPEN, see the class doc
         else return false;
         return true;
     }
@@ -228,6 +230,17 @@ public class HomeMenuDialogController : UiController, IMessageBoxListener
         NextBox();
         if (result == 0) host.SetSaveSlotMode(true);
         return true;
+    }
+
+    /// <summary>The blueprint shop's Merat market tab and category (OnBlueprintShop, uihomemenudialog.cpp:583-584).</summary>
+    public const int BlueprintShopTab = 3, BlueprintShopCategory = 0xcc;
+
+    /// <summary>OnBlueprintShop @0x140c2a720 (uihomemenudialog.cpp:576-586): IsBlueprintShopAvailable(1), then the Merat market's
+    /// SearchByCategory(3, 0xcc).</summary>
+    public void OnBlueprintShop()
+    {
+        if (!host.BlueprintShopAvailable(true)) return;
+        host.SearchMeratMarket(BlueprintShopTab, BlueprintShopCategory);
     }
 
     /// <summary>OnBlueprintImport @0x140c2a320: FUN_141902580(1) (blueprints available, with the shutdown notice), then SetLoadMode of the slot dialog.</summary>

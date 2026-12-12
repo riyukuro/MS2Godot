@@ -35,6 +35,7 @@ public class HomeMenuDialogTests
         public void SendDemolish() => Log.Add("demolish");
         public void SetFreeCamera(bool on) => Log.Add("camera " + on);
         public void SetSaveSlotMode(bool save) => Log.Add("slots " + (save ? "save" : "load"));
+        public void SearchMeratMarket(int tab, int category) => Log.Add($"market {tab} {category:x}");
     }
 
     static (HomeMenuDialogController c, Host h, List<string> notices, List<MessageBoxData> boxes, List<(string, object[])> calls,
@@ -302,6 +303,16 @@ public class HomeMenuDialogTests
         Assert.That(boxes[0].Callback(0, boxes[0]), Is.True);
         Assert.That(h.Log, Is.EqualTo(before.Append("slots save")), "yes: the save mode");
         Assert.That(next, Is.EqualTo(2), "every answer closes the box");
+    }
+
+    [Test] public void BlueprintShopSearchesTheMarketCategory()
+    {
+        var (c, h, _, _, _, _) = Make();
+        Assert.That(c.OnCallback("OnBlueprintShop", null), Is.True);
+        Assert.That(h.Log, Is.EqualTo(new[] { "market 3 cc" }));
+        h.Log.Clear(); h.Shop = false;
+        c.OnCallback("OnBlueprintShop", null);
+        Assert.That(h.Log, Is.Empty, "no blueprint shop: nothing");
     }
 
     [Test] public void BlueprintSaveNeedsBlueprints()
