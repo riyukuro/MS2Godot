@@ -2,6 +2,6 @@
 # engine/build.sh, and the SHA-256 of each archive in it. engine/fetch.sh downloads and checks these; the client
 # workflow (.github/workflows/client.yml) exports with them. A new engine release changes these lines.
 # Fields: tag <release tag> | <platform> <archive> <sha256>
-tag engine-4.8-stable-ms1
-linux godot-4.8-stable-ms2-linux-x86_64.tar.xz e2323947f1904cee86f061744e9784e0997e1def3775e7193e5723ed55b0525b
-windows godot-4.8-stable-ms2-windows-x86_64.zip 496bdf7839ead51dbab876a9dcbf21357207fb92074d98b21ee0f9fefbd3d78f
+tag engine-4.8-stable-ms2
+linux godot-4.8-stable-ms2-linux-x86_64.tar.xz 3a5af2eb32254f794f341497993510d85f166d0a70c5db5809fb2347bdd72145
+windows godot-4.8-stable-ms2-windows-x86_64.zip 6e791561f58bfcad3bb14ef224692ae8e1ac46852e8ffc43a99a27f3dc3c14f0
