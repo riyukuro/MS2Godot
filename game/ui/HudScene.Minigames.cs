@@ -43,12 +43,15 @@ public partial class HudScene
         if (GuideRefusesOpen(c.TypeName)) return null;
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         set(m);
-        c.Unloaded += () =>
+        Action unloaded = null;
+        unloaded = () =>
         {
+            c.Unloaded -= unloaded;     // one movie per mount: a kept controller (the arcade window) is mounted again later
             m.Host.Unload();
             m.QueueFree();
             if (get() == m) set(null);
         };
+        c.Unloaded += unloaded;
         uiRoot.AddChild(m);
         return m;
     }
@@ -74,6 +77,8 @@ public partial class HudScene
             live.CardReverseReceived -= cards;
             live.UgcPvpControlReceived -= pvp;
             arcadeMain?.OnUnload();
+            arcadeMain?.DetachRankingSource?.Invoke();   // the dialog object goes with the HUD (the client's dtor waits for the worker)
+            arcadeMain = null;
             minigamesWatched = false;
         };
     }
@@ -132,9 +137,11 @@ public partial class HudScene
         if (scoreDialogMovie == null) OpenScoreBoardDialog(s);
     }
 
+    /// <summary>The arcade window's one dialog object: it outlives its movie, so the region and scores of mode 9, the boards, the
+    /// selection and the ten minute ranking tick (RequestRanking) carry over to the next open, as the client's object does.</summary>
     ArcadeMainDialogController EnsureArcadeMain()
     {
-        if (arcadeMain is { IsClosed: false }) return arcadeMain;
+        if (arcadeMain != null) return arcadeMain;
         var live = Ms2Godot.Net.LiveSession.Instance;
         var cli = BindLiveGameRanking();
         Func<int> arcadeSeason = () => hudModel.Tables.SeasonTable("Arcade")?.Current(GuildServerTime(), Ms2.Net.MsTime.CalcZoneOffset)?.Id ?? 0;

@@ -257,9 +257,13 @@ public class MinigamesBDialogTests
         Assert.That(parsed[0].Rows[0], Is.EqualTo(new ArcadeMainDialogController.RankRow(1, "XmlHero", 5555)));
     }
 
+    /// <summary>The dialog object outlives its movie (uiarcademaindialog.cpp:205-238; vfunc_26 :351 drops only the movie's members):
+    /// boards the worker hands over while the window is closed stay in m_results (AddRankingResult :621) until the poll of the next
+    /// open (vfunc_72 :323) applies them and draws the kept selection (FUN_140ef6dd0); inside the 600000 ms of RequestRanking (:593)
+    /// the reopen asks for nothing, and with the region of mode 9 kept OnLoadComplete (:306) sends no second mode 9.</summary>
     [TestCaseSource(nameof(Sets))]
     [GameData]
-    public void ArcadeMainDetachesRankingSourceOnUnloadAndDeliversOnlyViaUpdate(string set)
+    public void ArcadeMainKeepsBoardsThatArriveWhileClosedForTheNextOpen(string set)
     {
         long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
         var pending = new List<(int Sub, int Date, Action<int, byte[]> Done)>();
@@ -278,6 +282,7 @@ public class MinigamesBDialogTests
         int boardCachedFires = 0;
         cli.BoardCached += _ => boardCachedFires++;
 
+        var sent = new List<byte[]>();
         var source = ArcadeMainDialogController.CreateInGameRankingSource(cli, () => 4, out var detach);
         var c = new ArcadeMainDialogController
         {
@@ -285,11 +290,12 @@ public class MinigamesBDialogTests
             NowMsec = () => ArcadeMainDialogController.RankingRefreshMsec + 100,
             RankingSource = source,
             DetachRankingSource = detach,
-            Send = _ => { },
+            Send = p => sent.Add(Bytes(p)),
         };
         var h = Load(c, out _);
         Assert.That(pending, Has.Count.EqualTo(5));
         c.OnGameButton(0);
+        int firstId = c.Games[0].Id;
 
         byte[] MakeReply(int sub, int date)
         {
@@ -315,22 +321,33 @@ public class MinigamesBDialogTests
         Assert.That(boardCachedFires, Is.EqualTo(0));
         Assert.That(cli.HasPending, Is.True);
 
-        // Close and unload the dialog BEFORE cli.Update() and remaining replies arrive
+        // Close and unload the dialog BEFORE cli.Update() and the remaining replies arrive
         c.CloseAtOnce();
         c.OnUnload();
         h.Unload();
+        Assert.That(sent, Has.Count.EqualTo(1), "the first open asks for the region (mode 9)");
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.Ranking, 0, 0, null, 0, 0, 0, 0, 0, 4,
+            new[] { new ArcadeScore(firstId, 321) }, 0, false));
 
-        // Complete remaining replies (and a failed reply) and flush Update()
-        pending[1].Done(0xc, null);
-        for (int i = 2; i < pending.Count; i++)
-            pending[i].Done(0, MakeReply(pending[i].Sub, pending[i].Date));
+        // The remaining replies (one failed, never the selected game's) arrive and Update() hands them over while the window is closed
+        int failed = Enumerable.Range(1, pending.Count - 1).First(i => pending[i].Sub != firstId);
+        for (int i = 1; i < pending.Count; i++)
+            pending[i].Done(i == failed ? 0xc : 0, i == failed ? null : MakeReply(pending[i].Sub, pending[i].Date));
         cli.Update();
-
-        // BoardCached fired for the 4 succeeded boards, but detached controller was never updated and no AS3 errors occurred
         Assert.That(boardCachedFires, Is.EqualTo(4));
-        for (int id = ArcadeMainDialogController.FirstArcade; id <= ArcadeMainDialogController.LastRankedArcade; id++)
-            Assert.That(c.BoardOf(id)[0].Name, Is.Not.EqualTo("ArcLate" + id));
+
+        // The next open: nothing asked again, the kept boards are applied and the kept selection's board is drawn
+        var h2 = Load(c, out _);
+        Assert.That(pending, Has.Count.EqualTo(5), "no new request inside the ten minutes");
+        Assert.That(c.RankingRequests, Is.EqualTo(1));
+        Assert.That(sent, Has.Count.EqualTo(1), "the kept region sends no second mode 9");
+        for (int i = 0; i < pending.Count; i++)
+            Assert.That(c.BoardOf(pending[i].Sub)[0].Name, i == failed ? Is.Not.EqualTo("ArcLate" + pending[i].Sub) : Is.EqualTo("ArcLate" + pending[i].Sub));
+        var row = h2.Child("m_rank1", h2.Child("m_rankingInfo"));
+        Assert.That(h2.Get(h2.Child("m_charName", row), "text")?.ToString(), Is.EqualTo("ArcLate" + firstId));
+        Assert.That(h2.Get(h2.Child("m_score", h2.Child("m_myRank", h2.Child("m_rankingInfo"))), "text")?.ToString(), Is.EqualTo("321"));
         Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(h2.RT.Errors, Is.Empty);
     }
 
     [TestCaseSource(nameof(Sets))]
