@@ -36,6 +36,14 @@ public sealed class SyncRecord
     public float Time;
     /// <summary>m_n64 (+0x64, optional bit 0): the skill id of a skill state.</summary>
     public int SkillId;
+    /// <summary>m_n68 (+0x68, optional bit 1): StateGlideData's glide id (StateGlideData::vfunc_2 @0x1417c1160, state.cpp:2089-2093,
+    /// m_n20 = m_n68). GMS2 has no bit for it (<see cref="StateSync.WriteGms2"/>) and keeps its glide rows per skill file
+    /// (GlideDataTable.LoadFromPerSkillFiles, the row id is the skill id): there it is the record's skill id. INFERRED: the
+    /// GMS2 x64 StateGlideData reader is not in the restored source.</summary>
+    public int GlideId;
+    /// <summary>m_n6c (+0x6c, optional bit 2; GMS2 bit 0 with the skill): StateSkillData's level (StateSkillData::vfunc_2
+    /// @0x1417c1090, state.cpp:2066-2071).</summary>
+    public int Level;
     /// <summary>m_str70 (+0x70, optional bit 3, StateSync.AnimationName on both profiles): StateDataGrabTarget's m_strNode
     /// (vfunc_2 @0x141024300, statedatagrabtarget.cpp:62-68), the grabber's node; its m_nTarget is <see cref="SkillId"/>.</summary>
     public string GrabNode = "";
@@ -73,6 +81,15 @@ public sealed class SyncRecord
             SpecialTail = s.SpecialTail ?? Array.Empty<byte>(),
         };
         if (s.Flags.HasFlag(StateSync.Flag.Flag1)) r.SkillId = s.Flag1Value;
+        if (profile.IsGms2)
+        {
+            if (s.Flags.HasFlag(StateSync.Flag.Flag1)) { r.Level = s.Flag3Value; r.GlideId = s.Flag1Value; }
+        }
+        else
+        {
+            if (s.Flags.HasFlag(StateSync.Flag.Flag2)) r.GlideId = s.Flag2Value;
+            if (s.Flags.HasFlag(StateSync.Flag.Flag3)) r.Level = s.Flag3Value;
+        }
         if (s.Flags.HasFlag(StateSync.Flag.Animation)) r.GrabNode = s.AnimationName ?? "";
         if (profile.IsGms2)
         {

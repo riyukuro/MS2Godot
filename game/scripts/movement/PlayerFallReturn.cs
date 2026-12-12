@@ -160,6 +160,7 @@ public partial class Player
             MoveState.MicroGameRps => (byte)Rps.Sub,            // StateMicroGameRps m_n10 (0x99-0x9d)
             MoveState.PlayInstrument => (byte)PlayInstrument.Sub, // StatePlayInstrument m_n10 (0x7d-0x81)
             MoveState.Fishing => (byte)FishingSub,              // StateFishing m_n10 (0x75-0x79)
+            MoveState.Glide => (byte)glideWant,                 // StateGlide m_n10 (99 idle, 100 run: vfunc_8, stateglide.cpp:216-226)
             MoveState.Nurturing => (byte)Nurturing.Sub,         // StateNurturing m_n10 (0xa5-0xa7)
             MoveState.MicroGameCoupleDance => (byte)Dance.Sub,  // StateMicroGameCoupleDance m_n10 (0xa9-0xb1)
             MoveState.WaitingSelect => (byte)WaitingSelect.Sub, // StateWaitingSelect m_n10 (0x4c-0x55)
