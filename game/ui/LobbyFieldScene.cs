@@ -54,24 +54,43 @@ public partial class LobbyFieldScene : Field
     }
 
     /// <summary>Replaces the preview character (ReleasePreviewPC, then the new one at the spawn point, idle).</summary>
-    /// <param name="keepTurn">The same character in new clothes: the way the player turned it stays (a new character, as the
-    /// client spawns one for a new job, gender or random look, faces the spawn point's way).</param>
+    /// <param name="keepTurn">The same character in new clothes (the client re-equips the one PC for an item or colour change):
+    /// the way the player turned it stays, and the new body takes over the old one's place and idle time within the frame, so the
+    /// change shows no frame with both bodies, none at the spawn point above the ground, and none in the bind pose. A new
+    /// character (as the client spawns one for a new job, gender or random look) faces the spawn point's way.</param>
     protected void ShowPreview(Node3D visual, AnimationPlayer anim, bool keepTurn = false)
     {
+        var old = preview;
+        var at = spawnPos;
+        bool pending = true;
+        double idleAt = 0;
+        if (keepTurn && old != null)
+        {
+            at = old.GlobalPosition;
+            pending = snapPending;
+            if (previewAnim != null && GodotObject.IsInstanceValid(previewAnim) && previewAnim.CurrentAnimation == "idle") idleAt = previewAnim.CurrentAnimationPosition;
+        }
+        else turn.Reset();
         ClearPreview();
-        if (!keepTurn) turn.Reset();
         if (visual == null) return;
         preview = new Node3D { Name = "Preview" };
         preview.AddChild(visual);
         AddChild(preview);
-        preview.GlobalPosition = spawnPos;
+        preview.GlobalPosition = at;
         visual.Rotation = new Vector3(0, Mathf.Atan2(spawnFace.X, spawnFace.Z), 0);
         preview.Rotation = new Vector3(0, turn.YawRadians, 0);
-        anim?.Play("idle");
-        snapPending = true;
+        previewAnim = anim;
+        if (anim != null)
+        {
+            anim.Play("idle");
+            anim.Seek(idleAt, true);   // the pose is evaluated now, not at the next process
+        }
+        snapPending = pending;
+        if (snapPending && SnapPreview()) snapPending = false;   // FUN_14107b7e0 casts at once; a field whose ground is not in yet snaps in the physics frame
     }
 
     bool snapPending;
+    AnimationPlayer previewAnim;
     const uint GroundGroups = 0x389;   // CPhysXHelper::RayCastFixedDirection with no mask: groups 0x389
 
     /// <summary>
@@ -82,31 +101,45 @@ public partial class LobbyFieldScene : Field
     {
         base._PhysicsProcess(delta);
         if (!snapPending || preview == null) return;
-        snapPending = false;
+        snapPending = false;   // one try, as before: a field with no ground leaves the preview at the spawn point
+        SnapPreview();
+    }
+
+    /// <summary>The ground cast: true when the preview went to the ground.</summary>
+    bool SnapPreview()
+    {
+        if (preview == null || !IsInsideTree()) return false;
         var q = PhysicsRayQueryParameters3D.Create(spawnPos, spawnPos + Vector3.Down * 1000000f);
         var exclude = new Godot.Collections.Array<Rid>();
         var space = GetWorld3D().DirectSpaceState;
         for (int i = 0; i < 16; i++)
         {
             using var hit = space.IntersectRay(q);
-            if (hit.Count == 0) return;
+            if (hit.Count == 0) return false;
             using var colV = hit[PhysicsKeys.Collider];   // an object Variant carries a finalizable disposer
             var col = colV.AsGodotObject();
             int group = ColliderTags.Group(col);
             if ((GroundGroups & (1u << group)) != 0)
             {
                 preview.GlobalPosition = (Vector3)hit[PhysicsKeys.Position] + Vector3.Up;
-                return;
+                return true;
             }
             exclude.Add((Rid)hit[PhysicsKeys.Rid]);
             q.Exclude = exclude;
         }
+        return false;
     }
 
+    /// <summary>Takes the preview out of the tree at once: a queued free leaves it drawn until the frame's end.</summary>
     protected void ClearPreview()
     {
-        preview?.QueueFree();
+        if (preview != null)
+        {
+            if (preview.GetParent() is { } parent) parent.RemoveChild(preview);
+            preview.QueueFree();
+        }
         preview = null;
+        previewAnim = null;
     }
 
     /// <summary>
