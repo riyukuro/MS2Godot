@@ -16,7 +16,7 @@ namespace Ms2Godot.Tests;
 /// (62000000_UGC, 625 floor cubes at z 0, x and y -24..0), built as Field builds a house (FieldBuilder.IndexCubes):
 /// a preset cube placed on the floor is drawn and a ground ray (groups 0x389) hits its body at its top; turned 90 degrees it
 /// is still hit and its node is turned; replaced by another preset it is hit; a NIF item gets its NIF shapes; a nurturing
-/// nest function cube is drawn (its preset), an InstallNPC one is not; removed, the
+/// nest function cube is drawn (its preset), an InstallNPC one is not; a shimmer item's shimmer mesh draws on the shimmer layer; removed, the
 /// ray falls to the floor under it. A placed cube at a floor key takes the floor cube's draws and shapes (a ray hits the
 /// placed body) and a remove without keep brings them back. The area rule (CubeCellMap.SetHome, area 10) turns the outer
 /// floor tiles off (a ray at (-24, -24) misses, its draws are folded) and keeps the inner ones, with three wall boxes;
@@ -33,6 +33,8 @@ public partial class FieldCubesCheck : Node3D
     const int Preset = 50100101, Preset2 = 50100151, NifItem = 50200701;
     // a nurturing nest (a function cube with a NIF preset) and an InstallNPC function cube (a fan with a preset), in both data sets
     const int Nest = 50400341, Maid = 50300007;
+    // a placed item whose model has a shimmer mesh (the six sf monitors 50200346-50200351, in both data sets)
+    const int ShimmerItem = 50200346;
     const uint GroundGroups = 0x389;
     const float Top = 150f;   // a cube's top above its entity
 
@@ -162,6 +164,22 @@ public partial class FieldCubesCheck : Node3D
         }));
         steps.Add(("function cubes remove", () => { cells.RemoveCube(nest, true); cells.RemoveCube(maid, true); }, () =>
             Expect(cubes?.NodeAt(nest) == null, "removed nest has no node")));
+        // a placed cube's shimmer mesh draws as a field entity's: on the shimmer layer only, with its ShimmerWatch
+        int monitor = Key(-17, -5, 1);
+        steps.Add(("shimmer", () => cells.Place(monitor, Item(ShimmerItem), Exists, 0), () =>
+        {
+            int shims = 0, watched = 0;
+            if (cubes?.NodeAt(monitor) is { } n)
+                for (int i = 0; i < n.GetChildCount(); i++)
+                    if (n.GetChild(i) is MultiMeshInstance3D { Layers: Field.ShimmerLayer } mi)
+                    {
+                        shims++;
+                        for (int k = 0; k < mi.GetChildCount(); k++) if (mi.GetChild(k) is ShimmerWatch) watched++;
+                    }
+            Expect(shims > 0 && watched == shims, $"placed shimmer item {ShimmerItem}: {shims} shimmer draws, {watched} watched");
+        }));
+        steps.Add(("shimmer remove", () => cells.RemoveCube(monitor, true), () =>
+            Expect(cubes?.NodeAt(monitor) == null, "removed shimmer item has no node")));
         steps.Add(("replace", () => cells.Replace(on, Item(Preset2), Exists, 0), () =>
         {
             ExpectTop(-5, -5, 1, cubes?.BodyAt(on), "replaced preset");

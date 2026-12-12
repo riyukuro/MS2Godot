@@ -44,8 +44,12 @@ namespace Ms2Godot.World;
 /// (<see cref="FunctionCubeDrawn"/>), still: its state sequences and effects are CFunctionCubeObject's.
 /// MS2FunctionCubeKFM and actor-preset function cubes are actors with their state sequences (FieldCubes.Animated.cs). A
 /// placed cube is not in the camera fade, as in the client (the MS2CubeProp entity's Transparency is false).
-/// STILL-OPEN: the fitting doll and tree entities, installs whose model does not resolve (counted in NoModel), and the
-/// shimmer meshes of a placed cube are not drawn; a placed cube is not in the alpha sort (AlphaSort) or the trigger /
+/// A placed cube's shimmer meshes draw on the shimmer layer as a field entity's (<see cref="Build"/>). A fitting doll cube's
+/// install entity is not drawn: the doll is the FittingDollPC the FittingDoll spawn builds (FittingDollLayer;
+/// FUN_1410cb4c0, cubemapinformationservice_3.cpp:3600-3630, swaps the cube's entity to it).
+/// STILL-OPEN: a doll cube's install entity before its spawn arrives (CreateCube's f128 branch, :2655-2665), plot mode 1's
+/// item-only FittingDollPC (FUN_1410bc7f0, :3228), and installs whose model does not resolve (counted in NoModel) are not
+/// drawn; a placed cube is not in the alpha sort (AlphaSort) or the trigger /
 /// fall-return lists; CCloneCube is not made; the rebuilt map cube's box is built from the model entity's flat defaults, not the map entity's own property overrides; the area
 /// rule's group restore for a map cube with DisableCollision set in the map is not followed (its shapes are not built).
 /// </summary>
@@ -419,8 +423,21 @@ public sealed partial class FieldCubes : Node
         bool traced = fb.TracedEntities.Contains(e);   // a traced lamp's parts (FieldBuilder.BuildFieldMesh)
         foreach (var (mesh, local) in me.Meshes)
         {
-            if (mesh.Shimmer) continue;   // STILL-OPEN: the shimmer pass of a placed cube
             if (!meshes.TryGetValue((mesh, traced), out var built)) meshes[(mesh, traced)] = built = (fb.BuildFieldMesh(mesh, traced), fb.GlowOf(mesh));
+            if (mesh.Shimmer)
+            {
+                // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693), for a placed cube's entity
+                // as for a field one (FieldBuilder): one draw of its field_lit SHIMMER form on the shimmer layer, no shadow
+                // or glow, watched with the copy's translate for fastshimmer mode 1's near test
+                var sm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built.Mesh, InstanceCount = 1 };
+                InstanceRows.SetTransform(sm, 0, local);
+                InstanceRows.SetColor(sm, 0, color);
+                var shim = new MultiMeshInstance3D { Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                node.AddChild(shim);
+                ShimmerPass.Watch(shim, sm.GetAabb(), new[] { local.Origin });
+                drawn++;
+                continue;
+            }
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built.Mesh, InstanceCount = 1 };
             InstanceRows.SetTransform(mm, 0, local);
             InstanceRows.SetColor(mm, 0, color);
