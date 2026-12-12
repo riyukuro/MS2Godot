@@ -162,15 +162,18 @@ public class ResendOverSocketTests {
         await ReadUntil(Outbound.Reconnect);
         await t.SendAsync(new RequestQuit(22));   // phase 3: after the handshake, before FinalizeReconnect
         await s2.WriteAsync(srv2.Frame(Inbound.Reconnect, w => { w.WriteByte(ReconnectNotice.KindResult); w.WriteInt(1); }));
-        await s2.WriteAsync(srv2.Frame(Inbound.FinalizeReconnect, w => { w.WriteInt(0); w.WriteInt(2); }));
         await WaitFor(() => !t.Reconnection.IsReconnecting);
 
+        // the retransmit request is written after the marker: once the client handles it, the kept packets are sent again (the server
+        // acknowledged 2) and a marker sent then is read behind them, so a request written earlier races the marker
         await t.SendAsync(new RequestQuit(23));   // the reconnect is over: anything still held goes out ahead of this
         do {
             f = await ReadFrame(s2, srv2).WaitAsync(TimeSpan.FromSeconds(5));
             if (f.op == (ushort) Outbound.RequestQuit) quits.Add(f.body[0]);
         } while (!(f.op == (ushort) Outbound.RequestQuit && f.body[0] == 23));
         Assert.That(quits.Where(q => q >= 20), Is.EqualTo(new byte[] { 20, 21, 22, 23 }), "each held packet once, in the order they were sent");
+        await s2.WriteAsync(srv2.Frame(Inbound.FinalizeReconnect, w => { w.WriteInt(0); w.WriteInt(2); }));
+        while ((f = await ReadFrame(s2, srv2).WaitAsync(TimeSpan.FromSeconds(5))).op != (ushort) Outbound.FinalizeReconnect) { }   // the retransmit ends
         Assert.That(t.IsClosed, Is.False);
     }
 
