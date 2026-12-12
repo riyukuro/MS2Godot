@@ -500,13 +500,13 @@ public partial class LiveSession
                     await frames(30);
                     return true;
                 }
-                case "homemaid":             // after talk to the maid npc: the maid dialog its talk opened, then shut
+                case "homemaid":             // after talk to the maid npc: the maid dialog its talk opened (the talk's end closes it), then shut
                 {
-                    await until(() => hud.MaidDialogIsOpen, 60 * 6);
+                    await until(() => hud.MaidDialogOpens > 0, 60 * 6);
                     await frames(120);
-                    GD.Print($"live: home maid dialog open {hud.MaidDialogIsOpen}");
+                    GD.Print($"live: home maid dialog opens {hud.MaidDialogOpens}, open now {hud.MaidDialogIsOpen}");
                     shot("home_maid.png");
-                    check("home maid: the maid dialog opened from the maid's talk", hud.MaidDialogIsOpen);
+                    check("home maid: the maid dialog opened from the maid's talk", hud.MaidDialogOpens > 0);
                     hud.MaidDialogCloseScripted();
                     await frames(60);
                     return true;

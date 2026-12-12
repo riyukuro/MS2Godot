@@ -84,7 +84,11 @@ public partial class HudScene
             if (maidDialogMovie == m) maidDialogMovie = null;
         };
         uiRoot.AddChild(m);
+        MaidDialogOpens++;
     }
+
+    /// <summary>The maid dialogs opened this session (a live run checks the talk's open; the talk's end closes it again).</summary>
+    internal int MaidDialogOpens { get; private set; }
 
     /// <summary>The talk's CloseMaidDialog: the open maid dialog closes.</summary>
     void CloseMaidDialog()
