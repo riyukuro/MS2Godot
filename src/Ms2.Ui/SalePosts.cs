@@ -12,7 +12,9 @@ namespace Ms2.Ui;
 /// The effect's NoticeMessage node is the post's scene root (FUN_141b6efc0); the effect (attachToNode false) goes through
 /// CNifEffect's AttachToOwnerNode (nifeffectparam.cpp:1044-1069), which moves it to that node only when the node is there, so
 /// a post with no model plays it at the world origin, nowhere near the plot. Every housing post has an empty NifAsset: the
-/// effect is not drawn at a post there, and ours plays nothing for a post with no model.
+/// effect is not drawn at a post there, and ours plays nothing for a post with no model. That drops no sound: the effect's
+/// soundEvent part names MS2Sound/Sound/system 09400015, which no group of the event project has, so the client's getEvent
+/// fails and it plays no sound (CSoundEventMgr FUN_14177b3d0, soundeventmgr.cpp:940-967; Ms2.Audio.Tests SaleEffectSoundTests).
 /// </summary>
 public sealed class SalePosts
 {
