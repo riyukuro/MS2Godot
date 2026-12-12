@@ -54,6 +54,7 @@ public partial class HudScene
         0x4f2d => hudModel.HasLocalPlayer ? LocalJobs().ChangedMainSkills() : 0,     // JobSystemCli::ChangedMainSkills (uigamemenudialog.cpp:1329)
         0x4f43 => TimeRunNotifyCount(),                                     // UITimeRunEventDialog::GetClaimableCount (@0x140ee45c0)
         0x4f1b => VipNotifyCount(),                                         // UIVIPDialog::GetClaimableBenefitCount (@0x140fb8680, uigamemenudialog.cpp:1355)
+        0x4f71 => coupleDanceEvent?.CompletedSteps ?? 0,                   // UICoupleDanceEventDialog::FUN_140bfe180, m_1c0 (uigamemenudialog.cpp:1381)
         0x4f5f => RpsNotifyCount(),                                         // UIRpsEventDialog::FUN_140e841a0 (uigamemenudialog.cpp:1375)
         0x4f59 => GalleryNotifyCount(),                                     // UIGalleryEventDialog::GetCompletedCardCount (uigalleryeventdialog.cpp:294)
         0x4f33 => StampNotifyCount(),                                       // UIStampEventDialog::GetClaimableRewardCount (uigamemenudialog.cpp:1385)

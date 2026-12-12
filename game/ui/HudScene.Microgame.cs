@@ -23,7 +23,9 @@ namespace Ms2Godot.Ui;
 /// back here (<see cref="WireRpsPlayer"/>).
 /// The own couple dance state (StateMicroGameCoupleDance 0x45, <see cref="Player.Dance"/>) follows the manager: its enter
 /// and leave, stage intro/picker/answer/end/finish transitions and emotions, and the stage message dialog 0x4f72.
-/// STILL-OPEN: the open of the event window from the game menu.
+/// The game menu's coupledance entry opens the event window (FUN_14193d320 @0x14193d320, uigamemenudialog.cpp:2147: no event shows the
+/// s_microgame_couple_dance_event_invalid_event notice, else ToggleDialog(0x4f71), whose close of an open window asks first, vfunc_71);
+/// the menu's count is the completed steps (FUN_140bfe180), refreshed at each recount.
 /// <para>
 /// The rock paper scissors emoticons hang on those states (statemicrogame.cpp). PlayCard (@0x140b87310) runs only at sub state 0x9a.
 /// It hides 0x4f60, keeps the card, the mode and the card's action name, and goes to 0x9b, where the PC plays that emotion. Once
@@ -195,7 +197,7 @@ public partial class HudScene
 
     /// <summary>UICoupleDanceEventDialog::FUN_140bfe1a0, the step values' listener: the open window refreshes its rewards, a closed one
     /// recounts its completed steps.</summary>
-    void OnCoupleDanceSteps() => coupleDanceEvent?.OnUserValueChanged();
+    void OnCoupleDanceSteps() => EnsureCoupleDanceEvent().OnUserValueChanged();
 
     /// <summary>The micro game's message box (type 1, preset 1; the client's request, waiting and banner boxes): its button goes back
     /// to the manager.</summary>
@@ -468,9 +470,21 @@ public partial class HudScene
             BannerOpenFlag = () => microgame?.State == MicrogameManager.StateBanner && microgame.BannerId == MicrogameManager.BannerDance,
             CloseInBannerState = () => { if (microgame?.State == MicrogameManager.StateBanner) microgame.ToIdle(); },
             CloseBannerBox = () => ShowMicrogameBox(new MicrogameBox(MicrogameManager.BannerCloseTag, MicroText("s_microgame_couple_dance_close"), "", 0, 0L, 0, 0)),
+            CountChanged = () => gameMenu?.UpdateNotifyCount(CoupleDanceEventDialogController.UiId),
         };
         c.Unloaded += () => FreeMovie(ref coupleDanceEventMovie);
         return coupleDanceEvent = c;
+    }
+
+    /// <summary>FUN_14193d320 (@0x14193d320, uigamemenudialog.cpp:2147): no couple dance event shows the
+    /// s_microgame_couple_dance_event_invalid_event notice (FUN_1412752d0); else ToggleDialog(0x4f71): an open window closes after
+    /// vfunc_71's ask-close box, a closed one opens.</summary>
+    void CoupleDanceMenu()
+    {
+        if (Net.LiveSession.Instance?.CoupleDanceValue.Get() == null) { SystemNotice("s_microgame_couple_dance_event_invalid_event"); return; }
+        if (coupleDanceEventMovie != null) { if (!coupleDanceEvent.RequestClose()) coupleDanceEvent.Close(); return; }
+        if (GuideRefusesOpen(CoupleDanceEventDialogController.Name)) return;
+        OpenCoupleDanceEvent();
     }
 
     /// <summary>UICoupleDanceEventDialog's open (the game menu's couple dance button).</summary>

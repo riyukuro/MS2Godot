@@ -10,9 +10,11 @@ namespace Ms2.Ui.Hud;
 /// onOpenBanner, onCloseBanner and onReward go to the checks below; the step states come from the event's user values (type 0x835,
 /// comma separated, 1 / 2 = completed, 3 / 4 = received) and are shown by setData; refreshBannerButton follows the party flag.
 /// OnLoadComplete clears m_178 (the banner is closed) and fills the rewards.
-/// STILL-OPEN: the ask-close box (vfunc_71, "s_microgame_couple_dance_event_ask_close"), the game menu's badge count
-/// (RecountCompletedSteps ends in FUN_141938ae0(0x4f71, 0)), the banner-open state checks FUN_140b7f400 and FUN_140b884e0 (the
-/// micro game character states), the action key check and the party component's flag FUN_140f48d40 are the owner's delegates.
+/// The close request (vfunc_71 @0x140bfd300, uicoupledanceeventdialog.cpp:296) asks the s_microgame_couple_dance_event_ask_close box
+/// while the party flag is set; its "askClose" answer 0 closes (OnMessage @0x140bfd4d0 into vfunc_67). RecountCompletedSteps ends in
+/// the game menu's FUN_141938ae0(0x4f71, 0), the owner's <see cref="CountChanged"/>.
+/// The banner-open state checks FUN_140b7f400 and FUN_140b884e0 (the micro game character states), the action key check and the
+/// party component's flag FUN_140f48d40 are the owner's delegates.
 /// </summary>
 public sealed class CoupleDanceEventDialogController : UiController
 {
@@ -46,6 +48,10 @@ public sealed class CoupleDanceEventDialogController : UiController
     public Action CloseBannerBox = () => { };
     /// <summary>Close with the own player in the banner state (0x3b): back to idle (vfunc_59(1, 0, 0, 0)).</summary>
     public Action CloseInBannerState = () => { };
+    /// <summary>The message box show (the ask-close box).</summary>
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>The game menu's count refresh, FUN_141938ae0(0x4f71, 0) at the end of RecountCompletedSteps.</summary>
+    public Action CountChanged = () => { };
 
     ItemSlotBinder binder;
     bool bannerOpen;   // m_178
@@ -89,41 +95,58 @@ public sealed class CoupleDanceEventDialogController : UiController
         _ => (false, false, false),
     };
 
-    /// <summary>RefreshRewardData: root {isOpenBanner, rewardInfos[{binding, received, completed, isBonus}]} to setData.</summary>
+    /// <summary>RefreshRewardData (@0x140bfd5e0, uicoupledanceeventdialog.cpp:331): no event returns, then RecountCompletedSteps, then
+    /// root {isOpenBanner, rewardInfos[{binding, received, completed, isBonus}]} to setData.</summary>
     public void RefreshRewardData()
     {
         var ev = Event();
+        if (ev == null) return;
+        RecountCompletedSteps();
         var states = ParseStates(StepStates());
         var steps = new List<(bool, bool, bool)>();
         var infos = new List<object>();
-        if (ev != null)
+        if (Model != null) { binder ??= new ItemSlotBinder(Model, Name); binder.Clear(); }
+        for (int i = 0; i < ev.DailyItems.Count; i++)
         {
-            if (Model != null) { binder ??= new ItemSlotBinder(Model, Name); binder.Clear(); }
-            for (int i = 0; i < ev.DailyItems.Count; i++)
-            {
-                var (itemId, rarity, count) = ev.DailyItems[i];
-                var m = i < states.Length ? Map(states[i]) : Map(0);
-                steps.Add(m);
-                string binding = binder?.BindNewItem(itemId, rarity, count) ?? "";
-                infos.Add(Host?.Obj(("binding", binding), ("received", m.Received), ("completed", m.Completed), ("isBonus", m.Bonus)));
-            }
+            var (itemId, rarity, count) = ev.DailyItems[i];
+            var m = i < states.Length ? Map(states[i]) : Map(0);
+            steps.Add(m);
+            string binding = binder?.BindNewItem(itemId, rarity, count) ?? "";
+            infos.Add(Host?.Obj(("binding", binding), ("received", m.Received), ("completed", m.Completed), ("isBonus", m.Bonus)));
         }
         Steps = steps;
         if (Host?.Entity != null)
             Host.Invoke(Host.Entity, "setData", Host.Obj(("isOpenBanner", bannerOpen), ("rewardInfos", infos)));
     }
 
-    /// <summary>RecountCompletedSteps: the steps in state 1 or 2 over the daily items.</summary>
+    /// <summary>RecountCompletedSteps (@0x140bfdc00, uicoupledanceeventdialog.cpp:390): no event returns with the count kept; else the
+    /// steps in state 1 or 2 over the daily items, then the game menu's count (FUN_141938ae0(0x4f71, 0)).</summary>
     public int RecountCompletedSteps()
     {
         var ev = Event();
+        if (ev == null) return CompletedSteps;
         var states = ParseStates(StepStates());
         int n = 0;
-        if (ev != null)
-            for (int i = 0; i < ev.DailyItems.Count && i < states.Length; i++)
-                if (states[i] is 1 or 2) n++;
+        for (int i = 0; i < ev.DailyItems.Count && i < states.Length; i++)
+            if (states[i] is 1 or 2) n++;
         CompletedSteps = n;
+        CountChanged();
         return n;
+    }
+
+    /// <summary>vfunc_71 (@0x140bfd300): with the party flag set (FUN_140f48d40() == 1) the ask-close box (tag askClose) and true;
+    /// its answer 0 closes (OnMessage @0x140bfd4d0, vfunc_67). No player or no party component: false, the window just closes.</summary>
+    public bool RequestClose()
+    {
+        if (Host?.Model is not { HasLocalPlayer: true } model || BannerOpenFlag() != true) return false;
+        var box = MessageBoxQueue.CreateWithCallback(model.Tables?.Common("s_microgame_couple_dance_event_ask_close") ?? "", 1, (result, _) =>
+        {
+            if (result == 0) Close();
+            return true;
+        });
+        box.Extra = "askClose";
+        ShowBox(box);
+        return true;
     }
 
     /// <summary>FUN_140bfe1a0 (the user value listener): the open dialog refreshes its rewards, a closed one recounts.</summary>

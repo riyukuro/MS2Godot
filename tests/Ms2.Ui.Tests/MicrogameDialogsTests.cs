@@ -245,6 +245,47 @@ public class MicrogameDialogsTests
         Assert.That(idle, Is.EqualTo(1));
     }
 
+    [Test, GameData]
+    public void TheCloseAsksWhileThePartyFlagIsSetAndItsAnswerZeroCloses()
+    {
+        bool? flag = null;
+        var boxes = new List<MessageBoxData>();
+        var c = new EventWindowRig(new List<MicrogameSend>(), () => Event(1), () => "").C;
+        c.BannerOpenFlag = () => flag;
+        c.ShowBox = boxes.Add;
+        var h = Load(c);
+        h.Model.HasLocalPlayer = true;
+        Assert.That(c.RequestClose(), Is.False, "no party component: the window just closes");
+        flag = false;
+        Assert.That(c.RequestClose(), Is.False, "the flag clear: the window just closes");
+        flag = true;
+        h.Model.HasLocalPlayer = false;
+        Assert.That(c.RequestClose(), Is.False, "no local player");
+        h.Model.HasLocalPlayer = true;
+        Assert.That(c.RequestClose(), Is.True);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].Extra, Is.EqualTo("askClose"));
+        Assert.That(boxes[0].Msg, Is.EqualTo(tables.Common("s_microgame_couple_dance_event_ask_close") ?? ""));
+        Assert.That(c.IsClosed, Is.False, "the box asks first");
+    }
+
+    [Test]
+    public void TheRecountRefreshesTheMenuCountAndNoEventKeepsIt()
+    {
+        CoupleDanceEvent ev = Event(3);
+        string states = "1,2,0";
+        int refreshed = 0;
+        var c = new EventWindowRig(new List<MicrogameSend>(), () => ev, () => states).C;
+        c.CountChanged = () => refreshed++;
+        c.OnUserValueChanged();     // closed window: a recount
+        Assert.That(c.CompletedSteps, Is.EqualTo(2));
+        Assert.That(refreshed, Is.EqualTo(1));
+        ev = null;
+        states = "0,0,0";
+        Assert.That(c.RecountCompletedSteps(), Is.EqualTo(2), "no event: the count is kept");
+        Assert.That(refreshed, Is.EqualTo(1), "no event: no menu refresh");
+    }
+
     sealed class EventWindowRig
     {
         public readonly CoupleDanceEventDialogController C;
