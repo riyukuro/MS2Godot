@@ -893,13 +893,13 @@ public sealed partial class RemoteLayer : Node3D
 
     Ms2.Ui.Skills.SkillDamageTable SkillDamage => skillDamage ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).SkillDamage;
     Ms2.Ui.Skills.SkillDataTable skillRows;
-    /// <summary>The skill rows (SkillDataTableCli), kept after the first read: the per-hit super armor reads them with no
-    /// allocation (GameTables.Shared makes its factory closure on every call).</summary>
     /// <summary>Table/glideData.xml (or the per-skill rows), read once per pack set: StateGlide's rows of the other PCs.</summary>
     Ms2.Ui.Skills.GlideDataTable Glides => glides ??= Ms2.Ui.Skills.GlideDataTable.Shared(packs);
     Ms2.Ui.Skills.GlideDataTable glides;
     /// <summary>The field's bounds top (field z), the glide height limit's FUN_1417ca000.</summary>
     public Func<float> FieldBoundsMaxZ = () => float.MaxValue;
+    /// <summary>The skill rows (SkillDataTableCli), kept after the first read: the per-hit super armor reads them with no
+    /// allocation (GameTables.Shared makes its factory closure on every call).</summary>
     Ms2.Ui.Skills.SkillDataTable SkillRows => skillRows ??= Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Skills.Skills;
     static readonly Ms2.Formats.Options.GameOption.Battle defaultBattle = new();
     /// <summary>CDamageRecord::GetAttackData then m_damage (<see cref="Ms2.Ui.Skills.SkillDamageTable.Get"/>); null when none.</summary>
