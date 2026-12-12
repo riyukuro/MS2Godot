@@ -79,12 +79,17 @@ public sealed class EmotionList
     /// the session wires it once.</summary>
     public Func<bool> InConcertField = static () => false;
 
-    /// <summary>CSkillSystem::IsEmotionLearned (@0x141768fb0, skillslot.cpp:2808): in the concert field the clap and light stick
-    /// emotions (0x5607ed1, 0x5607ed2) count as learned (:2809); else an emotion of this id and level that is valid now.
-    /// STILL-OPEN: the same two count as learned with the hide-and-seek info's FUN_14050a4d0 (:2810-2817, not recovered).</summary>
+    /// <summary>The own PC's hide-and-seek info exists and its FUN_14050a4d0 (m_19, hideandseek.cpp:137: the record's caught flag) is
+    /// set (skillslot.cpp:2810-2817); asked on each test like <see cref="InConcertField"/>.</summary>
+    public Func<bool> HideAndSeekCaught = static () => false;
+
+    /// <summary>CSkillSystem::IsEmotionLearned (@0x141768fb0, skillslot.cpp:2808): in the concert field (:2809) or as a caught
+    /// hide-and-seek player (:2810-2817) the clap and light stick emotions (0x5607ed1, 0x5607ed2) count as learned; else an emotion
+    /// of this id and level that is valid now.</summary>
     public bool IsLearned(int id, ushort level, long now)
     {
-        if (InConcertField() && id is Hud.MusicConcertDialogController.ClapEmotion or Hud.MusicConcertDialogController.LightStickEmotion)
+        if (id is Hud.MusicConcertDialogController.ClapEmotion or Hud.MusicConcertDialogController.LightStickEmotion
+            && (InConcertField() || HideAndSeekCaught()))
             return true;
         for (int i = 0; i < emotions.Count; i++)
         {

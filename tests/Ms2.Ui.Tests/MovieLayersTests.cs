@@ -153,12 +153,14 @@ public class MovieLayersTests
     /// and UISceneGameBeautyShop::vfunc_48 (@0x141ac8010, uiscenegame.cpp:422-440 -> CUIService::FUN_141ada6f0(0x620001f),
     /// uiservice.cpp:830-833): entering BeautyShop hides the field HUD layers (minimap/game menu BuiltinDialog, quest tracker
     /// LowerBuiltinDialog/HeadUpDisplay, ExpBar, Dialog, NameTag, HpBar, GuideEvent, MassiveEvent), keeps Scene, UpperHud, SystemText,
-    /// Tooltip and PopupModal visible, and restores the field HUD on leave (UISceneGamePlay::vfunc_48).</summary>
-    [Test]
-    public void EnteringBeautyShopHidesFieldHudAndRestoresOnLeave()
+    /// Tooltip and PopupModal visible, and restores the field HUD on leave (UISceneGamePlay::vfunc_48). The mini game scene does the
+    /// same (FUN_141acc6c0(0x6200022) == 1, uiscenegame.cpp:1645; FUN_141ada6f0(0x6200022) shows 0xb, 0x24, 0x25, uiservice.cpp:847-850).</summary>
+    [TestCase(SubSceneId.BeautyShop)]
+    [TestCase(SubSceneId.MiniGame)]
+    public void EnteringBeautyShopHidesFieldHudAndRestoresOnLeave(int subScene)
     {
         var layers = new MovieLayers();
-        layers.EnterSubScene(SubSceneId.BeautyShop);
+        layers.EnterSubScene(subScene);
         foreach (var hidden in new[]
         {
             CommonDepth.NameTag, CommonDepth.HpBar, CommonDepth.LowerBuiltinDialog, CommonDepth.BuiltinDialog,
@@ -174,7 +176,7 @@ public class MovieLayersTests
         })
             Assert.That(layers.IsVisible(shown), Is.True, $"layer {shown} must stay visible in BeautyShop");
 
-        layers.LeaveSubScene(SubSceneId.BeautyShop);
+        layers.LeaveSubScene(subScene);
         foreach (var back in new[]
         {
             CommonDepth.NameTag, CommonDepth.HpBar, CommonDepth.LowerBuiltinDialog, CommonDepth.BuiltinDialog,

@@ -184,6 +184,9 @@ public partial class LiveSession
     /// map; a record for a PC that is not in the field is dropped as the client's FindPCById returns none.</summary>
     readonly System.Collections.Generic.SortedDictionary<int, Ms2.Net.Packets.HideAndSeekInfo> hideAndSeekRecords = new();
 
+    /// <summary>A PC of the field holds a hide-and-seek record (mode 0), so <see cref="PcTeamOf"/> may give it a side.</summary>
+    public bool HasHideAndSeekRecords => hideAndSeekRecords.Count > 0 || OwnHideAndSeek != null;
+
     /// <summary>UIHideAndSeekResultDialog::FUN_140c1eb20's rows (uihideandseekresultdialog.cpp:100-125): each PC of the field with a
     /// record whose team is not 0, in the player map's order, with its name and job (PC::vfunc_77, GetSubJob).</summary>
     public System.Collections.Generic.List<Ms2.Ui.Hud.HideAndSeekResultRow> HideAndSeekResultRows()

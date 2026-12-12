@@ -52,6 +52,7 @@ public partial class LiveSession
             Emotions.Learned += id => guide?.OnLearnEmotion(id);     // NotifyLearnEmotion -> CGuideManager::OnLearnEmotion
             // CSkillSystem::IsEmotionLearned's concert test (skillslot.cpp:2809) reads the live field each time
             Emotions.InConcertField = () => Ms2.Ui.Hud.MusicConcertDialogController.OpensInField(CurrentMapId, MusicConcertFeature());
+            Emotions.HideAndSeekCaught = () => OwnHideAndSeek?.Caught == true;
         }
         if (selfObject < 0) return;
         if (Emotions.Apply(m, GameSession?.ServerTime ?? 0))

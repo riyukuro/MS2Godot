@@ -425,6 +425,55 @@ public class MinigamesBDialogTests
 
     [TestCaseSource(nameof(Sets))]
     [GameData]
+    public void CardReverseEntersTheMiniGameSceneAtItsLoadAndLeavesItAtTheClose(string set)
+    {
+        var scene = new List<bool>();
+        var c = new CardReverseGameDialogController { Send = _ => true, MiniGameScene = scene.Add };
+        Assert.That(c.LoadLayer, Is.EqualTo(CommonDepth.Scene), "the ctor's m_2c = 0xc");
+        var h = Load(c, out _);
+        Assert.That(scene, Is.EqualTo(new[] { true }), "OnLoadInit: SetSubScene(0x6200022)");
+        c.Close();
+        Assert.That(scene, Is.EqualTo(new[] { true, false }), "vfunc_67: SetSubScene(0x620001d)");
+        c.DialogCallback("onEndClose");   // the tween's end unloads it
+        h.Unload();
+        Assert.That(scene, Is.EqualTo(new[] { true, false }), "the unload after the close leaves nothing twice");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void BlueMarbleEntersTheMiniGameSceneAtTheBoardMessageAndLeavesItAtTheClose(string set)
+    {
+        var scene = new List<bool>();
+        var c = new BlueMarbleGameDialogController { MiniGameScene = scene.Add };
+        Assert.That(c.LoadLayer, Is.EqualTo(CommonDepth.Scene), "the ctor's m_2c = 12");
+        Load(c, out _);
+        Assert.That(scene, Is.Empty, "the movie load enters nothing: the 0xe5 kind 0 message does");
+        c.OnMessage(new MapleopolyMessage(MapleopolyMessage.Load, 0, 0, 0, 0, Array.Empty<MapleopolyCell>(), 0, 0, 0, 0, 0, 0));
+        Assert.That((scene.Count, scene[0], c.InMiniGameScene), Is.EqualTo((1, true, true)));
+        c.Close();
+        Assert.That((scene.Count, scene[^1], c.InMiniGameScene), Is.EqualTo((2, false, false)));
+    }
+
+    /// <summary>With the HUD's MovieLayers: the field's layers hide for the game and come back after it.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void CardReverseHidesTheFieldsDialogLayerWhileItIsOpen(string set)
+    {
+        var layers = new MovieLayers();
+        var c = new CardReverseGameDialogController
+        {
+            Send = _ => true,
+            MiniGameScene = on => { if (on) layers.EnterSubScene(SubSceneId.MiniGame); else layers.LeaveSubScene(SubSceneId.MiniGame); },
+        };
+        Load(c, out _);
+        Assert.That((layers.CurrentSubScene, layers.IsVisible(CommonDepth.Dialog), layers.IsVisible(c.LoadLayer), layers.InFieldSubScene),
+            Is.EqualTo((SubSceneId.MiniGame, false, true, false)));
+        c.Close();
+        Assert.That((layers.CurrentSubScene, layers.IsVisible(CommonDepth.Dialog), layers.InFieldSubScene), Is.EqualTo((SubSceneId.Field, true, true)));
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
     public void BlueMarbleLoadsAndTheMovieCloseAsksFirst(string set)
     {
         var c = new BlueMarbleGameDialogController();

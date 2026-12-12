@@ -175,14 +175,16 @@ public partial class LiveSession
         return on;
     }
 
-    /// <summary>PC::vfunc_116 (pc.cpp:4490-4507) for a PC in the field: its PvP point when set, else its WaterGunBattleInfo team
-    /// value when feature 0x10e is enabled and its flag is true, else 1.</summary>
+    /// <summary>PC::vfunc_116 (pc.cpp:4490-4507) for a PC in the field: its PvP point when set, else its hide-and-seek side when its
+    /// record (HideAndSeek mode 0) is in a game, else its WaterGunBattleInfo team value when feature 0x10e is enabled and its flag
+    /// is true, else 1 (<see cref="Ms2.Ui.Skills.PvpInfo.TeamWith"/>).</summary>
     public int PcTeamOf(int objectId, Ms2.Ui.Skills.PvpInfo pvp)
     {
         if (pvp.HasPoint) return pvp.Point;
-        if (WaterGunInfos.Count > 0 && WaterGunInfos.TryGetValue(objectId, out var wg) && wg.Flag && WaterGunFeatureEnabled())
-            return wg.Value;
-        return 1;
+        var hs = hideAndSeekRecords.Count > 0 && hideAndSeekRecords.TryGetValue(objectId, out var r) ? r
+            : objectId == selfObject ? OwnHideAndSeek : null;
+        bool wgOn = WaterGunInfos.TryGetValue(objectId, out var wg) && wg.Flag;
+        return pvp.TeamWith(wgOn && WaterGunFeatureEnabled(), wgOn, wgOn ? wg.Value : 0, hs?.InGame == true, hs?.Team ?? 0);
     }
 
     /// <summary>PC::vfunc_116 for the local player.</summary>

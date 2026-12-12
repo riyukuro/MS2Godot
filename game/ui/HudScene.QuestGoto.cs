@@ -34,9 +34,10 @@ public partial class HudScene
     /// <summary>GFxSceneService::GetSubSceneId() == 0x620001d: the game scene shows a field. Our stand-in: a field is shown, no move's load
     /// is pending (fieldScene is never null after the HUD opens, so the load between SwapField and WorldLoadComplete is what the check waits for),
     /// and neither the NPC talk scene (0x6200031, which BeginTalkWithoutNpc itself enters, uitalkcinematic.cpp:1815) nor the cut scene
-    /// (0x6200041) nor the beauty shop (0x620001f, <see cref="Ms2.Ui.MovieLayers.InFieldSubScene"/>) is current. A talk that is open when the quest
-    /// gets ready therefore waits for its close instead of spending m_78 on a refusal.
-    /// STILL-OPEN: the mini games (0x6200022), the UI hide key (0x6200020) and 0x6200086 have no source here yet.</summary>
+    /// (0x6200041) nor another sub scene (the beauty shop 0x620001f, the UI hide key 0x6200020, the mini games 0x6200022,
+    /// <see cref="Ms2.Ui.MovieLayers.InFieldSubScene"/>) is current. A talk that is open when the quest gets ready therefore waits
+    /// for its close instead of spending m_78 on a refusal.
+    /// STILL-OPEN: 0x6200086 has no source here yet.</summary>
     bool StoryTalkSubScene() => fieldScene != null && IsInstanceValid(fieldScene) && !worldLoadPending && MovieLayerHost.Layers.InFieldSubScene
                                 && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true;
 

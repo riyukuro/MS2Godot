@@ -44,7 +44,8 @@ public sealed class SurvivalObserverDialogController : UiController
     /// <summary>The local player is in the observer state (PCBase::GetCurStateId == 0x3f).</summary>
     public Func<bool> Observing = () => false;
     /// <summary>The game is a squad game: GMS 0x89ccc0 tests the flag at 0x4ab450, most likely the team mode (the squad text exists
-    /// only under feature SurvivalContentsTeam). STILL-OPEN: squad registration is not ported, so this stays false.</summary>
+    /// only under feature SurvivalContentsTeam). The HUD reads the party's squad registration (Party flag29,
+    /// IsSurvivalSquadRegistered); GMS's own read of 0x4ab450 is the inference.</summary>
     public Func<bool> SquadGame = () => false;
 
     string name = "", message = "";        // m_strName, m_strMessage

@@ -86,9 +86,9 @@ public sealed partial class PlayerEpGauge : CanvasLayer
         {
             Enabled = () => GameOptions.Current.BattleOption.DisplayEpGauge,
             // GFxSceneService's sub scene: only the field's (0x620001d) shows it. The NPC talk, the cinematic key mode (0x6200041),
-            // the beauty shop (0x620001f), and UI hide (0x6200020, UISceneGame::vfunc_13 left Ctrl+T in HudScene.SceneHotkeys) are
-            // tracked here. STILL-OPEN, nothing calls MovieLayers.EnterSubScene for: the mini games' 0x6200022
-            // (uibluemarblegamedialog.cpp:192, uicardreversegamedialog.cpp:152, dialogs not ported); 0x6200086 (OnRequestFieldEnter,
+            // the beauty shop (0x620001f), UI hide (0x6200020, UISceneGame::vfunc_13 left Ctrl+T in HudScene.SceneHotkeys) and the
+            // mini games' 0x6200022 (Mapleopoly and card reverse, uibluemarblegamedialog.cpp:192, uicardreversegamedialog.cpp:152) are
+            // tracked here. STILL-OPEN, nothing calls MovieLayers.EnterSubScene for 0x6200086 (OnRequestFieldEnter,
             // scenestategame.cpp:2361-2362, with DAT_143ab287c 0xd; its leave is not found yet).
             InFieldScene = () => MovieLayerHost.Layers.InFieldSubScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
         };

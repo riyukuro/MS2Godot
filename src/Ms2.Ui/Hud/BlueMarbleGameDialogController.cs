@@ -14,8 +14,8 @@ namespace Ms2.Ui.Hud;
 /// (vfunc_79 @0x140f21850, :128). The movie reports the dice button (onDice: Mapleopoly 1, the button off and not idle),
 /// the dice movie (onDiceMovieComplete), the end of its queue (onEndQueue) and the debug dice (onClickDebugDice: Mapleopoly 5,
 /// both dice 1..6). While a roll is out (idle 0) the close asks first (vfunc_71 @0x140f22640, s_bluemarble_close).
-/// STILL-OPEN: the scene calls of the open and close (SetSubScene 0x6200022 / 0x620001d, CUIService FUN_141ad9e50 / FUN_141ada6f0 /
-/// FUN_141ada610 / FUN_141adad20) and FUN_141901470 are engine plumbing the controller does not model. The debug dice need
+/// The board message (kind 0) enters the mini game sub scene and takes the move and attack keys; the unload (vfunc_67 @0x140f21790,
+/// :166-173) leaves it for the field's (<see cref="MiniGameScene"/>). The debug dice need
 /// CInputKeyHandler::IsDebugMode, which is on only for a GM level 50 and up (<see cref="IsDebugMode"/>).
 /// </summary>
 public sealed class BlueMarbleGameDialogController : UiController
@@ -25,6 +25,8 @@ public sealed class BlueMarbleGameDialogController : UiController
     public const int LapCells = 0x1c;
 
     public override string Movie => "uibluemarblegamedialog";
+    /// <summary>The ctor's m_2c = 12 (uibluemarblegamedialog.cpp:133): the Scene layer, which the mini game sub scene keeps shown.</summary>
+    public override int LoadLayer => CommonDepth.Scene;
     protected override string EntityMethod => "onDice";
     public override string TypeName => "BlueMarbleGameDialog";
     /// <summary>The ctor: SetTweenEnabled(1), SetFlag(0, 1).</summary>
@@ -56,6 +58,9 @@ public sealed class BlueMarbleGameDialogController : UiController
     public Func<IReadOnlyList<BlueMarbleReward>> Rewards = () => Array.Empty<BlueMarbleReward>();
     /// <summary>CInputKeyHandler::IsDebugMode.</summary>
     public Func<bool> IsDebugMode = () => InputKeyHandler.DebugMode;
+    /// <summary>The mini game sub scene: true for SetSubScene(0x6200022) + CUIService FUN_141ad9e50 / FUN_141ada6f0(0x6200022),
+    /// false for vfunc_67's FUN_141ada610 / FUN_141adad20(0x6200022) + SetSubScene(0x620001d) (the HUD drives MovieLayers).</summary>
+    public Action<bool> MiniGameScene = _ => { };
 
     public int Position => position;
     public int FreeDice => freeDice;
@@ -72,7 +77,12 @@ public sealed class BlueMarbleGameDialogController : UiController
 
     public bool KeysHeld => keys.Held;
 
-    public BlueMarbleGameDialogController() { Unloaded += keys.Give; }
+    public BlueMarbleGameDialogController() { Unloaded += keys.Give; Unloaded += LeaveMiniGameScene; }
+
+    /// <summary>The mini game sub scene is held (entered and not yet left): the close leaves it once, an unload without a close too.</summary>
+    public bool InMiniGameScene { get; private set; }
+    void EnterMiniGameScene() { InMiniGameScene = true; MiniGameScene(true); }
+    void LeaveMiniGameScene() { if (!InMiniGameScene) return; InMiniGameScene = false; MiniGameScene(false); }
 
     string T(string key) => Model.Tables.Common(key) ?? "";
     string Loc(string key) => Host.Player.Translate?.Invoke("$" + key) ?? key;
@@ -90,6 +100,7 @@ public sealed class BlueMarbleGameDialogController : UiController
         keys.Give();
         ReleaseBinds();
         base.Close();
+        LeaveMiniGameScene();   // vfunc_67's FUN_141ada610 / FUN_141adad20(0x6200022) + SetSubScene(0x620001d), after UIDialog::vfunc_67
     }
 
     void ReleaseBinds()
@@ -128,6 +139,7 @@ public sealed class BlueMarbleGameDialogController : UiController
 
     void OnLoad(MapleopolyMessage m)
     {
+        EnterMiniGameScene();   // vfunc_79 kind 0 (uibluemarblegamedialog.cpp:192-194), before FUN_141901470(0, 0x4f15)
         keys.Take();
         position = m.Position;
         freeDice = m.FreeDice;

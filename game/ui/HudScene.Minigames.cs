@@ -264,6 +264,7 @@ public partial class HudScene
                     ReplaceObjectAndValueWords = ReplaceWords,
                     ItemCountOf = BagCountOf,
                     Rewards = () => live.BlueMarble.Rewards,
+                    MiniGameScene = MiniGameSubScene,
                 };
                 blueMarble = c;
                 MountMini(c, () => blueMarbleMovie, m => blueMarbleMovie = m);
@@ -280,6 +281,7 @@ public partial class HudScene
                     ShowBox = MessageBoxQueue.Show,
                     ReplaceObjectAndValueWords = ReplaceWords,
                     FormatNotice = (key, item, n) => FormatKey(key, item, n),
+                    MiniGameScene = MiniGameSubScene,
                 };
                 cardReverse = c;
                 MountMini(c, () => cardReverseMovie, m => cardReverseMovie = m);
@@ -294,6 +296,17 @@ public partial class HudScene
         }
         return 0;
     }
+
+    /// <summary>The Mapleopoly and card reverse dialogs' SetSubScene(0x6200022) / back to 0x620001d: the field's layers hide
+    /// for UpperHud, SystemText and Tooltip (uiservice.cpp:847-850), the dialogs stay in Scene. Message boxes asked meanwhile (the
+    /// Mapleopoly close confirm, the errors) draw in PopupModal as in the beauty shop, since the Dialog layer is hidden.</summary>
+    static void MiniGameSubScene(bool on)
+    {
+        if (on) MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.MiniGame);
+        else MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.MiniGame);
+        MessageBoxQueue.Layer?.DrawOverPopupModal(MiniGameSceneSource, on);
+    }
+    static readonly object MiniGameSceneSource = new();
 
     string ReplaceWords(string s) =>
         hudModel.Tables.ReservedWords.ReplaceValueWords(hudModel.Tables.ReservedWords.ReplaceObjectWords(s), hudModel.HasLocalPlayer ? hudModel.Player.Name : null);
