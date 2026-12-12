@@ -21,6 +21,7 @@ namespace Ms2Godot.Tests;
 ///   with EffectSkipTable active spawns its tail EffectInstance without being culled at (0, 0, 0).
 /// - every link and end effect is asked for at kind 0 (<see cref="PcTails.Kind"/>), so a tail past effectOption's PC view
 ///   distance from the viewer is still drawn, and the own tail link's effects read the own PC as their owner.
+/// - a window avatar's (owner rooted) links go under the avatar's root, follow it, move with a re-dress and go with the close.
 /// Quits 0 when all hold, else 1.
 /// </summary>
 public partial class TailLinksCheck : Node3D
@@ -121,9 +122,48 @@ public partial class TailLinksCheck : Node3D
             foreach (int kind in new[] { PcTails.Kind, SoundMusicEffectState.CasterMyPc, SoundMusicEffectState.CasterOtherPc, PcTails.Kind })
                 MeasureCache(packs, builder, table, kind);
 
+        CheckOwnerRootedLinks(skills, table, remoteRow);
         CheckOwnTailLifecycle(packs, builder);
 
         Done();
+    }
+
+    /// <summary>
+    /// 5. The window avatar's tail (the skin preview, AvatarView.SkinPreview.cs): an AvatarPC owner's links go under its
+    /// entity root, not the effect root (taileffectobject.cpp:166-169, FUN_141b6efc0), and follow it; a re-dress moves them
+    /// under the new root with their local transforms; the close (~CTailEffectObject, Destroy) frees them.
+    /// </summary>
+    void CheckOwnerRootedLinks(RegionSkills skills, TailEffectTable table, int rowId)
+    {
+        var root1 = new Node3D { Name = "AvatarRoot1" };
+        AddChild(root1);
+        var tails = new PcTails(skills, TailEffectTable.Empty, root1);
+        var chain = new TailEffectChain(tails, table.Find(rowId), ownerRooted: true);
+        chain.SetCount(2);
+        var owner = new TailOwner(1, new System.Numerics.Vector3(100, 200, 0), 0f, 1f);
+        chain.SetData(table.Find(rowId), owner);
+        var a = tails.LinkNode(1);
+        var b = tails.LinkNode(2);
+        Check(tails.LinkNodes == 2 && a?.GetParent() == root1 && b?.GetParent() == root1,
+            $"owner rooted: links={tails.LinkNodes}, parents {a?.GetParent()?.Name} / {b?.GetParent()?.Name}, want AvatarRoot1");
+        Check(CountEffectInstances(a) > 0, $"owner rooted: link 1 EffectInstances={CountEffectInstances(a)}");
+        var before = tails.Current(1, default, 0f, 1f).At;
+        root1.Position += new Vector3(10f, 0f, 0f);
+        var after = tails.Current(1, default, 0f, 1f).At;
+        Check(System.MathF.Abs(after.X - before.X - 10f) < 0.01f, $"owner rooted: the link follows its root: x {before.X} -> {after.X}, want +10");
+
+        var root2 = new Node3D { Name = "AvatarRoot2" };
+        AddChild(root2);
+        var local = a?.Position ?? default;
+        tails.MoveOwnerRoot(root2);
+        root1.Free();
+        Check(IsInstanceValid(a) && IsInstanceValid(b) && a.GetParent() == root2 && b.GetParent() == root2 && a.Position.IsEqualApprox(local),
+            $"re-dress: links valid {IsInstanceValid(a)}/{IsInstanceValid(b)}, parent {(IsInstanceValid(a) ? a.GetParent()?.Name : "freed")}, local kept {(IsInstanceValid(a) && a.Position.IsEqualApprox(local))}");
+
+        chain.Destroy();
+        Check(tails.LinkNodes == 0 && (!IsInstanceValid(a) || a.IsQueuedForDeletion()) && (!IsInstanceValid(b) || b.IsQueuedForDeletion()),
+            $"close: links={tails.LinkNodes}, link nodes freed {!IsInstanceValid(a) || a.IsQueuedForDeletion()}/{!IsInstanceValid(b) || b.IsQueuedForDeletion()}");
+        root2.QueueFree();
     }
 
     void CheckOwnTailLifecycle(PackSet packs, ModelBuilder builder)
