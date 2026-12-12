@@ -21,6 +21,8 @@ namespace Ms2Godot.Tests;
 /// - under the loading screen the listed rows are built, a covered frame's steps within the budget plus one step;
 /// - after that a spawn of each reads no model and decodes nothing, and has the body a spawn without the prep has (its
 ///   meshes and bones);
+/// - a row no prep had (spawned in play) has its clips read by a worker from the spawn on: once that is done, a sequence
+///   it had not played yet reads no clip on the main thread;
 /// - out of the loading screen no body is built ahead, the workers still run through every listed row (more than run
 ///   ahead at once), and a field left drops the rest.
 /// MS2_MODELPREP_NPC (comma list, default 23000101,23000400,24000409,21420102: the two heavy bosses, a field mob and the
@@ -36,7 +38,8 @@ public partial class NpcModelPrepCheck : Node3D
     NpcTable table;
     NpcLayer plain, layer;
     List<int> ids;
-    int phase, frames, obj, builtAtPlay, takenObj;
+    int phase, frames, obj, builtAtPlay, takenObj, plainObj;
+    string plainAttack;
     List<int> playIds;
     long playSince;
     System.Func<bool> covered;
@@ -65,6 +68,7 @@ public partial class NpcModelPrepCheck : Node3D
         int clips0 = NpcLayer.MainThreadClipReads;
         string attack = Attack(plain, obj);
         Check(attack == null || NpcLayer.MainThreadClipReads > clips0, $"npc {ids[0]} without the prep: {attack} played with no clip read");
+        plainObj = obj; plainAttack = attack;
 
         layer.PrepareModels(ids.Skip(1));
         Check(layer.ModelsQueued == ids.Count - 1, $"{layer.ModelsQueued} models queued of {ids.Count - 1}");
@@ -148,7 +152,13 @@ public partial class NpcModelPrepCheck : Node3D
             return;
         }
         if (frames < 30) return;
-        if (layer.ModelsReady < layer.ModelsQueued && Stopwatch.GetElapsedTime(playSince).TotalSeconds < 20) return;
+        if ((layer.ModelsReady < layer.ModelsQueued || NpcLayer.SpawnClipReadsDone == 0) && Stopwatch.GetElapsedTime(playSince).TotalSeconds < 20) return;
+        // the row without the prep: its spawn's worker read its clips meanwhile, so its next attack reads none in its frame
+        Check(NpcLayer.SpawnClipReadsDone > 0, $"npc {ids[0]} without the prep: its spawn's clip read not done after {frames} frames");
+        int clipReads0 = NpcLayer.MainThreadClipReads;
+        string next = Attack(plain, plainObj, plainAttack);
+        GD.Print($"npc model prep: npc {ids[0]} without the prep played {next ?? "no second attack"} after its spawn's worker clip read, {NpcLayer.MainThreadClipReads - clipReads0} clip reads on the main thread");
+        Check(NpcLayer.MainThreadClipReads == clipReads0, $"npc {ids[0]} without the prep: {next} read its clip on the main thread after the spawn's worker read");
         GD.Print($"npc model prep: in play the workers of {layer.ModelsReady} of {layer.ModelsQueued} listed rows done after {frames} frames");
         Check(NpcLayer.PrepBuilt == builtAtPlay && layer.ModelsQueued == playIds.Count, $"out of the loading screen {NpcLayer.PrepBuilt - builtAtPlay} bodies built ahead, {layer.ModelsQueued} queued of {playIds.Count}");
         Check(layer.ModelsReady == playIds.Count, $"out of the loading screen the workers of {layer.ModelsReady} of {playIds.Count} listed rows done (the rest never started)");
@@ -157,11 +167,11 @@ public partial class NpcModelPrepCheck : Node3D
         Finish();
     }
 
-    /// <summary>Plays the first Attack_ sequence of the npc (null when it has none).</summary>
-    static string Attack(NpcLayer l, int at)
+    /// <summary>Plays the first Attack_ sequence of the npc other than <paramref name="skip"/> (null when it has none).</summary>
+    static string Attack(NpcLayer l, int at, string skip = null)
     {
         string found = null;
-        l.SequenceId(at, n => { if (found == null && n.StartsWith("Attack_", System.StringComparison.OrdinalIgnoreCase)) found = n; return found != null; });
+        l.SequenceId(at, n => { if (found == null && n.StartsWith("Attack_", System.StringComparison.OrdinalIgnoreCase) && n != skip) found = n; return found != null; });
         if (found != null) l.PlaySequence(at, found);
         return found;
     }

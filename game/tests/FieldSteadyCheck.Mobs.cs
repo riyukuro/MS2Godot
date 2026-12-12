@@ -95,6 +95,7 @@ public partial class FieldSteadyCheck
             if (castPending.First) { firstWorst = Math.Max(firstWorst, ms); firstSum += ms; firstCount++; }
             else { againWorst = Math.Max(againWorst, ms); againSum += ms; againCount++; }
             castPending = default;
+            StallRecorder.Step = "";
         }
         frameTicks = now; frameAlloc = alloc;
         var events = mobLayer.Tracker.Events;
@@ -113,6 +114,7 @@ public partial class FieldSteadyCheck
                 m.Hp = m.Hp > 20_000 ? m.Hp - 10_000 : 1_000_000;
                 events.Enqueue(new NpcHpEvent(0, m.Oid, m.Hp, 1_000_000));
                 castPending = ($"{m.Row.Id}/{id}", first || castPending.First);
+                StallRecorder.Step = $"cast {(castPending.First ? "first" : "again")} {castPending.Label}";
             }
             else if (t > castEvery / 2 && t % (int)MobStep == 0 && mobMode != "cast")
             {

@@ -168,6 +168,11 @@ public class PoolThreadEngineCallTests
             "and handoff via BannerDecodeGate under EngineCalls.Gate while quit has not closed it and the decode generation is " +
             "still current (_ExitTree and ReleaseAll advance the generation and dispose queued images under the gate); _Process " +
             "hands it to the main thread for rename and texture"),
+        new("net/NpcLayer.cs", "ReadClips(kfmEntry, folder, md, kfm, companion)", null,
+            "the clips of an npc model read on the main thread (a row no prep had, spawned in play), from its spawn on: ReadClips, " +
+            "the same read the prep's ReadModel makes (KfAnimation, NifFile and the companion keys from PackSet reads, " +
+            "OffscreenAnimation.Reach over the model's bones and meshes, which nothing changes after the load; Ms2.Formats, no " +
+            "engine); its warnings are kept in the result and pushed by the main thread when it takes the clips (TakeClipRead)"),
         new("net/NpcLayer.Prep.cs", "Task.Run(() => ReadModel(p))", null,
             "a field npc's model ahead of its prep step or spawn: KfmFile, NifFile and ModelData from PackSet reads (Ms2.Formats, " +
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
