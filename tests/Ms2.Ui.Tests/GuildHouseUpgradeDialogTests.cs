@@ -196,9 +196,10 @@ public class GuildHouseUpgradeDialogTests
         var repeat = (sw.Elapsed.TotalMilliseconds, GC.GetAllocatedBytesForCurrentThread() - a0);
         TestContext.Out.WriteLine($"{DataSets.Name} open: cold {cold.Item1:F1} ms {cold.Item2 / 1024} KB, first in session {first.Item1:F1} ms "
             + $"{first.Item2 / 1024} KB, repeat {repeat.Item1:F1} ms {repeat.Item2 / 1024} KB");
-        // work, not wall clock: a repeat open reuses the parsed movie, so it allocates a small part of the first open in this run
-        // (the same run's baseline, steady under load) and stays under a fixed cap
-        Assert.That(repeat.Item2, Is.LessThan(first.Item2 / 5), "a repeat open does not redo what the first open did");
+        // work, not wall clock: a repeat open reuses the parsed movie, so it allocates a small part of the cold open in this run
+        // (a new movie source always reads and parses the file, so its bytes are the steady baseline; the first open in the session
+        // is as cheap as a repeat when an earlier test warmed the shared source) and stays under a fixed cap
+        Assert.That(repeat.Item2, Is.LessThan(cold.Item2 / 5), "a repeat open does not redo what the cold open did");
         Assert.That(repeat.Item2, Is.LessThan(32 * 1024 * 1024));
     }
 }
