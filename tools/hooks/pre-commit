@@ -1,3 +1,5 @@
 #!/bin/bash
 # Enable with: git config core.hooksPath tools/hooks
-exec "$(git rev-parse --show-toplevel)/tools/hooks/check-generated.sh"
+top=$(git rev-parse --show-toplevel)
+"$top/tools/hooks/check-generated.sh" || exit 1
+exec "$top/tools/hooks/check-nvidia-files.sh"

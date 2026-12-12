@@ -17,6 +17,8 @@ allows:
     and the per-install UI code compiler (crossgen2/) is the one for the platform of the package;
   - every assembly and native library of the .NET folder is one the publish named in MS2Godot.deps.json, so the
     System.*/Microsoft.* name patterns cannot let in a file the build did not make;
+  - no NVIDIA SDK file (nvsdk_ngx*, libnvidia-ngx*, nvngx_*): the DLSS SDK and its model libraries are never shipped,
+    the player's own machine fetches them (docs/dlss-ray-reconstruction.md);
   - archive entries are plain files with relative paths (no links, no absolute or ../ paths);
   - with --repo, every pack entry that is a project file comes from a file tracked in that repository's game/ folder.
 --package also asks for the licence files the release archive carries. Exit code 0 when every path passes, 1 when one
@@ -42,6 +44,11 @@ ROOT = {
                 "D3D12Core.dll", "d3d12SDKLayers.dll"],
 }
 LICENCES = ["LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "README.txt"]
+# the optional denoiser setup of a release package (tools/release/package.py): our scripts and the plugin source, which
+# fetch and build against NVIDIA's SDK on the player's machine. Exactly these files, and no NVIDIA one
+DENOISER_SETUP = ["setup-denoiser.sh", "setup-denoiser.ps1", "sdk-pin.txt", "build.sh", "pt_denoiser_api.h",
+                  "ngx/pt_denoiser_ngx.cpp", "ngx/LICENSE-EXCEPTION.txt"]
+DENOISER_DIR = "denoiser-setup"
 DATA_DIR = {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_windows_x86_64"}
 
 # the .NET folder: the runtime (framework assemblies and native libraries), our assemblies and their packages
@@ -97,6 +104,9 @@ GAME_EXT = {
     ".ms2gen.cs", ".abc", ".as",
 }
 GAME_NAMES = ["Ms2.UiCode*", "*.ms2gen.cs", "Xml.*", "Gfx.*", "Resource.*"]
+# NVIDIA's DLSS SDK and its model libraries (nvsdk_ngx_s.lib, libnvsdk_ngx.a, libnvidia-ngx-dlssd.so.*, nvngx_dlssd.dll):
+# licensed for the player's own machine, never in git, a package or a cache
+NVIDIA_SDK = ["nvsdk_ngx*", "libnvsdk_ngx*", "libnvidia-ngx*", "nvngx_*"]
 # file heads of game files: pack headers, NIF, DDS, Flash/Scaleform movies, CRI movies, fonts, Lua bytecode
 GAME_MAGIC = [b"MS2F", b"NS2F", b"OS2F", b"PS2F", b"Gamebryo File Format", b"DDS ", b"FWS", b"CWS", b"ZWS",
               b"GFX", b"CFX", b"CRID", b"OTTO", b"ttcf", b"\x1bLua", b"<?xml"]
@@ -230,6 +240,8 @@ def game_like(path, head):
     low = path.lower()
     base = low.rsplit("/", 1)[-1]
     parts = path.split("/")
+    if match(base, NVIDIA_SDK):
+        return "an NVIDIA SDK file (the DLSS SDK is fetched on the player's machine, never shipped)"
     if "generated" in parts[:-1]:
         return "in a generated/ folder (generated UI code)"
     for ext in GAME_EXT:
@@ -279,6 +291,8 @@ def check(path, platform, package, tracked):
         name = parts[-1]
         if len(parts) == 1:
             ok = name in ROOT[platform] or (package and name in LICENCES)
+        elif package and parts[0] == DENOISER_DIR and "/".join(parts[1:]) in DENOISER_SETUP:
+            ok = True
         elif parts[0] == data_dir and len(parts) == 2:
             ok = match(name, OURS + PACKAGES + FRAMEWORK + NATIVE[platform])
         elif parts[0] == data_dir and len(parts) == 3 and parts[1] == "crossgen2":
@@ -318,7 +332,7 @@ def check(path, platform, package, tracked):
     need = [exe, "MS2Godot.pck", f"{data_dir}/MS2Godot.dll", f"{data_dir}/MS2Godot.deps.json",
             f"{data_dir}/GodotSharp.dll", compiler]
     if package:
-        need += LICENCES
+        need += LICENCES + [f"{DENOISER_DIR}/{f}" for f in DENOISER_SETUP]
     bad += [f"{n}: missing" for n in need if n not in seen]
     # the compiler must run where the package runs: a Windows export made on Linux ships the Linux compiler
     other = f"{data_dir}/crossgen2/" + ("crossgen2" if platform == "windows" else "crossgen2.exe")

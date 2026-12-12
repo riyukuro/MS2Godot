@@ -5,8 +5,10 @@
 
 The archive is <out dir>/MS2Godot-<short sha>-<platform>-x86_64.tar.xz (Linux, keeps the executable bits) or .zip
 (Windows). It holds a single folder of the same name: the export (tools/release/export.sh), LICENSE.txt,
-THIRD-PARTY-NOTICES.txt and README.txt (which names the GC: Satori, or stock when MS2_GC=stock). Prints the archive
-path. tools/release/package-check.py checks the result.
+THIRD-PARTY-NOTICES.txt and README.txt (which names the GC: Satori, or stock when MS2_GC=stock). It also holds the
+denoiser-setup/ folder: our scripts that fetch NVIDIA's DLSS SDK on the player's machine and build the optional Ray
+Reconstruction plugin (docs/dlss-ray-reconstruction.md), with the plugin source. No NVIDIA file goes in. Prints the
+archive path. tools/release/package-check.py checks the result.
 """
 import io
 import os
@@ -22,6 +24,10 @@ GC_STOCK = """This build runs on the stock .NET garbage collector: the Satori GC
 (docs/satori-gc.md)."""
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+# denoiser-setup/: engine/denoiser files, same relative layout so build.sh runs unchanged. The list is the allow-list of
+# tools/release/package-check.py (DENOISER_SETUP); the scripts are programs.
+DENOISER_SETUP = ["setup-denoiser.sh", "setup-denoiser.ps1", "sdk-pin.txt", "build.sh", "pt_denoiser_api.h",
+                  "ngx/pt_denoiser_ngx.cpp", "ngx/LICENSE-EXCEPTION.txt"]
 
 
 def main():
@@ -48,11 +54,20 @@ def main():
         for f in sorted(fs):
             full = os.path.join(d, f)
             files.append((full, os.path.relpath(full, export).replace(os.sep, "/")))
+    setup = []
+    for rel in DENOISER_SETUP:
+        full = os.path.join(REPO, "engine", "denoiser", rel)
+        if not os.path.isfile(full):
+            print(f"package.py: {full}: missing", file=sys.stderr)
+            return 1
+        setup.append((full, f"denoiser-setup/{rel}"))
     os.makedirs(out, exist_ok=True)
     if platform == "windows":
         path = os.path.join(out, name + ".zip")
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for full, rel in files:
+                z.write(full, f"{name}/{rel}")
+            for full, rel in setup:
                 z.write(full, f"{name}/{rel}")
             for k, v in texts.items():
                 z.writestr(f"{name}/{k}", v)
@@ -68,6 +83,13 @@ def main():
                 # Godot's export copies the .NET folder without the executable bits; the programs in it (createdump,
                 # crossgen2) get them back here, so a read-only install can still run the per-install compile
                 ti.mode = 0o755 if program else 0o644
+                with open(full, "rb") as f:
+                    t.addfile(ti, f)
+            for full, rel in setup:
+                ti = t.gettarinfo(full, f"{name}/{rel}")
+                ti.uid = ti.gid = 0
+                ti.uname = ti.gname = ""
+                ti.mode = 0o755 if rel.endswith(".sh") else 0o644
                 with open(full, "rb") as f:
                     t.addfile(ti, f)
             for k, v in texts.items():

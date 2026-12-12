@@ -74,6 +74,7 @@ def export(root, platform="linux", extra=None, pck_files=None, package=False):
         [p[len(d) + 1:] for p in files if p.startswith(d + "/") and "/crossgen2/" not in p and not p.endswith(".json")])
     if package:
         files.update({n: b"text\n" for n in pc.LICENCES})
+        files.update({f"{pc.DENOISER_DIR}/{n}": b"our file\n" for n in pc.DENOISER_SETUP})
     files.update(extra or {})
     for rel, data in files.items():
         full = os.path.join(root, rel)
@@ -224,6 +225,42 @@ class PackageCheckTest(unittest.TestCase):
     def test_package_needs_licences(self):
         bad = self.run_check(export(self.root), package=True)
         self.assert_fails(bad, "LICENSE.txt: missing")
+
+    def test_package_needs_the_denoiser_setup(self):
+        root = export(self.root, package=True)
+        os.remove(os.path.join(root, pc.DENOISER_DIR, "setup-denoiser.sh"))
+        self.assert_fails(self.run_check(root, package=True), "denoiser-setup/setup-denoiser.sh: missing")
+
+    def test_denoiser_setup_holds_only_the_listed_files(self):
+        root = export(self.root, package=True, extra={"denoiser-setup/extra.txt": b"x", "denoiser-setup/ngx/more.cpp": b"x"})
+        bad = self.run_check(root, package=True)
+        self.assert_fails(bad, "denoiser-setup/extra.txt: not on the allow-list")
+        self.assert_fails(bad, "denoiser-setup/ngx/more.cpp: not on the allow-list")
+        # an export folder (not a package) has no denoiser-setup folder at all
+        self.assert_fails(self.run_check(export(os.path.join(self.root, "e"), extra={"denoiser-setup/build.sh": b"x"})),
+                          "denoiser-setup/build.sh: not on the allow-list")
+
+    def test_nvidia_sdk_files_fail_anywhere(self):
+        d = pc.DATA_DIR["linux"]
+        names = ["nvsdk_ngx_s.lib", "libnvsdk_ngx.a", "libnvidia-ngx-dlssd.so.310.9.16", "nvngx_dlssd.dll", "NVNGX_DLSSD.DLL"]
+        for n in names:
+            for where in (n, f"denoiser/{n}", f"denoiser-setup/{n}", f"{d}/{n}"):
+                with self.subTest(where=where):
+                    root = os.path.join(self.root, where.replace("/", "_"))
+                    bad = self.run_check(export(root, package=True, extra={where: ELF}), package=True)
+                    self.assert_fails(bad, f"{where}: an NVIDIA SDK file")
+        # also inside the pack
+        bad = self.run_check(export(os.path.join(self.root, "p"), pck_files={**GOOD_PCK, "bin/nvngx_dlssd.dll": PE}))
+        self.assert_fails(bad, "nvngx_dlssd.dll: an NVIDIA SDK file")
+
+    def test_the_real_package_files_pass(self):
+        # package.py's list and package-check.py's list name the same files, and they exist in the repository
+        spec = importlib.util.spec_from_file_location("package_py", os.path.join(os.path.dirname(__file__), "package.py"))
+        pk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pk)
+        self.assertEqual(sorted(pk.DENOISER_SETUP), sorted(pc.DENOISER_SETUP))
+        for rel in pk.DENOISER_SETUP:
+            self.assertTrue(os.path.isfile(os.path.join(pk.REPO, "engine", "denoiser", rel)), rel)
 
     def test_archives(self):
         src = export(os.path.join(self.root, "src"), "linux", package=True)
