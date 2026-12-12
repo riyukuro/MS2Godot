@@ -23,7 +23,10 @@ public sealed class ExperimentalOptions : IExperimentalStore
     /// <summary>The engine's denoiser plugin as it reported at start (PathTracer.Denoiser).</summary>
     public Func<PathTracer.DenoiserPlugin> Plugin = PluginStatus;
 
-    static PathTracer.DenoiserPlugin PluginStatus() => PathTracer.Denoiser;
+    // The engine loads the plugin only with its path tracing switch on, so with the switch off the answer is known without
+    // reading the plugin: PathTracer.Denoiser (a nullable of a record struct and the engine call) would be compiled at
+    // the first open of the options dialog for nothing.
+    static PathTracer.DenoiserPlugin PluginStatus() => PathTracer.EngineOn ? PathTracer.Denoiser : default;
 
     // a method, not a lambda in the field's initializer: the lambda's compiler-made class was compiled when the
     // dialog first opened and made this store, before the probe is ever asked
