@@ -260,6 +260,9 @@ public partial class HudScene : Node, IUiStageHost
         keySides.Clear();
         ExitPad();                       // the pad cursor's lock and a held pad click outlive the scene otherwise
         ResetSceneHotkeys();
+        // the same for the mini game sub scene (0x6200022) Mapleopoly or card reverse holds while open
+        blueMarble?.LeaveSceneAtHudExit();
+        cardReverse?.LeaveSceneAtHudExit();
         CleanupAdPush();
         UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
         // the same for the world map's tile reads: a map still open here has no close to drop the ones no frame took, and the

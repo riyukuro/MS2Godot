@@ -83,6 +83,10 @@ public sealed class BlueMarbleGameDialogController : UiController
     public bool InMiniGameScene { get; private set; }
     void EnterMiniGameScene() { InMiniGameScene = true; MiniGameScene(true); }
     void LeaveMiniGameScene() { if (!InMiniGameScene) return; InMiniGameScene = false; MiniGameScene(false); }
+    /// <summary>The HUD leaves the tree with the dialog still open (a logout, back to character select): the dialog goes with the
+    /// scene without its close or an Unloaded, so the sub scene it holds is left here. The client's layers go with its game scene
+    /// (uiservice.cpp:847-850), and the next login starts in the field's 0x620001d.</summary>
+    public void LeaveSceneAtHudExit() => LeaveMiniGameScene();
 
     string T(string key) => Model.Tables.Common(key) ?? "";
     string Loc(string key) => Host.Player.Translate?.Invoke("$" + key) ?? key;

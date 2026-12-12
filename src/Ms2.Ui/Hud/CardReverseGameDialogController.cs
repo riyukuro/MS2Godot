@@ -85,6 +85,10 @@ public sealed class CardReverseGameDialogController : UiController
     public bool InMiniGameScene { get; private set; }
     void EnterMiniGameScene() { InMiniGameScene = true; MiniGameScene(true); }
     void LeaveMiniGameScene() { if (!InMiniGameScene) return; InMiniGameScene = false; MiniGameScene(false); }
+    /// <summary>The HUD leaves the tree with the dialog still open (a logout, back to character select): the dialog goes with the
+    /// scene without its close or an Unloaded, so the sub scene it holds is left here. The client's layers go with its game scene
+    /// (uiservice.cpp:847-850), and the next login starts in the field's 0x620001d.</summary>
+    public void LeaveSceneAtHudExit() => LeaveMiniGameScene();
 
     /// <summary>OnLoadInit (@0x140f26cd0): the lists and counters reset, then CardReverseGame 0.</summary>
     public override void OnLoadComplete()

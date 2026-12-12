@@ -454,6 +454,39 @@ public class MinigamesBDialogTests
         Assert.That((scene.Count, scene[^1], c.InMiniGameScene), Is.EqualTo((2, false, false)));
     }
 
+    /// <summary>A HUD exit (logout, back to character select) with the game open: the dialog goes with the scene, no close and no
+    /// Unloaded; the exit's leave gives the field's layers back once, and a later close leaves nothing twice.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheHudExitLeavesTheMiniGameSceneAnOpenGameHolds(string set)
+    {
+        var layers = new MovieLayers();
+        var scene = new List<bool>();
+        Action<bool> sub = on => { scene.Add(on); if (on) layers.EnterSubScene(SubSceneId.MiniGame); else layers.LeaveSubScene(SubSceneId.MiniGame); };
+        var cards = new CardReverseGameDialogController { Send = _ => true, MiniGameScene = sub };
+        var hc = Load(cards, out _);
+        var marble = new BlueMarbleGameDialogController { MiniGameScene = sub };
+        Load(marble, out _);
+        Assert.That((cards.InMiniGameScene, marble.InMiniGameScene, layers.IsVisible(CommonDepth.Dialog)), Is.EqualTo((true, false, false)));
+        hc.Unload();   // the scene's unload: no close
+        Assert.That((cards.InMiniGameScene, layers.CurrentSubScene), Is.EqualTo((true, SubSceneId.MiniGame)), "the unload alone keeps the field hidden");
+        marble.LeaveSceneAtHudExit();
+        cards.LeaveSceneAtHudExit();
+        Assert.That((cards.InMiniGameScene, layers.CurrentSubScene, layers.IsVisible(CommonDepth.Dialog), layers.InFieldSubScene),
+            Is.EqualTo((false, SubSceneId.Field, true, true)));
+        cards.LeaveSceneAtHudExit();
+        cards.Close();
+        Assert.That(scene, Is.EqualTo(new[] { true, false }), "left once");
+
+        // Mapleopoly the same, entered by its board message
+        scene.Clear();
+        marble.OnMessage(new MapleopolyMessage(MapleopolyMessage.Load, 0, 0, 0, 0, Array.Empty<MapleopolyCell>(), 0, 0, 0, 0, 0, 0));
+        Assert.That((marble.InMiniGameScene, layers.IsVisible(CommonDepth.Dialog)), Is.EqualTo((true, false)));
+        marble.LeaveSceneAtHudExit();
+        Assert.That((marble.InMiniGameScene, layers.CurrentSubScene, layers.IsVisible(CommonDepth.Dialog)), Is.EqualTo((false, SubSceneId.Field, true)));
+        Assert.That(scene, Is.EqualTo(new[] { true, false }));
+    }
+
     /// <summary>With the HUD's MovieLayers: the field's layers hide for the game and come back after it.</summary>
     [TestCaseSource(nameof(Sets))]
     [GameData]
