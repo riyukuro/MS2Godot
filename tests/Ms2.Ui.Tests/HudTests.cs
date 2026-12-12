@@ -15,32 +15,35 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public partial class HudTests
 {
-    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    // The statics fill themselves on first read, so a test that reads a table without building a Model() first does not depend on
+    // another test of the run having filled them (the order-dependent NullReferenceException of the shared-table readers).
+    static PackSet packs { get { EnsureLoaded(); return packsBySet.Value; } }
     static readonly PerDataSet<PackSet> packsBySet = new();
-    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static MovieSource src { get { EnsureLoaded(); return srcBySet.Value; } }
     static readonly PerDataSet<MovieSource> srcBySet = new();
-    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static GameTables tables { get { EnsureLoaded(); return tablesBySet.Value; } }
     static readonly PerDataSet<GameTables> tablesBySet = new();
     static readonly object InitLock = new();
 
-    internal static UiModel Model()
+    static void EnsureLoaded()
     {
-        // fixtures run in parallel: one builder per data set (tables set last), and each model gets its own KeyTable
-        // because UiFixture.Apply calls KeyTable.Apply -> BackupKeys, which mutates the KeyTable in place.
-        PackSet p;
-        GameTables t;
+        // fixtures run in parallel: one builder per data set, the table slot is set last
         lock (InitLock)
         {
-            if (tables == null)
-            {
-                var d = DataSets.Dir();
-                packs = TestData.Packs(d);
-                src = TestData.Movies(packs);
-                tables = GameTables.Shared(packs, "en");
-            }
-            p = packs;
-            t = tables;
+            if (tablesBySet.Value != null) return;
+            var d = DataSets.Dir();
+            var ps = TestData.Packs(d);
+            packsBySet.Value = ps;
+            srcBySet.Value = TestData.Movies(ps);
+            tablesBySet.Value = GameTables.Shared(ps, "en");
         }
+    }
+
+    internal static UiModel Model()
+    {
+        // each model gets its own KeyTable because UiFixture.Apply calls KeyTable.Apply -> BackupKeys, which mutates the KeyTable in place.
+        var p = packs;
+        var t = tables;
         var m = new UiModel(t) { Keys = new KeyTable(p, "en") };
         UiFixture.Apply(m);
         m.ServerTime = () => new DateTime(2026, 1, 1, 9, 5, 0);
