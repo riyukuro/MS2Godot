@@ -11,10 +11,10 @@ public static class TriggerSweepGaps
     {
         ["give_exp"] = "the Maple2 server only logs it: a server gap",
         ["wedding_broken"] = "the Maple2 server only logs it: a server gap",
-        ["widget_action"] = "the SurvivalContents widget's zone packets (SurvivalEvent 0x116) are unhandled: the client has no handler for the opcode (no case in CSceneStateGame::OnPacket @0x14170c5b0 or CNetworkService::DispatchPacket @0x1415397d0, and no dialog's packet hook (UIDialog vfunc_79) checks it) and the survival zone UI is not ported (the Survival 0x119 game windows are); the widget's other packets apply",
+        ["widget_action"] = "the SurvivalContents widget's zone packets (SurvivalEvent 0x116) are read into the storm zones and drive the storm bar (CSurvivalStormManager, maplesurvival.cpp:687-760; UIStormBar, stormbar.cpp); the storm wall and minimap markers (survivalstormfx.cpp) are not ported: a graphics port that needs a client capture",
     };
 
     /// <summary>Listed actions whose packets are taken but whose effect is not complete; the sweep cannot see that, so they
     /// stay listed while their packets read clean.</summary>
-    public static readonly HashSet<string> Semantic = new();
+    public static readonly HashSet<string> Semantic = new() { "widget_action" };
 }

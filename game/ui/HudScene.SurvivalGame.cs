@@ -13,7 +13,8 @@ namespace Ms2Godot.Ui;
 /// opens UISurvivalGameResultDialog (0x4fc4). Both controllers are kept for the session (the client registers one object of each),
 /// so a kill that comes before the HUD's movie waits in it. While the game is on and the local player is in the observer state
 /// (SpectateMushtopia 0x11A mode 1, <see cref="OnSpectateMushtopia"/>), the watch HUD UISurvivalObserverDialog (0x4fc6) is open
-/// (survivalobserverdialog.cpp).
+/// (survivalobserverdialog.cpp). The storm bar UIStormBar (0x4fc7, stormbar.cpp) opens and closes with the kill log and follows the
+/// storm manager's zones (SurvivalEvent 0x116).
 /// </summary>
 public partial class HudScene
 {
@@ -26,11 +27,15 @@ public partial class HudScene
     long survivalObserverTarget;      // the watched character id the observer HUD names
     Action unwatchSurvivalGame;
     MapleSurvivalManager survivalObserverOwner;
+    StormBarController stormBar;
+    MovieDialog stormBarMovie;
 
     /// <summary>The kill log while open, for checks.</summary>
     public SurvivalKillLogDialogController SurvivalKillLog => survivalKillLog is { IsClosed: false } && survivalKillLogMovie != null ? survivalKillLog : null;
     /// <summary>The result window while open, for checks.</summary>
     public SurvivalGameResultDialogController SurvivalResult => survivalResult is { IsClosed: false } && survivalResultMovie != null ? survivalResult : null;
+    /// <summary>The storm bar while open, for checks.</summary>
+    public StormBarController StormBar => stormBar is { IsClosed: false } && stormBarMovie != null ? stormBar : null;
     /// <summary>The observer HUD while open, for checks.</summary>
     public SurvivalObserverDialogController SurvivalObserver => survivalObserver is { IsOpen: true } && survivalObserverMovie != null ? survivalObserver : null;
 
@@ -43,12 +48,16 @@ public partial class HudScene
         Action<SurvivalKill> onKill = k => EnsureSurvivalKillLog(m).AddKill(k.Killer, k.Victim);
         Action onOwnKills = () => SurvivalKillLog?.RefreshStatus();
         Action<bool> onCounts = _ => SurvivalKillLog?.RefreshStatus();
+        Action onZones = () => EnsureStormBar().OnZones(m.Storm);
+        Action<int> onCountdown = n => EnsureStormBar().SetCountdown(n);
         m.ResultReceived += onResult;
         m.GameStarted += onStart;
         m.GameFinished += onFinish;
         m.Killed += onKill;
         m.OwnKillsChanged += onOwnKills;
         m.AliveCountsChanged += onCounts;
+        m.Storm.ZonesChanged += onZones;
+        m.Storm.Countdown += onCountdown;
         unwatchSurvivalGame = () =>
         {
             m.ResultReceived -= onResult;
@@ -57,13 +66,17 @@ public partial class HudScene
             m.Killed -= onKill;
             m.OwnKillsChanged -= onOwnKills;
             m.AliveCountsChanged -= onCounts;
+            m.Storm.ZonesChanged -= onZones;
+            m.Storm.Countdown -= onCountdown;
             DropSurvivalMovie(ref survivalKillLogMovie);
+            DropSurvivalMovie(ref stormBarMovie);
             survivalResult?.RestoreHud();      // a result window dropped without its close keeps nothing hidden
             DropSurvivalMovie(ref survivalResultMovie);
             DropSurvivalMovie(ref survivalObserverMovie);
             survivalKillLog = null;
             survivalResult = null;
             survivalObserver = null;
+            stormBar = null;
         };
     }
 
@@ -118,14 +131,46 @@ public partial class HudScene
         uiRoot.AddChild(survivalKillLogMovie);
     }
 
-    /// <summary>KillLog_OnGameStart (mode 0x13, survivalkilllogdialog.cpp:280-296): the HUD opens on the current field, the killer is
-    /// cleared, the play info shown and the counts refreshed.</summary>
+    /// <summary>KillLog_OnGameStart (mode 0x13, survivalkilllogdialog.cpp:280-298): the HUD opens on the current field, the killer is
+    /// cleared, the play info shown and the counts refreshed; then the storm bar opens when it is not open.</summary>
     void OnSurvivalGameStart()
     {
         var c = EnsureSurvivalKillLog(Survival);
         c.FieldId = SurvivalFieldId ?? 0;
         OpenSurvivalKillLog(c);
         c.OnGameStart();
+        if (StormBar == null) OpenStormBar(EnsureStormBar());
+    }
+
+    /// <summary>The storm bar's C++ side, made once (RegisterGameDialogs, survivalgameresultdialog.cpp:354).</summary>
+    StormBarController EnsureStormBar()
+    {
+        if (stormBar != null) return stormBar;
+        var c = stormBar = new StormBarController
+        {
+            FieldId = () => SurvivalFieldId,
+            PlayerPosition = StormBarPlayerPosition,
+            CloseGameHud = CloseSurvivalGameHud,
+        };
+        c.Unloaded += () => { if (stormBar == c) DropSurvivalMovie(ref stormBarMovie); };
+        return c;
+    }
+
+    /// <summary>The local player's position in the client's space (x, y on the ground, z up), null when there is none.</summary>
+    System.Numerics.Vector3? StormBarPlayerPosition()
+    {
+        if (player == null || !IsInstanceValid(player)) return null;
+        var g = player.GlobalPosition;
+        return new System.Numerics.Vector3(g.X, -g.Z, g.Y);
+    }
+
+    /// <summary>OpenDialog(0x4fc7) and its vfunc_65 (the field kept).</summary>
+    void OpenStormBar(StormBarController c)
+    {
+        c.OnOpen();
+        DropSurvivalMovie(ref stormBarMovie);
+        stormBarMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        uiRoot.AddChild(stormBarMovie);
     }
 
     /// <summary>Observer_OnGameFinish (mode 0x14, survivalobserverdialog.cpp:204-214): CloseGameHud, then the open observer HUD's
@@ -136,20 +181,22 @@ public partial class HudScene
         survivalObserver?.OnGameFinish(localIn);
     }
 
-    /// <summary>UISurvivalKillLogDialog::CloseGameHud (survivalkilllogdialog.cpp:68-78): the game is off and the kill log closes.
-    /// STILL-OPEN: the storm bar (UIStormBar) is not ported.</summary>
+    /// <summary>UISurvivalKillLogDialog::CloseGameHud (survivalkilllogdialog.cpp:68-78): the game is off, the kill log and the storm
+    /// bar close when open.</summary>
     void CloseSurvivalGameHud()
     {
-        if (survivalKillLog == null) return;
-        survivalKillLog.EndGame();
+        survivalKillLog?.EndGame();
         if (SurvivalKillLog is { } open) open.Close();
+        if (StormBar is { } bar) bar.Close();
     }
 
     /// <summary>UISurvivalKillLogDialog::vfunc_72 each frame (survivalkilllogdialog.cpp:153-172): a field other than the one the HUD
     /// opened on closes the game HUD; while the game is on, the local player in the observer state opens the observer HUD. Then the
-    /// observer HUD's own vfunc_72 (survivalobserverdialog.cpp:139-156). No allocation.</summary>
+    /// observer HUD's own vfunc_72 (survivalobserverdialog.cpp:139-156). The storm bar's vfunc_72 runs first (stormbar.cpp:122-145);
+    /// it allocates only when its shown values change.</summary>
     void SurvivalGameTick()
     {
+        StormBar?.Tick();
         if (survivalKillLog == null) return;
         if (SurvivalKillLog != null)
         {

@@ -76,6 +76,7 @@ static class Gms2Opcodes {
         [Inbound.Mentoring] = 0x10C,
         [Inbound.DailyReset] = 0x10D,    // inferred: the Maple2 server's GMS2 list has Mentor 0x10C and SkillBookTree 0x10E with 0x10D unnamed between
         [Inbound.Survival] = 0x11B,
+        [Inbound.SurvivalEvent] = 0x118,  // KMS 0x116 + 2; upstream SendOp SurvivalEvent
         [Inbound.Wedding] = 0x12A,
         [Inbound.PremiumClub] = 0xED,
         [Inbound.ResponsePet] = 0xCE,
