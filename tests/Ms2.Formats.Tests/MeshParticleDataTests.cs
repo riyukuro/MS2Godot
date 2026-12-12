@@ -11,7 +11,9 @@ namespace Ms2.Formats.Tests;
 /// master particles are marked Master and drawn only as clones (NiPSMeshParticleSystem::InitializeParticle,
 /// NiPSMeshParticleSystem.cpp:229-300), never as a field model's or an effect's static meshes, and every system is one the
 /// clone draw handles (MeshAlign: fixed normal and up, no rotation keys, rotations only with rotation axes). The masters
-/// hang under no node in the files, so the old loaders drew them where they stand in the file.
+/// hang under no node in the files, so the old loaders drew them where they stand in the file. No system has two or more
+/// master particles (generations): the clone draw's generation pick and its replace of a clone of another generation
+/// (EffectInstance.StartClone) run on no data, only in the headless mesh-particle check.
 /// </summary>
 [DataFixture]
 public class MeshParticleDataTests
@@ -38,7 +40,7 @@ public class MeshParticleDataTests
     public void MasterMeshesAreDrawnOnlyAsParticles()
     {
         var (packs, spec) = NifEnv.Open();
-        int files = 0, systems = 0, masterMeshes = 0;
+        int files = 0, systems = 0, masterMeshes = 0, generations = 0;
         var bad = new List<string>();
         foreach (var archive in Archives)
         {
@@ -70,6 +72,11 @@ public class MeshParticleDataTests
                     if (em.Master != masterMeshBlocks.Contains(em.Mesh.Block)) bad.Add($"{where}: {em.Mesh.Name} Master {em.Master}");
                 foreach (var d in mps)
                 {
+                    if (d.MasterNodes.Length > 1)
+                    {
+                        generations++;
+                        bad.Add($"{where} {d.Name}: {d.MasterNodes.Length} master generations (the generation pick's random order and the clone replace would run on data)");
+                    }
                     // each master's meshes are the drawable (not APP_CULLED) NiMesh blocks of its subtree in the file; a master
                     // that is an empty node (two enchantmaster1 casts) clones nothing
                     int blk = Enumerable.Range(0, B.Count).FirstOrDefault(i => B[i].Type == "NiPSMeshParticleSystem" && n.Name(i) == d.Name, -1);
@@ -95,7 +102,7 @@ public class MeshParticleDataTests
                 }
             }
         }
-        TestContext.Out.WriteLine($"{files} files, {systems} mesh-particle systems, {masterMeshes} master meshes");
+        TestContext.Out.WriteLine($"{files} files, {systems} mesh-particle systems, {masterMeshes} master meshes, {generations} systems with more than one generation");
         Assert.That(systems, Is.GreaterThan(0), "no mesh-particle system found");
         Assert.That(bad, Is.Empty, string.Join("\n", bad.Take(40)));
     }

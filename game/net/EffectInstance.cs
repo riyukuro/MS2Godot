@@ -93,6 +93,10 @@ public sealed partial class EffectInstance : Node3D
     {
         public int Gen; public MeshState[] Meshes; public Transform3D[] World;
         public System.Numerics.Vector3 Prev0, Prev2; public bool Shown;
+        /// <summary>The wrappers this clone made and owns (its nodes, and the materials it shares with no other clone), apart
+        /// from the effect's own (Own): a clone replaced by one of another generation (StartClone) releases them then, not at
+        /// the effect's end. Null for none.</summary>
+        public List<GodotObject> Owned;
     }
 
     readonly EffectScene scene; readonly ModelBuilder mb;
@@ -1479,6 +1483,19 @@ void fragment() {
     // effect is freed (Released). Shared objects (the built meshes, shaders, textures) are not in it.
     readonly List<GodotObject> owned = new();
     T Own<T>(T o) where T : GodotObject { owned.Add(o); return o; }
+#if MS2_TESTHOOKS
+    /// <summary>For checks: the wrappers the effect owns, those its live clones own, the clones, and the clones replaced by one
+    /// of another generation so far (StartClone).</summary>
+    internal (int Effect, int Clones, int Live, int Replaced) OwnedCounts()
+    {
+        int held = 0, live = 0;
+        foreach (var ps in systems)
+            if (ps.Clones != null)
+                foreach (var cl in ps.Clones) if (cl != null) { live++; held += cl.Owned?.Count ?? 0; }
+        return (owned.Count, held, live, ClonesReplaced);
+    }
+    int ClonesReplaced;
+#endif
 
     public override void _Notification(int what)
     {
@@ -1492,6 +1509,9 @@ void fragment() {
     {
         foreach (var o in owned) o.Dispose();
         owned.Clear();
+        foreach (var ps in systems)
+            if (ps.Clones != null)
+                foreach (var cl in ps.Clones) if (cl != null) FreeClone(cl);
         foreach (var fl in flips.Values)
             for (int k = 0; k < fl.V.Length; k++) fl.V[k].Dispose();
         flips.Clear();
@@ -2284,8 +2304,8 @@ void fragment() {
 
     /// <summary>NiPSMeshParticleSystem::InitializeParticle (NiPSMeshParticleSystem.cpp:229-300) for the new particle i: its
     /// generation (NiRand() % generations, :240-247; STILL-OPEN: the client's NiRand sequence, every system in both data sets
-    /// has one generation), then the clone: the slot's own when it is of that generation (the pool's, :249-262), else a new
-    /// clone of the master (:263-266). Its controllers start at 0 (:268, AnimateUv), it takes the system's fog-off property
+    /// has one generation, MeshParticleDataTests), then the clone: the slot's own when it is of that generation (the pool's,
+    /// :249-262), else a new clone of the master (:263-266), the old clone's nodes and wrappers freed with it. Its controllers start at 0 (:268, AnimateUv), it takes the system's fog-off property
     /// (UpdatePropertiesDownward, :275; EffectScene.ReadMasters sets NoFog), and its current rotation is the identity (:288).
     /// STILL-OPEN: the system's other inherited properties.</summary>
     void StartClone(PSys ps, int i)
@@ -2296,7 +2316,14 @@ void fragment() {
         var cl = ps.Clones[i];
         if (cl == null || cl.Gen != g)
         {
-            if (cl != null) foreach (var ms in cl.Meshes) ms.Node.QueueFree();
+            if (cl != null)
+            {
+                foreach (var ms in cl.Meshes) ms.Node.QueueFree();
+                FreeClone(cl);
+#if MS2_TESTHOOKS
+                ClonesReplaced++;
+#endif
+            }
             cl = ps.Clones[i] = BuildClone(ps, g);
         }
         cl.Prev0 = System.Numerics.Vector3.UnitX; cl.Prev2 = System.Numerics.Vector3.UnitZ;
@@ -2311,6 +2338,7 @@ void fragment() {
         var mi = ps.Def.MasterMeshes[g];
         var cl = new Clone { Gen = g, Meshes = new MeshState[mi.Length], World = new Transform3D[ps.Def.MasterNodes[g].Length] };
         var shared = ps.SharedMat[g]; var sharedGlow = ps.SharedGlow[g];
+        int from = owned.Count;
         for (int j = 0; j < mi.Length; j++)
         {
             var em = scene.Meshes[mi[j]];
@@ -2323,7 +2351,32 @@ void fragment() {
             z.AddChild(ms.Node);
             cl.Meshes[j] = ms;
         }
+        // the wrappers made here are the clone's (released with it), but for a material it made that other clones share
+        // (SharedMat, SharedGlow), which stays the effect's
+        int keep = from;
+        for (int k = from; k < owned.Count; k++)
+        {
+            var o = owned[k];
+            if (o is ShaderMaterial sm && (Shares(shared, sm) || Shares(sharedGlow, sm))) owned[keep++] = o;
+            else (cl.Owned ??= new List<GodotObject>()).Add(o);
+        }
+        owned.RemoveRange(keep, owned.Count - keep);
         return cl;
+    }
+
+    static bool Shares(ShaderMaterial[] mats, ShaderMaterial m)
+    {
+        foreach (var x in mats) if (ReferenceEquals(x, m)) return true;
+        return false;
+    }
+
+    /// <summary>Drops a clone's own wrappers (<see cref="Clone.Owned"/>): its nodes' (freed with it) and its materials' (the
+    /// nodes using them hold them until they go), as <see cref="Released"/> does for the effect's.</summary>
+    static void FreeClone(Clone cl)
+    {
+        if (cl.Owned == null) return;
+        foreach (var o in cl.Owned) o.Dispose();
+        cl.Owned = null;
     }
 
     /// <summary>
