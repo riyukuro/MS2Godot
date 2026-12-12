@@ -4770,14 +4770,15 @@ public partial class LiveSession : Node
     /// </summary>
     /// <summary>
     /// CUgcManager::OnItemLookChanged (@0x14188e5b0): only the local player's own item; modes 0x0d / 0x0f take the bag item
-    /// (g_143ab2a90), mode 0x0e the cube inventory item (DAT_143ab2e20). STILL-OPEN: mode 0x0e's furnishing store item and the
-    /// upload viewer's vfunc_12(uid) refresh.
+    /// (g_143ab2a90), mode 0x0e the furnishing storage item (DAT_143ab2e20, the warehouse item table, <see cref="Furnishing"/>);
+    /// then the rename box of an open 0x4e69. STILL-OPEN: the upload viewer's vfunc_12(uid) refresh (GetCurrentUpload's
+    /// m_spViewer, ugcmanager_4.cpp:3664-3666).
     /// </summary>
     void OnUgcItemLook(UgcItemLookChanged m)
     {
         if (m.ObjectId == 0 || m.ObjectId != Me.ObjectId) return;
-        var item = m.LookMode == 0x0e ? null : Items.SetUgcLook(m.ItemUid, m.Look);
-        GD.Print($"live: ugc item look mode 0x{m.LookMode:x2} item {m.ItemId} uid {m.ItemUid} {(item != null ? "applied" : "not in the bag")}");
+        var item = m.LookMode == 0x0e ? Furnishing.SetUgcLook(m.ItemUid, m.Look) : Items.SetUgcLook(m.ItemUid, m.Look);
+        GD.Print($"live: ugc item look mode 0x{m.LookMode:x2} item {m.ItemId} uid {m.ItemUid} {(item != null ? "applied" : m.LookMode == 0x0e ? "not in the furnishing storage" : "not in the bag")}");
         if (item != null) UgcItemLookApplied?.Invoke(m.LookMode, item);
     }
 

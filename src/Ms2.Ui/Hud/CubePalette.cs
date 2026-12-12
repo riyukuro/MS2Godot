@@ -108,6 +108,17 @@ public sealed class FurnishingStock
     /// <summary>CWarehouseItemTable::FindItemByUid (@0x1408fbf90).</summary>
     public Stored FindStored(long uid) => storage.TryGetValue(uid, out var s) ? s : null;
 
+    /// <summary>CUgcManager::OnItemLookChanged mode 0xe (@0x14188e5b0, ugcmanager_4.cpp:3655-3662): the stack of the uid
+    /// (FindItemByUid), null without one; CItem::SetUgcLook (@0x140528300, item.cpp:1990-1998) writes the look only into an
+    /// item that has its ugc part. No event: the client's set notifies nothing. STILL-OPEN: SetUgcLook's
+    /// HasCubeTextureMesh / FUN_140526010 gate (an item with neither keeps its look).</summary>
+    public EquipItem SetUgcLook(long uid, UgcLook look)
+    {
+        if (FindStored(uid) is not { Item: { } item }) return null;
+        if (look != null && item.HasUgc) item.Ugc = look;
+        return item;
+    }
+
     /// <summary>Unk_CubeStock::FUN_140dfc800 (@0x140dfc800, ugcmapitem.cpp:165): the first stock entry of the id.</summary>
     public Stocked FindStockById(int itemId)
     {
