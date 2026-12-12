@@ -10,7 +10,7 @@ public sealed class NoticeController
 {
     public GameTables Tables = GameTables.Empty;
     /// <summary>CServerString m_trigger (stringTrigger.xml).</summary>
-    public ServerStringGroup Trigger = ServerStringGroup.Empty;
+    public ServerStringGroup Trigger = ServerStringGroup.CreateEmpty();
     /// <summary>CReservedWordTable::ReplaceValueWords with the player's name and gender.</summary>
     public Func<string, string> ReplaceValueWords = s => s;
     /// <summary>The client language's name for GetLocalizedText: DAT_143ab0250 (localepath.cpp:62) starts "KR"; SetLanguage

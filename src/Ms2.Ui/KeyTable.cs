@@ -62,9 +62,15 @@ public sealed class KeyTable : IKeyTable
     public const long FirstQuickSlotAction = 0x7a121;
     public const int QuickSlotActionCount = 25;
 
-    public static readonly KeyTable Empty = new();
+    /// <summary>A table without packs: no keys, no names. Every call makes a new one (the table is mutable: <see cref="Locked"/>,
+    /// <see cref="Apply"/>, the bindings), so no two readers share one and one cannot change what another reads.</summary>
+    public static KeyTable CreateEmpty() => new(true);
 
-    KeyTable() { }
+    /// <summary>Whether this table was made without packs (<see cref="CreateEmpty"/>): it keeps no short keys.</summary>
+    public bool IsEmpty => empty;
+
+    readonly bool empty;
+    KeyTable(bool empty) { this.empty = empty; }
 
     public KeyTable(PackSet packs, params string[] languages)
     {
@@ -322,9 +328,9 @@ public sealed class KeyTable : IKeyTable
     /// <summary>Whether any key is short, so a caller can skip the key lookup that would ask <see cref="IsShortKey"/>.</summary>
     public bool HasShortKeys => shortKeys.Count != 0;
 
-    /// <summary>CKeyTable::AddShortKey @0x14142e730 (keytable.cpp:1733). <see cref="Empty"/> is shared by every reader without
-    /// packs, so it keeps none.</summary>
-    public void AddShortKey(int key) { if (!ReferenceEquals(this, Empty)) shortKeys.Add(key); }
+    /// <summary>CKeyTable::AddShortKey @0x14142e730 (keytable.cpp:1733). A table made without packs (<see cref="IsEmpty"/>)
+    /// keeps none.</summary>
+    public void AddShortKey(int key) { if (!IsEmpty) shortKeys.Add(key); }
 
     /// <summary>CKeyTable::RemoveShortKey @0x14142e770 (keytable.cpp:1740).</summary>
     public void RemoveShortKey(int key) => shortKeys.Remove(key);

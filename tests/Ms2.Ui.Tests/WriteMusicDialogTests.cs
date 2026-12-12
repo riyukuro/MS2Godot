@@ -558,10 +558,15 @@ public class WriteMusicDialogTests
     [Test]
     public void The_score_text_throttle_runs_on_the_process_tick_not_the_session_clock()
     {
+        // read between two reads of the process tick: the value is the process tick whatever the load (no wall-clock tolerance)
+        long lo = Environment.TickCount64;
         var m = new InstrumentManager { ClientTick = () => 0 };
-        Assert.That(m.ThrottleTick(), Is.EqualTo(Environment.TickCount64).Within(1000));
+        long managerTick = m.ThrottleTick();
         var c = new MusicConcertDialogController();
-        Assert.That(c.ThrottleTick(), Is.EqualTo(Environment.TickCount64).Within(1000), "the concert's sends share the table");
+        long concertTick = c.ThrottleTick();
+        long hi = Environment.TickCount64;
+        Assert.That(managerTick, Is.InRange(lo, hi));
+        Assert.That(concertTick, Is.InRange(lo, hi), "the concert's sends share the table");
     }
 
 

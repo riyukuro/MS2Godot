@@ -1005,7 +1005,7 @@ public partial class HudScene : Node, IUiStageHost
         };
         optionHost.AgreementReminder += SetAgreementReminder;
         optionHost.HasTutorial = FieldHasTutorial;
-        if (hudModel?.Keys is { } k && k != KeyTable.Empty) optionHost.Keys = k;
+        if (hudModel?.Keys is { } k && !k.IsEmpty) optionHost.Keys = k;
         optionHost.QuickSlots = new OptionQuickSlots(this);
         optionDialog = optionHost.Dialog = new Ms2.Formats.Options.GameOptionDialog(optionHost);
         optionDialog.AddOwnPage(new Ms2.Formats.Options.ExperimentalOptionPage(new ExperimentalOptions()));

@@ -14,7 +14,9 @@ public sealed class ServerStringGroup
     readonly Dictionary<string, string> file = new(StringComparer.Ordinal);       // m_38
     readonly Dictionary<string, string> runtime = new(StringComparer.Ordinal);    // m_80
 
-    public static readonly ServerStringGroup Empty = new();
+    /// <summary>A group without a file. Every call makes a new one: the run time map is written (<see cref="SetString"/>), so no
+    /// two readers share one.</summary>
+    public static ServerStringGroup CreateEmpty() => new();
 
     /// <summary>The file's keys, for the tests.</summary>
     public int Count => file.Count;

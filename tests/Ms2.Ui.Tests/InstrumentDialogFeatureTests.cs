@@ -329,7 +329,7 @@ public sealed class InstrumentDialogFeatureTests
     public void GetKeyDisplayNameMatchesClientKeyTable()
     {
         // CKeyTable::GetKeyDisplayName @0x14142d580 (client/ms2/keytable.cpp:1372-1391)
-        var kt = KeyTable.Empty;
+        var kt = KeyTable.CreateEmpty();
         Assert.That(kt.GetKeyDisplayName(0x1d), Is.EqualTo("LCtrl"));
         Assert.That(kt.GetKeyDisplayName(0x6b), Is.EqualTo("RCtrl"));
         Assert.That(kt.GetKeyDisplayName(0x82), Is.EqualTo("LWindow"));

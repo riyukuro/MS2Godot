@@ -112,6 +112,6 @@ public class FieldShortcutsTests
     public void NoKeyTableNoShortcut()
     {
         Assert.That(FieldShortcuts.DialogOfKey(null, 1, AllFeatures, out _), Is.Zero);
-        Assert.That(FieldShortcuts.DialogOfKey(KeyTable.Empty, 1, AllFeatures, out _), Is.Zero);
+        Assert.That(FieldShortcuts.DialogOfKey(KeyTable.CreateEmpty(), 1, AllFeatures, out _), Is.Zero);
     }
 }

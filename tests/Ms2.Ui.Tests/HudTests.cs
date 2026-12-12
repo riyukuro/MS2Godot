@@ -15,32 +15,35 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public partial class HudTests
 {
-    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    // The statics fill themselves on first read, so a test that reads a table without building a Model() first does not depend on
+    // another test of the run having filled them (the order-dependent NullReferenceException of the shared-table readers).
+    static PackSet packs { get { EnsureLoaded(); return packsBySet.Value; } }
     static readonly PerDataSet<PackSet> packsBySet = new();
-    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static MovieSource src { get { EnsureLoaded(); return srcBySet.Value; } }
     static readonly PerDataSet<MovieSource> srcBySet = new();
-    static GameTables tables { get => tablesBySet.Value; set => tablesBySet.Value = value; }
+    static GameTables tables { get { EnsureLoaded(); return tablesBySet.Value; } }
     static readonly PerDataSet<GameTables> tablesBySet = new();
     static readonly object InitLock = new();
 
-    internal static UiModel Model()
+    static void EnsureLoaded()
     {
-        // fixtures run in parallel: one builder per data set (tables set last), and each model gets its own KeyTable
-        // because UiFixture.Apply calls KeyTable.Apply -> BackupKeys, which mutates the KeyTable in place.
-        PackSet p;
-        GameTables t;
+        // fixtures run in parallel: one builder per data set, the table slot is set last
         lock (InitLock)
         {
-            if (tables == null)
-            {
-                var d = DataSets.Dir();
-                packs = TestData.Packs(d);
-                src = TestData.Movies(packs);
-                tables = GameTables.Shared(packs, "en");
-            }
-            p = packs;
-            t = tables;
+            if (tablesBySet.Value != null) return;
+            var d = DataSets.Dir();
+            var ps = TestData.Packs(d);
+            packsBySet.Value = ps;
+            srcBySet.Value = TestData.Movies(ps);
+            tablesBySet.Value = GameTables.Shared(ps, "en");
         }
+    }
+
+    internal static UiModel Model()
+    {
+        // each model gets its own KeyTable because UiFixture.Apply calls KeyTable.Apply -> BackupKeys, which mutates the KeyTable in place.
+        var p = packs;
+        var t = tables;
         var m = new UiModel(t) { Keys = new KeyTable(p, "en") };
         UiFixture.Apply(m);
         m.ServerTime = () => new DateTime(2026, 1, 1, 9, 5, 0);
@@ -85,6 +88,25 @@ public partial class HudTests
         Assert.That(m.Tables.NextExp(21), Is.GreaterThan(m.Tables.NextExp(1)));
         Assert.That(m.Tables.JobName(100), Is.EqualTo("Knight"));
         Assert.That(m.Tables.Common("s_tooltip_rest_exp"), Does.Contain("{1:.2f}"));
+    }
+
+    [Test]
+    public void ModelsWithoutPacksOwnTheirKeyTableAndServerStrings()
+    {
+        // fixtures run side by side: a placeholder shared by every model would let one test's Locked or SetString reach another's
+        var a = new UiModel(GameTables.Empty);
+        var b = new UiModel(GameTables.Empty);
+        Assert.That(a.Keys, Is.Not.SameAs(b.Keys), "each model owns its KeyTable");
+        a.Keys.Locked = true;
+        Assert.That(b.Keys.Locked, Is.False, "locking one model's table leaves the other's");
+        Assert.That(KeyTable.CreateEmpty(), Is.Not.SameAs(KeyTable.CreateEmpty()));
+        Assert.That(a.Keys.IsEmpty, Is.True);
+
+        var y = new Ms2.Ui.Hud.NoticeController().Trigger;
+        var z = new Ms2.Ui.Hud.NoticeController().Trigger;
+        Assert.That(y, Is.Not.SameAs(z), "each notice controller owns its server string group");
+        y.SetString("key", "text");
+        Assert.That((y.GetString("$key$"), z.GetString("$key$")), Is.EqualTo(("text", "NO KEY : $key$")));
     }
 
     [Test]
