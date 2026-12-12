@@ -90,6 +90,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public void RestoreHiddenEntities() => SearchProps?.RestoreAll();
     /// <summary>The interact objects' state draws (CInteractMeshObject::vfunc_3: visibility, actor sequence, box, state effect).</summary>
     public World.FieldInteractDraws Interacts { get; private set; }
+    /// <summary>The own plot boundary marks (the cube map service's f288), live only.</summary>
+    public World.PlotBoundaryMarkDraws PlotMarks { get; private set; }
+    /// <summary>The field's sale posts and their owner change effect.</summary>
+    public World.SalePostEffects SaleEffects { get; private set; }
     /// <summary>The field lifts' fades and removals (live only).</summary>
     public World.FieldLiftables Liftables { get; private set; }
     /// <summary>The field's ugc banner draws and colliders (UgcBannerObject::SetVisible); null before the build reaches them.</summary>
@@ -437,6 +441,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // the placed cubes and the house area (CubeMapInformationService f98 / f2b8): own nodes and bodies, beside the static build
         if (player?.Cubes != null) AddChild(PlacedCubes = new World.FieldCubes(fb, player.Cubes.Cells, flats, Net.LiveSession.ItemDataOf));
         PlacedCubes?.Bind(regionSkills, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource(Ms2.Ui.CubeCellMap.RegenerateEffectKey));   // a ground cube's return effect
+        SaleEffects = new World.SalePostEffects(map, regionSkills, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource(Ms2.Ui.SalePosts.EffectKey));   // a plot owner change's effect at its sale post
         if (player != null) { Triggers.Bind(player.Climbs); player.ForceRegions = regionSkills.Objects; player.Platforms = Net.LiveSession.Instance?.Breakables ?? devBreakables; }   // FUN_141bc8420's zones
         if (player?.Platforms != null) AddChild(new World.MarkerStep { Markers = player.Platforms, Live = Net.LiveSession.Instance != null });   // the markers move before the player steps
         await Budget();
@@ -474,6 +479,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (Net.LiveSession.Instance is { } lsInteract)   // the objects contents.Start attached, then each state change
         {
             Interacts.SpawnWith(contents.Actors, contents.ActorParent, fb);   // mode 9 chests & billboard balloons
+            PlotMarks = new World.PlotBoundaryMarkDraws(fb, contents.Props, packs);   // the own plot boundary marks
             Interacts.Bind(lsInteract.InteractObjects, contents.InteractActors);
             BindInteracts(lsInteract, Interacts);
         }
@@ -2209,6 +2215,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         Ui.PerfLog.Frame("field");                 // MS2_PERF: frame time and draw calls also without the HUD
         if (dayNightOn) StepDayNight(delta);
+        PlotMarks?.Tick(delta * 1000.0);   // CubeMapInformationService OnTick's FUN_1410ca170 marks
         if (lampGrid != null) FieldLights.CycleLamps(lampGrid, FrameRateClock.ShaderTime);
         StepReactionDoors();
         if (devBreakables != null)

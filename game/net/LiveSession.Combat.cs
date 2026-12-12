@@ -4634,6 +4634,22 @@ public partial class LiveSession
                 await frames(int.Parse(step[6..at]));
                 continue;
             }
+            if (step.StartsWith("plotmarks:"))      // plotmarks:<0|1>[:<name>]: waits up to 3 s for the own plot boundary marks to be up (1) or down (0), prints each group's marks and the pc's cell, checks it and shoots <name> (plotmarks)
+            {
+                var pm = step[10..].Split(':');
+                bool want = pm[0] == "1";
+                var marks = triggerFieldOf(live)?.PlotMarks?.Marks;
+                await until(() => marks != null && (marks.GroupCount > 0) == want, 60 * 3);
+                await frames(30);
+                var pcCell = live.OwnPoint is { } pcAt ? Ms2.Ui.CubeCell.Of(pcAt) : default;
+                GD.Print($"live: combat {step}: PLOTMARKS pc {live.OwnPoint} cell {pcCell} groups {marks?.GroupCount ?? -1}");
+                if (marks != null)
+                    foreach (int g in marks.Groups)
+                        GD.Print($"live: combat {step}: PLOTMARKS group {g}: {string.Join("; ", marks.MarksOf(g))}");
+                Check($"{step}: the own plot marks are {(want ? "up" : "down")} (groups {marks?.GroupCount ?? -1})", marks != null && (marks.GroupCount > 0) == want);
+                Shot($"{(pm.Length > 1 ? pm[1] : "plotmarks")}.png");
+                continue;
+            }
             if (step.StartsWith("mesoburst:"))      // mesoburst:<mobs>:<npc id>: that many mobs spawned beside the player and killed together by one GM kill near (the server's death and drops), so their meso piles come in together; the pickup key is held and the step waits until no meso has come for 3 s (at most 30 s). Each pickup's sound prints as an audio voice line. The GM item command does not drop mesos (it gives them)
             {
                 var mp = step[10..].Split(':');

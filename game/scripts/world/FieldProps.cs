@@ -31,6 +31,8 @@ public sealed class FieldProps
     static readonly StringName LightOffParam = "ms2_light_off";
     static readonly StringName ReceiveParam = "ms2_receive";
     static readonly NodePath ModelPath = "Model";
+    static readonly NodePath PlayerPath = "Model/AnimationPlayer";
+    static readonly StringName Ctrl = "ctrl";
     public int Built, Animated, Frozen;
     float freezeAt;
     readonly Dictionary<FieldEntity, Node3D> nodes = new();
@@ -67,6 +69,8 @@ public sealed class FieldProps
     public Node3D Build()
     {
         var root = new Node3D { Name = "AnimatedProps", Transform = FieldBuilder.ZupToYup };
+        builtRoot = root;
+        builtAt = Clock();
         var rng = new Random(1);
         freezeAt = ModelBuilder.FreezeTimeNow();
         foreach (var e in Entities)
@@ -98,6 +102,34 @@ public sealed class FieldProps
             }
         }
         return root;
+    }
+
+    Node3D builtRoot;
+    double builtAt;
+
+    /// <summary>
+    /// An entity the field spawns after its load (the own plot boundary marks, world/PlotBoundaryMarkDraws) whose model
+    /// <see cref="TakesModel"/> took (<paramref name="llid"/>, the key FieldBuilder.ScenegraphModel resolved it under): built
+    /// as <see cref="Build"/> builds a placed one, under the same root, its controllers looping from the time since that build
+    /// as the placed props' do (an APP_TIME controller takes the scene's time whole, NiTimeController.cpp:110-142). Null
+    /// before the build or without the model; the caller frees the node, which leaves <see cref="Gate"/> with it.
+    /// </summary>
+    public Node3D BuildSpawned(string llid, FieldEntity e)
+    {
+        if (e == null || llid == null || builtRoot == null || !GodotObject.IsInstanceValid(builtRoot) || !byLlid.TryGetValue(llid, out var m)) return null;
+        var node = BuildOne(m.md, m.anim, FieldBuilder.ColorOf(e), e.Name ?? e.ModelName, e.CastsShadow && FieldShadows.MapObjects, true, false, 0, false,
+                            new List<PropMesh>());
+        node.Transform = ModelBuilder.ToGodot(e.Transform);
+        builtRoot.AddChild(node);
+        var player = node.GetNode<AnimationPlayer>(PlayerPath);
+        if (player.HasAnimation(Ctrl))
+        {
+            player.Play(Ctrl);
+            double len = player.CurrentAnimationLength;
+            if (len > 0) player.Seek(Math.Max(0, Clock() - builtAt) % len, true);
+            Gate?.Add(player, node.GetNode<Node3D>(ModelPath), Gate.ReachOf(m.md, m.anim));
+        }
+        return node;
     }
 
     /// <summary>

@@ -485,6 +485,7 @@ public partial class LiveSession
                 var taken = ResponseCubePlotOwner.Read(r);
                 if (taken.Error != 0) { ShowBuildNotice(taken.Error); return; }
                 bool set = FieldCubeCells()?.Plots.SetOwner(taken.Plot, taken.Block, taken.Name, taken.OwnerId) ?? false;
+                triggerFieldOf(this)?.SaleEffects?.OwnerChanged(taken.Plot, set);   // the sale effect after a new owner
                 if (taken.OwnerId == accountId) Send(new HomeNameRequest(taken.Name));
                 if (LiveCheck) GD.Print($"live: ResponseCube 2 plot {taken.Plot} block {taken.Block} owner {taken.OwnerId}{(set ? ", owner set" : "")}");
                 return;
@@ -493,7 +494,9 @@ public partial class LiveSession
             {
                 var released = ResponseCubePlotRelease.Read(r);
                 if (released.Error != 0) { ShowBuildNotice(released.Error); return; }
+                triggerFieldOf(this)?.PlotMarks?.Released(FieldCubeCells(), released.Plot, released.Block, accountId);   // before the owner goes
                 bool removed = FieldCubeCells()?.Plots.RemoveOwner(released.Plot, released.Block) ?? false;
+                triggerFieldOf(this)?.SaleEffects?.OwnerChanged(released.Plot, removed);   // and after the owner went
                 if (LiveCheck) GD.Print($"live: ResponseCube 5 plot {released.Plot} block {released.Block}{(removed ? ", owner removed" : "")}");
                 return;
             }
