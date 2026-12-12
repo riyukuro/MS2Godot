@@ -31,6 +31,17 @@ public partial class LiveSession
         return true;
     }
 
+    bool? musicConcertFeature;
+    /// <summary>Feature 0x60 (the music concert), read like <see cref="AutoEquipFeature"/>; cached, so the per-test call is free.</summary>
+    bool MusicConcertFeature()
+    {
+        if (musicConcertFeature is { } on) return on;
+        try { on = Ms2.Ui.LobbyFeatures.IsEnabledByName(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), Ms2.Ui.FeatureTable.Names[0x60 - 1]); }
+        catch (Exception e) { GD.Print($"live: feature table unavailable ({e.Message})"); on = false; }
+        musicConcertFeature = on;
+        return on;
+    }
+
     /// <summary>OnEmote returns without a local player (:2537-2538); the MyPC exists from the own OnAddUser on.</summary>
     void OnEmote(EmoteMessage m)
     {
@@ -39,6 +50,8 @@ public partial class LiveSession
             emotionsHooked = true;
             Emotions.Notice += id => CommonBoxSink?.Invoke(id);
             Emotions.Learned += id => guide?.OnLearnEmotion(id);     // NotifyLearnEmotion -> CGuideManager::OnLearnEmotion
+            // CSkillSystem::IsEmotionLearned's concert test (skillslot.cpp:2809) reads the live field each time
+            Emotions.InConcertField = () => Ms2.Ui.Hud.MusicConcertDialogController.OpensInField(CurrentMapId, MusicConcertFeature());
         }
         if (selfObject < 0) return;
         if (Emotions.Apply(m, GameSession?.ServerTime ?? 0))

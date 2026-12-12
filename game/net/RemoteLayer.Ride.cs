@@ -166,12 +166,13 @@ public sealed partial class RemoteLayer
     /// <summary>
     /// The effect query of OnLevelUp (scenestategame.cpp:9520-9540) and OnPrestige kind 2 (:8838-8849) for another PC: the
     /// actor is its ridee while it rides (GetRidee), else the PC, the kind the PC's (3); the effect is inserted on it and
-    /// left to play out. False when no PC of the id is here or the path is empty.
+    /// left to play out. False when no PC of the id is here or the path is empty. <paramref name="onRidee"/> false keeps the
+    /// PC itself as the actor (an effect whose actor is FindPCById's PC, as CInstrumentManager::OnPacket type 14 sets it).
     /// </summary>
-    public bool PlayActorEffect(int objectId, string path)
+    public bool PlayActorEffect(int objectId, string path, bool onRidee = true)
     {
         if (string.IsNullOrEmpty(path) || !users.TryGetValue(objectId, out var r) || r.Pc == null) return false;
-        var actor = (r.Ridee ?? r.Pc).Visual;
+        var actor = (onRidee ? r.Ridee ?? r.Pc : r.Pc).Visual;
         if (actor == null) return false;
         ActorEffectsPlayed?.Invoke(objectId, path);
         ReleaseKeptEffect(SpawnKeptEffect(path, actor, Ms2.Audio.SoundMusicEffectState.CasterOtherPc));

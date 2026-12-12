@@ -5,6 +5,7 @@ using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Skills;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -281,5 +282,23 @@ public class MusicConcertDialogTests
         r.C.Update();
         Assert.That(r.Text(r.Child("m_topText")), Is.EqualTo(Tx("s_music_concert_can_register_text")));
         Assert.That(r.Text(r.Child("m_actionName", r.Child("m_actionButton1"))), Is.EqualTo(Tx("s_music_concert_can_play")));
+    }
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void The_light_stick_and_clap_rows_are_emotions_and_the_firework_has_an_effect(string set)
+    {
+        // FUN_14166ed70 enters StateEmotion with the skill row's paramStr; OnPacket type 14 inserts CommonResource +0x598
+        var t = GameTables.Shared(Data().Item1, "en");
+        foreach (int id in new[] { MusicConcertDialogController.LightStickEmotion, MusicConcertDialogController.ClapEmotion })
+        {
+            var row = t.Skills.GetSkillData((uint)id);
+            TestContext.WriteLine($"{id}: main {row?.MainType} param '{row?.ParamStr}'");
+            Assert.That(row, Is.Not.Null, id.ToString());
+            Assert.That(row.MainType, Is.EqualTo(EmotionCast.MainTypeEmotion), id.ToString());
+            Assert.That(row.ParamStr, Is.Not.Empty, id.ToString());
+        }
+        string fx = t.CommonResource("EFFECT_INSTRUMENT_CONCERT_FIREWORK");
+        TestContext.WriteLine($"firework: '{fx}'");
+        Assert.That(fx, Is.Not.Empty);
     }
 }

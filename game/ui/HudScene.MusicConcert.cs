@@ -9,7 +9,8 @@ namespace Ms2Godot.Ui;
 /// (<see cref="MusicConcertDialogController.OpensInField"/>: the scene open list, uiservice.cpp:770-772); the music concert property
 /// (FieldPropertyMusicConcertCli kind 2: apply @0x140b27690 SetMusicConcert(owner, start), unapply @0x140b276d0 SetMusicConcert(0, 0)) only
 /// feeds its countdown and owner label. Button 2 steps the field's local target camera to its next map variant
-/// (<see cref="Ms2Godot.World.TriggerCamera.ChangeLocal"/>); the emotion buttons enter the own emotion state first (FUN_14166ed70).
+/// (<see cref="Ms2Godot.World.TriggerCamera.ChangeLocal"/>); the emotion buttons enter the own emotion state first (FUN_14166ed70),
+/// which stays on because the concert field makes the clap and light stick emotions learned (<see cref="EmotionList.InConcertField"/>).
 /// </summary>
 public partial class HudScene
 {

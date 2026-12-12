@@ -128,6 +128,9 @@ public sealed class WriteMusicDialogController : UiController
     protected override string EntityMethod => "";
     const string EntityClass = "scaleform.ms2.controls.dialog.Instrument.WriteMusicDialog";
     public override string TypeName => "WriteMusicDialog";
+    /// <summary>The ctor's SetFlag(1, 1) (uiwritemusicdialog.cpp:342): the Esc key and CloseAllDialogs pass it by (UIDialog::vfunc_13,
+    /// uidialog.cpp:848; CUIService::IsDialogClosable, uiservice.cpp:1009).</summary>
+    public override bool NotClosable => true;
 
     public override AsObject FindEntity()
     {

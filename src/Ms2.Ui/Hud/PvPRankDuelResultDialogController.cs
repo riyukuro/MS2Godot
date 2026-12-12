@@ -19,6 +19,9 @@ public sealed class PvPRankDuelResultDialogController : UiController
     /// <summary>PvPRankDuelResultDialog's own method (scaleform.ms2.controls.dialog.PVP.PvPRankDuelResultDialog).</summary>
     protected override string EntityMethod => "setLeftData";
     public override string TypeName => Name;
+    /// <summary>The ctor's SetFlag(1, 1) (uipvprankduelresultdialog.cpp:79): the Esc key and CloseAllDialogs pass it by (UIDialog::vfunc_13,
+    /// uidialog.cpp:848; CUIService::IsDialogClosable, uiservice.cpp:1009).</summary>
+    public override bool NotClosable => true;
     public const string Name = "PvPRankDuelResultDialog";
     public const int UiId = 0x4f05;
     /// <summary>The reward item (0x55d4a86) the reward line names and the icon shows.</summary>

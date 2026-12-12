@@ -6,13 +6,16 @@ namespace Ms2.Ui.Hud;
 /// UIWatchAGameDialog (client/ms2/uiwatchagamedialog.cpp, UI id 0x4f91, type name "WatchAGameDialog", movie
 /// uiwatchagamedialog): the spectator box of the hide and seek game, opened and closed by HideAndSeek mode 7
 /// (CSceneStateGame::OnHideAndSeek, scenestategame.cpp:5318-5340). A fold button and four action buttons: the next camera
-/// and the camera reset over the field's camera trigger objects, and the light stick and clap emotions. Closable
-/// (SetFlag(1, 1)); the dialog object outlives its movie, so the value, character and fold flag set before the open stay.
+/// and the camera reset over the field's camera trigger objects, and the light stick and clap emotions. Not closable
+/// (SetFlag(1, 1), <see cref="NotClosable"/>); the dialog object outlives its movie, so the value, character and fold flag set before the open stay.
 /// </summary>
 public sealed class WatchAGameDialogController : UiController
 {
     public override string Movie => "uiwatchagamedialog";
     public override string TypeName => Name;
+    /// <summary>The ctor's SetFlag(1, 1) (uiwatchagamedialog.cpp:58): the Esc key and CloseAllDialogs pass it by (UIDialog::vfunc_13,
+    /// uidialog.cpp:848; CUIService::IsDialogClosable, uiservice.cpp:1009).</summary>
+    public override bool NotClosable => true;
     public const string Name = "WatchAGameDialog";
     public const int UiId = 0x4f91;
     public const int ActionCount = 4;

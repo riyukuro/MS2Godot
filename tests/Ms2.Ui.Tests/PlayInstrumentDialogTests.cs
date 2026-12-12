@@ -432,12 +432,12 @@ public class PlayInstrumentDialogTests
     }
 
     [Test]
-    public void The_ensemble_effect_kind_is_own_or_other()
+    public void The_concert_firework_kind_is_own_or_other()
     {
         var got = new List<(int, int)>();
-        var m = new InstrumentManager { LocalObjectId = () => 5, EnsembleEffect = (o, k) => got.Add((o, k)) };
-        m.OnPacket(new InstrumentMessage.EnsembleEffect(5));
-        m.OnPacket(new InstrumentMessage.EnsembleEffect(9));
+        var m = new InstrumentManager { LocalObjectId = () => 5, ConcertFirework = (o, k) => got.Add((o, k)) };
+        m.OnPacket(new InstrumentMessage.ConcertFirework(5));
+        m.OnPacket(new InstrumentMessage.ConcertFirework(9));
         Assert.That(got, Is.EqualTo(new[] { (5, 1), (9, 3) }));
     }
 

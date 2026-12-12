@@ -224,8 +224,9 @@ public sealed partial class InstrumentManager
     public float ListenInRadius = 900f, ListenOutRadius = 2200f;
     /// <summary>Reads an XML file under MusicScore/ (GetXmlPath("MusicScore", name), instrumentmanager.cpp:875); null when missing.</summary>
     public Func<string, string> ReadScoreXml = _ => null;
-    /// <summary>The ensemble effect over a player (kind 1 own, 3 another's): the effect service is the host's.</summary>
-    public Action<int, int> EnsembleEffect = (_, _) => { };
+    /// <summary>OnPacket type 14 (instrumentmanager.cpp:481-495): the concert firework (CommonResource +0x598) over player
+    /// <c>objectId</c> (kind 1 own, 3 another's); the effect service is the host's.</summary>
+    public Action<int, int> ConcertFirework = (_, _) => { };
     /// <summary>OnPerformStart (instrumentmanager.cpp:997-1001): opens UISystemShopDialog (0x4f07) in mode 5 when auto-play buff is active.</summary>
     public Action OpenAutoPlayPane = () => { };
     /// <summary>SetVolume (instrumentmanager.cpp:1450-1456): refreshes UISystemShopDialog (0x4f07) when auto-play extension count changes.</summary>
@@ -679,8 +680,8 @@ public sealed partial class InstrumentManager
             case InstrumentMessage.ScoreText t:
                 if (FindItem(t.ItemUid) != null) ScoreTextShown?.Invoke(t.ItemUid, t.Text);
                 return;
-            case InstrumentMessage.EnsembleEffect e:
-                EnsembleEffect(e.ObjectId, e.ObjectId == local ? 1 : 3);
+            case InstrumentMessage.ConcertFirework e:
+                ConcertFirework(e.ObjectId, e.ObjectId == local ? 1 : 3);
                 return;
             case InstrumentMessage.ComposeResult c:
                 ComposeResult?.Invoke(c.Result);

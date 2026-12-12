@@ -73,11 +73,19 @@ public sealed class EmotionList
         emotions.Add(new Emotion { Entry = e, IsNew = isNew });
     }
 
-    /// <summary>CSkillSystem::IsEmotionLearned (@0x141768fb0, skillslot.cpp:2808): an emotion of this id and level that is
-    /// valid now. STILL-OPEN: the two hide-and-seek emotions (0x5607ed1, 0x5607ed2) count as learned in the hide-and-seek
-    /// map or with the hide-and-seek info (skillslot.cpp:2810-2817).</summary>
+    /// <summary>WorldService::FUN_141bcb150 (worldservice_1.cpp:5457): the own field is the music concert field, the test that
+    /// also opens the concert dialog (uiservice.cpp:771, <see cref="Hud.MusicConcertDialogController.OpensInField"/>). Asked on
+    /// each test like the client asks the live field, so a list applied right after a field change or relog reads the new field;
+    /// the session wires it once.</summary>
+    public Func<bool> InConcertField = static () => false;
+
+    /// <summary>CSkillSystem::IsEmotionLearned (@0x141768fb0, skillslot.cpp:2808): in the concert field the clap and light stick
+    /// emotions (0x5607ed1, 0x5607ed2) count as learned (:2809); else an emotion of this id and level that is valid now.
+    /// STILL-OPEN: the same two count as learned with the hide-and-seek info's FUN_14050a4d0 (:2810-2817, not recovered).</summary>
     public bool IsLearned(int id, ushort level, long now)
     {
+        if (InConcertField() && id is Hud.MusicConcertDialogController.ClapEmotion or Hud.MusicConcertDialogController.LightStickEmotion)
+            return true;
         for (int i = 0; i < emotions.Count; i++)
         {
             var e = emotions[i];

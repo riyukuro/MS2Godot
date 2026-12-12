@@ -354,4 +354,62 @@ public class DialogEscapeTests
         Assert.That(guide.IsClosed && inv.IsClosed, Is.True, "CloseAllDialogs closes both");
         Assert.That(menu.IsClosed, Is.False, "flag 1 is not closable (IsDialogClosable, uiservice.cpp:1001)");
     }
+
+    /// <summary>Every client dialog whose ctor sets flag 1 (SetFlag(1, 1)): the Esc key and CloseAllDialogs pass it by
+    /// (UIDialog::vfunc_13, uidialog.cpp:848; CUIService::IsDialogClosable, uiservice.cpp:1009). The client list is all 24
+    /// ctors with the call; UIDPSDialog (uidpsdialog.cpp:67) and UIUGCExtraCNDialog (uiugcextracndialog.cpp:119, the Chinese
+    /// service only) have no controller. The concert stage window is GitHub issue #113: Esc opened the game menu over it on
+    /// the client and closed it on ours.</summary>
+    static readonly (string Client, Type Ours)[] FlagOneDialogs =
+    {
+        ("UIArcadeLifeBar", typeof(ArcadeLifeBarController)),                           // uiarcadelifebar.cpp:26
+        ("UIArcadeTextEffectDialog", typeof(ArcadeTextEffectDialogController)),         // uiarcadetexteffectdialog.cpp:28
+        ("UIBannerAdvertisingDialog", typeof(BannerAdvertisingDialogController)),       // uiattendgiftdialog.cpp:632
+        ("UIAutoReviveCountDownDialog", typeof(AutoReviveCountDownController)),         // uiautorevivecountdowndialog.cpp:24
+        ("UIDarkStreamScoreDialog", typeof(DarkStreamScoreDialogController)),           // uidarkstreamscoredialog.cpp:37
+        ("UIFishingFloatDialog", typeof(FishingFloatDialogController)),                 // uifishingfloatdialog.cpp:98
+        ("UIMusicConcertDialog", typeof(MusicConcertDialogController)),                 // uimusicconcertdialog.cpp:61
+        ("UIPrizeMoneyDialog", typeof(PrizeMoneyDialogController)),                     // uiprizemoneydialog.cpp:37
+        ("UIPvPGuildTeamResultDialog", typeof(PvPGuildTeamResultDialogController)),     // uipvpguildteamresultdialog.cpp:110
+        ("UIPvPKillLogDialog", typeof(PvPKillLogController)),                           // uipvpkilllogdialog.cpp
+        ("UIPvPRankDuelResultDialog", typeof(PvPRankDuelResultDialogController)),       // uipvprankduelresultdialog.cpp:79
+        ("UIPvPRankingDialog", typeof(PvPRankingDialogController)),                     // uipvprankingdialog.cpp
+        ("UIPvPTeamFlagGagueDialog", typeof(PvPTeamFlagGagueDialogController)),         // uipvpteamflaggaguedialog.cpp
+        ("UIPvPTeamScoreDialog", typeof(PvPTeamScoreDialogController)),                 // uipvpteamscoredialog.cpp
+        ("UIQuizHostDialog", typeof(QuizHostDialogController)),                         // uiquizhostdialog.cpp
+        ("UIQuizOXSelectDialog", typeof(QuizOxSelectDialogController)),                 // uiquizoxselectdialog.cpp
+        ("UIQuizOXWelcomeDialog", typeof(QuizOxWelcomeDialogController)),               // uiquizoxwelcomedialog.cpp
+        ("UIShadowExpeditionBossBar", typeof(ShadowExpeditionBossBarController)),       // uishadowexpeditionbossbar.cpp
+        ("UISystemMenuDialog", typeof(SystemMenuController)),                           // uisystemmenudialog.cpp
+        ("UITypingGameDialog", typeof(TypingGameDialogController)),                     // uitypinggamedialog.cpp
+        ("UIWatchAGameDialog", typeof(WatchAGameDialogController)),                     // uiwatchagamedialog.cpp:58
+        ("UIWriteMusicDialog", typeof(WriteMusicDialogController)),                     // uiwritemusicdialog.cpp:342
+    };
+
+    [Test]
+    public void EveryFlagOneDialogPassesEscAndCloseAll()
+    {
+        var wrong = new List<string>();
+        foreach (var (client, ours) in FlagOneDialogs)
+        {
+            // NotClosable is a constant per class: the ctor's arguments do not matter for it
+            var c = (UiController)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(ours);
+            if (!c.NotClosable) wrong.Add(client + " -> " + ours.Name);
+        }
+        Assert.That(wrong, Is.Empty, "flag-1 dialogs that Esc or CloseAllDialogs would close");
+    }
+
+    [Test]
+    [GameData]
+    public void EscPassesTheConcertWindowAndLeavesItOpen()
+    {
+        var concert = new MusicConcertDialogController();
+        Load(concert);
+        Settle(concert);
+        Assert.That(concert.EscapeKey(), Is.False, "the concert window does not take Esc (flag 1)");
+        UiController[] registry = { concert };
+        DialogGates.CloseAll(registry);
+        Settle(registry);
+        Assert.That(concert.IsClosed, Is.False, "CloseAllDialogs passes the concert window");
+    }
 }

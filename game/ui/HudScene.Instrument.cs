@@ -107,6 +107,7 @@ public partial class HudScene
             ListenInRadius = tables.MusicListenInRadius,
             ListenOutRadius = tables.MusicListenOutRadius,
             ReadScoreXml = ReadMusicScoreXml,
+            ConcertFirework = (id, _) => live.PlayConcertFirework(id),
             ActorExists = live.InstrumentActorExists,
             ActorInPlayState = live.InstrumentActorInPlayState,
             SetActorAnimSpeed = live.SetInstrumentActorAnimSpeed,

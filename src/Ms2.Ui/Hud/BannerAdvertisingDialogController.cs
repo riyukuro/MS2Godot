@@ -18,6 +18,9 @@ public sealed class BannerAdvertisingDialogController : UiController
     public override string Movie => "uibanneradvertisingdialog";
     protected override string EntityMethod => "setImage";
     public override string TypeName => "BannerAdvertisingDialog";       // GetTypeName @0x141030f60 (:636)
+    /// <summary>The ctor's SetFlag(1, 1) (uiattendgiftdialog.cpp:632): the Esc key and CloseAllDialogs pass it by (UIDialog::vfunc_13,
+    /// uidialog.cpp:848; CUIService::IsDialogClosable, uiservice.cpp:1009).</summary>
+    public override bool NotClosable => true;
     public override int LoadLayer => CommonDepth.PopupModal;            // m_2c = 0x22 (:632)
 
     /// <summary>Reference count for FUN_141031260 / FUN_1410312d0 (m_refs, :673-680).</summary>

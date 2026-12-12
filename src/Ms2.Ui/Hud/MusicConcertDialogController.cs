@@ -33,6 +33,9 @@ public sealed class MusicConcertDialogController : UiController
     protected override string EntityMethod => "";
     const string EntityClass = "UIMusicConcertDialog";
     public override string TypeName => "MusicConcertDialog";
+    /// <summary>The ctor's SetFlag(1, 1) (uimusicconcertdialog.cpp:61): the Esc key and CloseAllDialogs pass it by (UIDialog::vfunc_13,
+    /// uidialog.cpp:848; CUIService::IsDialogClosable, uiservice.cpp:1009).</summary>
+    public override bool NotClosable => true;
 
     public override AsObject FindEntity()
     {
