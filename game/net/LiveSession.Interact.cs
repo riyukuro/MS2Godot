@@ -326,7 +326,9 @@ public partial class LiveSession
     /// local and remote PCs) go to <see cref="OnFishingGuide"/>.
     /// The own guide's flight is <see cref="Ms2.Ui.CubeCraftState.FloatStep"/>, its records <see cref="SendOwnGuideSync"/>, the
     /// camera on it <see cref="FocusOwnGuideCamera"/>.
-    /// STILL-OPEN: the construction guide's mode 3 (release) and model.</summary>
+    /// Mode 3 (release, :12352-12365) is only the skill magic guide's (PC::GetSkillMagicControlGuide, then ReleaseGuide), handled by
+    /// <see cref="OnMagicGuideObject"/>; the construction guide's model (60100001, cubecraft_1.cpp:546-548) is
+    /// <see cref="Ms2Godot.World.ConstructionGuideActors"/>.</summary>
     void OnGuideObject(GuideObjectMessage m)
     {
         if (OnMagicGuideObject(m) || OnFishingGuide(m)) return;
@@ -394,7 +396,11 @@ public partial class LiveSession
     /// Mode 0x11 looks the answer's cube key up in the field's cube map (IsWeaponCube); 0x11 and 0x12 go to the own or a remote
     /// pc's held item, and a 0x11 hold sends the weapon cube away until its tick (CubeCellMap.SendAway), as 0x1b does for each
     /// cube it lists.
-    /// STILL-OPEN: the other modes.</summary>
+    /// Modes 9 / 0x18 / 0x28 / 0x29 show their error's build notice; 0x16 is the plot sale state (<see cref="Ms2.Ui.CubePlots.SetSaleState"/>);
+    /// 0x1a is the visitor kick-out box (<see cref="Ms2.Ui.HomeReturn.KickOutBox"/>); 0x3d the decorating exp notice; 0x47 the home
+    /// summon's system notice.
+    /// STILL-OPEN: modes 0x20 / 0x21 (CloseDialog(0x4e2d) and MyPC m_n15e4) and 0x45 (SendRequestCubeMode68), which neither
+    /// server sends.</summary>
     void OnResponseCube(Ms2.Net.Wire.RawPacket p)
     {
         var r = p.Reader();
@@ -407,6 +413,36 @@ public partial class LiveSession
                 if (ResponseCubeHousingGrade.Read(r, accountId) is { Mine: true } grade) { Housing.Apply(grade); HousingGradeChanged?.Invoke(); }
                 return;
             case ResponseCubeHouseOwner.Mode: OnHouseOwner(ResponseCubeHouseOwner.Read(r)); return;
+            case ResponseCubeErrorOnly.ModeExtendPlot:
+            case ResponseCubeErrorOnly.ModePasscode:
+            case ResponseCubeErrorOnly.ModeCheckIn:
+            case ResponseCubeErrorOnly.ModeGradeReward:
+                if (ResponseCubeErrorOnly.Read(r, mode).Error is var error and not 0) ShowBuildNotice(error);
+                return;
+            case ResponseCubeSaleState.Mode:
+            {
+                var sale = ResponseCubeSaleState.Read(r);
+                FieldCubeCells()?.Plots.SetSaleState(sale.Plot, sale.Block, sale.State, sale.Value);
+                return;
+            }
+            case ResponseCubeKickOut.Mode:
+                if (player != null && IsInstanceValid(player))
+                {
+                    if (LiveCheck) GD.Print("live: ResponseCube 0x1a: kicked out box");
+                    Ms2.Ui.Hud.MessageBoxQueue.Show(Ms2.Ui.HomeReturn.KickOutBox(MessageBoxData.Common(ResponseCubeKickOut.Text),
+                        () => SendTalk(new RequestMoveFieldLeave())));
+                }
+                return;
+            case ResponseCubeConstructExp.Mode:
+                if (ResponseCubeConstructExp.Read(r).Shows(CubeMap.ConstructExpNoticeArmed))
+                {
+                    ShowBuildNotice(ResponseCubeConstructExp.OverTime);
+                    CubeMap.ConstructExpNoticeArmed = false;
+                }
+                return;
+            case ResponseCubeSummonError.Mode:
+                if (ResponseCubeSummonError.Read(r).Notice is var summonNotice and not 0) SystemNoticeSink?.Invoke(MessageBoxData.Common(summonNotice));
+                return;
             case ResponseCubeHomeName.Mode: OnHomeName(ResponseCubeHomeName.Read(r)); return;
             case ResponseCubeHomeMessage.Mode: OnHomeMessage(ResponseCubeHomeMessage.Read(r)); return;
             case ResponseCubeHomeVote.Mode: OnHomeVote(ResponseCubeHomeVote.Read(r)); return;
@@ -1146,10 +1182,12 @@ public partial class LiveSession
     /// (<see cref="Ms2.Ui.OwnHome.Apply"/>); then <see cref="HomeInfoApplied"/> for the callers.
     /// With no home and in cube mode the client sends SendCraftModeOff (:10238-10239, <see cref="SendCraftModeOff"/>).
     /// Last, the taxi re-run (:10240-10241, <see cref="HomeTaxiRerun"/>).
-    /// STILL-OPEN: CubeMapInformationService FUN_1410d5ae0(1) and UIUGCEventDispatcher::vfunc_7 are not ported.</summary>
+    /// The info arms the decorating exp notice (FUN_1410d5ae0(1), :10229, <see cref="Ms2.Net.CubeMapInfo.ConstructExpNoticeArmed"/>).
+    /// STILL-OPEN: UIUGCEventDispatcher::vfunc_7 is not ported.</summary>
     void OnHomeInfo(ResponseCubeHomeInfo m)
     {
         if (!Home.Apply(m, selfObject, out bool changed)) return;
+        CubeMap.ConstructExpNoticeArmed = true;
         GD.Print($"live: home info plot {m.PlotId} home {m.HomeId} open type {m.OpenType} changed {changed}");
         HomeInfoApplied?.Invoke(changed);
         if (Home.HasNoHome && CubeCraft.InCubeMode) SendCraftModeOff();

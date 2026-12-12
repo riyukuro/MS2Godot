@@ -55,6 +55,11 @@ public sealed class CubeMapInfo
 
     public CubeMapInfo() => Reset();
 
+    /// <summary>f450 (FUN_1410d5ae0 sets, FUN_1410d5b00 reads; 1 from the ctor, cubemapinformationservice_3.h:429, and the
+    /// field reset leaves it): the own home info's load sets it (scenestategame.cpp:10229), the decorating exp notice
+    /// (ResponseCube 0x3d) clears it once shown.</summary>
+    public bool ConstructExpNoticeArmed { get; set; } = true;
+
     /// <summary>f3dc (FUN_1410d5530; the home menu's "the design has changes"): reset false, set by <see cref="SetDesignChanged"/>.
     /// The cube place, replace and remove answers set it true (cubemapinformationservice_3.cpp:2717-2772; the tests are Ms2.Ui.CubeCellMap.MarksDesignChanged).</summary>
     public bool DesignChanged { get; private set; }

@@ -51,4 +51,15 @@ public class CubePlotsTests
         Assert.That(plots.SaleState(5, 103), Is.Null);
         Assert.That(plots.PlotCount, Is.EqualTo(0));
     }
+
+    [Test]
+    public void SaleStateMakesThePairsRecordThenOverwritesIt()
+    {
+        // SetSaleState (@0x1410c7a50, cubemapinformationservice_3.cpp:2255-2266), ResponseCube 0x16
+        var plots = new CubePlots();
+        plots.SetSaleState(1101, 3, 1, 50);
+        Assert.That(plots.SaleState(1101, 3), Is.EqualTo(((byte)1, 50L)));
+        plots.SetSaleState(1101, 3, 2, 0);
+        Assert.That((plots.SaleState(1101, 3), plots.SaleState(1101, 4)), Is.EqualTo((((byte, long)?)((byte)2, 0L), ((byte, long)?)null)));
+    }
 }

@@ -113,6 +113,13 @@ public sealed class CubePlots
         return true;
     }
 
+    /// <summary>
+    /// CubeMapInformationService::SetSaleState (@0x1410c7a50, :2255-2266), ResponseCube 0x16: the pair's record is made when
+    /// missing, then its state and value are set. STILL-OPEN: its tail FUN_1410bbcd0, the sale post entity's model by the
+    /// state (properties 0x2472f50d / 0x811e9044 / 0x46fed193 into 0x770e5fc6, :3160-3183), an outdoor plot visual.
+    /// </summary>
+    public void SetSaleState(int plot, int block, byte state, long value) => sales[(plot, block)] = (state, value);
+
     /// <summary>OnLoadCubes modes 1-3 (:10902-10944), in the packet's order.</summary>
     public void Apply(LoadCubesPlots m)
     {
