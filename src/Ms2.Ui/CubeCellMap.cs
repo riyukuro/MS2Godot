@@ -625,7 +625,8 @@ public sealed class CubeCellMap : ICubeCells
     /// in cube mode with an active craft (<paramref name="activeCraftMode"/>, MyPC::GetActiveCubeCraft's GetMode) that is not
     /// the lift's mode 2, the rule rebuilds the build cells (FUN_1410cd440, <see cref="RebuildBuildCells"/>). The client reads
     /// the craft's mode without a null test; no active craft here runs nothing.
-    /// STILL-OPEN: the plot marks it redraws after that (FUN_1410cc160(0) and (1), FUN_1410ccc00), a visual not ported.
+    /// STILL-OPEN: the plot marks it redraws after that (FUN_1410cc160(0) and (1), :5559/:5578, then FUN_1410ccc00): the own
+    /// plot boundary marks (Eff_Own_Ground_Mark_01 props, see <see cref="CubePlots.RemoveOwner"/>), not ported.
     /// </summary>
     public bool AreaRuleRebuildsBuildCells(long accountId, Func<long, bool> housingOrSecondOwner, bool inCubeMode, int? activeCraftMode)
         => (Owner == accountId || housingOrSecondOwner?.Invoke(Owner) == true) && inCubeMode && activeCraftMode is int mode && mode != 2;
