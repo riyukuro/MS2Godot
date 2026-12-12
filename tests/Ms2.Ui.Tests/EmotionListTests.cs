@@ -43,12 +43,26 @@ public class EmotionListTests
         // window's emotions stay on although the player never learned them
         var list = new EmotionList();
         Assert.That(list.IsLearned(0x5607ed1, 1, 0), Is.False, "outside the concert field");
-        list.InConcertField = true;
+        list.InConcertField = static () => true;
         Assert.That(list.IsLearned(0x5607ed1, 1, 0), Is.True, "clap");
         Assert.That(list.IsLearned(0x5607ed2, 1, 0), Is.True, "light stick");
         Assert.That(list.IsLearned(90200001, 1, 0), Is.False, "other emotions still need learning");
         list.Apply(new EmoteMessage.List(new[] { E(0x5607ed1, 1) }), 0);
         Assert.That(list.All, Is.Empty, "AddEmotion skips an id that counts as learned (skillslot.cpp:2792)");
+    }
+
+    [Test]
+    public void A_list_applied_right_after_leaving_the_concert_field_keeps_a_learned_clap()
+    {
+        // IsEmotionLearned asks the live field each time (worldservice_1.cpp:5457), so the login list that arrives right after
+        // a relog or a field change out of the concert field reads the new field, not the old one
+        bool inConcert = true;
+        var list = new EmotionList { InConcertField = () => inConcert };
+        Assert.That(list.IsLearned(0x5607ed1, 1, 0), Is.True, "in the concert field");
+        inConcert = false;   // the field changed; nothing else has run yet
+        list.Apply(new EmoteMessage.List(new[] { E(0x5607ed1, 1), E(0x5607ed2, 1) }), 0);
+        Assert.That(list.All.Select(e => e.Id), Is.EqualTo(new[] { 0x5607ed1, 0x5607ed2 }), "really learned rows are kept");
+        Assert.That(list.IsLearned(0x5607ed1, 1, 0), Is.True);
     }
 
     [Test]

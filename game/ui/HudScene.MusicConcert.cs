@@ -52,7 +52,6 @@ public partial class HudScene
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         bool on = MusicConcertDialogController.OpensInField(live.CurrentMapId, hudModel.IsFeatureEnabled(0x60));
-        live.Emotions.InConcertField = on;   // CSkillSystem::IsEmotionLearned's concert test (skillslot.cpp:2809)
         if (on && !ConcertOpen) OpenConcertDialog(live);
         else if (!on && ConcertOpen) concertDialog.Close();
         if (ConcertOpen) concertDialog.Update();
