@@ -731,6 +731,7 @@ public partial class GameFlow : Node
         Ms2.Ui.Hud.MessageBoxQueue.Next();   // vfunc_79: the create answer closes the name box (FUN_14151f200)
         // FUN_141880600: the new character's picture, shot from the create page and uploaded (its answer sets the list's key)
         var png = await CharacterCreateScene.ProfileShot();
+        if (Current != State.Create) return;   // the page went away during the shot (connection lost): no upload, no lobby
         if (png != null) live.UploadNewCharacterPicture(e.User.CharacterId, png);
         Ui.CharacterListScene.SelectCharacter(Session.List()[^1]);
         Go(State.Lobby);
