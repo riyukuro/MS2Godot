@@ -173,7 +173,15 @@ public class ResendOverSocketTests {
         } while (!(f.op == (ushort) Outbound.RequestQuit && f.body[0] == 23));
         Assert.That(quits.Where(q => q >= 20), Is.EqualTo(new byte[] { 20, 21, 22, 23 }), "each held packet once, in the order they were sent");
         await s2.WriteAsync(srv2.Frame(Inbound.FinalizeReconnect, w => { w.WriteInt(0); w.WriteInt(2); }));
-        while ((f = await ReadFrame(s2, srv2).WaitAsync(TimeSpan.FromSeconds(5))).op != (ushort) Outbound.FinalizeReconnect) { }   // the retransmit ends
+        var resent = new List<byte>(); var retransmit = new List<ushort>(); int unkAck = -1;
+        while ((f = await ReadFrame(s2, srv2).WaitAsync(TimeSpan.FromSeconds(5))).op != (ushort) Outbound.FinalizeReconnect) {   // the retransmit ends
+            retransmit.Add(f.op);
+            if (f.op == (ushort) Outbound.ReconnectUnk) unkAck = BitConverter.ToInt32(f.body, 0);
+            else if (f.op == (ushort) Outbound.RequestQuit) resent.Add(f.body[0]);
+        }
+        Assert.That(unkAck, Is.EqualTo(2), "the retransmit starts from the acknowledged packet");
+        Assert.That(retransmit, Is.EqualTo(new[] { (ushort) Outbound.ReconnectUnk, (ushort) Outbound.RequestQuit, (ushort) Outbound.RequestQuit, (ushort) Outbound.RequestQuit, (ushort) Outbound.RequestQuit }), "one ReconnectUnk, then the four held packets, nothing else");
+        Assert.That(resent, Is.EqualTo(new byte[] { 20, 21, 22, 23 }), "the retransmit sends each packet after the acknowledged one once, in order (10 and 11 were acked)");
         Assert.That(t.IsClosed, Is.False);
     }
 
