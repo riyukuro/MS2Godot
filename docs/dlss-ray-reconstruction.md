@@ -35,6 +35,10 @@ The script, in this order, and it stops at the first thing that is not right:
 5. builds the plugin and puts `pt_denoiser` and NVIDIA's model library into the `denoiser` folder next to the game
    executable, then prints what to look for in the game log (step 3 of Install below).
 
+The Linux route is tested end to end. On Windows the script's checks, download, hash and licence steps are tested, but
+the plugin build with the Microsoft tools has not been run on a Windows machine yet: if it stops in the build, use the
+manual route below and tell us.
+
 Run it again any time: files that are already downloaded and match are not fetched again. `--uninstall`
 (`-Uninstall`) removes exactly the files it installed and the folder it keeps its download and build in. Use
 `--game-dir <folder>` (`-GameDir`) when the script is not inside the package. A package made before the setup folder
@@ -84,8 +88,10 @@ Reconstruction model library (`libnvidia-ngx-dlssd.so.<version>` or `nvngx_dlssd
    binary, next to the editor).
 2. Copy both files from the out folder into it. On Windows the model DLL must be there, or Ray Reconstruction may not
    start. If the copy is missing, copy `lib/Windows_x86_64/rel/nvngx_dlssd.dll` from the SDK yourself.
-3. Start the game with path tracing on. The game log has a line `path tracing denoiser plugin: DLSS Ray
-   Reconstruction status 2` (status 2 = running). Status 1 means the plugin loaded but cannot run; the line gives the reason.
+3. Start the game with path tracing on. The game log has the line `Path tracing denoiser plugin ready: DLSS Ray
+   Reconstruction (DLSS Ray Reconstruction)` at start (a line that says the plugin is "not used" names the reason). Once
+   the options page or a traced map asks the plugin, a second line follows: `path tracing denoiser plugin: DLSS Ray
+   Reconstruction status 2 ...` (status 2 = running; status 1 means it loaded but cannot run, and the line gives the reason).
 4. Options > Experimental now shows:
    - **DLSS Ray Reconstruction**: the plugin denoises the traced image at full resolution (DLAA).
    - **Ray Reconstruction upscaling**: needs DLSS Ray Reconstruction on as well. It traces at half resolution and
