@@ -74,4 +74,40 @@ public class PipelineWaitTests
         Assert.That(t.Step(true, 20000), Is.False);
         Assert.That(t.Capped, Is.True);
     }
+
+    [Test]
+    public void FromFirstDrawReadsTheIdleFrames()
+    {
+        var w = new PipelineWait(1800, 30000);
+        for (int i = 1; i < PipelineWait.IdleFrames; i++) Assert.That(w.StepFromFirstDraw(false, i * 16), Is.True, $"frame {i} before the field drew");
+        Assert.That(w.StepFromFirstDraw(false, 160), Is.False, "no compile in the first idle frames: nothing to wait for");
+    }
+
+    [Test]
+    public void RestartAfterUndrawnFramesWaitsAgain()
+    {
+        var w = new PipelineWait(1800, 30000);
+        w.StepFromFirstDraw(true, 0);
+        // minimized: no frame is drawn, so none compiles; each undrawn frame starts the wait over
+        for (int i = 0; i < 3 * PipelineWait.IdleFrames; i++) w.Restart();
+        Assert.That(w.Frames, Is.Zero);
+        Assert.That(w.Seen, Is.False);
+        for (int i = 1; i < PipelineWait.IdleFrames; i++) Assert.That(w.StepFromFirstDraw(false, i * 16), Is.True, $"drawn again, frame {i}");
+        Assert.That(w.StepFromFirstDraw(true, 200), Is.True, "the compiles start once drawn");
+        for (int i = 1; i < PipelineWait.IdleFrames; i++) Assert.That(w.StepFromFirstDraw(false, 200 + i * 16), Is.True);
+        Assert.That(w.StepFromFirstDraw(false, 400), Is.False);
+        Assert.That(w.Compiling, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void RestartKeepsTheOwnCaps()
+    {
+        var w = new PipelineWait(1000, 20000);
+        w.Step(true, 0);
+        w.Restart();
+        int f = 0;
+        bool on = true;
+        while (on && f < 5000) on = w.Step(true, f++ * 16.0);
+        Assert.That(f, Is.EqualTo(1000), "the caps given at the start, after a restart");
+    }
 }

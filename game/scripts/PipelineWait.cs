@@ -50,4 +50,13 @@ public struct PipelineWait
         Capped = true;
         return false;
     }
+
+    /// <summary><see cref="Step"/> for a wait started before its field's first draw (setup's warm-up starts at the load's
+    /// end, and the compiles start with the frame after it): it also goes on until <see cref="IdleFrames"/> frames were
+    /// read, so a frame without a compile cannot end it before the field has drawn.</summary>
+    public bool StepFromFirstDraw(bool inFlight, double elapsedMs) => Step(inFlight, elapsedMs) || frames < IdleFrames;
+
+    /// <summary>Starts the wait over with its own caps: for frames in which nothing is drawn (a minimized window), and so
+    /// nothing compiles, which would otherwise read as idle.</summary>
+    public void Restart() => this = new PipelineWait(capFrames, capMs);
 }

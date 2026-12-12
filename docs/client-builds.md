@@ -14,6 +14,12 @@ its `Data` folder and for niftools `nif.xml` (it can download it). Both paths ar
 game's user folder (`~/.local/share/godot/app_userdata/MS2Godot` on Linux, `%APPDATA%\Godot\app_userdata\MS2Godot`
 on Windows). The environment variables `MS2_DATA` and `MS2_NIFXML` override them.
 
+After that, setup prepares the graphics once (12-17 s, about 33 s with path tracing on) behind a black screen that
+shows the time so far: it draws the start field so the GPU's pipelines are in the engine's cache before play. It runs
+again only for a new GPU or driver, a build with another engine or with changed shaders, or a multisampling or path
+tracing setting it has not run for. A new build that changes no shader keeps the last run. What it ran for is in
+`pipeline-warmup.txt` in the same folder; delete the file to run it again.
+
 The builds run on the Satori GC ([satori-gc.md](satori-gc.md)). The GC is chosen when a build is made. There is no
 switch to the stock GC at run time, and no stock-GC build is published. Build from source with `MS2_GC=stock` to
 get one.

@@ -192,7 +192,10 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
 
 1. **Setup warm-up** (`game/scripts/PipelineWarmup.cs`). Setup loads the start field in the play scene (`res://ui/hud.tscn`)
    under a cover with the sound muted, waits for the load and for the compiles to settle, and goes on to the game. It
-   runs once per GPU, driver, engine build, multisampling and path tracing setting (`user://pipeline-warmup.txt`). The
+   runs once per GPU, driver, engine build and shader sources (a hash made at build over the shader files and the C#
+   files with shader code, `game/msbuild/ShaderSources.cs`), and once more for each multisampling and path tracing
+   setting on them (one line each in `user://pipeline-warmup.txt`). The cover takes the input and shows the time so
+   far; while the window is minimized nothing is drawn, so nothing compiles, and the wait starts over. The
    pipeline cache save chunk is at its least while it runs, and six tiny compute pipelines at the end make the engine
    write the last compiles, so a game killed after setup keeps them. With path tracing on, the warm-up runs with it on
    and covers sketch 6's first launch. The same-camera shots of the field before and after match.

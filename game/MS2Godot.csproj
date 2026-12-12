@@ -45,6 +45,33 @@
       <SourceRevisionId Condition="'$(Ms2GitStatus)' != ''">$(Ms2GitSha)-dirty</SourceRevisionId>
     </PropertyGroup>
   </Target>
+  <!-- The hash of the sources the pipelines are made from (msbuild/ShaderSources.cs: the shader files and the C# files with
+       shader code in their strings), in the assembly's metadata as Ms2ShaderSourceHash: setup's pipeline warm-up keys on it
+       (scripts/PipelineWarmup.cs), so a game update that changes a shader warms up once again and one that does not keeps
+       the last warm-up. The test checks (tests/) are left out, so a test build keys as its release does. -->
+  <ItemGroup>
+    <Compile Remove="msbuild/**" />
+  </ItemGroup>
+  <UsingTask TaskName="Ms2ShaderSourceHash" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)msbuild/ShaderSources.cs" />
+    </Task>
+  </UsingTask>
+  <Target Name="Ms2ShaderSourceHash" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <_Ms2ShaderSource Include="shaders/**/*.gdshader;shaders/**/*.gdshaderinc;shaders/**/*.glsl" />
+      <_Ms2ShaderSource Include="@(Compile)" Exclude="tests/**" />
+    </ItemGroup>
+    <Ms2ShaderSourceHash Files="@(_Ms2ShaderSource)" Root="$(MSBuildProjectDirectory)">
+      <Output TaskParameter="Hash" PropertyName="Ms2ShaderHash" />
+    </Ms2ShaderSourceHash>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>Ms2ShaderSourceHash</_Parameter1>
+        <_Parameter2>$(Ms2ShaderHash)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <ProjectReference Include="../src/Ms2.Formats/Ms2.Formats.csproj" />
     <ProjectReference Include="../src/Ms2.Swf/Ms2.Swf.csproj" />
