@@ -42,14 +42,14 @@ public sealed class PlotBoundaryMarkDraws
         scanMs = 0;
         var live = Net.LiveSession.Instance;
         if (live == null || live.SelfObjectId < 0 || live.CubeCraft.Owner is not { IsLocal: true } own) return;
-        if (live.CubeCraft.CubeMode == 1 || live.FieldCubeCells() is not { } cells || live.FieldId is not int field) return;
+        if (live.CubeCraft.CubeMode == 1 || live.FieldCubeCells() is not { } cells) return;
         if (inner < 0)
         {
             var k = FieldContents.Constants(packs);
             inner = k.Int("UgcBoundaryStartDistance", 0);
             outer = k.Int("UgcBoundaryEndDistance", 0);
         }
-        Marks.Tick(cells, own.Point, own.RotZ, live.OwnAccountId, live.CubeMap?.MapId ?? field, inner, outer);
+        Marks.Tick(cells, own.Point, own.RotZ, live.OwnAccountId, live.CubeMap.MapId, inner, outer);
     }
 
     /// <summary>FUN_1410c44b0's mark hide (ResponseCube 5, :2570-2574): before the owner goes, a plot (group, block) the
