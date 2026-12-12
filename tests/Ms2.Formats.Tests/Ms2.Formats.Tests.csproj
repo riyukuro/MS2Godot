@@ -35,6 +35,8 @@
     <Compile Include="../../game/scripts/LampPartKeys.cs" Link="game/LampPartKeys.cs" />
     <!-- the path traced frame's exposure and tonemap curve, which name no Godot type -->
     <Compile Include="../../game/scripts/PtTone.cs" Link="game/PtTone.cs" />
+    <!-- the loading screen's bounded wait on the pipeline compiles, which names no Godot type -->
+    <Compile Include="../../game/scripts/PipelineWait.cs" Link="game/PipelineWait.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

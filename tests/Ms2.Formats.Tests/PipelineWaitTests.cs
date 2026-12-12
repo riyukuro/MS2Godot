@@ -1,0 +1,62 @@
+using Ms2Godot;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>The loading screen's wait on the pipeline compiles (game/scripts/PipelineWait.cs), driven with made-up bits and
+/// a clock of 16 ms a frame.</summary>
+public class PipelineWaitTests
+{
+    [Test]
+    public void NoCompileWaitsForNothing()
+    {
+        var w = new PipelineWait();
+        Assert.That(w.Step(false, 0), Is.False, "a load whose pipelines all come from the cache is not held");
+        Assert.That(w.Seen, Is.False);
+        Assert.That(w.Capped, Is.False);
+    }
+
+    [Test]
+    public void EndsAfterTheIdleFrames()
+    {
+        var w = new PipelineWait();
+        int f = 0;
+        for (; f < 5; f++) Assert.That(w.Step(true, f * 16), Is.True, $"frame {f} compiles");
+        for (int i = 1; i < PipelineWait.IdleFrames; i++, f++) Assert.That(w.Step(false, f * 16), Is.True, $"idle frame {i}");
+        Assert.That(w.Step(false, f * 16), Is.False, "the last idle frame lets go");
+        Assert.That(w.Capped, Is.False);
+        Assert.That(w.Compiling, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void ACompileRestartsTheIdleCount()
+    {
+        var w = new PipelineWait();
+        w.Step(true, 0);
+        for (int i = 1; i < PipelineWait.IdleFrames; i++) w.Step(false, i * 16);
+        Assert.That(w.Step(true, 200), Is.True, "a new specialization starts the idle frames over");
+        for (int i = 1; i < PipelineWait.IdleFrames; i++) Assert.That(w.Step(false, 200 + i * 16), Is.True);
+        Assert.That(w.Step(false, 400), Is.False);
+    }
+
+    [Test]
+    public void CapsOnFrames()
+    {
+        var w = new PipelineWait();
+        bool on = true;
+        int f = 0;
+        while (on && f < 1000) on = w.Step(true, f++ * 1.0);
+        Assert.That(f, Is.EqualTo(PipelineWait.CapFrames), "compiles every frame end at the frame cap");
+        Assert.That(w.Capped, Is.True);
+    }
+
+    [Test]
+    public void CapsOnTime()
+    {
+        var w = new PipelineWait();
+        Assert.That(w.Step(true, 0), Is.True);
+        Assert.That(w.Step(true, PipelineWait.CapMs - 1), Is.True);
+        Assert.That(w.Step(true, PipelineWait.CapMs), Is.False, "slow frames end at the time cap");
+        Assert.That(w.Capped, Is.True);
+    }
+}

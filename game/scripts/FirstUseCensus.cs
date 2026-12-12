@@ -48,7 +48,7 @@ public sealed partial class FirstUseCensus : Node
         ProcessMode = ProcessModeEnum.Always;
         ProcessPriority = int.MinValue;
         Snap();
-        GD.Print($"first use census: every frame to {OutPath}");
+        GD.Print($"first use census: every frame to {OutPath}, from process frame {Engine.GetProcessFrames() + 1}");
     }
 
     void Snap()

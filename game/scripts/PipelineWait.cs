@@ -1,0 +1,42 @@
+namespace Ms2Godot;
+
+/// <summary>
+/// A bounded wait on the engine's pipeline compiles (the rendering server's not-ready bit
+/// <c>PathTracer.PipelineCompilation</c>, read once a frame): it goes on while a compile was seen and fewer than
+/// <see cref="IdleFrames"/> frames in a row have had none, and never past <see cref="CapFrames"/> frames or
+/// <see cref="CapMs"/>. Any draw can start a new specialization (animated materials, particles, the day cycle), so a
+/// plain wait until idle could hold forever; a wait that saw no compile at all ends at once, so a load whose pipelines
+/// all come from the cache waits for nothing. Godot-free: tests drive it with made-up bits and clocks.
+/// </summary>
+public struct PipelineWait
+{
+    public const int IdleFrames = 10, CapFrames = 300;
+    public const double CapMs = 5000;
+
+    int frames, idle, compiling;
+    bool seen;
+
+    /// <summary>Frames read so far.</summary>
+    public readonly int Frames => frames;
+
+    /// <summary>Frames read with a compile in flight.</summary>
+    public readonly int Compiling => compiling;
+
+    /// <summary>A compile was seen.</summary>
+    public readonly bool Seen => seen;
+
+    /// <summary>The wait ended on its cap with compiles still coming.</summary>
+    public bool Capped { readonly get; private set; }
+
+    /// <summary>One frame's bit, <paramref name="elapsedMs"/> since the wait's first frame: true while the wait goes on.</summary>
+    public bool Step(bool inFlight, double elapsedMs)
+    {
+        frames++;
+        if (inFlight) { seen = true; idle = 0; compiling++; }
+        else idle++;
+        if (!seen || idle >= IdleFrames) return false;
+        if (frames < CapFrames && elapsedMs < CapMs) return true;
+        Capped = true;
+        return false;
+    }
+}
