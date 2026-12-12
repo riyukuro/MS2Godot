@@ -149,6 +149,17 @@ public sealed class CoupleDanceEventDialogController : UiController
         return true;
     }
 
+    /// <summary>The Esc close and the window's close button (UIDialog vfunc_69 / vfunc_70, uidialog.cpp:637 / :645): vfunc_71
+    /// first, vfunc_67 when it returns 0.</summary>
+    public override void EscapeClose() { if (!RequestClose()) Close(); }
+
+    public override bool OnCallbackBeforeDialog(string name, object[] args)
+    {
+        if (!string.Equals(name, "onCloseDialog", System.StringComparison.OrdinalIgnoreCase)) return false;
+        if (!RequestClose()) Close();
+        return true;
+    }
+
     /// <summary>FUN_140bfe1a0 (the user value listener): the open dialog refreshes its rewards, a closed one recounts.</summary>
     public void OnUserValueChanged()
     {

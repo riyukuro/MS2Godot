@@ -269,6 +269,30 @@ public class MicrogameDialogsTests
         Assert.That(c.IsClosed, Is.False, "the box asks first");
     }
 
+    /// <summary>Esc and the close button ask the same as the game menu toggle: the box while the flag is set, else the close.</summary>
+    [Test, GameData]
+    public void EscAndTheCloseButtonAskWhileThePartyFlagIsSet()
+    {
+        foreach (bool esc in new[] { false, true })
+        {
+            bool? flag = true;
+            var boxes = new List<MessageBoxData>();
+            var c = new EventWindowRig(new List<MicrogameSend>(), () => Event(1), () => "").C;
+            c.BannerOpenFlag = () => flag;
+            c.ShowBox = boxes.Add;
+            int closes = 0;
+            c.CloseInBannerState = () => closes++;     // runs in the close (vfunc_67)
+            var h = Load(c);
+            h.Model.HasLocalPlayer = true;
+            void CloseIt() { if (esc) c.EscapeClose(); else Assert.That(c.OnCallbackBeforeDialog("onCloseDialog", None), Is.True); }
+            CloseIt();
+            Assert.That((boxes.Count, boxes[0].Extra, closes), Is.EqualTo((1, "askClose", 0)), esc ? "Esc" : "close button");
+            flag = false;
+            CloseIt();
+            Assert.That((boxes.Count, closes), Is.EqualTo((1, 1)), (esc ? "Esc" : "close button") + ": the flag clear closes");
+        }
+    }
+
     [Test]
     public void TheRecountRefreshesTheMenuCountAndNoEventKeepsIt()
     {
