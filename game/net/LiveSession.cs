@@ -4986,7 +4986,7 @@ public partial class LiveSession : Node
         await Until(() => flow.Current == GameFlow.State.Lobby && tree.CurrentScene?.SceneFilePath == GameFlow.LobbyScene, 600); await Frames(30);
         GD.Print($"live: the character list took {Time.GetTicksMsec() - lobbyMs} ms, {Engine.GetProcessFrames() - lobbyFrames} frames");
         if (flow.Current != GameFlow.State.Lobby) { GD.PushWarning("live: no character list"); tree.Quit(1); return; }
-        // MS2_LIVE_TURN=<dir>: a right-button drag over the preview character through the viewport (GitHub issue #54), at the
+        // MS2_LIVE_TURN=<dir> (MS2_LIVE_TURN_STOP=1 leaves after the create page): a right-button drag over the preview character through the viewport (GitHub issue #54), at the
         // creation page (when MS2_LIVE_CREATE makes a character) and at the select screen: a shot before, 10 pixels a frame
         // to the right with a shot at every 100 pixels, the release and a shot 30 frames after; the preview's yaw is printed
         async Task TurnDrag(string dir, string prefix)
@@ -5036,10 +5036,24 @@ public partial class LiveSession : Node
             Pointer(at);
             await Frames(8);
             Shot("turn_000.png");
-            GD.Print($"live: {prefix}turn start yaw {Yaw():F2}");
+            // the cursor movie's type (0 hand, 4 rotate): hover, a left-button drag (the client sets no cursor), the right press and release
+            int Cur() => Ms2Godot.Ui.MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+            GD.Print($"live: {prefix}turn start yaw {Yaw():F2}, cursor type on hover {Cur()}");
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at });
+            await Frames(2);
+            var lm = at + new Vector2(60, 0);
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = lm, GlobalPosition = lm, Relative = new Vector2(60, 0), ButtonMask = MouseButtonMask.Left });
+            await Frames(4);
+            Shot("turn_leftdrag.png");
+            GD.Print($"live: {prefix}left drag: cursor type {Cur()}, yaw {Yaw():F2}");
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = lm, GlobalPosition = lm });
+            await Frames(4);
+            Pointer(at);
+            await Frames(8);
             Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
             await Frames(2);
+            GD.Print($"live: {prefix}right press: cursor type {Cur()}");
             for (int x = 10; x <= 460; x += 10)
             {
                 var p = at + new Vector2(x, 0);
@@ -5051,7 +5065,7 @@ public partial class LiveSession : Node
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = end, GlobalPosition = end });
             await Frames(30);
             Shot("turn_released.png");
-            GD.Print($"live: {prefix}turn released yaw {Yaw():F2}");
+            GD.Print($"live: {prefix}turn released yaw {Yaw():F2}, cursor type {Cur()}");
         }
         string turnShots = TestHooks.Env(Hook.LIVE_TURN);
         string newName = TestHooks.Env(Hook.LIVE_CREATE);   // create this character first (slice 6), then enter with it
@@ -5080,6 +5094,8 @@ public partial class LiveSession : Node
             if (createJob != 0 && Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted != createJob)
             { GD.PushWarning($"live: create look page is on job {Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted}, not {createJob}"); tree.Quit(1); return; }
             if (!string.IsNullOrEmpty(turnShots)) await TurnDrag(turnShots, "create_");
+            // MS2_LIVE_TURN_STOP=1: leave after the create page's turn, no character is created
+            if (!string.IsNullOrEmpty(turnShots) && TestHooks.Env(Hook.LIVE_TURN_STOP) == "1") { GD.Print("live: create turn run done"); tree.Quit(0); return; }
             if (TestHooks.Env(Hook.LIVE_CREATE_GUIDE) == "1")   // the creation guide movie: up on its own for an account with no character, else the guide button; shot, then Esc closes it
             {
                 bool auto = Ms2Godot.Ui.Create.CharacterCreateScene.GuideMovieOpenScripted;
