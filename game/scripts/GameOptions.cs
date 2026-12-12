@@ -26,11 +26,14 @@ public static class GameOptions
     {
         get
         {
+            if (FilePathOverride != null) return FilePathOverride;
             var args = OS.GetCmdlineUserArgs();
             for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--options-file") return System.IO.Path.GetFullPath(args[i + 1]);
             return ProjectSettings.GlobalizePath(UserFile);
         }
     }
+    /// <summary>A check that writes the options points the file at a copy of its own, before the first read.</summary>
+    internal static string FilePathOverride;
     const string DefaultEntry = "table/default/defaultgameoption.xml";
 
     /// <summary>The client's region index, DAT_143ab0248 (localepath.cpp:293-301, 597; 0 KR, 2 NA). The client takes it from its

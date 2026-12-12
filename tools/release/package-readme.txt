@@ -16,4 +16,9 @@ The game opens on a launcher: add a server as host:port, then connect.
 
 @GC@
 
+Optional, NVIDIA RTX cards only: the denoiser-setup folder holds a script that builds the DLSS Ray Reconstruction
+denoiser for path tracing on your own machine. NVIDIA's SDK is not part of this package; the script shows NVIDIA's
+licence and downloads the SDK only after you accept it. Run denoiser-setup/setup-denoiser.sh (Linux) or
+denoiser-setup\setup-denoiser.ps1 (Windows PowerShell). More: docs/dlss-ray-reconstruction.md in the source.
+
 Licences: LICENSE.txt (MS2Godot, AGPL-3.0) and THIRD-PARTY-NOTICES.txt.

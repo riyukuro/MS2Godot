@@ -19,6 +19,9 @@ jobs:
             10.0.x
       - name: No generated UI code
         run: tools/hooks/check-generated.sh --tracked
+      # the DLSS SDK is NVIDIA's and is never in git, a package or a cache: the setup script fetches it on the player's machine
+      - name: No NVIDIA SDK files
+        run: tools/hooks/check-nvidia-files.sh --tracked
       # test, perf, live-run and debug hooks stay behind MS2_TESTHOOKS, which the release export does not define
       - name: Test hooks gated
         run: |
@@ -29,6 +32,9 @@ jobs:
       # optional path tracing denoiser plugin: interface header in step with the engine patch, mock plugin load and callback
       - name: Denoiser plugin interface self-test
         run: python3 -I engine/denoiser/test_denoiser_plugin.py
+      # the one-command Ray Reconstruction setup script, its non-NVIDIA parts only: no network, and the SDK is never downloaded here
+      - name: Denoiser setup script self-test
+        run: python3 -I tools/release/test_setup_denoiser.py
       - name: Build
         run: dotnet build MS2Godot.sln --configuration Release
       - name: Test (tests that need game data skip)
