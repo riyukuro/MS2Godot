@@ -132,6 +132,19 @@ public class PlotBoundaryMarksTests
     }
 
     [Test]
+    public void WithNoOwnPlotAndNoMarksTheTickReturnsBeforeTheBoxWalks()
+    {
+        var spawned = new List<PlotBoundaryMarks.Mark>();
+        var marks = Marks(new Clock(), spawned, new List<object>());
+        var map = Field(Other);
+        Assert.That(map.Plots.FindOwnerById(Acct), Is.Null, "the pc owns no plot on the map");
+        marks.Tick(map, At(26), 90f, Acct, Block, Inner, Outer);
+        Assert.That((marks.GroupCount, spawned.Count), Is.EqualTo((0, 0)));
+        marks.Tick(Field(Acct), At(26), 90f, Acct, Block, Inner, Outer);
+        Assert.That((marks.Has(Plot), spawned.Count), Is.EqualTo((true, 6)), "the same tick on a map with the pc's plot shows it");
+    }
+
+    [Test]
     public void AnotherAccountsTimedMarksGoWhenTheTimerExpires()
     {
         var clock = new Clock { Now = 1000 };

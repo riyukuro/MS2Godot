@@ -96,11 +96,14 @@ public sealed class PlotBoundaryMarks
     /// (group, <paramref name="block"/>) is the account's get them with no end. Then each group with marks, in order, that has
     /// an owner (none: left as it is): another account's plot loses them once its timer expired; an own plot in the inner box
     /// loses them; else the group's cube nearest the pc (FUN_1410badf0; none: left) more than the outer distance from the
-    /// cell in front of the pc (GetCellInFrontOfActor at -150) on x or y loses them, and the walk stops there.
+    /// cell in front of the pc (GetCellInFrontOfActor at -150) on x or y loses them, and the walk stops there. With no marks
+    /// up and no plot of the account on the map (f148 has no entry for the id) neither half can do anything, so the tick
+    /// returns before the two box walks: the field of a map with no own plot pays nothing.
     /// </summary>
     public void Tick(CubeCellMap cells, Vector3 pawn, float rotZ, long accountId, int block, int innerCells, int outerCells)
     {
         if (cells == null) return;
+        if (records.Count == 0 && cells.Plots.FindOwnerById(accountId) == null) return;
         outer.Clear();
         cells.NearGroups(pawn, rotZ, outerCells, 2, outer);
         inner.Clear();
