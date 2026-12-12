@@ -4980,6 +4980,26 @@ public partial class LiveSession : Node
         // wall-clock waits (LiveWait): the counts are frames at 60 a second, whatever the frame rate is (vsync off runs uncapped)
         Task Frames(int n) => LiveWait.Frames(tree, n);
         Task Until(Func<bool> c, int max = 6000) => LiveWait.Until(tree, c, max);
+        // a new character's opening cut scene movie covers the field: skipped as the combat run's skipmovie does (Esc
+        // asks the skip box, its first button stops the movie)
+        async Task SkipOpeningMovie(Ui.HudScene hudScene, string who)
+        {
+            if (Instance is not { } pl) return;
+            var movieClock = System.Diagnostics.Stopwatch.StartNew();
+            await Until(() => pl.Movie.IsPlaying || movieClock.Elapsed.TotalSeconds > 10, 60 * 20);
+            // some openings chain a second movie after the first: skipped until none plays for a while
+            for (int round = 0; round < 4 && pl.Movie.IsPlaying; round++)
+            {
+                int movieId = pl.Movie.CutSceneId;
+                hudScene.Escape();
+                await Until(() => hudScene.ShownBoxScripted() != null, 60 * 3); await Frames(45);
+                var ask = hudScene.ShownBoxScripted();
+                bool answered = ask != null && hudScene.BagBoxAnswerScripted(ask, 0, ask.Extra ?? "");
+                GD.Print($"live: {who}: opening movie {movieId} skip box {(answered ? "answered" : "not shown")}");
+                await Until(() => !pl.Movie.IsPlaying, 60 * 15);
+                await Frames(180);
+            }
+        }
         await Until(() => tree.CurrentScene?.SceneFilePath == GameFlow.LoginScene); await Frames(30);
         if (!GameFlow.PassportStart) UiBridge.Raise(UILoginDialogContract.Movie, UILoginDialogContract.ToHost.OnConnect);   // the ticket's start connects by itself
         ulong lobbyMs = Time.GetTicksMsec(), lobbyFrames = Engine.GetProcessFrames();
@@ -5172,6 +5192,7 @@ public partial class LiveSession : Node
                 System.IO.File.Copy(image, to, true);
             }
             await Frames(240);
+            await SkipOpeningMovie(hud, "profile");
             hud.ClickChangeProfile();       // the window opens
             await Frames(120);
             Shot("profile_before.png");
@@ -5208,24 +5229,7 @@ public partial class LiveSession : Node
             DirAccess.MakeDirRecursiveAbsolute(mailShots);
             void Shot(string name) { flow.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(mailShots, name)); GD.Print("live: shot " + name); }
             await Frames(240);
-            // a new character's opening cut scene movie covers the field: skipped as the combat run's skipmovie does (Esc
-            // asks the skip box, its first button stops the movie)
-            if (Instance is { } mailPl)
-            {
-                var movieClock = System.Diagnostics.Stopwatch.StartNew();
-                await Until(() => mailPl.Movie.IsPlaying || movieClock.Elapsed.TotalSeconds > 10, 60 * 20);
-                if (mailPl.Movie.IsPlaying)
-                {
-                    int movieId = mailPl.Movie.CutSceneId;
-                    mailHud.Escape();
-                    await Until(() => mailHud.ShownBoxScripted() != null, 60 * 3); await Frames(45);
-                    var ask = mailHud.ShownBoxScripted();
-                    bool answered = ask != null && mailHud.BagBoxAnswerScripted(ask, 0, ask.Extra ?? "");
-                    GD.Print($"live: mail: opening movie {movieId} skip box {(answered ? "answered" : "not shown")}");
-                    await Until(() => !mailPl.Movie.IsPlaying, 60 * 15);
-                    await Frames(180);
-                }
-            }
+            await SkipOpeningMovie(mailHud, "mail");
             // MS2_LIVE_MAIL_WARP=<map>: the GM warp line first (the opening maps do not open the mail list), then until the
             // field's entry (at most 20 s); the mail list opens on the HUD of the new field
             if (TestHooks.Env(Hook.LIVE_MAIL_WARP) is { Length: > 0 } mailWarp)

@@ -601,11 +601,16 @@ public partial class CharacterCreateScene : LobbyFieldScene
         byte[] png = null;
         var cullMask = main.CanvasCullMask;
         main.CanvasCullMask = 0;
+        // the canvas layers that are on screen (the box that asks to confirm the name draws past the cull mask)
+        var hidden = new System.Collections.Generic.List<CanvasLayer>();
+        foreach (var holder in new Node[] { s.GetTree().Root, s })
+            foreach (var child in holder.GetChildren())
+                if (child is CanvasLayer cl && cl.Visible) { cl.Visible = false; hidden.Add(cl); }
         try
         {
             for (int attempt = 0; attempt < 4 && png == null; attempt++)
             {
-                for (int i = 0; i < 2 + attempt * 6; i++) await s.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                for (int i = 0; i < 8 + attempt * 6; i++) await s.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 var img = main.GetTexture().GetImage();
                 if (img == null) continue;
                 var head = img.GetRegion(new Rect2I((int)r.Left, (int)r.Top, (int)(r.Right - r.Left), (int)(r.Bottom - r.Top)));
@@ -617,7 +622,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
                 png = head.SavePngToBuffer();
             }
         }
-        finally { main.CanvasCullMask = cullMask; }
+        finally { main.CanvasCullMask = cullMask; foreach (var cl in hidden) if (GodotObject.IsInstanceValid(cl)) cl.Visible = true; }
         if (png == null) GD.Print($"profile shot: rect {r} of {size} came back empty");
         return png;
     }
