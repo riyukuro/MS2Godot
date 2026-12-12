@@ -182,7 +182,8 @@ public partial class LiveSession
         public void OpenDungeonRoomDialogWithMode(int portalId, int mode) => s.OpenDungeonRoomDialogWithMode?.Invoke(portalId, mode);
         public void OpenDungeonRoomDialogRoom(int portalId) => s.OpenDungeonRoomDialogRoom?.Invoke(portalId);
         public void CloseDungeonRoomDialog() => s.CloseDungeonRoomDialog?.Invoke();
-        /// <summary>MyPC::SendFunctionCube (@0x1415293b0, mypc.cpp:2835) via FUN_141529ae0 (:3075): flushes changed guide states before portal moves.</summary>
+        /// <summary>MyPC::SendFunctionCube (@0x1415293b0, mypc.cpp:2835) via FUN_141529ae0 (:3075): the changed guide states and the
+        /// furniture exit (state 0x29) before portal moves.</summary>
         public void BeforeFieldMove() => s.SendChannelFunctionCube();
         /// <summary>CHomePrivilege::FUN_14050d6f0 (@0x14050d6f0, homeprivilege.cpp:63-83): own house on this field with portalId in privilegePortal.</summary>
         public bool HasHomePortalPrivilege(int portalId)

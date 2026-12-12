@@ -512,6 +512,7 @@ public partial class LiveSession
                 var resized = ResponseCubeResize.Read(r, mode);
                 if (resized.Error != 0) { ShowBuildNotice(resized.Error); return; }
                 bool ran = FieldCubeCells()?.Apply(resized) ?? false;
+                if (ran) AreaRuleTail();
                 if (LiveCheck) GD.Print($"live: ResponseCube 0x{mode:x} area {resized.Area} height {resized.Height}{(ran ? ", area rule ran" : "")}");
                 HomeResized?.Invoke();
                 return;
@@ -711,8 +712,8 @@ public partial class LiveSession
     /// read with its pet fields by the cube's kind. A use reply asks for a dialog, the furniture or a web link. KMS 0x0B, 0x0C and
     /// 0x0E (:2554-2578) of the own pc's nest carry its daily records (MyPC::ReadDailyRecords, <see cref="NurturingRecords"/>);
     /// 0x0B and 0x0C then run FUN_14122c460 (the pet's bar, and 0x0B's eat or play notice).
-    /// The sub-kinds' dialogs go through <see cref="OnFunctionCubeUse"/>. STILL-OPEN: the trigger editor (sub-kind 1) and the
-    /// furniture state 0x29, each logged. The home-made
+    /// The sub-kinds' dialogs, the trigger editor (sub-kind 1, <see cref="TriggerEditor"/>) and the furniture state 0x29 go through
+    /// <see cref="OnFunctionCubeUse"/>. The home-made
     /// modes (9, 10) have no cube subclass here and are logged as read. 0x0D (:2581-2597) of the own pc shows the nest's error
     /// notice once per approach (<see cref="Ms2.Ui.FunctionCubes.NurtureError"/>); the use check FUN_14122bda0, which also
     /// handles m_bNotice, is <see cref="Ms2.Ui.FunctionCubes.CanUseNurturing"/>.
@@ -835,7 +836,8 @@ public partial class LiveSession
     }
 
     /// <summary>The furnishing storage's stacks by uid (item id), from OnFurnishingStorage (@0x141715bd0, scenestategame.cpp:2734-2815):
-    /// 1 clears, 3 adds, 4 removes. STILL-OPEN: the storage dialog that lists them.</summary>
+    /// 1 clears, 3 adds, 4 removes. The stacks are listed by the build palette's storage page: the same reply's item hub calls
+    /// (vfunc_13 / 14 / 15 / 16, :2752-2794) are <see cref="Furnishing"/>'s events, the only listener of those calls.</summary>
     public readonly System.Collections.Generic.Dictionary<long, int> StoredFurnishing = new();
 
     /// <summary>The furnishing storage (DAT_143ab2e20) and the cube stock (OnFurnishingInventory) the build palette lists; its
@@ -950,8 +952,7 @@ public partial class LiveSession
     bool CraftModeCellsAllow()
     {
         var cells = FieldCubeCells();
-        cells?.RebuildBuildCells(accountId, craftOwnerPass, CubeMap?.MapId ?? 0, CurrentFieldData()?.IsIndoor == true, UgcMaps(),
-            fieldEntry.Current?.MapId ?? 0);
+        RebuildBuildCells(cells);
         if (Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId)) return true;
         if (cells != null && OwnPlayer != null && cells.InBuildCells(OwnMs2Point())) return true;
         ShowBuildNotice(BuildModeAskRefusedNotice);
@@ -986,6 +987,19 @@ public partial class LiveSession
         return true;
     }
 
+    /// <summary>FUN_1410cd440 for the field's cube map (<see cref="Ms2.Ui.CubeCellMap.RebuildBuildCells"/>).</summary>
+    void RebuildBuildCells(Ms2.Ui.CubeCellMap cells) => cells?.RebuildBuildCells(accountId, craftOwnerPass, CubeMap?.MapId ?? 0,
+        CurrentFieldData()?.IsIndoor == true, UgcMaps(), fieldEntry.Current?.MapId ?? 0);
+
+    /// <summary>FUN_1410c3670's tail (cubemapinformationservice_3.cpp:4787-4794), after the area rule ran: the owner building
+    /// gets the build cells rebuilt (<see cref="Ms2.Ui.CubeCellMap.AreaRuleRebuildsBuildCells"/>).</summary>
+    void AreaRuleTail()
+    {
+        var cells = FieldCubeCells();
+        if (cells != null && cells.AreaRuleRebuildsBuildCells(accountId, craftOwnerPass, CubeCraft.InCubeMode, CubeCraft.Active(Me.Dead)?.Mode))
+            RebuildBuildCells(cells);
+    }
+
     /// <summary>MyPC::FUN_14152feb0's notice for a pc off its plots (mypc.cpp:4165, ShowBuildNotice(0x3c)).</summary>
     public const int BuildModeAskRefusedNotice = 0x3c;
 
@@ -1012,7 +1026,7 @@ public partial class LiveSession
 
     /// <summary>MyPC::SendRequestMoveFieldMode3 / 4 / 5 (mypc.cpp:3098-3140: the return, decor planner and blueprint designer moves,
     /// <see cref="Ms2.Ui.PortalAction.SendMoveFieldHomeMode"/>). Returns whether the request went out.
-    /// STILL-OPEN: FUN_141529ae0's SendFunctionCube and state reset after the lock test.</summary>
+    /// The lock test and its SendFunctionCube are FUN_141529ae0's (<see cref="Ms2.Ui.LivePortals"/>' CheckLock, which keeps its open item).</summary>
     public bool SendRequestMoveFieldMode(int mode) => game != null && PortalAction.SendMoveFieldHomeMode(mode);
 
     /// <summary>ConfirmPlacement's RequestCube 10 (<see cref="CubePlaceRequest"/>) for the held cube on the given cell, or on
@@ -1156,7 +1170,11 @@ public partial class LiveSession
     /// full; in the loaded field mode 0 answers the field entry, another mode waits for the cubes
     /// (<see cref="Ms2.Net.FieldEntry.LoadUgcMap"/>). In either mode the owner, area and height go to the field's cube map and,
     /// with the house info, the area rule runs (:2247-2264 and :2298-2310, <see cref="Ms2.Ui.CubeCellMap.SetHome"/>).
-    /// STILL-OPEN: the other setters on CubeMapInformationService and the rule's Apply (housing).</summary>
+    /// The other setters are <see cref="Ms2.Net.CubeMapInfo.Apply"/> (the map, plot, name, message, scores, plot mode, area,
+    /// height, the rule's three bytes and the permission flags / values, FUN_1410c3e40 / FUN_1410c3f10); the rule's own Apply
+    /// (Unk_UhSetting::Apply, :2241) is <see cref="ApplyHomeSetting"/>; the designs and blueprints are read only for the
+    /// own house (:2220, <see cref="UgcMapHome.Read"/>), so their add matches the owner test at :2265; the area rule
+    /// FUN_1410c3670 is <see cref="Ms2.Ui.CubeCellMap.ApplyArea"/> with world/FieldCubes, then <see cref="AreaRuleTail"/>.</summary>
     void OnLoadUgcMap(Ms2.Net.Wire.RawPacket p)
     {
         var m = LoadUgcMap.Read(p.Reader(), accountId);
@@ -1164,6 +1182,7 @@ public partial class LiveSession
         if (m != null && fieldEntry.Loaded)
         {
             FieldCubeCells()?.SetHome(m.Home?.Owner ?? 0, m.Home?.Area ?? 10, m.Home?.Height ?? 5, m.Home != null, m.Home?.PlotMode ?? 0);
+            if (m.Home != null) AreaRuleTail();   // FUN_1410c3670 ran with the house info (:2264 / :2310)
             // CMIS FUN_1410c3160(nE) / FUN_1410c3120(nD) in both modes (:2249-2250, :2295-2296); 0 without the house info
             homeUgcMap = m.Home?.PlotNumber ?? 0;
             homeUgcGroup = m.Home?.PlotMapId ?? 0;

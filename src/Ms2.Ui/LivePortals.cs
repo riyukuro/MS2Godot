@@ -582,8 +582,11 @@ public sealed class PortalAction
 
     /// <summary>
     /// MyPC::FUN_141529ae0 (@0x141529ae0, mypc.cpp:3064-3078): a lock still running shows box 0xb0c and stops the send; an
-    /// ended lock is removed; then SendFunctionCube (:2835) flushes changed guide states via <see cref="IPortalHost.BeforeFieldMove"/>.
-    /// STILL-OPEN: the furniture exit send in SendFunctionCube (state 0x29) and m_kStateCtl.vfunc_0 reset.
+    /// ended lock is removed; then SendFunctionCube (:2835-2856: the changed guide states, and FunctionCube mode 5 with the
+    /// furniture key in state 0x29) via <see cref="IPortalHost.BeforeFieldMove"/>.
+    /// STILL-OPEN: the pc's own m_kStateCtl.vfunc_0 after it (:3076, StateLocalController::vfunc_0, state.cpp:483-505, the queued
+    /// UserSync records in one packet): our sync flush (the player's FlushStateSync) sends a mounted pc's records as the ride sync,
+    /// and which controller holds them while mounted is not settled.
     /// </summary>
     bool CheckLock(int map, int a, int b, long c)
     {
