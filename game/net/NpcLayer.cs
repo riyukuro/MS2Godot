@@ -48,6 +48,10 @@ public sealed partial class NpcLayer
         /// pack), kept for the model's life: a clip made for one route (baked or not) still has its read for the other;
         /// null when the model was read on the main thread.</summary>
         public Dictionary<int, ClipData> Clips;   // the clips the model prep's workers read (null for a kf it lacks)
+        /// <summary>For a model read on the main thread (a row no prep had, spawned in play): its clips read by a worker from
+        /// the spawn on (<see cref="ReadClips"/>), taken as <see cref="Clips"/> by the first clip made once it is done; until
+        /// then a first play reads its clip in its frame as before.</summary>
+        public Task<ClipSet> ClipRead;
     }
 
     /// <summary>The model's get-up sequence (Damg_C) id, -1 when the kfm has none; looked up once per model.</summary>
@@ -344,7 +348,21 @@ public sealed partial class NpcLayer
                 var kfm = KfmFile.Load(packs, NpcArchive, kfmEntry);
                 string nif = KfmFile.Resolve(kfmEntry, kfm.Nif);
                 if (packs.Exists(NpcArchive, nif))
+                {
                     m = new Model { Data = mb.LoadModel(NpcArchive, nif), Kfm = kfm, Folder = folder, Row = row, KfmEntry = kfmEntry };
+                    // its clips are read by a worker from here, not in the frame of each sequence's first play (a first cast)
+                    var md = m.Data;
+                    companionKeys.TryGetValue(KfCompanionKeys.XmlEntry(kfmEntry), out var companion);
+                    m.ClipRead = Task.Run(() =>
+                    {
+#if MS2_TESTHOOKS
+                        SpawnClipHold.Wait();
+#endif
+                        var set = ReadClips(kfmEntry, folder, md, kfm, companion);
+                        Interlocked.Increment(ref spawnClipReadsDone);
+                        return set;
+                    });
+                }
             }
         }
         catch (Exception ex) { GD.PushWarning($"npc {row.Id} {kfmName}: {ex.Message}"); }
@@ -403,6 +421,7 @@ public sealed partial class NpcLayer
     Godot.Animation BuildAnim(Model m, int seqId, bool bones)
     {
         ClipData c;
+        if (m.ClipRead is { IsCompleted: true }) TakeClipRead(m);
         // a prepped model's clips were read by a worker (NpcLayer.Prep): the clip is made from that read
         if (m.Clips != null && m.Clips.TryGetValue(seqId, out c)) return MakeClip(m, seqId, c, bones);
         var seq = m.Kfm.ById(seqId);
@@ -411,6 +430,32 @@ public sealed partial class NpcLayer
         try { c = ReadClip(packs, mb.Spec, m.Folder, m.Data, seq, CompanionKeys(m)); }
         catch (Exception ex) { GD.PushWarning($"kf {ClipEntry(m.Folder, seq)}: {ex.Message}"); return null; }
         return MakeClip(m, seqId, c, bones);
+    }
+
+    /// <summary>Clip reads a worker finished for models read on the main thread (<see cref="Model.ClipRead"/>; for checks).</summary>
+    public static int SpawnClipReadsDone => Volatile.Read(ref spawnClipReadsDone);
+    static int spawnClipReadsDone;
+#if MS2_TESTHOOKS
+    /// <summary>For checks: a spawn's worker clip read (<see cref="Model.ClipRead"/>) waits on this before it reads. Set (the
+    /// default) it reads at once; a check resets it to fix the order of a first play and the worker's read, and sets it again.</summary>
+    internal static readonly System.Threading.ManualResetEventSlim SpawnClipHold = new(true);
+
+    /// <summary>For checks: whether the npc's model has its clips from a worker read (the spawn's, done or taken, or the prep's).</summary>
+    internal bool WorkerClipsDone(int id) =>
+        inst.TryGetValue(id, out var i) && i.Model is { } m && (m.ClipRead?.IsCompleted ?? m.Clips != null);
+#endif
+
+    /// <summary>The model's finished worker clip read (<see cref="Model.ClipRead"/>) as its <see cref="Model.Clips"/>, its
+    /// warnings pushed; a clip read on the main thread meanwhile stays made.</summary>
+    void TakeClipRead(Model m)
+    {
+        var t = m.ClipRead;
+        m.ClipRead = null;
+        if (!t.IsCompletedSuccessfully) { GD.PushWarning($"npc {m.Row?.Id} clips: {t.Exception?.InnerException?.Message}"); return; }
+        var set = t.Result;
+        foreach (var w in set.Warnings) GD.PushWarning(w);
+        if (set.Companion != null) companionKeys.TryAdd(set.CompanionEntry, set.Companion);
+        m.Clips = set.Clips;
     }
 
     static string ClipEntry(string folder, KfmFile.Sequence seq) => KfmFile.ResolveIn(folder, seq.KfPath);

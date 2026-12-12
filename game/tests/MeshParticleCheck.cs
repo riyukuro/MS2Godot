@@ -31,7 +31,7 @@ public partial class MeshParticleCheck : Node
         Ambient = new float[] { 0, 0, 0 }, Diffuse = new float[] { 0, 0, 0 }, Emissive = new float[] { 1, 1, 1 },
     };
 
-    static EffectScene Scene(double stop, bool animated = false, bool quads = false, bool glow = false)
+    static EffectScene Scene(double stop, bool animated = false, bool quads = false, bool glow = false, bool twoGens = false)
     {
         var sc = new EffectScene { Duration = 10 };
         // the system node turned a quarter about +Z (row-major: X goes to +Y)
@@ -40,6 +40,14 @@ public partial class MeshParticleCheck : Node
         sc.Nodes.Add(new EffectNode { Name = "leaf", Parent = 1, Local = Xform.Identity with { T = new Vec3(0, 0, Up) } });
         sc.Meshes.Add(new EffectMesh { Mesh = Quad("root"), Node = 1, Master = true });
         sc.Meshes.Add(new EffectMesh { Mesh = Quad("leaf"), Node = 2, Master = true });
+        if (twoGens)
+        {
+            // a second master particle of the same shape (a generation of its own)
+            sc.Nodes.Add(new EffectNode { Name = "master2" });
+            sc.Nodes.Add(new EffectNode { Name = "leaf2", Parent = 3, Local = Xform.Identity with { T = new Vec3(0, 0, Up) } });
+            sc.Meshes.Add(new EffectMesh { Mesh = Quad("root2"), Node = 3, Master = true });
+            sc.Meshes.Add(new EffectMesh { Mesh = Quad("leaf2"), Node = 4, Master = true });
+        }
         if (glow)
         {
             // the root blends SRCALPHA / INVSRCALPHA (a glow-click mesh), the leaf SRCALPHA / ONE (not one)
@@ -55,7 +63,8 @@ public partial class MeshParticleCheck : Node
         var d = new ParticleSystemDef
         {
             Node = 0, Name = "meshps", MaxParticles = 64, MeshParticles = true,
-            MasterNodes = new[] { new[] { 1, 2 } }, MasterMeshes = new[] { new[] { 0, 1 } },
+            MasterNodes = twoGens ? new[] { new[] { 1, 2 }, new[] { 3, 4 } } : new[] { new[] { 1, 2 } },
+            MasterMeshes = twoGens ? new[] { new[] { 0, 1 }, new[] { 2, 3 } } : new[] { new[] { 0, 1 } },
             NormalMethod = AlignedQuad.LocalFixed, UpMethod = AlignedQuad.LocalFixed,
             NormalDirection = new Vec3(0, 1, 0), UpDirection = new Vec3(0, 0, 1), HasRotations = false,
             Material = new EffectMesh { Node = 0, Mesh = Quad("material") },
@@ -103,9 +112,9 @@ public partial class MeshParticleCheck : Node
         return glowMb;
     }
 
-    EffectInstance Start(double stop, bool animated = false, bool quads = false, Node parent = null, bool glow = false)
+    EffectInstance Start(double stop, bool animated = false, bool quads = false, Node parent = null, bool glow = false, bool twoGens = false)
     {
-        var fx = new EffectInstance(Scene(stop, animated, quads, glow), glow ? GlowBuilder() : new ModelBuilder(null, null), 10, 1);
+        var fx = new EffectInstance(Scene(stop, animated, quads, glow, twoGens), glow ? GlowBuilder() : new ModelBuilder(null, null), 10, 1);
         (parent ?? this).AddChild(fx);
         fx.FileSpace = Transform3D.Identity;
         return fx;
@@ -181,6 +190,8 @@ public partial class MeshParticleCheck : Node
             fx.QueueFree();
         }
 
+        Generations(fails);
+
         // glow-mask twins on the clones (the glow pass on for this part only)
         bool wanted = GlowPass.Wanted;
         GlowPass.Wanted = true;
@@ -203,6 +214,33 @@ public partial class MeshParticleCheck : Node
         GD.Print($"mesh particle: mirrored: {before} clones before the move, {Shown(fx, fails).Count} after 50 steps");
         if (before == 0) fails.Add("mirrored: no clone made before the move");
         flip.QueueFree();
+    }
+
+    /// <summary>
+    /// Two master generations: a new particle whose slot holds a clone of the other generation gets a new clone and the old
+    /// one is freed (InitializeParticle, :249-266). The old clone's wrappers go with it: the effect's own wrappers stay the
+    /// same over the replaces, and the clones hold their meshes' nodes (and, animated, their materials) only, whereas before
+    /// every replaced clone's wrappers stayed in the effect's list until the effect ended. No system in either data set has
+    /// two generations (MeshParticleDataTests), so this is the path's only check.
+    /// </summary>
+    void Generations(List<string> fails)
+    {
+        foreach (bool animated in new[] { false, true })
+        {
+            string path = animated ? "two generations, animated" : "two generations, shared";
+            var fx = Start(10, animated, twoGens: true);
+            for (int f = 0; f < 100; f++) fx._Process(0.02);
+            var a = fx.OwnedCounts();
+            for (int f = 0; f < 300; f++) fx._Process(0.02);
+            var b = fx.OwnedCounts();
+            // per clone: a node for each of its two meshes, and with animated masters each mesh's own material
+            int per = animated ? 4 : 2;
+            GD.Print($"mesh particle: {path}: {b.Replaced - a.Replaced} clones replaced over 300 steps; the effect holds {a.Effect} -> {b.Effect} wrappers, its {a.Live} -> {b.Live} clones {a.Clones} -> {b.Clones}");
+            if (b.Replaced - a.Replaced < 10) fails.Add($"{path}: {b.Replaced - a.Replaced} clones replaced, the replace is not run");
+            if (b.Effect != a.Effect) fails.Add($"{path}: the effect's own wrappers went {a.Effect} -> {b.Effect} over {b.Replaced - a.Replaced} replaced clones");
+            if (b.Clones != per * b.Live) fails.Add($"{path}: {b.Live} clones hold {b.Clones} wrappers, want {per} each");
+            fx.QueueFree();
+        }
     }
 
     /// <summary>The glow twin under a clone mesh: its one child on the glow layer, drawing the mask shader.</summary>

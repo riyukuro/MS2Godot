@@ -402,7 +402,7 @@ public partial class CreativeMenu
         live.SendChat(new Ms2.Net.Packets.UserChatRequest(0, "/item --help", "", 0));
         // The reply is a run of console notices (one per help line); wait for the whole run before parsing, as the first
         // lines are the usage alone. A close and reopen inside the wait asks again; the first ask's timer does nothing.
-        GetTree().CreateTimer(1.2).Timeout += () => { if (ask == helpAsk) FinishHelp(); };
+        TreeTimers.After(GetTree(), 1.2, () => { if (ask == helpAsk) FinishHelp(); });
     }
 
     /// <summary>

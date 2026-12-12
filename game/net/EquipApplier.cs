@@ -1049,9 +1049,9 @@ public sealed class EquipApplier
         holder.AddChild(fx);
         var tree = (Engine.GetMainLoop() as SceneTree);
         if (part.StartDelay > 0 && tree != null)
-            tree.CreateTimer(part.StartDelay).Timeout += () => { if (GodotObject.IsInstanceValid(fx)) fx.Visible = true; };
+            TreeTimers.After(tree, part.StartDelay, () => { if (GodotObject.IsInstanceValid(fx)) fx.Visible = true; });
         if (!part.Loop && part.Duration > 0 && tree != null)
-            tree.CreateTimer(part.StartDelay + part.Duration).Timeout += () => { if (GodotObject.IsInstanceValid(fx)) fx.QueueFree(); };
+            TreeTimers.After(tree, part.StartDelay + part.Duration, () => { if (GodotObject.IsInstanceValid(fx)) fx.QueueFree(); });
         return fx;
     }
 

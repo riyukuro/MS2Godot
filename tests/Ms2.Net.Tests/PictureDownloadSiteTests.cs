@@ -107,7 +107,7 @@ public class PictureDownloadSiteTests
     public void TheUploadRetryChecksTheServiceIsStillThere()
     {
         var svc = Read("ProfileImageService.cs");
-        int timer = svc.IndexOf("CreateTimer(0.5", StringComparison.Ordinal);
+        int timer = svc.IndexOf("TreeTimers.After(GetTree(), 0.5", StringComparison.Ordinal);
         Assert.That(timer, Is.GreaterThan(0));
         int retry = svc.IndexOf("Post(url, sendBody, tries - 1", timer, StringComparison.Ordinal);
         Assert.That(retry, Is.GreaterThan(timer));

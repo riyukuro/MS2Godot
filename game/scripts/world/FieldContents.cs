@@ -623,7 +623,7 @@ public partial class FieldContents : Node3D
             // a move to another server given up (the session went back to the login scene): nothing more loads here
             if (moveAbandoned != null && moveAbandoned()) { moveReady = null; moveAbandoned = null; nextMove = null; return; }
             // a move to another server: the loading screen stays up until the new server's field entry came
-            if (moveReady != null && !moveReady()) { GetTree().CreateTimer(0.05, ignoreTimeScale: true).Timeout += Fire; return; }
+            if (moveReady != null && !moveReady()) { TreeTimers.After(GetTree(), 0.05, Fire, ignoreTimeScale: true); return; }
             moveReady = null;
             moveAbandoned = null;
             if (shotDir != null) Shot("loading.png");
@@ -721,7 +721,7 @@ public partial class FieldContents : Node3D
         }
         if (ready != null && !ready())
         {
-            tree.CreateTimer(0.05, ignoreTimeScale: true).Timeout += () => ServerMove(tree, map, ready, abandoned);
+            TreeTimers.After(tree, 0.05, () => ServerMove(tree, map, ready, abandoned), ignoreTimeScale: true);
             return;
         }
         Travel.LoadingImage = null;

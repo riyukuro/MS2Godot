@@ -93,10 +93,14 @@ public sealed partial class EffectInstance : Node3D
     {
         public int Gen; public MeshState[] Meshes; public Transform3D[] World;
         public System.Numerics.Vector3 Prev0, Prev2; public bool Shown;
+        /// <summary>The wrappers this clone made and owns (its nodes, and the materials it shares with no other clone), apart
+        /// from the effect's own (Own): a clone replaced by one of another generation (StartClone) releases them then, not at
+        /// the effect's end. Null for none.</summary>
+        public List<GodotObject> Owned;
     }
 
     readonly EffectScene scene; readonly ModelBuilder mb;
-    readonly Node3D z = new() { Name = "Z", Transform = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero) };
+    readonly Node3D z = new() { Name = ZName, Transform = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero) };
     readonly List<MeshState> meshes = new(); readonly List<PSys> systems = new();
     readonly Transform3D[] world; readonly bool[] done;
     // each node's file transform in Godot form, with its orthonormal basis and X scale (the animated pose's rest parts)
@@ -867,16 +871,16 @@ void fragment() {
         var gm = shared;
         if (gm == null)
         {
-            gm = new ShaderMaterial { Shader = MaskShader(m, mirrored, ms.MorphTargets), RenderPriority = ms.Mat.RenderPriority };
+            gm = Own(new ShaderMaterial { Shader = MaskShader(m, mirrored, ms.MorphTargets), RenderPriority = ms.Mat.RenderPriority });
             foreach (var name in MaterialCopy.UniformNames(gm.Shader))
             {
-                var v = ms.Mat.GetShaderParameter(name);
+                using var v = ms.Mat.GetShaderParameter(name);   // a texture's Variant is tracked: disposed, not left to the finalizer
                 if (v.VariantType != Variant.Type.Nil) gm.SetShaderParameter(name, v);
             }
         }
         ms.Glow = gm;
-        var twin = new MeshInstance3D { Mesh = ms.Node.Mesh, MaterialOverride = gm, Name = ms.Node.Name + "_glow", Layers = GlowPass.Bit, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        if (ms.Node.Skin != null) { twin.Skin = ms.Node.Skin; twin.Skeleton = "../.."; }   // drawn on the same bones (FollowBones)
+        var twin = Own(new MeshInstance3D { Mesh = ms.Node.Mesh, MaterialOverride = gm, Name = NodeName(ms.Def.Mesh.Name ?? "mesh", "_glow"), Layers = GlowPass.Bit, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        if (ms.Node.Skin != null) { twin.Skin = ms.Node.Skin; twin.Skeleton = TwinBones; }   // drawn on the same bones (FollowBones)
         ms.Node.AddChild(twin);
         return gm;
     }
@@ -959,7 +963,7 @@ void fragment() {
             if (d.MeshParticles) { SetupClones(ps); systems.Add(ps); continue; }
             // the quads draw through the system's _HO technique (EffectMesh.Ho on Material), else the standard shader
             var ho = d.Material.Ho;
-            var mat = new ShaderMaterial { Shader = PartShader(d, mirrored) };
+            var mat = Own(new ShaderMaterial { Shader = PartShader(d, mirrored) });
             if (d.Material.Mesh.NoFog) mat.SetShaderParameter(FxParam.NoFog, true);
             var tex = d.Texture != null ? mb.Texture(d.Texture) : null;
             if (ps.Tex.On) mat.SetShaderParameter(FxParam.Frames, new Vector2(d.FramesAcross, d.FramesDown));
@@ -978,24 +982,24 @@ void fragment() {
             {
                 mat.SetShaderParameter(FxParam.HasTex, tex != null);
                 if (DestOne(d.AlphaFlags)) mat.SetShaderParameter(FxParam.HeightFog, false);
-                if (tex != null) mat.SetShaderParameter(FxParam.Tex, tex);
+                if (tex != null) SetTexture(mat, FxParam.Tex, tex);
                 var detailMap = pm.Maps.GetValueOrDefault("detail");
                 var glowMap = pm.Maps.GetValueOrDefault("glow");
                 var gtex = glowMap?.File != null ? mb.Texture(glowMap.File) : null;
                 if (gtex == null) glowMap = null;
-                else { mat.SetShaderParameter(FxParam.HasGlow, true); mat.SetShaderParameter(FxParam.GlowTex, gtex); MapModes(mat, glowMap, FxParam.GlowClamp, FxParam.GlowFilter); }
+                else { mat.SetShaderParameter(FxParam.HasGlow, true); SetTexture(mat, FxParam.GlowTex, gtex); MapModes(mat, glowMap, FxParam.GlowClamp, FxParam.GlowFilter); }
                 var dtex = detailMap?.File != null ? mb.Texture(detailMap.File) : null;
                 if (dtex == null) detailMap = null;
-                else { mat.SetShaderParameter(FxParam.HasDetail, true); mat.SetShaderParameter(FxParam.DetailTex, dtex); if (d.DetailOpacity) mat.SetShaderParameter(FxParam.DetailOpacity, true); }
+                else { mat.SetShaderParameter(FxParam.HasDetail, true); SetTexture(mat, FxParam.DetailTex, dtex); if (d.DetailOpacity) mat.SetShaderParameter(FxParam.DetailOpacity, true); }
                 // the dark and decal maps on the quad's one texture coordinate, as the detail and glow maps
                 var darkMap = pm.Maps.GetValueOrDefault("dark");
                 var ktex = darkMap?.File != null ? mb.Texture(darkMap.File) : null;
                 if (ktex == null) darkMap = null;
-                else { mat.SetShaderParameter(FxParam.HasDark, true); mat.SetShaderParameter(FxParam.DarkTex, ktex); MapModes(mat, darkMap, FxParam.DarkClamp, FxParam.DarkFilter); }
+                else { mat.SetShaderParameter(FxParam.HasDark, true); SetTexture(mat, FxParam.DarkTex, ktex); MapModes(mat, darkMap, FxParam.DarkClamp, FxParam.DarkFilter); }
                 var decalMap = pm.Maps.GetValueOrDefault("decal0");
                 var ctex = decalMap?.File != null ? mb.Texture(decalMap.File) : null;
                 if (ctex == null) decalMap = null;
-                else { mat.SetShaderParameter(FxParam.HasDecal, true); mat.SetShaderParameter(FxParam.DecalTex, ctex); MapModes(mat, decalMap, FxParam.DecalClamp, FxParam.DecalFilter); }
+                else { mat.SetShaderParameter(FxParam.HasDecal, true); SetTexture(mat, FxParam.DecalTex, ctex); MapModes(mat, decalMap, FxParam.DecalClamp, FxParam.DecalFilter); }
                 if (baseMap != null) MapModes(mat, baseMap, FxParam.BaseClamp, FxParam.BaseFilter);
                 if (detailMap != null) MapModes(mat, detailMap, FxParam.DetailClamp, FxParam.DetailFilter);
                 // The quads are drawn through the material the system block names (most name MS2StandardMaterial), or the
@@ -1034,9 +1038,9 @@ void fragment() {
             // The quad's corners sit at +-(right +- up) times the particle size (initial size times the size multiplier):
             // NiPSFacingQuadGeneratorKernel.cpp:127-131, NiPSAlignedQuadGeneratorKernelFF.cpp:145-169. So the quad is 2 x 2
             // and the per-particle basis carries the size (and for aligned quads the speed scale and pivot, AlignedQuad).
-            ps.MM = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = 0, VisibleInstanceCount = 0,
-                Mesh = new QuadMesh { Size = new Vector2(2, 2), Material = mat } };
-            ps.Node = new MultiMeshInstance3D { Multimesh = ps.MM, Name = d.Name ?? "particles", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            ps.MM = Own(new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = 0, VisibleInstanceCount = 0,
+                Mesh = Own(new QuadMesh { Size = new Vector2(2, 2), Material = mat }) });
+            ps.Node = Own(new MultiMeshInstance3D { Multimesh = ps.MM, Name = NodeName(d.Name ?? "particles"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (d.Material.Mesh.Shimmer)
             {
                 // a shimmer system (PartShader): drawn only by ShimmerPass, watched with the culling box (Step)
@@ -1091,14 +1095,14 @@ void fragment() {
         {
             // a clone of a master mesh nothing animates draws through the material its first clone made (SharedMat)
             ms.Mat = shared; ms.Add = add; ms.Ho = em.Ho;
-            ms.Node = new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = shared, Name = m.Name ?? "mesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            ms.Node = Own(new MeshInstance3D { Mesh = builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: null)), MaterialOverride = shared, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (m.Shimmer) WatchShimmer(ms.Node);
             return ms;
         }
         // a morph with more offset targets than custom arrays keeps the positions with its fixed weights baked
         if (em.Morph is { } mo && mo.Anim.Deltas.Length <= ModelBuilder.EffectMorphTargets) { ms.Morph = mo; ms.MorphTargets = mo.Anim.Deltas.Length; }
         ms.Ho = em.Ho;
-        var mat = new ShaderMaterial { Shader = ShaderOf(em, add, mirrored, ms.MorphTargets) };
+        var mat = Own(new ShaderMaterial { Shader = ShaderOf(em, add, mirrored, ms.MorphTargets) });
         if (m.NoFog) mat.SetShaderParameter(FxParam.NoFog, true);
         // SORTING_OFF meshes are drawn unsorted after the opaque buckets and before the depth-sorted alpha list
         // (MS2RenderListProcessor: RenderNoSortList then RenderAlphaList, ms2renderlistprocessor.cpp:264-266, :368-370): a
@@ -1116,27 +1120,27 @@ void fragment() {
         {
             mat.SetShaderParameter(FxParam.HasTex, ms.Base != null);
             if (DestOne(m.AlphaFlags)) mat.SetShaderParameter(FxParam.HeightFog, false);
-            if (ms.Base != null) mat.SetShaderParameter(FxParam.Tex, ms.Base);
+            if (ms.Base != null) SetTexture(mat, FxParam.Tex, ms.Base);
             if (MapTexture(em, "glow") is { } gt)
             {
-                mat.SetShaderParameter(FxParam.HasGlow, true); mat.SetShaderParameter(FxParam.GlowTex, gt);
+                mat.SetShaderParameter(FxParam.HasGlow, true); SetTexture(mat, FxParam.GlowTex, gt);
                 ms.GlowMap = m.Maps.GetValueOrDefault("glow");
             }
             if (MapTexture(em, "detail") is { } dt)
             {
-                mat.SetShaderParameter(FxParam.HasDetail, true); mat.SetShaderParameter(FxParam.DetailTex, dt);
+                mat.SetShaderParameter(FxParam.HasDetail, true); SetTexture(mat, FxParam.DetailTex, dt);
                 if (em.DetailOpacity) mat.SetShaderParameter(FxParam.DetailOpacity, true);
                 ms.DetailMap = m.Maps.GetValueOrDefault("detail");
             }
             // the dark and the first decal map (MeshCode's texture colour, in the client's order)
             if (MapTexture(em, "dark") is { } dkt)
             {
-                mat.SetShaderParameter(FxParam.HasDark, true); mat.SetShaderParameter(FxParam.DarkTex, dkt);
+                mat.SetShaderParameter(FxParam.HasDark, true); SetTexture(mat, FxParam.DarkTex, dkt);
                 ms.DarkMap = m.Maps.GetValueOrDefault("dark");
             }
             if (MapTexture(em, "decal0") is { } dct)
             {
-                mat.SetShaderParameter(FxParam.HasDecal, true); mat.SetShaderParameter(FxParam.DecalTex, dct);
+                mat.SetShaderParameter(FxParam.HasDecal, true); SetTexture(mat, FxParam.DecalTex, dct);
                 ms.DecalMap = m.Maps.GetValueOrDefault("decal0");
             }
             MapSetup(mat, ms.BaseMap, m, FxParam.BaseUv2, FxParam.BaseClamp, FxParam.BaseFilter);
@@ -1178,7 +1182,7 @@ void fragment() {
         var morph = ms.Morph?.Anim;
         var built = skin ? builtSkinMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, true, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph))
                          : builtMeshes.GetValue(em, e => mb.BuildMesh(e.Mesh, false, uv2: true, vertexColor: e.Ho?.VertexColor ?? e.VertexColors.Any, effectMorph: morph));
-        ms.Node = new MeshInstance3D { Mesh = built, MaterialOverride = mat, Name = m.Name ?? "mesh", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        ms.Node = Own(new MeshInstance3D { Mesh = built, MaterialOverride = mat, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         // a shimmer mesh (MeshShader's shimmer form) draws only on the shimmer layer, which only ShimmerPass draws
         if (m.Shimmer) WatchShimmer(ms.Node);
         return ms;
@@ -1345,17 +1349,17 @@ void fragment() {
     void HoSetup(MeshState ms, ModelMesh m)
     {
         var mat = ms.Mat; var h = ms.Ho;
-        if (ms.Base != null) mat.SetShaderParameter(FxParam.Tex, ms.Base);
+        if (ms.Base != null) SetTexture(mat, FxParam.Tex, ms.Base);
         // a map the block lacks takes the texture the effect lends it (EffectMesh.Lent), under the identity transform
         Texture2D Map(string slot) => m.Textures.TryGetValue(slot, out var f) || ms.Def.Lent?.TryGetValue(slot, out f) == true ? mb.Texture(f) : null;
-        if (Map("detail") is { } dt) { mat.SetShaderParameter(FxParam.DetailTex, dt); ms.DetailMap = m.Maps.GetValueOrDefault("detail"); }
-        if (h.Dissolve) { if (Map("gloss") is { } gl) mat.SetShaderParameter(FxParam.GlossTex, gl); }
+        if (Map("detail") is { } dt) { SetTexture(mat, FxParam.DetailTex, dt); ms.DetailMap = m.Maps.GetValueOrDefault("detail"); }
+        if (h.Dissolve) { if (Map("gloss") is { } gl) SetTexture(mat, FxParam.GlossTex, gl); }
         else
         {
-            if (Map("normal") is { } nt) { mat.SetShaderParameter(FxParam.NormalTex, nt); ms.NormalMap = m.Maps.GetValueOrDefault("normal"); }
+            if (Map("normal") is { } nt) { SetTexture(mat, FxParam.NormalTex, nt); ms.NormalMap = m.Maps.GetValueOrDefault("normal"); }
             mat.SetShaderParameter(FxParam.HoPower, m.Emissive != null ? m.Glossiness : 4f);
         }
-        if (h.Glow && Map("glow") is { } gt) { mat.SetShaderParameter(FxParam.GlowTex, gt); ms.GlowMap = m.Maps.GetValueOrDefault("glow"); }
+        if (h.Glow && Map("glow") is { } gt) { SetTexture(mat, FxParam.GlowTex, gt); ms.GlowMap = m.Maps.GetValueOrDefault("glow"); }
         int test = AlphaTest(m.AlphaFlags);
         if (test >= 0) { mat.SetShaderParameter(FxParam.AlphaTest, test); mat.SetShaderParameter(FxParam.AlphaRef, m.AlphaThreshold / 255f); }
         SetRows(ms, ms.BaseMap?.Transform, 0, true);
@@ -1473,6 +1477,47 @@ void fragment() {
     bool mirrored;
     public override void _ExitTree() { inTree = false; groundHost = null; }
 
+    // The Godot objects this effect made (its nodes, materials, quad meshes, multimeshes, skins), each left with a tracked C#
+    // wrapper; a wrapper keeps its resource alive and stays in GodotSharp's DisposablesTracker until a GC finalizes it, so an
+    // effect played per cast piled up objects and wrappers until a collection (a long GC frame). They are released when the
+    // effect is freed (Released). Shared objects (the built meshes, shaders, textures) are not in it.
+    readonly List<GodotObject> owned = new();
+    T Own<T>(T o) where T : GodotObject { owned.Add(o); return o; }
+#if MS2_TESTHOOKS
+    /// <summary>For checks: the wrappers the effect owns, those its live clones own, the clones, and the clones replaced by one
+    /// of another generation so far (StartClone).</summary>
+    internal (int Effect, int Clones, int Live, int Replaced) OwnedCounts()
+    {
+        int held = 0, live = 0;
+        foreach (var ps in systems)
+            if (ps.Clones != null)
+                foreach (var cl in ps.Clones) if (cl != null) { live++; held += cl.Owned?.Count ?? 0; }
+        return (owned.Count, held, live, ClonesReplaced);
+    }
+    int ClonesReplaced;
+#endif
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) Released();
+    }
+
+    /// <summary>Drops this effect's own wrappers as it is freed: a node's wrapper lets go of the node (the engine frees it
+    /// with this effect, or already did for a clone it replaced), a resource's wrapper drops its reference (the node using it
+    /// still holds it until it goes), and the flipbook frames' Variants drop their textures.</summary>
+    void Released()
+    {
+        foreach (var o in owned) o.Dispose();
+        owned.Clear();
+        foreach (var ps in systems)
+            if (ps.Clones != null)
+                foreach (var cl in ps.Clones) if (cl != null) FreeClone(cl);
+        foreach (var fl in flips.Values)
+            for (int k = 0; k < fl.V.Length; k++) fl.V[k].Dispose();
+        flips.Clear();
+        z.Dispose();
+    }
+
     // the frame's camera, fetched once per frame for all effects (one viewport holds them); its position is still read
     // per effect, as the camera may move between two effects' _Process
     static ulong camFrame = ulong.MaxValue; static Camera3D camThisFrame;
@@ -1530,8 +1575,8 @@ void fragment() {
     void FollowBones(MeshState ms)
     {
         var em = ms.Def;
-        var skel = new Skeleton3D { Name = ms.Node.Name + "_bones" };
-        var skin = new Skin();
+        var skel = Own(new Skeleton3D { Name = NodeName(em.Mesh.Name ?? "mesh", "_bones") });
+        var skin = Own(new Skin());
         for (int k = 0; k < em.SkinNodes.Length; k++)
         {
             skel.AddBone("b" + k);
@@ -1539,7 +1584,7 @@ void fragment() {
         }
         skel.AddChild(ms.Node);
         ms.Node.Skin = skin;
-        ms.Node.Skeleton = "..";                  // the skeleton is the parent (a new MeshInstance3D's path is empty: no skinning)
+        ms.Node.Skeleton = ParentBones;                  // the skeleton is the parent (a new MeshInstance3D's path is empty: no skinning)
         ms.Skel = skel;
         ms.BoneLast = new Transform3D[em.SkinNodes.Length];
     }
@@ -1914,6 +1959,20 @@ void fragment() {
     }
 
     // a map's clamp and filter modes (MapDecl)
+    /// <summary>Sets a texture parameter through a Variant disposed at once: the implicit conversion's Variant registers a
+    /// disposer with GodotSharp's tracker that stays until a GC, several per effect built (the material keeps its own reference).</summary>
+    static void SetTexture(ShaderMaterial mat, StringName param, Texture2D tex)
+    {
+        using var v = Variant.From(tex);
+        mat.SetShaderParameter(param, v);
+    }
+
+    // node names, one StringName per name: a string assigned to Node.Name converts to a new tracked StringName per node built
+    static readonly StringName ZName = "Z";
+    static readonly NodePath ParentBones = "..", TwinBones = "../..";
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string), StringName> nodeNames = new();
+    static StringName NodeName(string name, string suffix = null) => nodeNames.GetOrAdd((name, suffix), k => k.Item1 + k.Item2);
+
     static void MapModes(ShaderMaterial mat, TexMap map, StringName clamp, StringName filter)
     {
         mat.SetShaderParameter(clamp, (map.ClampS ? 1 : 0) | (map.ClampT ? 2 : 0));
@@ -2245,8 +2304,8 @@ void fragment() {
 
     /// <summary>NiPSMeshParticleSystem::InitializeParticle (NiPSMeshParticleSystem.cpp:229-300) for the new particle i: its
     /// generation (NiRand() % generations, :240-247; STILL-OPEN: the client's NiRand sequence, every system in both data sets
-    /// has one generation), then the clone: the slot's own when it is of that generation (the pool's, :249-262), else a new
-    /// clone of the master (:263-266). Its controllers start at 0 (:268, AnimateUv), it takes the system's fog-off property
+    /// has one generation, MeshParticleDataTests), then the clone: the slot's own when it is of that generation (the pool's,
+    /// :249-262), else a new clone of the master (:263-266), the old clone's nodes and wrappers freed with it. Its controllers start at 0 (:268, AnimateUv), it takes the system's fog-off property
     /// (UpdatePropertiesDownward, :275; EffectScene.ReadMasters sets NoFog), and its current rotation is the identity (:288).
     /// STILL-OPEN: the system's other inherited properties.</summary>
     void StartClone(PSys ps, int i)
@@ -2257,7 +2316,14 @@ void fragment() {
         var cl = ps.Clones[i];
         if (cl == null || cl.Gen != g)
         {
-            if (cl != null) foreach (var ms in cl.Meshes) ms.Node.QueueFree();
+            if (cl != null)
+            {
+                foreach (var ms in cl.Meshes) ms.Node.QueueFree();
+                FreeClone(cl);
+#if MS2_TESTHOOKS
+                ClonesReplaced++;
+#endif
+            }
             cl = ps.Clones[i] = BuildClone(ps, g);
         }
         cl.Prev0 = System.Numerics.Vector3.UnitX; cl.Prev2 = System.Numerics.Vector3.UnitZ;
@@ -2272,6 +2338,7 @@ void fragment() {
         var mi = ps.Def.MasterMeshes[g];
         var cl = new Clone { Gen = g, Meshes = new MeshState[mi.Length], World = new Transform3D[ps.Def.MasterNodes[g].Length] };
         var shared = ps.SharedMat[g]; var sharedGlow = ps.SharedGlow[g];
+        int from = owned.Count;
         for (int j = 0; j < mi.Length; j++)
         {
             var em = scene.Meshes[mi[j]];
@@ -2284,7 +2351,32 @@ void fragment() {
             z.AddChild(ms.Node);
             cl.Meshes[j] = ms;
         }
+        // the wrappers made here are the clone's (released with it), but for a material it made that other clones share
+        // (SharedMat, SharedGlow), which stays the effect's
+        int keep = from;
+        for (int k = from; k < owned.Count; k++)
+        {
+            var o = owned[k];
+            if (o is ShaderMaterial sm && (Shares(shared, sm) || Shares(sharedGlow, sm))) owned[keep++] = o;
+            else (cl.Owned ??= new List<GodotObject>()).Add(o);
+        }
+        owned.RemoveRange(keep, owned.Count - keep);
         return cl;
+    }
+
+    static bool Shares(ShaderMaterial[] mats, ShaderMaterial m)
+    {
+        foreach (var x in mats) if (ReferenceEquals(x, m)) return true;
+        return false;
+    }
+
+    /// <summary>Drops a clone's own wrappers (<see cref="Clone.Owned"/>): its nodes' (freed with it) and its materials' (the
+    /// nodes using them hold them until they go), as <see cref="Released"/> does for the effect's.</summary>
+    static void FreeClone(Clone cl)
+    {
+        if (cl.Owned == null) return;
+        foreach (var o in cl.Owned) o.Dispose();
+        cl.Owned = null;
     }
 
     /// <summary>

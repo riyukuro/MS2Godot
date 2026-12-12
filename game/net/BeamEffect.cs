@@ -21,6 +21,7 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class BeamEffect : MeshInstance3D
 {
+    static readonly StringName NodeName = "Beam";
     readonly BeamStrip strip;
     readonly LightningPoints points;
     readonly Node3D node;
@@ -42,7 +43,7 @@ public sealed partial class BeamEffect : MeshInstance3D
     {
         this.strip = strip; this.points = points; this.node = node; this.materials = materials; this.pairs = pairs;
         this.delay = delay; this.life = life;
-        Name = "Beam";
+        Name = NodeName;
         TopLevel = true;
         int n = pairs;
         var at = new Vector3[n * 2];
@@ -98,7 +99,7 @@ public sealed partial class BeamEffect : MeshInstance3D
         Made++;
         // a strip with no curve still takes the part's place; one pair keeps the surface valid and draws nothing
         int n = System.Math.Max(2, BeamStrip.Samples(p));
-        return new BeamEffect(new BeamStrip(p), points, node, mats, n, part.StartDelay, part.Loop ? float.MaxValue : part.Duration);
+        return ScriptKeep.Hold(new BeamEffect(new BeamStrip(p), points, node, mats, n, part.StartDelay, part.Loop ? float.MaxValue : part.Duration));
     }
 
     public override void _Process(double delta)

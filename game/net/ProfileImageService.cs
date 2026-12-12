@@ -457,13 +457,13 @@ public sealed partial class ProfileImageService : Node
                 var nextBody = retryBody;
                 retryBody = null;
                 GD.Print($"profile images: upload answer {code} '{System.Text.Encoding.UTF8.GetString(reply ?? Array.Empty<byte>())}', trying again");
-                GetTree().CreateTimer(0.5, ignoreTimeScale: true).Timeout += () =>
+                TreeTimers.After(GetTree(), 0.5, () =>
                 {
                     var sendBody = nextBody;
                     nextBody = null;
                     if (gen != uploadGen || !IsInstanceValid(this) || !IsInsideTree()) { sendBody = null; return; }
                     Post(url, sendBody, tries - 1, gen, done);
-                };
+                }, ignoreTimeScale: true);
                 return;
             }
             retryBody = null;
@@ -526,11 +526,11 @@ public sealed partial class ProfileImageService : Node
             }
             if (tries > 1)
             {
-                GetTree().CreateTimer(0.5, ignoreTimeScale: true).Timeout += () =>
+                TreeTimers.After(GetTree(), 0.5, () =>
                 {
                     if (gen != rankingGen || !IsInstanceValid(this) || !IsInsideTree()) return;
                     PostBinary(url, body, tries - 1, gen, done);
-                };
+                }, ignoreTimeScale: true);
                 return;
             }
             done(0xc, null);

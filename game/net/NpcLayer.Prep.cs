@@ -163,23 +163,45 @@ public sealed partial class NpcLayer
                     textures.Add((ModelBuilder.TextureKey(at.Archive, at.Entry), at.Archive, at.Entry));
             p.KfmEntry = kfmEntry; p.Folder = folder; p.Kfm = kfm; p.NifEntry = nif; p.Textures = textures;
             p.Data = md;
-            // the clips: the companion xml once, then each sequence's kf (as BuildAnim reads them)
-            var warnings = new List<string>();
-            string x = p.CompanionEntry = KfCompanionKeys.XmlEntry(kfmEntry);
-            try { if (packs.Exists(NpcArchive, x)) p.Companion = KfCompanionKeys.Parse(Ms2.Formats.Text.PackXml.Parse(packs.Read(NpcArchive, x))); }
-            catch (Exception ex) { warnings.Add($"npc keys {x}: {ex.Message}"); }
-            var clips = new Dictionary<int, ClipData>();
-            foreach (var seq in kfm.Sequences)
-            {
-                if (prepDropped) break;
-                if (clips.ContainsKey(seq.Id)) continue;
-                try { clips[seq.Id] = ReadClip(packs, mb.Spec, folder, md, seq, p.Companion); }
-                catch (Exception ex) { clips[seq.Id] = null; warnings.Add($"kf {ClipEntry(folder, seq)}: {ex.Message}"); }
-            }
-            p.Clips = clips;
-            p.ClipWarnings = warnings;
+            var read = ReadClips(kfmEntry, folder, md, kfm, null);
+            p.CompanionEntry = read.CompanionEntry; p.Companion = read.Companion;
+            p.Clips = read.Clips;
+            p.ClipWarnings = read.Warnings;
         }
         catch (Exception ex) { p.Error = ex.Message; }
+    }
+
+    /// <summary>A model's clip reads (<see cref="ReadClips"/>): the kfm's companion xml keys and its sequences' clips, with the
+    /// warnings their reads gave.</summary>
+    sealed class ClipSet
+    {
+        public string CompanionEntry;
+        public Dictionary<string, List<(double time, string text)>> Companion;
+        public Dictionary<int, ClipData> Clips;
+        public List<string> Warnings;
+    }
+
+    /// <summary>The clips of every sequence of <paramref name="kfm"/> (<see cref="ReadClip"/>, as BuildAnim reads them), the
+    /// companion xml read once first unless <paramref name="companion"/> holds it. No engine call: a worker runs it; a field
+    /// left stops it.</summary>
+    ClipSet ReadClips(string kfmEntry, string folder, ModelData md, KfmFile kfm, Dictionary<string, List<(double time, string text)>> companion)
+    {
+        var set = new ClipSet { Warnings = new List<string>(), Clips = new Dictionary<int, ClipData>() };
+        string x = set.CompanionEntry = KfCompanionKeys.XmlEntry(kfmEntry);
+        set.Companion = companion;
+        if (companion == null)
+        {
+            try { if (packs.Exists(NpcArchive, x)) set.Companion = KfCompanionKeys.Parse(Ms2.Formats.Text.PackXml.Parse(packs.Read(NpcArchive, x))); }
+            catch (Exception ex) { set.Warnings.Add($"npc keys {x}: {ex.Message}"); }
+        }
+        foreach (var seq in kfm.Sequences)
+        {
+            if (prepDropped) break;
+            if (set.Clips.ContainsKey(seq.Id)) continue;
+            try { set.Clips[seq.Id] = ReadClip(packs, mb.Spec, folder, md, seq, set.Companion); }
+            catch (Exception ex) { set.Clips[seq.Id] = null; set.Warnings.Add($"kf {ClipEntry(folder, seq)}: {ex.Message}"); }
+        }
+        return set;
     }
 
     /// <summary>The worker's pixels (<see cref="ModelBuilder.DecodeOffThread"/>), let go when the field left meanwhile.</summary>

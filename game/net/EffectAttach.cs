@@ -57,6 +57,13 @@ public static class EffectAttach
     /// <see cref="Node"/> say on what.</summary>
     public readonly record struct Hung(Node3D Host, Transform3D Place, bool OwnTransform, EffectHang On, string Node);
 
+    /// <summary>The node's name as a string; the StringName wrapper the getter makes is disposed here, not left to the GC.</summary>
+    static string NameOf(Node n)
+    {
+        using var name = n.Name;
+        return name;
+    }
+
     /// <summary>Hangs an attach type 1-4 part on <paramref name="actor"/> (in the tree); false when the client makes no part.
     /// A SeparateNode it needs is made here, under the target.</summary>
     public static bool Hang(EffectPart part, Node3D actor, out Hung hung)
@@ -86,7 +93,7 @@ public static class EffectAttach
                 // actor is already Y-up (unlike a model root which carries EffectNif.ZUp)
                 plainPlace = EffectAttachRule.Relative(part) ? actor.GlobalTransform.AffineInverse() : Transform3D.Identity;
             }
-            hung = new Hung(plainHost, plainPlace, true, EffectHang.ModelRoot, actor.Name);
+            hung = new Hung(plainHost, plainPlace, true, EffectHang.ModelRoot, NameOf(actor));
             return true;
         }
         int bone = -1;
@@ -118,7 +125,7 @@ public static class EffectAttach
                 target = dn;
                 if (target == null) { target = model; on = EffectHang.ModelRoot; }    // a dummy whose parent is missing is not attached
                 break;
-            case EffectHang.ModelRoot: target = model; node = model.Name; break;
+            case EffectHang.ModelRoot: target = model; node = NameOf(model); break;
             case EffectHang.ItemMesh when mesh != null:
                 target = mesh.GetParentOrNull<Node3D>();
                 if (target == null) return false;

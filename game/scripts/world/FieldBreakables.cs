@@ -206,9 +206,9 @@ public sealed class FieldBreakables
         if (state is 2 or 3 or 5 or 6) { a.Visible = true; return; }
         if (state != 4 || !Fader.IsInsideTree()) return;
         // FUN_140ae07d0(0): the fade timer's 500 ms, then IsVisible false (Update), unless another state came in between
-        Fader.GetTree().CreateTimer(0.5).Timeout += () =>
+        TreeTimers.After(Fader.GetTree(), 0.5, () =>
         {
             if (GodotObject.IsInstanceValid(a.Root) && m.State == 4) a.Visible = false;
-        };
+        });
     }
 }

@@ -23,6 +23,7 @@ public sealed partial class ScreenMaskEffectNode : Node3D
     static readonly bool Trace = TestHooks.Env(Hook.LIVE_FX_TRACE) == "1";
     static readonly Dictionary<string, Texture2D> textures = new();
 
+    static readonly StringName NodeName = "ScreenMask", LayerName = "ScreenMaskLayer";
     readonly ScreenMaskEffect effect;
     readonly float delay;
     readonly TextureRect rect;
@@ -33,10 +34,11 @@ public sealed partial class ScreenMaskEffectNode : Node3D
 
     public ScreenMaskEffectNode(EffectScreenMaskParam param, PackSet packs)
     {
+        ScriptKeep.Hold(this);
         effect = new ScreenMaskEffect(param);
         delay = param.StartDelay;
-        Name = "ScreenMask";
-        var layer = new CanvasLayer { Name = "ScreenMaskLayer", Layer = Layer };
+        Name = NodeName;
+        var layer = new CanvasLayer { Name = LayerName, Layer = Layer };
         rect = new TextureRect
         {
             Texture = TextureOf(packs, param.Texture),
