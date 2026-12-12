@@ -66,9 +66,8 @@ if [ "$uninstall" = 1 ]; then
     fi
     while IFS= read -r f; do
         [ -n "$f" ] || continue
-        if [ -f "$f" ]; then rm -f -- "$f" && echo "removed $f"; fi
+        if [ -f "$f" ]; then rm -f -- "$f" && echo "removed $f"; rmdir -- "$(dirname "$f")" 2>/dev/null && echo "removed $(dirname "$f")"; fi
     done < "$manifest"
-    rmdir -- "$game_dir/denoiser" 2>/dev/null && echo "removed $game_dir/denoiser"
     # the download and build folder: only when it is the folder this script made (it holds the manifest and a marker)
     if [ -f "$work/.made-by-setup-denoiser" ]; then
         rm -rf -- "$work" && echo "removed $work"
@@ -202,18 +201,19 @@ CXX=$cxx bash "$here/build.sh" "${args[@]}" > >(grep -v '^built ') || die "the b
 [ -f "$out/pt_denoiser.so" ] || die "the build made no pt_denoiser.so"
 
 mkdir -p "$game_dir/denoiser" || die "cannot make $game_dir/denoiser"
-: > "$manifest.new"
+# the manifest lists every file this script installed, for every game folder it was run on (earlier entries are kept)
+if [ -f "$manifest" ]; then cp -f -- "$manifest" "$manifest.new"; else : > "$manifest.new"; fi
 for f in "$out"/*; do
     [ -f "$f" ] || continue
     dest=$game_dir/denoiser/$(basename "$f")
     [ -e "$dest" ] && echo "replacing $dest"
     cp -f -- "$f" "$dest" || die "cannot copy to $dest"
-    echo "$dest" >> "$manifest.new"
+    grep -qxF -- "$dest" "$manifest.new" || echo "$dest" >> "$manifest.new"
 done
 mv -f -- "$manifest.new" "$manifest"
 echo
 echo "Installed into $game_dir/denoiser:"
-sed 's/^/  /' "$manifest"
+for f in "$out"/*; do [ -f "$f" ] && echo "  $game_dir/denoiser/$(basename "$f")"; done
 cat <<EOF
 
 Start the game, turn on Options > Experimental > Path tracing, and look in the game log

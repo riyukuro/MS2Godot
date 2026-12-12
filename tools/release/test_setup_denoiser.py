@@ -187,6 +187,17 @@ class SetupScript(Fixture):
         self.assertEqual(self.run_script("--uninstall").returncode, 0)
         self.assertFalse((self.game / "denoiser").exists())
 
+    def test_two_game_folders_both_uninstalled(self):
+        other = self.game.parent / "game2"
+        other.mkdir()
+        self.assertEqual(self.run_script("--accept-nvidia-licence").returncode, 0)
+        self.assertEqual(self.run_script("--accept-nvidia-licence", "--game-dir", str(other)).returncode, 0)
+        self.assertTrue((other / "denoiser" / "pt_denoiser.so").exists())
+        self.assertTrue((self.game / "denoiser" / "pt_denoiser.so").exists())
+        self.assertEqual(self.run_script("--uninstall").returncode, 0)
+        self.assertFalse((other / "denoiser").exists())
+        self.assertFalse((self.game / "denoiser").exists())
+
     def test_uninstall_without_install_touches_nothing(self):
         (self.game / "denoiser").mkdir()
         (self.game / "denoiser" / "pt_denoiser.so").write_text("not made by the script")

@@ -65,10 +65,12 @@ if ($Uninstall) {
         exit 0
     }
     foreach ($f in Get-Content $manifest) {
-        if ($f -and (Test-Path -PathType Leaf $f)) { Remove-Item -LiteralPath $f -Force; Write-Output "removed $f" }
+        if ($f -and (Test-Path -PathType Leaf $f)) {
+            Remove-Item -LiteralPath $f -Force; Write-Output "removed $f"
+            $dd = Split-Path -Parent $f
+            if (-not (Get-ChildItem -Force $dd)) { Remove-Item -LiteralPath $dd; Write-Output "removed $dd" }
+        }
     }
-    $dd = Join-Path $GameDir 'denoiser'
-    if ((Test-Path $dd) -and -not (Get-ChildItem -Force $dd)) { Remove-Item -LiteralPath $dd; Write-Output "removed $dd" }
     if (Test-Path $marker) { Remove-Item -LiteralPath $work -Recurse -Force; Write-Output "removed $work" }
     Write-Output "Uninstalled. The plugin's own log folder in the game's user folder (denoiser) is left alone; delete it if you like."
     exit 0
@@ -221,7 +223,10 @@ foreach ($f in 'pt_denoiser.dll', 'nvngx_dlssd.dll') {
     Copy-Item -Force (Join-Path $out $f) $dest
     $installed += $dest
 }
-$installed | Set-Content -Encoding ASCII $manifest
+# the manifest lists every file this script installed, for every game folder it was run on (earlier entries are kept)
+$listed = @()
+if (Test-Path $manifest) { $listed = @(Get-Content $manifest | Where-Object { $_ }) }
+(@($listed) + @($installed | Where-Object { $listed -notcontains $_ })) | Set-Content -Encoding ASCII $manifest
 Write-Output ''
 Write-Output "Installed into ${dd}:"
 $installed | ForEach-Object { Write-Output "  $_" }
