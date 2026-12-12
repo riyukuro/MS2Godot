@@ -61,6 +61,10 @@ public partial class LiveSession
         switch (outcome)
         {
             case HomeConvenient.Outcome.Call:
+                // SetTargetYaw(vfunc_20().z) + vfunc_21 (mypc.cpp:2229-2231, :2266-2268): the own rotation becomes the
+                // target yaw, so a turn in progress stops where it is; the ride off answer (:3488-3493) does not do it
+                player.FaceRotZ(player.FacingRotZ);
+                if (LiveCheck) GD.Print($"live: home call facing {player.FacingRotZ:0.#} target {player.TargetRotZ:0.#}");
                 BeginHomeCall(kind);
                 return true;
             case HomeConvenient.Outcome.RideOff:
@@ -77,8 +81,8 @@ public partial class LiveSession
         }
     }
 
-    /// <summary>vfunc_59(0x36, new StateHomeConvenientData(kind)) for the own pc. STILL-OPEN: the turn to vfunc_20's direction
-    /// before it (mypc.cpp:2228-2230).</summary>
+    /// <summary>vfunc_59(0x36, new StateHomeConvenientData(kind)) for the own pc; the direct call holds the facing first
+    /// (<see cref="StartHomeCall"/>).</summary>
     void BeginHomeCall(int kind)
     {
         var k = Constants();
