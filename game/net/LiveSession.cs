@@ -2488,6 +2488,7 @@ public partial class LiveSession : Node
         constructionGuides?.Clear();   // the old scene's guide actors go with no lift effect
         EventStates.Clear();
         Festivals.Clear();
+        UgcCommendations.Clear();
         BattlePetSpawns.Clear();
         TimeRuns.Clear();
         CashAttends.Clear();

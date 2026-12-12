@@ -1292,6 +1292,7 @@ public partial class LiveSession
         MapleSurvivalPassBundle.Apply(m);
         EventStates.Apply(m);
         Festivals.Apply(m);
+        UgcCommendations.Apply(m);
         BattlePetSpawns.Apply(m);
         TimeRuns.Apply(m);
         CashAttends.Apply(m);

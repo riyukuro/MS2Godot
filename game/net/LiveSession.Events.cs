@@ -48,6 +48,9 @@ public partial class LiveSession
     public readonly GameEventStates EventStates = new();
     /// <summary>CGameEventValueFestival's running festivals (GameEventFestival), kept across fields.</summary>
     public readonly HeldEventContexts<FestivalEvent> Festivals = new(e => e.Id);
+
+    /// <summary>The GM's UgcMapCommendation events by key (CGameRule m_a08); the ranking dialog's home board reads key 1.</summary>
+    public readonly UgcMapCommendationEvents UgcCommendations = new();
     /// <summary>CGameEventValueBattlePetSpawn's active battle pet spawn events (GameEventBattlePetSpawn), kept across fields.</summary>
     public readonly BattlePetSpawnEvents BattlePetSpawns = new();
 

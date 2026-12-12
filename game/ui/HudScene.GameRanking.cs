@@ -70,7 +70,9 @@ public partial class HudScene
             };
         }
         c.ArcadeOpen = id => Ms2Godot.Net.LiveSession.Instance?.IsArcadeOpen(id) == true;
-        // STILL-OPEN: UgcRecommender (web data) is not wired.
+        // GetUgcMapCommendationEvent(1) (uigamerankingdialog.cpp:1117): the GM's UgcMapCommendation event held under key 1
+        c.UgcRecommender = () => Ms2Godot.Net.LiveSession.Instance?.UgcCommendations.Get(1) is { } rec
+            ? (rec.Name, rec.Account) : null;
         c.HomeVisitRequested += RequestRankingHomeVisit;
         c.Unloaded += () => { gameRankingMovie?.Host.Unload(); gameRankingMovie?.QueueFree(); gameRankingMovie = null; };
         return gameRanking = c;
