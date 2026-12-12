@@ -143,4 +143,21 @@ public class ProfileImagesTests
         Assert.That(im.Path(7, "data/profiles/avatar/7/x.png", true), Is.EqualTo(im.NoProfile));
         Assert.That(im.Version, Is.Not.EqualTo(v), "a failed download (asked again on the next change)");
     }
+
+    [Test]
+    public void Shot_with_nothing_drawn_has_no_content()
+    {
+        const int n = ProfileImages.ThumbnailSize;
+        var black = new byte[n * n * 4];
+        for (int i = 0; i < n * n; i++) black[i * 4 + 3] = 255;
+        Assert.That(ProfileImages.HasContent(black, n, n), Is.False, "an all black grab");
+        var corner = (byte[])black.Clone();   // the black shot with a purple sliver, as the second viewport drew it
+        for (int y = 0; y < 20; y++) for (int x = n - 20; x < n; x++) { int o = (y * n + x) * 4; corner[o] = 120; corner[o + 1] = 90; corner[o + 2] = 170; }
+        Assert.That(ProfileImages.HasContent(corner, n, n), Is.False, "a sliver in the corner");
+        var face = (byte[])black.Clone();
+        for (int i = 0; i < n * n; i++) { face[i * 4] = 200; face[i * 4 + 1] = 160; face[i * 4 + 2] = 140; }
+        Assert.That(ProfileImages.HasContent(face, n, n), Is.True, "a head filling the shot");
+        Assert.That(ProfileImages.HasContent(null, n, n), Is.False);
+        Assert.That(ProfileImages.HasContent(new byte[4], n, n), Is.False, "a short buffer");
+    }
 }

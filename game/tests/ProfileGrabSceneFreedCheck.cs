@@ -1,0 +1,67 @@
+using Godot;
+using Ms2Godot.Ui.Create;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Scene check (res://tests/profile_grab_scene_freed.tscn, needs a display, no game data): the UI is given back when the page is freed
+/// during the profile grab. The grab hides the canvas layers and zeroes the root viewport's cull mask for some frames; a page
+/// freed meanwhile (the login connection lost) used to leave its wait pending for good, so the login UI stayed blank.
+/// Fails when the cull mask or a visible root layer is not back after the page is freed, when the grab does not end with
+/// null, or when an untouched grab does not give them back either. Quits with 0 when it holds, else 1.
+/// </summary>
+public partial class ProfileGrabSceneFreedCheck : Node
+{
+    int failures;
+
+    void Is(bool ok, string what)
+    {
+        if (!ok) failures++;
+        GD.Print($"profile grab scene freed: {(ok ? "ok" : "FAIL")} {what}");
+    }
+
+    async System.Threading.Tasks.Task Frames(int n)
+    {
+        for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    public override async void _Ready()
+    {
+        await Frames(2);   // the root is still setting up its children in _Ready
+        var root = GetTree().Root;
+        var main = (Viewport)root;
+        uint mask = main.CanvasCullMask;
+
+        var rootLayer = new CanvasLayer { Name = "RootLayer" };
+        root.AddChild(rootLayer);
+
+        // the page is freed after two frames of a grab that never has a picture
+        var page = new Node { Name = "Page" };
+        AddChild(page);
+        var pageLayer = new CanvasLayer { Name = "PageLayer" };
+        page.AddChild(pageLayer);
+        await Frames(1);
+
+        var task = CharacterCreateScene.GrabWithoutUi(main, page, _ => null);
+        await Frames(2);
+        Is(main.CanvasCullMask == 0 && !rootLayer.Visible, "the canvases are off during the grab");
+        page.QueueFree();
+        await Frames(60);
+        Is(task.IsCompleted, "the grab ended after the page was freed");
+        Is(task.IsCompleted && task.Result == null, "the grab of a freed page gives nothing");
+        Is(main.CanvasCullMask == mask, "the cull mask is back");
+        Is(rootLayer.Visible, "the root layer is visible again");
+
+        // a page that stays: the grab takes the first image and gives the UI back
+        var page2 = new Node { Name = "Page2" };
+        AddChild(page2);
+        int taken = 0;
+        var task2 = CharacterCreateScene.GrabWithoutUi(main, page2, img => { taken++; return new byte[] { 1 }; });
+        await Frames(60);
+        Is(task2.IsCompleted && task2.Result is { Length: 1 } && taken == 1, "a page that stays gets its grab once");
+        Is(main.CanvasCullMask == mask && rootLayer.Visible, "the UI is back after a finished grab");
+
+        GD.Print($"profile grab scene freed: {(failures == 0 ? "ok" : failures + " failures")}");
+        GetTree().Quit(failures == 0 ? 0 : 1);
+    }
+}

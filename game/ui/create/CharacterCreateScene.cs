@@ -563,8 +563,12 @@ public partial class CharacterCreateScene : LobbyFieldScene
     /// CUgcManager::FUN_141880600 (@0x141880600) on the create answer: the preview character's head from the scene alone
     /// (GetScreenshotBuffer(1), the render without the UI), cut by <see cref="ProfileImages.ShotRect"/> between its Eff_UI
     /// point and its Eff_Body bone, then ConvertThumbnail's 107x107 PNG. Null off the create page, without the points, or
-    /// for a rect outside the screen. The scene is drawn again into a viewport of the screen's size with the field camera's
-    /// view (the field's bloom pass, a compositor effect of the main camera, is not in the shot).
+    /// for a rect outside the screen or a grab that stays empty. The grab is the main viewport with the UI canvases off.
+    /// The client copies the back buffer before the Scaleform step (GFxRenderSingleThread::CopyBackBufferToRenderTexture, the
+    /// ScaleformRC click's pre-processing callback, gfxrendersinglethread.cpp:235-255, 300-315; GetScreenshotBuffer(1)
+    /// textureutil.cpp:546), so its UI never leaves the screen.
+    /// STILL-OPEN: ours hides the canvases for the grab's frames (the UI blinks out for 8+ frames); a cleaner route is a
+    /// one-shot compositor effect on the page camera that copies the finished 3D image before the 2D pass.
     /// </summary>
     public static async System.Threading.Tasks.Task<byte[]> ProfileShot()
     {
@@ -595,38 +599,54 @@ public partial class CharacterCreateScene : LobbyFieldScene
             return null;
         }
 
-        var vp = new SubViewport { Size = (Vector2I)size, World3D = main.World3D, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, TransparentBg = false };
-        var c = s.camera;
-        var cam = ProfileCamera(c);
-        vp.AddChild(cam);
-        s.AddChild(vp);
-        cam.GlobalTransform = c.GlobalTransform;
-        cam.Current = true;
-        try
+        // The scene without the UI, from the main viewport: it is the picture the player sees, with the sky and the bloom
+        // pass, and its shaders are compiled. A second viewport's draw came back black with rectangular pieces of the field
+        // (UpdateMode.Once, two post-draw waits; cause not settled), so the main viewport is read instead.
+        var png = await GrabWithoutUi(main, s, img =>
         {
-            for (int i = 0; i < 2; i++) await s.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            var img = vp.GetTexture().GetImage();
-            if (img == null) return null;
             var head = img.GetRegion(new Rect2I((int)r.Left, (int)r.Top, (int)(r.Right - r.Left), (int)(r.Bottom - r.Top)));
             head.Convert(Image.Format.Rgba8);
             head.Resize(ProfileImages.ThumbnailSize, ProfileImages.ThumbnailSize, Image.Interpolation.Trilinear);
+            if (!ProfileImages.HasContent(head.GetData(), ProfileImages.ThumbnailSize, ProfileImages.ThumbnailSize)) return null;
             if (TestHooks.Env(Hook.PROFILE_SHOT) is { Length: > 0 } keep) head.SavePng(keep);   // the shot, for a look
-            GD.Print($"profile shot: rect {r} of {size}");
             return head.SavePngToBuffer();
-        }
-        finally { vp.QueueFree(); }
+        });
+        if (!GodotObject.IsInstanceValid(s) || current != s) return null;   // the page went away during the grab
+        GD.Print(png == null ? $"profile shot: rect {r} of {size} came back empty" : $"profile shot: rect {r} of {size}");
+        return png;
     }
 
     /// <summary>
-    /// The camera of the profile shot: the page camera's projection, environment and attributes, with the conversion every
-    /// other 3D view has (the character shader writes gamma values, Ms2Bloom.GammaOut converts them).
+    /// The main viewport's image with every UI canvas off, handed to <paramref name="take"/> until it returns a result (up to
+    /// four grabs, each waiting longer for the draw). The viewport's cull mask and the canvas layers under the tree root and
+    /// under <paramref name="scene"/> (the box that asks to confirm the name draws past the cull mask) are given back on every
+    /// exit, including <paramref name="scene"/> being freed or leaving the tree meanwhile (the login connection lost): the
+    /// awaiter is the tree, so the wait resumes then and ends the grab with null.
     /// </summary>
-    internal static Camera3D ProfileCamera(Camera3D c) => new()
+    public static async System.Threading.Tasks.Task<byte[]> GrabWithoutUi(Viewport main, Node scene, System.Func<Image, byte[]> take)
     {
-        Projection = c.Projection, Fov = c.Fov, Size = c.Size, FrustumOffset = c.FrustumOffset, Near = c.Near, Far = c.Far,
-        KeepAspect = c.KeepAspect, Environment = c.Environment, Attributes = c.Attributes, CullMask = c.CullMask,
-        Compositor = Ms2Bloom.GammaOut(),
-    };
+        var tree = scene.GetTree();
+        byte[] png = null;
+        var cullMask = main.CanvasCullMask;
+        main.CanvasCullMask = 0;
+        var hidden = new System.Collections.Generic.List<CanvasLayer>();
+        foreach (var holder in new Node[] { tree.Root, scene })
+            foreach (var child in holder.GetChildren()) // perf-ok: once per profile shot, two nodes
+                if (child is CanvasLayer cl && cl.Visible) { cl.Visible = false; hidden.Add(cl); }
+        try
+        {
+            for (int attempt = 0; attempt < 4 && png == null; attempt++)
+            {
+                for (int i = 0; i < 8 + attempt * 6; i++) await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                // the awaiter is the tree: a page freed meanwhile ends the grab here, the finally gives the UI back
+                if (!GodotObject.IsInstanceValid(scene) || !scene.IsInsideTree()) break;
+                var img = main.GetTexture().GetImage();
+                if (img != null) png = take(img);
+            }
+        }
+        finally { main.CanvasCullMask = cullMask; foreach (var cl in hidden) if (GodotObject.IsInstanceValid(cl)) cl.Visible = true; }
+        return png;
+    }
 
     async System.Threading.Tasks.Task SaveProfileShot(string name)
     {

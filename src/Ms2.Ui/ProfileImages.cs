@@ -208,6 +208,20 @@ public sealed class ProfileImages
     public const int ThumbnailSize = 107;
 
     /// <summary>
+    /// Whether a shot (RGBA8, <paramref name="width"/> x <paramref name="height"/>) shows something: at least a fifth of its
+    /// pixels are not near black. A grab of the scene taken before its shaders are ready comes back black with a few
+    /// pieces; that picture must not become the character's profile picture.
+    /// </summary>
+    public static bool HasContent(byte[] rgba, int width, int height)
+    {
+        if (rgba == null || width <= 0 || height <= 0 || rgba.Length < width * height * 4) return false;
+        int lit = 0, n = width * height;
+        for (int i = 0; i < n; i++)
+            if (rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2] > 48 && rgba[i * 4 + 3] > 0) lit++;
+        return lit * 5 >= n;
+    }
+
+    /// <summary>
     /// The screen rect of the shot of a just-made character, from its Eff_UI point (<paramref name="topX"/>,
     /// <paramref name="topY"/>) and its Eff_Body point's height <paramref name="bottomY"/> in screen pixels (y down): a
     /// fifth of the gap off the top, a tenth off the bottom, and a square centred on Eff_UI's x as wide as the rest is tall.
