@@ -57,8 +57,6 @@ public static class EffectAttach
     /// <see cref="Node"/> say on what.</summary>
     public readonly record struct Hung(Node3D Host, Transform3D Place, bool OwnTransform, EffectHang On, string Node);
 
-    /// <summary>Hangs an attach type 1-4 part on <paramref name="actor"/> (in the tree); false when the client makes no part.
-    /// A SeparateNode it needs is made here, under the target.</summary>
     /// <summary>The node's name as a string; the StringName wrapper the getter makes is disposed here, not left to the GC.</summary>
     static string NameOf(Node n)
     {
@@ -66,6 +64,8 @@ public static class EffectAttach
         return name;
     }
 
+    /// <summary>Hangs an attach type 1-4 part on <paramref name="actor"/> (in the tree); false when the client makes no part.
+    /// A SeparateNode it needs is made here, under the target.</summary>
     public static bool Hang(EffectPart part, Node3D actor, out Hung hung)
     {
         hung = default;
