@@ -442,6 +442,26 @@ void fragment() {
     // (TEST_ALWAYS 0 .. TEST_NEVER 7, NiAlphaProperty.h:47-57; -1 off) against alpha_ref, its threshold / 255.
     // A map the block lacks reads the texture the effect lends it (EffectMesh.Lent: the one the effect's other blocks of
     // that file carry), else (0, 0, 0, 1), a NULL texture's value (hint_default_black).
+    // The NiAlphaProperty alpha test (NiDX9RenderState::ApplyAlpha, NiDX9RenderState.cpp:450-475: ALPHATESTENABLE,
+    // ALPHAFUNC, ALPHAREF from the same property as the blend): alpha_test is the function (TEST_ALWAYS 0 .. TEST_NEVER 7,
+    // NiAlphaProperty.h:47-57; -1 off, AlphaTest) against alpha_ref, the threshold / 255, on the saturated opacity.
+    // HoCode carries it, and so does the mesh shader's ONE / ONE form (MeshShader).
+    const string AlphaTestCode = @"uniform int alpha_test = -1;
+uniform float alpha_ref = 0.0;
+bool alpha_pass(float a) {
+    a = clamp(a, 0.0, 1.0);
+    switch (alpha_test) {
+        case 0: return true;
+        case 1: return a < alpha_ref;
+        case 2: return a == alpha_ref;
+        case 3: return a <= alpha_ref;
+        case 4: return a > alpha_ref;
+        case 5: return a != alpha_ref;
+        case 6: return a >= alpha_ref;
+        case 7: return false;
+    }
+    return true;
+}";
     static readonly string HoCode = @"shader_type spatial;
 render_mode unshaded, MESHSTATE, BLEND;
 DEFINES
@@ -470,8 +490,6 @@ uniform vec3 glow_r1 = vec3(0.0, 1.0, 0.0);
 uniform vec3 ho_spec = vec3(0.0);
 #endif
 uniform vec4 ho_emi = vec4(0.0, 0.0, 0.0, 1.0);
-uniform int alpha_test = -1;
-uniform float alpha_ref = 0.0;
 #if defined(PARTICLE)
 uniform vec2 frames = vec2(1.0, 1.0);
 varying vec2 cell;
@@ -484,20 +502,7 @@ void vertex() {
 #endif
     MORPHVERT FOGVERT }
 vec2 rows(vec2 uv, vec3 r0, vec3 r1) { return vec2(dot(r0, vec3(uv, 1.0)), dot(r1, vec3(uv, 1.0))); }
-bool alpha_pass(float a) {
-    a = clamp(a, 0.0, 1.0);
-    switch (alpha_test) {
-        case 0: return true;
-        case 1: return a < alpha_ref;
-        case 2: return a == alpha_ref;
-        case 3: return a <= alpha_ref;
-        case 4: return a > alpha_ref;
-        case 5: return a != alpha_ref;
-        case 6: return a >= alpha_ref;
-        case 7: return false;
-    }
-    return true;
-}
+" + AlphaTestCode + @"
 void fragment() {
 #if defined(PARTICLE)
     vec2 uv = UV / frames + cell;
@@ -530,7 +535,9 @@ void fragment() {
     // the depth fog, then the target's saturation (SceneTargetOut)
     FOG = vec4(0.0);
     ALBEDO = clamp(mix(col, ms2_fog_color, fog_share), 0.0, 1.0);
-#if defined(WRITE_ALPHA)
+#if defined(ONE)
+    ALPHA = 0.0;
+#elif defined(WRITE_ALPHA)
     ALPHA = a;
 #endif
 }";
@@ -538,15 +545,15 @@ void fragment() {
 
     /// <summary>The shader of an _HO technique (HoCode) for a mesh (render modes as RenderModes) or a particle system
     /// (<paramref name="particle"/>: the quads' modes, as PartCode's), with the block's blend: none (opaque), additive or mix.</summary>
-    static Shader HoShader(HoTechnique h, string state, bool particle, bool blendOn, bool add, int morphTargets = 0)
+    static Shader HoShader(HoTechnique h, string state, bool particle, bool blendOn, bool add, bool unweighted, int morphTargets = 0)
     {
-        string key = h.Name + " " + state + (particle ? " particle" : "") + (!blendOn ? " opaque" : add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
+        string key = h.Name + " " + state + (particle ? " particle" : "") + (!blendOn ? " opaque" : unweighted ? " one" : add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
         if (hoShaders.TryGetValue(key, out var sh)) return sh;
         var defs = new System.Text.StringBuilder();
         void Def(bool on, string name) { if (on) defs.Append("#define ").Append(name).Append('\n'); }
         Def(h.Dissolve, "DISSOLVE"); Def(h.Glow, "GLOW"); Def(h.Wrap, "WRAP"); Def(h.VertexColor, "VC"); Def(h.GlowVertexColor, "GLOWVC");
-        Def(particle, "PARTICLE"); Def(blendOn, "WRITE_ALPHA");
-        string code = WithFog(HoCode).Replace("DEFINES", defs.ToString()).Replace("MESHSTATE", state).Replace("BLEND", add ? "blend_add" : "blend_mix");
+        Def(particle, "PARTICLE"); Def(blendOn, "WRITE_ALPHA"); Def(unweighted, "ONE");
+        string code = WithFog(HoCode).Replace("DEFINES", defs.ToString()).Replace("MESHSTATE", state).Replace("BLEND", unweighted ? "blend_premul_alpha" : add ? "blend_add" : "blend_mix");
         return hoShaders[key] = new Shader { Code = WithMorph(code, morphTargets), ResourceName = h.Name };   // the name: the technique (tests)
     }
 
@@ -665,15 +672,16 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     static Shader PartShader(ParticleSystemDef d, bool mirrored)
     {
         string cull = CullMode(d.Material.Mesh.Cull.UnderWorld(mirrored));
-        if (d.Material.Ho is { } ho) return HoShader(ho, cull + ", depth_draw_never", true, BlendOn(d.AlphaFlags), d.Additive);
+        if (d.Material.Ho is { } ho) return HoShader(ho, cull + ", depth_draw_never", true, BlendOn(d.AlphaFlags), d.Additive, Unweighted(d.AlphaFlags));
         bool shimmer = d.Material.Mesh.Shimmer;
-        string key = cull + (d.Additive ? " add" : " mix") + (shimmer ? " shimmer" : "");
+        bool one = Unweighted(d.AlphaFlags);
+        string key = cull + (one ? " one" : d.Additive ? " add" : " mix") + (shimmer ? " shimmer" : "");
         if (!partShaders.TryGetValue(key, out var sh))
             partShaders[key] = sh = new Shader
             {
                 Code = shimmer
                     ? WithShimmer(WithFog(PartCode), true).Replace("PARTCULL", cull + ", fog_disabled").Replace("BLEND", "blend_mix")
-                    : WithFog(PartCode).Replace("PARTCULL", cull).Replace("BLEND", d.Additive ? "blend_add" : "blend_mix"),
+                    : WithBlend(WithFog(PartCode).Replace("PARTCULL", cull), d.Additive, one),
             };
         return sh;
     }
@@ -711,9 +719,13 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
                 meshShaders[skey] = ssh = new Shader { Code = WithShimmer(WithMorph(WithFog(MeshCode), morphTargets), false).Replace("MESHSTATE", sstate).Replace("BLEND", "blend_mix") };
             return ssh;
         }
-        string state = RenderModes(m, mirrored), key = state + (add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
+        bool one = Unweighted(m.AlphaFlags);
+        string state = RenderModes(m, mirrored), key = state + (one ? " one" : add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
         if (!meshShaders.TryGetValue(key, out var sh))
-            meshShaders[key] = sh = new Shader { Code = WithMorph(WithFog(MeshCode), morphTargets).Replace("MESHSTATE", state).Replace("BLEND", add ? "blend_add" : "blend_mix") };
+        {
+            string code = WithMorph(WithFog(MeshCode), morphTargets).Replace("MESHSTATE", state);
+            meshShaders[key] = sh = new Shader { Code = WithBlend(one ? WithAlphaTest(code) : code, add, one) };
+        }
         return sh;
     }
 
@@ -747,10 +759,36 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
 
     // an effect mesh's shader: its _HO technique's (EffectMesh.Ho), else the standard one
     static Shader ShaderOf(EffectMesh em, bool add, bool mirrored, int morphTargets) => em.Ho is { } h
-        ? HoShader(h, RenderModes(em.Mesh, mirrored), false, BlendOn(em.Mesh.AlphaFlags), add, morphTargets)
+        ? HoShader(h, RenderModes(em.Mesh, mirrored), false, BlendOn(em.Mesh.AlphaFlags), add, Unweighted(em.Mesh.AlphaFlags), morphTargets)
         : MeshShader(em.Mesh, add, mirrored, morphTargets);
 
     static bool BlendOn(int alphaFlags) => alphaFlags >= 0 && (alphaFlags & 1) != 0;
+
+    // The blend of an effect block's NiAlphaProperty as the renderer hands its factors to D3D (NiDX9RenderState::ApplyAlpha,
+    // NiDX9RenderState.cpp:450-464; ModelMesh.Blend): a source over ONE adds src * a (blend_add); ONE / ONE (Unweighted,
+    // source factor 0 in flag bits 1-4) adds the colour as it is, whatever its opacity: blend_premul_alpha (src + dst *
+    // (1 - ALPHA)) with the alpha out at 0, as the character meshes' ONE form (ModelBuilder.CharacterForm). The fireworks'
+    // streaks and flares (flags 4097) fade their key alpha to 0 over the life with the colour still lit: weighted by it,
+    // they drew a faint sparkle in place of the starburst.
+    static bool Unweighted(int alphaFlags) => BlendForms.Of(alphaFlags) == BlendForm.AddUnweighted;
+    const string AlphaOut = "    ALPHA = clamp(a, 0.0, 1.0);\n}";
+    // The alpha test (AlphaTestCode) in a mesh or quad shader (its marks filled but BLEND): the fragment is discarded where
+    // the test fails on its opacity. Weighted by its opacity (blend_add, blend_mix) a fragment the test drops (alpha 0
+    // under GREATER 0) added nothing anyway; drawn unweighted (WithBlend's ONE / ONE form) it adds its full colour, so
+    // the ONE / ONE meshes with the test on (flags 4609 / 12801: Bg/Common/Eff_Co_LapentaLight_01.nif, the blue luke
+    // attack foot and bcast effects, material alpha 0 or texture alpha gates) drew planes the client leaves out.
+    // STILL-OPEN: the weighted forms' test (a threshold above 0, or the depth a mix block writes where it fails).
+    static string WithAlphaTest(string code)
+    {
+        if (!code.Contains(AlphaOut) || !code.Contains("void fragment() {")) throw new InvalidOperationException("the effect shader lost its fragment or alpha out");
+        return code.Replace("void fragment() {", AlphaTestCode + "\nvoid fragment() {").Replace(AlphaOut, "    if (!alpha_pass(a)) discard;\n" + AlphaOut);
+    }
+    static string WithBlend(string code, bool add, bool unweighted)
+    {
+        if (!unweighted) return code.Replace("BLEND", add ? "blend_add" : "blend_mix");
+        if (!code.Contains(AlphaOut)) throw new InvalidOperationException("the effect shader lost its alpha out");
+        return code.Replace("BLEND", "blend_premul_alpha").Replace(AlphaOut, "    ALPHA = 0.0;\n}");
+    }
 
     // The glow mask an effect mesh draws into the glow target (GlowPass), the client's MS2GlowMaterial over the same mesh:
     // rgb = the glow map's alpha, times the detail map's alpha with a detail map (HandleGlowColor @0x1427761b0), lerped
@@ -1117,6 +1155,11 @@ void fragment() {
             if (vcu.Ambient) mat.SetShaderParameter(FxParam.VcAmb, true);
             if (vcu.Opacity) mat.SetShaderParameter(FxParam.VcOpacity, true);
             if (em.AlphaBoost) mat.SetShaderParameter(FxParam.AlphaBoost, true);
+            // the ONE / ONE form's alpha test (MeshShader, WithAlphaTest), as HoSetup's
+            if (Unweighted(m.AlphaFlags) && AlphaTest(m.AlphaFlags) is var test and >= 0)
+            {
+                mat.SetShaderParameter(FxParam.AlphaTest, test); mat.SetShaderParameter(FxParam.AlphaRef, m.AlphaThreshold / 255f);
+            }
             mat.SetShaderParameter(FxParam.LightForm, EffectMesh.PartLightForm(em.LightForm, useLighting));
             if (cycleLit) mat.SetShaderParameter(FxParam.CycleLit, true);
             if (m.Normals == null) mat.SetShaderParameter(FxParam.LitNormals, false);
@@ -2035,8 +2078,11 @@ void fragment() {
         // without the optimizer, so each Vector3/Basis operator would be a call. The operations and their order are Godot's
         // (Cross, Normalized, Length, vector * scalar), so the buffer holds the same floats as with the Godot types.
         bool sizeKeys = d.SizeKeys.Length > 0, colorKeys = d.ColorKeys.Length > 0, aligned = d.Aligned;
-        bool grow = d.GrowTime > 0, shrink = d.ShrinkTime > 0;
+        // the grow and shrink ramps take the smaller of the two (ParticleSize.GrowShrink); quad particles are all of
+        // generation 0, as spawners are not simulated
+        bool growShrink = d.GrowTime > 0 || d.ShrinkTime > 0;
         float growTime = (float)d.GrowTime, shrinkTime = (float)d.ShrinkTime;
+        int growGen = d.GrowGeneration, shrinkGen = d.ShrinkGeneration;
         // Aligned quads (AlignedQuad): the system's fixed normal and up and the kernels' defaults, in this effect's space. The
         // particles are kept here for a world-space system too, so its original world rotation is the system node's rotation
         // here and the world axes are the file's world axes brought here; a local-space system's are its own axes. The
@@ -2087,8 +2133,7 @@ void fragment() {
             float n = life[i] > 0 ? age[i] / life[i] : 1f;     // a zero lifespan is drawn once at its end
             float size = psize[i] * psScale;
             if (sizeKeys) size *= (float)Lerp(d.SizeKeys, n);
-            if (grow) size *= Mathf.Clamp(age[i] / growTime, 0f, 1f);
-            if (shrink) size *= Mathf.Clamp((life[i] - age[i]) / shrinkTime, 0f, 1f);
+            if (growShrink) size *= ParticleSize.GrowShrink(0, age[i], life[i], growTime, shrinkTime, growGen, shrinkGen);
             float cr = 1f, cg = 1f, cb = 1f, ca = 1f;
             if (colorKeys) ColorAt(d.ColorKeys, n, out cr, out cg, out cb, out ca);
             var pos = ppos[i];
@@ -2271,7 +2316,7 @@ void fragment() {
             if (d.WorldSpace) { var fi = frame.Inverse(); nd = fi * (r * nd); ud = fi * (r * ud); }
             var nrm = AlignedQuad.Unitize(N(nd), System.Numerics.Vector3.UnitX);
             var up = AlignedQuad.Unitize(N(ud), System.Numerics.Vector3.UnitZ);
-            bool sizeKeys = d.SizeKeys.Length > 0, grow = d.GrowTime > 0, shrink = d.ShrinkTime > 0, rotations = d.HasRotations;
+            bool sizeKeys = d.SizeKeys.Length > 0, growShrink = d.GrowTime > 0 || d.ShrinkTime > 0, rotations = d.HasRotations;
             float growTime = (float)d.GrowTime, shrinkTime = (float)d.ShrinkTime;
             for (int i = 0; i < ps.Count; i++)
             {
@@ -2281,8 +2326,8 @@ void fragment() {
                 float n = lf > 0 ? age / lf : 1f;
                 float mul = 1f;
                 if (sizeKeys) mul *= (float)Lerp(d.SizeKeys, n);
-                if (grow) mul *= Mathf.Clamp(age / growTime, 0f, 1f);
-                if (shrink) mul *= Mathf.Clamp((lf - age) / shrinkTime, 0f, 1f);
+                // a mesh particle's generation is its master's (NiPSMeshParticleSystem.cpp:236-240)
+                if (growShrink) mul *= ParticleSize.GrowShrink(cl.Gen, age, lf, growTime, shrinkTime, d.GrowGeneration, d.ShrinkGeneration);
                 float scale = MeshAlign.Scale(ps.Size[i], mul) * psScale;
                 MeshAlign.Rotation(nrm, up, rotations, ps.Rot[i], ps.RotAxis != null ? ps.RotAxis[i] : default, out var c0, out var c1, out var c2);
                 MeshAlign.Repair(ref c0, ref c1, ref c2, cl.Prev0, cl.Prev2);

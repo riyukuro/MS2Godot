@@ -72,6 +72,16 @@ public static class FaceCulls
 /// <summary>The blend a mesh draws with (ModelMesh.Blend).</summary>
 public enum BlendForm { Opaque, Mix, Add, AddUnweighted }
 
+/// <summary>The blend form of NiAlphaProperty flags (ModelMesh.Blend; the effects' particle systems, ParticleSystemDef.Blend):
+/// blending off (or no property) Opaque; dest ONE with source ONE AddUnweighted (dst + src), with any other source Add
+/// (dst + src * a); any other dest Mix (NiDX9RenderState::ApplyAlpha, NiDX9RenderState.cpp:450-464).</summary>
+public static class BlendForms
+{
+    public static BlendForm Of(int alphaFlags) => alphaFlags < 0 || (alphaFlags & 1) == 0 ? BlendForm.Opaque
+        : ((alphaFlags >> 5) & 15) == 0 ? (((alphaFlags >> 1) & 15) == 0 ? BlendForm.AddUnweighted : BlendForm.Add)
+        : BlendForm.Mix;
+}
+
 public sealed class ModelMesh
 {
     public int Block = -1;                // the NiMesh block this came from
@@ -241,9 +251,7 @@ public sealed class ModelMesh
     /// SRCALPHA / INVSRCALPHA (Mix: src * a + dst * (1 - a)), any source over ONE weighted by the source alpha (Add:
     /// dst + src * a), and ONE / ONE (AddUnweighted: dst + src, the opacity does not scale it). Every blended character and
     /// map mesh is one of these (probe over the Npc, Item and Map NIFs).</summary>
-    public BlendForm Blend => !AlphaBlendOn ? BlendForm.Opaque
-        : BlendDst == 0 ? (BlendSrc == 0 ? BlendForm.AddUnweighted : BlendForm.Add)
-        : BlendForm.Mix;
+    public BlendForm Blend => BlendForms.Of(AlphaFlags);
 
     /// <summary>The opacity the pixel shader tests and blends: the material alpha (the animated one when an NiAlphaController
     /// drives it), or the vertex alpha where the vertex colour stands in for the term the opacity is split from

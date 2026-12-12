@@ -782,6 +782,9 @@ public sealed class ParticleSystemDef
     public string Texture;                       // base texture file (or the first shader map)
     public int AlphaFlags = -1;                  // NiAlphaProperty flags of the system
     public bool Additive => AlphaFlags >= 0 && ((AlphaFlags >> 5) & 15) == 0 && (AlphaFlags & 1) != 0;
+    /// <summary>How the quads meet the target (<see cref="BlendForms.Of"/>): ONE / ONE (AddUnweighted) adds their colour
+    /// whatever its opacity.</summary>
+    public BlendForm Blend => BlendForms.Of(AlphaFlags);
     public int MaxParticles = 100; public bool WorldSpace;
     public bool PreRpi = true;                   // "Pre RPI": the emitters' direction method (EmitterDef.Direction)
     /// <summary>An NiPSResetOnLoopCtlr on the system: its time always loops (it sets the LOOP cycle at each update), and when
