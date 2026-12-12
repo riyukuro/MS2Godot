@@ -1,4 +1,5 @@
 using Ms2.Ui.Hud;
+using System.Linq;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -19,6 +20,7 @@ public class HomeMenuDialogTests
         public bool Blueprints = true, Shop = true;
         public bool DesignHasChanges { get; set; }
         public int CubeCount { get; set; }
+        public int MaidCubeCount { get; set; }
         public bool FreeCameraActive { get; set; }
         public HashSet<int> Features = new();
         public List<string> Log = new();
@@ -277,6 +279,38 @@ public class HomeMenuDialogTests
         h.CubeCount = 3; h.Log.Clear();
         c.OnCallback("OnBlueprintExport", null);
         Assert.That(h.Log, Is.EqualTo(new[] { "bp True", "toggle 4f7b" }));
+    }
+
+    [TestCase("OnDesignSave", new string[0])]
+    [TestCase("OnBlueprintSave", new[] { "bp True" })]
+    public void SaveEntriesSetTheSaveMode(string call, string[] before)
+    {
+        var (c, h, _, boxes, _, _) = Make();
+        int next = 0; c.NextBox = () => next++;
+        Assert.That(c.OnCallback(call, null), Is.True);
+        Assert.That(h.Log, Is.EqualTo(before.Append("slots save")), "no maid npc placed: the slot dialog in save mode");
+        Assert.That(boxes, Is.Empty);
+
+        h.Log.Clear(); h.MaidCubeCount = 1;
+        c.OnCallback(call, null);
+        Assert.That(h.Log, Is.EqualTo(before), "a maid npc placed: the question first");
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].Msg, Is.EqualTo("common2993"), "common 0xbb1");
+        Assert.That(boxes[0].EnterAllowed, Is.False);
+        Assert.That(boxes[0].Callback(1, boxes[0]), Is.True);
+        Assert.That(h.Log, Is.EqualTo(before), "no: nothing");
+        Assert.That(boxes[0].Callback(0, boxes[0]), Is.True);
+        Assert.That(h.Log, Is.EqualTo(before.Append("slots save")), "yes: the save mode");
+        Assert.That(next, Is.EqualTo(2), "every answer closes the box");
+    }
+
+    [Test] public void BlueprintSaveNeedsBlueprints()
+    {
+        var (c, h, _, boxes, _, _) = Make();
+        h.Blueprints = false;
+        c.OnCallback("OnBlueprintSave", null);
+        Assert.That(h.Log, Is.EqualTo(new[] { "bp True" }));
+        Assert.That(boxes, Is.Empty);
     }
 
     [Test] public void FreeCameraCallFlipsTheFlag()

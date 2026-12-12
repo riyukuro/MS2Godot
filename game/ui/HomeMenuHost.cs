@@ -35,6 +35,7 @@ sealed class HomeMenuHost(Net.LiveSession live, Ms2.Ui.Items.ItemDataTable items
     public void SendRequestMoveFieldMode(int mode) => live.SendRequestMoveFieldMode(mode);
     public bool DesignHasChanges => live.CubeMap.DesignChanged;
     public int CubeCount => live.PlacedCubeCount;
+    public int MaidCubeCount => live.MaidCubeCount;
     public bool FeatureEnabled(int id) => feature(id);
     /// <summary>MyPC::FUN_14152f3c0 (mypc.cpp:4127-4147): the dolls on the own plot hand back the worn items bound off the account.</summary>
     public void BeforeDemolish()

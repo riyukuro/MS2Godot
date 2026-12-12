@@ -1067,6 +1067,20 @@ public partial class LiveSession
     /// <summary>CubeMapInformationService::CountCubes (cubemapinformationservice_3.cpp:834-845): the cubes of the field's map that are placed
     /// ones (field48 set by CreateCube, not the map's own cubes). 0 without a field.</summary>
     public int PlacedCubeCount => FieldCubeCells()?.PlacedKeys.Count ?? 0;
+    /// <summary>CubeMapInformationService::FUN_1410ce310 (cubemapinformationservice_3.cpp:1426-1437): the placed cubes whose item is a maid npc
+    /// (<see cref="Ms2.Ui.CubeBuildValidator.IsMaidNpcItem"/>).</summary>
+    public int MaidCubeCount
+    {
+        get
+        {
+            if (FieldCubeCells() is not { } cells) return 0;
+            int n = 0;
+            foreach (int key in cells.PlacedKeys)
+                if (cells.TryCubeItemAtKey(key, out var it) && it != null
+                    && Ms2.Ui.CubeBuildValidator.IsMaidNpcItem(it.ItemId, cubeItemDataOf, cubeObjectDataOf)) n++;
+            return n;
+        }
+    }
 
     /// <summary>Without the field's cube map no function cube is known: a state record then reads its id and is dropped, as
     /// ReadCubeState does for an id the service does not hold (functioncubeobject.cpp:2603-2625).</summary>
