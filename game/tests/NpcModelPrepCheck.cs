@@ -61,7 +61,10 @@ public partial class NpcModelPrepCheck : Node3D
         plain = new NpcLayer(packs, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs), table, this) { GateOf = () => gate };
         layer = new NpcLayer(packs, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs), table, this) { GateOf = () => gate };
 
-        // without the prep: the spawn reads its model and decodes its textures on the main thread
+        // without the prep: the spawn reads its model and decodes its textures on the main thread. Its worker clip read is
+        // held until the first attack has played, so that attack comes before the read is done (an early cast still plays,
+        // reading its clip in its frame) whatever the spawn's length
+        NpcLayer.SpawnClipHold.Reset();
         var (ms, reads, decodes, _) = Spawn(plain, ids[0]);
         GD.Print($"npc model prep: without the prep npc {ids[0]} spawned in {ms:0.0} ms, {reads} model reads and {decodes} texture decodes on the main thread");
         Check(reads >= 2 && decodes > 0, $"npc {ids[0]} without the prep: {reads} model and clip reads, {decodes} decodes (the model, its idle clip and some decodes expected)");
@@ -69,6 +72,7 @@ public partial class NpcModelPrepCheck : Node3D
         string attack = Attack(plain, obj);
         Check(attack == null || NpcLayer.MainThreadClipReads > clips0, $"npc {ids[0]} without the prep: {attack} played with no clip read");
         plainObj = obj; plainAttack = attack;
+        NpcLayer.SpawnClipHold.Set();
 
         layer.PrepareModels(ids.Skip(1));
         Check(layer.ModelsQueued == ids.Count - 1, $"{layer.ModelsQueued} models queued of {ids.Count - 1}");
@@ -152,9 +156,10 @@ public partial class NpcModelPrepCheck : Node3D
             return;
         }
         if (frames < 30) return;
-        if ((layer.ModelsReady < layer.ModelsQueued || NpcLayer.SpawnClipReadsDone == 0) && Stopwatch.GetElapsedTime(playSince).TotalSeconds < 20) return;
+        // (its own model's read: the plain spawns of the prepped rows above started reads of their own)
+        if ((layer.ModelsReady < layer.ModelsQueued || !plain.WorkerClipsDone(plainObj)) && Stopwatch.GetElapsedTime(playSince).TotalSeconds < 20) return;
         // the row without the prep: its spawn's worker read its clips meanwhile, so its next attack reads none in its frame
-        Check(NpcLayer.SpawnClipReadsDone > 0, $"npc {ids[0]} without the prep: its spawn's clip read not done after {frames} frames");
+        Check(NpcLayer.SpawnClipReadsDone > 0 && plain.WorkerClipsDone(plainObj), $"npc {ids[0]} without the prep: its spawn's clip read not done after {frames} frames");
         int clipReads0 = NpcLayer.MainThreadClipReads;
         string next = Attack(plain, plainObj, plainAttack);
         GD.Print($"npc model prep: npc {ids[0]} without the prep played {next ?? "no second attack"} after its spawn's worker clip read, {NpcLayer.MainThreadClipReads - clipReads0} clip reads on the main thread");
@@ -196,6 +201,7 @@ public partial class NpcModelPrepCheck : Node3D
 
     void Finish()
     {
+        NpcLayer.SpawnClipHold.Set();
         NpcBakes.Covered = covered ?? NpcBakes.Covered;
         GD.Print($"npc model prep: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

@@ -355,6 +355,9 @@ public sealed partial class NpcLayer
                     companionKeys.TryGetValue(KfCompanionKeys.XmlEntry(kfmEntry), out var companion);
                     m.ClipRead = Task.Run(() =>
                     {
+#if MS2_TESTHOOKS
+                        SpawnClipHold.Wait();
+#endif
                         var set = ReadClips(kfmEntry, folder, md, kfm, companion);
                         Interlocked.Increment(ref spawnClipReadsDone);
                         return set;
@@ -432,6 +435,15 @@ public sealed partial class NpcLayer
     /// <summary>Clip reads a worker finished for models read on the main thread (<see cref="Model.ClipRead"/>; for checks).</summary>
     public static int SpawnClipReadsDone => Volatile.Read(ref spawnClipReadsDone);
     static int spawnClipReadsDone;
+#if MS2_TESTHOOKS
+    /// <summary>For checks: a spawn's worker clip read (<see cref="Model.ClipRead"/>) waits on this before it reads. Set (the
+    /// default) it reads at once; a check resets it to fix the order of a first play and the worker's read, and sets it again.</summary>
+    internal static readonly System.Threading.ManualResetEventSlim SpawnClipHold = new(true);
+
+    /// <summary>For checks: whether the npc's model has its clips from a worker read (the spawn's, done or taken, or the prep's).</summary>
+    internal bool WorkerClipsDone(int id) =>
+        inst.TryGetValue(id, out var i) && i.Model is { } m && (m.ClipRead?.IsCompleted ?? m.Clips != null);
+#endif
 
     /// <summary>The model's finished worker clip read (<see cref="Model.ClipRead"/>) as its <see cref="Model.Clips"/>, its
     /// warnings pushed; a clip read on the main thread meanwhile stays made.</summary>
