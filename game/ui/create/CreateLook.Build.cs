@@ -25,6 +25,7 @@ public sealed partial class CreateLook
             var equip = new EquipApplier(packs, builder) { Palettes = palettes };
             var skin = Skin;
             equip.Apply(visual, md, Gender, Equips(), skin?.Primary, skin?.Secondary);
+            FaceRest.Attach(visual, builder, packs, Gender, equip.FaceItem(visual));      // the face item's rest face (FUN_14166f380)
         }
         catch (Exception ex) { GD.PushWarning("create look: " + ex.Message); }
         return (visual, anim);

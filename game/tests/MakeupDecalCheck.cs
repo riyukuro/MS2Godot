@@ -14,7 +14,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Every makeup item of the data set worn on a starter pc of its gender (EquipApplier.ApplySkinDecal, CEquipment::ApplySkinDecal
 /// @0x1411e6b50): the face skin mesh's material has the decal on, with the item's decal file and the DecalMapTransform of its
-/// record (x, y, angle, scale), and the tint when the item's colour is on; taking the item off takes the decal off; an emotion
+/// record (x, y, angle, scale), and the tint when the item's colour is on (the record's own colours: an undyed one is black; an item the client
+/// made itself, no uid, a shop/package/link preview, takes the palette default, InitColorsFromPalette); taking the item off takes the decal off; an emotion
 /// frame shown while the item goes on or off (FaceTexture) leaves the mesh with the decal state the item gives once it stops,
 /// and so does a texture override (TextureOverrideEffect, a freeze) on the pc meanwhile.
 /// The record's floats are the model's first placement and its &lt;scale value&gt; (the defaults CDecalExtraData vfunc_4 picks
@@ -37,6 +38,8 @@ public partial class MakeupDecalCheck : Node3D
         packs.Exists("Xml", $"itemmodel/{prefix}.xml") ? PackXml.Parse(packs.Read("Xml", $"itemmodel/{prefix}.xml"))
             : Ms2.Formats.World.PerFileTable.ItemModels(packs, prefix);
 
+    static Godot.Vector3 Vec(Rgba c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
+
     static bool On(ShaderMaterial m) => m != null && m.GetShaderParameter(ShaderParam.HasDecal).AsBool();
 
     async System.Threading.Tasks.Task Run(List<string> fails)
@@ -55,7 +58,7 @@ public partial class MakeupDecalCheck : Node3D
             .GroupBy(m => m.Id).Select(g => g.First()).OrderBy(m => m.Id).ToList();
         GD.Print($"makeup decal: {makeup.Count} makeup models");
         if (makeup.Count == 0) { fails.Add("no makeup model in itemmodel 104"); return; }
-        int worn = 0, on = 0, tinted = 0, noFile = 0, carried = 0, overridden = 0;
+        int madeDefault = 0, worn = 0, on = 0, tinted = 0, paletteDefault = 0, noFile = 0, carried = 0, overridden = 0;
         var freeze = new Ms2.Formats.World.EffectTable(packs).Get(Freeze)?.FirstOrDefault(p => p.TypeId == Ms2.Formats.World.EffectSkipTable.TypeTextureOverride);
         if (freeze == null) fails.Add($"{Freeze}: no texture override part");
         foreach (int gender in new[] { 0, 1 })
@@ -67,7 +70,7 @@ public partial class MakeupDecalCheck : Node3D
             var (items, _) = Look.StarterLook.Build(packs, gender, 10, new Dictionary<string, int>(), 0);
             for (int i = 0; i < items.Count; i++) if (items[i].Uid == 0) items[i].Uid = 2001 + i;
             var start = items.Where(i => i.Slot != EquipSlot.FD).ToList();
-            var equip = new EquipApplier(packs, builder);
+            var equip = new EquipApplier(packs, builder) { Palettes = Look.ColorPalettes.Of(packs) };
             equip.Apply(v, md, gender, start);
             ShaderMaterial Skin() => equip.SkinDecalMaterial(v);
             await Frame();
@@ -98,7 +101,34 @@ public partial class MakeupDecalCheck : Node3D
                     if (m.GetShaderParameter(ShaderParam.DecalTex).As<Texture2D>() != tex) fails.Add($"{at}: decal texture is not {decal.Texture}");
                     var t = m.GetShaderParameter(ShaderParam.DecalTransform).AsVector4();
                     if (t != new Vector4(c.X, c.Y, c.Angle, scale)) fails.Add($"{at}: transform {t}, the record's ({c.X}, {c.Y}, {c.Angle}, {scale})");
-                    if (m.GetShaderParameter(ShaderParam.DecalTint).AsBool()) tinted++;
+                    if (m.GetShaderParameter(ShaderParam.DecalTint).AsBool())
+                    {
+                        tinted++;
+                        // the record's colours as they are: an undyed (all zero) record draws black, not the item model's palette default
+                        if (equip.DefaultDyeOf(item) != null) paletteDefault++;
+                        for (int k = 0; k < 3; k++)
+                            if (m.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3() != Godot.Vector3.Zero)
+                                fails.Add($"{at}: undyed record, decal colour {k} is {m.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3()}, not black");
+                        // an item the client made itself (Uid 0: a shop, package or link preview) draws the palette default, black when the item has none
+                        var made = new EquipItem { Id = id, Uid = 0, Slot = EquipSlot.FD, Appearance = item.Appearance };
+                        equip.Reapply(v, start.Append(made).ToList());
+                        var md0 = Skin();
+                        var def = equip.DefaultDyeOf(made);
+                        var wantMade = def is { } d0 ? new[] { Vec(d0.Primary), Vec(d0.Secondary), Vec(d0.Tertiary) } : new[] { Godot.Vector3.Zero, Godot.Vector3.Zero, Godot.Vector3.Zero };
+                        if (def != null) madeDefault++;
+                        for (int k = 0; k < 3; k++)
+                            if ((md0.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3() - wantMade[k]).Length() > 1e-4f)
+                                fails.Add($"{at}: client-made item (no uid), decal colour {k} is {md0.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3()}, not the palette default {wantMade[k]}");
+                        var dyed = new EquipItem { Id = id, Uid = 9002, Slot = EquipSlot.FD, Appearance = item.Appearance,
+                            Color = new EquipColor(new Rgba(R: 0x33, G: 0x66, B: 0x99, A: 0), new Rgba(R: 0x99, G: 0x33, B: 0x66, A: 0), new Rgba(R: 0x66, G: 0x99, B: 0x33, A: 0), -1, 0) };
+                        equip.Reapply(v, start.Append(dyed).ToList());
+                        var md2 = Skin();
+                        var want = new[] { new Godot.Vector3(0x33, 0x66, 0x99), new Godot.Vector3(0x99, 0x33, 0x66), new Godot.Vector3(0x66, 0x99, 0x33) };
+                        for (int k = 0; k < 3; k++)
+                            if ((md2.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3() - want[k] / 255f).Length() > 1e-4f)
+                                fails.Add($"{at}: dyed record, decal colour {k} is {md2.GetShaderParameter(ShaderParam.DecalColor[k]).AsVector3()}, not the record's");
+                        equip.Reapply(v, with);
+                    }
                 }
                 // off again
                 equip.Reapply(v, start);
@@ -136,7 +166,7 @@ public partial class MakeupDecalCheck : Node3D
             v.QueueFree();
             await Frame();
         }
-        GD.Print($"makeup decal: {worn} worn, {on} decals on ({tinted} tinted), {noFile} with no file in the data, {carried} kept across an emotion frame, {overridden} across a texture override");
+        GD.Print($"makeup decal: {worn} worn, {on} decals on ({tinted} tinted, {paletteDefault} of them would have had a palette default colour before, {madeDefault} client-made previews draw it), {noFile} with no file in the data, {carried} kept across an emotion frame, {overridden} across a texture override");
         if (worn == 0) fails.Add("no makeup item worn");
     }
 

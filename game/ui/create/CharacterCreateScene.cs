@@ -339,7 +339,6 @@ public partial class CharacterCreateScene : LobbyFieldScene
     {
         if (create == null) return;
         gender = create.Look.Gender;
-        ClearPreview();
         try
         {
             var (visual, anim) = create.Look.Build(builder);
