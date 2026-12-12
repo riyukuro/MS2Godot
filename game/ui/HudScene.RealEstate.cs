@@ -128,6 +128,8 @@ public partial class HudScene
             ServerTime = MasteryNow,
             ExtensionNoticeDays = () => tables.UgcHomeExtensionNoticeDate,
             SaleWaitingTime = () => tables.UgcHomeSaleWaitingTime,
+            ContractSaleRate = () => live.UgcMapSales.ContractRate,
+            ExtensionSaleRate = () => live.UgcMapSales.ExtensionRate,
             AchieveCompleted = id => live.Achieves.Find(id)?.IsCompleted == true,
             AchieveMaxGrade = id => live.Achieves.DataOf(id)?.MaxGrade,
             TaggedTitle = (id, grade, format) => AchieveTextsFor(live.Achieves).TaggedTitle(id, grade, format),
@@ -180,6 +182,8 @@ public partial class HudScene
             MapText = id => tables.MapName(id) ?? "",     // CAddressTable::GetText = string table 3 (addresstable.cpp:192-196)
             ItemName = tables.ItemName,
             ServerTime = MasteryNow,
+            ContractSaleRate = () => live.UgcMapSales.ContractRate,
+            ExtensionSaleRate = () => live.UgcMapSales.ExtensionRate,
             CloseRealEstate = () => { if (RealEstateOpen) realEstate.Close(); },
             Send = live.SendTalk,
         };

@@ -137,6 +137,10 @@ public partial class LiveSession
     /// <summary>The game event list's lapenshard upgrade sale rates (GameEventSaleLapenshardUpgradeRGB into CGameRule m_f38), the
     /// upgrade page's sale rate; kept across fields, cleared with a new game scene.</summary>
     public readonly Ms2.Ui.LapenshardUpgradeSaleRule LapenshardUpgradeSales = new();
+    /// <summary>The game event list's housing contract and extension sale rates (GameEventUGCMapContractSale /
+    /// GameEventUGCMapExtensionSale into CGameRule m_6b0 / m_6d0), the plot prices' sale rates; kept across fields, cleared with
+    /// a new game scene.</summary>
+    public readonly Ms2.Ui.UgcMapSaleRule UgcMapSales = new();
     /// <summary>The game event list's exchange scroll sale rates (GameEventExchangeScrollSale into
     /// CGameEventValueExchangeScrollSale), the exchange scroll price's discount; kept across fields, cleared with a new game scene.</summary>
     public readonly Ms2.Ui.ExchangeScrollSaleRule ExchangeScrollSales = new();
@@ -1354,6 +1358,7 @@ public partial class LiveSession
         MesoRevivals.Apply(m);
         MasteryReduce.Apply(m);
         LapenshardUpgradeSales.Apply(m);
+        UgcMapSales.Apply(m);
         ExchangeScrollSales.Apply(m);
         EventFieldPopups.Apply(m);
         ShutdownItems.Apply(m);

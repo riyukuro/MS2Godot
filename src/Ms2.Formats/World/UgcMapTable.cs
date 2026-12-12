@@ -95,7 +95,7 @@ public sealed class UgcMapTable
     public int? SellTypeOf(int mapId, int group) => Map(mapId) is { } g && g.TryGetValue(group, out var row) ? row.SellType : null;
 
     /// <summary>
-    /// FUN_1408a09d0 (@0x1408a09d0, ugcmapdata_1.cpp:1-18) and FUN_1408a0b80 (:19-36): the group's contract (or extension) price
+    /// FUN_1408a09d0 (@0x1408a09d0, ugcmapdata_1.cpp:180-199) and FUN_1408a0b80 (:200-219): the group's contract (or extension) price
     /// item and price; a meso or merat item (<paramref name="mesoOrMerat"/>, FUN_14053f8c0 / FUN_14053f940) loses
     /// price * rate / 10000 (CGameRule GetUgcMapContractSaleRate / GetUgcMapExtensionSaleRate). Null without the group, where
     /// the client leaves the item as it was and the price 0.

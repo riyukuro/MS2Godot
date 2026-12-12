@@ -49,7 +49,7 @@ public sealed class RealEstateSellController : UiController, IMessageBoxListener
     public Func<int, string> ItemName = _ => "";
     public Func<int, string> Common = MessageBoxData.Common;
     public Func<long> ServerTime = () => 0;
-    /// <summary>CGameRule GetUgcMapContractSaleRate / GetUgcMapExtensionSaleRate (per 10000); STILL-OPEN as in the plot window: 0.</summary>
+    /// <summary>CGameRule GetUgcMapContractSaleRate / GetUgcMapExtensionSaleRate (per 10000), <see cref="UgcMapSaleRule"/>.</summary>
     public Func<uint> ContractSaleRate = () => 0;
     public Func<uint> ExtensionSaleRate = () => 0;
     /// <summary>CloseDialog(0x4e76).</summary>

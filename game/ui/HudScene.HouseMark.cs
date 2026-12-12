@@ -110,7 +110,7 @@ public partial class HudScene
         foreach (var b in live.Buddies.Buddies)
             if (b.HomeMapId == field && b.HomePlot == group) { buddyHome = true; break; }
         int state = HouseMarkController.AddressStateOf(owner != null, owner != null && owner.OwnerId == live.OwnAccountId, buddyHome);
-        var (item, price) = maps.Price(field, group, false, id => DropPickup.IsMesoId(id) || DropPickup.IsMeratId(id), 0) ?? (0, 0);   // FUN_1408a09d0; the sale rate as in the plot window (STILL-OPEN there)
+        var (item, price) = maps.Price(field, group, false, id => DropPickup.IsMesoId(id) || DropPickup.IsMeratId(id), live.UgcMapSales.ContractRate) ?? (0, 0);   // FUN_1408a09d0 with GetUgcMapContractSaleRate
         string number = AchieveTexts.Group(price);   // FUN_1409404f0
         string priceText, itemText = "";
         if (DropPickup.IsMesoId(item)) priceText = ClientFormat.Format(tables.Common(0x7ec), number);
