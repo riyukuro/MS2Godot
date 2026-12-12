@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Ms2.Net.Packets;
 
@@ -15,8 +16,9 @@ namespace Ms2.Ui;
 /// <item>fe8, the sale states by (plot, block) (SetSaleState @0x1410c7a50, :2255-2265): the state and its value, made on
 /// first use.</item>
 /// </list>
-/// STILL-OPEN: the plot entry's cube set (fd8's value, filled as cubes are made; only the boundary marks below read it) and
-/// the sale sign each mode refreshes (FUN_1410bbcd0, :3160-3183): the sale post entity of the group (ff8) gets its model
+/// fd8's cube set per plot lives with the cubes (<see cref="CubeCellMap"/>'s group keys, which the build cells and the own
+/// plot boundary marks walk).
+/// STILL-OPEN: the sale sign each mode refreshes (FUN_1410bbcd0, :3160-3183): the sale post entity of the group (ff8) gets its model
 /// (0x770e5fc6) from one of three asset properties by the sale state (FUN_1410c7c20, 2 by default: 2 0x2472f50d,
 /// 1 0x811e9044, 4 0x46fed193); the three property names are not resolved from their hashes and field entities have no
 /// run-time model swap here, so the sign keeps its map model.
@@ -102,18 +104,21 @@ public sealed class CubePlots
     }
 
     /// <summary>
-    /// The owner half of FUN_1410c44b0 (@0x1410c44b0, :2553-2580), ResponseCube 5: the plot must be known (fd8) and the pair
-    /// owned, else nothing (false); then RemoveCubeOwner and RemoveOwner (f148 erases the owner id's entry, :1340-1344).
-    /// STILL-OPEN: the sale post entity check (ff8), the plot cube clear of the flag (FUN_1410c2a90) and the own plot boundary
-    /// marks (:2573, FUN_1410ccc00 at :5980: per plot cube of fd8's set, each side cell FUN_1410cba80 finds open gets an
-    /// Eff_Own_Ground_Mark_01 MS2PhysXProp from FUN_1410cbb40 mode 1 at cell + side * 75, z + 150, on a timer) with
-    /// FUN_1410cd440's mark list; not ported (no plot cube set, no prop spawn).
+    /// The owner half of FUN_1410c44b0 (@0x1410c44b0, :2553-2580), ResponseCube 5, in the client's order: the plot must be
+    /// known (fd8), the pair owned and the plot's sale post there (ff8, <paramref name="hasPost"/>, :2566-2568), else nothing
+    /// (false); then <paramref name="beforeRemove"/> with the owner (the own plot boundary marks hide, FUN_1410ccc00(group, 0, 0)
+    /// for the local pc's account, :2570-2574) and RemoveCubeOwner and RemoveOwner (f148 erases the owner id's entry,
+    /// :1340-1344). The caller then rebuilds the build cells (FUN_1410cd440, :2577) and plays the sale effect.
+    /// STILL-OPEN: FUN_1410c2a90 (:1755, run when the packet's flag byte is 0, scenestategame.cpp:9953), the plot cube clear
+    /// through FUN_1410c2610 / FUN_1410c1910 / FUN_1410be0c0; not ported.
     /// </summary>
-    public bool RemoveOwner(int plot, int block)
+    public bool RemoveOwner(int plot, int block, Func<int, bool> hasPost, Action<Owner> beforeRemove = null)
     {
         if (!plots.Contains(plot)) return false;
         var owner = FindOwner(plot, block);
         if (owner == null) return false;
+        if (hasPost?.Invoke(plot) != true) return false;
+        beforeRemove?.Invoke(owner);
         owners.Remove((plot, block));
         ownersById.Remove(owner.OwnerId);
         return true;
@@ -122,7 +127,8 @@ public sealed class CubePlots
     /// <summary>
     /// CubeMapInformationService::SetSaleState (@0x1410c7a50, :2255-2266), ResponseCube 0x16: the pair's record is made when
     /// missing, then its state and value are set. STILL-OPEN: its tail FUN_1410bbcd0, the sale post entity's model by the
-    /// state (properties 0x2472f50d / 0x811e9044 / 0x46fed193 into 0x770e5fc6, :3160-3183), the sale sign of the class doc.
+    /// state (properties 0x2472f50d / 0x811e9044 / 0x46fed193 into 0x770e5fc6, :3160-3183), the sale sign of the class doc;
+    /// every housing MS2SalePost has an empty NifAsset (<see cref="SalePosts"/>), so no post model shows the swap there.
     /// </summary>
     public void SetSaleState(int plot, int block, byte state, long value) => sales[(plot, block)] = (state, value);
 

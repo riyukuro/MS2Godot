@@ -10,9 +10,8 @@ namespace Ms2Godot.Ui;
 /// scene's open list loads it hidden on every field entry (uiservice.cpp:736), and the cube map service's tick shows or hides it
 /// every 200 ms (OnTick's t250, cubemapinformationservice_3.cpp:4846-4849; FUN_1410ca170, :4996-5023).
 /// NotifyChangeGameOptionInput reaches it through <see cref="NotifyGameOptionInput"/>.
-/// STILL-OPEN: FUN_1410ca170's tail (:5024-5060): entering or leaving the outer (m_limits1190) or inner (m_limits1138) plot
-/// box shows or hides the own plot boundary marks (f288, FUN_1410ccc00(group, show, ms), the Eff_Own_Ground_Mark_01 props
-/// of <see cref="CubePlots.RemoveOwner"/>'s doc); not ported.
+/// FUN_1410ca170's tail (:5024-5060), the own plot boundary marks the outer and inner plot boxes show and hide, is the field's
+/// <see cref="Ms2Godot.World.PlotBoundaryMarkDraws"/> tick.
 /// </summary>
 public partial class HudScene
 {

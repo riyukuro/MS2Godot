@@ -539,9 +539,15 @@ public partial class LiveSession
             {
                 var released = ResponseCubePlotRelease.Read(r);
                 if (released.Error != 0) { ShowBuildNotice(released.Error); return; }
-                triggerFieldOf(this)?.PlotMarks?.Released(FieldCubeCells(), released.Plot, released.Block, accountId);   // before the owner goes
-                bool removed = FieldCubeCells()?.Plots.RemoveOwner(released.Plot, released.Block) ?? false;
-                triggerFieldOf(this)?.SaleEffects?.OwnerChanged(released.Plot, removed);   // and after the owner went
+                // FUN_1410c44b0 (:2553-2580): the plot's cubes, its owner and its sale post (ff8) first, then the own marks hide
+                // before the owner goes, the build cells rebuilt (FUN_1410cd440) and the sale effect
+                var plotCells = FieldCubeCells();
+                var field = triggerFieldOf(this);
+                bool removed = plotCells != null && plotCells.Plots.RemoveOwner(released.Plot, released.Block,
+                    plot => field?.SaleEffects?.Posts.Of(plot) != null,
+                    _ => field?.PlotMarks?.Released(plotCells, released.Plot, released.Block, accountId));
+                if (removed) RebuildBuildCells(plotCells);
+                field?.SaleEffects?.OwnerChanged(released.Plot, removed);
                 if (LiveCheck) GD.Print($"live: ResponseCube 5 plot {released.Plot} block {released.Block}{(removed ? ", owner removed" : "")}");
                 return;
             }
