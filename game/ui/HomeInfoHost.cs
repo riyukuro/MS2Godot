@@ -9,8 +9,8 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// The home info dialog's outside (<see cref="IHomeInfoHost"/>) over the live session: the cube map service
 /// (<see cref="Net.LiveSession.CubeMap"/>), the housing state of ResponseCube 0x35 / 0x19, the own bank and doctor calls and the
-/// wallet. Built by HudScene.OpenHomeInfo. The leave runs the HUD's UISystemMenuDialog::LeaveHome. STILL-OPEN: MyPC::FUN_14152feb0(1, 0)
-/// (the craft mode on) is not ported and does nothing.
+/// wallet. Built by HudScene.OpenHomeInfo. The leave runs the HUD's UISystemMenuDialog::LeaveHome. The craft mode on is MyPC::FUN_14152feb0(1, 0)
+/// (<see cref="Net.LiveSession.SendCraftModeEnter"/>, mypc.cpp:4151-4191), as the home menu's.
 /// </summary>
 sealed class HomeInfoHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Func<int, bool> feature, Func<bool> hasPlayer,
     Func<long> walletMeso, Func<long> walletMerat, Func<long> depositMax, Action<int> openDialog, Action<int> toggleDialog,
@@ -39,7 +39,7 @@ sealed class HomeInfoHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Fun
     public void OpenDialog(int uiId) => openDialog(uiId);
     public void ToggleDialog(int uiId) => toggleDialog(uiId);
     public void LeaveHome() => leaveHome();
-    public void EnterCraftMode() { }
+    public void EnterCraftMode() => live.SendCraftModeEnter();
     public void SendCraftModeOff() => live.SendCraftModeOff();
     public void CallBank() => live.CallHomeBank(Ms2.Ui.HomeConvenient.KindBank);
     public void CallDoctor() => live.CallHomeDoctor();
