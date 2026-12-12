@@ -163,8 +163,38 @@ public partial class HudScene
         return true;
     }
 
+    /// <summary>The first sale sign mark showing the sale icon (IconType 0) whose plot group asks no trophy: its button click;
+    /// the group, or 0 without such a mark.</summary>
+    internal int HouseMarkBuyClickScripted()
+    {
+        if (houseMark == null || Net.LiveSession.Instance is not { FieldId: int f } live) return 0;
+        var maps = live.UgcMaps();
+        foreach (var m in houseMark.Marks.Values)
+        {
+            if (m.IconType != 0 || maps?.GroupOf(f, m.Group) is not { TrophyId: 0 }) continue;
+            houseMark.Click(m);
+            return m.Group;
+        }
+        return 0;
+    }
+
+    /// <summary>The plot window's (0x4e76) movie callback as its buttons call it; false when the window is not open.</summary>
+    internal bool RealEstateCallScripted(string name) => RealEstateOpen && realEstate.OnCallback(name, Array.Empty<object>());
+
+    /// <summary>The game menu's OnContract (the plot window on the own plot).</summary>
+    internal void RealEstateOwnOpenScripted() { if (!RealEstateOpen) OnGameMenuContract(); }
+
+    internal bool RealEstateSellIsOpen => RealEstateSellOpen;
+
+    /// <summary>The forfeit window's (0x4e82) movie callback as its buttons call it; false when the window is not open.</summary>
+    internal bool RealEstateSellCallScripted(string name) => RealEstateSellOpen && realEstateSell.OnCallback(name, Array.Empty<object>());
+
+    /// <summary>The own character's name, the forfeit window's confirm text.</summary>
+    internal string PlayerNameNow => hudModel.HasLocalPlayer ? hudModel.Player.Name ?? "" : "";
+
     internal void HomeConfigCloseScripted()
     {
+        if (RealEstateSellOpen) realEstateSell.Close();
         if (CubeNoticeOpen) cubeNotice.Close();
         if (UgcPortalOpen) ugcPortal.Close();
         if (RealEstateOpen) realEstate.Close();

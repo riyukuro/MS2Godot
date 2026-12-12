@@ -22,7 +22,9 @@ namespace Ms2Godot.Net;
 /// the maid's talk opened; homeresizeleave the blueprint designer move (plot mode 3 opens the size panel) and the return, whose
 /// field unload closes the panel; homefurndestroy destroys the first furnishing storage stack (FurnishingStorage 6); homepoint the housing
 /// point window the entry opens; homeconfig:&lt;cube item&gt; a notice or portal cube placed, configured through its dialog and removed;
-/// homecamera the UGC camera's shutter and saved snapshot; homemark a sale sign mark's click and the plot window it opens.
+/// homecamera the UGC camera's shutter and saved snapshot; homemark a sale sign mark's click and the plot window it opens;
+/// homebuy a sale mark (no trophy), the plot window's contract and the terms box agreed (RequestCube 2), the bought plot on the
+/// own home; homesell the own plot's window from the game menu, its forfeit window and the name confirm (RequestCube 6).
 /// </summary>
 public partial class LiveSession
 {
@@ -443,6 +445,57 @@ public partial class LiveSession
                     GD.Print($"live: house mark: marks {marks}, plot window open {hud.RealEstateIsOpen}");
                     shot("home_mark_plot.png");
                     check("house mark: the click opened the plot window", hud.RealEstateIsOpen);
+                    hud.HomeConfigCloseScripted();
+                    await frames(30);
+                    return true;
+                }
+                case "homebuy":              // a field with sale posts: a sale mark with no trophy, the plot window's contract and its terms box agreed
+                {
+                    await until(() => hud.HouseMarkCount > 0, 60 * 10);
+                    await frames(60);
+                    int group = hud.HouseMarkBuyClickScripted();
+                    check($"home buy: a sale mark with no trophy (group {group})", group != 0);
+                    if (group == 0) return true;
+                    await until(() => hud.RealEstateIsOpen, 60 * 6);
+                    await frames(60);
+                    hud.RealEstateCallScripted("OnContract");
+                    await until(() => hud.MessageBoxNow != "none", 60 * 3);
+                    GD.Print($"live: home buy: group {group} box {hud.MessageBoxNow}");
+                    shot("home_buy_terms.png");
+                    hud.MessageBoxClickScripted(0, "terms,checkbox0:true", "terms");
+                    await until(() => Home?.Info is { } bi && (bi.Field20 != 0 || bi.Field24 != 0), 60 * 10);
+                    await frames(90);
+                    var hi = Home?.Info;
+                    GD.Print($"live: home buy: group {group} field {fieldEntry.Current?.MapId ?? 0} home {hi?.Field20}/{hi?.Field24} box {hud.MessageBoxNow}");
+                    shot("home_buy_done.png");
+                    check("home buy: the own home has the bought plot (Field20 map, Field24 group)",
+                        hi != null && hi.Field20 == (fieldEntry.Current?.MapId ?? 0) && hi.Field24 == group);
+                    hud.MessageBoxClickScripted(0, null);
+                    hud.HomeConfigCloseScripted();
+                    await frames(30);
+                    return true;
+                }
+                case "homesell":             // on the own plot's field: the plot window (game menu OnContract), its sell window, the name confirm
+                {
+                    var before = Home?.Info;
+                    check("home sell: the own home had a plot", before != null && (before.Field20 != 0 || before.Field24 != 0));
+                    hud.RealEstateOwnOpenScripted();
+                    await until(() => hud.RealEstateIsOpen, 60 * 6);
+                    check("home sell: the plot window opened", hud.RealEstateIsOpen);
+                    hud.RealEstateCallScripted("onSell");
+                    await until(() => hud.RealEstateSellIsOpen, 60 * 6);
+                    check("home sell: the sell window opened", hud.RealEstateSellIsOpen);
+                    await frames(60);
+                    hud.RealEstateSellCallScripted("onConfirm");
+                    await until(() => hud.MessageBoxNow != "none", 60 * 3);
+                    shot("home_sell_confirm.png");
+                    hud.MessageBoxClickScripted(0, $"{Ms2.Ui.Hud.RealEstateSellController.ConfirmTag},{hud.PlayerNameNow}");
+                    await until(() => Home?.Info is { Field20: 0, Field24: 0 }, 60 * 10);
+                    await frames(60);
+                    var si = Home?.Info;
+                    GD.Print($"live: home sell: home {si?.Field20}/{si?.Field24} sell window {hud.RealEstateSellIsOpen} plot window {hud.RealEstateIsOpen}");
+                    check("home sell: the forfeit took the plot off the own home", si is { Field20: 0, Field24: 0 });
+                    hud.MessageBoxClickScripted(0, null);
                     hud.HomeConfigCloseScripted();
                     await frames(30);
                     return true;
