@@ -48,14 +48,16 @@ public sealed record RequestLoadUgcMap(int Portal) : IOutPacket {
 public sealed record LoadUgcMap(int Mode, int MapId, UgcMapHome Home)
 {
     /// <summary>The packet; <paramref name="accountId"/> is the client's DAT_143ab2820 (OnLoginResult's id,
-    /// uiserverlistdialog.cpp:617): only the owner's own house carries its designs and blueprints (:2220).</summary>
+    /// uiserverlistdialog.cpp:617): only the owner's own house carries its designs and blueprints (:2220). Another account's
+    /// house is read up to its permissions and the rest is left unread, as the client leaves it (:2219-2240 reads nothing
+    /// more for it); a server that writes the layout counts for a visitor too still loads the house.</summary>
     public static LoadUgcMap Read(ByteReader r, long accountId)
     {
         int mode = r.ReadInt();
         int map = r.ReadInt();
         bool hasInfo = r.ReadByte() != 0;
         var home = hasInfo ? UgcMapHome.Read(r, accountId) : null;
-        r.ExpectEnd("LoadUgcMap");
+        if (home == null || home.Owner == accountId) r.ExpectEnd("LoadUgcMap");
         return new LoadUgcMap(mode, map, home);
     }
 }
