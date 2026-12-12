@@ -13,7 +13,10 @@ namespace Ms2Godot;
 ///     mad x, 1 / (x + gfBrightPassOffset), r0), so a glow-mapped object blooms in its own colour;
 ///  3. two 15-tap Gaussian blurs (deviation 3, every weight doubled), horizontal then vertical, point sampled, 8-bit targets; both
 ///     step by 1 / quarter width, so the vertical step is a fraction of a texel on a wide screen;
-///  4. final: scene + bloomscale * bloom.
+///  4. final: scene + bloomscale * bloom; on a path traced frame (<see cref="Traced"/>) the sum is taken before the camera's
+///     curve (<see cref="PtTone.AddBeforeCurve"/>, <see cref="PtTone.AddGlsl"/>): the bright pass still reads the curved
+///     frame, so the threshold works on display values as the client's does, and the bloom goes under the curve where it
+///     is added.
 /// The doubled weights make each blur pass gain about 2, so a lit floor gains ~15-20% overall.
 /// The field's colour buffer holds gamma values as the client's target does (field_lit.gdshader), so the passes read it
 /// as it is, and the final pass converts the sum to linear once, for Godot's linear -> sRGB output. Threshold, offset and
@@ -46,6 +49,10 @@ public partial class Ms2Bloom : CompositorEffect
     /// <summary>Only the gamma -> linear conversion, no bloom (BloomRenderStep, step 3, inactive: applyeffect.cpp:488). Read on
     /// the render thread; the option dialog's HDR switch (Field.ApplyHdr) changes it while the field runs.</summary>
     public volatile bool ConvertOnly;
+    /// <summary>The frame is path traced (PtEncode ran the camera's curve on it): the final pass adds the bloom before that
+    /// curve (PtTone.AddBeforeCurve) instead of to the 8-bit scene. Set by the path tracing driver (Field.Pt.cs) on the
+    /// main thread, read on the render thread.</summary>
+    public volatile bool Traced;
     /// <summary>The depth of field step (advancedEffect); set by the field when it sets up, read on the render thread.</summary>
     public volatile bool Dof;
     /// <summary>The camera's effect state: its DofNear / DofFar are the range the step reads (gfRange, gfNearZ).</summary>
@@ -103,10 +110,19 @@ public partial class Ms2Bloom : CompositorEffect
     Rid sampler, point, bright, blurH, blurV, black, outlineV, dofA, dofB, dofMaskA, dofMaskB, sceneCopy;
     Vector2I quarter, outlineSize, dofSize, copySize;
     // the push constants, filled per pass on the render thread: step_uv, threshold, offset, scale, glow_scale, then the depth
-    // of field's near, far and the camera's z planes and orthogonal flag
+    // of field's near, far and the camera's z planes and orthogonal flag, then 1 on a path traced frame (Traced)
     readonly float[] pcValues = new float[12];
     readonly byte[] pcBytes = new byte[48];
     float dofNear, dofFar, zNear, zFar, ortho;
+
+    /// <summary>The camera's curve parameters (PtTone.Curve) for the final pass under path tracing.</summary>
+    static readonly string CurveDefine = CurveDefines();
+    static string CurveDefines()
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        var (contrast, toeA, slope, w) = PtTone.Curve();
+        return $"#define PT_CURVE {contrast.ToString("R", c)}, {toeA.ToString("R", c)}, {slope.ToString("R", c)}, {w.ToString("R", c)}\n";
+    }
 
     /// <summary>The DoF weights and constants for the shaders, from <see cref="Ms2.Formats.Options.DepthOfField"/>.</summary>
     static string DofDefines()
@@ -122,7 +138,7 @@ public partial class Ms2Bloom : CompositorEffect
     const string Code = @"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(push_constant, std430) uniform Params { vec2 step_uv; float threshold; float offset; float scale; float glow_scale;
-	float dof_near; float dof_far; float z_near; float z_far; float ortho; float pad; } pc;
+	float dof_near; float dof_far; float z_near; float z_far; float ortho; float traced; } pc;
 
 vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 
@@ -289,7 +305,7 @@ vec3 outline(vec3 s, vec2 uv) {
 #if MODE == 2
 layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
 layout(set = 0, binding = 1) uniform sampler2D bloom;
-#ifdef SHIMMER
+" + PtTone.Glsl + PtTone.InverseGlsl + PtTone.AddGlsl + @"#ifdef SHIMMER
 // The bloom final pixel shader with the shimmer (the client's final ps, postprocessing.fxo HeatShimmer): s0 the scene and
 // s2 texture 6 point-sampled, s1 the bloom linear; g_fPerturbationMultiplier 0.01, g_fShimmerBrightness 1:
 //   s = s2(uv); uv2 = uv + (2 s.rg - 1) * 0.01; bent = s and s2(uv2) both off (0.5, 0.5) by more than 0.03 in r or g
@@ -312,9 +328,9 @@ void main() {
 	bool bent = moved(s) && moved(q8(texture(shimmer, uv2).rgb));
 	vec2 bu = bent ? uv2 : uv;
 	vec3 base = bent ? imageLoad(scopy, clamp(ivec2(floor(bu * vec2(size))), ivec2(0), size - 1)).rgb : c.rgb;
-	vec3 g = (min(base, vec3(1.0)) + pc.scale * texture(bloom, bu).rgb) * (1.0 + s.b);
+	vec3 g = add_bloom(min(base, vec3(1.0)), pc.scale * texture(bloom, bu).rgb) * (1.0 + s.b);
 #else
-	vec3 g = min(c.rgb, vec3(1.0)) + pc.scale * texture(bloom, uv).rgb;
+	vec3 g = add_bloom(min(c.rgb, vec3(1.0)), pc.scale * texture(bloom, uv).rgb);
 #endif
 #ifdef DOF_OUT
 	imageStore(scene, p, vec4(min(g, vec3(1.0)), c.a));   // the 8-bit scene the depth of field reads
@@ -411,7 +427,7 @@ void main() {
         var spirv = rd.ShaderCompileSpirVFromSource(new RDShaderSource
         {
             Language = RenderingDevice.ShaderLanguage.Glsl,
-            SourceCompute = "#version 450\n" + $"#define MODE {ModeDefines[m]}\n" + dof + Code,
+            SourceCompute = "#version 450\n" + $"#define MODE {ModeDefines[m]}\n" + dof + CurveDefine + Code,
         });
         if (!string.IsNullOrEmpty(spirv.CompileErrorCompute))
         {
@@ -651,7 +667,7 @@ void main() {
         var set = UniformSet(new SetKey(mode, a, b, c, d, e, f, g));
         var pc = pcValues;   // render thread only: reused, no array a pass
         pc[0] = step.X; pc[1] = step.Y; pc[2] = Threshold; pc[3] = Offset; pc[4] = BloomScale; pc[5] = GlowScale;
-        pc[6] = dofNear; pc[7] = dofFar; pc[8] = zNear; pc[9] = zFar; pc[10] = ortho;
+        pc[6] = dofNear; pc[7] = dofFar; pc[8] = zNear; pc[9] = zFar; pc[10] = ortho; pc[11] = Traced ? 1f : 0f;
         var bytes = pcBytes;
         Buffer.BlockCopy(pc, 0, bytes, 0, bytes.Length);
         long list = rd.ComputeListBegin();

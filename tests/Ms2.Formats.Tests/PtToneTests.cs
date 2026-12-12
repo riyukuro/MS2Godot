@@ -140,4 +140,77 @@ public class PtToneTests
         Assert.That(PtTone.Exposure(float.NaN), Is.EqualTo(1f));
         Assert.That(PtTone.Exposure(1e-3f), Is.InRange(PtTone.MinExposure, PtTone.MaxExposure), "a near black field: the toe's own slope");
     }
+
+    /// <summary>The curve solved for its input (the bloom's add under path tracing finds the traced value with it): worked
+    /// out in double precision from the curve's own parameters, and the curve takes each answer back.</summary>
+    [TestCase(0.05f, 0.0519945f)]
+    [TestCase(0.18f, 0.18f)]
+    [TestCase(0.5f, 0.734830f)]
+    [TestCase(0.9f, 5.62601f)]
+    [TestCase(0.99f, 14.4747f)]
+    public void UncurveSolvesTheCurve(float y, float x)
+    {
+        Assert.That(PtTone.Uncurve(y), Is.EqualTo(x).Within(x * 2e-4f));
+        Assert.That(PtTone.Grey(PtTone.Uncurve(y)), Is.EqualTo(y).Within(1e-5f));
+        Assert.That(PtTone.Uncurve(1f), Is.LessThan(PtTone.White * 1.01f), "white clamps to just under the curve's white");
+    }
+
+    /// <summary>The bloom added before the curve on a grey value, worked out in double precision: a lamp core at 0.9 with
+    /// 0.3 of bloom rolls off to 0.933 under the shoulder (the raster add clips it to 1), a mid value gains less than the
+    /// raster's plain add, and no bloom leaves the value.</summary>
+    [TestCase(0.9f, 0.3f, 0.933060f)]
+    [TestCase(0.97f, 0.5f, 0.988327f)]
+    [TestCase(0.5f, 0.1f, 0.580208f)]
+    [TestCase(0.2f, 0.05f, 0.253818f)]
+    [TestCase(0.6f, 0f, 0.6f)]
+    public void BloomBeforeTheCurveRollsOff(float encoded, float bloom, float expected)
+    {
+        Assert.That(PtTone.AddBeforeCurve(encoded, bloom), Is.EqualTo(expected).Within(2e-4f));
+    }
+
+    /// <summary>The shader's inverse matrices undo Godot's AgX inset and outset (tonemap.glsl at the 4.8 tag, the
+    /// values in <see cref="PtTone.Glsl"/>), column by column as GLSL reads them.</summary>
+    [Test]
+    public void InverseMatricesUndoTheInsetAndOutset()
+    {
+        double[] inset = { 0.544814746488245, 0.140416948464053, 0.0888104196149096, 0.373787398372697, 0.754137554567394,
+            0.178871756420858, 0.0813978551390581, 0.105445496968552, 0.732317823964232 };
+        double[] outset = { 1.96488741169489, -0.299313364904742, -0.164352742528393, -0.855988495690215, 1.32639796461980,
+            -0.238183969428088, -0.108898916004672, -0.0270845997150571, 1.40253671195648 };
+        double[] insetInv = { 2.11447339468633, -0.3705042684740934, -0.1659313978259856, -1.0273784699880248,
+            1.5529261843707014, -0.2547155279624588, -0.08709492469830649, -0.18242191589660633, 1.4206469257884449 };
+        double[] outsetInv = { 0.5707745178532908, 0.1306190070366902, 0.08906698119795099, 0.3776159222958601,
+            0.8429606366341003, 0.18740466521564192, 0.051609559850847045, 0.026420356329208382, 0.7235283535864075 };
+        foreach (var (m, inv) in new[] { (inset, insetInv), (outset, outsetInv) })
+            for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 3; c++)
+                {
+                    double v = 0;
+                    for (int k = 0; k < 3; k++) v += m[k * 3 + r] * inv[c * 3 + k];   // column-major: m[col * 3 + row]
+                    Assert.That(v, Is.EqualTo(r == c ? 1.0 : 0.0).Within(1e-9), $"({r}, {c})");
+                }
+        foreach (var v in insetInv) Assert.That(PtTone.InverseGlsl, Does.Contain(v.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+        foreach (var v in outsetInv) Assert.That(PtTone.InverseGlsl, Does.Contain(v.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.That(PtTone.Glsl, Does.Contain("0.544814746488245").And.Contain("1.96488741169489"));
+    }
+
+    /// <summary>The shader's inverse solves the curve as <see cref="PtTone.Uncurve"/> does, and Ms2Bloom's add is
+    /// <see cref="PtTone.AddBeforeCurve"/> on traced frames and the client's add otherwise (the GLSL the C# mirrors
+    /// stand for).</summary>
+    [Test]
+    public void ShaderIsTheUncurveAndTheAdd()
+    {
+        string i = PtTone.InverseGlsl;
+        Assert.That(i, Does.Contain("y = clamp(outset_inv * y, vec3(0.0), vec3(0.999999));"), "outset undone, clamped under white");
+        Assert.That(i, Does.Contain("vec3 t = pow(toe_a * y / (1.0 - y), vec3(1.0 / contrast));"), "the toe solved");
+        Assert.That(i, Does.Contain("vec3 u = y - 0.18;"), "the crossover");
+        Assert.That(i, Does.Contain("vec3 q = slope * (1.0 - u / 0.82);"), "the shoulder's linear term");
+        Assert.That(i, Does.Contain("vec3 s = 2.0 * u / (q + sqrt(q * q + 4.0 * slope * u / w)) + 0.18;"), "the shoulder's root");
+        Assert.That(i, Does.Contain("return inset_inv * mix(s, t, lessThan(y, vec3(0.18)));"), "toe below the crossover, inset undone");
+        string a = PtTone.AddGlsl;
+        Assert.That(a, Does.Contain("vec3 curve_srgb(vec3 e) { return to_srgb(agx(to_linear(e), PT_CURVE)); }"), "the camera's curve on an encode");
+        Assert.That(a, Does.Contain("if (pc.traced < 0.5) return s + b;"), "the raster add");
+        Assert.That(a, Does.Contain("vec3 e = to_srgb(agx_inverse(to_linear(s), PT_CURVE));"), "the traced value under the curve");
+        Assert.That(a, Does.Contain("return s + curve_srgb(e + b) - curve_srgb(e);"), "the curve's change kept");
+    }
 }
