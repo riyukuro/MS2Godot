@@ -10,8 +10,9 @@ namespace Ms2Godot.Ui;
 /// The Mushking skin window's preview on the window avatar (<see cref="AvatarSkinPreview"/> keeps the client's order):
 /// <list type="bullet">
 /// <item>Tail: the PC's default tail object (TailEffectDefaultID 101, made by the PC ctor) asked for 3 links of the skin's
-/// tail row (SetTailEffect), its links in the window's own effect layer (<see cref="WindowEffects"/>), moved each frame
-/// behind the avatar's root as a field PC's are (PC::Update's tail loop, <see cref="TailEffectChain"/>). A pick that names a
+/// tail row (SetTailEffect), played by the window's own effect layer (<see cref="WindowEffects"/>). The avatar is an AvatarPC
+/// (class 0x6200044), so its link nodes hang under the avatar's root, placed behind it once, and ride with it without ever
+/// following (taileffectobject.cpp:166-169, :295; <see cref="TailEffectChain.OwnerRooted"/>). A pick that names a
 /// row first removes them (FUN_141663ea0).</item>
 /// <item>Turn reset (vfunc_20): the turned object's root rotation back to none (the mount while riding, else the avatar),
 /// its place kept; the window's angles stay, so the next drag turns from them again.</item>
@@ -85,8 +86,8 @@ public sealed partial class AvatarView
             // the PC ctor makes the tail object only when the default row is there (pc.cpp:734-737)
             if (tails.Find(AvatarSkinPreview.DefaultTail) is not { } row) return;
             // kind 0: a link's request leaves the kind at 0, only the actor is the owner (taileffectobject.cpp:177-182)
-            tailLinks = new PcTails(EffectLayer(), TailEffectTable.Empty);
-            tail = new TailEffectChain(tailLinks, row);
+            tailLinks = new PcTails(EffectLayer(), TailEffectTable.Empty, copy);
+            tail = new TailEffectChain(tailLinks, row, ownerRooted: true);     // AvatarPC: GetClassID() == 0x6200044
         }
         tail.SetCount(AvatarSkinPreview.TailLinks);
         tail.SetData(tails.Find(tailId), TailOwnerNow());
@@ -200,6 +201,7 @@ public sealed partial class AvatarView
     void ReapplySkinPreview()
     {
         if (skin == null || copy == null) return;
+        tailLinks?.MoveOwnerRoot(copy);
         if (mount != null) ApplyRider();
         else if (skin.Gliding != null) ApplyGlide();
     }
