@@ -317,17 +317,27 @@ public class LampGridTests
             "lampTable.SetPixel(i, 2, new Color(now.V0, now.Vx, now.Vy, now.Vz));",
         })
             Assert.That(lights, Does.Contain(FieldLightShaderMirrorTests.Flat(line)), line);
+        // the game builds each lens's sight from that lens's own light place, against the model's unlit parts (raster only)
+        string builder = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "FieldBuilder.cs"));
+        foreach (var line in new[]
+        {
+            "var occ = traced ? null : Occluders(me, xf, lightPart);",
+            "var lensAt = NightLamps.GlowCycle.Lens(Triangles(m, w), new Vec3(c.X, c.Y, c.Z), lensSize,",
+            "Sight = occ == null ? null : LampGrid.Sight(lensAt, occ)",
+        })
+            Assert.That(builder, Does.Contain(FieldLightShaderMirrorTests.Flat(line)), line);
     }
 
     /// <summary>Where a cycling object's lit part's light stands (<see cref="NightLamps.GlowCycle.Lens"/>): a closed part (a
-    /// cube at the model's centre, its normals cancelling) keeps it at its centre; an open lens pushes it out past its
+    /// cube off the housing, its normals cancelling) keeps it at its centre; an open lens pushes it out past its
     /// surface, away from the housing.</summary>
     [Test]
     public void AClosedLitPartKeepsItsLightAtItsCentre()
     {
         var centre = new Vec3(50, 20, 300);
         var cube = Box(40, 10, 290, 60, 30, 310);
-        Assert.That(NightLamps.GlowCycle.Lens(cube, centre, 10f, centre, out bool open), Is.EqualTo(centre));
+        // the housing off the part's centre (+y): a push away from it would move the light to y = 0
+        Assert.That(NightLamps.GlowCycle.Lens(cube, centre, 10f, new Vec3(50, 100, 300), out bool open), Is.EqualTo(centre));
         Assert.That(open, Is.False, "closed");
         // the cube's front face alone (facing -y), the housing behind it (+y): pushed out to the front by the face plus the size
         var lens = new List<float>();
