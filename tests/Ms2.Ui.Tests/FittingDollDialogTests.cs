@@ -217,6 +217,11 @@ public class FittingDollDialogTests
         Assert.That(doll.Worn[(byte)EquipSlot.CL].Id, Is.EqualTo(11400001));
         Assert.That(store.FindNearest(new System.Numerics.Vector3(150, 200, 0)), Is.SameAs(doll));
         Assert.That(store.FindNearest(new System.Numerics.Vector3(900, 200, 0)), Is.Null);
+        // the reach is FunctionCubeDistance (135 by default, 125 in the table): a doll one cell (150) away is out of reach, so a
+        // portal the pc stands in stays the current action (the home OX stadium portal beside a doll)
+        Assert.That(store.FindNearest(new System.Numerics.Vector3(100, 350, 0)), Is.Null);
+        Assert.That(store.FindNearest(new System.Numerics.Vector3(100, 330, 0), 125f), Is.Null);
+        Assert.That(store.FindNearest(new System.Numerics.Vector3(100, 330, 0)), Is.SameAs(doll));
         Assert.That(FittingDollStore.ActionCaption("Open", "Mannequin"), Is.EqualTo("Open - Mannequin"));
 
         // ActionKeyPoll priority: functionCube (1) > interact (4..0x12) > fittingDoll (0xe) > portal (0x13) > talk (0x14)
