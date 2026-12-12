@@ -5025,12 +5025,13 @@ public partial class LiveSession : Node
                 await Frames(8);
                 Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = pp, GlobalPosition = pp });
                 await Frames(2);
+                int curDown = Ms2Godot.Ui.MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
                 var pm = pp + new Vector2(100, 0);
                 Input.ParseInputEvent(new InputEventMouseMotion { Position = pm, GlobalPosition = pm, Relative = new Vector2(100, 0) });
                 await Frames(4);
                 Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = pm, GlobalPosition = pm });
                 await Frames(4);
-                GD.Print($"live: {prefix}press over the panel at {pp}, 100 px drag: yaw {y0:F2} -> {Yaw():F2}");
+                GD.Print($"live: {prefix}press over the panel at {pp}, 100 px drag: yaw {y0:F2} -> {Yaw():F2}, cursor type while pressed {curDown} (client: plain hand, no turn)");
             }
             var at = open ?? new Vector2(500, 400);
             Pointer(at);
