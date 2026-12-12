@@ -1875,9 +1875,9 @@
       "worst": 50
     },
     "open.options.install.jit_methods": {
-      "min": 51,
-      "max": 52,
-      "limit": 61
+      "min": 47,
+      "max": 48,
+      "limit": 57
     },
     "open.options.install.jit_ms": {
       "median": 3.376,
@@ -2010,9 +2010,9 @@
       "worst": 52
     },
     "open.options.session.jit_methods": {
-      "min": 51,
-      "max": 52,
-      "limit": 61
+      "min": 47,
+      "max": 48,
+      "limit": 57
     },
     "open.options.session.jit_ms": {
       "median": 3.346,
