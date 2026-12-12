@@ -5058,15 +5058,45 @@ public partial class LiveSession : Node
             for (int x = 10; x <= 460; x += 10)
             {
                 var p = at + new Vector2(x, 0);
+                Input.WarpMouse(p);   // the UI's over-UI flag samples the viewport mouse, which a parsed event alone does not move
                 Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = new Vector2(10, 0) });
                 await Frames(2);
                 if (x % 100 == 0) { Shot($"turn_{x:D3}.png"); GD.Print($"live: {prefix}turn {x} px yaw {Yaw():F2}"); }
             }
-            var end = at + new Vector2(460, 0);
+            // the client's release is 60 px from the press, on the scene (sweeps charselect/charcreate): release at that point
+            var end = at + new Vector2(60, 0);
+            Pointer(end);
+            await Frames(4);
+            bool endOverUi = Ui.As3View.AnyMouseOverUi(flow.GetViewport());
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = end, GlobalPosition = end });
             await Frames(30);
             Shot("turn_released.png");
-            GD.Print($"live: {prefix}turn released yaw {Yaw():F2}, cursor type {Cur()}");
+            GD.Print($"live: {prefix}turn released at {end} (over UI {endOverUi}) yaw {Yaw():F2}, cursor type {Cur()}");
+            // a right release over the dialog panel: the client returns before ChangeType(0) (vfunc_35, the gate) and keeps the rotate arrow
+            if (panel is { } rp)
+            {
+                Pointer(at);
+                await Frames(8);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
+                await Frames(2);
+                float yd = Yaw();
+                Input.WarpMouse(rp);
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = rp, GlobalPosition = rp, Relative = rp - at });
+                await Frames(8);
+                Shot("turn_overpanel.png");
+                int curOn = Cur();
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = rp, GlobalPosition = rp });
+                await Frames(30);
+                Shot("turn_overpanel_released.png");
+                GD.Print($"live: {prefix}press on the scene, release over the panel at {rp}: cursor type before the release {curOn}, after {Cur()}, yaw {yd:F2} -> {Yaw():F2}");
+                Pointer(at);   // reset: a right click on the scene ends any stuck drag and sends the hand
+                await Frames(8);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
+                await Frames(2);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = at, GlobalPosition = at });
+                await Frames(4);
+                GD.Print($"live: {prefix}after the reset click on the scene: cursor type {Cur()}");
+            }
         }
         string turnShots = TestHooks.Env(Hook.LIVE_TURN);
         string newName = TestHooks.Env(Hook.LIVE_CREATE);   // create this character first (slice 6), then enter with it
