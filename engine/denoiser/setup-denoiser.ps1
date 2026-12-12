@@ -70,11 +70,12 @@ if ($Uninstall) {
         exit 0
     }
     foreach ($f in Get-Content -LiteralPath $manifest -Encoding UTF8) {
-        if ($f -and (Test-Path -PathType Leaf -LiteralPath $f)) {
-            Remove-Item -LiteralPath $f -Force; Write-Output "removed $f"
-            $dd = Split-Path -Parent $f
-            if (-not (Get-ChildItem -Force -LiteralPath $dd)) { Remove-Item -LiteralPath $dd; Write-Output "removed $dd" }
-        }
+        if (-not $f) { continue }
+        # "$f.tmp" is the half-written copy a Ctrl-C during the install can leave beside the target
+        if (Test-Path -PathType Leaf -LiteralPath "$f.tmp") { Remove-Item -LiteralPath "$f.tmp" -Force; Write-Output "removed $f.tmp" }
+        if (Test-Path -PathType Leaf -LiteralPath $f) { Remove-Item -LiteralPath $f -Force; Write-Output "removed $f" }
+        $dd = Split-Path -Parent $f
+        if ((Test-Path -PathType Container -LiteralPath $dd) -and -not (Get-ChildItem -Force -LiteralPath $dd)) { Remove-Item -LiteralPath $dd; Write-Output "removed $dd" }
     }
     if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $work -Recurse -Force; Write-Output "removed $work" }
     Write-Output "Uninstalled. The plugin's own log folder in the game's user folder (denoiser) is left alone; delete it if you like."

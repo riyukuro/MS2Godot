@@ -224,6 +224,25 @@ class SetupScript(Fixture):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue((empty / "denoiser" / "pt_denoiser.so").exists())
 
+    def test_any_dir_override_is_exactly_1(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        for v in ("yes", "0", "true"):
+            r = self.run_script("--accept-nvidia-licence", "--game-dir", str(empty), extra_env={"MS2_SETUP_ANY_DIR": v})
+            self.assertEqual(r.returncode, 1, v)
+            self.assertIn("no MS2Godot.x86_64", r.stderr)
+        self.assertFalse((empty / "denoiser").exists())
+
+    def test_uninstall_removes_a_half_written_copy_left_by_an_interrupted_install(self):
+        self.assertEqual(self.run_script("--accept-nvidia-licence").returncode, 0)
+        den = self.game / "denoiser"
+        (den / "pt_denoiser.so").unlink()
+        (den / "pt_denoiser.so.tmp").write_text("half")   # what a Ctrl-C in the middle of a copy leaves
+        r = self.run_script("--uninstall")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(den.exists())
+        self.assertFalse(self.data.exists())
+
     def test_uninstall_does_not_need_the_game_folder(self):
         other = self.tmp / "game2"
         other.mkdir()
@@ -467,6 +486,16 @@ class PowerShellScript(Fixture):
         shutil.rmtree(gone)
         r = self.run_ps("-Uninstall", game=gone)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(self.data.exists())
+
+    def test_uninstall_removes_a_half_written_copy_left_by_an_interrupted_install(self):
+        self.assertEqual(self.run_ps("-AcceptNvidiaLicence").returncode, 0)
+        den = self.game / "denoiser"
+        (den / "pt_denoiser.dll").unlink()
+        (den / "pt_denoiser.dll.tmp").write_text("half")   # what a Ctrl-C in the middle of a copy leaves
+        r = self.run_ps("-Uninstall")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(den.exists())
         self.assertFalse(self.data.exists())
 
     def test_uninstall_after_a_refused_licence_removes_the_download_folder(self):

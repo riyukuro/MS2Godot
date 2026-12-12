@@ -70,7 +70,10 @@ if [ "$uninstall" = 1 ]; then
     fi
     while IFS= read -r f; do
         [ -n "$f" ] || continue
-        if [ -f "$f" ]; then rm -f -- "$f" && echo "removed $f"; rmdir -- "$(dirname "$f")" 2>/dev/null && echo "removed $(dirname "$f")"; fi
+        # "$f.tmp" is the half-written copy a Ctrl-C during the install can leave beside the target
+        if [ -f "$f.tmp" ]; then rm -f -- "$f.tmp" && echo "removed $f.tmp"; fi
+        if [ -f "$f" ]; then rm -f -- "$f" && echo "removed $f"; fi
+        rmdir -- "$(dirname "$f")" 2>/dev/null && echo "removed $(dirname "$f")"
     done < "$manifest"
     # the download and build folder: only when it is the folder this script made (it holds the manifest and a marker)
     if [ -f "$work/.made-by-setup-denoiser" ]; then
@@ -83,11 +86,11 @@ fi
 # --- the game folder (not needed to uninstall) ----------------------------------------------------------------------
 if [ -z "$game_dir" ]; then
     game_dir=$(cd "$here/.." && pwd)
-    [ -f "$game_dir/MS2Godot.x86_64" ] || [ -n "${MS2_SETUP_ANY_DIR:-}" ] || die "no MS2Godot.x86_64 in $game_dir: run this from the release package's denoiser-setup folder, or pass --game-dir <the folder of MS2Godot.x86_64>"
+    [ -f "$game_dir/MS2Godot.x86_64" ] || [ "${MS2_SETUP_ANY_DIR:-}" = 1 ] || die "no MS2Godot.x86_64 in $game_dir: run this from the release package's denoiser-setup folder, or pass --game-dir <the folder of MS2Godot.x86_64>"
 fi
 [ -d "$game_dir" ] || die "$game_dir is not a folder"
 game_dir=$(cd "$game_dir" && pwd)
-[ -f "$game_dir/MS2Godot.x86_64" ] || [ -n "${MS2_SETUP_ANY_DIR:-}" ] || die "no MS2Godot.x86_64 in $game_dir: the game never loads a denoiser folder from there. Pass --game-dir <the folder of MS2Godot.x86_64>"
+[ -f "$game_dir/MS2Godot.x86_64" ] || [ "${MS2_SETUP_ANY_DIR:-}" = 1 ] || die "no MS2Godot.x86_64 in $game_dir: the game never loads a denoiser folder from there. Pass --game-dir <the folder of MS2Godot.x86_64>"
 
 # --- 1. card and driver ----------------------------------------------------------------------------------------------
 gpus=
