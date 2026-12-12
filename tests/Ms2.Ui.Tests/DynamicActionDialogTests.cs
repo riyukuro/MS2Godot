@@ -33,7 +33,7 @@ public class DynamicActionDialogTests
         public readonly List<IOutPacket> Sent = new();
         public DynamicActionDialogController C;
         public int Builds;
-        public KeyTable Keys = KeyTable.Empty;
+        public KeyTable Keys = KeyTable.CreateEmpty();
         public readonly List<MessageBoxData> Boxes = new();
 
         public void Skill(uint id, int mainType = Emotion) => Skills[id] = new SkillData { Id = id, MainType = mainType, Icon = $"icon{id}.png" };

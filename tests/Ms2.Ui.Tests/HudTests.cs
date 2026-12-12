@@ -91,6 +91,25 @@ public partial class HudTests
     }
 
     [Test]
+    public void ModelsWithoutPacksOwnTheirKeyTableAndServerStrings()
+    {
+        // fixtures run side by side: a placeholder shared by every model would let one test's Locked or SetString reach another's
+        var a = new UiModel(GameTables.Empty);
+        var b = new UiModel(GameTables.Empty);
+        Assert.That(a.Keys, Is.Not.SameAs(b.Keys), "each model owns its KeyTable");
+        a.Keys.Locked = true;
+        Assert.That(b.Keys.Locked, Is.False, "locking one model's table leaves the other's");
+        Assert.That(KeyTable.CreateEmpty(), Is.Not.SameAs(KeyTable.CreateEmpty()));
+        Assert.That(a.Keys.IsEmpty, Is.True);
+
+        var y = new Ms2.Ui.Hud.NoticeController().Trigger;
+        var z = new Ms2.Ui.Hud.NoticeController().Trigger;
+        Assert.That(y, Is.Not.SameAs(z), "each notice controller owns its server string group");
+        y.SetString("key", "text");
+        Assert.That((y.GetString("$key$"), z.GetString("$key$")), Is.EqualTo(("text", "NO KEY : $key$")));
+    }
+
+    [Test]
     [GameData]
     public void ParallelModelCallsIsolateTheirKeyTables()
     {
