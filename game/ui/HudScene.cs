@@ -6452,6 +6452,7 @@ public partial class HudScene : Node, IUiStageHost
             OpenHomeResizeOnEntry();
             if (HomeMenuOpen) Ms2.Ui.Hud.HomeMenuEntry.RefreshOnUgcMap(homeMenu);
             else OpenHomeMenuOnEntry();
+            OpenBlueprintMarketOnEntry();
         }
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry

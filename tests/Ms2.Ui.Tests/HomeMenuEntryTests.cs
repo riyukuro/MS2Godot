@@ -14,6 +14,14 @@ public class HomeMenuEntryTests
     [Test] public void AlreadyOpenIsNotReopened() => Assert.That(HomeMenuEntry.Decide(3, true, true), Is.False);
     [Test] public void NoLocalPlayerDoesNot() => Assert.That(HomeMenuEntry.Decide(3, false, false), Is.False);
 
+    // uiservice.cpp:766-769: 0x4f7f follows 0x4f7c only in plot mode 2 (bTab2)
+    [Test] public void PlotModeTwoOpensTheBlueprintMarket() => Assert.That(HomeMenuEntry.OpensBlueprintMarket(3, true, 2, false), Is.True);
+    [TestCase(0)] [TestCase(1)] [TestCase(3)]
+    public void OtherPlotModesDoNotOpenTheMarket(int mode) => Assert.That(HomeMenuEntry.OpensBlueprintMarket(3, true, mode, false), Is.False);
+    [TestCase(null, true, false)] [TestCase(2, true, false)] [TestCase(3, false, false)] [TestCase(3, true, true)]
+    public void TheMarketNeedsTheHomeMapThePlayerAndNoOpenMarket(int? mapType, bool player, bool open)
+        => Assert.That(HomeMenuEntry.OpensBlueprintMarket(mapType, player, 2, open), Is.False);
+
     sealed class OpenMenu : HomeMenuDialogController
     {
         public OpenMenu() : base(null) { MarkOpen(); }
