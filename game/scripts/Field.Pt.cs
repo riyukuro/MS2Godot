@@ -128,7 +128,7 @@ void sky() {
         readonly FieldLights.Copies lightCopies = new();
         Light3D[] lampNodes;
         float[] lampDims;
-        Vector4[] lampShown;
+        Vector4[] lampShown, lampShownAt;
         // the lamps whose light follows their lit parts' alpha controllers (NightLamps.GlowCycle), set each frame
         int[] cycling;
         bool lit;
@@ -222,7 +222,8 @@ void sky() {
                 lampNodes ??= new Light3D[lamps.Count];
                 lampDims ??= new float[lamps.Count];
                 lampShown ??= new Vector4[lamps.Count];
-                FieldLights.MirrorLamps(lights, lamps, lampNodes, lampDims, lampShown, FrameRateClock.ShaderTime, field.ptFreezeAt);
+                lampShownAt ??= new Vector4[lamps.Count];
+                FieldLights.MirrorLamps(lights, lamps, lampNodes, lampDims, lampShown, lampShownAt, FrameRateClock.ShaderTime, field.ptFreezeAt);
                 if (cycling == null)
                 {
                     int n = 0;
@@ -244,7 +245,7 @@ void sky() {
             var lamps = field.ptLamps;
             float time = FrameRateClock.ShaderTime;
             foreach (int i in cycling)
-                FieldLights.CycleLamp(lamps[i], lampNodes[i], lampDims[i], time, field.ptFreezeAt, ref lampShown[i]);
+                FieldLights.CycleLamp(lamps[i], lampNodes[i], lampDims[i], time, field.ptFreezeAt, ref lampShown[i], ref lampShownAt[i]);
         }
 
         OmniLight3D own;

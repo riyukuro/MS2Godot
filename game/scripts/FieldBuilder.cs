@@ -687,12 +687,58 @@ public sealed partial class FieldBuilder
         if (!traced && !DayNight) return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale);
         // the raster's lamp light (LampGrid, with the cycle) takes the emission, surface and parts' cycle, not the lit meshes
         var parts = new List<NightLamps.GlowCycle.Part>();
+        var partMeshes = new List<int>();
         Func<ModelMesh, bool> lightPart = m => NightGlow.LightTexture(m) != null;
-        var emit = PartsEmit(me, lightPart, scale, out var surface, parts, traced ? litParts : null, traced);
+        var emit = PartsEmit(me, lightPart, scale, out var surface, parts, traced ? litParts : null, traced, partMeshes);
         var head = new Vec3(at.X, at.Y, at.Z);
+        // a cycling object's light stands at the lens it shows, outside its housing (both renderers): no own-model sight then
+        bool cycles = NightLamps.GlowCycle.AnyFades(parts);
+        if (cycles)
+            for (int k = 0; k < parts.Count; k++)
+            {
+                var (m, local) = me.Meshes[partMeshes[k]];
+                var (lensAt, lensSize) = Lens(me, m, local, xf, scale);
+                parts[k] = parts[k] with { At = lensAt, Size = lensSize };
+            }
         return new NightLamps.Lamp(head, NightLamps.RangeForSize(radius * scale), colour, radius * scale, emit,
-            NightLamps.GlowCycle.Of(parts, frozen), surface, traced ? null : LampGrid.Sight(head, Occluders(me, xf, lightPart)),
-            at.Z - xf.Origin.Z);
+            NightLamps.GlowCycle.Of(parts, frozen), surface,
+            traced || cycles ? null : LampGrid.Sight(head, Occluders(me, xf, lightPart)), at.Z - xf.Origin.Z);
+    }
+
+    // where a cycling object's lit part's light stands (NightLamps.GlowCycle.Part.At, the field's z-up) and its size: the
+    // part's bound centre placed by xf, pushed out of the part along its triangles' summed normal turned away from the
+    // housing (the model's sphere centre), or along the way from the housing when the part is closed (its normals cancel),
+    // by its farthest vertex that way plus the light's size (the bound's radius), so the light's sphere stands just outside
+    // the lens and its own housing never shuts it in
+    static (Vec3 At, float Size) Lens(ModelEntry me, ModelMesh m, Transform3D local, Transform3D xf, float scale)
+    {
+        var w = xf * local;
+        var c = w * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
+        float size = m.Bound[3] * local.Basis.Scale.X * scale;
+        var away = c - xf * me.SphereCenter;
+        Vector3 n = default;
+        double area = 0;
+        float[] p = m.Positions;
+        int[] ix = m.Indices;
+        if (p != null && ix != null)
+            for (int i = 0; i + 2 < ix.Length; i += 3)
+            {
+                Vector3 a = w * At(ix[i]), e = (w * At(ix[i + 1]) - a).Cross(w * At(ix[i + 2]) - a);
+                n += e;
+                area += e.Length();
+            }
+        if (n.Length() <= 0.25 * area || n.LengthSquared() <= 0) n = away;
+        else if (n.Dot(away) < 0) n = -n;
+        if (n.LengthSquared() <= 1e-12f) return (new Vec3(c.X, c.Y, c.Z), size);
+        n = n.Normalized();
+        float surface = 0;
+        if (p != null)
+            for (int k = 0; k + 2 < p.Length; k += 3)
+                surface = MathF.Max(surface, (w * new Vector3(p[k], p[k + 1], p[k + 2]) - c).Dot(n));
+        var at = c + n * (surface + size);
+        return (new Vec3(at.X, at.Y, at.Z), size);
+
+        Vector3 At(int k) => new(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
     }
 
     // what a model's lit parts (those passing part) emit at full night, linear rgb: each part's mean emitted radiance
@@ -701,9 +747,10 @@ public sealed partial class FieldBuilder
     // area, else its bound's radius squared); null when none is known. surface: the lit parts' area at the entity's scale
     // (field units squared, 0 when not known). parts, when given, takes each lit part's (NightLamps.GlowCycle.Part);
     // litParts each lit part's meshes (LampPartKeys: a posed skinned copy and the model's own mesh); mark: the parts go into
-    // LampParts (the path tracer's lamps; the raster's lamp grid reads the emission only)
+    // LampParts (the path tracer's lamps; the raster's lamp grid reads the emission only); partMeshes each part's index in
+    // me.Meshes
     float[] PartsEmit(ModelEntry me, Func<ModelMesh, bool> part, float scale, out float surface,
-        List<NightLamps.GlowCycle.Part> parts = null, List<ModelMesh> litParts = null, bool mark = true)
+        List<NightLamps.GlowCycle.Part> parts = null, List<ModelMesh> litParts = null, bool mark = true, List<int> partMeshes = null)
     {
         double r = 0, g = 0, b = 0, wsum = 0, area = 0;
         for (int mi = 0; mi < me.Meshes.Count; mi++)
@@ -726,6 +773,7 @@ public sealed partial class FieldBuilder
             float er = Math.Min(sum[0], 1f), eg = Math.Min(sum[1], 1f), eb = Math.Min(sum[2], 1f);
             r += w * er; g += w * eg; b += w * eb; wsum += w;
             parts?.Add(new(new[] { er, eg, eb }, (float)w, m.AlphaAnim, m.MaterialAlpha));
+            partMeshes?.Add(mi);
         }
         surface = (float)area;
         return wsum > 0 ? new[] { (float)(r / wsum), (float)(g / wsum), (float)(b / wsum) } : null;

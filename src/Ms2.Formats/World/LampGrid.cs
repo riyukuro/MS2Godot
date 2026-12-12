@@ -97,8 +97,9 @@ public sealed class LampGrid
 
     /// <summary>The grid of <paramref name="free"/> (the lamps the field's own lights leave, <see cref="NightLamps.Free"/>), at
     /// most <see cref="MaxLamps"/> of them (spread by power, <see cref="NightLamps.SpreadByPower"/>). A lamp whose lit parts
-    /// fade (<see cref="NightLamps.GlowCycle"/>) reaches as far as with every part lit, as the tracer's; a frozen one (a static
-    /// entity's controllers) gives what its parts show at <paramref name="frozenAt"/>, the others go into <see cref="Cycling"/>.</summary>
+    /// fade (<see cref="NightLamps.GlowCycle"/>) reaches as far as with every part lit, as the tracer's, from the lens it shows
+    /// (<see cref="LensAt"/>); the cells take it wherever one of its lenses' lights reaches. A frozen one (a static entity's
+    /// controllers) gives what its parts show at <paramref name="frozenAt"/>, the others go into <see cref="Cycling"/>.</summary>
     public static LampGrid Build(List<NightLamps.Lamp> free, float frozenAt = -1f)
     {
         var g = new LampGrid();
@@ -116,17 +117,49 @@ public sealed class LampGrid
                 v[0], v[1], v[2], v[3], Math.Max(lamp.Drop, 0f)));
             g.Lamps.Add(lamp);
         }
-        // the cells rank every lamp by its light with every part lit; a cycling one then gives what its parts show
+        // the cells rank every lamp by its light with every part lit from its head, a cycling one's reach grown by its
+        // lenses' lights' farthest from the head, so a cell takes it wherever the lens it shows lights; it then stands at the
+        // lens shown and gives what its parts show
+        var reach = new float[g.Lights.Count];
+        for (int i = 0; i < g.Lights.Count; i++)
+        {
+            reach[i] = g.Lights[i].Range;
+            if (g.Lamps[i].Cycle is not { } cycle) continue;
+            var head = g.Lights[i].At;
+            double far = 0;
+            foreach (var p in cycle.Parts)
+                if (p.Size > 0)
+                {
+                    var d = YUp(p.At) - head;
+                    far = Math.Max(far, Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z));
+                }
+            g.Lights[i] = g.Lights[i] with { Range = (float)(reach[i] + far) };
+        }
         g.Place();
         for (int i = 0; i < g.Lights.Count; i++)
         {
             if (g.Lamps[i].Cycle is not { } cycle) continue;
+            g.Lights[i] = g.Lights[i] with { Range = reach[i] };
+            float time = cycle.Frozen ? frozenAt : 0f;
+            if (g.LensAt(i, time, out var at, out float size)) g.Lights[i] = g.Lights[i] with { At = at, Size = size };
             if (!cycle.Frozen) { g.Cycling.Add(i); continue; }
             var (r, gr, b) = g.CycleAt(i, frozenAt);
             g.Lights[i] = g.Lights[i] with { R = r, G = gr, B = b };
         }
         g.Remainder();
         return g;
+    }
+
+    /// <summary>Where light <paramref name="i"/> stands at scene time <paramref name="time"/> (seconds, y-up) and its size when
+    /// its lamp's lit parts fade on their controllers and carry their own lights' place: the lens shown lit, just outside it
+    /// (<see cref="NightLamps.GlowCycle.LightAt"/>, as FieldLights.CycleLamp moves the tracer's light). False while none of
+    /// them is lit, or none has a place: the light stays where it stood.</summary>
+    public bool LensAt(int i, float time, out Vec3 at, out float size)
+    {
+        if (Lamps[i].Cycle is { } cycle && cycle.LightAt(time, out var lens, out size)) { at = YUp(lens); return true; }
+        at = default;
+        size = 0;
+        return false;
     }
 
     /// <summary>What light <paramref name="i"/> gives (<see cref="Light"/>'s brightness) at scene time

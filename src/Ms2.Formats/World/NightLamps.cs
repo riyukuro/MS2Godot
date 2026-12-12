@@ -119,22 +119,27 @@ public static class NightLamps
     /// weight (its surface, as <see cref="Lamp.Emit"/> weighs it) and its alpha, from the controller at the scene time
     /// (<see cref="FloatAnim.At"/>) or its material's own. What the object emits then is the parts' emission times their
     /// alpha, over the surface of every part (<see cref="EmitAt"/>): a dark lens gives no light, every part lit gives
-    /// <see cref="Lamp.Emit"/>. <see cref="Frozen"/>: a static entity's controllers hold at the field's add time.
+    /// <see cref="Lamp.Emit"/>. <see cref="Frozen"/>: a static entity's controllers hold at the field's add time. Each part
+    /// may also carry where its light stands (<see cref="Part.At"/>, field z-up: just outside the lens, off its housing) and
+    /// that light's size (<see cref="Part.Size"/>; 0: none known), which <see cref="LightAt"/> follows.
     /// </summary>
     public sealed class GlowCycle
     {
-        public readonly record struct Part(float[] Emit, float Weight, AlphaAnim Anim, float Alpha);
+        public readonly record struct Part(float[] Emit, float Weight, AlphaAnim Anim, float Alpha, Vec3 At = default, float Size = 0);
 
         public readonly Part[] Parts;
         public readonly bool Frozen;
         readonly float weights;
 
         /// <summary>The cycle of a glowing object's lit parts, or null when the shaders fade none of them.</summary>
-        public static GlowCycle Of(IReadOnlyList<Part> parts, bool frozen)
+        public static GlowCycle Of(IReadOnlyList<Part> parts, bool frozen) => AnyFades(parts) ? new GlowCycle(parts.ToArray(), frozen) : null;
+
+        /// <summary>Whether the shaders fade one of <paramref name="parts"/> (<see cref="Of"/> then makes a cycle).</summary>
+        public static bool AnyFades(IReadOnlyList<Part> parts)
         {
-            bool fades = false;
-            foreach (var p in parts) fades |= Fades(p.Anim);
-            return fades ? new GlowCycle(parts.ToArray(), frozen) : null;
+            foreach (var p in parts)
+                if (Fades(p.Anim)) return true;
+            return false;
         }
 
         public GlowCycle(Part[] parts, bool frozen)
@@ -158,6 +163,27 @@ public static class NightLamps
             }
             float over = MathF.Max(weights, 1e-12f);
             rgb[0] = r / over; rgb[1] = g / over; rgb[2] = b / over;
+        }
+
+        /// <summary>Where the light of the parts lit at scene time <paramref name="time"/> (seconds) stands and its size: the
+        /// lit parts' own lights (<see cref="Part.At"/>, <see cref="Part.Size"/>), weighted by what each emits then (its alpha
+        /// times its weight times its brightest channel), so the light is the lens shown lit. False while no part with a known
+        /// place is lit (the light is dark then, or none of them has one).</summary>
+        public bool LightAt(float time, out Vec3 at, out float size)
+        {
+            double x = 0, y = 0, z = 0, s = 0, sum = 0;
+            foreach (var p in Parts)
+            {
+                if (p.Size <= 0) continue;
+                double w = Math.Clamp(Fades(p.Anim) ? p.Anim.At(time) : p.Alpha, 0f, 1f) * p.Weight
+                    * MathF.Max(p.Emit[0], MathF.Max(p.Emit[1], p.Emit[2]));
+                if (w <= 0) continue;
+                x += w * p.At.X; y += w * p.At.Y; z += w * p.At.Z; s += w * p.Size; sum += w;
+            }
+            if (sum <= 0) { at = default; size = 0; return false; }
+            at = new Vec3(x / sum, y / sum, z / sum);
+            size = (float)(s / sum);
+            return true;
         }
     }
 

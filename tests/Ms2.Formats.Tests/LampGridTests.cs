@@ -253,6 +253,52 @@ public class LampGridTests
         Assert.That(r, Is.GreaterThan(10 * gr), "the red lens's colour, not every lens's mix");
     }
 
+    /// <summary>A signal's light stands at the lens it shows lit, outside the lens, not at the signal's head inside the
+    /// housing: red's at red time, green's at green time, in the grid's table and in the tracer's light, both from
+    /// <see cref="NightLamps.GlowCycle.LightAt"/>, which FieldLights.CycleLamp moves the traced light to.</summary>
+    [Test]
+    public void ASignalsLightFollowsTheLitLens()
+    {
+        // red lit 0-1 s of a 4 s loop, green lit 1-4 s; each lens's light 10 units in front of it (y -), the head behind
+        static AlphaAnim Lit(float a, float b) => new() { KeyType = 1, Times = new[] { 0f, 1f, 1.001f, 4f },
+            Values = new[] { a, a, b, b }, Start = 0, Stop = 4, Frequency = 1 };
+        float[] red = { 0.9f, 0.05f, 0.05f }, green = { 0.05f, 0.8f, 0.1f };
+        Vec3 redAt = new(200, -10, 330), greenAt = new(200, -10, 290);
+        var cycle = NightLamps.GlowCycle.Of(new NightLamps.GlowCycle.Part[]
+        {
+            new(red, 1f, Lit(1, 0), 1f, redAt, 6f), new(green, 1f, Lit(0, 1), 1f, greenAt, 4f),
+        }, false);
+        Assert.That(cycle.LightAt(0.5f, out var at, out float size), Is.True);
+        Assert.That((at, size), Is.EqualTo((redAt, 6f)), "red time: the red lens's light");
+        Assert.That(cycle.LightAt(2f, out at, out size), Is.True);
+        Assert.That((at, size), Is.EqualTo((greenAt, 4f)), "green time: the green lens's light");
+        var dark = NightLamps.GlowCycle.Of(new NightLamps.GlowCycle.Part[] { new(red, 1f, Lit(0, 0), 1f, redAt, 6f) }, false);
+        Assert.That(dark.LightAt(0.5f, out _, out _), Is.False, "no lens lit: no place (the light is dark)");
+        var signal = new NightLamps.Lamp(new Vec3(200, 0, 310), 400, new[] { 1f, 1f, 1f }, 30,
+            new[] { (red[0] + green[0]) / 2, (red[1] + green[1]) / 2, (red[2] + green[2]) / 2 }, cycle);
+        var g = LampGrid.Build(new() { Lamp(0), signal });
+        Assert.That(g.Cycling, Is.EqualTo(new[] { 1 }));
+        Assert.That(g.Lights[1].At, Is.EqualTo(LampGrid.YUp(redAt)), "built at time 0: the red lens");
+        Assert.That(g.Lights[1].Size, Is.EqualTo(6f));
+        Assert.That(g.LensAt(1, 2f, out var lens, out size), Is.True);
+        Assert.That((lens, size), Is.EqualTo((LampGrid.YUp(greenAt), 4f)), "the raster's light moves to the green lens");
+        Assert.That(g.CycleAt(1, 2f).G, Is.GreaterThan(5 * g.CycleAt(1, 2f).R), "in green");
+        // the cells take it wherever either lens's light reaches: the cell under the green lens names it
+        var under = LampGrid.YUp(greenAt);
+        Assert.That(g.CellAt(under.X, under.Z), Does.Contain(1));
+        // the tracer's light is moved there by the same call, and nothing else places it
+        string lights = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "FieldLights.cs"));
+        foreach (var line in new[]
+        {
+            "if (energy <= 0 || !cycle.LightAt(t, out var lens, out float size)) return;",
+            "var at = LampGrid.YUp(lens);",
+            "node.GlobalPosition = new Vector3(place.X, place.Y, place.Z);",
+            "node.LightSize = size;",
+            "if (grid.LensAt(i, time, out var at, out float size)) now = now with { At = at, Size = size };",
+        })
+            Assert.That(lights, Does.Contain(FieldLightShaderMirrorTests.Flat(line)), line);
+    }
+
     [Test]
     public void FieldDrawsTakeNoNightRowOfALampTheGridCarries()
     {
