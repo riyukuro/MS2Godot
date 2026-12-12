@@ -74,7 +74,12 @@ public partial class EffectFirstLoadCheck : Node3D
         NewField();
         var skills = SkillTable.For(packs);
         string list = System.Environment.GetEnvironmentVariable("MS2_FXLOAD_SKILLS") ?? "300001";
-        foreach (var tok in list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        // a token "105*" names every skill whose id starts with 105 (a job's whole list), each at level 1
+        var toks = new List<string>();
+        foreach (var t in list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (t.EndsWith('*')) toks.AddRange(skills.Ids.Where(i => i.ToString().StartsWith(t.TrimEnd('*'))).OrderBy(i => i).Select(i => i.ToString()));
+            else toks.Add(t);
+        foreach (var tok in toks)
         {
             var p = tok.Split(':');
             int id = int.Parse(p[0]), level = p.Length > 1 ? int.Parse(p[1]) : 1;
