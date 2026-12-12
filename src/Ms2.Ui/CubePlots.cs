@@ -48,6 +48,34 @@ public sealed class CubePlots
         if (o != null) o.Name = name;
     }
 
+    /// <summary>
+    /// The GMS2 apartment dialog's room lookup (@0x140cf58f2-@0x140cf59e5): the plot's owner map (FUN_140930040 @0x140930040,
+    /// an empty map without the plot), walked in block order; the first block whose owner is <paramref name="ownerId"/>, else 0.
+    /// </summary>
+    public int FirstBlockOwnedBy(int plot, long ownerId)
+    {
+        int best = 0;
+        bool found = false;
+        foreach (var o in owners.Values)
+        {
+            if (o.Plot != plot || o.OwnerId != ownerId) continue;
+            if (!found || o.Block < best) best = o.Block;
+            found = true;
+        }
+        return found ? best : 0;
+    }
+
+    /// <summary>
+    /// The owned count of GMS2's free room count (@0x1409308d0, @0x140930986-@0x140930a11): the plot's owner map walked,
+    /// counting the entries with an owner (node +0x30 set); 0 without the plot (the walk does not run).
+    /// </summary>
+    public int OwnerCount(int plot)
+    {
+        int n = 0;
+        foreach (var o in owners.Values) if (o.Plot == plot) n++;
+        return n;
+    }
+
     /// <summary>f148: the owner kept for an owner id, or null.</summary>
     public Owner FindOwnerById(long ownerId) => ownersById.TryGetValue(ownerId, out var o) ? o : null;
     public int OwnerIdCount => ownersById.Count;

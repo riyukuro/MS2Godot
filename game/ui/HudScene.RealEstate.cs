@@ -59,9 +59,11 @@ public partial class HudScene
         BindMaid(live);
         BindManufacture(live);
         var unbindHousingPoint = BindHousingPoint(live);
+        var unbindApartment = BindApartment(live);
         unbindRealEstate = () =>
         {
             unbindHousingPoint();
+            unbindApartment();
             live.HomeInfoApplied -= onInfo;
             live.HomeContracted -= onContract;
             live.HomeForfeited -= onForfeit;

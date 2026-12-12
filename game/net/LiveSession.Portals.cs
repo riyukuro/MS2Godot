@@ -26,6 +26,11 @@ public partial class LiveSession
     /// <summary>CUIService::ShowLackMeratAsk (FUN_141add1f0), build notice 0x22's box (ShowBuildNotice,
     /// cubemapinformationservice_head.cpp:308-311); the HUD sets it.</summary>
     public Action LackMeratAskSink;
+    /// <summary>The GMS2 apartment dialog (UI 0x4e75): OpenDialog + select(target, portal, group) from RequestMoveFromCube
+    /// (@0x1404f7cd0); the HUD sets it, without one the portal does nothing.</summary>
+    public Action<int, int, int> OpenApartmentDialog;
+    /// <summary>The apartment dialog's EnterUgcMap answer (@0x140cf6010): true when it showed the error; the HUD sets it.</summary>
+    public Func<int, bool> ApartmentEnterError;
     /// <summary>The RequestMoveField / RoomDungeon packets the portal action sent (a scripted run counts them).</summary>
     public int PortalSends { get; private set; }
     /// <summary>The server-placed moves of the own player so far (UserMoveByPortal of the own object: a portal, a GM coord move, a fall return).</summary>
@@ -186,6 +191,27 @@ public partial class LiveSession
             var info = s.Home.Info;
             return info.Field20 == s.FieldId && s.UgcMaps()?.HasPortalPrivilege(info.Field20, info.Field24, portalId) == true;
         }
+        /// <summary>The own pc's (or its ridee's) point and facing, as the cube craft reads them (GetCellInFrontOfActor's actor).</summary>
+        public bool TryOwnPose(out System.Numerics.Vector3 point, out float rotZ)
+        {
+            point = default;
+            rotZ = 0f;
+            if (!HasPlayer) return false;
+            var owner = s.cubeCraftOwner ??= new CubeCraftOwner(s);
+            point = owner.Point;
+            rotZ = owner.RotZ;
+            return true;
+        }
+        public CubeCellMap FieldCubes => s.FieldCubeCells();
+        public int? UgcSellType(int fieldId, int group) => s.UgcMaps()?.SellTypeOf(fieldId, group);
+        /// <summary>The GMS2 client registers the apartment dialog (0x4e75); the KMS one never makes 0x4e74.</summary>
+        public bool HasApartmentDialog => s.game?.Profile.IsGms2 == true;
+        public void OpenApartmentDialog(int target, int portalId, int group)
+        {
+            GD.Print($"live: apartment dialog target {target} portal {portalId} group {group}");
+            s.OpenApartmentDialog?.Invoke(target, portalId, group);
+        }
+        public bool ApartmentEnterError(int mode) => s.ApartmentEnterError?.Invoke(mode) == true;
     }
 
     /// <summary>MyPC's box listener (MyPC::OnMessage) for the portal move boxes.</summary>

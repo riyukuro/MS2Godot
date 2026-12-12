@@ -62,6 +62,27 @@ public interface IPortalHost
     /// <summary>CHomePrivilege::FUN_14050d6f0 (@0x14050d6f0, homeprivilege.cpp:63-83): true when the local player's own house
     /// is on the current field and its UGC group's privilegePortal list contains <paramref name="portalId"/>.</summary>
     bool HasHomePortalPrivilege(int portalId) => false;
+    /// <summary>The local player's point and facing (the actor GetCellInFrontOfActor reads); false without one.</summary>
+    bool TryOwnPose(out System.Numerics.Vector3 point, out float rotZ)
+    {
+        point = default;
+        rotZ = 0f;
+        return false;
+    }
+    /// <summary>The field's CubeMapInformationService cubes (GetCubeAtPoint); null without a cube map.</summary>
+    CubeCellMap FieldCubes => null;
+    /// <summary>FUN_1408a0890 (@0x1408a0890, ugcmapdata_1.cpp:170-178): the UGC group's sellType on the field, null without
+    /// the map or the group.</summary>
+    int? UgcSellType(int fieldId, int group) => null;
+    /// <summary>Whether the client has the apartment dialog. KMS never creates UIApartmentDialog (0x4e74: no caller of its
+    /// ctor @0x1418b57f0, CreateAllDialogs @0x141adf580 does not make it); the GMS2 client registers 0x4e75 and opens it.</summary>
+    bool HasApartmentDialog => false;
+    /// <summary>The GMS2 RequestMoveFromCube's apartment branch (@0x1404f7cd0): OpenDialog(0x4e75), then the dialog's select
+    /// (@0x140cf5e50) with the target, the portal and the group.</summary>
+    void OpenApartmentDialog(int target, int portalId, int group) { }
+    /// <summary>The apartment dialog's EnterUgcMap answer (KMS FUN_1418b6ab0 @0x1418b6ab0, GMS2 @0x140cf6010): true when
+    /// it took the mode.</summary>
+    bool ApartmentEnterError(int mode) => false;
 }
 
 /// <summary>
@@ -437,8 +458,9 @@ public sealed class PortalAction
     /// (entity prop 0xe725ea17, IsHomePrivilege) without the house privilege (<see cref="IPortalHost.HasHomePortalPrivilege"/>,
     /// CHomePrivilege::FUN_14050d6f0 homeprivilege.cpp:63) shows box 0x656 and stops, before the owner and type branches
     /// (actionkeyobject.cpp:918-925); then by its owner and type.
-    /// STILL-OPEN: an owned portal other than type 0xb needs RequestMoveFromCube (or UsePortal when no cube is in front)
-    /// and sends nothing.
+    /// An owned portal (m_unk_158) looks up the cube in front (GetCellInFrontOfActor(pc, 0, 1), GetCellPosition,
+    /// GetCubeAtPoint, :928-934): type 0xb sends mode 2 to the owner, a cube gives <see cref="RequestMoveFromCube"/>; without
+    /// a cube (or without an owner) the portal is used (UsePortal, :946).
     /// </summary>
     public void Use()
     {
@@ -454,10 +476,39 @@ public sealed class PortalAction
         if (p.Owner != 0)
         {
             if (p.Type == 0xb) { SendMode2(0, 0, 0, p.Owner, ""); return; }
-            host.StillOpen($"portal {p.Id}: owned portal of type {p.Type} needs the cube map (RequestMoveFromCube)");
-            return;
+            if (TryCubeInFront(out int group)) { RequestMoveFromCube(group, p.TargetMap, p.Id); return; }
         }
         UsePortal(p, p.TargetMap, p.Id);
+    }
+
+    /// <summary>The cube at the cell in front of the local player (GetCellInFrontOfActor(pc, 0.0f, &amp;pt, 1), GetCellPosition,
+    /// GetCubeAtPoint, actionkeyobject.cpp:930-934) and its UGC group (Cube::field50); false without one.</summary>
+    bool TryCubeInFront(out int group)
+    {
+        group = 0;
+        if (host.FieldCubes is not { } cells || !host.TryOwnPose(out var point, out float rotZ)) return false;
+        var at = CubeCell.Position(CubeCell.InFrontOf(point, rotZ, 0f, 1));
+        if (!cells.TryCubeAtCell(CubeCell.Of(at), out var t)) return false;
+        group = t.Group;
+        return true;
+    }
+
+    /// <summary>
+    /// PortalAction::RequestMoveFromCube (@0x140956aa0, actionkeyobject.cpp:1190-1206): the cube's group and its sellType on the
+    /// field (FUN_1408a0890, 0 without the row); SendRequestMoveFieldMode0(target, portal, group, sellType == 1, "", "").
+    /// The GMS2 client's (@0x1404f7cd0) first opens the apartment dialog for a group of sellType 2 (cube +0x58 set, the
+    /// lookup found it) and sends nothing (<see cref="IPortalHost.OpenApartmentDialog"/>).
+    /// </summary>
+    public void RequestMoveFromCube(int group, int target, int portalId)
+    {
+        if (!host.HasPlayer) return;
+        if (host.HasApartmentDialog && group != 0 && host.UgcSellType(host.FieldId, group) == 2)
+        {
+            host.OpenApartmentDialog(target, portalId, group);
+            return;
+        }
+        int kind = host.UgcSellType(host.FieldId, group) ?? 0;
+        SendMode0(target, portalId, group, kind == 1 ? 1 : 0, "", "");
     }
 
     /// <summary>MyPC::FUN_141528e50 (mypc.cpp:2772), the own pc's UserMoveByPortal warp: DAT_143ab288c = 0, so a portal at the
@@ -623,14 +674,15 @@ public sealed class PortalAction
     /// CSceneStateGame::OnEnterUgcMap (0xAA, scenestategame.cpp:4581) by mode: the result boxes; mode 3 keeps the move and
     /// opens the password box only with a MyPC; mode 4 (wrong password) puts 0xb0b as the error line of the box already open
     /// and counts the lock's tries (the fifth locks the portal for 10 s); mode 11 is a plain box of
-    /// s_home_visit_failed_private. Mode 1 is STILL-OPEN.
+    /// s_home_visit_failed_private. Mode 1 goes to the apartment dialog (Unk_SSGGetDialog(0x4e74)->FUN_1418b6ab0, :4592-4597;
+    /// the GMS2 OnEnterUgcMap @0x140c26d20 gets 0x4e75 and calls @0x140cf6010); KMS never makes that dialog, so nothing.
     /// </summary>
     public void OnEnterUgcMap(EnterUgcMapMessage m)
     {
         switch (m.Mode)
         {
             case 0: host.ShowCommonBox(0x9cb, 0, ""); break;
-            case 1: host.StillOpen("EnterUgcMap mode 1"); break;
+            case 1: host.ApartmentEnterError(m.Mode); break;
             case 2: host.ShowCommonBox(0x9cd, 0, ""); break;
             case 3:
                 if (!host.HasPlayer) break;

@@ -122,6 +122,8 @@ public sealed class UgcMapTable
         /// <summary>installableBuildingCount.</summary>
         public int BuildingCount { get; init; }
         public int SellType { get; init; }
+        /// <summary>indoorCount (ugcmapdata_2.cpp:250, Unk_UGCGroup +0x24): the rooms of a sellType 2 (apartment) group.</summary>
+        public int IndoorCount { get; init; }
         /// <summary>"builingType" (the client's spelling).</summary>
         public int BuildingType { get; init; }
         /// <summary>area (the group's field30).</summary>
@@ -165,6 +167,7 @@ public sealed class UgcMapTable
                 ExtensionDate = Int(e, "ugcHomeExtensionDate"),
                 BuildingCount = Int(e, "installableBuildingCount"),
                 SellType = Int(e, "sellType"),
+                IndoorCount = Int(e, "indoorCount"),
                 BuildingType = Int(e, "builingType"),
                 Area = Int(e, "area"),
                 PreviewIcon = (string)e.Attribute("previewIcon") ?? "",

@@ -2782,6 +2782,7 @@ public partial class HudScene : Node, IUiStageHost
         if (ShopKeys(k)) return true;
         if (GroupInviteKeys(k)) return true;
         if (HomeSummonKeys(k)) return true;
+        if (ApartmentKeys(k)) return true;                    // the GMS2 apartment window's own room key (HudScene.Apartment)
         if (CommunityKeys(k)) return true;
         if (PartySearchKeys(k)) return true;
         if (MeratMarketKeys(k)) return true;
