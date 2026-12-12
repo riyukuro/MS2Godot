@@ -7,8 +7,9 @@ using Ms2Godot.Ui;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Check on a display (res://tests/experimental_options.tscn, with --options-file, in a user folder of its own: it writes
-/// the [render] keys of user://settings.cfg): our Experimental page of the options dialog. On the login scene it opens the
+/// Check on a display (res://tests/experimental_options.tscn, in a user folder of its own: it writes the [render] keys of
+/// user://settings.cfg). It works on a copy of the file --options-file names (user://eo-options), so the file it is given and
+/// the account and character files beside it are never written: our Experimental page of the options dialog. On the login scene it opens the
 /// options dialog as a field opens it (not simple) and checks:
 /// the page list has one more entry, whose tab is built only when it is first opened, from the Graphics tab's parts;
 /// each choice toggled and OK puts it in force (Settings) and in user://settings.cfg, the client's option file stays
@@ -25,6 +26,18 @@ public partial class ExperimentalOptionsCheck : Node
 {
     public override void _Ready()
     {
+        // OK in the options dialog writes the option file and the account and character files beside it: do that to a copy
+        var args = OS.GetCmdlineUserArgs();
+        for (int i = 0; i + 1 < args.Length; i++)
+        {
+            if (args[i] != "--options-file") continue;
+            var copy = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://eo-options"), "GameOption.xml");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(copy)!);
+            if (System.IO.File.Exists(copy)) System.IO.File.Delete(copy);
+            var given = System.IO.Path.GetFullPath(args[i + 1]);
+            if (System.IO.File.Exists(given)) System.IO.File.Copy(given, copy);
+            GameOptions.FilePathOverride = copy;
+        }
         GetTree().Root.Size = new Vector2I(1280, 720);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new ExperimentalOptionsDriver());
         GameFlow.Start(GetTree());
