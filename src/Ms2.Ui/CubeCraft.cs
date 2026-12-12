@@ -340,6 +340,17 @@ public sealed class CubeCraftState
         /// inserts on the guide when its model is in (cubecraft_1.cpp:801-805) and vfunc_128 on the owner pc (object kind 7)
         /// when the guide goes (:774-783).</summary>
         public const string LiftEffectKey = "remove_Cube";
+        /// <summary>The CommonResource key of m_strCenterMark (+0x1e0, commonresource.cpp "centerMark"): the nif the guide's
+        /// ctor loads (CNifLoadingService::Load, cubecraft_1.cpp:507-508), m_spModel. Only the local guide hangs it on the
+        /// lift node, each time the item model is rebuilt (FUN_1410a2440, :618-623), and it is never taken off.</summary>
+        public const string CenterMarkKey = "centerMark";
+        /// <summary>FUN_1410a2440's ground ray for the centerMark (:625-635): from <see cref="CenterMarkRayDrop"/> below the
+        /// guide's point (vfunc_18) straight down (RayCastFixedDirection, length 0 = unlimited, groups 0x389).</summary>
+        public const float CenterMarkRayDrop = 200f;
+
+        /// <summary>The centerMark's translate on the lift node for a ground hit <paramref name="hitDist"/> below the ray's
+        /// start: (0, 0, -(hitDist + 100)) (:629), which with the lift node's -100 puts it on the hit; no hit keeps the last.</summary>
+        public static float CenterMarkZ(float hitDist) => -(hitDist + 100f);
 
         /// <summary>m_spGuide is set (FUN_1410a2440's build, cubecraft_1.cpp:599-615): the lift node holds the model of
         /// <see cref="Item"/>.</summary>
@@ -420,7 +431,7 @@ public sealed class CubeCraftState
     /// The client runs it for any owner's guide (vfunc_53, :899-913); only the local one's head is used. The model the
     /// result asks for (<see cref="ConstructionGuide.ShowsItemModel"/>) and its lift node are the host's; the turn is
     /// <see cref="GuideLiftYaw"/>.
-    /// STILL-OPEN: the local guide's centerMark on the lift node and its ground ray (:617-638).
+    /// The local guide's centerMark on the lift node and its ground ray (:617-638) are the host's (ConstructionGuideActors).
     /// </summary>
     public GuideHeadStep UpdateGuideItem(Func<int, bool> itemExists)
     {

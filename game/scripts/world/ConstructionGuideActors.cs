@@ -23,7 +23,10 @@ namespace Ms2Godot.World;
 /// :774-783). An entry whose actor went with its field is made again in the next one; a guide whose model did not load
 /// is not tried again (<see cref="CubeCraftState.ConstructionGuide.LoadModel{T}"/>). A frame where nothing moved sets nothing.
 /// A preset item's model is its preset entity's mesh (CKfmCubeGuide, FUN_1410a2a60 :680-692).
-/// STILL-OPEN: the local guide's centerMark on the lift node with its ground ray (:617-638); an actor preset's MS2Actor and
+/// The local guide's centerMark (<see cref="CubeCraftState.ConstructionGuide.CenterMarkKey"/>, loaded by the ctor, :507-508)
+/// hangs on its lift node once the guide is in (:618-623) and each frame drops to the ground a down ray finds from 200 below
+/// the guide (:625-635); another player's guide has none.
+/// STILL-OPEN: an actor preset's MS2Actor and
 /// the fitting doll (FUN_1410a2a60, :665-706, <see cref="Look.CarriedModel"/>); the UGC look; the guide's god mode info.
 /// </summary>
 public sealed class ConstructionGuideActors
@@ -33,7 +36,8 @@ public sealed class ConstructionGuideActors
         public CubeCraftState.ConstructionGuide Guide;
         public int OwnerObjectId;
         public FieldNpcs.TriggerActor Actor;
-        public Node3D Lift, Item;
+        public Node3D Lift, Item, Mark;
+        public float MarkZ = float.NaN;
         public int ItemId;
         public float LiftYaw = float.NaN;
         public System.Numerics.Vector3 At = new(float.NaN);
@@ -42,6 +46,8 @@ public sealed class ConstructionGuideActors
     }
 
     static readonly NodePath BodyPath = "Body";
+    /// <summary>RayCastFixedDirection's default groups 0x389, reused each frame.</summary>
+    readonly RayQuery markRay = RayQuery.CastRay(Movement.MoveConfig.DownRayGroups);
     readonly List<Entry> entries = new();
     FieldContents contents;
 
@@ -54,6 +60,8 @@ public sealed class ConstructionGuideActors
     public Func<int, Node3D> PresetModel;
     /// <summary>The field's cube map for an attachable item's lift turn; null leaves the snap.</summary>
     public Func<CubeCellMap> Cubes;
+    /// <summary>The CommonResource centerMark path (the local guide's ground mark), "" without one.</summary>
+    public Func<string> CenterMarkPath;
     /// <summary>The lift effect at a guide whose model came in (godot point, yaw radians).</summary>
     public Action<Vector3, float> LiftEffectAt;
     /// <summary>The lift effect on the owner of a guide that went (the owner's object id).</summary>
@@ -122,6 +130,45 @@ public sealed class ConstructionGuideActors
             e.LiftYaw = lift;
             e.Lift.Basis = new Basis(Vector3.Up, Mathf.DegToRad(lift));
         }
+        if (cube.Owner?.IsLocal == true) DropCenterMark(e);
+    }
+
+    /// <summary>
+    /// FUN_1410a2440's m_bLocal part (cubecraft_1.cpp:618-635): the centerMark on the lift node, then RayCastFixedDirection
+    /// from vfunc_18 - 200 z straight down (length 0, unlimited; groups 0x389); a hit sets its translate to
+    /// (0, 0, -(dist + 100)), no hit keeps the last one.
+    /// </summary>
+    void DropCenterMark(Entry e)
+    {
+        if (e.Mark == null)
+        {
+            e.Mark = BuildCenterMark();
+            if (e.Mark == null) return;
+            e.Lift.AddChild(e.Mark);
+            if (LiveSession.LiveCheck) GD.Print($"live: construction guide {e.Guide.Id} centerMark on the lift node");
+        }
+        if (!GodotObject.IsInstanceValid(e.Mark) || e.Actor.Root.GetWorld3D() is not { } world) return;
+        var from = e.Actor.Root.GlobalPosition + Vector3.Down * CubeCraftState.ConstructionGuide.CenterMarkRayDrop;
+        if (markRay.Nearest(world.DirectSpaceState, from, from + Vector3.Down * Movement.MoveConfig.UnlimitedRay, default,
+                Movement.MoveConfig.DownRayGroups) is not { } hit) return;
+        float z = CubeCraftState.ConstructionGuide.CenterMarkZ(from.Y - hit.Position.Y);
+        if (z == e.MarkZ) return;
+        e.MarkZ = z;
+        e.Mark.Position = FieldBuilder.ToGodotPoint(new Vec3(0, 0, z));
+    }
+
+    /// <summary>The ctor's CNifLoadingService::Load(m_strGuideModel, 0, 5): the centerMark nif, null when it is not in the packs.</summary>
+    Node3D BuildCenterMark()
+    {
+        string path = CenterMarkPath?.Invoke();
+        if (string.IsNullOrEmpty(path) || Ms2.Ui.Items.ItemData.ModelPackEntry(path) is not var (pack, file)) return null;
+        var builder = Builder?.Invoke();
+        var packs = Packs?.Invoke();
+        string entry = file.ToLowerInvariant();
+        if (builder == null || packs == null || !packs.Exists(pack, entry)) return null;
+        if (Array.IndexOf(builder.TextureArchives, pack) < 0) builder.TextureArchives = [pack, .. builder.TextureArchives];
+        try { return builder.Build(builder.LoadModel(pack, entry), "CenterMark"); }
+        catch (Exception ex) { GD.PushWarning($"construction guide centerMark {path}: {ex.Message}"); return null; }
     }
 
     /// <summary>The end of a frame: the guides not shown go (vfunc_14's FUN_1410a29c0 and the object's removal); one whose

@@ -43,6 +43,8 @@ public partial class LiveSession
                 ItemData = ItemDataOf,
                 PresetModel = item => triggerField != null && IsInstanceValid(triggerField) ? triggerField.PlacedCubes?.PresetGuideModel(item) : null,
                 Cubes = FieldCubeCells,
+                CenterMarkPath = () => GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage)
+                    .CommonResource(CubeCraftState.ConstructionGuide.CenterMarkKey),
                 LiftEffectAt = (at, yaw) => PlayFieldEffect(ConstructionGuideLiftEffect(), at, yaw, Ms2.Audio.SoundMusicEffectState.CasterBackground),
                 LiftEffectOn = id => remote?.PlayEffectOnObject(ConstructionGuideLiftEffect(), id, Ms2.Audio.SoundMusicEffectState.CasterBackground),
             };
