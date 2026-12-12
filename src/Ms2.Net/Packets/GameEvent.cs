@@ -163,6 +163,10 @@ public sealed record ArcadeOpenEvent(int Id, int ArcadeId);
 /// use type the festival items' itemUseType names). CGameEventValueFestival keeps the held ones by id.</summary>
 public sealed record FestivalEvent(int Id, int Value, int UseType);
 
+/// <summary>One GameEventUgcMapCommendationGM (vfunc_4 @0x1403c9980, commonfiles/gameevent.cpp:3935-3941): the event id (GameEvent::vfunc_4),
+/// then m_d0 (the key CGameRule holds it under), m_d8 (the recommender's account) and m_e0 (the recommender's name).</summary>
+public sealed record UgcMapCommendationEvent(int Id, int Key, long Account, string Name);
+
 /// <summary>One GameEventBattlePetSpawn (vfunc_4 @0x1403cca30, commonfiles/gameevent.cpp:4759-4765): the event id (GameEvent::vfunc_4),
 /// the mode byte (m_d0: 0 spawn -> AddSpawn/RemoveSpawn, 1 improve -> AddImprove/RemoveImprove) and the XML values string
 /// (m_d8, parsed by CXmlData in CGameEventValueBattlePetSpawn).</summary>
@@ -931,8 +935,12 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 return true;
             }
             case "UgcMapCommendationGM":  // :3935: id, I, L, W
-                r.ReadInt(); r.ReadInt(); r.ReadLong(); W(r);
+            {
+                int id = r.ReadInt(), key = r.ReadInt();
+                long account = r.ReadLong();
+                contexts?.Add(new UgcMapCommendationEvent(id, key, account, r.ReadUnicodeString()));
                 return true;
+            }
             case "ItemBox":             // :4209, ItemBoxEventContext::Read: id, I, I, W, W, W, I
             {
                 int id = r.ReadInt(), field = r.ReadInt(), box = r.ReadInt();

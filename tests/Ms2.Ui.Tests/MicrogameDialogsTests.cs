@@ -245,6 +245,71 @@ public class MicrogameDialogsTests
         Assert.That(idle, Is.EqualTo(1));
     }
 
+    [Test, GameData]
+    public void TheCloseAsksWhileThePartyFlagIsSetAndItsAnswerZeroCloses()
+    {
+        bool? flag = null;
+        var boxes = new List<MessageBoxData>();
+        var c = new EventWindowRig(new List<MicrogameSend>(), () => Event(1), () => "").C;
+        c.BannerOpenFlag = () => flag;
+        c.ShowBox = boxes.Add;
+        var h = Load(c);
+        h.Model.HasLocalPlayer = true;
+        Assert.That(c.RequestClose(), Is.False, "no party component: the window just closes");
+        flag = false;
+        Assert.That(c.RequestClose(), Is.False, "the flag clear: the window just closes");
+        flag = true;
+        h.Model.HasLocalPlayer = false;
+        Assert.That(c.RequestClose(), Is.False, "no local player");
+        h.Model.HasLocalPlayer = true;
+        Assert.That(c.RequestClose(), Is.True);
+        Assert.That(boxes, Has.Count.EqualTo(1));
+        Assert.That(boxes[0].Extra, Is.EqualTo("askClose"));
+        Assert.That(boxes[0].Msg, Is.EqualTo(tables.Common("s_microgame_couple_dance_event_ask_close") ?? ""));
+        Assert.That(c.IsClosed, Is.False, "the box asks first");
+    }
+
+    /// <summary>Esc and the close button ask the same as the game menu toggle: the box while the flag is set, else the close.</summary>
+    [Test, GameData]
+    public void EscAndTheCloseButtonAskWhileThePartyFlagIsSet()
+    {
+        foreach (bool esc in new[] { false, true })
+        {
+            bool? flag = true;
+            var boxes = new List<MessageBoxData>();
+            var c = new EventWindowRig(new List<MicrogameSend>(), () => Event(1), () => "").C;
+            c.BannerOpenFlag = () => flag;
+            c.ShowBox = boxes.Add;
+            int closes = 0;
+            c.CloseInBannerState = () => closes++;     // runs in the close (vfunc_67)
+            var h = Load(c);
+            h.Model.HasLocalPlayer = true;
+            void CloseIt() { if (esc) c.EscapeClose(); else Assert.That(c.OnCallbackBeforeDialog("onCloseDialog", None), Is.True); }
+            CloseIt();
+            Assert.That((boxes.Count, boxes[0].Extra, closes), Is.EqualTo((1, "askClose", 0)), esc ? "Esc" : "close button");
+            flag = false;
+            CloseIt();
+            Assert.That((boxes.Count, closes), Is.EqualTo((1, 1)), (esc ? "Esc" : "close button") + ": the flag clear closes");
+        }
+    }
+
+    [Test]
+    public void TheRecountRefreshesTheMenuCountAndNoEventKeepsIt()
+    {
+        CoupleDanceEvent ev = Event(3);
+        string states = "1,2,0";
+        int refreshed = 0;
+        var c = new EventWindowRig(new List<MicrogameSend>(), () => ev, () => states).C;
+        c.CountChanged = () => refreshed++;
+        c.OnUserValueChanged();     // closed window: a recount
+        Assert.That(c.CompletedSteps, Is.EqualTo(2));
+        Assert.That(refreshed, Is.EqualTo(1));
+        ev = null;
+        states = "0,0,0";
+        Assert.That(c.RecountCompletedSteps(), Is.EqualTo(2), "no event: the count is kept");
+        Assert.That(refreshed, Is.EqualTo(1), "no event: no menu refresh");
+    }
+
     sealed class EventWindowRig
     {
         public readonly CoupleDanceEventDialogController C;

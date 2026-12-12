@@ -176,8 +176,11 @@ public sealed class FittingDollStore
         byObjectId.Clear();
     }
 
-    /// <summary>Nearest doll within <paramref name="maxDistance"/> in MS2 axes (FittingDollAction::vfunc_1 @0x14095b7d0).</summary>
-    public FittingDollEntity FindNearest(Vector3 playerPos, float maxDistance = 200f)
+    /// <summary>Nearest doll within <paramref name="maxDistance"/> in MS2 axes (FittingDollAction::vfunc_1 @0x14095b7d0 through
+    /// CubeMapInformationService::FUN_1410cb1b0, cubemapinformationservice_3.cpp:3109-3130: the pc's point to each doll's cell point,
+    /// at most ClientConstants FunctionCubeDistance2 (+0xfd8), which Define reads from the "FunctionCubeDistance" key with 135 as
+    /// its default, unit_1402ab440_constantsblocks.cpp:775-776).</summary>
+    public FittingDollEntity FindNearest(Vector3 playerPos, float maxDistance = FunctionCubes.DefaultActionRange)
     {
         if (byUid.Count == 0) return null;
         FittingDollEntity best = null;

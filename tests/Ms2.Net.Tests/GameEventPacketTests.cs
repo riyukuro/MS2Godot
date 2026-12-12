@@ -527,6 +527,21 @@ public class GameEventPacketTests
         Assert.That(m.Shutdowns.Select(x => x.Id), Is.EqualTo(new[] { 8 }), "the entry after it is still read");
     }
     [Test]
+    public void AUgcMapCommendationKeepsItsKeyAccountAndName()
+    {
+        // GameEventUgcMapCommendationGM::vfunc_4 (gameevent.cpp:3935-3941): GameEvent::vfunc_4 i32 id, then m_d0, m_d8 i64, m_e0
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(2);
+            w.WriteUnicodeString("UgcMapCommendationGM"); w.WriteInt(51); w.WriteInt(1); w.WriteLong(0x1_0000_0002L); w.WriteUnicodeString("rec");
+            w.WriteUnicodeString("FinishPayback"); w.WriteInt(77);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.EventContexts.OfType<UgcMapCommendationEvent>().Single(), Is.EqualTo(new UgcMapCommendationEvent(51, 1, 0x1_0000_0002L, "rec")));
+        Assert.That(m.Names, Is.EqualTo(new[] { (51, "UgcMapCommendationGM"), (77, "FinishPayback") }), "the entry after it is still read");
+    }
+
+    [Test]
     public void AFestivalReadsItsTwoBytesAndEveryEventKeepsItsIdAndName()
     {
         // GameEventFestival: GameEvent::vfunc_4 i32 id, FestivalContext::Read (gameeventcontext.cpp:2105) m_18 then m_1c

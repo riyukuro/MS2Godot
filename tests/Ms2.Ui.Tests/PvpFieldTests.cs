@@ -41,6 +41,25 @@ public class PvpFieldTests
     }
 
     [Test]
+    public void HideAndSeekSidesComeAfterThePvpPointAndBeforeTheWaterGunTeam()
+    {
+        // PC::vfunc_116 (pc.cpp:4493-4499): in a hide-and-seek game (m_18) team 1 is 0xc9 and team 2 is 0xca; another team falls through
+        var none = new PvpInfo(0, 0, 0);
+        Assert.That(none.TeamWith(false, false, 0, hideAndSeekInGame: true, hideAndSeekTeam: 1), Is.EqualTo(0xc9));
+        Assert.That(none.TeamWith(false, false, 0, hideAndSeekInGame: true, hideAndSeekTeam: 2), Is.EqualTo(0xca));
+        Assert.That(none.TeamWith(true, true, 5, hideAndSeekInGame: true, hideAndSeekTeam: 1), Is.EqualTo(0xc9), "before the water gun team");
+        Assert.That(none.TeamWith(true, true, 5, hideAndSeekInGame: true, hideAndSeekTeam: 0), Is.EqualTo(5), "no side: the water gun team");
+        Assert.That(none.TeamWith(false, false, 0, hideAndSeekInGame: false, hideAndSeekTeam: 2), Is.EqualTo(1), "out of the game: no side");
+        Assert.That(new PvpInfo(101, 0, 1).TeamWith(false, false, 0, hideAndSeekInGame: true, hideAndSeekTeam: 2), Is.EqualTo(101), "PvP point first");
+
+        var seeker = new HitCandidate { Id = 1, Kind = HitKind.Pc, Team = none.TeamWith(false, false, 0, true, 1), PvPPoint = false };
+        var hider = new HitCandidate { Id = 2, Kind = HitKind.Pc, Team = none.TeamWith(false, false, 0, true, 2), PvPPoint = false };
+        var seeker2 = new HitCandidate { Id = 3, Kind = HitKind.Pc, Team = none.TeamWith(false, false, 0, true, 1), PvPPoint = false };
+        Assert.That(SkillHit.PcHostile(seeker, hider, false), Is.True, "the two sides are hostile");
+        Assert.That(SkillHit.PcHostile(seeker, seeker2, false), Is.False, "one side is friendly");
+    }
+
+    [Test]
     public void WaterGunBattleTeamAppliesBehindFeatureAndAfterPvpPoint()
     {
         // PC::vfunc_116 (pc.cpp:4490-4507): HasPvPPoint > feature 0x10e + WaterGunBattleInfo flag > 1

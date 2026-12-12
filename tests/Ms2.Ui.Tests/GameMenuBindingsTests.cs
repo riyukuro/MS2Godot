@@ -97,6 +97,17 @@ public class GameMenuBindingsTests
             Assert.That(GameMenuBindings.StateOf(Def(id)), Is.EqualTo(GameMenuBindings.State.Bound), $"entry {id}");
     }
 
+    [Test]
+    public void TheCoupleDanceEntryOpensTheEventWindow()
+    {
+        var dance = Def(57);
+        Assert.That(dance.Name, Is.EqualTo("coupledance"));
+        Assert.That(dance.Action, Is.EqualTo(GameMenuActions.ToggleCoupleDance));
+        Assert.That(dance.UiId, Is.EqualTo(CoupleDanceEventDialogController.UiId));
+        Assert.That(GameMenuBindings.StateOf(dance), Is.EqualTo(GameMenuBindings.State.Bound));
+        Assert.That(GameMenuBindings.BoundUiIds, Does.Contain(CoupleDanceEventDialogController.UiId));
+    }
+
     /// <summary>One method's body in a game source (Godot-bound code does not run in the test host, so its dispatch is read).</summary>
     static string Body(string rel, string signature)
     {

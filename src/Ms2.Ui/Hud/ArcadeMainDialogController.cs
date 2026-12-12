@@ -51,6 +51,7 @@ public sealed class ArcadeMainDialogController : UiController
     readonly Dictionary<int, int> scores = new();       // m_scores
     readonly Dictionary<int, (int Score, string Name)[]> ranks = new();   // m_ranks
     long requestTick;                                   // m_nRequestTick
+    IReadOnlyList<(int ArcadeId, IReadOnlyList<RankRow> Rows)> results;   // m_results: boards the worker handed over, not yet applied
 
     /// <summary>The region and own scores PlayArcade mode 9 stored.</summary>
     public int Region => region;
@@ -82,7 +83,8 @@ public sealed class ArcadeMainDialogController : UiController
     /// <summary>The ranking worker (OnRequestRankingFromInGameRanking / OnRequestRanking): starts the request and calls the delivery
     /// with the boards (arcade id, rows) when it is done. Null = no ranking service.</summary>
     public Action<Action<IReadOnlyList<(int ArcadeId, IReadOnlyList<RankRow> Rows)>>> RankingSource;
-    /// <summary>Detaches any active ranking callback subscription when the dialog unloads (so failed requests or early close never leak).</summary>
+    /// <summary>Detaches any active ranking callback subscription. The owner calls it when it drops the dialog object for good (the
+    /// client's dtor waits for the worker); an unload keeps it, as the worker outlives the movie.</summary>
     public Action DetachRankingSource;
     /// <summary>The ranking address (m_strUrl, "api:/rank/arcade" expanded) is not empty.</summary>
     public Func<bool> HasRankingUrl = () => true;
@@ -150,15 +152,18 @@ public sealed class ArcadeMainDialogController : UiController
         if (SeasonRegion() != region)
             SendRaw(new PlayArcadeRegionRequest());
         RequestRanking();
+        // vfunc_72 (@0x140ef65f0) on the first frame of the new movie: boards a worker handed over while the movie was away are
+        // applied now and the kept selection's board drawn (FUN_140ef67f0, then FUN_140ef6dd0)
+        if (results != null) { var r = results; results = null; ApplyRanking(r); }
     }
 
     void Click(object button, Action action) =>
         Host.Invoke(button, "addEventListener", "buttonClick", (Func<object[], object>)(_ => { action(); return null; }), false, 0, false);
 
-    /// <summary>vfunc_26 (@0x140ef6750): UIDialog's, then the buttons, rank view, empty view and enter dropped.</summary>
+    /// <summary>vfunc_26 (@0x140ef6750): UIDialog's, then the buttons, rank view, empty view and enter dropped. The worker, the
+    /// region, the scores, the boards, the selection and the request tick stay with the dialog object.</summary>
     public void OnUnload()
     {
-        DetachRankingSource?.Invoke();
         for (int i = 0; i < GameCount; i++) buttons[i] = null;
         rankView = emptyView = enter = null;
     }
@@ -217,7 +222,7 @@ public sealed class ArcadeMainDialogController : UiController
     }
 
     /// <summary>RequestRanking (@0x140ef7ea0): at most once per 600000 ms and only with the address; the worker starts (the in-game
-    /// ranking service, or the web ranking), the delivery is <see cref="ApplyRanking"/>.</summary>
+    /// ranking service, or the web ranking), the delivery is <see cref="Deliver"/>.</summary>
     public void RequestRanking()
     {
         long now = NowMsec();
@@ -226,7 +231,16 @@ public sealed class ArcadeMainDialogController : UiController
         requestTick = now;
         if (RankingSource == null) return;
         RankingRequests++;
-        RankingSource(ApplyRanking);
+        RankingSource(Deliver);
+    }
+
+    /// <summary>AddRankingResult (@0x140ef8040) and the poll vfunc_72 (@0x140ef65f0): the worker's boards. The poll runs per frame of the
+    /// open movie, so an open dialog applies them at once; a closed one keeps them (m_results) for its next load.</summary>
+    public void Deliver(IReadOnlyList<(int ArcadeId, IReadOnlyList<RankRow> Rows)> boards)
+    {
+        if (boards == null || boards.Count == 0) return;
+        if (Host?.Entity == null || IsClosed) { results = boards; return; }
+        ApplyRanking(boards);
     }
 
     /// <summary>FUN_140ef8380 (@0x140ef8380) and the poll vfunc_72 after it: a board set replaces every board (empty set: nothing), each

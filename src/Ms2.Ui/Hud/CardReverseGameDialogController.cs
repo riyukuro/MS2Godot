@@ -13,7 +13,8 @@ namespace Ms2.Ui.Hud;
 /// shuffle (mode 1: three picks, "onShuffle", the deck is kept for the face down cards and shuffled), a pick (mode 2) and the
 /// result (mode 3). The movie reports a click (onCardClick: CardReverseGame 2, no index; the clicked index is kept), a card that
 /// opened (onCardOpen) and the shuffle button (onShuffleButton: CardReverseGame 1).
-/// STILL-OPEN: SetSubScene and the sound call of OnLoadInit (FUN_141901470) are engine plumbing the controller does not model.
+/// OnLoadInit enters the mini game sub scene (:152-154) and the unload (vfunc_67 @0x140f26c00, :143-145) leaves it for the
+/// field's (<see cref="MiniGameScene"/>).
 /// </summary>
 public sealed class CardReverseGameDialogController : UiController
 {
@@ -26,6 +27,8 @@ public sealed class CardReverseGameDialogController : UiController
     public const int Picks = 3;
 
     public override string Movie => "uicardreversegamedialog";
+    /// <summary>The ctor's m_2c = 0xc (uicardreversegamedialog.cpp:105): the Scene layer, which the mini game sub scene keeps shown.</summary>
+    public override int LoadLayer => CommonDepth.Scene;
     protected override string EntityMethod => "updateItem";
     public override string TypeName => "CardReverseGameDialog";
     /// <summary>The ctor: SetTweenEnabled(1).</summary>
@@ -57,6 +60,9 @@ public sealed class CardReverseGameDialogController : UiController
     public Func<string, string, uint, string> FormatNotice = (key, name, n) => key + " " + name + " " + n;
     /// <summary>The shuffle's random source (rand() % n).</summary>
     public Func<int, int> Rand = n => Random.Shared.Next(n);
+    /// <summary>The mini game sub scene: true for SetSubScene(0x6200022) + CUIService FUN_141ad9e50 / FUN_141ada6f0(0x6200022),
+    /// false for vfunc_67's FUN_141ada610 / FUN_141adad20(0x6200022) + SetSubScene(0x620001d) (the HUD drives MovieLayers).</summary>
+    public Action<bool> MiniGameScene = _ => { };
 
     public int PicksLeft => picksLeft;
     public int Clicked => clicked;
@@ -73,12 +79,23 @@ public sealed class CardReverseGameDialogController : UiController
 
     public bool KeysHeld => keys.Held;
 
-    public CardReverseGameDialogController() { Unloaded += keys.Give; }
+    public CardReverseGameDialogController() { Unloaded += keys.Give; Unloaded += LeaveMiniGameScene; }
+
+    /// <summary>The mini game sub scene is held (entered and not yet left): the close leaves it once, an unload without a close too.</summary>
+    public bool InMiniGameScene { get; private set; }
+    void EnterMiniGameScene() { InMiniGameScene = true; MiniGameScene(true); }
+    void LeaveMiniGameScene() { if (!InMiniGameScene) return; InMiniGameScene = false; MiniGameScene(false); }
+    /// <summary>The HUD leaves the tree with the dialog still open (a logout, back to character select): the dialog goes with the
+    /// scene without its close or an Unloaded, so the sub scene it holds is left here. The mini game scene's layers (0xb/0x24/0x25,
+    /// FUN_141ada6f0 uiservice.cpp:847-850) are the client's per game scene state, and the next login starts in the field's
+    /// 0x620001d.</summary>
+    public void LeaveSceneAtHudExit() => LeaveMiniGameScene();
 
     /// <summary>OnLoadInit (@0x140f26cd0): the lists and counters reset, then CardReverseGame 0.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        EnterMiniGameScene();   // SetSubScene(0x6200022) + FUN_141ad9e50 / FUN_141ada6f0 (:152-154)
         keys.Take();
         shuffled = new List<Card>();
         deck.Clear();
@@ -95,6 +112,7 @@ public sealed class CardReverseGameDialogController : UiController
         keys.Give();
         ReleaseBinds();
         base.Close();
+        LeaveMiniGameScene();   // vfunc_67's FUN_141ada610 / FUN_141adad20(0x6200022) + SetSubScene(0x620001d), after UIDialog::vfunc_67
     }
 
     void ReleaseBinds()

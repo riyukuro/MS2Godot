@@ -260,6 +260,9 @@ public partial class HudScene : Node, IUiStageHost
         keySides.Clear();
         ExitPad();                       // the pad cursor's lock and a held pad click outlive the scene otherwise
         ResetSceneHotkeys();
+        // the same for the mini game sub scene (0x6200022) Mapleopoly or card reverse holds while open
+        blueMarble?.LeaveSceneAtHudExit();
+        cardReverse?.LeaveSceneAtHudExit();
         CleanupAdPush();
         UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
         // the same for the world map's tile reads: a map still open here has no close to drop the ones no frame took, and the
@@ -4518,6 +4521,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (def.Action == GameMenuActions.TogglePayback) PaybackMenu();   // FUN_14193d700, uigamemenudialog.cpp:2238
         else if (def.Action == GameMenuActions.ToggleTimeRun) TimeRunMenu();   // FUN_14193c800 @0x14193c800, uigamemenudialog.cpp:2005
         else if (def.Action == GameMenuActions.ToggleRps) RpsMenu();   // FUN_14193d250 @0x14193d250, entry 47
+        else if (def.Action == GameMenuActions.ToggleCoupleDance) CoupleDanceMenu();   // FUN_14193d320 @0x14193d320, entry 57
         else if (def.Action == GameMenuActions.ToggleGallery) GalleryMenu();   // FUN_14193cf60 @0x14193cf60, entry 45
         else if (def.Action == GameMenuActions.OpenStampEvent) StampEventMenu();   // OpenStampEventDialog @0x14193c550, uigamemenudialog.cpp:1986
         else if (def.Action == GameMenuActions.WorldChampion) WorldChampionMode8();   // SendWorldChampionMode8 @0x14193d520, uigamemenudialog.cpp:2186
@@ -4560,6 +4564,7 @@ public partial class HudScene : Node, IUiStageHost
         else if (id == WeddingDialogController.UiId) ToggleWedding();
         else if (id == QuestPostBoxDialogController.UiId) ToggleQuestPostBox();   // the quest button's OnQuest
         else if (id == RpsEventDialogController.UiId) RpsMenu();             // entry 47 "rps"
+        else if (id == CoupleDanceEventDialogController.UiId) CoupleDanceMenu();   // entry 57 "coupledance"
         else if (id == GalleryEventDialogController.UiId) GalleryMenu();     // entry 45 "gallery"
         else if (id == CollectItemGroupEventDialogController.UiId) CollectItemGroupMenu();   // entry 60 "collectitemgroupevent"
         else if (id == BingoEventDialogController.UiId) BingoMenu();                         // entry 61 "bingoevent"

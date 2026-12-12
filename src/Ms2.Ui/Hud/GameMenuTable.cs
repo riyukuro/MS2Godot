@@ -63,6 +63,9 @@ public static class GameMenuActions
     public const string ToggleTimeRun = "FUN_14193c800";
     /// <summary>The rps entry's handler: the s_rpsevent_invalid_event notice without an event, else ToggleDialog(0x4f5f) (@0x14193d250).</summary>
     public const string ToggleRps = "FUN_14193d250";
+    /// <summary>The coupledance entry's handler: the s_microgame_couple_dance_event_invalid_event notice without an event, else
+    /// ToggleDialog(0x4f71) (@0x14193d320, uigamemenudialog.cpp:2147).</summary>
+    public const string ToggleCoupleDance = "FUN_14193d320";
     /// <summary>The gallery entry's handler: the s_galleryevent_invalid_event notice without an event, else ToggleDialog(0x4f59) (@0x14193cf60).</summary>
     public const string ToggleGallery = "FUN_14193cf60";
     /// <summary>The cashAttend entry's handler: ToggleDialog(0x4eb9) (@0x14193d560).</summary>
@@ -169,7 +172,7 @@ public sealed class GameMenuTable
         new(53, "cashAttend", "$s_gamemenu_popup_cashAttend", "s_tooltip_gamemenu_cashAttend", "", 0, 0x4eb9, 0, Action: "FUN_14193d560"),
         new(54, "jobchange", "$s_gamemenu_popup_changejob", "s_tooltip_gamemenu_changejob", "", 0, 0, 0, Action: GameMenuActions.ToggleChangeJob, EnabledBy: "UIChangeJobDialog::CanChangeJob"),
         new(55, "lapenshard", "$s_gamemenu_btn_lapenshard", "s_tooltip_gamemenu_lapenshard", "", 0, 0x4f6d, 211),
-        new(57, "coupledance", "$s_gamemenu_popup_coupledance", "s_tooltip_gamemenu_coupledance", "", 0, 0x4f71, 0, Action: "FUN_14193d320"),
+        new(57, "coupledance", "$s_gamemenu_popup_coupledance", "s_tooltip_gamemenu_coupledance", "", 0, 0x4f71, 0, Action: GameMenuActions.ToggleCoupleDance),
         new(59, "pssbshop", "$s_gamemenu_btn_pssbshop", "s_tooltip_gamemenu_pssbshop", "", 0, 0, 0, Action: GameMenuActions.ToggleSystemShop),
         new(60, "collectitemgroupevent", "$s_gamemenu_btn_collectitemgroupevent", "s_tooltip_gamemenu_collectitemgroupevent", "", 0, 0x4f81, 0),
         new(61, "bingoevent", "$s_gamemenu_btn_bingoevent", "s_tooltip_gamemenu_bingoevent", "", 0, 0x4f83, 0),

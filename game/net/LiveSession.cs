@@ -2488,6 +2488,7 @@ public partial class LiveSession : Node
         constructionGuides?.Clear();   // the old scene's guide actors go with no lift effect
         EventStates.Clear();
         Festivals.Clear();
+        UgcCommendations.Clear();
         BattlePetSpawns.Clear();
         TimeRuns.Clear();
         CashAttends.Clear();
@@ -4508,6 +4509,8 @@ public partial class LiveSession : Node
             else if (game.Is(p, Inbound.PlayInstrument)) OnPlayInstrument(p);
             else if (game.Is(p, Inbound.Survival))
                 OnSurvival(p);   // CMapleSurvivalManager::OnPacket (the restored client's maplesurvival.cpp:520)
+            else if (game.Is(p, Inbound.SurvivalEvent))
+                OnSurvivalEvent(p);   // CSurvivalStormManager::OnPacket (the restored client's maplesurvival.cpp:687)
             else if (game.Is(p, Inbound.DailyReset))
             {
                 Quests.ResetRefreshCount();     // CQuestManager::ResetRefreshCount (questmanager_2.cpp:362)

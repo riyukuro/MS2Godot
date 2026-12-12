@@ -25,6 +25,10 @@ public class TailEffectTests
         public void SetVisible(int link, bool visible) => Log.Add($"visible {link} {visible}");
         public void Stop(int link) => Log.Add($"stop {link}");
         public void InsertAt(string effect, Vector3 at, float scale) => Log.Add($"insert {effect} {at.X:0.##} {at.Y:0.##} {at.Z:0.##} {scale}");
+        /// <summary>A link node carried along by its parent: its place now, else the placed one.</summary>
+        public readonly Dictionary<int, (Vector3 At, float Turn, float Scale)> Carried = new();
+        public (Vector3 At, float Turn, float Scale) Current(int link, Vector3 at, float turn, float scale) =>
+            Carried.TryGetValue(link, out var c) ? c : (at, turn, scale);
     }
 
     static readonly TailEffectData Row = new() { Id = 1001, EffectPath = "link.xml", EndEffectPath = "end.xml", Distance = 30f, Speed = 0.5f };
@@ -155,6 +159,35 @@ public class TailEffectTests
         links.Log.Clear();
         d.Destroy();
         Assert.That(links.Log, Is.EqualTo(new[] { "stop 4" }));
+    }
+
+    [Test]
+    public void AnOwnerRootedChainNeverFollowsAndReadsItsLinksWhereTheyRideNow()
+    {
+        // AvatarPC (0x6200044): links under the owner's root, no follow step (taileffectobject.cpp:295), the next link's base
+        // and the end effect's place from the link node's world translate now (:197-204, :251)
+        var links = new Links();
+        var t = new TailEffectChain(links, Row, ownerRooted: true);
+        t.SetCount(1);
+        t.Update(At(100, 200));
+        Assert.That(t.LinkAt(0).At, Is.EqualTo(new Vector3(100, 230, 0)));
+        for (int i = 0; i < 10; i++) t.Update(At(900, -400, 1f));
+        Assert.That(t.LinkAt(0).At, Is.EqualTo(new Vector3(100, 230, 0)), "no follow: the link stays where it was placed");
+
+        links.Carried[1] = (new Vector3(500, 600, 7), 0f, 1f);       // the owner's root moved it
+        t.SetCount(2);
+        t.Update(At(500, 570));
+        Assert.That(t.LinkAt(1).At, Is.EqualTo(new Vector3(500, 630, 7)), "the next link stands behind the first one's place now");
+        links.Carried[2] = (new Vector3(-5, -6, 8), 0f, 2f);
+        t.SetCount(1);
+        t.Update(At(500, 570));
+        Assert.That(links.Log[^1], Is.EqualTo("insert end.xml -5 -6 8 2"), "the end effect plays where the removed link rides now");
+
+        var free = new TailEffectChain(new Links(), Row);
+        free.SetCount(1);
+        free.Update(At(100, 200));
+        free.Update(At(900, -400, 1f));
+        Assert.That(free.LinkAt(0).At, Is.Not.EqualTo(new Vector3(100, 230, 0)), "a field PC's link follows");
     }
 
     [Test]

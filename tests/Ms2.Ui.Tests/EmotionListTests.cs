@@ -52,6 +52,21 @@ public class EmotionListTests
     }
 
     [Test]
+    public void A_caught_hide_and_seek_player_has_the_clap_and_light_stick_emotions()
+    {
+        // IsEmotionLearned returns 1 for 0x5607ed1 / 0x5607ed2 when the own PC's hide-and-seek info has FUN_14050a4d0 (m_19) set
+        // (skillslot.cpp:2810-2817), so a caught player can cheer outside the concert field
+        bool caught = false;
+        var list = new EmotionList { HideAndSeekCaught = () => caught };
+        Assert.That(list.IsLearned(0x5607ed1, 1, 0), Is.False, "not caught");
+        caught = true;
+        Assert.That((list.IsLearned(0x5607ed1, 1, 0), list.IsLearned(0x5607ed2, 1, 0)), Is.EqualTo((true, true)));
+        Assert.That(list.IsLearned(90200001, 1, 0), Is.False, "other emotions still need learning");
+        caught = false;   // the record's flag is read on each test
+        Assert.That(list.IsLearned(0x5607ed2, 1, 0), Is.False);
+    }
+
+    [Test]
     public void A_list_applied_right_after_leaving_the_concert_field_keeps_a_learned_clap()
     {
         // IsEmotionLearned asks the live field each time (worldservice_1.cpp:5457), so the login list that arrives right after

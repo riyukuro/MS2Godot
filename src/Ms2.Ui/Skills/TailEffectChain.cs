@@ -23,6 +23,10 @@ public interface ITailLinks
     /// <summary>InsertEffect of <paramref name="effect"/> at <paramref name="at"/> with no rotation and the link's scale, owned
     /// by nothing.</summary>
     void InsertAt(string effect, Vector3 at, float scale);
+    /// <summary>The link node's world translate, its world rotate's turn and its own scale now (GetWorldTranslate,
+    /// GetWorldTransform, GetScale), given what was last placed: a link under the world effect root keeps its placed values (nothing
+    /// else moves it), a link under its owner's root (class 0x6200044) follows the owner.</summary>
+    (Vector3 At, float Turn, float Scale) Current(int link, Vector3 at, float turn, float scale) => (at, turn, scale);
 }
 
 /// <summary>The owner's root (FUN_141b6ef70 of its entity) as the tail reads it each frame, in client space.</summary>
@@ -48,8 +52,11 @@ public readonly record struct TailOwner(int ObjectId, Vector3 Position, float Tu
 /// - The PC's default tail (PC ctor's TailEffectDefaultID 101, pc.cpp:734-737) gets a count and a row only on the window
 ///   avatar (AvatarPC::FUN_1409f4cf0's SetTailEffect, avatarpc.cpp:603-608, the Mushking skin preview; <see cref="SetData"/>);
 ///   a field PC's keeps count 0, so no field PC has links of it.
-/// STILL-OPEN: the class 0x6200044 owner's branch (links under the owner's own root, never moved) is not taken: no tail is
-/// made for that class here.
+/// - An owner of class 0x6200044 (AvatarPC, the window avatar; <see cref="OwnerRooted"/>) has its link nodes attached under its
+///   entity's root (FUN_141b6efc0, taileffectobject.cpp:166-169) instead of the effect root, still placed from the world
+///   transform, and the move returns at once for it (taileffectobject.cpp:295): its links ride with the avatar and never follow.
+///   The next link and a removed link's end effect read the node's place now (<see cref="ITailLinks.Current"/>), as the
+///   client reads GetWorldTranslate (:197-204, :251).
 /// </summary>
 public sealed class TailEffectChain
 {
@@ -60,12 +67,18 @@ public sealed class TailEffectChain
     float alpha = 1f;
     bool visible = true, destroyed;
     int count;
+    readonly bool ownerRooted;
 
-    public TailEffectChain(ITailLinks links, TailEffectData data)
+    /// <param name="ownerRooted">The owner is of class 0x6200044 (AvatarPC): the links go under its root and never move.</param>
+    public TailEffectChain(ITailLinks links, TailEffectData data, bool ownerRooted = false)
     {
         this.links = links;
         this.data = data;
+        this.ownerRooted = ownerRooted;
     }
+
+    /// <summary>The owner is of class 0x6200044 (GetClassID, taileffectobject.cpp:166 and :295).</summary>
+    public bool OwnerRooted => ownerRooted;
 
     /// <summary>m_nCount, the wanted link count.</summary>
     public int Count => count;
@@ -151,8 +164,7 @@ public sealed class TailEffectChain
         if (list.Count > 0)
         {
             var last = list[^1];
-            basePos = last.At;
-            baseTurn = last.Turn;
+            (basePos, baseTurn, _) = links.Current(last.Id, last.At, last.Turn, last.Scale);
         }
         Vector3 at = basePos + Forward(baseTurn) * spacing * -1f;
         int id = links.Spawn(data.EffectPath, owner.ObjectId, visible, at, baseTurn, owner.Scale);
@@ -166,8 +178,10 @@ public sealed class TailEffectChain
     {
         if (list.Count == 0) return;
         var l = list[^1];
+        // the end effect at the node's place before it is detached (taileffectobject.cpp:246-258)
+        var (at, _, scale) = links.Current(l.Id, l.At, l.Turn, l.Scale);
         links.Stop(l.Id);
-        if (!destroyed && data != null) links.InsertAt(data.EndEffectPath, l.At, l.Scale);
+        if (!destroyed && data != null) links.InsertAt(data.EndEffectPath, at, scale);
         list.RemoveAt(list.Count - 1);
     }
 
@@ -179,6 +193,7 @@ public sealed class TailEffectChain
 
     void Follow(in TailOwner owner)
     {
+        if (ownerRooted) return;        // taileffectobject.cpp:295: GetClassID() == 0x6200044
         float dist = data.Distance * owner.Scale;
         // CTailEffectObject::FUN_140acf8f0 @0x140acf8f0 (taileffectobject.cpp:289-337): guard zero spacing/scale
         if (dist <= 0f) return;

@@ -47,6 +47,8 @@ public static class GameMenuBindings
         0x4f5f,
         // the gallery window (0x4f59): entry 45's action opens it, the toggle by id is the same opener
         0x4f59,
+        // the couple dance event window (0x4f71): entry 57's action opens it, the toggle by id is the same opener
+        0x4f71,
         // the collect item group window (0x4f81): entry 60 has no action, so the toggle by id opens it
         0x4f81,
         // the bingo event window (0x4f83): entry 61 has no action, so the toggle by id opens it
@@ -70,7 +72,7 @@ public static class GameMenuBindings
         GameMenuActions.LevelUpPackage, GameMenuActions.TogglePetSystem, GameMenuActions.ToggleUgcShop, GameMenuActions.ToggleUgcDesign,
         GameMenuActions.TogglePayback, GameMenuActions.OpenStampEvent, GameMenuActions.ToggleTimeRun, GameMenuActions.ToggleCashAttend,
         GameMenuActions.OpenLongTermAttendGift, GameMenuActions.ToggleRps, GameMenuActions.ToggleGallery,
-        GameMenuActions.ToggleVip, GameMenuActions.ToggleCashShop, GameMenuActions.ReturnHome,
+        GameMenuActions.ToggleVip, GameMenuActions.ToggleCashShop, GameMenuActions.ReturnHome, GameMenuActions.ToggleCoupleDance,
     };
 
     /// <summary>Entries whose click does nothing yet, by entry id, with the client handler and the reason.</summary>
@@ -84,7 +86,6 @@ public static class GameMenuBindings
         [36] = "maver (adventurebar): the web browser 0x4e6a opens from a url, the entry's url source is not ported",
         [40] = "live: the platform's live cam handler (Unk_GmNet vfunc_66) has no counterpart",
         [46] = "skyFortress: the sky fortress goto-map box and its answer (FUN_14193dab0) are not ported",
-        [57] = "coupledance: dialog 0x4f71 is not ported",
     };
 
     /// <summary>The dialogs a key row (ExecuteActionKey, <see cref="FieldShortcuts"/>) toggles without a game menu entry that the HUD

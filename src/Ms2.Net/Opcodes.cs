@@ -43,6 +43,7 @@ public enum Inbound : ushort {
     NpcNotice = 0xE8,             // RecvOp NpcNotice (commonfiles/opcodes.h:236): CSceneStateGame::OnNpcNotice (scenestategame.cpp:1851, 9145, @0x141738430)
     LocalCamera = 0xE9,           // RecvOp LocalCamera (commonfiles/opcodes.h:237): CSceneStateGame::OnLocalCamera @0x14173a370 (scenestategame.cpp:6580-6588)
     BannerList = 0xB3,            // RecvOp BannerList: CAdBannerManagerCli::OnBannerList (adbannermanagercli.cpp:31, @0x14096b3a0)
+    SurvivalEvent = 0x116,        // RecvOp SurvivalEvent (commonfiles/opcodes.h:277): no stock KMS handler; the restored client's CSurvivalStormManager::OnPacket (restore maplesurvival.cpp:687)
     Survival = 0x119,             // RecvOp Survival (commonfiles/opcodes.h:280): no stock KMS handler; the restored client's CMapleSurvivalManager::OnPacket (restore maplesurvival.cpp:465)
     Mentoring = 0x10A,            // RecvOp Mentoring: CMentoringManager::OnPacket (mentoringmanager.cpp:255)
     DailyReset = 0x10B,           // no body; handlers: CQuestManager::ResetRefreshCount (questmanager_2.cpp:362, :766), UIDailyMissionDialog (uidailymissiondialog.cpp:116, :298) and other daily dialogs

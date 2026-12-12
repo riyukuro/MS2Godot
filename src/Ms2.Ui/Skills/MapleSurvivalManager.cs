@@ -47,6 +47,11 @@ public sealed class MapleSurvivalManager
     /// <summary>m_passGain (mode 0x23).</summary>
     public IReadOnlyList<int> PassGain { get; private set; } = new int[4];
 
+    /// <summary>CSurvivalStormManager: the storm zones of the SurvivalEvent packet.</summary>
+    public SurvivalStormManager Storm { get; }
+
+    public MapleSurvivalManager() => Storm = new SurvivalStormManager(this);
+
     readonly List<long> finishList = new();
     /// <summary>m_finishList (+0x30): the character ids mode 0x14 listed since the last game start.</summary>
     public IReadOnlyList<long> FinishList => finishList;
@@ -246,6 +251,7 @@ public sealed class MapleSurvivalManager
                 break;
             case SurvivalPacket.GameStartMode:
                 finishList.Clear();
+                Storm.OnGameStart();
                 GameStarted?.Invoke();
                 break;
             case SurvivalPacket.GameFinishMode:

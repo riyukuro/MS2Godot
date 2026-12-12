@@ -211,7 +211,7 @@ public sealed class MovieLayers
         // a cut scene or beauty shop entered over the talk still holds the field's layers hidden, and keeps its own layer set
         // (NPC talk -> OpenDialog(BeautyShopDialog/BeautyStyleDialog/ItemColoringDialog) enters 0x620001f before EndTalk)
         if (InCutScene) ShowCutSceneLayers();
-        else if (OtherSubScene == SubSceneId.BeautyShop) ShowBeautyShopLayers();
+        else if (HidesField(OtherSubScene)) ShowBeautyShopLayers();
         else SetFieldLayersVisible(true);
     }
 
@@ -225,16 +225,22 @@ public sealed class MovieLayers
     /// <summary>
     /// The current sub scene when it is one of the others that leave the field's (0x620001d): <see cref="SubSceneId"/>'s beauty
     /// shop, UI hide key, mini games and 0x6200086; 0 when none. Set by <see cref="EnterSubScene"/>, cleared by <see cref="LeaveSubScene"/>.
-    /// <see cref="SubSceneId.BeautyShop"/> hides the field's layers and keeps UpperHud, SystemText and Tooltip (UISceneGamePlay::vfunc_49
-    /// @0x141aca0d0 + UISceneGameBeautyShop::vfunc_48 @0x141ac8010); the other ids change no layer here.
+    /// <see cref="SubSceneId.BeautyShop"/> and <see cref="SubSceneId.MiniGame"/> hide the field's layers and keep UpperHud, SystemText
+    /// and Tooltip (UISceneGamePlay::vfunc_49 @0x141aca0d0 + the scene's vfunc_48); the other ids change no layer here.
     /// </summary>
     public int OtherSubScene { get; private set; }
+
+    /// <summary>The other sub scenes whose entry hides the field's layers here: FUN_141acc6c0 (uiscenegame.cpp:1640-1650) is true for
+    /// 0x620001f and 0x6200022 (the talk, cut scene and 0x620007f have their own paths), and CUIService::FUN_141ada6f0 shows the same
+    /// three layers for both (uiservice.cpp:830-833, :847-850); their FUN_141adad20 branches hide no layer (uiservice.cpp:899, :905).</summary>
+    static bool HidesField(int id) => id == SubSceneId.BeautyShop || id == SubSceneId.MiniGame;
 
     /// <summary>The beauty shop sub scene's layers over the hidden field: UISceneGamePlay::vfunc_49 (@0x141aca0d0,
     /// uiscenegame.cpp:1068-1080; FUN_141acc6c0(0x620001f) == 1 -> FUN_141adb4c0(0)), then UISceneGameBeautyShop::vfunc_48
     /// (@0x141ac8010, uiscenegame.cpp:422-440 -> CUIService::FUN_141ada6f0(0x620001f) at uiservice.cpp:830-833) shows
     /// UpperHud (0xb), SystemText (0x24) and Tooltip (0x25). Beauty dialogs live in Scene (0xc) and modals in PopupModal (0x22),
-    /// neither of which SetFieldLayersVisible hides.</summary>
+    /// neither of which SetFieldLayersVisible hides. The mini game scene (0x6200022) shows the same set (uiservice.cpp:847-850); the
+    /// Mapleopoly and card reverse dialogs live in Scene too.</summary>
     void ShowBeautyShopLayers()
     {
         SetFieldLayersVisible(false);
@@ -252,6 +258,7 @@ public sealed class MovieLayers
 
     /// <summary>GFxSceneService::SetSubScene(<paramref name="id"/>). Leaving <see cref="SubSceneId.UiHidden"/> restores global
     /// movie visibility (UISceneGameScreenShot::vfunc_49, uiscenegame.cpp:1727-1744); entering <see cref="SubSceneId.BeautyShop"/>
+    /// or <see cref="SubSceneId.MiniGame"/>
     /// hides the field HUD layers (UISceneGamePlay::vfunc_49, uiscenegame.cpp:1068-1080) and shows UpperHud/SystemText/Tooltip.</summary>
     public void EnterSubScene(int id)
     {
@@ -259,17 +266,17 @@ public sealed class MovieLayers
             SetMoviesVisible(true);
         int prev = OtherSubScene;
         OtherSubScene = id;
-        if (id == SubSceneId.BeautyShop) ShowBeautyShopLayers();
-        else if (prev == SubSceneId.BeautyShop) RestoreLayersAfterBeautyShop();
+        if (HidesField(id)) ShowBeautyShopLayers();
+        else if (HidesField(prev)) RestoreLayersAfterBeautyShop();
     }
 
     /// <summary>The sub scene <paramref name="id"/> is left for the field's: nothing when another sub scene replaced it meanwhile.
-    /// Leaving <see cref="SubSceneId.BeautyShop"/> restores the field's layers (UISceneGamePlay::vfunc_48, uiscenegame.cpp:1042-1064).</summary>
+    /// Leaving <see cref="SubSceneId.BeautyShop"/> or <see cref="SubSceneId.MiniGame"/> restores the field's layers (UISceneGamePlay::vfunc_48, uiscenegame.cpp:1042-1064).</summary>
     public void LeaveSubScene(int id)
     {
         if (OtherSubScene != id) return;
         OtherSubScene = 0;
-        if (id == SubSceneId.BeautyShop) RestoreLayersAfterBeautyShop();
+        if (HidesField(id)) RestoreLayersAfterBeautyShop();
     }
 
     /// <summary>
@@ -316,7 +323,7 @@ public sealed class MovieLayers
         InCutScene = false;
         // a talk or beauty shop still open gets its layers back
         if (InTalk) ShowTalkLayers();
-        else if (OtherSubScene == SubSceneId.BeautyShop) ShowBeautyShopLayers();
+        else if (HidesField(OtherSubScene)) ShowBeautyShopLayers();
         else SetFieldLayersVisible(true);
     }
 }

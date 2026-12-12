@@ -32,6 +32,10 @@ public class MinigamesBDialogTests
         yield return DataSets.Name == "kms" ? new TestCaseData("restore").SetName("Restore") : new TestCaseData("gms2").SetName("Gms2");
     }
 
+    /// <summary>A MouseEvent.CLICK on a movie button (the game maker's buttons listen for it, not buttonClick).</summary>
+    static void MouseClick(UiHost h, object button) =>
+        h.Invoke(button, "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
+
     static byte[] Bytes(IOutPacket p) { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Write(w); return w.ToArray(); }
 
     static UiHost Load(UiController c, out UiModel model)
@@ -111,15 +115,26 @@ public class MinigamesBDialogTests
             ChooseFile = done => done(("/x/a.lua", "a.lua")),
             ReadFile = path => path == "/x/a.lua" ? "print(1)" : null,
         };
-        Load(c, out _);
-        Assert.That(c.OnCallback("OnPlay", Array.Empty<object>()), Is.True);
+        var h = Load(c, out _);
+        var label = h.Child("m_labelTitle");
+        Assert.That(h.Get(label, "text")?.ToString(), Is.EqualTo("No Project"));
+        MouseClick(h, h.Child("m_buttonPlay"));
         Assert.That(sent, Is.Empty, "no file picked: nothing to play");
-        c.OnCallback("OnOpen", Array.Empty<object>());
+        // the movie's buttons (GameMakerMainDialog.onClickOpen/onClickPlay/onClickExecute) call OnOpen, OnPlay and OnExecute
+        // with the command input's text, which the movie then clears; OnOpen's pick goes to setLabel (uigamemakermaindialog.cpp:66-73)
+        MouseClick(h, h.Child("m_buttonOpen"));
         Assert.That(c.Path, Is.EqualTo("/x/a.lua"));
-        c.OnCallback("OnPlay", Array.Empty<object>());
-        c.OnCallback("OnExecute", new object[] { "cmd" });
-        Assert.That(sent, Has.Count.EqualTo(2));
+        Assert.That(h.Get(label, "text")?.ToString(), Is.EqualTo("a.lua"));
+        MouseClick(h, h.Child("m_buttonPlay"));
+        var input = h.Child("m_inputCommand");
+        h.Set(input, "text", "cmd");
+        MouseClick(h, h.Child("m_buttonExecute"));
+        Assert.That(h.Get(input, "text")?.ToString(), Is.EqualTo(""));
+        MouseClick(h, h.Child("m_buttonExecute"));
+        Assert.That(sent, Has.Count.EqualTo(2), "an empty command is not sent");
         Assert.That(sent[0], Is.Not.EqualTo(sent[1]));
+        Assert.That(sent[1], Is.EqualTo(Bytes(new UgdScriptRequest("cmd"))));
+        Assert.That(h.RT.Errors, Is.Empty);
     }
 
     [TestCaseSource(nameof(Sets))]
@@ -257,9 +272,13 @@ public class MinigamesBDialogTests
         Assert.That(parsed[0].Rows[0], Is.EqualTo(new ArcadeMainDialogController.RankRow(1, "XmlHero", 5555)));
     }
 
+    /// <summary>The dialog object outlives its movie (uiarcademaindialog.cpp:205-238; vfunc_26 :351 drops only the movie's members):
+    /// boards the worker hands over while the window is closed stay in m_results (AddRankingResult :621) until the poll of the next
+    /// open (vfunc_72 :323) applies them and draws the kept selection (FUN_140ef6dd0); inside the 600000 ms of RequestRanking (:593)
+    /// the reopen asks for nothing, and with the region of mode 9 kept OnLoadComplete (:306) sends no second mode 9.</summary>
     [TestCaseSource(nameof(Sets))]
     [GameData]
-    public void ArcadeMainDetachesRankingSourceOnUnloadAndDeliversOnlyViaUpdate(string set)
+    public void ArcadeMainKeepsBoardsThatArriveWhileClosedForTheNextOpen(string set)
     {
         long now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
         var pending = new List<(int Sub, int Date, Action<int, byte[]> Done)>();
@@ -278,6 +297,7 @@ public class MinigamesBDialogTests
         int boardCachedFires = 0;
         cli.BoardCached += _ => boardCachedFires++;
 
+        var sent = new List<byte[]>();
         var source = ArcadeMainDialogController.CreateInGameRankingSource(cli, () => 4, out var detach);
         var c = new ArcadeMainDialogController
         {
@@ -285,11 +305,12 @@ public class MinigamesBDialogTests
             NowMsec = () => ArcadeMainDialogController.RankingRefreshMsec + 100,
             RankingSource = source,
             DetachRankingSource = detach,
-            Send = _ => { },
+            Send = p => sent.Add(Bytes(p)),
         };
         var h = Load(c, out _);
         Assert.That(pending, Has.Count.EqualTo(5));
         c.OnGameButton(0);
+        int firstId = c.Games[0].Id;
 
         byte[] MakeReply(int sub, int date)
         {
@@ -315,22 +336,33 @@ public class MinigamesBDialogTests
         Assert.That(boardCachedFires, Is.EqualTo(0));
         Assert.That(cli.HasPending, Is.True);
 
-        // Close and unload the dialog BEFORE cli.Update() and remaining replies arrive
+        // Close and unload the dialog BEFORE cli.Update() and the remaining replies arrive
         c.CloseAtOnce();
         c.OnUnload();
         h.Unload();
+        Assert.That(sent, Has.Count.EqualTo(1), "the first open asks for the region (mode 9)");
+        c.OnPlayArcade(new PlayArcadeMessage(PlayArcadeMessage.Ranking, 0, 0, null, 0, 0, 0, 0, 0, 4,
+            new[] { new ArcadeScore(firstId, 321) }, 0, false));
 
-        // Complete remaining replies (and a failed reply) and flush Update()
-        pending[1].Done(0xc, null);
-        for (int i = 2; i < pending.Count; i++)
-            pending[i].Done(0, MakeReply(pending[i].Sub, pending[i].Date));
+        // The remaining replies (one failed, never the selected game's) arrive and Update() hands them over while the window is closed
+        int failed = Enumerable.Range(1, pending.Count - 1).First(i => pending[i].Sub != firstId);
+        for (int i = 1; i < pending.Count; i++)
+            pending[i].Done(i == failed ? 0xc : 0, i == failed ? null : MakeReply(pending[i].Sub, pending[i].Date));
         cli.Update();
-
-        // BoardCached fired for the 4 succeeded boards, but detached controller was never updated and no AS3 errors occurred
         Assert.That(boardCachedFires, Is.EqualTo(4));
-        for (int id = ArcadeMainDialogController.FirstArcade; id <= ArcadeMainDialogController.LastRankedArcade; id++)
-            Assert.That(c.BoardOf(id)[0].Name, Is.Not.EqualTo("ArcLate" + id));
+
+        // The next open: nothing asked again, the kept boards are applied and the kept selection's board is drawn
+        var h2 = Load(c, out _);
+        Assert.That(pending, Has.Count.EqualTo(5), "no new request inside the ten minutes");
+        Assert.That(c.RankingRequests, Is.EqualTo(1));
+        Assert.That(sent, Has.Count.EqualTo(1), "the kept region sends no second mode 9");
+        for (int i = 0; i < pending.Count; i++)
+            Assert.That(c.BoardOf(pending[i].Sub)[0].Name, i == failed ? Is.Not.EqualTo("ArcLate" + pending[i].Sub) : Is.EqualTo("ArcLate" + pending[i].Sub));
+        var row = h2.Child("m_rank1", h2.Child("m_rankingInfo"));
+        Assert.That(h2.Get(h2.Child("m_charName", row), "text")?.ToString(), Is.EqualTo("ArcLate" + firstId));
+        Assert.That(h2.Get(h2.Child("m_score", h2.Child("m_myRank", h2.Child("m_rankingInfo"))), "text")?.ToString(), Is.EqualTo("321"));
         Assert.That(h.RT.Errors, Is.Empty);
+        Assert.That(h2.RT.Errors, Is.Empty);
     }
 
     [TestCaseSource(nameof(Sets))]
@@ -389,6 +421,88 @@ public class MinigamesBDialogTests
         c.OnMessage(new MapleopolyMessage(MapleopolyMessage.Load, 1, 0, 0, 0, Array.Empty<MapleopolyCell>(), 0, 0, 0, 0, 0, 0));
         c.Close();
         Assert.That((c.KeysHeld, KeyInput.Shared.MoveHeld, KeyInput.Shared.AttackHeld), Is.EqualTo((false, false, false)), "one give frees the layer a second load message did not take twice");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void CardReverseEntersTheMiniGameSceneAtItsLoadAndLeavesItAtTheClose(string set)
+    {
+        var scene = new List<bool>();
+        var c = new CardReverseGameDialogController { Send = _ => true, MiniGameScene = scene.Add };
+        Assert.That(c.LoadLayer, Is.EqualTo(CommonDepth.Scene), "the ctor's m_2c = 0xc");
+        var h = Load(c, out _);
+        Assert.That(scene, Is.EqualTo(new[] { true }), "OnLoadInit: SetSubScene(0x6200022)");
+        c.Close();
+        Assert.That(scene, Is.EqualTo(new[] { true, false }), "vfunc_67: SetSubScene(0x620001d)");
+        c.DialogCallback("onEndClose");   // the tween's end unloads it
+        h.Unload();
+        Assert.That(scene, Is.EqualTo(new[] { true, false }), "the unload after the close leaves nothing twice");
+    }
+
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void BlueMarbleEntersTheMiniGameSceneAtTheBoardMessageAndLeavesItAtTheClose(string set)
+    {
+        var scene = new List<bool>();
+        var c = new BlueMarbleGameDialogController { MiniGameScene = scene.Add };
+        Assert.That(c.LoadLayer, Is.EqualTo(CommonDepth.Scene), "the ctor's m_2c = 12");
+        Load(c, out _);
+        Assert.That(scene, Is.Empty, "the movie load enters nothing: the 0xe5 kind 0 message does");
+        c.OnMessage(new MapleopolyMessage(MapleopolyMessage.Load, 0, 0, 0, 0, Array.Empty<MapleopolyCell>(), 0, 0, 0, 0, 0, 0));
+        Assert.That((scene.Count, scene[0], c.InMiniGameScene), Is.EqualTo((1, true, true)));
+        c.Close();
+        Assert.That((scene.Count, scene[^1], c.InMiniGameScene), Is.EqualTo((2, false, false)));
+    }
+
+    /// <summary>A HUD exit (logout, back to character select) with the game open: the dialog goes with the scene, no close and no
+    /// Unloaded; the exit's leave gives the field's layers back once, and a later close leaves nothing twice.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void TheHudExitLeavesTheMiniGameSceneAnOpenGameHolds(string set)
+    {
+        var layers = new MovieLayers();
+        var scene = new List<bool>();
+        Action<bool> sub = on => { scene.Add(on); if (on) layers.EnterSubScene(SubSceneId.MiniGame); else layers.LeaveSubScene(SubSceneId.MiniGame); };
+        var cards = new CardReverseGameDialogController { Send = _ => true, MiniGameScene = sub };
+        var hc = Load(cards, out _);
+        var marble = new BlueMarbleGameDialogController { MiniGameScene = sub };
+        Load(marble, out _);
+        Assert.That((cards.InMiniGameScene, marble.InMiniGameScene, layers.IsVisible(CommonDepth.Dialog)), Is.EqualTo((true, false, false)));
+        hc.Unload();   // the scene's unload: no close
+        Assert.That((cards.InMiniGameScene, layers.CurrentSubScene), Is.EqualTo((true, SubSceneId.MiniGame)), "the unload alone keeps the field hidden");
+        marble.LeaveSceneAtHudExit();
+        cards.LeaveSceneAtHudExit();
+        Assert.That((cards.InMiniGameScene, layers.CurrentSubScene, layers.IsVisible(CommonDepth.Dialog), layers.InFieldSubScene),
+            Is.EqualTo((false, SubSceneId.Field, true, true)));
+        cards.LeaveSceneAtHudExit();
+        cards.Close();
+        Assert.That(scene, Is.EqualTo(new[] { true, false }), "left once");
+
+        // Mapleopoly the same, entered by its board message
+        scene.Clear();
+        marble.OnMessage(new MapleopolyMessage(MapleopolyMessage.Load, 0, 0, 0, 0, Array.Empty<MapleopolyCell>(), 0, 0, 0, 0, 0, 0));
+        Assert.That((marble.InMiniGameScene, layers.IsVisible(CommonDepth.Dialog)), Is.EqualTo((true, false)));
+        marble.LeaveSceneAtHudExit();
+        Assert.That((marble.InMiniGameScene, layers.CurrentSubScene, layers.IsVisible(CommonDepth.Dialog)), Is.EqualTo((false, SubSceneId.Field, true)));
+        Assert.That(scene, Is.EqualTo(new[] { true, false }));
+    }
+
+    /// <summary>With the HUD's MovieLayers: the field's layers hide for the game and come back after it.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void CardReverseHidesTheFieldsDialogLayerWhileItIsOpen(string set)
+    {
+        var layers = new MovieLayers();
+        var c = new CardReverseGameDialogController
+        {
+            Send = _ => true,
+            MiniGameScene = on => { if (on) layers.EnterSubScene(SubSceneId.MiniGame); else layers.LeaveSubScene(SubSceneId.MiniGame); },
+        };
+        Load(c, out _);
+        Assert.That((layers.CurrentSubScene, layers.IsVisible(CommonDepth.Dialog), layers.IsVisible(c.LoadLayer), layers.InFieldSubScene),
+            Is.EqualTo((SubSceneId.MiniGame, false, true, false)));
+        c.Close();
+        Assert.That((layers.CurrentSubScene, layers.IsVisible(CommonDepth.Dialog), layers.InFieldSubScene), Is.EqualTo((SubSceneId.Field, true, true)));
     }
 
     [TestCaseSource(nameof(Sets))]

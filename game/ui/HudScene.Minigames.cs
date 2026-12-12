@@ -43,12 +43,15 @@ public partial class HudScene
         if (GuideRefusesOpen(c.TypeName)) return null;
         var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         set(m);
-        c.Unloaded += () =>
+        Action unloaded = null;
+        unloaded = () =>
         {
+            c.Unloaded -= unloaded;     // one movie per mount: a kept controller (the arcade window) is mounted again later
             m.Host.Unload();
             m.QueueFree();
             if (get() == m) set(null);
         };
+        c.Unloaded += unloaded;
         uiRoot.AddChild(m);
         return m;
     }
@@ -74,6 +77,8 @@ public partial class HudScene
             live.CardReverseReceived -= cards;
             live.UgcPvpControlReceived -= pvp;
             arcadeMain?.OnUnload();
+            arcadeMain?.DetachRankingSource?.Invoke();   // the dialog object goes with the HUD (the client's dtor waits for the worker)
+            arcadeMain = null;
             minigamesWatched = false;
         };
     }
@@ -132,9 +137,11 @@ public partial class HudScene
         if (scoreDialogMovie == null) OpenScoreBoardDialog(s);
     }
 
+    /// <summary>The arcade window's one dialog object: it outlives its movie, so the region and scores of mode 9, the boards, the
+    /// selection and the ten minute ranking tick (RequestRanking) carry over to the next open, as the client's object does.</summary>
     ArcadeMainDialogController EnsureArcadeMain()
     {
-        if (arcadeMain is { IsClosed: false }) return arcadeMain;
+        if (arcadeMain != null) return arcadeMain;
         var live = Ms2Godot.Net.LiveSession.Instance;
         var cli = BindLiveGameRanking();
         Func<int> arcadeSeason = () => hudModel.Tables.SeasonTable("Arcade")?.Current(GuildServerTime(), Ms2.Net.MsTime.CalcZoneOffset)?.Id ?? 0;
@@ -209,7 +216,11 @@ public partial class HudScene
         };
     }
 
-    /// <summary>The "Lua Script" open dialog (GameMakerMainDialogController.Filter).</summary>
+    FileDialog luaPicker;   // the shown "Lua Script" dialog, for the live step
+
+    /// <summary>The "Lua Script" open dialog (GameMakerMainDialogController.Filter). The client builds a CFileDialog with
+    /// bOpenFileDialog 0 (a save-style box that also takes a name of no file, which OnPlay then cannot open); this one is an open
+    /// box, so only a script that exists can be kept: OnPlay reads the kept path.</summary>
     void ChooseLuaFile(Action<(string Path, string FileName)?> done)
     {
         var d = new FileDialog
@@ -227,6 +238,8 @@ public partial class HudScene
         }
         d.FileSelected += p => Answer((p, System.IO.Path.GetFileName(p)));
         d.Canceled += () => Answer(null);
+        d.TreeExiting += () => { if (luaPicker == d) luaPicker = null; };
+        luaPicker = d;
         AddChild(d);
         d.PopupCentered(new Vector2I(720, 480));
     }
@@ -251,6 +264,7 @@ public partial class HudScene
                     ReplaceObjectAndValueWords = ReplaceWords,
                     ItemCountOf = BagCountOf,
                     Rewards = () => live.BlueMarble.Rewards,
+                    MiniGameScene = MiniGameSubScene,
                 };
                 blueMarble = c;
                 MountMini(c, () => blueMarbleMovie, m => blueMarbleMovie = m);
@@ -267,6 +281,7 @@ public partial class HudScene
                     ShowBox = MessageBoxQueue.Show,
                     ReplaceObjectAndValueWords = ReplaceWords,
                     FormatNotice = (key, item, n) => FormatKey(key, item, n),
+                    MiniGameScene = MiniGameSubScene,
                 };
                 cardReverse = c;
                 MountMini(c, () => cardReverseMovie, m => cardReverseMovie = m);
@@ -281,6 +296,17 @@ public partial class HudScene
         }
         return 0;
     }
+
+    /// <summary>The Mapleopoly and card reverse dialogs' SetSubScene(0x6200022) / back to 0x620001d: the field's layers hide
+    /// for UpperHud, SystemText and Tooltip (uiservice.cpp:847-850), the dialogs stay in Scene. Message boxes asked meanwhile (the
+    /// Mapleopoly close confirm, the errors) draw in PopupModal as in the beauty shop, since the Dialog layer is hidden.</summary>
+    static void MiniGameSubScene(bool on)
+    {
+        if (on) MovieLayerHost.Layers.EnterSubScene(Ms2.Ui.SubSceneId.MiniGame);
+        else MovieLayerHost.Layers.LeaveSubScene(Ms2.Ui.SubSceneId.MiniGame);
+        MessageBoxQueue.Layer?.DrawOverPopupModal(MiniGameSceneSource, on);
+    }
+    static readonly object MiniGameSceneSource = new();
 
     string ReplaceWords(string s) =>
         hudModel.Tables.ReservedWords.ReplaceValueWords(hudModel.Tables.ReservedWords.ReplaceObjectWords(s), hudModel.HasLocalPlayer ? hudModel.Player.Name : null);
@@ -304,6 +330,28 @@ public partial class HudScene
     internal bool BlueMarbleOpenScripted() => OpenMinigameDialog("BlueMarbleGameDialog") != 0;
     internal bool CardReverseOpenScripted() => OpenMinigameDialog("CardReverseGameDialog") != 0;
     internal bool GameMakerOpenScripted() => OpenMinigameDialog("GameMakerMainDialog") != 0;
+
+    /// <summary>The movie's "..." button (onClickOpen -> OnOpen): true when the Lua Script dialog is shown.</summary>
+    internal bool GameMakerBrowseScripted()
+    {
+        if (!GameMakerOpen || gameMaker.Host is not { } h) return false;
+        GameMakerClick(h, "m_buttonOpen");
+        return luaPicker is { Visible: true };
+    }
+
+    /// <summary>Picks <paramref name="file"/> in the shown Lua Script dialog, then reads the movie's project label.</summary>
+    internal string GameMakerPickScripted(string file)
+    {
+        if (luaPicker is not { } d || gameMaker?.Host is not { } h) return null;
+        d.EmitSignal(FileDialog.SignalName.FileSelected, file);
+        return h.Get(h.Child("m_labelTitle"), "text")?.ToString();
+    }
+
+    /// <summary>The movie's play button (onClickPlay -> OnPlay).</summary>
+    internal void GameMakerPlayScripted() { if (GameMakerOpen && gameMaker.Host is { } h) GameMakerClick(h, "m_buttonPlay"); }
+
+    static void GameMakerClick(Ms2.Ui.UiHost h, string button) =>
+        h.Invoke(h.Child(button), "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
     internal bool ArcadeMainOpenScripted() { ToggleArcadeMain(); return ArcadeMainOpen; }
     internal bool ArcadeSelectGameScripted(int index) { if (!ArcadeMainOpen) return false; arcadeMain.OnGameButton(index); return true; }
     internal string ArcadeBoardSummaryScripted()

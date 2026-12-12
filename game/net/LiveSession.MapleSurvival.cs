@@ -45,4 +45,12 @@ public partial class LiveSession
         if (LiveCheck) GD.Print($"live: survival mode 0x{s.Mode:x2} state {MapleSurvival.State}");
         SurvivalReceived?.Invoke(s);
     }
+
+    /// <summary>SurvivalEvent: the storm zones and lines (CSurvivalStormManager::OnPacket, maplesurvival.cpp:687-760).</summary>
+    void OnSurvivalEvent(RawPacket p)
+    {
+        var s = SurvivalEventPacket.Read(p.Reader());
+        MapleSurvival.Storm.Apply(s);
+        if (LiveCheck) GD.Print($"live: survival storm mode {s.Mode} zones {MapleSurvival.Storm.Zones.Count}");
+    }
 }
