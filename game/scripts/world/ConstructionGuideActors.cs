@@ -20,8 +20,8 @@ namespace Ms2Godot.World;
 /// guide's point and rotation z, which the own steering or the sync records move.
 /// The lift effect (CommonResource <see cref="CubeCraftState.ConstructionGuide.LiftEffectKey"/>) plays where the model comes in
 /// (vfunc_11 inserts it on the guide, :801-805) and on the owner when its guide goes while the owner stays (vfunc_128,
-/// :774-783). An entry whose actor went with its field is made again in the next one. A frame where nothing moved sets
-/// nothing.
+/// :774-783). An entry whose actor went with its field is made again in the next one; a guide whose model did not load
+/// is not tried again (<see cref="CubeCraftState.ConstructionGuide.LoadModel{T}"/>). A frame where nothing moved sets nothing.
 /// A preset item's model is its preset entity's mesh (CKfmCubeGuide, FUN_1410a2a60 :680-692).
 /// STILL-OPEN: the local guide's centerMark on the lift node with its ground ray (:617-638); an actor preset's MS2Actor and
 /// the fitting doll (FUN_1410a2a60, :665-706, <see cref="Look.CarriedModel"/>); the UGC look; the guide's god mode info.
@@ -100,6 +100,7 @@ public sealed class ConstructionGuideActors
         if (e != null && !GodotObject.IsInstanceValid(e.Actor.Root)) { entries.Remove(e); e = null; }   // the field went with it
         if (e == null)
         {
+            if (g.ModelLoadFailed) return;   // its kfm is not in the packs: not tried again each frame
             e = Spawn(g, ownerObjectId);
             if (e == null) return;
             entries.Add(e);
@@ -139,7 +140,7 @@ public sealed class ConstructionGuideActors
         }
     }
 
-    /// <summary>Every actor goes with no effect (the session or the field ends).</summary>
+    /// <summary>Every actor goes with no effect (a new game scene, LiveSession.TakeEntry).</summary>
     public void Clear()
     {
         foreach (var e in entries)
@@ -158,7 +159,7 @@ public sealed class ConstructionGuideActors
         raw.Props["InitialSequence"] = CubeCraftState.ConstructionGuide.IdleSequence;
         raw.Props["Position"] = string.Create(CultureInfo.InvariantCulture, $"{g.Position.X:R}, {g.Position.Y:R}, {g.Position.Z:R}");
         raw.Props["Rotation"] = string.Create(CultureInfo.InvariantCulture, $"0, 0, {g.Direction.Z:R}");
-        var actor = spawner.PlaceSpawned(parent, new FieldEntity { Raw = raw }, CubeCraftState.ConstructionGuide.ModelKfm);
+        var actor = g.LoadModel(() => spawner.PlaceSpawned(parent, new FieldEntity { Raw = raw }, CubeCraftState.ConstructionGuide.ModelKfm));
         if (actor == null)
         {
             GD.PushWarning($"construction guide: no {CubeCraftState.ConstructionGuide.ModelKfm}.kfm");

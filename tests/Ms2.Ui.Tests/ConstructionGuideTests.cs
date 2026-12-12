@@ -374,6 +374,21 @@ public class ConstructionGuideTests
             CubeCraftState.ConstructionGuide.LiftNodeZ, CubeCraftState.ConstructionGuide.ItemScale),
             Is.EqualTo(("60100001_ChocoDuckyBall", "Idle_A", -100f, 0.5f)), "cubecraft_1.cpp:546-548, :806-821, :609");
     }
+
+    [Test]
+    public void AFailingModelLoadIsTriedOnceForItsGuide()
+    {
+        var g = new CubeCraftState.ConstructionGuide { Id = 7 };
+        int tries = 0;
+        for (int frame = 0; frame < 5; frame++)
+            Assert.That(g.LoadModel<object>(() => { tries++; return null; }), Is.Null, $"frame {frame}");
+        Assert.That((tries, g.ModelLoadFailed), Is.EqualTo((1, true)), "the empty load is not repeated each frame");
+
+        var next = new CubeCraftState.ConstructionGuide { Id = 8 };
+        var actor = new object();
+        Assert.That(next.LoadModel(() => { tries++; return actor; }), Is.SameAs(actor), "a new guide tries again");
+        Assert.That((tries, next.ModelLoadFailed), Is.EqualTo((2, false)));
+    }
 }
 
 /// <summary>The guide model and the lift effect every data set has: FUN_1410a1ee0's kfm (cubecraft_1.cpp:546) and vfunc_11's

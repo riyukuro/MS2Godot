@@ -359,6 +359,19 @@ public sealed class CubeCraftState
         /// <summary>m_spGuide is set: the guide's item model was made for <see cref="Item"/> (FUN_1410a2a60 found its item
         /// data). The host builds the model (the game's guide actors); its load is taken to succeed here.</summary>
         public bool HasModel { get; internal set; }
+        /// <summary>The host's load of the guide's <see cref="ModelKfm"/> actor came back empty (<see cref="LoadModel{T}"/>): it is
+        /// not tried again for this guide, which would be every frame while it is out. A new guide tries again.</summary>
+        public bool ModelLoadFailed { get; private set; }
+
+        /// <summary>The host's load of the guide's actor: <paramref name="load"/> runs unless an earlier load for this guide came
+        /// back null (<see cref="ModelLoadFailed"/>), then this returns null without it.</summary>
+        public T LoadModel<T>(Func<T> load) where T : class
+        {
+            if (ModelLoadFailed) return null;
+            var r = load();
+            ModelLoadFailed = r == null;
+            return r;
+        }
         /// <summary>PCBase m_fBF0 (FUN_1410a7600 / FUN_1410a77e0, cubecraft_1.cpp:1498-1507; 0 from the ctor, pcbase.cpp:791):
         /// the guide's rise speed, 10 at the create (:550), +6 / -6 from a lift step (cubecraft_2.cpp:1194, :1216), 0 once
         /// the float settles in a new band (<see cref="FloatStep"/>).</summary>
