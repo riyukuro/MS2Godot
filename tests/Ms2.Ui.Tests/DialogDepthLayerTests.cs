@@ -120,6 +120,8 @@ public class DialogDepthLayerTests
         [typeof(ItemEnchantTransformDialogController)] = 0xc, // uiitemenchanttransformdialog.cpp:101
         [typeof(UnlimitedEnchantDialogController)] = 0x1b,  // uiunlimitedenchantdialog.cpp:118
         [typeof(RouletteDialogController)] = 0xc,           // uirewardnotify.cpp:859
+        [typeof(BlueMarbleGameDialogController)] = 0xc,     // uibluemarblegamedialog.cpp:133
+        [typeof(CardReverseGameDialogController)] = 0xc,    // uicardreversegamedialog.cpp:105
         [typeof(CameraEditDialogController)] = 0xc,         // uicameraeditdialog.cpp:222
         [typeof(BannerAdvertisingDialogController)] = 0x22, // uiattendgiftdialog.cpp:632
         [typeof(MaidDialogController)] = 0xc,               // uimaiddialog.cpp:111
