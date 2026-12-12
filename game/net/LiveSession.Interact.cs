@@ -934,12 +934,16 @@ public partial class LiveSession
     /// <see cref="HomeMenuHost.EnterCraftMode"/>): nothing for a dead pc (:4153-4154 returns 0 for modes 1 and 2); RequestSetCraftMode 1 with the palette's first cube
     /// (the first furnishing storage stack here: the palette's holder lives with its dialog, which opens only in the cube mode), or without a cube (u8 0) when there is none.
     /// Returns whether a request went out.
-    /// The build cells are rebuilt and checked first (<see cref="CraftModeCellsAllow"/>); a refusal sends nothing.
-    /// STILL-OPEN: the riding stand-down (SendRequestRideMode1(0)), the state 0x20 check (FUN_141527960), the palette's first
-    /// cube allowed in the current space.</summary>
+    /// The checks run in the client's order (<see cref="Ms2.Ui.CraftModeEnter"/>): the build cells are rebuilt and checked
+    /// (<see cref="CraftModeCellsAllow"/>), a mounted pc sends SendRequestRideMode1(0) first (refused: nothing more), and a pc held
+    /// on to a riding pc (<see cref="OwnHoldsRidee"/>) sends nothing.
+    /// STILL-OPEN: the palette's first cube allowed in the current space (CubeHolderManager::FUN_1410b50d0's
+    /// IsItemAllowedInCurrentSpace, cubemapinformationservice_2.cpp): the palette's holder and its space filter are not ported.</summary>
     public bool SendCraftModeEnter()
     {
-        if (game == null || Me.Dead || !CraftModeCellsAllow()) return false;
+        if (game == null) return false;
+        if (Ms2.Ui.CraftModeEnter.Check(1, Me.Dead, CraftModeCellsAllow, player?.Mount != null, SendRideOffNoAction, OwnHoldsRidee)
+            != Ms2.Ui.CraftModeEnter.Outcome.Send) return false;
         CubeItemInfo item = null;
         foreach (var (uid, id) in StoredFurnishing) { item = new CubeItemInfo { ItemId = id, InstanceId = uid, Count = 1 }; break; }
         Send(new CraftModeStartRequest(1, item));
