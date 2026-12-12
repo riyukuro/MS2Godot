@@ -604,7 +604,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         // the canvas layers that are on screen (the box that asks to confirm the name draws past the cull mask)
         var hidden = new System.Collections.Generic.List<CanvasLayer>();
         foreach (var holder in new Node[] { s.GetTree().Root, s })
-            foreach (var child in holder.GetChildren())
+            foreach (var child in holder.GetChildren()) // perf-ok: once per profile shot, two nodes
                 if (child is CanvasLayer cl && cl.Visible) { cl.Visible = false; hidden.Add(cl); }
         try
         {
