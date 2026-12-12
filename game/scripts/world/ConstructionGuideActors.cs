@@ -27,7 +27,10 @@ namespace Ms2Godot.World;
 /// hangs on its lift node once the guide is in (:618-623) and each frame drops to the ground a down ray finds from 200 below
 /// the guide (:625-635); another player's guide has none.
 /// STILL-OPEN: the guide doll is the client's one shared type-1 fitting doll pc (GetOrCreateDoll object id 0xf,
-/// fittingdollslot_1.cpp:160-196); here each guide builds its own; the UGC look; the guide's god mode info.
+/// fittingdollslot_1.cpp:160-196); here each guide builds its own. The UGC look (FUN_1410a2a60 :697-705: a designed item's
+/// look file, DownloadCubeLook when missing, then vfunc_15; CNifCubeGuide's FUN_1410b0680, cubecraft_3.cpp:247-266, swaps
+/// the cubeTextureName mesh's texture for the downloaded one): the cube look download (GetDownloadFilePath kind 2) is not
+/// ported for any cube, placed ones included. The guide's god mode info.
 /// </summary>
 public sealed class ConstructionGuideActors
 {
