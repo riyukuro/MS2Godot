@@ -45,7 +45,7 @@ public static class AddressTable
     /// <summary>
     /// UIHomeInfoDialog::GetAddressText (@0x1412c7140, uihomeinfodialog.cpp:540-555): the cube map's name (s1c8); with a local
     /// player that has a plot (<see cref="HasPlot"/>) FormatChecked(f1b8, f1b4, f1b0, s1c8). f1b8 is the LoadUgcMap house info's
-    /// fourth i32 (<see cref="CubeMapInfo.PlotNumber"/>, FUN_1410c3160(nE)) and f1b4 the third (<see cref="CubeMapInfo.PlotMapId"/>,
+    /// fourth i32 (<see cref="CubeMapInfo.PlotMap"/>, FUN_1410c3160(nE)) and f1b4 the third (<see cref="CubeMapInfo.PlotGroup"/>,
     /// FUN_1410c3120(nD)); the client reads f1b8 as the map and f1b4 as the group, as FUN_141902ac0 (uicommon.cpp:2069-2080) and
     /// the save slot dialog's FUN_1408a06a0(f1b8, f1b4) do.
     /// </summary>
@@ -53,7 +53,7 @@ public static class AddressTable
     {
         string name = cubeMap?.Name ?? "";
         if (!hasPlayer || cubeMap == null || !HasPlot(home)) return name;
-        return FormatChecked(maps, mapName, cubeMap.PlotNumber, cubeMap.PlotMapId, name);
+        return FormatChecked(maps, mapName, cubeMap.PlotMap, cubeMap.PlotGroup, name);
     }
 
     /// <summary>

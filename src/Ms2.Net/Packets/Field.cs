@@ -71,7 +71,7 @@ public sealed record LoadUgcMap(int Mode, int MapId, UgcMapHome Home)
 /// STILL-OPEN: the other CubeMapInformationService setters (:2247-2280) and rule.Apply (housing).
 /// </summary>
 public sealed record UgcMapHome(long Owner, string Name, string Message, byte HeadByte, int CurrentArchitectScore, int ArchitectScore,
-    int PlotMapId, int PlotNumber, byte PlotMode, byte Area, byte Height, byte Background, byte Lighting, byte Camera,
+    int PlotGroup, int PlotMap, byte PlotMode, byte Area, byte Height, byte Background, byte Lighting, byte Camera,
     IReadOnlyList<(bool Set, byte Value)> Permissions, IReadOnlyList<UgcMapLayout> Designs, IReadOnlyList<UgcMapLayout> Blueprints)
 {
     public static UgcMapHome Read(ByteReader r, long accountId)

@@ -55,7 +55,7 @@ public class RcLoadUgcMapTests {
         Assert.That(h.Message, Has.Length.EqualTo(96));
         Assert.That(h.HeadByte, Is.EqualTo((byte) 0));
         Assert.That((h.CurrentArchitectScore, h.ArchitectScore), Is.EqualTo((0, 99)));
-        Assert.That((h.PlotMapId, h.PlotNumber), Is.EqualTo((1, 2000023)));
+        Assert.That((h.PlotGroup, h.PlotMap), Is.EqualTo((1, 2000023)));
         Assert.That((h.PlotMode, h.Area, h.Height), Is.EqualTo(((byte) 0, (byte) 25, (byte) 15)));
         Assert.That((h.Background, h.Lighting, h.Camera), Is.EqualTo(((byte) 2, (byte) 4, (byte) 0)));
         Assert.That(h.Permissions.Count, Is.EqualTo(9));
@@ -77,7 +77,7 @@ public class RcLoadUgcMapTests {
         Assert.That(h.Message, Has.Length.EqualTo(32));
         Assert.That(h.HeadByte, Is.EqualTo((byte) 0));
         Assert.That((h.CurrentArchitectScore, h.ArchitectScore), Is.EqualTo((0, 0)));
-        Assert.That((h.PlotMapId, h.PlotNumber), Is.EqualTo((0, 0)));
+        Assert.That((h.PlotGroup, h.PlotMap), Is.EqualTo((0, 0)));
         Assert.That((h.PlotMode, h.Area, h.Height), Is.EqualTo(((byte) 0, (byte) 25, (byte) 4)));
         Assert.That((h.Background, h.Lighting, h.Camera), Is.EqualTo(((byte) 13, (byte) 0, (byte) 0)));
         Assert.That(h.Permissions.Count, Is.EqualTo(9));

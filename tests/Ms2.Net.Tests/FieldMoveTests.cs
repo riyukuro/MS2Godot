@@ -295,7 +295,7 @@ public class FieldMoveTests {
             await Serve(s, srv, game, entry, srv.Frame(Inbound.LoadUgcMap, HouseMap(2, Account)));
             Assert.That((map.MapId, map.Owner, map.Name, map.Message, map.HeadByte, map.CurrentArchitectScore, map.ArchitectScore),
                 Is.EqualTo((2000062, Account, "n", "m", 4, 5, 6)));
-            Assert.That((map.PlotMapId, map.PlotNumber, map.PlotMode, map.Area, map.Height), Is.EqualTo((7, 8, 9, 10, 11)));
+            Assert.That((map.PlotGroup, map.PlotMap, map.PlotMode, map.Area, map.Height), Is.EqualTo((7, 8, 9, 10, 11)));
             Assert.That((map.Background, map.Lighting, map.Camera), Is.EqualTo(((byte) 1, (byte) 2, (byte) 3)));
             Assert.That(Enumerable.Range(0, 4).Select(k => (map.PermissionSet(k), map.PermissionValue(k))),
                 Is.EqualTo(new[] { (true, 4), (false, 0), (false, 0), (false, 0) }));
@@ -339,7 +339,7 @@ public class FieldMoveTests {
         }
         var m = LoadUgcMap.Read(Home(Account, true), Account);
         var h = m.Home;
-        Assert.That((m.Mode, m.MapId, h.Owner, h.HeadByte, h.CurrentArchitectScore, h.ArchitectScore, h.PlotMapId, h.PlotNumber),
+        Assert.That((m.Mode, m.MapId, h.Owner, h.HeadByte, h.CurrentArchitectScore, h.ArchitectScore, h.PlotGroup, h.PlotMap),
             Is.EqualTo((3, 2000062, Account, (byte) 4, 5, 6, 7, 8)));
         Assert.That((h.PlotMode, h.Area, h.Height, h.Background, h.Lighting, h.Camera), Is.EqualTo(((byte) 9, (byte) 10, (byte) 11, (byte) 1, (byte) 2, (byte) 3)));
         Assert.That(h.Permissions, Is.EqualTo(new[] { (true, (byte) 4), (false, (byte) 0), (false, (byte) 0) }));

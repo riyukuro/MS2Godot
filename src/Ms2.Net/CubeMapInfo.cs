@@ -19,12 +19,12 @@ public sealed class CubeMapInfo
 
     /// <summary>f1b0 (FUN_1410c3020 sets): the packet's map id.</summary>
     public int MapId { get; private set; }
-    /// <summary>f1b4 (FUN_1410c3120): the house info's third i32, named after the server's field. The client reads it as the
-    /// group (GetAddressText, FUN_141902ac0 uicommon.cpp:2069-2080, the save slot dialog's FUN_1408a06a0(f1b8, f1b4)).</summary>
-    public int PlotMapId { get; private set; }
-    /// <summary>f1b8 (FUN_1410c3160): the house info's fourth i32, named after the server's field. The client reads it as the
-    /// map (the same callers as <see cref="PlotMapId"/>).</summary>
-    public int PlotNumber { get; private set; }
+    /// <summary>f1b4 (FUN_1410c3120): the house info's third i32, the plot number (retail sends it here). The client reads
+    /// it as the group (GetAddressText, FUN_141902ac0 uicommon.cpp:2069-2080, the save slot dialog's FUN_1408a06a0(f1b8, f1b4)).</summary>
+    public int PlotGroup { get; private set; }
+    /// <summary>f1b8 (FUN_1410c3160): the house info's fourth i32, the plot's map. The client reads it as the
+    /// map (the same callers as <see cref="PlotGroup"/>).</summary>
+    public int PlotMap { get; private set; }
     /// <summary>f1c0 (FUN_1410c31a0 sets, FUN_1410c3180 reads): the owner's account id; 0 for none. The house checks
     /// compare it with the own account (e.g. FUN_1410d5640, :1192).</summary>
     public long Owner { get; private set; }
@@ -160,7 +160,7 @@ public sealed class CubeMapInfo
     /// <summary>FUN_1410d0310's part for these values (:5447-5478, the balance and helpers :5541-5543).</summary>
     public void Reset()
     {
-        MapId = PlotMapId = PlotNumber = 0;
+        MapId = PlotGroup = PlotMap = 0;
         Owner = 0;
         Name = Message = "";
         HeadByte = CurrentArchitectScore = ArchitectScore = Area = Height = PlotMode = 0;
@@ -185,8 +185,8 @@ public sealed class CubeMapInfo
     {
         var h = m.Home;
         MapId = m.MapId;
-        PlotNumber = h?.PlotNumber ?? 0;
-        PlotMapId = h?.PlotMapId ?? 0;
+        PlotMap = h?.PlotMap ?? 0;
+        PlotGroup = h?.PlotGroup ?? 0;
         Owner = h?.Owner ?? 0;
         Name = h?.Name ?? "";
         Message = h?.Message ?? "";

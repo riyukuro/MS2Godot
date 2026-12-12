@@ -1192,8 +1192,8 @@ public partial class LiveSession
             FieldCubeCells()?.SetHome(m.Home?.Owner ?? 0, m.Home?.Area ?? 10, m.Home?.Height ?? 5, m.Home != null, m.Home?.PlotMode ?? 0);
             if (m.Home != null) AreaRuleTail();   // FUN_1410c3670 ran with the house info (:2264 / :2310)
             // CMIS FUN_1410c3160(nE) / FUN_1410c3120(nD) in both modes (:2249-2250, :2295-2296); 0 without the house info
-            homeUgcMap = m.Home?.PlotNumber ?? 0;
-            homeUgcGroup = m.Home?.PlotMapId ?? 0;
+            homeUgcMap = m.Home?.PlotMap ?? 0;
+            homeUgcGroup = m.Home?.PlotGroup ?? 0;
         }
         if (m?.Home is { } home && fieldEntry.Loaded) ApplyHomeSetting(home.Background, home.Lighting, home.Camera);   // :2241 Unk_UhSetting::Apply
         bool first = !fieldEntry.Answered;
