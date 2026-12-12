@@ -1266,8 +1266,9 @@ public sealed class RemotePcStates
     }
 
     /// <summary>The PC's teardown: State's destructor (state.h:104, the dtor beside slots 4/5) runs FUN_1417b9310, so the
-    /// kept state effects of a PC that leaves the field (or is added again) in an emotion state stop with it.</summary>
-    public void FreeStateEffects() => StopStateEffects();
+    /// kept state effects of a PC that leaves the field (or is added again) in an emotion state stop with it; and
+    /// StateGlide's (stateglide.cpp:99-106) stops its m_nEffect when set, so a PC freed mid-glide stops its glide effect.</summary>
+    public void FreeStateEffects() { StopStateEffects(); StopGlideEffect(); }
 
     /// <summary>State::FUN_1417b92a0 (@0x1417b92a0, state.cpp:934-939): the kept state effects stop, then the current state's
     /// (vfunc_1) effects of StateEffectMgr are kept.</summary>

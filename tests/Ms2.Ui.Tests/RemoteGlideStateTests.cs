@@ -230,4 +230,18 @@ public class RemoteGlideStateTests
         var gms = SyncRecord.From(g, ProtocolProfile.Gms2);
         Assert.That((gms.SkillId, gms.Level, gms.GlideId), Is.EqualTo((Skill, 2, Skill)), "GMS2 bit 0: skill + level, the rows keyed by skill");
     }
+
+    /// <summary>StateGlide::~StateGlide (stateglide.cpp:99-106): FUN_1411a6060(m_nEffect) when it is set, so a PC freed
+    /// mid-glide (it leaves the field, or is added again) stops its kept glide effect.</summary>
+    [Test]
+    public void FreeingTheActorMidGlideStopsTheKeptGlideEffect()
+    {
+        var rig = new Rig(Row());
+        rig.Record(RemotePcStates.StateGlide, 99);
+        int id = rig.States.GlideEffectId;
+        Assert.That(id, Is.Not.Zero);
+        rig.States.FreeStateEffects();
+        Assert.That(rig.Stopped, Does.Contain(id), "~StateGlide: FUN_1411a6060(m_nEffect)");
+        Assert.That(rig.States.GlideEffectId, Is.Zero);
+    }
 }
