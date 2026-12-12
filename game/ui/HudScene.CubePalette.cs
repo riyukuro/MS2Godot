@@ -13,7 +13,8 @@ namespace Ms2Godot.Ui;
 /// 14-16; ResponseCube 0x32 selects a cube by uid (:10699-10706), and the palette's keys come from the session's cube key reader.
 /// FUN_140ef4330's swap is <see cref="ApplyCubePaletteSwap"/>.
 /// The swap also refreshes the open quiz buttons' cool time (:2496, :2507), once per change of the test.
-/// STILL-OPEN: the bag's item events (only the furnishing storage's reach the palette).
+/// The bag's item events do not reach it, as in the client: its UIItemEventListener overrides only slots 1, 14, 15 and 16
+/// (uiugccubepalettedialog.h:145; the hub's vfunc_N reaches slot N+1, the bag's add/remove/change/move are slots 2-5, invenslot.h:89-92).
 /// </summary>
 public partial class HudScene
 {

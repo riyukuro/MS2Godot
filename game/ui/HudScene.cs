@@ -1007,6 +1007,7 @@ public partial class HudScene : Node, IUiStageHost
             EnchantEffectToggled = ToggleEnchantGlows,
         };
         optionHost.AgreementReminder += SetAgreementReminder;
+        optionHost.InputOptionChanged += NotifyGameOptionInput;
         optionHost.HasTutorial = FieldHasTutorial;
         if (hudModel?.Keys is { } k && !k.IsEmpty) optionHost.Keys = k;
         optionHost.QuickSlots = new OptionQuickSlots(this);
@@ -1943,7 +1944,8 @@ public partial class HudScene : Node, IUiStageHost
         {
             int bestLevel = Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("TaxiCallBestDriverLevel", 25);
             bool best = PlayerLevel >= bestLevel;
-            Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), best), taxi.Position, taxi: true, bestTaxi: best, groupType: 2);
+            Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), best, World.TaxiStations.HomeTaxiField(assets.Packs, fc.FieldId) == true,
+                                    Net.LiveSession.Instance?.HasHomeTaxiPrivilege() == true), taxi.Position, taxi: true, bestTaxi: best, groupType: 2);
         }
         // BuildTriggers (before BuildMapObjects): the trigger meshes and actors with an icon, shown and hidden by their events
         // (an actor's IsVisible as its events left it, read at the build)
@@ -2782,6 +2784,7 @@ public partial class HudScene : Node, IUiStageHost
         if (ShopKeys(k)) return true;
         if (GroupInviteKeys(k)) return true;
         if (HomeSummonKeys(k)) return true;
+        if (ApartmentKeys(k)) return true;                    // the GMS2 apartment window's own room key (HudScene.Apartment)
         if (CommunityKeys(k)) return true;
         if (PartySearchKeys(k)) return true;
         if (MeratMarketKeys(k)) return true;
@@ -3319,6 +3322,13 @@ public partial class HudScene : Node, IUiStageHost
         var foundTaxis = new HashSet<uint>(data.FoundTaxis.Count);
         foreach (int field in data.FoundTaxis) foundTaxis.Add((uint)field);
         worldMapSide.FoundTaxis = foundTaxis;
+        // MyPC GetHomeMapId (mypc.cpp:2125-2135, info +0x20, 0 without a home) and GetHomeAddress (mypc.cpp:2177-2187)
+        if (Ms2Godot.Net.LiveSession.Instance is { } homeLive)
+        {
+            var home = homeLive.Home;
+            worldMapSide.HomeField = home == null || home.HasNoHome ? 0 : home.Info.Field20;
+            worldMapSide.HomeAddress = AddressTable.HomeAddress(home, homeLive.UgcMaps(), id => hudModel.Tables.MapName(id));
+        }
         // AddPartyMemberIcons: the party's online members, the own character and the channel they are told apart by
         worldMapSide.Party = partyBook;
         worldMapSide.SelfCharacterId = () => Ms2Godot.Net.LiveSession.Instance?.CharacterId ?? 0;
@@ -6451,6 +6461,7 @@ public partial class HudScene : Node, IUiStageHost
             OpenHomeResizeOnEntry();
             if (HomeMenuOpen) Ms2.Ui.Hud.HomeMenuEntry.RefreshOnUgcMap(homeMenu);
             else OpenHomeMenuOnEntry();
+            OpenBlueprintMarketOnEntry();
         }
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry

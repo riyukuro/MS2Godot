@@ -29,16 +29,38 @@ public static class FittingDollDemolish
         {
             if (!cells.TryPlacedCubeOf(doll.InstanceId, out var cube)) continue;
             if (cells.OwnerIdOf(cube.Group, cube.Floor) != ownAccount) continue;
-            foreach (var (_, item) in doll.Worn.OrderBy(static w => w.Key))
-            {
-                if (item == null || !handBack(item)) continue;
-                send(new FittingDollItemRequest(doll.InstanceId, item.Uid));
-                sent++;
-            }
-            send(new FittingDollPlotRequest(doll.InstanceId));
-            sent++;
+            sent += HandBackWorn(doll, handBack, send);
         }
         return sent;
+    }
+
+    /// <summary>
+    /// MyPC::FUN_14152f140 (@0x14152f140, mypc.cpp:4096-4122) on its own, as the cube remove runs it with the cube's item uid
+    /// (FUN_140ef3840, uiugccubepalettedialog.cpp:2344-2345, and UIMainPlayerInfo::OnMessage "remove", uimainplayerinfo.cpp:552-562):
+    /// the doll of that instance id (WorldService FUN_141bd1530), else nothing; its cube on a plot the own account owns, else
+    /// nothing; then the worn items as in <see cref="Send"/> and mode 10. Returns the number of packets sent.
+    /// </summary>
+    public static int Return(long instanceId, IEnumerable<FittingDollEntity> dolls, CubeCellMap cells, long ownAccount,
+        Func<EquipItem, bool> handBack, Action<IOutPacket> send)
+    {
+        if (dolls == null || cells == null) return 0;
+        var doll = dolls.FirstOrDefault(d => d.InstanceId == instanceId);
+        if (doll == null || !cells.TryPlacedCubeOf(doll.InstanceId, out var cube)) return 0;
+        if (cells.OwnerIdOf(cube.Group, cube.Floor) != ownAccount) return 0;
+        return HandBackWorn(doll, handBack, send);
+    }
+
+    static int HandBackWorn(FittingDollEntity doll, Func<EquipItem, bool> handBack, Action<IOutPacket> send)
+    {
+        int sent = 0;
+        foreach (var (_, item) in doll.Worn.OrderBy(static w => w.Key))
+        {
+            if (item == null || !handBack(item)) continue;
+            send(new FittingDollItemRequest(doll.InstanceId, item.Uid));
+            sent++;
+        }
+        send(new FittingDollPlotRequest(doll.InstanceId));
+        return sent + 1;
     }
 
     /// <summary>The item test of MyPC::FUN_14152f140 (mypc.cpp:4115-4116): FUN_140a66200 refuses it with reason 4 or 5, a

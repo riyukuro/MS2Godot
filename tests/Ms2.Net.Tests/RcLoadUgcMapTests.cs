@@ -43,6 +43,35 @@ public class RcLoadUgcMapTests {
         Assert.That(r.Available, Is.EqualTo(0));
     }
 
+    // the client reads the layouts only for its own account's house (scenestategame.cpp:2219); another account's house loads
+    // with the rest of the packet unread (the GMS2 server writes the two layout counts for a visitor too)
+    [Test] public void AnotherAccountsHouseLoadsWithTheLayoutsUnread() {
+        var r = new ByteReader(KmsHasInfo);
+        var m = LoadUgcMap.Read(r, 0L);
+        Assert.That(m.Home, Is.Not.Null);
+        Assert.That(m.Home.Owner, Is.EqualTo(0x1111111111111111L));
+        Assert.That(m.Home.Permissions.Count, Is.EqualTo(9));
+        Assert.That((m.Home.Designs.Count, m.Home.Blueprints.Count), Is.EqualTo((0, 0)));
+        Assert.That(r.Available, Is.EqualTo(168), "the layouts stay unread");
+        var visitor = RcPkt.Hex("04000000" + "00000000" + "01" + "1111111111111111" + new string('0', 56),
+            "0000");   // mode 4, map 0, info: owner, empty name and message, zeros to the permission count 0; then the two layout counts
+        var v = LoadUgcMap.Read(new ByteReader(visitor), 0L);
+        Assert.That((v.Home.Owner, v.Home.Permissions.Count, v.Home.Designs.Count), Is.EqualTo((0x1111111111111111L, 0, 0)));
+    }
+
+    [Test] public void TheOwnHouseReadsItsLayoutsToTheEnd() {
+        var r = new ByteReader(KmsHasInfo);
+        var m = LoadUgcMap.Read(r, 0x1111111111111111L);
+        Assert.That((m.Home.Designs.Count, m.Home.Blueprints.Count), Is.EqualTo((4, 2)));
+        Assert.That(r.Available, Is.EqualTo(0));
+        Assert.That(() => LoadUgcMap.Read(new ByteReader(KmsHasInfo[..^1]), 0x1111111111111111L), Throws.Exception,
+            "a short own house still faults");
+        var longer = new byte[KmsHasInfo.Length + 1];
+        KmsHasInfo.CopyTo(longer, 0);
+        Assert.Throws<PacketLayoutException>(() => LoadUgcMap.Read(new ByteReader(longer), 0x1111111111111111L),
+            "a byte past the own house's layouts still faults");
+    }
+
     [Ignore("GMS2 design lists not read yet")]
     [Test] public void HasInfoOneReadsTheDesignListsEvenForAnUnknownAccount() {
         var r = new ByteReader(HasInfo);
@@ -55,7 +84,7 @@ public class RcLoadUgcMapTests {
         Assert.That(h.Message, Has.Length.EqualTo(96));
         Assert.That(h.HeadByte, Is.EqualTo((byte) 0));
         Assert.That((h.CurrentArchitectScore, h.ArchitectScore), Is.EqualTo((0, 99)));
-        Assert.That((h.PlotMapId, h.PlotNumber), Is.EqualTo((1, 2000023)));
+        Assert.That((h.PlotGroup, h.PlotMap), Is.EqualTo((1, 2000023)));
         Assert.That((h.PlotMode, h.Area, h.Height), Is.EqualTo(((byte) 0, (byte) 25, (byte) 15)));
         Assert.That((h.Background, h.Lighting, h.Camera), Is.EqualTo(((byte) 2, (byte) 4, (byte) 0)));
         Assert.That(h.Permissions.Count, Is.EqualTo(9));
@@ -77,7 +106,7 @@ public class RcLoadUgcMapTests {
         Assert.That(h.Message, Has.Length.EqualTo(32));
         Assert.That(h.HeadByte, Is.EqualTo((byte) 0));
         Assert.That((h.CurrentArchitectScore, h.ArchitectScore), Is.EqualTo((0, 0)));
-        Assert.That((h.PlotMapId, h.PlotNumber), Is.EqualTo((0, 0)));
+        Assert.That((h.PlotGroup, h.PlotMap), Is.EqualTo((0, 0)));
         Assert.That((h.PlotMode, h.Area, h.Height), Is.EqualTo(((byte) 0, (byte) 25, (byte) 4)));
         Assert.That((h.Background, h.Lighting, h.Camera), Is.EqualTo(((byte) 13, (byte) 0, (byte) 0)));
         Assert.That(h.Permissions.Count, Is.EqualTo(9));

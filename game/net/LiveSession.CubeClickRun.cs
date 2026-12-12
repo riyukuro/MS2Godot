@@ -165,7 +165,7 @@ public partial class LiveSession
                     if (await TopOnScreen((x, y, z), frames) is not { } at) continue;
                     // a folded or hidden map cube is in the map but not drawn: take only a cell whose own mesh is the first
                     // pick record under that point
-                    if (FirstPickCell(at) is not { } first || first.X != x || first.Y != y) continue;
+                    if (FirstPickCell(at) != (x, y, z)) continue;
                     if (score != null) { if (best is not { } b0 || score((x, y, z), at) < score(b0.Cell, b0.At)) best = ((x, y, z), at); continue; }
                     GD.Print($"live: cubeclick {step}: ground {name} ({x}, {y}, {z}) at {at}");
                     return ((x, y, z), at);
@@ -194,7 +194,7 @@ public partial class LiveSession
             await until(OnGuide, 60 * 3); await frames(20);
             // the top centre, then lower in the cell: a placed item's mesh need not fill its cell
             foreach (float rise in new[] { CubeCell.Size - 2f, CubeCell.Size * 0.5f, 20f })
-                if (await TopOnScreen(cell, frames, rise) is { } at && FirstPickCell(at) is { } first && first.X == cell.X && first.Y == cell.Y)
+                if (await TopOnScreen(cell, frames, rise) is { } at && FirstPickCell(at) == cell)
                     return at;
             return null;
         }
@@ -224,7 +224,8 @@ public partial class LiveSession
             await Press(MouseButton.Left, at, release: true);
             await frames(30);
             Log($"left click on {what} {cell} at {at}");
-            var over = NearCell(g.Position);
+            // the guide keeps the hit mesh's x and y, so its truncated cell is the one the aim checked
+            var over = CubeCell.Of(g.Position);
             bool ok = (exact ? Math.Abs(g.Position.X - cell.X * CubeCell.Size) < 1f && Math.Abs(g.Position.Y - cell.Y * CubeCell.Size) < 1f
                     : over.X == cell.X && over.Y == cell.Y)
                 && g.Position.Z > (cell.Z + 1) * CubeCell.Size && g.Position != was;
@@ -255,16 +256,18 @@ public partial class LiveSession
         }
     }
 
-    /// <summary>The cell of the first pick record under a screen point (the target check only; the click itself goes through
-    /// the input chain).</summary>
-    (int X, int Y)? FirstPickCell(Vector2 at)
+    /// <summary>The cell the click move tests for the first pick record under a screen point: GetCubeAtPoint of the mesh's
+    /// world translate 75 up (uiugccubepalettedialog.cpp:2007-2012), so the truncated cell (FUN_1408a1430). A KFM actor's
+    /// pole hangs off a bone whose translate can truncate into the next cell, and the ground under an item has its column
+    /// but not its cell: both would let the click take a record behind. The target check only; the click itself goes
+    /// through the input chain.</summary>
+    (int X, int Y, int Z)? FirstPickCell(Vector2 at)
     {
         if (triggerField is not { } f || !IsInstanceValid(f) || f.PlacedCubes is not { } cubes || GetViewport().GetCamera3D() is not { } cam)
             return null;
         var hits = cubes.PickCubes(cam.ProjectRayOrigin(at), cam.ProjectRayNormal(at));
         if (hits.Length == 0) return null;
-        var o = hits[0].MeshOrigin;
-        return ((int)MathF.Round(o.X / CubeCell.Size), (int)MathF.Round(o.Y / CubeCell.Size));
+        return CubeCell.Of(hits[0].MeshOrigin + new System.Numerics.Vector3(0f, 0f, CubeCraftState.ClickMoveCellRise));
     }
 
     /// <summary>A cube cell's top centre (or the point <paramref name="rise"/> above its floor) on screen, when it is in front of the camera, inside the view and with no dialog

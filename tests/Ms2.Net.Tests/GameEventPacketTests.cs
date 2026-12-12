@@ -285,6 +285,41 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void UgcMapSaleEventsKeepTheirIdRateAndKind()
+    {
+        // GameEventUGCMapContractSale / GameEventUGCMapExtensionSale::vfunc_4 (@0x1403c8800 / @0x1403c8a70): id, then ReadInt
+        // m_d0; the entries around them are still read
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(4);
+            w.WriteUnicodeString("UGCMapContractSale"); w.WriteInt(80); w.WriteInt(2000);
+            w.WriteUnicodeString("GuildCoin"); w.WriteInt(81); w.WriteInt(5);
+            w.WriteUnicodeString("UGCMapExtensionSale"); w.WriteInt(82); w.WriteInt(3500);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.UgcMapSaleEvents, Is.EqualTo(new[] { new UgcMapSaleEvent(80, 2000, false), new UgcMapSaleEvent(82, 3500, true) }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after them");
+    }
+
+    [Test]
+    public void TransferItemBoundEventsKeepTheirIdAndFlag()
+    {
+        // GameEventTransferItemBound::vfunc_4 (@0x1403c9350): id, then ReadBool m_d0; DeleteUrlCache's id, B is still skipped
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(4);
+            w.WriteUnicodeString("TransferItemBound"); w.WriteInt(90); w.WriteByte(1);
+            w.WriteUnicodeString("DeleteUrlCache"); w.WriteInt(91); w.WriteByte(1);
+            w.WriteUnicodeString("TransferItemBound"); w.WriteInt(92); w.WriteByte(0);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.TransferItemBoundEvents, Is.EqualTo(new[] { new TransferItemBoundEvent(90, true), new TransferItemBoundEvent(92, false) }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after them");
+    }
+
+    [Test]
     public void EventFieldPopupEventsKeepTheirIdAndField()
     {
         // GameEventEventFieldPopup::vfunc_4 (gameevent.cpp:1529): id, then ReadInt m_d0 (the field)

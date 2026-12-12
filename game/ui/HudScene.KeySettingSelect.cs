@@ -33,8 +33,8 @@ public partial class HudScene
         var c = keySettingSelect = new KeySettingSelectController();
         // FUN_140c58690 (uikeysettingselectdialog.cpp:101-123): store EnableMouseControl, save character settings,
         // apply CMouseController::SetEnabled (gameoptionstruct.cpp:1321-1328), update upper HUD indicator, reopen
-        // active game-option tab, and refresh quick slots. STILL-OPEN: NotifyChangeGameOptionInput 9..13
-        // (uikeysettingselectdialog.cpp:121, gameoptioninputdefault.cpp:851-855) has no NotifySystem port.
+        // active game-option tab, refresh quick slots, then NotifyChangeGameOptionInput 9..13 (uikeysettingselectdialog.cpp:121,
+        // FUN_1412533f0, gameoptioninputdefault.cpp:851-855).
         c.ModeSelected += mouseControl =>
         {
             GameOptions.MouseControl.Value = mouseControl;
@@ -43,6 +43,7 @@ public partial class HudScene
             upperHudSide?.SetMouseMode(mouseControl);
             if (optionHost?.IsClosed == false) optionDialog?.ReopenCurrentTab();
             playerInfo?.RebindSlots();
+            for (int option = 9; option <= 13; option++) NotifyGameOptionInput(option);
         };
         var m = keySettingSelectMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>

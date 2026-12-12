@@ -141,12 +141,22 @@ public partial class HudScene
     }
 
     /// <summary>The field's users as the nearby tab reads them (FUN_1418d8540); the own character is one of them. Offline,
-    /// the HUD's player alone. STILL-OPEN: the address (CAddressTable) is not ported, so "".</summary>
+    /// the HUD's player alone. The address is CProxyGameObject::FUN_1416c2600 (<see cref="AddressTable.ProxyAddress"/>): the
+    /// own GetHomeAddress, a buddy's home from its buddy entry. STILL-OPEN: another character's own proxy home fields
+    /// (m_b4/m_b8/m_bc/m_c0 from its 0x7E add) are not kept by the session, so a character that is not a buddy shows "".</summary>
     IEnumerable<NearbyPlayer> NearbyPlayers()
     {
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
+        {
+            var maps = live.UgcMaps();
+            var book = live.Buddies;
+            string MapName(int id) => hudModel.Tables.MapName(id);
+            string own = AddressTable.HomeAddress(live.Home, maps, MapName);
             return live.FieldUsers().Select(u => new NearbyPlayer(u.CharacterId, u.Name ?? "", u.Picture ?? "",
-                u.Level, u.Job, "", u.Motto ?? "", (u.AchievementCombat, u.AchievementAdventure, u.AchievementLifestyle)));
+                u.Level, u.Job,
+                AddressTable.ProxyAddress(u.CharacterId == live.CharacterId, own, book.FindByAccount(u.CharacterId), 0, 0, "", maps, MapName),
+                u.Motto ?? "", (u.AchievementCombat, u.AchievementAdventure, u.AchievementLifestyle)));
+        }
         if (!hudModel.HasLocalPlayer) return Enumerable.Empty<NearbyPlayer>();
         var p = hudModel.Player;
         return new[] { new NearbyPlayer(0, p.Name ?? "", "", p.Level, p.SubJob, "", "", (0, 0, 0)) };
@@ -171,6 +181,8 @@ public partial class HudScene
             {
                 Common = t.Common,
                 MapName = id => t.MapName(id) ?? "",
+                Address = b => AddressTable.FormatChecked(Ms2Godot.Net.LiveSession.Instance?.UgcMaps(), id => t.MapName(id),
+                    b.HomeMapId, b.HomePlot, b.HomeName),
                 JobName = job => t.JobName(job),
                 ProfileImagePath = (id, picture) => Ms2Godot.Net.ProfileImageService.Images.Path(id, picture, true),
                 SelfCharacterId = () => hudModel.HasLocalPlayer ? Ms2Godot.Net.LiveSession.Instance?.CharacterId : null,

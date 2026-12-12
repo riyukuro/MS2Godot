@@ -51,4 +51,41 @@ public class CubePlotsTests
         Assert.That(plots.SaleState(5, 103), Is.Null);
         Assert.That(plots.PlotCount, Is.EqualTo(0));
     }
+
+    [Test]
+    public void SaleStateMakesThePairsRecordThenOverwritesIt()
+    {
+        // SetSaleState (@0x1410c7a50, cubemapinformationservice_3.cpp:2255-2266), ResponseCube 0x16
+        var plots = new CubePlots();
+        plots.SetSaleState(1101, 3, 1, 50);
+        Assert.That(plots.SaleState(1101, 3), Is.EqualTo(((byte)1, 50L)));
+        plots.SetSaleState(1101, 3, 2, 0);
+        Assert.That((plots.SaleState(1101, 3), plots.SaleState(1101, 4)), Is.EqualTo((((byte, long)?)((byte)2, 0L), ((byte, long)?)null)));
+    }
+
+    [Test]
+    public void PlotReleaseNeedsThePlotItsOwnerAndItsSalePost()
+    {
+        // FUN_1410c44b0 (cubemapinformationservice_3.cpp:2553-2580), ResponseCube 5: fd8 plot, owner, ff8 sale post, each an
+        // early return; then the owner is handed out before RemoveCubeOwner / RemoveOwner (:2570-2580)
+        var plots = new CubePlots();
+        plots.Apply(States((1101, 0)));
+        plots.SetOwner(1101, 3, "a", 77);
+        int calls = 0;
+        bool post = false;
+        CubePlots.Owner seen = null;
+        bool keptDuring = false;
+        bool Remove(int plot, int block) => plots.RemoveOwner(plot, block, _ => post, o =>
+        {
+            calls++; seen = o; keptDuring = plots.FindOwner(1101, 3) == o && plots.FindOwnerById(77) == o;
+        });
+
+        Assert.That((Remove(1202, 3), Remove(1101, 4), calls), Is.EqualTo((false, false, 0)));   // no plot; no owner
+        Assert.That((Remove(1101, 3), calls, plots.FindOwner(1101, 3)?.OwnerId), Is.EqualTo((false, 0, (long?)77)));   // no post
+        post = true;
+        var owner = plots.FindOwner(1101, 3);
+        Assert.That((Remove(1101, 3), calls, seen, keptDuring), Is.EqualTo((true, 1, owner, true)));
+        Assert.That((plots.FindOwner(1101, 3), plots.FindOwnerById(77)), Is.EqualTo(((CubePlots.Owner)null, (CubePlots.Owner)null)));
+        Assert.That((Remove(1101, 3), calls), Is.EqualTo((false, 1)));
+    }
 }

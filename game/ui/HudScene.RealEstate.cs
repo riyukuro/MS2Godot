@@ -59,9 +59,11 @@ public partial class HudScene
         BindMaid(live);
         BindManufacture(live);
         var unbindHousingPoint = BindHousingPoint(live);
+        var unbindApartment = BindApartment(live);
         unbindRealEstate = () =>
         {
             unbindHousingPoint();
+            unbindApartment();
             live.HomeInfoApplied -= onInfo;
             live.HomeContracted -= onContract;
             live.HomeForfeited -= onForfeit;
@@ -119,13 +121,15 @@ public partial class HudScene
             Maps = live.UgcMaps,
             Plots = () => live.FieldPlots,
             CubeMapId = () => live.FieldId ?? 0,
-            MapText = id => tables.MapName(id) ?? "",     // STILL-OPEN: CAddressTable
+            MapText = id => tables.MapName(id) ?? "",     // CAddressTable::GetText = string table 3 (addresstable.cpp:192-196)
             ItemName = tables.ItemName,
             ItemIcon = id => (slotKinds ??= new Net.ItemKinds(assets.Packs)).IconPath(id),
             Language = () => GameOptions.Language,
             ServerTime = MasteryNow,
             ExtensionNoticeDays = () => tables.UgcHomeExtensionNoticeDate,
             SaleWaitingTime = () => tables.UgcHomeSaleWaitingTime,
+            ContractSaleRate = () => live.UgcMapSales.ContractRate,
+            ExtensionSaleRate = () => live.UgcMapSales.ExtensionRate,
             AchieveCompleted = id => live.Achieves.Find(id)?.IsCompleted == true,
             AchieveMaxGrade = id => live.Achieves.DataOf(id)?.MaxGrade,
             TaggedTitle = (id, grade, format) => AchieveTextsFor(live.Achieves).TaggedTitle(id, grade, format),
@@ -175,9 +179,11 @@ public partial class HudScene
             PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
             CubeOwner = () => live.CubeMap?.Owner ?? 0,
             OwnAccountId = () => live.OwnAccountId,
-            MapText = id => tables.MapName(id) ?? "",     // STILL-OPEN: CAddressTable
+            MapText = id => tables.MapName(id) ?? "",     // CAddressTable::GetText = string table 3 (addresstable.cpp:192-196)
             ItemName = tables.ItemName,
             ServerTime = MasteryNow,
+            ContractSaleRate = () => live.UgcMapSales.ContractRate,
+            ExtensionSaleRate = () => live.UgcMapSales.ExtensionRate,
             CloseRealEstate = () => { if (RealEstateOpen) realEstate.Close(); },
             Send = live.SendTalk,
         };

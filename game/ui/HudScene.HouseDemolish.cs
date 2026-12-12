@@ -9,8 +9,9 @@ namespace Ms2Godot.Ui;
 /// The outdoor plot building panel (UIHouseDemolishDialog, 0x4ea1, <see cref="HouseDemolishDialogController"/>): the game
 /// scene's open list loads it hidden on every field entry (uiservice.cpp:736), and the cube map service's tick shows or hides it
 /// every 200 ms (OnTick's t250, cubemapinformationservice_3.cpp:4846-4849; FUN_1410ca170, :4996-5023).
-/// STILL-OPEN: the outer box's plot leave (FUN_1410ca170's tail past :5023, the sale effects) and NotifyChangeGameOptionInput
-/// (no NotifySystem port; the key line refreshes on each show).
+/// NotifyChangeGameOptionInput reaches it through <see cref="NotifyGameOptionInput"/>.
+/// FUN_1410ca170's tail (:5024-5060), the own plot boundary marks the outer and inner plot boxes show and hide, is the field's
+/// <see cref="Ms2Godot.World.PlotBoundaryMarkDraws"/> tick.
 /// </summary>
 public partial class HudScene
 {
@@ -57,6 +58,12 @@ public partial class HudScene
         };
         uiRoot.AddChild(m);
     }
+
+    /// <summary>NotifySystem.Post(NotifyChangeGameOptionInput(option)) to its one listener, UIHouseDemolishDialog
+    /// (OnNotifyChangeGameOptionInput @0x141350770, unit_14134fc90.cpp:270-282: option 9 marks the key line dirty while shown).
+    /// Posted by the active input page (FUN_1412532f0, gameoptioninputdefault.cpp:843-848) and for 9..13 by the key setting
+    /// select (FUN_1412533f0, :851-855).</summary>
+    void NotifyGameOptionInput(int option) => houseDemolish?.OnGameOptionInput(option);
 
     void CloseHouseDemolish()
     {

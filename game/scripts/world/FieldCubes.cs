@@ -44,8 +44,12 @@ namespace Ms2Godot.World;
 /// (<see cref="FunctionCubeDrawn"/>), still: its state sequences and effects are CFunctionCubeObject's.
 /// MS2FunctionCubeKFM and actor-preset function cubes are actors with their state sequences (FieldCubes.Animated.cs). A
 /// placed cube is not in the camera fade, as in the client (the MS2CubeProp entity's Transparency is false).
-/// STILL-OPEN: the fitting doll and tree entities, installs whose model does not resolve (counted in NoModel), and the
-/// shimmer meshes of a placed cube are not drawn; a placed cube is not in the alpha sort (AlphaSort) or the trigger /
+/// A placed cube's shimmer meshes draw on the shimmer layer as a field entity's (<see cref="Build"/>). A fitting doll cube's
+/// install entity is not drawn: the doll is the FittingDollPC the FittingDoll spawn builds (FittingDollLayer;
+/// FUN_1410cb4c0, cubemapinformationservice_3.cpp:3600-3630, swaps the cube's entity to it).
+/// STILL-OPEN: a doll cube's install entity before its spawn arrives (CreateCube's f128 branch, :2655-2665), plot mode 1's
+/// item-only FittingDollPC (FUN_1410bc7f0, :3228), and installs whose model does not resolve (counted in NoModel) are not
+/// drawn; a placed cube is not in the alpha sort (AlphaSort) or the trigger /
 /// fall-return lists; CCloneCube is not made; the rebuilt map cube's box is built from the model entity's flat defaults, not the map entity's own property overrides; the area
 /// rule's group restore for a map cube with DisableCollision set in the map is not followed (its shapes are not built).
 /// </summary>
@@ -179,8 +183,21 @@ public sealed partial class FieldCubes : Node
                 {
                     bool shown = was.Shown, colliding = was.Colliding;
                     float from = turns.TryAt(c.Key, out float mid) ? mid : was.Rotation;
-                    Remove(c.Key);
-                    Add(c.Key, c.Item, c.Rotation);
+                    // a KFM function cube's actor is the cube's entity (cubemapinformationservice_3.cpp:2636-2642): the turn keeps
+                    // it, with its sequence and state, at its base turned to the new rotation; the cube's bodies are made again
+                    Node3D kept = was.YUp && was.Node != null && IsInstanceValid(was.Node) && animByCell.TryGetValue(c.Key, out var an)
+                        && ReferenceEquals(an.Actor?.Root, was.Node) ? was.Node : null;
+                    var keptXf = kept == null ? default
+                        : new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(c.Rotation - was.Rotation)) * was.Xf.Basis, was.Xf.Origin);
+                    Remove(c.Key, keepActor: kept != null);
+                    Add(c.Key, c.Item, c.Rotation, kept, keptXf);
+                    if (kept != null && !placed.ContainsKey(c.Key))
+                    {
+                        // no entity for the new rotation: the kept actor goes as Remove would have taken it
+                        RemoveAnimatedCube(c.Key);
+                        kept.GetParent()?.RemoveChild(kept);
+                        kept.QueueFree();
+                    }
                     if (placed.TryGetValue(c.Key, out var now))
                     {
                         now.Shown = shown;
@@ -276,7 +293,7 @@ public sealed partial class FieldCubes : Node
         return a8 is 8 or 9 ? a8 : (int)e.Number("PropCollisionGroup");
     }
 
-    void Add(int key, Ms2.Net.Packets.CubeItemInfo item, float rotation)
+    void Add(int key, Ms2.Net.Packets.CubeItemInfo item, float rotation, Node3D keptActor = null, Transform3D keptXf = default)
     {
         if (item == null || placed.ContainsKey(key)) return;
         var e = EntityOf(key, item.ItemId, rotation, out var d);
@@ -287,7 +304,13 @@ public sealed partial class FieldCubes : Node
         if (me == null && !isKfmFunc && !generate) { NoModel++; return; }
         var p = new Placed { Entity = e, Group = GroupOf(d, e) };
         var xf = ModelBuilder.ToGodot(e.Transform);
-        if (isKfmFunc) p.Node = TrySpawnAnimatedFunctionCube(key, e, d, item);
+        if (isKfmFunc && keptActor != null)
+        {
+            // a rotate's kept actor (OnChanged), at its base for the new rotation
+            p.Node = keptActor;
+            keptActor.Transform = keptXf;
+        }
+        else if (isKfmFunc) p.Node = TrySpawnAnimatedFunctionCube(key, e, d, item);
         if (p.Node == null && me != null) { p.Node = Draw(e, me, xf); p.Model = me.Data; }
         if (p.Node == null && !generate) { NoModel++; return; }
         p.Rotation = rotation;
@@ -370,8 +393,10 @@ public sealed partial class FieldCubes : Node
     /// <summary>
     /// The model CKfmCubeGuide::LoadAsset (cubecraft_3.cpp:328-339) makes for a preset item's guide: the preset's own entity
     /// as an MS2MeshNoPhysX (its mesh, no PhysX) at the origin, unparented, for the caller to hang. Null for an item with no
-    /// preset, a preset this library has no entity for, an actor preset (LoadAsset's MS2Actor; STILL-OPEN) or one whose model
-    /// does not load.
+    /// preset, a preset this library has no entity for or one whose model does not load. An actor preset (GetModelAsset's
+    /// isActor, :331-333) is an MS2Actor: its KfmAsset's actor (<see cref="KfmNameOf"/>, as a placed preset function cube's),
+    /// made at the origin with no rotation and scale 1 (FUN_1411ce7c0's ZERO, ZERO, 1.0f) and playing its InitialSequence;
+    /// null before the field's actor spawner is bound.
     /// </summary>
     public Node3D PresetGuideModel(int itemId)
     {
@@ -379,15 +404,29 @@ public sealed partial class FieldCubes : Node
         if (d == null || string.IsNullOrEmpty(d.InstallPreset)) return null;
         var flat = flats.Get(d.InstallPreset);
         if (flat == null) return null;
-        if (flat.Mixins.Contains("Actor"))
-        {
-            GD.Print($"construction guide: item {itemId} has the actor preset {d.InstallPreset}, not built");
-            return null;
-        }
         var raw = new XEntity { Id = "guide" + itemId.ToString(System.Globalization.CultureInfo.InvariantCulture), ModelName = d.InstallPreset };
         var e = new FieldEntity { Raw = raw, Flat = flat };
+        if (flat.Mixins.Contains("Actor")) return PresetGuideActor(e, d);
         var me = fb.PlacedModel(e, d.InstallAsset);
         return me == null ? null : Build(e, me, Transform3D.Identity);
+    }
+
+    /// <summary>CKfmCubeGuide::LoadAsset's MS2Actor (cubecraft_3.cpp:333-336): the preset's actor, out of its holder for the
+    /// caller to hang (CKfmCubeGuide::vfunc_1 keeps it at its parent node's world translate and rotation, :343-350).</summary>
+    Node3D PresetGuideActor(FieldEntity e, Ms2.Ui.Items.ItemData d)
+    {
+        if (spawner == null) return null;
+        string kfm = KfmNameOf(e, d);
+        if (string.IsNullOrEmpty(kfm)) return null;
+        e.Raw.Props["Position"] = "0, 0, 0";
+        e.Raw.Props["Rotation"] = "0, 0, 0";
+        e.Raw.Props["Scale"] = "1";
+        var holder = new Node3D();
+        var actor = spawner.PlaceSpawned(holder, e, kfm);
+        if (actor?.Root is not { } root) { holder.Free(); return null; }
+        holder.RemoveChild(root);
+        holder.Free();
+        return root;
     }
 
     /// <summary>A placed cube's meshes, one MultiMesh copy each, under a new node at <paramref name="xf"/>; null when none draws.</summary>
@@ -400,8 +439,21 @@ public sealed partial class FieldCubes : Node
         bool traced = fb.TracedEntities.Contains(e);   // a traced lamp's parts (FieldBuilder.BuildFieldMesh)
         foreach (var (mesh, local) in me.Meshes)
         {
-            if (mesh.Shimmer) continue;   // STILL-OPEN: the shimmer pass of a placed cube
             if (!meshes.TryGetValue((mesh, traced), out var built)) meshes[(mesh, traced)] = built = (fb.BuildFieldMesh(mesh, traced), fb.GlowOf(mesh));
+            if (mesh.Shimmer)
+            {
+                // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693), for a placed cube's entity
+                // as for a field one (FieldBuilder): one draw of its field_lit SHIMMER form on the shimmer layer, no shadow
+                // or glow, watched with the copy's translate for fastshimmer mode 1's near test
+                var sm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built.Mesh, InstanceCount = 1 };
+                InstanceRows.SetTransform(sm, 0, local);
+                InstanceRows.SetColor(sm, 0, color);
+                var shim = new MultiMeshInstance3D { Multimesh = sm, Layers = Field.ShimmerLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                node.AddChild(shim);
+                ShimmerPass.Watch(shim, sm.GetAabb(), new[] { local.Origin });
+                drawn++;
+                continue;
+            }
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built.Mesh, InstanceCount = 1 };
             InstanceRows.SetTransform(mm, 0, local);
             InstanceRows.SetColor(mm, 0, color);
@@ -417,14 +469,15 @@ public sealed partial class FieldCubes : Node
         return node;
     }
 
-    void Remove(int key)
+    // keepActor: a rotate keeps the KFM actor node and its animated entry (OnChanged)
+    void Remove(int key, bool keepActor = false)
     {
         // the cube's turn goes with it: a replace is a new entity, whose turn CCubeMotionManager::Update drops
         // (cubemotionmanager.cpp:241-327); a rotate reads its from before this and starts a new turn after
         turns.Remove(key);
-        RemoveAnimatedCube(key);
+        if (!keepActor) RemoveAnimatedCube(key);
         if (!placed.Remove(key, out var p)) return;
-        if (p.Node != null) { p.Node.GetParent()?.RemoveChild(p.Node); p.Node.QueueFree(); }   // a KFM actor sits under the actor parent
+        if (p.Node != null && !keepActor) { p.Node.GetParent()?.RemoveChild(p.Node); p.Node.QueueFree(); }   // a KFM actor sits under the actor parent
         if (p.Body != null) fb.Bodies.Remove(p.Body);
         if (p.Ground.IsValid) fb.NpcGround.RemoveBody(p.Ground);
         if (p.Overlap.IsValid) fb.TwoSided.RemoveBody(p.Overlap);

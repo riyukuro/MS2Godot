@@ -13,6 +13,22 @@ public class CubeCellMapTests
     static CubeItemInfo Item(int id, long uid = 0) => new() { ItemId = id, InstanceId = uid, Count = 1 };
 
     [Test]
+    public void TheAreaRuleRebuildsTheBuildCellsOnlyForTheOwnerBuilding()
+    {
+        // FUN_1410c3670's tail (cubemapinformationservice_3.cpp:4787-4794): owner pass, cube mode, an active craft not mode 2
+        var m = new CubeCellMap();
+        m.SetHome(77, 10, 5, true);
+        System.Func<long, bool> none = _ => false, pass = id => id == 77;
+        Assert.That(m.AreaRuleRebuildsBuildCells(77, none, true, 1), Is.True, "own house, building");
+        Assert.That(m.AreaRuleRebuildsBuildCells(77, none, true, 0), Is.True, "own house, craft mode 0");
+        Assert.That(m.AreaRuleRebuildsBuildCells(5, pass, true, 1), Is.True, "the house or second owner pass");
+        Assert.That(m.AreaRuleRebuildsBuildCells(5, none, true, 1), Is.False, "a visitor");
+        Assert.That(m.AreaRuleRebuildsBuildCells(77, none, false, 1), Is.False, "out of cube mode");
+        Assert.That(m.AreaRuleRebuildsBuildCells(77, none, true, 2), Is.False, "the lift's mode 2");
+        Assert.That(m.AreaRuleRebuildsBuildCells(77, none, true, null), Is.False, "no active craft");
+    }
+
+    [Test]
     public void APlacedCubeIsInItsCellWithItsItem()
     {
         var m = new CubeCellMap();

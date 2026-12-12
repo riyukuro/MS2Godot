@@ -96,7 +96,7 @@ public partial class HudScene
     }
 
     /// <summary>UpdateAddress (uihousemark.cpp @0x14198b970): the popup's state, map, owner, price, item and address text.
-    /// The map text stands for CAddressTable::GetText (not ported: the map's name).</summary>
+    /// The map text is CAddressTable::GetText (addresstable.cpp:192-196), string table 3: the map's name.</summary>
     HouseMarkController.AddressArgs? HouseMarkAddress(int group)
     {
         if (Net.LiveSession.Instance is not { } live || live.FieldId is not int field) return null;
@@ -110,7 +110,7 @@ public partial class HudScene
         foreach (var b in live.Buddies.Buddies)
             if (b.HomeMapId == field && b.HomePlot == group) { buddyHome = true; break; }
         int state = HouseMarkController.AddressStateOf(owner != null, owner != null && owner.OwnerId == live.OwnAccountId, buddyHome);
-        var (item, price) = maps.Price(field, group, false, id => DropPickup.IsMesoId(id) || DropPickup.IsMeratId(id), 0) ?? (0, 0);   // FUN_1408a09d0; the sale rate as in the plot window (STILL-OPEN there)
+        var (item, price) = maps.Price(field, group, false, id => DropPickup.IsMesoId(id) || DropPickup.IsMeratId(id), live.UgcMapSales.ContractRate) ?? (0, 0);   // FUN_1408a09d0 with GetUgcMapContractSaleRate
         string number = AchieveTexts.Group(price);   // FUN_1409404f0
         string priceText, itemText = "";
         if (DropPickup.IsMesoId(item)) priceText = ClientFormat.Format(tables.Common(0x7ec), number);

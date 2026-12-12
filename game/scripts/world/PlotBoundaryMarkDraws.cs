@@ -53,10 +53,10 @@ public sealed class PlotBoundaryMarkDraws
     }
 
     /// <summary>FUN_1410c44b0's mark hide (ResponseCube 5, :2570-2574): before the owner goes, a plot (group, block) the
-    /// account owns loses its marks.</summary>
-    public void Released(CubeCellMap cells, int plot, int block, long accountId)
+    /// account owns loses its marks; <paramref name="owner"/> is the pair's owner the release found.</summary>
+    public void Released(CubePlots.Owner owner, int plot, long accountId)
     {
-        if (cells?.Plots.FindOwner(plot, block) is { } o && o.OwnerId == accountId) Marks.Hide(plot);
+        if (owner.OwnerId == accountId) Marks.Hide(plot);
     }
 
     object Spawn(PlotBoundaryMarks.Mark m)

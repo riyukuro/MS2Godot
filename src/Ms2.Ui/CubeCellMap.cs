@@ -619,6 +619,19 @@ public sealed class CubeCellMap : ICubeCells
         AreaApplied?.Invoke();
     }
 
+    /// <summary>
+    /// FUN_1410c3670's tail (cubemapinformationservice_3.cpp:4787-4794): when the house owner (f1c0) is the account, the house
+    /// owner (IsHousingOwner) or the second owner (FUN_140930d20, <paramref name="housingOrSecondOwner"/>) and the local pc is
+    /// in cube mode with an active craft (<paramref name="activeCraftMode"/>, MyPC::GetActiveCubeCraft's GetMode) that is not
+    /// the lift's mode 2, the rule rebuilds the build cells (FUN_1410cd440, <see cref="RebuildBuildCells"/>). The client reads
+    /// the craft's mode without a null test; no active craft here runs nothing.
+    /// STILL-OPEN: FUN_1410cc160(0) and (1) after that (:5559-5600): for each group the pc may build on it hides the group's
+    /// own boundary marks (FUN_1410ccc00(group, 0, 0), <see cref="PlotBoundaryMarks.Hide"/>) and collects FUN_1410cbb40 mode 0
+    /// transforms on the open sides of its cubes; that pass and what draws its transforms are not ported.
+    /// </summary>
+    public bool AreaRuleRebuildsBuildCells(long accountId, Func<long, bool> housingOrSecondOwner, bool inCubeMode, int? activeCraftMode)
+        => (Owner == accountId || housingOrSecondOwner?.Invoke(Owner) == true) && inCubeMode && activeCraftMode is int mode && mode != 2;
+
     /// <summary>IsCellInBounds (@0x1410d2730, :1251-1259): in bounds without an owner; with one, inside the area box (x, y).</summary>
     public bool IsCellInBounds(int x, int y) => Owner == 0 || (Bounds is { } b && b.Holds(x, y));
 

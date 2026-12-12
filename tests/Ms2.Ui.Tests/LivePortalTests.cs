@@ -49,6 +49,23 @@ public class LivePortalTests
         public void OpenDungeonRoomDialogWithMode(int portalId, int mode) => Dungeon.Add($"mode {mode} portal {portalId}");
         public void OpenDungeonRoomDialogRoom(int portalId) => Dungeon.Add($"room {portalId}");
         public void CloseDungeonRoomDialog() => Dungeon.Add("close");
+        public CubeCellMap Cubes;
+        public CubeCellMap FieldCubes => Cubes;
+        public Vector3? Pose;
+        public float PoseRotZ;
+        public bool TryOwnPose(out Vector3 point, out float rotZ)
+        {
+            point = Pose ?? default;
+            rotZ = PoseRotZ;
+            return Pose != null;
+        }
+        public readonly Dictionary<int, int> SellTypes = new();
+        public int? UgcSellType(int fieldId, int group) => fieldId == FieldId && SellTypes.TryGetValue(group, out var s) ? s : null;
+        public bool HasApartmentDialog { get; set; }
+        public readonly List<(int Target, int Portal, int Group)> Apartments = new();
+        public void OpenApartmentDialog(int target, int portalId, int group) => Apartments.Add((target, portalId, group));
+        public readonly List<int> ApartmentErrors = new();
+        public bool ApartmentEnterError(int mode) { ApartmentErrors.Add(mode); return true; }
     }
 
     static FieldEntity Xblock(int id, string maskIds = null, string maskStates = null, bool enabled = true, bool visible = true, string actionType = null)
@@ -607,13 +624,86 @@ public class LivePortalTests
     }
 
     [Test]
-    public void OwnedPortalOfAnotherTypeSendsNothing()
+    public void OwnedPortalWithoutACubeInFrontIsUsedAsAPortal()
     {
         var (host, action, portals) = Field(Xblock(7));
         portals.Apply(Add(7, owner: 77));
         Enter(action);
+        Assert.That(host.Sent, Is.EqualTo(new IOutPacket[] { new RequestMoveFieldPortal(1000, 7) }));
+        Assert.That(host.Open, Is.Empty);
+        // a cube map and a pose, but the cell in front is empty: the same
+        var (host2, action2, portals2) = Field(Xblock(7));
+        host2.Cubes = new CubeCellMap();
+        host2.Pose = new Vector3(0, 0, 0);
+        portals2.Apply(Add(7, owner: 77));
+        Enter(action2);
+        Assert.That(host2.Sent, Is.EqualTo(new IOutPacket[] { new RequestMoveFieldPortal(1000, 7) }));
+    }
+
+    /// <summary>A field whose owned portal 7 has a cube of group 3 in the cell in front of the player
+    /// (GetCellInFrontOfActor(pc, 0, 1), actionkeyobject.cpp:930-934).</summary>
+    static (Host host, PortalAction action) OwnedPortalBeforeACube(int? sellType, bool apartmentDialog = false)
+    {
+        var (host, action, portals) = Field(Xblock(7));
+        host.Pose = new Vector3(300, 300, 0);
+        host.PoseRotZ = 90f;
+        host.Cubes = new CubeCellMap();
+        var cell = CubeCell.Of(CubeCell.Position(CubeCell.InFrontOf(host.Pose.Value, host.PoseRotZ, 0f, 1)));
+        Assert.That(cell, Is.Not.EqualTo(CubeCell.Of(host.Pose.Value)), "the cell in front is not the player's own");
+        Assert.That(host.Cubes.AddMapCube(CubeCell.Key(cell.X, cell.Y, cell.Z), new CubeTraits { Group = 3 }), Is.True);
+        if (sellType is { } s) host.SellTypes[3] = s;
+        host.HasApartmentDialog = apartmentDialog;
+        portals.Apply(Add(7, owner: 77));
+        return (host, action);
+    }
+
+    [TestCase(1, 1)]
+    [TestCase(0, 0)]
+    [TestCase(2, 0)]
+    [TestCase(null, 0)]
+    public void OwnedPortalBeforeACubeSendsModeZeroWithTheGroupAndItsSellKind(int? sellType, int kind)
+    {
+        // RequestMoveFromCube (@0x140956aa0, actionkeyobject.cpp:1190-1206): the cube's group, sellType == 1
+        var (host, action) = OwnedPortalBeforeACube(sellType);
+        Enter(action);
+        Assert.That(host.Sent, Is.EqualTo(new IOutPacket[] { new RequestMoveFieldPortal(1000, 7, 3, kind) }));
+        Assert.That(host.Apartments, Is.Empty);
+        Assert.That(host.Open, Is.Empty);
+    }
+
+    [Test]
+    public void TheApartmentClientOpensItsDialogForASellTypeTwoCube()
+    {
+        // GMS2 @0x1404f7cd0: sellType 2 opens 0x4e75 with the target, the portal and the group, and sends nothing
+        var (host, action) = OwnedPortalBeforeACube(2, apartmentDialog: true);
+        Enter(action);
         Assert.That(host.Sent, Is.Empty);
-        Assert.That(host.Open, Has.Count.EqualTo(1));
+        Assert.That(host.Apartments, Is.EqualTo(new[] { (2000, 7, 3) }));
+        // any other sellType moves as the KMS client does
+        var (host1, action1) = OwnedPortalBeforeACube(1, apartmentDialog: true);
+        Enter(action1);
+        Assert.That(host1.Sent, Is.EqualTo(new IOutPacket[] { new RequestMoveFieldPortal(1000, 7, 3, 1) }));
+        Assert.That(host1.Apartments, Is.Empty);
+    }
+
+    [Test]
+    public void TheMoveFromACubeNeedsThePlayer()
+    {
+        var (host, action, _) = Field();
+        host.HasPlayer = false;
+        action.RequestMoveFromCube(3, 2000, 7);
+        Assert.That(host.Sent, Is.Empty);
+    }
+
+    [Test]
+    public void EnterUgcMapModeOneGoesToTheApartmentDialog()
+    {
+        var (host, action, _) = Field();
+        action.OnEnterUgcMap(new EnterUgcMapMessage { Mode = 1 });
+        Assert.That(host.ApartmentErrors, Is.EqualTo(new[] { 1 }));
+        Assert.That(host.Open, Is.Empty);
+        Assert.That(host.Boxes, Is.Empty);
+        Assert.That(host.Sent, Is.Empty);
     }
 
     [Test]

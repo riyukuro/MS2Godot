@@ -43,6 +43,7 @@ public partial class HudScene
             beautyScene.Enter();   // FUN_141ac8e90 + RestoreFollowCamera + SetBeautyShopCamera (uiscenegame.cpp:538,561,650)
             ShowBeautySceneMovie();   // UISceneEntity::vfunc_48 loads the scene's swf (uisceneentity.cpp:115-122)
             SetCameraEdit(true);   // the scene's open list: 0x4ef2 (uiservice.cpp:782-783)
+            RefreshHomeMenuOnBeautyScene();   // then the own home's menu Refresh(true) (:784-788)
         }
         void LeaveBeautyScene()   // vfunc_49 @0x141ac8130; FUN_141ada610 closes 0x4ef2 (:1155-1156)
         {
@@ -90,6 +91,7 @@ public partial class HudScene
             MessageBoxQueue.Layer?.DrawOverPopupModal(beautyScene, true);
             ShowBeautySceneMovie();   // no dialog: the scene's own movie, whose OnExit is LeaveToField
             SetCameraEdit(true);
+            RefreshHomeMenuOnBeautyScene();
         }
         void OnTalkMovePlayer(int portalId, uint npcId) => beautyScene.OnMessage("moveMyPC", portalId, npcId);
         beautyStyleFlow.CreateController = () => CreateBeautyStyle(live);

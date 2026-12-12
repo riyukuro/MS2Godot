@@ -11,10 +11,12 @@ namespace Ms2Godot.Look;
 /// cubecraft_2.cpp:467-520) from RebuildGuides (:523-531). The craft item's install model (CNifCubeGuide::LoadAsset of
 /// install.asset, :492-496) at scale 0.5 (vfunc_9, :504) hangs on the owner's "Extra_Point01" node (:505-506); a
 /// rebuild releases the old one first (ReleaseGuides, :469, :525). It is a node under the body's skeleton, so it goes with
-/// the body.
-/// STILL-OPEN: a KFM preset (CKfmCubeGuide, :497-501) and a fitting doll (FUN_1410ad6a0, :763-776: an install objCode
-/// that FUN_1407072e0 accepts; CFittingDollCubeGuide, :484-489) are not built; the UGC look of a texture item (:509-519);
-/// the alpha and draw flags vfunc_12 sets.
+/// the body. The model is chosen as the construction guide's (<see cref="CubeCraftState.ConstructionGuide.ModelOf"/>): a
+/// fitting doll item (FUN_1410ad6a0, :763-776) gets CFittingDollCubeGuide::CreateDoll (:484-489), a preset item its
+/// CKfmCubeGuide (:497-501), else the install asset.
+/// STILL-OPEN: the doll's object id is the owner's (CreateDoll(1, m_pOwner-&gt;GetObjectId(), item)) and its model the asset
+/// kfm, here the body nif (<see cref="Ms2Godot.Net.FittingDollLayer.BuildGuideDoll"/>); the UGC look of a texture item
+/// (:509-519); the alpha and draw flags vfunc_12 sets.
 /// </summary>
 public static class CarriedModel
 {
@@ -25,12 +27,22 @@ public static class CarriedModel
     const string AttachName = "CubeGuide2_attach";
     static readonly NodePath SkeletonPath = "Model/" + ModelBuilder.SkeletonName;
 
+    /// <summary>The model makers beside the install asset: the object data of an objCode (the doll test), the fitting doll
+    /// of an item and a preset item's model, each unparented at the origin in godot space; a missing one builds nothing.</summary>
+    public sealed class GuideModels
+    {
+        public Func<int, Ms2.Formats.World.ObjectData> ObjectData;
+        public Func<int, Node3D> FittingDoll;
+        public Func<int, Node3D> Preset;
+    }
+
     /// <summary>
     /// Rebuilds the carried model of <paramref name="craft"/> on the body <paramref name="visual"/> (RebuildGuides'
     /// ReleaseGuides, then FUN_1410a9630 when <see cref="CubeCraftState.Craft.CarriesItemModel"/>). True when a model hangs
     /// on the body afterwards.
     /// </summary>
-    public static bool Sync(Node3D visual, CubeCraftState.Craft craft, ModelBuilder builder, PackSet packs, Func<int, ItemData> itemData)
+    public static bool Sync(Node3D visual, CubeCraftState.Craft craft, ModelBuilder builder, PackSet packs, Func<int, ItemData> itemData,
+        GuideModels models = null)
     {
         if (visual == null || !GodotObject.IsInstanceValid(visual)) return false;
         var skel = visual.GetNodeOrNull<Skeleton3D>(SkeletonPath);
@@ -45,7 +57,16 @@ public static class CarriedModel
             GD.Print($"carried model: the body has no {Point}");
             return false;
         }
-        if (BuildInstall(data, craft.Item.ItemId, builder, packs, "CubeGuide2", "carried model") is not { } root) return false;
+        int itemId = craft.Item.ItemId;
+        var kind = CubeCraftState.ConstructionGuide.ModelOf(craft.Mode, itemId, data, models?.ObjectData);
+        var root = kind switch
+        {
+            CubeCraftState.ConstructionGuide.ModelKind.FittingDoll => models?.FittingDoll?.Invoke(itemId),   // :484-489
+            CubeCraftState.ConstructionGuide.ModelKind.Preset when models?.Preset != null => models.Preset(itemId),   // :497-501
+            _ => BuildInstall(data, itemId, builder, packs, "CubeGuide2", "carried model"),   // :492-496
+        };
+        if (root == null) return false;
+        root.Name = "CubeGuide2";
         var att = new BoneAttachment3D { Name = AttachName, BoneName = Point };
         skel.AddChild(att);
         // the body skeleton is in file space (Z-up), so the built model's own Z-up turn is undone, then the half scale

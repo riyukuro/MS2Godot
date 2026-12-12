@@ -55,7 +55,7 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
     public Func<CubePlots> Plots = () => null;
     /// <summary>CubeMapInformationService f1b0 (FUN_1410c3000): the field's map id.</summary>
     public Func<int> CubeMapId = () => 0;
-    /// <summary>CAddressTable::GetText(map id). STILL-OPEN: CAddressTable is not ported; the host gives the map's name.</summary>
+    /// <summary>CAddressTable::GetText(map id) (@0x140979570, addresstable.cpp:192-196): CStringTable FUN_141811980(3, id), the map's name.</summary>
     public Func<int, string> MapText = _ => "";
     /// <summary>CStringTable FUN_141811980(1, id): the item's name.</summary>
     public Func<int, string> ItemName = _ => "";
@@ -69,8 +69,8 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
     /// <summary>ClientConstants UgcHomeExtensionNoticeDate (days) and UgcHomeSaleWaitingTime (seconds).</summary>
     public Func<int> ExtensionNoticeDays = () => 10;
     public Func<long> SaleWaitingTime = () => 0;
-    /// <summary>CGameRule GetUgcMapContractSaleRate / GetUgcMapExtensionSaleRate (per 10000). STILL-OPEN: the game rule's
-    /// sale events are not tracked, so 0.</summary>
+    /// <summary>CGameRule GetUgcMapContractSaleRate / GetUgcMapExtensionSaleRate (per 10000, gamerule.cpp:1405-1434): the
+    /// running housing sale events' largest rate (<see cref="UgcMapSaleRule"/>), 0 with none.</summary>
     public Func<uint> ContractSaleRate = () => 0;
     public Func<uint> ExtensionSaleRate = () => 0;
     /// <summary>CAchieveManager::IsCompleted.</summary>

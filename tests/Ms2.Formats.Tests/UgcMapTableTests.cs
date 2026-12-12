@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
@@ -90,5 +93,49 @@ public class UgcMapTableTests
         Assert.That(t.HeightLimitOf(62000000, 1), Is.EqualTo(4));
         Assert.That(t.AdminOnlyOfEveryGroup(62000000), Is.False);
         Assert.That(t.HasMap(62000001), Is.False);
+    }
+
+    /// <summary>privilegeTaxi (ugcmapdata_2.cpp:269, XmlQuery bool) and FUN_14050da30's table half: a group without it, an
+    /// unknown group or map is no privilege.</summary>
+    [Test]
+    public void AGroupsTaxiPrivilegeIsRead()
+    {
+        var t = Table((5, "<ugcmap><group no=\"1\" privilegeTaxi=\"1\"/><group no=\"2\" privilegeTaxi=\"0\"/><group no=\"3\"/></ugcmap>"));
+        Assert.That(t.HasTaxiPrivilege(5, 1), Is.True);
+        Assert.That(t.HasTaxiPrivilege(5, 2), Is.False);
+        Assert.That(t.HasTaxiPrivilege(5, 3), Is.False, "absent");
+        Assert.That(t.HasTaxiPrivilege(5, 4), Is.False, "no group");
+        Assert.That(t.HasTaxiPrivilege(6, 1), Is.False, "no map");
+        Assert.That(t.HasTaxiPrivilege(0, 1), Is.False, "map 0 (FUN_1408a0d30 takes mapID > 0)");
+    }
+
+    /// <summary>Every group of every ugcmap file: the table's taxi privilege is the attribute's XmlQuery bool.</summary>
+    [Test]
+    [GameData]
+    public void EveryGroupsTaxiPrivilegeMatchesItsAttribute()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var ugc = new UgcMapTable(packs);
+        int groups = 0, privileged = 0;
+        var problems = new List<string>();
+        foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("ugcmap/", StringComparison.Ordinal) && e.EndsWith(".xml", StringComparison.Ordinal)))
+        {
+            if (!int.TryParse(Path.GetFileNameWithoutExtension(entry), out int mapId)) continue;
+            var doc = XDocument.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", entry)).TrimStart('\uFEFF'));
+            if (doc.Root is not { Name.LocalName: "ugcmap" } root) continue;
+            var last = new Dictionary<int, bool>();
+            foreach (var g in root.Elements("group"))
+                last[int.TryParse((string)g.Attribute("no"), out int n) ? n : 0] =
+                    ((string)g.Attribute("privilegeTaxi"))?.ToLowerInvariant() is "true" or "yes" or "1";
+            foreach (var (no, want) in last)
+            {
+                groups++;
+                if (want) privileged++;
+                if (ugc.HasTaxiPrivilege(mapId, no) != want) problems.Add($"map {mapId} group {no}: want {want}");
+            }
+        }
+        TestContext.Out.WriteLine($"{DataSets.Dir()}: {groups} groups, {privileged} with privilegeTaxi");
+        Assert.That(groups, Is.GreaterThan(0));
+        Assert.That(problems, Is.Empty);
     }
 }

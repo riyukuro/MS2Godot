@@ -340,10 +340,51 @@ public sealed class CubeCraftState
         /// inserts on the guide when its model is in (cubecraft_1.cpp:801-805) and vfunc_128 on the owner pc (object kind 7)
         /// when the guide goes (:774-783).</summary>
         public const string LiftEffectKey = "remove_Cube";
+        /// <summary>The CommonResource key of m_strCenterMark (+0x1e0, commonresource.cpp "centerMark"): the nif the guide's
+        /// ctor loads (CNifLoadingService::Load, cubecraft_1.cpp:507-508), m_spModel. Only the local guide hangs it on the
+        /// lift node, each time the item model is rebuilt (FUN_1410a2440, :618-623), and it is never taken off.</summary>
+        public const string CenterMarkKey = "centerMark";
+        /// <summary>FUN_1410a2440's ground ray for the centerMark (:625-635): from <see cref="CenterMarkRayDrop"/> below the
+        /// guide's point (vfunc_18) straight down (RayCastFixedDirection, length 0 = unlimited, groups 0x389).</summary>
+        public const float CenterMarkRayDrop = 200f;
+
+        /// <summary>The centerMark's translate on the lift node for a ground hit <paramref name="hitDist"/> below the ray's
+        /// start: (0, 0, -(hitDist + 100)) (:629), which with the lift node's -100 puts it on the hit; no hit keeps the last.</summary>
+        public static float CenterMarkZ(float hitDist) => -(hitDist + 100f);
 
         /// <summary>m_spGuide is set (FUN_1410a2440's build, cubecraft_1.cpp:599-615): the lift node holds the model of
         /// <see cref="Item"/>.</summary>
         public bool ShowsItemModel => HasModel && Item.ItemId != 0;
+
+        /// <summary>The guide model FUN_1410a2a60 makes for an item (cubecraft_1.cpp:661-694).</summary>
+        public enum ModelKind
+        {
+            /// <summary>No item data (FUN_14053f870 null): no guide.</summary>
+            None,
+            /// <summary>CFittingDollCubeGuide::CreateDoll(1, guide id, item) (:674-679): the item's fitting doll pc.</summary>
+            FittingDoll,
+            /// <summary>CKfmCubeGuide::LoadAsset(install.preset) (:689-692).</summary>
+            Preset,
+            /// <summary>CNifCubeGuide::LoadAsset(install.asset) (:683-686).</summary>
+            Asset,
+        }
+
+        /// <summary>FUN_1410a2a60's choice (cubecraft_1.cpp:669-694) for <paramref name="itemId"/> while the owner's craft is in
+        /// <paramref name="craftMode"/>: the fitting doll first (FUN_1410ad6a0), then the preset when install.preset is set,
+        /// else the install asset.</summary>
+        public static ModelKind ModelOf(int craftMode, int itemId, ItemData data, Func<int, Ms2.Formats.World.ObjectData> objectData)
+        {
+            if (data == null) return ModelKind.None;
+            if (IsFittingDoll(craftMode, itemId, data, objectData)) return ModelKind.FittingDoll;
+            return string.IsNullOrEmpty(data.InstallPreset) ? ModelKind.Asset : ModelKind.Preset;
+        }
+
+        /// <summary>Unk_PCCubeCraft::FUN_1410ad6a0 (@0x1410ad6a0, cubecraft_2.cpp:763-776): the craft's m_nMode is 0 or 2, the
+        /// item is set and has data with an install.objCode, and FUN_1407072e0 (@0x1407072e0, objectdata.cpp:420-435) holds:
+        /// the object's function cube is enabled with ControlType 3 and UseUiFunction 2 (FittingDoll).</summary>
+        public static bool IsFittingDoll(int craftMode, int itemId, ItemData data, Func<int, Ms2.Formats.World.ObjectData> objectData)
+            => (craftMode == 0 || craftMode == 2) && itemId != 0 && data is { InstallObjCode: not 0 }
+                && objectData?.Invoke(data.InstallObjCode)?.Cube is { Enabled: true, ControlType: 3, UiFunction: 2 };
 
         /// <summary>The guide's object id (the packet's guide id).</summary>
         public int Id;
@@ -420,7 +461,7 @@ public sealed class CubeCraftState
     /// The client runs it for any owner's guide (vfunc_53, :899-913); only the local one's head is used. The model the
     /// result asks for (<see cref="ConstructionGuide.ShowsItemModel"/>) and its lift node are the host's; the turn is
     /// <see cref="GuideLiftYaw"/>.
-    /// STILL-OPEN: the local guide's centerMark on the lift node and its ground ray (:617-638).
+    /// The local guide's centerMark on the lift node and its ground ray (:617-638) are the host's (ConstructionGuideActors).
     /// </summary>
     public GuideHeadStep UpdateGuideItem(Func<int, bool> itemExists)
     {
@@ -1046,9 +1087,6 @@ public sealed class CubeCraftState
         /// <summary>The remove asks first (FUN_140ef3840): a box with <see cref="RemoveConfirm.Text"/> whose first button
         /// sends the remove (UIMainPlayerInfo::OnMessage "remove", uimainplayerinfo.cpp:549-566).</summary>
         Confirm,
-        /// <summary>The remove of a fitting doll cube while feature 0xd4 is on: STILL-OPEN, MyPC::FUN_14152f140 (the fitting
-        /// doll's item returns, mypc.cpp:4096) is not ported, so nothing is sent.</summary>
-        FittingDollOpen,
         /// <summary>The request is to be sent.</summary>
         Send,
     }
@@ -1143,13 +1181,18 @@ public sealed class CubeCraftState
     /// 0xd4, unless the plot mode (f330) is 1; a password (ui function 6, FUN_1408b5aa0) 0x472; a trigger tool (ui function
     /// 1, FUN_1408b5820) 0x473 unless the plot mode is 1; a cube forbidding jump, climb, skill or instrument
     /// (FUN_1408b5b50) 0x474 with the item's name. A box's first button runs the remove (<see cref="Remove"/>); without a
-    /// box it runs at once. A fitting doll without a box while feature 0xd4 is on also runs MyPC::FUN_14152f140
-    /// (<see cref="EditStop.FittingDollOpen"/>).
+    /// box it runs at once. A fitting doll without a box while feature 0xd4 is on first runs MyPC::FUN_14152f140 with the
+    /// cube's item uid (<paramref name="dollReturn"/>, :2344-2345), then the remove.
     /// </summary>
     public EditStop RemoveKey(bool dead, Func<int, bool> isFeatureEnabled, out RemoveConfirm confirm, out CubeRemoveRequest send)
+        => RemoveKey(dead, isFeatureEnabled, out confirm, out send, out _);
+
+    /// <inheritdoc cref="RemoveKey(bool, Func{int, bool}, out RemoveConfirm, out CubeRemoveRequest)"/>
+    public EditStop RemoveKey(bool dead, Func<int, bool> isFeatureEnabled, out RemoveConfirm confirm, out CubeRemoveRequest send, out long dollReturn)
     {
         confirm = default;
         send = null;
+        dollReturn = 0;
         var craft = Active(dead);
         if (craft == null || Owner == null) return EditStop.NoCraft;
         if (craft.HoldsLift) return EditStop.Mode;
@@ -1167,7 +1210,7 @@ public sealed class CubeCraftState
             else if (fc != null && fc.ControlType == 3 && fc.UiFunction == 2)
             {
                 if (!plotMode1) confirm = new RemoveConfirm(doll ? 0x471 : 0x470, false);
-                else if (doll) return EditStop.FittingDollOpen;
+                else if (doll) dollReturn = item.InstanceId;
             }
             else if (fc != null && fc.UiFunction == 6) confirm = new RemoveConfirm(0x472, false);
             else if (fc != null && fc.UiFunction == 1)
@@ -1179,6 +1222,19 @@ public sealed class CubeCraftState
             if (confirm.Text != 0) return EditStop.Confirm;
         }
         return Remove(dead, out send);
+    }
+
+    /// <summary>
+    /// UIMainPlayerInfo::OnMessage "remove" (uimainplayerinfo.cpp:549-566), the remove box's first button: with feature 0xd4 on,
+    /// the cube at the active craft's cell (FUN_1419f3810 = GetActiveCubeCraft, :1533-1539; GetCubeAtPoint) goes to
+    /// MyPC::FUN_14152f140 with its item uid, whatever the cube is (the doll test is FUN_14152f140's own lookup); then the
+    /// remove. The uid, 0 when nothing runs.
+    /// </summary>
+    public long RemoveAnswerDollReturn(Func<int, bool> isFeatureEnabled)
+    {
+        if (isFeatureEnabled == null || !isFeatureEnabled(FittingDollFeature)) return 0;
+        if (Active(false) is not { } craft || BuildContext?.Cubes is not { } map) return 0;
+        return map.TryCubeItemAtKey(CubeCell.Key(craft.Cell), out var item) && item != null ? item.InstanceId : 0;
     }
 
     /// <summary>GetObjectData(install objCode).m_cube when m_bEnabled (the FUN_1407072e0 family, objectdata.cpp:420-590);

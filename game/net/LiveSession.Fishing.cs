@@ -327,7 +327,7 @@ public partial class LiveSession
         bool hasSpot = stateAllows && groundAllows && Ms2.Ui.FishingState.HasFishingSpot(
             ms2Pos, player.FacingRotZ, cell => cells.TryCubeAtCell(cell, out var t) ? t.Kind : null);
         int notice = Ms2.Ui.FishingState.CastPrecheckNotice(
-            noFishingField, rod != null, stateAllows, groundAllows, hasSpot, riding, TryDismountForFishing);
+            noFishingField, rod != null, stateAllows, groundAllows, hasSpot, riding, SendRideOffNoAction);
         if (notice != 0)
         {
             SystemNoticeSink?.Invoke(Ms2.Ui.Hud.MessageBoxData.Common(notice));
@@ -365,8 +365,9 @@ public partial class LiveSession
         return Ms2.Ui.FishingState.StandingGroundAllows(true, tag.Ground != null, ColliderTags.EntityGroup(collider, tag), cubeKind);
     }
 
-    /// <summary>CFishingManager::FUN_140cdae30 (:821): pPC->SendRequestRideMode1(0) when mounted before casting.</summary>
-    bool TryDismountForFishing()
+    /// <summary>pPC->SendRequestRideMode1(0) when mounted: before casting (CFishingManager::FUN_140cdae30, :821) and before the
+    /// build mode request (MyPC::FUN_14152feb0, mypc.cpp:4168). False when the ride-off is refused.</summary>
+    bool SendRideOffNoAction()
     {
         if (player?.Mount == null) return true;
         var ride = player.Mount.Data;

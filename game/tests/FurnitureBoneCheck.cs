@@ -16,8 +16,8 @@ namespace Ms2Godot.Tests;
 /// stateusefurnituredata.cpp:230-241, <see cref="FieldCubes.FurnitureBone"/>) for actor-preset function cubes, whose
 /// preset KfmAsset is an asset catalog id ("urn:llid:..."): on the house map (62000000_UGC) as Field builds it, with the
 /// field's actor spawner bound (<see cref="FieldCubes.BindSpawner"/>), each cube placed on the floor is drawn (an actor
-/// node), its <c>firstPCBone</c> is found, finite and orthonormal; turned 90, 180 and 270 degrees the bone's offset from
-/// the cube and its rotation turn with it; placed on another cell the offset is the same. 50400040 (a game table, bone
+/// node), its <c>firstPCBone</c> is found, finite and orthonormal; turned 90, 180 and 270 degrees the actor node is the
+/// one placed (the rotate turns the same entity) and the bone's offset from the cube and its rotation turn with it; placed on another cell the offset is the same. 50400040 (a game table, bone
 /// Ride_A, about 79 off the cube) and 50400322 (the pink bean dancer, the scene root). Needs MS2_DATA and MS2_NIFXML (or
 /// local.cfg). Quits with 0 when every check holds, else 1.
 /// </summary>
@@ -62,8 +62,10 @@ public partial class FurnitureBoneCheck : Node3D
         int at = CubeCell.Key(-5, -5, 1), other = CubeCell.Key(-10, -8, 1);
         N.Vector3 rel0 = default;
         N.Matrix4x4 rot0 = default;
+        Node3D actor0 = null;
         steps.Add(($"{item} place", () => cells.Place(at, new CubeItemInfo { ItemId = item }, Exists, 0), () =>
         {
+            actor0 = cubes.NodeAt(at);
             if (!Bone(item, at, out var rel, out var rot)) return;
             rel0 = rel;
             rot0 = rot;
@@ -76,6 +78,9 @@ public partial class FurnitureBoneCheck : Node3D
             // the drawn actor turns to the answer over 200 ms (CubeTurns, CCubeMotionManager::AddRotate): read it after that
             steps.Add(($"{item} turn {d}", () => { cells.Rotate(at, d); settleAt = Time.GetTicksMsec() + 300; }, () =>
             {
+                // FUN_1410c2840 turns the cube's own entity (CCubeMotionManager::AddRotate on its id): the actor is not made again
+                var now = cubes.NodeAt(at);
+                Expect(now != null && ReferenceEquals(now, actor0), $"{item} turned {d}: the same actor node (placed one {(actor0 != null && IsInstanceValid(actor0) ? "kept" : "freed")})");
                 if (!Bone(item, at, out var rel, out var rot)) return;
                 var turn = N.Matrix4x4.CreateRotationZ(d * MathF.PI / 180f);
                 var want = N.Vector3.Transform(rel0, turn);

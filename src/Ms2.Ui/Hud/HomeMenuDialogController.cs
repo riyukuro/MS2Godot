@@ -37,6 +37,9 @@ public interface IHomeMenuHost
     bool DesignHasChanges { get; }
     /// <summary>CubeMapInformationService::CountCubes.</summary>
     int CubeCount { get; }
+    /// <summary>CubeMapInformationService::FUN_1410ce310 (cubemapinformationservice_3.cpp:1426-1437): the placed cubes (fb8) whose item is a maid
+    /// npc (FUN_1408b5620, ugcmapoptions.cpp:596-616: a maid id and an npc function cube).</summary>
+    int MaidCubeCount { get; }
     /// <summary>The feature check (CFeatureManager::IsFeatureEnabled).</summary>
     bool FeatureEnabled(int id);
     /// <summary>MyPC::FUN_14152f3c0 (the feature 0xd4 step before a demolish).</summary>
@@ -45,6 +48,8 @@ public interface IHomeMenuHost
     void SendDemolish();
     /// <summary>GetHomeSaveSlotDialog(0x4f27)->SetLoadMode() (SetSaveMode with <paramref name="save"/>).</summary>
     void SetSaveSlotMode(bool save);
+    /// <summary>FUN_140bd2c00 (uichatemoticondialog.cpp:130-139, the Merat market dialog 0x4ec1)->SearchByCategory(tab, category).</summary>
+    void SearchMeratMarket(int tab, int category);
     /// <summary>UIHomeMenuDialog::SetFreeCamera's camera and dialog work (CameraMgr mode 6 and 0x4f3e, or the saved camera back).</summary>
     void SetFreeCamera(bool on);
     /// <summary>CameraMgr::GetModeType() == 1.</summary>
@@ -55,10 +60,7 @@ public interface IHomeMenuHost
 /// UIHomeMenuDialog (uihomemenudialog.cpp; dialog 0x4f7c, movie uihomemenudialog, GetTypeName "HomeMenuDialog"): the state frame the movie
 /// shows after the load (Refresh @0x140c29600), the button states (FUN_140c2a780), and the movie's calls (vfunc_28 @0x140c29340, matched
 /// without case).
-/// STILL-OPEN: OnScreenshot (@0x140c29c70, the upload box and the render pass of FUN_140c2b180), the design and blueprint save and load
-/// (OnDesignSave and OnBlueprintSave: they choose by the cube count of CubeMapInformationService::FUN_1410ce310, which is not ported; OnDesignLoad
-/// and OnBlueprintImport reach <see cref="HomeSaveSlotDialogController"/>), OnBlueprintShop
-/// (UIMeratMarketDialog::SearchByCategory(3, 0xcc)), the 0x4f7a (home attribute) and 0x4f7b (blueprint export) dialogs behind their
+/// STILL-OPEN: OnScreenshot (@0x140c29c70, the upload box and the render pass of FUN_140c2b180), the 0x4f7a (home attribute) and 0x4f7b (blueprint export) dialogs behind their
 /// ToggleDialog calls, and the camera work of <see cref="IHomeMenuHost.SetFreeCamera"/>. Those calls do nothing here.
 /// </summary>
 public class HomeMenuDialogController : UiController, IMessageBoxListener
@@ -89,6 +91,8 @@ public class HomeMenuDialogController : UiController, IMessageBoxListener
     /// <summary>GetStringCommon(id).</summary>
     public Func<int, string> CommonText = MessageBoxData.Common;
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    /// <summary>FUN_14151f200: the shown box closes and the queue shows its next one.</summary>
+    public Action NextBox = MessageBoxQueue.Next;
     /// <summary>FUN_141275260(id, 1, 1): the system notice of common string <c>id</c>.</summary>
     public Action<string> SystemNotice = _ => { };
     /// <summary>m_30->Invoke(name, args).</summary>
@@ -188,10 +192,55 @@ public class HomeMenuDialogController : UiController, IMessageBoxListener
         else if (Is(name, "OnBlueprintExport")) OnBlueprintExport();
         else if (Is(name, "OnDesignLoad")) host.SetSaveSlotMode(false);
         else if (Is(name, "OnBlueprintImport")) OnBlueprintImport();
-        else if (Is(name, "OnScreenshot") || Is(name, "OnDesignSave") || Is(name, "OnBlueprintSave")
-            || Is(name, "OnBlueprintShop")) { }   // STILL-OPEN, see the class doc
+        else if (Is(name, "OnDesignSave")) OnDesignSave();
+        else if (Is(name, "OnBlueprintSave")) OnBlueprintSave();
+        else if (Is(name, "OnBlueprintShop")) OnBlueprintShop();
+        else if (Is(name, "OnScreenshot")) { }   // STILL-OPEN, see the class doc
         else return false;
         return true;
+    }
+
+    /// <summary>OnDesignSave @0x140c29ef0 (uihomemenudialog.cpp:466-483): with a maid npc placed, the type 1 box of common 0xbb1 (Enter does not
+    /// answer it) and FUN_140c2b0e0 as its callback; else SetSaveMode of the slot dialog (GetHomeSaveSlotDialog(0x4f27) always gives one here).</summary>
+    public void OnDesignSave() => SaveOrAsk();
+
+    /// <summary>OnBlueprintSave @0x140c2a120 (uihomemenudialog.cpp:494-513): FUN_141902580(1) first, then as <see cref="OnDesignSave"/> with
+    /// FUN_140c2b130 as the callback (the same body).</summary>
+    public void OnBlueprintSave()
+    {
+        if (!host.BlueprintAvailable(true)) return;
+        SaveOrAsk();
+    }
+
+    void SaveOrAsk()
+    {
+        if (host.MaidCubeCount > 0)
+        {
+            var box = MessageBoxQueue.Create(1, CommonText(0xbb1), null, "");
+            box.EnterAllowed = false;   // FUN_141a024a0(0)
+            box.Callback = (n, _) => OnSaveResult(n);
+            ShowBox(box);
+        }
+        else host.SetSaveSlotMode(true);
+    }
+
+    /// <summary>FUN_140c2b0e0 / FUN_140c2b130 (uihomemenudialog.cpp:694-719): the box closes (FUN_14151f200); yes sets the slot dialog's save mode.</summary>
+    public bool OnSaveResult(int result)
+    {
+        NextBox();
+        if (result == 0) host.SetSaveSlotMode(true);
+        return true;
+    }
+
+    /// <summary>The blueprint shop's Merat market tab and category (OnBlueprintShop, uihomemenudialog.cpp:583-584).</summary>
+    public const int BlueprintShopTab = 3, BlueprintShopCategory = 0xcc;
+
+    /// <summary>OnBlueprintShop @0x140c2a720 (uihomemenudialog.cpp:576-586): IsBlueprintShopAvailable(1), then the Merat market's
+    /// SearchByCategory(3, 0xcc).</summary>
+    public void OnBlueprintShop()
+    {
+        if (!host.BlueprintShopAvailable(true)) return;
+        host.SearchMeratMarket(BlueprintShopTab, BlueprintShopCategory);
     }
 
     /// <summary>OnBlueprintImport @0x140c2a320: FUN_141902580(1) (blueprints available, with the shutdown notice), then SetLoadMode of the slot dialog.</summary>

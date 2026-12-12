@@ -428,4 +428,14 @@ public static class CubeBuildValidator
 
     /// <summary>FUN_1408b5620 / FUN_1408b56c0 (@0x1408b56c0, ugcmapoptions.cpp:609-618): a maid id and an npc cube.</summary>
     static bool IsNpc(ItemData data, ObjectData.FunctionCube fc) => data.MaidId > 0 && IsNpcCube(fc);
+
+    /// <summary>FUN_1408b5620 (@0x1408b5620, ugcmapoptions.cpp:596-605) by item id: no id or no item data is false, else
+    /// FUN_1408b56c0 (a maid id and an enabled npc function cube of the install object).</summary>
+    public static bool IsMaidNpcItem(int itemId, Func<int, ItemData> itemDataOf, Func<int, ObjectData> objectDataOf)
+    {
+        if (itemId == 0 || itemDataOf?.Invoke(itemId) is not { } data) return false;
+        if (data.MaidId <= 0 || data.InstallObjCode == 0) return false;
+        var fc = objectDataOf?.Invoke(data.InstallObjCode)?.Cube;
+        return fc is { Enabled: true } && IsNpcCube(fc);
+    }
 }

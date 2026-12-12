@@ -30,6 +30,16 @@ public partial class LiveSession
     /// <summary>Every construction guide's model on the field, the own one and other players' (<see cref="World.ConstructionGuideActors"/>):
     /// each frame the guides out are shown and the ones gone dropped. The own guide's item copy is the HUD's
     /// (HudScene.BirdHead); the others' are brought up to date here (<see cref="RemoteLayer.EachConstructionGuide"/>).</summary>
+    /// <summary>The guide model makers both guides share (the construction guide's FUN_1410a2a60 and the carried model's
+    /// FUN_1410a9630 choose alike): the objCode's object data, the item's fitting doll, a preset item's field model.</summary>
+    internal Look.CarriedModel.GuideModels GuideModels => guideModels ??= new Look.CarriedModel.GuideModels
+    {
+        ObjectData = code => GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).ObjectDataOf(code),
+        FittingDoll = item => FittingDollLayer.BuildGuideDoll(fieldBuilder, item),
+        Preset = item => triggerField != null && IsInstanceValid(triggerField) ? triggerField.PlacedCubes?.PresetGuideModel(item) : null,
+    };
+    Look.CarriedModel.GuideModels guideModels;
+
     void TickConstructionGuides()
     {
         if (constructionGuides == null)
@@ -41,8 +51,12 @@ public partial class LiveSession
                 Builder = () => fieldBuilder,
                 Packs = () => Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir),
                 ItemData = ItemDataOf,
-                PresetModel = item => triggerField != null && IsInstanceValid(triggerField) ? triggerField.PlacedCubes?.PresetGuideModel(item) : null,
+                PresetModel = GuideModels.Preset,
+                ObjectData = GuideModels.ObjectData,
+                FittingDollModel = GuideModels.FittingDoll,
                 Cubes = FieldCubeCells,
+                CenterMarkPath = () => GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage)
+                    .CommonResource(CubeCraftState.ConstructionGuide.CenterMarkKey),
                 LiftEffectAt = (at, yaw) => PlayFieldEffect(ConstructionGuideLiftEffect(), at, yaw, Ms2.Audio.SoundMusicEffectState.CasterBackground),
                 LiftEffectOn = id => remote?.PlayEffectOnObject(ConstructionGuideLiftEffect(), id, Ms2.Audio.SoundMusicEffectState.CasterBackground),
             };
@@ -174,8 +188,9 @@ public partial class LiveSession
     /// GetUGCCubePaletteDialog(0x4f16) finds the palette. Everything here needs the palette open (<see cref="PaletteHotKey"/>
     /// set). The camera zoom still reads the wheel.
     /// STILL-OPEN: slot 35 is taken as the right button's press from the slots' order (32-37 as WM_LBUTTONDOWN..
-    /// WM_RBUTTONDBLCLK, 38 the move, 39 the wheel); the scene's message switch that calls them (windowservice.cpp:682-707
-    /// to the scene state's vfunc_13) is not recovered.</summary>
+    /// WM_RBUTTONDBLCLK, 38 the move, 39 the wheel). The window side is read (windowservice.cpp:682-707: messages 0x200-0x20a
+    /// and 0x2a3 go to the current scene state's vfunc_13 with the message, x, y, the buttons and the wheel); the scene
+    /// state's switch from there to the slots is not recovered.</summary>
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is not InputEventMouseButton mb || !CubeCraft.InCubeMode) return;
@@ -298,7 +313,7 @@ public partial class LiveSession
     /// box (ShowMessageBox type 1, tag "remove"), else the remove at once.</summary>
     public CubeCraftState.EditStop CubeRemoveKey()
     {
-        var stop = CubeCraft.RemoveKey(Me.Dead, GameOptions.FeatureEnabled, out var confirm, out var send);
+        var stop = CubeCraft.RemoveKey(Me.Dead, GameOptions.FeatureEnabled, out var confirm, out var send, out long dollReturn);
         if (stop == CubeCraftState.EditStop.Confirm)
         {
             string text = MessageBoxData.Common(confirm.Text);
@@ -309,12 +324,16 @@ public partial class LiveSession
             MessageBoxQueue.ShowMessageBox(text ?? "", 1, removeConfirm ??= new RemoveConfirmListener(this), "remove");
             return stop;
         }
+        if (dollReturn != 0) ReturnFittingDollItems(dollReturn);
         return SendRemove(stop, send);
     }
 
-    /// <summary>UIMainPlayerInfo::OnMessage "remove" (uimainplayerinfo.cpp:549-566): the first button runs FUN_1410abb40.</summary>
+    /// <summary>UIMainPlayerInfo::OnMessage "remove" (uimainplayerinfo.cpp:549-566): the first button runs MyPC::FUN_14152f140
+    /// with feature 0xd4 on (<see cref="CubeCraftState.RemoveAnswerDollReturn"/>), then FUN_1410abb40.</summary>
     public CubeCraftState.EditStop CubeRemove()
     {
+        long dollReturn = CubeCraft.RemoveAnswerDollReturn(GameOptions.FeatureEnabled);
+        if (dollReturn != 0) ReturnFittingDollItems(dollReturn);
         var stop = CubeCraft.Remove(Me.Dead, out var send);
         return SendRemove(stop, send);
     }
@@ -322,11 +341,26 @@ public partial class LiveSession
     CubeCraftState.EditStop SendRemove(CubeCraftState.EditStop stop, Ms2.Net.Packets.CubeRemoveRequest send)
     {
         GD.Print(send != null ? $"live: RequestCube remove cell 0x{send.CellKey:x}" : $"live: cube remove stopped: {stop}");
-        if (stop == CubeCraftState.EditStop.FittingDollOpen) GD.Print("live: STILL-OPEN the fitting doll's item return (MyPC::FUN_14152f140)");
         if (send != null) Send(send);
         int notice = CubeCraftState.RemoveNoticeOf(stop);
         if (notice != 0) ShowBuildNotice(notice);
         return stop;
+    }
+
+    /// <summary>MyPC::FUN_14152f140 (<see cref="Ms2.Ui.Hud.FittingDollDemolish.Return"/>) for the doll of the cube item
+    /// <paramref name="uid"/>, with the item test the home demolish uses (the skin share game rule read as off, as there).</summary>
+    void ReturnFittingDollItems(long uid)
+    {
+        if (OwnPlayer is not { } player || !GodotObject.IsInstanceValid(player)) return;
+        bool hasPlayer = SelfObjectId >= 0, dead = Me is { Dead: true };
+        long self = CharacterId;
+        Ms2.Ui.Items.ItemDataTable items;
+        try { items = itemData ??= SharedItemTable(); }
+        catch (Exception e) { GD.Print($"live: item data unavailable ({e.Message})"); return; }
+        int sent = Ms2.Ui.Hud.FittingDollDemolish.Return(uid, FittingDolls.All, player.Cubes.Cells, OwnAccountId,
+            item => Ms2.Ui.Hud.FittingDollDemolish.HandBack(item, items.Get(item.Id), hasPlayer, dead, self, TransferItemBound.Bound, AccountHasCharacter),
+            p => SendFittingDoll(p));
+        GD.Print($"live: fitting doll item return for 0x{uid:x}: {sent} packets");
     }
 
     RemoveConfirmListener removeConfirm;

@@ -33,8 +33,8 @@ public interface IHomeInfoHost
     bool BlueprintAvailable { get; }
     /// <summary>WorldService::FUN_141bd1640(character id)'s vfunc_77: the name of that character when it is in the field, else null.</summary>
     string FieldCharacterName(long characterId);
-    /// <summary>GetAddressText's CAddressTable::FormatChecked (taken when MyPC::FUN_141527ed0, the pc has a home with a plot).
-    /// STILL-OPEN: CAddressTable is not ported (CommunityController:58), so the host gives the home's name.</summary>
+    /// <summary>GetAddressText (@0x1412c7140): the home's name, or with a local player that has a plot (MyPC::FUN_141527ed0)
+    /// CAddressTable::FormatChecked (<see cref="AddressTable.HomeInfoAddress"/>).</summary>
     string AddressText { get; }
     /// <summary>GetCurrentChannel (@0x14092f640).</summary>
     int CurrentChannel { get; }
@@ -74,7 +74,6 @@ public interface IHomeInfoHost
 /// its budget, the build helper list). Every amount it shows comes from the server (the cube map service's balance from
 /// ResponseCube 0x35, the cooldowns from the times the server sent); the budget box only checks the typed amounts against the own
 /// wallet before it sends, and a refusal sends nothing and changes nothing.
-/// <para>STILL-OPEN: the address's CAddressTable form (<see cref="IHomeInfoHost.AddressText"/>).</para>
 /// </summary>
 public class HomeInfoDialogController : UiController
 {

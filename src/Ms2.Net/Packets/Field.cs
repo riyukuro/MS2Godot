@@ -48,14 +48,16 @@ public sealed record RequestLoadUgcMap(int Portal) : IOutPacket {
 public sealed record LoadUgcMap(int Mode, int MapId, UgcMapHome Home)
 {
     /// <summary>The packet; <paramref name="accountId"/> is the client's DAT_143ab2820 (OnLoginResult's id,
-    /// uiserverlistdialog.cpp:617): only the owner's own house carries its designs and blueprints (:2220).</summary>
+    /// uiserverlistdialog.cpp:617): only the owner's own house carries its designs and blueprints (:2220). Another account's
+    /// house is read up to its permissions and the rest is left unread, as the client leaves it (:2219-2240 reads nothing
+    /// more for it); a server that writes the layout counts for a visitor too still loads the house.</summary>
     public static LoadUgcMap Read(ByteReader r, long accountId)
     {
         int mode = r.ReadInt();
         int map = r.ReadInt();
         bool hasInfo = r.ReadByte() != 0;
         var home = hasInfo ? UgcMapHome.Read(r, accountId) : null;
-        r.ExpectEnd("LoadUgcMap");
+        if (home == null || home.Owner == accountId) r.ExpectEnd("LoadUgcMap");
         return new LoadUgcMap(mode, map, home);
     }
 }
@@ -63,7 +65,7 @@ public sealed record LoadUgcMap(int Mode, int MapId, UgcMapHome Home)
 /// <summary>
 /// OnLoadUgcMap's house info (scenestategame.cpp:2196-2240), the names after the Maple2 server's Home writer: i64 owner,
 /// wstr name, wstr message, u8 (nC, FUN_1410c3310; the server writes 0), i32 current architect score (nA), i32 architect
-/// score (nB), i32 plot map id (nD), i32 plot number (nE), u8 plot mode (nF), u8 area (nG, default 10), u8 height (nH,
+/// score (nB), i32 plot group (nD, f1b4), i32 plot map (nE, f1b8), u8 plot mode (nF), u8 area (nG, default 10), u8 height (nH,
 /// default 5), the rule (Unk_UhSetting::Read @0x140b68ec0, ugchomebgdata.cpp:266: u8 background, u8 lighting, u8 camera),
 /// u8 n permissions, each u8 set (only 1 is set) and, when set, u8 its value; then, for the client's own account only,
 /// u8 n designs and u8 n blueprints, each i32 id, wstr name (ReadUnicodeStringA), i64 time.
@@ -71,7 +73,7 @@ public sealed record LoadUgcMap(int Mode, int MapId, UgcMapHome Home)
 /// STILL-OPEN: the other CubeMapInformationService setters (:2247-2280) and rule.Apply (housing).
 /// </summary>
 public sealed record UgcMapHome(long Owner, string Name, string Message, byte HeadByte, int CurrentArchitectScore, int ArchitectScore,
-    int PlotMapId, int PlotNumber, byte PlotMode, byte Area, byte Height, byte Background, byte Lighting, byte Camera,
+    int PlotGroup, int PlotMap, byte PlotMode, byte Area, byte Height, byte Background, byte Lighting, byte Camera,
     IReadOnlyList<(bool Set, byte Value)> Permissions, IReadOnlyList<UgcMapLayout> Designs, IReadOnlyList<UgcMapLayout> Blueprints)
 {
     public static UgcMapHome Read(ByteReader r, long accountId)
@@ -79,7 +81,7 @@ public sealed record UgcMapHome(long Owner, string Name, string Message, byte He
         long owner = r.ReadLong();
         string name = r.ReadUnicodeString(), message = r.ReadUnicodeString();
         byte head = r.ReadByte();
-        int current = r.ReadInt(), score = r.ReadInt(), plotMap = r.ReadInt(), plot = r.ReadInt();
+        int current = r.ReadInt(), score = r.ReadInt(), group = r.ReadInt(), map = r.ReadInt();
         byte mode = r.ReadByte(), area = r.ReadByte(), height = r.ReadByte();
         byte background = r.ReadByte(), lighting = r.ReadByte(), camera = r.ReadByte();
         int n = r.ReadByte();
@@ -96,7 +98,7 @@ public sealed record UgcMapHome(long Owner, string Name, string Message, byte He
             ReadLayouts(r, designs);
             ReadLayouts(r, blueprints);
         }
-        return new UgcMapHome(owner, name, message, head, current, score, plotMap, plot, mode, area, height, background, lighting, camera,
+        return new UgcMapHome(owner, name, message, head, current, score, group, map, mode, area, height, background, lighting, camera,
             permissions, designs, blueprints);
     }
 

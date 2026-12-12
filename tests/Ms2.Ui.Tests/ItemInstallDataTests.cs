@@ -57,6 +57,7 @@ public class ItemInstallDataTests
         Assert.That(ItemData.ModelPackEntry("data\\resource\\model\\Map\\Common\\Field\\co_fi_cubric_rock_A01.nif"),
             Is.EqualTo(("Resource/Model/Map", "Common/Field/co_fi_cubric_rock_A01.nif")));
         Assert.That(ItemData.ModelPackEntry("Resource/Model/Item/x.nif"), Is.EqualTo(("Resource/Model/Item", "x.nif")));
+        Assert.That(ItemData.ModelPackEntry("./Data/Resource/Model/Effect/BG/Test/x.nif"), Is.EqualTo(("Resource/Model/Effect", "BG/Test/x.nif")));
         Assert.That(ItemData.ModelPackEntry("Data/Resource/Image/x.png"), Is.Null);
         Assert.That(ItemData.ModelPackEntry("Data/Resource/Model/Npc"), Is.Null);
         Assert.That(ItemData.ModelPackEntry(""), Is.Null);

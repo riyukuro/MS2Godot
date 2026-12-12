@@ -116,4 +116,19 @@ public class HomeReturnTests
         Assert.That(Ms2.Formats.Text.CommonStringIds.Key(ConfirmLastPlace), Is.EqualTo("s_home_returnable_confirm_last_place"));
         Assert.That(Ms2.Formats.Text.CommonStringIds.Key(WithoutIndoor), Is.EqualTo("s_home_returnable_without_indoor"));
     }
+
+    [Test]
+    public void TheKickOutBoxIsTheClientsAndOnlyButtonZeroLeaves()
+    {
+        // ResponseCube 0x1a (scenestategame.cpp:10338-10354) and MyPC::OnMessage "userOutNotice" (mypc.cpp:969-978)
+        int leaves = 0;
+        var box = KickOutBox("out", () => leaves++);
+        Assert.That((box.Type, box.Msg, box.Extra), Is.EqualTo((0, "out", "userOutNotice")));
+        Assert.That((box.NoInputBlock, box.Modaless, box.EnterAllowed), Is.EqualTo((true, true, false)));
+        Assert.That(box.Btn0, Is.EqualTo(MessageBoxData.Common(0xb12)));
+        Assert.That(box.InvokeCallback(1, null), Is.True, "any answer closes the box (FUN_14151f200)");
+        Assert.That(leaves, Is.EqualTo(0));
+        Assert.That(box.InvokeCallback(0, null), Is.True);
+        Assert.That(leaves, Is.EqualTo(1), "button 0 sends RequestMoveField u8 1");
+    }
 }

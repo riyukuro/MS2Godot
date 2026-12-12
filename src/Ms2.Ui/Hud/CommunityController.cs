@@ -56,8 +56,8 @@ public sealed class CommunityController : UiController, IMessageBoxListener
     public Func<int, string> JobName = _ => "";
     /// <summary>FUN_141028be0(character id, path, 1, ""): the profile image's path.</summary>
     public Func<long, string, string> ProfileImagePath = (_, p) => p ?? "";
-    /// <summary>CAddressTable::FormatChecked(map, plot, apartment, home name): the friend's home address. STILL-OPEN: the
-    /// address table is not ported, so "".</summary>
+    /// <summary>CAddressTable::FormatChecked(map, plot, apartment, home name) (uibuddyeventlistener.cpp:1314,
+    /// <see cref="AddressTable.FormatChecked"/>): the friend's home address.</summary>
     public Func<BuddyInfo, string> Address = _ => "";
     /// <summary>The local player's character id (IsOtherCharacter: 0 when there is none), null when there is no local player.</summary>
     public Func<long?> SelfCharacterId = () => null;

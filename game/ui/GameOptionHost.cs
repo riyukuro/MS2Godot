@@ -402,7 +402,8 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     public IQuickSlots QuickSlots { get; set; }
 
     /// <summary>NotifySystem.Post(NotifyChangeGameOptionInput(id)) (FUN_1412532f0): raised for the active input page.
-    /// STILL-OPEN: its listener (UIHouseDemolishDialog::OnNotifyChangeGameOptionInput, unit_14134fc90.cpp:270) is not ported.</summary>
+    /// Its one listener is UIHouseDemolishDialog::OnNotifyChangeGameOptionInput (unit_14134fc90.cpp:270-282, registered at :156),
+    /// HudScene.NotifyGameOptionInput.</summary>
     public event Action<int> InputOptionChanged;
     public void NotifyChangeGameOptionInput(int optionId) => InputOptionChanged?.Invoke(optionId);
 

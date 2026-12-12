@@ -217,6 +217,15 @@ public sealed record MasteryReduceEvent(int Id, int Rate);
 /// GameEventSale (vfunc_4 :1952); OnStart (:6921) sets it on CGameRule::SetLapenshardUpgradeSaleRate, vfunc_6 (:6925) removes it.</summary>
 public sealed record LapenshardUpgradeSaleEvent(int Id, int Rate);
 
+/// <summary>One GameEventUGCMapContractSale or GameEventUGCMapExtensionSale (commonfiles/gameevent.cpp:3617-3712): the event id
+/// and the rate m_d0 (per 10000). OnStart sets it on CGameRule::SetUgcMapContractSaleRate / SetUgcMapExtensionSaleRate
+/// (@0x140479640 / @0x140479790, gamerule.cpp:1389-1440); vfunc_6 removes it.</summary>
+public sealed record UgcMapSaleEvent(int Id, int Rate, bool Extension);
+
+/// <summary>One GameEventTransferItemBound (commonfiles/gameevent.cpp:3788-3836): the event id and the bool m_d0 (vfunc_4
+/// @0x1403c9350). OnStart (@0x1403c93b0) sets CGameRule::SetTransferItemBound(m_d0), vfunc_6 (@0x1403c93e0) sets it to !m_d0.</summary>
+public sealed record TransferItemBoundEvent(int Id, bool Bound);
+
 /// <summary>GameEventExchangeScrollSale (client/ms2/gameevent.cpp:6313-6358): vfunc_4 reads the rate (per 10000) and the
 /// exchange scroll row ids (i32 n x i32); OnStart sets each id's rate on CGameEventValueExchangeScrollSale::Set, vfunc_6
 /// removes them (gameeventvalue.cpp:1580-1600).</summary>
@@ -392,6 +401,12 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
     /// <summary>The SaleLapenshardUpgradeRGB events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<LapenshardUpgradeSaleEvent> LapenshardUpgradeSaleEvents { get; init; } = Array.Empty<LapenshardUpgradeSaleEvent>();
 
+    /// <summary>The UGCMapContractSale and UGCMapExtensionSale events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<UgcMapSaleEvent> UgcMapSaleEvents { get; init; } = Array.Empty<UgcMapSaleEvent>();
+
+    /// <summary>The TransferItemBound events of a kind 0, 1 or 3 message, in packet order.</summary>
+    public IReadOnlyList<TransferItemBoundEvent> TransferItemBoundEvents { get; init; } = Array.Empty<TransferItemBoundEvent>();
+
     /// <summary>The ExchangeScrollSale events of a kind 0, 1 or 3 message, in packet order.</summary>
     public IReadOnlyList<ExchangeScrollSaleEvent> ExchangeScrollSaleEvents { get; init; } = Array.Empty<ExchangeScrollSaleEvent>();
 
@@ -450,6 +465,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
         var stampEvents = new List<StampEventEvent>();
         var eventFields = new List<EventFieldPopupEvent>();
         var lapenshardSales = new List<LapenshardUpgradeSaleEvent>();
+        var ugcMapSales = new List<UgcMapSaleEvent>();
+        var transferBounds = new List<TransferItemBoundEvent>();
         var mentorings = new List<MentoringEvent>();
         var coupleDances = new List<CoupleDanceEvent>();
         var userConditions = new List<UserConditionGameEvent>();
@@ -472,7 +489,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 {
                     string name = r.ReadUnicodeString();
                     names.Add((name != "MeratMarketNotice" && r.Position + 4 <= r.Buffer.Length ? BitConverter.ToInt32(r.Buffer, r.Position) : 0, name));
-                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales, blueMarbles, coupleDances, contexts))
+                    if (!ReadBody(name, r, shutdowns, hotTimes, saleEvents, construction, beautySales, reactors, mesoRevivals, masteryReduces, extraRewards, attendGifts, dungeonRoom, shutdownItems, questRewards, stampEvents, eventFields, lapenshardSales, mentorings, userConditions, itemBoxes, levelUpPackages, treeWaterings, exchangeSales, blueMarbles, coupleDances, contexts, ugcMapSales, transferBounds))
                     {
                         truncated = true;     // Create failed (:144-147): the client returns here
                         names.RemoveAt(names.Count - 1);
@@ -497,7 +514,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             UserConditionEvents = userConditions, ItemBoxEvents = itemBoxes,
             LevelUpPackageEvents = levelUpPackages, TreeWateringEvents = treeWaterings,
             ExchangeScrollSaleEvents = exchangeSales, BlueMarbleEvents = blueMarbles,
-            CoupleDanceEvents = coupleDances, EventContexts = contexts, Names = names };
+            CoupleDanceEvents = coupleDances, EventContexts = contexts, UgcMapSaleEvents = ugcMapSales,
+            TransferItemBoundEvents = transferBounds, Names = names };
     }
 
     /// <summary>
@@ -519,7 +537,8 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                                   List<TreeWateringEvent> treeWaterings = null,
                                   List<ExchangeScrollSaleEvent> exchangeSales = null,
                                   List<BlueMarbleEvent> blueMarbles = null,
-                                  List<CoupleDanceEvent> coupleDances = null, List<object> contexts = null)
+                                  List<CoupleDanceEvent> coupleDances = null, List<object> contexts = null,
+                                  List<UgcMapSaleEvent> ugcMapSales = null, List<TransferItemBoundEvent> transferBounds = null)
     {
         switch (name)
         {
@@ -642,7 +661,7 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "LobbyMap": case "CharacterCountRestricted": case "ItemBuff": case "UGCMapSaleCoupon":
             case "SaleGemStoneUpgrade":
             case "SaleUGCDesign": case "GuildSkillSale": case "GuildPersonalSkillSale": case "GuildExp": case "GuildFund":
-            case "GuildCoin": case "UGCMapContractSale": case "UGCMapExtensionSale":
+            case "GuildCoin":
             case "PetBattleExp": case "PetComposeSale":
             case "SalePetCrystal":
                 r.ReadInt(); r.ReadInt();
@@ -727,6 +746,13 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 eventFields?.Add(new EventFieldPopupEvent(id, r.ReadInt()));
                 return true;
             }
+            case "UGCMapContractSale":          // vfunc_4 @0x1403c8800: id, I
+            case "UGCMapExtensionSale":         // vfunc_4 @0x1403c8a70: id, I
+            {
+                int id = r.ReadInt();
+                ugcMapSales?.Add(new UgcMapSaleEvent(id, r.ReadInt(), name == "UGCMapExtensionSale"));
+                return true;
+            }
             case "SaleLapenshardUpgradeRGB":    // read as GameEventSale (:1952): id, I
             {
                 int id = r.ReadInt();
@@ -745,8 +771,14 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
                 mesoRevivals?.Add(new MesoRevivalEvent(id, r.ReadByte() != 0));
                 return true;
             }
-            // id, B: TransferItemBound (:3823), DeleteUrlCache (:3984)
-            case "TransferItemBound": case "DeleteUrlCache":
+            case "TransferItemBound":   // :3823
+            {
+                int id = r.ReadInt();
+                transferBounds?.Add(new TransferItemBoundEvent(id, r.ReadByte() != 0));
+                return true;
+            }
+            // id, B: DeleteUrlCache (:3984)
+            case "DeleteUrlCache":
                 r.ReadInt(); r.ReadByte();
                 return true;
             case "DungeonBonusReward":  // :1019, DungeonBonusRewardCtx::Read: id, I, B, F, F, I, i32 n x I

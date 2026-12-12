@@ -578,13 +578,15 @@ public sealed class ItemData
     public bool IsScoreItem => Type == 0xc;                    // :695
     public bool IsInstallItem => Type == 6;                    // :657
 
-    /// <summary>A model path of the data ("Data/Resource/Model/Npc/11/x.nif", either slash) as its pack and entry
-    /// ("Resource/Model/Npc", "11/x.nif"); null when it is not under Resource/Model/&lt;pack&gt;/.</summary>
+    /// <summary>A model path of the data ("Data/Resource/Model/Npc/11/x.nif", either slash, or relative to the client folder as
+    /// "./Data/..." like CommonResource centerMark) as its pack and entry ("Resource/Model/Npc", "11/x.nif"); null when it is
+    /// not under Resource/Model/&lt;pack&gt;/.</summary>
     public static (string Pack, string Entry)? ModelPackEntry(string path)
     {
         if (string.IsNullOrEmpty(path)) return null;
         var parts = path.Replace('\\', '/').Trim('/').Split('/');
-        int at = parts.Length > 0 && parts[0].Equals("Data", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        int at = parts.Length > 0 && parts[0] == "." ? 1 : 0;
+        if (parts.Length > at && parts[at].Equals("Data", StringComparison.OrdinalIgnoreCase)) at++;
         if (parts.Length - at < 4 || !parts[at].Equals("Resource", StringComparison.OrdinalIgnoreCase)
             || !parts[at + 1].Equals("Model", StringComparison.OrdinalIgnoreCase)) return null;
         return ($"Resource/Model/{parts[at + 2]}", string.Join('/', parts, at + 3, parts.Length - at - 3));

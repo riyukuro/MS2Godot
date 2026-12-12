@@ -131,4 +131,24 @@ public static class HomeReturn
         if (returnMap != 0) return new Leave(ConfirmPlace, null, returnMap, 3, false, false);
         return new Leave(ConfirmLastPlace, null, 0, 1, false, false);
     }
+    /// <summary>
+    /// ResponseCube 0x1a (scenestategame.cpp:10338-10354): the owner sent the visitors out. A type 0 box of common text 0xb10
+    /// (FUN_140d73e40(0, 0xb10, MyPC, "userOutNotice")) whose button reads 0xb12, with FUN_141a02460(1), SetModaless(1) and
+    /// FUN_141a024a0(0). Its answer is MyPC::OnMessage's "userOutNotice" branch (mypc.cpp:969-978): FUN_14151f200 closes it, and
+    /// button 0 runs <paramref name="leave"/> (RequestMoveField u8 1). The caller shows it only with a local player.
+    /// </summary>
+    public static Hud.MessageBoxData KickOutBox(string text, System.Action leave)
+    {
+        var box = Hud.MessageBoxQueue.Create(0, text, null, Ms2.Net.Packets.ResponseCubeKickOut.Tag);
+        box.SetButtonLabelIds(Ms2.Net.Packets.ResponseCubeKickOut.Button, 0, 0);
+        box.NoInputBlock = true;
+        box.Modaless = true;
+        box.EnterAllowed = false;
+        box.Callback = (result, _) =>
+        {
+            if (result == 0) leave?.Invoke();
+            return true;
+        };
+        return box;
+    }
 }

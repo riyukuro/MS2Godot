@@ -137,6 +137,12 @@ public partial class LiveSession
     /// <summary>The game event list's lapenshard upgrade sale rates (GameEventSaleLapenshardUpgradeRGB into CGameRule m_f38), the
     /// upgrade page's sale rate; kept across fields, cleared with a new game scene.</summary>
     public readonly Ms2.Ui.LapenshardUpgradeSaleRule LapenshardUpgradeSales = new();
+    /// <summary>The game event list's housing contract and extension sale rates (GameEventUGCMapContractSale /
+    /// GameEventUGCMapExtensionSale into CGameRule m_6b0 / m_6d0), the plot prices' sale rates; kept across fields, cleared with
+    /// a new game scene.</summary>
+    public readonly Ms2.Ui.UgcMapSaleRule UgcMapSales = new();
+    /// <summary>CGameRule::m_transferItemBound from the TransferItemBound events (FUN_140a6a0d0, the account-wide skin rule).</summary>
+    public readonly Ms2.Ui.TransferItemBoundRule TransferItemBound = new();
     /// <summary>The game event list's exchange scroll sale rates (GameEventExchangeScrollSale into
     /// CGameEventValueExchangeScrollSale), the exchange scroll price's discount; kept across fields, cleared with a new game scene.</summary>
     public readonly Ms2.Ui.ExchangeScrollSaleRule ExchangeScrollSales = new();
@@ -246,7 +252,9 @@ public partial class LiveSession
     /// Another pc's goes to <see cref="RemoteLayer.SetCraftMode"/>.
     /// A pc not in the cube mode yet goes to StateIdle, or StateFall while its model is not in (PC::vfunc_135's vfunc_59,
     /// pc.cpp:3072-3078), which also ends a taxi call (ChangeState's vfunc_5).
-    /// STILL-OPEN: MyPC's target refresh after it (FUN_141bd3620()-&gt;vfunc_149, :7846-7851).
+    /// For MyPC the client then refreshes the game menu's portrait copy (FUN_141bd3620 is the PortraitPC, CreatePortraitPC
+    /// portraitpc.cpp:120; its vfunc_149 @0x141699d60, :145-174, re-copies the source pc's shown equips and gems). STILL-OPEN,
+    /// not a housing gap: <see cref="Ms2Godot.Ui.PortraitView"/> builds the copy once and re-copies on no change at all.
     /// </summary>
     void OnSetCraftMode(SetCraftMode m)
     {
@@ -270,7 +278,7 @@ public partial class LiveSession
     void SyncCarriedModel()
     {
         if (player == null || !IsInstanceValid(player)) return;
-        bool on = Look.CarriedModel.Sync(player.Visual, CubeCraft.Current, fieldBuilder, Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), ItemDataOf);
+        bool on = Look.CarriedModel.Sync(player.Visual, CubeCraft.Current, fieldBuilder, Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), ItemDataOf, GuideModels);
         // the move states' cube tests: IsInCubeMode, IsCubeMode1, FUN_141659690 (a held lift) and HasGuide2
         player.Craft = new Player.CraftStance
         {
@@ -326,7 +334,9 @@ public partial class LiveSession
     /// local and remote PCs) go to <see cref="OnFishingGuide"/>.
     /// The own guide's flight is <see cref="Ms2.Ui.CubeCraftState.FloatStep"/>, its records <see cref="SendOwnGuideSync"/>, the
     /// camera on it <see cref="FocusOwnGuideCamera"/>.
-    /// STILL-OPEN: the construction guide's mode 3 (release) and model.</summary>
+    /// Mode 3 (release, :12352-12365) is only the skill magic guide's (PC::GetSkillMagicControlGuide, then ReleaseGuide), handled by
+    /// <see cref="OnMagicGuideObject"/>; the construction guide's model (60100001, cubecraft_1.cpp:546-548) is
+    /// <see cref="Ms2Godot.World.ConstructionGuideActors"/>.</summary>
     void OnGuideObject(GuideObjectMessage m)
     {
         if (OnMagicGuideObject(m) || OnFishingGuide(m)) return;
@@ -394,7 +404,11 @@ public partial class LiveSession
     /// Mode 0x11 looks the answer's cube key up in the field's cube map (IsWeaponCube); 0x11 and 0x12 go to the own or a remote
     /// pc's held item, and a 0x11 hold sends the weapon cube away until its tick (CubeCellMap.SendAway), as 0x1b does for each
     /// cube it lists.
-    /// STILL-OPEN: the other modes.</summary>
+    /// Modes 9 / 0x18 / 0x28 / 0x29 show their error's build notice; 0x16 is the plot sale state (<see cref="Ms2.Ui.CubePlots.SetSaleState"/>);
+    /// 0x1a is the visitor kick-out box (<see cref="Ms2.Ui.HomeReturn.KickOutBox"/>); 0x3d the decorating exp notice; 0x47 the home
+    /// summon's system notice.
+    /// STILL-OPEN: modes 0x20 / 0x21 (CloseDialog(0x4e2d) and MyPC m_n15e4) and 0x45 (SendRequestCubeMode68), which neither
+    /// server sends.</summary>
     void OnResponseCube(Ms2.Net.Wire.RawPacket p)
     {
         var r = p.Reader();
@@ -407,6 +421,36 @@ public partial class LiveSession
                 if (ResponseCubeHousingGrade.Read(r, accountId) is { Mine: true } grade) { Housing.Apply(grade); HousingGradeChanged?.Invoke(); }
                 return;
             case ResponseCubeHouseOwner.Mode: OnHouseOwner(ResponseCubeHouseOwner.Read(r)); return;
+            case ResponseCubeErrorOnly.ModeExtendPlot:
+            case ResponseCubeErrorOnly.ModePasscode:
+            case ResponseCubeErrorOnly.ModeCheckIn:
+            case ResponseCubeErrorOnly.ModeGradeReward:
+                if (ResponseCubeErrorOnly.Read(r, mode).Error is var error and not 0) ShowBuildNotice(error);
+                return;
+            case ResponseCubeSaleState.Mode:
+            {
+                var sale = ResponseCubeSaleState.Read(r);
+                FieldCubeCells()?.Plots.SetSaleState(sale.Plot, sale.Block, sale.State, sale.Value);
+                return;
+            }
+            case ResponseCubeKickOut.Mode:
+                if (player != null && IsInstanceValid(player))
+                {
+                    if (LiveCheck) GD.Print("live: ResponseCube 0x1a: kicked out box");
+                    Ms2.Ui.Hud.MessageBoxQueue.Show(Ms2.Ui.HomeReturn.KickOutBox(MessageBoxData.Common(ResponseCubeKickOut.Text),
+                        () => SendTalk(new RequestMoveFieldLeave())));
+                }
+                return;
+            case ResponseCubeConstructExp.Mode:
+                if (ResponseCubeConstructExp.Read(r).Shows(CubeMap.ConstructExpNoticeArmed))
+                {
+                    ShowBuildNotice(ResponseCubeConstructExp.OverTime);
+                    CubeMap.ConstructExpNoticeArmed = false;
+                }
+                return;
+            case ResponseCubeSummonError.Mode:
+                if (ResponseCubeSummonError.Read(r).Notice is var summonNotice and not 0) SystemNoticeSink?.Invoke(MessageBoxData.Common(summonNotice));
+                return;
             case ResponseCubeHomeName.Mode: OnHomeName(ResponseCubeHomeName.Read(r)); return;
             case ResponseCubeHomeMessage.Mode: OnHomeMessage(ResponseCubeHomeMessage.Read(r)); return;
             case ResponseCubeHomeVote.Mode: OnHomeVote(ResponseCubeHomeVote.Read(r)); return;
@@ -476,6 +520,7 @@ public partial class LiveSession
                 var resized = ResponseCubeResize.Read(r, mode);
                 if (resized.Error != 0) { ShowBuildNotice(resized.Error); return; }
                 bool ran = FieldCubeCells()?.Apply(resized) ?? false;
+                if (ran) AreaRuleTail();
                 if (LiveCheck) GD.Print($"live: ResponseCube 0x{mode:x} area {resized.Area} height {resized.Height}{(ran ? ", area rule ran" : "")}");
                 HomeResized?.Invoke();
                 return;
@@ -494,9 +539,15 @@ public partial class LiveSession
             {
                 var released = ResponseCubePlotRelease.Read(r);
                 if (released.Error != 0) { ShowBuildNotice(released.Error); return; }
-                triggerFieldOf(this)?.PlotMarks?.Released(FieldCubeCells(), released.Plot, released.Block, accountId);   // before the owner goes
-                bool removed = FieldCubeCells()?.Plots.RemoveOwner(released.Plot, released.Block) ?? false;
-                triggerFieldOf(this)?.SaleEffects?.OwnerChanged(released.Plot, removed);   // and after the owner went
+                // FUN_1410c44b0 (:2553-2580): the plot's cubes, its owner and its sale post (ff8) first, then the own marks hide
+                // before the owner goes, the build cells rebuilt (FUN_1410cd440) and the sale effect
+                var plotCells = FieldCubeCells();
+                var field = triggerFieldOf(this);
+                bool removed = plotCells != null && plotCells.Plots.RemoveOwner(released.Plot, released.Block,
+                    plot => field?.SaleEffects?.Posts.Of(plot) != null,
+                    o => field?.PlotMarks?.Released(o, released.Plot, accountId));
+                if (removed) RebuildBuildCells(plotCells);
+                field?.SaleEffects?.OwnerChanged(released.Plot, removed);
                 if (LiveCheck) GD.Print($"live: ResponseCube 5 plot {released.Plot} block {released.Block}{(removed ? ", owner removed" : "")}");
                 return;
             }
@@ -675,8 +726,8 @@ public partial class LiveSession
     /// read with its pet fields by the cube's kind. A use reply asks for a dialog, the furniture or a web link. KMS 0x0B, 0x0C and
     /// 0x0E (:2554-2578) of the own pc's nest carry its daily records (MyPC::ReadDailyRecords, <see cref="NurturingRecords"/>);
     /// 0x0B and 0x0C then run FUN_14122c460 (the pet's bar, and 0x0B's eat or play notice).
-    /// The sub-kinds' dialogs go through <see cref="OnFunctionCubeUse"/>. STILL-OPEN: the trigger editor (sub-kind 1) and the
-    /// furniture state 0x29, each logged. The home-made
+    /// The sub-kinds' dialogs, the trigger editor (sub-kind 1, <see cref="TriggerEditor"/>) and the furniture state 0x29 go through
+    /// <see cref="OnFunctionCubeUse"/>. The home-made
     /// modes (9, 10) have no cube subclass here and are logged as read. 0x0D (:2581-2597) of the own pc shows the nest's error
     /// notice once per approach (<see cref="Ms2.Ui.FunctionCubes.NurtureError"/>); the use check FUN_14122bda0, which also
     /// handles m_bNotice, is <see cref="Ms2.Ui.FunctionCubes.CanUseNurturing"/>.
@@ -799,7 +850,8 @@ public partial class LiveSession
     }
 
     /// <summary>The furnishing storage's stacks by uid (item id), from OnFurnishingStorage (@0x141715bd0, scenestategame.cpp:2734-2815):
-    /// 1 clears, 3 adds, 4 removes. STILL-OPEN: the storage dialog that lists them.</summary>
+    /// 1 clears, 3 adds, 4 removes. The stacks are listed by the build palette's storage page: the same reply's item hub calls
+    /// (vfunc_13 / 14 / 15 / 16, :2752-2794) are <see cref="Furnishing"/>'s events, the only listener of those calls.</summary>
     public readonly System.Collections.Generic.Dictionary<long, int> StoredFurnishing = new();
 
     /// <summary>The furnishing storage (DAT_143ab2e20) and the cube stock (OnFurnishingInventory) the build palette lists; its
@@ -914,8 +966,7 @@ public partial class LiveSession
     bool CraftModeCellsAllow()
     {
         var cells = FieldCubeCells();
-        cells?.RebuildBuildCells(accountId, craftOwnerPass, CubeMap?.MapId ?? 0, CurrentFieldData()?.IsIndoor == true, UgcMaps(),
-            fieldEntry.Current?.MapId ?? 0);
+        RebuildBuildCells(cells);
         if (Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId)) return true;
         if (cells != null && OwnPlayer != null && cells.InBuildCells(OwnMs2Point())) return true;
         ShowBuildNotice(BuildModeAskRefusedNotice);
@@ -934,16 +985,33 @@ public partial class LiveSession
     /// <see cref="HomeMenuHost.EnterCraftMode"/>): nothing for a dead pc (:4153-4154 returns 0 for modes 1 and 2); RequestSetCraftMode 1 with the palette's first cube
     /// (the first furnishing storage stack here: the palette's holder lives with its dialog, which opens only in the cube mode), or without a cube (u8 0) when there is none.
     /// Returns whether a request went out.
-    /// The build cells are rebuilt and checked first (<see cref="CraftModeCellsAllow"/>); a refusal sends nothing.
-    /// STILL-OPEN: the riding stand-down (SendRequestRideMode1(0)), the state 0x20 check (FUN_141527960), the palette's first
-    /// cube allowed in the current space.</summary>
+    /// The checks run in the client's order (<see cref="Ms2.Ui.CraftModeEnter"/>): the build cells are rebuilt and checked
+    /// (<see cref="CraftModeCellsAllow"/>), a mounted pc sends SendRequestRideMode1(0) first (refused: nothing more), and a pc held
+    /// on to a riding pc (<see cref="OwnHoldsRidee"/>) sends nothing.
+    /// STILL-OPEN: the palette's first cube allowed in the current space (CubeHolderManager::FUN_1410b50d0's
+    /// IsItemAllowedInCurrentSpace, cubemapinformationservice_2.cpp): the palette's holder and its space filter are not ported.</summary>
     public bool SendCraftModeEnter()
     {
-        if (game == null || Me.Dead || !CraftModeCellsAllow()) return false;
+        if (game == null) return false;
+        if (Ms2.Ui.CraftModeEnter.Check(1, Me.Dead, CraftModeCellsAllow, player?.Mount != null, SendRideOffNoAction, OwnHoldsRidee)
+            != Ms2.Ui.CraftModeEnter.Outcome.Send) return false;
         CubeItemInfo item = null;
         foreach (var (uid, id) in StoredFurnishing) { item = new CubeItemInfo { ItemId = id, InstanceId = uid, Count = 1 }; break; }
         Send(new CraftModeStartRequest(1, item));
         return true;
+    }
+
+    /// <summary>FUN_1410cd440 for the field's cube map (<see cref="Ms2.Ui.CubeCellMap.RebuildBuildCells"/>).</summary>
+    void RebuildBuildCells(Ms2.Ui.CubeCellMap cells) => cells?.RebuildBuildCells(accountId, craftOwnerPass, CubeMap?.MapId ?? 0,
+        CurrentFieldData()?.IsIndoor == true, UgcMaps(), fieldEntry.Current?.MapId ?? 0);
+
+    /// <summary>FUN_1410c3670's tail (cubemapinformationservice_3.cpp:4787-4794), after the area rule ran: the owner building
+    /// gets the build cells rebuilt (<see cref="Ms2.Ui.CubeCellMap.AreaRuleRebuildsBuildCells"/>).</summary>
+    void AreaRuleTail()
+    {
+        var cells = FieldCubeCells();
+        if (cells != null && cells.AreaRuleRebuildsBuildCells(accountId, craftOwnerPass, CubeCraft.InCubeMode, CubeCraft.Active(Me.Dead)?.Mode))
+            RebuildBuildCells(cells);
     }
 
     /// <summary>MyPC::FUN_14152feb0's notice for a pc off its plots (mypc.cpp:4165, ShowBuildNotice(0x3c)).</summary>
@@ -972,7 +1040,7 @@ public partial class LiveSession
 
     /// <summary>MyPC::SendRequestMoveFieldMode3 / 4 / 5 (mypc.cpp:3098-3140: the return, decor planner and blueprint designer moves,
     /// <see cref="Ms2.Ui.PortalAction.SendMoveFieldHomeMode"/>). Returns whether the request went out.
-    /// STILL-OPEN: FUN_141529ae0's SendFunctionCube and state reset after the lock test.</summary>
+    /// The lock test and its SendFunctionCube are FUN_141529ae0's (<see cref="Ms2.Ui.LivePortals"/>' CheckLock, which keeps its open item).</summary>
     public bool SendRequestMoveFieldMode(int mode) => game != null && PortalAction.SendMoveFieldHomeMode(mode);
 
     /// <summary>ConfirmPlacement's RequestCube 10 (<see cref="CubePlaceRequest"/>) for the held cube on the given cell, or on
@@ -1067,6 +1135,20 @@ public partial class LiveSession
     /// <summary>CubeMapInformationService::CountCubes (cubemapinformationservice_3.cpp:834-845): the cubes of the field's map that are placed
     /// ones (field48 set by CreateCube, not the map's own cubes). 0 without a field.</summary>
     public int PlacedCubeCount => FieldCubeCells()?.PlacedKeys.Count ?? 0;
+    /// <summary>CubeMapInformationService::FUN_1410ce310 (cubemapinformationservice_3.cpp:1426-1437): the placed cubes whose item is a maid npc
+    /// (<see cref="Ms2.Ui.CubeBuildValidator.IsMaidNpcItem"/>).</summary>
+    public int MaidCubeCount
+    {
+        get
+        {
+            if (FieldCubeCells() is not { } cells) return 0;
+            int n = 0;
+            foreach (int key in cells.PlacedKeys)
+                if (cells.TryCubeItemAtKey(key, out var it) && it != null
+                    && Ms2.Ui.CubeBuildValidator.IsMaidNpcItem(it.ItemId, cubeItemDataOf, cubeObjectDataOf)) n++;
+            return n;
+        }
+    }
 
     /// <summary>Without the field's cube map no function cube is known: a state record then reads its id and is dropped, as
     /// ReadCubeState does for an id the service does not hold (functioncubeobject.cpp:2603-2625).</summary>
@@ -1102,7 +1184,11 @@ public partial class LiveSession
     /// full; in the loaded field mode 0 answers the field entry, another mode waits for the cubes
     /// (<see cref="Ms2.Net.FieldEntry.LoadUgcMap"/>). In either mode the owner, area and height go to the field's cube map and,
     /// with the house info, the area rule runs (:2247-2264 and :2298-2310, <see cref="Ms2.Ui.CubeCellMap.SetHome"/>).
-    /// STILL-OPEN: the other setters on CubeMapInformationService and the rule's Apply (housing).</summary>
+    /// The other setters are <see cref="Ms2.Net.CubeMapInfo.Apply"/> (the map, plot, name, message, scores, plot mode, area,
+    /// height, the rule's three bytes and the permission flags / values, FUN_1410c3e40 / FUN_1410c3f10); the rule's own Apply
+    /// (Unk_UhSetting::Apply, :2241) is <see cref="ApplyHomeSetting"/>; the designs and blueprints are read only for the
+    /// own house (:2220, <see cref="UgcMapHome.Read"/>), so their add matches the owner test at :2265; the area rule
+    /// FUN_1410c3670 is <see cref="Ms2.Ui.CubeCellMap.ApplyArea"/> with world/FieldCubes, then <see cref="AreaRuleTail"/>.</summary>
     void OnLoadUgcMap(Ms2.Net.Wire.RawPacket p)
     {
         var m = LoadUgcMap.Read(p.Reader(), accountId);
@@ -1110,9 +1196,10 @@ public partial class LiveSession
         if (m != null && fieldEntry.Loaded)
         {
             FieldCubeCells()?.SetHome(m.Home?.Owner ?? 0, m.Home?.Area ?? 10, m.Home?.Height ?? 5, m.Home != null, m.Home?.PlotMode ?? 0);
+            if (m.Home != null) AreaRuleTail();   // FUN_1410c3670 ran with the house info (:2264 / :2310)
             // CMIS FUN_1410c3160(nE) / FUN_1410c3120(nD) in both modes (:2249-2250, :2295-2296); 0 without the house info
-            homeUgcMap = m.Home?.PlotNumber ?? 0;
-            homeUgcGroup = m.Home?.PlotMapId ?? 0;
+            homeUgcMap = m.Home?.PlotMap ?? 0;
+            homeUgcGroup = m.Home?.PlotGroup ?? 0;
         }
         if (m?.Home is { } home && fieldEntry.Loaded) ApplyHomeSetting(home.Background, home.Lighting, home.Camera);   // :2241 Unk_UhSetting::Apply
         bool first = !fieldEntry.Answered;
@@ -1127,14 +1214,17 @@ public partial class LiveSession
     /// <summary>ResponseCube 0x14 (scenestategame.cpp:10199-10244): the info is the local player's when its owner id is the local object's
     /// (<see cref="Ms2.Ui.OwnHome.Apply"/>); then <see cref="HomeInfoApplied"/> for the callers.
     /// With no home and in cube mode the client sends SendCraftModeOff (:10238-10239, <see cref="SendCraftModeOff"/>).
-    /// STILL-OPEN: CubeMapInformationService FUN_1410d5ae0(1), UIUGCEventDispatcher::vfunc_7, and the taxi refresh
-    /// (CTaxiManager FUN_14085f730 / FUN_141739450) are not ported.</summary>
+    /// Last, the taxi re-run (:10240-10241, <see cref="HomeTaxiRerun"/>).
+    /// The info arms the decorating exp notice (FUN_1410d5ae0(1), :10229, <see cref="Ms2.Net.CubeMapInfo.ConstructExpNoticeArmed"/>).
+    /// STILL-OPEN: UIUGCEventDispatcher::vfunc_7 is not ported.</summary>
     void OnHomeInfo(ResponseCubeHomeInfo m)
     {
         if (!Home.Apply(m, selfObject, out bool changed)) return;
+        CubeMap.ConstructExpNoticeArmed = true;
         GD.Print($"live: home info plot {m.PlotId} home {m.HomeId} open type {m.OpenType} changed {changed}");
         HomeInfoApplied?.Invoke(changed);
         if (Home.HasNoHome && CubeCraft.InCubeMode) SendCraftModeOff();
+        HomeTaxiRerun?.Invoke(m.Result == 0);
     }
 
     /// <summary>What a home reply asks the home info dialog (0x4ed8, GetHomeInfoDialog) to redraw, when it is up.</summary>
@@ -1233,11 +1323,13 @@ public partial class LiveSession
     }
 
     /// <summary>OnHomeBank (@0x141738290, scenestategame.cpp:6547-6563): with a local pc, its last bank call is the sent time,
-    /// the bank opens and the dialog's bank cooldown starts. STILL-OPEN: the store dialog's FUN_141b10ba0(1).</summary>
+    /// the store is reset (CStore::Reset, so the bank opens not ready and asks for its load), the bank opens and is marked the
+    /// home's (the HUD's FUN_141b10ba0(1), the close ask's text), and the dialog's bank cooldown starts.</summary>
     void OnHomeBank(HomeServiceUsed m)
     {
         if (m == null || selfObject < 0) return;
         HomeCooldowns.SetBank(m.Time);
+        Storage.Reset();
         HomeBankOpened?.Invoke();
         HomeInfoRefreshed?.Invoke(HomeInfoRefresh.BankCooldown);
     }
@@ -1274,6 +1366,8 @@ public partial class LiveSession
         MesoRevivals.Apply(m);
         MasteryReduce.Apply(m);
         LapenshardUpgradeSales.Apply(m);
+        UgcMapSales.Apply(m);
+        TransferItemBound.Apply(m);
         ExchangeScrollSales.Apply(m);
         EventFieldPopups.Apply(m);
         ShutdownItems.Apply(m);
