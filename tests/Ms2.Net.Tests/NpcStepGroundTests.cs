@@ -343,13 +343,16 @@ public class NpcStepGroundTests
         step.Begin(at, vel);
         for (int i = 0; i < 600; i++) sum += step.Lift(at + vel * (i / 60f), g);
         step.Begin(at, vel * 1.01f);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 6000; i++)
+        // 6000 frames in 5 parts of 1200, the least part asserted (Alloc.LeastOfParts): the JIT compiles the loop's own method
+        // again on the test thread mid-run (on-stack replacement) and that can allocate there, once; a per-frame allocation is in every part
+        long bytes = Alloc.LeastOfParts(5, k =>
         {
-            if (i % 18 == 0) step.Begin(at + vel * (i / 60f), vel);
-            sum += step.Lift(at + vel * (i / 60f), g);
-        }
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            for (int i = k * 1200; i < (k + 1) * 1200; i++)
+            {
+                if (i % 18 == 0) step.Begin(at + vel * (i / 60f), vel);
+                sum += step.Lift(at + vel * (i / 60f), g);
+            }
+        });
         Assert.That(bytes, Is.Zero, $"{bytes} bytes (sum {sum})");
     }
 }
