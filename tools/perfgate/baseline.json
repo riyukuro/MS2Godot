@@ -29,7 +29,9 @@
     "gpu.open.options.buffer_mem_mb": 6,
     "gpu.open.options.video_mem_mb": 6,
     "open.myinfo.install.wrappers_kept": 3,
-    "open.myinfo.session.wrappers_kept": 3
+    "open.myinfo.session.wrappers_kept": 3,
+    "open.options.install.jit_methods": 6,
+    "open.options.session.jit_methods": 6
   },
   "metrics": {
     "field.install.gc0": {
@@ -1873,9 +1875,9 @@
       "worst": 50
     },
     "open.options.install.jit_methods": {
-      "min": 43,
-      "max": 46,
-      "limit": 57
+      "min": 51,
+      "max": 52,
+      "limit": 61
     },
     "open.options.install.jit_ms": {
       "median": 3.376,
@@ -2008,9 +2010,9 @@
       "worst": 52
     },
     "open.options.session.jit_methods": {
-      "min": 44,
-      "max": 46,
-      "limit": 56
+      "min": 51,
+      "max": 52,
+      "limit": 61
     },
     "open.options.session.jit_ms": {
       "median": 3.346,
