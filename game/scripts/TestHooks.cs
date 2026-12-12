@@ -47,6 +47,8 @@ public static class Hook
     public const string DAY_NIGHT_TIME = "MS2_DAY_NIGHT_TIME";
     public const string DSWEEP_ENTER = "MS2_DSWEEP_ENTER";
     public const string DSWEEP_OUT = "MS2_DSWEEP_OUT";
+    public const string FIRSTUSE = "MS2_FIRSTUSE";
+    public const string FIRSTUSE_STEPS = "MS2_FIRSTUSE_STEPS";
     public const string FRAMEPROBE = "MS2_FRAMEPROBE";
     public const string FRAMEPROBE_GPU = "MS2_FRAMEPROBE_GPU";
     public const string FXLOG = "MS2_FXLOG";
@@ -182,6 +184,8 @@ public static class Hook
     public const string DAY_NIGHT_TIME = null;
     public const string DSWEEP_ENTER = null;
     public const string DSWEEP_OUT = null;
+    public const string FIRSTUSE = null;
+    public const string FIRSTUSE_STEPS = null;
     public const string FRAMEPROBE = null;
     public const string FRAMEPROBE_GPU = null;
     public const string FXLOG = null;
