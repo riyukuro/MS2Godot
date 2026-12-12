@@ -4986,7 +4986,7 @@ public partial class LiveSession : Node
         await Until(() => flow.Current == GameFlow.State.Lobby && tree.CurrentScene?.SceneFilePath == GameFlow.LobbyScene, 600); await Frames(30);
         GD.Print($"live: the character list took {Time.GetTicksMsec() - lobbyMs} ms, {Engine.GetProcessFrames() - lobbyFrames} frames");
         if (flow.Current != GameFlow.State.Lobby) { GD.PushWarning("live: no character list"); tree.Quit(1); return; }
-        // MS2_LIVE_TURN=<dir>: a right-button drag over the preview character through the viewport (GitHub issue #54), at the
+        // MS2_LIVE_TURN=<dir> (MS2_LIVE_TURN_STOP=1 leaves after the create page): a right-button drag over the preview character through the viewport (GitHub issue #54), at the
         // creation page (when MS2_LIVE_CREATE makes a character) and at the select screen: a shot before, 10 pixels a frame
         // to the right with a shot at every 100 pixels, the release and a shot 30 frames after; the preview's yaw is printed
         async Task TurnDrag(string dir, string prefix)
@@ -5025,33 +5025,78 @@ public partial class LiveSession : Node
                 await Frames(8);
                 Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = pp, GlobalPosition = pp });
                 await Frames(2);
+                int curDown = Ms2Godot.Ui.MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
                 var pm = pp + new Vector2(100, 0);
                 Input.ParseInputEvent(new InputEventMouseMotion { Position = pm, GlobalPosition = pm, Relative = new Vector2(100, 0) });
                 await Frames(4);
                 Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = pm, GlobalPosition = pm });
                 await Frames(4);
-                GD.Print($"live: {prefix}press over the panel at {pp}, 100 px drag: yaw {y0:F2} -> {Yaw():F2}");
+                GD.Print($"live: {prefix}press over the panel at {pp}, 100 px drag: yaw {y0:F2} -> {Yaw():F2}, cursor type while pressed {curDown} (client: plain hand, no turn)");
             }
             var at = open ?? new Vector2(500, 400);
             Pointer(at);
             await Frames(8);
             Shot("turn_000.png");
-            GD.Print($"live: {prefix}turn start yaw {Yaw():F2}");
+            // the cursor movie's type (0 hand, 4 rotate): hover, a left-button drag (the client sets no cursor), the right press and release
+            int Cur() => Ms2Godot.Ui.MouseCursorLayer.Cursor?.GetCursorType() ?? -1;
+            GD.Print($"live: {prefix}turn start yaw {Yaw():F2}, cursor type on hover {Cur()}");
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at });
+            await Frames(2);
+            var lm = at + new Vector2(60, 0);
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = lm, GlobalPosition = lm, Relative = new Vector2(60, 0), ButtonMask = MouseButtonMask.Left });
+            await Frames(4);
+            Shot("turn_leftdrag.png");
+            GD.Print($"live: {prefix}left drag: cursor type {Cur()}, yaw {Yaw():F2}");
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = lm, GlobalPosition = lm });
+            await Frames(4);
+            Pointer(at);
+            await Frames(8);
             Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
             await Frames(2);
+            GD.Print($"live: {prefix}right press: cursor type {Cur()}");
             for (int x = 10; x <= 460; x += 10)
             {
                 var p = at + new Vector2(x, 0);
+                Input.WarpMouse(p);   // the UI's over-UI flag samples the viewport mouse, which a parsed event alone does not move
                 Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = new Vector2(10, 0) });
                 await Frames(2);
                 if (x % 100 == 0) { Shot($"turn_{x:D3}.png"); GD.Print($"live: {prefix}turn {x} px yaw {Yaw():F2}"); }
             }
-            var end = at + new Vector2(460, 0);
+            // the client's release is 60 px from the press, on the scene (sweeps charselect/charcreate): release at that point
+            var end = at + new Vector2(60, 0);
+            Pointer(end);
+            await Frames(4);
+            bool endOverUi = Ui.As3View.AnyMouseOverUi(flow.GetViewport());
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = end, GlobalPosition = end });
             await Frames(30);
             Shot("turn_released.png");
-            GD.Print($"live: {prefix}turn released yaw {Yaw():F2}");
+            GD.Print($"live: {prefix}turn released at {end} (over UI {endOverUi}) yaw {Yaw():F2}, cursor type {Cur()}");
+            // a right release over the dialog panel: the client returns before ChangeType(0) (vfunc_35, the gate) and keeps the rotate arrow
+            if (panel is { } rp)
+            {
+                Pointer(at);
+                await Frames(8);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
+                await Frames(2);
+                float yd = Yaw();
+                Input.WarpMouse(rp);
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = rp, GlobalPosition = rp, Relative = rp - at });
+                await Frames(8);
+                Shot("turn_overpanel.png");
+                int curOn = Cur();
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = rp, GlobalPosition = rp });
+                await Frames(30);
+                Shot("turn_overpanel_released.png");
+                GD.Print($"live: {prefix}press on the scene, release over the panel at {rp}: cursor type before the release {curOn}, after {Cur()}, yaw {yd:F2} -> {Yaw():F2}");
+                Pointer(at);   // reset: a right click on the scene ends any stuck drag and sends the hand
+                await Frames(8);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at, GlobalPosition = at });
+                await Frames(2);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = at, GlobalPosition = at });
+                await Frames(4);
+                GD.Print($"live: {prefix}after the reset click on the scene: cursor type {Cur()}");
+            }
         }
         string turnShots = TestHooks.Env(Hook.LIVE_TURN);
         string newName = TestHooks.Env(Hook.LIVE_CREATE);   // create this character first (slice 6), then enter with it
@@ -5080,6 +5125,8 @@ public partial class LiveSession : Node
             if (createJob != 0 && Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted != createJob)
             { GD.PushWarning($"live: create look page is on job {Ms2Godot.Ui.Create.CharacterCreateScene.CreateJobScripted}, not {createJob}"); tree.Quit(1); return; }
             if (!string.IsNullOrEmpty(turnShots)) await TurnDrag(turnShots, "create_");
+            // MS2_LIVE_TURN_STOP=1: leave after the create page's turn, no character is created
+            if (!string.IsNullOrEmpty(turnShots) && TestHooks.Env(Hook.LIVE_TURN_STOP) == "1") { GD.Print("live: create turn run done"); tree.Quit(0); return; }
             if (TestHooks.Env(Hook.LIVE_CREATE_GUIDE) == "1")   // the creation guide movie: up on its own for an account with no character, else the guide button; shot, then Esc closes it
             {
                 bool auto = Ms2Godot.Ui.Create.CharacterCreateScene.GuideMovieOpenScripted;

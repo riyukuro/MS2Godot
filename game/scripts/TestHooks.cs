@@ -141,6 +141,7 @@ public static class Hook
     public const string LIVE_TAG_WATCH = "MS2_LIVE_TAG_WATCH";
     public const string LIVE_TRADE = "MS2_LIVE_TRADE";
     public const string LIVE_TURN = "MS2_LIVE_TURN";
+    public const string LIVE_TURN_STOP = "MS2_LIVE_TURN_STOP";
     public const string LIVE_WALK_ONLY = "MS2_LIVE_WALK_ONLY";
     public const string LIVE_WATCH_SECONDS = "MS2_LIVE_WATCH_SECONDS";
     public const string MEMPROBE = "MS2_MEMPROBE";
@@ -275,6 +276,7 @@ public static class Hook
     public const string LIVE_TAG_WATCH = null;
     public const string LIVE_TRADE = null;
     public const string LIVE_TURN = null;
+    public const string LIVE_TURN_STOP = null;
     public const string LIVE_WALK_ONLY = null;
     public const string LIVE_WATCH_SECONDS = null;
     public const string MEMPROBE = null;
