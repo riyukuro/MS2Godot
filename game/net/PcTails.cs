@@ -55,8 +55,9 @@ public sealed class PcTails : ITailLinks
     /// <summary>
     /// The kind every link and end effect is asked for: 0, the own PC's tails and another PC's alike. The link request
     /// (CTailEffectObject::FUN_140acee90 @0x140acee90, taileffectobject.cpp:165-185) and the end effect's
-    /// (FUN_140acf570 @0x140acf570, :230-256) fill only the owner, the actor and the place; the effect target's kind keeps
-    /// the 0 the request starts with, as FUN_1411a49c0 / InsertEffect (effectservice.cpp:1252-1267) get it. So
+    /// (FUN_140acf570 @0x140acf570, :230-256) write kind 0 (Unk_TeRequest +0x08, taileffectobject.cpp:179 / :254) over the
+    /// 9 that NoticeMessage's constructor starts it at (unit_140a52ef0_noticemessageaccessors.cpp:21-25), so
+    /// FUN_1411a49c0 / InsertEffect (effectservice.cpp:1252-1267) get 0. So
     /// EffectSkipMgr::IsOutOfView culls none of them (effectskipmgr.cpp:133-151), onlyCasterMyPC parts are skipped
     /// (CEffectParam::vfunc_7, effectservice.cpp:245-259) and IsEffectTypeVisible (:2199-2206) hides none.
     /// </summary>

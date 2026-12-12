@@ -13,8 +13,9 @@ public partial class LiveSession
     internal string LastGlideEffect;
 
     /// <summary>StateGlide::vfunc_4 / vfunc_9 (stateglide.cpp:144-149, :238-262): the row's effect started at the own pc
-    /// (SetActor, bFlag31) and kept as m_nEffect; its id, 0 for an empty name or one that did not spawn. The request sets no
-    /// kind, so it plays at 0 (the effect target's m_nKind as FUN_1411a49c0 gets it, effectservice.cpp:1252-1267): never out
+    /// (SetActor, bFlag31) and kept as m_nEffect; its id, 0 for an empty name or one that did not spawn. The request writes
+    /// kind 0 (query.m_nObject = 0, stateglide.cpp:146, :240, :255) over the constructor's 9
+    /// (unit_140a52ef0_noticemessageaccessors.cpp:21-25), so it plays at 0 (FUN_1411a49c0, effectservice.cpp:1252-1267): never out
     /// of view, onlyCasterMyPC parts skipped; the owner is still the PC (the actor), as the skin window's glide.</summary>
     int StartGlideEffect(string name)
     {

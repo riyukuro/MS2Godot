@@ -295,6 +295,10 @@ public class EffectCasterKindSiteTests
         var region = File.ReadAllText(Path.Combine(game, "scripts", "world", "RegionSkills.cs"));
         if (!System.Text.RegularExpressions.Regex.IsMatch(region, @"int casterKind = Ms2\.Audio\.SoundMusicEffectState\.CasterSystem[,)]"))
             problems.Add("game/scripts/world/RegionSkills.cs: Play's kind for Spawn / Insert is not CasterSystem (0)");
+        // the tail link and end effect requests write kind 0 (taileffectobject.cpp:179, :254): the PcTails rows pass Kind
+        var tails = File.ReadAllText(Path.Combine(game, "net", "PcTails.cs"));
+        if (!System.Text.RegularExpressions.Regex.IsMatch(tails, @"public const int Kind = Ms2\.Audio\.SoundMusicEffectState\.CasterSystem;"))
+            problems.Add("game/net/PcTails.cs: PcTails.Kind is not CasterSystem (0)");
 
         TestContext.Out.WriteLine($"{found.Count} effect sites, {Reviewed.Length} reviewed");
         Assert.That(problems, Is.Empty, string.Join("\n", problems));

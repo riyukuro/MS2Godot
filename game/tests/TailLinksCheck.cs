@@ -92,7 +92,8 @@ public partial class TailLinksCheck : Node3D
         remoteTails.Set.Clear();
 
         // 3. Kind 0: another PC's tail 4000 from the viewer (past effectOption's PC nif distance at every quality, 1500..3000)
-        // is drawn, as the own PC's is: the link request sets no kind (taileffectobject.cpp:177-182), and
+        // is drawn, as the own PC's is: the link request writes kind 0 over the constructor's 9 (taileffectobject.cpp:179,
+        // unit_140a52ef0_noticemessageaccessors.cpp:21-25), and
         // EffectSkipMgr::IsOutOfView never culls kind 0 (effectskipmgr.cpp:133-151)
         var pcAt = new System.Numerics.Vector3(-900f, -900f, 0f);
         skills.ViewerOf = () => pcAt + new System.Numerics.Vector3(4000f, 0f, 0f);
@@ -160,16 +161,26 @@ public partial class TailLinksCheck : Node3D
         tickBuffs.Invoke(ls, null);
         Check(ls.OwnTails != null && ls.OwnTails.Set.Of(10300262)?.Count == 1 && ls.OwnTails.LinkNodes == 1,
             $"early buff at bind: OwnTails={ls.OwnTails != null}, count={ls.OwnTails?.Set.Of(10300262)?.Count}, links={ls.OwnTails?.LinkNodes}");
-        // the own tail link's effects are for the own PC (the request's actor, taileffectobject.cpp:180): the target is the own PC
+        // the own tail link's effects are for the own PC (the request's actor, taileffectobject.cpp:180): the target is the own PC,
+        // and its gender / job code are the owner's at any kind (GetOwnerGender / GetOwnerJobCode read the bound actor,
+        // noticemessageaccessors.cpp:28-46, :193-194): the kind 0 link, a kind 3 request on the own PC; a bare node keeps -1 / 0
         var ownLink = ls.OwnTails?.LinkNode(1);
         var instance = typeof(LiveSession).GetProperty("Instance")!;
+        var wasInstance = instance.GetValue(null);
+        var wasUser = ls.Me.User;
+        ls.Me.User = new UserBlock { Name = "own", CharacterId = 101, Gender = 1, JobCode = 110 };
         instance.SetValue(null, ls);
-        bool linkMine = ownLink != null && EffectOwners.Of(PcTails.Kind, ownLink).TargetIsMyPc;
+        var linkOwner = ownLink != null ? EffectOwners.Of(PcTails.Kind, ownLink) : default;
+        var otherOnMe = EffectOwners.Of(SoundMusicEffectState.CasterOtherPc, visual);
         var bare = new Node3D();
-        bool bareMine = EffectOwners.Of(PcTails.Kind, bare).TargetIsMyPc;
+        var bareOwner = EffectOwners.Of(PcTails.Kind, bare);
         bare.Free();
-        instance.SetValue(null, null);
-        Check(linkMine && !bareMine, $"own tail link owner: link={ownLink != null}, target mine={linkMine}, a bare node mine={bareMine}");
+        instance.SetValue(null, wasInstance);
+        ls.Me.User = wasUser;
+        Check(ownLink != null && linkOwner.TargetIsMyPc && !bareOwner.TargetIsMyPc, $"own tail link owner: link={ownLink != null}, target mine={linkOwner.TargetIsMyPc}, a bare node mine={bareOwner.TargetIsMyPc}");
+        Check(linkOwner.Gender == 1 && linkOwner.JobCode == 110, $"own tail link (kind {PcTails.Kind}) owner gender/job: {linkOwner.Gender}/{linkOwner.JobCode}, want 1/110");
+        Check(otherOnMe.Gender == 1 && otherOnMe.JobCode == 110 && otherOnMe.TargetIsMyPc, $"kind 3 request on the own PC owner gender/job: {otherOnMe.Gender}/{otherOnMe.JobCode}, target mine={otherOnMe.TargetIsMyPc}, want 1/110");
+        Check(bareOwner.Gender == -1 && bareOwner.JobCode == 0, $"bare node (kind {PcTails.Kind}) owner gender/job: {bareOwner.Gender}/{bareOwner.JobCode}, want -1/0");
 
         // 3b. ClearAll() removes own tails so re-adding the same buff id takes the new overlap count
         list.ClearAll();
@@ -241,7 +252,8 @@ public partial class TailLinksCheck : Node3D
         var models = (Dictionary<(PackSet, string), NifCache.Entry>)typeof(NifCache).GetField("models", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null);
         var classes = new SortedDictionary<NifCache.CacheClass, int>();
         foreach (var e in models.Values) classes[e.Class] = classes.GetValueOrDefault(e.Class) + 1;
-        GD.Print($"tail links: cache at kind {kind}:{line} classes {string.Join(", ", System.Linq.Enumerable.Select(classes, c => $"{c.Key} {c.Value}"))}");
+        // SwooshShape drops the kind 3/5 swoosh step only at <= 60 fps (EffectStrip.cs:120-127); inside _Ready the fps reads 0
+        GD.Print($"tail links: cache at kind {kind}, fps {Engine.GetFramesPerSecond():F0}:{line} classes {string.Join(", ", System.Linq.Enumerable.Select(classes, c => $"{c.Key} {c.Value}"))}");
         layer.QueueFree();
     }
 

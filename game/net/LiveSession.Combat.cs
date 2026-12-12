@@ -2849,6 +2849,7 @@ public partial class LiveSession
                 me.Velocity = Vector3.Zero;
                 await frames(6);
                 await Use();
+                hud.CloseInventoryScripted();       // the bag window would cover the pc in the glide shots
                 await until(() => me.IsGliding, 60 * 2);
                 Check($"{step}: the glide runs (state {me.State}, start z {me.Glide.StartZ}, {me.GlobalPosition.Y - groundY:0} over the ground)", me.IsGliding);
                 for (int f = 1; f <= gfr && me.IsGliding; f++)
