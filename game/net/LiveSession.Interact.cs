@@ -545,7 +545,7 @@ public partial class LiveSession
                 var field = triggerFieldOf(this);
                 bool removed = plotCells != null && plotCells.Plots.RemoveOwner(released.Plot, released.Block,
                     plot => field?.SaleEffects?.Posts.Of(plot) != null,
-                    _ => field?.PlotMarks?.Released(plotCells, released.Plot, released.Block, accountId));
+                    o => field?.PlotMarks?.Released(o, released.Plot, accountId));
                 if (removed) RebuildBuildCells(plotCells);
                 field?.SaleEffects?.OwnerChanged(released.Plot, removed);
                 if (LiveCheck) GD.Print($"live: ResponseCube 5 plot {released.Plot} block {released.Block}{(removed ? ", owner removed" : "")}");

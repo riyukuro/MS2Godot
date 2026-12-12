@@ -33,7 +33,7 @@ public sealed class UgcMapSaleRule
                 foreach (var e in m.UgcMapSaleEvents) (e.Extension ? extension : contract).TryAdd(e.Id, e.Rate);
                 break;
             case 2:
-                // Remove (@0x140ceb2a0, :223-233): a held id's vfunc_6
+                // Remove (@0x140ceb880, :224-233): a held id's vfunc_6
                 foreach (int id in m.RemovedIds) { contract.Remove(id); extension.Remove(id); }
                 break;
             case 3:

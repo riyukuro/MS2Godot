@@ -84,6 +84,8 @@ public sealed class ApartmentDialogController : UiController, IMessageBoxListene
     }
 
     string Text(string key) => CommonByKey(key) ?? "";
+    /// <summary>A Flash table row (the "$"-keyed text): s_apartment_myhome_tooltip is one in both data sets, not a common row.</summary>
+    string Loc(string key) => Host.Player.Translate?.Invoke("$" + key) ?? "";
 
     /// <summary>The layout: UIDialog's centre.</summary>
     public override void Layout(double stageW, double stageH)
@@ -164,7 +166,7 @@ public sealed class ApartmentDialogController : UiController, IMessageBoxListene
         Host.SetChildVisible("m_contractEffect", false);
         Host.SetChildVisible("m_emblem_normal", Style == 0);
         Host.SetChildVisible("m_emblem_merat", Style == 1);
-        Host.Invoke(e, "updateMyDoorTooltip", ClientFormat.Format(Text("s_apartment_myhome_tooltip"), ActionKeyName(MoveAction)));
+        Host.Invoke(e, "updateMyDoorTooltip", ClientFormat.Format(Loc("s_apartment_myhome_tooltip"), ActionKeyName(MoveAction)));
     }
 
     /// <summary>The broker's two lines (@0x140cf6490): SetNestedChildText of m_brokerSay's m_default and m_say by the state.</summary>
