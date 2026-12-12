@@ -179,8 +179,21 @@ public sealed partial class FieldCubes : Node
                 {
                     bool shown = was.Shown, colliding = was.Colliding;
                     float from = turns.TryAt(c.Key, out float mid) ? mid : was.Rotation;
-                    Remove(c.Key);
-                    Add(c.Key, c.Item, c.Rotation);
+                    // a KFM function cube's actor is the cube's entity (cubemapinformationservice_3.cpp:2636-2642): the turn keeps
+                    // it, with its sequence and state, at its base turned to the new rotation; the cube's bodies are made again
+                    Node3D kept = was.YUp && was.Node != null && IsInstanceValid(was.Node) && animByCell.TryGetValue(c.Key, out var an)
+                        && ReferenceEquals(an.Actor?.Root, was.Node) ? was.Node : null;
+                    var keptXf = kept == null ? default
+                        : new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(c.Rotation - was.Rotation)) * was.Xf.Basis, was.Xf.Origin);
+                    Remove(c.Key, keepActor: kept != null);
+                    Add(c.Key, c.Item, c.Rotation, kept, keptXf);
+                    if (kept != null && !placed.ContainsKey(c.Key))
+                    {
+                        // no entity for the new rotation: the kept actor goes as Remove would have taken it
+                        RemoveAnimatedCube(c.Key);
+                        kept.GetParent()?.RemoveChild(kept);
+                        kept.QueueFree();
+                    }
                     if (placed.TryGetValue(c.Key, out var now))
                     {
                         now.Shown = shown;
@@ -276,7 +289,7 @@ public sealed partial class FieldCubes : Node
         return a8 is 8 or 9 ? a8 : (int)e.Number("PropCollisionGroup");
     }
 
-    void Add(int key, Ms2.Net.Packets.CubeItemInfo item, float rotation)
+    void Add(int key, Ms2.Net.Packets.CubeItemInfo item, float rotation, Node3D keptActor = null, Transform3D keptXf = default)
     {
         if (item == null || placed.ContainsKey(key)) return;
         var e = EntityOf(key, item.ItemId, rotation, out var d);
@@ -287,7 +300,13 @@ public sealed partial class FieldCubes : Node
         if (me == null && !isKfmFunc && !generate) { NoModel++; return; }
         var p = new Placed { Entity = e, Group = GroupOf(d, e) };
         var xf = ModelBuilder.ToGodot(e.Transform);
-        if (isKfmFunc) p.Node = TrySpawnAnimatedFunctionCube(key, e, d, item);
+        if (isKfmFunc && keptActor != null)
+        {
+            // a rotate's kept actor (OnChanged), at its base for the new rotation
+            p.Node = keptActor;
+            keptActor.Transform = keptXf;
+        }
+        else if (isKfmFunc) p.Node = TrySpawnAnimatedFunctionCube(key, e, d, item);
         if (p.Node == null && me != null) { p.Node = Draw(e, me, xf); p.Model = me.Data; }
         if (p.Node == null && !generate) { NoModel++; return; }
         p.Rotation = rotation;
@@ -417,14 +436,15 @@ public sealed partial class FieldCubes : Node
         return node;
     }
 
-    void Remove(int key)
+    // keepActor: a rotate keeps the KFM actor node and its animated entry (OnChanged)
+    void Remove(int key, bool keepActor = false)
     {
         // the cube's turn goes with it: a replace is a new entity, whose turn CCubeMotionManager::Update drops
         // (cubemotionmanager.cpp:241-327); a rotate reads its from before this and starts a new turn after
         turns.Remove(key);
-        RemoveAnimatedCube(key);
+        if (!keepActor) RemoveAnimatedCube(key);
         if (!placed.Remove(key, out var p)) return;
-        if (p.Node != null) { p.Node.GetParent()?.RemoveChild(p.Node); p.Node.QueueFree(); }   // a KFM actor sits under the actor parent
+        if (p.Node != null && !keepActor) { p.Node.GetParent()?.RemoveChild(p.Node); p.Node.QueueFree(); }   // a KFM actor sits under the actor parent
         if (p.Body != null) fb.Bodies.Remove(p.Body);
         if (p.Ground.IsValid) fb.NpcGround.RemoveBody(p.Ground);
         if (p.Overlap.IsValid) fb.TwoSided.RemoveBody(p.Overlap);
