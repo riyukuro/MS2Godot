@@ -126,11 +126,12 @@ public class HouseDemolishDialogTests
         var tables = GameTables.Shared(packs, "en");
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var count = (2, 5);
+        string key = "KEY_Z";
         var c = new HouseDemolishDialogController
         {
             Indoor = () => false,
             BuildingCount = () => count,
-            ActionKeyName = id => id == HouseDemolishDialogController.DemolishAction ? "KEY_Z" : "?",
+            ActionKeyName = id => id == HouseDemolishDialogController.DemolishAction ? key : "?",
             Common = id => id == HouseDemolishDialogController.CountText ? "built {0}/{1}" : "",
         };
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 20_000_000);
@@ -160,6 +161,17 @@ public class HouseDemolishDialogTests
             "a later show marks both dirty");
         c.Tick(400);
         Assert.That(Text(h, "m_textField"), Does.Contain("built 4/5"));
+        // NotifyChangeGameOptionInput (@0x141350770): only option 9 marks the key line, and only while shown
+        key = "KEY_X";
+        c.OnGameOptionInput(10);
+        Assert.That(c.Dirty, Is.Zero, "another input option");
+        c.OnGameOptionInput(HouseDemolishDialogController.KeyOption);
+        Assert.That(c.Dirty, Is.EqualTo(HouseDemolishDialogController.DirtyKey));
+        c.Tick(400);
+        Assert.That(Text(h, "m_textKey"), Does.Contain("KEY_X"));
+        c.Hide();
+        c.OnGameOptionInput(HouseDemolishDialogController.KeyOption);
+        Assert.That(c.Dirty, Is.Zero, "hidden: nothing");
         Assert.That(rt.Errors, Is.Empty);
     }
 }

@@ -1007,6 +1007,7 @@ public partial class HudScene : Node, IUiStageHost
             EnchantEffectToggled = ToggleEnchantGlows,
         };
         optionHost.AgreementReminder += SetAgreementReminder;
+        optionHost.InputOptionChanged += NotifyGameOptionInput;
         optionHost.HasTutorial = FieldHasTutorial;
         if (hudModel?.Keys is { } k && !k.IsEmpty) optionHost.Keys = k;
         optionHost.QuickSlots = new OptionQuickSlots(this);
