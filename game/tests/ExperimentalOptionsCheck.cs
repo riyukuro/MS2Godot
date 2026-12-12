@@ -208,8 +208,9 @@ public partial class ExperimentalOptionsDriver : Node
         Shot("11_experimental.png");
         if (c.OwnTab == null || !page.Active || d.Tab != d.OwnIndex) { Done($"our tab did not open (built {c.OwnTab != null}, active {page.Active}, tab {d.Tab})"); return; }
         bool rrPlugin = PathTracer.RayReconstructionReady;
-        foreach (var key in new[] { "pt_ray_reconstruction", "pt_rr_upscale" })
-            if (page.Has(key) && !rrPlugin) Fail($"{key} has a row without a denoiser plugin");
+        bool rrUpscale = rrPlugin && PathTracer.Denoiser.Upscale;
+        foreach (var (key, want) in new[] { ("pt_ray_reconstruction", rrPlugin), ("pt_rr_upscale", rrUpscale) })
+            if (page.Has(key) != want) Fail($"{key} {(want ? "has no row with a ready denoiser plugin" : "has a row without a ready denoiser plugin")}");
         foreach (var opt in ExperimentalOptionPage.Options)
         {
             if (!page.Has(opt.Key)) continue;
