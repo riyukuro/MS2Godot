@@ -33,8 +33,8 @@ namespace Ms2Godot.World;
 /// The found-taxi list is <see cref="Ui.StubHudData.FoundTaxis"/>: in live mode the ServerEnter packet's second int list
 /// (OnServerEnter, scenestategame.cpp:2115-2122) plus each Taxi packet's ids (OnTaxi); offline it is the stub's reference-run
 /// list (Tria's station found).
-/// STILL-OPEN: the house-taxi privilege (FUN_14050da30) has no port, so a house-privilege field's station is taken as closed
-/// (never as open), and OnResponseCube's re-run is not wired.
+/// The house-taxi privilege is <see cref="Net.LiveSession.HasHomeTaxiPrivilege"/> (offline: none, the station is closed);
+/// OnResponseCube 0x14's re-run is <see cref="Net.LiveSession.HomeTaxiRerun"/>, taken only in a house-privilege field.
 /// STILL-OPEN: a station opened by OnTaxi while in its field keeps its DisabledAsset model until the next field load (the
 /// batched field model is not rebuilt); the reveal and default effects do play. OnTaxi's notice, system sound, minimap
 /// EnableTaxiFrame and guide trigger 0x10 run on the HUD (<see cref="Ms2.Ui.TaxiFoundOpen"/>).
@@ -75,12 +75,13 @@ public partial class TaxiStations : Node3D
     public static bool IsOpen(int fieldId, bool? homeTaxiField, ICollection<int> found, bool? homePrivilege) =>
         homeTaxiField == true ? homePrivilege == true : found != null && found.Contains(fieldId);
 
-    public static bool IsOpen(PackSet packs, int fieldId)
-    {
-        bool? home = null;
-        if (FieldMeta.EntryOf(packs) != null && QuestMapGraph.SharedMeta(packs).TaxiStations.TryGetValue(fieldId, out bool h)) home = h;
-        return IsOpen(fieldId, home, Ui.StubHudData.Instance.FoundTaxis, null);   // STILL-OPEN: the house-taxi privilege
-    }
+    public static bool IsOpen(PackSet packs, int fieldId) =>
+        IsOpen(fieldId, HomeTaxiField(packs, fieldId), Ui.StubHudData.Instance.FoundTaxis, Net.LiveSession.Instance?.HasHomeTaxiPrivilege());
+
+    /// <summary>CFieldMetaTable::GetTaxiHomePrivilege of the field (CTaxiManager::FUN_14085f730, taximanager.cpp:119); null when
+    /// the field has no taxi row.</summary>
+    public static bool? HomeTaxiField(PackSet packs, int fieldId) =>
+        FieldMeta.EntryOf(packs) != null && QuestMapGraph.SharedMeta(packs).TaxiStations.TryGetValue(fieldId, out bool h) ? h : null;
 
     /// <summary>The closed branch, before the field build reads NifAsset: a closed station with a DisabledAsset draws that model.
     /// Returns the stations. The two models share the PhysX shape (co_fi_struc_station_a01(_off).nif), so the collision is the same.</summary>
@@ -101,8 +102,12 @@ public partial class TaxiStations : Node3D
         return t;
     }
 
-    public override void _EnterTree() { if (Net.LiveSession.Instance is { } ls) ls.TaxiFound += OnTaxi; }
-    public override void _ExitTree() { if (Net.LiveSession.Instance is { } ls) ls.TaxiFound -= OnTaxi; }
+    public override void _EnterTree() { if (Net.LiveSession.Instance is { } ls) { ls.TaxiFound += OnTaxi; ls.HomeTaxiRerun += OnHomeInfo; } }
+    public override void _ExitTree() { if (Net.LiveSession.Instance is { } ls) { ls.TaxiFound -= OnTaxi; ls.HomeTaxiRerun -= OnHomeInfo; } }
+
+    /// <summary>OnResponseCube 0x14 (scenestategame.cpp:10240-10241): FUN_141739450(reveal) again, only when this field is a
+    /// house-privilege taxi field (FUN_14085f730 == 1).</summary>
+    void OnHomeInfo(bool reveal) { if (HomeTaxiField(packs, fieldId) == true) Run(reveal); }
 
     /// <summary>OnTaxi: the ids are already in the found list (the session adds them); bOpen runs FUN_141739450(true).</summary>
     void OnTaxi(Ms2.Net.Packets.TaxiFound p) { if (p.Open) Found(); }

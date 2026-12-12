@@ -109,9 +109,19 @@ public sealed class MinimapIcons
     /// <summary>
     /// UIMinimapEntityTaxi::Initialize: frame enabled when the field is in the server's found-taxi list, else disabled; icon
     /// taxibest when the player's level reaches TaxiCallBestDriverLevel (FUN_141b71c00), else taxi; layer taxi. Its name
-    /// (s_word_taxistation) is only the tooltip: showtext stays off. The home-privilege branch (IsHomePrivilege) is not read.
+    /// (s_word_taxistation) is only the tooltip: showtext stays off.
     /// </summary>
     public static Entity Taxi(bool found, bool best) => new(best ? "taxibest" : "taxi", found ? "enabled" : "disabled", "taxi", null, true, false);
+
+    /// <summary>
+    /// UIMinimapEntityTaxi::Initialize (@0x141a34890, uiminimapentity.cpp:961-980) with its house branch: in a house-privilege
+    /// taxi field (CTaxiManager::FUN_14085f730) the entity is enabled with the house-taxi privilege (FUN_14050da30) and without
+    /// it Initialize returns before the icon and m_visible are set: null, nothing is drawn.
+    /// STILL-OPEN: the re-check on a plot bought or given up (UIMinimapDialog::FUN_141a39e60 from vfunc_ugc_5/6, :1596-1612) is
+    /// not wired; the minimap's next build reads it again.
+    /// </summary>
+    public static Entity Taxi(bool found, bool best, bool homeTaxiField, bool homePrivilege) =>
+        !homeTaxiField ? Taxi(found, best) : homePrivilege ? Taxi(true, best) : null;
 
     static readonly PackCache<Dictionary<int, (string icon, int type)>> interactRows = new();
 

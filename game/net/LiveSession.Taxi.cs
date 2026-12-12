@@ -10,7 +10,7 @@ namespace Ms2Godot.Net;
 /// TaxiStationAction (action key 8, <see cref="Ms2.Ui.TaxiStationAction"/>) over the live field: its poll runs in the
 /// interact poll between gathering and the interact npc, and the key runs <see cref="TaxiKey"/>.
 /// The can-move check is Unk_PCMove::FUN_141683ef0 (<see cref="MoveGatePasses"/>).
-/// STILL-OPEN: the home privilege (FUN_14050da30) is unknown, so a home station never takes the key.
+/// A house station (0xe725ea17) takes the key only with the house-taxi privilege (<see cref="HasHomeTaxiPrivilege"/>).
 /// </summary>
 public partial class LiveSession
 {
@@ -25,12 +25,26 @@ public partial class LiveSession
     Vec3 taxiAt;
     Func<bool> taxiPoll;
 
+    /// <summary>CHomePrivilege::FUN_14050da30 (@0x14050da30, homeprivilege.cpp:113-128): a home (!HasNoHome) on this field
+    /// (m_n20 == GetFieldId) whose group (FUN_1408a0d30 on m_n24) has privilegeTaxi.</summary>
+    public bool HasHomeTaxiPrivilege()
+    {
+        if (Home.HasNoHome) return false;
+        var info = Home.Info;
+        return info.Field20 == FieldId && UgcMaps()?.HasTaxiPrivilege(info.Field20, info.Field24) == true;
+    }
+
+    /// <summary>OnResponseCube 0x14's last step (scenestategame.cpp:10240-10241): in a house-privilege taxi field
+    /// (CTaxiManager::FUN_14085f730) FUN_141739450 runs again, revealing when the result byte is 0. The field's stations
+    /// check the field themselves.</summary>
+    public event Action<bool> HomeTaxiRerun;
+
     /// <summary>vfunc_1 at the last polled point: the current field is DAT_143ab2870, the found list DAT_143ab3078.</summary>
     bool PollTaxi()
     {
         TaxiAction.Send ??= Send;
         bool hasPlayer = selfObject >= 0 && player != null && IsInstanceValid(player);
-        return TaxiAction.Poll(hasPlayer, Me.Dead, hasPlayer && MoveGatePasses(), InteractPlayerStateId(), taxiAt, null, Portals?.FieldId ?? 0,
+        return TaxiAction.Poll(hasPlayer, Me.Dead, hasPlayer && MoveGatePasses(), InteractPlayerStateId(), taxiAt, HasHomeTaxiPrivilege(), Portals?.FieldId ?? 0,
                                Ms2Godot.Ui.StubHudData.Instance.FoundTaxis);
     }
 

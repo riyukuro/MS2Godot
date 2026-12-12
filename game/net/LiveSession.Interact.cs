@@ -1141,14 +1141,15 @@ public partial class LiveSession
     /// <summary>ResponseCube 0x14 (scenestategame.cpp:10199-10244): the info is the local player's when its owner id is the local object's
     /// (<see cref="Ms2.Ui.OwnHome.Apply"/>); then <see cref="HomeInfoApplied"/> for the callers.
     /// With no home and in cube mode the client sends SendCraftModeOff (:10238-10239, <see cref="SendCraftModeOff"/>).
-    /// STILL-OPEN: CubeMapInformationService FUN_1410d5ae0(1), UIUGCEventDispatcher::vfunc_7, and the taxi refresh
-    /// (CTaxiManager FUN_14085f730 / FUN_141739450) are not ported.</summary>
+    /// Last, the taxi re-run (:10240-10241, <see cref="HomeTaxiRerun"/>).
+    /// STILL-OPEN: CubeMapInformationService FUN_1410d5ae0(1) and UIUGCEventDispatcher::vfunc_7 are not ported.</summary>
     void OnHomeInfo(ResponseCubeHomeInfo m)
     {
         if (!Home.Apply(m, selfObject, out bool changed)) return;
         GD.Print($"live: home info plot {m.PlotId} home {m.HomeId} open type {m.OpenType} changed {changed}");
         HomeInfoApplied?.Invoke(changed);
         if (Home.HasNoHome && CubeCraft.InCubeMode) SendCraftModeOff();
+        HomeTaxiRerun?.Invoke(m.Result == 0);
     }
 
     /// <summary>What a home reply asks the home info dialog (0x4ed8, GetHomeInfoDialog) to redraw, when it is up.</summary>

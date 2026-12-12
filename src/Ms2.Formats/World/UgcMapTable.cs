@@ -85,6 +85,10 @@ public sealed class UgcMapTable
     public bool HasNpcPrivilege(int mapId, int group, int npcId) =>
         GroupOf(mapId, group) is { PrivilegeNpc: { Length: > 0 } npcs } && Array.IndexOf(npcs, npcId) >= 0;
 
+    /// <summary>CHomePrivilege::FUN_14050da30 (@0x14050da30, homeprivilege.cpp:113-128)'s table half: the group's privilegeTaxi,
+    /// false without the map or the group (FUN_1408a0d30 finds none: return 0).</summary>
+    public bool HasTaxiPrivilege(int mapId, int group) => GroupOf(mapId, group)?.PrivilegeTaxi == true;
+
     /// <summary>
     /// FUN_1408a0890 (@0x1408a0890, ugcmapdata_1.cpp:171-178): the group's sellType, or null without the map or the group.
     /// </summary>
@@ -145,6 +149,9 @@ public sealed class UgcMapTable
         public int[] PrivilegePortal { get; init; } = Array.Empty<int>();
         /// <summary>privilegeNPC (ugcmapdata_2.cpp:245, homeprivilege.cpp:36 FUN_14050d550): NPCs allowed to this house's owner.</summary>
         public int[] PrivilegeNpc { get; init; } = Array.Empty<int>();
+        /// <summary>privilegeTaxi (XmlQuery bool, ugcmapdata_2.cpp:269/285, homeprivilege.cpp:113 FUN_14050da30): this house's
+        /// owner may take the house-privilege taxi station of the house's field.</summary>
+        public bool PrivilegeTaxi { get; init; }
 
         /// <summary>FUN_1408ad2c0: the contract price item is meso (FUN_14053f8c0).</summary>
         public bool IsMeso(Func<int, bool> isMeso) => isMeso != null && isMeso(ContractPriceItemCode);
@@ -179,6 +186,7 @@ public sealed class UgcMapTable
                 InstallNpcCount = Int(e, "installNpcCount"),
                 IndoorSizeType = (string)e.Attribute("indoorSizeType") ?? "",
                 HideEmoticon = Bool((string)e.Attribute("hideEmoticon")),
+                PrivilegeTaxi = Bool((string)e.Attribute("privilegeTaxi")),
             };
         return groups;
     }

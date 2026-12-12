@@ -1943,7 +1943,8 @@ public partial class HudScene : Node, IUiStageHost
         {
             int bestLevel = Ms2.Ui.FeatureElements.Constants(assets.Packs).Int("TaxiCallBestDriverLevel", 25);
             bool best = PlayerLevel >= bestLevel;
-            Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), best), taxi.Position, taxi: true, bestTaxi: best, groupType: 2);
+            Place(MinimapIcons.Taxi(data.FoundTaxis.Contains(fc.FieldId), best, World.TaxiStations.HomeTaxiField(assets.Packs, fc.FieldId) == true,
+                                    Net.LiveSession.Instance?.HasHomeTaxiPrivilege() == true), taxi.Position, taxi: true, bestTaxi: best, groupType: 2);
         }
         // BuildTriggers (before BuildMapObjects): the trigger meshes and actors with an icon, shown and hidden by their events
         // (an actor's IsVisible as its events left it, read at the build)
