@@ -89,7 +89,7 @@ left are effects the preload does not list.
 
 ## UI windows (20 windows opened once, then again; `open` = the frame of the open call through 60 frames)
 
-Three fresh runs and one kept run; the last two fresh and the kept one carry JIT ms (`jit_us`) and the open call's own ms.
+Three fresh runs and two kept runs; the last two fresh and the second kept run carry JIT ms (`jit_us`) and the open call's own ms.
 First open mean worst frame: 129 ms fresh (first run), 54 ms fresh (second), 133 and 101 ms kept; repeat: 42-58 ms. The runs
 disagree window by window by up to 250 ms in both directions (inventory 243 vs 47 ms worst frame in the first pair): on
 this display those differences are frame noise and the machine's load, the means are what holds, and even the means move
