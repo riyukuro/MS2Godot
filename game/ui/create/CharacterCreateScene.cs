@@ -564,8 +564,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
     /// CUgcManager::FUN_141880600 (@0x141880600) on the create answer: the preview character's head from the scene alone
     /// (GetScreenshotBuffer(1), the render without the UI), cut by <see cref="ProfileImages.ShotRect"/> between its Eff_UI
     /// point and its Eff_Body bone, then ConvertThumbnail's 107x107 PNG. Null off the create page, without the points, or
-    /// for a rect outside the screen. The scene is drawn again into a viewport of the screen's size with the field camera's
-    /// view (the field's bloom pass, a compositor effect of the main camera, is not in the shot).
+    /// for a rect outside the screen or a grab that stays empty. The grab is the main viewport with the UI canvases off.
     /// </summary>
     public static async System.Threading.Tasks.Task<byte[]> ProfileShot()
     {
@@ -596,38 +595,32 @@ public partial class CharacterCreateScene : LobbyFieldScene
             return null;
         }
 
-        var vp = new SubViewport { Size = (Vector2I)size, World3D = main.World3D, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, TransparentBg = false };
-        var c = s.camera;
-        var cam = ProfileCamera(c);
-        vp.AddChild(cam);
-        s.AddChild(vp);
-        cam.GlobalTransform = c.GlobalTransform;
-        cam.Current = true;
+        // The scene without the UI, from the main viewport: it is the picture the player sees, with the sky and the bloom
+        // pass, and its shaders are compiled. A second viewport draws the character with pipelines that are still compiling
+        // (the shot came back black with a few pieces of the field), so it is not used. The UI canvases are off for the grab.
+        byte[] png = null;
+        var cullMask = main.CanvasCullMask;
+        main.CanvasCullMask = 0;
         try
         {
-            for (int i = 0; i < 2; i++) await s.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            var img = vp.GetTexture().GetImage();
-            if (img == null) return null;
-            var head = img.GetRegion(new Rect2I((int)r.Left, (int)r.Top, (int)(r.Right - r.Left), (int)(r.Bottom - r.Top)));
-            head.Convert(Image.Format.Rgba8);
-            head.Resize(ProfileImages.ThumbnailSize, ProfileImages.ThumbnailSize, Image.Interpolation.Trilinear);
-            if (TestHooks.Env(Hook.PROFILE_SHOT) is { Length: > 0 } keep) head.SavePng(keep);   // the shot, for a look
-            GD.Print($"profile shot: rect {r} of {size}");
-            return head.SavePngToBuffer();
+            for (int attempt = 0; attempt < 4 && png == null; attempt++)
+            {
+                for (int i = 0; i < 2 + attempt * 6; i++) await s.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var img = main.GetTexture().GetImage();
+                if (img == null) continue;
+                var head = img.GetRegion(new Rect2I((int)r.Left, (int)r.Top, (int)(r.Right - r.Left), (int)(r.Bottom - r.Top)));
+                head.Convert(Image.Format.Rgba8);
+                head.Resize(ProfileImages.ThumbnailSize, ProfileImages.ThumbnailSize, Image.Interpolation.Trilinear);
+                if (!ProfileImages.HasContent(head.GetData(), ProfileImages.ThumbnailSize, ProfileImages.ThumbnailSize)) continue;
+                if (TestHooks.Env(Hook.PROFILE_SHOT) is { Length: > 0 } keep) head.SavePng(keep);   // the shot, for a look
+                GD.Print($"profile shot: rect {r} of {size}, grab {attempt + 1}");
+                png = head.SavePngToBuffer();
+            }
         }
-        finally { vp.QueueFree(); }
+        finally { main.CanvasCullMask = cullMask; }
+        if (png == null) GD.Print($"profile shot: rect {r} of {size} came back empty");
+        return png;
     }
-
-    /// <summary>
-    /// The camera of the profile shot: the page camera's projection, environment and attributes, with the conversion every
-    /// other 3D view has (the character shader writes gamma values, Ms2Bloom.GammaOut converts them).
-    /// </summary>
-    internal static Camera3D ProfileCamera(Camera3D c) => new()
-    {
-        Projection = c.Projection, Fov = c.Fov, Size = c.Size, FrustumOffset = c.FrustumOffset, Near = c.Near, Far = c.Far,
-        KeepAspect = c.KeepAspect, Environment = c.Environment, Attributes = c.Attributes, CullMask = c.CullMask,
-        Compositor = Ms2Bloom.GammaOut(),
-    };
 
     async System.Threading.Tasks.Task SaveProfileShot(string name)
     {
