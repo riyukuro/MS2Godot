@@ -51,7 +51,7 @@ public partial class LiveSession
     }
 
     /// <summary>FittingDollAction::vfunc_1 (@0x14095b7d0, actionkeyobject.cpp:2133): true when a fitting doll is within reach, the
-    /// table's FunctionCubeDistance (FunctionCubeDistance2 reads that key, constantsblocks.cpp:776).</summary>
+    /// table's FunctionCubeDistance (FunctionCubeDistance2 reads that key, unit_1402ab440_constantsblocks.cpp:775-776).</summary>
     public bool PollFittingDoll(Vec3 playerMs2)
     {
         var doll = FittingDolls.FindNearest(new System.Numerics.Vector3((float)playerMs2.X, (float)playerMs2.Y, (float)playerMs2.Z), FunctionCubeDistance);
