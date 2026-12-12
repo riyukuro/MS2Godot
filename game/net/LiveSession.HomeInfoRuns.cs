@@ -458,6 +458,32 @@ public partial class LiveSession
                     await frames(60);
                     return true;
                 }
+                case "homesave":             // homesave:design|blueprint: the home menu's save entry; the save slot dialog in save mode, then shut
+                {
+                    bool blueprint = step.EndsWith(":blueprint");
+                    await until(() => hud.HomeMenuIsOpen, 60 * 6);
+                    bool called = hud.HomeMenuSaveScripted(blueprint);
+                    await until(() => hud.HomeSaveSlotState.StartsWith("open"), 60 * 6);
+                    await frames(90);
+                    GD.Print($"live: home save {(blueprint ? "blueprint" : "design")}: menu {(called ? "called" : "not open")}, slots {hud.HomeSaveSlotState}");
+                    shot($"home_save_{(blueprint ? "blueprint" : "design")}.png");
+                    check($"home save {(blueprint ? "blueprint" : "design")}: the save slots opened in save mode", hud.HomeSaveSlotState.StartsWith("open mode 1"));
+                    hud.HomeSaveSlotCloseScripted();
+                    await frames(30);
+                    return true;
+                }
+                case "homeaddress":          // the home info address line from the house info's plot pair (map name, then home name when the plot is known)
+                {
+                    var m = CubeMap;
+                    bool plot = Ms2.Ui.AddressTable.HasPlot(Home);
+                    string address = hud.HomeInfoAddressNow;
+                    GD.Print($"live: home address: plot group {m?.PlotGroup} map {m?.PlotMap} own plot {plot} (home {Home?.Info?.Field20}/{Home?.Info?.Field24}) address '{address}'");
+                    if (plot) check("home address: the plot's map name comes first", address.Contains(Ms2.Ui.AddressTable.Separator));
+                    return true;
+                }
+                case "hometaxi":             // the house taxi privilege as the field's stations read it
+                    GD.Print($"live: home taxi: field {fieldEntry.Current?.MapId ?? 0} home {Home?.Info?.Field20}/{Home?.Info?.Field24} privilege {HasHomeTaxiPrivilege()}");
+                    return true;
             }
             return false;
         }

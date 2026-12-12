@@ -28,9 +28,29 @@ public partial class HudScene
                    $"notice '{(HomeInfoOpen ? homeInfo.NoticeText() : m?.Message)}' score {m?.CurrentArchitectScore}/{m?.ArchitectScore} " +
                    $"balance {m?.BalanceMeso}/{m?.BalanceMerat} wallet {w.Meso}/{w.Merat} helpers [{string.Join(" ", m?.Helpers ?? Array.Empty<long>())}] " +
                    $"rows [{(HomeInfoOpen ? string.Join(" ", homeInfo.HelperRows()) : "")}] " +
-                   $"bank left {cd?.BankRemainingMs(now)} ms doctor left {cd?.DoctorRemainingMs(now)} ms";
+                   $"bank left {cd?.BankRemainingMs(now)} ms doctor left {cd?.DoctorRemainingMs(now)} ms " +
+                   $"plot {m?.PlotGroup}/{m?.PlotMap} address '{HomeInfoAddressNow}'";
         }
     }
+
+    /// <summary>The home info dialog's address line as GetAddressText builds it (<see cref="Ms2.Ui.AddressTable.HomeInfoAddress"/>).</summary>
+    internal string HomeInfoAddressNow => liveHome == null ? "" :
+        Ms2.Ui.AddressTable.HomeInfoAddress(hudModel.HasLocalPlayer, liveHome.Home, liveHome.CubeMap, liveHome.UgcMaps(), id => hudModel.Tables.MapName(id));
+
+    /// <summary>The home menu's design save (<paramref name="blueprint"/> false) or blueprint save entry as its button calls it;
+    /// false when the menu is not open.</summary>
+    internal bool HomeMenuSaveScripted(bool blueprint)
+    {
+        if (!HomeMenuOpen) return false;
+        if (blueprint) homeMenu.OnBlueprintSave(); else homeMenu.OnDesignSave();
+        return true;
+    }
+
+    internal bool HomeMenuIsOpen => HomeMenuOpen;
+
+    internal string HomeSaveSlotState => HomeSaveSlotOpen ? $"open mode {homeSaveSlot.SaveMode} loaded {homeSaveSlotMovie?.Loaded}" : "closed";
+
+    internal void HomeSaveSlotCloseScripted() { if (HomeSaveSlotOpen) homeSaveSlot.Close(); }
 
     internal bool HomeInfoOpenScripted()
     {
