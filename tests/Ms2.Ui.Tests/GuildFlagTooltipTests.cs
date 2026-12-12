@@ -248,8 +248,8 @@ public class GuildFlagTooltipTests
             + $"{first.Item2 / 1024} KB, repeat {repeat.Item1:F1} ms {repeat.Item2 / 1024} KB");
         // work, not wall clock: a repeat open reuses the parsed movie, so it allocates a small part of the cold open in this run
         // (a new movie source always reads and parses the file, so its bytes are the steady baseline; the first open in the session
-        // is as cheap as a repeat when an earlier test warmed the shared source) and stays under a fixed cap
+        // is as cheap as a repeat when an earlier test warmed the shared source) and stays under a cap of about three times its measured size (the cold open is 180-195 MB)
         Assert.That(repeat.Item2, Is.LessThan(cold.Item2 / 5), "a repeat open does not redo what the cold open did");
-        Assert.That(repeat.Item2, Is.LessThan(32 * 1024 * 1024));
+        Assert.That(repeat.Item2, Is.LessThan(8 * 1024 * 1024), "a repeat open measured 2.8 MB");
     }
 }

@@ -106,7 +106,8 @@ public sealed class UiModel
     public readonly FieldState Field = new();
     public readonly GameTables Tables;
     /// <summary>CKeyTable: the keys and their bound actions (key captions on the quick slots).</summary>
-    public KeyTable Keys = KeyTable.CreateEmpty();
+    public KeyTable Keys { get => keys ??= KeyTable.CreateEmpty(); set => keys = value; }
+    KeyTable keys;     // made on the first read: most models are given their own table
     /// <summary>The server's KeyTable packet state (Ms2.Net): the bindings applied to <see cref="Keys"/> and the quick slot pages
     /// with the current page. Null = none received.</summary>
     public Ms2.Net.Packets.ServerKeyTable ServerKeys;

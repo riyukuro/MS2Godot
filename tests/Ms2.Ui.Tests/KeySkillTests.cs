@@ -26,6 +26,19 @@ public class KeySkillTests
         return t;
     }
 
+    [Test]
+    public void OnlyATableMadeWithoutKeyNamesDropsShortKeys()
+    {
+        var named = Keys();
+        Assert.That(named.IsEmpty, Is.False, "a table built from key names is not the empty one");
+        named.AddShortKey(KeyQ);
+        Assert.That(named.IsShortKey(KeyQ), Is.True);
+        var empty = KeyTable.CreateEmpty();
+        Assert.That(empty.IsEmpty, Is.True);
+        empty.AddShortKey(KeyQ);
+        Assert.That(empty.HasShortKeys, Is.False, "the empty table keeps no short keys");
+    }
+
     /// <summary>Two pages: page 0 slot 0 = skill 10200001, slot 1 = an item (skill 0, item uid 55); page 1 slot 0 = 10200011.</summary>
     static ServerKeyTable Slots(int page)
     {

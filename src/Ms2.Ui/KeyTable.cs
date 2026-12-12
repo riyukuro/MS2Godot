@@ -64,12 +64,13 @@ public sealed class KeyTable : IKeyTable
 
     /// <summary>A table without packs: no keys, no names. Every call makes a new one (the table is mutable: <see cref="Locked"/>,
     /// <see cref="Apply"/>, the bindings), so no two readers share one and one cannot change what another reads.</summary>
-    public static KeyTable CreateEmpty() => new();
+    public static KeyTable CreateEmpty() => new(true);
 
     /// <summary>Whether this table was made without packs (<see cref="CreateEmpty"/>): it keeps no short keys.</summary>
-    public bool IsEmpty => strings == null;
+    public bool IsEmpty => empty;
 
-    KeyTable() { }
+    readonly bool empty;
+    KeyTable(bool empty) { this.empty = empty; }
 
     public KeyTable(PackSet packs, params string[] languages)
     {
