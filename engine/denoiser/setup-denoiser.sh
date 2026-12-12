@@ -198,7 +198,7 @@ rm -rf -- "$out"
 echo "building the plugin..."
 args=(--ngx-sdk "$sdk" --out "$out")
 [ -z "${vkinc:-}" ] || args+=(--vulkan-include "$vkinc")
-CXX=$cxx bash "$here/build.sh" "${args[@]}" || die "the build failed (see the compiler output above)"
+CXX=$cxx bash "$here/build.sh" "${args[@]}" > >(grep -v '^built ') || die "the build failed (see the compiler output above)"
 [ -f "$out/pt_denoiser.so" ] || die "the build made no pt_denoiser.so"
 
 mkdir -p "$game_dir/denoiser" || die "cannot make $game_dir/denoiser"
