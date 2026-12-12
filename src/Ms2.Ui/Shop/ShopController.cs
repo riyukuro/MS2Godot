@@ -1766,7 +1766,8 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         // PreviewItem is set by the HUD (HudScene.Shop.cs: ItemPreviewMgr::OpenPreview); IsPreviewHudOn stays unset there, so
         // only force opens the window and the HUD-preview redirects never fire.
         // STILL-OPEN: PreviewNormalItem (uishopdialog.cpp:2592) first calls InitColorsFromPalette (CItemExtraData) on the item's
-        // proxy before OpenPreview; the item's palette colours are not initialised here.
+        // proxy before OpenPreview; the item's palette colours are not initialised here (only the makeup decal takes the palette
+        // default for an item with no uid, EquipApplier.ApplySkinDecal).
         if (IsPreviewHudOn() || force) PreviewItem?.Invoke(p.Item);
     }
 

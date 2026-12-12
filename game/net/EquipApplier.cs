@@ -909,7 +909,10 @@ public sealed class EquipApplier
         copy.SetShaderParameter(ShaderParam.DecalTint, tint);
         if (tint)
         {
-            var c = item.Color;   // the record's own colours, drawn as they are: an undyed record is black, no palette default
+            // a record the server sent draws its own colours as they are (CEquipment::ApplySkinDecal -> GetCurrentRgbComponent: an undyed one is black);
+            // an item the client made itself (no uid: the shop, package or link preview) holds CItemExtraData::InitColorsFromPalette's colours
+            // (uishopdialog.cpp:2600-2602, itemextradata.cpp:165-172), the item model's palette default
+            var c = item.Uid == 0 ? DyeOf(item, im) ?? item.Color : item.Color;
             copy.SetShaderParameter(ShaderParam.DecalColor[0], V(c.Primary));
             copy.SetShaderParameter(ShaderParam.DecalColor[1], V(c.Secondary));
             copy.SetShaderParameter(ShaderParam.DecalColor[2], V(c.Tertiary));
