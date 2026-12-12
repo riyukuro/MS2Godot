@@ -1317,7 +1317,7 @@ public sealed partial class RemoteLayer : Node3D
         r.Cube.CraftChanged = () =>
         {
             r.Baked?.Unbake();
-            bool built = Look.CarriedModel.Sync(r.Visual, r.Cube.Current, builder, packs, LiveSession.ItemDataOf);
+            bool built = Look.CarriedModel.Sync(r.Visual, r.Cube.Current, builder, packs, LiveSession.ItemDataOf, LiveSession.Instance?.GuideModels);
             pc.CarriesGuide2 = r.Cube.InCubeMode && built;
             LiveSession.Instance?.RefreshLiftMarkers();   // cubecraft_2.cpp:416, any pc's craft
         };

@@ -278,7 +278,7 @@ public partial class LiveSession
     void SyncCarriedModel()
     {
         if (player == null || !IsInstanceValid(player)) return;
-        bool on = Look.CarriedModel.Sync(player.Visual, CubeCraft.Current, fieldBuilder, Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), ItemDataOf);
+        bool on = Look.CarriedModel.Sync(player.Visual, CubeCraft.Current, fieldBuilder, Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), ItemDataOf, GuideModels);
         // the move states' cube tests: IsInCubeMode, IsCubeMode1, FUN_141659690 (a held lift) and HasGuide2
         player.Craft = new Player.CraftStance
         {

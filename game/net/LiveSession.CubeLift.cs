@@ -30,6 +30,16 @@ public partial class LiveSession
     /// <summary>Every construction guide's model on the field, the own one and other players' (<see cref="World.ConstructionGuideActors"/>):
     /// each frame the guides out are shown and the ones gone dropped. The own guide's item copy is the HUD's
     /// (HudScene.BirdHead); the others' are brought up to date here (<see cref="RemoteLayer.EachConstructionGuide"/>).</summary>
+    /// <summary>The guide model makers both guides share (the construction guide's FUN_1410a2a60 and the carried model's
+    /// FUN_1410a9630 choose alike): the objCode's object data, the item's fitting doll, a preset item's field model.</summary>
+    internal Look.CarriedModel.GuideModels GuideModels => guideModels ??= new Look.CarriedModel.GuideModels
+    {
+        ObjectData = code => GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).ObjectDataOf(code),
+        FittingDoll = item => FittingDollLayer.BuildGuideDoll(fieldBuilder, item),
+        Preset = item => triggerField != null && IsInstanceValid(triggerField) ? triggerField.PlacedCubes?.PresetGuideModel(item) : null,
+    };
+    Look.CarriedModel.GuideModels guideModels;
+
     void TickConstructionGuides()
     {
         if (constructionGuides == null)
@@ -41,9 +51,9 @@ public partial class LiveSession
                 Builder = () => fieldBuilder,
                 Packs = () => Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir),
                 ItemData = ItemDataOf,
-                PresetModel = item => triggerField != null && IsInstanceValid(triggerField) ? triggerField.PlacedCubes?.PresetGuideModel(item) : null,
-                ObjectData = code => GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).ObjectDataOf(code),
-                FittingDollModel = item => FittingDollLayer.BuildGuideDoll(fieldBuilder, item),
+                PresetModel = GuideModels.Preset,
+                ObjectData = GuideModels.ObjectData,
+                FittingDollModel = GuideModels.FittingDoll,
                 Cubes = FieldCubeCells,
                 CenterMarkPath = () => GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage)
                     .CommonResource(CubeCraftState.ConstructionGuide.CenterMarkKey),
