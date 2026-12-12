@@ -6473,7 +6473,7 @@ public partial class HudScene : Node, IUiStageHost
         characterAbility?.Process(Time.GetTicksMsec());     // UICharacterAbilityDialog::vfunc_72: the reset button's time
         if (PerfLog.On) PerfScript();
         if (GatePath != null) GateStep();
-        if (FirstUseCensus.Enabled) FirstUseStep();
+        if (FirstUseMode != null) FirstUseStep();
         if (shotDir == null) return;
         if (questShot != null && frames == 200) OpenQuestLog();
         if (questShot != null && frames == 230 && questShot.Length > 2) ClickQuest(questShot[2]);

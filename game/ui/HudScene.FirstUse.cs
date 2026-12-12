@@ -17,6 +17,7 @@ public partial class HudScene
     static readonly string FirstUseMode = FirstUseCensus.Enabled ? TestHooks.Env(Hook.FIRSTUSE_STEPS) : null;
     const int FirstUseSettle = 300, FirstUsePer = 120, FirstUseOpen = 60;
     int firstUseFrame;
+    List<(string Name, Action Open)> firstUseList;
 
     List<(string Name, Action Open)> FirstUseWindows() => new()
     {
@@ -39,7 +40,7 @@ public partial class HudScene
             if (f == FirstUseSettle + 600) GetTree().Quit(0);
             return;
         }
-        var list = FirstUseWindows();
+        var list = firstUseList ??= FirstUseWindows();
         int t = f - FirstUseSettle, i = t / FirstUsePer, s = t % FirstUsePer;
         if (i >= list.Count * 2) { FirstUseCensus.Step = "end"; if (s == 10) GetTree().Quit(0); return; }
         var (name, open) = list[i % list.Count];
@@ -47,7 +48,9 @@ public partial class HudScene
         if (s == 0)
         {
             FirstUseCensus.Step = $"open:{name}:{round}";
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try { open(); } catch (Exception e) { GD.Print($"first use: {name} threw {e.GetType().Name}: {e.Message}"); }
+            GD.Print($"first use: {name} {round} open {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:F1} ms");
         }
         else if (s == FirstUseOpen)
         {

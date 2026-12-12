@@ -12,7 +12,7 @@ namespace Ms2Godot;
 /// and nothing runs per frame). It writes one row per frame, for the first-use stutter census: the frame's length (from the
 /// start of one process step to the next, so it holds the draw too), the engine's pipeline compilations during it by source
 /// (canvas, mesh, surface, draw, specialization), and the other costs a first use pays: methods the JIT compiled on the main
-/// thread, collections, bytes the main thread allocated, engine objects gained, and the video and texture memory used. <see cref="Step"/>
+/// thread and the time it took (jit_us), collections, bytes the main thread allocated, engine objects gained, and the video and texture memory used. <see cref="Step"/>
 /// labels the rows (a scripted run sets it as it opens a window, plays an effect or switches a mode), so a spike is read
 /// against what the run was doing. The file is written when the tree exits; tools/stall/firstuse-census.py turns it into
 /// the census table (a spike is a frame over twice the median).
@@ -32,7 +32,7 @@ public sealed partial class FirstUseCensus : Node
     struct Row
     {
         public long Frame; public double Ms; public string Step;
-        public int P0, P1, P2, P3, P4, Jit, Gc0, Gc2; public long AllocKb, Objects, VideoKb;
+        public int P0, P1, P2, P3, P4, Jit, Gc0, Gc2; public long AllocKb, Objects, VideoKb, JitUs;
     }
 
     Row[] rows = new Row[4096];
@@ -40,6 +40,7 @@ public sealed partial class FirstUseCensus : Node
     readonly ulong[] pipes = new ulong[PipeKinds.Length], p = new ulong[PipeKinds.Length];
     long last, frame, alloc;
     int jit, gc0, gc2;
+    TimeSpan jitTime;
     long objects;
 
     public override void _Ready()
@@ -54,6 +55,7 @@ public sealed partial class FirstUseCensus : Node
     {
         for (int k = 0; k < PipeKinds.Length; k++) pipes[k] = RenderingServer.GetRenderingInfo(PipeKinds[k]);
         jit = (int)System.Runtime.JitInfo.GetCompiledMethodCount(true);
+        jitTime = System.Runtime.JitInfo.GetCompilationTime(true);
         gc0 = GC.CollectionCount(0); gc2 = GC.CollectionCount(2);
         alloc = GC.GetAllocatedBytesForCurrentThread();
         objects = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);
@@ -72,6 +74,7 @@ public sealed partial class FirstUseCensus : Node
             r.P3 = (int)(p[3] - pipes[3]); r.P4 = (int)(p[4] - pipes[4]);
             int j = (int)System.Runtime.JitInfo.GetCompiledMethodCount(true);
             r.Jit = j - jit;
+            r.JitUs = (long)(System.Runtime.JitInfo.GetCompilationTime(true) - jitTime).TotalMicroseconds;
             r.Gc0 = GC.CollectionCount(0) - gc0; r.Gc2 = GC.CollectionCount(2) - gc2;
             r.AllocKb = (GC.GetAllocatedBytesForCurrentThread() - alloc) / 1024;
             long o = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);
@@ -85,14 +88,14 @@ public sealed partial class FirstUseCensus : Node
 
     public override void _ExitTree()
     {
-        var sb = new StringBuilder("frame\tms\tstep\tcanvas\tmesh\tsurface\tdraw\tspec\tjit\tgc0\tgc2\talloc_kb\tobjects\tvideo_kb\n");
+        var sb = new StringBuilder("frame\tms\tstep\tcanvas\tmesh\tsurface\tdraw\tspec\tjit\tjit_us\tgc0\tgc2\talloc_kb\tobjects\tvideo_kb\n");
         var ic = CultureInfo.InvariantCulture;
         for (int i = 0; i < count; i++)
         {
             ref var r = ref rows[i];
             sb.Append(r.Frame).Append('\t').Append(r.Ms.ToString("F2", ic)).Append('\t').Append(r.Step ?? "").Append('\t')
               .Append(r.P0).Append('\t').Append(r.P1).Append('\t').Append(r.P2).Append('\t').Append(r.P3).Append('\t').Append(r.P4).Append('\t')
-              .Append(r.Jit).Append('\t').Append(r.Gc0).Append('\t').Append(r.Gc2).Append('\t').Append(r.AllocKb).Append('\t')
+              .Append(r.Jit).Append('\t').Append(r.JitUs).Append('\t').Append(r.Gc0).Append('\t').Append(r.Gc2).Append('\t').Append(r.AllocKb).Append('\t')
               .Append(r.Objects).Append('\t').Append(r.VideoKb).Append('\n');
         }
         File.WriteAllText(OutPath, sb.ToString());

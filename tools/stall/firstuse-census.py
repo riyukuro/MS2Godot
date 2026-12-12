@@ -4,8 +4,8 @@
     python3 -I tools/stall/firstuse-census.py RUN1.tsv [RUN2.tsv] [--factor 2] [--min-ms 8]
 
 A spike is a frame over FACTOR times the median frame of its run (and over MIN-MS, so a 3 ms median does not make 7 ms a
-spike). For each spike: the step it ran in, the frame ms, the pipeline compilations by source, the JIT methods, the
-collections and the cause. With two runs (first, then second with the cache kept) the table puts the same step side by side.
+spike). For each spike: the step it ran in, the frame ms, the pipeline compilations by source, the JIT methods and the JIT
+ms (the jit_us column, main thread; older files lack it and count 0), the collections and the cause. With two runs (first, then second with the cache kept) the table puts the same step side by side.
 The cause is the first that holds: pipelines (a draw or surface or mesh compile) > specialization > canvas > JIT > GC > load
 (objects or video memory grew) > other.
 """
@@ -51,9 +51,10 @@ def main():
     def per_step(rows, sp):
         by = collections.OrderedDict()
         for r in rows:
-            e = by.setdefault(step_key(r['step']), {'n': 0, 'worst': 0.0, 'worst_row': None, 'pipes': 0, 'spikes': 0, 'spike_ms': 0.0})
+            e = by.setdefault(step_key(r['step']), {'n': 0, 'worst': 0.0, 'worst_row': None, 'pipes': 0, 'jit_ms': 0.0, 'spikes': 0, 'spike_ms': 0.0})
             e['n'] += 1
             e['pipes'] += int(r['canvas'] + r['mesh'] + r['surface'] + r['draw'] + r['spec'])
+            e['jit_ms'] += r.get('jit_us', 0.0) / 1000.0
             if r['ms'] > e['worst']: e['worst'], e['worst_row'] = r['ms'], r
         for r in sp:
             e = by[step_key(r['step'])]; e['spikes'] += 1; e['spike_ms'] += r['ms']
@@ -62,15 +63,15 @@ def main():
     steps = list(tables[0].keys())
     for t in tables[1:]:
         steps += [s for s in t if s not in steps]
-    hdr = 'step'.ljust(34) + ''.join(f' | run{i+1}: worst ms  spikes  pipes  cause'.ljust(46) for i in range(len(tables)))
+    hdr = 'step'.ljust(34) + ''.join(f' | run{i+1}: worst ms  spikes  pipes  jit ms  cause'.ljust(54) for i in range(len(tables)))
     print(); print(hdr)
     for s in steps:
         line = s.ljust(34)
         for t in tables:
             e = t.get(s)
-            if not e: line += ' | ' + '-'.ljust(43); continue
+            if not e: line += ' | ' + '-'.ljust(51); continue
             c = cause(e['worst_row']) if e['worst_row'] and e['spikes'] else '-'
-            line += f' | {e["worst"]:10.1f} {e["spikes"]:7d} {e["pipes"]:6d}  {c}'.ljust(46)
+            line += f' | {e["worst"]:10.1f} {e["spikes"]:7d} {e["pipes"]:6d} {e["jit_ms"]:7.1f}  {c}'.ljust(54)
         print(line)
     print('\ncause groups (spike frames, summed ms over the median), run by run:')
     for p, rows, med, sp in data:
