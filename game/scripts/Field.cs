@@ -90,6 +90,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     public void RestoreHiddenEntities() => SearchProps?.RestoreAll();
     /// <summary>The interact objects' state draws (CInteractMeshObject::vfunc_3: visibility, actor sequence, box, state effect).</summary>
     public World.FieldInteractDraws Interacts { get; private set; }
+    /// <summary>The own plot boundary marks (the cube map service's f288), live only.</summary>
+    public World.PlotBoundaryMarkDraws PlotMarks { get; private set; }
     /// <summary>The field lifts' fades and removals (live only).</summary>
     public World.FieldLiftables Liftables { get; private set; }
     /// <summary>The field's ugc banner draws and colliders (UgcBannerObject::SetVisible); null before the build reaches them.</summary>
@@ -474,6 +476,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (Net.LiveSession.Instance is { } lsInteract)   // the objects contents.Start attached, then each state change
         {
             Interacts.SpawnWith(contents.Actors, contents.ActorParent, fb);   // mode 9 chests & billboard balloons
+            PlotMarks = new World.PlotBoundaryMarkDraws(fb, contents.Props, packs);   // the own plot boundary marks
             Interacts.Bind(lsInteract.InteractObjects, contents.InteractActors);
             BindInteracts(lsInteract, Interacts);
         }
@@ -2209,6 +2212,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         Ui.PerfLog.Frame("field");                 // MS2_PERF: frame time and draw calls also without the HUD
         if (dayNightOn) StepDayNight(delta);
+        PlotMarks?.Tick(delta * 1000.0);   // CubeMapInformationService OnTick's FUN_1410ca170 marks
         if (lampGrid != null) FieldLights.CycleLamps(lampGrid, FrameRateClock.ShaderTime);
         StepReactionDoors();
         if (devBreakables != null)

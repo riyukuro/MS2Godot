@@ -493,6 +493,7 @@ public partial class LiveSession
             {
                 var released = ResponseCubePlotRelease.Read(r);
                 if (released.Error != 0) { ShowBuildNotice(released.Error); return; }
+                triggerFieldOf(this)?.PlotMarks?.Released(FieldCubeCells(), released.Plot, released.Block, accountId);   // before the owner goes
                 bool removed = FieldCubeCells()?.Plots.RemoveOwner(released.Plot, released.Block) ?? false;
                 if (LiveCheck) GD.Print($"live: ResponseCube 5 plot {released.Plot} block {released.Block}{(removed ? ", owner removed" : "")}");
                 return;

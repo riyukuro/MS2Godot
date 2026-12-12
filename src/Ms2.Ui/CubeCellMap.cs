@@ -191,6 +191,9 @@ public sealed class CubeCellMap : ICubeCells
     public IReadOnlyDictionary<int, int> AttachedTo(int key) => attached.TryGetValue(key, out var m) ? m : EmptySides;
     static readonly Dictionary<int, int> EmptySides = new();
 
+    /// <summary>fd8's set of the group: the keys of its map cubes, null for a group with none (PlotBoundaryMarks walks it).</summary>
+    internal HashSet<int> GroupKeySet(int group) => groupKeys.TryGetValue(group, out var set) ? set : null;
+
     /// <summary>FUN_1410d2da0 (@0x1410d2da0, :2082-2098): a map cube of the group (fd8) lies right under the cell.</summary>
     public bool GroupCellBelow(int group, (int X, int Y, int Z) cell)
     {
