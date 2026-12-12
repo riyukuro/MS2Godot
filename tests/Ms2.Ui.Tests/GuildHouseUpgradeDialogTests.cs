@@ -178,7 +178,7 @@ public class GuildHouseUpgradeDialogTests
     }
 
     /// <summary>The open's cost in three cases: the movie's first open (a new movie source: the file read and parse), the first open of
-    /// this dialog in a session (the source warm), and a repeat open. Printed for the report; each stays under a loose cap.</summary>
+    /// this dialog in a session (the source warm), and a repeat open. Printed for the report; the repeat open is bounded by its allocations.</summary>
     [Test, GameData]
     public void OpenCostThreeCases()
     {
@@ -196,6 +196,9 @@ public class GuildHouseUpgradeDialogTests
         var repeat = (sw.Elapsed.TotalMilliseconds, GC.GetAllocatedBytesForCurrentThread() - a0);
         TestContext.Out.WriteLine($"{DataSets.Name} open: cold {cold.Item1:F1} ms {cold.Item2 / 1024} KB, first in session {first.Item1:F1} ms "
             + $"{first.Item2 / 1024} KB, repeat {repeat.Item1:F1} ms {repeat.Item2 / 1024} KB");
-        Assert.That(repeat.Item1, Is.LessThan(2000));
+        // work, not wall clock: a repeat open reuses the parsed movie, so it allocates a small part of the first open in this run
+        // (the same run's baseline, steady under load) and stays under a fixed cap
+        Assert.That(repeat.Item2, Is.LessThan(first.Item2 / 5), "a repeat open does not redo what the first open did");
+        Assert.That(repeat.Item2, Is.LessThan(32 * 1024 * 1024));
     }
 }
