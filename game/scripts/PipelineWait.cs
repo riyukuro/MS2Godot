@@ -6,15 +6,26 @@ namespace Ms2Godot;
 /// <see cref="IdleFrames"/> frames in a row have had none, and never past <see cref="CapFrames"/> frames or
 /// <see cref="CapMs"/>. Any draw can start a new specialization (animated materials, particles, the day cycle), so a
 /// plain wait until idle could hold forever; a wait that saw no compile at all ends at once, so a load whose pipelines
-/// all come from the cache waits for nothing. Godot-free: tests drive it with made-up bits and clocks.
+/// all come from the cache waits for nothing. A wait made with <see cref="PipelineWait(int, double)"/> has its own caps
+/// (setup's warm-up, which runs once behind a cover). Godot-free: tests drive it with made-up bits and clocks.
 /// </summary>
 public struct PipelineWait
 {
     public const int IdleFrames = 10, CapFrames = 300;
     public const double CapMs = 5000;
 
+    readonly int capFrames;
+    readonly double capMs;
     int frames, idle, compiling;
     bool seen;
+
+    /// <summary>A wait capped at <paramref name="capFrames"/> frames and <paramref name="capMs"/> instead of
+    /// <see cref="CapFrames"/> and <see cref="CapMs"/>.</summary>
+    public PipelineWait(int capFrames, double capMs)
+    {
+        this.capFrames = capFrames;
+        this.capMs = capMs;
+    }
 
     /// <summary>Frames read so far.</summary>
     public readonly int Frames => frames;
@@ -35,7 +46,7 @@ public struct PipelineWait
         if (inFlight) { seen = true; idle = 0; compiling++; }
         else idle++;
         if (!seen || idle >= IdleFrames) return false;
-        if (frames < CapFrames && elapsedMs < CapMs) return true;
+        if (frames < (capFrames > 0 ? capFrames : CapFrames) && elapsedMs < (capMs > 0 ? capMs : CapMs)) return true;
         Capped = true;
         return false;
     }

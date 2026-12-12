@@ -59,4 +59,19 @@ public class PipelineWaitTests
         Assert.That(w.Step(true, PipelineWait.CapMs), Is.False, "slow frames end at the time cap");
         Assert.That(w.Capped, Is.True);
     }
+
+    [Test]
+    public void OwnCaps()
+    {
+        var w = new PipelineWait(1000, 20000);
+        int f = 0;
+        bool on = true;
+        while (on && f < 5000) on = w.Step(true, f++ * 16.0);
+        Assert.That(f, Is.EqualTo(1000), "the frame cap given, not the loading screen's");
+        Assert.That(w.Capped, Is.True);
+        var t = new PipelineWait(1000, 20000);
+        Assert.That(t.Step(true, PipelineWait.CapMs + 1), Is.True, "past the loading screen's time cap");
+        Assert.That(t.Step(true, 20000), Is.False);
+        Assert.That(t.Capped, Is.True);
+    }
 }
