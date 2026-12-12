@@ -220,6 +220,9 @@ public class ResendOverSocketTests {
         await s2.WriteAsync(srv2.Frame(Inbound.FinalizeReconnect, w => { w.WriteInt(0); w.WriteInt(2); }));   // the server got packets 1 and 2
         var ops = new List<(ushort op, byte[] body)>();
         await WaitFor(() => !t.Reconnection.IsReconnecting);
+        // the reconnect result and the retransmit request are two frames: the reconnect is over after the first, so a send made now can
+        // go out ahead of the retransmit. Wait for the retransmit itself (it ends with FinalizeReconnect) before sending the marker.
+        do { f = await ReadFrame(s2, srv2).WaitAsync(TimeSpan.FromSeconds(5)); ops.Add(f); } while (f.op != (ushort) Outbound.FinalizeReconnect);
         await t.SendAsync(new RequestQuit(23));
         do { f = await ReadFrame(s2, srv2).WaitAsync(TimeSpan.FromSeconds(5)); ops.Add(f); } while (!(f.op == (ushort) Outbound.RequestQuit && f.body[0] == 23));
         int unk = ops.FindIndex(o => o.op == (ushort) Outbound.ReconnectUnk);
