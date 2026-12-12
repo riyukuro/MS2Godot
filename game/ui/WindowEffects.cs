@@ -17,6 +17,9 @@ namespace Ms2Godot.Ui;
 /// preview can play (the tails' links and end effects, the glide rows' idle effects) is nif parts only; the other part
 /// kinds (sound, light, swoosh and the rest) are not made in a window. Nothing is out of view: the window has no field
 /// camera actor. A looping part stays until <see cref="FadeOut"/>.
+/// A part's onGround is set on its root as on the field's (CNifEffect::vfunc_3, nifeffectparam.cpp:715; the snap on each
+/// frame, EffectNode::UpdateWorldData, effectservice.cpp:971-983): the cast runs in the view's own world, which has no
+/// colliders, so such a root stays where it was placed.
 /// </summary>
 public sealed partial class WindowEffects : Node3D, ITailEffects
 {
@@ -119,17 +122,20 @@ public sealed partial class WindowEffects : Node3D, ITailEffects
                 // AttachToOwnerNode (nifeffectparam.cpp:1044): in the world at the actor's node, not following it
                 fx.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
                 fx.Transform = GlobalTransform.AffineInverse() * CombatLayer.ActorPlace(part, actor);
+                if (part.OnGround) fx.PlaceOnGround(fx.Transform, this);
                 AddChild(fx);
             }
             else if (actor != null)
             {
                 fx.FileSpace = hung.OwnTransform ? ModelBuilder.ToGodot(at.Compose(local)) : Transform3D.Identity;
                 fx.Transform = hung.Place;
+                if (part.OnGround) fx.PlaceOnGround(hung.Place, hung.Host);
                 hung.Host.AddChild(fx);
             }
             else
             {
                 fx.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
+                if (part.OnGround) fx.PlaceOnGround(Transform3D.Identity, this);
                 AddChild(fx);
             }
             (nodes ??= new()).Add(fx);

@@ -311,7 +311,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
     }
 
     Node3D ITailEffects.LinkRoot => this;
-    int ITailEffects.SpawnOn(string effect, Node3D actor, int casterKind) => SpawnOn(effect, actor, casterKind);
+    /// <summary><see cref="ITailEffects.SpawnOn"/>: the kept effect with no other request field.</summary>
+    public int SpawnOn(string effect, Node3D actor, int casterKind) => SpawnOn(effect, actor, casterKind, noCull: false);
 
     static readonly Xform Identity = new(new Vec3(0, 0, 0), new double[] { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, 1);
 

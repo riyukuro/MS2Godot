@@ -12,7 +12,7 @@ public interface ITailEffects
     /// <summary>GetLeastLoadedRoot: the node a link's node goes under.</summary>
     Node3D LinkRoot { get; }
     /// <summary>FUN_1411a49c0 with the link's node as the actor: the kept effect's handle, 0 when nothing spawned.</summary>
-    int SpawnOn(string effect, Node3D actor, int casterKind);
+    public int SpawnOn(string effect, Node3D actor, int casterKind);
     void SetVisible(int handle, bool visible);
     void FadeOut(int handle, float seconds);
     /// <summary>InsertEffect at a place, owned by nothing.</summary>

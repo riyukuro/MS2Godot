@@ -111,6 +111,7 @@ public partial class HudScene
         unwatchMapleSurvivalParty = null;
         unwatchMapleSurvival?.Invoke();
         unwatchMapleSurvival = null;
+        unwatchMapleSurvivalBuyBundle?.Invoke();   // the session's bundle slot outlives the HUD
         UnwatchSurvivalGame();           // already run by the lobby's unwatch above; named here so the teardown reaches it plainly
     }
 

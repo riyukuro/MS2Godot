@@ -84,7 +84,8 @@ public sealed partial class AvatarView
         {
             // the PC ctor makes the tail object only when the default row is there (pc.cpp:734-737)
             if (tails.Find(AvatarSkinPreview.DefaultTail) is not { } row) return;
-            tailLinks = new PcTails(EffectLayer(), Caster.CasterMyPc, TailEffectTable.Empty);
+            // kind 0: a link's request leaves the kind at 0, only the actor is the owner (taileffectobject.cpp:177-182)
+            tailLinks = new PcTails(EffectLayer(), Caster.CasterSystem, TailEffectTable.Empty);
             tail = new TailEffectChain(tailLinks, row);
         }
         tail.SetCount(AvatarSkinPreview.TailLinks);
@@ -107,7 +108,8 @@ public sealed partial class AvatarView
         PortraitView.OwnLights(m.Visual, PortraitView.ModelViewLightDir);
         m.PlaySequence("Idle_A");
         var fx = EffectLayer();
-        m.LoopFx.Start(m.Data.LoopEffect, fx, path => fx.SpawnOn(path, m.Visual, Caster.CasterMyPc), h => fx.FadeOut(h, 0));
+        // kind 0: AvatarRidee::vfunc_12 plays the loopEffect with kind 0 and the ridee as the actor (avatarpc.cpp:1365-1371)
+        m.LoopFx.Start(m.Data.LoopEffect, fx, path => fx.SpawnOn(path, m.Visual, Caster.CasterSystem), h => fx.FadeOut(h, 0));
         Turn();   // the mount at the avatar's place and turn (ShowRidee's SetPosition / SetDirection)
         ApplyRider();
     }
@@ -128,7 +130,8 @@ public sealed partial class AvatarView
         if (row == null) { PlayIdle(); return; }
         anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
         if (string.IsNullOrEmpty(row.AniIdle) || PlaySequence(row.AniIdle, true) == null) PlayIdle();
-        if (!string.IsNullOrEmpty(row.EffectIdle)) glideEffect = EffectLayer().SpawnOn(row.EffectIdle, copy, Caster.CasterMyPc);
+        // kind 0: StateGlide's idle effect request sets kind 0, the owner as the actor (stateglide.cpp:144-149)
+        if (!string.IsNullOrEmpty(row.EffectIdle)) glideEffect = EffectLayer().SpawnOn(row.EffectIdle, copy, Caster.CasterSystem);
     }
 
     void StopGlideEffect()
