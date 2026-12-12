@@ -22,7 +22,7 @@ public partial class NTooltip : Control
         owner.MouseEntered += () =>
         {
             int mine = ++pending;
-            owner.GetTree().CreateTimer(onDelay / 1000.0, ignoreTimeScale: true).Timeout += () => { if (mine == pending && owner.IsVisibleInTree()) Show(owner, text(), offDelay, offset); };
+            TreeTimers.After(owner.GetTree(), onDelay / 1000.0, () => { if (mine == pending && owner.IsVisibleInTree()) Show(owner, text(), offDelay, offset); }, ignoreTimeScale: true);
         };
         owner.MouseExited += () => { pending++; shared?.Hide(); };
     }

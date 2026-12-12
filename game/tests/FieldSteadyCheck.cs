@@ -30,17 +30,25 @@ namespace Ms2Godot.Tests;
 /// one step down of 6 at a GC; 6 wide over a dozen runs), and a 150-frame floor can land anywhere in it, so that
 /// field's budget is 6; a field with no npcs keeps 0. A leak of one object a frame is ~+450 (one every 10 frames ~+45);
 /// slower than about one per 70 frames passes the npc field's 6.
+/// --mobs id[xN],... adds server npcs that walk and cast their skills (FieldSteadyCheck.Mobs: --cast-every N frames, default
+/// 120; --mob-mode walk|cast|both). Their casts play effects that live a few seconds, so the peak holds those; with npcs the
+/// casts stop for the last 300 frames and the end, not the peak, is held to the budget, beside the floor. --run N samples N
+/// frames (default 600); --census 1 prints the growth of the tree's nodes (class, script, parent) and of the tracked wrappers by
+/// type, --census 2 the wrappers only (both are slow and add wrappers of their own: for finding a leak, not for the verdict).
 /// Quits with 0 when all three stay within, else 1; 2 when the field does not load in time.
 /// </summary>
 public partial class FieldSteadyCheck : Node
 {
-    const int Settle = 60, Run = 600, Every = 30, LoadFrames = 60 * 300;
+    const int Settle = 60, Every = 30, LoadFrames = 60 * 300;
+    int Run = 600;
     const int Tail = 150;
     /// <summary>The fewest seconds after the load before the first sample: a field adds a few objects in its first second
     /// (+4 on 02020120_bf), and without --fixed-fps the 60 settle frames can pass in a fraction of that.</summary>
     const double MinWarm = 5;
     int frames, loadedAt = -1, slack = 60;
     long objectGrowth = -1;
+    bool census, censusLight;
+    System.Collections.Generic.Dictionary<string, int> startCensus;
     double warm;   // seconds of the warm-up still to wait (frame time, so it holds without --fixed-fps too)
     long[] start, peak;
     long headFloor = long.MaxValue, floor = long.MaxValue;   // the fewest objects over the first and the last Tail frames
@@ -52,6 +60,11 @@ public partial class FieldSteadyCheck : Node
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "--object-growth") objectGrowth = long.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+            if (args[i] == "--run") Run = int.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+            if (args[i] == "--census") { census = args[i + 1] != "0"; censusLight = args[i + 1] == "2"; }
+            if (args[i] == "--mobs") mobsArg = args[i + 1];
+            if (args[i] == "--mob-mode") mobMode = args[i + 1];
+            if (args[i] == "--cast-every") castEvery = int.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
             if (args[i] == "--slack") slack = int.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
         }
         // stay on the root across the scene change
@@ -71,34 +84,41 @@ public partial class FieldSteadyCheck : Node
         frames++;
         if (loadedAt < 0)
         {
-            if (Field.LoadComplete && GetTree().CurrentScene is Field f) { loadedAt = frames; warm = WarmUp(f); }
+            if (Field.LoadComplete && GetTree().CurrentScene is Field f) { loadedAt = frames; warm = WarmUp(f); if (!string.IsNullOrEmpty(mobsArg)) SpawnMobs(f); }
             else if (frames > LoadFrames) { GD.Print("field steady: FAIL the field did not load"); GetTree().Quit(2); }
             return;
         }
+        if (mobLayer != null) StepMobs();
+
         if (warm > 0)
         {
             warm -= delta;
+            if (MobsWarming()) warm = Math.Max(warm, MobDrain);
             if (warm <= 0) loadedAt = frames;
             return;
         }
         int n = frames - loadedAt - Settle;
         if (n < 0) return;
+        mobsQuiet = n > Run - MobQuiet;
         long objects = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);   // every frame: a floor sees each phase of a cycle
         if (n < Tail) headFloor = Math.Min(headFloor, objects);
         if (n > Run - Tail) floor = Math.Min(floor, objects);
         if (n % Every != 0) return;
         var now = Counts();
-        if (start == null) { start = now; peak = (long[])now.Clone(); return; }
+        if (start == null) { start = now; peak = (long[])now.Clone(); if (census) startCensus = Census(); return; }
         for (int i = 0; i < now.Length; i++) peak[i] = Math.Max(peak[i], now[i]);
         if (n < Run) return;
         string[] names = { "objects", "object wrappers", "other wrappers" };
         bool ok = true;
         for (int i = 0; i < names.Length; i++)
         {
-            long grew = peak[i] - start[i];
+            // with server npcs the end, after their casts stopped (MobQuiet), not the peak, which holds the live effects
+            long grew = (mobList.Count > 0 ? now[i] : peak[i]) - start[i];
             GD.Print($"field steady: {names[i]} start {start[i]} peak {peak[i]} end {now[i]} (+{grew} in {Run} frames)");
             if (grew > slack) ok = false;
         }
+        if (census) PrintCensusGrowth(startCensus, Census());
+        PrintMobCasts();
         long kept = floor - headFloor;
         GD.Print($"field steady: objects floor over the first {Tail} frames {headFloor}, over the last {floor} ({kept:+0;-0;+0})");
         if (objectGrowth >= 0 && kept > objectGrowth) ok = false;
@@ -114,6 +134,50 @@ public partial class FieldSteadyCheck : Node
         double s = Math.Max(MinWarm, ((double)m.IntervalMs + m.RandomMs + m.ShowTimeMs) / 1000 + 1);
         GD.Print($"field steady: {e.MonologueNpcs} npcs with balloons, monologue warm-up {s:0.#} s");
         return s;
+    }
+
+    /// <summary>Nodes in the tree by class, script and parent name, and the live tracked wrappers by type.</summary>
+    System.Collections.Generic.Dictionary<string, int> Census()
+    {
+        var d = new System.Collections.Generic.Dictionary<string, int>();
+        void Walk(Node n, int depth)
+        {
+            string parent = n.GetParent()?.Name.ToString() ?? "";
+            parent = System.Text.RegularExpressions.Regex.Replace(parent, "[0-9@]+", "#");
+            string key = "node " + n.GetClass() + "/" + (n.GetScript().Obj as Script)?.ResourcePath + " under " + parent;
+            d.TryGetValue(key, out int c); d[key] = c + 1;
+            for (int i = 0; i < n.GetChildCount(); i++) Walk(n.GetChild(i), depth + 1);
+        }
+        if (!censusLight) Walk(GetTree().Root, 0);
+        var tracker = typeof(GodotObject).Assembly.GetType("Godot.DisposablesTracker");
+        const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        foreach (var prop in new[] { "GodotObjectInstances", "OtherInstances" })
+        {
+            if (tracker?.GetProperty(prop, F)?.GetValue(null) is not System.Collections.IDictionary dict) continue;
+            foreach (System.Collections.DictionaryEntry e in dict)
+            {
+                var wr = e.Key; var args = new object[1];
+                var m = wr.GetType().GetMethod("TryGetTarget");
+                string key = prop + " ";
+                if (m != null && (bool)m.Invoke(wr, args) && args[0] != null)
+                {
+                    key += args[0].GetType().Name;
+                    if (args[0] is GodotObject g && !IsInstanceValid(g)) key += " (freed)";
+                }
+                else key += "(collected)";
+                d.TryGetValue(key, out int c); d[key] = c + 1;
+            }
+        }
+        return d;
+    }
+
+    static void PrintCensusGrowth(System.Collections.Generic.Dictionary<string, int> a, System.Collections.Generic.Dictionary<string, int> b)
+    {
+        var keys = new System.Collections.Generic.HashSet<string>(a.Keys); keys.UnionWith(b.Keys);
+        var rows = new System.Collections.Generic.List<(int, string)>();
+        foreach (var k in keys) { a.TryGetValue(k, out int x); b.TryGetValue(k, out int y); if (x != y) rows.Add((y - x, $"{k}: {x} -> {y}")); }
+        rows.Sort((p, q) => Math.Abs(q.Item1).CompareTo(Math.Abs(p.Item1)));
+        for (int i = 0; i < Math.Min(40, rows.Count); i++) GD.Print($"field steady: census {rows[i].Item2}");
     }
 
     /// <summary>ObjectCount and the entry counts of DisposablesTracker's GodotObjectInstances and OtherInstances (internal, read by

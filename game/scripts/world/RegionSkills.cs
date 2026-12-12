@@ -391,7 +391,7 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
             if (!IsInstanceValid(n)) continue;
             if (n is ScreenMaskEffectNode mask) { mask.RequestEnd(); continue; }   // the post effect ends by its own fade out
             if (seconds <= 0) { n.QueueFree(); continue; }
-            GetTree().CreateTimer(seconds).Timeout += () => { if (IsInstanceValid(n)) n.QueueFree(); };
+            TreeTimers.After(GetTree(), seconds, () => { if (IsInstanceValid(n)) n.QueueFree(); });
         }
     }
 
@@ -616,7 +616,8 @@ public partial class RegionSkills : Node3D, IRegionSkillEffects, ITailEffects
                 ObjectsSpawned++;
                 if (sc == null) { Spawned++; continue; }
             }
-            var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Name = "RegionSkill_" + seed, Delay = part.StartDelay };
+            var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Delay = part.StartDelay };
+            using (var fxName = new StringName("RegionSkill_" + seed)) fx.Name = fxName;
             fx.Bird = Ms2.Formats.World.BirdMovement.For(part);   // the part's lerp (nifeffectparam.cpp:693-702)
             if (actor != null && part.AttachKind == 0)
             {

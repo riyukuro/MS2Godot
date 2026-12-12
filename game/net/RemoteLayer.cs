@@ -479,6 +479,8 @@ public sealed partial class RemoteLayer : Node3D
     internal Func<uint> HitSoundRand => npcs.HitSoundRand;
     /// <summary>The field's npcs, dead or not.</summary>
     public IEnumerable<World.FieldNpcs.Placed> Npcs => npcs.All;
+    /// <summary>The id of npc <paramref name="id"/>'s first model sequence whose name <paramref name="pick"/> takes, -1 when there is none.</summary>
+    public int NpcSequenceId(int id, Func<string, bool> pick) => npcs.SequenceId(id, pick);
     public bool NpcDead(int objectId) => npcs.IsDead(objectId);
     /// <summary>Another PC's PCBase IsDead (its state set); false without the PC.</summary>
     public bool PcDead(int objectId) => users.TryGetValue(objectId, out var r) && (r.Pc?.States.Dead ?? false);

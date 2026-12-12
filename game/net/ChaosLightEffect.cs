@@ -20,6 +20,7 @@ namespace Ms2Godot.Net;
 public sealed partial class ChaosLightEffect : Node3D
 {
     public static int Made;
+    static readonly StringName NodeName = "ChaosLight";
     readonly ChaosLightRun run = new();
     readonly List<ChaosLayers.Layer> layers = new();
     Node3D owner;
@@ -35,7 +36,7 @@ public sealed partial class ChaosLightEffect : Node3D
     public static ChaosLightEffect Make(EffectPart part, Node3D actor)
     {
         if (part.ChaosLight == null || actor == null) return null;
-        var fx = new ChaosLightEffect { Name = "ChaosLight", owner = actor };
+        var fx = ScriptKeep.Hold(new ChaosLightEffect { Name = NodeName, owner = actor });
         if (fx.run.Begin(part.ChaosLight, part.StartDelay, part.Duration, part.Loop, CameraShakes.Now)) fx.AddLayers();
         Made++;
         return fx;
@@ -130,7 +131,10 @@ public static class ChaosLayers
     {
         if (!entries.TryGetValue(mesh, out var list))
         {
-            var own = mesh.GetParent()?.GetNodeOrNull<MeshInstance3D>(mesh.Name + "_glow");
+            // the name and path are tracked wrappers made per call: disposed here, not left to the GC
+            using var name = mesh.Name;
+            using var path = new NodePath(name + "_glow");
+            var own = mesh.GetParent()?.GetNodeOrNull<MeshInstance3D>(path);
             entries[mesh] = list = new List<Layer>(2) { new Layer { Id = -1, Mesh = mesh, IsBase = true, Glow = own, OwnGlow = own != null } };
         }
         var layer = new Layer { Id = id, Mesh = mesh, Values = values };
@@ -194,8 +198,11 @@ public static class ChaosLayers
     {
         if (b.ChaosGlow == chaos) return;
         b.ChaosGlow = chaos;
-        if (chaos && b.Glow == null && b.Mesh.HasMeta(GlowSource) && b.Mesh.GetMeta(GlowSource).As<ChaosGlowSource>() is { } source)
-            b.Glow = source.Twin(b.Mesh);
+        if (chaos && b.Glow == null && b.Mesh.HasMeta(GlowSource))
+        {
+            using var meta = b.Mesh.GetMeta(GlowSource);
+            if (meta.As<ChaosGlowSource>() is { } source) b.Glow = source.Twin(b.Mesh);
+        }
         if (b.Glow == null || !GodotObject.IsInstanceValid(b.Glow)) return;
         GlowSwitches++;
         if (b.OwnGlow) ((ShaderMaterial)b.Glow.MaterialOverride).SetShaderParameter(ShaderParam.ChaosGlow, chaos);

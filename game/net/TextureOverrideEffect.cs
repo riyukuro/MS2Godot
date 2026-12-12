@@ -27,6 +27,7 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class TextureOverrideEffect : Node3D
 {
+    static readonly StringName NodeName = "TextureOverride";
     public static int Made;
     static readonly List<TextureOverrideEffect> Active = new();
     struct Swap { public MeshInstance3D Mesh; public int Surface; public Material Before; public ShaderMaterial Mine; }
@@ -43,11 +44,11 @@ public sealed partial class TextureOverrideEffect : Node3D
         if (!EffectTextureOverride.Makes(part, actor != null)) return null;
         Texture2D tex = null;
         if (builder != null && EffectTextureOverride.Resolve(part.OverrideTexture) is { } at) tex = builder.TextureEntry(at.Archive, at.Entry);
-        var fx = new TextureOverrideEffect
+        var fx = ScriptKeep.Hold(new TextureOverrideEffect
         {
-            Name = "TextureOverride", owner = actor, texture = tex,
+            Name = NodeName, owner = actor, texture = tex,
             wait = part.StartDelay, left = part.Loop ? double.PositiveInfinity : part.Duration,
-        };
+        });
         Made++;
         return fx;
     }

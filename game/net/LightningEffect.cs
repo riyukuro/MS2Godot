@@ -27,6 +27,7 @@ public sealed class LightningPoints
 /// </summary>
 public sealed partial class LightningEffect : MeshInstance3D
 {
+    static readonly StringName NodeName = "Lightning";
     readonly LightningPath path;
     readonly LightningPoints points;
     // one surface of LightningPath.MaxRow edge pairs with fixed triangles; each update rewrites the pairs in place
@@ -48,7 +49,7 @@ public sealed partial class LightningEffect : MeshInstance3D
     LightningEffect(LightningPath path, LightningPoints points, Material[][] materials, float delay, float life)
     {
         this.path = path; this.points = points; this.materials = materials; this.delay = delay; this.life = life;
-        Name = "Lightning";
+        Name = NodeName;
         TopLevel = true;
         const int n = LightningPath.MaxRow;
         var at = new Vector3[n * 2];
@@ -101,7 +102,7 @@ public sealed partial class LightningEffect : MeshInstance3D
                     p.AlphaMode, 1f);
         }
         Made++;
-        return new LightningEffect(path, points, mats, part.StartDelay, part.Loop ? float.MaxValue : part.Duration);
+        return ScriptKeep.Hold(new LightningEffect(path, points, mats, part.StartDelay, part.Loop ? float.MaxValue : part.Duration));
     }
 
     public override void _Process(double delta)

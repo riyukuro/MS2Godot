@@ -244,7 +244,7 @@ public partial class HudScene
     {
         if (questDispatchArmed || questDispatch is not { Pending: true } || !IsInsideTree()) return;
         questDispatchArmed = true;
-        GetTree().CreateTimer(1.0).Timeout += QuestDispatchTick;
+        TreeTimers.After(GetTree(), 1.0, QuestDispatchTick);
     }
 
     void QuestDispatchTick()

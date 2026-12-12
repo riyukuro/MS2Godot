@@ -20,6 +20,7 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class SwooshEffect : MeshInstance3D
 {
+    static readonly StringName NodeName = "Swoosh";
     readonly SwooshTrail trail;
     readonly EffectStripParam param;
     readonly Node3D actor;
@@ -42,7 +43,7 @@ public sealed partial class SwooshEffect : MeshInstance3D
     SwooshEffect(EffectStripParam param, SwooshTrail trail, Node3D actor, Material material, float delay, float life)
     {
         this.param = param; this.trail = trail; this.actor = actor; this.material = material; this.delay = delay; this.life = life;
-        Name = "Swoosh";
+        Name = NodeName;
         TopLevel = true;
         Mesh = mesh;
         CastShadow = ShadowCastingSetting.Off;
@@ -77,7 +78,7 @@ public sealed partial class SwooshEffect : MeshInstance3D
         else mat = MaterialFor(mb.TextureEntry(CombatLayer.EffectArchive, EffectStripParam.TextureEntry(p.TexturePath)), p.AlphaMode, 1f);
         float life = part.Loop ? float.MaxValue : part.Duration;
         Made++;
-        return new SwooshEffect(p, new SwooshTrail(segments, curve, interval), actor, mat, part.StartDelay, life);
+        return ScriptKeep.Hold(new SwooshEffect(p, new SwooshTrail(segments, curve, interval), actor, mat, part.StartDelay, life));
     }
 
     /// <summary>The graphic option's effect step (CEffectService m_unk_188, FUN_1411a8880 clamps it to 1..3; 3 from the service's
