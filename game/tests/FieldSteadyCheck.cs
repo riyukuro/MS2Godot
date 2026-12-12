@@ -100,6 +100,7 @@ public partial class FieldSteadyCheck : Node
         int n = frames - loadedAt - Settle;
         if (n < 0) return;
         mobsQuiet = n > Run - MobQuiet;
+        bool draining = MobsDraining(delta);
         long objects = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);   // every frame: a floor sees each phase of a cycle
         if (n < Tail) headFloor = Math.Min(headFloor, objects);
         if (n > Run - Tail) floor = Math.Min(floor, objects);
@@ -107,14 +108,14 @@ public partial class FieldSteadyCheck : Node
         var now = Counts();
         if (start == null) { start = now; peak = (long[])now.Clone(); if (census) startCensus = Census(); return; }
         for (int i = 0; i < now.Length; i++) peak[i] = Math.Max(peak[i], now[i]);
-        if (n < Run) return;
+        if (n < Run || draining) return;
         string[] names = { "objects", "object wrappers", "other wrappers" };
         bool ok = true;
         for (int i = 0; i < names.Length; i++)
         {
             // with server npcs the end, after their casts stopped (MobQuiet), not the peak, which holds the live effects
             long grew = (mobList.Count > 0 ? now[i] : peak[i]) - start[i];
-            GD.Print($"field steady: {names[i]} start {start[i]} peak {peak[i]} end {now[i]} (+{grew} in {Run} frames)");
+            GD.Print($"field steady: {names[i]} start {start[i]} peak {peak[i]} end {now[i]} (+{grew} in {n} frames)");
             if (grew > slack) ok = false;
         }
         if (census) PrintCensusGrowth(startCensus, Census());

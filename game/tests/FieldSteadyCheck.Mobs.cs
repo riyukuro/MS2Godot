@@ -35,9 +35,14 @@ public partial class FieldSteadyCheck
     readonly List<Mob> mobList = new();
     readonly HashSet<(int, int)> castOnce = new(), mobSkills = new();
     bool mobsQuiet;
-    /// <summary>The frames at the end of the run with no casts, so the last sample and the last floor see the field after the
-    /// effects ended (the longest the boss rows play is under 4 s).</summary>
+    /// <summary>The frames at the end of the run with no casts (the run's end waits for <see cref="MobQuietSeconds"/> too).</summary>
     const int MobQuiet = 300;
+    /// <summary>The seconds of frame time with no casts before the end sample, so the last sample and the last floor see the
+    /// field after the effects ended, whatever the frame rate: the longest a boss row's effect plays is Eff_BlueLuke_Attack_D
+    /// (the Rook's 50003030/31/35/36), whose last Fire part starts at 7.6 s and plays 2.6 s, so it ends 10.2 s after the cast;
+    /// the parts outlive the skill state (RegionSkills.ReleaseFromState, effectservice.cpp:1510-1528). Plus the cast's motion.</summary>
+    const double MobQuietSeconds = 12;
+    double mobQuietFor;
     /// <summary>The seconds the warm-up holds after the last first cast: its effects end.</summary>
     const double MobDrain = 4;
     // the frame a cast was sent in, read in the next frame (the process time Performance reports is the last frame's)
@@ -131,13 +136,21 @@ public partial class FieldSteadyCheck
         }
     }
 
+    /// <summary>Counts the casts' quiet frame time; true while it is shorter than <see cref="MobQuietSeconds"/> with server npcs
+    /// (the run's end waits).</summary>
+    bool MobsDraining(double delta)
+    {
+        if (mobsQuiet) mobQuietFor += delta;
+        return mobList.Count > 0 && mobQuietFor < MobQuietSeconds;
+    }
+
     /// <summary>A server npc's skill not yet cast once: the warm-up holds.</summary>
     bool MobsWarming() => mobList.Count > 0 && mobMode != "walk" && castOnce.Count < mobSkills.Count;
 
     void PrintMobCasts()
     {
         if (mobList.Count == 0) return;
-        GD.Print($"field steady: casts first {firstCount} worst {firstWorst:0.0} ms mean {(firstCount == 0 ? 0 : firstSum / firstCount):0.0} ms, again {againCount} worst {againWorst:0.0} ms mean {(againCount == 0 ? 0 : againSum / againCount):0.0} ms");
+        GD.Print($"field steady: casts first {firstCount} worst {firstWorst:0.0} ms mean {(firstCount == 0 ? 0 : firstSum / firstCount):0.0} ms, again {againCount} worst {againWorst:0.0} ms mean {(againCount == 0 ? 0 : againSum / againCount):0.0} ms, then {mobQuietFor:0.0} s with no casts");
     }
 
     static System.Numerics.Vector3 Pos(Mob m) => m.Home + new System.Numerics.Vector3(MobRadius * MathF.Cos(m.Angle), MobRadius * MathF.Sin(m.Angle), 0);
