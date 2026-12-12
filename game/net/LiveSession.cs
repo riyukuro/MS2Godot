@@ -583,7 +583,7 @@ public partial class LiveSession : Node
                 // AdditionalCliList::Add (additionalcli_2.cpp:205-206): if the buff arrives before the field's layer
                 // and local player bind, keep it pending and attach on bind (AddHeldTails).
                 if (s.remote == null || P is not { } p) { s.ownTailsAgain = true; return; }
-                s.ownTails = s.remote.NewTails(Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+                s.ownTails = s.remote.NewTails();
                 s.ownTails.Set.SetVisible(p.Visual?.Visible ?? true);
                 p.BodyShownSet = on => s.ownTails?.Set.SetVisible(on);   // PC::vfunc_23's tail loop (pc.cpp:4647-4653)
             }

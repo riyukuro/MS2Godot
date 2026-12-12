@@ -32,26 +32,35 @@ public sealed class PcTails : ITailLinks
 {
     readonly RemoteLayer layer;
     readonly ITailEffects directFx;
-    readonly int casterKind;
     public readonly BuffTailSet Set;
+    /// <summary>The owner's visual of the last <see cref="Tick"/>: the PC the links' effects are for (the request's actor).</summary>
+    Node3D ownerVisual;
     readonly Dictionary<int, (Node3D Node, int Handle)> links = new();
     int nextLink = 1;
 
-    public PcTails(RemoteLayer layer, int casterKind, TailEffectTable table)
+    public PcTails(RemoteLayer layer, TailEffectTable table)
     {
         this.layer = layer;
-        this.casterKind = casterKind;
         Set = new BuffTailSet(this, table.Find);
     }
 
     /// <summary>Direct effect-service constructor: scene checks without a network layer, and a window avatar's links (no
     /// buff tails then, <see cref="Set"/> stays empty).</summary>
-    internal PcTails(ITailEffects fx, int casterKind, TailEffectTable table)
+    internal PcTails(ITailEffects fx, TailEffectTable table)
     {
         directFx = fx;
-        this.casterKind = casterKind;
         Set = new BuffTailSet(this, table.Find);
     }
+
+    /// <summary>
+    /// The kind every link and end effect is asked for: 0, the own PC's tails and another PC's alike. The link request
+    /// (CTailEffectObject::FUN_140acee90 @0x140acee90, taileffectobject.cpp:165-185) and the end effect's
+    /// (FUN_140acf570 @0x140acf570, :230-256) fill only the owner, the actor and the place; the effect target's kind keeps
+    /// the 0 the request starts with, as FUN_1411a49c0 / InsertEffect (effectservice.cpp:1252-1267) get it. So
+    /// EffectSkipMgr::IsOutOfView culls none of them (effectskipmgr.cpp:133-151), onlyCasterMyPC parts are skipped
+    /// (CEffectParam::vfunc_7, effectservice.cpp:245-259) and IsEffectTypeVisible (:2199-2206) hides none.
+    /// </summary>
+    public const int Kind = Ms2.Audio.SoundMusicEffectState.CasterSystem;
 
     /// <summary>The links alive now (for the checks).</summary>
     public int LinkNodes => links.Count;
@@ -65,6 +74,7 @@ public sealed class PcTails : ITailLinks
     public void Tick(Node3D visual, int objectId)
     {
         if (Set.Count == 0 || visual == null || !GodotObject.IsInstanceValid(visual) || !visual.IsInsideTree()) return;
+        ownerVisual = visual;
         var g = visual.GlobalPosition;
         // Godot (x, y, z) is the client's (x, -z, y) (FieldBuilder.ToGodotPoint); a turn about Godot +y is the client's about +z
         var owner = new TailOwner(objectId, new System.Numerics.Vector3(g.X, -g.Z, g.Y), visual.GlobalRotation.Y, visual.Scale.X);
@@ -78,13 +88,15 @@ public sealed class PcTails : ITailLinks
         var node = new Node3D { Name = "TailLink" };
         // CTailEffectObject::FUN_140acee90 @0x140acee90 (taileffectobject.cpp:165-225): bare NiNode under GetLeastLoadedRoot()
         node.SetMeta(EffectAttach.PlainNodeMeta, true);
+        // the request's actor is the owner PC (SetActor of the owner's object id, :177-180): its effects read the PC as their owner
+        if (ownerVisual != null && GodotObject.IsInstanceValid(ownerVisual)) EffectOwners.ActAs(node, ownerVisual);
         int h = 0;
         if (fx != null)
         {
             fx.LinkRoot.AddChild(node);
             // Place before SpawnOn so EffectSkipMgr::IsOutOfView @0x1411b86e0 and sound events see the link's position, not (0, 0, 0)
             node.GlobalTransform = new Transform3D(new Basis(Vector3.Up, turn).Scaled(new Vector3(scale, scale, scale)), new Vector3(at.X, at.Z, -at.Y));
-            h = fx.SpawnOn(effect, node, casterKind);
+            h = fx.SpawnOn(effect, node, Kind);
             if (h != 0 && !visible) fx.SetVisible(h, false);
         }
         links[id] = (node, h);
@@ -117,6 +129,6 @@ public sealed class PcTails : ITailLinks
     public void InsertAt(string effect, System.Numerics.Vector3 at, float scale)
     {
         if (string.IsNullOrEmpty(effect) || Fx is not { } fx) return;
-        fx.Insert(effect, new Xform(new Vec3(at.X, at.Y, at.Z), Xform.Identity.R, scale), true, 0, casterKind);
+        fx.Insert(effect, new Xform(new Vec3(at.X, at.Y, at.Z), Xform.Identity.R, scale), true, 0, Kind);
     }
 }

@@ -33,7 +33,7 @@ public sealed partial class RemoteLayer
         {
             if (Tails == null)
             {
-                Tails = layer.NewTails(Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
+                Tails = layer.NewTails();
                 Tails.Set.SetVisible(r.Visual.Visible);
             }
             Tails.Set.Add(additionalId, tailId, overlapCount);

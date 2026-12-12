@@ -85,7 +85,7 @@ public sealed partial class AvatarView
             // the PC ctor makes the tail object only when the default row is there (pc.cpp:734-737)
             if (tails.Find(AvatarSkinPreview.DefaultTail) is not { } row) return;
             // kind 0: a link's request leaves the kind at 0, only the actor is the owner (taileffectobject.cpp:177-182)
-            tailLinks = new PcTails(EffectLayer(), Caster.CasterSystem, TailEffectTable.Empty);
+            tailLinks = new PcTails(EffectLayer(), TailEffectTable.Empty);
             tail = new TailEffectChain(tailLinks, row);
         }
         tail.SetCount(AvatarSkinPreview.TailLinks);

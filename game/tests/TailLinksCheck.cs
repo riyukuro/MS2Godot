@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using Godot;
 using Ms2.Audio;
+using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
 using Ms2.Ui.Skills;
@@ -16,8 +17,10 @@ namespace Ms2Godot.Tests;
 /// CNifEffect::AttachToModelNode @0x14154bdd0, nifeffectparam.cpp:1079-1113):
 /// - every row in Table/tailEffect.xml with an effectPath spawns at least one EffectInstance on its bare TailLink node and
 ///   increments RegionSkills.Spawned;
-/// - a remote PC (CasterOtherPc) and viewer far from world origin (-900, -900, 3001 in client space; >3000 from origin)
+/// - a remote PC and viewer far from world origin (-900, -900, 3001 in client space; >3000 from origin)
 ///   with EffectSkipTable active spawns its tail EffectInstance without being culled at (0, 0, 0).
+/// - every link and end effect is asked for at kind 0 (<see cref="PcTails.Kind"/>), so a tail past effectOption's PC view
+///   distance from the viewer is still drawn, and the own tail link's effects read the own PC as their owner.
 /// Quits 0 when all hold, else 1.
 /// </summary>
 public partial class TailLinksCheck : Node3D
@@ -58,7 +61,7 @@ public partial class TailLinksCheck : Node3D
             if (string.IsNullOrEmpty(row.EffectPath)) continue;
             checkedRows++;
             int spawnedBefore = skills.Spawned;
-            var tails = new PcTails(skills, SoundMusicEffectState.CasterMyPc, table);
+            var tails = new PcTails(skills, table);
             tails.Set.Add((uint)(10000 + row.Id), row.Id, 1);
             tails.Set.Update(new TailOwner(1, new System.Numerics.Vector3(100, 200, 0), 0f, 1f));
             var linkNode = tails.LinkNode(1);
@@ -76,7 +79,7 @@ public partial class TailLinksCheck : Node3D
         skills.ViewerOf = () => farClient;
         int outBefore = skills.PartsOutOfView;
         int remoteRow = table.Find(1001) != null ? 1001 : 101;
-        var remoteTails = new PcTails(skills, SoundMusicEffectState.CasterOtherPc, table);
+        var remoteTails = new PcTails(skills, table);
         remoteTails.Set.Add(10300262, remoteRow, 2);
         remoteTails.Set.Update(new TailOwner(42, farClient, 0f, 1f));
         for (int linkId = 1; linkId <= 2; linkId++)
@@ -87,6 +90,35 @@ public partial class TailLinksCheck : Node3D
         }
         Check(skills.PartsOutOfView == outBefore, $"remote far tail culled: PartsOutOfView +{skills.PartsOutOfView - outBefore}");
         remoteTails.Set.Clear();
+
+        // 3. Kind 0: another PC's tail 4000 from the viewer (past effectOption's PC nif distance at every quality, 1500..3000)
+        // is drawn, as the own PC's is: the link request sets no kind (taileffectobject.cpp:177-182), and
+        // EffectSkipMgr::IsOutOfView never culls kind 0 (effectskipmgr.cpp:133-151)
+        var pcAt = new System.Numerics.Vector3(-900f, -900f, 0f);
+        skills.ViewerOf = () => pcAt + new System.Numerics.Vector3(4000f, 0f, 0f);
+        outBefore = skills.PartsOutOfView;
+        var farTails = new PcTails(skills, table);
+        farTails.Set.Add(10300262, remoteRow, 1);
+        farTails.Set.Update(new TailOwner(43, pcAt, 0f, 1f));
+        int farFx = CountEffectInstances(farTails.LinkNode(1));
+        Check(farFx > 0 && skills.PartsOutOfView == outBefore,
+            $"tail 4000 from the viewer: EffectInstances={farFx}, PartsOutOfView +{skills.PartsOutOfView - outBefore}");
+        farTails.Set.Clear();
+        skills.ViewerOf = null;
+
+        // 4. Every link and end effect is asked for at kind 0
+        var rec = new KindLog(skills);
+        var logged = new PcTails(rec, table);
+        logged.Set.Add(10300262, remoteRow, 2);
+        logged.Set.Update(new TailOwner(44, new System.Numerics.Vector3(100, 200, 0), 0f, 1f));
+        logged.Set.Clear();
+        var kinds = rec.Kinds;
+        rec.Free();
+        Check(kinds.Count >= 2 && kinds.TrueForAll(k => k == 0), $"tail request kinds: {string.Join(", ", kinds)}");
+
+        if (OS.GetEnvironment("MS2_TAIL_CACHE_MEASURE") == "1")
+            foreach (int kind in new[] { PcTails.Kind, SoundMusicEffectState.CasterMyPc, SoundMusicEffectState.CasterOtherPc, PcTails.Kind })
+                MeasureCache(packs, builder, table, kind);
 
         CheckOwnTailLifecycle(packs, builder);
 
@@ -128,6 +160,16 @@ public partial class TailLinksCheck : Node3D
         tickBuffs.Invoke(ls, null);
         Check(ls.OwnTails != null && ls.OwnTails.Set.Of(10300262)?.Count == 1 && ls.OwnTails.LinkNodes == 1,
             $"early buff at bind: OwnTails={ls.OwnTails != null}, count={ls.OwnTails?.Set.Of(10300262)?.Count}, links={ls.OwnTails?.LinkNodes}");
+        // the own tail link's effects are for the own PC (the request's actor, taileffectobject.cpp:180): the target is the own PC
+        var ownLink = ls.OwnTails?.LinkNode(1);
+        var instance = typeof(LiveSession).GetProperty("Instance")!;
+        instance.SetValue(null, ls);
+        bool linkMine = ownLink != null && EffectOwners.Of(PcTails.Kind, ownLink).TargetIsMyPc;
+        var bare = new Node3D();
+        bool bareMine = EffectOwners.Of(PcTails.Kind, bare).TargetIsMyPc;
+        bare.Free();
+        instance.SetValue(null, null);
+        Check(linkMine && !bareMine, $"own tail link owner: link={ownLink != null}, target mine={linkMine}, a bare node mine={bareMine}");
 
         // 3b. ClearAll() removes own tails so re-adding the same buff id takes the new overlap count
         list.ClearAll();
@@ -164,6 +206,57 @@ public partial class TailLinksCheck : Node3D
         Check(ls.OwnTails == null, "current field exit: OwnTails was not cleared");
         playerField.SetValue(ls, null);
         remoteField.SetValue(ls, null);
+    }
+
+    /// <summary>
+    /// MS2_TAIL_CACHE_MEASURE=1 (kinds 0 as a warm-up, then 1, 3, 0): every tail link, tail end and glide effect played at <paramref name="kind"/> on an empty model
+    /// cache, twice. Prints the models loaded (misses) and the ms of each pass (the first pass's are the load stalls), the
+    /// misses of the second (0 = every scene a hit) and the cache class of each loaded model.
+    /// </summary>
+    void MeasureCache(PackSet packs, ModelBuilder builder, TailEffectTable table, int kind)
+    {
+        var files = new SortedSet<string>(System.StringComparer.Ordinal);
+        foreach (var row in table.All) { if (row.EffectPath != "") files.Add(row.EffectPath); if (row.EndEffectPath != "") files.Add(row.EndEffectPath); }
+        foreach (var g in GlideDataTable.Shared(packs).Rows) { if (g.EffectIdle != "") files.Add(g.EffectIdle); if (g.EffectRun != "") files.Add(g.EffectRun); }
+        NifCache.Clear();
+        var layer = new RegionSkills(packs, builder);
+        AddChild(layer);
+        var actor = new Node3D { Name = "Glider" };
+        layer.AddChild(actor);
+        var line = new System.Text.StringBuilder();
+        for (int pass = 1; pass <= 2; pass++)
+        {
+            int before = NifCache.Count.Models, played = 0, outBefore = layer.PartsOutOfView;
+            double worst = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var f in files)
+            {
+                long t0 = sw.ElapsedTicks;
+                int h = layer.SpawnOn(f, actor, kind);
+                worst = System.Math.Max(worst, (sw.ElapsedTicks - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+                if (h != 0) { played++; layer.FadeOut(h, 0f); }
+            }
+            line.Append($" pass {pass}: files {files.Count}, played {played}, models loaded {NifCache.Count.Models - before}, parts out of view {layer.PartsOutOfView - outBefore}, {sw.Elapsed.TotalMilliseconds:F0} ms (worst {worst:F1} ms);");
+        }
+        var models = (Dictionary<(PackSet, string), NifCache.Entry>)typeof(NifCache).GetField("models", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null);
+        var classes = new SortedDictionary<NifCache.CacheClass, int>();
+        foreach (var e in models.Values) classes[e.Class] = classes.GetValueOrDefault(e.Class) + 1;
+        GD.Print($"tail links: cache at kind {kind}:{line} classes {string.Join(", ", System.Linq.Enumerable.Select(classes, c => $"{c.Key} {c.Value}"))}");
+        layer.QueueFree();
+    }
+
+    /// <summary>The field's effect service, logging the kind of each request.</summary>
+    sealed partial class KindLog : Node, ITailEffects
+    {
+        public KindLog() { }
+        readonly RegionSkills fx;
+        public readonly List<int> Kinds = new();
+        public KindLog(RegionSkills fx) { this.fx = fx; }
+        public Node3D LinkRoot => ((ITailEffects)fx).LinkRoot;
+        public int SpawnOn(string effect, Node3D actor, int casterKind) { Kinds.Add(casterKind); return fx.SpawnOn(effect, actor, casterKind); }
+        public void SetVisible(int handle, bool visible) => fx.SetVisible(handle, visible);
+        public void FadeOut(int handle, float seconds) => fx.FadeOut(handle, seconds);
+        public void Insert(string effect, Xform at, bool always, int randomIndex, int casterKind) { Kinds.Add(casterKind); fx.Insert(effect, at, always, randomIndex, casterKind); }
     }
 
     void Done()

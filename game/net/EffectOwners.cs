@@ -23,19 +23,34 @@ public static class EffectOwners
         if (visual != null) remoteBuffs.AddOrUpdate(visual, buffs);
     }
 
+    /// <summary>Nodes an effect is placed on for another node (a tail link for its PC, <see cref="ActAs"/>).</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node3D, Node3D> standIns = new();
+
+    /// <summary>The effects played on <paramref name="node"/> are for <paramref name="owner"/>: a tail link's node, whose
+    /// request names the owner PC as the actor (SetActor of the owner's object id, taileffectobject.cpp:177-180) while its effect hangs on
+    /// the link. <see cref="Of"/> reads the owner in its place. The table holds the nodes weakly.</summary>
+    public static void ActAs(Node3D node, Node3D owner)
+    {
+        if (node != null && owner != null) standIns.AddOrUpdate(node, owner);
+    }
+
     /// <summary>The owner of an effect of caster kind <paramref name="casterKind"/> (SoundMusicEffectState: 1 the own PC) on
-    /// <paramref name="actor"/> (null for one at a place): the own PC's gender and job code when it is the caster; the target
-    /// is the own PC when the actor is its body or its visual root, and then the own PC's sound pitch is the owner's; another
-    /// PC's sound pitch (<see cref="Register"/>) is the owner's for an actor that is its node.</summary>
+    /// <paramref name="actor"/> (null for one at a place; a node of <see cref="ActAs"/> reads as its owner): the target is the
+    /// own PC when the actor is its body or its visual root, and then the own PC's sound pitch is the owner's; another PC's
+    /// sound pitch (<see cref="Register"/>) is the owner's for an actor that is its node. The own PC's gender and job code
+    /// are the owner's when it is the caster or the actor: GetOwnerGender / GetOwnerJobCode read the bound owner, the
+    /// actor's object (noticemessageaccessors.cpp:28-46, :193-194), whatever the kind, so a kind 0 request on the own PC
+    /// (a tail link, the glide effect) tests them too.</summary>
     public static EffectOwner Of(int casterKind, Node3D actor)
     {
+        if (actor != null && standIns.TryGetValue(actor, out var stood)) actor = stood;
         var live = LiveSession.Instance;
         var me = live?.OwnPlayer;
         bool targetMine = actor != null && me != null && GodotObject.IsInstanceValid(me) && (actor == me || actor == me.Visual);
         // the sound parts' object code: the bound owner's (the actor's) GetSoundPitch (noticemessageaccessors.cpp:47-53)
         int pitch = targetMine ? live.OwnBuffList?.SoundPitch ?? 0
             : actor != null && remoteBuffs.TryGetValue(actor, out var theirs) ? theirs.SoundPitch : 0;
-        if (casterKind == EffectOwner.KindMyPc && live?.Me.User is { } u) return new EffectOwner(casterKind, u.Gender, u.JobCode, targetMine, SoundPitch: pitch);
+        if ((casterKind == EffectOwner.KindMyPc || targetMine) && live?.Me.User is { } u) return new EffectOwner(casterKind, u.Gender, u.JobCode, targetMine, SoundPitch: pitch);
         return EffectOwner.OfKind(casterKind, targetMine) with { SoundPitch = pitch };
     }
 }
