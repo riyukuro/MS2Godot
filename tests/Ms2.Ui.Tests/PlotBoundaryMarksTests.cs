@@ -178,6 +178,7 @@ public class PlotBoundaryMarksTests
         map.Plots.SetOwner(6, Block, "", Acct);
         marks.Show(map, Plot, 0);
         marks.Show(map, 6, 0);
+        Assert.That(marks.Groups, Is.EqualTo(new[] { Plot, 6 }));
         marks.Tick(map, At(5), 90f, Acct, Block, Inner, Outer);
         Assert.That((marks.Has(Plot), marks.Has(6)), Is.EqualTo((false, true)), "group 5 hidden, the walk broke before 6");
         marks.Tick(map, At(5), 90f, Acct, Block, Inner, Outer);

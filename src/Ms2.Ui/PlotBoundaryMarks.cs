@@ -49,6 +49,8 @@ public sealed class PlotBoundaryMarks
 
     public bool Has(int group) => records.ContainsKey(group);
     public int GroupCount => records.Count;
+    /// <summary>The groups with marks up, in group order.</summary>
+    public IEnumerable<int> Groups => records.Keys;
     public IReadOnlyList<Mark> MarksOf(int group) => records.TryGetValue(group, out var r) ? r.Marks : Array.Empty<Mark>();
 
     /// <summary>

@@ -4643,8 +4643,8 @@ public partial class LiveSession
                 var pcCell = live.OwnPoint is { } pcAt ? Ms2.Ui.CubeCell.Of(pcAt) : default;
                 GD.Print($"live: combat {step}: PLOTMARKS pc {live.OwnPoint} cell {pcCell} groups {marks?.GroupCount ?? -1}");
                 if (marks != null)
-                    for (int g = 0; g < 256; g++)
-                        if (marks.Has(g)) GD.Print($"live: combat {step}: PLOTMARKS group {g}: {string.Join("; ", marks.MarksOf(g))}");
+                    foreach (int g in marks.Groups)
+                        GD.Print($"live: combat {step}: PLOTMARKS group {g}: {string.Join("; ", marks.MarksOf(g))}");
                 Check($"{step}: the own plot marks are {(want ? "up" : "down")} (groups {marks?.GroupCount ?? -1})", marks != null && (marks.GroupCount > 0) == want);
                 Shot($"{(pm.Length > 1 ? pm[1] : "plotmarks")}.png");
                 continue;
