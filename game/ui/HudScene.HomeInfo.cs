@@ -31,7 +31,12 @@ public partial class HudScene
     {
         UnbindHomeInfo();
         Action<Net.LiveSession.HomeInfoRefresh> onRefresh = OnHomeInfoRefresh;
-        Action onBank = () => { WatchStorage(); OpenStore(); };
+        Action onBank = () =>
+        {
+            WatchStorage();
+            OpenStore();
+            if (StoreOpen && store is not ObjectStoreDialogController) store.SetHomeBank();   // GetStoreDialog(0x4e47)->FUN_141b10ba0(1)
+        };
         Action onOwnPc = OpenHomeInfoOnEntry;
         live.HomeInfoRefreshed += onRefresh;
         live.HomeBankOpened += onBank;

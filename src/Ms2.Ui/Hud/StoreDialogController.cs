@@ -71,6 +71,7 @@ public class StoreDialogController : UiController, IStoreSlotOwner
     public Action<string, int> ShowBox = (t, type) => MessageBoxQueue.ShowMessageBox(t, type, null, "");
 
     int pending;                 // m_198
+    bool homeBank;               // m_190
     string searchText = "";      // m_1a0
     object expandText, expandEffect;
     bool closing;
@@ -246,8 +247,58 @@ public class StoreDialogController : UiController, IStoreSlotOwner
         base.Close();
         pending = 0;
         searchText = "";
+        homeBank = false;
         expandText = expandEffect = null;
         Closed?.Invoke();
+    }
+
+    // ---- the close ask -----------------------------------------------------------------------------------------------
+
+    /// <summary>The close box's tag (vfunc_71, OnMessage :640).</summary>
+    public const string AskCloseTag = "askClose";
+    /// <summary>The close box's common texts: the bank, and the bank the home called (vfunc_71 :582-584).</summary>
+    public const int AskCloseText = 0x2ad, AskCloseHomeBankText = 0x2ae;
+
+    /// <summary>m_190: the bank was opened by the home's bank call.</summary>
+    public bool HomeBank => homeBank;
+
+    /// <summary>FUN_141b10ba0 (@0x141b10ba0, uistatuseventlistener.cpp:938-941): m_190 = 1; OnHomeBank calls it after it opens
+    /// the bank (scenestategame.cpp:6556-6558). The close (vfunc_67 :548) clears it.</summary>
+    public void SetHomeBank() => homeBank = true;
+
+    /// <summary>Whether this window's close asks first: UIStoreDialog overrides vfunc_71; the object store window
+    /// (UIObjectStoreDialog, a UIDialog, uiobjectstoredialog.h:13) keeps UIDialog's, which asks nothing.</summary>
+    protected virtual bool AsksBeforeClose => true;
+
+    /// <summary>
+    /// vfunc_71 (@0x141b0f2b0, uistatuseventlistener.cpp:578-588): when CanUse (@0x141b10af0, :924: no npc talk and the
+    /// dialog not closed) a type 1 box of common text 0x2ae (m_190 set) or 0x2ad, tag "askClose", and true; else false.
+    /// Its answer (OnMessage @0x141b0f7c0, :636-645): 0 closes the box and the dialog; any other answer closes the box.
+    /// </summary>
+    public bool AskClose()
+    {
+        if (!AsksBeforeClose || IsTalking?.Invoke() == true || IsClosed) return false;
+        var box = MessageBoxQueue.Create(1, Model?.Tables.Common(homeBank ? AskCloseHomeBankText : AskCloseText) ?? "", null, AskCloseTag);
+        box.Callback = (button, _) => { if (button == 0) Close(); return true; };
+        ShowData(box);
+        return true;
+    }
+
+    /// <summary>UIDialog::vfunc_69 (Esc, uidialog.cpp:637-643): vfunc_67 unless vfunc_71 took it.</summary>
+    public override void EscapeClose()
+    {
+        if (!AskClose()) Close();
+    }
+
+    /// <summary>UIDialog::vfunc_70 (the close button, uidialog.cpp:645-651): the same as Esc.</summary>
+    public override bool OnCallbackBeforeDialog(string name, object[] args)
+    {
+        if (string.Equals(name, "onCloseDialog", StringComparison.OrdinalIgnoreCase))
+        {
+            EscapeClose();
+            return true;
+        }
+        return base.OnCallbackBeforeDialog(name, args);
     }
 
     // ---- callbacks ---------------------------------------------------------------------------------------------------

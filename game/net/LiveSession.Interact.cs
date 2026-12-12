@@ -1309,11 +1309,13 @@ public partial class LiveSession
     }
 
     /// <summary>OnHomeBank (@0x141738290, scenestategame.cpp:6547-6563): with a local pc, its last bank call is the sent time,
-    /// the bank opens and the dialog's bank cooldown starts. STILL-OPEN: the store dialog's FUN_141b10ba0(1).</summary>
+    /// the store is reset (CStore::Reset, so the bank opens not ready and asks for its load), the bank opens and is marked the
+    /// home's (the HUD's FUN_141b10ba0(1), the close ask's text), and the dialog's bank cooldown starts.</summary>
     void OnHomeBank(HomeServiceUsed m)
     {
         if (m == null || selfObject < 0) return;
         HomeCooldowns.SetBank(m.Time);
+        Storage.Reset();
         HomeBankOpened?.Invoke();
         HomeInfoRefreshed?.Invoke(HomeInfoRefresh.BankCooldown);
     }

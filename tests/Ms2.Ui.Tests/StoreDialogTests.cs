@@ -267,6 +267,77 @@ public class StoreDialogTests
         Assert.That(w.Sent.Single(), Is.InstanceOf<StorageSortRequest>());
     }
 
+    // UIStoreDialog::vfunc_71 (@0x141b0f2b0): with no npc talk the close button and Esc ask first (type 1, tag askClose);
+    // answer 0 closes (OnMessage :636-645), any other answer keeps the bank.
+    [Test]
+    [GameData]
+    public void ABankClosedWithoutATalkAsksFirstAndOnlyAnswerZeroCloses()
+    {
+        var w = Rig();
+        w.C.IsTalking = () => false;
+        var host = Load(w.C, w.Model);
+        int closes = 0;
+        w.C.Closed += () => closes++;
+        w.Sent.Clear();
+        var ei = host.RT.GetClass("flash.external.ExternalInterface");
+        host.Invoke(ei, "call", host.Id, "onCloseDialog");
+        Assert.That(closes, Is.EqualTo(0), "the close button asks, it does not close");
+        var box = w.Boxes.Single();
+        Assert.That((box.Type, box.Extra, box.Msg), Is.EqualTo((1, StoreDialogController.AskCloseTag,
+            w.Model.Tables.Common(StoreDialogController.AskCloseText) ?? "")));
+        Assert.That(box.Callback(1, box), Is.True, "any other answer closes the box");
+        Assert.That(closes, Is.EqualTo(0));
+        Assert.That(w.Sent, Is.Empty);
+
+        Assert.That(w.C.EscapeKey(), Is.True, "Esc asks the same");
+        Assert.That((closes, w.Boxes.Count), Is.EqualTo((0, 2)));
+        box = w.Boxes.Last();
+        Assert.That(box.Extra, Is.EqualTo(StoreDialogController.AskCloseTag));
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That(closes, Is.EqualTo(1), "answer 0 closes the bank");
+        Assert.That(w.Sent.Single(), Is.InstanceOf<StorageSortRequest>());
+    }
+
+    [Test]
+    [GameData]
+    public void TheHomeBankAsksWithItsOwnTextUntilTheClose()
+    {
+        var w = Rig();
+        w.C.IsTalking = () => false;
+        Load(w.C, w.Model);
+        w.C.SetHomeBank();     // OnHomeBank's FUN_141b10ba0(1)
+        Assert.That(w.C.HomeBank, Is.True);
+        w.C.EscapeClose();
+        Assert.That(w.Boxes.Single().Msg, Is.EqualTo(w.Model.Tables.Common(StoreDialogController.AskCloseHomeBankText) ?? ""));
+        w.C.Close();
+        Assert.That(w.C.HomeBank, Is.False, "vfunc_67 clears m_190");
+    }
+
+    [Test]
+    [GameData]
+    public void ANpcTalkBankClosesWithoutAsking()
+    {
+        var w = Rig();
+        w.C.IsTalking = () => true;
+        var host = Load(w.C, w.Model);
+        int closes = 0;
+        w.C.Closed += () => closes++;
+        var ei = host.RT.GetClass("flash.external.ExternalInterface");
+        host.Invoke(ei, "call", host.Id, "onCloseDialog");
+        Assert.That(closes, Is.EqualTo(1), "CanUse is false while talking: vfunc_67 at once");
+        Assert.That(w.Boxes, Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void TheObjectStoreWindowNeverAsks()
+    {
+        var boxes = new List<MessageBoxData>();
+        var c = new ObjectStoreDialogController { ShowData = boxes.Add, IsTalking = () => false };
+        Assert.That(c.AskClose(), Is.False, "UIObjectStoreDialog is a UIDialog: its vfunc_71 is 0");
+        Assert.That(boxes, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void ARealStoreIsNotAskedForAgain()

@@ -186,8 +186,8 @@ public abstract class UiController
     public virtual bool Minimized => false;
 
     /// <summary>vfunc_69 (uidialog.cpp:637), the close the Esc key asks for: vfunc_67 unless vfunc_71 takes it (0 in UIDialog;
-    /// the skill book and the store, which override it, take Esc in the HUD's own key lines first). The group messenger
-    /// windows minimize instead.</summary>
+    /// the skill book, which overrides it, takes Esc in the HUD's own key lines first; the store's ask is
+    /// <see cref="Hud.StoreDialogController.AskClose"/>). The group messenger windows minimize instead.</summary>
     public virtual void EscapeClose() => Close();
 
     /// <summary>

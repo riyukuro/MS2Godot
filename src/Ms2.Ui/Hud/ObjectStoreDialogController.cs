@@ -48,6 +48,9 @@ public sealed class ObjectStoreDialogController : StoreDialogController
     }
     protected override string BagId => Bag;
 
+    /// <summary>UIDialog's vfunc_71: the close asks nothing.</summary>
+    protected override bool AsksBeforeClose => false;
+
     /// <summary>m_190: the store key (the cube's id).</summary>
     public string Key { get; private set; } = "";
     /// <summary>m_198: the cube's item.</summary>
