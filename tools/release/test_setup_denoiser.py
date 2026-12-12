@@ -4,11 +4,14 @@
 No network and no NVIDIA SDK: the "SDK" is a few dummy files served from a local folder through file:// URLs, with their
 own pin file, and a stand-in build.sh. CI never downloads the real SDK. Run: python3 tools/release/test_setup_denoiser.py
 """
+import functools
 import hashlib
+import http.server
 import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -28,7 +31,9 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-class SetupScript(unittest.TestCase):
+class Fixture(unittest.TestCase):
+    """A package-like folder, a served dummy "SDK" with its own pin file, and a card list."""
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="setup-denoiser-test-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -63,6 +68,8 @@ class SetupScript(unittest.TestCase):
         self.gpus = self.tmp / "gpus.txt"
         self.gpus.write_text("NVIDIA GeForce RTX 3060, 580.95.05\n")
 
+
+class SetupScript(Fixture):
     def run_script(self, *args, stdin="", gpus="default", extra_env=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("MS2_SETUP_")}
         env.update({
@@ -237,12 +244,81 @@ class RealPin(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("pwsh"), "PowerShell (pwsh) is not installed")
-class PowerShellScript(unittest.TestCase):
+class PowerShellScript(Fixture):
+    """The parts of setup-denoiser.ps1 that do not build: it parses, stops on the wrong card, asks for the licence, checks
+    every SHA-256 and uninstalls. (Its build step needs the Microsoft C++ tools and runs only on Windows.)"""
+
+    def setUp(self):
+        super().setUp()
+        shutil.copy(DEN / "setup-denoiser.ps1", self.setup / "setup-denoiser.ps1")
+        (self.game / "MS2Godot.exe").write_text("x")
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a, **k):
+                pass
+        handler = functools.partial(Quiet, directory=str(self.served))
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+
+    def run_ps(self, *args, stdin="", gpus="default"):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("MS2_SETUP_")}
+        env.update({"MS2_SETUP_BASE_URL": f"http://127.0.0.1:{self.httpd.server_address[1]}",
+                    "MS2_SETUP_DATA_DIR": str(self.data), "MS2_SETUP_SKIP_TOOLCHAIN_CHECK": "1"})
+        if gpus != "default":
+            self.gpus.write_text(gpus)
+        env["MS2_SETUP_GPU_LIST"] = str(self.gpus)
+        return subprocess.run(["pwsh", "-NoProfile", "-File", str(self.setup / "setup-denoiser.ps1"), "-GameDir", str(self.game),
+                               *args], input=stdin, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
+
     def test_parses(self):
         cmd = ("$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("
                f"'{DEN / 'setup-denoiser.ps1'}',[ref]$null,[ref]$e); if ($e) {{ $e | Out-String; exit 1 }}")
-        r = subprocess.run(["pwsh", "-NoProfile", "-Command", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
+        r = subprocess.run(["pwsh", "-NoProfile", "-Command", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                           timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_wrong_card_or_driver_stops_before_a_download(self):
+        for gpus, text in (("NVIDIA GeForce GTX 1080, 580.95\n", "no NVIDIA RTX card"),
+                           ("AMD Radeon RX 7800 XT, 24.1\n", "no NVIDIA RTX card"),
+                           ("NVIDIA GeForce RTX 3060, 570.12\n", "too old")):
+            with self.subTest(gpus=gpus):
+                r = self.run_ps(gpus=gpus)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(text, r.stderr)
+                self.assertFalse(self.data.exists())
+
+    def test_licence_refused(self):
+        for answer in ("no\n", "\n", "y\n"):
+            with self.subTest(answer=answer):
+                r = self.run_ps(stdin=answer)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("FAKE LICENCE TEXT", r.stdout)
+                self.assertIn("licence was not accepted", r.stderr)
+                self.assertFalse((self.data / "sdk" / "include" / "a.h").exists())
+
+    def test_sha_mismatch_stops(self):
+        (self.served / "include" / "a.h").write_bytes(b"// changed upstream\n")
+        r = self.run_ps("-AcceptNvidiaLicence")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("does not match the pinned value", r.stderr)
+        self.assertFalse((self.data / "sdk" / "include" / "a.h").exists())
+        self.assertFalse((self.game / "denoiser").exists())
+
+    def test_uninstall_removes_only_what_was_installed(self):
+        (self.game / "denoiser").mkdir()
+        for n in ("pt_denoiser.dll", "nvngx_dlssd.dll", "mine.txt"):
+            (self.game / "denoiser" / n).write_text("x")
+        self.data.mkdir()
+        (self.data / ".made-by-setup-denoiser").write_text("")
+        (self.data / "installed.txt").write_text("\n".join(str(self.game / "denoiser" / n)
+                                                          for n in ("pt_denoiser.dll", "nvngx_dlssd.dll")) + "\n")
+        r = self.run_ps("-Uninstall")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([p.name for p in (self.game / "denoiser").iterdir()], ["mine.txt"])
+        self.assertFalse(self.data.exists())
+        r = self.run_ps("-Uninstall")
+        self.assertIn("Nothing to remove", r.stdout)
 
 
 if __name__ == "__main__":
