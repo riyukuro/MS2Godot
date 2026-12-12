@@ -132,17 +132,19 @@ public static class FieldLights
     static bool lampsOn;
     static float lampDimShown;
     static readonly StringName lampTableName = "ms2_lamp_table", lampGridName = "ms2_lamp_grid", lampCellsName = "ms2_lamp_cells",
+        lampRestName = "ms2_lamp_rest",
         lampDimName = "ms2_lamp_dim";
 
     /// <summary>The raster lamp grid of the field's lamps and glowing objects the field's own lights leave
-    /// (<see cref="NightLamps.Free"/>): built before the field's draws, which then take no night lamp rows
-    /// (<see cref="FieldLightSet.LampsByGrid"/>). <paramref name="frozenAt"/>: a static entity's controllers' held time
+    /// (<see cref="NightLamps.Free"/>): built before the field's draws, which then take none of the night lamp rows of the
+    /// lamps it carries (<see cref="FieldLightSet.GridRows"/>). <paramref name="frozenAt"/>: a static entity's controllers' held time
     /// (FieldBuilder.FreezeAt).</summary>
     public static LampGrid LampsFor(FieldLightSet set, System.Collections.Generic.IReadOnlyList<NightLamps.Lamp> lamps, float frozenAt) =>
         LampGrid.Build(NightLamps.Free(set, lamps ?? Array.Empty<NightLamps.Lamp>()), frozenAt);
 
     /// <summary>Sets the raster's lamp lights to <paramref name="grid"/> (null or none: off), once per field after
-    /// <see cref="Add"/>: the lamp table (a column a lamp, two rows) and the grid as textures, the grid's place. Their
+    /// <see cref="Add"/>: the lamp table (a column a lamp, three rows), the grid and its cells' left-out light
+    /// (<see cref="LampGrid.Rest"/>, half floats) as textures, the grid's place. Their
     /// strength follows the night share (<see cref="SetDayNight"/>); per frame only a cycling lamp's texel, when it
     /// changed (<see cref="CycleLamps"/>).</summary>
     public static void SetLamps(LampGrid grid)
@@ -154,27 +156,42 @@ public static class FieldLights
         if (lampsOn)
         {
             int n = grid.Lights.Count;
-            var table = new float[n * 2 * 4];
+            var table = new float[n * 3 * 4];
             for (int i = 0; i < n; i++)
             {
                 var l = grid.Lights[i];
-                int a = i * 4, b = (n + i) * 4;
+                int a = i * 4, b = (n + i) * 4, v = (2 * n + i) * 4;
                 table[a] = (float)l.At.X; table[a + 1] = (float)l.At.Y; table[a + 2] = (float)l.At.Z; table[a + 3] = l.Range;
                 table[b] = l.R; table[b + 1] = l.G; table[b + 2] = l.B; table[b + 3] = l.Size;
+                table[v] = l.V0; table[v + 1] = l.Vx; table[v + 2] = l.Vy; table[v + 3] = l.Vz;
             }
             var bytes = new byte[table.Length * 4];
             Buffer.BlockCopy(table, 0, bytes, 0, bytes.Length);
-            lampTable = Image.CreateFromData(n, 2, false, Image.Format.Rgbaf, bytes);
+            lampTable = Image.CreateFromData(n, 3, false, Image.Format.Rgbaf, bytes);
             lampTableTexture = ImageTexture.CreateFromImage(lampTable);
             RenderingServer.GlobalShaderParameterSet(lampTableName, lampTableTexture);
             RenderingServer.GlobalShaderParameterSet(lampGridName,
-                ImageTexture.CreateFromImage(Image.CreateFromData(grid.Nx, grid.Nz, false, Image.Format.Rgba8, grid.Cells)));
+                ImageTexture.CreateFromImage(Image.CreateFromData(grid.Nx * LampGrid.Slots / 4, grid.Nz, false, Image.Format.Rgba8, grid.Cells)));
+            if (grid.Rest.Length > 0)
+            {
+                var rest = new Half[grid.Rest.Length];
+                for (int i = 0; i < rest.Length; i++) rest[i] = (Half)grid.Rest[i];
+                RenderingServer.GlobalShaderParameterSet(lampRestName, ImageTexture.CreateFromImage(Image.CreateFromData(grid.Nx * 3, grid.Nz,
+                    false, Image.Format.Rgbah, System.Runtime.InteropServices.MemoryMarshal.AsBytes(rest.AsSpan()).ToArray())));
+            }
+            else
+            {
+                // no cell full: the shaders never read it
+                noRest ??= ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.Rgbah));
+                RenderingServer.GlobalShaderParameterSet(lampRestName, noRest);
+            }
             RenderingServer.GlobalShaderParameterSet(lampCellsName, new Vector3(grid.X0, grid.Z0, 1f / grid.Cell));
         }
         PublishLampDim();
     }
 
     static LampGrid lampsShown;
+    static ImageTexture noRest;
     static Image lampTable;
     static ImageTexture lampTableTexture;
 
@@ -389,7 +406,7 @@ public static class FieldLights
             // what they show times the one scale (NightLamps.Emitter)
             if (NightLamps.Emitter(lamp, WorldUnit, dim) is { } t)
             {
-                if (PlaceTraced(parent, ref node, FieldBuilder.ToGodotPoint(lamp.Head), t, lamp.Size)) made++;
+                if (PlaceTraced(parent, ref node, NightLamps.Omni(lamp, t))) made++;
                 if (lamp.Cycle != null)
                 {
                     // its reach stays the one with every part lit
@@ -434,10 +451,10 @@ public static class FieldLights
         node.LightEnergy = (float)energy;
     }
 
-    // a lamp's physical light (NightLamps.Emitter) as an omni light: inverse square (decay 2) outside the sphere of the lamp's
-    // lit parts (size, field units: the tracer's falloff is flat inside the light's size), its art's colour (linear, given as
-    // the sRGB colour the engine decodes), traced shadows only; true when made
-    static bool PlaceTraced(Node parent, ref Light3D node, Vector3 pos, NightLamps.TracedLight t, float size)
+    // a lamp's physical light (NightLamps.Emitter) as an omni light (NightLamps.Omni: inverse square outside the sphere of the
+    // lamp's lit parts, the tracer's falloff flat inside the light's size), its art's colour (linear, given as the sRGB colour
+    // the engine decodes), traced shadows only; true when made
+    static bool PlaceTraced(Node parent, ref Light3D node, NightLamps.TracedOmni t)
     {
         bool made = false;
         if (node is SpotLight3D) { node.QueueFree(); node = null; }
@@ -449,13 +466,13 @@ public static class FieldLights
             made = true;
         }
         var o = (OmniLight3D)node;
-        o.LightSize = size;
-        o.OmniRange = (float)t.Range;
-        o.OmniAttenuation = 2f;
-        o.GlobalPosition = pos;
+        o.LightSize = t.Size;
+        o.OmniRange = t.Range;
+        o.OmniAttenuation = t.Attenuation;
+        o.GlobalPosition = new Vector3((float)t.At.X, (float)t.At.Y, (float)t.At.Z);
         o.ShadowEnabled = true;
         o.LightColor = new Color(t.Colour[0], t.Colour[1], t.Colour[2]).LinearToSrgb();
-        o.LightEnergy = (float)t.Energy;
+        o.LightEnergy = t.Energy;
         return made;
     }
 

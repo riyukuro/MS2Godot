@@ -7,8 +7,9 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>The raster's lamp lights (<see cref="LampGrid"/>): each ground point takes the lamps nearest to it, each lamp's
-/// light is the path tracer's (<see cref="NightLamps.Emitter"/>, the engine's omni falloff), and the field's draws then take
-/// none of the night lamp rows; the shader (ms2_lamps.gdshaderinc) holds the same formula.</summary>
+/// light is the path tracer's (<see cref="NightLamps.Emitter"/>, the engine's omni falloff), shut in by the lamp's own model,
+/// and the field's draws then take none of the night lamp rows of the lamps the grid carries; the shader
+/// (ms2_lamps.gdshaderinc) holds the same formula.</summary>
 [DataFixture]
 public class LampGridTests
 {
@@ -16,17 +17,31 @@ public class LampGridTests
     static NightLamps.Lamp Lamp(double x, double y = 0, float emit = 0.5f) =>
         new(new Vec3(x, y, 300), 400, Size: 30, Emit: new[] { emit, emit * 0.5f, 0f });
 
+    // what the lamps a grid cell names give the ground (y 0, facing up) at (x, z), and what every lamp of the grid gives
+    static (double Cell, double All) Ground(LampGrid g, double x, double z)
+    {
+        var p = new Vec3(x, 0, z);
+        var up = new Vec3(0, 1, 0);
+        double cell = g.CellAt(x, z).Sum(i => LampGrid.At(g.Lights[i], p, up).R);
+        double all = g.Lights.Sum(l => LampGrid.At(l, p, up).R);
+        return (cell, all);
+    }
+
     [Test]
     public void EachPointTakesItsNearestLamps()
     {
-        // six equal lamps 200 apart on x: a point takes the four nearest, the nearest first
-        var g = LampGrid.Build(Enumerable.Range(0, 6).Select(i => Lamp(i * 200)).ToList());
-        Assert.That(g.Lights, Has.Count.EqualTo(6));
+        // fourteen equal lamps 100 apart on x: a point takes the twelve nearest, the nearest first
+        var g = LampGrid.Build(Enumerable.Range(0, 14).Select(i => Lamp(i * 100)).ToList());
+        Assert.That(LampGrid.Slots, Is.EqualTo(12));
+        Assert.That(g.Lights, Has.Count.EqualTo(14));
         Assert.That(g.Dropped, Is.Zero);
-        Assert.That(g.CellAt(10, 0), Is.EqualTo(new[] { 0, 1, 2, 3 }));
-        Assert.That(g.CellAt(990, 0), Is.EqualTo(new[] { 5, 4, 3, 2 }));
-        Assert.That(g.CellAt(410, 0).Take(2), Is.EquivalentTo(new[] { 2, 3 }));
-        Assert.That(g.CellAt(410, 0), Has.Count.EqualTo(LampGrid.Slots));
+        // (a cell is 100 across, so the two lamps on its edges tie at its nearest point and come first in either order)
+        Assert.That(g.CellAt(10, 0), Is.EquivalentTo(Enumerable.Range(0, 12)));
+        Assert.That(g.CellAt(10, 0).Take(2), Is.EquivalentTo(new[] { 0, 1 }));
+        Assert.That(g.CellAt(1290, 0), Is.EquivalentTo(Enumerable.Range(2, 12)));
+        Assert.That(g.CellAt(1290, 0).Take(2), Is.EquivalentTo(new[] { 12, 13 }));
+        Assert.That(g.CellAt(210, 0).Take(2), Is.EquivalentTo(new[] { 2, 3 }));
+        Assert.That(g.CellAt(210, 0), Has.Count.EqualTo(LampGrid.Slots));
         // y-up: the field's y is Godot's -z
         var h = LampGrid.Build(new() { Lamp(0, 0), Lamp(0, 1000) });
         Assert.That(h.CellAt(10, -990), Is.EqualTo(new[] { 1, 0 }));
@@ -78,6 +93,142 @@ public class LampGridTests
         Assert.That(LampGrid.Build(new() { Lamp(0, emit: 5f) }).Lights.Single().Range, Is.EqualTo(LampGrid.Reach));
     }
 
+    /// <summary>The tracer's engine light (FieldLights.PlaceTraced, set from <see cref="NightLamps.Omni"/>) and the grid's
+    /// light are one: the same place, reach, size and decay, the grid's brightness the light's energy over metres per unit
+    /// squared.</summary>
+    [Test]
+    public void LightIsWhatPlaceTracedSets()
+    {
+        foreach (double mpu in new[] { 0.01, 0.025, 1.0 })
+        foreach (float emit in new[] { 0.001f, 0.2f, 5f })
+        {
+            var lamp = Lamp(120, -40, emit);
+            var o = NightLamps.Omni(lamp, mpu, 1f).Value;
+            var pt = NightLamps.Emitter(lamp, mpu, 1f).Value;
+            Assert.That(o.Attenuation, Is.EqualTo(2f), "inverse square");
+            Assert.That(o.Energy, Is.EqualTo((float)pt.Energy));
+            Assert.That(o.Range, Is.EqualTo((float)pt.Range));
+            Assert.That(o.Colour, Is.EqualTo(pt.Colour));
+            Assert.That(o.At, Is.EqualTo(LampGrid.YUp(lamp.Head)));
+            Assert.That(o.Size, Is.EqualTo(lamp.Size));
+            var l = LampGrid.Build(new() { lamp }).Lights.Single();
+            Assert.That(l.At, Is.EqualTo(o.At));
+            Assert.That(l.Range, Is.EqualTo(Math.Min(o.Range, LampGrid.Reach)).Within(1e-4).Percent);
+            Assert.That(l.Size, Is.EqualTo(o.Size));
+            double k = o.Energy / (mpu * mpu);
+            Assert.That(l.R, Is.EqualTo(o.Colour[0] * k).Within(1e-3).Percent, $"mpu {mpu} emit {emit}");
+            Assert.That(l.G, Is.EqualTo(o.Colour[1] * k).Within(1e-3).Percent, $"mpu {mpu} emit {emit}");
+            Assert.That(l.B, Is.EqualTo(o.Colour[2] * k).Within(1e-3).Percent.Or.EqualTo(0).Within(1e-12));
+        }
+        // PlaceTraced sets the engine light from those parameters and nothing else
+        string lights = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "FieldLights.cs"));
+        foreach (var line in new[]
+        {
+            "static bool PlaceTraced(Node parent, ref Light3D node, NightLamps.TracedOmni t)",
+            "o.LightSize = t.Size;",
+            "o.OmniRange = t.Range;",
+            "o.OmniAttenuation = t.Attenuation;",
+            "o.GlobalPosition = new Vector3((float)t.At.X, (float)t.At.Y, (float)t.At.Z);",
+            "o.LightColor = new Color(t.Colour[0], t.Colour[1], t.Colour[2]).LinearToSrgb();",
+            "o.LightEnergy = t.Energy;",
+            "PlaceTraced(parent, ref node, NightLamps.Omni(lamp, t))",
+        })
+            Assert.That(lights, Does.Contain(FieldLightShaderMirrorTests.Flat(line)), line);
+    }
+
+    /// <summary>A lamp's own model shuts its light in (<see cref="LampGrid.Sight"/>): a head boxed on five sides lights the
+    /// ground through the open side, much less to the sides and none behind.</summary>
+    [Test]
+    public void ALampsOwnModelShutsItsLightIn()
+    {
+        var head = new Vec3(0, 0, 300);
+        // a box 100 units round the head (field z-up), open toward +x
+        var tris = new System.Collections.Generic.List<float>();
+        void Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d)
+        {
+            foreach (var v in new[] { a, b, c, a, c, d }) { tris.Add((float)v.X); tris.Add((float)v.Y); tris.Add((float)v.Z); }
+        }
+        Vec3 P(double x, double y, double z) => new(x * 50, y * 50, 300 + z * 50);
+        Quad(P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1));   // -x
+        Quad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1));   // -y
+        Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1));       // +y
+        Quad(P(-1, -1, -1), P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1));   // bottom
+        Quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1));       // top
+        var sight = LampGrid.Sight(head, tris.ToArray());
+        Assert.That(sight, Has.Length.EqualTo(4));
+        Assert.That(sight[0], Is.EqualTo(1f / 6).Within(0.03), "about a sixth of the directions open");
+        Assert.That(LampGrid.Sight(head, Array.Empty<float>()), Is.Null, "nothing round it: open every way");
+        var open = LampGrid.Build(new() { Lamp(0) }).Lights.Single();
+        var boxed = LampGrid.Build(new() { Lamp(0) with { Sight = sight } }).Lights.Single();
+        // walls 400 units off each side (y-up: field x is x, field y is -z), each facing the lamp
+        double Wall(LampGrid.Light l, double fx, double fy) =>
+            LampGrid.At(l, LampGrid.YUp(new Vec3(fx, fy, 300)), LampGrid.YUp(new Vec3(-Math.Sign(fx), -Math.Sign(fy), 0))).R;
+        double front = Wall(boxed, 400, 0), side = Wall(boxed, 0, 400), back = Wall(boxed, -400, 0);
+        Assert.That(front, Is.GreaterThan(3 * side), "out of the open side");
+        Assert.That(side, Is.GreaterThan(0).And.LessThan(0.25 * Wall(open, 0, 400)));
+        Assert.That(back, Is.Zero, "behind the box: none");
+        Assert.That(front, Is.LessThan(Wall(open, 400, 0)));
+    }
+
+    /// <summary>A cell keeps every lamp reaching it while they fit its slots, so the ground's light has no step at the cell
+    /// edges; past the slots the census counts the cells that leave a share of the light out.</summary>
+    [Test]
+    public void GroundHasNoStepAtCellEdges()
+    {
+        // five lamps 120 apart round a plaza: a ground line through it, just either side of each cell edge
+        var cluster = new[] { (0, 0), (120, 0), (-120, 0), (0, 120), (60, -100) }
+            .Select(p => Lamp(p.Item1, p.Item2) with { Drop = 300 }).ToList();
+        var g = LampGrid.Build(cluster);
+        Assert.That(g.Overflow, Is.Zero);
+        Assert.That(g.WorstMissing, Is.Zero);
+        Assert.That(g.Rest, Is.Empty);
+        int edges = 0;
+        for (double x = g.X0 + g.Cell; x < g.X0 + g.Nx * g.Cell; x += g.Cell)
+        {
+            var (a, all) = Ground(g, x - 0.01, 37);
+            var (b, _) = Ground(g, x + 0.01, 37);
+            if (all <= 0) continue;
+            Assert.That(Math.Abs(a - b) / all, Is.LessThan(0.01), $"step at x {x:0}");
+            Assert.That(a, Is.EqualTo(all).Within(1e-4).Percent);
+            edges++;
+        }
+        Assert.That(edges, Is.GreaterThan(10));
+        // a dense block of twenty lamps 60 apart: the cells keep twelve, and the census finds the ones that leave light out
+        var dense = Enumerable.Range(0, 20).Select(i => Lamp(i % 5 * 60, i / 5 * 60) with { Drop = 300 }).ToList();
+        var d = LampGrid.Build(dense);
+        Assert.That(d.Overflow, Is.GreaterThan(0));
+        Assert.That(d.WorstMissing, Is.GreaterThan(LampGrid.OverflowShare));
+        Assert.That(d.Visible, Is.InRange(0, d.Overflow));
+        // what a full cell leaves out comes back on the ground at its corners: kept plus rest is every lamp's light there,
+        // the same from either side of a corner, and a cell with a free slot holds none
+        Assert.That(d.Rest, Has.Length.EqualTo(d.Nx * d.Nz * 12));
+        int full = 0;
+        for (int cz = 0; cz < d.Nz; cz++)
+        for (int cx = 0; cx < d.Nx; cx++)
+        {
+            int o = (cz * d.Nx + cx) * 12;
+            var kept = d.CellAt(d.X0 + (cx + 0.5) * d.Cell, d.Z0 + (cz + 0.5) * d.Cell);
+            if (kept.Count < LampGrid.Slots)
+            {
+                Assert.That(d.Rest.Skip(o).Take(12), Is.All.Zero, $"cell {cx},{cz}");
+                continue;
+            }
+            full++;
+            for (int c = 0; c < 4; c++)
+            {
+                double x = d.X0 + (cx + (c & 1)) * d.Cell, z = d.Z0 + (cz + (c >> 1)) * d.Cell;
+                double all = d.Lights.Sum(l => LampGrid.Ground(l, x, z).R);
+                double sum = kept.Sum(i => LampGrid.Ground(d.Lights[i], x, z).R) + d.Rest[o + c * 3];
+                Assert.That(sum, Is.EqualTo(all).Within(1e-3).Percent, $"cell {cx},{cz} corner {c}");
+            }
+        }
+        Assert.That(full, Is.GreaterThan(0));
+        // a seam shows by display steps: none where the light is past white either way, one or more on a dark surface
+        Assert.That(LampGrid.Steps(100f, 80f), Is.Zero);
+        Assert.That(LampGrid.Steps(0.0004f, 0.0003f), Is.GreaterThanOrEqualTo(0.3f).And.LessThan(1f));
+        Assert.That(LampGrid.Steps(0.01f, 0.009f), Is.GreaterThan(1f));
+    }
+
     [Test]
     public void ASignalsLightIsTheLensItShows()
     {
@@ -103,20 +254,29 @@ public class LampGridTests
     }
 
     [Test]
-    public void FieldDrawsTakeNoNightRowWithTheGrid()
+    public void FieldDrawsTakeNoNightRowOfALampTheGridCarries()
     {
         var mesh = new FieldEntity { Raw = new XEntity { Id = "r", ModelName = "mesh" }, Flat = new FlatModel { Name = "mesh" } };
         mesh.Flat.Mixins.Add("Mesh"); mesh.Flat.Mixins.Add("Lightable");
         mesh.Flat.Props["MaxPointLights"] = "3"; mesh.Flat.Props["MaxSpotLights"] = "2";
         var set = new FieldLightSet();
-        NightLamps.Add(set, new[] { new NightLamps.Lamp(new Vec3(0, 0, 300), 400), new NightLamps.Lamp(new Vec3(300, 0, 300), 400) });
-        var c = new Vec3(100, 0, 0);
-        uint night = (1u << set.NightLights) - 1, at = set.Unlit(mesh, c, 50);
-        Assert.That(at & night, Is.Not.EqualTo(night), "without the grid a near lamp's row lights the draw");
-        set.LampsByGrid = true;
-        uint grid = set.Unlit(mesh, c, 50);
-        Assert.That(grid & night, Is.EqualTo(night), "with it every night row is off");
-        Assert.That(grid & ~night, Is.EqualTo(at & ~night), "the effect slots as they were");
+        // a lamp with a known emission (the grid carries it) and one without (left out of the grid: it keeps its row)
+        var carried = Lamp(0);
+        var bare = new NightLamps.Lamp(new Vec3(300, 0, 300), 400);
+        NightLamps.Add(set, new[] { carried, bare });
+        int first = set.Lights.Count - set.NightLights;
+        uint carriedRow = 1u << (first + set.RowLamps.IndexOf(carried)), bareRow = 1u << (first + set.RowLamps.IndexOf(bare));
+        var c = new Vec3(150, 0, 0);
+        uint at = set.Unlit(mesh, c, 50);
+        Assert.That(at & (carriedRow | bareRow), Is.Zero, "without the grid both lamps' rows light the draw");
+        var grid = LampGrid.Build(new() { carried, bare });
+        Assert.That(grid.Dropped, Is.EqualTo(1));
+        set.GridRows = grid.RowsOf(set);
+        Assert.That(set.GridRows, Is.EqualTo(carriedRow));
+        uint withGrid = set.Unlit(mesh, c, 50);
+        Assert.That(withGrid & carriedRow, Is.Not.Zero, "the grid's lamp lights the draw by the grid");
+        Assert.That(withGrid & bareRow, Is.Zero, "the lamp the grid drops keeps its row: no light lost");
+        Assert.That(withGrid & ~carriedRow, Is.EqualTo(at & ~carriedRow), "every other row as it was");
     }
 
     /// <summary>ms2_lamps.gdshaderinc's ms2_lamp_at is <see cref="LampGrid.At"/>, its globals are declared in project.godot,
@@ -130,18 +290,33 @@ public class LampGridTests
             "float d2 = dot(to, to), r2 = a.w * a.w;",
             "if (d2 >= r2) { return vec3(0.0); }",
             "float x = d2 / r2, w = 1.0 - x * x;",
-            "float ndl = max(dot(to, n), 0.0) / max(sqrt(d2), 1e-6);",
-            "return b.rgb * (w * w * ndl / max(d2, b.w * b.w));",
+            "float d = max(sqrt(d2), 1e-6);",
+            "float ndl = max(dot(to, n), 0.0) / d;",
+            "float seen = clamp(v.x - dot(v.yzw, to) / d, 0.0, 1.0);",
+            "return b.rgb * (seen * w * w * ndl / max(d2, b.w * b.w));",
+            "ivec2 t = ivec2(c.x * 3, c.y);",
             $"for (int k = 0; k < {LampGrid.Slots}; k++) {{",
-            "return sum * ms2_lamp_dim;",
+            "if (k > 0 && (k & 3) == 0) { ids = texelFetch(ms2_lamp_grid, t + ivec2(k >> 2, 0), 0) * 255.0; }",
+            "int id = int(ids[k & 3] + 0.5) - 1;",
+            "texelFetch(ms2_lamp_table, ivec2(id, 2), 0), p, n);",
+            "if (id < 0) { return sum * ms2_lamp_dim; }",
+            "vec2 f = g - vec2(c);",
+            "vec3 rest = mix(mix(r0.rgb, vec3(r0.a, r1.rg), f.x), mix(vec3(r1.ba, r2.r), r2.gba, f.x), f.y);",
+            "return (sum + rest * clamp(n.y, 0.0, 1.0)) * ms2_lamp_dim;",
         })
             Assert.That(inc, Does.Contain(FieldLightShaderMirrorTests.Flat(line)));
         string project = FieldLightShaderMirrorTests.GameFile("project.godot");
-        foreach (var (type, g) in new[] { ("sampler2D", "ms2_lamp_table"), ("sampler2D", "ms2_lamp_grid"), ("vec3", "ms2_lamp_cells"), ("float", "ms2_lamp_dim") })
+        foreach (var (type, g) in new[] { ("sampler2D", "ms2_lamp_table"), ("sampler2D", "ms2_lamp_grid"), ("sampler2D", "ms2_lamp_rest"), ("vec3", "ms2_lamp_cells"), ("float", "ms2_lamp_dim") })
         {
             Assert.That(inc, Does.Contain($"global uniform {type} {g}"), g);
             Assert.That(project, Does.Contain($"\n{g}={{"), $"{g} in project.godot");
         }
+        // the grid's image: three texels (twelve bytes) a cell; the table three rows
+        Assert.That(LampGrid.Slots, Is.EqualTo(12));
+        string lights = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("scripts", "FieldLights.cs"));
+        Assert.That(lights, Does.Contain("Image.CreateFromData(grid.Nx * LampGrid.Slots / 4, grid.Nz, false, Image.Format.Rgba8, grid.Cells)"));
+        Assert.That(lights, Does.Contain("Image.CreateFromData(n, 3, false, Image.Format.Rgbaf, bytes)"));
+        Assert.That(lights, Does.Contain("Image.CreateFromData(grid.Nx * 3, grid.Nz, false, Image.Format.Rgbah,"));
         string field = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("shaders", "field_lit.gdshader"));
         Assert.That(field, Does.Contain("#include \"res://shaders/ms2_lamps.gdshaderinc\""));
         Assert.That(field, Does.Contain("vec3 lamp = ms2_lamps(world_pos, normalize(world_normal));"));

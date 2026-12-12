@@ -238,9 +238,14 @@ public sealed class FieldLightSet
     /// <summary>The entity is a receiver of the relight (OnRenderedEntityAdded's model tests, LightService.cpp:1906-1909).</summary>
     public static bool Receives(FieldEntity e) => e.HasMixin("Lightable") && !e.HasMixin("ExceptLightService");
 
-    /// <summary>The field's draws take the lamps by the raster's lamp grid (LampGrid, the lamps nearest each pixel), not by
-    /// the night lamp rows: <see cref="Unlit"/> turns every night lamp row off for them (the rows still light the characters).</summary>
-    public bool LampsByGrid;
+    /// <summary>The night lamp rows whose lamp the raster's lamp grid carries (<see cref="LampGrid.RowsOf"/>, one bit per
+    /// <see cref="FieldLight.Index"/>): the field's draws take those lamps by the grid (the lamps nearest each pixel), so
+    /// <see cref="Unlit"/> turns those rows off for them; a lamp the grid leaves out keeps its row as without the grid, and
+    /// the rows still light the characters.</summary>
+    public uint GridRows;
+
+    /// <summary>The lamp each night lamp row is (<see cref="NightLamps.Add"/>, in row order after the field's own lights).</summary>
+    public readonly List<NightLamps.Lamp> RowLamps = new();
 
     /// <summary>The mask is a float instance uniform in the shader, whose mantissa holds 24 bits exactly: lights past the 24th
     /// (the game's FieldLights.MaxLights) are not in it.</summary>
@@ -254,7 +259,7 @@ public sealed class FieldLightSet
     {
         if (Lights.Count == 0) return 0;
         int own = Lights.Count - NightLights;
-        uint nightOff = NightLights == 0 ? 0 : Bits(Lights.Count) & ~Bits(own) & (LampsByGrid ? ~0u : ~NightLit(center, radius, receiver));
+        uint nightOff = NightLights == 0 ? 0 : Bits(Lights.Count) & ~Bits(own) & (GridRows | ~NightLit(center, radius, receiver));
         if (!Receives(receiver)) return nightOff | EffectUnlit(own);
         uint attached = Pick(receiver, center, radius, spot: false, (uint)receiver.Number("MaxPointLights", 0))
                       | Pick(receiver, center, radius, spot: true, (uint)receiver.Number("MaxSpotLights", 0));

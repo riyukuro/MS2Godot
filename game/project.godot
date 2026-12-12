@@ -740,6 +740,10 @@ ms2_lamp_grid={
 "type": "sampler2D",
 "value": ""
 }
+ms2_lamp_rest={
+"type": "sampler2D",
+"value": ""
+}
 ms2_lamp_cells={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

@@ -314,15 +314,22 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             if (dayNightHere || traced)
             {
                 foreach (var _ in fb.AddNightLamps(map.Entities, traced)) await Budget();
-                GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
+                GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field), {fb.NightLampMs:0.0} ms {fb.NightLampKB:0} KB");
             }
             // the raster's lamp lights (the cycle's, not the tracer's: it lights the lamps itself): each pixel takes the lamps
-            // nearest it (LampGrid), the field's draws none of the night lamp rows; set after the lights (FieldLights.SetLamps)
+            // nearest it (LampGrid), the field's draws none of the night lamp rows of the lamps it carries; set after the
+            // lights (FieldLights.SetLamps)
+            long gridT0 = System.Diagnostics.Stopwatch.GetTimestamp(), gridB0 = GC.GetAllocatedBytesForCurrentThread();
             lampGrid = dayNightHere && !traced && fb.Lamps != null ? FieldLights.LampsFor(fb.Lights, fb.Lamps, fb.FreezeAt) : null;
             if (lampGrid != null)
             {
-                fb.Lights.LampsByGrid = lampGrid.Lights.Count > 0;
-                GD.Print($"MS2Godot lamp grid: {lampGrid.Lights.Count} lamps ({lampGrid.Dropped} without a known emission), {lampGrid.Nx}x{lampGrid.Nz} cells of {lampGrid.Cell:0}");
+                double gridMs = System.Diagnostics.Stopwatch.GetElapsedTime(gridT0).TotalMilliseconds;
+                double gridKB = (GC.GetAllocatedBytesForCurrentThread() - gridB0) / 1024.0;
+                fb.Lights.GridRows = lampGrid.RowsOf(fb.Lights);
+                GD.Print($"MS2Godot lamp grid: {lampGrid.Lights.Count} lamps ({lampGrid.Dropped} without a known emission, {lampGrid.Shut} shut in by their own model), {lampGrid.Nx}x{lampGrid.Nz} cells of {lampGrid.Cell:0}, "
+                    + $"{lampGrid.Overflow} cells missing over {LampGrid.OverflowShare:P0} (worst {lampGrid.WorstMissing:P1}), "
+                    + $"{lampGrid.Visible} of them by a display step or more (worst {lampGrid.WorstSteps:0.0} at {lampGrid.WorstX:0},{lampGrid.WorstZ:0}), "
+                    + $"{gridMs:0.0} ms {gridKB:0} KB");
             }
             ptLamps = traced ? Ms2.Formats.World.NightLamps.Traced(fb.Lights, fb.Lamps, FieldLights.TracedLampCap) : null;
             if (traced)

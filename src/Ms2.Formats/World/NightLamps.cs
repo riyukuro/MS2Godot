@@ -32,9 +32,12 @@ public static class NightLamps
     /// (<see cref="Emitter(Lamp, double, float, double)"/>). A glowing object whose lit parts fade on their alpha controllers
     /// (a traffic signal's lenses) also carries those parts (<see cref="GlowCycle"/>): the path tracer's light follows the
     /// parts the field shows lit, as does the raster's lamp grid (<see cref="LampGrid.CycleAt"/>). <paramref name="Surface"/> is the lit parts'
-    /// surface (field units squared, the sum of their triangles; 0: not known, the sphere's).</summary>
+    /// surface (field units squared, the sum of their triangles; 0: not known, the sphere's). <paramref name="Sight"/>: which
+    /// ways the light leaves the lamp's own model, its other parts shutting the rest in (<see cref="LampGrid.Sight"/>, the
+    /// raster's lamp grid; null: every way). <paramref name="Drop"/>: the head's height over the lamp's own base, the ground
+    /// it stands on (field units; 0: not known).</summary>
     public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null, float Size = 0, float[] Emit = null,
-        GlowCycle Cycle = null, float Surface = 0)
+        GlowCycle Cycle = null, float Surface = 0, float[] Sight = null, float Drop = 0)
     {
         /// <summary>A glowing object (its own colour, lit day and night), not a lamp (lit at night only).</summary>
         public bool DayLit => Colour != null;
@@ -78,6 +81,21 @@ public static class NightLamps
         double range = Math.Max(Math.Sqrt(energy / TracedFloor) / metresPerUnit, 2.0 * lamp.Size);
         return new TracedLight(colour, energy, range);
     }
+
+    /// <summary>A lamp's light as the path tracer's engine light takes it (FieldLights.PlaceTraced): an omni light at
+    /// <paramref name="At"/> (Godot's y-up, field units) of <paramref name="Size"/> (field units, the sphere of the lit parts),
+    /// reaching <paramref name="Range"/> (field units) with the inverse square (<paramref name="Attenuation"/> 2), its colour
+    /// (linear) and energy (at one metre) the tracer's (<see cref="Emitter(Lamp, double, float, double)"/>).</summary>
+    public readonly record struct TracedOmni(Vec3 At, float Size, float Range, float Attenuation, float[] Colour, float Energy);
+
+    /// <summary>The engine light the path tracer gives <paramref name="lamp"/> at <paramref name="metresPerUnit"/> and
+    /// <paramref name="dim"/> (<see cref="Emitter(Lamp, double, float, double)"/>); null without one.</summary>
+    public static TracedOmni? Omni(Lamp lamp, double metresPerUnit, float dim) =>
+        Emitter(lamp, metresPerUnit, dim) is { } t ? Omni(lamp, t) : null;
+
+    /// <summary>The engine light of <paramref name="lamp"/> whose tracer light is <paramref name="t"/>.</summary>
+    public static TracedOmni Omni(Lamp lamp, TracedLight t) =>
+        new(LampGrid.YUp(lamp.Head), lamp.Size, (float)t.Range, 2f, t.Colour, (float)t.Energy);
 
     /// <summary>The energy of <see cref="Emitter(Lamp, double, float, double)"/> for a lit surface of <paramref name="surface"/>
     /// (field units squared) emitting <paramref name="emit"/>, its colour (the brightest channel 1) into
@@ -217,6 +235,7 @@ public static class NightLamps
         foreach (var lamp in Spread(Free(set, lamps), cap))
         {
             set.Lights.Add(Light(lamp, set.Lights.Count));
+            set.RowLamps.Add(lamp);
             set.NightLights++;
         }
         return set.NightLights;
