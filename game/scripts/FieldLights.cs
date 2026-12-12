@@ -58,6 +58,7 @@ public static class FieldLights
         scale = dimmerScale;
         fieldBoost = 1;
         nightLamps = 0;
+        SetLamps(null);
         int n = Math.Min(set?.Lights.Count ?? 0, MaxLights);
         if (set != null && set.Lights.Count > MaxLights) GD.PushWarning($"field lights: {set.Lights.Count} lights, using the first {MaxLights}");
         current = set;
@@ -72,7 +73,10 @@ public static class FieldLights
     /// <paramref name="set"/>: only when it is still the current one (a field leaving after the next one's Add keeps that).</summary>
     public static void Clear(FieldLightSet set = null)
     {
-        if (set == null || current == set) current = null;
+        if (set != null && current != set) return;
+        current = null;
+        lampsOn = false;
+        PublishLampDim();
     }
 
     /// <summary>Starts an effect light at a client-space place (CLightEffect, FieldLightSet.StartEffect); null when the field has
@@ -111,6 +115,7 @@ public static class FieldLights
         int n = Math.Min(current.Lights.Count, MaxLights);
         for (int i = 0; i < n; i++) PutLight(i, current.Lights[i], scale * (current.Lights[i].Night ? nightLamps : fieldBoost));
         Refresh();
+        PublishLampDim();
     }
 
     /// <summary>Sets the field's own lights' extra dimmer factor (<see cref="fieldBoost"/>) and the night lamp lights'
@@ -121,6 +126,110 @@ public static class FieldLights
         fieldBoost = boost;
         nightLamps = night;
         Rescale(scale);
+    }
+
+    /// <summary>The raster's lamp lights (LampGrid, ms2_lamps.gdshaderinc) as last set: on while a field's grid has any.</summary>
+    static bool lampsOn;
+    static float lampDimShown;
+    static readonly StringName lampTableName = "ms2_lamp_table", lampGridName = "ms2_lamp_grid", lampCellsName = "ms2_lamp_cells",
+        lampRestName = "ms2_lamp_rest",
+        lampDimName = "ms2_lamp_dim";
+
+    /// <summary>The raster lamp grid of the field's lamps and glowing objects the field's own lights leave
+    /// (<see cref="NightLamps.Free"/>): built before the field's draws, which then take none of the night lamp rows of the
+    /// lamps it carries (<see cref="FieldLightSet.GridRows"/>). <paramref name="frozenAt"/>: a static entity's controllers' held time
+    /// (FieldBuilder.FreezeAt).</summary>
+    public static LampGrid LampsFor(FieldLightSet set, System.Collections.Generic.IReadOnlyList<NightLamps.Lamp> lamps, float frozenAt) =>
+        LampGrid.Build(NightLamps.Free(set, lamps ?? Array.Empty<NightLamps.Lamp>()), frozenAt);
+
+    /// <summary>Sets the raster's lamp lights to <paramref name="grid"/> (null or none: off), once per field after
+    /// <see cref="Add"/>: the lamp table (a column a lamp, three rows), the grid and its cells' left-out light
+    /// (<see cref="LampGrid.Rest"/>, half floats) as textures, the grid's place. Their
+    /// strength follows the night share (<see cref="SetDayNight"/>); per frame only a cycling lamp's texel, when it
+    /// changed (<see cref="CycleLamps"/>).</summary>
+    public static void SetLamps(LampGrid grid)
+    {
+        lampsOn = grid != null && grid.Lights.Count > 0;
+        lampsShown = lampsOn ? grid : null;
+        lampTable = null;
+        lampTableTexture = null;
+        if (lampsOn)
+        {
+            int n = grid.Lights.Count;
+            var table = new float[n * 3 * 4];
+            for (int i = 0; i < n; i++)
+            {
+                var l = grid.Lights[i];
+                int a = i * 4, b = (n + i) * 4, v = (2 * n + i) * 4;
+                table[a] = (float)l.At.X; table[a + 1] = (float)l.At.Y; table[a + 2] = (float)l.At.Z; table[a + 3] = l.Range;
+                table[b] = l.R; table[b + 1] = l.G; table[b + 2] = l.B; table[b + 3] = l.Size;
+                table[v] = l.V0; table[v + 1] = l.Vx; table[v + 2] = l.Vy; table[v + 3] = l.Vz;
+            }
+            var bytes = new byte[table.Length * 4];
+            Buffer.BlockCopy(table, 0, bytes, 0, bytes.Length);
+            lampTable = Image.CreateFromData(n, 3, false, Image.Format.Rgbaf, bytes);
+            lampTableTexture = ImageTexture.CreateFromImage(lampTable);
+            RenderingServer.GlobalShaderParameterSet(lampTableName, lampTableTexture);
+            RenderingServer.GlobalShaderParameterSet(lampGridName,
+                ImageTexture.CreateFromImage(Image.CreateFromData(grid.Nx * LampGrid.Slots / 4, grid.Nz, false, Image.Format.Rgba8, grid.Cells)));
+            if (grid.Rest.Length > 0)
+            {
+                var rest = new Half[grid.Rest.Length];
+                for (int i = 0; i < rest.Length; i++) rest[i] = (Half)grid.Rest[i];
+                RenderingServer.GlobalShaderParameterSet(lampRestName, ImageTexture.CreateFromImage(Image.CreateFromData(grid.Nx * 3, grid.Nz,
+                    false, Image.Format.Rgbah, System.Runtime.InteropServices.MemoryMarshal.AsBytes(rest.AsSpan()).ToArray())));
+            }
+            else
+            {
+                // no cell full: the shaders never read it
+                noRest ??= ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.Rgbah));
+                RenderingServer.GlobalShaderParameterSet(lampRestName, noRest);
+            }
+            RenderingServer.GlobalShaderParameterSet(lampCellsName, new Vector3(grid.X0, grid.Z0, 1f / grid.Cell));
+        }
+        PublishLampDim();
+    }
+
+    static LampGrid lampsShown;
+    static ImageTexture noRest;
+    static Image lampTable;
+    static ImageTexture lampTableTexture;
+
+    /// <summary>The raster lamp lights whose lit parts fade on their controllers (<see cref="LampGrid.Cycling"/>, a traffic
+    /// signal's lenses) follow those parts at the shaders' scene <paramref name="time"/>, as the tracer's (<see cref="CycleLamp"/>):
+    /// each gives what they show from the lens shown lit (<see cref="LampGrid.LensAt"/>), shut in by its own model as seen
+    /// from that lens (row 2). The lamp table's texels are set again only when one changed, and not while the lamps are off.
+    /// Each frame, for the field's grid while it is the one set (<see cref="SetLamps"/>).</summary>
+    public static void CycleLamps(LampGrid grid, float time)
+    {
+        if (grid != lampsShown || grid.Cycling.Count == 0 || lampDimShown <= 0) return;
+        bool changed = false;
+        Span<float> v = stackalloc float[4];
+        foreach (int i in grid.Cycling)
+        {
+            var (r, g, b) = grid.CycleAt(i, time);
+            var l = grid.Lights[i];
+            var now = l with { R = r, G = g, B = b };
+            if (grid.LensAt(i, time, out var at, out float size, v))
+                now = now with { At = at, Size = size, V0 = v[0], Vx = v[1], Vy = v[2], Vz = v[3] };
+            if (now == l) continue;
+            grid.Lights[i] = now;
+            if (now.At != l.At) lampTable.SetPixel(i, 0, new Color((float)at.X, (float)at.Y, (float)at.Z, l.Range));
+            lampTable.SetPixel(i, 1, new Color(r, g, b, now.Size));
+            if ((now.V0, now.Vx, now.Vy, now.Vz) != (l.V0, l.Vx, l.Vy, l.Vz)) lampTable.SetPixel(i, 2, new Color(now.V0, now.Vx, now.Vy, now.Vz));
+            changed = true;
+        }
+        if (changed) lampTableTexture.Update(lampTable);
+    }
+
+    /// <summary>The lamps' strength: the night share times the HDR light scale to the power 2.2 (the tracer's lamps,
+    /// NightLamps.Power); 0 by day or without lamps, which skips them in the shader. Set only when it changed.</summary>
+    static void PublishLampDim()
+    {
+        float d = lampsOn && nightLamps > 0 ? MathF.Pow(scale * nightLamps, 2.2f) : 0f;
+        if (d == lampDimShown) return;
+        lampDimShown = d;
+        RenderingServer.GlobalShaderParameterSet(lampDimName, d);
     }
 
     /// <summary>The own character's night light (our addition, DayNight.OwnLight; ms2_lights.gdshaderinc's ms2_own_light): its own
@@ -290,7 +399,7 @@ public static class FieldLights
     /// <paramref name="frozenAt"/>, <see cref="CycleLamp"/>; <paramref name="shown"/> holds what each was set to). Returns how
     /// many nodes it made.</summary>
     public static int MirrorLamps(Node parent, IReadOnlyList<NightLamps.Lamp> lamps, Light3D[] nodes, float[] dims,
-        Vector4[] shown, float time, float frozenAt)
+        Vector4[] shown, Vector4[] shownAt, float time, float frozenAt)
     {
         int made = 0;
         for (int i = 0; i < lamps.Count; i++)
@@ -304,12 +413,13 @@ public static class FieldLights
             // what they show times the one scale (NightLamps.Emitter)
             if (NightLamps.Emitter(lamp, WorldUnit, dim) is { } t)
             {
-                if (PlaceTraced(parent, ref node, FieldBuilder.ToGodotPoint(lamp.Head), t, lamp.Size)) made++;
+                if (PlaceTraced(parent, ref node, NightLamps.Omni(lamp, t))) made++;
                 if (lamp.Cycle != null)
                 {
                     // its reach stays the one with every part lit
                     shown[i] = new Vector4(-1f, 0f, 0f, 0f);
-                    CycleLamp(lamp, node, dim, time, frozenAt, ref shown[i]);
+                    shownAt[i] = new Vector4(0f, 0f, 0f, -1f);
+                    CycleLamp(lamp, node, dim, time, frozenAt, ref shown[i], ref shownAt[i]);
                 }
                 continue;
             }
@@ -332,27 +442,42 @@ public static class FieldLights
     /// <summary>A glowing object's traced light (<see cref="MirrorLamps"/>' node) whose lit parts fade on their alpha controllers
     /// (NightLamps.GlowCycle, a traffic signal's lenses): its colour and energy are what those parts emit at the shaders' scene
     /// <paramref name="time"/> (a static entity's: <paramref name="frozenAt"/>, its controllers' held time), so the light is
-    /// the lens the field shows lit and goes out while every part is dark. Sets the node only when that changed from
-    /// <paramref name="shown"/> (energy, colour); the path tracer's driver runs it each frame.</summary>
-    public static void CycleLamp(in NightLamps.Lamp lamp, Light3D node, float dim, float time, float frozenAt, ref Vector4 shown)
+    /// the lens the field shows lit and goes out while every part is dark. It stands just outside that lens, off its housing,
+    /// and is that lens's size (NightLamps.GlowCycle.LightAt), so the housing never shuts it in. Sets the node only when that
+    /// changed from <paramref name="shown"/> (energy, colour) and <paramref name="shownAt"/> (place, y-up, and size); the path
+    /// tracer's driver runs it each frame.</summary>
+    public static void CycleLamp(in NightLamps.Lamp lamp, Light3D node, float dim, float time, float frozenAt, ref Vector4 shown,
+        ref Vector4 shownAt)
     {
         if (node == null || lamp.Cycle is not { } cycle) return;
+        float t = cycle.Frozen ? frozenAt : time;
         Span<float> e = stackalloc float[3], c = stackalloc float[3];
-        cycle.EmitAt(cycle.Frozen ? frozenAt : time, e);
+        cycle.EmitAt(t, e);
         double energy = NightLamps.Power(e, lamp.Size > 0 ? lamp.LitSurface : 0, WorldUnit, dim, NightLamps.TracedScale, c);
         var now = new Vector4((float)energy, c[0], c[1], c[2]);
-        if (now == shown) return;
-        shown = now;
-        node.Visible = energy > 0;
-        if (energy <= 0) return;
-        node.LightColor = new Color(c[0], c[1], c[2]).LinearToSrgb();
-        node.LightEnergy = (float)energy;
+        if (now != shown)
+        {
+            shown = now;
+            node.Visible = energy > 0;
+            if (energy > 0)
+            {
+                node.LightColor = new Color(c[0], c[1], c[2]).LinearToSrgb();
+                node.LightEnergy = (float)energy;
+            }
+        }
+        if (energy <= 0 || !cycle.LightAt(t, out var lens, out float size)) return;
+        var at = LampGrid.YUp(lens);
+        var place = new Vector4((float)at.X, (float)at.Y, (float)at.Z, size);
+        if (place == shownAt) return;
+        shownAt = place;
+        node.GlobalPosition = new Vector3(place.X, place.Y, place.Z);
+        node.LightSize = size;
     }
 
-    // a lamp's physical light (NightLamps.Emitter) as an omni light: inverse square (decay 2) outside the sphere of the lamp's
-    // lit parts (size, field units: the tracer's falloff is flat inside the light's size), its art's colour (linear, given as
-    // the sRGB colour the engine decodes), traced shadows only; true when made
-    static bool PlaceTraced(Node parent, ref Light3D node, Vector3 pos, NightLamps.TracedLight t, float size)
+    // a lamp's physical light (NightLamps.Emitter) as an omni light (NightLamps.Omni: inverse square outside the sphere of the
+    // lamp's lit parts, the tracer's falloff flat inside the light's size), its art's colour (linear, given as the sRGB colour
+    // the engine decodes), traced shadows only; true when made
+    static bool PlaceTraced(Node parent, ref Light3D node, NightLamps.TracedOmni t)
     {
         bool made = false;
         if (node is SpotLight3D) { node.QueueFree(); node = null; }
@@ -364,13 +489,13 @@ public static class FieldLights
             made = true;
         }
         var o = (OmniLight3D)node;
-        o.LightSize = size;
-        o.OmniRange = (float)t.Range;
-        o.OmniAttenuation = 2f;
-        o.GlobalPosition = pos;
+        o.LightSize = t.Size;
+        o.OmniRange = t.Range;
+        o.OmniAttenuation = t.Attenuation;
+        o.GlobalPosition = new Vector3((float)t.At.X, (float)t.At.Y, (float)t.At.Z);
         o.ShadowEnabled = true;
         o.LightColor = new Color(t.Colour[0], t.Colour[1], t.Colour[2]).LinearToSrgb();
-        o.LightEnergy = (float)t.Energy;
+        o.LightEnergy = t.Energy;
         return made;
     }
 

@@ -31,10 +31,13 @@ public static class NightLamps
     /// Pixels.GlowTexels.Emitted; null: not known): the path tracer's light is a sphere of that size giving off that
     /// (<see cref="Emitter(Lamp, double, float, double)"/>). A glowing object whose lit parts fade on their alpha controllers
     /// (a traffic signal's lenses) also carries those parts (<see cref="GlowCycle"/>): the path tracer's light follows the
-    /// parts the field shows lit; the raster's keeps <paramref name="Colour"/>. <paramref name="Surface"/> is the lit parts'
-    /// surface (field units squared, the sum of their triangles; 0: not known, the sphere's).</summary>
+    /// parts the field shows lit, as does the raster's lamp grid (<see cref="LampGrid.CycleAt"/>). <paramref name="Surface"/> is the lit parts'
+    /// surface (field units squared, the sum of their triangles; 0: not known, the sphere's). <paramref name="Sight"/>: which
+    /// ways the light leaves the lamp's own model, its other parts shutting the rest in (<see cref="LampGrid.Sight"/>, the
+    /// raster's lamp grid; null: every way). <paramref name="Drop"/>: the head's height over the lamp's own base, the ground
+    /// it stands on (field units; 0: not known).</summary>
     public readonly record struct Lamp(Vec3 Head, float Range, float[] Colour = null, float Size = 0, float[] Emit = null,
-        GlowCycle Cycle = null, float Surface = 0)
+        GlowCycle Cycle = null, float Surface = 0, float[] Sight = null, float Drop = 0)
     {
         /// <summary>A glowing object (its own colour, lit day and night), not a lamp (lit at night only).</summary>
         public bool DayLit => Colour != null;
@@ -79,6 +82,21 @@ public static class NightLamps
         return new TracedLight(colour, energy, range);
     }
 
+    /// <summary>A lamp's light as the path tracer's engine light takes it (FieldLights.PlaceTraced): an omni light at
+    /// <paramref name="At"/> (Godot's y-up, field units) of <paramref name="Size"/> (field units, the sphere of the lit parts),
+    /// reaching <paramref name="Range"/> (field units) with the inverse square (<paramref name="Attenuation"/> 2), its colour
+    /// (linear) and energy (at one metre) the tracer's (<see cref="Emitter(Lamp, double, float, double)"/>).</summary>
+    public readonly record struct TracedOmni(Vec3 At, float Size, float Range, float Attenuation, float[] Colour, float Energy);
+
+    /// <summary>The engine light the path tracer gives <paramref name="lamp"/> at <paramref name="metresPerUnit"/> and
+    /// <paramref name="dim"/> (<see cref="Emitter(Lamp, double, float, double)"/>); null without one.</summary>
+    public static TracedOmni? Omni(Lamp lamp, double metresPerUnit, float dim) =>
+        Emitter(lamp, metresPerUnit, dim) is { } t ? Omni(lamp, t) : null;
+
+    /// <summary>The engine light of <paramref name="lamp"/> whose tracer light is <paramref name="t"/>.</summary>
+    public static TracedOmni Omni(Lamp lamp, TracedLight t) =>
+        new(LampGrid.YUp(lamp.Head), lamp.Size, (float)t.Range, 2f, t.Colour, (float)t.Energy);
+
     /// <summary>The energy of <see cref="Emitter(Lamp, double, float, double)"/> for a lit surface of <paramref name="surface"/>
     /// (field units squared) emitting <paramref name="emit"/>, its colour (the brightest channel 1) into
     /// <paramref name="colour"/>; 0 when dark.</summary>
@@ -101,22 +119,30 @@ public static class NightLamps
     /// weight (its surface, as <see cref="Lamp.Emit"/> weighs it) and its alpha, from the controller at the scene time
     /// (<see cref="FloatAnim.At"/>) or its material's own. What the object emits then is the parts' emission times their
     /// alpha, over the surface of every part (<see cref="EmitAt"/>): a dark lens gives no light, every part lit gives
-    /// <see cref="Lamp.Emit"/>. <see cref="Frozen"/>: a static entity's controllers hold at the field's add time.
+    /// <see cref="Lamp.Emit"/>. <see cref="Frozen"/>: a static entity's controllers hold at the field's add time. Each part
+    /// may also carry where its light stands (<see cref="Part.At"/>, field z-up: just outside an open lens, off its housing, or
+    /// a closed part's centre, <see cref="Lens"/>), that light's size (<see cref="Part.Size"/>; 0: none known), which
+    /// <see cref="LightAt"/> follows, and which ways that light leaves the object's own model (<see cref="Part.Sight"/>, the
+    /// raster's, <see cref="LampGrid.Sight"/> from <see cref="Part.At"/>; null: every way).
     /// </summary>
     public sealed class GlowCycle
     {
-        public readonly record struct Part(float[] Emit, float Weight, AlphaAnim Anim, float Alpha);
+        public readonly record struct Part(float[] Emit, float Weight, AlphaAnim Anim, float Alpha, Vec3 At = default, float Size = 0,
+            float[] Sight = null, bool Open = false);
 
         public readonly Part[] Parts;
         public readonly bool Frozen;
         readonly float weights;
 
         /// <summary>The cycle of a glowing object's lit parts, or null when the shaders fade none of them.</summary>
-        public static GlowCycle Of(IReadOnlyList<Part> parts, bool frozen)
+        public static GlowCycle Of(IReadOnlyList<Part> parts, bool frozen) => AnyFades(parts) ? new GlowCycle(parts.ToArray(), frozen) : null;
+
+        /// <summary>Whether the shaders fade one of <paramref name="parts"/> (<see cref="Of"/> then makes a cycle).</summary>
+        public static bool AnyFades(IReadOnlyList<Part> parts)
         {
-            bool fades = false;
-            foreach (var p in parts) fades |= Fades(p.Anim);
-            return fades ? new GlowCycle(parts.ToArray(), frozen) : null;
+            foreach (var p in parts)
+                if (Fades(p.Anim)) return true;
+            return false;
         }
 
         public GlowCycle(Part[] parts, bool frozen)
@@ -140,6 +166,70 @@ public static class NightLamps
             }
             float over = MathF.Max(weights, 1e-12f);
             rgb[0] = r / over; rgb[1] = g / over; rgb[2] = b / over;
+        }
+
+        /// <summary>Where the light of the parts lit at scene time <paramref name="time"/> (seconds) stands and its size: the
+        /// lit parts' own lights (<see cref="Part.At"/>, <see cref="Part.Size"/>), weighted by what each emits then (its alpha
+        /// times its weight times its brightest channel), so the light is the lens shown lit. False while no part with a known
+        /// place is lit (the light is dark then, or none of them has one).</summary>
+        public bool LightAt(float time, out Vec3 at, out float size) => LightAt(time, out at, out size, default);
+
+        /// <summary><see cref="LightAt(float, out Vec3, out float)"/>, and into <paramref name="sight"/> (four floats, when
+        /// given) the lit parts' sights (<see cref="Part.Sight"/>, null: open every way) weighted the same: the sight is linear
+        /// in its terms (L1), so two lenses lit at once give their mean.</summary>
+        public bool LightAt(float time, out Vec3 at, out float size, Span<float> sight)
+        {
+            double x = 0, y = 0, z = 0, s = 0, sum = 0, v0 = 0, vx = 0, vy = 0, vz = 0;
+            foreach (var p in Parts)
+            {
+                if (p.Size <= 0) continue;
+                double w = Math.Clamp(Fades(p.Anim) ? p.Anim.At(time) : p.Alpha, 0f, 1f) * p.Weight
+                    * MathF.Max(p.Emit[0], MathF.Max(p.Emit[1], p.Emit[2]));
+                if (w <= 0) continue;
+                x += w * p.At.X; y += w * p.At.Y; z += w * p.At.Z; s += w * p.Size; sum += w;
+                if (p.Sight is { Length: 4 } v) { v0 += w * v[0]; vx += w * v[1]; vy += w * v[2]; vz += w * v[3]; }
+                else v0 += w;
+            }
+            if (sum <= 0) { at = default; size = 0; return false; }
+            at = new Vec3(x / sum, y / sum, z / sum);
+            size = (float)(s / sum);
+            if (sight.Length >= 4)
+            {
+                sight[0] = (float)(v0 / sum); sight[1] = (float)(vx / sum); sight[2] = (float)(vy / sum); sight[3] = (float)(vz / sum);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Where a lit part's light stands (<see cref="Part.At"/>, field z-up) from its triangles <paramref name="triangles"/>
+        /// (nine floats each, placed, the field's z-up), its bound's centre <paramref name="centre"/> and its light's size
+        /// <paramref name="size"/> (the bound's radius): an open lens (its triangles' summed normal more than a quarter of
+        /// their area) pushes it out along that normal, turned away from the housing <paramref name="housing"/> (the model's
+        /// sphere centre), past its farthest vertex that way plus the size, so the light's sphere stands just outside the lens
+        /// and its own housing never shuts it in; a closed part (its normals cancel: a bulb, a cube) keeps it at its centre,
+        /// as the tracer's lit parts never shut in their own light. <paramref name="open"/>: which of the two it was.
+        /// </summary>
+        public static Vec3 Lens(ReadOnlySpan<float> triangles, Vec3 centre, float size, Vec3 housing, out bool open)
+        {
+            double nx = 0, ny = 0, nz = 0, area = 0;
+            for (int i = 0; i + 8 < triangles.Length; i += 9)
+            {
+                double ax = triangles[i + 3] - triangles[i], ay = triangles[i + 4] - triangles[i + 1], az = triangles[i + 5] - triangles[i + 2];
+                double bx = triangles[i + 6] - triangles[i], by = triangles[i + 7] - triangles[i + 1], bz = triangles[i + 8] - triangles[i + 2];
+                double cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+                nx += cx; ny += cy; nz += cz;
+                area += Math.Sqrt(cx * cx + cy * cy + cz * cz);
+            }
+            double len = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            open = len > 0 && len > 0.25 * area;
+            if (!open) return centre;
+            var n = new Vec3(nx / len, ny / len, nz / len);
+            var away = centre - housing;
+            if (n.X * away.X + n.Y * away.Y + n.Z * away.Z < 0) n = n * -1;
+            double surface = 0;
+            for (int k = 0; k + 2 < triangles.Length; k += 3)
+                surface = Math.Max(surface, (triangles[k] - centre.X) * n.X + (triangles[k + 1] - centre.Y) * n.Y + (triangles[k + 2] - centre.Z) * n.Z);
+            return centre + n * (surface + size);
         }
     }
 
@@ -217,6 +307,7 @@ public static class NightLamps
         foreach (var lamp in Spread(Free(set, lamps), cap))
         {
             set.Lights.Add(Light(lamp, set.Lights.Count));
+            set.RowLamps.Add(lamp);
             set.NightLights++;
         }
         return set.NightLights;

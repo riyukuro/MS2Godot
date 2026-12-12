@@ -523,15 +523,17 @@ public sealed partial class FieldBuilder
     /// enough (<see cref="NightGlow.LightTexture"/>, <see cref="NightLamps.GlowColour"/>), in their colour, at their centre,
     /// reaching by their size. Loads those models into the field's cache, where the build finds them; a step per entity, so
     /// the loading screen keeps its frames. <see cref="NightLampsAdded"/> holds how many were added once it ends. Only for the
-    /// path tracer (<paramref name="traced"/>) are the lit parts' emission and surface read (<see cref="PartsEmit"/>): the
-    /// raster's lights take none of them.
+    /// path tracer (<paramref name="traced"/>) and with the cycle (the raster's lamp grid, LampGrid) are the lit parts' emission
+    /// and surface read (<see cref="PartsEmit"/>); their cycle and lit meshes only for the path tracer.
     /// </summary>
     internal IEnumerable<int> AddNightLamps(IEnumerable<FieldEntity> entities, bool traced)
     {
         var lamps = new List<NightLamps.Lamp>();
         NightLampGlows = 0;
+        long ticks = 0, bytes = 0;
         foreach (var e in entities)
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), b0 = GC.GetAllocatedBytesForCurrentThread();
             if (!e.Bool("IsVisible", true) || Ms2.Ui.FieldCollision.NifLlid(e) is not { } llid) continue;
             var (archive, entry) = assets.Resolve(llid);
             if (!string.Equals(archive, NightGlow.Archive, StringComparison.OrdinalIgnoreCase)) continue;
@@ -542,6 +544,7 @@ public sealed partial class FieldBuilder
                 string key = (archive + "/" + entry).ToLowerInvariant();
                 while (!PrepReady(key)) yield return 0;
             }
+            t0 = System.Diagnostics.Stopwatch.GetTimestamp(); b0 = GC.GetAllocatedBytesForCurrentThread();
             if (Model(llid) is not { } me) { yield return 0; continue; }
             var xf = ModelBuilder.ToGodot(e.Transform);   // Z-up field space, as the entity transform
             if (lamp && DayNight)
@@ -569,9 +572,13 @@ public sealed partial class FieldBuilder
                 var at = new Vec3(w.X, w.Y, w.Z);
                 var lampLit = new List<ModelMesh>();
                 float surface = 0;
-                var emit = traced ? PartsEmit(me, m => m.NightGlow != NightGlowForm.None || NightGlow.SelfLit(m), (float)e.Scale, out surface, litParts: lampLit) : null;
+                // the lit parts' emission and surface: the path tracer's light, and the raster's lamp light (LampGrid)
+                Func<ModelMesh, bool> lit = m => m.NightGlow != NightGlowForm.None || NightGlow.SelfLit(m);
+                var emit = PartsEmit(me, lit, (float)e.Scale, out surface, litParts: traced ? lampLit : null, mark: traced);
+                // the raster's lamp light is shut in where the lamp's own model stands around its head, as the tracer's is
+                var sight = traced ? null : LampGrid.Sight(at, Occluders(me, xf, lit));
                 var headLamp = new NightLamps.Lamp(at, NightLamps.RangeFor((float)(at.Z - e.Position.Z)), Size: size * (float)e.Scale, Emit: emit,
-                    Surface: surface);
+                    Surface: surface, Sight: sight, Drop: (float)(at.Z - e.Position.Z));
                 lamps.Add(headLamp);
                 lampMeshes[headLamp] = lampLit;
                 lampEntity[headLamp] = e;
@@ -583,12 +590,48 @@ public sealed partial class FieldBuilder
                 lampEntity[glow] = e;
                 NightLampGlows++;
             }
+            ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            bytes += GC.GetAllocatedBytesForCurrentThread() - b0;
             yield return 0;
         }
         NightLampOwnLit = lamps.Count(l => NightLamps.HasOwnLight(Lights, l.Head, l.Range));
         NightLampsAdded = DayNight ? NightLamps.Add(Lights, lamps) : 0;
         NightLampCandidates = lamps.Count;
         Lamps = lamps;
+        NightLampMs = ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        NightLampKB = bytes / 1024.0;
+    }
+
+    /// <summary>The main thread's time (ms) and allocations (KB) of <see cref="AddNightLamps"/>'s steps, its waits for the prep
+    /// workers left out.</summary>
+    internal double NightLampMs, NightLampKB;
+
+    // the triangles of a model's parts that do not light (lit) and stand solid (opaque, unskinned), placed by xf (field z-up,
+    // nine floats a triangle): what shuts in the light of a lamp or glowing object in its own model (LampGrid.Sight)
+    static float[] Occluders(ModelEntry me, Transform3D xf, Func<ModelMesh, bool> lit)
+    {
+        int count = 0;
+        foreach (var (m, _) in me.Meshes)
+            if (Solid(m)) count += m.Indices.Length / 3 * 9;
+        var t = new float[count];
+        int o = 0;
+        foreach (var (m, local) in me.Meshes)
+        {
+            if (!Solid(m)) continue;
+            var w = xf * local;
+            float[] p = m.Positions;
+            int[] ix = m.Indices;
+            for (int i = 0; i + 2 < ix.Length; i += 3)
+                for (int c = 0; c < 3; c++)
+                {
+                    int k = ix[i + c] * 3;
+                    var v = w * new Vector3(p[k], p[k + 1], p[k + 2]);
+                    t[o++] = v.X; t[o++] = v.Y; t[o++] = v.Z;
+                }
+        }
+        return t;
+
+        bool Solid(ModelMesh m) => !m.Skinned && m.Blend == BlendForm.Opaque && m.Positions != null && m.Indices != null && !lit(m);
     }
 
     /// <summary>The lamps and glowing objects <see cref="AddNightLamps"/> found, every one (null before it runs).</summary>
@@ -610,8 +653,8 @@ public sealed partial class FieldBuilder
     // the night light of a map model that is no lamp: at the centre of its self-lit parts lit enough, in their mean lit colour
     // (weighted by lit share and size), reaching by their size; null when none is lit enough. When the shaders fade one of
     // its lit parts on its alpha controller, the parts too (NightLamps.GlowCycle, the path tracer's light; frozen: a static
-    // entity's controllers, held at the build's time; litParts: the parts the light comes from; traced: for the path tracer,
-    // else no emit, surface or cycle)
+    // entity's controllers, held at the build's time; litParts: the parts the light comes from; traced: for the path tracer;
+    // with the cycle (DayNight) the emission, surface and parts' cycle too, for the raster's lamp grid; else none of them)
     NightLamps.Lamp? GlowLight(ModelEntry me, Transform3D xf, float scale, bool frozen, bool traced, out List<ModelMesh> litParts)
     {
         litParts = new List<ModelMesh>();
@@ -641,11 +684,52 @@ public sealed partial class FieldBuilder
         var colour = NightLamps.GlowColour(new((float)(r / wsum), (float)(g / wsum), (float)(b / wsum), share));
         if (colour == null) return null;
         var at = xf * centre;
-        if (!traced) return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale);
+        if (!traced && !DayNight) return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale);
+        // the raster's lamp light (LampGrid, with the cycle) takes the emission, surface and parts' cycle, not the lit meshes
         var parts = new List<NightLamps.GlowCycle.Part>();
-        var emit = PartsEmit(me, m => NightGlow.LightTexture(m) != null, scale, out var surface, parts, litParts);
-        return new NightLamps.Lamp(new Vec3(at.X, at.Y, at.Z), NightLamps.RangeForSize(radius * scale), colour, radius * scale, emit,
-            NightLamps.GlowCycle.Of(parts, frozen), surface);
+        var partMeshes = new List<int>();
+        Func<ModelMesh, bool> lightPart = m => NightGlow.LightTexture(m) != null;
+        var emit = PartsEmit(me, lightPart, scale, out var surface, parts, traced ? litParts : null, traced, partMeshes);
+        var head = new Vec3(at.X, at.Y, at.Z);
+        // a cycling object's light stands at the lens it shows (both renderers, NightLamps.GlowCycle.Lens), the raster's shut
+        // in by its own model as seen from each lens (the tracer's shadow rays stop at the housing)
+        bool cycles = NightLamps.GlowCycle.AnyFades(parts);
+        if (cycles)
+        {
+            var occ = traced ? null : Occluders(me, xf, lightPart);
+            var housing = xf * me.SphereCenter;
+            for (int k = 0; k < parts.Count; k++)
+            {
+                var (m, local) = me.Meshes[partMeshes[k]];
+                var w = xf * local;
+                var c = w * new Vector3(m.Bound[0], m.Bound[1], m.Bound[2]);
+                float lensSize = m.Bound[3] * local.Basis.Scale.X * scale;
+                var lensAt = NightLamps.GlowCycle.Lens(Triangles(m, w), new Vec3(c.X, c.Y, c.Z), lensSize,
+                    new Vec3(housing.X, housing.Y, housing.Z), out bool open);
+                parts[k] = parts[k] with { At = lensAt, Size = lensSize, Open = open, Sight = occ == null ? null : LampGrid.Sight(lensAt, occ) };
+            }
+        }
+        return new NightLamps.Lamp(head, NightLamps.RangeForSize(radius * scale), colour, radius * scale, emit,
+            NightLamps.GlowCycle.Of(parts, frozen), surface,
+            traced || cycles ? null : LampGrid.Sight(head, Occluders(me, xf, lightPart)), at.Z - xf.Origin.Z);
+    }
+
+    // a mesh's triangles placed by w (field z-up, nine floats a triangle; none without positions or indices)
+    static float[] Triangles(ModelMesh m, Transform3D w)
+    {
+        if (m.Positions == null || m.Indices == null) return Array.Empty<float>();
+        float[] p = m.Positions;
+        int[] ix = m.Indices;
+        var t = new float[ix.Length / 3 * 9];
+        int o = 0;
+        for (int i = 0; i + 2 < ix.Length; i += 3)
+            for (int c = 0; c < 3; c++)
+            {
+                int k = ix[i + c] * 3;
+                var v = w * new Vector3(p[k], p[k + 1], p[k + 2]);
+                t[o++] = v.X; t[o++] = v.Y; t[o++] = v.Z;
+            }
+        return t;
     }
 
     // what a model's lit parts (those passing part) emit at full night, linear rgb: each part's mean emitted radiance
@@ -653,9 +737,11 @@ public sealed partial class FieldBuilder
     // part's night glow, its base texture times its form's strength and mask), weighted by the part's surface (its triangles'
     // area, else its bound's radius squared); null when none is known. surface: the lit parts' area at the entity's scale
     // (field units squared, 0 when not known). parts, when given, takes each lit part's (NightLamps.GlowCycle.Part);
-    // litParts each lit part's meshes (LampPartKeys: a posed skinned copy and the model's own mesh)
+    // litParts each lit part's meshes (LampPartKeys: a posed skinned copy and the model's own mesh); mark: the parts go into
+    // LampParts (the path tracer's lamps; the raster's lamp grid reads the emission only); partMeshes each part's index in
+    // me.Meshes
     float[] PartsEmit(ModelEntry me, Func<ModelMesh, bool> part, float scale, out float surface,
-        List<NightLamps.GlowCycle.Part> parts = null, List<ModelMesh> litParts = null)
+        List<NightLamps.GlowCycle.Part> parts = null, List<ModelMesh> litParts = null, bool mark = true, List<int> partMeshes = null)
     {
         double r = 0, g = 0, b = 0, wsum = 0, area = 0;
         for (int mi = 0; mi < me.Meshes.Count; mi++)
@@ -670,7 +756,7 @@ public sealed partial class FieldBuilder
                 if (Emitted(bt, m.Blend != BlendForm.Opaque, k, lo, hi) is { } glow) sum = Add(sum, glow);
             }
             if (sum == null) continue;
-            LampParts.Add(m);
+            if (mark) LampParts.Add(m);
             if (litParts != null) LampPartKeys.Add(litParts, me.Data, mi, m);
             double rad = m.Bound[3] * local.Basis.Scale.X * scale, tri = TriangleArea(m, local) * scale * scale;
             double w = Math.Max(tri > 0 ? tri : rad * rad, 1e-6);
@@ -678,6 +764,7 @@ public sealed partial class FieldBuilder
             float er = Math.Min(sum[0], 1f), eg = Math.Min(sum[1], 1f), eb = Math.Min(sum[2], 1f);
             r += w * er; g += w * eg; b += w * eb; wsum += w;
             parts?.Add(new(new[] { er, eg, eb }, (float)w, m.AlphaAnim, m.MaterialAlpha));
+            partMeshes?.Add(mi);
         }
         surface = (float)area;
         return wsum > 0 ? new[] { (float)(r / wsum), (float)(g / wsum), (float)(b / wsum) } : null;

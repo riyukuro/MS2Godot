@@ -65,7 +65,7 @@ public class FieldLightShaderMirrorTests
 
     static string Include() => GameFile("shaders", "ms2_lights.gdshaderinc");
 
-    static string GameFile(params string[] parts)
+    internal static string GameFile(params string[] parts)
     {
         for (var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory); dir != null; dir = dir.Parent)
         {
@@ -117,7 +117,7 @@ public class FieldLightShaderMirrorTests
         Assert.That(body, Does.Contain(Flat(expect.ToString())), $"{loop}: every light 0-{MaxLights - 1} in order, each behind the count");
     }
 
-    static string Flat(string s) => string.Join(" ", s.Split((char[])null!, StringSplitOptions.RemoveEmptyEntries));
+    internal static string Flat(string s) => string.Join(" ", s.Split((char[])null!, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>The shader lines each mirror above copies, whitespace-flattened. Edit the shader and these, and the mirror.</summary>
     [TestCase("float att = 1.0 / max(1.0, r1.w + r2.w * d + r3.w * d * d);")]

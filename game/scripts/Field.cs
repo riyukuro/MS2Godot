@@ -314,7 +314,23 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             if (dayNightHere || traced)
             {
                 foreach (var _ in fb.AddNightLamps(map.Entities, traced)) await Budget();
-                GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field)");
+                GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field), {fb.NightLampMs:0.0} ms {fb.NightLampKB:0} KB");
+            }
+            // the raster's lamp lights (the cycle's, not the tracer's: it lights the lamps itself): each pixel takes the lamps
+            // nearest it (LampGrid), the field's draws none of the night lamp rows of the lamps it carries; set after the
+            // lights (FieldLights.SetLamps)
+            long gridT0 = System.Diagnostics.Stopwatch.GetTimestamp(), gridB0 = GC.GetAllocatedBytesForCurrentThread();
+            lampGrid = dayNightHere && !traced && fb.Lamps != null ? FieldLights.LampsFor(fb.Lights, fb.Lamps, fb.FreezeAt) : null;
+            if (lampGrid != null)
+            {
+                double gridMs = System.Diagnostics.Stopwatch.GetElapsedTime(gridT0).TotalMilliseconds;
+                double gridKB = (GC.GetAllocatedBytesForCurrentThread() - gridB0) / 1024.0;
+                fb.Lights.GridRows = lampGrid.RowsOf(fb.Lights);
+                GD.Print($"MS2Godot lamp grid: {lampGrid.Lights.Count} lamps ({lampGrid.Dropped} without a known emission, {lampGrid.Shut} shut in by their own model), {lampGrid.Nx}x{lampGrid.Nz} cells of {lampGrid.Cell:0}, "
+                    + $"{lampGrid.Overflow} cells missing over {LampGrid.OverflowShare:P0} (worst {lampGrid.WorstMissing:P1}), "
+                    + $"{lampGrid.Visible} of them by a display step or more (worst {lampGrid.WorstSteps:0.0} at {lampGrid.WorstX:0},{lampGrid.WorstZ:0}), "
+                    + $"{lampGrid.CycleLights} cycling ({lampGrid.LensesOpen} lenses open, {lampGrid.LensesClosed} closed, farthest {lampGrid.LensFar:0.0} from the head), "
+                    + $"{gridMs:0.0} ms {gridKB:0} KB");
             }
             ptLamps = traced ? Ms2.Formats.World.NightLamps.Traced(fb.Lights, fb.Lamps, FieldLights.TracedLampCap) : null;
             if (traced)
@@ -413,6 +429,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         BuildEnvironment(map, fieldName, hdrOn);
         await Budget();
         GD.Print($"MS2Godot lights: {FieldLights.Add(fb.Lights, Ms2.Formats.Options.GraphicGates.LightDimmerScale(hdrOn))}, {fb.LightMaskedDraws} draws masked");
+        FieldLights.SetLamps(lampGrid);
         StartDayNight();
         await Budget();
         Movement.MoveProof.Effects = (packs, builder);   // the scripted run's fx step
@@ -792,6 +809,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     }
 
     FieldLightSet lightSet;         // this field's lights (FieldLights.Add), dropped when it leaves
+    Ms2.Formats.World.LampGrid lampGrid;   // this field's raster lamp lights (FieldLights.SetLamps)
     Viewport rasterSource;          // the viewport whose size_changed moves the projection window, while connected
     readonly NifCache.Lease models = new();   // the field's hold on the cached models it built from (NifCache)
     /// <summary>The field's hold on the cached models it uses (its build's and its effects'), released as it leaves the tree.</summary>
@@ -2191,6 +2209,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     {
         Ui.PerfLog.Frame("field");                 // MS2_PERF: frame time and draw calls also without the HUD
         if (dayNightOn) StepDayNight(delta);
+        if (lampGrid != null) FieldLights.CycleLamps(lampGrid, FrameRateClock.ShaderTime);
         StepReactionDoors();
         if (devBreakables != null)
         {
