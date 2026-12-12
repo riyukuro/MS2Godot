@@ -442,6 +442,26 @@ void fragment() {
     // (TEST_ALWAYS 0 .. TEST_NEVER 7, NiAlphaProperty.h:47-57; -1 off) against alpha_ref, its threshold / 255.
     // A map the block lacks reads the texture the effect lends it (EffectMesh.Lent: the one the effect's other blocks of
     // that file carry), else (0, 0, 0, 1), a NULL texture's value (hint_default_black).
+    // The NiAlphaProperty alpha test (NiDX9RenderState::ApplyAlpha, NiDX9RenderState.cpp:450-475: ALPHATESTENABLE,
+    // ALPHAFUNC, ALPHAREF from the same property as the blend): alpha_test is the function (TEST_ALWAYS 0 .. TEST_NEVER 7,
+    // NiAlphaProperty.h:47-57; -1 off, AlphaTest) against alpha_ref, the threshold / 255, on the saturated opacity.
+    // HoCode carries it, and so does the mesh shader's ONE / ONE form (MeshShader).
+    const string AlphaTestCode = @"uniform int alpha_test = -1;
+uniform float alpha_ref = 0.0;
+bool alpha_pass(float a) {
+    a = clamp(a, 0.0, 1.0);
+    switch (alpha_test) {
+        case 0: return true;
+        case 1: return a < alpha_ref;
+        case 2: return a == alpha_ref;
+        case 3: return a <= alpha_ref;
+        case 4: return a > alpha_ref;
+        case 5: return a != alpha_ref;
+        case 6: return a >= alpha_ref;
+        case 7: return false;
+    }
+    return true;
+}";
     static readonly string HoCode = @"shader_type spatial;
 render_mode unshaded, MESHSTATE, BLEND;
 DEFINES
@@ -470,8 +490,6 @@ uniform vec3 glow_r1 = vec3(0.0, 1.0, 0.0);
 uniform vec3 ho_spec = vec3(0.0);
 #endif
 uniform vec4 ho_emi = vec4(0.0, 0.0, 0.0, 1.0);
-uniform int alpha_test = -1;
-uniform float alpha_ref = 0.0;
 #if defined(PARTICLE)
 uniform vec2 frames = vec2(1.0, 1.0);
 varying vec2 cell;
@@ -484,20 +502,7 @@ void vertex() {
 #endif
     MORPHVERT FOGVERT }
 vec2 rows(vec2 uv, vec3 r0, vec3 r1) { return vec2(dot(r0, vec3(uv, 1.0)), dot(r1, vec3(uv, 1.0))); }
-bool alpha_pass(float a) {
-    a = clamp(a, 0.0, 1.0);
-    switch (alpha_test) {
-        case 0: return true;
-        case 1: return a < alpha_ref;
-        case 2: return a == alpha_ref;
-        case 3: return a <= alpha_ref;
-        case 4: return a > alpha_ref;
-        case 5: return a != alpha_ref;
-        case 6: return a >= alpha_ref;
-        case 7: return false;
-    }
-    return true;
-}
+" + AlphaTestCode + @"
 void fragment() {
 #if defined(PARTICLE)
     vec2 uv = UV / frames + cell;
@@ -717,7 +722,10 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
         bool one = Unweighted(m.AlphaFlags);
         string state = RenderModes(m, mirrored), key = state + (one ? " one" : add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
         if (!meshShaders.TryGetValue(key, out var sh))
-            meshShaders[key] = sh = new Shader { Code = WithBlend(WithMorph(WithFog(MeshCode), morphTargets).Replace("MESHSTATE", state), add, one) };
+        {
+            string code = WithMorph(WithFog(MeshCode), morphTargets).Replace("MESHSTATE", state);
+            meshShaders[key] = sh = new Shader { Code = WithBlend(one ? WithAlphaTest(code) : code, add, one) };
+        }
         return sh;
     }
 
@@ -764,6 +772,17 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
     // they drew a faint sparkle in place of the starburst.
     static bool Unweighted(int alphaFlags) => BlendForms.Of(alphaFlags) == BlendForm.AddUnweighted;
     const string AlphaOut = "    ALPHA = clamp(a, 0.0, 1.0);\n}";
+    // The alpha test (AlphaTestCode) in a mesh or quad shader (its marks filled but BLEND): the fragment is discarded where
+    // the test fails on its opacity. Weighted by its opacity (blend_add, blend_mix) a fragment the test drops (alpha 0
+    // under GREATER 0) added nothing anyway; drawn unweighted (WithBlend's ONE / ONE form) it adds its full colour, so
+    // the ONE / ONE meshes with the test on (flags 4609 / 12801: Bg/Common/Eff_Co_LapentaLight_01.nif, the blue luke
+    // attack foot and bcast effects, material alpha 0 or texture alpha gates) drew planes the client leaves out.
+    // STILL-OPEN: the weighted forms' test (a threshold above 0, or the depth a mix block writes where it fails).
+    static string WithAlphaTest(string code)
+    {
+        if (!code.Contains(AlphaOut) || !code.Contains("void fragment() {")) throw new InvalidOperationException("the effect shader lost its fragment or alpha out");
+        return code.Replace("void fragment() {", AlphaTestCode + "\nvoid fragment() {").Replace(AlphaOut, "    if (!alpha_pass(a)) discard;\n" + AlphaOut);
+    }
     static string WithBlend(string code, bool add, bool unweighted)
     {
         if (!unweighted) return code.Replace("BLEND", add ? "blend_add" : "blend_mix");
@@ -1136,6 +1155,11 @@ void fragment() {
             if (vcu.Ambient) mat.SetShaderParameter(FxParam.VcAmb, true);
             if (vcu.Opacity) mat.SetShaderParameter(FxParam.VcOpacity, true);
             if (em.AlphaBoost) mat.SetShaderParameter(FxParam.AlphaBoost, true);
+            // the ONE / ONE form's alpha test (MeshShader, WithAlphaTest), as HoSetup's
+            if (Unweighted(m.AlphaFlags) && AlphaTest(m.AlphaFlags) is var test and >= 0)
+            {
+                mat.SetShaderParameter(FxParam.AlphaTest, test); mat.SetShaderParameter(FxParam.AlphaRef, m.AlphaThreshold / 255f);
+            }
             mat.SetShaderParameter(FxParam.LightForm, EffectMesh.PartLightForm(em.LightForm, useLighting));
             if (cycleLit) mat.SetShaderParameter(FxParam.CycleLit, true);
             if (m.Normals == null) mat.SetShaderParameter(FxParam.LitNormals, false);
