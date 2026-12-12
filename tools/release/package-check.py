@@ -55,8 +55,9 @@ DATA_DIR = {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_
 OURS = ["MS2Godot.dll", "MS2Godot.deps.json", "MS2Godot.runtimeconfig.json", "GodotSharp.dll",
         "Ms2.Formats.dll", "Ms2.Swf.dll", "Ms2.Net.dll", "Ms2.Audio.dll", "Ms2.Video.dll", "Ms2.Navigation.dll",
         "Ms2.Quest.dll", "Ms2.Avm2.dll", "Ms2.Ui.dll", "Ms2.UiGen.dll", "MS2Godot.r2r.dll"]
-# the machine code of MS2Godot.dll and GodotSharp.dll in one image (game/MS2Godot.csproj): made after the deps file, and
-# the runtime opens it beside the two assemblies, which name it, so it is the one .NET file MS2Godot.deps.json leaves out
+# the machine code of MS2Godot.dll, GodotSharp.dll and the Ms2 libraries in one image (game/MS2Godot.csproj): made after
+# the deps file, and the runtime opens it beside those assemblies, which name it, so it is the one .NET file
+# MS2Godot.deps.json leaves out
 COMPOSITE = "MS2Godot.r2r.dll"
 # NuGet packages our assemblies use (their licences are in THIRD-PARTY-NOTICES.txt); Microsoft.CodeAnalysis (Roslyn)
 # falls under FRAMEWORK below
