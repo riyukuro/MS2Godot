@@ -393,8 +393,10 @@ public sealed partial class FieldCubes : Node
     /// <summary>
     /// The model CKfmCubeGuide::LoadAsset (cubecraft_3.cpp:328-339) makes for a preset item's guide: the preset's own entity
     /// as an MS2MeshNoPhysX (its mesh, no PhysX) at the origin, unparented, for the caller to hang. Null for an item with no
-    /// preset, a preset this library has no entity for, an actor preset (LoadAsset's MS2Actor; STILL-OPEN) or one whose model
-    /// does not load.
+    /// preset, a preset this library has no entity for or one whose model does not load. An actor preset (GetModelAsset's
+    /// isActor, :331-333) is an MS2Actor: its KfmAsset's actor (<see cref="KfmNameOf"/>, as a placed preset function cube's),
+    /// made at the origin with no rotation and scale 1 (FUN_1411ce7c0's ZERO, ZERO, 1.0f) and playing its InitialSequence;
+    /// null before the field's actor spawner is bound.
     /// </summary>
     public Node3D PresetGuideModel(int itemId)
     {
@@ -402,15 +404,29 @@ public sealed partial class FieldCubes : Node
         if (d == null || string.IsNullOrEmpty(d.InstallPreset)) return null;
         var flat = flats.Get(d.InstallPreset);
         if (flat == null) return null;
-        if (flat.Mixins.Contains("Actor"))
-        {
-            GD.Print($"construction guide: item {itemId} has the actor preset {d.InstallPreset}, not built");
-            return null;
-        }
         var raw = new XEntity { Id = "guide" + itemId.ToString(System.Globalization.CultureInfo.InvariantCulture), ModelName = d.InstallPreset };
         var e = new FieldEntity { Raw = raw, Flat = flat };
+        if (flat.Mixins.Contains("Actor")) return PresetGuideActor(e, d);
         var me = fb.PlacedModel(e, d.InstallAsset);
         return me == null ? null : Build(e, me, Transform3D.Identity);
+    }
+
+    /// <summary>CKfmCubeGuide::LoadAsset's MS2Actor (cubecraft_3.cpp:333-336): the preset's actor, out of its holder for the
+    /// caller to hang (CKfmCubeGuide::vfunc_1 keeps it at its parent node's world translate and rotation, :343-350).</summary>
+    Node3D PresetGuideActor(FieldEntity e, Ms2.Ui.Items.ItemData d)
+    {
+        if (spawner == null) return null;
+        string kfm = KfmNameOf(e, d);
+        if (string.IsNullOrEmpty(kfm)) return null;
+        e.Raw.Props["Position"] = "0, 0, 0";
+        e.Raw.Props["Rotation"] = "0, 0, 0";
+        e.Raw.Props["Scale"] = "1";
+        var holder = new Node3D();
+        var actor = spawner.PlaceSpawned(holder, e, kfm);
+        if (actor?.Root is not { } root) { holder.Free(); return null; }
+        holder.RemoveChild(root);
+        holder.Free();
+        return root;
     }
 
     /// <summary>A placed cube's meshes, one MultiMesh copy each, under a new node at <paramref name="xf"/>; null when none draws.</summary>

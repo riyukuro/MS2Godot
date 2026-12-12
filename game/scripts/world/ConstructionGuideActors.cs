@@ -22,12 +22,11 @@ namespace Ms2Godot.World;
 /// (vfunc_11 inserts it on the guide, :801-805) and on the owner when its guide goes while the owner stays (vfunc_128,
 /// :774-783). An entry whose actor went with its field is made again in the next one; a guide whose model did not load
 /// is not tried again (<see cref="CubeCraftState.ConstructionGuide.LoadModel{T}"/>). A frame where nothing moved sets nothing.
-/// A preset item's model is its preset entity's mesh (CKfmCubeGuide, FUN_1410a2a60 :680-692).
+/// A preset item's model is its preset entity's mesh, or its actor for an actor preset (CKfmCubeGuide, FUN_1410a2a60 :680-692).
 /// The local guide's centerMark (<see cref="CubeCraftState.ConstructionGuide.CenterMarkKey"/>, loaded by the ctor, :507-508)
 /// hangs on its lift node once the guide is in (:618-623) and each frame drops to the ground a down ray finds from 200 below
 /// the guide (:625-635); another player's guide has none.
-/// STILL-OPEN: an actor preset's MS2Actor and
-/// the fitting doll (FUN_1410a2a60, :665-706, <see cref="Look.CarriedModel"/>); the UGC look; the guide's god mode info.
+/// STILL-OPEN: the fitting doll (FUN_1410a2a60, :665-706, <see cref="Look.CarriedModel"/>); the UGC look; the guide's god mode info.
 /// </summary>
 public sealed class ConstructionGuideActors
 {
