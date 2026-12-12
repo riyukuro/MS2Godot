@@ -72,6 +72,14 @@ public class EffectCasterKindSiteTests
         new("net/PcTails.cs", "fx.Insert(effect, new Xform(new Vec3(at.X, at.Y, at.Z), Xform.Identity.R, scale), true, 0, casterKind)", "casterKind",
             "a tail link's end effect where it stood (FUN_140acf570 @0x140acf570): the owner PC's kind as the link's"),
         // other PCs: PCBase::vfunc_58 3
+        // the skin window's avatar (AvatarPC, vfunc_58 1, avatarpc.cpp:743-747): its requests set kind 0 themselves
+        new("ui/AvatarView.SkinPreview.cs", "m.LoopFx.Start(m.Data.LoopEffect, fx, path => fx.SpawnOn(path, m.Visual,", "CasterSystem",
+            "0: the window avatar's mount loopEffect, AvatarRidee::vfunc_12 @0x1409f98e0 with kind 0 and the ridee as the actor (avatarpc.cpp:1365-1371)"),
+        new("ui/AvatarView.SkinPreview.cs", "glideEffect = EffectLayer().SpawnOn(row.EffectIdle, copy,", "CasterSystem",
+            "0: the window avatar's glide idle effect, StateGlide's request with kind 0 and the owner as the actor (stateglide.cpp:144-149), entered by AvatarPC::FUN_1409f42a0"),
+        new("scripts/world/RegionSkills.cs", "=> SpawnOn(effect, actor, casterKind, noCull: false)", "casterKind", PassThrough),
+        new("net/LiveSession.CubeLift.cs", "LiftEffectAt = (at, yaw) => PlayFieldEffect(ConstructionGuideLiftEffect(), at, yaw,", "CasterBackground",
+            "7: a build guide's lift effect on the guide as its model comes in (CConstructionGuideObject::vfunc_11 @0x1410a36c0, cubecraft_1.cpp:800-805)"),
         // a mount's loopEffect: Ridee::vfunc_12 (@0x141704c80, ridee.cpp:527-534) passes GetObjectKind of the ridee, which
         // Ridee::vfunc_58 (ridee.cpp:539-545) takes from its rider (the own PC 1, another PC 3)
         new("net/LiveSession.Ride.cs", "p.KeepRideEffect = (path, actor) => SpawnKeptEffect(path, actor,", "CasterMyPc",

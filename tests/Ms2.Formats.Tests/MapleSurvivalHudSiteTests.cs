@@ -43,7 +43,14 @@ public class MapleSurvivalHudSiteTests
     public void TheSkinPlusAndTheRefusalNoticeAreWired()
     {
         var survival = Text("ui/HudScene.MapleSurvival.cs");
-        Assert.That(Regex.IsMatch(survival, @"OpenSkinWindow\s*=\s*slot\s*=>\s*NotApplied\.Print\("), "no silent dead button");
+        Assert.That(Regex.IsMatch(survival, @"OpenSkinWindow\s*=\s*OpenMapleSurvivalSkin\s*,"), "the plus opens the skin window");
+        Assert.That(Body(survival, "void OpenMapleSurvivalSkin(int slot)"), Does.Contain("new MapleSurvivalSkinDialogController"));
+        Assert.That(Regex.IsMatch(survival, @"StopTail\s*=\s*\(\)\s*=>\s*mapleSurvivalSkinView\?\.StopSkinTail\(\)\s*,"), "a pick stops the tail");
+        Assert.That(Regex.IsMatch(survival, @"PreviewSkin\s*=\s*PreviewMapleSurvivalSkin\s*,"), "a pick previews on the window avatar");
+        var preview = Body(survival, "void PreviewMapleSurvivalSkin(int category, int value)");
+        Assert.That(preview, Does.Contain("PreviewSkinTail(value)"));
+        Assert.That(preview, Does.Contain("PreviewSkinRide(value, item?.IsRideItem == true, item?.RideeId ?? 0)"));
+        Assert.That(preview, Does.Contain(".Find(item.GlideItemId)"));
         Assert.That(Regex.IsMatch(survival, @"m\.SystemNotice\s*=\s*\(text,\s*kind\)\s*=>[^;]*ShowSystemNotice\?\.Invoke\(text,\s*kind,\s*true\)"));
     }
 
@@ -51,7 +58,7 @@ public class MapleSurvivalHudSiteTests
     public void TheLiveStepOfThePassWindowIsATestHookOnly()
     {
         var live = Text("ui/HudScene.LiveCombat.cs");
-        Assert.That(Regex.IsMatch(live, @"#if MS2_TESTHOOKS\n\s*case ""survpass"":[^\n]*\n#endif\n"));
+        Assert.That(Regex.IsMatch(live, @"#if MS2_TESTHOOKS\n\s*case ""survpass"":[^\n]*\n\s*case ""survskin"":[^\n]*\n#endif\n"));
     }
 
     static string GameDir()

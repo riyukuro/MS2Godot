@@ -579,6 +579,14 @@ public sealed partial class GameTables
         mapleSurvival ??= new MapleSurvivalTable(packs, packs != null && LobbyFeatures.IsEnabled(packs, "SurvivalContents03"));
     /// <summary>The constant MapleSurvivalSeasonRewardUrl of table/constants.xml ("" without it).</summary>
     public string MapleSurvivalSeasonRewardUrl => MapleSurvivalTable.SeasonRewardUrl(packs);
+    Dictionary<string, string> survivalSkinNames, survivalSkinDescs;
+    /// <summary>CStringTable 0x51 (mapleSurvivalSkinName, string/&lt;language&gt;/maplesurvivalskinname.xml "name"): a Mushking Royale
+    /// skin's name, read on first use ("" when the table has no row).</summary>
+    public string MapleSurvivalSkinName(int id) =>
+        (survivalSkinNames ??= strings?.Table("maplesurvivalskinname", "name") ?? new()).TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var v) ? v : "";
+    /// <summary>CStringTable 0x52 (mapleSurvivalSkinDescription): a skin's description, read on first use ("" without a row).</summary>
+    public string MapleSurvivalSkinDescription(int id) =>
+        (survivalSkinDescs ??= strings?.Table("maplesurvivalskindescription", "name") ?? new()).TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var v) ? v : "";
     /// <summary>The job's display name by sub job code (string table 6); the code as text when unknown.</summary>
     public string JobName(int subJob) => jobNames.TryGetValue(subJob.ToString(CultureInfo.InvariantCulture), out var n) && n != null ? n : subJob.ToString(CultureInfo.InvariantCulture);
     /// <summary>CStringTable::FUN_141811980(6, id): the job name of a sub job code, "" when unknown.</summary>

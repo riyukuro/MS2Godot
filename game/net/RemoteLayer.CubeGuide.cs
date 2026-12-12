@@ -9,9 +9,9 @@ namespace Ms2Godot.Net;
 /// (FUN_1410a1ee0, cubecraft_1.cpp:536-545, then vfunc_127: PC::SetGuide(guide, 0)), so the guide is the owner's guide 0,
 /// <see cref="CubeCraftState.Guide"/> of that player's craft state; it goes with the player (leave, replace, the field's
 /// layer). Its CNifCubeGuide is the local pc's only (Unk_PCCubeCraft::CreateGuide returns for an owner that is not the
-/// local pc, cubecraft_2.cpp:421-428), so another builder shows no guide cube.
-/// STILL-OPEN: the guide object's own model (60100001_ChocoDuckyBall) and its item model on the lift node, as for the own
-/// guide (<see cref="CubeCraftState.CreateGuide"/>).
+/// local pc, cubecraft_2.cpp:421-428), so another builder shows no guide cube. The guide object's own model
+/// (<see cref="CubeCraftState.ConstructionGuide.ModelKfm"/>) and the held item's model on its lift node are drawn for every
+/// owner (World.ConstructionGuideActors, <see cref="EachConstructionGuide"/>).
 /// </summary>
 public sealed partial class RemoteLayer
 {
@@ -45,6 +45,25 @@ public sealed partial class RemoteLayer
             if (r.Cube.Guide is { } g && g.Id == guideId) return r.Cube.ApplyGuideSync(guideId, records);
         return false;
     }
+
+    /// <summary>
+    /// Each other player's craft state that has a construction guide, after CConstructionGuideObject::vfunc_53's FUN_1410a2440
+    /// (cubecraft_1.cpp:899-913: run for any owner, the head step being the local owner's only): the guide's item copy and
+    /// model flag follow the owner's craft (<see cref="CubeCraftState.UpdateGuideItem"/>), then <paramref name="visit"/> gets
+    /// the craft state and the owner's object id. Once a frame; nothing is made per call.
+    /// </summary>
+    public void EachConstructionGuide(System.Action<CubeCraftState, int> visit)
+    {
+        itemExistsOrTrue ??= id => ItemExists?.Invoke(id) ?? true;
+        foreach (var r in users.Values)
+        {
+            if (r.Cube.Guide == null) continue;
+            r.Cube.UpdateGuideItem(itemExistsOrTrue);
+            visit(r.Cube, r.ObjectId);
+        }
+    }
+
+    System.Func<int, bool> itemExistsOrTrue;
 
     /// <summary>The guide of the player with that character id (PC::GetGuide(0)); null when none.</summary>
     public CubeCraftState.ConstructionGuide ConstructionGuideOf(long characterId) => ByCharacter(characterId)?.Cube.Guide;

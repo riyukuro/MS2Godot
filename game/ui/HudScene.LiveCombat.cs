@@ -164,7 +164,9 @@ public partial class HudScene
     /// same window in two builds compares how the whole swf UI draws.</summary>
     public bool OpenWindowScripted(string name)
     {
-        if (name != "mentorinvite") CloseAllDialogs();     // the invite opens from inside the mentoring window, which stays up
+        // the invite opens from inside the mentoring window, the skin window from the open Royale pass window's "+": those stay up;
+        // an open pass window is kept as it is (closing it starts its close tween, during which it cannot open again)
+        if (name != "mentorinvite" && !(name is "survskin" or "survpass" && MapleSurvivalPass != null)) CloseAllDialogs();
         switch (name)
         {
             case "inventory": return OpenInventoryScripted();
@@ -193,6 +195,7 @@ public partial class HudScene
                 break;
 #if MS2_TESTHOOKS
             case "survpass": OpenMapleSurvivalPass(); return MapleSurvivalPass != null;     // the Royale pass window (entry 50 with feature 160)
+            case "survskin": OpenMapleSurvivalPass(); MapleSurvivalPass?.OnSkinPlus(0); return MapleSurvivalSkin != null && MapleSurvivalPass != null;   // the pass window's "+" on the tail slot, the pass window behind
 #endif
             case "worldchampion": WorldChampionMode8(); return Net.LiveSession.Instance != null;   // entry 52: the dialog opens on the answer
             case "mastery": OpenMastery(); return MasteryOpen;

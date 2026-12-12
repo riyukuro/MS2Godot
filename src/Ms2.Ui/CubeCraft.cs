@@ -318,9 +318,33 @@ public sealed class CubeCraftState
     }
 
     /// <summary>The pc's construction guide (PC::GetGuide(0), pc.cpp:2083-2102): CConstructionGuideObject, the free-flying
-    /// guide a cube mode 1 builder steers. Null while there is none.</summary>
+    /// guide a cube mode 1 builder steers. Null while there is none.
+    /// <para>Its look is the same for every owner: the <see cref="ModelKfm"/> actor playing <see cref="IdleSequence"/> at the
+    /// guide's point and rotation, and under it the "Lift Node" (<see cref="LiftNodeZ"/>, turned by <see cref="GuideLiftYaw"/>)
+    /// that holds the craft item's model at <see cref="ItemScale"/> while <see cref="ShowsItemModel"/>. The centerMark under the
+    /// lift node, the bird head and the guide cube are the local owner's only.</para></summary>
     public sealed class ConstructionGuide
     {
+        /// <summary>FUN_1410a1ee0's SetModelPath (cubecraft_1.cpp:546-548): "urn:gamebryo-animation:60100001_ChocoDuckyBall",
+        /// whatever the owner.</summary>
+        public const string ModelKfm = "60100001_ChocoDuckyBall";
+        /// <summary>The sequence vfunc_11 plays once the model is in (PlayAnimation "Idle_A", cubecraft_1.cpp:806-811).</summary>
+        public const string IdleSequence = "Idle_A";
+        /// <summary>vfunc_11's CEffectDummy "Lift Node" under "Scene Root" at translate (0, 0, -100) (cubecraft_1.cpp:812-815),
+        /// m_spLiftNode: the item model and the local centerMark hang on it.</summary>
+        public const string LiftNodeName = "Lift Node";
+        public const float LiftNodeZ = -100f;
+        /// <summary>m_spGuide-&gt;vfunc_9(0.5f) (cubecraft_1.cpp:612): the item model's scale on the lift node.</summary>
+        public const float ItemScale = 0.5f;
+        /// <summary>The CommonResource key of m_strLiftEffect (+0x2a0, commonresource.cpp:162 "remove_Cube"): the effect vfunc_11
+        /// inserts on the guide when its model is in (cubecraft_1.cpp:801-805) and vfunc_128 on the owner pc (object kind 7)
+        /// when the guide goes (:774-783).</summary>
+        public const string LiftEffectKey = "remove_Cube";
+
+        /// <summary>m_spGuide is set (FUN_1410a2440's build, cubecraft_1.cpp:599-615): the lift node holds the model of
+        /// <see cref="Item"/>.</summary>
+        public bool ShowsItemModel => HasModel && Item.ItemId != 0;
+
         /// <summary>The guide's object id (the packet's guide id).</summary>
         public int Id;
         public long OwnerUid;
@@ -333,8 +357,21 @@ public sealed class CubeCraftState
         /// <summary>m_spItem: the copy of the craft's item the guide was last built for (empty from the ctor).</summary>
         public CubeItemInfo Item { get; } = new();
         /// <summary>m_spGuide is set: the guide's item model was made for <see cref="Item"/> (FUN_1410a2a60 found its item
-        /// data). The host does not load the model itself (STILL-OPEN below); its load is taken to succeed.</summary>
+        /// data). The host builds the model (the game's guide actors); its load is taken to succeed here.</summary>
         public bool HasModel { get; internal set; }
+        /// <summary>The host's load of the guide's <see cref="ModelKfm"/> actor came back empty (<see cref="LoadModel{T}"/>): it is
+        /// not tried again for this guide, which would be every frame while it is out. A new guide tries again.</summary>
+        public bool ModelLoadFailed { get; private set; }
+
+        /// <summary>The host's load of the guide's actor: <paramref name="load"/> runs unless an earlier load for this guide came
+        /// back null (<see cref="ModelLoadFailed"/>), then this returns null without it.</summary>
+        public T LoadModel<T>(Func<T> load) where T : class
+        {
+            if (ModelLoadFailed) return null;
+            var r = load();
+            ModelLoadFailed = r == null;
+            return r;
+        }
         /// <summary>PCBase m_fBF0 (FUN_1410a7600 / FUN_1410a77e0, cubecraft_1.cpp:1498-1507; 0 from the ctor, pcbase.cpp:791):
         /// the guide's rise speed, 10 at the create (:550), +6 / -6 from a lift step (cubecraft_2.cpp:1194, :1216), 0 once
         /// the float settles in a new band (<see cref="FloatStep"/>).</summary>
@@ -380,8 +417,10 @@ public sealed class CubeCraftState
     /// or built for another item (CubeItemInfo::IsSameItem) drops its model, copies the craft's item, and then either builds
     /// the model for a nonzero item (FUN_1410a2a60: nothing without item data, else the model and the head's
     /// <see cref="GuideHeadStep.Show"/>) or hides the head for an empty one. <paramref name="itemExists"/> is FUN_14053f870.
-    /// STILL-OPEN: the guide's item model itself (CNifCubeGuide / CKfmCubeGuide / the fitting doll), its lift node and the
-    /// ground ray (:617-638).
+    /// The client runs it for any owner's guide (vfunc_53, :899-913); only the local one's head is used. The model the
+    /// result asks for (<see cref="ConstructionGuide.ShowsItemModel"/>) and its lift node are the host's; the turn is
+    /// <see cref="GuideLiftYaw"/>.
+    /// STILL-OPEN: the local guide's centerMark on the lift node and its ground ray (:617-638).
     /// </summary>
     public GuideHeadStep UpdateGuideItem(Func<int, bool> itemExists)
     {
@@ -403,6 +442,24 @@ public sealed class CubeCraftState
         return GuideHeadStep.Show;
     }
 
+    /// <summary>
+    /// CConstructionGuideObject::FUN_1410a3190 (@0x1410a3190, cubecraft_1.cpp:717-760), each update after FUN_1410a2440: the
+    /// lift node's z rotation relative to the guide's own (vfunc_20 z). An item the data marks attachable takes the side of
+    /// the craft's cell against the guide's rotation (FUN_1410ba5f0, <see cref="CubeCellMap.AttachDirection"/>, then
+    /// DirectionToAngle); any other item the guide's z plus its staticAngle, snapped to 90 degrees away from 0 as the
+    /// mode 1 place sends it (<see cref="ModeOneYaw"/>). Without item data the snap of the guide's own z. 0 with no guide.
+    /// An attachable item with no cube map (<paramref name="map"/> null) takes the snap too.
+    /// </summary>
+    public float GuideLiftYaw(ItemData data, CubeCellMap map)
+    {
+        var g = Guide;
+        if (g == null) return 0f;
+        float a = g.Direction.Z;
+        if (data is { InstallAttachable: not 0 } && map != null && Current is { } c)
+            return CubeCellMap.DirectionToAngle(map.AttachDirection(CubeCell.Of(c.Cell), a)) - a;
+        return ModeOneYaw(a, data?.InstallStaticAngle ?? 0f) - a;
+    }
+
     /// <summary>PC::GetConstructionGuide (pc.cpp:2102).</summary>
     public ConstructionGuide Guide { get; private set; }
 
@@ -417,8 +474,9 @@ public sealed class CubeCraftState
     /// The local owner's bird head is the host's (<see cref="UpdateGuideItem"/>, Hud.BirdHeadController).
     /// FUN_1410a77e0(this, 10) (:550) gives it the rise speed <see cref="CreateRiseSpeed"/>, and its StateFloat (state 0x24,
     /// vfunc_4 runs UpdateBand) starts in the band of that point: <see cref="FloatStep"/> lifts it into the next band.
-    /// The camera turns to it (vfunc_127, <see cref="GuideCameraFocus"/>, run by the game each frame).
-    /// STILL-OPEN: the model, god mode info.</summary>
+    /// The camera turns to it (vfunc_127, <see cref="GuideCameraFocus"/>, run by the game each frame). Its model is the same
+    /// for any owner (<see cref="ConstructionGuide.ModelKfm"/>), drawn by the game.
+    /// STILL-OPEN: god mode info.</summary>
     public ConstructionGuide CreateGuide(int guideId, long ownerUid, Vector3 ownerPoint, Vector3 direction, int itemId)
     {
         var g = new ConstructionGuide
@@ -589,9 +647,8 @@ public sealed class CubeCraftState
     /// records (StateFloat, state 0x24). Each record's point becomes the guide's point. The client queues each record in the
     /// guide's state manager (vfunc_114 -> CStateManager::FUN_1417db2e0, statemanager.cpp:355-383: newest first, the ones past
     /// 100 ms of record time dropped) and plays them as a remote pc's, so another player's guide flies along the records'
-    /// move input; here it jumps to each record's point, which shows nothing because another player's guide has no model in
-    /// this port yet (the game's RemoteLayer.CubeGuide doc). STILL-OPEN: that replay once the guide model is drawn, and the record's
-    /// rotation.</summary>
+    /// move input; here it jumps to each record's point, where the game draws its model.
+    /// STILL-OPEN: that replay (the flight between records), and the record's rotation.</summary>
     public bool ApplyGuideSync(int guideId, System.Collections.Generic.IReadOnlyList<StateSync> records)
     {
         var g = Guide;

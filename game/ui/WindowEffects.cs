@@ -1,0 +1,153 @@
+using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2Godot.Net;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// The effects of a window avatar (the Mushking skin preview's tail links, glide effect and mount loop effect) in the
+/// window's own scene: the client plays them through the same CEffectService as the field's (FUN_1411a49c0 with the
+/// avatar's object as the actor, InsertEffect at a place), here a node in the view's own world so they draw with the
+/// avatar and not in the field.
+/// Only nif parts are made, the field's way (<see cref="World.RegionSkills"/>' nif branch: the owner's filters, the effect
+/// step's lodSkipLevel, types 1-4 hung on the actor's node, type 0 at the actor's node in the world). Every effect the
+/// preview can play (the tails' links and end effects, the glide rows' idle effects) is nif parts only; the other part
+/// kinds (sound, light, swoosh and the rest) are not made in a window. Nothing is out of view: the window has no field
+/// camera actor. A looping part stays until <see cref="FadeOut"/>.
+/// A part's onGround is set on its root as on the field's (CNifEffect::vfunc_3, nifeffectparam.cpp:715; the snap on each
+/// frame, EffectNode::UpdateWorldData, effectservice.cpp:971-983): the cast runs in the view's own world, which has no
+/// colliders, so such a root stays where it was placed.
+/// </summary>
+public sealed partial class WindowEffects : Node3D, ITailEffects
+{
+    readonly PackSet packs;
+    readonly ModelBuilder builder;
+    readonly EffectTable table;
+    readonly Dictionary<string, EffectScene> scenes = new(StringComparer.OrdinalIgnoreCase);
+    readonly NifCache.Lease lease = new();
+    readonly Dictionary<int, List<Node3D>> kept = new();
+    readonly List<EffectPart> playParts = new();
+    int nextHandle = 1, seed;
+
+    /// <summary>The nif parts made so far (for the checks).</summary>
+    public int Spawned { get; private set; }
+
+    /// <summary>The effects' own builder on <paramref name="spec"/>: the window builder's look order (the shared UI
+    /// builder, <see cref="ModelBuilder.Ui"/>) has no effect textures, so effect meshes look theirs up as the field's
+    /// effects do (the model textures, then Effect.m2d, <see cref="FieldBuilder"/>), the map archive aside.</summary>
+    public WindowEffects(PackSet packs, NifSpec spec)
+    {
+        this.packs = packs;
+        builder = new ModelBuilder(spec, packs) { TextureArchives = new[] { ModelBuilder.TextureArchive, "Resource/Model/Effect" } };
+        table = EffectTable.For(packs);
+        Name = "WindowEffects";
+    }
+
+    Node3D ITailEffects.LinkRoot => this;
+
+    /// <summary>A kept effect on <paramref name="actor"/>: its handle, 0 when no part was made.</summary>
+    public int SpawnOn(string effect, Node3D actor, int casterKind)
+    {
+        if (string.IsNullOrEmpty(effect) || actor == null || !IsInstanceValid(actor) || !IsInsideTree()) return 0;
+        var nodes = Play(effect, Xform.Identity, actor, casterKind);
+        if (nodes == null) return 0;
+        int h = nextHandle++;
+        kept[h] = nodes;
+        return h;
+    }
+
+    /// <summary>A one-shot effect at a place in the window's world (client space), owned by nothing.</summary>
+    public void Insert(string effect, Xform at, bool always, int randomIndex, int casterKind)
+    {
+        if (!string.IsNullOrEmpty(effect) && IsInsideTree()) Play(effect, at, null, casterKind);
+    }
+
+    /// <summary>FUN_1411a68f0: a kept effect's parts shown or hidden.</summary>
+    public void SetVisible(int handle, bool visible)
+    {
+        if (!kept.TryGetValue(handle, out var nodes)) return;
+        foreach (var n in nodes)
+            if (IsInstanceValid(n)) n.Visible = visible;
+    }
+
+    /// <summary>FUN_1411a6060 / FUN_1411a67f0: a kept effect stopped (at once for 0 seconds, else after them).</summary>
+    public void FadeOut(int handle, float seconds)
+    {
+        if (!kept.Remove(handle, out var nodes)) return;
+        foreach (var n in nodes)
+        {
+            if (!IsInstanceValid(n)) continue;
+            if (seconds <= 0 || !IsInsideTree()) { n.QueueFree(); continue; }
+            GetTree().CreateTimer(seconds).Timeout += () => { if (IsInstanceValid(n)) n.QueueFree(); };
+        }
+    }
+
+    /// <summary>Whether a kept effect's handle still names parts (for the checks).</summary>
+    public bool IsKept(int handle) => kept.ContainsKey(handle);
+
+    public override void _ExitTree()
+    {
+        kept.Clear();
+        lease.Dispose();
+        scenes.Clear();
+    }
+
+    List<Node3D> Play(string xml, Xform at, Node3D actor, int casterKind)
+    {
+        var all = table.Get(xml);
+        if (all == null) return null;
+        var owner = EffectOwners.Of(casterKind, actor);
+        var parts = EffectRandom.PlayList(all, 0, EffectRandom.Tick, playParts, owner);
+        List<Node3D> nodes = null;
+        foreach (var part in parts)
+        {
+            if (part.SkippedFor(owner)) continue;   // CEffectParam::vfunc_7 (effectservice.cpp:245-259)
+            if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath)) continue;
+            // lodSkipLevel above the effect step: the part is not made (CNifEffect::vfunc_3, nifeffectparam.cpp:768-771)
+            if (EffectLod.PartSkipped(part.LodSkipLevel, EffectLod.Step)) continue;
+            var sc = Scene(part.FilePath);
+            if (sc == null) continue;
+            EffectAttach.Hung hung = default;
+            if (actor != null && part.AttachKind != 0 && !EffectAttach.Hang(part, actor, out hung)) continue;
+            var local = new Xform(new Vec3(part.Translate[0], part.Translate[1], part.Translate[2]),
+                DummyWorld.EulerXyz(part.Rotation[0], part.Rotation[1], part.Rotation[2]), part.Scale <= 0 ? 1 : part.Scale);
+            float duration = part.Loop ? 1e7f : part.Duration;
+            var fx = new EffectInstance(sc, builder, duration, seed++, part.UseLighting, true, part.Duration <= 0) { Name = "WindowEffect_" + seed, Delay = part.StartDelay };
+            fx.Bird = BirdMovement.For(part);
+            if (actor != null && part.AttachKind == 0)
+            {
+                // AttachToOwnerNode (nifeffectparam.cpp:1044): in the world at the actor's node, not following it
+                fx.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
+                fx.Transform = GlobalTransform.AffineInverse() * CombatLayer.ActorPlace(part, actor);
+                if (part.OnGround) fx.PlaceOnGround(fx.Transform, this);
+                AddChild(fx);
+            }
+            else if (actor != null)
+            {
+                fx.FileSpace = hung.OwnTransform ? ModelBuilder.ToGodot(at.Compose(local)) : Transform3D.Identity;
+                fx.Transform = hung.Place;
+                if (part.OnGround) fx.PlaceOnGround(hung.Place, hung.Host);
+                hung.Host.AddChild(fx);
+            }
+            else
+            {
+                fx.FileSpace = ModelBuilder.ToGodot(at.Compose(local));
+                if (part.OnGround) fx.PlaceOnGround(Transform3D.Identity, this);
+                AddChild(fx);
+            }
+            (nodes ??= new()).Add(fx);
+            Spawned++;
+        }
+        return nodes;
+    }
+
+    EffectScene Scene(string nifPath)
+    {
+        string entry = nifPath.Replace('\\', '/').ToLowerInvariant();
+        if (scenes.TryGetValue(entry, out var sc)) return sc;
+        return scenes[entry] = CombatLayer.SharedScene(packs, builder, entry, NifCache.CacheClass.DependTime, lease, "window effect");
+    }
+}

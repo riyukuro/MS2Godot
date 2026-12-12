@@ -39,30 +39,41 @@ public static class CarriedModel
         if (craft is not { CarriesItemModel: true } || builder == null || packs == null) return false;
         var data = itemData?.Invoke(craft.Item.ItemId);
         if (data == null) return false;                                  // :478-479
-        if (!string.IsNullOrEmpty(data.InstallPreset))
-        {
-            GD.Print($"carried model: item {craft.Item.ItemId} has the preset {data.InstallPreset}, not built");
-            return false;
-        }
         int bone = skel.FindBone(Point);
         if (bone < 0)
         {
             GD.Print($"carried model: the body has no {Point}");
             return false;
         }
-        if (ItemData.ModelPackEntry(data.InstallAsset) is not var (pack, file)) return false;
-        string entry = packs.Exists(pack, file.ToLowerInvariant()) ? file.ToLowerInvariant() : packs.FindByFileName(pack, System.IO.Path.GetFileName(file));
-        if (entry == null) return false;                                 // LoadAsset fails: no guide
-        if (Array.IndexOf(builder.TextureArchives, pack) < 0) builder.TextureArchives = [pack, .. builder.TextureArchives];
-        Node3D root;
-        try { root = builder.Build(builder.LoadModel(pack, entry), "CubeGuide2"); }
-        catch (Exception e) { GD.PushWarning($"carried model {data.InstallAsset}: {e.Message}"); return false; }
+        if (BuildInstall(data, craft.Item.ItemId, builder, packs, "CubeGuide2", "carried model") is not { } root) return false;
         var att = new BoneAttachment3D { Name = AttachName, BoneName = Point };
         skel.AddChild(att);
         // the body skeleton is in file space (Z-up), so the built model's own Z-up turn is undone, then the half scale
         root.Transform = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2).Inverse().Scaled(new Vector3(Scale, Scale, Scale)), Vector3.Zero);
         att.AddChild(root);
         return true;
+    }
+
+    /// <summary>
+    /// The cube guide model of an item, as FUN_1410a9630 (:490-501) and the construction guide's FUN_1410a2a60
+    /// (cubecraft_1.cpp:665-706) make it: a CNifCubeGuide of the item's install.asset (LoadAsset, cubecraft_3.cpp:146-152),
+    /// built in godot space at scale 1; null when the asset is missing or does not load (no guide). A preset item
+    /// (CKfmCubeGuide) is not built (STILL-OPEN, the type doc); <paramref name="what"/> names the caller in the log.
+    /// </summary>
+    public static Node3D BuildInstall(ItemData data, int itemId, ModelBuilder builder, PackSet packs, string name, string what)
+    {
+        if (data == null || builder == null || packs == null) return null;
+        if (!string.IsNullOrEmpty(data.InstallPreset))
+        {
+            GD.Print($"{what}: item {itemId} has the preset {data.InstallPreset}, not built");
+            return null;
+        }
+        if (ItemData.ModelPackEntry(data.InstallAsset) is not var (pack, file)) return null;
+        string entry = packs.Exists(pack, file.ToLowerInvariant()) ? file.ToLowerInvariant() : packs.FindByFileName(pack, System.IO.Path.GetFileName(file));
+        if (entry == null) return null;                                  // LoadAsset fails: no guide
+        if (Array.IndexOf(builder.TextureArchives, pack) < 0) builder.TextureArchives = [pack, .. builder.TextureArchives];
+        try { return builder.Build(builder.LoadModel(pack, entry), name); }
+        catch (Exception e) { GD.PushWarning($"{what} {data.InstallAsset}: {e.Message}"); return null; }
     }
 
     /// <summary>ReleaseGuides' part for m_spGuide2: the carried model leaves the body.</summary>

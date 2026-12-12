@@ -385,6 +385,22 @@ public sealed class CubeCellMap : ICubeCells
     public bool OwnsGroupWithCubes(int group, int field, long accountId)
         => Plots.FindOwner(group, field) is { } o && o.OwnerId == accountId && groupKeys.TryGetValue(group, out var set) && set.Count != 0;
 
+    /// <summary>The lowest map cube cell of the lowest group whose plot (group, <paramref name="mapId"/>) the account owns; false
+    /// without one. The live harness stands the pc on its plot with it.</summary>
+    public bool OwnedPlotCell(long accountId, int mapId, out (int X, int Y, int Z) cell)
+    {
+        cell = default;
+        int best = int.MaxValue;
+        foreach (var g in groupKeys.Keys)
+            if (g != 0 && g < best && groupKeys[g].Count != 0 && Plots.FindOwner(g, mapId) is { } o && o.OwnerId == accountId) best = g;
+        if (best == int.MaxValue) return false;
+        int bestKey = int.MaxValue;
+        foreach (int key in groupKeys[best]) if (key < bestKey) bestKey = key;
+        var c = CubeCell.Unpack(bestKey);
+        cell = (c.X, c.Y, c.Z);
+        return true;
+    }
+
     // f298: the cells the pc may ask the build mode from (FUN_1410cd440); refilled on each ask, kept to reuse its buckets
     readonly HashSet<int> buildCells = new();
 

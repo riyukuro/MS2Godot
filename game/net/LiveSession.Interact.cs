@@ -950,6 +950,17 @@ public partial class LiveSession
     System.Func<long, bool> craftOwnerPassFn;
     System.Func<long, bool> craftOwnerPass => craftOwnerPassFn ??= id => Housing.IsHousingOwner(id) || Housing.IsSecondOwner(id);
 
+    /// <summary>The point on top of the first cube of the own plot on this field (<see cref="Ms2.Ui.CubeCellMap.OwnedPlotCell"/>),
+    /// for the live harness's GM placement; null without one.</summary>
+    public System.Numerics.Vector3? OwnPlotStandPoint()
+    {
+        if (FieldCubeCells() is not { } cells || !cells.OwnedPlotCell(accountId, CubeMap?.MapId ?? 0, out var c)) return null;
+        return new System.Numerics.Vector3(c.X * Ms2.Ui.CubeCell.Size, c.Y * Ms2.Ui.CubeCell.Size, (c.Z + 1) * Ms2.Ui.CubeCell.Size);
+    }
+
+    /// <summary>The own pc's point in game units (the live log).</summary>
+    public System.Numerics.Vector3? OwnPoint => OwnPlayer == null ? null : OwnMs2Point();
+
     System.Numerics.Vector3 OwnMs2Point()
     {
         var g = OwnPlayer.GlobalPosition;
@@ -1278,6 +1289,7 @@ public partial class LiveSession
         Snowmen.Apply(m);
         Bingos.Apply(m);
         FinishPaybacks.Apply(m);
+        MapleSurvivalPassBundle.Apply(m);
         EventStates.Apply(m);
         Festivals.Apply(m);
         BattlePetSpawns.Apply(m);

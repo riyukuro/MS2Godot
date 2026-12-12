@@ -150,6 +150,11 @@ public sealed record TimeRunEvent(int Id, int Value, int TotalDistance, IReadOnl
 /// answers for the merat payback (PaybackManagerClient::IsEnabled, paybackmanagerclient.cpp:200).</summary>
 public sealed record FinishPaybackEvent(int Id);
 
+/// <summary>One GameEventMapleSurvivalPassBundle (the restored client's maplesurvival.cpp, ported from the GMS 2019 client, vftable
+/// 0x170d8bc; KMS registers the name nowhere): the event id, the pass price without the bundle (m_a), the bundle's price (m_b) and
+/// the bonus item the bundle adds (m_c). OnStart publishes the three for GetMapleSurvivalPassBundle, the end clears them.</summary>
+public sealed record MapleSurvivalPassBundleEvent(int Id, long DefaultPrice, long BundlePrice, int BonusItemId);
+
 /// <summary>One GameEventArcadeOpen (gameevent.cpp:6692 -> ArcadeOpenContext::Read @0x140405c90, gameeventcontext.cpp:2225):
 /// event id and opened arcade id (CGameEventValueArcadeOpen::Get, gameeventvalue.cpp:1771).</summary>
 public sealed record ArcadeOpenEvent(int Id, int ArcadeId);
@@ -525,6 +530,23 @@ public sealed record GameEventMessage(byte Kind, IReadOnlyList<ShutdownInteractO
             case "ShutdownMusicScoreMarket": case "OnlinePatch": case "FreeAirTaxi":
                 r.ReadInt();
                 return true;
+
+            // GameEventMapleSurvivalSwitch<0..3> (the restored client's maplesurvival.cpp, from the GMS 2019 client): GameEvent::vfunc_4
+            // only; OnStart holds the id in the kind's set, IsMapleSurvivalShutdown(kind) is that set not empty, which is
+            // GameEventManagerCli::IsEnabled of the name while the manager holds the event
+            case "ShutdownMapleSurvival": case "ShutdownMapleSurvivalSquad": case "ShutdownMapleSurvivalPass":
+            case "ShutdownSurvivalObserver":
+                r.ReadInt();
+                return true;
+
+            // GameEventMapleSurvivalPassBundle::vfunc_4 (the restored client's maplesurvival.cpp): id, i64, i64, i32
+            case "MapleSurvivalPassBundle":
+            {
+                int id = r.ReadInt();
+                long defaultPrice = r.ReadLong(), bundlePrice = r.ReadLong();
+                contexts?.Add(new MapleSurvivalPassBundleEvent(id, defaultPrice, bundlePrice, r.ReadInt()));
+                return true;
+            }
 
             // GameEvent::vfunc_4 only (gameeventbase.cpp:196), kept: GameEventManagerCli::IsEnabled("FinishPayback") (gameeventmanagercli.cpp:121)
             // is what PaybackManagerClient::IsEnabled asks (paybackmanagerclient.cpp:200)

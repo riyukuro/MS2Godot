@@ -24,6 +24,51 @@ public partial class LiveSession
         cubeGuideMark.Follow(CubeCraft.InCubeMode ? CubeCraft.Current : null);
     }
 
+    World.ConstructionGuideActors constructionGuides;
+    System.Action<CubeCraftState, int> showConstructionGuide;
+
+    /// <summary>Every construction guide's model on the field, the own one and other players' (<see cref="World.ConstructionGuideActors"/>):
+    /// each frame the guides out are shown and the ones gone dropped. The own guide's item copy is the HUD's
+    /// (HudScene.BirdHead); the others' are brought up to date here (<see cref="RemoteLayer.EachConstructionGuide"/>).</summary>
+    void TickConstructionGuides()
+    {
+        if (constructionGuides == null)
+        {
+            if (CubeCraft.Guide == null && remote == null) return;
+            constructionGuides = new World.ConstructionGuideActors
+            {
+                Contents = () => GetTree().GetFirstNodeInGroup(World.FieldContents.Group) as World.FieldContents,
+                Builder = () => fieldBuilder,
+                Packs = () => Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir),
+                ItemData = ItemDataOf,
+                PresetModel = item => triggerField != null && IsInstanceValid(triggerField) ? triggerField.PlacedCubes?.PresetGuideModel(item) : null,
+                Cubes = FieldCubeCells,
+                LiftEffectAt = (at, yaw) => PlayFieldEffect(ConstructionGuideLiftEffect(), at, yaw, Ms2.Audio.SoundMusicEffectState.CasterBackground),
+                LiftEffectOn = id => remote?.PlayEffectOnObject(ConstructionGuideLiftEffect(), id, Ms2.Audio.SoundMusicEffectState.CasterBackground),
+            };
+            showConstructionGuide = constructionGuides.Show;
+        }
+        if (CubeCraft.Guide == null && constructionGuides.Count == 0 && remote == null) return;
+        constructionGuides.Begin();
+        if (CubeCraft.Guide != null) constructionGuides.Show(CubeCraft, SelfObjectId);
+        remote?.EachConstructionGuide(showConstructionGuide);
+        constructionGuides.End();
+    }
+
+    /// <summary>Another player's construction guide as shown here (the live check, <see cref="World.ConstructionGuideActors.Other"/>).</summary>
+    internal bool OtherConstructionGuide(out System.Numerics.Vector3 at, out int itemId, out bool itemModel, out string sequence)
+    {
+        if (constructionGuides != null) return constructionGuides.Other(SelfObjectId, out at, out itemId, out itemModel, out sequence);
+        at = default; itemId = 0; itemModel = false; sequence = null;
+        return false;
+    }
+
+    string ConstructionGuideLiftEffect()
+    {
+        var packs = Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir);
+        return GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource(CubeCraftState.ConstructionGuide.LiftEffectKey);
+    }
+
     /// <summary>The own construction guide's move input (StateFloat::vfunc_8, statefloat.cpp:89-97: vfunc_22 of the guide's own
     /// Unk_PCMove::FUN_141683900, unit_141682f80.cpp:426-436): the move keys while a guide is out, as m_pos98 (x +1 left,
     /// y +1 forward) and as the camera-turned world direction (CalcMoveDirectionNoYaw). The guide's own move gate

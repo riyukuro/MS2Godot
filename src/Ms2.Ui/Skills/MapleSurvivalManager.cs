@@ -156,6 +156,8 @@ public sealed class MapleSurvivalManager
     /// <summary>BuyPass (:447-453): mode 0x22, throttled 1000 ms under key 0x22.</summary>
     public void BuyPass(bool paid, long price) =>
         Throttle.Send(new MapleSurvivalBuyPass(paid, price), MapleSurvivalBuyPass.Mode, 1000, NowMsec(), Send);
+    /// <summary>EquipSkin (:432-439): mode 8 with the slot and the skin (0 = take off), not throttled.</summary>
+    public void EquipSkin(int slot, int skin) => Send(new MapleSurvivalEquipSkin((byte)slot, skin));
     /// <summary>ClaimRewards (:454-460): mode 0x23, not throttled.</summary>
     public void ClaimRewards(int free, int paid) => Send(new MapleSurvivalClaimRewards(free, paid));
     /// <summary>RequestSeasonRecord (:425-430): mode 5, throttled 1000 ms under key 5.</summary>

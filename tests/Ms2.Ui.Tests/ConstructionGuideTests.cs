@@ -315,4 +315,97 @@ public class ConstructionGuideTests
         c.SetCraftItem(null);
         Assert.That(c.Current.Item.ItemId, Is.EqualTo(0));
     }
+
+    /// <summary>CConstructionGuideObject::FUN_1410a3190 (cubecraft_1.cpp:717-760): the lift node turns, against the guide's own
+    /// rotation z, to the guide's z plus the item's staticAngle snapped to 90 away from 0; the snap of the guide's z alone
+    /// without item data; nothing without a guide.</summary>
+    [Test]
+    public void TheLiftNodeTurnsToTheSnappedGuideRotationPlusTheStaticAngle()
+    {
+        var c = Building(new Owner());
+        Assert.That(c.GuideLiftYaw(null, null), Is.Zero, "no guide");
+        var g = c.CreateGuide(1, 5L, new Vector3(0f, 0f, 150f), new Vector3(0f, 0f, 100f), 50100001);
+        c.Update();
+        Assert.That(c.GuideLiftYaw(null, null), Is.EqualTo(80f), "180 - 100");
+        Assert.That(c.GuideLiftYaw(new Items.ItemData { InstallStaticAngle = 45f }, null), Is.EqualTo(80f), "145 snaps to 180");
+        Assert.That(c.GuideLiftYaw(new Items.ItemData { InstallStaticAngle = -20f }, null), Is.EqualTo(-10f), "80 snaps to 90");
+        g.Direction = new Vector3(0f, 0f, -30f);
+        Assert.That(c.GuideLiftYaw(null, null), Is.EqualTo(-60f), "-30 snaps away from 0 to -90");
+    }
+
+    /// <summary>FUN_1410a3190's attachable branch (:735-748): the side of the craft's cell (FUN_1410ba5f0) against the guide's z,
+    /// its angle (DirectionToAngle) less the guide's z; with no cube map the snap is left.</summary>
+    [Test]
+    public void AnAttachableItemTurnsTheLiftNodeToTheSideOfTheWallBesideTheCell()
+    {
+        var c = Building(new Owner());
+        c.CreateGuide(1, 5L, new Vector3(0f, 0f, 350f), new Vector3(0f, 0f, 100f), 50100001);
+        c.Update();
+        var cell = CubeCell.Of(c.Current.Cell);
+        var wall = new Items.ItemData { Id = 50200001, InstallWall = 1 };
+        var map = new CubeCellMap { ItemDataOf = id => id == wall.Id ? wall : null };
+        Assert.That(map.Place(CubeCell.Key(cell.X + 1, cell.Y, cell.Z), new CubeItemInfo { ItemId = wall.Id, InstanceId = 1, Count = 1 }, _ => true), Is.True);
+        var attach = new Items.ItemData { InstallAttachable = 1 };
+        // 100 rounds to 180 (north, side 2) and the walk north, east finds the wall east: side 3, angle 90
+        Assert.That(c.GuideLiftYaw(attach, map), Is.EqualTo(-10f));
+        Assert.That(c.GuideLiftYaw(attach, new CubeCellMap()), Is.EqualTo(-100f), "no wall: side 0, angle 0");
+        Assert.That(c.GuideLiftYaw(attach, null), Is.EqualTo(80f), "no map: the snap");
+    }
+
+    /// <summary>FUN_1410a2440 (:599-615): the item's model hangs on the lift node only in cube mode 1, once the item has data,
+    /// and not for an empty item; another player's guide the same (vfunc_53 runs it for any owner, :899-913).</summary>
+    [Test]
+    public void TheGuideHoldsTheItemModelOnlyForAnItemWithDataInCubeModeOne()
+    {
+        foreach (bool local in new[] { true, false })
+        {
+            var c = Building(new Owner { IsLocal = local });
+            var g = c.CreateGuide(1, 5L, new Vector3(0f, 0f, 150f), Vector3.Zero, 50100001);
+            Assert.That(g.ShowsItemModel, Is.False, "before the update");
+            c.UpdateGuideItem(_ => false);
+            Assert.That(g.ShowsItemModel, Is.False, "no item data");
+            c.UpdateGuideItem(_ => true);
+            Assert.That((g.ShowsItemModel, g.Item.ItemId), Is.EqualTo((true, 50100001)), local ? "local" : "remote");
+            c.SetCraftItem(new CubeItemInfo());
+            c.UpdateGuideItem(_ => true);
+            Assert.That(g.ShowsItemModel, Is.False, "an empty item");
+        }
+        Assert.That((CubeCraftState.ConstructionGuide.ModelKfm, CubeCraftState.ConstructionGuide.IdleSequence,
+            CubeCraftState.ConstructionGuide.LiftNodeZ, CubeCraftState.ConstructionGuide.ItemScale),
+            Is.EqualTo(("60100001_ChocoDuckyBall", "Idle_A", -100f, 0.5f)), "cubecraft_1.cpp:546-548, :806-821, :609");
+    }
+
+    [Test]
+    public void AFailingModelLoadIsTriedOnceForItsGuide()
+    {
+        var g = new CubeCraftState.ConstructionGuide { Id = 7 };
+        int tries = 0;
+        for (int frame = 0; frame < 5; frame++)
+            Assert.That(g.LoadModel<object>(() => { tries++; return null; }), Is.Null, $"frame {frame}");
+        Assert.That((tries, g.ModelLoadFailed), Is.EqualTo((1, true)), "the empty load is not repeated each frame");
+
+        var next = new CubeCraftState.ConstructionGuide { Id = 8 };
+        var actor = new object();
+        Assert.That(next.LoadModel(() => { tries++; return actor; }), Is.SameAs(actor), "a new guide tries again");
+        Assert.That((tries, next.ModelLoadFailed), Is.EqualTo((2, false)));
+    }
+}
+
+/// <summary>The guide model and the lift effect every data set has: FUN_1410a1ee0's kfm (cubecraft_1.cpp:546) and vfunc_11's
+/// CommonResource key (:801-805).</summary>
+[DataFixture]
+public class ConstructionGuideDataTests
+{
+    [Test]
+    [GameData]
+    public void TheGuideModelAndItsLiftEffectAreInTheData()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        string kfm = CubeCraftState.ConstructionGuide.ModelKfm.ToLowerInvariant() + ".kfm";
+        var found = new[] { "Resource/Model/Npc", "Resource/Model/Map", "Resource/Model/Item", "Resource/Model/Effect" }
+            .Select(a => packs.FindByFileName(a, kfm)).FirstOrDefault(e => e != null);
+        Assert.That(found, Is.Not.Null, kfm);
+        string fx = GameTables.Shared(packs, "en").CommonResource(CubeCraftState.ConstructionGuide.LiftEffectKey);
+        Assert.That(fx, Is.Not.Empty);
+    }
 }

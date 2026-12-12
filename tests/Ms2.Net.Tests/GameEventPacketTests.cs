@@ -616,4 +616,31 @@ public class GameEventPacketTests
         Assert.That(m.EventContexts.OfType<ArcadeOpenEvent>().ToArray(),
             Is.EqualTo(new[] { new ArcadeOpenEvent(501, 6), new ArcadeOpenEvent(502, 7) }));
     }
+
+    [Test]
+    public void MapleSurvivalSwitchesAndPassBundleAreRead()
+    {
+        // The restored client's maplesurvival.cpp registers GameEventMapleSurvivalSwitch<0..3> (ShutdownMapleSurvival,
+        // ShutdownMapleSurvivalSquad, ShutdownMapleSurvivalPass, ShutdownSurvivalObserver: GameEvent::vfunc_4 reads the id) and
+        // GameEventMapleSurvivalPassBundle (vfunc_4: id, i64 default price, i64 bundle price, i32 bonus item); without them the
+        // client's list stops at the first one and drops every entry after it.
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(6);
+            w.WriteUnicodeString("ShutdownMapleSurvival"); w.WriteInt(61);
+            w.WriteUnicodeString("ShutdownMapleSurvivalSquad"); w.WriteInt(62);
+            w.WriteUnicodeString("ShutdownMapleSurvivalPass"); w.WriteInt(63);
+            w.WriteUnicodeString("ShutdownSurvivalObserver"); w.WriteInt(64);
+            w.WriteUnicodeString("MapleSurvivalPassBundle"); w.WriteInt(65); w.WriteLong(990); w.WriteLong(1490); w.WriteInt(20300001);
+            w.WriteUnicodeString("FinishPayback"); w.WriteInt(77);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.EventContexts.OfType<MapleSurvivalPassBundleEvent>().Single(),
+            Is.EqualTo(new MapleSurvivalPassBundleEvent(65, 990, 1490, 20300001)));
+        Assert.That(m.Names, Is.EqualTo(new[]
+        {
+            (61, "ShutdownMapleSurvival"), (62, "ShutdownMapleSurvivalSquad"), (63, "ShutdownMapleSurvivalPass"),
+            (64, "ShutdownSurvivalObserver"), (65, "MapleSurvivalPassBundle"), (77, "FinishPayback"),
+        }), "the entry after the pass bundle is still read");
+    }
 }

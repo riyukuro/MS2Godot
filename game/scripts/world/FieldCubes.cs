@@ -362,6 +362,37 @@ public sealed partial class FieldCubes : Node
 
     Node3D Draw(FieldEntity e, FieldBuilder.ModelEntry me, Transform3D xf)
     {
+        var node = Build(e, me, xf);
+        if (node != null) parent.AddChild(node);
+        return node;
+    }
+
+    /// <summary>
+    /// The model CKfmCubeGuide::LoadAsset (cubecraft_3.cpp:328-339) makes for a preset item's guide: the preset's own entity
+    /// as an MS2MeshNoPhysX (its mesh, no PhysX) at the origin, unparented, for the caller to hang. Null for an item with no
+    /// preset, a preset this library has no entity for, an actor preset (LoadAsset's MS2Actor; STILL-OPEN) or one whose model
+    /// does not load.
+    /// </summary>
+    public Node3D PresetGuideModel(int itemId)
+    {
+        var d = itemOf(itemId);
+        if (d == null || string.IsNullOrEmpty(d.InstallPreset)) return null;
+        var flat = flats.Get(d.InstallPreset);
+        if (flat == null) return null;
+        if (flat.Mixins.Contains("Actor"))
+        {
+            GD.Print($"construction guide: item {itemId} has the actor preset {d.InstallPreset}, not built");
+            return null;
+        }
+        var raw = new XEntity { Id = "guide" + itemId.ToString(System.Globalization.CultureInfo.InvariantCulture), ModelName = d.InstallPreset };
+        var e = new FieldEntity { Raw = raw, Flat = flat };
+        var me = fb.PlacedModel(e, d.InstallAsset);
+        return me == null ? null : Build(e, me, Transform3D.Identity);
+    }
+
+    /// <summary>A placed cube's meshes, one MultiMesh copy each, under a new node at <paramref name="xf"/>; null when none draws.</summary>
+    Node3D Build(FieldEntity e, FieldBuilder.ModelEntry me, Transform3D xf)
+    {
         var node = new Node3D { Transform = xf };
         var color = FieldBuilder.ColorOf(e);
         bool shadows = fb.CastsShadows && e.CastsShadow;
@@ -383,7 +414,6 @@ public sealed partial class FieldCubes : Node
             drawn++;
         }
         if (drawn == 0) { node.Free(); return null; }
-        parent.AddChild(node);
         return node;
     }
 

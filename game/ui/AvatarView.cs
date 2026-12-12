@@ -40,6 +40,7 @@ public sealed partial class AvatarView : Node
     AvatarControl control;
     AvatarZoom zoom;
     float minDistance = MinDistance;
+    float modelScale = 1f, targetHeight = TargetHeight;
     Func<IReadOnlyList<Ms2.Net.Packets.EquipItem>, IReadOnlyList<Ms2.Net.Packets.EquipItem>> dress;
     bool redrawQueued;
     PackSet packs;
@@ -102,12 +103,15 @@ public sealed partial class AvatarView : Node
     /// <param name="dress">Changes the items the model is dressed in (the shop preview's items over the player's own); null: as they are.</param>
     /// <param name="stepsDone">The zoom steps the camera starts out from the eye (m_nStepsDone; the skill preview's 2).</param>
     /// <param name="other">Another character's look (the closing photo's copy of a party member): it is built from that and does not follow the own look's changes.</param>
+    /// <param name="modelScale">The body's scale multiplier (an additional effect's motion scale on the avatar, the Mushking skin preview's 0.5); 1: as is.</param>
+    /// <param name="targetDrop">How far the camera's target sits below the character camera's (the Mushking skin preview's 30).</param>
     public static AvatarView Create(PackSet packs, string nifXml, Vector2I size, AvatarControl control,
         float minDistance = MinDistance, Func<IReadOnlyList<Ms2.Net.Packets.EquipItem>, IReadOnlyList<Ms2.Net.Packets.EquipItem>> dress = null,
-        int stepsDone = 0, Ms2Godot.Net.CharacterLook other = null)
+        int stepsDone = 0, Ms2Godot.Net.CharacterLook other = null, float modelScale = 1f, float targetDrop = 0f)
     {
         if (string.IsNullOrEmpty(nifXml) || control == null) return null;
         var av = new AvatarView { Name = "AvatarView", control = control, packs = packs, nifXml = nifXml, dress = dress, minDistance = minDistance, otherLook = other,
+            modelScale = modelScale > 0f ? modelScale : 1f, targetHeight = TargetHeight - targetDrop,
             zoom = new AvatarZoom(EyeDistance, minDistance, MaxDistance, ZoomSpeed, ZoomSteps, stepsDone) };
         av.dressedWith = av.Worn();
         if (!av.BuildModel(packs, nifXml, size)) { av.QueueFree(); return null; }
@@ -188,6 +192,7 @@ public sealed partial class AvatarView : Node
                 old?.QueueFree();
                 Turn();
                 if (currentPose != 0) ApplyPose(currentPose);
+                ReapplySkinPreview();
             }
             catch (Exception ex) { GD.PushWarning("avatar view: refresh: " + ex.Message); }
         }).CallDeferred();
@@ -247,20 +252,23 @@ public sealed partial class AvatarView : Node
         return t;
     }
 
-    /// <summary>vfunc_13: R = FromEulerAnglesXYZ(angles), translate = pivot - R pivot.</summary>
+    /// <summary>vfunc_13: R = FromEulerAnglesXYZ(angles), translate = pivot - R pivot; a scaled body (s) turns about its scaled
+    /// pivot: x -> R s x + (s p - R s p).</summary>
     void Turn()
     {
         var g = control.GodotRotation();
         var r = new Basis(new Vector3((float)g[0], (float)g[3], (float)g[6]), new Vector3((float)g[1], (float)g[4], (float)g[7]),
                           new Vector3((float)g[2], (float)g[5], (float)g[8]));
+        if (TurnMount(r)) return;   // riding: the drag turns the mount (UIAvatarPC::vfunc_23 is the ridee)
         var p = new Vector3(0, pivot, 0);
-        copy.Transform = new Transform3D(r, p - r * p);
+        if (modelScale != 1f) r = r.Scaled(new Vector3(modelScale, modelScale, modelScale));
+        copy.Transform = new Transform3D(r, p * modelScale - r * p);
     }
 
     /// <summary>The camera at the zoom's distance on the +x axis, looking at the target.</summary>
     void Place()
     {
-        var target = new Vector3(0, TargetHeight, 0);
+        var target = new Vector3(0, targetHeight, 0);
         camera.LookAtFromPosition(target + new Vector3(zoom.Distance, 0, 0), target, Vector3.Up);
     }
 
@@ -395,6 +403,7 @@ public sealed partial class AvatarView : Node
     public override void _Process(double delta)
     {
         if (camera != null && zoom.Update((float)delta)) Place();
+        TickSkinPreview();
         if (emotion == null && face == null) return;
         clock += delta * 1000;
         face?.Tick(Ms);                // the face before the states, as PCBase::vfunc_53
@@ -405,6 +414,7 @@ public sealed partial class AvatarView : Node
     public override void _ExitTree()
     {
         if (me != null) { me.Changed -= Redress; me = null; }
+        EndSkinPreview();
         if (control == null) return;
         control.Turned -= Turn;
         control.Zoom -= StartZoom;
