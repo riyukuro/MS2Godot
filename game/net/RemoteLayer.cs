@@ -1482,9 +1482,9 @@ public sealed partial class RemoteLayer : Node3D
     /// <summary>The field's effect service (<see cref="RegionFx"/>) for the PCs' tails.</summary>
     internal World.RegionSkills EffectService => RegionFx;
     Ms2.Ui.Skills.TailEffectTable tailTable;
-    /// <summary>A PC's tails on this field's effect service, its effects played for <paramref name="casterKind"/>; Table/tailEffect.xml
-    /// is read on the first.</summary>
-    public PcTails NewTails(int casterKind) => new(this, casterKind, tailTable ??= Ms2.Ui.Skills.TailEffectTable.Load(packs));
+    /// <summary>A PC's tails on this field's effect service, at the tail requests' kind (<see cref="PcTails.Kind"/>);
+    /// Table/tailEffect.xml is read on the first.</summary>
+    public PcTails NewTails() => new(this, tailTable ??= Ms2.Ui.Skills.TailEffectTable.Load(packs));
     static readonly NodePath RegionSkillsName = "RegionSkills";
     static readonly NodePath FieldContentsPath = "FieldContents";
 

@@ -37,8 +37,6 @@ public class EffectCasterKindSiteTests
             "1: StateSwimDash's dash effect started at the own PC (SetActor) and kept as m_nEffect (FUN_1417fbec0, stateswimdash.cpp:221-233)"),
         new("net/LiveSession.SwimDash.cs", "int id = SpawnKeptEffect(name, player.Visual,", "CasterMyPc",
             "1: StateSwim's and StateIdle's kept swim effect (PC::GetSwimEffectName) started at the own PC (SetActor) and kept (stateswim.cpp:330-334, stateidle.cpp:690-694)"),
-        new("net/LiveSession.Glide.cs", "int id = SpawnKeptEffect(name, player.Visual,", "CasterMyPc",
-            "1: StateGlide's idle or run effect of the glide row started at the own PC (SetActor, bFlag31) and kept as m_nEffect (stateglide.cpp:144-149, :238-262)"),
         new("ui/HudScene.Cast.cs", "ownTagIds.Motion = live.SpawnKeptEffect(fx, me.CasterVisual,", "CasterMyPc",
             "1: the own motion effect kept on the state's owner, the PC or its ridee with the rider's kind (AnimActivated SetActor, stateskill.cpp:750-761; Ridee::vfunc_58, ridee.cpp:539-545)"),
         new("ui/HudScene.Cast.cs", "if (played) ownTagIds.Motion = live.SpawnKeptEffect(motion.MotionEffect, player.CasterVisual,", "CasterMyPc",
@@ -67,11 +65,14 @@ public class EffectCasterKindSiteTests
             "the magic owner's path segment effects (CMagic::FUN_141462900, magicdata.cpp:1287-1305): ownRayEffects 1, remoteRayEffects 3, the npc magics' by their owner's NpcLayer.CasterKind"),
         new("net/RemoteLayer.Magics.cs", "shown.Add((e.Key, fx.SpawnOn(e.File, layer.NodeOf(e.TargetId), casterKind)", "casterKind",
             "the magic owner's target keep effect on its target (CMagic::FUN_141464b40, magicdata.cpp:2150: FUN_141bd19d0 of the owner): ownTargetKeepEffects 1, remoteTargetKeepEffects 3, the npc magics' by their owner's NpcLayer.CasterKind"),
-        new("net/PcTails.cs", "h = fx.SpawnOn(effect, node, casterKind)", "casterKind",
-            "a PC's additional tail link (CTailEffectObject FUN_140acee90 @0x140acee90: SetActor of the owner PC): the own PC 1, another PC 3, from PcBuffBody / OwnBody.AddTail"),
-        new("net/PcTails.cs", "fx.Insert(effect, new Xform(new Vec3(at.X, at.Y, at.Z), Xform.Identity.R, scale), true, 0, casterKind)", "casterKind",
-            "a tail link's end effect where it stood (FUN_140acf570 @0x140acf570): the owner PC's kind as the link's"),
         // other PCs: PCBase::vfunc_58 3
+        // requests that set no kind: 0 whoever the actor is
+        new("net/LiveSession.Glide.cs", "int id = SpawnKeptEffect(name, player.Visual,", "CasterSystem",
+            "0: StateGlide's idle or run effect of the glide row, started with the own PC as the actor (SetActor, bFlag31) and no kind, kept as m_nEffect (stateglide.cpp:144-149, :237-258)"),
+        new("net/PcTails.cs", "h = fx.SpawnOn(effect, node, Kind)", "Kind",
+            "0 (PcTails.Kind): a PC's additional tail link, the own PC's and another's alike (CTailEffectObject FUN_140acee90 @0x140acee90, taileffectobject.cpp:177-182: SetActor of the owner PC, no kind)"),
+        new("net/PcTails.cs", "fx.Insert(effect, new Xform(new Vec3(at.X, at.Y, at.Z), Xform.Identity.R, scale), true, 0, Kind)", "Kind",
+            "0 (PcTails.Kind): a tail link's end effect where it stood (FUN_140acf570 @0x140acf570, taileffectobject.cpp:230-256: InsertEffect with no kind)"),
         // the skin window's avatar (AvatarPC, vfunc_58 1, avatarpc.cpp:743-747): its requests set kind 0 themselves
         new("ui/AvatarView.SkinPreview.cs", "m.LoopFx.Start(m.Data.LoopEffect, fx, path => fx.SpawnOn(path, m.Visual,", "CasterSystem",
             "0: the window avatar's mount loopEffect, AvatarRidee::vfunc_12 @0x1409f98e0 with kind 0 and the ridee as the actor (avatarpc.cpp:1365-1371)"),
@@ -294,6 +295,10 @@ public class EffectCasterKindSiteTests
         var region = File.ReadAllText(Path.Combine(game, "scripts", "world", "RegionSkills.cs"));
         if (!System.Text.RegularExpressions.Regex.IsMatch(region, @"int casterKind = Ms2\.Audio\.SoundMusicEffectState\.CasterSystem[,)]"))
             problems.Add("game/scripts/world/RegionSkills.cs: Play's kind for Spawn / Insert is not CasterSystem (0)");
+        // the tail link and end effect requests write kind 0 (taileffectobject.cpp:179, :254): the PcTails rows pass Kind
+        var tails = File.ReadAllText(Path.Combine(game, "net", "PcTails.cs"));
+        if (!System.Text.RegularExpressions.Regex.IsMatch(tails, @"public const int Kind = Ms2\.Audio\.SoundMusicEffectState\.CasterSystem;"))
+            problems.Add("game/net/PcTails.cs: PcTails.Kind is not CasterSystem (0)");
 
         TestContext.Out.WriteLine($"{found.Count} effect sites, {Reviewed.Length} reviewed");
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
