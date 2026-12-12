@@ -193,4 +193,24 @@ public class PtToneTests
         foreach (var v in outsetInv) Assert.That(PtTone.InverseGlsl, Does.Contain(v.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
         Assert.That(PtTone.Glsl, Does.Contain("0.544814746488245").And.Contain("1.96488741169489"));
     }
+
+    /// <summary>The shader's inverse solves the curve as <see cref="PtTone.Uncurve"/> does, and Ms2Bloom's add is
+    /// <see cref="PtTone.AddBeforeCurve"/> on traced frames and the client's add otherwise (the GLSL the C# mirrors
+    /// stand for).</summary>
+    [Test]
+    public void ShaderIsTheUncurveAndTheAdd()
+    {
+        string i = PtTone.InverseGlsl;
+        Assert.That(i, Does.Contain("y = clamp(outset_inv * y, vec3(0.0), vec3(0.999999));"), "outset undone, clamped under white");
+        Assert.That(i, Does.Contain("vec3 t = pow(toe_a * y / (1.0 - y), vec3(1.0 / contrast));"), "the toe solved");
+        Assert.That(i, Does.Contain("vec3 u = y - 0.18;"), "the crossover");
+        Assert.That(i, Does.Contain("vec3 q = slope * (1.0 - u / 0.82);"), "the shoulder's linear term");
+        Assert.That(i, Does.Contain("vec3 s = 2.0 * u / (q + sqrt(q * q + 4.0 * slope * u / w)) + 0.18;"), "the shoulder's root");
+        Assert.That(i, Does.Contain("return inset_inv * mix(s, t, lessThan(y, vec3(0.18)));"), "toe below the crossover, inset undone");
+        string a = PtTone.AddGlsl;
+        Assert.That(a, Does.Contain("vec3 curve_srgb(vec3 e) { return to_srgb(agx(to_linear(e), PT_CURVE)); }"), "the camera's curve on an encode");
+        Assert.That(a, Does.Contain("if (pc.traced < 0.5) return s + b;"), "the raster add");
+        Assert.That(a, Does.Contain("vec3 e = to_srgb(agx_inverse(to_linear(s), PT_CURVE));"), "the traced value under the curve");
+        Assert.That(a, Does.Contain("return s + curve_srgb(e + b) - curve_srgb(e);"), "the curve's change kept");
+    }
 }

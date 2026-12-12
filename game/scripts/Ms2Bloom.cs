@@ -13,7 +13,10 @@ namespace Ms2Godot;
 ///     mad x, 1 / (x + gfBrightPassOffset), r0), so a glow-mapped object blooms in its own colour;
 ///  3. two 15-tap Gaussian blurs (deviation 3, every weight doubled), horizontal then vertical, point sampled, 8-bit targets; both
 ///     step by 1 / quarter width, so the vertical step is a fraction of a texel on a wide screen;
-///  4. final: scene + bloomscale * bloom.
+///  4. final: scene + bloomscale * bloom; on a path traced frame (<see cref="Traced"/>) the sum is taken before the camera's
+///     curve (<see cref="PtTone.AddBeforeCurve"/>, <see cref="PtTone.AddGlsl"/>): the bright pass still reads the curved
+///     frame, so the threshold works on display values as the client's does, and the bloom goes under the curve where it
+///     is added.
 /// The doubled weights make each blur pass gain about 2, so a lit floor gains ~15-20% overall.
 /// The field's colour buffer holds gamma values as the client's target does (field_lit.gdshader), so the passes read it
 /// as it is, and the final pass converts the sum to linear once, for Godot's linear -> sRGB output. Threshold, offset and
@@ -302,19 +305,7 @@ vec3 outline(vec3 s, vec2 uv) {
 #if MODE == 2
 layout(rgba16f, set = 0, binding = 0) uniform restrict image2D scene;
 layout(set = 0, binding = 1) uniform sampler2D bloom;
-" + PtTone.Glsl + PtTone.InverseGlsl + @"
-vec3 to_srgb(vec3 c) { c = max(c, vec3(0.0)); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
-vec3 curve_srgb(vec3 e) { return to_srgb(agx(to_linear(e), PT_CURVE)); }
-// the bloom on the scene: the client's add in the 8-bit target, or under path tracing (pc.traced) the add before the
-// camera's curve (PtTone.AddBeforeCurve): the traced value found under the curve, the bloom added to its encode, the
-// curve's change kept (a colour the curve cannot give back exactly, fog or a blended surface over it, keeps its own value
-// where the bloom is 0)
-vec3 add_bloom(vec3 s, vec3 b) {
-	if (pc.traced < 0.5) return s + b;
-	vec3 e = to_srgb(agx_inverse(to_linear(s), PT_CURVE));
-	return s + curve_srgb(e + b) - curve_srgb(e);
-}
-#ifdef SHIMMER
+" + PtTone.Glsl + PtTone.InverseGlsl + PtTone.AddGlsl + @"#ifdef SHIMMER
 // The bloom final pixel shader with the shimmer (the client's final ps, postprocessing.fxo HeatShimmer): s0 the scene and
 // s2 texture 6 point-sampled, s1 the bloom linear; g_fPerturbationMultiplier 0.01, g_fShimmerBrightness 1:
 //   s = s2(uv); uv2 = uv + (2 s.rg - 1) * 0.01; bent = s and s2(uv2) both off (0.5, 0.5) by more than 0.03 in r or g

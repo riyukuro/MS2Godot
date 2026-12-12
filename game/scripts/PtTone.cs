@@ -92,6 +92,25 @@ vec3 agx_inverse(vec3 y, float contrast, float toe_a, float slope, float w) {
 }
 ";
 
+    /// <summary>
+    /// Ms2Bloom's final add (MODE 2, after <see cref="Glsl"/> and <see cref="InverseGlsl"/>; it uses that pass's to_linear and
+    /// push constants): on a raster frame the client's add in the 8-bit target, on a path traced frame (pc.traced) the add
+    /// before the camera's curve, as <see cref="AddBeforeCurve"/> does on a grey value.
+    /// </summary>
+    public const string AddGlsl = @"
+vec3 to_srgb(vec3 c) { c = max(c, vec3(0.0)); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 curve_srgb(vec3 e) { return to_srgb(agx(to_linear(e), PT_CURVE)); }
+// the bloom on the scene: the client's add in the 8-bit target, or under path tracing (pc.traced) the add before the
+// camera's curve (PtTone.AddBeforeCurve): the traced value found under the curve, the bloom added to its encode, the
+// curve's change kept (a colour the curve cannot give back exactly, fog or a blended surface over it, keeps its own value
+// where the bloom is 0)
+vec3 add_bloom(vec3 s, vec3 b) {
+	if (pc.traced < 0.5) return s + b;
+	vec3 e = to_srgb(agx_inverse(to_linear(s), PT_CURVE));
+	return s + curve_srgb(e + b) - curve_srgb(e);
+}
+";
+
     /// <summary>The curve's parameters at <see cref="Contrast"/> and <see cref="White"/>: (contrast, toe_a, slope, w), the
     /// engine's tonemapper_params.</summary>
     public static (float Contrast, float ToeA, float Slope, float W) Curve() => Curve(Contrast, White);
