@@ -2825,11 +2825,12 @@ public partial class LiveSession
                 if (me.State == Player.MoveState.Hold) { hfc.ActivateCurrentAction(); await frames(60); }
                 continue;
             }
-            if (step.StartsWith("glideitem:"))      // glideitem:<item id>:<frames>: the item given when missing, the pc lifted 600 over where it stands, the item used from the bag (a box asked answered yes), the glide's state, height and start z each 15 frames with shots, then the item used again (the toggle) and the state after
+            if (step.StartsWith("glideitem:"))      // glideitem:<item id>:<frames>[:<lift>]: the item given when missing, the pc lifted <lift> (600) over where it stands, the item used from the bag (a box asked answered yes), the glide's state, height and start z each 15 frames with shots, then the item used again (the toggle) and the state after
             {
                 var gp = step[10..].Split(':');
                 int gid = int.Parse(gp[0]);
                 int gfr = gp.Length > 1 ? int.Parse(gp[1]) : 180;
+                int glift = gp.Length > 2 ? int.Parse(gp[2]) : 600;      // optional third field: the lift (0 = from the ground)
                 var me = live.player;
                 if (!GodotObject.IsInstanceValid(me)) { Check($"{step}: the player", false); continue; }
                 if (!live.Items.All.Any(e => e.Id == gid)) { hud.SubmitChatLine($"/item {gid}"); await until(() => live.Items.All.Any(e => e.Id == gid), 60 * 5); await frames(30); }
@@ -2845,7 +2846,7 @@ public partial class LiveSession
                 }
                 float groundY = me.GlobalPosition.Y;
                 Shot($"glide_{gid}_0.png");
-                me.GlobalPosition += new Vector3(0, 600, 0);
+                me.GlobalPosition += new Vector3(0, glift, 0);
                 me.Velocity = Vector3.Zero;
                 await frames(6);
                 await Use();

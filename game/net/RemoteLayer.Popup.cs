@@ -65,7 +65,8 @@ public sealed partial class RemoteLayer
         users.TryGetValue(objectId, out var r) && r.Pc != null
             ? $"state {r.Pc.States.Cur:x} emotion {r.Pc.States.EmotionId} hp {r.HpCur}/{r.HpMax} battle {r.InBattle} " +
               $"bar {(r.Bar is { } b ? $"active {b.Active} shown {b.Shown}" : "none")} hp bar extra {r.Pc.HpBarExtra}; " +
-              $"tag {tags.WatchLine(r.Root)}; bar {bars.WatchLine(r.Root)}"
+              $"tag {tags.WatchLine(r.Root)}; bar {bars.WatchLine(r.Root)}" +
+              (r.Pc.States.Cur == Ms2.Net.Replay.RemotePcStates.StateGlide ? $"; glide row {r.Pc.States.Glide?.RowId} sub {r.Pc.States.Sub} fx {r.Pc.States.GlideEffectId}" : "")
             : "-";
 
     /// <summary>The other player's gender (CoupleEmotionAnimInfo::Init's partner gender), -1 when none.</summary>
