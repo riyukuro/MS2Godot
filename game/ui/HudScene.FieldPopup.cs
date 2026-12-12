@@ -15,7 +15,9 @@ namespace Ms2Godot.Ui;
 /// ignore, so its controller is in group 5 (NpcPresence.ControllerGroup) as a dead npc's is; an npc that is no pet opens
 /// nothing, as FUN_141a8ab90's DynamicCast&lt;CPet&gt; fails on it). Non-GameObject hits then check visible MS2UccProp
 /// wall-poster banners (FUN_141a8b460, :3866-3890 -> PopUpMenuForBanner, :3814-3827 -> <see cref="PopupMenuController.OpenForBanner"/>).
-/// STILL-OPEN: FUN_141a8b670 (cube/housing objects) and the scene entity property lookup (:3678-3685) open nothing here.
+/// STILL-OPEN: FUN_141a8b670 (:3893, the interact objects of tag 0x72f49865 -> FUN_141a8b190: a guild house poster
+/// (IsGuildPoster, DAT_143ab0248 == 3) opens mode 2 flags 0x40 with the poster's guild member; a guild feature, not a cube or
+/// housing object) and the scene entity property lookup (:3678-3685) open nothing here.
 /// </summary>
 public partial class HudScene
 {
