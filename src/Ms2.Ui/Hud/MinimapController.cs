@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// proxy and place (createEntity with UIMinimapEntity::BuildData) and every 60 ms puts the player's entity and the map under
 /// it. The movie's own MinimapDialogMax draws everything (icons, labels, guide arrows, zoom, the player row).
 /// </summary>
-public sealed partial class MinimapController : UiController
+public sealed partial class MinimapController : UiController, Ms2.Ui.Skills.IStormMarkers
 {
     /// <summary>The ctor @0x141a35220 (uiminimapentity.cpp:1071) does not call SetTweenEnabled: m_c4 stays 0, so no
     /// startOpen / startClose.</summary>
@@ -606,6 +606,77 @@ public sealed partial class MinimapController : UiController
         p.Clip = clip;
         pings[uid] = p;
         UpdatePing(uid, color, p, pos);
+    }
+
+    sealed class StormMarker { public AsObject Clip; public int Radius; public Vec3 Pos; }
+    // GMS minimap dialog +0x1d4 (CAtlMap<CStringW, entity>); the restore keeps it per minimap dialog instance (survivalstormfx.cpp:124-135),
+    // as this controller is. BuildEntities' RemoveAllEntities does not reach them (they are in no entity container).
+    readonly Dictionary<string, StormMarker> stormMarkers = new();
+
+    /// <summary>The storm marker clips by name, for checks.</summary>
+    public IReadOnlyCollection<string> StormMarkerNames => stormMarkers.Keys;
+    /// <summary>A storm marker's clip, radius and position, for checks.</summary>
+    public (AsObject Clip, int Radius, Vec3 Pos)? StormMarkerOf(string name) => stormMarkers.TryGetValue(name, out var m) ? (m.Clip, m.Radius, m.Pos) : null;
+
+    /// <summary>
+    /// GMS 0xd5e7f0 (survivalstormfx.cpp:166-182): a storm marker once per name, a UIMinimapEntityStorm (uiminimapentity.cpp:998-1011:
+    /// type 9, icon = the name, layer interact, visible, no text or guide) through FUN_141a3e7d0; nothing when the movie is not loaded.
+    /// Its clip is shown (vfunc_4(true)), then sized and placed (SetMarker).
+    /// </summary>
+    public void AddStormMarker(string name, int radius, Vec3 pos)
+    {
+        if (stormMarkers.ContainsKey(name) || Host?.Entity == null) return;
+        var clip = Create(name, "", "interact", "", false, false, false, pos, true, 9);
+        if (clip == null) return;
+        Show(clip, true);
+        var m = new StormMarker { Clip = clip };
+        SetStormMarker(m, radius, pos);
+        stormMarkers[name] = m;
+    }
+
+    /// <summary>GMS 0xd57f90 (survivalstormfx.cpp:185-191): a known marker's new radius and position.</summary>
+    public void UpdateStormMarker(string name, int radius, Vec3 pos)
+    {
+        if (Host != null && stormMarkers.TryGetValue(name, out var m)) SetStormMarker(m, radius, pos);
+    }
+
+    /// <summary>GMS 0xd57e60 (survivalstormfx.cpp:194-203): the stored radius (m_id) and position again.</summary>
+    public void RefreshStormMarker(string name)
+    {
+        if (Host != null && stormMarkers.TryGetValue(name, out var m)) SetStormMarker(m, m.Radius, m.Pos);
+    }
+
+    /// <summary>GMS 0xd5e910 (survivalstormfx.cpp:206-215): RemoveEntity and the name goes.</summary>
+    public void RemoveStormMarker(string name)
+    {
+        if (!stormMarkers.Remove(name, out var m)) return;
+        if (Host != null && m.Clip != null) Host.Invoke("removeEntity", m.Clip, "");
+    }
+
+    /// <summary>
+    /// GMS 0xd55600 (survivalstormfx.cpp:139-163): the clip's width and height are the radius in minimap units, |p(x, y, 0) -
+    /// p(x + r*0.1, y + r*0.1, 0)| * 14.1 (GMS 0xd52d90), 100 when either point does not project; then it goes to the projected
+    /// position (ProjectClip), with a viewport.
+    /// </summary>
+    void SetStormMarker(StormMarker m, int radius, Vec3 pos)
+    {
+        m.Radius = radius;
+        m.Pos = pos;
+        if (m.Clip == null) return;
+        int size = StormMarkerSize(radius, pos);
+        Host.Set(m.Clip, "width", (double)size);
+        Host.Set(m.Clip, "height", (double)size);
+        if (Viewport != null) ProjectClip(pos, m.Clip);
+    }
+
+    /// <summary>The storm marker's clip size (GMS 0xd55600 / 0xd52d90).</summary>
+    public int StormMarkerSize(int radius, Vec3 pos)
+    {
+        float r = radius * 0.1f;
+        if (Viewport == null || !WorldToMinimap(new Vec3(pos.X, pos.Y, 0), out var ax, out var ay)
+            || !WorldToMinimap(new Vec3(pos.X + r, pos.Y + r, 0), out var bx, out var by)) return 100;
+        float dx = (float)(ax - bx), dy = (float)(ay - by);
+        return (int)(MathF.Sqrt(dx * dx + dy * dy) * 14.1f);
     }
 
     /// <summary>UIMinimapEntityPing::UpdatePing @0x141a35000 (uiminimapentity.cpp): with a clip, color 0 is OnNotice, 1 is

@@ -10,8 +10,8 @@ namespace Ms2.Ui.Skills;
 /// Mushking Royale storm zones the SurvivalEvent packet fills, kept by id in id order (the restore's std::map m_zones), and the
 /// storm lines. The storm bar listens to <see cref="ZonesChanged"/> (MushkingUI::Storm_OnZones) and <see cref="Countdown"/>
 /// (Storm_OnCountdown). Its text lookup and system line are the owning <see cref="MapleSurvivalManager"/>'s.
-/// STILL-OPEN: the storm's field effects and minimap markers (MushkingUI::StormFx_OnAdd/OnUpdate/OnRemove/OnClear/OnShrinkStart,
-/// the restore's survivalstormfx.cpp) are not ported: a graphics port that starts from a capture of the storm wall.
+/// The storm's field effects and minimap markers (MushkingUI::StormFx_*, survivalstormfx.cpp) are <see cref="Fx"/>'s, called at
+/// the restore's points.
 /// </summary>
 public sealed class SurvivalStormManager
 {
@@ -19,6 +19,9 @@ public sealed class SurvivalStormManager
     readonly SortedDictionary<short, SurvivalStormZone> zones = new();
 
     public SurvivalStormManager(MapleSurvivalManager owner) => this.owner = owner;
+
+    /// <summary>MushkingUI::StormFx_*: the zone nifs and the minimap storm markers.</summary>
+    public SurvivalStormFx Fx { get; } = new();
 
     /// <summary>m_zones, by id.</summary>
     public IReadOnlyDictionary<short, SurvivalStormZone> Zones => zones;
@@ -46,19 +49,25 @@ public sealed class SurvivalStormManager
         switch (p.Mode) {
             case SurvivalEventPacket.AddZoneMode:
                 zones[p.Zone.Id] = p.Zone;
+                Fx.OnAdd(p.Zone);
                 ZonesChanged?.Invoke();
                 break;
             case SurvivalEventPacket.UpdateZoneMode:
                 // the radius rounds as (short)(int)(r + 0.5f); a zone the client does not hold is skipped, the bar still refreshes
                 if (zones.TryGetValue(p.ZoneId, out var z))
-                    zones[p.ZoneId] = z with { Radius = (short)(int)(p.Radius + 0.5f), X = p.X, Y = p.Y, Z = p.Z };
+                {
+                    zones[p.ZoneId] = z = z with { Radius = (short)(int)(p.Radius + 0.5f), X = p.X, Y = p.Y, Z = p.Z };
+                    Fx.OnUpdate(z);
+                }
                 ZonesChanged?.Invoke();
                 break;
             case SurvivalEventPacket.RemoveZoneMode:
+                Fx.OnRemove(p.ZoneId);
                 zones.Remove(p.ZoneId);
                 ZonesChanged?.Invoke();
                 break;
             case SurvivalEventPacket.ClearZonesMode:
+                Fx.OnClear();
                 zones.Clear();
                 ZonesChanged?.Invoke();
                 break;
@@ -67,6 +76,7 @@ public sealed class SurvivalStormManager
                 break;
             case SurvivalEventPacket.ShrinkStartMode:
                 StormLoaded = true;
+                Fx.OnShrinkStart();
                 owner.SystemLine(owner.CommonByKey(StartKey));
                 break;
             case SurvivalEventPacket.CountdownMode:
@@ -77,8 +87,13 @@ public sealed class SurvivalStormManager
     }
 
     /// <summary>Survival mode 0x13 (maplesurvival.cpp:476-481, the restore's own choice): a previous game's zones go, so a field change
-    /// that skipped storm mode 3 leaves nothing stale. The bar is told on the next zone event, as in the restore.</summary>
-    public void OnGameStart() => zones.Clear();
+    /// that skipped storm mode 3 leaves nothing stale: the effects and markers first (StormFx_OnClear, maplesurvival.cpp:522), then
+    /// the zones. The bar is told on the next zone event, as in the restore.</summary>
+    public void OnGameStart()
+    {
+        Fx.OnClear();
+        zones.Clear();
+    }
 
     public const string ReadyKey = "s_survival_event_reduce_safezone_ready", StartKey = "s_survival_event_reduce_safezone_start";
 

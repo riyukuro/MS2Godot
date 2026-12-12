@@ -14,7 +14,7 @@ namespace Ms2Godot.Ui;
 /// so a kill that comes before the HUD's movie waits in it. While the game is on and the local player is in the observer state
 /// (SpectateMushtopia 0x11A mode 1, <see cref="OnSpectateMushtopia"/>), the watch HUD UISurvivalObserverDialog (0x4fc6) is open
 /// (survivalobserverdialog.cpp). The storm bar UIStormBar (0x4fc7, stormbar.cpp) opens and closes with the kill log and follows the
-/// storm manager's zones (SurvivalEvent 0x116).
+/// storm manager's zones (SurvivalEvent 0x116); the storm's field effects and minimap markers are HudScene.SurvivalStorm.cs's.
 /// </summary>
 public partial class HudScene
 {
@@ -58,6 +58,7 @@ public partial class HudScene
         m.AliveCountsChanged += onCounts;
         m.Storm.ZonesChanged += onZones;
         m.Storm.Countdown += onCountdown;
+        WatchSurvivalStormFx(m.Storm.Fx);
         unwatchSurvivalGame = () =>
         {
             m.ResultReceived -= onResult;
@@ -68,6 +69,7 @@ public partial class HudScene
             m.AliveCountsChanged -= onCounts;
             m.Storm.ZonesChanged -= onZones;
             m.Storm.Countdown -= onCountdown;
+            UnwatchSurvivalStormFx(m.Storm.Fx);
             DropSurvivalMovie(ref survivalKillLogMovie);
             DropSurvivalMovie(ref stormBarMovie);
             survivalResult?.RestoreHud();      // a result window dropped without its close keeps nothing hidden

@@ -16,6 +16,7 @@ namespace Ms2Godot.Net;
 /// </summary>
 public partial class LiveSession
 {
+    int stormShots;
     static void I16(List<byte> b, int v) { b.Add((byte)v); b.Add((byte)(v >> 8)); }
 
     /// <summary>One inbound packet of the profile's opcode, handled as if it came off the socket.</summary>
@@ -187,6 +188,17 @@ public partial class LiveSession
                 await Loaded(() => hud.MicroDanceMessage, "the couple dance message", "minigames_dancemsg.png");
                 hud.OpenCoupleDanceEvent();
                 await Loaded(() => hud.CoupleDanceEvent, "the couple dance event window", "minigames_danceevent.png");
+                break;
+            }
+            case var s when s.StartsWith("storm=", StringComparison.Ordinal):
+            {
+                // storm=<hex body>: one SurvivalEvent at its exact length (a GM raw packet pads the 1-byte modes to 4), then the
+                // storm's field effects and minimap markers logged and shot
+                var body = new List<byte>(Convert.FromHexString(s[6..].Replace(" ", "")));
+                InjectInbound(Inbound.SurvivalEvent, body);
+                await frames(30);
+                GD.Print($"live: minigames: storm {body[0]}: {hud.StormFxSummary()}");
+                shot($"minigames_storm_{stormShots++}.png");
                 break;
             }
             default: return false;     // the other minigame windows (marble, cards, maker, arcade, pvp) are LiveSession.Combat.cs's
