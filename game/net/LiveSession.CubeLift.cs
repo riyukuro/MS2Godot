@@ -42,6 +42,8 @@ public partial class LiveSession
                 Packs = () => Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir),
                 ItemData = ItemDataOf,
                 PresetModel = item => triggerField != null && IsInstanceValid(triggerField) ? triggerField.PlacedCubes?.PresetGuideModel(item) : null,
+                ObjectData = code => GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage).ObjectDataOf(code),
+                FittingDollModel = item => FittingDollLayer.BuildGuideDoll(fieldBuilder, item),
                 Cubes = FieldCubeCells,
                 CenterMarkPath = () => GameTables.Shared(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), GameOptions.StringLanguage)
                     .CommonResource(CubeCraftState.ConstructionGuide.CenterMarkKey),

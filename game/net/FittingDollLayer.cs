@@ -52,20 +52,7 @@ public sealed partial class FittingDollLayer : Node3D
         OnRemoved(doll.ObjectId, doll.InstanceId);
         try
         {
-            int gender = doll.Gender == 0 ? 0 : 1;
-            string dir = gender == 0 ? "male" : "female";
-            if (!bodyModels.TryGetValue(gender, out var md))
-                bodyModels[gender] = md = builder.LoadModel($"{dir}/{(gender == 0 ? "m_body.nif" : "f_body.nif")}");
-            var visual = builder.Build(md, gender == 0 ? "Male" : "Female");
-            var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
-            var slots = new BeautyItemSlots(tables.Items.Get, tables.ItemModels.Get);
-            var items = doll.VisualEquips(slots.SlotOfId);
-            Rgba? primary = doll.SkinColor.Primary.R != 0 || doll.SkinColor.Primary.G != 0 || doll.SkinColor.Primary.B != 0
-                ? doll.SkinColor.Primary : null;
-            Rgba? secondary = doll.SkinColor.Secondary.R != 0 || doll.SkinColor.Secondary.G != 0 || doll.SkinColor.Secondary.B != 0
-                ? doll.SkinColor.Secondary : null;
-            equip.Apply(visual, md, gender, items, primary, secondary);
-            Look.FaceRest.Attach(visual, builder, packs, gender, equip.FaceItem(visual));   // the face item's rest face (FUN_14166f380)
+            var visual = BuildBody(builder, packs, equip, bodyModels, doll);
             var root = new Node3D { Name = $"FittingDoll_{doll.ObjectId}" };
             root.AddChild(visual);
             // FittingDollPC::vfunc_19 (@0x14121c1c0): +10 Z hover in MS2 axes -> Godot (X, Z + 10, -Y)
@@ -77,6 +64,57 @@ public sealed partial class FittingDollLayer : Node3D
         catch (Exception ex)
         {
             GD.PushWarning($"fitting doll {doll.ObjectId}: {ex.Message}");
+        }
+    }
+
+    /// <summary>The dressed body of a doll (InitFromItem's gender, default items and skin colours, fittingdollslot_1.cpp:258-288):
+    /// the gender's body nif, the visual equips, the face item's rest face (FUN_14166f380). <paramref name="bodyModels"/> keeps
+    /// each gender's body model.</summary>
+    public static Node3D BuildBody(ModelBuilder builder, PackSet packs, EquipApplier equip, Dictionary<int, ModelData> bodyModels,
+        FittingDollEntity doll)
+    {
+        int gender = doll.Gender == 0 ? 0 : 1;
+        string dir = gender == 0 ? "male" : "female";
+        if (!bodyModels.TryGetValue(gender, out var md))
+            bodyModels[gender] = md = builder.LoadModel($"{dir}/{(gender == 0 ? "m_body.nif" : "f_body.nif")}");
+        var visual = builder.Build(md, gender == 0 ? "Male" : "Female");
+        var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+        var slots = new BeautyItemSlots(tables.Items.Get, tables.ItemModels.Get);
+        var items = doll.VisualEquips(slots.SlotOfId);
+        Rgba? primary = doll.SkinColor.Primary.R != 0 || doll.SkinColor.Primary.G != 0 || doll.SkinColor.Primary.B != 0
+            ? doll.SkinColor.Primary : null;
+        Rgba? secondary = doll.SkinColor.Secondary.R != 0 || doll.SkinColor.Secondary.G != 0 || doll.SkinColor.Secondary.B != 0
+            ? doll.SkinColor.Secondary : null;
+        equip.Apply(visual, md, gender, items, primary, secondary);
+        Look.FaceRest.Attach(visual, builder, packs, gender, equip.FaceItem(visual));   // the face item's rest face (FUN_14166f380)
+        return visual;
+    }
+
+    /// <summary>
+    /// A construction guide's doll (CFittingDollCubeGuide::CreateDoll(1, guide id, item), cubecraft_3.cpp:274-277, through
+    /// GetOrCreateDoll and InitFromItem, fittingdollslot_1.cpp:160-196, :258-288): the item's doll with its default items and
+    /// nothing worn, at the origin (the guide never sets its position: vfunc_2 and the +10 Z hover of vfunc_19 are not called,
+    /// cubecraft_1.cpp:611-616). Null for an item without doll data or when the body cannot be built.
+    /// STILL-OPEN: the client's doll model is the doll asset's kfm (InitFromItem's "urn:gamebryo-animation:" + m_strAsset);
+    /// here, as for the field's dolls, the gender's body nif.
+    /// </summary>
+    public static Node3D BuildGuideDoll(ModelBuilder builder, int itemId)
+    {
+        var packs = PackSet.Shared(Settings.DataDir);
+        var tables = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage);
+        if (builder == null || FittingDollStore.ResolveFromTables(tables, itemId) is not { } meta) return null;
+        var doll = new FittingDollEntity { ItemId = itemId, Gender = meta.Gender, Skin = meta.Skin, DefaultItems = meta.DefaultItems, SkinColor = meta.SkinColor };
+        try
+        {
+            var visual = BuildBody(builder, packs, new EquipApplier(packs, builder) { Palettes = ColorPalettes.Of(packs) }, new Dictionary<int, ModelData>(), doll);
+            var root = new Node3D { Name = "GuideDoll" };
+            root.AddChild(visual);
+            return root;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"construction guide doll {itemId}: {ex.Message}");
+            return null;
         }
     }
 

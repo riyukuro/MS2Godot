@@ -356,6 +356,36 @@ public sealed class CubeCraftState
         /// <see cref="Item"/>.</summary>
         public bool ShowsItemModel => HasModel && Item.ItemId != 0;
 
+        /// <summary>The guide model FUN_1410a2a60 makes for an item (cubecraft_1.cpp:661-694).</summary>
+        public enum ModelKind
+        {
+            /// <summary>No item data (FUN_14053f870 null): no guide.</summary>
+            None,
+            /// <summary>CFittingDollCubeGuide::CreateDoll(1, guide id, item) (:674-679): the item's fitting doll pc.</summary>
+            FittingDoll,
+            /// <summary>CKfmCubeGuide::LoadAsset(install.preset) (:689-692).</summary>
+            Preset,
+            /// <summary>CNifCubeGuide::LoadAsset(install.asset) (:683-686).</summary>
+            Asset,
+        }
+
+        /// <summary>FUN_1410a2a60's choice (cubecraft_1.cpp:669-694) for <paramref name="itemId"/> while the owner's craft is in
+        /// <paramref name="craftMode"/>: the fitting doll first (FUN_1410ad6a0), then the preset when install.preset is set,
+        /// else the install asset.</summary>
+        public static ModelKind ModelOf(int craftMode, int itemId, ItemData data, Func<int, Ms2.Formats.World.ObjectData> objectData)
+        {
+            if (data == null) return ModelKind.None;
+            if (IsFittingDoll(craftMode, itemId, data, objectData)) return ModelKind.FittingDoll;
+            return string.IsNullOrEmpty(data.InstallPreset) ? ModelKind.Asset : ModelKind.Preset;
+        }
+
+        /// <summary>Unk_PCCubeCraft::FUN_1410ad6a0 (@0x1410ad6a0, cubecraft_2.cpp:763-776): the craft's m_nMode is 0 or 2, the
+        /// item is set and has data with an install.objCode, and FUN_1407072e0 (@0x1407072e0, objectdata.cpp:420-435) holds:
+        /// the object's function cube is enabled with ControlType 3 and UseUiFunction 2 (FittingDoll).</summary>
+        public static bool IsFittingDoll(int craftMode, int itemId, ItemData data, Func<int, Ms2.Formats.World.ObjectData> objectData)
+            => (craftMode == 0 || craftMode == 2) && itemId != 0 && data is { InstallObjCode: not 0 }
+                && objectData?.Invoke(data.InstallObjCode)?.Cube is { Enabled: true, ControlType: 3, UiFunction: 2 };
+
         /// <summary>The guide's object id (the packet's guide id).</summary>
         public int Id;
         public long OwnerUid;

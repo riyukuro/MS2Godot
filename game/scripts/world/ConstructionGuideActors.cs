@@ -26,7 +26,8 @@ namespace Ms2Godot.World;
 /// The local guide's centerMark (<see cref="CubeCraftState.ConstructionGuide.CenterMarkKey"/>, loaded by the ctor, :507-508)
 /// hangs on its lift node once the guide is in (:618-623) and each frame drops to the ground a down ray finds from 200 below
 /// the guide (:625-635); another player's guide has none.
-/// STILL-OPEN: the fitting doll (FUN_1410a2a60, :665-706, <see cref="Look.CarriedModel"/>); the UGC look; the guide's god mode info.
+/// STILL-OPEN: the guide doll is the client's one shared type-1 fitting doll pc (GetOrCreateDoll object id 0xf,
+/// fittingdollslot_1.cpp:160-196); here each guide builds its own; the UGC look; the guide's god mode info.
 /// </summary>
 public sealed class ConstructionGuideActors
 {
@@ -57,6 +58,11 @@ public sealed class ConstructionGuideActors
     public Func<int, ItemData> ItemData;
     /// <summary>A preset item's guide model (CKfmCubeGuide, <see cref="FieldCubes.PresetGuideModel"/>); null when the field has none.</summary>
     public Func<int, Node3D> PresetModel;
+    /// <summary>The object data of an install objCode (the fitting doll check, FUN_1407072e0).</summary>
+    public Func<int, ObjectData> ObjectData;
+    /// <summary>A fitting doll item's guide doll (CFittingDollCubeGuide, <see cref="FittingDollLayer.BuildGuideDoll"/>); null
+    /// when it cannot be built.</summary>
+    public Func<int, Node3D> FittingDollModel;
     /// <summary>The field's cube map for an attachable item's lift turn; null leaves the snap.</summary>
     public Func<CubeCellMap> Cubes;
     /// <summary>The CommonResource centerMark path (the local guide's ground mark), "" without one.</summary>
@@ -122,7 +128,7 @@ public sealed class ConstructionGuideActors
         }
         int item = g.ShowsItemModel ? g.Item.ItemId : 0;
         var data = item != 0 || g.Item.ItemId != 0 ? ItemData?.Invoke(g.Item.ItemId) : null;
-        if (item != e.ItemId) SetItem(e, item, data);
+        if (item != e.ItemId) SetItem(e, item, data, cube.Current?.Mode ?? -1);
         float lift = cube.GuideLiftYaw(data, Cubes?.Invoke());
         if (lift != e.LiftYaw)
         {
@@ -222,17 +228,22 @@ public sealed class ConstructionGuideActors
     }
 
     /// <summary>FUN_1410a29c0 then FUN_1410a2a60 with vfunc_9(0.5f) and vfunc_10(lift node): the old item model goes, the new
-    /// one (none for 0) hangs on the lift node at half scale: the preset's (CKfmCubeGuide) for an item with one, else the
-    /// install asset's (CNifCubeGuide).</summary>
-    void SetItem(Entry e, int itemId, ItemData data)
+    /// one (none for 0) hangs on the lift node at half scale (<see cref="CubeCraftState.ConstructionGuide.ModelOf"/>): a fitting
+    /// doll item's doll while the owner's craft is in mode 0 or 2 (CFittingDollCubeGuide), the preset's (CKfmCubeGuide) for an
+    /// item with one, else the install asset's (CNifCubeGuide).</summary>
+    void SetItem(Entry e, int itemId, ItemData data, int craftMode)
     {
         if (e.Item != null && GodotObject.IsInstanceValid(e.Item)) e.Item.QueueFree();
         e.Item = null;
         e.ItemId = itemId;
         if (itemId == 0) return;
-        var model = !string.IsNullOrEmpty(data?.InstallPreset)
-            ? PresetModel?.Invoke(itemId)
-            : Look.CarriedModel.BuildInstall(data, itemId, Builder?.Invoke(), Packs?.Invoke(), "GuideItem", "construction guide");
+        var kind = CubeCraftState.ConstructionGuide.ModelOf(craftMode, itemId, data, ObjectData);
+        var model = kind switch
+        {
+            CubeCraftState.ConstructionGuide.ModelKind.FittingDoll => FittingDollModel?.Invoke(itemId),
+            CubeCraftState.ConstructionGuide.ModelKind.Preset => PresetModel?.Invoke(itemId),
+            _ => Look.CarriedModel.BuildInstall(data, itemId, Builder?.Invoke(), Packs?.Invoke(), "GuideItem", "construction guide"),
+        };
         if (model != null)
         {
             float s = CubeCraftState.ConstructionGuide.ItemScale;
@@ -240,6 +251,6 @@ public sealed class ConstructionGuideActors
             e.Lift.AddChild(model);
             e.Item = model;
         }
-        if (LiveSession.LiveCheck) GD.Print($"live: construction guide {e.Guide.Id} item {itemId} model {(model != null ? "on the lift node" : "not built")}");
+        if (LiveSession.LiveCheck) GD.Print($"live: construction guide {e.Guide.Id} item {itemId} model {(model != null ? "on the lift node" : "not built")} ({kind})");
     }
 }
