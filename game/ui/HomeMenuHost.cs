@@ -10,7 +10,8 @@ namespace Ms2Godot.Ui;
 /// are <see cref="Net.LiveSession.SendRequestMoveFieldMode"/>, CubeCount counts the placed cubes (CubeMapInformationService::CountCubes, cubemapinformationservice_3.cpp:834-845).
 /// BeforeDemolish is MyPC::FUN_14152f3c0 (<see cref="FittingDollDemolish.Send"/>).
 /// The blueprint checks read the content shutdown flags 0x65 / 0x66 (<see cref="Ms2.Ui.ContentShutdownState.ContentAvailable"/>).
-/// STILL-OPEN: the camera of SetFreeCamera (CameraMgr mode 6) and the skin share game rule (FUN_140a6a0d0, read as off as in the store).
+/// SetFreeCamera's camera is the field's CToolCameraMode (<see cref="Net.LiveSession.SetFreeCamera"/>); the hand back's skin rule
+/// (FUN_140a6a0d0) is <see cref="Net.LiveSession.TransferItemBound"/>.
 /// </summary>
 sealed class HomeMenuHost(Net.LiveSession live, Ms2.Ui.Items.ItemDataTable items, Func<int, bool> fieldIsHome, Func<int, bool> feature, Action<int> toggleDialog,
     Action<string> notice, Action<bool> setSaveSlotMode, Action<bool> setCameraHelp, Action<int, int> searchMeratMarket) : IHomeMenuHost
@@ -47,7 +48,7 @@ sealed class HomeMenuHost(Net.LiveSession live, Ms2.Ui.Items.ItemDataTable items
         bool hasPlayer = HasPlayer, dead = live.Me is { Dead: true };
         long self = live.CharacterId;
         FittingDollDemolish.Send(live.FittingDolls.All, player.Cubes.Cells, live.OwnAccountId,
-            item => FittingDollDemolish.HandBack(item, items?.Get(item.Id), hasPlayer, dead, self, false, live.AccountHasCharacter),
+            item => FittingDollDemolish.HandBack(item, items?.Get(item.Id), hasPlayer, dead, self, live.TransferItemBound.Bound, live.AccountHasCharacter),
             p => live.SendFittingDoll(p));
     }
     public void SendDemolish() => live.SendHomeDemolish();

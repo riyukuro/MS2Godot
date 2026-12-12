@@ -303,6 +303,23 @@ public class GameEventPacketTests
     }
 
     [Test]
+    public void TransferItemBoundEventsKeepTheirIdAndFlag()
+    {
+        // GameEventTransferItemBound::vfunc_4 (@0x1403c9350): id, then ReadBool m_d0; DeleteUrlCache's id, B is still skipped
+        var m = GameEventMessage.Read(Reader(w =>
+        {
+            w.WriteByte(0); w.WriteInt(4);
+            w.WriteUnicodeString("TransferItemBound"); w.WriteInt(90); w.WriteByte(1);
+            w.WriteUnicodeString("DeleteUrlCache"); w.WriteInt(91); w.WriteByte(1);
+            w.WriteUnicodeString("TransferItemBound"); w.WriteInt(92); w.WriteByte(0);
+            w.WriteUnicodeString("MasteryReduce"); w.WriteInt(50); w.WriteInt(20000);
+        }));
+        Assert.That(m.Truncated, Is.False);
+        Assert.That(m.TransferItemBoundEvents, Is.EqualTo(new[] { new TransferItemBoundEvent(90, true), new TransferItemBoundEvent(92, false) }));
+        Assert.That(m.MasteryReduceEvents, Is.EqualTo(new[] { new MasteryReduceEvent(50, 20000) }), "the next entry is read after them");
+    }
+
+    [Test]
     public void EventFieldPopupEventsKeepTheirIdAndField()
     {
         // GameEventEventFieldPopup::vfunc_4 (gameevent.cpp:1529): id, then ReadInt m_d0 (the field)

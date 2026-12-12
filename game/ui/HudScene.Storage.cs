@@ -139,6 +139,7 @@ public partial class HudScene
         c.EndTalk = live.EndTalk;
         c.SelfId = () => live.CharacterId;
         c.AccountHasCharacter = live.AccountHasCharacter;
+        c.SkinShareAllowed = () => live.TransferItemBound.Bound;   // FUN_140a6a0d0 (storeslot.cpp:441)
         c.LocalPlayerDead = () => live.Me is { Dead: true };
         c.LinkItem = ChatLog.LinkItem;
         c.DestroySound = PlayDestroySound;

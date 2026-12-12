@@ -141,6 +141,8 @@ public partial class LiveSession
     /// GameEventUGCMapExtensionSale into CGameRule m_6b0 / m_6d0), the plot prices' sale rates; kept across fields, cleared with
     /// a new game scene.</summary>
     public readonly Ms2.Ui.UgcMapSaleRule UgcMapSales = new();
+    /// <summary>CGameRule::m_transferItemBound from the TransferItemBound events (FUN_140a6a0d0, the account-wide skin rule).</summary>
+    public readonly Ms2.Ui.TransferItemBoundRule TransferItemBound = new();
     /// <summary>The game event list's exchange scroll sale rates (GameEventExchangeScrollSale into
     /// CGameEventValueExchangeScrollSale), the exchange scroll price's discount; kept across fields, cleared with a new game scene.</summary>
     public readonly Ms2.Ui.ExchangeScrollSaleRule ExchangeScrollSales = new();
@@ -1359,6 +1361,7 @@ public partial class LiveSession
         MasteryReduce.Apply(m);
         LapenshardUpgradeSales.Apply(m);
         UgcMapSales.Apply(m);
+        TransferItemBound.Apply(m);
         ExchangeScrollSales.Apply(m);
         EventFieldPopups.Apply(m);
         ShutdownItems.Apply(m);

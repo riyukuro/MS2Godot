@@ -2466,6 +2466,7 @@ public partial class LiveSession : Node
         MasteryReduce.Clear();
         LapenshardUpgradeSales.Clear();
         UgcMapSales.Clear();
+        TransferItemBound.Clear();
         ExchangeScrollSales.Clear();
         EventFieldPopups.Clear();
         ShutdownItems.Clear();

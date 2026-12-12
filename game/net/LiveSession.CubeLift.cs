@@ -344,7 +344,7 @@ public partial class LiveSession
         try { items = itemData ??= SharedItemTable(); }
         catch (Exception e) { GD.Print($"live: item data unavailable ({e.Message})"); return; }
         int sent = Ms2.Ui.Hud.FittingDollDemolish.Return(uid, FittingDolls.All, player.Cubes.Cells, OwnAccountId,
-            item => Ms2.Ui.Hud.FittingDollDemolish.HandBack(item, items.Get(item.Id), hasPlayer, dead, self, false, AccountHasCharacter),
+            item => Ms2.Ui.Hud.FittingDollDemolish.HandBack(item, items.Get(item.Id), hasPlayer, dead, self, TransferItemBound.Bound, AccountHasCharacter),
             p => SendFittingDoll(p));
         GD.Print($"live: fitting doll item return for 0x{uid:x}: {sent} packets");
     }
