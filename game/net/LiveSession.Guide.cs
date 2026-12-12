@@ -24,6 +24,10 @@ public partial class LiveSession
     /// it (UpdateEntities does nothing until the pane is there and loaded, guideentity_1b.cpp).</summary>
     public IGuideEventPane GuidePane { get; set; }
 
+    /// <summary>UIInventoryDialog::s_nAlignMode (uiinventorydialog.cpp:481): EquipWeaponTutorial's isUse while it runs, 0 otherwise;
+    /// the inventory's vfunc_43 reads it at each layout.</summary>
+    public int InventoryAlignMode { get; private set; }
+
     /// <summary>
     /// The HUD's dialog registry (CUIService::FindObjectByName over the scene's open movies), which the guide's dialog
     /// conditions read; null before the HUD runs. The lookups are by type name — every dialog reference the guide's
@@ -182,6 +186,9 @@ public partial class LiveSession
         /// as the client's while no dialog object is there.</summary>
         public override GuideDialog FindDialog(string name) => s.FindDialogOf?.Invoke(name);
         public override void SmartRecommend(int code) => s.OnSmartRecommendRequested(code);
+        /// <summary>UIInventoryDialog::SetAlignMode (@0x141999d20). STILL-OPEN: SetUseOpenAnim (uimyinfodialog.cpp:154-157), the
+        /// my-info dialog's open animation flag, has no reader in this client yet.</summary>
+        public override void SetInventoryTutorial(int mode) => s.InventoryAlignMode = mode;
 
         static readonly Ms2Godot.World.GuideCameraPort NoCamera = new(null, null);
         Field camField;
