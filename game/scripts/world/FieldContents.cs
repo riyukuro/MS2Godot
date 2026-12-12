@@ -264,14 +264,9 @@ public partial class FieldContents : Node3D
         return new FieldMap { XBlockName = map.XBlockName, Entities = kept };
     }
 
-    /// <summary>An entity a later reader of <see cref="Map"/> takes: the minimap's taxi station and map objects (HudScene
-    /// IsModel: the model or a mixin of that name), its trigger marks (MinimapIcons.TriggerMarkModels) and the interact
-    /// objects the minimap and the quest navigation list (MS2InteractObject).</summary>
-    static bool KeptAfterBuild(FieldEntity e) =>
-        IsModel(e, "MS2TaxiStation") || IsModel(e, "MS2Minimap") || e.HasMixin("MS2InteractObject")
-        || Array.Exists(MinimapIcons.TriggerMarkModels, e.HasMixin);
+    /// <summary>An entity a later reader of <see cref="Map"/> takes (<see cref="Ms2.Ui.FieldKeptEntities.Kept"/>).</summary>
+    static bool KeptAfterBuild(FieldEntity e) => Ms2.Ui.FieldKeptEntities.Kept(e);
 
-    static bool IsModel(FieldEntity e, string model) => string.Equals(e.ModelName, model, StringComparison.OrdinalIgnoreCase) || e.HasMixin(model);
     static QuestMaskTable maskTable;
     internal static QuestMaskTable Masks(PackSet packs) => maskTable ??= new QuestMaskTable(packs, e => Ms2.Ui.FeatureElements.IsAvailable(packs, e));   // IsElementAvailable on each <mask> (questmasktable.cpp:353)
     static ClientConstants constantTable;
