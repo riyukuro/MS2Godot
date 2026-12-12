@@ -5,6 +5,7 @@
     <Nullable>disable</Nullable>
     <IsPackable>false</IsPackable>
     <RollForward>Major</RollForward>
+    <DefineConstants>$(DefineConstants);MS2_NO_MSBUILD_TASK</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <!-- One run reads both data sets with fixtures side by side. The GC let dead pack and model buffers pile up: the process passed
@@ -35,6 +36,12 @@
     <Compile Include="../../game/scripts/LampPartKeys.cs" Link="game/LampPartKeys.cs" />
     <!-- the path traced frame's exposure and tonemap curve, which name no Godot type -->
     <Compile Include="../../game/scripts/PtTone.cs" Link="game/PtTone.cs" />
+    <!-- the loading screen's bounded wait on the pipeline compiles, which names no Godot type -->
+    <Compile Include="../../game/scripts/PipelineWait.cs" Link="game/PipelineWait.cs" />
+    <!-- setup's pipeline warm-up stamp, which names no Godot type -->
+    <Compile Include="../../game/scripts/PipelineWarmupStamp.cs" Link="game/PipelineWarmupStamp.cs" />
+    <!-- the shader source hash the game project's build task makes, without the task (MS2_NO_MSBUILD_TASK) -->
+    <Compile Include="../../game/msbuild/ShaderSources.cs" Link="game/ShaderSources.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

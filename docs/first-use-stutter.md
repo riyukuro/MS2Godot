@@ -136,7 +136,7 @@ and 977-981 first). Only 3 windows compile a pipeline (one each: options, fishin
 
 Not a cause: day/night (no pipelines), the second and later fields (shared pipelines).
 
-## Fix sketch (nothing built beyond the instrumentation)
+## Fix sketch (as planned before the fixes; what was built is in the next section)
 
 1. **Warm the pipeline cache in setup.** The cache file is the engine's (`vulkan/pipelines.*.cache`, 20.4 MB after the five
    fields, effects and windows; 22.3 MB with path tracing; the shader cache beside it is 9.5 MB). It is keyed to the GPU
@@ -175,6 +175,44 @@ Not a cause: day/night (no pipelines), the second and later fields (shared pipel
 6. **Path tracing.** The 0.5 s per field load is the engine's ray tracing build, not the pipeline cache; leave behind the
    loading screen, not fixable by a cache. The first launch compile is larger (5.7 s fresh on this card): this is the
    case for the setup warm-up, with path tracing on the warm-up must run with it on.
+
+## After the fixes
+
+Same card and display; Tria, 900 frames, `first field frame` = the frame after the field node is first drawn.
+
+| case | before | after | what moved |
+|---|---|---|---|
+| fresh install, first field frame (raster) | 1,745 ms | 90 ms (kept folder: 73 ms) | the compile, to setup |
+| fresh install, first field frame (path tracing) | 4,758 ms | 599 ms (kept folder: 566-616 ms) | the compile, to setup |
+| setup, once per install | - | 12-17 s raster, about 33 s with path tracing, pipeline cache 19.7 MB | warm-up |
+| fresh cache without the warm-up (driver update, new GPU): loading screen | field shown while its first frames compile (1.6-2.0 s) | held 1.6 s (25 of 36 frames compiling), then shown | the compile, behind the loading screen |
+| kept cache: loading screen | - | not held | - |
+| Release export, 20 window first opens, main-thread JIT methods | 665-681 | 592-597 | JIT work, into the export's image |
+| Release export, first 300 field frames, main-thread JIT methods | 236 | 200-206 | JIT work, into the export's image |
+
+1. **Setup warm-up** (`game/scripts/PipelineWarmup.cs`). Setup loads the start field in the play scene (`res://ui/hud.tscn`)
+   under a cover with the sound muted, waits for the load and for the compiles to settle, and goes on to the game. It
+   runs once per GPU, driver, engine build and shader sources (a hash made at build over the shader files and the C#
+   files with shader code, `game/msbuild/ShaderSources.cs`), and once more for each multisampling and path tracing
+   setting on them (one line each in `user://pipeline-warmup.txt`). The cover takes the input and shows the time so
+   far; while the window is minimized nothing is drawn, so nothing compiles, and the wait starts over. The
+   pipeline cache save chunk is at its least while it runs, and six tiny compute pipelines at the end make the engine
+   write the last compiles, so a game killed after setup keeps them. With path tracing on, the warm-up runs with it on
+   and covers sketch 6's first launch. The same-camera shots of the field before and after match.
+2. **Loading screen hold** (`game/scripts/PipelineWait.cs`). The fallback for a cache the warm-up has not filled: the
+   loading screen stays up while the field draws under it, until 10 frames without a compile or the cap (300 frames,
+   5 s), as sketch 2.
+3. **JIT.** In the Release export the game's own methods already come from ReadyToRun images; what the JIT still compiled
+   at a window's first open was the framework's generics over framework types (`Dictionary<int, long>`,
+   `SortedDictionary`, `ConcurrentDictionary`, Linq over the game's lambdas) that the libraries call: their own images
+   cannot hold that code. The ten `Ms2.*` libraries now join the export's composite image (`Ms2AppComposite` in
+   `game/MS2Godot.csproj`), which holds the ones the compiler can see. Main-thread JIT over the 20 first opens is now
+   about 60-90 ms in all and at most about 25 ms a window (world map, fame); the repeat opens JIT 12-16 methods (2-3 ms).
+   What stays: generics made from types only known at run time, from the per-install UI code, and from code outside the
+   game's. Package cost: none (archive 85.3 -> 85.1 MB).
+4. **Not built**: the window pre-build (sketch 4; the open call's own build, 30-175 ms in a window's worst frame, is
+   now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
+   draws the start town's effects, not the 312 skill effects).
 
 ## On a real display
 

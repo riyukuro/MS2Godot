@@ -58,6 +58,12 @@ public partial class FieldContents : Node3D
     internal static bool SettleHeld(int waiting, double heldMs) => waiting > 0 && heldMs < SettleHoldMs;
     /// <summary>The field's settle is over and its loading screen was told to stop (or none was shown).</summary>
     internal bool SettleDone => settleFrames < 0;
+    /// <summary>The settle's wait on the pipelines the field's first frames compile (<see cref="PipelineWait"/>, from the
+    /// settle's first frame): they compile under the loading screen, not in the first frames of play.</summary>
+    PipelineWait pipelines;
+    long pipelinesSince;
+    /// <summary>The pipeline wait went on past the settle's other holds (it alone kept the loading screen up).</summary>
+    bool pipesExtended;
     /// <summary>True while a field's loading screen waits with effect files queued (<see cref="Net.EffectPreload.HeldBudgetMs"/>).</summary>
     public static bool SettleHeldForPreload { get; private set; }
     /// <summary>The field build's entity count (the client's GetBlockInfo count / total), shown by the loading screen.</summary>
@@ -223,6 +229,9 @@ public partial class FieldContents : Node3D
             if (loading != null) Ms2.Ui.FieldMoveCover.Raise(); else Ms2.Ui.FieldMoveCover.Lower();
             if (Load != null && Load.Total > 0) loading?.Progress(Load.Count, Load.Total); else loading?.Progress(1, 1);
             settleFrames = 3;
+            pipelines = default;
+            pipelinesSince = 0;
+            pipesExtended = false;
         }
         // a field shown without a loading screen (the sandbox's first field) is faded in at once: the client enters every
         // field through the loading screen, so its NotifyFadeInComplete always comes
@@ -448,7 +457,7 @@ public partial class FieldContents : Node3D
 
     void OnLoadingClosed()
     {
-        GD.Print("loading screen closed");
+        GD.Print($"loading screen closed (process frame {Engine.GetProcessFrames()})");
         Ms2.Ui.FieldMoveCover.Lower();      // NotifyFadeInComplete: the field takes input
         (GetTree()?.CurrentScene as HudScene)?.QuestFieldFadeIn();   // UISceneGamePlay::vfunc_58's FUN_1416ca670: the dungeon clear mark cleared, before the notify
         talk?.OnFadeInComplete();       // UIPopupNpcTalkDialog's NotifyFadeInComplete
@@ -740,8 +749,17 @@ public partial class FieldContents : Node3D
         //   effect preload, which works its held budget per frame meanwhile;
         // - the models of the npcs the field can spawn are in the npc layer's prep (NpcLayer.ModelsQueued): their bodies are
         //   built under the screen, so a spawn in play builds no model's meshes, materials or textures
-        bool held = false;
+        // - the pipelines the field's first frames need compile meanwhile: the field keeps drawing under the screen, and the
+        //   settle waits until no compile has been in flight for PipelineWait.IdleFrames frames (or its cap), so the frames
+        //   that would pay them (a fresh install, a new driver) are covered; one read of the bit a frame, only while the
+        //   screen is up, and a load that compiles nothing waits for nothing
+        bool held = false, pipesHeld = false;
         int bodies = 0, files = 0, models = 0;
+        if (settleFrames > 0)
+        {
+            if (pipelinesSince == 0) pipelinesSince = System.Diagnostics.Stopwatch.GetTimestamp();
+            pipesHeld = pipelines.Step(PathTracer.PipelinesCompiling, System.Diagnostics.Stopwatch.GetElapsedTime(pipelinesSince).TotalMilliseconds);
+        }
         if (settleFrames == 1)
         {
             bodies = offline ? 0 : Ms2Godot.Net.LiveSession.Instance?.NpcPendingBakes ?? 0;
@@ -751,13 +769,19 @@ public partial class FieldContents : Node3D
             held = SettleHeld(bodies + files + models, settleHeldSince == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds);
         }
         SettleHeldForPreload = held && files > 0;
-        if (held) return;
+        if (pipesHeld && !held && settleFrames == 1) pipesExtended = true;
+        if (held || pipesHeld && settleFrames == 1) return;
         if (settleFrames > 0 && --settleFrames == 0)
         {
             settleFrames = -1;
             if (settleHeldSince != 0)
                 GD.Print($"loading screen held {System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds:0} ms for the npcs' bakes, models and the effect preload: {bodies} bodies still waiting, {models} npc models, {files} effect files left");
             settleHeldSince = 0;
+            if (pipelines.Seen)
+                GD.Print((pipesExtended ? "loading screen held for the pipeline compiles: " : "pipeline compiles seen under the load's other holds: ") +
+                         $"{pipelines.Compiling} of {pipelines.Frames} settle frames compiling, " +
+                         $"{System.Diagnostics.Stopwatch.GetElapsedTime(pipelinesSince).TotalMilliseconds:0} ms (process frame {Engine.GetProcessFrames()})" +
+                         (pipelines.Capped ? $"; cap of {PipelineWait.CapFrames} frames / {PipelineWait.CapMs:0} ms reached with compiles still coming" : ""));
             if (shotDir != null) Shot("loading_100.png");
             loading.Stop(true);       // UILoadingProgress::StopProgress: the 500 ms fade
         }

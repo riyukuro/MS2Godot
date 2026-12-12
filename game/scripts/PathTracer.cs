@@ -144,6 +144,13 @@ public static class PathTracer
     /// <summary>The rendering server's not-ready reason bits (<see cref="RtShaderCompilation"/> and the rest).</summary>
     public static int NotReady() => RenderingServer.Singleton.Call(Names.NotReady).AsInt32();
 
+    static bool? hasNotReady;
+
+    /// <summary>A pipeline compile is in flight (<see cref="PipelineCompilation"/>); false on an engine without the
+    /// not-ready reasons. A render-thread round trip: read it at most once a frame.</summary>
+    public static bool PipelinesCompiling =>
+        (hasNotReady ??= RenderingServer.Singleton.HasMethod(Names.NotReady)) && (NotReady() & PipelineCompilation) != 0;
+
     /// <summary>The traced hit shaders are built: the field's lights and sky can switch to their traced forms.</summary>
     public static bool ShadersReady => (NotReady() & RtShaderCompilation) == 0;
 

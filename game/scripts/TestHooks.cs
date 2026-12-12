@@ -169,6 +169,7 @@ public static class Hook
     public const string PERF_QUIT = "MS2_PERF_QUIT";
     public const string PERF_REPEAT = "MS2_PERF_REPEAT";
     public const string PERF_SYNCCHECK = "MS2_PERF_SYNCCHECK";
+    public const string PIPELINE_WARMUP = "MS2_PIPELINE_WARMUP";
     public const string PROBE_REGIONSKILL = "MS2_PROBE_REGIONSKILL";
     public const string PROFILE_SHOT = "MS2_PROFILE_SHOT";
     public const string SHELL_OPEN_LOG = "MS2_SHELL_OPEN_LOG";
@@ -306,6 +307,7 @@ public static class Hook
     public const string PERF_QUIT = null;
     public const string PERF_REPEAT = null;
     public const string PERF_SYNCCHECK = null;
+    public const string PIPELINE_WARMUP = null;
     public const string PROBE_REGIONSKILL = null;
     public const string PROFILE_SHOT = null;
     public const string SHELL_OPEN_LOG = null;

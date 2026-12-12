@@ -14,6 +14,12 @@ its `Data` folder and for niftools `nif.xml` (it can download it). Both paths ar
 game's user folder (`~/.local/share/godot/app_userdata/MS2Godot` on Linux, `%APPDATA%\Godot\app_userdata\MS2Godot`
 on Windows). The environment variables `MS2_DATA` and `MS2_NIFXML` override them.
 
+After that, setup prepares the graphics once (12-17 s, about 33 s with path tracing on) behind a black screen that
+shows the time so far: it draws the start field so the GPU's pipelines are in the engine's cache before play. It runs
+again only for a new GPU or driver, a build with another engine or with changed shaders, or a multisampling or path
+tracing setting it has not run for. A new build that changes no shader keeps the last run. What it ran for is in
+`pipeline-warmup.txt` in the same folder; delete the file to run it again.
+
 The builds run on the Satori GC ([satori-gc.md](satori-gc.md)). The GC is chosen when a build is made. There is no
 switch to the stock GC at run time, and no stock-GC build is published. Build from source with `MS2_GC=stock` to
 get one.
@@ -40,9 +46,11 @@ One build runs at a time. A newer push replaces an older one that is still waiti
 3. `tools/release/export.sh <platform> <engine dir> <out dir>` imports the project and exports the release build.
    Each platform exports on its own system. The export ships the ReadyToRun compiler of the machine that exports
    (`crossgen2/`), and the game uses it to compile the per-install UI code. A Windows build exported on Linux would
-   ship the Linux compiler and could not run that step. The machine code of `MS2Godot.dll` and `GodotSharp.dll` is
-   one composite image, `MS2Godot.r2r.dll` (`Ms2AppComposite` in `game/MS2Godot.csproj`): compiled apart, the game's
-   methods that read fields of its large node classes are rejected at load and compiled by the JIT.
+   ship the Linux compiler and could not run that step. The machine code of `MS2Godot.dll`, `GodotSharp.dll` and
+   the `Ms2.*` libraries is one composite image, `MS2Godot.r2r.dll` (`Ms2AppComposite` in `game/MS2Godot.csproj`):
+   compiled apart, the game's methods that read fields of its large node classes are rejected at load and compiled
+   by the JIT, and the framework generics the libraries use (such as `Dictionary<int, long>`) are compiled by the
+   JIT at their first call.
 4. `tools/release/package.py <platform> <export dir> <dist dir> <short commit>` makes the archive. It adds
    `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and a `README.txt`.
 5. `tools/release/package-check.py` checks the export folder and the archive (below). If the check fails, nothing

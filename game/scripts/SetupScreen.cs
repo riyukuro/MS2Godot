@@ -295,7 +295,7 @@ public partial class SetupScreen : Control
         }
         try { UiCode.Load(Settings.DataDir); }
         catch (System.Exception e) { GD.PushWarning("UI code load failed: " + e.Message); }
-        Continue();
+        if (!PipelineWarmup.Start(GetTree(), NextScene)) Continue();   // the pipelines of the first field, once per install
     }
 
     /// <summary>The bodies built as version 3, by reason, for the build line (once, when the UI build finishes).</summary>
@@ -310,8 +310,9 @@ public partial class SetupScreen : Control
     /// <summary>To the game flow (the launcher); a census run (tools/perfgate/census.sh) goes to the offline field instead,
     /// with no login and no connection.</summary>
 #if MS2_TESTHOOKS
-    void Continue() => GetTree().ChangeSceneToFile(Tests.GpuCensus.Active ? "res://ui/hud.tscn" : "res://flow/flow.tscn");
+    static string NextScene => Tests.GpuCensus.Active ? "res://ui/hud.tscn" : "res://flow/flow.tscn";
 #else
-    void Continue() => GetTree().ChangeSceneToFile("res://flow/flow.tscn");
+    const string NextScene = "res://flow/flow.tscn";
 #endif
+    void Continue() => GetTree().ChangeSceneToFile(NextScene);
 }
