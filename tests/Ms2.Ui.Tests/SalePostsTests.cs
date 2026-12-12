@@ -34,13 +34,19 @@ public class SalePostsTests
     }
 
     [Test]
-    public void TheEffectPlaysOnlyWhenTheOwnerChangedAndThePlotHasAPost()
+    public void TheEffectPlaysOnlyWhenTheOwnerChangedAndThePlotHasAPostWithAModel()
     {
         var a = Entity(Post, "A", "3");
-        var posts = new SalePosts(new List<FieldEntity> { a });
+        a.Raw.Props["NifAsset"] = "urn:gamebryo-scenegraph:ugc_fi_prop_forsaleA_01";
+        var bare = Entity(Post, "B", "4");
+        var posts = new SalePosts(new List<FieldEntity> { a, bare });
         Assert.That(posts.EffectAt(3, true), Is.SameAs(a));
         Assert.That(posts.EffectAt(3, false), Is.Null, "an owned pair returns before the effect, and so does a release without an owner");
         Assert.That(posts.EffectAt(5, true), Is.Null, "no post (ff8.find fails)");
+        // AttachToOwnerNode (nifeffectparam.cpp:1044-1069) takes no transform without the post's scene root: the client's
+        // effect goes to the world origin, not to the plot
+        Assert.That(posts.Of(4), Is.SameAs(bare));
+        Assert.That(posts.EffectAt(4, true), Is.Null, "a post with an empty NifAsset has no scene root");
     }
 }
 

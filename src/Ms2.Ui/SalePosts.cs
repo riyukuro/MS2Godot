@@ -9,6 +9,10 @@ namespace Ms2.Ui;
 /// post of the same group taking the place. A plot's sale effect, the common resource's com_forsaleA_01
 /// (<see cref="EffectKey"/>, m_strSaleEffect), plays at its post as an object kind 7 effect when the plot gets a new owner
 /// (FUN_1410c4240, ResponseCube 2, :2544-2550) and when its owner is removed (FUN_1410c44b0, ResponseCube 5, :2578-2584).
+/// The effect's NoticeMessage node is the post's scene root (FUN_141b6efc0); the effect (attachToNode false) goes through
+/// CNifEffect's AttachToOwnerNode (nifeffectparam.cpp:1044-1069), which moves it to that node only when the node is there, so
+/// a post with no model plays it at the world origin, nowhere near the plot. Every housing post has an empty NifAsset: the
+/// effect is not drawn at a post there, and ours plays nothing for a post with no model.
 /// </summary>
 public sealed class SalePosts
 {
@@ -37,7 +41,9 @@ public sealed class SalePosts
     /// The post a plot owner change plays the sale effect at, or null: FUN_1410c4240 plays it after a new owner was set (a
     /// pair with an owner returns first) and FUN_1410c44b0 after the owner was removed (it returns first without the plot's
     /// cubes, an owner or a post); both only when the plot has a post. <paramref name="changed"/> is
-    /// <see cref="CubePlots.SetOwner"/>'s or <see cref="CubePlots.RemoveOwner"/>'s result.
+    /// <see cref="CubePlots.SetOwner"/>'s or <see cref="CubePlots.RemoveOwner"/>'s result. A post with no model (an empty
+    /// NifAsset) has no scene root to put the effect on (AttachToOwnerNode, nifeffectparam.cpp:1044-1069): null.
     /// </summary>
-    public FieldEntity EffectAt(int group, bool changed) => changed ? Of(group) : null;
+    public FieldEntity EffectAt(int group, bool changed) =>
+        changed && Of(group) is { } post && !string.IsNullOrEmpty(post.Get("NifAsset")) ? post : null;
 }

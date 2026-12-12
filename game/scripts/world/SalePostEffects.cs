@@ -6,7 +6,8 @@ namespace Ms2Godot.World;
 /// <summary>
 /// A plot's sale effect (<see cref="SalePosts"/>): the common resource's com_forsaleA_01 at the plot's sale post, an object
 /// kind 7 one-shot (FUN_1410c4240 :2544-2550 when a plot gets an owner, FUN_1410c44b0 :2578-2584 when it loses one). Nothing
-/// plays without the effect path or the field's effect service.
+/// plays without the effect path, the field's effect service or a post model (an empty NifAsset gives the client no scene
+/// root to put it on, see <see cref="SalePosts.EffectAt"/>).
 /// </summary>
 public sealed class SalePostEffects
 {
