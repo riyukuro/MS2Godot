@@ -190,6 +190,7 @@ class SetupScript(Fixture):
     def test_two_game_folders_both_uninstalled(self):
         other = self.game.parent / "game2"
         other.mkdir()
+        (other / "MS2Godot.x86_64").write_text("x")
         self.assertEqual(self.run_script("--accept-nvidia-licence").returncode, 0)
         self.assertEqual(self.run_script("--accept-nvidia-licence", "--game-dir", str(other)).returncode, 0)
         self.assertTrue((other / "denoiser" / "pt_denoiser.so").exists())
@@ -211,6 +212,84 @@ class SetupScript(Fixture):
         self.assertEqual(r.returncode, 1)
         self.assertIn("the build failed", r.stderr)
         self.assertFalse((self.game / "denoiser").exists())
+
+    def test_game_dir_without_the_game_is_refused(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        r = self.run_script("--accept-nvidia-licence", "--game-dir", str(empty))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no MS2Godot.x86_64", r.stderr)
+        self.assertFalse((empty / "denoiser").exists())
+        r = self.run_script("--accept-nvidia-licence", "--game-dir", str(empty), extra_env={"MS2_SETUP_ANY_DIR": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((empty / "denoiser" / "pt_denoiser.so").exists())
+
+    def test_uninstall_does_not_need_the_game_folder(self):
+        other = self.tmp / "game2"
+        other.mkdir()
+        (other / "MS2Godot.x86_64").write_text("x")
+        self.assertEqual(self.run_script("--accept-nvidia-licence", "--game-dir", str(other)).returncode, 0)
+        shutil.rmtree(other)
+        r = self.run_script("--uninstall", "--game-dir", str(other))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.data.exists())
+
+    def test_uninstall_after_a_refused_licence_removes_the_download_folder(self):
+        self.assertEqual(self.run_script(stdin="no\n").returncode, 1)
+        self.assertTrue((self.data / "sdk" / "LICENSE.txt").exists())
+        r = self.run_script("--uninstall")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.data.exists())
+
+    def test_uninstall_after_a_failed_build_removes_the_download_folder(self):
+        (self.setup / "build.sh").write_text("#!/usr/bin/env bash\nexit 3\n")
+        self.assertEqual(self.run_script("--accept-nvidia-licence").returncode, 1)
+        self.assertTrue(self.data.exists())
+        self.assertEqual(self.run_script("--uninstall").returncode, 0)
+        self.assertFalse(self.data.exists())
+
+    def test_uninstall_leaves_a_folder_the_script_did_not_make(self):
+        self.data.mkdir()
+        (self.data / "mine.txt").write_text("keep")
+        r = self.run_script("--uninstall")
+        self.assertEqual(r.returncode, 0)
+        self.assertTrue((self.data / "mine.txt").exists())
+
+    def test_a_copy_that_stops_half_way_is_still_uninstalled(self):
+        real_cp = shutil.which("cp")
+        stub = self.tmp / "stubbin"
+        stub.mkdir()
+        # a cp that fails for the plugin file only (the model library sorts first and is copied before it)
+        stub_text = ("#!/bin/bash\n"
+                     'for a in "$@"; do case "$a" in */pt_denoiser.so*) exit 1 ;; esac; done\n'
+                     f'exec {real_cp} "$@"\n')
+        (stub / "cp").write_text(stub_text)
+        (stub / "cp").chmod(0o755)
+        r = self.run_script("--accept-nvidia-licence", extra_env={"PATH": f"{stub}:{os.environ['PATH']}"})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("cannot copy", r.stderr)
+        self.assertTrue((self.game / "denoiser" / "libnvidia-ngx-dlssd.so.0").exists())
+        self.assertEqual(self.run_script("--uninstall").returncode, 0)
+        self.assertFalse((self.game / "denoiser").exists())
+        self.assertFalse(self.data.exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root ignores file modes")
+    def test_unwritable_data_folder_and_list_are_reported(self):
+        self.data.mkdir()
+        self.data.chmod(0o555)
+        self.addCleanup(self.data.chmod, 0o755)
+        r = self.run_script("--accept-nvidia-licence")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("cannot write", r.stderr)
+        self.data.chmod(0o755)
+        self.assertEqual(self.run_script("--accept-nvidia-licence").returncode, 0)
+        other = self.tmp / "game2"
+        other.mkdir()
+        (other / "MS2Godot.x86_64").write_text("x")
+        (self.data / "installed.txt").chmod(0o444)
+        r = self.run_script("--accept-nvidia-licence", "--game-dir", str(other))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("cannot write", r.stderr)
 
     def test_game_dir_detection(self):
         (self.game / "MS2Godot.x86_64").unlink()
@@ -249,6 +328,16 @@ class RealPin(unittest.TestCase):
         for name in ("setup-denoiser.sh", "setup-denoiser.ps1", "sdk-pin.txt"):
             self.assertLess((DEN / name).stat().st_size, 40_000, name)
 
+    def test_powershell_paths_are_literal(self):
+        # a folder like "Games [EU]" is a wildcard pattern to these cmdlets unless the path goes in -LiteralPath
+        import re
+        bad = []
+        for n, line in enumerate((DEN / "setup-denoiser.ps1").read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"\b(Test-Path|Resolve-Path|Get-ChildItem|Get-Content|Copy-Item|Move-Item|Get-FileHash|Get-Item|"
+                         r"Remove-Item|Set-Content|Add-Content)\b", line) and "LiteralPath" not in line and not line.lstrip().startswith("#"):
+                bad.append(f"{n}: {line.strip()}")
+        self.assertEqual(bad, [])
+
     def test_shell_script_syntax(self):
         r = subprocess.run(["bash", "-n", str(DEN / "setup-denoiser.sh")], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -271,15 +360,27 @@ class PowerShellScript(Fixture):
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
+        self.fake_build = self.tmp / "fakebuild.ps1"
+        self.fake_build.write_text("param($out)\nSet-Content -LiteralPath (Join-Path $out 'pt_denoiser.dll') -Value plugin\n"
+                                   "Set-Content -LiteralPath (Join-Path $out 'nvngx_dlssd.dll') -Value model\n")
 
-    def run_ps(self, *args, stdin="", gpus="default"):
+    def make_game(self, name):
+        d = self.tmp / name
+        d.mkdir(parents=True)
+        (d / "MS2Godot.exe").write_text("x")
+        return d
+
+    def run_ps(self, *args, stdin="", gpus="default", game="default", data=None, extra_env=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("MS2_SETUP_")}
         env.update({"MS2_SETUP_BASE_URL": f"http://127.0.0.1:{self.httpd.server_address[1]}",
-                    "MS2_SETUP_DATA_DIR": str(self.data), "MS2_SETUP_SKIP_TOOLCHAIN_CHECK": "1"})
+                    "MS2_SETUP_DATA_DIR": str(data or self.data), "MS2_SETUP_SKIP_TOOLCHAIN_CHECK": "1",
+                    "MS2_SETUP_FAKE_BUILD": str(self.fake_build), "PYTHONIOENCODING": "utf-8"})
         if gpus != "default":
             self.gpus.write_text(gpus)
         env["MS2_SETUP_GPU_LIST"] = str(self.gpus)
-        return subprocess.run(["pwsh", "-NoProfile", "-File", str(self.setup / "setup-denoiser.ps1"), "-GameDir", str(self.game),
+        env.update(extra_env or {})
+        game_args = ["-GameDir", str(self.game if game == "default" else game)] if game is not None else []
+        return subprocess.run(["pwsh", "-NoProfile", "-File", str(self.setup / "setup-denoiser.ps1"), *game_args,
                                *args], input=stdin, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
 
     def test_parses(self):
@@ -330,6 +431,68 @@ class PowerShellScript(Fixture):
         self.assertFalse(self.data.exists())
         r = self.run_ps("-Uninstall")
         self.assertIn("Nothing to remove", r.stdout)
+
+
+    def install_and_uninstall(self, game, data):
+        r = self.run_ps("-AcceptNvidiaLicence", game=game, data=data)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for n in ("pt_denoiser.dll", "nvngx_dlssd.dll"):
+            self.assertTrue((game / "denoiser" / n).exists(), n)
+        listed = (data / "installed.txt").read_text(encoding="utf-8-sig").splitlines()
+        self.assertEqual(sorted(listed), sorted(str(game / "denoiser" / n) for n in ("pt_denoiser.dll", "nvngx_dlssd.dll")))
+        r = self.run_ps("-Uninstall", game=game, data=data)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((game / "denoiser").exists())
+        self.assertFalse(data.exists())
+
+    def test_install_and_uninstall_in_a_folder_with_brackets(self):
+        # [ and ] are wildcard characters to cmdlets that take a plain -Path
+        self.install_and_uninstall(self.make_game("Games [EU]/MS2 [x]"), self.tmp / "data [1]")
+
+    def test_install_and_uninstall_with_non_ascii_paths(self):
+        # the list of installed files must keep the characters, or --uninstall cannot find them
+        self.install_and_uninstall(self.make_game("Spiele \u00fc/\uac8c\uc784"), self.tmp / "Jos\u00e9 \ub370\uc774\ud130")
+
+    def test_game_folder_without_the_game_is_refused_and_uninstall_does_not_need_it(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        r = self.run_ps("-AcceptNvidiaLicence", game=empty)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("no MS2Godot.exe", r.stderr)
+        self.assertFalse((empty / "denoiser").exists())
+        r = self.run_ps("-AcceptNvidiaLicence", game=empty, extra_env={"MS2_SETUP_ANY_DIR": "1"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        gone = self.make_game("gone")
+        self.assertEqual(self.run_ps("-AcceptNvidiaLicence", game=gone).returncode, 0)
+        shutil.rmtree(gone)
+        r = self.run_ps("-Uninstall", game=gone)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(self.data.exists())
+
+    def test_uninstall_after_a_refused_licence_removes_the_download_folder(self):
+        self.assertEqual(self.run_ps(stdin="no\n").returncode, 1)
+        self.assertTrue((self.data / "sdk" / "LICENSE.txt").exists())
+        r = self.run_ps("-Uninstall")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(self.data.exists())
+
+    def test_a_card_line_without_a_comma_is_skipped(self):
+        r = self.run_ps(stdin="no\n", gpus="no comma here\nNVIDIA GeForce RTX 3060, 580.95\n")
+        self.assertIn("licence was not accepted", r.stderr)
+
+    @unittest.skipIf(os.name == "nt", "symbolic links")
+    def test_a_copy_that_stops_half_way_is_still_uninstalled(self):
+        den = self.game / "denoiser"
+        den.mkdir()
+        for n in ("nvngx_dlssd.dll", "nvngx_dlssd.dll.tmp"):   # the second file cannot be written: a link to nowhere
+            (den / n).symlink_to(self.tmp / "no-such-folder" / "x")
+        r = self.run_ps("-AcceptNvidiaLicence")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("cannot copy", r.stderr)
+        self.assertTrue((den / "pt_denoiser.dll").exists())
+        r = self.run_ps("-Uninstall")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((den / "pt_denoiser.dll").exists())
 
 
 if __name__ == "__main__":

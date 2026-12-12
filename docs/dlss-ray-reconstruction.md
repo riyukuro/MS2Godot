@@ -22,7 +22,8 @@ powershell -ExecutionPolicy Bypass -File denoiser-setup\setup-denoiser.ps1     #
 
 The script, in this order, and it stops at the first thing that is not right:
 
-1. checks for an NVIDIA RTX card and a driver of 580 or newer, before it downloads anything;
+1. checks for an NVIDIA RTX card and a driver of 580 or newer (the minimum NVIDIA's Ray Reconstruction integration guide
+   names for DLSS 4.5 and later), before it downloads anything;
 2. checks for the tools: on Linux a C++17 compiler and the Vulkan headers (it names the packages of your distribution,
    for example `sudo pacman -S gcc vulkan-headers` or `sudo apt install g++ libvulkan-dev`); on Windows the Microsoft
    C++ Build Tools and the Vulkan SDK. When one is missing it prints the install command (`winget` on Windows) and stops.
@@ -40,8 +41,9 @@ the plugin build with the Microsoft tools has not been run on a Windows machine 
 manual route below and tell us.
 
 Run it again any time: files that are already downloaded and match are not fetched again. `--uninstall`
-(`-Uninstall`) removes exactly the files it installed and the folder it keeps its download and build in. Use
-`--game-dir <folder>` (`-GameDir`) when the script is not inside the package. A package made before the setup folder
+(`-Uninstall`) removes exactly the files it installed and the folder it keeps its download and build in, also after a
+refused licence or a failed build, and without the game folder being there. Use
+`--game-dir <folder>` (`-GameDir`) when the script is not inside the package; the folder must hold the game executable. A package made before the setup folder
 existed has none: use the manual route below.
 
 The project ships no NVIDIA file. The script fetches the SDK to your machine after you accept NVIDIA's licence, and
@@ -59,8 +61,10 @@ the plugin it builds stays on your machine.
 - Linux: a C++17 compiler (`c++`, from gcc or clang) and the Vulkan headers (`vulkan/vulkan.h`; any recent
   `vulkan-headers` package, or the engine's `thirdparty/vulkan/include`).
 - Windows: Visual Studio with the C++ tools and Git Bash. The SDK's libraries are MSVC libraries, so MinGW cannot
-  link the plugin. Use the Vulkan SDK's `Include` folder for the headers.
-- An NVIDIA driver new enough for the SDK. If it is too old, the game log names the version it needs.
+  link the plugin. Use the Vulkan SDK's `Include` folder for the headers. This route has not been run on a Windows
+  machine yet either: if it stops in the build, tell us.
+- An NVIDIA driver of 580 or newer (NVIDIA's minimum for DLSS Ray Reconstruction 4.5 and later). If NGX wants a newer
+  one, the game log names the version it needs.
 
 ### Build
 

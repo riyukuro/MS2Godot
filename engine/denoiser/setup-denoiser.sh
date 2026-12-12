@@ -23,10 +23,14 @@
 #
 # Test hooks (the self-test, tools/release/test_setup_denoiser.py; not for players): MS2_SETUP_GPU_LIST (a file of
 # "name, driver" lines instead of nvidia-smi), MS2_SETUP_BASE_URL (where the pinned files are fetched from),
-# MS2_SETUP_PIN (the pin file), MS2_SETUP_DATA_DIR, MS2_SETUP_SKIP_TOOLCHAIN_CHECK=1.
+# MS2_SETUP_PIN (the pin file), MS2_SETUP_DATA_DIR, MS2_SETUP_SKIP_TOOLCHAIN_CHECK=1, MS2_SETUP_ANY_DIR=1 (a game folder
+# without the executable).
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# NVIDIA's DLSS-RR Integration Guide (doc/DLSS-RR Integration Guide.pdf in the pinned SDK commit, "Getting Started"): "At a
+# minimum for running latest DLSS Ray Reconstruction (DLSS 4.5+), you must have NVIDIA driver that is version 580.00 or
+# above." (The guide adds that the Linux driver no longer has a strict minimum the SDK can query; the plugin still asks NGX.)
 MIN_DRIVER=580
 game_dir=
 accept=0
@@ -44,12 +48,6 @@ done
 die() { echo "setup-denoiser: $*" >&2; exit 1; }
 
 # --- where things are ------------------------------------------------------------------------------------------------
-if [ -z "$game_dir" ]; then
-    game_dir=$(cd "$here/.." && pwd)
-    [ -f "$game_dir/MS2Godot.x86_64" ] || die "no MS2Godot.x86_64 in $game_dir: run this from the release package's denoiser-setup folder, or pass --game-dir <the folder of MS2Godot.x86_64>"
-fi
-[ -d "$game_dir" ] || die "$game_dir is not a folder"
-game_dir=$(cd "$game_dir" && pwd)
 if [ -n "${MS2_SETUP_DATA_DIR:-}" ]; then
     work=$MS2_SETUP_DATA_DIR
 else
@@ -61,6 +59,12 @@ pin=${MS2_SETUP_PIN:-$here/sdk-pin.txt}
 # --- uninstall -------------------------------------------------------------------------------------------------------
 if [ "$uninstall" = 1 ]; then
     if [ ! -f "$manifest" ]; then
+        # a refused licence or a failed build leaves the download folder with its marker and no list of installed files
+        if [ -f "$work/.made-by-setup-denoiser" ]; then
+            rm -rf -- "$work" && echo "removed $work"
+            echo "Uninstalled. This script had installed no plugin files."
+            exit 0
+        fi
         echo "Nothing to remove: this script has not installed anything for this user (no $manifest)."
         exit 0
     fi
@@ -75,6 +79,15 @@ if [ "$uninstall" = 1 ]; then
     echo "Uninstalled. The plugin's own log folder in the game's user folder (denoiser) is left alone; delete it if you like."
     exit 0
 fi
+
+# --- the game folder (not needed to uninstall) ----------------------------------------------------------------------
+if [ -z "$game_dir" ]; then
+    game_dir=$(cd "$here/.." && pwd)
+    [ -f "$game_dir/MS2Godot.x86_64" ] || [ -n "${MS2_SETUP_ANY_DIR:-}" ] || die "no MS2Godot.x86_64 in $game_dir: run this from the release package's denoiser-setup folder, or pass --game-dir <the folder of MS2Godot.x86_64>"
+fi
+[ -d "$game_dir" ] || die "$game_dir is not a folder"
+game_dir=$(cd "$game_dir" && pwd)
+[ -f "$game_dir/MS2Godot.x86_64" ] || [ -n "${MS2_SETUP_ANY_DIR:-}" ] || die "no MS2Godot.x86_64 in $game_dir: the game never loads a denoiser folder from there. Pass --game-dir <the folder of MS2Godot.x86_64>"
 
 # --- 1. card and driver ----------------------------------------------------------------------------------------------
 gpus=
@@ -138,7 +151,7 @@ repo=$(sed -n 's/^repo  *//p' "$pin" | head -n 1)
 base=${MS2_SETUP_BASE_URL:-https://raw.githubusercontent.com/$repo/$commit}
 sdk=$work/sdk
 mkdir -p "$work" || die "cannot make $work"
-touch "$work/.made-by-setup-denoiser"
+touch "$work/.made-by-setup-denoiser" || die "cannot write $work"
 
 # fetch <platform-and-path line> : download one pinned file unless it is there and matches, then check it
 fetch() {
@@ -201,16 +214,17 @@ CXX=$cxx bash "$here/build.sh" "${args[@]}" > >(grep -v '^built ') || die "the b
 [ -f "$out/pt_denoiser.so" ] || die "the build made no pt_denoiser.so"
 
 mkdir -p "$game_dir/denoiser" || die "cannot make $game_dir/denoiser"
-# the manifest lists every file this script installed, for every game folder it was run on (earlier entries are kept)
-if [ -f "$manifest" ]; then cp -f -- "$manifest" "$manifest.new"; else : > "$manifest.new"; fi
+# the manifest lists every file this script installed, for every game folder it was run on (earlier entries are kept).
+# A file is listed before it is copied, so a copy that stops half way is still removed by --uninstall.
+[ -f "$manifest" ] || : > "$manifest" || die "cannot write $manifest"
 for f in "$out"/*; do
     [ -f "$f" ] || continue
     dest=$game_dir/denoiser/$(basename "$f")
+    grep -qxF -- "$dest" "$manifest" || echo "$dest" >> "$manifest" || die "cannot write $manifest"
     [ -e "$dest" ] && echo "replacing $dest"
-    cp -f -- "$f" "$dest" || die "cannot copy to $dest"
-    grep -qxF -- "$dest" "$manifest.new" || echo "$dest" >> "$manifest.new"
+    # copy beside the target and rename, so a running game's mapped library is not truncated in place
+    cp -f -- "$f" "$dest.tmp" && mv -f -- "$dest.tmp" "$dest" || { rm -f -- "$dest.tmp"; die "cannot copy to $dest"; }
 done
-mv -f -- "$manifest.new" "$manifest"
 echo
 echo "Installed into $game_dir/denoiser:"
 for f in "$out"/*; do [ -f "$f" ] && echo "  $game_dir/denoiser/$(basename "$f")"; done
