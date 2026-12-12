@@ -62,6 +62,8 @@ public partial class FieldContents : Node3D
     /// settle's first frame): they compile under the loading screen, not in the first frames of play.</summary>
     PipelineWait pipelines;
     long pipelinesSince;
+    /// <summary>The pipeline wait went on past the settle's other holds (it alone kept the loading screen up).</summary>
+    bool pipesExtended;
     /// <summary>True while a field's loading screen waits with effect files queued (<see cref="Net.EffectPreload.HeldBudgetMs"/>).</summary>
     public static bool SettleHeldForPreload { get; private set; }
     /// <summary>The field build's entity count (the client's GetBlockInfo count / total), shown by the loading screen.</summary>
@@ -229,6 +231,7 @@ public partial class FieldContents : Node3D
             settleFrames = 3;
             pipelines = default;
             pipelinesSince = 0;
+            pipesExtended = false;
         }
         // a field shown without a loading screen (the sandbox's first field) is faded in at once: the client enters every
         // field through the loading screen, so its NotifyFadeInComplete always comes
@@ -771,6 +774,7 @@ public partial class FieldContents : Node3D
             held = SettleHeld(bodies + files + models, settleHeldSince == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds);
         }
         SettleHeldForPreload = held && files > 0;
+        if (pipesHeld && !held && settleFrames == 1) pipesExtended = true;
         if (held || pipesHeld && settleFrames == 1) return;
         if (settleFrames > 0 && --settleFrames == 0)
         {
@@ -779,7 +783,8 @@ public partial class FieldContents : Node3D
                 GD.Print($"loading screen held {System.Diagnostics.Stopwatch.GetElapsedTime(settleHeldSince).TotalMilliseconds:0} ms for the npcs' bakes, models and the effect preload: {bodies} bodies still waiting, {models} npc models, {files} effect files left");
             settleHeldSince = 0;
             if (pipelines.Seen)
-                GD.Print($"loading screen held for the pipeline compiles: {pipelines.Compiling} of {pipelines.Frames} settle frames compiling, " +
+                GD.Print((pipesExtended ? "loading screen held for the pipeline compiles: " : "pipeline compiles seen under the load's other holds: ") +
+                         $"{pipelines.Compiling} of {pipelines.Frames} settle frames compiling, " +
                          $"{System.Diagnostics.Stopwatch.GetElapsedTime(pipelinesSince).TotalMilliseconds:0} ms (process frame {Engine.GetProcessFrames()})" +
                          (pipelines.Capped ? $"; cap of {PipelineWait.CapFrames} frames / {PipelineWait.CapMs:0} ms reached with compiles still coming" : ""));
             if (shotDir != null) Shot("loading_100.png");
