@@ -1046,9 +1046,6 @@ public sealed class CubeCraftState
         /// <summary>The remove asks first (FUN_140ef3840): a box with <see cref="RemoveConfirm.Text"/> whose first button
         /// sends the remove (UIMainPlayerInfo::OnMessage "remove", uimainplayerinfo.cpp:549-566).</summary>
         Confirm,
-        /// <summary>The remove of a fitting doll cube while feature 0xd4 is on: STILL-OPEN, MyPC::FUN_14152f140 (the fitting
-        /// doll's item returns, mypc.cpp:4096) is not ported, so nothing is sent.</summary>
-        FittingDollOpen,
         /// <summary>The request is to be sent.</summary>
         Send,
     }
@@ -1143,13 +1140,18 @@ public sealed class CubeCraftState
     /// 0xd4, unless the plot mode (f330) is 1; a password (ui function 6, FUN_1408b5aa0) 0x472; a trigger tool (ui function
     /// 1, FUN_1408b5820) 0x473 unless the plot mode is 1; a cube forbidding jump, climb, skill or instrument
     /// (FUN_1408b5b50) 0x474 with the item's name. A box's first button runs the remove (<see cref="Remove"/>); without a
-    /// box it runs at once. A fitting doll without a box while feature 0xd4 is on also runs MyPC::FUN_14152f140
-    /// (<see cref="EditStop.FittingDollOpen"/>).
+    /// box it runs at once. A fitting doll without a box while feature 0xd4 is on first runs MyPC::FUN_14152f140 with the
+    /// cube's item uid (<paramref name="dollReturn"/>, :2344-2345), then the remove.
     /// </summary>
     public EditStop RemoveKey(bool dead, Func<int, bool> isFeatureEnabled, out RemoveConfirm confirm, out CubeRemoveRequest send)
+        => RemoveKey(dead, isFeatureEnabled, out confirm, out send, out _);
+
+    /// <inheritdoc cref="RemoveKey(bool, Func{int, bool}, out RemoveConfirm, out CubeRemoveRequest)"/>
+    public EditStop RemoveKey(bool dead, Func<int, bool> isFeatureEnabled, out RemoveConfirm confirm, out CubeRemoveRequest send, out long dollReturn)
     {
         confirm = default;
         send = null;
+        dollReturn = 0;
         var craft = Active(dead);
         if (craft == null || Owner == null) return EditStop.NoCraft;
         if (craft.HoldsLift) return EditStop.Mode;
@@ -1167,7 +1169,7 @@ public sealed class CubeCraftState
             else if (fc != null && fc.ControlType == 3 && fc.UiFunction == 2)
             {
                 if (!plotMode1) confirm = new RemoveConfirm(doll ? 0x471 : 0x470, false);
-                else if (doll) return EditStop.FittingDollOpen;
+                else if (doll) dollReturn = item.InstanceId;
             }
             else if (fc != null && fc.UiFunction == 6) confirm = new RemoveConfirm(0x472, false);
             else if (fc != null && fc.UiFunction == 1)
@@ -1179,6 +1181,19 @@ public sealed class CubeCraftState
             if (confirm.Text != 0) return EditStop.Confirm;
         }
         return Remove(dead, out send);
+    }
+
+    /// <summary>
+    /// UIMainPlayerInfo::OnMessage "remove" (uimainplayerinfo.cpp:549-566), the remove box's first button: with feature 0xd4 on,
+    /// the cube at the active craft's cell (FUN_1419f3810 = GetActiveCubeCraft, :1533-1539; GetCubeAtPoint) goes to
+    /// MyPC::FUN_14152f140 with its item uid, whatever the cube is (the doll test is FUN_14152f140's own lookup); then the
+    /// remove. The uid, 0 when nothing runs.
+    /// </summary>
+    public long RemoveAnswerDollReturn(Func<int, bool> isFeatureEnabled)
+    {
+        if (isFeatureEnabled == null || !isFeatureEnabled(FittingDollFeature)) return 0;
+        if (Active(false) is not { } craft || BuildContext?.Cubes is not { } map) return 0;
+        return map.TryCubeItemAtKey(CubeCell.Key(craft.Cell), out var item) && item != null ? item.InstanceId : 0;
     }
 
     /// <summary>GetObjectData(install objCode).m_cube when m_bEnabled (the FUN_1407072e0 family, objectdata.cpp:420-590);

@@ -171,6 +171,30 @@ public class FittingDollDemolishTests
     }
 
     [Test]
+    public void TheRemoveReturnHandsBackOneDollOfTheOwnPlotByItsCubeUid()
+    {
+        // MyPC::FUN_14152f140 alone (the cube remove): the doll of that id, on a plot the own account owns
+        var (cells, dolls) = Plot();
+        var sent = new List<IOutPacket>();
+        Assert.That(FittingDollDemolish.Return(7001, dolls, cells, OwnAccount, HandBack, sent.Add), Is.EqualTo(3));
+        Assert.That(sent, Is.EqualTo(new IOutPacket[]
+        {
+            new FittingDollItemRequest(7001, 1003),
+            new FittingDollItemRequest(7001, 1001),
+            new FittingDollPlotRequest(7001),
+        }));
+        sent.Clear();
+        Assert.That(FittingDollDemolish.Return(7002, dolls, cells, OwnAccount, HandBack, sent.Add), Is.EqualTo(1));
+        Assert.That(sent, Is.EqualTo(new IOutPacket[] { new FittingDollPlotRequest(7002) }), "nothing to hand back still closes");
+        sent.Clear();
+        Assert.That(FittingDollDemolish.Return(7003, dolls, cells, OwnAccount, HandBack, sent.Add), Is.Zero, "another account's plot");
+        Assert.That(FittingDollDemolish.Return(7004, dolls, cells, OwnAccount, HandBack, sent.Add), Is.Zero, "no placed cube");
+        Assert.That(FittingDollDemolish.Return(9999, dolls, cells, OwnAccount, HandBack, sent.Add), Is.Zero, "no doll of that id");
+        Assert.That(FittingDollDemolish.Return(7001, dolls, null, OwnAccount, HandBack, sent.Add), Is.Zero);
+        Assert.That(sent, Is.Empty);
+    }
+
+    [Test]
     public void TheOwnPlayerItemCheckGivesTheClientsReasons()
     {
         // FUN_140a66200 (inventory.cpp:1661-1690)

@@ -110,10 +110,10 @@ public class CubeEditTests
         return craft;
     }
 
-    void Put(int itemId, int group = 1, float rotation = 0) => PutAt(key, itemId, group, rotation);
+    void Put(int itemId, int group = 1, float rotation = 0, long uid = 0) => PutAt(key, itemId, group, rotation, uid);
 
-    void PutAt(int at, int itemId, int group = 1, float rotation = 0) =>
-        Assert.That(map.Place(at, new CubeItemInfo { ItemId = itemId, Count = 1 }, id => ItemOf(id) != null, rotation, group), Is.True);
+    void PutAt(int at, int itemId, int group = 1, float rotation = 0, long uid = 0) =>
+        Assert.That(map.Place(at, new CubeItemInfo { ItemId = itemId, InstanceId = uid, Count = 1 }, id => ItemOf(id) != null, rotation, group), Is.True);
 
     static byte[] Bytes(IOutPacket p)
     {
@@ -295,11 +295,44 @@ public class CubeEditTests
         Put(Doll);
         Assert.That(craft.RemoveKey(false, null, out var c2, out var s2), Is.EqualTo(CubeCraftState.EditStop.Send));
         Assert.That((c2.Text, s2 != null), Is.EqualTo((0, true)));
+        Assert.That(craft.RemoveKey(false, null, out _, out _, out long r2), Is.EqualTo(CubeCraftState.EditStop.Send));
+        Assert.That(r2, Is.Zero, "no feature 0xd4: no doll item return");
         Craft(0, plotMode: 1);
-        Put(Doll);
-        Assert.That(craft.RemoveKey(false, f => f == CubeCraftState.FittingDollFeature, out var c3, out var s3),
-            Is.EqualTo(CubeCraftState.EditStop.FittingDollOpen), "MyPC::FUN_14152f140 is not ported");
-        Assert.That((c3.Text, s3), Is.EqualTo((0, (CubeRemoveRequest)null)));
+        Put(Doll, uid: 7001);
+        // FUN_140ef3840 (:2344-2350): no box, so FUN_14152f140(cube uid) and then FUN_1410abb40 the remove
+        Assert.That(craft.RemoveKey(false, f => f == CubeCraftState.FittingDollFeature, out var c3, out var s3, out long r3),
+            Is.EqualTo(CubeCraftState.EditStop.Send));
+        Assert.That((c3.Text, s3, r3), Is.EqualTo((0, new CubeRemoveRequest(key), 7001L)));
+    }
+
+    [Test]
+    public void TheRemoveKeyReturnsNoDollItemsWhenItAsksOrTheCubeIsNoDoll()
+    {
+        Craft(0);
+        Put(Doll, uid: 7001);
+        Assert.That(craft.RemoveKey(false, f => f == CubeCraftState.FittingDollFeature, out var c, out _, out long r),
+            Is.EqualTo(CubeCraftState.EditStop.Confirm));
+        Assert.That((c.Text, r), Is.EqualTo((0x471, 0L)), "the box: the return waits for its answer");
+        Craft(0, plotMode: 1);
+        Put(Plain, uid: 7002);
+        Assert.That(craft.RemoveKey(false, f => f == CubeCraftState.FittingDollFeature, out _, out _, out long r2),
+            Is.EqualTo(CubeCraftState.EditStop.Send));
+        Assert.That(r2, Is.Zero);
+    }
+
+    [Test]
+    public void TheRemoveBoxAnswerHandsTheCraftCellsCubeToTheDollReturnWithTheFeature()
+    {
+        // UIMainPlayerInfo::OnMessage "remove" (uimainplayerinfo.cpp:552-562): any cube at GetActiveCubeCraft's cell
+        Craft(0);
+        Assert.That(craft.RemoveAnswerDollReturn(f => f == CubeCraftState.FittingDollFeature), Is.Zero, "no cube");
+        Put(Doll, uid: 7001);
+        Assert.That(craft.RemoveAnswerDollReturn(f => f == CubeCraftState.FittingDollFeature), Is.EqualTo(7001));
+        Assert.That(craft.RemoveAnswerDollReturn(_ => false), Is.Zero, "feature 0xd4 off");
+        Assert.That(craft.RemoveAnswerDollReturn(null), Is.Zero);
+        Craft(0);
+        Put(Plain, uid: 7002);
+        Assert.That(craft.RemoveAnswerDollReturn(f => f == CubeCraftState.FittingDollFeature), Is.EqualTo(7002), "not only a doll");
     }
 
     [Test]

@@ -246,7 +246,9 @@ public partial class LiveSession
     /// Another pc's goes to <see cref="RemoteLayer.SetCraftMode"/>.
     /// A pc not in the cube mode yet goes to StateIdle, or StateFall while its model is not in (PC::vfunc_135's vfunc_59,
     /// pc.cpp:3072-3078), which also ends a taxi call (ChangeState's vfunc_5).
-    /// STILL-OPEN: MyPC's target refresh after it (FUN_141bd3620()-&gt;vfunc_149, :7846-7851).
+    /// For MyPC the client then refreshes the game menu's portrait copy (FUN_141bd3620 is the PortraitPC, CreatePortraitPC
+    /// portraitpc.cpp:120; its vfunc_149 @0x141699d60, :145-174, re-copies the source pc's shown equips and gems). STILL-OPEN,
+    /// not a housing gap: <see cref="Ms2Godot.Ui.PortraitView"/> builds the copy once and re-copies on no change at all.
     /// </summary>
     void OnSetCraftMode(SetCraftMode m)
     {
