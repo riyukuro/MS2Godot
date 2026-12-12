@@ -48,8 +48,10 @@ public static class PathTracer
     static string refusal;
     static bool warned;
 
-    /// <summary>The engine started with its path tracing switch on.</summary>
-    public static bool EngineOn => engineOn ??= ProjectSettings.HasSetting(EngineSwitch) && ProjectSettings.GetSetting(EngineSwitch).AsBool();
+    /// <summary>The engine started with its path tracing switch on. GetSetting with a default answers false for an engine
+    /// without the setting, as HasSetting did, and is already compiled before any dialog opens (the field's sun atlas
+    /// reads settings); HasSetting and its native stub are not.</summary>
+    public static bool EngineOn => engineOn ??= ProjectSettings.GetSetting(EngineSwitch, false).AsBool();
 
     /// <summary>The GPU can run the path tracer (a ray tracing pipeline and ray queries).</summary>
     public static bool DeviceOk => deviceOk ??= RenderingServer.GetRenderingDevice() is { } rd

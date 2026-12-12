@@ -20,7 +20,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
     public Func<bool> PathTracingDevice = PathTracingDeviceOk;
     /// <summary>The GPU has ray queries (the RT shadow and AO passes' test).</summary>
     public Func<bool> RayQueryDevice = RtSunShadow.DeviceHasRayQuery;
-    /// <summary>The engine's denoiser plugin as it reported at start (PathTracer.Denoiser).</summary>
+    /// <summary>The engine's denoiser plugin as it reported at start (PathTracer.Denoiser). Asked only with the engine's
+    /// path tracing switch on (<see cref="Shown"/>).</summary>
     public Func<PathTracer.DenoiserPlugin> Plugin = PluginStatus;
 
     static PathTracer.DenoiserPlugin PluginStatus() => PathTracer.Denoiser;
@@ -75,10 +76,13 @@ public sealed class ExperimentalOptions : IExperimentalStore
         };
     }
 
+    // The engine loads the plugin only with its path tracing switch on, so with the switch off the answer is known without
+    // reading the plugin: PathTracer.Denoiser (a nullable of a record struct and the engine call) would be compiled at
+    // the first open of the options dialog for nothing.
     public bool Shown(string key) => key switch
     {
-        "pt_ray_reconstruction" => Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true },
-        "pt_rr_upscale" => Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true, Upscale: true },
+        "pt_ray_reconstruction" => PathTracer.EngineOn && Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true },
+        "pt_rr_upscale" => PathTracer.EngineOn && Plugin() is { Status: PathTracer.DenoiserReady, RayReconstruction: true, Upscale: true },
         _ => true,
     };
 
