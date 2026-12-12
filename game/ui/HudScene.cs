@@ -3321,6 +3321,13 @@ public partial class HudScene : Node, IUiStageHost
         var foundTaxis = new HashSet<uint>(data.FoundTaxis.Count);
         foreach (int field in data.FoundTaxis) foundTaxis.Add((uint)field);
         worldMapSide.FoundTaxis = foundTaxis;
+        // MyPC GetHomeMapId (mypc.cpp:2125-2135, info +0x20, 0 without a home) and GetHomeAddress (mypc.cpp:2177-2187)
+        if (Ms2Godot.Net.LiveSession.Instance is { } homeLive)
+        {
+            var home = homeLive.Home;
+            worldMapSide.HomeField = home == null || home.HasNoHome ? 0 : home.Info.Field20;
+            worldMapSide.HomeAddress = AddressTable.HomeAddress(home, homeLive.UgcMaps(), id => hudModel.Tables.MapName(id));
+        }
         // AddPartyMemberIcons: the party's online members, the own character and the channel they are told apart by
         worldMapSide.Party = partyBook;
         worldMapSide.SelfCharacterId = () => Ms2Godot.Net.LiveSession.Instance?.CharacterId ?? 0;

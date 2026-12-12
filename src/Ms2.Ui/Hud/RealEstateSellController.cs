@@ -43,7 +43,7 @@ public sealed class RealEstateSellController : UiController, IMessageBoxListener
     public Func<long> CubeOwner = () => 0;
     /// <summary>DAT_143ab2820: the own account id.</summary>
     public Func<long> OwnAccountId = () => 0;
-    /// <summary>CAddressTable::GetText(map id). STILL-OPEN: CAddressTable is not ported; the host gives the map's name.</summary>
+    /// <summary>CAddressTable::GetText(map id) (@0x140979570, addresstable.cpp:192-196): CStringTable FUN_141811980(3, id), the map's name.</summary>
     public Func<int, string> MapText = _ => "";
     /// <summary>CStringTable FUN_141811980(1, id): the item's name.</summary>
     public Func<int, string> ItemName = _ => "";

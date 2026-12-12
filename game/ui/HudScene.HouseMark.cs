@@ -96,7 +96,7 @@ public partial class HudScene
     }
 
     /// <summary>UpdateAddress (uihousemark.cpp @0x14198b970): the popup's state, map, owner, price, item and address text.
-    /// The map text stands for CAddressTable::GetText (not ported: the map's name).</summary>
+    /// The map text is CAddressTable::GetText (addresstable.cpp:192-196), string table 3: the map's name.</summary>
     HouseMarkController.AddressArgs? HouseMarkAddress(int group)
     {
         if (Net.LiveSession.Instance is not { } live || live.FieldId is not int field) return null;

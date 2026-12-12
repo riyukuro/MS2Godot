@@ -55,7 +55,7 @@ public sealed class RealEstateDialogController : UiController, IMessageBoxListen
     public Func<CubePlots> Plots = () => null;
     /// <summary>CubeMapInformationService f1b0 (FUN_1410c3000): the field's map id.</summary>
     public Func<int> CubeMapId = () => 0;
-    /// <summary>CAddressTable::GetText(map id). STILL-OPEN: CAddressTable is not ported; the host gives the map's name.</summary>
+    /// <summary>CAddressTable::GetText(map id) (@0x140979570, addresstable.cpp:192-196): CStringTable FUN_141811980(3, id), the map's name.</summary>
     public Func<int, string> MapText = _ => "";
     /// <summary>CStringTable FUN_141811980(1, id): the item's name.</summary>
     public Func<int, string> ItemName = _ => "";

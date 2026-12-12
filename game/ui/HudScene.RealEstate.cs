@@ -121,7 +121,7 @@ public partial class HudScene
             Maps = live.UgcMaps,
             Plots = () => live.FieldPlots,
             CubeMapId = () => live.FieldId ?? 0,
-            MapText = id => tables.MapName(id) ?? "",     // STILL-OPEN: CAddressTable
+            MapText = id => tables.MapName(id) ?? "",     // CAddressTable::GetText = string table 3 (addresstable.cpp:192-196)
             ItemName = tables.ItemName,
             ItemIcon = id => (slotKinds ??= new Net.ItemKinds(assets.Packs)).IconPath(id),
             Language = () => GameOptions.Language,
@@ -177,7 +177,7 @@ public partial class HudScene
             PlayerName = () => hudModel.HasLocalPlayer ? hudModel.Player.Name : "",
             CubeOwner = () => live.CubeMap?.Owner ?? 0,
             OwnAccountId = () => live.OwnAccountId,
-            MapText = id => tables.MapName(id) ?? "",     // STILL-OPEN: CAddressTable
+            MapText = id => tables.MapName(id) ?? "",     // CAddressTable::GetText = string table 3 (addresstable.cpp:192-196)
             ItemName = tables.ItemName,
             ServerTime = MasteryNow,
             CloseRealEstate = () => { if (RealEstateOpen) realEstate.Close(); },

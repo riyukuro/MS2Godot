@@ -54,8 +54,8 @@ public sealed class ApartmentDialogController : UiController, IMessageBoxListene
     public Func<(int Map, int Group)?> OwnPlot = () => null;
     /// <summary>The own account id the owner map is compared with (player +0x1b68).</summary>
     public Func<long> OwnAccountId = () => 0;
-    /// <summary>The title text: the client's CAddressTable text of the group's row (0x14050a110), else the map name
-    /// (0x140c984f0). STILL-OPEN: CAddressTable is not ported; the host gives the map's name for both.</summary>
+    /// <summary>The title text: CAddressTable::GetText (GMS2 @0x14050a110, CStringTable @0x140c984f0 with table 3), the map's
+    /// name.</summary>
     public Func<int, string> MapText = _ => "";
     /// <summary>The common string table by key.</summary>
     public Func<string, string> CommonByKey = MessageBoxData.CommonByKey;

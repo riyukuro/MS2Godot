@@ -58,7 +58,7 @@ public partial class HudScene
             Plots = () => live.FieldPlots,
             OwnPlot = () => !live.Home.HasNoHome && live.Home.Info is { } i ? (i.Field20, i.Field24) : null,
             OwnAccountId = () => live.OwnAccountId,
-            MapText = id => tables.MapName(id) ?? "",     // STILL-OPEN: CAddressTable
+            MapText = id => tables.MapName(id) ?? "",     // CAddressTable::GetText = string table 3 (addresstable.cpp:192-196)
             CommonByKey = key => MessageBoxData.CommonByKey(key) ?? "",
             ActionKeyName = action => keys.GetKeyName(keys.FindKeyByActionAndPriority(action, 0)),
             KeyBound = (key, action) => keys.IsKeyBoundToAction(key, action),

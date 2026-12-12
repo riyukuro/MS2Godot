@@ -92,8 +92,9 @@ public sealed class PcDataPack {
     /// Not kept, as no reader of the window's record is ported: m_60 &lt;- m_n44, m_3c8 &lt;- m_n3fc, and the guild's rank, emblem
     /// path, second name, id and emblem (m_n418, m_str428, m_str420, m_n430, m_n438). The attack range m_3cc / m_3d0 is the window's own sum over the equips.
     /// STILL-OPEN: m_3f0, the address, is CAddressTable::FormatBuddy(m_n20, m_n3c8, m_n3cc, m_n3d0, m_str3c0)
-    /// (addresstable.cpp:229), which needs the buddy list (CBuddyManager::FindByAccount) and the ugc map rows and their
-    /// string table (FUN_1408a0d30, CStringTable 3); left empty (the local record's is empty too).
+    /// (addresstable.cpp:229-236, ported as Ms2.Ui.AddressTable.FormatBuddy), which needs the buddy list
+    /// (CBuddyManager::FindByAccount) and the ugc map rows and their string table (FUN_1408a0d30, CStringTable 3) that this
+    /// reader does not have; the other character's info window does not pass them in yet, so it is left empty.
     /// </summary>
     public PcInfo ToPcInfo() {
         var d = Record;

@@ -14,7 +14,7 @@ namespace Ms2Godot.Ui;
 /// </summary>
 sealed class HomeInfoHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Func<int, bool> feature, Func<bool> hasPlayer,
     Func<long> walletMeso, Func<long> walletMerat, Func<long> depositMax, Action<int> openDialog, Action<int> toggleDialog,
-    Action<int> notice, Action leaveHome) : IHomeInfoHost
+    Action<int> notice, Action leaveHome, Func<int, string> mapName) : IHomeInfoHost
 {
     public bool HasLocalPlayer => hasPlayer() && live.SelfObjectId >= 0;
     public bool InHomeField => live.FieldId is int id && fieldIsHome(id);
@@ -28,7 +28,8 @@ sealed class HomeInfoHost(Net.LiveSession live, Func<int, bool> fieldIsHome, Fun
     public bool FeatureFlag(int id) => feature(Ms2.Ui.Feature.RedMerat) && feature(id);
     public bool BlueprintAvailable => feature(0xe9);
     public string FieldCharacterName(long characterId) => live.FieldUsers().FirstOrDefault(u => u.CharacterId == characterId)?.Name;
-    public string AddressText => live.CubeMap?.Name ?? "";
+    /// <summary>GetAddressText (<see cref="Ms2.Ui.AddressTable.HomeInfoAddress"/>): the map name is CAddressTable::GetText.</summary>
+    public string AddressText => Ms2.Ui.AddressTable.HomeInfoAddress(HasLocalPlayer, live.Home, live.CubeMap, live.UgcMaps(), mapName);
     public int CurrentChannel => live.CurrentChannel;
     public Ms2.Ui.HomeCooldowns Cooldowns => live.HomeCooldowns;
     public long ServerTime => live.ServerTime;
