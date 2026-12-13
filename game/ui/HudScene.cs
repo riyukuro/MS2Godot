@@ -103,6 +103,9 @@ public partial class HudScene : Node, IUiStageHost
         if (frameCase != null) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         PerfLog.ApplyFpsCap();
         toggleDynamicAction = ToggleDynamicAction;
+        // Unk_PCMove::IsActionKeyDown: the own pc's move, jump and walk keys are the ones this model's key table binds, so the
+        // input-mode dialog's preset (arrows or W, A, S, D) moves it
+        Ms2Godot.Movement.MoveInput.ActionKeyDown = moveActionKeyDown = action => hudModel?.Keys is { } keys && keys.IsActionKeyDown(action, KeyIdDown);
         ChatLog.ResetIdleTimer = () => Ms2.Net.WorldIdleTimer.Current?.ResetIdleTimer();   // UIMessenger::SendChat's end (uimessenger.cpp:4360): WorldService::ResetIdleTimer
         ChatLog.ToggleDynamicAction = toggleDynamicAction;   // the messenger's eventEmotion
         executeEmotion = ExecuteEmotionCommand;
@@ -258,6 +261,7 @@ public partial class HudScene : Node, IUiStageHost
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
         KeyInput.ReleaseAll();
         keySides.Clear();
+        if (Ms2Godot.Movement.MoveInput.ActionKeyDown == moveActionKeyDown) Ms2Godot.Movement.MoveInput.ActionKeyDown = null;
         ExitPad();                       // the pad cursor's lock and a held pad click outlive the scene otherwise
         ResetSceneHotkeys();
         // the same for the mini game sub scene (0x6200022) Mapleopoly or card reverse holds while open
@@ -5281,6 +5285,8 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>The sides of the Ctrl, Shift, Alt and Windows keys from the key events (<see cref="TrackKeySides"/>); one for
     /// the process, cleared when the window loses the focus and when the scene leaves the tree.</summary>
     static readonly Ms2.Ui.KeySides keySides = new();
+
+    Func<long, bool> moveActionKeyDown;   // the move keys' read this scene gave MoveInput; given back in _ExitTree
 
     /// <summary>A key event that names its side (InputEventKey.Location) sets that side's held flag (<see cref="IdOfKey"/>).</summary>
     static void TrackKeySides(InputEvent e)

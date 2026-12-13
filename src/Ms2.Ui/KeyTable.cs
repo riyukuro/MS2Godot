@@ -552,6 +552,21 @@ public sealed class KeyTable : IKeyTable
         return false;
     }
 
+    /// <summary>The move actions Unk_PCMove::GetMoveDirection asks for (guideentity moveUp .. ; GetMoveDirection reads
+    /// 0x30d41-0x30d48), the jump (0x493e1) and the walk hold (walkPress 0x493ea).</summary>
+    public const long MoveUpAction = 0x30d41, MoveDownAction = 0x30d42, MoveLeftAction = 0x30d43, MoveRightAction = 0x30d44,
+        JumpAction = 0x493e1, WalkAction = 0x493ea;
+
+    /// <summary>
+    /// Unk_PCMove::GetMoveDirection's key part (@0x141683290, unit_141682f80.cpp:313-338): the direction is the move actions'
+    /// keys down (Unk_PCMove::IsActionKeyDown, so whatever the key table binds: DefaultKey.xml's arrows, or W, A, S, D after
+    /// the input-mode dialog loads DefaultMouseControlKey.xml), left over right and up over down. X is right, Y forward.
+    /// lean: the diagonal actions 0x30d45-0x30d48 are not read (neither preset binds them); a key bound to one does not move.
+    /// </summary>
+    public static (int X, int Y) MoveDirection(Func<long, bool> actionDown) => (
+        actionDown(MoveLeftAction) ? -1 : actionDown(MoveRightAction) ? 1 : 0,
+        actionDown(MoveUpAction) ? 1 : actionDown(MoveDownAction) ? -1 : 0);
+
     /// <summary>The held item action (CKeyTable::GetSkillIdByKey, keytable.cpp:1466).</summary>
     public const long HeldItemAction = 0x493e2;
 

@@ -426,6 +426,39 @@ public partial class HudTests
         Assert.That(Rt.ToBoolean(h3.Get(h3.Child("m_button2"), "enabled")), Is.False);
     }
 
+    // The upper HUD's input-mode dialog sets the move keys: Unk_PCMove::GetMoveDirection (@0x141683290) reads the move actions
+    // through the key table, so DefaultMouseControlKey.xml (m_button2) walks on W, A, S, D and DefaultKey.xml (m_button1) on the arrows
+    [Test]
+    [GameData]
+    public void KeySettingSelectPresetSetsTheMoveKeys()
+    {
+        var m = Model();
+        const int W = 0x11, A = 0x1e, S = 0x1f, Space = 0x39, Up = 0x79, Left = 0x7b, C = 0x2e;   // NiInputKeyboard key ids
+        (int, int) Dir(params int[] held) => KeyTable.MoveDirection(a => m.Keys.IsActionKeyDown(a, held.Contains));
+        bool Jump(int key) => m.Keys.IsActionKeyDown(KeyTable.JumpAction, k => k == key);
+        void Click(string button)
+        {
+            var h = Load(new KeySettingSelectController(), m);
+            h.Player.Call(h.Child(button), "dispatchEvent", new object[] { h.RT.GetClass("flash.events.Event").Construct("buttonClick", false, false) });
+        }
+
+        Assert.That(Dir(Up), Is.EqualTo((0, 1)), "the default table walks on the arrows");
+        Assert.That(Dir(W), Is.EqualTo((0, 0)), "W is a skill slot key in the default table");
+
+        Click("m_button2");
+        Assert.That(Dir(W), Is.EqualTo((0, 1)));
+        Assert.That(Dir(S), Is.EqualTo((0, -1)));
+        Assert.That(Dir(A, W), Is.EqualTo((-1, 1)));
+        Assert.That(Dir(Up, Left), Is.EqualTo((0, 0)), "the arrows are unbound in the WASD preset");
+        Assert.That(Jump(Space), Is.True);
+        Assert.That(Jump(C), Is.False);
+
+        Click("m_button1");
+        Assert.That(Dir(Up, Left), Is.EqualTo((-1, 1)));
+        Assert.That(Dir(W), Is.EqualTo((0, 0)));
+        Assert.That(Jump(C), Is.True);
+    }
+
     [Test]
     [GameData]
     public void QuickSlotTooltipsFollowTheSlotKind()
