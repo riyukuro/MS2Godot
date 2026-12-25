@@ -1279,7 +1279,7 @@ public sealed partial class RemoteBakes : Node
         if (r.Err > MaxBindError) MaxBindError = r.Err;
         if (r.Err > BindTolerance) { c.Refused = "item binds differ from the body's"; r.Arrays.Dispose(); return true; }
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, r.Arrays, null, null, (Mesh.ArrayFormat)r.Format);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, r.Arrays, null, null, (Mesh.ArrayFormat)(r.Format | DrawTables.MeshFlag));
         r.Arrays.Dispose();
         if (c.Baked != null) mesh.SurfaceSetMaterial(0, c.Baked);
         // the bake's bound (the body over every clip) grown by the part's own reach past it at rest

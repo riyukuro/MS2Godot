@@ -500,7 +500,7 @@ public sealed class ModelBuilder
     ArrayMesh OwnMesh(ModelMesh m)
     {
         SpawnCost.Enter(SpawnCost.Part.Mesh);
-        var mesh = m.Shimmer ? ShimmerMesh(m) : BuildMesh(m, uv2: DetailOnUv2(m));
+        var mesh = m.Shimmer ? ShimmerMesh(m) : BuildMesh(m, uv2: DetailOnUv2(m), shared: !m.Skinned);
         SpawnCost.Leave();
         return mesh;
     }
@@ -718,9 +718,11 @@ public sealed class ModelBuilder
     /// that holds every weight the keys reach.</param>
     /// <param name="fieldColor">with instanceColor: this colour as every vertex's COLOR (<see cref="WithFieldColor"/>), for a
     /// field mesh drawn as no MultiMesh instance</param>
-    public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null)
+    /// <param name="shared">a character mesh that may lie in buffers it shares with others (<see cref="DrawTables"/>)</param>
+    public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null, bool shared = false)
     {
         var arrays = MeshArrays(m, out ulong format, skin, instanceColor, uv2, vertexColor, effectMorph, fieldColor);
+        if (shared) format |= DrawTables.MeshFlag;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
         SpawnCost.Enter(SpawnCost.Part.Material);
@@ -1211,7 +1213,7 @@ public sealed class ModelBuilder
         var canon = lines.Length == 0 ? "" : string.Join('\n', lines) + "\n";
         if (canon != defines && glowShaders.TryGetValue(canon, out sh)) { glowShaders[defines] = sh; return sh; }
         defines = canon;
-        glowCode ??= GD.Load<Shader>("res://shaders/field_glow.gdshader").Code;
+        glowCode ??= DrawTables.Code(GD.Load<Shader>("res://shaders/field_glow.gdshader").Code);
         int nl = glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1;
         glowShaders[defines] = sh = new Shader { Code = defines.Length == 0 ? glowCode : glowCode.Insert(nl, defines) };
         glowDefines[sh] = defines;
@@ -2068,7 +2070,7 @@ public sealed class ModelBuilder
 
     static Shader CharacterShaderOf(string modes, string defines)
     {
-        characterShader ??= GD.Load<Shader>("res://shaders/character_lit.gdshader");
+        characterShader ??= DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
         if (modes == "cull_back" && defines.Length == 0) return characterShader;
         var key = defines + modes;
         if (characterShaders.TryGetValue(key, out var sh)) return sh;
@@ -2449,6 +2451,10 @@ public sealed class ModelBuilder
         !m.AlphaBlendOn || (m.Diffuse != null && MathF.Abs(m.MaterialAlpha - 1f) < 1e-6f);
 
     static string CullMode(ModelMesh m) => Net.EffectInstance.CullMode(m.Cull);
+
+    /// <summary>Every form of the character and glow shaders made so far (the picture checks).</summary>
+    internal static IEnumerable<Shader> CharacterAndGlowShaders() =>
+        characterShaders.Values.Concat(glowShaders.Values).Append(characterShader).Where(s => s != null).Distinct();
 
     /// <summary>Whether <paramref name="s"/> is the character shader or one of its blended forms.</summary>
     internal static bool IsCharacterShader(Shader s) => s != null && (s == characterShader || characterShaders.ContainsValue(s));

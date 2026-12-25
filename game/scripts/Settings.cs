@@ -171,6 +171,14 @@ public static class Settings
     static bool? bakedRemote;
 
     /// <summary>
+    /// Characters are drawn from shared tables, many pieces in one call (<see cref="DrawTables"/>), where the engine and the
+    /// device can. Off by default (measured, not yet decided); MS2_DRAW_TABLES=1, or [render] character_draw_tables=true in
+    /// res://local.cfg or user://settings.cfg, turns it on. Read once.
+    /// </summary>
+    public static bool CharacterDrawTables => drawTables ??= Flag("MS2_DRAW_TABLES", "render", "character_draw_tables", false);
+    static bool? drawTables;
+
+    /// <summary>
     /// The ray traced sun shadow (<see cref="RtSunShadow"/>) for the field's static casters, on a device with ray queries; the
     /// sun's shadow map keeps the moving ones. Off by default; MS2_RT_SHADOWS=1, or [render] rt_shadows=true in
     /// res://local.cfg or user://settings.cfg, turns it on. Each field reads it as it loads, so a change through the setter

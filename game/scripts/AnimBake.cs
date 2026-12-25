@@ -871,7 +871,7 @@ public sealed class AnimBake
         var m = Data.Meshes[i];
         // the custom formats BuildMesh gives a character mesh: none
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, meshArrays[i]);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, meshArrays[i], null, null, (Mesh.ArrayFormat)DrawTables.MeshFlag);
         meshArrays[i].Dispose();   // the mesh holds its own copy of the arrays
         meshArrays[i] = null;
         var baked = BakedCopy(mb.CharacterMaterial(m));
