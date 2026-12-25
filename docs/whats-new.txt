@@ -19,6 +19,8 @@ en: The gamepad's mark now also works in the guild window, the Black Market, tra
 ko: \uAC8C\uC784\uD328\uB4DC\uB85C \uAE38\uB4DC \uCC3D, \uBE14\uB799\uB9C8\uCF13, \uAC70\uB798, \uC778\uCC48\uD2B8, \uC635\uC158 \uBCC0\uACBD, \uD30C\uD2F0 \uCC3E\uAE30\uB3C4 \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uBE44\uC6A9\uC774 \uB4DC\uB294 \uC77C\uC740 \uD56D\uC0C1 \uBA3C\uC800 \uBB3C\uC5B4\uBD05\uB2C8\uB2E4.
 en: Attacks that push you away or pull you in now also move you while you climb a wall, as in the original, and off the wall they make you fall.
 ko: \uBC00\uC5B4\uB0B4\uAC70\uB098 \uB04C\uC5B4\uB2F9\uAE30\uB294 \uACF5\uACA9\uC774 \uC6D0\uC791\uCC98\uB7FC \uBCBD\uC744 \uD0C0\uB294 \uC911\uC5D0\uB3C4 \uC791\uC6A9\uD558\uBA70, \uBCBD\uC5D0\uC11C \uBC00\uB824\uB098\uBA74 \uB5A8\uC5B4\uC9D1\uB2C8\uB2E4.
+en: Most map changes are a little quicker: the memory clean-up behind the loading screen now runs only when it is needed.
+ko: \uB9F5\uC744 \uC62E\uAE38 \uB54C \uB85C\uB529 \uD654\uBA74\uC774 \uB300\uBD80\uBD84 \uC870\uAE08 \uB354 \uBE68\uB9AC \uB05D\uB0A9\uB2C8\uB2E4. \uBA54\uBAA8\uB9AC \uC815\uB9AC\uB294 \uD544\uC694\uD560 \uB54C\uB9CC \uD569\uB2C8\uB2E4.
 
 [2026-12-25.5]
 en: The first start after an install is minutes shorter: npcs, bosses and pets now move straight from the game's own files. About 340 MB of saved animation go.

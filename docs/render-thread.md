@@ -544,6 +544,36 @@ That this was its cause is **unproven**.
 Repro: `engine/repro/busdetails/run.sh <Godot source> <out dir>` runs the source's own list and cleanup under the address
 sanitizer, with an audio thread that is held up for 5 ms in each copy: a heap-use-after-free without the patch, clean with it.
 
+### 16. One changed value uploads the whole block of its material (patch 0065)
+
+`material_set_param` marks the material, and the next frame filled its whole uniform block again and uploaded all of it: about
+1000 bytes for one number in the game's effect shaders. A fight changes over a hundred of them per frame. With the patch the
+storage keeps the names that were set. It fills in only these, leaves out what comes out as it was, and uploads the bytes from
+the first changed one to the last. It stays one upload per material: two writes to one buffer in a frame wait for each other.
+A new shader, a buffer of a new size and more than 16 names in one frame fill the whole block as before.
+
+A measuring build compared the bytes sent with the whole block at each of 3.05 million updates (maps, character window,
+previews, shop, fights, on both data sets): never a difference. In the fights one update sends 65 bytes instead of about 1020.
+
+The fight of `game/tests/effect_fight_cost.tscn`, whole frames with nothing to hold them back (drawn, not presented), 1280x720, a quiet
+machine, six pairs in turn. Before: the engine without patches 0064 and 0065, and effect meshes that are not drawn still
+write their values. After: both patches, and those meshes write nothing. Medians in ms, the range of the six runs in brackets:
+
+| data | players | frame before | frame after | render thread before | render thread after | main thread before | main thread after |
+|---|---|---|---|---|---|---|---|
+| KMS | 10 | 3.77 (3.69-3.83) | 3.49 (3.43-3.64) | 2.09 (1.76-2.28) | 1.42 (1.37-1.58) | 1.15 (0.94-1.25) | 0.90 (0.86-1.05) |
+| KMS | 30 | 9.23 (8.97-9.93) | 8.63 (8.16-9.01) | 6.15 (5.60-7.07) | 4.85 (4.12-5.53) | 3.19 (2.93-3.71) | 2.99 (2.47-3.37) |
+| GMS2 | 10 | 4.07 (3.88-4.25) | 3.91 (3.79-3.96) | 2.23 (2.00-2.48) | 1.68 (1.55-2.02) | 1.19 (1.04-1.34) | 1.08 (0.97-1.31) |
+| GMS2 | 30 | 11.14 (10.39-12.70) | 9.63 (9.31-9.84) | 7.97 (7.27-9.98) | 6.12 (5.34-6.70) | 4.05 (3.68-4.88) | 3.66 (3.24-3.97) |
+
+The frame and the render thread were faster in all six pairs of each row, the main thread in four to six. The GPU's time did not change.
+A seventh pair, the first one, is left out: other work was still ending beside it. With it the KMS frame is faster in six pairs of
+seven at both counts, and the render thread in all seven (GMS2 has no first pair).
+
+Most of it is the engine's. The two patches alone, with nothing written for undrawn meshes on both sides, take 2 to 10 % off the
+frame (0.10 to 1.04 ms, faster in five or six pairs of six); the unwritten values alone, on the engine without the patches, up to 5 %
+(0.02 to 0.54 ms, faster in four to six pairs of six).
+
 ### Results
 
 `engine/repro/run.sh` on Linux (X11, Vulkan), the official 4.8-rc2 build against the patched build. A run fails when it
