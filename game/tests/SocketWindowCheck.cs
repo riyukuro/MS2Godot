@@ -161,6 +161,12 @@ public partial class SocketWindowDriver : Node
             Call("PrepareBoardArts");
             if (look.GetType().GetField("Started")!.GetValue(look) is Task started) await started;
         }
+        if (OnPhone)        // in the game the shared pictures of the phone's windows are made long before one is opened
+        {
+            PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+            for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
+            Check(!PhoneUi.Working, "a worker is still preparing the phone windows");
+        }
         var watch = Stopwatch.StartNew();
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         OpenWith(null, tab);
@@ -439,6 +445,11 @@ public partial class SocketWindowDriver : Node
                 case "members":
                     var set = new List<(string, object)>();
                     GD.Print("MEMBERS " + a[1] + " " + Window.SlotMembers(a[1], set) + " " + string.Join(" ", set.Select(m => m.Item1 + "=" + m.Item2)));
+                    break;
+                case "language":        // the game's from here on; the window has to be opened again for it
+                    Window.Close();
+                    await Seconds(0.3);
+                    Check(EnchantWindowCheck.Speak((int)Num(1)), "the data has no language " + a[1]);
                     break;
                 case "wait": await Seconds(Num(1)); break;
                 case "shot": Away(); await Shot(a[1]); break;

@@ -84,6 +84,51 @@ public partial class BoardWindowDriver : Node
         image?.SavePng(Path.Combine(shotDir, (limit ? "limit-" : "transfer-") + name + ".png"));
     }
 
+    /// <summary>Takes <paramref name="count"/> pictures of what runs now, one every <paramref name="every"/> seconds, and writes them once it is
+    /// over; their names have the milliseconds.</summary>
+    async Task Roll(string name, int count, double every)
+    {
+        var taken = new List<(long Ms, Image Picture)>();
+        var watch = Stopwatch.StartNew();
+        while (taken.Count < count)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (watch.Elapsed.TotalSeconds >= taken.Count * every) taken.Add((watch.ElapsedMilliseconds, GetViewport().GetTexture().GetImage()));
+        }
+        foreach (var (ms, picture) in taken)
+        {
+            if (shotDir != null) picture.SavePng(Path.Combine(shotDir, $"{(limit ? "limit-" : "transfer-")}{name}-{ms:0000}.png"));
+            picture.Dispose();
+        }
+    }
+
+    /// <summary>The six signs around the ring go on pulsing after the result's burst: each has to grow brighter and darker within a round
+    /// of their clip.</summary>
+    async Task Signs()
+    {
+        (double X, double Y, double W, double H)[] places = { (248, 103, 34, 38), (414, 105, 34, 37), (480, 242, 43, 30), (408, 372, 41, 34), (241, 370, 38, 36), (170, 239, 36, 34) };
+        var least = new double[places.Length];
+        var most = new double[places.Length];
+        Array.Fill(least, double.MaxValue);
+        for (int n = 0; n < 14; n++)
+        {
+            await Seconds(0.06);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = GetViewport().GetTexture().GetImage();
+            for (int i = 0; i < places.Length; i++)
+            {
+                var (x, y, w, h) = places[i];
+                Vector2I from = (Vector2I)At(x, y), to = (Vector2I)At(x + w, y + h);
+                double sum = 0;
+                for (int py = from.Y; py < to.Y; py++) for (int px = from.X; px < to.X; px++) sum += image.GetPixel(px, py).B8;
+                double mean = sum / Math.Max(1, (to.X - from.X) * (to.Y - from.Y));
+                (least[i], most[i]) = (Math.Min(least[i], mean), Math.Max(most[i], mean));
+            }
+        }
+        for (int i = 0; i < places.Length; i++)
+            Check(most[i] - least[i] > 8, FormattableString.Invariant($"sign {i} is still: its blue stays between {least[i]:0} and {most[i]:0}"));
+    }
+
     // ---- the windows and the server's answers
 
     void Fill(int count)
@@ -161,6 +206,12 @@ public partial class BoardWindowDriver : Node
             Call("PrepareBoardArts");
             var look = typeof(HudScene).GetField(limit ? "limitBreakLook" : "transferLook", Private)!.GetValue(hud);
             if (look!.GetType().GetField("Started")!.GetValue(look) is Task started) await started;
+        }
+        if (OnPhone)        // in the game the shared pictures of the phone's windows are made long before one is opened
+        {
+            PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+            for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
+            Check(!PhoneUi.Working, "a worker is still preparing the phone windows");
         }
         var watch = Stopwatch.StartNew();
         long bytes = GC.GetAllocatedBytesForCurrentThread();
@@ -276,12 +327,12 @@ public partial class BoardWindowDriver : Node
     {
         "l open limit 22, away, wait 0.6, shot empty, align, cost empty",
         "l item 2, paid 0, wait 0.2, shot asked, price 4, away, wait 1, shot chosen, align, cost chosen",
-        "l press 2, paid 1, wait 0.3, shot paid, item 3, paid 1, result, wait 0.3, away, shot film-a, wait 0.3, shot film-b, wait 1.5, away, wait 0.4, shot done, align, cost done",
+        "l press 2, paid 1, wait 0.3, shot paid, item 3, paid 1, result, wait 0.3, away, shot film-a, wait 0.3, shot film-b, wait 1.5, away, wait 0.4, shot done, signs, align, cost done",
         "l press 2, paid 1, price 2, wait 1, away, wait 0.4, shot again, align, press, paid 2, refuse, wait 0.5, press, paid 3, result, wait 2",
         "l item 1, price 4, wait 1, press, looks, paid 4, wait 0.3, result, wait 2, shot taken-over, twice, over",
         "t open transfer 22, away, wait 0.6, shot empty, align, cost empty",
         "t item 2, wait 0.2, shot asked, away, wait 1, shot chosen, align, cost chosen",
-        "t press 2, paid 1, wait 0.3, shot paid, item 3, paid 1, done, wait 0.3, away, shot film-a, wait 0.3, shot film-b, wait 1.5, away, wait 0.4, shot done, align, cost done",
+        "t press 2, paid 1, wait 0.3, shot paid, item 3, paid 1, done, wait 0.3, away, shot film-a, wait 0.3, shot film-b, wait 1.5, away, wait 0.4, shot done, signs, align, cost done",
         "t press 2, wait 0.5, paid 1, item 1, wait 1, press, looks, paid 2, wait 0.3, done, wait 2, shot taken-over, twice",
         "t open transfer 60, wait 0.5, wheel 2, away, wait 0.4, shot scrolled, item 1, over",
     };
@@ -332,8 +383,15 @@ public partial class BoardWindowDriver : Node
                     Move(At(BoardWindow.BagX + 100, BoardWindow.BagY + 100)); await Frames(2);
                     for (int n = 0; n < Num(1); n++) { Button(MouseButton.WheelDown, true); Button(MouseButton.WheelDown, false); await Frames(2); }
                     break;
+                case "language":        // the game's from here on; the window has to be opened again for it
+                    Window.Close();
+                    await Seconds(0.3);
+                    Check(EnchantWindowCheck.Speak((int)Num(1)), "the data has no language " + a[1]);
+                    break;
                 case "wait": await Seconds(Num(1)); break;
                 case "shot": await Shot(a[1]); break;
+                case "roll": await Roll(a[1], (int)Num(2, 24), Num(3, 0.08)); break;
+                case "signs": if (!OnPhone) await Signs(); break;
                 case "align": if (OnPhone) await Measured(); else await Align(); break;
                 case "cost": if (!OnPhone) await Cost(a[1]); break;
                 default: Check(false, "unknown step " + line); break;

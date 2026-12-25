@@ -76,8 +76,10 @@ sealed class BoardFilm : IUpgradeFilm
         var at = pics.Tracks(BoardOf(kind) + RowOf(kind)).Parts.Select(static p => p.Frames[0].Xf.Origin.X).Order().ToArray();
         return at.Length < 2 ? (BoardWindow.MaterialStep, MostLines(kind)) : (at[1] - at[0], at.Length);
     }
-    /// <summary>The ring that bursts with the result: it comes in with the film and stops at its end.</summary>
-    static bool Bursts(NativeSweep.Part p) => p.Name == "m_eff1" || p.Name == null && p.Pictures == null && p.First >= BoardWindowState.ChooseRest;
+    /// <summary>What bursts with the result: it comes in with the film and is dark at its end, where its script stops it. The six signs
+    /// around the ring come in with it too, but their clip has no script and goes on and on.</summary>
+    static bool Bursts(NativeSweep.Part p, NativeSweep clip) => p.Name == "m_eff1" || p.First >= BoardWindowState.ChooseRest
+        && clip.Parts.TrueForAll(c => c.Frames.Length < clip.Frames || c.Frames[^1].Mul.A == 0);
     static bool Drawn(NativeSweep.Part p, int from) => p.Name != "m_submit" && p.Frames.Length > from;
 
     /// <summary>The size a still is laid out at when the clip has one for it: the corners of its grid do not grow with it.</summary>
@@ -122,9 +124,9 @@ sealed class BoardFilm : IUpgradeFilm
                 "m_slot" => Within(part, BoardWindowState.ChooseFrom, part.Frames.Length - 1),
                 _ => part,
             }));
-            if (Bursts(part))
+            if ((part.Name == null || part.Name == "m_eff1")
+                && pics.Sweep(part.Name == null ? Runner(board, part) : board + "/" + part.Name, stencils: true) is var clip && Bursts(part, clip))
             {
-                var clip = pics.Sweep(part.Name == null ? Runner(board, part) : board + "/" + part.Name);
                 bursts.Add(new SweepSteps(canvas, l, clip, part.Add));
                 continue;
             }
