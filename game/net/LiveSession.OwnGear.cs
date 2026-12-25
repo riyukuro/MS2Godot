@@ -40,6 +40,14 @@ public sealed partial class LiveSession
         DressOwnGear();
     }
 
+    /// <summary>The body is dropped: the next one is built in the items worn then.</summary>
+    void DropOwnGear()
+    {
+        if (ownGearPrep != null) ownGearDresser.Drop(ownGearPrep);
+        (ownGearPrep, ownGearDresser) = (null, null);
+        ownGearForced.Clear();
+    }
+
     void DressOwnGear()
     {
         var (prep, dresser) = (ownGearPrep, ownGearDresser);

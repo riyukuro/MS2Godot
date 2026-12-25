@@ -189,6 +189,9 @@ public partial class LiveSession
         r.Register(nameof(TaxiAction), () => { TaxiAction.Clear(); Ui.StubHudData.Instance.FoundTaxis.Clear(); });
         r.Register(nameof(ownGemHidden), () => ownGemHidden.Clear());
         r.Register(nameof(ownCostume), () => ownCostume.Clear());
+        r.Register(nameof(ownGearPrep), () => ownGearPrep = null);   // the body it was for went with the field (DropOwnGear)
+        r.Register(nameof(ownGearDresser), () => ownGearDresser = null);
+        r.Register(nameof(ownGearForced), () => ownGearForced.Clear());
         r.Register(nameof(ownSetName), () => ownSetName.Reset());
         r.Register(nameof(CubeSelection), () => CubeSelection.Reset());
         r.Register(nameof(HeldItem), () => HeldItem.Release());

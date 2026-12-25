@@ -3567,6 +3567,7 @@ public partial class LiveSession : Node
         channelBody = null;
         if (!keepBody)
         {
+            DropOwnGear();
             player = null;
             ownGear.BodyDropped();   // the dropped body wore it; the next body is spawned without it (Field.SpawnPlayer)
             ownCostume.Clear();      // ~PC (pc.cpp:730): CostumeManager belongs to the PC
