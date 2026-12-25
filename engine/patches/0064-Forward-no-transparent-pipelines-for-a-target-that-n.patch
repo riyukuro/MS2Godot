@@ -1,13 +1,13 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 09:07:05 -0600
-Subject: [PATCH] Forward+: no transparent pipelines for a target that nothing
- draws into
+Date: Fri, 25 Dec 2026 10:54:10 -0600
+Subject: [PATCH 64/65] Forward+: no transparent pipelines for a target that
+ nothing draws into
 
 With rendering/transparency/saturate_each_blend the transparent list is
 drawn into an 8-bit target of its own. Every transparent surface still got
 its pipelines for the scene's 16-bit format as well: at a first start about
-45 of 213 compiled pipelines and a quarter of their compile time, of which
+45 of 210 compiled pipelines and a quarter of their compile time, of which
 the glow target used two.
 
 Only a viewport that has the setting off (viewport_set_saturate_each_blend)
@@ -16,21 +16,23 @@ are now collected each frame, also while the viewport is not drawn, and only
 surfaces on those layers get these pipelines. They are compiled with the
 others, so the first frame of such a viewport does not wait for them. When a
 layer is added later, the surfaces already there get theirs as they do for
-any other new requirement. Without the project setting nothing changes.
+any other new requirement, and so does a surface whose instance moves to such
+a layer after it was made. A pipeline that is missing all the same is made at
+the draw, which waits for it. Without the project setting nothing changes.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- .../forward_clustered/render_forward_clustered.cpp  | 13 +++++++++----
- .../forward_clustered/render_forward_clustered.h    |  7 +++++++
- servers/rendering/renderer_scene_cull.cpp           |  7 +++++++
- servers/rendering/renderer_scene_cull.h             |  1 +
- servers/rendering/renderer_scene_render.h           |  3 +++
- servers/rendering/renderer_viewport.cpp             |  5 +++++
- servers/rendering/rendering_method.h                |  1 +
- 7 files changed, 33 insertions(+), 4 deletions(-)
+ .../render_forward_clustered.cpp              | 29 ++++++++++++++++---
+ .../render_forward_clustered.h                |  8 +++++
+ servers/rendering/renderer_scene_cull.cpp     |  7 +++++
+ servers/rendering/renderer_scene_cull.h       |  1 +
+ servers/rendering/renderer_scene_render.h     |  3 ++
+ servers/rendering/renderer_viewport.cpp       |  5 ++++
+ servers/rendering/rendering_method.h          |  1 +
+ 7 files changed, 50 insertions(+), 4 deletions(-)
 
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
-index 7f89d7d..2e8cc8c 100644
+index 7f89d7d..c38dba2 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
 @@ -5166,10 +5166,13 @@ void RenderForwardClustered::_mesh_compile_pipelines_for_surface(const SurfacePi
@@ -75,11 +77,42 @@ index 7f89d7d..2e8cc8c 100644
  	} else {
  		// Compile pipelines only for the dirty list.
  		if (!geometry_surface_compilation_dirty_list.first()) {
+@@ -5394,6 +5399,22 @@ void RenderForwardClustered::GeometryInstanceForwardClustered::set_transform(con
+ 	RenderGeometryInstanceBase::set_transform(p_transform, p_aabb, p_transformed_aabb);
+ }
+ 
++void RenderForwardClustered::GeometryInstanceForwardClustered::set_layer_mask(uint32_t p_layer_mask) {
++	RenderForwardClustered *renderer = RenderForwardClustered::get_singleton();
++	const uint32_t alpha_layers = renderer->saturate_each_blend ? renderer->unsaturated_alpha_layers_required : 0;
++	const bool compile = (p_layer_mask & alpha_layers) != 0 && (layer_mask & alpha_layers) == 0;
++	RenderGeometryInstanceBase::set_layer_mask(p_layer_mask);
++
++	if (compile) {
++		// Now seen by a viewport that draws transparent surfaces into its own format: they had no pipelines for it so far.
++		for (GeometryInstanceSurfaceDataCache *surf = surface_caches; surf; surf = surf->next) {
++			if (surf->compilation_all_element.in_list() && !surf->compilation_dirty_element.in_list()) {
++				renderer->geometry_surface_compilation_dirty_list.add(&surf->compilation_dirty_element);
++			}
++		}
++	}
++}
++
+ void RenderForwardClustered::GeometryInstanceForwardClustered::reset_motion_vectors() {
+ 	prev_transform = transform;
+ 	transform_status = TransformStatus::TELEPORTED;
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
-index 9d238f5..dde9eea 100644
+index 9d238f5..cbe1ce7 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
-@@ -751,6 +751,7 @@ protected:
+@@ -701,6 +701,7 @@ protected:
+ 		virtual void _mark_dirty() override;
+ 
+ 		virtual void set_transform(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) override;
++		virtual void set_layer_mask(uint32_t p_layer_mask) override;
+ 		virtual void reset_motion_vectors() override;
+ 		virtual void set_use_lightmap(RID p_lightmap_instance, const Rect2 &p_lightmap_uv_scale, int p_lightmap_slice_index) override;
+ 		virtual void set_lightmap_capture(const Color *p_sh9) override;
+@@ -751,6 +752,7 @@ protected:
  		bool uses_transparent = false;
  		bool uses_depth = false;
  		bool can_use_lightmap = false;
@@ -87,7 +120,7 @@ index 9d238f5..dde9eea 100644
  	};
  
  	struct GlobalPipelineData {
-@@ -778,6 +779,11 @@ protected:
+@@ -778,6 +780,11 @@ protected:
  	GlobalPipelineData global_pipeline_data_compiled = {};
  	GlobalPipelineData global_pipeline_data_required = {};
  
@@ -99,7 +132,7 @@ index 9d238f5..dde9eea 100644
  	typedef Pair<SceneShaderForwardClustered::ShaderData *, SceneShaderForwardClustered::ShaderData::PipelineKey> ShaderPipelinePair;
  
  	void _update_global_pipeline_data_requirements_from_project();
-@@ -989,6 +995,7 @@ public:
+@@ -989,6 +996,7 @@ public:
  	/* PIPELINES */
  
  	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) override;
