@@ -142,7 +142,7 @@ public sealed partial class NpcLayer
     }
 
     /// <summary>The worker's model: the row's kfm and its nif read and parsed as <see cref="LoadModel"/> reads them, and
-    /// the texture files its meshes name looked up (no engine call).</summary>
+    /// the texture files its meshes name looked up; its shaders are translated here too (ModelBuilder.ReadyShaders).</summary>
     void ReadModel(ModelPrep p)
     {
         try
@@ -164,7 +164,9 @@ public sealed partial class NpcLayer
             p.KfmEntry = kfmEntry; p.Folder = folder; p.Kfm = kfm; p.NifEntry = nif; p.Textures = textures;
             p.Data = md;
             var read = ReadClips(kfmEntry, folder, md, kfm, null, p.Live = NativePoses.On ? AnimBake.MakeLive(md, kfm.Root) : null);
-            if (p.Live is not { Refused: null }) NativeMeshes.Ahead(md);   // a body that plays in the engine has meshes of its own form
+            bool live = p.Live is { Refused: null };
+            if (!live) NativeMeshes.Ahead(md);   // a body that plays in the engine has meshes of its own form
+            ModelBuilder.ReadyShaders(md, plain: true, baked: live);   // a live body's materials are copies of the plain ones
             p.CompanionEntry = read.CompanionEntry; p.Companion = read.Companion;
             p.Clips = read.Clips;
             p.Free = read.Free; p.FreeReach = read.FreeReach;

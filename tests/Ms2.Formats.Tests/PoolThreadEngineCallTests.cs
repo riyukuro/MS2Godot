@@ -212,7 +212,8 @@ public class PoolThreadEngineCallTests
             "an effect file's parts ahead of its preload steps: EffectTable.Get (Ms2.Formats under its own lock, no engine)"),
         new("net/EffectPreload.cs", "Task.Run(() => ParseScenes(f))", null,
             "an effect file's new scenes ahead of its preload steps: CombatLayer.ParseScene (PackSet, NifFile, EffectScene: no " +
-            "engine; its warning goes through EngineCalls) and ModelBuilder.FindQuiet (PackSet lookups, no warning)"),
+            "engine; its warning goes through EngineCalls) and ModelBuilder.FindQuiet (PackSet lookups, no warning); the shaders " +
+            "(EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/EffectPreload.cs", "Task.Run(() => DecodeTextures(f))", null,
             "an effect file's texture pixels ahead of its preload steps: ModelBuilder.DecodeOffThread reads the entry, then builds " +
             "and loads the Image under EngineCalls.Gate while the quit has not closed it (its warning goes through EngineCalls); a " +
@@ -264,7 +265,8 @@ public class PoolThreadEngineCallTests
             "ModelData from PackSet reads (ModelBuilder.ReadModelOff, Ms2.Formats, no engine; the load warnings are kept in the " +
             "model and pushed by the main thread in its first Take) and ModelBuilder.FindQuiet (PackSet lookups, no warning), the " +
             "worn items' effect files and nifs (EffectTable, EffectNif.ReadOff) and the ridden mount's files (Mount.ReadOff), read " +
-            "the same way; the main thread only reads a model after the task ends"),
+            "the same way; the main thread only reads a model after the task ends; the engine meshes (NativeMeshes.Ahead) and shaders " +
+            "(ModelBuilder.ReadyShaders, EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/EquipApplier.Prep.cs", "Task.Run(read)", null,
             "the item table files of entering players' gear ahead of the models' list, each file once for every prep that needs it: " +
             "PackSet lookups, and the itemdata and itemmodel files parsed into a result of the read's own (ReadItems, ReadItem, " +
@@ -278,7 +280,8 @@ public class PoolThreadEngineCallTests
         new("net/NpcLayer.Prep.cs", "Task.Run(() => ReadModel(p))", null,
             "a field npc's model ahead of its prep step or spawn: KfmFile, NifFile and ModelData from PackSet reads (Ms2.Formats, " +
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
-            "lookups, no warning); the layer's kfm index is only read after its constructor"),
+            "lookups, no warning); the layer's kfm index is only read after its constructor; the engine meshes (NativeMeshes.Ahead) and " +
+            "shaders (ModelBuilder.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p))", null,
             "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
             "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +

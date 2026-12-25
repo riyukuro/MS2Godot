@@ -39,7 +39,7 @@ public static partial class EffectNif
         if (!builder.TextureArchives.Contains(EffectArchive)) builder.TextureArchives = builder.TextureArchives.Append(EffectArchive).ToArray();
     }
 
-    /// <summary>The entry read and parsed as <see cref="Build"/> does (no engine call: a worker runs it).</summary>
+    /// <summary>The entry read and parsed as <see cref="Build"/> does, its shaders translated (a worker runs it).</summary>
     public static Ahead ReadOff(ModelBuilder builder, PackSet packs, string entry)
     {
         var nif = GlowWeights.Load(builder.Spec, packs, EffectArchive, entry);
@@ -65,6 +65,8 @@ public static partial class EffectNif
         Find(ModelBuilder.EffectDir(entry));      // the model's names by the effect texture lookup (ModelBuilder.BuildEffect)
         if (a.Particles.Scene != null) Net.EffectPreload.TextureNames(a.Particles.Scene, names);
         Find(null);                               // the systems' by the builder's order (EffectInstance)
+        ModelBuilder.ReadyShaders(md, plain: true, baked: false);
+        Net.EffectInstance.ReadyShaders(a.Particles.Scene);
         return a;
     }
 

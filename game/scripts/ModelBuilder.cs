@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
@@ -976,6 +977,24 @@ public sealed class ModelBuilder
     /// <summary>The offset targets an effect mesh's morph can carry: one per custom array (CUSTOM0-3).</summary>
     public const int EffectMorphTargets = 4;
 
+    /// <summary>The vertex format of the surface <see cref="BuildMesh"/> makes of <paramref name="m"/> in the character and effect
+    /// forms (no instance colour), without making it: what a pipeline is compiled for (<see cref="ShaderStore.Draws"/>).
+    /// <paramref name="bones"/>: with its joints and weights, which only a shader that reads them asks for (<see cref="BakedForm"/>;
+    /// the skeleton's skinning is done before the draw).</summary>
+    internal static ulong FormOf(ModelMesh m, bool uv2, bool vertexColor = false, int effectMorphs = 0, bool bones = false)
+    {
+        const ulong version = (ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion;
+        ulong f = version | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatTangent | Mesh.ArrayFormat.FormatIndex);
+        if (m.HasNormals) f |= (ulong)Mesh.ArrayFormat.FormatNormal;
+        if (m.HasUvs) f |= (ulong)Mesh.ArrayFormat.FormatTexUV;
+        if (uv2 && m.HasUvs1) f |= (ulong)Mesh.ArrayFormat.FormatTexUV2;
+        if ((vertexColor || m.VertexColors.Any) && m.HasColors) f |= (ulong)Mesh.ArrayFormat.FormatColor;
+        for (int t = 0; t < effectMorphs && t < EffectMorphTargets; t++)
+            f |= (ulong)Mesh.ArrayFormat.FormatCustom0 << t | (ulong)Mesh.ArrayCustomFormat.RgbFloat << CustomShift[t];
+        if (bones) f |= (ulong)(Mesh.ArrayFormat.FormatBones | Mesh.ArrayFormat.FormatWeights);
+        return f;
+    }
+
     static readonly int[] CustomShift =
     {
         (int)Mesh.ArrayFormat.FormatCustom0Shift, (int)Mesh.ArrayFormat.FormatCustom1Shift,
@@ -1216,8 +1235,10 @@ public sealed class ModelBuilder
     }
 
     static string glowCode;
-    static readonly Dictionary<string, Shader> glowShaders = new();
-    static readonly Dictionary<Shader, string> glowDefines = new();
+    static readonly ShaderStore glowShaders = new();
+    static readonly ConcurrentDictionary<Shader, string> glowDefines = new();
+    // the shader of each define text as it was asked for (glowShaders has one per set of defines)
+    static readonly ConcurrentDictionary<string, Shader> glowForms = new(StringComparer.Ordinal);
 
     /// <summary>The glow shader with the mesh's cull define (CullDefine): the glow pass culls as the colour pass does; and the
     /// BLEND form (with ZWRITE for the z write bit) for a blended mesh.</summary>
@@ -1227,19 +1248,20 @@ public sealed class ModelBuilder
 
     static Shader GlowVariantOf(string defines)
     {
-        if (glowShaders.TryGetValue(defines, out var sh)) return sh;
+        if (glowForms.TryGetValue(defines, out var sh)) return sh;
         // one shader a define set, whatever order its forms were added in (the SEQ_UV form of a fade form is the fade form of
         // the SEQ_UV form), so a form the load warmed is the one a later use reaches
         var lines = defines.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Array.Sort(lines, StringComparer.Ordinal);
         var canon = lines.Length == 0 ? "" : string.Join('\n', lines) + "\n";
-        if (canon != defines && glowShaders.TryGetValue(canon, out sh)) { glowShaders[defines] = sh; return sh; }
-        defines = canon;
-        glowCode ??= GD.Load<Shader>("res://shaders/field_glow.gdshader").Code;
-        int nl = glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1;
-        glowShaders[defines] = sh = new Shader { Code = defines.Length == 0 ? glowCode : glowCode.Insert(nl, defines) };
-        glowDefines[sh] = defines;
-        return sh;
+        return glowForms[defines] = glowShaders.Of(canon, canon, static defines =>
+        {
+            glowCode ??= GD.Load<Shader>("res://shaders/field_glow.gdshader").Code;
+            int nl = glowCode.IndexOf('\n', glowCode.IndexOf("shader_type")) + 1;
+            var made = new Shader { Code = defines.Length == 0 ? glowCode : glowCode.Insert(nl, defines) };
+            glowDefines[made] = defines;
+            return made;
+        });
     }
 
     // the maps field_uv transforms, in its map order
@@ -1940,7 +1962,7 @@ public sealed class ModelBuilder
 
     static Shader characterShader;
     static string characterCode;
-    static readonly Dictionary<string, Shader> characterShaders = new();
+    static readonly ShaderStore characterShaders = new();
 
     /// <summary>The render modes and defines of a character mesh's shader form. Blended meshes (ModelMesh.Blend) blend as the
     /// D3D state the NiAlphaProperty factors give (NiDX9RenderState::ApplyAlpha, NiDX9RenderState.cpp:450-464): SRCALPHA /
@@ -2111,11 +2133,12 @@ public sealed class ModelBuilder
     {
         characterShader ??= GD.Load<Shader>("res://shaders/character_lit.gdshader");
         if (modes == "cull_back" && defines.Length == 0) return characterShader;
-        var key = defines + modes;
-        if (characterShaders.TryGetValue(key, out var sh)) return sh;
-        characterCode ??= characterShader.Code;
-        characterForms[sh = new Shader { Code = CharacterCode(characterCode, modes, defines) }] = (modes, defines);
-        return characterShaders[key] = sh;
+        return characterShaders.Of(defines + modes, (modes, defines), static form =>
+        {
+            var made = new Shader { Code = CharacterCode(characterCode ??= characterShader.Code, form.modes, form.defines) };
+            characterForms[made] = form;
+            return made;
+        });
     }
 
     /// <summary>The character shader's <paramref name="source"/> in a form: its render mode line replaced by
@@ -2129,7 +2152,7 @@ public sealed class ModelBuilder
         return source.Replace(opaque, $"render_mode {modes};").Insert(nl, defines);
     }
 
-    static readonly Dictionary<Shader, (string Modes, string Defines)> characterForms = new();
+    static readonly ConcurrentDictionary<Shader, (string Modes, string Defines)> characterForms = new();
 
     /// <summary>The define of the shaders' INSTANCE_PARAMS form, the only one that declares their instance uniforms.</summary>
     internal const string InstanceParamsDefine = "#define INSTANCE_PARAMS\n";
@@ -2171,7 +2194,7 @@ public sealed class ModelBuilder
     }
 
     // a fade's start asks for the form of the twin's shader: one lookup, no define strings made then
-    static readonly Dictionary<(Shader, bool), Shader> glowFadeForms = new();
+    static readonly ConcurrentDictionary<(Shader, bool), Shader> glowFadeForms = new();
 
     /// <summary>The define of the shaders' SEQ_UV form (ActorSeqEffects): per-instance KF texture transform rows in fragment().</summary>
     internal const string SeqUvDefine = "#define SEQ_UV\n";
@@ -2366,7 +2389,7 @@ public sealed class ModelBuilder
     /// <summary>Notes a material made in an instance form: at its use (<paramref name="atUse"/>), or by the build.</summary>
     internal static void InstanceMaterialMade(Shader form, bool atUse)
     {
-        if (form == null || !instanceMade.Add(form) || !atUse) return;
+        if (form == null || !instanceMade.Add(form) || !atUse || ShaderStore.IsReady(form)) return;
         ColdInstanceForms++;
         if (FrameProbe.Enabled) GD.Print($"instance form compiled at use: {FormName(form)}");
     }
@@ -2433,10 +2456,9 @@ public sealed class ModelBuilder
         // SetNodeAlpha (NodeFade) turns blending on with the mesh's own NiAlphaProperty factors (SRCALPHA / INVSRCALPHA without
         // one, alphaanimation.cpp:478-545) and skips a material with an NiAlphaController of any kind (HasAlphaControllerProperty
         // :412, used at :497: a controller a kf sequence drives too) and a node flagged 0x400 (IS_PARTICLE_SYSTEM, FUN_14098dfc0 :392-395)
-        if (m.AlphaAnim == null && !m.HasAlphaController && (m.Flags & 0x400) == 0 && mi.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial own && IsCharacterShader(own.Shader))
+        if (Fades(m) && mi.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial own && IsCharacterShader(own.Shader))
         {
-            var fade = m.Blend != BlendForm.Opaque ? own.Shader
-                : CharacterShaderOf(CharacterForm(m, m.BlendDst == 0 ? (m.BlendSrc == 0 ? BlendForm.AddUnweighted : BlendForm.Add) : BlendForm.Mix));
+            var fade = FadeForm(m, own.Shader);
             // the swapped form is the instance form (node_alpha, InstanceForm); a blended mesh takes it when its fade starts
             mi.SetMeta(NodeFade.Meta, InstanceForm(fade));
             WantInstanceForm(fade);
@@ -2491,8 +2513,86 @@ public sealed class ModelBuilder
 
     static string CullMode(ModelMesh m) => Net.EffectInstance.CullMode(m.Cull);
 
+    // whether SetNodeAlpha (NodeFade) sets a mesh, and the form it blends in, of a mesh drawn with own (Attached)
+    static bool Fades(ModelMesh m) => m.AlphaAnim == null && !m.HasAlphaController && (m.Flags & 0x400) == 0;
+    static Shader FadeForm(ModelMesh m, Shader own) => m.Blend != BlendForm.Opaque ? own
+        : CharacterShaderOf(CharacterForm(m, m.BlendDst == 0 ? (m.BlendSrc == 0 ? BlendForm.AddUnweighted : BlendForm.Add) : BlendForm.Mix));
+
+    /// <summary>
+    /// On the worker that read <paramref name="md"/>: the shaders its meshes will draw with, translated
+    /// (<see cref="ShaderStore.Ready"/>), so that the main thread's materials take them at no cost: each mesh's own form, its
+    /// glow pass twin's and its shadow caster's as <see cref="Build(ModelData, string)"/> and <see cref="Attached"/> give them, then the
+    /// forms of a fade and of a sequence's texture transform.
+    /// </summary>
+    /// <param name="plain">the forms posed by a skeleton</param>
+    /// <param name="baked">the forms posed from a pose texture (<see cref="BakedForm"/>)</param>
+    internal static void ReadyShaders(ModelData md, bool plain, bool baked)
+    {
+        // what draws first, then what may draw later: the body waits for the first alone
+        var draws = ReadyShaders(md, plain, baked, late: false);
+        if (draws == null) return;
+        ReadyDraws(draws);
+        System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, late: true)));
+    }
+
+    /// <summary><see cref="ShaderStore.Draws"/> as engine work of a worker.</summary>
+    internal static void ReadyDraws(List<(Shader, ulong)> draws)
+    {
+        if (draws == null || draws.Count == 0 || !EngineCalls.Enter()) return;
+        try { ShaderStore.Draws(draws); }
+        finally { EngineCalls.Leave(); }
+    }
+
+    // the forms translated, with the vertex formats they draw; null when the quit has begun
+    static List<(Shader, ulong)> ReadyShaders(ModelData md, bool plain, bool baked, bool late)
+    {
+        if (!EngineCalls.Enter()) return null;
+        var draws = new List<(Shader, ulong)>();
+        try
+        {
+            foreach (var m in md.Meshes)
+            {
+                if (m.Shimmer || m.Lines) continue;
+                bool uv2 = DetailOnUv2(m);
+                void One(Shader s, bool bones)
+                {
+                    if (s == null) return;
+                    ShaderStore.Ready(s);
+                    var draw = (s, FormOf(m, uv2, bones: bones));
+                    if (!draws.Contains(draw)) draws.Add(draw);
+                }
+                void Ready(Shader s)
+                {
+                    if (s == null) return;
+                    if (plain) One(s, false);
+                    if (baked) One(BakedForm(s), true);
+                }
+                bool seqDriven = m.HasAlphaController || HasSeqFlip(m);
+                var own = CharacterShader(m);
+                if (seqDriven) own = InstanceForm(own);
+                var glow = HasGlowTwin(m) ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, NightGlowTwin(m)) : null;
+                if (!late)
+                {
+                    Ready(own);
+                    Ready(glow);
+                    if (m.Blend != BlendForm.Opaque && ShadowCullingKeeps(m)) Ready(CharacterShaderOf(CullMode(m), ""));
+                    continue;
+                }
+                if (Fades(m))
+                {
+                    Ready(InstanceForm(FadeForm(m, own)));
+                    if (glow != null && plain) One(GlowFadeForm(glow, m.ZWrite), false);
+                    if (glow != null && baked) One(GlowFadeForm(BakedForm(glow), m.ZWrite), true);
+                }
+                if (m.HasSeqUv) { Ready(SeqUvForm(own)); Ready(SeqUvForm(glow)); }
+            }
+        }
+        finally { EngineCalls.Leave(); }
+        return draws;
+    }
+
     /// <summary>Whether <paramref name="s"/> is the character shader or one of its blended forms.</summary>
-    internal static bool IsCharacterShader(Shader s) => s != null && (s == characterShader || characterShaders.ContainsValue(s));
+    internal static bool IsCharacterShader(Shader s) => s != null && (s == characterShader || characterForms.ContainsKey(s));
 
     // the material's OverrideColor0..2 (the shaders' defaults are the attributes' own: red, green, blue)
     static void SetDyeColors(ShaderMaterial sm, ModelMesh m)

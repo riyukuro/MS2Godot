@@ -17,6 +17,10 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class EquipApplier
 {
+    /// <summary>The dressed bodies move onto a pose texture (RemoteBakes), so the worn models' shaders are made ready in those
+    /// forms too.</summary>
+    internal bool ForBakes;
+
     /// <summary>A read or decode the preps not yet taken share (main thread, but for the worker's fields).</summary>
     internal abstract class GearShared
     {
@@ -381,7 +385,7 @@ public sealed partial class EquipApplier
     }
 
     /// <summary>The worker's models: each kfm read for its nif, each nif read and parsed as <see cref="Nif"/> reads it, and
-    /// the texture files their meshes name looked up (no engine call). A model every prep let go meanwhile is skipped.</summary>
+    /// the texture files their meshes name looked up; their shaders are translated here too (ModelBuilder.ReadyShaders). A model every prep let go meanwhile is skipped.</summary>
     void ReadGear(List<GearModel> batch)
     {
 #if MS2_TESTHOOKS
@@ -459,6 +463,7 @@ public sealed partial class EquipApplier
                 if (t.Dropped) img.Dispose();
                 else t.Img = img;
             }
+                ModelBuilder.ReadyShaders(m.Data, plain: true, baked: ForBakes);
         }
     }
 

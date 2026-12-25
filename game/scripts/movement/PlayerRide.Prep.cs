@@ -47,8 +47,8 @@ public sealed partial class Mount
 
     static string ModelKey(string archive, string kfmEntry, string nifEntry) => "mount:" + archive.ToLowerInvariant() + "/" + (kfmEntry ?? nifEntry);
 
-    /// <summary>The row's model files read and parsed as <see cref="Load"/> does, with the first sequences (no engine call: a
-    /// worker runs it). Throws what the load would.</summary>
+    /// <summary>The row's model files read and parsed as <see cref="Load"/> does, with the first sequences, its shaders translated
+    /// (a worker runs it). Throws what the load would.</summary>
     public static Ahead ReadOff(ModelBuilder mb, PackSet packs, IReadOnlyDictionary<string, string> actions, int rideId, int gender)
     {
         var (archive, kfmEntry, nifEntry) = FilesOf(packs, RideData.Load(packs, rideId), gender);
@@ -56,6 +56,7 @@ public sealed partial class Mount
         var kfm = kfmEntry == null ? null : KfmFile.Load(packs, archive, kfmEntry);
         var md = mb.ReadModelOff(archive, kfm == null ? nifEntry : KfmNif(kfmEntry, kfm), a.Warnings);
         NativeMeshes.Ahead(md);
+        ModelBuilder.ReadyShaders(md, plain: true, baked: false);
         a.Model = new Model { Spec = mb.Spec, Kfm = kfm, Md = md };
         if (kfm != null)
         {
