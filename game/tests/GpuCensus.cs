@@ -31,7 +31,7 @@
 //   MS2_CENSUS_MSAA=2|4|8         the root viewport's multisampling (with MS2_SCREEN_AA the screen aa pass too): the FSR interaction shots
 //   MS2_CENSUS_PASSES=outline,glow  boxes in front of the PC drawn through the field's outline mask and glow target (a same-camera
 //                                 look at those passes under the FSR 3D scale: the effect widths stay the same in window pixels)
-//   MS2_CENSUS_BAKE_CHECK=1       the baked remotes' bones against their clips sampled at the AnimationPlayer's time (census-bake-check; FAIL and exit 1 on too few frames, a frame over the tolerance or a swap over 8 ms)
+//   MS2_CENSUS_BAKE_CHECK=1       the posed players' bones against their clips sampled at the AnimationPlayer's time (census-bake-check; FAIL and exit 1 on too few frames, a frame over the tolerance or a swap over 8 ms)
 //   MS2_CENSUS_HITS=n             n hits a frame by the PC on the npcs in turn, through the hud's damage text
 //   MS2_CENSUS_HIT_GRADE=g        their grade (default 1, critical; 0 normal)
 //                                 (DamageText.OnNpc, as a skill damage record shows them); the summary adds the hits' own
@@ -466,7 +466,7 @@ public sealed partial class GpuCensus : Node
             t0 = ThreadTimes.Read();
             glue = new GlueProbe();
             chainRuns = Look.ChainSwing.Runs; chainTicks = Look.ChainSwing.Ticks; chainBytes = Look.ChainSwing.Bytes;
-            // the bake's own frame time over the measured frames only (its swaps ran in the warm-up)
+            // the engine's own frame time over the measured frames only (its swaps ran in the warm-up)
             RemotePoses.ProcessMs = RemotePoses.MaxProcessMs = 0; RemotePoses.ProcessFrames = 0;
             RemotePoses.ResetCheck();
             if (remotes != null)

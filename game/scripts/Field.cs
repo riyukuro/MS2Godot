@@ -86,7 +86,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     RtAmbientOcclusion rtAo;
     // the night sky visibility (SkySight): the casters gathered by the build on a cycle field, then the bake over them
     RtCasterSet skyCasters;
-    Func<string, Image> skyDecode;   // the cutout base maps' pixels the bake alpha tests, on its worker
+    Func<string, Image> skyDecode;   // the cutout base maps' pixels the engine alpha tests, on its worker
     SkySight skySight;
     bool skyIn;
     bool rtSunTraced;   // the build left the static casters' map rows to the ray traced sun shadow
@@ -1533,7 +1533,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         player = Player.Create(visual, anim, FaceGrids);
         var own = player;
         Look.PlayerLook.SetWindStill(visual, () => own.State == Player.MoveState.Crawl);   // the cape wind skips a crawler (GetCurStateId 3)
-        // the other players' bodies draw the local player's shader forms in their BAKED_SKIN form once on the bake
+        // the other players' bodies draw the local player's shader forms in their BAKED_SKIN form once on the engine's poses
         // (RemotePoses): marked here, compiled with the load (WarmInstanceForms), not in the first body's move onto it
         if (Settings.NativePlayerPoses) AnimBake.WantForms(visual);
         player.Gender = bodyDir == "male" ? 0 : 1;

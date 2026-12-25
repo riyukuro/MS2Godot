@@ -30,7 +30,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         public readonly Ms2.Ui.Skills.SurvivalSkins Skins = new();
         /// <summary>Which of its SkillUse packets insert a no-sequence cast-start effect (one per cast on a server that sends each twice).</summary>
         public Ms2.Ui.Skills.CastStartEchoGate CastStartEcho;
-        /// <summary>The body on the baked pose route (<see cref="RemotePoses"/>) and the face texture it takes off and puts
+        /// <summary>The body on the posed route (<see cref="RemotePoses"/>) and the face texture it takes off and puts
         /// back around a move between the routes.</summary>
         public RemotePoses.Slot Baked;
         public Look.FaceTexture FaceTex;
@@ -194,7 +194,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     readonly Dictionary<byte, (ModelData md, ActionAnims anims, AnimationLibrary lib)> bodies = new();
     /// <summary>The bodies' meshes, one set per gender whatever the number of players.</summary>
     readonly Dictionary<byte, BuilderMeshes> bodyMeshes = new();
-    /// <summary>The other players' baked pose route (null with it off).</summary>
+    /// <summary>The other players' posed route (null with it off).</summary>
     readonly RemotePoses poses;
     public RemotePoses Poses => poses;
 #if MS2_TESTHOOKS
@@ -1523,7 +1523,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     {
         var st = r.Pc.States;
         // vfunc_15 allows the hands, vfunc_16 forces them (StateHold unless it holds a PC on its ridee, m_bRiding)
-        // a change moves the weapons to other bones: a baked body sets its attachments from the bones it read at the swap
+        // a change moves the weapons to other bones: a posed body sets its attachments from the bones it read at the swap
         bool riding = st.Cur == RemotePcStates.StateHold && st.HoldRiding;
         if (r.Weapons?.SetState(r.InBattle, Ms2.Ui.Items.WeaponStance.StateHoldsWeapons(st.Cur, st.Sub, st.WalkRun, riding),
             stateForces: Ms2.Ui.Items.WeaponStance.StateForces(st.Cur, riding), inCubeMode: r.Cube.InCubeMode) == true)
@@ -1788,7 +1788,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         }, StopKeptEffect, () => KeptEffectScope);
         pc.FaceEffects = faceFx.Host;
         SetRemoteFace(r);
-        // the baked pose route (RemotePoses): the body moves onto it at its first quiet moment
+        // the posed route (RemotePoses): the body moves onto it at its first quiet moment
         r.Baked = pc.Baked = poses?.Add(pc, visual, gender, r.FaceTex);
         pc.NameTagOffset = v => tags.SetExtraOffset(root, v);
         pc.HpBarOffset = v => bars.SetExtraOffset(root, v);

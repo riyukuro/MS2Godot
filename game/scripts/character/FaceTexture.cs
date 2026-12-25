@@ -125,7 +125,7 @@ public sealed class FaceTexture : IFaceTexture
     string shownName, shownBase, shownCtrl;    // the last Show's frame (Restore)
 
     /// <summary>
-    /// Before the body's materials are replaced (a body moved to the baked route, AnimBake.Apply): the layer comes off (the
+    /// Before the body's materials are replaced (a body moved to the posed route, AnimBake.Apply): the layer comes off (the
     /// mesh's material before it is put back, for the replacement to take) and is forgotten, with the mesh found.
     /// <see cref="Restore"/> puts the frame shown on again on the new materials.
     /// </summary>

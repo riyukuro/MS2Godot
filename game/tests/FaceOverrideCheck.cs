@@ -157,7 +157,7 @@ public partial class FaceOverrideCheck : Node
         ft.Stop(); Expect(o, "frame end", "freeze");
         Off(a); Expect(o, "override end", "equip");
         Done();
-        // Release/Restore (a body moved to the baked route) while the frame is under the override
+        // Release/Restore (a body moved to the posed route) while the frame is under the override
         Build(); o = "override, frame, release, restore, override end, frame end";
         a = On(); ft.Show("face", "", ""); ft.Release(); ft.Restore(); Expect(o, "restored under", "freeze");
         Off(a); Expect(o, "override end", "frame");

@@ -249,7 +249,7 @@ public sealed class ModelBuilder
         return anim;
     }
 
-    // bake-form: begin
+    // posed-form: begin
     public static Transform3D ToGodot(Xform x)
     {
         var r = x.R;
@@ -261,7 +261,7 @@ public sealed class ModelBuilder
     }
 
     static Quaternion ToGodot(Quat q) => new Quaternion((float)q.X, (float)q.Y, (float)q.Z, (float)q.W).Normalized();
-    // bake-form: end
+    // posed-form: end
 
     public ModelData LoadModel(string entry) => LoadModel(ModelArchive, entry);
 
@@ -647,7 +647,7 @@ public sealed class ModelBuilder
         return skin;
     }
 
-    // bake-form: begin
+    // posed-form: begin
     /// <summary>The number of binds <see cref="SkinOf"/> gives a skinned mesh: its weighted bones, or every bone without a joint map.</summary>
     public static int SkinBindCount(ModelData md, ModelMesh m) => JointMap(m)?.Used.Length ?? md.Bones.Count;
 
@@ -661,7 +661,7 @@ public sealed class ModelBuilder
     public static Transform3D BindOf(ModelData md, ModelMesh m, int i) =>
         m.SkinBinds != null && m.SkinBinds.TryGetValue(i, out var bind) ? ToGodot(bind)
             : md.Bones[i].World.S == 0 ? Transform3D.Identity : ToGodot(md.Bones[i].World).AffineInverse();
-    // bake-form: end
+    // posed-form: end
 
     /// <summary>Root (Y-up) -> Model (file Z-up, scene root transform) -> Skeleton + meshes; AnimationPlayer under Model.</summary>
     public Node3D Build(ModelData md, string name)
@@ -2201,7 +2201,7 @@ public sealed class ModelBuilder
     /// <summary>The form a fading mesh's glow twin draws in (NodeFade): the BLEND form of its glow shader (SetNodeAlpha turns
     /// the NiAlphaProperty's blending on, alphaanimation.cpp:524-541, and the glow swap keeps that property), with ZWRITE when
     /// the mesh writes depth, in the INSTANCE_PARAMS form (node_alpha); null for a shader that is no glow form. The form is
-    /// made from the shader the twin draws when the fade starts, so it keeps that shader's other defines: a baked body's
+    /// made from the shader the twin draws when the fade starts, so it keeps that shader's other defines: a posed body's
     /// BAKED_SKIN (AnimBake, RemotePoses), a KF texture transform's SEQ_UV (ActorSeqEffects).</summary>
     internal static Shader GlowFadeForm(Shader glow, bool zwrite)
     {
@@ -2237,7 +2237,7 @@ public sealed class ModelBuilder
         && (characterForms.TryGetValue(s, out var f) && f.Defines.Contains(SeqUvDefine, StringComparison.Ordinal)
             || glowDefines.TryGetValue(s, out var g) && g.Contains(SeqUvDefine, StringComparison.Ordinal));
 
-    /// <summary>The define of the shaders' BAKED_SKIN form (AnimBake): the vertex is posed from a baked pose texture.</summary>
+    /// <summary>The define of the shaders' BAKED_SKIN form (AnimBake): the vertex is posed from the pose texture.</summary>
     internal const string BakedSkinDefine = "#define BAKED_SKIN\n";
 
     /// <summary>The BAKED_SKIN form of a character or glow shader form (also its INSTANCE_PARAMS form: the clip state is per
@@ -2335,13 +2335,13 @@ public sealed class ModelBuilder
             made++;
         }
         instancePending.Clear();
-        // the BAKED_SKIN forms of the npc bodies built on the baked route or waiting for their bake (also instance forms)
+        // the BAKED_SKIN forms of the npc bodies built on the posed route or waiting for their model (also instance forms)
         for (int i = 0; i < bakedPending.Count; i++)
         {
             if (!instanceMade.Add(bakedPending[i])) continue;
             instanceWarm.Add(new ShaderMaterial { Shader = bakedPending[i] });
-            // and its uniform names, which a copy of a baked material asks (the face layer's, FaceTexture.Show): the first
-            // ask waits on the renderer, 36 ms in the first other player's move onto the bake with no warm
+            // and its uniform names, which a copy of a posed material asks (the face layer's, FaceTexture.Show): the first
+            // ask waits on the renderer, 36 ms in the first other player's move onto the engine's poses with no warm
             MaterialCopy.UniformNames(bakedPending[i]);
             made++;
         }
@@ -2394,7 +2394,7 @@ public sealed class ModelBuilder
     }
 
     /// <summary>Marks the BAKED_SKIN form of <paramref name="form"/> (<see cref="BakedForm"/>: a mesh of a body that takes or
-    /// will take the baked route) to be warmed by the next <see cref="WarmInstanceForms"/>, so the bake's materials
+    /// will take the posed route) to be warmed by the next <see cref="WarmInstanceForms"/>, so the engine's materials
     /// (<see cref="AnimBake.BakedCopy"/>) do not compile it in the frame the body moves over.</summary>
     internal static void WantBakedForm(Shader form)
     {
@@ -3145,7 +3145,7 @@ public sealed class ModelBuilder
 
     /// <summary>Samples a KF sequence into a Godot animation on the model's skeleton bones, and the material
     /// alpha it drives (<see cref="KfAnimation.MaterialAlpha"/>) as a value track on each mesh of that name.
-    /// <paramref name="bones"/> false: the alpha tracks only, no bone is sampled (a baked body: the bake draws the pose).
+    /// <paramref name="bones"/> false: the alpha tracks only, no bone is sampled (a posed body: the engine draws the pose).
     /// The clip runs by the kf's cycle type (<see cref="ClipCache.LoopMode"/>), set here and never written again.</summary>
     public static Animation BuildAnimation(KfAnimation kf, ModelData md, double fps = 30.0, bool bones = true)
     {
@@ -3189,7 +3189,7 @@ public sealed class ModelBuilder
         return anim;
     }
 
-    // bake-form: begin
+    // posed-form: begin
     /// <summary>The frames <see cref="BuildAnimation"/> samples a sequence at: every 1/fps over its duration, both ends included.</summary>
     public static int FrameCount(KfAnimation kf, double fps = 30.0) => Math.Max(2, (int)Math.Round(kf.Duration * fps) + 1);
 
@@ -3253,7 +3253,7 @@ public sealed class ModelBuilder
         }
         return new ChannelKeys(pos, rot, scale);
     }
-    // bake-form: end
+    // posed-form: end
 
     /// <summary>Every frame's sample bit-equal to the first: the track then holds one key, which the mixer samples as that
     /// value at every time, so the pose is the same and the per-frame key search over a whole clip of copies is gone.</summary>

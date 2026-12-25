@@ -29,8 +29,8 @@ namespace Ms2Godot.Tests;
 /// - Reapply with the item unchanged puts the look on or takes it off (the item's look came or went); a rebuilt slot takes
 ///   the new item's look; a body dressed again (Apply: field change, relog, revive, a new FieldAddUser) starts clean, and a
 ///   late load for a key nobody wears any more, or for a freed body, does nothing.
-/// - Another player on the baked pose route (RemotePoses): a look that lands while the body is baked is still drawn after
-///   the body leaves the bake (Unbake puts back the materials saved at the swap) and after the next swap onto it.
+/// - Another player on the posed route (RemotePoses): a look that lands while the engine poses the body is still drawn after
+///   the body leaves the engine (Unbake puts back the materials saved at the swap) and after the next swap onto it.
 /// - The game path: the look file in the item download folder is read through ProfileImageService.Looks and lands on the
 ///   worn item after Looks.Ready.
 /// Quits with 0 when all hold, else 1.
@@ -288,8 +288,8 @@ public partial class EquipUgcLookCheck : Node3D
         Expect(CheckMeshes(applier.UgcMeshesOf(w3, topSlot), null, lookTex) == null, "a late load for a freed body drew on another one");
         w1.Free(); w2.Free(); w3.Free(); w4.Free();
 
-        // 6. another player on the baked pose route (RemotePoses): a look that lands while the body is baked must survive the
-        //    body leaving the bake (Unbake puts back the materials it saved at the swap) and the next swap onto it
+        // 6. another player on the posed route (RemotePoses): a look that lands while the engine poses the body must survive the
+        //    body leaving the engine (Unbake puts back the materials it saved at the swap) and the next swap onto it
         await BakedRemote(packs, mb, ids, SlotOf, items, lookTex, texA);
 
         // 7. the game path: the look file in the item download folder, read through ProfileImageService.Looks
@@ -375,7 +375,7 @@ public partial class EquipUgcLookCheck : Node3D
             u.Equips.Add(Worn(topId, 8501, EquipSlot.CL, key));
             layer.Tracker.Events.Enqueue(new UserAddedEvent(0, u, false));
 
-            // on the bake, quiet for a few frames, the look still not in
+            // on the engine's poses, quiet for a few frames, the look still not in
             int bakedFor = 0;
             ulong started = Time.GetTicksMsec();
             RemotePoses.Slot slot = null;
@@ -395,15 +395,15 @@ public partial class EquipUgcLookCheck : Node3D
             Expect(meshes.Count > 0, $"baked remote: item {topId} has no ucc meshes on the remote body");
             Expect(CheckMeshes(meshes, null, lookTex) == null, "baked remote: a look not loaded yet is drawn");
 
-            // the look lands while the body is baked
+            // the look lands while the engine poses the body
             cache[key] = tex;
             remote.UgcLookReady(key);
-            // it leaves the bake (a skill, an emote, a hit flash, a ride): the restored materials keep the look
+            // it leaves the engine (a skill, an emote, a hit flash, a ride): the restored materials keep the look
             slot.Unbake();
             Expect(!slot.Baked, "baked remote: Unbake left the body on the bake");
             if (CheckMeshes(meshes, tex, lookTex) is { } bad) Expect(false, $"baked remote: after leaving the bake: {bad}");
 
-            // the next swap onto the bake copies the materials as they are now: the look is on the baked ones too
+            // the next swap onto the engine's poses copies the materials as they are now: the look is on those too
             started = Time.GetTicksMsec();
             while (!slot.Baked && Time.GetTicksMsec() - started < 60_000) await Frames(1);
             if (!slot.Baked)

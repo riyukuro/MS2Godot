@@ -872,7 +872,7 @@ public sealed partial class EquipApplier
             if (n is BoneAttachment3D ba && ba.GetParent() is Skeleton3D s)
             {
                 int b = s.FindBone(ba.BoneName);
-                BakedPlayer.Pose(s);   // a baked body's skeleton holds the bake's pose only once posed
+                BakedPlayer.Pose(s);   // a posed body's skeleton holds the engine's pose only once posed
                 if (b >= 0) t = s.GetBoneGlobalPose(b) * t;
                 n = s;
                 continue;
@@ -938,7 +938,7 @@ public sealed partial class EquipApplier
             var skin = mi.Skin;
             var toSkel = InSkeleton(s, skel);
             var mats = new Transform3D[skin.GetBindCount()];
-            BakedPlayer.Pose(s);   // a baked body's skeleton holds the bake's pose only once posed
+            BakedPlayer.Pose(s);   // a posed body's skeleton holds the engine's pose only once posed
             for (int j = 0; j < mats.Length; j++) mats[j] = toSkel * BindPose(skin, s, j);
             var joints = ModelBuilder.JointMap(m)?.Compact ?? m.Joints;   // the skin's bind indices (ModelBuilder.BuildMesh)
             for (int v = 0; v < nv; v++)
@@ -1417,7 +1417,7 @@ public sealed partial class EquipApplier
             foreach (var part in look.Parts.Values)
             {
                 if (part.UgcMeshes is not { Count: > 0 } || UgcKeyOf(part.Item) != key) continue;
-                // another player on the baked pose route goes back to the skeleton before its materials change, as the
+                // another player on the posed route goes back to the skeleton before its materials change, as the
                 // effects that write them do (TextureOverrideEffect, ChaosLightEffect): Unbake would put back the materials
                 // saved at the swap, without the look, and the next swap would copy those
                 if (!left) { RemotePoses.Leave(visual); left = true; }

@@ -250,18 +250,18 @@ public partial class AlphaSort : Node
 /// skin bone order (NiSkinningMeshModifier::UpdateModelBounds, NiSkinningMeshModifier.cpp:1036-1056; NiBound::Merge),
 /// then placed by the mesh's transform (ModelMesh.BoneBoundsToRoot);</item>
 /// <item>skinned without it: the mesh's model bound at the mesh node (ModelMesh.BoundToRoot) under the skeleton;</item>
-/// <item>rigid: the model bound at the mesh's own world transform (NiBound::Update); on the baked route, where AnimBake.Apply
-/// takes a rigid mesh off its bone attachment and the bake moves its vertices, at the bone's pose times the mesh's transform
+/// <item>rigid: the model bound at the mesh's own world transform (NiBound::Update); on the posed route, where AnimBake.Apply
+/// takes a rigid mesh off its bone attachment and the engine moves its vertices, at the bone's pose times the mesh's transform
 /// under the attachment (<see cref="Rebox(MeshInstance3D, Skeleton3D, int, Transform3D)"/>), as the attachment put it.</item>
 /// </list>
 /// Godot sorts by |camera - AABB centre| - sorting_offset, so the offset is that distance minus the key (AlphaSort); the
-/// box is the instance's custom one when set (a baked mesh's bake bound, AnimBake.Apply, RemotePoses), else for a skinned mesh
+/// box is the instance's custom one when set (a posed mesh's bound, AnimBake.Apply, RemotePoses), else for a skinned mesh
 /// the box the skeleton's pose gives (<see cref="SkinBox"/>, MeshStorage::mesh_get_aabb), else its mesh's (<see cref="GodotBox"/>),
-/// read again when a bake sets or clears the custom one (<see cref="Rebox(MeshInstance3D)"/>).
+/// read again when a posed body sets or clears the custom one (<see cref="Rebox(MeshInstance3D)"/>).
 /// An opaque mesh is an alpha object only while SetNodeAlpha (alphaanimation.cpp:478-545) has turned its blending on: one
 /// NodeFade swaps into the blended form (ModelBuilder.Attached marks it) is kept aside at <see cref="Register"/> and sorted
 /// from the fade's start to its restore (<see cref="Join"/>, <see cref="Leave"/>), so the faded parts of a model get their
-/// own keys rather than Godot's tie (a baked model's parts share one box and offset 0: drawn in any order, with depth
+/// own keys rather than Godot's tie (a posed model's parts share one box and offset 0: drawn in any order, with depth
 /// written, they hid one another by turns).
 /// A worn item's mesh node transform is its own file's, under the body's skeleton.
 /// </summary>
@@ -277,11 +277,11 @@ public static class CharacterAlphaSort
         public int[] Bones;               // RECOMPUTE_BOUNDS: the skeleton bone of each skin bone, in skin bone order
         public Vector3[] BoneCenters;
         public float[] BoneRadii;
-        public int Bone = -1;             // a baked rigid mesh taken off its bone attachment: the bone the bake moves it with
+        public int Bone = -1;             // a posed rigid mesh taken off its bone attachment: the bone the engine moves it with
         public Transform3D Local;         // and its transform under that attachment
         public ModelMesh Model;           // skinned: the vertices of Godot's per-bind boxes (SkinBox)
         public Poses Poses;               // skinned or on a bone: the skeleton's poses read this frame, shared by its meshes
-        public Aabb Box;                  // the box Godot sorts by (GodotBox): read when listed and when a bake sets it (Rebox)
+        public Aabb Box;                  // the box Godot sorts by (GodotBox): read when listed and when a posed body sets it (Rebox)
         public SkinBox Skin;              // skinned with no custom box: Godot's box follows the pose (Box when null)
         public float Offset = float.NaN;  // the SortingOffset last written
         public bool Swapped;              // an opaque mesh NodeFade swaps: listed only while its fade is on
@@ -311,7 +311,7 @@ public static class CharacterAlphaSort
             if (Read[bone] != frame)
             {
                 // the skeleton of a body drawn without one is not posed each frame: the bone comes from the drawn pose at the clock,
-                // falling back to the skeleton's pose before the baked player has started a clip (BakedPlayer.Pose skips cur == null too)
+                // falling back to the skeleton's pose before the posed player has started a clip (BakedPlayer.Pose skips cur == null too)
                 if (bakedRead != frame) { baked = BakedPlayer.Of(Skel); bakedRead = frame; }
                 Pose[bone] = baked != null && baked.CanPoseBone(bone)
                     ? baked.BoneGlobal(bone, AnimClock.Now)
@@ -355,7 +355,7 @@ public static class CharacterAlphaSort
     internal static (MeshInstance3D node, Skeleton3D skel, int[] bones) At(int i) => (items[i].Node, items[i].Skel, items[i].Bones);
 
     /// <summary>The skeleton bones registered mesh <paramref name="i"/>'s Godot box reads (a skinned mesh's <see cref="SkinBox"/>;
-    /// null when its box does not follow the pose) and the bone a baked rigid mesh follows (-1 when none) (checks).</summary>
+    /// null when its box does not follow the pose) and the bone a posed rigid mesh follows (-1 when none) (checks).</summary>
     internal static (int[] boxBones, int bone) BoxOf(int i) => (items[i].Skin?.Bones, items[i].Bone);
 
     /// <summary>The box (in mesh space) the last <see cref="Update"/> took for registered mesh <paramref name="i"/>'s Godot sort
@@ -458,7 +458,7 @@ public static class CharacterAlphaSort
     }
 
     /// <summary>A listed skinned or bone-moved mesh's poses: its skeleton's, shared with the listed meshes of that skeleton.
-    /// Made again for a skeleton that is not the one cached (a bake moved a rigid mesh onto its skeleton).</summary>
+    /// Made again for a skeleton that is not the one cached (a posed body moved a rigid mesh onto its skeleton).</summary>
     static void SharePoses(Item it)
     {
         if (it.Skel == null) { it.Poses = null; return; }
@@ -600,7 +600,7 @@ public static class CharacterAlphaSort
         mi.SortingOffset = 0f;
     }
 
-    /// <summary>A bake has set or given back <paramref name="mi"/>'s custom box (AnimBake.Apply, RemotePoses): the box Godot
+    /// <summary>A posed body has set or given back <paramref name="mi"/>'s custom box (AnimBake.Apply, RemotePoses): the box Godot
     /// sorts it by is read again.</summary>
     public static void Rebox(MeshInstance3D mi)
     {
@@ -608,9 +608,9 @@ public static class CharacterAlphaSort
     }
 
     /// <summary>
-    /// <see cref="Rebox(MeshInstance3D)"/> for a rigid mesh AnimBake.Apply has taken off its bone attachment: the bake now moves
+    /// <see cref="Rebox(MeshInstance3D)"/> for a rigid mesh AnimBake.Apply has taken off its bone attachment: the engine now moves
     /// its vertices by <paramref name="bone"/> of <paramref name="skel"/> times <paramref name="local"/> (its transform under
-    /// the attachment, the bake's entry for it), so its bound follows that bone rather than the plain node left in place.
+    /// the attachment, the engine's entry for it), so its bound follows that bone rather than the plain node left in place.
     /// </summary>
     public static void Rebox(MeshInstance3D mi, Skeleton3D skel, int bone, Transform3D local)
     {

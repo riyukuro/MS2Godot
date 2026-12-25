@@ -60,7 +60,7 @@ public partial class RemoteHitFxCheck : Node3D
     }
 
     /// <summary>Gives each player's record an AdditionalCliList of one buff with an invoke effect of event 1, just before the
-    /// records are read (a first run bakes the pc animations meanwhile).</summary>
+    /// records are read (workers read the players' sequences meanwhile).</summary>
     void InstallLists()
     {
         var users = (IDictionary)typeof(RemoteLayer).GetField("users", Private).GetValue(layer);

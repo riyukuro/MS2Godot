@@ -127,8 +127,8 @@ public partial class HudScene
     }
 
     /// <summary>
-    /// Whether the spawn's own work is done, so the remotes window starts: every player swapped onto the pose bake and no body
-    /// bake being made (<see cref="Net.RemotePoses.Settled"/>), and the effect files their casts queued built
+    /// Whether the spawn's own work is done, so the remotes window starts: every player swapped onto the engine's poses and no body
+    /// model being made (<see cref="Net.RemotePoses.Settled"/>), and the effect files their casts queued built
     /// (<see cref="Net.EffectPreload.Queued"/>, RemoteLayer.PrefetchCasts). Both run partly on workers: on a loaded machine
     /// they finished after a fixed 120 frames, and the window took all 20 swaps (objects 1215, jit 239 against 429 and 169)
     /// or the preload's last effects (2 effects kept until drawn, which a headless run never frees: nodes 180 against 155).
@@ -172,7 +172,7 @@ public partial class HudScene
             ["capped"] = Movement.ActionAnims.PrefetchCapped, ["skills_skipped"] = gateRemotes?.CastSkillsSkipped ?? 0,
             ["tab_skills"] = gateRemoteTabSkills,
         };
-        // the baked pose route (RemotePoses): players on it, swaps, refusals
+        // the posed route (RemotePoses): players on it, swaps, refusals
         if (gateRemotes?.Poses is { } bakes) o["pose_bake"] = bakes.Report();
     }
 
