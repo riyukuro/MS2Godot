@@ -42,6 +42,7 @@ public partial class RemoteEntryCostCheck
         var g = Group(10);
         int tables0 = EquipApplier.TableMainReads, gear0 = EquipApplier.GearMainReads, mounts0 = Mount.ModelsRead, forced0 = RemoteLayer.GearForcedTakes;
         int data0 = EquipApplier.ItemDataMainReads, mountsOff0 = Mount.ModelsReadOff, late0 = RemoteLayer.GearHoldTimeouts;
+        int morphs0 = EquipApplier.MorphMainMade, morphsOff0 = EquipApplier.MorphWorkerMade;
         mb.DecodedKeys = new();
         g.ForEach(Send);
         await Shown(g);
@@ -54,6 +55,10 @@ public partial class RemoteEntryCostCheck
             $"{Mount.ModelsReadOff - mountsOff0} mounts, {EquipApplier.GearFxReadOff} item effects; {RemoteLayer.GearHoldTimeouts - late0} preps past their time");
         Check(tables == 0 && data == 0 && gear == 0 && mounts == 0, $"main thread reads: {tables} item tables, {data} item data, {gear} gear models, {mounts} mounts (0 expected)");
         Check(Mount.ModelsReadOff > mountsOff0, "no mount was read by a worker");
+        // the hair and cap meshes at each player's own weights
+        int morphs = EquipApplier.MorphMainMade - morphs0, morphsOff = EquipApplier.MorphWorkerMade - morphsOff0;
+        GD.Print($"remote entry: {morphs} hair and cap morph meshes made on the main thread, {morphsOff} by workers");
+        Check(morphs == 0 && morphsOff > 0, $"{morphs} morph meshes made on the main thread (0 expected), {morphsOff} by workers (some expected)");
         var off = Signature();
         await Gone(g);
 

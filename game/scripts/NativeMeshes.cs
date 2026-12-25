@@ -180,6 +180,7 @@ public static unsafe class NativeMeshes
         if (!On) return;
         foreach (var m in md.Meshes)
         {
+            if (m.Geometry == null) { ModelBuilder.MeshAhead(m); continue; }   // one with a morph, whose arrays are read here
             if (m.Geometry is not Held { Made: null } h || m.Shimmer || m.Lines) continue;
             if (!EngineCalls.Enter()) return;
             try { h.Made = Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m)); System.Threading.Interlocked.Increment(ref MadeAhead); }

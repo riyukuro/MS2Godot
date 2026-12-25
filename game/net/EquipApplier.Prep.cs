@@ -91,6 +91,10 @@ public sealed partial class EquipApplier
         internal readonly List<GearModel> Models = new();
         internal readonly List<GearTexture> Textures = new();
         internal readonly HashSet<string> Listed = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The worn hair's and cap's models, whose morph meshes take the player's own weights (<see cref="ListMorphs"/>).</summary>
+        internal readonly List<(EquipItem Item, string Key, GearModel Model)> Morphed = new();
+        /// <summary>The workers on them.</summary>
+        internal readonly List<Task> Morphs = new();
         internal readonly List<string> Warnings = new();
         /// <summary>The textures whose pixels the take staged in the builder, let go (or handed back) after the dress.</summary>
         internal readonly List<GearTexture> Staged = new();
@@ -104,7 +108,7 @@ public sealed partial class EquipApplier
         internal readonly long Started = Stopwatch.GetTimestamp();
         /// <summary>The main thread's time since the prep started.</summary>
         public double Ms => Stopwatch.GetElapsedTime(Started).TotalMilliseconds;
-        public bool Empty => Stage >= 0 && Models.Count == 0;
+        public bool Empty => Stage >= 0 && Models.Count == 0 && Morphs.Count == 0;
     }
 
     /// <summary>Gear models workers read and textures workers decoded for a dress; gear models <see cref="Nif"/> read on
@@ -241,8 +245,12 @@ public sealed partial class EquipApplier
                 string name = (string)asset.Attribute("name") ?? "";
                 if (first) { first = false; name = VariantName(look, item, name); }
                 bool attached = !string.IsNullOrEmpty((string)asset.Attribute("targetnode")) || (string)asset.Attribute("replace") == "1";
-                if (name.TrimEnd().EndsWith(".nif", StringComparison.Ordinal)) ListNif(p, name);
+                int had = p.Models.Count;
+                bool nif = name.TrimEnd().EndsWith(".nif", StringComparison.Ordinal);
+                if (nif) ListNif(p, name);
                 else if (attached) ListKfm(p, name);
+                if (item.Slot is EquipSlot.HR or EquipSlot.CP)
+                    p.Morphed.Add((item, nif ? NifKey(name).Key : null, p.Models.Count > had ? p.Models[^1] : null));
                 foreach (var a in slot.Elements("asset"))
                     if (a != asset && (string)a.Attribute("pony") == "1" && ForGender(a, gender)) ListKfm(p, (string)a.Attribute("name") ?? "");
             }
@@ -330,6 +338,59 @@ public sealed partial class EquipApplier
         return p.Models.Count > had;
     }
 
+    /// <summary>The meshes of the worn hair and cap at the player's own weights (<see cref="WeightHair"/>, <see cref="PlaceCap"/>), those no
+    /// player had yet: a worker makes them, for the dress to take (<see cref="MorphMesh"/>). The models are read.</summary>
+    void ListMorphs(GearPrep p)
+    {
+        List<(ModelMesh Mesh, float Weight, TaskCompletionSource<ModelMesh> Done)> make = null;
+        foreach (var (item, key, gear) in p.Morphed)
+        {
+            if ((key == null ? null : nifs.GetValueOrDefault(key) ?? gearModels.GetValueOrDefault(key)?.Data) is not { } md && (md = gear?.Data) == null) continue;
+            foreach (var m in md.Meshes)
+            {
+                float w;
+                if (item.Slot == EquipSlot.HR && m.HairMorph != null)
+                {
+                    var (w0, w1) = HairWeights(item);
+                    w = HairMorphMath.PartOf(m.FileName) == 1 ? w1 : w0;
+                }
+                else if (item.Slot == EquipSlot.CP && m.CapMorph != null && !CapAttach(FindItem(item.Id)?.Element("customize"))) w = CapPlacementMath.MorphWeight(item.Appearance);
+                else continue;
+                if (morphMeshes.ContainsKey((m, w))) continue;
+                if (morphWork.TryGetValue((m, w), out var running)) { p.Morphs.Add(running); continue; }
+                if (morphWork.Count >= MorphMeshesKept) morphWork.Clear();
+                var done = new TaskCompletionSource<ModelMesh>(TaskCreationOptions.RunContinuationsAsynchronously);
+                morphWork[(m, w)] = done.Task;
+                p.Morphs.Add(done.Task);
+                (make ??= new()).Add((m, w, done));
+            }
+        }
+        p.Morphed.Clear();
+        if (make != null) Task.Run(() => MakeMorphs(make));
+    }
+
+    /// <summary>The morph meshes workers make or made for a dress that has not taken them, by mesh and weight (main thread).</summary>
+    readonly Dictionary<(ModelMesh, float), Task<ModelMesh>> morphWork = new();
+    /// <summary>Morph meshes the workers made, and those the main thread made itself (for logs and checks).</summary>
+    public static int MorphWorkerMade, MorphMainMade;
+
+    /// <summary>The worker's morph meshes: each a copy at its weight, its engine mesh made with it. One that fails is left to the dress.</summary>
+    static void MakeMorphs(List<(ModelMesh Mesh, float Weight, TaskCompletionSource<ModelMesh> Done)> batch)
+    {
+        foreach (var (m, w, done) in batch)
+        {
+            ModelMesh copy = null;
+            try
+            {
+                copy = m.WithPositions(CapPlacementMath.MorphedPositions(m.HairMorph ?? m.CapMorph, w));
+                ModelBuilder.MeshAhead(copy);
+                System.Threading.Interlocked.Increment(ref MorphWorkerMade);
+            }
+            catch (Exception ex) { copy = null; EngineCalls.Warn($"gear prep: morph of {m.Name}: {ex.Message}"); }
+            finally { done.SetResult(copy); }
+        }
+    }
+
     static void Ref(GearPrep p, GearModel m) { m.Refs++; p.Models.Add(m); }
 
     /// <summary>Moves a prep's workers on: false while a read or decode it needs runs (<paramref name="wait"/> waits for
@@ -349,7 +410,7 @@ public sealed partial class EquipApplier
                     }
                     if (ListTables(p)) continue;
                     ListGear(p);
-                    p.Stage = p.Models.Count == 0 ? 3 : 0;
+                    p.Stage = p.Models.Count == 0 && p.Morphed.Count == 0 ? 3 : 0;
                     continue;
                 case 0:
                     // the models no worker reads yet are this prep's batch
@@ -363,6 +424,7 @@ public sealed partial class EquipApplier
                 case 1:
                     if (!Done(p.Models, wait, p)) return false;
                     if (ListEffectNifs(p)) { p.Stage = 0; continue; }
+                    ListMorphs(p);
                     p.Stage = 2;
                     // the textures no cache holds and no worker decodes yet are this prep's batch; the others are waited for
                     List<GearTexture> decode = null;
@@ -389,6 +451,7 @@ public sealed partial class EquipApplier
                     continue;
                 case 2:
                     if (!Done(p.Textures, wait, p)) return false;
+                    foreach (var t in p.Morphs) if (!t.IsCompleted) { if (!wait) return false; t.Wait(); }
                     p.Stage = 3;
                     continue;
                 default:

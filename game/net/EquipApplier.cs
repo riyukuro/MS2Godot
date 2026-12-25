@@ -407,7 +407,9 @@ public sealed partial class EquipApplier
     {
         if (morphMeshes.TryGetValue((m, w), out var made)) return made;
         if (morphMeshes.Count >= MorphMeshesKept) morphMeshes.Clear();
-        var copy = m.WithPositions(CapPlacementMath.MorphedPositions(morph, w));
+        ModelMesh copy;
+        if (morphWork.Remove((m, w), out var work) && work.GetAwaiter().GetResult() is { } ahead) copy = ahead;
+        else { copy = m.WithPositions(CapPlacementMath.MorphedPositions(morph, w)); MorphMainMade++; }
         return morphMeshes[(m, w)] = (copy, mb.SharedMesh(copy));
     }
 
@@ -796,7 +798,6 @@ public sealed partial class EquipApplier
     void WeightHair(BuiltLook look)
     {
         if (!look.Parts.TryGetValue(EquipSlot.HR, out var hair) || hair.Item == null) return;
-        XElement row = null;
         float w0 = 0, w1 = 0;
         bool read = false;
         foreach (var (mi, m) in hair.Picks)
@@ -804,11 +805,7 @@ public sealed partial class EquipApplier
             if (m.HairMorph == null || !GodotObject.IsInstanceValid(mi)) continue;
             if (!read)
             {
-                row = FindItem(hair.Item.Id);
-                var pick = HairPlacement.Pick.ForItem(hair.Item.Uid, hair.Item.Id);
-                var slot = row?.Element("slots")?.Element("slot");
-                w0 = HairMorphMath.PartScale(slot, row?.Element("customize"), hair.Item.Appearance, 0, pick);
-                w1 = HairMorphMath.PartScale(slot, row?.Element("customize"), hair.Item.Appearance, 1, pick);
+                (w0, w1) = HairWeights(hair.Item);
                 if (w0.Equals(hair.HairWeight0) && w1.Equals(hair.HairWeight1)) return;
                 read = true;
             }
@@ -817,6 +814,16 @@ public sealed partial class EquipApplier
             (hair.Morphed ??= new())[mi] = copy;
         }
         if (read) (hair.HairWeight0, hair.HairWeight1) = (w0, w1);
+    }
+
+    /// <summary>A worn hair's two part scales, the weights of its morph meshes (<see cref="WeightHair"/>).</summary>
+    (float, float) HairWeights(EquipItem item)
+    {
+        var row = FindItem(item.Id);
+        var pick = HairPlacement.Pick.ForItem(item.Uid, item.Id);
+        var slot = row?.Element("slots")?.Element("slot");
+        return (HairMorphMath.PartScale(slot, row?.Element("customize"), item.Appearance, 0, pick),
+                HairMorphMath.PartScale(slot, row?.Element("customize"), item.Appearance, 1, pick));
     }
 
     /// <summary>

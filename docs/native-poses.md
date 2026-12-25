@@ -140,6 +140,9 @@ exists in C# any more, unless code asks for one (`ModelMesh.Positions` and the o
 * **What a check compares**: every array of every mesh of every nif of two data sets (57,604 files, 185,698 meshes): none
   refused, none different, but for 6,579 meshes with a morph modifier, which stay on the C# path; and the finished surfaces of the
   npc and item models against those `ModelBuilder` makes (`tests/native_mesh_check.tscn`).
+* **Meshes with a morph** are read by the C# reader, on the same worker, which makes the engine's mesh of them there too. The worn hair and
+  cap take a morph at each player's own weights (the hair's part scales, the cap's height), so nearly every player has a mesh of
+  their own: the workers make it before the player is dressed.
 * **Lamps**: where a lamp model's light sits, its size and what its own housing shuts in come with the model's read when the field has
   the day and night cycle (`FieldBuilder.LampCentre`), and stay with the model. No list of the lamps is made at the setup.
 * **What it saves**: 97 npc models read and built take 0.5 to 0.6 ms of the main thread each (median) instead of 0.95 and make 85 KB
