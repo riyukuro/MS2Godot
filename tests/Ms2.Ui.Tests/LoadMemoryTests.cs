@@ -32,6 +32,29 @@ public class LoadMemoryTests
     [TestCase(0, 256)]   // not known
     public void LessFreeMemoryLeavesLessRoom(long freeMb, long roomMb) => Assert.That(LoadMemory.Room(Pc(500, 2000, freeMb)), Is.EqualTo(roomMb * MB));
 
+    const string MemInfo = "MemTotal:        8050000 kB\nMemFree:          180000 kB\nMemAvailable:    3500000 kB\nBuffers:           90000 kB\nSwapFree:       60000000 kB\n";
+
+    [Test]
+    public void LinuxAndAndroidSayWhatIsAvailable()
+    {
+        // a healthy machine whose file cache fills the unused RAM; its swap is no RAM
+        Assert.That(LoadMemory.FreeRam(180000L << 10, MemInfo), Is.EqualTo(3500000L << 10));
+        Assert.That(LoadMemory.FreeRam(180000L << 10, MemInfo.Replace("\n", "\r\n")), Is.EqualTo(3500000L << 10));
+    }
+
+    [Test]
+    public void WindowsSaysItsFreePhysicalMemory()
+    {
+        Assert.That(LoadMemory.FreeRam(700 * MB, null), Is.EqualTo(700 * MB));
+        Assert.That(LoadMemory.FreeRam(-1, null), Is.Zero);
+    }
+
+    [TestCase("")]
+    [TestCase("MemTotal: 8050000 kB\nMemFree: 180000 kB\n")]
+    [TestCase("MemAvailable: many kB\n")]
+    [TestCase("MemAvailable:")]
+    public void WhatIsNotSaidIsNotKnown(string memInfo) => Assert.That(LoadMemory.FreeRam(180000L << 10, memInfo), Is.Zero);
+
     [Test]
     public void UnderPressureEveryLoadCollects()
     {

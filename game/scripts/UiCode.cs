@@ -95,11 +95,21 @@ public static class UiCode
         using var mem = OS.GetMemoryInfo();
         long Of(string key) => mem.TryGetValue(key, out var v) ? System.Math.Max(0, v.AsInt64()) : 0;
         return new(System.Math.Max(System.GC.GetTotalMemory(false), System.GC.GetGCMemoryInfo().TotalCommittedBytes), System.Environment.WorkingSet,
-            Of("physical"), Of("available"), OS.HasFeature("mobile"));
+            Of("physical"), Ms2.Ui.LoadMemory.FreeRam(Of("free"), ProcMemInfo()), OS.HasFeature("mobile"));
+    }
+
+    /// <summary>The text of /proc/meminfo; null on a system without one, empty where it may not be read.</summary>
+    static string ProcMemInfo()
+    {
+        if (!System.OperatingSystem.IsLinux() && !System.OperatingSystem.IsAndroid()) return null;
+        try { return System.IO.File.ReadAllText("/proc/meminfo"); }
+        catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { return ""; }
     }
 
     /// <summary>The collection of <see cref="CompactsUnderCover"/>, run by the field load under its loading screen when memory has
-    /// grown since the last one, or there is little of it (<see cref="Ms2.Ui.LoadMemory"/>). It is an
+    /// grown since the last one, or there is little of it (<see cref="Ms2.Ui.LoadMemory"/>). Every other load starts a full
+    /// collection in the background instead: it moves nothing and hardly stops the game, and without it the garbage of several
+    /// loads lies there together (0.4 GB of heap, 0.07 GB of video memory). The blocking one is an
     /// aggressive one: a forced one decommits nothing itself (0.8 to 0.9 GB over the heap right after it, on average), and
     /// Satori's trimmer then keeps memory committed up to the next full collection's budget (twice the live heap,
     /// SatoriRecycler::GetTrimBudget); an aggressive collection gives every free granule back before the threads restart

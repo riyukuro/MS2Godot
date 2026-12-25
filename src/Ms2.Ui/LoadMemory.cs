@@ -1,11 +1,13 @@
 using System;
+using System.Globalization;
 
 namespace Ms2.Ui;
 
 /// <summary>
 /// When a field load ends with the blocking collection that compacts the heap (UiCode.CompactUnderCover): it stops the game for a
 /// third of a second behind the loading screen, and gives back the garbage of the load and the gaps of the play before it. So it
-/// is run when there is something to give back, not at every map change. No work of the client's: its heap is not collected.
+/// is run when there is something to give back that the background collection of the other loads leaves, not at every map
+/// change. No work of the client's: its heap is not collected.
 /// </summary>
 public static class LoadMemory
 {
@@ -13,11 +15,34 @@ public static class LoadMemory
     /// <param name="Heap">The managed heap: what it holds, live or not, or has committed, whichever is more.</param>
     /// <param name="Resident">The process's memory in RAM.</param>
     /// <param name="Physical">The machine's RAM.</param>
-    /// <param name="Available">What of it programs could still take.</param>
+    /// <param name="Available">What of it programs could still take (<see cref="FreeRam"/>).</param>
     /// <param name="Mobile">A phone or a tablet: the system ends a game that takes too much.</param>
     public readonly record struct State(long Heap, long Resident, long Physical, long Available, bool Mobile);
 
     const long MB = 1L << 20;
+
+    /// <summary>
+    /// The RAM programs could still take. Godot's OS.GetMemoryInfo does not say it under "available": on Windows that is the
+    /// commit limit (all RAM and the page file, taken or not), on Linux and Android the unused RAM plus the swap, without the file cache
+    /// the system gives up at once. So it is "free" on Windows (its available physical memory) and on a Mac, and MemAvailable of
+    /// /proc/meminfo on Linux and Android.
+    /// </summary>
+    /// <param name="free">OS.GetMemoryInfo's "free".</param>
+    /// <param name="memInfo">The text of /proc/meminfo, null on a system without one.</param>
+    /// <returns>Bytes; 0 when it is not known.</returns>
+    public static long FreeRam(long free, string? memInfo)
+    {
+        if (memInfo == null) return Math.Max(0, free);
+        const string key = "MemAvailable:";
+        foreach (var line in memInfo.AsSpan().EnumerateLines())
+        {
+            if (!line.StartsWith(key, StringComparison.Ordinal)) continue;
+            var value = line[key.Length..].Trim();
+            int end = value.IndexOf(' ');
+            return long.TryParse(end < 0 ? value : value[..end], NumberStyles.None, CultureInfo.InvariantCulture, out long kb) ? kb << 10 : 0;
+        }
+        return 0;
+    }
 
     /// <summary>A phone sold with 8 GB says a little less: up to it, every load collects.</summary>
     const long SmallMobile = 8L << 30;
