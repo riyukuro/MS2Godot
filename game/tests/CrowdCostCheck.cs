@@ -30,6 +30,13 @@ namespace Ms2Godot.Tests;
 /// MS2_CROWD_HOLD=seconds: then the case runs on unchanged that long between two marker lines, for a profiler outside.
 /// MS2_CROWD_ROUNDS=0 with it: nothing else is measured. MS2_CROWD_FPS: the frame cap (60; 0 none).
 /// MS2_CROWD_SHADOW=level: the shadow option (default 3: the sun casts the players' real shadows, 2: the simple ones).
+/// MS2_CROWD_SAME=1: with the draw tables on, the frame at the end of each case and state is held still and drawn from the
+///   tables, again from them, and with the tables taken out of the shaders: the pictures must be equal (Pictures.cs).
+/// MS2_CROWD_GPU=rounds: with it, the GPU time of the held frame from the tables and without them, in turn.
+/// MS2_CROWD_PT=1: path traced (the engine's switch on in an override.cfg, a card that can); with MS2_CROWD_SAME the means of
+///   many frames are compared.
+/// MS2_CROWD_SIGHT=n: first, n more players come in one after the other in gear nobody wears yet; the dearest frame of each
+///   coming. MS2_CROWD_CHANGES=n: at the end the crowd comes and leaves n times more; the memory after each (Turnover.cs).
 /// MS2_CROWD_SHOT=prefix: a picture of every case. Quits with 0 when every body of every case was in view.
 /// </summary>
 public partial class CrowdCostCheck : Node
@@ -79,6 +86,7 @@ public partial class CrowdCostCheck : Node
         ground.AddChild(shape);
         screen.AddChild(ground);
         screen.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50, 30, 0), ShadowEnabled = FieldShadows.RealShadow(GraphicOptionPc), DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, DirectionalShadowMaxDistance = 4000 });
+        if (traced) Trace();
         // a day field's light, so that the pictures show the bodies
         foreach (var (name, v) in new[] { ("ms2_ambient", new Vector3(0.45f, 0.45f, 0.5f)), ("ms2_sun_color", new Vector3(0.8f, 0.8f, 0.75f)), ("ms2_sun_ambient", new Vector3(0.2f, 0.2f, 0.25f)), ("ms2_sun_dir", new Vector3(-0.3f, -0.8f, -0.5f)) })
             RenderingServer.GlobalShaderParameterSet(name, v);
@@ -86,8 +94,10 @@ public partial class CrowdCostCheck : Node
         {
             Crowd c = what[0] == 'p' ? new Players(this, int.Parse(what[1..], CultureInfo.InvariantCulture)) : new Npcs(this, what[0] == 'b', int.Parse(what[1..], CultureInfo.InvariantCulture));
             await c.Enter();
+            if (Num("MS2_CROWD_SIGHT", 0) > 0 && c is Players sight) await FirstSight(what, sight, (int)Num("MS2_CROWD_SIGHT", 0));
             foreach (var state in Env("MS2_CROWD_STATES", "stand,move,fight").Split(',', StringSplitOptions.RemoveEmptyEntries)) await Measure(what, state, c);
             await c.Leave();
+            if (Num("MS2_CROWD_CHANGES", 0) > 0) await Changes(what, (int)Num("MS2_CROWD_CHANGES", 0));
         }
     }
 
@@ -175,6 +185,7 @@ public partial class CrowdCostCheck : Node
             using var img = screen.GetTexture().GetImage();
             img.SavePng($"{shot}-{name}-{state}.png");
         }
+        if (Env("MS2_CROWD_SAME", "0") == "1") await SamePictures(name, state, c);
         double hold = Num("MS2_CROWD_HOLD", 0);
         if (hold <= 0) return;
         GD.Print(F($"crowd HOLD {name}-{state} {System.Environment.ProcessId} {Clock.RenderTid} {hold}"));
@@ -268,6 +279,7 @@ public partial class CrowdCostCheck : Node
         public Players(CrowdCostCheck t, int n) : base(t) { this.n = n; }
         public override Node Layer => layer;
         public override IReadOnlyList<Node3D> Bodies => ids.Select(id => layer.NodeOf(id)).Where(b => b != null).ToList();
+        public int Count => n;
         public override string Note() => $"{layer.Bakes?.BakedNow ?? 0} of {n} on the bake, {layer.Bakes?.Line().Split("refusals ")[^1].Split(' ')[0]}";
 
         static int Across(int n) => Math.Max(5, (int)Math.Ceiling(Math.Sqrt(n * 1.8)));
@@ -286,22 +298,25 @@ public partial class CrowdCostCheck : Node
             skill = Ms2.Ui.Skills.SkillCast.NormalAttackSkillId(null, actions, 0);
             t.Camera(Across(n) * 130, (n / Across(n) + 1) * 170);
             for (int i = 0; i < 30; i++) await t.Frame();
-            for (int i = 0; i < n; i++)
-            {
-                int id = 100 + i, gender = i % 2;
-                ids.Add(id);
-                var u = new FieldAddUser
-                {
-                    ObjectId = id, Position = Place(i), Title = 0, Skin = new SkinColor(new Rgba(190, 215, 250, 255), new Rgba(150, 180, 230, 255)),
-                    User = new UserBlock { Name = "Player" + id, CharacterId = 100000 + id, Gender = (byte)gender, Job = 10, JobCode = 10, Level = 50, GuildName = "", Motto = "", Picture = "" },
-                };
-                for (int k = 0; k < 3; k++) u.Stats[k] = (1000, 100, 100, 100, 100);
-                u.Equips.AddRange(Gear(id, gender));
-                layer.Tracker.AddUser(new UserAddedEvent(0, u, false));
-            }
+            for (int i = 0; i < n; i++) Come(i);
             for (int i = 0; i < 1500 && (layer.UserCount < n || layer.HeldUsers > 0); i++) await t.Frame();
             for (int i = 0; i < 900 && layer.Bakes is { Settled: false }; i++) await t.Frame();
             if (layer.UserCount < n) t.fails.Add($"{layer.UserCount} of {n} players came in");
+        }
+
+        /// <summary>Player <paramref name="i"/> enters the field, in gear of its own.</summary>
+        public void Come(int i)
+        {
+            int id = 100 + i, gender = i % 2;
+            ids.Add(id);
+            var u = new FieldAddUser
+            {
+                ObjectId = id, Position = Place(i), Title = 0, Skin = new SkinColor(new Rgba(190, 215, 250, 255), new Rgba(150, 180, 230, 255)),
+                User = new UserBlock { Name = "Player" + id, CharacterId = 100000 + id, Gender = (byte)gender, Job = 10, JobCode = 10, Level = 50, GuildName = "", Motto = "", Picture = "" },
+            };
+            for (int k = 0; k < 3; k++) u.Stats[k] = (1000, 100, 100, 100, 100);
+            u.Equips.AddRange(Gear(id, gender));
+            layer.Tracker.AddUser(new UserAddedEvent(0, u, false));
         }
 
         List<int> Pool(int prefix, int gender)
