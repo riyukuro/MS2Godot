@@ -1,6 +1,6 @@
-From ad1d0d0773b76f8a6160e4a854d92af1915c0075 Mon Sep 17 00:00:00 2001
+From 81814cd370ab52ca88060506a93abd0adfa00dc1 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 12:29:09 -0600
+Date: Fri, 25 Dec 2026 12:36:58 -0600
 Subject: [PATCH] CommandQueueMT: tell the pump once, not for every command
 
 Every call into the rendering server from another thread put its command into the queue and then told the pump task, which
@@ -9,15 +9,107 @@ that all worker threads share, and one wake-up of the render thread is enough: o
 is left, and it checks that under the lock of the queue.
 
 Now only the command that finds the queue empty tells the pump. Commands that came before the pump was known are told when it
-is set; nobody told it of those before, so they waited for the next one. The new test covers both, with bursts and with
-several threads.
+is set; nobody told it of those before, so they waited for the next one.
+
+One wake-up must then not get lost, and the worker pool could lose it: "the yield is over" was kept per thread. While the
+pump yields, its thread runs other tasks, and one of them that yields itself (a resource load that waits for another one)
+used up what was meant for the pump. The next command repaired that, if there was one. It is now kept per task.
+
+The new tests cover the commands before the pump, bursts, several threads and the task that yields on the pump's thread.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- core/templates/command_queue_mt.h           |  8 ++-
- tests/core/templates/test_command_queue.cpp | 68 +++++++++++++++++++++
- 2 files changed, 75 insertions(+), 1 deletion(-)
+ core/object/worker_thread_pool.cpp          |  18 +--
+ core/object/worker_thread_pool.h            |   6 +-
+ core/templates/command_queue_mt.h           |   8 +-
+ tests/core/templates/test_command_queue.cpp | 149 ++++++++++++++++++++
+ 4 files changed, 165 insertions(+), 16 deletions(-)
 
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index 9633831..24e2864 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -79,9 +79,6 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 		prev_task = curr_thread.current_task;
+ 		curr_thread.current_task = p_task;
+ 		curr_thread.has_pump_task = p_task->is_pump_task;
+-		if (p_task->pending_notify_yield_over) {
+-			curr_thread.yield_is_over = true;
+-		}
+ 		task_mutex.unlock();
+ 	}
+ #endif
+@@ -504,8 +501,8 @@ void WorkerThreadPool::_wait_collaboratively(ThreadData *p_caller_pool_thread, T
+ 
+ 			bool wait_is_over = false;
+ 			if (unlikely(p_task == ThreadData::YIELDING)) {
+-				if (p_caller_pool_thread->yield_is_over) {
+-					p_caller_pool_thread->yield_is_over = false;
++				if (p_caller_pool_thread->current_task->yield_is_over) {
++					p_caller_pool_thread->current_task->yield_is_over = false;
+ 					wait_is_over = true;
+ 				}
+ 			} else {
+@@ -647,16 +644,15 @@ void WorkerThreadPool::notify_yield_over(TaskID p_task_id) {
+ 		ERR_FAIL_MSG("Invalid Task ID.");
+ 	}
+ 	Task *task = *taskp;
+-	if (task->pool_thread_index == -1) { // Completed or not started yet.
+-		if (!task->completed) {
+-			// This avoids a race condition where a task is created and yield-over called before it's processed.
+-			task->pending_notify_yield_over = true;
+-		}
++	if (task->completed) {
++		return;
++	}
++	task->yield_is_over = true;
++	if (task->pool_thread_index == -1) { // Not started yet; its first yield will be over at once.
+ 		return;
+ 	}
+ 
+ 	ThreadData &td = threads[task->pool_thread_index];
+-	td.yield_is_over = true;
+ 	td.signaled = true;
+ 	td.cond_var.notify_one();
+ }
+diff --git a/core/object/worker_thread_pool.h b/core/object/worker_thread_pool.h
+index 7bd9546..14a0285 100644
+--- a/core/object/worker_thread_pool.h
++++ b/core/object/worker_thread_pool.h
+@@ -80,7 +80,7 @@ private:
+ 		String description;
+ 		Semaphore done_semaphore; // For user threads awaiting.
+ 		bool completed : 1;
+-		bool pending_notify_yield_over : 1;
++		bool yield_is_over : 1; // Per task: one that runs while another on the same thread yields must not use up the other's.
+ 		bool is_pump_task : 1;
+ 		Group *group = nullptr;
+ 		SelfList<Task> task_elem;
+@@ -93,7 +93,7 @@ private:
+ 		void free_template_userdata();
+ 		Task() :
+ 				completed(false),
+-				pending_notify_yield_over(false),
++				yield_is_over(false),
+ 				is_pump_task(false),
+ 				task_elem(this) {}
+ 	};
+@@ -115,7 +115,6 @@ private:
+ 		uint32_t index = 0;
+ 		Thread thread;
+ 		bool signaled : 1;
+-		bool yield_is_over : 1;
+ 		bool pre_exited_languages : 1;
+ 		bool exited_languages : 1;
+ 		bool has_pump_task : 1; // Threads can only have one pump task.
+@@ -126,7 +125,6 @@ private:
+ 
+ 		ThreadData() :
+ 				signaled(false),
+-				yield_is_over(false),
+ 				pre_exited_languages(false),
+ 				exited_languages(false),
+ 				has_pump_task(false) {}
 diff --git a/core/templates/command_queue_mt.h b/core/templates/command_queue_mt.h
 index 4135855..df2a64c 100644
 --- a/core/templates/command_queue_mt.h
@@ -47,10 +139,10 @@ index 4135855..df2a64c 100644
  
  	CommandQueueMT() {
 diff --git a/tests/core/templates/test_command_queue.cpp b/tests/core/templates/test_command_queue.cpp
-index f1206ff..2c8ebd2 100644
+index f1206ff..39beeb9 100644
 --- a/tests/core/templates/test_command_queue.cpp
 +++ b/tests/core/templates/test_command_queue.cpp
-@@ -519,4 +519,72 @@ TEST_CASE("[CommandQueue] Test Parameter Passing Semantics") {
+@@ -519,4 +519,153 @@ TEST_CASE("[CommandQueue] Test Parameter Passing Semantics") {
  	sts.destroy_threads();
  }
  
@@ -59,10 +151,12 @@ index f1206ff..2c8ebd2 100644
 +	CommandQueueMT queue;
 +	SafeNumeric<uint32_t> done;
 +	bool exit = false; // Only the pump reads and writes it.
++	Thread::ID pump_thread = Thread::UNASSIGNED_ID;
 +
 +	void add(uint32_t p_count) { done.add(p_count); }
 +	void stop() { exit = true; }
 +	void pump() {
++		pump_thread = Thread::get_caller_id();
 +		while (!exit) {
 +			WorkerThreadPool::get_singleton()->yield();
 +			queue.flush_all();
@@ -120,6 +214,85 @@ index f1206ff..2c8ebd2 100644
 +
 +	work.queue.push(&work, &PumpWork::stop);
 +	WorkerThreadPool::get_singleton()->wait_for_task_completion(tid);
++}
++
++class OtherTaskOnPumpThread {
++public:
++	PumpWork work;
++	SafeNumeric<uint32_t> blocked;
++	SafeFlag started;
++	SafeFlag go;
++	Semaphore release;
++	bool on_pump_thread = false;
++
++	// Keeps one worker busy, but not the one of the pump.
++	static void block(void *p_self) {
++		OtherTaskOnPumpThread *self = static_cast<OtherTaskOnPumpThread *>(p_self);
++		if (Thread::get_caller_id() == self->work.pump_thread) {
++			self->add_blocker();
++			OS::get_singleton()->delay_usec(1000);
++			return;
++		}
++		self->blocked.increment();
++		self->release.wait();
++	}
++	void add_blocker() {
++		WorkerThreadPool::TaskID id = WorkerThreadPool::get_singleton()->add_native_task(&OtherTaskOnPumpThread::block, this, true);
++		MutexLock lock(mutex);
++		tasks.push_back(id);
++	}
++
++	static void yielding(void *p_self) {
++		OtherTaskOnPumpThread *self = static_cast<OtherTaskOnPumpThread *>(p_self);
++		self->on_pump_thread = Thread::get_caller_id() == self->work.pump_thread;
++		self->started.set();
++		while (!self->go.is_set()) {
++			OS::get_singleton()->delay_usec(100);
++		}
++		WorkerThreadPool::get_singleton()->yield();
++	}
++
++	Mutex mutex;
++	LocalVector<WorkerThreadPool::TaskID> tasks;
++};
++
++TEST_CASE("[CommandQueue] A task that yields on the thread of the pump does not use up its wake-up") {
++	OtherTaskOnPumpThread other;
++	PumpWork &work = other.work;
++	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
++	WorkerThreadPool::TaskID tid = pool->add_native_task(&PumpWork::run_pump, &work, true);
++	work.queue.set_pump_task_id(tid);
++	work.queue.push(&work, &PumpWork::add, 1);
++	REQUIRE(work.reaches(1));
++
++	const uint32_t others = pool->get_thread_count() - 1;
++	for (uint32_t i = 0; i < others; i++) {
++		other.add_blocker();
++	}
++	for (int i = 0; i < 5000 && other.blocked.get() != others; i++) {
++		OS::get_singleton()->delay_usec(1000);
++	}
++	REQUIRE(other.blocked.get() == others);
++
++	WorkerThreadPool::TaskID yielding = pool->add_native_task(&OtherTaskOnPumpThread::yielding, &other, true);
++	for (int i = 0; i < 5000 && !other.started.is_set(); i++) {
++		OS::get_singleton()->delay_usec(1000);
++	}
++	CHECK(other.on_pump_thread);
++
++	work.queue.push(&work, &PumpWork::add, 1);
++	pool->notify_yield_over(yielding);
++	other.go.set();
++	CHECK_MESSAGE(work.reaches(2), "The pump still knows that a command waits.");
++
++	work.queue.push(&work, &PumpWork::stop);
++	pool->notify_yield_over(tid); // So that the test ends when the check above fails.
++	other.release.post(others);
++	pool->wait_for_task_completion(yielding);
++	pool->wait_for_task_completion(tid);
++	for (uint32_t i = 0; i < other.tasks.size(); i++) {
++		pool->wait_for_task_completion(other.tasks[i]);
++	}
 +}
 +
  } // namespace TestCommandQueue
