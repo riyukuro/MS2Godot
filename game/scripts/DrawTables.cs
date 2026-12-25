@@ -7,8 +7,8 @@ namespace Ms2Godot;
 /// their meshes lie in shared buffers, so pieces next to each other in a draw list that share a shader go to the driver in
 /// one call instead of one call each. The nodes, materials and values stay as they are, and so does the picture. Needs the
 /// patched engine (engine/patches) and a device that can pick a texture by number in a shader and take a list of draws in
-/// one call; both are asked once at the start (the engine's "draw_tables" feature). Anywhere else, and with
-/// <see cref="Settings.CharacterDrawTables"/> off, every piece is drawn on its own.
+/// one call; both are asked once at the start (the engine's "draw_tables" feature). Anywhere else, on phones and tablets, and
+/// with <see cref="Settings.CharacterDrawTables"/> off, every piece is drawn on its own.
 /// </summary>
 public static class DrawTables
 {
@@ -18,8 +18,16 @@ public static class DrawTables
 
     static bool? on;
 
-    /// <summary>Whether this run draws characters from the tables.</summary>
-    public static bool On => on ??= Settings.CharacterDrawTables && RenderingServer.HasOsFeature("draw_tables");
+    /// <summary>Whether this run draws characters from the tables: chosen at the first question, and logged then.</summary>
+    public static bool On => on ??= Choose();
+
+    static bool Choose()
+    {
+        var (tables, why) = Ms2.Formats.Options.DrawTablesChoice.Decide(Settings.CharacterDrawTables, OS.HasFeature("mobile"),
+            RenderingServer.HasOsFeature("draw_tables"));
+        GD.Print($"characters: shared draw tables {why}");
+        return tables;
+    }
 
     /// <summary>What to add to a character mesh's surface format: nothing when the tables are off.</summary>
     internal static ulong MeshFlag => On ? SharedBuffers : 0;
