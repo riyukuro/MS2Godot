@@ -1288,7 +1288,8 @@ public partial class Player : CharacterBody3D
             if (fallTimerRunning) airTime += dt;
             return;
         }
-        if (skillCast && skillMotion.NoMove) { Velocity = Vector3.Zero; return; }
+        // magicControl (sub 0x3c, :2854-2855) returns before the move too: the timer runs on
+        if (skillCast && skillMotion.NoMove) { Velocity = Vector3.Zero; if (fallTimerRunning) airTime += dt; return; }
         // a push after the last frame's state (Push.Tick, a controller move without a time of its own) took the body off its
         // ground and started the fall timer (:287-288): it has run for this frame by now
         if (!inputPass && fallTimerRunning && airTime == 0f) airTime = dt;
