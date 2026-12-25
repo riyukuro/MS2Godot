@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 12:07:04 -0600
+Subject: [PATCH] Skeleton3D: no bone simulator without physical bones
+
+Every skeleton made itself a PhysicalBoneSimulator3D when it entered the tree, for scenes from before that node existed. The
+simulator is a modifier, and a skeleton with a modifier saves all its bones, runs the modifier and restores the bones once a
+frame, whether anything moved or not, hidden or not. With some hundred skeletons in view that was a good part of the main
+thread's frame.
+
+The simulator is now made only where it has something to do: for a skeleton that enters the tree with a PhysicalBone3D right
+under it, and when the first one is added to a skeleton in the tree. A skeleton without any modifier no longer asks for a
+frame of its own either; adding one turns that on. What a modifier, a bone attachment and the skeleton's signals see, and
+when, stays the same.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ scene/3d/skeleton_3d.cpp | 25 +++++++++++++++++++++++--
+ 1 file changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/scene/3d/skeleton_3d.cpp b/scene/3d/skeleton_3d.cpp
+index 4f87d01..1b2eba6 100644
+--- a/scene/3d/skeleton_3d.cpp
++++ b/scene/3d/skeleton_3d.cpp
+@@ -35,6 +35,7 @@
+ #include "core/object/class_db.h"
+ #include "scene/3d/skeleton_modifier_3d.h"
+ #if !defined(DISABLE_DEPRECATED) && !defined(PHYSICS_3D_DISABLED)
++#include "scene/3d/physics/physical_bone_3d.h"
+ #include "scene/3d/physics/physical_bone_simulator_3d.h"
+ #endif // _DISABLE_DEPRECATED && PHYSICS_3D_DISABLED
+ #include "servers/rendering/rendering_server.h"
+@@ -331,7 +332,15 @@ void Skeleton3D::_notification(int p_what) {
+ 		case NOTIFICATION_ENTER_TREE: {
+ 			_process_changed();
+ #if !defined(DISABLE_DEPRECATED) && !defined(PHYSICS_3D_DISABLED)
+-			setup_simulator();
++			// The compatibility simulator is a modifier: with one, the skeleton saves and restores every bone each frame,
++			// though nothing moves. Only physical bones right under the skeleton need it (see also get_simulator()).
++			bool wanted = simulator != nullptr;
++			for (int i = 0; i < get_child_count() && !wanted; i++) {
++				wanted = Object::cast_to<PhysicalBone3D>(get_child(i)) != nullptr;
++			}
++			if (wanted) {
++				setup_simulator();
++			}
+ #endif // _DISABLE_DEPRECATED && PHYSICS_3D_DISABLED
+ 		} break;
+ 		case NOTIFICATION_POST_ENTER_TREE: {
+@@ -490,7 +499,15 @@ Skeleton3D::ModifierCallbackModeProcess Skeleton3D::get_modifier_callback_mode_p
+ }
+ 
+ void Skeleton3D::_process_changed() {
+-	if (modifier_callback_mode_process == MODIFIER_CALLBACK_MODE_PROCESS_IDLE) {
++	// advance() is for the modifiers only: a skeleton without one asks for no frame (add_child_notify() comes back here).
++	bool modified = false;
++	for (int i = 0; i < get_child_count() && !modified; i++) {
++		modified = Object::cast_to<SkeletonModifier3D>(get_child(i)) != nullptr;
++	}
++	if (!modified) {
++		set_process_internal(false);
++		set_physics_process_internal(false);
++	} else if (modifier_callback_mode_process == MODIFIER_CALLBACK_MODE_PROCESS_IDLE) {
+ 		set_process_internal(true);
+ 		set_physics_process_internal(false);
+ 	} else if (modifier_callback_mode_process == MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS) {
+@@ -1279,6 +1296,7 @@ void Skeleton3D::_process_modifiers() {
+ void Skeleton3D::add_child_notify(Node *p_child) {
+ 	if (Object::cast_to<SkeletonModifier3D>(p_child)) {
+ 		_make_modifiers_dirty();
++		_process_changed();
+ 	}
+ }
+ 
+@@ -1439,6 +1457,9 @@ Transform3D Skeleton3D::get_bone_global_pose_no_override(int p_bone) const {
+ 
+ #ifndef PHYSICS_3D_DISABLED
+ Node *Skeleton3D::get_simulator() {
++	if (!simulator && is_inside_tree()) {
++		setup_simulator(); // The first physical bone added to a skeleton in the tree asks here.
++	}
+ 	return simulator;
+ }
+ 
+-- 
+2.56.1
+
