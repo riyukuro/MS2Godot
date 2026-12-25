@@ -527,9 +527,10 @@ public sealed class PhoneMeasure
         foreach (var (from, to) in new[] { (view.Y - m.Gap + air, view.Y - 1), (view.Bottom + 1, view.Bottom + m.Gap - air) })
             for (int y = from; y < to; y += air)
             {
-                // beside the list, on the side where no frame of a slot at its edge lies; the frame of a wide area is wider
+                // the ground beside the list, where no frame of a slot at its edge lies: on the left, on the right, or further out
                 int beside = view.X - m.Rim / 2;
                 if (framed.Any(b => b.Has(beside, y))) beside = view.Right + m.Rim / 2;
+                if (framed.Any(b => b.Has(beside, y))) beside = view.X - m.Rim;
                 var ground = At(beside, y);
                 for (int x = view.X; x < view.Right; x += 2)
                 {
@@ -637,7 +638,8 @@ public sealed class PhoneMeasure
     bool Shares(PhoneRect area, int x, PhoneRect part)
     {
         bool found = false;
-        foreach (var b in window.Bar.Parts.Where(p => p.Kind is PhoneKind.Field or PhoneKind.Button && p.Look != PhoneLook.None && p.Box.X >= x && p.Box.Right <= area.Right).Select(p => p.Box).OrderBy(b => b.X))
+        foreach (var b in window.Bar.Parts.Where(p => p.Kind is PhoneKind.Field or PhoneKind.Button && p.Look != PhoneLook.None && p.Box.X >= x && p.Box.Right <= area.Right
+            && !window.Bar.Parts.Any(o => o.Kind == PhoneKind.Field && o != p && o.Box.X <= p.Box.X && o.Box.Right >= p.Box.Right)).Select(p => p.Box).OrderBy(b => b.X))
         {
             if (b.X != x) return false;
             found |= b == part;
