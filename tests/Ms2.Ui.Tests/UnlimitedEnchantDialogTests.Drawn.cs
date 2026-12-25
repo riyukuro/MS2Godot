@@ -55,6 +55,42 @@ public partial class UnlimitedEnchantDialogTests
         Assert.That(r.Sent, Has.Count.LessThanOrEqualTo(1));
     }
 
+    /// <summary>A server leaves the first choice after a result unanswered, since the client's own window sends one by itself. The drawn
+    /// window sends it too, once and with the result still shown, so that the player's own next choice is heard.</summary>
+    [GameData]
+    [Test]
+    public void TheFirstChoiceAfterAResultIsHeard([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look, [Values] bool answers)
+    {
+        var r = Drawn(look);
+        r.Inv[1].Record = null;                             // the answer's empty body leaves the item its values
+        r.Hand.Press();
+        r.Answer(1, 1);
+        Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Pay(1), Ask(1) }));
+        if (answers) r.Answer(0, 1, NoMaterials);           // a server that does answer it
+        r.Hand.Run(3);
+        Assert.That((r.Hand.State.Phase, r.Hand.Lit, r.C.Waits, r.Sent.Count), Is.EqualTo((BoardPhase.Done, true, BoardWait.None, 2)), "the result stays");
+        r.Hand.Press();
+        Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Pay(1), Ask(1), Ask(1) }));
+        r.Answer(0, 1, NoMaterials);
+        Assert.That((r.Hand.State.Phase, r.C.Target.Uid), Is.EqualTo((BoardPhase.Chosen, 1L)));
+        r.Answer(1, 1);                                     // nothing was paid for
+        Assert.That((r.Hand.State.Phase, r.Sent.Count), Is.EqualTo((BoardPhase.Chosen, 3)));
+    }
+
+    [GameData]
+    [Test]
+    public void AnItemAtItsLastGradeIsNotAskedForAgain([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = Drawn(look);
+        r.Hand.Press();
+        r.Inv[1].Record = null;
+        r.Inv[1].UnlimitedEnchantLevel = r.MaxGrade;
+        r.Answer(1, 1);
+        r.Hand.Run(3);
+        Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Pay(1) }));
+        Assert.That((r.Hand.State.Phase, r.Notices.Count), Is.EqualTo((BoardPhase.Done, 0)), "and no notice beside the result");
+    }
+
     [GameData]
     [Test]
     public void ARefusedLimitBreakGivesTheDrawnButtonBack([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)

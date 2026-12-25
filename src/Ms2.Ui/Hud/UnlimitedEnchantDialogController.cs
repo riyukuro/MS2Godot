@@ -472,8 +472,16 @@ public sealed class UnlimitedEnchantDialogController : UiController, IBoardContr
         }
         InventoryRefresh?.Invoke();
         // the client's window asks at once for the next step and leaves the result; a drawn one shows it until its button is pressed
-        if (Native != null) TakeBag();
-        else if (mine) Reselect(p.Uid);
+        if (Native == null) { if (mine) Reselect(p.Uid); return; }
+        TakeBag();
+        if (mine) AskUnseen(updated);
+    }
+
+    /// <summary>The request the client's window sends by itself after each result. A server counts on it and leaves the first one after a
+    /// result unanswered, so without it the player's next choice would go unheard. Nobody waits for its answer: the result stays.</summary>
+    void AskUnseen(Item item)
+    {
+        if (CheckItem(item) == Ok) Send(new LimitBreakRequest(0, item.Uid));
     }
 
     /// <summary>vfunc_43 @0x140fb61e0 (uiunlimitedenchantdialog.cpp:202-219): placed above the talk window's lower cut, beside its illustration
