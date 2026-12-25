@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/remote_revive.tscn) of another player's death and revival in view: once it stands again, its
 /// name tag is where it was before it died, on the engine's poses and on the skeleton, whether the revival's own motion
 /// was seen or the first record after the death is already the idle's, and with a short and a long time dead. One is put
-/// above the ground by the revival's record, as a server that revives at a field's spawn point does: it comes down again.
+/// above the ground (a server that revives at a field's spawn point does it), so that a fall and a landing are the first
+/// records: it comes down again.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteReviveCheck : Node3D
@@ -85,7 +86,8 @@ public partial class RemoteReviveCheck : Node3D
             await Wait(deadMs);
             var dead = Tag(layer, id);
             layer.Tracker.Events.Enqueue(new UserRevivalEvent(0, id, 0));
-            if (revival) { State(24, 2 + lift); await Wait(2500); }
+            if (lift > 0) { State(5, 2 + lift); await Wait(200); State(4); await Wait(20); }
+            else if (revival) { State(24); await Wait(2500); }
             for (int k = 0; k < 5; k++) { State(1); await Wait(300); }
             var after = Tag(layer, id);
             float feet = layer.NodeOf(id).GlobalPosition.Y;

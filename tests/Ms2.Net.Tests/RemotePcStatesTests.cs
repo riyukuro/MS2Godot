@@ -35,8 +35,6 @@ public class RemotePcStatesTests {
         /// <summary>The hit report clears so far (FUN_140cfaf30), and the count when the last marker ray ran.</summary>
         public int Clears, ClearsAtMarkerRay = -1;
         public void ClearHits() { OnGround = false; hitWater = false; Clears++; }
-        /// <summary>The last move's ground flag, kept by a position that was set.</summary>
-        public void Standing() { OnGround = true; fallRunning = false; fallTime = 0; }
         public void StartJump(float height, Vector3 dir, float speed) { v0 = MathF.Sqrt(2f * 2f * height * -Gravity); jumpT = 0; jumpH = 0; Jumping = true; kVel = dir * speed; }
         public void RewindAir(float s) {
             fallTime = MathF.Max(0, fallTime - s);
@@ -592,36 +590,28 @@ public class RemotePcStatesTests {
         Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateStun));
     }
 
-    [TestCase(false)] [TestCase(true)] public void APcRevivedInTheAirLosesTheGroundItLeft(bool playout) {
-        // the revival's record puts it 174 above the ground; its own records stand on the ground from then on
+    [TestCase(false, 250f)] [TestCase(true, 174f)] public void AFallsRecordAboveAStandingPcTakesItsGround(bool playout, float up) {
+        // a revival at a spawn point above the ground (without a playout only one more than 200 off puts the PC there): dead
+        // there, then the fall's record up here, the landing's (never applied) and the idle's back on the ground
         var b = new Body();
         var sm = new RemotePcStates(b);
-        if (playout)
-        {
-            sm.Playout = new PlayoutClock();
-            for (int k = 0; k < PlayoutClock.Window; k++) sm.Playout.Sample(0.1);
-            sm.Playout.Tick(10);
-        }
+        if (playout) sm.Playout = new PlayoutClock();
         sm.Spawn(); Run(sm, 0.1f);
-        sm.Push(Rec(0x18, 0, new Vector3(0, 0, 174), Vector2.Zero, 0f)); sm.Update(1e-4f);
-        Assert.That(sm.Snaps, Is.EqualTo(1));
-        b.Standing();
+        void Read(int state, float z) { var r = Rec(state, 0, new Vector3(0, 0, z), Vector2.Zero, 0.03f); if (playout) sm.Receive(r); else sm.Push(r); Run(sm, 0.05f); }
+        Read(12, 0);
+        Assert.That((sm.Cur, b.OnGround), Is.EqualTo((12, true)));
         int clears = b.Clears;
-        sm.Push(Rec(1, 0, new Vector3(0, 0, 174), Vector2.Zero, 0f)); sm.Update(1e-4f);
-        Assert.That(b.Clears, Is.EqualTo(clears), "at its record's height");
-        b.Position = new Vector3(0, 0, 174); b.Standing();
-        sm.Push(Rec(1, 0, Vector3.Zero, Vector2.Zero, 0f)); sm.Update(1e-4f);
+        Read(5, up);
         Assert.That(b.Clears, Is.EqualTo(clears + 1));
-        // once: a later gap that no snap made (a lift ahead of its rider's records) is left alone
-        b.Position = new Vector3(0, 0, 174); b.Standing();
-        sm.Push(Rec(1, 0, Vector3.Zero, Vector2.Zero, 0f)); sm.Update(1e-4f);
-        Assert.That(b.Clears, Is.EqualTo(clears + 1));
-        // a walk after the snap finds the ground by its own move
-        sm.Push(Rec(0x18, 0, new Vector3(0, 0, 374), Vector2.Zero, 0f)); sm.Update(1e-4f);
-        sm.Push(Rec(2, 0x18, new Vector3(0, 0, 374), new Vector2(0, 1), 0f)); sm.Update(1e-4f);
-        b.Position = new Vector3(0, 0, 374); b.Standing();
-        sm.Push(Rec(1, 0, new Vector3(0, 0, 200), Vector2.Zero, 0f)); sm.Update(1e-4f);
-        Assert.That(b.Clears, Is.EqualTo(clears + 1));
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateFall), "still in the air");
+        Assert.That(b.Position.Z, Is.InRange(up / 2, up));
+        Run(sm, 1f);
+        Read(4, 0); Read(1, 0);
+        Assert.That(b.Position.Z, Is.EqualTo(0).Within(0.01));
+        // a fall's record at a standing PC's own height leaves its ground alone
+        clears = b.Clears;
+        Read(5, 5);
+        Assert.That(b.Clears, Is.EqualTo(clears));
     }
 
     [Test] public void APushedPcIsNotCorrected() {
