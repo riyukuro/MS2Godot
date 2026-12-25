@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui.Native;
 /// board changes. The lists and the buttons are the canvas's (<see cref="SocketCanvas"/>).</summary>
 sealed class SocketFilm : IUpgradeFilm
 {
-    const string Dialog = "UIItemSocketSystemDialog", RowSymbol = Dialog + "_renderer_socket", LineSymbol = Dialog + "_socket", Ring = "export_effect_particle4",
+    const string Dialog = "UIItemSocketSystemDialog", RowSymbol = Dialog + "_renderer_socket", LineSymbol = Dialog + "_socket", Ring = "export_effect_particle4", Rays = "m_eff1",
         SlotSymbol = "export_slot", SlotGround = "m_defaultSlotBg";
     public static readonly string[] Symbols =
         { Dialog + "_gemstone_upgrade_page", Dialog + "_gemstone_manage_page", Dialog + "_socket_unlock_page", Dialog + "_socket_transfer_page", Dialog + "_gemstone_swap" };
@@ -38,8 +38,11 @@ sealed class SocketFilm : IUpgradeFilm
     /// <summary>A small row of an item's sockets, a line of text with its mark.</summary>
     sealed record Row(Gate Gate, DrawLayer Text, Gate Ring);
 
-    /// <summary>A light of a result: its first round is stepped with the result, then the layer runs on by itself.</summary>
-    sealed record Burst(DrawLayer Layer, SweepSteps First, string Path, bool Add) { public Gate Loop; }
+    /// <summary>
+    /// A light of a result, stepped with it. The rays flash once and stay on their last frame; the ring around the gem goes round
+    /// for ever, by itself once the film is over.
+    /// </summary>
+    sealed record Burst(DrawLayer Layer, SweepSteps First, string Path, bool Add, bool Once) { public Gate Loop; }
 
     sealed class Page
     {
@@ -86,7 +89,7 @@ sealed class SocketFilm : IUpgradeFilm
         "m_source" or "m_dest" => Kind.Side,
         "m_socket" or "m_resultSocket" => Kind.Rows,
         "m_arrow" => Kind.Picture,
-        "m_eff1" or "m_eff2" => Kind.Burst,
+        Rays or "m_eff2" => Kind.Burst,
         "m_slot" or "m_newSlot" or "m_target" or "m_ingredientEquip" => Kind.Slot,
         "m_itemName" or "m_putonMsg" or "m_putOnMsg" or "m_successMsg" or "m_failMsg" or "m_ingredientPutonMsg" or "m_text" or "m_newItemName" or "m_successProb"
             or "m_saleDesc" or "m_upgradeFee" or "m_unlockFee" or "m_transferFee" or "m_warning" or "m_targetName" or "m_desc" => Kind.Words,
@@ -182,7 +185,7 @@ sealed class SocketFilm : IUpgradeFilm
                     page.OnlyWithOther.Add(gate);
                     break;
                 case Kind.Words: page.Texts.Add(new Words(side == 0 ? part.Name : part.Name + side, canvas.NewLayer(l), FieldOf(symbol, part, pics.Get(path).Texts[0]), pics.Tracks(path))); break;
-                case Kind.Burst: page.Bursts.Add(new(l, new SweepSteps(canvas, l, pics.Sweep(path), part.Add), path, part.Add)); break;
+                case Kind.Burst: page.Bursts.Add(new(l, new SweepSteps(canvas, l, pics.Sweep(path), part.Add), path, part.Add, part.Name == Rays)); break;
                 case Kind.Clip:
                     page.InnerRest = part.Frames[Math.Min(ChosenRest, part.Frames.Length - 1)].Xf.Origin;
                     MakeChildren(page, l, path, page.Inner, 0);
@@ -445,6 +448,11 @@ sealed class SocketFilm : IUpgradeFilm
         burstFrame = at;
         foreach (var b in page.Bursts)
         {
+            if (b.Once)
+            {
+                b.First.Show(Math.Min(at, b.First.Frames - 1));
+                continue;
+            }
             bool loops = at == SocketWindowState.FilmTicks;
             b.First.Show(at < 0 || loops ? -1 : at % b.First.Frames);
             if (loops && b.Loop == null) Run((b.Loop = new Gate(canvas.NewLayer(b.Layer))).Layer, b.Path, b.Add);
