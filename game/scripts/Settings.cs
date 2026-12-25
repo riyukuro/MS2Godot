@@ -2161,6 +2161,7 @@ public static class Settings
         var prevPadPromptStyle = PadPromptStyle;
         bakedNpc = null;
         bakedRemote = null;
+        drawTables = null;
         rtShadows = null;
         rtAo = null;
         pathTracingNext = null;
