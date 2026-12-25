@@ -209,11 +209,15 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
 3. **JIT.** In the Release export the game's own methods already come from ReadyToRun images; what the JIT still compiled
    at a window's first open was the framework's generics over framework types (`Dictionary<int, long>`,
    `SortedDictionary`, `ConcurrentDictionary`, Linq over the game's lambdas) that the libraries call: their own images
-   cannot hold that code. The ten `Ms2.*` libraries now join the export's composite image (`Ms2AppComposite` in
-   `game/MS2Godot.csproj`), which holds the ones the compiler can see. Main-thread JIT over the 20 first opens is now
+   cannot hold that code. The ten `Ms2.*` libraries joined the export's composite image, which held some of them:
+   main-thread JIT over the 20 first opens went down to
    about 60-90 ms in all and at most about 25 ms a window (world map, fame); the repeat opens JIT 12-16 methods (2-3 ms).
+   A crowd of 30 dressed players coming into view still waited for a few hundred methods, 18 and 42 ms in one frame. Now each
+   assembly has its own image, compiled as one version bubble with everything the export ships and with these generics in it
+   (`Ms2AppBubble` in `game/MS2Godot.csproj`, why not in one image is told there): over the first crowds of 3, 1, 5, 15 and 30 players
+   the JIT compiles 115 methods in place of about 575 (36 ms in all; 170-295 ms before).
    What stays: generics made from types only known at run time, from the per-install UI code, and from code outside the
-   game's. Package cost: none (archive 85.3 -> 85.1 MB).
+   game's. Package cost: the images hold the generics' code: 82 MB more installed, about 21 MB more in the archive.
 4. **Not built**: the window pre-build (sketch 4; the open call's own build, 30-175 ms in a window's worst frame, is
    now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
    draws the start town's effects, not the 312 skill effects).
