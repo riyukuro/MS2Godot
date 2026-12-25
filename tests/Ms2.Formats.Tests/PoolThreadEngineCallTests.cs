@@ -156,12 +156,6 @@ public class PoolThreadEngineCallTests
             "loaded on a worker by the window tables too) and BalanceSet.Compared (Ms2.Formats, no engine); the lines go through EngineCalls"),
         new("net/LiveSession.cs", "ContinueWith(_ => active.Dispose()", null,
             "closes the socket (Ms2.Net, no engine)"),
-        new("scripts/LampHeads.cs", "Parallel.For(0, models.Count,", null,
-            "the setup's lamp head reads (LampHeads.BuildAll): FieldBuilder.ReadLampModel reads the model as the field's prep " +
-            "workers do (FieldBuilder.ReadAsset, its texture brightness through ModelBuilder.FindTexture's PackSet lookups, no " +
-            "warning) and its head and sight (LampHead, GlowTexels, LampGrid: Ms2.Formats, arrays and Godot structs only); the " +
-            "results go to the worker's own array slot, the failures are counted and their lines go through EngineCalls; the progress " +
-            "callback sets the setup screen's phase and share fields (read in _Process)"),
         new("net/RemotePoses.cs", "made = AnimBake.MakeLive(md, null, meshes: false)", null,
             "an other player's body in the engine's pose player, one per body: AnimBake.MakeLive (the module's own functions, structs and " +
             "arrays) and the first clips' kfs (PackSet reads, AddClip: the module's own functions under the model's lock); the main " +
@@ -297,7 +291,8 @@ public class PoolThreadEngineCallTests
         new("scripts/FieldBuilder.Prep.cs", "Task.Run(() => PrepLoop(decoded))", null,
             "the field build's model prep, two workers a bounded window ahead of the build: FieldBuilder.ReadAsset (NifFile, " +
             "ModelData, KfAnimation, EffectScene, PhysXCollision from PackSet reads, Ms2.Formats, and Godot structs only: the " +
-            "collision shapes are made by the main thread, which also pushes the read's warnings) and ModelBuilder.FindQuiet " +
+            "collision shapes are made by the main thread, which also pushes the read's warnings; a lamp's head and sight with them, " +
+            "LampHead, GlowTexels, LampGrid: Ms2.Formats, arrays) and ModelBuilder.FindQuiet " +
             "(PackSet lookups, no warning); ModelBuilder.DecodeOffThread reads the entry, then builds and loads the Image under " +
             "EngineCalls.Gate while the quit has not closed it, and the worker hands it over or, once the prep ended " +
             "(EndPrep sets prepDropped under the same gate), disposes it there; the textures are made on the main thread " +

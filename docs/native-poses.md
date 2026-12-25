@@ -140,6 +140,8 @@ exists in C# any more, unless code asks for one (`ModelMesh.Positions` and the o
 * **What a check compares**: every array of every mesh of every nif of two data sets (57,604 files, 185,698 meshes): none
   refused, none different, but for 6,579 meshes with a morph modifier, which stay on the C# path; and the finished surfaces of the
   npc and item models against those `ModelBuilder` makes (`tests/native_mesh_check.tscn`).
+* **Lamps**: where a lamp model's light sits, its size and what its own housing shuts in come with the model's read when the field has
+  the day and night cycle (`FieldBuilder.LampCentre`), and stay with the model. No list of the lamps is made at the setup.
 * **What it saves**: 97 npc models read and built take 0.5 to 0.6 ms of the main thread each (median) instead of 0.95 and make 85 KB
   of garbage instead of 1,070. The meshes and textures of gear and mounts are made by the workers too: 30 players coming into view
   take 369 ms of the main thread's processor time instead of 467, three rounds in turn.

@@ -1,12 +1,14 @@
 namespace Ms2.Formats.Cache;
 
 /// <summary>
-/// What earlier versions baked of the npcs' and players' animation: beside every client folder's UI code an "animbake-" file for
-/// each model (about 2,290, 340 MB), a few for the players' bodies, and the npcs' stamp. The engine reads the client's keyframe files itself now, so nothing writes them any more.
+/// What earlier versions baked beside every client folder's UI code: of the npcs' and players' animation an "animbake-" file for
+/// each model (about 2,290, 340 MB), a few for the players' bodies, and the npcs' stamp; and one "lampheads-" list of the lamp
+/// models' heads. The engine reads the client's keyframe files itself now, and a lamp's head is read with its model, so nothing
+/// writes them any more.
 /// </summary>
-public static class OldNpcBakes
+public static class OldBakes
 {
-    const string Stamp = "npcbakes.stamp", Bake = "animbake-";
+    const string Stamp = "npcbakes.stamp", Bake = "animbake-", Lamps = "lampheads-";
 
     /// <summary>Removes them from the per-install folders under <paramref name="root"/>; a start after that finds none. What
     /// a linked folder holds stays: that is somewhere else, and may be another's. The stamp goes
@@ -18,7 +20,10 @@ public static class OldNpcBakes
         int gone = 0;
         foreach (var dir in new DirectoryInfo(root).GetDirectories())
         {
-            if (dir.LinkTarget != null || !Deleted(Path.Combine(dir.FullName, Stamp))) continue;
+            if (dir.LinkTarget != null) continue;
+            foreach (var f in Directory.GetFiles(dir.FullName, Lamps + "*"))
+                if (Deleted(f)) gone++;
+            if (!Deleted(Path.Combine(dir.FullName, Stamp))) continue;
             foreach (var f in Directory.GetFiles(dir.FullName, Bake + "*"))
                 if (Deleted(f)) gone++;
         }
