@@ -538,6 +538,19 @@ public partial class ItemSocketSystemDialogTests
         Assert.That((r.Sent.Count, r.Boxes.Count, r.Notices.Count), Is.EqualTo((0, 0, 1)));
     }
 
+    /// <summary>The row of a filled socket shows the gemstone's picture (GetGemStoneName: the upgrade table's IconId), not its name as one.</summary>
+    [GameData]
+    [Test]
+    public void AFilledSocketsRowShowsTheGemstonesPicture()
+    {
+        var r = new Rig(Unlock, BoardLook.Desktop, r => r.Equip(41, max: 3, open: 2, gems: 1));
+        r.Hand.Pick(0, 41);
+        Stage(r, Unlock, 41);
+        string row = r.Hand.State.Board.Holes[0].Text, icon = r.Model.Tables.GemstoneUpgrades.Find(r.GemId).Icon;
+        Assert.That(icon, Does.StartWith("export_socket_"));
+        Assert.That(row, Does.Contain("'" + icon + "'").And.Not.Contain("'" + r.Model.Tables.ItemName(r.GemId) + "'"));
+    }
+
     /// <summary>An item with every socket open keeps the lit button of the original; a press says why and pays nothing.</summary>
     [GameData]
     [Test]
@@ -602,7 +615,7 @@ public partial class ItemSocketSystemDialogTests
         r.Hand.Pick(0, 41);
         var w = r.Hand.W;
         Assert.That(r.C.ItemAt(w.ChosenBinding)?.Uid, Is.EqualTo(41));
-        double left = w.SwapHolePlace(0).X, right = w.SwapHolePlace(1).X;
+        double left = SocketWindow.SwapHolePlace(w, 0).X, right = SocketWindow.SwapHolePlace(w, 1).X;
         Assert.That((right - left, (left + right) / 2), Is.EqualTo((SocketWindow.SwapHoleStep, SocketWindow.SwapHoleX + 1.5 * SocketWindow.SwapHoleStep)));
     }
 

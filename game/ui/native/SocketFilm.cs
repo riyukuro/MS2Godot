@@ -367,7 +367,7 @@ sealed class SocketFilm : IUpgradeFilm
             var hole = win.HoleAt(i);
             holder.Open(hole != null);
             if (win.Tab == SocketWindowState.Swap && hole != null)   // the layout has the places of an item with four
-                Put(holder.Layer, At(((SocketWindow)win).SwapHolePlace(i).X - SwapHoleX - i % SocketWindowState.MostHoles * SocketWindow.SwapHoleStep, 0));
+                Put(holder.Layer, At(SocketWindow.SwapHolePlace(win, i).X - SwapHoleX - i % SocketWindowState.MostHoles * SocketWindow.SwapHoleStep, 0));
             page.Locks[slot]?.Open(hole is { Locked: true });
             page.Lights[slot]?.Open(hole is { Locked: false } open && !win.HasGem(open));
             if (page.Counts[slot] is not { } l) continue;

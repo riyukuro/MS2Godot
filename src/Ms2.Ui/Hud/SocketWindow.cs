@@ -166,10 +166,10 @@ public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
     };
 
     /// <summary>The gemstones of an item stand in the middle under it, however many sockets it has.</summary>
-    public (double X, double Y) SwapHolePlace(int index)
+    public static (double X, double Y) SwapHolePlace(SocketWindowState win, int index)
     {
         bool first = index < MostHoles;
-        int count = Math.Min(MostHoles, (first ? Board.Source : Board.Dest)?.Holes.Count ?? MostHoles);
+        int count = Math.Min(MostHoles, (first ? win.Board.Source : win.Board.Dest)?.Holes.Count ?? MostHoles);
         return (SwapHoleX + ((MostHoles - count) / 2.0 + index % MostHoles) * SwapHoleStep, first ? SwapHoleY : SwapOtherHoleY);
     }
 
@@ -180,7 +180,7 @@ public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
         SocketPart.Other => (ChosenX, Tab switch { Swap => SwapOtherY, Transfer => TransferOtherY, _ => UpgradeOtherY }),
         SocketPart.Equip => (EquipX, EquipY),
         SocketPart.Line => LinePlace(this, h.Index),
-        SocketPart.Hole when Tab == Swap => SwapHolePlace(h.Index),
+        SocketPart.Hole when Tab == Swap => SwapHolePlace(this, h.Index),
         SocketPart.Hole => (HoleX, HoleY + h.Index * HoleStep),
         SocketPart.Take => (HoleX + TakeX, HoleY + h.Index * HoleStep + TakeY),
         SocketPart.Info => (InfoX, ListY(h.Index) - InfoUp),

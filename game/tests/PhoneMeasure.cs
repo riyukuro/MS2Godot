@@ -280,6 +280,9 @@ public sealed class PhoneMeasure
             // a dark edge is not seen on a dark ground: what is seen of the same picture on the same ground
             int from = Math.Min(Math.Max(clear.X, at.X - Room), at.X - 2);
             Rect2I? Expected(int far) => art.Seen(i.Name, at.W, at.H, PhoneArt.Rgb(i.Color), y => { var g = At(from, at.Y + y); return Color.Color8((byte)g.R, (byte)g.G, (byte)g.B); }, far);
+            // a picture in a slot's frame is seen to its own faint edge: it stands in the middle and is as good as whole
+            static bool Fills((double X, double Y, double Right, double Bottom) d, PhoneRect at) => Math.Abs(d.X + d.Right - at.X - at.Right) <= 2 * Off
+                && Math.Abs(d.Y + d.Bottom - at.Y - at.Bottom) <= 2 * Off && Math.Min(d.Right - d.X, d.Bottom - d.Y) >= .8 * Math.Min(at.W, at.H);
             bool Beside((double X, double Y, double Right, double Bottom) d, Rect2I e) => Math.Abs(d.X - at.X - e.Position.X) > Off || Math.Abs(d.Right - at.X - e.End.X) > Off
                 || Math.Abs(d.Y - at.Y - e.Position.Y) > Off || Math.Abs(d.Bottom - at.Y - e.End.Y) > Off;
             if (i.Name == PhoneIcon.Fill)
@@ -289,7 +292,7 @@ public sealed class PhoneMeasure
             }
             else if (Expected(Far) is not { } e)
                 Fault(a, NameOf(p), $"nothing is seen of its picture {i.Name} on this ground");
-            else if (Beside(d, e) && !(Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, faint: true) is { } fd
+            else if (Beside(d, e) && !(p.Look == PhoneLook.Slot && Fills(d, at)) && !(Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, faint: true) is { } fd
                 && Expected(Far / 2) is { } fe && !Beside(fd, fe)))
                 Fault(a, NameOf(p), $"its picture {i.Name} is drawn at {d}, not at ({at.X + e.Position.X}, {at.Y + e.Position.Y}, {at.X + e.End.X}, {at.Y + e.End.Y})");
             Hold(at.X, at.Y, at.Right, at.Bottom, d.X, d.Right);
@@ -524,7 +527,10 @@ public sealed class PhoneMeasure
         foreach (var (from, to) in new[] { (view.Y - m.Gap + air, view.Y - 1), (view.Bottom + 1, view.Bottom + m.Gap - air) })
             for (int y = from; y < to; y += air)
             {
-                var ground = At(view.X - m.Rim / 2, y);        // the frame of a wide area is wider
+                // beside the list, on the side where no frame of a slot at its edge lies; the frame of a wide area is wider
+                int beside = view.X - m.Rim / 2;
+                if (framed.Any(b => b.Has(beside, y))) beside = view.Right + m.Rim / 2;
+                var ground = At(beside, y);
                 for (int x = view.X; x < view.Right; x += 2)
                 {
                     if (Differ(At(x, y), ground) <= Far || framed.Any(b => b.Has(x, y)) || a.Parts.Any(p => p.Box.Has(x, y))) continue;

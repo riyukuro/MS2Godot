@@ -547,7 +547,7 @@ public abstract partial class ItemSocketSystemPage
         {
             if (info == null || info.GemId == 0) { rows.Add(new("", false, Owner.T("s_itemsocketsystem_socketunlock_row_socket_empty"))); continue; }
             var gem = Model.Tables.Items.Get(info.GemId);
-            rows.Add(new("", false, ClientFormat.Format(Owner.T("s_itemsocketsystem_socketunlock_row_socket_stat"), Model.Tables.ItemName(info.GemId),
+            rows.Add(new("", false, ClientFormat.Format(Owner.T("s_itemsocketsystem_socketunlock_row_socket_stat"), Model.Tables.GemstoneUpgrades.Find(info.GemId)?.Icon ?? "",
                 gem != null ? tip.GemOptionText(gem) : "", tip.GemLockText(info, now))));
         }
         int locked = ItemSocketScroll.LockedSlotCount(socket);
