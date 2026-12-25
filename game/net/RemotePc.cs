@@ -1252,8 +1252,8 @@ public sealed partial class RemotePc : IRemotePc
         States.BodySequenceBegun(0, -1, 0, false, 1);
     }
 
-    /// <summary>The body on the baked pose route (<see cref="RemoteBakes"/>), null on the skeleton's.</summary>
-    internal RemoteBakes.Slot Baked;
+    /// <summary>The body on the baked pose route (<see cref="RemotePoses"/>), null on the skeleton's.</summary>
+    internal RemotePoses.Slot Baked;
     // the blend of the last play, for the baked route's follow of it (SequenceBegun)
     float playedBlend;
     // the same blend kept past SequenceBegun, for StateUseFurniture's activation time (StartedBlend)

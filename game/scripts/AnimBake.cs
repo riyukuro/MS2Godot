@@ -53,6 +53,8 @@ public sealed partial class AnimBake
     public const int LoopRepeat = 0, LoopHold = 1, LoopPingPong = 2;
     /// <summary>Rows per block of texture columns: a texture is at most this tall, longer bakes go on in the next columns.</summary>
     public const int BlockRows = 16384;
+    /// <summary>The rows of one in this model's materials.</summary>
+    int RowsABlock = BlockRows;
     const int MaxWidth = 16384;
     /// <summary>The largest relative error of a skinning transform taken as a rotation and a uniform scale.</summary>
     const float MaxSimilarityError = 0.01f;
@@ -68,7 +70,7 @@ public sealed partial class AnimBake
 
     /// <summary>
     /// The bake's form: a change in what <see cref="Serialize"/> writes or in the sampling starts new cache files. The
-    /// bake cache (<see cref="Net.RemoteBakes"/>) is keyed by this and the Character archive's stamps only, not by the game build: a
+    /// bake cache (<see cref="Net.RemotePoses"/>) is keyed by this and the Character archive's stamps only, not by the game build: a
     /// game update does not bake the bodies again, so a change to the bake's output MUST bump this. The code the
     /// output comes from is the text between the "bake-form: begin/end" marks in this file and in ModelBuilder.cs (the
     /// sampling helpers: ToGodot, SkinBindCount/SkinBindBone, JointMap, BindOf, FrameCount, SampleChannel), BoneTrackCodec.cs
@@ -165,7 +167,7 @@ public sealed partial class AnimBake
     /// and meshes.</summary>
     /// <param name="restBinds">a bone no mesh is bound to gets its rest bind (the bone's World^-1, as
     /// <see cref="ModelBuilder.BindOf"/> gives a skin with no bind of its own) rather than identity, so a mesh made for this
-    /// skeleton elsewhere (another player's worn item) maps onto the entries with one correction (RemoteBakes)</param>
+    /// skeleton elsewhere (another player's worn item) maps onto the entries with one correction (RemotePoses)</param>
     /// <param name="stop">checked between clips and between the steps: once cancelled the work ends with null (the bake's
     /// owner left, as at a field's exit); a caller with no token never gets null</param>
     public static AnimBake Compute(ModelData md, IReadOnlyList<(int SeqId, KfAnimation Kf, int Loop)> clips, int idleSeq = -1, bool restBinds = false,
@@ -940,7 +942,7 @@ public sealed partial class AnimBake
         c.SetShaderParameter(BakeLo, Lo);
         c.SetShaderParameter(BakeSpan, Span);
         c.SetShaderParameter(BakeWidth, Width);
-        c.SetShaderParameter(BakeBlockRows, BlockRows);
+        c.SetShaderParameter(BakeBlockRows, RowsABlock);
         return c;
     }
 
@@ -1533,10 +1535,11 @@ public sealed partial class BakedPlayer
             WriteFree(twin.GetInstance());
             return;
         }
-        if (System.Array.IndexOf(rids, mesh) < 0) return;
+        int of = System.Array.IndexOf(rids, mesh);
+        if (of < 0) return;
         twins ??= new List<MeshInstance3D>(2);
         if (!twins.Contains(twin)) twins.Add(twin);
-        if (pushed) Write(twin.GetInstance(), lastA, lastB, lastT);
+        if (pushed) Write(twin.GetInstance(), slot != null ? ValueOf(of) : lastA, lastB, lastT);
     }
 
     /// <summary>The outline's end drops <paramref name="twin"/> (FieldInteractDraws).</summary>

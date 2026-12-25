@@ -70,7 +70,7 @@ public static class NodeFade
     static readonly StringName Fading = "node_fade_on";
 
     /// <summary>A fade is on <paramref name="mi"/> (its instance form or its blended override): a body moving between the
-    /// skeleton and the baked route takes it off first and puts it on again after (RemoteBakes).</summary>
+    /// skeleton and the baked route takes it off first and puts it on again after (RemotePoses).</summary>
     public static bool Active(MeshInstance3D mi) => mi.HasMeta(Fading) || mi.HasMeta(Override) || mi.HasMeta(CastTaken)
         || mi.HasMeta(GlowCopy) || TwinOf(mi) is { } t && t.HasMeta(GlowCopy);
 

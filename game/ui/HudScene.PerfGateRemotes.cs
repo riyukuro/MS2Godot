@@ -128,7 +128,7 @@ public partial class HudScene
 
     /// <summary>
     /// Whether the spawn's own work is done, so the remotes window starts: every player swapped onto the pose bake and no body
-    /// bake being made (<see cref="Net.RemoteBakes.Settled"/>), and the effect files their casts queued built
+    /// bake being made (<see cref="Net.RemotePoses.Settled"/>), and the effect files their casts queued built
     /// (<see cref="Net.EffectPreload.Queued"/>, RemoteLayer.PrefetchCasts). Both run partly on workers: on a loaded machine
     /// they finished after a fixed 120 frames, and the window took all 20 swaps (objects 1215, jit 239 against 429 and 169)
     /// or the preload's last effects (2 effects kept until drawn, which a headless run never frees: nodes 180 against 155).
@@ -138,7 +138,7 @@ public partial class HudScene
     bool GateRemotesSettled(int t)
     {
         int waited = t - (GateRemotesAt + GateRemoteSettle - GateQuiet);
-        bool settled = (gateRemotes?.Bakes is not { } b || b.Settled) && Net.EffectPreload.Queued == 0;
+        bool settled = (gateRemotes?.Poses is not { } b || b.Settled) && Net.EffectPreload.Queued == 0;
         bool capped = !settled && waited >= GateRemoteSettleCap;
         if (!settled && !capped) return false;
         if (capped) GD.PushWarning($"perf gate: the other players' spawn did not settle in {GateRemoteSettleCap} frames");
@@ -172,8 +172,8 @@ public partial class HudScene
             ["capped"] = Movement.ActionAnims.PrefetchCapped, ["skills_skipped"] = gateRemotes?.CastSkillsSkipped ?? 0,
             ["tab_skills"] = gateRemoteTabSkills,
         };
-        // the baked pose route (RemoteBakes): players on it, swaps, refusals
-        if (gateRemotes?.Bakes is { } bakes) o["pose_bake"] = bakes.Report();
+        // the baked pose route (RemotePoses): players on it, swaps, refusals
+        if (gateRemotes?.Poses is { } bakes) o["pose_bake"] = bakes.Report();
     }
 
     static EquipItem GateWeapon(int i) => new() { Id = GateRemoteWeapon, Uid = GateRemoteWeaponUid + i, Slot = EquipSlot.RH, Rarity = 4 };

@@ -10,7 +10,7 @@ using Ms2Godot.Net;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Check (res://tests/remote_bake_weapon.tscn, game data) of another player's weapon on the baked pose route (RemoteBakes): a
+/// Check (res://tests/remote_bake_weapon.tscn, game data) of another player's weapon on the baked pose route (RemotePoses): a
 /// battle stance change while the player is on the bake re-points the weapon's bone attachment from the sheathed bone to the
 /// hand and back (EquipApplier.WeaponRig.SetState), and the bake must then set the attachment from the new bone, as the
 /// skeleton route does. The player wears the female knight's starter look with its weapon and flips its stance a few times;
@@ -31,7 +31,7 @@ public partial class RemoteBakeWeaponCheck : Node3D
 
     public override void _Ready()
     {
-        Settings.BakedRemoteAnimation = true;
+        Settings.NativePlayerPoses = true;
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
@@ -49,18 +49,18 @@ public partial class RemoteBakeWeaponCheck : Node3D
 
     public override void _Process(double delta)
     {
-        // this node processes before RemoteBakes (priority 500): AnimClock.Now is the time its last frame set the bones at
+        // this node processes before RemotePoses (priority 500): AnimClock.Now is the time its last frame set the bones at
         if (layer == null) return;
         frame++;
         if ((Time.GetTicksMsec() - started) / 1000.0 > TimeoutSeconds)
         {
-            Done($"timed out: {flipsChecked} of {FlipsWanted} flips checked on the bake (slots {layer.Bakes?.SlotCount ?? 0}, baked {layer.Bakes?.BakedNow ?? 0})");
+            Done($"timed out: {flipsChecked} of {FlipsWanted} flips checked on the bake (slots {layer.Poses?.SlotCount ?? 0}, baked {layer.Poses?.PosedNow ?? 0})");
             return;
         }
         var s = layer.PcOf(Id)?.Baked;
-        if (layer.Bakes == null || s == null)
+        if (layer.Poses == null || s == null)
         {
-            if (frame > 120 && Time.GetTicksMsec() - started > 5000) Done("the player has no bake slot (RemoteBakes off?)");
+            if (frame > 120 && Time.GetTicksMsec() - started > 5000) Done("the player has no bake slot (engine without the poses?)");
             return;
         }
         if (flipFrame >= 0)
@@ -89,7 +89,7 @@ public partial class RemoteBakeWeaponCheck : Node3D
         flipFrame = frame;
     }
 
-    void CheckBones(RemoteBakes.Slot s, string when)
+    void CheckBones(RemotePoses.Slot s, string when)
     {
         double now = AnimClock.Now;
         int n = 0;

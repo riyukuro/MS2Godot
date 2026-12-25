@@ -5,18 +5,19 @@ files itself, what each costs, and what is left to do.
 
 ## The routes
 
-* **Engine.** Npcs, bosses and pets: the engine reads the kf files and poses the bodies ([below](#the-engines-own-route)).
-  Nothing is baked or stored. `[render] native_npc_poses=false` (`MS2_NATIVE_POSES=0`) turns it off.
+* **Engine.** Npcs, bosses, pets and other players: the engine reads the kf files and poses the bodies
+  ([below](#the-engines-own-route)). Nothing is baked or stored. `[render] native_npc_poses=false` (`MS2_NATIVE_POSES=0`) and
+  `native_player_poses=false` (`MS2_NATIVE_PLAYER_POSES=0`) turn it off.
 
 * **Skeleton.** The kf is sampled at 30 frames a second into a Godot `Animation`, an `AnimationPlayer` poses a `Skeleton3D`,
   the renderer skins the mesh. Every body costs its tracks and bones on the main thread and one skinning dispatch per mesh.
-  Taken by a model with nothing to skin, by a billboard part of any model, by players, mounts and props, and by everyone in an engine build without
+  Taken by a model with nothing to skin, by a billboard part of any model, by the own player, mounts and props, and by everyone in an engine build without
   the module or on OpenGL (the log says so at the first field).
-* **Bake.** All frames of all clips of a model are sampled once into a texture (`AnimBake`); the vertex shader reads the two
-  frames around the clock (`ms2_bake_skin`). A playing body costs nothing but its instance values. Other players use
-  it for their common actions (`RemoteBakes`, two bodies at setup); any other clip puts them back on the skeleton. Npcs had it
-  too: about 2,290 models took minutes at setup and 338 MB on disk, a model without its file was baked at first sight, and 29
-  models were refused (22 with a billboard part on a bone, 7 with nothing to skin). A start removes those files.
+* **Bake** (gone; `AnimBake` still samples one for the checks). All frames of all clips of a model were sampled once into a
+  texture and the vertex shader read the two frames around the clock (`ms2_bake_skin`). A playing body cost nothing but its
+  instance values. About 2,290 npc models took minutes at setup and 338 MB on disk, a model without its file was baked at first
+  sight, and 29 models were refused (22 with a billboard part on a bone, 7 with nothing to skin). Other players had a bake of
+  their common actions, two bodies and 26 MB at setup; any other clip put them back on the skeleton. A start removes the files.
 
 ## What they cost
 
@@ -62,6 +63,24 @@ Checked against the C# reader for every npc clip of two data sets (30,618 and 30
 none refused, none different; largest error 0.002 units in position (at 738 units), 3.6e-6 in rotation, 9.4e-7 in scale. A
 clip is read in about 80 microseconds (C#: 320), a pose of all its bones takes about 5.
 
+### Other players
+
+A model has one list of bones and binds, which is right for an npc and wrong for a player: what hangs on the bones is what this
+one wears. So each player's row in the pose texture has a list of its own (`get_body_api`, `RemotePoses`): the lists of its
+meshes one after another, each beginning at a multiple of 8 entries, and a mesh is drawn with the row's number plus the place
+of its list. A mesh therefore keeps the bones of its own skin and is the same for everyone who wears it; a worker makes its
+posed form once. A change of gear is a new list in a new row.
+
+* **Clips join as they are asked for.** There is one model a gender. A cast that is announced has its kf read by a worker; one that
+  comes without notice is read by the main thread, about 80 microseconds. No clip puts a player back on the skeleton any more.
+* **The AnimationPlayer stays the clock**, with a copy of the library that has no bone tracks. The bones something hangs on are
+  asked for each frame.
+* **Back to the skeleton** go a rider, a player while a hit flash, a dye cycle, a fade that begins, a chaos light or an effect's
+  texture is on it, and one whose look changes, until the new look is ready.
+* **An engine with the module but without lists a body** draws players by the skeleton and says so in the log.
+* Checked by `tests/remote_pose_picture.tscn`: 30 players in mixed gear held still at three moments of a clip, both routes drawn and compared
+  pixel by pixel.
+
 ### Its cost
 
 The three routes in turn, five rounds, medians; milliseconds of CPU a frame and thread, 1920x1080, drawn without being shown. The PC
@@ -88,16 +107,13 @@ shader and no skinning pass, so phones can take the same route: their share is t
 
 What is left:
 
-* **Players.** The table of palette entries is made per model; a player needs one per body, as the gear decides what hangs where. The
-  clips stay with the skeleton. That takes away `RemoteBakes` with its swaps between two routes, its converted meshes and its 26 MB,
-  and the making of a Godot `Animation` of every action (120 to 190 ms at the first player of a gender).
+* **Players: the skeleton's half.** A player is still dressed onto a skeleton first and moved onto the poses after it, and its clips are
+  still made as Godot `Animation`s for the times it goes back. Dressing it straight into the posed form takes both away.
 * **Mounts** like npcs: their models are read the same way; the rider hangs on a bone, which is asked for (`Bone`). **Pets** are npcs.
 * **Outline and shadow passes** draw the same instances, as with the bake: nothing to add.
-* **Picking** asks for the bones when the ray is near the body. Now such a body counts as near everywhere; its box is known and
-  should be used.
 * **Hair and capes** that swing are moved by the game on the skeleton. They need the pose before the swing and their own bones after:
   a body keeps such parts on a small skeleton until the engine does the swing too.
-* Then what is left of `AnimBake`'s sampling, `RemoteBakes` and its setup step can go.
+* Then what is left of `AnimBake`'s sampling can go.
 
 The patches are 3,400 lines in new files of two folders; an engine update has nothing to merge in them.
 

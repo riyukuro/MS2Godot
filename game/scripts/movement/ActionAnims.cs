@@ -163,7 +163,7 @@ public sealed class ActionAnims
 
     /// <summary>The library key of every name the action table gives the bodies (each name of each action <see cref="Load"/>
     /// takes the table's names of, loaded or not), from the table alone: the sequences the other players' pose bake covers
-    /// (RemoteBakes.BaseKeys, and the names RemoteBakes.ExpectPrefix puts a prefix in front of).</summary>
+    /// (RemotePoses.BaseKeys, and the names RemotePoses.ExpectPrefix puts a prefix in front of).</summary>
     internal static IEnumerable<string> TableKeys(PackSet packs)
     {
         var table = ActionTable(packs);

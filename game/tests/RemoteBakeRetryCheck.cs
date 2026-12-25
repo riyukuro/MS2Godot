@@ -9,7 +9,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Check (res://tests/remote_bake_retry.tscn, game data) of the managed bytes a blocked player's swap retry costs on the baked
-/// pose route (RemoteBakes): a player the bake cannot take yet (here a fade on its meshes, as a stealth buff's) is tried again
+/// pose route (RemotePoses): a player the bake cannot take yet (here a fade on its meshes, as a stealth buff's) is tried again
 /// every 0.5 s for as long as the block lasts, and each try walks the player's meshes. The walk must reuse the bake's own
 /// list, not allocate one per try. The player wears the female knight's starter look and fades to half before its first swap;
 /// once its body's bake is ready the tries are counted. Quits with 0 when <see cref="TriesWanted"/> tries, all refused as
@@ -29,7 +29,7 @@ public partial class RemoteBakeRetryCheck : Node3D
 
     public override void _Ready()
     {
-        Settings.BakedRemoteAnimation = true;
+        Settings.NativePlayerPoses = true;
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
@@ -50,13 +50,13 @@ public partial class RemoteBakeRetryCheck : Node3D
         frame++;
         if ((Time.GetTicksMsec() - started) / 1000.0 > TimeoutSeconds)
         {
-            Done($"timed out: {RemoteBakes.Retries} of {TriesWanted} tries counted (counting {counting}, slots {layer.Bakes?.SlotCount ?? 0})");
+            Done($"timed out: {RemotePoses.Retries} of {TriesWanted} tries counted (counting {counting}, slots {layer.Poses?.SlotCount ?? 0})");
             return;
         }
         var s = layer.PcOf(Id)?.Baked;
-        if (layer.Bakes == null || s == null)
+        if (layer.Poses == null || s == null)
         {
-            if (frame > 120 && Time.GetTicksMsec() - started > 5000) Done("the player has no bake slot (RemoteBakes off?)");
+            if (frame > 120 && Time.GetTicksMsec() - started > 5000) Done("the player has no bake slot (engine without the poses?)");
             return;
         }
         if (s.Baked) { Done("the player swapped in while faded: the fade did not block it"); return; }
@@ -67,19 +67,19 @@ public partial class RemoteBakeRetryCheck : Node3D
             return;
         }
         int fading;
-        lock (RemoteBakes.Refusals) fading = RemoteBakes.Refusals.GetValueOrDefault("fading");
+        lock (RemotePoses.Refusals) fading = RemotePoses.Refusals.GetValueOrDefault("fading");
         if (!counting)
         {
             // the first refusal for the fade: the body's bake is ready and the player quiet; count from here
             if (fading == 0) return;
-            RemoteBakes.ResetCounters();
+            RemotePoses.ResetCounters();
             counting = true;
             return;
         }
-        if (RemoteBakes.Retries < TriesWanted) return;
-        long tries = RemoteBakes.Retries, per = RemoteBakes.RetryBytes / tries;
+        if (RemotePoses.Retries < TriesWanted) return;
+        long tries = RemotePoses.Retries, per = RemotePoses.RetryBytes / tries;
         GD.Print($"remote bake retry: {tries} tries, {fading} refused as fading, {per} bytes a try");
-        if (fading != tries) Done($"{tries - fading} of {tries} tries refused for another reason (refusals: {string.Join(",", RemoteBakes.Refusals.Keys)})");
+        if (fading != tries) Done($"{tries - fading} of {tries} tries refused for another reason (refusals: {string.Join(",", RemotePoses.Refusals.Keys)})");
         else Done(per > MaxBytesPerTry ? $"a blocked try allocates {per} bytes (over {MaxBytesPerTry})" : null);
     }
 

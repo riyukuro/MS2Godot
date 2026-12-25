@@ -36,8 +36,6 @@ public partial class RemoteEntryCostCheck
         Check(packs.Exists("Xml", "itemdata/113.xml") == kept > 0, $"{kept} item row values kept");
         Check(rides.Count > 0, "no riding row for the riders");
 
-        // the bodies stay on their skeletons: when a player takes the baked route is not what this compares
-        Settings.BakedRemoteAnimation = false;
         // new gear, new mounts, nothing kept: the workers read it all
         NifCache.Clear();
         var g = Group(10);

@@ -162,36 +162,25 @@ public class PoolThreadEngineCallTests
             "warning) and its head and sight (LampHead, GlowTexels, LampGrid: Ms2.Formats, arrays and Godot structs only); the " +
             "results go to the worker's own array slot, the failures are counted and their lines go through EngineCalls; the progress " +
             "callback sets the setup screen's phase and share fields (read in _Process)"),
-        new("net/RemoteBakes.cs", "Cached(b.Gender, g, md) ?? BakeNow(", "EngineCalls.Gate",
-            "an other player's body bake, one per body at a time: the cache read (CacheStore, AnimBake.Deserialize: no engine) or " +
-            "the bake (PackSet reads, NifFile, KfAnimation, AnimBake.Compute and Serialize: structs and arrays, no engine objects; " +
-            "the cache write, CacheStore); the generation's key table and bake time are read by the main thread only once the task " +
-            "completed; AnimBake.Prepare builds the texture's Image and the meshes' arrays under EngineCalls.Gate while the quit has " +
-            "not closed it, and the texture and meshes are made on the main thread (AnimBake.FinishStep); the lines go through EngineCalls"),
-        new("net/RemoteBakes.cs", "BaseOfDir(gender, gender == 0", null,
-            "an other player's body keys at the field's load, one thread per body: the action table's names (ActionAnims.TableKeys, " +
-            "the table built under its PackSet's lock), the weapon actions and skill motions (PackSet reads and Exists, SkillTable), " +
-            "the seen keys (CacheStore read); the main thread reads the set only through the task's Result"),
-        new("net/RemoteBakes.cs", "Task.Run(PrepareCode", null,
-            "the bake's methods compiled ahead of the first spawn (RuntimeHelpers.PrepareMethod only, no call of them; the type's " +
+        new("net/RemotePoses.cs", "made = AnimBake.MakeLive(md, null, meshes: false)", null,
+            "an other player's body in the engine's pose player, one per body: AnimBake.MakeLive (the module's own functions, structs and " +
+            "arrays) and the first clips' kfs (PackSet reads, AddClip: the module's own functions under the model's lock); the main " +
+            "thread takes the model only once the task completed, and the clips' numbers are given out on the main thread before"),
+        new("net/RemotePoses.cs", "made.Result is { Refused: null } bake) foreach", null,
+            "Expect, a player's cast sequences read once its body's model is made: PackSet reads and AddClip (the module's own functions " +
+            "under the model's lock, no engine object); the warning goes through EngineCalls"),
+        new("net/RemotePoses.cs", "Task.Run(PrepareCode", null,
+            "the route's methods compiled ahead of the first spawn (RuntimeHelpers.PrepareMethod only, no call of them; the type's " +
             "static constructor already ran on the main thread)"),
-        new("net/RemoteBakes.Setup.cs", "Parallel.For(0, 2, gender =>", null,
-            "the setup's other player body bakes, one per body: PackSet reads, NifFile, ModelData, KfAnimation, AnimBake.Compute and " +
-            "Serialize (structs and arrays, no engine objects) and the cache write (CacheStore); the lines go through EngineCalls"),
-        new("net/RemoteBakes.cs", "ConvertArrays(m, entry, corr)", "EngineCalls.Gate",
-            "an other player's item mesh moved onto the body bake's bones: ModelBuilder.MeshArrays builds the mesh's Godot arrays and " +
-            "the loop rewrites them (structs and packed arrays), all under EngineCalls.Gate while the quit has not closed it; the " +
-            "mesh is made on the main thread once the task completed; a failure's line goes through EngineCalls"),
-        new("net/RemoteBakes.cs", "t.Result?.Arrays is { } a", "EngineCalls.Gate",
-            "ReleaseGen, an item mesh conversion still on its worker when its generation is let go: once it ends, its Godot arrays " +
-            "are disposed under EngineCalls.Gate while the quit has not closed it; nothing else"),
-        new("net/RemoteBakes.cs", "t.Result is { } r) lock (EngineCalls.Gate)", "EngineCalls.Gate",
-            "the field's exit with a body bake still being made: once its work ends, the bake it hands back (never finished, so " +
-            "only its Image and mesh arrays are held) is released (AnimBake.Release) under EngineCalls.Gate while the quit has " +
-            "not closed it"),
-        new("net/RemoteBakes.cs", "to.Write(piece, key, bytes, onlyConfig: true)", null,
-            "WriteSeen, a body's seen clip keys stored after the writes before it: the cache write (CacheStore, file IO, no " +
-            "engine), a thread id compare (EngineCalls.OnMainThread) and an Interlocked count; the warning goes through EngineCalls"),
+        new("net/RemotePoses.cs", "Task.Run(() => MakeMesh(m))", null,
+            "a worn mesh in the posed form: its ArrayMesh made of the model's arrays (NativeMeshes.Make, or ModelBuilder.MeshArrays and " +
+            "AddSurfaceFromArrays) under EngineCalls.Enter; the main thread gives it its material and shows it once the task completed"),
+        new("net/RemotePoses.cs", "t.Result is { } m) lock (EngineCalls.Gate)", "EngineCalls.Gate",
+            "Drop, a worn mesh still being made when nobody needs it any more: once its work ends, the mesh is let go under " +
+            "EngineCalls.Gate while the quit has not closed it; nothing else"),
+        new("net/RemotePoses.cs", "t.Result is { } r) lock (EngineCalls.Gate)", "EngineCalls.Gate",
+            "the field's exit: the body's model is let go (AnimBake.Release) once its work ended, under EngineCalls.Gate while the quit " +
+            "has not closed it"),
         new("scripts/CrashReport.cs", "Task.Run(() => CrashDetails.AddTo(kept, input, written.Set))", null,
             "AddDetails, a crashed run's kept log with what the system knows of its end: CrashDetails, CrashLogText and RuntimeStderr " +
             "are Ms2.Ui (files, the system's tools as child processes with a time limit, no engine), written.Set is a .NET event; the engine's values are read " +

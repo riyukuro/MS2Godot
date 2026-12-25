@@ -1500,7 +1500,7 @@ public sealed partial class EquipApplier
                 // another player on the baked pose route goes back to the skeleton before its materials change, as the
                 // effects that write them do (TextureOverrideEffect, ChaosLightEffect): Unbake would put back the materials
                 // saved at the swap, without the look, and the next swap would copy those
-                if (!left) { RemoteBakes.Leave(visual); left = true; }
+                if (!left) { RemotePoses.Leave(visual); left = true; }
                 ApplyUgcLook(part);
             }
         }

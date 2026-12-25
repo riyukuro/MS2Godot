@@ -104,7 +104,7 @@ public sealed partial class RemoteLayer
                 if (fileSet.Add(listedFiles[f])) { files.Add(listedFiles[f]); CastChainFiles++; }
         }
         castSeqsQueued += seqs.Count;
-        bakes?.Expect(gender, seqs);   // the pose bake takes them in (RemoteBakes.Expect)
+        poses?.Expect(gender, seqs);   // the engine reads them too (RemotePoses.Expect)
         CastSeqsPrefetched += anims.Prefetch(seqs);
         CastFilesPrefetched += files.Count;
         if (preload == null || files.Count == 0) return;

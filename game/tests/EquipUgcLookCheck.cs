@@ -29,7 +29,7 @@ namespace Ms2Godot.Tests;
 /// - Reapply with the item unchanged puts the look on or takes it off (the item's look came or went); a rebuilt slot takes
 ///   the new item's look; a body dressed again (Apply: field change, relog, revive, a new FieldAddUser) starts clean, and a
 ///   late load for a key nobody wears any more, or for a freed body, does nothing.
-/// - Another player on the baked pose route (RemoteBakes): a look that lands while the body is baked is still drawn after
+/// - Another player on the baked pose route (RemotePoses): a look that lands while the body is baked is still drawn after
 ///   the body leaves the bake (Unbake puts back the materials saved at the swap) and after the next swap onto it.
 /// - The game path: the look file in the item download folder is read through ProfileImageService.Looks and lands on the
 ///   worn item after Looks.Ready.
@@ -288,7 +288,7 @@ public partial class EquipUgcLookCheck : Node3D
         Expect(CheckMeshes(applier.UgcMeshesOf(w3, topSlot), null, lookTex) == null, "a late load for a freed body drew on another one");
         w1.Free(); w2.Free(); w3.Free(); w4.Free();
 
-        // 6. another player on the baked pose route (RemoteBakes): a look that lands while the body is baked must survive the
+        // 6. another player on the baked pose route (RemotePoses): a look that lands while the body is baked must survive the
         //    body leaving the bake (Unbake puts back the materials it saved at the swap) and the next swap onto it
         await BakedRemote(packs, mb, ids, SlotOf, items, lookTex, texA);
 
@@ -351,8 +351,8 @@ public partial class EquipUgcLookCheck : Node3D
         Expect(topId != 0, "baked remote: no designable female top with ucc meshes");
         if (topId == 0) return;
 
-        bool savedBake = Settings.BakedRemoteAnimation;
-        Settings.BakedRemoteAnimation = true;
+        bool savedBake = Settings.NativePlayerPoses;
+        Settings.NativePlayerPoses = true;
         var field = new FieldStub(packs);
         AddChild(field);
         try
@@ -378,12 +378,12 @@ public partial class EquipUgcLookCheck : Node3D
             // on the bake, quiet for a few frames, the look still not in
             int bakedFor = 0;
             ulong started = Time.GetTicksMsec();
-            RemoteBakes.Slot slot = null;
+            RemotePoses.Slot slot = null;
             while (bakedFor < SettleFrames)
             {
                 if (Time.GetTicksMsec() - started > 300_000)
                 {
-                    Expect(false, $"baked remote: never on the bake (slots {layer.Bakes?.SlotCount ?? 0}, baked {layer.Bakes?.BakedNow ?? 0})");
+                    Expect(false, $"baked remote: never on the bake (slots {layer.Poses?.SlotCount ?? 0}, baked {layer.Poses?.PosedNow ?? 0})");
                     return;
                 }
                 await Frames(1);
@@ -422,7 +422,7 @@ public partial class EquipUgcLookCheck : Node3D
         finally
         {
             field.QueueFree();
-            Settings.BakedRemoteAnimation = savedBake;
+            Settings.NativePlayerPoses = savedBake;
         }
     }
 

@@ -44,7 +44,6 @@ public partial class ActorPickCheck : Node3D
     PackSet packs;
     ModelBuilder builder;
     Player pc;
-    string dir;
     DamageHitFind find;
     DamageHitTrace trace;
     Action fill;
@@ -69,15 +68,12 @@ public partial class ActorPickCheck : Node3D
 
     void SetUp()
     {
-        dir = Path.Combine(OS.GetUserDataDir(), "checks", $"actor-pick-{System.Environment.ProcessId}");
-        Directory.CreateDirectory(dir);
-        RemoteBakes.StoreDir = dir;
         // the checks compare full picks: no budget, no shared picks (SharedSame, BudgetBox and FrameBench set them)
         ActorPick.FrameBudgetMs = double.PositiveInfinity;
         ActorPick.Share = false;
         ActorPick.Plans = true;
         Settings.NativeNpcPoses = true;
-        Settings.BakedRemoteAnimation = true;
+        Settings.NativePlayerPoses = true;
         packs = PackSet.Shared(Settings.DataDir);
         builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
@@ -521,7 +517,7 @@ public partial class ActorPickCheck : Node3D
                     $"plan: a weapon drawn and put away (bones {bones0} -> {bones1}): made {weapon / 10}/{weapon % 10}, {back / 10}/{back % 10}, fine grid {fineDiffer} differ");
             }
 
-            // the bake undone and made again (RemoteBakes swaps the nodes' meshes): the plan reads each node's mesh again
+            // the bake undone and made again (RemotePoses swaps the nodes' meshes): the plan reads each node's mesh again
             var slot = layer.PcOf(Remote)?.Baked;
             Check(slot != null && slot.Baked, "plan: the other player is not baked");
             if (slot != null && slot.Baked)
@@ -1065,7 +1061,6 @@ public partial class ActorPickCheck : Node3D
         GD.Print($"actor pick: {head}");
         GD.Print(fails.Count == 0 ? "actor pick: ok" : $"actor pick: {fails.Count} FAILED");
         foreach (var f in fails) GD.Print("  " + f);
-        RemoteBakes.StoreDir = null;
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 }

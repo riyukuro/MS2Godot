@@ -14,7 +14,7 @@ namespace Ms2Godot.Net;
 /// space). The census fails (<see cref="CheckFailure"/>) on a frame over the tolerance, too few frames
 /// compared, or a swap over <see cref="CheckMaxSwapMs"/>.
 /// </summary>
-public sealed partial class RemoteBakes
+public sealed partial class RemotePoses
 {
     /// <summary>Set by the census before the remotes spawn.</summary>
     public static bool Check;
@@ -47,19 +47,19 @@ public sealed partial class RemoteBakes
         for (int tries = 0; tries < slots.Count; tries++)
         {
             var s = slots[checkAt++ % slots.Count];
-            if (s.Player == null || s.Gen == null || !GodotObject.IsInstanceValid(s.Skel) || !GodotObject.IsInstanceValid(s.Pc.Anim)) continue;
+            if (s.Player == null || s.Body == null || !GodotObject.IsInstanceValid(s.Skel) || !GodotObject.IsInstanceValid(s.Pc.Anim)) continue;
             var p = s.Pc.Anim;
             if (s.MirrorDue) continue;
             string key = p.AssignedAnimation;
-            if (string.IsNullOrEmpty(key) || !s.Gen.Seq.TryGetValue(key, out int seq)) continue;
+            if (string.IsNullOrEmpty(key) || !s.Body.Seq.TryGetValue(key, out int seq)) continue;
             if (s.Player.Current == null || s.Player.Current.SeqId != seq) { CheckClipDiffers++; continue; }
-            var anim = s.Gen.Body.Lib.GetAnimation(key);
+            var anim = s.Body.Lib.GetAnimation(key);
             if (anim == null) continue;
             var (prev, prevSec, w) = s.Player.FadeAt(now);
             Godot.Animation from = null;
             if (prev != null)
             {
-                if ((uint)prev.SeqId >= (uint)s.Gen.Keys.Length || (from = s.Gen.Body.Lib.GetAnimation(s.Gen.Keys[prev.SeqId])) == null) continue;
+                if ((uint)prev.SeqId >= (uint)s.Body.Keys.Count || (from = s.Body.Lib.GetAnimation(s.Body.Keys[prev.SeqId])) == null) continue;
             }
             else if (!Quiet(s, now)) continue;   // the player's own blend with no bake fade: not comparable
             Compare(s, anim, p.CurrentAnimationPosition, from, prevSec, w, now);
@@ -102,7 +102,7 @@ public sealed partial class RemoteBakes
         }
         if (CheckTol == 0)
         {
-            var box = s.Gen.Bake.Bounds;
+            var box = s.Body.Bake.Bounds;
             CheckTol = 0.02 * box.GetLongestAxisSize();
             GD.Print($"bake check: tolerance {CheckTol:G3} (2% of {box.Size})");
         }

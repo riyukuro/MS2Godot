@@ -47,7 +47,7 @@ namespace Ms2Godot;
 /// </summary>
 public static class ActorPick
 {
-    /// <summary>The model mesh of each mesh a bake made (AnimBake, RemoteBakes): the built mesh's own source registry
+    /// <summary>The model mesh of each mesh a bake made (AnimBake, RemotePoses): the built mesh's own source registry
     /// (<see cref="ModelBuilder.SourceOf"/>) covers only the meshes it made itself.</summary>
     static readonly ConditionalWeakTable<Mesh, ModelMesh> bakedSources = new();
 
@@ -198,10 +198,11 @@ public static class ActorPick
         boxInv = rootGlobal.AffineInverse();
         boxLo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
         boxHi = -boxLo;
+        boxPart = false;
         if (Plans) RunPlan(PlanOf(root), ref ctx, ref choice);
         else Visit(root, ref ctx, ref choice);
         FlushGrow();
-        if (boxLo.X <= boxHi.X)
+        if (boxLo.X <= boxHi.X && !boxPart)
         {
             if (!boxes.TryGetValue(root, out var box)) { box = new RootBox(); boxes.AddOrUpdate(root, box); }
             box.Lo = boxLo; box.Hi = boxHi;
@@ -291,6 +292,8 @@ public static class ActorPick
     // the box the walk grows (one pick at a time, on the main thread) and the root's inverse it is in
     static Transform3D boxInv;
     static Vector3 boxLo, boxHi;
+    // the walk left a missed body's parts out: its box is not the actor's, the one of the last pick that read all stays
+    static bool boxPart;
 
     /// <summary>Past the budget: where the ray enters the actor's box from its last full pick (a point in front of the body
     /// by at most the clip's swing, at the ray's height), else <paramref name="pos"/> (never fully picked, the ray starts
@@ -384,6 +387,8 @@ public static class ActorPick
         // a baked skeleton's clip with no fade (else null: nothing is culled), the ray in the skeleton's space
         public AnimBake.Clip Clip;
         public Vector3 SkelStart, SkelDir, SkelInvDir;
+        // a body posed in the engine whose reach the ray misses: none of its skinned parts is tested, no bone asked for
+        public bool Missed;
         // with Clip: the rows drawn now and the fraction between them (BakedPlayer.FramesAt)
         public int RowA, RowB;
         public float RowF;
@@ -426,7 +431,7 @@ public static class ActorPick
     /// <summary>Plans made (a root's first pick, and its first pick after a change under it).</summary>
     public static long PlansMade;
     /// <summary>Counts meshes set on existing nodes under actors (AnimBake.Apply swaps a node's mesh for its baked copy,
-    /// RemoteBakes swaps another player's meshes for the bake's and back): a plan made before the last such set reads its
+    /// RemotePoses swaps another player's meshes for the bake's and back): a plan made before the last such set reads its
     /// nodes' meshes again.</summary>
     public static int MeshesSet;
     /// <summary>Counts bone attachments under actors pointed at another bone (EquipApplier.WeaponRig moves a drawn or
@@ -608,6 +613,13 @@ public static class ActorPick
         w.Poses = PosesOf(sk, bones, w.Now, w.Frame);
         w.InBone = false;
         w.Clip = null;
+        w.Missed = false;
+        if (Cull && w.Baked is { Live: true, PickReach: var body } && body.Size != Vector3.Zero)
+        {
+            var inv = w.SkelGlobal.AffineInverse();
+            var d = inv.Basis * new Vector3(w.Dir.X, w.Dir.Y, w.Dir.Z);
+            w.Missed = !RayBox(inv * new Vector3(w.Start.X, w.Start.Y, w.Start.Z), new Vector3(1f / d.X, 1f / d.Y, 1f / d.Z), body.Position, body.End);
+        }
         // a bake with bones of the nif's own controllers draws rows of two clips at once: each bone is posed on its own (BoneGlobal)
         if (Cull && w.Baked != null && w.Baked.Current != null && !w.Baked.Live && w.Baked.Bake.FreeBone == null && !w.Baked.Fading(w.Now))
         {
@@ -639,6 +651,7 @@ public static class ActorPick
         if (part.Bones != null)
         {
             if (w.Skel == null) return;
+            if (w.Missed) { BoundsCulled += part.Bones.Length; boxPart = true; return; }
             // FindIntersectionsSkinnedMeshBounds: each bone bound at its bone's world transform; one record, the nearest.
             // On a baked skeleton a bound whose box over the clip the ray misses cannot be hit now: its bone is not posed.
             float[] reach = null;

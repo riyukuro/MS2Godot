@@ -27,16 +27,16 @@ public class OldNpcBakesTests
             Put("a-v7", "animbake-02_01_02010001_02010001_stan.kfm-706e48951a185347.bin"),
             Put("a-v7", "animbake-pet_61000001_pcat.kfm-0123456789abcdef.bin"),
             Put("b-v7", "animbake-02_01_02010002_02010002_rina.kfm-c7a3c7a4cf3e2245.bin"),
+            Put("a-v7", "animbake-pc-male-base-706e48951a185347.bin"),
+            Put("a-v7", "animbake-pc-female-706e48951a185347.bin"),
             Put("b-v7", "npcbakes.stamp"),
         };
         var kept = new[]
         {
-            Put("a-v7", "animbake-pc-male-base-706e48951a185347.bin"),
-            Put("a-v7", "animbake-pc-female-706e48951a185347.bin"),
             Put("b-v7", "atlas-awaken_i3.dds-259075cb14a1f93f.bin"),
             Put("b-v7", "lampheads-259075cb14a1f93f.bin"),
         };
-        Assert.That(OldNpcBakes.Remove(root), Is.EqualTo(3), "the bakes (the stamp is not one)");
+        Assert.That(OldNpcBakes.Remove(root), Is.EqualTo(5), "the bakes (the stamp is not one)");
         Assert.That(gone.Where(File.Exists), Is.Empty);
         Assert.That(kept.Where(f => !File.Exists(f)), Is.Empty);
         Assert.That(OldNpcBakes.Remove(root), Is.Zero, "a second start finds none");

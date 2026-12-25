@@ -255,7 +255,7 @@ public partial class AlphaSort : Node
 /// under the attachment (<see cref="Rebox(MeshInstance3D, Skeleton3D, int, Transform3D)"/>), as the attachment put it.</item>
 /// </list>
 /// Godot sorts by |camera - AABB centre| - sorting_offset, so the offset is that distance minus the key (AlphaSort); the
-/// box is the instance's custom one when set (a baked mesh's bake bound, AnimBake.Apply, RemoteBakes), else for a skinned mesh
+/// box is the instance's custom one when set (a baked mesh's bake bound, AnimBake.Apply, RemotePoses), else for a skinned mesh
 /// the box the skeleton's pose gives (<see cref="SkinBox"/>, MeshStorage::mesh_get_aabb), else its mesh's (<see cref="GodotBox"/>),
 /// read again when a bake sets or clears the custom one (<see cref="Rebox(MeshInstance3D)"/>).
 /// An opaque mesh is an alpha object only while SetNodeAlpha (alphaanimation.cpp:478-545) has turned its blending on: one
@@ -600,7 +600,7 @@ public static class CharacterAlphaSort
         mi.SortingOffset = 0f;
     }
 
-    /// <summary>A bake has set or given back <paramref name="mi"/>'s custom box (AnimBake.Apply, RemoteBakes): the box Godot
+    /// <summary>A bake has set or given back <paramref name="mi"/>'s custom box (AnimBake.Apply, RemotePoses): the box Godot
     /// sorts it by is read again.</summary>
     public static void Rebox(MeshInstance3D mi)
     {

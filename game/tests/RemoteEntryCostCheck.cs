@@ -32,6 +32,8 @@ public partial class RemoteEntryCostCheck : Node3D
     [Export] public bool Watch;
     /// <summary>What a standing crowd costs per frame instead of its entry (res://tests/pose_cost_players.tscn, <see cref="Crowds"/>).</summary>
     [Export] public bool Crowd;
+    /// <summary>A crowd's picture on both routes instead (res://tests/remote_pose_picture.tscn, <see cref="Pictures"/>).</summary>
+    [Export] public bool Compare;
     const int Self = 1, Settle = 90;
     /// <summary>A frame over this is listed with what it did.</summary>
     const double LongMs = 25;
@@ -65,7 +67,7 @@ public partial class RemoteEntryCostCheck : Node3D
 
     async System.Threading.Tasks.Task Guarded()
     {
-        try { SetUp(); if (Watch) await Rules(); else if (Crowd) await Crowds(); else await Run(); }
+        try { SetUp(); if (Watch) await Rules(); else if (Crowd) await Crowds(); else if (Compare) await Pictures(); else await Run(); }
         catch (Exception ex) { fails.Add($"run: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}"); }
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
         string what = Watch ? "remote entry" : "remote entry cost";
@@ -76,6 +78,7 @@ public partial class RemoteEntryCostCheck : Node3D
     void SetUp()
     {
         packs = PackSet.Shared(Settings.DataDir);
+        if (Watch) Settings.NativePlayerPoses = false;   // the rules compare what is put on, not the frame a player leaves its skeleton in
         var ground = new StaticBody3D { CollisionLayer = 1 };
         var shape = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(20000, 100, 20000) }, Position = new Vector3(0, -50, 0) };
         FieldBuilder.TagGround(shape, "stone");
@@ -206,7 +209,7 @@ public partial class RemoteEntryCostCheck : Node3D
         await Frame();
         var ticks = new long[SpawnCost.Parts]; var bytes = new long[SpawnCost.Parts]; var calls = new long[SpawnCost.Parts];
         int late0 = RemoteLayer.GearHoldTimeouts;
-        double cpu = 0, worst = 0, wall = 0, worstWall = 0, swap0 = RemoteBakes.SwapMs; int frames = 0, shownAt = -1, firstAt = -1;
+        double cpu = 0, worst = 0, wall = 0, worstWall = 0, swap0 = RemotePoses.SwapMs; int frames = 0, shownAt = -1, firstAt = -1;
         var order = new List<int>();
         var longFrames = new List<string>();
         RemoteLayer.DressedAtOnce = 0;
@@ -247,7 +250,7 @@ public partial class RemoteEntryCostCheck : Node3D
         double sum = ticks.Sum() * 1000.0 / Stopwatch.Frequency;
         var parts = Enumerable.Range(0, SpawnCost.Parts).Where(p => calls[p] > 0).OrderByDescending(p => ticks[p])
             .Select(p => string.Create(ci, $"{(SpawnCost.Part)p} {ticks[p] * 1000.0 / Stopwatch.Frequency:0.00}ms/{bytes[p] / 1024.0:0}K/{calls[p]}"));
-        GD.Print(string.Create(ci, $"entry cost [{group.Count} {name}] sum {sum:0.00} ms (cpu {cpu:0.00}), {bytes.Sum() / 1024.0:0} KB, worst frame {worst:0.00} ms, whole frames until shown {wall:0} ms, longest {worstWall:0.0} ms, bake swaps {RemoteBakes.SwapMs - swap0:0.00} ms, {RemoteLayer.GearHoldTimeouts - late0} past the hold, gc pause {pause.TotalMilliseconds:0.0} ms ({GC.CollectionCount(0) - g0} gen 0, {GC.CollectionCount(1) - g1} gen 1, {GC.CollectionCount(2) - g2} gen 2, {(GC.GetTotalAllocatedBytes() - made0) / 1048576.0:0} MB made on all threads), {waits.DiskFaults - waits0.DiskFaults} disk faults, {waits.Waits - waits0.Waits} waits, most at once {RemoteLayer.DressedAtOnce}, first at frame {firstAt}, all at frame {shownAt} ({shownMs:0} ms): {string.Join(", ", parts)}"));
+        GD.Print(string.Create(ci, $"entry cost [{group.Count} {name}] sum {sum:0.00} ms (cpu {cpu:0.00}), {bytes.Sum() / 1024.0:0} KB, worst frame {worst:0.00} ms, whole frames until shown {wall:0} ms, longest {worstWall:0.0} ms, bake swaps {RemotePoses.SwapMs - swap0:0.00} ms, {RemoteLayer.GearHoldTimeouts - late0} past the hold, gc pause {pause.TotalMilliseconds:0.0} ms ({GC.CollectionCount(0) - g0} gen 0, {GC.CollectionCount(1) - g1} gen 1, {GC.CollectionCount(2) - g2} gen 2, {(GC.GetTotalAllocatedBytes() - made0) / 1048576.0:0} MB made on all threads), {waits.DiskFaults - waits0.DiskFaults} disk faults, {waits.Waits - waits0.Waits} waits, most at once {RemoteLayer.DressedAtOnce}, first at frame {firstAt}, all at frame {shownAt} ({shownMs:0} ms): {string.Join(", ", parts)}"));
         foreach (var l in longFrames) GD.Print($"entry cost [{group.Count} {name}] {l}");
     }
 

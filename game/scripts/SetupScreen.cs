@@ -264,9 +264,7 @@ public partial class SetupScreen : Control
         // through EngineCalls
         _ = UiCode.RootPath;
         _ = Precompiled.AssemblyDirs();
-        bool bakePcs = Settings.BakedRemoteAnimation && packs != null;
-        var spec = bakePcs ? ModelBuilder.SharedSpec(nif) : null;
-        var lampSpec = packs != null ? spec ?? ModelBuilder.SharedSpec(nif) : null;
+        var lampSpec = packs != null ? ModelBuilder.SharedSpec(nif) : null;
         uiBuild = System.Threading.Tasks.Task.Run(() =>
         {
             void progress(string phase, double f) { uiPhase = phase; uiFrac = f; }
@@ -302,20 +300,9 @@ public partial class SetupScreen : Control
                     else if (Ui.PerfLog.On) EngineCalls.Print($"table cache: all current, checked in {sw.Elapsed.TotalMilliseconds:F0} ms");
                 }
                 catch (System.Exception e) { EngineCalls.Warn("table cache build failed: " + e.GetBaseException().Message); }
-            // what earlier versions baked of the npcs' animation
-            try { if (Ms2.Formats.Cache.OldNpcBakes.Remove(UiCode.RootPath) is > 0 and var n) EngineCalls.Print($"old npc animation bakes removed: {n} files"); }
-            catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { EngineCalls.Warn("old npc animation bakes: " + e.Message); }
-            // the other players' bodies' first bake (Settings.BakedRemoteAnimation), once per install: else a fresh install's
-            // first field with other players bakes it while it plays
-            if (bakePcs)
-                try
-                {
-                    uiPhase = "Baking the player animations";
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
-                    int n = Net.RemoteBakes.BuildAll(packs, spec);
-                    if (n == 0 && Ui.PerfLog.On) EngineCalls.Print($"pc bakes: current, checked in {sw.Elapsed.TotalMilliseconds:F1} ms");
-                }
-                catch (System.Exception e) { EngineCalls.Warn("pc bake build failed: " + e.GetBaseException().Message); }
+            // what earlier versions baked of the npcs' and players' animation
+            try { if (Ms2.Formats.Cache.OldNpcBakes.Remove(UiCode.RootPath) is > 0 and var n) EngineCalls.Print($"old animation bakes removed: {n} files"); }
+            catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { EngineCalls.Warn("old animation bakes: " + e.Message); }
             // the lamp models' heads and sights (LampHeads), once per install: else each field with the day and night cycle
             // reads its lamps' emission and faces while it loads (Settings.DayNight can be turned on at any time, so always)
             if (packs != null)

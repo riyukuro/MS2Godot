@@ -359,7 +359,7 @@ public partial class AnimBakeCheck : Node3D
         }
     }
 
-    /// <summary>A body that moves to the bake after its build (RemoteBakes) may hold a model-built effect on a bone
+    /// <summary>A body that moves to the bake after its build (RemotePoses) may hold a model-built effect on a bone
     /// (CombatLayer's mesh effect, built by ModelBuilder with its own skeleton and mesh indices): the move takes the body's
     /// own meshes and leaves the effect's as they were. The effect here is the same model, so its indices name the bake's
     /// meshes.</summary>

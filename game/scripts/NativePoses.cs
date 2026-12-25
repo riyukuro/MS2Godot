@@ -71,9 +71,17 @@ public static unsafe class NativePoses
         public delegate* unmanaged<nint, nint, void> ModelFree;
     }
 
-    const int CoreVersion = 1;
-    static readonly StringName ClassName = "MS2PoseServer", GetApi = "get_api", GetTexture = "get_texture", SetCamera = "set_camera", GetStats = "get_stats";
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BodyServer
+    {
+        public int Version, Block, Rows;
+        public delegate* unmanaged<nint, nint, EntryDesc*, int, float*, int> SlotAdd;
+    }
+
+    const int CoreVersion = 1, BodyVersion = 1;
+    static readonly StringName ClassName = "MS2PoseServer", GetApi = "get_api", GetBodyApi = "get_body_api", GetTexture = "get_texture", SetCamera = "set_camera", GetStats = "get_stats";
     static Server* server;
+    static BodyServer* bodies;
     static bool looked;
 
     /// <summary>The route is asked for (<see cref="Settings.NativeNpcPoses"/>) and this engine has the module. First read on the
@@ -95,8 +103,22 @@ public static unsafe class NativePoses
         }
         Texture = ClassDB.ClassCallStatic(ClassName, GetTexture);
         server = s;
+        if (ClassDB.ClassHasMethod(ClassName, GetBodyApi)) bodies = (BodyServer*)(nint)ClassDB.ClassCallStatic(ClassName, GetBodyApi).AsInt64();
+        if (bodies != null && bodies->Version != BodyVersion) bodies = null;
+        if (bodies == null) GD.Print("player animation: this engine build has no poses for bodies with worn parts; the other players move by skeletons");
         return true;
     }
+
+    /// <summary>The engine poses bodies whose worn parts bring their own bones and binds (<see cref="Slot.Of(Model, ReadOnlySpan{EntryDesc})"/>).
+    /// First read on the main thread, as <see cref="On"/>.</summary>
+    public static bool Bodies => Load() && bodies != null;
+
+    /// <summary>The shader's row width and rows a block for such a body (its bake_width and bake_block_rows).</summary>
+    internal static int BodyBlock => bodies->Block;
+    internal static int BodyRows => bodies->Rows;
+
+    /// <summary>Where a table can start in such a body's row, at or after entry <paramref name="entry"/>.</summary>
+    internal static int TableEnd(int entry) { int step = bodies->Block / 2; return (entry + step - 1) / step * step; }
 
     /// <summary>The texture every body's pose is in.</summary>
     internal static Variant Texture { get; private set; }
@@ -149,6 +171,21 @@ public static unsafe class NativePoses
 
         Slot(Held h, float code) { held = h; Code = code; At = server->States + h.Index; }
         ~Slot() => slots.Enqueue(held);
+
+        /// <summary>The value of a mesh whose table starts at entry <paramref name="entry"/> of the body's (<see cref="TableEnd"/>).</summary>
+        public float CodeAt(int entry) => Code + entry / (bodies->Block / 2) * bodies->Rows * 4;
+
+        /// <summary>A place for a body of <paramref name="m"/> with the tables <paramref name="entries"/> of what it wears, one after
+        /// another, in place of the model's own (main thread); null when the engine has none left.</summary>
+        public static Slot Of(Model m, ReadOnlySpan<EntryDesc> entries)
+        {
+            float code; int at;
+            fixed (EntryDesc* e = entries) at = bodies->SlotAdd(server->Self, m.Own.Pointer, e, entries.Length, &code);
+            if (at < 0) return null;
+            m.Own.Users++;
+            GC.KeepAlive(m);
+            return new Slot(new Held(at, m.Own), code);
+        }
 
         /// <summary>A place for a body of <paramref name="m"/> (main thread); null when the engine has none left.</summary>
         public static Slot Of(Model m)

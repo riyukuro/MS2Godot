@@ -2182,7 +2182,7 @@ public sealed class ModelBuilder
     /// the NiAlphaProperty's blending on, alphaanimation.cpp:524-541, and the glow swap keeps that property), with ZWRITE when
     /// the mesh writes depth, in the INSTANCE_PARAMS form (node_alpha); null for a shader that is no glow form. The form is
     /// made from the shader the twin draws when the fade starts, so it keeps that shader's other defines: a baked body's
-    /// BAKED_SKIN (AnimBake, RemoteBakes), a KF texture transform's SEQ_UV (ActorSeqEffects).</summary>
+    /// BAKED_SKIN (AnimBake, RemotePoses), a KF texture transform's SEQ_UV (ActorSeqEffects).</summary>
     internal static Shader GlowFadeForm(Shader glow, bool zwrite)
     {
         if (glow == null) return null;

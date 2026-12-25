@@ -10,7 +10,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Check (res://tests/remote_bake_fade.tscn, game data) of a fade running on another player when its body leaves the baked
-/// pose route (RemoteBakes.Unbake): the fade is taken off the baked materials and put on again on the restored ones, at the
+/// pose route (RemotePoses.Unbake): the fade is taken off the baked materials and put on again on the restored ones, at the
 /// factor it had. Here no baked mesh holds that factor (they are hidden at the fade's start, so it takes only their casts),
 /// and the worn rigid items fade at 0.5: right after the unbake they must still be at 0.5, not hidden for a frame at 0 until
 /// the fade's driver sets it again. The player wears the female knight's starter look and is checked once it has been on the
@@ -27,7 +27,7 @@ public partial class RemoteBakeFadeCheck : Node3D
 
     public override void _Ready()
     {
-        Settings.BakedRemoteAnimation = true;
+        Settings.NativePlayerPoses = true;
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
@@ -48,13 +48,13 @@ public partial class RemoteBakeFadeCheck : Node3D
         frame++;
         if ((Time.GetTicksMsec() - started) / 1000.0 > TimeoutSeconds)
         {
-            Done($"timed out: the player was not on the bake for {SettleFrames} frames (slots {layer.Bakes?.SlotCount ?? 0}, baked {layer.Bakes?.BakedNow ?? 0})");
+            Done($"timed out: the player was not on the bake for {SettleFrames} frames (slots {layer.Poses?.SlotCount ?? 0}, baked {layer.Poses?.PosedNow ?? 0})");
             return;
         }
         var s = layer.PcOf(Id)?.Baked;
-        if (layer.Bakes == null || s == null)
+        if (layer.Poses == null || s == null)
         {
-            if (frame > 120 && Time.GetTicksMsec() - started > 5000) Done("the player has no bake slot (RemoteBakes off?)");
+            if (frame > 120 && Time.GetTicksMsec() - started > 5000) Done("the player has no bake slot (engine without the poses?)");
             return;
         }
         bakedFor = s.Baked ? bakedFor + 1 : 0;

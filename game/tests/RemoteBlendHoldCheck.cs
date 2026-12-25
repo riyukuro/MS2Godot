@@ -45,7 +45,7 @@ public partial class RemoteBlendHoldCheck : Node3D
 
     public override void _Ready()
     {
-        Settings.BakedRemoteAnimation = true;
+        Settings.NativePlayerPoses = true;
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
@@ -165,7 +165,7 @@ public partial class RemoteBlendHoldCheck : Node3D
             {
                 // the baked route: wait for the bake, then a blend into a held destination
                 var s = pc.Baked;
-                if (layer.Bakes == null || s == null) { if (frame > 600) { fails.Add("the player has no bake slot"); phase = 99; } return; }
+                if (layer.Poses == null || s == null) { if (frame > 600) { fails.Add("the player has no bake slot"); phase = 99; } return; }
                 bakedFor = s.Baked ? bakedFor + 1 : 0;
                 if (bakedFor < SettleFrames) return;
                 phase = Start(pc, ActionAnims.Act.Run, 0.5) ? 6 : 99;
@@ -175,7 +175,7 @@ public partial class RemoteBlendHoldCheck : Node3D
             {
                 var bp = pc.Baked?.Player;
                 if (bp == null) { fails.Add("the baked player went back to the skeleton for a blend into a baked clip"); phase = 99; return; }
-                // RemoteBakes follows the AnimationPlayer in its own frame: read on the next one, inside the hold
+                // RemotePoses follows the AnimationPlayer in its own frame: read on the next one, inside the hold
                 elapsed += delta;
                 var prev = typeof(BakedPlayer).GetField("prev", Private).GetValue(bp);
                 double fadeLen = (double)typeof(BakedPlayer).GetField("fadeLen", Private).GetValue(bp);

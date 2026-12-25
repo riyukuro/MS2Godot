@@ -77,7 +77,7 @@ public partial class RemoteGearPrepCheck : Node3D
 
     void SetUp()
     {
-        Settings.BakedRemoteAnimation = false;
+        Settings.NativePlayerPoses = false;
         RemoteLayer.GearPrepOff = false;
         packs = PackSet.Shared(Settings.DataDir);
         layer = Layer(out field, out mb);

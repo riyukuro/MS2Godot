@@ -17,9 +17,9 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class EquipApplier
 {
-    /// <summary>The dressed bodies move onto a pose texture (RemoteBakes), so the worn models' shaders are made ready in those
+    /// <summary>The dressed bodies move onto a pose texture (RemotePoses), so the worn models' shaders are made ready in those
     /// forms too.</summary>
-    internal bool ForBakes;
+    internal bool Posed;
 
     /// <summary>A read or decode the preps not yet taken share (main thread, but for the worker's fields).</summary>
     internal abstract class GearShared
@@ -463,7 +463,7 @@ public sealed partial class EquipApplier
                 m.Data = mb.ReadModelOff(m.Archive, m.Entry, warnings);
                 if (warnings.Count > 0) m.Warnings = warnings;
                 NativeMeshes.Ahead(m.Data);
-                ModelBuilder.ReadyShaders(m.Data, plain: true, baked: ForBakes);
+                ModelBuilder.ReadyShaders(m.Data, plain: true, baked: Posed);
                 System.Threading.Interlocked.Increment(ref GearWorkerReads);
                 (names ??= new(StringComparer.OrdinalIgnoreCase)).Clear();
                 (keys ??= new(StringComparer.Ordinal)).Clear();

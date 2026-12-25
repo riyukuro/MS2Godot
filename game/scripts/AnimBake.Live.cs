@@ -29,7 +29,8 @@ public sealed partial class AnimBake
 
     /// <summary>The live form of <paramref name="md"/>, whose sequences move what lies under <paramref name="root"/> (the kfm's model
     /// root); <see cref="Refused"/> when the model has no such form. No engine object is made: a worker may run it.</summary>
-    public static AnimBake MakeLive(ModelData md, string root)
+    /// <param name="meshes">off: the bodies of the model bring the tables and meshes of what they wear (<see cref="Net.RemotePoses"/>)</param>
+    public static AnimBake MakeLive(ModelData md, string root, bool meshes = true)
     {
         var b = new AnimBake(md);
         try
@@ -44,7 +45,8 @@ public sealed partial class AnimBake
         catch (ArithmeticException e) { b.Refused = "a value that is not a number: " + e.Message; return b; }
         b.Lo = Vector4.Zero;
         b.Span = Vector4.One;
-        b.Width = NativePoses.RowWidth(b.Entries.Count);
+        b.Width = meshes ? NativePoses.RowWidth(b.Entries.Count) : NativePoses.BodyBlock;
+        if (!meshes) b.RowsABlock = NativePoses.BodyRows;
         b.entryBoxes = new float[b.PaletteCount * 6];
         for (int e = 0; e < b.PaletteCount; e++)
         {
@@ -52,8 +54,39 @@ public sealed partial class AnimBake
             for (int k = 0; k < 3; k++) { b.entryBoxes[e * 6 + k] = lo[k]; b.entryBoxes[e * 6 + 3 + k] = hi[k]; }
         }
         b.Live = b.EngineModel(root);
-        b.MeshesOff();
+        if (meshes) b.MeshesOff();
         return b;
+    }
+
+    /// <summary>A palette entry of <paramref name="bone"/> with a skin's bind; false when the bind is not a rotation and uniform scale.</summary>
+    internal static unsafe bool EntryOf(int bone, Transform3D bind, out NativePoses.EntryDesc e)
+    {
+        e = new NativePoses.EntryDesc { Bone = bone };
+        float err = Similarity(bind, out var q, out float s);
+        if (err < 0 || err > MaxSimilarityError) return false;
+        for (int k = 0; k < 4; k++) e.Q[k] = q[k];
+        for (int k = 0; k < 3; k++) e.P[k] = bind.Origin[k];
+        e.S = s;
+        return true;
+    }
+
+    Transform3D[] rests;
+
+    /// <summary>Bone <paramref name="bone"/> in the model's space without a clip (main thread).</summary>
+    internal Transform3D RestOf(int bone)
+    {
+        if (rests != null) return rests[bone];
+        int nb = Data.Bones.Count;
+        var pos = new Vector3[nb]; var rot = new Quaternion[nb]; var scale = new float[nb];
+        ResetPose(Data, pos, rot, scale);
+        var g = new Transform3D[nb];
+        for (int b = 0; b < nb; b++)
+        {
+            var own = new NativePoses.Pose { Q = rot[b], T = pos[b], S = scale[b] }.Transform;
+            g[b] = Data.Bones[b].Parent is >= 0 and var up && up < b ? g[up] * own : own;
+        }
+        rests = g;
+        return g[bone];
     }
 
     /// <summary>The model's meshes for <see cref="ModelBuilder.Build(ModelData, string, Dictionary{ModelMesh, ArrayMesh})"/> to hang up before
@@ -251,6 +284,17 @@ public sealed unsafe partial class BakedPlayer
     /// <summary>The body's row in the pose texture (for the checks).</summary>
     internal NativePoses.Slot Row => slot;
     List<MeshInstance3D> liveMeshes;
+    readonly Part[] parts;
+
+    /// <summary>A mesh of a body with tables of its own: the clip value its table starts at and its box at rest.</summary>
+    internal readonly record struct Part(MeshInstance3D Mesh, float Code, Aabb Box);
+
+    /// <summary>A body that wears <paramref name="parts"/> (their instances <paramref name="rids"/>), posed at <paramref name="slot"/>.</summary>
+    internal BakedPlayer(AnimBake bake, Rid[] rids, NativePoses.Slot slot, Part[] parts)
+    {
+        this.bake = bake; this.rids = rids; this.slot = slot; this.parts = parts;
+        StartLive(null);
+    }
     int boundsStamp;
     NativePoses.Pose[] bonesNow;
     double readAt = double.NaN, bonesAt = double.NaN;
@@ -265,9 +309,12 @@ public sealed unsafe partial class BakedPlayer
         // the engine writes the body's pose of the frame into its row: one frame of a clip that does not run, set once
         lastA = new Vector4(slot.Code, 1, 0, 0); lastB = new Vector4(0, 1, 0, 0); lastT = Vector4.Zero;
         pushed = true;
-        foreach (var r in rids) Write(r, lastA, lastB, lastT);
+        for (int i = 0; i < rids.Length; i++) Write(rids[i], ValueOf(i), lastB, lastT);
         slot.At->Active = 1;   // at rest until its first clip, and for good when the engine reads none of its clips
     }
+
+    /// <summary>The clip value of the body's mesh <paramref name="i"/>.</summary>
+    Vector4 ValueOf(int i) => parts == null ? lastA : new Vector4(parts[i].Code, lastA.Y, lastA.Z, lastA.W);
 
     static NativePoses.Playing At(AnimBake.Clip c, double phase, double start, double rate, int loop) =>
         c == null ? default : new() { Clip = c.Native, Phase = c.Fps > 0 ? phase / c.Fps : 0, Start = start, Rate = rate, Loop = loop };
@@ -283,9 +330,25 @@ public sealed unsafe partial class BakedPlayer
         readAt = bonesAt = double.NaN;
         if (boundsStamp == bake.BoundsStamp) return;
         var box = Reach();
-        foreach (var m in liveMeshes) if (GodotObject.IsInstanceValid(m)) { m.CustomAabb = box; CharacterAlphaSort.Rebox(m); }
+        PickReach = box.Grow(box.GetLongestAxisSize() * 0.25f);
+        if (parts != null)
+        {
+            // the body over every clip read so far, grown by the part's own reach past it at rest
+            foreach (var p in parts)
+            {
+                if (!GodotObject.IsInstanceValid(p.Mesh)) continue;
+                p.Mesh.CustomAabb = box.Merge(p.Box).Grow(p.Box.GetLongestAxisSize() * 0.5f);
+                PickReach = PickReach.Merge(p.Mesh.CustomAabb);
+                CharacterAlphaSort.Rebox(p.Mesh);
+            }
+        }
+        else foreach (var m in liveMeshes) if (GodotObject.IsInstanceValid(m)) { m.CustomAabb = box; CharacterAlphaSort.Rebox(m); }
         if (twins != null) foreach (var m in twins) if (GodotObject.IsInstanceValid(m)) m.CustomAabb = box;
     }
+
+    /// <summary>What the body's skinned meshes can reach in the clips read so far (the skeleton's space), with room for the
+    /// bones' round bounds, which are larger than the meshes: a ray past it hits none (<see cref="ActorPick"/>).</summary>
+    internal Aabb PickReach { get; private set; }
 
     /// <summary>Where the body stands, for the view test.</summary>
     public void Place(Vector3 at, float scale)
