@@ -44,6 +44,32 @@ public partial class ItemEnchantTransformDialogTests
         Assert.That((h.State.Phase, h.State.Uid, h.Lit, r.Sent.Count), Is.EqualTo((BoardPhase.Empty, 0L, false, 1)), "going on puts no other item on the board");
     }
 
+    /// <summary>A server refuses without a word, for a full bag say. The item is still there then, and the window goes on; an item that is
+    /// gone was taken, however late the answer comes.</summary>
+    [GameData]
+    [Test]
+    public void ATransferRefusedWithoutAWordGivesTheButtonBack([Values] BoardLook look, [Values] bool taken)
+    {
+        var r = new Rig { Money = long.MaxValue };
+        long now = 0;
+        r.C.Clock = () => now;
+        r.Add(1); r.Add(2);
+        r.Load(look);
+        r.C.Choose(1);
+        r.Hand?.Run(1);
+        r.C.OnSubmitTransform();
+        now += ItemEnchantTransformDialogController.RefusedMs - 1;
+        Assert.That(r.C.Waits, Is.EqualTo(BoardWait.Pay));
+        if (taken) r.Gear.RemoveAt(0);
+        now++;
+        r.Hand?.Run(1);
+        Assert.That((r.C.Waits, r.C.SubmitEnabled), Is.EqualTo((taken ? BoardWait.Pay : BoardWait.None, !taken)));
+        if (r.Hand is { } h) Assert.That(h.Lit, Is.EqualTo(!taken));
+        r.C.Choose(2);
+        r.C.OnSubmitTransform();
+        Assert.That(r.Sent.Select(Hex), Is.EqualTo(taken ? new[] { "0100000000000000" } : new[] { "0100000000000000", "0200000000000000" }));
+    }
+
     [GameData]
     [Test]
     public void TheDrawnBoardShowsTheRowsPriceAndItems([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
