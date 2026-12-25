@@ -1793,6 +1793,12 @@ public sealed class RemotePcStates
         float limit = s == StateGlide ? 400f : 200f;
         bool hard = MathF.Abs(dz) > limit || (s == StateGlide && Cur != StateGlide);
         if (hard) snap = true;
+        if (raised && !snap && s == StateWalk) raised = false;   // a walk's move finds the ground by itself
+        else if (raised && !snap && s == StateIdle && dz > HoverGap)
+        {
+            raised = false;
+            if (pc.OnGround) pc.ClearHits();
+        }
         // the playout's departure: a moving record's step under SmoothOffset.Max, for a PC in a moving state, is drawn
         // away (its ground-plane drift is corrected too, the height stays the PC's own but for a glide's); a larger one (a
         // warp), any other state's record (a seat, a hold, a knockback, a revive, a dash) and the client's own hard cases
@@ -1810,8 +1816,21 @@ public sealed class RemotePcStates
             Snaps++;
             LastSnap = MathF.Sqrt(dist * dist + dz * dz);
         }
-        if (snap) { pc.Position = r.Position; smooth.Clear(); }
+        if (snap)
+        {
+            if (MathF.Abs(dz) > HoverGap) raised = dz < 0;
+            pc.Position = r.Position; smooth.Clear();
+        }
     }
+
+    /// <summary>The last snap that changed the height by more than <see cref="HoverGap"/> went up.</summary>
+    bool raised;
+
+    /// <summary>A PC a snap raised (a revival at a field's spawn point in the air) that stands this much (field units) above
+    /// its own standing record has no ground: setting a position keeps the last move's ground flag and touched entity
+    /// (GameObjectController::SetFeetPosition), so a still PC is never moved down again. A departure from the client,
+    /// whose watcher leaves it in the air until it walks: the hits are cleared once and it falls to the ground.</summary>
+    const float HoverGap = 20f;
 
     /// <summary>
     /// A glide's height from its record (a departure from the client, which leaves a height up to 400 off alone). Both sides
