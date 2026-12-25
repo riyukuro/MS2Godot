@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// a 1920 x 1080 window (UiScale.MovieStage at option 1: 1837 and 1922 wide). Needs MS2_DATA; both data sets run it.
 /// </summary>
 [DataFixture]
+[NonParallelizable]   // the size of the texts is one for the program
 public class GuideLineFitTests
 {
     static readonly (double W, double H)[] Stages = { (1837, 1034), (1922, 1082) };
