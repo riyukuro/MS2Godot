@@ -70,6 +70,14 @@ public sealed partial class ItemSocketSystemDialogController : ISocketController
         if (page != null && asked.Pays && Host?.Entity is { } root) { page.Show(root); Native?.ShowPage(Tab); }
     }
 
+    /// <summary>The bag took nothing more. A server says only this when a gem that is taken off has no room there: the gem stays in its
+    /// socket, and the window goes on.</summary>
+    public void BagFull()
+    {
+        if (requests.Count > 0 && requests[0].Op == ItemSocketSystemOp.UnequipGem)
+            OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.Error) { ErrorOp = ItemSocketSystemOp.UnequipGem, Result = ItemSocketSystemPage.ToldAlready });
+    }
+
     // ---- the drawn window --------------------------------------------------------------------------------------------------
 
     /// <summary>The drawn window this dialog shows in place of the movie; set before the dialog is loaded.</summary>

@@ -357,6 +357,9 @@ public abstract partial class ItemSocketSystemPage
 
     /// <summary>vfunc_8 (op 18): 5-12 a box of s_itemsocketsystem_error_server_default_msgbox(op, result); a named code its notice;
     /// 22 nothing; any other the notice s_itemsocketsystem_error_server_default(op, result).</summary>
+    /// <summary>The result code without a text of this window.</summary>
+    internal const int ToldAlready = 22;
+
     protected void OnError(ItemSocketSystemPacket p)
     {
         int result = p.Result;
@@ -367,7 +370,7 @@ public abstract partial class ItemSocketSystemPage
             return;
         }
         if (ErrorSuffix.TryGetValue(result, out var suffix)) { Error("s_itemsocketsystem_error_" + suffix); return; }
-        if (result == 22) return;
+        if (result == ToldAlready) return;
         Owner.Notice(ClientFormat.Format(Owner.T("s_itemsocketsystem_error_server_default"), p.ErrorOp, result));
     }
 

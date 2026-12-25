@@ -269,6 +269,33 @@ public partial class ItemSocketSystemDialogTests
         Assert.That((r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), r.Sent.OfType<ItemSocketEquipGemRequest>().Count()), Is.EqualTo((2, 2)));
     }
 
+    /// <summary>With a full bag the server gives no gem out and answers with the bag's own message alone.</summary>
+    [GameData]
+    [Test]
+    public void AFullBagGivesTheWindowBack([Values] BoardLook look, [Values(Equips, Swap)] int tab)
+    {
+        var r = new Rig(tab, look, x => Fill(x, tab));
+        if (!r.C.Page.HasRoot) return;                                       // a movie without the swap page
+        r.Call(ItemSocketSystemPage.Slot0Call, 0);
+        if (tab == Swap) { r.Call(ItemSocketSystemPage.Slot1Call, 0); r.Call(ItemSocketSystemPage.SwapCall); }
+        else r.Call(ItemSocketSystemPage.SocketDelCall, 0);
+        r.Answer(0);
+        int asked = r.Sent.OfType<ItemSocketUnequipGemRequest>().Count();
+        Assert.That((asked, r.C.Waits), Is.EqualTo((tab == Swap ? 2 : 1, BoardWait.Pay)));
+        for (int i = 0; i < asked; i++) r.C.BagFull();
+        r.Hand?.Run(.1);
+        Assert.That((r.C.Waits, r.C.Board.Moment, r.Notices.Count), Is.EqualTo((BoardWait.None, SocketMoment.Chosen, 0)), "the bag's message is shown by the bag");
+        r.Boxes.Clear();
+        r.Call(tab == Swap ? ItemSocketSystemPage.SwapCall : ItemSocketSystemPage.SocketDelCall, 0);
+        r.Answer(0);
+        Assert.That(r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), Is.EqualTo(2 * asked));
+        r.C.OnPacket(Refused(ItemSocketSystemOp.UnequipGem));
+        r.C.OnPacket(Refused(ItemSocketSystemOp.UnequipGem));
+        r.Call(ItemSocketSystemPage.Slot1Call, 0);
+        r.C.BagFull();
+        Assert.That(r.C.Waits, Is.EqualTo(BoardWait.None), "the bag fills up for other reasons too");
+    }
+
     /// <summary>A turned phone or the original look goes on with what is chosen and with a payment that is out, and the look before
     /// hears nothing more.</summary>
     [GameData]
