@@ -37,6 +37,8 @@ namespace Ms2Godot.Tests;
 ///   many frames are compared.
 /// MS2_CROWD_SIGHT=n: first, n more players come in one after the other in gear nobody wears yet; the dearest frame of each
 ///   coming. MS2_CROWD_CHANGES=n: at the end the crowd comes and leaves n times more; the memory after each (Turnover.cs).
+/// MS2_CROWD_FRAMES=seconds: whole frames uncapped, median and slowest percent; MS2_CROWD_TURNS=n: with the tables and without
+///   in turn in one process; MS2_CROWD_SIZE=WxH[,WxH]: the picture (1920x1080) (Frames.cs).
 /// MS2_CROWD_SHOT=prefix: a picture of every case. Quits with 0 when every body of every case was in view.
 /// </summary>
 public partial class CrowdCostCheck : Node
@@ -67,7 +69,7 @@ public partial class CrowdCostCheck : Node
 
     async Task Run()
     {
-        AddChild(screen = new SubViewport { Size = new Vector2I(1920, 1080), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always });
+        AddChild(screen = new SubViewport { Size = PictureSizes[0], OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always });
         view = screen.GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(view, true);
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
@@ -185,6 +187,7 @@ public partial class CrowdCostCheck : Node
             using var img = screen.GetTexture().GetImage();
             img.SavePng($"{shot}-{name}-{state}.png");
         }
+        if (Num("MS2_CROWD_FRAMES", 0) is > 0 and var windowed) await FrameTimes(name, state, c, windowed);
         if (Env("MS2_CROWD_SAME", "0") == "1") await SamePictures(name, state, c);
         double hold = Num("MS2_CROWD_HOLD", 0);
         if (hold <= 0) return;
