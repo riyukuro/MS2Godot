@@ -35,6 +35,14 @@ public partial class RemoteEntryCostCheck : Node3D
     const int Self = 1, Settle = 90;
     /// <summary>A frame over this is listed with what it did.</summary>
     const double LongMs = 25;
+    // the renderer's compiled pipelines by cause (canvas, mesh, surface, draw, specialization), for a long frame's line
+    static readonly RenderingServer.RenderingInfo[] Pipes =
+    {
+        RenderingServer.RenderingInfo.PipelineCompilationsCanvas, RenderingServer.RenderingInfo.PipelineCompilationsMesh,
+        RenderingServer.RenderingInfo.PipelineCompilationsSurface, RenderingServer.RenderingInfo.PipelineCompilationsDraw,
+        RenderingServer.RenderingInfo.PipelineCompilationsSpecialization,
+    };
+    readonly ulong[] pipesAt = new ulong[Pipes.Length];
     readonly List<string> fails = new();
     void Check(bool ok, string what) { if (!ok) fails.Add(what); }
 
@@ -214,6 +222,8 @@ public partial class RemoteEntryCostCheck : Node3D
             if (frames > 0) { SpawnCost.Reset(); SpawnCost.On = true; }
             long from = Stopwatch.GetTimestamp();
             var pauseAt = GC.GetTotalPauseDuration();
+            var jitAt = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
+            for (int k = 0; k < Pipes.Length; k++) pipesAt[k] = RenderingServer.GetRenderingInfo(Pipes[k]);
             await Frame();
             double whole = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
             if (shownAt < 0) { wall += whole; worstWall = Math.Max(worstWall, whole); }
@@ -222,7 +232,7 @@ public partial class RemoteEntryCostCheck : Node3D
             for (int p = 0; p < SpawnCost.Parts; p++) { ticks[p] += SpawnCost.Ticks[p]; bytes[p] += SpawnCost.Bytes[p]; calls[p] += SpawnCost.Calls[p]; ms += SpawnCost.Ticks[p] * 1000.0 / Stopwatch.Frequency; }
             cpu += SpawnCost.CpuMs;
             worst = Math.Max(worst, ms);
-            if (print && shownAt < 0 && whole > LongMs) longFrames.Add(string.Create(CultureInfo.InvariantCulture, $"frame {frames} {whole:0} ms (parts {ms:0}, cpu {SpawnCost.CpuMs:0}, collector {(GC.GetTotalPauseDuration() - pauseAt).TotalMilliseconds:0}): {SpawnCost.Longest(2)}"));
+            if (print && shownAt < 0 && whole > LongMs) longFrames.Add(string.Create(CultureInfo.InvariantCulture, $"frame {frames} {whole:0} ms (parts {ms:0}, cpu {SpawnCost.CpuMs:0}, collector {(GC.GetTotalPauseDuration() - pauseAt).TotalMilliseconds:0}, jit {(System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitAt).TotalMilliseconds:0}, pipelines {string.Join('/', Pipes.Select((k, i) => RenderingServer.GetRenderingInfo(k) - pipesAt[i]))}): {SpawnCost.Longest(2)}"));
             int here = 0;
             foreach (var p in group) if (layer.HasUser(p.User.ObjectId)) { here++; if (shown && !order.Contains(p.User.ObjectId)) order.Add(p.User.ObjectId); }
             if (here > 0 && firstAt < 0) firstAt = frames;
