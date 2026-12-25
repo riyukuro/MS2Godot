@@ -320,6 +320,24 @@ public partial class CharacterAlphaSortCheck : Node3D
         await Moved("the look hidden", false);
         visuals[0].Visible = true;
         await Moved("the look shown again", true);
+        int asks = CharacterAlphaSort.SeenAsks;
+        for (int i = 0; i < 3; i++) await Moved("still shown", true);
+        if (CharacterAlphaSort.SeenAsks != asks) fails.Add($"{CharacterAlphaSort.SeenAsks - asks} skeletons asked whether they are visible though nothing was shown or hidden");
+        // hidden by a node above it, and out of the tree and back
+        var (above, at) = (new Node3D(), visuals[0].GetIndex());
+        AddChild(above);
+        visuals[0].Reparent(above, false);
+        await Moved("the look under another node", true);
+        above.Visible = false;
+        await Moved("the node above hidden", false);
+        above.Visible = true;
+        await Moved("the node above shown", true);
+        above.RemoveChild(visuals[0]);
+        await Frames(1);
+        AddChild(visuals[0]);
+        MoveChild(visuals[0], at);
+        above.QueueFree();
+        await Moved("the look back in the tree", true);
         // bodies on the bake have a box of their own, which holds every pose
         foreach (var (_, m) in Of(visuals[0]))
         {

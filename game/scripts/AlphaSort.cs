@@ -301,12 +301,12 @@ public static class CharacterAlphaSort
         public readonly int[] Read;       // the frame each pose was read in
         public Transform3D Global;
         public int GlobalRead;
-        public int SeenRead;              // the frame Shown, View and Still were read in
+        public int SeenRead;              // the frame Still was read in
         public bool Shown;                // in the tree and visible
         public Viewport View;             // its viewport, kept until it leaves the tree
         public bool Still;                // skeleton and camera are where the last keys were made
         Transform3D stillCamera, stillGlobal;
-        bool following;
+        bool following, looked;           // told when its visibility may have changed; Shown and View stand until then
         public Poses(Skeleton3D skel)
         {
             Skel = skel;
@@ -314,18 +314,26 @@ public static class CharacterAlphaSort
             Read = new int[Pose.Length];
         }
 
-        /// <summary>Whether the skeleton is in the tree and visible, read once per frame, and its viewport: that is looked up
-        /// again only after it left the tree.</summary>
+        /// <summary>Whether the skeleton is in the tree and visible, and its viewport. Both are asked again only after the
+        /// skeleton or a node above it was shown or hidden (Node3D tells every visible node below,
+        /// Node3D::_propagate_visibility_changed) or it came into or left the tree.</summary>
         public bool Seen()
         {
-            if (SeenRead == frame) return Shown;
             SeenRead = frame;
+            if (looked) return Shown;
+            if (!following)
+            {
+                following = true;
+                Skel.VisibilityChanged += LookAgain;
+                Skel.TreeEntered += LookAgain;
+                Skel.TreeExiting += () => { View = null; Shown = false; looked = true; };
+            }
+            looked = true; SeenAsks++;
             Shown = Skel.IsVisibleInTree();
-            if (!Shown || View != null) return Shown;
-            if (!following) { following = true; Skel.TreeExiting += () => { View = null; }; }
-            View = Skel.GetViewport();
+            if (Shown) View ??= Skel.GetViewport();
             return Shown;
         }
+        void LookAgain() => looked = false;
 
         /// <summary>Notes whether the skeleton and the camera (at <paramref name="cameraNow"/>) are where they were at its last keys.</summary>
         public void Compare(in Transform3D cameraNow)
@@ -382,8 +390,8 @@ public static class CharacterAlphaSort
     static readonly Plane[] cameraPlanes = new Plane[5];   // the sides and the far end of its view, in the world, facing out
 
     /// <summary>What <see cref="Update"/> has read and written so far (checks): bone poses, skeleton transforms, viewport cameras
-    /// looked up, and offsets written.</summary>
-    public static int PoseReads, SkeletonReads, CameraReads, OffsetWrites;
+    /// looked up, skeletons asked whether they are visible, and offsets written.</summary>
+    public static int PoseReads, SkeletonReads, CameraReads, SeenAsks, OffsetWrites;
 
     /// <summary>Registered mesh <paramref name="i"/> (in the list's order) and its skeleton with the bones its bound reads (checks).</summary>
     internal static (MeshInstance3D node, Skeleton3D skel, int[] bones) At(int i) => (items[i].Node, items[i].Skel, items[i].Bones);
