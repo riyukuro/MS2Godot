@@ -1,5 +1,6 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 
@@ -51,9 +52,9 @@ public sealed class GameMakerMainDialogController : UiController
     /// <summary>The system chat line for a script over <see cref="MaxScriptBytes"/>. Our own text and guard: the client's WriteString
     /// cuts the string to its first 0xffff bytes (packet.h:68-74, Left(0xffff)); a cut script would not parse, so ours refuses it
     /// and says so.</summary>
-    public const string TooLongText = "The script is longer than 65535 bytes, so it was not sent.";
+    public static string TooLongText => OwnWords.Of("The script is longer than 65535 bytes, so it was not sent.");
     /// <summary>The system chat line for a script file that could not be read (our own: the client says nothing).</summary>
-    public const string UnreadableText = "The script file could not be read.";
+    public static string UnreadableText => OwnWords.Of("The script file could not be read.");
     /// <summary>Shows a system chat line (a host stand-in for the chat's system message).</summary>
     public Action<string> SystemMessage = _ => { };
     /// <summary>Opens the published projects' browse dialog (the host's).</summary>
