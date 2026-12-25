@@ -199,15 +199,20 @@
     <ItemGroup>
       <_Ms2BubbleIn Include="@(ResolvedFileToPublish)" Condition="$(_Ms2BubbleNames.Contains(';%(Filename)%(Extension);'))" />
       <_Ms2BubbleRef Include="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.dll' And !$([System.String]::Copy('%(Filename)').EndsWith('.resources'))" />
+      <!-- the framework's generics go into the game's own image alone: a copy in each library's is 49 MB more, and the main thread
+           compiles as little without them (docs/first-use-stutter.md) -->
+      <_Ms2BubbleIn Condition="'%(Filename)' == '$(AssemblyName)'">
+        <Generics>--compilebubblegenerics &quot;--non-local-generics-module:*&quot;</Generics>
+      </_Ms2BubbleIn>
       <!-- what every image's compile reads: the options and all of the bubble -->
-      <_Ms2BubbleRsp Include="--inputbubble;--compilebubblegenerics;--non-local-generics-module:*;-O;--targetos:$(_Ms2RidOs);--targetarch:$(_Ms2RidArch)" />
+      <_Ms2BubbleRsp Include="--inputbubble;-O;--targetos:$(_Ms2RidOs);--targetarch:$(_Ms2RidArch)" />
       <_Ms2BubbleRsp Include="@(_Ms2BubbleRef->'-r:&quot;%(FullPath)&quot;')" />
     </ItemGroup>
     <Error Condition="'@(_Ms2BubbleIn->Count())' != '@(_Ms2BubbleAssembly->Count())'" Text="Expected @(_Ms2BubbleAssembly) in the publish for the ReadyToRun images, found: @(_Ms2BubbleIn->'%(Filename)%(Extension)')" />
     <RemoveDir Directories="$(_Ms2BubbleDir)" />
     <MakeDir Directories="$(_Ms2BubbleDir)" />
     <WriteLinesToFile File="$(_Ms2BubbleDir)crossgen2.rsp" Lines="@(_Ms2BubbleRsp)" Overwrite="true" />
-    <Exec Command="&quot;$(Crossgen2Exe)&quot; &quot;%(_Ms2BubbleIn.FullPath)&quot; @&quot;$(_Ms2BubbleDir)crossgen2.rsp&quot; -o:&quot;$(_Ms2BubbleDir)%(_Ms2BubbleIn.Filename)%(_Ms2BubbleIn.Extension)&quot;" StandardOutputImportance="low" />
+    <Exec Command="&quot;$(Crossgen2Exe)&quot; &quot;%(_Ms2BubbleIn.FullPath)&quot; @&quot;$(_Ms2BubbleDir)crossgen2.rsp&quot; %(_Ms2BubbleIn.Generics) -o:&quot;$(_Ms2BubbleDir)%(_Ms2BubbleIn.Filename)%(_Ms2BubbleIn.Extension)&quot;" StandardOutputImportance="low" />
     <ItemGroup>
       <_Ms2BubbleOut Include="@(_Ms2BubbleIn->'$(_Ms2BubbleDir)%(Filename)%(Extension)')" />
       <ResolvedFileToPublish Remove="@(_Ms2BubbleIn)" />

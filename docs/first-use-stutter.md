@@ -217,7 +217,9 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    (`Ms2AppBubble` in `game/MS2Godot.csproj`, why not in one image is told there): over the first crowds of 3, 1, 5, 15 and 30 players
    the JIT compiles 115 methods in place of about 575 (36 ms in all; 170-295 ms before).
    What stays: generics made from types only known at run time, from the per-install UI code, and from code outside the
-   game's. Package cost: the images hold the generics' code: 82 MB more installed, about 21 MB more in the archive.
+   game's. Package cost: 33 MB more installed. The generics are in the game's own image alone: with a copy in
+   each library's image it was 82 MB, and saved the main thread 10 ms over all those crowds and 11 ms over the first opens of 20 windows
+   (45 in place of 34 ms).
 4. **Not built**: the window pre-build (sketch 4; the open call's own build, 30-175 ms in a window's worst frame, is
    now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
    draws the start town's effects, not the 312 skill effects).
