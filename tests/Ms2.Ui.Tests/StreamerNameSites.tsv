@@ -219,12 +219,20 @@ src/Ms2.Ui/Hud/ItemSocketScrollDialogController.cs	ColoredName(target)	-	game da
 src/Ms2.Ui/Hud/ItemSocketSystemDialogController.cs	Idx(name, i)	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneManagePage.cs	SelectedName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneManagePage.cs	target + 1	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemGemStoneManagePage.cs	b.Name	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneSwapPage.cs	TargetName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemGemStoneSwapPage.cs	side.Name	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneUpgradePage.cs	NextName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneUpgradePage.cs	SelectedName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemGemStoneUpgradePage.cs	b.Name	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemGemStoneUpgradePage.cs	b.OtherName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	ColoredName(target)	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	TargetName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	b.Name	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	b.OtherName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	Board.OtherName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemSocketUnlockPage.cs	SelectedName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemSocketUnlockPage.cs	b.Name	-	game data
 src/Ms2.Ui/Hud/ItemTreasureMapDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/KeySettingSelectController.cs	name	-	game data
 src/Ms2.Ui/Hud/KeySettingSelectController.cs	target	-	game data
