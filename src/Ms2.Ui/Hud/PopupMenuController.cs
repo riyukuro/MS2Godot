@@ -558,7 +558,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>MS2Godot QoL popup menu id (outside retail's 100..999 ids): copies the clicked chat line to the clipboard.</summary>
     public const int CopyMessage = 0x10001;
     /// <summary>Label shown for <see cref="CopyMessage"/> in the popup menu.</summary>
-    public const string CopyLabel = "Copy";
+    public static string CopyLabel => Ms2.Formats.World.OwnWords.Of("Copy");
     /// <summary>Optional sink for <see cref="CopyMessage"/>; when null, writes to the active movie clipboard / SharedClipboard.</summary>
     public Action<string> CopyText;
     string copyLineText;

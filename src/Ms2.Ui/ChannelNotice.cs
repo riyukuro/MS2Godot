@@ -1,3 +1,5 @@
+using Ms2.Formats.World;
+
 namespace Ms2.Ui;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace Ms2.Ui;
 /// </summary>
 public static class ChannelNotice
 {
-    public const string Own = "Changing the channel...";
+    public static string Own => OwnWords.Of("Changing the channel...");
 
     /// <param name="movies">The movies' string table (Flash), where the loading screen's movie reads the line; an unknown key comes back as null or as itself.</param>
     public static string Text(Func<string, string> movies)

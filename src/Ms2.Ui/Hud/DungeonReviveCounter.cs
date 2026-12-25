@@ -79,7 +79,7 @@ public sealed class DungeonReviveCounterState
         Visible = true;
         Limit = limit;
         Remaining = rem;
-        Text = string.Create(CultureInfo.InvariantCulture, $"Revives {rem}/{limit}");
+        Text = Ms2.Formats.World.OwnWords.Of("Revives {0}/{1}", rem, limit);
         return true;
     }
 

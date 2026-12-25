@@ -1,6 +1,7 @@
 using System;
-using Ms2.Quest;
+using Ms2.Formats.World;
 using Ms2.Net;
+using Ms2.Quest;
 
 namespace Ms2.Ui.Hud;
 
@@ -84,7 +85,7 @@ public static class DungeonRoomErrorNotice
 
     /// <summary>Fallback plain-English notice shown for unlisted room dungeon error codes (or missing cooldown rows) instead of failing silently.</summary>
     public static string FallbackText(int code) =>
-        $"Cannot enter dungeon (error {code.ToString(System.Globalization.CultureInfo.InvariantCulture)}).";
+        OwnWords.Of("Cannot enter dungeon (error {0}).", code.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>
     /// The notice of an error. <paramref name="commonByKey"/> is GetStringCommonByKey (the ids of the client's compiled

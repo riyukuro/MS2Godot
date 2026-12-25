@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Ms2.Formats.World;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2Godot.Movement;
@@ -41,7 +42,7 @@ public partial class HudScene
     /// <summary>The quick slot actions the radial lists (slots 22 .. 24 follow the jump, the pickup and the attack keys).</summary>
     const int PadRadialQuickSlots = 22;
 
-    static readonly string[] PadRadialGroupTitles = { "Quick slots", "Emotes", "Mount and pet calls" };
+    static string[] PadRadialGroupTitles => new[] { OwnWords.Of("Quick slots"), OwnWords.Of("Emotes"), OwnWords.Of("Mount and pet calls") };
 
     /// <summary>One frame of the radial menu, before the pad's pressed keys go out (so the open press and the menu's keys
     /// reach nothing else). Closed, with the option off or no press, it reads one button and allocates nothing.</summary>
@@ -213,7 +214,7 @@ public partial class HudScene
         var (index, of) = padRadial.PageInGroup();
         int g = padRadial.PageGroup;
         string title = g >= 0 && g < PadRadialGroupTitles.Length ? PadRadialGroupTitles[g] : "";
-        GameTts.SpeakNotice(of > 1 ? $"{title}, page {index + 1} of {of}" : title);
+        GameTts.SpeakNotice(of > 1 ? OwnWords.Of("{0}, page {1} of {2}", title, index + 1, of) : title);
     }
 
     void EnsurePadRadialView()
