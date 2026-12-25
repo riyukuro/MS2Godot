@@ -74,7 +74,7 @@ public sealed partial class PhoneBagWindow
         bag.Changes(item, changes);
         for (int i = 0; i < changes.Count && i < 3; i++) s.Row.Add(ChangeCell(changes[i], at, item.Uid));
         if (OffersQuick(item)) s.Small.Add(new PhoneKit.Cell("quick slot", Own("quick_slot"), () => QuickMenu(at, item.Uid), Key: "of " + item.Uid));
-        if (bag.OffersLock(item)) s.Small.Add(new PhoneKit.Cell("lock", Tr("$s_inventory_item_lock"), () => ForItem(at, item.Uid, () => Press("m_itemLock")), Icon: "lock",
+        if (bag.OffersLock(item)) s.Small.Add(new PhoneKit.Cell("lock", Tr("$s_itemlock_tab_lock"), () => ForItem(at, item.Uid, () => Press("m_itemLock")), Icon: "lock",
             Look: bag.IsLocked(item) ? PhoneLook.CellOn : PhoneLook.Grey, Key: "of " + item.Uid));
     }
 
