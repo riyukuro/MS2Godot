@@ -191,6 +191,17 @@ It writes `OUT_DIR/census.md` (default `build/census/<UTC time>/`), plus each ca
 
 When `frame` is well above both `gpu` and `main on-cpu`, the main thread is waiting: on the present, or on the GPU.
 
+**CPU time of the render thread on a virtual display.** Three things there look like drawing and are not:
+
+- *Present.* The driver copies the frame to the X server and spins while it waits, so the wait counts as time on a core.
+- *An uncapped frame rate.* The render thread then waits for the GPU, and that wait spins as well.
+- *A value read back every frame*, such as `RenderingServer.ViewportGetMeasuredRenderTimeGpu`. The two threads wait for each
+  other at each read, and the engine prints a warning with a stack trace for it.
+
+To measure what drawing costs, cap the rate (`Engine.MaxFps`), take the present out (`RenderingServer.RenderLoopEnabled = false`,
+then `RenderingServer.ForceDraw(false, delta)` once per frame) and read the GPU times outside the measured window.
+`game/tests/crowd_cost.tscn` does all three and gives the time on a core per thread for a crowd of players or npcs.
+
 Each window also prints a `census-glue` line: the main thread's managed bytes and the whole process's per frame, the GC's
 pause time and collections. With a diagnostic GodotSharp (`tools/perfgate/glue-counters.patch`, applied to the engine's
 `modules/mono` and built as GodotSharp.dll in place of the export's), the line also counts per frame the wrappers the SDK
