@@ -302,11 +302,16 @@ public sealed class FaceTexture : IFaceTexture
     {
         int worn = visual.HasMeta(FaceItemMeta) ? (int)visual.GetMeta(FaceItemMeta) : 0;
         int id = FaceEmotion.FaceItem(worn, worn != 0, packs, gender);
-        var group = id > 0 ? ItemEmotions.GetValue(packs, p => new EmotionTable(p, EmotionTable.Item)).Group((uint)id) : null;
+        var group = id > 0 ? ItemGroup(packs, id) : null;
         return (new FaceEmotion(new FaceTexture(visual, builder)), group);
     }
 
     /// <summary>The face items' emotion table per pack set: its groups are parsed once (EmotionTable.Group caches them under
     /// a lock), not again at every window open or re-dress of a model view.</summary>
     static readonly PackCache<EmotionTable> ItemEmotions = new();
+
+    /// <summary>The emotion group of a face item, null when it has none; any thread (the first ask reads the group's file, and for
+    /// the first group every common one).</summary>
+    public static EmotionGroup ItemGroup(PackSet packs, int faceItem) =>
+        ItemEmotions.GetValue(packs, p => new EmotionTable(p, EmotionTable.Item)).Group((uint)faceItem);
 }

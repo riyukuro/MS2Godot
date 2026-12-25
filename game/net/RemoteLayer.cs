@@ -916,7 +916,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         Gms2Data = Ms2.Ui.LobbyFeatures.RegionOf(packs) == 2;
         equip = new EquipApplier(packs, mb) { Palettes = new Look.ColorPalettes(packs), EnchantGlow = true, OwnerKind = Ms2.Audio.SoundMusicEffectState.CasterOtherPc };
         HookGearPrep();
-        if (Settings.BakedRemoteAnimation) AddChild(bakes = new RemoteBakes(packs, mb));
+        if (Settings.BakedRemoteAnimation) { AddChild(bakes = new RemoteBakes(packs, mb)); equip.ForBakes = true; }
         var table = Ms2Godot.World.FieldContents.Npcs(packs);   // the string language, as every npc table user asks (NpcTable.For)
         Tracker.NpcLayoutOf = id => { var r = table.Find(id); return r == null ? default : new NpcLayout(r.IsBoss, r.HasDamagedHpBarTag); };
         npcs = new NpcLayer(packs, mb, table, this)
@@ -1462,16 +1462,17 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     }
 
     static string BodyDir(byte gender) => gender == 0 ? "male" : "female";
+    static string BodyNif(byte gender) => gender == 0 ? "m_body.nif" : "f_body.nif";
 
-    Ms2.Formats.World.EmotionTable emotionTable;
     /// <summary>StateEffectMgr's table (Table/StateEffectPC.xml), read at the first state that asks for it.</summary>
     Ms2.Ui.StateEffectPcTable stateEffects;
     /// <summary>StateEffectMgr's one table, shared by the other PCs' states and the own PC's.</summary>
     public Ms2.Ui.StateEffectPcTable StateEffects => packs == null ? null : stateEffects ??= Ms2.Ui.StateEffectPcTable.Load(packs);
-    readonly int[] defaultFace = { -1, -1 };
+    readonly int[] defaultFace = { -1, -1 };   // a worker may read one first (StartGearPrep)
 
     /// <summary>PC::vfunc_69 (pc.cpp:3094-3108) and CEmotionManager::GetGroup: the worn face item when its model has parts,
-    /// else the gender's base face item; its emotion group, null without one.</summary>
+    /// else the gender's base face item; its emotion group, null without one. Any thread: the arrival's worker asks first, so that
+    /// the files are read there.</summary>
     Ms2.Formats.World.EmotionGroup EmotionGroup(int wornFace, byte gender)
     {
         int g = gender == 0 ? 0 : 1;
@@ -1482,8 +1483,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             id = defaultFace[g];
         }
         if (id <= 0) return null;
-        emotionTable ??= new Ms2.Formats.World.EmotionTable(packs, Ms2.Formats.World.EmotionTable.Item);
-        return emotionTable.Group((uint)id);
+        return Look.FaceTexture.ItemGroup(packs, id);
     }
 
     /// <summary>SkillDataTableCli::GetSkillData for StateEmotion / StateEmotionIdle: main type, paramStr, offsetNameTag.</summary>
@@ -1562,12 +1562,16 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         foreach (var r in users.Values)
             if (UpdateSetName(r)) { RefreshWeapons(r); ExpectStance(r); }
     }
+
+    static readonly ActionAnims.Act[] FirstActs = { ActionAnims.Act.Idle, ActionAnims.Act.Run, ActionAnims.Act.Walk, ActionAnims.Act.JumpUp, ActionAnims.Act.JumpDown, ActionAnims.Act.JumpLand };
+
     Remote Spawn(FieldAddUser u)
     {
         byte gender = u.User.Gender;
         string dir = BodyDir(gender);
         bodies.TryGetValue(gender, out var body);
-        var md = body.md ??= builder.LoadModel($"{dir}/{(gender == 0 ? "m_body.nif" : "f_body.nif")}");
+        List<(string Key, ModelBuilder.ClipSamples Samples)> clips = null;
+        var md = body.md ??= equip.BodyOf(dir, BodyNif(gender), out clips) ?? builder.LoadModel($"{dir}/{BodyNif(gender)}");
         if (!bodyMeshes.TryGetValue(gender, out var meshes)) bodyMeshes[gender] = meshes = new BuilderMeshes();
         var visual = builder.Build(md, gender == 0 ? "Male" : "Female", meshes.For(builder));
         var rule = RuleOf(u, out var itemUse);
@@ -1579,8 +1583,11 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         var anim = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
         if (body.anims == null)
         {
-            // the action sequences of table/pcactiondata.xml (PCBase::vfunc_123), loaded once per body
-            body.anims = ActionAnims.Load(packs, builder, md, anim, dir);
+            // the action sequences of table/pcactiondata.xml (PCBase::vfunc_123), each made once per body at its first play; what a
+            // body in view plays within moments was read with its model, or is read by a worker from here
+            body.anims = ActionAnims.Load(packs, builder, md, anim, dir, onPlay: true);
+            body.anims.Adopt(clips);
+            body.anims.Prefetch(FirstActs.Select(a => body.anims.Listed(a)));
             body.lib = anim.GetAnimationLibrary("");
             bodies[gender] = body;
             bakes?.Register(gender, md, body.anims, body.lib, dir);

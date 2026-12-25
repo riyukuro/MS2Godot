@@ -156,6 +156,9 @@ public sealed class ActionAnims
 
     public bool Has(Act a) => names.ContainsKey(a);
 
+    /// <summary>The action's first sequence as the table names it, read or not; null for an action the table lacks.</summary>
+    public string Listed(Act a) => lists.TryGetValue(a, out var list) ? list[0] : null;
+
     readonly Dictionary<Act, string[]> lists = new();
 
     /// <summary>The library key of every name the action table gives the bodies (each name of each action <see cref="Load"/>
@@ -442,7 +445,9 @@ public sealed class ActionAnims
     internal static Func<string, Exception> KfReadFault;
 #endif
 
-    public static ActionAnims Load(PackSet packs, ModelBuilder builder, ModelData md, AnimationPlayer player, string bodyDir)
+    /// <param name="onPlay">each action's sequence is read and made at its first play (<see cref="Sequence"/>), none here: for a body
+    /// that comes into view while the field plays. It never plays most of the 55, which took 200 to 300 ms of one frame.</param>
+    public static ActionAnims Load(PackSet packs, ModelBuilder builder, ModelData md, AnimationPlayer player, string bodyDir, bool onPlay = false)
     {
         var aa = Body(packs, builder, md, player, bodyDir);
         var body = ReadBody(packs, bodyDir);
@@ -457,7 +462,7 @@ public sealed class ActionAnims
             string key = list[0].ToLowerInvariant();
             // loaded on demand (battle stance, NameAt, the cube mode's carry and build motions, the grabbed body's STUN, another
             // PC's StatePush KNOCK_BACK)
-            if (a is Act.BattleIdle or Act.Stun or Act.KnockBack or Act.CrawlIdle or Act.CrawlCrawling or Act.ModePvpDead or Act.ModePvpWin or (>= Act.UgcCraftIdle and <= Act.CraftJumpLand)
+            if (onPlay || a is Act.BattleIdle or Act.Stun or Act.KnockBack or Act.CrawlIdle or Act.CrawlCrawling or Act.ModePvpDead or Act.ModePvpWin or (>= Act.UgcCraftIdle and <= Act.CraftJumpLand)
                 || a is Act.StuntIdle or Act.Bore or Act.FittingIdle or Act.CharacterSelectBore or Act.CharacterSelectBoreIdle) { aa.names[a] = key; continue; }
             // the library's name for the key, let go at the block's end (a string argument leaves its StringName to the finalizer,
             // one per action each load of a body)
@@ -508,15 +513,45 @@ public sealed class ActionAnims
     /// <summary>The body's kf of <paramref name="seq"/> (lower case <paramref name="key"/>) with its companion keys: the pack
     /// set's shared one (<see cref="KfShare"/>), else read and shared; null when the body has none or it does not parse. Any
     /// thread.</summary>
-    KfAnimation SharedKf(string key, string seq)
+    KfAnimation SharedKf(string key, string seq) => SharedKf(kfs, builder, bodyDir, xmlKeys, key, seq);
+
+    static KfAnimation SharedKf(KfShare kfs, ModelBuilder builder, string bodyDir, Dictionary<string, List<(double time, string text)>> xmlKeys, string key, string seq)
     {
         string entry = BodySequences.Entry(bodyDir, key);
         if (kfs.Get(entry) is { } kf) return kf;
         try { kf = builder.LoadKf(entry, seq); }
         catch (Exception) { return null; }
         Interlocked.Increment(ref KfRead);
-        AppendXmlKeys(key, kf);
+        if (xmlKeys.TryGetValue(key, out var extra)) kf.TextKeys.AddRange(extra);
         return kfs.Put(entry, kf);
+    }
+
+    /// <summary>The first sequences of <paramref name="acts"/> read and sampled by the worker that read the body's model
+    /// <paramref name="md"/>, before the body has an <see cref="ActionAnims"/>, with the action table and the body's own files
+    /// (<see cref="ReadBody"/>) that its load asks for; <see cref="Adopt"/> takes them.</summary>
+    public static List<(string Key, ModelBuilder.ClipSamples Samples)> ReadAhead(PackSet packs, ModelBuilder builder, ModelData md, string bodyDir, Act[] acts)
+    {
+        var body = ReadBody(packs, bodyDir);
+        var kfs = perPacks.GetValue(packs, _ => new PackData()).Kfs;
+        var made = new List<(string, ModelBuilder.ClipSamples)>();
+        foreach (var a in acts)
+        {
+            if (ActionSequence(packs, a) is not { } seq || seq.ToLowerInvariant() is var key && made.Exists(m => m.Item1 == key)) continue;
+            if (SharedKf(kfs, builder, bodyDir, body.XmlKeys, key, seq) is { } kf) made.Add((key, ModelBuilder.SampleBones(kf, md)));
+        }
+        return made;
+    }
+
+    /// <summary>Takes what <see cref="ReadAhead"/> read for this body's model: a first play finds them as it does a
+    /// <see cref="Prefetch"/>'s.</summary>
+    public void Adopt(List<(string Key, ModelBuilder.ClipSamples Samples)> read)
+    {
+        if (lib == null || prefetchDropped || read == null) return;
+        foreach (var (key, s) in read)
+        {
+            if (!prefetched.TryAdd(key, new Prefetched { Samples = s })) continue;
+            Interlocked.Add(ref prefetchHeld, s.Bytes);
+        }
     }
     ModelData md;
     /// <summary>The body's animation library (the load's player's): the remote layer shares one ActionAnims and its library

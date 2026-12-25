@@ -286,6 +286,12 @@ public class PoolThreadEngineCallTests
             "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
             "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
             "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
+        new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, late: true))", null,
+            "the shaders and pipelines a model may draw with later (a fade, a sequence's texture transform), after the ones it draws " +
+            "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
+        new("net/RemoteLayer.GearPrep.cs", "EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs);", null,
+            "the tables an entering player's spawn asks: the worn face's emotions (FaceTexture.ItemGroup, a table behind its lock) and " +
+            "the body's effect points (Ms2.Formats; PackSet reads, no engine)"),
         new("scripts/ModelBuilder.cs", "Task.Run(() => DecodeOffThread(archive, entry, true))", null,
             "a texture entry an actor waits for (an npc face's emotion frames, TextureEntryLoaded): ModelBuilder.DecodeOffThread " +
             "reads the entry, then builds and loads the Image under EngineCalls.Gate while the quit has not closed it; the main " +

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Net.Replay;
@@ -153,6 +155,18 @@ public sealed partial class RemoteLayer
         return Ms2.Ui.Hud.PcItemUse.WornRule.Of(LiveSession.ItemDataOf, () => pc);
     }
 
+    readonly Dictionary<(int Face, byte Gender), Task> faceTables = new();
+
+    /// <summary>The worker's read of what <see cref="Spawn"/> asks the tables beside the models: the worn face's emotions and the
+    /// body's effect points. One per face and gender.</summary>
+    Task TablesOf(List<EquipItem> worn, byte gender)
+    {
+        int face = worn.FindLast(i => i.Slot == EquipSlot.FA)?.Id ?? 0;
+        if (!faceTables.TryGetValue((face, gender), out var t))
+            faceTables[(face, gender)] = t = Task.Run(() => { EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs); });
+        return t;
+    }
+
     /// <summary>The items the add's dress wears (<see cref="Spawn"/>'s look).</summary>
     IEnumerable<EquipItem> WornOf(FieldAddUser u) => WornEquips.Look(u.Equips, u.Outfit2, OutfitShown(u.SkinTabStart, u.SkinTabEnd));
 
@@ -160,8 +174,12 @@ public sealed partial class RemoteLayer
     {
         if (GearPrepOff || e.User.User.CharacterId == selfCharacter || gearPreps.ContainsKey(e) || !IsInsideTree()) return;
         SpawnCost.Enter(SpawnCost.Part.Prep);
-        gearPreps[e] = equip.Prepare(WornOf(e.User), e.User.User.Gender, RuleOf(e.User, out _), e.User.InBattle,
-            e.User.Ride?.RideId ?? 0);
+        byte gender = e.User.User.Gender;
+        var worn = WornOf(e.User).ToList();   // perf-ok: once per player who comes into view, and the prep keeps it
+        // a player who wears nothing waits for no read: its body, when it is the first, is read by the spawn
+        bool dressed = worn.Exists(i => i.Slot != EquipSlot.SK);
+        gearPreps[e] = equip.Prepare(worn, gender, RuleOf(e.User, out _), e.User.InBattle, e.User.Ride?.RideId ?? 0,
+            !dressed || bodies.ContainsKey(gender) ? default : (BodyDir(gender), BodyNif(gender), FirstActs), dressed ? TablesOf(worn, gender) : null);
         SpawnCost.Leave();
     }
 
