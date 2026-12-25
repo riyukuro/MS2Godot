@@ -55,7 +55,7 @@ public partial class CrowdCostCheck
         Compare(name, state + "-looks");
         foreach (var mi in outlined) mi.MaterialOverlay = null;
         if (oneWay) Lamps(name, state, c);
-        else if (!traced) { Lamps(name, state, c); ValuesOnly(name, state, c); await LivePictures(name, state, changed.ConvertAll(x => x.Of)); }
+        else if (!traced) { Lamps(name, state, c); ValuesOnly(name, state, c); EveryValue(name, state, c); OtherViews(name, state, c); await LivePictures(name, state, changed.ConvertAll(x => x.Of)); }
         foreach (var (m, emissive, picture) in changed) { m.SetShaderParameter("emissive", emissive); m.SetShaderParameter("base_tex", picture); }
         foreach (var b in faded) NodeFade.Set(b, 1, true);
         foreach (var b in hidden) b.Visible = true;
@@ -118,6 +118,126 @@ public partial class CrowdCostCheck
         Compare(name, state + "-gone");
     }
 
+    /// <summary>Rounds in which a third of all values of every character material are others, pictures and picture lists too:
+    /// whatever a look of the game does (dyes, decals, tints, cloaks, glow, moving pictures), it does it with these.</summary>
+    void EveryValue(string name, string state, Crowd c)
+    {
+        var materials = c.Bodies.SelectMany(MaterialsOf).Distinct().ToList();
+        var pictures = materials.SelectMany(m => new[] { "base_tex", "ctrl_tex" }.Select(k => m.GetShaderParameter(k))).Where(v => v.AsGodotObject() is Texture2D).ToList();
+        using var list = new Texture2DArray();
+        list.CreateFromImages(new Godot.Collections.Array<Image>(new[] { Colors.Orange, Colors.SkyBlue }.Select(k => { var img = Image.CreateEmpty(8, 8, false, Image.Format.Rgba8); img.Fill(k); return img; })));
+        var pick = new Random(1);
+        var floats = new[] { 0f, 0.3f, 0.7f, 1f, 2.5f };
+        float Next() => (float)pick.NextDouble() * 1.2f;
+        var names = new HashSet<string>();
+        var unknown = new HashSet<string>();
+        var rounds = new List<List<(ShaderMaterial Of, string Name, Variant Before, Variant Value)>>();
+        for (int k = 0; k < 8; k++)
+        {
+            var round = new List<(ShaderMaterial Of, string Name, Variant Before, Variant Value)>();
+            foreach (var m in materials)
+                foreach (var u in RenderingServer.GetShaderParameterList(m.Shader.GetRid()))
+                {
+                    if (pick.Next(3) != 0) continue;
+                    string id = (string)u["name"];
+                    var now = m.GetShaderParameter(id);
+                    Variant next = (Variant.Type)(int)u["type"] switch
+                    {
+                        Variant.Type.Bool => !(now.VariantType == Variant.Type.Nil ? RenderingServer.ShaderGetParameterDefault(m.Shader.GetRid(), id) : now).AsBool(),
+                        Variant.Type.Int => pick.Next(4),
+                        Variant.Type.Float => floats[pick.Next(floats.Length)],
+                        Variant.Type.Vector2 => new Vector2(Next(), Next()),
+                        Variant.Type.Vector3 => new Vector3(Next(), Next(), Next()),
+                        Variant.Type.Vector4 => new Vector4(Next(), Next(), Next(), Next()),
+                        Variant.Type.Color => new Color(Next(), Next(), Next()),
+                        Variant.Type.Object => (string)u["hint_string"] != "Texture2D" ? list : pictures[pick.Next(pictures.Count)],
+                        Variant.Type.Basis => new Basis(Quaternion.FromEuler(new Vector3(Next(), Next(), Next()))),
+                        Variant.Type.Transform3D => new Transform3D(new Basis(Quaternion.FromEuler(new Vector3(Next(), Next(), Next()))), Vector3.Zero),
+                        Variant.Type.Projection => new Projection(new Transform3D(new Basis(Quaternion.FromEuler(new Vector3(Next(), Next(), Next()))), Vector3.Zero)),
+                        Variant.Type.PackedInt32Array => Enumerable.Range(0, 16).Select(_ => pick.Next(4)).ToArray(),
+                        Variant.Type.PackedFloat32Array => Enumerable.Range(0, 16).Select(_ => Next()).ToArray(),
+                        Variant.Type.PackedVector2Array => Enumerable.Range(0, 16).Select(_ => new Vector2(Next(), Next())).ToArray(),
+                        Variant.Type.PackedVector3Array => Enumerable.Range(0, 16).Select(_ => new Vector3(Next(), Next(), Next())).ToArray(),
+                        Variant.Type.PackedVector4Array => Enumerable.Range(0, 16).Select(_ => new Vector4(Next(), Next(), Next(), Next())).ToArray(),
+                        _ => default,
+                    };
+                    if (next.VariantType == Variant.Type.Nil) { if (unknown.Add(id)) fails.Add($"{id}: a value of a kind the check does not know ({(Variant.Type)(int)u["type"]})"); continue; }
+                    names.Add(id);
+                    round.Add((m, id, now, next));
+                }
+            rounds.Add(round);
+        }
+        // the values change in the same steps both ways: shader code set anew also changes which of two pieces in one place is drawn last
+        List<Image> Steps(bool plainly)
+        {
+            var codes = SetForm(plainly);
+            var shots = new List<Image>();
+            foreach (var round in rounds)
+            {
+                foreach (var (m, id, _, value) in round) m.SetShaderParameter(id, value);
+                shots.Add(Held());
+                foreach (var (m, id, value, _) in round) m.SetShaderParameter(id, value);
+                shots.Add(Held());
+            }
+            for (int i = 0; i < codes.Count; i++) codes[i].Of.Code = codes[i].Code;
+            return shots;
+        }
+        var tables = Steps(false);
+        var plain = Steps(true);
+        for (int i = 0; i < plain.Count; i++)
+        {
+            string what = $"{state}-every{i / 2}{(i % 2 == 0 ? "" : "-back")}";
+            Differs(name, what, tables[i], plain[i], "");
+            tables[i].Dispose();
+            plain[i].Dispose();
+        }
+        GD.Print(F($"crowd EVERY [{name} {state}] {materials.Count} materials, {names.Count} values"));
+        // a plain picture where a list of pictures belongs is this one material's mistake: all the others are drawn as before
+        var wrong = c.Bodies.SelectMany(MeshesOf).Where(mi => mi.GetActiveMaterial(0) is ShaderMaterial m && RenderingServer.GetShaderParameterList(m.Shader.GetRid()).Any(u => (string)u["name"] == "flip_base_tex")).ToList();
+        if (wrong.Count == 0) { fails.Add($"{name} {state}: no material with a list of pictures"); return; }
+        var bad = (ShaderMaterial)wrong[0].GetActiveMaterial(0);
+        var hidden = wrong.Where(mi => mi.GetActiveMaterial(0) == bad).ToList();
+        var place = hidden.ConvertAll(mi => mi.Position);
+        foreach (var mi in hidden) mi.Position += new Vector3(0, -100000, 0);
+        using var good = Held();
+        bad.SetShaderParameter("flip_base_tex", pictures[0]);
+        using var still = Held();
+        var (most, over) = Differ(good, still);
+        GD.Print(F($"crowd SAME [{name} {state}-wrong] one picture of the wrong kind: most {most} of 255, {over} pixels over {SameWithin}"));
+        if (over > 0) fails.Add($"{name} {state}-wrong: {over} pixels of the others change with one picture of the wrong kind");
+        bad.SetShaderParameter("flip_base_tex", default);
+        for (int i = 0; i < hidden.Count; i++) hidden[i].Position = place[i];
+    }
+
+    /// <summary>The same bodies from behind in a second viewport, and the pieces of one in a world of its own, as the character
+    /// window shows them.</summary>
+    void OtherViews(string name, string state, Crowd c)
+    {
+        var at = screen.GetCamera3D();
+        var behind = new SubViewport { Size = new Vector2I(960, 540), World3D = screen.FindWorld3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        AddChild(behind);
+        var middle = c.Bodies.Aggregate(Vector3.Zero, (x, b) => x + b.GlobalPosition) / c.Bodies.Count;
+        var there = 2 * middle - at.GlobalPosition;
+        behind.AddChild(new Camera3D { Fov = at.Fov, Near = at.Near, Far = at.Far, Current = true, Transform = new Transform3D(Basis.Identity, there with { Y = at.GlobalPosition.Y }).LookingAt(middle, Vector3.Up) });
+        var window = new SubViewport { Size = new Vector2I(400, 600), OwnWorld3D = true, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        AddChild(window);
+        var worn = c.Bodies[^1];
+        foreach (var mi in MeshesOf(worn))
+        {
+            var piece = new MeshInstance3D { Mesh = mi.Mesh, Transform = worn.GlobalTransform.AffineInverse() * mi.GlobalTransform };
+            for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++) piece.SetSurfaceOverrideMaterial(i, mi.GetActiveMaterial(i));
+            window.AddChild(piece);
+        }
+        window.AddChild(new Camera3D { Fov = 40, Near = 1, Far = 2000, Current = true, Transform = new Transform3D(Basis.Identity, new Vector3(0, 100, 350)).LookingAt(new Vector3(0, 70, 0), Vector3.Up) });
+        foreach (var (v, what) in new[] { (behind, "behind"), (window, "window") }) { shown = v; Compare(name, $"{state}-{what}"); }
+        shown = null;
+        behind.Free();
+        window.Free();
+    }
+
+    // the viewport whose picture is compared, when it is not the first one
+    SubViewport shown;
+
     /// <summary>Materials with a colour and no picture: their row is as large as the buffer they have without the table, so the
     /// change from one to the other cannot be told by the size.</summary>
     void ValuesOnly(string name, string state, Crowd c)
@@ -150,6 +270,24 @@ public partial class CrowdCostCheck
     /// <summary>What a body draws that is not a character mesh: the effects of its gear.</summary>
     static int EffectsOf(Node body) => body.FindChildren("*", nameof(GeometryInstance3D), true, false).OfType<GeometryInstance3D>()
         .Count(g => g.IsVisibleInTree() && !(g is MeshInstance3D mi && Enumerable.Range(0, mi.Mesh?.GetSurfaceCount() ?? 0).Any(k => mi.GetActiveMaterial(k) is ShaderMaterial m && ModelBuilder.IsCharacterShader(m.Shader))));
+
+    /// <summary>Sets the code of every character shader anew, with the table line or without it; what each had.</summary>
+    static List<(Shader Of, string Code)> SetForm(bool plainly)
+    {
+        var shaders = ModelBuilder.CharacterAndGlowShaders().Select(x => (Of: x, x.Code)).ToList();
+        foreach (var (of, code) in shaders) of.Code = plainly ? DrawTables.PlainCode(code) : code;
+        return shaders;
+    }
+
+    void Differs(string name, string state, Image tables, Image plain, string more)
+    {
+        var (most, over) = Differ(tables, plain);
+        GD.Print(F($"crowd SAME [{name} {state}] most {most} of 255, {over} pixels over {SameWithin}{more}"));
+        if (over > 0) fails.Add($"{name} {state}: {over} pixels differ from the picture without the tables");
+        if (Env("MS2_CROWD_SHOT", "") is not { Length: > 0 } shot) return;
+        tables.SavePng($"{shot}-{name}-{state}-tables.png");
+        plain.SavePng($"{shot}-{name}-{state}-plain.png");
+    }
 
     void Compare(string name, string state)
     {
@@ -303,7 +441,7 @@ public partial class CrowdCostCheck
     Image Held()
     {
         for (int i = 0; i < 40; i++) { RenderingServer.ForceDraw(false, 0); OS.DelayMsec(10); }
-        return screen.GetTexture().GetImage();
+        return (shown ?? screen).GetTexture().GetImage();
     }
 
     static (int Most, int Over) Differ(Image a, Image b)
