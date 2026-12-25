@@ -447,6 +447,24 @@ public class BagWindowTests
         Assert.That((again.IconAt, again.IconSize), Is.EqualTo((0.0, 60.0)), "the slot's next item");
     }
 
+    /// <summary>A phone draws the step number in the upper left corner, so it has to know what the original puts there. The mark of a new
+    /// item is a dot on the right on phones and takes no room.</summary>
+    [Test]
+    public void ARibbonOverTheCornerIsKnown()
+    {
+        string Ribbon(params (string, object)[] m) => LookOf(m).Ribbon?.Symbol;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Ribbon(("iconPath", "a.png"), ("enchant", 3)), Is.Null);
+            Assert.That(Ribbon(("itemEquip", true), ("enchant", 3)), Is.EqualTo("export_icon_equip"));
+            Assert.That(Ribbon(("itemEquip2", true)), Is.EqualTo("export_icon_equip2"));
+            Assert.That(Ribbon(("itemNew", true)), Is.Null);
+        });
+        var again = LookOf(("itemEquip", true));
+        again.Read(new() { ("iconPath", "b.png") });
+        Assert.That(again.Ribbon, Is.Null, "the slot's next item");
+    }
+
     [Test]
     public void OnlyThePetSkinFrameWaitsForTheIcon()
     {

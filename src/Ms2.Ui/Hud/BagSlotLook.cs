@@ -17,6 +17,8 @@ public sealed class BagSlotLook
     public bool Empty = true, NoDrag;
     /// <summary>The colour of the glow around the icon (0xRRGGBB), null = none.</summary>
     public uint? Glow;
+    /// <summary>The sign over the slot's upper left corner (worn, called, event), null = none.</summary>
+    public BagSlotLayer? Ribbon;
     /// <summary>The cooldown the slot was built with (0 = none), and its unit texts.</summary>
     public float Remain, Total;
     public string Sec = "", Min = "", Hour = "", Day = "";
@@ -24,7 +26,7 @@ public sealed class BagSlotLook
     public void Clear()
     {
         Under.Clear(); Over.Clear();
-        Icon = null; IconAt = 0; IconSize = 60; Glow = null; Empty = true; NoDrag = false; Remain = Total = 0;
+        Icon = null; IconAt = 0; IconSize = 60; Glow = null; Ribbon = null; Empty = true; NoDrag = false; Remain = Total = 0;
     }
 
     static readonly string[] Grades = { null, null, "export_slot_rank_02", "export_slot_rank_03", "export_slot_rank_04", "export_slot_rank_05", "export_slot_rank_06" };
@@ -134,7 +136,13 @@ public sealed class BagSlotLook
     void AddLast(List<(string, object)> members, (string Member, string Symbol, double X, double Y)[] table)
     {
         for (int i = table.Length - 1; i >= 0; i--)
-            if (On(members, table[i].Member)) { Over.Add(new(table[i].Symbol, table[i].X, table[i].Y)); return; }
+            if (On(members, table[i].Member))
+            {
+                var sign = new BagSlotLayer(table[i].Symbol, table[i].X, table[i].Y);
+                Over.Add(sign);
+                if (table[i].Member != "itemNew") Ribbon = sign;
+                return;
+            }
     }
 
     // the last set of a member counts, as it does on the slot object
