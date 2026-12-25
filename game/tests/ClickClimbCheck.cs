@@ -15,6 +15,8 @@ namespace Ms2Godot.Tests;
 ///   part at the slower climbSpeedH: straight up and straight sideways reach the point, any other way runs steeper than the click.
 /// - It hangs where it has passed the point (FUN_140ad3040: the distance grows, within 75 at once, else by 15).
 /// - A point on the pillar's top: the pc climbs over the edge and walks on to it (OnActionChanged, :375-393).
+/// - A point over a wall whose top no one can climb over (a cube beside the hands, StateClimb::FUN_1417bd420): the pc drops off the edge,
+///   and that ends the click's move, as the distance is measured with the height (FUN_140ad3040); it does not climb up again for ever.
 /// - The keys end the click's move and climb as before.
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
@@ -45,6 +47,9 @@ public partial class ClickClimbCheck : Node3D
             for (int j = -2; j <= 2; j++)
                 for (int k = 0; k < 20; k++)
                     pc.Cubes.Cells.AddMapCube((i, j, k), new System.Numerics.Vector3(i, j, k) * MoveConfig.CubeSize);
+        // one more on the top's edge, which no one 60 beside it climbs over
+        pc.Cubes.Cells.AddMapCube((1, -2, 20), new System.Numerics.Vector3(1, -2, 20) * MoveConfig.CubeSize);
+        Box(new Vector3(150, -300, High + 75), Vector3.One * 150);
         AddChild(pc);
         pc.SetProcess(false);
         pc.SetPhysicsProcess(false);
@@ -87,17 +92,19 @@ public partial class ClickClimbCheck : Node3D
             try { Side(facing); }
             catch (Exception e) { fails.Add($"facing {facing}: {(e.InnerException ?? e)}"); }
         }
+        try { NoTop(new Vector3(0, 1, 0)); }
+        catch (Exception e) { fails.Add($"no top: {(e.InnerException ?? e)}"); }
         GD.Print($"click climb: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
     /// <summary>On the pillar's side the pc looks at along <paramref name="facing"/>, hanging <paramref name="z"/> up.</summary>
-    void Hang(Vector3 facing, float z)
+    void Hang(Vector3 facing, float z, float right = 0)
     {
         pc.Input2 = Vector2.Zero;
         click.ResetToIdle();
         typeof(Player).GetMethod("Enter", Own, new[] { typeof(Player.MoveState) }).Invoke(pc, new object[] { Player.MoveState.Idle });
-        pc.GlobalPosition = Godot(-facing * (Face + MoveConfig.ClimbSnapGap) + new Vector3(0, 0, z));
+        pc.GlobalPosition = Godot(-facing * (Face + MoveConfig.ClimbSnapGap) + new Vector3(0, 0, z) + new Vector3(facing.Y, -facing.X, 0) * right);
         pc.ResetMotion();
         pc.SetRotZ(Mathf.RadToDeg(Mathf.Atan2(facing.X, -facing.Y)));
         // the take-up (0x60); a wall looked at along -Y or -X is only climbed from its top (PC::FUN_14165b500), so not by TryClimb
@@ -107,6 +114,21 @@ public partial class ClickClimbCheck : Node3D
         for (int i = 0; i < 120 && pc.MoveSubStateId != 0x56; i++) Steps(1);
         if (pc.State != Player.MoveState.Climb || pc.MoveSubStateId != 0x56) throw new Exception($"the climb does not hang: {pc.State} {pc.MoveSubStateId:x}");
         Steps(10);
+    }
+
+    void NoTop(Vector3 facing)
+    {
+        Hang(facing, High - 200, 60);
+        click.Go(Godot(Feet + facing * 400 + new Vector3(0, 0, 500)));   // on what stands behind it
+        int climbs = 0, n = 0;
+        for (var was = pc.State; n < 600 && click.Moving; n++)
+        {
+            Steps(1);
+            if (pc.State == Player.MoveState.Climb && was != Player.MoveState.Climb) climbs++;
+            was = pc.State;
+        }
+        GD.Print($"click climb: a click over a top no one climbs over: ended {!click.Moving} after {n} frames in {pc.State}, climbed again {climbs} times");
+        Expect(!click.Moving && climbs <= 1, $"a click over a top no one climbs over: {(click.Moving ? "still moving" : "ended")} after {n} frames, climbed again {climbs} times");
     }
 
     void Side(Vector3 facing)

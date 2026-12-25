@@ -292,6 +292,7 @@ public partial class MouseMove : Node
         mirrored = new Vector3(m.X, at.Y, m.Y);
         // FUN_140ad23f0: SetClickPoint, m_fLastDist = 0, m_vMove toward the point; a click on the player's own spot gives no
         // direction, so the old walk ends (the click is inside the 75 arrive ring)
+        walk.Reset();
         Aim();
         probeT = 0;
     }
@@ -307,7 +308,6 @@ public partial class MouseMove : Node
         var d = target - player.GlobalPosition;
         if (onWall) d = WallDirection(player.Forward, d);
         else d.Y = 0;
-        walk.Reset();
         if (d.LengthSquared() < 1f) Stop();
         else dir = d.Normalized();
     }
@@ -354,8 +354,7 @@ public partial class MouseMove : Node
         // turns the click move around), so the distance is measured to the mirrored point
         bool confused = Ms2.Ui.ConfusionMove.Own();
         var d = (confused ? mirrored : target) - player.GlobalPosition;
-        if (!onWall) d.Y = 0;   // FUN_140ad3040 measures the whole distance; a walk's is taken along the ground here
-        float dist = d.Length();
+        float dist = d.Length();   // with the height: a drop off a wall the climb does not get over ends the move
         // FUN_140ad3040 (mousecontroller.cpp:724-757), Ms2.Ui.ClickWalkTracker: cube mode 1, arriving and the growing distance end the walk
         if (walk.Step(dist, player.Craft.CubeMode1, player.State == Player.MoveState.Jump)) { Stop(); return; }
         probeT += (float)delta;
