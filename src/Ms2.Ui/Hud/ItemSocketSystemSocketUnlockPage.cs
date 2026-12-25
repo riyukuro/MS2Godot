@@ -378,7 +378,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
             box.ItemUid = uid;
             box.SetItemEntry(item, tip.Name(item), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
             box.SetButtonLabelIds(0x475, 0x476, 0);
-            Owner.ShowBox(box);
+            Owner.Question(box);
             return;
         }
         ConfirmIngredientEquip(item);
@@ -497,7 +497,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         box.Args.Add(uid.ToString(CultureInfo.InvariantCulture));
         box.Args.Add(uids.Count.ToString(CultureInfo.InvariantCulture));
         foreach (long u in uids) box.Args.Add(u.ToString(CultureInfo.InvariantCulture));
-        Owner.ShowBox(box);
+        Owner.Question(box);
     }
 
     /// <summary>GetSocketUnlockCost(rarity, required level, skin type) (itemsocketsystemutil.cpp @0x140628390): a skin takes 690

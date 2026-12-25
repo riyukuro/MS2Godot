@@ -296,6 +296,49 @@ public partial class ItemSocketSystemDialogTests
         Assert.That(r.C.Waits, Is.EqualTo(BoardWait.None), "the bag fills up for other reasons too");
     }
 
+    /// <summary>A question does not outlive its window or its page, but it goes over into the next look.</summary>
+    [GameData]
+    [Test]
+    public void AQuestionGoesWithItsWindow([Values] BoardLook look, [Values("close", "turn", "look")] string how)
+    {
+        var r = new Rig(Equips, look, x => Fill(x, Equips));
+        var gone = new System.Collections.Generic.List<MessageBoxData>();
+        r.C.CloseBox = gone.Add;
+        r.Call(ItemSocketSystemPage.Slot0Call, 0);
+        r.Call(ItemSocketSystemPage.SocketDelCall, 0);
+        var box = r.Boxes.Single();
+        if (how == "turn") { r.C.SelectTab(Upgrade); for (int i = 0; i < 10; i++) r.Player.Tick(); }
+        else if (how == "close") r.C.Close();
+        else
+        {
+            var next = new Rig(Equips, look, null, r);
+            next.C.CloseBox = gone.Add;
+            r.C.Close();
+            Assert.That(gone, Is.Empty);
+            next.Answer(0);
+            Assert.That(next.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), Is.EqualTo(1));
+            return;
+        }
+        Assert.That(gone, Is.EqualTo(new[] { box }));
+    }
+
+    /// <summary>The fee items went while the question stood: it asks again with what it costs now.</summary>
+    [GameData]
+    [Test]
+    public void ATakeOffNeverCostsMoreThanItsQuestionSaid([Values] BoardLook look)
+    {
+        var r = new Rig(Equips, look, x => Fill(x, Equips));
+        r.Call(ItemSocketSystemPage.Slot0Call, 0);
+        r.Call(ItemSocketSystemPage.SocketDelCall, 0);
+        string first = r.Boxes.Single().Msg;
+        r.TagCount = 0;
+        r.Answer(0);
+        Assert.That((r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), r.Boxes.Count), Is.EqualTo((0, 1)));
+        Assert.That(r.Boxes[0].Msg, Is.Not.EqualTo(first));
+        r.Answer(0);
+        Assert.That((r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), r.Boxes.Count), Is.EqualTo((1, 0)));
+    }
+
     /// <summary>A turned phone or the original look goes on with what is chosen and with a payment that is out, and the look before
     /// hears nothing more.</summary>
     [GameData]

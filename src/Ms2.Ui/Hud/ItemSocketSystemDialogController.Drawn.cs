@@ -78,6 +78,22 @@ public sealed partial class ItemSocketSystemDialogController : ISocketController
             OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.Error) { ErrorOp = ItemSocketSystemOp.UnequipGem, Result = ItemSocketSystemPage.ToldAlready });
     }
 
+    // ---- the question on the screen ----------------------------------------------------------------------------------------
+
+    MessageBoxData question;
+    /// <summary>Takes back the box of this window; one that is answered already is left alone.</summary>
+    public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;
+
+    /// <summary>Shows a page's question. It goes away with the window, and when another page is shown.</summary>
+    internal void Question(MessageBoxData box) { question = box; ShowBox(box); }
+
+    void DropQuestion()
+    {
+        var box = question;
+        question = null;
+        if (box != null) CloseBox(box);
+    }
+
     // ---- the drawn window --------------------------------------------------------------------------------------------------
 
     /// <summary>The drawn window this dialog shows in place of the movie; set before the dialog is loaded.</summary>
@@ -113,6 +129,7 @@ public sealed partial class ItemSocketSystemDialogController : ISocketController
         foreach (var p in pages) p?.Attach(this);
         foreach (var p in old.pages) p?.Attach(old);
         old.page = null;
+        (question, old.question) = (old.question, null);
         Tab = keptTab = old.Tab;
         FirstItem = old.FirstItem;
         old.FirstItem = 0;

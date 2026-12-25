@@ -167,6 +167,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
     /// (vfunc_4); a missing page keeps the old one hidden.</summary>
     public void ShowTab(int tab)
     {
+        if (tab != keptTab) DropQuestion();
         page?.Hide();
         if (tab is < 0 or > 4) return;
         var next = PageOf(tab);
@@ -249,6 +250,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
     /// <summary>vfunc_67 (close): the page hidden (vfunc_1), then vfunc_26: no page, each page's vfunc_2, tab 0.</summary>
     public override void Close()
     {
+        DropQuestion();
         page?.Hide();
         page = null;
         foreach (var p in pages) p?.Close();
@@ -355,11 +357,11 @@ public abstract partial class ItemSocketSystemPage
         [21] = "lack_price", [23] = "bind_owner",
     };
 
-    /// <summary>vfunc_8 (op 18): 5-12 a box of s_itemsocketsystem_error_server_default_msgbox(op, result); a named code its notice;
-    /// 22 nothing; any other the notice s_itemsocketsystem_error_server_default(op, result).</summary>
     /// <summary>The result code without a text of this window.</summary>
     internal const int ToldAlready = 22;
 
+    /// <summary>vfunc_8 (op 18): 5-12 a box of s_itemsocketsystem_error_server_default_msgbox(op, result); a named code its notice;
+    /// 22 nothing; any other the notice s_itemsocketsystem_error_server_default(op, result).</summary>
     protected void OnError(ItemSocketSystemPacket p)
     {
         int result = p.Result;
