@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// The main thread's cost of other players coming into view (res://tests/remote_entry_cost.tscn): 1, 5, 15 and 30 players in
 /// mixed gear, every fifth on a mount and every third with a pet, are added in one burst, leave, and come back. For each
 /// group and pass it prints the time and managed bytes by part (<see cref="SpawnCost"/>), the worst frame's sum of them,
-/// the baked route's swaps, and the frames until every player is shown. Each group wears gear no earlier group wore, so its
+/// the posed route's swaps, and the frames until every player is shown. Each group wears gear no earlier group wore, so its
 /// first entry reads and builds everything. Run it in a window: a headless run has no texture or mesh upload.
 /// MS2_ENTRY_SHOT=file.png: a picture of the largest group, still, after each pass (file.first.png, file.back.png).
 /// MS2_ENTRY_LOOPS=n: then n more comes and goes of the group of five, and the engine objects and memory they leave.
@@ -207,7 +207,22 @@ public partial class RemoteEntryCostCheck : Node3D
         return OperatingSystem.IsLinux() && getrusage(1 /* this thread */, u) == 0 ? (u[4 + 5], u[4 + 12]) : (0, 0);
     }
 
-    /// <summary>Runs a pass: the events, then the frames until all are taken and <see cref="Settle"/> more (the baked swaps).</summary>
+    /// <summary>How long this thread, and all threads of the game together, were ready to run and had no core so far, in ms: what a busy
+    /// machine adds to a frame and to a collector pause (Linux only).</summary>
+    static (double Here, double All) CoreWaits()
+    {
+        if (!OperatingSystem.IsLinux()) return (0, 0);
+        static double Of(string file)
+        {
+            try { return double.Parse(System.IO.File.ReadAllText(file).Split(' ')[1], CultureInfo.InvariantCulture) / 1e6; }
+            catch (System.IO.IOException) { return 0; }   // the thread has ended
+        }
+        double all = 0;
+        foreach (var task in System.IO.Directory.EnumerateDirectories("/proc/self/task")) all += Of(task + "/schedstat");
+        return (Of("/proc/thread-self/schedstat"), all);
+    }
+
+    /// <summary>Runs a pass: the events, then the frames until all are taken and <see cref="Settle"/> more (the swaps onto the engine's poses).</summary>
     async System.Threading.Tasks.Task Pass(string name, List<Pc> group, Action send, bool print, bool shown)
     {
         await Frame();
@@ -222,11 +237,13 @@ public partial class RemoteEntryCostCheck : Node3D
         var pause0 = GC.GetTotalPauseDuration();
         long made0 = GC.GetTotalAllocatedBytes(); int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         var waits0 = ThreadWaits();
+        long methods0 = System.Runtime.JitInfo.GetCompiledMethodCount(); var jit0 = System.Runtime.JitInfo.GetCompilationTime(); var jitHere0 = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
         SpawnCost.Reset(); SpawnCost.On = true;
         send();   // the packets: the adds start their preps as they are read
         for (int tail = 0; tail < Settle && frames < 1500; frames++)
         {
             if (frames > 0) { SpawnCost.Reset(); SpawnCost.On = true; }
+            var coreAt = print && shownAt < 0 ? CoreWaits() : default;
             long from = Stopwatch.GetTimestamp();
             var pauseAt = GC.GetTotalPauseDuration();
             var jitAt = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
@@ -235,11 +252,12 @@ public partial class RemoteEntryCostCheck : Node3D
             double whole = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
             if (shownAt < 0) { wall += whole; worstWall = Math.Max(worstWall, whole); }
             SpawnCost.On = false;
+            var core = print && shownAt < 0 && whole > LongMs ? CoreWaits() : coreAt;
             double ms = 0;
             for (int p = 0; p < SpawnCost.Parts; p++) { ticks[p] += SpawnCost.Ticks[p]; bytes[p] += SpawnCost.Bytes[p]; calls[p] += SpawnCost.Calls[p]; ms += SpawnCost.Ticks[p] * 1000.0 / Stopwatch.Frequency; }
             cpu += SpawnCost.CpuMs;
             worst = Math.Max(worst, ms);
-            if (print && shownAt < 0 && whole > LongMs) longFrames.Add(string.Create(CultureInfo.InvariantCulture, $"frame {frames} {whole:0} ms (parts {ms:0}, cpu {SpawnCost.CpuMs:0}, collector {(GC.GetTotalPauseDuration() - pauseAt).TotalMilliseconds:0}, jit {(System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitAt).TotalMilliseconds:0}, pipelines {string.Join('/', Pipes.Select((k, i) => RenderingServer.GetRenderingInfo(k) - pipesAt[i]))}): {SpawnCost.Longest(2)}"));
+            if (print && shownAt < 0 && whole > LongMs) longFrames.Add(string.Create(CultureInfo.InvariantCulture, $"frame {frames} {whole:0} ms (parts {ms:0}, cpu {SpawnCost.CpuMs:0}, collector {(GC.GetTotalPauseDuration() - pauseAt).TotalMilliseconds:0}, jit {(System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitAt).TotalMilliseconds:0}, no core {core.Here - coreAt.Here:0} here {core.All - coreAt.All:0} all threads, pipelines {string.Join('/', Pipes.Select((k, i) => RenderingServer.GetRenderingInfo(k) - pipesAt[i]))}): {SpawnCost.Longest(2)}"));
             int here = 0;
             foreach (var p in group) if (layer.HasUser(p.User.ObjectId)) { here++; if (shown && !order.Contains(p.User.ObjectId)) order.Add(p.User.ObjectId); }
             if (here > 0 && firstAt < 0) firstAt = frames;
@@ -248,13 +266,15 @@ public partial class RemoteEntryCostCheck : Node3D
         }
         var pause = GC.GetTotalPauseDuration() - pause0;
         var waits = ThreadWaits();
+        long methods = System.Runtime.JitInfo.GetCompiledMethodCount() - methods0;
+        double jit = (System.Runtime.JitInfo.GetCompilationTime() - jit0).TotalMilliseconds, jitHere = (System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitHere0).TotalMilliseconds;
         Check(shownAt >= 0, $"{name}: not all {group.Count} players {(shown ? "shown" : "gone")}");
         if (!print) return;
         var ci = CultureInfo.InvariantCulture;
         double sum = ticks.Sum() * 1000.0 / Stopwatch.Frequency;
         var parts = Enumerable.Range(0, SpawnCost.Parts).Where(p => calls[p] > 0).OrderByDescending(p => ticks[p])
             .Select(p => string.Create(ci, $"{(SpawnCost.Part)p} {ticks[p] * 1000.0 / Stopwatch.Frequency:0.00}ms/{bytes[p] / 1024.0:0}K/{calls[p]}"));
-        GD.Print(string.Create(ci, $"entry cost [{group.Count} {name}] sum {sum:0.00} ms (cpu {cpu:0.00}), {bytes.Sum() / 1024.0:0} KB, worst frame {worst:0.00} ms, whole frames until shown {wall:0} ms, longest {worstWall:0.0} ms, bake swaps {RemotePoses.SwapMs - swap0:0.00} ms, {RemoteLayer.GearHoldTimeouts - late0} past the hold, gc pause {pause.TotalMilliseconds:0.0} ms ({GC.CollectionCount(0) - g0} gen 0, {GC.CollectionCount(1) - g1} gen 1, {GC.CollectionCount(2) - g2} gen 2, {(GC.GetTotalAllocatedBytes() - made0) / 1048576.0:0} MB made on all threads), {waits.DiskFaults - waits0.DiskFaults} disk faults, {waits.Waits - waits0.Waits} waits, most at once {RemoteLayer.DressedAtOnce}, first at frame {firstAt}, all at frame {shownAt} ({shownMs:0} ms): {string.Join(", ", parts)}"));
+        GD.Print(string.Create(ci, $"entry cost [{group.Count} {name}] sum {sum:0.00} ms (cpu {cpu:0.00}), {bytes.Sum() / 1024.0:0} KB, worst frame {worst:0.00} ms, whole frames until shown {wall:0} ms, longest {worstWall:0.0} ms, bake swaps {RemotePoses.SwapMs - swap0:0.00} ms, {RemoteLayer.GearHoldTimeouts - late0} past the hold, gc pause {pause.TotalMilliseconds:0.0} ms ({GC.CollectionCount(0) - g0} gen 0, {GC.CollectionCount(1) - g1} gen 1, {GC.CollectionCount(2) - g2} gen 2, {(GC.GetTotalAllocatedBytes() - made0) / 1048576.0:0} MB made on all threads), {methods} methods compiled in {jit:0} ms, {jitHere:0} on this thread, {waits.DiskFaults - waits0.DiskFaults} disk faults, {waits.Waits - waits0.Waits} waits, most at once {RemoteLayer.DressedAtOnce}, first at frame {firstAt}, all at frame {shownAt} ({shownMs:0} ms): {string.Join(", ", parts)}"));
         foreach (var l in longFrames) GD.Print($"entry cost [{group.Count} {name}] {l}");
     }
 
