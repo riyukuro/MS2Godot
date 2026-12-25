@@ -159,6 +159,8 @@ src/Ms2.Ui/Hud/GroupMessengerController.cs	ChatStickerRequest.SendInGroup(id, Na
 src/Ms2.Ui/Hud/GroupMessengerController.cs	Name ?? ""	1	not drawn: the chat's own name in the request and the lookup
 src/Ms2.Ui/Hud/GroupMessengerController.cs	log.Name	2	masked where it is drawn: the message line puts ShownName on it
 src/Ms2.Ui/Hud/GroupMessengerController.cs	name	6	masked where it is drawn: the message line puts ShownName on it
+src/Ms2.Ui/Hud/GuideEventController.cs	Host.Get(Host.Get(target, "m_text"), "container")	-	game data
+src/Ms2.Ui/Hud/GuideEventController.cs	Rt.ToNumber(Host.Get(target, "m_offsetX")) + Math.Ceiling(more)	-	game data
 src/Ms2.Ui/Hud/GuideEventController.cs	KeyOfTag(name, value, summary, gamepad)	-	game data
 src/Ms2.Ui/Hud/GuideEventController.cs	KeyOfTag(name, value, summary: false, gamepad: false)	-	game data
 src/Ms2.Ui/Hud/GuideEventController.cs	dialog.DialogName	-	game data
