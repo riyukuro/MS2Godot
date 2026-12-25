@@ -152,8 +152,6 @@ public class BoardWindowTests
         if (done) r.Result();
         r.Run(100);
         Assert.That(r.W.Counting, Is.False);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++) r.W.Advance(1 / 60.0);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(500));
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 200; i++) r.W.Advance(1 / 60.0); }), Is.Zero);
     }
 }
