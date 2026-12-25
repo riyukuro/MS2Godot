@@ -109,3 +109,13 @@ Two movies with the same bones: a list of items, the item put in, its materials,
 - `Original windows`, or a phone page in place of the desktop window, takes over the item put in, the request still out and the question on
   the screen (`TakeOver`).
 - `BoardFilm` walks the parts of the movie's own page, so the two data sets may have different holders.
+
+## Sockets and gemstones
+
+One movie with up to five pages: gem upgrade, gems in and out, unlocking, socket transfer and gem swap (global data has the first three).
+
+- The rules and the frames stand in `SocketWindowState`, the desktop places in `SocketWindow`, the phone page in `PhoneSocketWindow`. The
+  controller's pages fill one `SocketBoard` each; the call to the movie is built from the same record.
+- One request is out for the whole window, whichever page asked. Its answer goes to that page, also after the tab was changed.
+- `SocketFilm` places every part from the page's own frames. Bursts that the movie repeats go on after the film has ended.
+- `DrawPulsing` draws a text whose light goes up and down with a clip, `DrawAllLines(marked:, centred:)` a help text with its colours.

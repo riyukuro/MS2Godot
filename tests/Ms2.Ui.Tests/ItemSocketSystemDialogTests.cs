@@ -7,6 +7,7 @@ using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
+using Ms2.Ui.Phone;
 using NUnit.Framework;
 using Maple2.PacketLib.Tools;
 
@@ -16,7 +17,7 @@ namespace Ms2.Ui.Tests;
 /// on and taken off (asked, sent, then drawn only from the server's answer), the socket unlock stage, the gem upgrade stage
 /// and the swap's take-off and put-on relay.</summary>
 [DataFixture]
-public class ItemSocketSystemDialogTests
+public partial class ItemSocketSystemDialogTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();
@@ -49,8 +50,29 @@ public class ItemSocketSystemDialogTests
         public UiHost Host;
         public Player Player;
         public int GemId;
+        public SocketHand Hand;
 
         public Rig(int tab, params int[] features)
+        {
+            Wire(tab, features);
+            Load();
+        }
+
+        /// <summary>The window in one of its looks, over what <paramref name="fill"/> puts into the bags; with <paramref name="old"/>
+        /// it takes over from the look before, with the same items and the same player.</summary>
+        public Rig(int tab, BoardLook look, Action<Rig> fill, Rig old = null, PhoneScreen? on = null, double text = 1)
+        {
+            Wire(tab, new[] { ItemSocketSystemDialogController.TransferFeature, ItemSocketSystemDialogController.SwapFeature });
+            if (old != null)
+            {
+                (Items, Bags, Inventory, Sent, Boxes, Notices) = (old.Items, old.Bags, old.Inventory, old.Sent, old.Boxes, old.Notices);
+                C.TakeOver(old.C);
+            }
+            fill?.Invoke(this);
+            Load(look, on, text);
+        }
+
+        void Wire(int tab, int[] features)
         {
             Packs();
             Model = new UiModel(GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
@@ -62,7 +84,7 @@ public class ItemSocketSystemDialogTests
             C.Send = p => { Sent.Add(p); return true; };
             C.InventoryItems = cat => Bags.TryGetValue(cat, out var l) ? l : new List<Item>();
             C.FindItem = uid => Items.GetValueOrDefault(uid);
-            C.InInventory = Inventory.Contains;
+            C.InInventory = uid => Inventory.Contains(uid);
             C.CountByTag = _ => TagCount;
             C.Meso = () => Mesos;
             // the put-on and take-off boxes call FUN_141a024a0(0) (itemsocketsystemutil.cpp:1186, itemsocketsystempagesbase.cpp:1234); the
@@ -72,16 +94,21 @@ public class ItemSocketSystemDialogTests
                 Boxes.Add(b);
                 Assert.That(b.EnterAllowed, Is.EqualTo(C.Page is not GemStoneManagePage), "Enter on box " + b.Type + ": " + b.Msg);
             };
-            C.NoticeText += Notices.Add;
+            C.NoticeText += t => Notices.Add(t);
             C.SelectTab(tab);
-            var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
+            Bags.TryAdd(0, new List<Item>());
+            Bags.TryAdd(GemBag, new List<Item>());
+        }
+
+        void Load(BoardLook look = BoardLook.Movie, PhoneScreen? on = null, double text = 1)
+        {
+            if (look != BoardLook.Movie) Hand = new SocketHand(C, look, on, text);
+            var p = Hand?.Player ?? src.Open(C.Movie, r => r.Budget = 20_000_000).Item2;
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
             Player = p;
             Host = new UiHost(p, C, Model);
-            Bags.TryAdd(0, new List<Item>());
-            Bags.TryAdd(GemBag, new List<Item>());
-            Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+            Assert.That(Host.Load(), Is.True, "load");
             for (int i = 0; i < 10; i++) Player.Tick();
         }
 
@@ -90,10 +117,11 @@ public class ItemSocketSystemDialogTests
 
         /// <summary>A held accessory with a socket of <paramref name="max"/> slots, <paramref name="open"/> open, the first
         /// <paramref name="gems"/> of them holding the rig's gem.</summary>
-        public Item Equip(long uid, int max = 3, int open = 2, int gems = 0)
+        public Item Equip(long uid, int max = 3, int open = 2, int gems = 0, ItemData data = null, int rarity = 1)
         {
-            var d = new ItemData { Id = 11200001, Type = 1, Subtype = AccessorySubtype };
-            var it = Item.Create(d, 1);
+            var d = data ?? new ItemData { Id = 11200001, Type = 1, Subtype = AccessorySubtype };
+            var it = Item.Create(d, rarity);
+            it.Rarity = rarity;
             it.Uid = uid;
             var e = new EquipItem { Id = d.Id, Uid = uid, Socket = new ItemSocket { MaxSlot = max } };
             for (int i = 0; i < open; i++) e.Socket.Gems.Add(i < gems ? new SocketGem { GemId = GemId } : null);
@@ -102,12 +130,20 @@ public class ItemSocketSystemDialogTests
             return it;
         }
 
-        public Item Gem(long uid)
+        public Item Gem(long uid, int id = 0)
         {
-            var it = Item.Create(new ItemData { Id = GemId, Type = 0xd }, 1);
+            var it = Item.Create(new ItemData { Id = id == 0 ? GemId : id, Type = 0xd }, 1);
             it.Uid = uid;
             Items[uid] = it; Inventory.Add(uid); Bags[GemBag].Add(it);
             return it;
+        }
+
+        /// <summary>An item sold, moved to the storage or used up.</summary>
+        public void Drop(Item item)
+        {
+            Items.Remove(item.Uid); Inventory.Remove(item.Uid);
+            foreach (var bag in Bags.Values) bag.Remove(item);
+            C.ItemRemoved(item, false);
         }
 
         /// <summary>The window again over the items the rig holds now (the pages read them on show).</summary>
@@ -249,7 +285,8 @@ public class ItemSocketSystemDialogTests
         ItemOptionReader.Set(it.Record.Options, ItemOptionReader.Random, 0, 0, 77, false);
         r.Items[41] = it; r.Bags[0].Clear(); r.Bags[0].Add(it);
         r.Show(2);
-        r.Call(SocketUnlockPage.SelectSourceCall, 0);
+        ((SocketUnlockPage)r.C.Page).SelectSourceItem(it);                    // a weapon has no place in the list
+        Assert.That(r.Sent, Has.Count.EqualTo(1), "its price is asked for");
         r.C.OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.StageUnlockResult) { ItemUid = 41 });
         // the slot's tooltip is that of any item made by the id and rarity: its attack, and not the picked one's 77
         var want = new ItemTooltip(r.Model, 0x6800);
@@ -259,7 +296,19 @@ public class ItemSocketSystemDialogTests
         Assert.That(shown.TryGetValue("itemStatus", out var status) ? status : null, Is.EqualTo(want.Data.TryGetValue("itemStatus", out var made) ? made : null));
     }
 
-    sealed class CountProbe : ItemSocketSystemPage
+    /// <summary>A page that shows nothing, for the sums every page makes.</summary>
+    abstract class NoPage : ItemSocketSystemPage
+    {
+        protected override string RootName => "";
+        protected override void Present() { }
+        protected override void DropGone() { }
+        protected override void ToMovie(SocketBoard board) { }
+        internal override int ListCount => 0;
+        internal override SocketList List(int list) => default;
+        internal override void ChooseItem(int list, long uid) { }
+    }
+
+    sealed class CountProbe : NoPage
     {
         public int Owned(Item item, Item excluded) => GetOwnedItemCount(item, excluded);
     }
@@ -313,7 +362,7 @@ public class ItemSocketSystemDialogTests
         Assert.That(it.Record.Socket.Gems[0]?.GemId, Is.EqualTo(r.GemId + 1), "a gem is set");
     }
 
-    sealed class SaleProbe : ItemSocketSystemPage
+    sealed class SaleProbe : NoPage
     {
         public (int Enabled, uint Rate) Gem(uint mask) { var p = GemStoneUpgradeSale(mask); return (p.Enabled, p.Rate); }
         public (int Enabled, uint Rate) Unlock(Item item) { var p = SocketUnlockSaleOf(item); return (p.Enabled, p.Rate); }
@@ -403,6 +452,7 @@ public class ItemSocketSystemDialogTests
             r.Player.Tick();
             Assert.That((Gems().Count, Tiles(r, list)), Is.EqualTo((count, count)), when);
         }
+        if (r.C.Page is GemStoneManagePage page) page.SelectEquipment(r.Items[41]);       // its list holds what fits the chosen item
         Same(0, "no gem held");
         var first = r.Gem(51);
         r.C.ItemAdded(first);
@@ -432,7 +482,7 @@ public class ItemSocketSystemDialogTests
         string[] list = { "m_socketUnlockPage", "m_slots0", "m_itemBag" };
         r.Player.Tick();
         Assert.That((page.SourceItems.Count, Tiles(r, list)), Is.EqualTo((2, 2)));
-        r.C.ItemRemoved(gone, false);
+        r.Drop(gone);
         r.Player.Tick();
         Assert.That((page.SourceItems.Count, Tiles(r, list)), Is.EqualTo((1, 1)));
     }
@@ -478,7 +528,7 @@ public class ItemSocketSystemDialogTests
         r.Call(GemStoneSwapPage.SwapCall);
         r.Answer(0);
         Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketUnequipGemRequest(41, 0, 0) })));
-        r.Inventory.Add(77);                                                 // the gem the server returned to the bag
+        r.Gem(77);                                                           // the gem the server returned to the bag
         r.C.OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.UnequipGemResult) { Uid = 41, Slot = 0, ItemUid = 77 });
         Assert.That(Hexes(r.Sent.Skip(1)), Is.EqualTo(Hexes(new[] { new ItemSocketEquipGemRequest(42, 77, 0) })));
     }

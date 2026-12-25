@@ -27,6 +27,7 @@ character_order	-		--options-file @OPTS@
 character_window	-		--options-file @OPTS@ --window-ui=native --part open ;; --options-file @OPTS@ --window-ui=native --part drag ;; --options-file @OPTS@ --window-ui=native --part keys ;; --options-file @OPTS@ --window-ui=native --part look ;; --options-file @OPTS@ --window-ui=classic --part open ;; --options-file @OPTS@ --window-ui=classic --part drag ;; --options-file @OPTS@ --window-ui=classic --part keys ;; --options-file @OPTS@ --window-ui=classic --part look ;; --options-file @OPTS@ --window-ui=native --part release
 enchant_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	420
 board_window	-		--options-file @OPTS@ --window-ui=native --window limit ;; --options-file @OPTS@ --window-ui=classic --window limit ;; --options-file @OPTS@ --window-ui=native --window transfer ;; --options-file @OPTS@ --window-ui=classic --window transfer	420
+socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 quest_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,life	420
 community_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,reopen ;; --options-file @OPTS@ --part sounds	600
 mail_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	420

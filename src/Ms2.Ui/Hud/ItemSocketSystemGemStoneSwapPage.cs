@@ -27,7 +27,12 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
     readonly HashSet<string> bound = new();
     int bindCounter;
     long sourceUid, targetUid;
-    bool refresh;
+    /// <summary>The gems of a swap under way: the gem of each socket asked off, the gem items that came into the bag since, and how
+    /// many sit on the target.</summary>
+    readonly Dictionary<int, int> taking = new();
+    readonly List<Item> returned = new();
+    int moved;
+    bool swapping;
 
     public long SourceUid => sourceUid;
     public long TargetUid => targetUid;
@@ -35,18 +40,66 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
     public IReadOnlyList<Item> TargetItems => targetItems;
     public GemStoneManagePage.SocketRecord GemSlot(string name) => gemSlots.TryGetValue(name, out var r) ? r : null;
 
+    protected override string RootName => "m_gemStoneSwapPage";
+
     /// <summary>vfunc_7: m_gemStoneSwapPage, the source items and both bags, initData {bagId0, bagId1}.</summary>
     protected override void Init(object dialogRoot)
     {
-        Root ??= Host.Child("m_gemStoneSwapPage", dialogRoot);
-        if (Root == null) return;
         base.Init(dialogRoot);
+        if (Root == null) return;
         RefreshSourceItems();
+        Present();
+    }
+
+    protected override void Present()
+    {
+        if (Drawn != null) return;
         Invoke("initData", Host.Obj(("bagId0", SourceName), ("bagId1", TargetName)));
+        if (Board.Source == null) return;
+        Invoke("select", true, SideObject(Board.Source));
+        if (Board.Dest != null) Invoke("select", false, SideObject(Board.Dest));
+    }
+
+    protected override void ToMovie(SocketBoard b)
+    {
+        if (b.Moment == SocketMoment.Success) Invoke("update", Host.Obj(("source", SideObject(b.Source)), ("dest", SideObject(b.Dest))));
+        else if (b.Source == null) Invoke("retry");
+        else Invoke("select", b.Dest == null, SideObject(b.Dest ?? b.Source));
+    }
+
+    object SideObject(SocketSide side) =>
+        Host.Obj(("binding", side.Binding), ("itemName", side.Name), ("gemstones", side.Holes.Select(h => (object)h.Binding).ToList()));
+
+    // ---- the drawn window --------------------------------------------------------------------------------------------------
+
+    internal override int ListCount => 2;
+    internal override SocketList List(int list) => list == 0
+        ? new(SourceName, sourceItems.Count, IndexOf(sourceItems, sourceUid), -1, 1, Array.Empty<int>())
+        : new(TargetName, targetItems.Count, IndexOf(targetItems, targetUid), -1, 1, Array.Empty<int>());
+
+    internal override void ChooseItem(int list, long uid)
+    {
+        // The lists still hold what a finished swap changed.
+        if (Board.Moment == SocketMoment.Success) OnRetry();
+        if (list == 0) SelectSourceItem(IndexOf(sourceItems, uid)); else SelectTargetItem(IndexOf(targetItems, uid));
+    }
+
+    internal override string ButtonLabel => Label("$s_itemsocketsystem_gemstoneswap_btn", "$s_itemsocketsystem_gemstoneswap_retry_btn");
+    internal override bool ButtonOn => Board.Moment == SocketMoment.Success || sourceUid != 0 && targetUid != 0;
+    internal override void PressButton() { if (Board.Moment == SocketMoment.Success) OnRetry(); else AskSwap(); }
+
+    /// <summary>Without its source the page starts again; without its target the source stays.</summary>
+    protected override void DropGone()
+    {
+        if (sourceUid != 0 && Owner.FindItem(sourceUid) == null) OnRetry();
+        else if (targetUid != 0 && Owner.FindItem(targetUid) == null)
+        {
+            if (Board.Moment == SocketMoment.Success) OnRetry(); else SelectSourceItem(IndexOf(sourceItems, sourceUid));
+        }
     }
 
     /// <summary>vfunc_1 and vfunc_2: the base, then FUN_140c49110.</summary>
-    public override void Hide() { base.Hide(); Reset(); }
+    public override void Hide() { base.Hide(); if (!Owner.PaysOn(this)) Reset(); }
     public override void Close() { base.Close(); Reset(); }
 
     /// <summary>FUN_140c49110: both bags, the binder's slots and the 4 + 4 gem slots dropped, no selection.</summary>
@@ -59,7 +112,15 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
         sourceUid = targetUid = 0;
         DestroyGemSlots(SourceGemPrefix);
         DestroyGemSlots(DestGemPrefix);
-        refresh = false;
+        StopSwap();
+    }
+
+    void StopSwap()
+    {
+        taking.Clear();
+        returned.Clear();
+        moved = 0;
+        swapping = false;
     }
 
     /// <summary>ItemSlotBinder::BindItem: a new info slot "{owner}_{n}" (0x11, 0x800) for the item; no item → "".</summary>
@@ -163,41 +224,64 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
         return false;
     }
 
-    /// <summary>vfunc_5: op 9 for the target marks the refresh; op 11 for the source puts the gem it returned into the same
-    /// slot of the target (FUN_140628840). No input toggle and no error handling here (as the exe).</summary>
+    /// <summary>vfunc_5: op 9 for the target shows both items again; op 11 for the source puts the gem it returned into the same
+    /// slot of the target (FUN_140628840). A refusal is shown (the exe says nothing), and what is left of the swap goes on.</summary>
     public override void OnPacket(ItemSocketSystemPacket p)
     {
         if (Root == null) return;
+        SetInput(true);
         switch (p.Op)
         {
             case ItemSocketSystemOp.EquipGemResult:
-                if (p.Uid == targetUid && targetUid != 0) { refresh = true; Update(); }
+                if (p.Uid == targetUid && targetUid != 0) { moved++; Moved(); return; }
                 break;
             case ItemSocketSystemOp.UnequipGemResult:
-                if (p.Uid == sourceUid && sourceUid != 0 && targetUid != 0 && Owner.InInventory(p.ItemUid))
-                    Owner.Send(new ItemSocketEquipGemRequest(targetUid, p.ItemUid, (byte)p.Slot));
+                if (p.Uid == sourceUid && sourceUid != 0 && targetUid != 0 && swapping) PutOn(p);
                 break;
+            case ItemSocketSystemOp.Error: OnError(p); break;
         }
+        // The last answer moved nothing: what did move is the result.
+        if (swapping && !Owner.PaysOn(this)) { if (moved > 0) Moved(); else { StopSwap(); ShowSides(); } }
+    }
+
+    /// <summary>The gem that came off goes on the target. A server that does not name it has put it in the bag just before.</summary>
+    void PutOn(ItemSocketSystemPacket p)
+    {
+        taking.Remove(p.Slot, out int gemId);
+        var gem = p.ItemUid != 0 ? Owner.FindItem(p.ItemUid)
+            : returned.Find(g => g.ItemId == gemId) ?? Owner.InventoryItems(GemCategory).FirstOrDefault(g => g != null && g.ItemId == gemId);
+        if (gem == null || !Owner.InInventory(gem.Uid)) return;
+        returned.RemoveAll(g => g.Uid == gem.Uid);
+        Owner.Ask(this, new ItemSocketEquipGemRequest(targetUid, gem.Uid, p.Slot), ItemSocketSystemOp.EquipGem, targetUid, gem.Uid, p.Slot, pays: true, more: true);
     }
 
     /// <summary>vfunc_6 (the page tick, run here when the server's op 9 lands): the binder cleared, update {source, dest}
-    /// each with its binding, name and gem slots.</summary>
-    public void Update()
+    /// each with its binding, name and gem slots. A drawn window plays its film once, after the last gem.</summary>
+    void Moved()
     {
-        if (!refresh) return;
-        refresh = false;
-        ClearBinder();
-        var data = new List<(string, object)>
-        {
-            ("source", SideData(Owner.FindItem(sourceUid), SourceGemPrefix)),
-            ("dest", SideData(Owner.FindItem(targetUid), DestGemPrefix)),
-        };
-        Invoke("update", Host.Obj(data.ToArray()));
+        bool last = !Owner.PaysOn(this);
+        if (last) StopSwap();
+        if (last || Drawn == null) SetBoard(Sides(SocketMoment.Success)); else ShowSides();
     }
 
-    object SideData(Item item, string prefix) =>
-        Host.Obj(("binding", BindItem(item)), ("itemName", item != null ? Model.Tables.ItemName(item.ItemId) : ""),
-            ("gemstones", BuildGemSlots(item, prefix)));
+    void ShowSides()
+    {
+        Board = Sides(SocketMoment.Chosen);
+        Shown?.Show(Board, false);
+    }
+
+    SocketBoard Sides(SocketMoment moment)
+    {
+        ClearBinder();
+        return new SocketBoard
+        {
+            Moment = moment, Uid = sourceUid, Source = Side(Owner.FindItem(sourceUid), sourceUid, SourceGemPrefix),
+            Dest = Side(Owner.FindItem(targetUid), targetUid, DestGemPrefix),
+        };
+    }
+
+    SocketSide Side(Item item, long uid, string prefix) =>
+        new(uid, BindItem(item), item != null ? Model.Tables.ItemName(item.ItemId) : "", BuildGemSlots(item, prefix));
 
     /// <summary>SelectSourceItem: the item, no target, the binder cleared, the targets, select(true, {binding, itemName,
     /// gemstones}).</summary>
@@ -210,16 +294,16 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
         ClearBinder();
         RefreshTargetItems(item);
         DestroyGemSlots(DestGemPrefix);
-        Invoke("select", true, SideData(item, SourceGemPrefix));
+        SetBoard(new SocketBoard { Moment = SocketMoment.Chosen, Uid = item.Uid, Source = Side(item, item.Uid, SourceGemPrefix) });
     }
 
     /// <summary>SelectTargetItem: the same for the target, select(false, ...).</summary>
     public void SelectTargetItem(int index)
     {
-        if (index < 0 || index >= targetItems.Count) return;
+        if (index < 0 || index >= targetItems.Count || Board.Source == null) return;
         var item = targetItems[index];
         targetUid = item.Uid;
-        Invoke("select", false, SideData(item, DestGemPrefix));
+        SetBoard(Board with { Moment = SocketMoment.Chosen, Dest = Side(item, item.Uid, DestGemPrefix) });
     }
 
     /// <summary>OnRetry: the sources again, the binder cleared, no selection, the gem slots dropped, retry.</summary>
@@ -230,15 +314,16 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
         sourceUid = targetUid = 0;
         DestroyGemSlots(SourceGemPrefix);
         DestroyGemSlots(DestGemPrefix);
-        Invoke("retry");
+        StopSwap();
+        SetBoard(SocketBoard.Empty);
     }
 
     /// <summary>FUN_140c49990: a GemStoneSlot per open slot (its gem, not bound) and per locked slot, named prefix + index
     /// (0x415, 0x20); the names.</summary>
-    List<object> BuildGemSlots(Item item, string prefix)
+    IReadOnlyList<SocketHole> BuildGemSlots(Item item, string prefix)
     {
         DestroyGemSlots(prefix);
-        var names = new List<object>();
+        var names = new List<SocketHole>();
         if (item?.Record?.Socket is not { } socket) return names;
         int open = socket.Gems.Count;
         for (int i = 0; i < open && i < GemSlotCount; i++)
@@ -253,24 +338,29 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
         return names;
     }
 
-    string AddGemSlot(string name, GemStoneManagePage.SocketRecord record)
+    SocketHole AddGemSlot(string name, GemStoneManagePage.SocketRecord record)
     {
         gemSlots[name] = record;
         CreateItemInfoSlot(name, record.Gem, 0x415, 0x20);
-        return name;
+        return new(name, record.Locked, GemSlotText(record));
     }
+
+    string GemSlotText(GemStoneManagePage.SocketRecord record) =>
+        record.Gem != null ? new ItemTooltip(Model, 0x20).GemOptionText(record.Gem.Data)
+        : record.Locked ? "$s_itemsocketsystem_gemstonemanage_msg_socket_lock" : "$s_itemsocketsystem_gemstonemanage_msg_socket_empty";
 
     /// <summary>onGemstoneSwap: the source found; the price covered → the yes/no ask (yes: FUN_140c48df0), else the
     /// lack_price box with the missing cost.</summary>
     void AskSwap()
     {
-        var source = Owner.FindItem(sourceUid);
-        if (source == null) return;
+        long from = sourceUid, to = targetUid;
+        var source = Owner.FindItem(from);
+        if (source == null || Owner.Waits != BoardWait.None) return;
         if (GetSwapPriceText(source, out string text))
         {
             var box = MessageBoxQueue.CreateWithCallback(text, 1, (button, _) =>
             {
-                if (button == 0) DoSwap();
+                if (button == 0) DoSwap(from, to, text);
                 return true;
             });
             Owner.ShowBox(box);
@@ -278,16 +368,55 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
         else Owner.ShowBox(MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Owner.T("s_itemsocketsystem_error_swap_lack_price"), text), 0, null));
     }
 
-    /// <summary>FUN_140c48df0: both found and matched, every open slot with a gem taken off the source (FUN_140628b70).</summary>
-    void DoSwap()
+    /// <summary>FUN_140c48df0: both found and matched, every open slot with a gem taken off the source (FUN_140628b70). The pair and
+    /// the price are the ones the question named.</summary>
+    void DoSwap(long from, long to, string price)
     {
-        var source = Owner.FindItem(sourceUid);
-        var target = Owner.FindItem(targetUid);
+        if (Owner.IsClosed || Owner.Waits != BoardWait.None || from != sourceUid || to != targetUid) return;
+        var source = Owner.FindItem(from);
+        var target = Owner.FindItem(to);
         if (source == null || target == null || !Matches(source, target)) return;
+        if (!GetSwapPriceText(source, out string now) || now != price) { AskSwap(); return; }
+        StopSwap();
+        swapping = true;
         var gems = source.Record.Socket.Gems;
         for (int i = 0; i < gems.Count; i++)
-            if (gems[i] != null && gems[i].GemId != 0) Owner.Send(new ItemSocketUnequipGemRequest(source.Uid, (byte)i, 0));
+        {
+            if (gems[i] == null || gems[i].GemId == 0) continue;
+            taking[i] = gems[i].GemId;
+            Owner.Ask(this, new ItemSocketUnequipGemRequest(from, (byte)i, 0), ItemSocketSystemOp.UnequipGem, from, slot: i, pays: true, more: true);
+        }
+        SetInput(!Owner.PaysOn(this));
     }
+
+    // ---- the item events ---------------------------------------------------------------------------------------------------
+
+    public override void ItemUpdated(Item item)
+    {
+        if (Root == null || item == null) return;
+        Renew(item, SourceName, sourceItems);
+        Renew(item, TargetName, targetItems);
+    }
+
+    public override void ItemAdded(Item item)
+    {
+        if (Root == null || item == null) return;
+        if (swapping && taking.ContainsValue(item.ItemId)) returned.Add(item);
+        if (Board.Moment == SocketMoment.Success) return;
+        if (CanBeSource(item) && FindItemByUid(item.Uid, sourceItems, out _) == null) AddItemToBag(item, SourceName, sourceItems, BagControl(0));
+        if (item.Uid != sourceUid && Owner.FindItem(sourceUid) is { } source && Matches(source, item) && FindItemByUid(item.Uid, targetItems, out _) == null)
+            AddItemToBag(item, TargetName, targetItems, BagControl(1));
+    }
+
+    public override void ItemRemoved(Item item, bool updating)
+    {
+        if (Root == null || item == null || updating || Owner.FindItem(item.Uid) != null) return;
+        Drop(item, SourceName, sourceItems, BagControl(0));
+        Drop(item, TargetName, targetItems, BagControl(1));
+    }
+
+    object BagControl(int list) =>
+        Drawn == null && Host.Child(list == 0 ? "m_slots0" : "m_slots1", Root) is { } side ? Host.Child("m_itemBag", side) : null;
 
     /// <summary>GetSwapPriceText: the take-off fee (FUN_1406284f0 by gem level) of every gem, summed by tag. A short cost
     /// gives the missing line and false; else the confirm text (the exe keeps only the last cost line), with the meso fee
@@ -338,18 +467,17 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
     /// <summary>GemStoneSlot (gemstoneslot.cpp) for the gem slots; every other name the base.</summary>
     public override object GetBinding(string name)
     {
-        if (Model == null || name == null || !gemSlots.TryGetValue(name, out var record)) return base.GetBinding(name);
+        if (Model == null || name == null || !gemSlots.ContainsKey(name)) return base.GetBinding(name);
         var slot = new List<(string, object)>();
-        if (record.Gem != null)
-        {
-            if (!ItemSlot.Build(slot, record.Gem, Model.HasLocalPlayer, 0x415, Model, Model.ItemSlotSources)) return null;
-            slot.Add(("text", new ItemTooltip(Model, 0x20).GemOptionText(record.Gem.Data)));
-        }
-        else
-        {
-            slot.Add(("lock", record.Locked));
-            slot.Add(("text", record.Locked ? "$s_itemsocketsystem_gemstonemanage_msg_socket_lock" : "$s_itemsocketsystem_gemstonemanage_msg_socket_empty"));
-        }
-        return Host.Obj(slot.ToArray());
+        return SlotMembers(name, slot) ? Host.Obj(slot.ToArray()) : null;
+    }
+
+    public override bool SlotMembers(string name, List<(string, object)> slot)
+    {
+        if (Model == null || name == null || !gemSlots.TryGetValue(name, out var record)) return base.SlotMembers(name, slot);
+        if (record.Gem == null) slot.Add(("lock", record.Locked));
+        else if (!ItemSlot.Build(slot, record.Gem, Model.HasLocalPlayer, 0x415, Model, Model.ItemSlotSources)) return false;
+        slot.Add(("text", GemSlotText(record)));
+        return true;
     }
 }

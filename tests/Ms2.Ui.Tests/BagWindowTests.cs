@@ -454,6 +454,21 @@ public class BagWindowTests
         Assert.That(look.Over.Where(l => l.NeedsIcon).Select(l => l.Symbol), Is.EqualTo(new[] { "export_slot_pet_skin_frame" }));
     }
 
+    /// <summary>All covers share one place: the member set last decides, also when it empties the place. The hand of a worn item has a
+    /// second picture for windows that mark worn items among others.</summary>
+    [Test]
+    public void TheCoverSetLastIsTheOneThatShows()
+    {
+        string[] Covers(params (string, object)[] m) => LookOf(m).Over.Select(l => l.Symbol).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(Covers(("disable", true), ("itemSeal", true)), Is.EqualTo(new[] { "export_slot_seal" }));
+            Assert.That(Covers(("itemSeal", true), ("disable", true)), Is.EqualTo(new[] { "export_slot_disable" }));
+            Assert.That(Covers(("disable", true), ("itemSeal", false)), Is.Empty);
+            Assert.That(Covers(("itemEquip2", 1)), Is.EqualTo(new[] { "export_icon_equip2" }));
+        });
+    }
+
     /// <summary>A window that prepares <see cref="BagSlotLook.Symbols"/> has every picture of every slot before it opens: one that is
     /// first made when it is drawn costs that frame, and is not in the check that decides whether the window can open.</summary>
     [Test]
@@ -468,7 +483,7 @@ public class BagWindowTests
             Read(("ugctag", i));
         }
         foreach (string flag in new[] { "itemPet", "itemCash", "itemSkin", "questProgress", "questBeginAble", "itemPcBang", "itemVIP", "itemWedding", "itemIconLock",
-            "itemIconUnLock", "itemPiece", "itemLock", "itemConditionLock", "disable", "itemSeal", "itemNew", "itemEquip", "itemSummon", "itemEvent", "updateIconSearchOn", "itemPetSkin" })
+            "itemIconUnLock", "itemPiece", "itemLock", "itemConditionLock", "disable", "itemSeal", "itemNew", "itemEquip", "itemEquip2", "itemSummon", "itemEvent", "updateIconSearchOn", "itemPetSkin" })
             Read((flag, true));
         Read(("unlimited", 3), ("enchant", 12), ("itemCount", "7"), ("itemSeason", "2"));
         Assert.That(shown, Is.EquivalentTo(BagSlotLook.Symbols));

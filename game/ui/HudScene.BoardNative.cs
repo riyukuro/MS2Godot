@@ -8,15 +8,19 @@ namespace Ms2Godot.Ui;
 /// instead: with the option "Original windows", or when the player's UI packs lack a part.</summary>
 public partial class HudScene
 {
-    /// <summary>The pictures of one of the two windows.</summary>
-    sealed class BoardLook(BoardKind kind)
+    /// <summary>The pictures of one drawn window.</summary>
+    class DrawnLook(string movie, Action<Native.NativePictures> ask)
     {
-        public readonly BoardKind Kind = kind;
-        public readonly string Movie = Native.BoardCanvas.MovieOf(kind);
-        public readonly Action<Native.NativePictures> Ask = kind == BoardKind.LimitBreak ? Native.BoardCanvas.AskLimitBreak : Native.BoardCanvas.AskTransfer;
+        public readonly string Movie = movie;
+        public readonly Action<Native.NativePictures> Ask = ask;
         public Native.NativeWindowArt Art;
         public Task<Native.NativeWindowArt> Started;
         public bool Broken, PhoneBroken;
+    }
+    sealed class BoardLook(BoardKind kind) : DrawnLook(Native.BoardCanvas.MovieOf(kind),
+        kind == BoardKind.LimitBreak ? Native.BoardCanvas.AskLimitBreak : Native.BoardCanvas.AskTransfer)
+    {
+        public readonly BoardKind Kind = kind;
     }
     readonly BoardLook limitBreakLook = new(BoardKind.LimitBreak), transferLook = new(BoardKind.Transfer);
 
@@ -26,13 +30,14 @@ public partial class HudScene
         if (Settings.OriginalInventory || assets == null) return;
         Prepare(limitBreakLook);
         Prepare(transferLook);
-        void Prepare(BoardLook look)
+        Prepare(socketLook);
+        void Prepare(DrawnLook look)
         {
             if (!look.Broken && look.Art == null && look.Started == null) look.Started = Native.NativeWindowArt.Start(assets, look.Movie, look.Ask);
         }
     }
 
-    Native.NativeWindowArt BoardArt(BoardLook look)
+    Native.NativeWindowArt BoardArt(DrawnLook look)
     {
         if (Settings.OriginalInventory || look.Broken) return null;
         try { look.Art ??= Native.NativeWindowArt.Finish(look.Started, assets, look.Movie, look.Ask); }
@@ -42,7 +47,7 @@ public partial class HudScene
         return look.Art;
     }
 
-    static void RefuseBoardArt(BoardLook look, string what)
+    static void RefuseBoardArt(DrawnLook look, string what)
     {
         GD.PushWarning($"{look.Movie}: the original window opens, the UI packs lack a part of the new one ({what})");
         look.Art?.EndReads();
@@ -87,6 +92,7 @@ public partial class HudScene
     {
         if (PhoneLimitBreak != null) reopenUnlimitedEnchant?.Invoke();
         if (PhoneTransfer != null) reopenEnchantTransform?.Invoke();
+        if (PhoneSocket != null) reopenItemSocketSystem?.Invoke();
     }
 
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
@@ -94,5 +100,6 @@ public partial class HudScene
     {
         if (UnlimitedEnchantOpen && (unlimitedEnchant.Native != null) == Settings.OriginalInventory) reopenUnlimitedEnchant?.Invoke();
         if (EnchantTransformOpen && (enchantTransform.Native != null) == Settings.OriginalInventory) reopenEnchantTransform?.Invoke();
+        if (ItemSocketSystemOpen && (itemSocketSystem.Native != null) == Settings.OriginalInventory) reopenItemSocketSystem?.Invoke();
     }
 }

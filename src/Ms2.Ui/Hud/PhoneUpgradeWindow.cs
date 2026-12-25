@@ -118,6 +118,34 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         return new PhoneRect(room.X, room.Y + M.Foot + M.Gap, room.W, room.H - M.Foot - M.Gap);
     }
 
+    /// <summary>The slots of the item's half: the item, then what it becomes or what comes out.</summary>
+    public const int ChosenSlot = 0, ResultSlot = 1;
+
+    /// <summary>A row for what comes of the item: its slot and its name under a line; the room below.</summary>
+    protected PhoneRect Becomes(PhoneRect room, int index, string name, string binding)
+    {
+        int g = M.Gap, size = M.Button;
+        item.Parts.Add(Kit.Divider(room.X, room.Y, room.W));
+        SlotRow("result " + index, ResultSlot + index, new PhoneRect(room.X, room.Y + g, size, size), binding, name, room.Right - g);
+        int used = size + 2 * g;
+        return new PhoneRect(room.X, room.Y + used, room.W, room.H - used);
+    }
+
+    /// <summary>A slot of the item's half and the text beside it, in two lines where one would be small; the slot.</summary>
+    protected PhonePart SlotRow(string row, int number, PhoneRect box, string binding, string text, int right)
+    {
+        var slot = Kit.SlotAt(row, number, box, null);
+        if (!string.IsNullOrEmpty(binding)) Holds(slot, binding, tapped: true);
+        item.Parts.Add(slot);
+        var line = PhoneMarkup.Plain(text ?? "", PhoneKit.White);
+        uint color = line.Count > 0 && line[0].Runs.Count > 0 ? line[0].Runs[0].Color : PhoneKit.White;
+        int x = box.Right + M.Gap, wide = right - x;
+        var (names, letters) = Kit.Fit(PhoneMarkup.Text(text ?? ""), M.Text(44), wide, box.H, 2);
+        for (int i = 0; i < names.Length; i++)
+            item.Parts.Add(Kit.Text($"{row} name {i}", names[i], letters, color, x, box.Y + (int)Math.Round((i + .5) * box.H / names.Length), width: wide));
+        return slot;
+    }
+
     /// <summary>The bag's items, in as many whole rows as the area has room for.</summary>
     protected void Bag(IReadOnlyList<string> bindings, Action<long> tap, Func<long, bool> chosen)
     {
@@ -148,6 +176,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     /// <summary>The slot shows this item; holding it, or a tap where a tap does nothing else, opens what the item is.</summary>
     protected void Holds(PhonePart p, string binding, bool tapped)
     {
+        if (string.IsNullOrEmpty(binding)) return;           // an empty slot
         p.Binding = binding;
         p.Hold = () => ShowDetails(binding);
         if (tapped) p.Tap = p.Hold;
@@ -167,7 +196,8 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         int wider = Math.Min(step - M.Gap, cell + 2 * first - 2 * M.Gap);
         // the count keeps its colours, which tell what is missing
         var counts = new PhoneRun[taken.Count][];
-        double Wide(PhoneRun[] runs) => runs.Sum(r => Kit.Width(r.Text, letters));
+        // as one text: the space between two colours counts too
+        double Wide(PhoneRun[] runs) => Kit.Width(string.Concat(runs.Select(r => r.Text)), letters);
         for (int i = 0; i < counts.Length; i++)
         {
             var text = PhoneMarkup.Plain(taken[i].Line.Count ?? "", PhoneKit.White);

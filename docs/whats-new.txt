@@ -11,6 +11,8 @@ en: A double click in the enchant window no longer pays for a second try, and on
 ko: \uC778\uCC48\uD2B8 \uCC3D\uC5D0\uC11C \uB354\uBE14 \uD074\uB9AD\uD574\uB3C4 \uBE44\uC6A9\uC774 \uB450 \uBC88 \uB098\uAC00\uC9C0 \uC54A\uC73C\uBA70, \uC5F0\uACB0\uC774 \uB290\uB824\uB3C4 \uC11C\uBC84\uAC00 \uB2F5\uD560 \uB54C\uAE4C\uC9C0 \uBC84\uD2BC\uC774 \uAE30\uB2E4\uB9BD\uB2C8\uB2E4.
 en: The windows for limit breaks and for transferring an enchant are drawn anew too, with a page of their own on phones. A double click pays only once.
 ko: \uD55C\uACC4 \uB3CC\uD30C \uCC3D\uACFC \uC778\uCC48\uD2B8 \uC804\uC774 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uB354\uBE14 \uD074\uB9AD\uD574\uB3C4 \uBE44\uC6A9\uC740 \uD55C \uBC88\uB9CC \uB098\uAC11\uB2C8\uB2E4.
+en: The window for gemstones and sockets is drawn anew with all its pages, and fills the screen on phones. Its button waits for the server, so nothing is paid twice.
+ko: \uBCF4\uC11D\uACFC \uC18C\uCF13 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uC751\uB2F5\uC744 \uAE30\uB2E4\uB9AC\uB294 \uB3D9\uC548 \uBC84\uD2BC\uC774 \uC7A0\uACA8 \uBE44\uC6A9\uC774 \uB450 \uBC88 \uB098\uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: On phones the choice between Ophelia and Peachy has large buttons and readable text.
 ko: \uD734\uB300\uD3F0\uC5D0\uC11C \uC624\uD544\uB9AC\uC544\uC640 \uD53C\uCE58 \uC911 \uD558\uB098\uB97C \uACE0\uB974\uB294 \uCC3D\uC758 \uBC84\uD2BC\uACFC \uAE00\uC790\uAC00 \uCEE4\uC84C\uC2B5\uB2C8\uB2E4.
 en: On phones a guide's arrow points at the right line of a menu's list, and the words beside npcs and objects no longer name a key.

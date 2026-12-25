@@ -10,9 +10,6 @@ namespace Ms2.Ui.Hud;
 /// </summary>
 public sealed class PhoneBoardWindow : PhoneUpgradeWindow
 {
-    /// <summary>The slots of the item's half: the item, then what it becomes or what comes out.</summary>
-    public const int ChosenSlot = 0, ResultSlot = 1;
-
     /// <summary>The rules of the window, whose changes mark the areas that show them.</summary>
     sealed class Table(PhoneBoardWindow w, BoardKind kind) : BoardWindowState(kind), IBoardWindow
     {
@@ -111,25 +108,6 @@ public sealed class PhoneBoardWindow : PhoneUpgradeWindow
         about.Clear();
         if (Tip(table.Kind == BoardKind.LimitBreak ? s.ResultBinding : s.Binding) is { } tip) ItemSheet.Fill(about, tip, "", "");
         SheetLines(item, about, room);
-    }
-
-    /// <summary>A row for what comes of the item: its slot and its name under a line; the room below.</summary>
-    PhoneRect Becomes(PhoneRect room, int index, string name, string binding)
-    {
-        int g = M.Gap, size = M.Button;
-        item.Parts.Add(Kit.Divider(room.X, room.Y, room.W));
-        var box = new PhoneRect(room.X, room.Y + g, size, size);
-        var slot = Kit.SlotAt("result " + index, ResultSlot + index, box, null);
-        Holds(slot, binding, tapped: true);
-        item.Parts.Add(slot);
-        var line = PhoneMarkup.Plain(name ?? "", PhoneKit.White);
-        uint color = line.Count > 0 && line[0].Runs.Count > 0 ? line[0].Runs[0].Color : PhoneKit.White;
-        int x = box.Right + g, wide = room.Right - g - x;
-        var (names, letters) = Kit.Fit(PhoneMarkup.Text(name ?? ""), M.Text(44), wide, size, 2);
-        for (int i = 0; i < names.Length; i++)
-            item.Parts.Add(Kit.Text($"result {index} name {i}", names[i], letters, color, x, box.Y + (int)Math.Round((i + .5) * size / names.Length), width: wide));
-        int used = size + 2 * g;
-        return new PhoneRect(room.X, room.Y + used, room.W, room.H - used);
     }
 
     protected override void BuildItems() => Bag(table.Items, uid => table.ChooseItem(uid), uid => table.Marked == uid);

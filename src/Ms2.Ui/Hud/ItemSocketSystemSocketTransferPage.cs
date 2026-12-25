@@ -36,25 +36,88 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
     /// initData {bagId0, bagId1, selectedSlotId}; state 0, both selections cleared.</summary>
     protected override void Init(object dialogRoot)
     {
-        Root ??= Host.Child("m_socketTransferPage", dialogRoot);
-        if (Root == null) return;
         base.Init(dialogRoot);
+        if (Root == null) return;
         RefreshSourceItems();
+        CreateItemSlotBag(SourceName, sourceItems, 0x435, 0x20);
+        CreateItemSlotBag(TargetName, targetItems, 0x415, 0x20);
+        CreateItemInfoSlot(SourceSlotName, source, 0x405, 0x20);
+        State = 0;
+        Present();
+    }
+
+    protected override string RootName => "m_socketTransferPage";
+
+    protected override void Present()
+    {
+        if (Drawn != null) return;
         sourceControl = Host.Child("m_slots0", Root) is { } s0 ? Host.Child("m_itemBag", s0) : null;
         targetControl = Host.Child("m_slots1", Root) is { } s1 ? Host.Child("m_itemBag", s1) : null;
         foreach (var name in new[] { "m_debugBtnAction", "m_debugBtnFillIngredient" })
             if (Host.Child(name, Root) is { } b) Host.SetVisible(b, false);
-        CreateItemSlotBag(SourceName, sourceItems, 0x435, 0x20);
-        CreateItemSlotBag(TargetName, targetItems, 0x415, 0x20);
-        CreateItemInfoSlot(SourceSlotName, source, 0x405, 0x20);
         Invoke("initData", Host.Obj(("bagId0", SourceName), ("bagId1", TargetName), ("selectedSlotId", SourceSlotName)));
-        State = 0;
         ClearListSelection(sourceControl);
         ClearListSelection(targetControl);
+        if (Board.Moment != SocketMoment.Start) ToMovie(Board);
+    }
+
+    protected override void ToMovie(SocketBoard b)
+    {
+        switch (b.Moment)
+        {
+            case SocketMoment.Start: Invoke("playStart"); break;
+            case SocketMoment.Chosen:
+                var data = new List<(string, object)> { ("itemName", b.Name), ("ingredient", RowObjects(b.Lines)), ("ingredientEquipSlotId", b.OtherBinding) };
+                if (b.Fee.Length > 0) data.Add(("transferFee", b.Fee));
+                Invoke("playSelect", Host.Obj(data.ToArray()));
+                if (b.OtherName.Length > 0) Invoke("selectTarget", Host.Obj(("targetName", b.OtherName)));
+                break;
+            default:
+                Invoke("playSuccess", Host.Obj(("unlockSocketIndex", -1), ("arrSocket", RowTexts(b.Holes)), ("itemName", b.Name)));
+                break;
+        }
+    }
+
+    // ---- the drawn window --------------------------------------------------------------------------------------------------
+
+    internal override int ListCount => 2;
+    internal override SocketList List(int list) => list == 0
+        ? new(SourceName, sourceItems.Count, State == 1 ? IndexOf(sourceItems, sourceUid) : -1, IndexOf(sourceItems, highlightUid), 1, Array.Empty<int>())
+        : new(TargetName, source == null ? 0 : targetItems.Count, State == 1 && target != null ? IndexOf(targetItems, target.Uid) : -1, -1, 1, Array.Empty<int>());
+
+    internal override void ChooseItem(int list, long uid)
+    {
+        if (list == 0) { if (IndexOf(sourceItems, uid) is >= 0 and var i) SelectSourceItem(sourceItems[i]); }
+        else if (IndexOf(targetItems, uid) is >= 0 and var t) SelectTargetItem(targetItems[t]);
+    }
+
+    internal override string ButtonLabel => Label("$s_itemsocketsystem_sockettransfer_btn_transfer", "$s_itemsocketsystem_sockettransfer_btn_restart");
+    internal override bool ButtonOn => State != 0;
+    internal override void PressButton() => OnCallback(ClickActionCall, null);
+
+    protected override void Recount()
+    {
+        if (State != 1 || source == null) return;
+        ShowFee(UpdateIngredientCounts(IngredientsName, ingredients, source));
+    }
+
+    void ShowFee(long fee)
+    {
+        Board = Board with { Fee = FeeText(fee) };
+        Shown?.Show(Board, false);
+    }
+
+    string FeeText(long fee) => fee != 0 ? ClientFormat.Format(Owner.T("s_itemenchant_fee"), AchieveTexts.Group(fee)) : "";
+
+    /// <summary>Without its first item the page starts again; the second one leaves alone.</summary>
+    protected override void DropGone()
+    {
+        if (State == 2 ? target != null && Owner.FindItem(target.Uid) == null : source != null && Owner.FindItem(source.Uid) == null) Restart();
+        else if (State == 1 && target != null && !Owner.InInventory(target.Uid)) SelectSourceItem(source);
     }
 
     /// <summary>vfunc_1 and vfunc_2: the base, then FUN_140c52930.</summary>
-    public override void Hide() { base.Hide(); Reset(); }
+    public override void Hide() { base.Hide(); if (!Owner.PaysOn(this)) Reset(); }
     public override void Close() { base.Close(); Reset(); }
 
     /// <summary>FUN_140c52930: the bags and slots dropped, the lists cleared, state 0.</summary>
@@ -169,18 +232,16 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
     /// {itemName, the ingredients}, state 1, the targets, their selection cleared.</summary>
     public void SelectSourceItem(Item item)
     {
-        source = target = null;
         if (Root == null || item?.Data == null) return;
         if (Owner.FindItem(item.Uid) == null) { Error("s_itemsocketsystem_error_invalid_target"); return; }
         if (item.Record?.Socket is not { MaxSlot: > 0 }) return;
         Owner.Sound(SocketUnlockPage.SelectSound);
         source = item;
         SetInfoSlotItem(SourceSlotName, source);
-        var data = new List<(string, object)> { ("itemName", ColoredName(source)) };
-        FillIngredientData(data);
-        Invoke("playSelect", Host.Obj(data.ToArray()));
+        var board = FillIngredientData(new SocketBoard { Moment = SocketMoment.Chosen, Uid = source.Uid, Binding = SourceSlotName, Name = ColoredName(source) });
         State = 1;
         sourceUid = source.Uid;
+        SetBoard(board);
         RefreshTargetItems();
         ClearListSelection(targetControl);
     }
@@ -196,10 +257,12 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
         if (State == 2) { Restart(); return; }
         if (Owner.FindItem(item.Uid) == null) { Error("s_itemsocketsystem_error_invalid_target_transfer"); return; }
         if (item.Record?.Socket is not { MaxSlot: > 0 }) return;
+        if (!Matches(source, item)) { Error("s_itemsocketsystem_error_invalid_target_transfer"); return; }
         target = item;
-        if (!Matches(source, target)) { Error("s_itemsocketsystem_error_invalid_target_transfer"); return; }
         SetInfoSlotItem(TargetSlotName, target);
-        Invoke("selectTarget", Host.Obj(("targetName", ColoredName(target))));
+        Board = Board with { OtherName = ColoredName(target) };
+        Invoke("selectTarget", Host.Obj(("targetName", Board.OtherName)));
+        Shown?.Show(Board, false);
     }
 
     /// <summary>RequestTransfer (@0x140c51fa0): the source found again (else invalid_target), a target (else
@@ -222,7 +285,7 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
         {
             var box = MessageBoxQueue.CreateWithCallback(Owner.T("s_itemsocketsystem_socketunlock_msg_ask_transfer_skin_first"), 1, (button, _) =>
             {
-                if (button == 0) Owner.Send(new ItemSocketTransferRequest(sUid, tUid));      // FUN_140c54210
+                if (button == 0) SendTransfer(sUid, tUid);      // FUN_140c54210
                 return true;
             });
             box.Args.Add(sUid.ToString(CultureInfo.InvariantCulture));
@@ -230,7 +293,16 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
             Owner.ShowBox(box);
             return;
         }
-        Owner.Send(new ItemSocketTransferRequest(sUid, tUid));
+        SendTransfer(sUid, tUid);
+    }
+
+    /// <summary>The pair the question named, as it is now: both still there and still fitting.</summary>
+    void SendTransfer(long sUid, long tUid)
+    {
+        if (Owner.IsClosed || Owner.Waits != BoardWait.None) return;
+        if (Owner.FindItem(sUid) is not { } from) { Error("s_itemsocketsystem_error_invalid_target"); return; }
+        if (!Owner.InInventory(tUid) || !Matches(from, Owner.FindItem(tUid))) { Error("s_itemsocketsystem_error_invalid_target_transfer"); return; }
+        if (Owner.Ask(this, new ItemSocketTransferRequest(sUid, tUid), ItemSocketSystemOp.Transfer, sUid, tUid, pays: true)) SetInput(false);
     }
 
     /// <summary>FUN_140c527d0: nothing selected, both selections cleared, playStart.</summary>
@@ -241,44 +313,23 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
         SetInfoSlotItem(SourceSlotName, null);
         ClearListSelection(sourceControl);
         ClearListSelection(targetControl);
-        Invoke("playStart");
+        State = 0;
+        SetBoard(SocketBoard.Empty);
     }
 
     /// <summary>FillIngredientData (@0x140c52b20): the target slot and the ingredients dropped (FUN_140c52ac0); the cost rows,
     /// an empty target slot (0x405, 0x20), ingredientEquipSlotId and the fee.</summary>
-    void FillIngredientData(List<(string, object)> data)
+    SocketBoard FillIngredientData(SocketBoard board)
     {
         DestroyItemInfoSlot(TargetSlotName);
         DestroyItemSlotBag(IngredientsName);
         target = null;
         ingredients.Clear();
-        if (source?.Data == null || source.Record?.Socket is not { } socket) return;
+        if (source?.Data == null || source.Record?.Socket is not { } socket) return board;
         var (tag, count) = TransferCost(socket.Gems.Count, source.Data.SkinType);
         var rows = BuildIngredientRows(IngredientsName, new[] { Model.Tables.Items.TagItemId(tag) }, new[] { Math.Max(count, 0) }, ingredients, source, out long fee);
-        data.Add(("ingredient", rows));
         CreateItemInfoSlot(TargetSlotName, target, 0x405, 0x20);
-        data.Add(("ingredientEquipSlotId", TargetSlotName));
-        if (fee != 0) data.Add(("transferFee", ClientFormat.Format(Owner.T("s_itemenchant_fee"), AchieveTexts.Group(fee))));
-    }
-
-    /// <summary>FillSocketRows (@0x140c52f10): as the unlock page's, for the given item.</summary>
-    void FillSocketRows(Item item, List<(string, object)> data, int unlockIndex)
-    {
-        if (item?.Data == null || item.Record?.Socket is not { MaxSlot: > 0 } socket) return;
-        var rows = new List<object>();
-        var tip = new ItemTooltip(Model, 0x20);
-        long now = new DateTimeOffset(Model.Now).ToUnixTimeSeconds();
-        foreach (var info in socket.Gems)
-        {
-            if (info == null || info.GemId == 0) { rows.Add(Owner.T("s_itemsocketsystem_socketunlock_row_socket_empty")); continue; }
-            var gd = Model.Tables.Items.Get(info.GemId);
-            rows.Add(ClientFormat.Format(Owner.T("s_itemsocketsystem_socketunlock_row_socket_stat"), Model.Tables.ItemName(info.GemId),
-                gd != null ? tip.GemOptionText(gd) : "", tip.GemLockText(info, now)));
-        }
-        int locked = ItemSocketScroll.LockedSlotCount(socket);
-        for (int i = 0; i < locked; i++) rows.Add(Owner.T("s_itemsocketsystem_socketunlock_row_socket_lock"));
-        data.Add(("arrSocket", rows));
-        data.Add(("unlockSocketIndex", unlockIndex));
+        return board with { Lines = rows, OtherBinding = TargetSlotName, Fee = FeeText(fee) };
     }
 
     /// <summary>OnTransferResult (@0x140c533f0, op 13): the server's sockets go on the source and the target (FUN_1406295b0,
@@ -287,25 +338,23 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
     /// items mark the restore, the sources again, the target highlighted.</summary>
     void OnTransferResult(ItemSocketSystemPacket p)
     {
-        if (source?.Record?.Socket == null || target == null) return;
-        if (p.Uid == source.Uid && p.Socket != null)
+        // The sockets belong to the items the answer names, also when others are put in by now.
+        if (p.Socket != null && Owner.FindItem(p.Uid)?.Record is { Socket: not null } a) a.Socket = p.Socket;
+        if (p.TargetSocket != null && Owner.FindItem(p.TargetUid)?.Record is { Socket: not null } b)
         {
-            source.Record.Socket = p.Socket;
-            if (target.Record?.Socket != null && p.TargetUid == target.Uid && p.TargetSocket != null)
-            {
-                target.Record.Socket = p.TargetSocket;
-                if (p.Transfer != null) target.Record.Transfer = p.Transfer;
-            }
+            b.Socket = p.TargetSocket;
+            if (p.Transfer != null) b.Transfer = p.Transfer;
         }
+        if (source?.Record?.Socket == null || target == null || p.Uid != source.Uid || p.TargetUid != target.Uid) return;
         SetInfoSlotItem(SourceSlotName, target);
-        var data = new List<(string, object)> { ("unlockSocketIndex", -1) };
-        FillSocketRows(target, data, -1);
-        data.Add(("itemName", ColoredName(target)));
         sourceUid = 0;
         long uid = target.Uid;
         Owner.Sound(SocketUnlockPage.SuccessSound);
-        Invoke("playSuccess", Host.Obj(data.ToArray()));
         State = 2;
+        SetBoard(new SocketBoard
+        {
+            Moment = SocketMoment.Success, Uid = uid, Binding = SourceSlotName, Name = ColoredName(target), Holes = SocketRows(target),
+        });
         ClearListSelection(targetControl);
         ClearListSelection(sourceControl);
         ClearSourceSelection();
@@ -321,7 +370,30 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
     void OnRefresh()
     {
         if (source?.Data == null || Owner.GmLevel() < 0x32 || State != 1) return;
-        UpdateIngredientCounts(IngredientsName, ingredients, source);
+        ShowFee(UpdateIngredientCounts(IngredientsName, ingredients, source));
+    }
+
+    // ---- the item events ---------------------------------------------------------------------------------------------------
+
+    public override void ItemUpdated(Item item)
+    {
+        if (Root == null || item == null) return;
+        if (Renew(item, SourceName, sourceItems) && State == 1 && source?.Uid == item.Uid) { source = item; SetInfoSlotItem(SourceSlotName, item); }
+        if (Renew(item, TargetName, targetItems) && State == 1 && target?.Uid == item.Uid) { target = item; SetInfoSlotItem(TargetSlotName, item); }
+    }
+
+    public override void ItemAdded(Item item)
+    {
+        if (Root == null || item == null) return;
+        if (CanBeSource(item) && FindItemByUid(item.Uid, sourceItems, out _) == null) AddItemToBag(item, SourceName, sourceItems, sourceControl);
+        if (source != null && Matches(source, item) && FindItemByUid(item.Uid, targetItems, out _) == null) AddItemToBag(item, TargetName, targetItems, targetControl);
+    }
+
+    public override void ItemRemoved(Item item, bool updating)
+    {
+        if (Root == null || item == null || updating) return;
+        if (Owner.FindItem(item.Uid) == null) Drop(item, SourceName, sourceItems, sourceControl);
+        if (!Owner.InInventory(item.Uid)) Drop(item, TargetName, targetItems, targetControl);
     }
 
     /// <summary>FUN_140c54030.</summary>
