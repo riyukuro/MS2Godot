@@ -55,9 +55,10 @@ public sealed partial class Mount
         var a = new Ahead { Key = ModelKey(archive, kfmEntry, nifEntry) };
         var kfm = kfmEntry == null ? null : KfmFile.Load(packs, archive, kfmEntry);
         var md = mb.ReadModelOff(archive, kfm == null ? nifEntry : KfmNif(kfmEntry, kfm), a.Warnings);
-        NativeMeshes.Ahead(md);
-        ModelBuilder.ReadyShaders(md, plain: true, baked: false);
         a.Model = new Model { Spec = mb.Spec, Kfm = kfm, Md = md };
+        var live = kfm == null ? null : a.Model.LiveForm(packs, archive, kfmEntry);
+        if (live == null) NativeMeshes.Ahead(md);   // a posed mount has meshes of its own form
+        ModelBuilder.ReadyShaders(md, plain: true, baked: live != null);
         if (kfm != null)
         {
             a.XmlEntry = KfCompanionKeys.XmlEntry(kfmEntry);
@@ -66,9 +67,10 @@ public sealed partial class Mount
             {
                 if (!actions.TryGetValue(type, out var seq) || string.IsNullOrEmpty(seq)) continue;
                 string clip = kfmEntry + "/" + seq.ToLowerInvariant();
-                if (a.Model.Sampled.ContainsKey(clip)) continue;
-                if (ReadSequence(packs, mb.Spec, archive, kfmEntry, kfm, md, seq, a.XmlKeys) is not { } s) continue;
-                a.Model.Sampled[clip] = ModelBuilder.SampleBones(s.Kf, md);
+                if (a.Model.Sampled.ContainsKey(clip) || a.Model.Read.ContainsKey(clip)) continue;
+                if (ReadSequence(packs, mb.Spec, archive, kfmEntry, kfm, md, seq, a.XmlKeys, live) is not { } s) continue;
+                if (live != null) a.Model.Read[clip] = s.Kf;
+                else a.Model.Sampled[clip] = ModelBuilder.SampleBones(s.Kf, md);
                 if (s.Keys.Count > 0) a.TextKeys.Add((clip, s.Keys));
             }
         }

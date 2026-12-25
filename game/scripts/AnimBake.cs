@@ -1614,7 +1614,8 @@ public sealed partial class BakedPlayer
     /// Mirrors an AnimationPlayer that stays the clock of the instance (its clips with no bone track): clip
     /// <paramref name="seqId"/> at <paramref name="posSec"/> seconds now, playing at <paramref name="speedScale"/> (or held
     /// when <paramref name="playing"/> is off). A clip other than the one shown fades in over <paramref name="fade"/> seconds
-    /// of clip time; the same clip only takes the position and speed. <paramref name="held"/>: the clip is held at its position
+    /// of clip time; so does the same clip played from another place than it stood at (a sequence begun again), else it only
+    /// takes the position and speed. <paramref name="held"/>: the clip is held at its position
     /// while the player's clock runs at <paramref name="speedScale"/> (a BLEND's TRANSDEST destination, RemotePc.PlayBlended):
     /// the clip fading out plays on at the speed it had, as the source eases out while playing at its own sequence frequency
     /// (m_fFrequency is per sequence, NiControllerSequence.cpp:738-745; the ease-out at :339-406), until the fade ends, a
@@ -1627,7 +1628,7 @@ public sealed partial class BakedPlayer
         queued = null;
         if (loop < 0) loop = clip.Loop;
         float s = playing ? speedScale : 0f;
-        if (clip != cur)
+        if (clip != cur || fade > 0 && Math.Abs(PhaseA(now) - posSec * clip.Fps) > 1)
         {
             if (cur != null && fade > 0)
             {

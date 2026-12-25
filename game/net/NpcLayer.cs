@@ -1493,7 +1493,7 @@ public sealed partial class NpcLayer
         if (i.CastEnded < 0 && i.CastSeq >= 0 && i.Sequence == i.CastSeq) return false;
         double settled = i.PlayLoops ? i.PlayedAt + FadeSettle / i.PlaySpeed : i.PlayEnds + FadeSettle;
         if (Now < settled) return false;
-        return i.Skel == null || !Hung(i);
+        return i.Skel == null || !Hung(i.Skel, i.SkelChildren);
     }
 
     /// <summary>
@@ -1503,13 +1503,12 @@ public sealed partial class NpcLayer
     /// The added nodes come after the build's (AddChild appends); a build child gone shifts the range onto a build node,
     /// which counts as hung (the pose goes on, as before).
     /// </summary>
-    static bool Hung(Inst i)
+    internal static bool Hung(Skeleton3D sk, int from)
     {
-        var sk = i.Skel;
         int n = sk.GetChildCount();
-        if (n == i.SkelChildren) return false;
+        if (n == from) return false;
         ulong frame = Engine.GetProcessFrames();
-        for (int k = System.Math.Max(0, i.SkelChildren); k < n; k++)
+        for (int k = System.Math.Max(0, from); k < n; k++)
         {
             var c = sk.GetChild(k);
             if (c is EffectBoneNode3D b ? !b.Idle(frame) : c is not EffectDummyNode3D d || !d.Asleep) return true;
@@ -3940,7 +3939,7 @@ public sealed partial class NpcLayer
                 i.Baked.Update(AnimClock.Now);
                 if (i.Baked.Live) i.Baked.Place(i.Root.Position, i.ScaleAc * i.BuffRatio);
                 // something hung on a bone (an effect, a held node) follows the drawn pose, each frame while it is there
-                if (i.Baked.Bake.PosesSkeleton || Hung(i)) BakedPlayer.Pose(i.Skel);
+                if (i.Baked.Bake.PosesSkeleton || Hung(i.Skel, i.SkelChildren)) BakedPlayer.Pose(i.Skel);
             }
             StepNpcKeys(i, nowMs);                            // PCBase::TextKeyEvent (pcbase.cpp:997-1041): effect_ / ani_eff_ / emo_ keys
             i.Face?.Tick(nowMs);                              // PCBase::vfunc_53 (pcbase.cpp:3729): the face first (FUN_14166f940)

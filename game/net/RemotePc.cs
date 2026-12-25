@@ -1230,6 +1230,7 @@ public sealed partial class RemotePc : IRemotePc
         BodyEndClock();
         pass.Start(); sequenceWrapped = false;
         Baked?.Begun(currentName, playedBlend);
+        Mount?.Begun(currentName, playedBlend);
         playedBlend = 0;
     }
 

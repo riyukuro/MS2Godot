@@ -19,7 +19,7 @@ namespace Ms2Godot.Net;
 /// its clip, position, speed and blend), and the bones something hangs on (a weapon, an effect) are set from the pose each frame.
 ///
 /// A player goes onto the poses at a quiet moment (no blend running) and back to the skeleton at once when its look changes (an
-/// item, the face, the skin colour, a glow, a ride, a craft or held model) or an effect changes its materials (a texture override, a
+/// item, the face, the skin colour, a glow, a craft or held model) or an effect changes its materials (a texture override, a
 /// chaos light layer, a hit flash). What cannot leave the skeleton stays there (<see cref="Refusals"/>). An engine without the module
 /// draws every player by the skeleton (<see cref="On"/>).
 /// </summary>
@@ -497,10 +497,6 @@ public sealed partial class RemotePoses : Node
         var p = s.Pc.Anim;
         string key = s.Key ??= p.AssignedAnimation;
         if (string.IsNullOrEmpty(key) || !HasClip(s.Body, key, out int seq)) return false;
-        bool playing = p.IsPlaying();
-        if (!playing && p.CurrentAnimationLength <= 0 && string.IsNullOrEmpty(p.CurrentAnimation)) return false;
-        float speed = p.GetPlayingSpeed();
-        float scale = (float)p.SpeedScale;
         int loop = s.Body.LoopOf[seq];
         if (loop == -2)
         {
@@ -512,13 +508,7 @@ public sealed partial class RemotePoses : Node
                 _ => AnimBake.LoopHold,
             };
         }
-        // a BLEND's held destination (RemotePc.PlayBlended) plays at speed 0: mirrored as held, at the SpeedScale's rate
-        bool held = playing && speed == 0 && scale != 0;
-        float rate = held ? scale : playing ? speed : (s.SeenSpeed != 0 ? s.SeenSpeed : 1f);
-        // the player's blend runs on its SpeedScale's time; Mirror's fade on the clip's (it divides by the rate)
-        float fade = blend <= 0 ? 0 : blend * Math.Abs(rate) / Math.Max(Math.Abs(scale), 1e-3f);
-        s.Player.Mirror(seq, p.CurrentAnimationPosition, rate, playing && !held, now, fade, loop, held);
-        s.SeenSpeed = speed;
+        if (!s.Player.Follow(p, seq, loop, ref s.SeenSpeed, now, blend)) return false;
         s.NextResync = now + ResyncEvery;
         return true;
     }
@@ -646,7 +636,6 @@ public sealed partial class RemotePoses : Node
     {
         meshes.Clear();
         var pc = s.Pc;
-        if (pc.Ridee != null || pc.Mount != null) return "riding";
         if (pc.HitFlashMaterials.Count > 0) return "hit flash";
         if (pc.DyeCycles is { Count: > 0 }) return "dye cycle";
         // the AnimationPlayer's clip, read once per swap: the pose follows the plays after it (Begun)

@@ -316,6 +316,26 @@ public sealed unsafe partial class BakedPlayer
     /// <summary>The clip value of the body's mesh <paramref name="i"/>.</summary>
     Vector4 ValueOf(int i) => parts == null ? lastA : new Vector4(parts[i].Code, lastA.Y, lastA.Z, lastA.W);
 
+    /// <summary>
+    /// The pose takes the clip, position, speed and play state of <paramref name="p"/>, whose assigned animation is the clip
+    /// <paramref name="seq"/>; a blend of <paramref name="blend"/> seconds of the player's (its SpeedScale's time) into a new clip. While a
+    /// BLEND holds its destination (speed 0) the source fading out plays on at its speed (<see cref="Mirror"/>'s held), as the
+    /// skeleton route's blend list plays it. <paramref name="seen"/>: the player's speed at the last call. False when it plays nothing.
+    /// </summary>
+    internal bool Follow(AnimationPlayer p, int seq, int loop, ref float seen, double now, float blend)
+    {
+        bool playing = p.IsPlaying();
+        if (!playing && p.CurrentAnimationLength <= 0 && string.IsNullOrEmpty(p.CurrentAnimation)) return false;
+        float speed = p.GetPlayingSpeed(), scale = (float)p.SpeedScale;
+        bool held = playing && speed == 0 && scale != 0;
+        float rate = held ? scale : playing ? speed : (seen != 0 ? seen : 1f);
+        // the player's blend runs on its SpeedScale's time; Mirror's fade on the clip's (it divides by the rate)
+        float fade = blend <= 0 ? 0 : blend * Math.Abs(rate) / Math.Max(Math.Abs(scale), 1e-3f);
+        if (!Mirror(seq, p.CurrentAnimationPosition, rate, playing && !held, now, fade, loop, held)) return false;
+        seen = speed;
+        return true;
+    }
+
     static NativePoses.Playing At(AnimBake.Clip c, double phase, double start, double rate, int loop) =>
         c == null ? default : new() { Clip = c.Native, Phase = c.Fps > 0 ? phase / c.Fps : 0, Start = start, Rate = rate, Loop = loop };
 
