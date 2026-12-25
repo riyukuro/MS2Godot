@@ -352,6 +352,9 @@ public class PoolThreadEngineCallTests
             "pages from the pack set, scales them in its own byte arrays; each Image it makes for that is built, used and disposed under " +
             "EngineCalls.Gate while the quit has not closed it (Gated; the work ends there otherwise); the textures are made on the main " +
             "thread when a frame or an icon is first drawn (Stretched.Texture, Icon)"),
+        new("tests/LampHeadCheck.cs", "() => new FlatLibrary(packs), (x, _, lib) =>", null,
+            "a check's search for the maps with the most lamps: FieldMap, AssetIndex and NightGlow.LampModel (Ms2.Formats, PackSet reads, a " +
+            "library per worker), the finds in a concurrent bag; no engine, nothing printed"),
         new("tests/ShaderCompileCheck.cs", "Thread.Sleep((int)((LimitSeconds + 60) * 1000))", null,
             "the shader compile check scene's watchdog: sleeps past the scene's own time limit, then ends the process if the scene has not finished; no engine call"),
         new("tests/ShaderCompileCheck.cs", "Thread.Sleep(20000)", null,
