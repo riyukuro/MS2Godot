@@ -460,8 +460,8 @@ public partial class ShimmerFieldCheck : Node
     }
 
     /// <summary>The one NPC model with a shimmer mesh (its bone-held PolyMesh): built as NpcLayer builds it, the mesh is a
-    /// shimmer draw (only the shimmer layer, the shimmer shader, a notifier), and its model is not baked (it keeps the skeleton route,
-    /// which moves the haze with its bone).</summary>
+    /// shimmer draw (only the shimmer layer, the shimmer shader, a notifier), and a body of its model the engine poses
+    /// keeps its skeleton posed, which moves the haze with its bone.</summary>
     void NpcShimmer(Field f)
     {
         const string entry = "21/21430201/21430201_m_bluelapenta.nif";
@@ -482,8 +482,9 @@ public partial class ShimmerFieldCheck : Node
             found++;
         }
         if (found == 0) fails.Add($"npc model {entry}: no shimmer mesh");
-        var refused = AnimBake.Compute(md, System.Array.Empty<(int, KfAnimation, int)>()).Refused;
-        if (refused == null) fails.Add("npc shimmer model: baked, its bone-held haze would stop moving");
+        // posed by the engine, its bone-held haze is no part of the palette: the skeleton stays posed for it
+        if (NativePoses.On && AnimBake.MakeLive(md, null) is { Refused: null, PosesSkeleton: false })
+            fails.Add("npc shimmer model: posed by the engine alone, its bone-held haze would stop moving");
         node.QueueFree();
     }
 

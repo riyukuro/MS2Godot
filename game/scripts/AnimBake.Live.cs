@@ -8,14 +8,9 @@ using Ms2.Formats.Nif;
 
 namespace Ms2Godot;
 
-/// <summary>
-/// The live form of a model's baked route: the same palette, meshes and shader, with the engine evaluating the client's own
-/// keys each frame (<see cref="NativePoses"/>) in place of a texture of frames sampled ahead. It is there as soon as the model
-/// is read; a clip is added from its kf's bytes when it is read.
-/// </summary>
 public sealed partial class AnimBake
 {
-    /// <summary>The model in the engine; null for a bake.</summary>
+    /// <summary>The model in the engine; null for a refused one.</summary>
     internal NativePoses.Model Live;
     /// <summary>A part stays on the skeleton (a billboard or shimmer mesh on a bone): its bones are posed each frame.</summary>
     public bool PosesSkeleton;
@@ -27,7 +22,7 @@ public sealed partial class AnimBake
     /// <summary>How many even times of a clip its bound is taken at (at most; one a frame of a short clip).</summary>
     const int BoundSamples = 24;
 
-    /// <summary>The live form of <paramref name="md"/>, whose sequences move what lies under <paramref name="root"/> (the kfm's model
+    /// <summary>The form of <paramref name="md"/>, whose sequences move what lies under <paramref name="root"/> (the kfm's model
     /// root); <see cref="Refused"/> when the model has no such form. No engine object is made: a worker may run it.</summary>
     /// <param name="meshes">off: the bodies of the model bring the tables and meshes of what they wear (<see cref="Net.RemotePoses"/>)</param>
     public static AnimBake MakeLive(ModelData md, string root, bool meshes = true)
@@ -37,18 +32,14 @@ public sealed partial class AnimBake
         {
             b.LivePalette();
             if (b.Entries.Count == 0) { b.Refused = "no skinned or bone-hung mesh"; return b; }
-            b.BoneEntries();
             b.EntryBoxes();
             if (!b.BindForms()) return b;
-            b.InverseBinds();
         }
         catch (ArithmeticException e) { b.Refused = "a value that is not a number: " + e.Message; return b; }
-        b.Lo = Vector4.Zero;
-        b.Span = Vector4.One;
-        b.Width = meshes ? NativePoses.RowWidth(b.Entries.Count) : NativePoses.BodyBlock;
-        if (!meshes) b.RowsABlock = NativePoses.BodyRows;
-        b.entryBoxes = new float[b.PaletteCount * 6];
-        for (int e = 0; e < b.PaletteCount; e++)
+        b.width = meshes ? NativePoses.RowWidth(b.Entries.Count) : NativePoses.BodyBlock;
+        if (!meshes) b.rowsABlock = NativePoses.BodyRows;
+        b.entryBoxes = new float[b.Entries.Count * 6];
+        for (int e = 0; e < b.Entries.Count; e++)
         {
             Vector3 lo = b.EntryUsed[e] ? b.EntryMin[e] : Vector3.One, hi = b.EntryUsed[e] ? b.EntryMax[e] : -Vector3.One;
             for (int k = 0; k < 3; k++) { b.entryBoxes[e * 6 + k] = lo[k]; b.entryBoxes[e * 6 + 3 + k] = hi[k]; }
@@ -90,7 +81,7 @@ public sealed partial class AnimBake
     }
 
     /// <summary>The model's meshes for <see cref="ModelBuilder.Build(ModelData, string, Dictionary{ModelMesh, ArrayMesh})"/> to hang up before
-    /// <see cref="Apply(Node3D, bool)"/> gives each its own of <see cref="Meshes"/>: one face of no size with the mesh's material and the
+    /// <see cref="Apply"/> gives each its own of <see cref="Meshes"/>: one face of no size with the mesh's material and the
     /// surface's kinds of arrays, so nothing of the skeleton's form is made; a mesh that stays on the skeleton joins with its own. Set by <see cref="FinishLive"/>.</summary>
     internal Dictionary<ModelMesh, ArrayMesh> StandIns;
 
@@ -135,7 +126,7 @@ public sealed partial class AnimBake
         return read;
     }
 
-    /// <summary>The palette of <see cref="Palette"/>, a mesh with no baked form left on the skeleton instead of refusing the model.</summary>
+    /// <summary>The palette of the model's meshes; one with no BAKED_SKIN form stays on the skeleton (<see cref="PosesSkeleton"/>).</summary>
     void LivePalette()
     {
         MeshEntries = new int[Data.Meshes.Count][];
@@ -194,9 +185,10 @@ public sealed partial class AnimBake
         return new NativePoses.Model(bones, names.ToArray(), entries);
     }
 
-    /// <summary>Adds the clip of sequence <paramref name="seqId"/> from its kf file (any thread; once per sequence).
-    /// <paramref name="fill"/>: it also gives the parts no clip has keyed so far their pose (<see cref="FillFrom"/>).</summary>
-    public void AddClip(int seqId, byte[] kf, string name, bool fill)
+    /// <summary>Adds the clip of sequence <paramref name="seqId"/> from its kf file (any thread; once per sequence). A body
+    /// stands idle first: a part none of its clips has moved so far is where the first frame of Idle_A has it, or where the model does
+    /// (what a clip leaves out later stays as the one before left it, <see cref="NativePoses.Slot.Hold(double, double)"/>).</summary>
+    public void AddClip(int seqId, byte[] kf, string name)
     {
         if (Live == null) return;
         lock (liveGate)
@@ -207,12 +199,11 @@ public sealed partial class AnimBake
             var c = new Clip
             {
                 SeqId = seqId, Native = at, Duration = (float)info.Duration, Loop = info.Loop,
-                Frames = Math.Max(2, (int)Math.Round(info.Duration * 30.0) + 1),
             };
             Clips[seqId] = c;
             LiveBytes += info.Bytes;
-            if (fill) Live.Fill(at);
-            var box = Live.Bounds(at, entryBoxes, Math.Min(c.Frames, BoundSamples));
+            if (string.Equals(name, "Idle_A", StringComparison.OrdinalIgnoreCase)) Live.Fill(at);
+            var box = Live.Bounds(at, entryBoxes, Math.Clamp((int)Math.Round(info.Duration * 30.0) + 1, 2, BoundSamples));
             // what a pose between two of those times can add, and never flat
             box = box.Grow(box.Size.Length() * 0.05f + 1f);
             Bounds = BoundsStamp == 0 ? box : Bounds.Merge(box);
@@ -225,18 +216,6 @@ public sealed partial class AnimBake
 
     /// <summary>The clips' bytes in the engine.</summary>
     public long LiveBytes { get; private set; }
-
-    /// <summary>The parts a playing clip has no keys for take the first frame of the idle clip <paramref name="idleSeq"/>, then of the
-    /// others in <paramref name="order"/> (as the bake's sampling does).</summary>
-    public void FillFrom(int idleSeq, IEnumerable<int> order)
-    {
-        if (Live == null) return;
-        lock (liveGate)
-        {
-            if (Clips.TryGetValue(idleSeq, out var idle)) Live.Fill(idle.Native);
-            foreach (int s in order) if (s != idleSeq && Clips.TryGetValue(s, out var c)) Live.Fill(c.Native);
-        }
-    }
 
     /// <summary>The nif's own controllers (<see cref="KfAnimation.FreeControllers"/>), which play beside every sequence.</summary>
     public void SetFree(KfAnimation kf)
@@ -275,162 +254,5 @@ public sealed partial class AnimBake
         while (meshAt < Meshes.Length) if (!BuildMesh(mb, meshAt++)) return false;
         meshArrays = null;
         return finished = true;
-    }
-}
-
-public sealed unsafe partial class BakedPlayer
-{
-    readonly NativePoses.Slot slot;
-    /// <summary>The body's row in the pose texture (for the checks).</summary>
-    internal NativePoses.Slot Row => slot;
-    List<MeshInstance3D> liveMeshes;
-    readonly Part[] parts;
-
-    /// <summary>A mesh of a body with tables of its own: the clip value its table starts at and its box at rest.</summary>
-    internal readonly record struct Part(MeshInstance3D Mesh, float Code, Aabb Box);
-
-    /// <summary>A body that wears <paramref name="parts"/> (their instances <paramref name="rids"/>), posed at <paramref name="slot"/>.</summary>
-    internal BakedPlayer(AnimBake bake, Rid[] rids, NativePoses.Slot slot, Part[] parts)
-    {
-        this.bake = bake; this.rids = rids; this.slot = slot; this.parts = parts;
-        StartLive(null);
-    }
-    int boundsStamp;
-    NativePoses.Pose[] bonesNow;
-    double readAt = double.NaN, bonesAt = double.NaN;
-
-    /// <summary>The body plays its keys in the engine (<see cref="AnimBake.Live"/>).</summary>
-    public bool Live => slot != null;
-
-    void StartLive(List<MeshInstance3D> meshes)
-    {
-        liveMeshes = meshes;
-        boundsStamp = -1;   // the meshes take the bound with the first clip
-        // the engine writes the body's pose of the frame into its row: one frame of a clip that does not run, set once
-        lastA = new Vector4(slot.Code, 1, 0, 0); lastB = new Vector4(0, 1, 0, 0); lastT = Vector4.Zero;
-        pushed = true;
-        for (int i = 0; i < rids.Length; i++) Write(rids[i], ValueOf(i), lastB, lastT);
-        slot.At->Active = 1;   // at rest until its first clip, and for good when the engine reads none of its clips
-    }
-
-    /// <summary>The clip value of the body's mesh <paramref name="i"/>.</summary>
-    Vector4 ValueOf(int i) => parts == null ? lastA : new Vector4(parts[i].Code, lastA.Y, lastA.Z, lastA.W);
-
-    /// <summary>
-    /// The pose takes the clip, position, speed and play state of <paramref name="p"/>, whose assigned animation is the clip
-    /// <paramref name="seq"/>; a blend of <paramref name="blend"/> seconds of the player's (its SpeedScale's time) into a new clip. While a
-    /// BLEND holds its destination (speed 0) the source fading out plays on at its speed (<see cref="Mirror"/>'s held), as the
-    /// skeleton route's blend list plays it. <paramref name="seen"/>: the player's speed at the last call. False when it plays nothing.
-    /// </summary>
-    internal bool Follow(AnimationPlayer p, int seq, int loop, ref float seen, double now, float blend)
-    {
-        bool playing = p.IsPlaying();
-        if (!playing && p.CurrentAnimationLength <= 0 && string.IsNullOrEmpty(p.CurrentAnimation)) return false;
-        float speed = p.GetPlayingSpeed(), scale = (float)p.SpeedScale;
-        bool held = playing && speed == 0 && scale != 0;
-        float rate = held ? scale : playing ? speed : (seen != 0 ? seen : 1f);
-        // the player's blend runs on its SpeedScale's time; Mirror's fade on the clip's (it divides by the rate)
-        float fade = blend <= 0 ? 0 : blend * Math.Abs(rate) / Math.Max(Math.Abs(scale), 1e-3f);
-        if (!Mirror(seq, p.CurrentAnimationPosition, rate, playing && !held, now, fade, loop, held)) return false;
-        seen = speed;
-        return true;
-    }
-
-    static NativePoses.Playing At(AnimBake.Clip c, double phase, double start, double rate, int loop) =>
-        c == null ? default : new() { Clip = c.Native, Phase = c.Fps > 0 ? phase / c.Fps : 0, Start = start, Rate = rate, Loop = loop };
-
-    void PushLive()
-    {
-        var s = slot.At;
-        s->Cur = At(cur, phaseA, t0A, speed, curLoop);
-        s->Prev = At(prev, phaseB, t0B, prevSpeed, prevLoop);
-        s->FadeStart = fadeStart;
-        s->FadeLength = prev == null ? 0 : fadeLen;
-        s->Active = 1;
-        readAt = bonesAt = double.NaN;
-        if (boundsStamp == bake.BoundsStamp) return;
-        var box = Reach();
-        PickReach = box.Grow(box.GetLongestAxisSize() * 0.25f);
-        if (parts != null)
-        {
-            // the body over every clip read so far, grown by the part's own reach past it at rest
-            foreach (var p in parts)
-            {
-                if (!GodotObject.IsInstanceValid(p.Mesh)) continue;
-                p.Mesh.CustomAabb = box.Merge(p.Box).Grow(p.Box.GetLongestAxisSize() * 0.5f);
-                PickReach = PickReach.Merge(p.Mesh.CustomAabb);
-                CharacterAlphaSort.Rebox(p.Mesh);
-            }
-        }
-        else foreach (var m in liveMeshes) if (GodotObject.IsInstanceValid(m)) { m.CustomAabb = box; CharacterAlphaSort.Rebox(m); }
-        if (twins != null) foreach (var m in twins) if (GodotObject.IsInstanceValid(m)) m.CustomAabb = box;
-    }
-
-    /// <summary>What the body's skinned meshes can reach in the clips read so far (the skeleton's space), with room for the
-    /// bones' round bounds, which are larger than the meshes: a ray past it hits none (<see cref="ActorPick"/>).</summary>
-    internal Aabb PickReach { get; private set; }
-
-    /// <summary>Where the body stands, for the view test.</summary>
-    public void Place(Vector3 at, float scale)
-    {
-        var s = slot.At;
-        s->Centre[0] = at.X; s->Centre[1] = at.Y; s->Centre[2] = at.Z;
-        s->Radius = Mathf.Abs(scale) * reach;
-    }
-
-    // how far from its origin the body's clips read so far put it, unscaled
-    float reach;
-
-    Aabb Reach()
-    {
-        var b = bake.LiveBounds(out boundsStamp);
-        reach = b.Position.Abs().Max(b.End.Abs()).Length();
-        return b;
-    }
-
-    /// <summary>The body is gone from the field: it is posed no more (its place goes back with the last reference to it).</summary>
-    public void Rest() { if (slot != null) slot.At->Active = 0; }
-
-    /// <summary>One bone now. The second read at one time poses them all once: readers of one bone rarely stay alone.</summary>
-    Transform3D LiveBone(int bone, double now)
-    {
-        if (bonesAt == now) return bonesNow[bone].Transform;
-        if (readAt != now) { readAt = now; return NativePoses.Bone(slot.At, now, bone).Transform; }
-        return LiveBones(now)[bone].Transform;
-    }
-
-    /// <summary>
-    /// The engine's bones into the skeleton, as turn, offset and scale of each bone below its parent. A clip can key a bone's
-    /// scale to 0 (a hidden part): such a bone has no matrix to turn back into a rotation and none to invert for its children,
-    /// so nothing here goes through a matrix; a child of one sits at the bone and has no size either way.
-    /// </summary>
-    static void PoseLive(Skeleton3D sk, int n, NativePoses.Pose[] g)
-    {
-        for (int b = 0; b < n; b++)
-        {
-            int parent = sk.GetBoneParent(b);
-            var x = g[b];
-            if (parent >= 0 && parent < n)
-            {
-                var p = g[parent];
-                var back = p.Q.Inverse();
-                float down = p.S == 0 ? 0 : 1 / p.S;
-                x.T = back * (x.T - p.T) * down;
-                x.Q = back * x.Q;
-                x.S = p.S == 0 ? 1 : x.S * down;
-            }
-            sk.SetBonePosePosition(b, x.T);
-            sk.SetBonePoseRotation(b, x.Q);
-            sk.SetBonePoseScale(b, new Vector3(x.S, x.S, x.S));
-        }
-    }
-
-    NativePoses.Pose[] LiveBones(double now)
-    {
-        bonesNow ??= new NativePoses.Pose[bake.Data.Bones.Count];
-        if (bonesAt == now) return bonesNow;
-        NativePoses.Bones(slot.At, now, bonesNow);
-        bonesAt = now;
-        return bonesNow;
     }
 }

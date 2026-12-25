@@ -9,12 +9,12 @@ using Ms2Godot.Net;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Check (res://tests/remote_bake_fade.tscn, game data) of a fade running on another player when its body leaves the baked
-/// pose route (RemotePoses.Unbake): the fade is taken off the baked materials and put on again on the restored ones, at the
-/// factor it had. Here no baked mesh holds that factor (they are hidden at the fade's start, so it takes only their casts),
+/// Check (res://tests/remote_bake_fade.tscn, game data) of a fade running on another player when its body leaves the engine's
+/// pose route (RemotePoses.Unbake): the fade is taken off the posed materials and put on again on the restored ones, at the
+/// factor it had. Here no posed mesh holds that factor (they are hidden at the fade's start, so it takes only their casts),
 /// and the worn rigid items fade at 0.5: right after the unbake they must still be at 0.5, not hidden for a frame at 0 until
 /// the fade's driver sets it again. The player wears the female knight's starter look and is checked once it has been on the
-/// bake for a few frames. Quits with 0 when all hold, else 1.
+/// poses for a few frames. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteBakeFadeCheck : Node3D
 {

@@ -16,17 +16,14 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Headless check (res://tests/anim_bake.tscn) of bodies drawn without a skeleton (<see cref="AnimBake"/>, <see cref="BakedPlayer"/>): the
-/// bake the players' bodies draw from, and the npcs the engine poses (<see cref="Settings.NativeNpcPoses"/>), "baked" below.
+/// npcs the engine poses (<see cref="Settings.NativeNpcPoses"/>). (The engine's keys against the mixer's: native_poses.tscn.)
 /// <list type="bullet">
-/// <item>The bake against the mixer: for each heavy boss model the data has, its bake is written to the cache's form and read
-/// back (the same bytes again, the same texels, the body under a third of the texels' bytes), and every bone of every clip, at each of the bake's rows and halfway between them, is
-/// where Skeleton3D.GetBoneGlobalPose puts it under the AnimationPlayer playing that clip built at the row rate.</item>
 /// <item>The wiring: two npcs of one model in view, the first on the skeleton route, the second added with the setting on;
-/// a third of these out of view. The second's player holds clips with no bone track, its meshes draw the baked form in
-/// the clips' box, and through the idle, a one-shot and the idle it queues, and death, its bones (the bake at the clock) are
+/// a third of these out of view. The second's player holds clips with no bone track, its meshes draw the posed form in
+/// the clips' box, and through the idle, a one-shot and the idle it queues, and death, its bones (the engine's at the clock) are
 /// the first's outside the cross-fades. The third stops out of view on its idle. An effect's bone read
-/// (EffectAttach.FrameOf), a sequence read (NpcLayer.CurrentAnimation) and a node hung on a bone follow the bake. A
-/// model-built effect hung on a body's bone keeps its own meshes when the body moves to either form.</item>
+/// (EffectAttach.FrameOf), a sequence read (NpcLayer.CurrentAnimation) and a node hung on a bone follow it. A
+/// model-built effect hung on a body's bone keeps its own meshes when the body takes this form.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
@@ -35,13 +32,8 @@ public partial class AnimBakeCheck : Node3D
     const string NpcArchive = "Resource/Model/Npc";
     // Black Bean, Blue Rook, Celine, Stumpy, Kandura, Balrog, the Black Bean parade car (an eye node named with a colon)
     static readonly int[] Bench = { 23000101, 23000400, 21420102, 24000409, 23000082, 23090005, 23000097 };
-    // the bake against the mixer, both at the clip's row rate: at the rows (units, degrees; the texels' 16-bit rounding)
-    // and halfway between them, where the mixer blends each bone's own track and the bake the bone's skeleton-space
-    // transform, the chord against the arc of a fast turn (positions as a share of the model's longest side)
-    const double KeyPos = 0.15, KeyRot = 0.5, MidShare = 0.02, MidRot = 15.0;
-    // the wiring: the second npc's bones against the first's, each frame outside the cross-fades; the first's mixer plays
-    // its clips at 30 frames a second, the bake at its rows (up to 120 on a fast swing): between the 30 a second frames they
-    // part by the same blend difference (a share of the model's longest side)
+    // the second npc's bones against the first's, each frame outside the cross-fades; the first's mixer plays its clips at 30
+    // frames a second, the engine the keys themselves: between the 30 a second frames they part (a share of the model's longest side)
     const float PoseShare = 0.01f, PoseRot = 15f;
     float posePos;
     const int Old = 1, Baked = 2, Away = 3;
@@ -67,141 +59,11 @@ public partial class AnimBakeCheck : Node3D
             packs = PackSet.Shared(Settings.DataDir);
             mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
             var table = new NpcTable(packs);
-            RoundTrips(table);
             if (ModelRoutes.Routes()[0]) Wiring(table);
             if (attack != null) Fresh(table);
         }
         catch (Exception e) { fails.Add(e.ToString()); npcs = null; }
         if (npcs == null) Finish();
-    }
-
-    // ---- the bake against the mixer --------------------------------------------------------------------------------
-
-    void RoundTrips(NpcTable table)
-    {
-        var kfms = new Dictionary<string, string>();
-        foreach (var e in packs.List(NpcArchive))
-            if (e.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase)) kfms[Path.GetFileNameWithoutExtension(e).ToLowerInvariant()] = e;
-        int models = 0;
-        foreach (int id in Bench)
-        {
-            var row = table.Find(id);
-            if (row?.Kfm == null || !kfms.TryGetValue(row.Kfm.ToLowerInvariant(), out var entry)) { GD.Print($"anim bake check: npc {id} not in this data, skipped"); continue; }
-            RoundTrip(id, entry);
-            models++;
-        }
-        if (models == 0) fails.Add("none of the bench models is in this data");
-    }
-
-    void RoundTrip(int npcId, string kfmEntry)
-    {
-        string folder = kfmEntry[..kfmEntry.LastIndexOf('/')];
-        var kfm = KfmFile.Load(packs.Read(NpcArchive, kfmEntry));
-        var md = mb.LoadModel(NpcArchive, $"{folder}/{kfm.Nif.Replace('\\', '/').TrimStart('.', '/').ToLowerInvariant()}");
-        var clips = new List<(int, KfAnimation, int)>();
-        foreach (var seq in kfm.Sequences)
-        {
-            string e = $"{folder}/{Path.GetFileName(seq.KfPath.Replace('\\', '/')).ToLowerInvariant()}";
-            if (!packs.Exists(NpcArchive, e)) continue;
-            KfAnimation kf;
-            try { kf = KfAnimation.Load(NifFile.Load(mb.Spec, packs.Read(NpcArchive, e)), seq.Name); }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException) { continue; }
-            int loop = AnimBake.LoopOf(kf.Cycle);
-            clips.Add((seq.Id, kf, loop));
-        }
-        int idleSeq = kfm.ByName("Idle_A")?.Id ?? -1;
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        var baked = AnimBake.Compute(md, clips, idleSeq);
-        double bakeMs = sw.Elapsed.TotalMilliseconds;
-        if (baked.Refused != null) { fails.Add($"npc {npcId}: bake refused ({baked.Refused})"); return; }
-        var body = baked.Serialize();
-        var b = AnimBake.Deserialize(md, body);
-        if (b == null) { fails.Add($"npc {npcId}: the cache's body does not read back"); return; }
-        if (!b.Serialize().AsSpan().SequenceEqual(body)) fails.Add($"npc {npcId}: the body read back writes other bytes");
-        if (!b.Texels.AsSpan().SequenceEqual(baked.Texels)) fails.Add($"npc {npcId}: the texels read back are not the baked ones");
-        // the cache holds the bones' tracks, not the texture: a share of the texels' bytes
-        long raw = baked.Texels.LongLength * 2;
-        if (body.Length * 3L > raw) fails.Add($"npc {npcId}: the cache's body is {body.Length} bytes, over a third of the texels' {raw}");
-        GD.Print($"anim bake check: npc {npcId}: cache body {body.Length / 1024} KB, texels {raw / 1024} KB");
-        // a field load reads its models from the cache again: past the texels and the track the bake keeps, a read and its
-        // image make no model-sized array (the decoded bones, the entry poses and the image's bytes were each one, on the
-        // large object heap, for every model on every field load)
-        b.Prepare();
-        long a0 = GC.GetAllocatedBytesForCurrentThread();
-        var again = AnimBake.Deserialize(md, body);
-        long readBytes = GC.GetAllocatedBytesForCurrentThread() - a0;
-        again?.Prepare();
-        long prepBytes = GC.GetAllocatedBytesForCurrentThread() - a0 - readBytes;
-        long kept = raw + body.Length;
-        GD.Print($"anim bake check: npc {npcId}: a second read allocated {readBytes / 1024} KB (keeps {kept / 1024} KB), its image {prepBytes / 1024} KB");
-        if (readBytes > kept + (256 << 10)) fails.Add($"npc {npcId}: a second read allocated {readBytes / 1024} KB, over the {kept / 1024} KB it keeps");
-        if (prepBytes > raw / 2) fails.Add($"npc {npcId}: the read's image allocated {prepBytes / 1024} KB, over half the texels' {raw / 1024} KB");
-        again?.Release();
-        b.Release();
-        // the reference: each clip built by the skeleton route's builder at the rate of its rows in the bake
-        var lib = new AnimationLibrary();
-        foreach (var (seq, kf, loop) in clips)
-        {
-            if (!b.Clips.TryGetValue(seq, out var c)) continue;
-            var a = ModelBuilder.BuildAnimation(kf, md, c.Duration > 0 ? c.Fps : 30.0);   // by its kf's cycle, as the bake's loop
-            lib.AddAnimation($"s{seq}", a);
-        }
-
-        var v = mb.Build(md, "Check");
-        AddChild(v);
-        var skel = v.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
-        var p = v.GetNode<AnimationPlayer>("Model/AnimationPlayer");
-        p.RemoveAnimationLibrary("");
-        p.AddAnimationLibrary("", lib);
-        p.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual;
-        int nb = md.Bones.Count;
-        double keyPos = 0, keyRot = 0, midPos = 0, midRot = 0;
-        string keyAt = "", midAt = "";
-        long bones = 0;
-        foreach (var (seq, clip) in b.Clips)
-        {
-            var anim = lib.GetAnimation($"s{seq}");
-            int mf = clip.Frames;
-            for (int f = 0; f < mf; f++)
-                for (int half = 0; half < 2; half++)
-                {
-                    if (half == 1 && f == mf - 1) continue;
-                    // a looping clip's last key is its first again: the mixer wraps a seek to the length to 0
-                    if (half == 0 && f == mf - 1 && clip.Loop == AnimBake.LoopRepeat && f > 0) continue;
-                    double t = clip.Duration * (f + 0.5 * half) / Math.Max(mf - 1, 1);
-                    skel.ResetBonePoses();
-                    p.Stop();
-                    p.Play($"s{seq}");
-                    p.Seek(t, true);
-                    // a part the clip has no track for: the mixer leaves it where an earlier clip put it, the bake gives it
-                    // its fill (the idle's first frame, kept by the bake, not the cache); the mixer is given the fill there
-                    for (int i = 0; i < nb; i++)
-                    {
-                        var path = new NodePath($"{ModelBuilder.SkeletonName}:{md.Bones[i].SkeletonName}");
-                        if (anim.FindTrack(path, Godot.Animation.TrackType.Position3D) < 0) skel.SetBonePosePosition(i, baked.FillPos[i]);
-                        if (anim.FindTrack(path, Godot.Animation.TrackType.Rotation3D) < 0) skel.SetBonePoseRotation(i, baked.FillRot[i]);
-                        if (anim.FindTrack(path, Godot.Animation.TrackType.Scale3D) < 0) skel.SetBonePoseScale(i, Vector3.One * baked.FillScale[i]);
-                    }
-                    var (ra, rb, frac) = BakedPlayer.Frames(clip, clip.Loop, t * clip.Fps);
-                    for (int bone = 0; bone < nb; bone++)
-                    {
-                        var g = skel.GetBoneGlobalPose(bone);
-                        var x = b.BoneAt(bone, ra, rb, frac);
-                        double dp = (g.Origin - x.Origin).Length(), dr = RotDeg(g.Basis, x.Basis);
-                        bones++;
-                        if (half == 0) { if (dp > keyPos) { keyPos = dp; keyAt = $"s{seq} f{f} {md.Bones[bone].Name}"; } keyRot = Math.Max(keyRot, dr); }
-                        else { if (dp > midPos) { midPos = dp; midAt = $"s{seq} f{f}.5 {md.Bones[bone].Name}"; } midRot = Math.Max(midRot, dr); }
-                    }
-                }
-        }
-        RemoveChild(v);
-        v.QueueFree();
-        GD.Print($"anim bake check: npc {npcId} {Path.GetFileName(kfmEntry)}: {b.Clips.Count} clips, {nb} bones, {bones} bone frames, bake {bakeMs:F0} ms, body {body.Length} B;" +
-                 $" keys pos {keyPos:G3} rot {keyRot:G3} deg ({keyAt}), between pos {midPos:G3} rot {midRot:G3} deg ({midAt})");
-        if (keyPos > KeyPos || keyRot > KeyRot) fails.Add($"npc {npcId}: at the mixer's frames a bone is {keyPos:G3} / {keyRot:G3} deg from the mixer's ({keyAt})");
-        var ext = b.Bounds.Size;
-        double midTol = MidShare * Math.Max(ext.X, Math.Max(ext.Y, ext.Z));
-        if (midPos > midTol || midRot > MidRot) fails.Add($"npc {npcId}: between the mixer's frames a bone is {midPos:G3} / {midRot:G3} deg from the mixer's ({midAt})");
     }
 
     static double RotDeg(Basis a, Basis b)
@@ -250,7 +112,7 @@ public partial class AnimBakeCheck : Node3D
         GetNode<Node3D>($"Npc{Baked}").Position = new Vector3(300, 0, 0);
         GetNode<Node3D>($"Npc{Away}").Position = new Vector3(6000, 0, 0);
         Body(layer);
-        foreach (var form in Forms(table.Find(wired)))
+        if (Form(table.Find(wired)) is { } form)
         {
             HungModel(form);
             FadeCast(form);
@@ -263,18 +125,19 @@ public partial class AnimBakeCheck : Node3D
         AddChild(new Step { Run = Check, ProcessPriority = int.MaxValue });
     }
 
-    /// <summary>Both forms of a row's model with no skeleton (<see cref="ModelRoutes"/>).</summary>
-    IEnumerable<AnimBake> Forms(NpcRow row)
+    /// <summary>A row's model as the engine poses it (<see cref="ModelRoutes"/>), null (a failure) when it does not.</summary>
+    AnimBake Form(NpcRow row)
     {
         string entry = packs.List(NpcArchive).First(e => e.EndsWith("/" + row.Kfm + ".kfm", StringComparison.OrdinalIgnoreCase));
         var kfm = KfmFile.Load(packs, NpcArchive, entry);
         var md = mb.LoadModel(NpcArchive, KfmFile.Resolve(entry, kfm.Nif));
-        foreach (var form in new[] { ModelRoutes.Bake(packs, mb, entry, kfm, md), ModelRoutes.Live(packs, mb, entry, kfm, md) })
-            if (form is { Refused: null }) yield return form;
-            else fails.Add($"npc {row.Id}: {form?.Refused ?? "the engine poses nothing"}");
+        var form = ModelRoutes.Live(packs, mb, entry, kfm, md);
+        if (form is { Refused: null }) return form;
+        fails.Add($"npc {row.Id}: {form?.Refused ?? "the engine poses nothing"}");
+        return null;
     }
 
-    /// <summary>A baked body of a model no body has played yet (a new layer): its idle, one-shot and
+    /// <summary>A posed body of a model no body has played yet (a new layer): its idle, one-shot and
     /// death clips are built with no bone track and no bone is sampled for them (NpcLayer.Anim), and each is the clip a
     /// skeleton body of the model then builds less its bone tracks: the same length, loop mode and other tracks (the death
     /// sequences are compared when both bodies drew the same dead action).</summary>
@@ -327,7 +190,7 @@ public partial class AnimBakeCheck : Node3D
         layer.RootOf(S)?.QueueFree();
     }
 
-    /// <summary>The baked body: its meshes draw the baked form in the clips' box with the instance's rows set, its player's
+    /// <summary>The posed body: its meshes draw the posed form in the clips' box with the instance's rows set, its player's
     /// clips move no bone.</summary>
     void Body(NpcLayer layer)
     {
@@ -359,9 +222,9 @@ public partial class AnimBakeCheck : Node3D
         }
     }
 
-    /// <summary>A body that moves to the bake after its build (RemotePoses) may hold a model-built effect on a bone
+    /// <summary>A body that moves to the engine after its build (RemotePoses) may hold a model-built effect on a bone
     /// (CombatLayer's mesh effect, built by ModelBuilder with its own skeleton and mesh indices): the move takes the body's
-    /// own meshes and leaves the effect's as they were. The effect here is the same model, so its indices name the bake's
+    /// own meshes and leaves the effect's as they were. The effect here is the same model, so its indices name the engine's
     /// meshes.</summary>
     void HungModel(AnimBake bake)
     {
@@ -384,16 +247,16 @@ public partial class AnimBakeCheck : Node3D
         body.QueueFree();
     }
 
-    /// <summary>A fade on a baked body (a death fade-out): the faded tree casts no shadow while the factor is below 1
+    /// <summary>A fade on a posed body (a death fade-out): the faded tree casts no shadow while the factor is below 1
     /// (SetNodeAlpha's blended root, which ShadowCullingProcess::Process skips with everything under it; NodeFade.Apply), so
-    /// an opaque baked mesh casts nothing and gets no child, and the restore gives its cast back.</summary>
+    /// an opaque posed mesh casts nothing and gets no child, and the restore gives its cast back.</summary>
     void FadeCast(AnimBake bake)
     {
         var body = mb.Build(bake.Data, "FadeBody");
         AddChild(body);
         var bp = ModelRoutes.Put(bake, body);
         var clips = bake.Clips.Keys.OrderBy(k => k).ToList();
-        bp.Play(clips[0], AnimClock.Now, fade: 0);
+        ModelRoutes.Play(bp, clips[0], AnimClock.Now);
         var mi = body.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
             .FirstOrDefault(m => m.HasMeta(NodeFade.Swap) && m.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off);
         if (mi == null) { fails.Add("the baked body has no opaque shadow-casting mesh: the fade cast check cannot tell"); body.QueueFree(); return; }
@@ -407,9 +270,9 @@ public partial class AnimBakeCheck : Node3D
         body.QueueFree();
     }
 
-    /// <summary>A fade on a baked body with a glow pass twin (a glow-mapped item, a death fade or a remote PC's blink): the
-    /// twin draws the bake's BAKED_SKIN copy, and the fade's blended copy of it keeps that form (NodeFade's fade form of the
-    /// shader the twin draws), so the glow stays on the animated body for the fade; the restore puts the bake's copy back.
+    /// <summary>A fade on a posed body with a glow pass twin (a glow-mapped item, a death fade or a remote PC's blink): the
+    /// twin draws the engine's BAKED_SKIN copy, and the fade's blended copy of it keeps that form (NodeFade's fade form of the
+    /// shader the twin draws), so the glow stays on the animated body for the fade; the restore puts the engine's copy back.
     /// A model without a glow map gets one on its first skinned mesh for the build (its base map), taken off after.</summary>
     void FadeGlow(AnimBake bake)
     {
@@ -426,7 +289,7 @@ public partial class AnimBakeCheck : Node3D
         AnimBake.WantForms(body);
         var bp = ModelRoutes.Put(bake, body);
         ModelBuilder.WarmInstanceForms();
-        bp.Play(bake.Clips.Keys.OrderBy(k => k).First(), AnimClock.Now, fade: 0);
+        ModelRoutes.Play(bp, bake.Clips.Keys.OrderBy(k => k).First(), AnimClock.Now);
         var twins = body.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
             .Where(m => m.HasMeta(NodeFade.Glow) && m.MaterialOverride is ShaderMaterial).ToList();
         GD.Print($"anim bake check: fade glow: {twins.Count} glow twin(s) on the baked body{(added != null ? " (glow map added for the check)" : "")}");
@@ -453,18 +316,18 @@ public partial class AnimBakeCheck : Node3D
         body.QueueFree();
     }
 
-    /// <summary>A fade on a baked body (GitHub issue #226: the faded parts of a baked npc shared the bake's box and offset 0, so
+    /// <summary>A fade on a posed body (GitHub issue #226: the faded parts of a posed npc shared the engine's box and offset 0, so
     /// Godot drew them in any order and, with depth written, they hid one another by turns): an opaque mesh the fade swaps
     /// into its blended form is an alpha object with its own key while faded (SetNodeAlpha turns its blending on, alphaanimation.cpp
     /// :478-545; MS2RenderListProcessor ComputeDepth on its own bound), so CharacterAlphaSort lists it with the offset its
-    /// inputs give against the bake's box (FreshOffset), the parts' offsets differ, and the restore takes it out with offset 0.</summary>
+    /// inputs give against the engine's box (FreshOffset), the parts' offsets differ, and the restore takes it out with offset 0.</summary>
     void FadeSort(AnimBake bake)
     {
         var body = mb.Build(bake.Data, "SortBody");
         AddChild(body);
         var bp = ModelRoutes.Put(bake, body);
-        bp.Bind(body.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}"));   // as NpcLayer binds a baked body
-        bp.Play(bake.Clips.Keys.OrderBy(k => k).First(), AnimClock.Now, fade: 0);
+        bp.Bind(body.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}"));   // as NpcLayer binds a posed body
+        ModelRoutes.Play(bp, bake.Clips.Keys.OrderBy(k => k).First(), AnimClock.Now);
         var swapped = body.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
             .Where(m => m.HasMeta(NodeFade.Swap)).ToHashSet();
         NodeFade.Set(body, 0.6f, true);
@@ -475,9 +338,9 @@ public partial class AnimBakeCheck : Node3D
         {
             var (node, _, _) = CharacterAlphaSort.At(i);
             if (!body.IsAncestorOf(node)) continue;
-            // the update reads a baked bone from the bake at the clock (BakedPlayer.BoneGlobal), FreshOffset from the skeleton
+            // the update reads a posed bone from the engine at the clock (BakedPlayer.BoneGlobal), FreshOffset from the skeleton
             // posed by it: the two part by float rounding (up to about 0.01 on the npcs carrying a partial alpha), a box
-            // not the bake's by tens of units
+            // not the engine's by tens of units
             float want = CharacterAlphaSort.FreshOffset(i), got = node.SortingOffset;
             if (Math.Abs(got - want) > 0.05f) fails.Add($"faded baked mesh {node.Name}: offset {got}, its inputs give {want}");
             if (swapped.Contains(node)) { listed++; offsets.Add(got); }
@@ -498,7 +361,7 @@ public partial class AnimBakeCheck : Node3D
     static readonly int[] RigidBench = { 30000020, 11004823 };
 
     /// <summary>
-    /// A faded baked body of rigid meshes on bones: AnimBake.Apply takes each off its bone attachment (the bake moves its
+    /// A faded posed body of rigid meshes on bones: AnimBake.Apply takes each off its bone attachment (the engine moves its
     /// vertices), so its sort bound follows its bone, at the bone's pose at the clock times its transform under the bone, as the
     /// client's NiBound::Update of a node under the bone gives. Each swapped rigid part's key (its offset read back against
     /// the box Godot sorts by) is checked against that bound at two poses of one clip: a key keeps to its bone's place and
@@ -514,9 +377,7 @@ public partial class AnimBakeCheck : Node3D
         {
             var row = table.Find(id);
             if (row?.Kfm == null || !kfms.TryGetValue(row.Kfm.ToLowerInvariant(), out var entry)) { GD.Print($"anim bake check: rigid npc {id} not in this data, skipped"); continue; }
-            bool all = true;
-            foreach (var form in Forms(row)) all &= RigidFadeSort(id, form);
-            if (all) tested++;
+            if (Form(row) is { } form && RigidFadeSort(id, form)) tested++;
         }
         if (tested == 0) fails.Add("none of the rigid bench npcs was checked");
     }
@@ -528,7 +389,7 @@ public partial class AnimBakeCheck : Node3D
         body.Position = new Vector3(-300, 0, 200);
         var skel = body.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
         var bp = ModelRoutes.Put(bake, body);
-        bp.Bind(skel);   // as NpcLayer binds a baked body
+        bp.Bind(skel);   // as NpcLayer binds a posed body
         var clip = bake.Clips.Values.OrderByDescending(c => c.Duration).ThenBy(c => c.SeqId).First();
         var parts = body.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
             .Where(m => m.HasMeta(NodeFade.Swap) && m.HasMeta(ModelBuilder.MeshIndexMeta)).ToList();
@@ -543,7 +404,7 @@ public partial class AnimBakeCheck : Node3D
         for (int pose = 0; pose < 2; pose++)
         {
             // the second pose a third of the clip on
-            bp.Play(clip.SeqId, AnimClock.Now - pose * clip.Duration / 3.0, fade: 0, restart: true);
+            ModelRoutes.Play(bp, clip.SeqId, AnimClock.Now - pose * clip.Duration / 3.0);
             CharacterAlphaSort.Update();
             keys[pose] = new float[rigid.Count];
             truths[pose] = new Vector3[rigid.Count];
@@ -633,7 +494,7 @@ public partial class AnimBakeCheck : Node3D
         Same();
         switch (phase)
         {
-            // nothing hung yet, so nothing poses the baked npc's skeleton each frame: a read does, through the layer, then
+            // nothing hung yet, so nothing poses the posed npc's skeleton each frame: a read does, through the layer, then
             // through the skeleton alone (a frame apart, the idle moving between)
             case 0 when reads == 0 && t >= 0.3f:
                 Posed("a read through the layer", () => npcs.CurrentAnimation(Baked));
@@ -658,7 +519,7 @@ public partial class AnimBakeCheck : Node3D
                 phase = 2;
                 break;
             case 3 when t >= phaseAt + 0.2f && Player(npcs, Old).CurrentAnimation == idle && t >= changedAt + 0.5f:
-                // back on the queued idle: an effect's read and a sequence read follow the bake
+                // back on the queued idle: an effect's read and a sequence read follow the engine
                 BoneFrames();
                 string cur = npcs.CurrentAnimation(Baked);
                 if (cur != Player(npcs, Old).CurrentAnimation) fails.Add($"the baked npc's sequence read gives {cur}, the other plays {Player(npcs, Old).CurrentAnimation}");
@@ -673,8 +534,8 @@ public partial class AnimBakeCheck : Node3D
         }
     }
 
-    /// <summary>The baked npc's bones (the bake at the clock) against the other's skeleton, in the model's space, outside the
-    /// cross-fades (the mixer blends local poses, the bake skeleton-space transforms).</summary>
+    /// <summary>The posed npc's bones (the engine at the clock) against the other's skeleton, in the model's space, outside the
+    /// cross-fades (the mixer blends local poses, the engine skeleton-space transforms).</summary>
     void Same()
     {
         var p = Player(npcs, Old);
@@ -700,14 +561,14 @@ public partial class AnimBakeCheck : Node3D
         {
             over++;
             if (over == 1)
-                GD.Print($"anim bake check: first miss {curOld} at {p.CurrentAnimationPosition:0.000} s: baked frames {bp.FramesAt(AnimClock.Now)} at {bp.Current.Fps:F0}/s," +
+                GD.Print($"anim bake check: first miss {curOld} at {p.CurrentAnimationPosition:0.000} s: the engine at {bp.SecondsAt(AnimClock.Now):0.000} s," +
                          $" speed {bp.Speed} against {p.SpeedScale}, playing {p.IsPlaying()}, the baked npc's player at {Player(npcs, Baked).CurrentAnimationPosition:0.000} s");
             fails.Add($"phase {phase}, {curOld} at {p.CurrentAnimationPosition:0.000} s: bone {sk.GetBoneName(at)} is {wp:G3} / {wr:G3} deg from the skeleton route's");
         }
     }
 
     /// <summary>
-    /// The baked npc's skeleton, left unposed since the last read while its idle moved, is off the bake's pose at the clock;
+    /// The posed npc's skeleton, left unposed since the last read while its idle moved, is off the engine's pose at the clock;
     /// after <paramref name="read"/> it holds that pose.
     /// </summary>
     void Posed(string name, System.Action read)
@@ -751,7 +612,7 @@ public partial class AnimBakeCheck : Node3D
         if (worst > posePos) fails.Add($"an effect's read of the baked npc: bone {at} is {worst} from the other's at {npcs.Now:0.000} s");
     }
 
-    /// <summary>The node hung on the baked npc's bone is where the other's is, in its root's space.</summary>
+    /// <summary>The node hung on the posed npc's bone is where the other's is, in its root's space.</summary>
     void Hung(string when)
     {
         var a = npcs.RootOf(Baked); var b = npcs.RootOf(Old);

@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// - Run to walk at rate 0.5: the hold lasts the duration too: the rate is the sequence's frequency, while the blend runs on
 ///   the actor manager's unscaled time (NiControllerSequence.cpp:339-406, 747; NiActorManager.cpp:710-724).
 /// - A hold the PC's StopAnimation (PCBase::FUN_14166e0a0) stops in the middle stays stopped after the duration.
-/// - The baked route: a baked player's blend into a held destination at rate 0.5 fades over the blend's duration (not a cut,
+/// - The posed route: a posed player's blend into a held destination at rate 0.5 fades over the blend's duration (not a cut,
 ///   not twice it) with the destination held and the source playing on, and plays on when the hold ends.
 /// - The per-frame hold step allocates nothing.
 /// The timed steps run at <see cref="TimeScale"/> (the frame delta and the AnimationPlayer both scale), so a 0.1 s hold spans
@@ -163,7 +163,7 @@ public partial class RemoteBlendHoldCheck : Node3D
                 return;
             case 5:
             {
-                // the baked route: wait for the bake, then a blend into a held destination
+                // the posed route: wait for the engine, then a blend into a held destination
                 var s = pc.Baked;
                 if (layer.Poses == null || s == null) { if (frame > 600) { fails.Add("the player has no bake slot"); phase = 99; } return; }
                 bakedFor = s.Baked ? bakedFor + 1 : 0;

@@ -6,54 +6,48 @@ files itself, what each costs, and what is left to do.
 ## The routes
 
 * **Engine.** Npcs, bosses, pets, mounts and other players: the engine reads the kf files and poses the bodies
-  ([below](#the-engines-own-route)). Nothing is baked or stored. `[render] native_npc_poses=false` (`MS2_NATIVE_POSES=0`) and
+  ([below](#the-engines-own-route)). Nothing is sampled or stored ahead. `[render] native_npc_poses=false` (`MS2_NATIVE_POSES=0`) and
   `native_player_poses=false` (`MS2_NATIVE_PLAYER_POSES=0`) turn it off.
 
 * **Skeleton.** The kf is sampled at 30 frames a second into a Godot `Animation`, an `AnimationPlayer` poses a `Skeleton3D`,
   the renderer skins the mesh. Every body costs its tracks and bones on the main thread and one skinning dispatch per mesh.
   Taken by a model with nothing to skin, by a billboard part of any model, by the own player and props, and by everyone in an engine build without
   the module or on OpenGL (the log says so at the first field).
-* **Bake** (gone; `AnimBake` still samples one for the checks). All frames of all clips of a model were sampled once into a
-  texture and the vertex shader read the two frames around the clock (`ms2_bake_skin`). A playing body cost nothing but its
-  instance values. About 2,290 npc models took minutes at setup and 338 MB on disk, a model without its file was baked at first
-  sight, and 29 models were refused (22 with a billboard part on a bone, 7 with nothing to skin). Other players had a bake of
-  their common actions, two bodies and 26 MB at setup; any other clip put them back on the skeleton. A start removes the files.
 
-## What they cost
+## What the skeleton's route costs
 
 One desktop PC, 1920x1080, the bodies in view and in the sun's shadow map, idle with an attack every 90 frames
 (`tests/pose_cost.tscn`, players `tests/pose_cost_players.tscn`). Milliseconds of CPU a frame and thread; the PC was busy with
 other work, so read them against each other, not as absolute numbers.
 
-| crowd | main, skeleton | main, bake | render, skeleton | render, bake | GPU, skeleton | GPU, bake | draws |
-|---|---|---|---|---|---|---|---|
-| 30 npcs | 1.39 | 0.66 | 1.71 | 1.39 | 0.53 | 0.53 | 31 / 31 |
-| 100 npcs | 2.63 | 1.62 | 2.19 | 1.98 | 0.68 | 0.68 | 105 / 102 |
-| 300 npcs | 6.99 | 2.63 | 4.48 | 2.49 | 0.96 | 0.97 | 315 / 303 |
-| 10 Black Beans | 1.09 | 0.52 | 1.93 | 1.40 | - | - | 80 / 24 |
-| 10 players | 2.79 | 1.55 | 4.60 | 2.10 | 1.70 | 0.66 | 147 / 155 |
-| 30 players | 5.41 | 3.68 | 9.08 | 4.92 | 2.99 | 1.36 | 446 / 446 |
-| 60 players | 11.15 | 8.67 | 19.79 | 13.88 | 5.56 | 4.46 | 1093 / 1103 |
-
-In the players' rows 25 of 30 and 45 of 60 were on the bake, the rest on their skeletons.
-
-First sight of a model (20 models, each alone): with the bake its body starts on the skeleton and is on the bake after about
-half a second, with or without a bake file; without one a worker also bakes for 70 to 310 ms.
+| crowd | main | render | GPU | draws |
+|---|---|---|---|---|
+| 30 npcs | 1.39 | 1.71 | 0.53 | 31 |
+| 100 npcs | 2.63 | 2.19 | 0.68 | 105 |
+| 300 npcs | 6.99 | 4.48 | 0.96 | 315 |
+| 10 Black Beans | 1.09 | 1.93 | - | 80 |
+| 10 players | 2.79 | 4.60 | 1.70 | 147 |
+| 30 players | 5.41 | 9.08 | 2.99 | 446 |
+| 60 players | 11.15 | 19.79 | 5.56 | 1093 |
 
 ## The engine's own route
 
 The engine module `ms2_pose` reads a kf's bytes and keeps its keys as the file has them (linear, quadratic, tension/bias,
 Euler and the compressed B-splines), so nothing is sampled ahead and nothing is stored between starts. Each frame it takes a
 copy of the visible bodies' states, evaluates their poses on the engine's worker threads while the main thread goes on, and
-the render thread uploads them as one texture. That texture has the bake's layout with one row a body, so the bake's shader,
-meshes and materials draw it unchanged.
+the render thread uploads them as one texture. One row of that texture is one body's palette, which the
+vertex shader reads (`ms2_bake_skin`).
 
-* **States are shared memory.** A body's state (clip, phase, rate, loop, fade) is 144 bytes the game writes when something
+* **States are shared memory.** A body's state (clip, phase, rate, loop, fade) is 152 bytes the game writes when something
   changes; a body that goes on playing costs no call into the engine.
 * **Bones on demand.** An effect, a name tag or a hit test asks for a bone at the clock and gets the pose that is drawn, on
   the calling thread, with no wait for the renderer.
-* **No limit from the bake.** Fades blend the bones' own poses as the client does, not the finished skinning; a model with a
+* **Fades are the client's.** They blend the bones' own poses as the client does, not the finished skinning; a model with a
   billboard part draws that part on the skeleton and the rest here.
+* **What a clip leaves out stays.** Many sequences have no keys for some bones (a weapon point, a tail), or only for their turn. The client
+  writes nothing there, so the part keeps what the sequence before gave it; so does a body here (`Slot.Hold`): when another clip takes
+  over, the pose the old ones leave is kept with its state. During a fade a part only one of the two clips moves is that clip's alone.
+  Before any clip has moved a part it is where the first frame of `Idle_A` has it, else where the model does. `tests/native_poses.tscn` checks it.
 
 * **A damaged file is no model, never a crash.** Both modules check every length, count and offset a file gives before it is used: a
   clip or mesh that does not hold together is refused with one line in the log, a key beyond what a float holds makes its bone a
@@ -86,8 +80,7 @@ posed form once. A change of gear is a new list in a new row.
 A mount is posed like an npc (`PlayerRide.Pose.cs`), the own one and another player's; its rider stays on the poses too and sits on
 the bone the engine gives. `tests/mount_pose.tscn` plays five actions on every mount of the data (363 of 365 models, 315 of 316 in the
 GMS2 data; the others have nothing to skin) on both routes: the largest difference of a bone is 0.085 units. Left out there: a bone whose
-turn or place the playing sequence does not key keeps its last value on the skeleton and has the first key of any sequence in
-the engine. `tests/remote_ride_picture.tscn` compares the pictures.
+turn or place the playing sequence does not key, since what it keeps depends on what played before. `tests/remote_ride_picture.tscn` compares the pictures.
 
 A mount somebody gets on in view is read by workers (`RemoteLayer.RidePrep.cs`): the ride on, and the records after it, wait the few
 frames until model, textures and the rider's sequences are here. The own mount is read while its summon runs.
@@ -102,26 +95,22 @@ checks it: no model read and no texture decoded on the main thread, and the same
 
 ### Its cost
 
-The three routes in turn, five rounds, medians; milliseconds of CPU a frame and thread, 1920x1080, drawn without being shown. The PC
+Both routes in turn, five rounds, medians; milliseconds of CPU a frame and thread, 1920x1080, drawn without being shown. The PC
 was full (a load of 100 to 145 on 16 threads), so again: against each other.
 
-| crowd | main: skeleton / bake / engine | render: skeleton / bake / engine | pose tasks | draws |
+| crowd | main: skeleton / engine | render: skeleton / engine | pose tasks | draws |
 |---|---|---|---|---|
-| 30 npcs | 0.69 / 0.29 / 0.43 | 0.50 / 0.37 / 0.52 | 0.10 | 31 / 31 / 31 |
-| 100 npcs | 1.89 / 0.77 / 0.80 | 1.04 / 0.58 / 0.65 | 0.23 | 105 / 102 / 102 |
-| 300 npcs | 6.72 / 2.15 / 1.99 | 3.31 / 1.03 / 1.18 | 0.65 | 315 / 303 / 303 |
-| 10 Black Beans | 0.56 / 0.14 / 0.24 | 0.80 / 0.32 / 0.51 | 0.05 | 80 / 24 / 24 |
+| 30 npcs | 0.69 / 0.43 | 0.50 / 0.52 | 0.10 | 31 / 31 |
+| 100 npcs | 1.89 / 0.80 | 1.04 / 0.65 | 0.23 | 105 / 102 |
+| 300 npcs | 6.72 / 1.99 | 3.31 / 1.18 | 0.65 | 315 / 303 |
+| 10 Black Beans | 0.56 / 0.24 | 0.80 / 0.51 | 0.05 | 80 / 24 |
 
-First sight of a model (20 models, each alone, six rounds, the bake with its files; one of its rounds could not be used): main thread 4.6 / 6.2 / 3.5 ms, workers
-4.8 / 14.8 / 6.1 ms, longest frame 14.6 / 31.7 / 15.8 ms, and the body is on its route after 15 / 515 / 15 ms. Memory added by
-100 npcs: textures 0 / 8.1 / 0 MB, buffers 2.9 / 1.9 / 1.1, engine heap 10.8 / 4.9 / 6.5; the bake keeps its pose arrays on
-the .NET heap besides (8 MB; 41 for the Black Bean).
+First sight of a model (20 models, each alone, six rounds): main thread 4.6 / 3.5 ms, workers 4.8 / 6.1 ms, longest frame
+14.6 / 15.8 ms. Memory added by 100 npcs: buffers 2.9 / 1.1 MB, engine heap 10.8 / 6.5 MB.
 
 ### Verdict
 
-**The engine's route replaces the npc bake.** It costs the main thread what the bake costs (+0.03 ms at 100 npcs, the mark was
-+0.2), draws with the same number of calls, uses less memory, and a model is on it 15 ms after it is first seen instead of half a
-second. The setup's bake of 2,290 models and its 338 MB are gone, and 22 models the bake refused play on it. It needs no compute
+The engine's route is cheaper on both threads from 30 bodies on, uses less memory and needs no files made at the setup. It needs no compute
 shader and no skinning pass, so phones can take the same route: their share is the pose tasks, 2 microseconds a body here. Both cores build for 64-bit and 32-bit Android; the time on a phone's processor is not measured yet.
 
 What is left:
@@ -129,10 +118,9 @@ What is left:
 * **Players: the skeleton's half.** A player is still dressed onto a skeleton first and moved onto the poses after it, and its clips are
   still made as Godot `Animation`s for the times it goes back. Dressing it straight into the posed form takes both away.
 * **Pets** are npcs.
-* **Outline and shadow passes** draw the same instances, as with the bake: nothing to add.
+* **Outline and shadow passes** draw the same instances: nothing to add.
 * **Hair and capes** that swing are moved by the game on the skeleton. They need the pose before the swing and their own bones after:
   a body keeps such parts on a small skeleton until the engine does the swing too.
-* Then what is left of `AnimBake`'s sampling can go.
 
 The patches are 3,400 lines in new files of two folders; an engine update has nothing to merge in them.
 

@@ -467,7 +467,7 @@ public sealed partial class Mount
         if (!packs.Exists(archive, entry)) return null;
         var file = packs.Read(archive, entry);
         var kf = KfAnimation.Read(spec, file, s.Name).On(md, kfm.Root);
-        live?.AddClip(s.Id, file, s.Name, fill: true);
+        live?.AddClip(s.Id, file, s.Name);
         var keys = new List<(double time, string text)>(kf.TextKeys);
         // the kf's keys, then the xml's, unsorted (NiTextKeyExtraData.cpp:69-72); the xml element is named like the kf file
         if (xmlKeys.TryGetValue(Path.GetFileNameWithoutExtension(kfName), out var extra)) keys.AddRange(extra);

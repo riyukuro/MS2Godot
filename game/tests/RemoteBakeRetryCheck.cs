@@ -8,11 +8,11 @@ using Ms2Godot.Net;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Check (res://tests/remote_bake_retry.tscn, game data) of the managed bytes a blocked player's swap retry costs on the baked
-/// pose route (RemotePoses): a player the bake cannot take yet (here a fade on its meshes, as a stealth buff's) is tried again
-/// every 0.5 s for as long as the block lasts, and each try walks the player's meshes. The walk must reuse the bake's own
+/// Check (res://tests/remote_bake_retry.tscn, game data) of the managed bytes a blocked player's swap retry costs on the posed
+/// route (RemotePoses): a player the engine cannot take yet (here a fade on its meshes, as a stealth buff's) is tried again
+/// every 0.5 s for as long as the block lasts, and each try walks the player's meshes. The walk must reuse the engine's own
 /// list, not allocate one per try. The player wears the female knight's starter look and fades to half before its first swap;
-/// once its body's bake is ready the tries are counted. Quits with 0 when <see cref="TriesWanted"/> tries, all refused as
+/// once its body's model is ready the tries are counted. Quits with 0 when <see cref="TriesWanted"/> tries, all refused as
 /// "fading", allocated at most <see cref="MaxBytesPerTry"/> bytes each on average, else 1. What a try keeps allocating
 /// (288 bytes) is the clip name it reads from the AnimationPlayer (a StringName and its string), read fresh at each try on
 /// purpose; a list per try made it 896.
@@ -70,7 +70,7 @@ public partial class RemoteBakeRetryCheck : Node3D
         lock (RemotePoses.Refusals) fading = RemotePoses.Refusals.GetValueOrDefault("fading");
         if (!counting)
         {
-            // the first refusal for the fade: the body's bake is ready and the player quiet; count from here
+            // the first refusal for the fade: the body's model is ready and the player quiet; count from here
             if (fading == 0) return;
             RemotePoses.ResetCounters();
             counting = true;

@@ -54,7 +54,7 @@ public sealed partial class Mount
             return;
         }
         PosedMounts++;
-        posed = live.Apply(Visual, false, place);
+        posed = live.Apply(Visual, place);
         posed.Bind(Skeleton);
         skelChildren = Skeleton.GetChildCount();
         Visual.AddChild(new MountPose { Of = this, Name = "Pose" });
@@ -78,7 +78,6 @@ public sealed partial class Mount
             posed.Follow(Anim, seq.Id, seq.Loop, ref poseSpeed, now, poseDue ? poseBlend : 0f);
             poseDue = false;
         }
-        posed.Update(now);
         if (!Visual.IsInsideTree()) return;
         var at = Visual.GlobalTransform;
         posed.Place(at.Origin, at.Basis.Column0.Length());
@@ -98,6 +97,6 @@ public sealed partial class Mount
         internal Mount Of;
         public override void _Ready() => ProcessPriority = 500;
         public override void _Process(double delta) { AnimClock.Tick(delta); Of.Follow(); }
-        public override void _Notification(int what) { if (what == NotificationPredelete) Of?.posed?.Rest(); }
+        public override void _Notification(int what) { if (what == NotificationPredelete) Of?.posed?.Leave(); }
     }
 }

@@ -247,7 +247,7 @@ public sealed partial class RemotePoses : Node
     bool ReadClip(AnimBake bake, string dir, int id, string key)
     {
         string stem = key.StartsWith("cast_", StringComparison.Ordinal) ? key[5..] : key;
-        try { bake.AddClip(id, packs.Read(ModelBuilder.ModelArchive, BodySequences.Entry(dir, stem)), stem, fill: true); }
+        try { bake.AddClip(id, packs.Read(ModelBuilder.ModelArchive, BodySequences.Entry(dir, stem)), stem); }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or KeyNotFoundException) { EngineCalls.WarnOnce("pc clip " + dir + key, $"native poses: {dir}/{stem}: {e.Message}"); }
         System.Threading.Interlocked.Increment(ref ClipsRead);
         return bake.TryClip(id, out _);
@@ -323,6 +323,8 @@ public sealed partial class RemotePoses : Node
         internal Look.FaceTexture Face;
         internal Body Body;
         internal BakedPlayer Player;
+        /// <summary>How the clips stood when the player went back to its skeleton, for the next time it is posed.</summary>
+        internal (AnimBake Of, NativePoses.Pose[] Poses) Left;
         internal readonly List<Saved> Saved = new();
         // each mesh's skeleton path as it was before its first swap (read once: the getter makes a NodePath a time)
         internal readonly Dictionary<MeshInstance3D, NodePath> SkelPaths = new();
@@ -396,7 +398,7 @@ public sealed partial class RemotePoses : Node
         s.Gone = true;
         slots.Remove(s);
         byVisual.Remove(s.Visual.GetInstanceId());
-        if (s.Player != null) { BakedPlayer.Unbind(s.Skel); ReleaseRefs(s); s.Player = null; BoostMaterials.Swapped(s.Visual); }
+        if (s.Player != null) { BakedPlayer.Unbind(s.Skel); ReleaseRefs(s); s.Player.Leave(); s.Player = null; BoostMaterials.Swapped(s.Visual); }
     }
 
     /// <summary>The player whose body <paramref name="n"/> is or is under goes back to the skeleton (an effect is about to
@@ -477,7 +479,6 @@ public sealed partial class RemotePoses : Node
             s.MirrorDue = false;
             if (!MirrorNow(s, now, fade)) { Unbake(s); return; }
         }
-        s.Player.Update(now);
         var at = s.Visual.GlobalTransform;
         s.Player.Place(at.Origin, at.Basis.Column0.Length());
         if (s.Skel.GetChildCount() != s.SkelChildren && !ScanAttachments(s)) { Unbake(s); return; }
@@ -556,7 +557,7 @@ public sealed partial class RemotePoses : Node
         if (pending) { ItemsWaited++; s.RetryAt = now + 0.05; return false; }
         if (plan.Count == 0) { s.RetryAt = now + 5; return false; }
         Lap(1, ref tl);
-        // every material each mesh draws has a baked form
+        // every material each mesh draws has a posed form
         foreach (var (mi, _, _) in plan)
         {
             if (mi.MaterialOverride != null && !OwnFormOk(body, mi.MaterialOverride)) { Refuse("override material"); s.RetryAt = now + 5; return false; }
@@ -597,7 +598,7 @@ public sealed partial class RemotePoses : Node
             rids[j] = mi.GetInstance();
             parts[j] = new BakedPlayer.Part(mi, place.CodeAt(from), c.Box);
         }
-        BoostMaterials.Swapped(s.Visual);   // a colour boost writes the baked copies now
+        BoostMaterials.Swapped(s.Visual);   // a colour boost writes the posed copies now
         Lap(4, ref tl);
         var p = s.Pc.Anim;
         p.RemoveAnimationLibrary(DefaultLib);
@@ -608,6 +609,7 @@ public sealed partial class RemotePoses : Node
         s.Player.Bind(s.Skel);
         s.Body = body;
         Lap(6, ref tl);
+        if (s.Left.Of == body.Bake) s.Player.Stand(s.Left.Poses);
         s.SeenSpeed = p.GetPlayingSpeed();
         if (!MirrorNow(s, AnimClock.Now, 0f)) { Unbake(s); return false; }
         Lap(7, ref tl);
@@ -674,9 +676,9 @@ public sealed partial class RemotePoses : Node
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         BakedPlayer.Pose(s.Skel);   // the skeleton at the pose drawn, for what the skeleton route reads before its first process
         s.Face?.Release();
-        // a fade running on the baked materials ends here and is made again on the restored ones
+        // a fade running on the posed materials ends here and is made again on the restored ones
         // the factor from a mesh that holds it: a mesh the fade inherits on, or one hidden at its start (its cast only
-        // taken), holds none, so when no baked mesh does it is read from the player's other meshes (a worn rigid item fading
+        // taken), holds none, so when no posed mesh does it is read from the player's other meshes (a worn rigid item fading
         // with them), and the restore puts it back the same frame; a fade no mesh holds a factor of is put on again at 0
         // (an inherited one draws nothing below 1 alike)
         bool fading = false;
@@ -713,7 +715,9 @@ public sealed partial class RemotePoses : Node
         if (alpha is { } al && al < 1f) NodeFade.Set(s.Visual, al, false);
         s.Face?.Restore();
         ReleaseRefs(s);
-        BoostMaterials.Swapped(s.Visual);   // the baked copies went (freed when no body uses them): a colour boost gathers again
+        BoostMaterials.Swapped(s.Visual);   // the posed copies went (freed when no body uses them): a colour boost gathers again
+        s.Left = (s.Player.Bake, s.Player.Left(AnimClock.Now));
+        s.Player.Leave();
         s.Player = null;
         s.Atts.Clear();
         s.SkelChildren = -1;
@@ -758,7 +762,7 @@ public sealed partial class RemotePoses : Node
                 s.Atts.Add((att, bone));
             }
             else if (c is MeshInstance3D mi && mi.Skin != null && s.Player != null && !BakedPlayer.Owners.TryGetValue(mi, out _))
-                return false;   // a skinned mesh added while baked (a new item): the skeleton route draws it
+                return false;   // a skinned mesh added while posed (a new item): the skeleton route draws it
         }
         return true;
     }

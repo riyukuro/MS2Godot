@@ -52,7 +52,7 @@ public partial class CharacterAlphaSortCheck : Node3D
             var (node, _, _) = CharacterAlphaSort.At(i);
             if (!IsAncestorOf(node) || node.Skin == null || node.CustomAabb.Size != Vector3.Zero) continue;
             var skeletonRid = node.GetSkinReference()?.GetSkeleton() ?? default;
-            if (!skeletonRid.IsValid) { fails.Add($"godot box: {node.Name} has no skin reference"); continue; }
+            if (!skeletonRid.IsValid) { fails.Add($"godot box: {node.Name} has no skin reference (skeleton {node.Skeleton}, parent {node.GetParent()?.Name})"); continue; }
             var surface = RenderingServer.MeshGetSurface(node.Mesh.GetRid(), 0);
             if (!surface.TryGetValue("bone_aabbs", out var v)) { fails.Add($"godot box: {node.Name}'s surface has no bone boxes"); continue; }
             var boneBoxes = v.AsGodotArray();
@@ -161,9 +161,9 @@ public partial class CharacterAlphaSortCheck : Node3D
         GodotSkinBoxes(fails);
 
         // unstarted BakedPlayer (cur == null before Play/Mirror, as when entering a field with baked mount NPCs):
-        // BonePose falls back to the skeleton's pose instead of throwing in BakedPlayer.Frames
+        // BonePose falls back to the skeleton's pose instead of throwing
         var unstartedSkel = skels.First();
-        new BakedPlayer(null, System.Array.Empty<Rid>()).Bind(unstartedSkel);
+        new BakedPlayer(System.Array.Empty<Rid>()).Bind(unstartedSkel);
         camera.Position += new Vector3(1f, 0f, 0f);
         await Frames(1);
         for (int i = 0; i < CharacterAlphaSort.Count; i++)

@@ -10,12 +10,12 @@ using Ms2Godot.Net;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Check (res://tests/remote_bake_weapon.tscn, game data) of another player's weapon on the baked pose route (RemotePoses): a
-/// battle stance change while the player is on the bake re-points the weapon's bone attachment from the sheathed bone to the
-/// hand and back (EquipApplier.WeaponRig.SetState), and the bake must then set the attachment from the new bone, as the
+/// Check (res://tests/remote_bake_weapon.tscn, game data) of another player's weapon on the posed route (RemotePoses): a
+/// battle stance change while the player is on the engine's poses re-points the weapon's bone attachment from the sheathed bone to the
+/// hand and back (EquipApplier.WeaponRig.SetState), and the engine must then set the attachment from the new bone, as the
 /// skeleton route does. The player wears the female knight's starter look with its weapon and flips its stance a few times;
-/// after each flip it is still on the bake for, every bone attachment on its skeleton must sit at the bake's pose of the bone
-/// it names now. Before the fix the bake kept the bones it read at the swap, so a drawn weapon stayed on the back.
+/// after each flip it is still on the engine's poses for, every bone attachment on its skeleton must sit at the engine's pose of the bone
+/// it names now. Before the fix the engine kept the bones it read at the swap, so a drawn weapon stayed on the back.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteBakeWeaponCheck : Node3D
@@ -68,7 +68,7 @@ public partial class RemoteBakeWeaponCheck : Node3D
             if (frame < flipFrame + CheckAfter) return;
             flipFrame = -1;
             bakedFor = 0;
-            // the flip played a clip the bake lacked: the player went back to the skeleton, which rescans; wait for the next swap
+            // the flip played a clip the engine lacked: the player went back to the skeleton, which rescans; wait for the next swap
             if (!s.Baked) return;
             int m = 0;
             foreach (var (att, bone) in before) if (GodotObject.IsInstanceValid(att) && att.BoneName != bone) m++;

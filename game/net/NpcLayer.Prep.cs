@@ -208,7 +208,6 @@ public sealed partial class NpcLayer
             try { set.Clips[seq.Id] = ReadClip(packs, mb.Spec, folder, md, kfm.Root, seq, set.Companion, live); }
             catch (Exception ex) { set.Clips[seq.Id] = null; set.Warnings.Add($"kf {ClipEntry(folder, seq)}: {ex.Message}"); }
         }
-        live?.FillFrom(kfm.ByName("Idle_A")?.Id ?? -1, set.Clips.Keys);
         if (prepDropped || md.Controlled.Count == 0) return set;
         try
         {

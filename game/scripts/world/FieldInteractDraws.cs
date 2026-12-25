@@ -432,7 +432,7 @@ public sealed class FieldInteractDraws
     /// user properties hold "noOutline"; MS2OutlinePreProcessor::PreRenderProcessList (@0x1414d3360, :105-153) then draws the
     /// tagged geometry into the outline mask in that colour and the local player's in black (CollectOutlineTargets, :219-).
     /// Here each drawn part of the entity gets a copy on <see cref="OutlinePass.Layer"/>: opaque static surfaces share flat
-    /// unshaded materials, while surfaces that test alpha, morph, billboard or use baked skinning receive per-surface copies of
+    /// unshaded materials, while surfaces that test alpha, morph, billboard or use palette skinning receive per-surface copies of
     /// <c>res://shaders/outline_mask.gdshader</c> (MS2ForceColorMaterial, ms2forcecolormaterial.cpp:20-41, @0x142776f60) carrying
     /// their alpha-test and vertex-motion parameters. Its shown instances get a mesh at the instance's place under
     /// <see cref="OutlineParent"/>, its FieldProps node or actor a child of each mesh (which follows the node's pose and
@@ -647,12 +647,7 @@ public sealed class FieldInteractDraws
                         bp.TwinAdded(mi.GetInstance(), copy);
                         bakedTwinOwners.AddOrUpdate(copy, bp);
                     }
-                    else
-                    {
-                        CopyInstanceParam(mi, copy, ShaderParam.BakeA);
-                        CopyInstanceParam(mi, copy, ShaderParam.BakeB);
-                        CopyInstanceParam(mi, copy, ShaderParam.BakeT);
-                    }
+                    else CopyInstanceParam(mi, copy, ShaderParam.BakeA);
                 }
                 if (mi.Skin != null && mi.GetNodeOrNull(mi.Skeleton) is Node skel) copy.Skeleton = copy.GetPathTo(skel);
                 copies.Add(copy);
@@ -768,7 +763,7 @@ public sealed class FieldInteractDraws
 
     /// <summary>The outline mask material for one surface (MS2ForceColorMaterial, ms2forcecolormaterial.cpp:20-41): shares
     /// the flat unshaded material for opaque static surfaces, else clones <c>outline_mask.gdshader</c> via
-    /// <see cref="MaterialCopy.Of"/> carrying the surface's alpha-test, UV/alpha-anim, morph, billboard and baked-skin uniforms.</summary>
+    /// <see cref="MaterialCopy.Of"/> carrying the surface's alpha-test, UV/alpha-anim, morph, billboard and posed-form uniforms.</summary>
     static Material OutlineMaterialFor(Material surface, Ink ink, out bool baked)
     {
         baked = false;
@@ -847,8 +842,6 @@ public sealed class FieldInteractDraws
         if (baked)
         {
             CopyParam(src, m, ShaderParam.BakeTex);
-            CopyParam(src, m, ShaderParam.BakeLo);
-            CopyParam(src, m, ShaderParam.BakeSpan);
             CopyParam(src, m, ShaderParam.BakeWidth);
             CopyParam(src, m, ShaderParam.BakeBlockRows);
         }
