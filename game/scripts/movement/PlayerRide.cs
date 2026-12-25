@@ -409,7 +409,7 @@ public sealed partial class Mount
     /// <summary>The companion xml's keys by kf name: under the &lt;ms2&gt; root, the first element of each name, matched
     /// case-sensitively as TinyXML's FirstChildElement does in FUN_1414a90c0 (ms2animationservice.cpp:349-405), the
     /// reader the client installs (NiTextKeyExtraData::MS2SetTextKeyReader); keys without text skipped
-    /// (<see cref="KfCompanionKeys.Parse"/>).</summary>
+    /// (<see cref="KfCompanionKeys.Load"/>).</summary>
     Dictionary<string, List<(double, string)>> XmlKeys()
     {
         string x = KfCompanionKeys.XmlEntry(kfmEntry);
@@ -418,7 +418,7 @@ public sealed partial class Mount
     }
 
     static Dictionary<string, List<(double, string)>> ReadXmlKeys(PackSet packs, string archive, string x) =>
-        packs.Exists(archive, x) ? KfCompanionKeys.Parse(PackXml.Parse(packs.Read(archive, x))) : new(StringComparer.Ordinal);
+        KfCompanionKeys.Load(packs, archive, x) ?? new(StringComparer.Ordinal);
 
     string LoadSequence(string seq)
     {

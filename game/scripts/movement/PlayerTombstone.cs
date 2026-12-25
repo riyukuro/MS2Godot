@@ -185,7 +185,7 @@ public sealed partial class PlayerTombstone : Node3D
     static Dictionary<string, List<(double time, string text)>> Companion(PackSet packs, string archive, string kfmEntry)
     {
         string xml = KfCompanionKeys.XmlEntry(kfmEntry);
-        return packs.Exists(archive, xml) ? KfCompanionKeys.Parse(Ms2.Formats.Text.PackXml.Parse(packs.Read(archive, xml))) : null;
+        return KfCompanionKeys.Load(packs, archive, xml);
     }
 
     /// <summary>
