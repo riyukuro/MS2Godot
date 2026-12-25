@@ -243,7 +243,8 @@ public partial class RemoteEntryCostCheck : Node3D
         long methods0 = System.Runtime.JitInfo.GetCompiledMethodCount(); var jit0 = System.Runtime.JitInfo.GetCompilationTime(); var jitHere0 = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
         SpawnCost.Reset(); SpawnCost.On = true;
         send();   // the packets: the adds start their preps as they are read
-        for (int tail = 0; tail < Settle && frames < 1500; frames++)
+        // 1500 frames are some four seconds on a fast machine: a crowd held to the end (GearHoldMs) is to be seen as that
+        for (int tail = 0; tail < Settle && (frames < 1500 || clock.Elapsed.TotalMilliseconds < 2 * RemoteLayer.GearHoldMs); frames++)
         {
             if (frames > 0) { SpawnCost.Reset(); SpawnCost.On = true; }
             var coreAt = print && shownAt < 0 ? CoreWaits() : default;

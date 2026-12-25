@@ -35,7 +35,8 @@ namespace Ms2Godot.Tests;
 /// - a hold ended by a handler of another dress in the same pass is dressed once;
 /// - a layer freed with a prep running lets it go;
 /// - workers on a slow disk stop no frame: the player waits past a second, the ones in kept gear come meanwhile;
-/// - a player who wears nothing waits for no read: it is shown in the frame of its packet.
+/// - a player who wears nothing waits for no read: it is shown in the frame of its packet;
+/// - the shaders of a fade are compiled only while no player waits for the ones it is drawn with.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteGearPrepCheck : Node3D
@@ -108,9 +109,30 @@ public partial class RemoteGearPrepCheck : Node3D
         return n;
     }
 
+    /// <summary>The forms that may draw later are asked for only once no worker reads what a player waits for, or after
+    /// <see cref="ShaderStore.LaterMostMs"/> where one always does.</summary>
+    async System.Threading.Tasks.Task LaterForms()
+    {
+        int asked = 0;
+        List<(Shader, ulong)> Ask() { System.Threading.Interlocked.Increment(ref asked); return null; }
+        ShaderStore.FirstsBegin();
+        ShaderStore.Later(Ask); ShaderStore.Later(Ask);
+        for (ulong until = Time.GetTicksMsec() + 200; Time.GetTicksMsec() < until;) await Frame();
+        Check(System.Threading.Volatile.Read(ref asked) == 0, $"{asked} forms for later were asked for while a player waited for its own");
+        ShaderStore.FirstsEnd();
+        for (ulong until = Time.GetTicksMsec() + 5000; System.Threading.Volatile.Read(ref asked) < 2 && Time.GetTicksMsec() < until;) await Frame();
+        Check(System.Threading.Volatile.Read(ref asked) == 2, $"{asked} of 2 forms for later were asked for once nobody waited");
+        ShaderStore.FirstsBegin();
+        ShaderStore.Later(Ask);
+        for (ulong until = Time.GetTicksMsec() + (ulong)ShaderStore.LaterMostMs + 2000; System.Threading.Volatile.Read(ref asked) < 3 && Time.GetTicksMsec() < until;) await Frame();
+        ShaderStore.FirstsEnd();
+        Check(System.Threading.Volatile.Read(ref asked) == 3, "a form for later was never asked for while players kept coming");
+    }
+
     async System.Threading.Tasks.Task Run()
     {
         await Frame();
+        await LaterForms();
         // the bodies first (a body's own textures are not gear)
         layer.Tracker.AddUser(new UserAddedEvent(0, User(10, 1, 10, false), false));
         layer._Process(0);

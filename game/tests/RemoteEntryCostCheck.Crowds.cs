@@ -33,7 +33,8 @@ public partial class RemoteEntryCostCheck
         foreach (var count in counts.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             var g = Group(int.Parse(count, ci));
-            await Pass("crowd", g, () => g.ForEach(Send), false, true);
+            await Pass("crowd", g, () => g.ForEach(Send), true, true);
+            GD.Print($"pose cost: {ShaderStore.DrawCount} forms compiled ahead when the {count} players were shown");
             // until every player is on the poses; at most 1500 frames (a player whose gear is refused never settles)
             for (int i = 0; i < 1500 && layer.Poses is { Settled: false }; i++) { Walk(g, i); await Frame(); }
             for (int i = 0; i < 60; i++) { Walk(g, i); await Frame(); }
