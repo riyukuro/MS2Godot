@@ -70,12 +70,30 @@ default mode instead. The GC recorder header names the mode (`latency LowLatency
 ## Compaction under the loading screen
 
 Low latency mode leaves the heap's free gaps where they are, so a long play holds more and more memory: 2 GB more in the
-last hour of a run. In that mode every field load ends with one blocking collection that moves objects (Satori never
+last hour of a run. In that mode a field load can end with one blocking collection that moves objects (Satori never
 moves large objects, 32 KB and up, which have their own regions) while the loading screen still covers the field
 (`gc: compacted under the loading screen of <field> in <ms> ms: ...` in the log). It takes 120 to 260 ms (median 130)
-and stops every thread, but no frame of play is drawn then; the loading screen stays up that much longer on every field
-load.
-`MS2_GC_COMPACT_ON_LOAD=0` turns it off, and the game then keeps Satori's default mode too: low latency mode without the
+and stops every thread, but no frame of play is drawn then; the loading screen stays up that much longer.
+
+It runs when there is something to give back (`Ms2.Ui.LoadMemory`), otherwise the log says `gc: not compacted ...` with
+the numbers:
+
+- at the first load, and always when little RAM is left (less than an eighth of it, or than 2 GB on a machine with more
+  than 16) and on phones and tablets with up to 8 GB;
+- when the heap has grown by a sixteenth of the free RAM (at least 256 MB, at most 512) over the least a collection has
+  left, or the whole process by twice that. The least, not the last: what a collection leaves goes up a little each
+  time (objects that wait for their finalizer), and the level would go up with it.
+
+Twenty map changes between five towns (`game/tests/load_memory.tscn`, one run each, load average 40 to 47 on 32 cores,
+where a collection takes 235 to 610 ms):
+
+| data | collections | mean load ms | most of the heap MB | most of the process MB | most in changes 7 to 12, 15 to 20 MB |
+|---|---|---|---|---|---|
+| GMS2, at every load | 20 | 1392 | 663 | 2710 | 2547, 1739 |
+| GMS2, when needed | 5 | 1151 | 1027 | 3192 | 3048, 2177 |
+| KMS, when needed | 5 | 1407 | 1019 | 3044 | 2695, 2167 |
+
+`MS2_GC_COMPACT_ON_LOAD=always` runs it at every load. `MS2_GC_COMPACT_ON_LOAD=0` turns it off, and the game then keeps Satori's default mode too: low latency mode without the
 compaction is the one that grows.
 
 The stock GC (the fallback, and the mobile builds) runs the same collection under the loading screen. Its full

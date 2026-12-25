@@ -21,6 +21,8 @@ en: The steps of the first setup are shown in the language of your game files.
 ko: \uCC98\uC74C \uC900\uBE44\uD560 \uB54C \uB098\uC624\uB294 \uC9C4\uD589 \uB2E8\uACC4\uAC00 \uAC8C\uC784 \uD30C\uC77C\uC758 \uC5B8\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Rare Korean syllables are no longer blank in bold text.
 ko: \uAD75\uC740 \uAE00\uC528\uC5D0\uC11C \uB4DC\uBB3C\uAC8C \uC4F0\uB294 \uD55C\uAE00 \uAE00\uC790\uAC00 \uBE48\uCE78\uC73C\uB85C \uB098\uC624\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: Most map changes are a little quicker: the memory clean-up behind the loading screen now runs only when it is needed.
+ko: \uB9F5\uC744 \uC62E\uAE38 \uB54C \uB85C\uB529 \uD654\uBA74\uC774 \uB300\uBD80\uBD84 \uC870\uAE08 \uB354 \uBE68\uB9AC \uB05D\uB0A9\uB2C8\uB2E4. \uBA54\uBAA8\uB9AC \uC815\uB9AC\uB294 \uD544\uC694\uD560 \uB54C\uB9CC \uD569\uB2C8\uB2E4.
 
 [2026-12-25.3]
 en: When a trade starts, an open shop, Meret Market or bank window closes.

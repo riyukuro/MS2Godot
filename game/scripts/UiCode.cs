@@ -80,13 +80,26 @@ public static class UiCode
     /// no frame of play is drawn. Off in Satori's default mode (its full collections compact on their own).
     /// On the stock GC (the fallback, and the mobile builds) too: its full collections never move the large object heap, so
     /// the dead tables, buffers and documents of a load leave holes there the heap keeps (about 300 MB committed
-    /// after one warp out of the first town and back); the same collection compacts it. <c>MS2_GC_COMPACT_ON_LOAD=0</c> turns it off.</summary>
+    /// after one warp out of the first town and back); the same collection compacts it. <c>MS2_GC_COMPACT_ON_LOAD=0</c> turns it off,
+    /// and <c>always</c> runs it at every load, not only when memory has grown (<see cref="Ms2.Ui.LoadMemory"/>).</summary>
     public static bool CompactsUnderCover => compactsUnderCover ??= (GcName == "stock"
             || System.Runtime.GCSettings.LatencyMode is System.Runtime.GCLatencyMode.SustainedLowLatency or System.Runtime.GCLatencyMode.LowLatency)
         && System.Environment.GetEnvironmentVariable("MS2_GC_COMPACT_ON_LOAD") != "0";
     static bool? compactsUnderCover;
 
-    /// <summary>The collection of <see cref="CompactsUnderCover"/>, run by the field load under its loading screen. It is an
+    /// <summary>The least memory a <see cref="CompactUnderCover"/> has left (<see cref="Ms2.Ui.LoadMemory.Least"/>).</summary>
+    static Ms2.Ui.LoadMemory.State? compacted;
+
+    static Ms2.Ui.LoadMemory.State MemoryNow()
+    {
+        using var mem = OS.GetMemoryInfo();
+        long Of(string key) => mem.TryGetValue(key, out var v) ? System.Math.Max(0, v.AsInt64()) : 0;
+        return new(System.Math.Max(System.GC.GetTotalMemory(false), System.GC.GetGCMemoryInfo().TotalCommittedBytes), System.Environment.WorkingSet,
+            Of("physical"), Of("available"), OS.HasFeature("mobile"));
+    }
+
+    /// <summary>The collection of <see cref="CompactsUnderCover"/>, run by the field load under its loading screen when memory has
+    /// grown since the last one, or there is little of it (<see cref="Ms2.Ui.LoadMemory"/>). It is an
     /// aggressive one: a forced one decommits nothing itself (0.8 to 0.9 GB over the heap right after it, on average), and
     /// Satori's trimmer then keeps memory committed up to the next full collection's budget (twice the live heap,
     /// SatoriRecycler::GetTrimBudget); an aggressive collection gives every free granule back before the threads restart
@@ -98,12 +111,19 @@ public static class UiCode
     public static void CompactUnderCover(string field)
     {
         if (!CompactsUnderCover) return;
+        var now = MemoryNow();
+        if (!Ms2.Ui.LoadMemory.Collects(now, compacted) && System.Environment.GetEnvironmentVariable("MS2_GC_COMPACT_ON_LOAD") != "always")
+        {
+            GD.Print($"gc: not compacted under the loading screen of {field}: heap {now.Heap >> 20} MB (least {compacted.Value.Heap >> 20}, may grow by {Ms2.Ui.LoadMemory.Room(now) >> 20}), rss {now.Resident >> 20} MB (least {compacted.Value.Resident >> 20})");
+            return;
+        }
         long heldBefore = System.GC.GetTotalMemory(false);
         long rssBefore = System.Environment.WorkingSet;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         System.GC.Collect(2, System.GCCollectionMode.Aggressive, blocking: true, compacting: true);
         double ms = sw.Elapsed.TotalMilliseconds;
         var after = System.GC.GetGCMemoryInfo();
+        compacted = Ms2.Ui.LoadMemory.Least(MemoryNow(), compacted);
         GD.Print($"gc: compacted under the loading screen of {field} in {ms:0.0} ms: managed {heldBefore >> 20} -> {System.GC.GetTotalMemory(false) >> 20} MB, "
             + $"heap {after.HeapSizeBytes >> 20} MB, committed {after.TotalCommittedBytes >> 20} MB, "
             + $"rss {rssBefore >> 20} -> {System.Environment.WorkingSet >> 20} MB, compacted {after.Compacted}");
