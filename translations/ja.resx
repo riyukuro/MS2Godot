@@ -96,9 +96,6 @@
   <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
     <value>この設定を初期値に戻しますか？</value>
   </data>
-  <data name="$s_ms2godot_option_results" xml:space="preserve">
-    <value>検索結果</value>
-  </data>
   <data name="$s_ms2godot_option_no_match" xml:space="preserve">
     <value>見つかりませんでした</value>
   </data>
@@ -182,9 +179,6 @@
   </data>
   <data name="$s_ms2godot_map_locate" xml:space="preserve">
     <value>現在地</value>
-  </data>
-  <data name="$s_ms2godot_map_finds" xml:space="preserve">
-    <value>検索結果</value>
   </data>
   <data name="$s_ms2godot_map_taxi" xml:space="preserve">
     <value>タクシーに乗る</value>
@@ -317,9 +311,6 @@
   </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>今はできません。</value>
-  </data>
-  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
-    <value>このアイテムはロックされています。</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>少々お待ちください。</value>

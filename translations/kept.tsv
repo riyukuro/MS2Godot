@@ -28,7 +28,6 @@ $s_ms2godot_option_in_game	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_option_go_there	de es fr ja pt_BR zh_Hans
 $s_ms2godot_option_keep	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_option_reset_row	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_option_results	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_option_no_match	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_option_one_match	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_option_matches	de es fr ja ko pt_BR zh_Hans
@@ -63,7 +62,6 @@ $s_ms2godot_mail_nothing_inside	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_mail_offer_runs	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_map_show	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_map_locate	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_map_finds	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_map_taxi	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_map_air_taxi	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_map_boss	de es fr ja ko pt_BR zh_Hans
@@ -100,16 +98,10 @@ $s_ms2godot_bag_name	ko zh_Hans
 $s_ms2godot_bag_open	ko zh_Hans
 $s_ms2godot_bag_read	ko zh_Hans
 $s_ms2godot_bag_learn	ko zh_Hans
-$s_ms2godot_bag_no_trade	ko zh_Hans
-$s_ms2godot_bag_no_sell	ko zh_Hans
-$s_ms2godot_bag_no_store	ko zh_Hans
 $s_ms2godot_bag_no_dress	ko zh_Hans
 $s_ms2godot_bag_no_donate	ko zh_Hans
-$s_ms2godot_bag_no_dismantle	ko zh_Hans
-$s_ms2godot_bag_no_lock	ko zh_Hans
 $s_ms2godot_bag_no_register	ko zh_Hans
 $s_ms2godot_bag_no_play	ko zh_Hans
-$s_ms2godot_bag_search	ko zh_Hans
 $s_ms2godot_bag_merets	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_bag_more	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_bag_character	ko zh_Hans
@@ -127,11 +119,9 @@ $s_ms2godot_bag_drop	ko zh_Hans
 $s_ms2godot_bag_keep	ko zh_Hans
 $s_ms2godot_bag_place	ko zh_Hans
 $s_ms2godot_bag_not_now	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_bag_points	ko zh_Hans
 $s_ms2godot_bag_no_points	ko zh_Hans
 $s_ms2godot_bag_reset	ko zh_Hans
 $s_ms2godot_bag_no_reset	ko zh_Hans
-$s_ms2godot_bag_picture	ko zh_Hans
 $s_ms2godot_bag_title	ko zh_Hans
 $s_ms2godot_bag_motto	ko zh_Hans
 $s_ms2godot_bag_portrait	ko zh_Hans
@@ -173,7 +163,6 @@ $s_ms2godot_trade_is_in	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_trade_open_bag	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_party_listed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_not_now	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_shop_locked	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_wait	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_price_changed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_price	de es fr ja ko pt_BR zh_Hans

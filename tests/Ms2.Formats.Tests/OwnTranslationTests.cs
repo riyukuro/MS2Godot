@@ -115,18 +115,21 @@ public class OwnTranslationTests
             ("Hud", "PhoneQuestWindow*.cs", "quest_"),
         })
         {
-            int before = asked.Count;
+            int found = 0;
             foreach (string file in Directory.GetFiles(Path.Combine(ui, folder), files))
             {
                 string code = File.ReadAllText(file);
                 foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(code, @"\b(?:(?<how>Own|With|Amount|Bags|Why)\((?<args>[^()]*)|Word\(""[a-z_]+"", (?<args>""[a-z_]+""))"))
                     foreach (System.Text.RegularExpressions.Match name in System.Text.RegularExpressions.Regex.Matches(call.Groups["args"].Value, "\"(?<name>[a-z_]+)\""))
+                    {
+                        found++;
                         asked.Add("$s_ms2godot_" + (call.Groups["how"].Value == "Bags" ? "bag_" : prefix) + name.Groups["name"].Value);
+                    }
             }
-            Assert.That(asked.Count, Is.GreaterThan(before), files + ": no text found, so nothing is checked");
+            Assert.That(found, Is.GreaterThan(0), files + ": no text found, so nothing is checked");
         }
         Assert.That(asked.Where(k => !GameStrings.OwnFlashText.ContainsKey(k)), Is.Empty);
-        Assert.That(asked, Does.Contain("$s_ms2godot_shop_locked"));
+        Assert.That(asked, Does.Contain("$s_ms2godot_shop_wait"));
     }
 
     static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string path = null) => path;

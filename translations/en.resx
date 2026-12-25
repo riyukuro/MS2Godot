@@ -670,10 +670,6 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Set this option back to its default?</value>
     <comment>The options on a phone, after a finger was held on a row: the question before it goes back to its default.</comment>
   </data>
-  <data name="$s_ms2godot_option_results" xml:space="preserve">
-    <value>Search results</value>
-    <comment>The search of the options: the head of the list of matches before anything is typed.</comment>
-  </data>
   <data name="$s_ms2godot_option_no_match" xml:space="preserve">
     <value>No matches</value>
     <comment>The search of the options: nothing matches.</comment>
@@ -809,10 +805,6 @@ Push a piece of equipment past its enchant cap.</value>
   <data name="$s_ms2godot_map_locate" xml:space="preserve" weblate-flags="max-length:22">
     <value>My location</value>
     <comment>World map for touch: the button that brings the own place into view.</comment>
-  </data>
-  <data name="$s_ms2godot_map_finds" xml:space="preserve">
-    <value>Search results</value>
-    <comment>World map for touch: over what a search found.</comment>
   </data>
   <data name="$s_ms2godot_map_taxi" xml:space="preserve" weblate-flags="max-length:22">
     <value>Take the taxi</value>
@@ -958,32 +950,12 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Learn</value>
     <comment>Bag on a phone: the main button of a chosen item.</comment>
   </data>
-  <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
-    <value>This item cannot be traded.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
-  </data>
-  <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
-    <value>This item cannot be sold.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
-  </data>
-  <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
-    <value>This item cannot be stored.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
-  </data>
   <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
     <value>The mannequin cannot wear this item.</value>
     <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
     <value>This item cannot be donated.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
-  </data>
-  <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
-    <value>This item cannot be dismantled.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
-  </data>
-  <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
-    <value>This item cannot be locked.</value>
     <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
@@ -993,10 +965,6 @@ Push a piece of equipment past its enchant cap.</value>
   <data name="$s_ms2godot_bag_no_play" xml:space="preserve">
     <value>This item cannot be played here.</value>
     <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
-  </data>
-  <data name="$s_ms2godot_bag_search" xml:space="preserve">
-    <value>Enter search terms</value>
-    <comment>Bag on a phone: the empty search field.</comment>
   </data>
   <data name="$s_ms2godot_bag_merets" xml:space="preserve" weblate-flags="max-length:22">
     <value>Merets</value>
@@ -1066,10 +1034,6 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Not possible now</value>
     <comment>Bag on a phone: said on a button that cannot be used now.</comment>
   </data>
-  <data name="$s_ms2godot_bag_points" xml:space="preserve" weblate-flags="max-length:22">
-    <value>Attribute points</value>
-    <comment>Bag on a phone: the character's attribute points.</comment>
-  </data>
   <data name="$s_ms2godot_bag_no_points" xml:space="preserve">
     <value>No attribute points left</value>
     <comment>Bag on a phone: the character's attribute points.</comment>
@@ -1081,10 +1045,6 @@ Push a piece of equipment past its enchant cap.</value>
   <data name="$s_ms2godot_bag_no_reset" xml:space="preserve">
     <value>No attribute points to reset</value>
     <comment>Bag on a phone: the character's attribute points.</comment>
-  </data>
-  <data name="$s_ms2godot_bag_picture" xml:space="preserve" weblate-flags="max-length:22">
-    <value>Take picture</value>
-    <comment>Bag on a phone: the menu behind Character.</comment>
   </data>
   <data name="$s_ms2godot_bag_title" xml:space="preserve" weblate-flags="max-length:22">
     <value>Title</value>
@@ -1249,10 +1209,6 @@ Push a piece of equipment past its enchant cap.</value>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Not possible now.</value>
     <comment>Shop on a phone: why a button is grey when the game gives no reason of its own.</comment>
-  </data>
-  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
-    <value>This item is locked.</value>
-    <comment>Shop on a phone: why a locked item cannot be sold.</comment>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>One moment, please.</value>

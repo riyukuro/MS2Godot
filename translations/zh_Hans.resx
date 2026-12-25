@@ -102,9 +102,6 @@
   <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
     <value>要将此选项恢复为默认设置吗？</value>
   </data>
-  <data name="$s_ms2godot_option_results" xml:space="preserve">
-    <value>搜索结果</value>
-  </data>
   <data name="$s_ms2godot_option_no_match" xml:space="preserve">
     <value>没有匹配项</value>
   </data>
@@ -206,9 +203,6 @@
   </data>
   <data name="$s_ms2godot_map_locate" xml:space="preserve">
     <value>我的位置</value>
-  </data>
-  <data name="$s_ms2godot_map_finds" xml:space="preserve">
-    <value>搜索结果</value>
   </data>
   <data name="$s_ms2godot_map_taxi" xml:space="preserve">
     <value>乘坐出租车</value>
@@ -318,35 +312,17 @@
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>学习</value>
   </data>
-  <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
-    <value>此道具无法交易。</value>
-  </data>
-  <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
-    <value>此道具无法出售。</value>
-  </data>
-  <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
-    <value>此道具无法保管。</value>
-  </data>
   <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
     <value>时装模特无法穿戴此道具。</value>
   </data>
   <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
     <value>此道具无法捐赠。</value>
   </data>
-  <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
-    <value>此道具无法分解。</value>
-  </data>
-  <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
-    <value>此道具无法锁定。</value>
-  </data>
   <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
     <value>此道具无法登记。</value>
   </data>
   <data name="$s_ms2godot_bag_no_play" xml:space="preserve">
     <value>此道具无法在这里演奏。</value>
-  </data>
-  <data name="$s_ms2godot_bag_search" xml:space="preserve">
-    <value>请输入搜索词</value>
   </data>
   <data name="$s_ms2godot_bag_merets" xml:space="preserve">
     <value>蘑菇币</value>
@@ -399,9 +375,6 @@
   <data name="$s_ms2godot_bag_not_now" xml:space="preserve">
     <value>现在无法进行</value>
   </data>
-  <data name="$s_ms2godot_bag_points" xml:space="preserve">
-    <value>属性点</value>
-  </data>
   <data name="$s_ms2godot_bag_no_points" xml:space="preserve">
     <value>没有剩余的属性点</value>
   </data>
@@ -410,9 +383,6 @@
   </data>
   <data name="$s_ms2godot_bag_no_reset" xml:space="preserve">
     <value>没有可初始化的属性点</value>
-  </data>
-  <data name="$s_ms2godot_bag_picture" xml:space="preserve">
-    <value>拍照</value>
   </data>
   <data name="$s_ms2godot_bag_title" xml:space="preserve">
     <value>称号</value>
@@ -536,9 +506,6 @@
   </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>现在无法进行。</value>
-  </data>
-  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
-    <value>此道具已锁定。</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>请稍候。</value>

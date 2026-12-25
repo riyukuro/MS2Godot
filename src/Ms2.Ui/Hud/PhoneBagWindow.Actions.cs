@@ -267,7 +267,7 @@ public sealed partial class PhoneBagWindow
         if (Worn.Defense.Value.Length > 0) Row(PhoneMarkup.Text(Tr(Worn.Defense.Label ?? "")), Worn.Defense.Value, PhoneKit.OnCell, box.W - g);
         if (Worn.Points.Count > 0)
         {
-            Head(Own("points"), Worn.Left is { } left ? left.ToString() : null);
+            Head(Tr("$s_myInfo_remain_statpoint"), Worn.Left is { } left ? left.ToString() : null);
             for (int i = 0; i < Worn.Points.Count; i++)
             {
                 int row = i;
@@ -298,7 +298,7 @@ public sealed partial class PhoneBagWindow
         {
             new("reset points", Word("s_gameoption_input_reset_title", "reset"), Worn.ResetPoints, Worn.CanReset ? null : Own("no_reset")),
         };
-        if (Worn.Has(CharacterPart.Screenshot)) cells.Add(new("take picture", Own("picture"), () => Worn.Tell("onScreenshot")));
+        if (Worn.Has(CharacterPart.Screenshot)) cells.Add(new("take picture", Tr("$s_myInfo_menu_take_photo"), () => Worn.Tell("onScreenshot")));
         cells.Add(new("character more", Own("more"), PageMenu));
         Kit.ButtonRow(a.Parts, "character foot", FootOf(a), cells, M.Small);
     }

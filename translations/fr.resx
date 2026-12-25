@@ -96,9 +96,6 @@
   <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
     <value>Remettre cette option à sa valeur par défaut ?</value>
   </data>
-  <data name="$s_ms2godot_option_results" xml:space="preserve">
-    <value>Résultats de la recherche</value>
-  </data>
   <data name="$s_ms2godot_option_no_match" xml:space="preserve">
     <value>Aucun résultat</value>
   </data>
@@ -182,9 +179,6 @@
   </data>
   <data name="$s_ms2godot_map_locate" xml:space="preserve">
     <value>Ma position</value>
-  </data>
-  <data name="$s_ms2godot_map_finds" xml:space="preserve">
-    <value>Résultats de la recherche</value>
   </data>
   <data name="$s_ms2godot_map_taxi" xml:space="preserve">
     <value>Prendre le taxi</value>
@@ -317,9 +311,6 @@
   </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Impossible pour le moment.</value>
-  </data>
-  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
-    <value>Cet objet est verrouillé.</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Un instant, s'il te plaît.</value>

@@ -43,6 +43,8 @@ public class OwnTextFilesTests
     {
         if (text.FirstOrDefault(c => c != '\n' && char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse) is var odd and not '\0')
             yield return $"has the invisible character U+{(int)odd:X4}";
+        if (text.FirstOrDefault(c => c is not (' ' or '\u00a0' or '\u3000') && char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator) is var space and not '\0')
+            yield return $"has the special space U+{(int)space:X4}, which the fonts may lack";
         if (text.Contains('\\')) yield return "has a backslash; a line break is a real one, not \\n";
         foreach (Match m in tag.Matches(text)) if (!fontTag.IsMatch(m.Value)) yield return $"has the markup {m.Value}; only <font ...> and </font> are read";
         if (Regex.Match(flags, @"max-length:(\d+)") is { Success: true } limit && Letters(text) is var letters && letters > int.Parse(limit.Groups[1].Value, CultureInfo.InvariantCulture))
@@ -108,7 +110,9 @@ public class OwnTextFilesTests
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         int named = 0;
         // read side by side: thousands of files, and only a few name a key
-        var naming = new[] { "src", "game" }.SelectMany(folder => CodeUnder(Path.Combine(Root(), folder))).AsParallel().WithDegreeOfParallelism(8)
+        var naming = new[] { "src", "game" }.SelectMany(folder => CodeUnder(Path.Combine(Root(), folder)))
+            .Where(file => Path.GetFileName(file) is not ("GameStrings.cs" or "OwnDialogText.cs" or "OwnKoreanText.cs" or "OwnChineseText.cs" or "OwnPhoneText.cs"))   // the lists the files were written from
+            .AsParallel().WithDegreeOfParallelism(8)
             .Select(file => (Name: Path.GetFileName(file), Code: File.ReadAllText(file))).Where(f => f.Code.Contains("s_ms2godot_", StringComparison.Ordinal)).ToList();
         foreach (var (name, code) in naming)
             foreach (Match m in Regex.Matches(code, "\"\\$?(s_ms2godot_[a-z0-9_]+)"))
@@ -148,6 +152,7 @@ public class OwnTextFilesTests
     [TestCase("Hallo {0} zwei", "de: $a has 0 line breaks; the English text has 1")]
     [TestCase("Hallo {0}\\nzwei\n", "de: $a has a backslash; a line break is a real one, not \\n")]
     [TestCase("{0}\nHallo\u200b", "de: $a has the invisible character U+200B")]
+    [TestCase("{0}\nHallo\u202f!", "de: $a has the special space U+202F, which the fonts may lack")]
     [TestCase("{0}\nviel zu lang f\u00fcr hier", "de: $a is 25 letters long, and there is room for 16 (a Korean, Japanese or Chinese letter counts as two)")]
     [TestCase("{0}\n\u6211\u4eec\u7684\u6e38\u620f\u754c", null)]
     [TestCase("{0}\n\u6211\u4eec\u7684\u6e38\u620f\u754c\u9762", "de: $a is 18 letters long, and there is room for 16 (a Korean, Japanese or Chinese letter counts as two)")]

@@ -38,7 +38,7 @@ public sealed partial class OptionForm
 
     /// <summary>The line over the matches.</summary>
     public string HitsTitle => HitsText(Query, hits.Count);
-    public string HitsText(string query, int count) => query.Length == 0 ? Read(OwnKey + "results") : count switch
+    public string HitsText(string query, int count) => query.Length == 0 ? Read("$s_meratmarket_search_category") : count switch
     {
         0 => Read(OwnKey + "no_match"),
         1 => Read(OwnKey + "one_match"),
