@@ -1,0 +1,128 @@
+From ad1d0d0773b76f8a6160e4a854d92af1915c0075 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 12:29:09 -0600
+Subject: [PATCH] CommandQueueMT: tell the pump once, not for every command
+
+Every call into the rendering server from another thread put its command into the queue and then told the pump task, which
+takes the lock of the whole worker thread pool. With some thousand calls a frame that is some thousand locks more, on a lock
+that all worker threads share, and one wake-up of the render thread is enough: once it flushes, it goes on until no command
+is left, and it checks that under the lock of the queue.
+
+Now only the command that finds the queue empty tells the pump. Commands that came before the pump was known are told when it
+is set; nobody told it of those before, so they waited for the next one. The new test covers both, with bursts and with
+several threads.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/templates/command_queue_mt.h           |  8 ++-
+ tests/core/templates/test_command_queue.cpp | 68 +++++++++++++++++++++
+ 2 files changed, 75 insertions(+), 1 deletion(-)
+
+diff --git a/core/templates/command_queue_mt.h b/core/templates/command_queue_mt.h
+index 4135855..df2a64c 100644
+--- a/core/templates/command_queue_mt.h
++++ b/core/templates/command_queue_mt.h
+@@ -134,9 +134,12 @@ class CommandQueueMT {
+ 
+ 	template <typename T, bool NeedsSync, typename... Args>
+ 	_FORCE_INLINE_ void _push_internal(MutexLock<BinaryMutex> &p_lock, Args &&...p_args) {
++		// The pump was told when the first waiting command came, and _flush() only ends (under this lock) when none is
++		// left. Telling it again for each further command costs a second lock per call, shared with all worker threads.
++		const bool told = !command_mem.is_empty();
+ 		create_command<T>(std::forward<Args>(p_args)...);
+ 
+-		if (pump_task_id != WorkerThreadPool::INVALID_TASK_ID) {
++		if (!told && pump_task_id != WorkerThreadPool::INVALID_TASK_ID) {
+ 			WorkerThreadPool::get_singleton()->notify_yield_over(pump_task_id);
+ 		}
+ 
+@@ -281,6 +284,9 @@ public:
+ 	void set_pump_task_id(WorkerThreadPool::TaskID p_task_id) {
+ 		MutexLock lock(mutex);
+ 		pump_task_id = p_task_id;
++		if (p_task_id != WorkerThreadPool::INVALID_TASK_ID && !command_mem.is_empty()) {
++			WorkerThreadPool::get_singleton()->notify_yield_over(p_task_id); // Nobody was told of these.
++		}
+ 	}
+ 
+ 	CommandQueueMT() {
+diff --git a/tests/core/templates/test_command_queue.cpp b/tests/core/templates/test_command_queue.cpp
+index f1206ff..2c8ebd2 100644
+--- a/tests/core/templates/test_command_queue.cpp
++++ b/tests/core/templates/test_command_queue.cpp
+@@ -519,4 +519,72 @@ TEST_CASE("[CommandQueue] Test Parameter Passing Semantics") {
+ 	sts.destroy_threads();
+ }
+ 
++class PumpWork {
++public:
++	CommandQueueMT queue;
++	SafeNumeric<uint32_t> done;
++	bool exit = false; // Only the pump reads and writes it.
++
++	void add(uint32_t p_count) { done.add(p_count); }
++	void stop() { exit = true; }
++	void pump() {
++		while (!exit) {
++			WorkerThreadPool::get_singleton()->yield();
++			queue.flush_all();
++		}
++	}
++
++	bool reaches(uint32_t p_count) {
++		for (int i = 0; i < 5000 && done.get() != p_count; i++) {
++			OS::get_singleton()->delay_usec(1000);
++		}
++		return done.get() == p_count;
++	}
++
++	static void run_pump(void *p_self) { static_cast<PumpWork *>(p_self)->pump(); }
++
++	static void push_many(void *p_self) {
++		PumpWork *self = static_cast<PumpWork *>(p_self);
++		for (int i = 0; i < 20000; i++) {
++			if (i % 1000 == 999) {
++				self->queue.push_and_sync(self, &PumpWork::add, 1);
++			} else {
++				self->queue.push(self, &PumpWork::add, 1);
++			}
++		}
++	}
++};
++
++TEST_CASE("[CommandQueue] A pump on the worker pool runs every command without a sync") {
++	PumpWork work;
++	work.queue.push(&work, &PumpWork::add, 1); // Before there is a pump.
++	WorkerThreadPool::TaskID tid = WorkerThreadPool::get_singleton()->add_native_task(&PumpWork::run_pump, &work, true);
++	work.queue.set_pump_task_id(tid);
++	CHECK_MESSAGE(work.reaches(1), "The pump runs what was pushed before it was known.");
++
++	uint32_t expected = 1;
++	bool all = true;
++	for (int i = 0; i < 500 && all; i++) { // The pump goes to sleep and is woken again.
++		const int count = 1 + i % 3;
++		for (int j = 0; j < count; j++) {
++			work.queue.push(&work, &PumpWork::add, 1);
++		}
++		expected += count;
++		all = work.reaches(expected);
++	}
++	CHECK_MESSAGE(all, "Every burst is run without another call.");
++
++	Thread threads[4];
++	for (Thread &thread : threads) {
++		thread.start(&PumpWork::push_many, &work);
++	}
++	for (Thread &thread : threads) {
++		thread.wait_to_finish();
++	}
++	CHECK_MESSAGE(work.reaches(expected + 4 * 20000), "Commands of several threads are all run.");
++
++	work.queue.push(&work, &PumpWork::stop);
++	WorkerThreadPool::get_singleton()->wait_for_task_completion(tid);
++}
++
+ } // namespace TestCommandQueue
+-- 
+2.56.1
+
