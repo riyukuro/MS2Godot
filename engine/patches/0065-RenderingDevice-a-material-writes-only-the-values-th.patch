@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 11:39:08 -0600
-Subject: [PATCH 65/65] RenderingDevice: a material writes only the values that
+Date: Fri, 25 Dec 2026 16:10:03 -0600
+Subject: [PATCH] RenderingDevice: a material writes only the values that
  changed
 
 A changed parameter rebuilt the whole uniform block of its material and
@@ -20,15 +20,15 @@ frame's command order.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- .../storage_rd/material_storage.cpp           | 214 ++++++++++++------
+ .../storage_rd/material_storage.cpp           | 215 ++++++++++++------
  .../renderer_rd/storage_rd/material_storage.h |  11 +
- 2 files changed, 150 insertions(+), 75 deletions(-)
+ 2 files changed, 151 insertions(+), 75 deletions(-)
 
 diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
-index f53eb4d..9cc3677 100644
+index e1f945b..9803679 100644
 --- a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
 +++ b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
-@@ -749,94 +749,129 @@ bool MaterialStorage::ShaderData::blend_mode_uses_blend_alpha(BlendMode p_mode)
+@@ -748,94 +748,129 @@ bool MaterialStorage::ShaderData::blend_mode_uses_blend_alpha(BlendMode p_mode)
  ///////////////////////////////////////////////////////////////////////////
  // MaterialStorage::MaterialData
  
@@ -230,7 +230,15 @@ index f53eb4d..9cc3677 100644
  	if (uses_global_buffer != (global_buffer_E != nullptr)) {
  		if (uses_global_buffer) {
  			global_buffer_E = material_storage->global_shader_uniforms.materials_using_buffer.push_back(self);
-@@ -1208,7 +1243,9 @@ bool MaterialStorage::MaterialData::update_parameters_uniform_set(const HashMap<
+@@ -1194,6 +1229,7 @@ bool MaterialStorage::MaterialData::update_parameters_uniform_set(const HashMap<
+ 		if (ubo_data[p_use_linear_color].size()) {
+ 			uniform_buffer[p_use_linear_color] = RD::get_singleton()->uniform_buffer_create(ubo_data[p_use_linear_color].size());
+ 			memset(ubo_data[p_use_linear_color].ptrw(), 0, ubo_data[p_use_linear_color].size()); //clear
++			ubo_filled_size[p_use_linear_color] = 0; // Every parameter is filled in again, also after a buffer of the same size.
+ 		}
+ 
+ 		//clear previous uniform set
+@@ -1207,7 +1243,9 @@ bool MaterialStorage::MaterialData::update_parameters_uniform_set(const HashMap<
  	//check whether buffer changed
  	if (p_uniform_dirty && ubo_data[p_use_linear_color].size()) {
  		update_uniform_buffer(p_uniforms, p_uniform_offsets, p_parameters, ubo_data[p_use_linear_color].ptrw(), ubo_data[p_use_linear_color].size(), p_use_linear_color);
@@ -241,7 +249,7 @@ index f53eb4d..9cc3677 100644
  	}
  
  	uint32_t tex_uniform_count = 0U;
-@@ -2565,9 +2602,29 @@ void MaterialStorage::_material_uniform_set_erased(void *p_material) {
+@@ -2535,9 +2573,29 @@ void MaterialStorage::_material_uniform_set_erased(void *p_material) {
  	}
  }
  
@@ -271,7 +279,7 @@ index f53eb4d..9cc3677 100644
  	material->texture_dirty = material->texture_dirty || p_texture;
  
  	if (material->update_element.in_list()) {
-@@ -2598,10 +2655,14 @@ void MaterialStorage::_update_queued_materials() {
+@@ -2564,10 +2622,14 @@ void MaterialStorage::_update_queued_materials() {
  		bool uniforms_changed = false;
  
  		if (material->data) {
@@ -286,7 +294,7 @@ index f53eb4d..9cc3677 100644
  
  		if (uniforms_changed) {
  			//some implementations such as 3D renderer cache the material uniform set, so update is required
-@@ -2755,8 +2816,11 @@ void MaterialStorage::material_set_param(RID p_material, const StringName &p_par
+@@ -2721,8 +2783,11 @@ void MaterialStorage::material_set_param(RID p_material, const StringName &p_par
  	}
  
  	if (material->shader && material->shader->data) { //shader is valid
@@ -301,10 +309,10 @@ index f53eb4d..9cc3677 100644
  		_material_queue_update(material, true, true);
  	}
 diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.h b/servers/rendering/renderer_rd/storage_rd/material_storage.h
-index e9f74cf..c7e70bf 100644
+index 82b6a7b..217f0fc 100644
 --- a/servers/rendering/renderer_rd/storage_rd/material_storage.h
 +++ b/servers/rendering/renderer_rd/storage_rd/material_storage.h
-@@ -130,6 +130,14 @@ public:
+@@ -122,6 +122,14 @@ public:
  		uint64_t global_textures_pass = 0;
  		HashMap<StringName, uint64_t> used_global_textures;
  
@@ -319,7 +327,7 @@ index e9f74cf..c7e70bf 100644
  		//internally by update_parameters_uniform_set
  		Vector<uint8_t> ubo_data[2]; // 0: linear buffer; 1: sRGB buffer.
  		RID uniform_buffer[2]; // 0: linear buffer; 1: sRGB buffer.
-@@ -322,6 +330,8 @@ private:
+@@ -314,6 +322,8 @@ private:
  		uint32_t shader_id = 0;
  		bool uniform_dirty = false;
  		bool texture_dirty = false;
@@ -328,7 +336,7 @@ index e9f74cf..c7e70bf 100644
  		HashMap<StringName, Variant> params;
  		int32_t priority = 0;
  		RID next_pass;
-@@ -338,6 +348,7 @@ private:
+@@ -330,6 +340,7 @@ private:
  	MaterialDataRequestFunction material_data_request_func[SHADER_TYPE_MAX];
  	mutable RID_Owner<Material, true> material_owner;
  	Material *get_material(RID p_rid) { return material_owner.get_or_null(p_rid); }
