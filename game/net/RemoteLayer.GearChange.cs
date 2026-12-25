@@ -38,7 +38,7 @@ public sealed partial class RemoteLayer
         var (items, hand) = DressOf(r);
         // the reads of the change before are let go after this one listed them: what both need is read once
         var prep = equip.PrepareChange(r.Visual, items, hand, EquipApplier.InBattleStance(r.Visual));
-        if (held != null) equip.Drop(held.Prep);
+        if (held != null) { equip.Drop(held.Prep); prep?.WaitsSince(held.Prep); }
         if (prep == null && held == null) return false;
         bool wait = prep != null && !equip.Advance(prep, false);
         if (held == null)
@@ -62,7 +62,7 @@ public sealed partial class RemoteLayer
     {
         try
         {
-            foreach (var h in heldGear.Values) if (!GearPrepPaused && (equip.Advance(h.Prep, false) || h.Prep.Ms >= GearHoldMs)) readyGear.Add(h);
+            foreach (var h in heldGear.Values) if (!GearPrepPaused && equip.Advance(h.Prep, false) || h.Prep.Ms >= GearHoldMs) readyGear.Add(h);
             foreach (var h in readyGear)
             {
                 if (DressLater()) break;

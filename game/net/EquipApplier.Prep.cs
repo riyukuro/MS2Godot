@@ -108,9 +108,12 @@ public sealed partial class EquipApplier
         public bool Late;
         /// <summary>How many of <see cref="Models"/> the texture stage or the effects' nif listing has looked at.</summary>
         internal int FxListed;
-        internal readonly long Started = Stopwatch.GetTimestamp();
-        /// <summary>The main thread's time since the prep started.</summary>
-        public double Ms => Stopwatch.GetElapsedTime(Started).TotalMilliseconds;
+        long started = Stopwatch.GetTimestamp();
+        /// <summary>It takes the place of <paramref name="before"/>, a change not worn yet: the player has waited since that one, so
+        /// change upon change cannot hold a body in its old gear for longer than one may.</summary>
+        internal void WaitsSince(GearPrep before) => started = before.started;
+        /// <summary>The time since the prep, or the first of the changes it replaces, started.</summary>
+        public double Ms => Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         public bool Empty => Stage >= 0 && Models.Count == 0 && Morphs.Count == 0;
     }
 

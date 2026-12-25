@@ -23,7 +23,11 @@ public sealed partial class LiveSession
         var dresser = Look.PlayerLook.ApplierOf(player.Visual);
         bool held = ownGearPrep != null;
         var prep = OwnLook() == null ? null : dresser?.PrepareChange(player.Visual, OwnWornWithGear(), OwnHeld(), EquipApplier.InBattleStance(player.Visual));
-        if (held) ownGearDresser.Drop(ownGearPrep);   // after the new one listed what both need
+        if (held)
+        {
+            ownGearDresser.Drop(ownGearPrep);   // after the new one listed what both need
+            if (dresser == ownGearDresser) prep?.WaitsSince(ownGearPrep);
+        }
         (ownGearPrep, ownGearDresser) = (prep, dresser);
         if (prep == null && !held) return false;
         if (force is { } slot && !ownGearForced.Contains(slot)) ownGearForced.Add(slot);
@@ -47,6 +51,10 @@ public sealed partial class LiveSession
         (ownGearPrep, ownGearDresser) = (null, null);
         ownGearForced.Clear();
     }
+
+    /// <summary>An own cast begins: it is made with the gear the player has, its weapon's nodes and effects among it, so a change still
+    /// being read is worn now (another player's cast waits for it: <see cref="RemoteLayer"/>'s GearWaits; the own one was sent).</summary>
+    public void WearForCast() { if (ownGearPrep != null) DressOwnGear(); }
 
     void DressOwnGear()
     {

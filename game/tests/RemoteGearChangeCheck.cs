@@ -17,8 +17,9 @@ namespace Ms2Godot.Tests;
 ///   workers are done, and the change reads no model and decodes no texture on the main thread (the shape before reads them there);
 /// - it draws what the change without the wait draws; a put-off is there with its packet;
 /// - its moves run meanwhile, a cast and what follows it wait and run after the change;
-/// - a second change before the first is drawn ends in the second's look; a player who leaves first is gone;
-/// - the own body follows the same way, its portrait's event with it.
+/// - a second change before the first is drawn ends in the second's look, and change upon change holds no body longer than one may;
+///   a player who leaves first is gone;
+/// - the own body follows the same way, its portrait's event with it, and wears a change still being read when it casts.
 /// MS2_GEAR_CHANGE_NOW=1 runs it without the wait (the shape before): it fails. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteGearChangeCheck : Node3D
@@ -168,6 +169,24 @@ public partial class RemoteGearChangeCheck : Node3D
         await Settle(layer);
         Check(Built(layer, 20, EquipSlot.RH) == b.Id, $"after two changes the player wears {Built(layer, 20, EquipSlot.RH)}, {b.Id} expected");
 
+        // change upon change while nothing is read: each looks for more, but the wait is counted from the first
+        if (!now)
+        {
+            RemoteLayer.GearPrepPaused = true;
+            ulong from = Time.GetTicksMsec();
+            int k = 0, before = Built(layer, 20, EquipSlot.RH);
+            while (Built(layer, 20, EquipSlot.RH) == before && Time.GetTicksMsec() - from < 2 * RemoteLayer.GearHoldMs)
+            {
+                PutOn(layer, 20, Weapon(k % 2 == 0 ? 30 : 60, 7100 + k)); k++;
+                for (ulong next = Time.GetTicksMsec() + 1000; Time.GetTicksMsec() < next;) await Frame();
+            }
+            ulong took = Time.GetTicksMsec() - from;
+            GD.Print($"remote gear change: {k} changes in a row, the first one drawn after {took} ms");
+            Check(took < RemoteLayer.GearHoldMs + 2000, $"{k} changes in a row held the old look for {took} ms");
+            RemoteLayer.GearPrepPaused = false;
+            await Settle(layer);
+        }
+
         // gone before it is drawn
         RemoteLayer.GearPrepPaused = true;
         PutOn(layer, 20, Weapon(50, 7004));
@@ -218,6 +237,19 @@ public partial class RemoteGearChangeCheck : Node3D
             GD.Print($"remote gear change: own {first} -> {w.Id}: main thread {reads} models, look event {changed}");
             Check(Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == w.Id && changed == 1, $"the own body wears {Look.PlayerLook.BuiltItem(pc, EquipSlot.RH)}, {w.Id} expected; {changed} look events, 1 expected");
             Check(reads == 0, $"the own change read {reads} models on the main thread (0 expected)");
+            // a cast while a change is read: worn before the cast's weapon effects are made
+            if (!now)
+            {
+                RemoteLayer.GearPrepPaused = true;
+                var c = Weapon(40, 7006);
+                live.Me.Equips = worn.Where(i => i.Slot != EquipSlot.RH).Append(c).ToList();
+                redress.Invoke(live, new object[] { null });
+                Check(prep.GetValue(live) != null && Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == w.Id, "the second own change is not held");
+                live.WearForCast();
+                Check(prep.GetValue(live) == null && Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == c.Id && changed == 2, $"an own cast is made with {Look.PlayerLook.BuiltItem(pc, EquipSlot.RH)} in the hand, {c.Id} expected");
+                RemoteLayer.GearPrepPaused = false;
+                changed = 1;
+            }
             // taken off: at once
             live.Me.Equips = worn.Where(i => i.Slot != EquipSlot.RH).ToList();
             redress.Invoke(live, new object[] { null });
