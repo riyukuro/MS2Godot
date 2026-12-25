@@ -512,7 +512,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         }
         if (upTo > 0) Drain(upTo);
         // its add held for the gear prep (RemoteLayer.GearPrep) is dressed now
-        if (!npc && heldUsers.TryGetValue(objectId, out var held)) TakeHeld(held);
+        if (!npc) TakeHeldId(objectId);
     }
 
     /// <summary>An npc for the own pc's StateTriggerFollowNpc (<see cref="NpcLayer.FollowPoseOf"/>); null when it is not here.</summary>
@@ -1983,6 +1983,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     void Drain(int budget = 200, double limitMs = 0)
     {
         if (heldUsers.Count > 0) TakeReadyHeld();
+        if (heldRides.Count > 0) TakeReadyRides();
+        if (ownRide != null) AdvanceOwnRide();
         long end = limitMs > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)(limitMs * System.Diagnostics.Stopwatch.Frequency / 1000) : 0;
         // an add whose gear prep is not done is held with its player's events (HoldFor); the rest runs in order
         while (budget-- > 0 && Tracker.Events.TryDequeue(out var ev))

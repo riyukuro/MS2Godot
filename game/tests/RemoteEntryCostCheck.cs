@@ -34,6 +34,8 @@ public partial class RemoteEntryCostCheck : Node3D
     [Export] public bool Crowd;
     /// <summary>A crowd's picture on both routes instead (res://tests/remote_pose_picture.tscn, <see cref="Pictures"/>).</summary>
     [Export] public bool Compare;
+    /// <summary>What a mount costs that a player gets on in view instead (res://tests/remote_ride_on.tscn, <see cref="GetOn"/>).</summary>
+    [Export] public bool Mounts;
     const int Self = 1, Settle = 90;
     /// <summary>A frame over this is listed with what it did.</summary>
     const double LongMs = 25;
@@ -68,10 +70,10 @@ public partial class RemoteEntryCostCheck : Node3D
 
     async System.Threading.Tasks.Task Guarded()
     {
-        try { SetUp(); if (Watch) await Rules(); else if (Crowd) await Crowds(); else if (Compare) await Pictures(); else await Run(); }
+        try { SetUp(); if (Watch) await Rules(); else if (Crowd) await Crowds(); else if (Compare && Mounts) await RidePictures(); else if (Compare) await Pictures(); else if (Mounts) await GetOn(); else await Run(); }
         catch (Exception ex) { fails.Add($"run: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}"); }
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
-        string what = Watch ? "remote entry" : "remote entry cost";
+        string what = Watch ? "remote entry" : Mounts ? "remote ride on" : "remote entry cost";
         GD.Print(fails.Count == 0 ? $"{what}: ALL OK" : $"{what}: {fails.Count} failed");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }

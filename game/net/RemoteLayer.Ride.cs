@@ -37,7 +37,7 @@ public sealed partial class RemoteLayer
         if (r.Mode == 6) { u.NoBoarding = r.Flag; return true; }   // and GetRideOnAction()->m_b28 (:12119-12122)
         switch (Ms2.Ui.OwnRide.ForActor(r, u.Ridee != null))
         {
-            case Ms2.Ui.OwnRide.Step.RideOn: RideOn(u, r.RideOn); break;
+            case Ms2.Ui.OwnRide.Step.RideOn: if (!HoldRide(u, r.RideOn)) RideOn(u, r.RideOn); break;
             case Ms2.Ui.OwnRide.Step.RideOff: RideOff(u, r.RideOff); break;
         }
         return true;
@@ -45,8 +45,7 @@ public sealed partial class RemoteLayer
 
     /// <summary>ResponseRide mode 3 (scenestategame.cpp:12076-12082): the owner's ridee's GetData()->GetPassenger(seat)
     /// m_strRideBone, "" without a ridee or that seat.</summary>
-    public string SeatBone(int ownerId, int seat) =>
-        users.TryGetValue(ownerId, out var u) ? u.Ridee?.Mount?.Data.Passenger(seat)?.RideBone ?? "" : "";
+    public string SeatBone(int ownerId, int seat) => TakeUser(ownerId, out var u) ? u.Ridee?.Mount?.Data.Passenger(seat)?.RideBone ?? "" : "";
 
     /// <summary>
     /// PCBase::vfunc_120 (@0x141676b90): nothing for a null action or with a ridee set; Ridee::FUN_1417043a0 loads the row
@@ -263,7 +262,7 @@ public sealed partial class RemoteLayer
     public (bool IsPc, bool Rides, bool EventBuff) HolderOf(int objectId, int eventBuffType)
     {
         if (users.TryGetValue(objectId, out var u))
-            return (true, u.Ridee != null, u.Buffs?.HasEnabledWithEventBuffType(eventBuffType) == true);
+            return (true, u.Ridee != null || HeldRideOf(objectId) != null, u.Buffs?.HasEnabledWithEventBuffType(eventBuffType) == true);
         if (HeldAdd(objectId) is { } held)
             return (true, held.Ride != null, false);
         if (objectId != 0 && LiveSession.Instance is { } live && objectId == live.SelfObjectId)

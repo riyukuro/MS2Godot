@@ -5,13 +5,13 @@ files itself, what each costs, and what is left to do.
 
 ## The routes
 
-* **Engine.** Npcs, bosses, pets and other players: the engine reads the kf files and poses the bodies
+* **Engine.** Npcs, bosses, pets, mounts and other players: the engine reads the kf files and poses the bodies
   ([below](#the-engines-own-route)). Nothing is baked or stored. `[render] native_npc_poses=false` (`MS2_NATIVE_POSES=0`) and
   `native_player_poses=false` (`MS2_NATIVE_PLAYER_POSES=0`) turn it off.
 
 * **Skeleton.** The kf is sampled at 30 frames a second into a Godot `Animation`, an `AnimationPlayer` poses a `Skeleton3D`,
   the renderer skins the mesh. Every body costs its tracks and bones on the main thread and one skinning dispatch per mesh.
-  Taken by a model with nothing to skin, by a billboard part of any model, by the own player, mounts and props, and by everyone in an engine build without
+  Taken by a model with nothing to skin, by a billboard part of any model, by the own player and props, and by everyone in an engine build without
   the module or on OpenGL (the log says so at the first field).
 * **Bake** (gone; `AnimBake` still samples one for the checks). All frames of all clips of a model were sampled once into a
   texture and the vertex shader read the two frames around the clock (`ms2_bake_skin`). A playing body cost nothing but its
@@ -75,13 +75,25 @@ posed form once. A change of gear is a new list in a new row.
   comes without notice is read by the main thread, about 80 microseconds. No clip puts a player back on the skeleton any more.
 * **The AnimationPlayer stays the clock**, with a copy of the library that has no bone tracks. The bones something hangs on are
   asked for each frame.
-* **Back to the skeleton** go a rider, a player while a hit flash, a dye cycle, a fade that begins, a chaos light or an effect's
+* **Back to the skeleton** go a player while a hit flash, a dye cycle, a fade that begins, a chaos light or an effect's
   texture is on it, and one whose look changes, until the new look is ready.
 * **An engine with the module but without lists a body** draws players by the skeleton and says so in the log.
 * Checked by `tests/remote_pose_picture.tscn`: 30 players in mixed gear held still at three moments of a clip, both routes drawn and compared
   pixel by pixel.
 
-### Its cost
+#### Mounts
+
+A mount is posed like an npc (`PlayerRide.Pose.cs`), the own one and another player's; its rider stays on the poses too and sits on
+the bone the engine gives. `tests/mount_pose.tscn` plays five actions on every mount of the data (363 of 365 models, 315 of 316 in the
+GMS2 data; the others have nothing to skin) on both routes: the largest difference of a bone is 0.085 units. Left out there: a bone whose
+turn or place the playing sequence does not key keeps its last value on the skeleton and has the first key of any sequence in
+the engine. `tests/remote_ride_picture.tscn` compares the pictures.
+
+A mount somebody gets on in view is read by workers (`RemoteLayer.RidePrep.cs`): the ride on, and the records after it, wait the few
+frames until model, textures and the rider's sequences are here. The own mount is read while its summon runs.
+`tests/remote_ride_on.tscn` fails when the main thread reads any of it.
+
+## Its cost
 
 The three routes in turn, five rounds, medians; milliseconds of CPU a frame and thread, 1920x1080, drawn without being shown. The PC
 was full (a load of 100 to 145 on 16 threads), so again: against each other.
@@ -109,7 +121,7 @@ What is left:
 
 * **Players: the skeleton's half.** A player is still dressed onto a skeleton first and moved onto the poses after it, and its clips are
   still made as Godot `Animation`s for the times it goes back. Dressing it straight into the posed form takes both away.
-* **Mounts** like npcs: their models are read the same way; the rider hangs on a bone, which is asked for (`Bone`). **Pets** are npcs.
+* **Pets** are npcs.
 * **Outline and shadow passes** draw the same instances, as with the bake: nothing to add.
 * **Hair and capes** that swing are moved by the game on the skeleton. They need the pose before the swing and their own bones after:
   a body keeps such parts on a small skeleton until the engine does the swing too.

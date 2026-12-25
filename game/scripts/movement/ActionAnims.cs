@@ -708,6 +708,14 @@ public sealed class ActionAnims
     static long prefetchWorkerBytes;
     public const long PrefetchCapBytes = 32L << 20;
 
+    /// <summary>The workers' prefetch while it still has one of <paramref name="seqs"/> to read, else null (main thread).</summary>
+    public Task PrefetchOf(List<string> seqs)
+    {
+        if (prefetchWork is not { IsCompleted: false }) return null;
+        foreach (var seq in seqs) if (prefetched.ContainsKey(seq.ToLowerInvariant())) return prefetchWork;
+        return null;
+    }
+
     /// <summary>
     /// Reads, parses and samples the body's &lt;seq&gt;.kf of each of <paramref name="seqs"/> on a pool thread
     /// (<see cref="ModelBuilder.SampleBones"/>; no engine call), one sequence after another in the order given, so a first

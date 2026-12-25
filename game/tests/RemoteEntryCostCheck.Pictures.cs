@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Ms2Godot.Net;
 
 namespace Ms2Godot.Tests;
 
@@ -48,23 +49,80 @@ public partial class RemoteEntryCostCheck
         {
             foreach (var pc in pcs) { pc.Anim.Play(pc.Anim.AssignedAnimation, 0); pc.Anim.Seek(at[k], true); pc.Anim.Pause(); }
             var (a, b) = await Two(shot == null ? null : $"{shot}-{k}-skeleton.png");
-            var (x, y) = posed[k];
-            int covered = 0, moving = 0, over = 0, worst = 0;
-            for (int i = 0; i < a.Length; i += 3)
-            {
-                if (Far(a, none, i) <= PictureStep && Far(x, none, i) <= PictureStep) continue;
-                covered++;
-                if (Far(a, b, i) > 2 || Far(x, y, i) > 2) { moving++; continue; }
-                int d = Far(a, x, i);
-                worst = Math.Max(worst, d);
-                if (d > PictureStep) over++;
-            }
-            GD.Print($"pose picture: at {at[k]:F1} s {covered} pixels covered, {moving} moving, {over} differ, worst {worst}");
-            Check(covered > 5000, $"at {at[k]:F1} s: only {covered} pixels show the players");
-            Check(moving < covered / 4, $"at {at[k]:F1} s: {moving} of {covered} pixels do not hold still");
-            Check(over <= covered * PictureOver, $"at {at[k]:F1} s: {over} of {covered} pixels differ between the routes");
+            Alike($"at {at[k]:F1} s", none, a, b, posed[k]);
         }
         layer.ProcessMode = ProcessModeEnum.Inherit;
+    }
+
+    /// <summary>The skeleton route's two pictures against the posed route's two: what covers <paramref name="none"/> is the same.</summary>
+    void Alike(string when, byte[] none, byte[] a, byte[] b, (byte[], byte[]) posed)
+    {
+        var (x, y) = posed;
+        int covered = 0, moving = 0, over = 0, worst = 0;
+        for (int i = 0; i < a.Length; i += 3)
+        {
+            if (Far(a, none, i) <= PictureStep && Far(x, none, i) <= PictureStep) continue;
+            covered++;
+            if (Far(a, b, i) > 2 || Far(x, y, i) > 2) { moving++; continue; }
+            int d = Far(a, x, i);
+            worst = Math.Max(worst, d);
+            if (d > PictureStep) over++;
+        }
+        GD.Print($"pose picture: {when} {covered} pixels covered, {moving} moving, {over} differ, worst {worst}");
+        Check(covered > 5000, $"{when}: only {covered} pixels show the players");
+        Check(moving < covered / 4, $"{when}: {moving} of {covered} pixels do not hold still");
+        Check(over <= covered * PictureOver, $"{when}: {over} of {covered} pixels differ between the routes");
+    }
+
+    /// <summary>The same of players on mounts (res://tests/remote_ride_picture.tscn): both on the engine's poses, then both on
+    /// their skeletons, held still standing and running at samples the skeleton's keys have (30 a second). The posed ones are drawn
+    /// at two times in the same pose: what differs between those runs by itself (an effect on the mount) and is left out.</summary>
+    async Task RidePictures()
+    {
+        string shot = System.Environment.GetEnvironmentVariable("MS2_ENTRY_SHOT");
+        layer.PetAdded = _ => { };
+        for (int i = 0; i < 120; i++) await Frame();
+        var (none, _) = await Two();
+        var rows = RideRows(int.TryParse(System.Environment.GetEnvironmentVariable("MS2_POSE_FROM"), out int from) ? from + 20 : 20).TakeLast(20).ToList();
+        var g = new List<Pc>();
+        foreach (var p in Group(rows.Count)) { p.User.Ride = null; p.User.User.Gender = 1; g.Add(new Pc(p.User, null)); }
+        await Pass("riders", g, () => g.ForEach(Send), false, true);
+        var pictures = new List<(byte[], byte[])>[] { new(), new(), new() };
+        var acts = new[] { ("IDLE", 0.7), ("RUN", 0.2), ("RUN", 0.4) };
+        for (int pass = 0; pass < 3; pass++)
+        {
+            int route = pass == 2 ? 1 : 0;
+            Settings.NativeNpcPoses = route == 0;
+            for (int i = 0; pass != 1 && i < g.Count; i++) { layer.OnRide(Off(g[i].User.ObjectId)); layer.OnRide(On(g[i].User.ObjectId, rows[i])); }
+            for (int i = 0; i < 1500 && (layer.HeldRides > 0 || layer.Poses is { Settled: false }); i++) await Frame();
+            for (int i = 0; i < 90; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);   // landed
+            var pcs = g.Select(p => layer.PcOf(p.User.ObjectId)).ToList();
+            int riding = pcs.Count(p => p.Ridee != null), posedMounts = pcs.Count(p => p.Ridee?.Mount.Posed == true);
+            GD.Print($"pose picture: {riding} players ride, {posedMounts} mounts and {layer.Poses?.PosedNow} players on the engine's poses");
+            Check(riding == g.Count, $"{riding} of {g.Count} players ride");
+            if (route == 0) Check(posedMounts == g.Count && layer.Poses?.PosedNow == g.Count, $"{posedMounts} mounts, {layer.Poses?.PosedNow} players of {g.Count} are on the engine's poses");
+            else Check(posedMounts == 0, $"{posedMounts} mounts are posed with the setting off");
+            layer.ProcessMode = ProcessModeEnum.Disabled;
+            if (route == 1) foreach (var pc in pcs) pc.Baked?.Unbake();
+            foreach (var (act, t) in acts)
+            {
+                foreach (var pc in pcs)
+                {
+                    var m = pc.Ridee.Mount;
+                    m.Play(act, true);
+                    m.Anim.Play(m.Anim.AssignedAnimation, 0); m.Anim.Seek(t, true); m.Anim.Pause();
+                    if (route == 0) { m.Begun(m.Current, 0); m.Follow(); }
+                    pc.Anim.Play(pc.Anim.AssignedAnimation, 0); pc.Anim.Seek(t, true); pc.Anim.Pause();
+                    RemoteLayer.TickRide(pc, pc.Visual, pc.Ridee, 0);
+                    if (route == 0) { pc.Baked.MirrorDue = true; pc.Baked.MirrorFade = 0; }
+                }
+                if (route == 0) layer.Poses._Process(0);
+                pictures[pass].Add(await Two(shot == null ? null : $"{shot}-{pictures[pass].Count}-{(pass == 0 ? "posed" : pass == 1 ? "again" : "skeleton")}.png"));
+            }
+            layer.ProcessMode = ProcessModeEnum.Inherit;
+        }
+        Settings.NativeNpcPoses = true;
+        for (int k = 0; k < acts.Length; k++) Alike($"{acts[k].Item1} at {acts[k].Item2} s", none, pictures[2][k].Item1, pictures[2][k].Item2, (pictures[0][k].Item1, pictures[1][k].Item1));
     }
 
     const int PictureStep = 24;

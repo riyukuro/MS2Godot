@@ -271,20 +271,21 @@ public sealed partial class RemotePoses : Node
     const int NoClip = -3;   // Body.LoopOf: the engine reads no such sequence
 
     /// <summary>The skill sequences a player of the body is expected to play (its casts made ready at its spawn,
-    /// RemoteLayer.PrefetchCasts): a worker reads them.</summary>
-    public void Expect(byte gender, List<string> seqs)
+    /// RemoteLayer.PrefetchCasts), or a rider's with no <paramref name="prefix"/>: a worker reads them. Its task, null when
+    /// none of them is new.</summary>
+    public Task Expect(byte gender, List<string> seqs, string prefix = "cast_")
     {
-        if (seqs == null || seqs.Count == 0 || !BodyOf(gender, out var b)) return;
+        if (seqs == null || seqs.Count == 0 || !BodyOf(gender, out var b)) return null;
         List<(int, string)> want = null;
         foreach (var seq in seqs)
         {
             if (string.IsNullOrEmpty(seq)) continue;
-            string key = "cast_" + seq.ToLowerInvariant();
+            string key = prefix + seq.ToLowerInvariant();
             if (!b.Seq.ContainsKey(key)) (want ??= new()).Add((Number(b, key), key));
         }
-        if (want == null) return;
+        if (want == null) return null;
         var made = b.Work;
-        made.ContinueWith(_ =>
+        return made.ContinueWith(_ =>
         {
             if (made.IsCompletedSuccessfully && made.Result is { Refused: null } bake) foreach (var (id, key) in want) ReadClip(bake, b.Dir, id, key);
         }, TaskScheduler.Default);
