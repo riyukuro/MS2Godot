@@ -491,12 +491,14 @@ public partial class SocketWindowDriver : Node
         var size = GetViewport().GetVisibleRect().Size;
         Check(At(0, 0) is { X: >= 0, Y: >= 0 } && At(SocketWindow.Width, SocketWindow.Height) is var end && end.X <= size.X && end.Y <= size.Y, "a part of the window is beyond the screen");
         ISocketController c = Window;
+        // before an item is put in and with the result, the page's help stands in the second list's place
+        bool second = c.List(1).Count > 0 && (c.Board.Moment == SocketMoment.Chosen || c.CurrentTab == SocketWindowState.Swap && c.Board.Moment == SocketMoment.Success);
         for (int list = 0; list < c.ListCount; list++)
         {
             double top = list == 1 ? SocketWindow.SecondY : c.ListCount == 1 ? SocketWindow.TallY : SocketWindow.FirstY;
             int shown = SocketWindow.Columns * (c.ListCount == 1 ? SocketWindow.TallRows : SocketWindow.ShortRows);
             Rect2? kept = null;
-            for (int i = Math.Min(c.List(list).Count, shown); i < shown && (list == 0 || c.List(1).Count > 0); i++)
+            for (int i = Math.Min(c.List(list).Count, shown); i < shown && (list == 0 || second); i++)
             {
                 double x = SocketWindow.ListX + i % SocketWindow.Columns * SocketWindow.SlotStep, y = top + i / SocketWindow.Columns * SocketWindow.SlotStep;
                 var ground = Ink($"list {list} slot {i}", x - 1, y - 1, SocketWindow.SlotSize + 2, SocketWindow.SlotSize + 2, 12);

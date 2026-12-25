@@ -151,6 +151,15 @@ sealed class SocketFilm : IUpgradeFilm
 
     Vector2? RestOf(string symbol, string child, int frame) => pics.TransformAt(symbol, child, frame)?.Origin;
 
+    /// <summary>A part's field. The one that asks for the second item reaches over the red line below it, which a larger text of two lines
+    /// would run into: it ends where that line starts.</summary>
+    PictureText FieldOf(string symbol, NativeSweep.Part part, PictureText field)
+    {
+        if (part.Name != "m_ingredientPutonMsg" || Children(pics, symbol).FirstOrDefault(static p => p.Name == "m_warning") is not { } red) return field;
+        float room = red.Frames[^1].Xf.Origin.Y + pics.Get(symbol + "/m_warning").Texts[0].Rect.Position.Y - part.Frames[^1].Xf.Origin.Y - field.Rect.Position.Y;
+        return room > 0 && room < field.Rect.Size.Y ? field with { Rect = new Rect2(field.Rect.Position, new Vector2(field.Rect.Size.X, room)) } : field;
+    }
+
     void MakeChildren(Page page, DrawLayer under, string symbol, List<LayerTrack> tracks, int side)
     {
         // what lies under the page's own list is that list's ground, which the window draws under the slots
@@ -172,7 +181,7 @@ sealed class SocketFilm : IUpgradeFilm
                     NativeWindowCanvas.DrawPicture(l, pics.Get(path), Vector2.Zero);
                     page.OnlyWithOther.Add(gate);
                     break;
-                case Kind.Words: page.Texts.Add(new Words(side == 0 ? part.Name : part.Name + side, canvas.NewLayer(l), pics.Get(path).Texts[0], pics.Tracks(path))); break;
+                case Kind.Words: page.Texts.Add(new Words(side == 0 ? part.Name : part.Name + side, canvas.NewLayer(l), FieldOf(symbol, part, pics.Get(path).Texts[0]), pics.Tracks(path))); break;
                 case Kind.Burst: page.Bursts.Add(new(l, pics.Sweep(path), path, part.Add)); break;
                 case Kind.Clip:
                     page.InnerRest = part.Frames[Math.Min(ChosenRest, part.Frames.Length - 1)].Xf.Origin;
