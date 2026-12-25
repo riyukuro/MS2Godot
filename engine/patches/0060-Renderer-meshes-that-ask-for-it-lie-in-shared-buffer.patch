@@ -1,0 +1,954 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 07:06:19 -0600
+Subject: [PATCH] Renderer: meshes that ask for it lie in shared buffers
+
+A surface with ARRAY_FLAG_SHARED_BUFFERS (no skeleton, no blend shapes, no LODs) gets a range of a page that holds the
+vertices and indices of many surfaces of its format, instead of four buffers of its own. Draws of such surfaces can then
+differ in nothing but their ranges, which is what the next patch merges. Every reader of the surface's buffers takes the
+start of its range: the vertex arrays, the updates and reads of a region, and the geometry of the path tracer.
+
+The first page of a layout holds 8192 vertices and each further one twice as many, up to 32768, so a scene with a few
+meshes does not pay for a large page. A page without surfaces is freed. New data is queued and copied before the next
+draws.
+
+Only on devices with the new feature SUPPORTS_DRAW_TABLES (Vulkan: indirect calls with many draws and a first instance,
+non-uniform indexing of a variable, partly bound texture array, and limits that hold it); the OS feature "draw_tables"
+says so to a project. Elsewhere the flag has no effect.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../vulkan/rendering_device_driver_vulkan.cpp |  24 +-
+ .../vulkan/rendering_device_driver_vulkan.h   |   1 +
+ .../forward_clustered/render_raytracing.cpp   |  27 +-
+ servers/rendering/renderer_rd/mesh_pool.cpp   | 251 ++++++++++++++++++
+ servers/rendering/renderer_rd/mesh_pool.h     | 142 ++++++++++
+ .../renderer_rd/storage_rd/mesh_storage.cpp   | 153 ++++++++++-
+ .../renderer_rd/storage_rd/mesh_storage.h     |  33 +++
+ .../renderer_rd/storage_rd/utilities.cpp      |   6 +
+ servers/rendering/rendering_device_commons.h  |   2 +
+ servers/rendering/rendering_server_enums.h    |   7 +-
+ 10 files changed, 633 insertions(+), 13 deletions(-)
+ create mode 100644 servers/rendering/renderer_rd/mesh_pool.cpp
+ create mode 100644 servers/rendering/renderer_rd/mesh_pool.h
+
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index ff6be2c..1a0b1f9 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -1549,12 +1549,24 @@ Error RenderingDeviceDriverVulkan::_initialize_device(const LocalVector<VkDevice
+ 		create_info_next = &ray_query_features;
+ 	}
+ 
+-	// Descriptor indexing for the ray tracing shaders' texture arrays. Only chained when a ray tracing extension is in
+-	// use, so other devices get the stock feature chain. VkPhysicalDeviceVulkan12Features is not used here: the chain
++	{
++		// The scene shaders' material tables: every feature must be there, and the limits must hold the declared size
++		// of the unbounded array beside the other textures of a pass. Older drivers report limits of a few hundred.
++		constexpr uint32_t REQUIRED_SAMPLED_IMAGES = 131072;
++		const VkPhysicalDeviceLimits &limits = physical_device_properties.limits;
++		draw_tables_support = descriptor_indexing_capabilities.shader_sampled_image_array_non_uniform_indexing && descriptor_indexing_capabilities.descriptor_binding_partially_bound &&
++				descriptor_indexing_capabilities.descriptor_binding_variable_descriptor_count && descriptor_indexing_capabilities.runtime_descriptor_array &&
++				requested_device_features.multiDrawIndirect && requested_device_features.drawIndirectFirstInstance &&
++				limits.maxPerStageDescriptorSampledImages >= REQUIRED_SAMPLED_IMAGES && limits.maxDescriptorSetSampledImages >= REQUIRED_SAMPLED_IMAGES &&
++				limits.maxPerStageResources >= REQUIRED_SAMPLED_IMAGES + 1024;
++	}
++
++	// Descriptor indexing for the texture arrays of the ray tracing shaders and of the material tables. Only chained when
++	// one of the two can be used, so other devices get the stock feature chain. VkPhysicalDeviceVulkan12Features is not used here: the chain
+ 	// already holds the float16/int8, buffer device address and memory model structs, and the two may not be combined.
+ 	VkPhysicalDeviceDescriptorIndexingFeatures descriptor_indexing_features = {};
+ 	const bool descriptor_indexing_wanted = descriptor_indexing_capabilities.shader_sampled_image_array_non_uniform_indexing || descriptor_indexing_capabilities.descriptor_binding_partially_bound || descriptor_indexing_capabilities.descriptor_binding_variable_descriptor_count || descriptor_indexing_capabilities.runtime_descriptor_array;
+-	if (descriptor_indexing_wanted && (raytracing_capabilities.raytracing_pipeline_support || ray_query_support)) {
++	if (descriptor_indexing_wanted && (raytracing_capabilities.raytracing_pipeline_support || ray_query_support || draw_tables_support)) {
+ 		descriptor_indexing_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
+ 		descriptor_indexing_features.pNext = create_info_next;
+ 		descriptor_indexing_features.shaderSampledImageArrayNonUniformIndexing = descriptor_indexing_capabilities.shader_sampled_image_array_non_uniform_indexing;
+@@ -4556,6 +4568,9 @@ void RenderingDeviceDriverVulkan::_respv_cache_remove(const ShaderInfo *p_shader
+ 	}
+ }
+ 
++// Descriptors declared for an unbounded array; the layout counts them all against the limits of the device.
++static constexpr uint32_t VK_UNBOUNDED_DESCRIPTOR_COUNT = 128000;
++
+ RDD::ShaderID RenderingDeviceDriverVulkan::shader_create_from_container(const Ref<RenderingShaderContainer> &p_shader_container, const Vector<ImmutableSampler> &p_immutable_samplers) {
+ 	ShaderReflection shader_refl = p_shader_container->get_shader_reflection();
+ 	ShaderInfo shader_info;
+@@ -4568,7 +4583,6 @@ RDD::ShaderID RenderingDeviceDriverVulkan::shader_create_from_container(const Re
+ 	}
+ 
+ 	// Set bindings.
+-	static constexpr uint32_t VK_UNBOUNDED_DESCRIPTOR_COUNT = 128000;
+ 	Vector<Vector<VkDescriptorSetLayoutBinding>> vk_set_bindings;
+ 	vk_set_bindings.resize(shader_refl.uniform_sets.size());
+ 	for (uint32_t i = 0; i < shader_refl.uniform_sets.size(); i++) {
+@@ -8098,6 +8112,8 @@ bool RenderingDeviceDriverVulkan::has_feature(Features p_feature) {
+ #endif // defined(WINDOWS_ENABLED)
+ 		case SUPPORTS_GPU_MAPPABLE_BUFFER:
+ 			return device_local_host_visible_host_coherent_memory_support;
++		case SUPPORTS_DRAW_TABLES:
++			return draw_tables_support;
+ 		case SUPPORTS_SHADER_DEVICE_CLOCK:
+ 			return shader_capabilities.shader_device_clock_is_supported;
+ 		case SUPPORTS_VERTEX_PIPELINE_STORES:
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.h b/drivers/vulkan/rendering_device_driver_vulkan.h
+index bfcc162..c9673ed 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.h
++++ b/drivers/vulkan/rendering_device_driver_vulkan.h
+@@ -177,6 +177,7 @@ class RenderingDeviceDriverVulkan : public RenderingDeviceDriver {
+ 	bool ray_query_support = false;
+ 	RaytracingCapabilities raytracing_capabilities;
+ 	DescriptorIndexingCapabilities descriptor_indexing_capabilities;
++	bool draw_tables_support = false; // Many draws in one indirect call that pick their textures by number.
+ 	bool pipeline_cache_control_support = false;
+ 	bool device_fault_support = false;
+ 	bool framebuffer_depth_resolve = false;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+index 02b532b..2a719d3 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
+@@ -213,7 +213,9 @@ static void _copy_deformed_indices(void *p_mesh_surface, uint32_t p_vertex_count
+ 		r_entry.owned_ib_format = format;
+ 	}
+ 	if (r_entry.owned_ib.is_valid()) {
+-		rd->buffer_copy(source, r_entry.owned_ib, 0, 0, index_count * (is_16bit ? 2u : 4u));
++		const MeshPool::Slice *slice = mesh_storage->mesh_surface_get_slice(p_mesh_surface);
++		const uint32_t index_size = is_16bit ? 2u : 4u;
++		rd->buffer_copy(source, r_entry.owned_ib, slice ? slice->index * index_size : 0u, 0, index_count * index_size);
+ 	}
+ }
+ 
+@@ -2776,6 +2778,28 @@ static bool _fill_surface_blas_geometry(
+ 		r_as_geom.geometry.triangles.index_buffer = index_buffer;
+ 		r_as_geom.geometry.triangles.index_count = index_count;
+ 	}
++
++	const MeshPool::Slice *slice = RendererRD::MeshStorage::get_singleton()->mesh_surface_get_slice(p_mesh_surface);
++	if (slice) {
++		// The surface starts inside shared buffers. Buffers of the caller hold it alone, from their start.
++		const MeshPool::Layout &layout = slice->page->layout;
++		if (!p_vertex_buffer_override.is_valid()) {
++			const uint32_t position_offset = layout.position_stride * slice->vertex;
++			const uint32_t normal_offset = slice->page->normal_offset() + layout.normal_stride * slice->vertex - position_offset;
++			geom.vertex_buffer_address += position_offset;
++			geom.normal_byte_offset = geom.normal_byte_offset == RT_OFFSET_NONE ? RT_OFFSET_NONE : normal_offset;
++			geom.tangent_byte_offset = geom.tangent_byte_offset == RT_OFFSET_NONE ? RT_OFFSET_NONE : normal_offset;
++			r_as_geom.geometry.triangles.vertex_offset = position_offset;
++		}
++		if (attribute_buffer.is_valid()) {
++			geom.attribute_buffer_address += layout.attribute_stride * slice->vertex;
++		}
++		if (!p_index_buffer_override.is_valid() && index_count > 0) {
++			const uint32_t index_offset = sizeof(uint16_t) * slice->index;
++			geom.index_buffer_address += index_offset;
++			r_as_geom.geometry.triangles.index_offset = index_offset;
++		}
++	}
+ 	return true;
+ }
+ 
+@@ -3819,6 +3843,7 @@ bool RenderRaytracing::_build_merged_mm_blas(
+ 		LocalVector<RID> &r_dirty_blas_update_list,
+ 		RTSurfaceData *r_surf_data) {
+ 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
++	ERR_FAIL_COND_V_MSG(mesh_storage->mesh_surface_get_slice(p_mesh_surface), false, "Meshes with ARRAY_FLAG_SHARED_BUFFERS cannot be drawn by a MultiMesh in the path tracer.");
+ 
+ 	uint32_t vertex_count = mesh_storage->mesh_surface_get_vertex_count(p_mesh_surface);
+ 	RID index_buffer = mesh_storage->mesh_surface_get_index_buffer(p_mesh_surface, 0);
+diff --git a/servers/rendering/renderer_rd/mesh_pool.cpp b/servers/rendering/renderer_rd/mesh_pool.cpp
+new file mode 100644
+index 0000000..6a4f848
+--- /dev/null
++++ b/servers/rendering/renderer_rd/mesh_pool.cpp
+@@ -0,0 +1,251 @@
++/**************************************************************************/
++/*  mesh_pool.cpp                                                         */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#include "mesh_pool.h"
++
++bool MeshPool::_take(LocalVector<Page::Range> &r_ranges, uint32_t p_count, uint32_t &r_from) {
++	for (uint32_t i = 0; i < r_ranges.size(); i++) {
++		Page::Range &range = r_ranges[i];
++		if (range.count < p_count) {
++			continue;
++		}
++		r_from = range.from;
++		range.from += p_count;
++		range.count -= p_count;
++		if (range.count == 0) {
++			r_ranges.remove_at(i);
++		}
++		return true;
++	}
++	return false;
++}
++
++void MeshPool::_give(LocalVector<Page::Range> &r_ranges, uint32_t p_from, uint32_t p_count) {
++	uint32_t i = 0;
++	while (i < r_ranges.size() && r_ranges[i].from < p_from) {
++		i++;
++	}
++	const bool joins_previous = i > 0 && r_ranges[i - 1].from + r_ranges[i - 1].count == p_from;
++	const bool joins_next = i < r_ranges.size() && p_from + p_count == r_ranges[i].from;
++	if (joins_previous && joins_next) {
++		r_ranges[i - 1].count += p_count + r_ranges[i].count;
++		r_ranges.remove_at(i);
++	} else if (joins_previous) {
++		r_ranges[i - 1].count += p_count;
++	} else if (joins_next) {
++		r_ranges[i].from = p_from;
++		r_ranges[i].count += p_count;
++	} else {
++		Page::Range range;
++		range.from = p_from;
++		range.count = p_count;
++		r_ranges.insert(i, range);
++	}
++}
++
++MeshPool::Page *MeshPool::_create_page(const Layout &p_layout, uint32_t p_vertices) {
++	RD *rd = RD::get_singleton();
++	Page *page = memnew(Page);
++	page->layout = p_layout;
++	page->vertices = p_vertices;
++	const uint32_t indices = p_vertices * INDICES_PER_VERTEX;
++
++	// The normals of a format without tangents are read with four components at a stride of two: see mesh_add_surface.
++	const uint32_t vertex_size = (p_layout.position_stride + p_layout.normal_stride) * p_vertices + sizeof(uint16_t) * 2;
++	page->vertex_buffer = rd->vertex_buffer_create(vertex_size, Vector<uint8_t>(), buffer_bits);
++	rd->set_resource_name(page->vertex_buffer, "Mesh Pool Vertices");
++	if (p_layout.attribute_stride > 0) {
++		page->attribute_buffer = rd->vertex_buffer_create(p_layout.attribute_stride * p_vertices, Vector<uint8_t>(), buffer_bits);
++		rd->set_resource_name(page->attribute_buffer, "Mesh Pool Attributes");
++	}
++	if (p_layout.skin_stride > 0) {
++		page->skin_buffer = rd->vertex_buffer_create(p_layout.skin_stride * p_vertices, Vector<uint8_t>(), buffer_bits);
++		rd->set_resource_name(page->skin_buffer, "Mesh Pool Skin");
++	}
++	page->index_buffer = rd->index_buffer_create(indices, RD::INDEX_BUFFER_FORMAT_UINT16, Vector<uint8_t>(), false, buffer_bits);
++	rd->set_resource_name(page->index_buffer, "Mesh Pool Indices");
++	page->index_array = rd->index_array_create(page->index_buffer, 0, indices);
++
++	Page::Range all;
++	all.count = p_vertices;
++	page->free_vertices.push_back(all);
++	all.count = indices;
++	page->free_indices.push_back(all);
++
++	uint32_t slot = 0;
++	while (slot < pages.size() && pages[slot] != nullptr) {
++		slot++;
++	}
++	if (slot == pages.size()) {
++		pages.push_back(page);
++	} else {
++		pages[slot] = page;
++	}
++	page->id = slot + 1;
++	page_count++;
++	return page;
++}
++
++void MeshPool::_free_page(Page *p_page) {
++	for (uint32_t i = 0; i < uploads.size();) {
++		if (uploads[i].page == p_page) {
++			uploads.remove_at(i);
++		} else {
++			i++;
++		}
++	}
++	RD *rd = RD::get_singleton();
++	// The arrays go with their buffers.
++	rd->free_rid(p_page->vertex_buffer);
++	if (p_page->attribute_buffer.is_valid()) {
++		rd->free_rid(p_page->attribute_buffer);
++	}
++	if (p_page->skin_buffer.is_valid()) {
++		rd->free_rid(p_page->skin_buffer);
++	}
++	rd->free_rid(p_page->index_buffer);
++	pages[p_page->id - 1] = nullptr;
++	page_count--;
++	memdelete(p_page);
++}
++
++void MeshPool::_queue(Page *p_page, RID p_buffer, const Vector<uint8_t> &p_data, uint32_t p_from, uint32_t p_offset, uint32_t p_size) {
++	if (p_size == 0) {
++		return;
++	}
++	Upload upload;
++	upload.page = p_page;
++	upload.buffer = p_buffer;
++	upload.data = p_data;
++	upload.from = p_from;
++	upload.offset = p_offset;
++	upload.size = p_size;
++	uploads.push_back(upload);
++}
++
++bool MeshPool::allocate(const Layout &p_layout, uint32_t p_vertex_count, uint32_t p_index_count, const Vector<uint8_t> &p_vertices, const Vector<uint8_t> &p_attributes, const Vector<uint8_t> &p_skin, const Vector<uint8_t> &p_indices, Slice &r_slice) {
++	if (p_vertex_count == 0 || p_index_count == 0 || p_vertex_count > MAX_VERTICES || p_index_count > MAX_INDICES) {
++		return false;
++	}
++	// An even count keeps the start of each index range on 4 bytes, as the path tracer reads them.
++	const uint32_t index_space = p_index_count + (p_index_count & 1);
++
++	MutexLock lock(mutex);
++	Page *page = nullptr;
++	uint32_t vertex = 0;
++	uint32_t index = 0;
++	uint32_t page_vertices = MIN_PAGE_VERTICES;
++	for (Page *candidate : pages) {
++		if (candidate == nullptr || !(candidate->layout == p_layout)) {
++			continue;
++		}
++		page_vertices = MIN(MAX(page_vertices, candidate->vertices * 2), MAX_PAGE_VERTICES);
++		if (!_take(candidate->free_vertices, p_vertex_count, vertex)) {
++			continue;
++		}
++		if (!_take(candidate->free_indices, index_space, index)) {
++			_give(candidate->free_vertices, vertex, p_vertex_count);
++			continue;
++		}
++		page = candidate;
++		break;
++	}
++	if (page == nullptr) {
++		while (page_vertices < p_vertex_count || page_vertices * INDICES_PER_VERTEX < index_space) {
++			page_vertices *= 2;
++		}
++		page = _create_page(p_layout, page_vertices);
++		_take(page->free_vertices, p_vertex_count, vertex);
++		_take(page->free_indices, index_space, index);
++	}
++	page->used++;
++
++	r_slice.page = page;
++	r_slice.vertex = vertex;
++	r_slice.vertex_count = p_vertex_count;
++	r_slice.index = index;
++	r_slice.index_count = p_index_count;
++
++	const uint32_t positions = p_layout.position_stride * p_vertex_count;
++	_queue(page, page->vertex_buffer, p_vertices, 0, p_layout.position_stride * vertex, positions);
++	_queue(page, page->vertex_buffer, p_vertices, positions, page->normal_offset() + p_layout.normal_stride * vertex, p_layout.normal_stride * p_vertex_count);
++	_queue(page, page->attribute_buffer, p_attributes, 0, p_layout.attribute_stride * vertex, p_layout.attribute_stride * p_vertex_count);
++	_queue(page, page->skin_buffer, p_skin, 0, p_layout.skin_stride * vertex, p_layout.skin_stride * p_vertex_count);
++	_queue(page, page->index_buffer, p_indices, 0, sizeof(uint16_t) * index, sizeof(uint16_t) * p_index_count);
++	upload_count.set();
++	return true;
++}
++
++void MeshPool::free(Slice &r_slice) {
++	if (r_slice.page == nullptr) {
++		return;
++	}
++	MutexLock lock(mutex);
++	Page *page = r_slice.page;
++	_give(page->free_vertices, r_slice.vertex, r_slice.vertex_count);
++	_give(page->free_indices, r_slice.index, r_slice.index_count + (r_slice.index_count & 1));
++	page->used--;
++	if (page->used == 0) {
++		_free_page(page);
++	}
++	r_slice = Slice();
++}
++
++void MeshPool::flush() {
++	if (!upload_count.is_set()) {
++		return;
++	}
++	MutexLock lock(mutex);
++	RD *rd = RD::get_singleton();
++	for (const Upload &upload : uploads) {
++		// Copies of index data have to end on 4 bytes; the range has room for it.
++		if (upload.size % 4 != 0) {
++			Vector<uint8_t> padded;
++			padded.resize_initialized(upload.size + 4 - upload.size % 4);
++			memcpy(padded.ptrw(), upload.data.ptr() + upload.from, upload.size);
++			rd->buffer_update(upload.buffer, upload.offset, padded.size(), padded.ptr());
++		} else {
++			rd->buffer_update(upload.buffer, upload.offset, upload.size, upload.data.ptr() + upload.from);
++		}
++	}
++	uploads.clear();
++	upload_count.clear();
++}
++
++void MeshPool::clear() {
++	MutexLock lock(mutex);
++	for (uint32_t i = 0; i < pages.size(); i++) {
++		if (pages[i] != nullptr) {
++			_free_page(pages[i]);
++		}
++	}
++	pages.clear();
++	uploads.clear();
++}
+diff --git a/servers/rendering/renderer_rd/mesh_pool.h b/servers/rendering/renderer_rd/mesh_pool.h
+new file mode 100644
+index 0000000..8f0ecfb
+--- /dev/null
++++ b/servers/rendering/renderer_rd/mesh_pool.h
+@@ -0,0 +1,142 @@
++/**************************************************************************/
++/*  mesh_pool.h                                                           */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#pragma once
++
++#include "core/os/mutex.h"
++#include "core/templates/local_vector.h"
++#include "servers/rendering/rendering_device.h"
++#include "servers/rendering/rendering_server_enums.h"
++
++// Shared vertex and index buffers for many small surfaces of one format. Surfaces of a page need no buffer binding
++// between them, so their draws can go into one indirect call. A page has the layout of one large surface: all
++// positions, then all normals and tangents, in the vertex buffer; attributes, skin and indices in their own buffers.
++// A surface has the same vertex range in all of them.
++class MeshPool {
++public:
++	// The first page of a layout is small, each further one twice the size of the one before, up to the largest.
++	constexpr static uint32_t MIN_PAGE_VERTICES = 8192;
++	constexpr static uint32_t MAX_PAGE_VERTICES = 32768;
++	constexpr static uint32_t INDICES_PER_VERTEX = 5;
++	constexpr static uint32_t MAX_VERTICES = MAX_PAGE_VERTICES / 2;
++	constexpr static uint32_t MAX_INDICES = MAX_VERTICES * INDICES_PER_VERTEX;
++
++	struct Layout {
++		uint64_t format = 0;
++		RSE::PrimitiveType primitive = RSE::PRIMITIVE_MAX;
++		uint32_t position_stride = 0;
++		uint32_t normal_stride = 0;
++		uint32_t attribute_stride = 0;
++		uint32_t skin_stride = 0;
++
++		bool operator==(const Layout &p_other) const {
++			return format == p_other.format && primitive == p_other.primitive && position_stride == p_other.position_stride && normal_stride == p_other.normal_stride && attribute_stride == p_other.attribute_stride && skin_stride == p_other.skin_stride;
++		}
++	};
++
++	struct Page;
++
++	// The place of one surface. page is null for a surface with buffers of its own.
++	struct Slice {
++		Page *page = nullptr;
++		uint32_t vertex = 0;
++		uint32_t vertex_count = 0;
++		uint32_t index = 0;
++		uint32_t index_count = 0;
++	};
++
++	struct Page {
++		// Never 0 and never used twice at the same time; draws with equal ids can be merged.
++		uint32_t id = 0;
++		Layout layout;
++		uint32_t vertices = 0; // Room for so many, and INDICES_PER_VERTEX times as many indices.
++		RID vertex_buffer;
++		RID attribute_buffer;
++		RID skin_buffer;
++		RID index_buffer; // 16 bit indices, relative to the slice.
++		RID index_array;
++
++		struct Range {
++			uint32_t from = 0;
++			uint32_t count = 0;
++		};
++		LocalVector<Range> free_vertices; // Sorted, no two touch.
++		LocalVector<Range> free_indices;
++		uint32_t used = 0;
++
++		struct Version {
++			uint64_t input_mask = 0;
++			bool motion_vectors = false;
++			RD::VertexFormatID vertex_format = 0;
++			RID vertex_array;
++		};
++		LocalVector<Version> versions;
++
++		uint32_t normal_offset() const { return layout.position_stride * vertices; }
++	};
++
++	// Buffers of new pages get these bits besides what the format asks for.
++	void set_buffer_bits(BitField<RD::BufferCreationBits> p_bits) { buffer_bits = p_bits; }
++
++	// False when the surface is too large to share a page. Any thread; the data reaches the device with the next flush.
++	bool allocate(const Layout &p_layout, uint32_t p_vertex_count, uint32_t p_index_count, const Vector<uint8_t> &p_vertices, const Vector<uint8_t> &p_attributes, const Vector<uint8_t> &p_skin, const Vector<uint8_t> &p_indices, Slice &r_slice);
++	void free(Slice &r_slice);
++
++	// Render thread, not inside a draw list.
++	void flush();
++	bool has_uploads() const { return upload_count.is_set(); }
++
++	uint32_t get_page_count() const { return page_count; }
++
++	void clear();
++
++private:
++	struct Upload {
++		Page *page = nullptr;
++		RID buffer;
++		Vector<uint8_t> data; // Shared with the caller, not a copy.
++		uint32_t from = 0;
++		uint32_t offset = 0;
++		uint32_t size = 0;
++	};
++
++	Mutex mutex;
++	BitField<RD::BufferCreationBits> buffer_bits = {};
++	LocalVector<Page *> pages; // By id - 1, null where a page was given back.
++	uint32_t page_count = 0;
++	LocalVector<Upload> uploads;
++	SafeFlag upload_count;
++
++	static bool _take(LocalVector<Page::Range> &r_ranges, uint32_t p_count, uint32_t &r_from);
++	static void _give(LocalVector<Page::Range> &r_ranges, uint32_t p_from, uint32_t p_count);
++	Page *_create_page(const Layout &p_layout, uint32_t p_vertices);
++	void _free_page(Page *p_page);
++	void _queue(Page *p_page, RID p_buffer, const Vector<uint8_t> &p_data, uint32_t p_from, uint32_t p_offset, uint32_t p_size);
++};
+diff --git a/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp b/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
+index c1c0ad7..f89f2fc 100644
+--- a/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp
+@@ -46,6 +46,14 @@ MeshStorage *MeshStorage::get_singleton() {
+ MeshStorage::MeshStorage() {
+ 	singleton = this;
+ 
++	mesh_pool_enabled = RD::get_singleton()->has_feature(RD::SUPPORTS_DRAW_TABLES);
++	if (rt_build_inputs_enabled()) {
++		BitField<RD::BufferCreationBits> bits = RD::BUFFER_CREATION_AS_STORAGE_BIT;
++		bits.set_flag(RD::BUFFER_CREATION_DEVICE_ADDRESS_BIT);
++		bits.set_flag(RD::BUFFER_CREATION_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT);
++		mesh_pool.set_buffer_bits(bits);
++	}
++
+ 	default_rd_storage_buffer = RD::get_singleton()->storage_buffer_create(sizeof(uint32_t) * 4);
+ 
+ 	//default rd buffers
+@@ -196,6 +204,8 @@ bool MeshStorage::rt_build_inputs_enabled() {
+ }
+ 
+ MeshStorage::~MeshStorage() {
++	mesh_pool.clear();
++
+ 	//def buffers
+ 	for (int i = 0; i < DEFAULT_RD_BUFFER_MAX; i++) {
+ 		RD::get_singleton()->free_rid(mesh_default_rd_buffers[i]);
+@@ -398,7 +408,9 @@ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::Surfa
+ 		requested_storage_flag.set_flag(RD::BUFFER_CREATION_AS_STORAGE_BIT);
+ 	}
+ 
+-	if (new_surface.vertex_data.size()) {
++	const bool in_pool = _mesh_surface_allocate_slice(s, new_surface);
++
++	if (!in_pool && new_surface.vertex_data.size()) {
+ 		// If we have an uncompressed surface that contains normals, but not tangents, we need to differentiate the array
+ 		// from a compressed array in the shader. To do so, we allow the normal to read 4 components out of the buffer
+ 		// But only give it 2 components per normal. So essentially, each vertex reads the next normal in normal.zw.
+@@ -418,22 +430,22 @@ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::Surfa
+ 		}
+ 	}
+ 
+-	if (new_surface.attribute_data.size()) {
++	if (!in_pool && new_surface.attribute_data.size()) {
+ 		s->attribute_buffer = RD::get_singleton()->vertex_buffer_create(new_surface.attribute_data.size(), new_surface.attribute_data, requested_storage_flag);
+ 		s->attribute_buffer_size = new_surface.attribute_data.size();
+ 	}
+-	if (new_surface.skin_data.size()) {
++	if (!in_pool && new_surface.skin_data.size()) {
+ 		s->skin_buffer = RD::get_singleton()->vertex_buffer_create(new_surface.skin_data.size(), new_surface.skin_data, as_storage_flag);
+ 		s->skin_buffer_size = new_surface.skin_data.size();
+ 	}
+ 
+ 	s->vertex_count = new_surface.vertex_count;
+ 
+-	if (new_surface.format & RSE::ARRAY_FORMAT_BONES) {
++	if ((new_surface.format & RSE::ARRAY_FORMAT_BONES) && !in_pool) {
+ 		mesh->has_bone_weights = true;
+ 	}
+ 
+-	if (new_surface.index_count) {
++	if (!in_pool && new_surface.index_count) {
+ 		bool is_index_16 = new_surface.vertex_count <= 65536 && new_surface.vertex_count > 0;
+ 
+ 		s->index_buffer = RD::get_singleton()->index_buffer_create(new_surface.index_count, is_index_16 ? RD::INDEX_BUFFER_FORMAT_UINT16 : RD::INDEX_BUFFER_FORMAT_UINT32, new_surface.index_data, false, requested_storage_flag);
+@@ -470,7 +482,7 @@ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::Surfa
+ 		s->blend_shape_buffer_size = new_surface.blend_shape_data.size();
+ 	}
+ 
+-	if (use_as_storage) {
++	if (use_as_storage && !in_pool) {
+ 		Vector<RD::Uniform> uniforms;
+ 		{
+ 			RD::Uniform u;
+@@ -540,6 +552,19 @@ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::Surfa
+ void MeshStorage::_mesh_surface_clear(Mesh *p_mesh, int p_surface) {
+ 	Mesh::Surface &s = *p_mesh->surfaces[p_surface];
+ 
++	if (s.slice.page) {
++		// The buffers stay with their page; what was made for this surface alone goes.
++		for (uint32_t i = 0; i < s.version_count; i++) {
++			RD::get_singleton()->free_rid(s.versions[i].vertex_array);
++		}
++		RD::get_singleton()->free_rid(s.index_array);
++		mesh_pool.free(s.slice);
++		s.vertex_buffer = RID();
++		s.attribute_buffer = RID();
++		s.skin_buffer = RID();
++		s.index_buffer = RID();
++	}
++
+ 	if (s.vertex_buffer.is_valid()) {
+ 		RD::get_singleton()->free_rid(s.vertex_buffer); // Clears arrays as dependency automatically, including all versions.
+ 	}
+@@ -601,7 +626,23 @@ void MeshStorage::mesh_surface_update_vertex_region(RID p_mesh, int p_surface, i
+ 	uint64_t data_size = p_data.size();
+ 	const uint8_t *r = p_data.ptr();
+ 
+-	RD::get_singleton()->buffer_update(mesh->surfaces[p_surface]->vertex_buffer, p_offset, data_size, r);
++	const MeshPool::Slice &slice = mesh->surfaces[p_surface]->slice;
++	if (slice.page) {
++		// The positions and the rest of a surface lie in two places of the page.
++		mesh_pool.flush();
++		const MeshPool::Layout &layout = slice.page->layout;
++		const uint64_t split = uint64_t(layout.position_stride) * slice.vertex_count;
++		ERR_FAIL_COND(p_offset + data_size > split + uint64_t(layout.normal_stride) * slice.vertex_count);
++		const uint64_t in_positions = uint64_t(p_offset) < split ? MIN(data_size, split - p_offset) : 0;
++		if (in_positions > 0) {
++			RD::get_singleton()->buffer_update(slice.page->vertex_buffer, layout.position_stride * slice.vertex + p_offset, in_positions, r);
++		}
++		if (in_positions < data_size) {
++			RD::get_singleton()->buffer_update(slice.page->vertex_buffer, slice.page->normal_offset() + layout.normal_stride * slice.vertex + (p_offset + in_positions - split), data_size - in_positions, r + in_positions);
++		}
++	} else {
++		RD::get_singleton()->buffer_update(mesh->surfaces[p_surface]->vertex_buffer, p_offset, data_size, r);
++	}
+ 
+ 	// Invalidate RT cache for this surface.
+ 	mesh->surfaces[p_surface]->rt_invalidation_counter = _next_rt_invalidation_counter();
+@@ -617,6 +658,12 @@ void MeshStorage::mesh_surface_update_attribute_region(RID p_mesh, int p_surface
+ 	uint64_t data_size = p_data.size();
+ 	const uint8_t *r = p_data.ptr();
+ 
++	const MeshPool::Slice &slice = mesh->surfaces[p_surface]->slice;
++	if (slice.page) {
++		mesh_pool.flush();
++		ERR_FAIL_COND(p_offset + data_size > uint64_t(slice.page->layout.attribute_stride) * slice.vertex_count);
++		p_offset += slice.page->layout.attribute_stride * slice.vertex;
++	}
+ 	RD::get_singleton()->buffer_update(mesh->surfaces[p_surface]->attribute_buffer, p_offset, data_size, r);
+ 
+ 	// Invalidate RT cache for this surface (attributes include UVs).
+@@ -633,6 +680,12 @@ void MeshStorage::mesh_surface_update_skin_region(RID p_mesh, int p_surface, int
+ 	uint64_t data_size = p_data.size();
+ 	const uint8_t *r = p_data.ptr();
+ 
++	const MeshPool::Slice &slice = mesh->surfaces[p_surface]->slice;
++	if (slice.page) {
++		mesh_pool.flush();
++		ERR_FAIL_COND(p_offset + data_size > uint64_t(slice.page->layout.skin_stride) * slice.vertex_count);
++		p_offset += slice.page->layout.skin_stride * slice.vertex;
++	}
+ 	RD::get_singleton()->buffer_update(mesh->surfaces[p_surface]->skin_buffer, p_offset, data_size, r);
+ 
+ 	// Invalidate RT cache for this surface (skinned meshes need BLAS rebuild).
+@@ -649,6 +702,12 @@ void RendererRD::MeshStorage::mesh_surface_update_index_region(RID p_mesh, int p
+ 	uint64_t data_size = p_data.size();
+ 	const uint8_t *r = p_data.ptr();
+ 
++	const MeshPool::Slice &slice = mesh->surfaces[p_surface]->slice;
++	if (slice.page) {
++		mesh_pool.flush();
++		ERR_FAIL_COND(p_offset + data_size > uint64_t(sizeof(uint16_t)) * slice.index_count);
++		p_offset += sizeof(uint16_t) * slice.index;
++	}
+ 	RD::get_singleton()->buffer_update(mesh->surfaces[p_surface]->index_buffer, p_offset, data_size, r);
+ 
+ 	// Invalidate RT cache for this surface.
+@@ -710,6 +769,31 @@ RenderingServerTypes::SurfaceData MeshStorage::mesh_get_surface(RID p_mesh, int
+ 
+ 	RenderingServerTypes::SurfaceData sd;
+ 	sd.format = s.format;
++	if (s.slice.page) {
++		RD *rd = RD::get_singleton();
++		const MeshPool::Page &page = *s.slice.page;
++		const MeshPool::Layout &layout = page.layout;
++		mesh_pool.flush();
++		sd.vertex_data = rd->buffer_get_data(page.vertex_buffer, layout.position_stride * s.slice.vertex, layout.position_stride * s.vertex_count);
++		if (layout.normal_stride > 0) {
++			sd.vertex_data.append_array(rd->buffer_get_data(page.vertex_buffer, page.normal_offset() + layout.normal_stride * s.slice.vertex, layout.normal_stride * s.vertex_count));
++		}
++		if (layout.attribute_stride > 0) {
++			sd.attribute_data = rd->buffer_get_data(page.attribute_buffer, layout.attribute_stride * s.slice.vertex, layout.attribute_stride * s.vertex_count);
++		}
++		if (layout.skin_stride > 0) {
++			sd.skin_data = rd->buffer_get_data(page.skin_buffer, layout.skin_stride * s.slice.vertex, layout.skin_stride * s.vertex_count);
++		}
++		sd.vertex_count = s.vertex_count;
++		sd.index_count = s.index_count;
++		sd.primitive = s.primitive;
++		sd.index_data = rd->buffer_get_data(page.index_buffer, sizeof(uint16_t) * s.slice.index, sizeof(uint16_t) * s.index_count);
++		sd.aabb = s.aabb;
++		sd.uv_scale = s.uv_scale;
++		sd.bone_aabbs = s.bone_aabbs;
++		sd.mesh_to_skeleton_xform = s.mesh_to_skeleton_xform;
++		return sd;
++	}
+ 	if (s.vertex_buffer.is_valid()) {
+ 		sd.vertex_data = RD::get_singleton()->buffer_get_data(s.vertex_buffer);
+ 		// When using an uncompressed buffer with normals, but without tangents, we have to trim the padding.
+@@ -1524,7 +1608,57 @@ RD::VertexFormatID MeshStorage::_mesh_surface_generate_vertex_format(uint64_t p_
+ 	return RD::get_singleton()->vertex_format_create(attributes);
+ }
+ 
++bool MeshStorage::_mesh_surface_allocate_slice(Mesh::Surface *s, const RenderingServerTypes::SurfaceData &p_surface) {
++	const uint64_t own_buffers = RSE::ARRAY_FLAG_USE_2D_VERTICES | RSE::ARRAY_FLAG_USE_DYNAMIC_UPDATE | RSE::ARRAY_FLAG_USES_EMPTY_VERTEX_ARRAY | RSE::ARRAY_FLAG_USE_STORAGE_BUFFER;
++	if (!mesh_pool_enabled || !(p_surface.format & RSE::ARRAY_FLAG_SHARED_BUFFERS) || (p_surface.format & own_buffers) || p_surface.primitive != RSE::PRIMITIVE_TRIANGLES ||
++			p_surface.vertex_count == 0 || p_surface.blend_shape_data.size() || p_surface.lods.size()) {
++		return false;
++	}
++
++	MeshPool::Layout layout;
++	layout.format = p_surface.format;
++	layout.primitive = p_surface.primitive;
++	layout.position_stride = p_surface.format & RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES ? sizeof(uint16_t) * 4 : sizeof(float) * 3;
++	layout.normal_stride = p_surface.vertex_data.size() / p_surface.vertex_count - layout.position_stride;
++	layout.attribute_stride = p_surface.attribute_data.size() / p_surface.vertex_count;
++	layout.skin_stride = p_surface.skin_data.size() / p_surface.vertex_count;
++	if (!mesh_pool.allocate(layout, p_surface.vertex_count, p_surface.index_count, p_surface.vertex_data, p_surface.attribute_data, p_surface.skin_data, p_surface.index_data, s->slice)) {
++		return false;
++	}
++
++	const MeshPool::Page &page = *s->slice.page;
++	s->vertex_buffer = page.vertex_buffer;
++	s->vertex_buffer_size = p_surface.vertex_data.size();
++	s->attribute_buffer = page.attribute_buffer;
++	s->attribute_buffer_size = p_surface.attribute_data.size();
++	s->skin_buffer = page.skin_buffer;
++	s->skin_buffer_size = p_surface.skin_data.size();
++	s->index_buffer = page.index_buffer;
++	s->index_buffer_size = p_surface.index_data.size();
++	s->index_count = p_surface.index_count;
++	s->index_array = RD::get_singleton()->index_array_create(page.index_buffer, s->slice.index, s->index_count);
++	return true;
++}
++
++void MeshStorage::_mesh_pool_generate_version(MeshPool::Page::Version &r_version, const MeshPool::Page *p_page, uint64_t p_input_mask, bool p_input_motion_vectors) {
++	// A page is laid out as one surface with the vertices of all its slices.
++	Mesh::Surface whole;
++	whole.format = p_page->layout.format;
++	whole.primitive = p_page->layout.primitive;
++	whole.vertex_count = p_page->vertices;
++	whole.vertex_buffer = p_page->vertex_buffer;
++	whole.attribute_buffer = p_page->attribute_buffer;
++	whole.skin_buffer = p_page->skin_buffer;
++	Mesh::Surface::Version version;
++	_mesh_surface_generate_version_for_input_mask(version, &whole, p_input_mask, p_input_motion_vectors, false);
++	r_version.input_mask = p_input_mask;
++	r_version.motion_vectors = p_input_motion_vectors;
++	r_version.vertex_format = version.vertex_format;
++	r_version.vertex_array = version.vertex_array;
++}
++
+ void MeshStorage::_mesh_surface_generate_version_for_input_mask(Mesh::Surface::Version &v, Mesh::Surface *s, uint64_t p_input_mask, bool p_input_motion_vectors, bool p_point_size_emulated, MeshInstance::Surface *mis, uint32_t p_current_buffer, uint32_t p_previous_buffer) {
++	const MeshPool::Slice &slice = s->slice; // A mesh instance has no buffers of a slice: see mesh_needs_instance.
+ 	uint32_t position_stride = 0;
+ 	v.vertex_format = _mesh_surface_generate_vertex_format(s->format, p_input_mask, mis != nullptr, p_input_motion_vectors, p_point_size_emulated, position_stride);
+ 
+@@ -1544,6 +1678,9 @@ void MeshStorage::_mesh_surface_generate_version_for_input_mask(Mesh::Surface::V
+ 				case RSE::ARRAY_VERTEX:
+ 				case RSE::ARRAY_NORMAL:
+ 					offset = i == RSE::ARRAY_NORMAL ? position_stride * s->vertex_count : 0;
++					if (slice.page) {
++						offset = i == RSE::ARRAY_NORMAL ? slice.page->normal_offset() + slice.page->layout.normal_stride * slice.vertex : position_stride * slice.vertex;
++					}
+ 					buffer = mis != nullptr ? mis->vertex_buffer[p_current_buffer] : s->vertex_buffer;
+ 					break;
+ 				case RSE::ARRAY_TANGENT:
+@@ -1557,10 +1694,12 @@ void MeshStorage::_mesh_surface_generate_version_for_input_mask(Mesh::Surface::V
+ 				case RSE::ARRAY_CUSTOM2:
+ 				case RSE::ARRAY_CUSTOM3:
+ 					buffer = s->attribute_buffer;
++					offset = slice.page ? slice.page->layout.attribute_stride * slice.vertex : 0;
+ 					break;
+ 				case RSE::ARRAY_BONES:
+ 				case RSE::ARRAY_WEIGHTS:
+ 					buffer = s->skin_buffer;
++					offset = slice.page ? slice.page->layout.skin_stride * slice.vertex : 0;
+ 					break;
+ 			}
+ 		}
+diff --git a/servers/rendering/renderer_rd/storage_rd/mesh_storage.h b/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
+index 89cd528..af1ad31 100644
+--- a/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
++++ b/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
+@@ -30,6 +30,7 @@
+ 
+ #pragma once
+ 
++#include "servers/rendering/renderer_rd/mesh_pool.h"
+ #include "core/templates/local_vector.h"
+ #include "core/templates/rid_owner.h"
+ #include "core/templates/self_list.h"
+@@ -79,6 +80,8 @@ private:
+ 			RSE::PrimitiveType primitive = RSE::PRIMITIVE_POINTS;
+ 			uint64_t format = 0;
+ 
++			MeshPool::Slice slice; // With a page, the buffers below belong to it and are read from the slice on.
++
+ 			uint32_t vertex_count = 0;
+ 			RID vertex_buffer;
+ 			uint32_t vertex_buffer_size = 0;
+@@ -215,6 +218,11 @@ private:
+ 				weight_update_list(this), array_update_list(this) {}
+ 	};
+ 
++	mutable MeshPool mesh_pool;
++	bool mesh_pool_enabled = false;
++	bool _mesh_surface_allocate_slice(Mesh::Surface *s, const RenderingServerTypes::SurfaceData &p_surface);
++	void _mesh_pool_generate_version(MeshPool::Page::Version &r_version, const MeshPool::Page *p_page, uint64_t p_input_mask, bool p_input_motion_vectors);
++
+ 	RD::VertexFormatID _mesh_surface_generate_vertex_format(uint64_t p_surface_format, uint64_t p_input_mask, bool p_instanced_surface, bool p_input_motion_vectors, bool p_point_size_emulated, uint32_t &r_position_stride);
+ 	void _mesh_surface_generate_version_for_input_mask(Mesh::Surface::Version &v, Mesh::Surface *s, uint64_t p_input_mask, bool p_input_motion_vectors, bool p_point_size_emulated, MeshInstance::Surface *mis = nullptr, uint32_t p_current_buffer = 0, uint32_t p_previous_buffer = 0);
+ 	void _mesh_surface_clear(Mesh *p_mesh, int p_surface);
+@@ -493,6 +501,31 @@ public:
+ 		return s->uv_scale;
+ 	}
+ 
++	// The place of a surface in the shared buffers, null when it has its own. Valid as long as the surface.
++	_FORCE_INLINE_ const MeshPool::Slice *mesh_surface_get_slice(void *p_surface) const {
++		const Mesh::Surface *s = reinterpret_cast<Mesh::Surface *>(p_surface);
++		return s->slice.page ? &s->slice : nullptr;
++	}
++
++	void mesh_pool_flush() { mesh_pool.flush(); }
++	uint32_t mesh_pool_get_page_count() const { return mesh_pool.get_page_count(); }
++
++	// As mesh_surface_get_vertex_arrays_and_format, for draws that give the vertex offset of their slice. Render thread.
++	_FORCE_INLINE_ void mesh_pool_get_vertex_arrays_and_format(MeshPool::Page *p_page, uint64_t p_input_mask, bool p_input_motion_vectors, RID &r_vertex_array_rd, RD::VertexFormatID &r_vertex_format) {
++		for (const MeshPool::Page::Version &version : p_page->versions) {
++			if (version.input_mask == p_input_mask && version.motion_vectors == p_input_motion_vectors) {
++				r_vertex_array_rd = version.vertex_array;
++				r_vertex_format = version.vertex_format;
++				return;
++			}
++		}
++		MeshPool::Page::Version version;
++		_mesh_pool_generate_version(version, p_page, p_input_mask, p_input_motion_vectors);
++		p_page->versions.push_back(version);
++		r_vertex_array_rd = version.vertex_array;
++		r_vertex_format = version.vertex_format;
++	}
++
+ 	// Get the vertex buffer RID for raytracing device address access.
+ 	_FORCE_INLINE_ RID mesh_surface_get_vertex_buffer(void *p_surface) {
+ 		Mesh::Surface *s = reinterpret_cast<Mesh::Surface *>(p_surface);
+diff --git a/servers/rendering/renderer_rd/storage_rd/utilities.cpp b/servers/rendering/renderer_rd/storage_rd/utilities.cpp
+index 217f53f..223631a 100644
+--- a/servers/rendering/renderer_rd/storage_rd/utilities.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/utilities.cpp
+@@ -252,6 +252,7 @@ String Utilities::get_captured_timestamp_name(uint32_t p_index) const {
+ void Utilities::update_dirty_resources() {
+ 	MaterialStorage::get_singleton()->_update_global_shader_uniforms(); //must do before materials, so it can queue them for update
+ 	MaterialStorage::get_singleton()->_update_queued_materials();
++	MeshStorage::get_singleton()->mesh_pool_flush();
+ 	MeshStorage::get_singleton()->_update_dirty_multimeshes();
+ 	MeshStorage::get_singleton()->_update_dirty_skeletons();
+ 	TextureStorage::get_singleton()->decal_atlas_redraw_textures();
+@@ -264,6 +265,11 @@ bool Utilities::has_os_feature(const String &p_feature) const {
+ 		return false;
+ 	}
+ 
++	// The scene renderer merges draws: render_mode material_table and ARRAY_FLAG_SHARED_BUFFERS have an effect.
++	if (p_feature == "draw_tables") {
++		return RD::get_singleton()->has_feature(RD::SUPPORTS_DRAW_TABLES);
++	}
++
+ 	if (p_feature == "rgtc" && RD::get_singleton()->texture_is_format_supported_for_usage(RD::DATA_FORMAT_BC5_UNORM_BLOCK, RD::TEXTURE_USAGE_SAMPLING_BIT)) {
+ 		return true;
+ 	}
+diff --git a/servers/rendering/rendering_device_commons.h b/servers/rendering/rendering_device_commons.h
+index 2945086..54ca148 100644
+--- a/servers/rendering/rendering_device_commons.h
++++ b/servers/rendering/rendering_device_commons.h
+@@ -1043,6 +1043,8 @@ public:
+ 		SUPPORTS_SHADER_DEVICE_CLOCK,
+ 		SUPPORTS_VERTEX_PIPELINE_STORES,
+ 		SUPPORTS_RAYTRACING_INVOCATION_REORDER,
++		// Indirect calls with several draws and a first instance, and shaders that pick a texture of an unbounded array per draw.
++		SUPPORTS_DRAW_TABLES,
+ 	};
+ 
+ 	enum SubgroupOperations {
+diff --git a/servers/rendering/rendering_server_enums.h b/servers/rendering/rendering_server_enums.h
+index acf9073..a24236d 100644
+--- a/servers/rendering/rendering_server_enums.h
++++ b/servers/rendering/rendering_server_enums.h
+@@ -197,7 +197,12 @@ enum ArrayFormat : uint64_t {
+ 	// compute shaders. Required to write into them from a compute pipeline through the RIDs
+ 	// returned by `mesh_surface_get_vertex_buffer_rd_rid` and friends.
+ 	ARRAY_FLAG_USE_STORAGE_BUFFER = 1 << (ARRAY_COMPRESS_FLAGS_BASE + 5),
+-	// We leave enough room for up to 4 more compression flags.
++
++	// The surface may share vertex and index buffers with others of its format, which lets the renderer merge their
++	// draws. For meshes without skeleton, blend shapes and LODs whose buffers nobody asks for; ignored where the device
++	// or the renderer has no use for it.
++	ARRAY_FLAG_SHARED_BUFFERS = 1ULL << (ARRAY_COMPRESS_FLAGS_BASE + 6),
++	// We leave enough room for up to 3 more compression flags.
+ 
+ 	ARRAY_FLAG_FORMAT_VERSION_BASE = ARRAY_COMPRESS_FLAGS_BASE + 10,
+ 	ARRAY_FLAG_FORMAT_VERSION_SHIFT = ARRAY_FLAG_FORMAT_VERSION_BASE,
