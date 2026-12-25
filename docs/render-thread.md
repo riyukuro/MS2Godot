@@ -544,6 +544,29 @@ That this was its cause is **unproven**.
 Repro: `engine/repro/busdetails/run.sh <Godot source> <out dir>` runs the source's own list and cleanup under the address
 sanitizer, with an audio thread that is held up for 5 ms in each copy: a heap-use-after-free without the patch, clean with it.
 
+### 16. Shaders compiled ahead hold the frame (patch 0080)
+
+A loading thread that makes a shader and has its pipelines compiled before anything draws them should cost the frame nothing. It
+did, in three ways, each seen in the stacks of the rendering thread during a long frame:
+
+- A thread of the shared worker pool that waits runs other queued tasks meanwhile, and the rendering thread is one of them. While
+  it waited for the small tasks of a frame, or for the next frame, it picked up a shader or pipeline compilation: 30 to 90 ms for
+  a shader, hundreds for a pipeline. The compilations now have two pools of their own, shaders and pipelines, each with half
+  the processors. Two, because a pipeline's task may wait for its shader.
+- The translation of a shader's code (13 to 27 ms) was done under the lock that a frame's materials take for their parameters. The
+  translator has its own lock now, in both renderers.
+- A material's parameters need its compiled shader, so the next frame waited for the shader of every new material, drawn or not.
+  A 3D material that no instance uses now stays queued while its shader is being compiled.
+
+What a frame does draw is waited for as before.
+
+### 17. A freed object's callback reads a released handle (patch 0081)
+
+When a native object is freed, the C# side is told through the handle of its managed instance. The exchange of the strong handle
+for a weak one releases it when the managed instance was already collected, and the callback then failed with `Handle is not
+initialized` (once in some dozens of runs that put many players into view and took them out again). It now looks first, under
+the lock the release takes.
+
 ### Results
 
 `engine/repro/run.sh` on Linux (X11, Vulkan), the official 4.8-rc2 build against the patched build. A run fails when it
