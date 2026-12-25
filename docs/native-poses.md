@@ -81,7 +81,7 @@ posed form once. A change of gear is a new list in a new row.
 * Checked by `tests/remote_pose_picture.tscn`: 30 players in mixed gear held still at three moments of a clip, both routes drawn and compared
   pixel by pixel.
 
-#### Mounts
+### Mounts
 
 A mount is posed like an npc (`PlayerRide.Pose.cs`), the own one and another player's; its rider stays on the poses too and sits on
 the bone the engine gives. `tests/mount_pose.tscn` plays five actions on every mount of the data (363 of 365 models, 315 of 316 in the
@@ -93,7 +93,7 @@ A mount somebody gets on in view is read by workers (`RemoteLayer.RidePrep.cs`):
 frames until model, textures and the rider's sequences are here. The own mount is read while its summon runs.
 `tests/remote_ride_on.tscn` fails when the main thread reads any of it.
 
-## Its cost
+### Its cost
 
 The three routes in turn, five rounds, medians; milliseconds of CPU a frame and thread, 1920x1080, drawn without being shown. The PC
 was full (a load of 100 to 145 on 16 threads), so again: against each other.
