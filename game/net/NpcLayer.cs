@@ -665,7 +665,7 @@ public sealed partial class NpcLayer
         root.AddChild(i.Capsule);
         parent.AddChild(root);
         root.Position = i.Target;
-        Tags?.AddNpc(root, i.Placeholder ? null : i.Visual, row, e.Pet, false, n.MaidUid);
+        if (i.Pending == null) Tags?.AddNpc(root, i.Placeholder ? null : i.Visual, row, e.Pet, false, n.MaidUid);   // a pending body's tag is made with it (BodyArrived): nothing shows it before
         if (i.Pending != null) SetHideReason(i, BodyLoadingHideReason, true);   // root, name tag and shadow until the body comes
         UpdateQuestVisibility(i);
         SetYaw(i, i.TargetYaw);

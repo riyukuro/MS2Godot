@@ -529,7 +529,7 @@ public sealed partial class NpcLayer
         if (i.CorpseEffectId != 0) { StopCorpseEffect(i); StartCorpseEffect(i, row); }
         if (i.PendingRowEffects && !i.Dead) StartRowEffects(i, row);
         i.PendingRowEffects = false;
-        if (Tags != null && model != null) { Tags.AddNpc(i.Root, i.Visual, row, i.PetAdd, i.TamingMax, i.Talk?.MaidUid ?? 0); if (i.Dead) Tags.Died(i.Root); }
+        if (Tags != null) { Tags.AddNpc(i.Root, model != null ? i.Visual : null, row, i.PetAdd, i.TamingMax, i.Talk?.MaidUid ?? 0); if (i.Dead) Tags.Died(i.Root); }
         SetHideReason(i, BodyLoadingHideReason, false);
         if (model != null)
         {
