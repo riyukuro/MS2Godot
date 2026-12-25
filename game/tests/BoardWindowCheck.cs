@@ -129,6 +129,23 @@ public partial class BoardWindowDriver : Node
             Check(most[i] - least[i] > 8, FormattableString.Invariant($"sign {i} is still: its blue stays between {least[i]:0} and {most[i]:0}"));
     }
 
+    /// <summary>The dark band behind the chosen item's three lines reaches below the last one: beside the ring it is darker than the board
+    /// under it.</summary>
+    async Task Band()
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        double Light(double y)
+        {
+            Vector2I from = (Vector2I)At(150, y), to = (Vector2I)At(185, y + 35);
+            double sum = 0;
+            for (int py = from.Y; py < to.Y; py++) for (int px = from.X; px < to.X; px++) sum += image.GetPixel(px, py).Luminance * 255;
+            return sum / ((to.X - from.X) * (to.Y - from.Y));
+        }
+        var (band, board) = (Light(293), Light(355));
+        Check(band < board - 3, FormattableString.Invariant($"no dark band behind the chosen item's lines: {band:0.0}, the board {board:0.0}"));
+    }
+
     // ---- the windows and the server's answers
 
     void Fill(int count)
@@ -331,7 +348,7 @@ public partial class BoardWindowDriver : Node
         "l press 2, paid 1, price 2, wait 1, away, wait 0.4, shot again, align, press, paid 2, refuse, wait 0.5, press, paid 3, result, wait 2",
         "l item 1, price 4, wait 1, press, looks, paid 4, wait 0.3, result, wait 2, shot taken-over, twice, over",
         "t open transfer 22, away, wait 0.6, shot empty, align, cost empty",
-        "t item 2, wait 0.2, shot asked, away, wait 1, shot chosen, align, cost chosen",
+        "t item 2, wait 0.2, shot asked, away, wait 1, shot chosen, band, align, cost chosen",
         "t press 2, paid 1, wait 0.3, shot paid, item 3, paid 1, done, wait 0.3, away, shot film-a, wait 0.3, shot film-b, wait 1.5, away, wait 0.4, shot done, signs, align, cost done",
         "t press 2, wait 0.5, paid 1, item 1, wait 1, press, looks, paid 2, wait 0.3, done, wait 2, shot taken-over, twice",
         "t open transfer 60, wait 0.5, wheel 2, away, wait 0.4, shot scrolled, item 1, over",
@@ -391,6 +408,7 @@ public partial class BoardWindowDriver : Node
                 case "wait": await Seconds(Num(1)); break;
                 case "shot": await Shot(a[1]); break;
                 case "roll": await Roll(a[1], (int)Num(2, 24), Num(3, 0.08)); break;
+                case "band": if (!OnPhone) await Band(); break;
                 case "signs": if (!OnPhone) await Signs(); break;
                 case "align": if (OnPhone) await Measured(); else await Align(); break;
                 case "cost": if (!OnPhone) await Cost(a[1]); break;
