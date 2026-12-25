@@ -279,6 +279,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             return;
         }
 
+        DeviceTextures.LoadBegins();
         GlowPass.Wanted = TestHooks.Env(Hook.NOGLOW) != "1";   // glow twins are built only for a field with the glow pass
         var sw = System.Diagnostics.Stopwatch.StartNew();
         packs = PackSet.Shared(data);
@@ -443,6 +444,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         bool offlineContents = SpawnsLocalPlayer && !Net.LiveSession.Active;
         await contents.PrepareAsync(map, fieldName, player, offlineContents, staged ? Budget : null,
             (c, t) => ReportScaledProgress(Ms2.Ui.LoadingProgressController.ContentsProgress(c, t)));
+        DeviceTextures.LoadEnds(fieldName);
         if (staged) UiCode.CompactUnderCover(fieldName);   // the build's last step, under the loading screen (its settle frames follow, still covered)
         // From here to the end of the load, one frame: FieldContents.FinishStart adopts the loading screen into the field,
         // so no frame is drawn between it and Loaded. The field is enabled again first, as it was throughout the one-frame
