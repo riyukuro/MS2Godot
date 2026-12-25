@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 
 namespace Ms2Godot.Ui;
 
@@ -495,10 +496,10 @@ public sealed class ExperimentalOptions : IExperimentalStore
     static bool IsAccessibilityKey(string key) => Settings.AccessibilityEnv(key) != null;
 
     /// <summary>The headphone row's note on an engine without our patch 0039 (stock Godot, or an older build).</summary>
-    public const string SpatialAudioUnsupportedNote = "Needs the game's own engine build.";
-    public const string PacketLossUnsupportedNote = "Not available on this system.";
+    public static string SpatialAudioUnsupportedNote => OwnWords.Of("Needs the game's own engine build.");
+    public static string PacketLossUnsupportedNote => OwnWords.Of("Not available on this system.");
     /// <summary>The headphone row's note when the output is surround: the engine applies the cues to stereo only.</summary>
-    public const string SpatialAudioStereoOnlyNote = "Works with stereo output (headphones).";
+    public static string SpatialAudioStereoOnlyNote => OwnWords.Of("Works with stereo output (headphones).");
 
     public string Lock(string key)
     {
@@ -506,8 +507,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             switch (Settings.SourceOfAccessibility(key))
             {
-                case Settings.Source.Environment: return $"Set by the environment ({Settings.AccessibilityEnv(key)}).";
-                case Settings.Source.LocalCfg: return "Set in local.cfg.";
+                case Settings.Source.Environment: return OwnWords.Of("Set by the environment ({0}).", Settings.AccessibilityEnv(key));
+                case Settings.Source.LocalCfg: return OwnWords.Of("Set in local.cfg.");
             }
             if (key is "tts" or "tts_notices" or "tts_chat" or "tts_voice" or "tts_rate" && !TtsAvailable())
                 return GameTts.UnavailableReason;
@@ -517,8 +518,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfMonitor() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_MONITOR).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_MONITOR"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -526,8 +527,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfTalkSingleClick() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_TALK_SINGLE_CLICK).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_TALK_SINGLE_CLICK"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -535,8 +536,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfTalkFast() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_TALK_FAST).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_TALK_FAST"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -544,8 +545,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfOriginalRewardToasts() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_ORIGINAL_REWARD_TOASTS).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_ORIGINAL_REWARD_TOASTS"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -553,8 +554,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfOriginalInventory() switch
             {
-                Settings.Source.Environment => "Set by the launch option (--window-ui).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the launch option ({0}).", "--window-ui"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -562,8 +563,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfWorldMapZoomGlide() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_WORLD_MAP_ZOOM_GLIDE).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_WORLD_MAP_ZOOM_GLIDE"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -571,21 +572,21 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfRememberUtilityPanels() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_REMEMBER_UTILITY_PANELS).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_REMEMBER_UTILITY_PANELS"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
         if (key == "classic_system_banners")
-            return Settings.SourceOfClassicSystemBanners() == Settings.Source.LocalCfg ? "Set in local.cfg." : null;
+            return Settings.SourceOfClassicSystemBanners() == Settings.Source.LocalCfg ? OwnWords.Of("Set in local.cfg.") : null;
         if (key == "menu_button_labels")
-            return Settings.SourceOfMenuButtonLabels() == Settings.Source.LocalCfg ? "Set in local.cfg." : null;
+            return Settings.SourceOfMenuButtonLabels() == Settings.Source.LocalCfg ? OwnWords.Of("Set in local.cfg.") : null;
         if (key == "frame_rate_loss")
         {
             return Settings.SourceOfFrameRateLoss() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_FRAME_RATE_LOSS).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_FRAME_RATE_LOSS"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => Ms2.Net.TcpInfoReader.Supported ? null : PacketLossUnsupportedNote,   // macOS, Android, a Windows without SIO_TCP_INFO: no counters to read
             };
         }
@@ -594,8 +595,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
             bool fade = key == "msgbox_close_fade";
             return (fade ? Settings.SourceOfMsgBoxCloseFade() : Settings.SourceOfMsgBoxKeyHints()) switch
             {
-                Settings.Source.Environment => fade ? "Set by the environment (MS2_MSGBOX_CLOSE_FADE)." : "Set by the environment (MS2_MSGBOX_KEY_HINTS).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => fade ? OwnWords.Of("Set by the environment ({0}).", "MS2_MSGBOX_CLOSE_FADE") : OwnWords.Of("Set by the environment ({0}).", "MS2_MSGBOX_KEY_HINTS"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -603,8 +604,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfMinimapTabToggle() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_MINIMAP_TAB_TOGGLE).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_MINIMAP_TAB_TOGGLE"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -612,8 +613,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfMinimapWheelZoom() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_MINIMAP_WHEEL_ZOOM).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_MINIMAP_WHEEL_ZOOM"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -621,8 +622,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             switch (Settings.SourceOfHeadphoneSpatialAudio())
             {
-                case Settings.Source.Environment: return "Set by the environment (MS2_HEADPHONE_SPATIAL_AUDIO).";
-                case Settings.Source.LocalCfg: return "Set in local.cfg.";
+                case Settings.Source.Environment: return OwnWords.Of("Set by the environment ({0}).", "MS2_HEADPHONE_SPATIAL_AUDIO");
+                case Settings.Source.LocalCfg: return OwnWords.Of("Set in local.cfg.");
             }
             if (!SpatialAudioSupported()) return SpatialAudioUnsupportedNote;
             if (!StereoOutput()) return SpatialAudioStereoOnlyNote;
@@ -632,8 +633,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfWindowEdgeSnap() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_WINDOW_EDGE_SNAP).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_WINDOW_EDGE_SNAP"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -641,8 +642,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfWindowAnimation() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_WINDOW_ANIMATION).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_WINDOW_ANIMATION"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -650,8 +651,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfUiScrollSpeed() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_UI_SCROLL_SPEED).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_UI_SCROLL_SPEED"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -659,8 +660,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfPadPromptStyle() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_PAD_PROMPT_STYLE).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_PAD_PROMPT_STYLE"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -668,8 +669,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfTooltipDelay() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_TOOLTIP_DELAY).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_TOOLTIP_DELAY"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -677,23 +678,23 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfSystemCursor() switch
             {
-                Settings.Source.Environment => "Set by the environment (MS2_SYSTEM_CURSOR).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_SYSTEM_CURSOR"),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
         if (IsChatKey(key))
-            return Settings.SourceOfChatOption(key) == Settings.Source.LocalCfg ? "Set in local.cfg." : null;
+            return Settings.SourceOfChatOption(key) == Settings.Source.LocalCfg ? OwnWords.Of("Set in local.cfg.") : null;
         if (key == "chat_name_mark")
-            return Settings.SourceOfChatOption(key) == Settings.Source.LocalCfg ? "Set in local.cfg." : null;
+            return Settings.SourceOfChatOption(key) == Settings.Source.LocalCfg ? OwnWords.Of("Set in local.cfg.") : null;
         if (Settings.IsMovementOption(key))
-            return Settings.SourceOfMovementOption(key) == Settings.Source.LocalCfg ? "Set in local.cfg." : null;
+            return Settings.SourceOfMovementOption(key) == Settings.Source.LocalCfg ? OwnWords.Of("Set in local.cfg.") : null;
         if (Settings.IsCombatOption(key))
         {
             return Settings.SourceOfCombatOption(key) switch
             {
-                Settings.Source.Environment => $"Set by the environment ({Settings.CombatOptionEnv(key)}).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", Settings.CombatOptionEnv(key)),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -701,8 +702,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfReadability(key) switch
             {
-                Settings.Source.Environment => $"Set by the environment ({Settings.ReadabilityEnv(key)}).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", Settings.ReadabilityEnv(key)),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -710,8 +711,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfCombat(key) switch
             {
-                Settings.Source.Environment => $"Set by the environment ({Settings.CombatEnv(key)}).",
-                Settings.Source.LocalCfg => "Set in local.cfg.",
+                Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", Settings.CombatEnv(key)),
+                Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
         }
@@ -719,27 +720,27 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             switch (Settings.SourceOfDiscordFlag(key))
             {
-                case Settings.Source.Environment: return $"Set by the environment ({discordEnv}).";
-                case Settings.Source.LocalCfg: return "Set in local.cfg.";
+                case Settings.Source.Environment: return OwnWords.Of("Set by the environment ({0}).", discordEnv);
+                case Settings.Source.LocalCfg: return OwnWords.Of("Set in local.cfg.");
             }
             if (key == "discord_presence" && !Ms2.Net.Discord.DiscordIpcCodec.IsValidAppId(DiscordAppId()))
-                return "Needs [discord] app_id in settings.cfg.";
+                return OwnWords.Of("Needs [discord] app_id in settings.cfg.");
             return null;
         }
         string section = SectionOf(key);
         if (section != "render")
-            return Settings.SourceOfCfgFlag(section, key) == Settings.Source.LocalCfg ? "Set in local.cfg." : null;
+            return Settings.SourceOfCfgFlag(section, key) == Settings.Source.LocalCfg ? OwnWords.Of("Set in local.cfg.") : null;
         switch (Settings.SourceOfRenderFlag(key))
         {
-            case Settings.Source.Environment: return $"Set by the environment ({Settings.RenderFlagEnv(key)}).";
-            case Settings.Source.LocalCfg: return "Set in local.cfg.";
+            case Settings.Source.Environment: return OwnWords.Of("Set by the environment ({0}).", Settings.RenderFlagEnv(key));
+            case Settings.Source.LocalCfg: return OwnWords.Of("Set in local.cfg.");
         }
         if (Settings.HandheldPresetOn && HandheldPreset.Holds(key)) return HandheldPreset.LockNote;
         return key switch
         {
-            "path_tracing" when !PathTracingDevice() => "Needs an NVIDIA GPU with ray tracing.",
-            "rt_shadows" or "rt_ao" when !RayQueryDevice() => "Needs a GPU with ray queries.",
-            "fsr" or "fsr_sharpness" when PathTracer.Active => "Off while path tracing runs.",
+            "path_tracing" when !PathTracingDevice() => OwnWords.Of("Needs an NVIDIA GPU with ray tracing."),
+            "rt_shadows" or "rt_ao" when !RayQueryDevice() => OwnWords.Of("Needs a GPU with ray queries."),
+            "fsr" or "fsr_sharpness" when PathTracer.Active => OwnWords.Of("Off while path tracing runs."),
             _ => null,
         };
     }

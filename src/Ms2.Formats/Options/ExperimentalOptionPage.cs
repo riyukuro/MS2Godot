@@ -1,3 +1,5 @@
+using Ms2.Formats.World;
+
 namespace Ms2.Formats.Options;
 
 /// <summary>One line of a port-added option section (<see cref="IOwnOptionTab"/> or <see cref="OwnOptionSlice"/>), top
@@ -260,6 +262,21 @@ public sealed class OwnOptionSlice
                 includeActions: !(simpleMode && HasLobbyActions),
                 lobbyBackup: simpleMode && Tab == OwnOptionTab.Graphics,
                 boolLocks: locks, intLocks: intLocks, sliderLocks: sliderLocks, choiceLocks: choiceLocks);
+        layout = InLanguage(layout);
+    }
+
+    /// <summary>The rows with their texts in the language of the game (<see cref="OwnWords"/>).</summary>
+    static OwnRow[] InLanguage(OwnRow[] rows)
+    {
+        if (OwnWords.Tables == null) return rows;
+        var said = new OwnRow[rows.Length];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            string[] items = rows[i].Items == null ? null : new string[rows[i].Items.Length];
+            for (int k = 0; k < items?.Length; k++) items[k] = OwnWords.Of(rows[i].Items[k]);
+            said[i] = rows[i] with { Text = OwnWords.Of(rows[i].Text), Tip = OwnWords.Tip(rows[i].Tip), Section = OwnWords.Of(rows[i].Section), Items = items };
+        }
+        return said;
     }
 
     public IReadOnlyList<OwnRow> Rows { get { EnsureLayout(); return layout; } }
@@ -427,7 +444,7 @@ public sealed class OwnOptionSlice
                 {
                     var withSaved = new List<(string Label, int Index)>(rows.Count + 1);
                     withSaved.AddRange(rows);
-                    withSaved.Add(($"Monitor {saved + 1} (Disconnected)", saved));
+                    withSaved.Add((OwnWords.Of("Monitor {0} (Disconnected)", saved + 1), saved));
                     rows = withSaved;
                 }
                 choiceLists[i] = rows;
@@ -445,7 +462,7 @@ public sealed class OwnOptionSlice
                     // pressing OK keeps it
                     var withStored = new List<(string Value, string Label)>(items.Count + 1);
                     withStored.AddRange(items);
-                    withStored.Add((v, $"{v} (not installed)"));
+                    withStored.Add((v, OwnWords.Of("{0} (not installed)", v)));
                     items = withStored;
                 }
                 choiceItems[i] = items;
