@@ -554,7 +554,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         {
             return Settings.SourceOfOriginalInventory() switch
             {
-                Settings.Source.Environment => OwnWords.Of("Set by the launch option ({0}).", "--window-ui"),
+                Settings.Source.Environment => OwnWords.Of("Set by the launch option ({0}).", Ms2.Ui.BagUiMode.Argument.TrimEnd('=')),
                 Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
                 _ => null,
             };
