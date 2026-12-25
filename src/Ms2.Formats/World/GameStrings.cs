@@ -306,7 +306,7 @@ public sealed class GameStrings
             lock (set)
                 if (set.Rows.TryGetValue(key, out var had)) return had;   // read by the reader this one waited for
             var rows = Table(name, "name");
-            if (string.Equals(name, "mapname", StringComparison.OrdinalIgnoreCase)) rows = DesignLabField.WithMapName(rows);   // our own English for the Design Lab
+            if (string.Equals(name, "mapname", StringComparison.OrdinalIgnoreCase)) rows = DesignLabField.WithMapName(rows, Languages[0]);   // our own name of the Design Lab
             lock (set)
             {
                 if (set.Rows.TryGetValue(key, out var had)) return had;   // adopted meanwhile (Adopt takes no gate)
@@ -577,6 +577,11 @@ public sealed class GameStrings
         return korean * 2 > map.Count;
     }
 
+    /// <summary>Our own text of a key in the language of a string folder whose table <paramref name="map"/> is (the kr folder of a
+    /// translated data set can be in another language); null: English.</summary>
+    internal static string OwnRow(Dictionary<string, string> map, string folder, string key) =>
+        (folder == "kr" ? MostlyKorean(map) ? OwnKoreanText.Rows : null : OwnPhoneText.Languages.GetValueOrDefault(folder))?.GetValueOrDefault(key);
+
     /// <summary>The fills of <see cref="FlashTable"/> over the tables it read, in its order (docs/translations.md, "Which text
     /// wins"): the folder's own tables (<paramref name="map"/>, filled in place) keep every key they have; then our translation
     /// file (<paramref name="own"/>, <see cref="OwnTranslation"/>); then the kr folder's map (<paramref name="kr"/>, a
@@ -611,7 +616,7 @@ public sealed class GameStrings
     /// string folder's translation file (<see cref="OwnTranslation"/>, docs/translations.md) translates every key here and wins
     /// over this English. The client reads no such list (ours).
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> OwnFlashText = new Dictionary<string, string>(OwnDialogText.Rows)
+    public static readonly IReadOnlyDictionary<string, string> OwnFlashText = new Dictionary<string, string>(OwnDialogText.Rows.Concat(OwnWordsText.Rows))
     {
         ["$s_inventory_unlimited_enchant"] = "Limit Break",
         ["$s_inventory_unlimited_enchant_tooltip"] = "<FONT color='#FFD200' size='15' >Limit Break</FONT>\n<FONT size='3'> </FONT>\nPush a piece of equipment past its enchant cap.\nCalls the NPC who performs limit breaks.",

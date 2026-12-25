@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Ms2.Formats.Options;
+using Ms2.Formats.World;
+using NUnit.Framework;
+
+namespace Ms2.Formats.Tests;
+
+/// <summary>Our own sentences that stand in the code (<see cref="OwnWords"/>): every one a player reads has a row, so that it is in every
+/// language (<see cref="OwnTranslationTests"/> holds the rows of the languages against the English ones).</summary>
+[NonParallelizable]
+public class OwnWordsTests
+{
+    [TearDown]
+    public void English() => OwnWords.Tables = null;
+
+    static Dictionary<string, string> Rows(string folder) => new(folder == "kr" ? OwnKoreanText.Rows : OwnPhoneText.Languages[folder]);
+
+    [Test]
+    public void ASentenceIsReadByItsKeyInTheLanguageOfTheGame()
+    {
+        Assert.That(OwnWords.Of("Accessibility"), Is.EqualTo("Accessibility"), "no tables: English");
+        OwnWords.Tables = Rows("de").GetValueOrDefault;
+        Assert.That(OwnWords.Of("Accessibility"), Is.EqualTo("Barrierefreiheit"));
+        Assert.That(OwnWords.Of("and {0} more", 3), Is.EqualTo("und 3 weitere"));
+        Assert.That(OwnWords.Of("40 lines"), Is.EqualTo("40 Zeilen"), "a number in the text is the value of the row");
+        Assert.That(OwnWords.Of("1920 x 1080"), Is.EqualTo("1920 x 1080"), "no text of ours stays as it is");
+        Assert.That(OwnWords.Of(null), Is.Null);
+        OwnWords.Tables = _ => null;
+        Assert.That(OwnWords.Of("and {0} more", 3), Is.EqualTo("and 3 more"), "a table without the row: English");
+    }
+
+    [Test]
+    public void ATooltipKeepsTheFormOfItsDefaultLine()
+    {
+        string english = OptionTooltips.Of("alert_whisper");
+        OwnWords.Tables = Rows("de").GetValueOrDefault;
+        string german = OwnWords.Tip(english);
+        Assert.That(german, Is.Not.EqualTo(english).And.Contain(OwnWords.TipBreak).And.EndWith(OwnWords.TipEnd));
+        Assert.That(german, Does.Contain("Standard:").And.Not.Contain("Default:"));
+    }
+
+    // names, the same in every language; everything else a player reads on our option pages needs a row
+    static readonly HashSet<string> Names = new()
+    {
+        "Xbox", "PlayStation", "Nintendo Switch", "Nintendo Switch 2", "Steam Deck", "Steam Controller", "SMAA", "FXAA",
+    };
+    static bool SaysNothing(string text) => string.IsNullOrWhiteSpace(text) || Names.Contains(text) || Regex.IsMatch(text, @"^[\d.,:%+\- ]*(x|px|ms|dB|FPS)?$");
+
+    static bool Known(string text)
+    {
+        if (SaysNothing(text) || OwnWords.Has(text)) return true;
+        OwnWords.Tables = _ => "a row {0}";
+        bool numbered = OwnWords.Of(text) != text;
+        OwnWords.Tables = null;
+        return numbered;
+    }
+
+    [Test]
+    public void EveryTextOfOurOptionPagesHasARow()
+    {
+        var missing = new SortedSet<string>();
+        void Read(string text) { if (!Known(text)) missing.Add(text); }
+        void Tip(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            // the two sound tooltips with their own table (OptionTooltips.Localize)
+            if (new[] { SoundCurve.Key, MasterLimiterOptions.Key }.Any(k => OptionTooltips.Of(k) == text)) return;
+            int at = text.IndexOf(OwnWords.TipBreak, StringComparison.Ordinal);
+            if (at < 0) { Read(text); return; }
+            Read(text[..at]);
+            Read(text[(at + OwnWords.TipBreak.Length)..^OwnWords.TipEnd.Length]);
+        }
+        foreach (var tab in Enum.GetValues<OwnOptionTab>())
+            foreach (bool simple in new[] { false, true })
+            {
+                var page = new OwnOptionSlice(tab, new Store());
+                page.SetSimpleMode(simple);
+                foreach (var row in page.Rows)
+                {
+                    Read(row.Section);
+                    Read(row.Text);
+                    Tip(row.Tip);
+                    foreach (string item in row.Items ?? Array.Empty<string>()) Read(item);
+                }
+            }
+        foreach (var entry in OwnPages.Entries) { Read(entry.Label); Read(entry.About); }
+        Assert.That(missing, Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
+    }
+
+    [Test]
+    public void EverySentenceTheCodeAsksForHasARow()
+    {
+        var missing = new SortedSet<string>();
+        int found = 0;
+        var sentence = new Regex("""\bOwnWords\.(?:Of|Tip)\("((?:[^"\\]|\\.)*)"(?!\s*\+)""");
+        foreach (string folder in new[] { "src", "game" })
+            foreach (string file in Directory.EnumerateFiles(Path.Combine(OwnTranslationTests.RepoRoot(), folder), "*.cs", SearchOption.AllDirectories))
+            {
+                if (file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
+                string code = File.ReadAllText(file);
+                if (!code.Contains("OwnWords.", StringComparison.Ordinal)) continue;
+                foreach (Match m in sentence.Matches(code))
+                {
+                    found++;
+                    string english = Regex.Unescape(m.Groups[1].Value);
+                    if (!OwnWords.Has(english)) missing.Add($"{Path.GetFileName(file)}: {english}");
+                }
+            }
+        Assert.That(found, Is.GreaterThan(200), "the sentences are found");
+        Assert.That(missing, Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
+    }
+
+    sealed class Store : IExperimentalStore
+    {
+        public bool Get(string key) => false;
+        public string Lock(string key) => null;
+        public void Save(IReadOnlyList<KeyValuePair<string, bool>> values) { }
+        public IReadOnlyList<(string Label, int Index)> Choices(string key) => new[] { ("1", 0) };
+        public IReadOnlyList<(string Value, string Label)> ChoicesOf(string key) => new[] { ("a", "1") };
+    }
+}

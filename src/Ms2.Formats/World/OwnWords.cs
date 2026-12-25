@@ -1,0 +1,61 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Ms2.Formats.World;
+
+/// <summary>
+/// Our own texts that stand in the code in English (the option pages, notices and questions of ours), in the language of the game: each is a
+/// row of <see cref="OwnWordsText"/> with a key, and what the player reads is the row of the language's table for that key, so a
+/// translation file (ms2godot.xml) can replace it like every other text of ours.
+/// </summary>
+public static class OwnWords
+{
+    /// <summary>The text of a key in the language of the game, as the host's tables have it; null: English.</summary>
+    public static Func<string, string> Tables;
+
+    static readonly Dictionary<string, string> keyOf = Keys();
+
+    static Dictionary<string, string> Keys()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, english) in OwnWordsText.Rows) map[english] = key;
+        foreach (var (key, english) in GameStrings.OwnFlashText) map.TryAdd(english, key); // texts that had a key before
+        return map;
+    }
+
+    /// <summary>Whether the text is one of ours with a row (for the tests).</summary>
+    public static bool Has(string english) => english != null && keyOf.ContainsKey(english);
+
+    /// <summary>The key of one of our texts (its English), null when it is none.</summary>
+    public static string Key(string english) => english != null && keyOf.TryGetValue(english, out string key) ? key : null;
+
+    /// <summary>The text in the language of the game; what is no text of ours comes back as it is. A number in it ("Slot 3") can stand in
+    /// the row as {0}.</summary>
+    public static string Of(string english)
+    {
+        if (Tables == null || string.IsNullOrEmpty(english)) return english;
+        if (Look(english) is { } text) return text;
+        if (OneNumber.Match(english) is not { Success: true } m) return english;
+        string form = english[..m.Index] + "{0}" + english[(m.Index + m.Length)..];
+        return Look(form) is { } with ? with.Replace("{0}", m.Value, StringComparison.Ordinal) : english;
+    }
+
+    /// <summary>The same with values in it: {0}, {1} and so on.</summary>
+    public static string Of(string english, params object[] values) => string.Format(CultureInfo.InvariantCulture, Of(english), values);
+
+    /// <summary>A tooltip of ours: what it does, and in yellow below that its default. Each of the two is a row.</summary>
+    public static string Tip(string english)
+    {
+        if (Tables == null || string.IsNullOrEmpty(english)) return english;
+        int at = english.IndexOf(TipBreak, StringComparison.Ordinal);
+        if (at < 0 || !english.EndsWith(TipEnd, StringComparison.Ordinal)) return Of(english);
+        int from = at + TipBreak.Length;
+        return Of(english[..at]) + TipBreak + Of(english[from..^TipEnd.Length]) + TipEnd;
+    }
+
+    public const string TipBreak = "\n\n<FONT color='#FFD200' >", TipEnd = "</FONT>";
+
+    static string Look(string english) => keyOf.TryGetValue(english, out string key) && Tables(key) is { Length: > 0 } text && text != key ? text : null;
+
+    static readonly Regex OneNumber = new(@"(?<![\d.,])\d+(?![\d.,]*\d)", RegexOptions.CultureInvariant);
+}

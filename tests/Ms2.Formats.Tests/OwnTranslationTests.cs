@@ -78,8 +78,9 @@ public class OwnTranslationTests
                 if (text.Count(c => c == '\n') != english.Count(c => c == '\n')) wrong.Add($"{folder}: {key} has other line breaks than the English");
                 // a word can be the same in two languages, a sentence is one that was not translated
                 if (text == english && english.Count(c => c == ' ') > 2) wrong.Add($"{folder}: {key} is still English");
+                // (an abbreviation in capitals is a word there too: BGM)
                 bool ownLetters = folder switch { "kr" => GameStrings.IsKorean(text), "cn" or "jp" => text.Any(c => c is >= '\u3040' and <= '\u9fff'), _ => true };
-                if (!ownLetters && text != english && text.Any(char.IsLetter)) wrong.Add($"{folder}: {key} is not in the language: {text}");
+                if (!ownLetters && text != english && text.Any(char.IsLower)) wrong.Add($"{folder}: {key} is not in the language: {text}");
             }
             foreach (string key in rows.Keys.Where(k => !GameStrings.OwnFlashText.ContainsKey(k))) wrong.Add($"{folder}: {key} is no key of ours");
         }
@@ -233,7 +234,7 @@ public class OwnTranslationTests
         Assert.That(folders, Is.GreaterThan(0), "the data has a string folder");
     }
 
-    static string RepoRoot()
+    internal static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MS2Godot.sln")))
