@@ -145,12 +145,9 @@ public partial class CrowdCostCheck
             var px = img.GetData();
             int size = px.Length / (w * h);
             var acc = sum ??= new double[across * down * 3];
-            Parallel.For(0, down, by =>
-            {
-                for (int y = by * TracedSquare; y < Math.Min(h, (by + 1) * TracedSquare); y++)
-                    for (int x = 0; x < w; x++)
-                        for (int k = 0; k < 3; k++) acc[(by * across + x / TracedSquare) * 3 + k] += px[(y * w + x) * size + k];
-            });
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    for (int k = 0; k < 3; k++) acc[(y / TracedSquare * across + x / TracedSquare) * 3 + k] += px[(y * w + x) * size + k];
         }
         return sum.Select(v => v / ((double)TracedFrames * TracedSquare * TracedSquare)).ToArray();
     }
