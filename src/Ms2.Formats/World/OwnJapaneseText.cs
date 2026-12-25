@@ -1163,5 +1163,13 @@ public static class OwnJapaneseText
         ["$s_ms2godot_say_custom_n0"] = "カスタム（{0}%）",
         ["$s_ms2godot_say_balanced"] = "バランス",
         ["$s_ms2godot_say_ultra_performance"] = "最高パフォーマンス",
+        ["$s_ms2godot_say_select_server"] = "サーバー選択",
+        ["$s_ms2godot_say_options"] = "環境設定",
+        ["$s_ms2godot_say_quit"] = "終了",
+        ["$s_ms2godot_say_edit"] = "編集",
+        ["$s_ms2godot_say_refresh"] = "更新",
+        ["$s_ms2godot_say_ok"] = "確認",
+        ["$s_ms2godot_say_yes_2"] = "はい",
+        ["$s_ms2godot_say_no_2"] = "いいえ",
     };
 }

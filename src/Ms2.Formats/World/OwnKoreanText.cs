@@ -1285,5 +1285,13 @@ public static class OwnKoreanText
         ["$s_ms2godot_say_custom_n0"] = "\uC0AC\uC6A9\uC790 \uC9C0\uC815 ({0}%)",
         ["$s_ms2godot_say_balanced"] = "\uADE0\uD615",
         ["$s_ms2godot_say_ultra_performance"] = "\uCD5C\uACE0 \uC131\uB2A5",
+        ["$s_ms2godot_say_select_server"] = "\uC11C\uBC84 \uC120\uD0DD",
+        ["$s_ms2godot_say_options"] = "\uD658\uACBD \uC124\uC815",
+        ["$s_ms2godot_say_quit"] = "\uC885\uB8CC",
+        ["$s_ms2godot_say_edit"] = "\uC218\uC815",
+        ["$s_ms2godot_say_refresh"] = "\uC0C8\uB85C\uACE0\uCE68",
+        ["$s_ms2godot_say_ok"] = "\uD655\uC778",
+        ["$s_ms2godot_say_yes_2"] = "\uC608",
+        ["$s_ms2godot_say_no_2"] = "\uC544\uB2C8\uC694",
     };
 }

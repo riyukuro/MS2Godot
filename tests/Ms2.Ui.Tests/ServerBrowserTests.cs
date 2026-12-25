@@ -403,6 +403,19 @@ public class ServerBrowserTests
         }
     }
 
+    [Test]
+    public void AWordOfTheClientThatIsMissingOrEnglishInALanguageIsOurs([Values("de", "pt", "fr", "es", "jp", "cn")] string folder)
+    {
+        var ours = OwnPhoneText.Languages[folder];
+        foreach (string key in LaunchText.ClientKeys)
+        {
+            string english = LaunchText.Of(key), own = OwnWords.Key(english);
+            Assert.That(own, Is.Not.Null, english);
+            Assert.That(LaunchText.Of(key, k => ours.GetValueOrDefault(k, k)), Is.EqualTo(ours[own]), "no row for " + english);
+            Assert.That(LaunchText.Of(key, k => k == key ? english : ours.GetValueOrDefault(k, k)), Is.EqualTo(ours[own]), "an English row for " + english);
+        }
+    }
+
     // ---- the desktop's window
 
     sealed class Win

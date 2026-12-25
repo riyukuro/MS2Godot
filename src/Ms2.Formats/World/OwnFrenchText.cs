@@ -1163,5 +1163,13 @@ public static class OwnFrenchText
         ["$s_ms2godot_say_custom_n0"] = "Personnalisé ({0}%)",
         ["$s_ms2godot_say_balanced"] = "Équilibré",
         ["$s_ms2godot_say_ultra_performance"] = "Performances maximales",
+        ["$s_ms2godot_say_select_server"] = "Choisir un serveur",
+        ["$s_ms2godot_say_options"] = "Options",
+        ["$s_ms2godot_say_quit"] = "Quitter",
+        ["$s_ms2godot_say_edit"] = "Modifier",
+        ["$s_ms2godot_say_refresh"] = "Actualiser",
+        ["$s_ms2godot_say_ok"] = "OK",
+        ["$s_ms2godot_say_yes_2"] = "Oui",
+        ["$s_ms2godot_say_no_2"] = "Non",
     };
 }

@@ -4,7 +4,7 @@ namespace Ms2.Ui.Launch;
 
 /// <summary>
 /// The texts of the page before the login, by their keys. Where the client's own tables have the word (<see cref="Client"/>) its key is
-/// used, so it is there in every language of the data; the rest are ours (<see cref="GameStrings.OwnFlashText"/>). Without a data
+/// used; the rest, and the words that the tables of a language lack or keep in English, are ours (<see cref="GameStrings.OwnFlashText"/>). Without a data
 /// folder there are no tables, and the page shows the English of here.
 /// </summary>
 public static class LaunchText
@@ -37,8 +37,12 @@ public static class LaunchText
     public static string Of(string key, Func<string, string> tables = null)
     {
         if (string.IsNullOrEmpty(key)) return "";
-        if (tables?.Invoke(key) is { Length: > 0 } text && text != key) return text;
-        return Client.TryGetValue(key, out text) || GameStrings.OwnFlashText.TryGetValue(key, out text) ? text : key;
+        string text = tables?.Invoke(key);
+        // the client's word is missing or stands in English in this language: ours, which is there in every one
+        if (Client.TryGetValue(key, out string english) && (string.IsNullOrEmpty(text) || text == key || text == english)
+            && tables?.Invoke(OwnWords.Key(english)) is { Length: > 0 } ours && ours != OwnWords.Key(english)) return ours;
+        if (!string.IsNullOrEmpty(text) && text != key) return text;
+        return english ?? (GameStrings.OwnFlashText.TryGetValue(key, out text) ? text : key);
     }
 
     public static IEnumerable<string> ClientKeys => Client.Keys;

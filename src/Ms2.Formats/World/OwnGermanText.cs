@@ -1163,5 +1163,13 @@ public static class OwnGermanText
         ["$s_ms2godot_say_custom_n0"] = "Eigener Wert ({0}%)",
         ["$s_ms2godot_say_balanced"] = "Ausgewogen",
         ["$s_ms2godot_say_ultra_performance"] = "Höchste Leistung",
+        ["$s_ms2godot_say_select_server"] = "Server auswählen",
+        ["$s_ms2godot_say_options"] = "Optionen",
+        ["$s_ms2godot_say_quit"] = "Beenden",
+        ["$s_ms2godot_say_edit"] = "Bearbeiten",
+        ["$s_ms2godot_say_refresh"] = "Aktualisieren",
+        ["$s_ms2godot_say_ok"] = "OK",
+        ["$s_ms2godot_say_yes_2"] = "Ja",
+        ["$s_ms2godot_say_no_2"] = "Nein",
     };
 }

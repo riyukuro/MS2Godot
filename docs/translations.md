@@ -1350,6 +1350,14 @@ The English stands in `OwnWordsText.cs`; here it is what the row says.
 | `$s_ms2godot_say_custom_n0` | Custom ({0}%) |
 | `$s_ms2godot_say_balanced` | Balanced |
 | `$s_ms2godot_say_ultra_performance` | Ultra performance |
+| `$s_ms2godot_say_select_server` | Select Server |
+| `$s_ms2godot_say_options` | Options |
+| `$s_ms2godot_say_quit` | Quit |
+| `$s_ms2godot_say_edit` | Edit |
+| `$s_ms2godot_say_refresh` | Refresh |
+| `$s_ms2godot_say_ok` | OK |
+| `$s_ms2godot_say_yes_2` | Yes |
+| `$s_ms2godot_say_no_2` | No |
 
 ## Shipping a translation in a patch package
 
