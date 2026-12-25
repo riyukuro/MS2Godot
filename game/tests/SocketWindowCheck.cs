@@ -368,7 +368,7 @@ public partial class SocketWindowDriver : Node
     static readonly string[] Survey =
     {
         "0 open 0, wait 1, shot gem-start, item 1, answer ok, wait 1, shot gem-chosen, press, paid 1, answer ok, wait 0.4, shot gem-film, wait 1.5, shot gem-done",
-        "0 press, wait 1, item 2, answer ok, wait 1, press, answer fail, wait 0.4, shot gem-fail-film, wait 1.5, shot gem-failed",
+        "0 press, answer ok, wait 1, item 2, answer ok, wait 1, press, answer fail, wait 0.4, shot gem-fail-film, wait 1.5, shot gem-failed",
         "1 open 1, wait 1, shot put-start, item 0, wait 1, shot put-chosen, item 1, wait 1, second 0, yes, answer ok, wait 1, shot put-on",
         "2 open 2, wait 1, shot unlock-start, item 1, answer ok, wait 1, shot unlock-chosen, second 0, second 1, wait 0.5, shot unlock-piece, press, yes, answer ok, wait 0.4, shot unlock-film, wait 1.5, shot unlock-done",
         "3 open 3, wait 1, shot transfer-start, item 0, wait 1, second 0, wait 1, shot transfer-chosen, press, yes, answer ok, wait 0.4, shot transfer-film, wait 1.5, shot transfer-done",
