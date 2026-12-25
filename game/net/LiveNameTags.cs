@@ -610,6 +610,9 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             Ms2.Ui.Skills.SurvivalFieldRules.SquadMate(kind, inParty), outOfSight, t.Foe);
     }
 
+    /// <summary>How often a tag's place, alpha or visibility was written (name_tag_still counts them).</summary>
+    public int Writes;
+
     public override void _Process(double delta)
     {
         if (fontRev != Settings.UiFontRevision) RefreshTagFonts();
@@ -658,16 +661,16 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
                 : !t.Hidden && Shown(t) && t.Ride is not { NameTagHide: true } && NpcPresence.InRange(d = eye.DistanceTo(t.Root.GlobalPosition)) && !StateHidden(t));
             if (on) on = !view.Behind(head = t.Anchor());
             bool wasOn = t.On;
-            if (on != wasOn) t.Node.Visible = t.On = on;
+            if (on != wasOn) { t.Node.Visible = t.On = on; Writes++; }
             if (!on) continue;
             OnDrawn(t, wasOn);
             if (survival != 0) d = eye.DistanceTo(t.Root.GlobalPosition);
             float alpha = NpcPresence.TagAlpha(d);
-            if (alpha != t.Alpha) { t.Alpha = alpha; t.Node.Modulate = new Color(1, 1, 1, alpha); }
+            if (alpha != t.Alpha) { t.Alpha = alpha; Writes++; t.Node.Modulate = new Color(1, 1, 1, alpha); }
             var p = view.Point(head);
             p.Y += (t.Offset + t.Extra + (t.PetId != 0 ? PetRowOffset(t) : 0) + (t.Ride?.NameTagOffsetY ?? 0) + (field == null ? 0 : PlayerNameTag.PitchShift(field, head))) * u;
             p = UiScale.StagePoint(p, u);
-            if (p != t.At) { t.At = p; t.Node.Position = p; }
+            if (p != t.At) { t.At = p; Writes++; t.Node.Position = p; }
         }
         if (gone != null) foreach (var r in gone) if (tags.Remove(r, out var t)) t.Node.QueueFree();
     }
