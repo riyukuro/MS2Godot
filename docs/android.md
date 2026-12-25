@@ -5,8 +5,8 @@ build holds no game files. It was tried on an emulator (x86_64, Android 15) and 
 numbers here as a guide.
 
 What works: login, character select, towns and fields, windows, touch controls ([touch-controls.md](touch-controls.md)), the
-keyboard and a game pad. What does not yet: small windows are not made for a finger (a tap is a mouse click there), and the
-mobile keyboard is only looked at for the chat.
+phone's own keyboard, a real keyboard and a game pad. What does not yet: some windows are still the desktop's own, small for a
+finger (a tap is a mouse click there).
 
 ## What the phone needs
 
@@ -14,7 +14,8 @@ mobile keyboard is only looked at for the chat.
 - About 16 GB free: 14 GB of game data, the app (115 to 130 MB) and 1.1 GB of caches made at the first start. A phone
   whose GPU cannot read desktop textures keeps converted ones too, up to 1 GB (see below).
 - 6 GB of memory or more is advised.
-- A Bluetooth or USB keyboard to type with; a pad if you like one better than the touch controls.
+- No keyboard: the phone's own opens for every text field. With a Bluetooth or USB keyboard connected it stays closed. A pad
+  if you like one better than the touch controls.
 
 ## Build it
 
@@ -87,6 +88,9 @@ adb exec-out screencap -p > ms2godot-screen.png
 
 Name the phone, its Android version and its GPU with it. The log holds messages of other apps as well: read it through
 before you post it, or keep only the game's own lines with `adb logcat -d -s godot:V DOTNET:V DEBUG:V AndroidRuntime:E`.
+
+`wrong maximal instruction length of instruction ...` in it means a method too large for the phone's compiler: see
+[stack-frames.md](stack-frames.md).
 
 ## Textures
 
