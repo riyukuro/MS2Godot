@@ -212,10 +212,13 @@ public partial class RemoteEntryCostCheck : Node3D
     static (double Here, double All) CoreWaits()
     {
         if (!OperatingSystem.IsLinux()) return (0, 0);
-        static double Of(string file)
+        static double Of(string file)   // next to nothing allocated: this runs between the frames whose collections are counted
         {
-            try { return double.Parse(System.IO.File.ReadAllText(file).Split(' ')[1], CultureInfo.InvariantCulture) / 1e6; }
+            Span<byte> line = stackalloc byte[96];
+            try { using var f = System.IO.File.OpenHandle(file); line = line[..System.IO.RandomAccess.Read(f, line, 0)]; }
             catch (System.IO.IOException) { return 0; }   // the thread has ended
+            int at = line.IndexOf((byte)' ') + 1;
+            return at > 0 && System.Buffers.Text.Utf8Parser.TryParse(line[at..], out long ns, out _) ? ns / 1e6 : 0;
         }
         double all = 0;
         foreach (var task in System.IO.Directory.EnumerateDirectories("/proc/self/task")) all += Of(task + "/schedstat");
