@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Ui.Phone;
 
@@ -337,7 +338,7 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
         a.Parts.Add(Kit.Text("gear score", Worn.GearScore, big, PhoneKit.White, name.Box.Right + M.Gap, y));
     }
 
-    string Word(string key, string own) => bag.Model?.Tables.Common(key) is { Length: > 0 } s ? s : Own(own);
+    string Word(string key, string own) => OwnWords.GameWord(bag.Model?.Tables.Common(key), InventoryController.OfferKey + own, Own(own));
 
     void OnWorn(PhoneWorn.Part part, int i)
     {

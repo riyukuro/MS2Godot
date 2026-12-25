@@ -43,6 +43,18 @@ public class OwnWordsTests
         Assert.That(german, Does.Contain("Standard:").And.Not.Contain("Default:"));
     }
 
+    [Test]
+    public void AWordOfTheGameThatIsOnlyOurEnglishOneGivesWayToOurs()
+    {
+        const string key = "$s_ms2godot_bag_equip";
+        string spanish = Rows("es")[key], english = GameStrings.OwnFlashText[key];
+        Assert.That(spanish, Is.Not.EqualTo(english));
+        Assert.That(OwnWords.GameWord(english, key, spanish), Is.EqualTo(spanish), "an untranslated row of the game's table");
+        Assert.That(OwnWords.GameWord(null, key, spanish), Is.EqualTo(spanish), "no row");
+        Assert.That(OwnWords.GameWord("Anlegen", key, spanish), Is.EqualTo("Anlegen"), "the game's own word stays");
+        Assert.That(OwnWords.GameWord(english, key, english), Is.EqualTo(english));
+    }
+
     // names, the same in every language; everything else a player reads on our option pages needs a row
     static readonly HashSet<string> Names = new()
     {

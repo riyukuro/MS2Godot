@@ -40,6 +40,12 @@ public static class OwnWords
         return Look(form) is { } with ? with.Replace("{0}", m.Value, StringComparison.Ordinal) : english;
     }
 
+    /// <summary>The game's word in place of a line of ours. It gives way to ours where the data has none, and where it is only our English word:
+    /// the tables of a language keep some rows in English, and a language without tables of its own reads the English ones.</summary>
+    /// <param name="ownKey">The key of our line.</param><param name="own">Our line in the language of the game.</param>
+    public static string GameWord(string game, string ownKey, string own) =>
+        string.IsNullOrEmpty(game) || GameStrings.OwnFlashText.TryGetValue(ownKey, out string english) && game == english ? own : game;
+
     /// <summary>The same with values in it: {0}, {1} and so on.</summary>
     public static string Of(string english, params object[] values) => string.Format(CultureInfo.InvariantCulture, Of(english), values);
 
