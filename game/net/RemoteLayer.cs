@@ -2044,19 +2044,23 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                     var gear = TakeGear(add);
                     Remote added;
                     SpawnCost.Enter(SpawnCost.Part.Hooks);
-                    try { added = users[add.User.ObjectId] = Spawn(add.User); }
+                    // the worker's pixels wait until the mount is built too: its textures are in the same prep
+                    try
+                    {
+                        added = users[add.User.ObjectId] = Spawn(add.User);
+                        UsersSpawned++; ArmCodi();
+                        OptimizerAdded(add.User.ObjectId, added);   // PC::vfunc_10's ApplyModeToPlayer (pc.cpp:862)
+                        added.PetObjectId = add.User.PetObjectId; added.PetItem = add.User.HasPet ? add.User.Pet : null;
+                        TargetBar()?.Track(added.ObjectId);
+                        SyncTargetBar(added);
+                        // FieldAddUser's ride (PCBase::SetRideOnAction) and its passengers, ridden at the PC's creation
+                        // (PCBase::vfunc_10 -> vfunc_120(GetRideOnAction()), pcbase.cpp:921)
+                        if (add.User.Ride != null) Ms2.Ui.RidePassengers.Load(add.User.Passengers, added.Passengers);
+                        SpawnCost.Enter(SpawnCost.Part.Mount);
+                        RideOn(added, add.User.Ride);
+                        SpawnCost.Leave();
+                    }
                     finally { if (gear != null) equip.Release(gear); }
-                    UsersSpawned++; ArmCodi();
-                    OptimizerAdded(add.User.ObjectId, added);   // PC::vfunc_10's ApplyModeToPlayer (pc.cpp:862)
-                    added.PetObjectId = add.User.PetObjectId; added.PetItem = add.User.HasPet ? add.User.Pet : null;
-                    TargetBar()?.Track(added.ObjectId);
-                    SyncTargetBar(added);
-                    // FieldAddUser's ride (PCBase::SetRideOnAction) and its passengers, ridden at the PC's creation
-                    // (PCBase::vfunc_10 -> vfunc_120(GetRideOnAction()), pcbase.cpp:921)
-                    if (add.User.Ride != null) Ms2.Ui.RidePassengers.Load(add.User.Passengers, added.Passengers);
-                    SpawnCost.Enter(SpawnCost.Part.Mount);
-                    RideOn(added, add.User.Ride);
-                    SpawnCost.Leave();
                     SpawnCost.Enter(SpawnCost.Part.Buffs);
                     AddUserBuffs(added, add.User);
                     SpawnCost.Leave();

@@ -48,6 +48,7 @@ public partial class RemoteEntryCostCheck : Node3D
 
     PackSet packs;
     RemoteLayer layer;
+    ModelBuilder mb;
     int nextId = 100;
     readonly Dictionary<int, List<int>> pools = new();
     readonly Dictionary<int, int> used = new();
@@ -86,7 +87,7 @@ public partial class RemoteEntryCostCheck : Node3D
         AddChild(cam);
         cam.LookAt(new Vector3(750, 60, -300));
         cam.Current = true;
-        var mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
         AddChild(field);
         layer = new RemoteLayer(field, mb, Self) { ItemExists = _ => true };

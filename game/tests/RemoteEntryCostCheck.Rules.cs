@@ -12,7 +12,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// The rules of other players coming into view (res://tests/remote_entry.tscn, both data sets):
 /// <list type="bullet">
-/// <item>the first entry of players in new gear, on mounts, reads no item table, gear model or mount model on the main thread;</item>
+/// <item>the first entry of players in new gear, on mounts, reads no item table, gear model or mount model and
+/// decodes no texture on the main thread;</item>
 /// <item>what the workers read draws the same as what the main thread reads (every mesh, its vertices, textures, colours);</item>
 /// <item>players ready together are dressed over the frames in the order they came, one a frame when the time is spent,
 /// with their own packets after them; all at once behind a loading cover;</item>
@@ -43,8 +44,13 @@ public partial class RemoteEntryCostCheck
         var g = Group(10);
         int tables0 = EquipApplier.TableMainReads, gear0 = EquipApplier.GearMainReads, mounts0 = Mount.ModelsRead, forced0 = RemoteLayer.GearForcedTakes;
         int data0 = EquipApplier.ItemDataMainReads, mountsOff0 = Mount.ModelsReadOff, late0 = RemoteLayer.GearHoldTimeouts;
+        mb.DecodedKeys = new();
         g.ForEach(Send);
         await Shown(g);
+        // every texture of them is the workers', the mounts' too: they are built after the dress
+        var decoded = mb.DecodedKeys.Where(k => !k.Contains("/item_face/")).ToList();
+        mb.DecodedKeys = null;
+        Check(decoded.Count == 0, $"{decoded.Count} textures decoded on the main thread (0 expected), first {decoded.FirstOrDefault()}");
         int tables = EquipApplier.TableMainReads - tables0, gear = EquipApplier.GearMainReads - gear0, mounts = Mount.ModelsRead - mounts0, data = EquipApplier.ItemDataMainReads - data0;
         GD.Print($"remote entry: {g.Count} players, main thread reads: {tables} item tables, {data} item data, {gear} gear models, {mounts} mounts; workers {EquipApplier.TableReadsOff} tables, " +
             $"{Mount.ModelsReadOff - mountsOff0} mounts, {EquipApplier.GearFxReadOff} item effects; {RemoteLayer.GearHoldTimeouts - late0} preps past their time");
