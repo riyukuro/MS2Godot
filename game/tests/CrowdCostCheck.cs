@@ -428,8 +428,7 @@ public partial class CrowdCostCheck : Node
 
         public override async Task Enter()
         {
-            Settings.BakedNpcAnimation = true;
-            NpcBakes.Blocking = true;
+            Settings.NativeNpcPoses = true;
             var table = new NpcTable(t.packs);
             int kind = BlackBean;
             if (!boss) for (kind = 21000001; kind < 21000900 && table.Find(kind) is not { Kfm.Length: > 0 }; kind++) { }
@@ -459,7 +458,7 @@ public partial class CrowdCostCheck : Node
         public override async Task Leave()
         {
             stage.L = null;
-            layer.DropBakes();
+            layer.DropPoses();
             stage.QueueFree();
             for (int i = 0; i < 10; i++) await t.Frame();
         }

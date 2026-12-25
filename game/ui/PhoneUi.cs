@@ -35,8 +35,8 @@ static class PhoneUi
         (PhoneShopWindow.LayoutWidth, PhoneShopWindow.Pictures), (PhoneMarketWindow.LayoutWidth, PhoneMarketWindow.Pictures),
         (TalkPhoneWindow.ReferenceWidth, TalkPhoneWindow.Icons.ToArray()),
         (PhoneUpgradeWindow.LayoutWidth, PhoneUpgradeWindow.Pictures),
-        (PhoneCommunityWindow.LayoutWidth, PhoneCommunityWindow.Pictures),
-        (PhoneMenuWindow.LayoutWidth, Array.Empty<string>()),
+        (PhoneCommunityWindow.LayoutWidth, PhoneCommunityWindow.Pictures), (PhoneGuildPages.LayoutWidth, [.. PhoneGuildWindow.Pictures, .. PhoneGuildHouseWindow.Pictures]),
+        (PhoneMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneOptionWindow.LayoutWidth, PhoneOptionWindow.Pictures),
         (PhoneMailWindow.LayoutWidth, PhoneMailWindow.Pictures), (PhoneMailSendWindow.LayoutWidth, PhoneMailSendWindow.Pictures),
         (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures),
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
@@ -117,7 +117,9 @@ static class PhoneUi
             PhoneArt art = null;
             try { art = PhoneArt.Finish(started[m.K]); }
             catch (Exception e) { GD.PushWarning($"phone windows: the desktop's open, their pictures cannot be made ({e.Message})"); }
-            art?.Missing.Remove(PhoneCommunityWindow.HomePicture);      // not in every data set, nor is its tab
+            // not in every data set, nor is the home's tab
+            art?.Missing.Remove(PhoneCommunityWindow.HomePicture);
+            art?.Missing.Remove(PhoneGuildWindow.BonusSign);
             if (art?.Missing.Count > 0)
             {
                 GD.PushWarning($"phone windows: the desktop's open, the UI packs lack {string.Join(", ", art.Missing)}");

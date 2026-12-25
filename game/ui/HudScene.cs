@@ -179,7 +179,6 @@ public partial class HudScene : Node, IUiStageHost
         var dataDir = Settings.DataDir;
         if (string.IsNullOrEmpty(dataDir)) { GD.PushError("Set MS2_DATA (the client's Data folder), or fill in local.cfg."); GetTree().Quit(2); return; }
         assets = UiAssets.Shared(PackSet.Shared(dataDir));   // the field's pack set: its archives and its UI assets are shared with the session's other layers
-        DataCache.BuildTablesOnce(assets.Packs);   // before the first table is read; nothing after a setup step or a start through the login
         PrepareBuffArt();
         PrepareTargetBarArt();
         PrepareKillCastArt();
@@ -192,7 +191,7 @@ public partial class HudScene : Node, IUiStageHost
         PreparePartyArt();
         PrepareQuestGuideArt();
 
-        xblock = World.FieldContents.PendingXBlock ?? ArgField() ?? Field.StartField;   // as Field picks it; the field scene consumes the move
+        xblock = World.FieldContents.PendingXBlock ?? ArgField() ?? Field.StartFieldOf(assets.Packs);   // as Field picks it; the field scene consumes the move
         xblockFieldId = XblockFieldId();
         worldMapTrail.Entered(xblockFieldId, null);
         ApplyPlayerScale();          // before the field's load builds its loading screen
@@ -713,11 +712,14 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneMap();
         DropPhoneMenuLayout();
         RelayoutPhoneSkills();
+        optionView?.ScreenChanged();
         RelayoutPhoneEnchant();
         RelayoutPhoneShop();
         RelayoutPhoneCommunity();
         RelayoutPhoneCommunityQuery();
         RelayoutPhoneMail();
+        RelayoutPhoneGuild();
+        RelayoutPhoneGuildHouse();
         RelayoutPhoneMarket();
         RelayoutPhoneTrade();
         RelayoutPhonePartySearch();
@@ -1213,11 +1215,11 @@ public partial class HudScene : Node, IUiStageHost
         // the field's Esc only under 0x620001d
         if (!Ms2.Ui.Hud.FieldEsc.Runs(MovieLayerHost.Layers.CurrentSubScene))
         {
-            if (MovieLayerHost.Layers.CurrentSubScene != SubSceneId.UiHidden) optionDialog?.OnKey(true);
+            if (MovieLayerHost.Layers.CurrentSubScene != SubSceneId.UiHidden) optionView?.Escape();
             return;
         }
         if (Ms2.Ui.Hud.FieldEsc.Run(
-                () => optionDialog != null && optionDialog.OnKey(true),            // UIGameOptionDialog::vfunc_13 @0x141942b10 takes Esc
+                () => optionView?.Escape() == true,            // UIGameOptionDialog::vfunc_13 @0x141942b10 takes Esc
                 () => TooltipLayer.Instance?.Controller?.DestroyTooltips() == true,  // CloseTooltips, the first step
                 () => GuideEvent?.SkipTextTip() == true,                            // the guide's text tip (FUN_1418fcb70, uichatballoon.cpp:531)
                 () => Ms2Godot.Net.LiveSession.Instance?.Movie.TakesEsc() == true))   // UICutSceneMovie plays: the field's Esc returns
@@ -1264,7 +1266,8 @@ public partial class HudScene : Node, IUiStageHost
 
     Ms2.Formats.Options.GameOptionDialog optionDialog;      // UIGameOptionDialog (0x4ef3), its C++ side, kept between opens as the client keeps it
     GameOptionHost optionHost;
-    MovieDialog optionMovie;            // its movie (uigameoptiondialog), from open until OnEndClose
+    OptionView optionView;
+    MovieDialog optionMovie => optionView?.Movie;      // its window, from open until OnEndClose
 
     /// <summary>
     /// UISystemMenuDialog::OpenGameOptionDialog @0x141b14560 (page 1 or 6) and FUN_1418fc760's OnGameOption (page 0, no
@@ -1321,6 +1324,7 @@ public partial class HudScene : Node, IUiStageHost
         if (hudModel?.Keys is { } k && !k.IsEmpty) optionHost.Keys = k;
         optionHost.QuickSlots = new OptionQuickSlots(this);
         optionDialog = optionHost.Dialog = new Ms2.Formats.Options.GameOptionDialog(optionHost);
+        optionView = new OptionView(assets, optionHost, optionDialog);
         var ownOptions = new ExperimentalOptions
         {
             RememberUtilityPanelsChanged = ApplyRememberUtilityPanels,
@@ -1429,20 +1433,9 @@ public partial class HudScene : Node, IUiStageHost
         EnsureOptionHost();
         if (page != 0) optionDialog.SetTab(page);
         if (!optionHost.IsClosed) return;
-        if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the options dialog runs interpreted");
         menuModel ??= NewModel();
         if (systemMenuLayer == null) AddChild(systemMenuLayer = new CanvasLayer { Layer = UiCanvasOrder.Dialogs });
-        var c = new GameOptionController { Dialog = optionDialog };
-        optionHost.Movie = c;
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            m.Host.Unload();
-            m.QueueFree();
-            if (optionMovie == m) { optionMovie = null; optionHost.Movie = null; }
-        };
-        optionMovie = m;
-        systemMenuLayer.AddChild(m);
+        optionView.Open(menuModel, systemMenuLayer);
     }
 
     public bool SystemMenuOpen => systemMenu?.IsOpen == true;
@@ -1453,21 +1446,25 @@ public partial class HudScene : Node, IUiStageHost
     /// runs; <paramref name="row"/> clicks that row of a list's renderers instead.</summary>
     public void ClickSystemMenu(string name, int row = -1) => ClickMovie(systemMenuMovie, name, row);
 
-    /// <summary>The open options dialog's movie for the option shots, null (with a warning) when it is not open.</summary>
-    MovieDialog OptionDialogMovie(string shot)
+    /// <summary>The open options window for the option shots, null (with a warning) when it is not open.</summary>
+    GameOptionController OptionShot(string shot)
     {
-        foreach (var m in FindMovies(GetTree().Root))
-            if (m.Host.Id == "uigameoptiondialog") return m;
+        if (optionHost is { IsClosed: false, Movie: { } c }) return c;
         GD.PushWarning($"{shot}: the options dialog is not open");
         return null;
     }
 
     /// <summary>The --uigen-option-category shot: entry <paramref name="index"/> of the options dialog's side list picked,
-    /// as a click on it does (the movie's onCategory).</summary>
+    /// as a click on it does.</summary>
     void PickOptionCategory(int index)
     {
-        if (OptionDialogMovie("option category") is not { } movie) return;
-        var h = movie.Host;
+        if (OptionShot("option category") is not { } c) return;
+        if (c.Form is { } form)
+        {
+            if (form.CurrentGroup?.Sheets.Where(s => s.Listed).ElementAtOrDefault(index) is { } sheet) form.Open(sheet); // perf-ok: a picture option, once per run
+            return;
+        }
+        var h = c.Host;
         h.Set(h.Get(h.Entity, "m_category"), "selectedIndex", index);
         h.Invoke(h.Entity, "onCategory", (object)null);
     }
@@ -1476,8 +1473,9 @@ public partial class HudScene : Node, IUiStageHost
     /// the bar), as dragging it does.</summary>
     void ScrollOptionPage(double position)
     {
-        if (OptionDialogMovie("option scroll") is not { } movie) return;
-        movie.Host.Set(movie.Host.Get(movie.Host.Entity, "m_scrollBar"), "position", position);
+        if (OptionShot("option scroll") is not { } c) return;
+        if (c.Native is OptionWindow window) { window.Scroll.MoveTo((int)position); return; }
+        if (c.Form == null) c.Host.Set(c.Host.Get(c.Host.Entity, "m_scrollBar"), "position", position);
     }
 
     /// <summary>A shot's click on the movie's named child (a list's row when <paramref name="row"/> is set), the pointer then leaving.</summary>
@@ -2093,7 +2091,9 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>UISystemText::vfunc_2 (via UIHeadUpDisplay): its movie loads; OnLoadComplete replays a parked line.</summary>
     void LoadSystemText()
     {
-        systemText = new MovieDialog(assets, SystemText, NewModel(hudModel), ScreenMode.PixelSize(GetWindow()));   // $MyPCName reads the local player
+        systemText = new MovieDialog(assets, SystemText, NewModel(hudModel), ScreenMode.PixelSize(GetWindow()))   // $MyPCName reads the local player
+            { PlacedByOwner = true };
+        systemText.View.Ticked = TickPhoneNotices;
         systemTextSlot.AddChild(systemText);
     }
 
@@ -3996,7 +3996,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>
     /// The session's quest tables (<see cref="questTable"/>), read once for every dialog that asks (the quest log, the
     /// achievements, mail, fame, mastery, the fishing book, the side popups): the ones the npc dialogs read
-    /// (<see cref="TextTables.Quests"/>), from the per-install cache, so the first of them to open does not parse the quest XML.
+    /// (<see cref="TextTables.Quests"/>), read by the field load's worker, so the first of them to open does not read the quest files.
     /// The scene keeps the ones it took: a language change shows from the next scene, and this one is whole until it goes.
     /// </summary>
     QuestTable SessionQuestTable() => questTable ??= TextTables.Quests.Get(assets.Packs, assets.Language);
@@ -4017,7 +4017,7 @@ public partial class HudScene : Node, IUiStageHost
             SessionQuestTable();
             perf?.Step("quest-table");
             perf?.Done();
-            fieldCodes ??= QuestTable.FieldCodes(assets.Packs, FieldData.Document(assets.Packs));   // the session's parsed table
+            fieldCodes ??= QuestTable.FieldCodes(assets.Packs);
             var live = Ms2Godot.Net.LiveSession.Instance;
             IQuestState state = questFixture ? new QuestShotState(questTable, data.Player.Level)
                 : live?.GameSession != null
@@ -6469,6 +6469,7 @@ public partial class HudScene : Node, IUiStageHost
             ItemTab = id => live?.Inventory?.TabOfItem(id) ?? -1,
             InventoryTabName = InventoryTabName,
             Categories = UgcItemCategories,
+            RegionCn = GameOptions.RegionCn,
             EditItem = editItem,
             SendItemUpload = Ugc().SendItemUpload,   // CUgcManager::SendItemUpload (@0x141881b90, ugcmanager_4.cpp:1110)
             AddGuideTrigger = t => Ms2.Ui.Guide.GuideManager.Current?.AddTrigger(t, 0, 0),
@@ -7072,7 +7073,10 @@ public partial class HudScene : Node, IUiStageHost
         if (shopArt == null && shopArtStarted == null) PrepareShopArt();
         if (enchantArt == null && enchantArtStarted == null) PrepareEnchantArt();
         PrepareStoreArt();
+        OptionArt.Prepare(assets, PhoneUi.Chosen(GetWindow()));
         PrepareMailArt();
+        PrepareGuildArt();
+        PrepareGuildHouseArt();
         PrepareMarketArt();
         PrepareTradeArt();
         PreparePartySearchArt();
@@ -8398,6 +8402,7 @@ public partial class HudScene : Node, IUiStageHost
         if (AchieveOpen) achieve.Process();  // UIAchieveDialog::vfunc_15: the trophies a packet named
         StoreTick();                         // UIStoreDialog::vfunc_15
         MailSendTick();
+        PhoneGuildTick();
         MailTick();                          // FUN_1408e48f0 and UIMailListDialog::vfunc_15
         RevivalTick();                       // UIRevivalDialog::vfunc_72 and its open on the own death
         SurvivalGameTick();                  // UISurvivalKillLogDialog::vfunc_72
