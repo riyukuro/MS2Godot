@@ -1202,7 +1202,7 @@ public partial class LiveSession : Node
         if (Me.ReplaceWornItem(item))
         {
             OwnLookChanged?.Invoke();   // the portrait PC's item update listener (PortraitPC::vfunc_24, portraitpc.cpp:287-291)
-            if (player != null && GodotObject.IsInstanceValid(player)
+            if (ownGearPrep == null && player != null && GodotObject.IsInstanceValid(player)
                 && Look.PlayerLook.RefreshWorn(player, OwnWornWithGear(), OwnHeld(), OwnTagged()) > 0)
             {
                 OwnBuffList?.ApplyAlphaBlending();
@@ -1221,6 +1221,7 @@ public partial class LiveSession : Node
     /// the held item on layer 5 (FUN_14165f1f0's vfunc_127 / vfunc_128, pc.cpp:3434-3460) when one is held or let go.</summary>
     void RedressOwn(EquipSlot? force = null)
     {
+        if (HoldOwnGear(force)) return;
         OwnLookChanged?.Invoke();
         RedressBody(force);
     }
@@ -1230,7 +1231,7 @@ public partial class LiveSession : Node
     void ReshapeOwn()
     {
         OwnLookReshaped?.Invoke();
-        RedressBody(null, reshaped: true);
+        if (ownGearPrep == null) RedressBody(null, reshaped: true);   // else the shape comes with the held change
     }
 
     void RedressBody(EquipSlot? force, bool reshaped = false)
@@ -4070,6 +4071,7 @@ public partial class LiveSession : Node
         DrainGame();   // each packet on its own: one that throws is warned and the next is handled (LiveSession.PacketFault.cs)
         if (game == null) return;   // a GameToGame let the connection go: the next server's comes with the migration
         ShutdownNotices.Tick((uint)Time.GetTicksMsec());   // the client platform's update @0x140c77e80
+        if (ownGearPrep != null) TakeOwnGear();   // the new models are read (LiveSession.OwnGear.cs)
         TickFishing();   // CFishingManager::Update (LiveSession.Fishing.cs)
         TickFishingFloat(delta);   // StateFishingFloat (LiveSession.FishingFloat.cs)
         TickMagicGuide(delta);   // StateSkillMagicControl / StatePcGuideObjectController (LiveSession.MagicGuide.cs)

@@ -147,12 +147,15 @@ public sealed partial class RemoteLayer
     void DropRide(int objectId)
     {
         if (heldRides.Count > 0 && heldRides.Remove(objectId, out var h)) equip.Drop(h.Prep);
+        if (heldGear.Count > 0 && heldGear.Remove(objectId, out var g)) equip.Drop(g.Prep);
     }
 
     void DropRides()
     {
         foreach (var h in heldRides.Values) equip.Drop(h.Prep);
         heldRides.Clear();
+        foreach (var g in heldGear.Values) equip.Drop(g.Prep);
+        heldGear.Clear();
         DropOwnRide();
     }
 }

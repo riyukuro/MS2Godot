@@ -711,13 +711,20 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// weapon rebuilds the hands (PC::vfunc_127 / vfunc_128, pc.cpp:1400-1415, through CEquipment's RefreshModel and
     /// PC::UpdateWeaponAction, pc.cpp:2838-2874), as the own body does (PlayerLook.Redress).
     /// </summary>
-    void Redress(Remote r, EquipSlot? force = null)
+    void Redress(Remote r, EquipSlot? force = null) { if (!HoldGear(r, force)) RedressNow(r, force); }
+
+    /// <summary>What the player's model is dressed in now, and on layer 5 the instrument or fishing state's held item while active, else
+    /// the held object's weapon.</summary>
+    (System.Collections.Generic.IEnumerable<Ms2.Net.Packets.EquipItem> Items, Ms2.Net.Packets.EquipItem Held) DressOf(Remote r) =>
+        (Ms2.Ui.CraftGear.With(Ms2.Ui.Skills.CostumeManager.With(LookOf(r), r.Costume.Items), r.Gear),
+         r.Pc.InstrumentModels.Held ?? r.Pc.FishingModels.Held ?? r.Held.WornEquip(LiveSession.WornLayer));
+
+    void RedressNow(Remote r, EquipSlot? force)
     {
         r.Baked?.Unbake();
         int faceBefore = equip.FaceItem(r.Visual);
-        // layer 5: the instrument or fishing state's held item while active, else the held object's weapon
-        equip.Reapply(r.Visual, Ms2.Ui.CraftGear.With(Ms2.Ui.Skills.CostumeManager.With(LookOf(r), r.Costume.Items), r.Gear), force,
-            r.Pc.InstrumentModels.Held ?? r.Pc.FishingModels.Held ?? r.Held.WornEquip(LiveSession.WornLayer));
+        var (items, held) = DressOf(r);
+        equip.Reapply(r.Visual, items, force, held);
         r.Weapons = EquipApplier.RigOf(r.Visual);
         r.Pc.DyeCycles = EquipApplier.DyeCyclesOf(r.Visual);
         UpdateSetName(r);
@@ -1984,6 +1991,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     {
         if (heldUsers.Count > 0) TakeReadyHeld();
         if (heldRides.Count > 0) TakeReadyRides();
+        if (heldGear.Count > 0) TakeReadyGear();
         if (ownRide != null) AdvanceOwnRide();
         long end = limitMs > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)(limitMs * System.Diagnostics.Stopwatch.Frequency / 1000) : 0;
         // an add whose gear prep is not done is held with its player's events (HoldFor); the rest runs in order

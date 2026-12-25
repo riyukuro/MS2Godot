@@ -231,10 +231,10 @@ public sealed partial class RemoteLayer
                 DropRide(rem.ObjectId);
                 return false;
         }
-        if (heldUsers.Count == 0 && heldRides.Count == 0) return false;
+        if (heldUsers.Count == 0 && heldRides.Count == 0 && heldGear.Count == 0) return false;
         if (ev is SkillDamageEvent dmg) { TakeHeldIn(dmg.Damage); return false; }
         int about = HeldPcOf(ev);
-        var waits = heldUsers.TryGetValue(about, out var h) ? h.Pending : heldRides.TryGetValue(about, out var on) ? on.Pending : null;
+        var waits = heldUsers.TryGetValue(about, out var h) ? h.Pending : heldRides.TryGetValue(about, out var on) ? on.Pending : GearWaits(about, ev);
         waits?.Enqueue(ev);
         return waits != null;
     }
@@ -291,6 +291,7 @@ public sealed partial class RemoteLayer
     {
         if (heldUsers.Count > 0 && heldUsers.TryGetValue(objectId, out var h)) TakeHeld(h);
         TakeHeldRideOf(objectId);
+        TakeGearChangeOf(objectId);
     }
 
     /// <summary>Dresses the held players whose prep is done, as they came, as far as the frame's time goes (each frame before

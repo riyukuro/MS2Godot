@@ -83,6 +83,9 @@ public sealed partial class EquipApplier
         internal int Gender, RideId;
         internal Ms2.Ui.Hud.PcItemUse.WornRule Rule;
         internal bool InBattle;
+        /// <summary>A change of a dressed body: its slots that change, and its held item (<see cref="PrepareChange"/>); null for a whole dress.</summary>
+        internal HashSet<EquipSlot> Only;
+        internal EquipItem Held;
         internal (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) Body;
         /// <summary>Other reads of its player's arrival, done when the prep is.</summary>
         internal Task Also;
@@ -163,6 +166,26 @@ public sealed partial class EquipApplier
         return p;
     }
 
+    /// <summary>
+    /// The prep of a change of a dressed body's worn items (<see cref="Reapply"/> with the same <paramref name="items"/> and
+    /// <paramref name="held"/>): only the slots a new model comes into, and the ones whose variant hangs on them. Null when none comes
+    /// (something is taken off, or a kept item changed), or this applier did not dress the body.
+    /// </summary>
+    public GearPrep PrepareChange(Node3D visual, IEnumerable<EquipItem> items, EquipItem held, bool inBattle)
+    {
+        if (!looks.TryGetValue(visual, out var was)) return null;
+        var worn = items as List<EquipItem> ?? items.ToList();   // perf-ok: once per change of a player's gear
+        var look = new BuiltLook { Gender = was.Gender, Rule = was.Rule };
+        HashSet<EquipSlot> only = null;
+        foreach (var (slot, key) in WornEquips.Shown(Drawn(WithHeld(look, worn, held), look)))
+            if (!was.Keys.TryGetValue(slot, out var k) || k.Id != key.Id) (only ??= new()).Add(slot);
+        if (only == null) return null;
+        only.UnionWith(VariantSlots);
+        var p = new GearPrep { Items = worn, Gender = was.Gender, Rule = was.Rule, InBattle = inBattle, Only = only, Held = held };
+        Advance(p, false);
+        return p;
+    }
+
     /// <summary>Starts the reads of the item table files <see cref="FindItem"/> of the prep's items would read (the items' rows
     /// and models; a row that names another item's model needs that one's file, found once the row is read). False when the
     /// tables have them all.</summary>
@@ -218,7 +241,7 @@ public sealed partial class EquipApplier
         int gender = p.Gender;
         bool inBattle = p.InBattle;
         var look = new BuiltLook { Gender = gender, Rule = p.Rule };
-        items = WithHeld(look, items, null);
+        items = WithHeld(look, items, p.Held);
         look.Shown = Drawn(items, look);
         (look.FoldCap, look.HairCap) = FoldCapOf(items, null, look);
         look.Worn = items as List<EquipItem> ?? items.ToList();   // perf-ok: once per player who comes into view, only when it is no list yet
@@ -227,7 +250,7 @@ public sealed partial class EquipApplier
         bool glows = EnchantGlow && EnchantEffectShown();
         foreach (var item in look.Shown)
         {
-            if (item.Slot == EquipSlot.SK || item.Slot == EquipSlot.FD) continue;
+            if (item.Slot == EquipSlot.SK || item.Slot == EquipSlot.FD || p.Only?.Contains(item.Slot) == false) continue;
             var im = FindItem(item.Id);
             if (im == null) continue;
             if (IdleNamesOf(item.Id, out var idle))

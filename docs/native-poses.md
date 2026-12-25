@@ -91,6 +91,13 @@ the engine. `tests/remote_ride_picture.tscn` compares the pictures.
 
 A mount somebody gets on in view is read by workers (`RemoteLayer.RidePrep.cs`): the ride on, and the records after it, wait the few
 frames until model, textures and the rider's sequences are here. The own mount is read while its summon runs.
+
+### Gear put on in view
+
+A player who puts something on whose model is not here goes on in the old look for the few frames the workers need
+(`RemoteLayer.GearChange.cs`, the own player `LiveSession.OwnGear.cs`); the worn lists change with the packet. Moves run on meanwhile,
+a cast waits so that it finds its weapon. What is taken off, or was read before, changes at once. `tests/remote_gear_change.tscn`
+checks it: no model read and no texture decoded on the main thread, and the same meshes as without the wait.
 `tests/remote_ride_on.tscn` fails when the main thread reads any of it.
 
 ### Its cost
