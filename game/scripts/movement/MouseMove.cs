@@ -30,7 +30,8 @@ public partial class MouseMove : Node
     internal const uint ProbeGroups = 0x201;
     readonly Player player;
     readonly Camera3D camera;
-    Vector3 dir;                  // world, flat, unit; zero when not moving
+    Vector3 dir;                  // world, unit, flat or (onWall) in the wall's plane; zero when not moving
+    bool onWall;                  // the direction is a climb's (WallDirection)
     Vector3 target;
     /// <summary>m_vDir (SetClickPoint @0x140ad4000): the target mirrored through the player where the move started, on the
     /// ground plane; the give-up distance is measured to it while the own buffs confuse (<see cref="Ms2.Ui.ConfusionMove"/>).</summary>
@@ -289,15 +290,33 @@ public partial class MouseMove : Node
         var at = player.GlobalPosition;
         var m = Ms2.Ui.ConfusionMove.MirroredClickPoint(new(at.X, at.Z), new(point.X, point.Z));
         mirrored = new Vector3(m.X, at.Y, m.Y);
-        var d = point - player.GlobalPosition;
-        d.Y = 0;
         // FUN_140ad23f0: SetClickPoint, m_fLastDist = 0, m_vMove toward the point; a click on the player's own spot gives no
         // direction, so the old walk ends (the click is inside the 75 arrive ring)
-        if (d.LengthSquared() < 1f) { Stop(); return; }
-        dir = d.Normalized();
-        walk.Reset();
+        Aim();
         probeT = 0;
     }
+
+    /// <summary>
+    /// m_vMove toward the target (FUN_140ad23f0, mousecontroller.cpp:516-525): in the climb (0x1d) FUN_140ad3400's direction in the
+    /// wall's plane (<see cref="WallDirection"/>), else FUN_140ad3260's, taken here along the ground.
+    /// STILL-OPEN: the ladder (8) takes the wall's direction too and its state's vfunc_34 jumps off it (stateladder.cpp:617-620).
+    /// </summary>
+    void Aim()
+    {
+        onWall = player.State == Player.MoveState.Climb;
+        var d = target - player.GlobalPosition;
+        if (onWall) d = WallDirection(player.Forward, d);
+        else d.Y = 0;
+        walk.Reset();
+        if (d.LengthSquared() < 1f) Stop();
+        else dir = d.Normalized();
+    }
+
+    /// <summary>CMouseController::FUN_140ad3400 (@0x140ad3400, mousecontroller.cpp:781-802): the part of the way to the click along the
+    /// wall and up. The client takes the game's y along the wall looked at along +X and x for the other three, which on the one
+    /// along -X is the way into the wall; here x and y go by the wall's own axis.</summary>
+    static Vector3 WallDirection(Vector3 forward, Vector3 d) =>
+        Mathf.Abs(forward.X) > 0.999f ? new Vector3(0, d.Y, d.Z) : new Vector3(d.X, d.Y, 0);
 
     public bool Moving => dir != Vector3.Zero;
 
@@ -325,11 +344,17 @@ public partial class MouseMove : Node
             return;
         }
         if (MoveInput.Read().Move != Vector2.Zero) { Stop(); return; }
+        // OnActionChanged (@0x140ad1f30, mousecontroller.cpp:375-393): the climb's start and end take the direction to the point anew
+        if (onWall != (player.State == Player.MoveState.Climb))
+        {
+            Aim();
+            if (!Moving) return;
+        }
         // FUN_140ad3040 (mousecontroller.cpp:734): while confused the player walks away from the click point (GetMoveDirection
         // turns the click move around), so the distance is measured to the mirrored point
         bool confused = Ms2.Ui.ConfusionMove.Own();
         var d = (confused ? mirrored : target) - player.GlobalPosition;
-        d.Y = 0;
+        if (!onWall) d.Y = 0;   // FUN_140ad3040 measures the whole distance; a walk's is taken along the ground here
         float dist = d.Length();
         // FUN_140ad3040 (mousecontroller.cpp:724-757), Ms2.Ui.ClickWalkTracker: cube mode 1, arriving and the growing distance end the walk
         if (walk.Step(dist, player.Craft.CubeMode1, player.State == Player.MoveState.Jump)) { Stop(); return; }
@@ -346,6 +371,12 @@ public partial class MouseMove : Node
                 // tick jumps with it (statewalk.cpp:267-271): the click walk climbs a one cube ledge instead of stopping at it
                 player.MouseJumpRequest = true;
             }
+        }
+        if (onWall)
+        {
+            // m_vMove as the climb reads it, which is as the keys: right is the game's +x or -y on every wall, up is up
+            player.MouseInput = new Vector2(dir.X + dir.Z, dir.Y);
+            return;
         }
         // the world direction as camera relative input
         var fwd = new Vector3(-Mathf.Sin(player.CameraYaw), 0, -Mathf.Cos(player.CameraYaw));

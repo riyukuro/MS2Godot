@@ -483,7 +483,7 @@ public partial class Player : CharacterBody3D
         }
     }
 
-    Vector3 Forward => new(Mathf.Sin(Mathf.DegToRad(yawDeg)), 0, Mathf.Cos(Mathf.DegToRad(yawDeg)));
+    internal Vector3 Forward => new(Mathf.Sin(Mathf.DegToRad(yawDeg)), 0, Mathf.Cos(Mathf.DegToRad(yawDeg)));
 
     /// <summary>The move input the skill state holds this frame (zero outside a skill or while dead): what a magic control
     /// guide steers by (StateSkillMagicControl::vfunc_3 reads the move buffer while the pc's skill state keeps the body).</summary>
