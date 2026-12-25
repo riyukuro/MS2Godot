@@ -77,6 +77,7 @@ public partial class RemoteEntryCostCheck : Node3D
     void SetUp()
     {
         packs = PackSet.Shared(Settings.DataDir);
+        Ms2.Formats.World.SkillTable.For(packs);   // the game reads it at its start (GameTables), not at the first player
         var ground = new StaticBody3D { CollisionLayer = 1 };
         var shape = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(20000, 100, 20000) }, Position = new Vector3(0, -50, 0) };
         FieldBuilder.TagGround(shape, "stone");
