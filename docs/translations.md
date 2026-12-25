@@ -318,6 +318,8 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_shop_time_days` | Shop on a phone: "New goods: {0} d {1} h", time to the restock: days and hours |
 | `$s_ms2godot_shop_time_hours` | Shop on a phone: "New goods: {0} h {1} min", time to the restock: hours and minutes |
 | `$s_ms2godot_shop_time_minutes` | Shop on a phone: "New goods: {0} min", time to the restock: minutes |
+| `$s_ms2godot_market_own` | Black market on a phone: "My listings", tab of what the player has on sale, beside the bag |
+| `$s_ms2godot_market_not_taken` | Black market on a phone: "This item cannot be sold on the Black Market.", after a tap on an item of the bag that cannot be |
 | `$s_ms2godot_server_connect` | The big button of the server page before the login: connect to the chosen server |
 | `$s_ms2godot_server_single` | Its button to play alone, without a server |
 | `$s_ms2godot_server_add` | Button: add a server to the list; also the button of the dialog that adds it |
@@ -376,6 +378,17 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_mail_no_answer` | Phone mail page: reply to a letter of the game |
 | `$s_ms2godot_mail_nothing_inside` | Phone mail page: collect on a letter with nothing in it |
 | `$s_ms2godot_mail_offer_runs` | Phone mail page: delete on an offer that still runs |
+| `$s_ms2godot_trade_open` | Phone trade page: the ground at my name while my side is not locked |
+| `$s_ms2godot_trade_changed` | Phone trade page: the same at the partner's name after a change behind my lock |
+| `$s_ms2godot_trade_they_changed` | Phone trade page: a note when the partner changes something behind my lock; mine may still be on |
+| `$s_ms2godot_trade_mine_locked` | Phone trade page: why nothing can be moved, and the lock button, while my side is locked |
+| `$s_ms2godot_trade_both_first` | Phone trade page: the last button before both sides are locked |
+| `$s_ms2godot_trade_mesos` | Phone trade page: the title over the number pad |
+| `$s_ms2godot_trade_put_in` | Phone trade page: the button of an item of the bag |
+| `$s_ms2godot_trade_take_back` | Phone trade page: the button of an item on my side |
+| `$s_ms2godot_trade_is_in` | Phone trade page: why an item of the bag cannot be put in |
+| `$s_ms2godot_trade_open_bag` | Phone trade page: the button in the bag's place when the bag was closed |
+| `$s_ms2godot_party_listed` | Phone party search: why the listing that stands cannot be changed |
 
 The full English text of each key is in `src/Ms2.Formats/World/GameStrings.cs` (`OwnFlashText`) and `OwnDialogText.cs` beside it. A test checks that every
 key there is listed in this table.
