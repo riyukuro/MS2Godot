@@ -114,7 +114,9 @@ public static class UiCode
         var now = MemoryNow();
         if (!Ms2.Ui.LoadMemory.Collects(now, compacted) && System.Environment.GetEnvironmentVariable("MS2_GC_COMPACT_ON_LOAD") != "always")
         {
-            GD.Print($"gc: not compacted under the loading screen of {field}: heap {now.Heap >> 20} MB (least {compacted.Value.Heap >> 20}, may grow by {Ms2.Ui.LoadMemory.Room(now) >> 20}), rss {now.Resident >> 20} MB (least {compacted.Value.Resident >> 20})");
+            GD.Print($"gc: not compacted under the loading screen of {field}: heap {now.Heap >> 20} MB (least {compacted.Value.Heap >> 20}, may grow by {Ms2.Ui.LoadMemory.Room(now) >> 20}), rss {now.Resident >> 20} MB (least {compacted.Value.Resident >> 20}), free RAM {now.Available >> 20} MB");
+            // Here and not once the load has ended: its short stops then fall into the first frames of play (every second load, up to 77 ms)
+            System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: false);
             return;
         }
         long heldBefore = System.GC.GetTotalMemory(false);
