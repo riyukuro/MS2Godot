@@ -326,7 +326,7 @@ public static class CharacterAlphaSort
                 following = true;
                 Skel.VisibilityChanged += LookAgain;
                 Skel.TreeEntered += LookAgain;
-                Skel.TreeExiting += () => { View = null; Shown = false; looked = true; };
+                Skel.TreeExiting += Gone;
             }
             looked = true; SeenAsks++;
             Shown = Skel.IsVisibleInTree();
@@ -334,6 +334,20 @@ public static class CharacterAlphaSort
             return Shown;
         }
         void LookAgain() => looked = false;
+        void Gone() { View = null; Shown = false; looked = true; }
+
+        /// <summary>No longer told of its skeleton; the next <see cref="Seen"/> asks and follows again.</summary>
+        public void Unfollow()
+        {
+            if (following)
+            {
+                Skel.VisibilityChanged -= LookAgain;
+                Skel.TreeEntered -= LookAgain;
+                Skel.TreeExiting -= Gone;
+            }
+            following = looked = false;
+            View = null;
+        }
 
         /// <summary>Notes whether the skeleton and the camera (at <paramref name="cameraNow"/>) are where they were at its last keys.</summary>
         public void Compare(in Transform3D cameraNow)
@@ -499,17 +513,20 @@ public static class CharacterAlphaSort
         if (!hooked) { RenderingServer.FramePreDraw += Update; hooked = true; }
     }
 
-    /// <summary>A listed skinned or bone-moved mesh's poses: its skeleton's, shared with the listed meshes of that skeleton.
-    /// Made again for a skeleton that is not the one cached (a bake moved a rigid mesh onto its skeleton).</summary>
+    // each skeleton's poses, kept while it lives: a body that fades again and again must not follow its skeleton once more each time
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Skeleton3D, Poses> posesOf = new();
+
+    /// <summary>A listed skinned or bone-moved mesh's poses: its skeleton's, shared with the other meshes of that skeleton.
+    /// Made again for a skeleton that is not the one cached (a bake moved a rigid mesh onto its skeleton) or has other bones now.</summary>
     static void SharePoses(Item it)
     {
         if (it.Skel == null) { it.Poses = null; return; }
         if (it.Poses != null && it.Poses.Skel == it.Skel) return;
-        it.Poses = null;
-        int boneCount = it.Skel.GetBoneCount();
-        for (int i = items.Count - 1; i >= 0 && it.Poses == null; i--)
-            if (items[i].Skel == it.Skel && items[i].Poses?.Skel == it.Skel && items[i].Poses.Pose.Length == boneCount) it.Poses = items[i].Poses;
-        it.Poses ??= new Poses(it.Skel);
+        if (!posesOf.TryGetValue(it.Skel, out it.Poses) || it.Poses.Pose.Length != it.Skel.GetBoneCount())
+        {
+            it.Poses?.Unfollow();
+            posesOf.AddOrUpdate(it.Skel, it.Poses = new Poses(it.Skel));
+        }
     }
 
     /// <summary>The box Godot sorts a listed mesh by, read now: its custom one, a skinned mesh's posed box, or its mesh's.</summary>
@@ -714,7 +731,8 @@ public static class CharacterAlphaSort
         cameraXf = camera.GlobalTransform;
         cameraForward = -cameraXf.Basis.Z.Normalized();
         var projection = camera.GetCameraProjection();
-        for (int k = 0; k < cameraPlanes.Length; k++) cameraPlanes[k] = cameraXf * projection.GetProjectionPlane(SidePlanes[k]);
+        var eye = camera.GetCameraTransform();   // where Godot draws from: the node's place and the camera's own offsets
+        for (int k = 0; k < cameraPlanes.Length; k++) cameraPlanes[k] = eye * projection.GetProjectionPlane(SidePlanes[k]);
     }
 
     static readonly Projection.Planes[] SidePlanes =
@@ -808,6 +826,7 @@ public static class CharacterAlphaSort
                 }
                 // its key follows the skeleton and the camera only, and neither moved since it was made
                 if (p.Still && it.Under && it.Bones == null && it.Skin == null && !float.IsNaN(it.Offset)) continue;
+                if (!it.Under && !it.Node.IsInsideTree()) continue;   // taken out while its skeleton stays
                 at = it.Under ? p.SkelGlobal() * it.Place : it.Node.GlobalTransform;
             }
             else

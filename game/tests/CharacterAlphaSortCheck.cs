@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using Godot;
+using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 
 namespace Ms2Godot.Tests;
@@ -23,7 +24,9 @@ namespace Ms2Godot.Tests;
 /// <item>a fade (NodeFade) on one look: its opaque meshes swapped into the blended form are listed with the offsets their inputs
 /// give, and the restore takes them out with offset 0 (GitHub issue #226);</item>
 /// <item>a look that is hidden, or whose boxes lie past the camera's view, gets no offsets, and has the right ones in the
-/// frame it is back.</item>
+/// frame it is back, also with the camera's own offsets (<see cref="Camera3D.HOffset"/>);</item>
+/// <item>a body that fades again and again follows its skeleton once; a mesh taken out of the tree while its skeleton stays is
+/// left alone.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
@@ -163,6 +166,7 @@ public partial class CharacterAlphaSortCheck : Node3D
         GodotSkinBoxes(fails);
 
         await NothingDrawn(fails, visuals, camera);
+        await OneMesh(fails, camera);
 
         // unstarted BakedPlayer (cur == null before Play/Mirror, as when entering a field with baked mount NPCs):
         // BonePose falls back to the skeleton's pose instead of throwing in BakedPlayer.Frames
@@ -353,6 +357,15 @@ public partial class CharacterAlphaSortCheck : Node3D
             visuals[0].Position = home;
             await Moved("the look back in view", true);
         }
+        // the camera's own offsets move its view, not its node: what they bring into view is keyed
+        visuals[0].Position = home + new Vector3(-900, 0, 0);
+        camera.HOffset = -900;
+        await Moved("the look where the camera's offset shows it", true);
+        camera.HOffset = 900;
+        visuals[0].Position = home;
+        await Moved("the look where the camera's offset looks away", false);
+        camera.HOffset = 0;
+        await Moved("the look back without the offset", true);
         // at the edge of the view the box reaches in: keyed as before
         visuals[0].Position = camera.Position + new Vector3(0, -90, 60);
         await Moved("the look around the camera", true);
@@ -363,6 +376,58 @@ public partial class CharacterAlphaSortCheck : Node3D
             CharacterAlphaSort.Rebox(m);
         }
         await Moved("the look without them", true);
+    }
+
+    /// <summary>One mesh on a skeleton of its own, so that no other mesh of a look keeps the skeleton followed.</summary>
+    async System.Threading.Tasks.Task OneMesh(List<string> fails, Camera3D camera)
+    {
+        var skel = new Skeleton3D();
+        skel.AddBone("root");
+        AddChild(skel);
+        MeshInstance3D Mesh(BlendForm blend)
+        {
+            var mi = new MeshInstance3D { Mesh = new BoxMesh() };
+            if (blend == BlendForm.Opaque) mi.SetMeta(NodeFade.Swap, true);
+            skel.AddChild(mi);
+            CharacterAlphaSort.Register(mi, new ModelMesh { Name = "one", Bound = new float[] { 0, 0, 0, 1 }, AlphaFlags = blend == BlendForm.Opaque ? 0 : 237 }, skel, b => b);
+            CharacterAlphaSort.Rebox(mi, skel, 0, Transform3D.Identity);   // rigid, moved by the bone
+            return mi;
+        }
+        var fading = Mesh(BlendForm.Opaque);
+        int followed = -1;
+        for (int k = 0; k < 5; k++)
+        {
+            CharacterAlphaSort.Join(fading);
+            await Frames(1);
+            if (fading.SortingOffset == 0f) fails.Add($"one mesh: fade {k} gives it no offset");
+            CharacterAlphaSort.Leave(fading);
+            int now = skel.GetSignalConnectionList(Node3D.SignalName.VisibilityChanged).Count + skel.GetSignalConnectionList(Node.SignalName.TreeEntered).Count
+                + skel.GetSignalConnectionList(Node.SignalName.TreeExiting).Count;
+            if (k == 0) followed = now;
+            else if (now != followed) { fails.Add($"one mesh: its skeleton is followed {now} times after fade {k + 1}, {followed} after the first"); break; }
+        }
+        GD.Print($"char alpha sort: one mesh: {followed} connections to its skeleton");
+
+        // hidden, shown and moved between two fades
+        skel.Visible = false;
+        CharacterAlphaSort.Join(fading);
+        await Frames(1);
+        if (fading.SortingOffset != 0f) fails.Add("one mesh: an offset though its skeleton is hidden");
+        skel.Visible = true;
+        await Frames(1);
+        if (fading.SortingOffset == 0f) fails.Add("one mesh: no offset in the frame its skeleton is shown");
+        CharacterAlphaSort.Leave(fading);
+
+        var worn = Mesh(BlendForm.Mix);
+        await Frames(1);
+        skel.RemoveChild(worn);
+        camera.Position += new Vector3(1f, 2f, 3f);
+        float had = worn.SortingOffset;
+        await Frames(1);
+        if (had == 0f || worn.SortingOffset != had) fails.Add($"one mesh: out of the tree its offset went from {had} to {worn.SortingOffset}");
+        worn.Free();
+        skel.QueueFree();
+        await Frames(1);
     }
 
     /// <summary>Runs <paramref name="count"/> frames, each with exactly one <see cref="CharacterAlphaSort.Update"/>: on a display
