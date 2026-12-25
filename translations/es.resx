@@ -1,0 +1,375 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="$s_ms2godot_community_more" xml:space="preserve">
+    <value>Más</value>
+  </data>
+  <data name="$s_ms2godot_pad_ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="$s_ms2godot_pad_restock" xml:space="preserve">
+    <value>¿Traer artículos nuevos ahora?</value>
+  </data>
+  <data name="$s_ms2godot_pad_no" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="$s_ms2godot_pad_close" xml:space="preserve">
+    <value>Cerrar</value>
+  </data>
+  <data name="$s_ms2godot_pad_back" xml:space="preserve">
+    <value>Volver</value>
+  </data>
+  <data name="$s_ms2godot_pad_take" xml:space="preserve">
+    <value>Sacar</value>
+  </data>
+  <data name="$s_ms2godot_pad_track" xml:space="preserve">
+    <value>Seguir</value>
+  </data>
+  <data name="$s_ms2godot_pad_untrack" xml:space="preserve">
+    <value>Dejar de seguir</value>
+  </data>
+  <data name="$s_ms2godot_pad_boss" xml:space="preserve">
+    <value>Recompensas del jefe</value>
+  </data>
+  <data name="$s_ms2godot_pad_portal" xml:space="preserve">
+    <value>Cruzar el portal</value>
+  </data>
+  <data name="$s_ms2godot_pad_type" xml:space="preserve">
+    <value>Escribir</value>
+  </data>
+  <data name="$s_ms2godot_pad_change" xml:space="preserve">
+    <value>Cambiar</value>
+  </data>
+  <data name="$s_ms2godot_pad_choose" xml:space="preserve">
+    <value>Elegir</value>
+  </data>
+  <data name="$s_ms2godot_pad_more" xml:space="preserve">
+    <value>Más</value>
+  </data>
+  <data name="$s_ms2godot_pad_move" xml:space="preserve">
+    <value>Coger</value>
+  </data>
+  <data name="$s_ms2godot_pad_put" xml:space="preserve">
+    <value>Dejar aquí</value>
+  </data>
+  <data name="$s_ms2godot_pad_tabs" xml:space="preserve">
+    <value>Pestañas</value>
+  </data>
+  <data name="$s_ms2godot_pad_categories" xml:space="preserve">
+    <value>Categorías</value>
+  </data>
+  <data name="$s_ms2godot_pad_window" xml:space="preserve">
+    <value>Ventana siguiente</value>
+  </data>
+  <data name="$s_ms2godot_pad_mark" xml:space="preserve">
+    <value>Marcar</value>
+  </data>
+  <data name="$s_ms2godot_pad_unmark" xml:space="preserve">
+    <value>Desmarcar</value>
+  </data>
+  <data name="$s_ms2godot_touch_main" xml:space="preserve">
+    <value>Acción principal</value>
+  </data>
+  <data name="$s_ms2godot_touch_other" xml:space="preserve">
+    <value>Otra acción</value>
+  </data>
+  <data name="$s_ms2godot_option_in_game" xml:space="preserve">
+    <value>Disponible cuando entres en el juego</value>
+  </data>
+  <data name="$s_ms2godot_option_go_there" xml:space="preserve">
+    <value>Accessibility</value>
+  </data>
+  <data name="$s_ms2godot_option_keep" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
+    <value>¿Restablecer esta opción a su valor inicial?</value>
+  </data>
+  <data name="$s_ms2godot_option_results" xml:space="preserve">
+    <value>Resultados de la búsqueda</value>
+  </data>
+  <data name="$s_ms2godot_option_no_match" xml:space="preserve">
+    <value>Sin resultados</value>
+  </data>
+  <data name="$s_ms2godot_option_one_match" xml:space="preserve">
+    <value>1 resultado</value>
+  </data>
+  <data name="$s_ms2godot_option_matches" xml:space="preserve">
+    <value>{0} resultados</value>
+  </data>
+  <data name="$s_ms2godot_option_first_match" xml:space="preserve">
+    <value>Ir al primer resultado</value>
+  </data>
+  <data name="$s_ms2godot_option_filter_keys" xml:space="preserve">
+    <value>Filtrar teclas...</value>
+  </data>
+  <data name="$s_ms2godot_option_filter_clear" xml:space="preserve">
+    <value>Borrar el filtro</value>
+  </data>
+  <data name="$s_ms2godot_option_unbind" xml:space="preserve">
+    <value>Quitar la tecla</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_page" xml:space="preserve">
+    <value>Desliza sobre las habilidades para pasar de página.</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_potion" xml:space="preserve">
+    <value>Mantén pulsado el botón de poción para el segundo objeto.</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_menu" xml:space="preserve">
+    <value>Toca el icono del menú para todo lo demás.</value>
+  </data>
+  <data name="$s_ms2godot_scale_set" xml:space="preserve">
+    <value>Interfaz ajustada al {0} % para tu pantalla ({1} -&gt; {2}).</value>
+  </data>
+  <data name="$s_ms2godot_scale_keep" xml:space="preserve">
+    <value>Conservar</value>
+  </data>
+  <data name="$s_ms2godot_scale_classic" xml:space="preserve">
+    <value>Usar 100 %</value>
+  </data>
+  <data name="$s_ms2godot_quest_track" xml:space="preserve">
+    <value>Seguir</value>
+  </data>
+  <data name="$s_ms2godot_guild_choose" xml:space="preserve">
+    <value>Elige algo de la lista.</value>
+  </data>
+  <data name="$s_ms2godot_guild_none" xml:space="preserve">
+    <value>Aquí todavía no hay nada.</value>
+  </data>
+  <data name="$s_ms2godot_guild_no_right" xml:space="preserve">
+    <value>Tu rango en el gremio no lo permite.</value>
+  </data>
+  <data name="$s_ms2godot_guild_memo" xml:space="preserve">
+    <value>Mi nota</value>
+  </data>
+  <data name="$s_ms2godot_mail_wait" xml:space="preserve">
+    <value>Un momento, la última petición aún no tiene respuesta.</value>
+  </data>
+  <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
+    <value>Marca cartas primero.</value>
+  </data>
+  <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
+    <value>Aquí no se puede marcar ninguna carta.</value>
+  </data>
+  <data name="$s_ms2godot_mail_first_page" xml:space="preserve">
+    <value>Esta es la primera página.</value>
+  </data>
+  <data name="$s_ms2godot_mail_last_page" xml:space="preserve">
+    <value>Esta es la última página.</value>
+  </data>
+  <data name="$s_ms2godot_mail_no_answer" xml:space="preserve">
+    <value>No se puede responder a esta carta.</value>
+  </data>
+  <data name="$s_ms2godot_mail_nothing_inside" xml:space="preserve">
+    <value>No hay nada que recoger.</value>
+  </data>
+  <data name="$s_ms2godot_mail_offer_runs" xml:space="preserve">
+    <value>Una oferta se puede borrar cuando se ha comprado o ha terminado.</value>
+  </data>
+  <data name="$s_ms2godot_map_show" xml:space="preserve">
+    <value>Mostrar: {0}</value>
+  </data>
+  <data name="$s_ms2godot_map_locate" xml:space="preserve">
+    <value>Mi posición</value>
+  </data>
+  <data name="$s_ms2godot_map_finds" xml:space="preserve">
+    <value>Resultados de la búsqueda</value>
+  </data>
+  <data name="$s_ms2godot_map_taxi" xml:space="preserve">
+    <value>Tomar el taxi</value>
+  </data>
+  <data name="$s_ms2godot_map_air_taxi" xml:space="preserve">
+    <value>Taxi aéreo ({0})</value>
+  </data>
+  <data name="$s_ms2godot_map_boss" xml:space="preserve">
+    <value>Recompensas del jefe</value>
+  </data>
+  <data name="$s_ms2godot_map_portal" xml:space="preserve">
+    <value>Entrar en el portal</value>
+  </data>
+  <data name="$s_ms2godot_setup_checking" xml:space="preserve">
+    <value>Comprobando el código de la interfaz</value>
+  </data>
+  <data name="$s_ms2godot_setup_ui" xml:space="preserve">
+    <value>Creando la interfaz con los archivos de tu juego (primer inicio con estos archivos)...</value>
+  </data>
+  <data name="$s_ms2godot_setup_movies" xml:space="preserve">
+    <value>Leyendo las animaciones de la interfaz</value>
+  </data>
+  <data name="$s_ms2godot_setup_translating" xml:space="preserve">
+    <value>Convirtiendo el código de la interfaz</value>
+  </data>
+  <data name="$s_ms2godot_setup_compiling" xml:space="preserve">
+    <value>Compilando el código de la interfaz</value>
+  </data>
+  <data name="$s_ms2godot_setup_machine" xml:space="preserve">
+    <value>Compilando el código de la interfaz para este dispositivo</value>
+  </data>
+  <data name="$s_ms2godot_setup_layouts" xml:space="preserve">
+    <value>Leyendo los diseños de la interfaz</value>
+  </data>
+  <data name="$s_ms2godot_setup_images" xml:space="preserve">
+    <value>Leyendo las imágenes de la interfaz</value>
+  </data>
+  <data name="$s_ms2godot_setup_players" xml:space="preserve">
+    <value>Preparando las animaciones de los personajes</value>
+  </data>
+  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
+    <value>Leyendo las farolas</value>
+  </data>
+  <data name="$s_ms2godot_setup_done" xml:space="preserve">
+    <value>Listo</value>
+  </data>
+  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
+    <value>Preparando los gráficos para este dispositivo (solo una vez)...</value>
+  </data>
+  <data name="$s_ms2godot_setup_opening" xml:space="preserve">
+    <value>Abriendo las ventanas del juego</value>
+  </data>
+  <data name="$s_ms2godot_setup_field" xml:space="preserve">
+    <value>Cargando el mapa</value>
+  </data>
+  <data name="$s_ms2godot_setup_frames" xml:space="preserve">
+    <value>Compilando los gráficos del mapa: {0} fotogramas hasta ahora</value>
+  </data>
+  <data name="$s_ms2godot_options_next_map" xml:space="preserve">
+    <value>Algunos cambios se aplican en el próximo mapa.</value>
+  </data>
+  <data name="$s_ms2godot_options_not_saved" xml:space="preserve">
+    <value>No se pudieron guardar los ajustes. Se perderán cuando cierres el juego.</value>
+  </data>
+  <data name="$s_ms2godot_bag_merets" xml:space="preserve">
+    <value>Merets</value>
+  </data>
+  <data name="$s_ms2godot_bag_more" xml:space="preserve">
+    <value>Más</value>
+  </data>
+  <data name="$s_ms2godot_bag_choose" xml:space="preserve">
+    <value>Elige un objeto</value>
+  </data>
+  <data name="$s_ms2godot_bag_this_one" xml:space="preserve">
+    <value>Este</value>
+  </data>
+  <data name="$s_ms2godot_bag_equipped" xml:space="preserve">
+    <value>Equipado</value>
+  </data>
+  <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
+    <value>Solo en el equipado</value>
+  </data>
+  <data name="$s_ms2godot_bag_preview" xml:space="preserve">
+    <value>Vista previa</value>
+  </data>
+  <data name="$s_ms2godot_bag_link" xml:space="preserve">
+    <value>Mostrar en el chat</value>
+  </data>
+  <data name="$s_ms2godot_bag_not_now" xml:space="preserve">
+    <value>Ahora no es posible</value>
+  </data>
+  <data name="$s_ms2godot_bag_guide" xml:space="preserve">
+    <value>Guía</value>
+  </data>
+  <data name="$s_ms2godot_skill_not_now" xml:space="preserve">
+    <value>Ahora no es posible.</value>
+  </data>
+  <data name="$s_ms2godot_trade_open" xml:space="preserve">
+    <value>Aún sin bloquear</value>
+  </data>
+  <data name="$s_ms2godot_trade_changed" xml:space="preserve">
+    <value>Ha cambiado. Revísala</value>
+  </data>
+  <data name="$s_ms2godot_trade_they_changed" xml:space="preserve">
+    <value>La otra oferta ha cambiado. Revísala de nuevo.</value>
+  </data>
+  <data name="$s_ms2godot_trade_mine_locked" xml:space="preserve">
+    <value>Tu oferta está bloqueada.</value>
+  </data>
+  <data name="$s_ms2godot_trade_both_first" xml:space="preserve">
+    <value>Primero ambos lados deben bloquear su oferta.</value>
+  </data>
+  <data name="$s_ms2godot_trade_mesos" xml:space="preserve">
+    <value>¿Cuántos mesos?</value>
+  </data>
+  <data name="$s_ms2godot_trade_put_in" xml:space="preserve">
+    <value>Poner</value>
+  </data>
+  <data name="$s_ms2godot_trade_take_back" xml:space="preserve">
+    <value>Retirar</value>
+  </data>
+  <data name="$s_ms2godot_trade_is_in" xml:space="preserve">
+    <value>Este objeto ya está en el intercambio.</value>
+  </data>
+  <data name="$s_ms2godot_trade_open_bag" xml:space="preserve">
+    <value>Abrir la bolsa</value>
+  </data>
+  <data name="$s_ms2godot_party_listed" xml:space="preserve">
+    <value>Retira primero tu anuncio para cambiarlo.</value>
+  </data>
+  <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
+    <value>Ahora no es posible.</value>
+  </data>
+  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
+    <value>Este objeto está bloqueado.</value>
+  </data>
+  <data name="$s_ms2godot_shop_wait" xml:space="preserve">
+    <value>Un momento, por favor.</value>
+  </data>
+  <data name="$s_ms2godot_shop_price_changed" xml:space="preserve">
+    <value>El precio ha cambiado. Compruébalo de nuevo.</value>
+  </data>
+  <data name="$s_ms2godot_shop_price" xml:space="preserve">
+    <value>Precio</value>
+  </data>
+  <data name="$s_ms2godot_shop_total" xml:space="preserve">
+    <value>Total</value>
+  </data>
+  <data name="$s_ms2godot_shop_you_get" xml:space="preserve">
+    <value>Recibes</value>
+  </data>
+  <data name="$s_ms2godot_shop_your_money" xml:space="preserve">
+    <value>Tienes</value>
+  </data>
+  <data name="$s_ms2godot_shop_take" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="$s_ms2godot_shop_try_on" xml:space="preserve">
+    <value>Probar</value>
+  </data>
+  <data name="$s_ms2godot_shop_recipe" xml:space="preserve">
+    <value>Receta</value>
+  </data>
+  <data name="$s_ms2godot_shop_empty" xml:space="preserve">
+    <value>Aquí no hay nada.</value>
+  </data>
+  <data name="$s_ms2godot_shop_none_found" xml:space="preserve">
+    <value>No se encontró nada.</value>
+  </data>
+  <data name="$s_ms2godot_shop_restocks" xml:space="preserve">
+    <value>Pronto habrá novedades</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_days" xml:space="preserve">
+    <value>Novedades: {0} d {1} h</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_hours" xml:space="preserve">
+    <value>Novedades: {0} h {1} min</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_minutes" xml:space="preserve">
+    <value>Novedades: {0} min</value>
+  </data>
+  <data name="$s_ms2godot_market_own" xml:space="preserve">
+    <value>Mis anuncios</value>
+  </data>
+  <data name="$s_ms2godot_market_not_taken" xml:space="preserve">
+    <value>Este objeto no se puede vender en el mercado negro.</value>
+  </data>
+</root>

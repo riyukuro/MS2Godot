@@ -1,0 +1,247 @@
+$s_ms2godot_community_more	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_community_choose	ko zh_Hans
+$s_ms2godot_pad_ok	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_restock	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_no	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_close	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_back	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_take	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_track	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_untrack	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_boss	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_portal	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_type	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_change	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_choose	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_more	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_move	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_put	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_tabs	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_categories	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_window	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_mark	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_pad_unmark	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_guide_tap_menu	ko zh_Hans
+$s_ms2godot_touch_main	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_touch_other	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_in_game	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_go_there	de es fr ja pt_BR zh_Hans
+$s_ms2godot_option_keep	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_reset_row	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_results	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_no_match	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_one_match	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_matches	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_first_match	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_filter_keys	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_filter_clear	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_option_unbind	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_touch_help_page	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_touch_help_potion	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_touch_help_menu	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_scale_set	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_scale_keep	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_scale_classic	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_quest_track	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_quest_tracked	ko zh_Hans
+$s_ms2godot_quest_always_tracked	ko zh_Hans
+$s_ms2godot_quest_tracked_quests	ko zh_Hans
+$s_ms2godot_quest_of	ko zh_Hans
+$s_ms2godot_quest_chapter	ko zh_Hans
+$s_ms2godot_quest_ready	ko zh_Hans
+$s_ms2godot_guild_choose	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_guild_none	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_guild_no_right	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_guild_memo	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_wait	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_tick_first	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_no_ticks	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_first_page	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_last_page	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_no_answer	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_nothing_inside	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_mail_offer_runs	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_map_show	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_map_locate	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_map_finds	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_map_taxi	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_map_air_taxi	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_map_boss	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_map_portal	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_language_next_scene	zh_Hans
+$s_ms2godot_setup_checking	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_ui	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_movies	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_translating	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_compiling	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_machine	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_layouts	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_images	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_players	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_lamps	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_done	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_graphics	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_opening	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_field	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_frames	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_language_preparing	zh_Hans
+$s_ms2godot_options_next_map	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_options_not_saved	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_settings_not_ours	zh_Hans
+$s_ms2godot_bag_trade	ko zh_Hans
+$s_ms2godot_bag_sell	ko zh_Hans
+$s_ms2godot_bag_equip	ko zh_Hans
+$s_ms2godot_bag_use	ko zh_Hans
+$s_ms2godot_bag_store	ko zh_Hans
+$s_ms2godot_bag_dress	ko zh_Hans
+$s_ms2godot_bag_add	ko zh_Hans
+$s_ms2godot_bag_register	ko zh_Hans
+$s_ms2godot_bag_name	ko zh_Hans
+$s_ms2godot_bag_open	ko zh_Hans
+$s_ms2godot_bag_read	ko zh_Hans
+$s_ms2godot_bag_learn	ko zh_Hans
+$s_ms2godot_bag_no_trade	ko zh_Hans
+$s_ms2godot_bag_no_sell	ko zh_Hans
+$s_ms2godot_bag_no_store	ko zh_Hans
+$s_ms2godot_bag_no_dress	ko zh_Hans
+$s_ms2godot_bag_no_donate	ko zh_Hans
+$s_ms2godot_bag_no_dismantle	ko zh_Hans
+$s_ms2godot_bag_no_lock	ko zh_Hans
+$s_ms2godot_bag_no_register	ko zh_Hans
+$s_ms2godot_bag_no_play	ko zh_Hans
+$s_ms2godot_bag_search	ko zh_Hans
+$s_ms2godot_bag_merets	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_more	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_character	ko zh_Hans
+$s_ms2godot_bag_wardrobe	ko zh_Hans
+$s_ms2godot_bag_choose	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_this_one	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_equipped	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_take_off	ko zh_Hans
+$s_ms2godot_bag_only_equipped	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_quick_slot	ko zh_Hans
+$s_ms2godot_bag_preview	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_link	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_move	ko zh_Hans
+$s_ms2godot_bag_drop	ko zh_Hans
+$s_ms2godot_bag_keep	ko zh_Hans
+$s_ms2godot_bag_place	ko zh_Hans
+$s_ms2godot_bag_not_now	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_bag_points	ko zh_Hans
+$s_ms2godot_bag_no_points	ko zh_Hans
+$s_ms2godot_bag_reset	ko zh_Hans
+$s_ms2godot_bag_no_reset	ko zh_Hans
+$s_ms2godot_bag_picture	ko zh_Hans
+$s_ms2godot_bag_title	ko zh_Hans
+$s_ms2godot_bag_motto	ko zh_Hans
+$s_ms2godot_bag_portrait	ko zh_Hans
+$s_ms2godot_bag_insignia	ko zh_Hans
+$s_ms2godot_bag_news	ko zh_Hans
+$s_ms2godot_bag_wedding	ko zh_Hans
+$s_ms2godot_bag_guide	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_skill_put	ko zh_Hans
+$s_ms2godot_skill_move	ko zh_Hans
+$s_ms2godot_skill_take_out	ko zh_Hans
+$s_ms2godot_skill_tap_place	ko zh_Hans
+$s_ms2godot_skill_swap	ko zh_Hans
+$s_ms2godot_skill_page	ko zh_Hans
+$s_ms2godot_skill_same_places	ko zh_Hans
+$s_ms2godot_skill_empty_place	ko zh_Hans
+$s_ms2godot_skill_fixed_place	ko zh_Hans
+$s_ms2godot_skill_passive	ko zh_Hans
+$s_ms2godot_skill_learn_first	ko zh_Hans
+$s_ms2godot_skill_save_first	ko zh_Hans
+$s_ms2godot_skill_not_now	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_skill_not_learnt	ko zh_Hans
+$s_ms2godot_skill_level	ko zh_Hans
+$s_ms2godot_skill_no_lower	ko zh_Hans
+$s_ms2godot_skill_no_raise	ko zh_Hans
+$s_ms2godot_skill_no_points	ko zh_Hans
+$s_ms2godot_skill_no_reset	ko zh_Hans
+$s_ms2godot_skill_no_save	ko zh_Hans
+$s_ms2godot_skill_add_build	ko zh_Hans
+$s_ms2godot_skill_choose	ko zh_Hans
+$s_ms2godot_trade_open	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_changed	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_they_changed	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_mine_locked	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_both_first	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_mesos	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_put_in	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_take_back	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_is_in	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trade_open_bag	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_party_listed	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_not_now	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_locked	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_wait	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_price_changed	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_price	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_total	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_you_get	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_your_money	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_take	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_try_on	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_recipe	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_empty	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_none_found	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_restocks	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_time_days	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_time_hours	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_shop_time_minutes	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_market_own	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_market_not_taken	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_connect	zh_Hans
+$s_ms2godot_server_single	zh_Hans
+$s_ms2godot_server_add	zh_Hans
+$s_ms2godot_server_add_title	zh_Hans
+$s_ms2godot_server_edit_title	zh_Hans
+$s_ms2godot_server_address	zh_Hans
+$s_ms2godot_server_address_hint	zh_Hans
+$s_ms2godot_server_game	zh_Hans
+$s_ms2godot_server_signal	zh_Hans
+$s_ms2godot_server_korean	zh_Hans
+$s_ms2godot_server_global	zh_Hans
+$s_ms2godot_server_chinese	zh_Hans
+$s_ms2godot_server_checking	zh_Hans
+$s_ms2godot_server_up	zh_Hans
+$s_ms2godot_server_down	zh_Hans
+$s_ms2godot_server_ms	zh_Hans
+$s_ms2godot_server_last	zh_Hans
+$s_ms2godot_server_empty	zh_Hans
+$s_ms2godot_server_empty_hint	zh_Hans
+$s_ms2godot_server_ask_remove	zh_Hans
+$s_ms2godot_server_ask_quit	zh_Hans
+$s_ms2godot_server_ask_down	zh_Hans
+$s_ms2godot_server_streamer	zh_Hans
+$s_ms2godot_server_no_name	zh_Hans
+$s_ms2godot_server_no_address	zh_Hans
+$s_ms2godot_server_one_colon	zh_Hans
+$s_ms2godot_server_no_host	zh_Hans
+$s_ms2godot_server_host_spaces	zh_Hans
+$s_ms2godot_server_bad_port	zh_Hans
+$s_ms2godot_server_gone	zh_Hans
+$s_ms2godot_server_not_saved	zh_Hans
+$s_ms2godot_server_not_read	zh_Hans
+$s_ms2godot_server_choose	zh_Hans
+$s_ms2godot_server_files	zh_Hans
+$s_ms2godot_server_files_default	zh_Hans
+$s_ms2godot_server_files_pick	zh_Hans
+$s_ms2godot_server_files_own	zh_Hans
+$s_ms2godot_server_files_hint	zh_Hans
+$s_ms2godot_server_files_chinese	zh_Hans
+$s_ms2godot_server_files_checking	zh_Hans
+$s_ms2godot_server_files_of	zh_Hans
+$s_ms2godot_server_files_none	zh_Hans
+$s_ms2godot_server_files_gone	zh_Hans
+$s_ms2godot_server_files_no_xml	zh_Hans
+$s_ms2godot_server_files_no_model	zh_Hans
+$s_ms2godot_server_files_part	zh_Hans
+$s_ms2godot_server_files_unread	zh_Hans
+$s_ms2godot_server_ask_global	zh_Hans
+$s_ms2godot_server_ask_korean	zh_Hans
+$s_ms2godot_server_ask_chinese	zh_Hans
+$s_ms2godot_server_restarting	zh_Hans
+$s_ms2godot_server_ask_close	zh_Hans
+$s_ms2godot_server_close	zh_Hans
+$s_ms2godot_server_not_started	zh_Hans

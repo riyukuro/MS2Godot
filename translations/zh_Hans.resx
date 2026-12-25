@@ -1,0 +1,761 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="$s_ms2godot_community_more" xml:space="preserve">
+    <value>更多</value>
+  </data>
+  <data name="$s_ms2godot_community_choose" xml:space="preserve">
+    <value>请从名单中选择玩家</value>
+  </data>
+  <data name="$s_ms2godot_pad_ok" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="$s_ms2godot_pad_restock" xml:space="preserve">
+    <value>现在刷新商品吗？</value>
+  </data>
+  <data name="$s_ms2godot_pad_no" xml:space="preserve">
+    <value>否</value>
+  </data>
+  <data name="$s_ms2godot_pad_close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="$s_ms2godot_pad_back" xml:space="preserve">
+    <value>返回</value>
+  </data>
+  <data name="$s_ms2godot_pad_take" xml:space="preserve">
+    <value>取出</value>
+  </data>
+  <data name="$s_ms2godot_pad_track" xml:space="preserve">
+    <value>追踪</value>
+  </data>
+  <data name="$s_ms2godot_pad_untrack" xml:space="preserve">
+    <value>取消追踪</value>
+  </data>
+  <data name="$s_ms2godot_pad_boss" xml:space="preserve">
+    <value>首领奖励</value>
+  </data>
+  <data name="$s_ms2godot_pad_portal" xml:space="preserve">
+    <value>通过传送门</value>
+  </data>
+  <data name="$s_ms2godot_pad_type" xml:space="preserve">
+    <value>输入</value>
+  </data>
+  <data name="$s_ms2godot_pad_change" xml:space="preserve">
+    <value>更改</value>
+  </data>
+  <data name="$s_ms2godot_pad_choose" xml:space="preserve">
+    <value>选择</value>
+  </data>
+  <data name="$s_ms2godot_pad_more" xml:space="preserve">
+    <value>更多</value>
+  </data>
+  <data name="$s_ms2godot_pad_move" xml:space="preserve">
+    <value>拿起</value>
+  </data>
+  <data name="$s_ms2godot_pad_put" xml:space="preserve">
+    <value>放在这里</value>
+  </data>
+  <data name="$s_ms2godot_pad_tabs" xml:space="preserve">
+    <value>标签</value>
+  </data>
+  <data name="$s_ms2godot_pad_categories" xml:space="preserve">
+    <value>分类</value>
+  </data>
+  <data name="$s_ms2godot_pad_window" xml:space="preserve">
+    <value>下一个窗口</value>
+  </data>
+  <data name="$s_ms2godot_pad_mark" xml:space="preserve">
+    <value>勾选</value>
+  </data>
+  <data name="$s_ms2godot_pad_unmark" xml:space="preserve">
+    <value>取消勾选</value>
+  </data>
+  <data name="$s_ms2godot_guide_tap_menu" xml:space="preserve">
+    <value>点按菜单</value>
+  </data>
+  <data name="$s_ms2godot_touch_main" xml:space="preserve">
+    <value>主要操作</value>
+  </data>
+  <data name="$s_ms2godot_touch_other" xml:space="preserve">
+    <value>其他操作</value>
+  </data>
+  <data name="$s_ms2godot_option_in_game" xml:space="preserve">
+    <value>进入游戏后可用</value>
+  </data>
+  <data name="$s_ms2godot_option_go_there" xml:space="preserve">
+    <value>Accessibility</value>
+  </data>
+  <data name="$s_ms2godot_option_keep" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
+    <value>要将此选项恢复为默认设置吗？</value>
+  </data>
+  <data name="$s_ms2godot_option_results" xml:space="preserve">
+    <value>搜索结果</value>
+  </data>
+  <data name="$s_ms2godot_option_no_match" xml:space="preserve">
+    <value>没有匹配项</value>
+  </data>
+  <data name="$s_ms2godot_option_one_match" xml:space="preserve">
+    <value>1个匹配项</value>
+  </data>
+  <data name="$s_ms2godot_option_matches" xml:space="preserve">
+    <value>{0}个匹配项</value>
+  </data>
+  <data name="$s_ms2godot_option_first_match" xml:space="preserve">
+    <value>前往第一个匹配项</value>
+  </data>
+  <data name="$s_ms2godot_option_filter_keys" xml:space="preserve">
+    <value>筛选按键...</value>
+  </data>
+  <data name="$s_ms2godot_option_filter_clear" xml:space="preserve">
+    <value>清除筛选</value>
+  </data>
+  <data name="$s_ms2godot_option_unbind" xml:space="preserve">
+    <value>解除按键</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_page" xml:space="preserve">
+    <value>在技能上滑动即可翻页。</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_potion" xml:space="preserve">
+    <value>长按药水按钮可使用第二个道具。</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_menu" xml:space="preserve">
+    <value>其他功能请点按菜单图标。</value>
+  </data>
+  <data name="$s_ms2godot_scale_set" xml:space="preserve">
+    <value>已根据您的屏幕将界面大小设为{0}%（{1} -&gt; {2}）。</value>
+  </data>
+  <data name="$s_ms2godot_scale_keep" xml:space="preserve">
+    <value>保留</value>
+  </data>
+  <data name="$s_ms2godot_scale_classic" xml:space="preserve">
+    <value>使用100%</value>
+  </data>
+  <data name="$s_ms2godot_quest_track" xml:space="preserve">
+    <value>追踪</value>
+  </data>
+  <data name="$s_ms2godot_quest_tracked" xml:space="preserve">
+    <value>追踪中</value>
+  </data>
+  <data name="$s_ms2godot_quest_always_tracked" xml:space="preserve">
+    <value>此任务始终被追踪</value>
+  </data>
+  <data name="$s_ms2godot_quest_tracked_quests" xml:space="preserve">
+    <value>追踪中的任务</value>
+  </data>
+  <data name="$s_ms2godot_quest_of" xml:space="preserve">
+    <value>{0}/{1}</value>
+  </data>
+  <data name="$s_ms2godot_quest_chapter" xml:space="preserve">
+    <value>任务 {0}/{1}</value>
+  </data>
+  <data name="$s_ms2godot_quest_ready" xml:space="preserve">
+    <value>可以完成</value>
+  </data>
+  <data name="$s_ms2godot_guild_choose" xml:space="preserve">
+    <value>请从列表中选择。</value>
+  </data>
+  <data name="$s_ms2godot_guild_none" xml:space="preserve">
+    <value>这里还没有内容。</value>
+  </data>
+  <data name="$s_ms2godot_guild_no_right" xml:space="preserve">
+    <value>您的公会等级无法进行此操作。</value>
+  </data>
+  <data name="$s_ms2godot_guild_memo" xml:space="preserve">
+    <value>我的备注</value>
+  </data>
+  <data name="$s_ms2godot_mail_wait" xml:space="preserve">
+    <value>请稍候，上一个请求尚未得到答复。</value>
+  </data>
+  <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
+    <value>请先勾选邮件。</value>
+  </data>
+  <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
+    <value>这里没有可以勾选的邮件。</value>
+  </data>
+  <data name="$s_ms2godot_mail_first_page" xml:space="preserve">
+    <value>这是第一页。</value>
+  </data>
+  <data name="$s_ms2godot_mail_last_page" xml:space="preserve">
+    <value>这是最后一页。</value>
+  </data>
+  <data name="$s_ms2godot_mail_no_answer" xml:space="preserve">
+    <value>此邮件无法回复。</value>
+  </data>
+  <data name="$s_ms2godot_mail_nothing_inside" xml:space="preserve">
+    <value>没有可领取的物品。</value>
+  </data>
+  <data name="$s_ms2godot_mail_offer_runs" xml:space="preserve">
+    <value>商品售出或到期后才能删除。</value>
+  </data>
+  <data name="$s_ms2godot_map_show" xml:space="preserve">
+    <value>显示：{0}</value>
+  </data>
+  <data name="$s_ms2godot_map_locate" xml:space="preserve">
+    <value>我的位置</value>
+  </data>
+  <data name="$s_ms2godot_map_finds" xml:space="preserve">
+    <value>搜索结果</value>
+  </data>
+  <data name="$s_ms2godot_map_taxi" xml:space="preserve">
+    <value>乘坐出租车</value>
+  </data>
+  <data name="$s_ms2godot_map_air_taxi" xml:space="preserve">
+    <value>空中快线（{0}）</value>
+  </data>
+  <data name="$s_ms2godot_map_boss" xml:space="preserve">
+    <value>首领奖励</value>
+  </data>
+  <data name="$s_ms2godot_map_portal" xml:space="preserve">
+    <value>进入传送门</value>
+  </data>
+  <data name="$s_ms2godot_language_next_scene" xml:space="preserve">
+    <value>新语言将在下次进入角色选择画面时生效。</value>
+  </data>
+  <data name="$s_ms2godot_setup_checking" xml:space="preserve">
+    <value>正在检查界面代码</value>
+  </data>
+  <data name="$s_ms2godot_setup_ui" xml:space="preserve">
+    <value>正在用客户端文件制作界面（首次启动）...</value>
+  </data>
+  <data name="$s_ms2godot_setup_movies" xml:space="preserve">
+    <value>正在读取界面动画</value>
+  </data>
+  <data name="$s_ms2godot_setup_translating" xml:space="preserve">
+    <value>正在转换界面代码</value>
+  </data>
+  <data name="$s_ms2godot_setup_compiling" xml:space="preserve">
+    <value>正在编译界面代码</value>
+  </data>
+  <data name="$s_ms2godot_setup_machine" xml:space="preserve">
+    <value>正在为此设备编译界面代码</value>
+  </data>
+  <data name="$s_ms2godot_setup_layouts" xml:space="preserve">
+    <value>正在读取界面布局</value>
+  </data>
+  <data name="$s_ms2godot_setup_images" xml:space="preserve">
+    <value>正在读取界面图片</value>
+  </data>
+  <data name="$s_ms2godot_setup_players" xml:space="preserve">
+    <value>正在准备角色动作</value>
+  </data>
+  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
+    <value>正在读取路灯</value>
+  </data>
+  <data name="$s_ms2godot_setup_done" xml:space="preserve">
+    <value>完成</value>
+  </data>
+  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
+    <value>正在为此设备准备画面（仅一次）...</value>
+  </data>
+  <data name="$s_ms2godot_setup_opening" xml:space="preserve">
+    <value>正在打开游戏窗口</value>
+  </data>
+  <data name="$s_ms2godot_setup_field" xml:space="preserve">
+    <value>正在载入地图</value>
+  </data>
+  <data name="$s_ms2godot_setup_frames" xml:space="preserve">
+    <value>正在编译地图画面：已完成{0}帧</value>
+  </data>
+  <data name="$s_ms2godot_language_preparing" xml:space="preserve">
+    <value>正在准备新语言，完成后立即生效。</value>
+  </data>
+  <data name="$s_ms2godot_options_next_map" xml:space="preserve">
+    <value>部分更改将在进入下一张地图时生效。</value>
+  </data>
+  <data name="$s_ms2godot_options_not_saved" xml:space="preserve">
+    <value>无法将设置写入磁盘。关闭游戏后，这些设置将会丢失。</value>
+  </data>
+  <data name="$s_ms2godot_settings_not_ours" xml:space="preserve">
+    <value>这不是本客户端的设置存档。只能导入通过“导出设置”生成的存档或文件夹。</value>
+  </data>
+  <data name="$s_ms2godot_bag_trade" xml:space="preserve">
+    <value>交易</value>
+  </data>
+  <data name="$s_ms2godot_bag_sell" xml:space="preserve">
+    <value>出售</value>
+  </data>
+  <data name="$s_ms2godot_bag_equip" xml:space="preserve">
+    <value>装备</value>
+  </data>
+  <data name="$s_ms2godot_bag_use" xml:space="preserve">
+    <value>使用</value>
+  </data>
+  <data name="$s_ms2godot_bag_store" xml:space="preserve">
+    <value>保管</value>
+  </data>
+  <data name="$s_ms2godot_bag_dress" xml:space="preserve">
+    <value>穿戴</value>
+  </data>
+  <data name="$s_ms2godot_bag_add" xml:space="preserve">
+    <value>添加</value>
+  </data>
+  <data name="$s_ms2godot_bag_register" xml:space="preserve">
+    <value>登记</value>
+  </data>
+  <data name="$s_ms2godot_bag_name" xml:space="preserve">
+    <value>命名</value>
+  </data>
+  <data name="$s_ms2godot_bag_open" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="$s_ms2godot_bag_read" xml:space="preserve">
+    <value>阅读</value>
+  </data>
+  <data name="$s_ms2godot_bag_learn" xml:space="preserve">
+    <value>学习</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
+    <value>此道具无法交易。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
+    <value>此道具无法出售。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
+    <value>此道具无法保管。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
+    <value>时装模特无法穿戴此道具。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
+    <value>此道具无法捐赠。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
+    <value>此道具无法分解。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
+    <value>此道具无法锁定。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
+    <value>此道具无法登记。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_play" xml:space="preserve">
+    <value>此道具无法在这里演奏。</value>
+  </data>
+  <data name="$s_ms2godot_bag_search" xml:space="preserve">
+    <value>请输入搜索词</value>
+  </data>
+  <data name="$s_ms2godot_bag_merets" xml:space="preserve">
+    <value>蘑菇币</value>
+  </data>
+  <data name="$s_ms2godot_bag_more" xml:space="preserve">
+    <value>更多</value>
+  </data>
+  <data name="$s_ms2godot_bag_character" xml:space="preserve">
+    <value>角色</value>
+  </data>
+  <data name="$s_ms2godot_bag_wardrobe" xml:space="preserve">
+    <value>装备套装</value>
+  </data>
+  <data name="$s_ms2godot_bag_choose" xml:space="preserve">
+    <value>请选择道具</value>
+  </data>
+  <data name="$s_ms2godot_bag_this_one" xml:space="preserve">
+    <value>此道具</value>
+  </data>
+  <data name="$s_ms2godot_bag_equipped" xml:space="preserve">
+    <value>已装备</value>
+  </data>
+  <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
+    <value>脱下</value>
+  </data>
+  <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
+    <value>仅限已装备的道具</value>
+  </data>
+  <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
+    <value>快捷栏</value>
+  </data>
+  <data name="$s_ms2godot_bag_preview" xml:space="preserve">
+    <value>预览</value>
+  </data>
+  <data name="$s_ms2godot_bag_link" xml:space="preserve">
+    <value>发送到聊天</value>
+  </data>
+  <data name="$s_ms2godot_bag_move" xml:space="preserve">
+    <value>移动</value>
+  </data>
+  <data name="$s_ms2godot_bag_drop" xml:space="preserve">
+    <value>丢弃</value>
+  </data>
+  <data name="$s_ms2godot_bag_keep" xml:space="preserve">
+    <value>保留</value>
+  </data>
+  <data name="$s_ms2godot_bag_place" xml:space="preserve">
+    <value>请点按位置</value>
+  </data>
+  <data name="$s_ms2godot_bag_not_now" xml:space="preserve">
+    <value>现在无法进行</value>
+  </data>
+  <data name="$s_ms2godot_bag_points" xml:space="preserve">
+    <value>属性点</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_points" xml:space="preserve">
+    <value>没有剩余的属性点</value>
+  </data>
+  <data name="$s_ms2godot_bag_reset" xml:space="preserve">
+    <value>初始化</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_reset" xml:space="preserve">
+    <value>没有可初始化的属性点</value>
+  </data>
+  <data name="$s_ms2godot_bag_picture" xml:space="preserve">
+    <value>拍照</value>
+  </data>
+  <data name="$s_ms2godot_bag_title" xml:space="preserve">
+    <value>称号</value>
+  </data>
+  <data name="$s_ms2godot_bag_motto" xml:space="preserve">
+    <value>个性签名</value>
+  </data>
+  <data name="$s_ms2godot_bag_portrait" xml:space="preserve">
+    <value>头像</value>
+  </data>
+  <data name="$s_ms2godot_bag_insignia" xml:space="preserve">
+    <value>徽章</value>
+  </data>
+  <data name="$s_ms2godot_bag_news" xml:space="preserve">
+    <value>消息</value>
+  </data>
+  <data name="$s_ms2godot_bag_wedding" xml:space="preserve">
+    <value>婚礼</value>
+  </data>
+  <data name="$s_ms2godot_bag_guide" xml:space="preserve">
+    <value>指南</value>
+  </data>
+  <data name="$s_ms2godot_skill_put" xml:space="preserve">
+    <value>放入快捷栏</value>
+  </data>
+  <data name="$s_ms2godot_skill_move" xml:space="preserve">
+    <value>移到其他栏位</value>
+  </data>
+  <data name="$s_ms2godot_skill_take_out" xml:space="preserve">
+    <value>从快捷栏移除</value>
+  </data>
+  <data name="$s_ms2godot_skill_tap_place" xml:space="preserve">
+    <value>请点按栏位</value>
+  </data>
+  <data name="$s_ms2godot_skill_swap" xml:space="preserve">
+    <value>请点按要交换的栏位</value>
+  </data>
+  <data name="$s_ms2godot_skill_page" xml:space="preserve">
+    <value>第{0}页</value>
+  </data>
+  <data name="$s_ms2godot_skill_same_places" xml:space="preserve">
+    <value>大小和排列与游戏中相同。</value>
+  </data>
+  <data name="$s_ms2godot_skill_empty_place" xml:space="preserve">
+    <value>此栏位为空。请选择技能后点按“放入快捷栏”。</value>
+  </data>
+  <data name="$s_ms2godot_skill_fixed_place" xml:space="preserve">
+    <value>此栏位现在无法更改。</value>
+  </data>
+  <data name="$s_ms2godot_skill_passive" xml:space="preserve">
+    <value>被动技能始终生效，无需放入快捷栏。</value>
+  </data>
+  <data name="$s_ms2godot_skill_learn_first" xml:space="preserve">
+    <value>请先学习此技能。</value>
+  </data>
+  <data name="$s_ms2godot_skill_save_first" xml:space="preserve">
+    <value>请先保存技能。</value>
+  </data>
+  <data name="$s_ms2godot_skill_not_now" xml:space="preserve">
+    <value>现在无法进行。</value>
+  </data>
+  <data name="$s_ms2godot_skill_not_learnt" xml:space="preserve">
+    <value>尚未学习</value>
+  </data>
+  <data name="$s_ms2godot_skill_level" xml:space="preserve">
+    <value>技能等级</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_lower" xml:space="preserve">
+    <value>此等级无法收回。</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_raise" xml:space="preserve">
+    <value>已是最高等级。</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_points" xml:space="preserve">
+    <value>没有剩余的技能点。</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_reset" xml:space="preserve">
+    <value>没有可收回的技能点。</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_save" xml:space="preserve">
+    <value>没有需要保存的内容。</value>
+  </data>
+  <data name="$s_ms2godot_skill_add_build" xml:space="preserve">
+    <value>添加配置</value>
+  </data>
+  <data name="$s_ms2godot_skill_choose" xml:space="preserve">
+    <value>请选择技能</value>
+  </data>
+  <data name="$s_ms2godot_trade_open" xml:space="preserve">
+    <value>尚未锁定</value>
+  </data>
+  <data name="$s_ms2godot_trade_changed" xml:space="preserve">
+    <value>已变更，请重新确认</value>
+  </data>
+  <data name="$s_ms2godot_trade_they_changed" xml:space="preserve">
+    <value>对方的物品已变更。请重新确认。</value>
+  </data>
+  <data name="$s_ms2godot_trade_mine_locked" xml:space="preserve">
+    <value>我的物品已锁定。</value>
+  </data>
+  <data name="$s_ms2godot_trade_both_first" xml:space="preserve">
+    <value>双方都需要先锁定。</value>
+  </data>
+  <data name="$s_ms2godot_trade_mesos" xml:space="preserve">
+    <value>要放入多少金币？</value>
+  </data>
+  <data name="$s_ms2godot_trade_put_in" xml:space="preserve">
+    <value>放入</value>
+  </data>
+  <data name="$s_ms2godot_trade_take_back" xml:space="preserve">
+    <value>取回</value>
+  </data>
+  <data name="$s_ms2godot_trade_is_in" xml:space="preserve">
+    <value>此道具已在交易中。</value>
+  </data>
+  <data name="$s_ms2godot_trade_open_bag" xml:space="preserve">
+    <value>打开背包</value>
+  </data>
+  <data name="$s_ms2godot_party_listed" xml:space="preserve">
+    <value>请先删除登记再修改。</value>
+  </data>
+  <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
+    <value>现在无法进行。</value>
+  </data>
+  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
+    <value>此道具已锁定。</value>
+  </data>
+  <data name="$s_ms2godot_shop_wait" xml:space="preserve">
+    <value>请稍候。</value>
+  </data>
+  <data name="$s_ms2godot_shop_price_changed" xml:space="preserve">
+    <value>价格已变更，请重新确认。</value>
+  </data>
+  <data name="$s_ms2godot_shop_price" xml:space="preserve">
+    <value>价格</value>
+  </data>
+  <data name="$s_ms2godot_shop_total" xml:space="preserve">
+    <value>合计</value>
+  </data>
+  <data name="$s_ms2godot_shop_you_get" xml:space="preserve">
+    <value>获得</value>
+  </data>
+  <data name="$s_ms2godot_shop_your_money" xml:space="preserve">
+    <value>持有</value>
+  </data>
+  <data name="$s_ms2godot_shop_take" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="$s_ms2godot_shop_try_on" xml:space="preserve">
+    <value>试穿</value>
+  </data>
+  <data name="$s_ms2godot_shop_recipe" xml:space="preserve">
+    <value>配方</value>
+  </data>
+  <data name="$s_ms2godot_shop_empty" xml:space="preserve">
+    <value>这里没有道具。</value>
+  </data>
+  <data name="$s_ms2godot_shop_none_found" xml:space="preserve">
+    <value>没有搜索结果。</value>
+  </data>
+  <data name="$s_ms2godot_shop_restocks" xml:space="preserve">
+    <value>新商品即将到货</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_days" xml:space="preserve">
+    <value>新商品：{0}天{1}小时后</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_hours" xml:space="preserve">
+    <value>新商品：{0}小时{1}分钟后</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_minutes" xml:space="preserve">
+    <value>新商品：{0}分钟后</value>
+  </data>
+  <data name="$s_ms2godot_market_own" xml:space="preserve">
+    <value>我的商品</value>
+  </data>
+  <data name="$s_ms2godot_market_not_taken" xml:space="preserve">
+    <value>此道具无法在黑市出售。</value>
+  </data>
+  <data name="$s_ms2godot_server_connect" xml:space="preserve">
+    <value>连接</value>
+  </data>
+  <data name="$s_ms2godot_server_single" xml:space="preserve">
+    <value>单人游戏</value>
+  </data>
+  <data name="$s_ms2godot_server_add" xml:space="preserve">
+    <value>添加</value>
+  </data>
+  <data name="$s_ms2godot_server_add_title" xml:space="preserve">
+    <value>添加服务器</value>
+  </data>
+  <data name="$s_ms2godot_server_edit_title" xml:space="preserve">
+    <value>编辑服务器</value>
+  </data>
+  <data name="$s_ms2godot_server_address" xml:space="preserve">
+    <value>地址</value>
+  </data>
+  <data name="$s_ms2godot_server_address_hint" xml:space="preserve">
+    <value>主机:端口</value>
+  </data>
+  <data name="$s_ms2godot_server_game" xml:space="preserve">
+    <value>版本</value>
+  </data>
+  <data name="$s_ms2godot_server_signal" xml:space="preserve">
+    <value>信号</value>
+  </data>
+  <data name="$s_ms2godot_server_korean" xml:space="preserve">
+    <value>韩服版</value>
+  </data>
+  <data name="$s_ms2godot_server_global" xml:space="preserve">
+    <value>国际版</value>
+  </data>
+  <data name="$s_ms2godot_server_chinese" xml:space="preserve">
+    <value>国服版 (CMS2)</value>
+  </data>
+  <data name="$s_ms2godot_server_checking" xml:space="preserve">
+    <value>检测中</value>
+  </data>
+  <data name="$s_ms2godot_server_up" xml:space="preserve">
+    <value>在线</value>
+  </data>
+  <data name="$s_ms2godot_server_down" xml:space="preserve">
+    <value>无应答</value>
+  </data>
+  <data name="$s_ms2godot_server_ms" xml:space="preserve">
+    <value>{0} ms</value>
+  </data>
+  <data name="$s_ms2godot_server_last" xml:space="preserve">
+    <value>上次游戏</value>
+  </data>
+  <data name="$s_ms2godot_server_empty" xml:space="preserve">
+    <value>还没有服务器</value>
+  </data>
+  <data name="$s_ms2godot_server_empty_hint" xml:space="preserve">
+    <value>请输入名称和地址添加服务器，或进行单人游戏。</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_remove" xml:space="preserve">
+    <value>要从列表中删除“{0}”吗？</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_quit" xml:space="preserve">
+    <value>要退出游戏吗？</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_down" xml:space="preserve">
+    <value>“{0}”没有应答。
+仍要尝试连接吗？</value>
+  </data>
+  <data name="$s_ms2godot_server_streamer" xml:space="preserve">
+    <value>请先在设置中关闭主播模式，再编辑服务器。</value>
+  </data>
+  <data name="$s_ms2godot_server_no_name" xml:space="preserve">
+    <value>请输入名称。</value>
+  </data>
+  <data name="$s_ms2godot_server_no_address" xml:space="preserve">
+    <value>请按“主机:端口”的格式输入地址。</value>
+  </data>
+  <data name="$s_ms2godot_server_one_colon" xml:space="preserve">
+    <value>请按“主机:端口”的格式输入地址，只能有一个冒号。</value>
+  </data>
+  <data name="$s_ms2godot_server_no_host" xml:space="preserve">
+    <value>冒号前没有主机。</value>
+  </data>
+  <data name="$s_ms2godot_server_host_spaces" xml:space="preserve">
+    <value>主机不能包含空格。</value>
+  </data>
+  <data name="$s_ms2godot_server_bad_port" xml:space="preserve">
+    <value>端口必须是1到65535之间的数字。</value>
+  </data>
+  <data name="$s_ms2godot_server_gone" xml:space="preserve">
+    <value>该服务器已不在列表中。</value>
+  </data>
+  <data name="$s_ms2godot_server_not_saved" xml:space="preserve">
+    <value>无法保存服务器列表。</value>
+  </data>
+  <data name="$s_ms2godot_server_not_read" xml:space="preserve">
+    <value>未保存：无法读取已保存的列表，保存会将其覆盖。</value>
+  </data>
+  <data name="$s_ms2godot_server_choose" xml:space="preserve">
+    <value>请先选择服务器。</value>
+  </data>
+  <data name="$s_ms2godot_server_files" xml:space="preserve">
+    <value>游戏文件</value>
+  </data>
+  <data name="$s_ms2godot_server_files_default" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="$s_ms2godot_server_files_pick" xml:space="preserve">
+    <value>选择</value>
+  </data>
+  <data name="$s_ms2godot_server_files_own" xml:space="preserve">
+    <value>专用文件</value>
+  </data>
+  <data name="$s_ms2godot_server_files_hint" xml:space="preserve">
+    <value>首次使用其他游戏文件启动时需要准备一次（约1 GB）。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_chinese" xml:space="preserve">
+    <value>国服文件只能用于韩服版服务器，不支持国服服务器。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_checking" xml:space="preserve">
+    <value>正在检查游戏文件...</value>
+  </data>
+  <data name="$s_ms2godot_server_files_of" xml:space="preserve">
+    <value>游戏文件：{0}</value>
+  </data>
+  <data name="$s_ms2godot_server_files_none" xml:space="preserve">
+    <value>未选择文件夹。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_gone" xml:space="preserve">
+    <value>文件夹不存在。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_no_xml" xml:space="preserve">
+    <value>此文件夹中没有Xml.m2d。请选择客户端的Data文件夹。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_no_model" xml:space="preserve">
+    <value>Resource/Model中没有.m2d文件。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_part" xml:space="preserve">
+    <value>这些游戏文件缺少一部分。请重新复制整个文件夹。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_unread" xml:space="preserve">
+    <value>无法读取此文件夹中的文件。</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_global" xml:space="preserve">
+    <value>“{0}”是国际版服务器，而这里的游戏文件是韩服版。
+要选择其他文件，还是仍然连接？</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_korean" xml:space="preserve">
+    <value>“{0}”是韩服版服务器，而这里的游戏文件是国际版。
+要选择其他文件，还是仍然连接？</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_chinese" xml:space="preserve">
+    <value>“{0}”是国际版服务器，而这里的国服文件只能用于韩服版服务器。
+要选择其他文件，还是仍然连接？</value>
+  </data>
+  <data name="$s_ms2godot_server_restarting" xml:space="preserve">
+    <value>正在使用“{0}”的游戏文件重新启动...</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_close" xml:space="preserve">
+    <value>游戏无法在此自动重新启动。
+请关闭后再次启动，之后会继续连接“{0}”。</value>
+  </data>
+  <data name="$s_ms2godot_server_close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="$s_ms2godot_server_not_started" xml:space="preserve">
+    <value>游戏无法自动重新启动。</value>
+  </data>
+</root>

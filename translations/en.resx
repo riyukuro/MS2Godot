@@ -1,0 +1,1546 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="$s_wedding_affinity_title" xml:space="preserve">
+    <value>Affection</value>
+    <comment>Affection window of a married couple: title.</comment>
+  </data>
+  <data name="$s_wedding_affinity_info_tab" xml:space="preserve">
+    <value>Raising affection</value>
+    <comment>Affection window: tab that explains how affection grows.</comment>
+  </data>
+  <data name="$s_wedding_affinity_info_title" xml:space="preserve">
+    <value>Ways to raise affection</value>
+    <comment>Affection window: heading of that tab.</comment>
+  </data>
+  <data name="$s_wedding_affinity_info_history" xml:space="preserve">
+    <value>Affection record</value>
+    <comment>Affection window: heading of the list of changes so far.</comment>
+  </data>
+  <data name="$s_wedding_affinity_info_desc1" xml:space="preserve">
+    <value>Affection grows a little each day. These things add to it:</value>
+    <comment>Affection window: first line of the explanation, before a list.</comment>
+  </data>
+  <data name="$s_wedding_affinity_info_desc2" xml:space="preserve">
+    <value>Days together
+Each day of your marriage adds some.
+
+Both online
+Adds some when the two of you log in.
+
+Couple message
+Adds some when one of you
+writes a new message.</value>
+    <comment>Affection window: the list. A short heading and one or two lines each; keep the line breaks.</comment>
+  </data>
+  <data name="$s_wedding_affinity_info_desc3" xml:space="preserve">
+    <value>* A day on which one of you does not log in lowers affection.</value>
+    <comment>Affection window: remark under the list.</comment>
+  </data>
+  <data name="$s_wedding_billboard_title" xml:space="preserve">
+    <value>Wedding Board</value>
+    <comment>Wedding board (list of weddings open to guests): title.</comment>
+  </data>
+  <data name="$s_wedding_billboard_sub_desc" xml:space="preserve">
+    <value>See which weddings are open to guests and join one.</value>
+    <comment>Wedding board: line under the title.</comment>
+  </data>
+  <data name="$s_wedding_billboard_couple" xml:space="preserve">
+    <value>The couple</value>
+    <comment>Wedding board: column head, the names of the couple.</comment>
+  </data>
+  <data name="$s_wedding_billboard_date" xml:space="preserve">
+    <value>When</value>
+    <comment>Wedding board: column head, date and time of the wedding.</comment>
+  </data>
+  <data name="$s_wedding_billboard_hall" xml:space="preserve">
+    <value>Where</value>
+    <comment>Wedding board: column head, the wedding hall.</comment>
+  </data>
+  <data name="$s_wedding_billboard_attend" xml:space="preserve">
+    <value>Join</value>
+    <comment>Wedding board: button of a row, go to that wedding.</comment>
+  </data>
+  <data name="$s_wedding_billboard_refresh" xml:space="preserve">
+    <value>Reload</value>
+    <comment>Wedding board: button that reads the list again.</comment>
+  </data>
+  <data name="$s_wedding_billboard_empty" xml:space="preserve">
+    <value>No wedding is open to guests right now.</value>
+    <comment>Wedding board: shown while the list is empty.</comment>
+  </data>
+  <data name="$s_wedding_dialog_title" xml:space="preserve">
+    <value>Marriage</value>
+    <comment>Window of a married couple: title.</comment>
+  </data>
+  <data name="$s_wedding_dialog_info_tooltip" xml:space="preserve">
+    <value>Click to see where your affection came from.</value>
+    <comment>Couple's window: hover text of the affection value.</comment>
+  </data>
+  <data name="$s_wedding_dialog_my_message" xml:space="preserve">
+    <value>From me</value>
+    <comment>Couple's window: heading of the message the player wrote.</comment>
+  </data>
+  <data name="$s_wedding_dialog_partner_message" xml:space="preserve">
+    <value>From my partner</value>
+    <comment>Couple's window: heading of the message the partner wrote.</comment>
+  </data>
+  <data name="$s_wedding_dialog_default_message" xml:space="preserve">
+    <value>Write something here</value>
+    <comment>Couple's window: what stands in the empty message field.</comment>
+  </data>
+  <data name="$s_wedding_dialog_message_save" xml:space="preserve">
+    <value>Save</value>
+    <comment>Couple's window: button that saves the message.</comment>
+  </data>
+  <data name="$s_wedding_dialog_message_cancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Couple's window: button that drops the change of the message.</comment>
+  </data>
+  <data name="$s_wedding_dialog_picture_change" xml:space="preserve">
+    <value>New picture</value>
+    <comment>Couple's window: button that uploads another picture of the couple.</comment>
+  </data>
+  <data name="$s_wedding_dialog_skill_receive" xml:space="preserve">
+    <value>Get</value>
+    <comment>Couple's window: button that takes the couple's skill.</comment>
+  </data>
+  <data name="$s_wedding_dialog_divorce" xml:space="preserve">
+    <value>Divorce</value>
+    <comment>Couple's window: button that asks for a divorce.</comment>
+  </data>
+  <data name="$s_wedding_dialog_divorce_request_" xml:space="preserve">
+    <value>A divorce has been requested.</value>
+    <comment>Couple's window: shown after one of the two asked for a divorce.</comment>
+  </data>
+  <data name="$s_wedding_guest_title" xml:space="preserve">
+    <value>Add guests</value>
+    <comment>Guest window: title.</comment>
+  </data>
+  <data name="$s_wedding_guest_add" xml:space="preserve">
+    <value>Add</value>
+    <comment>Guest window: button that puts the ticked players on the guest list.</comment>
+  </data>
+  <data name="$s_wedding_guest_tab_select_all" xml:space="preserve">
+    <value>Select all</value>
+    <comment>Guest window: tick box for every name of the list.</comment>
+  </data>
+  <data name="$s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>Type the name of a character to invite.</value>
+    <comment>Guest window: over the field for the name of a player who is no friend.</comment>
+  </data>
+  <data name="$s_wedding_guest_tab_stranger_find" xml:space="preserve">
+    <value>Search</value>
+    <comment>Guest window: button beside that field.</comment>
+  </data>
+  <data name="$s_wedding_invitation_title" xml:space="preserve">
+    <value>Wedding Invitations</value>
+    <comment>Window that sends the invitations: title.</comment>
+  </data>
+  <data name="$s_wedding_invitation_date" xml:space="preserve">
+    <value>When</value>
+    <comment>Invitation window: label, date and time of the wedding.</comment>
+  </data>
+  <data name="$s_wedding_invitation_hall" xml:space="preserve">
+    <value>Where</value>
+    <comment>Invitation window: label, the wedding hall.</comment>
+  </data>
+  <data name="$s_wedding_invitation_add" xml:space="preserve">
+    <value>Add</value>
+    <comment>Invitation window: button that adds guests.</comment>
+  </data>
+  <data name="$s_wedding_invitation_send" xml:space="preserve">
+    <value>Send</value>
+    <comment>Invitation window: button that sends the invitations.</comment>
+  </data>
+  <data name="$s_wedding_hall_list_title" xml:space="preserve">
+    <value>Weddings</value>
+    <comment>List of the weddings the player may enter now: title.</comment>
+  </data>
+  <data name="$s_wedding_hall_list_desc" xml:space="preserve">
+    <value>Pick the wedding you want to go to.</value>
+    <comment>The same list: line under the title.</comment>
+  </data>
+  <data name="$s_wedding_hall_list_open" xml:space="preserve">
+    <value>Starting soon</value>
+    <comment>The same list: state of a wedding that begins soon.</comment>
+  </data>
+  <data name="$s_wedding_hall_list_progress" xml:space="preserve">
+    <value>Under way</value>
+    <comment>The same list: state of a wedding that has begun.</comment>
+  </data>
+  <data name="$s_wedding_hall_list_enter" xml:space="preserve">
+    <value>Enter</value>
+    <comment>The same list: button of a row.</comment>
+  </data>
+  <data name="$s_weddinghall_enter_message_type1" xml:space="preserve">
+    <value>Your wedding is about to begin. Step into the hall.</value>
+    <comment>Notice to the couple when their wedding is about to begin.</comment>
+  </data>
+  <data name="$s_weddinghall_enter_button_type1" xml:space="preserve">
+    <value>Go in</value>
+    <comment>Button of that notice: enter the hall.</comment>
+  </data>
+  <data name="$s_weddinghall_enter_message_type2" xml:space="preserve">
+    <value>A wedding you can go to is about to begin. Open the list to pick one.</value>
+    <comment>Notice to a guest when a wedding is about to begin.</comment>
+  </data>
+  <data name="$s_weddinghall_enter_button_type2" xml:space="preserve">
+    <value>Show the list</value>
+    <comment>Button of that notice: open the list of weddings.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_title" xml:space="preserve">
+    <value>Book a Wedding Hall</value>
+    <comment>Booking a wedding hall: title.</comment>
+  </data>
+  <data name="$s_weddinghall_grade_1" xml:space="preserve">
+    <value>Cozy</value>
+    <comment>Booking: name of the smallest hall.</comment>
+  </data>
+  <data name="$s_weddinghall_grade_2" xml:space="preserve">
+    <value>Festive</value>
+    <comment>Booking: name of the middle hall.</comment>
+  </data>
+  <data name="$s_weddinghall_grade_3" xml:space="preserve">
+    <value>Grand</value>
+    <comment>Booking: name of the largest hall.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_item" xml:space="preserve">
+    <value>Included gifts</value>
+    <comment>Booking: heading over the gifts that come with a hall.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_price" xml:space="preserve">
+    <value>Cost</value>
+    <comment>Booking: label before the price.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_publicable" xml:space="preserve">
+    <value>Who can come</value>
+    <comment>Booking: heading over the choice who may come.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_public" xml:space="preserve">
+    <value>Anyone: the wedding is shown on the Wedding Board</value>
+    <comment>Booking: first choice. The Wedding Board is the list of weddings open to guests.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_private" xml:space="preserve">
+    <value>Only guests you invite</value>
+    <comment>Booking: second choice.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_am" xml:space="preserve">
+    <value>AM</value>
+    <comment>Booking: head of the column of hours before noon.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_pm" xml:space="preserve">
+    <value>PM</value>
+    <comment>Booking: head of the column of hours after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_tooltip" xml:space="preserve">
+    <value>A hall can be booked only for the first days after the engagement.</value>
+    <comment>Booking: hover text of the days that can be chosen.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_hall" xml:space="preserve">
+    <value>Hall</value>
+    <comment>Booking, last page: label, the chosen hall.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_date" xml:space="preserve">
+    <value>Date and time</value>
+    <comment>Booking, last page: label.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_price" xml:space="preserve">
+    <value>Cost</value>
+    <comment>Booking, last page: label.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_publicable" xml:space="preserve">
+    <value>Who can come</value>
+    <comment>Booking, last page: label before the choice who may come.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_public" xml:space="preserve">
+    <value>Anyone: the wedding is shown on the Wedding Board</value>
+    <comment>Booking, last page: the first choice, as on the page before.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_private" xml:space="preserve">
+    <value>Only guests you invite</value>
+    <comment>Booking, last page: the second choice, as on the page before.</comment>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_tooltip" xml:space="preserve">
+    <value>* Only the one who booked the hall can change or cancel the booking, and not in the last hours before the wedding.
+* Your partner has to agree before a booking is cancelled.</value>
+    <comment>Booking, last page: two remarks, one on each line.</comment>
+  </data>
+  <data name="$s_weddinghall_time_0" xml:space="preserve">
+    <value>12:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_1" xml:space="preserve">
+    <value>1:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_2" xml:space="preserve">
+    <value>2:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_3" xml:space="preserve">
+    <value>3:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_4" xml:space="preserve">
+    <value>4:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_5" xml:space="preserve">
+    <value>5:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_6" xml:space="preserve">
+    <value>6:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_7" xml:space="preserve">
+    <value>7:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_8" xml:space="preserve">
+    <value>8:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_9" xml:space="preserve">
+    <value>9:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_10" xml:space="preserve">
+    <value>10:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_weddinghall_time_11" xml:space="preserve">
+    <value>11:00</value>
+    <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
+    <value>Couple Picture</value>
+    <comment>Window that uploads the couple's picture: title.</comment>
+  </data>
+  <data name="$s_tooltip_ugcupload_wedding_profile_apply" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;Use picture&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+Shows the chosen picture in your Marriage window.</value>
+    <comment>The same window: hover text of the button that uses the picture. First line is the heading; keep the FONT tags and the line breaks.</comment>
+  </data>
+  <data name="$s_mentoring_title" xml:space="preserve">
+    <value>Mentoring</value>
+    <comment>Mentoring window (an experienced player helps a returning one): title.</comment>
+  </data>
+  <data name="$s_mentoring_shop" xml:space="preserve">
+    <value>Shop</value>
+    <comment>Mentoring: button that opens the shop for mentoring points.</comment>
+  </data>
+  <data name="$s_mentoring_online" xml:space="preserve">
+    <value>Online</value>
+    <comment>Mentoring: state of a player in the list.</comment>
+  </data>
+  <data name="$s_mentoring_offline" xml:space="preserve">
+    <value>Offline</value>
+    <comment>Mentoring: state of a player in the list.</comment>
+  </data>
+  <data name="$s_mentoring_party_request" xml:space="preserve">
+    <value>Ask to party</value>
+    <comment>Mentoring: button of a player in the list, invites to a party.</comment>
+  </data>
+  <data name="$s_mentoring_find_mentee_notify" xml:space="preserve">
+    <value>Look for a mentee!</value>
+    <comment>Mentoring: shown to a mentor who has no mentee yet.</comment>
+  </data>
+  <data name="$s_mentoring_mentee_mymentor" xml:space="preserve">
+    <value>Your mentor</value>
+    <comment>Mentoring, the returning player's side: heading over the mentor.</comment>
+  </data>
+  <data name="$s_mentoring_mentee_search_mentor" xml:space="preserve">
+    <value>Choose a mentor</value>
+    <comment>Mentoring, the returning player's side: button that opens the list of mentors.</comment>
+  </data>
+  <data name="$s_mentoring_mentee_recommend_mentor" xml:space="preserve">
+    <value>Team up with a mentor and see Maple World together!</value>
+    <comment>Mentoring, the returning player's side: shown while there is no mentor yet.</comment>
+  </data>
+  <data name="$s_mentoring_mentee_coin_desc" xml:space="preserve">
+    <value>Mentee points today</value>
+    <comment>Mentoring, the returning player's side: label before the points earned today.</comment>
+  </data>
+  <data name="$s_mentoring_mentee_party_reward" xml:space="preserve">
+    <value>* Log in each day to earn mentee points.
+* Clear dungeons and raids for more. Harder ones give more points.</value>
+    <comment>Mentoring, the returning player's side: how points are earned, one remark on each line.</comment>
+  </data>
+  <data name="$s_mentoring_mentor_mymentor" xml:space="preserve">
+    <value>Your mentees</value>
+    <comment>Mentoring, the mentor's side: heading over the list of mentees.</comment>
+  </data>
+  <data name="$s_mentoring_mentor_search_mentor" xml:space="preserve">
+    <value>Look for a mentee</value>
+    <comment>Mentoring, the mentor's side: button that opens the list of returning players.</comment>
+  </data>
+  <data name="$s_mentoring_mentor_coin_desc" xml:space="preserve">
+    <value>Mentor points today</value>
+    <comment>Mentoring, the mentor's side: label before the points earned today.</comment>
+  </data>
+  <data name="$s_mentoring_mentor_party_reward" xml:space="preserve">
+    <value>* Clear dungeons and raids together with your mentee to earn mentor points.
+* Other returning players in your party give a small part of that.</value>
+    <comment>Mentoring, the mentor's side: how points are earned, one remark on each line.</comment>
+  </data>
+  <data name="$s_mentoring_register_button" xml:space="preserve">
+    <value>Sign up</value>
+    <comment>Mentoring: button that signs this character up.</comment>
+  </data>
+  <data name="$s_mentoring_register_mentee_user" xml:space="preserve">
+    <value>Each account can sign up one returning character.
+Sign up this one?</value>
+    <comment>Mentoring: question before a returning character is signed up.</comment>
+  </data>
+  <data name="$s_mentoring_register_mentor_user" xml:space="preserve">
+    <value>Each account can sign up one mentor.
+Sign up this character?</value>
+    <comment>Mentoring: question before a mentor is signed up.</comment>
+  </data>
+  <data name="$s_mentoring_buff_name" xml:space="preserve">
+    <value>Welcome Back</value>
+    <comment>Mentoring: name of the bonus a party with a returning player gets.</comment>
+  </data>
+  <data name="$s_mentoring_buff_desc" xml:space="preserve">
+    <value>Good to have you back!
+The buff works while a returning character is in your party, on your channel and on your map.</value>
+    <comment>Mentoring: hover text of that bonus.</comment>
+  </data>
+  <data name="$s_mentoring_reward_title" xml:space="preserve">
+    <value>Rewards</value>
+    <comment>Mentoring: heading over the rewards.</comment>
+  </data>
+  <data name="$s_mentoring_reward_coin" xml:space="preserve">
+    <value>Points</value>
+    <comment>Mentoring: the points as a reward.</comment>
+  </data>
+  <data name="$s_mentoring_reward_button" xml:space="preserve">
+    <value>Collect</value>
+    <comment>Mentoring: button that takes the reward.</comment>
+  </data>
+  <data name="$s_mentoring_mission_reset" xml:space="preserve">
+    <value>For seven days, a new mentee mission opens at midnight.</value>
+    <comment>Mentoring: line over the returning player's seven daily missions.</comment>
+  </data>
+  <data name="$s_mentoring_mission_day1" xml:space="preserve">
+    <value>Day 1</value>
+    <comment>Mentoring: tab of the returning player's daily missions.</comment>
+  </data>
+  <data name="$s_mentoring_mission_day2" xml:space="preserve">
+    <value>Day 2</value>
+    <comment>Mentoring: tab of the returning player's daily missions.</comment>
+  </data>
+  <data name="$s_mentoring_mission_day3" xml:space="preserve">
+    <value>Day 3</value>
+    <comment>Mentoring: tab of the returning player's daily missions.</comment>
+  </data>
+  <data name="$s_mentoring_mission_day4" xml:space="preserve">
+    <value>Day 4</value>
+    <comment>Mentoring: tab of the returning player's daily missions.</comment>
+  </data>
+  <data name="$s_mentoring_mission_day5" xml:space="preserve">
+    <value>Day 5</value>
+    <comment>Mentoring: tab of the returning player's daily missions.</comment>
+  </data>
+  <data name="$s_mentoring_mission_day6" xml:space="preserve">
+    <value>Day 6</value>
+    <comment>Mentoring: tab of the returning player's daily missions.</comment>
+  </data>
+  <data name="$s_mentoring_mission_day7" xml:space="preserve">
+    <value>Day 7</value>
+    <comment>Mentoring: tab of the returning player's daily missions.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentee_page_title" xml:space="preserve">
+    <value>Invitations</value>
+    <comment>Mentoring, invitations to a returning player: title.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentee_desc" xml:space="preserve">
+    <value>Mentors who would like you as their mentee are listed here.</value>
+    <comment>Mentoring, invitations to a returning player: line under the title.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentee_candidate_mento" xml:space="preserve">
+    <value>Mentors who invited you</value>
+    <comment>Mentoring, invitations to a returning player: heading over the list.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentee_renderer_accept" xml:space="preserve">
+    <value>Accept</value>
+    <comment>Mentoring, invitations to a returning player: button of a row.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentee_renderer_reject" xml:space="preserve">
+    <value>Refuse</value>
+    <comment>Mentoring, invitations to a returning player: button of a row.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentor_page_title" xml:space="preserve">
+    <value>Look for a Mentee</value>
+    <comment>Mentoring, a mentor's search for a mentee: title.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentor_recommend_mentee" xml:space="preserve">
+    <value>Suggested mentees</value>
+    <comment>Mentoring, a mentor's search: heading over the list of players the game suggests.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentor_invite_custom" xml:space="preserve">
+    <value>Invite someone by name</value>
+    <comment>Mentoring, a mentor's search: over the field for a character's name.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentor_invite_button" xml:space="preserve">
+    <value>Invite</value>
+    <comment>Mentoring, a mentor's search: button beside that field.</comment>
+  </data>
+  <data name="$s_mentoring_invite_mentor_renderer_invite" xml:space="preserve">
+    <value>Invite</value>
+    <comment>Mentoring, a mentor's search: button of a row.</comment>
+  </data>
+  <data name="$s_mentoring_invite_renderer_whisper" xml:space="preserve">
+    <value>Whisper</value>
+    <comment>Mentoring, both lists: button of a row that opens a private chat.</comment>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_guide" xml:space="preserve">
+    <value>Cores drop from monsters and also turn up while you fish or play music. Spend them on your badge to raise its bonus stats.</value>
+    <comment>Collection event: the guide line of its window. Cores are the items collected, the badge is what they improve.</comment>
+  </data>
+  <data name="$s_inventory_unlimited_enchant" xml:space="preserve">
+    <value>Limit Break</value>
+    <comment>Bag: button that opens the limit break (an item is enchanted past its usual cap).</comment>
+  </data>
+  <data name="$s_inventory_unlimited_enchant_tooltip" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;Limit Break&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+Push a piece of equipment past its enchant cap.
+Calls the NPC who performs limit breaks.</value>
+    <comment>Bag: hover text of the limit break button. First line is the heading; keep the FONT tags and the line breaks.</comment>
+  </data>
+  <data name="$s_inventory_unlimited_enchant_disable_tooltip" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;Limit Break&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+Push a piece of equipment past its enchant cap.</value>
+    <comment>Bag: the same hover text while the button is off. Keep the FONT tags and the line breaks.</comment>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_title" xml:space="preserve">
+    <value>Gear to take past its cap</value>
+    <comment>Limit break window: heading over the place for the item.</comment>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_notice" xml:space="preserve">
+    <value>Pick the piece to push further</value>
+    <comment>Limit break window: line shown while no item is in it.</comment>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_desc" xml:space="preserve">
+    <value>Push equipment past its enchant cap.
+&lt;font color='#ec686e'&gt;Pick the gear you want to take past its cap.&lt;/font&gt;</value>
+    <comment>Limit break window: description. Keep the font tags (they colour the second line).</comment>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_enchant" xml:space="preserve">
+    <value>Limit Break</value>
+    <comment>Limit break window: the button that starts it.</comment>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_retry" xml:space="preserve">
+    <value>Retry</value>
+    <comment>Limit break window: button after a failed try.</comment>
+  </data>
+  <data name="$s_ms2godot_community_more" xml:space="preserve" weblate-flags="max-length:22">
+    <value>More</value>
+    <comment>Friends page for touch: the button that opens the chosen player's menu.</comment>
+  </data>
+  <data name="$s_ms2godot_community_choose" xml:space="preserve">
+    <value>Choose a player from the list</value>
+    <comment>Friends page for touch: in the place of the player's buttons while nobody is chosen.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_ok" xml:space="preserve" weblate-flags="max-length:22">
+    <value>OK</value>
+    <comment>Button help of the windows used with a gamepad: confirm on a button or tab.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_restock" xml:space="preserve">
+    <value>Get new products now?</value>
+    <comment>Button help of the windows used with a gamepad: the question of the shop's restock button.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_no" xml:space="preserve" weblate-flags="max-length:22">
+    <value>No</value>
+    <comment>Button help of the windows used with a gamepad: the answer of a question that changes nothing.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_close" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Close</value>
+    <comment>Button help of the windows used with a gamepad: closes the window.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_back" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Back</value>
+    <comment>Button help of the windows used with a gamepad: puts an item back, closes a list or a question.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_take" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Take out</value>
+    <comment>Button help of the windows used with a gamepad: confirm on an item of the bank or a storage.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_track" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Track</value>
+    <comment>Button help of the windows used with a gamepad: shows a quest in the tracker.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_untrack" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Stop tracking</value>
+    <comment>Button help of the windows used with a gamepad: takes a quest out of the tracker.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_boss" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Boss rewards</value>
+    <comment>Button help of the windows used with a gamepad: what the boss of a field on the world map leaves.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_portal" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Go through the portal</value>
+    <comment>Button help of the windows used with a gamepad: the way through the portal of a field on the world map.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_type" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Type</value>
+    <comment>Button help of the windows used with a gamepad: confirm on a text field.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_change" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Change</value>
+    <comment>Button help of the windows used with a gamepad: left and right on a number.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_choose" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Choose</value>
+    <comment>Button help of the windows used with a gamepad: confirm on a line of a list.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_more" xml:space="preserve" weblate-flags="max-length:22">
+    <value>More</value>
+    <comment>Button help of the windows used with a gamepad: opens the list of what can be done with an item.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_move" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Pick up</value>
+    <comment>Button help of the windows used with a gamepad: picks an item up to put it on another slot.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_put" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Put here</value>
+    <comment>Button help of the windows used with a gamepad: puts the picked up item on the slot.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_tabs" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Tabs</value>
+    <comment>Button help of the windows used with a gamepad: the shoulder buttons go through the tabs.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_categories" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Categories</value>
+    <comment>Button help of the windows used with a gamepad: the triggers go through the categories.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_window" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Next window</value>
+    <comment>Button help of the windows used with a gamepad: the right stick's press goes to the next open window.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_mark" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Mark</value>
+    <comment>Button help of the windows used with a gamepad: marks a letter of the mailbox, or all of its page.</comment>
+  </data>
+  <data name="$s_ms2godot_pad_unmark" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Remove the mark</value>
+    <comment>Button help of the windows used with a gamepad: takes that mark off.</comment>
+  </data>
+  <data name="$s_ms2godot_guide_tap_menu" xml:space="preserve">
+    <value>Tap menu</value>
+    <comment>The arrow of a guide at the folded menu's icon, on a phone: tap the menu (the client's own says click).</comment>
+  </data>
+  <data name="$s_ms2godot_touch_main" xml:space="preserve">
+    <value>Main action</value>
+    <comment>The menu after a finger was held on an item in a window: does what a double click does.</comment>
+  </data>
+  <data name="$s_ms2godot_touch_other" xml:space="preserve">
+    <value>Other action</value>
+    <comment>Menu after a finger was held on an item in a window: does what the right mouse button does.</comment>
+  </data>
+  <data name="$s_ms2godot_option_in_game" xml:space="preserve">
+    <value>Available after you enter the game</value>
+    <comment>The options on a phone, at login: why a page that is off cannot be opened.</comment>
+  </data>
+  <data name="$s_ms2godot_option_go_there" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Accessibility</value>
+    <comment>Options on a phone: button of the text size row; it opens the page Accessibility. That page has an English name in every language, so this stays English too.</comment>
+  </data>
+  <data name="$s_ms2godot_option_keep" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Cancel</value>
+    <comment>The options on a phone: the answer that leaves a row as it is.</comment>
+  </data>
+  <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
+    <value>Set this option back to its default?</value>
+    <comment>The options on a phone, after a finger was held on a row: the question before it goes back to its default.</comment>
+  </data>
+  <data name="$s_ms2godot_option_results" xml:space="preserve">
+    <value>Search results</value>
+    <comment>The search of the options: the head of the list of matches before anything is typed.</comment>
+  </data>
+  <data name="$s_ms2godot_option_no_match" xml:space="preserve">
+    <value>No matches</value>
+    <comment>The search of the options: nothing matches.</comment>
+  </data>
+  <data name="$s_ms2godot_option_one_match" xml:space="preserve">
+    <value>1 match</value>
+    <comment>The search of the options: one row matches.</comment>
+  </data>
+  <data name="$s_ms2godot_option_matches" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} matches</value>
+    <comment>Search of the options: how many rows match, two or more. {0} is the number.</comment>
+  </data>
+  <data name="$s_ms2godot_option_first_match" xml:space="preserve">
+    <value>Go to the first match</value>
+    <comment>The search of the options: the hover text of the button that goes to the first match.</comment>
+  </data>
+  <data name="$s_ms2godot_option_filter_keys" xml:space="preserve">
+    <value>Filter keys...</value>
+    <comment>The key list of the options: what stands in the empty filter field.</comment>
+  </data>
+  <data name="$s_ms2godot_option_filter_clear" xml:space="preserve">
+    <value>Clear filter</value>
+    <comment>The key list of the options: the hover text of the button that empties the filter field.</comment>
+  </data>
+  <data name="$s_ms2godot_option_unbind" xml:space="preserve">
+    <value>Unbind</value>
+    <comment>The key list of the options: takes the keys off an action.</comment>
+  </data>
+  <data name="$s_ms2godot_touch_help_page" xml:space="preserve">
+    <value>Flick along the skills to turn the page.</value>
+    <comment>The help shown once with the controls of a phone: a flick along the skills turns their page.</comment>
+  </data>
+  <data name="$s_ms2godot_touch_help_potion" xml:space="preserve">
+    <value>Hold the potion button for the second item.</value>
+    <comment>Help shown once with the controls of a phone: the potion button held down gives the second item.</comment>
+  </data>
+  <data name="$s_ms2godot_touch_help_menu" xml:space="preserve">
+    <value>Tap the menu icon for everything else.</value>
+    <comment>Help shown once with the controls of a phone: everything else is behind the menu icon.</comment>
+  </data>
+  <data name="$s_ms2godot_scale_set" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>UI scale set to {0}% for your display ({1} -&gt; {2}).</value>
+    <comment>Line at the top on the first start on a large screen. {0} is the size in percent, {1} and {2} are the game's own names of the options and of their interface page (where the size is set later).</comment>
+  </data>
+  <data name="$s_ms2godot_scale_keep" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Keep</value>
+    <comment>Button of the line about the size on the first start: keep the new size.</comment>
+  </data>
+  <data name="$s_ms2godot_scale_classic" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Use 100%</value>
+    <comment>Button of the line about the size on the first start: go back to 100 percent.</comment>
+  </data>
+  <data name="$s_ms2godot_quest_track" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Track</value>
+    <comment>The button beside a quest in the quest journal for touch: track the quest.</comment>
+  </data>
+  <data name="$s_ms2godot_quest_tracked" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Tracked</value>
+    <comment>Quest journal for touch: the button of a quest that is tracked already.</comment>
+  </data>
+  <data name="$s_ms2godot_quest_always_tracked" xml:space="preserve">
+    <value>This quest is always tracked</value>
+    <comment>Quest journal for touch: why that button cannot be pressed for a quest of a kind the tracker always shows.</comment>
+  </data>
+  <data name="$s_ms2godot_quest_tracked_quests" xml:space="preserve">
+    <value>Tracked quests</value>
+    <comment>Before the number of tracked quests in the title bar of the quest journal for touch.</comment>
+  </data>
+  <data name="$s_ms2godot_quest_of" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} of {1}</value>
+    <comment>A number out of how many, as in 3 of 40. {0} is the number done, {1} all of them.</comment>
+  </data>
+  <data name="$s_ms2godot_quest_chapter" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} of {1} quests</value>
+    <comment>Quest journal for touch: how many quests of a chapter are done. {0} is the number done, {1} all of them.</comment>
+  </data>
+  <data name="$s_ms2godot_quest_ready" xml:space="preserve">
+    <value>Ready to hand in</value>
+    <comment>Under a quest whose goals are all met.</comment>
+  </data>
+  <data name="$s_ms2godot_guild_choose" xml:space="preserve">
+    <value>Choose something in the list.</value>
+    <comment>Phone guild page: beside a list with nothing chosen in it.</comment>
+  </data>
+  <data name="$s_ms2godot_guild_none" xml:space="preserve">
+    <value>There is nothing here yet.</value>
+    <comment>Phone guild page: in place of an empty list.</comment>
+  </data>
+  <data name="$s_ms2godot_guild_no_right" xml:space="preserve">
+    <value>Your rank in the guild does not allow this.</value>
+    <comment>Phone guild page: a button the player's rank may not use.</comment>
+  </data>
+  <data name="$s_ms2godot_guild_memo" xml:space="preserve" weblate-flags="max-length:22">
+    <value>My Note</value>
+    <comment>Phone guild page: the button that writes the player's own note in the member list.</comment>
+  </data>
+  <data name="$s_ms2godot_mail_wait" xml:space="preserve">
+    <value>One moment, the last request is not answered yet.</value>
+    <comment>Phone mail, party and guild pages: a second button while the server has not answered the first.</comment>
+  </data>
+  <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
+    <value>Tick letters first.</value>
+    <comment>Phone mail page: collect or delete with no letter ticked.</comment>
+  </data>
+  <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
+    <value>No letter here can be ticked.</value>
+    <comment>Phone mail page: "all" on a page whose letters cannot be ticked.</comment>
+  </data>
+  <data name="$s_ms2godot_mail_first_page" xml:space="preserve">
+    <value>This is the first page.</value>
+    <comment>Phone mail, party and guild pages: the page button at the first page.</comment>
+  </data>
+  <data name="$s_ms2godot_mail_last_page" xml:space="preserve">
+    <value>This is the last page.</value>
+    <comment>Phone mail, party and guild pages: the page button at the last page.</comment>
+  </data>
+  <data name="$s_ms2godot_mail_no_answer" xml:space="preserve">
+    <value>This letter takes no answer.</value>
+    <comment>Phone mail page: reply to a letter of the game.</comment>
+  </data>
+  <data name="$s_ms2godot_mail_nothing_inside" xml:space="preserve">
+    <value>There is nothing to collect.</value>
+    <comment>Phone mail page: collect on a letter with nothing in it.</comment>
+  </data>
+  <data name="$s_ms2godot_mail_offer_runs" xml:space="preserve">
+    <value>An offer can be deleted when it is bought or over.</value>
+    <comment>Phone mail page: delete on an offer that still runs.</comment>
+  </data>
+  <data name="$s_ms2godot_map_show" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Show: {0}</value>
+    <comment>World map for touch: the button that chooses what the map shows. {0} is the name of the choice.</comment>
+  </data>
+  <data name="$s_ms2godot_map_locate" xml:space="preserve" weblate-flags="max-length:22">
+    <value>My location</value>
+    <comment>World map for touch: the button that brings the own place into view.</comment>
+  </data>
+  <data name="$s_ms2godot_map_finds" xml:space="preserve">
+    <value>Search results</value>
+    <comment>World map for touch: over what a search found.</comment>
+  </data>
+  <data name="$s_ms2godot_map_taxi" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Take the taxi</value>
+    <comment>World map for touch: the button that asks for the taxi to a field; its price stands under it.</comment>
+  </data>
+  <data name="$s_ms2godot_map_air_taxi" xml:space="preserve" weblate-flags="c-sharp-format, max-length:22">
+    <value>Air taxi ({0})</value>
+    <comment>World map for touch: the button that asks for the air taxi (it reaches every map). {0} is the number of tickets left.</comment>
+  </data>
+  <data name="$s_ms2godot_map_boss" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Boss rewards</value>
+    <comment>World map for touch: the button that shows a boss's rewards.</comment>
+  </data>
+  <data name="$s_ms2godot_map_portal" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Enter portal</value>
+    <comment>World map for touch: the button that asks for the way through a field's portal.</comment>
+  </data>
+  <data name="$s_ms2godot_language_next_scene" xml:space="preserve">
+    <value>The new language is used from the next time you go to character select.</value>
+    <comment>Notice after a language change in the field: the new language applies from the next visit to character select.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_checking" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Checking the UI code</value>
+    <comment>Start screen, status line: the UI code of this install is checked.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_ui" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Building the UI from your client's movies (first launch with this client)...</value>
+    <comment>Start screen, status line: first launch with these files, before the first step is known.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_movies" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Reading the UI movies</value>
+    <comment>Start screen, status line: the UI movies are read.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_translating" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Translating the UI code</value>
+    <comment>Start screen, status line: their code is translated.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_compiling" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Compiling the UI code</value>
+    <comment>Start screen, status line: that code is compiled.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_machine" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Compiling the UI code for this device</value>
+    <comment>Start screen, status line: it is compiled for this processor.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_layouts" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Reading the client's UI layouts</value>
+    <comment>Start screen, status line: the UI layouts are read.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_images" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Reading the client's UI images</value>
+    <comment>Start screen, status line: the UI images are read.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_players" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Baking the player animations</value>
+    <comment>Start screen, status line: the character animations are prepared.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_lamps" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Reading the lamps</value>
+    <comment>Start screen, status line: the street lamps' lights are read.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_done" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Done</value>
+    <comment>Start screen, status line: this step is ready.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_graphics" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Preparing the graphics for this device (once)...</value>
+    <comment>Cover over the first map after an install, first line. The seconds so far are added behind it.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_opening" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Opening the game's windows</value>
+    <comment>Cover over the first map after an install, second line at first: the windows of the game are opened.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_field" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Loading the field</value>
+    <comment>Cover over the first map after an install, second line after that. The field is the map the player enters.</comment>
+  </data>
+  <data name="$s_ms2godot_setup_frames" xml:space="preserve" weblate-flags="c-sharp-format, max-length:96">
+    <value>Compiling the field's graphics: {0} frames so far</value>
+    <comment>Cover over the first map after an install, second line after that. {0} is the number of pictures drawn so far.</comment>
+  </data>
+  <data name="$s_ms2godot_language_preparing" xml:space="preserve">
+    <value>Preparing the new language. It is used as soon as it is ready.</value>
+    <comment>Line at the top of the window while the texts of a language chosen at login or character select are prepared.</comment>
+  </data>
+  <data name="$s_ms2godot_options_next_map" xml:space="preserve">
+    <value>Some changes take effect on the next map.</value>
+    <comment>Notice on OK / Apply in the options when a changed setting takes effect on the next map.</comment>
+  </data>
+  <data name="$s_ms2godot_options_not_saved" xml:space="preserve">
+    <value>The settings could not be written to the disk. They are lost when you close the game.</value>
+    <comment>Notice on OK / Apply in the options when the file with the settings could not be written (read-only, or the disk is full).</comment>
+  </data>
+  <data name="$s_ms2godot_settings_not_ours" xml:space="preserve">
+    <value>This is not a settings archive of this client. Only an archive or folder made with Export settings can be imported.</value>
+    <comment>Import settings: the picked file or folder was not made with Export settings.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_trade" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Trade</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_sell" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Sell</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_equip" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Equip</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_use" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Use</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_store" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Store</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_dress" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Put on</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_add" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Add</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_register" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Register</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_name" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Name it</value>
+    <comment>Bag on a phone: the main button of a chosen pet.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_open" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Open</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_read" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Read</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_learn" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Learn</value>
+    <comment>Bag on a phone: the main button of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
+    <value>This item cannot be traded.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
+    <value>This item cannot be sold.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
+    <value>This item cannot be stored.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
+    <value>The mannequin cannot wear this item.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
+    <value>This item cannot be donated.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
+    <value>This item cannot be dismantled.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
+    <value>This item cannot be locked.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
+    <value>This item cannot be registered.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_play" xml:space="preserve">
+    <value>This item cannot be played here.</value>
+    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_search" xml:space="preserve">
+    <value>Enter search terms</value>
+    <comment>Bag on a phone: the empty search field.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_merets" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Merets</value>
+    <comment>Bag on a phone: the list behind the meret amount.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_more" xml:space="preserve" weblate-flags="max-length:22">
+    <value>More</value>
+    <comment>Bag on a phone: button or menu row of a chosen item; guild page: the button that opens a player's menu.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_character" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Character</value>
+    <comment>Bag on a phone: button under the character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_wardrobe" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Wardrobe</value>
+    <comment>Bag on a phone: button under the character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_choose" xml:space="preserve">
+    <value>Choose an item</value>
+    <comment>Bag on a phone: shown while no item is chosen.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_this_one" xml:space="preserve" weblate-flags="max-length:22">
+    <value>This one</value>
+    <comment>Bag on a phone: the two sides of the comparison with the worn item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_equipped" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Equipped</value>
+    <comment>Bag on a phone: the two sides of the comparison with the worn item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_take_off" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Take off</value>
+    <comment>Bag on a phone: button or menu row of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
+    <value>Only on the equipped one</value>
+    <comment>Bag on a phone: heading in the comparison with the worn item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Quick slot</value>
+    <comment>Bag on a phone: button or menu row of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_preview" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Preview</value>
+    <comment>Bag on a phone: button or menu row of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_link" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Link in chat</value>
+    <comment>Bag on a phone: button or menu row of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_move" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Move</value>
+    <comment>Bag on a phone: button or menu row of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_drop" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Drop</value>
+    <comment>Bag on a phone: button or menu row of a chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_keep" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Keep</value>
+    <comment>Bag on a phone: the answer that does not drop the item, where the game has no word for "No".</comment>
+  </data>
+  <data name="$s_ms2godot_bag_place" xml:space="preserve">
+    <value>Tap a place</value>
+    <comment>Bag on a phone: said while an item waits for the place it goes to.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_not_now" xml:space="preserve">
+    <value>Not possible now</value>
+    <comment>Bag on a phone: said on a button that cannot be used now.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_points" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Attribute points</value>
+    <comment>Bag on a phone: the character's attribute points.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_points" xml:space="preserve">
+    <value>No attribute points left</value>
+    <comment>Bag on a phone: the character's attribute points.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_reset" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Reset</value>
+    <comment>Bag on a phone: the character's attribute points.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_no_reset" xml:space="preserve">
+    <value>No attribute points to reset</value>
+    <comment>Bag on a phone: the character's attribute points.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_picture" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Take picture</value>
+    <comment>Bag on a phone: the menu behind Character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_title" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Title</value>
+    <comment>Bag on a phone: the menu behind Character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_motto" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Motto</value>
+    <comment>Bag on a phone: the menu behind Character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_portrait" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Portrait</value>
+    <comment>Bag on a phone: the menu behind Character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_insignia" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Insignia</value>
+    <comment>Bag on a phone: the menu behind Character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_news" xml:space="preserve" weblate-flags="max-length:22">
+    <value>News</value>
+    <comment>Bag on a phone: the menu behind Character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_wedding" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Wedding</value>
+    <comment>Bag on a phone: the menu behind Character.</comment>
+  </data>
+  <data name="$s_ms2godot_bag_guide" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Guide</value>
+    <comment>Bag on a phone: the menu behind Character.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_put" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Put in a slot</value>
+    <comment>Skills on a phone: button of a chosen skill: the next tap says which quick slot.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_move" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Move to another slot</value>
+    <comment>Skills on a phone: button of a chosen skill that is in a quick slot already.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_take_out" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Remove from slot</value>
+    <comment>Skills on a phone: button of a tapped quick slot.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_tap_place" xml:space="preserve">
+    <value>Tap a slot</value>
+    <comment>Skills on a phone: said while a skill waits for its quick slot.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_swap" xml:space="preserve">
+    <value>Tap another slot to swap</value>
+    <comment>Skills on a phone: said while a skill of a quick slot waits for another one.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_page" xml:space="preserve" weblate-flags="c-sharp-format, max-length:22">
+    <value>Page {0}</value>
+    <comment>Skills on a phone: tab over the quick slots. {0} is the page's number.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_same_places" xml:space="preserve">
+    <value>Sizes and arrangement as in play.</value>
+    <comment>Skills on a phone: under the quick slots, which look as the touch controls have them.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_empty_place" xml:space="preserve">
+    <value>This slot is empty. Choose a skill, then "Put in a slot".</value>
+    <comment>Skills on a phone: said at a tap on an empty quick slot.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_fixed_place" xml:space="preserve">
+    <value>This slot cannot be changed now.</value>
+    <comment>Skills on a phone: said on a button that cannot be used now.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_passive" xml:space="preserve">
+    <value>A passive skill always works. It needs no slot.</value>
+    <comment>Skills on a phone: said on 'Put in a slot' of a passive skill.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_learn_first" xml:space="preserve">
+    <value>Learn this skill first.</value>
+    <comment>Skills on a phone: said on 'Put in a slot' of a skill without a level.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_save_first" xml:space="preserve">
+    <value>Save the skills first.</value>
+    <comment>Skills on a phone: said on 'Put in a slot' of a skill whose first level is not saved.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_not_now" xml:space="preserve">
+    <value>Not possible now.</value>
+    <comment>Skills on a phone: said on a button that cannot be used now.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_not_learnt" xml:space="preserve">
+    <value>Not learned yet</value>
+    <comment>Skills on a phone: under the name of a skill without a level.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_level" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Skill level</value>
+    <comment>Skills on a phone: over the buttons that take a level off a skill or add one.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_no_lower" xml:space="preserve">
+    <value>This level cannot be taken back.</value>
+    <comment>Skills on a phone: said on '-1'.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_no_raise" xml:space="preserve">
+    <value>This is the highest level.</value>
+    <comment>Skills on a phone: said on '+1'.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_no_points" xml:space="preserve">
+    <value>No skill points left.</value>
+    <comment>Skills on a phone: said on '+1' and on the presets' button.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_no_reset" xml:space="preserve">
+    <value>No skill points to take back.</value>
+    <comment>Skills on a phone: said on the reset button.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_no_save" xml:space="preserve">
+    <value>Nothing to save.</value>
+    <comment>Skills on a phone: said on the save button.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_add_build" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Add a build</value>
+    <comment>Skills on a phone: button that adds one more tab of skills.</comment>
+  </data>
+  <data name="$s_ms2godot_skill_choose" xml:space="preserve">
+    <value>Choose a skill</value>
+    <comment>Skills on a phone: in the empty details.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_open" xml:space="preserve">
+    <value>Not locked yet</value>
+    <comment>Phone trade page: the ground at my name while my side is not locked.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_changed" xml:space="preserve">
+    <value>Changed. Look again</value>
+    <comment>Phone trade page: at the partner's name after the partner changed something while my side was locked.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_they_changed" xml:space="preserve">
+    <value>Their offer has changed. Please look again before you trade.</value>
+    <comment>Phone trade page: note when the partner changes something while my side is locked.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_mine_locked" xml:space="preserve">
+    <value>Your offer is locked.</value>
+    <comment>Phone trade page: why nothing can be moved, and the lock button, while my side is locked.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_both_first" xml:space="preserve">
+    <value>Both sides must lock their offer first.</value>
+    <comment>Phone trade page: the last button before both sides are locked.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_mesos" xml:space="preserve">
+    <value>How many mesos?</value>
+    <comment>Phone trade page: the title over the number pad.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_put_in" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Put in</value>
+    <comment>Phone trade page: the button of an item of the bag.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_take_back" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Take back</value>
+    <comment>Phone trade page: the button of an item on my side.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_is_in" xml:space="preserve">
+    <value>This item is in the trade already.</value>
+    <comment>Phone trade page: why an item of the bag cannot be put in.</comment>
+  </data>
+  <data name="$s_ms2godot_trade_open_bag" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Open the bag</value>
+    <comment>Phone trade page: the button in the bag's place when the bag was closed.</comment>
+  </data>
+  <data name="$s_ms2godot_party_listed" xml:space="preserve">
+    <value>Remove your listing first to change it.</value>
+    <comment>Phone party search: why the listing that stands cannot be changed.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
+    <value>Not possible now.</value>
+    <comment>Shop on a phone: why a button is grey when the game gives no reason of its own.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
+    <value>This item is locked.</value>
+    <comment>Shop on a phone: why a locked item cannot be sold.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_wait" xml:space="preserve">
+    <value>One moment, please.</value>
+    <comment>Shop on a phone: why the buttons are grey while the server's answer is awaited.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_price_changed" xml:space="preserve">
+    <value>The price has changed. Please look again.</value>
+    <comment>Shop on a phone: said instead of buying when the price is another one than the one shown.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_price" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Price</value>
+    <comment>Shop on a phone: word left of the price of a chosen product.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_total" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Total</value>
+    <comment>Shop on a phone: word left of the price when more than one can be bought at once.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_you_get" xml:space="preserve" weblate-flags="max-length:22">
+    <value>You get</value>
+    <comment>Shop on a phone: word left of what the shop pays for the chosen item.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_your_money" xml:space="preserve" weblate-flags="max-length:22">
+    <value>You have</value>
+    <comment>Shop on a phone: heading of the list of the player's currencies.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_take" xml:space="preserve" weblate-flags="max-length:22">
+    <value>OK</value>
+    <comment>Shop on a phone: button that takes the number typed for the amount.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_try_on" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Try on</value>
+    <comment>Shop on a phone: button that shows the product on the character.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_recipe" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Recipe</value>
+    <comment>Shop on a phone: button that opens the recipe list of a maid's product.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_empty" xml:space="preserve">
+    <value>Nothing here.</value>
+    <comment>Shop on a phone: an empty list.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_none_found" xml:space="preserve">
+    <value>Nothing found.</value>
+    <comment>Shop on a phone: an empty list after a search.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_restocks" xml:space="preserve">
+    <value>New goods soon</value>
+    <comment>Shop on a phone: below the goods, when the time to the restock is over.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_time_days" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>New goods: {0} d {1} h</value>
+    <comment>Shop on a phone: time until the shop gets new goods. {0} is days, {1} is hours; short units.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_time_hours" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>New goods: {0} h {1} min</value>
+    <comment>Shop on a phone: time until the shop gets new goods. {0} is hours, {1} is minutes; short units.</comment>
+  </data>
+  <data name="$s_ms2godot_shop_time_minutes" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>New goods: {0} min</value>
+    <comment>Shop on a phone: time until the shop gets new goods. {0} is minutes; short unit.</comment>
+  </data>
+  <data name="$s_ms2godot_market_own" xml:space="preserve" weblate-flags="max-length:22">
+    <value>My listings</value>
+    <comment>Black market on a phone: tab of what the player has on sale, beside the bag.</comment>
+  </data>
+  <data name="$s_ms2godot_market_not_taken" xml:space="preserve">
+    <value>This item cannot be sold on the Black Market.</value>
+    <comment>Black market on a phone: after a tap on an item of the bag that cannot be.</comment>
+  </data>
+  <data name="$s_ms2godot_server_connect" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Connect</value>
+    <comment>The big button of the server page before the login: connect to the chosen server.</comment>
+  </data>
+  <data name="$s_ms2godot_server_single" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Single Player</value>
+    <comment>Server page before the login: button to play alone, without a server.</comment>
+  </data>
+  <data name="$s_ms2godot_server_add" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Add</value>
+    <comment>Server page: button that adds a server to the list; also the button of the dialog that adds it.</comment>
+  </data>
+  <data name="$s_ms2godot_server_add_title" xml:space="preserve">
+    <value>Add Server</value>
+    <comment>Server page: title of the dialog that adds a server.</comment>
+  </data>
+  <data name="$s_ms2godot_server_edit_title" xml:space="preserve">
+    <value>Edit Server</value>
+    <comment>Server page: title of the dialog that changes a saved server.</comment>
+  </data>
+  <data name="$s_ms2godot_server_address" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Address</value>
+    <comment>Server page: column head and field label, the internet address of a server.</comment>
+  </data>
+  <data name="$s_ms2godot_server_address_hint" xml:space="preserve" weblate-flags="max-length:14">
+    <value>host:port</value>
+    <comment>Server page: what the empty address field shows, the form of an address: a host name, a colon and the port number. No spaces.</comment>
+  </data>
+  <data name="$s_ms2godot_server_game" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Version</value>
+    <comment>Server page: column head, which version of the game a server runs (Korean or global).</comment>
+  </data>
+  <data name="$s_ms2godot_server_signal" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Signal</value>
+    <comment>Server page: column head, how well a server can be reached.</comment>
+  </data>
+  <data name="$s_ms2godot_server_korean" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Korean</value>
+    <comment>Server page: a server of the Korean version.</comment>
+  </data>
+  <data name="$s_ms2godot_server_global" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Global</value>
+    <comment>Server page: a server of the global version.</comment>
+  </data>
+  <data name="$s_ms2godot_server_chinese" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Chinese (CMS2)</value>
+    <comment>Server page: name of the Chinese game files; no server runs that version here. CMS2 is the short name of that version.</comment>
+  </data>
+  <data name="$s_ms2godot_server_checking" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Checking</value>
+    <comment>Server page: state of a server that has not answered yet.</comment>
+  </data>
+  <data name="$s_ms2godot_server_up" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Online</value>
+    <comment>Server page: state of a server that answers.</comment>
+  </data>
+  <data name="$s_ms2godot_server_down" xml:space="preserve" weblate-flags="max-length:14">
+    <value>No answer</value>
+    <comment>Server page: state of a server that does not answer.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ms" xml:space="preserve" weblate-flags="c-sharp-format, max-length:14">
+    <value>{0} ms</value>
+    <comment>Server page: the time a server took to answer. {0} is the number of milliseconds.</comment>
+  </data>
+  <data name="$s_ms2godot_server_last" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Last played</value>
+    <comment>Server page: mark of the server that was used last.</comment>
+  </data>
+  <data name="$s_ms2godot_server_empty" xml:space="preserve">
+    <value>No servers yet</value>
+    <comment>Server page: in the middle of the empty list.</comment>
+  </data>
+  <data name="$s_ms2godot_server_empty_hint" xml:space="preserve">
+    <value>Add a server with its name and address, or play alone.</value>
+    <comment>Server page: under that line, what to do.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_remove" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Remove "{0}" from the list?</value>
+    <comment>Server page: question before a server is removed. {0} is its name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_quit" xml:space="preserve">
+    <value>Do you want to quit?</value>
+    <comment>Server page: question before the program ends.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_down" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>"{0}" does not answer.
+Try to connect all the same?</value>
+    <comment>Server page: question before connecting to a server that did not answer. {0} is its name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_streamer" xml:space="preserve">
+    <value>Turn off Streamer Mode in Options to edit a server.</value>
+    <comment>Server page: why a server cannot be edited, its address would show on the stream. Streamer Mode is an option of this client.</comment>
+  </data>
+  <data name="$s_ms2godot_server_no_name" xml:space="preserve">
+    <value>Enter a name.</value>
+    <comment>Server page, error in the dialog: the name is empty.</comment>
+  </data>
+  <data name="$s_ms2godot_server_no_address" xml:space="preserve">
+    <value>Enter the address as host:port.</value>
+    <comment>Server page, error in the dialog: the address is empty.</comment>
+  </data>
+  <data name="$s_ms2godot_server_one_colon" xml:space="preserve">
+    <value>Write the address as host:port, with one colon.</value>
+    <comment>Server page, error in the dialog: the address has no colon or more than one. Keep host:port as the help text of the empty field has it.</comment>
+  </data>
+  <data name="$s_ms2godot_server_no_host" xml:space="preserve">
+    <value>There is no host before the colon.</value>
+    <comment>Server page, error in the dialog: the address begins with the colon.</comment>
+  </data>
+  <data name="$s_ms2godot_server_host_spaces" xml:space="preserve">
+    <value>The host cannot contain spaces.</value>
+    <comment>Server page, error in the dialog.</comment>
+  </data>
+  <data name="$s_ms2godot_server_bad_port" xml:space="preserve">
+    <value>The port must be a number from 1 to 65535.</value>
+    <comment>Server page, error in the dialog: what stands after the colon is no port number.</comment>
+  </data>
+  <data name="$s_ms2godot_server_gone" xml:space="preserve">
+    <value>That server is no longer in the list.</value>
+    <comment>Server page, error in the dialog: the edited server was removed meanwhile.</comment>
+  </data>
+  <data name="$s_ms2godot_server_not_saved" xml:space="preserve">
+    <value>The server list could not be saved.</value>
+    <comment>Server page: under the list after a change that could not be written to the disk.</comment>
+  </data>
+  <data name="$s_ms2godot_server_not_read" xml:space="preserve">
+    <value>Not saved: the saved list could not be read, and saving would replace it.</value>
+    <comment>Server page: under the list after a change. The saved list is damaged, so it is not written over.</comment>
+  </data>
+  <data name="$s_ms2godot_server_choose" xml:space="preserve">
+    <value>Choose a server first.</value>
+    <comment>Server page: under the list, the pressed button needs a chosen server.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Game Files</value>
+    <comment>Server page: field label in the dialog of a server, which folder of game files it is played with.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_default" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Default</value>
+    <comment>Server page: value of that field for the folder all servers use, and the button back to it.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_pick" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Choose</value>
+    <comment>Server page: the button there that opens the choice of a folder.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_own" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Own files</value>
+    <comment>Server page: in the list while streaming, in place of the folder: this server has its own game files.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_hint" xml:space="preserve">
+    <value>The first start with other game files prepares them once (about 1 GB).</value>
+    <comment>Server page: in the dialog after a folder was chosen.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_chinese" xml:space="preserve">
+    <value>Chinese files work with servers of the Korean version only, not with Chinese servers.</value>
+    <comment>Server page: under the list while Chinese game files are used, which servers they work with.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_checking" xml:space="preserve">
+    <value>Checking the game files...</value>
+    <comment>Server page: under the list and in the dialog while a folder is read.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_of" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Game files: {0}</value>
+    <comment>Server page: under the list, why the folder of a server cannot be used. {0} is one of the texts files_none, files_gone, files_no_xml, files_no_model, files_part and files_unread.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_none" xml:space="preserve">
+    <value>No folder chosen.</value>
+    <comment>Server page and start screen: why a folder of game files cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_gone" xml:space="preserve">
+    <value>The folder does not exist.</value>
+    <comment>Server page and start screen: why a folder of game files cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_no_xml" xml:space="preserve">
+    <value>Xml.m2d is not in this folder. Choose the client's Data folder.</value>
+    <comment>Server page and start screen: why a folder of game files cannot be used. Xml.m2d and Data are names of a file and a folder; leave them.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_no_model" xml:space="preserve">
+    <value>Resource/Model has no .m2d packs.</value>
+    <comment>Server page and start screen: why a folder of game files cannot be used. Resource/Model and .m2d are names of a folder and of files; leave them.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_part" xml:space="preserve">
+    <value>A part of these game files is missing. Copy the whole folder again.</value>
+    <comment>Server page and start screen: why a folder of game files cannot be used, an archive that is split into parts lacks one.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_unread" xml:space="preserve">
+    <value>The files in this folder cannot be read.</value>
+    <comment>Server page and start screen: why a folder of game files cannot be used, reading is not allowed or fails.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_global" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>"{0}" is a global server, and its game files here are Korean.
+Choose other files, or connect all the same?</value>
+    <comment>Server page: question before connecting with game files of the other version. {0} is the server's name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_korean" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>"{0}" is a Korean server, and its game files here are global.
+Choose other files, or connect all the same?</value>
+    <comment>Server page: question before connecting with game files of the other version. {0} is the server's name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_chinese" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>"{0}" is a global server, and the Chinese game files here only work with Korean servers.
+Choose other files, or connect all the same?</value>
+    <comment>Server page: question before connecting to a global server with Chinese game files. {0} is the server's name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_restarting" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Starting again with the game files of "{0}"...</value>
+    <comment>Server page: under the list while the game starts itself again. {0} is the server's name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_close" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The game cannot start itself again here.
+Close it and start it again: it then goes on to "{0}".</value>
+    <comment>Server page: question where the game cannot start itself again. {0} is the server's name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_close" xml:space="preserve" weblate-flags="max-length:14">
+    <value>Close</value>
+    <comment>Server page: the button of that question that ends the program.</comment>
+  </data>
+  <data name="$s_ms2godot_server_not_started" xml:space="preserve">
+    <value>The game could not start itself again.</value>
+    <comment>Server page: under the list, the restart failed.</comment>
+  </data>
+</root>

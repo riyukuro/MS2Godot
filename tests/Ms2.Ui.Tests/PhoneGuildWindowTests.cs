@@ -453,7 +453,7 @@ public class PhoneGuildWindowTests
 
     /// <summary>The pages use none of our own words that a language of the client has no text for: such a word would be shown in English.</summary>
     [Test, GameData]
-    public void OurOwnWordsAreThereInEveryLanguage([Values] bool member)
+    public void OurOwnWordsAreThere([Values] bool member)
     {
         var p = new Page(member ? GuildWindowTests.RichGuild() : GuildWindowTests.Seeking());
         var own = new HashSet<string>();
@@ -467,11 +467,8 @@ public class PhoneGuildWindowTests
             p.W.Settle();
         }
         Assert.That(own, Does.Contain("$s_ms2godot_bag_more"));
-        foreach (string key in own)
-        {
-            Assert.That(OwnKoreanText.Rows.ContainsKey(key), key);
-            foreach (var (folder, rows) in OwnPhoneText.Languages) Assert.That(rows.ContainsKey(key), $"{folder}: {key}");
-        }
+        // what a language has of them is kept by the test of the text files (OwnTextFilesTests)
+        Assert.That(own.Where(key => !OwnTexts.English.ContainsKey(key)), Is.Empty);
     }
 
     /// <summary>The list of a large guild stays where the finger left it, and the chosen member chosen, when others come and go.</summary>
