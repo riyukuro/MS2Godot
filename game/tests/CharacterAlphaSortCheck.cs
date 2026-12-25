@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// once, however many of the skeleton's meshes read it;</item>
 /// <item>with the camera held and the poses paused, an update writes no offset;</item>
 /// <item>each skinned mesh's sort box is the box the rendering server makes for the instance at the pose (its surface's bone
-/// boxes moved by the skin's bone matrices), not the mesh's rest box;</item>
+/// boxes moved by the skin's bone matrices), not the mesh's rest box (on a display only);</item>
 /// <item>a fade (NodeFade) on one look: its opaque meshes swapped into the blended form are listed with the offsets their inputs
 /// give, and the restore takes them out with offset 0 (GitHub issue #226).</item>
 /// </list>
@@ -158,7 +158,7 @@ public partial class CharacterAlphaSortCheck : Node3D
         int held = CharacterAlphaSort.OffsetWrites - ow;
         GD.Print($"char alpha sort: held 5 frames, {held} offsets written");
         if (held != 0) fails.Add($"{held} offsets written over 5 frames with nothing moving");
-        GodotSkinBoxes(fails);
+        if (Drawn) GodotSkinBoxes(fails); else GD.Print("char alpha sort: posed godot box: not compared, the headless server keeps no skeletons");
 
         // unstarted BakedPlayer (cur == null before Play/Mirror, as when entering a field with baked mount NPCs):
         // BonePose falls back to the skeleton's pose instead of throwing
