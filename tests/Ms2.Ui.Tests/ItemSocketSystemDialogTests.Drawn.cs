@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -718,5 +719,22 @@ public partial class ItemSocketSystemDialogTests
             (false, "$s_itemsocketsystem_gemstonemanage_msg_socket_empty"), (true, "$s_itemsocketsystem_gemstonemanage_msg_socket_lock") }));
         Assert.That(SocketWindowState.TextOf(holes[2], k => "<" + k + ">"), Is.EqualTo("<$s_itemsocketsystem_gemstonemanage_msg_socket_lock>"));
         Assert.That(SocketWindowState.TextOf(holes[0], _ => "key"), Is.EqualTo(holes[0].Text));
+    }
+
+    /// <summary>The drawn window opens as far from the left as the original one: the movie centres by everything in it, and only the
+    /// one with the gem swap page reaches past its panel.</summary>
+    [GameData]
+    [Test]
+    public void TheWindowOpensWhereTheOriginalDoes()
+    {
+        var movie = new Rig(Upgrade).Host;
+        var features = movie.Get(movie.Entity, "m_gemStoneSwapPage") is AsObject
+            ? new[] { ItemSocketSystemDialogController.TransferFeature, ItemSocketSystemDialogController.SwapFeature } : Array.Empty<int>();
+        double Left(BoardLook look)
+        {
+            var r = new Rig(Upgrade, look, r => Fill(r, Upgrade), features: features);
+            return Rt.ToNumber(r.Host.Get(r.Host.Entity, "x"));
+        }
+        Assert.That(Left(BoardLook.Desktop), Is.EqualTo(Left(BoardLook.Movie)).Within(1.0));
     }
 }

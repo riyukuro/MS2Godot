@@ -26,6 +26,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
 
     /// <summary>The features that add the transfer and the swap tabs (OnLoadComplete, vfunc_65).</summary>
     public const int TransferFeature = 0xa7, SwapFeature = 0x10f;
+    public const int SwapTab = 4;
 
     /// <summary>The dialog calls the movie raises, which UIDialog's vfunc_28 answers before this dialog's own (the base
     /// <see cref="UiController"/> takes them): the close button, the drag bar, the top-most layer and the closing tween's end.</summary>
@@ -107,7 +108,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
         SetPage(1, new GemStoneManagePage());
         SetPage(2, new SocketUnlockPage());
         SetPage(3, new SocketTransferPage());
-        SetPage(4, new GemStoneSwapPage());
+        SetPage(SwapTab, new GemStoneSwapPage());
     }
 
     void SetPage(int tab, ItemSocketSystemPage p) { pages[tab] = p; p?.Attach(this); }
@@ -119,7 +120,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
     public ItemSocketSystemPage PageOf(int tab) =>
         tab is < 0 or > 4 ? null
         : tab == 3 && !Feature(TransferFeature) ? null
-        : tab == 4 && !Feature(SwapFeature) ? null
+        : tab == SwapTab && !Feature(SwapFeature) ? null
         : pages[tab];
 
     /// <summary>OnLoadComplete: a tab row per enabled tab (FUN_1418fff20: tabIndex, label, the tooltip), the selected row is the
@@ -135,7 +136,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
         for (int tab = 0; tab < TabNames.Length; tab++)
         {
             if (tab == 3 && !Feature(TransferFeature)) continue;
-            if (tab == 4 && !Feature(SwapFeature)) continue;
+            if (tab == SwapTab && !Feature(SwapFeature)) continue;
             if (tab == Tab) selected = rows.Count;
             rows.Add(Host.Obj(("tabIndex", tab), ("label", "$s_itemsocketsystem_tab_" + TabNames[tab]),
                 ("tooltipData", Host.Obj(("className", "export_common_tooltip_tooltipText"), ("id", "$s_itemsocketsystem_tab_tooltip_" + TabNames[tab]),

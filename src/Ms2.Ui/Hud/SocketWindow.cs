@@ -26,8 +26,10 @@ public readonly record struct SocketHit(SocketPart Part, int Index = 0)
 /// </summary>
 public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
 {
-    /// <summary>The original centres by the reach of all its parts, wider than the panel.</summary>
-    public override (double Width, double Height) CentredSize => (771, Height);
+    /// <summary>The original centres by the reach of all its parts: the gem swap page, which only a client with that page has, reaches
+    /// 69 units past the panel.</summary>
+    public override (double Width, double Height) CentredSize =>
+        (Width + (Owner.Swaps ? 69 : 0), Height);
     public const double Width = 702, Height = 673, BarHeight = 44;
     public const double CloseX = 665, CloseY = 10, CloseWidth = 26, CloseHeight = 27;
     public const double TabX = 10, TabY = 49, TabStep = 120, TabWidth = 119, TabHeight = 31;

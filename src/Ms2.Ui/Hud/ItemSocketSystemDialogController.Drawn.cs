@@ -145,6 +145,7 @@ public sealed partial class ItemSocketSystemDialogController : ISocketController
     }
 
     public int CurrentTab => Tab;
+    public bool Swaps => PageOf(SwapTab) != null;
     public SocketBoard Board => page?.Board ?? SocketBoard.Empty;
     public string ButtonLabel => page?.ButtonLabel ?? "";
     public bool ButtonOn => page?.ButtonOn == true;

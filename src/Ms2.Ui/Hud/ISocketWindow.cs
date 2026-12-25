@@ -74,6 +74,8 @@ public interface ISocketController
     string Movie { get; }
     ISocketWindow Native { get; set; }
     int CurrentTab { get; }
+    /// <summary>The client has the page that moves gemstones from one item to another.</summary>
+    bool Swaps { get; }
     SocketBoard Board { get; }
     BoardWait Waits { get; }
     /// <summary>The text of the page's button, empty where the page has none.</summary>
