@@ -339,6 +339,23 @@ public partial class ItemSocketSystemDialogTests
         Assert.That((r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), r.Boxes.Count), Is.EqualTo((1, 0)));
     }
 
+    /// <summary>A scroll opens a socket of the item that is put in: the page shows it, and a gem can go in.</summary>
+    [GameData]
+    [Test]
+    public void ASocketOpenedElsewhereIsShown([Values] BoardLook look)
+    {
+        var r = new Rig(Equips, look, x => { x.Equip(41, open: 0); x.Gem(42); });
+        r.Call(ItemSocketSystemPage.Slot0Call, 0);
+        var page = (GemStoneManagePage)r.C.Page;
+        Assert.That((page.Sockets.Count(s => !s.Locked), page.Gems.Count), Is.EqualTo((0, 0)));
+        r.Items[41].Record.Socket.Gems.Add(null);
+        r.C.ItemUpdated(r.Items[41]);
+        Assert.That((page.Sockets.Count(s => !s.Locked), page.Sockets.Count, page.Gems.Count, r.C.Board.Hint), Is.EqualTo((1, 3, 1, "")));
+        r.Call(ItemSocketSystemPage.Slot1Call, 0);
+        r.Answer(0);
+        Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketEquipGemRequest(41, 42, 0) })));
+    }
+
     /// <summary>A turned phone or the original look goes on with what is chosen and with a payment that is out, and the look before
     /// hears nothing more.</summary>
     [GameData]

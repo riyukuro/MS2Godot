@@ -469,7 +469,22 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         {
             selected = item;
             SetInfoSlotItem(SelectedName, item);
+            if (!Owner.PaysOn(this)) ShowNewSockets();                       // the answer of a payment changes its socket itself
         }
+    }
+
+    /// <summary>The selected item's sockets changed outside of this window (a scroll opened one, say): they are shown as they are now.</summary>
+    void ShowNewSockets()
+    {
+        if (State != 1 || selected.Record?.Socket is not { } socket) return;
+        int open = socket.Gems.Count;
+        bool same = sockets.Count == open + ItemSocketScroll.LockedSlotCount(socket);
+        for (int i = 0; same && i < sockets.Count; i++)
+            same = sockets[i].Locked == i >= open && (sockets[i].Gem?.ItemId ?? 0) == (i < open ? socket.Gems[i]?.GemId ?? 0 : 0);
+        if (same) return;
+        BuildSockets();
+        SetBoard(Board with { Holes = Holes(), Hint = open == 0 ? AllLockedKey : "" }, false);
+        if (open > 0) FilterGems();
     }
 
     /// <summary>vfunc_2: a new gem goes into the bag and m_gemsByUid; into the bag only when it fits the selected item.</summary>
