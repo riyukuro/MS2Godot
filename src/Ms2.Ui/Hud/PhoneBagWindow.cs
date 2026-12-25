@@ -107,7 +107,7 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
     public void Start()
     {
         SetTitle(Tr("$s_inventory_title"), TitlePicture);
-        SearchHint = Own("search");
+        SearchHint = Tr("$s_common_input_search_default");
         if (bag.Model?.Tables.Common("s_common_max_size") is { Length: > 0 } most) MostLabel = most;
         Money();
     }

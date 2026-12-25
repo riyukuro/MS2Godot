@@ -11,13 +11,14 @@ public static class LaunchText
 {
     public const string Title = "$s_serverlist_selectserver", Options = "$s_serverlist_option", Quit = "$s_serverlist_exit",
         Edit = "$s_maid_btn_edit", Remove = "$s_mail_delete", Refresh = "$s_blackmarket_btn_refresh", Cancel = "$s_common_cancel",
-        Ok = "$s_common_confirm", Save = "$s_common_save", Yes = "$s_common_yes", No = "$s_common_no", Name = "$s_blueprint_create_dialog_name";
+        Ok = "$s_common_confirm", Save = "$s_common_save", Yes = "$s_common_yes", No = "$s_common_no", Name = "$s_blueprint_create_dialog_name",
+        Close = "$s_common_close";
 
     /// <summary>The English of the client's keys, for a page without the client's tables.</summary>
     static readonly Dictionary<string, string> Client = new()
     {
         [Title] = "Select Server", [Options] = "Options", [Quit] = "Quit", [Edit] = "Edit", [Remove] = "Delete", [Refresh] = "Refresh",
-        [Cancel] = "Cancel", [Ok] = "OK", [Save] = "Save", [Yes] = "Yes", [No] = "No", [Name] = "Name",
+        [Cancel] = "Cancel", [Ok] = "OK", [Save] = "Save", [Yes] = "Yes", [No] = "No", [Name] = "Name", [Close] = "Close",
     };
 
     const string P = "$s_ms2godot_server_";
@@ -30,7 +31,7 @@ public static class LaunchText
         Files = P + "files", FilesDefault = P + "files_default", FilesPick = P + "files_pick", FilesOwn = P + "files_own", FilesHint = P + "files_hint",
         FilesChecking = P + "files_checking", FilesOf = P + "files_of", FilesNone = P + "files_none", FilesGone = P + "files_gone", FilesNoXml = P + "files_no_xml",
         FilesNoModel = P + "files_no_model", FilesPart = P + "files_part", FilesUnread = P + "files_unread", FilesChinese = P + "files_chinese", AskGlobal = P + "ask_global", AskKorean = P + "ask_korean", AskChinese = P + "ask_chinese",
-        Restarting = P + "restarting", AskClose = P + "ask_close", Close = P + "close", NotStarted = P + "not_started";
+        Restarting = P + "restarting", AskClose = P + "ask_close", NotStarted = P + "not_started";
 
     /// <summary>The text of a key as the tables of the page have it; the English when they do not.</summary>
     public static string Of(string key, Func<string, string> tables = null)

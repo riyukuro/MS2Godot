@@ -42,10 +42,10 @@ The rows use the same format as the data's `korflash.xml`:
 For each key the client takes the first of:
 
 1. the folder's own string tables (`korflash.xml`, `usmsubtitletext.xml`, `stringmovie.xml`) from the data;
-2. this folder's `ms2godot.xml`; for `kr`, when its tables are in Korean, then our own Korean texts of the phone windows and the gamepad
-   (`src/Ms2.Formats/World/OwnKoreanText.cs`); for the other languages our own texts of the phone pages
-   of the npc shop, the black market, the mail and the world map, of the menu after a held finger, of the gamepad and of the first start
-   (`src/Ms2.Formats/World/OwnPhoneText.cs`), and for `cn` all our own texts (`src/Ms2.Formats/World/OwnChineseText.cs` has the rest).
+2. this folder's `ms2godot.xml`, then our own texts in the folder's language (for `kr` only when its tables are in Korean). Every
+   key below has one in every language: one file per language in `src/Ms2.Formats/World/` (`OwnGermanText.cs`,
+   `OwnFrenchText.cs`, `OwnSpanishText.cs`, `OwnPortugueseText.cs`, `OwnJapaneseText.cs`, `OwnChineseText.cs`, `OwnKoreanText.cs`), and
+   `OwnPhoneText.cs` for the phone pages, the gamepad and the first start in all of them but Korean.
    These are machine written: corrections are welcome;
 3. the `kr` folder's tables (rows in Korean are skipped outside the `kr` folder), or for `kr` the `en` folder's;
 4. the built-in English text below.
@@ -285,7 +285,6 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_bag_no_lock` | Bag on a phone: "This item cannot be locked.", said on the main button when it cannot be used |
 | `$s_ms2godot_bag_no_register` | Bag on a phone: "This item cannot be registered.", said on the main button when it cannot be used |
 | `$s_ms2godot_bag_no_play` | Bag on a phone: "This item cannot be played here.", said on the main button when it cannot be used |
-| `$s_ms2godot_bag_search` | Bag on a phone: "Enter search terms", the empty search field |
 | `$s_ms2godot_bag_merets` | Bag on a phone: "Merets", the list behind the meret amount |
 | `$s_ms2godot_bag_more` | Bag on a phone: "More", button or menu row of a chosen item; guild page: the button that opens a player's menu |
 | `$s_ms2godot_bag_character` | Bag on a phone: "Character", button under the character |
@@ -303,14 +302,11 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_bag_keep` | Bag on a phone: "Keep", the answer that does not drop the item, where the game has no word for "No" |
 | `$s_ms2godot_bag_place` | Bag on a phone: "Tap a place", said while an item waits for the place it goes to |
 | `$s_ms2godot_bag_not_now` | Bag on a phone: "Not possible now", said on a button that cannot be used now |
-| `$s_ms2godot_bag_points` | Bag on a phone: "Attribute points", the character's attribute points |
 | `$s_ms2godot_bag_no_points` | Bag on a phone: "No attribute points left", the character's attribute points |
 | `$s_ms2godot_bag_reset` | Bag on a phone: "Reset", the character's attribute points |
 | `$s_ms2godot_bag_no_reset` | Bag on a phone: "No attribute points to reset", the character's attribute points |
-| `$s_ms2godot_bag_picture` | Bag on a phone: "Take picture", the menu behind Character |
 | `$s_ms2godot_bag_title` | Bag on a phone: "Title", the menu behind Character |
 | `$s_ms2godot_bag_motto` | Bag on a phone: "Motto", the menu behind Character |
-| `$s_ms2godot_bag_portrait` | Bag on a phone: "Portrait", the menu behind Character |
 | `$s_ms2godot_bag_insignia` | Bag on a phone: "Insignia", the menu behind Character |
 | `$s_ms2godot_bag_news` | Bag on a phone: "News", the menu behind Character |
 | `$s_ms2godot_bag_wedding` | Bag on a phone: "Wedding", the menu behind Character |
@@ -408,7 +404,6 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_server_ask_chinese` | The same: Chinese files on a global server |
 | `$s_ms2godot_server_restarting` | Under the list, while the game starts itself again, {0} is the server's name |
 | `$s_ms2godot_server_ask_close` | Question where the game cannot start itself again, {0} is the server's name |
-| `$s_ms2godot_server_close` | The button of that question that ends the program |
 | `$s_ms2godot_server_not_started` | Under the list |
 | `$s_ms2godot_guild_choose` | Phone guild page: beside a list with nothing chosen in it |
 | `$s_ms2godot_guild_none` | Phone guild page: in place of an empty list |
@@ -434,8 +429,8 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_trade_open_bag` | Phone trade page: the button in the bag's place when the bag was closed |
 | `$s_ms2godot_party_listed` | Phone party search: why the listing that stands cannot be changed |
 
-The full English text of each key is in `src/Ms2.Formats/World/GameStrings.cs` (`OwnFlashText`) and `OwnDialogText.cs` beside it. A test checks that every
-key there is listed in this table.
+The full English text of each key is in `src/Ms2.Formats/World/GameStrings.cs` (`OwnFlashText`) and `OwnDialogText.cs` beside it. Tests check that every
+key there is listed in this table and has a text in every language: a new key needs all of them.
 
 ## Shipping a translation in a patch package
 

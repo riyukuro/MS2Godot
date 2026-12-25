@@ -4,7 +4,7 @@ namespace Ms2.Formats.World;
 /// Our own texts of the phone pages of the npc shop, the black market, the trade, the party search, the guild, the mail and the world map,
 /// of the menu after a held finger, of the options window, of the first start (the setup's status lines, the help, the line about the size) and of the windows
 /// used with a gamepad, in the languages beside English (<see cref="GameStrings.OwnFlashText"/>) and Korean (<see cref="OwnKoreanText"/>),
-/// by string folder; Chinese has every text of ours (<see cref="OwnChineseText"/> has the rest). A language's table takes them
+/// by string folder. The rest of our texts is in a file per language (<see cref="OwnGermanText"/> and so on). A language's table takes them
 /// where neither its data nor a translation file has the key.
 /// </summary>
 public static class OwnPhoneText
@@ -36,8 +36,8 @@ public static class OwnPhoneText
 
     public static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Languages = new Dictionary<string, IReadOnlyDictionary<string, string>>
     {
-        ["de"] = Rows(
-            "Merets", "Mehr", "Wähle einen Gegenstand", "Dieser hier", "Angelegt",
+        ["de"] = Rows(OwnGermanText.Rows,
+            "Pilzmark", "Mehr", "Wähle einen Gegenstand", "Dieser hier", "Angelegt",
             "Nur beim angelegten", "Vorschau", "Im Chat zeigen", "Hilfe", "Hauptaktion",
             "Andere Aktion", "Im Moment nicht möglich.", "Einen Moment bitte.", "Der Preis hat sich geändert. Bitte sieh noch einmal nach.",
             "Preis", "Summe", "Du erhältst", "Du hast", "OK",
@@ -47,8 +47,8 @@ public static class OwnPhoneText
             "Ändern", "Wählen", "Mehr", "Aufnehmen", "Hier ablegen", "Reiter", "Kategorien", "Nächstes Fenster", "Markieren", "Markierung aufheben",
             "Meine Angebote", "Dieser Gegenstand kann nicht auf dem Schwarzmarkt verkauft werden.",
             "Noch nicht gesperrt", "Geändert. Sieh nach", "Das andere Angebot hat sich geändert. Bitte sieh noch einmal nach.",
-            "Dein Angebot ist gesperrt.", "Erst müssen beide Seiten ihr Angebot sperren.", "Wie viele Mesos?", "Hineinlegen",
-            "Zurücknehmen", "Dieser Gegenstand liegt schon im Handel.", "Tasche öffnen",
+            "Dein Angebot ist gesperrt.", "Erst müssen beide Seiten ihr Angebot sperren.", "Wie viele Taler?", "Hineinlegen",
+            "Zurücknehmen", "Dieser Gegenstand liegt schon im Handel.", "Inventar öffnen",
             "Entferne zuerst deinen Eintrag, um ihn zu ändern.",
             "Wähle etwas aus der Liste.", "Hier ist noch nichts.", "Dein Gildenrang erlaubt das nicht.", "Meine Notiz",
             "Einen Moment, die letzte Anfrage ist noch nicht beantwortet.", "Hake zuerst Briefe an.", "Hier kann kein Brief angehakt werden.", "Das ist die erste Seite.", "Das ist die letzte Seite.", "Auf diesen Brief kann man nicht antworten.", "Es gibt nichts abzuholen.", "Ein Angebot kann gelöscht werden, wenn es gekauft oder abgelaufen ist.",
@@ -59,9 +59,9 @@ public static class OwnPhoneText
             "UI-Layouts werden gelesen", "UI-Bilder werden gelesen", "Charakteranimationen werden vorbereitet", "Straßenlampen werden gelesen", "Fertig", "Die Grafik wird für dieses Gerät vorbereitet (einmalig)...", "Die Fenster des Spiels werden geöffnet", "Das Gebiet wird geladen", "Die Grafik des Gebiets wird kompiliert: bisher {0} Bilder",
             "Verf\u00FCgbar, sobald du im Spiel bist", "Accessibility", "Abbrechen", "Diese Option auf den Standard zur\u00FCcksetzen?", "Suchergebnisse", "Keine Treffer", "1 Treffer",
             "{0} Treffer", "Zum ersten Treffer", "Tasten filtern...", "Filter leeren", "Taste entfernen", "Einige \u00C4nderungen wirken erst auf der n\u00E4chsten Karte.", "Die Einstellungen konnten nicht gespeichert werden. Sie gehen verloren, wenn du das Spiel schlie\u00DFt."),
-        ["pt"] = Rows(
+        ["pt"] = Rows(OwnPortugueseText.Rows,
             "Merets", "Mais", "Escolha um item", "Este", "Equipado",
-            "Só no equipado", "Prévia", "Mostrar no chat", "Guia", "Ação principal",
+            "Só no equipado", "Prévia", "Mostrar no bate-papo", "Guia", "Ação principal",
             "Outra ação", "Não é possível agora.", "Um momento, por favor.", "O preço mudou. Confira de novo.",
             "Preço", "Total", "Você recebe", "Você tem", "OK",
             "Experimentar", "Receita", "Nada aqui.", "Nada encontrado.", "Novos itens em breve",
@@ -69,9 +69,9 @@ public static class OwnPhoneText
             "OK", "Não", "Fechar", "Voltar", "Buscar novos itens agora?", "Retirar", "Acompanhar", "Parar de acompanhar", "Recompensas do chefe", "Atravessar o portal", "Escrever",
             "Alterar", "Escolher", "Mais", "Pegar", "Colocar aqui", "Abas", "Categorias", "Próxima janela", "Marcar", "Desmarcar",
             "Meus anúncios", "Este item não pode ser vendido no Mercado Negro.",
-            "Ainda não travado", "Mudou. Veja de novo", "A outra oferta mudou. Confira de novo.",
-            "Sua oferta está travada.", "Primeiro os dois lados precisam travar.", "Quantos mesos?", "Colocar",
-            "Retirar", "Este item já está na troca.", "Abrir a bolsa",
+            "Ainda não bloqueado", "Mudou. Veja de novo", "A outra oferta mudou. Confira de novo.",
+            "Sua oferta está bloqueada.", "Primeiro os dois lados precisam bloquear.", "Quantos mesos?", "Colocar",
+            "Retirar", "Este item já está na troca.", "Abrir inventário",
             "Remova o seu anúncio primeiro para alterá-lo.",
             "Escolha algo na lista.", "Ainda não há nada aqui.", "O seu cargo na guilda não permite isso.", "Minha nota",
             "Um momento, o último pedido ainda não foi respondido.", "Marque cartas primeiro.", "Nenhuma carta aqui pode ser marcada.", "Esta é a primeira página.", "Esta é a última página.", "Esta carta não aceita resposta.", "Não há nada para receber.", "Uma oferta pode ser excluída depois de comprada ou encerrada.",
@@ -82,7 +82,7 @@ public static class OwnPhoneText
             "Lendo os layouts da interface", "Lendo as imagens da interface", "Preparando as animações dos personagens", "Lendo os postes de luz", "Pronto", "Preparando os gráficos para este dispositivo (só uma vez)...", "Abrindo as janelas do jogo", "Carregando o mapa", "Compilando os gráficos do mapa: {0} quadros até agora",
             "Dispon\u00EDvel depois de entrar no jogo", "Accessibility", "Cancelar", "Voltar esta op\u00E7\u00E3o ao padr\u00E3o?", "Resultados da busca", "Nenhum resultado", "1 resultado",
             "{0} resultados", "Ir ao primeiro resultado", "Filtrar teclas...", "Limpar filtro", "Remover tecla", "Algumas mudan\u00E7as s\u00F3 valem no pr\u00F3ximo mapa.", "N\u00E3o foi poss\u00EDvel salvar as configura\u00E7\u00F5es. Elas se perdem quando voc\u00EA fecha o jogo."),
-        ["fr"] = Rows(
+        ["fr"] = Rows(OwnFrenchText.Rows,
             "Merets", "Plus", "Choisis un objet", "Celui-ci", "Équipé",
             "Seulement sur l'objet équipé", "Aperçu", "Montrer dans le chat", "Guide", "Action principale",
             "Autre action", "Impossible pour le moment.", "Un instant, s'il te plaît.", "Le prix a changé. Vérifie-le à nouveau.",
@@ -94,7 +94,7 @@ public static class OwnPhoneText
             "Mes annonces", "Cet objet ne peut pas être vendu au marché noir.",
             "Pas encore verrouillé", "Changé. Vérifie", "L'autre offre a changé. Vérifie-la à nouveau.",
             "Ton offre est verrouillée.", "Les deux côtés doivent d'abord verrouiller leur offre.", "Combien de mesos ?", "Déposer",
-            "Reprendre", "Cet objet est déjà dans l'échange.", "Ouvrir le sac",
+            "Reprendre", "Cet objet est déjà dans l'échange.", "Ouvrir l'inventaire",
             "Retire d'abord ton annonce pour la modifier.",
             "Choisis quelque chose dans la liste.", "Il n'y a encore rien ici.", "Ton rang dans la guilde ne le permet pas.", "Ma note",
             "Un instant, la dernière demande n'a pas encore reçu de réponse.", "Coche d'abord des lettres.", "Aucune lettre ne peut être cochée ici.", "C'est la première page.", "C'est la dernière page.", "On ne peut pas répondre à cette lettre.", "Il n'y a rien à récupérer.", "Une offre peut être supprimée une fois achetée ou terminée.",
@@ -105,7 +105,7 @@ public static class OwnPhoneText
             "Lecture des mises en page de l'interface", "Lecture des images de l'interface", "Préparation des animations des personnages", "Lecture des lampadaires", "Terminé", "Préparation des graphismes pour cet appareil (une seule fois)...", "Ouverture des fenêtres du jeu", "Chargement de la carte", "Compilation des graphismes de la carte : {0} images pour l'instant",
             "Disponible une fois en jeu", "Accessibility", "Annuler", "Remettre cette option \u00E0 sa valeur par d\u00E9faut ?", "R\u00E9sultats de la recherche", "Aucun r\u00E9sultat", "1 r\u00E9sultat",
             "{0} r\u00E9sultats", "Aller au premier r\u00E9sultat", "Filtrer les touches...", "Effacer le filtre", "Retirer la touche", "Certains changements prennent effet sur la prochaine carte.", "Les param\u00E8tres n'ont pas pu \u00EAtre enregistr\u00E9s. Ils seront perdus quand tu fermeras le jeu."),
-        ["es"] = Rows(
+        ["es"] = Rows(OwnSpanishText.Rows,
             "Merets", "Más", "Elige un objeto", "Este", "Equipado",
             "Solo en el equipado", "Vista previa", "Mostrar en el chat", "Guía", "Acción principal",
             "Otra acción", "Ahora no es posible.", "Un momento, por favor.", "El precio ha cambiado. Compruébalo de nuevo.",
@@ -117,7 +117,7 @@ public static class OwnPhoneText
             "Mis anuncios", "Este objeto no se puede vender en el mercado negro.",
             "Aún sin bloquear", "Ha cambiado. Revísala", "La otra oferta ha cambiado. Revísala de nuevo.",
             "Tu oferta está bloqueada.", "Primero ambos lados deben bloquear su oferta.", "¿Cuántos mesos?", "Poner",
-            "Retirar", "Este objeto ya está en el intercambio.", "Abrir la bolsa",
+            "Retirar", "Este objeto ya está en el intercambio.", "Abrir inventario",
             "Retira primero tu anuncio para cambiarlo.",
             "Elige algo de la lista.", "Aquí todavía no hay nada.", "Tu rango en el gremio no lo permite.", "Mi nota",
             "Un momento, la última petición aún no tiene respuesta.", "Marca cartas primero.", "Aquí no se puede marcar ninguna carta.", "Esta es la primera página.", "Esta es la última página.", "No se puede responder a esta carta.", "No hay nada que recoger.", "Una oferta se puede borrar cuando se ha comprado o ha terminado.",
@@ -151,8 +151,8 @@ public static class OwnPhoneText
             "正在读取界面布局", "正在读取界面图片", "正在准备角色动作", "正在读取路灯", "完成", "正在为此设备准备画面（仅一次）...", "正在打开游戏窗口", "正在载入地图", "正在编译地图画面：已完成{0}帧",
             "\u8FDB\u5165\u6E38\u620F\u540E\u53EF\u7528", "Accessibility", "\u53D6\u6D88", "\u8981\u5C06\u6B64\u9009\u9879\u6062\u590D\u4E3A\u9ED8\u8BA4\u8BBE\u7F6E\u5417\uFF1F", "\u641C\u7D22\u7ED3\u679C", "\u6CA1\u6709\u5339\u914D\u9879", "1\u4E2A\u5339\u914D\u9879",
             "{0}\u4E2A\u5339\u914D\u9879", "\u524D\u5F80\u7B2C\u4E00\u4E2A\u5339\u914D\u9879", "\u7B5B\u9009\u6309\u952E...", "\u6E05\u9664\u7B5B\u9009", "\u89E3\u9664\u6309\u952E", "\u90E8\u5206\u66F4\u6539\u5C06\u5728\u8FDB\u5165\u4E0B\u4E00\u5F20\u5730\u56FE\u65F6\u751F\u6548\u3002", "\u65E0\u6CD5\u5C06\u8BBE\u7F6E\u5199\u5165\u78C1\u76D8\u3002\u5173\u95ED\u6E38\u620F\u540E\uFF0C\u8FD9\u4E9B\u8BBE\u7F6E\u5C06\u4F1A\u4E22\u5931\u3002"),
-        ["jp"] = Rows(
-            "メレット", "その他", "アイテムを選んでください", "このアイテム", "装備中",
+        ["jp"] = Rows(OwnJapaneseText.Rows,
+            "メロット", "その他", "アイテムを選んでください", "このアイテム", "装備中",
             "装備中のものだけ", "プレビュー", "チャットに表示", "ガイド", "メイン操作",
             "その他の操作", "今はできません。", "少々お待ちください。", "価格が変わりました。もう一度確認してください。",
             "価格", "合計", "受け取る金額", "所持金", "OK",
@@ -163,7 +163,7 @@ public static class OwnPhoneText
             "出品中", "このアイテムはブラックマーケットに出品できません。",
             "まだロックしていません", "変更あり。再確認してください", "相手の内容が変わりました。もう一度確認してください。",
             "自分の内容はロック中です。", "先に両方がロックする必要があります。", "メルをいくら入れますか？", "入れる",
-            "戻す", "このアイテムはすでに取引に入っています。", "カバンを開く",
+            "戻す", "このアイテムはすでに取引に入っています。", "インベントリを開く",
             "変更するには、先に登録を削除してください。",
             "リストから選んでください。", "まだ何もありません。", "ギルドでの階級ではできません。", "自分のメモ",
             "少々お待ちください。前の要求の返事がまだです。", "先に手紙をチェックしてください。", "ここにはチェックできる手紙がありません。", "最初のページです。", "最後のページです。", "この手紙には返信できません。", "受け取るものがありません。", "広告は購入後か期限切れ後に削除できます。",
