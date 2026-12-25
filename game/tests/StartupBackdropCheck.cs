@@ -82,6 +82,10 @@ public partial class StartupBackdropCheck : Control
 
         Check(primary.BottomBand.Visible, "bottom band visible during UI build");
         Check(!primary.ProgressBar.Indeterminate, "UI build bar is determinate");
+        primary.SetProgress(-1);
+        Check(primary.ProgressBar.Indeterminate && !primary.ProgressBar.ShowPercentage, "a step without a known part shows no percentage");
+        primary.SetProgress(0.45);
+        Check(!primary.ProgressBar.Indeterminate && primary.ProgressBar.ShowPercentage && primary.ProgressBar.Value > 0.4, "the next step's part is shown again");
         Check(primary.TipLabel.Visible && !string.IsNullOrEmpty(primary.TipLabel.Text), "tip shown when packs are present");
         Check(primary.IsProcessing(), "tip rotation processing active when packs are present");
         if (DisplayServer.GetName() != "headless")
@@ -105,7 +109,7 @@ public partial class StartupBackdropCheck : Control
         if (primary.LogoCube != null)
             primary.LogoCube.SetElapsed(2.2);
         warmup = new StartupBackdrop(showProgress: true, continueCubeMotion: true);
-        warmup.ShowProgress("Preparing the graphics for this computer (once)... 4 s\nCompiling the field's graphics: 12 frames so far", indeterminate: true);
+        warmup.ShowProgress(PipelineWarmup.LabelText + " 4 s\nCompiling the field's graphics: 12 frames so far", indeterminate: true);
         warmup.SetTipPacks(packs);
         warmup.Visible = false;
         AddChild(warmup);
@@ -113,6 +117,12 @@ public partial class StartupBackdropCheck : Control
         Check(ReferenceEquals(primary.Cover.Texture, warmup.Cover.Texture), "setup and warmup share the same cover Texture2D instance");
         Check(StartupBackdrop.CoverLoadCount == loadsAfterUiBuild, $"nocube cover texture loaded once (count={StartupBackdrop.CoverLoadCount}, expected {loadsAfterUiBuild})");
         Check(warmup.ProgressBar.Indeterminate, "warmup progress bar is indeterminate");
+        Check(!PipelineWarmup.LabelText.Contains("computer"), "the warm-up's text fits a phone too");
+        SetupLinesInEveryLanguage(warmup.PhaseLabel);
+        warmup.SetProgress(0.3);
+        Check(!warmup.ProgressBar.Indeterminate && warmup.ProgressBar.ShowPercentage && Math.Abs(warmup.ProgressBar.Value - 0.3) < 0.001, "a known part fills the bar");
+        warmup.SetProgress(-1);
+        Check(warmup.ProgressBar.Indeterminate && !warmup.ProgressBar.ShowPercentage, "a step that cannot tell its part leaves the bar running");
         Check(warmup.TipLabel.Visible && !string.IsNullOrEmpty(warmup.TipLabel.Text), "warmup shows tip when packs are present");
         if (DisplayServer.GetName() != "headless")
         {
@@ -125,6 +135,30 @@ public partial class StartupBackdropCheck : Control
         if (cubeDir != null) System.IO.Directory.CreateDirectory(cubeDir);
 
         ApplyNextSizeAndMode();
+    }
+
+    /// <summary>The status lines of the first start, as each language has them: the font has every letter, and a line takes at
+    /// most two rows of a small phone's width.</summary>
+    void SetupLinesInEveryLanguage(Label label)
+    {
+        Font font = label.GetThemeFont("font");
+        int size = label.GetThemeFontSize("font_size");
+        var languages = new System.Collections.Generic.List<(string Folder, System.Collections.Generic.IReadOnlyDictionary<string, string> Rows)>
+            { ("en", Ms2.Formats.World.GameStrings.OwnFlashText), ("kr", Ms2.Formats.World.OwnKoreanText.Rows) };
+        foreach (var (folder, rows) in Ms2.Formats.World.OwnPhoneText.Languages) languages.Add((folder, rows));
+        int lines = 0;
+        foreach (var (folder, rows) in languages)
+            foreach (var (key, text) in rows)
+            {
+                if (!key.StartsWith(Ms2.Formats.World.SetupTexts.Prefix, StringComparison.Ordinal)) continue;
+                lines++;
+                string shown = text.Replace("{0}", "1234") + " 123 s", missing = "";
+                foreach (var rune in shown.EnumerateRunes()) if (!font.HasChar(rune.Value)) missing += rune;
+                if (missing != "") Fail($"{folder} {key}: the font lacks {missing}");
+                float wide = font.GetStringSize(shown, HorizontalAlignment.Left, -1, size).X;
+                if (wide > 2 * 560) Fail($"{folder} {key}: {wide:0} wide");
+            }
+        Check(lines == 8 * 15, $"status lines of the first start in eight languages ({lines})");
     }
 
     void ApplyNextSizeAndMode()
