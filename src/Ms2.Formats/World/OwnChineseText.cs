@@ -1156,5 +1156,13 @@ public static class OwnChineseText
         ["$s_ms2godot_say_site_n0"] = "\u7F51\u7AD9\uFF1A{0}",
         ["$s_ms2godot_say_house_layout"] = "\u623F\u5C4B\u5E03\u5C40",
         ["$s_ms2godot_say_1_item"] = "1 \u4EF6\u9053\u5177",
+        ["$s_ms2godot_say_default"] = "\u9ED8\u8BA4",
+        ["$s_ms2godot_say_n0_n1"] = "{0}\uFF1A{1}",
+        ["$s_ms2godot_say_n0_deg"] = "{0}\u00B0",
+        ["$s_ms2godot_say_system_default"] = "\u7CFB\u7EDF\u9ED8\u8BA4",
+        ["$s_ms2godot_say_1_0x_normal"] = "1.0x\uFF08\u6B63\u5E38\uFF09",
+        ["$s_ms2godot_say_custom_n0"] = "\u81EA\u5B9A\u4E49\uFF08{0}%\uFF09",
+        ["$s_ms2godot_say_balanced"] = "\u5E73\u8861",
+        ["$s_ms2godot_say_ultra_performance"] = "\u6781\u81F4\u6027\u80FD",
     };
 }

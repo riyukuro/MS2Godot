@@ -263,15 +263,16 @@ public partial class OptionNativeDriver
         await Finger(last, false);
         await Frames(4);
         Check(Page.SearchFocused, "a tap into the search takes the keys");
-        foreach (char c in "camera")
+        string word = Ms2.Formats.World.OwnWords.Of("Camera").ToLowerInvariant();
+        foreach (char c in word)
         {
-            var key = new InputEventKey { Unicode = c, Keycode = (Key)char.ToUpperInvariant(c), Pressed = true };
+            var key = new InputEventKey { Unicode = c, Keycode = c < 128 ? (Key)char.ToUpperInvariant(c) : Key.Unknown, Pressed = true };
             Input.ParseInputEvent(key);
             await Frames(1);
             Input.ParseInputEvent(new InputEventKey { Keycode = key.Keycode, Pressed = false });
             await Frames(1);
         }
-        Check(Page.Form.Query == "camera", $"what is typed is looked for: '{Page.Form.Query}'");
+        Check(Page.Form.Query == word, $"what is typed is looked for: '{Page.Form.Query}'");
         await Look("matches");
         if (Page.Rows.Find("hit 0") == null) { Check(false, "nothing found"); return; }
         await Tap("hit 0");

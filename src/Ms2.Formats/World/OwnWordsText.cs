@@ -915,5 +915,13 @@ public static class OwnWordsText
         ["$s_ms2godot_say_site_n0"] = "Site: {0}",
         ["$s_ms2godot_say_house_layout"] = "House layout",
         ["$s_ms2godot_say_1_item"] = "1 item",
+        ["$s_ms2godot_say_default"] = "Default",
+        ["$s_ms2godot_say_n0_n1"] = "{0}: {1}",
+        ["$s_ms2godot_say_n0_deg"] = "{0} deg",
+        ["$s_ms2godot_say_system_default"] = "System default",
+        ["$s_ms2godot_say_1_0x_normal"] = "1.0x (Normal)",
+        ["$s_ms2godot_say_custom_n0"] = "Custom ({0}%)",
+        ["$s_ms2godot_say_balanced"] = "Balanced",
+        ["$s_ms2godot_say_ultra_performance"] = "Ultra performance",
     };
 }

@@ -243,7 +243,7 @@ public sealed class OwnOptionSlice
             var c = choices[i];
             if (c.IsDynamicInt)
             {
-                var items = store.Shown(c.Key) ? store.Choices(c.Key) : null;
+                var items = store.Shown(c.Key) ? Said(store.Choices(c.Key)) : null;
                 bool has = items != null && items.Count > 0;
                 choiceLists[i] = items;
                 choiceShown[i] = has;
@@ -278,6 +278,13 @@ public sealed class OwnOptionSlice
         }
         return said;
     }
+
+    /// <summary>The choices the host lists, those of ours in the language of the game; the name of a screen, a device or a voice stays.</summary>
+    static IReadOnlyList<(string Label, int Index)> Said(IReadOnlyList<(string Label, int Index)> rows) =>
+        rows == null || OwnWords.Tables == null ? rows : rows.Select(r => (OwnWords.Of(r.Label), r.Index)).ToArray();
+
+    static IReadOnlyList<(string Value, string Label)> Said(IReadOnlyList<(string Value, string Label)> rows) =>
+        rows == null || OwnWords.Tables == null ? rows : rows.Select(r => (r.Value, OwnWords.Of(r.Label))).ToArray();
 
     public IReadOnlyList<OwnRow> Rows { get { EnsureLayout(); return layout; } }
 
@@ -438,7 +445,7 @@ public sealed class OwnOptionSlice
             choiceLocks[i] = store.Lock(c.Key);
             if (c.IsDynamicInt)
             {
-                var rows = store.Choices(c.Key) ?? choiceLists[i];
+                var rows = Said(store.Choices(c.Key)) ?? choiceLists[i];
                 int saved = store.GetChoice(c.Key);
                 if (rows != null && saved >= 0 && !HasChoiceValue(rows, saved))
                 {
@@ -455,7 +462,7 @@ public sealed class OwnOptionSlice
                 string v = store.GetChoiceValue(c.Key);
                 if (string.IsNullOrEmpty(v)) v = c.DefaultStringValue;
                 choiceStringStored[i] = choiceStringValues[i] = v;
-                var items = store.ChoicesOf(c.Key);
+                var items = Said(store.ChoicesOf(c.Key));
                 if (items is { Count: > 0 } && !HasStringValue(items, v))
                 {
                     // the stored one is not there now (a voice removed, or not listed yet): its row stays, so opening the tab and
@@ -499,12 +506,13 @@ public sealed class OwnOptionSlice
     }
 
     static string FormatSliderValue(in ExperimentalOptionPage.IntOption o, int value) =>
-        o.Unit == "deg" ? (value == 0 ? "Default" : (value > 0 ? "+" + value + " deg" : value + " deg"))
+        o.Unit == "deg" ? (value == 0 ? OwnWords.Of("Default") : OwnWords.Of("{0} deg", value > 0 ? "+" + value : value))
         : o.Unit == "0.1" ? RenderFilterOptions.FsrSharpnessConfigText(value)
         : string.IsNullOrEmpty(o.Unit) ? value.ToString() : value + o.Unit;
 
     /// <summary>An integer slider's label with its value ("Scroll speed: 3").</summary>
-    public static string IntSliderLabelText(in ExperimentalOptionPage.IntOption o, int value) => o.Label + ": " + FormatSliderValue(o, value);
+    public static string IntSliderLabelText(in ExperimentalOptionPage.IntOption o, int value) =>
+        OwnWords.Of("{0}: {1}", OwnWords.Of(o.Label), FormatSliderValue(o, value));
 
     public void FillControls(IOptionTab tab)
     {
@@ -2059,7 +2067,8 @@ public static class ExperimentalOptionPage
     public static string LabelName(string control) => control + "Label";
 
     /// <summary>A float slider's label with its value, as the client's sliders show theirs ("Background volume: 40%").</summary>
-    public static string SliderLabelText(in SliderOption s, float value) => $"{s.Label}: {(int)MathF.Round(value)}{s.Unit}";
+    public static string SliderLabelText(in SliderOption s, float value) =>
+        OwnWords.Of("{0}: {1}", OwnWords.Of(s.Label), FormattableString.Invariant($"{(int)MathF.Round(value)}{s.Unit}"));
 
     /// <summary>Default numeric value of a float slider key.</summary>
     public static float DefaultNumber(string key)

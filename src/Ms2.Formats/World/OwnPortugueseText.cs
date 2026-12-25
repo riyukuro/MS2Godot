@@ -352,7 +352,7 @@ public static class OwnPortugueseText
         ["$s_ms2godot_opt_settings_profiles"] = "Perfis de configurações...",
         ["$s_ms2godot_opt_saves_loads_and_removes_named_sets_of"] = "Salva, carrega e remove conjuntos de configurações com nome.",
         ["$s_ms2godot_opt_keys_are_part_of_a_set_only_if_you"] = "As teclas só entram se você marcar.",
-        ["$s_ms2godot_opt_copy_info_for_a_bug_report"] = "Copiar dados para relatar erro",
+        ["$s_ms2godot_opt_copy_info_for_a_bug_report"] = "Copiar dados do erro",
         ["$s_ms2godot_opt_copies_the_client_version_system_and"] = "Copia a versão do cliente e os dados do sistema e da tela para relatar um erro.",
         ["$s_ms2godot_opt_holds_no_names_or_folder_paths"] = "Não contém nomes nem caminhos de pastas.",
         ["$s_ms2godot_opt_open_screenshot_folder"] = "Abrir pasta de capturas",
@@ -1155,5 +1155,13 @@ public static class OwnPortugueseText
         ["$s_ms2godot_say_site_n0"] = "Site: {0}",
         ["$s_ms2godot_say_house_layout"] = "Planta da casa",
         ["$s_ms2godot_say_1_item"] = "1 item",
+        ["$s_ms2godot_say_default"] = "Padrão",
+        ["$s_ms2godot_say_n0_n1"] = "{0}: {1}",
+        ["$s_ms2godot_say_n0_deg"] = "{0}°",
+        ["$s_ms2godot_say_system_default"] = "Padrão do sistema",
+        ["$s_ms2godot_say_1_0x_normal"] = "1.0x (normal)",
+        ["$s_ms2godot_say_custom_n0"] = "Personalizado ({0}%)",
+        ["$s_ms2godot_say_balanced"] = "Equilibrado",
+        ["$s_ms2godot_say_ultra_performance"] = "Desempenho máximo",
     };
 }

@@ -235,6 +235,26 @@ public class PhoneOptionWindowTests
         Assert.That(c.Row("m_touchSize").Value, Is.EqualTo(row.Max), "and a tap sets it");
     }
 
+    /// <summary>The value of a slider of ours stands at its own place in every language, also behind the colons of French and Japanese.</summary>
+    [Test, GameData, NonParallelizable]   // the language is one for the program
+    public void ASliderGivesItsValueItsOwnPlaceInEveryLanguage()
+    {
+        try
+        {
+            foreach (string folder in new[] { null, "de", "fr", "jp", "cn" })
+            {
+                Ms2.Formats.World.OwnWords.Tables = folder == null ? null : key => Ms2.Formats.World.OwnPhoneText.Languages[folder].GetValueOrDefault(key);
+                var c = new Win();
+                c.Page("m_touchSize");
+                Assert.That(c.W.Form.Bubble(c.Row("m_touchSize")), Is.EqualTo("100%"), folder);
+                string label = Ms2.Formats.World.OwnWords.Of("Button size");
+                Assert.That(folder == null || label != "Button size", folder);
+                Assert.That(c.Part("m_touchSize").Label, Is.EqualTo(label), folder);
+            }
+        }
+        finally { Ms2.Formats.World.OwnWords.Tables = null; }
+    }
+
     [Test, GameData]
     public void AFingerHeldOffersTheDefault()
     {

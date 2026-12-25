@@ -88,7 +88,23 @@ public class OwnWordsTests
                 }
             }
         foreach (var entry in OwnPages.Entries) { Read(entry.Label); Read(entry.About); }
+        // the choices the host lists when the page opens
+        Read(AudioOutputOptions.DefaultLabel);
+        foreach (var (_, label) in FsrScaling.ChoiceRows(0.77f)) Read(label);
         Assert.That(missing, Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
+    }
+
+    /// <summary>A slider's title carries its value, so it is put together while the page is open: both parts in the language of the game.</summary>
+    [Test]
+    public void ASliderNamesItselfAndItsValueInTheLanguageOfTheGame()
+    {
+        var fov = ExperimentalOptionPage.IntOptions.First(o => o.Key == "camera_fov");
+        Assert.That(OwnOptionSlice.IntSliderLabelText(fov, 0), Is.EqualTo("Field of view: Default"));
+        OwnWords.Tables = Rows("fr").GetValueOrDefault;
+        Assert.That(OwnOptionSlice.IntSliderLabelText(fov, 0), Is.EqualTo(OwnWords.Of("Field of view") + " : Par d\u00E9faut").And.Not.Contain("Field"));
+        Assert.That(OwnOptionSlice.IntSliderLabelText(fov, 5), Does.EndWith(" : +5\u00B0"));
+        var volume = ExperimentalOptionPage.Sliders[0];
+        Assert.That(ExperimentalOptionPage.SliderLabelText(volume, volume.Default), Does.Not.Contain(volume.Label).And.Contain(" : "));
     }
 
     [Test]
