@@ -32,7 +32,9 @@ namespace Ms2Godot.Tests;
 /// MS2_CROWD_SHADOW=level: the shadow option (default 3: the sun casts the players' real shadows, 2: the simple ones).
 /// MS2_CROWD_SAME=1: with the draw tables on, the frame at the end of each case and state is held still and drawn from the
 ///   tables, again from them, and with the tables taken out of the shaders: the pictures must be equal (Pictures.cs).
-/// MS2_CROWD_GPU=rounds: with it, the GPU time of the held frame from the tables and without them, in turn.
+///   MS2_CROWD_SAME=2: on any engine, tables or not, the held frames are saved and their draws printed, to compare two engines.
+/// MS2_CROWD_GPU=rounds: with it, instead of the pictures the GPU time of the held frame from the tables and without them, in turn.
+///   MS2_CROWD_TURN=frames of a turn (150): long ones are named in the log, for the engine's --gpu-profile, pass by pass.
 /// MS2_CROWD_PT=1: path traced (the engine's switch on in an override.cfg, a card that can); with MS2_CROWD_SAME the means of
 ///   many frames are compared.
 /// MS2_CROWD_SIGHT=n: first, n more players come in one after the other in gear nobody wears yet; the dearest frame of each
@@ -188,7 +190,7 @@ public partial class CrowdCostCheck : Node
             img.SavePng($"{shot}-{name}-{state}.png");
         }
         if (Num("MS2_CROWD_FRAMES", 0) is > 0 and var windowed) await FrameTimes(name, state, c, windowed);
-        if (Env("MS2_CROWD_SAME", "0") == "1") await SamePictures(name, state, c);
+        if (Env("MS2_CROWD_SAME", "0") != "0") await SamePictures(name, state, c);
         double hold = Num("MS2_CROWD_HOLD", 0);
         if (hold <= 0) return;
         GD.Print(F($"crowd HOLD {name}-{state} {System.Environment.ProcessId} {Clock.RenderTid} {hold}"));
@@ -301,7 +303,12 @@ public partial class CrowdCostCheck : Node
             skill = Ms2.Ui.Skills.SkillCast.NormalAttackSkillId(null, actions, 0);
             t.Camera(Across(n) * 130, (n / Across(n) + 1) * 170);
             for (int i = 0; i < 30; i++) await t.Frame();
-            for (int i = 0; i < n; i++) Come(i);
+            for (int i = 0; i < n; i++)
+            {
+                Come(i);
+                // two runs whose pictures are compared need the pieces in the same order in the draw lists: one body after the other
+                for (int k = 0; t.oneWay && k < 600 && (layer.UserCount <= i || layer.HeldUsers > 0); k++) await t.Frame();
+            }
             for (int i = 0; i < 1500 && (layer.UserCount < n || layer.HeldUsers > 0); i++) await t.Frame();
             for (int i = 0; i < 900 && layer.Bakes is { Settled: false }; i++) await t.Frame();
             if (layer.UserCount < n) t.fails.Add($"{layer.UserCount} of {n} players came in");
@@ -349,9 +356,17 @@ public partial class CrowdCostCheck : Node
                 used[key] = k + 1;
                 byte c = (byte)(id * 37);
                 var dye = new EquipColor(new Rgba(c, 120, 200, 255), new Rgba(200, c, 90, 255), new Rgba(90, 90, c, 255), 1, 0);
-                worn.Add(new EquipItem { Id = pool[(int)((long)k * 7919 % pool.Count)], Slot = slot, Uid = id * 100L + worn.Count, Rarity = 1, Color = dye });
+                int item = pool[(int)((long)k * 7919 % pool.Count)];
+                worn.Add(new EquipItem { Id = item, Slot = slot, Uid = t.oneWay && slot is (EquipSlot.HR or EquipSlot.CP) ? FirstPicks(item) : id * 100L + worn.Count, Rarity = 1, Color = dye });
             }
             return worn;
+        }
+
+        // a hair takes its length and places from a list by its number, another one in each run: a number that takes the first of each
+        static long FirstPicks(int item)
+        {
+            for (long uid = 1; ; uid++)
+                if (Ms2.Formats.Model.HairPlacement.Pick.ForItem(uid, item) is var p && p.Custom % 60 == 0 && p.Scale % 60 == 0 && p.Scale1 % 60 == 0) return uid;
         }
 
         public override void Step()

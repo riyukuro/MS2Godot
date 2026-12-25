@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Ms2Godot.Net;
 
 namespace Ms2Godot.Tests;
 
@@ -14,15 +15,25 @@ public partial class CrowdCostCheck
 
     async Task SamePictures(string name, string state, Crowd c)
     {
-        if (!DrawTables.On) { fails.Add("MS2_CROWD_SAME without the draw tables (MS2_DRAW_TABLES=1, the patched engine)"); return; }
+        if (!DrawTables.On && !oneWay) { fails.Add("MS2_CROWD_SAME without the draw tables (MS2_DRAW_TABLES=1, the patched engine)"); return; }
         // the time stands still, for the scripts, the clips and the shaders
         c.Still = true;
         Engine.TimeScale = 0;
         c.Layer.ProcessMode = ProcessModeEnum.Disabled;
+        if (oneWay) c.Bodies.ToList().ForEach(OnePose);
         for (int i = 0; i < 4; i++) await Frame();
         GD.Print(F($"crowd SAME [{name} {state}] {c.Bodies.Count} bodies, {c.Bodies.Sum(EffectsOf)} other pieces drawn on them"));
+        bool timed = Num("MS2_CROWD_GPU", 0) > 0;
+        if (timed) GpuBothWays(name, state, (int)Num("MS2_CROWD_GPU", 0));
+        else await Looks(name, state, c);
+        c.Layer.ProcessMode = ProcessModeEnum.Inherit;
+        Engine.TimeScale = 1;
+        c.Still = false;
+    }
+
+    async Task Looks(string name, string state, Crowd c)
+    {
         Compare(name, state);
-        if (Num("MS2_CROWD_GPU", 0) > 0) GpuBothWays(name, state, (int)Num("MS2_CROWD_GPU", 0));
         var faded = c.Bodies.Where((_, i) => i % 3 == 0).ToList();
         var hidden = c.Bodies.Where((_, i) => i % 7 == 1).ToList();
         foreach (var b in faded) NodeFade.Set(b, 0.45f, true);
@@ -43,12 +54,91 @@ public partial class CrowdCostCheck
         if (changed.Count == 0) fails.Add($"{name} {state}: no material to change");
         Compare(name, state + "-looks");
         foreach (var mi in outlined) mi.MaterialOverlay = null;
+        if (oneWay) Lamps(name, state, c);
+        else if (!traced) { Lamps(name, state, c); ValuesOnly(name, state, c); await LivePictures(name, state, changed.ConvertAll(x => x.Of)); }
         foreach (var (m, emissive, picture) in changed) { m.SetShaderParameter("emissive", emissive); m.SetShaderParameter("base_tex", picture); }
         foreach (var b in faded) NodeFade.Set(b, 1, true);
         foreach (var b in hidden) b.Visible = true;
-        c.Layer.ProcessMode = ProcessModeEnum.Inherit;
-        Engine.TimeScale = 1;
-        c.Still = false;
+    }
+
+    /// <summary>The held crowd on a floor under two lamps that cast shadows and a sun whose shadow is split in four: many
+    /// shadow passes in one frame, where the case itself has one.</summary>
+    void Lamps(string name, string state, Crowd c)
+    {
+        var at = c.Bodies.OfType<Node3D>().Select(b => b.GlobalPosition).ToList();
+        var middle = at.Aggregate(Vector3.Zero, (x, y) => x + y) / at.Count;
+        var sun = screen.FindChildren("*", nameof(DirectionalLight3D), true, false).OfType<DirectionalLight3D>().First();
+        var (mode, casts) = (sun.DirectionalShadowMode, sun.ShadowEnabled);
+        var stage = new Node3D();
+        screen.AddChild(stage);
+        stage.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(6000, 6000) }, Position = middle, MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors.White } });
+        foreach (float x in new[] { -400f, 400f })
+            stage.AddChild(new OmniLight3D { Position = middle + new Vector3(x, 500, 0), OmniRange = 3000, OmniAttenuation = 0.5f, OmniShadowMode = OmniLight3D.ShadowMode.Cube, ShadowEnabled = true });
+        sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
+        sun.ShadowEnabled = true;
+        Compare(name, state + "-lamps");
+        (sun.DirectionalShadowMode, sun.ShadowEnabled) = (mode, casts);
+        stage.Free();
+    }
+
+    /// <summary>Materials whose picture is drawn by a viewport of their own that draws only while something shows it: every
+    /// material of a merged call has to say that its picture is in use, or the picture stands still. Then the viewports go,
+    /// and the crowd has to look as with pictures that never were.</summary>
+    async Task LivePictures(string name, string state, List<ShaderMaterial> materials)
+    {
+        var live = new List<(ShaderMaterial Of, Variant Before, SubViewport View, ColorRect Colour)>();
+        foreach (var m in materials)
+        {
+            var v = new SubViewport { Size = new Vector2I(16, 16), Disable3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.WhenVisible };
+            var colour = new ColorRect { Size = new Vector2(16, 16), Color = Colors.Red };
+            v.AddChild(colour);
+            AddChild(v);
+            live.Add((m, m.GetShaderParameter("base_tex"), v, colour));
+            m.SetShaderParameter("base_tex", v.GetTexture());
+        }
+        // how many viewports went on drawing: a hidden piece's stands still with and without the tables
+        async Task<int> Shown(Color c, Func<Color, bool> seen)
+        {
+            for (int i = 0; i < 10; i++) { await Frame(); RenderingServer.ForceDraw(false, 0); }
+            foreach (var l in live) l.Colour.Color = c;
+            for (int i = 0; i < 10; i++) { await Frame(); RenderingServer.ForceDraw(false, 0); }
+            return live.Count(l => { using var img = l.View.GetTexture().GetImage(); return seen(img.GetPixel(8, 8)); });
+        }
+        int shown = await Shown(Colors.Green, c => c.G > 0.4f);
+        var shaders = ModelBuilder.CharacterAndGlowShaders().ToList();
+        var codes = shaders.Select(s => s.Code).ToList();
+        foreach (var s in shaders) s.Code = DrawTables.PlainCode(s.Code);
+        int plain = await Shown(Colors.Blue, c => c.B > 0.4f);
+        for (int i = 0; i < shaders.Count; i++) shaders[i].Code = codes[i];
+        GD.Print(F($"crowd LIVE [{name} {state}] {shown} of {live.Count} pictures show the last colour, {plain} without the tables"));
+        if (shown < plain || plain == 0) fails.Add($"{name} {state}: {shown} of {live.Count} pictures of viewports go on, {plain} without the tables");
+        Compare(name, state + "-live");
+        foreach (var l in live) l.Of.SetShaderParameter("base_tex", l.Before);
+        foreach (var l in live) l.View.Free();
+        Compare(name, state + "-gone");
+    }
+
+    /// <summary>Materials with a colour and no picture: their row is as large as the buffer they have without the table, so the
+    /// change from one to the other cannot be told by the size.</summary>
+    void ValuesOnly(string name, string state, Crowd c)
+    {
+        const string code = "shader_type spatial;\nrender_mode unshaded;\nuniform vec4 tint;\nvoid fragment() { ALBEDO = tint.rgb; }\n";
+        using var shader = new Shader { Code = DrawTables.Code(code) };
+        var pieces = c.Bodies.Where((_, i) => i % 4 == 0).SelectMany(MeshesOf).ToList();
+        var before = pieces.ConvertAll(mi => mi.MaterialOverride);
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            var m = new ShaderMaterial { Shader = shader };
+            m.SetShaderParameter("tint", new Color(i % 3 / 2f, i % 5 / 4f, i % 7 / 6f));
+            pieces[i].MaterialOverride = m;
+        }
+        using var tables = Held();
+        shader.Code = code;
+        using var plain = Held();
+        var (most, over) = Differ(tables, plain);
+        GD.Print(F($"crowd SAME [{name} {state}-values] {pieces.Count} pieces: most {most} of 255, {over} pixels over {SameWithin}"));
+        if (over > 0) fails.Add($"{name} {state}-values: {over} pixels differ from the picture without the tables");
+        for (int i = 0; i < pieces.Count; i++) pieces[i].MaterialOverride = before[i];
     }
 
     static IEnumerable<MeshInstance3D> MeshesOf(Node body) => body.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>()
@@ -63,6 +153,7 @@ public partial class CrowdCostCheck
 
     void Compare(string name, string state)
     {
+        if (oneWay) { Kept(name, state); return; }
         if (traced) { CompareTraced(name, state); return; }
         using var tables = Held();
         using var again = Held();
@@ -84,6 +175,47 @@ public partial class CrowdCostCheck
         plain.SavePng($"{shot}-{name}-{state}-plain.png");
     }
 
+    // MS2_CROWD_SAME=2: each held frame is only saved and its draws counted, whatever the engine: two engines are compared by the files
+    readonly bool oneWay = Env("MS2_CROWD_SAME", "0") == "2";
+
+    /// <summary>The body on its skeleton, at one moment of its standing clip, with its own face: the same in every run.</summary>
+    static void OnePose(Node3D body)
+    {
+        foreach (var n in body.FindChildren("*", nameof(Node3D), true, false)) RemoteBakes.Leave(n);
+        foreach (var n in body.FindChildren("*", nameof(Node3D), true, false).OfType<Node3D>().Append(body).Where(n => n is not (BoneAttachment3D or VisualInstance3D)))
+            n.Position = n.Position.Snapped(0.01f);
+        // hair and capes on chains swing by their own time
+        foreach (var n in body.FindChildren("*", nameof(SkeletonModifier3D), true, false).OfType<SkeletonModifier3D>()) n.Active = false;
+        // bones the clip does not move keep the pose they had
+        foreach (var s in body.FindChildren("*", nameof(Skeleton3D), true, false).OfType<Skeleton3D>()) s.ResetBonePoses();
+        foreach (var a in body.FindChildren("*", nameof(AnimationPlayer), true, false).OfType<AnimationPlayer>())
+        {
+            var clips = a.GetAnimationList();
+            string clip = clips.FirstOrDefault(k => k.EndsWith("Idle_A", StringComparison.OrdinalIgnoreCase)) ?? clips.FirstOrDefault();
+            if (clip == null) continue;
+            a.Stop();
+            a.Play(clip, 0);
+            a.Seek(0.3, true, true);
+        }
+        // the face without the picture of the moment: eyes blink at random times
+        foreach (var mi in MeshesOf(body).Where(m => m.Name.ToString().Contains("_FA") || m.Name.ToString().StartsWith("FA_"))) mi.SetSurfaceOverrideMaterial(0, null);
+        // the particles of gear effects fly at random
+        foreach (var n in body.FindChildren("*", nameof(MultiMeshInstance3D), true, false).OfType<MultiMeshInstance3D>()) n.Visible = false;
+        // two pieces in one place: the one drawn first is seen, and the engine orders equal ones by when they were made
+        var order = MeshesOf(body).OrderBy(m => m.Name.ToString(), StringComparer.Ordinal)
+            .SelectMany(m => Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Select(m.GetActiveMaterial)).Where(m => m != null).Distinct().ToList();
+        for (int i = 0; i < order.Count; i++) order[i].RenderPriority = Math.Min(i, (int)Material.RenderPriorityMax);
+    }
+
+    void Kept(string name, string state)
+    {
+        using var img = Held();
+        double Info(RenderingServer.ViewportRenderInfoType t, RenderingServer.ViewportRenderInfo i) => RenderingServer.ViewportGetRenderInfo(view, t, i);
+        string Of(RenderingServer.ViewportRenderInfoType t) => F($"{Info(t, RenderingServer.ViewportRenderInfo.ObjectsInFrame)} surfaces, {Info(t, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} calls, {Info(t, RenderingServer.ViewportRenderInfo.PrimitivesInFrame)} primitives");
+        GD.Print(F($"crowd KEPT [{name} {state}] visible {Of(RenderingServer.ViewportRenderInfoType.Visible)}; shadow {Of(RenderingServer.ViewportRenderInfoType.Shadow)}"));
+        img.SavePng($"{Env("MS2_CROWD_SHOT", "user://crowd")}-{name}-{state}-kept.png");
+    }
+
     /// <summary>The GPU time of the held frame both ways, in turn. The fastest frames say what the frame costs: other programs
     /// on the card only ever add to a frame.</summary>
     void GpuBothWays(string name, string state, int rounds)
@@ -91,12 +223,14 @@ public partial class CrowdCostCheck
         var shaders = ModelBuilder.CharacterAndGlowShaders().ToList();
         var codes = shaders.Select(s => s.Code).ToList();
         var times = new[] { new List<double>(), new List<double>() };
+        int turn = (int)Num("MS2_CROWD_TURN", 150);
         for (int r = 0; r < rounds * 2; r++)
         {
             bool plain = r % 2 == 1;
             for (int i = 0; i < shaders.Count; i++) shaders[i].Code = plain ? DrawTables.PlainCode(codes[i]) : codes[i];
             Held().Dispose();
-            for (int i = 0; i < 150; i++) { RenderingServer.ForceDraw(false, 0); times[r % 2].Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view)); }
+            if (turn > 150) GD.Print(F($"crowd TURN [{name} {state}] {(plain ? "plain" : "tables")}"));
+            for (int i = 0; i < turn; i++) { RenderingServer.ForceDraw(false, 0); times[r % 2].Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view)); }
         }
         for (int i = 0; i < shaders.Count; i++) shaders[i].Code = codes[i];
         Held().Dispose();
