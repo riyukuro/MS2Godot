@@ -178,7 +178,7 @@ public partial class CrowdCostCheck : Node
         for (int i = 0; i < 6; i++) draw[i] /= Math.Max(1, drawFrames);
         GD.Print(F($"crowd [{name} {state}] draws: visible {draw[0]:F0} surfaces in {draw[1]:F0} calls, {draw[2] / 1000:F0}k primitives; shadow {draw[3]:F0} in {draw[4]:F0}, {draw[5] / 1000:F0}k"));
         for (int p = 0; p < Parts.Length && rounds > 0; p++)
-            GD.Print(F($"crowd [{name} {state}] {Parts[p]}: main {Med(runs[p], k => k.MainMs):F3} render {Med(runs[p], k => k.RenderMs):F3} other {Med(runs[p], k => k.OtherMs):F3} gpu {Med(runs[p], k => k.GpuMs):F3} ms, {Med(runs[p], k => k.Bytes):F0} B, {Med(runs[p], k => k.Frames):F0} frames, load {Load()}"));
+            GD.Print(F($"crowd [{name} {state}] {Parts[p]}: main {Middle(runs[p], k => k.MainMs):F3} render {Middle(runs[p], k => k.RenderMs):F3} other {Middle(runs[p], k => k.OtherMs):F3} gpu {Middle(runs[p], k => k.GpuMs):F3} ms, {Middle(runs[p], k => k.Bytes):F0} B, {Middle(runs[p], k => k.Frames):F0} frames, load {Load()}"));
         if (Env("MS2_CROWD_SHOT", "") is { Length: > 0 } shot)
         {
             for (int i = 0; i < 4; i++) await Step(c);
@@ -195,7 +195,7 @@ public partial class CrowdCostCheck : Node
     }
 
     static string Load() => File.ReadAllText("/proc/loadavg").Split(' ')[0];
-    static double Med(List<Clock> l, Func<Clock, double> of) { var v = l.Select(of).OrderBy(x => x).ToList(); return v[v.Count / 2]; }
+    static double Middle(List<Clock> l, Func<Clock, double> of) { var v = l.Select(of).OrderBy(x => x).ToList(); return v[v.Count / 2]; }
 
     /// <summary>What the bodies are made of: the mean of each count per body, the most of one body in brackets.</summary>
     void Census(string name, string state, IReadOnlyList<Node3D> bodies, string note)
