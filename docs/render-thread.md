@@ -544,6 +544,14 @@ That this was its cause is **unproven**.
 Repro: `engine/repro/busdetails/run.sh <Godot source> <out dir>` runs the source's own list and cleanup under the address
 sanitizer, with an audio thread that is held up for 5 ms in each copy: a heap-use-after-free without the patch, clean with it.
 
+### 16. One changed value uploads the whole block of its material (patch 0065)
+
+`material_set_param` marks the material, and the next frame filled its whole uniform block again and uploaded all of it: about
+1000 bytes for one number in the game's effect shaders. A fight changes over a hundred of them per frame. With the patch the
+storage keeps the names that were set. It fills in only these, leaves out what comes out as it was, and uploads the bytes from
+the first changed one to the last. It stays one upload per material: two writes to one buffer in a frame wait for each other.
+A new shader, a buffer of a new size and more than 16 names in one frame fill the whole block as before.
+
 ### Results
 
 `engine/repro/run.sh` on Linux (X11, Vulkan), the official 4.8-rc2 build against the patched build. A run fails when it
