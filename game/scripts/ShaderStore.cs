@@ -83,7 +83,7 @@ internal sealed class ShaderStore
 
     static void Compile(List<(Shader Shader, ulong Format)> pairs)
     {
-        var surfaces = new Godot.Collections.Array<Godot.Collections.Dictionary>();
+        var surfaces = new Godot.Collections.Array<Godot.Collections.Dictionary>();   // perf-ok: on a worker, once per batch of new shaders, disposed below
         var materials = new ShaderMaterial[pairs.Count];
         for (int i = 0; i < pairs.Count; i++)
         {

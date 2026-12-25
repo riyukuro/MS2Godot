@@ -1577,7 +1577,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             // body in view plays within moments was read with its model, or is read by a worker from here
             body.anims = ActionAnims.Load(packs, builder, md, anim, dir, onPlay: true);
             body.anims.Adopt(clips);
-            body.anims.Prefetch(FirstActs.Select(a => body.anims.Listed(a)));
+            body.anims.Prefetch(FirstActs.Select(a => body.anims.Listed(a)));   // perf-ok: once per body
             body.lib = anim.GetAnimationLibrary("");
             bodies[gender] = body;
             poses?.Register(gender, md, body.lib, dir);
