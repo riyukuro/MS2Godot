@@ -39,7 +39,7 @@ sealed class SocketFilm : IUpgradeFilm
     sealed record Row(Gate Gate, DrawLayer Text, Gate Ring);
 
     /// <summary>A light of a result: its first round is stepped with the result, then the layer runs on by itself.</summary>
-    sealed record Burst(DrawLayer Layer, NativeSweep Clip, string Path, bool Add) { public Gate Loop; }
+    sealed record Burst(DrawLayer Layer, SweepSteps First, string Path, bool Add) { public Gate Loop; }
 
     sealed class Page
     {
@@ -182,7 +182,7 @@ sealed class SocketFilm : IUpgradeFilm
                     page.OnlyWithOther.Add(gate);
                     break;
                 case Kind.Words: page.Texts.Add(new Words(side == 0 ? part.Name : part.Name + side, canvas.NewLayer(l), FieldOf(symbol, part, pics.Get(path).Texts[0]), pics.Tracks(path))); break;
-                case Kind.Burst: page.Bursts.Add(new(l, pics.Sweep(path), path, part.Add)); break;
+                case Kind.Burst: page.Bursts.Add(new(l, new SweepSteps(canvas, l, pics.Sweep(path), part.Add), path, part.Add)); break;
                 case Kind.Clip:
                     page.InnerRest = part.Frames[Math.Min(ChosenRest, part.Frames.Length - 1)].Xf.Origin;
                     MakeChildren(page, l, path, page.Inner, 0);
@@ -319,7 +319,7 @@ sealed class SocketFilm : IUpgradeFilm
         if (page != shown)
         {
             foreach (var p in pages) p?.Gate.Open(p == page);
-            if (shown != null) foreach (var b in shown.Bursts) { b.Layer.Clear(); b.Loop?.Open(false); }
+            if (shown != null) foreach (var b in shown.Bursts) { b.First.Show(-1); b.Loop?.Open(false); }
             (shown, burstFrame) = (page, -1);
         }
         if (page == null) return;
@@ -445,9 +445,8 @@ sealed class SocketFilm : IUpgradeFilm
         burstFrame = at;
         foreach (var b in page.Bursts)
         {
-            b.Layer.Clear();
             bool loops = at == SocketWindowState.FilmTicks;
-            if (at >= 0 && !loops) b.Clip.DrawFrame(b.Layer, at % b.Clip.Frames);
+            b.First.Show(at < 0 || loops ? -1 : at % b.First.Frames);
             if (loops && b.Loop == null) Run((b.Loop = new Gate(canvas.NewLayer(b.Layer))).Layer, b.Path, b.Add);
             b.Loop?.Open(loops);
         }

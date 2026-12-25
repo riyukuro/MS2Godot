@@ -36,7 +36,7 @@ sealed class BoardFilm : IUpgradeFilm
     readonly DrawLayer[] slots = new DrawLayer[Slots], grounds = new DrawLayer[BoardWindow.MostMaterials],
         holders = new DrawLayer[BoardWindow.MostMaterials], lines = new DrawLayer[BoardWindow.MostMaterials];
     /// <summary>What plays once when the answer is there.</summary>
-    readonly List<(DrawLayer Layer, NativeSweep Clip)> bursts = new();
+    readonly List<SweepSteps> bursts = new();
     DrawLayer name, resultName, fee, row;
     (double Step, int Holds) slotRow;
     /// <summary>The first holder's place for a slot at the board's left edge.</summary>
@@ -125,7 +125,7 @@ sealed class BoardFilm : IUpgradeFilm
             if (Bursts(part))
             {
                 var clip = pics.Sweep(part.Name == null ? Runner(board, part) : board + "/" + part.Name);
-                bursts.Add((canvas.NewLayer(l, part.Add || clip.Parts.TrueForAll(static p => p.Add)), clip));
+                bursts.Add(new SweepSteps(canvas, l, clip, part.Add));
                 continue;
             }
             switch (part.Name)
@@ -273,10 +273,6 @@ sealed class BoardFilm : IUpgradeFilm
         int at = win.Film < BoardWindowState.FilmTicks ? win.Film : -1;
         if (at == burstFrame) return;
         burstFrame = at;
-        foreach (var (layer, clip) in bursts)
-        {
-            layer.Clear();
-            if (at >= 0) clip.DrawFrame(layer, at);
-        }
+        foreach (var b in bursts) b.Show(at);
     }
 }
