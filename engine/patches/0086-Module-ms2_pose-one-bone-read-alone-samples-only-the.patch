@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 15:40:59 -0600
+Subject: [PATCH] Module ms2_pose: one bone read alone samples only the bones
+ above it
+
+A game that hangs a weapon on a posed body asks for one bone. That sampled
+the keys of the whole body and then used the ten or so between the bone and
+the root: as much work on the main thread as the pose the workers make.
+Now only those bones' keys are sampled.
+
+The interface and its version stay as they are.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/ms2_pose/ms2_pose_core.cpp | 29 +++++++++++++++++++----------
+ 1 file changed, 19 insertions(+), 10 deletions(-)
+
+diff --git a/modules/ms2_pose/ms2_pose_core.cpp b/modules/ms2_pose/ms2_pose_core.cpp
+index dee8c04..3f8c257 100644
+--- a/modules/ms2_pose/ms2_pose_core.cpp
++++ b/modules/ms2_pose/ms2_pose_core.cpp
+@@ -401,8 +401,8 @@ static Model *model_create(const BoneDesc *bones, int32_t bone_count, const char
+ 
+ static void model_free(Model *model) { delete model; }
+ 
+-// The bones a clip has keys for, at t, over `o`; what each has is or-ed into `mask`.
+-static void apply(const Model *m, const Clip &c, double t, Pose *o, uint8_t *mask) {
++// The bones a clip has keys for, at t, over `o`; what each has is or-ed into `mask`. With `only`, the bones marked there and no other.
++static void apply(const Model *m, const Clip &c, double t, Pose *o, uint8_t *mask, const uint8_t *only = nullptr) {
+ 	if (c.frames > 0) {
+ 		const int nb = int(c.sample_mask.size());
+ 		double at = c.duration > 0 ? std::min(1.0, std::max(0.0, t / c.duration)) * (c.frames - 1) : 0;
+@@ -410,7 +410,7 @@ static void apply(const Model *m, const Clip &c, double t, Pose *o, uint8_t *mas
+ 		float u = float(at - i);
+ 		const Pose *a = &c.samples[size_t(i) * nb], *b = &c.samples[size_t(j) * nb];
+ 		for (int k = 0; k < nb; k++) {
+-			uint8_t part = c.sample_mask[k];
++			uint8_t part = only && !only[k] ? 0 : c.sample_mask[k];
+ 			if (part & PART_T) {
+ 				for (int d = 0; d < 3; d++) {
+ 					o[k].t[d] = a[k].t[d] + (b[k].t[d] - a[k].t[d]) * u;
+@@ -439,6 +439,9 @@ static void apply(const Model *m, const Clip &c, double t, Pose *o, uint8_t *mas
+ 		spline_weights(c.splines[i], t, w[i]);
+ 	}
+ 	for (const Channel &ch : c.channels) {
++		if (only && !only[ch.bone]) {
++			continue;
++		}
+ 		Pose &p = o[ch.bone];
+ 		uint8_t part = 0;
+ 		if (ch.t.kind != CURVE_NONE) {
+@@ -505,7 +508,7 @@ static Pose *scratch(int which, size_t n) {
+ 
+ // The parts a clip has keys for, by bone; kept by each thread.
+ static uint8_t *part_scratch(int which, size_t n) {
+-	thread_local std::vector<uint8_t> rooms[2];
++	thread_local std::vector<uint8_t> rooms[3];
+ 	rooms[which].assign(n, 0);
+ 	return rooms[which].data();
+ }
+@@ -513,7 +516,8 @@ static uint8_t *part_scratch(int which, size_t n) {
+ // The pose under the clips' keys.
+ static const Pose *under(const State &s) { return s.held ? s.held : s.model->fill.load(std::memory_order_acquire)->pose.data(); }
+ 
+-static void locals(const State &s, double now, Pose *o) {
++// Each bone's pose in its parent; with `only`, of the bones marked there (the others' are not to be used).
++static void locals(const State &s, double now, Pose *o, const uint8_t *only = nullptr) {
+ 	const Model *m = s.model;
+ 	const size_t nb = m->bones.size();
+ 	const Pose *base = under(s);
+@@ -521,16 +525,16 @@ static void locals(const State &s, double now, Pose *o) {
+ 	const double w = s.prev.clip && s.fade_length > 0 ? std::max(0.0, (now - s.fade_start) / s.fade_length) : 1;
+ 	if (!(w < 1)) {
+ 		if (s.cur.clip) {
+-			apply(m, *s.cur.clip, clip_time(s.cur, now), o, nullptr);
++			apply(m, *s.cur.clip, clip_time(s.cur, now), o, nullptr, only);
+ 		}
+ 	} else {
+ 		uint8_t *in = part_scratch(0, nb), *out = part_scratch(1, nb);
+ 		if (s.cur.clip) {
+-			apply(m, *s.cur.clip, clip_time(s.cur, now), o, in);
++			apply(m, *s.cur.clip, clip_time(s.cur, now), o, in, only);
+ 		}
+ 		Pose *a = scratch(1, nb);
+ 		memcpy(a, base, nb * sizeof(Pose));
+-		apply(m, *s.prev.clip, clip_time(s.prev, now), a, out);
++		apply(m, *s.prev.clip, clip_time(s.prev, now), a, out, only);
+ 		// a part only one of the two has keys for is that one's alone: the weights are shared out among the clips that have
+ 		// a value (NiPoseBlender::ComputeNormalizedWeights)
+ 		for (size_t i = 0; i < nb; i++) {
+@@ -558,7 +562,7 @@ static void locals(const State &s, double now, Pose *o) {
+ 	}
+ 	if (const Clip *own = m->free.load(std::memory_order_acquire)) {
+ 		Play p = { own, 0, s.free_start, 1, own->loop, 0 };
+-		apply(m, *own, clip_time(p, now), o, nullptr);
++		apply(m, *own, clip_time(p, now), o, nullptr, only);
+ 	}
+ }
+ 
+@@ -607,7 +611,12 @@ static void pose_bones(const State *s, double now, Pose *o) {
+ static void pose_bone(const State *s, double now, int32_t bone, Pose *o) {
+ 	const Model *m = s->model;
+ 	Pose *l = scratch(0, m->bones.size());
+-	locals(*s, now, l);
++	// a reader of one bone (a weapon in a hand) needs the keys of the few bones above it, not the whole body's
++	uint8_t *chain = part_scratch(2, m->bones.size());
++	for (int p = bone; p >= 0; p = m->bones[p].parent) {
++		chain[p] = 1;
++	}
++	locals(*s, now, l, chain);
+ 	Pose r = l[bone];
+ 	for (int p = m->bones[bone].parent; p >= 0; p = m->bones[p].parent) {
+ 		Pose up;
+-- 
+2.56.1
+

@@ -404,6 +404,9 @@ public sealed unsafe class BakedPlayer
     int boundsStamp = -1;   // the meshes take the bound with the first clip
     NativePoses.Pose[] bonesNow;
     double readAt = double.NaN, bonesAt = double.NaN;
+    // the bones read one by one at readAt; AloneReads of them cost less than posing the whole body does
+    int reads;
+    const int AloneReads = 3;
     // how far from its origin the body's clips read so far put it, unscaled
     float reach;
 
@@ -633,13 +636,14 @@ public sealed unsafe class BakedPlayer
     /// <summary>Whether <see cref="BoneGlobal"/> has bone <paramref name="bone"/> (its rest pose before the first clip): the engine poses the body.</summary>
     public bool CanPoseBone(int bone) => slot != null && (uint)bone < (uint)bake.Data.Bones.Count;
 
-    /// <summary>Bone <paramref name="bone"/>'s skeleton-space transform at <paramref name="now"/>, the fade included. The second read at
-    /// one time poses them all once: readers of one bone rarely stay alone.</summary>
+    /// <summary>Bone <paramref name="bone"/>'s skeleton-space transform at <paramref name="now"/>, the fade included. A read
+    /// samples the bones above it only (a weapon in a hand: some ten of a hundred); from the fourth at one time on, all are posed once.</summary>
     public Transform3D BoneGlobal(int bone, double now)
     {
         if (!CanPoseBone(bone)) return Transform3D.Identity;
         if (bonesAt == now) return bonesNow[bone].Transform;
-        if (readAt != now) { readAt = now; return NativePoses.Bone(slot.At, now, bone).Transform; }
+        if (readAt != now) { readAt = now; reads = 0; }
+        if (++reads <= AloneReads) return NativePoses.Bone(slot.At, now, bone).Transform;
         return Bones(now)[bone].Transform;
     }
 

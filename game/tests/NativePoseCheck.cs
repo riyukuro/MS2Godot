@@ -293,10 +293,32 @@ public partial class NativePoseCheck : Node
         var mid = At(fade, 10.1); var from = still(idle, 0.4); var to = still(attack, 0.1);
         for (int i = 0; i < nb; i++)
             if (md.Bones[i].Parent < 0 && mid[i].T.DistanceTo((from[i].T + to[i].T) * 0.5f) > 0.01f) fails.Add($"fade middle: {md.Bones[i].Name} at {mid[i].T}");
-        for (int i = 0; i < nb; i += 7)
+        // one bone read alone (the bones above it only) is the bone of the whole body, in a fade and in one clip
+        var alone = Of(attack, 0, 10, 1, AnimBake.LoopHold); var clip = At(alone, 10.1);
+        for (int i = 0; i < nb; i++)
         {
-            var one = NativePoses.Bone(&fade, 10.1, i);
-            if (one.T.DistanceTo(mid[i].T) > 1e-3f) fails.Add($"one bone {md.Bones[i].Name}: {one.T}, all {mid[i].T}");
+            foreach (var (got, all) in new[] { (NativePoses.Bone(&fade, 10.1, i), mid[i]), (NativePoses.Bone(&alone, 10.1, i), clip[i]) })
+                if (!(got.T.DistanceTo(all.T) < 1e-3f && Math.Abs(got.Q.Dot(all.Q)) > 0.99999f && Math.Abs(got.S - all.S) < 1e-4f)) fails.Add($"one bone {md.Bones[i].Name}: {got.T} {got.Q} {got.S}, all {all.T} {all.Q} {all.S}");
+        }
+        Costs();
+        void Costs()
+        {
+            var into = new NativePoses.Pose[nb];
+            int deep = 0, most = 0;
+            for (int i = 0; i < nb; i++) { int n = 0; for (int p = i; p >= 0; p = md.Bones[p].Parent) n++; if (n > most) (most, deep) = (n, i); }
+            var one = Of(attack, 0, 10, 1, AnimBake.LoopHold);
+            const int times = 4000;
+            double single = double.MaxValue, whole = double.MaxValue;
+            for (int round = 0; round < 5; round++)   // the best of five: another program's share of the core is not the module's cost
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                for (int k = 0; k < times; k++) NativePoses.Bone(&one, 10 + k * 1e-4, deep);
+                long t1 = Stopwatch.GetTimestamp();
+                for (int k = 0; k < times; k++) NativePoses.Bones(&one, 10 + k * 1e-4, into);
+                single = Math.Min(single, Ms(t1 - t0) * 1000 / times); whole = Math.Min(whole, Ms(Stopwatch.GetTimestamp() - t1) * 1000 / times);
+            }
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"native poses: one bone under {most - 1} others read in {single:F2} us, all {nb} in {whole:F2} us"));
+            if (!(single < whole * 0.6)) fails.Add(string.Create(CultureInfo.InvariantCulture, $"one bone of {nb} costs {single:F2} us, all of them {whole:F2} us"));
         }
         GD.Print($"native poses: loops, hold, speed and fades checked on {nb} bones");
         GC.KeepAlive(b);

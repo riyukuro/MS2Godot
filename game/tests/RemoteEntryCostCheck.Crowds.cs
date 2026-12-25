@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Net.Replay;
+using Ms2Godot.Net;
 using V3 = System.Numerics.Vector3;
 
 namespace Ms2Godot.Tests;
@@ -38,7 +39,7 @@ public partial class RemoteEntryCostCheck
             for (int i = 0; i < 60; i++) { Walk(g, i); await Frame(); }
             var c = new ThreadCost();
             c.Begin();
-            double draws = 0;
+            double draws = 0, own = RemotePoses.ProcessMs; long ownFrames = RemotePoses.ProcessFrames;
             for (int f = 0; c.Elapsed < seconds; f++)
             {
                 Walk(g, f);
@@ -48,7 +49,7 @@ public partial class RemoteEntryCostCheck
             }
             c.End();
             int on = layer.Poses?.PosedNow ?? 0;
-            GD.Print(string.Create(ci, $"pose cost [{count} players {(layer.Poses == null ? "skeleton" : "native")}] {c}, {draws / c.Frames:F0} draws, {on} of {g.Count} on the poses"));
+            GD.Print(string.Create(ci, $"pose cost [{count} players {(layer.Poses == null ? "skeleton" : "native")}] {c}, {draws / c.Frames:F0} draws, {on} of {g.Count} on the poses, their own step on the main thread {(RemotePoses.ProcessMs - own) / Math.Max(1, RemotePoses.ProcessFrames - ownFrames):F3} ms/frame"));
             Check(layer.Poses == null || on > 0, $"{count} players: none on the poses");
             await Leave(g, false, "gone");
         }
