@@ -567,6 +567,12 @@ write their values. After: both patches, and those meshes write nothing. Medians
 | GMS2 | 30 | 11.14 (10.39-12.70) | 9.63 (9.31-9.84) | 7.97 (7.27-9.98) | 6.12 (5.34-6.70) | 4.05 (3.68-4.88) | 3.66 (3.24-3.97) |
 
 The frame and the render thread were faster in all six pairs of each row, the main thread in four to six. The GPU's time did not change.
+A seventh pair, the first one, is left out: other work was still ending beside it. With it the KMS frame is faster in six pairs of
+seven at both counts, and the render thread in all seven (GMS2 has no first pair).
+
+Most of it is the engine's. The two patches alone, with nothing written for undrawn meshes on both sides, take 2 to 10 % off the
+frame (0.10 to 1.04 ms, faster in five or six pairs of six); the unwritten values alone, on the engine without the patches, up to 5 %
+(0.02 to 0.54 ms, faster in four to six pairs of six).
 
 ### Results
 
