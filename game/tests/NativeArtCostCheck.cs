@@ -48,6 +48,7 @@ public partial class NativeArtCostCheck : Node
         ("change attributes film", EnchantCanvas.Movie, RemakeFilm.Ask, 3600),
         ("limit break", BoardCanvas.MovieOf(BoardKind.LimitBreak), BoardCanvas.AskLimitBreak, 1800),
         ("enchant transfer", BoardCanvas.MovieOf(BoardKind.Transfer), BoardCanvas.AskTransfer, 1800),
+        ("gems and sockets", SocketCanvas.MovieName, SocketCanvas.Ask, 2100),
         ("black market", BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, 4900),
         ("quest journal", QuestCanvas.Movie, QuestCanvas.Ask, 1350),
         ("options", OptionCanvas.Movie, OptionCanvas.Ask, 1120),

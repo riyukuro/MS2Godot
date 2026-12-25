@@ -64,6 +64,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, EnchantCanvas.Movie, RemakeFilm.Ask, typeof(RemakeFilm), typeof(PanelFilm), typeof(NativeWindowCanvas));
         Walk(set, assets, BoardCanvas.MovieOf(BoardKind.LimitBreak), BoardCanvas.AskLimitBreak, typeof(BoardCanvas), typeof(BoardFilm), typeof(PanelFilm), typeof(NativeWindowCanvas));
         Walk(set, assets, BoardCanvas.MovieOf(BoardKind.Transfer), BoardCanvas.AskTransfer, typeof(BoardCanvas), typeof(BoardFilm), typeof(PanelFilm), typeof(NativeWindowCanvas));
+        Walk(set, assets, SocketCanvas.MovieName, SocketCanvas.Ask, typeof(SocketCanvas), typeof(SocketFilm), typeof(PanelFilm), typeof(NativeWindowCanvas));
         Walk(set, assets, BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, typeof(BlackMarketCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, QuestCanvas.Movie, QuestCanvas.Ask, typeof(QuestCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
