@@ -478,6 +478,9 @@ public sealed class UnlimitedEnchantDialogController : UiController, IBoardContr
 
     /// <summary>vfunc_43 @0x140fb61e0 (uiunlimitedenchantdialog.cpp:202-219): placed above the talk window's lower cut, beside its illustration
     /// (<see cref="TalkCinematicController.PlaceBesideTalk"/>).</summary>
-    public override void Layout(double stageW, double stageH) =>
+    public override void Layout(double stageW, double stageH)
+    {
+        if (CoversStage) { Host.Align(Host.Entity, 5, 0, 0); return; }
         TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
+    }
 }

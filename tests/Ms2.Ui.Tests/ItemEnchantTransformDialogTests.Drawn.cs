@@ -1,4 +1,5 @@
 using System.Linq;
+using Ms2.Avm2;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
@@ -78,6 +79,18 @@ public partial class ItemEnchantTransformDialogTests
     [Test]
     public void OnlyThePhonesPageLiesOverTheHud([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look) =>
         Assert.That(Drawn(look).C.LoadLayer > CommonDepth.Dialog, Is.EqualTo(look == BoardLook.Phone));
+
+    /// <summary>A phone's page stays at the screen's corner while the talk that opened it goes on; the desktop's window stands beside the talk.</summary>
+    [GameData]
+    [Test]
+    public void ATalkDoesNotMoveThePhonesPage([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = Drawn(look);
+        (r.C.LowerCutGlobalY, r.C.IllustGlobalX) = (() => 700, () => 640);
+        r.C.Layout(r.Player.StageW, r.Player.StageH);
+        var at = (Rt.ToNumber(r.Host.Get(r.Host.Entity, "x")), Rt.ToNumber(r.Host.Get(r.Host.Entity, "y")));
+        Assert.That(at == (0d, 0d), Is.EqualTo(look == BoardLook.Phone), $"{at}");
+    }
 
     /// <summary>A window that another one replaces lets go of what it listens to, once, and a late answer or a moved item does nothing to it.</summary>
     [GameData]

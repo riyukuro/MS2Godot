@@ -476,6 +476,9 @@ public sealed class ItemEnchantTransformDialogController : UiController, IBoardC
 
     /// <summary>vfunc_43 (uiitemenchanttransformdialog.cpp:127-144): placed above the talk window's lower cut, beside its illustration
     /// (<see cref="TalkCinematicController.PlaceBesideTalk"/>).</summary>
-    public override void Layout(double stageW, double stageH) =>
+    public override void Layout(double stageW, double stageH)
+    {
+        if (CoversStage) { Host.Align(Host.Entity, 5, 0, 0); return; }
         TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
+    }
 }

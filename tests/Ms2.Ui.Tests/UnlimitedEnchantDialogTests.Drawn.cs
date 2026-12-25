@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Ms2.Avm2;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
@@ -91,6 +92,18 @@ public partial class UnlimitedEnchantDialogTests
         // global data from before the limit break has no words for its price
         if (r.T(global ? "s_unlimited_enchant_fee" : "s_itemenchant_fee") != "") Assert.That(s.Fee, Does.Contain("2,500,000"));
         Assert.That(s.Lines[0].Text, Does.Contain("4,000").Or.Contain("4000"));
+    }
+
+    /// <summary>A phone's page stays at the screen's corner while the talk that opened it goes on; the desktop's window stands beside the talk.</summary>
+    [GameData]
+    [Test]
+    public void ATalkDoesNotMoveThePhonesPage([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = Drawn(look);
+        (r.C.LowerCutGlobalY, r.C.IllustGlobalX) = (() => 700, () => 640);
+        r.C.Layout(r.Player.StageW, r.Player.StageH);
+        var at = (Rt.ToNumber(r.Host.Get(r.Host.Entity, "x")), Rt.ToNumber(r.Host.Get(r.Host.Entity, "y")));
+        Assert.That(at == (0d, 0d), Is.EqualTo(look == BoardLook.Phone), $"{at}");
     }
 
     [GameData]
