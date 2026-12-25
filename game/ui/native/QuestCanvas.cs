@@ -1,4 +1,5 @@
 using Godot;
+using Ms2.Formats.World;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
 
@@ -304,12 +305,12 @@ public sealed partial class QuestCanvas : NativeWindowCanvas
         else
         {
             DrawPicture(search, pics.Get(SearchField, pics.State(SearchField, win.Hover.Part == QuestSpot.Search ? "over" : "default").End, SearchPlace), SearchCorner);
-            // the hint begins where a typed text does
+            // the hint begins where a typed text does; one word, the game's whole sentence shrinks to nothing in this short field
             if (win.SearchText.Length == 0)
             {
                 var t = Named(pics.Get(SearchField), "textField");
                 float left = t.Rect.Position.X, room = (float)(QuestWindow.SearchButtonX - QuestWindow.SearchX) - left;
-                DrawTextWithin(search, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room, t.Rect.Size.Y)) }, assets.Str(QuestWindowState.SearchHint), SearchCorner, room - 4, SearchHintColor, true);
+                DrawTextWithin(search, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room, t.Rect.Size.Y)) }, OwnWords.Of("Search"), SearchCorner, room - 4, SearchHintColor, true);
             }
         }
         string symbol = win.SearchText.Length > 0 ? Cross : Magnifier;
