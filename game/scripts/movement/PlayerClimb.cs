@@ -336,6 +336,7 @@ public partial class Player
         // m_timerHang is started at the state's entry (state.cpp:1037) and runs through every phase: a Hang reached after a
         // TakeUp or TakeDown longer than 100 ms checks the wall on its first frame (:1480)
         climbHangT += dt;
+        if (ClimbByClick(v, h, dt)) return;
         switch (csub)
         {
             case ClimbSub.Up: ClimbUp(v, dt); break;
@@ -359,6 +360,21 @@ public partial class Player
                 }
                 break;
         }
+    }
+
+    /// <summary>
+    /// StateClimb::FUN_1417be990 (@0x1417be990, state.cpp:1541-1567), MoveByPhase's first test: while a click moves the pc (HasMove,
+    /// <see cref="MouseMove"/>; a key ends that move) every climbing phase (0x57-0x5e) is one move along the click's direction, up at
+    /// climbSpeedV and to the side at climbSpeedH, with no wall or cube test; true then, and the phase's own moves are left out.
+    /// Its side input is the one the phases take, turned around on a wall looked at along -Y or -X (UpdatePhaseFromInput,
+    /// :1403-1407): the client leaves that out here and climbs away from the click there.
+    /// </summary>
+    bool ClimbByClick(float v, float h, float dt)
+    {
+        if (csub is < ClimbSub.Up or > ClimbSub.Right || Input2 != Vector2.Zero || MouseInput == Vector2.Zero) return false;
+        float side = FacingNegYOrNegX() ? -climbInput.X : climbInput.X;
+        ClimbMove((Right3 * (side * h) + Vector3.Up * (climbInput.Y * v)) * dt, dt);
+        return true;
     }
 
     void ClimbUp(float v, float dt)
