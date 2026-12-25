@@ -16,7 +16,7 @@ namespace Ms2.Ui.Tests;
 /// and the bag (FillItemBag @0x140fb6ed0), the sends (SendLimitBreakMode0 / Mode1), the LimitBreak answers (OnLimitBreak
 /// @0x14173f1a0: the preview FUN_140fb6310, OnEnchantResult @0x140fb6b00, the error FUN_140fb6c30) and the close (vfunc_67).</summary>
 [DataFixture]
-public class UnlimitedEnchantDialogTests
+public partial class UnlimitedEnchantDialogTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();
@@ -61,6 +61,11 @@ public class UnlimitedEnchantDialogTests
                 { Id = id; MaxGrade = d.UnlimitedEnchantMaxGrade; LimitGrade = l.MaxGrade; break; }
             }
             if (Id == 0) Assert.Ignore("the data has none of the limit break items");
+            Wire();
+        }
+
+        public void Wire()
+        {
             C.Send = Sent.Add;
             C.FindItem = u => Inv.GetValueOrDefault(u);
             C.BagItems = _ => Bag;
@@ -72,9 +77,12 @@ public class UnlimitedEnchantDialogTests
             C.TalkEnd += () => TalkEnds++;
         }
 
-        public void Load()
+        public BoardHand Hand;
+        public void Load(BoardLook look = BoardLook.Movie, Phone.PhoneScreen? on = null, double text = 1)
         {
-            var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
+            if (look != BoardLook.Movie) Hand = new BoardHand(C, look, on, text);
+            var p = Hand?.Player ?? src.Open(C.Movie, r => r.Budget = 20_000_000).Item2;
+            var rt = p.RT;
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
             Player = p;
@@ -84,6 +92,20 @@ public class UnlimitedEnchantDialogTests
         }
 
         public void TickClosed() { for (int i = 0; i < 120 && !C.IsClosed; i++) Player.Tick(); }
+
+        /// <summary>Asks for an item's preview and gives the server's answer.</summary>
+        public void Board(long uid, Action<ByteWriter> head = null) { C.SendLimitBreak(0, uid); Answer(0, uid, head); }
+        public void Answer(byte mode, long uid, Action<ByteWriter> head = null)
+        {
+            var br = Body(mode, uid, head, out var p);
+            C.OnPacket(p, br);
+        }
+        public void Refuse(short code)
+        {
+            var w = new ByteWriter(); w.WriteByte(2); w.WriteShort(code);
+            var br = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
+            C.OnPacket(LimitBreakPacket.Read(br), br);
+        }
 
         public string T(string key) => Model.Tables.Common(key) ?? "";
         public string F(string key, params object[] a) => ClientFormat.Format(T(key), a);
@@ -141,9 +163,14 @@ public class UnlimitedEnchantDialogTests
     {
         var r = new Rig();
         r.Add(0x0102, r.LimitGrade, 0);
+        long now = 0;
+        r.C.Clock = () => now;
         r.C.FirstItem = 0x0102;
         r.Load();
         Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { "000201000000000000" }));
+        r.C.Pick(0x0102);
+        Assert.That(r.Sent, Has.Count.EqualTo(1), "the first one is still to be answered");
+        now = UnlimitedEnchantDialogController.AnswerMs + 1;
         r.C.Pick(0x0102);
         for (int i = 0; i < 10; i++) r.Player.Tick();
         Assert.That(r.Sent, Has.Count.EqualTo(2), "asked once for each pick");
@@ -158,8 +185,12 @@ public class UnlimitedEnchantDialogTests
         r.Add(7, r.LimitGrade, r.MaxGrade);
         r.Load();
         Assert.That(r.C.OnCallback("OnSelect", new object[] { "258" }), Is.True);
+        r.Answer(0, 258);
         Assert.That(r.C.OnCallback("OnRetry", new object[] { "258" }), Is.True);
+        r.Answer(0, 258);
         Assert.That(r.C.OnCallback("OnEnchant", new object[] { "258" }), Is.True);
+        r.Refuse(3);
+        r.Notices.Clear();
         Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { "000201000000000000", "000201000000000000", "010201000000000000" }));
         Assert.That(r.Sent.All(p => p.Op == Ms2.Net.Outbound.LimitBreak), Is.True);
         r.Sent.Clear();
@@ -206,6 +237,7 @@ public class UnlimitedEnchantDialogTests
         r.ByTag[UnlimitedEnchantDialogController.MesoTag] = 1500;
         r.Load();
         var br = Body(0, 11, w => { w.WriteByte(1); w.WriteInt(0); w.WriteInt(UnlimitedEnchantDialogController.MesoTag); w.WriteInt(4000); }, out var p);
+        r.C.SendLimitBreak(0, 11);
         r.C.OnPacket(p, br);
         Assert.That((r.C.Target, r.C.Preview?.ItemId, r.C.Fee), Is.EqualTo((target, (int?)r.Id, 2500L * 1000)), "(4000 - 1500) units at 1000");
         var bound = r.Model.ItemSlots.Keys.Where(k => k.StartsWith("UnlimitedEnchantDialog_", StringComparison.Ordinal)).Count();
@@ -229,6 +261,143 @@ public class UnlimitedEnchantDialogTests
         Assert.That((r.Stored[0].Uid, r.Stored[0].UnlimitedEnchantLevel, r.Refreshes), Is.EqualTo((21L, 0, 1)), "the body's level 0 replaces 3");
         Assert.That(r.C.Items.Single().UnlimitedEnchantLevel, Is.Zero, "the bag row holds the new item");
         Assert.That(r.Sent, Is.Empty);
+    }
+
+    // ---- nothing is paid twice, and no answer about something else counts
+
+    static readonly Action<ByteWriter> NoMaterials = w => w.WriteByte(0);
+    static string Pay(long uid) => "01" + Convert.ToHexString(BitConverter.GetBytes(uid));
+    static string Ask(long uid) => "00" + Convert.ToHexString(BitConverter.GetBytes(uid));
+
+    [GameData]
+    [Test]
+    public void OnePaymentIsOutUntilItsOwnAnswer()
+    {
+        var r = new Rig();
+        long now = 0;
+        r.C.Clock = () => now;
+        r.Add(1, r.LimitGrade, 0); r.Add(2, r.LimitGrade, 0);
+        r.Load();
+        r.Board(1, NoMaterials);
+        r.Sent.Clear();
+        r.C.SendLimitBreak(1, 1);
+        r.C.SendLimitBreak(1, 1);
+        now += 1_000_000;                                   // no time ends it
+        r.C.BagChanged();
+        r.C.SendLimitBreak(1, 1);
+        r.C.SendLimitBreak(0, 1);
+        r.C.SendLimitBreak(0, 2);
+        r.Answer(1, 2);                                     // the result of another item
+        r.Answer(0, 2, NoMaterials);                        // a preview nobody asked for
+        Assert.That((r.C.Waits, r.C.Target.Uid), Is.EqualTo((BoardWait.Pay, 1L)));
+        r.C.SendLimitBreak(1, 1);
+        Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Pay(1) }), "paid once");
+        r.Answer(1, 1);
+        Assert.That(r.C.Paying, Is.Zero);
+    }
+
+    [GameData]
+    [Test]
+    public void OnlyTheItemWithItsPriceOnTheBoardIsPaidFor()
+    {
+        var r = new Rig();
+        long now = 0;
+        r.C.Clock = () => now;
+        r.Add(1, r.LimitGrade, 0); r.Add(2, r.LimitGrade, 0);
+        r.Load();
+        r.C.SendLimitBreak(1, 1);
+        Assert.That(r.Sent, Is.Empty, "nothing on the board");
+        r.Board(1, NoMaterials);
+        r.C.SendLimitBreak(1, 2);                           // another item than the one shown
+        r.C.SendLimitBreak(0, 2);
+        r.C.SendLimitBreak(1, 1);                           // while the other one is asked for
+        Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Ask(1), Ask(2) }));
+        now += UnlimitedEnchantDialogController.AnswerMs;   // the answer never came: the price is asked for anew, not paid
+        r.C.SendLimitBreak(1, 1);
+        Assert.That(r.Sent.Select(Hex).Last(), Is.EqualTo(Ask(1)));
+        r.Answer(0, 1, NoMaterials);
+        r.C.SendLimitBreak(1, 1);
+        Assert.That(r.Sent.Select(Hex).Last(), Is.EqualTo(Pay(1)));
+    }
+
+    [GameData]
+    [Test]
+    public void OnlyTheLastChosenItemsPreviewIsShown()
+    {
+        var r = new Rig();
+        r.Add(1, r.LimitGrade, 0); r.Add(2, r.LimitGrade, 0);
+        r.Load();
+        r.C.SendLimitBreak(0, 1);
+        r.C.SendLimitBreak(0, 2);
+        r.C.SendLimitBreak(0, 2);
+        Assert.That(r.Sent, Has.Count.EqualTo(2), "a second click on the same item asks nothing");
+        r.Answer(0, 1, NoMaterials);
+        Assert.That(r.C.Target, Is.Null, "the first answer is late");
+        r.Answer(0, 2, NoMaterials);
+        Assert.That(r.C.Target.Uid, Is.EqualTo(2));
+        r.Answer(0, 1, NoMaterials);
+        Assert.That(r.C.Target.Uid, Is.EqualTo(2), "nobody waits for it");
+    }
+
+    [GameData]
+    [Test]
+    public void ARefusalEndsThePaymentAndShowsNoResult()
+    {
+        var r = new Rig();
+        r.Add(1, r.LimitGrade, 0);
+        r.Load();
+        r.Board(1, NoMaterials);
+        r.Sent.Clear();
+        r.C.SendLimitBreak(1, 1);
+        r.Refuse(2);
+        Assert.That((r.C.Waits, r.Stored.Count, r.C.Target.Uid, r.Notices.Count), Is.EqualTo((BoardWait.None, 0, 1L, 1)));
+        r.C.SendLimitBreak(1, 1);
+        Assert.That(r.Sent, Has.Count.EqualTo(2), "it can be tried again");
+    }
+
+    [GameData]
+    [Test]
+    public void AnItemThatIsGoneLeavesTheBoard()
+    {
+        var r = new Rig();
+        r.Add(1, r.LimitGrade, 0); r.Add(2, r.LimitGrade, 0);
+        r.Load();
+        r.Board(1, NoMaterials);
+        r.Bag.RemoveAt(0); r.Inv.Remove(1);
+        r.C.BagChanged();
+        Assert.That((r.C.Target, r.C.Items.Single().Uid), Is.EqualTo(((Item)null, 2L)));
+        r.Sent.Clear();
+        r.C.SendLimitBreak(1, 1);
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    /// <summary>The window drawn in another look goes on where the first one stood; the talk behind it does not end.</summary>
+    [GameData]
+    [Test]
+    public void AnotherLookTakesThePaymentOver()
+    {
+        var r = new Rig();
+        r.Add(1, r.LimitGrade, 0);
+        r.Load();
+        r.Board(1, NoMaterials);
+        r.C.SendLimitBreak(1, 1);
+        var held = r.C.Unanswered;
+        int gone = 0;
+        r.C.Gone += () => gone++;
+        r.C.Redrawn = true;
+        r.C.Close();
+        r.TickClosed();
+        Assert.That((r.TalkEnds, gone), Is.EqualTo((0, 1)));
+
+        var next = new Rig { C = new UnlimitedEnchantDialogController { TakeOver = held } };
+        next.Wire();
+        next.Add(1, next.LimitGrade, 0);
+        next.Load();
+        Assert.That((next.C.Target?.Uid, next.C.Waits, next.Sent.Count), Is.EqualTo(((long?)1, BoardWait.Pay, 0)));
+        next.C.SendLimitBreak(1, 1);
+        Assert.That(next.Sent, Is.Empty, "it is paid for already");
+        next.Answer(1, 1);
+        Assert.That((next.Stored.Count, next.C.Paying), Is.EqualTo((1, 0L)));
     }
 
     [GameData]
@@ -291,6 +460,7 @@ public class UnlimitedEnchantDialogTests
             w.WriteInt(0); w.WriteInt(101); w.WriteInt(5);
             w.WriteInt(0); w.WriteInt(100); w.WriteInt(3);
         }, out var p, 7_500_000);
+        r.C.SendLimitBreak(0, 11);
         r.C.OnPacket(p, br);
 
         Assert.That(askedTags, Is.EqualTo(new[] { ItemTags.ByName("Onix"), ItemTags.ByName("CrystalPiece") }));

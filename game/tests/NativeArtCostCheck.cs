@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using Godot;
 using Ms2.Formats.Pack;
+using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
 using Ms2Godot.Ui.Native;
 
@@ -45,6 +46,8 @@ public partial class NativeArtCostCheck : Node
         ("enchant film", EnchantCanvas.Movie, EnchantFilm.Ask, 3700),
         ("change attributes", EnchantCanvas.Movie, RemakeCanvas.Ask, 3950),
         ("change attributes film", EnchantCanvas.Movie, RemakeFilm.Ask, 3600),
+        ("limit break", BoardCanvas.MovieOf(BoardKind.LimitBreak), BoardCanvas.AskLimitBreak, 1800),
+        ("enchant transfer", BoardCanvas.MovieOf(BoardKind.Transfer), BoardCanvas.AskTransfer, 1800),
         ("black market", BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, 4900),
         ("quest journal", QuestCanvas.Movie, QuestCanvas.Ask, 1350),
         ("friends", CommunityCanvas.Movie, CommunityCanvas.Ask, 1250),

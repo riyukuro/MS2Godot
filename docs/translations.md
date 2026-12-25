@@ -320,6 +320,7 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_shop_time_minutes` | Shop on a phone: "New goods: {0} min", time to the restock: minutes |
 | `$s_ms2godot_market_own` | Black market on a phone: "My listings", tab of what the player has on sale, beside the bag |
 | `$s_ms2godot_market_not_taken` | Black market on a phone: "This item cannot be sold on the Black Market.", after a tap on an item of the bag that cannot be |
+| `$s_ms2godot_enchant_transfer` | Enchant transfer on a phone: "Enchant Transfer", the name of the page |
 | `$s_ms2godot_server_connect` | The big button of the server page before the login: connect to the chosen server |
 | `$s_ms2godot_server_single` | Its button to play alone, without a server |
 | `$s_ms2godot_server_add` | Button: add a server to the list; also the button of the dialog that adds it |

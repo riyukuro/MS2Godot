@@ -569,6 +569,7 @@ public sealed partial class NativePictures
             {
                 case LayoutSymbol.Kinds.Shape: Shape(sym, scope, xf, mul, add, grid, clip); break;
                 case LayoutSymbol.Kinds.Sprite: Sprite(sym, scope, frame, xf, mul, add, grid, clip, depth); break;
+                case LayoutSymbol.Kinds.Text when sym.Bounds != null: Field(sym, null, null, xf); break;      // a field asked for by its own path
             }
         }
 
@@ -635,13 +636,7 @@ public sealed partial class NativePictures
                         if (c.Depth <= until) cut = cut is { } old ? old.Intersection(rect) : rect;
                 if (cs is { Kind: LayoutSymbol.Kinds.Text })
                 {
-                    if (cs.Bounds == null) continue;
-                    var tb = NativeArt.Box(cs.Bounds);
-                    To.Texts.Add(new PictureText(c.Name, at * tb, tb.Position, new Vector2(at.X.Length(), at.Y.Length()), new PaintStyle(cs.Text, c.Filters), (string)cs.Text?["initial"] ?? "")
-                    {
-                        Turned = at.X.Y != 0 || at.Y.X != 0 ? (tb, at) : null,
-                        Margins = new Vector2(UiBuilder.F(cs.Text?["leftMargin"], 0), UiBuilder.F(cs.Text?["rightMargin"], 0)),
-                    });
+                    if (cs.Bounds != null) Field(cs, c.Name, c.Filters, at);
                     continue;
                 }
                 var inner = grid == null ? null : new Grid { Nine = grid.Nine, Outer = grid.Outer, Shift = grid.Shift, Inner = grid.Inner * m };
@@ -651,6 +646,16 @@ public sealed partial class NativePictures
                 Symbol(childScope, id, depth == 0 && Within != null ? Frame : frames > 1 ? Nested % frames : 0, at, m, tint, childAdd, inner, cut, depth + 1);
                 grey = before;
             }
+        }
+
+        void Field(LayoutSymbol text, string name, System.Text.Json.Nodes.JsonNode filters, Transform2D at)
+        {
+            var tb = NativeArt.Box(text.Bounds);
+            To.Texts.Add(new PictureText(name, at * tb, tb.Position, new Vector2(at.X.Length(), at.Y.Length()), new PaintStyle(text.Text, filters), (string)text.Text?["initial"] ?? "")
+            {
+                Turned = at.X.Y != 0 || at.Y.X != 0 ? (tb, at) : null,
+                Margins = new Vector2(UiBuilder.F(text.Text?["leftMargin"], 0), UiBuilder.F(text.Text?["rightMargin"], 0)),
+            });
         }
 
         static bool Straight(Transform2D t) => Math.Abs(t.X.Y) < 1e-4f && Math.Abs(t.Y.X) < 1e-4f;

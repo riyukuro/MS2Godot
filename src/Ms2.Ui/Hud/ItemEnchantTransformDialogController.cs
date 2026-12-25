@@ -15,11 +15,11 @@ namespace Ms2.Ui.Hud;
 /// server's empty TransferEnchant (0x104) turns the submit into the retry ("OnSubmitRetry"), which starts over. Content 0x54
 /// shut down (<see cref="Shutdown"/>, the session's CContentShutdown) shows the notice 0x2f7 instead.
 /// </summary>
-public sealed class ItemEnchantTransformDialogController : UiController
+public sealed class ItemEnchantTransformDialogController : UiController, IBoardController
 {
     public override string Movie => "uiitemenchanttransformdialog";
-    /// <summary>The ctor's m_2c = 0xc.</summary>
-    public override int LoadLayer => CommonDepth.Scene;
+    /// <summary>The ctor's m_2c = 0xc, below the HUD's windows. A phone's page fills the screen, so it lies over them, as the limit break's does.</summary>
+    public override int LoadLayer => CoversStage ? CommonDepth.CinematicDialog : CommonDepth.Scene;
     /// <summary>Unused: the movie's document class (uiitemenchanttransformdialog) adds no public method of its own; the board
     /// (m_board) carries selectItem / onTransformResult / onRetry. See <see cref="FindEntity"/>.</summary>
     protected override string EntityMethod => "";
@@ -31,6 +31,7 @@ public sealed class ItemEnchantTransformDialogController : UiController
     /// <summary>The movie's entity is found by its document class.</summary>
     public override AsObject FindEntity()
     {
+        if (Native != null) return Native.Open(Host);
         static bool Is(AsClass k) { for (; k != null; k = k.Super) if (k.Name == EntityClass) return true; return false; }
         static Ms2.Avm2.Flash.AsDisplayObject Walk(Ms2.Avm2.Flash.AsDisplayObject o)
         {
@@ -41,6 +42,64 @@ public sealed class ItemEnchantTransformDialogController : UiController
         return Host.Player.Root == null ? null : Walk(Host.Player.Root);
     }
     public override string TypeName => Name;
+
+    /// <summary>The window the engine draws instead of the movie, null for the movie.</summary>
+    public IBoardWindow Native { get; set; }
+    BoardKind IBoardController.Board => BoardKind.Transfer;
+    void IBoardController.ChooseItem(long uid) => Choose(uid);
+    void IBoardController.PayFor(long uid) { if (Selected?.Uid == uid) OnSubmitTransform(); }
+    void IBoardController.NextAfter(long uid) => OnSubmitRetry();
+    string IBoardController.ButtonLabel(bool done) => T(done ? "s_item_enchant_transform_retry" : "s_item_enchant_transform_submit");
+    public override bool CoversStage => Native is { CoversStage: true };
+    public override bool EscapeKey() => !IsClosed && (Native?.StepBack() == true || base.EscapeKey());
+    /// <summary>There is a window to show things on: the engine's, or the movie with its board.</summary>
+    bool Shown => Native != null && Host?.Entity != null || Board != null;
+
+    // ---- what the server still has to answer
+
+    /// <summary>The item whose transfer is out, 0 for none. The answer names no item and may come late, so nothing else ends it.</summary>
+    public long Paying { get; private set; }
+
+    /// <summary>The box that asks before an item with a high roll is picked, and its item.</summary>
+    MessageBoxData asking;
+    bool Asking => asking != null && MessageBoxQueue.Contains(asking);
+
+    /// <summary>What a drawn window waits for.</summary>
+    public BoardWait Waits => Paying != 0 ? BoardWait.Pay : Asking ? BoardWait.Choose : BoardWait.None;
+
+    /// <summary>What another look of the window goes on with: the item on the board, the item its box asks about, and whether the transfer is out.</summary>
+    public sealed record Held(long Item, long Asked, bool Paid);
+
+    /// <summary>What to hand to the window that takes this one's place, null for nothing.</summary>
+    public Held Unanswered
+    {
+        get
+        {
+            long on = State == 1 ? Selected?.Uid ?? 0 : 0, asked = Asking ? asking.ItemUid : 0;
+            return on != 0 || asked != 0 ? new Held(on, asked, Paying != 0) : null;
+        }
+    }
+
+    /// <summary>What the window goes on with when it is opened once more in another look: nothing is paid again.</summary>
+    public Held TakeOver { get; init; }
+
+    /// <summary>Takes back the box of this window.</summary>
+    public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;
+
+    /// <summary>The movie is gone, by a close or without one: what the window follows is let go here.</summary>
+    public event Action Gone;
+    protected internal override void OnUnload()
+    {
+        DropBox();
+        Gone?.Invoke();
+    }
+
+    void DropBox()
+    {
+        var box = asking;
+        asking = null;
+        if (box != null && MessageBoxQueue.Contains(box)) CloseBox(box);
+    }
 
     /// <summary>GetTypeName (@0x140c3cfa0).</summary>
     public const string Name = "ItemEnchantTransformDialog";
@@ -101,9 +160,25 @@ public sealed class ItemEnchantTransformDialogController : UiController
     {
         base.OnLoadComplete();
         State = 0;
+        Native?.Start();
         Refresh();
+        if (TakeOver is { } held)
+        {
+            if (held.Item != 0) SelectTargetItem(IndexOf(held.Item));
+            if (held.Paid && Selected != null)
+            {
+                Paying = Selected.Uid;
+                SetSubmit(null, false);
+            }
+            else if (held.Asked != 0 && FirstItem == 0) FirstItem = held.Asked;
+        }
         PickFirst();
     }
+
+    int IndexOf(long uid) => targets.FindIndex(i => i.Uid == uid);
+
+    /// <summary>An item of the list by its uid: the list may have changed since it was drawn.</summary>
+    public void Choose(long uid) => OnSelectTargetItem(IndexOf(uid));
 
     /// <summary>The item the window is opened for from the phone bag: it is picked as soon as the window can take one, as a click on it
     /// in the window's own list would. 0 for none.</summary>
@@ -114,10 +189,10 @@ public sealed class ItemEnchantTransformDialogController : UiController
 
     void PickFirst()
     {
-        if (FirstItem == 0 || Board == null || closing) return;
+        if (FirstItem == 0 || Paying != 0 || !Shown || closing) return;
         long uid = FirstItem;
         FirstItem = 0;
-        OnSelectTargetItem(targets.FindIndex(i => i.Uid == uid));
+        Choose(uid);
     }
 
     /// <summary>vfunc_67 (@0x140c3d190): the target bag, the select slot and the output slots destroyed, the lists cleared, then
@@ -126,6 +201,8 @@ public sealed class ItemEnchantTransformDialogController : UiController
     {
         if (closing) return;
         closing = true;
+        DropBox();
+        Paying = 0;
         DestroyTargets();
         if (Model != null) Model.UnregisterItemSlot(SelectSlot);
         DestroyOutputs();
@@ -142,7 +219,7 @@ public sealed class ItemEnchantTransformDialogController : UiController
     void Refresh()
     {
         FillTargets();
-        if (Board == null) return;
+        if (!Shown) return;
         SetSubmit(T("s_item_enchant_transform_submit"), false);
     }
 
@@ -161,6 +238,7 @@ public sealed class ItemEnchantTransformDialogController : UiController
             Model.ItemSlots[name] = new ItemInfoSlot(name, targets[i], i, IconType, Flags);
             targetSlots.Add(name);
         }
+        if (Native != null) { Native.SetItems(targetSlots); return; }
         if (Host?.Entity == null || Host.Child("m_targetItems") is not { } list) return;
         if (Host.Child("m_itemBag", list) is { } bag)
         {
@@ -173,6 +251,43 @@ public sealed class ItemEnchantTransformDialogController : UiController
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
     }
+
+    /// <summary>The bag has changed while the window is open: the list follows it, and an item that is gone or can't be used any more leaves
+    /// the board; not while a transfer is out. The client's window keeps its first list.</summary>
+    public void BagChanged()
+    {
+        if (Host?.Entity == null || closing) return;
+        if (Paying == 0) TakeBag();
+    }
+
+    void TakeBag()
+    {
+        var now = new List<Item>();
+        foreach (var i in GearItems()) if (i != null && Table.CanTransform(i, Now())) now.Add(i);
+        bool same = now.Count == targets.Count;
+        for (int i = 0; same && i < now.Count; i++) same = ReferenceEquals(now[i], targets[i]);
+        if (same) return;
+        FillTargets();
+        if (State != 1 || Selected == null) return;
+        int at = IndexOf(Selected.Uid);
+        if (at < 0) OnSubmitRetry();
+        else if (Table.FindByItem(targets[at]) != Table.FindByItem(Selected)) SelectTargetItem(at);   // another price
+        else
+        {
+            Selected = targets[at];
+            Model.ItemSlots[SelectSlot] = new ItemInfoSlot(SelectSlot, Selected, 0, IconType, Flags);
+            Native?.SlotChanged(SelectSlot);
+        }
+    }
+
+    /// <summary>The members of a slot's object for a window the engine draws; false for an empty slot.</summary>
+    public bool SlotMembers(string name, List<(string, object)> members) =>
+        name != null && Model != null && (targetSlots.Contains(name) || name == SelectSlot || outputNames.Contains(name))
+        && Model.ItemSlots.TryGetValue(name, out var slot) && slot.Members(members, Model, Model.ItemSlotSources);
+
+    /// <summary>The item in a slot of the list, 0 for none.</summary>
+    public long ItemAt(string binding) =>
+        binding != null && targetSlots.Contains(binding) && Model.ItemSlots.TryGetValue(binding, out var slot) ? slot.Item?.Uid ?? 0 : 0;
 
     void DestroyTargets()
     {
@@ -225,17 +340,20 @@ public sealed class ItemEnchantTransformDialogController : UiController
     /// </summary>
     public void OnSelectTargetItem(int index)
     {
-        if (State is not (0 or 1) || closing) return;
+        if (State is not (0 or 1) || closing || Paying != 0) return;
         if (index < 0 || index >= targets.Count) return;
         var item = targets[index];
         if (!Table.CanTransform(item, Now())) return;
+        DropBox();                                                           // another item is picked: its question is over
         string highSa = Tip.RemakeHighRollText(item, out bool best);
         if (item.Rarity >= 5 && best)
         {
             var box = MessageBoxQueue.Create(0x11, highSa + "\n" + T("s_item_enchant_transform_ask_high_sa_option_item"), null, "");
             box.Callback = (b, d) =>
             {
-                if (b == 0) SelectTargetItem(d.ArgInt(0, 0));
+                if (closing || Paying != 0) return true;
+                // by the item, not by its place: the list may be another one by now
+                if (b == 0) SelectTargetItem(IndexOf(item.Uid));
                 else OnSubmitRetry();
                 return true;
             };
@@ -243,6 +361,7 @@ public sealed class ItemEnchantTransformDialogController : UiController
             box.SetItemEntry(item, Tip.Name(item), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
             box.SetButtonLabelIds(0x475, 0x476, 0);
             box.Append(index);
+            asking = box;
             ShowData(box);
             return;
         }
@@ -258,19 +377,19 @@ public sealed class ItemEnchantTransformDialogController : UiController
     /// </summary>
     public void SelectTargetItem(int index)
     {
-        if (State is not (0 or 1) || closing || Model == null) return;
+        if (State is not (0 or 1) || closing || Paying != 0 || Model == null) return;
         if (index < 0 || index >= targets.Count) return;
         var item = targets[index];
         if (!Table.CanTransform(item, Now())) return;
         if (Table.FindByItem(item) is not { } row) return;
-        if (Board is not { } board) return;
+        if (!Shown) return;
         Selected = item;
         State = 1;
         Model.ItemSlots[SelectSlot] = new ItemInfoSlot(SelectSlot, Selected, 0, IconType, Flags);
         FeeText = ClientFormat.Format(T("s_item_enchant_transform_fee"), row.NeedMeso.ToString("N0", CultureInfo.InvariantCulture));   // FUN_1409404f0
         outputs.Clear();
         DestroyOutputs();
-        var list = new List<object>();
+        var info = new BoardInfo { Uid = item.Uid, Binding = SelectSlot, Name = ColoredName(item), Fee = FeeText };
         var table = Model.Tables.Items;
         for (int i = 0; i < row.Outputs.Count; i++)
         {
@@ -284,31 +403,32 @@ public sealed class ItemEnchantTransformDialogController : UiController
             string name = OutputBag + "." + i.ToString(CultureInfo.InvariantCulture);
             Model.ItemSlots[name] = new ItemInfoSlot(name, made, 0, IconType, OutputFlags);
             outputNames.Add(name);
-            list.Add(Host.Obj(("binding", name), ("itemName", made != null ? ColoredName(made) : "")));
+            info.Lines.Add(new BoardLine(name, made != null ? ColoredName(made) : ""));
         }
-        var obj = Host.Obj(
-            ("itemName", ColoredName(Selected)),
-            ("binding", SelectSlot),
-            ("transformFee", FeeText),
-            ("outputItems", list));
         SetSubmit(null, true);
-        Host.Invoke(board, "selectItem", obj);
+        if (Native != null) { Native.Show(info); return; }
+        Host.Invoke(Board, "selectItem", Host.Obj(
+            ("itemName", info.Name),
+            ("binding", info.Binding),
+            ("transformFee", info.Fee),
+            ("outputItems", info.Lines.ConvertAll(l => (object)Host.Obj(("binding", l.Binding), ("itemName", l.Text))))));
     }
 
     /// <summary>
     /// OnSubmitTransform (@0x140c3e820): content 0x54 shut down shows notice 0x2f7 (and goes on); state 1 with a picked item and
     /// its row; fewer mesos than the row's needMeso shows notice 0x34; else TransferEnchant with the item's uid and the submit
-    /// disabled.
+    /// disabled. One transfer is out at a time.
     /// </summary>
     public void OnSubmitTransform()
     {
-        if (closing || Model == null) return;
+        if (closing || Model == null || Paying != 0 || Asking) return;
         if (Shutdown()) NoticeText?.Invoke(Model.Tables.Common(ShutdownNotice) ?? "");
         if (State != 1 || Selected == null) return;
         if (Table.FindByItem(Selected) is not { } row) return;
         if (Money() < row.NeedMeso) { NoticeText?.Invoke(Model.Tables.Common(LackMesoNotice) ?? ""); return; }
+        Paying = Selected.Uid;
         Send(new TransferEnchantRequest(Selected.Uid));
-        if (Board == null) return;
+        if (!Shown) return;
         SetSubmit(null, false);
     }
 
@@ -316,11 +436,12 @@ public sealed class ItemEnchantTransformDialogController : UiController
     /// onRetry.</summary>
     public void OnSubmitRetry()
     {
-        if (closing) return;
+        if (closing || Paying != 0) return;
         State = 0;
         Selected = null;
         outputs.Clear();
         Refresh();
+        if (Native != null) { Native.Reset(); return; }
         if (Board is not { } board) return;
         Host.Invoke(board, "onRetry");
     }
@@ -331,11 +452,12 @@ public sealed class ItemEnchantTransformDialogController : UiController
     /// s_item_enchant_transform_retry and enabled, the targets again, m_board's onTransformResult, then state 2.</summary>
     public void OnTransformResult()
     {
-        if (State != 1 || closing) return;
-        if (Board is not { } board) return;
+        if (State != 1 || closing || Paying == 0) return;                    // nobody waits for it
+        if (!Shown) return;
+        Paying = 0;
         SetSubmit(T("s_item_enchant_transform_retry"), true);
         FillTargets();
-        Host.Invoke(board, "onTransformResult");
+        if (Native != null) Native.Result(); else Host.Invoke(Board, "onTransformResult");
         State = 2;
     }
 

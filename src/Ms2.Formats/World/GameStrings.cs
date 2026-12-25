@@ -714,6 +714,7 @@ public sealed class GameStrings
         ["$s_ms2godot_shop_time_minutes"] = "New goods: {0} min",
         ["$s_ms2godot_market_own"] = "My listings",
         ["$s_ms2godot_market_not_taken"] = "This item cannot be sold on the Black Market.",
+        ["$s_ms2godot_enchant_transfer"] = "Enchant Transfer",
         // the page before the login: the saved servers
         ["$s_ms2godot_server_connect"] = "Connect",
         ["$s_ms2godot_server_single"] = "Single Player",

@@ -47,14 +47,18 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     /// <summary>The film of a result stands over the item's half.</summary>
     public abstract bool ShowsFilm { get; }
 
+    /// <summary>The part of the desktop window the film takes up.</summary>
+    protected virtual (double Width, double Height) FilmSize => (EnchantWindow.PanelWidth, EnchantWindow.PanelHeight);
+
     /// <summary>Where the film's panel stands and how large: whole, in the middle of the item's half and inside its line.</summary>
     public (PhoneRect Box, double X, double Y, double Scale) FilmPlace
     {
         get
         {
             var box = item.Box.Less(M.S(6));
-            double scale = Math.Min(box.W / EnchantWindow.PanelWidth, box.H / EnchantWindow.PanelHeight);
-            return (box, box.X + (box.W - scale * EnchantWindow.PanelWidth) / 2, box.Y + (box.H - scale * EnchantWindow.PanelHeight) / 2, scale);
+            var (width, height) = FilmSize;
+            double scale = Math.Min(box.W / width, box.H / height);
+            return (box, box.X + (box.W - scale * width) / 2, box.Y + (box.H - scale * height) / 2, scale);
         }
     }
 
@@ -123,23 +127,26 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         Grid(items, room, cell, bindings, tap, chosen);
     }
 
+    /// <summary>Which item stands in a slot of the lists. The names of most slots end in it; a window with other names says it itself.</summary>
+    public Func<string, long> ItemAt = EnchantWindowState.UidOf;
+
     protected void Grid(PhoneArea a, PhoneRect room, int cell, IReadOnlyList<string> bindings, Action<long> tap, Func<long, bool> chosen)
     {
         int g = M.Gap, columns = Math.Max(1, (room.W + g) / (cell + g)), wide = columns * (cell + g) - g;
         string area = a.Name;
         Kit.Slots(a.List, room with { X = room.X + (room.W - wide) / 2, W = wide }, columns, cell, bindings.Count, i => area + " " + i,
-            i => { if (i < bindings.Count) tap(EnchantWindowState.UidOf(bindings[i])); });
+            i => { if (i < bindings.Count) tap(ItemAt(bindings[i])); });
         for (int i = 0; i < a.List.Parts.Count; i++)
         {
             var p = a.List.Parts[i];
             Holds(p, bindings[i], tapped: false);
-            p.Chosen = chosen(EnchantWindowState.UidOf(bindings[i]));
+            p.Chosen = chosen(ItemAt(bindings[i]));
         }
         a.List.Bar = a.List.Content > a.List.View.H ? new PhoneRect(a.Box.Right - M.S(11), a.List.View.Y, M.S(6), a.List.View.H) : default;
     }
 
     /// <summary>The slot shows this item; holding it, or a tap where a tap does nothing else, opens what the item is.</summary>
-    void Holds(PhonePart p, string binding, bool tapped)
+    protected void Holds(PhonePart p, string binding, bool tapped)
     {
         p.Binding = binding;
         p.Hold = () => ShowDetails(binding);
@@ -149,7 +156,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     int MaterialCell(int places) => Math.Min(M.S(176), (ContentOf(materials).W - (places - 1) * M.Gap) / places);
 
     /// <summary>What the work takes, each in its place of <paramref name="places"/>, with how much of it the player has; the counts in
-    /// letters of one size.</summary>
+    /// letters of one size. What has a place beyond the last goes on in the next row.</summary>
     protected void MaterialRow(int places, IReadOnlyList<(string Name, int Place, EnchantSlotLine Line)> taken)
     {
         var room = ContentOf(materials);
@@ -171,7 +178,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         {
             var (name, place, line) = taken[i];
             if (line.Binding == null) continue;
-            var box = new PhoneRect(room.X + first + place * step, room.Y, cell, cell);
+            var box = new PhoneRect(room.X + first + place % places * step, room.Y + place / places * RowStep(places), cell, cell);
             var p = Kit.SlotAt(name, MaterialSlot + place, box, null);
             Holds(p, line.Binding, tapped: true);
             materials.Parts.Add(p);
@@ -180,11 +187,14 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         }
     }
 
-    /// <summary>The price under the materials; where the room below it begins.</summary>
-    protected int Fee(string fee, int places)
+    /// <summary>From one row of materials to the next.</summary>
+    int RowStep(int places) => MaterialCell(places) + PhoneKit.LinePitch(M.Text(34)) + M.Gap;
+
+    /// <summary>The price under the <paramref name="rows"/> of materials; where the room below it begins.</summary>
+    protected int Fee(string fee, int places, int rows = 1)
     {
         var room = ContentOf(materials);
-        int y = room.Y + MaterialCell(places) + PhoneKit.LinePitch(M.Text(34));
+        int y = room.Y + rows * RowStep(places) - M.Gap;
         materials.Parts.Add(Kit.Text("fee", PhoneMarkup.Text(fee ?? ""), M.Text(38), PhoneKit.White, room.X + room.W / 2, y + M.Text(56) / 2, PhoneAlign.Middle, room.W - 2 * M.Gap));
         return y + M.Text(56);
     }
