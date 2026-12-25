@@ -466,7 +466,7 @@ public sealed partial class NpcLayer
         string x = KfCompanionKeys.XmlEntry(m.KfmEntry);
         if (companionKeys.TryGetValue(x, out var map)) return map;
         map = null;
-        try { if (packs.Exists(NpcArchive, x)) map = KfCompanionKeys.Parse(Ms2.Formats.Text.PackXml.Parse(packs.Read(NpcArchive, x))); }
+        try { map = KfCompanionKeys.Load(packs, NpcArchive, x) ?? map; }
         catch (Exception ex) { GD.PushWarning($"npc keys {x}: {ex.Message}"); }
         return companionKeys[x] = map;
     }

@@ -340,13 +340,10 @@ public sealed class ActionAnims
                     ids.TryAdd(Path.GetFileNameWithoutExtension(sq.KfPath.Replace('\\', '/')), sq.Id);
             }
             string xmlEntry = $"{bodyDir}/{bodyDir}.xml";
-            if (packs.Exists(ModelBuilder.ModelArchive, xmlEntry))
-            {
-                // FirstChild of each kf name (KfCompanionKeys.Parse, ms2animationservice.cpp:395); looked up by the
-                // library's lower-case keys, so a later name differing only by case adds nothing
-                foreach (var (name, list) in KfCompanionKeys.Parse(PackXml.Parse(packs.Read(ModelBuilder.ModelArchive, xmlEntry))))
-                    keys.TryAdd(name, list);
-            }
+            // FirstChild of each kf name (KfCompanionKeys.Parse, ms2animationservice.cpp:395); looked up by the
+            // library's lower-case keys, so a later name differing only by case adds nothing
+            if (KfCompanionKeys.Load(packs, ModelBuilder.ModelArchive, xmlEntry) is { } named)
+                foreach (var (name, list) in named) keys.TryAdd(name, list);
             return pd.Bodies[bodyDir] = new BodyData(kfm, ids, keys);
         }
     }

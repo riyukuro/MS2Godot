@@ -196,7 +196,7 @@ public sealed partial class NpcLayer
         set.Companion = companion;
         if (companion == null)
         {
-            try { if (packs.Exists(NpcArchive, x)) set.Companion = KfCompanionKeys.Parse(Ms2.Formats.Text.PackXml.Parse(packs.Read(NpcArchive, x))); }
+            try { set.Companion = KfCompanionKeys.Load(packs, NpcArchive, x); }
             catch (Exception ex) { set.Warnings.Add($"npc keys {x}: {ex.Message}"); }
         }
         foreach (var seq in kfm.Sequences)
