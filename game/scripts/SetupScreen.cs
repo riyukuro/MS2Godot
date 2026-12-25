@@ -31,6 +31,10 @@ public partial class SetupScreen : Control
     System.Threading.Tasks.Task<Ms2.UiGen.UiGenerator.Result> uiBuild;
     volatile string uiPhase = "Checking the UI code";
     string shownPhase;
+    const string BuildingText = "Building the UI from your client's movies (first launch with this client)...";
+    // the texts of the client's files, read by the build's thread: the status lines are English until they are there
+    volatile System.Collections.Generic.Dictionary<string, string> uiWords;
+    System.Collections.Generic.Dictionary<string, string> shownWords;
     double uiFrac;
 
     public override void _Ready()
@@ -242,31 +246,28 @@ public partial class SetupScreen : Control
     {
         var data = Settings.DataDir;
         var nif = Settings.NifXml;
-        var navDir = ProjectSettings.GlobalizePath("user://navmesh");
         var servers = new UiCode.ServerFolders(ProjectSettings.GlobalizePath("user://" + Ms2.Ui.Launch.ServerList.DefaultFileName), Settings.CommonDataDir);
         if (backdrop == null)
         {
             backdrop = new StartupBackdrop(showProgress: true);
             AddChild(backdrop);
         }
-        backdrop.ShowProgress("Building the UI from your client's movies (first launch with this client)...", indeterminate: false);
+        backdrop.ShowProgress(BuildingText, indeterminate: false);
         shownPhase = null;
+        uiWords = shownWords = null;
         Ms2.Formats.Pack.PackSet packs = null;
-        DataCache.QuestConfig quests = null;
-        // the archives' index files (2 MB) decide the entry lists a session reads: hashed again at every setup, so a changed
-        // index never opens with an old list (the archives themselves are hashed again before a build reads them)
-        try { foreach (var a in Ms2.Formats.Pack.PackIndex.Archives(data)) UiCode.Stamps.Hash(System.IO.Path.Combine(data, a + ".m2h"), reread: true); }
-        catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { GD.PushWarning("table cache: " + e.Message); }
-        try { packs = Ms2.Formats.Pack.PackSet.Shared(data); quests = DataCache.QuestConfig.Current(packs); }
-        catch (System.Exception e) { GD.PushWarning("table cache: " + e.Message); }
+        try { packs = Ms2.Formats.Pack.PackSet.Shared(data); DataCache.ReadTables(packs, GameOptions.StringLanguage); }
+        catch (System.Exception e) { GD.PushWarning("client files: " + e.Message); }
         backdrop.SetTipPacks(packs);
         // the worker makes no engine call: the per-install folder and the build folders are read here, its log lines go
         // through EngineCalls
         _ = UiCode.RootPath;
         _ = Precompiled.AssemblyDirs();
+        string language = GameOptions.StringLanguage;
         uiBuild = System.Threading.Tasks.Task.Run(() =>
         {
             void progress(string phase, double f) { uiPhase = phase; uiFrac = f; }
+            if (packs != null) uiWords = Ui.UiAssets.StringTable(packs, language);   // read here once for the whole UI, the status lines first
             Ms2.Formats.Cache.CacheStore.CheckBodies = setup || !UiCode.Built(data);
             try
             {
@@ -277,24 +278,16 @@ public partial class SetupScreen : Control
             // its machine code, compiled ahead of time for this machine, so no dialog's first open waits for the JIT
             if (UiCode.Built(data))
             {
-                uiPhase = "Compiling the UI code for this machine";
+                progress("Compiling the UI code for this machine", -1);
                 double? s = Precompiled.Compile(UiCode.DllPath(data));
                 if (s >= 0) EngineCalls.Print($"UI code precompiled in {s:F1} s");
             }
-            // the client tables the UI reads, parsed once per install (after the code: a new code key starts a new folder)
-            uiPhase = "Building the UI tables";
-            try
-            {
-                double s = UiCode.BuildTables(data);
-                if (s >= 0) EngineCalls.Print($"UI tables built: additional effects in {s:F1} s");
-            }
-            catch (System.Exception e) { EngineCalls.Warn("UI tables build failed: " + e.Message); }
-            // the client's tables the field and HUD read, once per install (UiCode.Prune keeps them with their client)
+            // the UI's layouts, fonts and images, once per install (UiCode.Prune keeps them with their client)
             if (packs != null)
                 try
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
-                    var built = DataCache.Build(packs, quests, progress);
+                    var built = DataCache.Build(packs, progress);
                     if (built.Count > 0) { EngineCalls.Print($"table cache built: {string.Join(", ", built)} in {sw.Elapsed.TotalSeconds:F1} s"); if (r == null) UiCode.Prune(data, servers); }
                     else if (Ui.PerfLog.On) EngineCalls.Print($"table cache: all current, checked in {sw.Elapsed.TotalMilliseconds:F0} ms");
                 }
@@ -302,18 +295,6 @@ public partial class SetupScreen : Control
             // what earlier versions baked of the npcs' and players' animation, and their list of the lamps
             try { if (Ms2.Formats.Cache.OldBakes.Remove(UiCode.RootPath) is > 0 and var n) EngineCalls.Print($"old animation and lamp files removed: {n}"); }
             catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { EngineCalls.Warn("old animation and lamp files: " + e.Message); }
-            // the start field's navmesh, once per install (NavConfig.Version): else the first session builds it while it plays
-            if (packs != null)
-                try
-                {
-                    uiPhase = "Building the start field's navigation";
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
-                    long b0 = System.GC.GetTotalAllocatedBytes();
-                    double s = NavDebug.BuildStart(packs, nif, navDir);
-                    if (s >= 0) EngineCalls.Print($"navmesh {Field.StartField} built in {s:F1} s");
-                    else if (Ui.PerfLog.On) EngineCalls.Print($"navmesh {Field.StartField}: current, checked in {sw.Elapsed.TotalMilliseconds:F1} ms, {(System.GC.GetTotalAllocatedBytes() - b0) >> 10} KB allocated");
-                }
-                catch (System.Exception e) { EngineCalls.Warn("navmesh build failed: " + e.GetBaseException().Message); }
             try { UiCode.NoteUse(data, servers); }
             catch (System.Exception e) { EngineCalls.Warn("per-install files: the folder's use is not noted: " + e.GetType().Name); }
             return r;
@@ -330,10 +311,12 @@ public partial class SetupScreen : Control
         {
             backdrop.SetProgress(uiFrac);
             string phase = uiPhase;
-            if (!ReferenceEquals(phase, shownPhase))
+            var words = uiWords;
+            if (!ReferenceEquals(phase, shownPhase) || !ReferenceEquals(words, shownWords))
             {
                 shownPhase = phase;
-                backdrop.SetPhase(phase + "...");
+                shownWords = words;
+                backdrop.SetPhase(phase == null ? Ms2.Formats.World.SetupTexts.Shown(BuildingText, words) : Ms2.Formats.World.SetupTexts.Shown(phase, words) + "...");
             }
             return;
         }
