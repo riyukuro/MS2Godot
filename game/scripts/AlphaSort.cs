@@ -65,10 +65,11 @@ public static class AlphaSort
     }
 
     // the custom box when one is set: an own composite's shared box
-    static Vector3 BoxCenter(GeometryInstance3D node)
+    internal static Vector3 BoxCenter(GeometryInstance3D node)
     {
         var custom = node.CustomAabb;
-        return (custom.Size != Vector3.Zero ? custom : node.GetAabb()).GetCenter();
+        if (custom.Size != Vector3.Zero) return custom.GetCenter();
+        return (node is MultiMeshInstance3D { Multimesh: { } mm } ? InstanceRows.Box(mm) : node.GetAabb()).GetCenter();
     }
 
     /// <summary>The entry of a draw that stands for part of <paramref name="of"/>'s from now on, at the same place (the copies of a

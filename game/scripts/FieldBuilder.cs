@@ -1986,8 +1986,8 @@ public sealed partial class FieldBuilder
             // blended mesh, they share one box, so every shell sorts at the same centre, just behind every colour
             if (ownBlended.Count > 1)
             {
-                var box = ownBlended[0].GetAabb();
-                foreach (var b in ownBlended) box = box.Merge(b.GetAabb());
+                var box = InstanceRows.Box(ownBlended[0]);
+                foreach (var b in ownBlended) box = box.Merge(InstanceRows.Box(b));
                 foreach (var b in ownBlended) b.CustomAabb = box;
             }
             int placed = ents.Count;                    // the group's entities are placed (a reactable or taxi twin is not one)
