@@ -24,7 +24,7 @@ public sealed record ItemDropEntry(int ItemId, int Count, int Rank, int Enchant,
 /// <para>The GMS2 data has no individualItemDrop_Final.xml: it writes one flat &lt;individualDropBox individualDropBoxID
 /// dropGroup item item2 minCount maxCount enchantLevel showTooltip smartDropRate isApplySmartGenderDrop PackageUIShowGrade&gt;
 /// per item over eleven table/individualitemdrop*.xml files, each from the region folder (table/na/) when it holds the file.
-/// <see cref="Gms2Boxes"/> reads them as the same boxes: the rows of a box and dropGroup are one group, in the order they
+/// <see cref="AddGms2Row"/> reads them as the same boxes: the rows of a box and dropGroup are one group, in the order they
 /// come, the groups in ascending dropGroup, a group's flags from its first row (isApplySmartGenderDrop is written True/TRUE/0), and PackageUIShowGrade into
 /// Rank (GMS2 IndividualDropBox row loader @0x140272db0 -> +0x28 @0x140272e05, emitted by GetBoxItems/GetUniqueBoxItems
 /// @0x1402762c4).</para>
@@ -54,9 +54,13 @@ public sealed class IndividualDropTable
         public readonly List<(string Entry, byte[] Kept)> Files = new();
         /// <summary>The boxes in the order the files name them, each with its first and its last piece.</summary>
         public readonly Dictionary<int, (int First, int Last)> Boxes = new();
-        /// <summary>Rows of one box that follow each other in a file; Next is the box's next piece, 0 at the last.</summary>
-        public readonly List<(int File, int Start, int Length, int Next)> Pieces = new();
+        /// <summary>The first <see cref="Count"/>: rows of one box that follow each other in a file; Next is the box's next piece, 0 at the
+        /// last. An array: a pass writes here at every row, and the game's first seconds run a List of such a type as unoptimized code.</summary>
+        public Piece[] Pieces = new Piece[1024];
+        public int Count;
     }
+
+    struct Piece { public int Box, File, Start, Length, Next; }
 
     const string KmsFile = "table/individualitemdrop_final.xml";
 
@@ -114,29 +118,26 @@ public sealed class IndividualDropTable
     bool Add(Places found, TableXml.Node row, int start, int length, bool follows)
     {
         if (!row.Is(found.Gms2 ? "individualDropBox" : "dropBox") || !FeatureElements.IsAvailable(packs, row)) return false;
-        int file = found.Files.Count, next = found.Pieces.Count;
+        int next = found.Count, box = Int(row, found.Gms2 ? "individualDropBoxID" : "dropBoxID");
         if (!found.Gms2)
         {
             if (!HasItem(row)) return false;
-            found.Boxes[Int(row, "dropBoxID")] = (next, next);      // the last box of an id counts
+            found.Boxes[box] = (next, next);      // the last box of an id counts
         }
+        else if (follows && found.Pieces[next - 1].Box == box)
+        {
+            ref var end = ref found.Pieces[next - 1];
+            end.Length = start + length - end.Start;
+            return true;
+        }
+        else if (!found.Boxes.TryGetValue(box, out var at)) found.Boxes[box] = (next, next);
         else
         {
-            int box = Int(row, "individualDropBoxID");
-            if (!found.Boxes.TryGetValue(box, out var at)) found.Boxes[box] = (next, next);
-            else
-            {
-                var end = found.Pieces[at.Last];
-                if (follows && at.Last == next - 1)
-                {
-                    found.Pieces[at.Last] = end with { Length = start + length - end.Start };
-                    return true;
-                }
-                found.Pieces[at.Last] = end with { Next = next };
-                found.Boxes[box] = (at.First, next);
-            }
+            found.Pieces[at.Last].Next = next;
+            found.Boxes[box] = (at.First, next);
         }
-        found.Pieces.Add((file, start, length, 0));
+        if (next == found.Pieces.Length) Array.Resize(ref found.Pieces, next * 2);
+        found.Pieces[found.Count++] = new Piece { Box = box, File = found.Files.Count, Start = start, Length = length };
         return true;
     }
 
