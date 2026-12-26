@@ -97,6 +97,16 @@ public partial class RenderWaitsCheck : Node
         got = Names(s);
         Expect(got == "other", $"the list after the code was set again: {got}");
         Expect(Names(new Shader()) == "", "a shader with no code has no list");
+        // a copy made in play for a posed or a moving-texture body asks its source's names, which the load has built
+        foreach (var (form, mark) in new (string, Action<Shader>)[] { ("posed", ModelBuilder.WantBakedForm), ("moving texture", ModelBuilder.WantSeqUvForm) })
+        {
+            var from = ModelBuilder.CharacterShaderOf("cull_back", $"#define CHECK_{form.Length}\n");
+            mark(from);
+            ModelBuilder.WarmInstanceForms();
+            int built = MaterialCopy.ListsBuilt;
+            using var copy = MaterialCopy.Of(new ShaderMaterial { Shader = from });
+            Expect(MaterialCopy.ListsBuilt == built, $"the first {form} copy of a body builds no list after the load's warm-up");
+        }
         // what the names of the characters' shader cost where they are first asked (MaterialCopy keeps them): a time, no check
         for (int i = 0; i < 3; i++)
         {

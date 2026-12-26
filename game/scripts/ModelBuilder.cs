@@ -2079,7 +2079,7 @@ public sealed class ModelBuilder
 
     static Shader CharacterShaderOf((string Modes, string Defines) form) => CharacterShaderOf(form.Modes, form.Defines);
 
-    static Shader CharacterShaderOf(string modes, string defines)
+    internal static Shader CharacterShaderOf(string modes, string defines)
     {
         characterShader ??= DrawTables.Form(GD.Load<Shader>("res://shaders/character_lit.gdshader"));
         if (modes == "cull_back" && defines.Length == 0) return characterShader;
@@ -2244,7 +2244,7 @@ public sealed class ModelBuilder
     /// the next <see cref="WarmInstanceForms"/>.</summary>
     static void WantInstanceForm(Shader form)
     {
-        if (form != null && instanceWanted.Add(form)) instancePending.Add(form);
+        if (form != null && instanceWanted.Add(form)) { instancePending.Add(form); namesPending.Add(form); }
     }
 
     /// <summary>
@@ -2264,9 +2264,12 @@ public sealed class ModelBuilder
             var form = InstanceForm(instancePending[i]);
             if (form == null || !instanceMade.Add(form)) continue;
             instanceWarm.Add(new ShaderMaterial { Shader = form });
+            MaterialCopy.UniformNames(form);
             made++;
         }
         instancePending.Clear();
+        foreach (var form in namesPending) MaterialCopy.UniformNames(form);
+        namesPending.Clear();
         // the BAKED_SKIN forms of the npc bodies built on the posed route or waiting for their model (also instance forms)
         for (int i = 0; i < bakedPending.Count; i++)
         {
@@ -2307,6 +2310,9 @@ public sealed class ModelBuilder
         return made;
     }
 
+    // the forms a copy is made from in play before it takes its instance, posed or SEQ_UV form: the copy asks this form's uniform
+    // names (MaterialCopy.Of), not the other's, and the first ask builds the list
+    static readonly HashSet<Shader> namesPending = new();
     static readonly List<Shader> bakedPending = new();
     static readonly List<Shader> glowFadePending = new();
 
@@ -2322,6 +2328,7 @@ public sealed class ModelBuilder
     internal static void WantSeqUvForm(Shader form)
     {
         var su = SeqUvForm(form);
+        if (su != null) namesPending.Add(form);
         if (su != null && !instanceMade.Contains(su) && !seqUvPending.Contains(su)) seqUvPending.Add(su);
     }
 
@@ -2331,6 +2338,7 @@ public sealed class ModelBuilder
     internal static void WantBakedForm(Shader form)
     {
         var baked = BakedForm(form);
+        if (baked != null) namesPending.Add(form);
         if (baked != null && !instanceMade.Contains(baked) && !bakedPending.Contains(baked)) bakedPending.Add(baked);
     }
 
