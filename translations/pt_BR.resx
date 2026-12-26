@@ -756,6 +756,12 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>Espaço rápido</value>
   </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>Detalhes</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>Favoritos</value>
+  </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>Prévia</value>
   </data>

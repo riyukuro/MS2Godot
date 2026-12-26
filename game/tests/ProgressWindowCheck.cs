@@ -81,6 +81,12 @@ public partial class ProgressDriver : Node
         "package" => new PackageCase(),
         "dictionary" => new DictionaryCase(),
         "fishing" => new FishingCase(),
+        "emotes" => new EmotesAloneCase(),
+        "couple" => new EmotesForTwoCase(),
+        "emoticon" => new EmoticonCase(),
+        "symbol" => new SymbolCase(),
+        "superchat" => new SuperChatCase(),
+        "chattab" => new ChatTabCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -95,7 +101,7 @@ public partial class ProgressDriver : Node
 
     public async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     public async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
-    public T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)?.GetValue(Hud) as T;
+    public T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private | BindingFlags.Static)?.GetValue(Hud) as T;
     public void Set(string name, object value) => typeof(HudScene).GetField(name, Private | BindingFlags.Static)!.SetValue(Hud, value);
     public object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
 
@@ -131,7 +137,12 @@ public partial class ProgressDriver : Node
         if (!press) return;
         Button(true); await Frames(2); Button(false); await Frames(2);
     }
-    public Task Aside() => Move(GetViewport().GetVisibleRect().End - Vector2.One);
+    public Task Aside()
+    {
+        var end = GetViewport().GetVisibleRect().End;
+        // beside a phone's panel, which stands over the experience bar and its tooltip
+        return Move(Page != null ? new Vector2(1, end.Y * 0.3f) : end - Vector2.One);
+    }
 
     /// <summary>The mouse goes to a place of the window.</summary>
     public async Task<bool> Over(int part, int index = 0)

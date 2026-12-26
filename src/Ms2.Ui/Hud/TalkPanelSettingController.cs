@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// the client saves it (<see cref="MessengerController.SaveTransform"/>). Closing a mode 2 dialog that never applied removes
 /// the new tab again (vfunc_69 / OnCloseDialog).
 /// </summary>
-public sealed class TalkPanelSettingController : UiController
+public sealed partial class TalkPanelSettingController : UiController
 {
     public const int UiId = 0x4e62;
     /// <summary>The DIK code of Return (vfunc_13).</summary>
@@ -20,7 +20,7 @@ public sealed class TalkPanelSettingController : UiController
     public override string Movie => "uitalkpanelsettingdialog";
     protected override bool TweenEnabled => true;   // UITalkPanelSettingDialog ctor: SetTweenEnabled(1) (uitalkpanelsettingdialog.cpp:75)
     protected override string EntityMethod => "";
-    public override AsObject FindEntity() => FindByClass("scaleform.ms2.controls.dialog.TalkPanelSettingDialog");
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : FindByClass("scaleform.ms2.controls.dialog.TalkPanelSettingDialog");
     public override string TypeName => "TalkPanelSettingDialog";
     /// <summary>FUN_1422dc3b0(1) in the ctor: the dialog takes keys while its tab name field has the focus.</summary>
     public override bool KeysWhileTextFocused => true;
@@ -74,9 +74,16 @@ public sealed class TalkPanelSettingController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null)
+        {
+            applied = appliedBefore;
+            if (Window?.CurrentTab is { } shown) ShowNative(shown);
+            Browser?.SetWindowsActive(false);
+            return;
+        }
         root = Host.Child("m_settingMenu") as AsObject;
         if (root == null) { Host.RT.NoteMissing("talk panel setting dialog: m_settingMenu"); return; }
-        applied = false;
+        applied = appliedBefore;
         var tab = Window?.CurrentTab;
         if (tab != null)
         {
@@ -110,7 +117,12 @@ public sealed class TalkPanelSettingController : UiController
     /// Apply (on PC the platform request vfunc_37 answers 1 at once). Return is always taken.</summary>
     public bool EnterKey()
     {
-        if (IsClosed || root == null) return false;
+        if (IsClosed || root == null && Native == null) return false;
+        if (Native != null)
+        {
+            if (Native.Line is { Focused: true } line && Apply(TabName()) == 1) line.Focus(false);
+            return true;
+        }
         if (Host.Child("m_tab", root) is AsObject input && Rt.ToNumber(Host.Get(input, "focused")) != 0 && Apply(TabName()) == 1)
         {
             if (Host.Child("m_apply") is AsObject apply) Host.Set(apply, "displayFocus", true);   // ASUIComponent::SetDisplayFocus(1) (asuicomponent.cpp:139)
@@ -143,7 +155,7 @@ public sealed class TalkPanelSettingController : UiController
 
     /// <summary>GetTabName (@0x141b23550, :259): the name field's text, "" without it.</summary>
     public string TabName() =>
-        root != null && Host.Child("m_tab", root) is AsObject input ? Rt.ToString(Host.Get(input, "text")) ?? "" : "";
+        Native != null ? Native.Name : root != null && Host.Child("m_tab", root) is AsObject input ? Rt.ToString(Host.Get(input, "text")) ?? "" : "";
 
     /// <summary>EventInitialize (@0x141b23650, :267): the defaults on the panel, and the screen settings shared again at their
     /// defaults (17 / 50 / shown).</summary>
@@ -199,22 +211,20 @@ public sealed class TalkPanelSettingController : UiController
     }
 
     /// <summary>The switch check boxes of the panel, in the client's read order (FUN_141b23ab0 :333 / FUN_141b24ee0 :388):
-    /// the movie child, the setting's element and key, and the feature it needs (0 = none).</summary>
-    static readonly (string Child, string Element, string Key, int Feature)[] Switches =
+    /// the movie child, the own window's switch, the setting's element and key, and the feature it needs (0 = none).</summary>
+    static readonly (string Child, ChatSwitch Switch, string Element, string Key, int Feature)[] Switches =
     {
-        ("m_subjectAll", "Subject", "all", 0), ("m_super", "Subject", "super", 0), ("m_world", "Subject", "world", 0),
-        ("m_channel", "Subject", "channel", 0), ("m_social", "Subject", "social", 0), ("m_party", "Subject", "party", 0),
-        ("m_guild", "Subject", "guild", 0), ("m_whisper", "Subject", "whisper", 0),
-        ("m_club", "Subject", "club", PanelSetting.ClubFeature), ("m_partyInvite", "Subject", "partyInvite", 0),
-        ("m_dungeonHelp", "Subject", "dungeonHelp", PanelSetting.DungeonHelpFeature),
-        ("m_requireAll", "Require", "all", 0), ("m_meso", "Require", "meso", 0), ("m_merat", "Require", "merat", 0),
-        ("m_token", "Require", "token", 0), ("m_exp", "Require", "experience", 0), ("m_item", "Require", "item", 0),
-        ("m_auth", "Require", "auth", 0),
-        ("m_noticeAll", "Notice", "all", 0), ("m_user", "Notice", "user", 0), ("m_trade", "Notice", "trade", 0),
-        ("m_community", "Notice", "community", 0), ("m_noticeFriend", "Notice", "friend", 0),
-        ("m_noticeGuild", "Notice", "guild", 0), ("m_noticeParty", "Notice", "party", 0), ("m_noticeClub", "Notice", "club", 0),
-        ("m_noticeMentoring", "Notice", "mentoring", 0), ("m_noticeEtc", "Notice", "etc", 0),
-        ("m_systemAll", "System", "all", 0), ("m_event", "System", "event", 0), ("m_notice", "System", "notice", 0),
+        ("m_subjectAll", ChatSwitch.TalkAll, "Subject", "all", 0), ("m_super", ChatSwitch.SuperWorld, "Subject", "super", 0), ("m_world", ChatSwitch.World, "Subject", "world", 0),
+        ("m_channel", ChatSwitch.Channel, "Subject", "channel", 0), ("m_social", ChatSwitch.Social, "Subject", "social", 0), ("m_party", ChatSwitch.Party, "Subject", "party", 0),
+        ("m_guild", ChatSwitch.Guild, "Subject", "guild", 0), ("m_whisper", ChatSwitch.Whisper, "Subject", "whisper", 0), ("m_club", ChatSwitch.Club, "Subject", "club", PanelSetting.ClubFeature),
+        ("m_partyInvite", ChatSwitch.PartyInvite, "Subject", "partyInvite", 0), ("m_dungeonHelp", ChatSwitch.DungeonHelp, "Subject", "dungeonHelp", PanelSetting.DungeonHelpFeature), ("m_requireAll", ChatSwitch.GainAll, "Require", "all", 0),
+        ("m_meso", ChatSwitch.Meso, "Require", "meso", 0), ("m_merat", ChatSwitch.Merat, "Require", "merat", 0), ("m_token", ChatSwitch.Token, "Require", "token", 0),
+        ("m_exp", ChatSwitch.Experience, "Require", "experience", 0), ("m_item", ChatSwitch.Item, "Require", "item", 0), ("m_auth", ChatSwitch.Honor, "Require", "auth", 0),
+        ("m_noticeAll", ChatSwitch.NewsAll, "Notice", "all", 0), ("m_user", ChatSwitch.User, "Notice", "user", 0), ("m_trade", ChatSwitch.Trade, "Notice", "trade", 0),
+        ("m_community", ChatSwitch.Community, "Notice", "community", 0), ("m_noticeFriend", ChatSwitch.FriendNews, "Notice", "friend", 0), ("m_noticeGuild", ChatSwitch.GuildNews, "Notice", "guild", 0),
+        ("m_noticeParty", ChatSwitch.PartyNews, "Notice", "party", 0), ("m_noticeClub", ChatSwitch.ClubNews, "Notice", "club", 0), ("m_noticeMentoring", ChatSwitch.MentorNews, "Notice", "mentoring", 0),
+        ("m_noticeEtc", ChatSwitch.OtherNews, "Notice", "etc", 0), ("m_systemAll", ChatSwitch.SystemAll, "System", "all", 0), ("m_event", ChatSwitch.SystemEvent, "System", "event", 0),
+        ("m_notice", ChatSwitch.SystemNotice, "System", "notice", 0),
     };
 
     bool FeatureOn(int feature) => feature == 0 || Model.IsFeatureEnabled(feature);
@@ -224,6 +234,7 @@ public sealed class TalkPanelSettingController : UiController
     /// it, and the club / dungeon help switches only with their features).</summary>
     public void ReadPanel(PanelSetting panel)
     {
+        if (Native != null) { ReadNative(panel); return; }
         if (root == null) return;
         if (Browser != null && Host.Child("m_entire", root) is AsObject entire) Browser.Global = Selected(entire);
         if (Host.Child("m_sliderTransparent", root) is AsObject alpha)
@@ -244,7 +255,7 @@ public sealed class TalkPanelSettingController : UiController
             panel.Screen.ShowDamage = v;
             if (Browser != null) Browser.GlobalScreen.ShowDamage = v;
         }
-        foreach (var (child, element, key, feature) in Switches)
+        foreach (var (child, _, element, key, feature) in Switches)
         {
             if (!FeatureOn(feature)) continue;
             if (Host.Child(child, root) is AsObject box) panel.Set(element, key, Selected(box) ? 1 : 0);
@@ -257,6 +268,7 @@ public sealed class TalkPanelSettingController : UiController
     /// without their features. Apply starts disabled and the movie aligns its boxes (alignCheckBox).</summary>
     public void ShowPanel(PanelSetting panel)
     {
+        if (Native != null) { ShowNative(panel); return; }
         if (root == null) return;
         var screen = Browser != null ? Browser.ScreenOf(panel) : panel.Screen;
         Host.Set(Host.Child("m_entire", root), "selected", Browser?.Global ?? false);
@@ -269,7 +281,7 @@ public sealed class TalkPanelSettingController : UiController
         }
         Host.Set(Host.Child("m_damageShow", root), "selected", screen.ShowDamage != 0);
         Host.Set(Host.Child("m_damageHide", root), "selected", screen.ShowDamage == 0);
-        foreach (var (child, element, key, feature) in Switches)
+        foreach (var (child, _, element, key, feature) in Switches)
         {
             var box = Host.Child(child, root);
             if (!FeatureOn(feature)) { Host.SetVisible(box, false); continue; }

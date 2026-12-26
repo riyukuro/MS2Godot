@@ -756,6 +756,12 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>Raccourci</value>
   </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>Détails</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>Favoris</value>
+  </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>Aperçu</value>
   </data>

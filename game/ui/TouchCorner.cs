@@ -6,12 +6,12 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// Port extension, not in the client: what the compact touch controls draw themselves besides the buttons (HudScene.TouchCompact):
-/// the menu's one icon with its mark, and the three lines of help. Both use the pictures and the text formats of the player's own
+/// the menu's one icon with its mark, the emotes' entry beside the menu's own, and the three lines of help. Both use the pictures and the text formats of the player's own
 /// movie files. Each is a canvas item of its own that is drawn only when it changes.
 /// </summary>
 public sealed partial class TouchCorner : Node2D
 {
-    const string MenuMovie = "uigamemenudialog", Entry = "UIGameMenuDialog_menu", Icon = "commonresource", IconName = "export_common_menu_",
+    const string MenuMovie = "uigamemenudialog", EntryName = "UIGameMenuDialog_menu", Icon = "commonresource", IconName = "export_common_menu_",
         MarkEntry = "UIGameMenuDialog_dropdown_menu", TipMovie = "component_v1", Tip = "export_common_tooltip_tooltipText";
     /// <summary>A text field's own corner: two units outside the text's.</summary>
     static readonly Vector2 FieldStart = new(-2f, -2f);
@@ -21,8 +21,9 @@ public sealed partial class TouchCorner : Node2D
     readonly UiAssets assets;
     readonly NativeArt art;
     readonly TextPainter text;
-    readonly TouchPaint menu, help;
-    readonly List<Texture2D> menuPages = new(), helpPages = new();
+    readonly Entry menu, emotes;
+    readonly TouchPaint help;
+    readonly List<Texture2D> helpPages = new();
     /// <summary>The mark in data whose entries have no red circle: its size in the entry's units and its colour, those of the circle.</summary>
     const float DotSize = 21f;
     static readonly Color DotRed = new(0xed1c24ff);
@@ -31,10 +32,7 @@ public sealed partial class TouchCorner : Node2D
     readonly NativeSkin mark;
     readonly Rect2 captionBox;
     readonly PaintStyle caption;
-    NativeSkin icon, panel;
-    string layer, words;
-    Vector2 button;
-    bool wantsLook;
+    NativeSkin panel;
     PaintStyle helpStyle;
     string[] lines;
     Rect2 box;
@@ -55,43 +53,70 @@ public sealed partial class TouchCorner : Node2D
             if (p.Name == "m_notifyCount" && art.Bake(MenuMovie, MarkEntry + "/" + p.Name + "/bg") is { } badge)
                 markBox = new Rect2(p.Xf.Origin + badge.Rect.GetCenter() - new Vector2(DotSize, DotSize) / 2f, new Vector2(DotSize, DotSize));
         }
-        if (art.Bake(MenuMovie, Entry) is { } entry)
+        if (art.Bake(MenuMovie, EntryName) is { } entry)
             foreach (var t in entry.Texts)
                 if (t.Name == "tag") (captionBox, caption) = (t.Rect, new PaintStyle(t.Def, t.Filters));
-        AddChild(menu = new TouchPaint("Menu", DrawMenu) { Visible = false });
+        AddChild((menu = new Entry(this, "Menu")).Item);
+        AddChild((emotes = new Entry(this, "Emotes")).Item);
         AddChild(help = new TouchPaint("Help", DrawHelp) { Visible = false });
     }
 
     /// <summary>The menu's icon: the picture <paramref name="layerName"/> of the menu's own entries and the words under it.</summary>
     /// <param name="at">Where an entry's origin is, in window pixels, <paramref name="scale"/> pixels to its unit.</param>
     /// <param name="buttonAt">The picture's place in the entry.</param>
-    public void ShowMenu(Vector2 at, float scale, Vector2 buttonAt, string layerName, string caption, bool sign)
-    {
-        if (layer != layerName) icon = string.IsNullOrEmpty(layerName) ? null : art.Bake(Icon, IconName + layerName);
-        bool same = menu.Visible && menu.Position == at && menu.Scale.X == scale && button == buttonAt && layer == layerName && words == caption && wantsLook == sign;
-        if (same) return;
-        (menu.Position, menu.Scale, menu.Visible) = (at, new Vector2(scale, scale), true);
-        (button, layer, words, wantsLook) = (buttonAt, layerName, caption, sign);
-        menu.QueueRedraw();
-    }
+    public void ShowMenu(Vector2 at, float scale, Vector2 buttonAt, string layerName, string caption, bool sign) =>
+        menu.Show(at, scale, buttonAt, layerName, caption, sign);
+
+    /// <summary>The emotes' entry, drawn as the menu's own are.</summary>
+    public void ShowEmotes(Vector2 at, float scale, Vector2 buttonAt, string caption) => emotes.Show(at, scale, buttonAt, "coupledance", caption, false);
 
     /// <summary>The mark's place on the menu's icon, in the entry's units; empty when the data's entries have no place for one.</summary>
-    internal Rect2 MarkBox => markBox.Size == default ? default : new Rect2(button + markBox.Position, markBox.Size);
+    internal Rect2 MarkBox => MarkOn(menu.Button);
+    Rect2 MarkOn(Vector2 button) => markBox.Size == default ? default : new Rect2(button + markBox.Position, markBox.Size);
 
-    public void HideMenu() { if (menu.Visible) menu.Visible = false; }
+    public void HideMenu() => menu.Hide();
+    public void HideEmotes() => emotes.Hide();
 
-    void DrawMenu()
+    /// <summary>An icon with its words, as the entries of the menu have them.</summary>
+    sealed class Entry
     {
-        menuPages.Clear();
-        icon?.Draw(menu, new Rect2(button + icon.Origin, icon.Size), Colors.White);
-        text.Follow(menu);
-        // the entries' captions stand at the foot of their fields
-        float down = caption == null ? 0f : Mathf.Max(0f, captionBox.Size.Y - 4f - assets.LineRatios(caption.FontClass).Height * caption.Size);
-        if (caption != null) text.Draw(menu.GetCanvasItem(), caption, words, new Rect2(captionBox.Position + new Vector2(0f, down), captionBox.Size), FieldStart, Vector2.One, caption.Color, menuPages);
-        TextPainter.End();
-        if (!wantsLook) return;
-        if (mark != null) mark.Draw(menu, MarkBox, Colors.White);
-        else if (MarkBox is { Size.X: > 0f } dot) menu.DrawCircle(dot.GetCenter(), dot.Size.X / 2f, DotRed, antialiased: true);
+        public readonly TouchPaint Item;
+        public Vector2 Button { get; private set; }
+        readonly TouchCorner on;
+        readonly List<Texture2D> pages = new();
+        NativeSkin icon;
+        string layer, words;
+        bool wantsLook;
+
+        public Entry(TouchCorner on, string name) => (this.on, Item) = (on, new TouchPaint(name, Draw) { Visible = false });
+
+        public void Hide() { if (Item.Visible) Item.Visible = false; }
+
+        public void Show(Vector2 at, float scale, Vector2 buttonAt, string layerName, string caption, bool sign)
+        {
+            if (layer != layerName) icon = string.IsNullOrEmpty(layerName) ? null : on.art.Bake(Icon, IconName + layerName);
+            bool same = Item.Visible && Item.Position == at && Item.Scale.X == scale && Button == buttonAt && layer == layerName && words == caption && wantsLook == sign;
+            if (same) return;
+            (Item.Position, Item.Scale, Item.Visible) = (at, new Vector2(scale, scale), true);
+            (Button, layer, words, wantsLook) = (buttonAt, layerName, caption, sign);
+            Item.QueueRedraw();
+        }
+
+        void Draw()
+        {
+            pages.Clear();
+            icon?.Draw(Item, new Rect2(Button + icon.Origin, icon.Size), Colors.White);
+            var (text, caption, box) = (on.text, on.caption, on.captionBox);
+            text.Follow(Item);
+            // the entries' captions stand at the foot of their fields
+            float down = caption == null ? 0f : Mathf.Max(0f, box.Size.Y - 4f - on.assets.LineRatios(caption.FontClass).Height * caption.Size);
+            if (caption != null) text.Draw(Item.GetCanvasItem(), caption, words, new Rect2(box.Position + new Vector2(0f, down), box.Size), FieldStart, Vector2.One, caption.Color, pages);
+            TextPainter.End();
+            if (!wantsLook) return;
+            var at = on.MarkOn(Button);
+            if (on.mark != null) on.mark.Draw(Item, at, Colors.White);
+            else if (at.Size.X > 0f) Item.DrawCircle(at.GetCenter(), at.Size.X / 2f, DotRed, antialiased: true);
+        }
     }
 
     /// <summary>The size of the help's box round <paramref name="said"/>, in window pixels; none when its panel is not in the data.</summary>

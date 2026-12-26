@@ -77,6 +77,12 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, AdventureLevelCanvas.Movie, AdventureLevelCanvas.Ask, typeof(AdventureLevelCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CharacterAbilityCanvas.Movie, CharacterAbilityCanvas.Ask, typeof(CharacterAbilityCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, MasteryCanvas.Movie, MasteryCanvas.Ask, typeof(MasteryCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, EmoteCanvas.Movie, EmoteCanvas.AskAlone, typeof(EmoteCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, EmoteCanvas.CoupleMovie, EmoteCanvas.AskTwo, typeof(EmoteCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, EmoticonCanvas.Movie, EmoticonCanvas.Ask, typeof(EmoticonCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, NametagSymbolCanvas.Movie, NametagSymbolCanvas.Ask, typeof(NametagSymbolCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, SuperChatCanvas.Movie, SuperChatCanvas.Ask, typeof(SuperChatCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, ChatTabCanvas.Movie, ChatTabCanvas.Ask, typeof(ChatTabCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -124,6 +130,12 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, DamageWordArt.Movie, DamageWordArt.Ask, typeof(DamageWordArt));
         Walk(set, assets, "uidamagefont_70400001", DamageFontArt.Ask, typeof(DamageFontArt));
         Walk(set, assets, ProfileSignArt.Movie, ProfileSignArt.Ask, typeof(ProfileSignArt));
+        Walk(set, assets, EmoticonSignArt.Movie, p =>
+        {
+            EmoticonSignArt.Ask(p);
+            foreach (string name in EmoticonSignArt.Names(new NativeArt(assets))) EmoticonSignArt.Of(p, name);
+        }, typeof(EmoticonSignArt));
+        foreach (int card in new[] { 0, 1, 2 }) Walk(set, assets, MicroGameRpsState.MovieOf(card).GetBaseName(), EmoticonCardArt.Ask, typeof(EmoticonCardArt));
         Walk(set, assets, EffectBalloonArt.Movie, EffectBalloonArt.Ask, typeof(EffectBalloonArt));
         Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));
         Walk(set, assets, EpSignArt.Movie, EpSignArt.Ask, typeof(EpSignArt));

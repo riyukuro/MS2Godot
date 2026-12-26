@@ -127,7 +127,7 @@ public partial class HudScene
     {
         ChatEmoticon();
         if (chatEmoticonMovie != null) { chatEmoticonMovie.Host.Unload(); chatEmoticonMovie.QueueFree(); chatEmoticonMovie = null; }
-        chatEmoticonMovie = new MovieDialog(assets, chatEmoticon, hudModel, ScreenMode.PixelSize(GetWindow()));
+        chatEmoticonMovie = NewEmoticonView();
         uiRoot.AddChild(chatEmoticonMovie);
     }
 }

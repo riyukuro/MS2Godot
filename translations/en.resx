@@ -1042,6 +1042,14 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Quick slot</value>
     <comment>Bag on a phone: button or menu row of a chosen item.</comment>
   </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Details</value>
+    <comment>Emotes on a phone: button; while it is on, a tap on an emote tells about it instead of doing it.</comment>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve" weblate-flags="max-length:22">
+    <value>Favorites</value>
+    <comment>Emotes and emoticons on a phone: button that shows only the player's favorites; in the window about one emote, the button that makes it a favorite.</comment>
+  </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve" weblate-flags="max-length:22">
     <value>Preview</value>
     <comment>Bag on a phone: button or menu row of a chosen item.</comment>

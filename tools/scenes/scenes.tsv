@@ -29,7 +29,7 @@ enchant_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OP
 board_window	-		--options-file @OPTS@ --window-ui=native --window limit ;; --options-file @OPTS@ --window-ui=classic --window limit ;; --options-file @OPTS@ --window-ui=native --window transfer ;; --options-file @OPTS@ --window-ui=classic --window transfer	420
 break_window	-		--options-file @OPTS@ --window-ui=native --window dismantle ;; --options-file @OPTS@ --window-ui=classic --window dismantle ;; --options-file @OPTS@ --window-ui=native --window donation ;; --options-file @OPTS@ --window-ui=classic --window donation	420
 merge_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	420
-progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=classic	600
+progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,emotes,couple,emoticon,symbol,superchat,chattab --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,emotes,couple,emoticon,symbol,superchat,chattab --window-ui=classic	1200
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 lapenshard_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
@@ -163,6 +163,7 @@ name_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 hp_bar_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 head_gauge_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 balloon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
+emoticon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 place_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 damage_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 overhead_cost	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg MS2_OVERHEAD_CASES=1,30	--window-ui=native	300

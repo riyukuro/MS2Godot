@@ -16,7 +16,7 @@ namespace Ms2.Ui.Hud;
 /// STILL-OPEN: FUN_14142a8b0 (the binding's name-changed notify) has no reader. onShiftRClick is
 /// <see cref="PreviewAction"/>. NotifyClearAchieve (FUN_14192c660) is <see cref="Refresh"/>, which the HUD calls on a trophy clear.
 /// </summary>
-public sealed class DynamicActionDialogController : UiController, IMessageBoxListener
+public sealed partial class DynamicActionDialogController : UiController, IMessageBoxListener
 {
     public override string Movie => "uidynamicaction";
     protected override bool TweenEnabled => true;   // UIDynamicActionDialog ctor: SetTweenEnabled(1) (uidynamicactiondialog.cpp:119)
@@ -197,6 +197,7 @@ public sealed class DynamicActionDialogController : UiController, IMessageBoxLis
         }
         PadEntriesToGrid(actions, IsGms2);
         FocusId = focus;
+        if (Native != null) { Native.SetEmotes(EmotesOf(actions), focus); return; }
         Host.Invoke("buildActions", actions);
         if (focus != 0) Host.Invoke("setFocusByEmotion", focus);
     }
@@ -314,7 +315,13 @@ public sealed class DynamicActionDialogController : UiController, IMessageBoxLis
 
     KeyTable Keys => Model.Keys;
 
-    void ClearBind() { boxUp = false; bindAction = 0; bindKey = 0; }
+    void ClearBind()
+    {
+        boxUp = false;
+        bindAction = 0;
+        bindKey = 0;
+        Native?.SetWaiting(0);
+    }
 
     /// <summary>onFocusIn (vfunc_28 @0x14192bed0, uidynamicactiondialog.cpp:319-331): m_178 is cleared and takes the action,
     /// m_184 keeps the action with the key it had (FindKeyByActionAndPriority(action, 0)), and that key is bound to
@@ -323,6 +330,7 @@ public sealed class DynamicActionDialogController : UiController, IMessageBoxLis
     {
         ClearBind();
         bindAction = action;
+        Native?.SetWaiting(action);
         int key = Keys.FindKeyByActionAndPriority(action, 0);
         prevKey = key;
         prevAction = action;
@@ -383,7 +391,7 @@ public sealed class DynamicActionDialogController : UiController, IMessageBoxLis
         else
         {
             Bind(prevKey, prevAction);
-            if (Host?.Child("m_list") is { } list) Host.Set(list, "selectedIndex", -1);        // SetSelectedIndex(-1)
+            if (Native == null && Host?.Child("m_list") is { } list) Host.Set(list, "selectedIndex", -1);        // SetSelectedIndex(-1)
         }
         ClearBind();
         return true;
@@ -406,6 +414,7 @@ public sealed class DynamicActionDialogController : UiController, IMessageBoxLis
     {
         if (Host?.Entity == null || IsClosed) return false;
         if (Model.TopLayer != Host.Id) return false;
+        if (Native != null) return Native.EnterSearch();
         if ((Host.Child("m_inputSearch") ?? Host.FindNamed("m_inputSearch")) is { } input && Rt.ToBoolean(Host.Get(input, "focused")))
         {
             SetSearchText(Rt.ToString(Host.Get(input, "text")) ?? "");

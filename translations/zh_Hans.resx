@@ -754,6 +754,12 @@
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>快捷栏</value>
   </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>详情</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>收藏</value>
+  </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>预览</value>
   </data>

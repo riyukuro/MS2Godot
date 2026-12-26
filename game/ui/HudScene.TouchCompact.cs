@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// Port extension, not in the client: the compact touch controls (option "Compact controls", by itself on a phone). The menu is one
-/// icon that opens the others, the portrait, the top row, the map's bar and the level-up icon; the map is small and a tap opens the
+/// icon that opens the others and the emotes, the portrait, the top row, the map's bar and the level-up icon; the map is small and a tap opens the
 /// large one; the buffs are five at most and a tap on the health globe shows all; the skills go faint outside a fight. One of the
 /// three is open at a time, and a tap into the world or a window that opens closes it. The movies that are put away run on
 /// (<see cref="MovieDialog.Folded"/>), and every part keeps its place while they are.
@@ -21,7 +21,7 @@ public partial class HudScene
     enum TouchOpen : byte { None, Menu, Map, Buffs }
 
     /// <summary>What a tap on the compact controls' own pieces does.</summary>
-    enum CompactSpot : byte { None, Menu, Map, Buffs, Help, BuildKeys, CameraKeys }
+    enum CompactSpot : byte { None, Menu, Map, Buffs, Emotes, Help, BuildKeys, CameraKeys }
 
     /// <summary>Stage units: the small map, its bar comes on top of its height with the menu.</summary>
     const float TouchMapW = 268f, TouchMapH = 180f, TouchMapBar = (float)NativeMinimap.PanelY;
@@ -39,9 +39,10 @@ public partial class HudScene
     readonly CompactSpot[] touchSpots = new CompactSpot[TouchFingers];
     readonly TouchFade touchFade = new();
     TouchCorner touchCorner;
-    Rect2 touchMenuBox, touchHelpBox;
+    Rect2 touchMenuBox, touchHelpBox, touchEmotesBox;
+    int touchEmotesCell = -1;               // the open menu's cell with the emotes' entry, which the original's menu has not
     Vector2 touchMenuAt;                    // the outermost entry's button in it, as the movie has it
-    string touchMenuLayer, touchMenuWords, touchCloseWords;
+    string touchMenuLayer, touchMenuWords, touchCloseWords, touchEmoteWords;
     bool touchFolding;                      // some movies may be folded
     bool windowOver;                        // a window has a phone's screen
     uint touchAway;                         // a bit for each of MayGoAway that no place is free for: at home it would be under the skills
@@ -80,6 +81,7 @@ public partial class HudScene
         if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneCardAt(at) || PhoneFurnitureAt(at)) return CompactSpot.None;
         if (touchHelpBox.HasPoint(at)) return CompactSpot.Help;
         if (touchMenuBox.HasPoint(at)) return CompactSpot.Menu;
+        if (touchEmotesBox.HasPoint(at)) return CompactSpot.Emotes;
         if (minimapSide?.Native is { Forced: false } map && MovieDialog.IsViewShown(minimap))
         {
             // the bar with its buttons is the map's own
@@ -98,6 +100,11 @@ public partial class HudScene
         if (spot == CompactSpot.Help) Settings.SaveTouchHelpRead();
         else if (spot == CompactSpot.BuildKeys) SetConstructHelp(false);
         else if (spot == CompactSpot.CameraKeys) SetCameraModeHelp(false);
+        else if (spot == CompactSpot.Emotes)
+        {
+            SetTouchOpen(TouchOpen.None);
+            if (!DynamicActionOpen) OpenDynamicAction();
+        }
         else
         {
             var open = spot switch { CompactSpot.Menu => TouchOpen.Menu, CompactSpot.Map => TouchOpen.Map, _ => TouchOpen.Buffs };
@@ -277,17 +284,22 @@ public partial class HudScene
         else touchCorner.ShowHelp(touchHelpBox.Position);
         if (!compact || !touchPlaced || touchPlaces.Width(TouchHudPart.MenuRow) <= 0f || gameMenuMovie == null)
         {
-            touchMenuBox = default;
+            touchMenuBox = touchEmotesBox = default;
             touchCorner.HideMenu();
+            touchCorner.HideEmotes();
             return;
         }
         float unit = touchUnits[(int)TouchHudPart.MenuRow], scale = TouchMenu.Scale(unit, touchLayout.PxPerMm) * unit;
         touchMenuBox = TouchCell(TouchHudPart.MenuRow, 0);
         var button = touchMenuAt + new Vector2(TouchMenu.Button, TouchMenu.Button) * .5f;
-        var origin = new Vector2(Mathf.Round(touchMenuBox.GetCenter().X) - button.X * scale, Mathf.Round(touchMenuBox.End.Y - touchMenuFoot * scale));
         bool open = touchOpen == TouchOpen.Menu;
-        touchCorner.ShowMenu(origin, scale, touchMenuAt, touchMenuLayer, open ? touchCloseWords ??= assets.Str("$s_common_close") : touchMenuWords,
+        touchCorner.ShowMenu(Origin(touchMenuBox), scale, touchMenuAt, touchMenuLayer, open ? touchCloseWords ??= assets.Str("$s_common_close") : touchMenuWords,
             !open && gameMenu is { WantsLook: true });
+        touchEmotesBox = open && touchEmotesCell > 0 ? TouchCell(TouchHudPart.MenuRow, touchEmotesCell) : default;
+        if (touchEmotesBox.Size.X > 0f) touchCorner.ShowEmotes(Origin(touchEmotesBox), scale, touchMenuAt, touchEmoteWords ??= assets.Str("$s_dynamic_title"));
+        else touchCorner.HideEmotes();
+
+        Vector2 Origin(Rect2 cell) => new(Mathf.Round(cell.GetCenter().X) - button.X * scale, Mathf.Round(cell.End.Y - touchMenuFoot * scale));
     }
 
     int touchHelpAt;        // the place it has

@@ -181,6 +181,21 @@ public sealed partial class EmoticonLookCheck : Node
         for (int i = 0; i < 45 || Time.GetTicksMsec() < until; i++) await Frames(1);
     }
 
+    /// <summary>Waits until something is drawn: the pictures come from a worker.</summary>
+    async Task Shown(string what)
+    {
+        ulong from = Time.GetTicksMsec();
+        while (Time.GetTicksMsec() - from < 15000)
+        {
+            await Frames(1);
+            using var now = await Drawn();
+            if (Plain(now)) continue;
+            GD.Print($"emoticon look: {what}: the first is there after {Time.GetTicksMsec() - from} ms");
+            return;
+        }
+        fails.Add(what + " never come");
+    }
+
     /// <summary>What the emoticons cost while they stand, and while they are out of the view.</summary>
     async Task Costs()
     {
@@ -191,8 +206,7 @@ public sealed partial class EmoticonLookCheck : Node
         s.At = a => (away ? 9000 : 80 + a.ObjectId * 30, 200, 0);
         for (int i = 0; i < 20; i++) s.Show(i, names[i * 3 % (names.Length - 1)], false);
         for (int i = 0; i < 60; i++) { s.Step(); await Frames(1); }
-        await Settle();
-        using (var seenNow = await Drawn()) if (Plain(seenNow)) fails.Add("the emoticons whose cost is measured are not there");
+        await Shown("twenty new ones");
         long Bytes()
         {
             long from = GC.GetAllocatedBytesForCurrentThread();
@@ -222,9 +236,9 @@ public sealed partial class EmoticonLookCheck : Node
         NameSignArt.Still = 30;
         s.C.Redraw();
         s.Step();
+        await Shown("the same ones redrawn");
         await Settle();
         using var before = await Drawn();
-        if (Plain(before)) fails.Add("nothing is drawn to compare");
         Settings.OriginalInventory = true;
         HeadSigns.ShowAsChosen();
         await Frames(30);

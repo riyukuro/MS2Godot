@@ -97,7 +97,7 @@ public partial class HudScene
         DynamicAction();
         if (dynamicActionMovie != null) { dynamicActionMovie.Host.Unload(); dynamicActionMovie.QueueFree(); dynamicActionMovie = null; }
         dynamicAction.Opened();                 // vfunc_65
-        dynamicActionMovie = new MovieDialog(assets, dynamicAction, hudModel, ScreenMode.PixelSize(GetWindow()));
+        dynamicActionMovie = NewEmoteView();
         uiRoot.AddChild(dynamicActionMovie);
     }
 }

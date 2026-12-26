@@ -755,6 +755,12 @@
   <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
     <value>クイックスロット</value>
   </data>
+  <data name="$s_ms2godot_emote_details" xml:space="preserve">
+    <value>詳細</value>
+  </data>
+  <data name="$s_ms2godot_emote_favorites" xml:space="preserve">
+    <value>お気に入り</value>
+  </data>
   <data name="$s_ms2godot_bag_preview" xml:space="preserve">
     <value>プレビュー</value>
   </data>

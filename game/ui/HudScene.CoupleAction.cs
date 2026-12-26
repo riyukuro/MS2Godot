@@ -59,7 +59,7 @@ public partial class HudScene
         {
             if (coupleActionMovie != null) { coupleActionMovie.Host.Unload(); coupleActionMovie.QueueFree(); coupleActionMovie = null; }
             coupleAction.Opened();              // vfunc_65
-            coupleActionMovie = new MovieDialog(assets, coupleAction, hudModel, ScreenMode.PixelSize(GetWindow()));
+            coupleActionMovie = NewCoupleEmoteView();
             uiRoot.AddChild(coupleActionMovie);
         }
         coupleAction.SetSelectedCharacter(characterId);

@@ -519,10 +519,12 @@ public partial class HudScene
         touchUnits[(int)TouchHudPart.MenuRow] = unit;
         KeepTouchGround(TouchChild(entity, "m_deco"), touchLayout.IsCompact ? 0 : low);
         if (low == 0) return;
+        touchEmotesCell = -1;
         if (touchLayout.IsCompact)
         {
             MoveTouchOuterIcon(m, inside, above);
             if (touchOpen is TouchOpen.Buffs or TouchOpen.Map) (low, above) = (1, 0);       // the menu's own icon alone
+            else if (touchOpen == TouchOpen.Menu) touchEmotesCell = low++;
         }
         float cell = TouchMenu.Cell(unit, touchLayout.PxPerMm), scale = TouchMenu.Scale(unit, touchLayout.PxPerMm) * unit, right = touchLayout.Width - touchLayout.HudSide - TouchMenu.Edge * unit;
         float h = TouchMenu.RowHeight * scale;

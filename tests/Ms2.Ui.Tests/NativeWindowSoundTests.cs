@@ -54,6 +54,11 @@ public class NativeWindowSoundTests
         [nameof(CharacterAbilityWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Trait", "Kind", "Info" },
         [nameof(AdventureLevelWindow)] = new[] { "None", "Body", "Bar", "Track", "PathItem", "Item", "Ability", "Goal" },
         [nameof(MergeWindow)] = new[] { "None", "Body", "Item", "Crystal", "Picked", "Need", "Info", "BarTrack" },
+        [nameof(EmoteWindow)] = new[] { "None", "Body", "Bar", "Track", "Search" },
+        [nameof(EmoticonWindow)] = new[] { "None", "Body", "Bar", "Track" },
+        [nameof(NametagSymbolWindow)] = new[] { "None", "Body", "Bar", "Track", "Info" },
+        [nameof(SuperChatWindow)] = new[] { "None", "Body", "Bar", "Track" },
+        [nameof(ChatTabWindow)] = new[] { "None", "Body", "Bar", "Track", "Name" },
         [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },
     };

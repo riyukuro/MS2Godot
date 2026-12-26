@@ -40,6 +40,8 @@ public class NativeArtSiteTests
         ["DamageSignArt.Ask"] = "always shown: the animations of the damage numbers",
         ["DamageWordArt.Ask"] = "always shown: the words and digits of the damage numbers",
         ["DamageFontArt.Ask"] = "in play: a gem's damage font, when somebody comes who wears it",
+        ["EmoticonSignArt.Ask"] = "always shown: how the emoticons over the heads rise and sink; each emoticon comes with the first one that has it",
+        ["EmoticonCardArt.Ask"] = "the card of a finger game over the heads: the game is over before another one is shown",
         ["EffectBalloonArt.Ask"] = "always shown: the icons of effects over the heads",
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
