@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// engine beside their movies (<see cref="LabelSigns"/>, <see cref="BootySigns"/>), worked by the same controllers with the same calls.
 /// Arguments: --out &lt;dir&gt; saves movie, engine and difference (four times as strong) one above the other;
 /// --sizes=1280x720,1920x1080; --allow &lt;pixels&gt; per picture (default 60).
-/// --hdr: under the linear 2D of an HDR display.
+/// --hdr: under the linear 2D of an HDR display. --scale 200: with that interface size, in percent.
 /// </summary>
 public sealed partial class PlaceSignLookCheck : Node
 {
@@ -61,6 +61,7 @@ public sealed partial class PlaceSignLookCheck : Node
             GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) SeenPicture.Linear(this);
             GetWindow().Size = new Vector2I(n[0], n[1]);
+            UiScale.SetExtraScale(int.TryParse(Arg("--scale"), out int percent) ? percent : 100);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
@@ -70,6 +71,8 @@ public sealed partial class PlaceSignLookCheck : Node
             await Both(s + "-arrows", window, ArrowPage);
         }
     }
+
+    Action<bool> turnMarks;
 
     // each page: puts the gauges on the layer in one of the two forms and brings them to the frame that is compared
     async Task Both(string name, Vector2 window, Func<CanvasLayer, Vector2, bool, IEnumerable<int>> page)
@@ -81,6 +84,23 @@ public sealed partial class PlaceSignLookCheck : Node
             AddChild(layer);
             foreach (int frames in page(layer, window, form == 1)) await Frames(frames);
             pictures[form] = await Drawn();
+            if (turnMarks != null)
+            {
+                turnMarks(true);
+                using (var none = await Drawn())
+                {
+                    var one = none.GetPixel(1, 1);
+                    int left = 0;
+                    for (int y = 0; y < none.GetHeight(); y += 3) for (int x = 0; x < none.GetWidth(); x++) if (none.GetPixel(x, y) != one) left++;
+                    if (left > 0) fails.Add($"{name}: {left} pixels are left of marks behind the camera");
+                }
+                turnMarks(false);
+                turnMarks = null;
+                using var back = await Drawn();
+                var (off, _, third) = TargetBarLookDriver.Compare(pictures[form], back);
+                third.Dispose();
+                if (off > 0) fails.Add($"{name}: {off} pixels differ after the marks came back");
+            }
             RemoveChild(layer);
             layer.QueueFree();
             await Frames(2);
@@ -192,7 +212,7 @@ public sealed partial class PlaceSignLookCheck : Node
         if (engine)
         {
             signs = new BootySigns(layer, assets, native => { foreach (var c in all) c.Draw(native ? signs.New() : null); });
-            signs.Rescale(u);
+            signs.Rescale(u * 0.7f);
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
@@ -206,6 +226,8 @@ public sealed partial class PlaceSignLookCheck : Node
             }
         for (int tick = 0; tick < 60; tick++)
         {
+            // the interface gets its size while they stand
+            if (tick == 45) signs?.Rescale(u);
             for (int i = 0; i < Boxes; i++)
             {
                 var p = popups[i];
@@ -234,6 +256,7 @@ public sealed partial class PlaceSignLookCheck : Node
         var stage = window / u;
         int columns = (int)(stage.X / 150);
         const int Marks = 40;
+        bool behind = false;
         var table = tables.MasteryRecipes;
         var ids = Enumerable.Range(3, 4).SelectMany(t => table.Recipes(t).Select(static r => r.Id).Take(5)).ToArray();
         var data = new Ms2.Ui.MasteryData();
@@ -244,7 +267,7 @@ public sealed partial class PlaceSignLookCheck : Node
             Table = table, Data = data,
             PlayerPosition = static () => (0, 0, 0),
             FindNode = n => nodes.GetValueOrDefault(n),
-            Project = n => new(80 + n.RowId % columns * 145.35f, 130 + n.RowId / columns * 131.15f, 0),
+            Project = n => behind ? null : new MasteryObjectMarkController.Screen(80 + n.RowId % columns * 145.35f, 130 + n.RowId / columns * 131.15f, 0),
             Insufficient = id => id == ids[2] || id == ids[8],
             Gathered = () => ids.Where((_, i) => i % 4 != 0).ToDictionary(static id => id, id => (int)(table.Find(id).HighPropLimit + (Array.IndexOf(ids, id) % 4 - 1) * table.Find(id).NormalPropLimit)),
             // every fourth a letter longer than the one before it, about the width the box is made for
@@ -256,7 +279,7 @@ public sealed partial class PlaceSignLookCheck : Node
         {
             c.Own = new UiModel(tables) { HasLocalPlayer = true };
             signs = new MarkSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
-            signs.Rescale(u);
+            signs.Rescale(u * 0.7f);
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
@@ -268,6 +291,7 @@ public sealed partial class PlaceSignLookCheck : Node
         }
         for (int tick = 0; tick < 62; tick++)
         {
+            if (tick == 45) signs?.Rescale(u);
             if (tick < Marks) c.AddNodeMark(nodes["node" + (Marks - 1 - tick)]);
             c.Process();
             movie?.Step(1);
@@ -276,6 +300,9 @@ public sealed partial class PlaceSignLookCheck : Node
         if (signs?.Gap is { } gap) fails.Add("marks: " + gap);
         GD.Print("place sign look: marks " + string.Join(" ", c.Nodes.Values.Select(static m => $"{m.Type}/{m.Status}/{m.Prop}/{m.Enabled}{m.Shown}").Distinct()));
         yield return 45;
+        if (signs == null) yield break;
+        // behind the camera a mark goes with its box and its line, and comes back with them
+        turnMarks = to => { behind = to; c.Process(); };
     }
 
     // the quest guide: the distance over the player, arrows in full and at half, one over another, and the portal
@@ -283,12 +310,13 @@ public sealed partial class PlaceSignLookCheck : Node
     {
         float u = UiScale.For(window);
         const int Field = 1, Npcs = 24;
+        int late = 5;      // comes after the others and stands over both neighbours
         var c = new QuestNavigationController
         {
             FieldId = static () => Field,
             CanShowBeam = static () => true,
             PlayerPosition = static () => new(400, 400, 0),
-            NpcDead = static _ => false,
+            NpcDead = id => id == late,
             NpcAnchor = static id => new(60 + id % 12 * 31.35f, 120 + id / 12 * 70.15f, 0),
             PortalPosition = static _ => new(560, 300, 200),
             PortalShown = static _ => true,
@@ -309,7 +337,7 @@ public sealed partial class PlaceSignLookCheck : Node
         if (engine)
         {
             signs = new QuestArrowSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
-            signs.Rescale(u);
+            signs.Rescale(u * 0.7f);
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
             NameSignArt.Still = 2;         // the clip over the portal stands where two steps bring the movie
@@ -322,6 +350,7 @@ public sealed partial class PlaceSignLookCheck : Node
         }
         foreach (string text in new[] { "7m", "128m" })
         {
+            if (text == "128m") { signs?.Rescale(u); late = -1; }
             c.Tick(new TraceResult { Kind = TraceKind.Portal, X = 560, Y = 300, Z = 200, Context = near, DistanceText = text }, wide);
             movie?.Step(1);
             signs?.Advance(1 / 60.0 + 1e-9);

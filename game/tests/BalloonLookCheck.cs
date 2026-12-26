@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// same controllers with the same calls. The movie leaves the playing parts of a skin at their first frame, so the engine's stand there too.
 /// Arguments: --out &lt;dir&gt; saves movie, engine and difference (four times as strong) one above the other;
 /// --sizes=1280x720,1920x1080; --allow &lt;pixels&gt; per picture (default 60).
-/// --hdr: under the linear 2D of an HDR display.
+/// --hdr: under the linear 2D of an HDR display. --scale 200: with that interface size, in percent.
 /// </summary>
 public sealed partial class BalloonLookCheck : Node
 {
@@ -81,6 +81,7 @@ public sealed partial class BalloonLookCheck : Node
             GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) SeenPicture.Linear(this);
             GetWindow().Size = new Vector2I(n[0], n[1]);
+            UiScale.SetExtraScale(int.TryParse(Arg("--scale"), out int percent) ? percent : 100);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
@@ -97,6 +98,7 @@ public sealed partial class BalloonLookCheck : Node
             await Both(s + "-crowd", window, (l, w, e) => Balloons(l, w, e, i => (skins[i % skins.Length], Texts[i % Texts.Length], images[i % images.Length], 60 - i, 0), true), 2600);
             await Both(s + "-profiles", window, Profiles);
             await Both(s + "-effects", window, Effects);
+            await Held();
         }
     }
 
@@ -136,7 +138,7 @@ public sealed partial class BalloonLookCheck : Node
         if (engine)
         {
             signs = new BalloonSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
-            signs.Rescale(u);
+            signs.Rescale(u * 0.7f);
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
@@ -156,6 +158,12 @@ public sealed partial class BalloonLookCheck : Node
         var balloons = new ChatBalloonController.Entity[count];
         for (int tick = 60; tick > 0; tick--)
         {
+            // the interface gets its size while they stand
+            if (tick == 8)
+            {
+                if (engine) NameSignArt.Still = 40;     // the skins are painted again: at the frame they opened with
+                signs?.Rescale(u);
+            }
             for (int i = 0; i < count; i++)
             {
                 if (of(i) is not { } b) continue;
@@ -189,7 +197,7 @@ public sealed partial class BalloonLookCheck : Node
         if (engine)
         {
             signs = new ProfileSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
-            signs.Rescale(u);
+            signs.Rescale(u * 0.7f);
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
@@ -204,6 +212,8 @@ public sealed partial class BalloonLookCheck : Node
         var all = new PopupProfileImageController.Entity[count];
         for (int tick = 60; tick > 0; tick--)
         {
+            // the interface gets its size while they stand
+            if (tick == 8) signs?.Rescale(u);
             for (int i = 0; i < count; i++)
             {
                 int age = i < 14 ? i + 1 : 40, closed = i is >= 14 and < 28 ? i - 13 : 0;
@@ -249,7 +259,7 @@ public sealed partial class BalloonLookCheck : Node
         if (engine)
         {
             signs = new EffectBalloonSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
-            signs.Rescale(u);
+            signs.Rescale(u * 0.7f);
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
@@ -266,6 +276,7 @@ public sealed partial class BalloonLookCheck : Node
         if (engine) NameSignArt.Still = 40;
         for (; tick > 0; tick--)
         {
+            if (tick == 8) signs?.Rescale(u);
             for (int i = 0; i < count; i++)
             {
                 if (tick == 40) (all[i] = c.BalloonOf(new BuffBalloonController.Actor { ObjectId = i })).Show(i, icons[i % icons.Length], 600_000);
@@ -283,6 +294,28 @@ public sealed partial class BalloonLookCheck : Node
         if (signs?.Gap is { } gap) fails.Add("effects: " + gap);
         yield return 45;
         NameSignArt.Still = -1;
+    }
+
+    // the playing clips of an icon wait while it is out of sight
+    async Task Held()
+    {
+        var layer = new CanvasLayer();
+        AddChild(layer);
+        EffectBalloonSign sign = null;
+        var signs = new EffectBalloonSigns(layer, assets, _ => { });
+        signs.Start();
+        sign = signs.New();
+        ((Ms2.Ui.Hud.IEffectBalloonSign)sign).Open(icons[0]);
+        sign.SetVisible(true);
+        double began = sign.Began;
+        sign.SetVisible(false);
+        ulong from = Time.GetTicksMsec();
+        while (Time.GetTicksMsec() - from < 250) await Frames(1);
+        sign.SetVisible(true);
+        double later = sign.Began - began, away = (Time.GetTicksMsec() - from) / 1000.0;
+        if (Math.Abs(later - away) > 0.05) fails.Add($"an icon away for {away:0.00} s goes on as if it were {later:0.00} s");
+        layer.QueueFree();
+        await Frames(2);
     }
 
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }

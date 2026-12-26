@@ -18,11 +18,12 @@ namespace Ms2Godot.Tests;
 /// are worked by the same controllers with the same calls.
 /// Arguments: --out &lt;dir&gt; saves movie, engine and difference (four times as strong) one above the other;
 /// --sizes=1280x720,1920x1080; --allow &lt;pixels&gt; per picture (default 60).
-/// --hdr: under the linear 2D of an HDR display.
+/// --hdr: under the linear 2D of an HDR display. --scale 200: with that interface size, in percent.
 /// </summary>
 public sealed partial class HeadGaugeLookCheck : Node
 {
     const int Shields = 72, Hexagons = 12;
+    const int Over = 28;   // the local player's: over the one that came later and stands over its lower half
     readonly List<string> fails = new();
     PackSet packs;
     UiAssets assets;
@@ -61,6 +62,7 @@ public sealed partial class HeadGaugeLookCheck : Node
             GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) SeenPicture.Linear(this);
             GetWindow().Size = new Vector2I(n[0], n[1]);
+            UiScale.SetExtraScale(int.TryParse(Arg("--scale"), out int percent) ? percent : 100);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
@@ -95,13 +97,13 @@ public sealed partial class HeadGaugeLookCheck : Node
     {
         float u = UiScale.For(window);
         var stage = window / u;
-        var c = new ShieldBarController { IsUpperTarget = id => id == 30 };
+        var c = new ShieldBarController { IsUpperTarget = id => id == Over };
         MovieDialog movie = null;
         ShieldSigns signs = null;
         if (engine)
         {
             signs = new ShieldSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
-            signs.Rescale(u);
+            signs.Rescale(u * 0.7f);
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
@@ -112,12 +114,16 @@ public sealed partial class HeadGaugeLookCheck : Node
             while (c.Host?.Entity == null) yield return 1;
         }
         int columns = (int)(stage.X / 140);
-        // some stand over their neighbours
+        int tick = 0;
+        // some stand over their neighbours; some are out of sight for a while in their coming, their flash and their going
         (float, float, float)? At(ShieldBarController.Actor a) =>
-            (80 + (a.ObjectId - 1) % columns * 140.35f, 60 + (a.ObjectId - 1) / columns * 45.15f + (a.ObjectId % 9 == 0 ? 25 : 0), 0);
+            a.ObjectId % 6 == 2 && (tick - a.ObjectId + 1) is > 3 and < 11 or > 52 and < 57 or > 77 and < 83 ? null
+            : (80 + (a.ObjectId - 1) % columns * 140.35f, 60 + (a.ObjectId - 1) / columns * 45.15f + (a.ObjectId % 9 == 1 ? 38 : 0), 0);
         var bars = new ShieldBarController.Entity[Shields];
-        for (int tick = 0; tick < 100; tick++)
+        for (; tick < 100; tick++)
         {
+            // the interface gets its size while they stand
+            if (tick == 40) signs?.Rescale(u);
             for (int i = 0; i < Shields; i++)
             {
                 int age = tick - i;
@@ -147,7 +153,7 @@ public sealed partial class HeadGaugeLookCheck : Node
         if (engine)
         {
             signs = new EpSigns(layer, assets, native => { foreach (var c in gauges) c.DrawWith(native ? signs.New() : null); });
-            signs.Rescale(u);
+            signs.Rescale(u * 0.7f);
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }
@@ -162,6 +168,7 @@ public sealed partial class HeadGaugeLookCheck : Node
         foreach (var c in gauges) c.Start(1);
         for (int tick = 0; tick < 100; tick++)
         {
+            if (tick == 40) signs?.Rescale(u);
             for (int i = 0; i < Hexagons; i++)
             {
                 // the last calls lie from 1 to 92 frames back

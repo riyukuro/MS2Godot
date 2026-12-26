@@ -20,7 +20,7 @@ namespace Ms2Godot.Tests;
 /// Arguments: --out &lt;dir&gt; saves movie, engine and difference (four times as strong) one above the other;
 /// --sizes=1280x720,1920x1080; --allow &lt;pixels&gt; per picture (default 300); --pages=kinds,fonts,forms,colours,heap,turn;
 /// --as-played: with the colour matrix, the light and the moving coins, which the movies' way lacks (the pictures differ there).
-/// --hdr: under the linear 2D of an HDR display.
+/// --hdr: under the linear 2D of an HDR display. --scale 200: with that interface size, in percent.
 /// </summary>
 public sealed partial class DamageLookCheck : Node
 {
@@ -70,6 +70,7 @@ public sealed partial class DamageLookCheck : Node
             GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) SeenPicture.Linear(this);
             GetWindow().Size = new Vector2I(n[0], n[1]);
+            UiScale.SetExtraScale(int.TryParse(Arg("--scale"), out int percent) ? percent : 100);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");

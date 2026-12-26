@@ -29,6 +29,7 @@ public partial class NameTagStillCheck : Node3D
     Vector3? tomb;   // of the fourth body's player
     bool gauge;
     float seen = 1;
+    bool plain;    // a field whose tags do not fade with the distance
 
     public override void _Ready()
     {
@@ -61,7 +62,7 @@ public partial class NameTagStillCheck : Node3D
     {
         camera.Transform = new Transform3D(Basis.Identity, new Vector3(0, 200, 900)); camera.Fov = 75; camera.HOffset = 0;
         for (int i = 0; i < bodies.Count; i++) bodies[i].Position = new Vector3(i * 120 - 300, 0, i * 40);
-        mount = null; tomb = null; gauge = false; seen = 1; GetWindow().Size = new Vector2I(1280, 720);
+        mount = null; tomb = null; gauge = plain = false; seen = 1; GetWindow().Size = new Vector2I(1280, 720);
         tags = Layer();
         tags._Process(0.016);
         Step("built", () => { }, 0, 0);
@@ -70,6 +71,10 @@ public partial class NameTagStillCheck : Node3D
         Step("one goes behind the camera", () => bodies[1].Position = new Vector3(0, 0, 4000), 1, 1);
         Step("and comes back", () => bodies[1].Position = new Vector3(0, 0, 0), 2, 3);
         Step("one far away", () => bodies[4].Position = new Vector3(0, 0, -1500), 1, 3);
+        Step("a field whose names never fade", () => tags.GlobalTags = plain = true, 1, 6);
+        foreach (var b in bodies)
+            if (tags.SignOf(b) is { Visible: true, Alpha: not 1 } s) fails.Add($"{way}a name has the alpha {s.Alpha} where none fades");
+        Step("a field whose names fade", () => tags.GlobalTags = plain = false, 1, 6);
         Step("one near again", () => bodies[4].Position = new Vector3(60, 0, 60), 1, 3);
         // what moves every tag though nobody moves
         Step("the camera zooms", () => camera.Fov = 50, 6, 12);
@@ -91,7 +96,7 @@ public partial class NameTagStillCheck : Node3D
 
     LiveNameTags Layer()
     {
-        var layer = new LiveNameTags(packs) { BuffAlpha = (id, npc) => id == 3 && !npc ? seen : 1 };
+        var layer = new LiveNameTags(packs) { GlobalTags = plain, BuffAlpha = (id, npc) => id == 3 && !npc ? seen : 1 };
         AddChild(layer);
         for (int i = 0; i < bodies.Count; i++)
         {

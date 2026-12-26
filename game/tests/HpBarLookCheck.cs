@@ -18,7 +18,6 @@ public sealed partial class HpBarLookCheck : HeadSignLook
     static readonly int[] Ranks = { 0, 1, 2, 3, 4, 6, 7, 10, 100 };
     static readonly Vector2[] Stretches = { HpBarClip.StretchOf(false, false), HpBarClip.StretchOf(true, false), HpBarClip.StretchOf(true, true) };
     HpBarSigns bars;
-    float scale;
 
     protected override string Title => "health bar look";
     protected override int Shown => bars.All.Count;
@@ -26,7 +25,7 @@ public sealed partial class HpBarLookCheck : HeadSignLook
     protected override bool AnyClip => bars.Clips > 0;
     protected override string Gap => bars.Art.Gap;
     protected override void Open() => bars = new HpBarSigns(Layer, FieldContents.Ui(PackSet.Shared(Settings.DataDir)));
-    protected override void Rescale(float u) { scale = u; bars.Rescale(u); }
+    protected override void Rescale(float u) => bars.Rescale(u);
     protected override void Clear() { foreach (var b in bars.All.ToArray()) b.Free(); }
 
     protected override IEnumerable<(string, int, Func<int, float, int>)> Pages(Vector2 stage)
@@ -59,12 +58,14 @@ public sealed partial class HpBarLookCheck : HeadSignLook
                 // without the mark of a change the bar keeps its width
                 dirty = false;
                 if (i % 4 == 0) b.Draw(Stage(at), 1, false, 90, 100, ref dirty);
+                // one that was hidden opens with what the actor has then
+                if (i % 8 == 7) b.Draw(Stage(at), 1, i % 2 == 0, 90, 100, ref dirty);
             }
             return 1;
         });
     }
 
-    Vector2 Stage(Vector2 at) => at * scale;
+    Vector2 Stage(Vector2 at) => at * Unit;
 
     HpBarSign Put(Vector2 at, int rank, bool friendly, long cur, long max, Vector2 stretch)
     {

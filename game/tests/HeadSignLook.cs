@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 /// and switching there and back leaves the same picture.
 /// Arguments: --out &lt;dir&gt; saves original, engine and difference (four times as strong) one above the other;
 /// --sizes=1280x720,1920x1080; --allow &lt;pixels&gt; per picture (default 60); --only &lt;text&gt; for the pages with this in the name.
-/// --hdr: under the linear 2D of an HDR display.
+/// --hdr: under the linear 2D of an HDR display. --scale 200: with that interface size, in percent.
 /// </summary>
 public abstract partial class HeadSignLook : Node
 {
@@ -27,6 +27,8 @@ public abstract partial class HeadSignLook : Node
     protected abstract void Open();
     /// <summary>The window has another scale.</summary>
     protected abstract void Rescale(float u);
+    /// <summary>The scale of the window under test: where the entries of a page stand is reckoned with it.</summary>
+    protected float Unit { get; private set; }
     /// <summary>The pages: a name, how many entries, and what puts the entries from one on and names the first left over.</summary>
     protected abstract IEnumerable<(string, int, Func<int, float, int>)> Pages(Vector2 stage);
     /// <summary>Takes the page's signs away.</summary>
@@ -85,10 +87,12 @@ public abstract partial class HeadSignLook : Node
             GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) SeenPicture.Linear(this);
             GetWindow().Size = new Vector2I(n[0], n[1]);
+            UiScale.SetExtraScale(int.TryParse(Arg("--scale"), out int percent) ? percent : 100);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
             float u = UiScale.For(window);
+            Unit = u;
             Rescale(u);
             foreach (var (page, count, fill) in Pages(window / u))
             {
@@ -139,6 +143,18 @@ public abstract partial class HeadSignLook : Node
             third.Dispose();
             if (off > 0) fails.Add($"{name}: {off} pixels differ after the shared pages were begun anew");
             if (pieces > 0 && Ui.Native.SignSheet.Count.Pieces == 0) fails.Add(name + ": nothing left the old pages");
+        }
+        // signs that stand while the interface gets another size look as those put up in it
+        Clear();
+        Rescale(Unit * 0.7f);
+        fill();
+        await Frames(2);
+        Rescale(Unit);
+        using (var d = await Drawn())
+        {
+            var (off, _, third) = TargetBarLookDriver.Compare(b, d);
+            third.Dispose();
+            if (off > 0) fails.Add($"{name}: {off} pixels differ after another interface size and back");
         }
         Way(true);
         await Original();

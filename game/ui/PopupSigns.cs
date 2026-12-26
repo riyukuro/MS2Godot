@@ -35,6 +35,8 @@ public abstract class PopupSign : GaugeSign, IPopupSign
     readonly PopupSteps steps;
     PopupInk ink;
     double start, hidden;
+    /// <summary>When its playing clips began, without the time it was hidden.</summary>
+    internal double Began => start;
     string url = "";
     Texture2D picture;
     UiAssets.ImageLoad load;
