@@ -40,25 +40,37 @@ public partial class CrowdCostCheck
     async Task SamePictures(string name, string state, Crowd c)
     {
         if (!DrawTables.On && !oneWay) { fails.Add("MS2_CROWD_SAME without the draw tables (MS2_DRAW_TABLES=1, the patched engine)"); return; }
-        // the time stands still, for the scripts, the clips and the shaders
         held = c;
-        c.Still = true;
-        Engine.TimeScale = 0;
-        c.Layer.ProcessMode = ProcessModeEnum.Disabled;
+        Hold(c, true);
         if (oneWay) c.Bodies.ToList().ForEach(OnePose);
         for (int i = 0; i < 4; i++) await Frame();
         GD.Print(F($"crowd SAME [{name} {state}] {c.Bodies.Count} bodies, {c.Bodies.Sum(EffectsOf)} other pieces drawn on them"));
         bool timed = Num("MS2_CROWD_GPU", 0) > 0;
         if (timed) GpuBothWays(name, state, (int)Num("MS2_CROWD_GPU", 0));
         else await Looks(name, state, c);
-        c.Layer.ProcessMode = ProcessModeEnum.Inherit;
-        Engine.TimeScale = 1;
-        c.Still = false;
+        Hold(c, false);
+    }
+
+    /// <summary>The time stands still, for the scripts, the clips and the shaders, or goes on.</summary>
+    static void Hold(Crowd c, bool still)
+    {
+        c.Still = still;
+        Engine.TimeScale = still ? 0 : 1;
+        c.Layer.ProcessMode = still ? ProcessModeEnum.Disabled : ProcessModeEnum.Inherit;
     }
 
     async Task Looks(string name, string state, Crowd c)
     {
         Compare(name, state);
+        if (traced)
+        {
+            // the bodies move on: the geometry the path tracer kept for them has to follow
+            Hold(c, false);
+            for (int i = 0; i < 20; i++) await Step(c);
+            Hold(c, true);
+            for (int i = 0; i < 4; i++) await Frame();
+            Compare(name, state + "-moved");
+        }
         var faded = c.Bodies.Where((_, i) => i % 3 == 0).ToList();
         var hidden = c.Bodies.Where((_, i) => i % 7 == 1).ToList();
         foreach (var b in faded) NodeFade.Set(b, 0.45f, true);
@@ -442,16 +454,18 @@ public partial class CrowdCostCheck
     void CompareTraced(string name, string state)
     {
         ulong until = Time.GetTicksMsec() + 120000;
-        for (int i = 0; i < 20 || (!PathTracer.ShadersReady && Time.GetTicksMsec() < until); i++) { RenderingServer.ForceDraw(false, 0); OS.DelayMsec(10); }
+        for (int i = 0; i < 20 || (PathTracer.NotReady() != 0 && Time.GetTicksMsec() < until); i++) { RenderingServer.ForceDraw(false, 0); OS.DelayMsec(10); }
         var shaders = ModelBuilder.CharacterAndGlowShaders().ToList();
         var codes = shaders.Select(s => s.Code).ToList();
+        int late = PathTracer.NotReady();
         var tables = Mean(name, state, "tables"); var again = Mean(name, state, null);
         foreach (var s in shaders) s.Code = DrawTables.PlainCode(s.Code);
         var plain = Mean(name, state, "plain");
         for (int i = 0; i < shaders.Count; i++) shaders[i].Code = codes[i];
         double noise = Most(tables, again), most = Most(tables, plain);
         GD.Print(F($"crowd TRACED [{name} {state}] tracing {(PathTracer.ShadersReady ? "ready" : "NOT READY")}, squares differ by at most {most:F2} of 255, two of the same by {noise:F2}; brightest {tables.Max():F0}"));
-        if (!PathTracer.ShadersReady) fails.Add($"{name} {state}: the path tracer did not get ready");
+        // compiles, surfaces and geometry too: a picture taken before shows pieces in the pose of an earlier frame, or not at all
+        if ((late | PathTracer.NotReady()) != 0) fails.Add($"{name} {state}: the path tracer did not get ready (reasons {late} before, {PathTracer.NotReady()} after)");
         if (most > noise + TracedSlack) fails.Add($"{name} {state}: the traced picture differs by {most:F2} of 255 (noise {noise:F2})");
     }
 
@@ -459,7 +473,7 @@ public partial class CrowdCostCheck
 
     double[] Mean(string name, string state, string save)
     {
-        for (int i = 0; i < 60 || (!PathTracer.ShadersReady && i < 3000); i++) { RenderingServer.ForceDraw(false, 0); OS.DelayMsec(10); }
+        for (int i = 0; i < 60 || (PathTracer.NotReady() != 0 && i < 3000); i++) { RenderingServer.ForceDraw(false, 0); OS.DelayMsec(10); }
         double[] sum = null;
         for (int f = 0; f < TracedFrames; f++)
         {
