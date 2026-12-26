@@ -569,7 +569,7 @@ public partial class NodeFadeCheck : Node
         var bMat = (ShaderMaterial)b.Mesh.SurfaceGetMaterial(0);
         Check(b.HasMeta(NodeFade.Meta) && b.GetMeta(NodeFade.Meta).As<Shader>() == ModelBuilder.InstanceForm(bMat.Shader) && !b.HasMeta(NodeFade.Swap),
             "the blended mesh's form is not its own shader's instance form, or it is swapped");
-        // an instance uniform takes a block of Godot's shader-parameter buffer for every instance whose materials declare it:
+        // an instance uniform takes a place in the renderer's table for every instance whose materials declare it:
         // a mesh that sets none draws in the form that declares none; the one a sequence's alpha can drive in the other
         Check(!ModelBuilder.HasInstanceParams(oMat.Shader) && !ModelBuilder.HasInstanceParams(bMat.Shader), "an unfaded mesh's material declares instance uniforms");
         Check(ModelBuilder.HasInstanceParams(((ShaderMaterial)a.Mesh.SurfaceGetMaterial(0)).Shader), "the alpha-controller mesh's material has no seq_alpha");
@@ -578,8 +578,8 @@ public partial class NodeFadeCheck : Node
         Check(!skel.GetNode("psys").HasMeta(NodeFade.Meta), "the 0x400 mesh is marked (SetNodeAlpha skips it)");
         Check(bm.HasMeta(NodeFade.Inherit) && !o.HasMeta(NodeFade.Inherit), "the material-less mesh is not told from one with a material");
 
-        // a restore of meshes no fade reached (the end of a fade on a model shown at 1) sets no instance value: an
-        // undeclared name would take a block of the instance uniform buffer for good (InstanceUniformCensus)
+        // a restore of meshes no fade reached (the end of a fade on a model shown at 1) sets no instance value:
+        // the instance would keep one its materials do not declare
         NodeFade.Set(root, 1f, true);
         Check(Unset(o) && Unset(b) && Unset(h) && Unset(u) && Unset(bm), "a restore of never-faded meshes set node_alpha on them");
 

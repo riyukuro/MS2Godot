@@ -37,6 +37,7 @@ public partial class EffectFiniteSweep : Node
         var at = g.GlobalTransform;
         if (!at.IsFinite()) return "transform";
         if (!float.IsFinite(g.SortingOffset)) return "sorting offset";
+        if (NativeSort.On && SortSpheres.Read(g) is var sort && !(Finite(sort.Center) && float.IsFinite(sort.Radius))) return "sort bound";
         var box = g.CustomAabb;
         if (box.Size == Vector3.Zero)
             box = g is MultiMeshInstance3D { Multimesh: { } mm } ? mm.CustomAabb : g is MeshInstance3D { Mesh: { } mesh } ? mesh.GetAabb() : g.GetAabb();
@@ -120,7 +121,6 @@ public partial class EffectFiniteSweep : Node
                         if (s == steps) fx.StartFadeOut(5 * Step);
                         fx.StepBy(Step);
                     }
-                    EffectInstance.AlphaKeys();
                 }
                 catch (Exception e) { Fail(entry, "step", "any", s * Step, e.GetType().Name + " " + e.Message + " " + e.StackTrace?.Split('\n').FirstOrDefault()?.Trim()); break; }
                 for (int k = 0; k < fxs.Length; k++) if (!fxs[k].Finished) Look(fxs[k], entry, Places[k], (s + 1) * Step);

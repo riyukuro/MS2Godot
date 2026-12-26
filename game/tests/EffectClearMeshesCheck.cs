@@ -33,7 +33,6 @@ public partial class EffectClearMeshesCheck : Node
             var spec = ModelBuilder.SharedSpec(Settings.NifXml);
             var builder = new ModelBuilder(spec, packs);
             RenderingServer.RenderLoopEnabled = false;
-            EffectInstance.KeysPaused = true;   // written right before a draw, over the places in the sort given here
             SubViewport World()
             {
                 var v = new SubViewport { Size = new Vector2I(320, 320), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
@@ -215,7 +214,6 @@ static class ClearMeshes
     public static byte[] Picture(SubViewport screen, List<EffectInstance> effects, bool clear, HashSet<MeshInstance3D> without = null)
     {
         DrawClear(effects, clear);
-        EffectInstance.KeysPaused = true;
         var places = new Dictionary<GeometryInstance3D, float>();
         var back = new List<(GeometryInstance3D G, float Offset, uint Layers)>();
         foreach (var fx in effects) foreach (var n in fx.FindChildren("*", nameof(GeometryInstance3D), true, false)) if (n is GeometryInstance3D g) back.Add((g, g.SortingOffset, g.Layers));
@@ -223,7 +221,6 @@ static class ClearMeshes
         foreach (var (g, _, _) in back) if (g is MeshInstance3D m && without?.Contains(m) == true) g.Layers = 0;
         var picture = Draw(screen);
         foreach (var (g, o, l) in back) { g.SortingOffset = o; g.Layers = l; }
-        EffectInstance.KeysPaused = false;
         DrawClear(effects, false);
         return picture;
     }
