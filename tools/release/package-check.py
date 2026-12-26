@@ -90,6 +90,14 @@ LINKED_NOTICE = {
         "Neither the name of Electronic Arts, Inc. (\"EA\") nor the names of its contributors",
         "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES",
         "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."],
+    "PhysX character controller": [
+        "Copyright (c) 2008-2021 NVIDIA Corporation. All rights reserved.",
+        "Copyright (c) 2004-2008 AGEIA Technologies, Inc. All rights reserved.",
+        "Copyright (c) 2001-2004 NovodeX AG. All rights reserved.",
+        "Redistributions in binary form must reproduce the above copyright notice",
+        "Neither the name of NVIDIA CORPORATION nor the names of its contributors",
+        "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS ''AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES",
+        "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."],
     "MIT": [
         "Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).",
         "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.",

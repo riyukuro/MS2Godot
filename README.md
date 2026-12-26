@@ -224,6 +224,8 @@ Third-party code in the source tree:
   by Dominic Szablewski (MIT). The files keep its licence header.
 - `src/DotRecast.Recast`: Recast from [DotRecast](https://github.com/ikpil/DotRecast) 2024.2.3 (zlib). Its
   `LICENSE.txt` sits beside it.
+- `game/scripts/movement/NxController.cs`: the move of the character controller of
+  [PhysX 4.1](https://github.com/NVIDIAGameWorks/PhysX) by NVIDIA (BSD 3-clause), changed. The file keeps its licence notice.
 
 Third-party art in the game project:
 - `game/ui/pad_prompts`: the Xbox Series, PlayStation Series, Nintendo Switch, Nintendo Switch 2 (ZL and ZR only), Steam Deck and Steam Controller
