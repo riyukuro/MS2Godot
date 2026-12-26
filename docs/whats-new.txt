@@ -4,6 +4,12 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-26]
+en: Global servers: a shop list with goods on sale for a limited time only is read whole.
+ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uAE30\uAC04 \uD55C\uC815 \uD310\uB9E4 \uC0C1\uD488\uC774 \uC788\uB294 \uC0C1\uC810 \uBAA9\uB85D\uB3C4 \uB05D\uAE4C\uC9C0 \uC81C\uB300\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: Global servers: the emoticon window shows the newest first, and the character screens name the server without a channel.
+ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uC774\uBAA8\uD2F0\uCF58 \uCC3D\uC5D0 \uCD5C\uC2E0 \uC774\uBAA8\uD2F0\uCF58\uC774 \uBA3C\uC800 \uB098\uC624\uACE0, \uCE90\uB9AD\uD130 \uD654\uBA74\uC758 \uC11C\uBC84 \uC774\uB984\uC5D0 \uCC44\uB110\uC774 \uBD99\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+
 [2026-12-25.8]
 en: Global servers: the wedding mark in another player's character window tells how many days the couple has been married.
 ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uC758 \uCE90\uB9AD\uD130 \uCC3D\uC5D0\uC11C \uACB0\uD63C \uD45C\uC2DC\uC5D0 \uACB0\uD63C\uD55C \uC9C0 \uBA70\uCE60\uC9F8\uC778\uC9C0 \uB098\uC635\uB2C8\uB2E4.
