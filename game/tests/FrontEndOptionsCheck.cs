@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Formats.Options;
+using Ms2.Ui.Hud;
 using Ms2Godot.Flow;
 using Ms2Godot.Ui;
 using Ms2Godot.Ui.Contracts;
@@ -87,8 +88,9 @@ public partial class FrontEndOptionsDriver : Node
     /// changes and closes (OnMessage "OnSaveAndCheck"). The box must not stay behind for the next scene.</summary>
     async System.Threading.Tasks.Task CheckClosesOnEscape(string where, FrontEndOptions o, string boxShot)
     {
+        if (MessageBoxQueue.Current() is { } asks) GD.Print($"front end options: {where}: a message box stands before the first Escape: {asks.Msg}");
         Key(Godot.Key.Escape);
-        await Frames(10);
+        await Until(() => !o.IsOpen || MessageBoxLayer.Instance?.Shown == true, 300);     // a busy machine takes more than a few frames
         if (o.IsOpen && MessageBoxLayer.Instance?.Shown == true)
         {
             foreach (var p in o.Dialog.Pages)
@@ -97,7 +99,7 @@ public partial class FrontEndOptionsDriver : Node
             Key(Godot.Key.Escape);
         }
         if (!await Until(() => !o.IsOpen && o.Movie == null, 600)) Fail($"{where}: Escape did not close the options dialog");
-        if (MessageBoxLayer.Instance?.Shown == true) Fail($"{where}: a message box stayed open after the options dialog closed");
+        if (MessageBoxLayer.Instance?.Shown == true) Fail($"{where}: a message box stayed open after the options dialog closed: {MessageBoxQueue.Current()?.Msg}");
     }
 
     public override async void _Ready()

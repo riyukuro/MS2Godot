@@ -24,7 +24,8 @@ public readonly record struct WhisperPlace(float Scale, float X, float Y, bool A
     /// <param name="chat">The box of the chat line, empty when it is not shown; so are the others.</param>
     /// <param name="kills">The box of the kill count beside the middle: the notes end before it, or stand under it where that is too narrow.</param>
     /// <param name="ticker">What a finger can hit of the ticker, which stands under the chat line too.</param>
-    public static WhisperPlace Of(PhoneScreen screen, float pcScale, double percent, RectD chat, RectD ticker, RectD entrance, RectD buttons, RectD kills = default)
+    /// <param name="stick">A left-handed player's stick is under the chat line: the notes take taps, so they end above it.</param>
+    public static WhisperPlace Of(PhoneScreen screen, float pcScale, double percent, RectD chat, RectD ticker, RectD entrance, RectD buttons, RectD kills = default, RectD stick = default)
     {
         double k = PhoneMetrics.ScaleFor(screen, 0), gap = 16 * k, least = LeastLetters * k / NativeWhisperNotify.LetterSize;
         double scale = Math.Max(pcScale, least);
@@ -54,7 +55,7 @@ public readonly record struct WhisperPlace(float Scale, float X, float Y, bool A
                 else y = kills.Y + kills.H + gap;
             }
             double foot = screen.Height - screen.Bottom - gap;
-            foreach (var under in (ReadOnlySpan<RectD>)[buttons, entrance])
+            foreach (var under in (ReadOnlySpan<RectD>)[buttons, stick, entrance])
                 if (under.Y > y && Meets(under, from, y, wide, screen.Height)) foot = Math.Min(foot, under.Y - gap);
             return (y, foot - y, wide);
         }

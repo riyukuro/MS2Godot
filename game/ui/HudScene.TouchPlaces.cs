@@ -183,7 +183,7 @@ public partial class HudScene
             float u = Mathf.Abs(m.View.GetGlobalTransformWithCanvas().Scale.X);
             if (u <= 0f) continue;
             touchUnits[(int)part] = u;
-            unit = Mathf.Max(unit, u);
+            if (part != TouchHudPart.Notice || noticePlace.Scale <= 0f) unit = Mathf.Max(unit, u);      // a phone's notice has a size of its own
             if (compactOn && (part is TouchHudPart.Party or TouchHudPart.Quests)) continue;     // the panel has a place of its own
             if (part is TouchHudPart.Buffs or TouchHudPart.Debuffs && playerInfo?.BuffStrip != null)
             {
@@ -208,6 +208,11 @@ public partial class HudScene
             if (touchPlaces.Width(part) <= 0f) continue;    // does not show: it stays where it was put
             var m = TouchPartMovie(part);
             if (m == null || TouchInside(part)) continue;
+            if (part == TouchHudPart.Notice && NativeNotice is { } tab)
+            {
+                PlaceNoticeHandle(tab);
+                continue;
+            }
             var at = touchHomes[(int)part];
             float dx = WholeShift(touchPlaces.X(part) - at.X), dy = WholeShift(touchPlaces.Y(part) - at.Y);
             double scale = touchPlaces.Scale(part);
@@ -283,6 +288,13 @@ public partial class HudScene
             // the settled dialog's too: it opens from nothing
             var at = touchHomes[(int)part] = new Vector2(touchLayout.Width - touchLayout.HudSide - EntranceW * unit, touchLayout.Height - (float)(globalPortal.BottomInset + EntranceBottom) * unit - EntranceH * unit);
             touchPlaces.Set(part, at.X, at.Y, EntranceW * unit, EntranceH * unit);
+            return;
+        }
+        if (part == TouchHudPart.Notice && noticePlace.Scale > 0f)
+        {
+            var box = noticePlace.HandleBox;
+            touchHomes[(int)part] = new Vector2((float)box.X, (float)box.Y);
+            touchPlaces.Set(part, (float)box.X, (float)box.Y, (float)box.W, (float)box.H);
             return;
         }
         var r = TouchRect(m, e);
@@ -870,9 +882,11 @@ public partial class HudScene
     /// <summary>Whether the quests or a chat window lie under a point, and there the chat's lines.</summary>
     TouchPiece TouchPieceAt(Vector2 at)
     {
-        if (PhoneChatAt(at) || PhoneHouseAt(at) || PhoneFurnitureAt(at)) return TouchPiece.Taps;
+        if (PhoneChatAt(at) || PhoneCardAt(at) || PhoneFurnitureAt(at)) return TouchPiece.Taps;
         if (questGuide is { } quests && IsInstanceValid(quests) && MovieDialog.IsViewShown(quests) && quests.View.HitsShapesAt(at)) return TouchPiece.Taps;
         if (communityPopup is { } ticker && IsInstanceValid(ticker) && MovieDialog.IsViewShown(ticker) && ticker.View.HitsShapesAt(at)) return TouchPiece.Taps;
+        if (rewardNotifyMovie is { } toast && IsInstanceValid(toast) && MovieDialog.IsViewShown(toast) && toast.View.HitsShapesAt(at)) return TouchPiece.Taps;
+        if (NativeNotice is not null && MovieDialog.IsViewShown(notice) && notice.View.HitsShapesAt(at)) return TouchPiece.Taps;
         if (CompactPanelAt(at)) return TouchPiece.Taps;
         if (TouchBuffAt(at)) return TouchPiece.Taps;      // held, it shows its tooltip
         if (TouchChatAt(at) is not { } m) return TouchPiece.None;

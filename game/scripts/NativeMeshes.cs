@@ -15,9 +15,9 @@ namespace Ms2Godot;
 public static unsafe class NativeMeshes
 {
     [StructLayout(LayoutKind.Sequential)]
-    struct Request { public int Block, Flags; public fixed double R[9]; public fixed double T[3]; public double S; public int* Joints; public int JointCount, Pad; }
+    struct Request { public int Block, Flags; public fixed double R[9]; public fixed double T[3]; public double S; public int* Joints; public int JointCount, Targets; public float* Weights; }
     [StructLayout(LayoutKind.Sequential)]
-    struct Info { public int Vertices, Flags; public fixed int Counts[12]; public int Pad; }
+    struct Info { public int Vertices, Flags; public fixed int Counts[Parts]; }
     [StructLayout(LayoutKind.Sequential)]
     struct FileInfo { public int Blocks, Types, Strings, Roots; public uint Version, UserVersion; }
     [StructLayout(LayoutKind.Sequential)]
@@ -33,14 +33,15 @@ public static unsafe class NativeMeshes
         public delegate* unmanaged<nint, void> MeshFree;
         public delegate* unmanaged<nint, byte*, int, void> MeshJoints;
         public delegate* unmanaged<nint, int*, int, float*, byte*, void> MeshBoxes;
+        public delegate* unmanaged<nint, float, Info*, nint> MeshWeighted;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct Server { public Core* Core; public int SurfaceSize, Reserved; }
     [StructLayout(LayoutKind.Sequential)]
     struct Surface { public nint Mesh; public int* JointMap; public int JointCount, Flags; }
 
-    const int CoreVersion = 2;
-    const int Skinned = 1, ToRoot = 2;   // Request.Flags
+    const int CoreVersion = 3, Parts = 14;
+    const int Skinned = 1, ToRoot = 2, FirstTarget = 4, KeepTargets = 8;   // Request.Flags
     const int Empty = 2, Shared = 8;     // Info.Flags
     const int WithUv2 = 1, WithColor = 2, WithSkin = 4, OnBone = 8, SharedBuffers = 16;   // Surface.Flags
     static readonly StringName ClassName = "MS2NifServer", GetApi = "get_api", MakeMesh = "make_mesh";
@@ -98,7 +99,7 @@ public static unsafe class NativeMeshes
         GCHandle pin;
         public Opened(nint file, GCHandle pin) { this.file = file; this.pin = pin; }
 
-        public MeshGeometry Read(int block, bool skinned, int[] joints, Xform? toRoot, out bool empty, out bool shared)
+        public MeshGeometry Read(int block, bool skinned, int[] joints, Xform? toRoot, MorphRule morph, out bool empty, out bool shared)
         {
             var q = new Request { Block = block, Flags = skinned ? Skinned : 0, JointCount = joints?.Length ?? 0 };
             if (toRoot is { } x)
@@ -108,11 +109,16 @@ public static unsafe class NativeMeshes
                 q.T[0] = x.T.X; q.T[1] = x.T.Y; q.T[2] = x.T.Z;
                 q.S = x.S;
             }
+            if (morph != null)
+            {
+                q.Flags |= (morph.FirstOnly ? FirstTarget : 0) | (morph.Kept ? KeepTargets : 0);
+                q.Targets = morph.Weights.Length;
+            }
             var err = stackalloc byte[128];
             err[0] = 0;
             Info info;
             nint m;
-            fixed (int* j = joints) { q.Joints = j; m = core->MeshRead(file, &q, &info, err, 128); }
+            fixed (int* j = joints) fixed (float* w = morph?.Weights) { q.Joints = j; q.Weights = w; m = core->MeshRead(file, &q, &info, err, 128); }
             empty = m != 0 && (info.Flags & Empty) != 0;
             shared = m != 0 && (info.Flags & Shared) != 0;
             if (m != 0) return new Held(m, info);
@@ -138,12 +144,13 @@ public static unsafe class NativeMeshes
         /// <summary>The engine mesh a worker made ahead of its first use (<see cref="Ahead"/>), until <see cref="NativeMeshes.Take"/> has it.</summary>
         public ArrayMesh Made;
 
-        public Held(nint at, Info info)
+        /// <param name="weighted">its positions alone are its own, the rest is another mesh's</param>
+        public Held(nint at, Info info, bool weighted = false)
         {
             At = at;
             this.info = info;
             Vertices = info.Vertices;
-            for (int k = 0; k < 12; k++) bytes += info.Counts[k] * 4L;
+            for (int k = 0; k < Parts; k++) if (!weighted || k == (int)MeshArray.Position) bytes += info.Counts[k] * 4L;
             if (bytes > 0) GC.AddMemoryPressure(bytes);   // the collector sees only this small object
         }
         ~Held()
@@ -155,6 +162,13 @@ public static unsafe class NativeMeshes
         public override int Count(MeshArray part) { fixed (Info* i = &info) return i->Counts[(int)part]; }
         public override void Copy(MeshArray part, Span<float> to) { new ReadOnlySpan<float>(core->MeshPart(At, (int)part), Count(part)).CopyTo(to); GC.KeepAlive(this); }
         public override void Copy(MeshArray part, Span<int> to) { new ReadOnlySpan<int>(core->MeshPart(At, (int)part), Count(part)).CopyTo(to); GC.KeepAlive(this); }
+        public override MeshGeometry Weighted(float weight)
+        {
+            Info made;
+            nint m = core->MeshWeighted(At, weight, &made);
+            GC.KeepAlive(this);
+            return m == 0 ? null : new Held(m, made, weighted: true);
+        }
         public override void Joints(Span<byte> used) { fixed (byte* u = used) core->MeshJoints(At, u, used.Length); GC.KeepAlive(this); }
     }
 
@@ -179,14 +193,15 @@ public static unsafe class NativeMeshes
     public static void Ahead(ModelData md)
     {
         if (!On) return;
-        foreach (var m in md.Meshes)
-        {
-            if (m.Geometry == null) { ModelBuilder.MeshAhead(m); continue; }   // one with a morph, whose arrays are read here
-            if (m.Geometry is not Held { Made: null } h || m.Shimmer || m.Lines) continue;
-            if (!EngineCalls.Enter()) return;
-            try { h.Made = Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m), shared: !m.Skinned); System.Threading.Interlocked.Increment(ref MadeAhead); }
-            finally { EngineCalls.Leave(); }
-        }
+        foreach (var m in md.Meshes) Ahead(m);
+    }
+
+    /// <summary>As <see cref="Ahead(ModelData)"/>, one mesh.</summary>
+    public static void Ahead(ModelMesh m)
+    {
+        if (m.Geometry is not Held { Made: null } h || m.Shimmer || m.Lines || !EngineCalls.Enter()) return;
+        try { h.Made = Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m), shared: !m.Skinned); System.Threading.Interlocked.Increment(ref MadeAhead); }
+        finally { EngineCalls.Leave(); }
     }
 
     /// <summary>The meshes <see cref="Ahead"/> made and those a build took (checks).</summary>

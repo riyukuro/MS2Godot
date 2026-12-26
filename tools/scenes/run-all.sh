@@ -88,6 +88,10 @@ skip_reason() {
   esac
 }
 
+# one answer for all: an engine without the patches the game needs would fail every scene that plays an animation
+( cd "$game" && ${SCENES_WRAP:-} timeout 120 env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS godot-mono --headless --audio-driver Dummy --path . -- --engine-check ) > "$out/engine.log" 2>&1 \
+  || { grep -a -m1 '^engine: ' "$out/engine.log" >&2; echo "run-all: godot-mono is not the engine this tree needs ($out/engine.log)" >&2; exit 2; }
+
 scenes=("$@")
 if [ ${#scenes[@]} = 0 ]; then
   for f in "$game"/tests/*.tscn; do b=$(basename "$f" .tscn); scenes+=("$b"); done

@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Ui.Items;
 
@@ -33,7 +34,8 @@ public sealed class HighlightGameMenuController : UiController
     public static readonly int[] ScrollIds = { 0x1d90b9a, 0x1d90b9b, 0x1d90b9c };
     /// <summary>The kinds in the ctor's order (:405-414); "enchantscroll" only in the NA region (IsRegionNA, :412).</summary>
     public static readonly string[] Kinds = { "characterinfo", "skillbook", "inven", "mail", "enchantscroll", "gemstone" };
-    const int CharacterInfo = 0, SkillBook = 1, Inven = 2, Mail = 3, EnchantScroll = 4, Gemstone = 5;
+    public const int Inven = 2;
+    const int CharacterInfo = 0, SkillBook = 1, Mail = 3, EnchantScroll = 4, Gemstone = 5;
 
     public override string Movie => "uihighlightgamemenu";
     /// <summary>UIBuiltInDialog's ctor sets m_2c to 14 (the ctor @0x140c220d0 runs it, uibuiltindialog.cpp:21).</summary>
@@ -121,6 +123,11 @@ public sealed class HighlightGameMenuController : UiController
     /// <summary>The HUD's UIBottomCenterAlignManager, shared with the recall notices; null stacks nothing.</summary>
     public BottomCenterAlignManager AlignManager;
 
+    /// <summary>What draws the buttons in the movie's place, null for the movie.</summary>
+    public IHighlightView Native { get; set; }
+
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+
     public HighlightGameMenuController()
     {
         Unloaded += () => shownMask = -1;
@@ -163,7 +170,9 @@ public sealed class HighlightGameMenuController : UiController
     {
         base.Layout(stageW, stageH);
         if (Host?.Entity == null) return;
-        Host.Align(Host.Entity, 2, 8, -(BottomInset + 0x24));
+        // the row is centred on the point it is placed by: when the movie is placed it has no button and no size yet
+        if (Native != null) Host.Align(Host.Entity, 2, 8, -(BottomInset + 0x24), 0, 0);
+        else Host.Align(Host.Entity, 2, 8, -(BottomInset + 0x24));
     }
 
     /// <summary>The bottom bar heights and margin FUN_1418dd0d0 sums (uibuiltindialog.cpp:53), as the recall notices keep them.</summary>
@@ -248,7 +257,8 @@ public sealed class HighlightGameMenuController : UiController
         }
         if (mask == shownMask) return;
         shownMask = mask;
-        Host.Invoke("setMenu", NamesOf(mask));
+        if (Native != null) Native.ShowKinds(mask);
+        else Host.Invoke("setMenu", NamesOf(mask));
     }
 
     /// <summary>The setMenu arguments of a set: one array of the names (InvokeWithArray), made once per set.</summary>

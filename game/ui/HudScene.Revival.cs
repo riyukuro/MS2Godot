@@ -18,6 +18,8 @@ public partial class HudScene
     MovieDialog autoReviveMovie;
     Ms2Godot.Net.LiveSession revivalLive;      // the session whose handlers are bound
 
+    System.Func<bool> ownPlayerDead = () => Ms2Godot.Net.LiveSession.Instance?.Me.Dead ?? false;
+
     bool RevivalOpen => revival != null && !revival.IsClosed;
 
     /// <summary>Each frame: bind to the current session, close the dialog on the revive; the open dialog runs its 1 s refresh.
@@ -26,10 +28,11 @@ public partial class HudScene
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live != revivalLive) { RevivalUnwatch(); if (live != null) { revivalLive = live; live.AutoReviveStarted = OpenAutoRevive; live.Me.Died += OnOwnDied; live.BuffsDisableRevival = () => ownBuffs?.IsDisableRevivalHere == true; } }
-        if (RevivalOpen && !(live?.Me.Dead ?? false)) revival.Close();
+        if (RevivalOpen && !ownPlayerDead()) revival.Close();
         if (RevivalOpen)
         {
             revival.SyncBossBarPlacement();
+            if (PhoneRevival is { } card) PlacePhoneRevival(card);
             revival.Update((uint)Time.GetTicksMsec());
         }
         DungeonReviveCounterTick();
@@ -87,8 +90,7 @@ public partial class HudScene
             var c = new AutoReviveCountDownController();
             c.Unloaded += () => { autoReviveMovie?.Host.Unload(); autoReviveMovie?.QueueFree(); autoReviveMovie = null; };
             autoRevive = c;
-            autoReviveMovie = new MovieDialog(assets, autoRevive, hudModel, ScreenMode.PixelSize(GetWindow()));
-            uiRoot.AddChild(autoReviveMovie);
+            uiRoot.AddChild(autoReviveMovie = NewAutoReviveView(c));
         }
         autoRevive.Arm((uint)Time.GetTicksMsec(), durationMs);
         TabOutAlertHost.Notify(Ms2.Formats.Options.TabOutAlertEvent.OwnDeath);
@@ -109,10 +111,14 @@ public partial class HudScene
         e.BossBarShown = () => TargetBar?.BossBarShown == true;
         e.BossBarBottom = () => TargetBar?.BossBarBottom ?? 0;
         e.BossBarVersion = () => TargetBar?.BossLayoutVersion ?? 0;
+        ShowRevival(c);
+    }
+
+    void ShowRevival(RevivalDialogController c)
+    {
         c.Unloaded += () => { revivalMovie?.Host.Unload(); revivalMovie?.QueueFree(); revivalMovie = null; };
         revival = c;
-        revivalMovie = new MovieDialog(assets, revival, hudModel, ScreenMode.PixelSize(GetWindow()));
-        uiRoot.AddChild(revivalMovie);
+        uiRoot.AddChild(revivalMovie = NewRevivalView(c));
     }
 
     /// <summary>The dungeon room's revival limits: the session's room id, the room table the HUD read at the field build, and

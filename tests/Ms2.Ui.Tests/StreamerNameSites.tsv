@@ -27,6 +27,7 @@ game/ui/HudScene.Community.cs	b.HomeName	1	masked where it is drawn: the address
 game/ui/HudScene.LinkLive.cs	target	-	game data
 game/ui/HudScene.Party.cs	name	1	masked where it is drawn: the invite line masks it
 game/ui/HudScene.PcInfo.cs	i.HomeName	1	masked where it is drawn: the address goes through the address mask
+game/ui/HudScene.SystemMenuNative.cs	name	-	game data
 game/ui/HudScene.cs	b.HomeName	1	masked where it is drawn: the address goes through the address mask
 game/ui/HudScene.cs	chat.Kind == 4 ? chat.Target ?? "" : ""	1	masked where it is drawn: the chat log masks it
 game/ui/HudScene.cs	n.Killer	1	masked where it is drawn: the notice's own function masks it
@@ -371,6 +372,8 @@ src/Ms2.Ui/Hud/PhonePartyRegisterWindow.cs	name	1	not a name: the label of a lin
 src/Ms2.Ui/Hud/PhonePartySearchWindow.cs	r.Leader	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhonePlayerTradeWindow.cs	tip.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneRevivalWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneSystemMenuWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	change.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	Head(made.Name, made.Binding)	-	game data

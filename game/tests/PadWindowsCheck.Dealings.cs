@@ -562,4 +562,75 @@ public partial class PadWindowsDriver
         }
         finally { (c.AnswerPartyInvite, c.AnswerGuildInvite, c.RequestTradeAnswer) = (party, guild, asked); }
     }
+
+    /// <summary>The Esc menu: its lines, one press for a channel, and the way out of the game that asks first.</summary>
+    async Task Menu()
+    {
+        var asked = new List<string>();
+        Set("menuMapType", (int?)5);
+        Call("OpenSystemMenu");
+        SystemMenuDriver.Fill(Field<SystemMenuController>("systemMenu"), asked, 14);
+        Check(await Until(In<SystemMenuWindowHost>), "the Esc menu has the focus: " + Where);
+        if (Focus.Window is not SystemMenuWindowHost) return;
+        await Seconds(0.5);
+        await Sweep("system");
+        await On(SystemMenuSpot.Entry, 1);
+        await Shot("system");
+        await Press(South);
+        await Seconds(0.5);
+        await Shot("system-channels");
+        await Sweep("system channels");
+        await On(SystemMenuSpot.Row, 4);
+        await Press(South, South);
+        Check(asked.Count == 1 && asked[0].StartsWith("channel "), "one channel is asked for: " + string.Join("; ", asked));
+        await Seconds(0.6);
+        await Press(East);
+        await On(SystemMenuSpot.Entry, 5);
+        await Press(South);
+        await Seconds(0.8);
+        Check(MessageBoxQueue.Current() != null && !In<SystemMenuWindowHost>(), "the way out of the game asks first: " + Where);
+        await Press(East);
+        await Seconds(0.5);
+        Check(MessageBoxQueue.IsIdle && Focus.Window == null, "and no goes back to the game: " + Where);
+    }
+
+    /// <summary>The revival dialog: it comes in a fight, so no press revives at once, and where the game itself asks nobody asks twice.</summary>
+    async Task Revival()
+    {
+        var sent = new List<IOutPacket>();
+        int home = 2000001;
+        bool dead = true;
+        Set("ownPlayerDead", (Func<bool>)(() => dead));
+        var c = new RevivalDialogController();
+        var e = c.Env;
+        e.FieldId = () => 2000001;
+        e.FieldName = id => Field<UiModel>("hudModel").Tables.MapName(id);
+        e.Field = () => new RevivalField(home, 1, false, false);
+        e.RevivalBlocked = e.HasCoupon = e.MeratRevivalOff = () => false;
+        e.MesoRevivalRemaining = () => 3;
+        e.Level = () => 60;
+        e.Meso = () => 10_000_000;
+        e.Send = sent.Add;
+        Call("ShowRevival", c);
+        Check(await Until(In<RevivalWindowHost>), "the revival dialog has the focus: " + Where);
+        if (Focus.Window is not RevivalWindowHost) return;
+        await Seconds(0.5);
+        await Shot("revival");
+        await Sweep("revival");
+        await AskedOnce("revive for meso", () => sent.Count, RevivalSpot.Paid);
+        await Seconds(10.5);
+        await AskedOnce("revive here", () => sent.Count, RevivalSpot.Free);
+        await Seconds(2.5);
+        home = 2000062;
+        int before = sent.Count;
+        await On(RevivalSpot.Free);
+        await Press(South);
+        await Seconds(0.6);
+        Check(In<MessageBoxWindowHost>() && !Focus.Menu.Open && sent.Count == before, "the way to another map has one question: " + Where);
+        await Press(East);
+        await Seconds(0.5);
+        Check(MessageBoxQueue.IsIdle && In<RevivalWindowHost>() && sent.Count == before, "and no sends nothing: " + Where);
+        dead = false;
+        Check(await Until(() => Focus.Window == null), "alive again, the dialog is gone: " + Where);
+    }
 }

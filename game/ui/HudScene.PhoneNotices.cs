@@ -107,7 +107,7 @@ public partial class HudScene
         if (part.Rows.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
         var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, TickerBeside(TouchHudPart.ChatLine),
             CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default, TickerBeside(TouchHudPart.EventEntrance), TickerBeside(TouchHudPart.Buttons),
-            TickerBeside(TouchHudPart.KillCount));
+            TickerBeside(TouchHudPart.KillCount), TickerBeside(TouchHudPart.Stick));
         var newest = part.Rows[^1];
         if (notesPlaced.Place != place || notesPlaced.Newest != newest || notesPlaced.Version != newest.Version)
         {
@@ -123,6 +123,20 @@ public partial class HudScene
             notesPlaced = (place, newest, newest.Version, scale);
         }
         m.FitTo(new FitPlace(notesPlaced.Scale, place.X - (float)at.x * notesPlaced.Scale, place.Y - (float)at.y * notesPlaced.Scale));
+    }
+
+    /// <summary>The reward toasts drawn by the engine: a frame of theirs, and on a phone their place over the health globe.</summary>
+    void TickNativeRewards()
+    {
+        if (rewardNotify?.Native is not { } part) return;
+        part.Step();
+        if (rewardNotifyMovie is not { Released: false } m) return;
+        if (PhoneWindows.Form != WindowForm.Phone) { part.Reach = 0; m.FitTo(null); return; }
+        if (part.Shown == null || m.Host?.Entity is not AsDisplayObject at) return;
+        ReadOnlySpan<RectD> below = [TickerBeside(TouchHudPart.StatBar), TickerBeside(TouchHudPart.CastBar), TickerBeside(TouchHudPart.Buffs), TickerBeside(TouchHudPart.Debuffs)];
+        var place = RewardPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, part.TitleWidth, TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), below, part.HasButton);
+        part.Reach = place.Reach;
+        m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
     }
 
     RectD TickerBeside(TouchHudPart part)
@@ -156,7 +170,7 @@ public partial class HudScene
         if (touchPlaced && !PhoneWindows.Covers)    // a phone's window hides them all
         {
             BesideMiddle(screen.Width * .5f, ref left, ref right);
-            if (PhoneHouseBox is { Size.X: > 0f } house) over = Mathf.Max(over, house.End.Y);
+            if (PhoneCardBox is { Size.X: > 0f } card) over = Mathf.Max(over, card.End.Y);
             if (PhoneFurnitureBox is { Size.X: > 0f } strip) floor = Mathf.Min(floor, strip.Position.Y);
             if (TouchPlaceBox(TouchHudPart.BossBar) is { Size.X: > 0f } bar) over = Mathf.Max(over, bar.End.Y);
             over = Mathf.Max(over, fightBarsFoot);

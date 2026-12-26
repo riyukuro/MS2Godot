@@ -86,6 +86,8 @@ public partial class HudScene
         ShowTopLayer();
         ShowCommunityPopup();
         ShowWhisperNotify();
+        ShowRewardNotify();
+        ShowNotice();
         ShowChat();
         ShowMinimap();
         ShowExpBars();
@@ -93,10 +95,13 @@ public partial class HudScene
         ShowMeters();
         ShowFightBars();
         ShowQuestGuide();
+        ShowHighlightMenu();
         ShowCommunityAsChosen();
         ShowMailWindows();
         ShowGuildWindow();
         ShowGuildHouseWindow();
+        ShowSystemMenuWindow();
+        ShowRevivalWindows();
         ShowTradeWindow();
         ShowPartySearchWindows();
         ShowWorldMap();

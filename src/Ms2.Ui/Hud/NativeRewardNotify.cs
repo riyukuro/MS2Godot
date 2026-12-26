@@ -52,7 +52,8 @@ public sealed class NativeRewardNotify : NativeHudPart
     /// <summary>The button of the skill level toast, where it stands once it came in.</summary>
     public static readonly RectD Button = new(157, 43, 156, 42);
 
-    static readonly RectD Bounds = default;
+    /// <summary>The size the movie names for itself, whatever shows: the client places the toasts by it.</summary>
+    public static readonly RectD Bounds = new(0, 0, 484, 90);
     static readonly object ButtonHit = new();
 
     readonly Func<uint> now;
@@ -147,7 +148,6 @@ public sealed class NativeRewardNotify : NativeHudPart
     void Show(RewardToast toast)
     {
         bool button = Shown?.Type == LevelUp || toast?.Type == LevelUp;
-        if (Shown == null) clock.Rest(now());
         Shown = toast;
         Root.visible = toast != null;
         Held = false;
@@ -182,7 +182,8 @@ public sealed class NativeRewardNotify : NativeHudPart
     /// <summary>A picture: the frames since the last one.</summary>
     public void Step()
     {
-        if (Shown == null) return;
+        // a toast that comes in this frame moves in it, as a clip put on the movie's stage before its frame does
+        if (Shown == null) { clock.Rest(now()); return; }
         for (int n = clock.Frames(now()); n > 0; n--) Turn();
     }
 
@@ -207,15 +208,45 @@ public sealed class NativeRewardNotify : NativeHudPart
     /// <summary>Everything is written again (another size, font or language). Read once.</summary>
     public bool TakeAnew() { bool was = anew; anew = false; return was; }
 
+    /// <summary>The width of the title as it is drawn, in units of the movie. The canvas says it.</summary>
+    public double TitleWidth { get; set; }
+
     // ---- the button
+
+    double reach;
+
+    /// <summary>The least height the button takes a finger in, in units of the movie; 0: the button's own.</summary>
+    public double Reach
+    {
+        get => reach;
+        set
+        {
+            if (value == reach) return;
+            reach = value;
+            if (HasButton) HitsChanged();
+        }
+    }
+
+    /// <summary>Where the button is pressed.</summary>
+    public RectD ButtonHits => Button with { Y = Button.Y - More, H = Button.H + 2 * More };
+    double More => Math.Max(0, reach - Button.H) / 2;
+
+    /// <summary>The toast that shows has the button.</summary>
+    public bool HasButton => Shown?.Type == LevelUp;
 
     protected override void AddHits(AsGraphics g)
     {
-        if (Shown?.Type == LevelUp) g.drawRect(Button.X, Button.Y, Button.W, Button.H);
+        if (!HasButton) return;
+        var b = ButtonHits;
+        g.drawRect(b.X, b.Y, b.W, b.H);
     }
 
-    public override object At(double x, double y) =>
-        Shown?.Type == LevelUp && x >= Button.X && x < Button.X + Button.W && y >= Button.Y && y < Button.Y + Button.H ? ButtonHit : null;
+    public override object At(double x, double y)
+    {
+        if (Shown?.Type != LevelUp) return null;
+        var b = ButtonHits;
+        return x >= b.X && x < b.X + b.W && y >= b.Y && y < b.Y + b.H ? ButtonHit : null;
+    }
 
     /// <summary>The button was pressed: what it opens is told first, then the toast goes.</summary>
     public override void Press(object hit)

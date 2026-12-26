@@ -19,6 +19,7 @@ namespace Ms2Godot.Tests;
 /// record's (a record holds the keys the next frame moves by). Env: MS2_WALKS, the windows ("map id", "run file ms x y z rate",
 /// "at ms x y z state sub keyx keyy camera", x right, y forward of a camera turned by that many degrees) on the game's axes and MS2_WALKS_OUT, one line per window: map, file, ms, start, the
 /// largest distance to the recorded place, the first time it was over 5 units, both places then, the states of both.
+/// MS2_WALKS_CUT="x y" starts at other fractions of a unit than the middle (a record has whole units).
 /// MS2_WALKS_TRACE names windows (their ms, commas between) whose whole way is printed.
 /// Prints how many windows stay within 5 units. No recording, no windows: quits with 0. Needs MS2_DATA and MS2_NIFXML.
 /// </summary>
@@ -116,6 +117,8 @@ public partial class RecordedWalksCheck : Node3D
         at++;
     }
 
+    // what the record cut off: the middle, or MS2_WALKS_CUT="0.1 0.9" to see how much of a way hangs on it
+    static readonly Vector2 cut = Env("MS2_WALKS_CUT") is { Length: > 0 } c ? new(F(c.Split(' ')[0]), F(c.Split(' ')[1])) : new(0.5f, 0.5f);
     readonly List<(double T, Vector3 Pos, Player.MoveState State)> way = new();
 
     void Walk(int field, Run r)
@@ -128,8 +131,11 @@ public partial class RecordedWalksCheck : Node3D
         pc.CameraYaw = 0;
         pc.EnterIdleOrFall(true);
         // a record cuts the fractions off (towards 0): the middle of what the place may have been, and the feet on the floor, not in it
-        pc.GlobalPosition = r.Start + new Vector3(0.5f * Mathf.Sign(r.Start.X), 0.9f, 0.5f * Mathf.Sign(r.Start.Z));
+        pc.GlobalPosition = r.Start + new Vector3(cut.X * Mathf.Sign(r.Start.X), 0.9f, cut.Y * Mathf.Sign(r.Start.Z));
         pc.ResetMotion();
+        // the walker of the record stood already: without this the first frames are a fall of that hair, and a jump key in them is lost
+        for (int i = 0; i < 4 && !pc.Grounded; i++) step(Frame);
+        if (!pc.Grounded) { pc.GlobalPosition = r.Start + new Vector3(cut.X * Mathf.Sign(r.Start.X), 0.9f, cut.Y * Mathf.Sign(r.Start.Z)); pc.ResetMotion(); }
         way.Clear();
         way.Add((0, r.Start, pc.State));
         double now = 0;
@@ -144,6 +150,8 @@ public partial class RecordedWalksCheck : Node3D
             {
                 pc.Input2 = rec.Keys;
                 pc.JumpHeld = jump && i < 3 && (i == 0 || pc.State != Player.MoveState.Jump);
+                // a fall counts whole milliseconds, and the record's times are such: a hair over, so none is lost to the sums
+                MovementReferenceCheck.StartClock(pc, (rec.T + dt * i / n) * 1000 + 0.01);
                 step(dt / n);
                 now += dt / n;
                 way.Add((now, pc.GlobalPosition, pc.State));

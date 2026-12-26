@@ -183,6 +183,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareTargetBarArt();
         PrepareKillCastArt();
         PrepareSystemTextArt();
+        PrepareNoticeTabArt();
         PrepareChatArt();
         PrepareGroupChatArt();
         PreparePhoneChatArt();
@@ -191,6 +192,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMainBarArt();
         PreparePartyArt();
         PrepareQuestGuideArt();
+        PrepareHighlightArt();
 
         xblock = World.FieldContents.PendingXBlock ?? ArgField() ?? Field.StartFieldOf(assets.Packs);   // as Field picks it; the field scene consumes the move
         xblockFieldId = XblockFieldId();
@@ -374,6 +376,7 @@ public partial class HudScene : Node, IUiStageHost
         GameOptions.GamepadEnabledChanged -= OnGamepadEnabled;
         GameOptions.GamepadSearchNotice -= OnGamepadSearchNotice;
         if (joyConnectionHooked) { Input.JoyConnectionChanged -= OnJoyConnection; joyConnectionHooked = false; }
+        if (NoticeBack == (Func<bool>)FoldNotice) NoticeBack = null;
         if (WebBrowser.InClient == (System.Action<string>)NavigateInClient) WebBrowser.InClient = null;
         // the dialogs go with the scene without their hide (UiHost.Unload fires no Unloaded): the layers they hold are given
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
@@ -721,6 +724,8 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneMail();
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
+        RelayoutPhoneSystemMenu();
+        RelayoutPhoneRevival();
         RelayoutPhoneMarket();
         RelayoutPhoneTrade();
         RelayoutPhonePartySearch();
@@ -1146,7 +1151,6 @@ public partial class HudScene : Node, IUiStageHost
     void OpenSystemMenu()
     {
         CloseAllDialogs();
-        if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the system menu runs interpreted");
         menuModel ??= NewModel();
         var c = new SystemMenuController
         {
@@ -1176,14 +1180,17 @@ public partial class HudScene : Node, IUiStageHost
         c.LeaveHome += LeaveHome;
         c.OpenGameOption += OpenGameOption;
         if (systemMenuLayer == null) AddChild(systemMenuLayer = new CanvasLayer { Layer = UiCanvasOrder.Dialogs });
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        MovieDialog m = null;
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (systemMenuMovie == m) { systemMenuMovie = null; systemMenu = null; }
+            // the drawing it has now: the option of the original windows and a turned phone make another one while it is open
+            var last = systemMenu == c ? systemMenuMovie : m;
+            last.Host.Unload();
+            last.QueueFree();
+            if (systemMenu == c) { systemMenuMovie = null; systemMenu = null; }
             gameMenu?.OnDialogClosed(0x4e21);
         };
+        m = NewSystemMenuView(c);
         systemMenu = c; systemMenuMovie = m;
         systemMenuLayer.AddChild(m);
         gameMenu?.OnDialogOpened(0x4e21);
@@ -1235,7 +1242,7 @@ public partial class HudScene : Node, IUiStageHost
         // uichatballoon.cpp:543-547: with no closable dialog open, fishing takes Esc first (ToggleFishing(0): SendFishingMode1)
         if (Ms2Godot.Net.LiveSession.Instance is { Fishing.Fishing: true } fishing) { fishing.FishingStop(); return; }
         if (systemMenu == null || systemMenu.IsClosed) OpenSystemMenu();
-        else systemMenu.Close();
+        else if (!systemMenu.StepBack()) systemMenu.Close();
     }
 
     /// <summary>FUN_141274ff0: a closable dialog (one without flag 1, so not the system menu) is open: the HUD's own
@@ -1333,6 +1340,7 @@ public partial class HudScene : Node, IUiStageHost
             RememberUtilityPanelsChanged = ApplyRememberUtilityPanels,
             OriginalRewardToastsChanged = on => { if (rewardNotify != null) rewardNotify.OriginalToasts = on; },
             OriginalWindowsChanged = () => { ShowNativeParts(); ReplaceShopView(); },
+            ScreenReaderChanged = () => { ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
             WorldMapZoomGlideChanged = _ => ApplyWorldMapZoomGlide(),
             MenuButtonLabelsDefault = MenuButtonLabelsDataDefault,
             CloseOptions = () => { optionDialog?.DropAllChanges(); optionDialog?.Close(); },
@@ -1447,7 +1455,13 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>A scripted click on one of the system menu movie's named children (the centre of its bounds), for proof
     /// runs; <paramref name="row"/> clicks that row of a list's renderers instead.</summary>
-    public void ClickSystemMenu(string name, int row = -1) => ClickMovie(systemMenuMovie, name, row);
+    public void ClickSystemMenu(string name, int row = -1)
+    {
+        if (systemMenu?.Native == null) { ClickMovie(systemMenuMovie, name, row); return; }
+        if (SystemMenuPlace(name, row) is not { } at) { GD.PushWarning($"shot click: no {name} {row}"); return; }
+        systemMenuMovie.Player.Click(at.X, at.Y);
+        systemMenuMovie.Player.MouseMove(0, 0);
+    }
 
     /// <summary>The open options window for the option shots, null (with a warning) when it is not open.</summary>
     GameOptionController OptionShot(string shot)
@@ -2677,8 +2691,9 @@ public partial class HudScene : Node, IUiStageHost
             var nc = new NoticeDialogController { NoticeUrl = constants.String("NoticeDialogUrl", ""), ExpandUrlPrefix = WebBrowser.Service.ExpandUrlPrefix, Service = WebBrowser.Service };
             nc.ToggleWebBrowser += ToggleWebBrowser;     // OnMaviewButtonClick (uinoticedialog.cpp:260)
             nc.NewsRequested += (flag, id) => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.NewsNotificationRequest(flag, id));
-            notice = new MovieDialog(assets, nc, hudModel, ScreenMode.PixelSize(GetWindow()));
-            if (WebHost.Pages != null) WebHostNode.Attach(notice, NoticeDialogController.BrowserId);
+            nc.TickMs = () => (uint)Time.GetTicksMsec();
+            notice = NewNotice(nc);
+            NoticeBack = FoldNotice;
         }
         ui.AddChild(notice);
     }
@@ -7099,6 +7114,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMailArt();
         PrepareGuildArt();
         PrepareGuildHouseArt();
+        PrepareSystemMenuArt();
+        PrepareRevivalArt();
         PrepareMarketArt();
         PrepareTradeArt();
         PreparePartySearchArt();
@@ -8291,6 +8308,7 @@ public partial class HudScene : Node, IUiStageHost
         NpcDuelHpBarTick();                                   // UINpcDuelHPBarDialog::vfunc_72
         GameRankingTick();                                    // CGameRankingCli::Update + UIGameRankingDialog::vfunc_72
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts
+        TickNativeRewards();
         gameMenu?.Update();                                   // UIGameMenuDialog::vfunc_15: a dirty menu refreshed
         TickClickedKeys();                                    // WorldService::OnTick's FUN_141bcd960: the clicked keys injected
         TickWheelKey();                                       // a wheel key held through a frame and a physics step goes up (HudScene.MouseKeys)
@@ -8353,6 +8371,7 @@ public partial class HudScene : Node, IUiStageHost
         if (ClosetOpen) closet.Process((long)Time.GetTicksMsec());                     // UIClosetDialog::vfunc_72
         if (myInfo != null && !myInfo.IsClosed) myInfo.Process((long)Time.GetTicksMsec());     // UIMyInfoDialog::vfunc_15
         (notice?.Host.Controller as NoticeDialogController)?.Update((uint)Time.GetTicksMsec());     // UINoticeDialog::vfunc_72
+        TickNativeNotice();
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72

@@ -818,8 +818,8 @@ public sealed class TouchHudPlaces
         && at.Y < (layout.Height + inset) * .5f && at.Bottom > (layout.Height - inset) * .5f;
 
     /// <summary>The compact controls' stick rests unseen and starts under the thumb, wherever that lands: with no other place left the
-    /// party, and the portrait that comes with the menu, may stand where it rests. The chat may not: a finger there scrolls it.</summary>
-    bool OverStick(TouchHudPart part, bool close) => layout.IsCompact && (part == TouchHudPart.Portrait || close && part == TouchHudPart.Party);
+    /// party, and the portrait and the notices' handle that come with the menu, may stand where it rests. The chat may not: a finger there scrolls it.</summary>
+    bool OverStick(TouchHudPart part, bool close) => layout.IsCompact && (part == TouchHudPart.Portrait || close && part is (TouchHudPart.Party or TouchHudPart.Notice));
 
     /// <summary>Clear of the buttons, by <paramref name="between"/> of the stick and the other parts, and by the gap of a part that was
     /// moved: what the client itself puts side by side needs none, nor does a part that is taken <paramref name="close"/>.</summary>

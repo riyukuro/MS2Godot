@@ -70,6 +70,7 @@ public partial class HudScene
             ClosePhoneFurniture();
         }
         if (open == TouchOpen.Menu) gameMenu?.EntriesSeen();
+        if (touchOpen == TouchOpen.Menu) FoldNotice();
         (touchOpen, touchMapLarge, touchPlaceLayout) = (open, null, -1);    // the parts are placed again
     }
 
@@ -77,7 +78,7 @@ public partial class HudScene
     CompactSpot TouchSpotAt(Vector2 at)
     {
         if (PhoneHelpAt(at) is var keys && keys != CompactSpot.None) return keys;
-        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneHouseAt(at) || PhoneFurnitureAt(at)) return CompactSpot.None;
+        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneNoticeAt(at) || PhoneChatAt(at) || PhoneCardAt(at) || PhoneFurnitureAt(at)) return CompactSpot.None;
         if (touchHelpBox.HasPoint(at)) return CompactSpot.Help;
         if (touchMenuBox.HasPoint(at)) return CompactSpot.Menu;
         if (minimapSide?.Native is { Forced: false } map && MovieDialog.IsViewShown(minimap))
@@ -117,15 +118,16 @@ public partial class HudScene
     void FoldTouchMovies()
     {
         bool compact = touchPlaced && touchLayout.IsCompact;
+        SizeHighlightMenu();
         if (playerInfo != null) playerInfo.MessageLift = compact ? bottomAlign.Height : 0;     // a quest's progress over the icons at the health globe
         bool page = phoneHouse != null;
         if (!compact && !phoneChatOpen && !windowOver && !page && !touchFolding) return;
         if (!compact) touchAway = 0;
         touchFolding = compact || phoneChatOpen || windowOver || page;
         bool menu = compact && touchOpen != TouchOpen.Menu, map = compact && touchOpen == TouchOpen.Map;
-        FoldTouchMovie(gameMenuMovie, menu);
-        FoldTouchMovie(upperHud, menu);
-        FoldTouchMovie(notice, menu || TouchAway(TouchHudPart.Notice));
+        FoldTouchMovie(gameMenuMovie, menu || noticeOver);
+        FoldTouchMovie(upperHud, menu || noticeOver);
+        FoldTouchMovie(notice, menu || !noticeOver && TouchAway(TouchHudPart.Notice));
         if (eventWidgets != null) foreach (var m in eventWidgets) FoldTouchMovie(m, menu);
         // at home: the owner's words, the house's tools and its points stand where a PC has room; here that is over the quests and the chat.
         // The page for fingers has all of it
@@ -142,14 +144,14 @@ public partial class HudScene
         FoldTouchMovie(killCount, map);
         FoldTouchMovie(survivalKillLogMovie, map);
         // one place for the two rankings: the chaos meter has it while it is open
-        FoldTouchMovie(partyDpsMovie, map || compact && ChaosDpsOpen);
-        FoldTouchMovie(chaosDpsMovie, map);
-        FoldTouchMovie(individualDpsMovie, map);
-        FoldTouchMovie(partyMovie, map || TouchAway(TouchHudPart.Party));
-        FoldTouchMovie(questGuide, map || phoneChatOpen || TouchAway(TouchHudPart.Quests));
+        FoldTouchMovie(partyDpsMovie, map || noticeOver || compact && ChaosDpsOpen);
+        FoldTouchMovie(chaosDpsMovie, map || noticeOver);
+        FoldTouchMovie(individualDpsMovie, map || noticeOver);
+        FoldTouchMovie(partyMovie, map || noticeOver || TouchAway(TouchHudPart.Party));
+        FoldTouchMovie(questGuide, map || phoneChatOpen || noticeOver || TouchAway(TouchHudPart.Quests));
         FoldTouchMovie(globalPortalMovie, phoneChatOpen || windowOver);       // the event's entrance stands over a left-handed chat's line
-        FoldTouchMovie(groupMessenger, map || TouchAway(TouchHudPart.GroupChat));
-        foreach (var m in messengers) FoldTouchMovie(m.Movie, map || TouchAway(TouchHudPart.Chat));
+        FoldTouchMovie(groupMessenger, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.GroupChat));
+        foreach (var m in messengers) FoldTouchMovie(m.Movie, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.Chat));
     }
 
     /// <summary>The phone's chat, a window over a phone's screen, the map's page or the player menu for fingers is open: the guide waits
@@ -314,7 +316,7 @@ public partial class HudScene
             float unit = touchFloor.Unit, gap = TouchHudPlaces.Gap * unit;
             float y = place switch
             {
-                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneHouseBox is { Size.X: > 0f } house ? house.End.Y + gap : fightBarsBox.Size.X > 0f ? fightBarsFoot + gap : 0f),
+                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneCardBox is { Size.X: > 0f } card ? card.End.Y + gap : fightBarsBox.Size.X > 0f ? fightBarsFoot + gap : 0f),
                 1 => touchLayout.InsetTop + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
@@ -324,7 +326,7 @@ public partial class HudScene
 
     bool TouchHelpFree(Rect2 r)
     {
-        if (PhoneHouseBox is { Size.X: > 0f } house && house.Intersects(r)) return false;
+        if (PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)) return false;
         if (PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
