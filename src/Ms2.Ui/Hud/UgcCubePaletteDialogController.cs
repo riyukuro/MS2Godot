@@ -489,11 +489,14 @@ public sealed class UgcCubePaletteDialogController : UiController
     }
 
     /// <summary>The item of the cube that the native window shows, with its tooltip. The preview stays when the list is another one
-    /// (<see cref="UpdateCubePreview"/>), so its row can be another cube's or none.</summary>
+    /// (<see cref="UpdateCubePreview"/>), so its row can be another cube's or none. What a new one costs stands beside the window's
+    /// button, so the tooltip does not say it too; what the player gets for his own one stays.</summary>
     public (Item Item, IDictionary<string, object> Tip) SheetOf(UgcCube cube)
     {
         var item = HasPc ? ItemOf(cube) : null;
-        return (item, TipOf(item));
+        var tip = TipOf(item);
+        if (tip != null && cube.Buyable && !new ItemTooltip(Host.Model, 0).Sellable(item)) tip.Remove("itemSellPrice");
+        return (item, tip);
     }
 
     /// <summary>What was chosen in a palette, for the one that takes its place when the screen changed.</summary>

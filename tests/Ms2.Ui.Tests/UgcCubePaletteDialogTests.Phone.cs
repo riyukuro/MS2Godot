@@ -2,6 +2,7 @@ using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Guide;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
 
@@ -271,6 +272,28 @@ public partial class UgcCubePaletteDialogTests
         r.Answer();
         foreach (string name in new[] { "use" }) r.Tap(r.W.Details, name);
         Assert.That((placed, r.R.Boxes.Count), Is.EqualTo((1, 1)));
+    }
+
+    /// <summary>What a new piece costs stands above the button, and nowhere else in the details.</summary>
+    [Test, GameData]
+    public void OnAPhoneTheDetailsNameThePriceOnce()
+    {
+        var r = new PhoneRig();
+        var (_, _, tables) = Data();
+        string price = tables.Common(0x6f9);
+        var cube = r.C.Holder.Cubes.First(x => x.Buyable && !x.IsLocked && x.SalePrice > 0 && !x.Data.ShopSell);
+        r.C.OnCallback("onItemChange", new object[] { cube.Index - 1 });
+        r.Answer();
+        r.W.OpenList(true);
+        r.Wait();
+        Assert.That(r.Find(r.W.Details, "price"), Is.Not.Null);
+        var texts = r.W.Details.Parts.Concat(r.W.Details.List?.Parts ?? new()).SelectMany(p => p.Texts).Select(t => t.Text).ToList();
+        Assert.That(texts, Is.Not.Empty);
+        Assert.That(texts.Where(t => t.StartsWith(price + " :", StringComparison.Ordinal)), Is.Empty);
+        // the desktop's tooltip keeps it
+        var tip = new ItemTooltip(r.R.Host.Model, 8);
+        tip.Fill(r.C.SheetOf(cube).Item);
+        Assert.That(tip.Data["itemSellPrice"]?.ToString(), Does.StartWith(price));
     }
 
     [Test, GameData]
