@@ -107,8 +107,9 @@ public sealed partial class InventoryController
         if (d.ShopId > 0) return BagMain.Open;
         if (d.IsPetItem) return BagMain.Use;
         if (d.IsGms2SkillBook || d.IsEmotionItem) return BagMain.Learn;
-        // the item skill's cast takes these three types with a skill
-        return d.Type is 2 or 5 or 9 && d.SkillId != 0 ? BagMain.Use : BagMain.None;
+        // the item skill's cast takes these three types. KMS's mounts have no skill of their own (all share one), a skill item may have
+        // none (the shared glide): QuickSlotEdit.ItemSkillId
+        return d.IsRideItem || d.IsSkillItem || d.Type == 2 && d.SkillId != 0 ? BagMain.Use : BagMain.None;
     }
 
     /// <summary>The changes this item allows, in the order they are shown; the ones it does not allow are not in it.</summary>
