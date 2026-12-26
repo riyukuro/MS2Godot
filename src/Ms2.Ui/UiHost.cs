@@ -131,6 +131,7 @@ public sealed class UiHost
     {
         if (Controller.IsDialogEntity)
         {
+            if (!Controller.AlwaysOn) Model.ClosePopupMenu?.Invoke();       // FUN_141924680 (uidialog.cpp:449), before the open
             Controller.AddToLayer();                                // UIDialog's open (uidialog.cpp:582): AddToLayer(this, m_e0)
             Model.TopLayer = Id;                                    // then FUN_1422d4dd0(m_20)
             Guide.GuideManager.Current?.QueueOccurrence(Guide.GuideOccurrence.Dialog, 0);   // vfunc_65 (uidialog.cpp:585)

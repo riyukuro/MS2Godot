@@ -12,6 +12,8 @@ namespace Ms2Godot.Ui;
 /// Port extension, not in the client: the house's tools, the owner's words and the house's points on a phone
 /// (<see cref="PhoneHouseWindow"/>). It is there with the compact controls while one of the house's windows is open; they run on and are
 /// not drawn (<see cref="FoldTouchMovies"/>). Without it (full controls, a tablet, "Original windows") they show as ever.
+/// The build mode has only keys: with touch controls of any size its row of buttons is there while it is on, also where no such page is. A
+/// Design Lab room has nothing that begins it either: its builder has a button for that.
 /// </summary>
 public partial class HudScene
 {
@@ -25,17 +27,31 @@ public partial class HudScene
 
     bool HouseWindowsOpen => HomeInfoOpen || HomeMenuOpen || HousingPointOpen || HomeResizeOpen;
 
-    bool PhoneHouseWanted => touchPlaced && touchLayout.IsCompact && !phoneHouseBroken && HouseWindowsOpen && PhoneUi.Chosen(GetWindow());
+    /// <summary>The field is a Design Lab room and the player its builder: the server names them with the field (a guest's asks are refused).</summary>
+    bool InBuildRoom => !HouseWindowsOpen && hudModel.HasLocalPlayer && Net.LiveSession.Instance is { GameProfile.IsGms2: false, CurrentEntry: { } entry } live
+        && Ms2.Formats.World.DesignLabField.IsDesignLab(entry.MapId, entry.InstanceType) && live.BuildsAnywhereHere;
+
+    /// <summary>The build mode is on, and not the one that only carries a lifted thing: as the palette asks.</summary>
+    bool BuildModeOn => hudModel.HasLocalPlayer && Net.LiveSession.Instance?.CubeCraft is { InCubeMode: true, CarriesLift: false };
+    static bool CarriesLift => Net.LiveSession.Instance?.CubeCraft is { CarriesLift: true };
+
+    /// <summary>The page stands for the house's windows, which are not drawn then.</summary>
+    bool HousePageWanted => touchPlaced && !phoneHouseBroken && touchLayout.IsCompact && HouseWindowsOpen && PhoneUi.Chosen(GetWindow());
+    bool housePage;         // as the movies were folded for it
+
+    bool PhoneHouseWanted => touchPlaced && !phoneHouseBroken && (BuildModeOn || InBuildRoom || HousePageWanted);
 
     /// <summary>Per frame. Nothing is made while nothing changed.</summary>
     void TickPhoneHouse(double delta)
     {
-        if (phoneHouse == null && !HouseWindowsOpen) return;
+        if (phoneHouse == null && !HouseWindowsOpen && !BuildModeOn && !InBuildRoom) return;
         if (!PhoneHouseWanted) { DropPhoneHouse(); return; }
         if (phoneHouse == null && !MakePhoneHouse()) return;
         var house = phoneHouse;
         house.Follow(HomeMenuOpen ? homeMenu : null, HomeInfoOpen ? homeInfo : null, HousingPointOpen ? housingPoint : HomeResizeOpen ? homeResize : null);
-        house.Away = touchOpen is TouchOpen.Menu or TouchOpen.Map || phoneChatOpen || PhoneWindows.HasScreen;
+        if (housePage != HousePageWanted) { housePage = !housePage; FoldTouchMovies(); }
+        house.BuildRoom = housePage ? null : BuildModeOn;
+        house.Away = !housePage && CarriesLift || touchOpen is TouchOpen.Menu or TouchOpen.Map || phoneChatOpen || PhoneWindows.HasScreen;
         PlacePhoneHouse(house);
         house.Tick(delta);
     }
@@ -60,6 +76,13 @@ public partial class HudScene
             phoneHouseBroken = true;
         }));
         house.BuildTapped = dik => Net.LiveSession.Instance?.CubeTool(dik);
+        // the key of the build mode (install, B), which a finger has not
+        house.CraftTapped = () =>
+        {
+            // the key's own conditions (HudScene.FieldShortcuts)
+            if (Net.LiveSession.Instance is not { } live || Ms2.Ui.Guide.GuideManager.Current?.IsRestricted(Ms2.Ui.Guide.GuideLimit.CubeKeyAll) == true) return;
+            if (live.CubeCraft.InCubeMode) live.SendCraftModeOff(); else live.SendCraftModeEnter();
+        };
         house.OpenChanged = () =>
         {
             if (!house.Open) return;
@@ -71,7 +94,7 @@ public partial class HudScene
             RaiseWindow(c);
         };
         c.Unloaded += () => { if (phoneHouse == house) DropPhoneHouse(); };
-        (phoneHouse, phoneHouseMovie, phoneHouseCardRoom) = (house, m, default);
+        (phoneHouse, phoneHouseMovie, phoneHouseCardRoom, housePage) = (house, m, default, HousePageWanted);
         uiRoot.AddChild(m);
         FoldTouchMovies();
         return true;
@@ -81,7 +104,7 @@ public partial class HudScene
     {
         if (phoneHouse == null) return;
         var m = phoneHouseMovie;
-        (phoneHouse, phoneHouseMovie) = (null, null);
+        (phoneHouse, phoneHouseMovie, housePage) = (null, null, false);
         if (IsInstanceValid(m) && !m.Released)
         {
             m.Host.Unload();
@@ -128,7 +151,18 @@ public partial class HudScene
             var box = fit.Of(palette.Box);
             Take(new Rect2(box.X, box.Y, box.W, box.H));
         }
+        else if (CubePaletteOpen && PhoneFurniture == null) Take(palettePc.On(cubePaletteMovie));
+        if (!housePage && HouseWindowsOpen)
+        {
+            // the house's own windows, which show then
+            if (HomeInfoOpen) Take(homeInfoPc.On(homeInfoMovie));
+            if (HomeMenuOpen) Take(homeMenuPc.On(homeMenuMovie));
+            if (HousingPointOpen) Take(housePointPc.On(housingPointMovie));
+            if (HomeResizeOpen) Take(homeResizePc.On(homeResizeMovie));
+        }
         Take(PhoneFurnitureBox);
+        Take(LabConsoleBox);
+        Take(BuildKeysHelpBox);
         int needed = now.Count;         // the quests come last: where nothing else is free the build mode's row lies over them
         foreach (var part in BesideNotices) if (GivesWay(part)) Take(TouchPlaceBox(part));
         float foot = touchLayout.Height;
@@ -142,7 +176,19 @@ public partial class HudScene
         phoneHouseTaken.AddRange(now);
         house.Place(cardRoom, phoneHouseTaken, pageRoom, needed);
         house.Arrange();
+        // the full controls on a small screen: the list of a keyboard's keys gives way to the buttons, until the build mode ends or the palette's "?" asks for it
+        if (RowHasNoPlace() && !buildKeysAway && BuildKeysHelpBox is { Size.X: > 0f } keys)
+        {
+            List<PhoneRect> without = [.. phoneHouseTaken];
+            without.Remove(Whole(keys));
+            house.Place(cardRoom, without, pageRoom, needed - 1);
+            house.Arrange();
+            if (!RowHasNoPlace()) { buildKeysAway = true; return; }
+            house.Place(cardRoom, phoneHouseTaken, pageRoom, needed);
+            house.Arrange();
+        }
 
+        bool RowHasNoPlace() => house.BuildRoom == true && !house.Away && house.BuildRow.Hidden;
         void Take(Rect2 box) { if (box.Size.X > 0f && box.Size.Y > 0f) now.Add(Whole(box)); }
         static bool GivesWay(TouchHudPart part) => part is TouchHudPart.QuestStrip or TouchHudPart.Quests;
     }
@@ -160,5 +206,40 @@ public partial class HudScene
 
     static Rect2 Of(PhoneRect r) => new(r.X, r.Y, r.W, r.H);
 
-    bool PhoneHouseAt(Vector2 at) => PhoneHouseBox is { Size.X: > 0f } box && box.HasPoint(at);
+    /// <summary>What a movie shows on the screen; read again only after something in the movies changed.</summary>
+    sealed class SeenBox
+    {
+        MovieDialog of;
+        long seen;
+        FitBox own;       // in its stage's units
+
+        public Rect2 On(MovieDialog m)
+        {
+            if (m == null || !IsInstanceValid(m) || !MovieDialog.IsViewShown(m)) return default;
+            if (of != m || seen != Ms2.Avm2.Flash.AsDisplayObject.Changes)
+            {
+                (of, seen) = (m, Ms2.Avm2.Flash.AsDisplayObject.Changes);
+                var b = m.Host.Controller.ShownBounds();
+                own = new FitBox(b.X, b.Y, b.Width, b.Height);
+            }
+            if (!(own.W > 0f && own.H > 0f)) return default;
+            var box = (m.Fitted ?? m.PcPlace).Of(own);
+            return new Rect2(box.X, box.Y, box.W, box.H);
+        }
+    }
+    readonly SeenBox labConsole = new(), buildKeysHelp = new(), palettePc = new(), homeInfoPc = new(), homeMenuPc = new(), housePointPc = new(), homeResizePc = new();
+
+    /// <summary>The Design Lab's project window on the screen; empty without it.</summary>
+    Rect2 LabConsoleBox => GameMakerOpen ? labConsole.On(gameMakerMovie) : default;
+
+    /// <summary>The part of the screen's width it takes, from the right.</summary>
+    float LabConsoleTaken => LabConsoleBox is { Size.X: > 0f } box && GetViewport().GetVisibleRect().Size.X is > 0f and var width ? Mathf.Clamp(1f - box.Position.X / width, 0f, 1f) : 0f;
+
+    /// <summary>The client's own list of the build mode's keys, which the full controls keep.</summary>
+    Rect2 BuildKeysHelpBox => ConstructHelpOpen ? buildKeysHelp.On(constructHelpMovie) : default;
+
+    /// <summary>The card that stands over the field, of the revival or of the house: what else is shown there keeps beside it.</summary>
+    Rect2 PhoneCardBox => PhoneRevivalBox is { Size.X: > 0f } revival ? revival : PhoneHouseBox;
+
+    bool PhoneCardAt(Vector2 at) => PhoneCardBox is { Size.X: > 0f } box && box.HasPoint(at);
 }

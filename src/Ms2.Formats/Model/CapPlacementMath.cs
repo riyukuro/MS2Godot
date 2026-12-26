@@ -70,8 +70,13 @@ public static class CapPlacementMath
     {
         var pos = (float[])morph.Base.Clone();
         if (MathF.Abs(weight) < 0.001f) return pos;
-        foreach (var d in morph.Deltas)
-            for (int q = 0; q < pos.Length; q++) pos[q] += weight * d[q];
+        var deltas = morph.Deltas;
+        for (int q = 0; q < pos.Length; q++)
+        {
+            double v = pos[q];
+            foreach (var d in deltas) v += (double)weight * d[q];
+            pos[q] = (float)v;
+        }
         return pos;
     }
 

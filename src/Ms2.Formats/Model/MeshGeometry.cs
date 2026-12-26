@@ -1,7 +1,7 @@
 namespace Ms2.Formats.Model;
 
 /// <summary>The arrays of a <see cref="ModelMesh"/> a reader outside this library can hold (<see cref="MeshGeometry"/>).</summary>
-public enum MeshArray { Position, Normal, Tangent, Binormal, Uv0, Uv1, Uv2, Uv3, Color, Weights, Joints, Index }
+public enum MeshArray { Position, Normal, Tangent, Binormal, Uv0, Uv1, Uv2, Uv3, Color, Weights, Joints, Index, Targets, TargetWeights }
 
 /// <summary>
 /// A mesh's vertex, skin and index arrays held by the reader that took them from the file (<see cref="IMeshReader"/>). The
@@ -17,6 +17,10 @@ public abstract class MeshGeometry
     public abstract void Copy(MeshArray part, Span<int> to);
     /// <summary>Marks the joints a vertex has a weight on (<see cref="SkinJointMap"/>).</summary>
     public abstract void Joints(Span<byte> used);
+
+    /// <summary>The same mesh with every target but the first at <paramref name="weight"/>, the rest shared with this one; null when it
+    /// kept no targets (<see cref="MorphRule.Kept"/>).</summary>
+    public virtual MeshGeometry Weighted(float weight) => null;
 
     public bool Has(MeshArray part) => Count(part) > 0;
 }
@@ -34,7 +38,8 @@ public interface IMeshFile : IDisposable
     /// <summary>The NiMesh <paramref name="block"/>; null when the reader refuses it (it is then read here).</summary>
     /// <param name="joints">skinned: the bone each of the skin's bones is in the model, -1 for one it does not have</param>
     /// <param name="toRoot">skinned: what takes the vertices to the scene root, null when they are there</param>
+    /// <param name="morph">what the positions are made of, null for a mesh without targets</param>
     /// <param name="empty">no face is left (<see cref="ModelData.DropInvalidVertices"/>)</param>
     /// <param name="shared">submeshes share vertices under different bone palettes</param>
-    MeshGeometry Read(int block, bool skinned, int[] joints, Xform? toRoot, out bool empty, out bool shared);
+    MeshGeometry Read(int block, bool skinned, int[] joints, Xform? toRoot, MorphRule morph, out bool empty, out bool shared);
 }

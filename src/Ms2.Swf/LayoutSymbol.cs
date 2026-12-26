@@ -19,6 +19,8 @@ public sealed class LayoutSymbol
 
     /// <summary>A sprite's frame count, 1 when the layout names none.</summary>
     public int Frames { get; internal set; } = 1;
+    /// <summary>The sprite's class has code on its frames, which may stop it; without it the timeline plays on and on.</summary>
+    public bool Stops { get; internal set; }
     public (string Name, int Frame)[] Labels { get; internal set; } = [];
     /// <summary>A sprite's children by depth; those of one depth stay in the timeline's order.</summary>
     public Child[] Children { get; internal set; } = [];

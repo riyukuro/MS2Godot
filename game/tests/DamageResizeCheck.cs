@@ -27,6 +27,7 @@ public partial class DamageResizeCheck : Node
         frame++;
         if (frame == 2)
         {
+            Settings.OriginalInventory = true;      // the nodes are what is read here
             var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
             var constants = Ms2.Ui.FeatureElements.Constants(assets.Packs);
             d = new DamageText(assets, constants, new Vector2(1280, 720));

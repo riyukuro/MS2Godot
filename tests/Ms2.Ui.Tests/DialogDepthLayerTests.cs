@@ -310,6 +310,21 @@ public class DialogDepthLayerTests
         Assert.That(fame.IsClosed, Is.False);
     }
 
+    /// <summary>UIDialog::FUN_141924680 closes the player menu before the dialog opens: a menu left open would lie over the window and take
+    /// its first Escape. The parts of the HUD that are always on come by themselves and leave it.</summary>
+    [Test]
+    [GameData]
+    public void ADialogThatOpensClosesThePlayerMenu()
+    {
+        int closed = 0;
+        var model = HudTests.Model();
+        model.ClosePopupMenu = () => closed++;
+        HudTests.Load(new GameMakerMainDialogController(), model);
+        Assert.That(closed, Is.EqualTo(1));
+        HudTests.Load(new GlobalPortalController(), model);
+        Assert.That(closed, Is.EqualTo(1), "an event's entrance is always on");
+    }
+
     /// <summary>A movie alone in its layer (numChildren &lt;= 1) is not moved: a party dialog (layer 0x11) and the inventory
     /// (0x19) on one stage keep their places and nothing is raised.</summary>
     [Test]

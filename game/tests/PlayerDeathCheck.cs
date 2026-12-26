@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Godot;
 using Ms2.Formats.Pack;
@@ -125,8 +126,8 @@ public partial class PlayerDeathCheck : Node3D
         {
             switch (frames)
             {
-                case 5: Dead(); break;
-                case 30: Shot("dead.png"); TombHeld(); Revival(); break;
+                case 5: Dead(); GroggyBar(); break;
+                case 30: Shot("dead.png"); TombHeld(); GroggyBarShown(); Revival(); break;
                 case 60: Shot("revival.png"); TombGone(); AfterRevival(); InPlace(); FlagHold(); FlagCleared(); AddedDead(); AddedAlive(); FallDamage(); ObserverExitVisibility(); ObserverNameTag(); Bar(); Effects(); Finish(); break;
             }
         }
@@ -295,6 +296,30 @@ public partial class PlayerDeathCheck : Node3D
 
     void TombGone() => Expect(tomb == null || !IsInstanceValid(tomb) || tomb.IsQueuedForDeletion(), "the tomb stayed after the revival");
 
+    Ms2Godot.Ui.TombGaugeBar groggyBar;
+    SubViewport groggyView;
+
+    /// <summary>The bar over the tomb of a player who is groggy, not dead: seen from near, whatever camera the scene has.</summary>
+    void GroggyBar()
+    {
+        AddChild(groggyView = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always });
+        var near = new Camera3D { Position = pc.GlobalPosition + new Vector3(0, 60, 200) };
+        groggyView.AddChild(near);
+        near.Current = true;
+        groggyBar = new Ms2Godot.Ui.TombGaugeBar(Ms2Godot.World.FieldContents.Ui(packs), Ms2Godot.World.FieldContents.Constants(packs),
+            () => pc.GlobalPosition + new Vector3(0, 100, 0), new Vector2(640, 480))
+        { Tomb = () => tomb, Groggy = () => true, GroggySeconds = () => 7 };
+        groggyView.AddChild(groggyBar);
+    }
+
+    void GroggyBarShown()
+    {
+        Expect(groggyBar.Shown && groggyBar.SecondsShown == 7, $"the groggy player's bar: shown {groggyBar.Shown}, seconds {groggyBar.SecondsShown}");
+        if (groggyBar.Clip?.Children.FirstOrDefault(c => c.Name == "m_remainTime").Node is Ms2Godot.Ui.TextNode text)
+            Expect(text.Text == "7", $"the groggy player's bar says '{text.Text}'");
+        groggyView.QueueFree();
+    }
+
     void Bar()
     {
         var movie = new Ms2Godot.Ui.UiMovie(Ms2Godot.World.FieldContents.Ui(packs), Ms2Godot.Ui.TombGaugeBar.Movie);
@@ -306,6 +331,10 @@ public partial class PlayerDeathCheck : Node3D
         Expect(missing.Count == 0, $"tombGaugeBar labels missing: {string.Join(",", missing)} (has {string.Join(",", clip.Labels.Keys)})");
         GD.Print($"player death: tombGaugeBar labels {string.Join(",", clip.Labels.Keys)}");
         clip.QueueFree();
+        // the global movie has the text of a groggy player's seconds (UpdateGroggyTime), the Korean one has not
+        bool global = packs.Exists("Xml", "table/groggy.xml");
+        int texts = clip.Children.Count(c => c.Name == "m_remainTime" && c.Node is Ms2Godot.Ui.TextNode);
+        Expect(texts > 0 == global, $"tombGaugeBar has {texts} m_remainTime fields, groggy table {global}");
     }
 
     /// <summary>The own death, revive-in-place and revival-penalty-end effects (LiveSession's CommonResource keys) name effect

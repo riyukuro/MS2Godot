@@ -192,6 +192,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMainBarArt();
         PreparePartyArt();
         PrepareQuestGuideArt();
+        PrepareHighlightArt();
 
         xblock = World.FieldContents.PendingXBlock ?? ArgField() ?? Field.StartFieldOf(assets.Packs);   // as Field picks it; the field scene consumes the move
         xblockFieldId = XblockFieldId();
@@ -722,6 +723,8 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneMail();
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
+        RelayoutPhoneSystemMenu();
+        RelayoutPhoneRevival();
         RelayoutPhoneMarket();
         RelayoutPhoneTrade();
         RelayoutPhonePartySearch();
@@ -729,6 +732,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneFurniture();
         optionDialog?.RefreshScaleRange();      // an open Interface tab: the UI scale slider's range follows the window
         damageEffect?.Align(window);
+        questArrowSigns?.Rescale(u);
         playerNameTag?.Resize(window);
         playerBar?.Resize(window);
         epGauge?.Resize(window);
@@ -775,6 +779,7 @@ public partial class HudScene : Node, IUiStageHost
             ChatLog.RestackWindows((int)stage.StageW, (int)stage.StageH, StageMargins.BottomOfStage(hudModel.IsFeatureEnabled(StageMargins.AdventureLevelFeature)));
         var window = ScreenMode.PixelSize(GetWindow());
         damageEffect?.Align(window);
+        questArrowSigns?.Rescale(u);
         playerNameTag?.Resize(window);
         playerBar?.Resize(window);
         epGauge?.Resize(window);
@@ -893,6 +898,7 @@ public partial class HudScene : Node, IUiStageHost
             Dead = () => Ms2Godot.Net.LiveSession.Instance?.Me.Dead == true,
             RevivalBlocked = () => Ms2Godot.Net.LiveSession.Instance?.OwnRevivalBlocked == true,
         });
+        nameTag.TombBar = tombBar;
         AddChild(damageText = new DamageText(assets, constants, window));                // UIDamageText
         WatchDamageNumbers();
         WatchMinimapPings();
@@ -1147,7 +1153,6 @@ public partial class HudScene : Node, IUiStageHost
     void OpenSystemMenu()
     {
         CloseAllDialogs();
-        if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the system menu runs interpreted");
         menuModel ??= NewModel();
         var c = new SystemMenuController
         {
@@ -1177,14 +1182,17 @@ public partial class HudScene : Node, IUiStageHost
         c.LeaveHome += LeaveHome;
         c.OpenGameOption += OpenGameOption;
         if (systemMenuLayer == null) AddChild(systemMenuLayer = new CanvasLayer { Layer = UiCanvasOrder.Dialogs });
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        MovieDialog m = null;
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (systemMenuMovie == m) { systemMenuMovie = null; systemMenu = null; }
+            // the drawing it has now: the option of the original windows and a turned phone make another one while it is open
+            var last = systemMenu == c ? systemMenuMovie : m;
+            last.Host.Unload();
+            last.QueueFree();
+            if (systemMenu == c) { systemMenuMovie = null; systemMenu = null; }
             gameMenu?.OnDialogClosed(0x4e21);
         };
+        m = NewSystemMenuView(c);
         systemMenu = c; systemMenuMovie = m;
         systemMenuLayer.AddChild(m);
         gameMenu?.OnDialogOpened(0x4e21);
@@ -1236,7 +1244,7 @@ public partial class HudScene : Node, IUiStageHost
         // uichatballoon.cpp:543-547: with no closable dialog open, fishing takes Esc first (ToggleFishing(0): SendFishingMode1)
         if (Ms2Godot.Net.LiveSession.Instance is { Fishing.Fishing: true } fishing) { fishing.FishingStop(); return; }
         if (systemMenu == null || systemMenu.IsClosed) OpenSystemMenu();
-        else systemMenu.Close();
+        else if (!systemMenu.StepBack()) systemMenu.Close();
     }
 
     /// <summary>FUN_141274ff0: a closable dialog (one without flag 1, so not the system menu) is open: the HUD's own
@@ -1334,6 +1342,7 @@ public partial class HudScene : Node, IUiStageHost
             RememberUtilityPanelsChanged = ApplyRememberUtilityPanels,
             OriginalRewardToastsChanged = on => { if (rewardNotify != null) rewardNotify.OriginalToasts = on; },
             OriginalWindowsChanged = () => { ShowNativeParts(); ReplaceShopView(); },
+            ScreenReaderChanged = () => { ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
             WorldMapZoomGlideChanged = _ => ApplyWorldMapZoomGlide(),
             MenuButtonLabelsDefault = MenuButtonLabelsDataDefault,
             CloseOptions = () => { optionDialog?.DropAllChanges(); optionDialog?.Close(); },
@@ -1448,7 +1457,13 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>A scripted click on one of the system menu movie's named children (the centre of its bounds), for proof
     /// runs; <paramref name="row"/> clicks that row of a list's renderers instead.</summary>
-    public void ClickSystemMenu(string name, int row = -1) => ClickMovie(systemMenuMovie, name, row);
+    public void ClickSystemMenu(string name, int row = -1)
+    {
+        if (systemMenu?.Native == null) { ClickMovie(systemMenuMovie, name, row); return; }
+        if (SystemMenuPlace(name, row) is not { } at) { GD.PushWarning($"shot click: no {name} {row}"); return; }
+        systemMenuMovie.Player.Click(at.X, at.Y);
+        systemMenuMovie.Player.MouseMove(0, 0);
+    }
 
     /// <summary>The open options window for the option shots, null (with a warning) when it is not open.</summary>
     GameOptionController OptionShot(string shot)
@@ -5221,6 +5236,7 @@ public partial class HudScene : Node, IUiStageHost
             FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
             MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides)
             OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
+            ClosePopupMenu = ClosePopupMenu,
             BlockManager = () => Ms2Godot.Net.LiveSession.Instance?.Blocks,   // GetBlockManager()
             OpenWebPage = WebBrowser.Navigate,           // UIObject::vfunc_45 "webPage"
             OpenWorldMapAtField = LinkOpenWorldMap,      // UIObject::vfunc_45 "worldmap"
@@ -7102,6 +7118,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareGuildArt();
         PrepareGuildHouseArt();
         PrepareQuestPostArt();
+        PrepareSystemMenuArt();
+        PrepareRevivalArt();
         PrepareMarketArt();
         PrepareTradeArt();
         PreparePartySearchArt();

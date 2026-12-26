@@ -154,6 +154,7 @@ public partial class DamageFontsCheck : Node
         foreach (var id in ids)
         {
             d.LoadDamageFont(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture));
+            System.Threading.SpinWait.SpinUntil(() => d.FontLoaded(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture)), 5000);   // read beside the game
             if (!d.FontLoaded(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture))) { Fail($"font {id} not loaded"); continue; }
             DamageLook Gem(string value, string grade) => DamageLook.For(value, DamageTextNames.Monster, grade, "", id, myDamage: true, gemLoaded: true);
             Case(Gem("", DamageTextNames.Normal), digits, DamageTextNames.Normal, $"gem {id} normal");
@@ -168,6 +169,7 @@ public partial class DamageFontsCheck : Node
         {
             d.Free();
             var again = new DamageText(assets, Ms2.Ui.FeatureElements.Constants(packs), new Vector2(1280, 720));
+            System.Threading.SpinWait.SpinUntil(() => ids.All(id => again.FontLoaded(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture))), 20000);
             int reloaded = ids.Count(id => again.FontLoaded(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture)));
             if (reloaded != ids.Count) Fail($"saved fonts: {reloaded} of {ids.Count} loaded again by the next damage text");
             else GD.Print($"damage fonts: the next damage text loads the {reloaded} saved fonts again");

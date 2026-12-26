@@ -183,7 +183,7 @@ public class PoolThreadEngineCallTests
         new("scripts/movement/ActionAnims.cs", "Task.Run(Run)", null,
             "Prefetch, a body's cast sequences read ahead of their first play: BodySequences.Entry (Ms2.Formats), ModelBuilder.LoadKf " +
             "(PackSet read, NifFile, KfAnimation: no engine), the companion xml keys (a dictionary built with the body and only read " +
-            "after) and ModelBuilder.SampleBones (arrays of floats, no engine objects); each sequence's state is under its own lock " +
+            "after) and ModelBuilder.ReadClip (the pose module reads the file's keys into its own memory, no engine object); each sequence's state is under its own lock " +
             "and the counters are Interlocked; it stops once DropPrefetch sets prefetchDropped, and the clip is built on the main " +
             "thread (TakePrefetched, ClipCache.Build)"),
         new("scripts/movement/ActionAnims.cs", ".ContinueWith(_ => Run(), TaskScheduler.Default)", null,
@@ -257,8 +257,8 @@ public class PoolThreadEngineCallTests
             "the same way; the main thread only reads a model after the task ends; the engine meshes (NativeMeshes.Ahead) and shaders " +
             "(ModelBuilder.ReadyShaders, EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/EquipApplier.Prep.cs", "Task.Run(() => MakeMorphs(make))", null,
-            "a worn hair's and cap's meshes at the player's own weights: ModelMesh.WithPositions and CapPlacementMath (Ms2.Formats, " +
-            "arrays), then ModelBuilder.MeshAhead (its ArrayMesh made of the arrays under EngineCalls.Enter); the count is Interlocked, a " +
+            "a worn hair's and cap's meshes at the player's own weights: ModelMesh.AtWeight (Ms2.Formats arrays, or " +
+            "the engine reader's own memory), then NativeMeshes.Ahead (its ArrayMesh made under EngineCalls.Enter); the count is Interlocked, a " +
             "failure's line goes through EngineCalls, and the main thread takes the finished copy (MorphMesh)"),
         new("net/EquipApplier.Prep.cs", "Task.Run(read)", null,
             "the item table files of entering players' gear ahead of the models' list, each file once for every prep that needs it: " +
@@ -355,6 +355,14 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/native/NativePictures.Later.cs", "new NativePictures(new NativeArt(art.Assets), movie)", null,
+            "the symbols and backgrounds of players' names laid out when a sign first asks for them, one task after the other with a maker " +
+            "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
+            "rectangles, no engine call; the bytes it took are counted in a concurrent queue, the main thread takes the pictures from the " +
+            "task and gives them their textures"),
+        new("ui/native/NativePictures.Later.cs", "UiAssets.WaitRead(r)", null,
+            "waits for the atlases of those pictures, which the shared readers read (a wait on their gate), no engine call; the textures are " +
+            "made on the main thread"),
         new("ui/native/PhoneArt.cs", "Task.Run(() => new PhoneArt(assets, m, names)", null,
             "the phone windows' frames and icons made larger before the first open: reads the layouts as NativeWindowArt does and the atlas " +
             "pages from the pack set, scales them in its own byte arrays; each Image it makes for that is built, used and disposed under " +
@@ -405,6 +413,11 @@ public class PoolThreadEngineCallTests
         new("tests/OptionNativeCheck.cs", "copy.SavePng(path)", null,
             "the options window check: packs a picture into its file from a copy of the bytes that only the worker has; the check " +
             "waits for all of them before it quits, and one that could not be written fails it"),
+        new("tests/ClipKeysCheck.cs", "Kfm(packs, spec, w.Archive, w.Entry)", null,
+            "the sweep's readers: PackSet reads, KfmFile, KfAnimation and ModelData (no engine), the curves of SampledClip, and " +
+            "NativeClips.Read, whose calls into the pose module make no engine object; the clips it puts on an Animation are its own"),
+        new("tests/WornMotionCheck.cs", "row.Descendants(\"slot\")", null,
+            "which item models name a nif with controllers: PackSet reads, NifFile and KfAnimation.FromControllers, no engine"),
     };
 
     static readonly Regex Entry = new(

@@ -1,3 +1,4 @@
+using Ms2Godot.Ui;
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -24,6 +25,11 @@ public partial class NameTagStillCheck : Node3D
     LiveNameTags tags;
     Movement.RideData mount;   // under the first body
     int steps;
+    string way;
+    Vector3? tomb;   // of the fourth body's player
+    bool gauge;
+    float seen = 1;
+    bool plain;    // a field whose tags do not fade with the distance
 
     public override void _Ready()
     {
@@ -39,6 +45,24 @@ public partial class NameTagStillCheck : Node3D
             body.AddChild(model);
             bodies.Add(body); models.Add(model);
         }
+        // both ways the signs are drawn
+        foreach (bool original in new[] { true, false })
+        {
+            Settings.OriginalInventory = original;
+            way = original ? "original: " : "engine: ";
+            Steps(camera);
+            tags.Free();
+        }
+        foreach (var f in fails) GD.Print("name tag still: FAIL " + f);
+        GD.Print($"name tag still: {(fails.Count == 0 ? "ok" : "FAIL")}, {steps} steps");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    void Steps(Camera3D camera)
+    {
+        camera.Transform = new Transform3D(Basis.Identity, new Vector3(0, 200, 900)); camera.Fov = 75; camera.HOffset = 0;
+        for (int i = 0; i < bodies.Count; i++) bodies[i].Position = new Vector3(i * 120 - 300, 0, i * 40);
+        mount = null; tomb = null; gauge = plain = false; seen = 1; GetWindow().Size = new Vector2I(1280, 720);
         tags = Layer();
         tags._Process(0.016);
         Step("built", () => { }, 0, 0);
@@ -47,6 +71,10 @@ public partial class NameTagStillCheck : Node3D
         Step("one goes behind the camera", () => bodies[1].Position = new Vector3(0, 0, 4000), 1, 1);
         Step("and comes back", () => bodies[1].Position = new Vector3(0, 0, 0), 2, 3);
         Step("one far away", () => bodies[4].Position = new Vector3(0, 0, -1500), 1, 3);
+        Step("a field whose names never fade", () => tags.GlobalTags = plain = true, 1, 6);
+        foreach (var b in bodies)
+            if (tags.SignOf(b) is { Visible: true, Alpha: not 1 } s) fails.Add($"{way}a name has the alpha {s.Alpha} where none fades");
+        Step("a field whose names fade", () => tags.GlobalTags = plain = false, 1, 6);
         Step("one near again", () => bodies[4].Position = new Vector3(60, 0, 60), 1, 3);
         // what moves every tag though nobody moves
         Step("the camera zooms", () => camera.Fov = 50, 6, 12);
@@ -57,21 +85,25 @@ public partial class NameTagStillCheck : Node3D
         Step("a talk hides the layer", () => Ui.MovieLayerHost.Layers.EnterTalk(), 6, 6);
         Step("the camera turns behind it", () => camera.RotateY(-0.05f), 0, 0);
         Step("the talk ends", () => Ui.MovieLayerHost.Layers.LeaveTalk(), 12, 18);
+        Step("a tomb takes one's place", () => tomb = new Vector3(90, 700, 20), 1, 1);
+        Step("its gauge shows", () => gauge = true, 1, 1);
+        Step("the gauge goes", () => gauge = false, 1, 1);
+        Step("the tomb goes", () => tomb = null, 1, 1);
+        Step("one fades out by a buff", () => seen = 0, 1, 1);
+        Step("and is seen again", () => seen = 1, 1, 1);
         Step("another window size", () => { GetWindow().Size = new Vector2I(1600, 1200); tags.Resize(GetViewport().GetVisibleRect().Size); }, 6, 12);
-        foreach (var f in fails) GD.Print("name tag still: FAIL " + f);
-        GD.Print($"name tag still: {(fails.Count == 0 ? "ok" : "FAIL")}, {steps} steps");
-        GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
     LiveNameTags Layer()
     {
-        var layer = new LiveNameTags(packs);
+        var layer = new LiveNameTags(packs) { GlobalTags = plain, BuffAlpha = (id, npc) => id == 3 && !npc ? seen : 1 };
         AddChild(layer);
         for (int i = 0; i < bodies.Count; i++)
         {
             if (i == 5 && npcRow != null) layer.AddNpc(bodies[i], models[i], npcRow);
             else layer.AddPc(bodies[i], models[i], "Model", new FieldAddUser { ObjectId = i + 1, User = new UserBlock { CharacterId = i + 10, Name = "Name" + i, Level = 50 } }, false);
         }
+        layer.SetTomb(bodies[3], () => tomb, () => gauge);
         if (mount != null) layer.Ride(bodies[0], mount);
         return layer;
     }
@@ -84,19 +116,19 @@ public partial class NameTagStillCheck : Node3D
         int before = tags.Writes;
         tags._Process(0.016);
         int wrote = tags.Writes - before;
-        if (wrote < atLeast || wrote > atMost) fails.Add($"{name}: {wrote} writes, expected {atLeast} to {atMost}");
+        if (wrote < atLeast || wrote > atMost) fails.Add($"{way}{name}: {wrote} writes, expected {atLeast} to {atMost}");
         before = tags.Writes;
         for (int i = 0; i < 30; i++) tags._Process(0.016);
-        if (tags.Writes != before) fails.Add($"{name}: {tags.Writes - before} writes in 30 still frames");
+        if (tags.Writes != before) fails.Add($"{way}{name}: {tags.Writes - before} writes in 30 still frames");
         var fresh = Layer();
         fresh._Process(0.016);
         for (int i = 0; i < bodies.Count; i++)
         {
-            var (pa, va, ma) = Of(tags.TagNode(bodies[i])); var (pb, vb, mb) = Of(fresh.TagNode(bodies[i]));
-            if (va != vb || va && (pa != pb || ma != mb)) fails.Add($"{name}: tag {i} is {va} {pa} {ma}, a new layer's {vb} {pb} {mb}");
+            var (pa, va, ma) = Of(tags.SignOf(bodies[i])); var (pb, vb, mb) = Of(fresh.SignOf(bodies[i]));
+            if (va != vb || va && (pa != pb || ma != mb)) fails.Add($"{way}{name}: tag {i} is {va} {pa} {ma}, a new layer's {vb} {pb} {mb}");
         }
         fresh.Free();
     }
 
-    static (Vector2, bool, Color) Of(CanvasItem n) => (n is Node2D d ? d.Position : ((Control)n).Position, n.Visible, n.Modulate);
+    static (Vector2, bool, float) Of(NameSign s) => (s.Position, s.Visible, s.Alpha);
 }

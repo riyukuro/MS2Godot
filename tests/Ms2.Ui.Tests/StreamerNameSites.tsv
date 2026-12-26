@@ -23,10 +23,12 @@ game/scripts/movement/PlayerMicroGameCoupleDance.cs	Dance.Partner	1	not drawn: t
 game/scripts/movement/PlayerMicroGameRps.cs	Rps.Partner	1	not drawn: the partner's id in the request
 game/scripts/movement/PlayerMicroGameRps.cs	partner	1	not drawn: the partner's id in the request
 game/scripts/world/FieldInteractDraws.cs	name	-	game data
+game/ui/DamageText.cs	"uidamagefont_" + name	-	game data
 game/ui/HudScene.Community.cs	b.HomeName	1	masked where it is drawn: the address goes through the address mask
 game/ui/HudScene.LinkLive.cs	target	-	game data
 game/ui/HudScene.Party.cs	name	1	masked where it is drawn: the invite line masks it
 game/ui/HudScene.PcInfo.cs	i.HomeName	1	masked where it is drawn: the address goes through the address mask
+game/ui/HudScene.SystemMenuNative.cs	name	-	game data
 game/ui/HudScene.cs	b.HomeName	1	masked where it is drawn: the address goes through the address mask
 game/ui/HudScene.cs	chat.Kind == 4 ? chat.Target ?? "" : ""	1	masked where it is drawn: the chat log masks it
 game/ui/HudScene.cs	n.Killer	1	masked where it is drawn: the notice's own function masks it
@@ -44,9 +46,13 @@ game/ui/native/BoardFilm.cs	s?.ResultName	-	game data
 game/ui/native/CommunityCanvas.cs	look.Name	1	not a name of a player: the text style of the name line
 game/ui/native/CommunityCanvas.cs	row.Name	1	masked before: the row holds what ShownName gave
 game/ui/native/GuildCanvas.Pages.cs	win.MasterName	1	masked before: the controller gives the window the shown name and finds the real one for the request
+game/ui/native/LabelSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
 game/ui/native/MapPainter.cs	f.Name	-	game data
+game/ui/native/MarkSignArt.cs	First(title, nameBlock, Plain(name))	-	game data
 game/ui/native/NGameMenu.cs	name	-	game data
 game/ui/native/NMenuButton.cs	(Big ? "export_common_menu_big_" : "export_common_menu_") + name	-	game data
+game/ui/native/NameSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
+game/ui/native/NameSignArt.cs	s.Name	1	masked before: the name tags give the sign what StreamerMode.NameTagPlayer gave
 game/ui/native/PhoneChatCanvas.cs	target	1	not drawn: the layer the chosen target's label is drawn on
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field
 src/Ms2.Ui/Accessibility/UiReader.cs	Get(it.Target, LabelName)	-	game data
@@ -107,6 +113,7 @@ src/Ms2.Ui/Hud/BlackMarketDialogController.cs	g.Name	-	game data
 src/Ms2.Ui/Hud/BlackMarketWindowState.cs	MarketField.Name	3	not a name: the field an item is searched in
 src/Ms2.Ui/Hud/BlueMarbleGameDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/BootyPopupController.cs	name	-	game data
+src/Ms2.Ui/Hud/BootyPopupController.cs	text.Name	-	game data
 src/Ms2.Ui/Hud/BootyPopups.cs	name	-	game data
 src/Ms2.Ui/Hud/BossNotice.cs	name	-	game data
 src/Ms2.Ui/Hud/BossRewardPreviewDialogController.cs	Name	-	game data
@@ -371,6 +378,8 @@ src/Ms2.Ui/Hud/PhonePartyRegisterWindow.cs	name	1	not a name: the label of a lin
 src/Ms2.Ui/Hud/PhonePartySearchWindow.cs	r.Leader	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhonePlayerTradeWindow.cs	tip.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneRevivalWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneSystemMenuWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	change.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	Head(made.Name, made.Binding)	-	game data

@@ -142,6 +142,7 @@ public partial class OptionNativeDriver : Node
                 foreach (int text in one is "align" or "phone" ? Texts : Texts[..1])
                 {
                     Settings.TextSize = text;
+                    Settings.OriginalInventory = Settings.ScreenReader = false;      // saved options outlive a run that broke off
                     GD.Print($"option native: {one}, texts {text}");
                     await (one switch { "pages" => Pages(), "phone" => Phone(), "align" => Align(), "window" => Switching(), _ => throw new ArgumentException("no part " + one) });
                     await Frames(10);

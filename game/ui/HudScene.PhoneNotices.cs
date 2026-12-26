@@ -164,7 +164,7 @@ public partial class HudScene
                 if (box.GetCenter().X < screen.Width * .5f) left = Mathf.Max(left, box.End.X);
                 else right = Mathf.Min(right, box.Position.X);
             }
-            if (PhoneHouseBox is { Size.X: > 0f } house) over = Mathf.Max(over, house.End.Y);
+            if (PhoneCardBox is { Size.X: > 0f } card) over = Mathf.Max(over, card.End.Y);
             if (PhoneFurnitureBox is { Size.X: > 0f } strip) floor = Mathf.Min(floor, strip.Position.Y);
             if (SmallTalkBox is { Size.X: > 0f } talk) over = Mathf.Max(over, talk.End.Y);
             over = Mathf.Max(over, SideTalkFoot);

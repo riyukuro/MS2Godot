@@ -61,6 +61,8 @@ public partial class LiveSession
         if (step.StartsWith("breakrun:", StringComparison.Ordinal)) { await BreakRunStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("labx:", StringComparison.Ordinal)) return await LabRefusalStep(step, hud, frames, until, shot, check);
         if (step.StartsWith("chanx:", StringComparison.Ordinal)) return await ChannelStep(step, hud, frames, until, shot, check);
+        if (step.StartsWith("escmenu:", StringComparison.Ordinal)) return await EscMenuStep(step, hud, frames, until, shot, check);
+        if (step.StartsWith("revival:", StringComparison.Ordinal)) return await RevivalStep(step, hud, frames, until, shot, check);
         if (step.StartsWith("quickbar", StringComparison.Ordinal)) return QuickBarStep(step, hud, check);
         if (step.StartsWith("mainbar:", StringComparison.Ordinal)) return await MainBarStep(step, hud, frames, until, shot, check);
         if (step.StartsWith("wearown:", StringComparison.Ordinal)) return await WearOwnStep(step, hud, frames, until, check);

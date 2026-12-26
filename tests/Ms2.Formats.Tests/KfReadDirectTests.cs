@@ -9,10 +9,11 @@ namespace Ms2.Formats.Tests;
 /// <see cref="KfAnimation.ReadDirect"/> reads a kf sequence straight from the bytes instead of through the generic
 /// <see cref="NifFile.Load"/> block parse. It must give what <see cref="KfAnimation.Load"/> gives for every kf in the model
 /// archives of both data sets: the same name, duration, cycle and text keys, the same channels, alpha and flip curves
-/// under the same keys in the same order, the same key bytes, and curves whose samples are bitwise the same at times
+/// under the same keys in the same order, and curves whose samples are bitwise the same at times
 /// inside and outside the clip. A file it does not take (null) falls back to the generic path, so a null is never wrong,
 /// only slower; the sweep counts them and every kf here is taken. Where the generic path throws, the direct reader must
-/// not answer.
+/// not answer. It keeps no arrays of its own for B-spline control points, which stay in the file's bytes: over all kfs its
+/// key arrays take less than half of the generic path's.
 /// </summary>
 [DataFixture]
 public class KfReadDirectTests
@@ -32,6 +33,7 @@ public class KfReadDirectTests
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) Assert.Ignore($"{env} not set");
         using var packs = new PackSet(dir);
         var spec = new NifSpec(NifEnv.NifXml());
+        genericBytes = directBytes = 0;
         int files = 0, seqs = 0, notTaken = 0, genericThrows = 0;
         var diffs = new List<string>();
         foreach (var arch in Archives)
@@ -79,9 +81,13 @@ public class KfReadDirectTests
             }
         }
         TestContext.Out.WriteLine($"{env}: {files} kf, {seqs} sequence reads, {notTaken} not taken, {genericThrows} generic throws");
+        TestContext.Out.WriteLine($"{env}: key arrays {genericBytes >> 20} MB by the generic path, {directBytes >> 20} MB by the direct one");
         Assert.That(files, Is.GreaterThan(1000));
         Assert.That(diffs, Is.Empty);
+        Assert.That(directBytes, Is.LessThan(genericBytes / 2));
     }
+
+    long genericBytes, directBytes;
 
     /// <summary>
     /// The game shares a pc body's kfs read on demand by entry alone (the lower-case sequence name's), whatever case the
@@ -113,7 +119,7 @@ public class KfReadDirectTests
         Assert.That(clashes, Is.Empty);
     }
 
-    static string Diff(KfAnimation a, KfAnimation b)
+    string Diff(KfAnimation a, KfAnimation b)
     {
         if (a.Name != b.Name) return $"name {a.Name} vs {b.Name}";
         if (Bits(a.Duration) != Bits(b.Duration)) return $"duration {a.Duration} vs {b.Duration}";
@@ -126,7 +132,8 @@ public class KfReadDirectTests
         foreach (var (node, ca) in a.Channels)
         {
             var cb = b.Channels[node];
-            if (ca.KeyBytes != cb.KeyBytes) return $"{node} key bytes {ca.KeyBytes} vs {cb.KeyBytes}";
+            if (cb.KeyBytes > ca.KeyBytes) return $"{node} key bytes {ca.KeyBytes} vs {cb.KeyBytes}";
+            genericBytes += ca.KeyBytes; directBytes += cb.KeyBytes;
             if ((ca.T == null) != (cb.T == null) || (ca.R == null) != (cb.R == null) || (ca.S == null) != (cb.S == null)) return $"{node} parts";
             foreach (var t in times)
             {

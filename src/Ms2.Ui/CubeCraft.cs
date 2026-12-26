@@ -133,6 +133,10 @@ public sealed class CubeCraftState
 
     /// <summary>m_pCubeCraft (GetCubeCraft, pc.cpp:1867).</summary>
     public Craft Current { get; private set; }
+
+    /// <summary>The cube mode only carries a lifted thing, also while its craft waits for the pc's model.</summary>
+    public bool CarriesLift => InCubeMode && (Current ?? Pending) is { HoldsLift: true };
+
     /// <summary><see cref="Current"/> was set, started or dropped (a new pc, a cube mode change, the model coming in): the
     /// host rebuilds the craft's carried model (<see cref="Craft.CarriesItemModel"/>; RebuildGuides releases the old one first,
     /// cubecraft_2.cpp:525).</summary>

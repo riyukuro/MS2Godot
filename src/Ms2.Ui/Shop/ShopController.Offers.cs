@@ -117,7 +117,7 @@ public sealed partial class ShopController
     {
         if (Model == null) return default;
         bool red = Model.IsFeatureEnabled(Feature.RedMerat);
-        string icon = currency == 2 ? Model.Tables.Items.Get(itemId) is { } d ? ItemIcon.Path(itemId, d.SlotIcon) : "" : CurrencyIcon(currency, itemId, red).Icon;
+        string icon = currency == 2 ? Model.Tables.Items.Get(itemId) is { } d ? d.IconPath : "" : CurrencyIcon(currency, itemId, red).Icon;
         string name = currency switch
         {
             2 => Model.Tables.ItemName(itemId) ?? "",

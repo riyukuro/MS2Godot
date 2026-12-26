@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using Godot;
 using Ms2.Formats.Model;
@@ -221,20 +222,10 @@ public sealed partial class AnimBake
     public void SetFree(KfAnimation kf)
     {
         if (Live == null || kf == null) return;
-        int nb = Data.Bones.Count, nfr = ModelBuilder.FrameCount(kf);
-        var poses = new NativePoses.Pose[nfr * nb];
-        var mask = new byte[nb];
-        var bad = new bool[nfr];
-        foreach (var (node, ch) in kf.Channels)
-        {
-            int bone = Data.BoneIndex(node);
-            if (bone < 0) continue;
-            var t = ModelBuilder.SampleChannel(kf, Data, ch, bone, nfr, bad);
-            mask[bone] = (byte)((t.Position != null ? 1 : 0) | (t.Rotation != null ? 2 : 0) | (t.Scale != null ? 4 : 0));
-            for (int f = 0; f < nfr; f++)
-                poses[f * nb + bone] = new NativePoses.Pose { Q = (t.Rotation?[f] ?? Quaternion.Identity).Normalized(), T = t.Position?[f] ?? default, S = t.Scale?[f].X ?? 1f };
-        }
-        Live.Free(poses, mask, nfr, kf.Duration, LoopOf(kf.Cycle));
+        if (kf.Source?.Controllers == null) { EngineCalls.Warn($"{kf.Name}: its controllers are of no file"); return; }
+        var list = NativeClips.Controllers(kf, Data);
+        if (list.Count > 0 && !Live.Free(kf.Source.File, CollectionsMarshal.AsSpan(list), kf.Duration, LoopOf(kf.Cycle), out string why))
+            EngineCalls.Warn($"{kf.Name} controllers: {why}");
     }
 
     /// <summary>The clip of a sequence; a live model's clips may be added by a worker meanwhile.</summary>

@@ -235,6 +235,53 @@ public partial class MessageBoxTests
         return (h, c);
     }
 
+    /// <summary>The price in the revival dialog's merat question changes while it is open, and while another box lies over it: the
+    /// question has the new price each time and comes once. The dialog's end takes it off the screen and leaves the other box.</summary>
+    [Test, GameData]
+    public void TheRevivalQuestionShowsANewPriceAndGoesWithTheDialog()
+    {
+        var s = Drawn();
+        int overlap = 0;
+        var c = new RevivalDialogController { CommonById = _ => "price {0}", CommonByKey = k => k };
+        c.Env.Field = () => new RevivalField(0, 1, false, false);
+        c.Env.MeratRateCap = () => 1f;
+        c.Env.RevivalOverlapCount = () => overlap;
+        Assert.That(new UiHost(new RevivalWindowHost(c).Player, c, s.Movie.Model).Load(), Is.True);
+        c.OnRevival(2);
+        var question = MessageBoxQueue.Current();
+        Assert.That(s.Window.Box.Message, Is.EqualTo("price 20"));
+        Assert.That(question.Msg, Is.EqualTo("price 20"));
+        overlap = 1;
+        c.Update(5000);
+        Assert.That((MessageBoxQueue.Current() == question, MessageBoxQueue.Count, question.Msg), Is.EqualTo((true, 0, "price 30")));
+        Assert.That(s.Window.Box.Message, Is.EqualTo("price 30"));
+
+        var other = MessageBoxQueue.ShowWithCallback("other", 1, (_, _) => true);
+        overlap = 2;
+        c.Update(10000);
+        Assert.That((MessageBoxQueue.Current() == other, MessageBoxQueue.Count, question.Msg), Is.EqualTo((true, 1, "price 40")));
+        Assert.That(s.Window.Box.Message, Is.EqualTo("other"), "the box over it keeps its own text");
+        c.Close();
+        Assert.That((MessageBoxQueue.Current() == other, MessageBoxQueue.Count), Is.EqualTo((true, 0)));
+    }
+
+    /// <summary>The second press of a double click on a way back is no answer to the question the first one brought.</summary>
+    [Test, GameData]
+    public void TheRevivalQuestionTakesNoSecondPressOfADoubleClick()
+    {
+        var s = Drawn();
+        MessageBoxQueue.Layer.PlayerInputNow = () => true;
+        var c = new RevivalDialogController { CommonById = _ => "price {0}", CommonByKey = k => k };
+        c.Env.Field = () => new RevivalField(0, 1, false, false);
+        var stage = new RevivalWindowHost(c);
+        Assert.That(new UiHost(stage.Player, c, s.Movie.Model).Load(), Is.True);
+        var (x, y, w, h) = stage.Window.ButtonBox(2);
+        stage.Window.MouseDown(x + w / 2, y + h / 2);
+        stage.Window.MouseUp(x + w / 2, y + h / 2, false);
+        Assert.That((MessageBoxQueue.Current() != null, MessageBoxQueue.Layer.InputGuarded), Is.EqualTo((true, true)));
+        c.Close();
+    }
+
     Func<string, string> commonByKeyBefore;
 
     [SetUp]
@@ -1325,6 +1372,58 @@ public partial class MessageBoxTests
         var couple = CoupleEmotionInviteBox.Show(90220001, 4002, "Asker", "Hug", 20, n => names.Label(n, false, true));
         Assert.That(couple.Msg, Does.Not.Contain("Asker").And.Contain(asker));
         Assert.That(couple.Args, Does.Contain("Asker"), "the answer's argument stays the name");
+    }
+
+    /// <summary>The global client's gift question (networkservice.cpp:1358): the pack's name, for an item its name too; yes takes the
+    /// gift, no does not.</summary>
+    [Test]
+    [GameData]
+    public void TheGiftQuestionIsAnsweredWithItsIds()
+    {
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var (h, c) = Load();
+        var box = GiftBox.Show(new Ms2.Net.Packets.GiftAsk.Merets(77, "Big Pack"), _ => "", sent.Add);
+        h.Player.Tick();
+        Assert.That(c.CurrentBox, Is.SameAs(box));
+        Assert.That((box.Type, box.EnterAllowed, box.Args.Count), Is.EqualTo((1, false, 1)));
+        // the KMS client has neither the question nor its texts
+        bool texts = DataSets.Name == "gms2";
+        if (texts) Assert.That(box.Msg, Does.Contain("Big Pack").And.Not.Contain("{"));
+        Click(h, "m_button0");
+        Assert.That(sent, Is.EqualTo(new Ms2.Net.Wire.IOutPacket[] { new Ms2.Net.Packets.MeretGiftAnswer(77, true) }));
+        box = GiftBox.Show(new Ms2.Net.Packets.GiftAsk.Item(78, 9, 20000001, "Big Pack"), id => id == 20000001 ? "Red Hat" : "", sent.Add);
+        h.Player.Tick();
+        if (texts) Assert.That(box.Msg, Does.Contain("Big Pack").And.Contain("Red Hat").And.Not.Contain("{"));
+        Click(h, "m_button1");
+        Assert.That(sent[^1], Is.EqualTo(new Ms2.Net.Packets.ItemGiftAnswer(78, 9, false)), "no is sent too");
+        Assert.That((sent.Count, c.IsIdle), Is.EqualTo((2, true)));
+        Assert.That(GiftBox.Show(null, _ => "", sent.Add), Is.Null);
+    }
+
+    /// <summary>However the gift question goes, one answer is sent: Escape, a second click on yes, a change of map.</summary>
+    [TestCase("escape", false)]
+    [TestCase("twice", true)]
+    [TestCase("cleared", false)]
+    [GameData]
+    public void TheGiftQuestionIsAnsweredOnce(string way, bool taken)
+    {
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var (h, c) = Load();
+        GiftBox.Show(new Ms2.Net.Packets.GiftAsk.Merets(77, "Big Pack"), _ => "", sent.Add);
+        h.Player.Tick();
+        switch (way)
+        {
+            case "escape": c.ProcessKey("escape"); break;
+            case "twice":
+                var b = ((AsDisplayObject)h.Child("m_button0", Box(h))).GetBounds(null);
+                for (int i = 0; i < 2; i++) h.Player.Click(b.X + b.W / 2, b.Y + b.H / 2);
+                break;
+            case "cleared": MessageBoxQueue.Clear(1); break;
+        }
+        for (int i = 0; i < 40; i++) h.Player.Tick();
+        MessageBoxQueue.Clear(1);
+        for (int i = 0; i < 40; i++) h.Player.Tick();
+        Assert.That(sent, Is.EqualTo(new Ms2.Net.Wire.IOutPacket[] { new Ms2.Net.Packets.MeretGiftAnswer(77, taken) }));
     }
 
     [Test]

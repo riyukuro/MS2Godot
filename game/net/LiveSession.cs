@@ -3965,6 +3965,7 @@ public partial class LiveSession : Node
             if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
             FieldAudio.Instance?.PlayUi(Ms2.Ui.Skills.CastNotice.NotThisPlaceSound);
         };
+        player.SwimKfOf = () => SwimGemOf(selfObject)?.Kf;   // PC::GetSwimAnimName (pc.cpp:3509-3527)
         player.SwimTubes.Start = StartOwnSwimEffect;
         player.SwimTubes.Stop = StopKeptEffect;
         player.SwimTubes.Scope = OwnSwimEffectScope;
@@ -5314,6 +5315,8 @@ public partial class LiveSession : Node
         else if (game.Is(p, Inbound.WeddingBillboard))
             OnWeddingBillboard(p);   // UIWeddingBillboardDialog's raw handler (uiweddingbillboarddialog.cpp, FUN_140fc3300)
         else if (game.Is(p, Inbound.UgcItemTitle)) OnUgcItemTitle(p);
+        else if (game.Profile.IsGms2 && game.Is(p, Inbound.ItemTitleCount)) OnItemTitleCount(ItemTitleCountMessage.Read(p.Reader()));
+        else if (game.Profile.IsGms2 && game.Is(p, Inbound.MsgBox)) OnGiftAsk(GiftAsk.Read(p.Reader()));
         else if (game.Is(p, Inbound.PlayInstrument)) OnPlayInstrument(p);
         else if (game.Is(p, Inbound.Survival))
             OnSurvival(p);   // CMapleSurvivalManager::OnPacket (the restored client's maplesurvival.cpp:520)

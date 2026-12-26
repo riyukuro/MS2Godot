@@ -22,13 +22,14 @@ public sealed class PhoneInk(UiAssets assets, Func<string, double> shape) : IPho
 
     readonly Dictionary<(string Text, int Size), Line> lines = new();
     readonly Dictionary<(Rid Font, long Glyph), Rect2> outlines = new();
+    readonly Dictionary<int, LetterLine> letterLines = new();     // by size
     double cap, drop;
     int revision = -1;
 
     void Follow()
     {
         if (revision == Settings.UiFontRevision && lines.Count < MostLines) return;
-        if (revision != Settings.UiFontRevision) { outlines.Clear(); cap = 0; }
+        if (revision != Settings.UiFontRevision) { outlines.Clear(); letterLines.Clear(); cap = 0; }
         revision = Settings.UiFontRevision;
         lines.Clear();
     }
@@ -39,8 +40,11 @@ public sealed class PhoneInk(UiAssets assets, Func<string, double> shape) : IPho
         if (lines.TryGetValue((s, size), out var l)) return l;
         l = new Line();
         using var line = new TextLine();
-        line.AddString(s, assets.FontFor(Face, false, 0, UiAssets.HalfSubpixel(size)), size);
+        var font = assets.FontFor(Face, false, 0, UiAssets.HalfSubpixel(size));
+        line.AddString(s, font, size);
         l.Glyphs = ShapedGlyphs.Read(TextServerManager.GetPrimaryInterface(), line.GetRid()).ToArray();
+        if (!letterLines.TryGetValue(size, out var own)) letterLines[size] = own = LetterLine.Of(font, size);
+        foreach (ref var g in l.Glyphs.AsSpan()) g.Offset.Y += own.Shift(g.FontRid, g.Index, size);
         double pen = 0;
         bool any = false;
         foreach (var g in l.Glyphs)
@@ -134,6 +138,19 @@ public sealed class PhoneInk(UiAssets assets, Func<string, double> shape) : IPho
     {
         Capitals();
         return drop * size;
+    }
+
+    /// <summary>Where a text field of the engine stands in a box <paramref name="height"/> high for its capitals to be in the box's middle, once it has its size.
+    /// The field stands its line in its own middle, as high as the fonts of the letters in it make it, and
+    /// draws its glyphs on the whole pixel above: a letter of another font puts all of them lower.</summary>
+    public float FieldTop(LineEdit field, Font font, int size, float height)
+    {
+        string text = field.Text.Length == 0 ? field.PlaceholderText : field.Secret ? field.SecretCharacter : field.Text;
+        using var line = new TextLine();
+        line.AddString(text.Length > 0 ? text : "H", font, size);
+        // the field can be higher than it was asked to be: never lower than a line of its font, and of the default one while it is outside the tree
+        int high = (int)line.GetSize().Y, room = Math.Max((int)field.Size.Y, Math.Max(high, (int)MathF.Ceiling(font.GetHeight(size))));
+        return height / 2 - (MathF.Floor((room - high) / 2 + line.GetLineAscent()) + (float)(Drop(size) - Cap(size) / 2));
     }
 
     void Capitals()

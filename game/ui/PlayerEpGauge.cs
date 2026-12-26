@@ -23,8 +23,10 @@ public sealed partial class PlayerEpGauge : CanvasLayer
     readonly UiAssets assets;
     readonly UiModel model;
     readonly PlayerNameTag tag;
+    readonly EpSigns signs;
     MovieDialog movie;
     EpProgressController controller;
+    bool listening;
     Field field;
     Player player;
     Camera3D camera;
@@ -42,18 +44,23 @@ public sealed partial class PlayerEpGauge : CanvasLayer
         this.tag = tag;
         this.window = window;
         u = UiScale.For(window);
+        signs = new EpSigns(this, assets, Draw);
+        signs.Rescale(u);
     }
 
     public PlayerEpGauge() { }
 
-    /// <summary>The gauge of the current MyPC, null before the field's player is found or when the movie did not load.</summary>
+    /// <summary>The gauge of the current MyPC, null before the field's player is found or when nothing can draw it.</summary>
     public EpProgressController Controller => controller;
+    /// <summary>The hexagon drawn by the engine, while the option asks for it.</summary>
+    public EpSigns Signs => signs;
 
     /// <summary>The window was resized: the movie laid out for it.</summary>
     public void Resize(Vector2 window)
     {
         this.window = window;
         u = UiScale.For(window);
+        signs?.Rescale(u);
         movie?.Relayout(window);
     }
 
@@ -71,13 +78,54 @@ public sealed partial class PlayerEpGauge : CanvasLayer
 
     void Drop()
     {
+        controller = null;
+        signs?.Stop();
+        Listen(false);
+        DropMovie();
+    }
+
+    void DropMovie()
+    {
         if (movie == null) return;
         movie.Host.Unload();
         RemoveChild(movie);
         movie.QueueFree();
         movie = null;
-        controller = null;
     }
+
+    /// <summary>The hexagon drawn by the engine, or by the movie.</summary>
+    void Draw(bool native)
+    {
+        if (controller is not { } c) return;
+        DropMovie();
+        Listen(native);
+        c.DrawWith(native ? signs.New() : null);
+        if (native) return;
+        try
+        {
+            movie = new MovieDialog(assets, c, model, window);
+            AddChild(movie);
+            c.DrawWith(null);
+        }
+        catch (Exception e) { GD.PushWarning("ep gauge movie: " + e.Message); movie = null; controller = null; }
+    }
+
+    // the movie's host passes the model's events to the controller; without a movie the gauge takes them itself
+    void Listen(bool on)
+    {
+        if (listening == on) return;
+        listening = on;
+        if (on) model.Changed += OnStatus;
+        else model.Changed -= OnStatus;
+    }
+
+    void OnStatus(StatusEvent e)
+    {
+        if (e == StatusEvent.Ep) controller?.OnEp(Clamp(model.Player.EpCur), Clamp(model.Player.EpMax));
+    }
+
+    public override void _EnterTree() => Listen(signs?.Drawn == true && controller != null);
+    public override void _ExitTree() => Listen(false);
 
     /// <summary>MyPC::vfunc_88: the gauge made and started in mode 1, its first EP the PC's current one (from m_e0 0).</summary>
     void Make()
@@ -93,15 +141,11 @@ public sealed partial class PlayerEpGauge : CanvasLayer
             InFieldScene = () => MovieLayerHost.Layers.InFieldSubScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
         };
         if (HudScene.GateTickMs != null) c.TickMs = HudScene.GateTickMs;
-        try
-        {
-            movie = new MovieDialog(assets, c, model, window);
-            AddChild(movie);
-            controller = c;
-        }
-        catch (Exception e) { GD.PushWarning("ep gauge movie: " + e.Message); movie = null; return; }
+        controller = c;
+        signs.Start();
+        if (controller == null) return;
         c.Start(1);
-        c.OnStatus(StatusEvent.Ep);
+        OnStatus(StatusEvent.Ep);
     }
 
     public override void _Process(double delta)
@@ -111,8 +155,9 @@ public sealed partial class PlayerEpGauge : CanvasLayer
             field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;
             player ??= GetTree().GetFirstNodeInGroup(Player.Group) as Player;
             if (player == null || field == null) return;
-            if (movie == null) Make();
+            if (controller == null) Make();
         }
+        signs.Advance(delta);
         var c = controller;
         if (c == null || !c.Active) return;           // vfunc_15: nothing while not started
         if (!IsInstanceValid(player)) { player = null; return; }

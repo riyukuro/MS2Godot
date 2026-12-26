@@ -95,11 +95,14 @@ public partial class HudScene
         ShowExpBars();
         ShowParty();
         ShowQuestGuide();
+        ShowHighlightMenu();
         ShowCommunityAsChosen();
         ShowMailWindows();
         ShowGuildWindow();
         ShowGuildHouseWindow();
         ShowQuestPostWindow();
+        ShowSystemMenuWindow();
+        ShowRevivalWindows();
         ShowTradeWindow();
         ShowPartySearchWindows();
         ShowWorldMap();
@@ -107,5 +110,6 @@ public partial class HudScene
         ShowEnchantWindow();
         ShowMarketWindow();
         World.NpcTalk.Current?.ShowPopupAnew();
+        HeadSigns.ShowAsChosen();
     }
 }
