@@ -88,7 +88,7 @@ public sealed class HpBarArt : HeadSignArt
         grid.Sx = width / grid.Bounds.Size.X;
         grid.Sy = form.Height / grid.Bounds.Size.Y;
         Span<float> xs = stackalloc float[4], ys = stackalloc float[4];
-        foreach (var q in gauge.Quads)
+        foreach (var q in gauge.Drawn)
         {
             Cuts(xs, q.Dst.Position.X, q.Dst.End.X, grid.Grid.Position.X, grid.Grid.End.X);
             Cuts(ys, q.Dst.Position.Y, q.Dst.End.Y, grid.Grid.Position.Y, grid.Grid.End.Y);

@@ -179,6 +179,15 @@ public partial class OverheadCostCheck : Node
         foreach (var l in Layers) { l.Visible = true; l.ProcessMode = ProcessModeEnum.Inherit; }
         for (int i = 0; i < 30; i++) await Step(state, true);
         int nodes = Layers.Sum(Nodes);
+        var alone = new List<string>();
+        foreach (var only in Layers)
+        {
+            foreach (var l in Layers) l.Visible = l == only;
+            for (int i = 0; i < 4; i++) await Step(state, true);
+            alone.Add(FormattableString.Invariant($"{only.GetType().Name} {Info(view, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)}"));
+        }
+        foreach (var l in Layers) l.Visible = true;
+        GD.Print($"overhead [{count} {state}] draws of each alone: {string.Join(", ", alone)}; {Ui.Native.SignSheet.Held}");
         for (int p = 0; p < 2; p++)
             GD.Print(FormattableString.Invariant($"overhead [{count} {state}] {(p == 0 ? "signs" : "none ")}: {draws[p, 0]:F0} draws {draws[p, 1]:F0} items, main {Middle(runs[p], k => k.MainMs):F3} render {Middle(runs[p], k => k.RenderMs):F3} gpu {Middle(runs[p], k => k.GpuMs):F3} ms, {Middle(runs[p], k => k.Bytes):F0} B, {(p == 0 ? nodes : 0)} nodes"));
         if (Env("MS2_OVERHEAD_SHOT", "") is { Length: > 0 } shot)
