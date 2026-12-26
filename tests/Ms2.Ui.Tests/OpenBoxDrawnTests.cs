@@ -408,6 +408,16 @@ public class OpenBoxDrawnTests
         Assert.That(r.Uses, Has.Count.EqualTo(1));
     }
 
+    /// <summary>The lists of the Lullu and the pet dialog can stand side by side: neither takes or frees a slot of the other.</summary>
+    [GameData]
+    [Test]
+    public void NoTwoBoxesShareASlotOfTheirLists()
+    {
+        var names = Kinds.SelectMany(k => new Rig(k, BoardLook.Desktop).Model.ItemSlots.Keys).ToList();
+        Assert.That(names, Is.Not.Empty);
+        Assert.That(names, Is.Unique);
+    }
+
     /// <summary>The box that asks whether missing boxes are paid for buys what it named, not what the last press was for.</summary>
     [GameData]
     [Test]

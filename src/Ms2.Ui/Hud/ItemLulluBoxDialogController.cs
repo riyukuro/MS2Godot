@@ -33,8 +33,9 @@ public sealed class ItemLulluBoxDialogController : UiController, IOpenBox
         ShopLinkKey = "s_lullu_key_not_enough_item_shop_link", NotEnoughItemKey = "s_lullu_key_not_enough_item",
         SingleTooltipKey = "s_lullu_key_single_open_tooltip", MultiTooltipKey = "s_lullu_key_multi_open_tooltip";
 
-    /// <summary>m_bagId: the preview bag's id. The ctor (@0x140e9a970) default-constructs it and nothing sets it, so it is "".</summary>
-    public const string BagId = "";
+    /// <summary>m_bagId: the preview bag's id. The client's stays "" (the ctor @0x140e9a970 default-constructs it and nothing sets it), in the
+    /// Lullu dialog and the pet dialog alike; a name of its own keeps the lists of the two apart when both are open.</summary>
+    public const string BagId = "ItemLulluBoxBag";
 
     int boxItemId;                                 // m_boxItemId
     bool multi, simple;                            // m_multi, m_simple
