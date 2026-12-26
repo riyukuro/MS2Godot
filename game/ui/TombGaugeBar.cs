@@ -19,7 +19,8 @@ namespace Ms2Godot.Ui;
 /// <item>Place (vfunc_10, vfunc_6): the tomb's x and y with the PC's Eff_UI anchor's height,
 /// moved down by OffsetPcHpbar and FUN_1412762d0's camera shift, 35 up, in stage units at the movie scale.</item>
 /// </list>
-/// STILL-OPEN: m_50 (vfunc_8's early show) is not known and taken as 0; the end0-end4 labels are not played by any decompiled caller.
+/// The global client counts down over the tomb of a groggy player (<see cref="GroggySeconds"/>), whose tomb shows to everyone.
+/// STILL-OPEN: nothing here puts a player into the groggy state (0x42) yet; m_50 (vfunc_8's early show) is not known and taken as 0; the end0-end4 labels are not played by any decompiled caller.
 /// </summary>
 public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
 {
@@ -41,6 +42,12 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
     /// <summary>The local player's PC::vfunc_122 on this PC (pc.cpp:3112): another player's PvP relation hides the bar
     /// (uihpbar.cpp:493). The own bar never is: no one is hostile to oneself.</summary>
     public Func<bool> Hostile = () => false;
+    /// <summary>The PC is groggy (PCBase @gms 0x140bac4d0, the global client's state 0x42): down, not dead yet.</summary>
+    public Func<bool> Groggy = () => false;
+    /// <summary>The seconds it has left (<see cref="Ms2.Ui.Hud.Tombstone.GroggySeconds"/>), null when they are not known.</summary>
+    public Func<int?> GroggySeconds = () => null;
+    /// <summary>The seconds the text shows, null before the first (for the checks).</summary>
+    public int? SecondsShown { get; private set; }
 
     /// <summary><paramref name="anchor"/>: the PC's Eff_UI point (null while it has none).</summary>
     public TombGaugeBar(UiAssets ui, ClientConstants constants, Func<Vector3?> anchor, Vector2 window)
@@ -120,7 +127,7 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
             var eye = field?.CameraEye ?? camera.GlobalPosition;
             far = eye.DistanceTo(tomb.GlobalPosition);      // FUN_140f48e20 (the tomb stands at the PC)
         }
-        return Ms2.Ui.Hud.Tombstone.BarHidden(Dead(), Dead() && Hostile(), RevivalBlocked(), hasTomb, keepAlive, a != null, far, distance);
+        return Ms2.Ui.Hud.Tombstone.BarHidden(Dead(), Dead() && Hostile(), RevivalBlocked(), hasTomb, keepAlive, a != null, far, distance, Groggy());
     }
 
     public override void _Process(double delta)
@@ -157,5 +164,10 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
         var p = camera.UnprojectPosition(at);
         p.Y += (offset + PlayerNameTag.PitchShift(field, at) - 35f) * u;
         clip.Position = UiScale.StagePoint(p, u);
+        if (Groggy() && GroggySeconds() is { } left && left != SecondsShown)      // UpdateGroggyTime, at the end of vfunc_6
+        {
+            SecondsShown = left;
+            clip.SetNamedText("m_remainTime", left.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
     }
 }
